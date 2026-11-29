@@ -181,6 +181,8 @@ public static partial class SequenceAligner
         private string _spfactor = "100.0";
         private bool _shiftpenaltyspecified, _opdistspecified, _allowshift;
         private bool _newdash;
+        private string _dashserver = MafftDashClient.DefaultUrl;
+        private bool _originalseqonly;
         private bool _exclude_ho;
         private string _fixthreshold = "0.0";
         private string _bunkatsuopt = " ";
@@ -756,8 +758,8 @@ public static partial class SequenceAligner
                         if (_iterate == 0)
                             _iterate = 3;
                         break;
-                    case "--dashserver": Shift(); break;
-                    case "--originalseqonly": break;
+                    case "--dashserver": Shift(); _dashserver = Cur; break;
+                    case "--originalseqonly": _originalseqonly = true; break;
                     case "--excludehomologs": _exclude_ho = true; break;
                     case "--seedtable": Shift(); _seedtable = "y"; _seedtablefile = Cur; break;
                     case "--seed": Shift(); _seed = "m"; _seedfiles += " " + Cur; break;

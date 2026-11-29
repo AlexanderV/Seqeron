@@ -1,0 +1,12 @@
+structure-only	-structure-only
+slice-false	-slice=false
+threshold5	-threshold 5
+length3	-length 3
+lookaround2	-lookaround 2
+filter0	-filter 0
+filter50	-filter 50
+scale-half	-scale 0.5
+alpha03	-alpha 0.3
+help	-help
+bogus	-bogus
+noargs	

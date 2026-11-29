@@ -73,6 +73,25 @@ def main():
         ('dash-server', '--dash --dashserver @SERVER@'), ('dash-server-noslash', '--dash --dashserver @SERVERNOSLASH@'), ('dash-merge', '--dash --merge @MERGE@'), ('dash-amino', '--dash --amino'), ('dash-nuc', '--dash --nuc'),
         ('dash-default-address', '--dash'),  # the ONLY line that is NOT sent through the logging proxy (the address mafft uses without --dashserver)
     ]
+    # run 4 (WP88): the options of the script that act on the output of --dash (f2cl -d with the other formats, the guide-tree / pair-library options), the merge table without the shift of the templates, and the flags of dash_client itself
+    opts4 = [
+        ('dash-originalseqonly-clustal', '--dash --originalseqonly --clustalout'), ('dash-originalseqonly-phylip', '--dash --originalseqonly --phylipout'), ('dash-originalseqonly-reorder', '--dash --originalseqonly --reorder'),
+        ('dash-originalseqonly-anysymbol', '--dash --originalseqonly --anysymbol'), ('dash-originalseqonly-namelength', '--dash --originalseqonly --clustalout --namelength 30'), ('dash-originalseqonly-outnum', '--dash --originalseqonly --outnum'),
+        ('dash-originalseqonly-text', '--dash --originalseqonly --text'), ('dash-genafpair', '--dash --genafpair'), ('dash-retree0', '--dash --retree 0'), ('dash-memsavetree', '--dash --memsavetree'), ('dash-large', '--dash --large'),
+        ('dash-6merpair', '--dash --6merpair'), ('dash-sp', '--dash --sp'), ('dash-unalignlevel', '--dash --unalignlevel 0.3'), ('dash-weighti0', '--dash --weighti 0'), ('dash-excludehomologs-merge', '--dash --excludehomologs --merge @MERGE@'),
+        ('dash-anysymbol-excludehomologs', '--dash --anysymbol --excludehomologs'), ('dash-clustalout', '--dash --clustalout'), ('dash-inputorder', '--dash --inputorder'), ('dash-namelength', '--dash --clustalout --namelength 12'),
+    ]
+    with open(os.path.join(out, 'options4.tsv'), 'w') as f:
+        for oid, o in opts4:
+            f.write('%s\t%s\n' % (oid, o))
+    # the flags of dash_client run on 3 sets (single-ubiquitin, family-00, mix-00): id TAB flags
+    flags4 = [
+        ('structure-only', '-structure-only'), ('slice-false', '-slice=false'), ('threshold5', '-threshold 5'), ('length3', '-length 3'), ('lookaround2', '-lookaround 2'), ('filter0', '-filter 0'), ('filter50', '-filter 50'),
+        ('scale-half', '-scale 0.5'), ('alpha03', '-alpha 0.3'), ('help', '-help'), ('bogus', '-bogus'), ('noargs', ''),
+    ]
+    with open(os.path.join(out, 'clientflags.tsv'), 'w') as f:
+        for oid, o in flags4:
+            f.write('%s\t%s\n' % (oid, o))
     with open(os.path.join(out, 'sets.tsv'), 'w') as f:
         for sid, fn in rows:
             f.write('%s\t%s\n' % (sid, fn))

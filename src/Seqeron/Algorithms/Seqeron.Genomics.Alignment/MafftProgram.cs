@@ -39,6 +39,12 @@ public sealed record MafftInstallation(string LibraryDirectory, bool Mxscarna, b
     /// </summary>
     public Func<string, string>? MxscarnaPredictor { get; init; }
 
+    /// <summary>
+    /// The service the program <c>dash_client</c> asks (<c>mafft --dash</c>, <see cref="MafftDashClient"/>); <c>null</c> = the installation has no <c>dash_client</c> (the Debian package does not build it) and the script prints its "Install DASH client" text. The service gets the sequences of the user:
+    /// nothing in the library connects to the DASH server of <c>sysimm.org</c> by itself, the caller decides which <see cref="IDashService"/> (a replay of recorded exchanges, an implementation over its own HTTP client) answers.
+    /// </summary>
+    public IDashService? Dash { get; init; }
+
     /// <summary>The directory of the LAST programs (the Docker package of the oracle installed LAST 1256 into <c>/opt/last</c>; the programs write this path in front of their messages).</summary>
     public string LastDirectory { get; init; } = "/opt/last/bin";
 
@@ -56,6 +62,16 @@ public sealed record MafftInstallation(string LibraryDirectory, bool Mxscarna, b
     /// MXSCARNA and the wrappers, <c>contrafold</c> and <c>dafs</c>. The public DAFS has no <c>--mafft-out</c> / <c>--mafft-in</c> options (see <see cref="DafsMafftInterface"/>).
     /// </summary>
     public static MafftInstallation WithExtensions { get; } = new("/opt/mafft-ext/libexec/mafft", true, true, true);
+
+    /// <summary>
+    /// The source package of MAFFT 7.505 built with <c>DASH_CLIENT = dash_client</c> (the Docker package A2-19c-dash, installed in <c>/usr/local/libexec/mafft</c>), the DASH requests answered by <paramref name="service"/>.
+    /// </summary>
+    /// <param name="service">The service the client of the program sends its requests to.</param>
+    public static MafftInstallation WithDash(IDashService service)
+    {
+        ArgumentNullException.ThrowIfNull(service);
+        return new MafftInstallation("/usr/local/libexec/mafft", false, false, false) { Dash = service };
+    }
 
     /// <summary>
     /// The installation of run 2 of the Docker package: the extensions only, neither DAFS nor CONTRAfold (the script stops with its "Install DAFS" / "Install CONTRAfold" text).

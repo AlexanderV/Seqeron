@@ -309,7 +309,16 @@ public static partial class SequenceAligner
                 Err("Impossible\n");
                 return 1;
             }
-            if (_distance == "blast" || _newdash)
+            if (_newdash && (_seed != "x" || _seedtable != "x"))
+            {
+                // mafft.tmpl 2316 - 2330: after the run of replaceu, before any program (the client included)
+                var orig = MafftProgramIo.Records(infile).Select(r => MafftEngine.PlainOrAnyResidues(r.Raw, _anysymbol)).ToList();
+                if (_anysymbol)
+                    Prog(MafftEngine.ReplaceuLog(orig, MafftEngine.GuessNucleotide(orig, new MafftOptions { SequenceType = _seqtype == "-D" ? MafftSequenceType.Nucleotide : _seqtype == "-P" ? MafftSequenceType.Amino : MafftSequenceType.Auto })));
+                Prog("The combination of --seed and --dash is impossible at present.\n");
+                return 1;
+            }
+            if (_distance == "blast" || _newdash && _installation.Dash == null)
                 return PairProgramMissing(MafftProgramIo.Records(infile));
             if (_distance == "ktuplesmulti" && _fragment == 0)
             {
@@ -339,8 +348,8 @@ public static partial class SequenceAligner
             }
             if (rnaPairing == null && (_rnaalifold || _mccaskill || _dafs || _contrafold))
                 throw new NotSupportedException("The option RNA secondary structure options (--rnaalifold, --mccaskill, --dafs, --contrafold) of the script mafft is not ported yet.");
-            bool seedRun = _seed != "x" || _seedtable != "x";
-            bool engine = (_fragment == 0 ? _distance is "ktuples" or "global" or "local" or "localgenaf" or "parttree" or "fasta" or "hybrid" or "last" : _distance is "ktuples" or "ktuplesmulti" or "multi" or "hybrid" or "local" or "last" or "lastmulti") && !_newdash;
+            bool seedRun = _seed != "x" || _seedtable != "x" || _newdash;
+            bool engine = (_fragment == 0 ? _distance is "ktuples" or "global" or "local" or "localgenaf" or "parttree" or "fasta" or "hybrid" or "last" : _distance is "ktuples" or "ktuplesmulti" or "multi" or "hybrid" or "local" or "last" or "lastmulti");
             if (_nadd > 0 && _distance == "parttree")
                 throw new NotSupportedException("--add with --parttree: the script refuses it (Impossible).");
             if (!engine || cycletbfast > 1 && _distance != "parttree" && !seedRun)
@@ -349,7 +358,18 @@ public static partial class SequenceAligner
             string? seedHat3 = null;
             string? seedReplaceuLog = null;
             List<string>? seedTitles = null;
-            if (seedRun)
+            string? dashMergeTable = null;
+            if (_newdash)
+            {
+                var dash = DashStage(infile, _installation.Dash!);
+                if (dash.Failed)
+                    return 1;
+                seedHat3 = dash.Hat3;
+                seedReplaceuLog = dash.ReplaceuLog;
+                dashMergeTable = dash.MergeTable;
+                recs = dash.Records;
+            }
+            else if (seedRun)
             {
                 var seedStage = SeedStage(nseq, recs);
                 if (seedStage.Failed)
@@ -373,6 +393,8 @@ public static partial class SequenceAligner
             var o = BuildOptions(shown, false);
             if (rnaPairing != null)
                 o = o with { RnaPairing = rnaPairing with { GapOpen = _rgop, ConsistencyWeight = _weightm, StructureWeight = _weightr } };
+            if (dashMergeTable != null)
+                o = o with { MergeTable = dashMergeTable };
             if (seedHat3 != null)
                 o = o with { SeedTable = seedHat3, SeedCycle = cycletbfast, ReplaceuLogOverride = seedReplaceuLog };
             MafftRunResult res;
@@ -446,6 +468,19 @@ public static partial class SequenceAligner
             }
 
             bool nuc = MafftEngine.GuessNucleotide(rows.Select(r => r.Replace("-", "", StringComparison.Ordinal)).ToList(), new MafftOptions());
+            if (_originalseqonly)
+            {
+                // f2cl -d: the templates (">DASH|...") are dropped and the columns that only gaps remain in are removed from the other rows (constants() of f2cl looked at all rows)
+                var keep = Enumerable.Range(0, rows.Count).Where(k => !(outNames[k].StartsWith("DASH|", StringComparison.Ordinal) || outNames[k].Contains("_numo_e_DASH|", StringComparison.Ordinal))).ToList();
+                var kept = keep.Select(k => rows[k]).ToArray();
+                int widthBefore = rows.Count == 0 ? 0 : rows[0].Length;
+                if (kept.Length > 0)
+                    MafftRun.CommonGapPickN(kept.Length, kept);
+                if (_outputformat is "clustal" or "phylip" && kept.Length > 0 && kept[0].Length != widthBefore)
+                    throw new NotSupportedException("--originalseqonly with --clustalout / --phylipout and columns that only the templates fill: f2cl prints the rows beyond their shortened end (the stale bytes of its buffers) - not ported.");
+                outNames = keep.Select(k => outNames[k]).ToList();
+                rows = kept.ToList();
+            }
             if (_outputformat == "clustal")
                 pre = MafftProgramIo.Clustal(strategy, outNames, rows, _namelength, nuc, _f2clext == "-E");
             else if (_outputformat == "phylip")

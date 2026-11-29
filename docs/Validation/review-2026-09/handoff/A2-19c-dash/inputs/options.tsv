@@ -16,3 +16,4 @@ dash-server-noslash	--dash --dashserver @SERVERNOSLASH@
 dash-merge	--dash --merge @MERGE@
 dash-amino	--dash --amino
 dash-nuc	--dash --nuc
+dash-default-address	--dash

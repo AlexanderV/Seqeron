@@ -55,7 +55,7 @@ public static partial class SequenceAligner
         }
 
         /// <summary><c>commongappick( n, seq )</c>: the columns in which the first <paramref name="n"/> rows have gaps only are removed (from all <paramref name="n"/> rows).</summary>
-        private static void CommonGapPickN(int n, string[] seq)
+        internal static void CommonGapPickN(int n, string[] seq)
         {
             int len = seq[0].Length;
             var keep = new List<int>(len);
