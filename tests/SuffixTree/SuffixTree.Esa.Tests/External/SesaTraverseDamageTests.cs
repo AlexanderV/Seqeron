@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using SuffixTree.Esa.External;
+using SuffixTree.Esa.Tests.Fuzz;
 using SuffixTree.Esa.Tests.TestSupport;
 
 namespace SuffixTree.Esa.Tests.External;
@@ -83,6 +84,64 @@ public class SesaTraverseDamageTests
         using (tree)
         {
             Assert.That(() => tree.Traverse(new Counting()), Throws.TypeOf<InvalidDataException>());
+        }
+    }
+
+    /// <summary>
+    /// Found by the harness of 2026-11-29 (S2.5 verification, seed 20261129, lane corruption): <c>thue-morse:c5f05628c84e0790:25:26:3041</c>, <c>SealedWords</c>, damage seed 734a18440a8569ce, no PSI: four words of the suffix array replaced and sealed. The
+    /// Header level accepts the file (it does not read the suffix array); the walk reported <see cref="NotSupportedException"/> "is 2147483650, more than the 32-bit engine holds" for a text of 25 symbols. The number is not a length: ranks 18 and 19
+    /// (the two leaves of an internal node of depth 6 under a parent of depth 3) hold 0x84DA8849 and 0x7FFFFFFF, positions outside the text; the leftmost occurrence of the node is the smaller one, 2147483647, plus the parent depth 3 is the start of the edge that
+    /// the 32-bit visitor refused. The damage is a position outside the text: <see cref="InvalidDataException"/>.
+    /// </summary>
+    [Test]
+    public void Traverse_OfTheCaseOfTheHarnessOfSeed20261129_IsInvalidData_NotALengthRefusal()
+    {
+        FuzzCase c = FuzzCase.Parse("thue-morse:c5f05628c84e0790:25:26:3041");
+        string text = c.Text();
+        Assert.That(text, Has.Length.EqualTo(25));
+        const ulong damageSeed = 0x734a18440a8569ce;
+        var rng = new SplitMix64(damageSeed);
+        bool psi = rng.NextInt(4) != 0;
+        Assert.That(psi, Is.False, "the case of the log: psi False");
+        LcpChildCase cleanCase = LcpChildCase.Of(text);
+        byte[] clean = SesaTestFile.Image(cleanCase, psi, codec: (damageSeed & 4) != 0 ? ChildCodec.Tagged : ChildCodec.Packed);
+        (byte[] image, string what, _) = CorruptionFuzz.Damage(clean, DamageKind.SealedWords, rng, cleanCase);
+        Assert.That(what, Is.EqualTo("4 word(s) of section 3 replaced, sealed"));
+        using var dir = new TempDir();
+        Open(dir, image, EsaAccessMode.Checked, out EsaSuffixTree tree);
+        using (tree)
+        {
+            Assert.That(() => tree.Traverse(new Counting()), Throws.TypeOf<InvalidDataException>().With.Message.Contain("suffix array"));
+        }
+        // the whole battery of the corruption lane over the same file (the case as the harness runs it)
+        var ctx = new CorruptionContext { Counters = new MemberCounters(FuzzSubjects.EngineNames), WorkDir = dir.Path };
+        Assert.That(CorruptionFuzz.Run(c.Id, text, DamageKind.SealedWords, damageSeed, ctx), Is.Null);
+    }
+
+    [TestCase("abracadabra", 0x7FFFFFFFu)]
+    [TestCase("abracadabra", 0x80000000u)]
+    [TestCase("abracadabra", 0x80000002u)]
+    [TestCase("abracadabra", 0xFFFFFFFFu)]
+    [TestCase("abracadabra", 12u)]
+    [TestCase("mississippi", 0x7FFFFFFFu)]
+    [TestCase("aaaaaaaaaaaa", 0x7FFFFFFFu)]
+    public void Traverse_OfASuffixArrayWhoseEntriesUnderAnInternalNodeAreOutsideTheText_IsInvalidData_NeverANarrowingRefusal(string text, uint value)
+    {
+        // every pair of adjacent ranks gets the same position outside the text (the leftmost occurrence of the node above them is that position: the node is visited before its leaves)
+        byte[] clean = SesaTestFile.Image(LcpChildCase.Of(text));
+        OracleSection sa = SesaTestFile.Section(clean, SesaFormat.KindSa);
+        using var dir = new TempDir();
+        for (int rank = 0; rank < text.Length; rank++)
+        {
+            byte[] image = (byte[])clean.Clone();
+            BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan((int)sa.Offset + (4 * rank)), value);
+            BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan((int)sa.Offset + (4 * (rank + 1))), value);
+            SesaTestFile.Reseal(image);
+            Open(dir, image, EsaAccessMode.Checked, out EsaSuffixTree tree);
+            using (tree)
+            {
+                Assert.That(() => tree.Traverse(new Counting()), Throws.TypeOf<InvalidDataException>(), $"{text}: ranks {rank} and {rank + 1} hold {value}");
+            }
         }
     }
 
