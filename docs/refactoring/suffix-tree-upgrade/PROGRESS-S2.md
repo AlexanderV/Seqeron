@@ -514,3 +514,28 @@ After two attempts, **file-backed MEM reads below 0.97 on both inputs (0.963, 0.
 **Carried.** The comment in `.github/workflows/suffix-tree-deep.yml` that says 9 (it is 6 now) `Large` tests are red is stale; `.github` is not edited here (S2.8 edits that file).
 
 **The first three things the verification should start with:** (1) the full default set and the checked build at the head (nothing of the policy was re-run after `17d1cee8`), and the Exhaustive / Fuzz / 10-minute harness: the in-place PSI vetting and the split 32-bit link are the newest code; (2) the 49 stage-1 survivors and the 65 mutants not run, in particular `V01-V07`, `F01-F13` (the reading of the RMQ entry) and the split link (`P56b`, `Q01-Q04`): run them with a stage-2 limit that fits (more than 20 minutes) or a narrower stage-2 filter; (3) the failed rows: file-backed MEM `dna_10m` 0.963 / `rep_10m` 0.952 and the carried `prot_1m idx:4` locate 0.9662, decide whether the remaining 3 % of the S2.3 / S2.4 readers is to be restored in a package of its own, and re-run the in-memory `anchors` cell of `dna_10m` (0.965, inside a null of 1.025) with the final code.
+
+### S2 2026-11-29 Orchestrator verification of S2.5, first pass (the package is NOT accepted; S2.5b closes the findings)
+
+Head `38cb1f1c`. Hygiene: nine commits titled `ST-S2: S2.5 ...` carry both trailers; only `src/SuffixTree`, `tests/SuffixTree`, `apps/SuffixTree.Esa.Bench` and `docs/refactoring/suffix-tree-upgrade` are touched; no identity in any diff; `SesaHeaderReader` untouched; in the builder and the format only the RMQ writer changed. The chain was run by the orchestrator on an idle machine in a fresh container (one stage at a time, Release, .NET SDK 10.0.403): Python tests of `analysis/ci` and `check_deep_workflow.py` OK.
+
+| set | result | expected / note |
+|---|---|---|
+| Esa default | 9,532 passed, 0 failed, 41 skipped | 37 listed skips plus **4 unlisted** (finding 3) |
+| Esa checked (`-p:EsaBounds=true`, `ESA_EXPECT_BOUNDS=true`) | 9,551 passed, 0 failed, 22 skipped | 18 listed plus the same 4 |
+| Exhaustive | 82 / 82 | as before |
+| Fuzz | 39 / 39 | as before |
+| Persistent | 672 / 672 | as before |
+| EmProto | 521 passed, 14 skipped | 11 more skips than before: the bench inputs `/tmp/stbench/data/*` were absent in the fresh container; to be re-run with the inputs generated |
+| Harness, seed 20261129, 600 s | **1 failure** in 96,839 cases (finding 1) | |
+| Large | 342 passed, **7 failed** | 6 listed red plus **1 unexpected** (finding 2) |
+
+Findings (each is a defect of the package or its tests; none needs an owner decision):
+
+1. **Harness failure.** Lane corruption, `SealedWords`, `thue-morse:c5f05628c84e0790:25:26:3041`, damage seed `734a18440a8569ce`, `psi False`: four words of section 3 replaced and sealed; the container opens and answers `Traverse` with a `NotSupportedException` saying the text is 2,147,483,650 symbols although it has 25. Either the open levels must refuse the damaged length (a length that contradicts the sections is damage: `InvalidDataException`), or the battery step must accept the named refusal; which one is a design decision of the package, but the case must become a deterministic test first, and it is to be established whether the S2.4 head has the same hole.
+2. **Stale test.** `GeneratedViewLargeTests.ThePyramid_OverMoreThan2To31Entries_FindsThePreviousSmallerThroughABlockThatStartsAbove2To31` still asserts the S2.3 refusal of `NextLess` that S2.5 removed (the wide fork of `LcpPyramid`); it must assert the new answer. `Large` is then exactly 6 red again.
+3. **Skip accounting fails** (`skip_accounting.py`, default and checked modes): four skipped cases of `NavigationGeneratedTests.TheChildren_OfEveryInternalNodeAmongTheFactors_PartitionItsIntervalInTheOrderOfTheKeys` (`u^12 de Bruijn 2^8`, `u^10 de Bruijn 3^4`, `u^30 de Bruijn 4^3`, `u^9 de Bruijn 2^6`) are not in `skips.tsv`.
+4. **Gates not met** (agent's measurements, not yet re-measured by the orchestrator): file-backed MEM `dna_10m` 0.963 and `rep_10m` 0.952, `prot_1m idx:4` locate 0.966, in-memory anchors `dna_10m` 0.965. The remaining about 3 % sits in the S2.3 / S2.4 readers.
+5. **Mutant audit incomplete:** 137 of 202 run, 49 stage-1 survivors with an inconclusive stage 2, 65 not run (`V01-V07`, `F01-F13`, the split link).
+
+Scratch note: a container restart removed `/tmp/stbench` (bench inputs, baseline binaries, containers, corpora); S2.5b has to rebuild what its measurements need.
