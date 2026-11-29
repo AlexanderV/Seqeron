@@ -22,7 +22,7 @@ internal static class LeftmostOccurrence
     /// of 4-byte positions, so a text whose <c>n + 1</c> ranks do not fit an array has no such table.
     /// </summary>
     /// <exception cref="NotSupportedException">The text has more than <see cref="Array.MaxLength"/> - 1 symbols: its table of occurrences cannot exist (the traversal of such a text is not supported).</exception>
-    /// <exception cref="InvalidDataException">The LCP array is inconsistent (a negative value, or a value that leaves an interval without its first l-index).</exception>
+    /// <exception cref="InvalidDataException">The LCP array is inconsistent (a negative value, or a value that leaves an interval without its first l-index), or a suffix array entry is a position outside the text.</exception>
     internal static int[] Compute(SaView sa, CompactLcp lcp)
     {
         ArgumentNullException.ThrowIfNull(lcp);
@@ -43,6 +43,7 @@ internal static class LeftmostOccurrence
             long cur = i <= n ? stream.Get(i) : -1;
             // the leaf of rank i - 1 is complete: it belongs to the innermost open interval (a new interval that starts at it is pushed below and inherits it)
             long leaf = sa[i - 1];
+            if ((ulong)leaf > (ulong)n) throw DamagedSa(); // a position of the text is 0..n: a larger entry would become the occurrence of a node, and with its depth a number that no event of the walk can hold (S2.5b: found as a NotSupportedException "2147483650" for a text of 25 symbols)
             if (leaf < min[sp - 1]) min[sp - 1] = leaf;
             long carry = leaf;
             while (sp > 0 && ell[sp - 1] > cur)
@@ -80,4 +81,6 @@ internal static class LeftmostOccurrence
     }
 
     private static InvalidDataException DamagedLcp() => new("the LCP array is inconsistent: the file is damaged");
+
+    private static InvalidDataException DamagedSa() => new("the suffix array holds a position outside the text: the file is damaged");
 }
