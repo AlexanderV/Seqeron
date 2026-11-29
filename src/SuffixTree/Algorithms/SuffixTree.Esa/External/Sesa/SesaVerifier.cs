@@ -73,6 +73,7 @@ internal static unsafe class SesaVerifier
                 throw new InvalidDataException($"the bytes between offset {end} and the section {Name(s.Kind)} at {s.Offset} are not zero: the file is damaged");
             end = Math.Max(end, s.Offset + s.Length);
         }
+        file.CheckRmqEntry(); // S2.5b: an RMQ entry that does not describe the pyramid of the container is damage that this level sees, not a surprise of the first navigation call
         file.SetReport(file.Report with { SectionsSeconds = Seconds(t0), SectionBytesChecksummed = bytes, HardwareCrc = hardware });
     }
 

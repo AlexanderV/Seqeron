@@ -432,7 +432,7 @@ public class SesaReaderCorruptionTests
     {
         LcpChildCase c = LcpChildCase.Of("banana");
         using var dir = new TempDir();
-        foreach ((int kind, int flags, bool refused) in new[] { (7, 2, false), (8, 2, false), (9, 2, false), (10, 2, false), (14, 2, false), (0x10000000, 2, false), (99, 3, true), (7, 3, true), (0x10000001, 3, true) })
+        foreach ((int kind, int flags, bool refused) in new[] { (7, 2, false), (8, 2, false), (15, 2, false), (10, 2, false), (14, 2, false), (0x10000000, 2, false), (99, 3, true), (7, 3, true), (0x10000001, 3, true) })
         {
             byte[] image = WithExtraSection(SesaTestFile.Image(c), kind, flags);
             string name = $"k{kind}f{flags}.sesa";
@@ -443,6 +443,10 @@ public class SesaReaderCorruptionTests
                 Assert.That(tree.CountOccurrences("an"), Is.EqualTo(2), $"kind {kind} flags {flags}");
             }
         }
+        // kind 9 is no unknown kind since S2.5 (the RMQ pyramid): the header reader still accepts it, and from the Sections level on an entry that does not describe the pyramid of the container is damage (S2.5b)
+        byte[] rmq = WithExtraSection(SesaTestFile.Image(c), 9, 2);
+        using (SesaTestFile.OpenImage(dir, rmq, EsaValidationLevel.Header, name: "k9h.sesa")) { }
+        Assert.That(() => SesaTestFile.OpenImage(dir, rmq, EsaValidationLevel.Structure, name: "k9s.sesa").Dispose(), Throws.TypeOf<InvalidDataException>().With.Message.Contain("RMQ"));
     }
 
     /// <summary>The image with one more section entry whose payload is 100 bytes appended at a 64-byte boundary (FILE_SIZE and the CRCs follow).</summary>

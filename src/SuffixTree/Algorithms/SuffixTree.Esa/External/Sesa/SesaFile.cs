@@ -223,19 +223,45 @@ internal sealed unsafe class SesaFile : IDisposable
         long n = _parsed.Header.TextLength;
         int posWidth = _parsed.Header.PosWidth;
         SaView? psi = _parsed.Psi is { } p ? SaView.FromMapped(_data + p.Offset, n + 1, posWidth, IsChecked) : null;
+        SesaSection? rmq = RmqEntry();
+        if (rmq is null) return new NavSections(psi, null, SesaFormat.RmqFanout, IsChecked, _options.NavigationInPlaceFrom);
+        long expected = CheckRmqEntry(rmq);
+        return new NavSections(psi, expected == 0 ? null : SaView.FromMapped(_data + rmq.Offset, expected, posWidth, IsChecked), checked((int)rmq.Param0), IsChecked, _options.NavigationInPlaceFrom);
+    }
+
+    /// <summary>
+    /// The RMQ entry of the section table checked as <see cref="NavigationSections"/> checks it, without building anything (work package S2.5b): the Sections level calls it, so that a container whose table names an RMQ section that does not describe
+    /// the pyramid of its LCP array (the corruption fuzz flips the kind byte of another optional section to 9) is refused when it is opened at that level, and not only at the first navigation call. The header reader's acceptance rule is untouched
+    /// (a container opened at <see cref="EsaValidationLevel.Header"/> is accepted as before and the pack checks the entry when it builds). A container without an RMQ section passes.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The RMQ entry does not describe the pyramid of this container.</exception>
+    internal void CheckRmqEntry()
+    {
+        if (RmqEntry() is { } rmq) CheckRmqEntry(rmq);
+    }
+
+    private SesaSection? RmqEntry()
+    {
         SesaSection? rmq = null;
         foreach (SesaSection s in _parsed.Sections)
         {
             if (s.Kind == SesaFormat.KindRmq) rmq = s;
         }
-        if (rmq is null) return new NavSections(psi, null, SesaFormat.RmqFanout, IsChecked, _options.NavigationInPlaceFrom);
+        return rmq;
+    }
+
+    /// <summary>The number of entries that the levels of the LCP array have at the fanout of <paramref name="rmq"/>, after the entry has been checked against it.</summary>
+    private long CheckRmqEntry(SesaSection rmq)
+    {
+        long n = _parsed.Header.TextLength;
+        int posWidth = _parsed.Header.PosWidth;
         long fanout = rmq.Param0;
         if (fanout < 2 || fanout > 1024 || (fanout & (fanout - 1)) != 0) throw new InvalidDataException($"the RMQ section has the fanout {fanout}: a power of two from 2 to 1024 is expected: the file is damaged");
         long expected = n == 0 ? 0 : RmqWriter.CountFor(n + 1, checked((int)fanout));
         long padding = posWidth == 5 ? PosReader.Padding40 : 0;
         if (rmq.Count != expected || rmq.ElemWidth != posWidth || rmq.Codec != 1 || rmq.Param1 != 0 || rmq.Length != (expected * posWidth) + padding)
             throw new InvalidDataException($"the RMQ entry has COUNT {rmq.Count}, ELEM_WIDTH {rmq.ElemWidth}, codec {rmq.Codec}, PARAM1 {rmq.Param1} and LENGTH {rmq.Length}; the pyramid of {n + 1} LCP entries at fanout {fanout} has {expected} entries of {posWidth} bytes: the file is damaged");
-        return new NavSections(psi, expected == 0 ? null : SaView.FromMapped(_data + rmq.Offset, expected, posWidth, IsChecked), checked((int)fanout), IsChecked, _options.NavigationInPlaceFrom);
+        return expected;
     }
 
     /// <summary>The pointer to the PSI section, or null when the container has none.</summary>
