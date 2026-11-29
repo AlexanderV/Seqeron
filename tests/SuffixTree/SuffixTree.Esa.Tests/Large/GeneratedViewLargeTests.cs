@@ -434,9 +434,32 @@ public unsafe class GeneratedViewLargeTests : LargeFixtureBase
             }
         }
         Assert.That(throughALevel, Is.GreaterThan(50), "the queries that the test is about: the answer lies in an earlier block that starts at 2^31 or above");
-        // the 32-bit members: the answer 'no entry' of NextLess is the length of the array, which is no int: a size that the 32-bit engine cannot hold, not a damaged file
-        Assert.That(() => pyramid.NextLess(5, 0), Throws.TypeOf<NotSupportedException>().With.Message.Contains("NextLess"));
-        Assert.That(() => pyramid.Borders(5, 6, 0, out _, out _, out _, out _), Throws.TypeOf<NotSupportedException>().With.Message.Contains("Borders"));
+        // the next smaller entry (S2.5: the pyramid is long throughout): the answer is found through a block that starts at 2^31 or above, and 'no entry' is the length of the array (n + 1, a number above int.MaxValue), not a refusal
+        long length = n + 1;
+        Assert.That(pyramid.Length, Is.EqualTo(length));
+        int nextThroughALevel = 0;
+        foreach (long bound in new long[] { 1, 2, 3 })
+        {
+            for (long r = TwoTo31 + 32; r <= n; r++)
+            {
+                long next = r;
+                while (next < length && (long)(PosGen<W4>.Hash(next) % 50) >= bound) next++;
+                Assert.That(pyramid.NextLess(r, bound), Is.EqualTo(next), $"NextLess({r}, {bound})");
+                if (next < length && (next >> 5) != (r >> 5)) nextThroughALevel++;
+            }
+        }
+        Assert.That(nextThroughALevel, Is.GreaterThan(50), "the queries of NextLess that the test is about: the answer lies in a later block that starts at 2^31 or above");
+        Assert.That(pyramid.NextLess(5, 0), Is.EqualTo(length), "no entry is smaller than 0: the answer is the length of the array, a number that no int holds");
+        Assert.That(pyramid.NextLess(length - 1, 0), Is.EqualTo(length));
+        Assert.That(pyramid.NextLess(length + 7, 0), Is.EqualTo(length));
+        pyramid.Borders(5, 6, 0, out long left, out long right, out long leftValue, out long rightValue);
+        Assert.That((left, right, leftValue, rightValue), Is.EqualTo((-1L, length, -1L, -1L)), "Borders over a bound that nothing undercuts: no border on either side");
+        long a = TwoTo31 + 64, b = TwoTo31 + 70;
+        pyramid.Borders(a, b, 3, out left, out right, out leftValue, out rightValue);
+        Assert.That(left, Is.EqualTo(pyramid.PrevLess(a, 3)));
+        Assert.That(right, Is.EqualTo(pyramid.NextLess(b + 1, 3)));
+        Assert.That(leftValue, Is.EqualTo(left >= 0 ? pyramid.ValueAt(left) : -1));
+        Assert.That(rightValue, Is.EqualTo(right < length ? pyramid.ValueAt(right) : -1));
         Assert.That(pyramid.PrevLess(5, 0), Is.EqualTo(-1));
     }
 
