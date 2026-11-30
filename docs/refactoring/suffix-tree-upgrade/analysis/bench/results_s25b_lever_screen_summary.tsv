@@ -1,0 +1,6 @@
+cell	n_proc	new/base	speed	null/base	paired_new/base	q25	q75	paired_null	null_q25	null_q75	null_min	null_max	steady_new/base	steady_null/base	s24/base	s24_speed	new/s24	results_checksum_equal	finished
+results_s25b_screen0_rows	30	1.032	0.969	1.019	1.035	0.993	1.056	1.017	0.984	1.038	0.957	1.083	1.028	1.008	1.042	0.960	0.990	yes	True
+results_s25b_lever_screen_rows	40	1.041	0.960	0.992	1.041	1.013	1.061	0.993	0.976	1.012	0.924	1.077	1.025	0.993	nan	nan	nan	yes	True
+#variant	results_s25b_lever_screen_rows	v1	n 40	v1/base 1.021	speed 0.980	paired 1.022 (q25 0.998 q75 1.040)	null 0.992
+#variant	results_s25b_lever_screen_rows	v2	n 40	v2/base 1.026	speed 0.975	paired 1.023 (q25 1.006 q75 1.039)	null 0.992
+#variant	results_s25b_lever_screen_rows	v3	n 40	v3/base 1.021	speed 0.979	paired 1.019 (q25 0.993 q75 1.035)	null 0.992

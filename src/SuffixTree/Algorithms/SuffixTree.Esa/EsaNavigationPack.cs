@@ -235,7 +235,11 @@ internal sealed unsafe class EsaNavigationPack : IDisposable
     }
 
     /// <summary>The index the pack belongs to (null for a pack that a test made over sources).</summary>
-    internal EsaIndex Index => _index ?? throw new NotSupportedException("this pack was made over sources and belongs to no index");
+    internal EsaIndex Index => _index ?? NoIndex();
+
+    /// <summary>The error of a pack that belongs to no index (out of line, so that <see cref="Index"/> stays a getter that the JIT inlines: <c>CollectLeaves</c> of the 32-bit navigator reads it on every call).</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static EsaIndex NoIndex() => throw new NotSupportedException("this pack was made over sources and belongs to no index");
 
     /// <summary>The root node <c>(0, n, 0, 0, n, true)</c>.</summary>
     internal EsaNode Root => new(0, _n32, 0, 0, _n32, true);

@@ -24,6 +24,35 @@ public unsafe class TextViewTests
         return EsaText.FromPacked(MappedTextReader.FromMemory((byte*)pin.AddrOfPinnedObject(), image.Length, text.Length, bits), letters, (long)text.Length);
     }
 
+    [Test]
+    public void ASymbolWithoutALetter_IsInvalidData_AtEveryRead()
+    {
+        // S2.5b: the throw of Letter is out of line (the read is small enough to be inlined); the refusal and its message are the same at every way in
+        string text = "abababab";
+        var symbols = new byte[text.Length];
+        for (int i = 0; i < text.Length; i++) symbols[i] = (byte)(text[i] - 'a');
+        byte[] image = TextOracle.Pack(symbols, 1);
+        GCHandle pin = GCHandle.Alloc(image, GCHandleType.Pinned);
+        try
+        {
+            EsaText t = EsaText.FromPacked(MappedTextReader.FromMemory((byte*)pin.AddrOfPinnedObject(), image.Length, text.Length, 1), ['a'], text.Length); // the alphabet lost its second letter
+            Assert.That(t[0], Is.EqualTo('a'));
+            Assert.That(t[0L], Is.EqualTo('a'));
+            const string message = "the alphabet has 1 letters";
+            Assert.That(() => t[1], Throws.TypeOf<InvalidDataException>().With.Message.Contains("the text holds the symbol 1").And.Message.Contains(message));
+            Assert.That(() => t[1L], Throws.TypeOf<InvalidDataException>().With.Message.Contains(message));
+            Assert.That(() => t.Symbol(3), Throws.TypeOf<InvalidDataException>().With.Message.Contains(message));
+            Assert.That(() => t.AsTextSource()[5], Throws.TypeOf<InvalidDataException>().With.Message.Contains(message));
+            Assert.That(() => t.Substring(0L, 4), Throws.TypeOf<InvalidDataException>().With.Message.Contains(message));
+            Assert.That(() => t.CopyTo(0L, new char[8]), Throws.TypeOf<InvalidDataException>().With.Message.Contains(message));
+            Assert.That(t.AsTextSource()[2], Is.EqualTo('a'));
+        }
+        finally
+        {
+            pin.Free();
+        }
+    }
+
     private static string Sample(int n) => string.Concat(Enumerable.Range(0, n).Select(i => (char)('a' + (((i * 7) + (i / 5)) % 4))));
 
     [Test]

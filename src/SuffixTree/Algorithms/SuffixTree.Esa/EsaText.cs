@@ -118,14 +118,18 @@ internal sealed class EsaText
     }
 
     /// <summary>The letter at an index that the caller has already checked against the length (the 32-bit source's read: one check, not two).</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     internal char Symbol(int index) => Letter(_reader!.Symbol(index));
 
     private char Letter(uint symbol)
     {
         char[] alphabet = _alphabet!;
-        if (symbol >= (uint)alphabet.Length) throw new InvalidDataException($"the text holds the symbol {symbol}, but the alphabet has {alphabet.Length} letters: the file is damaged");
+        if (symbol >= (uint)alphabet.Length) ThrowNoLetter(symbol, alphabet.Length);
         return alphabet[symbol];
     }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static void ThrowNoLetter(uint symbol, int letters) => throw new InvalidDataException($"the text holds the symbol {symbol}, but the alphabet has {letters} letters: the file is damaged");
 
     private void CheckRange(long start, long length)
     {
