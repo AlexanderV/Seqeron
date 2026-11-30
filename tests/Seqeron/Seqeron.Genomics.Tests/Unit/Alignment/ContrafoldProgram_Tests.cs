@@ -5,10 +5,9 @@ using Seqeron.Genomics.Alignment;
 namespace Seqeron.Genomics.Tests.Unit.Alignment;
 
 /// <summary>
-/// ALIGN-MULTI-001 (audit A2-19c-rna, B09 WP86, F377): the port of CONTRAfold 2.02 (<c>contrafold predict --posteriors</c>), the program that <c>mafft --contrafold</c> runs. Its output is checked against the real program in two ways:
-/// the 16 complete runs of <c>mafft --contrafold</c> of the Docker package (<c>SequenceAligner_MafftRna_Tests</c>; they equal byte for byte, but with the default structure weight 0 the alignment does not depend on the probabilities) and, as soon as run 4 of the package
-/// is returned (<c>out/probes.json</c>: 111 sequences run directly through <c>contrafold predict --posteriors 0.01</c>), the byte-for-byte comparison of the posteriors. Here: the format of the output file and the properties that every table of
-/// posterior probabilities of the model has (they would break if the inside / outside recursions, the parameter mapping or the float polynomials of <c>LogSpace.hpp</c> were wrong).
+/// ALIGN-MULTI-001 (audit A2-19c-rna, B09 WP86 / WP89, F377 / F380): the port of CONTRAfold 2.02 (<c>contrafold predict</c>), the program that <c>mafft --contrafold</c> runs. Its output is checked against the real program (built from contrafold_v2_02.tar.gz, <c>-O3 -DNDEBUG</c>, linux/amd64) in two ways:
+/// the 111 probe sequences of run 4 of the Docker package (<c>contrafold_probes_oracle.tsv.gz</c>: 1 - 338 letters, planted stems, N, one T) run directly through <c>contrafold predict IN --posteriors 0.01 OUT</c> and <c>contrafold predict IN</c> - the output file and the standard output must be equal
+/// character for character - and the properties that every table of posterior probabilities of the model has (they would break if the inside / outside recursions, the parameter mapping or the float polynomials of <c>LogSpace.hpp</c> were wrong).
 /// </summary>
 [TestFixture]
 [Category("Alignment")]
@@ -29,6 +28,83 @@ public class ContrafoldProgram_Tests
             }
         }
         return list;
+    }
+
+    private static readonly Lazy<List<(string Id, string Seq, string Posteriors, string Predict)>> Probes = new(() =>
+    {
+        using var stream = TestDataResource.Open("Seqeron.Genomics.Tests.TestData.Alignment.contrafold_probes_oracle.tsv") ?? throw new InvalidOperationException("contrafold_probes_oracle.tsv missing");
+        using var reader = new StreamReader(stream, System.Text.Encoding.UTF8);
+        var list = new List<(string, string, string, string)>();
+        string? line;
+        while ((line = reader.ReadLine()) is not null)
+        {
+            if (line.Length == 0)
+                continue;
+            var f = line.Split('\t');
+            list.Add((f[0], SequenceAligner_MafftPartTree_Tests.Unescape(f[1]), SequenceAligner_MafftPartTree_Tests.Unescape(f[2]), SequenceAligner_MafftPartTree_Tests.Unescape(f[3])));
+        }
+        return list;
+    });
+
+    [Test]
+    public void Probes_Shape()
+    {
+        var p = Probes.Value;
+        Assert.Multiple(() =>
+        {
+            Assert.That(p, Has.Count.EqualTo(111));
+            Assert.That(p.Select(x => x.Seq.Length).Min(), Is.EqualTo(1));
+            Assert.That(p.Select(x => x.Seq.Length).Max(), Is.EqualTo(338));
+            Assert.That(p.Count(x => x.Seq.Contains('N')), Is.EqualTo(8));
+            Assert.That(p.Count(x => x.Seq.Contains('T')), Is.EqualTo(1));
+            Assert.That(p.Count(x => x.Posteriors.Contains(':')), Is.GreaterThan(80), "most probes have pairs above the cutoff 0.01");
+        });
+    }
+
+    /// <summary>The output file of <c>contrafold predict IN --posteriors 0.01 OUT</c>: the inside / outside algorithm in single precision with the polynomial <c>Fast_Exp</c> / <c>Fast_LogExpPlusOne</c>, the six significant digits of the stream, the letters of the input (T read and printed as U).</summary>
+    [Test]
+    public void Posteriors_EqualTheRealProgram_OnAll111Probes()
+    {
+        var failures = Probes.Value.Where(p => ContrafoldProgram.PredictPosteriors(p.Seq, 0.01) != p.Posteriors).Select(p => p.Id + " (" + p.Seq.Length + ")").ToList();
+        Assert.That(failures, Is.Empty, string.Join(", ", failures));
+    }
+
+    /// <summary>The standard output of <c>contrafold predict IN</c> (no output option, default <c>--gamma 6</c>): the header, the sequence, <c>&gt;structure</c> and the maximum expected accuracy structure.</summary>
+    [Test]
+    public void PredictedStructure_EqualsTheRealProgram_OnAll111Probes()
+    {
+        var failures = Probes.Value.Where(p => ContrafoldProgram.PredictStructure(p.Seq) != p.Predict).Select(p => p.Id + " (" + p.Seq.Length + ")").ToList();
+        Assert.That(failures, Is.Empty, string.Join(", ", failures));
+    }
+
+    [Test]
+    public void PredictedStructure_OfTheProbes_IsAPlausibleNestedStructure()
+    {
+        // recomputed from the recorded standard output of the real program: balanced parentheses, one structure line of the length of the sequence
+        foreach (var p in Probes.Value)
+        {
+            var lines = p.Predict.Split('\n');
+            Assert.That(lines[0], Is.EqualTo(">in"));
+            Assert.That(lines[2], Is.EqualTo(">structure"));
+            Assert.That(lines[3], Has.Length.EqualTo(p.Seq.Length), p.Id);
+            Assert.That(lines[3].Count(c => c == '('), Is.EqualTo(lines[3].Count(c => c == ')')), p.Id);
+        }
+        Assert.That(Probes.Value.Count(p => p.Predict.Contains('(')), Is.GreaterThan(80));
+    }
+
+    [Test]
+    public void LargerGamma_PairsMoreOften_AndTheStructureIsDeterministic()
+    {
+        const string seq = "GGGCGCAAAGCGCCCUUUGGGAAACCCAAAGGGGAAAUCCCCAAGGGCUUUGCCC";
+        int Pairs(double g) => ContrafoldProgram.PredictStructure(seq, g).Split('\n')[3].Count(c => c == '(');
+        Assert.Multiple(() =>
+        {
+            Assert.That(Pairs(0.25), Is.LessThanOrEqualTo(Pairs(6)));
+            Assert.That(Pairs(6), Is.LessThanOrEqualTo(Pairs(1024)));
+            Assert.That(ContrafoldProgram.PredictStructure(seq), Is.EqualTo(ContrafoldProgram.PredictStructure(seq, ContrafoldProgram.DefaultGamma)));
+            Assert.Throws<ArgumentOutOfRangeException>(() => ContrafoldProgram.PredictStructure(seq, 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => ContrafoldProgram.PredictStructure(seq, -1));
+        });
     }
 
     [Test]
@@ -108,13 +184,41 @@ public class ContrafoldProgram_Tests
     }
 
     [Test]
-    public void UnknownLetters_PairWithNothing_AndTIsUnknown()
+    public void UnknownLetters_PairWithNothing()
     {
         var pairs = Pairs(ContrafoldProgram.PredictPosteriors("GGGGANNNNCCCCCNNNN"));
         Assert.That(pairs, Is.All.Matches<(int Left, int Right, double P)>(p => p.Left is not (6 or 7 or 8 or 9) && p.Right is not (6 or 7 or 8 or 9 or 15 or 16 or 17 or 18)));
         Assert.That(Pairs(ContrafoldProgram.PredictPosteriors("GGGGAAAACCCC")), Is.Not.Empty);
-        Assert.That(Pairs(ContrafoldProgram.PredictPosteriors("GGGGAAAATTTT")), Is.Empty, "T is not a letter of the alphabet of the program (ACGU)");
     }
+
+    /// <summary><c>SStruct::FilterSequence</c> (SStruct.cpp): <c>t</c> becomes <c>u</c> (the case is kept), every other letter becomes <c>n</c>, <c>.</c> becomes <c>-</c>; run 4 probe p110 (one T) shows the program printing U and pairing the letter.</summary>
+    [Test]
+    public void T_IsReadAsU_AsTheProgramDoes()
+    {
+        string withT = ContrafoldProgram.PredictPosteriors("GGGGAAAATTTT");
+        string withU = ContrafoldProgram.PredictPosteriors("GGGGAAAAUUUU");
+        Assert.Multiple(() =>
+        {
+            Assert.That(withT, Is.EqualTo(withU));
+            Assert.That(Pairs(withT), Is.Not.Empty);
+            Assert.That(withT, Does.Contain("9 U"));
+            Assert.That(ContrafoldProgram.PredictPosteriors("ggggaaaatttt"), Does.Contain("9 u"));
+            Assert.That(ContrafoldProgram.PredictStructure("GGGGAAAATTTT"), Does.StartWith(">in\nGGGGAAAAUUUU\n>structure\n"));
+        });
+    }
+
+    [TestCase("ACGUacgu", "ACGUacgu")]
+    [TestCase("ACGTacgt", "ACGUacgu")]
+    [TestCase("ARYNxZ", "ANNNnN")]
+    [TestCase("AC.GU", "AC-GU")]
+    [TestCase(" AC\tG\nU ", "ACGU")]
+    public void FilterSequence_FollowsSStruct(string input, string expected) => Assert.That(ContrafoldProgram.FilterSequence(input), Is.EqualTo(expected));
+
+    [TestCase("AC1GU")]
+    [TestCase("AC*GU")]
+    [TestCase("---")]
+    [TestCase("   ")]
+    public void FilterSequence_RefusesWhatTheProgramRefuses(string input) => Assert.Throws<ArgumentException>(() => ContrafoldProgram.FilterSequence(input));
 
     [Test]
     public void Cutoff_FiltersTheTable()

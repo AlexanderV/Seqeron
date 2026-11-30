@@ -227,6 +227,9 @@
     <!-- ALIGN-MULTI-001 (audit A2-19c-rna, B09 WP83, F374): the RNA options of mafft (mccaskill, rnaalifold, scarnapair, dafs, contrafold) of the extended MAFFT 7.505 build + ViennaRNA 2.5.1: handoff/A2-19c-rna run 2, scripts/alignment/convert_rna_returned.py. -->
     <EmbeddedResource Include="TestData\Alignment\mafft_rna_oracle.tsv.gz" />
     <EmbeddedResource Include="TestData\Alignment\mafft_contrafold_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Alignment\mafft_contrafold_real_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Alignment\contrafold_probes_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Alignment\mxscarnamod_probes_oracle.tsv.gz" />
     <!-- ALIGN-MULTI-001 (audit A2-19c-rnaalifold, B09 WP83, F374): mafft rnaalifold, produced in the sandbox with the installed mafft 7.505 and RNAalifold 2.5.1 (the versions of the archive above), scripts/alignment/generate_mafft_rnaalifold_oracle.py. -->
     <EmbeddedResource Include="TestData\Alignment\mafft_rnaalifold_oracle.tsv.gz" />
     <!-- ALIGN-MULTI-001 (audit A2-19c-dash, B09 WP88, F379): mafft dash option and the Go client dash_client of MAFFT 7.505 with the recorded exchanges of the real DASH server (handoff/A2-19c-dash run 3), scripts/alignment/convert_dash_returned.py. -->

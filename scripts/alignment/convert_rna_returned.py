@@ -6,6 +6,9 @@ Groups: mccaskill (rc 0), mccaskill-stop (rc 1: protein input, "nuc only"), rnaa
 scarnapair-stop (rc 1: `tbfast _ ... -s` reads hat4, which only --mccaskill / --contrafold / --dafs write), dafspair-stop (rc 1: `pairlocalalign -G` reads hat4: the same file is missing),
 dafs-error (rc 1: `mccaskillwrap -G` runs `dafs --mafft-out ...` and the DAFS of the package, the public release 0.0.3, has no such option: "ERROR IN mccaskill_mea"), contrafold (rc 0: contrafoldwrap + CONTRAfold 2.02 inference + the RNA progressive step).
 Only deterministic runs are taken (the two repetitions equal after the normalisation of the process numbers); the rest is listed in the report. The archive is untrusted data: it is parsed, never executed.
+Run 4 (B09 WP89, F380) adds out/probes.json (111 probe sequences, each run twice directly through the programs): written as two more oracles in the same escaped TSV format:
+contrafold_probes_oracle.tsv.gz (id <TAB> sequence <TAB> the output file of `contrafold predict IN --posteriors 0.01 OUT` <TAB> standard output of `contrafold predict IN` (the MEA structure, default gamma)) and
+mxscarnamod_probes_oracle.tsv.gz (id <TAB> sequence <TAB> standard output of `mxscarnamod -m -writebpp IN`; the banner on standard error is not stored). Only probes whose two repetitions are equal are written.
 Usage: python3 -I scripts/alignment/convert_rna_returned.py <returned.zip>"""
 import gzip, hashlib, json, os, re, sys, tempfile, zipfile
 
@@ -43,6 +46,28 @@ def group_of(args, run):
     raise SystemExit('unclassified set: ' + opts)
 
 
+def convert_probes(out):
+    path = os.path.join(out, 'probes.json')
+    if not os.path.exists(path):
+        return 0
+    cf, mx, bad = [], [], []
+    for p in json.load(open(path, encoding='utf-8')):
+        a, g, m = p['contrafold'], p['contrafold_gamma'], p['mxscarnamod']
+        if not (a['rc'] == 0 and g['rc'] == 0 and a['repeat_equal'] and g['repeat_equal']):
+            bad.append((p['id'], 'contrafold'))
+        else:
+            cf.append('\t'.join(esc(c) for c in (p['id'], p['seq'], a['file'], g['stdout'])))
+        if not (m['rc'] == 0 and m['repeat_equal']):
+            bad.append((p['id'], 'mxscarnamod'))
+        else:
+            mx.append('\t'.join(esc(c) for c in (p['id'], p['seq'], m['stdout'])))
+    for name, rows in (('contrafold_probes_oracle.tsv.gz', cf), ('mxscarnamod_probes_oracle.tsv.gz', mx)):
+        with gzip.open(os.path.join(DATA, name), 'wt', encoding='utf-8', newline='\n') as f:
+            f.write('\n'.join(rows) + '\n')
+    print('probes: contrafold', len(cf), 'mxscarnamod', len(mx), 'left out', bad, file=sys.stderr)
+    return len(cf)
+
+
 def main(archive):
     rows, left, counts = [], [], {}
     with tempfile.TemporaryDirectory() as td:
@@ -65,6 +90,7 @@ def main(archive):
             outfiles = {n: t for n, t in a['files'].items() if n != 'in.fa'}
             cols = [k, g, json.dumps(args), rec['input'], '{}', str(a['rc']), a['stdout'], hashlib.sha256(err.encode('utf-8')).hexdigest(), err, json.dumps(outfiles)]
             rows.append('\t'.join(esc(c) for c in cols))
+        convert_probes(out)
     with gzip.open(os.path.join(DATA, 'mafft_rna_oracle.tsv.gz'), 'wt', encoding='utf-8', newline='\n') as f:
         f.write('\n'.join(rows) + '\n')
     print('rows', len(rows), counts, 'left out', left, file=sys.stderr)

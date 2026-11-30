@@ -82,6 +82,85 @@ public class SequenceAligner_MafftRna_Tests
         Assert.That(failures, Is.Empty, string.Join("\n", failures.Take(5)));
     }
 
+    /// <summary>
+    /// F380 (run 4 of the Docker package): the REPLAY oracle with the REAL tables, <c>scripts/alignment/generate_mafft_contrafold_real_oracle.py</c>: the installed Debian mafft 7.505 (real <c>contrafoldwrap</c>, <c>mccaskillwrap</c>, <c>tbfast</c>, <c>pairlocalalign</c>) whose <c>contrafold</c> / <c>mxscarnamod</c> answer with the recorded
+    /// output of the real CONTRAfold 2.02 / MXSCARNA for the probe sequence they get (random families of 2 - 6 probe sequences, structure weight 0 - 12): 72 <c>--contrafold</c> sets (12 option lines) and 28 <c>--mccaskill</c> sets (7 option lines).
+    /// </summary>
+    private static readonly Lazy<List<SequenceAligner_MafftProgram_Tests.Case>> RealTables = new(() => SequenceAligner_MafftProgram_Tests.Load("mafft_contrafold_real_oracle.tsv"));
+
+    private static readonly Lazy<Dictionary<string, string>> MxscarnaProbes = new(() =>
+    {
+        using var stream = TestDataResource.Open("Seqeron.Genomics.Tests.TestData.Alignment.mxscarnamod_probes_oracle.tsv") ?? throw new InvalidOperationException("mxscarnamod_probes_oracle.tsv missing");
+        using var reader = new StreamReader(stream, System.Text.Encoding.UTF8);
+        var d = new Dictionary<string, string>();
+        string? line;
+        while ((line = reader.ReadLine()) is not null)
+        {
+            if (line.Length == 0)
+                continue;
+            var f = line.Split('\t');
+            d[SequenceAligner_MafftPartTree_Tests.Unescape(f[1]).ToUpperInvariant()] = SequenceAligner_MafftPartTree_Tests.Unescape(f[2]);
+        }
+        return d;
+    });
+
+    [Test]
+    public void MxscarnamodProbes_Shape()
+    {
+        var d = MxscarnaProbes.Value;
+        Assert.Multiple(() =>
+        {
+            Assert.That(d, Has.Count.EqualTo(111));
+            Assert.That(d.Values, Is.All.StartWith(">\n"));
+            Assert.That(d.Values.Count(v => v.Length > 3), Is.GreaterThan(80), "most probes have pair lines 'left right p' (zero-based, 40 decimals)");
+            Assert.That(d.Values.Where(v => v.Length > 3).SelectMany(v => v.Split('\n').Skip(1).Where(l => l.Length > 0)), Is.All.Matches(new System.Text.RegularExpressions.Regex(@"^\d+ \d+ +[01]\.\d{40}$")));
+        });
+    }
+
+    [Test]
+    public void RealTables_Shape()
+    {
+        var by = RealTables.Value.GroupBy(r => r.Group).ToDictionary(g => g.Key, g => g.Count());
+        Assert.Multiple(() =>
+        {
+            Assert.That(by, Is.EquivalentTo(new Dictionary<string, int> { ["contrafold-real"] = 72, ["mccaskill-real"] = 28 }));
+            Assert.That(RealTables.Value.Select(r => r.Rc), Is.All.EqualTo(0));
+            Assert.That(RealTables.Value.Select(r => string.Join(' ', r.Args)).Distinct().Count(), Is.EqualTo(19));
+        });
+    }
+
+    /// <summary>
+    /// <c>mafft --contrafold</c> with a non-zero structure weight (<c>--weightr</c> 4 - 12, <c>--weightm</c>, <c>--rop</c>, the three pair libraries) where the port of CONTRAfold computes the base-pairing probabilities: rc, standard output and the whole standard error equal
+    /// the real mafft fed with the real tables (F377 had made-up tables for this).
+    /// </summary>
+    [Test]
+    public void RealTables_Contrafold_PortOfTheProgram_EqualsMafft()
+    {
+        var failures = new List<string>();
+        foreach (var c in RealTables.Value.Where(x => x.Group == "contrafold-real"))
+        {
+            var r = Run(c, new MafftInstallation("/usr/lib/mafft/lib/mafft", false, false, true));
+            if (r.ExitCode != c.Rc || r.Stdout != c.Out || r.Stderr != c.Err)
+                failures.Add(c.Id + " (" + string.Join(' ', c.Args) + "): rc " + r.ExitCode + ", standard output " + (r.Stdout == c.Out ? "equal" : "differs") + ", standard error " + (r.Stderr == c.Err ? "equal" : "differs"));
+        }
+        Assert.That(failures, Is.Empty, string.Join("\n", failures.Take(5)));
+    }
+
+    /// <summary><c>mafft --mccaskill</c> with a non-zero structure weight where the tables of <c>mxscarnamod</c> are the recorded outputs of the real program (MXSCARNA itself is not ported: the licence is an owner decision).</summary>
+    [Test]
+    public void RealTables_Mccaskill_WithTheRecordedMxscarnaOutput_EqualsMafft()
+    {
+        var table = MxscarnaProbes.Value;
+        var failures = new List<string>();
+        foreach (var c in RealTables.Value.Where(x => x.Group == "mccaskill-real"))
+        {
+            var r = Run(c, new MafftInstallation("/usr/lib/mafft/lib/mafft", true, false, false) { MxscarnaPredictor = seq => table[seq.ToUpperInvariant()] });
+            if (r.ExitCode != c.Rc || r.Stdout != c.Out || r.Stderr != c.Err)
+                failures.Add(c.Id + " (" + string.Join(' ', c.Args) + "): rc " + r.ExitCode + ", standard output " + (r.Stdout == c.Out ? "equal" : "differs") + ", standard error " + (r.Stderr == c.Err ? "equal" : "differs"));
+        }
+        Assert.That(failures, Is.Empty, string.Join("\n", failures.Take(5)));
+    }
+
     [Test]
     public void CannedContrafold_WithIterativeRefinement_IsRefusedNotGuessed()
     {

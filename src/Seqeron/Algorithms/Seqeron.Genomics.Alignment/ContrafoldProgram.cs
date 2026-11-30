@@ -30,23 +30,79 @@ public static partial class ContrafoldProgram
         return d;
     });
 
+    /// <summary>The default of <c>--gamma</c> (<c>GAMMA_DEFAULT</c> of <c>Contrafold.cpp</c>).</summary>
+    public const double DefaultGamma = 6.0;
+
     /// <summary>
     /// <c>contrafold predict file --posteriors cutoff out</c> for the single sequence of the file: the text of the output file, one line per nucleotide, <c>"i letter j:p j:p ..."</c> (the pairs (i, j), j &gt; i, whose posterior probability is at least
     /// <paramref name="cutoff"/>; the probabilities in the default format of an output stream: six significant digits).
     /// </summary>
-    /// <param name="sequence">The sequence (letters; A, C, G, U / T as in the program: other letters, including T, are the unknown symbol that pairs with nothing).</param>
+    /// <param name="sequence">The sequence as the data line of the FASTA file (<c>SStruct::FilterSequence</c>: A, C, G, U / T are the alphabet; T is read as U and printed as U, every other letter is the unknown symbol that pairs with nothing and is printed as <c>n</c> in the case it has, <c>.</c> is a gap <c>-</c>; white space is dropped).</param>
     /// <param name="cutoff">The posterior cutoff (<c>--posteriors 0.01</c> in mafft).</param>
-    /// <exception cref="ArgumentException">The sequence is empty ("Zero-length sequence read." of the program).</exception>
+    /// <exception cref="ArgumentException">The sequence is empty ("Zero-length sequence read." of the program) or has a character that is not a letter, <c>.</c> or <c>-</c> ("Unexpected character").</exception>
     public static string PredictPosteriors(string sequence, double cutoff = 0.01)
     {
-        ArgumentNullException.ThrowIfNull(sequence);
-        if (sequence.Length == 0)
-            throw new ArgumentException("Zero-length sequence read.", nameof(sequence));
-        var engine = new Engine(sequence);
+        string s = FilterSequence(sequence);
+        var engine = new Engine(s);
         engine.ComputeInside();
         engine.ComputeOutside();
         engine.ComputePosterior();
-        return engine.Sparse((float)cutoff, sequence);
+        return engine.Sparse((float)cutoff, s);
+    }
+
+    /// <summary>
+    /// <c>contrafold predict file [--gamma G]</c> without an output option: the maximum expected accuracy structure (<c>PredictPairingsPosterior</c>, posterior decoding with the trade-off <paramref name="gamma"/>) as the standard output of the program writes it
+    /// (<c>SStruct::WriteParens</c>): <c>&gt;name</c>, the filtered sequence, <c>&gt;structure</c>, the parenthesised structure (<c>(</c> <c>)</c> <c>.</c>), every line ended by a line feed.
+    /// </summary>
+    /// <param name="sequence">As for <see cref="PredictPosteriors"/>.</param>
+    /// <param name="gamma">The sensitivity / specificity trade-off (<c>--gamma</c>, default 6; it must be positive: the program asserts it; a negative value in the program means the sweep over 2^-5 ... 2^10, not offered).</param>
+    /// <param name="name">The header of the FASTA file (the text after <c>&gt;</c>).</param>
+    public static string PredictStructure(string sequence, double gamma = DefaultGamma, string name = "in")
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        if (!(gamma > 0))
+            throw new ArgumentOutOfRangeException(nameof(gamma), gamma, "Non-negative gamma expected.");
+        string s = FilterSequence(sequence);
+        var engine = new Engine(s);
+        engine.ComputeInside();
+        engine.ComputeOutside();
+        engine.ComputePosterior();
+        return ">" + name + "\n" + s + "\n>structure\n" + engine.Parens(engine.PredictPairingsPosterior((float)gamma)) + "\n";
+    }
+
+    /// <summary><c>SStruct::LoadFASTA</c> (data lines joined, white space dropped, empty = "Zero-length sequence read.") and <c>SStruct::FilterSequence</c> for one sequence.</summary>
+    internal static string FilterSequence(string sequence)
+    {
+        ArgumentNullException.ThrowIfNull(sequence);
+        var sb = new System.Text.StringBuilder(sequence.Length);
+        foreach (char raw in sequence)
+        {
+            if (char.IsWhiteSpace(raw))
+                continue;
+            if (raw > 127)
+                throw new ArgumentException("Unexpected character '" + raw + "' in sequence.", nameof(sequence));
+            bool upper = raw is >= 'A' and <= 'Z';
+            char c = char.ToLowerInvariant(raw);
+            switch (c)
+            {
+                case '.': c = '-'; break;
+                case 't': c = 'u'; break;
+                case '-': case 'a': case 'c': case 'g': case 'u': break;
+                default:
+                    if (c is >= 'a' and <= 'z')
+                        c = 'n';
+                    else
+                        throw new ArgumentException("Unexpected character '" + c + "' in sequence.", nameof(sequence));
+                    break;
+            }
+            sb.Append(upper ? char.ToUpperInvariant(c) : c);
+        }
+        if (sb.Length == 0)
+            throw new ArgumentException("Zero-length sequence read.", nameof(sequence));
+        // the program takes a sequence without a letter for the consensus base-pairing structure of the file and then has no sequence at all (undefined behaviour): refused
+        if (!sb.ToString().Any(char.IsAsciiLetter))
+            throw new ArgumentException("The sequence has no letter: the program reads it as a consensus structure line (and then reads a sequence that does not exist).", nameof(sequence));
+        return sb.ToString();
     }
 
     private static float FastExp(float x)
@@ -489,6 +545,106 @@ public static partial class ContrafoldProgram
             for (int i = 1; i <= L; i++)
                 for (int j = i + 1; j <= L; j++)
                     _posterior[off[i] + j] = Math.Clamp(_posterior[off[i] + j], 0f, 1f);
+        }
+
+        /// <summary>The UNPAIRED value of <c>SStruct</c> (a position without a partner in the mapping of <see cref="PredictPairingsPosterior"/>).</summary>
+        private const int Unpaired = -1;
+
+        /// <summary><c>InferenceEngine::PredictPairingsPosterior(gamma)</c>: the nested structure that maximises the expected accuracy (posterior decoding) with the scores in single precision and the tie rules of <c>UPDATE_MAX</c> (strictly greater wins, the order 1, 2, 3, k); element 0 is unused.</summary>
+        internal int[] PredictPairingsPosterior(float gamma)
+        {
+            int L = _l;
+            var off = _offset;
+            var unpairedPosterior = new float[L + 2];
+            for (int i = 1; i <= L; i++)
+            {
+                unpairedPosterior[i] = 1f;
+                for (int j = 1; j < i; j++)
+                    unpairedPosterior[i] -= _posterior[off[j] + i];
+                for (int j = i + 1; j <= L; j++)
+                    unpairedPosterior[i] -= _posterior[off[i] + j];
+            }
+            for (int i = 1; i <= L; i++)
+                unpairedPosterior[i] /= 2 * gamma;
+
+            var score = new float[_size];
+            var traceback = new int[_size];
+            Array.Fill(score, -1f);
+            Array.Fill(traceback, -1);
+            for (int i = L; i >= 0; i--)
+            {
+                for (int j = i; j <= L; j++)
+                {
+                    ref float best = ref score[off[i] + j];
+                    ref int bestTrace = ref traceback[off[i] + j];
+                    if (i == j)
+                    {
+                        UpdateMax(ref best, ref bestTrace, 0f, 0);
+                        continue;
+                    }
+                    UpdateMax(ref best, ref bestTrace, unpairedPosterior[i + 1] + score[off[i + 1] + j], 1);
+                    UpdateMax(ref best, ref bestTrace, unpairedPosterior[j] + score[off[i] + j - 1], 2);
+                    if (i + 2 <= j)
+                    {
+                        if (_allowPaired[off[i + 1] + j])
+                            UpdateMax(ref best, ref bestTrace, _posterior[off[i + 1] + j] + score[off[i + 1] + j - 1], 3);
+                        for (int k = i + 1; k < j; k++)
+                            UpdateMax(ref best, ref bestTrace, score[off[i] + k] + score[off[k] + j], k + 4);
+                    }
+                }
+            }
+
+            var solution = new int[L + 1];
+            Array.Fill(solution, Unpaired);
+            var queue = new Queue<(int, int)>();
+            queue.Enqueue((0, L));
+            while (queue.Count > 0)
+            {
+                var (i, j) = queue.Dequeue();
+                int t = traceback[off[i] + j];
+                switch (t)
+                {
+                    case -1:
+                        throw new InvalidOperationException("Should not get here.");
+                    case 0:
+                        break;
+                    case 1:
+                        queue.Enqueue((i + 1, j));
+                        break;
+                    case 2:
+                        queue.Enqueue((i, j - 1));
+                        break;
+                    case 3:
+                        solution[i + 1] = j;
+                        solution[j] = i + 1;
+                        queue.Enqueue((i + 1, j - 1));
+                        break;
+                    default:
+                        int k = t - 4;
+                        queue.Enqueue((i, k));
+                        queue.Enqueue((k, j));
+                        break;
+                }
+            }
+            return solution;
+        }
+
+        private static void UpdateMax(ref float best, ref int bestTrace, float value, int trace)
+        {
+            if (value > best)
+            {
+                best = value;
+                bestTrace = trace;
+            }
+        }
+
+        /// <summary><c>SStruct::ConvertMappingToParens</c> (positions 1 ... L).</summary>
+        internal string Parens(int[] mapping)
+        {
+            var sb = new System.Text.StringBuilder(_l);
+            for (int i = 1; i < mapping.Length; i++)
+                sb.Append(mapping[i] == Unpaired ? '.' : mapping[i] > i ? '(' : ')');
+            return sb.ToString();
         }
 
         /// <summary><c>GetPosterior(cutoff)</c> and <c>SparseMatrix::PrintSparseBPSEQ</c>: the pairs at least as probable as the cutoff, the values in the default format of an output stream (six significant digits).</summary>
