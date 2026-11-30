@@ -10,14 +10,19 @@ namespace SuffixTree.Esa.Tests.Fuzz;
 /// <c>A_NNNN_Kind.sesa</c> are the cases of the differential harness (the same draw and the same damages as <see cref="CorruptionCorpusS24Tests"/>, another master seed) over a container that has the RMQ section in three cases out of four and the
 /// PSI section in three out of four; <c>P_NNNN_What.sesa</c> are damages aimed at the two sections of this package: a byte of PSI or of RMQ flipped, a share of their words replaced by extreme values, two PSI entries exchanged, PSI rotated by
 /// one rank, the RMQ levels cleared, one field of the RMQ table entry changed (each sealed, so that the checksums do not stop them). The runner of <c>analysis/bench/corpus_s24</c> opens every file through the public API of a build in Checked and
-/// in Trusted mode (one process each); the rows are in PROGRESS-S2.md (work package S2.5).
+/// in Trusted mode (one process each); the rows are in PROGRESS-S2.md (work package S2.5). Work package S2.5b adds the family <c>Q_NNNN_What.sesa</c> (100 files): <c>SaPairOutside</c> (two adjacent suffix array entries, the leaves of one node, replaced by
+/// a position above n, sealed: <c>Traverse</c> reported a 32-bit refusal for a number of its own making) and <c>KindToRmq</c> (the kind byte of the entry of PSI, COUNTS or BUILD_INFO set to 9, the header checksum recomputed: the Sections level
+/// refuses the RMQ entry that this makes). The families A and P are unchanged (same draws).
 /// </summary>
 [TestFixture]
-[Explicit("Writes 2,100 container files; run by analysis/bench/corpus_s24/run_corpus_s24.py (see PROGRESS-S2.md, work package S2.5)")]
+[Explicit("Writes 2,200 container files; run by analysis/bench/corpus_s24/run_corpus_s24.py (see PROGRESS-S2.md, work package S2.5)")]
 public class CorruptionCorpusS25Tests
 {
     private const int FamilyA = 1_500;
     private const int FamilyP = 600;
+
+    /// <summary>The third family (S2.5b): the two classes that the harness runs of 2026-11-29 and 2026-12-01/02 found in S2.5 and that its first corpus did not contain.</summary>
+    private const int FamilyQ = 100;
 
     [Test]
     public void WriteTheCorpus()
@@ -54,8 +59,45 @@ public class CorruptionCorpusS25Tests
             File.WriteAllBytes(Path.Combine(dir, $"P_{p:D4}_{what}.sesa"), damaged);
             p++;
         }
-        TestContext.Out.WriteLine($"CORPUS written={a + p} (A={a}, P={p}) master={master}");
-        Assert.That(a + p, Is.EqualTo(FamilyA + FamilyP));
+        int q = 0;
+        for (long i = 0; q < FamilyQ && i < 40_000; i++)
+        {
+            (FuzzCase c, _, ulong damageSeed) = CorruptionFuzz.Draw(master ^ 0x2545F4914F6CDD1DUL, i);
+            string text = c.Text();
+            if (text.Length < 3 || text.Any(ch => ch > 255)) continue;
+            var rng = new SplitMix64(damageSeed);
+            LcpChildCase clean = LcpChildCase.Of(text);
+            byte[] image = SesaTestFile.Image(clean, psi: true, codec: (damageSeed & 4) != 0 ? ChildCodec.Tagged : ChildCodec.Packed);
+            (byte[] damaged, string what) = DamageOfTheFamilyQ(image, q % 2, rng);
+            File.WriteAllBytes(Path.Combine(dir, $"Q_{q:D4}_{what}.sesa"), damaged);
+            q++;
+        }
+        TestContext.Out.WriteLine($"CORPUS written={a + p + q} (A={a}, P={p}, Q={q}) master={master}");
+        Assert.That(a + p + q, Is.EqualTo(FamilyA + FamilyP + FamilyQ));
+    }
+
+    /// <summary>One damage of the third family: variant 0 puts a position above n into two adjacent suffix array entries (sealed), variant 1 makes the table entry of PSI, COUNTS or BUILD_INFO an RMQ entry (the header checksum recomputed).</summary>
+    private static (byte[] Image, string What) DamageOfTheFamilyQ(byte[] clean, int variant, SplitMix64 rng)
+    {
+        byte[] image = (byte[])clean.Clone();
+        SesaOracle o = SesaOracle.FromBytes(image);
+        if (variant == 0)
+        {
+            OracleSection sa = o.Get(SesaFormat.KindSa);
+            long n = o.TextLen;
+            uint[] outside = [0x7FFFFFFF, 0x80000000, 0xFFFFFFFF, (uint)n + 1, 0x40000000];
+            int r = rng.NextInt((int)n);
+            uint value = outside[rng.NextInt(outside.Length)];
+            BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan((int)sa.Offset + (4 * r)), value);
+            BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan((int)sa.Offset + (4 * (r + 1))), value);
+            SesaTestFile.Reseal(image);
+            return (image, "SaPairOutside");
+        }
+        int[] kinds = [SesaFormat.KindPsi, SesaFormat.KindCounts, SesaFormat.KindBuildInfo];
+        int kind = kinds[rng.NextInt(kinds.Length)];
+        BinaryPrimitives.WriteInt32LittleEndian(image.AsSpan(128 + (64 * o.Get(kind).Index)), SesaFormat.KindRmq);
+        SesaTestFile.ResealHeader(image);
+        return (image, "KindToRmq");
     }
 
     /// <summary>One damage of the second family, sealed (the checksums are recomputed after it).</summary>
