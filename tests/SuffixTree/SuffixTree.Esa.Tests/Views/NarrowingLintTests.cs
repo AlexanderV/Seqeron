@@ -75,6 +75,10 @@ public class NarrowingLintTests
         ["ChildLayouts.cs|(int)(field & ValueMask)"] = "the tagged codec of S1: the 30 low bits of a cell are a non-negative int",
         ["ChildLayouts.cs|(uint)_cld[k]"] = "the tagged cell of a 4-byte table read as an unsigned number (a widening of its 4 bytes)",
         ["ChildLayouts.cs|(int)(cell & TaggedValueMask)"] = "the tagged codec of S1: the 30 low bits of a cell are a non-negative int",
+        ["ChildLayouts.cs|(int)count"] = "the limit of the 32-bit members of MappedChild (S2.5b): taken only for a table that is not bridged, which has at most int.MaxValue cells (the conditional on the same line)",
+        ["ChildLayouts.cs|(uint)at"] = "the 32-bit members of MappedChild (the code of S1): an int cell index tested as an unsigned number against the limit, one comparison for both bounds; a bridged table has the limit 0, so its reads take the out-of-line arm",
+        ["ChildLayouts.cs|(uint)k"] = "the 32-bit members of MappedChild (the code of S1): an int cell index tested as an unsigned number against the limit, one comparison for both bounds; a bridged table has the limit 0, so its reads take the out-of-line arm",
+        ["ChildLayouts.cs|(uint)_limit"] = "the 32-bit members of MappedChild (the code of S1): the number of cells as an unsigned number (a non-negative int; 0 for a bridged table)",
         ["EsaText.cs|(uint)alphabet.Length"] = "the alphabet has at most 65,536 letters: its length as an unsigned number for the symbol test",
         ["EsaText.cs|(int)Math.Min(destination.Length, text.Length - start)"] = "a copy into a span: the minimum is at most destination.Length, an int",
         ["EsaSuffixTree.cs|(int)nodeCount"] = "the node count of the 32-bit ISuffixTree surface: after the line above that refuses a count above int.MaxValue by name (the 64-bit member is the contract's)",
@@ -82,7 +86,7 @@ public class NarrowingLintTests
     };
 
     /// <summary>The number of entries that the log of the package says (the list does not grow without a reason in the log).</summary>
-    private const int AllowListSize = 68;
+    private const int AllowListSize = 72;
 
     private static List<NarrowingLint.Cast> Scan()
     {

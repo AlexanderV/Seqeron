@@ -191,12 +191,26 @@ internal readonly unsafe struct MappedChild : IChildTable
     private readonly int* _cld;
     private readonly long _count;
     private readonly CompactLcp _lcp;
-    private readonly bool _checked;
+
+    /// <summary>The number of cells that the 32-bit members may address (0 for a bridged table, so that every 32-bit read of it takes the out-of-line arm).</summary>
+    private readonly int _limit;
+
+    /// <summary>The test of the 32-bit members as in S1, <c>_guard &amp;&amp; (uint)cell &gt;= (uint)_limit</c>: set in Checked mode and for a bridged table.</summary>
+    private readonly bool _guard;
+
     private readonly bool _tagged;
-    private readonly bool _five;
+
+    private const byte FlagChecked = 1;
+    private const byte FlagFive = 2;
 
     /// <summary>The cells that the 32-bit members read through the checked bridge: 5-byte cells, and 4-byte cells of a table of more than <see cref="int.MaxValue"/> cells (a cell may be a rank above <see cref="int.MaxValue"/>).</summary>
-    private readonly bool _bridged;
+    private const byte FlagBridged = 4;
+
+    private readonly byte _flags;
+
+    private bool IsChecked => (_flags & FlagChecked) != 0;
+
+    private bool IsFive => (_flags & FlagFive) != 0;
 
     /// <summary>A table of 4-byte cells (the form of S1).</summary>
     internal MappedChild(int* cld, long count, CompactLcp lcp, bool isChecked, bool tagged = false)
@@ -210,10 +224,11 @@ internal readonly unsafe struct MappedChild : IChildTable
         _cld = cld;
         _count = count;
         _lcp = lcp;
-        _checked = isChecked;
         _tagged = tagged;
-        _five = five;
-        _bridged = five || count > int.MaxValue;
+        bool bridged = five || count > int.MaxValue;
+        _flags = (byte)((isChecked ? FlagChecked : 0) | (five ? FlagFive : 0) | (bridged ? FlagBridged : 0));
+        _guard = isChecked || bridged;
+        _limit = bridged ? 0 : (int)count; // (int): a table that is not bridged has at most int.MaxValue cells
     }
 
     /// <summary>A table of <paramref name="count"/> cells of <paramref name="posWidth"/> (4 or 5) bytes at <paramref name="cells"/>; a 5-byte table has the 3 bytes of padding of its section and is packed.</summary>
@@ -234,47 +249,55 @@ internal readonly unsafe struct MappedChild : IChildTable
     internal bool IsTagged => _tagged;
 
     /// <summary>True when the cells are 5 bytes, or a table of more than <see cref="int.MaxValue"/> cells: the 32-bit members read them through the checked bridge and the 32-bit navigator does not serve this table.</summary>
-    internal bool IsBridged => _bridged;
+    internal bool IsBridged => (_flags & FlagBridged) != 0;
 
     /// <summary>The first cell (the pattern descent of <see cref="MappedSearch"/> reads the section through the pointer).</summary>
     /// <exception cref="NotSupportedException">The cells are 5 bytes: there is no pointer to 32-bit cells.</exception>
-    internal int* Pointer => _five ? throw new NotSupportedException("the child table has 5-byte cells (POS_WIDTH 5): there is no pointer to 32-bit cells; use the 64-bit members") : _cld;
+    internal int* Pointer => IsFive ? throw new NotSupportedException("the child table has 5-byte cells (POS_WIDTH 5): there is no pointer to 32-bit cells; use the 64-bit members") : _cld;
 
     /// <summary>Bytes of the section (a 5-byte table includes the 3 bytes of padding).</summary>
-    internal long PayloadBytes => _five ? (5 * _count) + PosReader.Padding40 : 4 * _count;
+    internal long PayloadBytes => IsFive ? (5 * _count) + PosReader.Padding40 : 4 * _count;
 
-    /// <summary>The 32-bit read of a bridged table (5-byte cells, or more cells than an <see cref="int"/> counts), out of line: the body of the 32-bit members below stays the small code of S1.</summary>
+    /// <summary>The out-of-line arm of the 32-bit reads: the read of a bridged table (5-byte cells, or more cells than an <see cref="int"/> counts: a cell above <see cref="int.MaxValue"/> is damage, not a wrapped number), or the error of a cell outside the section.</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private int FirstLIndexBridged(int lb, int rb, bool lastChild) => IntBridge.Value(FirstLIndex((long)lb, rb, lastChild), "a first l-index");
-
-    /// <summary>The 32-bit next l-index of a bridged table, out of line (see <see cref="FirstLIndexBridged"/>).</summary>
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private int NextLIndexBridged(int k, int rb)
+    private int FirstLIndexSlow(int at, int lb, int rb, bool lastChild)
     {
-        long next = NextLIndex((long)k, rb);
-        return next < 0 ? -1 : IntBridge.Value(next, "an l-index");
+        if ((_flags & FlagBridged) != 0) return IntBridge.Value(FirstLIndex((long)lb, rb, lastChild), "a first l-index");
+        ThrowOutside(at);
+        return 0;
+    }
+
+    /// <summary>The out-of-line arm of <see cref="NextLIndex(int, int)"/> (see <see cref="FirstLIndexSlow"/>).</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private int NextLIndexSlow(int k, int rb)
+    {
+        if ((_flags & FlagBridged) != 0)
+        {
+            long next = NextLIndex((long)k, rb);
+            return next < 0 ? -1 : IntBridge.Value(next, "an l-index");
+        }
+        ThrowOutside(k);
+        return 0;
     }
 
     public int FirstLIndex(int lb, int rb, bool lastChild)
     {
-        if (_bridged) return FirstLIndexBridged(lb, rb, lastChild);
         int at = lastChild ? lb : rb;
-        if (_checked && (ulong)at >= (ulong)_count) ThrowOutside(at);
+        if (_guard && (uint)at >= (uint)_limit) return FirstLIndexSlow(at, lb, rb, lastChild);
         int cell = _cld[at];
         return _tagged ? cell & TaggedValueMask : cell;
     }
 
     public int NextLIndex(int k, int rb)
     {
-        if (_bridged) return NextLIndexBridged(k, rb);
         if (_tagged)
         {
-            if (_checked && (ulong)k >= (ulong)_count) ThrowOutside(k);
+            if (_guard && (uint)k >= (uint)_limit) return NextLIndexSlow(k, rb);
             uint cell = (uint)_cld[k];
             return (cell & TaggedKindMask) == TaggedNext ? (int)(cell & TaggedValueMask) : -1;
         }
         if (k >= rb) return -1;
-        if (_checked && (ulong)k >= (ulong)_count) ThrowOutside(k);
+        if (_guard && (uint)k >= (uint)_limit) return NextLIndexSlow(k, rb);
         int lk = _lcp[k];
         if (_lcp[k + 1] == lk) return k + 1;
         int v = _cld[k];
@@ -285,16 +308,16 @@ internal readonly unsafe struct MappedChild : IChildTable
     /// <exception cref="InvalidDataException">The cell is outside the section (checked mode).</exception>
     internal long FirstLIndex(long lb, long rb, bool lastChild)
     {
-        if (_five) return _checked ? Cells(new Pos40<CheckedAccess>((byte*)_cld, _count)).FirstLIndex(lb, rb, lastChild) : Cells(new Pos40<TrustedAccess>((byte*)_cld, _count)).FirstLIndex(lb, rb, lastChild);
-        return _checked ? Cells(new Pos32<CheckedAccess>((byte*)_cld, _count)).FirstLIndex(lb, rb, lastChild) : Cells(new Pos32<TrustedAccess>((byte*)_cld, _count)).FirstLIndex(lb, rb, lastChild);
+        if (IsFive) return IsChecked ? Cells(new Pos40<CheckedAccess>((byte*)_cld, _count)).FirstLIndex(lb, rb, lastChild) : Cells(new Pos40<TrustedAccess>((byte*)_cld, _count)).FirstLIndex(lb, rb, lastChild);
+        return IsChecked ? Cells(new Pos32<CheckedAccess>((byte*)_cld, _count)).FirstLIndex(lb, rb, lastChild) : Cells(new Pos32<TrustedAccess>((byte*)_cld, _count)).FirstLIndex(lb, rb, lastChild);
     }
 
     /// <summary>The l-index after <paramref name="k"/> in the interval that ends at <paramref name="rb"/>, or -1, at 64-bit ranks (any stored width).</summary>
     /// <exception cref="InvalidDataException">A cell or an LCP value is outside its section (checked mode), or the walk meets a rank that is no rank.</exception>
     internal long NextLIndex(long k, long rb)
     {
-        if (_five) return _checked ? Cells(new Pos40<CheckedAccess>((byte*)_cld, _count)).NextLIndex(k, rb) : Cells(new Pos40<TrustedAccess>((byte*)_cld, _count)).NextLIndex(k, rb);
-        return _checked ? Cells(new Pos32<CheckedAccess>((byte*)_cld, _count)).NextLIndex(k, rb) : Cells(new Pos32<TrustedAccess>((byte*)_cld, _count)).NextLIndex(k, rb);
+        if (IsFive) return IsChecked ? Cells(new Pos40<CheckedAccess>((byte*)_cld, _count)).NextLIndex(k, rb) : Cells(new Pos40<TrustedAccess>((byte*)_cld, _count)).NextLIndex(k, rb);
+        return IsChecked ? Cells(new Pos32<CheckedAccess>((byte*)_cld, _count)).NextLIndex(k, rb) : Cells(new Pos32<TrustedAccess>((byte*)_cld, _count)).NextLIndex(k, rb);
     }
 
     private ChildCells<TPos> Cells<TPos>(TPos reader)

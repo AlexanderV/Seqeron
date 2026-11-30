@@ -119,6 +119,24 @@ public unsafe class ChildCellsTests
     }
 
     [Test]
+    public void Checked_TheInt32Members_RefuseACellOutsideTheSection_AtEveryForm([Values("4", "4 tagged", "5")] string form)
+    {
+        // S2.5b: the 32-bit members test one flag and one 32-bit limit as in S1; a bridged table has the limit 0 and takes the out-of-line arm, a narrow one throws there: the same refusal at every form
+        (int width, bool tagged) = Form(form);
+        using ViewImage image = ViewImage.Of("mississippi", width, LcpKind.U8, tagged);
+        CompactLcp lcp = LcpOf(image);
+        int n = (int)image.Count;
+        MappedChild mapped = MappedChild.FromMappedWide(image.ChildPointer, n, width, lcp, isChecked: true, tagged);
+        foreach (int cell in new[] { n, n + 1, n + 100, -1, int.MinValue, int.MaxValue })
+        {
+            Assert.That(() => mapped.FirstLIndex(cell, 0, true), Throws.TypeOf<InvalidDataException>(), $"lb {cell}");
+            Assert.That(() => mapped.FirstLIndex(0, cell, false), Throws.TypeOf<InvalidDataException>(), $"rb {cell}");
+            if (cell != int.MaxValue) Assert.That(() => mapped.NextLIndex(cell, int.MaxValue), Throws.TypeOf<InvalidDataException>().Or.TypeOf<ArgumentOutOfRangeException>(), $"k {cell}");
+        }
+        Assert.That(mapped.IsBridged, Is.EqualTo(width == 5));
+    }
+
+    [Test]
     public void ATaggedTableOverFiveByteCells_IsRefused([Values(true, false)] bool isChecked)
     {
         using ViewImage image = ViewImage.Of("banana", 5, LcpKind.U8);
