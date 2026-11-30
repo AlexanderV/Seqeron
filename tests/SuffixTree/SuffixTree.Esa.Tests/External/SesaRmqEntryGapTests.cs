@@ -63,28 +63,24 @@ public class SesaRmqEntryGapTests
     [TestCase(-4L)]
     [TestCase(-1L)]
     [TestCase(1L)]
+    [TestCase(4L)]
     [TestCase(64L)]
     public void ALengthThatIsNotTheEntriesTimesTheirWidth_IsRefused_ByTheNavigationPack(long delta)
     {
+        // the RMQ section is the last of the file and the header reader wants FILE_SIZE to be the end of the last section, so the damage that reaches the pack is a LENGTH that is wrong together with the FILE_SIZE (the file cut or padded to fit it)
         byte[] image = SesaTestFile.Image(LcpChildCase.Of(Text), psi: true, rmq: true, fanout: 4);
         SesaOracle oracle = SesaOracle.FromBytes(image);
         OracleSection rmq = oracle.Get(SesaFormat.KindRmq);
+        Assert.That(rmq.Offset + rmq.Length, Is.EqualTo(image.Length), "the RMQ section is the last one");
         int entry = 128 + (64 * rmq.Index);
+        Array.Resize(ref image, image.Length + (int)delta);
         BinaryPrimitives.WriteInt64LittleEndian(image.AsSpan(entry + 16), rmq.Length + delta);
+        BinaryPrimitives.WriteInt64LittleEndian(image.AsSpan(32), image.Length);
         SesaTestFile.ResealHeader(image);
         using var dir = new TempDir();
         foreach (EsaAccessMode access in new[] { EsaAccessMode.Checked, EsaAccessMode.Trusted })
         {
-            EsaIndex index;
-            SesaFile file;
-            try
-            {
-                index = OpenAtHeader(dir, image, access, out file);
-            }
-            catch (InvalidDataException)
-            {
-                continue; // the header reader refuses a layout that it sees (a section that runs past the file): damage found earlier is damage found
-            }
+            EsaIndex index = OpenAtHeader(dir, image, access, out SesaFile file); // the header level accepts it: the layout is consistent
             using (file) Assert.That(() => _ = index.Navigation, Throws.TypeOf<InvalidDataException>().With.Message.Contain("RMQ"), $"LENGTH {rmq.Length + delta} instead of {rmq.Length}, {access}");
         }
     }
