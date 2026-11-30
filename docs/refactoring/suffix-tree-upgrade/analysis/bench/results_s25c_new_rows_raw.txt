@@ -1,0 +1,239 @@
+# raw rows of results_s25c_new_rows.txt (arm, R, phase, metric, value, unit, note)
+## mem
+base	R	nav_esa	mem_first_call_s	0.115116757	s	cold JIT included
+base	R	nav_esa	mem_warm_median_s	0.066299077	s	median of 39 warm calls (2..40) [0.05731048 .. 0.084065946]
+base	R	nav_esa	mem_steady_median_s	0.063202348	s	median of the last 5 calls [0.062098638 .. 0.065243763]
+base	R	nav_esa	mem_results	817	count	
+base	R	nav_esa	mem_checksum	77915707478	count	sum of r*31 + q*17 + len, as in BENCHMARK.md
+new	R	nav_esa	mem_first_call_s	0.096344736	s	cold JIT included
+new	R	nav_esa	mem_warm_median_s	0.059897732	s	median of 39 warm calls (2..40) [0.047675703 .. 0.10502782]
+new	R	nav_esa	mem_steady_median_s	0.051015545	s	median of the last 5 calls [0.050347088 .. 0.053912969]
+new	R	nav_esa	mem_results	817	count	
+new	R	nav_esa	mem_checksum	77915707478	count	sum of r*31 + q*17 + len, as in BENCHMARK.md
+new	R	nav_esa	mem_first_call_s	0.120856516	s	cold JIT included
+new	R	nav_esa	mem_warm_median_s	0.062045268	s	median of 39 warm calls (2..40) [0.057081343 .. 0.080189051]
+new	R	nav_esa	mem_steady_median_s	0.059027472	s	median of the last 5 calls [0.057081343 .. 0.060716979]
+new	R	nav_esa	mem_results	817	count	
+new	R	nav_esa	mem_checksum	77915707478	count	sum of r*31 + q*17 + len, as in BENCHMARK.md
+base	R	nav_esa	mem_first_call_s	0.107220231	s	cold JIT included
+base	R	nav_esa	mem_warm_median_s	0.064488677	s	median of 39 warm calls (2..40) [0.055399698 .. 0.105945295]
+base	R	nav_esa	mem_steady_median_s	0.058895603	s	median of the last 5 calls [0.057486332 .. 0.061820611]
+base	R	nav_esa	mem_results	817	count	
+base	R	nav_esa	mem_checksum	77915707478	count	sum of r*31 + q*17 + len, as in BENCHMARK.md
+base	R	nav_esa	mem_first_call_s	0.090221052	s	cold JIT included
+base	R	nav_esa	mem_warm_median_s	0.067305261	s	median of 39 warm calls (2..40) [0.048650729 .. 0.11788269]
+base	R	nav_esa	mem_steady_median_s	0.076493579	s	median of the last 5 calls [0.067305261 .. 0.11788269]
+base	R	nav_esa	mem_results	817	count	
+base	R	nav_esa	mem_checksum	77915707478	count	sum of r*31 + q*17 + len, as in BENCHMARK.md
+new	R	nav_esa	mem_first_call_s	0.134880783	s	cold JIT included
+new	R	nav_esa	mem_warm_median_s	0.068299817	s	median of 39 warm calls (2..40) [0.05993603 .. 0.092462689]
+new	R	nav_esa	mem_steady_median_s	0.073655527	s	median of the last 5 calls [0.064630471 .. 0.079525614]
+new	R	nav_esa	mem_results	817	count	
+new	R	nav_esa	mem_checksum	77915707478	count	sum of r*31 + q*17 + len, as in BENCHMARK.md
+new	R	nav_esa	mem_first_call_s	0.104819681	s	cold JIT included
+new	R	nav_esa	mem_warm_median_s	0.057490934	s	median of 39 warm calls (2..40) [0.050779255 .. 0.081621208]
+new	R	nav_esa	mem_steady_median_s	0.067747097	s	median of the last 5 calls [0.063922814 .. 0.069482181]
+new	R	nav_esa	mem_results	817	count	
+new	R	nav_esa	mem_checksum	77915707478	count	sum of r*31 + q*17 + len, as in BENCHMARK.md
+base	R	nav_esa	mem_first_call_s	0.109381919	s	cold JIT included
+base	R	nav_esa	mem_warm_median_s	0.062595798	s	median of 39 warm calls (2..40) [0.048332354 .. 0.086983042]
+base	R	nav_esa	mem_steady_median_s	0.051233648	s	median of the last 5 calls [0.048332354 .. 0.06967763]
+base	R	nav_esa	mem_results	817	count	
+base	R	nav_esa	mem_checksum	77915707478	count	sum of r*31 + q*17 + len, as in BENCHMARK.md
+base	R	nav_esa	mem_first_call_s	0.112668162	s	cold JIT included
+base	R	nav_esa	mem_warm_median_s	0.06986455	s	median of 39 warm calls (2..40) [0.06125018 .. 0.086630962]
+base	R	nav_esa	mem_steady_median_s	0.065195466	s	median of the last 5 calls [0.063233356 .. 0.068614161]
+base	R	nav_esa	mem_results	817	count	
+base	R	nav_esa	mem_checksum	77915707478	count	sum of r*31 + q*17 + len, as in BENCHMARK.md
+new	R	nav_esa	mem_first_call_s	0.114478678	s	cold JIT included
+new	R	nav_esa	mem_warm_median_s	0.070246252	s	median of 39 warm calls (2..40) [0.057830068 .. 0.108229798]
+new	R	nav_esa	mem_steady_median_s	0.058805018	s	median of the last 5 calls [0.057830068 .. 0.066802519]
+new	R	nav_esa	mem_results	817	count	
+new	R	nav_esa	mem_checksum	77915707478	count	sum of r*31 + q*17 + len, as in BENCHMARK.md
+new	R	nav_esa	mem_first_call_s	0.110461552	s	cold JIT included
+new	R	nav_esa	mem_warm_median_s	0.058065902	s	median of 39 warm calls (2..40) [0.055152157 .. 0.077298844]
+new	R	nav_esa	mem_steady_median_s	0.057243772	s	median of the last 5 calls [0.055882037 .. 0.057992561]
+new	R	nav_esa	mem_results	817	count	
+new	R	nav_esa	mem_checksum	77915707478	count	sum of r*31 + q*17 + len, as in BENCHMARK.md
+base	R	nav_esa	mem_first_call_s	0.111409221	s	cold JIT included
+base	R	nav_esa	mem_warm_median_s	0.058872106	s	median of 39 warm calls (2..40) [0.048097433 .. 0.070068308]
+base	R	nav_esa	mem_steady_median_s	0.050839902	s	median of the last 5 calls [0.048384221 .. 0.055505692]
+base	R	nav_esa	mem_results	817	count	
+base	R	nav_esa	mem_checksum	77915707478	count	sum of r*31 + q*17 + len, as in BENCHMARK.md
+base	R	nav_esa	mem_first_call_s	0.107217473	s	cold JIT included
+base	R	nav_esa	mem_warm_median_s	0.04305166	s	median of 39 warm calls (2..40) [0.039414935 .. 0.067957183]
+base	R	nav_esa	mem_steady_median_s	0.052271463	s	median of the last 5 calls [0.05082848 .. 0.054220856]
+base	R	nav_esa	mem_results	817	count	
+base	R	nav_esa	mem_checksum	77915707478	count	sum of r*31 + q*17 + len, as in BENCHMARK.md
+new	R	nav_esa	mem_first_call_s	0.112811952	s	cold JIT included
+new	R	nav_esa	mem_warm_median_s	0.060357586	s	median of 39 warm calls (2..40) [0.053081405 .. 0.091294864]
+new	R	nav_esa	mem_steady_median_s	0.060687439	s	median of the last 5 calls [0.058786779 .. 0.062549526]
+new	R	nav_esa	mem_results	817	count	
+new	R	nav_esa	mem_checksum	77915707478	count	sum of r*31 + q*17 + len, as in BENCHMARK.md
+new	R	nav_esa	mem_first_call_s	0.102744162	s	cold JIT included
+new	R	nav_esa	mem_warm_median_s	0.060982279	s	median of 39 warm calls (2..40) [0.05538678 .. 0.084712823]
+new	R	nav_esa	mem_steady_median_s	0.064339805	s	median of the last 5 calls [0.062701919 .. 0.069662212]
+new	R	nav_esa	mem_results	817	count	
+new	R	nav_esa	mem_checksum	77915707478	count	sum of r*31 + q*17 + len, as in BENCHMARK.md
+base	R	nav_esa	mem_first_call_s	0.114166261	s	cold JIT included
+base	R	nav_esa	mem_warm_median_s	0.06768129	s	median of 39 warm calls (2..40) [0.059929657 .. 0.084227077]
+base	R	nav_esa	mem_steady_median_s	0.064011979	s	median of the last 5 calls [0.060704566 .. 0.066968598]
+base	R	nav_esa	mem_results	817	count	
+base	R	nav_esa	mem_checksum	77915707478	count	sum of r*31 + q*17 + len, as in BENCHMARK.md
+base	R	nav_esa	mem_first_call_s	0.111873644	s	cold JIT included
+base	R	nav_esa	mem_warm_median_s	0.068076155	s	median of 39 warm calls (2..40) [0.055537415 .. 0.111698427]
+base	R	nav_esa	mem_steady_median_s	0.059479903	s	median of the last 5 calls [0.055537415 .. 0.062778119]
+base	R	nav_esa	mem_results	817	count	
+base	R	nav_esa	mem_checksum	77915707478	count	sum of r*31 + q*17 + len, as in BENCHMARK.md
+new	R	nav_esa	mem_first_call_s	0.10792963	s	cold JIT included
+new	R	nav_esa	mem_warm_median_s	0.054027019	s	median of 39 warm calls (2..40) [0.049365712 .. 0.070345102]
+new	R	nav_esa	mem_steady_median_s	0.05061092	s	median of the last 5 calls [0.049365712 .. 0.052095911]
+new	R	nav_esa	mem_results	817	count	
+new	R	nav_esa	mem_checksum	77915707478	count	sum of r*31 + q*17 + len, as in BENCHMARK.md
+new	R	nav_esa	mem_first_call_s	0.110738388	s	cold JIT included
+new	R	nav_esa	mem_warm_median_s	0.059567392	s	median of 39 warm calls (2..40) [0.051900229 .. 0.078275409]
+new	R	nav_esa	mem_steady_median_s	0.054521172	s	median of the last 5 calls [0.051900229 .. 0.056381016]
+new	R	nav_esa	mem_results	817	count	
+new	R	nav_esa	mem_checksum	77915707478	count	sum of r*31 + q*17 + len, as in BENCHMARK.md
+base	R	nav_esa	mem_first_call_s	0.097522824	s	cold JIT included
+base	R	nav_esa	mem_warm_median_s	0.053758948	s	median of 39 warm calls (2..40) [0.044838264 .. 0.071510779]
+base	R	nav_esa	mem_steady_median_s	0.054612578	s	median of the last 5 calls [0.053871616 .. 0.058663379]
+base	R	nav_esa	mem_results	817	count	
+base	R	nav_esa	mem_checksum	77915707478	count	sum of r*31 + q*17 + len, as in BENCHMARK.md
+base	R	nav_esa	mem_first_call_s	0.111248038	s	cold JIT included
+base	R	nav_esa	mem_warm_median_s	0.058487361	s	median of 39 warm calls (2..40) [0.048969935 .. 0.076843579]
+base	R	nav_esa	mem_steady_median_s	0.059735392	s	median of the last 5 calls [0.058487361 .. 0.061680927]
+base	R	nav_esa	mem_results	817	count	
+base	R	nav_esa	mem_checksum	77915707478	count	sum of r*31 + q*17 + len, as in BENCHMARK.md
+new	R	nav_esa	mem_first_call_s	0.112982248	s	cold JIT included
+new	R	nav_esa	mem_warm_median_s	0.064306944	s	median of 39 warm calls (2..40) [0.051271322 .. 0.076676386]
+new	R	nav_esa	mem_steady_median_s	0.052247214	s	median of the last 5 calls [0.051271322 .. 0.053237717]
+new	R	nav_esa	mem_results	817	count	
+new	R	nav_esa	mem_checksum	77915707478	count	sum of r*31 + q*17 + len, as in BENCHMARK.md
+new	R	nav_esa	mem_first_call_s	0.110177213	s	cold JIT included
+new	R	nav_esa	mem_warm_median_s	0.064176613	s	median of 39 warm calls (2..40) [0.052275364 .. 0.081307583]
+new	R	nav_esa	mem_steady_median_s	0.062879225	s	median of the last 5 calls [0.052275364 .. 0.06601284]
+new	R	nav_esa	mem_results	817	count	
+new	R	nav_esa	mem_checksum	77915707478	count	sum of r*31 + q*17 + len, as in BENCHMARK.md
+base	R	nav_esa	mem_first_call_s	0.113218431	s	cold JIT included
+base	R	nav_esa	mem_warm_median_s	0.056652367	s	median of 39 warm calls (2..40) [0.051437979 .. 0.077154464]
+base	R	nav_esa	mem_steady_median_s	0.054215025	s	median of the last 5 calls [0.052985712 .. 0.056147845]
+base	R	nav_esa	mem_results	817	count	
+base	R	nav_esa	mem_checksum	77915707478	count	sum of r*31 + q*17 + len, as in BENCHMARK.md
+done mem 12
+## open
+plain	R	nav	build_esa_s	0.009631044	s	EsaIndex.FromFile /tmp/stbench/s25/work_dna_10m/out.sesa (Header, Checked), cold JIT
+plain	R	nav	pack_build_s	0.145965721	s	ISA + LCP pyramid (fanout 32) + pinned views, cold JIT; paid once by the first suffix-link user
+plain	R	nav	pack_bytes_per_char	4.129034	B/char	ISA 4.000 + pyramid 0.129 (5 levels)
+plain	R	nav	pyramid_build_s	0.019612051	s	second build, warm (5 levels)
+plain	R	nav	peak_rss_hwm	225710080	bytes	VmHWM of the process at the end
+rmq	R	nav	build_esa_s	0.010679081	s	EsaIndex.FromFile /tmp/stbench/s25/work_rmq_dna_10m/out.sesa (Header, Checked), cold JIT
+rmq	R	nav	pack_build_s	0.147159964	s	ISA + LCP pyramid (fanout 32) + pinned views, cold JIT; paid once by the first suffix-link user
+rmq	R	nav	pack_bytes_per_char	4.0000004	B/char	ISA 4.000 + pyramid 0.000 (5 levels)
+rmq	R	nav	pyramid_build_s	0.020180608	s	second build, warm (5 levels)
+rmq	R	nav	peak_rss_hwm	225701888	bytes	VmHWM of the process at the end
+rmq	R	nav	build_esa_s	0.011362425	s	EsaIndex.FromFile /tmp/stbench/s25/work_rmq_dna_10m/out.sesa (Header, Checked), cold JIT
+rmq	R	nav	pack_build_s	0.127052354	s	ISA + LCP pyramid (fanout 32) + pinned views, cold JIT; paid once by the first suffix-link user
+rmq	R	nav	pack_bytes_per_char	4.0000004	B/char	ISA 4.000 + pyramid 0.000 (5 levels)
+rmq	R	nav	pyramid_build_s	0.016699701	s	second build, warm (5 levels)
+rmq	R	nav	peak_rss_hwm	225521664	bytes	VmHWM of the process at the end
+plain	R	nav	build_esa_s	0.011168242	s	EsaIndex.FromFile /tmp/stbench/s25/work_dna_10m/out.sesa (Header, Checked), cold JIT
+plain	R	nav	pack_build_s	0.175756332	s	ISA + LCP pyramid (fanout 32) + pinned views, cold JIT; paid once by the first suffix-link user
+plain	R	nav	pack_bytes_per_char	4.129034	B/char	ISA 4.000 + pyramid 0.129 (5 levels)
+plain	R	nav	pyramid_build_s	0.020326039	s	second build, warm (5 levels)
+plain	R	nav	peak_rss_hwm	225644544	bytes	VmHWM of the process at the end
+plain	R	nav	build_esa_s	0.010994376	s	EsaIndex.FromFile /tmp/stbench/s25/work_dna_10m/out.sesa (Header, Checked), cold JIT
+plain	R	nav	pack_build_s	0.167755325	s	ISA + LCP pyramid (fanout 32) + pinned views, cold JIT; paid once by the first suffix-link user
+plain	R	nav	pack_bytes_per_char	4.129034	B/char	ISA 4.000 + pyramid 0.129 (5 levels)
+plain	R	nav	pyramid_build_s	0.020018422	s	second build, warm (5 levels)
+plain	R	nav	peak_rss_hwm	225632256	bytes	VmHWM of the process at the end
+rmq	R	nav	build_esa_s	0.010797728	s	EsaIndex.FromFile /tmp/stbench/s25/work_rmq_dna_10m/out.sesa (Header, Checked), cold JIT
+rmq	R	nav	pack_build_s	0.144208884	s	ISA + LCP pyramid (fanout 32) + pinned views, cold JIT; paid once by the first suffix-link user
+rmq	R	nav	pack_bytes_per_char	4.0000004	B/char	ISA 4.000 + pyramid 0.000 (5 levels)
+rmq	R	nav	pyramid_build_s	0.020867311	s	second build, warm (5 levels)
+rmq	R	nav	peak_rss_hwm	225640448	bytes	VmHWM of the process at the end
+rmq	R	nav	build_esa_s	0.012007703	s	EsaIndex.FromFile /tmp/stbench/s25/work_rmq_dna_10m/out.sesa (Header, Checked), cold JIT
+rmq	R	nav	pack_build_s	0.176596984	s	ISA + LCP pyramid (fanout 32) + pinned views, cold JIT; paid once by the first suffix-link user
+rmq	R	nav	pack_bytes_per_char	4.0000004	B/char	ISA 4.000 + pyramid 0.000 (5 levels)
+rmq	R	nav	pyramid_build_s	0.020743744	s	second build, warm (5 levels)
+rmq	R	nav	peak_rss_hwm	225648640	bytes	VmHWM of the process at the end
+plain	R	nav	build_esa_s	0.010642882	s	EsaIndex.FromFile /tmp/stbench/s25/work_dna_10m/out.sesa (Header, Checked), cold JIT
+plain	R	nav	pack_build_s	0.182845205	s	ISA + LCP pyramid (fanout 32) + pinned views, cold JIT; paid once by the first suffix-link user
+plain	R	nav	pack_bytes_per_char	4.129034	B/char	ISA 4.000 + pyramid 0.129 (5 levels)
+plain	R	nav	pyramid_build_s	0.023025765	s	second build, warm (5 levels)
+plain	R	nav	peak_rss_hwm	225603584	bytes	VmHWM of the process at the end
+plain	R	nav	build_esa_s	0.013706027	s	EsaIndex.FromFile /tmp/stbench/s25/work_dna_10m/out.sesa (Header, Checked), cold JIT
+plain	R	nav	pack_build_s	0.189899022	s	ISA + LCP pyramid (fanout 32) + pinned views, cold JIT; paid once by the first suffix-link user
+plain	R	nav	pack_bytes_per_char	4.129034	B/char	ISA 4.000 + pyramid 0.129 (5 levels)
+plain	R	nav	pyramid_build_s	0.02091838	s	second build, warm (5 levels)
+plain	R	nav	peak_rss_hwm	225689600	bytes	VmHWM of the process at the end
+rmq	R	nav	build_esa_s	0.01612859	s	EsaIndex.FromFile /tmp/stbench/s25/work_rmq_dna_10m/out.sesa (Header, Checked), cold JIT
+rmq	R	nav	pack_build_s	0.150006979	s	ISA + LCP pyramid (fanout 32) + pinned views, cold JIT; paid once by the first suffix-link user
+rmq	R	nav	pack_bytes_per_char	4.0000004	B/char	ISA 4.000 + pyramid 0.000 (5 levels)
+rmq	R	nav	pyramid_build_s	0.025673374	s	second build, warm (5 levels)
+rmq	R	nav	peak_rss_hwm	225648640	bytes	VmHWM of the process at the end
+rmq	R	nav	build_esa_s	0.011158831	s	EsaIndex.FromFile /tmp/stbench/s25/work_rmq_dna_10m/out.sesa (Header, Checked), cold JIT
+rmq	R	nav	pack_build_s	0.141402944	s	ISA + LCP pyramid (fanout 32) + pinned views, cold JIT; paid once by the first suffix-link user
+rmq	R	nav	pack_bytes_per_char	4.0000004	B/char	ISA 4.000 + pyramid 0.000 (5 levels)
+rmq	R	nav	pyramid_build_s	0.021180322	s	second build, warm (5 levels)
+rmq	R	nav	peak_rss_hwm	225632256	bytes	VmHWM of the process at the end
+plain	R	nav	build_esa_s	0.008539278	s	EsaIndex.FromFile /tmp/stbench/s25/work_dna_10m/out.sesa (Header, Checked), cold JIT
+plain	R	nav	pack_build_s	0.137218401	s	ISA + LCP pyramid (fanout 32) + pinned views, cold JIT; paid once by the first suffix-link user
+plain	R	nav	pack_bytes_per_char	4.129034	B/char	ISA 4.000 + pyramid 0.129 (5 levels)
+plain	R	nav	pyramid_build_s	0.01696722	s	second build, warm (5 levels)
+plain	R	nav	peak_rss_hwm	225492992	bytes	VmHWM of the process at the end
+plain	R	nav	build_esa_s	0.010839964	s	EsaIndex.FromFile /tmp/stbench/s25/work_dna_10m/out.sesa (Header, Checked), cold JIT
+plain	R	nav	pack_build_s	0.165199834	s	ISA + LCP pyramid (fanout 32) + pinned views, cold JIT; paid once by the first suffix-link user
+plain	R	nav	pack_bytes_per_char	4.129034	B/char	ISA 4.000 + pyramid 0.129 (5 levels)
+plain	R	nav	pyramid_build_s	0.021370475	s	second build, warm (5 levels)
+plain	R	nav	peak_rss_hwm	225689600	bytes	VmHWM of the process at the end
+rmq	R	nav	build_esa_s	0.008450655	s	EsaIndex.FromFile /tmp/stbench/s25/work_rmq_dna_10m/out.sesa (Header, Checked), cold JIT
+rmq	R	nav	pack_build_s	0.157058969	s	ISA + LCP pyramid (fanout 32) + pinned views, cold JIT; paid once by the first suffix-link user
+rmq	R	nav	pack_bytes_per_char	4.0000004	B/char	ISA 4.000 + pyramid 0.000 (5 levels)
+rmq	R	nav	pyramid_build_s	0.026168728	s	second build, warm (5 levels)
+rmq	R	nav	peak_rss_hwm	225648640	bytes	VmHWM of the process at the end
+done open 7
+## link
+plain	R	link	open_s	0.015893741	s	dna_100m: EsaSuffixTreeFactory.Open (Header, Checked), cold JIT
+plain	R	link	text_length	100000000	chars	
+plain	R	link	rss_anon_before_bytes	3805184	bytes	RssAnon after Open and the search for the node, before the first suffix link
+plain	R	link	first_link_s	0.222707435	s	first TrySuffixLink (builds the pack), result True, link depth 9
+plain	R	link	rss_anon_after_bytes	16924672	bytes	RssAnon after the first suffix link
+plain	R	link	rss_anon_delta_bytes	13119488	bytes	what the first suffix link allocated that stays
+plain	R	link	peak_rss_hwm	152469504	bytes	VmHWM at the end (the mapped pages that were touched count)
+rmq	R	link	open_s	0.016812334	s	dna_100m: EsaSuffixTreeFactory.Open (Header, Checked), cold JIT
+rmq	R	link	text_length	100000000	chars	
+rmq	R	link	rss_anon_before_bytes	3809280	bytes	RssAnon after Open and the search for the node, before the first suffix link
+rmq	R	link	first_link_s	0.007618965	s	first TrySuffixLink (builds the pack), result True, link depth 9
+rmq	R	link	rss_anon_after_bytes	3936256	bytes	RssAnon after the first suffix link
+rmq	R	link	rss_anon_delta_bytes	126976	bytes	what the first suffix link allocated that stays
+rmq	R	link	peak_rss_hwm	39948288	bytes	VmHWM at the end (the mapped pages that were touched count)
+rmq	R	link	open_s	0.016536595	s	dna_100m: EsaSuffixTreeFactory.Open (Header, Checked), cold JIT
+rmq	R	link	text_length	100000000	chars	
+rmq	R	link	rss_anon_before_bytes	3805184	bytes	RssAnon after Open and the search for the node, before the first suffix link
+rmq	R	link	first_link_s	0.007691926	s	first TrySuffixLink (builds the pack), result True, link depth 9
+rmq	R	link	rss_anon_after_bytes	3928064	bytes	RssAnon after the first suffix link
+rmq	R	link	rss_anon_delta_bytes	122880	bytes	what the first suffix link allocated that stays
+rmq	R	link	peak_rss_hwm	39981056	bytes	VmHWM at the end (the mapped pages that were touched count)
+plain	R	link	open_s	0.016053796	s	dna_100m: EsaSuffixTreeFactory.Open (Header, Checked), cold JIT
+plain	R	link	text_length	100000000	chars	
+plain	R	link	rss_anon_before_bytes	3809280	bytes	RssAnon after Open and the search for the node, before the first suffix link
+plain	R	link	first_link_s	0.225163121	s	first TrySuffixLink (builds the pack), result True, link depth 9
+plain	R	link	rss_anon_after_bytes	16932864	bytes	RssAnon after the first suffix link
+plain	R	link	rss_anon_delta_bytes	13123584	bytes	what the first suffix link allocated that stays
+plain	R	link	peak_rss_hwm	152305664	bytes	VmHWM at the end (the mapped pages that were touched count)
+plain	R	link	open_s	0.016335292	s	dna_100m: EsaSuffixTreeFactory.Open (Header, Checked), cold JIT
+plain	R	link	text_length	100000000	chars	
+plain	R	link	rss_anon_before_bytes	3805184	bytes	RssAnon after Open and the search for the node, before the first suffix link
+plain	R	link	first_link_s	0.25474855	s	first TrySuffixLink (builds the pack), result True, link depth 9
+plain	R	link	rss_anon_after_bytes	16928768	bytes	RssAnon after the first suffix link
+plain	R	link	rss_anon_delta_bytes	13123584	bytes	what the first suffix link allocated that stays
+plain	R	link	peak_rss_hwm	152391680	bytes	VmHWM at the end (the mapped pages that were touched count)
+rmq	R	link	open_s	0.01650362	s	dna_100m: EsaSuffixTreeFactory.Open (Header, Checked), cold JIT
+rmq	R	link	text_length	100000000	chars	
+rmq	R	link	rss_anon_before_bytes	3813376	bytes	RssAnon after Open and the search for the node, before the first suffix link
+rmq	R	link	first_link_s	0.007741465	s	first TrySuffixLink (builds the pack), result True, link depth 9
+rmq	R	link	rss_anon_after_bytes	3948544	bytes	RssAnon after the first suffix link
+rmq	R	link	rss_anon_delta_bytes	135168	bytes	what the first suffix link allocated that stays
+rmq	R	link	peak_rss_hwm	39948288	bytes	VmHWM at the end (the mapped pages that were touched count)
+done link 3

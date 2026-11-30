@@ -1,0 +1,44 @@
+# The new rows of work package S2.5c at the final head (the method of results_s25_new_rows.txt; run_s25c_new_rows.sh, summarize_s25c_rows.py): fresh processes of the Bench app, arms alternated by round, page cache warm. The S1 head is base (bin_base_c), the code under test is new (bin_new, src of the head with the verifier change of S2.5c).
+
+## MEM of the 100 kbp query on dna_10m (in-memory index, min length 20, 40 calls per process, 12 processes per arm alternated); gate: within 1.0x of the S1 row (0.109 s cold first call, 0.066 s steady)
+base   mem_checksum                 n=12 median 7.79157e+10  min 7.79157e+10  max 7.79157e+10
+base   mem_first_call_s             n=12 median 0.111329  min 0.0902211  max 0.115117
+base   mem_results                  n=12 median 817  min 817  max 817
+base   mem_steady_median_s          n=12 median 0.0591878  min 0.0508399  max 0.0764936
+base   mem_warm_median_s            n=12 median 0.0635422  min 0.0430517  max 0.0698645
+new    mem_checksum                 n=12 median 7.79157e+10  min 7.79157e+10  max 7.79157e+10
+new    mem_first_call_s             n=12 median 0.1106  min 0.0963447  max 0.134881
+new    mem_results                  n=12 median 817  min 817  max 817
+new    mem_steady_median_s          n=12 median 0.0589162  min 0.0506109  max 0.0736555
+new    mem_warm_median_s            n=12 median 0.0606699  min 0.054027  max 0.0702463
+# the answer is the same in both arms: 817 matches, checksum 77,915,707,478. Cold first call 0.1113 s (S1 head) and 0.1106 s (code), steady median 0.0592 s and 0.0589 s: met.
+
+## Open of a container with RMQ against the build of the pyramid (nav --container --op mem, 7 processes per arm alternated, dna_10m: plain = the S1 builder container, rmq = sesa build --rmq true). n = 10^7 is below InPlaceFrom, so both packs build the inverse suffix array; the RMQ container saves the pyramid
+plain  build_esa_s                  n=7 median 0.01084  min 0.00853928  max 0.013706
+plain  pack_build_s                 n=7 median 0.167755  min 0.137218  max 0.189899
+plain  pack_bytes_per_char          n=7 median 4.12903  min 4.12903  max 4.12903
+plain  peak_rss_hwm                 n=7 median 2.25645e+08  min 2.25493e+08  max 2.2571e+08
+plain  pyramid_build_s              n=7 median 0.020326  min 0.0169672  max 0.0230258
+rmq    build_esa_s                  n=7 median 0.0111588  min 0.00845065  max 0.0161286
+rmq    pack_build_s                 n=7 median 0.14716  min 0.127052  max 0.176597
+rmq    pack_bytes_per_char          n=7 median 4  min 4  max 4
+rmq    peak_rss_hwm                 n=7 median 2.25649e+08  min 2.25522e+08  max 2.25702e+08
+rmq    pyramid_build_s              n=7 median 0.0208673  min 0.0166997  max 0.0261687
+# Open (build_esa_s) is 10.8 ms without and 11.2 ms with the RMQ section (the same: Open reads the header); the pyramid build is 20.3 ms warm; the first pack is 20.6 ms faster with RMQ (167.8 ms against 147.2 ms, cold JIT included; 14 % of S2.5 -> 12 % now). Gate: Open of a container with RMQ (11.2 ms) is below the build of the pyramid (20.3 ms): met.
+
+## RssAnon of the first suffix-link call on dna_100m, file-backed (nav --op link: the text is not loaded; Open (Header, Checked), a node of depth 10 found by extending a 10-mer, GC.Collect, RssAnon from /proc/self/status, the first TrySuffixLink, RssAnon again; 3 processes per arm alternated; page cache warm, the containers had just been written)
+plain  first_link_s                 n=3 median 0.225163  min 0.222707  max 0.254749
+plain  open_s                       n=3 median 0.0160538  min 0.0158937  max 0.0163353
+plain  peak_rss_hwm                 n=3 median 1.52392e+08  min 1.52306e+08  max 1.5247e+08
+plain  rss_anon_after_bytes         n=3 median 1.69288e+07  min 1.69247e+07  max 1.69329e+07
+plain  rss_anon_before_bytes        n=3 median 3.80518e+06  min 3.80518e+06  max 3.80928e+06
+plain  rss_anon_delta_bytes         n=3 median 1.31236e+07  min 1.31195e+07  max 1.31236e+07
+plain  text_length                  n=3 median 1e+08  min 1e+08  max 1e+08
+rmq    first_link_s                 n=3 median 0.00769193  min 0.00761897  max 0.00774147
+rmq    open_s                       n=3 median 0.0165366  min 0.0165036  max 0.0168123
+rmq    peak_rss_hwm                 n=3 median 3.99483e+07  min 3.99483e+07  max 3.99811e+07
+rmq    rss_anon_after_bytes         n=3 median 3.93626e+06  min 3.92806e+06  max 3.94854e+06
+rmq    rss_anon_before_bytes        n=3 median 3.80928e+06  min 3.80518e+06  max 3.81338e+06
+rmq    rss_anon_delta_bytes         n=3 median 126976  min 122880  max 135168
+rmq    text_length                  n=3 median 1e+08  min 1e+08  max 1e+08
+# plain = the container with PSI and no RMQ (the pyramid, 13 MB, is built by the first link: RssAnon 16.9 MB after it); rmq = the container with PSI and RMQ (nothing is built: RssAnon 3.9 MB after the first link, +0.13 MB). Both are far below 120 MB (met). VmHWM (touched mapped pages) 152.4 MB and 39.9 MB. Not measured: a cold page cache.

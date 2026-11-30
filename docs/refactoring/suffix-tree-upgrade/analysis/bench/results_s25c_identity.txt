@@ -1,0 +1,3 @@
+IDENTICAL dna_10m 132515457 bytes (S1 builder 56456a72 and working-tree builder, no IncludeRmq)
+IDENTICAL rep_10m 142515458 bytes (S1 builder 56456a72 and working-tree builder, no IncludeRmq)
+IDENTICAL prot_1m 13640257 bytes (S1 builder 56456a72 and working-tree builder, no IncludeRmq)
