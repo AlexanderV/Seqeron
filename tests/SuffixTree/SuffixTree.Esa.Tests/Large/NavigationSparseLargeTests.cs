@@ -144,7 +144,8 @@ public class NavigationSparseLargeTests : LargeFixtureBase
         SparseLayout layout = SparseContainer.Plan(spec);
         string path = WriteContainer("limit", spec, SparseContainer.EndPatches(f, layout, 64));
         using SesaFile file = SesaFile.Open(path, At(EsaAccessMode.Checked));
-        var idx = new EsaSuffixIndex(EsaIndex.FromFile(file));
+        EsaIndex index = EsaIndex.FromFile(file);
+        var idx = new EsaSuffixIndex(index);
         IndexSupport isaOperation = aboveTheLimit ? IndexSupport.Unsupported : IndexSupport.Degraded;
         Assert.That(idx.Support(IndexOperation.ExtendLeft), Is.EqualTo(isaOperation));
         Assert.That(idx.Support(IndexOperation.InverseSuffixArrayAccess), Is.EqualTo(isaOperation));
@@ -155,6 +156,23 @@ public class NavigationSparseLargeTests : LargeFixtureBase
             Assert.That(idx.Support(operation), Is.EqualTo(IndexSupport.Native));
         if (aboveTheLimit) Assert.That(idx.SupportNote(IndexOperation.ExtendLeft), Does.Contain("268435456"));
         Assert.That(idx.SupportNote(IndexOperation.SuffixLink), aboveTheLimit && !psi ? Does.Contain("PSI") : Is.Not.Null.Or.Null);
+        // the 32-bit navigator needs the suffix link: PSI in place, or the heap array (work package S2.5c: the mutants P43, P44, P45 and V05 of the audit were killed by no test)
+        if (aboveTheLimit && !psi)
+        {
+            NotSupportedException refused = Assert.Throws<NotSupportedException>(() => index.CreateNavigator())!;
+            Assert.That(refused.Message, Does.Contain("PSI").And.Contain("PackHeapLimit"), "above the limit and without PSI the navigator that links is refused by name");
+        }
+        else if (aboveTheLimit)
+        {
+            Assert.That(index.CreateNavigator().Root.Rb, Is.EqualTo((int)Math.Min(n, int.MaxValue)), "above the limit with PSI the navigator is made: PSI is read in place, the heap array is not needed");
+            Assert.That(index.Navigation.UsesPsi, Is.True);
+            Assert.That(index.Navigation.IsaBuilt, Is.False);
+        }
+        else if (!psi)
+        {
+            // at exactly the limit the heap array is built (1 GB) from the suffix array, whose entries here are the ends and zeros: it is not a permutation, and the scatter says so (not "needs PSI or the inverse suffix array")
+            Assert.Throws<InvalidDataException>(() => index.CreateNavigator());
+        }
     }
 
     /// <summary>The generic algorithms are 32-bit: over a text above 2^31 - 1 symbols they are refused by name (their 64-bit copies are stage S3's), before anything is read.</summary>

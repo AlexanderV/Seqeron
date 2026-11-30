@@ -4,7 +4,7 @@
    side (the list below; the sum of its test durations is a few minutes, it ends well inside MUTANT_STAGE2_LIMIT = 1500 s: S2.5 ran it with a limit of 600 s on a loaded machine, counted the watchdog as a kill and so left 49 stage-1 survivors
    unjudged); a survivor of stage 2 runs stage 3, the Large tests over the generated sections and the sparse shells; a survivor of all three is reported as `survived` and is a gap to close or an equivalent mutant to argue. A watchdog in stage 2
    or 3 is reported as `inconclusive (watchdog, stage N)`, never as a kill. Analyzers are off for the mutant builds. The source file is restored after every mutant (and at the end, also on an exception). Run it in a separate git worktree, never in the working checkout.
-   usage: run_s25b_mutants.py <worktree> <listed.json> <result.tsv> [<start>:<end> slice] ; environment: MUTANT_IDS (a file with one id per line: only these ids run), MUTANT_BUILD_LIMIT (s, default 400), MUTANT_TEST_LIMIT (stage 1, s, default 300),
+   usage: run_s25b_mutants.py <worktree> <listed.json> <result.tsv> [<start>:<end> slice] ; environment: MUTANT_BUILD_FLAGS (extra flags of the build, S2.5c), MUTANT_IDS (a file with one id per line: only these ids run), MUTANT_BUILD_LIMIT (s, default 400), MUTANT_TEST_LIMIT (stage 1, s, default 300),
    MUTANT_STAGE2_LIMIT (s, default 1500), MUTANT_LARGE_LIMIT (s, default 900); paths are repo-relative in the list"""
 import json, os, re, signal, subprocess, sys
 
@@ -38,7 +38,7 @@ if os.environ.get('MUTANT_IDS'):
 if sl:
     a, b = sl.split(':')
     mutants = mutants[int(a or 0):int(b) if b else None]
-FLAGS = ['-p:RunAnalyzers=false', '-p:EnforceCodeStyleInBuild=false', '-p:TreatWarningsAsErrors=false']
+FLAGS = ['-p:RunAnalyzers=false', '-p:EnforceCodeStyleInBuild=false', '-p:TreatWarningsAsErrors=false'] + os.environ.get('MUTANT_BUILD_FLAGS', '').split()  # S2.5c: MUTANT_BUILD_FLAGS='-p:EsaBounds=true' (with ESA_EXPECT_BOUNDS=true in the environment) runs the audit on the checked build
 originals = {}
 
 

@@ -1,4 +1,8 @@
+using SuffixTree.Esa.External;
+using SuffixTree.Esa.Tests.External;
+using SuffixTree.Esa.Tests.Fuzz;
 using SuffixTree.Esa.Tests.TestSupport;
+using SuffixTree.Esa.Tests.Views;
 using SuffixTree.Indexing;
 
 namespace SuffixTree.Esa.Tests.Navigation;
@@ -9,7 +13,7 @@ namespace SuffixTree.Esa.Tests.Navigation;
 /// Here the navigator is compared with the 32-bit navigator of S1 and the extension with the definition (the rank interval of the longer string by a scan of the suffix array, its depth bound by a scan of the LCP array).
 /// </summary>
 [TestFixture]
-public class WideNavigatorGapTests
+public unsafe class WideNavigatorGapTests
 {
     public static IEnumerable<string> Texts()
     {
@@ -111,5 +115,32 @@ public class WideNavigatorGapTests
             }
         }
         Assert.That(extended, Is.GreaterThan(0));
+    }
+
+    // ------------------------------------------------------------------------------------------ which navigator serves an index
+
+    [Test]
+    public void AnIndexWhoseSuffixArrayHas4ByteEntriesAndWhoseChildTableHasBridgedCells_IsNotServedByTheShortNavigator()
+    {
+        // the selection is made once per index (EsaIndex.IsNarrow): the 32-bit forms must all be there. A table of cells that the 32-bit members cannot read (here: 5-byte cells over a suffix array of 4-byte entries, which no container
+        // holds and a set of views can) is not narrow; the clause is the one that a text whose child table alone is wide would need
+        const string text = "mississippimississippi";
+        LcpChildCase c = LcpChildCase.Of(text);
+        using ViewImage w4 = ViewImage.Of(c, 4, LcpKind.U32);
+        using ViewImage w5 = ViewImage.Of(c, 5, LcpKind.U32);
+        byte[] packed = new byte[PackedTextFormat.TotalBytes(c.N, c.Bits)];
+        PackedTextFormat.PackInto(c.Symbols, c.Bits, packed);
+        using var textImage = new GuardedImage(packed, flush: true);
+        var reader = MappedTextReader.FromMemory(textImage.Data, packed.Length, c.N, c.Bits);
+        EsaText etext = EsaText.FromPacked(reader, [.. text.Distinct().Order()], c.N);
+        CompactLcp lcp = CompactLcp.FromMapped(LcpKind.U32, c.N + 1, w4.LcpBasePointer, (uint*)w4.PairsPointer, w4.Pairs.Count, isChecked: true);
+        SaView sa = SaView.FromMapped(w4.SaPointer, c.N + 1, 4, true);
+        ChildTable narrowChild = ChildTable.FromMapped(new MappedChild((int*)w4.ChildPointer, c.N + 1, lcp, true, false));
+        ChildTable bridgedChild = ChildTable.FromMapped(MappedChild.FromMappedWide(w5.ChildPointer, c.N + 1, 5, lcp, true, false));
+        var search = new MappedSearch(WideSearcher.Create(new WideSections(true, 4, LcpKind.U32, false, w4.SaPointer, w4.ChildPointer, w4.LcpBasePointer, lcp, textImage.Data, c.Bits, c.N)), lcp, c.Bits);
+        EsaIndex narrow = EsaIndex.FromViews(etext, sa, lcp, narrowChild, c.Index.Statistics, search, null);
+        EsaIndex bridged = EsaIndex.FromViews(etext, sa, lcp, bridgedChild, c.Index.Statistics, search, null);
+        Assert.That(narrow.IsNarrow, Is.True, "4-byte entries everywhere");
+        Assert.That(bridged.IsNarrow, Is.False, "a child table that the 32-bit members bridge");
     }
 }

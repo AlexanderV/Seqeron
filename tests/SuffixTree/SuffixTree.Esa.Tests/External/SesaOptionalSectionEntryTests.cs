@@ -102,4 +102,49 @@ public class SesaOptionalSectionEntryTests
             }
         }
     }
+
+    /// <summary>The numeric fields of a 64-byte entry of the section table: name, offset in the entry, width in bytes.</summary>
+    private static readonly (string Name, int At, int Width)[] NumericFields =
+    [
+        ("OFFSET", 8, 8), ("LENGTH", 16, 8), ("COUNT", 24, 8), ("ELEM_WIDTH", 32, 4), ("CODEC", 36, 4), ("PARAM0", 40, 8), ("PARAM1", 48, 8), ("CRC", 56, 4), ("RESERVED", 60, 4),
+    ];
+
+    private static IEnumerable<TestCaseData> NumericDamages()
+    {
+        foreach (int kind in OptionalKinds)
+        {
+            foreach ((string name, int at, int width) in NumericFields)
+            {
+                for (int variant = 0; variant < 7; variant++) yield return new TestCaseData(kind, name, variant).SetArgDisplayNames($"{kind}", name, $"{variant}");
+            }
+        }
+    }
+
+    [TestCaseSource(nameof(NumericDamages))]
+    public void AnOptionalEntryWithOneNumericFieldChanged_IsRefused_OrTheContainerAnswersAsTheUndamagedOne_AtTheSectionsAndTheStructureLevel(int kind, string field, int variant)
+    {
+        byte[] good = SesaTestFile.Image(LcpChildCase.Of(Text), psi: true, counts: true, buildInfo: true, rmq: true);
+        using var dir = new TempDir();
+        string baseline = OutcomeOfImage(dir, good, EsaValidationLevel.Structure, EsaAccessMode.Checked, out _);
+        (string _, int at, int width) = NumericFields.First(f => f.Name == field);
+        byte[] image = (byte[])good.Clone();
+        SesaOracle oracle = SesaOracle.FromBytes(image);
+        int entry = 128 + (64 * oracle.Get(kind).Index);
+        long truth = width == 8 ? BinaryPrimitives.ReadInt64LittleEndian(image.AsSpan(entry + at)) : BinaryPrimitives.ReadUInt32LittleEndian(image.AsSpan(entry + at));
+        long[] candidates = [0, 1, truth - 1, truth + 1, truth * 2 + 3, width == 8 ? 1L << 40 : 0x7FFF_FFFFL, width == 8 ? long.MaxValue : 0xFFFF_FFFFL];
+        long value = candidates[variant];
+        if (value == truth || value < 0) return; // nothing changed, or not a number of the field
+        if (width == 8) BinaryPrimitives.WriteInt64LittleEndian(image.AsSpan(entry + at), value);
+        else BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(entry + at), (uint)value);
+        SesaTestFile.ResealHeader(image);
+        foreach (EsaValidationLevel level in new[] { EsaValidationLevel.Sections, EsaValidationLevel.Structure })
+        {
+            foreach (EsaAccessMode access in new[] { EsaAccessMode.Checked, EsaAccessMode.Trusted })
+            {
+                string outcome = OutcomeOfImage(dir, image, level, access, out bool refused);
+                if (refused) continue;
+                Assert.That(outcome, Is.EqualTo(baseline), $"the entry of section {kind}, {field} = {value} (was {truth}), {level}, {access}: the container is accepted and answers differently");
+            }
+        }
+    }
 }
