@@ -1,4 +1,4 @@
-# Mutants of the audit of S2.5 that no test kills, argued (id -> argument). Quoted in PROGRESS-S2.md (S2 2026-11-25 work package S2.5, S2 2026-11-30 work package S2.5c). Filled in by the audit of S2.5c: every mutant of
+# Mutants of the audit of S2.5 that no test kills, argued (id -> argument). Quoted in PROGRESS-S2.md (S2 2026-11-25 work package S2.5, S2 2026-11-30 work package S2.5c); the verdicts of all 114 are in results_s25c_mutants.tsv (join_s25c_results.py).
 # make_s25_mutants.py is either killed (results_s25c_mutants.tsv) or listed here with the argument and, where there is one, the test that pins the behaviour the argument relies on.
 EQUIVALENT = {
     's25_P09': 'Checked: the endpoint a equal to n + 1 passes the first clause (a > n + 1 instead of a > n). The same line has two more clauses: b < a and b > n. For a = n + 1 either b <= n, and then b < a throws, or b > n, and then the third clause throws; the same DamagedNode. '
@@ -14,4 +14,13 @@ EQUIVALENT = {
                'the read blocks, so the way the LCP section is cut into reads changes the I/O and nothing else.',
     's25_F13': 'SesaFile.RmqEntry: the first or the last of two entries of kind 9. The header reader refuses a table with two entries of the same kind among 1..13 ("the section kind 9 occurs twice"), at every level, before any reader of the entry exists; '
                'there is never more than one to choose from. Pinned by SesaRmqEntryGapTests.TwoEntriesOfKind9_AreRefusedByTheHeaderReader_SoThereIsNeverMoreThanOneToChoose.',
+    's25_P59': '32-bit suffix link (the path over the inverse suffix array): "a parent depth of t passes" (parentDepth > t instead of >= t). parentDepth is max(LCP[left], LCP[right]) of the two borders that LcpPyramid.Borders returns, and every border it returns is a rank j with '
+               'LCP[j] < t that the walk has read from the LCP ARRAY itself (the scan inside a block or the leaf scan at the end of a descent: a damaged level cannot make it return a rank whose entry is not below the bound, it ends in InvalidDataException), or -1 / the length with the value -1. '
+               'So parentDepth <= t - 1 for every input and neither clause can fire. (The long kernel reaches the same clause through ILcpRanges, whose implementer may lie: there the clause is killed, P14, by LongKernelTests with ranges that the test owns.)',
+    's25_P78': 'Lca: the left border of the interval is searched from hi instead of lo. m is the minimum of LCP[lo + 1 .. hi], so LCP[j] >= m for every j in lo + 1 .. hi and the largest j <= hi with LCP[j] < m is the largest j <= lo with LCP[j] < m: the same rank. '
+               'Pinned by LongKernelTests.TheLcpAndTheLca_OfEveryPairOfRanks_AreTheDefinition (the definition, which the mutant agrees with).',
+    's25_P79': 'Lca: the right border is searched from hi instead of hi + 1. LCP[hi] >= m (m is the minimum of LCP[lo + 1 .. hi], which contains hi), so the smallest j >= hi with LCP[j] < m is the smallest j >= hi + 1 with LCP[j] < m. Same pin as P78.',
+    's25_F09': 'SesaFile.CheckRmqEntry, the 3 bytes of padding of a 5-byte section: the header reader accepts POS_WIDTH 4 only ("POS_WIDTH is 5: 4 or 8" is InvalidDataException, 8 is NotSupportedException) until the 40-bit reader of S2.7, so posWidth == 5 is never true for a container that SesaFile holds and padding is 0 either way. '
+               'The 5-byte arithmetic is exercised over views (WideImage / WideNavigationTests), which do not go through the entry.',
+    's25_F11': 'SesaFile.NavigationSections, the RMQ view at the POS_WIDTH of the container or at 4: the same dead branch as F09 (posWidth is 4 for every container the reader holds).',
 }
