@@ -135,6 +135,7 @@ internal static unsafe class SesaVerifier
             int chunk = Math.Max(1, Math.Min(n, SesaVerifierTuning.ChunkSymbols));
             buffers += 8L * chunk;
             CheckLcpAndPsi(file, n, chunk);
+            CheckRmqValues(file, n);
             Array.Clear(bits);
             buffers += CheckChildAndStatistics(file, n, bits);
         }
@@ -303,6 +304,48 @@ internal static unsafe class SesaVerifier
             }
         }
         if (psi is not null && psi[previousRank] != 0) throw new InvalidDataException($"PSI[{previousRank}] is {psi[previousRank]}: the successor of the last suffix is the empty suffix at rank 0: the file is damaged");
+    }
+
+    // ---------------------------------------------------------------- the RMQ levels
+
+    /// <summary>
+    /// The levels of the RMQ section (kind 9) are the block minima of the LCP array, and the LCP array has just been verified against the text: every entry of level 0 is the minimum of its block of the (verified) LCP entries, every entry of
+    /// the levels above the minimum of its block of the level below (which has been compared first), so that a level that is not what its definition says is damage that this level refuses, and not a pyramid that the first walk through it believes
+    /// (work package S2.5c: the sealed damage of one level entry was a wrong answer of Parent, the suffix link and the range queries, seen by no level; a raised entry hides an entry below a bound, a lowered one is seen only by the walk that descends
+    /// into its block). The section costs one more pass over the LCP array and over itself (0.13 bytes per symbol).
+    /// </summary>
+    private static void CheckRmqValues(SesaFile file, int n)
+    {
+        NavSections sections = file.NavigationSections();
+        if (sections.Rmq is not { } levels) return;
+        CompactLcp lcp = file.Lcp;
+        long fanout = sections.Fanout;
+        long rows = n + 1L;
+        long belowCount = rows;
+        long below = -1; // the level below the current one in the section; -1 for the LCP array itself
+        long here = 0;
+        int level = 0;
+        while (belowCount > 1)
+        {
+            long hereCount = (belowCount + fanout - 1) / fanout;
+            for (long b = 0; b < hereCount; b++)
+            {
+                long min = long.MaxValue;
+                long end = Math.Min(belowCount, (b + 1) * fanout);
+                for (long j = b * fanout; j < end; j++)
+                {
+                    long value = below < 0 ? lcp[j] : levels[below + j];
+                    if (value < min) min = value;
+                }
+                long stored = levels[here + b];
+                if (stored != min)
+                    throw new InvalidDataException($"the RMQ section holds {stored} at entry {here + b} (level {level}, block {b}), but the minimum of the {(below < 0 ? "LCP entries" : "entries of the level below")} that it covers is {min}: the file is damaged");
+            }
+            below = here;
+            here += hereCount;
+            belowCount = hereCount;
+            level++;
+        }
     }
 
     // ---------------------------------------------------------------- child table and statistics
