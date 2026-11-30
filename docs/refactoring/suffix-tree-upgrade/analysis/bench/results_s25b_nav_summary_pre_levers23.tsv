@@ -1,0 +1,10 @@
+cell	n_proc	new/base	speed	null/base	paired_new/base	q25	q75	paired_null	null_q25	null_q75	null_min	null_max	steady_new/base	steady_null/base	s24/base	s24_speed	new/s24	results_checksum_equal	finished
+fin1_mem_container_dna_10m	60	1.025	0.976	1.003	1.020	1.000	1.038	1.004	0.991	1.017	0.946	1.059	1.002	0.996	1.030	0.971	0.995	yes	True
+fin1_anchors_container_dna_10m	60	1.000	1.000	0.999	1.013	0.987	1.034	1.002	0.976	1.030	0.917	1.094	1.019	1.009	1.016	0.984	0.984	yes	True
+fin1_mum_container_dna_10m	60	1.017	0.984	1.008	1.015	0.984	1.042	1.010	0.977	1.027	0.907	1.094	1.012	1.014	1.024	0.976	0.993	yes	True
+fin1_mem_container_rep_10m	60	1.029	0.972	0.999	1.026	1.014	1.043	0.999	0.987	1.014	0.862	1.126	1.020	1.008	1.042	0.959	0.987	yes	True
+fin1_anchors_container_rep_10m	60	1.018	0.982	0.993	1.000	0.979	1.026	0.985	0.958	1.015	0.863	1.100	1.031	0.998	1.040	0.961	0.979	yes	True
+fin1_mum_container_rep_10m	60	1.041	0.961	1.008	1.029	1.000	1.058	1.005	0.969	1.027	0.908	1.137	1.035	0.994	1.019	0.981	1.021	yes	True
+fin1_mem_mem_dna_10m	60	0.990	1.010	0.994	0.989	0.980	1.004	0.999	0.981	1.016	0.942	1.066	0.986	1.000	0.993	1.007	0.997	yes	True
+fin1_anchors_mem_dna_10m	60	1.010	0.990	0.970	0.998	0.937	1.039	0.981	0.926	1.030	0.753	1.305	1.002	0.982	1.007	0.993	1.003	yes	True
+fin1_mum_mem_dna_10m	60	1.015	0.986	1.037	1.002	0.953	1.043	1.017	0.945	1.087	0.838	1.407	0.999	0.993	1.013	0.987	1.002	yes	True
