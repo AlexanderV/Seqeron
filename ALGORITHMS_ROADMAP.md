@@ -123,6 +123,7 @@ Worth building; needs more code or validation data than Tier 1. Grouped by domai
 | PROT-DCA-001 | Direct coupling analysis — MSA-scale maximum-entropy optimization; borderline for a genomics library. |
 | RNA-SANKOFF-001 | Simultaneous fold-and-align — O(n⁴) even banded; niche. |
 | IDX-FM-001 | FM-index backward search — useful infra but overlaps the existing suffix tree; build only if a mapping/search driver appears. |
+| ML-CATBOOST-001 | Base CatBoost support (owner note 2026-11-30; not counted in the tier totals below). The repository has no gradient-boosting code: only the bundled MiPred random forest (inference of an author-trained model) and the Azimuth Rule Set 2 extractor. Proposed shape: managed C# inference of exported CatBoost models (symmetric trees, numeric and categorical features, per-feature SHAP contributions), checked against Python `catboost` on fixed fixtures. Scope (inference only, or inference plus training) is not decided; training (ordered boosting, ordered target statistics) is a much larger build with no datasets in the repository. Waits for a concrete driver: a published model with a compatible licence. Candidate applications named by the owner: tumour-origin classification from expression or methylation profiles, variant pathogenicity, drug sensitivity, multi-omics integration. Any predictor falls under the alpha / not-for-clinical-use limitation policy. |
 
 ---
 
