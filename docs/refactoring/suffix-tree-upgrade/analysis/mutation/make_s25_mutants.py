@@ -4,6 +4,8 @@
    placement, the reading of the RMQ entry of a container, and the vetting of suffix array entries. Every `long` to `int` narrowing, every off-by-one at a section end and at 2^31 - 1 / 2^31 / 2^32 - 4, the fanout arithmetic of the pyramid, the block
    boundary of the levels, the arguments of the suffix link LCA(Psi(lb), Psi(rb)), the comparison of PackHeapLimit and InPlaceFrom at the limit and one above it, the padding of the 5-byte sections is a mutant. Writes s25_listed.json (the list that
    run_s25_mutants.py runs) and checks that every `old` text occurs exactly once in its file.
+   S2.5c: the stage-1 filters name the test classes that S2.5c added for the survivors (LongKernelTests, NarrowPsiKernelTests, PyramidGuardTests, Navigator64GuardTests, RmqWriterEscapeTests, SesaRmqEntryGapTests, WideNavigatorGapTests); the
+   mutants and their ids are unchanged.
    usage: make_s25_mutants.py <repo root> <out.json>"""
 import json, sys
 
@@ -11,13 +13,13 @@ ROOT = sys.argv[1]
 OUT = sys.argv[2]
 S = 'src/SuffixTree/Algorithms/SuffixTree.Esa/'
 T = 'FullyQualifiedName~SuffixTree.Esa.Tests.'
-F_PACK = '(' + T + 'Navigation.ContainerPackTests|' + T + 'Navigation.WideNavigationTests|' + T + 'Navigation.PackHeapLimitTests|' + T + 'Large.NavigationGeneratedTests)'
-F_PYR = '(' + T + 'Views.LcpPyramidWideTests|' + T + 'Navigation.LcpPyramidTests|' + T + 'Large.NavigationGeneratedTests|' + T + 'Navigation.ContainerPackTests)'
-F_RMQ = '(' + T + 'External.RmqWriterTests|' + T + 'Navigation.ContainerPackTests)'
-F_NAV = '(' + T + 'Large.NavigationGeneratedTests|' + T + 'Navigation.WideNavigationTests|' + T + 'Search.WideIndexTests)'
-F_WIDEMATCH = '(' + T + 'Navigation.WideMatchingTests|' + T + 'Navigation.WideNavigationTests)'
-F_FILE = '(' + T + 'Navigation.ContainerPackTests|' + T + 'External.RmqWriterTests|' + T + 'Search.WideDamageSweepTests)'
-F_SUPPORT = '(' + T + 'Navigation.PackHeapLimitTests|' + T + 'Contract.|' + T + 'Navigation.ContainerPackTests)'
+F_PACK = '(' + T + 'Navigation.ContainerPackTests|' + T + 'Navigation.WideNavigationTests|' + T + 'Navigation.PackHeapLimitTests|' + T + 'Large.NavigationGeneratedTests|' + T + 'Navigation.LongKernelTests|' + T + 'Navigation.NarrowPsiKernelTests)'
+F_PYR = '(' + T + 'Views.LcpPyramidWideTests|' + T + 'Navigation.LcpPyramidTests|' + T + 'Large.NavigationGeneratedTests|' + T + 'Navigation.ContainerPackTests|' + T + 'Views.PyramidGuardTests)'
+F_RMQ = '(' + T + 'External.RmqWriterTests|' + T + 'Navigation.ContainerPackTests|' + T + 'External.RmqWriterEscapeTests)'
+F_NAV = '(' + T + 'Large.NavigationGeneratedTests|' + T + 'Navigation.WideNavigationTests|' + T + 'Search.WideIndexTests|' + T + 'Navigation.Navigator64GuardTests)'
+F_WIDEMATCH = '(' + T + 'Navigation.WideMatchingTests|' + T + 'Navigation.WideNavigationTests|' + T + 'Navigation.WideNavigatorGapTests)'
+F_FILE = '(' + T + 'Navigation.ContainerPackTests|' + T + 'External.RmqWriterTests|' + T + 'Search.WideDamageSweepTests|' + T + 'External.SesaRmqEntryGapTests|' + T + 'External.SesaRmqEntryOpenTests)'
+F_SUPPORT = '(' + T + 'Navigation.PackHeapLimitTests|' + T + 'Contract.|' + T + 'Navigation.ContainerPackTests|' + T + 'Navigation.WideNavigatorGapTests)'
 STAGE3 = '(' + T + 'Large.NavigationGeneratedLargeTests|' + T + 'Large.NavigationSparseLargeTests)'
 M = []
 
