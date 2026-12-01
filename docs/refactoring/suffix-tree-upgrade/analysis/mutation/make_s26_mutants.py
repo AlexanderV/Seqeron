@@ -24,7 +24,7 @@ M = []
 
 # the mutants whose changed branch is reached only by a text above IndexLimits.MaxFacadeText symbols (or by a count above Array.MaxLength): no default-set test can reach it (such a text exists only as a sparse container of the Large category),
 # so their stage 2 is a quick class that cannot kill them and they go to stage 3 at once (the argument is in the record of the package)
-LARGE_ONLY = {'A05', 'A06', 'A07', 'A08', 'A10', 'A12', 'A13', 'A14', 'A15', 'A16', 'B01', 'C01', 'B21', 'B22', 'B25', 'E14', 'E15'}
+LARGE_ONLY = {'B12', 'A05', 'A06', 'A07', 'A08', 'A10', 'A12', 'A13', 'A14', 'A15', 'A16', 'B01', 'C01', 'B21', 'B22', 'B25', 'E14', 'E15'}
 QUICK = '(' + T + 'Api.IndexLimitsTests)'
 
 
@@ -101,7 +101,7 @@ O = 'SuffixIndexFactory.cs'
 m('C01', 'OpenIndex does not allow the long surface', O, 'External.SesaFile.Open(path, options ?? new EsaOpenOptions()), allowBeyond32: true),', 'External.SesaFile.Open(path, options ?? new EsaOpenOptions()), allowBeyond32: false),', F_OPEN)
 m('C02', 'OpenIndex ignores the options', O, 'External.SesaFile.Open(path, options ?? new EsaOpenOptions()), allowBeyond32: true),', 'External.SesaFile.Open(path, new EsaOpenOptions()), allowBeyond32: true),', F_OPEN)
 m('C03', 'Open treats a v6 file as unknown', O, 'FileKind.V6 => PersistentSuffixTreeFactory.LoadPersistent(path),', 'FileKind.V6 => throw new InvalidDataException("unknown suffix index kind"),', F_OPEN)
-m('C04', 'OpenIndex opens a v6 file as a container', O, 'FileKind.V6 => throw new NotSupportedException("the file is a v6 persistent suffix tree', 'FileKind.Sesa or FileKind.V6 => throw new NotSupportedException("the file is a v6 persistent suffix tree', F_OPEN)
+m('C04', 'OpenIndex treats a v6 file as of an unknown kind', O, 'FileKind.V6 => throw new NotSupportedException("the file is a v6 persistent suffix tree', 'FileKind.V6 => throw new InvalidDataException("unknown suffix index kind: the file is a v6 persistent suffix tree', F_OPEN)
 m('C05', 'OpenIndex says nothing of the entry that opens a v6 file', O, 'which has a 32-bit surface only: SuffixIndexFactory.Open opens it as ISuffixTree"', 'which has a 32-bit surface only"', F_OPEN)
 m('C06', 'the kind of a file of eight bytes is read from fewer', O, 'if (read == 8 && magic.SequenceEqual(External.SesaFormat.Magic)) return FileKind.Sesa;', 'if (read >= 4 && magic[..4].SequenceEqual(External.SesaFormat.Magic[..4])) return FileKind.Sesa;', F_OPEN)
 # ---- the other refusals that quote the table
