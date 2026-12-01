@@ -118,6 +118,34 @@ public class SesaTraverseDamageTests
         Assert.That(CorruptionFuzz.Run(c.Id, text, DamageKind.SealedWords, damageSeed, ctx), Is.Null);
     }
 
+    /// <summary>
+    /// S2.6, first commit (the mutant <c>(ulong)leaf &gt; (ulong)n + 1</c> of <see cref="LeftmostOccurrence"/>, found in the second pass of the verification of S2.5): ONE entry of the suffix array is exactly <c>n + 1</c> and every other entry is a valid position of
+    /// the text. The entry is the first value outside <c>0..n</c>; <c>Traverse</c> must refuse the file with <see cref="InvalidDataException"/> in Checked mode, at every rank (the entry of rank 0 included), whichever child-table codec the file has.
+    /// </summary>
+    [TestCase("abracadabra", false)]
+    [TestCase("abracadabra", true)]
+    [TestCase("aaaaaaaaaaaa", false)]
+    [TestCase("mississippi", false)]
+    [TestCase("ab", false)]
+    public void Traverse_OfASuffixArrayWithExactlyOneEntryOfNPlusOne_IsInvalidData(string text, bool tagged)
+    {
+        ChildCodec codec = tagged ? ChildCodec.Tagged : ChildCodec.Packed;
+        byte[] clean = SesaTestFile.Image(LcpChildCase.Of(text), codec: codec);
+        OracleSection sa = SesaTestFile.Section(clean, SesaFormat.KindSa);
+        using var dir = new TempDir();
+        for (int rank = 0; rank <= text.Length; rank++)
+        {
+            byte[] image = (byte[])clean.Clone();
+            BinaryPrimitives.WriteInt32LittleEndian(image.AsSpan((int)sa.Offset + (4 * rank)), text.Length + 1);
+            SesaTestFile.Reseal(image);
+            Open(dir, image, EsaAccessMode.Checked, out EsaSuffixTree tree);
+            using (tree)
+            {
+                Assert.That(() => tree.Traverse(new Counting()), Throws.TypeOf<InvalidDataException>(), $"{text}: rank {rank} holds {text.Length + 1}");
+            }
+        }
+    }
+
     [TestCase("abracadabra", 0x7FFFFFFFu)]
     [TestCase("abracadabra", 0x80000000u)]
     [TestCase("abracadabra", 0x80000002u)]

@@ -175,6 +175,34 @@ public class NavigationSparseLargeTests : LargeFixtureBase
         }
     }
 
+    /// <summary>
+    /// S2.6, first commit (the mutant o36_09 of the second pass of the verification of S2.5, which survived every test including the sparse ones): the policy of the 32-bit pack,
+    /// <c>viaPsi = psi != null &amp;&amp; (n &gt;= InPlaceFrom || n &gt; PackHeapLimit)</c>, at the limit of the heap array. For every <c>InPlaceFrom</c> up to <c>PackHeapLimit</c> (the default 2^25 is one) the first clause is already true at 2^28 symbols, so the
+    /// boundary of the second clause decides only when the internal option <c>NavigationInPlaceFrom</c> is set ABOVE 2^28: a container of exactly 2^28 symbols then builds the heap array (the scatter of the shell, which is not a permutation,
+    /// is refused as damaged: <see cref="InvalidDataException"/>; the 1 GB array is allocated and filled before it), a container of 2^28 + 1 symbols reads PSI in place whatever the option says (the array is not allowed above the limit), and the
+    /// first clause at its own boundary (<c>n == InPlaceFrom</c> reads PSI, <c>n == InPlaceFrom - 1</c> does not). The shell is a sparse file: nothing dense is written.
+    /// </summary>
+    [TestCase(EsaNavigationPack.PackHeapLimit, EsaNavigationPack.PackHeapLimit, true)]
+    [TestCase(EsaNavigationPack.PackHeapLimit, EsaNavigationPack.PackHeapLimit + 1, false)]
+    [TestCase(EsaNavigationPack.PackHeapLimit, 2 * EsaNavigationPack.PackHeapLimit, false)]
+    [TestCase(EsaNavigationPack.PackHeapLimit - 1, EsaNavigationPack.PackHeapLimit, false)]
+    [TestCase(EsaNavigationPack.PackHeapLimit + 1, 2 * EsaNavigationPack.PackHeapLimit, true)]
+    [TestCase(EsaNavigationPack.PackHeapLimit + 1, EsaNavigationPack.PackHeapLimit + 2, true)]
+    public void ThePolicyOfThePack_AtThePackHeapLimit_WithAnInPlaceLimitAboveIt(long n, long inPlaceFrom, bool readsPsiInPlace)
+    {
+        using SesaFile file = SesaFile.Open(Shell(n), new EsaOpenOptions { Validation = EsaValidationLevel.Header, Access = EsaAccessMode.Checked, NavigationInPlaceFrom = inPlaceFrom });
+        EsaIndex index = EsaIndex.FromFile(file);
+        if (readsPsiInPlace)
+        {
+            Assert.That(index.Navigation.UsesPsi, Is.True, $"n = {n}, InPlaceFrom = {inPlaceFrom}: PSI is read where it lies");
+            Assert.That(index.Navigation.IsaBuilt, Is.False, "no heap array");
+        }
+        else
+        {
+            Assert.Throws<InvalidDataException>(() => _ = index.Navigation, $"n = {n}, InPlaceFrom = {inPlaceFrom}: the heap array is built (and the scatter of the shell refuses it); PSI is not read");
+        }
+    }
+
     /// <summary>The generic algorithms are 32-bit: over a text above 2^31 - 1 symbols they are refused by name (their 64-bit copies are stage S3's), before anything is read.</summary>
     [TestCase(TwoTo31 + 10)]
     [TestCase(TwoTo32 - 4)]
