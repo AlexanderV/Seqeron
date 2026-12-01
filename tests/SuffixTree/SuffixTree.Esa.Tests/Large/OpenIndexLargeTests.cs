@@ -185,6 +185,15 @@ public class OpenIndexLargeTests : LargeFixtureBase
         // a count that is a 32-bit number in a tree whose ranks are not: the suffixes of a^3000 are the ranks 3000 .. n, so for n above int.MaxValue the 32-bit descent would refuse the rank whatever the count is
         if (n - 2999 <= int.MaxValue) Assert.That(tree.CountOccurrences(A(3000)), Is.EqualTo((int)(n - 2999)), "the count of a^3000 fits an int; the ranks of its interval end above int.MaxValue");
         else Assert.That(() => tree.CountOccurrences(A(3000)), Throws.TypeOf<NotSupportedException>().With.Message.Contain("LongCount"));
+        // the span overloads are separate members of the facade: the same answers
+        if (n - 2999 <= int.MaxValue) Assert.That(tree.CountOccurrences(A(3000).AsSpan()), Is.EqualTo((int)(n - 2999)), "the span overload");
+        else Assert.That(() => tree.CountOccurrences(A(3000).AsSpan()), Throws.TypeOf<NotSupportedException>().With.Message.Contain("LongCount"));
+        if (n - 3 <= int.MaxValue) Assert.That(tree.CountOccurrences(A(4).AsSpan()), Is.EqualTo((int)(n - 3)));
+        else Assert.That(() => tree.CountOccurrences(A(4).AsSpan()), Throws.TypeOf<NotSupportedException>().With.Message.Contain("LongCount"));
+        Assert.That(tree.CountOccurrences("b".AsSpan()), Is.Zero);
+        Assert.That(tree.FindAllOccurrences("b".AsSpan()), Is.Empty);
+        Assert.That(() => tree.FindAllOccurrences("a".AsSpan()), Throws.TypeOf<NotSupportedException>(), "n occurrences");
+        Assert.That(() => tree.FindAllOccurrences(ReadOnlySpan<char>.Empty), Throws.TypeOf<NotSupportedException>(), "the empty pattern: n positions");
         if (lengthFits) Assert.That(tree.CountOccurrences(string.Empty), Is.EqualTo((int)n));
         else Assert.That(() => tree.CountOccurrences(string.Empty), Throws.TypeOf<NotSupportedException>());
         Assert.That(tree.FindAllOccurrences("b"), Is.Empty);
@@ -252,8 +261,17 @@ public class OpenIndexLargeTests : LargeFixtureBase
         Assert.That(tree.CountOccurrences("b"), Is.EqualTo(1), "the count is a 32-bit number whatever the positions are");
         foreach ((string pattern, long position) in new[] { ("b", n - 1), ("ab", n - 2) })
         {
-            if (position <= int.MaxValue) Assert.That(tree.FindAllOccurrences(pattern), Is.EqualTo(new[] { (int)position }), $"'{pattern}' at {position}: the last position that is a 32-bit number");
-            else Assert.That(() => tree.FindAllOccurrences(pattern), Throws.TypeOf<NotSupportedException>().With.Message.Contain(position.ToString(System.Globalization.CultureInfo.InvariantCulture)).And.Message.Contain("64-bit positions"), $"'{pattern}' at {position}");
+            if (position <= int.MaxValue)
+            {
+                Assert.That(tree.FindAllOccurrences(pattern), Is.EqualTo(new[] { (int)position }), $"'{pattern}' at {position}: the last position that is a 32-bit number");
+                Assert.That(tree.FindAllOccurrences(pattern.AsSpan()), Is.EqualTo(new[] { (int)position }), $"'{pattern}' at {position} (the span overload)");
+            }
+            else
+            {
+                Assert.That(() => tree.FindAllOccurrences(pattern), Throws.TypeOf<NotSupportedException>().With.Message.Contain(position.ToString(System.Globalization.CultureInfo.InvariantCulture)).And.Message.Contain("64-bit positions"), $"'{pattern}' at {position}");
+                Assert.That(() => tree.FindAllOccurrences(pattern.AsSpan()), Throws.TypeOf<NotSupportedException>().With.Message.Contain("64-bit positions"), $"'{pattern}' at {position} (the span overload)");
+            }
+            Assert.That(tree.CountOccurrences(pattern.AsSpan()), Is.EqualTo(1), $"'{pattern}' (the span overload): the count is a 32-bit number whatever the ranks are");
         }
     }
 
