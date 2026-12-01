@@ -169,4 +169,18 @@ public sealed partial class EsaSuffixTree
         using ReadScope scope = Enter();
         return _contract.Lca(rankA, rankB);
     }
+
+    // ------------------------------------------------------------------ ISuffixIndexSearch (S2.6): skeleton, to be filled
+
+    /// <inheritdoc />
+    public long LongCount(ReadOnlySpan<char> pattern) => throw new NotImplementedException();
+
+    /// <inheritdoc />
+    public bool TryFind(ReadOnlySpan<char> pattern, out IndexLocus locus) => throw new NotImplementedException();
+
+    /// <inheritdoc />
+    public int Locate(ReadOnlySpan<char> pattern, long skip, Span<long> positions) => throw new NotImplementedException();
+
+    /// <inheritdoc />
+    public IEnumerable<long> EnumerateOccurrences(string pattern) => throw new NotImplementedException();
 }

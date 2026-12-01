@@ -152,14 +152,15 @@ internal static class SesaTestFile
     }
 
     /// <summary>The tree of a text through the file: written, opened (mapped), and the path removed at once (a mapping outlives the name on Linux), so that thousands of trees leave nothing behind.</summary>
-    internal static EsaSuffixTree FileTree(string text, bool psi = true, EsaAccessMode access = EsaAccessMode.Checked, EsaValidationLevel level = EsaValidationLevel.Header, ChildCodec codec = ChildCodec.Packed, int width = 4)
+    internal static EsaSuffixTree FileTree(string text, bool psi = true, EsaAccessMode access = EsaAccessMode.Checked, EsaValidationLevel level = EsaValidationLevel.Header, ChildCodec codec = ChildCodec.Packed, int width = 4, bool longEntry = false)
     {
         string path = Path.Combine(Path.GetTempPath(), "esa-rd-" + Guid.NewGuid().ToString("N") + ".sesa");
         byte[] image = Image(LcpChildCase.Of(text), psi, codec: codec);
         File.WriteAllBytes(path, width == 5 ? Sesa5Encoder.Encode(image) : width == 4 ? image : throw new ArgumentOutOfRangeException(nameof(width), width, "the container widths are 4 and 5 (IndexEngineFactories.ContainerWidths)"));
         try
         {
-            return Open(path, level, access);
+            // the long entry (work package S2.6) opens the same container through SuffixIndexFactory.OpenIndex, which accepts every size; below the limit of the 32-bit surface the two trees are the same
+            return longEntry ? SuffixIndexFactory.OpenIndex(path, new EsaOpenOptions { Validation = level, Access = access }) : Open(path, level, access);
         }
         finally
         {

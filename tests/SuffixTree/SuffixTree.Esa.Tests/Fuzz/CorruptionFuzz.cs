@@ -150,12 +150,13 @@ internal static class CorruptionFuzz
         File.WriteAllBytes(path, image);
 
         EsaValidationLevel? refusedAt = null;
-        bool dispatcher = (damageSeed & 2) != 0; // half of the cases are opened through SuffixIndexFactory.Open, the others through EsaSuffixTreeFactory.Open
+        // half of the cases are opened through SuffixIndexFactory.Open, the others through EsaSuffixTreeFactory.Open; of the first half, one case in two (bit 3 of the seed, which the draws do not use) through the long entry of S2.6, SuffixIndexFactory.OpenIndex
+        int entry = (damageSeed & 2) == 0 ? 0 : (damageSeed & 8) == 0 ? 1 : 2;
         foreach (EsaValidationLevel level in Levels)
         {
             try
             {
-                using EsaSuffixTree tree = OpenAt(path, level, EsaAccessMode.Checked, level == EsaValidationLevel.Structure, dispatcher);
+                using EsaSuffixTree tree = OpenAt(path, level, EsaAccessMode.Checked, level == EsaValidationLevel.Structure, entry);
                 if (refusedAt is { } earlier) return $"{where}: refused at {earlier} but opened at {level}";
             }
             catch (Exception e) when (e is InvalidDataException or NotSupportedException)
@@ -173,7 +174,7 @@ internal static class CorruptionFuzz
 
         if (refusedAt is null)
         {
-            string? different = CompareWithTheTrueText(path, text, damageSeed, dispatcher);
+            string? different = CompareWithTheTrueText(path, text, damageSeed, entry);
             if (different is not null) return $"{where}: every level accepted the file, but {different}";
             ctx.Stats.Count(kind, "opened-equal");
             return null;
@@ -183,18 +184,26 @@ internal static class CorruptionFuzz
         return Battery(image, text, damageSeed, where, ctx);
     }
 
-    private static EsaSuffixTree OpenAt(string path, EsaValidationLevel level, EsaAccessMode access, bool sha, bool dispatcher) => dispatcher
-        ? (EsaSuffixTree)SuffixIndexFactory.Open(path, new EsaOpenOptions { Validation = level, Access = access, VerifyTextSha256 = sha })
-        : SesaTestFile.Open(path, level, access, sha);
+    /// <summary>The tree of the file through one of the three entries: 0 <c>EsaSuffixTreeFactory.Open</c>, 1 <c>SuffixIndexFactory.Open</c>, 2 <c>SuffixIndexFactory.OpenIndex</c> (S2.6).</summary>
+    private static EsaSuffixTree OpenAt(string path, EsaValidationLevel level, EsaAccessMode access, bool sha, int entry)
+    {
+        var options = new EsaOpenOptions { Validation = level, Access = access, VerifyTextSha256 = sha };
+        return entry switch
+        {
+            1 => (EsaSuffixTree)SuffixIndexFactory.Open(path, options),
+            2 => SuffixIndexFactory.OpenIndex(path, options),
+            _ => SesaTestFile.Open(path, level, access, sha),
+        };
+    }
 
-    private static string? CompareWithTheTrueText(string path, string text, ulong seed, bool dispatcher)
+    private static string? CompareWithTheTrueText(string path, string text, ulong seed, int entry)
     {
         FuzzScript script = FuzzScript.Create(text, seed);
         using EsaSuffixTree memory = EsaSuffixTree.Build(text);
         List<string> expected = FuzzDigest.Compute(memory, text, script, DigestLimits.Default);
         foreach (EsaAccessMode access in new[] { EsaAccessMode.Checked, EsaAccessMode.Trusted })
         {
-            using EsaSuffixTree tree = OpenAt(path, EsaValidationLevel.Structure, access, sha: true, dispatcher);
+            using EsaSuffixTree tree = OpenAt(path, EsaValidationLevel.Structure, access, sha: true, entry);
             if (FuzzDigest.Diff(FuzzDigest.Compute(tree, text, script, DigestLimits.Default), expected, $"the file ({access})", "the in-memory tree") is { } diff) return diff;
         }
         return null;

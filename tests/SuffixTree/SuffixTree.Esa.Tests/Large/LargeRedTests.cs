@@ -161,6 +161,11 @@ public class LargeRedTests : LargeFixtureBase
         string path = Shell(TwoTo32 + 10);
         NotSupportedException e = Assert.Throws<NotSupportedException>(() => SuffixIndexFactory.Open(path, new EsaOpenOptions { Validation = EsaValidationLevel.Header }))!;
         Assert.That(e.Message, Does.Contain("long API"));
+        // S2.6: the long entry is the way in, and it answers a^k at the ends of the text (the work package of the gate is S2.7: the header reader refuses POS_WIDTH 5 until then)
+        using EsaSuffixTree tree = SuffixIndexFactory.OpenIndex(path, new EsaOpenOptions { Validation = EsaValidationLevel.Header });
+        Assert.That(tree.TextLength, Is.EqualTo(TwoTo32 + 10));
+        Assert.That(tree.LongCount("aaaa"), Is.EqualTo(TwoTo32 + 10 - 3));
+        Assert.That(tree.LongCount("aaab"), Is.Zero);
     }
 
     [Test]

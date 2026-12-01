@@ -1,0 +1,1 @@
+﻿# The public surface that S2 added to the head of S2.5 (everything that is in the assemblies and not in public_api_s1_head.txt). Written by PublicApiSnapshotTests (ESA_UPDATE_API_SNAPSHOT=1); a new line is an addition made on purpose.

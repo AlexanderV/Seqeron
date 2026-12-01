@@ -1,0 +1,546 @@
+﻿# The public surface of SuffixTree.Core, SuffixTree, SuffixTree.Persistent and SuffixTree.Esa at the head of S2.5 (cc5b3300), before work package S2.6. Frozen: written once by PublicApiSnapshotTests.
+[SuffixTree.Core] C SuffixTree.Indexing.IndexLocus(System.Int64 lo, System.Int64 hi, System.Int64 length, System.Int64 aux)
+[SuffixTree.Core] C SuffixTree.StringTextSource(System.String value)
+[SuffixTree.Core] C SuffixTree.SuffixTreeAlgorithms.DistinctSubstringCounter(System.Int32 n, System.Int32 m)
+[SuffixTree.Core] F SuffixTree.Indexing.IndexOperation.Child : SuffixTree.Indexing.IndexOperation = 6 const
+[SuffixTree.Core] F SuffixTree.Indexing.IndexOperation.Count : SuffixTree.Indexing.IndexOperation = 0 const
+[SuffixTree.Core] F SuffixTree.Indexing.IndexOperation.ExtendLeft : SuffixTree.Indexing.IndexOperation = 2 const
+[SuffixTree.Core] F SuffixTree.Indexing.IndexOperation.ExtendRight : SuffixTree.Indexing.IndexOperation = 1 const
+[SuffixTree.Core] F SuffixTree.Indexing.IndexOperation.InverseSuffixArrayAccess : SuffixTree.Indexing.IndexOperation = 10 const
+[SuffixTree.Core] F SuffixTree.Indexing.IndexOperation.LazyLocate : SuffixTree.Indexing.IndexOperation = 3 const
+[SuffixTree.Core] F SuffixTree.Indexing.IndexOperation.Lca : SuffixTree.Indexing.IndexOperation = 13 const
+[SuffixTree.Core] F SuffixTree.Indexing.IndexOperation.Lcp : SuffixTree.Indexing.IndexOperation = 12 const
+[SuffixTree.Core] F SuffixTree.Indexing.IndexOperation.LcpAccess : SuffixTree.Indexing.IndexOperation = 11 const
+[SuffixTree.Core] F SuffixTree.Indexing.IndexOperation.Parent : SuffixTree.Indexing.IndexOperation = 5 const
+[SuffixTree.Core] F SuffixTree.Indexing.IndexOperation.StringDepth : SuffixTree.Indexing.IndexOperation = 8 const
+[SuffixTree.Core] F SuffixTree.Indexing.IndexOperation.SuffixArrayAccess : SuffixTree.Indexing.IndexOperation = 9 const
+[SuffixTree.Core] F SuffixTree.Indexing.IndexOperation.SuffixLink : SuffixTree.Indexing.IndexOperation = 7 const
+[SuffixTree.Core] F SuffixTree.Indexing.IndexOperation.TextAccess : SuffixTree.Indexing.IndexOperation = 4 const
+[SuffixTree.Core] F SuffixTree.Indexing.IndexOperation.value__ : System.Int32
+[SuffixTree.Core] F SuffixTree.Indexing.IndexSupport.Degraded : SuffixTree.Indexing.IndexSupport = 1 const
+[SuffixTree.Core] F SuffixTree.Indexing.IndexSupport.Native : SuffixTree.Indexing.IndexSupport = 2 const
+[SuffixTree.Core] F SuffixTree.Indexing.IndexSupport.Unsupported : SuffixTree.Indexing.IndexSupport = 0 const
+[SuffixTree.Core] F SuffixTree.Indexing.IndexSupport.value__ : System.Int32
+[SuffixTree.Core] F SuffixTree.MumUniqueness.Both : SuffixTree.MumUniqueness = 0 const
+[SuffixTree.Core] F SuffixTree.MumUniqueness.Reference : SuffixTree.MumUniqueness = 1 const
+[SuffixTree.Core] F SuffixTree.MumUniqueness.value__ : System.Int32
+[SuffixTree.Core] F SuffixTree.SuffixTreeLimits.MaxTextLength : System.Int32 = 1073741823 const
+[SuffixTree.Core] I SuffixTree.ISuffixTree : SuffixTree.ISuffixTreeAnalysis
+[SuffixTree.Core] I SuffixTree.ISuffixTree : SuffixTree.ISuffixTreeDiagnostics
+[SuffixTree.Core] I SuffixTree.ISuffixTree : SuffixTree.ISuffixTreeSearch
+[SuffixTree.Core] I SuffixTree.ITextSource : System.Collections.Generic.IEnumerable`1[System.Char]
+[SuffixTree.Core] I SuffixTree.ITextSource : System.Collections.IEnumerable
+[SuffixTree.Core] I SuffixTree.Indexing.ISuffixArrayAccess : SuffixTree.Indexing.ISuffixIndex
+[SuffixTree.Core] I SuffixTree.Indexing.ISuffixTreeNavigation : SuffixTree.Indexing.ISuffixIndex
+[SuffixTree.Core] I SuffixTree.Indexing.IndexLocus : System.IEquatable`1[SuffixTree.Indexing.IndexLocus]
+[SuffixTree.Core] I SuffixTree.Indexing.IndexOperation : System.IComparable
+[SuffixTree.Core] I SuffixTree.Indexing.IndexOperation : System.IConvertible
+[SuffixTree.Core] I SuffixTree.Indexing.IndexOperation : System.IFormattable
+[SuffixTree.Core] I SuffixTree.Indexing.IndexOperation : System.ISpanFormattable
+[SuffixTree.Core] I SuffixTree.Indexing.IndexSupport : System.IComparable
+[SuffixTree.Core] I SuffixTree.Indexing.IndexSupport : System.IConvertible
+[SuffixTree.Core] I SuffixTree.Indexing.IndexSupport : System.IFormattable
+[SuffixTree.Core] I SuffixTree.Indexing.IndexSupport : System.ISpanFormattable
+[SuffixTree.Core] I SuffixTree.MumUniqueness : System.IComparable
+[SuffixTree.Core] I SuffixTree.MumUniqueness : System.IConvertible
+[SuffixTree.Core] I SuffixTree.MumUniqueness : System.IFormattable
+[SuffixTree.Core] I SuffixTree.MumUniqueness : System.ISpanFormattable
+[SuffixTree.Core] I SuffixTree.StringTextSource : SuffixTree.ITextPatternMatcher
+[SuffixTree.Core] I SuffixTree.StringTextSource : SuffixTree.ITextSource
+[SuffixTree.Core] I SuffixTree.StringTextSource : System.Collections.Generic.IEnumerable`1[System.Char]
+[SuffixTree.Core] I SuffixTree.StringTextSource : System.Collections.IEnumerable
+[SuffixTree.Core] I SuffixTree.SuffixTreeAlgorithms.DistinctSubstringCounter : SuffixTree.ISuffixTreeVisitor
+[SuffixTree.Core] M SuffixTree.ISuffixTree.CountDistinctSubstrings() : System.Int64 virtual
+[SuffixTree.Core] M SuffixTree.ISuffixTree.CountDistinctSubstringsByLength(System.Int32 maxLength) : System.Int64[] virtual
+[SuffixTree.Core] M SuffixTree.ISuffixTree.FindAllLongestRepeatedSubstrings() : System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`2[System.String,System.Collections.Generic.IReadOnlyList`1[System.Int32]]] virtual
+[SuffixTree.Core] M SuffixTree.ISuffixTree.FindMaximalRepeatedPairs(System.Int32 minLength, System.Func`2[System.Char,System.Boolean] isUniqueSymbol = null) : System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`3[System.Int32,System.Int32,System.Int32]] virtual
+[SuffixTree.Core] M SuffixTree.ISuffixTreeAnalysis.EnumerateSuffixes() : System.Collections.Generic.IEnumerable`1[System.String] abstract
+[SuffixTree.Core] M SuffixTree.ISuffixTreeAnalysis.FindAllDistinctLongestCommonSubstrings(System.String other) : System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`3[System.String,System.Collections.Generic.IReadOnlyList`1[System.Int32],System.Collections.Generic.IReadOnlyList`1[System.Int32]]] virtual
+[SuffixTree.Core] M SuffixTree.ISuffixTreeAnalysis.FindAllLongestCommonSubstrings(System.String other) : System.ValueTuple`3[System.String,System.Collections.Generic.IReadOnlyList`1[System.Int32],System.Collections.Generic.IReadOnlyList`1[System.Int32]] abstract
+[SuffixTree.Core] M SuffixTree.ISuffixTreeAnalysis.FindExactMatchAnchors(System.String query, System.Int32 minLength) : System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`3[System.Int32,System.Int32,System.Int32]] abstract
+[SuffixTree.Core] M SuffixTree.ISuffixTreeAnalysis.FindMaximalExactMatches(System.String query, System.Int32 minLength) : System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`3[System.Int32,System.Int32,System.Int32]] virtual
+[SuffixTree.Core] M SuffixTree.ISuffixTreeAnalysis.FindMaximalUniqueMatches(System.String query, System.Int32 minLength, SuffixTree.MumUniqueness uniqueness = 0) : System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`3[System.Int32,System.Int32,System.Int32]] virtual
+[SuffixTree.Core] M SuffixTree.ISuffixTreeAnalysis.GetAllSuffixes() : System.Collections.Generic.IReadOnlyList`1[System.String] abstract
+[SuffixTree.Core] M SuffixTree.ISuffixTreeAnalysis.LongestCommonSubstring(System.ReadOnlySpan`1[System.Char] other) : System.String abstract
+[SuffixTree.Core] M SuffixTree.ISuffixTreeAnalysis.LongestCommonSubstring(System.String other) : System.String abstract
+[SuffixTree.Core] M SuffixTree.ISuffixTreeAnalysis.LongestCommonSubstringInfo(System.String other) : System.ValueTuple`3[System.String,System.Int32,System.Int32] abstract
+[SuffixTree.Core] M SuffixTree.ISuffixTreeAnalysis.LongestRepeatedSubstring() : System.String abstract
+[SuffixTree.Core] M SuffixTree.ISuffixTreeAnalysis.LongestRepeatedSubstringMemory() : System.ReadOnlyMemory`1[System.Char] virtual
+[SuffixTree.Core] M SuffixTree.ISuffixTreeDiagnostics.PrintTree() : System.String abstract
+[SuffixTree.Core] M SuffixTree.ISuffixTreeDiagnostics.Traverse(SuffixTree.ISuffixTreeVisitor visitor) : System.Void abstract
+[SuffixTree.Core] M SuffixTree.ISuffixTreeNavigator`1[TNode].CollectLeaves(TNode node, System.Int32 depth, System.Collections.Generic.List`1[System.Int32] results) : System.Void abstract
+[SuffixTree.Core] M SuffixTree.ISuffixTreeNavigator`1[TNode].FindAnyLeafPosition(TNode node, System.Int32 depthFromRoot) : System.Int32 abstract
+[SuffixTree.Core] M SuffixTree.ISuffixTreeNavigator`1[TNode].GetChildren(TNode node, System.Collections.Generic.List`1[TNode] children) : System.Void abstract
+[SuffixTree.Core] M SuffixTree.ISuffixTreeNavigator`1[TNode].GetEdgeSymbol(TNode node, System.Int32 offset) : System.Int32 abstract
+[SuffixTree.Core] M SuffixTree.ISuffixTreeNavigator`1[TNode].GetSuffixLink(TNode node) : TNode abstract
+[SuffixTree.Core] M SuffixTree.ISuffixTreeNavigator`1[TNode].IsNull(TNode node) : System.Boolean abstract
+[SuffixTree.Core] M SuffixTree.ISuffixTreeNavigator`1[TNode].IsRoot(TNode node) : System.Boolean abstract
+[SuffixTree.Core] M SuffixTree.ISuffixTreeNavigator`1[TNode].LengthOf(TNode node) : System.Int32 abstract
+[SuffixTree.Core] M SuffixTree.ISuffixTreeNavigator`1[TNode].TryGetChild(TNode node, System.Int32 key, out TNode child) : System.Boolean abstract
+[SuffixTree.Core] M SuffixTree.ISuffixTreeSearch.Contains(System.ReadOnlySpan`1[System.Char] value) : System.Boolean abstract
+[SuffixTree.Core] M SuffixTree.ISuffixTreeSearch.Contains(System.String value) : System.Boolean abstract
+[SuffixTree.Core] M SuffixTree.ISuffixTreeSearch.CountOccurrences(System.ReadOnlySpan`1[System.Char] pattern) : System.Int32 abstract
+[SuffixTree.Core] M SuffixTree.ISuffixTreeSearch.CountOccurrences(System.String pattern) : System.Int32 abstract
+[SuffixTree.Core] M SuffixTree.ISuffixTreeSearch.FindAllOccurrences(System.ReadOnlySpan`1[System.Char] pattern) : System.Collections.Generic.IReadOnlyList`1[System.Int32] abstract
+[SuffixTree.Core] M SuffixTree.ISuffixTreeSearch.FindAllOccurrences(System.String pattern) : System.Collections.Generic.IReadOnlyList`1[System.Int32] abstract
+[SuffixTree.Core] M SuffixTree.ISuffixTreeVisitor.EnterBranch(System.Int32 key) : System.Void abstract
+[SuffixTree.Core] M SuffixTree.ISuffixTreeVisitor.ExitBranch() : System.Void abstract
+[SuffixTree.Core] M SuffixTree.ISuffixTreeVisitor.VisitNode(System.Int32 startIndex, System.Int32 endIndex, System.Int32 leafCount, System.Int32 childCount, System.Int32 depth) : System.Void abstract
+[SuffixTree.Core] M SuffixTree.ITextPatternMatcher.SequenceEqualAt(System.Int32 start, System.ReadOnlySpan`1[System.Char] pattern) : System.Boolean abstract
+[SuffixTree.Core] M SuffixTree.ITextSource.Slice(System.Int32 start, System.Int32 length) : System.ReadOnlySpan`1[System.Char] abstract
+[SuffixTree.Core] M SuffixTree.ITextSource.Substring(System.Int32 start, System.Int32 length) : System.String abstract
+[SuffixTree.Core] M SuffixTree.Indexing.IIndexText.CopyTo(System.Int64 start, System.Span`1[System.Char] destination) : System.Int32 abstract
+[SuffixTree.Core] M SuffixTree.Indexing.IIndexText.SymbolAt(System.Int64 position) : System.Int32 abstract
+[SuffixTree.Core] M SuffixTree.Indexing.ISuffixArrayAccess.Lca(System.Int64 rankA, System.Int64 rankB) : SuffixTree.Indexing.IndexLocus abstract
+[SuffixTree.Core] M SuffixTree.Indexing.ISuffixArrayAccess.Lcp(System.Int64 rankA, System.Int64 rankB) : System.Int64 abstract
+[SuffixTree.Core] M SuffixTree.Indexing.ISuffixArrayAccess.LcpAt(System.Int64 rank) : System.Int64 abstract
+[SuffixTree.Core] M SuffixTree.Indexing.ISuffixArrayAccess.RankOf(System.Int64 position) : System.Int64 abstract
+[SuffixTree.Core] M SuffixTree.Indexing.ISuffixArrayAccess.SuffixAt(System.Int64 rank) : System.Int64 abstract
+[SuffixTree.Core] M SuffixTree.Indexing.ISuffixIndex.Count(in SuffixTree.Indexing.IndexLocus locus) : System.Int64 abstract
+[SuffixTree.Core] M SuffixTree.Indexing.ISuffixIndex.Locate(in SuffixTree.Indexing.IndexLocus locus, System.Int64 skip, System.Span`1[System.Int64] positions) : System.Int32 abstract
+[SuffixTree.Core] M SuffixTree.Indexing.ISuffixIndex.Support(SuffixTree.Indexing.IndexOperation operation) : SuffixTree.Indexing.IndexSupport abstract
+[SuffixTree.Core] M SuffixTree.Indexing.ISuffixIndex.SupportNote(SuffixTree.Indexing.IndexOperation operation) : System.String abstract
+[SuffixTree.Core] M SuffixTree.Indexing.ISuffixIndex.TryExtendLeft(in SuffixTree.Indexing.IndexLocus locus, System.Int32 symbol, out SuffixTree.Indexing.IndexLocus result) : System.Boolean abstract
+[SuffixTree.Core] M SuffixTree.Indexing.ISuffixIndex.TryExtendRight(in SuffixTree.Indexing.IndexLocus locus, System.Int32 symbol, out SuffixTree.Indexing.IndexLocus result) : System.Boolean abstract
+[SuffixTree.Core] M SuffixTree.Indexing.ISuffixIndex.TryExtendRight(in SuffixTree.Indexing.IndexLocus locus, System.ReadOnlySpan`1[System.Char] pattern, out SuffixTree.Indexing.IndexLocus result) : System.Boolean abstract
+[SuffixTree.Core] M SuffixTree.Indexing.ISuffixTreeNavigation.EdgeSymbol(in SuffixTree.Indexing.IndexLocus node, System.Int64 offset) : System.Int32 abstract
+[SuffixTree.Core] M SuffixTree.Indexing.ISuffixTreeNavigation.GetChildren(in SuffixTree.Indexing.IndexLocus node, System.Span`1[SuffixTree.Indexing.IndexLocus] children) : System.Int32 abstract
+[SuffixTree.Core] M SuffixTree.Indexing.ISuffixTreeNavigation.IsExplicitNode(in SuffixTree.Indexing.IndexLocus locus) : System.Boolean abstract
+[SuffixTree.Core] M SuffixTree.Indexing.ISuffixTreeNavigation.TryChild(in SuffixTree.Indexing.IndexLocus node, System.Int32 firstSymbol, out SuffixTree.Indexing.IndexLocus child) : System.Boolean abstract
+[SuffixTree.Core] M SuffixTree.Indexing.ISuffixTreeNavigation.TryParent(in SuffixTree.Indexing.IndexLocus locus, out SuffixTree.Indexing.IndexLocus parent) : System.Boolean abstract
+[SuffixTree.Core] M SuffixTree.Indexing.ISuffixTreeNavigation.TrySuffixLink(in SuffixTree.Indexing.IndexLocus node, out SuffixTree.Indexing.IndexLocus link) : System.Boolean abstract
+[SuffixTree.Core] M SuffixTree.Indexing.IndexLocus.Equals(SuffixTree.Indexing.IndexLocus other) : System.Boolean
+[SuffixTree.Core] M SuffixTree.Indexing.IndexLocus.Equals(System.Object obj) : System.Boolean virtual
+[SuffixTree.Core] M SuffixTree.Indexing.IndexLocus.GetHashCode() : System.Int32 virtual
+[SuffixTree.Core] M SuffixTree.Indexing.IndexLocus.ToString() : System.String virtual
+[SuffixTree.Core] M SuffixTree.StringTextSource.GetEnumerator() : System.Collections.Generic.IEnumerator`1[System.Char]
+[SuffixTree.Core] M SuffixTree.StringTextSource.SequenceEqualAt(System.Int32 start, System.ReadOnlySpan`1[System.Char] pattern) : System.Boolean
+[SuffixTree.Core] M SuffixTree.StringTextSource.Slice(System.Int32 start, System.Int32 length) : System.ReadOnlySpan`1[System.Char]
+[SuffixTree.Core] M SuffixTree.StringTextSource.Substring(System.Int32 start, System.Int32 length) : System.String
+[SuffixTree.Core] M SuffixTree.StringTextSource.ToString() : System.String virtual
+[SuffixTree.Core] M SuffixTree.SuffixTreeAlgorithms.BuildGeneralizedText(System.Collections.Generic.IReadOnlyList`1[System.String] texts) : System.ValueTuple`3[System.String,System.Int32[],System.Int32[]] static
+[SuffixTree.Core] M SuffixTree.SuffixTreeAlgorithms.CountDistinctSubstrings(SuffixTree.ISuffixTree tree) : System.Int64 static
+[SuffixTree.Core] M SuffixTree.SuffixTreeAlgorithms.CountDistinctSubstringsByLength(SuffixTree.ISuffixTree tree, System.Int32 maxLength) : System.Int64[] static
+[SuffixTree.Core] M SuffixTree.SuffixTreeAlgorithms.DistinctSubstringCounter.AddEdge(System.Int32 start, System.Int32 end, System.Int32 depth) : System.Void
+[SuffixTree.Core] M SuffixTree.SuffixTreeAlgorithms.DistinctSubstringCounter.EnterBranch(System.Int32 key) : System.Void
+[SuffixTree.Core] M SuffixTree.SuffixTreeAlgorithms.DistinctSubstringCounter.ExitBranch() : System.Void
+[SuffixTree.Core] M SuffixTree.SuffixTreeAlgorithms.DistinctSubstringCounter.ToCounts() : System.Int64[]
+[SuffixTree.Core] M SuffixTree.SuffixTreeAlgorithms.DistinctSubstringCounter.VisitNode(System.Int32 startIndex, System.Int32 endIndex, System.Int32 leafCount, System.Int32 childCount, System.Int32 depth) : System.Void
+[SuffixTree.Core] M SuffixTree.SuffixTreeAlgorithms.FindAllDistinctLongestCommonSubstrings<TNode, TNav>(ref TNav nav, System.String other) : System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`3[System.String,System.Collections.Generic.IReadOnlyList`1[System.Int32],System.Collections.Generic.IReadOnlyList`1[System.Int32]]] static
+[SuffixTree.Core] M SuffixTree.SuffixTreeAlgorithms.FindAllDistinctLongestCommonSubstringsByDefinition(SuffixTree.ITextSource text, System.String other) : System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`3[System.String,System.Collections.Generic.IReadOnlyList`1[System.Int32],System.Collections.Generic.IReadOnlyList`1[System.Int32]]] static
+[SuffixTree.Core] M SuffixTree.SuffixTreeAlgorithms.FindAllLcs<TNode, TNav>(ref TNav nav, System.String other, System.Boolean firstOnly) : System.ValueTuple`3[System.String,System.Collections.Generic.List`1[System.Int32],System.Collections.Generic.List`1[System.Int32]] static
+[SuffixTree.Core] M SuffixTree.SuffixTreeAlgorithms.FindAllLongestRepeatedSubstrings(SuffixTree.ISuffixTree tree) : System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`2[System.String,System.Collections.Generic.IReadOnlyList`1[System.Int32]]] static
+[SuffixTree.Core] M SuffixTree.SuffixTreeAlgorithms.FindExactMatchAnchors<TNode, TNav>(ref TNav nav, System.String query, System.Int32 minLength) : System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`3[System.Int32,System.Int32,System.Int32]] static
+[SuffixTree.Core] M SuffixTree.SuffixTreeAlgorithms.FindLongestCommonSubstrings(System.Collections.Generic.IReadOnlyList`1[System.String] texts, System.Int32 minSupport, System.Func`2[System.String,SuffixTree.ISuffixTree] buildTree) : System.Collections.Generic.IReadOnlyList`1[System.String] static
+[SuffixTree.Core] M SuffixTree.SuffixTreeAlgorithms.FindMaximalExactMatches<TNode, TNav>(ref TNav nav, System.String query, System.Int32 minLength) : System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`3[System.Int32,System.Int32,System.Int32]] static
+[SuffixTree.Core] M SuffixTree.SuffixTreeAlgorithms.FindMaximalExactMatchesByDefinition(SuffixTree.ITextSource text, System.String query, System.Int32 minLength) : System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`3[System.Int32,System.Int32,System.Int32]] static
+[SuffixTree.Core] M SuffixTree.SuffixTreeAlgorithms.FindMaximalRepeatedPairs(SuffixTree.ISuffixTree tree, System.Int32 minLength, System.Func`2[System.Char,System.Boolean] isUniqueSymbol = null) : System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`3[System.Int32,System.Int32,System.Int32]] static
+[SuffixTree.Core] M SuffixTree.SuffixTreeAlgorithms.FindMaximalUniqueMatches<TNode, TNav>(ref TNav nav, System.String query, System.Int32 minLength, SuffixTree.MumUniqueness uniqueness) : System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`3[System.Int32,System.Int32,System.Int32]] static
+[SuffixTree.Core] M SuffixTree.SuffixTreeAlgorithms.FindMaximalUniqueMatchesByDefinition(SuffixTree.ITextSource text, System.String query, System.Int32 minLength, SuffixTree.MumUniqueness uniqueness = 0) : System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`3[System.Int32,System.Int32,System.Int32]] static
+[SuffixTree.Core] M SuffixTree.SuffixTreeAlgorithms.LongestCommonSubstringLengthsBySupport(System.Collections.Generic.IReadOnlyList`1[System.String] texts, System.Func`2[System.String,SuffixTree.ISuffixTree] buildTree) : System.Int32[] static
+[SuffixTree.Core] M SuffixTree.SuffixTreeLimits.IsTextLengthSupported(System.Int32 length) : System.Boolean static
+[SuffixTree.Core] M SuffixTree.SuffixTreeLimits.ThrowIfTextTooLong(System.Int32 length, System.String paramName) : System.Void static
+[SuffixTree.Core] M SuffixTree.SuffixTreeSearchContracts.BuildAllStartPositions(System.Int32 textLength) : System.Collections.Generic.IReadOnlyList`1[System.Int32] static
+[SuffixTree.Core] M SuffixTree.SuffixTreeSearchContracts.EnsureNotNull(System.String value, System.String paramName) : System.Void static
+[SuffixTree.Core] P SuffixTree.ISuffixTreeNavigator`1[TNode].NullNode : TNode { get } abstract
+[SuffixTree.Core] P SuffixTree.ISuffixTreeNavigator`1[TNode].Root : TNode { get } abstract
+[SuffixTree.Core] P SuffixTree.ISuffixTreeNavigator`1[TNode].Text : SuffixTree.ITextSource { get } abstract
+[SuffixTree.Core] P SuffixTree.ISuffixTreeSearch.IsEmpty : System.Boolean { get } abstract
+[SuffixTree.Core] P SuffixTree.ISuffixTreeSearch.LeafCount : System.Int32 { get } abstract
+[SuffixTree.Core] P SuffixTree.ISuffixTreeSearch.MaxDepth : System.Int32 { get } abstract
+[SuffixTree.Core] P SuffixTree.ISuffixTreeSearch.NodeCount : System.Int32 { get } abstract
+[SuffixTree.Core] P SuffixTree.ISuffixTreeSearch.Text : SuffixTree.ITextSource { get } abstract
+[SuffixTree.Core] P SuffixTree.ITextSource.Item(System.Int32 index) : System.Char { get } abstract
+[SuffixTree.Core] P SuffixTree.ITextSource.Length : System.Int32 { get } abstract
+[SuffixTree.Core] P SuffixTree.Indexing.IIndexText.Length : System.Int64 { get } abstract
+[SuffixTree.Core] P SuffixTree.Indexing.ISuffixIndex.Engine : System.String { get } abstract
+[SuffixTree.Core] P SuffixTree.Indexing.ISuffixIndex.Root : SuffixTree.Indexing.IndexLocus { get } abstract
+[SuffixTree.Core] P SuffixTree.Indexing.ISuffixIndex.Text : SuffixTree.Indexing.IIndexText { get } abstract
+[SuffixTree.Core] P SuffixTree.Indexing.ISuffixIndex.TextLength : System.Int64 { get } abstract
+[SuffixTree.Core] P SuffixTree.Indexing.IndexLocus.Aux : System.Int64 { get }
+[SuffixTree.Core] P SuffixTree.Indexing.IndexLocus.Hi : System.Int64 { get }
+[SuffixTree.Core] P SuffixTree.Indexing.IndexLocus.Length : System.Int64 { get }
+[SuffixTree.Core] P SuffixTree.Indexing.IndexLocus.Lo : System.Int64 { get }
+[SuffixTree.Core] P SuffixTree.StringTextSource.Item(System.Int32 index) : System.Char { get }
+[SuffixTree.Core] P SuffixTree.StringTextSource.Length : System.Int32 { get }
+[SuffixTree.Core] P SuffixTree.StringTextSource.Value : System.String { get }
+[SuffixTree.Core] P SuffixTree.SuffixTreeAlgorithms.DistinctSubstringCounter.TotalEdgeLength : System.Int64 { get }
+[SuffixTree.Core] T SuffixTree.ISuffixTree : interface
+[SuffixTree.Core] T SuffixTree.ISuffixTreeAnalysis : interface
+[SuffixTree.Core] T SuffixTree.ISuffixTreeDiagnostics : interface
+[SuffixTree.Core] T SuffixTree.ISuffixTreeNavigator`1[TNode] : interface
+[SuffixTree.Core] T SuffixTree.ISuffixTreeSearch : interface
+[SuffixTree.Core] T SuffixTree.ISuffixTreeVisitor : interface
+[SuffixTree.Core] T SuffixTree.ITextPatternMatcher : interface
+[SuffixTree.Core] T SuffixTree.ITextSource : interface
+[SuffixTree.Core] T SuffixTree.Indexing.IIndexText : interface
+[SuffixTree.Core] T SuffixTree.Indexing.ISuffixArrayAccess : interface
+[SuffixTree.Core] T SuffixTree.Indexing.ISuffixIndex : interface
+[SuffixTree.Core] T SuffixTree.Indexing.ISuffixTreeNavigation : interface
+[SuffixTree.Core] T SuffixTree.Indexing.IndexLocus : struct readonly
+[SuffixTree.Core] T SuffixTree.Indexing.IndexOperation : enum
+[SuffixTree.Core] T SuffixTree.Indexing.IndexSupport : enum
+[SuffixTree.Core] T SuffixTree.MumUniqueness : enum
+[SuffixTree.Core] T SuffixTree.StringTextSource : class sealed
+[SuffixTree.Core] T SuffixTree.SuffixTreeAlgorithms : class static
+[SuffixTree.Core] T SuffixTree.SuffixTreeAlgorithms.DistinctSubstringCounter : class sealed
+[SuffixTree.Core] T SuffixTree.SuffixTreeLimits : class static
+[SuffixTree.Core] T SuffixTree.SuffixTreeSearchContracts : class static
+[SuffixTree.Esa] B SuffixTree.Esa.EsaMemoryViolationException : System.Exception
+[SuffixTree.Esa] C SuffixTree.Esa.EsaMemoryViolationException()
+[SuffixTree.Esa] C SuffixTree.Esa.EsaMemoryViolationException(SuffixTree.Esa.MemoryViolationKind kind, System.String message)
+[SuffixTree.Esa] C SuffixTree.Esa.EsaMemoryViolationException(System.String message)
+[SuffixTree.Esa] C SuffixTree.Esa.EsaMemoryViolationException(System.String message, System.Exception innerException)
+[SuffixTree.Esa] C SuffixTree.Esa.EsaOpenOptions()
+[SuffixTree.Esa] F SuffixTree.Esa.EsaAccessMode.Checked : SuffixTree.Esa.EsaAccessMode = 0 const
+[SuffixTree.Esa] F SuffixTree.Esa.EsaAccessMode.Trusted : SuffixTree.Esa.EsaAccessMode = 1 const
+[SuffixTree.Esa] F SuffixTree.Esa.EsaAccessMode.value__ : System.Int32
+[SuffixTree.Esa] F SuffixTree.Esa.EsaValidationLevel.Header : SuffixTree.Esa.EsaValidationLevel = 0 const
+[SuffixTree.Esa] F SuffixTree.Esa.EsaValidationLevel.Sections : SuffixTree.Esa.EsaValidationLevel = 1 const
+[SuffixTree.Esa] F SuffixTree.Esa.EsaValidationLevel.Structure : SuffixTree.Esa.EsaValidationLevel = 2 const
+[SuffixTree.Esa] F SuffixTree.Esa.EsaValidationLevel.value__ : System.Int32
+[SuffixTree.Esa] F SuffixTree.Esa.MemoryViolationKind.CanaryOverwritten : SuffixTree.Esa.MemoryViolationKind = 1 const
+[SuffixTree.Esa] F SuffixTree.Esa.MemoryViolationKind.OutOfBounds : SuffixTree.Esa.MemoryViolationKind = 0 const
+[SuffixTree.Esa] F SuffixTree.Esa.MemoryViolationKind.value__ : System.Int32
+[SuffixTree.Esa] I SuffixTree.Esa.EsaAccessMode : System.IComparable
+[SuffixTree.Esa] I SuffixTree.Esa.EsaAccessMode : System.IConvertible
+[SuffixTree.Esa] I SuffixTree.Esa.EsaAccessMode : System.IFormattable
+[SuffixTree.Esa] I SuffixTree.Esa.EsaAccessMode : System.ISpanFormattable
+[SuffixTree.Esa] I SuffixTree.Esa.EsaMemoryViolationException : System.Runtime.Serialization.ISerializable
+[SuffixTree.Esa] I SuffixTree.Esa.EsaOpenOptions : System.IEquatable`1[SuffixTree.Esa.EsaOpenOptions]
+[SuffixTree.Esa] I SuffixTree.Esa.EsaSuffixTree : SuffixTree.ISuffixTree
+[SuffixTree.Esa] I SuffixTree.Esa.EsaSuffixTree : SuffixTree.ISuffixTreeAnalysis
+[SuffixTree.Esa] I SuffixTree.Esa.EsaSuffixTree : SuffixTree.ISuffixTreeDiagnostics
+[SuffixTree.Esa] I SuffixTree.Esa.EsaSuffixTree : SuffixTree.ISuffixTreeSearch
+[SuffixTree.Esa] I SuffixTree.Esa.EsaSuffixTree : SuffixTree.Indexing.ISuffixArrayAccess
+[SuffixTree.Esa] I SuffixTree.Esa.EsaSuffixTree : SuffixTree.Indexing.ISuffixIndex
+[SuffixTree.Esa] I SuffixTree.Esa.EsaSuffixTree : SuffixTree.Indexing.ISuffixTreeNavigation
+[SuffixTree.Esa] I SuffixTree.Esa.EsaSuffixTree : System.IDisposable
+[SuffixTree.Esa] I SuffixTree.Esa.EsaValidationLevel : System.IComparable
+[SuffixTree.Esa] I SuffixTree.Esa.EsaValidationLevel : System.IConvertible
+[SuffixTree.Esa] I SuffixTree.Esa.EsaValidationLevel : System.IFormattable
+[SuffixTree.Esa] I SuffixTree.Esa.EsaValidationLevel : System.ISpanFormattable
+[SuffixTree.Esa] I SuffixTree.Esa.MemoryViolationKind : System.IComparable
+[SuffixTree.Esa] I SuffixTree.Esa.MemoryViolationKind : System.IConvertible
+[SuffixTree.Esa] I SuffixTree.Esa.MemoryViolationKind : System.IFormattable
+[SuffixTree.Esa] I SuffixTree.Esa.MemoryViolationKind : System.ISpanFormattable
+[SuffixTree.Esa] M SuffixTree.Esa.EsaOpenOptions.<Clone>$() : SuffixTree.Esa.EsaOpenOptions
+[SuffixTree.Esa] M SuffixTree.Esa.EsaOpenOptions.Equals(SuffixTree.Esa.EsaOpenOptions other) : System.Boolean
+[SuffixTree.Esa] M SuffixTree.Esa.EsaOpenOptions.Equals(System.Object obj) : System.Boolean virtual
+[SuffixTree.Esa] M SuffixTree.Esa.EsaOpenOptions.GetHashCode() : System.Int32 virtual
+[SuffixTree.Esa] M SuffixTree.Esa.EsaOpenOptions.ToString() : System.String virtual
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.Build(System.String text) : SuffixTree.Esa.EsaSuffixTree static
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.Contains(System.ReadOnlySpan`1[System.Char] value) : System.Boolean
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.Contains(System.String value) : System.Boolean
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.Count(in SuffixTree.Indexing.IndexLocus locus) : System.Int64
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.CountDistinctSubstrings() : System.Int64
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.CountDistinctSubstringsByLength(System.Int32 maxLength) : System.Int64[]
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.CountOccurrences(System.ReadOnlySpan`1[System.Char] pattern) : System.Int32
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.CountOccurrences(System.String pattern) : System.Int32
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.Dispose() : System.Void
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.EdgeSymbol(in SuffixTree.Indexing.IndexLocus node, System.Int64 offset) : System.Int32
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.EnumerateSuffixes() : System.Collections.Generic.IEnumerable`1[System.String]
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.FindAllDistinctLongestCommonSubstrings(System.String other) : System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`3[System.String,System.Collections.Generic.IReadOnlyList`1[System.Int32],System.Collections.Generic.IReadOnlyList`1[System.Int32]]]
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.FindAllLongestCommonSubstrings(System.String other) : System.ValueTuple`3[System.String,System.Collections.Generic.IReadOnlyList`1[System.Int32],System.Collections.Generic.IReadOnlyList`1[System.Int32]]
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.FindAllLongestRepeatedSubstrings() : System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`2[System.String,System.Collections.Generic.IReadOnlyList`1[System.Int32]]]
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.FindAllOccurrences(System.ReadOnlySpan`1[System.Char] pattern) : System.Collections.Generic.IReadOnlyList`1[System.Int32]
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.FindAllOccurrences(System.String pattern) : System.Collections.Generic.IReadOnlyList`1[System.Int32]
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.FindExactMatchAnchors(System.String query, System.Int32 minLength) : System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`3[System.Int32,System.Int32,System.Int32]]
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.FindMaximalExactMatches(System.String query, System.Int32 minLength) : System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`3[System.Int32,System.Int32,System.Int32]]
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.FindMaximalRepeatedPairs(System.Int32 minLength, System.Func`2[System.Char,System.Boolean] isUniqueSymbol = null) : System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`3[System.Int32,System.Int32,System.Int32]]
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.FindMaximalUniqueMatches(System.String query, System.Int32 minLength, SuffixTree.MumUniqueness uniqueness = 0) : System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`3[System.Int32,System.Int32,System.Int32]]
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.GetAllSuffixes() : System.Collections.Generic.IReadOnlyList`1[System.String]
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.GetChildren(in SuffixTree.Indexing.IndexLocus node, System.Span`1[SuffixTree.Indexing.IndexLocus] children) : System.Int32
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.IsExplicitNode(in SuffixTree.Indexing.IndexLocus locus) : System.Boolean
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.Lca(System.Int64 rankA, System.Int64 rankB) : SuffixTree.Indexing.IndexLocus
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.Lcp(System.Int64 rankA, System.Int64 rankB) : System.Int64
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.LcpAt(System.Int64 rank) : System.Int64
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.Locate(in SuffixTree.Indexing.IndexLocus locus, System.Int64 skip, System.Span`1[System.Int64] positions) : System.Int32
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.LongestCommonSubstring(System.ReadOnlySpan`1[System.Char] other) : System.String
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.LongestCommonSubstring(System.String other) : System.String
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.LongestCommonSubstringInfo(System.ReadOnlySpan`1[System.Char] other) : System.ValueTuple`3[System.String,System.Int32,System.Int32]
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.LongestCommonSubstringInfo(System.String other) : System.ValueTuple`3[System.String,System.Int32,System.Int32]
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.LongestRepeatedSubstring() : System.String
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.LongestRepeatedSubstringMemory() : System.ReadOnlyMemory`1[System.Char]
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.PrintTree() : System.String
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.RankOf(System.Int64 position) : System.Int64
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.SuffixAt(System.Int64 rank) : System.Int64
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.Support(SuffixTree.Indexing.IndexOperation operation) : SuffixTree.Indexing.IndexSupport
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.SupportNote(SuffixTree.Indexing.IndexOperation operation) : System.String
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.Traverse(SuffixTree.ISuffixTreeVisitor visitor) : System.Void
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.TryChild(in SuffixTree.Indexing.IndexLocus node, System.Int32 firstSymbol, out SuffixTree.Indexing.IndexLocus child) : System.Boolean
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.TryExtendLeft(in SuffixTree.Indexing.IndexLocus locus, System.Int32 symbol, out SuffixTree.Indexing.IndexLocus result) : System.Boolean
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.TryExtendRight(in SuffixTree.Indexing.IndexLocus locus, System.Int32 symbol, out SuffixTree.Indexing.IndexLocus result) : System.Boolean
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.TryExtendRight(in SuffixTree.Indexing.IndexLocus locus, System.ReadOnlySpan`1[System.Char] pattern, out SuffixTree.Indexing.IndexLocus result) : System.Boolean
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.TryParent(in SuffixTree.Indexing.IndexLocus locus, out SuffixTree.Indexing.IndexLocus parent) : System.Boolean
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.TrySuffixLink(in SuffixTree.Indexing.IndexLocus node, out SuffixTree.Indexing.IndexLocus link) : System.Boolean
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTreeFactory.Create(SuffixTree.ITextSource text) : SuffixTree.ISuffixTree static
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTreeFactory.Create(System.String text) : SuffixTree.ISuffixTree static
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTreeFactory.CreateEsa(SuffixTree.ITextSource text) : SuffixTree.Esa.EsaSuffixTree static
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTreeFactory.CreateEsa(System.String text) : SuffixTree.Esa.EsaSuffixTree static
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTreeFactory.Open(System.String path, SuffixTree.Esa.EsaOpenOptions options = null) : SuffixTree.Esa.EsaSuffixTree static
+[SuffixTree.Esa] M SuffixTree.Esa.SuffixIndexFactory.Open(System.String path, SuffixTree.Esa.EsaOpenOptions options = null) : SuffixTree.ISuffixTree static
+[SuffixTree.Esa] P SuffixTree.Esa.EsaMemoryViolationException.Kind : SuffixTree.Esa.MemoryViolationKind { get }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaOpenOptions.Access : SuffixTree.Esa.EsaAccessMode { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaOpenOptions.Validation : SuffixTree.Esa.EsaValidationLevel { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaOpenOptions.VerifyTextSha256 : System.Boolean { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaSuffixTree.Engine : System.String { get }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaSuffixTree.IsEmpty : System.Boolean { get }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaSuffixTree.LeafCount : System.Int32 { get }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaSuffixTree.MaxDepth : System.Int32 { get }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaSuffixTree.NodeCount : System.Int32 { get }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaSuffixTree.Root : SuffixTree.Indexing.IndexLocus { get }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaSuffixTree.Text : SuffixTree.ITextSource { get }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaSuffixTree.TextLength : System.Int64 { get }
+[SuffixTree.Esa] T SuffixTree.Esa.EsaAccessMode : enum
+[SuffixTree.Esa] T SuffixTree.Esa.EsaMemoryViolationException : class sealed
+[SuffixTree.Esa] T SuffixTree.Esa.EsaOpenOptions : class sealed
+[SuffixTree.Esa] T SuffixTree.Esa.EsaSuffixTree : class sealed
+[SuffixTree.Esa] T SuffixTree.Esa.EsaSuffixTreeFactory : class static
+[SuffixTree.Esa] T SuffixTree.Esa.EsaValidationLevel : enum
+[SuffixTree.Esa] T SuffixTree.Esa.MemoryViolationKind : enum
+[SuffixTree.Esa] T SuffixTree.Esa.SuffixIndexFactory : class static
+[SuffixTree.Persistent] C SuffixTree.Persistent.AsciiMemoryMappedTextSource(System.IO.MemoryMappedFiles.MemoryMappedViewAccessor accessor, System.Int64 offset, System.Int32 length)
+[SuffixTree.Persistent] C SuffixTree.Persistent.HeapStorageProvider(System.Int32 initialCapacity = 65536)
+[SuffixTree.Persistent] C SuffixTree.Persistent.MappedFileStorageProvider(System.String filePath, System.Int64 initialCapacity = 65536, System.Boolean readOnly = False)
+[SuffixTree.Persistent] C SuffixTree.Persistent.MemoryMappedTextSource(System.IO.MemoryMappedFiles.MemoryMappedViewAccessor accessor, System.Int64 offset, System.Int32 length)
+[SuffixTree.Persistent] C SuffixTree.Persistent.MemoryMappedTextSource(System.String filePath, System.Int64 offset, System.Int32 length)
+[SuffixTree.Persistent] C SuffixTree.Persistent.PersistentSuffixTree(SuffixTree.Persistent.IStorageProvider storage, System.Int64 rootOffset, SuffixTree.ITextSource textSource = null, SuffixTree.Persistent.NodeLayout layout = null, System.Int64 transitionOffset = -1, System.Int64 jumpTableStart = -1, System.Int64 jumpTableEnd = -1, System.Int64 deepestInternalNodeOffset = -1, System.Int32 lrsDepth = -1)
+[SuffixTree.Persistent] C SuffixTree.Persistent.PersistentSuffixTreeBuilder(SuffixTree.Persistent.IStorageProvider storage, SuffixTree.Persistent.NodeLayout layout = null, SuffixTree.Persistent.IStorageProvider childStorage = null, SuffixTree.Persistent.IStorageProvider depthStorage = null)
+[SuffixTree.Persistent] C SuffixTree.Persistent.PersistentSuffixTreeNode(SuffixTree.Persistent.IStorageProvider storage, System.Int64 offset, SuffixTree.Persistent.NodeLayout layout)
+[SuffixTree.Persistent] F SuffixTree.Persistent.NodeLayout.ChildOffsetKey : System.Int32 = 0 const
+[SuffixTree.Persistent] F SuffixTree.Persistent.NodeLayout.ChildOffsetNode : System.Int32 = 4 const
+[SuffixTree.Persistent] F SuffixTree.Persistent.NodeLayout.Compact : SuffixTree.Persistent.NodeLayout static readonly
+[SuffixTree.Persistent] F SuffixTree.Persistent.NodeLayout.Large : SuffixTree.Persistent.NodeLayout static readonly
+[SuffixTree.Persistent] F SuffixTree.Persistent.PersistentConstants.BOUNDLESS : System.UInt32 = 4294967295 const
+[SuffixTree.Persistent] F SuffixTree.Persistent.PersistentConstants.CHILD_ENTRY_SIZE : System.Int32 = 12 const
+[SuffixTree.Persistent] F SuffixTree.Persistent.PersistentConstants.CHILD_OFFSET_KEY : System.Int32 = 0 const
+[SuffixTree.Persistent] F SuffixTree.Persistent.PersistentConstants.CHILD_OFFSET_NODE : System.Int32 = 4 const
+[SuffixTree.Persistent] F SuffixTree.Persistent.PersistentConstants.CURRENT_VERSION : System.Int32 = 3 const
+[SuffixTree.Persistent] F SuffixTree.Persistent.PersistentConstants.FLAG_TEXT_ASCII : System.Int32 = 1 const
+[SuffixTree.Persistent] F SuffixTree.Persistent.PersistentConstants.HEADER_OFFSET_BASE_NODE_SIZE : System.Int32 = 84 const
+[SuffixTree.Persistent] F SuffixTree.Persistent.PersistentConstants.HEADER_OFFSET_DEEPEST_NODE : System.Int32 = 72 const
+[SuffixTree.Persistent] F SuffixTree.Persistent.PersistentConstants.HEADER_OFFSET_FLAGS : System.Int32 = 36 const
+[SuffixTree.Persistent] F SuffixTree.Persistent.PersistentConstants.HEADER_OFFSET_JUMP_END : System.Int32 = 64 const
+[SuffixTree.Persistent] F SuffixTree.Persistent.PersistentConstants.HEADER_OFFSET_JUMP_START : System.Int32 = 56 const
+[SuffixTree.Persistent] F SuffixTree.Persistent.PersistentConstants.HEADER_OFFSET_LRS_DEPTH : System.Int32 = 80 const
+[SuffixTree.Persistent] F SuffixTree.Persistent.PersistentConstants.HEADER_OFFSET_MAGIC : System.Int32 = 0 const
+[SuffixTree.Persistent] F SuffixTree.Persistent.PersistentConstants.HEADER_OFFSET_NODE_COUNT : System.Int32 = 32 const
+[SuffixTree.Persistent] F SuffixTree.Persistent.PersistentConstants.HEADER_OFFSET_ROOT : System.Int32 = 16 const
+[SuffixTree.Persistent] F SuffixTree.Persistent.PersistentConstants.HEADER_OFFSET_SIZE : System.Int32 = 40 const
+[SuffixTree.Persistent] F SuffixTree.Persistent.PersistentConstants.HEADER_OFFSET_TEXT_LEN : System.Int32 = 12 const
+[SuffixTree.Persistent] F SuffixTree.Persistent.PersistentConstants.HEADER_OFFSET_TEXT_OFF : System.Int32 = 24 const
+[SuffixTree.Persistent] F SuffixTree.Persistent.PersistentConstants.HEADER_OFFSET_TRANSITION : System.Int32 = 48 const
+[SuffixTree.Persistent] F SuffixTree.Persistent.PersistentConstants.HEADER_OFFSET_VERSION : System.Int32 = 8 const
+[SuffixTree.Persistent] F SuffixTree.Persistent.PersistentConstants.HEADER_SIZE : System.Int32 = 48 const
+[SuffixTree.Persistent] F SuffixTree.Persistent.PersistentConstants.HEADER_SIZE_V6 : System.Int32 = 88 const
+[SuffixTree.Persistent] F SuffixTree.Persistent.PersistentConstants.MAGIC_NUMBER : System.Int64 = 6075995011412477510 const
+[SuffixTree.Persistent] F SuffixTree.Persistent.PersistentConstants.NODE_SIZE : System.Int32 = 40 const
+[SuffixTree.Persistent] F SuffixTree.Persistent.PersistentConstants.NULL_OFFSET : System.Int64 = -1 const
+[SuffixTree.Persistent] F SuffixTree.Persistent.PersistentConstants.OFFSET_CHILDREN_HEAD : System.Int32 = 24 const
+[SuffixTree.Persistent] F SuffixTree.Persistent.PersistentConstants.OFFSET_CHILD_COUNT : System.Int32 = 32 const
+[SuffixTree.Persistent] F SuffixTree.Persistent.PersistentConstants.OFFSET_DEPTH : System.Int32 = 16 const
+[SuffixTree.Persistent] F SuffixTree.Persistent.PersistentConstants.OFFSET_END : System.Int32 = 4 const
+[SuffixTree.Persistent] F SuffixTree.Persistent.PersistentConstants.OFFSET_LEAF_COUNT : System.Int32 = 20 const
+[SuffixTree.Persistent] F SuffixTree.Persistent.PersistentConstants.OFFSET_START : System.Int32 = 0 const
+[SuffixTree.Persistent] F SuffixTree.Persistent.PersistentConstants.OFFSET_SUFFIX_LINK : System.Int32 = 8 const
+[SuffixTree.Persistent] F SuffixTree.Persistent.PersistentConstants.TERMINATOR_KEY : System.UInt32 = 4294967295 const
+[SuffixTree.Persistent] I SuffixTree.Persistent.AsciiMemoryMappedTextSource : SuffixTree.ITextPatternMatcher
+[SuffixTree.Persistent] I SuffixTree.Persistent.AsciiMemoryMappedTextSource : SuffixTree.ITextSource
+[SuffixTree.Persistent] I SuffixTree.Persistent.AsciiMemoryMappedTextSource : System.Collections.Generic.IEnumerable`1[System.Char]
+[SuffixTree.Persistent] I SuffixTree.Persistent.AsciiMemoryMappedTextSource : System.Collections.IEnumerable
+[SuffixTree.Persistent] I SuffixTree.Persistent.AsciiMemoryMappedTextSource : System.IDisposable
+[SuffixTree.Persistent] I SuffixTree.Persistent.HeapStorageProvider : SuffixTree.Persistent.IStorageProvider
+[SuffixTree.Persistent] I SuffixTree.Persistent.HeapStorageProvider : System.IDisposable
+[SuffixTree.Persistent] I SuffixTree.Persistent.IStorageProvider : System.IDisposable
+[SuffixTree.Persistent] I SuffixTree.Persistent.MappedFileStorageProvider : SuffixTree.Persistent.IStorageProvider
+[SuffixTree.Persistent] I SuffixTree.Persistent.MappedFileStorageProvider : System.IDisposable
+[SuffixTree.Persistent] I SuffixTree.Persistent.MemoryMappedTextSource : SuffixTree.ITextPatternMatcher
+[SuffixTree.Persistent] I SuffixTree.Persistent.MemoryMappedTextSource : SuffixTree.ITextSource
+[SuffixTree.Persistent] I SuffixTree.Persistent.MemoryMappedTextSource : System.Collections.Generic.IEnumerable`1[System.Char]
+[SuffixTree.Persistent] I SuffixTree.Persistent.MemoryMappedTextSource : System.Collections.IEnumerable
+[SuffixTree.Persistent] I SuffixTree.Persistent.MemoryMappedTextSource : System.IDisposable
+[SuffixTree.Persistent] I SuffixTree.Persistent.PersistentSuffixTree : SuffixTree.ISuffixTree
+[SuffixTree.Persistent] I SuffixTree.Persistent.PersistentSuffixTree : SuffixTree.ISuffixTreeAnalysis
+[SuffixTree.Persistent] I SuffixTree.Persistent.PersistentSuffixTree : SuffixTree.ISuffixTreeDiagnostics
+[SuffixTree.Persistent] I SuffixTree.Persistent.PersistentSuffixTree : SuffixTree.ISuffixTreeSearch
+[SuffixTree.Persistent] I SuffixTree.Persistent.PersistentSuffixTree : System.IDisposable
+[SuffixTree.Persistent] M SuffixTree.Persistent.AsciiMemoryMappedTextSource.Dispose() : System.Void
+[SuffixTree.Persistent] M SuffixTree.Persistent.AsciiMemoryMappedTextSource.GetEnumerator() : System.Collections.Generic.IEnumerator`1[System.Char]
+[SuffixTree.Persistent] M SuffixTree.Persistent.AsciiMemoryMappedTextSource.SequenceEqualAt(System.Int32 start, System.ReadOnlySpan`1[System.Char] pattern) : System.Boolean
+[SuffixTree.Persistent] M SuffixTree.Persistent.AsciiMemoryMappedTextSource.Slice(System.Int32 start, System.Int32 length) : System.ReadOnlySpan`1[System.Char]
+[SuffixTree.Persistent] M SuffixTree.Persistent.AsciiMemoryMappedTextSource.Substring(System.Int32 start, System.Int32 length) : System.String
+[SuffixTree.Persistent] M SuffixTree.Persistent.AsciiMemoryMappedTextSource.ToString() : System.String virtual
+[SuffixTree.Persistent] M SuffixTree.Persistent.HeapStorageProvider.Allocate(System.Int32 size) : System.Int64
+[SuffixTree.Persistent] M SuffixTree.Persistent.HeapStorageProvider.Dispose() : System.Void
+[SuffixTree.Persistent] M SuffixTree.Persistent.HeapStorageProvider.EnsureCapacity(System.Int64 capacity) : System.Void
+[SuffixTree.Persistent] M SuffixTree.Persistent.HeapStorageProvider.ReadBytes(System.Int64 offset, System.Byte[] buffer, System.Int32 start, System.Int32 count) : System.Void
+[SuffixTree.Persistent] M SuffixTree.Persistent.HeapStorageProvider.ReadChar(System.Int64 offset) : System.Char
+[SuffixTree.Persistent] M SuffixTree.Persistent.HeapStorageProvider.ReadInt32(System.Int64 offset) : System.Int32
+[SuffixTree.Persistent] M SuffixTree.Persistent.HeapStorageProvider.ReadInt64(System.Int64 offset) : System.Int64
+[SuffixTree.Persistent] M SuffixTree.Persistent.HeapStorageProvider.ReadUInt32(System.Int64 offset) : System.UInt32
+[SuffixTree.Persistent] M SuffixTree.Persistent.HeapStorageProvider.WriteBytes(System.Int64 offset, System.Byte[] buffer, System.Int32 start, System.Int32 count) : System.Void
+[SuffixTree.Persistent] M SuffixTree.Persistent.HeapStorageProvider.WriteChar(System.Int64 offset, System.Char value) : System.Void
+[SuffixTree.Persistent] M SuffixTree.Persistent.HeapStorageProvider.WriteInt32(System.Int64 offset, System.Int32 value) : System.Void
+[SuffixTree.Persistent] M SuffixTree.Persistent.HeapStorageProvider.WriteInt64(System.Int64 offset, System.Int64 value) : System.Void
+[SuffixTree.Persistent] M SuffixTree.Persistent.HeapStorageProvider.WriteUInt32(System.Int64 offset, System.UInt32 value) : System.Void
+[SuffixTree.Persistent] M SuffixTree.Persistent.IStorageProvider.Allocate(System.Int32 size) : System.Int64 abstract
+[SuffixTree.Persistent] M SuffixTree.Persistent.IStorageProvider.EnsureCapacity(System.Int64 capacity) : System.Void abstract
+[SuffixTree.Persistent] M SuffixTree.Persistent.IStorageProvider.ReadBytes(System.Int64 offset, System.Byte[] buffer, System.Int32 start, System.Int32 count) : System.Void abstract
+[SuffixTree.Persistent] M SuffixTree.Persistent.IStorageProvider.ReadChar(System.Int64 offset) : System.Char abstract
+[SuffixTree.Persistent] M SuffixTree.Persistent.IStorageProvider.ReadInt32(System.Int64 offset) : System.Int32 abstract
+[SuffixTree.Persistent] M SuffixTree.Persistent.IStorageProvider.ReadInt64(System.Int64 offset) : System.Int64 abstract
+[SuffixTree.Persistent] M SuffixTree.Persistent.IStorageProvider.ReadUInt32(System.Int64 offset) : System.UInt32 abstract
+[SuffixTree.Persistent] M SuffixTree.Persistent.IStorageProvider.WriteBytes(System.Int64 offset, System.Byte[] buffer, System.Int32 start, System.Int32 count) : System.Void abstract
+[SuffixTree.Persistent] M SuffixTree.Persistent.IStorageProvider.WriteChar(System.Int64 offset, System.Char value) : System.Void abstract
+[SuffixTree.Persistent] M SuffixTree.Persistent.IStorageProvider.WriteInt32(System.Int64 offset, System.Int32 value) : System.Void abstract
+[SuffixTree.Persistent] M SuffixTree.Persistent.IStorageProvider.WriteInt64(System.Int64 offset, System.Int64 value) : System.Void abstract
+[SuffixTree.Persistent] M SuffixTree.Persistent.IStorageProvider.WriteUInt32(System.Int64 offset, System.UInt32 value) : System.Void abstract
+[SuffixTree.Persistent] M SuffixTree.Persistent.MappedFileStorageProvider.Allocate(System.Int32 size) : System.Int64
+[SuffixTree.Persistent] M SuffixTree.Persistent.MappedFileStorageProvider.Dispose() : System.Void
+[SuffixTree.Persistent] M SuffixTree.Persistent.MappedFileStorageProvider.EnsureCapacity(System.Int64 capacity) : System.Void
+[SuffixTree.Persistent] M SuffixTree.Persistent.MappedFileStorageProvider.Prefetch() : System.Void
+[SuffixTree.Persistent] M SuffixTree.Persistent.MappedFileStorageProvider.ReadBytes(System.Int64 offset, System.Byte[] buffer, System.Int32 start, System.Int32 count) : System.Void
+[SuffixTree.Persistent] M SuffixTree.Persistent.MappedFileStorageProvider.ReadChar(System.Int64 offset) : System.Char
+[SuffixTree.Persistent] M SuffixTree.Persistent.MappedFileStorageProvider.ReadInt32(System.Int64 offset) : System.Int32
+[SuffixTree.Persistent] M SuffixTree.Persistent.MappedFileStorageProvider.ReadInt64(System.Int64 offset) : System.Int64
+[SuffixTree.Persistent] M SuffixTree.Persistent.MappedFileStorageProvider.ReadUInt32(System.Int64 offset) : System.UInt32
+[SuffixTree.Persistent] M SuffixTree.Persistent.MappedFileStorageProvider.SetSize(System.Int64 size) : System.Void
+[SuffixTree.Persistent] M SuffixTree.Persistent.MappedFileStorageProvider.TrimToSize() : System.Void
+[SuffixTree.Persistent] M SuffixTree.Persistent.MappedFileStorageProvider.WriteBytes(System.Int64 offset, System.Byte[] buffer, System.Int32 start, System.Int32 count) : System.Void
+[SuffixTree.Persistent] M SuffixTree.Persistent.MappedFileStorageProvider.WriteChar(System.Int64 offset, System.Char value) : System.Void
+[SuffixTree.Persistent] M SuffixTree.Persistent.MappedFileStorageProvider.WriteInt32(System.Int64 offset, System.Int32 value) : System.Void
+[SuffixTree.Persistent] M SuffixTree.Persistent.MappedFileStorageProvider.WriteInt64(System.Int64 offset, System.Int64 value) : System.Void
+[SuffixTree.Persistent] M SuffixTree.Persistent.MappedFileStorageProvider.WriteUInt32(System.Int64 offset, System.UInt32 value) : System.Void
+[SuffixTree.Persistent] M SuffixTree.Persistent.MemoryMappedTextSource.Dispose() : System.Void
+[SuffixTree.Persistent] M SuffixTree.Persistent.MemoryMappedTextSource.GetEnumerator() : System.Collections.Generic.IEnumerator`1[System.Char]
+[SuffixTree.Persistent] M SuffixTree.Persistent.MemoryMappedTextSource.SequenceEqualAt(System.Int32 start, System.ReadOnlySpan`1[System.Char] pattern) : System.Boolean
+[SuffixTree.Persistent] M SuffixTree.Persistent.MemoryMappedTextSource.Slice(System.Int32 start, System.Int32 length) : System.ReadOnlySpan`1[System.Char]
+[SuffixTree.Persistent] M SuffixTree.Persistent.MemoryMappedTextSource.Substring(System.Int32 start, System.Int32 length) : System.String
+[SuffixTree.Persistent] M SuffixTree.Persistent.MemoryMappedTextSource.ToString() : System.String virtual
+[SuffixTree.Persistent] M SuffixTree.Persistent.NodeLayout.ForVersion(System.Int32 version) : SuffixTree.Persistent.NodeLayout static
+[SuffixTree.Persistent] M SuffixTree.Persistent.NodeLayout.ReadOffset(SuffixTree.Persistent.IStorageProvider storage, System.Int64 position) : System.Int64
+[SuffixTree.Persistent] M SuffixTree.Persistent.NodeLayout.WriteOffset(SuffixTree.Persistent.IStorageProvider storage, System.Int64 position, System.Int64 value) : System.Void
+[SuffixTree.Persistent] M SuffixTree.Persistent.PersistentSuffixTree.Contains(System.ReadOnlySpan`1[System.Char] value) : System.Boolean
+[SuffixTree.Persistent] M SuffixTree.Persistent.PersistentSuffixTree.Contains(System.String value) : System.Boolean
+[SuffixTree.Persistent] M SuffixTree.Persistent.PersistentSuffixTree.CountDistinctSubstrings() : System.Int64
+[SuffixTree.Persistent] M SuffixTree.Persistent.PersistentSuffixTree.CountDistinctSubstringsByLength(System.Int32 maxLength) : System.Int64[]
+[SuffixTree.Persistent] M SuffixTree.Persistent.PersistentSuffixTree.CountOccurrences(System.ReadOnlySpan`1[System.Char] pattern) : System.Int32
+[SuffixTree.Persistent] M SuffixTree.Persistent.PersistentSuffixTree.CountOccurrences(System.String pattern) : System.Int32
+[SuffixTree.Persistent] M SuffixTree.Persistent.PersistentSuffixTree.Dispose() : System.Void
+[SuffixTree.Persistent] M SuffixTree.Persistent.PersistentSuffixTree.EnumerateSuffixes() : System.Collections.Generic.IEnumerable`1[System.String]
+[SuffixTree.Persistent] M SuffixTree.Persistent.PersistentSuffixTree.FindAllDistinctLongestCommonSubstrings(System.String other) : System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`3[System.String,System.Collections.Generic.IReadOnlyList`1[System.Int32],System.Collections.Generic.IReadOnlyList`1[System.Int32]]]
+[SuffixTree.Persistent] M SuffixTree.Persistent.PersistentSuffixTree.FindAllLongestCommonSubstrings(System.String other) : System.ValueTuple`3[System.String,System.Collections.Generic.IReadOnlyList`1[System.Int32],System.Collections.Generic.IReadOnlyList`1[System.Int32]]
+[SuffixTree.Persistent] M SuffixTree.Persistent.PersistentSuffixTree.FindAllLongestRepeatedSubstrings() : System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`2[System.String,System.Collections.Generic.IReadOnlyList`1[System.Int32]]]
+[SuffixTree.Persistent] M SuffixTree.Persistent.PersistentSuffixTree.FindAllOccurrences(System.ReadOnlySpan`1[System.Char] pattern) : System.Collections.Generic.IReadOnlyList`1[System.Int32]
+[SuffixTree.Persistent] M SuffixTree.Persistent.PersistentSuffixTree.FindAllOccurrences(System.String pattern) : System.Collections.Generic.IReadOnlyList`1[System.Int32]
+[SuffixTree.Persistent] M SuffixTree.Persistent.PersistentSuffixTree.FindExactMatchAnchors(System.String query, System.Int32 minLength) : System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`3[System.Int32,System.Int32,System.Int32]]
+[SuffixTree.Persistent] M SuffixTree.Persistent.PersistentSuffixTree.FindMaximalExactMatches(System.String query, System.Int32 minLength) : System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`3[System.Int32,System.Int32,System.Int32]]
+[SuffixTree.Persistent] M SuffixTree.Persistent.PersistentSuffixTree.FindMaximalRepeatedPairs(System.Int32 minLength, System.Func`2[System.Char,System.Boolean] isUniqueSymbol = null) : System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`3[System.Int32,System.Int32,System.Int32]]
+[SuffixTree.Persistent] M SuffixTree.Persistent.PersistentSuffixTree.FindMaximalUniqueMatches(System.String query, System.Int32 minLength, SuffixTree.MumUniqueness uniqueness = 0) : System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`3[System.Int32,System.Int32,System.Int32]]
+[SuffixTree.Persistent] M SuffixTree.Persistent.PersistentSuffixTree.GetAllSuffixes() : System.Collections.Generic.IReadOnlyList`1[System.String]
+[SuffixTree.Persistent] M SuffixTree.Persistent.PersistentSuffixTree.Load(SuffixTree.Persistent.IStorageProvider storage) : SuffixTree.Persistent.PersistentSuffixTree static
+[SuffixTree.Persistent] M SuffixTree.Persistent.PersistentSuffixTree.Load(SuffixTree.Persistent.IStorageProvider storage, System.Boolean validateStructure) : SuffixTree.Persistent.PersistentSuffixTree static
+[SuffixTree.Persistent] M SuffixTree.Persistent.PersistentSuffixTree.LongestCommonSubstring(System.ReadOnlySpan`1[System.Char] other) : System.String
+[SuffixTree.Persistent] M SuffixTree.Persistent.PersistentSuffixTree.LongestCommonSubstring(System.String other) : System.String
+[SuffixTree.Persistent] M SuffixTree.Persistent.PersistentSuffixTree.LongestCommonSubstringInfo(System.ReadOnlySpan`1[System.Char] other) : System.ValueTuple`3[System.String,System.Int32,System.Int32]
+[SuffixTree.Persistent] M SuffixTree.Persistent.PersistentSuffixTree.LongestCommonSubstringInfo(System.String other) : System.ValueTuple`3[System.String,System.Int32,System.Int32]
+[SuffixTree.Persistent] M SuffixTree.Persistent.PersistentSuffixTree.LongestRepeatedSubstring() : System.String
+[SuffixTree.Persistent] M SuffixTree.Persistent.PersistentSuffixTree.PrintTree() : System.String
+[SuffixTree.Persistent] M SuffixTree.Persistent.PersistentSuffixTree.Traverse(SuffixTree.ISuffixTreeVisitor visitor) : System.Void
+[SuffixTree.Persistent] M SuffixTree.Persistent.PersistentSuffixTree.ValidateStructure() : System.Void
+[SuffixTree.Persistent] M SuffixTree.Persistent.PersistentSuffixTreeBuilder.Build(SuffixTree.ITextSource text, System.IProgress`1[System.ValueTuple`2[System.String,System.Double]] progress = null) : System.Int64
+[SuffixTree.Persistent] M SuffixTree.Persistent.PersistentSuffixTreeFactory.Create(SuffixTree.ITextSource text, System.String filePath = null, System.IProgress`1[System.ValueTuple`2[System.String,System.Double]] progress = null) : SuffixTree.ISuffixTree static
+[SuffixTree.Persistent] M SuffixTree.Persistent.PersistentSuffixTreeFactory.CreatePersistent(SuffixTree.ITextSource text, System.String filePath = null, System.IProgress`1[System.ValueTuple`2[System.String,System.Double]] progress = null) : SuffixTree.Persistent.PersistentSuffixTree static
+[SuffixTree.Persistent] M SuffixTree.Persistent.PersistentSuffixTreeFactory.Load(System.String filePath) : SuffixTree.ISuffixTree static
+[SuffixTree.Persistent] M SuffixTree.Persistent.PersistentSuffixTreeFactory.LoadPersistent(System.String filePath) : SuffixTree.Persistent.PersistentSuffixTree static
+[SuffixTree.Persistent] M SuffixTree.Persistent.PersistentSuffixTreeFactory.LoadPersistent(System.String filePath, System.Boolean validateStructure) : SuffixTree.Persistent.PersistentSuffixTree static
+[SuffixTree.Persistent] M SuffixTree.Persistent.PersistentSuffixTreeNode.Null(SuffixTree.Persistent.IStorageProvider storage, SuffixTree.Persistent.NodeLayout layout) : SuffixTree.Persistent.PersistentSuffixTreeNode static
+[SuffixTree.Persistent] M SuffixTree.Persistent.SuffixTreeSerializer.CalculateLogicalHash(SuffixTree.ISuffixTree tree) : System.Byte[] static
+[SuffixTree.Persistent] M SuffixTree.Persistent.SuffixTreeSerializer.Export(SuffixTree.ISuffixTree tree, System.IO.Stream stream) : System.Void static
+[SuffixTree.Persistent] M SuffixTree.Persistent.SuffixTreeSerializer.Import(System.IO.Stream stream, SuffixTree.Persistent.IStorageProvider target) : SuffixTree.ISuffixTree static
+[SuffixTree.Persistent] M SuffixTree.Persistent.SuffixTreeSerializer.LoadFromFile(System.String filePath) : SuffixTree.ISuffixTree static
+[SuffixTree.Persistent] M SuffixTree.Persistent.SuffixTreeSerializer.SaveToFile(SuffixTree.ISuffixTree tree, System.String filePath) : SuffixTree.ISuffixTree static
+[SuffixTree.Persistent] P SuffixTree.Persistent.AsciiMemoryMappedTextSource.Item(System.Int32 index) : System.Char { get }
+[SuffixTree.Persistent] P SuffixTree.Persistent.AsciiMemoryMappedTextSource.Length : System.Int32 { get }
+[SuffixTree.Persistent] P SuffixTree.Persistent.HeapStorageProvider.Size : System.Int64 { get }
+[SuffixTree.Persistent] P SuffixTree.Persistent.IStorageProvider.Size : System.Int64 { get } abstract
+[SuffixTree.Persistent] P SuffixTree.Persistent.MappedFileStorageProvider.Size : System.Int64 { get }
+[SuffixTree.Persistent] P SuffixTree.Persistent.MemoryMappedTextSource.Item(System.Int32 index) : System.Char { get }
+[SuffixTree.Persistent] P SuffixTree.Persistent.MemoryMappedTextSource.Length : System.Int32 { get }
+[SuffixTree.Persistent] P SuffixTree.Persistent.NodeLayout.ChildEntrySize : System.Int32 { get }
+[SuffixTree.Persistent] P SuffixTree.Persistent.NodeLayout.NodeSize : System.Int32 { get }
+[SuffixTree.Persistent] P SuffixTree.Persistent.NodeLayout.OffsetChildCount : System.Int32 { get }
+[SuffixTree.Persistent] P SuffixTree.Persistent.NodeLayout.OffsetChildrenHead : System.Int32 { get }
+[SuffixTree.Persistent] P SuffixTree.Persistent.NodeLayout.OffsetIs64Bit : System.Boolean { get }
+[SuffixTree.Persistent] P SuffixTree.Persistent.NodeLayout.OffsetLeafCount : System.Int32 { get }
+[SuffixTree.Persistent] P SuffixTree.Persistent.NodeLayout.OffsetSuffixLink : System.Int32 { get }
+[SuffixTree.Persistent] P SuffixTree.Persistent.NodeLayout.Version : System.Int32 { get }
+[SuffixTree.Persistent] P SuffixTree.Persistent.PersistentSuffixTree.IsEmpty : System.Boolean { get }
+[SuffixTree.Persistent] P SuffixTree.Persistent.PersistentSuffixTree.LeafCount : System.Int32 { get }
+[SuffixTree.Persistent] P SuffixTree.Persistent.PersistentSuffixTree.MaxDepth : System.Int32 { get }
+[SuffixTree.Persistent] P SuffixTree.Persistent.PersistentSuffixTree.NodeCount : System.Int32 { get }
+[SuffixTree.Persistent] P SuffixTree.Persistent.PersistentSuffixTree.Text : SuffixTree.ITextSource { get }
+[SuffixTree.Persistent] P SuffixTree.Persistent.PersistentSuffixTreeNode.End : System.UInt32 { get }
+[SuffixTree.Persistent] P SuffixTree.Persistent.PersistentSuffixTreeNode.HasChildren : System.Boolean { get }
+[SuffixTree.Persistent] P SuffixTree.Persistent.PersistentSuffixTreeNode.IsLeaf : System.Boolean { get }
+[SuffixTree.Persistent] P SuffixTree.Persistent.PersistentSuffixTreeNode.IsNull : System.Boolean { get }
+[SuffixTree.Persistent] P SuffixTree.Persistent.PersistentSuffixTreeNode.LeafCount : System.UInt32 { get }
+[SuffixTree.Persistent] P SuffixTree.Persistent.PersistentSuffixTreeNode.Offset : System.Int64 { get }
+[SuffixTree.Persistent] P SuffixTree.Persistent.PersistentSuffixTreeNode.Start : System.UInt32 { get }
+[SuffixTree.Persistent] T SuffixTree.Persistent.AsciiMemoryMappedTextSource : class sealed
+[SuffixTree.Persistent] T SuffixTree.Persistent.HeapStorageProvider : class sealed
+[SuffixTree.Persistent] T SuffixTree.Persistent.IStorageProvider : interface
+[SuffixTree.Persistent] T SuffixTree.Persistent.MappedFileStorageProvider : class sealed
+[SuffixTree.Persistent] T SuffixTree.Persistent.MemoryMappedTextSource : class sealed
+[SuffixTree.Persistent] T SuffixTree.Persistent.NodeLayout : class sealed
+[SuffixTree.Persistent] T SuffixTree.Persistent.PersistentConstants : class static
+[SuffixTree.Persistent] T SuffixTree.Persistent.PersistentSuffixTree : class sealed
+[SuffixTree.Persistent] T SuffixTree.Persistent.PersistentSuffixTreeBuilder : class
+[SuffixTree.Persistent] T SuffixTree.Persistent.PersistentSuffixTreeFactory : class static
+[SuffixTree.Persistent] T SuffixTree.Persistent.PersistentSuffixTreeNode : struct readonly
+[SuffixTree.Persistent] T SuffixTree.Persistent.SuffixTreeSerializer : class static
+[SuffixTree] I SuffixTree.SuffixTree : SuffixTree.ISuffixTree
+[SuffixTree] I SuffixTree.SuffixTree : SuffixTree.ISuffixTreeAnalysis
+[SuffixTree] I SuffixTree.SuffixTree : SuffixTree.ISuffixTreeDiagnostics
+[SuffixTree] I SuffixTree.SuffixTree : SuffixTree.ISuffixTreeSearch
+[SuffixTree] M SuffixTree.SuffixTree.Build(SuffixTree.ITextSource value) : SuffixTree.SuffixTree static
+[SuffixTree] M SuffixTree.SuffixTree.Build(System.ReadOnlyMemory`1[System.Char] value) : SuffixTree.SuffixTree static
+[SuffixTree] M SuffixTree.SuffixTree.Build(System.ReadOnlySpan`1[System.Char] value) : SuffixTree.SuffixTree static
+[SuffixTree] M SuffixTree.SuffixTree.Build(System.String value) : SuffixTree.SuffixTree static
+[SuffixTree] M SuffixTree.SuffixTree.Contains(System.ReadOnlySpan`1[System.Char] value) : System.Boolean
+[SuffixTree] M SuffixTree.SuffixTree.Contains(System.String value) : System.Boolean
+[SuffixTree] M SuffixTree.SuffixTree.CountDistinctSubstrings() : System.Int64
+[SuffixTree] M SuffixTree.SuffixTree.CountDistinctSubstringsByLength(System.Int32 maxLength) : System.Int64[]
+[SuffixTree] M SuffixTree.SuffixTree.CountOccurrences(System.ReadOnlySpan`1[System.Char] pattern) : System.Int32
+[SuffixTree] M SuffixTree.SuffixTree.CountOccurrences(System.String pattern) : System.Int32
+[SuffixTree] M SuffixTree.SuffixTree.EnumerateSuffixes() : System.Collections.Generic.IEnumerable`1[System.String]
+[SuffixTree] M SuffixTree.SuffixTree.FindAllDistinctLongestCommonSubstrings(System.String other) : System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`3[System.String,System.Collections.Generic.IReadOnlyList`1[System.Int32],System.Collections.Generic.IReadOnlyList`1[System.Int32]]]
+[SuffixTree] M SuffixTree.SuffixTree.FindAllLongestCommonSubstrings(System.String other) : System.ValueTuple`3[System.String,System.Collections.Generic.IReadOnlyList`1[System.Int32],System.Collections.Generic.IReadOnlyList`1[System.Int32]]
+[SuffixTree] M SuffixTree.SuffixTree.FindAllLongestRepeatedSubstrings() : System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`2[System.String,System.Collections.Generic.IReadOnlyList`1[System.Int32]]]
+[SuffixTree] M SuffixTree.SuffixTree.FindAllOccurrences(System.ReadOnlySpan`1[System.Char] pattern) : System.Collections.Generic.IReadOnlyList`1[System.Int32]
+[SuffixTree] M SuffixTree.SuffixTree.FindAllOccurrences(System.String pattern) : System.Collections.Generic.IReadOnlyList`1[System.Int32]
+[SuffixTree] M SuffixTree.SuffixTree.FindExactMatchAnchors(System.String query, System.Int32 minLength) : System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`3[System.Int32,System.Int32,System.Int32]]
+[SuffixTree] M SuffixTree.SuffixTree.FindLongestCommonSubstrings(System.Collections.Generic.IReadOnlyList`1[System.String] texts, System.Nullable`1[System.Int32] minSupport = null) : System.Collections.Generic.IReadOnlyList`1[System.String] static
+[SuffixTree] M SuffixTree.SuffixTree.FindMaximalExactMatches(System.String query, System.Int32 minLength) : System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`3[System.Int32,System.Int32,System.Int32]]
+[SuffixTree] M SuffixTree.SuffixTree.FindMaximalRepeatedPairs(System.Int32 minLength, System.Func`2[System.Char,System.Boolean] isUniqueSymbol = null) : System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`3[System.Int32,System.Int32,System.Int32]]
+[SuffixTree] M SuffixTree.SuffixTree.FindMaximalUniqueMatches(System.String query, System.Int32 minLength, SuffixTree.MumUniqueness uniqueness = 0) : System.Collections.Generic.IReadOnlyList`1[System.ValueTuple`3[System.Int32,System.Int32,System.Int32]]
+[SuffixTree] M SuffixTree.SuffixTree.GetAllSuffixes() : System.Collections.Generic.IReadOnlyList`1[System.String]
+[SuffixTree] M SuffixTree.SuffixTree.LongestCommonSubstring(System.ReadOnlySpan`1[System.Char] other) : System.String
+[SuffixTree] M SuffixTree.SuffixTree.LongestCommonSubstring(System.String other) : System.String
+[SuffixTree] M SuffixTree.SuffixTree.LongestCommonSubstringInfo(System.String other) : System.ValueTuple`3[System.String,System.Int32,System.Int32]
+[SuffixTree] M SuffixTree.SuffixTree.LongestCommonSubstringLengthsBySupport(System.Collections.Generic.IReadOnlyList`1[System.String] texts) : System.Int32[] static
+[SuffixTree] M SuffixTree.SuffixTree.LongestRepeatedSubstring() : System.String
+[SuffixTree] M SuffixTree.SuffixTree.LongestRepeatedSubstringMemory() : System.ReadOnlyMemory`1[System.Char]
+[SuffixTree] M SuffixTree.SuffixTree.PrintTree() : System.String
+[SuffixTree] M SuffixTree.SuffixTree.ToString() : System.String virtual
+[SuffixTree] M SuffixTree.SuffixTree.Traverse(SuffixTree.ISuffixTreeVisitor visitor) : System.Void
+[SuffixTree] M SuffixTree.SuffixTree.TryBuild(SuffixTree.ITextSource value, out SuffixTree.SuffixTree tree) : System.Boolean static
+[SuffixTree] M SuffixTree.SuffixTree.TryBuild(System.String value, out SuffixTree.SuffixTree tree) : System.Boolean static
+[SuffixTree] P SuffixTree.SuffixTree.Empty : SuffixTree.SuffixTree { get } static
+[SuffixTree] P SuffixTree.SuffixTree.IsEmpty : System.Boolean { get }
+[SuffixTree] P SuffixTree.SuffixTree.LeafCount : System.Int32 { get }
+[SuffixTree] P SuffixTree.SuffixTree.MaxDepth : System.Int32 { get }
+[SuffixTree] P SuffixTree.SuffixTree.NodeCount : System.Int32 { get }
+[SuffixTree] P SuffixTree.SuffixTree.Text : SuffixTree.ITextSource { get }
+[SuffixTree] T SuffixTree.SuffixTree : class

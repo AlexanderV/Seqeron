@@ -25,7 +25,7 @@ namespace SuffixTree.Esa;
 /// <see cref="LongestRepeatedSubstring"/> on a tie is the lexicographically smallest tied substring, the text position of <see cref="LongestCommonSubstringInfo(string)"/> and of the anchors is the first
 /// occurrence the navigator offers.
 /// </remarks>
-public sealed partial class EsaSuffixTree : ISuffixTree, ISuffixTreeNavigation, ISuffixArrayAccess, IDisposable
+public sealed partial class EsaSuffixTree : ISuffixTree, ISuffixTreeNavigation, ISuffixArrayAccess, ISuffixIndexSearch, IDisposable
 {
     private readonly EsaIndex _index;
     private readonly EsaSuffixIndex _contract;

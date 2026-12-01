@@ -198,6 +198,12 @@ internal sealed class FuzzSubjects : IDisposable
             counters.Hit(engine, "EsaSuffixTreeFactory.Open(String,EsaOpenOptions)");
             return EsaSuffixTreeFactory.Open(path, options);
         }
+        if (cfg.Variant % 3 == 1 && access == EsaAccessMode.Trusted)
+        {
+            // the long entry (S2.6): the same container through OpenIndex
+            counters.Hit(engine, "SuffixIndexFactory.OpenIndex(String,EsaOpenOptions)");
+            return SuffixIndexFactory.OpenIndex(path, options);
+        }
         counters.Hit(engine, "SuffixIndexFactory.Open(String,EsaOpenOptions)");
         return (EsaSuffixTree)SuffixIndexFactory.Open(path, options);
     }

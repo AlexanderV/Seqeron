@@ -33,6 +33,12 @@ public static class SuffixIndexFactory
         throw new InvalidDataException("unknown suffix index kind");
     }
 
+    /// <summary>Opens a SESA container for the long surface (skeleton).</summary>
+    /// <param name="path">The container.</param>
+    /// <param name="options">Validation level and access mode.</param>
+    /// <returns>The tree.</returns>
+    public static EsaSuffixTree OpenIndex(string path, EsaOpenOptions? options = null) => throw new NotImplementedException();
+
     /// <summary>The v6 magic: <c>PersistentConstants.MAGIC_NUMBER</c> stored as a little-endian <c>int64</c> (the bytes <c>46 46 49 58 45 45 52 54</c>).</summary>
     private const long V6Magic = 0x5452454558494646;
 

@@ -1,0 +1,96 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+
+namespace SuffixTree.Esa;
+
+/// <summary>
+/// One row of <see cref="IndexLimits.Table"/>: a size limit of the suffix index, its value in symbols, what it limits and how a text above it is refused.
+/// </summary>
+/// <param name="Name">The name of the constant of <see cref="IndexLimits"/>; a refusal quotes it as <c>Name = value</c>.</param>
+/// <param name="Value">The largest text, in symbols, that the limit allows.</param>
+/// <param name="AppliesTo">What the limit applies to.</param>
+/// <param name="Refusal">What a text above the limit gets: the exception and the entry point.</param>
+public sealed record IndexLimit(string Name, long Value, string AppliesTo, string Refusal);
+
+/// <summary>
+/// The one table of the size limits of the suffix index (work package S2.6, review row R10 of the review of S1: "five different maximum lengths for one library with no table"). Every number is a constant here, named and documented, and every
+/// refusal of a text that is too long quotes the constant it enforces (as <c>Name = value</c>), so a message, the code and the table of the README (<c>README.md</c> of <c>SuffixTree.Esa</c>, generated from <see cref="Table"/> and checked by a test)
+/// cannot disagree. The limits of different surfaces differ on purpose: a surface of 32-bit counters stops where its counters stop, a surface of 64-bit positions where the stored positions stop.
+/// </summary>
+/// <remarks>
+/// <b>Which limit a call meets.</b> <c>SuffixIndexFactory.Open</c> and <c>EsaSuffixTreeFactory.Open</c> (the <c>ISuffixTree</c> surface, 32-bit) refuse a container above <see cref="MaxFacadeText"/>;
+/// <c>SuffixIndexFactory.OpenIndex</c> (the long surface) opens every container that the format and the reader hold (<see cref="MaxContainer4"/>; <see cref="MaxContainer5"/> once the reader accepts <c>POS_WIDTH</c> 5). A tree that
+/// <c>OpenIndex</c> opened above <see cref="MaxFacadeText"/> answers its 32-bit members when the answer fits a 32-bit number and says <see cref="NotSupportedException"/> otherwise, never an overflow or an
+/// <see cref="OutOfMemoryException"/>. No limit applies to a count, a position or a rank that the long members return.
+/// </remarks>
+public static class IndexLimits
+{
+    /// <summary>
+    /// 1,073,741,823 symbols: <see cref="SuffixTreeLimits.MaxTextLength"/>, the longest text that the Ukkonen tree, the v6 persistent tree and <c>EsaSuffixTreeFactory.Create(ITextSource)</c> accept. A suffix tree over n symbols has up to 2n + 1 nodes
+    /// and node counts are 32-bit; <c>2n + 1 &lt;= int.MaxValue</c> holds for n up to this number. Refused with <see cref="ArgumentException"/>.
+    /// </summary>
+    public const long MaxUkkonenText = SuffixTreeLimits.MaxTextLength;
+
+    /// <summary>
+    /// 1,073,741,791 symbols: the longest <see cref="string"/> (0x3FFFFFDF code units). A member that returns a string of the text (<c>LongestRepeatedSubstring</c>, the suffixes, <c>Text.Substring</c>, <c>Text.ToString</c>) of a text
+    /// of a container refuses a longer one with <see cref="NotSupportedException"/>; the in-memory index shares the caller's string, so it never has a longer text than this.
+    /// </summary>
+    public const long MaxString = 1_073_741_791;
+
+    /// <summary>
+    /// 2,147,483,590 symbols: <c>Array.MaxLength - 1</c>, the longest text that the in-memory ESA builds. Its suffix array has n + 1 entries and is one managed array (<c>n + 1 &lt;= Array.MaxLength</c>); the longer text belongs to a container,
+    /// which is built outside the heap. Refused with <see cref="NotSupportedException"/>.
+    /// </summary>
+    public const long MaxInMemoryText = 2_147_483_590;
+
+    /// <summary>
+    /// 2,147,483,590 symbols: the longest container that the 32-bit <c>ISuffixTree</c> surface opens (<c>SuffixIndexFactory.Open</c>, <c>EsaSuffixTreeFactory.Open</c>). The 32-bit members build arrays of n or n + 1 numbers
+    /// (<c>FindAllOccurrences</c>, the table of the leftmost occurrences of <c>Traverse</c>), so the limit is that of an array (<see cref="MaxInMemoryText"/>); a text of 2,147,483,591 to 2,147,483,646 symbols used to be opened and then to
+    /// fail with an <see cref="OutOfMemoryException"/> ("Array dimensions exceeded supported range", review row R10). Refused with <see cref="NotSupportedException"/> that names <c>SuffixIndexFactory.OpenIndex</c>.
+    /// </summary>
+    public const long MaxFacadeText = 2_147_483_590;
+
+    /// <summary>
+    /// 2,147,483,645 symbols (<c>int.MaxValue - 2</c>): the longest text of the <see cref="EsaValidationLevel.Structure"/> level while its pass is the 32-bit one (its arrays and its bitmap are indexed by <see cref="int"/>); the linear 64-bit pass
+    /// of work package S2.8 removes the limit. Refused with <see cref="NotSupportedException"/>.
+    /// </summary>
+    public const long MaxStructureLevel = 2_147_483_645;
+
+    /// <summary>
+    /// 268,435,456 symbols (2^28): the longest container whose inverse suffix array the heap holds (4 bytes per symbol, 1 GB). <c>RankOf</c> and <c>ExtendLeft</c> of a longer container, and the suffix link of a longer container that has no
+    /// PSI section, are <see cref="Indexing.IndexSupport.Unsupported"/> with a note and throw <see cref="NotSupportedException"/>; <c>Parent</c>, <c>Lcp</c>, <c>Lca</c> and the suffix link with PSI work at every size.
+    /// </summary>
+    public const long PackHeapLimit = 1L << 28;
+
+    /// <summary>
+    /// 4,294,967,292 symbols (2^32 - 4): the longest text that a container with 4-byte positions (<c>POS_WIDTH</c> 4) holds: what the builder writes and the header reader accepts (<c>TEXT_LEN</c> above it is
+    /// <see cref="InvalidDataException"/>; the builder refuses a longer input with <see cref="NotSupportedException"/>).
+    /// </summary>
+    public const long MaxContainer4 = uint.MaxValue - 3L;
+
+    /// <summary>
+    /// 1,099,511,627,772 symbols (2^40 - 4): the longest text that a container with 5-byte positions (<c>POS_WIDTH</c> 5, container format 1.1) holds. <b>Format only</b>: no builder writes and no reader accepts a container of this width until
+    /// work package S2.7; <c>TEXT_LEN</c> above <see cref="MaxContainer4"/> is refused as <see cref="InvalidDataException"/> until then.
+    /// </summary>
+    public const long MaxContainer5 = (1L << 40) - 4;
+
+    /// <summary>Every limit, ascending by value (the order of the table of the README, which is generated from this list); the text of a row is markdown.</summary>
+    public static IReadOnlyList<IndexLimit> Table { get; } = new ReadOnlyCollection<IndexLimit>(
+    [
+        new(nameof(PackHeapLimit), PackHeapLimit, "the inverse suffix array of a container on the heap: `RankOf`, `ExtendLeft`, and the suffix link of a container without PSI", "`IndexSupport.Unsupported`; `NotSupportedException` at the member"),
+        new(nameof(MaxString), MaxString, "a string that a member of a tree over a container returns (`LongestRepeatedSubstring`, `GetAllSuffixes`, `Text.Substring`, `Text.ToString`)", "`NotSupportedException` at the member"),
+        new(nameof(MaxUkkonenText), MaxUkkonenText, "the Ukkonen tree, the v6 persistent tree and `EsaSuffixTreeFactory.Create(ITextSource)` (the node count 2n + 1 is an `int`)", "`ArgumentException` at the factory"),
+        new(nameof(MaxInMemoryText), MaxInMemoryText, "the in-memory ESA (its suffix array of n + 1 entries is one array: `Array.MaxLength - 1`)", "`NotSupportedException` at the builder"),
+        new(nameof(MaxFacadeText), MaxFacadeText, "the 32-bit `ISuffixTree` surface over a container: `SuffixIndexFactory.Open`, `EsaSuffixTreeFactory.Open`", "`NotSupportedException` that names `OpenIndex`"),
+        new(nameof(MaxStructureLevel), MaxStructureLevel, "the `Structure` validation level (its pass is 32-bit until S2.8)", "`NotSupportedException` at `Open`"),
+        new(nameof(MaxContainer4), MaxContainer4, "a container with 4-byte positions: what the builder writes and `SuffixIndexFactory.OpenIndex` opens", "`InvalidDataException` at the header reader; `NotSupportedException` at the builder"),
+        new(nameof(MaxContainer5), MaxContainer5, "a container with 5-byte positions (format 1.1): **format only** until S2.7", "`InvalidDataException` (`POS_WIDTH` 5) until S2.7"),
+    ]);
+
+    /// <summary><c>Name = value</c> of a limit (the form in which every refusal quotes the table; the value without separators).</summary>
+    internal static string Quote(string name, long value) => string.Create(CultureInfo.InvariantCulture, $"{name} = {value}");
+
+    /// <summary>The refusal of a text of <paramref name="length"/> symbols by the limit <paramref name="name"/> = <paramref name="limit"/>, with what the caller can do (<paramref name="way"/>).</summary>
+    internal static string TooLong(long length, string name, long limit, string subject, string way) =>
+        string.Create(CultureInfo.InvariantCulture, $"A text of {length} symbols is beyond {subject} ({Quote(name, limit)}); {way}");
+}
