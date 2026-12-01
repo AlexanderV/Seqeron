@@ -18,12 +18,18 @@ F_ROUTE = '(' + T + 'Facade.CheckedInt32RouteTests|' + T + 'Api.IndexLimitsTests
 F_OPEN = '(' + T + 'Facade.OpenIndexTests|' + T + 'External.SuffixIndexFactoryTests|' + T + 'Contract.SearchConformanceTests)'
 F_HEADER = '(' + T + 'Api.IndexLimitsTests|' + T + 'External.SesaReaderCorruptionTests|' + T + 'External.SesaVerifierTests)'
 STAGE2 = '(' + T + 'Facade.|' + T + 'Contract.|' + T + 'Api.|' + T + 'Views.|' + T + 'External.SuffixIndexFactoryTests|' + T + 'Text.|' + T + 'Search.|' + T + 'Navigation.PackHeapLimitTests)&FullyQualifiedName!~Facade.FacadeDisposeRaceTests&FullyQualifiedName!~Facade.FacadeFuzzTests&FullyQualifiedName!~Facade.FacadeExhaustiveTests'
-STAGE3 = '(' + T + 'Large.OpenIndexLargeTests|' + T + 'Large.NavigationSparseLargeTests|' + T + 'Large.WideEngineSparseLargeTests)'
+STAGE3 = '(' + T + 'Large.OpenIndexLargeTests)'
 M = []
 
 
+# the mutants whose changed branch is reached only by a text above IndexLimits.MaxFacadeText symbols (or by a count above Array.MaxLength): no default-set test can reach it (such a text exists only as a sparse container of the Large category),
+# so their stage 2 is a quick class that cannot kill them and they go to stage 3 at once (the argument is in the record of the package)
+LARGE_ONLY = {'A05', 'A06', 'A07', 'A08', 'A10', 'A12', 'A13', 'A14', 'A15', 'C01', 'B21', 'B22', 'B25', 'E14', 'E15'}
+QUICK = '(' + T + 'Api.IndexLimitsTests)'
+
+
 def m(id_, desc, file, old, new, filt):
-    M.append({'id': 's26_' + id_, 'desc': desc, 'file': S + file, 'old': old, 'new': new, 'filter': filt, 'stage2': STAGE2, 'stage3': STAGE3})
+    M.append({'id': 's26_' + id_, 'desc': desc, 'file': S + file, 'old': old, 'new': new, 'filter': filt, 'stage2': QUICK if id_ in LARGE_ONLY else STAGE2, 'stage3': STAGE3})
 
 
 L = 'IndexLimits.cs'

@@ -182,6 +182,9 @@ public class OpenIndexLargeTests : LargeFixtureBase
         Assert.That(tree.CountOccurrences("aab"), Is.Zero);
         if (n - 3 <= int.MaxValue) Assert.That(tree.CountOccurrences(A(4)), Is.EqualTo((int)(n - 3)));
         else Assert.That(() => tree.CountOccurrences(A(4)), Throws.TypeOf<NotSupportedException>().With.Message.Contain("LongCount"));
+        // a count that is a 32-bit number in a tree whose ranks are not: the suffixes of a^3000 are the ranks 3000 .. n, so for n above int.MaxValue the 32-bit descent would refuse the rank whatever the count is
+        if (n - 2999 <= int.MaxValue) Assert.That(tree.CountOccurrences(A(3000)), Is.EqualTo((int)(n - 2999)), "the count of a^3000 fits an int; the ranks of its interval end above int.MaxValue");
+        else Assert.That(() => tree.CountOccurrences(A(3000)), Throws.TypeOf<NotSupportedException>().With.Message.Contain("LongCount"));
         if (lengthFits) Assert.That(tree.CountOccurrences(string.Empty), Is.EqualTo((int)n));
         else Assert.That(() => tree.CountOccurrences(string.Empty), Throws.TypeOf<NotSupportedException>());
         Assert.That(tree.FindAllOccurrences("b"), Is.Empty);
