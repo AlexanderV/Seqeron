@@ -42,7 +42,7 @@ last_request = [0.0]
 fail_streak = [0]
 stage = ['init']
 report_lines = {}     # archive name -> report line
-state = {'cdx_truncated': [], 'rejected': 0, 'pages': 0, 'skipped_known': 0, 'same_capture': 0}
+state = {'cdx_truncated': [], 'rejected': 0, 'pages': 0, 'skipped_known': 0, 'same_capture': 0, 'external_dali_links': []}
 kept = {}             # sha256 -> (name, snap, final, magic, size)
 tried = set()
 captures_done = {}    # (url, ts) -> result
@@ -75,7 +75,7 @@ def write_summary(final=False):
     """report.txt (SUMMARY line + one line per kept archive), summary.json, found_index.tsv: rewritten as things happen."""
     head = (f'SUMMARY{" FINAL" if final else " (in progress)"} stage={stage[0]} elapsed_s={int(time.time() - T0)} requests={counter[0]} ok={stats["ok"]} notfound={stats["notfound"]} failed={stats["failed"]} '
             f'toolarge={stats["toolarge"]} timeout={stats["timeout"]} archives_kept={len(kept)} rejected_candidates={state["rejected"]} text_pages={state["pages"]} skipped_known_404={state["skipped_known"]} '
-            f'same_capture_skips={state["same_capture"]} cdx_truncated={len(state["cdx_truncated"])}')
+            f'same_capture_skips={state["same_capture"]} cdx_truncated={len(state["cdx_truncated"])} run4_not_read={state.get("run4_not_read", 0)} run4_capped={state.get("run4_capped", 0)}')
     with open(f'{out}/report.txt', 'w') as f:
         f.write(head + '\n')
         for n in sorted(report_lines):
@@ -478,6 +478,27 @@ def inspect_kept(sha):
     log('INSPECTED ' + line)
 
 
+def stage_d(kept_urls, failed):
+    # (D) only for the URLs that kept an archive: every DISTINCT capture (by CDX content digest) once; the FAILED ones are asked once more
+    stage[0] = 'D distinct captures'
+    for u in kept_urls[:40]:
+        rows = cdx(f'url={urllib.parse.quote(u, safe=":/~")}&matchType=exact&{flt("statuscode", "2..")}', hashlib.sha1(u.encode()).hexdigest()[:10] + '_exact', f'{u} (exact, 2xx)')
+        done_digests = {dg for (ts, st, mi, dg, o) in rows if (u, ts) in captures_done}
+        if not rows:
+            for y in YEARS:                                   # CDX gave nothing: years, but a capture timestamp already fetched is skipped (probe)
+                probe(u, y)
+            continue
+        for ts, st, mi, dg, o in rows:
+            if dg in done_digests or (u, ts) in captures_done:
+                continue
+            done_digests.add(dg)
+            get_capture(u, ts)
+    stage[0] = 'D2 failed asked again'
+    for u in failed:
+        tried.discard((u, 2008))
+        probe(u, 2008)
+
+
 # ---- main -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 def run():
     log(print_plan)
@@ -580,29 +601,134 @@ def run():
     log(f'STAGE C {len(urls)} URLs: {len(kept_urls)} kept an archive, {len(toolarge)} too large / timed out, {len(failed)} FAILED (no answer even after retries: NOT evidence of absence)')
     write_summary()
 
-    # (D) only for the URLs that kept an archive: every DISTINCT capture (by CDX content digest) once; the FAILED ones are asked once more
-    stage[0] = 'D distinct captures'
-    for u in kept_urls[:40]:
-        rows = cdx(f'url={urllib.parse.quote(u, safe=":/~")}&matchType=exact&{flt("statuscode", "2..")}', hashlib.sha1(u.encode()).hexdigest()[:10] + '_exact', f'{u} (exact, 2xx)')
-        done_digests = {dg for (ts, st, mi, dg, o) in rows if (u, ts) in captures_done}
-        if not rows:
-            for y in YEARS:                                   # CDX gave nothing: years, but a capture timestamp already fetched is skipped (probe)
-                probe(u, y)
-            continue
-        for ts, st, mi, dg, o in rows:
-            if dg in done_digests or (u, ts) in captures_done:
-                continue
-            done_digests.add(dg)
-            get_capture(u, ts)
-    stage[0] = 'D2 failed asked again'
-    for u in failed:
-        tried.discard((u, 2008))
-        probe(u, 2008)
+    stage_d(kept_urls, failed)
     log(f'KEPT {len(kept)} distinct archives')
 
 
+
+# ---- RUN 4 (WP90): the pages run 3 never fetched ------------------------------------------------------------------------------------------------------------------------------------------------
+# Run 3 fetched only the first 150 of the 189 CDX-listed text pages (a silent cap in stage B2: `[:150]`; TRUNCATED was never logged for it) and only the pages whose path matches PAGE_PATH. Run 4 reads
+# `run4_pages.tsv` (url, timestamp, mime: every CDX row of the run-3 CDX files that is a captured text / HTML / PDF page not fetched in run 3, made by make_run4_pages.py), fetches each at its exact capture
+# (no cap), follows the links of every page ONE level (archive-looking links -> candidates; in-scope page links -> a second round, no cap, `CAPPED` logged if more than 600), probes the candidates by HEAD
+# (stage C) and keeps / inspects real archives (stage D). PDFs are read as strings only (zlib-inflated streams + raw text: URLs, archive names, version words); nothing is run.
+RUN4_PAGES = os.environ.get('DALI_RUN4_PAGES', os.path.join(os.path.dirname(os.path.abspath(out)), 'run4_pages.tsv'))
+SCOPE_HOST = re.compile(r'(^|\.)(ebi\.ac\.uk|embl-ebi\.ac\.uk|helsinki\.fi|bioinformatics\.org)(:\d+)?$', re.I)
+ASSET_EXT = re.compile(r'\.(gif|png|jpe?g|ico|css|js|ps|pdb|brk|swf|xml|mol|ent|cif)$', re.I)
+MAX_ROUND2 = int(os.environ.get('DALI_MAX_ROUND2', '600'))
+
+
+def pdf_strings(path):
+    """Printable strings of a PDF (raw + zlib-inflated streams) that look like a URL, an archive name or a DaliLite version: text only, nothing is rendered or run."""
+    import zlib
+    raw = open(path, 'rb').read(30_000_000)
+    chunks = [raw]
+    for m in re.finditer(rb'stream\r?\n(.*?)endstream', raw, re.S):
+        try:
+            chunks.append(zlib.decompress(m.group(1)))
+        except Exception:
+            pass
+    keep = re.compile(r'(?i)(https?://|ftp://|www\.|\.tar|\.tgz|\.zip|dali.?lite|download|version|release|licen[cs]e)')
+    lines = []
+    for c in chunks:
+        for t in re.findall(rb'[ -~]{6,}', c):
+            t = t.decode('latin-1')
+            if keep.search(t):
+                lines.append(t[:300])
+    return '\n'.join(dict.fromkeys(lines))
+
+
+def mention_names(src, ts, text):
+    """Every archive-looking DaliLite name written in the text of a page (also without a link): logged; the matrix of names (stage C of run 2 / 3) is compared with them at integration."""
+    for nme in sorted(set(re.findall(r'(?i)dali[ _.-]?lite[A-Za-z0-9_.-]*\.(?:tar\.gz|tgz|zip|tar\.Z|tar|gz)', text))):
+        state.setdefault('mentioned_names', {}).setdefault(nme, []).append(src)
+        log(f'MENTION {nme} on {src} {ts}')
+
+
+def follow_links4(text, final, why, queue2):
+    for h in links_of(text, final):
+        if candidate_kind(h):
+            if candidates.setdefault(h, why) is why:
+                log(f'CANDIDATE {h} <- {why}')
+        elif re.match(r'https?://', h) and '?' not in h and not TEXT_EXT.search(h.split('#')[0]) and not ASSET_EXT.search(h):
+            if SCOPE_HOST.search(urllib.parse.urlparse(h).netloc):
+                queue2.setdefault(h, why)
+            elif re.search(r'(?i)dali', h):
+                state['external_dali_links'].append(h)
+                log(f'EXTERNAL-LINK {h} <- {why} (host outside the scope; named dali: listed, not fetched)')
+
+
+def run4():
+    log(f'PLAN run 4: pages list {RUN4_PAGES}, delay {DELAY}s, cap {CAP} bytes')
+    state['external_dali_links'] = []
+    rows = [l.rstrip('\n').split('\t') for l in open(RUN4_PAGES) if l.strip() and not l.startswith('#')]
+    log(f'RUN4 {len(rows)} captured pages to fetch (no cap)')
+    write_summary()
+    stage[0] = 'P pages (run 4)'
+    queue2 = {}
+    seen_p = set()
+    n_pages = 0
+    bad = []
+    for u, ts, mime in rows:
+        if (u, ts) in seen_p:
+            continue
+        seen_p.add((u, ts))
+        if mime.startswith('application/pdf'):
+            tmp = f'{out}/pages/.pdf'
+            r = fetch(snap_url(ts, u), dest=tmp, max_time=180, cap=30_000_000)
+            text = pdf_strings(tmp) if r['status'] == 'OK' and os.path.exists(tmp) else ''
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        else:
+            r, text = fetch_text(snap_url(ts, u), f'r4_{ts}')
+        if r['status'] != 'OK' or not text:
+            bad.append((u, ts, r['status'], r['http']))
+            log(f'PAGE-NOT-READ {u} {ts} status={r["status"]} http={r["http"]}')
+            continue
+        n_pages += 1
+        state['pages'] = n_pages
+        fn = f'{out}/pages/r4_{n_pages:03d}_{ts}_{re.sub(r"[^A-Za-z0-9._-]", "_", os.path.basename(urllib.parse.urlparse(u).path) or "index")}.txt'
+        open(fn, 'w').write(f'{u}\t{ts}\t{r["final"]}\n' + text)
+        log(f'PAGE {u} {ts} ({len(text)} bytes) -> {os.path.basename(fn)}')
+        note_versions(u, text)
+        link_text = text if not mime.startswith('application/pdf') else ''.join(f'<a href="{x}">' for x in re.findall(r'(?:https?|ftp)://[^\s"<>()\\]+', text))
+        mention_names(u, ts, text)
+        follow_links4(link_text, r['final'], f'link on page {u} {ts}', queue2)
+    state['run4_listed'], state['run4_not_read'] = len(rows), len(bad)
+    # second round: the in-scope pages the first-round pages link to (at the nearest capture), no cap
+    todo = [h for h in queue2 if (h, '2008') not in seen_p]
+    state['run4_round2'] = len(todo)
+    if len(todo) > MAX_ROUND2:
+        log(f'CAPPED round 2: {len(todo)} linked pages, only the first {MAX_ROUND2} are fetched (the rest is LISTED in out/round2_unfetched.txt)')
+        open(f'{out}/round2_unfetched.txt', 'w').write('\n'.join(todo[MAX_ROUND2:]) + '\n')
+        state['run4_capped'] = len(todo) - MAX_ROUND2
+        todo = todo[:MAX_ROUND2]
+    stage[0] = 'P2 linked pages (run 4)'
+    for h in todo:
+        seen_p.add((h, '2008'))
+        r, text = fetch_text(snap_url('2008', h), 'r4l')
+        if r['status'] == 'OK' and text and not r['http'].startswith('4'):
+            n_pages += 1
+            state['pages'] = n_pages
+            open(f'{out}/pages/r4_{n_pages:03d}_lead_{re.sub(r"[^A-Za-z0-9._-]", "_", os.path.basename(urllib.parse.urlparse(h).path) or "index")}.txt', 'w').write(f'{h}\t2008\t{r["final"]}\n' + text)
+            log(f'PAGE {h} lead ({len(text)} bytes)')
+            note_versions(h, text)
+            mention_names(h, '2008', text)
+            follow_links4(text, r['final'], f'link on linked page {h}', {})
+    write_summary()
+    stage[0] = 'C probes (run 4)'
+    urls = list(candidates)
+    log(f'STAGE C (run 4): {len(urls)} candidate links to probe')
+    answers = {u: probe(u, 2008) for u in urls}
+    kept_urls = [u for u in urls if answers.get(u) == 'KEPT']
+    failed = [u for u in urls if answers.get(u) == 'FAILED']
+    log(f'STAGE C (run 4) {len(urls)} URLs: {len(kept_urls)} kept an archive, {len(failed)} FAILED; answers: ' + str({u: answers[u] for u in urls}))
+    write_summary()
+    stage_d(kept_urls, failed)
+    log(f'RUN4 pages listed={len(rows)} read={n_pages} not_read={len(bad)} round2={state["run4_round2"]} candidates={len(urls)} kept={len(kept)} external_dali_links={len(state["external_dali_links"])}')
+
+
 try:
-    run()
+    (run4 if os.environ.get('DALI_MODE') == 'run4' else run)()
     stage[0] = 'done'
     write_summary(final=True)
     log(f'DONE requests={counter[0]} kept={len(kept)} stats={stats}')

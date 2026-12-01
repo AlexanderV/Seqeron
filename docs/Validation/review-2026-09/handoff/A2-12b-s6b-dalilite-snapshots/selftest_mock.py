@@ -52,6 +52,18 @@ def data(scenario):
     cap(H + 'zzold/DaliLite_2.2.tar.gz', '20040101000000', D)                             # listed on page 2 of the CDX only
     for i in range(40):                                                                   # junk under .../dali/: more than 3 pages of 5 -> TRUNCATED
         cap(f'http://ekhidna.biocenter.helsinki.fi/dali/x{i:03d}.html', '20150101000000', b'x', mime='text/html')
+    if scenario == 'run4':                                                                # run 4: pages that run 3 never read, their links, a PDF, a cap on round 2
+        import zlib
+        E = 'http://www.ebi.ac.uk/DaliLite/'
+        cap(E + 'help.html', '20050219050507', b'<html>DaliLite_1.5.tgz is mentioned in the text. <a href="DaliLite_2.0.tar.gz">old</a> <a href="more.html">more</a> <a href="y1.html">y</a> <a href="y2.html">y</a> <a href="http://example.org/DaliLite_9.tar.gz">ext</a> <a href="http://example.org/dali_page.html">dali</a></html>', mime='text/html')
+        cap(E + 'more.html', '20081212000000', b'<html><a href="old/DaliLite_1.0.tar.gz">1.0</a> <a href="x1.html">x</a> <a href="x2.html">x</a> <a href="x3.html">x</a></html>', mime='text/html')
+        for i in (1, 2, 3):
+            cap(E + f'y{i}.html', '20081212000000', b'<html>nothing</html>', mime='text/html')
+            cap(E + f'x{i}.html', '20081212000000', b'<html>nothing</html>', mime='text/html')
+        cap(E + 'DaliLite_2.0.tar.gz', '20030101000000', release('2.0'))
+        cap(E + 'old/DaliLite_1.0.tar.gz', '20020101000000', release('1.0'))
+        cap(E + 'DaliLite.pdf', '20050219142943', b'%PDF-1.4\n1 0 obj\n<<>>\nstream\n' + zlib.compress(b'(the code: http://www.ebi.ac.uk/DaliLite/pdfonly/DaliLite_0.9.tar.gz and DaliLite_0.8.tar.gz)') + b'\nendstream\nendobj\n', mime='application/pdf')
+        cap(E + 'pdfonly/DaliLite_0.9.tar.gz', '20010101000000', release('0.9'))
     if scenario == 'stall':
         cap(H + 'v5/DaliLite_5.0.tar.gz', '20190101000000', size=1_000_000, stall=True)
     return d
@@ -246,6 +258,25 @@ def main():
     names = subprocess.run(['unzip', '-Z1', zf], capture_output=True, text=True).stdout.split('\n')
     check(any(n.endswith('requests.log') for n in names) and any(n.endswith('report.txt') for n in names), 'zip holds requests.log and report.txt')
     check(not any('/found/' in n for n in names) and not any('.tmp' in n for n in names) and not any(n.endswith('big.bin') for n in names), 'zip excludes out/found/*, .tmp and the 4 MB file; size %d bytes' % os.path.getsize(zf))
+    # ---- (7) run 4
+    print('(7) run 4: pages list, links one level, second round (capped), a PDF, archives only reachable from them')
+    srv, host = serve('run4', every429=10 ** 9)
+    work7 = os.path.join(tmp, 'w7')
+    os.makedirs(work7)
+    E = 'http://www.ebi.ac.uk/DaliLite/'
+    open(os.path.join(work7, 'run4_pages.tsv'), 'w').write('# header\n' + f'{E}help.html\t20050219050507\ttext/html\n{E}DaliLite.pdf\t20050219142943\tapplication/pdf\n{E}missing.html\t20050101000000\ttext/html\n')
+    r = subprocess.run([sys.executable, '-I', SCRIPT, os.path.join(work7, 'out')], env=env_for(host, DALI_MODE='run4', DALI_MAX_ROUND2='2'), capture_output=True, text=True, timeout=300)
+    log7 = open(os.path.join(work7, 'out', 'requests.log')).read()
+    rep7 = open(os.path.join(work7, 'out', 'report.txt')).read()
+    kept7 = sorted(l.split('\t')[2].rsplit('/', 1)[-1] for l in log7.split('\n') if l.startswith('KEPT\tnew'))
+    check(r.returncode == 0 and rep7.startswith('SUMMARY FINAL'), 'run 4 exit 0, SUMMARY FINAL: ' + rep7.split('\n')[0][:120])
+    check(kept7 == ['DaliLite_0.9.tar.gz', 'DaliLite_1.0.tar.gz', 'DaliLite_2.0.tar.gz'], 'archives kept: one linked from a page, one from a round-2 page, one named only inside a PDF: ' + str(kept7))
+    check('MENTION DaliLite_1.5.tgz' in log7 and 'MENTION DaliLite_0.8.tar.gz' in log7, 'archive names written in the text of a page / a PDF are logged (MENTION) even without a link')
+    check('PAGE-NOT-READ' in log7 and 'run4_not_read=1' in rep7, 'a listed page that answers 404 is counted (run4_not_read=1)')
+    check('CAPPED round 2' in log7 and 'run4_capped=1' in rep7 and os.path.exists(os.path.join(work7, 'out', 'round2_unfetched.txt')), 'round 2 cap logged, counted and the unfetched pages listed')
+    check('EXTERNAL-LINK http://example.org/dali_page.html' in log7 and not any('dali_page' in p for (_, p) in srv.hits), 'an external page link named dali is listed, not fetched')
+    check(any('example.org/DaliLite_9.tar.gz' in p for (_, p) in srv.hits), 'an archive link on an external host is probed')
+    srv.shutdown()
     # ---- (2) DALI_REPROBE
     print('(2) DALI_REPROBE with DALI_QUICK')
     srv, host = serve('main', every429=10 ** 9)
