@@ -160,6 +160,37 @@ public class FacadeInt32LimitTests
     }
 
     [Test]
+    public void NodeCountLong_IsTheNodeCountAtAnySize_WhereTheInt32MemberRefuses()
+    {
+        // S2.7, first commit (ADR-005 section 3.2): the 64-bit counterpart of NodeCount; the int member keeps throwing above int.MaxValue
+        EsaIndex index = EsaIndex.Build("banana");
+        EsaStatistics real = index.Statistics;
+        using var justFits = new EsaSuffixTree(index, real with { NodeCount = int.MaxValue });
+        using var justOver = new EsaSuffixTree(index, real with { NodeCount = int.MaxValue + 1L });
+        using var huge = new EsaSuffixTree(index, real with { NodeCount = (1L << 41) + 7 });
+        using var normal = new EsaSuffixTree(index);
+        Assert.Multiple(() =>
+        {
+            Assert.That(normal.NodeCountLong, Is.EqualTo(11L));
+            Assert.That(normal.NodeCountLong, Is.EqualTo((long)normal.NodeCount), "where the int member answers, the two agree");
+            Assert.That(justFits.NodeCountLong, Is.EqualTo((long)int.MaxValue));
+            Assert.That(justOver.NodeCountLong, Is.EqualTo(int.MaxValue + 1L), "one above int.MaxValue: the long member answers where the int member refuses");
+            Assert.That(() => _ = justOver.NodeCount, Throws.TypeOf<NotSupportedException>());
+            Assert.That(huge.NodeCountLong, Is.EqualTo((1L << 41) + 7), "a number that has bits above 2^32 is not narrowed");
+            Assert.That(() => _ = huge.NodeCount, Throws.TypeOf<NotSupportedException>());
+        });
+    }
+
+    [Test]
+    public void NodeCountLong_OfADisposedTree_IsObjectDisposed_AsEveryMemberIs()
+    {
+        var tree = EsaSuffixTree.Build("banana");
+        Assert.That(tree.NodeCountLong, Is.EqualTo(11L));
+        tree.Dispose();
+        Assert.That(() => _ = tree.NodeCountLong, Throws.TypeOf<ObjectDisposedException>());
+    }
+
+    [Test]
     public void TheNodeCountOfTheLargestAcceptedText_FitsInt32_ByTheFormulaOfTheStatistics()
     {
         // worst case: n leaves, the terminator-only leaf, at most n - 1 further internal nodes and the root, i.e. 2n + 1

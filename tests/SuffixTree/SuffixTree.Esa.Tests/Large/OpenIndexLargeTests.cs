@@ -9,7 +9,7 @@ namespace SuffixTree.Esa.Tests.Large;
 /// <list type="bullet">
 /// <item>R10: a container of 2,147,483,591 to 2,147,483,646 symbols (the 56 above <c>Array.MaxLength - 1</c>) is refused by <c>Open</c> and <c>EsaSuffixTreeFactory.Open</c> with <see cref="NotSupportedException"/> that names the table and the long entry, never an
 /// <see cref="OutOfMemoryException"/>; the container of exactly <see cref="IndexLimits.MaxFacadeText"/> symbols is opened.</item>
-/// <item><c>OpenIndex</c> opens the container of every size that the reader holds (2^31 - 1 .. 2^32 - 4 symbols with 4-byte positions) and answers the long members; the 32-bit members of that tree answer when the answer is a 32-bit number and are
+/// <item><c>OpenIndex</c> opens the container of every size that the reader holds (2^31 - 1 .. 2^32 - 4 symbols with 4-byte positions, and from work package S2.7 2^32 - 3 and more with 5-byte positions) and answers the long members; the 32-bit members of that tree answer when the answer is a 32-bit number and are
 /// <see cref="NotSupportedException"/> otherwise (an overflow, a wrapped number or an <see cref="OutOfMemoryException"/> is a defect).</item>
 /// </list>
 /// </summary>
@@ -21,8 +21,8 @@ public class OpenIndexLargeTests : LargeFixtureBase
     private const long TwoTo31 = 1L << 31;
     private const long TwoTo32 = 1L << 32;
 
-    /// <summary>The sizes of the long entry: the 56 of R10 are tested one by one in their own test; here the first, the last, the borders of the 32-bit numbers and of the 4-byte width.</summary>
-    internal static readonly long[] Sizes = [IndexLimits.MaxFacadeText, IndexLimits.MaxFacadeText + 1, IndexLimits.MaxFacadeText + 2, int.MaxValue - 1L, int.MaxValue, TwoTo31, TwoTo31 + 10, TwoTo32 - 4];
+    /// <summary>The sizes of the long entry: the 56 of R10 are tested one by one in their own test; here the first, the last, the borders of the 32-bit numbers and of the 4-byte width, and (S2.7, the gate "OpenIndex answers a^k at 2^32 + k") the first and a later size of the 5-byte width.</summary>
+    internal static readonly long[] Sizes = [IndexLimits.MaxFacadeText, IndexLimits.MaxFacadeText + 1, IndexLimits.MaxFacadeText + 2, int.MaxValue - 1L, int.MaxValue, TwoTo31, TwoTo31 + 10, TwoTo32 - 4, TwoTo32 - 3, TwoTo32 + 10];
 
     private static readonly EsaAccessMode[] Modes = [EsaAccessMode.Checked, EsaAccessMode.Trusted];
 
@@ -82,6 +82,7 @@ public class OpenIndexLargeTests : LargeFixtureBase
     {
         using EsaSuffixTree tree = SuffixIndexFactory.OpenIndex(Shell(n), At(access));
         Assert.That(tree.TextLength, Is.EqualTo(n));
+        Assert.That(tree.NodeCountLong, Is.EqualTo(new PowerOfA(n).NodeCount), "the header's node count, 2n + 1 for a^n, as a 64-bit number");
         Assert.That(tree.Root, Is.EqualTo(new IndexLocus(0, n, 0, 0)));
         Assert.That(tree.LongCount(string.Empty), Is.EqualTo(n));
         foreach (int k in new[] { 1, 2, 3, 4, 40, 1000, 3000 })
@@ -165,6 +166,9 @@ public class OpenIndexLargeTests : LargeFixtureBase
     [TestCase(TwoTo31 + 10, EsaAccessMode.Checked)]
     [TestCase(TwoTo31 + 10, EsaAccessMode.Trusted)]
     [TestCase(TwoTo32 - 4, EsaAccessMode.Checked)]
+    [TestCase(TwoTo32 - 3, EsaAccessMode.Checked)]
+    [TestCase(TwoTo32 + 10, EsaAccessMode.Checked)]
+    [TestCase(TwoTo32 + 10, EsaAccessMode.Trusted)]
     public void TheInt32Members_OfATreeAboveTheFacadeLimit_AnswerWhatFitsAndRefuseTheRestByName(long n, EsaAccessMode access)
     {
         using EsaSuffixTree tree = SuffixIndexFactory.OpenIndex(Shell(n), At(access));

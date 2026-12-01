@@ -32,6 +32,9 @@ public class OpenIndexTests
         FacadeChecks.CheckEverything(viaIndex, global::SuffixTree.SuffixTree.Build(text), null, text, 0x5E5, "OpenIndex");
         Assert.That(viaIndex.TextLength, Is.EqualTo(viaOpen.TextLength));
         Assert.That(viaIndex.NodeCount, Is.EqualTo(viaOpen.NodeCount));
+        Assert.That(viaIndex.NodeCountLong, Is.EqualTo(viaOpen.NodeCountLong), "the 64-bit node count of the same container");
+        Assert.That(viaIndex.NodeCountLong, Is.EqualTo(memory.NodeCountLong), "and of the tree built in memory");
+        Assert.That(viaIndex.NodeCountLong, Is.EqualTo((long)viaIndex.NodeCount));
         Assert.That(viaIndex.Engine, Is.EqualTo(viaOpen.Engine));
         Assert.That(viaIndex.Root, Is.EqualTo(viaOpen.Root));
         Assert.That(viaIndex.LongestRepeatedSubstring(), Is.EqualTo(memory.LongestRepeatedSubstring()));
