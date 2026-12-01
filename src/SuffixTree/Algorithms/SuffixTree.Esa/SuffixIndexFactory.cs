@@ -30,7 +30,7 @@ public static class SuffixIndexFactory
     }
 
     /// <summary>
-    /// Opens a SESA container for the long surface (work package S2.6, ADR-005 section 3.2): the container of any size that the reader holds (<see cref="IndexLimits.MaxContainer4"/> symbols with 4-byte positions), where <see cref="Open"/>
+    /// Opens a SESA container for the long surface (work package S2.6, ADR-005 section 3.2): the container of any size that the reader holds (<see cref="IndexLimits.MaxContainer4"/> symbols with 4-byte positions, <see cref="IndexLimits.MaxContainer5"/> with 5-byte positions: container format 1.1, work package S2.7), where <see cref="Open"/>
     /// refuses a container above <see cref="IndexLimits.MaxFacadeText"/> symbols. The tree is the <see cref="EsaSuffixTree"/> that <see cref="EsaSuffixTreeFactory.Open"/> returns for a container of the 32-bit surface; for a longer one its 64-bit members
     /// (<see cref="ISuffixIndex"/>, <see cref="ISuffixIndexSearch"/>, <see cref="ISuffixArrayAccess"/>) answer at any size and its 32-bit members answer when the answer is a 32-bit number and are <see cref="NotSupportedException"/> otherwise
     /// (<see cref="EsaSuffixTree.NodeCount"/> and <see cref="ISuffixTreeSearch.FindAllOccurrences(string)"/> of a text that long, for example), never an overflow or an <see cref="OutOfMemoryException"/>.

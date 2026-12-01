@@ -12,7 +12,7 @@ namespace SuffixTree.Esa.Tests.External;
 /// section 6.1 and nothing else.
 /// </summary>
 [TestFixture]
-public class SesaWidth5HeaderTests
+public unsafe class SesaWidth5HeaderTests
 {
     private static readonly string[] Texts =
     [
@@ -301,6 +301,19 @@ public class SesaWidth5HeaderTests
         byte[] codec0 = (byte[])wide.Clone();
         Patch(codec0, (i, o) => SetEntry(i, o, SesaFormat.KindLcp, FieldCodec, 0, 4));
         Assert.That(Refusal<NotSupportedException>(codec0), Does.Contain("LCP codec 0"));
+    }
+
+    [Test]
+    public void ThePsiPointer_ExistsForWidth4_AndIsNotSupportedForWidth5_WhereTheEntriesAreFiveBytes()
+    {
+        using var dir = new TempDir();
+        using (SesaFile four = OpenFile(dir, Image4("mississippi"), EsaValidationLevel.Header)) Assert.That(four.PsiPointer == null, Is.False, "a 4-byte PSI section has a pointer to 32-bit entries");
+        using (SesaFile none = OpenFile(dir, Image4("mississippi", psi: false), EsaValidationLevel.Header)) Assert.That(none.PsiPointer == null, Is.True, "no PSI section, no pointer");
+        using SesaFile five = OpenFile(dir, Image5("mississippi"), EsaValidationLevel.Header);
+        NotSupportedException e = Assert.Throws<NotSupportedException>(() => _ = five.PsiPointer)!;
+        Assert.That(e.Message, Does.Contain("5-byte").And.Contain("POS_WIDTH 5"));
+        using SesaFile fiveNoPsi = OpenFile(dir, Image5("mississippi", psi: false), EsaValidationLevel.Header);
+        Assert.That(fiveNoPsi.PsiPointer == null, Is.True, "a container of width 5 without PSI has none either: the answer is null, not a refusal");
     }
 
     [Test]

@@ -18,7 +18,8 @@ F_LIMITS = '(' + T + 'External.BuilderRefusalNamesTests|' + T + 'Api.IndexLimits
 # stage 2: every default-set class that reads or writes a container (the sets of S2.5 and S2.6 that run the reader), the width-5 conformance, the navigation pack
 STAGE2 = ('(' + T + 'External.Sesa|' + T + 'Contract.|' + T + 'Navigation.|' + T + 'Facade.OpenIndexTests|' + T + 'Facade.FacadeInt32LimitTests|' + T + 'Views.|' + T + 'Api.|' + T + 'Large.Sesa5|' + T + 'Large.SparseContainerTests)'
           '&FullyQualifiedName!~Facade.FacadeDisposeRaceTests&FullyQualifiedName!~Exhaustive&FullyQualifiedName!~SesaReaderCostTests&FullyQualifiedName!~SesaResume')
-STAGE3 = '(' + T + 'Large.LargeRedTests|' + T + 'Large.Width5HeaderLargeTests|' + T + 'Large.OpenIndexLargeTests)'
+# the two Structure-level tests of LargeRedTests are red on the unmutated code until S2.8 (large_expected_red.txt): a failure of theirs says nothing about a mutant, so they are left out of the filter of stage 3
+STAGE3 = '(' + T + 'Large.LargeRedTests|' + T + 'Large.Width5HeaderLargeTests|' + T + 'Large.OpenIndexLargeTests)&FullyQualifiedName!~LargeRedTests.Width4_TheStructure&FullyQualifiedName!~LargeRedTests.Width5_TheStructure'
 M = []
 # the mutants whose changed branch is reached only by a text of 2^32 - 1 symbols or more (a sparse shell of the Large category): their stage 2 is a quick class that cannot kill them and they go to stage 3 at once
 LARGE_ONLY = {'H28', 'H29', 'H31'}
@@ -104,7 +105,7 @@ m('F09', 'PsiPointer of a container of width 5 is a pointer', FL, 'if (_parsed.H
 # ---- the Structure pass at the stored width
 V = 'External/Sesa/SesaVerifier.cs'
 m('V01', 'Structure reads a container of width 5 as width 4', V, 'if (file.Parsed.Header.PosWidth == 5) CheckStructure<Pos40<TrustedAccess>>(file);', 'if (file.Parsed.Header.PosWidth == 9) CheckStructure<Pos40<TrustedAccess>>(file);', F_STRUCT)
-m('V02', 'the reader of the 5-byte entries is the 4-byte one', V, 'if (typeof(TPos) == typeof(Pos40<TrustedAccess>)) return (TPos)(object)new Pos40<TrustedAccess>(section, count);', 'if (typeof(TPos) == typeof(Pos41<TrustedAccess>)) return (TPos)(object)new Pos40<TrustedAccess>(section, count);', F_STRUCT)
+m('V02', 'the reader of the 4-byte entries is the 5-byte one and the other way round', V, 'if (typeof(TPos) == typeof(Pos40<TrustedAccess>)) return (TPos)(object)new Pos40<TrustedAccess>(section, count);', 'if (typeof(TPos) == typeof(Pos32<TrustedAccess>)) return (TPos)(object)new Pos40<TrustedAccess>(section, count);', F_STRUCT)
 m('V03', 'the suffix array is read at the offset of the child table', V, 'TPos sa = Positions<TPos>(file.Data + ps.Sa.Offset, rows);', 'TPos sa = Positions<TPos>(file.Data + ps.Child.Offset, rows);', F_STRUCT)
 m('V04', 'SA[0] is compared as 32 bits', V, 'if (first != (ulong)n) throw', 'if ((int)first != n) throw', F_STRUCT)
 m('V05', 'an entry of the suffix array is narrowed before its range is checked', V, 'if (stored >= (ulong)n) throw', 'if ((int)stored >= n) throw', F_STRUCT)

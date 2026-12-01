@@ -38,7 +38,9 @@ internal sealed record SesaParsed(
     uint HeaderCrc);
 
 /// <summary>
-/// The header level of the validation (ADR-003 section 6, as amended on 2026-11-19): the header page and the section table of a container are read from memory and checked, in O(sections), without touching a payload. Every
+/// The header level of the validation (ADR-003 section 6, as amended on 2026-11-19 and 2026-12-02): the header page and the section table of a container are read from memory and checked, in O(sections), without touching a payload (the
+/// three bytes of padding that end a section of 5-byte entries are the exception: they are payload, three bytes each of four sections). Containers of format 1.0 (4-byte positions) and of format 1.1 (5-byte positions, LCP codec 4) are read; the rules
+/// of the version word are <see cref="SesaFormat.FeatureOf11"/>. Every
 /// violation is an <see cref="InvalidDataException"/> that names the field, except a version above the supported one and a feature of a valid container that this reader does not have (a position width of 8, a codec other than the
 /// ones it knows, an unknown section marked REQUIRED), which are <see cref="NotSupportedException"/>. Nothing here can read outside the file length it is given.
 /// </summary>
