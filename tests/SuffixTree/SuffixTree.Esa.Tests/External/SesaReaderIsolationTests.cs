@@ -66,14 +66,13 @@ public class SesaReaderIsolationTests
     [TestCase(1)]
     [TestCase(2)]
     [TestCase(3)]
-    [TestCase(5)]
     [TestCase(6)]
     [TestCase(7)]
     [TestCase(9)]
     [TestCase(16)]
     [TestCase(255)]
     [TestCase(-1)]
-    public void APositionWidthThatIsNeitherFourNorEight_IsCorrupt_AtHeader(int width)
+    public void APositionWidthThatIsNeitherFourNorFiveNorEight_IsCorrupt_AtHeader(int width)
     {
         byte[] image = Image(Mississippi);
         SetI32(image, 72, width);

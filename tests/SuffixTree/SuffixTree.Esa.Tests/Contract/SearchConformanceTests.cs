@@ -33,20 +33,20 @@ public static class SearchEngines
         new SearchEngineFactory("esa-open-index-trusted", text => SesaTestFile.FileTree(text, psi: false, access: EsaAccessMode.Trusted, level: EsaValidationLevel.Structure, longEntry: true), SesaTestFile.IsByteText),
     ];
 
-    /// <summary>The containers of 5-byte positions (the same container re-encoded by <see cref="Large.Sesa5Encoder"/>): explicit, category <c>Width5</c>, red until S2.7.</summary>
+    /// <summary>The containers of 5-byte positions (the same container re-encoded by <see cref="Large.Sesa5Encoder"/>): category <c>Width5</c> (explicit and red until work package S2.7, in the default set since).</summary>
     public static IEnumerable<SearchEngineFactory> WideContainers { get; } =
     [
         new SearchEngineFactory("esa-file-w5", text => SesaTestFile.FileTree(text, width: 5), SesaTestFile.IsByteText),
         new SearchEngineFactory("esa-open-index-w5", text => SesaTestFile.FileTree(text, width: 5, longEntry: true), SesaTestFile.IsByteText),
     ];
 
-    /// <summary>The fixtures: the default engines, then the 5-byte engines as explicit fixtures of the category <c>Width5</c>.</summary>
+    /// <summary>The fixtures: the default engines, then the 5-byte engines as fixtures of the category <c>Width5</c> (work package S2.7: the reader opens them).</summary>
     public static IEnumerable<TestFixtureData> WithWidths()
     {
         foreach (SearchEngineFactory factory in All) yield return new TestFixtureData(factory).SetArgDisplayNames(factory.Name);
         foreach (SearchEngineFactory factory in WideContainers)
         {
-            TestFixtureData data = new TestFixtureData(factory).SetArgDisplayNames(factory.Name).Explicit("POS_WIDTH 5 container (Sesa5Encoder); red against the S1 reader until S2.7; run with --filter Category=Width5");
+            TestFixtureData data = new TestFixtureData(factory).SetArgDisplayNames(factory.Name);
             data.Properties.Add("Category", "Width5");
             yield return data;
         }

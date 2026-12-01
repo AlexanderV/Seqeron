@@ -147,23 +147,6 @@ public class Sesa5EncoderTests
     }
 
     [Test]
-    public void TheS1Reader_RefusesTheEncodedContainer_WithTheDocumentedDamageMessage()
-    {
-        // ADR-005 section 6: "SesaHeaderReader.cs:96-97: any other width but 4 is InvalidDataException("POS_WIDTH is 5: 4 or 8")". S2.7 replaces this test by the golden refusal of the frozen 1.0 reader.
-        using var dir = new TempDir();
-        byte[] image5 = Sesa5Encoder.Encode(SesaTestFile.Image(LcpChildCase.Of("mississippi")));
-        string path = dir.File("w5.sesa");
-        File.WriteAllBytes(path, image5);
-        foreach (EsaValidationLevel level in new[] { EsaValidationLevel.Header, EsaValidationLevel.Sections, EsaValidationLevel.Structure })
-        {
-            InvalidDataException e = Assert.Throws<InvalidDataException>(() => SesaFile.Open(path, new EsaOpenOptions { Validation = level }).Dispose(), $"{level}")!;
-            Assert.That(e.Message, Is.EqualTo("POS_WIDTH is 5: 4 or 8"), $"{level}: the refusal is at the width, so the header CRC, FILE_SIZE and the table of the output are valid");
-        }
-        Assert.That(Assert.Throws<InvalidDataException>(() => EsaSuffixTreeFactory.Open(path).Dispose())!.Message, Is.EqualTo("POS_WIDTH is 5: 4 or 8"));
-        Assert.That(Assert.Throws<InvalidDataException>(() => SuffixIndexFactory.Open(path))!.Message, Is.EqualTo("POS_WIDTH is 5: 4 or 8"));
-    }
-
-    [Test]
     public void TheEncoder_RefusesWhatIsNotAContainerOfWidth4()
     {
         byte[] good = SesaTestFile.Image(LcpChildCase.Of("banana"));

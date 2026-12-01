@@ -292,14 +292,7 @@ internal static class SparseContainer
             Sigma = spec.Sigma,
             TextSha256 = spec.TextSha256 ?? new byte[32],
         };
-        byte[] page = SesaFormat.EncodeHeaderPage(header, sections, withMagic: true);
-        if (layout.PosWidth == 5)
-        {
-            // ADR-005 section 6.1: a container with 5-byte positions is a 1.1 container; the header CRC covers the version word, so it is recomputed
-            BinaryPrimitives.WriteUInt16LittleEndian(page.AsSpan(10), 1);
-            ResealHeader(page);
-        }
-        return page;
+        return SesaFormat.EncodeHeaderPage(header, sections, withMagic: true); // ADR-005 section 6.1: a container with 5-byte positions is a 1.1 container, and the header writer says so (work package S2.7)
     }
 
     /// <summary>Recomputes the header CRC-32C of a header page (the bytes [0, 124) followed by the section table).</summary>

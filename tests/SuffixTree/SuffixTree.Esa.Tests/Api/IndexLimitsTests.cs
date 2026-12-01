@@ -194,6 +194,18 @@ public class IndexLimitsTests
     }
 
     [Test]
+    public void TheRowOfMaxContainer5_SaysThatTheReaderOpensWidth5_AndTheBuilderDoesNotWriteIt()
+    {
+        // S2.7: the header reader accepts POS_WIDTH 5 (format 1.1); the builder writes 4-byte positions only (owner decision O2 of ADR-005), so the text of the row is no longer "format only"
+        IndexLimit row = IndexLimits.Table.Single(r => r.Name == nameof(IndexLimits.MaxContainer5));
+        Assert.That(row.AppliesTo, Does.Not.Contain("format only").And.Not.Contain("S2.7"));
+        Assert.That(row.AppliesTo, Does.Contain("5-byte").And.Contain("1.1").And.Contain("reader"));
+        Assert.That(row.Refusal, Does.Not.Contain("until S2.7").And.Contain("InvalidDataException").And.Contain("header"));
+        IndexLimit four = IndexLimits.Table.Single(r => r.Name == nameof(IndexLimits.MaxContainer4));
+        Assert.That(four.AppliesTo, Does.Contain("builder"));
+    }
+
+    [Test]
     public void ThePackLimit_IsQuotedByTheNoteOfTheContract_WithTheNumberOfTheTable()
     {
         string expected = IndexLimits.PackHeapLimit.ToString(CultureInfo.InvariantCulture);

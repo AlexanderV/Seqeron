@@ -40,8 +40,8 @@ public static class IndexEngineFactories
     ];
 
     /// <summary>
-    /// The widths of the stored positions that the container engines are run at (work package S2.1, ADR-005 section 3.7 layer 3): 4 bytes (the container of S1, the default set) and 5 bytes (the same container
-    /// re-encoded by <see cref="Sesa5Encoder"/>, category <c>Width5</c>, explicit: expected red against the S1 head, whose reader refuses <c>POS_WIDTH</c> 5, until S2.7 turns them into the default set).
+    /// The widths of the stored positions that the container engines are run at (work package S2.1, ADR-005 section 3.7 layer 3): 4 bytes (the container of S1) and 5 bytes (the same container
+    /// re-encoded by <see cref="Sesa5Encoder"/>, category <c>Width5</c>; explicit and red against the S1 head until work package S2.7, whose reader opens <c>POS_WIDTH</c> 5: both widths are in the default set since).
     /// </summary>
     public static IReadOnlyList<int> ContainerWidths { get; } = [4, 5];
 
@@ -53,15 +53,15 @@ public static class IndexEngineFactories
     }).ToArray();
 
     /// <summary>
-    /// The fixtures of the conformance suites: every engine of <see cref="All"/> as before (the same names, the same tests, the default set) and every wide container engine, explicit and in category <c>Width5</c>
-    /// (<c>dotnet test ... --filter Category=Width5</c>).
+    /// The fixtures of the conformance suites: every engine of <see cref="All"/> as before (the same names, the same tests, the default set) and every wide container engine, in the default set and in category <c>Width5</c>
+    /// (<c>dotnet test ... --filter Category=Width5</c> runs them alone).
     /// </summary>
     public static IEnumerable<TestFixtureData> WithWidths()
     {
         foreach (IndexEngineFactory factory in All) yield return new TestFixtureData(factory).SetArgDisplayNames(factory.Name);
         foreach (IndexEngineFactory factory in WideContainers)
         {
-            TestFixtureData data = new TestFixtureData(factory).SetArgDisplayNames(factory.Name).Explicit("POS_WIDTH 5 container (Sesa5Encoder); red against the S1 reader until S2.7; run with --filter Category=Width5");
+            TestFixtureData data = new TestFixtureData(factory).SetArgDisplayNames(factory.Name);
             data.Properties.Add("Category", "Width5");
             yield return data;
         }
