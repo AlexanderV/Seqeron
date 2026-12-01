@@ -1,0 +1,84 @@
+id	description	verdict (last pass)	judgment
+s26_D01	MaxUkkonenText one above the Core constant	killed(stage 1, the owning classes: 4 failed, first EveryLimit_IsTheNumberItNames_AndStandsOnTheRuntimeFactThatItClaims)	killed
+s26_D02	MaxString one above	killed(stage 1, the owning classes: 3 failed, first EveryLimit_IsTheNumberItNames_AndStandsOnTheRuntimeFactThatItClaims)	killed
+s26_D03	MaxInMemoryText one below	killed(stage 1, the owning classes: 4 failed, first EveryLimit_IsTheNumberItNames_AndStandsOnTheRuntimeFactThatItClaims)	killed
+s26_D04	MaxFacadeText one above (the 56 become 55)	killed(stage 1, the owning classes: 2 failed, first EveryLimit_IsTheNumberItNames_AndStandsOnTheRuntimeFactThatItClaims)	killed
+s26_D05	MaxStructureLevel one below	killed(stage 1, the owning classes: 3 failed, first EveryLimit_IsTheNumberItNames_AndStandsOnTheRuntimeFactThatItClaims)	killed
+s26_D06	PackHeapLimit doubled	killed(stage 1, the owning classes: 2 failed, first EveryLimit_IsTheNumberItNames_AndStandsOnTheRuntimeFactThatItClaims)	killed
+s26_D07	MaxContainer4 one above	killed(stage 1, the owning classes: 3 failed, first EveryLimit_IsTheNumberItNames_AndStandsOnTheRuntimeFactThatItClaims)	killed
+s26_D08	MaxContainer5 one above	killed(stage 1, the owning classes: 3 failed, first EveryLimit_IsTheNumberItNames_AndStandsOnTheRuntimeFactThatItClaims)	killed
+s26_D09	the row of MaxContainer5 is missing from the table	killed(stage 1, the owning classes: 3 failed, first EveryLongNumberOfTheReadme_IsALimitOfTheTable)	killed
+s26_D10	the row of MaxStructureLevel carries the value of MaxContainer4	killed(stage 1, the owning classes: 3 failed, first EveryLongNumberOfTheReadme_IsALimitOfTheTable)	killed
+s26_D11	the row of PackHeapLimit is named MaxString	killed(stage 1, the owning classes: 2 failed, first TheTable_ListsEveryConstantExactlyOnce_AscendingByValue_AndPrintsItself)	killed
+s26_D12	Quote writes a colon	killed(stage 1, the owning classes: 5 failed, first TheFacadeGuard_RefusesAboveMaxFacadeText_QuotingTheTable_AndNamesTheLongEntry)	killed
+s26_D13	TooLong does not quote the table	killed(stage 1, the owning classes: 2 failed, first TheFacadeGuard_RefusesAboveMaxFacadeText_QuotingTheTable_AndNamesTheLongEntry)	killed
+s26_D14	RequireStringLength refuses the limit itself	killed(stage 1, the owning classes: 1 failed, first RequireStringLength_AcceptsTheLimit_AndRefusesOneAbove_ByTheTable)	killed
+s26_D15	RequireStringLength accepts one above the limit	killed(stage 1, the owning classes: 1 failed, first RequireStringLength_AcceptsTheLimit_AndRefusesOneAbove_ByTheTable)	killed
+s26_D16	RequireStringLength does not quote the table	killed(stage 1, the owning classes: 1 failed, first RequireStringLength_AcceptsTheLimit_AndRefusesOneAbove_ByTheTable)	killed
+s26_A01	IsBeyond32Surface refuses the limit itself	killed(stage 1, the owning classes: 3 failed, first TheFacadeGuard_RefusesAboveMaxFacadeText_QuotingTheTable_AndNamesTheLongEntry)	killed
+s26_A02	IsBeyond32Surface accepts one above the limit	killed(stage 1, the owning classes: 3 failed, first TheFacadeGuard_RefusesAboveMaxFacadeText_QuotingTheTable_AndNamesTheLongEntry)	killed
+s26_A03	the refusal of the facade quotes the in-memory limit	killed(stage 1, the owning classes: 1 failed, first TheFacadeGuard_RefusesAboveMaxFacadeText_QuotingTheTable_AndNamesTheLongEntry)	killed
+s26_A04	the refusal of the facade does not name the long API	killed(stage 1, the owning classes: 2 failed, first TheFacadeGuard_RefusesAboveMaxFacadeText_QuotingTheTable_AndNamesTheLongEntry)	killed
+s26_A05	the constructor does not guard the length	killed(stage 3, the Large navigation tests: 1 failed, first TheConstructorOfTheFacade_RefusesAContainerAboveTheLimit_AsTheEntryDoes)	killed
+s26_A06	FromFile does not guard the length of the 32-bit entry	survived (stages 1, 2 and 3)	equivalent (argued in s26_equivalent.py)
+s26_A07	FromFile guards the long entry instead of the 32-bit one	killed(stage 3, the Large navigation tests: 38 failed, first FindAllOccurrences_AtTheBorderOfThe32BitPositions_AnswersTheLastOneThatFits_AndRefusesTheNextByName(2147483648L))	killed
+s26_A08	the default of FromFile allows the long surface	killed(stage 3, the Large navigation tests: 1 failed, first R10_EveryContainerOfTheFiftySixAboveTheLimit_IsRefusedByTheFacadeEntries_ByNameAndNeverOutOfMemory)	killed
+s26_A09	the checked route needs both the flag and the length	killed(stage 1, the owning classes: 1 failed, first ThePrintTreeOfATreeBeyondTheSurface_IsRefusedByName_AndTheOrdinaryRouteStillPrints)	killed
+s26_A10	a tree of the long entry takes the ordinary route	killed(stage 3, the Large navigation tests: 8 failed, first FindAllOccurrences_AtTheBorderOfThe32BitPositions_AnswersTheLastOneThatFits_AndRefusesTheNextByName(2147483648L))	killed
+s26_A11	IsEmpty is true for a text	killed(stage 1, the owning classes: 32 failed, first TheCheckedRoute_AnswersAsTheOrdinaryRoute_ForTheContainerTree(""))	killed
+s26_A12	CountOccurrences(string) takes the checked route for the 32-bit trees	killed(stage 3, the Large navigation tests: 5 failed, first FindAllOccurrences_AtTheBorderOfThe32BitPositions_AnswersTheLastOneThatFits_AndRefusesTheNextByName(2147483648L))	killed
+s26_A13	CountOccurrences(span) takes the ordinary route for the long trees	killed(stage 3, the Large navigation tests: 5 failed, first FindAllOccurrences_AtTheBorderOfThe32BitPositions_AnswersTheLastOneThatFits_AndRefusesTheNextByName(2147483648L))	killed
+s26_A14	FindAllOccurrences(string) takes the ordinary route for the long trees	killed(stage 3, the Large navigation tests: 6 failed, first FindAllOccurrences_AtTheBorderOfThe32BitPositions_AnswersTheLastOneThatFits_AndRefusesTheNextByName(2147483648L))	killed
+s26_A15	FindAllOccurrences(span) takes the checked route for the 32-bit trees	killed(stage 3, the Large navigation tests: 6 failed, first FindAllOccurrences_AtTheBorderOfThe32BitPositions_AnswersTheLastOneThatFits_AndRefusesTheNextByName(2147483648L))	killed
+s26_A16	CountBeyond32 narrows the count with a cast	killed(stage 3, the Large navigation tests: 3 failed, first TheInt32Members_OfATreeAboveTheFacadeLimit_AnswerWhatFitsAndRefuseTheRestByName(2147483658L,Checked))	killed
+s26_B01	LongCount narrows with a cast	killed(stage 3, the Large navigation tests: 6 failed, first OpenIndex_OpensTheContainer_AndTheLongMembersAnswerAtTheEndsOfTheText(2147483648L,Checked))	killed
+s26_B02	LongCount does not register the call	killed(host crash: System.ObjectDisposedException, stage 1, the owning classes)	killed
+s26_B03	TryFind does not register the call	killed(host crash: System.ObjectDisposedException, stage 1, the owning classes)	killed
+s26_B04	Locate does not register the call	killed(host crash: System.ObjectDisposedException, stage 1, the owning classes)	killed
+s26_B05	EnumerateOccurrences does not register the call	killed(host crash: System.ObjectDisposedException, stage 1, the owning classes)	killed
+s26_B06	TryFind starts from the default locus	killed(stage 1, the owning classes: 29 failed, first APatternWithACodeUnitThatTheTextDoesNotHold_IsAbsent)	killed
+s26_B07	Locate accepts a negative skip	killed(stage 1, the owning classes: 6 failed, first Locate_WithANegativeSkip_IsArgumentOutOfRange_AlsoForAnAbsentPattern)	killed
+s26_B08	Locate of an absent pattern returns -1	killed(stage 1, the owning classes: 24 failed, first APatternWithACodeUnitThatTheTextDoesNotHold_IsAbsent)	killed
+s26_B09	Locate skips one more	killed(stage 1, the owning classes: 46 failed, first ALongPattern_OfMoreThanTheStackLimit_IsAnswered)	killed
+s26_B10	Locate narrows the skip with a cast	killed(stage 1, the owning classes: 6 failed, first Locate_SkipsInEngineOrder_AndBeyondTheCountWritesNothing)	killed
+s26_B11	EnumerateOccurrences accepts a null pattern	killed(stage 1, the owning classes: 6 failed, first EnumerateOccurrences_OfANullPattern_IsArgumentNull_AtTheCall)	killed
+s26_B12	EnumerateOccurrences of an absent pattern is not empty	survived (stages 1, 2 and 3)	equivalent (argued in s26_equivalent.py)
+s26_B13	the sequence of a tree over a container is not guarded	killed(host crash: Fatal error., stage 1, the owning classes)	killed
+s26_B14	the sequence stops after the first page	killed(stage 1, the owning classes: 11 failed, first ASequenceThatWasStartedBeforeTheDisposal_RefusesItsNextStep_NeverReadsAfterTheDisposal)	killed
+s26_B15	the sequence advances by one position per page	killed(stage 1, the owning classes: 11 failed, first ASequenceThatWasStartedBeforeTheDisposal_RefusesItsNextStep_NeverReadsAfterTheDisposal)	killed
+s26_B16	the interval of the empty pattern starts at the empty suffix	killed(stage 1, the owning classes: 33 failed, first EnumerateOccurrences_GivesTheSamePositionsAsLocate_AndCanBeEnumeratedTwice)	killed
+s26_B17	the interval of the empty pattern ends one rank early	killed(stage 1, the owning classes: 33 failed, first EnumerateOccurrences_GivesTheSamePositionsAsLocate_AndCanBeEnumeratedTwice)	killed
+s26_B18	the empty pattern finds the empty text	killed(stage 1, the owning classes: 19 failed, first EnumerateOccurrences_GivesTheSamePositionsAsLocate_AndCanBeEnumeratedTwice)	killed
+s26_B19	a pattern that is not empty has the interval of the empty one	killed(stage 1, the owning classes: 76 failed, first ALongPattern_OfMoreThanTheStackLimit_IsAnswered)	killed
+s26_B20	FindAllBeyond32 counts one position too few	killed(stage 1, the owning classes: 21 failed, first AManyOccurrencePattern_IsPagedWholeAndUnbroken_AcrossThePagesOfTheLoop)	killed
+s26_B21	FindAllBeyond32 allows an array of int.MaxValue entries (the R10 defect)	killed(stage 3, the Large navigation tests: 3 failed, first TheInt32Members_OfATreeAboveTheFacadeLimit_AnswerWhatFitsAndRefuseTheRestByName(2147483592L,Checked))	killed
+s26_B22	FindAllBeyond32 narrows a position with a cast	killed(stage 3, the Large navigation tests: 2 failed, first FindAllOccurrences_AtTheBorderOfThe32BitPositions_AnswersTheLastOneThatFits_AndRefusesTheNextByName(2147483649L))	killed
+s26_B24	FindAllBeyond32 lists the empty pattern in the order of the suffix array	killed(stage 1, the owning classes: 18 failed, first TheCheckedRoute_AnswersAsTheOrdinaryRoute_ForTheContainerTree("ab"))	killed
+s26_B25	FindAllBeyond32 allows an array of int.MaxValue entries for the empty pattern (the R10 defect)	killed(stage 3, the Large navigation tests: 3 failed, first TheInt32Members_OfATreeAboveTheFacadeLimit_AnswerWhatFitsAndRefuseTheRestByName(2147483592L,Checked))	killed
+s26_B23	FindAllBeyond32 skips the first page entry of every page	killed(stage 1, the owning classes: 19 failed, first AManyOccurrencePattern_IsPagedWholeAndUnbroken_AcrossThePagesOfTheLoop)	killed
+s26_C01	OpenIndex does not allow the long surface	killed(stage 3, the Large navigation tests: 38 failed, first FindAllOccurrences_AtTheBorderOfThe32BitPositions_AnswersTheLastOneThatFits_AndRefusesTheNextByName(2147483648L))	killed
+s26_C02	OpenIndex ignores the options	killed(stage 1, the owning classes: 1 failed, first TheOptionsAreHonoured_ValidationLevelAndAccessMode)	killed
+s26_C03	Open treats a v6 file as unknown	killed(stage 1, the owning classes: 4 failed, first AV6File_IsOpened_AsThePersistentTree)	killed
+s26_C04	OpenIndex treats a v6 file as of an unknown kind	killed(stage 1, the owning classes: 1 failed, first AV6File_IsNotServedByTheLongEntry_AndSaysWhichEntryServesIt)	killed
+s26_C05	OpenIndex says nothing of the entry that opens a v6 file	killed(stage 1, the owning classes: 1 failed, first AV6File_IsNotServedByTheLongEntry_AndSaysWhichEntryServesIt)	killed
+s26_C06	the kind of a file of eight bytes is read from fewer	killed(stage 1, the owning classes: 2 failed, first AFileOfNeitherKind_IsUnknown)	killed
+s26_E01	the in-memory guard refuses the limit itself	killed(stage 1, the owning classes: 3 failed, first TheInMemoryGuard_RefusesAboveMaxInMemoryText_QuotingTheTable)	killed
+s26_E02	the in-memory guard accepts one above the limit	killed(stage 1, the owning classes: 3 failed, first TheInMemoryGuard_RefusesAboveMaxInMemoryText_QuotingTheTable)	killed
+s26_E03	the in-memory guard quotes the facade limit	killed(stage 1, the owning classes: 1 failed, first TheInMemoryGuard_RefusesAboveMaxInMemoryText_QuotingTheTable)	killed
+s26_E04	the header reader refuses the limit itself	killed(stage 1, the owning classes: 1 failed, first TheHeaderReader_RefusesATextLengthAboveMaxContainer4_QuotingTheTable_AndAcceptsTheLimitItself)	killed
+s26_E05	the header reader accepts a negative length	killed(stage 1, the owning classes: 1 failed, first TheHeaderReader_RefusesATextLengthAboveMaxContainer4_QuotingTheTable_AndAcceptsTheLimitItself)	killed
+s26_E06	the header reader accepts one above the limit	killed(stage 1, the owning classes: 1 failed, first TheHeaderReader_RefusesATextLengthAboveMaxContainer4_QuotingTheTable_AndAcceptsTheLimitItself)	killed
+s26_E07	the header reader does not quote the table	killed(stage 1, the owning classes: 1 failed, first TheHeaderReader_RefusesATextLengthAboveMaxContainer4_QuotingTheTable_AndAcceptsTheLimitItself)	killed
+s26_E08	the Structure level refuses its limit itself	killed(stage 1, the owning classes: 1 failed, first TheStructureLevel_RefusesAboveMaxStructureLevel_QuotingTheTable_AndAcceptsTheLimitItself)	killed
+s26_E09	the Structure level accepts one above its limit	killed(stage 1, the owning classes: 1 failed, first TheStructureLevel_RefusesAboveMaxStructureLevel_QuotingTheTable_AndAcceptsTheLimitItself)	killed
+s26_E10	the Structure level does not quote the table	killed(stage 1, the owning classes: 1 failed, first TheStructureLevel_RefusesAboveMaxStructureLevel_QuotingTheTable_AndAcceptsTheLimitItself)	killed
+s26_E11	ArrayLength refuses the length of the largest array	killed(stage 1, the owning classes: 1 failed, first ArrayLength_TakesEveryLengthUpToArrayMaxLength_AndNothingAbove)	killed
+s26_E12	ArrayLength is the bound of an int (the R10 defect)	killed(stage 1, the owning classes: 1 failed, first ArrayLength_TakesEveryLengthUpToArrayMaxLength_AndNothingAbove)	killed
+s26_E13	ArrayLength accepts a negative length	killed(stage 1, the owning classes: 1 failed, first ArrayLength_TakesEveryLengthUpToArrayMaxLength_AndNothingAbove)	killed
+s26_E14	GetAllSuffixes allocates by the bound of an int (the R10 defect)	killed(stage 3, the Large navigation tests: 3 failed, first TheInt32Members_OfATreeAboveTheFacadeLimit_AnswerWhatFitsAndRefuseTheRestByName(2147483592L,Checked))	killed
+s26_E15	a string of a text of a container is not limited	killed(stage 3, the Large navigation tests: 7 failed, first AStringOfExactlyTheLongestLength_IsMade_AndOneMoreIsRefusedByName)	killed
+s26_E16	PrintTree of a long tree is not refused	killed(stage 1, the owning classes: 1 failed, first ThePrintTreeOfATreeBeyondTheSurface_IsRefusedByName_AndTheOrdinaryRouteStillPrints)	killed
+s26_E17	PrintTree of a 32-bit tree is refused	killed(stage 1, the owning classes: 1 failed, first ThePrintTreeOfATreeBeyondTheSurface_IsRefusedByName_AndTheOrdinaryRouteStillPrints)	killed
+s26_E18	the writer limit is not the table's	killed(stage 1, the owning classes: 2 failed, first EveryLimit_IsTheNumberItNames_AndStandsOnTheRuntimeFactThatItClaims)	killed
+s26_E19	the heap limit of the pack is not the table's	killed(stage 1, the owning classes: 2 failed, first EveryLimit_IsTheNumberItNames_AndStandsOnTheRuntimeFactThatItClaims)	killed
+s26_E20	the note of the contract quotes another limit	killed(stage 1, the owning classes: 1 failed, first ThePackLimit_IsQuotedByTheNoteOfTheContract_WithTheNumberOfTheTable)	killed
