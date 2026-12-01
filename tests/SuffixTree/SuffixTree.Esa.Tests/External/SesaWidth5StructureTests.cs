@@ -131,8 +131,10 @@ public class SesaWidth5StructureTests
     }
 
     [TestCase(SesaFormat.KindSa, 3, "SA")]
+    [TestCase(SesaFormat.KindSa, 0, "SA[0] (the empty suffix)")]
     [TestCase(SesaFormat.KindPsi, 4, "PSI")]
-    [TestCase(SesaFormat.KindChild, 2, "child table")]
+    [TestCase(SesaFormat.KindPsi, 0, "PSI[0]")]
+    [TestCase(SesaFormat.KindPsi, 1, "PSI of the last suffix (the entry that must be 0)")]
     public void AnEntryWithABitAbove2To32_IsDamage_NeverTheAliasOfThePositionThatHasTheSameLow32Bits(int kind, int index, string what)
     {
         byte[] image = Image5("mississippi");
@@ -148,6 +150,38 @@ public class SesaWidth5StructureTests
             Put40(img, s, index, 0xFF_FFFF_FFFFUL);
         });
         AssertOnlyStructureSees($"{what} entry {index} = 2^40 - 1", top);
+    }
+
+    [Test]
+    public void AChildCellThatTheScanDefines_WithABitAbove2To32_IsDamage_AndSoIsAnEmptyCellThatIsZeroInItsLow32Bits()
+    {
+        byte[] image = Image5("mississippi");
+        OracleSection child = SesaOracle.FromBytes(image).Get(SesaFormat.KindChild);
+        long used = Enumerable.Range(0, 12).First(k => Get40(image, child, k) != 0);
+        long empty = Enumerable.Range(0, 12).First(k => Get40(image, child, k) == 0);
+        AssertOnlyStructureSees($"the defined cell {used} + 2^32", Sealed(image, (img, o) => Put40(img, o.Get(SesaFormat.KindChild), used, Get40(img, child, used) + Alias)));
+        AssertOnlyStructureSees($"the empty cell {empty} = 2^32", Sealed(image, (img, o) => Put40(img, o.Get(SesaFormat.KindChild), empty, Alias)));
+    }
+
+    [TestCase(SesaFormat.KindSa)]
+    [TestCase(SesaFormat.KindPsi)]
+    [TestCase(SesaFormat.KindChild)]
+    public void TheEmptyText_AtWidth5_RefusesAnEntryThatIsZeroInItsLow32BitsButNotZero(int kind)
+    {
+        byte[] image = Image5(string.Empty);
+        AssertOnlyStructureSees($"the only entry of kind {kind} = 2^32", Sealed(image, (img, o) => Put40(img, o.Get(kind), 0, Alias)));
+    }
+
+    [TestCase(0)]
+    [TestCase(1)]
+    public void AnRmqEntry_WithABitAbove2To32_IsDamage_AtEveryLevelOfThePyramid(int index)
+    {
+        // level 0 (the minima of 32 LCP entries) and, for a text above 32 symbols, level 1; the low 32 bits of the damaged entry are the right minimum
+        byte[] image = Image5(WithOverflowText, rmq: true);
+        AssertOnlyStructureSees($"RMQ entry {index} + 2^32", Sealed(image, (img, o) => Put40(img, o.Get(SesaFormat.KindRmq), index, Get40(img, o.Get(SesaFormat.KindRmq), index) + Alias)));
+        OracleSection rmq = SesaOracle.FromBytes(image).Get(SesaFormat.KindRmq);
+        long last = rmq.Count - 1; // the entry of the top level
+        AssertOnlyStructureSees($"RMQ entry {last} + 2^32", Sealed(image, (img, o) => Put40(img, o.Get(SesaFormat.KindRmq), last, Get40(img, o.Get(SesaFormat.KindRmq), last) + Alias)));
     }
 
     [Test]

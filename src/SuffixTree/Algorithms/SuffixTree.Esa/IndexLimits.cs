@@ -39,7 +39,7 @@ public sealed class IndexLimit
 /// </summary>
 /// <remarks>
 /// <b>Which limit a call meets.</b> <c>SuffixIndexFactory.Open</c> and <c>EsaSuffixTreeFactory.Open</c> (the <c>ISuffixTree</c> surface, 32-bit) refuse a container above <see cref="MaxFacadeText"/>;
-/// <c>SuffixIndexFactory.OpenIndex</c> (the long surface) opens every container that the format and the reader hold (<see cref="MaxContainer4"/>; <see cref="MaxContainer5"/> once the reader accepts <c>POS_WIDTH</c> 5). A tree that
+/// <c>SuffixIndexFactory.OpenIndex</c> (the long surface) opens every container that the format and the reader hold (<see cref="MaxContainer4"/> symbols with 4-byte positions, <see cref="MaxContainer5"/> with 5-byte positions). A tree that
 /// <c>OpenIndex</c> opened above <see cref="MaxFacadeText"/> answers its 32-bit members when the answer fits a 32-bit number and says <see cref="NotSupportedException"/> otherwise, never an overflow or an
 /// <see cref="OutOfMemoryException"/>. No limit applies to a count, a position or a rank that the long members return.
 /// </remarks>
@@ -89,8 +89,9 @@ public static class IndexLimits
     public const long MaxContainer4 = uint.MaxValue - 3L;
 
     /// <summary>
-    /// 1,099,511,627,772 symbols (2^40 - 4): the longest text that a container with 5-byte positions (<c>POS_WIDTH</c> 5, container format 1.1) holds. <b>Format only</b>: no builder writes and no reader accepts a container of this width until
-    /// work package S2.7; <c>TEXT_LEN</c> above <see cref="MaxContainer4"/> is refused as <see cref="InvalidDataException"/> until then.
+    /// 1,099,511,627,772 symbols (2^40 - 4): the longest text that a container with 5-byte positions (<c>POS_WIDTH</c> 5, container format 1.1) holds. The reader opens such a container (work package S2.7; a container of up to
+    /// <see cref="MaxContainer4"/> symbols may have it too, as the tests make it); the builder does not write it (owner decision O2 of ADR-005), so a text above <see cref="MaxContainer4"/> is a container that another tool made.
+    /// <c>TEXT_LEN</c> above this limit is <see cref="InvalidDataException"/> at the header reader.
     /// </summary>
     public const long MaxContainer5 = (1L << 40) - 4;
 
@@ -104,7 +105,7 @@ public static class IndexLimits
         new(nameof(MaxFacadeText), MaxFacadeText, "the 32-bit `ISuffixTree` surface over a container: `SuffixIndexFactory.Open`, `EsaSuffixTreeFactory.Open`", "`NotSupportedException` that names `OpenIndex`"),
         new(nameof(MaxStructureLevel), MaxStructureLevel, "the `Structure` validation level (its pass is 32-bit until S2.8)", "`NotSupportedException` at `Open`"),
         new(nameof(MaxContainer4), MaxContainer4, "a container with 4-byte positions: what the builder writes and `SuffixIndexFactory.OpenIndex` opens", "`InvalidDataException` at the header reader; `NotSupportedException` at the builder"),
-        new(nameof(MaxContainer5), MaxContainer5, "a container with 5-byte positions (format 1.1): **format only** until S2.7", "`InvalidDataException` (`POS_WIDTH` 5) until S2.7"),
+        new(nameof(MaxContainer5), MaxContainer5, "a container with 5-byte positions (format 1.1): what the reader opens (`SuffixIndexFactory.OpenIndex`); the builder does not write it", "`InvalidDataException` at the header reader (`TEXT_LEN` above the limit)"),
     ]);
 
     /// <summary>Refuses a string of <paramref name="length"/> symbols that is longer than <see cref="MaxString"/> (the guard of a string that is made from a text of a container; it allocates nothing).</summary>

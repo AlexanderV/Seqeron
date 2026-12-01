@@ -85,13 +85,15 @@ class Summary(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("no usable test result file", out)
 
-    def test_the_committed_expected_list_names_the_six_red_tests(self):
+    def test_the_committed_expected_list_names_the_two_red_tests(self):
         # nine at the end of S2.2; S2.3 turned Width4_TheViewsOfAnOpenedContainerExist_NoNullAtAnySize green and removed its row; S2.4 turned Width4_TheStatisticsOfTheHeaderAreNotNarrowedToInt and
-        # Width4_TheDescentOverTheContainerAnswersContains_AtTheEndsOfTheText green and removed their rows (S2.7 removes four, S2.8 the last two)
+        # Width4_TheDescentOverTheContainerAnswersContains_AtTheEndsOfTheText green and removed their rows; S2.7 turned the four Width5_* tests of the header, the sections, the int surface and the descent green and removed
+        # their four rows (S2.8 removes the last two: the Structure level of both widths)
         expected = trx_summary.read_expected(os.path.join(HERE, "large_expected_red.txt"))
-        self.assertEqual(len(expected), 6)
-        self.assertEqual(sorted(set(expected.values())), ["S2.7", "S2.8"])
+        self.assertEqual(len(expected), 2)
+        self.assertEqual(sorted(set(expected.values())), ["S2.8"])
         self.assertTrue(all(k.startswith(LARGE + ".") for k in expected))
+        self.assertTrue(all("Structure" in k for k in expected), "the two that are left are the Structure-level tests")
 
 
 if __name__ == "__main__":

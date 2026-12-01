@@ -6,7 +6,7 @@ namespace SuffixTree.Esa.External;
 /// The writer of the RMQ section (kind 9: the persisted LCP pyramid of the navigation pack; ADR-005 sections 3.3 and 6.1, work package S2.5): the block minima of the LCP section as it lies in the container, level by level. Level 0 holds
 /// the minimum of every <see cref="SesaFormat.RmqFanout"/> consecutive LCP entries (the last block may be shorter), level k + 1 the minima of the blocks of level k, until a level has one block; an LCP array of a single entry (the empty
 /// text) has no level and gets no section. The levels are written one after the other, level 0 first, as 4-byte little-endian numbers (<c>POS_WIDTH</c> 4; the width-5 form is the one of ADR-005 section 6.1 and belongs to the 40-bit
-/// builder of S2.7). The LCP section is read once, sequentially, in blocks of 1 MiB with its overflow list merged by rank (both are in rank order), so the memory is the section itself, 0.13 bytes per character, and nothing is built twice.
+/// builder that writes 5-byte positions, which no work package has: owner decision O2 of ADR-005). The LCP section is read once, sequentially, in blocks of 1 MiB with its overflow list merged by rank (both are in rank order), so the memory is the section itself, 0.13 bytes per character, and nothing is built twice.
 /// </summary>
 internal static class RmqWriter
 {
@@ -38,7 +38,7 @@ internal static class RmqWriter
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         CheckFanout(fanout);
-        if (kind == LcpKind.U64) throw new NotSupportedException("the RMQ section of a text with a 64-bit LCP array is written by the 40-bit builder of S2.7");
+        if (kind == LcpKind.U64) throw new NotSupportedException("the RMQ section of a text with a 64-bit LCP array has no writer: the builder writes 4-byte positions only (owner decision O2 of ADR-005), and a container of 5-byte positions is made by another tool");
         long count = CountFor(rows, fanout);
         var levels = new uint[checked((int)count)];
         if (count == 0) return levels;

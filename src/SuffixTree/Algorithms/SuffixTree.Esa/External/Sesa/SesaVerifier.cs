@@ -119,29 +119,50 @@ internal static unsafe class SesaVerifier
     /// <exception cref="NotSupportedException">The text has 2^31 - 2 symbols or more (the 32-bit surface; S2).</exception>
     internal static void CheckStructure(SesaFile file)
     {
+        long n64 = file.Parsed.Header.TextLength;
+        RequireSupportedLength(n64);
+        // the arrays of the container are read at their stored width (work package S2.7): the pass is generic over the position reader, so the 4-byte instantiation is the code of S1 (a load of 4 bytes) and the 5-byte one the load of 8 bytes and a mask
+        if (file.Parsed.Header.PosWidth == 5) CheckStructure<Pos40<TrustedAccess>>(file);
+        else CheckStructure<Pos32<TrustedAccess>>(file);
+    }
+
+    private static unsafe TPos Positions<TPos>(byte* section, long count)
+        where TPos : struct, IPosReader
+    {
+        if (typeof(TPos) == typeof(Pos40<TrustedAccess>)) return (TPos)(object)new Pos40<TrustedAccess>(section, count);
+        return (TPos)(object)new Pos32<TrustedAccess>(section, count);
+    }
+
+    private static void CheckStructure<TPos>(SesaFile file)
+        where TPos : struct, IPosReader
+    {
         long t0 = Stopwatch.GetTimestamp();
         SesaParsed ps = file.Parsed;
         long n64 = ps.Header.TextLength;
-        RequireSupportedLength(n64);
         int n = (int)n64;
         long bitmapBytes = ((n + 1L + 63) >> 6) << 3;
         long buffers = 0;
+        long rows = n + 1L;
+        TPos sa = Positions<TPos>(file.Data + ps.Sa.Offset, rows);
+        TPos child = Positions<TPos>(file.Data + ps.Child.Offset, rows);
+        bool hasPsi = ps.Psi is not null;
+        TPos psi = hasPsi ? Positions<TPos>(file.Data + ps.Psi!.Offset, rows) : default;
 
         CheckText(file, n);
         if (n > 0)
         {
             var bits = new ulong[(n + 1 + 63) >> 6];
-            CheckSuffixArray(file, n, bits);
+            CheckSuffixArray(file, n, bits, sa);
             int chunk = Math.Max(1, Math.Min(n, SesaVerifierTuning.ChunkSymbols));
             buffers += 8L * chunk;
-            CheckLcpAndPsi(file, n, chunk);
+            CheckLcpAndPsi(file, n, chunk, sa, psi, hasPsi);
             CheckRmqValues(file, n);
             Array.Clear(bits);
-            buffers += CheckChildAndStatistics(file, n, bits);
+            buffers += CheckChildAndStatistics(file, n, bits, child);
         }
         else
         {
-            CheckEmpty(file);
+            CheckEmpty(file, sa, psi, hasPsi, child);
         }
         CheckBuildInfo(file);
         file.SetReport(file.Report with { StructureSeconds = Seconds(t0), BitmapBytes = bitmapBytes, BufferBytes = buffers + TextBlock });
@@ -154,14 +175,14 @@ internal static unsafe class SesaVerifier
         if (symbols > IndexLimits.MaxStructureLevel) throw new NotSupportedException($"the structure pass of a text of {symbols} symbols needs 64-bit indexes (S2.8); the 32-bit pass takes at most {IndexLimits.MaxStructureLevel} symbols ({IndexLimits.Quote(nameof(IndexLimits.MaxStructureLevel), IndexLimits.MaxStructureLevel)})");
     }
 
-    private static void CheckEmpty(SesaFile file)
+    private static void CheckEmpty<TPos>(SesaFile file, TPos sa, TPos psi, bool hasPsi, TPos child)
+        where TPos : struct, IPosReader
     {
         SesaParsed ps = file.Parsed;
-        int* sa = (int*)(file.Data + ps.Sa.Offset);
-        if (sa[0] != 0) throw new InvalidDataException("the suffix array of an empty text must be [0]: the file is damaged");
-        if (ps.Psi is { } psi && (*(uint*)(file.Data + psi.Offset) != 0 || psi.Param0 != 0)) throw new InvalidDataException("the PSI array of an empty text must be [0] with the primary row 0: the file is damaged");
+        if (sa.Get(0) != 0) throw new InvalidDataException("the suffix array of an empty text must be [0]: the file is damaged");
+        if (hasPsi && (psi.Get(0) != 0 || ps.Psi!.Param0 != 0)) throw new InvalidDataException("the PSI array of an empty text must be [0] with the primary row 0: the file is damaged");
         if (file.Lcp[0] != 0) throw new InvalidDataException("LCP[0] must be 0: the file is damaged");
-        if (*(int*)(file.Data + ps.Child.Offset) != 0) throw new InvalidDataException("the child table of an empty text must be [0]: the file is damaged");
+        if (child.Get(0) != 0) throw new InvalidDataException("the child table of an empty text must be [0]: the file is damaged");
     }
 
     // ---------------------------------------------------------------- text
@@ -206,13 +227,13 @@ internal static unsafe class SesaVerifier
 
     // ---------------------------------------------------------------- suffix array: permutation, order
 
-    private static void CheckSuffixArray(SesaFile file, int n, ulong[] bits)
+    private static void CheckSuffixArray<TPos>(SesaFile file, int n, ulong[] bits, TPos sa)
+        where TPos : struct, IPosReader
     {
-        SesaParsed ps = file.Parsed;
-        int* sa = (int*)(file.Data + ps.Sa.Offset);
         MappedTextReader text = file.TextReader;
         CompactLcp lcp = file.Lcp;
-        if (sa[0] != n) throw new InvalidDataException($"SA[0] is {sa[0]}, not n = {n}: the suffix array must start with the empty suffix");
+        ulong first = sa.Get(0);
+        if (first != (ulong)n) throw new InvalidDataException($"SA[0] is {first}, not n = {n}: the suffix array must start with the empty suffix");
         if (lcp[0] != 0 || lcp[1] != 0) throw new InvalidDataException($"LCP[0] and LCP[1] must be 0, they are {lcp[0]} and {lcp[1]}: the file is damaged");
         bits[n >> 6] |= 1UL << (n & 63);
         CompactLcp.Cursor cursor = lcp.CreateCursor();
@@ -220,8 +241,9 @@ internal static unsafe class SesaVerifier
         int previous = n;
         for (int r = 1; r <= n; r++)
         {
-            int b = sa[r];
-            if ((uint)b >= (uint)n) throw new InvalidDataException($"SA[{r}] is {b}: a position of the text is 0..{n - 1}, and {n} is the empty suffix at rank 0 only: the file is damaged");
+            ulong stored = sa.Get(r);
+            if (stored >= (ulong)n) throw new InvalidDataException($"SA[{r}] is {stored}: a position of the text is 0..{n - 1}, and {n} is the empty suffix at rank 0 only: the file is damaged");
+            int b = (int)stored;
             ref ulong word = ref bits[b >> 6];
             ulong mask = 1UL << (b & 63);
             if ((word & mask) != 0) throw new InvalidDataException($"the position {b} occurs twice in the suffix array (second time at rank {r}): it is not a permutation, the file is damaged");
@@ -242,11 +264,10 @@ internal static unsafe class SesaVerifier
 
     // ---------------------------------------------------------------- LCP by the Phi pass, Psi
 
-    private static void CheckLcpAndPsi(SesaFile file, int n, int chunk)
+    private static void CheckLcpAndPsi<TPos>(SesaFile file, int n, int chunk, TPos sa, TPos psi, bool hasPsi)
+        where TPos : struct, IPosReader
     {
         SesaParsed ps = file.Parsed;
-        int* sa = (int*)(file.Data + ps.Sa.Offset);
-        uint* psi = file.PsiPointer;
         MappedTextReader text = file.TextReader;
         CompactLcp lcp = file.Lcp;
         var phi = new int[chunk];
@@ -254,17 +275,17 @@ internal static unsafe class SesaVerifier
         long steps = 0;
         int carry = 0;
         int previousRank = 0;
-        if (psi is not null && psi[0] != 0) throw new InvalidDataException($"PSI[0] is {psi[0]}: the empty suffix has no successor and the entry must be 0: the file is damaged");
+        if (hasPsi && psi.Get(0) != 0) throw new InvalidDataException($"PSI[0] is {psi.Get(0)}: the empty suffix has no successor and the entry must be 0: the file is damaged");
         for (int c0 = 0; c0 < n; c0 += chunk)
         {
             int c1 = (int)Math.Min((long)n, (long)c0 + chunk);
             int span = c1 - c0;
             for (int r = 1; r <= n; r++)
             {
-                int p = sa[r];
+                int p = (int)sa.Get(r); // the entries are positions 0..n - 1: CheckSuffixArray has refused every other value, whatever its width
                 if ((uint)(p - c0) < (uint)span)
                 {
-                    phi[p - c0] = sa[r - 1];
+                    phi[p - c0] = (int)sa.Get(r - 1);
                     rank[p - c0] = r;
                 }
             }
@@ -289,21 +310,21 @@ internal static unsafe class SesaVerifier
                 int stored = lcp[r];
                 if (stored != h) throw new InvalidDataException($"LCP[{r}] is {stored}, but the suffixes at {f} and {p} that are adjacent in the suffix array have {h} symbols in common: the file is damaged");
                 carry = h > 0 ? h - 1 : 0;
-                if (psi is not null)
+                if (hasPsi)
                 {
                     if (p == 0)
                     {
                         if (ps.Psi!.Param0 != r) throw new InvalidDataException($"the PSI primary row is {ps.Psi.Param0} but the suffix 0 has rank {r}: the file is damaged");
                     }
-                    else if (psi[previousRank] != (uint)r)
+                    else if (psi.Get(previousRank) != (ulong)r)
                     {
-                        throw new InvalidDataException($"PSI[{previousRank}] is {psi[previousRank]}, but the suffix after the one of rank {previousRank} has rank {r}: the file is damaged");
+                        throw new InvalidDataException($"PSI[{previousRank}] is {psi.Get(previousRank)}, but the suffix after the one of rank {previousRank} has rank {r}: the file is damaged");
                     }
                 }
                 previousRank = r;
             }
         }
-        if (psi is not null && psi[previousRank] != 0) throw new InvalidDataException($"PSI[{previousRank}] is {psi[previousRank]}: the successor of the last suffix is the empty suffix at rank 0: the file is damaged");
+        if (hasPsi && psi.Get(previousRank) != 0) throw new InvalidDataException($"PSI[{previousRank}] is {psi.Get(previousRank)}: the successor of the last suffix is the empty suffix at rank 0: the file is damaged");
     }
 
     // ---------------------------------------------------------------- the RMQ levels
@@ -351,18 +372,18 @@ internal static unsafe class SesaVerifier
     // ---------------------------------------------------------------- child table and statistics
 
     /// <summary>Returns the bytes of memory of the scan's stack (peak).</summary>
-    private static long CheckChildAndStatistics(SesaFile file, int n, ulong[] written)
+    private static long CheckChildAndStatistics<TPos>(SesaFile file, int n, ulong[] written, TPos cells)
+        where TPos : struct, IPosReader
     {
         SesaParsed ps = file.Parsed;
-        int* cld = (int*)(file.Data + ps.Child.Offset);
-        var sink = new ChildCompareSink(cld, n, written, ps.Child.Codec == SesaFormat.ChildCodecTagged);
+        var sink = new ChildCompareSink<TPos>(cells, n, written, ps.Child.Codec == SesaFormat.ChildCodecTagged);
         long stackBytes;
         using (var stack = new FrameStack(Math.Max(2, SesaVerifierTuning.StackEntries), SesaVerifierTuning.SpillDirectory))
         {
             Scan(file.Lcp, n, ref sink, stack);
             stackBytes = stack.PeakMemoryBytes;
         }
-        long nonZero = CountNonZero(cld, n + 1);
+        long nonZero = TPos.ElementBytes == 4 ? CountNonZero((int*)(file.Data + ps.Child.Offset), n + 1) : CountNonZero(cells, n + 1);
         if (nonZero != sink.Writes) throw new InvalidDataException($"the child table has {nonZero} cells in use but the LCP array defines {sink.Writes}: the file is damaged");
         SesaHeader h = ps.Header;
         long nodeCount = 1 + sink.Internal + (n + 1L);
@@ -371,6 +392,18 @@ internal static unsafe class SesaVerifier
         long expectedRank = sink.LrsDepth == 0 ? -1 : sink.LrsRank;
         if (h.LrsRank != expectedRank) throw new InvalidDataException($"LRS_RANK is {h.LrsRank} but the first deepest interval starts at rank {expectedRank}: the file is damaged");
         return stackBytes;
+    }
+
+    /// <summary>The cells of a table of 5-byte entries that are not zero (the 4-byte table is counted by the vector loop below).</summary>
+    private static long CountNonZero<TPos>(TPos cells, long count)
+        where TPos : struct, IPosReader
+    {
+        long total = 0;
+        for (long i = 0; i < count; i++)
+        {
+            if (cells.Get(i) != 0) total++;
+        }
+        return total;
     }
 
     private static long CountNonZero(int* cells, long count)
@@ -389,7 +422,8 @@ internal static unsafe class SesaVerifier
     /// The bottom-up scan of <see cref="LcpIntervalScan"/> with a stack that may spill; the same events in the same order (the structure and the sinks are those of the scan the builder uses, this copy exists because the original keeps its stack in
     /// four arrays that grow with the depth of the tree, 16 bytes per level, and the tree of a^n has n levels).
     /// </summary>
-    private static void Scan(CompactLcp lcp, int n, ref ChildCompareSink sink, FrameStack stack)
+    private static void Scan<TPos>(CompactLcp lcp, int n, ref ChildCompareSink<TPos> sink, FrameStack stack)
+        where TPos : struct, IPosReader
     {
         CompactLcp.Cursor cursor = lcp.CreateCursor();
         stack.Push(new Frame(0, 0, -1, -1));
@@ -436,13 +470,14 @@ internal static unsafe class SesaVerifier
     }
 
     /// <summary>The expected writes of the layout of the section's codec (packed: the raw value, a next link only when it is not <c>k + 1</c>; tagged: the kind in bits 30-31, a next link for every l-index that has a successor), compared with the cells of the section.</summary>
-    private struct ChildCompareSink : IIntervalSink
+    private struct ChildCompareSink<TPos> : IIntervalSink
+        where TPos : struct, IPosReader
     {
         private const int NextKind = 1 << 30;
         private const int UpKind = 2 << 30;
         private const int DownKind = 3 << 30;
 
-        private readonly int* _cells;
+        private readonly TPos _cells;
         private readonly int _n;
         private readonly ulong[] _seen;
         private readonly bool _tagged;
@@ -451,7 +486,7 @@ internal static unsafe class SesaVerifier
         internal int LrsDepth;
         internal int LrsRank;
 
-        internal ChildCompareSink(int* cells, int n, ulong[] seen, bool tagged)
+        internal ChildCompareSink(TPos cells, int n, ulong[] seen, bool tagged)
         {
             _cells = cells;
             _n = n;
@@ -487,7 +522,8 @@ internal static unsafe class SesaVerifier
             if ((word & mask) != 0) throw new InvalidDataException($"the lcp-interval scan defines the child table cell {cell} twice: the file is damaged");
             word |= mask;
             Writes++;
-            if (_cells[cell] != value) throw new InvalidDataException($"the child table cell {cell} holds {_cells[cell]} but the LCP array defines {value}: the file is damaged");
+            ulong stored = _cells.Get(cell);
+            if (stored != (uint)value) throw new InvalidDataException($"the child table cell {cell} holds {stored} but the LCP array defines {(uint)value}: the file is damaged");
         }
     }
 

@@ -56,7 +56,11 @@ internal static class SesaFormat
 
     internal const int VersionMajor = 1;
 
+    /// <summary>The minor version of a container that needs nothing of format 1.1: what the builder writes for every text that fits 4-byte positions, byte for byte as before work package S2.7.</summary>
     internal const int VersionMinor = 0;
+
+    /// <summary>The minor version of a container that uses a feature of format 1.1 (ADR-005 section 6): 5-byte positions, LCP codec 4, a section of kind 14 or 15.</summary>
+    internal const int VersionMinor11 = 1;
 
     /// <summary>Stored little endian: the bytes <c>04 03 02 01</c>.</summary>
     internal const uint EndianProbe = 0x01020304;
@@ -94,9 +98,21 @@ internal static class SesaFormat
     /// <summary>The fanout of the persisted pyramid (the fanout of the navigation pack: 0.13 bytes per entry).</summary>
     internal const int RmqFanout = 32;
 
+    /// <summary>LCP codec 4 (format 1.1): 8-byte entries, no escape, no overflow list; used when the text has a repeat longer than 2^32 - 2 (ADR-005 section 6).</summary>
+    internal const int LcpCodecU64 = 4;
+
     internal const int KindBuildInfo = 11;
     internal const int KindPsi = 12;
     internal const int KindCounts = 13;
+
+    /// <summary>DOCMAP (format 1.1, ADR-005 section 7.2): record names and start offsets of the FASTA ingest; optional, ignored by a reader that does not know it (the reader of this package ignores it).</summary>
+    internal const int KindDocMap = 14;
+
+    /// <summary>CHILD_ESC (format 1.1, ADR-005 section 6): the escapes of CHILD codec 3; optional, ignored by a reader that does not know it.</summary>
+    internal const int KindChildEsc = 15;
+
+    /// <summary>The bytes of zero padding that end a section of 5-byte entries (and of 10-byte pairs) inside its payload (ADR-005 section 6.1): the load of the last entry reads 8 bytes.</summary>
+    internal const int Padding5 = PosReader.Padding40;
 
     internal const int FlagRequired = 1;
     internal const int FlagHasCrc = 2;
@@ -106,6 +122,42 @@ internal static class SesaFormat
 
     /// <summary>The magic: <c>89 'S' 'E' 'S' 'A' CR LF SUB</c>.</summary>
     internal static ReadOnlySpan<byte> Magic => [0x89, 0x53, 0x45, 0x53, 0x41, 0x0D, 0x0A, 0x1A];
+
+    /// <summary>The bytes of padding that a section of <paramref name="posWidth"/>-byte positions carries: 3 at width 5, none at width 4.</summary>
+    internal static int PaddingFor(int posWidth) => posWidth == 5 ? Padding5 : 0;
+
+    /// <summary>
+    /// The feature of format 1.1 that a reader of 1.0 cannot read, named for a message, or null: 5-byte positions or LCP codec 4. A container that has one carries minor version 1 (the reader of 1.1 refuses it as damage with minor 0);
+    /// a reader of 1.0 refuses it at the width or at the codec.
+    /// </summary>
+    internal static string? FeatureOf11(int posWidth, int lcpCodec)
+    {
+        if (posWidth == 5) return "POS_WIDTH is 5";
+        return lcpCodec == LcpCodecU64 ? "LCP codec 4" : null;
+    }
+
+    /// <summary>
+    /// Whether the section table has a section defined by format 1.1 (<see cref="KindDocMap"/>, <see cref="KindChildEsc"/>): optional sections that a reader of 1.0 ignores, so that a container that has one and says 1.0 is still read as it always was. The writer
+    /// (<see cref="EncodeHeaderPage"/>) says 1.1 for such a container; the reader accepts 1.1 for it (and 1.0, as a reader of 1.0 does).
+    /// </summary>
+    internal static bool HasSectionOf11(IReadOnlyList<SesaSection> sections)
+    {
+        foreach (SesaSection s in sections)
+        {
+            if (s.Kind is KindDocMap or KindChildEsc) return true;
+        }
+        return false;
+    }
+
+    /// <summary>The LCP codec of the table (0 when there is no LCP section).</summary>
+    internal static int LcpCodecOf(IReadOnlyList<SesaSection> sections)
+    {
+        foreach (SesaSection s in sections)
+        {
+            if (s.Kind == KindLcp) return s.Codec;
+        }
+        return 0;
+    }
 
     /// <summary>The next offset at or after <paramref name="offset"/> where a section of <paramref name="length"/> bytes may start (64-byte aligned; 4096-byte aligned from 1 MiB).</summary>
     internal static long AlignedOffset(long offset, long length)
@@ -129,7 +181,7 @@ internal static class SesaFormat
         var page = new byte[PageBytes];
         Magic.CopyTo(page);
         BinaryPrimitives.WriteUInt16LittleEndian(page.AsSpan(8), VersionMajor);
-        BinaryPrimitives.WriteUInt16LittleEndian(page.AsSpan(10), VersionMinor);
+        BinaryPrimitives.WriteUInt16LittleEndian(page.AsSpan(10), (ushort)(FeatureOf11(header.PosWidth, LcpCodecOf(sections)) is null && !HasSectionOf11(sections) ? VersionMinor : VersionMinor11));
         BinaryPrimitives.WriteUInt32LittleEndian(page.AsSpan(12), EndianProbe);
         BinaryPrimitives.WriteInt64LittleEndian(page.AsSpan(16), header.TextLength);
         BinaryPrimitives.WriteInt64LittleEndian(page.AsSpan(24), header.NodeCount);

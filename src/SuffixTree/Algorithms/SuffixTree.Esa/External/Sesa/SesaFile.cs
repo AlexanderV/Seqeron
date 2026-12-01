@@ -18,7 +18,7 @@ internal sealed record SesaOpenReport(EsaValidationLevel Level, EsaAccessMode Ac
 /// <summary>
 /// A SESA container mapped read-only as one view (ADR-003 section 9, work package 1b.7f): <c>MemoryMappedFile.CreateFromFile</c>, one view of the whole file, the pointer acquired once and released in <see cref="Dispose"/>. The header page and
 /// the section table are validated at the requested level (<see cref="SesaHeaderReader"/>, <see cref="SesaVerifier"/>); the sections are then exposed as views over the pointer (<see cref="Sa"/>, <see cref="Lcp"/>, <see cref="Child"/>,
-/// <see cref="TextView"/>, <see cref="PsiPointer"/>): no section is copied and no array is allocated per section. The mapping is shared by every reader of the file; it is read-only, so the reads need no lock.
+/// <see cref="TextView"/>): no section is copied and no array is allocated per section. The mapping is shared by every reader of the file; it is read-only, so the reads need no lock.
 /// </summary>
 internal sealed unsafe class SesaFile : IDisposable
 {
@@ -258,14 +258,24 @@ internal sealed unsafe class SesaFile : IDisposable
         long fanout = rmq.Param0;
         if (fanout < 2 || fanout > 1024 || (fanout & (fanout - 1)) != 0) throw new InvalidDataException($"the RMQ section has the fanout {fanout}: a power of two from 2 to 1024 is expected: the file is damaged");
         long expected = n == 0 ? 0 : RmqWriter.CountFor(n + 1, checked((int)fanout));
-        long padding = posWidth == 5 ? PosReader.Padding40 : 0;
+        int padding = posWidth == 5 ? PosReader.Padding40 : 0;
         if (rmq.Count != expected || rmq.ElemWidth != posWidth || rmq.Codec != 1 || rmq.Param1 != 0 || rmq.Length != (expected * posWidth) + padding)
             throw new InvalidDataException($"the RMQ entry has COUNT {rmq.Count}, ELEM_WIDTH {rmq.ElemWidth}, codec {rmq.Codec}, PARAM1 {rmq.Param1} and LENGTH {rmq.Length}; the pyramid of {n + 1} LCP entries at fanout {fanout} has {expected} entries of {posWidth} bytes: the file is damaged");
+        if (padding > 0 && new ReadOnlySpan<byte>(_data + rmq.Offset + rmq.Length - padding, padding).IndexOfAnyExcept((byte)0) >= 0) throw new InvalidDataException($"the {padding} bytes of padding at the end of the RMQ section are not zero: the file is damaged");
         return expected;
     }
 
-    /// <summary>The pointer to the PSI section, or null when the container has none.</summary>
-    internal uint* PsiPointer => _parsed.Psi is { } s ? (uint*)(_data + s.Offset) : null;
+    /// <summary>The pointer to the 4-byte PSI section, or null when the container has none; a container of POS_WIDTH 5 has 5-byte entries and no such pointer (the verifier reads PSI through <see cref="PosReader"/>s).</summary>
+    /// <exception cref="NotSupportedException">The container has POS_WIDTH 5.</exception>
+    internal uint* PsiPointer
+    {
+        get
+        {
+            if (_parsed.Psi is not { } s) return null;
+            if (_parsed.Header.PosWidth != 4) throw new NotSupportedException("the PSI section has 5-byte entries (POS_WIDTH 5): there is no pointer to 32-bit entries");
+            return (uint*)(_data + s.Offset);
+        }
+    }
 
     /// <summary>The payload of a section.</summary>
     internal ReadOnlySpan<byte> Payload(SesaSection section)

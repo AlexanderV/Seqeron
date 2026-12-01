@@ -131,7 +131,8 @@ public unsafe class SesaFrozen10ReaderTests
                 {
                     byte[] image = (byte[])original.Clone();
                     image[i] ^= mask;
-                    SesaTestFile.ResealHeader(image); // the CRC is made to fit: the checks behind it see the flip
+                    int count = BinaryPrimitives.ReadInt32LittleEndian(image.AsSpan(48));
+                    if (count is >= 0 and <= 62) SesaTestFile.ResealHeader(image); // the CRC is made to fit: the checks behind it see the flip (a count that no table has is refused before the CRC by both readers)
                     (string oldOutcome, string oldMessage) = Frozen(image);
                     (string newOutcome, string newMessage) = Current(image);
                     compared++;

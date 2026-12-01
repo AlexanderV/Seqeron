@@ -92,9 +92,10 @@ internal static unsafe class SesaHeaderReader
         int sigma = I32(p, 76);
         long buildFlags = I64(p, 112);
         if (fileSize != length) throw new InvalidDataException($"FILE_SIZE is {fileSize} but the file has {length} bytes");
-        if (posWidth == 8) throw new NotSupportedException("POS_WIDTH 8 (64-bit positions) is not supported by this reader");
-        if (posWidth != 4) throw new InvalidDataException($"POS_WIDTH is {posWidth}: 4 or 8");
-        if (n < 0 || n > IndexLimits.MaxContainer4) throw new InvalidDataException($"TEXT_LEN is {n}: a text of at most {IndexLimits.MaxContainer4} symbols fits 4-byte positions ({IndexLimits.Quote(nameof(IndexLimits.MaxContainer4), IndexLimits.MaxContainer4)})");
+        if (posWidth == 8) throw new NotSupportedException($"POS_WIDTH 8 (64-bit positions) is not supported by this reader: it reads POS_WIDTH 4 ({IndexLimits.Quote(nameof(IndexLimits.MaxContainer4), IndexLimits.MaxContainer4)} symbols) and POS_WIDTH 5 ({IndexLimits.Quote(nameof(IndexLimits.MaxContainer5), IndexLimits.MaxContainer5)} symbols)");
+        if (posWidth is not (4 or 5)) throw new InvalidDataException($"POS_WIDTH is {posWidth}: 4, 5 or 8");
+        long maxText = posWidth == 5 ? IndexLimits.MaxContainer5 : IndexLimits.MaxContainer4;
+        if (n < 0 || n > maxText) throw new InvalidDataException($"TEXT_LEN is {n}: a text of at most {maxText} symbols fits {posWidth}-byte positions ({IndexLimits.Quote(posWidth == 5 ? nameof(IndexLimits.MaxContainer5) : nameof(IndexLimits.MaxContainer4), maxText)})");
         if ((buildFlags & SesaFormat.BuildFlagSentinelSa) == 0) throw new NotSupportedException("BUILD_FLAGS says the suffix array has no sentinel entry; this reader needs SA[0] = n");
         if (sigma < 0 || sigma > (n == 0 ? 0 : Math.Min(n, 65536))) throw new InvalidDataException($"SIGMA is {sigma} for a text of {n} symbols");
         CheckStatistics(n, nodeCount, lrsDepth, lrsRank);
@@ -147,33 +148,41 @@ internal static unsafe class SesaHeaderReader
             letters[i] = (char)letterWords[i];
         }
 
-        CheckArray(sa, "SA", rows, 4, 1);
+        int padding = SesaFormat.PaddingFor(posWidth);
+        CheckArray(sa, "SA", rows, posWidth, 1, padding);
+        CheckPadding(p, sa, "SA", padding);
         CheckChildCodec(child.Codec, n);
-        CheckArray(child, "CHILD", rows, 4, child.Codec);
+        if (posWidth == 5 && child.Codec == SesaFormat.ChildCodecTagged) throw new InvalidDataException("CHILD codec 2 (tagged) does not exist at POS_WIDTH 5: a cell of 5 bytes is packed (codec 1): the file is damaged");
+        CheckArray(child, "CHILD", rows, posWidth, child.Codec, padding);
+        CheckPadding(p, child, "CHILD", padding);
         CheckRequired(sa, "SA");
         CheckRequired(child, "CHILD");
         CheckRequired(text, "TEXT");
         CheckRequired(alphabet, "ALPHABET");
         CheckRequired(lcp, "LCP");
 
-        if (lcp.Codec is < 1 or > 3) throw new NotSupportedException($"LCP codec {lcp.Codec} is not supported (1: 8-bit, 2: 16-bit, 3: 32-bit entries)");
-        LcpKind lcpKind = lcp.Codec switch { 1 => LcpKind.U8, 2 => LcpKind.U16, _ => LcpKind.U32 };
-        CheckArray(lcp, "LCP", rows, lcp.Codec switch { 1 => 1, 2 => 2, _ => 4 }, lcp.Codec);
+        if (lcp.Codec is < 1 or > SesaFormat.LcpCodecU64) throw new NotSupportedException($"LCP codec {lcp.Codec} is not supported (1: 8-bit, 2: 16-bit, 3: 32-bit, 4: 64-bit entries)");
+        LcpKind lcpKind = lcp.Codec switch { 1 => LcpKind.U8, 2 => LcpKind.U16, 3 => LcpKind.U32, _ => LcpKind.U64 };
+        CheckVersionWord(major, minor, posWidth, lcp.Codec, sections);
+        CheckArray(lcp, "LCP", rows, lcp.Codec switch { 1 => 1, 2 => 2, 3 => 4, _ => 8 }, lcp.Codec);
         if (lcp.Param1 != 0) throw new InvalidDataException("LCP PARAM1 is not zero");
         long escapes = lcp.Param0;
         SesaSection? overflow = byKind[SesaFormat.KindLcpOverflow];
-        if (escapes < 0 || escapes > rows || (lcpKind == LcpKind.U32 && escapes != 0)) throw new InvalidDataException($"LCP PARAM0 (the number of overflow entries) is {escapes}");
+        if (escapes < 0 || escapes > rows || (lcpKind is LcpKind.U32 or LcpKind.U64 && escapes != 0)) throw new InvalidDataException($"LCP PARAM0 (the number of overflow entries) is {escapes}");
+        if (lcpKind == LcpKind.U32 && lrsDepth > uint.MaxValue - 1L) throw new InvalidDataException($"LRS_DEPTH is {lrsDepth}, more than LCP codec 3 holds ({uint.MaxValue - 1L}): a text with a repeat that long carries LCP codec 4");
         if ((escapes > 0) != (overflow is not null)) throw new InvalidDataException(escapes > 0 ? "the LCP has overflow entries but there is no LCP_OVERFLOW section" : "there is an LCP_OVERFLOW section but the LCP has no overflow entries");
         if (overflow is not null)
         {
-            CheckArray(overflow, "LCP_OVERFLOW", escapes, 2 * posWidth, 1);
+            CheckArray(overflow, "LCP_OVERFLOW", escapes, 2 * posWidth, 1, padding);
+            CheckPadding(p, overflow, "LCP_OVERFLOW", padding);
             CheckRequired(overflow, "LCP_OVERFLOW");
         }
 
         SesaSection? psi = byKind[SesaFormat.KindPsi];
         if (psi is not null)
         {
-            CheckArray(psi, "PSI", rows, posWidth, 1);
+            CheckArray(psi, "PSI", rows, posWidth, 1, padding);
+            CheckPadding(p, psi, "PSI", padding);
             if (psi.Param0 < 0 || psi.Param0 > n || psi.Param1 != 0) throw new InvalidDataException($"PSI PARAM0 (the primary row) is {psi.Param0} and PARAM1 {psi.Param1} for a text of {n} symbols");
         }
 
@@ -232,11 +241,30 @@ internal static unsafe class SesaHeaderReader
         if ((s.Flags & SesaFormat.FlagRequired) == 0) throw new InvalidDataException($"the section {name} is not marked REQUIRED");
     }
 
-    private static void CheckArray(SesaSection s, string name, long count, int width, int codec)
+    private static void CheckArray(SesaSection s, string name, long count, int width, int codec, int padding = 0)
     {
         if (s.Codec != codec) throw new NotSupportedException($"the {name} codec is {s.Codec}; this reader reads codec {codec}");
         if (s.Count != count || s.ElemWidth != width) throw new InvalidDataException($"the {name} entry has COUNT {s.Count} and ELEM_WIDTH {s.ElemWidth}, expected {count} and {width}");
-        if (s.Length != count * width) throw new InvalidDataException($"{name} has LENGTH {s.Length}, COUNT * ELEM_WIDTH is {count * width}");
+        if (s.Length != (count * width) + padding) throw new InvalidDataException(padding == 0 ? $"{name} has LENGTH {s.Length}, COUNT * ELEM_WIDTH is {count * width}" : $"{name} has LENGTH {s.Length}, COUNT * ELEM_WIDTH is {count * width} and its {padding} bytes of padding end the payload: {(count * width) + padding}");
+    }
+
+    /// <summary>The bytes of padding that end a section of 5-byte entries are zero (ADR-005 section 6.1; the load of the last entry reads them, and they are in the payload, so a CRC covers them): O(1).</summary>
+    private static void CheckPadding(byte* p, SesaSection s, string name, int padding)
+    {
+        if (padding == 0) return;
+        if (new ReadOnlySpan<byte>(p + s.Offset + s.Length - padding, padding).IndexOfAnyExcept((byte)0) >= 0) throw new InvalidDataException($"the {padding} bytes of padding at the end of {name} are not zero: the file is damaged");
+    }
+
+    /// <summary>
+    /// The version word and the features of the container agree (ADR-005 section 6): a container that uses a feature that a reader of 1.0 cannot read (<see cref="SesaFormat.FeatureOf11"/>: 5-byte positions, LCP codec 4) does not say 1.0, and a container
+    /// that says exactly 1.1 uses a feature of 1.1 (those two, or a section that 1.1 defines); a later minor is opened as the major version says (a reader of the major version ignores what it does not know), so it is not asked for a feature. A container
+    /// that has a section of 1.1 and says 1.0 is read as a reader of 1.0 reads it (the section is ignored).
+    /// </summary>
+    private static void CheckVersionWord(int major, int minor, int posWidth, int lcpCodec, IReadOnlyList<SesaSection> sections)
+    {
+        string? feature = SesaFormat.FeatureOf11(posWidth, lcpCodec);
+        if (feature is not null && minor == SesaFormat.VersionMinor) throw new InvalidDataException($"the header says version {major}.{minor} but the container uses a feature of version 1.1 ({feature}): the file is damaged");
+        if (feature is null && minor == SesaFormat.VersionMinor11 && !SesaFormat.HasSectionOf11(sections)) throw new InvalidDataException($"the header says version {major}.{minor} but the container uses no feature of version 1.1 (4-byte positions, LCP codec 1 to 3, no section of kind {SesaFormat.KindDocMap} or {SesaFormat.KindChildEsc}): a container that needs nothing of 1.1 carries version 1.0");
     }
 
     private static SesaSection Entry(byte* e, int index, long fileLength)

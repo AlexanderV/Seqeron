@@ -310,9 +310,11 @@ public class SesaWidth5HeaderTests
         byte[] image = Image5("mississippi", rmq: true);
         OracleSection rmq = SesaOracle.FromBytes(image).Get(SesaFormat.KindRmq);
         Assert.That((rmq.ElemWidth, rmq.Length), Is.EqualTo((5, (5 * rmq.Count) + 3)));
-        byte[] noPadding = (byte[])image.Clone();
+        byte[] noPadding = image[..^3]; // the RMQ section is the last of the file: a file that ends 3 bytes earlier, FILE_SIZE and the entry made to say so
+        BinaryPrimitives.WriteInt64LittleEndian(noPadding.AsSpan(32), noPadding.Length);
         Patch(noPadding, (i, o) => SetEntry(i, o, SesaFormat.KindRmq, FieldLength, 5 * rmq.Count, 8));
-        Assert.That(Refusal<InvalidDataException>(noPadding, EsaValidationLevel.Sections), Does.Contain("RMQ"));
+        SesaTestFile.Reseal(noPadding);
+        Assert.That(Refusal<InvalidDataException>(noPadding, EsaValidationLevel.Sections), Does.Contain("RMQ").And.Contain("LENGTH"));
         for (int j = 0; j < 3; j++)
         {
             byte[] dirty = (byte[])image.Clone();

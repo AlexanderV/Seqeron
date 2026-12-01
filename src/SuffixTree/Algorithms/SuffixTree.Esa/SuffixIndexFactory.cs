@@ -47,7 +47,7 @@ public static class SuffixIndexFactory
         return KindOf(path) switch
         {
             FileKind.Sesa => EsaSuffixTree.FromFile(External.SesaFile.Open(path, options ?? new EsaOpenOptions()), allowBeyond32: true),
-            FileKind.V6 => throw new NotSupportedException("the file is a v6 persistent suffix tree, which has a 32-bit surface only: SuffixIndexFactory.Open opens it as ISuffixTree"),
+            FileKind.V6 => throw new NotSupportedException($"the file is a v6 persistent suffix tree, which has a 32-bit surface only (its text has at most {IndexLimits.Quote(nameof(IndexLimits.MaxUkkonenText), IndexLimits.MaxUkkonenText)} symbols): SuffixIndexFactory.Open opens it as ISuffixTree"),
             _ => throw new InvalidDataException("unknown suffix index kind"),
         };
     }

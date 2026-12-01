@@ -97,6 +97,8 @@ internal static class HandoffQueryRun
         long textLength;
         using (SesaFile header = SesaFile.Open(options.Container, new EsaOpenOptions()))
         {
+            // the search of the oracle reads the suffix array of the file as 4-byte entries: a container of POS_WIDTH 5 (format 1.1) is for the engine's own queries, not for this check
+            if (header.Header.PosWidth != 4) throw new NotSupportedException($"the query check reads containers of POS_WIDTH 4 (format 1.0); '{options.Container}' has POS_WIDTH {header.Header.PosWidth}");
             textLength = header.Header.TextLength;
             saOffset = header.Parsed.Sa.Offset;
         }
