@@ -1,1 +1,29 @@
-﻿# The public surface that S2 added to the head of S2.5 (everything that is in the assemblies and not in public_api_s1_head.txt). Written by PublicApiSnapshotTests (ESA_UPDATE_API_SNAPSHOT=1); a new line is an addition made on purpose.
+# The public surface that S2 added to the head of S2.5 (everything that is in the assemblies and not in public_api_s1_head.txt). Written by PublicApiSnapshotTests (ESA_UPDATE_API_SNAPSHOT=1); a new line is an addition made on purpose.
+[SuffixTree.Core] I SuffixTree.Indexing.ISuffixIndexSearch : SuffixTree.Indexing.ISuffixIndex
+[SuffixTree.Core] M SuffixTree.Indexing.ISuffixIndexSearch.EnumerateOccurrences(System.String pattern) : System.Collections.Generic.IEnumerable`1[System.Int64] abstract
+[SuffixTree.Core] M SuffixTree.Indexing.ISuffixIndexSearch.Locate(System.ReadOnlySpan`1[System.Char] pattern, System.Int64 skip, System.Span`1[System.Int64] positions) : System.Int32 abstract
+[SuffixTree.Core] M SuffixTree.Indexing.ISuffixIndexSearch.LongCount(System.ReadOnlySpan`1[System.Char] pattern) : System.Int64 abstract
+[SuffixTree.Core] M SuffixTree.Indexing.ISuffixIndexSearch.TryFind(System.ReadOnlySpan`1[System.Char] pattern, out SuffixTree.Indexing.IndexLocus locus) : System.Boolean abstract
+[SuffixTree.Core] T SuffixTree.Indexing.ISuffixIndexSearch : interface
+[SuffixTree.Esa] F SuffixTree.Esa.IndexLimits.MaxContainer4 : System.Int64 = 4294967292 const
+[SuffixTree.Esa] F SuffixTree.Esa.IndexLimits.MaxContainer5 : System.Int64 = 1099511627772 const
+[SuffixTree.Esa] F SuffixTree.Esa.IndexLimits.MaxFacadeText : System.Int64 = 2147483590 const
+[SuffixTree.Esa] F SuffixTree.Esa.IndexLimits.MaxInMemoryText : System.Int64 = 2147483590 const
+[SuffixTree.Esa] F SuffixTree.Esa.IndexLimits.MaxString : System.Int64 = 1073741791 const
+[SuffixTree.Esa] F SuffixTree.Esa.IndexLimits.MaxStructureLevel : System.Int64 = 2147483645 const
+[SuffixTree.Esa] F SuffixTree.Esa.IndexLimits.MaxUkkonenText : System.Int64 = 1073741823 const
+[SuffixTree.Esa] F SuffixTree.Esa.IndexLimits.PackHeapLimit : System.Int64 = 268435456 const
+[SuffixTree.Esa] I SuffixTree.Esa.EsaSuffixTree : SuffixTree.Indexing.ISuffixIndexSearch
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.EnumerateOccurrences(System.String pattern) : System.Collections.Generic.IEnumerable`1[System.Int64]
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.Locate(System.ReadOnlySpan`1[System.Char] pattern, System.Int64 skip, System.Span`1[System.Int64] positions) : System.Int32
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.LongCount(System.ReadOnlySpan`1[System.Char] pattern) : System.Int64
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.TryFind(System.ReadOnlySpan`1[System.Char] pattern, out SuffixTree.Indexing.IndexLocus locus) : System.Boolean
+[SuffixTree.Esa] M SuffixTree.Esa.IndexLimit.ToString() : System.String virtual
+[SuffixTree.Esa] M SuffixTree.Esa.SuffixIndexFactory.OpenIndex(System.String path, SuffixTree.Esa.EsaOpenOptions options = null) : SuffixTree.Esa.EsaSuffixTree static
+[SuffixTree.Esa] P SuffixTree.Esa.IndexLimit.AppliesTo : System.String { get }
+[SuffixTree.Esa] P SuffixTree.Esa.IndexLimit.Name : System.String { get }
+[SuffixTree.Esa] P SuffixTree.Esa.IndexLimit.Refusal : System.String { get }
+[SuffixTree.Esa] P SuffixTree.Esa.IndexLimit.Value : System.Int64 { get }
+[SuffixTree.Esa] P SuffixTree.Esa.IndexLimits.Table : System.Collections.Generic.IReadOnlyList`1[SuffixTree.Esa.IndexLimit] { get } static
+[SuffixTree.Esa] T SuffixTree.Esa.IndexLimit : class sealed
+[SuffixTree.Esa] T SuffixTree.Esa.IndexLimits : class static

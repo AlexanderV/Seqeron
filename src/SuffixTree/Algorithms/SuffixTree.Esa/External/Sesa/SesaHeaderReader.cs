@@ -44,7 +44,6 @@ internal sealed record SesaParsed(
 /// </summary>
 internal static unsafe class SesaHeaderReader
 {
-    private const long MaxTextLength = uint.MaxValue - 3L;
     private const long MaxBuildInfoBytes = 1 << 20;
 
     /// <summary>
@@ -95,7 +94,7 @@ internal static unsafe class SesaHeaderReader
         if (fileSize != length) throw new InvalidDataException($"FILE_SIZE is {fileSize} but the file has {length} bytes");
         if (posWidth == 8) throw new NotSupportedException("POS_WIDTH 8 (64-bit positions) is not supported by this reader");
         if (posWidth != 4) throw new InvalidDataException($"POS_WIDTH is {posWidth}: 4 or 8");
-        if (n < 0 || n > MaxTextLength) throw new InvalidDataException($"TEXT_LEN is {n}: a text of at most {MaxTextLength} symbols fits 4-byte positions");
+        if (n < 0 || n > IndexLimits.MaxContainer4) throw new InvalidDataException($"TEXT_LEN is {n}: a text of at most {IndexLimits.MaxContainer4} symbols fits 4-byte positions ({IndexLimits.Quote(nameof(IndexLimits.MaxContainer4), IndexLimits.MaxContainer4)})");
         if ((buildFlags & SesaFormat.BuildFlagSentinelSa) == 0) throw new NotSupportedException("BUILD_FLAGS says the suffix array has no sentinel entry; this reader needs SA[0] = n");
         if (sigma < 0 || sigma > (n == 0 ? 0 : Math.Min(n, 65536))) throw new InvalidDataException($"SIGMA is {sigma} for a text of {n} symbols");
         CheckStatistics(n, nodeCount, lrsDepth, lrsRank);

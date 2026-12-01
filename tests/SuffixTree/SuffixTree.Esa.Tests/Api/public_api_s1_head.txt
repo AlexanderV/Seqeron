@@ -1,4 +1,4 @@
-﻿# The public surface of SuffixTree.Core, SuffixTree, SuffixTree.Persistent and SuffixTree.Esa at the head of S2.5 (cc5b3300), before work package S2.6. Frozen: written once by PublicApiSnapshotTests.
+# The public surface of SuffixTree.Core, SuffixTree, SuffixTree.Persistent and SuffixTree.Esa at the head of S2.5 (cc5b3300), before work package S2.6. Frozen: written once by PublicApiSnapshotTests.
 [SuffixTree.Core] C SuffixTree.Indexing.IndexLocus(System.Int64 lo, System.Int64 hi, System.Int64 length, System.Int64 aux)
 [SuffixTree.Core] C SuffixTree.StringTextSource(System.String value)
 [SuffixTree.Core] C SuffixTree.SuffixTreeAlgorithms.DistinctSubstringCounter(System.Int32 n, System.Int32 m)

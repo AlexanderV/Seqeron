@@ -4,13 +4,33 @@ using System.Globalization;
 namespace SuffixTree.Esa;
 
 /// <summary>
-/// One row of <see cref="IndexLimits.Table"/>: a size limit of the suffix index, its value in symbols, what it limits and how a text above it is refused.
+/// One row of <see cref="IndexLimits.Table"/>: a size limit of the suffix index, its value in symbols, what it limits and how a text above it is refused. Rows are made by <see cref="IndexLimits"/> only.
 /// </summary>
-/// <param name="Name">The name of the constant of <see cref="IndexLimits"/>; a refusal quotes it as <c>Name = value</c>.</param>
-/// <param name="Value">The largest text, in symbols, that the limit allows.</param>
-/// <param name="AppliesTo">What the limit applies to.</param>
-/// <param name="Refusal">What a text above the limit gets: the exception and the entry point.</param>
-public sealed record IndexLimit(string Name, long Value, string AppliesTo, string Refusal);
+public sealed class IndexLimit
+{
+    internal IndexLimit(string name, long value, string appliesTo, string refusal)
+    {
+        Name = name;
+        Value = value;
+        AppliesTo = appliesTo;
+        Refusal = refusal;
+    }
+
+    /// <summary>The name of the constant of <see cref="IndexLimits"/>; a refusal quotes it as <c>Name = value</c>.</summary>
+    public string Name { get; }
+
+    /// <summary>The largest text, in symbols, that the limit allows.</summary>
+    public long Value { get; }
+
+    /// <summary>What the limit applies to (markdown).</summary>
+    public string AppliesTo { get; }
+
+    /// <summary>What a text above the limit gets: the exception and the entry point (markdown).</summary>
+    public string Refusal { get; }
+
+    /// <inheritdoc />
+    public override string ToString() => IndexLimits.Quote(Name, Value);
+}
 
 /// <summary>
 /// The one table of the size limits of the suffix index (work package S2.6, review row R10 of the review of S1: "five different maximum lengths for one library with no table"). Every number is a constant here, named and documented, and every
@@ -86,6 +106,14 @@ public static class IndexLimits
         new(nameof(MaxContainer4), MaxContainer4, "a container with 4-byte positions: what the builder writes and `SuffixIndexFactory.OpenIndex` opens", "`InvalidDataException` at the header reader; `NotSupportedException` at the builder"),
         new(nameof(MaxContainer5), MaxContainer5, "a container with 5-byte positions (format 1.1): **format only** until S2.7", "`InvalidDataException` (`POS_WIDTH` 5) until S2.7"),
     ]);
+
+    /// <summary>Refuses a string of <paramref name="length"/> symbols that is longer than <see cref="MaxString"/> (the guard of a string that is made from a text of a container; it allocates nothing).</summary>
+    /// <exception cref="NotSupportedException">The length is above <see cref="MaxString"/>.</exception>
+    internal static void RequireStringLength(long length)
+    {
+        if (length > MaxString)
+            throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture, $"a string of {length} symbols is longer than a string can be ({Quote(nameof(MaxString), MaxString)}); read the text in blocks (IIndexText.CopyTo)"));
+    }
 
     /// <summary><c>Name = value</c> of a limit (the form in which every refusal quotes the table; the value without separators).</summary>
     internal static string Quote(string name, long value) => string.Create(CultureInfo.InvariantCulture, $"{name} = {value}");

@@ -36,7 +36,7 @@ public class PublicApiSnapshotTests
     private static void EnsureFrozenFile(IReadOnlyList<string> current)
     {
         if (!Updating || File.Exists(FrozenPath)) return;
-        File.WriteAllLines(FrozenPath, ["# The public surface of SuffixTree.Core, SuffixTree, SuffixTree.Persistent and SuffixTree.Esa at the head of S2.5 (cc5b3300), before work package S2.6. Frozen: written once by PublicApiSnapshotTests."], System.Text.Encoding.UTF8);
+        File.WriteAllLines(FrozenPath, ["# The public surface of SuffixTree.Core, SuffixTree, SuffixTree.Persistent and SuffixTree.Esa at the head of S2.5 (cc5b3300), before work package S2.6. Frozen: written once by PublicApiSnapshotTests."], new System.Text.UTF8Encoding(false));
         File.AppendAllLines(FrozenPath, current);
     }
 
@@ -59,7 +59,7 @@ public class PublicApiSnapshotTests
         EnsureFrozenFile(current);
         var frozen = new HashSet<string>(Read(FrozenPath), StringComparer.Ordinal);
         string[] added = [.. current.Where(l => !frozen.Contains(l))];
-        if (Updating) File.WriteAllLines(AdditionsPath, ["# The public surface that S2 added to the head of S2.5 (everything that is in the assemblies and not in public_api_s1_head.txt). Written by PublicApiSnapshotTests (ESA_UPDATE_API_SNAPSHOT=1); a new line is an addition made on purpose."], System.Text.Encoding.UTF8);
+        if (Updating) File.WriteAllLines(AdditionsPath, ["# The public surface that S2 added to the head of S2.5 (everything that is in the assemblies and not in public_api_s1_head.txt). Written by PublicApiSnapshotTests (ESA_UPDATE_API_SNAPSHOT=1); a new line is an addition made on purpose."], new System.Text.UTF8Encoding(false));
         if (Updating) File.AppendAllLines(AdditionsPath, added);
         string[] listed = Read(AdditionsPath);
         Assert.That(added.Except(listed, StringComparer.Ordinal), Is.Empty, "a public member that is not in public_api_additions.txt: a new member must be added to the list on purpose");

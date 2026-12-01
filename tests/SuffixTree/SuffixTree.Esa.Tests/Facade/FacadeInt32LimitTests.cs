@@ -106,11 +106,14 @@ public class FacadeInt32LimitTests
     // ------------------------------------------------------------ the guard logic of ADR-001 section 8 (container-opened texts), without any allocation
 
     [Test]
-    public void EnsureTextLength_AcceptsUpToIntMaxValueMinusOne_AndRefusesBeyond()
+    public void EnsureTextLength_AcceptsUpToTheLimitOfTheTable_AndRefusesBeyond()
     {
+        // S2.6 (review row R10): the limit of the 32-bit surface is IndexLimits.MaxFacadeText = Array.MaxLength - 1, not int.MaxValue - 1: the 56 sizes between them used to pass the guard and to fail with an OutOfMemoryException at the first array of n numbers
         Assert.DoesNotThrow(() => EsaSuffixTree.EnsureTextLength(0));
         Assert.DoesNotThrow(() => EsaSuffixTree.EnsureTextLength(1));
-        Assert.DoesNotThrow(() => EsaSuffixTree.EnsureTextLength(int.MaxValue - 1L));
+        Assert.DoesNotThrow(() => EsaSuffixTree.EnsureTextLength(IndexLimits.MaxFacadeText));
+        Assert.Throws<NotSupportedException>(() => EsaSuffixTree.EnsureTextLength(IndexLimits.MaxFacadeText + 1));
+        Assert.Throws<NotSupportedException>(() => EsaSuffixTree.EnsureTextLength(int.MaxValue - 1L));
         var ex = Assert.Throws<NotSupportedException>(() => EsaSuffixTree.EnsureTextLength(int.MaxValue))!;
         Assert.That(ex.Message, Does.Contain("2147483647").And.Contain("long"));
         Assert.Throws<NotSupportedException>(() => EsaSuffixTree.EnsureTextLength(int.MaxValue + 1L));

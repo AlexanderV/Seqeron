@@ -232,6 +232,8 @@ public class SearchConformanceTests(SearchEngineFactory factory)
                 Assert.That(index.Locate(pattern, all.Length, buffer), Is.Zero);
                 Assert.That(index.Locate(pattern, long.MaxValue, buffer), Is.Zero, "a skip beyond 2^31 and beyond the count");
                 Assert.That(index.Locate(pattern, 5_000_000_000L, buffer), Is.Zero);
+                Assert.That(index.Locate(pattern, (1L << 32) + 1, buffer), Is.Zero, "a skip that a 32-bit cast would wrap to 1");
+                Assert.That(index.Locate(pattern, (1L << 32), buffer), Is.Zero, "a skip that a 32-bit cast would wrap to 0");
                 Assert.That(index.Locate(pattern, 0, Span<long>.Empty), Is.Zero, "no room, nothing written");
             }
         }
@@ -268,6 +270,28 @@ public class SearchConformanceTests(SearchEngineFactory factory)
                 if (index is not UkkonenIndexAdapter) Assert.That(first, Is.EqualTo(Page(index, pattern, 5)), "engine order: the order of Locate");
             }
         }
+    }
+
+    [Test]
+    public void EnumerateOccurrences_ReadsMoreThanOnePage_AndEveryPositionOnce()
+    {
+        // the sequence reads the positions in pages of a fixed size: 5,000 occurrences are 20 pages and a short one
+        string text = string.Concat(Enumerable.Repeat("abcab", 1000));
+        if (!factory.AcceptsText(text))
+        {
+            Assert.Pass("the engine cannot hold the text");
+            return;
+        }
+        ISuffixIndexSearch index = Build(text);
+        long[] all = [.. index.EnumerateOccurrences("ab")];
+        Assert.That(all, Has.Length.EqualTo(2000));
+        Assert.That(all.Order(), Is.EqualTo(Brute(text, "ab")));
+        Assert.That(all.Distinct().Count(), Is.EqualTo(all.Length));
+        Assert.That(index.EnumerateOccurrences("c").Count(), Is.EqualTo(1000));
+        long[] a = [.. index.EnumerateOccurrences(string.Empty)];
+        Assert.That(a.Order(), Is.EqualTo(Enumerable.Range(0, text.Length).Select(i => (long)i)), "the empty pattern: every position, across pages");
+        Assert.That(Page(index, "ab", 64).Order(), Is.EqualTo(Brute(text, "ab")), "Locate pages of 64 over 2,000 positions");
+        if (!factory.Oracle) Assert.That(a, Is.EqualTo(Page(index, string.Empty, 97)), "the order of the sequence is the order of Locate");
     }
 
     [Test]
@@ -365,7 +389,19 @@ public class SearchConformanceTests(SearchEngineFactory factory)
         using IEnumerator<long> steps = index.EnumerateOccurrences("aa").GetEnumerator();
         Assert.That(steps.MoveNext(), Is.True);
         disposable.Dispose();
-        Assert.That(() => { while (steps.MoveNext()) { } }, Throws.TypeOf<ObjectDisposedException>().Or.Null, "the steps of a lazy sequence of a disposed tree end in the disposal error (the mapping may be gone), not in a read of it");
+        bool overAContainer = factory.Name.Contains("file", StringComparison.Ordinal) || factory.Name.Contains("open-index", StringComparison.Ordinal);
+        if (overAContainer)
+        {
+            // every step of the sequence of a tree over a container is a call of the tree: after the disposal it refuses, it does not read an unmapped file
+            Assert.That(() => { while (steps.MoveNext()) { } }, Throws.TypeOf<ObjectDisposedException>());
+        }
+        else
+        {
+            // an in-memory tree releases nothing at Dispose (the arrays are managed memory): the sequence that was started is valid to its end
+            long steps2 = 1;
+            while (steps.MoveNext()) steps2++;
+            Assert.That(steps2, Is.EqualTo(2999));
+        }
     }
 
     [Test]

@@ -17,9 +17,9 @@ namespace SuffixTree.Esa;
 /// </summary>
 internal sealed partial class EsaSuffixIndex : ISuffixTreeNavigation, ISuffixArrayAccess
 {
+    private static readonly string PackHeapLimitText = IndexLimits.PackHeapLimit.ToString(System.Globalization.CultureInfo.InvariantCulture);
     private const string PackCost = "builds the LCP pyramid on first use (O(n), 0.13 B/char, none when the container has the RMQ section) and, for an index in memory or a container without PSI, ISA (4 B/char); about 0.1 s at 10 Mbp";
-    private const string ExtendLeftCost = "O(width of the locus interval): reads SA, the text and ISA over the interval, then one range minimum; needs ISA (4 B/char), so for a container it is available up to " + PackHeapLimitText + " symbols; " + PackCost;
-    private const string PackHeapLimitText = "268435456";
+    private static readonly string ExtendLeftCost = "O(width of the locus interval): reads SA, the text and ISA over the interval, then one range minimum; needs ISA (4 B/char), so for a container it is available up to " + PackHeapLimitText + " symbols; " + PackCost;
 
     private readonly EsaIndex _index;
     private readonly long _n;
@@ -85,8 +85,8 @@ internal sealed partial class EsaSuffixIndex : ISuffixTreeNavigation, ISuffixArr
     /// <summary>The suffix link needs ISA only when there is no PSI section to read the endpoints from.</summary>
     private bool LinkNeedsIsa => NeedsIsa && _index.NavigationSections().Psi is null;
 
-    private const string IsaUnsupportedNote = "needs the inverse suffix array: a container of more than PackHeapLimit = " + PackHeapLimitText + " symbols has no ISA section (this version of the format writes none) and the heap holds ISA only below the limit; use Lcp, Lca, Parent and the suffix link, which need only PSI and the RMQ section";
-    private const string SuffixLinkUnsupportedNote = "needs the PSI section (the builder writes it by default) or the inverse suffix array, which the heap holds only for a text of at most PackHeapLimit = " + PackHeapLimitText + " symbols; this container has no PSI";
+    private static readonly string IsaUnsupportedNote = "needs the inverse suffix array: a container of more than PackHeapLimit = " + PackHeapLimitText + " symbols has no ISA section (this version of the format writes none) and the heap holds ISA only below the limit; use Lcp, Lca, Parent and the suffix link, which need only PSI and the RMQ section";
+    private static readonly string SuffixLinkUnsupportedNote = "needs the PSI section (the builder writes it by default) or the inverse suffix array, which the heap holds only for a text of at most PackHeapLimit = " + PackHeapLimitText + " symbols; this container has no PSI";
 
     /// <inheritdoc />
     public long Count(in IndexLocus locus)

@@ -23,7 +23,7 @@ for texts that do not fit the heap (build the container offline), and for code t
 | count of 20-mers, 1 thread | 589,810 /s | 388,371 /s | 647,176 /s [611,792-824,474] | 1.00-1.03 of the in-memory tree on DNA, 4 threads (0.93 on a 20-letter text) |
 | locate of 1,000 8-mers | 49,653 patterns/s | 39,943 patterns/s | 990,228 patterns/s [876,565-1,627,933] (`FindAllOccurrences`); 2,173,239 /s with the lazy `Locate` | as in memory |
 | alphabet | UTF-16 | UTF-16 (ASCII stored in 1 B) | UTF-16 | **bytes only (0-255)** |
-| longest text | 1,073,741,823 | 1,073,741,823 | 1,073,741,823 (a `string` cannot be longer) | 2,147,483,646 (a 32-bit surface; 64 bits is stage S2) |
+| longest text | 1,073,741,823 | 1,073,741,823 | 1,073,741,823 (a `string` cannot be longer) | 2,147,483,590 through `Open` (the 32-bit `ISuffixTree` surface); 4,294,967,292 through `OpenIndex` (the long surface, 4-byte positions; 5-byte positions are stage S2.7). See the table of limits |
 
 Sources: the Ukkonen and v6 columns are `docs/refactoring/suffix-tree-upgrade/BENCHMARK.md` section 1 (2026-11-03); the ESA columns are the gate tables of ADR-004 section 5a "1b.9" (A1, A2, A3, A4, A6, C),
 rows `analysis/bench/results_1b9_rows.tsv` (lines 9, 12, 22, 44, 202, 205, 206) and `results_1b9_chain.txt`; five fresh processes per row, median [min-max], 4 vCPU Intel Xeon under KVM, 15 GB. The machine
@@ -37,6 +37,7 @@ has two timing states (1.2-1.4x between groups of fresh processes), so read a ra
 |---|---|
 | **`ISuffixTree` unchanged** | `Contains`, `FindAllOccurrences`, `CountOccurrences`, `LongestRepeatedSubstring`, distinct substrings, longest common substring, exact-match anchors, maximal exact / unique matches, maximal repeated pairs, `Traverse`, `PrintTree`; identical answers to the Ukkonen tree (a differential fuzz of 111,227 cases in 10 minutes, 0 failures). |
 | **Long navigation surface** | `IndexLocus` (a suffix-array interval and a depth), `TryExtendRight` / `TryExtendLeft`, lazy paged `Locate`, `TryParent`, `TryChild`, `GetChildren`, `TrySuffixLink`, `EdgeSymbol`, `SuffixAt`, `RankOf`, `LcpAt`, `Lcp`, `Lca`. `Support(IndexOperation)` says which operations are native and which build something first. |
+| **Long search surface** | `ISuffixIndexSearch`: `LongCount`, `TryFind`, paged `Locate` and the lazy `EnumerateOccurrences` of a pattern at 64 bits; `SuffixIndexFactory.OpenIndex` opens a container of any size the reader holds, above 2^31 symbols too. The `int` API (`ISuffixTree`) is unchanged. |
 | **Container (SESA)** | One file, memory-mapped read-only, read in place; CRC-32C per section; three validation levels; `Checked` / `Trusted` access; deterministic bytes. |
 | **Concurrent readers** | Any number of threads over one tree; `Dispose` while calls are in flight is safe (section "Threads and disposal"). |
 | **Managed code only** | `SuffixTree.Esa` has no native binaries and no P/Invoke of its own. (The v6 loader that `SuffixIndexFactory.Open` can dispatch to, in the referenced `SuffixTree.Persistent`, has advisory `posix_madvise` / `PrefetchVirtualMemory` imports that a SESA file never reaches.) `IsAotCompatible` and `IsTrimmable` are set; a console program that builds an in-memory tree, opens a container at the `Structure` level, walks to a parent and calls the dispatcher published with `PublishAot` (linux-x64) without a trim or AOT warning and ran correctly (speed not measured). |
@@ -109,6 +110,19 @@ ISuffixTree any = SuffixIndexFactory.Open("genome.sesa");                  // a 
 ```
 
 `SuffixIndexFactory.Open` returns `ISuffixTree`, which is not `IDisposable`: cast to dispose it. A v6 file ignores the options.
+
+### A container of any size: the long API
+
+```csharp
+using EsaSuffixTree big = SuffixIndexFactory.OpenIndex("genome.sesa");   // any container the reader holds, above 2^31 symbols too (Open refuses it above IndexLimits.MaxFacadeText)
+long count = big.LongCount("GATTACA");                                    // a 64-bit count; the empty pattern counts the text length
+Span<long> page = stackalloc long[16];
+int got = big.Locate("GATTACA", skip: 0, page);                           // up to 16 positions in suffix-array order; add got to skip for the next page, a skip above 2^31 is fine
+long[] firstThree = big.EnumerateOccurrences("GATTACA").Take(3).ToArray(); // lazy: the list of a pattern with 3 x 10^9 occurrences is never built
+bool found = big.TryFind("GATTACA", out IndexLocus locus);                // the locus of the pattern: walk on with TryExtendRight, TryChild, TrySuffixLink
+```
+
+The 32-bit members of a tree that `OpenIndex` returned for a text above `IndexLimits.MaxFacadeText` answer when the answer is a 32-bit number (`CountOccurrences("GATTACA")`, `Contains`, `Text[i]`) and throw `NotSupportedException` that names the 64-bit member when it is not (`NodeCount`, `FindAllOccurrences` of a frequent pattern, `LongestRepeatedSubstring` of a repeat that no string holds).
 
 **The levels** (`EsaValidationLevel`, each includes the cheaper ones):
 
@@ -203,6 +217,25 @@ Not measured: arm64, Windows, macOS, a text above 10^8 symbols in memory, the co
 
 ## Limits and guarantees
 
+### The table of size limits
+
+One table of the sizes (review row R10: the library had five different maxima and no table). It is **generated from `IndexLimits.Table`** and a test (`IndexLimitsTests`) fails when this text and the table differ, or when a size of this README is not in the table; every refusal of a text that is too long quotes its constant (`Name = value`). The limits differ because the surfaces differ: a surface of 32-bit counters stops where its counters stop.
+
+<!-- INDEX-LIMITS-TABLE:BEGIN (generated from SuffixTree.Esa.IndexLimits.Table by IndexLimitsTests; ESA_UPDATE_README=1 regenerates it; do not edit between the markers) -->
+| constant | symbols | applies to | a text above it is refused with |
+|---|---:|---|---|
+| `IndexLimits.PackHeapLimit` | 268,435,456 | the inverse suffix array of a container on the heap: `RankOf`, `ExtendLeft`, and the suffix link of a container without PSI | `IndexSupport.Unsupported`; `NotSupportedException` at the member |
+| `IndexLimits.MaxString` | 1,073,741,791 | a string that a member of a tree over a container returns (`LongestRepeatedSubstring`, `GetAllSuffixes`, `Text.Substring`, `Text.ToString`) | `NotSupportedException` at the member |
+| `IndexLimits.MaxUkkonenText` | 1,073,741,823 | the Ukkonen tree, the v6 persistent tree and `EsaSuffixTreeFactory.Create(ITextSource)` (the node count 2n + 1 is an `int`) | `ArgumentException` at the factory |
+| `IndexLimits.MaxInMemoryText` | 2,147,483,590 | the in-memory ESA (its suffix array of n + 1 entries is one array: `Array.MaxLength - 1`) | `NotSupportedException` at the builder |
+| `IndexLimits.MaxFacadeText` | 2,147,483,590 | the 32-bit `ISuffixTree` surface over a container: `SuffixIndexFactory.Open`, `EsaSuffixTreeFactory.Open` | `NotSupportedException` that names `OpenIndex` |
+| `IndexLimits.MaxStructureLevel` | 2,147,483,645 | the `Structure` validation level (its pass is 32-bit until S2.8) | `NotSupportedException` at `Open` |
+| `IndexLimits.MaxContainer4` | 4,294,967,292 | a container with 4-byte positions: what the builder writes and `SuffixIndexFactory.OpenIndex` opens | `InvalidDataException` at the header reader; `NotSupportedException` at the builder |
+| `IndexLimits.MaxContainer5` | 1,099,511,627,772 | a container with 5-byte positions (format 1.1): **format only** until S2.7 | `InvalidDataException` (`POS_WIDTH` 5) until S2.7 |
+<!-- INDEX-LIMITS-TABLE:END -->
+
+### What the code promises
+
 What the code promises, what it does not, and where each statement is pinned. "ADR" is `docs/refactoring/suffix-tree-upgrade/adr/ADR-004-external-memory-construction.md` section 5a unless named.
 
 | # | limit or guarantee | why | pinned by |
@@ -211,7 +244,7 @@ What the code promises, what it does not, and where each statement is pinned. "A
 | 2 | **`Checked` never reads outside a section**: a damaged body is an `InvalidDataException`, at every validation level. It can still return a wrong answer when the damage is in range (a swapped suffix-array entry): only `Structure` catches that. | every value read from the file that is used as an index is validated first | `SesaReaderCorruptionTests`, the corruption lane of the harness (105,044 cases), ADR "1b.7f" |
 | 3 | **What each level detects** is in the table above. `Structure` is a check for accidental damage: a container that is consistent in every check cannot be told from a valid one. | the checks compare the arrays with each other | `SesaVerifier` documentation, ADR "1b.7f" threat model |
 | 4 | **A file that is truncated, replaced in place or deleted and rewritten while it is mapped can fault the process** (a bus error, `AccessViolationException`), in either mode. Replace a container by renaming a new file over it, never by writing into it. | a memory mapping reads the file system's pages; a bound check cannot see the file shrink | ADR "1b.7f" limit (d) |
-| 5 | **Longest text: 2,147,483,646 symbols** through `EsaSuffixTree` (a 32-bit surface; `NotSupportedException` above it naming the long API). The `Structure` level takes at most 2,147,483,645. `NodeCount` is an `int` and throws `NotSupportedException` when a tree has more nodes. The builder itself accepts up to 4,294,967,292 symbols, but no reader opens a container above 2,147,483,646. `ISuffixTree` positions are `int`; the 64-bit stage is S2. | positions and ranks are 32-bit in the arrays | `EsaSuffixTree.MaxTextLength`, `SesaHeaderReader`, ADR "1b.9f" |
+| 5 | **Longest text: see the table of size limits.** The 32-bit surface (`SuffixIndexFactory.Open`, `EsaSuffixTreeFactory.Open`, `ISuffixTree`) takes a container of at most 2,147,483,590 symbols (`IndexLimits.MaxFacadeText`: its members build arrays of n numbers) and refuses a longer one with `NotSupportedException` that quotes the table and names `OpenIndex` (until S2.6 the 32-bit entries let the 56 sizes above the limit that an `int` still counts pass, and failed with an `OutOfMemoryException` at the first call that built an array). `SuffixIndexFactory.OpenIndex` opens a container of at most 4,294,967,292 symbols (`IndexLimits.MaxContainer4`: 4-byte positions) and answers the long members (`ISuffixIndex`, `ISuffixIndexSearch`) at 64 bits; its 32-bit members answer what fits an `int` and throw `NotSupportedException` by name for the rest (`NodeCount` is an `int`: it throws when a tree has more nodes). The `Structure` level takes at most 2,147,483,645 symbols until S2.8. The builder itself accepts up to 4,294,967,292 symbols. | positions and ranks are 32-bit in the arrays of the 32-bit surface and 4-byte in the container; 5-byte positions are S2.7 | `IndexLimits`, `IndexLimitsTests`, `OpenIndexLargeTests`, `EsaSuffixTree.EnsureTextLength`, `SesaHeaderReader` |
 | 6 | **Containers hold byte texts only** (code units below 256, at most 256 distinct). A container whose ALPHABET has a letter above 255 is refused as damaged; there is no encoding option in the build commands, so a UTF-8 or UTF-16 text is indexed as its bytes. A query with a code unit above 255 finds nothing in a container (count 0, `Contains` false, `TryExtendRight` false). The in-memory tree and the old v6 format keep UTF-16. | the packed text stores b <= 8 bits per symbol | `SesaHeaderReader` ("the packed text holds code units below 256 only"), ADR-003 amendment of 2026-11-18 |
 | 7 | **A locus is checked in O(1) and not exactly.** A tuple that cannot be a locus of this text (out of range, depth not matching its interval) is an `ArgumentException`; a locus of another text of the same size, or a hand-made one that has the shape of a locus, is accepted and gives a wrong answer. Pass loci only to the tree that produced them. | the contract leaves interpretation to the engine and an exact check costs a table walk | `EsaSuffixIndex.CheckLocus` and `Resolve`; demonstrated in `analysis/review/1b10_review.md` |
 | 8 | **`Dispose` of an in-memory tree releases nothing at once.** It raises the flag (every later call throws `ObjectDisposedException`); the arrays and, once built, the pinned navigation pack are freed when the tree is unreachable and its finalizers have run. Only a tree over a container frees its mapping at `Dispose` (when the last call has left). | the arrays are managed memory that a call in flight reads without a lock | `EsaSuffixTree.Dispose` documentation; `FacadeLifetimeTests` |
@@ -227,11 +260,12 @@ What the code promises, what it does not, and where each statement is pinned. "A
 | 18 | **Memory is 10 B/char in memory plus the caller's string; the navigation pack adds 4.13 B/char** the first time a suffix-link operation runs (`Parent`, `SuffixLink`, `ExtendLeft`, `RankOf`, `Lcp`, `Lca`, anchors, MEM, MUM, longest common substring). A repetitive text costs more (`rep_10m` 11.00, `a^n` 13.00 B/char in memory, 17.1 with the pack). `Support(IndexOperation)` reports `Degraded` until the pack exists. | the pack is built on first use | `EsaSuffixIndex` documentation, ADR-001 section 6 |
 | 19 | **Result order.** `FindAllOccurrences` and `Locate` return positions in suffix-array order, not ascending; the representative of `LongestRepeatedSubstring` on a tie is the lexicographically smallest, and the text position reported for a longest common substring or an anchor is the first occurrence the navigator offers (another valid one than the Ukkonen tree's, for example). | the suffix array is the order | `ISuffixTreeSearch` remarks; differential tests compare these members as sets or by property |
 | 20 | **The `Structure` open can write a scratch file**: when the lcp-interval stack of the structure pass gets deeper than 4 Mi entries (a text like `a^n` of more than 4 million symbols) it spills to `esa-verify-*.stack` in the system temporary directory, and removes it at the end. | the stack must not grow with the depth | `SesaVerifierTuning`, `SesaVerifier` |
-| 21 | **Caller errors on a container-backed `Text` are reported as damage.** `file.Text[file.Text.Length]`, `Text.Substring` and `Text.Slice` with an out-of-range argument throw `InvalidDataException("... the file is damaged")` where the in-memory tree throws `IndexOutOfRangeException` / `ArgumentOutOfRangeException`. | the packed-text view uses one check for both | `analysis/review/1b10_review.md` (R06) |
+| 21 | **Caller errors on a container-backed `Text` are the caller's errors** (review row R06, closed). `file.Text[file.Text.Length]` is `IndexOutOfRangeException`, `Text.Substring` / `Text.Slice` with an out-of-range argument are `ArgumentOutOfRangeException`, and the long `Text.SymbolAt` / `CopyTo` are `ArgumentOutOfRangeException`, as for the in-memory tree; `InvalidDataException` is kept for a position that comes from the file (a damaged suffix array or table). | the text views check the caller's arguments first and the file after | `TextViewTests` (S2.3), `FacadeTextCallerErrorsTests` (S2.6: the tree through both entries, both access modes, two levels) |
 
 ---
 
 Samples compiled and run on commit 04620cd5 (the head of branch `claude/stoic-maxwell-0olr2z` when the samples were run; `src/` and `apps/` are those of `12495c3e`), .NET 10.0.403, x86-64 Linux: the six `csharp` blocks of this file were extracted and run verbatim, in order, against containers built with the Bench command.
+The sample "A container of any size: the long API" was added by work package S2.6 and its calls were run, over a container of 12 symbols instead of `genome.sesa`, by `OpenIndexTests.TheReadmeSampleOfTheLongApi_RunsAsWritten`.
 The second sample (the walk) was changed by work package 1b.12 (its loop advances one variable) and compiled and run again on commit `08c904cd`, same runtime and machine: its comments (count 2, `GetChildren` 6 children of the root, edge symbol `a`, `abra` explicit, the link of `abra` with count 2) are what it prints.
 Tests: `tests/SuffixTree/SuffixTree.Esa.Tests` (default set 5,051 passed + 37 skipped in 13 min 35 s, Release; categories Exhaustive, Fuzz, Vectors and the checked build `-p:EsaBounds=true` are run by hand, see `docs/refactoring/suffix-tree-upgrade/PROGRESS-S1.md`).
 Design and evidence: `docs/refactoring/suffix-tree-upgrade/` (`PLAN.md`, `BENCHMARK.md`, `adr/ADR-001` to `ADR-004`).

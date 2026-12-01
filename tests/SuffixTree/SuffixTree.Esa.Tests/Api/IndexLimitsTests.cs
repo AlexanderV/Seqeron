@@ -114,6 +114,16 @@ public class IndexLimitsTests
     }
 
     [Test]
+    public void TheSurfacePredicate_IsTheLimitOfTheTable_AtTheLimitAndOneAbove()
+    {
+        Assert.That(EsaSuffixTree.IsBeyond32Surface(0), Is.False);
+        Assert.That(EsaSuffixTree.IsBeyond32Surface(IndexLimits.MaxFacadeText - 1), Is.False);
+        Assert.That(EsaSuffixTree.IsBeyond32Surface(IndexLimits.MaxFacadeText), Is.False, "the limit itself is the 32-bit surface");
+        Assert.That(EsaSuffixTree.IsBeyond32Surface(IndexLimits.MaxFacadeText + 1), Is.True);
+        Assert.That(EsaSuffixTree.IsBeyond32Surface(long.MaxValue), Is.True);
+    }
+
+    [Test]
     public void TheInMemoryGuard_RefusesAboveMaxInMemoryText_QuotingTheTable()
     {
         Assert.DoesNotThrow(() => EsaLimits.EnsureTextLength(IndexLimits.MaxInMemoryText));
@@ -147,7 +157,7 @@ public class IndexLimitsTests
     public void TheHeaderReader_RefusesATextLengthAboveMaxContainer4_QuotingTheTable_AndAcceptsTheLimitItself()
     {
         using var dir = new TempDir();
-        foreach (long n in new[] { IndexLimits.MaxContainer4 + 1, IndexLimits.MaxContainer4 + 2, 1L << 33, IndexLimits.MaxContainer5, long.MaxValue })
+        foreach (long n in new[] { IndexLimits.MaxContainer4 + 1, IndexLimits.MaxContainer4 + 2, 1L << 33, IndexLimits.MaxContainer5, long.MaxValue, -1, long.MinValue })
         {
             string path = dir.File("t.sesa");
             File.WriteAllBytes(path, ImageWithTextLength(n));

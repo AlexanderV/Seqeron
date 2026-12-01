@@ -20,6 +20,18 @@ internal static class IntBridge
         return (int)length;
     }
 
+    /// <summary>
+    /// The length of an array that the caller is about to allocate (<paramref name="length"/> numbers or strings): at most <see cref="Array.MaxLength"/>. A length between that and <see cref="int.MaxValue"/> fits an <see cref="int"/> and is still no array: the runtime
+    /// answers it with an <see cref="OutOfMemoryException"/> ("Array dimensions exceeded supported range", review row R10), which is the refusal of a limit that must be a <see cref="NotSupportedException"/>.
+    /// </summary>
+    /// <exception cref="NotSupportedException">The length is above <see cref="Array.MaxLength"/> (or negative: no length is).</exception>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static int ArrayLength(long length, string member)
+    {
+        if ((ulong)length > (ulong)Array.MaxLength) ThrowArrayLength(length, member);
+        return (int)length;
+    }
+
     /// <summary>A rank, a position or a value that came from a container as an <see cref="int"/>.</summary>
     /// <exception cref="InvalidDataException">The value does not fit: the file is damaged.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -32,6 +44,10 @@ internal static class IntBridge
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void ThrowLength(long length, string member) =>
         throw new NotSupportedException($"{member} is {length}, more than the 32-bit engine holds ({int.MaxValue}): use the 64-bit member (stage S2 replaces the 32-bit engine)");
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void ThrowArrayLength(long length, string member) =>
+        throw new NotSupportedException($"{member} needs an array of {length} entries, more than an array holds ({Array.MaxLength}): use the lazy or the 64-bit member");
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void ThrowValue(long value, string what) =>

@@ -44,7 +44,7 @@ internal sealed unsafe class EsaNavigationPack : IDisposable
     /// The text length above which a container without an ISA section does not get a heap inverse suffix array (work package S2.5, ADR-005 section 3.3 and R5): 2^28 symbols, 1 GB of ISA. Above it <c>RankOf</c> and <c>ExtendLeft</c> are
     /// <see cref="NotSupportedException"/> that names the member, the limit and the way out; at or below it the array is built when it is first needed, as before. An index built in memory is not limited by it.
     /// </summary>
-    internal const long PackHeapLimit = 1L << 28;
+    internal const long PackHeapLimit = IndexLimits.PackHeapLimit;
 
     /// <summary>
     /// The text length from which the 32-bit navigator of a container reads PSI in place instead of building the inverse suffix array (work package S2.5): 2^25 symbols, where the array would take 134 MB. Below it the pack is the pack of S1 (heap

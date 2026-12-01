@@ -192,7 +192,7 @@ public class OpenIndexLargeTests : LargeFixtureBase
         // the text as the 32-bit source: the indices below int.MaxValue read, the length is refused above it
         ITextSource text = tree.Text;
         Assert.That(text[0], Is.EqualTo('a'));
-        Assert.That(text[int.MaxValue - 10], Is.EqualTo('a').Or.Not.Null);
+        Assert.That(text[(int)Math.Min(n - 1, int.MaxValue - 10)], Is.EqualTo('a'), "an index below n and below int.MaxValue reads (a shell has only the letter a)");
         Assert.That(text.Substring(0, 5), Is.EqualTo("aaaaa"));
         if (lengthFits) Assert.That(text.Length, Is.EqualTo((int)n));
         else Assert.That(() => text.Length, Throws.TypeOf<NotSupportedException>().With.Message.Contain("IIndexText"));
@@ -203,17 +203,74 @@ public class OpenIndexLargeTests : LargeFixtureBase
         AnswerOrRefuse("LongestRepeatedSubstring", () => tree.LongestRepeatedSubstring(), mustRefuse: true);
         AnswerOrRefuse("LongestRepeatedSubstringMemory", () => tree.LongestRepeatedSubstringMemory(), mustRefuse: true);
         AnswerOrRefuse("GetAllSuffixes", () => tree.GetAllSuffixes(), mustRefuse: true);
-        AnswerOrRefuse("EnumerateSuffixes", () => tree.EnumerateSuffixes().First(), mustRefuse: true);
+        Assert.That(tree.EnumerateSuffixes().Take(3), Is.EqualTo(new[] { "a", "aa", "aaa" }), "the sequence is lazy: the shortest suffixes first, the long ones are never built");
         AnswerOrRefuse("PrintTree", () => tree.PrintTree(), mustRefuse: true);
         AnswerOrRefuse("Traverse", () => tree.Traverse(new NoVisitor()), mustRefuse: true);
-        AnswerOrRefuse("LongestCommonSubstring", () => tree.LongestCommonSubstring("aaaa"), mustRefuse: true);
-        AnswerOrRefuse("LongestCommonSubstringInfo", () => tree.LongestCommonSubstringInfo("aaaa"), mustRefuse: true);
-        AnswerOrRefuse("FindAllLongestCommonSubstrings", () => tree.FindAllLongestCommonSubstrings("aaaa"), mustRefuse: true);
-        AnswerOrRefuse("FindAllDistinctLongestCommonSubstrings", () => tree.FindAllDistinctLongestCommonSubstrings("aaaa"), mustRefuse: true);
-        AnswerOrRefuse("FindExactMatchAnchors", () => tree.FindExactMatchAnchors("aaaa", 2), mustRefuse: true);
-        AnswerOrRefuse("FindMaximalExactMatches", () => tree.FindMaximalExactMatches("aaaa", 2), mustRefuse: true);
-        AnswerOrRefuse("FindMaximalUniqueMatches", () => tree.FindMaximalUniqueMatches("aaaa", 2), mustRefuse: true);
-        AnswerOrRefuse("FindMaximalRepeatedPairs", () => tree.FindMaximalRepeatedPairs(3), mustRefuse: true);
+        // the generic algorithms are 32-bit: above int.MaxValue symbols they are refused by name before anything is read (their 64-bit copies are stage S3's); up to it they answer, and the pack that they build over a shell takes seconds
+        if (!lengthFits)
+        {
+            AnswerOrRefuse("LongestCommonSubstring", () => tree.LongestCommonSubstring("aaaa"), mustRefuse: true);
+            AnswerOrRefuse("LongestCommonSubstringInfo", () => tree.LongestCommonSubstringInfo("aaaa"), mustRefuse: true);
+            AnswerOrRefuse("FindAllLongestCommonSubstrings", () => tree.FindAllLongestCommonSubstrings("aaaa"), mustRefuse: true);
+            AnswerOrRefuse("FindAllDistinctLongestCommonSubstrings", () => tree.FindAllDistinctLongestCommonSubstrings("aaaa"), mustRefuse: true);
+            AnswerOrRefuse("FindExactMatchAnchors", () => tree.FindExactMatchAnchors("aaaa", 2), mustRefuse: true);
+            AnswerOrRefuse("FindMaximalExactMatches", () => tree.FindMaximalExactMatches("aaaa", 2), mustRefuse: true);
+            AnswerOrRefuse("FindMaximalUniqueMatches", () => tree.FindMaximalUniqueMatches("aaaa", 2), mustRefuse: true);
+            AnswerOrRefuse("FindMaximalRepeatedPairs", () => tree.FindMaximalRepeatedPairs(3), mustRefuse: true);
+        }
+    }
+
+    /// <summary>The shell of <c>a^(n-1) b</c> (the text <c>(a^k b)*</c> with k = n - 1): real ends, so the pattern <c>b</c> (the last rank) and <c>ab</c> (the one before it) are answered from real entries.</summary>
+    private string ShellAkB(long n)
+    {
+        ClosedFormText f = new PeriodicAkB(n, n - 1);
+        SparseSpec spec = SparseSpec.For(f, psi: true);
+        return WriteContainer("akb", spec, SparseContainer.EndPatches(f, SparseContainer.Plan(spec), 4096));
+    }
+
+    /// <summary>
+    /// The 32-bit list of positions at the border of the 32-bit numbers (no allocation of any size: the patterns occur once): <c>b</c> at the position n - 1 and <c>ab</c> at n - 2 of the text <c>a^(n-1) b</c>. A position up to
+    /// <see cref="int.MaxValue"/> is an answer of <c>FindAllOccurrences</c>, one above is <see cref="NotSupportedException"/> that names the 64-bit members; the long members answer at 64 bits in both cases.
+    /// </summary>
+    [TestCase(TwoTo31)]
+    [TestCase(TwoTo31 + 1)]
+    [TestCase(TwoTo31 + 10)]
+    public void FindAllOccurrences_AtTheBorderOfThe32BitPositions_AnswersTheLastOneThatFits_AndRefusesTheNextByName(long n)
+    {
+        using EsaSuffixTree tree = SuffixIndexFactory.OpenIndex(ShellAkB(n), At());
+        Assert.That(tree.LongCount("b"), Is.EqualTo(1));
+        Assert.That(tree.LongCount("ab"), Is.EqualTo(1));
+        Assert.That(tree.LongCount("aab"), Is.EqualTo(1));
+        Assert.That(tree.EnumerateOccurrences("b"), Is.EqualTo(new[] { n - 1 }));
+        Assert.That(tree.EnumerateOccurrences("ab"), Is.EqualTo(new[] { n - 2 }));
+        var page = new long[2];
+        Assert.That(tree.Locate("b", 0, page), Is.EqualTo(1));
+        Assert.That(page[0], Is.EqualTo(n - 1));
+        Assert.That(tree.CountOccurrences("b"), Is.EqualTo(1), "the count is a 32-bit number whatever the positions are");
+        foreach ((string pattern, long position) in new[] { ("b", n - 1), ("ab", n - 2) })
+        {
+            if (position <= int.MaxValue) Assert.That(tree.FindAllOccurrences(pattern), Is.EqualTo(new[] { (int)position }), $"'{pattern}' at {position}: the last position that is a 32-bit number");
+            else Assert.That(() => tree.FindAllOccurrences(pattern), Throws.TypeOf<NotSupportedException>().With.Message.Contain(position.ToString(System.Globalization.CultureInfo.InvariantCulture)).And.Message.Contain("64-bit positions"), $"'{pattern}' at {position}");
+        }
+    }
+
+    [Test]
+    public void TheConstructorOfTheFacade_RefusesAContainerAboveTheLimit_AsTheEntryDoes()
+    {
+        using SesaFile file = SesaFile.Open(Shell(IndexLimits.MaxFacadeText + 1), At());
+        Assert.That(() => new EsaSuffixTree(EsaIndex.FromFile(file)), Throws.TypeOf<NotSupportedException>().With.Message.Contain($"MaxFacadeText = {IndexLimits.MaxFacadeText}"));
+    }
+
+    [Test]
+    public void AStringOfExactlyTheLongestLength_IsMade_AndOneMoreIsRefusedByName()
+    {
+        // the one test that allocates (a string of 2 GB): the limit of IndexLimits.MaxString is the runtime's, and a text of a container of that many symbols gives the string
+        long n = IndexLimits.MaxString + 20;
+        using EsaSuffixTree tree = SuffixIndexFactory.OpenIndex(Shell(n), At());
+        string whole = tree.Text.Substring(0, (int)IndexLimits.MaxString);
+        Assert.That(whole, Has.Length.EqualTo((int)IndexLimits.MaxString));
+        Assert.That(whole[0], Is.EqualTo('a'));
+        Assert.That(() => tree.Text.Substring(0, (int)IndexLimits.MaxString + 1), Throws.TypeOf<NotSupportedException>().With.Message.Contain($"MaxString = {IndexLimits.MaxString}"));
     }
 
     private sealed class NoVisitor : ISuffixTreeVisitor

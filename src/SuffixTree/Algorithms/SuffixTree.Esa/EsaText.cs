@@ -74,6 +74,7 @@ internal sealed class EsaText
     {
         if (_string is not null) return _string.Substring(checked((int)start), length);
         CheckRange(start, length);
+        IndexLimits.RequireStringLength(length);
         return string.Create(length, (this, start), static (span, state) => state.Item1.CopyChars(state.start, span));
     }
 

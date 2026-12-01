@@ -38,13 +38,26 @@ public sealed partial class EsaSuffixTree : ISuffixTree, ISuffixTreeNavigation, 
     private readonly ITextSource? _guardedText;
     private readonly IIndexText? _guardedIndexText;
 
+    /// <summary>True for a tree whose text is longer than the 32-bit surface carries (<see cref="IndexLimits.MaxFacadeText"/>): only <see cref="SuffixIndexFactory.OpenIndex"/> makes one, and its 32-bit members take the checked route.</summary>
+    private readonly bool _beyond32;
+
     /// <summary>Wraps an index. <paramref name="statistics"/> replaces the header statistics of the index (the tests use it to feed a synthetic node count to the guard).</summary>
     /// <exception cref="ArgumentNullException"><paramref name="index"/> is null.</exception>
     /// <exception cref="NotSupportedException">The text is beyond the 32-bit surface (<see cref="EnsureTextLength"/>).</exception>
     internal EsaSuffixTree(EsaIndex index, EsaStatistics? statistics = null)
+        : this(index, statistics, allowBeyond32: false, checkedInt32Members: false)
+    {
+    }
+
+    /// <summary>
+    /// <paramref name="allowBeyond32"/> accepts a text above <see cref="IndexLimits.MaxFacadeText"/> (the long entry); <paramref name="checkedInt32Members"/> makes the 32-bit members take the route of a tree beyond the 32-bit surface whatever the length (the
+    /// tests run that route over small texts and compare it with the ordinary one: a tree that long cannot be made in memory).
+    /// </summary>
+    private EsaSuffixTree(EsaIndex index, EsaStatistics? statistics, bool allowBeyond32, bool checkedInt32Members)
     {
         ArgumentNullException.ThrowIfNull(index);
-        EnsureTextLength(index.TextLength);
+        if (!allowBeyond32) EnsureTextLength(index.TextLength);
+        _beyond32 = checkedInt32Members || IsBeyond32Surface(index.TextLength);
         _index = index;
         _statistics = statistics ?? index.Statistics;
         _text = index.TextView.AsTextSource();
@@ -70,20 +83,34 @@ public sealed partial class EsaSuffixTree : ISuffixTree, ISuffixTreeNavigation, 
         return new EsaSuffixTree(EsaIndex.Build(text, layout));
     }
 
-    /// <summary>The largest text the 32-bit <see cref="ISuffixTree"/> surface carries: the root of <see cref="ISuffixTreeDiagnostics.Traverse"/> reports <c>n + 1</c> leaves as an <see cref="int"/>.</summary>
-    internal const long MaxTextLength = int.MaxValue - 1L;
+    /// <summary>The tree of a text whose 32-bit members take the checked route of a tree beyond the 32-bit surface (see the constructor); the answers are those of <see cref="Build(string)"/>.</summary>
+    internal static EsaSuffixTree BuildWithCheckedInt32Members(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return new EsaSuffixTree(EsaIndex.Build(text), null, allowBeyond32: false, checkedInt32Members: true);
+    }
+
+    /// <summary>The same over a container (the tests that compare the two routes over the mapped sections).</summary>
+    internal static EsaSuffixTree FromFileWithCheckedInt32Members(External.SesaFile file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        return new EsaSuffixTree(EsaIndex.FromFile(file), null, allowBeyond32: false, checkedInt32Members: true);
+    }
+
+    /// <summary>Whether a text of <paramref name="textLength"/> symbols is beyond the 32-bit surface (<see cref="IndexLimits.MaxFacadeText"/>).</summary>
+    internal static bool IsBeyond32Surface(long textLength) => textLength > IndexLimits.MaxFacadeText;
 
     /// <summary>
-    /// The guard of ADR-001 sections 7 and 8 for a text of <paramref name="textLength"/> symbols (a container-opened text can be longer than a managed string): a text beyond
-    /// <see cref="MaxTextLength"/> is refused with a clear exception instead of an overflow.
+    /// The guard of ADR-001 sections 7 and 8 for a text of <paramref name="textLength"/> symbols (a container-opened text can be longer than a managed string): a text beyond <see cref="IndexLimits.MaxFacadeText"/> is refused with a clear
+    /// exception that quotes the table of limits and names the long entry, instead of an overflow or an <see cref="OutOfMemoryException"/> at the first call that builds an array of n numbers (review row R10).
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The length is negative.</exception>
-    /// <exception cref="NotSupportedException">The length is above <see cref="MaxTextLength"/>.</exception>
+    /// <exception cref="NotSupportedException">The length is above <see cref="IndexLimits.MaxFacadeText"/>.</exception>
     internal static void EnsureTextLength(long textLength)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(textLength);
-        if (textLength > MaxTextLength)
-            throw new NotSupportedException($"A text of {textLength} symbols is beyond the 32-bit ISuffixTree surface (at most {MaxTextLength}); use the long API (ISuffixIndex).");
+        if (IsBeyond32Surface(textLength))
+            throw new NotSupportedException(IndexLimits.TooLong(textLength, nameof(IndexLimits.MaxFacadeText), IndexLimits.MaxFacadeText, "the 32-bit ISuffixTree surface", "use the long API: SuffixIndexFactory.OpenIndex opens the container and the members of ISuffixIndex and ISuffixIndexSearch answer at 64 bits"));
     }
 
     /// <summary>The node count as an <see cref="int"/>, or a clear exception when it does not fit: never a wrapped value.</summary>
@@ -99,16 +126,19 @@ public sealed partial class EsaSuffixTree : ISuffixTree, ISuffixTreeNavigation, 
     internal EsaIndex Index => _index;
 
     /// <summary>
-    /// The tree over an opened container, which it owns: <see cref="Dispose"/> releases the mapping. When the tree cannot be made (a text beyond the 32-bit surface) the file is disposed here and the exception propagates.
+    /// The tree over an opened container, which it owns: <see cref="Dispose"/> releases the mapping. When the tree cannot be made (a text beyond the 32-bit surface and <paramref name="allowBeyond32"/> false) the file is disposed here and the
+    /// exception propagates.
     /// </summary>
-    /// <exception cref="NotSupportedException">The text is beyond the 32-bit surface (<see cref="EnsureTextLength"/>).</exception>
-    internal static EsaSuffixTree FromFile(External.SesaFile file)
+    /// <param name="file">The container.</param>
+    /// <param name="allowBeyond32">True for the long entry (<see cref="SuffixIndexFactory.OpenIndex"/>): a text beyond <see cref="IndexLimits.MaxFacadeText"/> is opened, and the 32-bit members of the tree answer what fits.</param>
+    /// <exception cref="NotSupportedException">The text is beyond the 32-bit surface (<see cref="EnsureTextLength"/>) and the entry is the 32-bit one.</exception>
+    internal static EsaSuffixTree FromFile(External.SesaFile file, bool allowBeyond32 = false)
     {
         ArgumentNullException.ThrowIfNull(file);
         try
         {
-            EnsureTextLength(file.Header.TextLength);
-            return new EsaSuffixTree(EsaIndex.FromFile(file));
+            if (!allowBeyond32) EnsureTextLength(file.Header.TextLength);
+            return new EsaSuffixTree(EsaIndex.FromFile(file), null, allowBeyond32, checkedInt32Members: false);
         }
         catch
         {
@@ -225,7 +255,7 @@ public sealed partial class EsaSuffixTree : ISuffixTree, ISuffixTreeNavigation, 
         get
         {
             using ReadScope scope = Enter();
-            return _index.Length == 0;
+            return _index.TextLength == 0;
         }
     }
 
@@ -245,34 +275,41 @@ public sealed partial class EsaSuffixTree : ISuffixTree, ISuffixTreeNavigation, 
     }
 
     /// <inheritdoc />
+    /// <exception cref="NotSupportedException">The tree is beyond the 32-bit surface and the list does not fit an array of <see cref="int"/> positions: <see cref="Locate(ReadOnlySpan{char}, long, Span{long})"/> and <see cref="EnumerateOccurrences"/> go through it.</exception>
     public IReadOnlyList<int> FindAllOccurrences(string pattern)
     {
         using ReadScope scope = Enter();
         SuffixTreeSearchContracts.EnsureNotNull(pattern, nameof(pattern));
-        return _index.FindAllOccurrences(pattern.AsSpan());
+        return _beyond32 ? FindAllBeyond32(pattern) : _index.FindAllOccurrences(pattern.AsSpan());
     }
 
     /// <inheritdoc />
+    /// <exception cref="NotSupportedException">The tree is beyond the 32-bit surface and the list does not fit an array of <see cref="int"/> positions: <see cref="Locate(ReadOnlySpan{char}, long, Span{long})"/> and <see cref="EnumerateOccurrences"/> go through it.</exception>
     public IReadOnlyList<int> FindAllOccurrences(ReadOnlySpan<char> pattern)
     {
         using ReadScope scope = Enter();
-        return _index.FindAllOccurrences(pattern);
+        return _beyond32 ? FindAllBeyond32(pattern) : _index.FindAllOccurrences(pattern);
     }
 
     /// <inheritdoc />
+    /// <exception cref="NotSupportedException">The tree is beyond the 32-bit surface and the count does not fit an <see cref="int"/>: <see cref="LongCount"/> is the 64-bit member.</exception>
     public int CountOccurrences(string pattern)
     {
         using ReadScope scope = Enter();
         SuffixTreeSearchContracts.EnsureNotNull(pattern, nameof(pattern));
-        return _index.CountOccurrences(pattern.AsSpan());
+        return _beyond32 ? CountBeyond32(pattern) : _index.CountOccurrences(pattern.AsSpan());
     }
 
     /// <inheritdoc />
+    /// <exception cref="NotSupportedException">The tree is beyond the 32-bit surface and the count does not fit an <see cref="int"/>: <see cref="LongCount"/> is the 64-bit member.</exception>
     public int CountOccurrences(ReadOnlySpan<char> pattern)
     {
         using ReadScope scope = Enter();
-        return _index.CountOccurrences(pattern);
+        return _beyond32 ? CountBeyond32(pattern) : _index.CountOccurrences(pattern);
     }
+
+    /// <summary>The count of a tree beyond the 32-bit surface: the 64-bit count, and a refusal that names <see cref="LongCount"/> when it is not an <see cref="int"/> (the 32-bit descent would refuse a rank above <see cref="int.MaxValue"/> whatever the count).</summary>
+    private int CountBeyond32(ReadOnlySpan<char> pattern) => IntBridge.Length(_index.LongCount(pattern), "EsaSuffixTree.CountOccurrences (the count of the pattern; the 64-bit member is LongCount)");
 
     // ------------------------------------------------------------------ ISuffixTreeAnalysis and the members of ISuffixTree
 

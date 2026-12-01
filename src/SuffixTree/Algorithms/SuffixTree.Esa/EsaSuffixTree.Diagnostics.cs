@@ -16,6 +16,7 @@ public sealed partial class EsaSuffixTree
     public string PrintTree()
     {
         using ReadScope scope = Enter();
+        if (_beyond32) throw new NotSupportedException($"EsaSuffixTree.PrintTree: the text has {_index.TextLength} symbols and the tree has at least as many lines, which is more than a string holds ({IndexLimits.Quote(nameof(IndexLimits.MaxString), IndexLimits.MaxString)}); Traverse and the navigation members visit the tree without printing it");
         int n = _index.Length;
         var ci = CultureInfo.InvariantCulture;
         var sb = new StringBuilder(Math.Max(256, Math.Min(n, PrintTreeInitialCapacityLimit) * 100));

@@ -2,6 +2,7 @@ using SuffixTree.Esa.External;
 using SuffixTree.Esa.Tests.Contract;
 using SuffixTree.Esa.Tests.External;
 using SuffixTree.Esa.Tests.TestSupport;
+using SuffixTree.Indexing;
 using SuffixTree.Persistent;
 
 namespace SuffixTree.Esa.Tests.Facade;
@@ -106,6 +107,12 @@ public class OpenIndexTests
         Assert.That(e.Message, Is.EqualTo(viaOpen.Message));
         File.WriteAllBytes(path, [1, 2, 3]);
         Assert.That(() => SuffixIndexFactory.OpenIndex(path), Throws.TypeOf<InvalidDataException>());
+        // the first four bytes of the magic and not the eight: no kind (the kind is told by the eight bytes)
+        byte[] almost = new byte[5000];
+        SesaFormat.Magic[..4].CopyTo(almost);
+        File.WriteAllBytes(path, almost);
+        Assert.That(Assert.Throws<InvalidDataException>(() => SuffixIndexFactory.OpenIndex(path))!.Message, Is.EqualTo("unknown suffix index kind"));
+        Assert.That(Assert.Throws<InvalidDataException>(() => SuffixIndexFactory.Open(path))!.Message, Is.EqualTo("unknown suffix index kind"));
     }
 
     [Test]
@@ -121,6 +128,29 @@ public class OpenIndexTests
         Assert.That(() => tree.CountOccurrences("ss"), Throws.TypeOf<ObjectDisposedException>());
         File.Delete(path);
         Assert.That(File.Exists(path), Is.False);
+    }
+
+    /// <summary>The sample "A container of any size: the long API" of the README, line by line, over a container of 23 symbols with three occurrences (its comments are what the calls return).</summary>
+    [Test]
+    public void TheReadmeSampleOfTheLongApi_RunsAsWritten()
+    {
+        using var dir = new TempDir();
+        string path = SesaTestFile.Write(dir, "GATTACAxGATTACAyGATTACA");
+        using EsaSuffixTree big = SuffixIndexFactory.OpenIndex(path);   // any container the reader holds, above 2^31 symbols too (Open refuses it above IndexLimits.MaxFacadeText)
+        long count = big.LongCount("GATTACA");                                    // a 64-bit count; the empty pattern counts the text length
+        Span<long> page = stackalloc long[16];
+        int got = big.Locate("GATTACA", skip: 0, page);                           // up to 16 positions in suffix-array order; add got to skip for the next page, a skip above 2^31 is fine
+        long[] firstThree = big.EnumerateOccurrences("GATTACA").Take(3).ToArray(); // lazy: the list of a pattern with 3 x 10^9 occurrences is never built
+        bool found = big.TryFind("GATTACA", out IndexLocus locus);                // the locus of the pattern: walk on with TryExtendRight, TryChild, TrySuffixLink
+        Assert.That(count, Is.EqualTo(3));
+        Assert.That(got, Is.EqualTo(3));
+        Assert.That(page[..got].ToArray().Order(), Is.EqualTo(new long[] { 0, 8, 16 }));
+        Assert.That(firstThree.Order(), Is.EqualTo(new long[] { 0, 8, 16 }));
+        Assert.That(found, Is.True);
+        Assert.That(big.Count(locus), Is.EqualTo(3));
+        Assert.That(big.LongCount(string.Empty), Is.EqualTo(23));
+        Assert.That(big.TryExtendRight(locus, 'x', out IndexLocus next), Is.True, "walk on with TryExtendRight");
+        Assert.That(big.Count(next), Is.EqualTo(1));
     }
 
     [Test]

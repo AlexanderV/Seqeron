@@ -151,7 +151,7 @@ internal static unsafe class SesaVerifier
     /// <exception cref="NotSupportedException">The text has 2^31 - 2 symbols or more.</exception>
     internal static void RequireSupportedLength(long symbols)
     {
-        if (symbols >= int.MaxValue - 1L) throw new NotSupportedException($"the structure pass of a text of {symbols} symbols needs 64-bit indexes (S2); the 32-bit pass takes at most {int.MaxValue - 2} symbols");
+        if (symbols > IndexLimits.MaxStructureLevel) throw new NotSupportedException($"the structure pass of a text of {symbols} symbols needs 64-bit indexes (S2.8); the 32-bit pass takes at most {IndexLimits.MaxStructureLevel} symbols ({IndexLimits.Quote(nameof(IndexLimits.MaxStructureLevel), IndexLimits.MaxStructureLevel)})");
     }
 
     private static void CheckEmpty(SesaFile file)
