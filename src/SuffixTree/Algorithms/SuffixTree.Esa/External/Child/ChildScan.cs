@@ -296,7 +296,7 @@ internal sealed class ChildScan : ILcpChunkConsumer, IDisposable
         ArgumentOutOfRangeException.ThrowIfNegative(n);
         ArgumentNullException.ThrowIfNull(file);
         ArgumentNullException.ThrowIfNull(options);
-        if (n > PackedTextFormat.MaxSymbols) throw new NotSupportedException($"{n} symbols: positions are 32-bit, the limit is {PackedTextFormat.MaxSymbols}");
+        if (n > PackedTextFormat.MaxSymbols) throw new NotSupportedException(IndexLimits.BuilderTooLong(n));
         if (options.Codec == ChildCodec.Tagged && n > TaggedChild.MaxLength) throw new NotSupportedException($"the tagged codec holds ranks in 30 bits; a text of {n} symbols needs the packed codec");
         var arena = new BudgetedArena(options.Budget ?? new ArenaBudget(long.MaxValue), options.ArenaGuards);
         AlignedWindowWriter? child = null;

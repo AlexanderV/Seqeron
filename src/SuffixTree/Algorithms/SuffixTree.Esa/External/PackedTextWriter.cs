@@ -55,7 +55,7 @@ internal static class PackedTextWriter
         options ??= new PackedTextWriterOptions();
         CheckOptions(options);
         long n = InputLength(inputPath);
-        if (n > options.MaxSymbols) throw new NotSupportedException($"the input has {n} symbols, above the limit of {options.MaxSymbols} (the positions of the builder are 32-bit: ADR-004 section 4.3)");
+        if (n > options.MaxSymbols) throw new NotSupportedException(IndexLimits.BuilderTooLong(n, options.MaxSymbols));
         var counts = new long[256];
         var block = new byte[options.BlockSymbols];
         string sha;

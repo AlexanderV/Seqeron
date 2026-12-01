@@ -229,6 +229,19 @@ public sealed partial class EsaSuffixTree : ISuffixTree, ISuffixTreeNavigation, 
         }
     }
 
+    /// <summary>
+    /// The number of nodes of the tree (the root, the internal nodes and the leaves, the terminator-only leaf included) as a 64-bit number: the counterpart of <see cref="NodeCount"/> for a tree whose count does not fit an <see cref="int"/>
+    /// (a text of more than 1,073,741,823 symbols can have up to 2n + 1 nodes). It is the <c>NODE_COUNT</c> of the header of a container, read once at the open; it never throws for its size. Where <see cref="NodeCount"/> answers the two are equal.
+    /// </summary>
+    public long NodeCountLong
+    {
+        get
+        {
+            using ReadScope scope = Enter();
+            return _statistics.NodeCount;
+        }
+    }
+
     /// <inheritdoc />
     public int LeafCount
     {

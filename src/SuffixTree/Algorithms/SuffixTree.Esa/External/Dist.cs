@@ -253,7 +253,7 @@ internal static class Dist
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentOutOfRangeException.ThrowIfNegative(n);
-        if (n >= uint.MaxValue - 2) throw new NotSupportedException("positions are 32-bit: n must be below 2^32 - 2");
+        if (n > IndexLimits.MaxContainer4) throw new NotSupportedException(IndexLimits.BuilderTooLong(n));
         var mapper = new IsaMapper(n);
         return Scatter(saPath, n + 1, ref mapper, isaPath, new DistTarget<uint>(n + 1, uint.MaxValue, true), options);
     }
@@ -263,7 +263,7 @@ internal static class Dist
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentOutOfRangeException.ThrowIfNegative(n);
-        if (n >= uint.MaxValue - 2) throw new NotSupportedException("positions are 32-bit: n must be below 2^32 - 2");
+        if (n > IndexLimits.MaxContainer4) throw new NotSupportedException(IndexLimits.BuilderTooLong(n));
         var mapper = new PhiMapper(n);
         return Scatter(saPath, n + 1, ref mapper, phiPath, new DistTarget<uint>(n, uint.MaxValue, true), options);
     }

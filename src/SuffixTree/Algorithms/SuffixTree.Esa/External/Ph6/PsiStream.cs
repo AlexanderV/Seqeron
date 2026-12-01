@@ -60,7 +60,7 @@ internal static unsafe class PsiStream
         ArgumentOutOfRangeException.ThrowIfLessThan(options.SymbolsPerPass, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(options.ReadBytes, 1);
         ArgumentOutOfRangeException.ThrowIfNegative(n);
-        if (n > PackedTextFormat.MaxSymbols) throw new NotSupportedException($"{n} symbols: positions are 32-bit, the limit is {PackedTextFormat.MaxSymbols}");
+        if (n > PackedTextFormat.MaxSymbols) throw new NotSupportedException(IndexLimits.BuilderTooLong(n));
         long rows = n + 1;
         if (primaryRow < 0 || primaryRow >= rows) throw new ArgumentOutOfRangeException(nameof(primaryRow), primaryRow, $"the row of the suffix 0 lies outside [0, {n}]");
         int sigma = counts.Length;

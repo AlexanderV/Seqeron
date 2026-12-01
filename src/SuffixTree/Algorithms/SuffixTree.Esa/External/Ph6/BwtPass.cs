@@ -51,7 +51,7 @@ internal static class BwtPass
         ArgumentOutOfRangeException.ThrowIfLessThan(options.ReadBytes, sizeof(uint));
         ArgumentOutOfRangeException.ThrowIfLessThan(options.WindowBytes, 1);
         long n = text.Length;
-        if (n > PackedTextFormat.MaxSymbols) throw new NotSupportedException($"{n} symbols: positions are 32-bit, the limit is {PackedTextFormat.MaxSymbols}");
+        if (n > PackedTextFormat.MaxSymbols) throw new NotSupportedException(IndexLimits.BuilderTooLong(n));
         if (text.Bits > PackedTextFormat.MaxBits) throw new ArgumentException($"a text of {text.Bits} bits per symbol is not a packed text of the file codec", nameof(text));
         long rows = n + 1;
         using var sa = new CountedFile(saPath, FileMode.Open, FileAccess.Read, options.Counters);

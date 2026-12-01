@@ -157,7 +157,7 @@ internal static class ExternalDcs
         ArgumentOutOfRangeException.ThrowIfLessThan(options.MergeBufferBudget, 8);
         ArgumentOutOfRangeException.ThrowIfLessThan(options.SortLeafCapacity, 2);
         ArgumentOutOfRangeException.ThrowIfNegative(options.RunSpillBytes);
-        if (text.Length > PackedTextFormat.MaxSymbols) throw new NotSupportedException($"{text.Length} symbols: positions are 32-bit, the limit is {PackedTextFormat.MaxSymbols}");
+        if (text.Length > PackedTextFormat.MaxSymbols) throw new NotSupportedException(IndexLimits.BuilderTooLong(text.Length));
         string scratch = Path.GetFullPath(options.ScratchDir);
         bool createdRoot = !Directory.Exists(scratch);
         var context = new Context(options, scratch, "e3b-" + Guid.NewGuid().ToString("N")[..8], options.Budget ?? new ArenaBudget(long.MaxValue), new ScratchLedger(options.Counters));

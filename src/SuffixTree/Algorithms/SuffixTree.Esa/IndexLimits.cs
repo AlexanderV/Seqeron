@@ -118,6 +118,22 @@ public static class IndexLimits
     /// <summary><c>Name = value</c> of a limit (the form in which every refusal quotes the table; the value without separators).</summary>
     internal static string Quote(string name, long value) => string.Create(CultureInfo.InvariantCulture, $"{name} = {value}");
 
+    /// <summary>
+    /// The refusal of a text that the builder cannot take (work package S2.7): <paramref name="length"/> symbols above <see cref="MaxContainer4"/>, quoted by name. The builder sorts and numbers with 32-bit unsigned positions and writes
+    /// containers with 4-byte positions (the 5-byte width of format 1.1 is read, and written by the tools of the tests, not built: owner decision O2 of ADR-005); every stage and the writer of the packed text refuse with this text.
+    /// </summary>
+    internal static string BuilderTooLong(long length) =>
+        string.Create(CultureInfo.InvariantCulture, $"{length} symbols: the builder writes 4-byte positions and builds a text of at most {Quote(nameof(MaxContainer4), MaxContainer4)} symbols");
+
+    /// <summary>
+    /// The refusal of the packed-text writer for an input of <paramref name="length"/> symbols above its own <paramref name="limit"/> (an option that a caller may lower): the table's text when the limit is the table's,
+    /// else the option, named, with its value.
+    /// </summary>
+    internal static string BuilderTooLong(long length, long limit) =>
+        limit == MaxContainer4
+            ? BuilderTooLong(length)
+            : string.Create(CultureInfo.InvariantCulture, $"the input has {length} symbols, above the limit of the writer ({Quote("PackedTextWriterOptions.MaxSymbols", limit)}; the builder's own limit is {Quote(nameof(MaxContainer4), MaxContainer4)})");
+
     /// <summary>The refusal of a text of <paramref name="length"/> symbols by the limit <paramref name="name"/> = <paramref name="limit"/>, with what the caller can do (<paramref name="way"/>).</summary>
     internal static string TooLong(long length, string name, long limit, string subject, string way) =>
         string.Create(CultureInfo.InvariantCulture, $"A text of {length} symbols is beyond {subject} ({Quote(name, limit)}); {way}");
