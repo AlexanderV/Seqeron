@@ -1,0 +1,94 @@
+id	description	verdict (last pass)	judgment
+s27_H01	POS_WIDTH 9 is the unsupported width, not 8	killed(stage 1, the owning classes: 4 failed, first AnUnknownCodecOfARequiredSection_AndAPositionWidthOfEight_AreNotSupported)	killed
+s27_H02	POS_WIDTH 5 is refused	killed(stage 1, the owning classes: 38 failed, first TheGoldenContainerOf11_IsWhatTheEncoderWrites_ItOpensAtEveryLevel_AndTheReaderOf10RefusesItAtTheWidth(banana.tagged))	killed
+s27_H03	POS_WIDTH 6 is opened	killed(stage 1, the owning classes: 2 failed, first APositionWidthThatIsNeitherFourNorFiveNorEight_IsCorrupt_AtHeader(6))	killed
+s27_H04	the limit of the text of width 5 is the limit of width 4	killed(stage 1, the owning classes: 1 failed, first TheTextLengthOfWidth5_IsRefusedAboveMaxContainer5_ByName_AndTheLimitItselfPassesTheCheck)	killed
+s27_H05	the limit of the text of width 4 is the limit of width 5	killed(stage 1, the owning classes: 2 failed, first TheHeaderReader_RefusesATextLengthAboveMaxContainer4_QuotingTheTable_AndAcceptsTheLimitItself)	killed
+s27_H06	the text of exactly the limit is refused	killed(stage 1, the owning classes: 2 failed, first TheHeaderReader_RefusesATextLengthAboveMaxContainer4_QuotingTheTable_AndAcceptsTheLimitItself)	killed
+s27_H07	the empty text is refused	killed(stage 1, the owning classes: 9 failed, first EverySealedFlipOfTheHeaderPage_OfAContainerOf10_HasTheVerdictOfTheReaderOf10)	killed
+s27_H08	a negative text length is not refused by this check	killed(stage 1, the owning classes: 2 failed, first TheHeaderReader_RefusesATextLengthAboveMaxContainer4_QuotingTheTable_AndAcceptsTheLimitItself)	killed
+s27_H09	the refusal of width 5 quotes the limit of width 4	killed(stage 1, the owning classes: 2 failed, first TheHeaderReader_RefusesATextLengthAboveMaxContainer4_QuotingTheTable_AndAcceptsTheLimitItself)	killed
+s27_H10	a section of width 5 has no padding	killed(stage 1, the owning classes: 36 failed, first TheGoldenContainerOf11_IsWhatTheEncoderWrites_ItOpensAtEveryLevel_AndTheReaderOf10RefusesItAtTheWidth(banana.tagged))	killed
+s27_H11	the padding of SA is not checked to be zero	killed(stage 1, the owning classes: 1 failed, first ThePaddingOfASectionOfWidth5_MustBeZero_AtTheHeaderLevel_AtEveryOfItsThreeBytes(3,"SA"))	killed
+s27_H12	the padding of CHILD is not checked to be zero	killed(stage 1, the owning classes: 1 failed, first ThePaddingOfASectionOfWidth5_MustBeZero_AtTheHeaderLevel_AtEveryOfItsThreeBytes(6,"CHILD"))	killed
+s27_H13	the padding of LCP_OVERFLOW is not checked to be zero	killed(stage 1, the owning classes: 1 failed, first ThePaddingOfASectionOfWidth5_MustBeZero_AtTheHeaderLevel_AtEveryOfItsThreeBytes(5,"LCP_OVERFLOW"))	killed
+s27_H14	the padding of PSI is not checked to be zero	killed(stage 1, the owning classes: 1 failed, first ThePaddingOfASectionOfWidth5_MustBeZero_AtTheHeaderLevel_AtEveryOfItsThreeBytes(12,"PSI"))	killed
+s27_H15	the first byte of the padding is not looked at	killed(stage 1, the owning classes: 4 failed, first ThePaddingOfASectionOfWidth5_MustBeZero_AtTheHeaderLevel_AtEveryOfItsThreeBytes(3,"SA"))	killed
+s27_H16	the last byte of the padding is not looked at	killed(stage 1, the owning classes: 4 failed, first ThePaddingOfASectionOfWidth5_MustBeZero_AtTheHeaderLevel_AtEveryOfItsThreeBytes(3,"SA"))	killed
+s27_H17	the padding check reads one byte of data before it	killed(stage 1, the owning classes: 4 failed, first ThePaddingOfASectionOfWidth5_MustBeZero_AtTheHeaderLevel_AtEveryOfItsThreeBytes(3,"SA"))	killed
+s27_H18	the byte 0 of the padding is allowed to be set (the index of the first byte that differs from 0 may be 0)	killed(stage 1, the owning classes: 4 failed, first ThePaddingOfASectionOfWidth5_MustBeZero_AtTheHeaderLevel_AtEveryOfItsThreeBytes(3,"SA"))	killed
+s27_H19	CheckPadding returns early for no padding (an empty span has no byte that differs from zero)	survived (stages 1, 2 and 3)	equivalent (argued in s27_equivalent.py)
+s27_H20	the length of a section of width 5 may be longer than the entries and the padding	killed(stage 1, the owning classes: 1 failed, first EverySealedFlipOfTheHeaderPage_OfAContainerOf10_HasTheVerdictOfTheReaderOf10)	killed
+s27_H21	the length of a section of width 5 does not include the padding	killed(stage 1, the owning classes: 35 failed, first TheGoldenContainerOf11_IsWhatTheEncoderWrites_ItOpensAtEveryLevel_AndTheReaderOf10RefusesItAtTheWidth(banana.tagged))	killed
+s27_H22	SA is checked at width 4	killed(stage 1, the owning classes: 36 failed, first TheGoldenContainerOf11_IsWhatTheEncoderWrites_ItOpensAtEveryLevel_AndTheReaderOf10RefusesItAtTheWidth(banana.tagged))	killed
+s27_H23	CHILD is checked at width 4	killed(stage 1, the owning classes: 32 failed, first TheGoldenContainerOf11_IsWhatTheEncoderWrites_ItOpensAtEveryLevel_AndTheReaderOf10RefusesItAtTheWidth(banana.tagged))	killed
+s27_H24	PSI is checked at width 4	killed(stage 1, the owning classes: 24 failed, first TheGoldenContainerOf11_IsWhatTheEncoderWrites_ItOpensAtEveryLevel_AndTheReaderOf10RefusesItAtTheWidth(banana.tagged))	killed
+s27_H25	the pairs of LCP_OVERFLOW are 8 bytes at every width	killed(stage 1, the owning classes: 3 failed, first AContainerOfWidth5_OpensAtEveryLevelAndAccessMode_AndAnswersLikeTheContainerOfWidth4(text10-1800))	killed
+s27_H26	the tagged CHILD codec is accepted at width 5	killed(stage 1, the owning classes: 1 failed, first TheTaggedChildCodec_DoesNotExistAtWidth5_ItIsDamageAtTheHeaderLevel)	killed
+s27_H27	the tagged CHILD codec is refused at width 4	killed(stage 1, the owning classes: 8 failed, first TheGoldenBanana_HasTheAnswersOfTheDefinition)	killed
+s27_H28	LRS_DEPTH of exactly 2^32 - 2 is refused for LCP codec 3	killed(stage 3, the Large navigation tests: 1 failed, first TheLcpCodec3_HoldsADepthUpToTwoToThe32Minus2_AndNoMore(4294967295L,True))	killed
+s27_H29	LRS_DEPTH of 2^32 - 1 is accepted for LCP codec 3	killed(stage 3, the Large navigation tests: 1 failed, first TheLcpCodec3_HoldsADepthUpToTwoToThe32Minus2_AndNoMore(4294967296L,False))	killed
+s27_H30	LCP codec 4 is refused	killed(stage 1, the owning classes: 3 failed, first TheLcpCodec4_AtWidth4_IsRefusedByTheReaderOf10_AsNotSupported_AndOpenedByThe11Reader)	killed
+s27_H31	LCP codec 4 is refused for a depth above 2^32 - 2	killed(stage 3, the Large navigation tests: 12 failed, first Width5_TheDescentOverTheContainerAnswersContains_AtTheEndsOfTheText)	killed
+s27_H32	LCP codec 5 is opened	killed(stage 1, the owning classes: 2 failed, first AnUnknownCodecOfARequiredSection_AndAPositionWidthOfEight_AreNotSupported)	killed
+s27_H33	LCP codec 0 is opened	killed(stage 1, the owning classes: 2 failed, first EverySealedFlipOfTheHeaderPage_OfAContainerOf10_HasTheVerdictOfTheReaderOf10)	killed
+s27_H34	LCP codec 4 is read as 32-bit entries	killed(stage 1, the owning classes: 1 failed, first TheLcpCodec4_IsAFeatureOf11_AtWidth4Too)	killed
+s27_H35	LCP codec 4 has 4-byte entries	killed(stage 1, the owning classes: 3 failed, first TheLcpCodec4_AtWidth4_IsRefusedByTheReaderOf10_AsNotSupported_AndOpenedByThe11Reader)	killed
+s27_H36	LCP codec 4 may have an overflow list	killed(stage 1, the owning classes: 1 failed, first TheLcpCodec4_HasEightByteEntries_NoEscapes_AndNoOverflowSection)	killed
+s27_H37	the version word is not checked	killed(stage 1, the owning classes: 6 failed, first AContainerOfFormat11_ThatUsesNoFeature_IsOpenedByTheReaderOf10_AndRefusedByThe11Reader)	killed
+s27_H38	a later minor than 1.1 with a feature of 1.1 is damage	killed(stage 1, the owning classes: 3 failed, first ALaterMinor_IsOpened_WhateverItUses_AtEveryLevel(2))	killed
+s27_H39	a later minor than 1.1 without a feature is damage	killed(stage 1, the owning classes: 5 failed, first EverySealedFlipOfTheHeaderPage_OfAContainerOf10_HasTheVerdictOfTheReaderOf10)	killed
+s27_H40	a section of 1.1 does not justify minor version 1	killed(stage 1, the owning classes: 1 failed, first ASectionOfKind14Or15_IsAFeatureOf11_ThatThisReaderIgnores)	killed
+s27_H41	minor version 1 without a feature is accepted	killed(stage 1, the owning classes: 4 failed, first AContainerOfFormat11_ThatUsesNoFeature_IsOpenedByTheReaderOf10_AndRefusedByThe11Reader)	killed
+s27_H42	width 5 with minor version 0 is accepted	killed(stage 1, the owning classes: 2 failed, first AContainerOfWidth5_WithVersion10_IsDamage_NamingTheWidthAndTheVersion)	killed
+s27_W01	the writer says 1.0 for every container	killed(stage 1, the owning classes: 128 failed, first TheGoldenContainerOf11_IsWhatTheEncoderWrites_ItOpensAtEveryLevel_AndTheReaderOf10RefusesItAtTheWidth(banana.tagged))	killed
+s27_W02	the writer says 1.1 for every container	killed(stage 1, the owning classes: 205 failed, first TheGoldenContainerOf10_IsWhatTheBuilderWritesToday_ByteForByte_AndItIsVersion10(banana.tagged))	killed
+s27_W03	the writer says 1.0 for a section of 1.1	killed(stage 1, the owning classes: 2 failed, first TheHeaderOfTheWriter_SaysVersion11_ForASectionDefinedBy11(14))	killed
+s27_W04	POS_WIDTH 4 is a feature of 1.1	killed(stage 1, the owning classes: 167 failed, first TheGoldenBanana_HasTheAnswersOfTheDefinition)	killed
+s27_W05	LCP codec 3 is a feature of 1.1	killed(stage 1, the owning classes: 1 failed, first TheHeaderOfTheWriter_SaysVersion11_WhenTheContainerNeedsIt_AndVersion10Otherwise(4,3,0))	killed
+s27_W06	a section of width 4 has padding	killed(stage 1, the owning classes: 83 failed, first TheGoldenBanana_HasTheAnswersOfTheDefinition)	killed
+s27_W07	the padding is 4 bytes	killed(stage 1, the owning classes: 34 failed, first TheGoldenContainerOf11_IsWhatTheEncoderWrites_ItOpensAtEveryLevel_AndTheReaderOf10RefusesItAtTheWidth(banana.tagged))	killed
+s27_W08	a section of kind 15 is not a section of 1.1	killed(stage 1, the owning classes: 2 failed, first TheHeaderOfTheWriter_SaysVersion11_ForASectionDefinedBy11(15))	killed
+s27_W09	the LCP codec of the table is read from the SA section	killed(stage 1, the owning classes: 4 failed, first TheHeaderOfTheWriter_SaysVersion11_WhenTheContainerNeedsIt_AndVersion10Otherwise(4,4,1))	killed
+s27_W10	DOCMAP is kind 16	killed(stage 1, the owning classes: 2 failed, first TheHeaderOfTheWriter_SaysVersion11_ForASectionDefinedBy11(14))	killed
+s27_W11	LCP codec 4 is codec 5	killed(stage 1, the owning classes: 5 failed, first TheHeaderOfTheWriter_SaysVersion11_WhenTheContainerNeedsIt_AndVersion10Otherwise(4,4,1))	killed
+s27_F01	S2.3 F02: the 32-bit views for every width	killed(stage 1, the owning classes: 151 failed, first ConcurrentReadersAgree)	killed
+s27_F02	S2.3 F05: the wide LCP array takes the width 4 for width 5	killed(stage 1, the owning classes: 2 failed, first AContainerOfWidth5_OpensAtEveryLevelAndAccessMode_AndAnswersLikeTheContainerOfWidth4(text10-1800))	killed
+s27_F03	S2.4 F10: the wide sections have the stored width 4	killed(stage 1, the owning classes: 34 failed, first ALongPattern_OfMoreThanTheStackLimit_IsAnswered)	killed
+s27_F04	S2.5 F09: the RMQ length of a 5-byte section has no padding	killed(stage 1, the owning classes: 45 failed, first AContainerOfWidth5_OpensAtEveryLevelAndAccessMode_AndAnswersLikeTheContainerOfWidth4(text1-1))	killed
+s27_F05	S2.5 F11: the RMQ view is made at the width 4 for a 5-byte container	killed(stage 1, the owning classes: 11 failed, first AContainerOfWidth5_OpensAtEveryLevelAndAccessMode_AndAnswersLikeTheContainerOfWidth4(text6-40))	killed
+s27_F06	the PSI view is made at the width 4	killed(stage 1, the owning classes: 25 failed, first Navigation_ChildrenPartitionTheirNodeAndParentsAndLinksAreConsistent)	killed
+s27_F07	the padding of the RMQ section is not checked to be zero	killed(stage 1, the owning classes: 1 failed, first TheRmqSection_OfWidth5_NeedsItsPadding_AndItsPaddingIsZero)	killed
+s27_F08	the last byte of the padding of the RMQ section is not looked at	killed(stage 1, the owning classes: 1 failed, first TheRmqSection_OfWidth5_NeedsItsPadding_AndItsPaddingIsZero)	killed
+s27_F09	PsiPointer of a container of width 5 is a pointer	killed(stage 1, the owning classes: 1 failed, first ThePsiPointer_ExistsForWidth4_AndIsNotSupportedForWidth5_WhereTheEntriesAreFiveBytes)	killed
+s27_V01	Structure reads a container of width 5 as width 4	killed(stage 1, the owning classes: 5 failed, first ABiggerContainerOfWidth5_WithAnOverflowListAndTheRmq_IsAcceptedAtTheStructureLevel_InBothAccessModes)	killed
+s27_V02	the reader of the 4-byte entries is the 5-byte one and the other way round	killed(stage 1, the owning classes: 68 failed, first AHeaderThatRecordsNoHash_IsNotRefusedWhenTheHashIsAsked)	killed
+s27_V03	the suffix array is read at the offset of the child table	killed(stage 1, the owning classes: 30 failed, first AHeaderThatRecordsNoHash_IsNotRefusedWhenTheHashIsAsked)	killed
+s27_V04	SA[0] is compared as 32 bits	killed(stage 1, the owning classes: 1 failed, first AnEntryWithABitAbove2To32_IsDamage_NeverTheAliasOfThePositionThatHasTheSameLow32Bits(3,0,"SA[0])	killed
+s27_V05	an entry of the suffix array is narrowed before its range is checked	killed(stage 1, the owning classes: 3 failed, first TheSuffixArray_ThatIsNotAPermutation_OrHasNoSentinelFirst_IsCaught)	killed
+s27_V06	the Phi pass reads the predecessor of the rank itself	killed(stage 1, the owning classes: 21 failed, first AHeaderThatRecordsNoHash_IsNotRefusedWhenTheHashIsAsked)	killed
+s27_V07	a PSI entry is compared as 32 bits	killed(stage 1, the owning classes: 1 failed, first AnEntryWithABitAbove2To32_IsDamage_NeverTheAliasOfThePositionThatHasTheSameLow32Bits(12,4,"PSI"))	killed
+s27_V08	PSI[0] is compared as 32 bits	killed(stage 1, the owning classes: 1 failed, first AnEntryWithABitAbove2To32_IsDamage_NeverTheAliasOfThePositionThatHasTheSameLow32Bits(12,0,"PSI[0]"))	killed
+s27_V09	the last PSI entry is compared as 32 bits	killed(stage 1, the owning classes: 1 failed, first AnEntryWithABitAbove2To32_IsDamage_NeverTheAliasOfThePositionThatHasTheSameLow32Bits(12,1,"PSI)	killed
+s27_V10	a cell of the child table is compared as 32 bits	killed(stage 1, the owning classes: 1 failed, first AChildCellThatTheScanDefines_WithABitAbove2To32_IsDamage_AndSoIsAnEmptyCellThatIsZeroInItsLow32Bits)	killed
+s27_V11	the empty cells of a table of 5-byte entries are counted as 32 bits	killed(stage 1, the owning classes: 1 failed, first AChildCellThatTheScanDefines_WithABitAbove2To32_IsDamage_AndSoIsAnEmptyCellThatIsZeroInItsLow32Bits)	killed
+s27_V12	the table of 5-byte cells is counted as 4-byte cells	killed(stage 1, the owning classes: 3 failed, first ABiggerContainerOfWidth5_WithAnOverflowListAndTheRmq_IsAcceptedAtTheStructureLevel_InBothAccessModes)	killed
+s27_V13	SA[0] of the empty text is compared as 32 bits	killed(stage 1, the owning classes: 1 failed, first TheEmptyText_AtWidth5_RefusesAnEntryThatIsZeroInItsLow32BitsButNotZero(3))	killed
+s27_V14	PSI[0] of the empty text is compared as 32 bits	killed(stage 1, the owning classes: 1 failed, first TheEmptyText_AtWidth5_RefusesAnEntryThatIsZeroInItsLow32BitsButNotZero(12))	killed
+s27_V15	the child cell 0 of the empty text is compared as 32 bits	killed(stage 1, the owning classes: 1 failed, first TheEmptyText_AtWidth5_RefusesAnEntryThatIsZeroInItsLow32BitsButNotZero(6))	killed
+s27_V16	the PSI view of the pass is made at the child offset	killed(stage 1, the owning classes: 23 failed, first AHeaderThatRecordsNoHash_IsNotRefusedWhenTheHashIsAsked)	killed
+s27_V17	the rows of the section readers are n instead of n + 1	survived (stages 1, 2 and 3)	equivalent (argued in s27_equivalent.py)
+s27_L01	the refusal of the builder quotes the limit of width 5	killed(stage 1, the owning classes: 3 failed, first TheDistributionPasses_RefuseATextAboveTheTable_ByTheNameOfTheConstant_AndTheTextAtTheLimitPassesTheGuard)	killed
+s27_L02	the writer refusal names the option when the limit is the table's	killed(stage 1, the owning classes: 2 failed, first ThePackedTextWriter_RefusesAnInputAboveItsLimit_NamingTheTableWhenTheLimitIsTheTables_AndTheOptionWhenItIsNot)	killed
+s27_L03	the writer refusal does not give the option's value	killed(stage 1, the owning classes: 2 failed, first ThePackedTextWriter_RefusesAnInputAboveItsLimit_NamingTheTableWhenTheLimitIsTheTables_AndTheOptionWhenItIsNot)	killed
+s27_L04	the row of MaxContainer5 still says format only	killed(stage 1, the owning classes: 2 failed, first TheRowOfMaxContainer5_SaysThatTheReaderOpensWidth5_AndTheBuilderDoesNotWriteIt)	killed
+s27_L05	the writer's text reports the length of the table	killed(stage 1, the owning classes: 3 failed, first TheDistributionPasses_RefuseATextAboveTheTable_ByTheNameOfTheConstant_AndTheTextAtTheLimitPassesTheGuard)	killed
+s27_L06	the PackedTextWriter ignores its option in the message	killed(stage 1, the owning classes: 2 failed, first ThePackedTextWriter_RefusesAnInputAboveItsLimit_NamingTheTableWhenTheLimitIsTheTables_AndTheOptionWhenItIsNot)	killed
+s27_L07	the guard of BuildIsa refuses the limit itself	killed(stage 1, the owning classes: 2 failed, first TheDistributionPasses_RefuseATextAboveTheTable_ByTheNameOfTheConstant_AndTheTextAtTheLimitPassesTheGuard)	killed
+s27_L08	the guard of BuildPhi accepts one above the limit	killed(stage 1, the owning classes: 2 failed, first TheDistributionPasses_RefuseATextAboveTheTable_ByTheNameOfTheConstant_AndTheTextAtTheLimitPassesTheGuard)	killed
+s27_L09	the stage PH1 does not say the limit by name	killed(stage 1, the owning classes: 1 failed, first TheStagesOfTheBuilder_RefuseATextAboveTheTable_ByTheNameOfTheConstant)	killed
+s27_L10	the stage PH5 does not say the limit by name	killed(stage 1, the owning classes: 1 failed, first TheStagesOfTheBuilder_RefuseATextAboveTheTable_ByTheNameOfTheConstant)	killed
+s27_L11	the stage PH6 (BWT) does not say the limit by name	killed(stage 1, the owning classes: 1 failed, first TheStagesOfTheBuilder_RefuseATextAboveTheTable_ByTheNameOfTheConstant)	killed
+s27_L12	NodeCountLong narrows to 32 bits	killed(stage 1, the owning classes: 1 failed, first NodeCountLong_IsTheNodeCountAtAnySize_WhereTheInt32MemberRefuses)	killed
+s27_L13	NodeCountLong does not check the disposal	killed(stage 1, the owning classes: 1 failed, first NodeCountLong_OfADisposedTree_IsObjectDisposed_AsEveryMemberIs)	killed
+s27_L14	the long entry names the wrong limit for a v6 file	killed(stage 1, the owning classes: 1 failed, first TheGoldenV6File_IsWhatTheV6WriterWritesToday_AndTheDispatcherOpensIt)	killed
