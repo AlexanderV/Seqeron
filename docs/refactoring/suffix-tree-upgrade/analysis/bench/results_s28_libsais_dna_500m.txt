@@ -1,0 +1,5 @@
+# S2.8: the suffix array of the 5 x 10^8 container (sesa build of a 500,000,000-symbol DNA text, head ccf305ad) against libsais (analysis/s2/scripts/check_sa_vs_libsais.sh; libsais commit 1aae6344b8a58f00626f001b1fe33bdbecd5e469): SHA-256 of SA[1..n] as little-endian int32
+libsais n=500000000 time=35.531 s
+libsais_sa_sha256 6edf12d4c1a17c249303b7fefd49d3b8592f0c3b6d7a76576c0f9a7997047a39
+container_sa_1_to_n_sha256 6edf12d4c1a17c249303b7fefd49d3b8592f0c3b6d7a76576c0f9a7997047a39 n 500000000
+# the SA is identical; the other sections have no recipe against libsais (LCP, child table, PSI, RMQ are checked by the Structure level itself, which accepted the container: result ok in results_s28_structure_dna_500m.tsv)

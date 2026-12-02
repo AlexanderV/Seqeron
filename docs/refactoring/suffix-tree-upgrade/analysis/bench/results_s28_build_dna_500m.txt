@@ -1,0 +1,15 @@
+# S2.8: the build of the 5 x 10^8 container by the builder of the head (ccf305ad): sesa build --threads 4 --keep true --rss true, PSI on; the verdict 'Exceeded' printed by the Bench is the builder's own cap (SaBuildOptions.RssAnonCapMb) against the peak of 340.7 MB in the phases 4-5; the builder is unchanged since S2.7 (git diff 74ff8e39..HEAD has no file of it), it is not the Structure level's figure
+R	sesa	total_s	136.266916059	s	dna_500m SesaBuilder.Build, inside the call
+R	sesa	ph23_s	38.066181057	s	dna_500m
+R	sesa	ph45_s	58.350170551	s	dna_500m
+R	sesa	bwt_s	25.885416437	s	dna_500m
+R	sesa	psi_s	6.17144403	s	dna_500m
+R	sesa	file_size	6625019137	bytes	dna_500m LCP U8, 0 overflow pairs
+R	sesa	scratch_peak	6000000000	bytes	dna_500m
+R	sesa	rssanon_peak_mb	340.717568	MB	dna_500m verdict Exceeded
+R	sesa	rssanon_ph0_mb	12.173312	MB	dna_500m
+R	sesa	rssanon_ph1_mb	65.18784	MB	dna_500m
+R	sesa	rssanon_ph23_mb	106.340352	MB	dna_500m
+R	sesa	rssanon_ph45_mb	340.652032	MB	dna_500m
+R	sesa	rssanon_ph6_mb	231.530496	MB	dna_500m
+R	sesa	rssanon_seal_mb	231.653376	MB	dna_500m

@@ -113,10 +113,16 @@ public class FullPassAuditStagesLargeTests : LargeFixtureBase
     private const long TwoTo31 = 1L << 31;
     private const long TwoTo32 = 1L << 32;
 
+    /// <summary>The three families of the audit at the two sizes that cross the 32-bit borders: a^n, (ab)^m and (a^k b)* (the count is a pass over the LCP array, it keeps no stack, so a^n, whose tree is n levels deep, is as cheap as the others).</summary>
     private static IEnumerable<(string Name, ClosedFormText Form)> Cases()
     {
-        yield return ("(ab)^m at 2^32 + 10", new PeriodicAkB(TwoTo32 + 10, 1));
-        yield return ("(a^1000 b)* at 2^31 + 10", new PeriodicAkB(TwoTo31 + 10, 1000));
+        foreach (long n in new[] { TwoTo31 + 10, TwoTo32 + 10 })
+        {
+            string at = n == TwoTo31 + 10 ? "2^31 + 10" : "2^32 + 10";
+            yield return ($"a^n at {at}", new PowerOfA(n));
+            yield return ($"(ab)^m at {at}", new PeriodicAkB(n, 1));
+            yield return ($"(a^1000 b)* at {at}", new PeriodicAkB(n, 1000));
+        }
     }
 
     public static IEnumerable<TestCaseData> DistinctCases() => Cases().Select(c => new TestCaseData(c.Form).SetName($"CountDistinctSubstrings_{c.Name}"));
@@ -138,6 +144,17 @@ public class FullPassAuditStagesLargeTests : LargeFixtureBase
         // (ab)^m has two distinct substrings of every length up to n - 1 (one per parity of the start) and then one of length n - 1 .. n: the closed form of the distinct counts by length
         Assert.That(actual[0], Is.EqualTo(1));
         for (int i = 1; i <= 6; i++) Assert.That(actual[i], Is.EqualTo(2), $"length {i}");
+    }
+
+    [TestCase(TwoTo31 + 10)]
+    [TestCase(TwoTo32 + 10)]
+    public void CountDistinctSubstringsByLength_OverTheGeneratedLcp_OfAPowerOfA_IsOnePerLength(long n)
+    {
+        var f = new PowerOfA(n);
+        long[] actual = EsaIndex.CountDistinctSubstringsByLength(GenDescent.Lcp64(f), f.Length, 6);
+        // a^n has exactly one distinct substring of every length 1 .. n (a^i)
+        Assert.That(actual[0], Is.EqualTo(1));
+        for (int i = 1; i <= 6; i++) Assert.That(actual[i], Is.EqualTo(1), $"length {i}");
     }
 
     [TestCase(TwoTo31 + 10)]

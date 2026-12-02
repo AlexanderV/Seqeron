@@ -1,0 +1,37 @@
+# S2.8, LargeAudit: the stages of the structure pass over generated sections at 2^32 + 10 and the whole-tree passes over the generated LCP arrays (category LargeAudit, explicit); head ccf305ad+ (the stages: first run at 4df5f5a6, the matrix of the full-pass operations: second run); LARGE-REPORT lines, one per test
+AUDIT CountDistinctSubstrings (a^1000 b)* n=2147483658 (n = 2147483658) seconds=15.6
+AUDIT CountDistinctSubstrings (ab)^2147483653 (n = 4294967306) seconds=30.6
+AUDIT StatisticsOf (a^1000 b)* n=2147483658 (n = 2147483658) seconds=24.3 stack_peak=2145659
+AUDIT StatisticsOf (a^1000 b)* n=4294967306 (n = 4294967306) seconds=59.1 stack_peak=4291307
+LARGE-REPORT test=CountDistinctSubstringsByLength_OverTheGeneratedLcp_OfAPeriodicText_IsTheHistogramOfTheClosedForm outcome=Passed seconds=13.60 rss_anon_start_mb=108.5 rss_anon_peak_mb=114.6 disk_mb=0.00 nominal_gb=0.00
+LARGE-REPORT test=CountDistinctSubstrings_(a^1000 b)* at 2^31 + 10 outcome=Passed seconds=15.58 rss_anon_start_mb=100.3 rss_anon_peak_mb=108.2 disk_mb=0.00 nominal_gb=0.00
+LARGE-REPORT test=CountDistinctSubstrings_(ab)^m at 2^32 + 10 outcome=Passed seconds=30.61 rss_anon_start_mb=82.7 rss_anon_peak_mb=100.3 disk_mb=0.00 nominal_gb=0.00
+LARGE-REPORT test=TheChildStage_OfAPeriodicText_At2To32Plus10_RecomputesTheCellsAndTheStatistics outcome=Passed seconds=194.66 rss_anon_start_mb=611.7 rss_anon_peak_mb=1692.5 disk_mb=0.00 nominal_gb=0.00
+LARGE-REPORT test=TheRmqStage_OfPowerOfA_At2To32Plus10_ComparesEveryLevelWithItsLcpBlocks outcome=Passed seconds=37.23 rss_anon_start_mb=1180.6 rss_anon_peak_mb=1199.7 disk_mb=0.00 nominal_gb=0.00
+LARGE-REPORT test=TheStatistics_OfAPeriodicText_ByTheLcpIntervalScan_AreTheClosedForm(2147483658L) outcome=Passed seconds=24.35 rss_anon_start_mb=114.7 rss_anon_peak_mb=256.4 disk_mb=0.00 nominal_gb=0.00
+LARGE-REPORT test=TheStatistics_OfAPeriodicText_ByTheLcpIntervalScan_AreTheClosedForm(4294967306L) outcome=Passed seconds=59.09 rss_anon_start_mb=256.3 rss_anon_peak_mb=611.7 disk_mb=0.00 nominal_gb=0.00
+LARGE-REPORT test=TheSuffixArrayStage_OfPowerOfA_At2To32Plus10_IsAPermutationInOrder_WithABitmapOf537Mb outcome=Passed seconds=79.00 rss_anon_start_mb=1200.6 rss_anon_peak_mb=1746.7 disk_mb=0.00 nominal_gb=0.00
+LARGE-REPORT test=TheSuffixArrayStage_RefusesTheSwapOfTwoEntriesAbove2To32 outcome=Passed seconds=83.96 rss_anon_start_mb=1746.9 rss_anon_peak_mb=2295.6 disk_mb=0.00 nominal_gb=0.00
+LARGE-REPORT test=TheTextStage_OfPowerOfA_At2To32Plus10_RecountsEverySymbol outcome=Passed seconds=10.28 rss_anon_start_mb=2295.7 rss_anon_peak_mb=2300.4 disk_mb=0.00 nominal_gb=0.00
+STAGE child n=4294967306 seconds=178.0 stack_bytes=2097504
+STAGE suffix-array n=4294967306 seconds=78.8
+# the matrix of the whole-tree operations (a^n, (ab)^m, (a^1000 b)* at 2^31 + 10 and 2^32 + 10; distinct substrings, by length, statistics; second run)
+AUDIT CountDistinctSubstrings (a^1000 b)* n=2147483658 (n = 2147483658) seconds=17.0
+AUDIT CountDistinctSubstrings (a^1000 b)* n=4294967306 (n = 4294967306) seconds=34.8
+AUDIT CountDistinctSubstrings (ab)^1073741829 (n = 2147483658) seconds=18.7
+AUDIT CountDistinctSubstrings (ab)^2147483653 (n = 4294967306) seconds=34.2
+AUDIT CountDistinctSubstrings a^2147483658 (n = 2147483658) seconds=12.8
+AUDIT CountDistinctSubstrings a^4294967306 (n = 4294967306) seconds=23.5
+AUDIT StatisticsOf (a^1000 b)* n=2147483658 (n = 2147483658) seconds=29.0 stack_peak=2145659
+AUDIT StatisticsOf (a^1000 b)* n=4294967306 (n = 4294967306) seconds=55.0 stack_peak=4291307
+LARGE-REPORT test=CountDistinctSubstringsByLength_OverTheGeneratedLcp_OfAPeriodicText_IsTheHistogramOfTheClosedForm outcome=Passed seconds=13.88 rss_anon_start_mb=160.6 rss_anon_peak_mb=166.8 disk_mb=0.00 nominal_gb=0.00
+LARGE-REPORT test=CountDistinctSubstringsByLength_OverTheGeneratedLcp_OfAPowerOfA_IsOnePerLength(2147483658L) outcome=Passed seconds=10.05 rss_anon_start_mb=166.9 rss_anon_peak_mb=171.5 disk_mb=0.00 nominal_gb=0.00
+LARGE-REPORT test=CountDistinctSubstringsByLength_OverTheGeneratedLcp_OfAPowerOfA_IsOnePerLength(4294967306L) outcome=Passed seconds=20.92 rss_anon_start_mb=171.6 rss_anon_peak_mb=180.9 disk_mb=0.00 nominal_gb=0.00
+LARGE-REPORT test=CountDistinctSubstrings_(a^1000 b)* at 2^31 + 10 outcome=Passed seconds=16.98 rss_anon_start_mb=108.4 rss_anon_peak_mb=116.0 disk_mb=0.00 nominal_gb=0.00
+LARGE-REPORT test=CountDistinctSubstrings_(a^1000 b)* at 2^32 + 10 outcome=Passed seconds=34.79 rss_anon_start_mb=145.0 rss_anon_peak_mb=160.5 disk_mb=0.00 nominal_gb=0.00
+LARGE-REPORT test=CountDistinctSubstrings_(ab)^m at 2^31 + 10 outcome=Passed seconds=18.70 rss_anon_start_mb=98.4 rss_anon_peak_mb=108.4 disk_mb=0.00 nominal_gb=0.00
+LARGE-REPORT test=CountDistinctSubstrings_(ab)^m at 2^32 + 10 outcome=Passed seconds=34.15 rss_anon_start_mb=126.7 rss_anon_peak_mb=144.9 disk_mb=0.00 nominal_gb=0.00
+LARGE-REPORT test=CountDistinctSubstrings_a^n at 2^31 + 10 outcome=Passed seconds=12.82 rss_anon_start_mb=89.9 rss_anon_peak_mb=98.4 disk_mb=0.00 nominal_gb=0.00
+LARGE-REPORT test=CountDistinctSubstrings_a^n at 2^32 + 10 outcome=Passed seconds=23.54 rss_anon_start_mb=116.1 rss_anon_peak_mb=126.6 disk_mb=0.00 nominal_gb=0.00
+LARGE-REPORT test=TheStatistics_OfAPeriodicText_ByTheLcpIntervalScan_AreTheClosedForm(2147483658L) outcome=Passed seconds=28.97 rss_anon_start_mb=180.9 rss_anon_peak_mb=351.8 disk_mb=0.00 nominal_gb=0.00
+LARGE-REPORT test=TheStatistics_OfAPeriodicText_ByTheLcpIntervalScan_AreTheClosedForm(4294967306L) outcome=Passed seconds=55.00 rss_anon_start_mb=351.8 rss_anon_peak_mb=548.1 disk_mb=0.00 nominal_gb=0.00

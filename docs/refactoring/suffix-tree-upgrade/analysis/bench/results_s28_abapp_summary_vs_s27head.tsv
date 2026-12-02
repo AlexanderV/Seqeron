@@ -1,0 +1,7 @@
+mode	input	kind	threads	operation	processes	pooled_median	p25	p75	min	max	verdict
+ab	prot_1m	idx	4	count_present	10	0.9980	0.9899	1.0102	0.9603	1.0342	ok (null median 1.011, null range 0.970-1.064)
+ab	prot_1m	idx	4	count_absent	10	0.9979	0.9918	1.0097	0.9800	1.0199	ok (null median 0.992, null range 0.968-1.074)
+ab	prot_1m	idx	4	locate	10	0.9873	0.9727	0.9927	0.9401	1.0708	ok (null median 0.986, null range 0.939-1.094)
+null	prot_1m	idx	4	count_present	10	1.0113	0.9979	1.0197	0.9703	1.0643	
+null	prot_1m	idx	4	count_absent	10	0.9915	0.9797	1.0256	0.9681	1.0742	
+null	prot_1m	idx	4	locate	10	0.9863	0.9688	1.0232	0.9386	1.0939	
