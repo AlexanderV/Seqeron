@@ -103,6 +103,8 @@ for (l = p->len - 1; l >= BWA_MIN_RDLEN; --l) {
 
 - `SequenceAssembler.QualityTrimReads(reads, minQuality, minLength)`: 3' end only with one cutoff (cutadapt `-q C`), Phred+33 (= `QualityTrimReads(reads, 0, minQuality, minLength)`).
 - `SequenceAssembler.QualityTrimReads(reads, cutoffFront, cutoffBack, minLength, phredOffset = 33, bwaMinLength = 0)`: cutadapt `-q 5',3' --quality-base N -m minLength`; `bwaMinLength: SequenceAssembler.BwaMinReadLength` = BWA `aln -q`.
+- `SequenceAssembler.TrimReads(reads, ReadTrimOptions)` → `TrimmedRead(Sequence, Quality)` records: the trimmed qualities are returned and cut identically to the bases (A8-5); `QualityTrimReads(reads, ReadTrimOptions)` returns the sequences only. Options: `CutoffFront`, `CutoffBack`, `MinLength`, `PhredOffset`, `BwaMinLength`, `NextSeqCutoff`, `TrimPolyATail`, `TrimPolyTHead`.
+- `SequenceAssembler.NextSeqTrimIndex(sequence, phredScores, cutoff)`, `SequenceAssembler.PolyATrimIndex(sequence, revcomp = false)`: cutadapt 5.2 `nextseq_trim_index` / `poly_a_trim_index` ports.
 - `SequenceAssembler.QualityTrimIndex(phredScores, cutoffFront, cutoffBack)`: line-by-line port of cutadapt 5.2 `qualtrim.quality_trim_index`, returns `[start, stop)`.
 
 ### 5.2 Current Behavior
@@ -128,9 +130,9 @@ MCP tool `quality_trim_reads` exposes it as `bwaMinLength`. Oracle: a verbatim t
 
 **Intentionally simplified:** none for the trimming rule itself (cutadapt `quality_trim_index` and BWA `bwa_trim_read` are both reproduced).
 
-**Not implemented:**
+**cutadapt `--nextseq-trim` and `--poly-a` (opt-in, A8-3).** `SequenceAssembler.NextSeqTrimIndex(sequence, phred, cutoff)` ports `qualtrim.nextseq_trim_index`: the 3' running sum with every `G` counted as quality `cutoff − 1` (NextSeq two-colour chemistry: a dark cycle reads as high-quality G). `SequenceAssembler.PolyATrimIndex(sequence, revcomp)` ports `poly_a_trim_index`: +1 per `A` (`T` for the head), −2 otherwise, maximal score with error rate ≤ 0.2 (`errors × 5 ≤ length`), tails/heads shorter than 3 ignored; comparisons are upper-case only as in cutadapt. `ReadTrimOptions` (`NextSeqCutoff`, `TrimPolyATail`, `TrimPolyTHead`) enables them in `TrimReads` / `QualityTrimReads(reads, options)` in cutadapt's `cli.py` order (nextseq → quality → poly-A → `-m`). Oracle: the installed cutadapt 5.2 functions themselves (`tools/review/oracles/B10/trim_nextseq_polya_oracle.py`): 20 000 random reads × (nextseq + poly-A + poly-T) = 60 000 index comparisons, 0 mismatches; 600 full-pipeline rows are the unit-test corpus.
 
-- cutadapt `--nextseq-trim` (two-colour G handling) and `--poly-a`; other trimming models (Trimmomatic SLIDINGWINDOW / LEADING / TRAILING) live in `QualityScoreAnalyzer` (IO).
+**Not implemented:** other trimming models (Trimmomatic SLIDINGWINDOW / LEADING / TRAILING) live in `QualityScoreAnalyzer` (IO); adapter removal.
 
 ### 5.4 Deviations and Assumptions
 
@@ -156,7 +158,7 @@ MCP tool `quality_trim_reads` exposes it as `bwaMinLength`. Oracle: a verbatim t
 
 ### 6.2 Limitations
 
-The encoding is not auto-detected: Phred+64 input must be passed with `phredOffset: 64` (as cutadapt `--quality-base 64`). Does not perform adapter removal or per-window (sliding-window) trimming.
+The Core method does not guess the encoding (cutadapt has no detection and requires `--quality-base`); `phredOffset` is explicit. The MCP tool `quality_trim_reads` auto-detects it when `phredOffset` is omitted (A8-4) by calling the canonical IO `QualityScoreAnalyzer.DetectEncoding(IEnumerable<string>)` over all reads (Cock et al. 2010: a character below ASCII 64 proves Phred+33; none below 64 and one above `J` infers Phred+64); input confined to the ASCII 64–74 overlap is ambiguous and the canonical detector's `PARSE-FASTQ-001` gate throws in Strict mode (pass `phredOffset`; Permissive defaults to Phred+33). The wrapper reports the offset used (`phredOffset` in the result). Does not perform adapter removal or per-window (sliding-window) trimming.
 
 ## 7. Examples and Related Material
 

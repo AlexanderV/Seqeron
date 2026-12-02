@@ -1,6 +1,6 @@
 # quality_trim_reads
 
-Trim low-quality read ends with the BWA/cutadapt running-sum algorithm (cutadapt quality_trim_index), with optional separate 5'/3' cutoffs and Phred+33/Phred+64 decoding, dropping reads shorter than minLength after trimming. `bwaMinLength = 35` adds BWA's `BWA_MIN_RDLEN` floor (`bwa_trim_read` never examines the first 35 bases, so a read keeps at least min(35, length) bases at its 3' end).
+Trim low-quality read ends with the BWA/cutadapt running-sum algorithm (cutadapt quality_trim_index), with optional separate 5'/3' cutoffs and Phred+33/Phred+64 decoding (auto-detected when `phredOffset` is omitted), cutadapt `--nextseq-trim` and `--poly-a`, returning the trimmed qualities too, dropping reads shorter than minLength after trimming. `bwaMinLength = 35` adds BWA's `BWA_MIN_RDLEN` floor (`bwa_trim_read` never examines the first 35 bases, so a read keeps at least min(35, length) bases at its 3' end).
 
 ## Overview
 
@@ -14,7 +14,7 @@ Trim low-quality read ends with the BWA/cutadapt running-sum algorithm (cutadapt
 
 ## Description
 
-Trim low-quality read ends with the BWA/cutadapt running-sum algorithm (cutadapt quality_trim_index), with optional separate 5'/3' cutoffs and Phred+33/Phred+64 decoding, dropping reads shorter than minLength after trimming.
+Trim low-quality read ends with the BWA/cutadapt running-sum algorithm (cutadapt quality_trim_index), with optional separate 5'/3' cutoffs and Phred+33/Phred+64 decoding (auto-detected when `phredOffset` is omitted), cutadapt `--nextseq-trim` and `--poly-a`, returning the trimmed qualities too, dropping reads shorter than minLength after trimming.
 
 ## Core Documentation Reference
 
@@ -29,14 +29,19 @@ Trim low-quality read ends with the BWA/cutadapt running-sum algorithm (cutadapt
 | `minLength` | integer | No | Minimum length after trimming for a read to be kept. (default: 50) |
 | `cutoffFront` | integer | No | Optional 5' cutoff (cutadapt `-q 5',3'`); default 0 = 5' end untrimmed (< 1 leaves the 5' end untrimmed). Set `cutoffFront: minQuality` for `-q C,C`. |
 | `cutoffBack` | integer | No | Optional 3' cutoff overriding minQuality for the 3' end (< 1 leaves the 3' end untrimmed). Default = `minQuality`; with `cutoffFront` omitted this is cutadapt `-q 0,C` = single `-q C` / BWA `aln -q C` (3' only). |
-| `phredOffset` | integer | No | ASCII offset of the quality encoding: 33 (Sanger/Illumina 1.8+) or 64 (Illumina 1.3-1.7), as cutadapt `--quality-base`. (default: 33) |
+| `phredOffset` | integer | No | ASCII offset of the quality encoding: 33 (Sanger/Illumina 1.8+) or 64 (Illumina 1.3-1.7), as cutadapt `--quality-base`. Omitted = auto-detected over all reads with the IO canonical `QualityScoreAnalyzer.DetectEncoding` (Cock et al. 2010; ASCII 64-74-only input is ambiguous and is rejected in Strict mode: pass the offset). |
 | `bwaMinLength` | integer | No | BWA `BWA_MIN_RDLEN` floor of the 3' scan: 0 = none (cutadapt, default), 35 = BWA `bwa_trim_read` (never trims below min(35, length) bases). (default: 0) |
+| `nextSeqCutoff` | integer | No | cutadapt `--nextseq-trim`: NextSeq two-colour 3' trim, G bases count as quality cutoff-1; applied before the quality trim. Default: off. |
+| `polyA` | boolean | No | cutadapt `--poly-a`: trim a poly-A tail (>= 3 bases, error rate <= 0.2), applied after the quality trim. (default: false) |
+| `polyTHead` | boolean | No | Trim a poly-T head (`poly_a_trim_index` revcomp, read-2 variant of `--poly-a`). (default: false) |
 
 ## Output Schema
 
 | Field | Type | Description |
 |-------|------|-------------|
 | `trimmed` | array<string> | Surviving trimmed sequences, in input order. |
+| `qualities` | array<string> | The surviving reads' quality strings, cut identically to `trimmed`. |
+| `phredOffset` | integer | The offset used (the explicit one, or the detected 33/64). |
 
 ## Errors
 
@@ -62,7 +67,8 @@ Trim low-quality read ends with the BWA/cutadapt running-sum algorithm (cutadapt
       }
     ],
     "minQuality": 20,
-    "minLength": 5
+    "minLength": 5,
+    "phredOffset": 33
   }
 }
 ```
@@ -72,7 +78,11 @@ Trim low-quality read ends with the BWA/cutadapt running-sum algorithm (cutadapt
 {
   "trimmed": [
     "ACGTACGTAC"
-  ]
+  ],
+  "qualities": [
+    "IIIIIIIIII"
+  ],
+  "phredOffset": 33
 }
 ```
 
@@ -98,7 +108,9 @@ Trim low-quality read ends with the BWA/cutadapt running-sum algorithm (cutadapt
 **Response:**
 ```json
 {
-  "trimmed": []
+  "trimmed": [],
+  "qualities": [],
+  "phredOffset": 33
 }
 ```
 
@@ -127,7 +139,11 @@ Trim low-quality read ends with the BWA/cutadapt running-sum algorithm (cutadapt
 {
   "trimmed": [
     "ACGT"
-  ]
+  ],
+  "qualities": [
+    "jhZ["
+  ],
+  "phredOffset": 64
 }
 ```
 
