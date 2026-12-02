@@ -278,3 +278,20 @@ MCP (`Seqeron.Mcp.Alignment.Tests/AssembleDeBruijnTests`): 4 tests incl. new
 | MCP `AssembleDeBruijn_DefaultIsDoubleStranded_AndFalseIsReachable`, `AssembleDeBruijn_NonAcgtSymbols_AreReadAsA` | wrapper default true; Velvet read rule |
 
 Tests that lock the single-strand BA3K/BA3M oracle values now pass `includeReverseComplement: false` explicitly (`SingleStrand` helper in `SequenceAssembler_AssembleDeBruijn_Tests`, `AssemblyDeBruijnFuzzTests`, `AssemblyProperties.Dbg`; `AssembleDeBruijn_AssembledReads_CountsReadsWithAKmerInAReportedContig`). The Langmead/Rosalind text examples (`AAABBBA`, `a_long_long_long_time`, `to_every...`, `AAABBB/AABBBC`) are not DNA, so they are asserted through `BuildDeBruijnGraph` + `FindMaximalNonBranchingPaths` (`TextUnitigs` helper, same oracle values) and DNA analogues (B -> C) through the assembler; MCP examples likewise (`AAACCC`, `AACCCG`).
+
+## R1-WP5 addendum (2026-12-02): Velvet tip clipping (A2-2) and coverage cut-off (A2-1)
+
+New parameters of `AssembleDeBruijn`: `clipTips` (default true, Velvet `clipTips_pg` + `clipTipsHard`), `minTipLength` (k-mers, 0 = 2k), `coverageCutoff` (Velvet `-cov_cutoff`, integer quotient total coverage / length), `autoCoverageCutoff` (`estimated_cov / 2`). Implementation `SequenceAssembler.DeBruijnCleaning.cs`; oracle `tools/review/oracles/B10/wp5_oracle.py`. Tests that locked textbook (unclipped) unitigs now pass `clipTips: false` explicitly.
+
+| ID | Test (SequenceAssembler_AssembleDeBruijn_Tests unless noted) | Locks |
+|----|------|-------|
+| R5-1 | `AssembleDeBruijn_TipClipping_IsOnByDefault_AndRemovesTheErroneousTip` | default clipping returns the 50-nt genome; `clipTips:false` keeps the tip |
+| R5-2 | `AssembleDeBruijn_TipClipping_SingleStrandModel`, `_TipClipping_CleanReadsAreUnchanged` | single-strand model; error-free reads unchanged |
+| R5-3 | `AssembleDeBruijn_MinTipLength_IsInKmers_AndALengthEqualToTheCutoffIsNotATip` | `total >= cutoff` is not a tip |
+| R5-4 | `AssembleDeBruijn_IsolatedSnippetShorterThanTwoK_IsRemoved_UnlessItsLengthReachesTheCutoff` | `clipTipsHard` removes isolated unitigs < 2k |
+| R5-5 | `AssembleDeBruijn_CoverageCutoff_UsesTheIntegerQuotient` (cases), `_CountsBothStrandsOfADoubleStrandedRead`, `_RemovesTheLowCoverageBranchThenTheJoinedUnitigsMerge` | C integer division; twin coverage; re-concatenation between passes |
+| R5-6 | `AssembleDeBruijn_AutoCoverageCutoff_IsHalfTheLengthWeightedMedianCoverage` | `estimated_cov / 2`, length weighted |
+| R5-7 | `AssembleDeBruijn_Cleaning_SelfComplementaryUnitig_IsTwoTwinNodesJoinedByAHairpinArc`, `_InvalidCleaningParameters_Throw` | hairpin rule; argument validation |
+| R5-8 | `AssembleDeBruijn_Cleaning_MatchesVelvetOracle` (15 frozen oracle cases) | differential vs oracle |
+| R5-F | Fuzzing `AssembleDeBruijn_RandomCleaning_OnlyRemovesKmers_AndIsDeterministic`, `AssembleDeBruijn_PlantedTips_ClippingRecoversTheErrorFreeGenome` | cleaning only removes k-mers; planted errors recovered to the error-free genome |
+| R5-M | MCP `AssembleDeBruijnTests`: `_TipClipping_IsOnByDefault_AndFalseKeepsTheTip`, `_MinTipLength_IsInKmers_AndZeroMeansTwoK`, `_CoverageCutoff_UsesIntegerQuotientOfCoverageAndLength`, `_AutoCoverageCutoff_...`, `_InvalidCleaningParameters_Throw` | binding delegates, defaults |
