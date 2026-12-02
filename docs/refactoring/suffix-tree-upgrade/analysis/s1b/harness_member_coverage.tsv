@@ -7,6 +7,7 @@ key	in_memory_calls	file_backed_calls	harness_steps
 EsaOpenOptions.Access	0	204	FuzzSubjects.Build
 EsaOpenOptions.Validation	0	204	FuzzSubjects.Build
 EsaOpenOptions.VerifyTextSha256	0	46	FuzzSubjects.Build
+EsaOpenOptions.WorkDirectory	0	46	FuzzSubjects.Build
 EsaSuffixTreeFactory.Create(ITextSource)	14	0	FuzzSubjects.Build
 EsaSuffixTreeFactory.Create(String)	22	0	FuzzSubjects.Build
 EsaSuffixTreeFactory.CreateEsa(ITextSource)	24	0	FuzzSubjects.Build

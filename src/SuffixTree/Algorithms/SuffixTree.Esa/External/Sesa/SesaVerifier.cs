@@ -3,22 +3,22 @@ using System.Diagnostics;
 namespace SuffixTree.Esa.External;
 
 /// <summary>
-/// The memory and scratch limits of the structure pass (<see cref="SesaVerifier.CheckStructure"/>): how many text positions one pass over the suffix array serves, how many open intervals the child-table scan keeps in memory
-/// before it spills the older ones to a temporary file, and where that file goes. The defaults are two 16 MiB arrays for a chunk, a stack array of 64 MiB of which only as many pages are touched as the tree is deep (500,000 entries, 8 MB, on the 10^8 texts of G2) and the permutation bitmap
-/// (n / 8 bytes): the anonymous memory of the pass was 33.6 and 41.6 MB of buffers and a RssAnon peak of about 105 MB at 10^8; the tests set small values to cross every boundary on small texts.
+/// The memory and scratch limits of the structure pass (<see cref="StructurePass"/>), which the tests set to small values to cross every boundary on small texts: how many text positions and how many ranks one chunk of the distribution holds, how much each chunk file
+/// buffers before it is written, how many open intervals the child-table scan keeps in memory before it spills the older ones to a temporary file, and where the files go when the open options name no work directory. The defaults are a chunk of 4 Mi positions (12 bytes a slot,
+/// 50 MB), a write buffer of 32 KB per chunk (4 MB for 10^8 symbols) and a stack array of 128 MiB of which only as many pages are touched as the tree is deep (500,000 entries, 16 MB, on the 10^8 texts of G2), besides the permutation bitmap (n / 8 bytes).
 /// </summary>
 internal static class SesaVerifierTuning
 {
-    /// <summary>Text positions per chunk of the Phi pass: two <c>int</c> arrays of this many entries (8 bytes per position).</summary>
+    /// <summary>Text positions per chunk of the Phi pass, and ranks per chunk of the comparison: one array of this many tuples (12 bytes a slot, 14 above 2^32 - 4 symbols).</summary>
     internal static int ChunkSymbols { get; set; } = DefaultChunkSymbols;
 
-    /// <summary>The default chunk: 4 Mi positions, two 16 MiB arrays.</summary>
+    /// <summary>The default chunk: 4 Mi positions, 50 MB of slots.</summary>
     internal const int DefaultChunkSymbols = 1 << 22;
 
-    /// <summary>Open intervals of the child-table scan kept in memory (16 bytes each); the older ones go to the spill file.</summary>
+    /// <summary>Open intervals of the child-table scan kept in memory (32 bytes each); the older ones go to the spill file.</summary>
     internal static int StackEntries { get; set; } = 1 << 22;
 
-    /// <summary>The directory of the spill file; null means the system's temporary directory.</summary>
+    /// <summary>The directory of the scratch of the structure pass when <see cref="EsaOpenOptions.WorkDirectory"/> is null (the distribution of the suffix array and the spill of the scan stack); null means the system's temporary directory.</summary>
     internal static string? SpillDirectory { get; set; }
 
     /// <summary>Bytes of a section that one call of the CRC takes (a span has an <c>int</c> length): a larger section is chained in pieces of this size; the default is 1 GiB, the tests set a few bytes.</summary>
@@ -53,14 +53,10 @@ internal static class SesaVerifierTuning
 }
 
 /// <summary>
-/// The section and structure levels of the validation (ADR-003 section 6, work package 1b.7f). <see cref="CheckSections"/> is the CRC-32C of every payload that has one, in one sequential pass over the mapping, and the
-/// rule that every byte outside the payloads is zero. <see cref="CheckStructure"/> is the O(n) pass that proves the arrays agree with each other and with the text, with bounded working memory: the suffix array is a
-/// permutation of 0..n with <c>SA[0] = n</c> (a bitmap of n + 1 bits), every adjacent pair is in strictly ascending order (compared from the stored LCP on, which a damaged order cannot satisfy), the LCP array equals what the Phi pass
-/// recomputes from the suffix array and the text (Kasai's amortised scan in text order, the predecessor of every position found by sequential scans of the suffix array, one per chunk of the text), the child table equals the one the
-/// LCP array defines (the lcp-interval scan with a stack that spills to a temporary file when it is deeper than the memory limit, every cell compared, the cells the scan does not define counted to be zero), the header
-/// statistics are recomputed, the Psi array equals <c>ISA[SA[i] + 1]</c> (checked from the ranks of the Phi pass), every packed symbol is below sigma and the symbol counts equal a recount, and BUILD_INFO has the lines it claims.
-/// An adversarial container that is consistent in every check cannot be told from a valid one; the threat model of this level is accidental damage and the damage that the tests of the reader inject (a file from an untrusted
-/// source stays memory safe in <see cref="EsaAccessMode.Checked"/> mode either way).
+/// The section and structure levels of the validation (ADR-003 section 6, work packages 1b.7f and S2.8). <see cref="CheckSections"/> is the CRC-32C of every payload that has one, in one sequential pass over the mapping, and the rule that every byte outside the payloads is zero.
+/// <see cref="CheckStructure"/> hands the arrays of the container, read at their stored width, to <see cref="StructurePass"/>: the O(n) pass that proves that they agree with each other and with the text (the permutation and the order of the suffix array, the LCP and PSI arrays
+/// by the distribution of the suffix array into scratch files, the RMQ levels, the child table, the statistics, the symbol counts, BUILD_INFO). An adversarial container that is consistent in every check cannot be told from a valid one; the threat model of this level is accidental
+/// damage and the damage that the tests of the reader inject (a file from an untrusted source stays memory safe in <see cref="EsaAccessMode.Checked"/> mode either way).
 /// </summary>
 internal static unsafe class SesaVerifier
 {

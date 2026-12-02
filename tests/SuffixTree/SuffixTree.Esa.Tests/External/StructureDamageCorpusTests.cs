@@ -328,6 +328,7 @@ public class StructureDamageCorpusTests
     private static Exception? RunWithScratchDamage(byte[] image, string work, string step, Action<string[]> damage)
     {
         SesaVerifierTuning.ChunkSymbols = 50;
+        SesaVerifierTuning.TupleBufferBytes = 120; // 10 tuples: a chunk of 50 is written out in five pieces, none of it is left in memory
         SesaVerifierTuning.Trace = s => { if (s == step) damage(ChunkFiles(work)); };
         try
         {

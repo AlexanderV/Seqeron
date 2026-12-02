@@ -57,7 +57,7 @@ public class SesaVerifierTests
         string notADirectory = dir.File("a-file");
         File.WriteAllText(notADirectory, "x");
         SesaVerifierTuning.SpillDirectory = Path.Combine(notADirectory, "spill");
-        Assert.That(() => OpenAtStructure(path), Throws.InstanceOf<IOException>(), "the work directory cannot be made under a file: the pass fails before it reads a payload (S1 failed at the first spill of a^400, a chain of 400 intervals, with room for 8)");
+        Assert.That(() => OpenAtStructure(path), Throws.InstanceOf<IOException>(), "the work directory cannot be made under a file: the pass fails at the first spill of a^400, a chain of 400 intervals, with room for 8 (as S1 did)");
         SesaVerifierTuning.SpillDirectory = dir.Sub("spill-made-on-demand");
         Assert.That(() => OpenAtStructure(path), Throws.Nothing, "a work directory that is missing is made, and the older frames of the chain go to a file in it");
         Assert.That(Directory.GetFileSystemEntries(SesaVerifierTuning.SpillDirectory!), Is.Empty, "and nothing is left in it");

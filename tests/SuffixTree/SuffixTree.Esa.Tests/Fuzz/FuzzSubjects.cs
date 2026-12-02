@@ -192,20 +192,30 @@ internal sealed class FuzzSubjects : IDisposable
         counters.Hit(engine, "EsaOpenOptions.Access");
         bool sha = level == EsaValidationLevel.Structure && cfg.Variant % 2 == 0;
         if (sha) counters.Hit(engine, "EsaOpenOptions.VerifyTextSha256");
-        var options = new EsaOpenOptions { Validation = level, Access = access, VerifyTextSha256 = sha };
-        if (level == EsaValidationLevel.Header && access == EsaAccessMode.Checked && cfg.Variant % 3 == 0)
+        // the scratch directory of the structure level (S2.8): a directory of its own that the pass makes when it needs files (a text of a few thousand symbols needs none) and leaves empty
+        string? work = sha ? Path.Combine(Path.GetTempPath(), "esa-fuzz-work-" + Guid.NewGuid().ToString("N")) : null;
+        if (work is not null) counters.Hit(engine, "EsaOpenOptions.WorkDirectory");
+        var options = new EsaOpenOptions { Validation = level, Access = access, VerifyTextSha256 = sha, WorkDirectory = work };
+        try
         {
-            counters.Hit(engine, "EsaSuffixTreeFactory.Open(String,EsaOpenOptions)");
-            return EsaSuffixTreeFactory.Open(path, options);
+            if (level == EsaValidationLevel.Header && access == EsaAccessMode.Checked && cfg.Variant % 3 == 0)
+            {
+                counters.Hit(engine, "EsaSuffixTreeFactory.Open(String,EsaOpenOptions)");
+                return EsaSuffixTreeFactory.Open(path, options);
+            }
+            if (cfg.Variant % 3 == 1 && access == EsaAccessMode.Trusted)
+            {
+                // the long entry (S2.6): the same container through OpenIndex
+                counters.Hit(engine, "SuffixIndexFactory.OpenIndex(String,EsaOpenOptions)");
+                return SuffixIndexFactory.OpenIndex(path, options);
+            }
+            counters.Hit(engine, "SuffixIndexFactory.Open(String,EsaOpenOptions)");
+            return (EsaSuffixTree)SuffixIndexFactory.Open(path, options);
         }
-        if (cfg.Variant % 3 == 1 && access == EsaAccessMode.Trusted)
+        finally
         {
-            // the long entry (S2.6): the same container through OpenIndex
-            counters.Hit(engine, "SuffixIndexFactory.OpenIndex(String,EsaOpenOptions)");
-            return SuffixIndexFactory.OpenIndex(path, options);
+            if (work is not null && Directory.Exists(work)) Directory.Delete(work, true);
         }
-        counters.Hit(engine, "SuffixIndexFactory.Open(String,EsaOpenOptions)");
-        return (EsaSuffixTree)SuffixIndexFactory.Open(path, options);
     }
 
     /// <summary>Disposes every tree.</summary>

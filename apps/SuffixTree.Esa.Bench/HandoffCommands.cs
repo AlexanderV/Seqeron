@@ -22,7 +22,7 @@ internal static class HandoffCommands
     {
         if (args.Length == 0 || args[0] is not ("env" or "open" or "queries"))
         {
-            throw new ArgumentException("usage: sesa handoff env [--label L] | open --container <file> [--level header|sections|structure] [--access checked|trusted] [--sha false] [--label L] | queries --container <file> --input <text file> [--seed 20261122] [--lengths 12,20,32] [--present 300] [--absent 200] [--cap 1000] [--engine auto|true|false] [--label L]");
+            throw new ArgumentException("usage: sesa handoff env [--label L] | open --container <file> [--level header|sections|structure] [--access checked|trusted] [--sha false] [--work <scratch directory of the structure level>] [--label L] | queries --container <file> --input <text file> [--seed 20261122] [--lengths 12,20,32] [--present 300] [--absent 200] [--cap 1000] [--engine auto|true|false] [--label L]");
         }
         var o = new Dictionary<string, string>();
         for (int i = 1; i < args.Length; i += 2)
@@ -84,6 +84,7 @@ internal static class HandoffCommands
         };
         EsaAccessMode access = o.GetValueOrDefault("access", "checked").ToLowerInvariant() == "trusted" ? EsaAccessMode.Trusted : EsaAccessMode.Checked;
         bool sha = bool.Parse(o.GetValueOrDefault("sha", "false"));
+        string? work = o.GetValueOrDefault("work");
         long n = -1;
         try
         {
@@ -107,7 +108,7 @@ internal static class HandoffCommands
         SesaOpenReport? report = null;
         try
         {
-            using SesaFile file = SesaFile.Open(path, new EsaOpenOptions { Validation = level, Access = access, VerifyTextSha256 = sha });
+            using SesaFile file = SesaFile.Open(path, new EsaOpenOptions { Validation = level, Access = access, VerifyTextSha256 = sha, WorkDirectory = work });
             report = file.Report;
         }
         catch (NotSupportedException e)
@@ -134,6 +135,7 @@ internal static class HandoffCommands
             Row("open_header_s", r.HeaderSeconds.ToString("R", Inv), "s", label);
             Row("open_sections_s", r.SectionsSeconds.ToString("R", Inv), "s", label, $"{r.SectionBytesChecksummed} bytes checksummed, hardware CRC {(r.HardwareCrc ? "yes" : "no")}");
             Row("open_structure_s", r.StructureSeconds.ToString("R", Inv), "s", label, $"bitmap {r.BitmapBytes} bytes, buffers {r.BufferBytes} bytes");
+            if (level == EsaValidationLevel.Structure) Row("open_structure_scratch_peak_bytes", r.ScratchPeakBytes.ToString(Inv), "bytes", label, $"{r.SaScans} scans of the suffix array; scratch in {work ?? "the system's temporary directory"}");
         }
         Row("open_seconds", seconds.ToString("R", Inv), "s", label, "wall time of the open at the level, including the mapping");
         if (stats.Available)

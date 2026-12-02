@@ -51,6 +51,7 @@ public class StructureLinearPassTests
         string path = Write(dir, Image(Text, width));
         string work = dir.Sub("work"); // does not exist: the pass creates it
         SesaVerifierTuning.ChunkSymbols = 1000;
+        SesaVerifierTuning.TupleBufferBytes = bytesPerSymbol * 100; // a buffer of 100 tuples: a chunk of 1,000 is written out in ten pieces
         var seen = new Dictionary<string, long>();
         SesaVerifierTuning.Trace = step => seen[step] = Bytes(work);
         SesaOpenReport report;
@@ -72,6 +73,7 @@ public class StructureLinearPassTests
         static string[] Ours() => [.. Directory.GetFileSystemEntries(Path.GetTempPath(), "esa-structure-*")];
         string[] before = Ours();
         SesaVerifierTuning.ChunkSymbols = 2000;
+        SesaVerifierTuning.TupleBufferBytes = 1200;
         var during = new List<int>();
         SesaVerifierTuning.Trace = step => { if (step == "b2") during.Add(Ours().Except(before).Count()); };
         using (OpenAtStructure(path, null)) { }
@@ -107,6 +109,7 @@ public class StructureLinearPassTests
         string path = Write(dir, OneLcpEntryTooHigh(Text, width, out int rank));
         string work = dir.Sub("work");
         SesaVerifierTuning.ChunkSymbols = 1000;
+        SesaVerifierTuning.TupleBufferBytes = 1200;
         var reached = new List<string>();
         SesaVerifierTuning.Trace = reached.Add;
         InvalidDataException? e = Assert.Throws<InvalidDataException>(() => OpenAtStructure(path, work).Dispose());
@@ -122,6 +125,7 @@ public class StructureLinearPassTests
         string path = Write(dir, Image(Text, 4));
         string work = dir.Sub("work");
         SesaVerifierTuning.ChunkSymbols = 500;
+        SesaVerifierTuning.TupleBufferBytes = 1200;
         var failures = new List<Exception>();
         var threads = Enumerable.Range(0, 4).Select(_ => new Thread(() =>
         {
@@ -138,6 +142,36 @@ public class StructureLinearPassTests
         foreach (Thread t in threads) t.Join();
         Assert.That(failures, Is.Empty, string.Join("; ", failures.Select(f => f.Message)));
         Assert.That(Directory.GetFileSystemEntries(work), Is.Empty);
+    }
+
+    [TestCase(4)]
+    [TestCase(5)]
+    public void ASmallContainer_TouchesNoFileSystem_AtTheDefaultTuning_AsTheLevelOfS1DidNot(int width)
+    {
+        using var dir = new TempDir();
+        string path = Write(dir, Image(StringFamilies.Random(2_000, 4, 3), width));
+        string notADirectory = dir.File("a-file");
+        File.WriteAllText(notADirectory, "x");
+        string work = Path.Combine(notADirectory, "work"); // a directory that cannot be made: any attempt to use it is an IOException
+        using (SesaFile file = OpenAtStructure(path, work)) Assert.That(file.Report.ScratchPeakBytes, Is.Zero, "every tuple stayed in its write buffer: no file, no directory");
+        SesaVerifierTuning.ChunkSymbols = 500;
+        SesaVerifierTuning.TupleBufferBytes = 1200;
+        Assert.That(() => OpenAtStructure(path, work), Throws.InstanceOf<IOException>(), "a text that needs files needs a work directory that exists or can be made");
+    }
+
+    [TestCase(1, 1)]
+    [TestCase(2_729, 2_729)]
+    [TestCase(2_730, 2_730)]
+    [TestCase(4_000, 4_000)]
+    public void TheBufferOfAChunk_IsFilledOnlyByAChunkThatIsAsLongAsTheBuffer_SoTheFilesAreMadeFromThere(int symbols, int chunk)
+    {
+        using var dir = new TempDir();
+        string path = Write(dir, Image(StringFamilies.Random(symbols, 4, 4), 4));
+        SesaVerifierTuning.ChunkSymbols = chunk;
+        using SesaFile file = OpenAtStructure(path, dir.Sub("work"));
+        // the default buffer is 32 KB = 2,730 tuples of 12 bytes: a chunk of 2,729 tuples (or the rank chunk of the 2,730th) stays in memory, a chunk of 2,730 fills it and is written
+        if (chunk <= 2_729) Assert.That(file.Report.ScratchPeakBytes, Is.Zero, $"{chunk} tuples never fill a buffer of 2,730");
+        else Assert.That(file.Report.ScratchPeakBytes, Is.GreaterThan(0), $"a chunk of {chunk} tuples fills a buffer of 2,730 and is written out");
     }
 
     // ------------------------------------------------------------------------------------------------ the linearity

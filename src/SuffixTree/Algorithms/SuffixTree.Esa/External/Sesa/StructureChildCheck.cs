@@ -8,7 +8,7 @@ namespace SuffixTree.Esa.External;
 internal static class StructureChildCheck
 {
     /// <summary>Checks the child table and the statistics; returns the memory of the scan's stack at its peak.</summary>
-    internal static long Run<TPos>(StructureInput<TPos> input, ulong[] written, string spillDirectory)
+    internal static long Run<TPos>(StructureInput<TPos> input, ulong[] written, StructurePass.ScratchDirectory spillDirectory)
         where TPos : struct, IPosReader
     {
         long n = input.N;
@@ -162,13 +162,13 @@ internal static class StructureChildCheck
     {
         private readonly Frame[] _frames;
         private readonly int _half;
-        private readonly string _directory;
+        private readonly StructurePass.ScratchDirectory _directory;
         private int _count;
         private long _spilled;
         private FileStream? _file;
         private long _peak;
 
-        internal FrameStack(int capacity, string directory)
+        internal FrameStack(int capacity, StructurePass.ScratchDirectory directory)
         {
             _frames = new Frame[capacity];
             _half = capacity / 2;
@@ -202,7 +202,7 @@ internal static class StructureChildCheck
         {
             if (_file is null)
             {
-                string path = Path.Combine(_directory, "stack-" + Guid.NewGuid().ToString("N"));
+                string path = Path.Combine(_directory.Path, "stack-" + Guid.NewGuid().ToString("N"));
                 _file = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 1 << 16, FileOptions.DeleteOnClose);
             }
             _file.Seek(_spilled * FrameBytes, SeekOrigin.Begin);

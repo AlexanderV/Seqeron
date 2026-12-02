@@ -100,7 +100,8 @@ using EsaSuffixTree file = EsaSuffixTreeFactory.Open("genome.sesa");        // H
 Console.WriteLine($"{file.TextLength} symbols, {file.CountOccurrences("GATTACA")} x GATTACA");
 
 using var strict = EsaSuffixTreeFactory.Open("genome.sesa",
-    new EsaOpenOptions { Validation = EsaValidationLevel.Structure, VerifyTextSha256 = true });   // re-derive everything once
+    new EsaOpenOptions { Validation = EsaValidationLevel.Structure, VerifyTextSha256 = true,
+                         WorkDirectory = "/scratch" });   // re-derive everything once; the scratch of a large text (12 bytes per symbol) goes to /scratch, default: the temporary directory
 
 using var fast = EsaSuffixTreeFactory.Open("genome.sesa",
     new EsaOpenOptions { Validation = EsaValidationLevel.Sections, Access = EsaAccessMode.Trusted });

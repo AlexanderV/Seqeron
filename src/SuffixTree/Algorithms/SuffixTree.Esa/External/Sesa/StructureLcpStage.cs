@@ -24,13 +24,13 @@ internal static class StructureLcpStage
 
     /// <summary>Checks the LCP array and the PSI array; returns the anonymous memory that the stage held besides the bitmap.</summary>
     /// <exception cref="InvalidDataException">The LCP or the PSI array does not match the text and the suffix array, or a scratch file is damaged.</exception>
-    internal static long Run<TPos>(StructureInput<TPos> input, string scratchDirectory, IoCounters counters, ref long saScans)
+    internal static long Run<TPos>(StructureInput<TPos> input, StructurePass.ScratchDirectory scratchDirectory, IoCounters counters, ref long saScans)
         where TPos : struct, IPosReader
         => UsesWideTuple(input.N)
             ? Run<TPos, PassTuple5>(input, scratchDirectory, counters, ref saScans)
             : Run<TPos, PassTuple4>(input, scratchDirectory, counters, ref saScans);
 
-    private static long Run<TPos, TTuple>(StructureInput<TPos> input, string scratchDirectory, IoCounters counters, ref long saScans)
+    private static long Run<TPos, TTuple>(StructureInput<TPos> input, StructurePass.ScratchDirectory scratchDirectory, IoCounters counters, ref long saScans)
         where TPos : struct, IPosReader
         where TTuple : unmanaged, IPassTuple<TTuple>
     {
@@ -40,13 +40,16 @@ internal static class StructureLcpStage
         long rankChunks = (n + chunk) / chunk; // ceil((n + 1) / chunk)
         var map = new ChunkMap(n, chunk);
         int tupleBytes = Unsafe.SizeOf<TTuple>();
-        int bufferBytes = checked((int)Math.Min(SesaVerifierTuning.TupleBufferBytes, chunk * tupleBytes));
+        // the write buffer of a chunk holds the tuning's bytes, and never more than the chunk can receive plus one tuple: a chunk whose tuples all fit never fills it, stays in memory and has no file (a text of a few thousand symbols touches no disk)
+        int bufferBytes = checked((int)Math.Min(SesaVerifierTuning.TupleBufferBytes, (chunk + 1) * tupleBytes));
+        bool needsFiles = Math.Min(chunk, n) >= Math.Max(1, bufferBytes / tupleBytes);
         int readEntries = Math.Max(1, ReadBufferBytes / tupleBytes);
         if (input.HasPsi && input.Psi.Get(0) != 0) throw new InvalidDataException($"PSI[0] is {input.Psi.Get(0)}: the empty suffix has no successor and the entry must be 0: the file is damaged");
 
         using var arena = new BudgetedArena(new ArenaBudget(long.MaxValue));
-        using var phiSpool = new DistScratch<TTuple>(scratchDirectory, "phi", textChunks, counters);
-        using var rankSpool = new DistScratch<TTuple>(scratchDirectory, "rank", rankChunks, counters);
+        string files = needsFiles ? scratchDirectory.Path : string.Empty;
+        using var phiSpool = new DistScratch<TTuple>(files, "phi", textChunks, counters);
+        using var rankSpool = new DistScratch<TTuple>(files, "rank", rankChunks, counters);
         var phiWriter = new DistWriter<TTuple>(phiSpool, arena, 0, textChunks, bufferBytes);
         var rankWriter = new DistWriter<TTuple>(rankSpool, arena, 0, rankChunks, bufferBytes);
         var slots = new TTuple[checked((int)Math.Min(chunk, n + 1))];

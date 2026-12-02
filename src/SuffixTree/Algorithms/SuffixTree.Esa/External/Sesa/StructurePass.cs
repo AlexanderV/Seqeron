@@ -48,11 +48,11 @@ internal static class StructurePass
             using (var scratch = new ScratchDirectory(input.WorkDirectory ?? SesaVerifierTuning.SpillDirectory ?? Path.GetTempPath()))
             {
                 var counters = new IoCounters();
-                buffers += StructureLcpStage.Run(input, scratch.Path, counters, ref saScans);
+                buffers += StructureLcpStage.Run(input, scratch, counters, ref saScans);
                 scratchPeak = counters.ScratchPeakBytes;
                 CheckRmqValues(input);
                 Array.Clear(bits);
-                buffers += StructureChildCheck.Run(input, bits, scratch.Path);
+                buffers += StructureChildCheck.Run(input, bits, scratch);
             }
         }
         else
@@ -198,23 +198,36 @@ internal static class StructurePass
         }
     }
 
-    /// <summary>The subdirectory of one opening in the work directory: made when the pass needs scratch, removed (when empty: the owners of the files have deleted theirs) when the pass ends.</summary>
-    private sealed class ScratchDirectory : IDisposable
+    /// <summary>
+    /// The subdirectory of one opening in the work directory: made when the pass first needs a file in it (the distribution of a text that does not fit its write buffers, or the spill of a deep stack: a text of a few thousand symbols needs neither, so a container that is small
+    /// opens at this level without touching the file system, as it did in S1), removed (when empty: the owners of the files have deleted theirs) when the pass ends.
+    /// </summary>
+    internal sealed class ScratchDirectory(string root) : IDisposable
     {
-        internal ScratchDirectory(string root)
-        {
-            Directory.CreateDirectory(root);
-            Path = System.IO.Path.Combine(root, ScratchPrefix + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(Path);
-        }
+        private string? _path;
 
-        internal string Path { get; }
+        /// <summary>The subdirectory; made at the first call.</summary>
+        internal string Path
+        {
+            get
+            {
+                if (_path is null)
+                {
+                    Directory.CreateDirectory(root);
+                    string made = System.IO.Path.Combine(root, ScratchPrefix + Guid.NewGuid().ToString("N"));
+                    Directory.CreateDirectory(made);
+                    _path = made;
+                }
+                return _path;
+            }
+        }
 
         public void Dispose()
         {
+            if (_path is null) return;
             try
             {
-                Directory.Delete(Path);
+                Directory.Delete(_path);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
