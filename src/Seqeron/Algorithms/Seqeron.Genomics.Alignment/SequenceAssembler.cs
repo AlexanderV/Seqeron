@@ -2076,6 +2076,248 @@ public static partial class SequenceAssembler
         return start >= stop ? (0, 0) : (start, stop);
     }
 
+    /// <summary>
+    /// A trimmed read: the surviving bases and the surviving Phred+offset quality characters, trimmed identically
+    /// (same start/stop), so <c>Sequence.Length == Quality.Length</c>.
+    /// </summary>
+    /// <param name="Sequence">Trimmed bases (input letter case kept).</param>
+    /// <param name="Quality">Trimmed quality string in the input's ASCII encoding.</param>
+    public readonly record struct TrimmedRead(string Sequence, string Quality);
+
+    /// <summary>
+    /// Opt-in read-trimming pipeline of <see cref="TrimReads"/>, in cutadapt's modifier order
+    /// (<c>cli.py</c>: <c>--nextseq-trim</c>, then <c>-q</c>, then <c>--poly-a</c>, then <c>-m</c>).
+    /// All members default to "off"/cutadapt defaults, so a default-constructed record with only
+    /// <see cref="CutoffBack"/> set is cutadapt <c>-q 0,CUTOFF_BACK</c>.
+    /// </summary>
+    public sealed record ReadTrimOptions
+    {
+        /// <summary>5' quality cutoff (cutadapt <c>-q CUTOFF_FRONT,…</c>); values &lt; 1 leave the 5' end untrimmed.</summary>
+        public int CutoffFront { get; init; }
+
+        /// <summary>3' quality cutoff (cutadapt <c>-q …,CUTOFF_BACK</c>); values &lt; 1 leave the 3' end untrimmed.</summary>
+        public int CutoffBack { get; init; }
+
+        /// <summary>Reads shorter than this after all trimming are dropped (cutadapt <c>-m</c>).</summary>
+        public int MinLength { get; init; }
+
+        /// <summary>Quality ASCII offset (cutadapt <c>--quality-base</c>), any value in [33, 126].</summary>
+        public int PhredOffset { get; init; } = PhredAsciiOffset;
+
+        /// <summary>BWA <c>BWA_MIN_RDLEN</c> floor of the 3' quality scan (0 = cutadapt, 35 = BWA).</summary>
+        public int BwaMinLength { get; init; }
+
+        /// <summary>
+        /// cutadapt <c>--nextseq-trim=CUTOFF</c>: NextSeq two-colour 3' trimming that counts G bases as
+        /// quality <c>CUTOFF − 1</c> (see <see cref="NextSeqTrimIndex"/>), applied before the quality trim.
+        /// <c>null</c> = off.
+        /// </summary>
+        public int? NextSeqCutoff { get; init; }
+
+        /// <summary>cutadapt <c>--poly-a</c>: trim a poly-A tail (see <see cref="PolyATrimIndex"/>).</summary>
+        public bool TrimPolyATail { get; init; }
+
+        /// <summary>
+        /// Trim a poly-T head (<c>poly_a_trim_index(revcomp=True)</c>; what cutadapt <c>--poly-a</c> applies to read 2
+        /// of a pair), after the poly-A tail step.
+        /// </summary>
+        public bool TrimPolyTHead { get; init; }
+    }
+
+    /// <summary>
+    /// Port of cutadapt <c>qualtrim.nextseq_trim_index</c> (<c>--nextseq-trim=CUTOFF</c>): the 3'-end running-sum
+    /// quality trim of <see cref="QualityTrimIndex"/> for NextSeq/NovaSeq two-colour chemistry, in which a dark
+    /// cycle (no colour) is called <c>G</c> with a high quality, so a run of high-quality G bases appears at the end
+    /// when sequencing falls off the fragment. Every <c>G</c> base is counted as quality <c>cutoff − 1</c>.
+    /// </summary>
+    /// <remarks>
+    /// <c>s += cutoff − q[i]</c> from the 3' end, stop when <c>s &lt; 0</c>, the cut index is <c>i</c> at each new strict
+    /// maximum of <c>s</c> (initially the read length). The comparison with <c>G</c> is cutadapt's: ordinal, upper-case
+    /// only (<c>bases[i] == 'G'</c>); a lower-case <c>g</c> keeps its quality. Source: cutadapt v5.2
+    /// <c>src/cutadapt/qualtrim.pyx</c> (read); oracle <c>tools/review/oracles/B10/trim_nextseq_polya_oracle.py</c>.
+    /// </remarks>
+    /// <param name="sequence">Read bases.</param>
+    /// <param name="phredScores">Decoded Phred scores, one per base.</param>
+    /// <param name="cutoff">3' cutoff (cutadapt <c>--nextseq-trim</c>).</param>
+    /// <returns>The stop index: bases <c>[0, stop)</c> are kept.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when the lengths differ.</exception>
+    public static int NextSeqTrimIndex(string sequence, IReadOnlyList<byte> phredScores, int cutoff)
+    {
+        ArgumentNullException.ThrowIfNull(sequence);
+        ArgumentNullException.ThrowIfNull(phredScores);
+        if (sequence.Length != phredScores.Count)
+            throw new ArgumentException("Sequence and quality lengths must match.", nameof(phredScores));
+
+        long s = 0;
+        long max = 0;
+        int maxIndex = sequence.Length;
+        for (int i = sequence.Length - 1; i >= 0; i--)
+        {
+            long q = sequence[i] == 'G' ? (long)cutoff - 1 : phredScores[i];
+            s += cutoff - q;
+            if (s < 0)
+                break;
+            if (s > max)
+            {
+                max = s;
+                maxIndex = i;
+            }
+        }
+
+        return maxIndex;
+    }
+
+    // cutadapt poly_a_trim_index constants: tails/heads shorter than 3 are ignored; a match scores +1, a
+    // mismatch −2 and the error rate may not exceed 0.2 (errors * 5 <= length).
+    private const int PolyAMinLength = 3;
+    private const int PolyAMismatchPenalty = 2;
+    private const int PolyAMaxErrorRateDenominator = 5;
+
+    /// <summary>
+    /// Port of cutadapt <c>qualtrim.poly_a_trim_index</c> (<c>--poly-a</c>): start index of the poly-A tail, or, with
+    /// <paramref name="revcomp"/>, the end index of the poly-T head.
+    /// </summary>
+    /// <remarks>
+    /// Scores the sequence from the 3' end (5' end for <paramref name="revcomp"/>): +1 for <c>A</c> (<c>T</c>), −2 for
+    /// any other base; the cut is placed where the score is maximal among positions whose error rate is ≤ 0.2
+    /// (<c>errors × 5 ≤ length</c>); a tail (head) shorter than 3 bases is ignored. Comparison is upper-case only, as in
+    /// cutadapt. Source: cutadapt v5.2 <c>src/cutadapt/qualtrim.pyx</c> (read).
+    /// </remarks>
+    /// <param name="sequence">Read bases.</param>
+    /// <param name="revcomp">False: tail start (keep <c>[0, index)</c>); true: head end (keep <c>[index, n)</c>).</param>
+    /// <returns>The cut index (<c>n</c> / <c>0</c> when nothing is trimmed).</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="sequence"/> is null.</exception>
+    public static int PolyATrimIndex(string sequence, bool revcomp = false)
+    {
+        ArgumentNullException.ThrowIfNull(sequence);
+
+        int n = sequence.Length;
+        int bestScore = 0;
+        int score = 0;
+        int errors = 0;
+        int bestIndex;
+
+        if (revcomp)
+        {
+            bestIndex = 0;
+            for (int i = 0; i < n; i++)
+            {
+                if (sequence[i] == 'T')
+                {
+                    score++;
+                }
+                else
+                {
+                    score -= PolyAMismatchPenalty;
+                    errors++;
+                }
+
+                if (score > bestScore && errors * PolyAMaxErrorRateDenominator <= i + 1)
+                {
+                    bestScore = score;
+                    bestIndex = i + 1;
+                }
+            }
+
+            return bestIndex < PolyAMinLength ? 0 : bestIndex;
+        }
+
+        bestIndex = n;
+        for (int i = n - 1; i >= 0; i--)
+        {
+            if (sequence[i] == 'A')
+            {
+                score++;
+            }
+            else
+            {
+                score -= PolyAMismatchPenalty;
+                errors++;
+            }
+
+            if (score > bestScore && errors * PolyAMaxErrorRateDenominator <= n - i)
+            {
+                bestScore = score;
+                bestIndex = i;
+            }
+        }
+
+        return bestIndex > n - PolyAMinLength ? n : bestIndex;
+    }
+
+    /// <summary>
+    /// Trims reads with the cutadapt pipeline selected by <paramref name="options"/> and returns the surviving bases
+    /// <b>and</b> their qualities, trimmed identically (cutadapt writes the trimmed FASTQ quality line too).
+    /// </summary>
+    /// <remarks>
+    /// Order as cutadapt <c>cli.py</c>: <see cref="NextSeqTrimIndex"/> (if <see cref="ReadTrimOptions.NextSeqCutoff"/>),
+    /// <see cref="QualityTrimIndex"/>, <see cref="PolyATrimIndex"/> (tail, then head), then the minimum-length filter.
+    /// Qualities are decoded and validated by the Core <see cref="QualitySequence"/>. The quality encoding itself is not
+    /// guessed here (cutadapt requires <c>--quality-base</c>); callers that must detect it use the IO project's canonical
+    /// <c>QualityScoreAnalyzer.DetectEncoding</c> (the MCP <c>quality_trim_reads</c> tool does when no offset is given).
+    /// </remarks>
+    /// <param name="reads">Reads as (sequence, quality string) pairs of equal length.</param>
+    /// <param name="options">Trimming options.</param>
+    /// <returns>Surviving reads in input order.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
+    /// <exception cref="ArgumentException">Thrown on a length mismatch or a quality character outside [offset, '~'].</exception>
+    public static IReadOnlyList<TrimmedRead> TrimReads(
+        IReadOnlyList<(string sequence, string quality)> reads, ReadTrimOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(reads);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.BwaMinLength);
+
+        var result = new List<TrimmedRead>(reads.Count);
+        foreach (var (sequence, quality) in reads)
+        {
+            var decoded = new QualitySequence(sequence, quality, options.PhredOffset);
+            int begin = 0;
+            int end = sequence.Length;
+
+            if (options.NextSeqCutoff is int nextSeq)
+                end = NextSeqTrimIndex(sequence, decoded.Qualities, nextSeq);
+
+            // Quality trim on the NextSeq-truncated read (cutadapt applies the modifiers in sequence).
+            var kept = new byte[end];
+            for (int i = 0; i < end; i++)
+                kept[i] = decoded.Qualities[i];
+            var (qs, qe) = QualityTrimIndex(kept, options.CutoffFront, options.CutoffBack, options.BwaMinLength);
+            begin = qs;
+            end = qe;
+
+            string seq = sequence.Substring(begin, end - begin);
+            string qual = quality.Substring(begin, end - begin);
+
+            if (options.TrimPolyATail)
+            {
+                int cut = PolyATrimIndex(seq);
+                seq = seq.Substring(0, cut);
+                qual = qual.Substring(0, cut);
+            }
+
+            if (options.TrimPolyTHead)
+            {
+                int cut = PolyATrimIndex(seq, revcomp: true);
+                seq = seq.Substring(cut);
+                qual = qual.Substring(cut);
+            }
+
+            if (seq.Length >= options.MinLength)
+                result.Add(new TrimmedRead(seq, qual));
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Sequence-only form of <see cref="TrimReads"/> (same pipeline, qualities discarded).
+    /// </summary>
+    public static IReadOnlyList<string> QualityTrimReads(
+        IReadOnlyList<(string sequence, string quality)> reads, ReadTrimOptions options)
+        => TrimReads(reads, options).Select(r => r.Sequence).ToList();
+
 
     // ─────────────────────────────────────────────────────────────────────────────────────────────
     // ASSEMBLY-CORRECT-001 — k-mer spectrum read error correction (Musket 1.1).

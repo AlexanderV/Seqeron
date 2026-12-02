@@ -130,7 +130,7 @@ public record CoverageResult(int[] Coverage);
 public record ConsensusResult(string Consensus);
 
 /// <summary>Quality-trimmed reads result.</summary>
-public record TrimmedReadsResult(string[] Trimmed);
+public record TrimmedReadsResult(string[] Trimmed, string[] Qualities, int PhredOffset);
 
 /// <summary>Error-corrected reads result.</summary>
 public record CorrectedReadsResult(string[] Corrected);

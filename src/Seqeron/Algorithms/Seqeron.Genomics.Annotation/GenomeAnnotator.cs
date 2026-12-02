@@ -1,4 +1,6 @@
 using System.Text;
+using Seqeron.Genomics.Analysis;
+using Seqeron.Genomics.Infrastructure;
 
 namespace Seqeron.Genomics.Annotation;
 
@@ -1494,6 +1496,16 @@ public static partial class GenomeAnnotator
             foreach (string raw in sequences)
             {
                 string seq = ValidateCpatSequence(raw, paramName);
+                if (step == 1)
+                {
+                    // Non-coding table: every overlapping hexamer = the canonical k-mer count (literal, forward strand:
+                    // CPAT counts both tables on the transcript strand, so no canonical-form merging); N-containing words dropped.
+                    foreach (var (kmer, count) in KmerAnalyzer.CountKmers(seq, HexamerWordSize))
+                        if (!kmer.Contains('N')) counts[kmer] = counts.GetValueOrDefault(kmer) + count;
+                    continue;
+                }
+
+                // Coding table: in-frame hexamers only (frame 0, step 3), which KmerAnalyzer's every-window count cannot express.
                 for (int i = 0; i + HexamerWordSize <= seq.Length; i += step)
                 {
                     string kmer = seq.Substring(i, HexamerWordSize);
@@ -1730,45 +1742,23 @@ public static partial class GenomeAnnotator
                 scale[j] = sumSquares > 0 ? Math.Sqrt(sumSquares / n) : 1.0;
             }
 
-            var a = new double[p, p + 1];
+            var a = new double[p, p];
+            var rhs = new double[p];
             for (int i = 0; i < n; i++)
                 for (int j = 0; j < p; j++)
                 {
                     double xj = w[i] * x[i, j] / scale[j];
                     for (int k = 0; k <= j; k++) a[j, k] += xj * x[i, k] / scale[k];
-                    a[j, p] += xj * z[i];
+                    rhs[j] += xj * z[i];
                 }
 
             for (int j = 0; j < p; j++)
                 for (int k = j + 1; k < p; k++) a[j, k] = a[k, j];
 
-            var diagonal = new double[p];
-            for (int j = 0; j < p; j++) diagonal[j] = a[j, j];
-
-            // Gaussian elimination with partial pivoting (singular: pivot ≤ 1e−11 of the column's original diagonal, cf. R's QR tol).
-            for (int col = 0; col < p; col++)
-            {
-                int pivot = col;
-                for (int r = col + 1; r < p; r++)
-                    if (Math.Abs(a[r, col]) > Math.Abs(a[pivot, col])) pivot = r;
-                if (!(Math.Abs(a[pivot, col]) > 1e-11 * diagonal[col]))
-                    throw new InvalidOperationException("The CPAT logistic design matrix is rank-deficient (a feature is constant or collinear).");
-                if (pivot != col)
-                    for (int k = 0; k <= p; k++) (a[col, k], a[pivot, k]) = (a[pivot, k], a[col, k]);
-                for (int r = col + 1; r < p; r++)
-                {
-                    double f = a[r, col] / a[col, col];
-                    for (int k = col; k <= p; k++) a[r, k] -= f * a[col, k];
-                }
-            }
-
-            var beta = new double[p];
-            for (int r = p - 1; r >= 0; r--)
-            {
-                double sum = a[r, p];
-                for (int k = r + 1; k < p; k++) sum -= a[r, k] * beta[k];
-                beta[r] = sum / a[r, r];
-            }
+            // Rank deficiency (cf. R's QR tol): a constant / collinear column leaves a Cholesky pivot that is not
+            // positive relative to the column's original diagonal (StatisticsHelper returns NaN for a non-positive pivot).
+            if (!StatisticsHelper.TrySolveSymmetricPositiveDefinite(a, rhs, 1e-11, out var beta))
+                throw new InvalidOperationException("The CPAT logistic design matrix is rank-deficient (a feature is constant or collinear).");
 
             for (int j = 0; j < p; j++) beta[j] /= scale[j];
             return beta;
