@@ -370,7 +370,7 @@ public static partial class GenomeAnnotator
 
             if (searchEnd <= searchStart) continue;
 
-            string upstream = sequence.Substring(searchStart, searchEnd - searchStart).ToUpperInvariant();
+            string upstream = SequenceCase.ToUpperAscii(sequence.Substring(searchStart, searchEnd - searchStart));
             var hitsForStart = new List<(int position, string motif, int distance)>();
 
             foreach (string motif in ShineDalgarnoMotifs)
@@ -1072,7 +1072,7 @@ public static partial class GenomeAnnotator
         // kmer_ratio: sequences shorter than one word yield no hexamer → score 0.
         if (sequence.Length < wordSize) return 0;
 
-        string seq = sequence.ToUpperInvariant();
+        string seq = SequenceCase.ToUpperAscii(sequence);
 
         double sumOfLogRatio = 0.0;
         int scoredHexamers = 0;
@@ -1289,7 +1289,7 @@ public static partial class GenomeAnnotator
         Span<int> counts = stackalloc int[3 * 4];
         for (int i = 0; i < sequence.Length; i++)
         {
-            int b = FickettBases.IndexOf(char.ToUpperInvariant(sequence[i]));
+            int b = FickettBases.IndexOf(SequenceCase.ToUpperAscii(sequence[i]));
             if (b >= 0) counts[(i % 3) * 4 + b]++;
         }
 
@@ -1533,7 +1533,7 @@ public static partial class GenomeAnnotator
         private static string ValidateCpatSequence(string? raw, string paramName)
         {
             if (raw is null) throw new ArgumentException("Sequence set contains a null sequence.", paramName);
-            string seq = raw.ToUpperInvariant();
+            string seq = SequenceCase.ToUpperAscii(raw);
             foreach (char c in seq)
                 if (c is not ('A' or 'C' or 'G' or 'T' or 'N'))
                     throw new ArgumentException($"CPAT sequences may contain only A, C, G, T, N; found '{c}'.", paramName);
@@ -1596,8 +1596,8 @@ public static partial class GenomeAnnotator
             ArgumentNullException.ThrowIfNull(options.StopCodons);
             ArgumentOutOfRangeException.ThrowIfNegative(options.MinOrfLength);
 
-            var starts = new HashSet<string>(options.StartCodons.Select(c => c.ToUpperInvariant()), StringComparer.Ordinal);
-            var stops = new HashSet<string>(options.StopCodons.Select(c => c.ToUpperInvariant()), StringComparer.Ordinal);
+            var starts = new HashSet<string>(options.StartCodons.Select(c => SequenceCase.ToUpperAscii(c)), StringComparer.Ordinal);
+            var stops = new HashSet<string>(options.StopCodons.Select(c => SequenceCase.ToUpperAscii(c)), StringComparer.Ordinal);
 
             var rows = new List<(double Mrna, double Orf, double Fickett, double Hexamer, double Label)>();
             int codingCount = AddFeatureRows(codingTranscripts, 1.0, nameof(codingTranscripts));
@@ -1900,9 +1900,9 @@ public static partial class GenomeAnnotator
         ArgumentOutOfRangeException.ThrowIfNegative(options.MinOrfLength);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.TopOrfCount);
 
-        string seq = transcript.ToUpperInvariant();
-        var starts = new HashSet<string>(options.StartCodons.Select(c => c.ToUpperInvariant()), StringComparer.Ordinal);
-        var stops = new HashSet<string>(options.StopCodons.Select(c => c.ToUpperInvariant()), StringComparer.Ordinal);
+        string seq = SequenceCase.ToUpperAscii(transcript);
+        var starts = new HashSet<string>(options.StartCodons.Select(c => SequenceCase.ToUpperAscii(c)), StringComparer.Ordinal);
+        var stops = new HashSet<string>(options.StopCodons.Select(c => SequenceCase.ToUpperAscii(c)), StringComparer.Ordinal);
 
         var candidates = new List<(char Strand, int Frame, int Start, int End, string Sequence)>();
         for (int frame = 0; frame < 3; frame++)
@@ -2067,7 +2067,7 @@ public static partial class GenomeAnnotator
         if (dnaSequence.Length == 0)
             yield break;
 
-        string sequence = dnaSequence.ToUpperInvariant();
+        string sequence = SequenceCase.ToUpperAscii(dnaSequence);
 
         foreach (var run in Seqeron.Genomics.Analysis.RepeatFinder.FindMicrosatellites(
                      sequence, 1, MaxTandemUnitLength, minCopies))
@@ -2116,7 +2116,7 @@ public static partial class GenomeAnnotator
         if (sequence.Length == 0)
             return SimpleRepeatClass;
 
-        string query = sequence.ToUpperInvariant();
+        string query = SequenceCase.ToUpperAscii(sequence);
 
         // Best library match: the longest known element that occurs within the query on either
         // strand. Matching is one-directional (element ⊆ query): a query that merely is a
@@ -2125,7 +2125,7 @@ public static partial class GenomeAnnotator
         int bestLen = -1;
         foreach (var entry in repeatDb)
         {
-            string element = entry.Key.ToUpperInvariant();
+            string element = SequenceCase.ToUpperAscii(entry.Key);
             if (element.Length == 0 || element.Length <= bestLen) continue;
             if (query.Contains(element, StringComparison.Ordinal) ||
                 query.Contains(DnaSequence.GetReverseComplementString(element), StringComparison.Ordinal))
@@ -2174,14 +2174,14 @@ public static partial class GenomeAnnotator
         if (sequence.Length == 0)
             return SimpleRepeatClass;
 
-        string query = sequence.ToUpperInvariant();
+        string query = SequenceCase.ToUpperAscii(sequence);
 
         string? bestClass = null;
         int bestScore = minScore - 1;
         int bestLen = -1;
         foreach (var entry in repeatDb)
         {
-            string element = entry.Key.ToUpperInvariant();
+            string element = SequenceCase.ToUpperAscii(entry.Key);
             if (element.Length == 0) continue;
             int score = Math.Max(
                 Seqeron.Genomics.Alignment.SequenceAligner.LocalAlignAffine(query, element, scoring).Score,

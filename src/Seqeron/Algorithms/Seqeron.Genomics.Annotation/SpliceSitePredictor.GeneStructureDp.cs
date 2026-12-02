@@ -1,4 +1,5 @@
 using Seqeron.Genomics.Core;
+using Seqeron.Genomics.Infrastructure;
 
 namespace Seqeron.Genomics.Annotation;
 
@@ -108,7 +109,7 @@ public static partial class SpliceSitePredictor
         if (startPosition is int sp && (sp < 0 || sp + 3 > sequence.Length))
             throw new ArgumentOutOfRangeException(nameof(startPosition), sp, "Start codon must lie inside the sequence.");
 
-        string upper = sequence.ToUpperInvariant().Replace('T', 'U');
+        string upper = SequenceCase.ToUpperRna(sequence);
         int start = startPosition ?? upper.IndexOf("AUG", StringComparison.Ordinal);
         if (start < 0)
             return null;
