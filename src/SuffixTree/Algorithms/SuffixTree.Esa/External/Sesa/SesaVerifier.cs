@@ -28,9 +28,13 @@ internal static class SesaVerifierTuning
     /// <summary>The default piece of the checksum pass: 1 GiB.</summary>
     internal const long DefaultCrcPieceBytes = 1L << 30;
 
+    /// <summary>Test hook: called with <c>"b1"</c>, <c>"b2"</c>, <c>"b3"</c> when a step of the distributed Phi pass begins and <c>"end"</c> when it has ended; an exception thrown here fails the pass like a failing step.</summary>
+    internal static Action<string>? Trace { get; set; }
+
     /// <summary>Restores the defaults.</summary>
     internal static void Reset()
     {
+        Trace = null;
         ChunkSymbols = DefaultChunkSymbols;
         StackEntries = 1 << 22;
         SpillDirectory = null;
@@ -142,6 +146,7 @@ internal static unsafe class SesaVerifier
         int n = (int)n64;
         long bitmapBytes = ((n + 1L + 63) >> 6) << 3;
         long buffers = 0;
+        long chunk64 = Math.Max(1, Math.Min(n, SesaVerifierTuning.ChunkSymbols));
         long rows = n + 1L;
         TPos sa = Positions<TPos>(file.Data + ps.Sa.Offset, rows);
         TPos child = Positions<TPos>(file.Data + ps.Child.Offset, rows);
@@ -165,7 +170,7 @@ internal static unsafe class SesaVerifier
             CheckEmpty(file, sa, psi, hasPsi, child);
         }
         CheckBuildInfo(file);
-        file.SetReport(file.Report with { StructureSeconds = Seconds(t0), BitmapBytes = bitmapBytes, BufferBytes = buffers + TextBlock });
+        file.SetReport(file.Report with { StructureSeconds = Seconds(t0), BitmapBytes = bitmapBytes, BufferBytes = buffers + TextBlock, SaScans = n > 0 ? 1 + ((n + chunk64 - 1) / chunk64) : 0 });
     }
 
     /// <summary>The 32-bit structure pass takes at most 2^31 - 3 symbols (the arrays are indexed by <c>int</c>, the bitmap and the chunks by <c>int</c> too); a longer text is S2's.</summary>

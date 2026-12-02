@@ -13,7 +13,14 @@ namespace SuffixTree.Esa.External;
 /// <param name="SectionBytesChecksummed">Payload bytes that the checksum pass read.</param>
 /// <param name="BitmapBytes">Size of the permutation bitmap of the structure pass (n + 1 bits, rounded up to bytes).</param>
 /// <param name="BufferBytes">Anonymous memory of the structure pass besides the bitmap (buffers, stacks), at its peak.</param>
-internal sealed record SesaOpenReport(EsaValidationLevel Level, EsaAccessMode Access, double HeaderSeconds, double SectionsSeconds, double StructureSeconds, bool HardwareCrc, long SectionBytesChecksummed, long BitmapBytes, long BufferBytes);
+internal sealed record SesaOpenReport(EsaValidationLevel Level, EsaAccessMode Access, double HeaderSeconds, double SectionsSeconds, double StructureSeconds, bool HardwareCrc, long SectionBytesChecksummed, long BitmapBytes, long BufferBytes)
+{
+    /// <summary>The passes of the structure level that read the suffix array end to end (the S1 pass read it once for the order and once per chunk of the text for the Phi pass; the linear pass of S2.8 twice).</summary>
+    internal long SaScans { get; init; }
+
+    /// <summary>The scratch files of the structure pass, at their peak, in bytes (the distribution of the suffix array; the spill of the scan stack is not counted here).</summary>
+    internal long ScratchPeakBytes { get; init; }
+}
 
 /// <summary>
 /// A SESA container mapped read-only as one view (ADR-003 section 9, work package 1b.7f): <c>MemoryMappedFile.CreateFromFile</c>, one view of the whole file, the pointer acquired once and released in <see cref="Dispose"/>. The header page and

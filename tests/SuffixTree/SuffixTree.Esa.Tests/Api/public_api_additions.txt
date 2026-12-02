@@ -20,6 +20,7 @@
 [SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.TryFind(System.ReadOnlySpan`1[System.Char] pattern, out SuffixTree.Indexing.IndexLocus locus) : System.Boolean
 [SuffixTree.Esa] M SuffixTree.Esa.IndexLimit.ToString() : System.String virtual
 [SuffixTree.Esa] M SuffixTree.Esa.SuffixIndexFactory.OpenIndex(System.String path, SuffixTree.Esa.EsaOpenOptions options = null) : SuffixTree.Esa.EsaSuffixTree static
+[SuffixTree.Esa] P SuffixTree.Esa.EsaOpenOptions.WorkDirectory : System.String { get init }
 [SuffixTree.Esa] P SuffixTree.Esa.EsaSuffixTree.NodeCountLong : System.Int64 { get }
 [SuffixTree.Esa] P SuffixTree.Esa.IndexLimit.AppliesTo : System.String { get }
 [SuffixTree.Esa] P SuffixTree.Esa.IndexLimit.Name : System.String { get }

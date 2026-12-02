@@ -42,6 +42,13 @@ public sealed record EsaOpenOptions
     /// <summary>How the reads are checked; the default is <see cref="EsaAccessMode.Checked"/>.</summary>
     public EsaAccessMode Access { get; init; } = EsaAccessMode.Checked;
 
+    /// <summary>
+    /// The directory in which the <see cref="EsaValidationLevel.Structure"/> level puts its scratch files (null: the system's temporary directory; created when it is missing; ignored at the other levels). The pass checks the LCP array and the PSI array against
+    /// the text in one linear pass by a distribution of the suffix array into scratch files, <b>12 bytes per symbol</b> at its peak for a text that has 4-byte positions (up to 2^32 - 4 symbols) and 14 bytes above, plus the spill of the stack of the child-table scan when
+    /// the tree is deeper than the memory limit of the pass (32 bytes per level of the tree beyond 4 Mi levels); a text of 10^9 symbols needs 12 GB there. The files of one opening live in a subdirectory of its own, which is removed when the opening ends, also when it fails.
+    /// </summary>
+    public string? WorkDirectory { get; init; }
+
     /// <summary>At the <see cref="EsaValidationLevel.Structure"/> level also compare <c>TEXT_SHA256</c> with the SHA-256 of the text (32 zero bytes in the header mean that no hash was recorded; nothing is compared then). Ignored at the other levels.</summary>
     public bool VerifyTextSha256 { get; init; }
 

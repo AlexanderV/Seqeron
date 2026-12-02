@@ -51,8 +51,9 @@ public class IndexLimitsTests
             Assert.That(Value(IndexLimits.MaxFacadeText), Is.EqualTo(Value(IndexLimits.MaxInMemoryText)), "the 32-bit surface builds arrays of n + 1 numbers");
             Assert.That(Value(IndexLimits.MaxFacadeText + 1), Is.LessThanOrEqualTo((long)Array.MaxLength));
 
-            Assert.That(IndexLimits.MaxStructureLevel, Is.EqualTo(2_147_483_645L));
-            Assert.That(Value(IndexLimits.MaxStructureLevel), Is.EqualTo(int.MaxValue - 2L));
+            Assert.That(IndexLimits.MaxStructureLevel, Is.EqualTo(68_719_476_736L));
+            Assert.That(IndexLimits.MaxStructureLevel, Is.EqualTo(1L << 36), "S2.8: the permutation bitmap of the linear pass is one managed array of 2^30 words (8 GiB); the 32-bit pass of S1 stopped at int.MaxValue - 2");
+            Assert.That(Value(IndexLimits.MaxStructureLevel + 64) >> 6, Is.LessThanOrEqualTo(Array.MaxLength / 2L), "the bitmap is far inside what an array holds");
 
             Assert.That(IndexLimits.PackHeapLimit, Is.EqualTo(268_435_456L));
             Assert.That(IndexLimits.PackHeapLimit, Is.EqualTo(1L << 28));
@@ -74,8 +75,8 @@ public class IndexLimitsTests
         Assert.That(IndexLimits.MaxString, Is.LessThan(IndexLimits.MaxUkkonenText), "a string is shorter than the node-count limit of the Ukkonen tree");
         Assert.That(IndexLimits.MaxUkkonenText, Is.LessThan(IndexLimits.MaxInMemoryText));
         Assert.That(IndexLimits.MaxFacadeText, Is.LessThanOrEqualTo(IndexLimits.MaxStructureLevel));
-        Assert.That(IndexLimits.MaxStructureLevel, Is.LessThan(IndexLimits.MaxContainer4));
-        Assert.That(IndexLimits.MaxContainer4, Is.LessThan(IndexLimits.MaxContainer5));
+        Assert.That(IndexLimits.MaxContainer4, Is.LessThan(IndexLimits.MaxStructureLevel), "the Structure level reads a container of 5-byte positions");
+        Assert.That(IndexLimits.MaxStructureLevel, Is.LessThan(IndexLimits.MaxContainer5));
     }
 
     // ------------------------------------------------------------------------------------------------ the table
