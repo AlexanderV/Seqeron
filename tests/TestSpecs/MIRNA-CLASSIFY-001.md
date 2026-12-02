@@ -73,6 +73,7 @@ Tests: `MiRnaAnalyzer_MiPred_Tests.cs` (data: `MiPredReferenceData.cs`, `MiPredO
 | ID | Test | Oracle |
 |----|------|--------|
 | MP1/MP1b | hand-computed 32 triplet frequencies (`GAUCC`/`((.((`: V2, V11, V29 = 0.2); closing-bracket triplets not counted; DNA = RNA | `microRNAcheck_parallel.pl` counting loop (k = 1..n-2, divisor = LENGTH) |
+| MP1c | `ComputeMiPredTripletFrequencies(sequence, dotBracket)` (public; the V1..V32 block of `ComputeMiPredFeatures`): covered by the MP1/MP1b hand-computed vectors and the MP2 12-sequence oracle (integer counts / LENGTH) | `microRNAcheck_parallel.pl` counting loop |
 | MP2 | 32 frequencies of 12 sequences (5 precursors, 4 shuffles, 3 pri-miRNAs) = integer counts / length | independent Python port of the Perl, ViennaRNA 2.8 structures |
 | MP3/MP3b | pre-judgement (MFE <= -15, >= 18 pairs, no multiloop, 51..137 nt, second-hairpin regex) on 12 structures + every boundary | Perl port; package regex |
 | MP4 | forest votes on the 10 Python-derived 34-vectors (exact) | independent numpy traversal of the forest arrays parsed from `model.RData` |
@@ -84,6 +85,8 @@ Tests: `MiRnaAnalyzer_MiPred_Tests.cs` (data: `MiPredReferenceData.cs`, `MiPredO
 | MP10/MP11 | pri-miRNAs: hsa-mir-21 (multiloop), hsa-let-7a-1 (140 nt) not hairpin-like -> not classified; hsa-mir-155 (125 nt) passes and votes real | package pre-judgement |
 | MP12-MP14 | determinism / default seed / clean-up (`tr`) / argument contract | package semantics |
 | MP15 | other classifiers unchanged | existing values |
+
+MCP exposure (WP-R3-2, `Seqeron.Mcp.Annotation.Tests`): `compute_triplet_features` (`ComputeTripletFeatures`, TS6/TS6b values), `triplet_svm_decision_value` (`TripletSvmDecisionValue`, TS4 libsvm values at 1e-12), `score_pre_mirna_features` (`ScorePreMiRnaFeatures`; equals `classify_pre_mirna` probability for hsa-mir-21, CL1 features -35.13 / 48.7917 / 1.0037142857142858), `dinucleotide_shuffle` (`DinucleotideShuffle`; first/last nucleotide, length and doublet counts preserved over 50 seeds, seeded determinism, CL6). Each wrapper only delegates and validates arguments. Not exposed as tools (internal/derived): `MiPredVotes` (forest-vote internals of `classify_pre_mirna_mipred`), `AssessMiPredHairpin` (its pre-judgement, reported as `isHairpinLike`), `GetTargetScanBinTreeNewick`/`GetTargetScanGenericTree` (static data accessors).
 
 Differences from the package (documented, not simplifications): MFE/structure from the canonical Turner-2004 engine (package: RNAfold 1.x); shuffles with `DinucleotideShuffle` (package: randfold's triplet-swap shuffle with Perl `rand`), so the p-value feature is statistical (fixed default seed 1); model licence not stated (numeric parameters only) — owner decision.
 

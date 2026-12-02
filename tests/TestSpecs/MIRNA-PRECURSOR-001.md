@@ -149,7 +149,7 @@
 | MF6 | AssessHairpinByMfe_Multibranch_RejectedDespiteStrongEnergy | 5S-rRNA-like (120 nt): ΔG°=−47.04 but multibranch | Rejected on structure, not energy | Meyers/Bartel (2008) single-arm criterion |
 | MF7 | FindPreMiRnaHairpinsByMfe_DesignedHairpin | Window scan over `ValidHairpin57`: yields candidate with ΔG°=−48.48, 27 bp, MFEI ≥ 0.85 | ≥1 accepted candidate | RNA-STRUCT-001 |
 | MF8 | AssessHairpinByMfe_MfeiBelowThreshold_Rejected | hsa-let-7a-1 with `minMfei=1.5` (MFEI 1.009 < 1.5) | Rejected; accepted at 0.85 | Zhang (2006) cutoff |
-| MF9 | CalculateMfeIndex_MatchesZhang2006 | MFEI(−48.48, 57, 25/57·100) = 1.939200; zero length / zero GC% ⇒ 0 | Exact + guards | Zhang (2006) |
+| MF9 | CalculateMfeIndex_MatchesZhang2006 | MFEI(−48.48, 57, 25/57·100) = 1.939200; public input contract (R3-A9, F48): length ≤ 0, GC% ≤ 0 / > 100 / NaN, non-finite ΔG° ⇒ `ArgumentOutOfRangeException`; folder-derived features keep the guarded MFEI 0 for GC% = 0 (private `MfeIndexOrZero`) | Exact + validation | Zhang (2006) |
 | MF10 | MfeFoldMethods_NullOrEmpty | null/empty/too-short inputs to both MFE methods | null / empty | Defensive coding |
 | DD1–DD14 | PredictDroshaDicerCleavage_* | see `tests/TestSpecs/MIRNA-CLEAVAGE-001.md` (rewritten in B13 F27–F30: real pri-miRNAs + RNAfold oracle, hand-derived synthetic stems) | — | Han 2006 / Park 2011 / Auyeung 2013 |
 | CL1 | ExtractPreMiRnaFeatures_HsaMir21_PinsExactStructureFeatures | hsa-mir-21: MFE=−35.13, AMFE=48.79166666666667, MFEI=1.0037142857142858, GC=0.48611111111111116, %paired=0.8888888888888888, bp=32, len=72 | Exact values | miRBase MI0000077; Zhang 2006; RNA-STRUCT-001 |
@@ -221,7 +221,7 @@
 | MF6 | ✅ Covered | Multibranch (ΔG°=−47.04) rejected on structure |
 | MF7 | ✅ Covered | Window scan yields accepted candidate |
 | MF8 | ✅ Covered | minMfei gate: rejected at 1.5, accepted at 0.85 |
-| MF9 | ✅ Covered | CalculateMfeIndex exact 1.939200 + zero-guards |
+| MF9 | ✅ Covered | CalculateMfeIndex exact 1.939200 + input validation (F48); folder path GC%=0 ⇒ 0 |
 | MF10 | ✅ Covered | null/empty/too-short handled |
 | S1 | ✅ Covered | Multiple hairpins in long sequence |
 | S2 | ✅ Covered | maxHairpinLength upper bound enforced |
@@ -282,6 +282,6 @@
 ## 7. Open Questions / Decisions
 
 None. Behaviour is testable via the public APIs `FindPreMiRnaHairpins` (default MFE fold; `useConsecutiveScreen: true` = screen),
-`FindPreMiRnaHairpinsByMfe` / `AssessHairpinByMfe` / `CalculateMfeIndex` (opt-in MFE-fold path), and
+`FindPreMiRnaHairpinsByMfe` / `AssessHairpinByMfe` / `CalculateMfeIndex` (opt-in MFE-fold path; `CalculateMfeIndex` validates length > 0, finite ΔG°, GC% in (0,100]), exposed as MCP tools `find_pre_mirna_hairpins_by_mfe`, `assess_hairpin_by_mfe`, `calculate_mfe_index`, and
 `ExtractPreMiRnaFeatures` / `ClassifyPreMiRna` / `ScorePreMiRnaFeatures` / `DinucleotideShuffle`
 (opt-in trained classifier path).

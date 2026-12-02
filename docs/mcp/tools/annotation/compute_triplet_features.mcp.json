@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "compute_triplet_features",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "MiRnaAnalyzer.ComputeTripletFeatures",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.TripletSvm.cs#L107",
+  "description": "The 32 Triplet-SVM triplet-element features of a single stem-loop (Xue et al. 2005).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string",
+        "description": "Stem-loop nucleotide sequence (RNA or DNA, A/C/G/T/U only)"
+      },
+      "dotBracket": {
+        "type": "string",
+        "description": "Secondary structure in '.()' notation, same length as the sequence"
+      }
+    },
+    "required": [
+      "sequence",
+      "dotBracket"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "found": {
+        "type": "boolean",
+        "description": "False when the structure is not a single arm pair, lengths differ, or non-ACGU characters"
+      },
+      "features": {
+        "type": "array",
+        "description": "The 32 triplet-element frequencies (sum 1); null when not found",
+        "items": {
+          "type": "number"
+        }
+      }
+    },
+    "required": [
+      "found"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "dotBracket cannot be null or empty"
+    }
+  ],
+  "examples": [
+    {
+      "name": "GGGGAAAACCCC / ((((....))))",
+      "input": {
+        "sequence": "GGGGAAAACCCC",
+        "dotBracket": "((((....))))"
+      },
+      "output": {
+        "found": true,
+        "features": "index 11 = 0.125, 15 = 0.25, 14 = 0.125 (G); 19 = 0.125, 23 = 0.25, 22 = 0.125 (C); all others 0"
+      }
+    }
+  ]
+}
