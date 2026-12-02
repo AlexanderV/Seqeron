@@ -1,0 +1,4 @@
+# S2.7 byte identity of the containers: the S1 builder (head 56456a72, Bench with s25b_base_container.patch) against the builder of the head (795374ea), sesa build, 4 threads, PSI on; cmp of the whole files
+dna_10m cmp identical 132515457 bytes sha256 21718e29fe670d499912bb8d0ab2f823c2357174c9307d8143a44a5d9de60026
+rep_10m cmp identical 142515458 bytes sha256 924545d61c412898f0bae579ff20e76798c459afe7317c1aae3a7b20523c9021
+prot_1m cmp identical 13640257 bytes sha256 e48fc4ce430b7e0975d94e2e870cd8cfebc4b06b26c4345dac2c266e4b4491d5

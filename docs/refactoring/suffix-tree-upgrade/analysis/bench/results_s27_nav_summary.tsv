@@ -1,0 +1,5 @@
+# arms other than base, base2, s24 and new are variants of the code under test: their pooled time ratio against base is appended as <name>/base columns after the table, one line per cell
+cell	n_proc	new/base	speed	null/base	paired_new/base	q25	q75	paired_null	null_q25	null_q75	null_min	null_max	steady_new/base	steady_null/base	s24/base	s24_speed	new/s24	results_checksum_equal	finished
+nav_mem_dna_10m_container	60	1.085	0.922	1.060	1.051	0.927	1.152	1.010	0.920	1.138	0.609	1.688	1.050	1.027	nan	nan	nan	yes	True
+nav_anchors_dna_10m_container	60	1.005	0.995	1.022	1.003	0.941	1.059	1.004	0.933	1.091	0.781	1.490	1.011	0.973	nan	nan	nan	yes	True
+nav_mum_dna_10m_container	60	1.103	0.907	1.033	1.049	0.931	1.278	1.026	0.919	1.225	0.574	1.937	1.109	1.033	nan	nan	nan	yes	True
