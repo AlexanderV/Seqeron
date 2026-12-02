@@ -141,7 +141,7 @@ m('L49', 'the tuple is not stored', LS, '            word |= bit;\n            s
 
 SC = 'External/Sesa/StructureChildCheck.cs'
 # ---- the child table and the statistics
-m('C01', 'the stack has room for one frame', SC, 'new FrameStack(Math.Max(2, SesaVerifierTuning.StackEntries), spillDirectory)', 'new FrameStack(Math.Max(1, SesaVerifierTuning.StackEntries), spillDirectory)')
+m('C01', 'the stack has room for one frame', SC, 'new FrameStack(capacity, spillDirectory)', 'new FrameStack(1, spillDirectory)')
 m('C02', 'the cells in use are not counted', SC, 'if (nonZero != sink.Writes) throw', 'if (nonZero > sink.Writes + 1000000) throw')
 m('C03', 'a cell that is not zero but not defined is accepted', SC, 'if (cells.Get(i) != 0) total++;', 'if (cells.Get(i) > 1) total++;')
 m('C04', 'the last cell is not counted', SC, 'for (long i = 0; i < count; i++)\n        {\n            if (cells.Get(i)', 'for (long i = 0; i < count - 1; i++)\n        {\n            if (cells.Get(i)')
@@ -187,6 +187,13 @@ m('C42', 'the refill reads from the start of the file', SC, '_file!.Seek((_spill
 m('C43', 'a pop that empties the memory does not refill', SC, 'if (_count == 0 && _spilled > 0) Refill();', 'if (_count < 0 && _spilled > 0) Refill();')
 m('C44', 'the spill file is made in the system directory', SC, 'string path = Path.Combine(_directory.Path, "stack-" + Guid.NewGuid().ToString("N"));', 'string path = Path.Combine(Path.GetTempPath(), "stack-" + Guid.NewGuid().ToString("N"));')
 m('C45', 'the peak of the stack is not kept', SC, '            if (_count > _peak) _peak = _count;\n', '')
+# the stack is made for the text, not for the tuning (found by the harness of the package-end policy: 2^22 frames per opening, 134 MB for a text of two thousand symbols)
+m('C46', 'the stack is made at the size of the tuning whatever the text', SC, 'int capacity = Math.Max(2, checked((int)Math.Min(SesaVerifierTuning.StackEntries, n + 1)));', 'int capacity = Math.Max(2, SesaVerifierTuning.StackEntries);')
+m('C47', 'the stack of a text of n symbols has room for n - 1 frames (a^n spills)', SC, 'int capacity = Math.Max(2, checked((int)Math.Min(SesaVerifierTuning.StackEntries, n + 1)));', 'int capacity = Math.Max(2, checked((int)Math.Min(SesaVerifierTuning.StackEntries, n - 1)));')
+m('C48', 'the stack of a text of n symbols has room for n frames (the most that a^n needs)', SC, 'int capacity = Math.Max(2, checked((int)Math.Min(SesaVerifierTuning.StackEntries, n + 1)));', 'int capacity = Math.Max(2, checked((int)Math.Min(SesaVerifierTuning.StackEntries, n)));')
+m('C49', 'the stack takes the larger of the tuning and the text', SC, 'int capacity = Math.Max(2, checked((int)Math.Min(SesaVerifierTuning.StackEntries, n + 1)));', 'int capacity = Math.Max(2, checked((int)Math.Max(SesaVerifierTuning.StackEntries, n + 1)));')
+m('C50', 'the stack may have room for one frame (a spill of half a frame)', SC, 'int capacity = Math.Max(2, checked((int)Math.Min(SesaVerifierTuning.StackEntries, n + 1)));', 'int capacity = Math.Max(1, checked((int)Math.Min(SesaVerifierTuning.StackEntries, n + 1)));')
+m('C51', 'the capacity is narrowed without a check', SC, 'int capacity = Math.Max(2, checked((int)Math.Min(SesaVerifierTuning.StackEntries, n + 1)));', 'int capacity = Math.Max(2, (int)Math.Min(SesaVerifierTuning.StackEntries, n + 1));')
 
 ST = 'External/Sesa/StructureTuples.cs'
 # ---- the tuples and the cut of the keys

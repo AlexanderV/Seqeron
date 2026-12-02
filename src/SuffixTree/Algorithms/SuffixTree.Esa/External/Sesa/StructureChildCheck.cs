@@ -14,7 +14,9 @@ internal static class StructureChildCheck
         long n = input.N;
         var sink = new ChildCompareSink<TPos>(input.Child, n, written, input.ChildTagged);
         long stackBytes;
-        using (var stack = new FrameStack(Math.Max(2, SesaVerifierTuning.StackEntries), spillDirectory))
+        // the stack never holds more frames than the depths 0 .. n - 1 (the open intervals have strictly rising depths, and no LCP value of a text of n symbols is above n - 1): a stack of the size of the tuning, 2^22 frames, is made only for a text that can use it
+        int capacity = Math.Max(2, checked((int)Math.Min(SesaVerifierTuning.StackEntries, n + 1)));
+        using (var stack = new FrameStack(capacity, spillDirectory))
         {
             Scan(input.Lcp, n, ref sink, stack);
             stackBytes = stack.PeakMemoryBytes;
