@@ -310,7 +310,7 @@ jobs:
         run: dotnet test "$ESA_TESTS" -c Release --no-build --filter "Category=Large" --logger "trx;LogFileName=large.trx" --results-directory "$RUNNER_TEMP/trx"
       - name: Summary (the red tests of the list and any other)
         if: ${{ !cancelled() }}
-        run: python3 "$CI_SCRIPTS/trx_summary.py" --title "Large (Category=Large; red by design until S2.3-S2.8)" --expected-red "$CI_SCRIPTS/large_expected_red.txt" --grep LARGE-REPORT "$RUNNER_TEMP/trx/large.trx" >> "$GITHUB_STEP_SUMMARY"
+        run: python3 "$CI_SCRIPTS/trx_summary.py" --title "Large (Category=Large)" --expected-red "$CI_SCRIPTS/large_expected_red.txt" --grep LARGE-REPORT "$RUNNER_TEMP/trx/large.trx" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload test results
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4

@@ -70,8 +70,6 @@ public static class IndexLimits
     /// </summary>
     public const long MaxFacadeText = 2_147_483_590;
 
-
-
     /// <summary>
     /// 268,435,456 symbols (2^28): the longest container whose inverse suffix array the heap holds (4 bytes per symbol, 1 GB). <c>RankOf</c> and <c>ExtendLeft</c> of a longer container, and the suffix link of a longer container that has no
     /// PSI section, are <see cref="Indexing.IndexSupport.Unsupported"/> with a note and throw <see cref="NotSupportedException"/>; <c>Parent</c>, <c>Lcp</c>, <c>Lca</c> and the suffix link with PSI work at every size.
