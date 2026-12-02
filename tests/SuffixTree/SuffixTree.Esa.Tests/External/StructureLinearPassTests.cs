@@ -162,6 +162,35 @@ public class StructureLinearPassTests
         Assert.That(() => OpenAtStructure(path, work), Throws.InstanceOf<IOException>(), "a text that needs files needs a work directory that exists or can be made");
     }
 
+    [TestCase(4, 2_000)]
+    [TestCase(5, 2_000)]
+    [TestCase(4, 20_000)]
+    public void TheMemoryOfTheLevel_FollowsTheSizeOfTheContainer_NotTheTuningOfAHugeOne(int width, int symbols)
+    {
+        // the stack of the child check held 2^22 frames whatever the text: 64 MiB per opening at S1, 128 MiB with the frames of 32 bytes; a container of two thousand symbols allocated as much as one of 2^32
+        using var dir = new TempDir();
+        string path = Write(dir, Image(StringFamilies.Random(symbols, 4, 3), width));
+        using (OpenAtStructure(path, null)) { } // the first opening compiles the generic instances: it is not the one measured
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        using (OpenAtStructure(path, null)) { }
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.That(allocated, Is.LessThan(4L << 20), $"{symbols} symbols allocated {allocated:N0} bytes at the Structure level");
+    }
+
+    [TestCase(4, 200)]
+    [TestCase(5, 200)]
+    [TestCase(4, 3)]
+    public void TheStackOfTheChildCheck_HoldsTheDeepestTreeOfTheTextInMemory_SoItNeverSpills(int width, int symbols)
+    {
+        // a^n has n open intervals at the deepest point of the scan (the depths 0 .. n - 1): the stack made for a text of n symbols holds them without a file
+        using var dir = new TempDir();
+        string path = Write(dir, Image(new string('a', symbols), width));
+        string work = dir.File("not-made");
+        using SesaFile file = OpenAtStructure(path, work);
+        Assert.That(file.Report.ScratchPeakBytes, Is.Zero);
+        Assert.That(Directory.Exists(work), Is.False, "the stack of a^n is not written out, and the work directory is made only when a file is");
+    }
+
     [TestCase(1, 1)]
     [TestCase(2_729, 2_729)]
     [TestCase(2_730, 2_730)]
