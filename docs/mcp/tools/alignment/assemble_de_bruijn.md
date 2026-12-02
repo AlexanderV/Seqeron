@@ -1,6 +1,6 @@
 # assemble_de_bruijn
 
-Assemble reads using a de Bruijn graph: shred reads into their distinct k-mers (case-insensitive; coverage adds no edges; Velvet read rule: every non-ACGT symbol is read as A), build the (k-1)-mer node graph, output every maximal non-branching path (unitig) and isolated cycle as a contig, then report N50 / longest / total length. Double-stranded by default (Velvet: each k-mer is recorded with its reverse complement; each contig/reverse-complement pair is reported once); includeReverseComplement = false gives the single-strand textbook model.
+Assemble reads using a de Bruijn graph: shred reads into their distinct k-mers (case-insensitive; coverage adds no edges; Velvet read rule: every non-ACGT symbol is read as A), build the (k-1)-mer node graph, output every maximal non-branching path (unitig) and isolated cycle as a contig, then report N50 / longest / total length. Double-stranded by default (Velvet: each k-mer is recorded with its reverse complement; each contig/reverse-complement pair is reported once); includeReverseComplement = false gives the single-strand textbook model. Velvet graph cleaning (Zerbino & Birney 2008; velvetg): tip clipping is ON by default (clipTips; dead-end unitigs shorter than minTipLength k-mers, default 2k, that are a multiplicity minority or - second stage - of any multiplicity, which also drops isolated unitigs shorter than 2k k-mers); the coverage cut-off (-cov_cutoff) removes unitigs whose integer quotient total k-mer coverage / length is below coverageCutoff, and autoCoverageCutoff uses Velvet's estimate (length-weighted median unitig coverage / 2). Set clipTips = false for the unclipped textbook contigs. Bubble removal (Tour Bus) is not applied.
 
 ## Overview
 
@@ -14,7 +14,7 @@ Assemble reads using a de Bruijn graph: shred reads into their distinct k-mers (
 
 ## Description
 
-Assemble reads using a de Bruijn graph: shred reads into their distinct k-mers (case-insensitive; coverage adds no edges; Velvet read rule: every non-ACGT symbol is read as A), build the (k-1)-mer node graph, output every maximal non-branching path (unitig) and isolated cycle as a contig, then report N50 / longest / total length. Double-stranded by default (Velvet: each k-mer is recorded with its reverse complement; each contig/reverse-complement pair is reported once); includeReverseComplement = false gives the single-strand textbook model.
+Assemble reads using a de Bruijn graph: shred reads into their distinct k-mers (case-insensitive; coverage adds no edges; Velvet read rule: every non-ACGT symbol is read as A), build the (k-1)-mer node graph, output every maximal non-branching path (unitig) and isolated cycle as a contig, then report N50 / longest / total length. Double-stranded by default (Velvet: each k-mer is recorded with its reverse complement; each contig/reverse-complement pair is reported once); includeReverseComplement = false gives the single-strand textbook model. Velvet graph cleaning (Zerbino & Birney 2008; velvetg): tip clipping is ON by default (clipTips; dead-end unitigs shorter than minTipLength k-mers, default 2k, that are a multiplicity minority or - second stage - of any multiplicity, which also drops isolated unitigs shorter than 2k k-mers); the coverage cut-off (-cov_cutoff) removes unitigs whose integer quotient total k-mer coverage / length is below coverageCutoff, and autoCoverageCutoff uses Velvet's estimate (length-weighted median unitig coverage / 2). Set clipTips = false for the unclipped textbook contigs. Bubble removal (Tour Bus) is not applied.
 
 ## Core Documentation Reference
 
@@ -30,6 +30,10 @@ Assemble reads using a de Bruijn graph: shred reads into their distinct k-mers (
 | `kmerSize` | integer | No | K-mer size used to build the de Bruijn graph (>= 2; odd recommended with includeReverseComplement). (default: 31) |
 | `minContigLength` | integer | No | Minimum contig length to keep (bp). (default: 100) |
 | `includeReverseComplement` | boolean | No | Treat reads as double-stranded DNA: add each k-mer's reverse complement (Velvet; default true). False = forward strand only (Rosalind BA3M single-strand model). (default: true) |
+| `clipTips` | boolean | No | Velvet tip clipping (clipTips_pg + clipTipsHard; default true). False keeps every unitig (textbook contigs). (default: true) |
+| `minTipLength` | integer | No | Tip length cut-off in k-mers; 0 = Velvet's 2 * kmerSize. A dead-end chain shorter than this is a tip. (default: 0) |
+| `coverageCutoff` | number | No | Velvet -cov_cutoff: remove unitigs whose integer quotient (total k-mer coverage / length in k-mers) is below this value; 0 = off. (default: 0) |
+| `autoCoverageCutoff` | boolean | No | Velvet -cov_cutoff auto: cut-off = length-weighted median unitig coverage / 2 (used only when coverageCutoff is 0). (default: false) |
 
 ## Output Schema
 
@@ -97,6 +101,15 @@ the ordinally smaller string); with `includeReverseComplement: false` the result
 
 `ACGTNGGTCA` at k = 4 with `includeReverseComplement: false` gives `ACGTAGGTCA`: as in Velvet's read loader
 (`velvetifySequence` + `writeNucleotide`) every symbol other than A/C/G/T is read as A.
+
+### Example 1e: Tip clipping (default) and the coverage cut-off
+
+Two reads at 2x coverage plus one erroneous read whose last base differs (a one-k-mer tip, k = 7; genome
+`GCTAAAGACAATTACATAACATACACGTCAGCACGAAACTTGTTGGCCCA`): the default `clipTips` returns the 50-nt genome; with
+`clipTips: false` the tip stays as an extra unitig. `coverageCutoff` removes unitigs whose integer quotient
+(total k-mer coverage / length in k-mers) is below the value (Velvet `-cov_cutoff`); `autoCoverageCutoff`
+uses `estimated_cov / 2`. Note that the default clipping also removes isolated unitigs shorter than 2k
+k-mers (Velvet `clipTipsHard`), so short textbook examples need `clipTips: false`.
 
 ### Example 2: Empty read set
 

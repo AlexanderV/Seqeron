@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "SequenceAssembler.AssembleDeBruijn",
   "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L101",
-  "description": "Assemble reads using a de Bruijn graph: shred reads into their distinct k-mers (case-insensitive; coverage adds no edges; Velvet read rule: every non-ACGT symbol is read as A), build the (k-1)-mer node graph, output every maximal non-branching path (unitig) and isolated cycle as a contig, then report N50 / longest / total length. Double-stranded by default (Velvet: each k-mer is recorded with its reverse complement; each contig/reverse-complement pair is reported once); includeReverseComplement = false gives the single-strand textbook model.",
+  "description": "Assemble reads using a de Bruijn graph: shred reads into their distinct k-mers (case-insensitive; coverage adds no edges; Velvet read rule: every non-ACGT symbol is read as A), build the (k-1)-mer node graph, output every maximal non-branching path (unitig) and isolated cycle as a contig, then report N50 / longest / total length. Double-stranded by default (Velvet: each k-mer is recorded with its reverse complement; each contig/reverse-complement pair is reported once); includeReverseComplement = false gives the single-strand textbook model. Velvet graph cleaning (Zerbino & Birney 2008; velvetg): tip clipping is ON by default (clipTips; dead-end unitigs shorter than minTipLength k-mers, default 2k, that are a multiplicity minority or - second stage - of any multiplicity, which also drops isolated unitigs shorter than 2k k-mers); the coverage cut-off (-cov_cutoff) removes unitigs whose integer quotient total k-mer coverage / length is below coverageCutoff, and autoCoverageCutoff uses Velvet's estimate (length-weighted median unitig coverage / 2). Set clipTips = false for the unclipped textbook contigs. Bubble removal (Tour Bus) is not applied.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -38,6 +38,26 @@
         "type": "boolean",
         "description": "Treat reads as double-stranded DNA: add each k-mer's reverse complement (Velvet; default true). False = forward strand only (Rosalind BA3M single-strand model).",
         "default": true
+      },
+      "clipTips": {
+        "type": "boolean",
+        "description": "Velvet tip clipping (clipTips_pg + clipTipsHard; default true). False keeps every unitig (textbook contigs).",
+        "default": true
+      },
+      "minTipLength": {
+        "type": "integer",
+        "description": "Tip length cut-off in k-mers; 0 = Velvet's 2 * kmerSize. A dead-end chain shorter than this is a tip.",
+        "default": 0
+      },
+      "coverageCutoff": {
+        "type": "number",
+        "description": "Velvet -cov_cutoff: remove unitigs whose integer quotient (total k-mer coverage / length in k-mers) is below this value; 0 = off.",
+        "default": 0
+      },
+      "autoCoverageCutoff": {
+        "type": "boolean",
+        "description": "Velvet -cov_cutoff auto: cut-off = length-weighted median unitig coverage / 2 (used only when coverageCutoff is 0).",
+        "default": false
       }
     },
     "required": [
@@ -97,7 +117,8 @@
         ],
         "kmerSize": 4,
         "minContigLength": 4,
-        "includeReverseComplement": false
+        "includeReverseComplement": false,
+        "clipTips": false
       },
       "output": {
         "contigs": [
@@ -119,7 +140,8 @@
         ],
         "kmerSize": 3,
         "minContigLength": 3,
-        "includeReverseComplement": false
+        "includeReverseComplement": false,
+        "clipTips": false
       },
       "output": {
         "contigs": [
@@ -164,7 +186,8 @@
         ],
         "kmerSize": 4,
         "minContigLength": 4,
-        "includeReverseComplement": false
+        "includeReverseComplement": false,
+        "clipTips": false
       },
       "output": {
         "contigs": [
@@ -175,6 +198,30 @@
         "n50": 10,
         "longestContig": 10,
         "totalLength": 10
+      }
+    },
+    {
+      "name": "Tip clipping (default) removes an erroneous read end",
+      "input": {
+        "reads": [
+          "GCTAAAGACAATTACATAACATACACGTCAGCACGA",
+          "GCTAAAGACAATTACATAACATACACGTCAGCACGA",
+          "CATAACATACACGTCAGCACGAAACTTGTTGGCCCA",
+          "CATAACATACACGTCAGCACGAAACTTGTTGGCCCA",
+          "GCTAAAGACAATTACATAACATACACGTCC"
+        ],
+        "kmerSize": 7,
+        "minContigLength": 1
+      },
+      "output": {
+        "contigs": [
+          "GCTAAAGACAATTACATAACATACACGTCAGCACGAAACTTGTTGGCCCA"
+        ],
+        "totalReads": 5,
+        "assembledReads": 5,
+        "n50": 50,
+        "longestContig": 50,
+        "totalLength": 50
       }
     },
     {
