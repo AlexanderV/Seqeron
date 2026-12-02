@@ -43,4 +43,22 @@ public class CalculateCoverageTests
             Is.EqualTo(new int[10]));
         Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.CalculateCoverage("ACGT", new[] { "ACGT" }, 0));
     }
+
+    [Test]
+    public void CalculateCoverage_MapqAndBaseQualityOptions_DelegateToCore()
+    {
+        // pysam samtools depth -a -Q 2 over the BowtieMapq2 SAM: both reads multi-map -> all dropped; -Q 1 keeps the perfect-score ties.
+        Assert.That(AlignmentTools.CalculateCoverage("ACGTACGTAC", new[] { "ACGTA", "GTACG" }, 5, minMapq: 2).Coverage, Is.EqualTo(new int[10]));
+        Assert.That(AlignmentTools.CalculateCoverage("ACGTACGTAC", new[] { "ACGTA", "GTACG" }, 5, minMapq: 1).Coverage,
+            Is.EqualTo(new[] { 1, 1, 2, 2, 2, 1, 1, 0, 0, 0 }));
+        // pysam samtools depth -a -q 6 (reverse read: qualities reversed as in SAM).
+        Assert.That(AlignmentTools.CalculateCoverage("ACGGTCAATGCC", new[] { "TTGACC" }, 6,
+                qualities: new[] { "I#I#I#" }, minBaseQuality: 6).Coverage,
+            Is.EqualTo(new[] { 0, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0 }));
+        Assert.That(AlignmentTools.CalculateCoverage("ACGGTCAATGCC", new[] { "GGTCAA" }, 6, includeReverseComplement: false,
+                qualities: new[] { "hhh@@@" }, minBaseQuality: 20, phredOffset: 64).Coverage,
+            Is.EqualTo(new[] { 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0 }));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.CalculateCoverage("ACGT", new[] { "ACGT" }, 4, minBaseQuality: 5));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.CalculateCoverage("ACGT", new[] { "ACGT" }, 4, minMapq: -1));
+    }
 }

@@ -1440,7 +1440,7 @@ public static partial class SequenceAssembler
     /// Calculates per-base sequencing coverage (read depth) along the reference, searching both
     /// strands as Bowtie 2 and BWA do by default (<c>--nofw/--norc</c> disable one strand).
     /// Equivalent to
-    /// <see cref="CalculateCoverage(string, IReadOnlyList{string}, int, bool, bool)"/> with
+    /// <see cref="CalculateCoverage(string, IReadOnlyList{string}, int, bool, bool, int, IReadOnlyList{string}?, int, int)"/> with
     /// <c>includeReverseComplement: true, excludeMultiMapped: false</c>; pass
     /// <c>includeReverseComplement: false</c> to the five-argument overload for the forward strand only.
     /// </summary>
@@ -1481,9 +1481,26 @@ public static partial class SequenceAssembler
     /// loci counts once, at the forward-first, leftmost one (Bowtie 2 / BWA report one of the
     /// equally good hits, chosen pseudo-randomly). With <paramref name="excludeMultiMapped"/> such
     /// reads are skipped: Bowtie 2 assigns MAPQ ≤ 1 when the best and second-best alignment scores
-    /// are equal (<c>unique.h</c>, <c>BowtieMapq2</c>), so this reproduces
-    /// <c>samtools depth -Q 2</c>. Loci are distinct reference spans, so a reverse-palindromic read
-    /// matching both strands at the same position is one locus.
+    /// are equal (<c>unique.h</c>, <c>BowtieMapq2</c>), so the filter drops exactly the equal-best reads that
+    /// <c>samtools depth -Q 2</c> would drop on Bowtie 2 output (<paramref name="minMapq"/> = 2 additionally drops
+    /// unique reads whose MAPQ is 0/1 for a low score). Loci are distinct reference spans, so a
+    /// reverse-palindromic read matching both strands at the same position is one locus.
+    /// </para>
+    /// <para>
+    /// <b>Mapping quality (<c>samtools depth -Q</c>).</b> With <paramref name="minMapq"/> &gt; 0 the placement
+    /// and the MAPQ follow Bowtie 2's end-to-end model (see <see cref="BowtieMapq2"/>): the best placement is the
+    /// highest-scoring valid ungapped alignment (forward strand first, leftmost on ties; score = −Σ mismatch penalties,
+    /// penalty = 2 + ⌊4·min(Q, 40)/40⌋ with the base Phred quality Q from <paramref name="qualities"/> or the constant
+    /// Q40 Bowtie 2 assigns to FASTA reads, 1 for an N on either side; valid iff score ≥ <see cref="BowtieMinScore"/>
+    /// and the number of N positions ≤ ⌊0.15·L⌋), the second-best score is that of the best alignment at any other
+    /// start, and a read counts only when its <see cref="BowtieMapq2"/> is ≥ <paramref name="minMapq"/> (samtools
+    /// <c>depth -Q</c>: MAPQ ≥ INT). Second-best alignments with gaps are not searched (ungapped model).
+    /// </para>
+    /// <para>
+    /// <b>Base quality (<c>samtools depth -q</c>).</b> When <paramref name="qualities"/> is given, a base whose Phred
+    /// quality is below <paramref name="minBaseQuality"/> does not contribute (strict &lt;; quality ≥ q is counted).
+    /// Qualities are decoded by the canonical Core FASTQ decoder (<see cref="QualitySequence"/>, Q = ord(c) −
+    /// <paramref name="phredOffset"/>); for a reverse-strand placement the quality string is reversed, as in SAM.
     /// </para>
     /// </summary>
     /// <param name="reference">Reference sequence; depth is reported per position.</param>
@@ -1491,61 +1508,185 @@ public static partial class SequenceAssembler
     /// <param name="minOverlap">Minimum matching characters required to place a read (≥ 1).</param>
     /// <param name="includeReverseComplement">Also align each read's reverse complement (both strands).</param>
     /// <param name="excludeMultiMapped">Skip reads whose best score is attained at more than one locus.</param>
+    /// <param name="minMapq">Minimum Bowtie 2 <see cref="BowtieMapq2"/> mapping quality of a counted read (samtools depth <c>-Q</c>); 0 = no filter (default).</param>
+    /// <param name="qualities">Optional per-read FASTQ quality strings (same count and lengths as <paramref name="reads"/>).</param>
+    /// <param name="minBaseQuality">Minimum Phred base quality of a counted base (samtools depth <c>-q</c>); 0 = no filter. Requires <paramref name="qualities"/>.</param>
+    /// <param name="phredOffset">ASCII offset of <paramref name="qualities"/>: 33 (Sanger/Illumina 1.8+) or 64; any value in [33, 126].</param>
     /// <returns>
     /// An array of length <c>reference.Length</c> whose i-th element is the number of placed reads
     /// covering reference position i. Reads that fail to place contribute nothing.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="reference"/> or <paramref name="reads"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="reads"/> contains a null element.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="minOverlap"/> is less than 1.</exception>
+    /// <exception cref="ArgumentException"><paramref name="reads"/> contains a null element; <paramref name="qualities"/> has a different count, a null element, a length mismatch or an invalid character; <paramref name="minBaseQuality"/> &gt; 0 without <paramref name="qualities"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="minOverlap"/> &lt; 1, <paramref name="minMapq"/> or <paramref name="minBaseQuality"/> &lt; 0, or <paramref name="phredOffset"/> outside [33, 126].</exception>
     public static int[] CalculateCoverage(
         string reference,
         IReadOnlyList<string> reads,
         int minOverlap,
         bool includeReverseComplement,
-        bool excludeMultiMapped = false)
+        bool excludeMultiMapped = false,
+        int minMapq = 0,
+        IReadOnlyList<string>? qualities = null,
+        int minBaseQuality = 0,
+        int phredOffset = PhredAsciiOffset)
     {
         ArgumentNullException.ThrowIfNull(reference);
         ArgumentNullException.ThrowIfNull(reads);
         if (minOverlap < 1)
             throw new ArgumentOutOfRangeException(nameof(minOverlap), minOverlap,
                 "At least one matching character is required to place a read.");
+        ArgumentOutOfRangeException.ThrowIfNegative(minMapq);
+        ArgumentOutOfRangeException.ThrowIfNegative(minBaseQuality);
+        if (qualities is null && minBaseQuality > 0)
+            throw new ArgumentException("A base-quality filter needs the per-read quality strings.", nameof(qualities));
+        if (qualities is not null && qualities.Count != reads.Count)
+            throw new ArgumentException(
+                $"qualities ({qualities.Count}) must have one string per read ({reads.Count}).", nameof(qualities));
 
         var coverage = new int[reference.Length];
 
-        foreach (string read in reads)
+        for (int r = 0; r < reads.Count; r++)
         {
-            if (read is null)
-                throw new ArgumentException("Reads must not contain null elements.", nameof(reads));
+            string read = reads[r]
+                ?? throw new ArgumentException("Reads must not contain null elements.", nameof(reads));
 
-            int pos = PlaceRead(reference, read, minOverlap, includeReverseComplement, excludeMultiMapped);
-            if (pos < 0) continue;
-            for (int i = pos; i < pos + read.Length; i++)
-                coverage[i]++;
+            IReadOnlyList<byte>? phred = null;
+            if (qualities is not null)
+            {
+                string quality = qualities[r]
+                    ?? throw new ArgumentException("Qualities must not contain null elements.", nameof(qualities));
+                phred = new QualitySequence(read, quality, phredOffset).Qualities; // canonical FASTQ decoding + validation
+            }
+
+            if (PlaceRead(reference, read, phred, minOverlap, includeReverseComplement, excludeMultiMapped, minMapq)
+                is not { } placement)
+                continue;
+
+            for (int j = 0; j < read.Length; j++)
+            {
+                // SAM stores a reverse-strand read reverse-complemented, with its qualities reversed.
+                if (phred is not null && phred[placement.Reverse ? read.Length - 1 - j : j] < minBaseQuality)
+                    continue; // samtools depth -q: bases with quality < q are not counted
+                coverage[placement.Position + j]++;
+            }
         }
 
         return coverage;
     }
 
+    /// <summary>Bowtie 2 end-to-end scoring defaults (scoring.h / bt2_search.cpp): <c>--mp 6,2</c>, <c>--np 1</c>, <c>--n-ceil L,0,0.15</c>, <c>--score-min L,-0.6,-0.6</c>.</summary>
+    private const int BowtieMaxMismatchPenalty = 6, BowtieMinMismatchPenalty = 2, BowtieNPenalty = 1, BowtieConstantQuality = 40;
+
     /// <summary>
-    /// Start of the read's primary end-to-end ungapped placement, or -1 when it does not place
-    /// (fewer than <paramref name="minOverlap"/> matches, or multi-mapped and excluded).
+    /// Minimum valid alignment score of Bowtie 2's end-to-end default <c>--score-min L,-0.6,-0.6</c> for a read of
+    /// <paramref name="readLength"/> bases: <c>(long)(−0.6f + −0.6f·L)</c> (truncation toward zero, float constants
+    /// widened to double as in <c>SimpleFunc::f</c>), e.g. −30 for L = 50.
     /// </summary>
-    private static int PlaceRead(
-        string reference, string read, int minOverlap, bool bothStrands, bool excludeMultiMapped)
+    public static int BowtieMinScore(int readLength) =>
+        (int)((double)-0.6f + (double)-0.6f * readLength);
+
+    /// <summary>
+    /// Bowtie 2 mapping quality (<c>BowtieMapq2</c>, <c>unique.h</c>; the default <c>--mapq-v 2</c> calculator) of an
+    /// unpaired end-to-end alignment from its best score and the best score of any other alignment of the read.
+    /// With perfect score 0 and minimum score <see cref="BowtieMinScore"/>: diff = max(1, 0 − minScore),
+    /// bestOver = best − minScore; without a second-best alignment MAPQ is 42/40/24/23/8/3/0 for bestOver ≥ 0.8/0.7/
+    /// 0.6/0.5/0.4/0.3 of diff (else 0); with one, bestdiff = |best − secondBest| selects a row (≥ 0.9·diff … &gt; 0 …
+    /// 0) and bestOver the value within it (e.g. an equal-best tie gives 1 or 0). The thresholds are the C float
+    /// literals widened to double (<c>(double)0.8f</c> …), exactly as the C++ source.
+    /// </summary>
+    /// <param name="bestScore">Score of the reported (best) alignment (≤ 0 in end-to-end mode).</param>
+    /// <param name="secondBestScore">Score of the best other alignment, or null if none was found.</param>
+    /// <param name="readLength">Read length (sets the minimum valid score).</param>
+    /// <returns>MAPQ in 0…42.</returns>
+    public static int BowtieMapq2(int bestScore, int? secondBestScore, int readLength)
     {
+        long scMin = BowtieMinScore(readLength);
+        long diff = Math.Max(1L, 0L - scMin);
+        long bestOver = bestScore - scMin;
+
+        bool AtLeast(double fraction) => bestOver >= diff * fraction;
+
+        if (secondBestScore is not { } second)
+        {
+            if (AtLeast(0.8f)) return 42;
+            if (AtLeast(0.7f)) return 40;
+            if (AtLeast(0.6f)) return 24;
+            if (AtLeast(0.5f)) return 23;
+            if (AtLeast(0.4f)) return 8;
+            if (AtLeast(0.3f)) return 3;
+            return 0;
+        }
+
+        long bestDiff = Math.Abs(Math.Abs((long)bestScore) - Math.Abs((long)second));
+        foreach (var row in BowtieMapqTiedRows)
+        {
+            // Rows are ordered by decreasing bestdiff threshold; the null-fraction row is bestdiff == 0.
+            bool rowApplies = row.BestDiffFraction is { } fraction ? bestDiff >= diff * fraction : bestDiff == 0;
+            if (!rowApplies) continue;
+            if (row.Perfect is { } perfect && bestOver == diff) return perfect;
+            if (bestOver >= diff * row.HighFraction) return row.High;
+            if (bestOver >= diff * row.MidFraction) return row.Mid;
+            return row.Low;
+        }
+
+        return 0; // unreachable: the bestdiff == 0 row matches any remaining value
+    }
+
+    /// <summary>One row of the BowtieMapq2 "has a second-best alignment" table (unique.h): bestdiff ≥ BestDiffFraction·diff
+    /// (> 0 for the penultimate row, == 0 for the last, <c>null</c> fraction), the value when bestOver == diff (Perfect) and
+    /// the three bestOver tiers (≥ HighFraction → High, ≥ MidFraction → Mid, else Low). Fractions are the C float literals widened to double.</summary>
+    private readonly record struct MapqRow(double? BestDiffFraction, int? Perfect, double HighFraction, int High, double MidFraction, int Mid, int Low);
+
+    private const double NoFraction = double.NegativeInfinity; // "≥ −∞": the tier always holds (flat rows)
+
+    private static readonly MapqRow[] BowtieMapqTiedRows =
+    [
+        new(0.9f, 39, NoFraction, 33, NoFraction, 33, 33),
+        new(0.8f, 38, NoFraction, 27, NoFraction, 27, 27),
+        new(0.7f, 37, NoFraction, 26, NoFraction, 26, 26),
+        new(0.6f, 36, NoFraction, 22, NoFraction, 22, 22),
+        new(0.5f, 35, 0.84f, 25, 0.68f, 16, 5),
+        new(0.4f, 34, 0.84f, 21, 0.68f, 14, 4),
+        new(0.3f, 32, 0.88f, 18, 0.67f, 15, 3),
+        new(0.2f, 31, 0.88f, 17, 0.67f, 11, 0),
+        new(0.1f, 30, 0.88f, 12, 0.67f, 7, 0),
+        new(double.Epsilon, null, 0.67f, 6, NoFraction, 2, 2),   // bestdiff > 0 (any positive integer ≥ 1 ≥ ε·diff)
+        new(null, null, 0.67f, 1, NoFraction, 0, 0),            // bestdiff == 0
+    ];
+
+    /// <summary>Bowtie 2 mismatch penalty for a read base of Phred quality <paramref name="quality"/> (<c>--mp MX,MN</c>, <c>scoring.h initPens</c>: MN + (int)(min(Q,40)/40f · (MX − MN)), float arithmetic).</summary>
+    private static int BowtieMismatchPenalty(int quality)
+    {
+        float fraction = Math.Min(quality, BowtieConstantQuality) / 40.0f;
+        return BowtieMinMismatchPenalty + (int)(fraction * (BowtieMaxMismatchPenalty - BowtieMinMismatchPenalty));
+    }
+
+    private readonly record struct Placement(int Position, bool Reverse);
+
+    /// <summary>
+    /// The read's primary end-to-end ungapped placement, or null when it does not place (fewer than
+    /// <paramref name="minOverlap"/> matches, multi-mapped and excluded, or MAPQ below <paramref name="minMapq"/>).
+    /// </summary>
+    private static Placement? PlaceRead(
+        string reference, string read, IReadOnlyList<byte>? phred, int minOverlap, bool bothStrands,
+        bool excludeMultiMapped, int minMapq)
+    {
+        if (minMapq > 0)
+            return PlaceReadByBowtieScore(reference, read, phred, minOverlap, bothStrands, excludeMultiMapped, minMapq);
+
         if (ApproximateMatcher.FindBestMatch(reference, read) is not { } forward)
-            return -1; // empty read / reference, or read longer than reference
+            return null; // empty read / reference, or read longer than reference
 
         string? reverse = bothStrands ? ReverseComplement(read) : null;
         var best = forward;
+        bool onReverse = false;
         if (reverse is not null)
         {
             var rc = ApproximateMatcher.FindBestMatch(reference, reverse)!.Value;
-            if (rc.Distance < forward.Distance) best = rc; // equal score → keep forward strand
+            if (rc.Distance < forward.Distance) { best = rc; onReverse = true; } // equal score → keep forward strand
         }
 
-        if (read.Length - best.Distance < minOverlap) return -1;
+        if (read.Length - best.Distance < minOverlap) return null;
 
         if (excludeMultiMapped)
         {
@@ -1558,11 +1699,72 @@ public static partial class SequenceAssembler
                     loci.Add(hit.Position);
             }
 
-            if (loci.Count > 1) return -1;
+            if (loci.Count > 1) return null;
         }
 
-        return best.Position;
+        return new Placement(best.Position, onReverse);
     }
+
+    /// <summary>
+    /// Placement under Bowtie 2's end-to-end score model (see <see cref="CalculateCoverage(string, IReadOnlyList{string}, int, bool, bool, int, IReadOnlyList{string}?, int, int)"/>)
+    /// with the MAPQ filter applied: best = highest valid score (forward strand first, leftmost on ties), second
+    /// best = best valid score at any other start.
+    /// </summary>
+    private static Placement? PlaceReadByBowtieScore(
+        string reference, string read, IReadOnlyList<byte>? phred, int minOverlap, bool bothStrands,
+        bool excludeMultiMapped, int minMapq)
+    {
+        int length = read.Length;
+        if (length == 0 || length > reference.Length) return null;
+
+        string refUpper = SequenceExtensions.ToUpperAscii(reference);
+        string fwd = SequenceExtensions.ToUpperAscii(read);
+        var penalty = new int[length];
+        for (int i = 0; i < length; i++)
+            penalty[i] = BowtieMismatchPenalty(phred is null ? BowtieConstantQuality : phred[i]);
+        var strands = new List<(bool Reverse, string Bases, int[] Penalty)> { (false, fwd, penalty) };
+        if (bothStrands)
+            strands.Add((true, ReverseComplement(fwd), penalty.Reverse().ToArray()));
+
+        int minScore = BowtieMinScore(length);
+        int nCeil = (int)((double)0.15f * length);
+        int bestScore = int.MinValue, bestPos = -1, bestMatches = 0;
+        bool bestReverse = false;
+        var locusScore = new Dictionary<int, int>(); // best valid score per start (both strands pooled)
+
+        foreach (var (reverse, bases, pen) in strands)
+        {
+            for (int p = 0; p + length <= refUpper.Length; p++)
+            {
+                int score = 0, ns = 0, matches = 0;
+                for (int j = 0; j < length; j++)
+                {
+                    char c = bases[j], r = refUpper[p + j];
+                    if (!IsUnambiguousBase(c) || !IsUnambiguousBase(r)) { score -= BowtieNPenalty; ns++; }
+                    else if (c == r) matches++;
+                    else score -= pen[j];
+                }
+
+                if (score < minScore || ns > nCeil) continue; // not a valid Bowtie 2 alignment
+                if (!locusScore.TryGetValue(p, out int seen) || score > seen) locusScore[p] = score;
+                if (score > bestScore) { bestScore = score; bestPos = p; bestReverse = reverse; bestMatches = matches; }
+            }
+        }
+
+        if (bestPos < 0 || bestMatches < minOverlap) return null;
+
+        int? secondBest = null;
+        foreach (var (pos, score) in locusScore)
+        {
+            if (pos != bestPos && (secondBest is null || score > secondBest)) secondBest = score;
+        }
+
+        if (excludeMultiMapped && secondBest == bestScore) return null;
+        if (BowtieMapq2(bestScore, secondBest, length) < minMapq) return null;
+        return new Placement(bestPos, bestReverse);
+    }
+
+    private static bool IsUnambiguousBase(char c) => c is 'A' or 'C' or 'G' or 'T';
 
     // Default plurality cut-off for emitting a committed residue. EMBOSS `cons` defines the
     // default plurality as a simple majority (half the total weight); we use 0.5 so the default
