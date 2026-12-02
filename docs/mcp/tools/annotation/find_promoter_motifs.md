@@ -16,8 +16,8 @@ Find -10 (Pribnow/TATA) and -35 box bacterial promoter motifs.
 
 Reports the **-35** and **-10** (Pribnow) boxes of bacterial σ70 promoters. Delegates to
 `GenomeAnnotator.FindPromoterMotifs`, which takes every forward-strand pair from the canonical
-`MotifFinder.FindSigma70Promoters` (Harley & Reynolds 1987): a -35 hexamer within 2 mismatches of `TTGACA`
-followed, after a 15–21 bp spacer, by a -10 hexamer within 2 mismatches of `TATAAT`. Each box of a pair is
+`MotifFinder.FindSigma70Promoters` (Harley & Reynolds 1987): a -35 hexamer within `maxMismatches35` (default 2) mismatches of `TTGACA`
+followed, after a `minSpacer`–`maxSpacer` (default 15–21) bp spacer, by a -10 hexamer within `maxMismatches10` (default 2) mismatches of `TATAAT`. Each box of a pair is
 reported once (0-based `position`, `type` `-35 box` / `-10 box`, the hexamer `sequence`), ordered by position.
 `score` = 1 − mismatches/6 (consensus identity, not promoter strength). An isolated box with no partner is not
 reported. For pairs with strand and spacer use `find_sigma70_promoters`; for a free-energy promoter score use
@@ -29,9 +29,16 @@ reported. For pairs with strand and spacer use `find_sigma70_promoters`; for a f
 
 ## Input Schema
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `dnaSequence` | string | Yes | DNA sequence to scan |
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `dnaSequence` | string | Yes | — | DNA sequence to scan |
+| `maxMismatches35` | integer | No | 2 | Maximum mismatches of the -35 box to `TTGACA` (0–6) |
+| `maxMismatches10` | integer | No | 2 | Maximum mismatches of the -10 box to `TATAAT` (0–6) |
+| `minSpacer` | integer | No | 15 | Minimum spacer length between the boxes (bp) |
+| `maxSpacer` | integer | No | 21 | Maximum spacer length between the boxes (bp) |
+
+The optional limits are passed unchanged to the `GenomeAnnotator.FindPromoterMotifs(seq, maxMismatches35,
+maxMismatches10, minSpacer, maxSpacer)` overload; invalid limits are rejected by the library.
 
 ## Output Schema
 
@@ -44,6 +51,7 @@ reported. For pairs with strand and spacer use `find_sigma70_promoters`; for a f
 | Code | Message |
 |------|---------|
 | 1001 | Sequence cannot be null or empty |
+| – | Invalid mismatch limits (outside 0–6) or spacer limits (negative, min > max): `ArgumentOutOfRangeException` from the library |
 
 ## Examples
 
