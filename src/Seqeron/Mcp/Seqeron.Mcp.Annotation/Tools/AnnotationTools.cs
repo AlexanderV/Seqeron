@@ -123,15 +123,19 @@ public class AnnotationTools
 
     /// <summary>Find the -35 / -10 boxes of bacterial sigma70 promoters (delegates to GenomeAnnotator.FindPromoterMotifs → MotifFinder.FindSigma70Promoters).</summary>
     [McpServerTool(Name = "find_promoter_motifs", Title = "Annotation — Find Promoter Motifs", ReadOnly = true)]
-    [Description("Find the -35 and -10 (Pribnow) boxes of bacterial sigma70 promoters: every forward-strand pair of a -35 hexamer within 2 mismatches of TTGACA and a -10 hexamer within 2 mismatches of TATAAT separated by a 15-21 bp spacer (Harley & Reynolds 1987); each box reported once, score = 1 - mismatches/6. For pairs/strand/spacer use find_sigma70_promoters; for a free-energy promoter score use predict_sigma70_promoters.")]
+    [Description("Find the -35 and -10 (Pribnow) boxes of bacterial sigma70 promoters: every forward-strand pair of a -35 hexamer within maxMismatches35 (default 2) mismatches of TTGACA and a -10 hexamer within maxMismatches10 (default 2) mismatches of TATAAT separated by a minSpacer-maxSpacer (default 15-21) bp spacer (Harley & Reynolds 1987); each box reported once, score = 1 - mismatches/6. Invalid limits are rejected by the library (mismatches 0-6, spacer >= 0, minSpacer <= maxSpacer). For pairs/strand/spacer use find_sigma70_promoters; for a free-energy promoter score use predict_sigma70_promoters.")]
     public static FindPromoterMotifsResult FindPromoterMotifs(
-        [Description("DNA sequence to scan")] string dnaSequence)
+        [Description("DNA sequence to scan")] string dnaSequence,
+        [Description("Maximum mismatches of the -35 box to TTGACA (0-6, default 2)")] int maxMismatches35 = 2,
+        [Description("Maximum mismatches of the -10 box to TATAAT (0-6, default 2)")] int maxMismatches10 = 2,
+        [Description("Minimum spacer length between the boxes (bp, default 15)")] int minSpacer = 15,
+        [Description("Maximum spacer length between the boxes (bp, default 21)")] int maxSpacer = 21)
     {
         if (string.IsNullOrEmpty(dnaSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(dnaSequence));
 
         var motifs = GenomeAnnotator
-            .FindPromoterMotifs(dnaSequence)
+            .FindPromoterMotifs(dnaSequence, maxMismatches35, maxMismatches10, minSpacer, maxSpacer)
             .Select(t => new PromoterMotif(t.position, t.type, t.sequence, t.score))
             .ToList();
         return new FindPromoterMotifsResult(motifs);
@@ -230,7 +234,7 @@ public class AnnotationTools
 
     /// <summary>Find tandem and inverted repeats.</summary>
     [McpServerTool(Name = "find_repetitive_elements", Title = "Annotation — Find Repetitive Elements", ReadOnly = true)]
-    [Description("Find exact tandem repeats (maximal runs of a primitive ACGT unit of 1-60 bp, complete copies) and exact inverted repeats (maximal stems, EMBOSS palindrome model: arm >= max(minRepeatLength, 2) and <= 100, loop 0-100) in a DNA sequence.")]
+    [Description("Find exact tandem repeats (maximal runs of a primitive ACGT unit of 1-60 bp, complete copies) and exact inverted repeats (maximal stems, EMBOSS palindrome model: arm >= minRepeatLength (>= 1) and <= max(100, minRepeatLength), loop 0-100) in a DNA sequence.")]
     public static FindRepetitiveElementsResult FindRepetitiveElements(
         [Description("DNA sequence to scan")] string dnaSequence,
         [Description("Minimum tandem-repeat span and minimum inverted-repeat arm length (nt)")] int minRepeatLength = 10,

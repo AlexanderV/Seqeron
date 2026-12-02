@@ -20,11 +20,11 @@ Scans a DNA sequence for two classes of exact repeats, delegating to the canonic
   period 1–60 is reported once, at its left end, by its primitive A/C/G/T unit and its complete copies
   (`end − start = copies × unit`, copies ≥ `minCopies`, span ≥ `minRepeatLength`). Rotations of a run, non-primitive
   units and runs of `N` are not reported (Kolpakov & Kucherov 1999; MISA / pytrf convention).
-- **Inverted repeats** (form W·G·W̄ᴿ) — `RepeatFinder.FindInvertedRepeats(seq, max(minRepeatLength, 2), 100,
+- **Inverted repeats** (form W·G·W̄ᴿ) — `RepeatFinder.FindInvertedRepeats(seq, minRepeatLength, 100,
   minLoopLength: 0, maxArmLength: max(100, arm minimum))`: the maximal exact stems, i.e. the result set of EMBOSS
   `palindrome -minpallen m -maxpallen 100 -gaplimit 100 -nummismatches 0 -overlap Y` (EMBOSS / IUPACpal default
   limits). Only A·T / C·G pair; sub-stems of a longer stem are not reported. For inverted repeats `minRepeatLength`
-  is the minimum **arm** length. The `sequence` is `leftArm + rightArm` (loop 0) or `leftArm[loop]rightArm`.
+  (>= 1, EMBOSS palindrome `minpallen`) is the minimum **arm** length. The `sequence` is `leftArm + rightArm` (loop 0) or `leftArm[loop]rightArm`.
 
 Each hit reports a 0-based inclusive `start`, an exclusive `end`, a `type` of `tandem_repeat` or
 `inverted_repeat`, and the repeat `sequence`. Tandem repeats come first (by period, then start), then inverted
