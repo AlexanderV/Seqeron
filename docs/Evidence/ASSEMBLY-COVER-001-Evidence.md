@@ -265,6 +265,30 @@ if __name__ == "__main__":
 
 ---
 
+## 2026-12 audit round 1, WP6 (A6-2 BowtieMapq2 `minMapq`, A6-4 samtools `-q`)
+
+### Sources opened (neutral User-Agent `Seqeron-review/1.0`)
+
+| Source | URL | Used for |
+|---|---|---|
+| bowtie2 `unique.h` | https://raw.githubusercontent.com/BenLangmead/bowtie2/master/unique.h | `BowtieMapq2::mapq` (the `--mapq-v 2` default calculator; read in full): end-to-end branch, `scPer` = perfect score (0), `scMin` = `scoreMin_.f<TAlScore>(rdlen)`, `diff = max(1, scPer − scMin)`, `bestOver = best − scMin`; no second best: 42/40/24/23/8/3/0 at `bestOver ≥ diff·(double)0.8f/0.7f/0.6f/0.5f/0.4f/0.3f`; second best: `bestdiff = ‖best|−|secbest‖` selects a 0.9…0.1/>0/0 row, `bestOver == diff` or the 0.84/0.68/0.88/0.67 tiers the value (all float literals widened to double) |
+| bowtie2 `scoring.h` | …/master/scoring.h | `DEFAULT_MM_PENALTY_MAX 6`, `_MIN 2`, `COST_MODEL_QUAL`, `initPens`: `pens[q] = MN + (int)((float)min(q,40)/40.0f · (MX − MN))`; `DEFAULT_N_PENALTY 1` (constant); `DEFAULT_MIN_CONST/LINEAR (−0.6f)`; `DEFAULT_N_CEIL_LINEAR 0.15f`; `perfectScore = 0` when monotone (end-to-end) |
+| bowtie2 `simple_func.h` | …/master/simple_func.h | `f<T>(x)` = `(T)max(I, min(X, C + L·x))`, truncating cast (→ `scMin = (long)(−0.6f + −0.6f·len)`, −30 for 50 bp) |
+| bowtie2 `bt2_search.cpp`, `aligner_seed_policy.cpp` | …/master/ | defaults `ignoreQuals = false`, `scoreMin`, `nCeil` init (`DEFAULT_N_CEIL_CONST/LINEAR`) |
+| bowtie2 `pat.cpp` | …/master/pat.cpp | reads without qualities (FASTA, BAM 0xFF) get `'I'` = Q40 → the constant-quality rule used when no `qualities` are supplied (mismatch penalty 6) |
+| samtools-depth(1) | …/samtools/develop/doc/samtools-depth.1 | `-q, --min-BQ INT`: "Only count reads with base quality greater than or equal to INT" (⇒ Q < q dropped, strict `<`); `-Q, --min-MQ INT`: MAPQ ≥ INT |
+
+### Findings (F85, F86 drafts)
+
+* **A6-2** MAPQ was only an equal-best filter. Implemented `SequenceAssembler.BowtieMapq2(best, secondBest, readLength)` + `BowtieMinScore`, `minMapq` on `CalculateCoverage` (and MCP). Score model (ungapped end-to-end): match 0; mismatch `2 + (int)(min(Q,40)/40f·4)` (`--mp 6,2`; **Q40 constant** when no qualities, the Bowtie 2 FASTA rule; per-base Q when `qualities` given); N on either side 1 (`--np 1`, also for N = N); alignment valid iff score ≥ `scMin` and #N ≤ `(int)(0.15f·L)`; best = highest score (forward first, leftmost), second best = best valid score at another start. `minMapq = 0` keeps the legacy min-Hamming placement. `excludeMultiMapped` is kept as the equal-best shorthand: equal best/second best always gives MAPQ ≤ 1 (grid test, L = 1…150), so it equals the tie part of `-Q 2`; `minMapq: 2` additionally drops unique low-score reads (MAPQ 0/1), e.g. `GACCAGTCCATGGACTAGGG` on `TTGACCAGTCCATGGACTAGCAT` (2 mismatches, score −12 = `scMin`, MAPQ 0): kept by `excludeMultiMapped`, dropped by `minMapq: 2`.
+* **A6-4** `-q` base-quality filter. Optional `qualities` (+ `minBaseQuality`, `phredOffset`, default 33) decoded by Core `QualitySequence`; bases with Q < `minBaseQuality` not counted; reverse-strand placements use the reversed quality string (SAM stores QUAL reversed with the reverse-complemented SEQ). `minBaseQuality > 0` without `qualities` throws (samtools would pass `*` qualities silently; an explicit error is safer for an API).
+* Not modelled (declared): gapped second-best alignments (gap open 5 / extend 3 would add secbest candidates), the seed-extension heuristic of real Bowtie 2 (the model scans all windows, i.e. the exhaustive best/second-best Bowtie 2 would report at `-k` large), paired-end MAPQ.
+
+### Numeric oracle
+
+* **MAPQ**: `tools/review/oracles/B10/bowtie2_mapq_ref.cpp` — the `unique.h` lines 217–218/225–332 pasted verbatim (only the `AlnSetSumm` accessors replaced by variables; compiled with g++), 10 584 (best, second best/none, L) grid points over 25 read lengths (1…250) covering 35 distinct MAPQ values (0–8, 11, 12, 14–18, 21–27, 30–40, 42); `BowtieMapq2_MatchesVerbatimBowtie2Harness_OnGrid` → 10 584/10 584. Spot values: (0, none, 50) 42; (−6, none, 50) **40** (the `(double)0.8f` threshold is 24.0000004); (−6, −6, 50) 1; (−30, −30, 50) 0; (0, −30, 50) 39; (−12, −6, 20) 5.
+* **Depth**: `cover_oracle.py` (independent Python port of the score model above; MAPQ per read from the C++ harness is written into the SAM; QUAL Phred+33; pysam 0.24.1 `samtools depth -a -Q minMapq -q minBaseQuality` applies the filters itself): 36 hand cases (incl. strict `-q` boundary `+++III` at `-q 10`/`-q 11`, reverse read `I#I#I#`, Phred+64) + 600 random (seed 2026; N reads, random qualities offset 33/64, minMapq ∈ {0,1,2,3,10,20,30,40,42}, minBaseQuality ∈ {0,5,10,20,30,41}) = 636 embedded cases (`TestData/Coverage/samtools_depth_oracle.jsonl`) → **636/636** (`CalculateCoverage_MatchesPysamSamtoolsDepth_Case000…635`); the oracle also asserts that every equal-best read has MAPQ ≤ 1 (True). Examples: `ACGTACGTAC`/[ACGTA,GTACG]/5 both strands `-Q 2` → all 0, `-Q 1` → `[1,1,2,2,2,1,1,0,0,0]`; `ACGGTCAATGCC`/`GGTCAA` forward `-q 6` with `I#I#I#` → `[0,0,1,0,1,0,1,0,0,0,0,0]`, `TTGACC` (reverse) → `[0,0,0,1,0,1,0,1,0,0,0,0]`.
+
 ## References
 
 1. Illumina, Inc. (n.d.). Sequencing Coverage for NGS Experiments. https://sapac.illumina.com/science/technology/next-generation-sequencing/plan-experiments/coverage.html

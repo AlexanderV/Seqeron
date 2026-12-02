@@ -112,6 +112,28 @@
 
 ---
 
+### 4.5 Mapping-quality and base-quality filters (R1-WP6, A6-2 / A6-4) — `SequenceAssembler_CalculateCoverage_MapqQuality_Tests`
+
+Oracles: verbatim bowtie2 `unique.h` `BowtieMapq2` harness; pysam `samtools depth -a -Q -q` over a SAM with the BowtieMapq2 MAPQ and QUAL (Evidence 2026-12).
+
+| Test | What it locks |
+|------|---------------|
+| `BowtieMinScore_IsTruncatedLinearFunction` (5) | `(int)(−0.6f + −0.6f·L)`: −1, −3, −12, −30, −60 |
+| `BowtieMapq2_KnownValues` (10) | harness values, incl. `(−6, none, 50) = 40` (`(double)0.8f`) |
+| `BowtieMapq2_MatchesVerbatimBowtie2Harness_OnGrid` | 10 584 grid points, 25 read lengths |
+| `BowtieMapq2_EqualBestAndSecondBest_IsAtMostOne` | tie ⇒ MAPQ ≤ 1 for L = 1…150 (basis of `excludeMultiMapped` = `-Q 2` for ties) |
+| `CalculateCoverage_MinMapq_DropsTiedReads_LikeSamtoolsDepthQ` | `-Q 2` / `-Q 1` on the multi-mapping dataset |
+| `CalculateCoverage_MinMapq_UsesBaseQualityForMismatchPenalty` | Q10 mismatch → penalty 3 → MAPQ 40; constant Q40 → penalty 6 → MAPQ 23 |
+| `CalculateCoverage_MinMapqZero_IsLegacyBehaviour` | minMapq 0 = unchanged |
+| `CalculateCoverage_ExcludeMultiMapped_IsTheTieSubsetOfMinMapqTwo` | shorthand vs `-Q 2` |
+| `CalculateCoverage_MinBaseQuality_SkipsBasesBelowThreshold_Strictly` | `-q 10` keeps Q10, `-q 11` drops it |
+| `CalculateCoverage_MinBaseQuality_ReverseStrandQualitiesAreReversed` | SAM QUAL reversal |
+| `CalculateCoverage_MinBaseQuality_Phred64_AndCanonicalDecoding` | offset 64 via `QualitySequence` |
+| `CalculateCoverage_QualitiesWithoutFilter_DoNotChangeDepth` | no filter ⇒ qualities ignored |
+| `CalculateCoverage_InvalidMapqAndQualityArguments_Throw` | validation |
+| `CalculateCoverage_MatchesPysamSamtoolsDepth` (636 cases) | full oracle |
+| MCP `CalculateCoverage_MapqAndBaseQualityOptions_DelegateToCore` | wrapper delegation |
+
 ## 5. Audit of Existing Tests
 
 ### 5.1 Discovery Summary

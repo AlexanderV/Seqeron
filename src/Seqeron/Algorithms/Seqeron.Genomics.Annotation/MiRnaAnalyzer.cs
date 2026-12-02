@@ -1113,7 +1113,7 @@ public static partial class MiRnaAnalyzer
 
     /// <summary>
     /// Computes the TargetScan 7 context++ score (Agarwal et al. 2015) for one seed-matched target
-    /// site, as an OPT-IN alternative to the heuristic <c>Score</c> on <see cref="TargetSite"/>.
+    /// site, as an OPT-IN alternative to <c>Score</c> on <see cref="TargetSite"/> (the TargetScan 5.0 / Grimson 2007 context score).
     /// Port of <c>targetscan_70_context_scores.pl</c> with the coefficients of
     /// <c>Agarwal_2015_parameters.txt</c>, for a single 3'UTR isoform (AIR = 1).
     /// <para>

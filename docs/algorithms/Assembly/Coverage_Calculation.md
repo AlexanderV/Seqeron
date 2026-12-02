@@ -6,7 +6,7 @@
 | Test Unit ID | ASSEMBLY-COVER-001 |
 | Related Projects | Seqeron.Genomics.Alignment |
 | Implementation Status | Production |
-| Last Reviewed | 2026-11-25 |
+| Last Reviewed | 2026-12-02 |
 
 ## 1. Overview
 
@@ -33,7 +33,7 @@ i.e. the number of reads whose span (half-open interval) contains position i [3]
 
 | ID | Assumption | Consequence if Violated |
 |----|------------|--------------------------|
-| ASM-01 | Each read is placed once, end-to-end and ungapped (Bowtie 2 default `--end-to-end`: no soft clipping), at its minimum-Hamming window; optionally on the reverse strand too; optionally skipped when multi-mapped. | Reads that need gaps or clipping may be placed elsewhere or not at all; the counting arithmetic is unchanged. |
+| ASM-01 | Each read is placed once, end-to-end and ungapped (Bowtie 2 default `--end-to-end`: no soft clipping), at its minimum-Hamming window (highest Bowtie 2 score when `minMapq` > 0); optionally on the reverse strand too; optionally skipped when multi-mapped or below `minMapq`; bases below `minBaseQuality` are not counted. | Reads that need gaps or clipping may be placed elsewhere or not at all; the counting arithmetic is unchanged. |
 
 Under the Lander-Waterman uniform-random placement model the per-base depth is Poisson with rate C, so P(position uncovered) = e^−C and breadth ≈ 1 − e^−C [4][5]. This is a statistical expectation about the *inputs*, not a rule the depth array obeys — the returned array is exact for whatever placements occur.
 
@@ -57,7 +57,11 @@ Under the Lander-Waterman uniform-random placement model the per-base depth is P
 | reads | IReadOnlyList&lt;string&gt; | required | Reads to map. | Non-null; a null element throws `ArgumentException`. |
 | minOverlap | int | 20 | Minimum matching characters (length − Hamming distance) to place a read. | ≥ 1, else `ArgumentOutOfRangeException`. Usability default, not a biological constant. |
 | includeReverseComplement | bool | true | Also align each read's reverse complement (both strands; Bowtie 2/BWA default) [7]; `false` = forward strand only (Bowtie 2 `--norc`). | 3-argument overload = `true`; 5-argument overload `(reference, reads, minOverlap, includeReverseComplement, excludeMultiMapped = false)` takes it explicitly. |
-| excludeMultiMapped | bool | false | Skip reads whose best score is reached at > 1 distinct locus (Bowtie 2 MAPQ ≤ 1 → `samtools depth -Q 2`) [6][8]. | |
+| excludeMultiMapped | bool | false | Skip reads whose best score is reached at > 1 distinct locus (equal best/second best ⇒ Bowtie 2 MAPQ ≤ 1 ⇒ dropped by `samtools depth -Q 2`) [6][8]. | The tie part of `minMapq: 2`. |
+| minMapq | int | 0 | Count a read only when its Bowtie 2 `BowtieMapq2` mapping quality is ≥ this value (`samtools depth -Q`) [6][8]. 0 = no filter. | ≥ 0, else `ArgumentOutOfRangeException`. > 0 switches placement to the Bowtie 2 score model (§4.2). |
+| qualities | IReadOnlyList&lt;string&gt;? | null | Per-read FASTQ quality strings (one per read, same length), decoded by Core `QualitySequence`. Set the mismatch penalty for `minMapq` and feed `minBaseQuality`. | Count/length mismatch or invalid character → `ArgumentException`. |
+| minBaseQuality | int | 0 | A base is counted only if its Phred quality is ≥ this value (`samtools depth -q`: "base quality greater than or equal to INT") [6]. | ≥ 0; > 0 requires `qualities`. |
+| phredOffset | int | 33 | ASCII offset of `qualities` (33 Sanger/Illumina 1.8+, 64 Illumina 1.3+). | [33, 126]. |
 
 ### 3.2 Output / Return Value
 
@@ -74,13 +78,15 @@ Null `reference` or `reads` throws `ArgumentNullException`; a null read throws `
 ### 4.1 High-Level Steps
 
 1. Allocate a depth array of length `reference.Length` (all zeros).
-2. For each read, find its minimum-Hamming end-to-end window with the canonical `ApproximateMatcher.FindBestMatch` (and, if requested, that of its reverse complement); keep it if it has ≥ `minOverlap` matching characters; if `excludeMultiMapped`, drop the read when `ApproximateMatcher.FindWithMismatches` finds the best distance at more than one distinct start (both strands pooled).
-3. If placed at position p, increment depth[i] for i in [p, p + read.Length).
+2. For each read, find its minimum-Hamming end-to-end window with the canonical `ApproximateMatcher.FindBestMatch` (and, if requested, that of its reverse complement); keep it if it has ≥ `minOverlap` matching characters; if `excludeMultiMapped`, drop the read when `ApproximateMatcher.FindWithMismatches` finds the best distance at more than one distinct start (both strands pooled). With `minMapq` > 0 the placement uses the Bowtie 2 score model of §4.2 instead and the read is dropped when its `BowtieMapq2` is < `minMapq`.
+3. If placed at position p, increment depth[i] for i in [p, p + read.Length) — skipping positions whose base quality (reversed for a reverse-strand placement, as SAM stores it) is < `minBaseQuality`.
 4. Return the depth array.
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
 Placement = minimum Hamming distance over windows [p, p+L), p ∈ 0 … G − L (`ApproximateMatcher.FindBestMatch`: case-insensitive, leftmost on ties). With both strands the reverse-complement placement (Core `TryGetReverseComplement`) replaces the forward one only when its distance is strictly smaller (Bowtie 2 picks pseudo-randomly among equal hits; the forward-first, leftmost choice makes the result deterministic). The read is placed iff L − distance ≥ `minOverlap`. Loci for the multi-mapping test are distinct start positions, so a reverse-palindromic read hitting both strands at the same span is unique. Ungapped placements have no deletions, so `samtools depth` with or without `-J` gives the same depth.
+
+**Mapping quality (`minMapq` > 0).** Bowtie 2 end-to-end scores [7] (`scoring.h`): match 0; mismatch penalty `2 + ⌊4·min(Q,40)/40⌋` (`--mp 6,2`, float arithmetic) with Q the read base's Phred quality, or the constant Q40 (penalty 6) when no `qualities` are given — Bowtie 2 assigns `I` to FASTA reads; an N on either side costs 1 (`--np 1`). An alignment is valid iff score ≥ `BowtieMinScore(L)` = `(int)(−0.6f + −0.6f·L)` (`--score-min L,-0.6,-0.6`) and it has ≤ `(int)(0.15f·L)` N positions (`--n-ceil L,0,0.15`). The best placement is the highest-scoring valid window (forward strand first, leftmost on ties) with ≥ `minOverlap` matches; the second-best score is the best valid score at any other start. `SequenceAssembler.BowtieMapq2(best, secondBest, L)` is `BowtieMapq2::mapq` of `unique.h` [8] (the `--mapq-v 2` default calculator) for an unpaired end-to-end read: `diff = max(1, −scMin)`, `bestOver = best − scMin`; with no second best MAPQ is 42/40/24/23/8/3/0 at `bestOver ≥ 0.8/0.7/0.6/0.5/0.4/0.3·diff`; with one, `bestdiff = |best − secondBest|` selects the row (≥ 0.9·diff → 39/33, … , > 0 → 6/2, 0 → 1/0) and `bestOver` the value in it (thresholds are the C `float` literals widened to double). Equal best/second best (`bestdiff = 0`) gives MAPQ ≤ 1, so `excludeMultiMapped` is the equal-best part of `minMapq: 2`; `minMapq: 2` also drops unique reads with MAPQ 0/1 (score at the bottom of the valid range).
 
 ### 4.3 Complexity
 
@@ -95,7 +101,8 @@ Placement = minimum Hamming distance over windows [p, p+L), p ∈ 0 … G − L 
 **Implementation location:** [SequenceAssembler.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs)
 
 - `SequenceAssembler.CalculateCoverage(string, IReadOnlyList<string>, int)`: returns the per-base depth array.
-- `SequenceAssembler.CalculateCoverage(string, IReadOnlyList<string>, int, bool, bool)`: both strands / multi-mapping options.
+- `SequenceAssembler.CalculateCoverage(string, IReadOnlyList<string>, int, bool, bool, int, IReadOnlyList<string>?, int, int)`: both strands, multi-mapping, `minMapq` (`-Q`), `qualities`/`minBaseQuality`/`phredOffset` (`-q`).
+- `SequenceAssembler.BowtieMapq2(int, int?, int)` / `BowtieMinScore(int)`: the Bowtie 2 mapping-quality calculator and minimum valid score.
 - Placement delegates to `ApproximateMatcher.FindBestMatch` / `FindWithMismatches` (PAT-APPROX-001); the former private `FindBestAlignment` scan was removed.
 
 ### 5.2 Current Behavior
@@ -111,17 +118,20 @@ Returns the exact per-base depth array; average depth and breadth are left to th
 
 **Intentionally simplified:**
 
-- Read placement: ungapped end-to-end best-Hamming placement (Bowtie 2 `--end-to-end` without gaps, mismatch cost 1, `--score-min` replaced by `minOverlap`); **consequence:** reads requiring gaps, splicing or soft clipping (e.g. overhanging a contig end) are placed differently or not at all (the counting rule is unchanged).
+- Read placement: ungapped end-to-end placement (Bowtie 2 `--end-to-end` without gaps; min Hamming with `--score-min` replaced by `minOverlap`, or the Bowtie 2 score model when `minMapq` > 0); **consequence:** reads requiring gaps, splicing or soft clipping (e.g. overhanging a contig end) are placed differently or not at all, and the MAPQ second-best never comes from a gapped alignment (A6-3, gapped/local placement, is tracked separately); the counting rule is unchanged.
+
+**Implemented (R1-WP6):** graded MAPQ (`BowtieMapq2`, `minMapq` = `samtools depth -Q`, verified against the verbatim `unique.h` harness and pysam) and base-quality filtering (`qualities` + `minBaseQuality` = `samtools depth -q`).
 
 **Not implemented:**
 
-- Graded MAPQ (only the equal-best multi-mapping filter is modelled), base-quality filtering (`samtools depth -q`), duplicate flags; **users should rely on:** dedicated aligners/`samtools depth` for production BAM-derived depth.
+- Duplicate/secondary/QC-fail flags (`samtools depth` default read filters), paired-end MAPQ; **users should rely on:** dedicated aligners/`samtools depth` for production BAM-derived depth.
 
 ### 5.4 Deviations and Assumptions
 
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
 | 1 | Read placement model (end-to-end ungapped best Hamming) | Assumption | Determines where reads map; depth arithmetic is unaffected | accepted | ASM-01; cross-checked against `samtools depth` on 2014 cases (Evidence). |
+| 3 | Mapping quality and base quality (A6-2, A6-4) | Resolved | `minMapq` = `samtools depth -Q` over Bowtie 2 `BowtieMapq2`; `qualities`/`minBaseQuality` = `-q` | resolved | 636 pysam cases + 10 584-point `unique.h` grid (Evidence 2026-12) |
 | 2 | 3-argument overload searches both strands (default flipped from forward-only, audit A6-1) | Resolved | Matches Bowtie 2/BWA defaults; forward-only via `includeReverseComplement: false` | resolved | `cover_oracle.py` (pysam `samtools depth -a`) |
 
 ## 6. Edge Cases and Limitations
@@ -136,12 +146,14 @@ Returns the exact per-base depth array; average depth and breadth are left to th
 | Read longer than reference | Contributes 0 (cannot be placed) | End-to-end alignment requires the whole read to align (Bowtie 2 `--end-to-end`) (INV-04). |
 | minOverlap < 1 | `ArgumentOutOfRangeException` | Zero matching bases is not an alignment. |
 | Reverse-strand read | Placed by default; unplaced with `includeReverseComplement: false` | Bowtie 2 `--nofw/--norc`: both strands by default [7]. |
+| minMapq > 0 and `BowtieMapq2` below it | Read not counted | `samtools depth -Q`: MAPQ ≥ INT counted [6][8] |
+| Base quality below `minBaseQuality` | That base not counted (Q = q is counted) | `samtools depth -q` [6] |
 | Equal-best hits at several loci | Counted once (forward-first, leftmost); skipped with `excludeMultiMapped` | Bowtie 2 one reported alignment; MAPQ ≤ 1 filtered by `samtools depth -Q 2` [6][8]. |
 | Lowercase read vs uppercase reference | Maps; depth counted | Case-insensitive comparison. |
 
 ### 6.2 Limitations
 
-The depth array reflects the repository's ungapped best-match placement, not a full aligner; it does not model indels, soft-clipping or graded mapping quality (multi-mapping reads: one placement, or excluded on request). It is suited to exact/near-exact short reads against a reference, and to deriving average depth and breadth, rather than replacing BAM-based depth tools.
+The depth array reflects the repository's ungapped best-match placement, not a full aligner; it does not model indels or soft-clipping, and the Bowtie 2 mapping quality is computed from ungapped alignment scores only (multi-mapping reads: one placement, or excluded on request / below `minMapq`). It is suited to exact/near-exact short reads against a reference, and to deriving average depth and breadth, rather than replacing BAM-based depth tools.
 
 ## 7. Examples and Related Material
 
