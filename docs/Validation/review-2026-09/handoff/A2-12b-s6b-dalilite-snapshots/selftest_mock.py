@@ -5,7 +5,7 @@ The mock serves /cdx/search/cdx (matchType prefix / exact, filter=[!]field:regex
 Scenarios checked: (1) full run: truncated CDX (limit 5 x 3 pages) with TRUNCATED logged, an archive that only the second CDX page lists, a DB tarball rejected by the basename filter (no GET), a huge file with Content-Length
 (HEAD -> TOO-LARGE, no GET), a huge chunked file without length (GET killed at the cap -> TOO-LARGE), duplicate captures (3 captures of one URL, 2 distinct digests -> 2 GETs, the same digest never twice), an archive reachable only through a
 link on a CDX-listed page, a licence text page saved under pages/, 429 retried, the run-2 known-404 list honoured, inspection of every kept archive written as it is kept, SUMMARY line; (2) DALI_REPROBE asks the run-2 pairs again;
-(3) SIGTERM while a GET stalls: the script exits 143 within seconds with report.txt / summary.json written and no .tmp left; (4) in_container.sh forwards SIGTERM to the script; (5) pack_out.sh excludes out/found, .tmp and big files."""
+(3) SIGTERM while a GET stalls: the script exits 143 within seconds with report.txt / summary.json written and no .tmp left; (4) in_container.sh forwards SIGTERM to the script; (5) pack_out.sh excludes out/found, .tmp and big files; (7) run 4 (pages list, links one level, capped round 2, a PDF); (8) run 5 (PDFs behind ASCII85 / LZW read with pdftotext + the own decoder, a CDX-listed page on a host nobody asked, a name matrix)."""
 import gzip, hashlib, io, os, re, signal, subprocess, sys, tarfile, tempfile, threading, time, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -31,6 +31,72 @@ def release(version, changes_extra='', licence='ACADEMIC LICENCE AGREEMENT FOR T
 
 
 A, B, C, D = release('3.3', 'a'), release('3.3', 'b - a different capture'), release('2.4.1'), release('2.2')
+
+
+def make_pdf(filters, text):
+    """A minimal PDF: one page, one text stream written through the `filters` chain (a list of 'A85' / 'Fl' / 'LZW'), the text as `(...) Tj` lines."""
+    import base64, zlib
+    content = ('BT /F1 10 Tf 72 700 Td ' + ' '.join(f'({ln}) Tj 0 -14 Td' for ln in text.split('\n')) + ' ET').encode()
+    data = content
+    for f in filters:                      # applied in the order given; the dictionary lists them in the reverse (decoding) order
+        if f == 'Fl':
+            data = zlib.compress(data)
+        elif f == 'A85':
+            data = base64.a85encode(data) + b'~>'
+        elif f == 'LZW':
+            data = lzw_encode(data)
+    names = {'Fl': '/FlateDecode', 'A85': '/ASCII85Decode', 'LZW': '/LZWDecode'}
+    flt = '[' + ' '.join(names[f] for f in reversed(filters)) + ']'
+    objs = [b'<< /Type /Catalog /Pages 2 0 R >>', b'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+            b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+            b'<< /Length %d /Filter %s >>\nstream\n' % (len(data), flt.encode()) + data + b'\nendstream', b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>']
+    out = bytearray(b'%PDF-1.3\n')
+    offs = []
+    for i, o in enumerate(objs, 1):
+        offs.append(len(out))
+        out += b'%d 0 obj\n' % i + o + b'\nendobj\n'
+    xref = len(out)
+    out += b'xref\n0 %d\n0000000000 65535 f \n' % (len(objs) + 1) + b''.join(b'%010d 00000 n \n' % o for o in offs)
+    out += b'trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n' % (len(objs) + 1, xref)
+    return bytes(out)
+
+
+def lzw_encode(data):
+    """PDF LZWEncode, EarlyChange 1 (the test's own encoder: the script's decoder is checked against poppler's)."""
+    table = {bytes([i]): i for i in range(256)}
+    nxt, nbits, bits, nb, out = 258, 9, 0, 0, bytearray()
+
+    def emit(code):
+        nonlocal bits, nb
+        bits = (bits << nbits) | code
+        nb += nbits
+        while nb >= 8:
+            out.append((bits >> (nb - 8)) & 255)
+            nb -= 8
+        bits &= (1 << nb) - 1
+    emit(256)
+    w = b''
+    for byte in data:
+        c = bytes([byte])
+        if w + c in table:
+            w += c
+            continue
+        emit(table[w])
+        table[w + c] = nxt
+        nxt += 1
+        if nxt == (1 << nbits):                    # EarlyChange 1: the code length grows one code before the table is full
+            nbits += 1
+        if nxt >= 4094:
+            emit(256)
+            table = {bytes([i]): i for i in range(256)}
+            nxt, nbits = 258, 9
+        w = c
+    if w:
+        emit(table[w])
+    emit(257)
+    if nb:
+        out.append((bits << (8 - nb)) & 255)
+    return bytes(out)
 
 
 def data(scenario):
@@ -64,6 +130,16 @@ def data(scenario):
         cap(E + 'old/DaliLite_1.0.tar.gz', '20020101000000', release('1.0'))
         cap(E + 'DaliLite.pdf', '20050219142943', b'%PDF-1.4\n1 0 obj\n<<>>\nstream\n' + zlib.compress(b'(the code: http://www.ebi.ac.uk/DaliLite/pdfonly/DaliLite_0.9.tar.gz and DaliLite_0.8.tar.gz)') + b'\nendstream\nendobj\n', mime='application/pdf')
         cap(E + 'pdfonly/DaliLite_0.9.tar.gz', '20010101000000', release('0.9'))
+    if scenario == 'run5':                                                                # run 5: PDFs behind ASCII85 / LZW, a host nobody asked, a CDX-listed page, a matrix-only archive
+        B5 = 'http://www.bioinfo.biocenter.helsinki.fi:8080/dali/DaliLite/'
+        cap('http://www.ebi.ac.uk:80/DaliLite/DaliLite.pdf', '20050219142943', make_pdf(['Fl', 'A85'], 'DaliLite download: http://www.ebi.ac.uk/DaliLite/pdfonly/DaliLite_0.9.tar.gz and DaliLite_0.8.tar.gz\nDaliLite v. 2.4.1 (March 2005)'), mime='application/pdf')
+        cap('http://www.ebi.ac.uk:80/~holm/DaliLite/DaliLite.pdf', '20030315162316', make_pdf(['LZW'], 'DaliLite manual ' + ' '.join(f'line{i:03d} word{i * 7:04d}' for i in range(120)) + '\nsee DaliLite_0.7.tgz'), mime='application/pdf')
+        cap('http://www.ebi.ac.uk/DaliLite/pdfonly/DaliLite_0.9.tar.gz', '20010101000000', release('0.9'))
+        cap(B5 + 'index.html', '20040812114447', b'<html>D A L I L I T E v. 2.1 Feb. 2004 <a href="DaliLite_2.1.tar.gz">Click here</a> <a href="DaliLite.tar.gz">x</a></html>', mime='text/html')
+        cap(B5 + 'DaliLite_2.1.tar.gz', '20040901000000', release('2.1'), hide=True)           # reachable only through the link on the CDX-listed page
+        cap(B5 + 'DaliLite_1.0.tar.gz', '20040901000000', release('1.0'), hide=True)           # reachable only through the name matrix
+        for i in range(3):
+            cap(f'http://www.bioinfo.biocenter.helsinki.fi:8080/dali/q{i}.html', '20040101000000', b'<html>nothing</html>', mime='text/html')
     if scenario == 'stall':
         cap(H + 'v5/DaliLite_5.0.tar.gz', '20190101000000', size=1_000_000, stall=True)
     return d
@@ -276,6 +352,27 @@ def main():
     check('CAPPED round 2' in log7 and 'run4_capped=1' in rep7 and os.path.exists(os.path.join(work7, 'out', 'round2_unfetched.txt')), 'round 2 cap logged, counted and the unfetched pages listed')
     check('EXTERNAL-LINK http://example.org/dali_page.html' in log7 and not any('dali_page' in p for (_, p) in srv.hits), 'an external page link named dali is listed, not fetched')
     check(any('example.org/DaliLite_9.tar.gz' in p for (_, p) in srv.hits), 'an archive link on an external host is probed')
+    srv.shutdown()
+    # ---- (8) run 5
+    print('(8) run 5: PDFs behind ASCII85 / LZW read with pdftotext + the fallback decoder, a host nobody asked: CDX, linked page, name matrix')
+    srv, host = serve('run5', every429=10 ** 9)
+    work8 = os.path.join(tmp, 'w8')
+    os.makedirs(work8)
+    open(os.path.join(work8, 'run5_pdfs.tsv'), 'w').write('# header\nhttp://www.ebi.ac.uk:80/DaliLite/DaliLite.pdf\t20050219142943\tapplication/pdf\nhttp://www.ebi.ac.uk:80/~holm/DaliLite/DaliLite.pdf\t20030315162316\tapplication/pdf\nhttp://www.ebi.ac.uk:80/gone.pdf\t20030101000000\tapplication/pdf\n')
+    open(os.path.join(work8, 'run5_bases.tsv'), 'w').write('# header\ncdx\thttp://www.bioinfo.biocenter.helsinki.fi:8080/\nmatrix\thttp://www.bioinfo.biocenter.helsinki.fi:8080/dali/DaliLite/\n')
+    r = subprocess.run([sys.executable, '-I', SCRIPT, os.path.join(work8, 'out')], env=env_for(host, DALI_MODE='run5', DALI_QUICK='1'), capture_output=True, text=True, timeout=300)
+    log8 = open(os.path.join(work8, 'out', 'requests.log')).read()
+    rep8 = open(os.path.join(work8, 'out', 'report.txt')).read()
+    kept8 = sorted(l.split('\t')[2].rsplit('/', 1)[-1] for l in log8.split('\n') if l.startswith('KEPT\tnew'))
+    pdf5 = [l for l in log8.split('\n') if l.startswith('PDF5 ')]
+    check(r.returncode == 0 and rep8.startswith('SUMMARY FINAL') and 'run5_pdfs=3 run5_pdfs_read=2 run5_capped=0' in rep8, 'run 5 exit 0, SUMMARY FINAL with run5_pdfs=3 run5_pdfs_read=2: ' + rep8.split('\n')[0][-80:])
+    check(len(pdf5) == 2 and all('chars_pdftotext=' in l and 'sha256=' in l for l in pdf5), 'one PDF5 fact line per readable PDF: ' + str([l.split()[1][-30:] for l in pdf5]))
+    chars = [(int(re.search(r'chars_pdftotext=(\d+)', l).group(1)), int(re.search(r'chars_fallback=(\d+)', l).group(1))) for l in pdf5]
+    check(all(a > 50 and b > 50 for a, b in chars), 'both extractors read text from both PDFs (ASCII85+Flate, LZW): chars (pdftotext, fallback) = ' + str(chars))
+    check(kept8 == ['DaliLite_0.9.tar.gz', 'DaliLite_1.0.tar.gz', 'DaliLite_2.1.tar.gz'], 'archives kept: named only in a PDF, found by the matrix, linked on a CDX-listed page: ' + str(kept8))
+    check('MENTION DaliLite_0.8.tar.gz' in log8 and 'MENTION DaliLite_0.7.tgz' in log8, 'archive names written in the text of the PDFs are logged (MENTION)')
+    check('PDF5-NOT-READ http://www.ebi.ac.uk:80/gone.pdf' in log8, 'a PDF that answers 404 is logged as not read')
+    check(os.path.exists(os.path.join(work8, 'out', 'pages')) and len([f for f in os.listdir(os.path.join(work8, 'out', 'pages')) if f.startswith('r5_')]) >= 3 and os.path.isdir(os.path.join(work8, 'out', 'found', 'pdf5')), 'texts under out/pages/r5_*, the PDFs under out/found/pdf5 (never zipped)')
     srv.shutdown()
     # ---- (2) DALI_REPROBE
     print('(2) DALI_REPROBE with DALI_QUICK')

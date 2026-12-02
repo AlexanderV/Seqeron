@@ -17,6 +17,7 @@ the CDX of ekhidna.../dali/ was cut at limit=5000, nothing reached the console a
 New in run 3 (what the run-2 data shows is still missing): (a) PAGE LEADS: the 200 text pages that the CDX lists under the bases and whose path names DaliLite / download / licence / README (e.g. `~holm/DaliLite/dalilicence` 2001, `dali_lite/downloads` 2005,
 `downloads/download.html` 2017) are fetched at their exact capture and their links followed one level (they may name release archives the name list does not know); (b) the Helsinki directory layout `dali_lite/downloads/v1 ... v5/`, `old/`, `/downloads/`,
 `/software/` as extra bases and the release names 4.0 / 4.1 / 5.0, `DaliLite.v1` / `.v5`; (c) the 1539 (base, name) pairs that run 2 answered 404 are not asked again (run2_known_404.txt; DALI_REPROBE=1 asks them again).
+RUN 5 (B09 WP92, DALI_MODE=run5): the two DaliLite.pdf that run 4 downloaded but could not read (pdftotext + an own decoder; run5_pdfs.tsv) and the hosts that the pages of runs 3 / 4 link to and no run asked (run5_bases.tsv: CDX prefixes + name matrix).
 Requests are serial, >= DALI_DELAY seconds apart (default 2.5), retried with back-off 30 s ... 15 min on 429 / 5xx / connection faults; every request is OK / NOT-FOUND / FAILED / TOO-LARGE / TIMEOUT and FAILED is never read as "not archived".
 Neutral User-Agent `Seqeron-review/1.0`; no account data. Usage: fetch_dalilite_snapshots.py OUTDIR"""
 import hashlib, io, json, os, re, signal, subprocess, sys, tarfile, time, urllib.parse, zipfile
@@ -75,7 +76,8 @@ def write_summary(final=False):
     """report.txt (SUMMARY line + one line per kept archive), summary.json, found_index.tsv: rewritten as things happen."""
     head = (f'SUMMARY{" FINAL" if final else " (in progress)"} stage={stage[0]} elapsed_s={int(time.time() - T0)} requests={counter[0]} ok={stats["ok"]} notfound={stats["notfound"]} failed={stats["failed"]} '
             f'toolarge={stats["toolarge"]} timeout={stats["timeout"]} archives_kept={len(kept)} rejected_candidates={state["rejected"]} text_pages={state["pages"]} skipped_known_404={state["skipped_known"]} '
-            f'same_capture_skips={state["same_capture"]} cdx_truncated={len(state["cdx_truncated"])} run4_not_read={state.get("run4_not_read", 0)} run4_capped={state.get("run4_capped", 0)}')
+            f'same_capture_skips={state["same_capture"]} cdx_truncated={len(state["cdx_truncated"])} run4_not_read={state.get("run4_not_read", 0)} run4_capped={state.get("run4_capped", 0)} '
+            f'run5_pdfs={state.get("run5_pdfs", 0)} run5_pdfs_read={state.get("run5_pdfs_read", 0)} run5_capped={state.get("run5_capped", 0)}')
     with open(f'{out}/report.txt', 'w') as f:
         f.write(head + '\n')
         for n in sorted(report_lines):
@@ -727,8 +729,248 @@ def run4():
     log(f'RUN4 pages listed={len(rows)} read={n_pages} not_read={len(bad)} round2={state["run4_round2"]} candidates={len(urls)} kept={len(kept)} external_dali_links={len(state["external_dali_links"])}')
 
 
+# ---- RUN 5 (WP92): what run 4 could not show -----------------------------------------------------------------------------------------------------------------------------------------------------
+# Run 4 (519 requests, failed 0) left two things: (1) the two `DaliLite.pdf` (2003-03-15 `~holm/DaliLite/`, 2005-02-19 `DaliLite/`, 87 998 bytes each, HTTP 200) were downloaded but `pdf_strings` found no string in them
+# (only zlib streams were inflated; the file was deleted afterwards, so its content is NOT in the returned archive); the five DaliTutorial PDFs were read with the same keep-filter only; (2) the pages of run 4 link to
+# hosts that no earlier run asked: `www.bioinfo.biocenter.helsinki.fi:8080` (the Feb 2004 download page of DaliLite 2.1 lives there), `www2.ebi.ac.uk`, `www2.embl-ebi.ac.uk`, `ekhidna.biocenter.helsinki.fi:9801`,
+# `jura.ebi.ac.uk:8181`. Run 5: (a) the 7 PDFs of `run5_pdfs.tsv` are downloaded to `out/found/pdf5/` (never zipped) and read with `pdftotext -layout` (poppler, in the image) AND with a pure-python decoder
+# (Flate / LZW / ASCII85 / ASCIIHex / RunLength + the text operators); the full text goes to `out/pages/r5_*.txt`, the facts (sha256, size, pages, producer, filters, characters, archive names, versions) to the log line
+# `PDF5`; (b) for every `cdx` line of `run5_bases.txt` the CDX of the prefix (archive extensions; HTTP 200 text pages, optionally filtered by a regex on the URL), its pages read at their exact capture (no cap, `CAPPED`
+# logged above DALI_MAX_P5 = 800) and their links followed one level; (c) every `matrix` base x every release name (91) by HEAD; candidates by HEAD; kept archives inspected as text (stage D). Nothing is run or compiled.
+RUN5_PDFS = os.environ.get('DALI_RUN5_PDFS', os.path.join(os.path.dirname(os.path.abspath(out)), 'run5_pdfs.tsv'))
+RUN5_BASES = os.environ.get('DALI_RUN5_BASES', os.path.join(os.path.dirname(os.path.abspath(out)), 'run5_bases.tsv'))
+MAX_P5 = int(os.environ.get('DALI_MAX_P5', '800'))
+
+
+def lzw_decode(data, early=1):
+    """PDF LZWDecode (MSB-first codes of 9 - 12 bits, 256 = clear, 257 = end, EarlyChange 1)."""
+    out_b = bytearray()
+    table = {}
+    nbits, buf, nbuf, prev = 9, 0, 0, None
+    nxt = 258
+    i = 0
+    while True:
+        while nbuf < nbits and i < len(data):
+            buf = (buf << 8) | data[i]
+            i += 1
+            nbuf += 8
+        if nbuf < nbits:
+            break
+        code = (buf >> (nbuf - nbits)) & ((1 << nbits) - 1)
+        nbuf -= nbits
+        buf &= (1 << nbuf) - 1
+        if code == 256:
+            table, nxt, nbits, prev = {}, 258, 9, None
+            continue
+        if code == 257:
+            break
+        if code < 256:
+            entry = bytes([code])
+        elif code in table:
+            entry = table[code]
+        elif prev is not None and code == nxt:
+            entry = prev + prev[:1]
+        else:
+            break
+        out_b += entry
+        if prev is not None:
+            table[nxt] = prev + entry[:1]
+            nxt += 1
+        prev = entry
+        if nxt + early >= (1 << nbits) and nbits < 12:
+            nbits += 1
+    return bytes(out_b)
+
+
+def pdf_filters(dict_bytes):
+    m = re.search(rb'/Filter\s*(\[[^\]]*\]|/\w+)', dict_bytes)
+    return re.findall(rb'/(\w+)', m.group(1)) if m else []
+
+
+def pdf_apply_filters(data, filters):
+    import base64, zlib
+    for f in filters:
+        if f in (b'FlateDecode', b'Fl'):
+            try:
+                data = zlib.decompressobj().decompress(data)
+            except Exception:
+                return None
+        elif f in (b'LZWDecode', b'LZW'):
+            data = lzw_decode(data)
+        elif f in (b'ASCII85Decode', b'A85'):
+            d = data.strip()
+            d = d[2:] if d.startswith(b'<~') else d
+            d = d[:-2] if d.endswith(b'~>') else d
+            try:
+                data = base64.a85decode(d, ignorechars=b' \t\n\r\v\f')
+            except Exception:
+                return None
+        elif f in (b'ASCIIHexDecode', b'AHx'):
+            h = re.sub(rb'[^0-9A-Fa-f]', b'', data.split(b'>')[0])
+            data = bytes.fromhex((h + b'0' * (len(h) % 2)).decode())
+        elif f in (b'RunLengthDecode', b'RL'):
+            o, i = bytearray(), 0
+            while i < len(data) and data[i] != 128:
+                n = data[i]
+                if n < 128:
+                    o += data[i + 1:i + 2 + n]
+                    i += 2 + n
+                else:
+                    o += data[i + 1:i + 2] * (257 - n)
+                    i += 2
+            data = bytes(o)
+        else:
+            return None                      # image / crypt filters: not text
+    return data
+
+
+def pdf_text_fallback(raw):
+    """Pure-python text of a PDF: every stream decoded through its /Filter chain, the string operands of Tj / TJ / ' / " collected (simple fonts); text only, nothing is rendered or run."""
+    lines = []
+    for m in re.finditer(rb'<<((?:(?!obj).)*?)>>\s*stream\r?\n', raw, re.S):
+        d = m.group(1)
+        start = m.end()
+        end = raw.find(b'endstream', start)
+        if end < 0:
+            continue
+        dec = pdf_apply_filters(raw[start:end], pdf_filters(d))
+        if not dec or b'BT' not in dec:
+            continue
+        cur = []
+        for tm in re.finditer(rb'\((?:\\.|[^\\()])*\)|<[0-9A-Fa-f\s]+>|\bT\*|\bET\b|\bTd\b|\bTD\b|\bTm\b', dec, re.S):
+            t = tm.group(0)
+            if t.startswith(b'('):
+                body = t[1:-1]
+                body = re.sub(rb'\\([0-7]{1,3})', lambda x: bytes([int(x.group(1), 8) & 255]), body)
+                body = re.sub(rb'\\(.)', lambda x: {b'n': b'\n', b'r': b'\r', b't': b'\t', b'b': b'', b'f': b''}.get(x.group(1), x.group(1)), body, flags=re.S)
+                cur.append(body.decode('latin-1'))
+            elif t.startswith(b'<'):
+                h = re.sub(rb'\s', b'', t[1:-1])
+                try:
+                    cur.append(bytes.fromhex((h + b'0' * (len(h) % 2)).decode()).decode('latin-1'))
+                except ValueError:
+                    pass
+            else:
+                if cur:
+                    lines.append(''.join(cur))
+                    cur = []
+        if cur:
+            lines.append(''.join(cur))
+    return '\n'.join(lines)
+
+
+def run5_pdfs():
+    rows = [l.rstrip('\n').split('\t') for l in open(RUN5_PDFS) if l.strip() and not l.startswith('#')]
+    state['run5_pdfs'] = len(rows)
+    os.makedirs(f'{out}/found/pdf5', exist_ok=True)
+    stage[0] = 'P5 pdfs (run 5)'
+    n_read = 0
+    for i, (u, ts, mime) in enumerate(rows, 1):
+        name = re.sub(r'[^A-Za-z0-9._-]', '_', os.path.basename(urllib.parse.urlparse(u).path) or 'x.pdf')
+        dest = f'{out}/found/pdf5/{i:02d}_{ts}_{name}'
+        r = fetch(snap_url(ts, u), dest=dest, max_time=180, cap=30_000_000)
+        if r['status'] != 'OK' or not os.path.exists(dest):
+            log(f'PDF5-NOT-READ {u} {ts} status={r["status"]} http={r["http"]}')
+            continue
+        raw = open(dest, 'rb').read()
+        sha = hashlib.sha256(raw).hexdigest()
+        info = ''
+        try:
+            info = subprocess.run(['pdfinfo', dest], capture_output=True, text=True, timeout=120).stdout
+        except Exception as e:
+            info = f'pdfinfo failed: {e}'
+        pages = (re.search(r'^Pages:\s*(\d+)', info, re.M) or [None, '?'])[1]
+        producer = ((re.search(r'^Producer:\s*(.*)$', info, re.M) or [None, ''])[1]).replace(' ', '_')
+        t1 = ''
+        try:
+            t1 = subprocess.run(['pdftotext', '-layout', dest, '-'], capture_output=True, text=True, timeout=180, errors='replace').stdout
+        except Exception as e:
+            t1 = ''
+            log(f'PDF5 pdftotext failed on {u}: {e}')
+        t2 = pdf_text_fallback(raw)
+        filters = sorted({f.decode() for m in re.finditer(rb'<<((?:(?!obj).)*?)>>\s*stream', raw, re.S) for f in pdf_filters(m.group(1))})
+        text = t1 if len(t1.strip()) >= len(t2.strip()) else t2
+        names = sorted(set(re.findall(r'(?i)dali[ _.-]?lite[A-Za-z0-9_.-]*\.(?:tar\.gz|tgz|zip|tar\.Z|tar|gz)', text)))
+        vers = sorted(set(re.findall(r'DaliLite[ _.-]*v?\.?\s*(\d+(?:\.\d+)+)', text)))
+        log(f'PDF5 {u} {ts} sha256={sha} bytes={len(raw)} pages={pages} chars_pdftotext={len(t1.strip())} chars_fallback={len(t2.strip())} archive_names={",".join(names)} versions={",".join(vers)} '
+            f'producer={producer or "?"} filters={",".join(filters) or "none"}')
+        if not text.strip():
+            log(f'PDF5-NOT-READ {u} {ts} no text from pdftotext nor from the fallback decoder (a scanned image?)')
+            continue
+        n_read += 1
+        state['run5_pdfs_read'] = n_read
+        open(f'{out}/pages/r5_{i:02d}_{ts}_{name}.txt', 'w').write(f'{u}\t{ts}\t{r["final"]}\n' + text)
+        note_versions(u, text)
+        mention_names(u, ts, text)
+        follow_links4(''.join(f'<a href="{x}">' for x in re.findall(r'(?:https?|ftp)://[^\s"<>()\\]+', text)), r['final'], f'link in PDF {u} {ts}', {})
+        write_summary()
+
+
+def run5():
+    log(f'PLAN run 5: pdfs {RUN5_PDFS}, bases {RUN5_BASES}, delay {DELAY}s, cap {CAP} bytes')
+    write_summary()
+    run5_pdfs()
+
+    specs = [l.rstrip('\n').split('\t') for l in open(RUN5_BASES) if l.strip() and not l.startswith('#')]
+    cdx_specs = [x for x in specs if x[0] == 'cdx']
+    matrix_bases = [x[1] for x in specs if x[0] == 'matrix']
+    stage[0] = 'B5 cdx (run 5)'
+    pages5 = {}
+    for sp in cdx_specs:
+        b = sp[1]
+        pat = sp[2] if len(sp) > 2 and sp[2] else ''
+        q = urllib.parse.quote(b, safe=':/~')
+        tag = 'r5_' + hashlib.sha1(b.encode()).hexdigest()[:10]
+        rows2 = cdx(f'url={q}&matchType=prefix&collapse=urlkey&{flt("original", r".*\.(tar\.gz|tgz|tar|zip|Z|gz|bz2)")}', f'{tag}_archives', f'{b} (archive extensions)')
+        extra = f'&{flt("original", pat)}' if pat else ''
+        rows1 = cdx(f'url={q}&matchType=prefix&collapse=urlkey&{flt("statuscode", "200")}&{flt("mimetype", "text/.*")}&{flt("!original", r".*(\?|daliquery).*")}{extra}', f'{tag}_pages', f'{b} (HTTP 200 text pages{" matching " + pat if pat else ""})')
+        for ts, status, mime, digest, orig in rows1 + rows2:
+            if candidate_kind(orig):
+                candidates.setdefault(orig, f'CDX {b} {ts} {status}')
+        for ts, status, mime, digest, orig in rows1:
+            if status == '200' and '?' not in orig and not TEXT_EXT.search(orig.split('?')[0]):
+                pages5.setdefault((orig, ts), b)
+    write_summary()
+
+    stage[0] = 'P5 pages (run 5)'
+    todo = sorted(pages5)
+    if len(todo) > MAX_P5:
+        log(f'CAPPED run 5 pages: {len(todo)} CDX-listed pages, only the first {MAX_P5} are fetched (the rest is LISTED in out/run5_unfetched.txt)')
+        open(f'{out}/run5_unfetched.txt', 'w').write('\n'.join(f'{u}\t{ts}' for u, ts in todo[MAX_P5:]) + '\n')
+        state['run5_capped'] = len(todo) - MAX_P5
+        todo = todo[:MAX_P5]
+    n_pages = state['pages']
+    for u, ts in todo:
+        r, text = fetch_text(snap_url(ts, u), f'r5p{ts}')
+        if r['status'] != 'OK' or not text:
+            log(f'PAGE-NOT-READ {u} {ts} status={r["status"]} http={r["http"]}')
+            continue
+        n_pages += 1
+        state['pages'] = n_pages
+        open(f'{out}/pages/r5_{n_pages:03d}_{ts}_{re.sub(r"[^A-Za-z0-9._-]", "_", os.path.basename(urllib.parse.urlparse(u).path) or "index")}.txt', 'w').write(f'{u}\t{ts}\t{r["final"]}\n' + text)
+        log(f'PAGE {u} {ts} ({len(text)} bytes)')
+        note_versions(u, text)
+        mention_names(u, ts, text)
+        follow_links4(text, r['final'], f'link on page {u} {ts}', {})
+    write_summary()
+
+    stage[0] = 'C probes (run 5)'
+    matrix = [b + n for b in matrix_bases for n in NAMES + NEW_NAMES]
+    urls = list(dict.fromkeys(list(candidates) + matrix))
+    log(f'STAGE C (run 5): {len(urls)} URLs to probe ({len(candidates)} candidates + {len(matrix)} (base, name) pairs of {len(matrix_bases)} bases)')
+    answers = {u: probe(u, 2008) for u in urls}
+    kept_urls = [u for u in urls if answers.get(u) == 'KEPT']
+    failed = [u for u in urls if answers.get(u) == 'FAILED']
+    toolarge = [u for u in urls if answers.get(u) in ('TOO-LARGE', 'TIMEOUT')]
+    log(f'STAGE C (run 5) {len(urls)} URLs: {len(kept_urls)} kept an archive, {len(toolarge)} too large / timed out, {len(failed)} FAILED (not evidence of absence); answers of the candidates: '
+        + str({u: answers[u] for u in candidates}))
+    write_summary()
+    stage_d(kept_urls, failed)
+    log(f'RUN5 pdfs={state.get("run5_pdfs", 0)} read={state.get("run5_pdfs_read", 0)} cdx_prefixes={len(cdx_specs)} pages={len(todo)} candidates={len(candidates)} kept={len(kept)} cdx_truncated={len(state["cdx_truncated"])}')
+
+
 try:
-    (run4 if os.environ.get('DALI_MODE') == 'run4' else run)()
+    {'run4': run4, 'run5': run5}.get(os.environ.get('DALI_MODE'), run)()
     stage[0] = 'done'
     write_summary(final=True)
     log(f'DONE requests={counter[0]} kept={len(kept)} stats={stats}')

@@ -1,0 +1,8 @@
+# run5_pdfs.tsv: the 7 captured PDFs named dali (url, capture timestamp, mime), read by run 5 with pdftotext + a pure-python decoder. DaliLite.pdf x2 were downloaded in run 4 but yielded no string (87 998 bytes each); the 5 DaliTutorial PDFs were read in run 4 with a keep-filter only.
+http://ekhidna.biocenter.helsinki.fi/dali/DaliTutorial2022.pdf	20220528194732	application/pdf
+http://ekhidna.biocenter.helsinki.fi:80/dali/DaliTutorial.pdf	20190828172627	application/pdf
+http://ekhidna.biocenter.helsinki.fi:80/downloads/dali/DaliTutorial.pdf	20100215214317	application/pdf
+http://ekhidna2.biocenter.helsinki.fi/dali/DaliTutorial2022.pdf	20220521195222	application/pdf
+http://ekhidna2.biocenter.helsinki.fi:80/dali/DaliTutorial.pdf	20170908035556	application/pdf
+http://www.ebi.ac.uk:80/DaliLite/DaliLite.pdf	20050219142943	application/pdf
+http://www.ebi.ac.uk:80/~holm/DaliLite/DaliLite.pdf	20030315162316	application/pdf
