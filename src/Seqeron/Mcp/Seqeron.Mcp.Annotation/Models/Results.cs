@@ -50,7 +50,8 @@ public record GenomicFeatureDto(
     Dictionary<string, List<string>>? AttributeValues = null);
 
 /// <summary>Ribosome binding site (Shine–Dalgarno) hit.</summary>
-public record RibosomeBindingSite(int Position, string Sequence, double Score);
+public record RibosomeBindingSite(int Position, string Sequence, double Score,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Strand = null);
 
 /// <summary>Promoter motif hit (-10/-35 box).</summary>
 public record PromoterMotif(int Position, string Type, string Sequence, double Score);
@@ -104,6 +105,18 @@ public record CpatCodingProbabilityResult(IReadOnlyList<CpatOrfDto> Candidates, 
 
 /// <summary>Result of find_repetitive_elements.</summary>
 public record FindRepetitiveElementsResult(IReadOnlyList<RepetitiveElement> Repeats);
+
+/// <summary>One repeat-library element for classify_repeat.</summary>
+public record RepeatLibraryEntry(string Sequence, string RepeatClass);
+
+/// <summary>Result of classify_repeat.</summary>
+public record ClassifyRepeatResult(string RepeatClass);
+
+/// <summary>Result of cpat_train: hexamer table text lines, logistic coefficients, TG-ROC cutoff and fit diagnostics.</summary>
+public record CpatTrainResult(IReadOnlyList<string> HexamerTable, double Intercept, double MrnaLengthCoefficient,
+    double OrfLengthCoefficient, double FickettCoefficient, double HexamerCoefficient, double CodingProbabilityCutoff,
+    double Deviance, int Iterations, bool Converged, double Sensitivity, double Specificity,
+    int CodingSamples, int NoncodingSamples);
 
 /// <summary>Result of codon_usage.</summary>
 public record CodonUsageResult(Dictionary<string, int> Usage);

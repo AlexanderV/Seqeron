@@ -2,7 +2,7 @@
 
 MCP server — **Gene/ORF/promoter annotation, variant calling & effect, epigenetics, miRNA, splicing, SVs, transcriptomics.**
 
-Exposes **112 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **129 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/annotation/`](../../../../docs/mcp/tools/annotation). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -37,6 +37,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `classify_mutation` | Classify a SNP as transition, transversion, or other. |
 | `classify_pre_mirna` | Classify a candidate hairpin as natural pre-miRNA vs dinucleotide-shuffled background with the bundled IN-REPO ridge-logistic model over MFE / AMFE / MFEI / GC / paired-fraction features (Bonnet 2004 shuffle convention, Zhang 2006 MFEI). |
 | `classify_pre_mirna_triplet_svm` | Published Triplet-SVM pre-miRNA classifier (Xue, Li, He, Liu, Li & Zhang 2005, BMC Bioinformatics 6:310) with the authors' own trained libsvm RBF model: retrieves the stem-loops with >= minBasePairs paired bases per arm (2_get_stemloop.pl), codes each single stem-loop as 32 triplet-element frequencies and returns the libsvm deci |
+| `classify_repeat` | Classify a repeat against a repeat-element library on both strands (RepeatMasker convention): exact containment (longest element) or, with `minScore` + match/mismatch/gapOpen/gapExtend, Smith-Waterman-Gotoh local-alignment score; fallback `Simple_repeat` / `Unknown`. |
 | `classify_variant` | Classify a (ref, alt) allele pair as SNV / Insertion / Deletion / MNV / Indel / Complex. |
 | `cluster_discordant_pairs` | Cluster discordant read pairs into structural-variant (SV) candidates. |
 | `cluster_genes_by_expression` | Cluster genes by similarity of their expression profiles using a k-means-like procedure on Pearson correlation. |
@@ -46,6 +47,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `compare_seed_regions` | Compare seed regions of two miRNAs and report Hamming-style match counts and seed-family identity. |
 | `compute_ta_3utr` | TargetScan context++ feature TA_3UTR (Garcia et al. 2011; Agarwal et al. 2015): TA = log10(N), N = total number of non-overlapping canonical 8mer + 7mer-m8 + 7mer-A1 sites of the miRNA seed (nt 2-8) across the supplied 3'UTRs (bare 6mers and offset 6mers are not counted; scan is left-to-right greedy). |
 | `cpat_coding_probability` | CPAT (Wang et al. 2013): ORF candidates scored by transcript length, ORF length, Fickett TESTCODE and hexamer score; logistic coding probability. |
+| `cpat_train` | Train a CPAT model (Wang et al. 2013) from supplied sequences: hexamer tables (make_hexamer_tab text), logistic coefficients (R glm binomial IRLS), TG-ROC cutoff, deviance, sensitivity / specificity. |
 | `cpg_observed_expected` | Compute CpG observed/expected ratio for a sequence. |
 | `create_mirna` | Build a MiRna record (T→U normalized) with seed metadata. |
 | `detect_alternative_splicing` | Detect candidate alternative splicing events (SUPPA/rMATS: SE, A5SS, A3SS, MXE) relative to the predicted gene structure. |
@@ -79,7 +81,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_promoter_motifs` | Find paired σ70 -35 (TTGACA) / -10 (TATAAT) boxes, <= 2 mismatches each, 15-21 bp spacer (Harley & Reynolds 1987); score = 1 - mismatches/6. |
 | `find_repetitive_elements` | Find exact tandem repeats (maximal runs, primitive ACGT unit 1-60 bp) and maximal exact inverted repeats (EMBOSS palindrome model, arm >= 1) via RepeatFinder. |
 | `find_retained_intron_candidates` | Predicted introns that keep the reading frame open (length multiple of 3, no in-frame stop; Jacob & Smith 2017); optional Braunschweig 2014 filters. |
-| `find_ribosome_binding_sites` | Locate Shine–Dalgarno (ribosome binding site) motifs upstream of ORFs; score = motif length / 6 (default) or Prodigal log-odds trained on the input genome (`scoreMode`). |
+| `find_ribosome_binding_sites` | Locate Shine–Dalgarno (ribosome binding site) motifs upstream of ORFs; score = motif length / 6 (default) or Prodigal log-odds trained on the input genome (`scoreMode`); `strand=both` also scans reverse-strand genes and reports each hit's strand. |
 | `find_similar_mirnas` | Find miRNAs in a database whose seed region is within `maxMismatches` Hamming distance of a query miRNA. |
 | `find_skipped_exon_events` | Compute Percent Spliced In (PSI = inclusion / (inclusion + skipping)) for candidate skipped-exon events. |
 | `find_snps` | Detect only SNPs between two DNA sequences using global alignment. |
