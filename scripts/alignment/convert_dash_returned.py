@@ -14,7 +14,16 @@ mafft-loop (rc 124, the 404 of a --dashserver address without the final slash: t
 live-unlogged (mafft runs that talked to sysimm.org WITHOUT the logging proxy - the default address, and the first attempt of run 3: the answers of the server were not logged; they are compared with the replay of the logged sibling run in the tests, the difference is the server's),
 client-ok (dash_client itself rc 0), client-ok-retry (the same, the run contains an answer with a status that is not 200 - 599 of the proxy - and the client sent the request again), client-hang (rc 124: the POST of domain_alignments never answered in 1800 s, killed by the timeout; REFUSED, proof in `why`).
 Only the random names / process numbers would be normalised: nothing in this archive needs it (no temporary names, no pids in any text); the temporary `/tmp/...` names never reach the output of the script.
-The archive is untrusted data: it is parsed, never executed.   Usage: python3 -I scripts/alignment/convert_dash_returned.py <returned.zip>"""
+The archive is untrusted data: it is parsed, never executed.
+
+WP91 (F382): PART 4 of the package (returned/A2-19c-dash-out.part4.zip, DASH_PART=4: 20 more option lines on 5 sets in out/sets, 12 flag sets of dash_client on 3 sets in out/clientflags, out/http/exchanges.jsonl) is merged into the SAME oracle file
+(the exchanges are de-duplicated across both archives):
+  mafft runs of part 4:  id "mafft4/<line>.<set>", group "p4-" + the group of run 3 (+ "-retry" when an exchange of the run has a status that is not 200: the proxy's 599 "proxy error: ..." that the client sees as a status != 200 and answers with a new request WITHOUT body);
+      `p4-mafft-error` also covers the stops of the script itself before any request ("Iterative refinment is not supported for --large or --memsavetree", no exchange);
+  client flag runs:      id "clientflags/<flagset>.<set>", kind "client", args = the fixed call + the flags, group "cf-ok" (rc 0), "cf-ok-retry" (rc 0, a 599 answered), "cf-fatal-retry" (rc 1: the retried POST had an empty body and the server answered status 21:
+      lookaround2.mix-00 ended so after the proxy answered 599 on the first POST of chain_search_sequence), "cf-flag-error" (rc 2: Go's flag package, `flag provided but not defined`), "cf-help" (rc 0, -help). "program" = the path the Go program was started as
+      (os.Args[0], printed in the usage text of the flag package).
+Usage: python3 -I scripts/alignment/convert_dash_returned.py <run3.zip> [<part4.zip>]"""
 import base64, gzip, io, json, os, re, sys, tarfile, tempfile, urllib.parse, zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -91,7 +100,7 @@ def classify_mafft(rc, stderr, live):
     raise SystemExit('unclassified mafft run rc=%s' % rc)
 
 
-def main(archive):
+def main(archive, archive4=None):
     xs = Exchanges()
     sets = []
     with tempfile.TemporaryDirectory() as td:
@@ -152,6 +161,8 @@ def main(archive):
         mafft_runs('sets', False, 'run3')
         mafft_runs('sets-without-proxy', True, 'noproxy')
         mafft_runs('sets-globalpair-outage', False, 'outage')
+    if archive4:
+        part4(archive4, xs, sets)
     # the first attempt of the same (line, set) of the outage is a different run: keep both under their own ids
     ids = [s['id'] for s in sets]
     assert len(ids) == len(set(ids)), 'duplicate ids'
@@ -168,5 +179,68 @@ def main(archive):
     print('exchanges', len(xs.rows), 'sets', len(sets), counts, file=sys.stderr)
 
 
+def part4(archive, xs, sets):
+    """WP91: the runs of part 4 (out/sets: the new option lines, out/clientflags: the flags of dash_client)."""
+    server = 'http://127.0.0.1:8765/dash/REST1.0/'
+    program = '/usr/local/libexec/mafft/dash_client'  # versions.txt of the archive: ls -l /usr/local/libexec/mafft/dash_client
+    with tempfile.TemporaryDirectory() as td:
+        with zipfile.ZipFile(archive) as z:
+            for n in z.namelist():
+                assert not n.startswith('/') and '..' not in n, n
+            z.extractall(td)
+        out = os.path.join(td, 'out')
+        assert '/usr/local/libexec/mafft/dash_client' in open(os.path.join(out, 'versions.txt'), encoding='utf-8').read()
+        merge = open(os.path.join(out, 'merge_table.txt'), encoding='utf-8').read()
+        for fn in sorted(x for x in os.listdir(os.path.join(out, 'sets')) if x.endswith('.tar.gz')):
+            key = fn[:-len('.tar.gz')]
+            oid, sid = key.split('.', 1)
+            f = read_tar(os.path.join(out, 'sets', fn))
+            rc = int(text(f['rc.txt']).strip())
+            args = text(f['options.txt']).split()
+            dropped = []
+            ex = exchange_list(f['exchanges.jsonl'], xs, server, dropped)
+            retried = any(xs.rows_by_id[i]['s'] != 200 for i in ex)
+            stderr4 = text(f['stderr.txt'])
+            g = 'p4-' + classify_mafft(rc, stderr4, False) + ('-retry' if retried else '')
+            assert 'mafft-loop' not in g and 'live' not in g, g
+            why = ''
+            replay = True
+            if rc == 1 and 'Segmentation fault' in stderr4:
+                # --excludehomologs --merge: the script renames the templates (>DASH| ) in the same pipeline that drops the homologs, so `grep -c '>DASH_'` counts 0, the templates are NOT put in front of the input and hat3.seed (written for the template numbering)
+                # names sequences behind the table of tbfast: valgrind on the installed tbfast 7.505-1 (same input, `--seedtable hat3.seed --merge`): "Invalid write of size 1 ... 0 bytes after a block of size 4". The message of the shell carries the process id (NONDET).
+                g = 'p4-mafft-segfault'
+                replay = False
+                why = ('tbfast writes behind the table of the pairs (hat3.seed names sequence numbers that the alignment does not have; installed tbfast under valgrind: "Invalid write of size 1, 0 bytes after a block of size 4") and the shell prints the process id in the '
+                       'message of the segmentation fault (differs from run to run: installed mafft, three runs 3163 / 3276 / 3390): undefined behaviour and a non-deterministic text - refused')
+            files = {'in.fa': text(f['in.fa'])}
+            if any(a.endswith('merge_table.txt') for a in args):
+                files['merge_table.txt'] = merge
+            extra = {n: text(b) for n, b in f.items() if n not in ('in.fa', 'options.txt', 'stdout.txt', 'stderr.txt', 'rc.txt', 'exchanges.jsonl')}
+            sets.append({'k': 's', 'id': 'mafft4/' + key, 'g': g, 'kind': 'mafft', 'args': args, 'input': files['in.fa'], 'files': {n: v for n, v in files.items() if n != 'in.fa'}, 'rc': rc, 'stdout': text(f['stdout.txt']),
+                         'stderr': text(f['stderr.txt']), 'out': extra, 'x': ex, 'replay': replay, 'why': why, 'set': sid, 'line': oid, 'dropped': dropped})
+        for fn in sorted(x for x in os.listdir(os.path.join(out, 'clientflags')) if x.endswith('.tar.gz')):
+            key = fn[:-len('.tar.gz')]
+            fid, sid = key.split('.', 1)
+            f = read_tar(os.path.join(out, 'clientflags', fn))
+            rc = int(text(f['rc.txt']).strip())
+            flags = text(f['flags.txt']).split()
+            dropped = []
+            ex = exchange_list(f['exchanges.jsonl'], xs, server, dropped)
+            retried = any(xs.rows_by_id[i]['s'] != 200 for i in ex)
+            stderr = text(f['stderr.txt'])
+            if rc == 2:
+                assert 'flag provided but not defined' in stderr
+                g = 'cf-flag-error'
+            elif rc == 1:
+                assert retried
+                g = 'cf-fatal-retry'
+            elif rc == 0:
+                g = 'cf-help' if flags == ['-help'] else ('cf-ok-retry' if retried else 'cf-ok')
+            else:
+                raise SystemExit('unclassified client run rc=%s' % rc)
+            sets.append({'k': 's', 'id': 'clientflags/' + key, 'g': g, 'kind': 'client', 'args': ['-url', server, '-i', 'dashin', '-sequences', 'dashsequences', '-hat3', 'hat3.seed'] + flags, 'input': text(f['dashin']), 'files': {}, 'rc': rc,
+                         'stdout': text(f['stdout.txt']), 'stderr': stderr, 'out': {n: text(f[n]) for n in ('dashsequences', 'hat3.seed') if n in f}, 'x': ex, 'replay': True, 'why': '', 'dropped': dropped, 'program': program})
+
+
 if __name__ == '__main__':
-    main(sys.argv[1])
+    main(*sys.argv[1:3])

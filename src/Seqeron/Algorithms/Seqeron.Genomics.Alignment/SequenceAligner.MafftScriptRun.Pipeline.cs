@@ -405,6 +405,7 @@ public static partial class SequenceAligner
                 return 1;
             }
             string progress;
+            bool singleSequence = false;
             if (recs.Count == 0)
             {
                 res = new MafftRunResult(MultipleAlignmentResult.Empty, "");
@@ -412,8 +413,18 @@ public static partial class SequenceAligner
             }
             else if (recs.Count == 1)
             {
+                // the programs of the chain stop one after the other (MafftEngine.SingleSequenceChain)
                 res = new MafftRunResult(MafftEngine.SingleSequence(seqs[0], o), "") { InputIndex = new[] { 0 } };
-                progress = "nthread = " + _numthreads.ToString(CultureInfo.InvariantCulture) + "\nnthreadpair = " + _numthreads.ToString(CultureInfo.InvariantCulture) + "\nnthreadtb = " + _numthreadstb.ToString(CultureInfo.InvariantCulture) + "\nppenalty_ex = 0\nWarning: Only 1 sequence found.\n";
+                (progress, int chainExit) = MafftEngine.SingleSequenceChain(o, seqs[0], seedReplaceuLog, cycletbfast);
+                if (chainExit != 0)
+                {
+                    Prog(progress);
+                    return chainExit;
+                }
+                // --treeout / --distout: the programs wrote no tree and no distance file, the script's cp prints the random name of its temporary directory
+                if (_treeout || _distout || _nodeout)
+                    throw new NotSupportedException("--treeout / --distout / --nodeout with one sequence: the programs write no tree and the shell's cp prints \"cannot stat '/tmp/mafft.XXXXXXXXXX/infile.tree'\" with the random name of the temporary directory (installed mafft 7.505-1: /tmp/mafft.R26ynkZNse and /tmp/mafft.ObWMB4wcvA in two runs) - not reproducible text.");
+                singleSequence = true;
             }
             else
             {
@@ -449,6 +460,8 @@ public static partial class SequenceAligner
             else if (_contrafold)
                 before = MafftScript.ContrafoldNote + before;
             Prog(MafftScript.EpilogueText(strategy, explanation, performance, before, MafftScript.GenafNoteText(_distance is "localgenaf" or "globalgenaf", _oldgenafparam)));
+            if (singleSequence && _outorder == "aligned")
+                return 1; // f2cl -r $TMPFILE/order: the programs of a single sequence wrote no file "order"; f2cl stops with status 1 (its message goes to /dev/null) and the script exits
 
             // the output (the file pre, then f2cl for the other formats)
             var rows = res.Alignment.AlignedSequences.ToList();
@@ -471,15 +484,7 @@ public static partial class SequenceAligner
             if (_originalseqonly)
             {
                 // f2cl -d: the templates (">DASH|...") are dropped and the columns that only gaps remain in are removed from the other rows (constants() of f2cl looked at all rows)
-                var keep = Enumerable.Range(0, rows.Count).Where(k => !(outNames[k].StartsWith("DASH|", StringComparison.Ordinal) || outNames[k].Contains("_numo_e_DASH|", StringComparison.Ordinal))).ToList();
-                var kept = keep.Select(k => rows[k]).ToArray();
-                int widthBefore = rows.Count == 0 ? 0 : rows[0].Length;
-                if (kept.Length > 0)
-                    MafftRun.CommonGapPickN(kept.Length, kept);
-                if (_outputformat is "clustal" or "phylip" && kept.Length > 0 && kept[0].Length != widthBefore)
-                    throw new NotSupportedException("--originalseqonly with --clustalout / --phylipout and columns that only the templates fill: f2cl prints the rows beyond their shortened end (the stale bytes of its buffers) - not ported.");
-                outNames = keep.Select(k => outNames[k]).ToList();
-                rows = kept.ToList();
+                (outNames, rows) = MafftProgramIo.DropTemplates(outNames, rows, _outputformat is "clustal" or "phylip");
             }
             if (_outputformat == "clustal")
                 pre = MafftProgramIo.Clustal(strategy, outNames, rows, _namelength, nuc, _f2clext == "-E");

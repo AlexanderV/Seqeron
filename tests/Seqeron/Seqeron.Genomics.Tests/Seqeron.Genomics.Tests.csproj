@@ -234,6 +234,9 @@
     <EmbeddedResource Include="TestData\Alignment\mafft_rnaalifold_oracle.tsv.gz" />
     <!-- ALIGN-MULTI-001 (audit A2-19c-dash, B09 WP88, F379): mafft dash option and the Go client dash_client of MAFFT 7.505 with the recorded exchanges of the real DASH server (handoff/A2-19c-dash run 3), scripts/alignment/convert_dash_returned.py. -->
     <EmbeddedResource Include="TestData\Alignment\mafft_dash_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\f2cl_dash_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\go_flagvalue_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Alignment\mafft_single_sequence_oracle.jsonl.gz" />
     <!-- ALIGN-MULTI-001 (B09 WP78, R14-16, F362): alignments of the guide-tree multiple aligners written by the code before the exact speed-ups (commit 12059b65a), scripts/benchmarks/wp78 (golden write). -->
     <EmbeddedResource Include="TestData\Alignment\msa_baseline_wp78.tsv.gz" />
     <!-- ALIGN-GLOBAL-001 / ALIGN-LOCAL-001 (audit A2-29, B09 F123): ksw2-style dual affine gaps (Biopython callable gap score + independent WSB program; banded); scripts/alignment/generate_dual_affine_oracle.py. -->

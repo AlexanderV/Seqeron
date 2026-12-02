@@ -224,7 +224,44 @@ internal static class MafftProgramIo
     /// <summary>The version text of the programs (<c>VERSION</c> of <c>mltaln.h</c>).</summary>
     internal const string MafftVersionNumber = "7.505";
 
-    private static string Slice(string s, int pos, int len) => pos >= s.Length ? "" : s.Substring(pos, Math.Min(len, s.Length - pos));
+    /// <summary><c>%.{len}s</c> of <c>s + pos</c>: at most <paramref name="len"/> characters, up to the first NUL of the C buffer (a row that <c>commongappick</c> shortened has its terminator in the middle of the buffer, see <see cref="StaleRows"/>).</summary>
+    private static string Slice(string s, int pos, int len)
+    {
+        if (pos >= s.Length)
+            return "";
+        string t = s.Substring(pos, Math.Min(len, s.Length - pos));
+        int nul = t.IndexOf('\0');
+        return nul < 0 ? t : t[..nul];
+    }
+
+    /// <summary><c>f2cl -d</c> (<c>--originalseqonly</c>): the records named <c>DASH|...</c> (or containing <c>_numo_e_DASH|</c>) are dropped, <c>commongappick</c> removes the columns in which the others hold gaps only; for the writers of CLUSTAL and PHYLIP (<paramref name="stale"/>) the rows
+    /// are the buffers of <see cref="StaleRows"/>.</summary>
+    internal static (List<string> Names, List<string> Rows) DropTemplates(IReadOnlyList<string> names, IReadOnlyList<string> rows, bool stale)
+    {
+        var keep = Enumerable.Range(0, rows.Count).Where(k => !(names[k].StartsWith("DASH|", StringComparison.Ordinal) || names[k].Contains("_numo_e_DASH|", StringComparison.Ordinal))).ToList();
+        var kept = keep.Select(k => rows[k]).ToArray();
+        var original = kept.ToArray();
+        if (kept.Length > 0)
+            SequenceAligner.MafftRun.CommonGapPickN(kept.Length, kept);
+        return (keep.Select(k => names[k]).ToList(), (stale && kept.Length > 0 ? StaleRows(original, kept) : kept).ToList());
+    }
+
+    /// <summary>
+    /// The buffers of the rows after <c>f2cl -d</c> (<c>commongappick</c> on the rows without the templates): the row of the input (<paramref name="original"/>, <c>W</c> characters) is compacted in place - the characters of the columns that are not all gaps move to the front,
+    /// the terminator (copied as the last of them) stands behind them - and what stood behind stays: position <c>p</c> after the new end holds the character of the original row at <c>p</c>, the end of the buffer is the old terminator at <c>W</c>. The writers of the output
+    /// (<c>clustalout_pointer</c>, <c>phylipout_pointer</c> and <c>setmark_clustal</c>) loop up to the OLD width <c>W</c> and print with <c>%.60s</c> / <c>%.10s</c> from the offset, so they print these stale characters (the NUL ends one print, not the loop). Proof: installed
+    /// <c>f2cl</c> 7.505-1 under valgrind (no invalid or uninitialised access), 5 runs equal; the strings returned here contain the NUL as a character.
+    /// </summary>
+    internal static string[] StaleRows(IReadOnlyList<string> original, IReadOnlyList<string> compacted)
+    {
+        var result = new string[original.Count];
+        for (int k = 0; k < result.Length; k++)
+        {
+            string o = original[k], c = compacted[k];
+            result[k] = c.Length >= o.Length ? o : c + "\0" + o[(c.Length + 1)..];
+        }
+        return result;
+    }
 
     private static (string[] Seq, int MaxLen) Pad(IReadOnlyList<string> rows)
     {

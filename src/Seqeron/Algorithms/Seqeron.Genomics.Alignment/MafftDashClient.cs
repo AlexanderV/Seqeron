@@ -24,7 +24,7 @@ public sealed record MafftDashClientResult(int ExitCode, string Stdout, string S
 /// <remarks>
 /// What the program does that depends on the machine and is not reproduced: the order of the domains of a chain is that of the answer of the server (the Go program takes it from a map, i.e. at random; the result does not depend on it because the domains of
 /// a chain do not overlap), and the file of the raw alignments (<c>-alignments</c>, a debugging aid nobody reads) is not written. The panics of the Go runtime (an index out of range on an answer that breaks the protocol) end as
-/// <see cref="InvalidOperationException"/>. The flags are those of the program; <c>-help</c> prints the defaults, an unknown flag is refused with <see cref="NotSupportedException"/>.
+/// <see cref="InvalidOperationException"/>. The flags are those of the program and are read like Go's <c>flag</c> package reads them (<c>-help</c> prints the defaults; a mistake in a flag prints the message and the usage on standard error and ends the program with status 2).
 /// </remarks>
 public static class MafftDashClient
 {
@@ -39,13 +39,13 @@ public static class MafftDashClient
     /// <param name="files">The text of the files it reads: <c>-i</c> (the FASTA input) and <c>-templates</c>.</param>
     /// <param name="service">The service that answers the requests.</param>
     /// <param name="cancellationToken">Cancels the run.</param>
-    /// <exception cref="NotSupportedException">An unknown flag.</exception>
-    public static MafftDashClientResult Run(IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string> files, IDashService service, CancellationToken cancellationToken = default)
+    /// <param name="programName">The name the program was started as (<c>os.Args[0]</c>), written in the usage text that Go's <c>flag</c> package prints after a mistake in a flag.</param>
+    public static MafftDashClientResult Run(IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string> files, IDashService service, CancellationToken cancellationToken = default, string programName = "dash_client")
     {
         ArgumentNullException.ThrowIfNull(arguments);
         ArgumentNullException.ThrowIfNull(files);
         ArgumentNullException.ThrowIfNull(service);
-        return new Session(arguments, files, service, cancellationToken).Execute();
+        return new Session(arguments, files, service, programName, cancellationToken).Execute();
     }
 
     private sealed class DashExit(int code) : Exception
@@ -120,7 +120,7 @@ public static class MafftDashClient
         ("LOWSIMILARITY", MafftDashGo.FieldKind.Bool),
     ];
 
-    private sealed class Session(IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string> files, IDashService service, CancellationToken ct)
+    private sealed class Session(IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string> files, IDashService service, string programName, CancellationToken ct)
     {
         private const int NumberOfQueryTries = 12;
         private const int SequenceLimit = 3000;
@@ -185,24 +185,38 @@ public static class MafftDashClient
             string inputPath = "", templateListPath = "", dashUrl = DefaultUrl, hat3Path = "./hat3", sequencesPath = "./dash_sequences.fa", alignmentsPath = "./dash_alignments";
             bool help = false, slice = true, structureOnly = false;
             double filter = 22.5, equivalenceThreshold = 1.0, equivalenceScale = 1.0, blosumAlpha = 0.75;
-            int minimumSegmentLength = 5, equivalenceLookaround = 0;
+            long minimumSegmentLength = 5, equivalenceLookaround = 0;
             var strings = new Dictionary<string, Action<string>>
             {
                 ["i"] = v => inputPath = v, ["url"] = v => dashUrl = v, ["templates"] = v => templateListPath = v, ["hat3"] = v => hat3Path = v, ["alignments"] = v => alignmentsPath = v, ["sequences"] = v => sequencesPath = v,
             };
             var bools = new Dictionary<string, Action<bool>> { ["help"] = v => help = v, ["slice"] = v => slice = v, ["structure-only"] = v => structureOnly = v };
             var floats = new Dictionary<string, Action<double>> { ["filter"] = v => filter = v, ["threshold"] = v => equivalenceThreshold = v, ["scale"] = v => equivalenceScale = v, ["alpha"] = v => blosumAlpha = v };
-            var ints = new Dictionary<string, Action<int>> { ["length"] = v => minimumSegmentLength = v, ["lookaround"] = v => equivalenceLookaround = v };
+            var ints = new Dictionary<string, Action<long>> { ["length"] = v => minimumSegmentLength = v, ["lookaround"] = v => equivalenceLookaround = v };
+            // Go's flag.Parse (flag.CommandLine, ExitOnError): a mistake prints the message and the usage on standard error and ends the program with status 2; `-h` (not defined by the program) prints the usage and ends it with status 0
+            int FlagFailure(string message)
+            {
+                ErrLine(message);
+                PrintUsage();
+                return 2;
+            }
             for (int a = 0; a < arguments.Count; a++)
             {
                 string arg = arguments[a];
                 if (arg.Length < 2 || arg[0] != '-')
                     break;
-                string name = arg.TrimStart('-');
-                if (arg.StartsWith("---", StringComparison.Ordinal) || name.Length == 0 || name[0] is '-' or '=')
-                    throw new NotSupportedException("dash_client: bad flag syntax: " + arg);
+                int minuses = 1;
+                if (arg[1] == '-')
+                {
+                    minuses = 2;
+                    if (arg.Length == 2)
+                        break; // "--" ends the flags
+                }
+                string name = arg[minuses..];
+                if (name.Length == 0 || name[0] is '-' or '=')
+                    return FlagFailure("bad flag syntax: " + arg);
                 string? value = null;
-                int eq = name.IndexOf('=', StringComparison.Ordinal);
+                int eq = name.IndexOf('=', 1);
                 if (eq >= 0)
                 {
                     value = name[(eq + 1)..];
@@ -216,22 +230,27 @@ public static class MafftDashClient
                     }
                     else
                     {
-                        switch (value)
-                        {
-                            case "1" or "t" or "T" or "true" or "TRUE" or "True": setBool(true); break;
-                            case "0" or "f" or "F" or "false" or "FALSE" or "False": setBool(false); break;
-                            default: throw new NotSupportedException("dash_client: invalid boolean value for -" + name + ": " + value);
-                        }
+                        bool? b = MafftDashGoFlags.ParseBool(value);
+                        if (b == null)
+                            return FlagFailure("invalid boolean value " + MafftDashGo.Quote(value) + " for -" + name + ": " + MafftDashGoFlags.ParseError);
+                        setBool(b.Value);
                     }
                     continue;
                 }
                 if (!strings.ContainsKey(name) && !floats.ContainsKey(name) && !ints.ContainsKey(name))
-                    throw new NotSupportedException("dash_client: flag provided but not defined: -" + name);
+                {
+                    if (name is "help" or "h")
+                    {
+                        PrintUsage();
+                        return 0;
+                    }
+                    return FlagFailure("flag provided but not defined: -" + name);
+                }
                 if (value == null)
                 {
-                    if (++a >= arguments.Count)
-                        throw new NotSupportedException("dash_client: flag needs an argument: -" + name);
-                    value = arguments[a];
+                    if (a + 1 >= arguments.Count)
+                        return FlagFailure("flag needs an argument: -" + name);
+                    value = arguments[++a];
                 }
                 if (strings.TryGetValue(name, out var setString))
                 {
@@ -239,15 +258,16 @@ public static class MafftDashClient
                 }
                 else if (floats.TryGetValue(name, out var setFloat))
                 {
-                    if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double f))
-                        throw new NotSupportedException("dash_client: invalid value " + MafftDashGo.Quote(value) + " for flag -" + name);
+                    var (f, error) = MafftDashGoFlags.ParseFloat(value);
+                    if (error != null)
+                        return FlagFailure("invalid value " + MafftDashGo.Quote(value) + " for flag -" + name + ": " + error);
                     setFloat(f);
                 }
                 else
                 {
-                    var (iv, ie) = MafftDashGo.Atoi(value);
-                    if (ie != null)
-                        throw new NotSupportedException("dash_client: invalid value " + MafftDashGo.Quote(value) + " for flag -" + name);
+                    var (iv, error) = MafftDashGoFlags.ParseInt(value);
+                    if (error != null)
+                        return FlagFailure("invalid value " + MafftDashGo.Quote(value) + " for flag -" + name + ": " + error);
                     ints[name](iv);
                 }
             }
@@ -269,6 +289,13 @@ public static class MafftDashClient
                 blosumAlpha = 0.0;
             Println("Querying from " + dashUrl);
             return Pipeline(inputPath, templateListPath, dashUrl, slice, filter, equivalenceThreshold, equivalenceScale, blosumAlpha, minimumSegmentLength, equivalenceLookaround);
+        }
+
+        /// <summary>The default <c>flag.Usage</c> of the program: "Usage of PROGRAM:" and the defaults (standard error).</summary>
+        private void PrintUsage()
+        {
+            ErrLine("Usage of " + programName + ":");
+            PrintDefaults();
         }
 
         /// <summary><c>flag.PrintDefaults()</c> (to standard error in Go, the flags sorted by name).</summary>
@@ -422,7 +449,7 @@ public static class MafftDashClient
 
         #region the program
 
-        private int Pipeline(string inputPath, string templateListPath, string dashUrl, bool slice, double filter, double equivalenceThreshold, double equivalenceScale, double blosumAlpha, int minimumSegmentLength, int equivalenceLookaround)
+        private int Pipeline(string inputPath, string templateListPath, string dashUrl, bool slice, double filter, double equivalenceThreshold, double equivalenceScale, double blosumAlpha, long minimumSegmentLength, long equivalenceLookaround)
         {
             var sequences = new List<Sequence>();
             if (inputPath != "")
@@ -746,7 +773,7 @@ public static class MafftDashClient
 
         #region combining
 
-        private void CombinePair(Input a, Input b, Dictionary<string, Alignment> alignmentMap, double blosumAlpha, double threshold, double scale, int minimumSegmentLength, int lookaround)
+        private void CombinePair(Input a, Input b, Dictionary<string, Alignment> alignmentMap, double blosumAlpha, double threshold, double scale, long minimumSegmentLength, long lookaround)
         {
             int sizeA = a.Sequence.Length, sizeB = b.Sequence.Length;
             var matrix = new double[sizeA][];
@@ -827,7 +854,7 @@ public static class MafftDashClient
                 OutputAlignmentHat3(a.Hat3Index, b.Hat3Index, new string(prims1), new string(prims2), new string(eqc), threshold, scale, minimumSegmentLength, lookaround);
         }
 
-        private void OutputAlignmentHat3(int queryIndex, int templateIndex, string query, string template, string equivalenceString, double threshold, double scale, int minimumSegmentLength, int lookaround)
+        private void OutputAlignmentHat3(int queryIndex, int templateIndex, string query, string template, string equivalenceString, double threshold, double scale, long minimumSegmentLength, long lookaround)
         {
             int n = query.Length;
             var equivalences = new double[n];
@@ -909,18 +936,18 @@ public static class MafftDashClient
         private static string FormatF5(double x)
             => double.IsNaN(x) ? "NaN" : double.IsPositiveInfinity(x) ? "+Inf" : double.IsNegativeInfinity(x) ? "-Inf" : x.ToString("F5", CultureInfo.InvariantCulture);
 
-        private static double AverageOverWindow(double[] equivalences, int index, int lookaround)
+        private static double AverageOverWindow(double[] equivalences, int index, long lookaround)
         {
             if (lookaround == 0)
                 return equivalences[index];
-            int start = index - lookaround;
+            long start = index - lookaround;
             if (start < 0)
                 start = 0;
-            int end = index + lookaround + 1;
+            long end = index + lookaround + 1;
             if (end > equivalences.Length)
                 end = equivalences.Length;
             double total = 0.0, count = 0.0;
-            for (int i = start; i < end; i++)
+            for (long i = start; i < end; i++)
             {
                 double e = equivalences[i];
                 if (e > 0)

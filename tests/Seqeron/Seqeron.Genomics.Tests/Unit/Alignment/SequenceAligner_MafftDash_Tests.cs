@@ -9,6 +9,7 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 /// ALIGN-MULTI-001 (audit A2-19c-dash, B09 WP88, F379): <c>mafft --dash</c> and the program it calls, the Go client <c>dash_client</c> of MAFFT 7.505 (<c>core/dash_client.go</c>), against the third run of the Docker package <c>handoff/A2-19c-dash</c>
 /// (the upstream source of MAFFT 7.505 built with <c>DASH_CLIENT = dash_client</c>, linux/amd64; <c>scripts/alignment/convert_dash_returned.py</c>, <c>mafft_dash_oracle.jsonl.gz</c>): 127 runs of <c>mafft --dash ...</c> and 37 runs of the client alone, every
 /// HTTP exchange of the client with the real DASH server logged by a proxy (4 210 exchanges, 427 distinct ones). The server is the injected <see cref="IDashService"/>: the tests answer from the log (<see cref="Replay"/>), the library never opens a connection.
+/// Part 4 of the package (B09 WP91, F382) adds 100 runs of <c>mafft --dash</c> with 20 more option lines and 36 runs of the client with 12 flag sets (2 828 exchanges; 512 distinct ones in all, 345 runs): the ids <c>mafft4/...</c> and <c>clientflags/...</c>.
 /// <list type="bullet">
 /// <item>The client alone (35 runs) and <c>mafft --dash</c> (the script: <c>dashin</c>, the call, the renaming of the templates, <c>hat3.seed</c> as the pair library of the iterative refinement, the removal of the templates from the output with <c>--originalseqonly</c>)
 /// equal the programs in return code, standard output, standard error and every file, byte for byte.</item>
@@ -26,7 +27,7 @@ public class SequenceAligner_MafftDash_Tests
     internal sealed record Exchange(string Id, string Method, string Path, string RequestBody, int Status, string ContentType, string ResponseBody);
 
     internal sealed record RunCase(string Id, string Group, string Kind, string[] Args, string Input, Dictionary<string, string> Files, int Rc, string Stdout, string Stderr, Dictionary<string, string> Out, string[] ExchangeIds,
-        bool Replay, string Why, string Set, string Line);
+        bool Replay, string Why, string Set, string Line, string Program);
 
     internal sealed class Oracle
     {
@@ -58,7 +59,7 @@ public class SequenceAligner_MafftDash_Tests
             else
             {
                 o.Runs.Add(new RunCase(Str("id"), Str("g"), Str("kind"), r.GetProperty("args").EnumerateArray().Select(a => a.GetString()!).ToArray(), Str("input"), Map("files"), r.GetProperty("rc").GetInt32(), Str("stdout"), Str("stderr"), Map("out"),
-                    r.GetProperty("x").EnumerateArray().Select(x => x.GetString()!).ToArray(), r.GetProperty("replay").GetBoolean(), Str("why"), r.TryGetProperty("set", out var set) ? set.GetString()! : "", r.TryGetProperty("line", out var ln) ? ln.GetString()! : ""));
+                    r.GetProperty("x").EnumerateArray().Select(x => x.GetString()!).ToArray(), r.GetProperty("replay").GetBoolean(), Str("why"), r.TryGetProperty("set", out var set) ? set.GetString()! : "", r.TryGetProperty("line", out var ln) ? ln.GetString()! : "", r.TryGetProperty("program", out var pr) ? pr.GetString()! : "dash_client"));
             }
         }
         return o;
@@ -127,7 +128,9 @@ public class SequenceAligner_MafftDash_Tests
 
     private static IEnumerable<RunCase> Of(string group) => Data.Value.Runs.Where(r => r.Group == group);
 
-    public static IEnumerable<TestCaseData> ClientRuns() => Data.Value.Runs.Where(r => r.Kind == "client" && r.Replay).Select(r => new TestCaseData(r.Id).SetArgDisplayNames(r.Id));
+    public static IEnumerable<TestCaseData> ClientRuns() => Data.Value.Runs.Where(r => r.Kind == "client" && r.Replay && r.Id.StartsWith("client/", StringComparison.Ordinal)).Select(r => new TestCaseData(r.Id).SetArgDisplayNames(r.Id));
+
+    public static IEnumerable<TestCaseData> ClientFlagRuns() => Data.Value.Runs.Where(r => r.Id.StartsWith("clientflags/", StringComparison.Ordinal)).Select(r => new TestCaseData(r.Id).SetArgDisplayNames(r.Id));
 
     public static IEnumerable<TestCaseData> MafftRuns() => Data.Value.Runs.Where(r => r.Kind == "mafft" && r.Replay).Select(r => new TestCaseData(r.Id).SetArgDisplayNames(r.Id));
 
@@ -137,7 +140,7 @@ public class SequenceAligner_MafftDash_Tests
         var o = Data.Value;
         Assert.Multiple(() =>
         {
-            Assert.That(o.Exchanges, Has.Count.EqualTo(427), "distinct exchanges");
+            Assert.That(o.Exchanges, Has.Count.EqualTo(512), "distinct exchanges (run 3: 427, part 4: 85 more)");
             Assert.That(Of("client-ok").Count() + Of("client-ok-retry").Count() + Of("client-hang").Count(), Is.EqualTo(37), "direct runs of the client");
             Assert.That(Of("client-ok-retry").Count(), Is.EqualTo(7), "runs that contain an answer with a status that is not 200 (599 of the proxy) and the client sent again");
             Assert.That(Of("client-hang").Count(), Is.EqualTo(2), "killed by the timeout of 1800 s");
@@ -149,6 +152,18 @@ public class SequenceAligner_MafftDash_Tests
             Assert.That(Of("mafft-loop").Count(), Is.EqualTo(5));
             Assert.That(Of("live-unlogged").Count(), Is.EqualTo(45));
             Assert.That(o.Runs.Where(r => r.Group == "mafft-ok").Select(r => r.Line).Distinct().Count(), Is.GreaterThanOrEqualTo(14), "the option lines of the oracle");
+            // part 4 (WP91, F382): 20 option lines on 5 sets, 12 flag sets of the client on 3 sets
+            Assert.That(o.Runs.Count(r => r.Id.StartsWith("mafft4/", StringComparison.Ordinal)), Is.EqualTo(100));
+            Assert.That(Of("p4-mafft-ok").Count(), Is.EqualTo(83));
+            Assert.That(Of("p4-mafft-ok-retry").Count(), Is.EqualTo(3), "a 599 of the proxy inside the run");
+            Assert.That(Of("p4-mafft-error").Count(), Is.EqualTo(12), "5 x --large, 5 x --memsavetree (the script's own stop), 2 x --merge with a sequence number that does not exist");
+            Assert.That(Of("p4-mafft-segfault").Count(), Is.EqualTo(2), "--excludehomologs --merge: tbfast writes behind its table");
+            Assert.That(o.Runs.Count(r => r.Id.StartsWith("clientflags/", StringComparison.Ordinal)), Is.EqualTo(36));
+            Assert.That(Of("cf-ok").Count(), Is.EqualTo(25));
+            Assert.That(Of("cf-ok-retry").Count(), Is.EqualTo(4));
+            Assert.That(Of("cf-help").Count(), Is.EqualTo(3));
+            Assert.That(Of("cf-flag-error").Count(), Is.EqualTo(3), "-bogus");
+            Assert.That(Of("cf-fatal-retry").Count(), Is.EqualTo(1), "lookaround2.mix-00");
         });
     }
 
@@ -181,6 +196,27 @@ public class SequenceAligner_MafftDash_Tests
             Assert.That(service.Requests, Has.Count.EqualTo(c.ExchangeIds.Length), "the number of requests");
             Assert.That(service.Waits, Is.Zero, "no transport failure in the log");
             // the same requests; the lines of a request for domain pairs come in another order and orientation (the program takes the domains of a chain from a Go map: random order; the logs of the same chain differ)
+            Assert.That(Canonical(service.Requests.Select(q => (q.Method, q.Path, q.Body))), Is.EqualTo(Canonical(Data.Value.Of(c).Select(q => (q.Method, q.Path, q.RequestBody)))));
+        });
+    }
+
+    [TestCaseSource(nameof(ClientFlagRuns))]
+    public void ClientFlags_EqualTheProgram(string id)
+    {
+        // part 4 of the package (WP91, F382): the 12 flag sets of dash_client on 3 sets, run directly: the flag package of Go (usage text, status 2), the options that change the hat3 lines, the exchanges (a 599 of the proxy answered by a retry without body)
+        var c = Data.Value.Runs.Single(r => r.Id == id);
+        var service = new Replay(Data.Value.Of(c));
+        var r = MafftDashClient.Run(c.Args, new Dictionary<string, string> { ["dashin"] = c.Input }, service, default, c.Program);
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.ExitCode, Is.EqualTo(c.Rc));
+            Assert.That(r.Stdout, Is.EqualTo(c.Stdout));
+            Assert.That(r.Stderr, Is.EqualTo(c.Stderr));
+            Assert.That(r.Files.Keys.Order().ToArray(), Is.EqualTo(c.Out.Keys.Order().ToArray()), "the files written");
+            foreach (var f in c.Out)
+                Assert.That(r.Files[f.Key], Is.EqualTo(f.Value), f.Key);
+            Assert.That(service.Requests, Has.Count.EqualTo(c.ExchangeIds.Length), "the number of requests");
+            Assert.That(service.Waits, Is.Zero, "no transport failure in the log");
             Assert.That(Canonical(service.Requests.Select(q => (q.Method, q.Path, q.Body))), Is.EqualTo(Canonical(Data.Value.Of(c).Select(q => (q.Method, q.Path, q.RequestBody)))));
         });
     }
@@ -435,5 +471,137 @@ public class SequenceAligner_MafftDash_Tests
         Assert.That(res.Files["hat3"], Is.EqualTo(string.Concat(Enumerable.Range(0, 10).Select(i => "0 1 1 9.00000 " + i + " " + i + " " + i + " " + i + " k\n"))));
         Assert.That(res.Files["dash_sequences.fa"], Is.EqualTo(">DASH_1AAA_A||1||10||1\n" + seq + "\n>DASH_1BBB_A||1||10||1\n" + seq + "\n>q\n" + seq + "\n"));
         Assert.That(res.Stdout, Does.EndWith("------------------\nReady to run MAFFT:\n  mafft --seedtable ./hat3 --localpair --maxiterate 100 ./dash_sequences.fa\n"));
+    }
+    [Test]
+    public void SegfaultRuns_AreRefusedWithProof()
+    {
+        // --dash --excludehomologs --merge: the script renames the templates (>DASH| ) in the same pipeline that drops the homologs, so `grep -c '>DASH_'` counts 0, the templates are NOT put in front of the input, and hat3.seed (written for the numbering with the
+        // templates) names sequences that the alignment does not have: tbfast writes behind its table (installed tbfast 7.505-1 under valgrind, same hat3.seed: "Invalid write of size 1 ... 0 bytes after a block of size 4"; installed mafft, three runs: the shell
+        // message carries the process id 3163 / 3276 / 3390 - not reproducible text). The port refuses the table (undefined behaviour) after it sent the logged requests.
+        var runs = Of("p4-mafft-segfault").ToList();
+        Assert.That(runs, Has.Count.EqualTo(2));
+        foreach (var c in runs)
+        {
+            Assert.That(c.Rc, Is.EqualTo(1));
+            Assert.That(c.Stderr, Does.Match(@"line \d+: \d+ Segmentation fault"), c.Id + ": the process id is part of the text");
+            Assert.That(c.Replay, Is.False);
+            var service = new Replay(Data.Value.Of(c));
+            var files = new Dictionary<string, string>(c.Files) { ["in.fa"] = c.Input };
+            var ex = Assert.Throws<NotSupportedException>(() => MafftProgram.Run([.. c.Args, "in.fa"], MafftInstallation.WithDash(service), files), c.Id);
+            Assert.That(ex!.Message, Does.Contain("undefined behaviour"));
+            Assert.That(service.Requests, Has.Count.EqualTo(c.ExchangeIds.Length), c.Id);
+        }
+    }
+
+    [Test]
+    public void ClientRetryAfter599_SendsAnEmptyBody_AndTheRunEndsWithStatus21()
+    {
+        // lookaround2.mix-00 of part 4 (the proxy answered 599 after more than 300 s on the POST of chain_search_sequence; the client sent the POST again with an EMPTY body - http_query reads the buffer once - and the server answered the status 21 of an empty query):
+        // the same defect that run 3 showed in family-01 / globin-pair, here fatal. Modelled exactly as recorded: the 599 is a response that is not 200, the retry has no pause and no message.
+        var c = Data.Value.Runs.Single(r => r.Id == "clientflags/lookaround2.mix-00");
+        var logged = Data.Value.Of(c);
+        Assert.That(logged.Select(e => e.Status), Is.EqualTo(new[] { 599, 200 }));
+        Assert.That(logged[0].RequestBody, Is.Not.Empty);
+        Assert.That(logged[1].RequestBody, Is.Empty);
+        Assert.That(logged[1].ResponseBody, Does.Contain("\"StatusCode\":21"));
+        Assert.That(c.Rc, Is.EqualTo(1));
+        Assert.That(c.Stderr, Is.EqualTo("----\n{21 Missing or malformed FASTA input in HTTP POST body.  0 0}\n"));
+        var service = new Replay(logged);
+        var r = MafftDashClient.Run(c.Args, new Dictionary<string, string> { ["dashin"] = c.Input }, service, default, c.Program);
+        Assert.That(r.ExitCode, Is.EqualTo(1));
+        Assert.That(service.Requests.Select(q => q.Body.Length > 0), Is.EqualTo(new[] { true, false }));
+        Assert.That(service.Waits, Is.Zero);
+    }
+
+    [Test]
+    public void GoFlagValues_EqualTheGoStandardLibrary()
+    {
+        // strconv.ParseInt(s, 0, 64) / ParseFloat(s, 64) / ParseBool as Go 1.24 of the machine gives them (scripts/alignment/gen_go_flagvalue_oracle.py, own Go program, 575 strings)
+        using var stream = TestDataResource.Open("Seqeron.Genomics.Tests.TestData.Alignment.go_flagvalue_oracle.tsv") ?? throw new InvalidOperationException("oracle resource missing");
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        int n = 0;
+        string? line;
+        while ((line = reader.ReadLine()) is not null)
+        {
+            var f = line.Split('\t');
+            string input = JsonSerializer.Deserialize<string>(f[0])!;
+            n++;
+            // int
+            var (iv, ie) = MafftDashGoFlags.ParseInt(input);
+            string expectedInt = f[1];
+            if (expectedInt.Contains(':', StringComparison.Ordinal))
+            {
+                var parts = expectedInt.Split(':');
+                Assert.That(ie, Is.EqualTo(parts[0]), "int error of '" + input + "'");
+                Assert.That(iv, Is.EqualTo(long.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture)), "int value of '" + input + "'");
+            }
+            else
+            {
+                Assert.That(ie, Is.Null, "int of '" + input + "'");
+                Assert.That(iv, Is.EqualTo(long.Parse(expectedInt, System.Globalization.CultureInfo.InvariantCulture)), "int of '" + input + "'");
+            }
+            // float
+            var (fv, fe) = MafftDashGoFlags.ParseFloat(input);
+            string expectedFloat = f[2];
+            string bits = expectedFloat;
+            if (expectedFloat.Contains(':', StringComparison.Ordinal))
+            {
+                var parts = expectedFloat.Split(':');
+                Assert.That(fe, Is.EqualTo(parts[0]), "float error of '" + input + "'");
+                bits = parts[1];
+            }
+            else
+            {
+                Assert.That(fe, Is.Null, "float of '" + input + "'");
+            }
+            double expected = BitConverter.Int64BitsToDouble(unchecked((long)ulong.Parse(bits, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture)));
+            if (double.IsNaN(expected))
+                Assert.That(double.IsNaN(fv), Is.True, "float NaN of '" + input + "'");
+            else
+                Assert.That(BitConverter.DoubleToInt64Bits(fv), Is.EqualTo(BitConverter.DoubleToInt64Bits(expected)), "float of '" + input + "'");
+            // bool
+            bool? b = MafftDashGoFlags.ParseBool(input);
+            Assert.That(b is null ? "parse error" : b.Value ? "true" : "false", Is.EqualTo(f[3]), "bool of '" + input + "'");
+        }
+        Assert.That(n, Is.EqualTo(575));
+    }
+
+    [TestCase("-bogus", 2, "flag provided but not defined: -bogus\nUsage of dash_client:\n")]
+    [TestCase("---x", 2, "bad flag syntax: ---x\nUsage of dash_client:\n")]
+    [TestCase("-=x", 2, "bad flag syntax: -=x\nUsage of dash_client:\n")]
+    [TestCase("-length x", 2, "invalid value \"x\" for flag -length: parse error\nUsage of dash_client:\n")]
+    [TestCase("-length 9223372036854775808", 2, "invalid value \"9223372036854775808\" for flag -length: value out of range\nUsage of dash_client:\n")]
+    [TestCase("-filter 1e999", 2, "invalid value \"1e999\" for flag -filter: value out of range\nUsage of dash_client:\n")]
+    [TestCase("-alpha", 2, "flag needs an argument: -alpha\nUsage of dash_client:\n")]
+    [TestCase("-slice=maybe", 2, "invalid boolean value \"maybe\" for -slice: parse error\nUsage of dash_client:\n")]
+    [TestCase("-h", 0, "Usage of dash_client:\n")]
+    public void ClientFlags_Mistakes_AreReportedLikeGoFlagPackage(string flags, int rc, string stderrStart)
+    {
+        // the messages and the status of flag.Parse (ExitOnError) of Go 1.24 on a program with the flags of dash_client (checked on the machine with an own program of the same flags); the oracle of part 4 has -bogus (3 runs)
+        var service = new Replay([]);
+        var r = MafftDashClient.Run(["-i", "dashin", .. flags.Split(' ')], new Dictionary<string, string> { ["dashin"] = ">a\nMKV\n" }, service);
+        Assert.That(r.ExitCode, Is.EqualTo(rc));
+        Assert.That(r.Stderr, Does.StartWith(stderrStart));
+        Assert.That(r.Stderr, Does.Contain("  -alignments string\n    \tOutput path for raw alignments for debug purposes. (default \"./dash_alignments\")\n"));
+        Assert.That(service.Requests, Is.Empty);
+    }
+
+    [TestCase("-length 0x1F -slice=false -help")]
+    [TestCase("-length=1_000 -alpha=0x1p-2 -filter inf -help")]
+    public void ClientFlags_ValidValues_AreAccepted(string flags)
+    {
+        var r = MafftDashClient.Run(["-i", "dashin", .. flags.Split(' ')], new Dictionary<string, string> { ["dashin"] = ">a\nMKV\n" }, new Replay([]));
+        Assert.That(r.ExitCode, Is.Zero, r.Stderr);
+        Assert.That(r.Stderr, Does.StartWith("  -alignments string"));
+    }
+
+    [Test]
+    public void ClientFlags_DoubleMinus_EndsTheFlags()
+    {
+        // flag.Parse: "--" ends the flags; what follows is an argument (Go 1.24: `-- -length 3` leaves ["-length" "3"]); no -i: the text of the program without input
+        var r = MafftDashClient.Run(["--", "-bogus", "-help"], new Dictionary<string, string>(), new Replay([]));
+        Assert.That(r.ExitCode, Is.Zero);
+        Assert.That(r.Stdout, Does.EndWith("Please submit a FASTA sequence file with -i or a template list with -templates.\n------------------\n"));
+        Assert.That(r.Stderr, Does.StartWith("  -alignments string"));
     }
 }

@@ -601,9 +601,52 @@ public static partial class SequenceAligner
         internal static MultipleAlignmentResult SingleSequence(string sequence, MafftOptions o)
         {
             string residues = NoGaps(LoadResidues(sequence, o.AnySymbol));
-            if (!o.AnySymbol)
-                residues = GuessNucleotide(new[] { residues }, o) ? residues.ToLowerInvariant() : residues.ToUpperInvariant();
+            if (!o.AnySymbol && !o.TextMode)
+                residues = GuessNucleotide(new[] { residues }, o) ? residues.ToLowerInvariant() : residues.ToUpperInvariant(); // --text keeps the letters as they are
             return new MultipleAlignmentResult(new[] { residues }, BuildConsensus(new List<string> { residues }, residues.Length, anySymbol: true), 0) { ExactTotalScore = 0 };
+        }
+
+        /// <summary>
+        /// One sequence in a run of the script (installed mafft 7.505-1, 90 command lines of plain, <c>--seedtable</c> and <c>--dash</c> runs; A2-19c-dash part 4): what the programs of the chain write to the progress file. The first program of the chain
+        /// (<c>disttbfast</c>, or <c>tbfast</c> with the pair stage inside, or <c>splittbfast</c>) reads the single sequence, writes it back with "Warning: Only 1 sequence found." and stops; the programs that follow either stop the same way (<c>tbfast -J</c> of the further
+        /// cycles, <c>dvtditr</c> after a pair library) or refuse the input (<c>dndpre</c> before <c>dvtditr</c> of the iterative refinement without a pair library, <c>splittbfast</c>): "At least 2 sequences should be input!", exit status 1. The echo of every program is the text
+        /// of its <c>arguments()</c> (the same functions as the run of two or more sequences). <c>--anysymbol</c>: the line of <c>replaceu</c> comes first.
+        /// </summary>
+        /// <returns>The progress text and the exit status (1 = a program of the chain refused the input: the script ends there, no strategy text follows).</returns>
+        internal static (string Text, int Exit) SingleSequenceChain(MafftOptions o, string original, string? replaceuLog, int cycletbfast)
+        {
+            string[] originals = [LoadResidues(original, o.AnySymbol)];
+            if (o.Auto)
+                o = ApplyAuto(o, 1, NoGaps(originals[0]).Length);
+            bool nuc1 = GuessNucleotide(originals, o);
+            var sb = new System.Text.StringBuilder();
+            if (o.AnySymbol)
+                sb.Append(replaceuLog ?? ReplaceuLog(originals, nuc1));
+            const string warning = "Warning: Only 1 sequence found.\n";
+            const string refusal = "At least 2 sequences should be input!\nOnly 1 sequence found.\n";
+            int iterate = MafftScript.Iterations(o);
+            if (o.PartTree != MafftPartTree.None)
+            {
+                var (cycle, groupsize) = MafftScript.PartTreeCycle(o, 1);
+                sb.Append(MafftGlobals.ParseSplittbfast(MafftScript.SplittbfastArguments(o, 1, false, cycle, groupsize)).Log).Append(refusal);
+                return (sb.ToString(), 1);
+            }
+            if (o.PairLibrary == MafftPairLibrary.None)
+            {
+                sb.Append(MafftGlobals.Parse(MafftScript.DisttbfastArguments(o, 1)).Log).Append(warning);
+                for (int c = cycletbfast; c > 1; c--)
+                    sb.Append("treein = 0\ncompacttree = 0\n").Append(warning); // tbfast -J of the further cycles
+                if (iterate > 0)
+                {
+                    sb.Append(refusal); // dndpre -M 2 before dvtditr
+                    return (sb.ToString(), 1);
+                }
+                return (sb.ToString(), 0);
+            }
+            sb.Append(TextReadPrefix(o, 1)).Append(warning); // tbfast with the pair stage inside (-+ iterate); no further tbfast -J cycle follows in the 30 command lines checked
+            if (iterate > 0)
+                sb.Append(MafftGlobals.ParseDvtditr(MafftScript.DvtditrArguments(o)).Log).Append(warning);
+            return (sb.ToString(), 0);
         }
 
         /// <summary>Three or more sequences: <c>replaceu</c>, <c>disttbfast</c> (<see cref="MafftRun.Disttbfast"/>), <c>restoreu</c>.</summary>
@@ -1145,7 +1188,7 @@ public static partial class SequenceAligner
         }
 
         /// <summary>The standard error that the first program of the script has written when it stops while it reads a text (<c>--text</c>): the lines of its <c>arguments()</c> (and, for <c>tbfast</c>, the two lines before the input is read).</summary>
-        private static string TextReadPrefix(MafftOptions o, int nseq)
+        internal static string TextReadPrefix(MafftOptions o, int nseq)
         {
             if (o.PairLibrary == MafftPairLibrary.None)
                 return MafftGlobals.Parse(MafftScript.DisttbfastArguments(o, nseq)).Log.ToString();
@@ -1154,7 +1197,7 @@ public static partial class SequenceAligner
         }
 
         /// <summary>The rule of <c>--auto</c> in <c>mafft.tmpl</c> (<c>nlen</c> and <c>nseq</c> of <c>countlen</c>).</summary>
-        private static MafftOptions ApplyAuto(MafftOptions o, int nseq, int nlen)
+        internal static MafftOptions ApplyAuto(MafftOptions o, int nseq, int nlen)
         {
             if (nlen < 3000 && nseq < 100)
                 return o with { Auto = false, PartTree = MafftPartTree.None, PairLibrary = MafftPairLibrary.Local, MaxIterate = 1000, Retree = 1 };
@@ -1197,7 +1240,7 @@ public static partial class SequenceAligner
         /// The sequence as the program holds it after reading. <c>--anysymbol</c> (replaceu reads the raw lines, <c>charfilter</c>): every character except blanks, '\r' and '\n' stays (digits, '*', '#' ...; '=', '&lt;', '&gt;'
         /// stop the program); the gap '-' stays too (its positions count in the lengths and are removed by <c>gappick0</c> before the alignment). Plain: <c>onlyAlpha_*</c> and <c>kake2hiku</c> keep letters, '.', '-' and '*' (read as '-').
         /// </summary>
-        private static string LoadResidues(string s, bool anySymbol)
+        internal static string LoadResidues(string s, bool anySymbol)
         {
             var sb = new System.Text.StringBuilder(s.Length);
             foreach (char ch in s)
@@ -1238,7 +1281,7 @@ public static partial class SequenceAligner
             return new string(letters.Where((_, i) => !gone[i]).ToArray());
         }
 
-        private static string NoGaps(string s) => s.Replace("-", "", StringComparison.Ordinal);
+        internal static string NoGaps(string s) => s.Replace("-", "", StringComparison.Ordinal);
 
         private static string Restore(string original, string alignedReplaced)
         {
