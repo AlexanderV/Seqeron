@@ -140,13 +140,11 @@ public class PackedIndexTests
             Assert.That(index.CountOccurrences(pattern), Is.EqualTo(reference.CountOccurrences(pattern)), $"Count '{pattern}'");
             Assert.That(index.LongCount(pattern), Is.EqualTo(reference.LongCount(pattern)), $"LongCount '{pattern}'");
             Assert.That(index.FindAllOccurrences(pattern), Is.EqualTo(reference.FindAllOccurrences(pattern)), $"FindAll '{pattern}'");
-            bool found = index.TryMatch(pattern.AsSpan(), out long lo, out long hi) || pattern.Length == 0;
-            if (pattern.Length > 0)
-            {
-                bool expectedFound = reference.TryMatch(pattern.AsSpan(), out long elo, out long ehi);
-                Assert.That(found, Is.EqualTo(expectedFound), $"TryMatch '{pattern}'");
-                if (expectedFound) Assert.That((lo, hi), Is.EqualTo((elo, ehi)), $"interval of '{pattern}'");
-            }
+            if (pattern.Length == 0) continue; // the empty pattern has no interval
+            bool found = index.TryMatch(pattern.AsSpan(), out long lo, out long hi);
+            bool expectedFound = reference.TryMatch(pattern.AsSpan(), out long elo, out long ehi);
+            Assert.That(found, Is.EqualTo(expectedFound), $"TryMatch '{pattern}'");
+            if (expectedFound) Assert.That((lo, hi), Is.EqualTo((elo, ehi)), $"interval of '{pattern}'");
         }
     }
 

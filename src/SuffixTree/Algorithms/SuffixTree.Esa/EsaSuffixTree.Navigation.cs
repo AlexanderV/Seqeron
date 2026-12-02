@@ -204,7 +204,7 @@ public sealed partial class EsaSuffixTree
         SuffixTreeSearchContracts.EnsureNotNull(pattern, nameof(pattern));
         if (!TryInterval(pattern, out long lo, out long hi)) return [];
         IEnumerable<long> sequence = Occurrences(lo, hi);
-        return _file is null ? sequence : new GuardedSequence<long>(this, sequence);
+        return _gate is null ? sequence : new GuardedSequence<long>(this, sequence);
     }
 
     private IEnumerable<long> Occurrences(long lo, long hi)

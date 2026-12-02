@@ -12,7 +12,7 @@ internal enum LcpKernelKind
     /// <summary><see cref="LcpKernel"/>: <c>int</c>-only pointer kernel behind <see cref="Buf{T}"/>.</summary>
     Pointer,
 
-    /// <summary><see cref="LcpKernel.BuildDirect{TSym}"/>: the suffix-array-order scan with the pointer kernel as the fallback (iteration 1o.3b).</summary>
+    /// <summary><see cref="LcpKernel.BuildDirect{TSym}(Buf{TSym}, int, Buf{int}, NativeArena, LcpTrace, DirectReport)"/>: the suffix-array-order scan with the pointer kernel as the fallback (iteration 1o.3b).</summary>
     Direct,
 }
 
@@ -45,6 +45,26 @@ internal static unsafe partial class LcpKernel
             : LcpReference.Build(prepared.UShortReader(), sa, trace);
     }
 
+    /// <summary>
+    /// Builds the compact LCP of a packed text (work package S2.9) from its suffix array (n + 1 layout) with the workspace taken from <paramref name="arena"/>: the scan of suffix-array order (<paramref name="direct"/>, the default of the in-memory build) or the three-pass kernel.
+    /// The text is read in 64-bit windows of the packed bytes; the result is that of the byte text of the same symbols, entry for entry.
+    /// </summary>
+    internal static CompactLcp Build(PackedStorage text, ReadOnlySpan<int> sa, NativeArena arena, LcpTrace? trace = null, bool direct = true)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(arena);
+        EsaLimits.EnsureTextLength(text.Length);
+        int n = (int)text.Length;
+        if (sa.Length != n + 1)
+            throw new ArgumentException($"the suffix array needs n + 1 = {n + 1} entries, got {sa.Length}", nameof(sa));
+        fixed (int* pSa = sa)
+        {
+            var saBuf = new Buf<int>(pSa, n + 1, "sa");
+            var packed = new PackedLcpText(new Buf<byte>(text.Data, (int)text.TotalBytes, "packed text"), n, text.Bits);
+            return direct ? BuildDirect(packed, n, saBuf, arena, trace) : Build(packed, n, saBuf, arena, trace);
+        }
+    }
+
     /// <summary>Builds the compact LCP of a prepared text from its suffix array (n + 1 layout) with its own workspace.</summary>
     internal static CompactLcp Build(PreparedText prepared, ReadOnlySpan<int> sa, LcpTrace? trace = null)
     {
@@ -74,6 +94,11 @@ internal static unsafe partial class LcpKernel
     /// <summary>The kernel on accessor-wrapped input: <paramref name="text"/> has n symbols, <paramref name="sa"/> n + 1 entries.</summary>
     internal static CompactLcp Build<TSym>(Buf<TSym> text, int n, Buf<int> sa, NativeArena arena, LcpTrace? trace = null)
         where TSym : unmanaged, IEquatable<TSym>
+        => Build(new BufLcpText<TSym>(text), n, sa, arena, trace);
+
+    /// <summary>The same over any text that the kernel can read (<see cref="ILcpText"/>: a byte or 16-bit text behind a <see cref="Buf{T}"/>, a packed text).</summary>
+    internal static CompactLcp Build<TText>(TText text, int n, Buf<int> sa, NativeArena arena, LcpTrace? trace = null)
+        where TText : struct, ILcpText
     {
         Buf<int> plcp = ComputePlcp(text, n, sa, arena, out long escapes8, out long escapes16, trace);
         long tick = trace is null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
@@ -90,20 +115,18 @@ internal static unsafe partial class LcpKernel
         return result;
     }
 
-    /// <summary>STUB of the first commit of S2.9: the three-pass kernel over a packed text.</summary>
-    internal static CompactLcp Build(PackedLcpText text, int n, Buf<int> sa, NativeArena arena, LcpTrace? trace = null)
-        => throw new NotImplementedException();
-
-    /// <summary>STUB of the first commit of S2.9: passes 1 and 2 over a packed text.</summary>
-    internal static Buf<int> ComputePlcp(PackedLcpText text, int n, Buf<int> sa, NativeArena arena, out long escapes8, out long escapes16, LcpTrace? trace = null)
-        => throw new NotImplementedException();
-
     /// <summary>
     /// Passes 1 and 2: the permuted LCP array (length n) in a zeroed arena block, and the numbers of values at or above 255 and 65,535 (counted in the loop).
     /// </summary>
     /// <exception cref="ArgumentException"><c>sa[0] != n</c> or an entry <c>sa[i]</c>, <c>i &gt;= 1</c>, outside <c>[0, n)</c>.</exception>
     internal static Buf<int> ComputePlcp<TSym>(Buf<TSym> text, int n, Buf<int> sa, NativeArena arena, out long escapes8, out long escapes16, LcpTrace? trace = null)
         where TSym : unmanaged, IEquatable<TSym>
+        => ComputePlcp(new BufLcpText<TSym>(text), n, sa, arena, out escapes8, out escapes16, trace);
+
+    /// <summary>Passes 1 and 2 over any text that the kernel can read.</summary>
+    /// <exception cref="ArgumentException"><c>sa[0] != n</c> or an entry <c>sa[i]</c>, <c>i &gt;= 1</c>, outside <c>[0, n)</c>.</exception>
+    internal static Buf<int> ComputePlcp<TText>(TText text, int n, Buf<int> sa, NativeArena arena, out long escapes8, out long escapes16, LcpTrace? trace = null)
+        where TText : struct, ILcpText
     {
         ArgumentNullException.ThrowIfNull(arena);
         if (sa[0] != n) throw new ArgumentException("sa[0] must be n, the empty suffix", nameof(sa));
@@ -143,8 +166,8 @@ internal static unsafe partial class LcpKernel
     }
 
     /// <summary>PLCP in place over Phi (Kasai invariant, at most 2n symbol comparisons) with the escape counting fused into the loop.</summary>
-    private static (long Escapes8, long Escapes16) PlcpLoop<TSym>(Buf<TSym> text, int n, Buf<int> phi)
-        where TSym : unmanaged, IEquatable<TSym>
+    private static (long Escapes8, long Escapes16) PlcpLoop<TText>(TText text, int n, Buf<int> phi)
+        where TText : struct, ILcpText
     {
         long e8 = 0, e16 = 0;
         int l = 0;
@@ -161,7 +184,7 @@ internal static unsafe partial class LcpKernel
             // symbols that both suffixes still have: n - max(j, p). The maximum is computed without a branch: j < p is a coin flip on random text, and
             // the JIT turned Math.Max into a conditional jump whose mispredictions cost about as much as the whole gain of the kernel (1o.1a).
             int limit = n - (j ^ ((j ^ p) & ((j - p) >> 31)));
-            if (l < limit) l += CommonPrefix(text, j + l, p + l, limit - l);
+            if (l < limit) l += text.CommonPrefix(j + l, p + l, limit - l);
             phi[j] = l;
             if (l >= 255)
             {
@@ -274,7 +297,7 @@ internal static unsafe partial class LcpKernel
     /// with 8-byte words; the tail is compared symbol by symbol and nothing at or beyond <c>a + max</c> / <c>b + max</c> is read.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int CommonPrefix<TSym>(Buf<TSym> t, int a, int b, int max)
+    internal static int CommonPrefix<TSym>(Buf<TSym> t, int a, int b, int max)
         where TSym : unmanaged, IEquatable<TSym>
     {
         int i = 0;

@@ -390,10 +390,10 @@ public class SearchConformanceTests(SearchEngineFactory factory)
         using IEnumerator<long> steps = index.EnumerateOccurrences("aa").GetEnumerator();
         Assert.That(steps.MoveNext(), Is.True);
         disposable.Dispose();
-        bool overAContainer = factory.Name.Contains("file", StringComparison.Ordinal) || factory.Name.Contains("open-index", StringComparison.Ordinal);
-        if (overAContainer)
+        bool overNativeMemory = factory.Name.Contains("file", StringComparison.Ordinal) || factory.Name.Contains("open-index", StringComparison.Ordinal) || factory.Name.Contains("packed-text", StringComparison.Ordinal);
+        if (overNativeMemory)
         {
-            // every step of the sequence of a tree over a container is a call of the tree: after the disposal it refuses, it does not read an unmapped file
+            // every step of the sequence of a tree over a container (or over a packed text: native memory that its disposal gives back) is a call of the tree: after the disposal it refuses, it does not read an unmapped file or freed memory
             Assert.That(() => { while (steps.MoveNext()) { } }, Throws.TypeOf<ObjectDisposedException>());
         }
         else

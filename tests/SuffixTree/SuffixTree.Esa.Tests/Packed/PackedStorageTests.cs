@@ -1,0 +1,224 @@
+using SuffixTree.Esa.External;
+using SuffixTree.Esa.Tests.External;
+using SuffixTree.Esa.Tests.TestSupport;
+
+namespace SuffixTree.Esa.Tests.Packed;
+
+/// <summary>
+/// The memory of a packed text (<see cref="PackedStorage"/>: owners, the last one frees, the finalizer frees what nobody released and never frees twice), the builder that makes it (<see cref="PackedTextBuilder"/>: the counts that it checks), and the readers of the
+/// payload at the largest text that the in-memory index builds, where the bit offset of a symbol (<c>index * b</c>) is above 2^31: the zero pages of a block of 800 MB cost nothing until a byte of them is written (work package S2.9).
+/// </summary>
+[TestFixture]
+public class PackedStorageTests
+{
+    [Test]
+    public void TheLastRelease_FreesTheBlock_AndNoOwnerCanBeAddedAfterIt()
+    {
+        int baseline = PackedStorage.LiveBlocks;
+        PackedStorage storage = PackedStorage.Zeroed(100, ['a', 'b']);
+        Assert.That(PackedStorage.LiveBlocks, Is.EqualTo(baseline + 1));
+        Assert.That(storage.TryAddRef(), Is.True);
+        storage.Release();
+        Assert.That(PackedStorage.LiveBlocks, Is.EqualTo(baseline + 1), "one owner is left");
+        Assert.That(storage.Reader.Symbol(3), Is.EqualTo(0u), "readable while owned");
+        storage.Release();
+        Assert.That(PackedStorage.LiveBlocks, Is.EqualTo(baseline), "freed by the last owner");
+        Assert.That(storage.TryAddRef(), Is.False, "no new owner of a freed block");
+        Assert.Throws<ObjectDisposedException>(() => storage.Reader.Symbol(0), "a read of the text after its block is freed is an exception, never a read of freed memory");
+        Assert.That(PackedStorage.LiveBlocks, Is.EqualTo(baseline));
+    }
+
+    [Test]
+    public void AReleasedBlock_IsNotFreedAgainByTheFinalizer()
+    {
+        int baseline = PackedStorage.LiveBlocks;
+        Make(200);
+        for (int attempt = 0; attempt < 5; attempt++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+        Assert.That(PackedStorage.LiveBlocks, Is.EqualTo(baseline), "freed once: neither left alive nor counted down twice");
+    }
+
+    private static void Make(int count)
+    {
+        for (int i = 0; i < count; i++) PackedStorage.Zeroed(1000 + i, ['a', 'b', 'c']).Release();
+    }
+
+    [Test]
+    public void ABlockThatNobodyReleased_IsFreedByTheFinalizer_Once()
+    {
+        int baseline = PackedStorage.LiveBlocks;
+        for (int i = 0; i < 50; i++) PackedStorage.Zeroed(1000 + i, ['a', 'b', 'c']); // never released
+        for (int attempt = 0; attempt < 20 && PackedStorage.LiveBlocks != baseline; attempt++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+        Assert.That(PackedStorage.LiveBlocks, Is.EqualTo(baseline));
+    }
+
+    [Test]
+    public void TheOwners_AreCountedAcrossThreads()
+    {
+        PackedStorage storage = PackedStorage.Zeroed(10, ['a']);
+        Parallel.For(0, 8, _ =>
+        {
+            for (int i = 0; i < 2000; i++)
+            {
+                Assert.That(storage.TryAddRef(), Is.True);
+                storage.Release();
+            }
+        });
+        Assert.That(storage.TryAddRef(), Is.True, "still owned by the original owner");
+        storage.Release();
+        storage.Release();
+        Assert.That(storage.TryAddRef(), Is.False);
+    }
+
+    [Test]
+    public void ATextOfAnAlphabetOfThreeOrFourLetters_GivesBackTheThirdBitItProvisionallyTook()
+    {
+        int baseline = PackedStorage.LiveBlocks;
+        for (int sigma = 1; sigma <= 8; sigma++)
+        {
+            using PackedDnaText packed = PackedDnaText.Pack(PackedDnaTextTests.TextOf(70_000, sigma));
+            int bits = TextOracle.BitsOf(sigma);
+            Assert.That(packed.ByteCount, Is.EqualTo(PackedTextFormat.TotalBytes(70_000, bits)), $"sigma {sigma}");
+            Assert.That(packed.AllocatedBytes, Is.EqualTo(packed.ByteCount), $"sigma {sigma}: the memory is the payload and no more");
+        }
+        Assert.That(PackedStorage.LiveBlocks, Is.EqualTo(baseline));
+    }
+
+    // ------------------------------------------------------------------ the builder
+
+    [Test]
+    public void TheBuilder_RefusesFewerAndMoreSymbolsThanItWasToldAndAppendsAfterTheEnd()
+    {
+        using (var fewer = new PackedTextBuilder(10))
+        {
+            fewer.Append("ACGT".AsSpan());
+            InvalidOperationException? ex = Assert.Throws<InvalidOperationException>(() => fewer.Complete());
+            Assert.That(ex!.Message, Does.Contain("4").And.Contain("10"));
+        }
+        using (var more = new PackedTextBuilder(4))
+        {
+            more.Append("ACG".AsSpan());
+            Assert.Throws<ArgumentException>(() => more.Append("TA".AsSpan()));
+            more.Append("T".AsSpan()); // exactly the rest is accepted
+            using PackedDnaText done = more.Complete();
+            Assert.That(done.Length, Is.EqualTo(4));
+            Assert.Throws<InvalidOperationException>(() => more.Append("A".AsSpan()), "the text is complete");
+            Assert.Throws<InvalidOperationException>(() => more.Complete(), "complete once");
+        }
+        using (var bytes = new PackedTextBuilder(3))
+        {
+            Assert.Throws<ArgumentException>(() => bytes.Append("ACGT"u8));
+        }
+        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void TheBuilder_TakesNoMemoryForALengthItRefuses()
+    {
+        Assert.Throws<NotSupportedException>(() => _ = new PackedTextBuilder(IndexLimits.MaxContainer5 + 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => _ = new PackedTextBuilder(-1));
+        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(0));
+    }
+
+    // ------------------------------------------------------------------ the readers where index * b overflows 32 bits
+
+    /// <summary>The symbol at <paramref name="index"/> of a payload, from the definition (a big-endian bit stream).</summary>
+    private static int OracleSymbol(ReadOnlySpan<byte> payload, long index, int bits)
+    {
+        int value = 0;
+        for (int k = 0; k < bits; k++)
+        {
+            long position = (index * bits) + k;
+            value = (value << 1) | ((payload[(int)(position >> 3)] >> (7 - (int)(position & 7))) & 1);
+        }
+        return value;
+    }
+
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(3)]
+    public unsafe void TheReaders_ReadTheLastSymbolsOfTheLongestInMemoryText(int bits)
+    {
+        long n = IndexLimits.MaxInMemoryText;
+        long total = PackedTextFormat.TotalBytes(n, bits);
+        byte* block = PackedStorage.AllocateBlock(total); // zero pages: only the last page is ever touched
+        try
+        {
+            var rng = new SplitMix64((ulong)bits);
+            long dataBytes = PackedTextFormat.DataBytes(n, bits);
+            for (long at = dataBytes - 64; at < dataBytes; at++) block[at] = (byte)rng.NextInt(256);
+            int unused = (int)((dataBytes * 8) - (n * bits));
+            if (unused > 0) block[dataBytes - 1] &= (byte)~((1 << unused) - 1); // the unused bits of the last byte are zero in the layout
+            var payload = new ReadOnlySpan<byte>(block, checked((int)total));
+            var buffer = new Buf<byte>(block, (int)total, "the longest text");
+            var pointer = new PackedPtrText(buffer, (int)n, bits);
+            var lcp = new PackedLcpText(buffer, (int)n, bits);
+            var safe = new PackedTextSymbols(payload, (int)n, bits);
+            for (long i = n - 80; i < n; i++)
+            {
+                int expected = OracleSymbol(payload, i, bits);
+                Assert.That(pointer[(int)i], Is.EqualTo(expected), $"pointer reader at {i}, bits {bits}");
+                Assert.That(safe[(int)i], Is.EqualTo(expected), $"safe reader at {i}, bits {bits}");
+                Assert.That(lcp.Same((int)i, (int)i), Is.True);
+            }
+            // two windows at the end: the same text twice, one symbol apart where the text allows; the common prefix of a suffix with itself is its length
+            int last = (int)n - lcp.Width;
+            Assert.That(lcp.EqualPrefix(last, last), Is.EqualTo(lcp.Width));
+            Assert.That(lcp.CommonPrefix(last, last, lcp.Width), Is.EqualTo(lcp.Width));
+            long x = n - 41;
+            int e1 = OracleSymbol(payload, x, bits);
+            int shifted = 0;
+            while (shifted < 40 && OracleSymbol(payload, x + shifted, bits) == OracleSymbol(payload, x + 1 + shifted, bits)) shifted++;
+            Assert.That(lcp.CommonPrefix((int)x, (int)x + 1, 39), Is.EqualTo(Math.Min(shifted, 39)), $"bits {bits}, first symbol {e1}");
+            pointer.Prefetch((int)n - 1);
+            lcp.Prefetch((int)n - 1);
+        }
+        finally
+        {
+            PackedStorage.FreeBlock(block);
+        }
+    }
+
+    [Test]
+    public void TheTypedForm_IsChosenForAPackedTextOfFewLetters_AndForAByteTextBelowItsLimit_AndForNothingElse()
+    {
+        Assert.That(SaisKernel.UsesPackedBytes<PackedPtrText>(8), Is.True);
+        Assert.That(SaisKernel.UsesPackedBytes<PackedPtrText>(1), Is.True);
+        Assert.That(SaisKernel.UsesPackedBytes<BytePtrText>(PackedBytes.Limit - 1), Is.True);
+        Assert.That(SaisKernel.UsesPackedBytes<BytePtrText>(PackedBytes.Limit), Is.False, "128 symbols do not fit in 7 bits");
+        Assert.That(SaisKernel.UsesPackedBytes<PackedPtrText>(PackedBytes.Limit), Is.False);
+        Assert.That(SaisKernel.UsesPackedBytes<UShortPtrText>(10), Is.False);
+        Assert.That(SaisKernel.UsesPackedBytes<IntPtrText>(10), Is.False);
+    }
+
+    [Test]
+    public void TheKernelOfAPackedStorage_ReportsTheAlphabetAsSigma_AndTheLevelsOfTheReference()
+    {
+        foreach (string text in new[] { "ACGTACGTTGCA", "ACGTNACGTNN", "aabbaabb", "ababab", "aaaaaa" })
+        {
+            using PackedDnaText packed = PackedDnaText.Pack(text);
+            PackedStorage storage = packed.Lease();
+            try
+            {
+                var trace = new SaisTrace();
+                int[] sa = SaisKernel.Build(storage, trace);
+                var reference = new SaisTrace();
+                int[] expected = SaisKernel.Build(SaisKernelKind.Reference, TextPreparation.Prepare(text), reference);
+                Assert.That(sa, Is.EqualTo(expected));
+                Assert.That(trace.Levels[0].AlphabetSize, Is.EqualTo(packed.Letters.Length), "level 0 has the letters of the alphabet");
+                Assert.That(trace.Levels, Is.EqualTo(reference.Levels));
+            }
+            finally
+            {
+                storage.Release();
+            }
+        }
+    }
+}

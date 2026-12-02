@@ -67,12 +67,42 @@ internal readonly ref struct IndexSymbols<TIdx>(ReadOnlySpan<TIdx> data) : ISymb
     public int this[int index] => int.CreateChecked(_data[index]);
 }
 
-/// <summary>STUB of the first commit of S2.9: the symbols of a packed text over a span.</summary>
+/// <summary>
+/// The symbols of a packed text (<see cref="External.PackedTextFormat"/>: <c>b</c> bits per symbol, a big-endian bit stream, 64 zero bytes of padding) over the bytes of the payload, in safe code: the reader of the reference kernels and of the tests (work package S2.9). A read at or beyond the
+/// length is an <see cref="IndexOutOfRangeException"/>, though the padding is inside the span (a padding symbol is not a symbol of the text).
+/// </summary>
 internal readonly ref struct PackedTextSymbols : ISymbolReader
 {
-    internal PackedTextSymbols(ReadOnlySpan<byte> payload, int length, int bits) => throw new NotImplementedException();
+    private readonly ReadOnlySpan<byte> _payload;
+    private readonly int _length;
+    private readonly int _bits;
 
-    public int Length => throw new NotImplementedException();
+    /// <summary>The <paramref name="length"/> symbols of <paramref name="bits"/> bits in <paramref name="payload"/> (data and padding).</summary>
+    internal PackedTextSymbols(ReadOnlySpan<byte> payload, int length, int bits)
+    {
+        _payload = payload;
+        _length = length;
+        _bits = bits;
+    }
 
-    public int this[int index] => throw new NotImplementedException();
+    /// <inheritdoc />
+    public int Length => _length;
+
+    /// <inheritdoc />
+    public int this[int index]
+    {
+        get
+        {
+            if ((uint)index >= (uint)_length) ThrowOutside(index);
+            long bit = (long)index * _bits;
+            int at = (int)(bit >> 3);
+            int window = (_payload[at] << 8) | _payload[at + 1];
+            return (window >> (16 - _bits - (int)(bit & 7))) & ((1 << _bits) - 1);
+        }
+    }
+
+    private void ThrowOutside(int index)
+#pragma warning disable CA2201, S112 // the contract of ISymbolReader: a read outside the symbols is the IndexOutOfRangeException of the span readers
+        => throw new IndexOutOfRangeException($"the packed text has {_length} symbols, position {index} was read");
+#pragma warning restore CA2201, S112
 }

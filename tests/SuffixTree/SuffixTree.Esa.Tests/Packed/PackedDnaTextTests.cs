@@ -51,6 +51,7 @@ public class PackedDnaTextTests
         Assert.That(packed.BitsPerSymbol, Is.EqualTo(bits), "b = max(1, ceil(log2 sigma)), the container's rule");
         Assert.That(packed.Letters.ToArray(), Is.EqualTo(letters), "the sorted letters");
         Assert.That(packed.ByteCount, Is.EqualTo(expected.Length), "data bytes + 64 bytes of padding");
+        Assert.That(packed.AllocatedBytes, Is.EqualTo(expected.Length), "the memory is the payload and no more (the provisional three bits are given back)");
         Assert.That(packed.Payload.ToArray(), Is.EqualTo(expected), "payload: the unused bits of the last byte and the 64 bytes of padding are zero");
         // the letters read back at every position
         var back = new char[n];
@@ -148,7 +149,7 @@ public class PackedDnaTextTests
         foreach ((long start, int length) in calls)
         {
             Assert.That(start, Is.EqualTo(next), "consecutive chunks, in order");
-            Assert.That(length, Is.GreaterThan(0));
+            Assert.That(length, Is.InRange(1, 8192), "none is longer than 8,192 symbols");
             next += length;
         }
         Assert.That(next, Is.EqualTo(n));
@@ -206,8 +207,9 @@ public class PackedDnaTextTests
     public void Indexer_AndCopyTo_RefuseWhatIsNotInTheText()
     {
         using PackedDnaText packed = PackedDnaText.Pack("ACGTACGTAC");
-        Assert.Throws<ArgumentOutOfRangeException>(() => _ = packed[-1]);
-        Assert.Throws<ArgumentOutOfRangeException>(() => _ = packed[10]);
+        Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => _ = packed[-1])!.ParamName, Is.EqualTo("index"));
+        Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => _ = packed[10])!.ParamName, Is.EqualTo("index"), "the padding is not a symbol");
+        Assert.That(Assert.Throws<ArgumentOutOfRangeException>(() => packed.CopyTo(-1, new char[1]))!.ParamName, Is.EqualTo("start"));
         Assert.Throws<ArgumentOutOfRangeException>(() => packed.CopyTo(-1, new char[1]));
         Assert.Throws<ArgumentOutOfRangeException>(() => packed.CopyTo(5, new char[6]));
         Assert.Throws<ArgumentOutOfRangeException>(() => packed.CopyTo(11, Array.Empty<char>()));
@@ -371,6 +373,22 @@ public class PackedDnaTextTests
         ArgumentException? ex = Assert.Throws<ArgumentException>(() => PackedDnaText.OpenContainer(container));
         Assert.That(ex!.Message, Does.Contain("PackedDnaText").And.Contain("letters"));
         Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(0), "the mapping of a refused container is released");
+    }
+
+    [Test]
+    public void AContainerOfEightLetters_Opens_AndOneOfNineIsRefused()
+    {
+        using var dir = new TempDir();
+        string eight = BuildContainer(dir, TextOf(300, 8), "eight.sesa");
+        using (PackedDnaText view = PackedDnaText.OpenContainer(eight))
+        {
+            Assert.That(view.BitsPerSymbol, Is.EqualTo(3));
+            Assert.That(view.Letters.Length, Is.EqualTo(8));
+        }
+        string nine = BuildContainer(dir, TextOf(300, 8) + "Z", "nine.sesa");
+        ArgumentException? ex = Assert.Throws<ArgumentException>(() => PackedDnaText.OpenContainer(nine));
+        Assert.That(ex!.Message, Does.Contain("U+005A").And.Contain("ninth"), "the first letter above the limit, in the order of the alphabet");
+        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(0));
     }
 
     [Test]

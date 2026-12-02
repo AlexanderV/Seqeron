@@ -20,6 +20,8 @@ internal sealed partial class EsaIndex
     private readonly long _length;
     private readonly bool _mapped;
     private readonly NavSections? _viewNavigation;
+    private readonly PackedStorage? _packed;
+    private int _packedReleased;
 
     /// <summary>
     /// The child-table layout that <see cref="Build(string, ChildLayoutKind?)"/> uses by default for a text of <paramref name="n"/> symbols (decided by prototype P3, Log of PROGRESS-S1.md): the tagged
@@ -36,6 +38,19 @@ internal sealed partial class EsaIndex
         _length = text.Length;
         _mapped = false;
         TextView = EsaText.FromString(text);
+        Lcp = lcp;
+        Child = child;
+        Statistics = statistics;
+    }
+
+    /// <summary>The index of a packed text (work package S2.9): the text is the packed memory, shared with the handle that the caller holds through one owner of its own, which <see cref="ReleasePackedText"/> gives back.</summary>
+    private EsaIndex(PackedStorage text, int[] sa, CompactLcp lcp, ChildTable child, EsaStatistics statistics)
+    {
+        _packed = text;
+        _sa = new SaView(sa);
+        _length = text.Length;
+        _mapped = false;
+        TextView = EsaText.FromPacked(text.Reader, text.Letters, text.Length);
         Lcp = lcp;
         Child = child;
         Statistics = statistics;
@@ -99,9 +114,9 @@ internal sealed partial class EsaIndex
     /// <exception cref="InvalidDataException">The RMQ entry of the container does not describe the pyramid of its LCP array.</exception>
     internal NavSections NavigationSections() => _file?.NavigationSections() ?? _viewNavigation ?? NavSections.None;
 
-    /// <summary>The indexed text (the string given to <see cref="Build(string, ChildLayoutKind?)"/>); an index that reads a container has no string.</summary>
-    /// <exception cref="NotSupportedException">The index reads a container: use <see cref="TextView"/>.</exception>
-    internal string Text => _text ?? throw new NotSupportedException("an index that reads a container has no managed text: use TextView");
+    /// <summary>The indexed text (the string given to <see cref="Build(string, ChildLayoutKind?)"/>); an index that reads a container, or was built from a packed text, has no string.</summary>
+    /// <exception cref="NotSupportedException">The index reads a container or a packed text: use <see cref="TextView"/>.</exception>
+    internal string Text => _text ?? throw new NotSupportedException(_packed is not null ? "an index built from a packed text has no managed text: use TextView" : "an index that reads a container has no managed text: use TextView");
 
     /// <summary>The text as code units, for both kinds of index (a string or the packed section).</summary>
     internal EsaText TextView { get; }
@@ -114,8 +129,8 @@ internal sealed partial class EsaIndex
     internal int Length => IntBridge.Length(_length, "EsaIndex.Length (the 64-bit member is TextLength)");
 
     /// <summary>The text after the order-preserving dense remap.</summary>
-    /// <exception cref="NotSupportedException">The index reads a container: the packed section is the dense text.</exception>
-    internal PreparedText Prepared => _prepared ?? throw new NotSupportedException("an index that reads a container has no prepared text: the packed section is the dense text");
+    /// <exception cref="NotSupportedException">The index reads a container or was built from a packed text: the packed text is the dense text.</exception>
+    internal PreparedText Prepared => _prepared ?? throw new NotSupportedException(_packed is not null ? "an index built from a packed text has no prepared text: the packed text is the dense text" : "an index that reads a container has no prepared text: the packed section is the dense text");
 
     /// <summary><c>n + 1</c> entries, <c>SuffixArray[0] = n</c> (the empty suffix), then the suffixes in ascending order.</summary>
     /// <exception cref="NotSupportedException">The index reads a container: use <see cref="Sa"/>.</exception>
@@ -147,11 +162,53 @@ internal sealed partial class EsaIndex
         return FromArrays(text, prepared, sa, lcp, layout ?? DefaultLayoutFor(text.Length));
     }
 
-    /// <summary>STUB: the guard of the in-memory build for a packed text of <paramref name="length"/> symbols.</summary>
-    internal static void CheckPackedLength(long length) => throw new NotImplementedException();
+    /// <summary>
+    /// The guard of the in-memory build for a packed text of <paramref name="length"/> symbols: the suffix array of n + 1 entries is one managed array, so the limit is that of the in-memory index (<see cref="IndexLimits.MaxInMemoryText"/>), the same as for a string.
+    /// </summary>
+    /// <exception cref="NotSupportedException">The length is above <see cref="IndexLimits.MaxInMemoryText"/>.</exception>
+    internal static void CheckPackedLength(long length) => EsaLimits.EnsureTextLength(length);
 
-    /// <summary>The in-memory index of a packed text (STUB of the first commit of S2.9).</summary>
-    internal static EsaIndex Build(PackedDnaText text, ChildLayoutKind? layout = null) => throw new NotImplementedException();
+    /// <summary>
+    /// Builds the in-memory index of a packed text (work package S2.9) with NO managed string and NO <see cref="PreparedText"/>: SA-IS reads the packed bytes (<see cref="SaisKernel.BuildPacked{TProbe}"/>), the direct LCP kernel reads them in 64-bit windows, the child table
+    /// and the statistics come from the LCP array alone. The index holds SA 4 + LCP 1 + CHILD 4 bytes per symbol on the managed heap and the packed text, 0.25 bytes per symbol, outside it; it shares the memory of <paramref name="text"/> through an owner of its own
+    /// (<see cref="ReleasePackedText"/>), so the caller may dispose the text. The suffix array, the LCP array and the child table are those of <see cref="Build(string, ChildLayoutKind?)"/> over the same letters, cell for cell.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
+    /// <exception cref="ObjectDisposedException">The text is disposed.</exception>
+    /// <exception cref="NotSupportedException">The text is longer than <see cref="IndexLimits.MaxInMemoryText"/> symbols.</exception>
+    internal static EsaIndex Build(PackedDnaText text, ChildLayoutKind? layout = null)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        PackedStorage storage = text.Lease();
+        try
+        {
+            CheckPackedLength(storage.Length);
+            int n = checked((int)storage.Length);
+            int[] sa;
+            CompactLcp lcp;
+            using (var arena = new NativeArena())
+            {
+                sa = SaisKernel.Build(storage, arena);
+                lcp = LcpKernel.Build(storage, sa, arena);
+            }
+            ChildTable child = ChildTable.Build(layout ?? DefaultLayoutFor(n), n, lcp, out EsaStatistics statistics);
+            return new EsaIndex(storage, sa, lcp, child, statistics);
+        }
+        catch
+        {
+            storage.Release();
+            throw;
+        }
+    }
+
+    /// <summary>True when this index holds an owner of a packed text that <see cref="ReleasePackedText"/> gives back (the tree that wraps it does, when its last reader has left).</summary>
+    internal bool HoldsPackedText => _packed is not null && Volatile.Read(ref _packedReleased) == 0;
+
+    /// <summary>Gives back the owner of the packed text that the index of <see cref="Build(PackedDnaText, ChildLayoutKind?)"/> holds (once; later calls do nothing). The index must not be read afterwards.</summary>
+    internal void ReleasePackedText()
+    {
+        if (_packed is not null && Interlocked.Exchange(ref _packedReleased, 1) == 0) _packed.Release();
+    }
 
     /// <summary>
     /// The index of already built arrays (<paramref name="sa"/> and <paramref name="lcp"/> of <paramref name="prepared"/>): runs the child-table scan only. The arrays are shared, not
@@ -168,5 +225,11 @@ internal sealed partial class EsaIndex
     }
 
     /// <summary>The same index with a child table of another layout (the suffix array and the LCP array are shared).</summary>
-    internal EsaIndex WithLayout(ChildLayoutKind layout) => FromArrays(Text, Prepared, SuffixArray, Lcp, layout);
+    internal EsaIndex WithLayout(ChildLayoutKind layout)
+    {
+        if (_packed is null) return FromArrays(Text, Prepared, SuffixArray, Lcp, layout);
+        if (!_packed.TryAddRef()) throw new ObjectDisposedException(nameof(EsaIndex), "the packed text of the index is released");
+        ChildTable child = ChildTable.Build(layout, checked((int)_length), Lcp, out EsaStatistics statistics);
+        return new EsaIndex(_packed, SuffixArray, Lcp, child, statistics);
+    }
 }
