@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "SequenceAssembler.CalculateCoverage",
   "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1369",
-  "description": "Align each read end-to-end without gaps at its minimum-Hamming position on the reference (placed when >= minOverlap bases match; one placement per read) and return per-base coverage depth (samtools depth semantics) as an integer array of length reference.Length. Both strands are searched by default (Bowtie 2/BWA); optionally restrict to the forward strand or skip multi-mapped reads.",
+  "description": "Align each read end-to-end without gaps at its minimum-Hamming position on the reference (placed when >= minOverlap bases match; one placement per read) and return per-base coverage depth (samtools depth semantics) as an integer array of length reference.Length. Both strands are searched by default (Bowtie 2/BWA); optionally restrict to the forward strand or skip multi-mapped reads. minMapq filters by the Bowtie 2 BowtieMapq2 mapping quality (samtools depth -Q); qualities + minBaseQuality filter bases by Phred quality (samtools depth -q).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -32,8 +32,34 @@
       },
       "excludeMultiMapped": {
         "type": "boolean",
-        "description": "Skip reads whose best score is reached at more than one locus (Bowtie 2 MAPQ <= 1; samtools depth -Q 2); otherwise counted once at the leftmost locus.",
+        "description": "Skip reads whose best score is reached at more than one locus (equal best/second best = Bowtie 2 MAPQ <= 1; the tie part of samtools depth -Q 2); otherwise counted once at the leftmost locus.",
         "default": false
+      },
+      "minMapq": {
+        "type": "integer",
+        "description": "Minimum Bowtie 2 mapping quality (BowtieMapq2, unique.h) of a counted read = samtools depth -Q; 0 = no filter; 2 also drops low-score unique reads (MAPQ 0/1).",
+        "default": 0,
+        "minimum": 0
+      },
+      "qualities": {
+        "type": "array",
+        "description": "Optional per-read FASTQ quality strings (same count and lengths as reads); set the Bowtie 2 mismatch penalty for minMapq and feed minBaseQuality.",
+        "items": {
+          "type": "string"
+        }
+      },
+      "minBaseQuality": {
+        "type": "integer",
+        "description": "Minimum Phred base quality of a counted base = samtools depth -q (quality < q skipped); 0 = no filter; requires qualities.",
+        "default": 0,
+        "minimum": 0
+      },
+      "phredOffset": {
+        "type": "integer",
+        "description": "ASCII offset of qualities: 33 (default) or 64; any value in [33, 126].",
+        "default": 33,
+        "minimum": 33,
+        "maximum": 126
       }
     },
     "required": [
@@ -57,6 +83,10 @@
     {
       "code": 1001,
       "message": "minOverlap must be at least 1"
+    },
+    {
+      "code": 1002,
+      "message": "minBaseQuality > 0 requires qualities (one string per read, same length)"
     }
   ],
   "examples": [
@@ -125,6 +155,62 @@
           1,
           1,
           1,
+          1,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "Mapping-quality filter",
+      "input": {
+        "reference": "ACGTACGTAC",
+        "reads": [
+          "ACGTA",
+          "GTACG"
+        ],
+        "minOverlap": 5,
+        "minMapq": 2
+      },
+      "output": {
+        "coverage": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "Base-quality filter on a reverse-strand read",
+      "input": {
+        "reference": "ACGGTCAATGCC",
+        "reads": [
+          "TTGACC"
+        ],
+        "minOverlap": 6,
+        "qualities": [
+          "I#I#I#"
+        ],
+        "minBaseQuality": 6
+      },
+      "output": {
+        "coverage": [
+          0,
+          0,
+          0,
+          1,
+          0,
+          1,
+          0,
           1,
           0,
           0,
