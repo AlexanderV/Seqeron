@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "assess_hairpin_by_mfe",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "MiRnaAnalyzer.AssessHairpinByMfe",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2834",
+  "description": "Assess one candidate as a pre-miRNA hairpin from its real MFE fold: single hairpin, >= 16 bp, 3-25 nt loop, MFEI >= 0.85.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "candidate": {
+        "type": "string",
+        "description": "Candidate nucleotide sequence (RNA or DNA; T read as U; case-insensitive; max 1000 nt)"
+      },
+      "minMfei": {
+        "type": "number",
+        "description": "Minimum MFEI to accept (Zhang 2006: 0.85)",
+        "default": 0.85
+      },
+      "minLoopSize": {
+        "type": "integer",
+        "description": "Minimum hairpin loop size of the folder (NNDB minimum 3)",
+        "default": 3
+      }
+    },
+    "required": [
+      "candidate"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "found": {
+        "type": "boolean",
+        "description": "False when the candidate is rejected by any criterion"
+      },
+      "hairpin": {
+        "type": "object",
+        "description": "Hairpin features (start, end, sequence, dotBracket, stemBasePairs, terminalLoopStart, terminalLoopSize, freeEnergy, amfe, mfei); null when not found"
+      }
+    },
+    "required": [
+      "found"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Candidate cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "candidate must be at most 1000 nt"
+    },
+    {
+      "code": 1001,
+      "message": "minMfei must be a finite value >= 0"
+    },
+    {
+      "code": 1001,
+      "message": "minLoopSize must be >= 0"
+    }
+  ],
+  "examples": [
+    {
+      "name": "hsa-mir-21 hairpin (miRBase MI0000077)",
+      "input": {
+        "candidate": "UGUCGGGUAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGAUGGGCUGUCUGACA"
+      },
+      "output": {
+        "found": true,
+        "hairpin": {
+          "start": 0,
+          "end": 71,
+          "freeEnergy": -35.13,
+          "mfei": 1.0037142857142858
+        }
+      }
+    }
+  ]
+}
