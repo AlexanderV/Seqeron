@@ -9,8 +9,9 @@ internal static class Commands
 
     internal static void Build(Options o)
     {
-        if (o.TextForm == "packed")
+        if (o.TextForm is "packed" or "packed2")
         {
+            PackedKernels.TwoBit = o.TextForm == "packed2";
             BuildPacked(o);
             return;
         }
@@ -85,7 +86,7 @@ internal static class Commands
         long n = packed.Length;
         Emit.Row("build", "input_chars", n, "chars");
         Emit.Row("build", "bounds_checked", EsaBuild.BoundsChecked ? 1 : 0, "bool", "1 = the Esa assembly was compiled with ESA_BOUNDS (checked accessors): such a build is never timed for acceptance");
-        Emit.Row("build", "text_form", "packed", "kind", $"{packed.BitsPerSymbol} bits per symbol");
+        Emit.Row("build", "text_form", o.TextForm, "kind", $"{packed.BitsPerSymbol} bits per symbol");
         Emit.Row("build", "build_pack_s", packSeconds, "s", "making the packed text from the file (chunks, no string); in neither metric");
         Emit.Row("build", "peak_rss_hwm_after_load", Process.StatusBytes("VmHWM"), "bytes", "VmHWM after the packed text exists (no string), before the build");
         long allocated0 = GC.GetTotalAllocatedBytes(precise: true);

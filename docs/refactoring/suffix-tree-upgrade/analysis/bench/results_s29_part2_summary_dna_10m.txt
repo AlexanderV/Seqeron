@@ -1,0 +1,18 @@
+
+== dna_10m: 9 rounds ==
+S1    M1 median 0.633 [0.601-0.956]   M2 median 0.673 [0.638-0.999]
+S1n   M1 median 0.634 [0.615-0.923]   M2 median 0.673 [0.653-0.966]
+H     M1 median 0.638 [0.604-0.934]   M2 median 0.677 [0.640-0.981]
+P1    M1 median 0.662 [0.643-0.894]   M2 median 0.662 [0.643-0.894]
+P2    M1 median 0.658 [0.626-0.839]   M2 median 0.658 [0.626-0.839]
+S1n   / S1:  M1 ratio median 0.9947 [0.9398-1.0546]   M2 ratio median 0.9952 [0.9426-1.0536]
+H     / S1:  M1 ratio median 0.9958 [0.9322-1.3869]   M2 ratio median 0.9920 [0.9341-1.3755]
+P1    / S1:  M1 ratio median 1.0496 [0.7054-1.0941]   M2 ratio median 0.9916 [0.6752-1.0320]
+P2    / S1:  M1 ratio median 0.9978 [0.6885-1.0649]   M2 ratio median 0.9395 [0.6589-1.0037]
+hashes (label, SA, LCP):
+   H 9adbdf36a2182fcb 1d9bcea4fba0f690
+   P1 9adbdf36a2182fcb 1d9bcea4fba0f690
+   P2 9adbdf36a2182fcb 1d9bcea4fba0f690
+   S1 9adbdf36a2182fcb 1d9bcea4fba0f690
+   S1n 9adbdf36a2182fcb 1d9bcea4fba0f690
+vector_match values: ['1']

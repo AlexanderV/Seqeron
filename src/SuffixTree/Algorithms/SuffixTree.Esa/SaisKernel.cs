@@ -97,6 +97,14 @@ internal static unsafe class SaisKernel
         Sais<PackedPtrText, TProbe>(new PackedPtrText(data, n, bits), n, sigma, sa, arena, probe, trace, 0);
     }
 
+    /// <summary>EXPERIMENT (S2.9 part 2): the kernel on a packed text of 2 bits per symbol over at most four letters, the symbols read by <see cref="Packed2PtrText"/> and the induction passes on <see cref="PackedNibbles"/>.</summary>
+    internal static void BuildPacked2<TProbe>(Buf<byte> data, int n, int sigma, Buf<int> sa, NativeArena arena, TProbe probe, SaisTrace? trace = null)
+        where TProbe : struct, ISaisProbe
+    {
+        Prepare(n, sigma, arena);
+        Sais<Packed2PtrText, TProbe>(new Packed2PtrText(data, n), n, sigma, sa, arena, probe, trace, 0);
+    }
+
     /// <summary>Builds the suffix array (n + 1 layout) of a packed text with its own workspace.</summary>
     internal static int[] Build(PackedStorage text, SaisTrace? trace = null)
     {
@@ -113,7 +121,11 @@ internal static unsafe class SaisKernel
         int n = (int)text.Length;
         int[] sa = GC.AllocateUninitializedArray<int>(n + 1);
         fixed (int* pSa = sa)
-            BuildPacked(new Buf<byte>(text.Data, (int)text.TotalBytes, "packed text"), n, text.Bits, text.Letters.Length, new Buf<int>(pSa, n + 1, "sa"), arena, default(NoProbe), trace);
+        {
+            var data = new Buf<byte>(text.Data, (int)text.TotalBytes, "packed text");
+            if (PackedKernels.TwoBit && text.Bits == 2) BuildPacked2(data, n, text.Letters.Length, new Buf<int>(pSa, n + 1, "sa"), arena, default(NoProbe), trace);
+            else BuildPacked(data, n, text.Bits, text.Letters.Length, new Buf<int>(pSa, n + 1, "sa"), arena, default(NoProbe), trace);
+        }
         return sa;
     }
 
@@ -143,7 +155,14 @@ internal static unsafe class SaisKernel
         if (TProbe.Enabled) probe.Counts(level, counts.AsSpan(sigma));
 
         tick = SaisTrace.Begin(trace);
-        if (UsesPackedBytes<TText>(sigma))
+        if (typeof(TText) == typeof(Packed2PtrText) && sigma <= PackedNibbles.Limit)
+        {
+            Buf<byte> nibbles = arena.Allocate<byte>((n >> 1) + 1, zero: false, "nibbles");
+            int m = ClassifyTypes(t, n, new NibbleSink(nibbles));
+            trace?.End(level, SaisPhase.Classify, tick);
+            Level(new PackedNibbles(nibbles), n, sigma, m, counts, sa, arena, probe, trace, level);
+        }
+        else if (UsesPackedBytes<TText>(sigma))
         {
             Buf<byte> packed = arena.Allocate<byte>(n + 1, zero: false, "packed");
             int m = ClassifyTypes(t, n, new PackedSink(packed));
