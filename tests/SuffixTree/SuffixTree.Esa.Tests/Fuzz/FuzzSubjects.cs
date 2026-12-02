@@ -33,7 +33,7 @@ internal sealed class FuzzSubjects : IDisposable
     /// <summary>The names of the engines under test, in the order of the counters.</summary>
     internal static readonly string[] EngineNames =
     [
-        "memory-default", "memory-packed", "memory-reference3",
+        "memory-default", "memory-packed", "memory-reference3", "memory-packed-text",
         "file-header-checked", "file-header-trusted", "file-structure-checked", "file-structure-trusted",
     ];
 
@@ -151,6 +151,26 @@ internal sealed class FuzzSubjects : IDisposable
                 tree = EsaSuffixTree.Build(text, layout);
             }
             _subjects.Add(new FuzzSubject(engine, new CountingTree(tree, counters, e), false, Stopwatch.GetTimestamp() - t));
+        }
+
+        // work package S2.9: the tree of a packed text (no string, no PreparedText) for the texts of at most eight letters; the factory member that makes it rotates with the variant
+        if (text.Distinct().Count() <= PackedDnaText.MaxLetters)
+        {
+            int e = counters.EngineIndex("memory-packed-text");
+            long t = Stopwatch.GetTimestamp();
+            using PackedDnaText packed = PackedDnaText.Pack(text);
+            EsaSuffixTree packedTree;
+            if ((cfg.Variant & 1) == 0)
+            {
+                counters.Hit(e, "EsaSuffixTreeFactory.Create(PackedDnaText)");
+                packedTree = (EsaSuffixTree)EsaSuffixTreeFactory.Create(packed);
+            }
+            else
+            {
+                counters.Hit(e, "EsaSuffixTreeFactory.CreateEsa(PackedDnaText)");
+                packedTree = EsaSuffixTreeFactory.CreateEsa(packed);
+            }
+            _subjects.Add(new FuzzSubject("memory-packed-text", new CountingTree(packedTree, counters, e), false, Stopwatch.GetTimestamp() - t));
         }
     }
 
