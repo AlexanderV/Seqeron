@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "SequenceAssembler.QualityTrimReads",
   "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1634",
-  "description": "Trim low-quality read ends with the BWA/cutadapt running-sum algorithm (cutadapt quality_trim_index), with optional separate 5'/3' cutoffs and Phred+33/Phred+64 decoding, dropping reads shorter than minLength after trimming.",
+  "description": "Trim low-quality read ends with the BWA/cutadapt running-sum algorithm (cutadapt quality_trim_index), with optional separate 5'/3' cutoffs and Phred+33/Phred+64 decoding (auto-detected when phredOffset is omitted), cutadapt --nextseq-trim and --poly-a, trimmed qualities returned, dropping reads shorter than minLength after trimming.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -34,14 +34,27 @@
       },
       "phredOffset": {
         "type": "integer",
-        "description": "ASCII offset of the quality encoding: 33 (Sanger/Illumina 1.8+) or 64 (Illumina 1.3-1.7), as cutadapt --quality-base.",
-        "default": 33
+        "description": "ASCII offset of the quality encoding: 33 (Sanger/Illumina 1.8+) or 64 (Illumina 1.3-1.7), as cutadapt --quality-base. Omitted = auto-detected with the IO canonical QualityScoreAnalyzer.DetectEncoding (ASCII 64-74-only input is ambiguous: rejected in Strict mode, pass the offset)."
       },
       "bwaMinLength": {
         "type": "integer",
         "description": "BWA BWA_MIN_RDLEN floor of the 3' scan: 0 (default) = none (cutadapt), 35 = BWA bwa_trim_read (never trims below min(35, length) bases).",
         "default": 0,
         "minimum": 0
+      },
+      "nextSeqCutoff": {
+        "type": "integer",
+        "description": "cutadapt --nextseq-trim: NextSeq two-colour 3' trim, G bases count as quality cutoff-1; applied before the quality trim. Default: off."
+      },
+      "polyA": {
+        "type": "boolean",
+        "description": "cutadapt --poly-a: trim a poly-A tail (>= 3 bases, error rate <= 0.2).",
+        "default": false
+      },
+      "polyTHead": {
+        "type": "boolean",
+        "description": "Trim a poly-T head (poly_a_trim_index revcomp; read-2 variant of --poly-a).",
+        "default": false
       }
     },
     "required": [
@@ -54,10 +67,20 @@
       "trimmed": {
         "type": "array",
         "description": "Surviving trimmed sequences, in input order."
+      },
+      "qualities": {
+        "type": "array",
+        "description": "Surviving reads' quality strings, cut identically to trimmed."
+      },
+      "phredOffset": {
+        "type": "integer",
+        "description": "The offset used (explicit or detected)."
       }
     },
     "required": [
-      "trimmed"
+      "trimmed",
+      "qualities",
+      "phredOffset"
     ]
   },
   "errors": [
@@ -85,12 +108,17 @@
           }
         ],
         "minQuality": 20,
-        "minLength": 5
+        "minLength": 5,
+        "phredOffset": 33
       },
       "output": {
         "trimmed": [
           "ACGTACGTAC"
-        ]
+        ],
+        "qualities": [
+          "IIIIIIIIII"
+        ],
+        "phredOffset": 33
       }
     },
     {
@@ -106,7 +134,9 @@
         "minLength": 5
       },
       "output": {
-        "trimmed": []
+        "trimmed": [],
+        "qualities": [],
+        "phredOffset": 33
       }
     },
     {
@@ -125,7 +155,11 @@
       "output": {
         "trimmed": [
           "ACGT"
-        ]
+        ],
+        "qualities": [
+          "jhZ["
+        ],
+        "phredOffset": 64
       }
     }
   ]

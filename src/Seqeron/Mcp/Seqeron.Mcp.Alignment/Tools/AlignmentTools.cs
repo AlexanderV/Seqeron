@@ -621,15 +621,18 @@ public class AlignmentTools
     }
 
     [McpServerTool(Name = "quality_trim_reads", Title = "Reads — Quality Trim (BWA/cutadapt running sum)", ReadOnly = true)]
-    [Description("Trims low-quality read ends with the BWA/cutadapt running-sum algorithm (cutadapt quality_trim_index): subtract the cutoff from each Phred score and cut each end at the minimum partial sum, so a few good bases among bad ones are tolerated. Default: only the 3' end is trimmed with minQuality (a single cutadapt -q C = -q 0,C; BWA aln -q C); the 5' end is trimmed only when cutoffFront is given (cutadapt -q 5',3'; pass cutoffFront = minQuality for -q C,C). Reads shorter than minLength after trimming are dropped (cutadapt -m). bwaMinLength = 35 reproduces BWA's BWA_MIN_RDLEN floor (the first 35 bases are never examined, so a read keeps at least min(35, length) bases at its 3' end); default 0 = cutadapt's unrestricted scan.")]
+    [Description("Trims low-quality read ends with the BWA/cutadapt running-sum algorithm (cutadapt quality_trim_index): subtract the cutoff from each Phred score and cut each end at the minimum partial sum, so a few good bases among bad ones are tolerated. Default: only the 3' end is trimmed with minQuality (a single cutadapt -q C = -q 0,C; BWA aln -q C); the 5' end is trimmed only when cutoffFront is given (cutadapt -q 5',3'; pass cutoffFront = minQuality for -q C,C). Reads shorter than minLength after trimming are dropped (cutadapt -m). bwaMinLength = 35 reproduces BWA's BWA_MIN_RDLEN floor (the first 35 bases are never examined, so a read keeps at least min(35, length) bases at its 3' end); default 0 = cutadapt's unrestricted scan. nextSeqCutoff = cutadapt --nextseq-trim (NextSeq two-colour: G bases count as quality cutoff-1, applied before the quality trim); polyA = cutadapt --poly-a (poly-A tail, applied after); polyTHead = the poly-T head variant (cutadapt applies it to read 2 of a pair). The trimmed qualities are returned alongside the sequences (same cut). phredOffset omitted = auto-detected with the Seqeron IO canonical QualityScoreAnalyzer.DetectEncoding over all reads (Cock et al. 2010: a character below ASCII 64 proves Phred+33; ambiguous data default to Phred+33; cutadapt itself has no detection and requires --quality-base); the offset used is returned.")]
     public static TrimmedReadsResult QualityTrimReads(
         [Description("Reads, each with sequence and a quality string of the same length (Phred+phredOffset ASCII).")] QualityReadInput[] reads,
         [Description("Quality cutoff subtracted from each Phred score at the 3' end (values < 1 disable trimming); the 5' end uses cutoffFront.")] int minQuality = 20,
         [Description("Minimum length after trimming for a read to be kept.")] int minLength = 50,
         [Description("Optional 5' cutoff (cutadapt -q 5',3'); default 0 = 5' end untrimmed (< 1 leaves the 5' end untrimmed).")] int? cutoffFront = null,
         [Description("Optional 3' cutoff overriding minQuality for the 3' end (< 1 leaves the 3' end untrimmed).")] int? cutoffBack = null,
-        [Description("ASCII offset of the quality encoding: 33 (Sanger/Illumina 1.8+, default) or 64 (Illumina 1.3-1.7), as cutadapt --quality-base.")] int phredOffset = 33,
-        [Description("BWA BWA_MIN_RDLEN floor of the 3' scan: 0 (default) = none (cutadapt), 35 = BWA bwa_trim_read (never trims below min(35, length) bases).")] int bwaMinLength = 0)
+        [Description("ASCII offset of the quality encoding (33 Sanger/Illumina 1.8+, 64 Illumina 1.3-1.7; cutadapt --quality-base). Omitted = auto-detected from the qualities (see the tool description).")] int? phredOffset = null,
+        [Description("BWA BWA_MIN_RDLEN floor of the 3' scan: 0 (default) = none (cutadapt), 35 = BWA bwa_trim_read (never trims below min(35, length) bases).")] int bwaMinLength = 0,
+        [Description("Optional cutadapt --nextseq-trim cutoff (NextSeq/NovaSeq two-colour 3' trim: G bases count as quality cutoff-1). Default: off.")] int? nextSeqCutoff = null,
+        [Description("cutadapt --poly-a: trim a poly-A tail (>= 3 bases, error rate <= 0.2). Default false.")] bool polyA = false,
+        [Description("Trim a poly-T head (cutadapt poly_a_trim_index revcomp=True, the read-2 variant of --poly-a). Default false.")] bool polyTHead = false)
     {
         var input = new List<(string sequence, string quality)>(reads?.Length ?? 0);
         if (reads != null)
@@ -648,14 +651,34 @@ public class AlignmentTools
             }
         }
 
+        // Encoding: explicit offset wins; otherwise the IO project's canonical detector (file-level, Cock et al. 2010).
+        int offset = phredOffset ?? (global::Seqeron.Genomics.IO.QualityScoreAnalyzer
+            .DetectEncoding(input.Select(r => r.quality)).Encoding
+            == global::Seqeron.Genomics.IO.QualityScoreAnalyzer.QualityEncoding.Phred64 ? 64 : 33);
+
         // Quality decoding/validation and trimming are the core's (Core QualitySequence + cutadapt port).
-        var trimmed = global::Seqeron.Genomics.Alignment.SequenceAssembler.QualityTrimReads(
-            input, cutoffFront ?? 0, cutoffBack ?? minQuality, minLength, phredOffset, bwaMinLength);
+        var trimmed = global::Seqeron.Genomics.Alignment.SequenceAssembler.TrimReads(
+            input,
+            new global::Seqeron.Genomics.Alignment.SequenceAssembler.ReadTrimOptions
+            {
+                CutoffFront = cutoffFront ?? 0,
+                CutoffBack = cutoffBack ?? minQuality,
+                MinLength = minLength,
+                PhredOffset = offset,
+                BwaMinLength = bwaMinLength,
+                NextSeqCutoff = nextSeqCutoff,
+                TrimPolyATail = polyA,
+                TrimPolyTHead = polyTHead,
+            });
 
         var arr = new string[trimmed.Count];
+        var quals = new string[trimmed.Count];
         for (int i = 0; i < trimmed.Count; i++)
-            arr[i] = trimmed[i];
-        return new TrimmedReadsResult(arr);
+        {
+            arr[i] = trimmed[i].Sequence;
+            quals[i] = trimmed[i].Quality;
+        }
+        return new TrimmedReadsResult(arr, quals, offset);
     }
 
     [McpServerTool(Name = "error_correct_reads", Title = "Reads — k-mer Spectrum Error Correction (Musket)", ReadOnly = true)]
