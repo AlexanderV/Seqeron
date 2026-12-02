@@ -70,6 +70,9 @@ public class StructureDamageCorpusTests
 
     // ------------------------------------------------------------------------------------------------ valid containers
 
+    [TestCase(4, 1, 1, false)]
+    [TestCase(4, 1, 1, true)]
+    [TestCase(5, 2, 1, false)]
     [TestCase(4, 1, 2, false)]
     [TestCase(4, 1, 2, true)]
     [TestCase(4, 2, 3, false)]
@@ -274,7 +277,7 @@ public class StructureDamageCorpusTests
         byte[] image = SesaTestFile.Image(c, psi: false);
         if (width == 5) image = Sesa5Encoder.Encode(image);
         OracleSection lcp = SesaOracle.FromBytes(image).Get(SesaFormat.KindLcp);
-        for (int k = 0; k < 4; k++) image[lcp.Offset + (4 * 1_234) + k] = 0xFF; // 0xFFFFFFFF: -1 as a 32-bit integer, 4,294,967,295 as an unsigned one
+        image[lcp.Offset + (4 * 1_234) + 3] = 0x80; // 0x80000000: int.MinValue as a 32-bit integer, 2,147,483,648 as an unsigned one (0xFFFFFFFF is the escape marker of the reader, which asks for an overflow pair)
         SesaTestFile.Reseal(image);
         Exception? e = Assert.Catch(() => OpenAtStructure(image, work, access));
         Assert.That(e, Is.InstanceOf<InvalidDataException>(), $"width {width} {access}: {e?.GetType().Name}: {e?.Message}");
@@ -424,6 +427,24 @@ public class StructureDamageCorpusTests
             string file = files.First(f => Path.GetFileName(f).StartsWith(kind, StringComparison.Ordinal) && new FileInfo(f).Length >= 2L * tuple);
             byte[] bytes = File.ReadAllBytes(file);
             Array.Copy(bytes, 0, bytes, tuple, tuple); // the second tuple is a copy of the first: one place is written twice and one is not written
+            File.WriteAllBytes(file, bytes);
+        });
+        Assert.That(e, Is.InstanceOf<InvalidDataException>().With.Message.Contains("written twice"));
+        AssertNothingLeft(work);
+    }
+
+    [TestCase(4)]
+    [TestCase(5)]
+    public void ATupleThatClaimsTheRankOfTheEmptySuffix_InTheFirstRankFile_IsRefused(int width)
+    {
+        using var dir = new TempDir();
+        string work = dir.Sub("work");
+        byte[] image = Image(StringFamilies.Random(500, 4, 19), width);
+        Exception? e = RunWithScratchDamage(image, work, "b3", files =>
+        {
+            string file = files.First(f => Path.GetFileName(f).StartsWith("rank-00000000", StringComparison.Ordinal));
+            byte[] bytes = File.ReadAllBytes(file);
+            BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(0, 4), 0); // the place 0 of the first chunk of ranks is the empty suffix, which has no tuple
             File.WriteAllBytes(file, bytes);
         });
         Assert.That(e, Is.InstanceOf<InvalidDataException>().With.Message.Contains("written twice"));

@@ -59,6 +59,21 @@ public class StructureGeneratedTests
     }
 
     [Test]
+    public void TheChildStage_ReportsThePeakOfItsStack_InFramesOf32Bytes([Values(4, 5)] int width)
+    {
+        // a^n is a chain of n nested intervals: the stack holds the root and the n intervals at its deepest, and nothing is spilled while the room suffices
+        var f = new PowerOfA(100);
+        using var dir = new TempDir();
+        using GeneratedText text = GeneratedText.Of(f);
+        var written = new ulong[StructurePass.BitmapWords(f.Length)];
+        SesaVerifierTuning.StackEntries = 1_000;
+        using var scratch = new StructurePass.ScratchDirectory(dir.Sub("work"));
+        long bytes = width == 4 ? StructureChildCheck.Run(GeneratedStructure.Width4(text), written, scratch) : StructureChildCheck.Run(GeneratedStructure.Width5(text), written, scratch);
+        Assert.That(bytes, Is.InRange(32L * 100, 32L * 102), "100 nested intervals and the root, 32 bytes each");
+        Assert.That(Directory.Exists(dir.Sub("work")), Is.False, "nothing was spilled: no directory was made");
+    }
+
+    [Test]
     public void TheNodeCountOfTheHeader_IsTheOneThePassRecomputes([ValueSource(nameof(Forms))] ClosedFormText f)
     {
         using var dir = new TempDir();

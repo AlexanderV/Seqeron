@@ -4,7 +4,7 @@ argument in s28_equivalent.py).
 usage: join_s28_results.py <listed.json> <result files, oldest pass first...> > results_s28_mutants.tsv"""
 import json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from s28_equivalent import EQUIVALENT
+from s28_equivalent import EQUIVALENT, SECOND_LINE
 args = sys.argv[1:]
 listed = json.load(open(args[0]))
 res = {}
@@ -20,6 +20,8 @@ for m in listed:
         j = 'killed'
     elif m['id'] in EQUIVALENT:
         j = 'equivalent (argued in s28_equivalent.py)'
+    elif m['id'] in SECOND_LINE:
+        j = 'second-line defence (argued in s28_equivalent.py)'
     else:
         j = 'UNJUDGED'
     print(f"{m['id']}\t{m['desc']}\t{v}\t{j}")

@@ -10,8 +10,9 @@ ROOT = sys.argv[1]
 OUT = sys.argv[2]
 S = 'src/SuffixTree/Algorithms/SuffixTree.Esa/'
 T = 'FullyQualifiedName~SuffixTree.Esa.Tests.'
-F_PASS = ('(' + T + 'External.StructureLinearPassTests|' + T + 'External.StructureDamageCorpusTests|' + T + 'External.StructureTuplesTests|' + T + 'Large.StructureGeneratedTests|' + T + 'Large.FullPassSelfTests|' + T + 'External.SesaVerifierTests|' + T + 'External.SesaWidth5StructureTests|'
-          + T + 'External.SesaReaderIsolationTests|' + T + 'External.SesaRmqValuesTests|' + T + 'Api.IndexLimitsTests)')
+F_PASS = ('(' + T + 'External.Structure|' + T + 'Large.StructureGeneratedTests|' + T + 'Large.FullPassSelfTests|' + T + 'External.SesaVerifierTests|' + T + 'External.SesaWidth5StructureTests|'
+          + T + 'External.SesaReaderIsolationTests|' + T + 'External.SesaRmqValuesTests|' + T + 'Api.IndexLimitsTests)'
+          '&FullyQualifiedName!~StructureBenchContainersTests')
 STAGE2 = ('(' + T + 'External.Sesa|' + T + 'External.Structure|' + T + 'Contract.|' + T + 'Navigation.|' + T + 'Facade.OpenIndexTests|' + T + 'Facade.FacadeInt32LimitTests|' + T + 'Views.|' + T + 'Api.|' + T + 'Large.Structure|' + T + 'Large.Sesa5|' + T + 'Large.SparseContainerTests|' + T + 'Tree.)'
           '&FullyQualifiedName!~Facade.FacadeDisposeRaceTests&FullyQualifiedName!~Exhaustive&FullyQualifiedName!~SesaReaderCostTests&FullyQualifiedName!~SesaResume')
 STAGE3 = '(' + T + 'Large.StructureShellLargeTests|' + T + 'Large.LargeRedTests|' + T + 'Large.FullPassShellLargeTests)'

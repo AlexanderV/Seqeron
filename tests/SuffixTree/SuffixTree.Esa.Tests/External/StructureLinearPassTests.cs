@@ -59,6 +59,9 @@ public class StructureLinearPassTests
         Assert.That(seen.Keys, Is.SupersetOf(new[] { "b1", "b2", "b3" }), "the three steps of the distributed pass");
         Assert.That(seen["b1"], Is.Zero, "nothing is scratch before the distribution");
         Assert.That(seen["b2"], Is.EqualTo((long)bytesPerSymbol * N), "the whole suffix array is in the scratch files when the first chunk is taken: one tuple per position");
+        // between the two distributions every chunk of the first is gone and the second is whole: one tuple per position again, less the 99 + 1 that are still in the write buffers of the first and the last chunk of ranks (the first has 999 tuples, the last one)
+        Assert.That(seen["b3"], Is.EqualTo((long)bytesPerSymbol * (N - 100)), "the chunks of the first distribution were removed as they were taken, those of the second are all written");
+        Assert.That(seen["end"], Is.Zero, "the chunks of the second distribution were removed as they were taken");
         Assert.That(report.ScratchPeakBytes, Is.InRange((long)bytesPerSymbol * N, (long)bytesPerSymbol * (N + 1)), "the peak of the scratch");
         Assert.That(Directory.Exists(work), Is.True, "the work directory was created for the pass");
         Assert.That(Directory.GetFileSystemEntries(work), Is.Empty, "the files and the subdirectory of the pass are removed");
@@ -168,10 +171,12 @@ public class StructureLinearPassTests
         using var dir = new TempDir();
         string path = Write(dir, Image(StringFamilies.Random(symbols, 4, 4), 4));
         SesaVerifierTuning.ChunkSymbols = chunk;
-        using SesaFile file = OpenAtStructure(path, dir.Sub("work"));
+        string work = dir.Sub("work");
+        using SesaFile file = OpenAtStructure(path, work);
         // the default buffer is 32 KB = 2,730 tuples of 12 bytes: a chunk of 2,729 tuples (or the rank chunk of the 2,730th) stays in memory, a chunk of 2,730 fills it and is written
         if (chunk <= 2_729) Assert.That(file.Report.ScratchPeakBytes, Is.Zero, $"{chunk} tuples never fill a buffer of 2,730");
         else Assert.That(file.Report.ScratchPeakBytes, Is.GreaterThan(0), $"a chunk of {chunk} tuples fills a buffer of 2,730 and is written out");
+        Assert.That(Directory.Exists(work), Is.EqualTo(chunk > 2_729), "the work directory is made when a file is written, and not before");
     }
 
     // ------------------------------------------------------------------------------------------------ the linearity
