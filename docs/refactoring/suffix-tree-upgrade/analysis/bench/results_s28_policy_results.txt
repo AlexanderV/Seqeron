@@ -1,0 +1,15 @@
+# the package-end policy at 06cfea6a (code head ccf305ad); one line per stage
+python tests of analysis/ci: Ran 51 tests in 0.756s OK 
+check_deep_workflow.py: all checks hold
+build Release:  0 Warning(s)  0 Error(s) 
+default: Passed!  - Failed:     0, Passed: 11124, Skipped:    39, Total: 11163, Duration: 18 m 2 s - SuffixTree.Esa.Tests.dll (net10.0)
+persistent: Passed!  - Failed:     0, Passed:   672, Skipped:     0, Total:   672, Duration: 16 s - SuffixTree.Persistent.Tests.dll (net10.0)
+emproto: Passed!  - Failed:     0, Passed:   533, Skipped:     3, Total:   536, Duration: 15 m 56 s - SuffixTree.EmProto.Tests.dll (net10.0)
+exhaustive: Passed!  - Failed:     0, Passed:    82, Skipped:     0, Total:    82, Duration: 15 m 13 s - SuffixTree.Esa.Tests.dll (net10.0)
+fuzz: Passed!  - Failed:     0, Passed:    39, Skipped:     0, Total:    39, Duration: 16 m 58 s - SuffixTree.Esa.Tests.dll (net10.0)
+checked: Passed!  - Failed:     0, Passed: 11143, Skipped:    20, Total: 11163, Duration: 19 m 17 s - SuffixTree.Esa.Tests.dll (net10.0)
+suffixtree_tests: Passed!  - Failed:     0, Passed:   494, Skipped:     0, Total:   494, Duration: 1 s - SuffixTree.Tests.dll (net10.0)
+mcp_core: Passed!  - Failed:     0, Passed:   137, Skipped:     0, Total:   137, Duration: 157 ms - SuffixTree.Mcp.Core.Tests.dll (net10.0)
+harness: full differential fuzz: master seed 20261202, 687.6 s, 232551 cases, 0 failure(s)
+large: 434 passed, 0 failed, 0 not executed; 434 ran in 16 min 35 s (the span of the run, from the trx).
+apps: Bench and EmProto build with 0 warnings, 0 errors

@@ -1,0 +1,28 @@
+16:23:25 chain start head 06cfea6a stages python workflow build default persistent emproto exhaustive fuzz harness large checked
+16:23:25 S python
+16:23:26 python rc=0
+16:23:26 S workflow
+16:23:26 workflow rc=0
+16:23:26 S build
+16:24:28 build rc=0
+16:24:28 S default
+16:42:35 default rc=0
+16:42:35 skips default rc=0
+16:42:35 S persistent
+16:43:00 persistent rc=0
+16:43:00 S emproto
+16:59:15 emproto rc=0
+16:59:15 S exhaustive
+17:14:30 exhaustive rc=0
+17:14:30 S fuzz
+17:31:30 fuzz rc=0
+17:31:30 S harness
+17:43:00 harness seed 20261202 rc=0
+17:43:00 S large
+17:59:36 large rc=0
+17:59:36 large summary rc=0
+17:59:36 S checked
+18:00:37 build checked rc=0
+18:20:00 checked rc=0
+18:20:01 skips checked rc=0
+18:20:01 ALLDONE

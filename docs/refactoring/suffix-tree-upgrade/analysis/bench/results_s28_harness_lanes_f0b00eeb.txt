@@ -1,0 +1,8 @@
+# the first run of the harness of this package, at the head f0b00eeb (before the stack of the child check was made for the text, item 4 of the hand-off): 62,886 cases, the corruption lane 58,067 (S2.7: 93,104 and 87,540)
+full differential fuzz: master seed 20261202, 691.2 s, 62886 cases, 0 failure(s)
+lane tiny: budget 144 s, ran 144.0 s, 3594 cases (112911 code units), 1310 skipped, 0 failure(s); first fibonacci:f99cc353b084e6e9:50:4:3476, last abab-noise:e25ead549b68a272:35:3:4
+lane small: budget 144 s, ran 144.0 s, 1074 cases (616142 code units), 454 skipped, 0 failure(s); first splice:18df050db1789054:82:1000:0, last runs:f787411ebf6002ba:101:255:8
+lane large: budget 96 s, ran 105.0 s, 87 cases (2124983 code units), 38 skipped, 0 failure(s); first permutation:6d77c78112c1e976:2438:2438:0, last fibonacci:6305b6eb44584f48:52280:2:3836
+lane xl: budget 36 s, ran 116.3 s, 7 cases (1473504 code units), 2 skipped, 0 failure(s); first skewed:b42886587037105c:204319:2:0, last periodic-noise:93a68659f46ba5b7:126676:3:8
+lane corruption: budget 108 s, ran 108.2 s, 58067 cases (12990176 code units), 22592 skipped, 0 failure(s); first uniform:7d804e666a05ec0e:18:257:0/SealedLeafDepth, last permutation:d3a727de2bb8a412:231:231:0/SealedLeafDepth
+lane concurrency: budget 72 s, ran 73.6 s, 57 cases (17147 code units), 0 skipped, 0 failure(s); first abab-noise:370bb8df0087722a:32:64:27, last runs:1cfc74907c3b51f3:660:2:64; 2460 repetitions of 4 threads

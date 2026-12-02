@@ -1,0 +1,7 @@
+# S2.8: where the RssAnon of the Structure level above the bitmap comes from (one run each; `sesa handoff open --level structure --work <dir>` of the dna_100m container, head ccf305ad; open_rssanon_peak_mb)
+# the RssAnon of the head at 10^7 / 10^8 / 5 x 10^8: 68.7 / 105 - 110 / 273 MB (results_s28_structure_dna_*.tsv); S1: 44 / 53 / 108 MB
+default                          open_structure_s=19.84  open_rssanon_peak_mb=109.5  ok
+DOTNET_gcConcurrent=0            open_structure_s=21.34  open_rssanon_peak_mb=109.6  ok
+DOTNET_GCgen0size=0x400000       open_structure_s=16.31  open_rssanon_peak_mb=81.7   ok
+DOTNET_GCHeapHardLimit=0x9000000 (no output: the run did not complete)
+# a gen0 budget of 4 MB takes 28 MB off the peak at 10^8: the part of the slope above the bitmap (0.125 bytes a symbol) is garbage of the objects made per chunk, not live data

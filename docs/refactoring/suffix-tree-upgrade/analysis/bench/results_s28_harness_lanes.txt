@@ -1,0 +1,7 @@
+full differential fuzz: master seed 20261202, 687.6 s, 232551 cases, 0 failure(s)
+lane tiny: budget 144 s, ran 144.1 s, 7242 cases (229498 code units), 2609 skipped, 0 failure(s); first fibonacci:f99cc353b084e6e9:50:4:3476, last permutation:b55ed2a93ecb496a:56:56:0
+lane small: budget 144 s, ran 144.3 s, 1368 cases (781452 code units), 592 skipped, 0 failure(s); first splice:18df050db1789054:82:1000:0, last fibonacci:a74a4c93852a74ea:387:8:1169
+lane large: budget 96 s, ran 110.6 s, 91 cases (2305441 code units), 39 skipped, 0 failure(s); first permutation:6d77c78112c1e976:2438:2438:0, last fibonacci:e4d9b4200d9f2d0a:95217:2:2008
+lane xl: budget 36 s, ran 108.6 s, 7 cases (1473504 code units), 2 skipped, 0 failure(s); first skewed:b42886587037105c:204319:2:0, last periodic-noise:93a68659f46ba5b7:126676:3:8
+lane corruption: budget 108 s, ran 108.0 s, 223752 cases (49649358 code units), 86408 skipped, 0 failure(s); first uniform:7d804e666a05ec0e:18:257:0/SealedLeafDepth, last runs:27c386777d189bf2:33:27:3/Truncation
+lane concurrency: budget 72 s, ran 72.0 s, 91 cases (26792 code units), 0 skipped, 0 failure(s); first abab-noise:370bb8df0087722a:32:64:27, last splice:36c8c06246e71f0b:741:4:0; 3900 repetitions of 4 threads
