@@ -10,8 +10,7 @@ internal static class Cli
         SuffixTree.Esa.Bench - SA + LCP build measurements of the ESA backend (work package 1a.8)
 
           build   --input <file> [--name <label>] [--verify <sa_vectors.tsv>] [--sa-kernel reference|pointer]
-          build   --input <file> [--name <label>] [--verify <sa_vectors.tsv>] [--lcp-kernel reference|pointer|direct] [--text byte|packed|packed2]
-                  --text packed2 (S2.9 part 2, the experiment): the same with the kernels of Packed2.cs (2-bit reader of constant width, the typed text of SA-IS in nibbles)
+          build   --input <file> [--name <label>] [--verify <sa_vectors.tsv>] [--lcp-kernel reference|pointer|direct] [--text byte|packed]
                   --text packed (work package S2.9): the text is packed (PackedDnaText, 2 or 3 bits per symbol, made from the file without a string) before the first timer, and SA-IS and the LCP kernel read the packed bytes; build_pack_s is its own row
                   one cold build in a fresh process: build_prepare_s / build_sais_s / build_sa_s / build_lcp_s / build_total_s, peak RSS
                   (VmHWM), GC allocation and collections, index bytes of SA + LCP + text, SHA-256 of SA and LCP (vector_match with --verify)
@@ -207,7 +206,7 @@ internal sealed class Options
 
     internal int MinLength { get; private init; } = 30;
 
-    /// <summary>The form of the text that the build reads: <c>byte</c> (the string, remapped to one byte per symbol: the S1 row), <c>packed</c> (work package S2.9) or <c>packed2</c> (its experiment, part 2).</summary>
+    /// <summary>The form of the text that the build reads: <c>byte</c> (the string, remapped to one byte per symbol: the S1 row) or <c>packed</c> (work package S2.9).</summary>
     internal string TextForm { get; private init; } = "byte";
 
     internal static Options Parse(string[] args)
@@ -227,7 +226,7 @@ internal sealed class Options
             string value = i + 1 < args.Length ? args[i + 1] : throw new ArgumentException($"option {args[i]} needs a value");
             switch (args[i])
             {
-                case "--text": textForm = value is "byte" or "packed" or "packed2" ? value : throw new ArgumentException("--text is byte, packed or packed2"); break;
+                case "--text": textForm = value is "byte" or "packed" ? value : throw new ArgumentException("--text is byte or packed"); break;
                 case "--input": input = value; break;
                 case "--name": name = value; break;
                 case "--verify": verify = value; break;

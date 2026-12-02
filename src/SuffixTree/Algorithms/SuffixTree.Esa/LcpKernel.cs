@@ -60,13 +60,7 @@ internal static unsafe partial class LcpKernel
         fixed (int* pSa = sa)
         {
             var saBuf = new Buf<int>(pSa, n + 1, "sa");
-            var data = new Buf<byte>(text.Data, (int)text.TotalBytes, "packed text");
-            if (PackedKernels.TwoBit && text.Bits == 2)
-            {
-                var two = new Packed2LcpText(data);
-                return direct ? BuildDirect(two, n, saBuf, arena, trace) : Build(two, n, saBuf, arena, trace);
-            }
-            var packed = new PackedLcpText(data, n, text.Bits);
+            var packed = new PackedLcpText(new Buf<byte>(text.Data, (int)text.TotalBytes, "packed text"), n, text.Bits);
             return direct ? BuildDirect(packed, n, saBuf, arena, trace) : Build(packed, n, saBuf, arena, trace);
         }
     }
