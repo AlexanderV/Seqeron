@@ -3,7 +3,7 @@
 ## Test Unit
 - **ID**: MIRNA-TARGET-001
 - **Area**: MiRNA
-- **Canonical methods**: `FindTargetSites(mRna, miRna, minScore)`, scoring via `CalculateTargetScore` (internal); `ScoreTargetSiteContextPlusPlus(mRna, miRna, site, ContextPlusPlusInputs)` (opt-in TargetScan context++, Agarwal 2015 — miRNA+3'UTR-derivable features incl. 3P_score/Min_dist/Len_3UTR/Off6m/SA, plus caller-supplied SPS/TA/Len_ORF/ORF8m and PCT via a caller-supplied alignment+tree); `ComputeBranchLengthScore(tree, speciesWithSite)` and `PctFromBranchLength(bls, sigmoidParams)` (Friedman 2009 PCT, opt-in); `ComputeTa3Utr(miRna, threePrimeUtrs)` / `CountSeedSites3Utr(miRna, threePrimeUtrs)` (TA_3UTR = log10 of non-overlapping 8mer+7mer-m8+7mer-A1 site count across a 3'UTR set — Garcia 2011, opt-in)
+- **Canonical methods**: `FindTargetSites(mRna, miRna, minScore)`, `Score` = TargetScan 5.0 context score (`ScoreTargetSiteGrimson`, F37); `ScoreTargetSiteContextPlusPlus(mRna, miRna, site, ContextPlusPlusInputs)` (opt-in TargetScan context++, Agarwal 2015 — miRNA+3'UTR-derivable features incl. 3P_score/Min_dist/Len_3UTR/Off6m/SA, with TA/SPS bundled (TargetScan 7.0 table), Len_ORF/ORF8m from `OrfSequence`, and PCT from a multi-species alignment via `ScoreTargetScanConservation`, bundled b0..b3 + trees; caller values override); `ComputeBranchLengthScore(tree, speciesWithSite)` and `PctFromBranchLength(bls, sigmoidParams)` (b0..b3 bundled via `TryGetTargetScanPctParameters`) (Friedman 2009 PCT, opt-in); `ComputeTa3Utr(miRna, threePrimeUtrs)` / `CountSeedSites3Utr(miRna, threePrimeUtrs)` (TA_3UTR = log10 of non-overlapping 8mer+7mer-m8+7mer-A1 site count across a 3'UTR set — Garcia 2011, opt-in)
 - **Supporting**: `AlignMiRnaToTarget`, `CreateTargetSite` (internal)
 
 ## Canonical Test File
@@ -285,9 +285,9 @@ All site type definitions and classification logic verified against:
 - **TargetScan 8.0**: Centered sites removed; offset 6mer (positions 3-8) included as marginal type
 - **Agarwal (2015)**: 6mer and offset 6mer have minimal but detectable efficacy
 
-### Documented Simplifications (not deviations)
+### Resolved former simplifications
 
-These are intentional engineering simplifications that do not deviate from the biological definitions in external sources:
+All rows below were once documented engineering simplifications; every one is now resolved (status in the Simplification column):
 
 | # | Area | Simplification | External Source Reference | Impact |
 |---|------|---------------|--------------------------|--------|

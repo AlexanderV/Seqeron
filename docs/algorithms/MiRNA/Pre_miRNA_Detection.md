@@ -74,8 +74,8 @@ $$
 $$
 
 Because genuine pre-miRNAs fold to a markedly more stable structure than random sequences [6], this
-path detects natural miRBase precursors (e.g. hsa-mir-21, hsa-let-7a-1) that the consecutive-pairing
-heuristic rejects. $\Delta G^\circ$ is taken from the engine's `CalculateMinimumFreeEnergy`
+path detects natural miRBase precursors (e.g. hsa-mir-21, hsa-let-7a-1) that the opt-in consecutive-pairing
+screen (`useConsecutiveScreen: true`) rejects. $\Delta G^\circ$ is taken from the engine's `CalculateMinimumFreeEnergy`
 verbatim; MFEI uses $|\Delta G^\circ|$ so the published "MFEI > 0.85" threshold applies to the
 folder's negative $\Delta G^\circ$.
 
@@ -328,7 +328,7 @@ var mfe = MiRnaAnalyzer.AssessHairpinByMfe(sequence);
 // mfe.FreeEnergy == RnaSecondaryStructure.CalculateMinimumFreeEnergy(sequence) == -48.48
 // mfe.StemBasePairs == 27, mfe.TerminalLoopSize == 3, mfe.Mfei ≈ 1.9392 (≥ 0.85)
 
-// hsa-mir-21 (MI0000077): heuristic returns no candidates, but the MFE fold detects it:
+// hsa-mir-21 (MI0000077): the opt-in consecutive screen returns no candidates, but the MFE fold (the default) detects it:
 var detected = MiRnaAnalyzer.AssessHairpinByMfe(
     "UGUCGGGUAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGAUGGGCUGUCUGACA");
 // detected.FreeEnergy == -35.13, detected.StemBasePairs == 32, detected.Mfei ≈ 1.0037
