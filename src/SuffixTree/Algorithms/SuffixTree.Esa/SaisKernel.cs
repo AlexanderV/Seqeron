@@ -86,6 +86,37 @@ internal static unsafe class SaisKernel
         Sais<UShortPtrText, TProbe>(new UShortPtrText(text, n), n, sigma, sa, arena, probe, trace, 0);
     }
 
+    /// <summary>
+    /// The kernel on a packed text (work package S2.9): <paramref name="data"/> is the payload of <paramref name="n"/> dense symbols of <paramref name="bits"/> bits over <c>[0, sigma)</c> (the layout of the TEXT section of a container, with its padding); <paramref name="sa"/>
+    /// must have n + 1 entries (any content: all are written). The text of level 0 is read twice and in order (counting, classification), after which the passes work on the typed bytes (<see cref="PackedBytes"/>; a packed text has at most eight letters): the packed text is not read again.
+    /// </summary>
+    internal static void BuildPacked<TProbe>(Buf<byte> data, int n, int bits, int sigma, Buf<int> sa, NativeArena arena, TProbe probe, SaisTrace? trace = null)
+        where TProbe : struct, ISaisProbe
+    {
+        Prepare(n, sigma, arena);
+        Sais<PackedPtrText, TProbe>(new PackedPtrText(data, n, bits), n, sigma, sa, arena, probe, trace, 0);
+    }
+
+    /// <summary>Builds the suffix array (n + 1 layout) of a packed text with its own workspace.</summary>
+    internal static int[] Build(PackedStorage text, SaisTrace? trace = null)
+    {
+        using var arena = new NativeArena();
+        return Build(text, arena, trace);
+    }
+
+    /// <summary>Builds the suffix array of a packed text with the workspace taken from <paramref name="arena"/>.</summary>
+    internal static int[] Build(PackedStorage text, NativeArena arena, SaisTrace? trace = null)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(arena);
+        EsaLimits.EnsureTextLength(text.Length);
+        int n = (int)text.Length;
+        int[] sa = GC.AllocateUninitializedArray<int>(n + 1);
+        fixed (int* pSa = sa)
+            BuildPacked(new Buf<byte>(text.Data, (int)text.TotalBytes, "packed text"), n, text.Bits, text.Letters.Length, new Buf<int>(pSa, n + 1, "sa"), arena, default(NoProbe), trace);
+        return sa;
+    }
+
     private static void Prepare(int n, int sigma, NativeArena arena)
     {
         ArgumentNullException.ThrowIfNull(arena);
@@ -112,7 +143,7 @@ internal static unsafe class SaisKernel
         if (TProbe.Enabled) probe.Counts(level, counts.AsSpan(sigma));
 
         tick = SaisTrace.Begin(trace);
-        if (typeof(TText) == typeof(BytePtrText) && sigma < PackedBytes.Limit)
+        if (UsesPackedBytes<TText>(sigma))
         {
             Buf<byte> packed = arena.Allocate<byte>(n + 1, zero: false, "packed");
             int m = ClassifyTypes(t, n, new PackedSink(packed));
@@ -128,6 +159,11 @@ internal static unsafe class SaisKernel
         }
         arena.ReleaseTo(mark);
     }
+
+    /// <summary>True when the level keeps symbol and type in one byte: a byte text or a packed text over fewer than <see cref="PackedBytes.Limit"/> symbols.</summary>
+    internal static bool UsesPackedBytes<TText>(int sigma)
+        where TText : struct, IPtrText
+        => (typeof(TText) == typeof(BytePtrText) || typeof(TText) == typeof(PackedPtrText)) && sigma < PackedBytes.Limit;
 
     /// <summary>One level after classification: stage 1 sorts the LMS substrings, names them and solves the reduced problem, stage 2 induces the final order.</summary>
     private static void Level<TTyped, TProbe>(TTyped tt, int n, int sigma, int m, Buf<int> counts, Buf<int> sa, NativeArena arena, TProbe probe, SaisTrace? trace, int level)
