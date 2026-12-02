@@ -45,6 +45,20 @@ public class StructureGeneratedTests
     }
 
     [Test]
+    public void TheSuffixArrayStage_LeavesEveryBitOfTheBitmapSet_TheEmptySuffixIncluded_AndNoBitBeyondTheText([ValueSource(nameof(Forms))] ClosedFormText f)
+    {
+        using GeneratedText text = GeneratedText.Of(f);
+        StructureInput<PosGen<W5>> input = GeneratedStructure.Width5(text);
+        var bits = new ulong[StructurePass.BitmapWords(f.Length)];
+        long scans = 0;
+        StructurePass.CheckSuffixArray(input, bits, ref scans);
+        long rows = f.Length + 1;
+        Assert.That(scans, Is.EqualTo(1));
+        for (long i = 0; i < bits.Length * 64L; i++)
+            Assert.That((bits[i >> 6] & StructureTuples.Bit(i)) != 0, Is.EqualTo(i < rows), $"bit {i} of the bitmap of a text of {f.Length} symbols (positions 0..n - 1 and the empty suffix n are set, nothing above)");
+    }
+
+    [Test]
     public void TheNodeCountOfTheHeader_IsTheOneThePassRecomputes([ValueSource(nameof(Forms))] ClosedFormText f)
     {
         using var dir = new TempDir();

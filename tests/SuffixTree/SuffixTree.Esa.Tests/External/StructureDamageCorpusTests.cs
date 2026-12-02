@@ -213,6 +213,74 @@ public class StructureDamageCorpusTests
 
     // ------------------------------------------------------------------------------------------------ the LCP array, the child table, PSI
 
+    [TestCase(4)]
+    [TestCase(5)]
+    public void AnLcpEntry_JustLongerThanTheShorterSuffix_IsRefusedWhereItIsRead_AtEveryRank(int width)
+    {
+        using var dir = new TempDir();
+        string work = dir.Sub("work");
+        SesaVerifierTuning.ChunkSymbols = 64;
+        string text = StringFamilies.Random(300, 3, 17);
+        LcpChildCase c = LcpChildCase.Of(text);
+        int[] sa = c.Sa;
+        byte[] image = Image(text, width);
+        OracleSection section = SesaOracle.FromBytes(image).Get(SesaFormat.KindLcp);
+        int refused = 0;
+        for (int rank = 2; rank <= 300; rank++)
+        {
+            int shorter = 300 - Math.Max(sa[rank - 1], sa[rank]);
+            if (sa[rank - 1] == 300 || shorter + 1 > 254) continue; // rank 1 follows the empty suffix; a value above 254 is an escape of the base array
+            byte[] copy = (byte[])image.Clone();
+            copy[section.Offset + rank] = (byte)(shorter + 1); // longer than the shorter suffix, not longer than the longer one: a bound by the longer suffix would pass it
+            SesaTestFile.Reseal(copy);
+            AssertRefused(copy, work, $"width {width}: LCP[{rank}] = {shorter + 1}, the shorter suffix has {shorter}", "longer than the shorter of the two suffixes");
+            refused++;
+        }
+        Assert.That(refused, Is.GreaterThan(150));
+        AssertNothingLeft(work);
+    }
+
+    [TestCase(4)]
+    [TestCase(5)]
+    public void ATextSymbolEqualToSigma_IsRefusedByTheTextStage_NotByAnIndexOutOfRange(int width)
+    {
+        using var dir = new TempDir();
+        string work = dir.Sub("work");
+        string text = StringFamilies.Random(200, 3, 18); // three letters in two bits: the code 3 is the first that is not a symbol
+        byte[] image = Image(text, width);
+        OracleSection section = SesaOracle.FromBytes(image).Get(SesaFormat.KindText);
+        foreach (int position in new[] { 0, 1, 2, 3, 17, 100, 199 })
+        {
+            byte[] copy = (byte[])image.Clone();
+            int bit = 2 * position;
+            copy[section.Offset + (bit / 8)] |= (byte)(3 << (6 - (bit % 8)));
+            SesaTestFile.Reseal(copy);
+            AssertRefused(copy, work, $"width {width}: the symbol at {position} is 3 = SIGMA", "which is not below SIGMA = 3");
+        }
+        AssertNothingLeft(work);
+    }
+
+    [TestCase(4, EsaAccessMode.Trusted)]
+    [TestCase(4, EsaAccessMode.Checked)]
+    [TestCase(5, EsaAccessMode.Trusted)]
+    [TestCase(5, EsaAccessMode.Checked)]
+    public void AnLcpValueOfThirtyTwoBitsThatIsNegativeAsAnInteger_IsRefused_AsDamage_NotAsAnArgumentError(int width, EsaAccessMode access)
+    {
+        using var dir = new TempDir();
+        string work = dir.Sub("work");
+        string text = new string('a', 200_000); // a^n has an LCP value of 65,535 and more at most ranks: the base array has 32-bit entries
+        LcpChildCase c = LcpChildCase.Of(text);
+        Assert.That(c.Lcp.Kind, Is.EqualTo(LcpKind.U32));
+        byte[] image = SesaTestFile.Image(c, psi: false);
+        if (width == 5) image = Sesa5Encoder.Encode(image);
+        OracleSection lcp = SesaOracle.FromBytes(image).Get(SesaFormat.KindLcp);
+        for (int k = 0; k < 4; k++) image[lcp.Offset + (4 * 1_234) + k] = 0xFF; // 0xFFFFFFFF: -1 as a 32-bit integer, 4,294,967,295 as an unsigned one
+        SesaTestFile.Reseal(image);
+        Exception? e = Assert.Catch(() => OpenAtStructure(image, work, access));
+        Assert.That(e, Is.InstanceOf<InvalidDataException>(), $"width {width} {access}: {e?.GetType().Name}: {e?.Message}");
+        AssertNothingLeft(work);
+    }
+
     [TestCase(4, false, false)]
     [TestCase(4, false, true)]
     [TestCase(4, true, false)]

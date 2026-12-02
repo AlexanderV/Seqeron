@@ -43,7 +43,7 @@ internal static class StructureLcpStage
         // the write buffer of a chunk holds the tuning's bytes, and never more than the chunk can receive plus one tuple: a chunk whose tuples all fit never fills it, stays in memory and has no file (a text of a few thousand symbols touches no disk)
         int bufferBytes = checked((int)Math.Min(SesaVerifierTuning.TupleBufferBytes, (chunk + 1) * tupleBytes));
         bool needsFiles = Math.Min(chunk, n) >= Math.Max(1, bufferBytes / tupleBytes);
-        int readEntries = Math.Max(1, ReadBufferBytes / tupleBytes);
+        int readEntries = checked((int)Math.Max(1, Math.Min(ReadBufferBytes / tupleBytes, chunk))); // a chunk holds at most chunk tuples: a read buffer of a text of a few thousand symbols is a few kilobytes
         if (input.HasPsi && input.Psi.Get(0) != 0) throw new InvalidDataException($"PSI[0] is {input.Psi.Get(0)}: the empty suffix has no successor and the entry must be 0: the file is damaged");
 
         using var arena = new BudgetedArena(new ArenaBudget(long.MaxValue));
