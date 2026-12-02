@@ -302,7 +302,7 @@ class TheList(Base):
         self.assertEqual(len([r for r in ignore if r.in_builds == "default"]), 19, "the 19 that need the checked accessor")
         self.assertEqual(len([r for r in ignore if r.in_builds == "host"]), 9, "the tests that mount a tmpfs")
         self.assertEqual(len([r for r in rows if r.kind == "explicit"]), 4)
-        self.assertEqual(len([r for r in rows if r.kind == "explicit-class"]), 44, "40 at the end of S2.2, plus the fixture GeneratedViewLargeTests of S2.3, plus WideEngineSparseLargeTests and WideEngineLargeTests and CorruptionCorpusS24Tests of S2.4, plus NavigationSparseLargeTests and NavigationGeneratedLargeTests and CorruptionCorpusS25Tests of S2.5, plus OpenIndexLargeTests of S2.6, plus Width5HeaderLargeTests and ReferenceContainerHashTests of S2.7; the width-5 fixtures of the conformance suites (S2.1: eight, S2.6: two more, ten of them) are in the default set since S2.7, so their rows are gone")
+        self.assertEqual(len([r for r in rows if r.kind == "explicit-class"]), 50, "40 at the end of S2.2, plus the fixture GeneratedViewLargeTests of S2.3, plus WideEngineSparseLargeTests and WideEngineLargeTests and CorruptionCorpusS24Tests of S2.4, plus NavigationSparseLargeTests and NavigationGeneratedLargeTests and CorruptionCorpusS25Tests of S2.5, plus OpenIndexLargeTests of S2.6, plus Width5HeaderLargeTests and ReferenceContainerHashTests of S2.7, plus the six of S2.8 (StructureShellLargeTests, FullPassShellLargeTests, StructureStagesLargeTests, FullPassAuditStagesLargeTests, StructureScratchLargeTests, StructureBenchContainersTests); the width-5 fixtures of the conformance suites (S2.1: eight, S2.6: two more, ten of them) are in the default set since S2.7, so their rows are gone")
 
 
 class TheTrx(Base):

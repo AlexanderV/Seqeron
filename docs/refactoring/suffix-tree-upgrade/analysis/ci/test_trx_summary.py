@@ -85,15 +85,25 @@ class Summary(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("no usable test result file", out)
 
-    def test_the_committed_expected_list_names_the_two_red_tests(self):
+    def test_the_committed_expected_list_is_empty_since_s2_8(self):
         # nine at the end of S2.2; S2.3 turned Width4_TheViewsOfAnOpenedContainerExist_NoNullAtAnySize green and removed its row; S2.4 turned Width4_TheStatisticsOfTheHeaderAreNotNarrowedToInt and
         # Width4_TheDescentOverTheContainerAnswersContains_AtTheEndsOfTheText green and removed their rows; S2.7 turned the four Width5_* tests of the header, the sections, the int surface and the descent green and removed
-        # their four rows (S2.8 removes the last two: the Structure level of both widths)
+        # their four rows; S2.8 turned the last two green (the Structure level of both widths) and removed their rows: the list has none, and the job `large` of the workflow has no continue-on-error
         expected = trx_summary.read_expected(os.path.join(HERE, "large_expected_red.txt"))
-        self.assertEqual(len(expected), 2)
-        self.assertEqual(sorted(set(expected.values())), ["S2.8"])
-        self.assertTrue(all(k.startswith(LARGE + ".") for k in expected))
-        self.assertTrue(all("Structure" in k for k in expected), "the two that are left are the Structure-level tests")
+        self.assertEqual(expected, {})
+
+    def test_an_empty_expected_list_makes_every_red_test_unexpected_and_a_green_run_clean(self):
+        path = os.path.join(self.dir.name, "empty.txt")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("# a header and no row\n")
+        green = self.trx([(LARGE, "A", "Passed", "")])
+        code, out = self.run_cli("--expected-red", path, green)
+        self.assertEqual(code, 0)
+        self.assertIn("UNEXPECTED failures (0):** none", out)
+        red = self.trx([(LARGE, "A", "Failed", "boom")])
+        code, out = self.run_cli("--expected-red", path, red)
+        self.assertIn("UNEXPECTED failures (1)", out)
+        self.assertIn("boom", out)
 
 
 if __name__ == "__main__":
