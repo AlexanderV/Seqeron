@@ -22,7 +22,7 @@ internal sealed partial class EsaIndex
     private readonly NavSections? _viewNavigation;
 
     /// <summary>
-    /// The child-table layout that <see cref="Build"/> uses by default for a text of <paramref name="n"/> symbols (decided by prototype P3, Log of PROGRESS-S1.md): the tagged
+    /// The child-table layout that <see cref="Build(string, ChildLayoutKind?)"/> uses by default for a text of <paramref name="n"/> symbols (decided by prototype P3, Log of PROGRESS-S1.md): the tagged
     /// single array while its 30 value bits suffice (it is the fastest: no LCP comparison on a read), else the LCP-disambiguated single array (the same 4 bytes per rank, text up to
     /// <see cref="Array.MaxLength"/>).
     /// </summary>
@@ -99,7 +99,7 @@ internal sealed partial class EsaIndex
     /// <exception cref="InvalidDataException">The RMQ entry of the container does not describe the pyramid of its LCP array.</exception>
     internal NavSections NavigationSections() => _file?.NavigationSections() ?? _viewNavigation ?? NavSections.None;
 
-    /// <summary>The indexed text (the string given to <see cref="Build"/>); an index that reads a container has no string.</summary>
+    /// <summary>The indexed text (the string given to <see cref="Build(string, ChildLayoutKind?)"/>); an index that reads a container has no string.</summary>
     /// <exception cref="NotSupportedException">The index reads a container: use <see cref="TextView"/>.</exception>
     internal string Text => _text ?? throw new NotSupportedException("an index that reads a container has no managed text: use TextView");
 
@@ -146,6 +146,12 @@ internal sealed partial class EsaIndex
         CompactLcp lcp = LcpKernel.Build(LcpKernelKind.Direct, prepared, sa);
         return FromArrays(text, prepared, sa, lcp, layout ?? DefaultLayoutFor(text.Length));
     }
+
+    /// <summary>STUB: the guard of the in-memory build for a packed text of <paramref name="length"/> symbols.</summary>
+    internal static void CheckPackedLength(long length) => throw new NotImplementedException();
+
+    /// <summary>The in-memory index of a packed text (STUB of the first commit of S2.9).</summary>
+    internal static EsaIndex Build(PackedDnaText text, ChildLayoutKind? layout = null) => throw new NotImplementedException();
 
     /// <summary>
     /// The index of already built arrays (<paramref name="sa"/> and <paramref name="lcp"/> of <paramref name="prepared"/>): runs the child-table scan only. The arrays are shared, not

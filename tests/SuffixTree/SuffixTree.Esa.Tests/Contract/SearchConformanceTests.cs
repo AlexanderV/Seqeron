@@ -27,6 +27,7 @@ public static class SearchEngines
         new SearchEngineFactory("ukkonen-adapter", text => new UkkonenIndexAdapter(text), Oracle: true),
         new SearchEngineFactory("esa-facade", text => EsaSuffixTree.Build(text, null)),
         new SearchEngineFactory("esa-facade-packed", text => EsaSuffixTree.Build(text, ChildLayoutKind.Packed)),
+        new SearchEngineFactory("esa-packed-text", Packed.PackedTrees.Of, Packed.PackedEngines.Fits),
         new SearchEngineFactory("esa-file", text => SesaTestFile.FileTree(text), SesaTestFile.IsByteText),
         new SearchEngineFactory("esa-file-trusted", text => SesaTestFile.FileTree(text, psi: false, access: EsaAccessMode.Trusted, level: EsaValidationLevel.Structure), SesaTestFile.IsByteText),
         new SearchEngineFactory("esa-open-index", text => SesaTestFile.FileTree(text, longEntry: true), SesaTestFile.IsByteText),

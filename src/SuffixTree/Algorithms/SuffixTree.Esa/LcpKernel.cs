@@ -90,6 +90,14 @@ internal static unsafe partial class LcpKernel
         return result;
     }
 
+    /// <summary>STUB of the first commit of S2.9: the three-pass kernel over a packed text.</summary>
+    internal static CompactLcp Build(PackedLcpText text, int n, Buf<int> sa, NativeArena arena, LcpTrace? trace = null)
+        => throw new NotImplementedException();
+
+    /// <summary>STUB of the first commit of S2.9: passes 1 and 2 over a packed text.</summary>
+    internal static Buf<int> ComputePlcp(PackedLcpText text, int n, Buf<int> sa, NativeArena arena, out long escapes8, out long escapes16, LcpTrace? trace = null)
+        => throw new NotImplementedException();
+
     /// <summary>
     /// Passes 1 and 2: the permuted LCP array (length n) in a zeroed arena block, and the numbers of values at or above 255 and 65,535 (counted in the loop).
     /// </summary>

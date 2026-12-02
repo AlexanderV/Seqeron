@@ -86,6 +86,11 @@ internal static unsafe class SaisKernel
         Sais<UShortPtrText, TProbe>(new UShortPtrText(text, n), n, sigma, sa, arena, probe, trace, 0);
     }
 
+    /// <summary>STUB of the first commit of S2.9: the kernel on a packed text over <c>[0, sigma)</c>.</summary>
+    internal static void BuildPacked<TProbe>(Buf<byte> data, int n, int bits, int sigma, Buf<int> sa, NativeArena arena, TProbe probe, SaisTrace? trace = null)
+        where TProbe : struct, ISaisProbe
+        => throw new NotImplementedException();
+
     private static void Prepare(int n, int sigma, NativeArena arena)
     {
         ArgumentNullException.ThrowIfNull(arena);

@@ -16,6 +16,16 @@ public static class EsaSuffixTreeFactory
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
     public static ISuffixTree Create(string text) => CreateEsa(text);
 
+    /// <summary>Creates the tree of a packed text (STUB of the first commit of S2.9).</summary>
+    /// <param name="text">The packed text.</param>
+    /// <returns>The tree.</returns>
+    public static ISuffixTree Create(PackedDnaText text) => CreateEsa(text);
+
+    /// <summary>Creates the tree of a packed text and returns the concrete type (STUB of the first commit of S2.9).</summary>
+    /// <param name="text">The packed text.</param>
+    /// <returns>The tree.</returns>
+    public static EsaSuffixTree CreateEsa(PackedDnaText text) => throw new NotImplementedException();
+
     /// <summary>Creates the tree of a text source.</summary>
     /// <param name="text">The text source; a <see cref="StringTextSource"/> is used without a copy, any other source is read once.</param>
     /// <returns>The tree, as <see cref="ISuffixTree"/> (it is <see cref="IDisposable"/>).</returns>

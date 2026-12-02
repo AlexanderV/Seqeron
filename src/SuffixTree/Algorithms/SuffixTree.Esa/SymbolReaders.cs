@@ -66,3 +66,13 @@ internal readonly ref struct IndexSymbols<TIdx>(ReadOnlySpan<TIdx> data) : ISymb
 
     public int this[int index] => int.CreateChecked(_data[index]);
 }
+
+/// <summary>STUB of the first commit of S2.9: the symbols of a packed text over a span.</summary>
+internal readonly ref struct PackedTextSymbols : ISymbolReader
+{
+    internal PackedTextSymbols(ReadOnlySpan<byte> payload, int length, int bits) => throw new NotImplementedException();
+
+    public int Length => throw new NotImplementedException();
+
+    public int this[int index] => throw new NotImplementedException();
+}

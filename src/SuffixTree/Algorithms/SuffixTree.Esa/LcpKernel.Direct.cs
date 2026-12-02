@@ -118,6 +118,10 @@ internal static unsafe partial class LcpKernel
         return direct ?? Build(text, n, sa, arena, trace);
     }
 
+    /// <summary>STUB of the first commit of S2.9: the direct kernel over a packed text.</summary>
+    internal static CompactLcp BuildDirect(PackedLcpText text, int n, Buf<int> sa, NativeArena arena, LcpTrace? trace = null, DirectReport? report = null)
+        => throw new NotImplementedException();
+
     /// <summary>The direct algorithm; null when it gave up (see the type remarks), in which case nothing but arena memory was used (and it has been released again).</summary>
     internal static CompactLcp? TryDirect<TSym>(Buf<TSym> text, int n, Buf<int> sa, NativeArena arena, LcpTrace? trace = null, DirectReport? report = null)
         where TSym : unmanaged, IEquatable<TSym>
