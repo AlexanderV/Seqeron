@@ -82,11 +82,12 @@ public class NarrowingLintTests
         ["EsaText.cs|(uint)alphabet.Length"] = "the alphabet has at most 65,536 letters: its length as an unsigned number for the symbol test",
         ["EsaText.cs|(int)Math.Min(destination.Length, text.Length - start)"] = "a copy into a span: the minimum is at most destination.Length, an int",
         ["EsaSuffixTree.cs|(int)nodeCount"] = "the node count of the 32-bit ISuffixTree surface: after the line above that refuses a count above int.MaxValue by name (the 64-bit member is the contract's)",
+        ["External/Sesa/StructureTuples.cs|(int)(index & 63)"] = "StructureTuples.Bit: the shift count of the bit of an index in a bitmap of 64-bit words, masked to 0..63",
         ["PosReaders.cs|(uint)_values[index]"] = "PosInt: the entry of an int[] (a position or a rank, never negative) read as an unsigned number: a widening, not a narrowing",
     };
 
     /// <summary>The number of entries that the log of the package says (the list does not grow without a reason in the log).</summary>
-    private const int AllowListSize = 72;
+    private const int AllowListSize = 73;
 
     private static List<NarrowingLint.Cast> Scan()
     {

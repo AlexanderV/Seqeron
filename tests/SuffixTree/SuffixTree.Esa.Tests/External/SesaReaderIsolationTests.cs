@@ -263,16 +263,15 @@ public class SesaReaderIsolationTests
         }
     }
 
-    [TestCase(int.MaxValue - 3L, false)]
-    [TestCase(int.MaxValue - 2L, false)]
-    [TestCase(int.MaxValue - 1L, true)]
-    [TestCase((long)int.MaxValue, true)]
-    [TestCase(uint.MaxValue - 3L, true)]
-    public void TheStructureLevel_IsNotSupported_ForATextThatTheThirtyTwoBitPassCannotIndex(long symbols, bool refused)
+    [TestCase(int.MaxValue - 3L)]
+    [TestCase(int.MaxValue - 2L)]
+    [TestCase(int.MaxValue - 1L)]
+    [TestCase((long)int.MaxValue)]
+    [TestCase(uint.MaxValue - 3L)]
+    public void TheStructureLevel_HasNoLimitOfTheThirtyTwoBitPass_ForATextThatThatPassCouldNotIndex(long symbols)
     {
-        // a container of 2^31 symbols needs 20 GB of files: the rule is tested on its own, the pass calls it before it touches a payload
-        if (refused) Assert.That(() => SesaVerifier.RequireSupportedLength(symbols), Throws.TypeOf<NotSupportedException>().With.Message.Contains("64-bit"));
-        else Assert.That(() => SesaVerifier.RequireSupportedLength(symbols), Throws.Nothing);
+        // S2.8: the pass is 64-bit; a container of 2^31 symbols needs 20 GB of files, so the rule is tested on its own (the pass takes the bitmap of the text before it touches a payload)
+        Assert.That(StructurePass.BitmapWords(symbols), Is.EqualTo((symbols + 64) >> 6));
     }
 
     // ---------------------------------------------------------------- the section checksums

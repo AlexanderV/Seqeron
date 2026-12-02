@@ -53,7 +53,8 @@ public class IndexLimitsTests
 
             Assert.That(IndexLimits.MaxStructureLevel, Is.EqualTo(68_719_476_736L));
             Assert.That(IndexLimits.MaxStructureLevel, Is.EqualTo(1L << 36), "S2.8: the permutation bitmap of the linear pass is one managed array of 2^30 words (8 GiB); the 32-bit pass of S1 stopped at int.MaxValue - 2");
-            Assert.That(Value(IndexLimits.MaxStructureLevel + 64) >> 6, Is.LessThanOrEqualTo(Array.MaxLength / 2L), "the bitmap is far inside what an array holds");
+            Assert.That(Value(IndexLimits.MaxStructureLevel + 64) >> 6, Is.EqualTo((1L << 30) + 1), "2^30 + 1 words of 8 bytes: half of what an array can hold");
+            Assert.That(Value(IndexLimits.MaxStructureLevel + 64) >> 6, Is.LessThan(Array.MaxLength / 2L + 64), "the bitmap is far inside what an array holds");
 
             Assert.That(IndexLimits.PackHeapLimit, Is.EqualTo(268_435_456L));
             Assert.That(IndexLimits.PackHeapLimit, Is.EqualTo(1L << 28));
@@ -176,15 +177,20 @@ public class IndexLimitsTests
     }
 
     [Test]
-    public void TheStructureLevel_RefusesAboveMaxStructureLevel_QuotingTheTable_AndAcceptsTheLimitItself()
+    public void TheStructureLevel_RefusesAboveMaxStructureLevel_QuotingTheTable_AndAcceptsTheLimitItself_WithoutAllocatingTheBitmap()
     {
-        Assert.DoesNotThrow(() => SesaVerifier.RequireSupportedLength(IndexLimits.MaxStructureLevel));
-        Assert.DoesNotThrow(() => SesaVerifier.RequireSupportedLength(0));
-        foreach (long n in new[] { IndexLimits.MaxStructureLevel + 1, IndexLimits.MaxStructureLevel + 2, 1L << 32, IndexLimits.MaxContainer4 })
+        Assert.That(StructurePass.BitmapWords(IndexLimits.MaxStructureLevel), Is.EqualTo((1 << 30) + 1), "2^36 + 1 bits");
+        Assert.That(StructurePass.BitmapWords(IndexLimits.MaxStructureLevel - 63), Is.EqualTo(1 << 30), "the last text that fills whole words: (n + 1) bits are 2^30 words");
+        Assert.That(StructurePass.BitmapWords(0), Is.EqualTo(1));
+        Assert.That(StructurePass.BitmapWords(63), Is.EqualTo(1));
+        Assert.That(StructurePass.BitmapWords(64), Is.EqualTo(2));
+        foreach (long n in new[] { IndexLimits.MaxStructureLevel + 1, IndexLimits.MaxStructureLevel + 64, IndexLimits.MaxContainer5, long.MaxValue })
         {
-            NotSupportedException e = Assert.Throws<NotSupportedException>(() => SesaVerifier.RequireSupportedLength(n))!;
+            NotSupportedException e = Assert.Throws<NotSupportedException>(() => StructurePass.BitmapWords(n))!;
             Assert.That(e.Message, Does.Contain($"{n} symbols").And.Contain(Quote("MaxStructureLevel")), $"n = {n}");
         }
+        foreach (long n in new[] { int.MaxValue - 2L, int.MaxValue - 1L, int.MaxValue, 1L << 32, IndexLimits.MaxContainer4 })
+            Assert.That(StructurePass.BitmapWords(n), Is.EqualTo((n + 64) >> 6), $"n = {n}: the 32-bit pass of S1 refused these");
     }
 
     [Test]

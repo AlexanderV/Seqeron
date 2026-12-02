@@ -70,11 +70,7 @@ public static class IndexLimits
     /// </summary>
     public const long MaxFacadeText = 2_147_483_590;
 
-    /// <summary>
-    /// 2,147,483,645 symbols (<c>int.MaxValue - 2</c>): the longest text of the <see cref="EsaValidationLevel.Structure"/> level while its pass is the 32-bit one (its arrays and its bitmap are indexed by <see cref="int"/>); the linear 64-bit pass
-    /// of work package S2.8 removes the limit. Refused with <see cref="NotSupportedException"/>.
-    /// </summary>
-    public const long MaxStructureLevel = 2_147_483_645;
+
 
     /// <summary>
     /// 268,435,456 symbols (2^28): the longest container whose inverse suffix array the heap holds (4 bytes per symbol, 1 GB). <c>RankOf</c> and <c>ExtendLeft</c> of a longer container, and the suffix link of a longer container that has no
@@ -87,6 +83,13 @@ public static class IndexLimits
     /// <see cref="InvalidDataException"/>; the builder refuses a longer input with <see cref="NotSupportedException"/>).
     /// </summary>
     public const long MaxContainer4 = uint.MaxValue - 3L;
+
+    /// <summary>
+    /// 68,719,476,736 symbols (2^36): the longest text of the <see cref="EsaValidationLevel.Structure"/> level (the linear pass of work package S2.8, at 4-byte and 5-byte positions). The pass holds a permutation bitmap of n + 1 bits as one array (2^30 words, 8 GiB, a
+    /// quarter of what an array can hold), so that no index of the pass narrows; the scratch of such a text (12 - 14 bytes per symbol, <see cref="EsaOpenOptions.WorkDirectory"/>) is 0.8 TB and the memory, 8 GiB, is the limit that a machine meets before this
+    /// number. It replaces the limit of the 32-bit pass of S1 (2,147,483,645). Refused with <see cref="NotSupportedException"/>.
+    /// </summary>
+    public const long MaxStructureLevel = 1L << 36;
 
     /// <summary>
     /// 1,099,511,627,772 symbols (2^40 - 4): the longest text that a container with 5-byte positions (<c>POS_WIDTH</c> 5, container format 1.1) holds. The reader opens such a container (work package S2.7; a container of up to
@@ -103,8 +106,8 @@ public static class IndexLimits
         new(nameof(MaxUkkonenText), MaxUkkonenText, "the Ukkonen tree, the v6 persistent tree and `EsaSuffixTreeFactory.Create(ITextSource)` (the node count 2n + 1 is an `int`)", "`ArgumentException` at the factory"),
         new(nameof(MaxInMemoryText), MaxInMemoryText, "the in-memory ESA (its suffix array of n + 1 entries is one array: `Array.MaxLength - 1`)", "`NotSupportedException` at the builder"),
         new(nameof(MaxFacadeText), MaxFacadeText, "the 32-bit `ISuffixTree` surface over a container: `SuffixIndexFactory.Open`, `EsaSuffixTreeFactory.Open`", "`NotSupportedException` that names `OpenIndex`"),
-        new(nameof(MaxStructureLevel), MaxStructureLevel, "the `Structure` validation level (its pass is 32-bit until S2.8)", "`NotSupportedException` at `Open`"),
         new(nameof(MaxContainer4), MaxContainer4, "a container with 4-byte positions: what the builder writes and `SuffixIndexFactory.OpenIndex` opens", "`InvalidDataException` at the header reader; `NotSupportedException` at the builder"),
+        new(nameof(MaxStructureLevel), MaxStructureLevel, "the `Structure` validation level (the permutation bitmap of its linear pass is one array)", "`NotSupportedException` at `Open`"),
         new(nameof(MaxContainer5), MaxContainer5, "a container with 5-byte positions (format 1.1): what the reader opens (`SuffixIndexFactory.OpenIndex`); the builder does not write it", "`InvalidDataException` at the header reader (`TEXT_LEN` above the limit)"),
     ]);
 

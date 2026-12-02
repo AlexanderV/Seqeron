@@ -54,8 +54,13 @@ public class SesaVerifierTests
         using var dir = new TempDir();
         string path = SesaTestFile.Write(dir, new string('a', 400));
         SesaVerifierTuning.StackEntries = 8;
-        SesaVerifierTuning.SpillDirectory = dir.Sub("does-not-exist");
-        Assert.That(() => OpenAtStructure(path), Throws.InstanceOf<IOException>(), "a^400 has a chain of 400 intervals: with room for 8 the older ones go to the file, which cannot be created here");
+        string notADirectory = dir.File("a-file");
+        File.WriteAllText(notADirectory, "x");
+        SesaVerifierTuning.SpillDirectory = Path.Combine(notADirectory, "spill");
+        Assert.That(() => OpenAtStructure(path), Throws.InstanceOf<IOException>(), "the work directory cannot be made under a file: the pass fails before it reads a payload (S1 failed at the first spill of a^400, a chain of 400 intervals, with room for 8)");
+        SesaVerifierTuning.SpillDirectory = dir.Sub("spill-made-on-demand");
+        Assert.That(() => OpenAtStructure(path), Throws.Nothing, "a work directory that is missing is made, and the older frames of the chain go to a file in it");
+        Assert.That(Directory.GetFileSystemEntries(SesaVerifierTuning.SpillDirectory!), Is.Empty, "and nothing is left in it");
         SesaVerifierTuning.StackEntries = 1000;
         Assert.That(() => OpenAtStructure(path), Throws.Nothing, "with room for all of them nothing is spilled");
     }
@@ -71,7 +76,8 @@ public class SesaVerifierTests
         using EsaSuffixTree tree = SesaTestFile.Open(path, EsaValidationLevel.Structure);
         SesaOpenReport r = tree.File!.Report;
         Assert.That(r.BitmapBytes, Is.EqualTo((5_000 + 1 + 63) / 64 * 8));
-        Assert.That(r.BufferBytes, Is.InRange(8 * 100, (8 * 100) + (16 * 64) + (1 << 17)), "two int arrays of the chunk, the frames of the stack, a text block");
+        // the slots of a chunk (12 bytes a tuple), its bitmap, the read buffer, the write buffers of the 50 + 51 chunks (at most 100 tuples each), the frames of the stack (32 bytes), a text block
+        Assert.That(r.BufferBytes, Is.InRange((12 * 100) + (32 * 64), (12 * 100) + (1 << 20) + (101 * 100 * 12) + (32 * 64) + (1 << 17)));
     }
 
     [Test]

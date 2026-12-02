@@ -154,6 +154,8 @@ internal static partial class NarrowingLint
         // the navigation side (S2.5): the navigator and its handles, the pack, the pyramid, the views that they read
         "EsaNavigator.cs", "EsaNavigationPack.cs", "EsaNode.cs", "LcpPyramid.cs", "SaView.cs", "CompactLcp.cs", "ChildLayouts.cs", "EsaText.cs", "EsaSuffixTree.cs", "PosReaders.cs",
         "EsaNavigator64.cs", "EsaNavigatorWide.cs", "WideLcpPyramid.cs", "PosSource.cs", "External/Sesa/RmqWriter.cs",
+        // the structure pass (S2.8): every index, rank, count and length of it is 64-bit
+        "External/Sesa/StructurePass.cs", "External/Sesa/StructureLcpStage.cs", "External/Sesa/StructureChildCheck.cs", "External/Sesa/StructureTuples.cs", "External/Sesa/StructureInput.cs",
     ];
 
     // ------------------------------------------------------------------------------------ the 32-bit loop of MappedSearch

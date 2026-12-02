@@ -39,10 +39,14 @@ public class StructureLinearPassTests
 
     // ------------------------------------------------------------------------------------------------ the scratch
 
-    [TestCase(4, 12)]
-    [TestCase(5, 14)]
-    public void TheScratch_LivesInTheWorkDirectory_AtMostTheBytesPerSymbolOfTheWidth_AndTheDirectoryIsLeftAsItWas(int width, int bytesPerSymbol)
+    [TestCase(4, false, 12)]
+    [TestCase(5, false, 12)]
+    [TestCase(4, true, 14)]
+    [TestCase(5, true, 14)]
+    public void TheScratch_LivesInTheWorkDirectory_AtMostTheBytesPerSymbolOfTheTuple_AndTheDirectoryIsLeftAsItWas(int width, bool wide, int bytesPerSymbol)
     {
+        // the tuple follows the length of the text, not the width of the container: a text of up to 2^32 - 4 symbols takes 12 bytes at either width; 14 bytes belong to a longer text and are forced here
+        SesaVerifierTuning.WideTuple = wide;
         using var dir = new TempDir();
         string path = Write(dir, Image(Text, width));
         string work = dir.Sub("work"); // does not exist: the pass creates it
@@ -53,8 +57,8 @@ public class StructureLinearPassTests
         using (SesaFile file = OpenAtStructure(path, work)) report = file.Report;
         Assert.That(seen.Keys, Is.SupersetOf(new[] { "b1", "b2", "b3" }), "the three steps of the distributed pass");
         Assert.That(seen["b1"], Is.Zero, "nothing is scratch before the distribution");
-        Assert.That(seen["b2"], Is.InRange(8L * N, (long)bytesPerSymbol * (N + 1)), "the whole suffix array is in the scratch files when the first chunk is taken");
-        Assert.That(report.ScratchPeakBytes, Is.InRange(8L * N, (long)bytesPerSymbol * (N + 1)), "the peak of the scratch");
+        Assert.That(seen["b2"], Is.EqualTo((long)bytesPerSymbol * N), "the whole suffix array is in the scratch files when the first chunk is taken: one tuple per position");
+        Assert.That(report.ScratchPeakBytes, Is.InRange((long)bytesPerSymbol * N, (long)bytesPerSymbol * (N + 1)), "the peak of the scratch");
         Assert.That(Directory.Exists(work), Is.True, "the work directory was created for the pass");
         Assert.That(Directory.GetFileSystemEntries(work), Is.Empty, "the files and the subdirectory of the pass are removed");
     }

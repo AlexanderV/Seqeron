@@ -10,7 +10,7 @@
 [SuffixTree.Esa] F SuffixTree.Esa.IndexLimits.MaxFacadeText : System.Int64 = 2147483590 const
 [SuffixTree.Esa] F SuffixTree.Esa.IndexLimits.MaxInMemoryText : System.Int64 = 2147483590 const
 [SuffixTree.Esa] F SuffixTree.Esa.IndexLimits.MaxString : System.Int64 = 1073741791 const
-[SuffixTree.Esa] F SuffixTree.Esa.IndexLimits.MaxStructureLevel : System.Int64 = 2147483645 const
+[SuffixTree.Esa] F SuffixTree.Esa.IndexLimits.MaxStructureLevel : System.Int64 = 68719476736 const
 [SuffixTree.Esa] F SuffixTree.Esa.IndexLimits.MaxUkkonenText : System.Int64 = 1073741823 const
 [SuffixTree.Esa] F SuffixTree.Esa.IndexLimits.PackHeapLimit : System.Int64 = 268435456 const
 [SuffixTree.Esa] I SuffixTree.Esa.EsaSuffixTree : SuffixTree.Indexing.ISuffixIndexSearch

@@ -67,14 +67,6 @@ public class OpenIndexLargeTests : LargeFixtureBase
         Assert.That(again.IsEmpty, Is.False);
     }
 
-    [Test]
-    public void R10_TheStructureLevel_RefusesAboveItsLimit_QuotingTheTable()
-    {
-        string path = Shell(IndexLimits.MaxStructureLevel + 1);
-        NotSupportedException e = Assert.Throws<NotSupportedException>(() => SesaFile.Open(path, new EsaOpenOptions { Validation = EsaValidationLevel.Structure }).Dispose())!;
-        Assert.That(e.Message, Does.Contain($"MaxStructureLevel = {IndexLimits.MaxStructureLevel}"));
-    }
-
     // ------------------------------------------------------------------------------------------------ the long entry
 
     [TestCaseSource(nameof(Cases))]
