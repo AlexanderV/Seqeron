@@ -8,7 +8,7 @@ sources:
   - docs/algorithms/Annotation/Gene_Prediction.md
   - docs/Validation/reports/ANNOT-GENE-001.md
   - docs/Validation/review-2026-09/B11.md
-source_commit: 8b85d3b5496273e86f3be2eef7f720a6ce7a257b
+source_commit: 5dd6b8da6b3c634cc9f681d93e4f863fd39d63ed
 created: 2026-07-10
 updated: 2026-11-25
 graph:
@@ -38,6 +38,7 @@ graph:
 > **Updated 2026-11-25 (B11 F4–F6, F44).** Shine–Dalgarno search includes the GGAG sub-motif and reports one maximal SD hit per site (F4, F5); `PredictGenes` emits one gene per stop codon, longest-ORF start by default (F6).
 > Opt-in Prodigal V2.6.3 model (F44): `TrainRbsModel`, `RbsScoreMode.LogOdds` (28-bin motif/spacer log-odds trained on the input genome, ≥ 20000 nt) and `StartSelection.ProdigalScore` / `ProdigalDynamicProgramming` — 4314/4314 genes identical to Prodigal. Default score stays `motif length / 6`. ORFs now come from `Translator` (F41).
 > Prodigal translation tables 1-25 (`translationTable`, Prodigal `-g`; stops from `GeneticCode`, Prodigal's own start subset per table, table 24 stops at TGA as Prodigal does) and multi-record input (training on the `TTAATTAATTAA`-joined concatenation, per-record gene calls with record index) added by B11 F55 (R2-8): `-t` training files bit-identical and gene sets identical to `prodigal -g N` / multi-record FASTA (Evidence R2-8).
+> Non-Shine-Dalgarno genomes (B11 F54, R2-7): when Prodigal's `determine_sd_usage` gives `uses_sd` = 0 the motif-discovery trainer `train_starts_nonsd` is used (no more `NotSupportedException`); `RbsModel.MotifWeight` / `NoMotifWeight`; bit-identical to the binary on *B. fragilis* (4284/4284 genes). MCP `find_ribosome_binding_sites` gained `strand` = `forward`|`both` (F50); `predict_genes` exposes `translationTable` / `additionalRecords` (F55).
 
 
 **Prokaryotic gene prediction** here is ORF-based gene finding in the annotation layer:
