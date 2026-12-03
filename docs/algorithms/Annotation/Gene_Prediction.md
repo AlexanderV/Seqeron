@@ -145,7 +145,7 @@ Repository-specific behavior confirmed by source and tests:
 
 **Not implemented:**
 
-- Prodigal's non-SD motif trainer (`train_starts_nonsd`, genomes with `uses_sd` = 0), metagenomic mode, multi-record training and translation tables other than 11 (`NotSupportedException` / not offered).
+- Prodigal metagenomic mode, multi-record training and translation tables other than 11 (not offered). Genomes without Shine-Dalgarno usage (`uses_sd` = 0, e.g. *Bacteroides*) are supported: Prodigal's motif-discovery start trainer (`train_starts_nonsd`) runs automatically after its SD-usage decision (`RbsModel.UsesShineDalgarno` = false, `MotifWeight`, `NoMotifWeight`); on the B. fragilis chromosome (5.15 Mb) the model equals Prodigal's training file and 4284/4284 genes are identical.
 
 - Promoter `-10` / `-35` scoring integrated into gene prediction; **users should rely on:** [Promoter_Detection.md](Promoter_Detection.md) for the repository's separate promoter-motif helper.
 - Codon-bias, organism-specific training, or comparative gene-finding models; **users should rely on:** no current alternative in this repository.

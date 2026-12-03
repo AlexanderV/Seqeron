@@ -16,6 +16,10 @@ public class GenomeAnnotator_ProdigalStart_Tests
     private static readonly Lazy<string> Genome = new(() => Resource("ecoli_U00096.2_1-150000.txt").Trim());
     private static readonly Lazy<RbsModel> Model = new(() => GenomeAnnotator.TrainRbsModel(Genome.Value));
 
+    private static readonly Lazy<string> BGenome = new(() => Resource("bfragilis_CP069563.1_1-150000.txt").Trim());
+    private static readonly Lazy<RbsModel> BModel = new(() => GenomeAnnotator.TrainRbsModel(BGenome.Value));
+    private static readonly Lazy<string> SalmonellaGenome = new(() => Resource("salmonella_AL513382.1_1-150000.txt").Trim());
+
     private static string Resource(string file)
     {
         string name = "Seqeron.Genomics.Tests.TestData.Prodigal." + file;
@@ -63,6 +67,228 @@ public class GenomeAnnotator_ProdigalStart_Tests
     [Test]
     public void TrainRbsModel_ShortSequence_Throws() =>
         Assert.Throws<ArgumentException>(() => GenomeAnnotator.TrainRbsModel(new string('A', 19999)));
+
+    #endregion
+
+    #region Non-Shine-Dalgarno genome (Prodigal train_starts_nonsd) = Prodigal V2.6.3 on Bacteroides fragilis
+
+    private static List<(int begin, int end, char strand)> BacteroidesOracleGenes() =>
+        OracleRows("bfragilis_slice_genes.tsv").Select(f => (int.Parse(f[0]), int.Parse(f[1]), f[2][0])).ToList();
+
+    [Test]
+    public void TrainRbsModel_NonSdGenome_WeightsEqualProdigalTrainingFile()
+    {
+        var rows = OracleRows("bfragilis_slice_model.tsv").ToList();
+        double V(string s) => double.Parse(s, CultureInfo.InvariantCulture);
+        var model = BModel.Value;
+
+        Assert.That(model.UsesShineDalgarno, Is.False, "uses_sd of the Prodigal training file is 0");
+        foreach (var r in rows.Where(r => r[0] == "rbs"))
+            Assert.That(model.BinWeights[int.Parse(r[1])], Is.EqualTo(V(r[2])).Within(1e-9), $"rbs_wt[{r[1]}]");
+        foreach (var r in rows.Where(r => r[0] == "type"))
+            Assert.That(model.StartTypeWeights[int.Parse(r[1])], Is.EqualTo(V(r[2])).Within(1e-9), $"type_wt[{r[1]}]");
+        Assert.That(model.NoMotifWeight, Is.EqualTo(V(rows.Single(r => r[0] == "nomot")[1])).Within(1e-9), "no_mot");
+
+        // every motif weight of the file; all motifs not listed are -4 in Prodigal's file
+        var listed = rows.Where(r => r[0] == "mot").ToDictionary(r => (r[1], int.Parse(r[2])), r => V(r[3]));
+        Assert.That(listed, Has.Count.EqualTo(26));
+        int compared = 0;
+        for (int len = 3; len <= 6; len++)
+            for (int spacer = 0; spacer < 4; spacer++)
+                for (int ndx = 0; ndx < 1 << (2 * len); ndx++)
+                {
+                    // Prodigal's motif index: base k in bits 2k..2k+1 with A=0, G=1, C=2, T=3
+                    string motif = string.Concat(Enumerable.Range(0, len).Select(k => "AGCT"[(ndx >> (2 * k)) & 3]));
+                    double expected = listed.TryGetValue((motif, spacer), out double w) ? w : -4.0;
+                    Assert.That(model.MotifWeight(motif, spacer), Is.EqualTo(expected).Within(1e-9), $"mot_wt {motif}/{spacer}");
+                    compared++;
+                }
+        Assert.That(compared, Is.EqualTo(4 * (64 + 256 + 1024 + 4096)));
+    }
+
+    [Test]
+    public void PredictGenes_NonSdGenome_DynamicProgramming_GeneSetIdenticalToProdigal()
+    {
+        var expected = BacteroidesOracleGenes();
+        var genes = GenomeAnnotator.PredictGenes(BGenome.Value, 30, "g", StartSelection.ProdigalDynamicProgramming)
+            .Select(g => (begin: g.Start + 1, end: g.End, strand: g.Strand)).ToList();
+
+        Assert.That(expected, Has.Count.EqualTo(129));
+        Assert.That(genes, Is.EqualTo(expected), "no model given: trained on the genome, non-SD branch (no NotSupportedException)");
+        Assert.That(GenomeAnnotator.PredictGenes(BGenome.Value, 30, "g", StartSelection.ProdigalDynamicProgramming, BModel.Value)
+            .Select(g => (begin: g.Start + 1, end: g.End, strand: g.Strand)), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void PredictGenes_NonSdGenome_ProdigalScore_StartsAgreeWithProdigal_BetterThanLongestOrf()
+    {
+        var oracle = BacteroidesOracleGenes().ToDictionary(g => StopKey(g.begin, g.end, g.strand));
+        int Agree(StartSelection mode, out int shared)
+        {
+            var mine = GenomeAnnotator.PredictGenes(BGenome.Value, 30, "g", mode, BModel.Value)
+                .Select(g => (begin: g.Start + 1, end: g.End, strand: g.Strand))
+                .ToDictionary(g => StopKey(g.begin, g.end, g.strand));
+            var common = oracle.Keys.Where(mine.ContainsKey).ToList();
+            shared = common.Count;
+            return common.Count(k => mine[k] == oracle[k]);
+        }
+
+        int scoreAgree = Agree(StartSelection.ProdigalScore, out int shared);
+        int longestAgree = Agree(StartSelection.LongestOrf, out _);
+        Assert.That(shared, Is.EqualTo(126));
+        Assert.That(scoreAgree, Is.EqualTo(123), "Prodigal-score start selection: 123 of 126 stop-shared genes");
+        Assert.That(longestAgree, Is.EqualTo(99), "longest-ORF rule: 99 of 126");
+    }
+
+    [Test]
+    public void TrainRbsModel_FromGenes_NonSdGenome_TrainsMotifModel()
+    {
+        var genes = GenomeAnnotator.PredictGenes(BGenome.Value, 30, "g", StartSelection.ProdigalDynamicProgramming).ToList();
+        var model = GenomeAnnotator.TrainRbsModel(BGenome.Value, genes);
+
+        Assert.That(model.UsesShineDalgarno, Is.False);
+        Assert.That(model.NoMotifWeight, Is.InRange(-4.0, 4.0));
+        Assert.That(model.StartTypeWeights, Has.All.InRange(-4.0, 4.0));
+        Assert.That(model.StartTypeWeights[0], Is.GreaterThan(0.0), "ATG enriched among the real starts");
+        // the AAAAA-like upstream motif family is the one Prodigal's own trainer weights highest as well
+        Assert.That(model.MotifWeight("AAAAA", 0), Is.GreaterThan(0.0));
+    }
+
+    [Test]
+    public void RbsModel_ShineDalgarnoGenome_HasNoMotifModel()
+    {
+        Assert.That(Model.Value.UsesShineDalgarno, Is.True);
+        Assert.That(Model.Value.NoMotifWeight, Is.EqualTo(0.0));
+        Assert.That(Model.Value.MotifWeight("AGGAG", 0), Is.EqualTo(0.0));
+    }
+
+    [TestCase("AG", 0)]
+    [TestCase("AGGAGGA", 0)]
+    [TestCase("AGGAG", -1)]
+    [TestCase("AGGAG", 4)]
+    public void RbsModel_MotifWeight_RejectsInvalidArguments(string motif, int spacer) =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => _ = Model.Value.MotifWeight(motif, spacer));
+
+    [Test]
+    public void RbsModel_MotifWeight_NullMotif_Throws() =>
+        Assert.Throws<ArgumentNullException>(() => _ = Model.Value.MotifWeight(null!, 0));
+
+    #endregion
+
+    #region Shine-Dalgarno usage decision (Prodigal determine_sd_usage)
+
+    // rbs_wt[0] >= 0 -> no SD; else no SD when none of bins 13/15/16 reaches 1 and (rbs_wt[0] >= -0.5 or none of bins 22/24/27 reaches 2).
+    private static double[] Bins(double b0, double b13 = 0, double b15 = 0, double b16 = 0, double b22 = 0, double b24 = 0, double b27 = 0)
+    {
+        var w = new double[28];
+        w[0] = b0; w[13] = b13; w[15] = b15; w[16] = b16; w[22] = b22; w[24] = b24; w[27] = b27;
+        return w;
+    }
+
+    private static IEnumerable<TestCaseData> SdDecisionTable()
+    {
+        yield return new TestCaseData(Bins(0.0, b27: 3), false).SetName("bin0 = 0 -> no SD even with a strong bin");
+        yield return new TestCaseData(Bins(0.2, b16: 3), false).SetName("bin0 > 0 -> no SD");
+        yield return new TestCaseData(Bins(-0.1, b27: 3), false).SetName("bin0 >= -0.5 and no bin 13/15/16 >= 1 -> no SD even with bin 27 = 3");
+        yield return new TestCaseData(Bins(-0.6, b27: 3), true).SetName("bin0 < -0.5 and strong bin 27 -> SD");
+        yield return new TestCaseData(Bins(-2.0), false).SetName("nothing enriched -> no SD");
+        yield return new TestCaseData(Bins(-1.0, b13: 1.0), true).SetName("bin 13 = 1.0 reaches the threshold -> SD");
+        yield return new TestCaseData(Bins(-1.0, b13: 0.99), false).SetName("bin 13 just below 1 and no bin >= 2 -> no SD");
+        yield return new TestCaseData(Bins(-1.0, b15: 1.0), true).SetName("bin 15 = 1.0 -> SD");
+        yield return new TestCaseData(Bins(-1.0, b16: 1.0), true).SetName("bin 16 = 1.0 -> SD");
+        yield return new TestCaseData(Bins(-0.4, b22: 3), false).SetName("bin0 >= -0.5 and only bin 22 enriched -> no SD");
+        yield return new TestCaseData(Bins(-0.6, b22: 2.0), true).SetName("bin0 < -0.5 and bin 22 = 2.0 -> SD");
+        yield return new TestCaseData(Bins(-0.6, b24: 1.99), false).SetName("bin0 < -0.5 and bin 24 just below 2 -> no SD");
+        yield return new TestCaseData(Bins(-0.6, b27: 2.0), true).SetName("bin0 < -0.5 and bin 27 = 2.0 -> SD");
+    }
+
+    [TestCaseSource(nameof(SdDecisionTable))]
+    public void DetermineSdUsage_Table(double[] bins, bool expected) =>
+        Assert.That(ProdigalEngine.DetermineSdUsage(bins), Is.EqualTo(expected));
+
+    [Test]
+    public void TrainRbsModel_SdDecision_EcoliSalmonellaBacteroidesSlices()
+    {
+        // Prodigal V2.6.3 `-t` uses_sd of the same 150 kb slices: E. coli 1, S. enterica 1, B. fragilis 0
+        // (full genomes: E. coli K-12 1, S. enterica Typhi CT18 1, B. fragilis chromosome 0 — see the Evidence file).
+        var table = new (string name, RbsModel model, bool uses)[]
+        {
+            ("E. coli K-12 MG1655 1..150000", Model.Value, true),
+            ("S. enterica Typhi CT18 1..150000", GenomeAnnotator.TrainRbsModel(SalmonellaGenome.Value), true),
+            ("B. fragilis chromosome 1..150000", BModel.Value, false),
+        };
+        foreach (var (name, model, uses) in table)
+        {
+            Assert.That(model.UsesShineDalgarno, Is.EqualTo(uses), name);
+            Assert.That(ProdigalEngine.DetermineSdUsage(model.BinWeights), Is.EqualTo(uses), name + " (rule applied to the trained bins)");
+        }
+        Assert.That(GenomeAnnotator.TrainRbsModel(SalmonellaGenome.Value).BinWeights[22], Is.EqualTo(3.1423535589295093).Within(1e-9), "S. enterica rbs_wt[22] (Prodigal -t)");
+    }
+
+    #endregion
+
+    #region PredictGenes(..., model) explicit-model overload and the 20 000 nt guard
+
+    [Test]
+    public void PredictGenes_ExplicitFullModel_ShortGenome_NeedsNoTraining()
+    {
+        string window = Genome.Value[..5000];
+        foreach (var mode in new[] { StartSelection.ProdigalScore, StartSelection.ProdigalDynamicProgramming })
+        {
+            var genes = GenomeAnnotator.PredictGenes(window, 30, "g", mode, Model.Value).ToList();
+            Assert.That(genes, Is.Not.Empty, mode.ToString());
+            Assert.That(genes.All(g => g.Start >= 0 && g.End <= 5000 && g.Strand is '+' or '-'), Is.True, mode.ToString());
+        }
+    }
+
+    [Test]
+    public void PredictGenes_ShortGenomeWithoutModel_Throws_ForBothProdigalModes()
+    {
+        string window = Genome.Value[..19999];
+        foreach (var mode in new[] { StartSelection.ProdigalScore, StartSelection.ProdigalDynamicProgramming })
+            Assert.Throws<ArgumentException>(() => GenomeAnnotator.PredictGenes(window, 30, "g", mode).ToList(), mode.ToString());
+    }
+
+    [Test]
+    public void PredictGenes_GeneSetModel_ShortGenome_StillNeedsGenomeToTrainCodingModel()
+    {
+        // A model from TrainRbsModel(genome, genes) carries no dicodon coding model: the 20 000 nt guard applies.
+        var genes = GenomeAnnotator.PredictGenes(Genome.Value, 30, "g", StartSelection.ProdigalDynamicProgramming, Model.Value).ToList();
+        var geneSetModel = GenomeAnnotator.TrainRbsModel(Genome.Value, genes);
+        string window = Genome.Value[..19999];
+
+        Assert.Throws<ArgumentException>(() =>
+            GenomeAnnotator.PredictGenes(window, 30, "g", StartSelection.ProdigalDynamicProgramming, geneSetModel).ToList());
+    }
+
+    [Test]
+    public void PredictGenes_Exactly20000Nt_TrainsAndPredicts()
+    {
+        string window = Genome.Value[..20000];
+        Assert.DoesNotThrow(() => GenomeAnnotator.TrainRbsModel(window));
+        Assert.That(GenomeAnnotator.PredictGenes(window, 30, "g", StartSelection.ProdigalDynamicProgramming).ToList(), Is.Not.Empty);
+        Assert.That(GenomeAnnotator.PredictGenes(window, 30, "g", StartSelection.ProdigalScore).ToList(), Is.Not.Empty);
+    }
+
+    [Test]
+    public void PredictGenes_ExplicitModelTrainedOnSameGenome_EqualsImplicitTraining()
+    {
+        var implicitGenes = GenomeAnnotator.PredictGenes(Genome.Value, 30, "g", StartSelection.ProdigalDynamicProgramming).ToList();
+        var explicitGenes = GenomeAnnotator.PredictGenes(Genome.Value, 30, "g", StartSelection.ProdigalDynamicProgramming, Model.Value).ToList();
+        Assert.That(explicitGenes.Select(g => (g.Start, g.End, g.Strand)), Is.EqualTo(implicitGenes.Select(g => (g.Start, g.End, g.Strand))));
+    }
+
+    [Test]
+    public void PredictGenes_ExplicitModelOfAnotherGenome_UsesThatModelsWeights()
+    {
+        // E. coli (SD) model applied to the non-SD Bacteroides slice: still runs, and differs from the genome's own non-SD model.
+        var foreign = GenomeAnnotator.PredictGenes(BGenome.Value, 30, "g", StartSelection.ProdigalDynamicProgramming, Model.Value)
+            .Select(g => (g.Start, g.End, g.Strand)).ToList();
+        var own = GenomeAnnotator.PredictGenes(BGenome.Value, 30, "g", StartSelection.ProdigalDynamicProgramming, BModel.Value)
+            .Select(g => (g.Start, g.End, g.Strand)).ToList();
+        Assert.That(foreign, Is.Not.Empty);
+        Assert.That(foreign, Is.Not.EqualTo(own));
+    }
 
     #endregion
 

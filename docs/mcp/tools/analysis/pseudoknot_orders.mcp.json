@@ -33,9 +33,11 @@
     "properties": {
       "orders": { "type": "array", "items": { "type": "integer" } },
       "orderDotBracket": { "type": "string" },
-      "dotBracket": { "type": "string" }
+      "dotBracket": { "type": "string" },
+      "minimumLayers": { "type": "integer", "description": "Exact minimum number of nested layers (chromatic number of the crossing graph)" },
+      "minimumLayerAssignment": { "type": "array", "items": { "type": "integer" } }
     },
-    "required": ["orders", "orderDotBracket", "dotBracket"]
+    "required": ["orders", "orderDotBracket", "dotBracket", "minimumLayers", "minimumLayerAssignment"]
   },
   "errors": [
     { "code": 1002, "message": "Unknown base pair type" },
@@ -49,7 +51,7 @@
         { "position1": 1, "position2": 3, "base1": "G", "base2": "C", "type": "WatsonCrick" },
         { "position1": 2, "position2": 5, "base1": "G", "base2": "C", "type": "WatsonCrick" }
       ], "length": 6 },
-      "output": { "orders": [0, 0, 1], "orderDotBracket": "(([))]", "dotBracket": "(([))]" }
+      "output": { "orders": [0, 0, 1], "orderDotBracket": "(([))]", "dotBracket": "(([))]", "minimumLayers": 2, "minimumLayerAssignment": [0, 0, 1] }
     }
   ]
 }

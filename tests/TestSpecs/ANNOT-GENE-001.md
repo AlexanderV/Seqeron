@@ -54,7 +54,9 @@
 - `ClassifyRbsStart(seq, start, strand, model?)` = Prodigal `rbs_score` (best exact + one-mismatch bin, weight rule).
 - `FindRibosomeBindingSites*(…, RbsScoreMode.LogOdds, model?)`: score = weight of the hit's (motif, spacer) bin; default `MotifLength` (len/6) unchanged.
 - `PredictGenes(…, StartSelection, model?)`: `LongestOrf` (default, unchanged), `ProdigalScore` (argmax coding+RBS+type+upstream per stop), `ProdigalDynamicProgramming` (complete Prodigal model; gene set identical to `prodigal -f gff`).
-- Prodigal modes train on the input (≥ 20 000 nt, else `ArgumentException`); genomes that do not use SD → `NotSupportedException` (non-SD trainer not ported).
+- Prodigal modes train on the input (≥ 20 000 nt, else `ArgumentException`) unless a full model (`TrainRbsModel(genome)`, carries the dicodon coding model) is passed, which also works on shorter sequences; a gene-set model (`TrainRbsModel(genome, genes)`) still needs ≥ 20 000 nt.
+- Non-SD genomes (Prodigal `uses_sd` = 0, R2-7): `RbsModel.UsesShineDalgarno` = false and Prodigal's `train_starts_nonsd` motif model (`MotifWeight`, `NoMotifWeight`) is trained and used by the Prodigal modes; `prodigal -t` weights (all 21,760 `mot_wt`, `no_mot`, `type_wt`) and `-f gff` genes (129/129 on a 150 kb *B. fragilis* slice, 4284/4284 full chromosome) reproduced.
+- SD-usage decision (`determine_sd_usage`): pinned by a truth table and by E. coli / S. enterica (SD) vs B. fragilis (non-SD) slices.
 
 ## Test Cases
 
@@ -110,7 +112,7 @@
 |------|--------|
 | `GenomeAnnotator_Gene_Tests.cs` | Canonical: 32 tests (26 methods, 6 parametric cases) |
 | `GenomeAnnotatorTests.cs` | Retained: GFF3/promoter/other tests |
-| `GenomeAnnotator_ProdigalStart_Tests.cs` | A2 (22 methods/cases): training weights = Prodigal `-t` file (1e-9), DP gene set = `prodigal -f gff` (129/129), start agreement ProdigalScore 126/128 vs LongestOrf 81/128, 8 RBS-bin cases (independent Python port), reverse strand, score modes, gene-set training, validation. Oracle data `TestData/Prodigal/*` |
+| `GenomeAnnotator_ProdigalStart_Tests.cs` | A2 + R2-7 (52 cases incl. non-SD model/genes/start agreement, SD-decision table, explicit-model overload and 20 000 nt guard); A2 part (22 methods/cases): training weights = Prodigal `-t` file (1e-9), DP gene set = `prodigal -f gff` (129/129), start agreement ProdigalScore 126/128 vs LongestOrf 81/128, 8 RBS-bin cases (independent Python port), reverse strand, score modes, gene-set training, validation. Oracle data `TestData/Prodigal/*` |
 
 ## Coverage Classification
 
