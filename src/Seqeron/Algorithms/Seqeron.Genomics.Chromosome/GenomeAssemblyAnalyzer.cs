@@ -49,6 +49,55 @@ public static class GenomeAssemblyAnalyzer
         string GapType);
 
     /// <summary>
+    /// WindowMasker count-database parameters (the <c>t_low</c>, <c>t_extend</c>, <c>t_threshold</c>, <c>t_high</c>
+    /// of a unit-counts file) as derived by <c>win_mask_gen_counts.cpp</c> from percentiles of the genome-wide
+    /// unit-count distribution.
+    /// </summary>
+    /// <param name="TLow">T_low: a unit counted fewer than this many times (or not at all) is scored
+    /// <see cref="UseMinCount"/>.</param>
+    /// <param name="TExtend">T_extend.</param>
+    /// <param name="TThreshold">T_threshold.</param>
+    /// <param name="THigh">T_high: a unit counted more often is scored <c>use_max_count</c> (= T_high by default).</param>
+    public readonly record struct WindowMaskerThresholds(int TLow, int TExtend, int TThreshold, int THigh)
+    {
+        /// <summary>Default score of a rare unit: <c>(t_low + 1) / 2</c> (<c>CSeqMaskerIstatAscii</c>).</summary>
+        public int UseMinCount => (TLow + 1) / 2;
+    }
+
+    /// <summary>
+    /// Opt-in WindowMasker scoring options of <see cref="GenomeAssemblyAnalyzer.FindRepetitiveRegions"/>: thresholds
+    /// from percentiles of the pooled unit-count distribution and the T_low / T_high unit-score cut-offs.
+    /// </summary>
+    /// <remarks>
+    /// A percentile (0 &lt; p ≤ 100) and the matching count are mutually exclusive. A percentile T_threshold / T_extend
+    /// replaces <c>minCopies</c> / <c>extendCopies</c>. T_low and T_high are active only when given (as a count or a
+    /// percentile): a unit counted 0 or &lt; T_low times scores <see cref="UseMinCount"/> (default (T_low+1)/2); a unit
+    /// counted &gt; T_high times scores <see cref="UseMaxCount"/> (default T_high), as
+    /// <c>CSeqMaskerIstatAscii::at</c>. <see cref="NcbiDefaults"/> is the windowmasker default
+    /// <c>-th 90,99,99.5,99.8</c> (<c>win_mask_config.cpp</c>).
+    /// </remarks>
+    public sealed record WindowMaskerOptions
+    {
+        public double? LowPercentile { get; init; }
+        public double? ExtendPercentile { get; init; }
+        public double? ThresholdPercentile { get; init; }
+        public double? HighPercentile { get; init; }
+        public int? TLow { get; init; }
+        public int? THigh { get; init; }
+        public int? UseMinCount { get; init; }
+        public int? UseMaxCount { get; init; }
+
+        /// <summary>windowmasker defaults: T_low 90 %, T_extend 99 %, T_threshold 99.5 %, T_high 99.8 %.</summary>
+        public static WindowMaskerOptions NcbiDefaults { get; } = new()
+        {
+            LowPercentile = 90.0,
+            ExtendPercentile = 99.0,
+            ThresholdPercentile = 99.5,
+            HighPercentile = 99.8,
+        };
+    }
+
+    /// <summary>
     /// Repeat annotation.
     /// </summary>
     public readonly record struct RepeatAnnotation(
@@ -1285,7 +1334,7 @@ public static class GenomeAssemblyAnalyzer
     /// Identifies repetitive regions with the k-mer-count masking model of NCBI WindowMasker
     /// (Morgulis et al. 2006, Bioinformatics 22:134; NCBI C++ Toolkit <c>src/algo/winmask</c>:
     /// <c>seq_masker.cpp</c> <c>CSeqMasker::DoMask</c>, <c>seq_masker_window.cpp</c>,
-    /// <c>seq_masker_score_mean.cpp</c>, <c>win_mask_gen_counts.cpp</c>).
+    /// <c>seq_masker_score_mean.cpp</c>, <c>seq_masker_istat_ascii.cpp</c> <c>at</c>, <c>win_mask_gen_counts.cpp</c>).
     /// </summary>
     /// <remarks>
     /// <para><b>Counting.</b> Every k-mer (unit) of all input sequences is counted over the whole input
@@ -1296,32 +1345,47 @@ public static class GenomeAssemblyAnalyzer
     /// WindowMasker's canonical counting (a self-complementary unit counts its forward occurrences twice, as
     /// <c>win_mask_gen_counts.cpp</c> increments both <c>unit</c> and <c>runit</c> when they are equal).</para>
     /// <para><b>Scoring.</b> A window of <paramref name="windowSize"/> bases (step 1; only all-ACGT windows) has
-    /// W − k + 1 units; its score is the integer mean of their counts (<c>CSeqMaskerScoreMean</c>: <c>sum / num</c>).</para>
+    /// W − k + 1 units; its score is the integer mean of their unit scores (<c>CSeqMaskerScoreMean</c>: <c>sum / num</c>).
+    /// A unit's score is its count; with <paramref name="options"/> T_low / T_high given it is the count-database
+    /// score of <c>CSeqMaskerIstatAscii::at</c>: count 0 or &lt; T_low → use_min_count ((T_low+1)/2), count &gt; T_high →
+    /// use_max_count (T_high).</para>
     /// <para><b>Masking</b> (the first pass of <c>DoMask</c>, copied branch by branch): a window with score ≥
     /// <paramref name="minCopies"/> (T_threshold) starts or extends the masked interval; a window with score below
     /// <paramref name="extendCopies"/> (T_extend) closes it unless it begins inside the interval; windows scoring in
     /// [T_extend, T_threshold) keep an open interval connected without enlarging it. Intervals are 0-based,
     /// inclusive, [Start, End] = first base of the first triggering window … last base of the last one.
-    /// <c>Copies</c> is the largest unit count inside the interval.</para>
-    /// <para>Deviations from WindowMasker, declared: T_threshold / T_extend are given as counts (WindowMasker derives
-    /// them from percentiles of the genome-wide unit-count distribution); the optional merge pass, discontiguous
-    /// units and the count-database score cut-offs (T_low, T_high) are not implemented.</para>
+    /// <c>Copies</c> is the largest unit score inside the interval (the raw count unless T_low / T_high clamp it).</para>
+    /// <para><b>Percentile thresholds</b> (<paramref name="options"/>): <c>win_mask_gen_counts.cpp</c> builds the
+    /// distribution of counts over the distinct units of both strands (a non-palindromic unit and its reverse
+    /// complement are two entries of the same count, a palindrome one; counts ≥ 500 share the last bin) and sets each
+    /// threshold to the smallest count i whose cumulative percentage 100·#(units with count ≤ i)/#units reaches the
+    /// requested percentile (<see cref="ComputeWindowMaskerThresholds(IEnumerable{ValueTuple{string,string}},int,double,double,double,double)"/>).
+    /// With <paramref name="bothStrands"/> = false the distribution is that of the forward k-mers (one entry each).</para>
+    /// <para>Deviations from WindowMasker, declared: the optional merge pass and discontiguous units are not
+    /// implemented; the genome-wide counts are those of the input itself (WindowMasker builds them in a separate
+    /// <c>-mk_counts</c> run, normally on a whole genome).</para>
     /// </remarks>
     /// <param name="sequences">Named sequences (case-insensitive); counting is pooled over all of them.</param>
     /// <param name="kmerSize">Unit size k (≥ 1; default 15).</param>
-    /// <param name="minCopies">T_threshold: window score that triggers masking (≥ 1; default 3).</param>
+    /// <param name="minCopies">T_threshold: window score that triggers masking (≥ 1; default 3). Ignored when
+    /// <see cref="WindowMaskerOptions.ThresholdPercentile"/> is given.</param>
     /// <param name="windowSize">Window length in bases (≥ k; default 100).</param>
     /// <param name="bothStrands">Count units on both strands (WindowMasker default).</param>
-    /// <param name="extendCopies">T_extend (1..minCopies); null = <paramref name="minCopies"/>.</param>
+    /// <param name="extendCopies">T_extend (1..T_threshold); null = T_threshold. Ignored when
+    /// <see cref="WindowMaskerOptions.ExtendPercentile"/> is given.</param>
+    /// <param name="options">Optional percentile thresholds and T_low / T_high cut-offs; null = counts as given.</param>
     /// <exception cref="ArgumentNullException"><paramref name="sequences"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">A size or threshold is out of range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A size, threshold or percentile is out of range.</exception>
+    /// <exception cref="ArgumentException">Contradictory options (a count and a percentile for the same threshold,
+    /// percentiles not ordered low ≤ extend ≤ threshold ≤ high, derived T_extend &gt; T_threshold).</exception>
     public static IEnumerable<(string SequenceId, int Start, int End, int Copies)> FindRepetitiveRegions(
         IEnumerable<(string Id, string Sequence)> sequences,
         int kmerSize = 15,
         int minCopies = 3,
         int windowSize = 100,
         bool bothStrands = true,
-        int? extendCopies = null)
+        int? extendCopies = null,
+        WindowMaskerOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(sequences);
         ArgumentOutOfRangeException.ThrowIfLessThan(kmerSize, 1);
@@ -1330,15 +1394,199 @@ public static class GenomeAssemblyAnalyzer
         int textend = extendCopies ?? minCopies;
         ArgumentOutOfRangeException.ThrowIfLessThan(textend, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(textend, minCopies);
+        ValidateWindowMaskerOptions(options);
 
-        return FindRepetitiveRegionsCore(
-            sequences.Select(s => (s.Id, Sequence: SequenceCase.ToUpperAscii(s.Sequence ?? string.Empty))).ToList(),
-            kmerSize, minCopies, windowSize, bothStrands, textend);
+        var seqs = sequences.Select(s => (s.Id, Sequence: SequenceCase.ToUpperAscii(s.Sequence ?? string.Empty))).ToList();
+        var forward = CountUnits(seqs, kmerSize);
+        var scoring = ResolveScoring(options, forward, kmerSize, bothStrands, minCopies, extendCopies);
+        return FindRepetitiveRegionsCore(seqs, kmerSize, windowSize, bothStrands, forward, scoring);
     }
 
-    private static IEnumerable<(string SequenceId, int Start, int End, int Copies)> FindRepetitiveRegionsCore(
-        List<(string Id, string Sequence)> sequences,
-        int k, int cutoff, int windowSize, bool bothStrands, int textend)
+    /// <summary>
+    /// WindowMasker count-database parameters from percentiles of the pooled unit-count distribution of
+    /// <paramref name="sequences"/> (windowmasker <c>-mk_counts</c>, <c>win_mask_gen_counts.cpp</c>
+    /// <c>operator()</c>; defaults <c>-th 90,99,99.5,99.8</c> of <c>win_mask_config.cpp</c>). Counts are canonical
+    /// (both strands); see <see cref="FindRepetitiveRegions"/>.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="sequences"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">k &lt; 1 or a percentile outside (0, 100].</exception>
+    /// <exception cref="ArgumentException">The percentiles are not ordered low ≤ extend ≤ threshold ≤ high.</exception>
+    /// <exception cref="InvalidOperationException">The input has no countable (all-ACGT) k-mer.</exception>
+    public static WindowMaskerThresholds ComputeWindowMaskerThresholds(
+        IEnumerable<(string Id, string Sequence)> sequences,
+        int kmerSize = 15,
+        double lowPercentile = 90.0,
+        double extendPercentile = 99.0,
+        double thresholdPercentile = 99.5,
+        double highPercentile = 99.8)
+    {
+        ArgumentNullException.ThrowIfNull(sequences);
+        ArgumentOutOfRangeException.ThrowIfLessThan(kmerSize, 1);
+        ValidatePercentiles(lowPercentile, extendPercentile, thresholdPercentile, highPercentile);
+        var seqs = sequences.Select(s => (s.Id, Sequence: SequenceCase.ToUpperAscii(s.Sequence ?? string.Empty))).ToList();
+        var histogram = CountHistogram(CountUnits(seqs, kmerSize), kmerSize, bothStrands: true);
+        return ComputeWindowMaskerThresholds(histogram, lowPercentile, extendPercentile, thresholdPercentile, highPercentile);
+    }
+
+    /// <summary>
+    /// WindowMasker count-database parameters from a unit-count histogram: <paramref name="unitsByCount"/> maps a
+    /// count to the number of distinct units (both strands counted separately, as the <c>ecodes</c> of
+    /// <c>win_mask_gen_counts.cpp</c>) that have it. Counts above 500 (<c>max_count</c>) are pooled into the last bin;
+    /// threshold j is the smallest count i (1..500) with 100·(units with count ≤ i)/(all units) ≥ p<sub>j</sub>
+    /// (<c>previous &lt; th[j] &amp;&amp; current ≥ th[j]</c>).
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="unitsByCount"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A percentile is outside (0, 100], or a count / unit number is not positive.</exception>
+    /// <exception cref="ArgumentException">The percentiles are not ordered low ≤ extend ≤ threshold ≤ high.</exception>
+    /// <exception cref="InvalidOperationException">The histogram is empty.</exception>
+    public static WindowMaskerThresholds ComputeWindowMaskerThresholds(
+        IReadOnlyDictionary<int, long> unitsByCount,
+        double lowPercentile = 90.0,
+        double extendPercentile = 99.0,
+        double thresholdPercentile = 99.5,
+        double highPercentile = 99.8)
+    {
+        ArgumentNullException.ThrowIfNull(unitsByCount);
+        ValidatePercentiles(lowPercentile, extendPercentile, thresholdPercentile, highPercentile);
+
+        const int maxCount = 500; // CWinMaskCountsGenerator: max_count( 500 )
+        var bins = new long[maxCount];
+        long total = 0;
+        foreach (var (count, units) in unitsByCount)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(count, 1);
+            ArgumentOutOfRangeException.ThrowIfLessThan(units, 1L);
+            bins[Math.Min(count, maxCount) - 1] += units;
+            total += units;
+        }
+
+        if (total == 0)
+            throw new InvalidOperationException("No countable k-mer: the unit-count distribution is empty.");
+
+        for (int i = 1; i < maxCount; i++)
+            bins[i] += bins[i - 1];
+
+        double[] th = { lowPercentile, extendPercentile, thresholdPercentile, highPercentile };
+        int[] index = new int[4];
+        double previous = 0.0;
+        for (int i = 1; i <= maxCount; i++)
+        {
+            double current = 100.0 * ((double)bins[i - 1] / (double)total);
+            for (int j = 0; j < 4; j++)
+            {
+                if (previous < th[j] && current >= th[j])
+                    index[j] = i;
+            }
+
+            previous = current;
+        }
+
+        return new WindowMaskerThresholds(index[0], index[1], index[2], index[3]);
+    }
+
+    private static void ValidatePercentiles(double low, double extend, double threshold, double high)
+    {
+        foreach (var p in new[] { low, extend, threshold, high })
+        {
+            if (!(p > 0.0 && p <= 100.0))
+                throw new ArgumentOutOfRangeException(nameof(low), p, "A percentile must be in (0, 100].");
+        }
+
+        if (!(low <= extend && extend <= threshold && threshold <= high))
+            throw new ArgumentException("Percentiles must be ordered low <= extend <= threshold <= high.");
+    }
+
+    private static void ValidateWindowMaskerOptions(WindowMaskerOptions? o)
+    {
+        if (o is null) return;
+        foreach (var (name, p) in new (string, double?)[]
+                 {
+                     ("LowPercentile", o.LowPercentile), ("ExtendPercentile", o.ExtendPercentile),
+                     ("ThresholdPercentile", o.ThresholdPercentile), ("HighPercentile", o.HighPercentile),
+                 })
+        {
+            if (p is { } v && !(v > 0.0 && v <= 100.0))
+                throw new ArgumentOutOfRangeException(nameof(o), v, $"{name} must be in (0, 100].");
+        }
+
+        if (o.TLow is not null && o.LowPercentile is not null)
+            throw new ArgumentException("TLow and LowPercentile are mutually exclusive.", nameof(o));
+        if (o.THigh is not null && o.HighPercentile is not null)
+            throw new ArgumentException("THigh and HighPercentile are mutually exclusive.", nameof(o));
+        if (o.TLow is { } lo) ArgumentOutOfRangeException.ThrowIfLessThan(lo, 1);
+        if (o.THigh is { } hi) ArgumentOutOfRangeException.ThrowIfLessThan(hi, 1);
+        if (o.UseMinCount is { } um) ArgumentOutOfRangeException.ThrowIfLessThan(um, 0);
+        if (o.UseMaxCount is { } ux) ArgumentOutOfRangeException.ThrowIfLessThan(ux, 0);
+
+        // The given percentiles keep the windowmasker order low <= extend <= threshold <= high.
+        double last = 0.0;
+        foreach (var p in new[] { o.LowPercentile, o.ExtendPercentile, o.ThresholdPercentile, o.HighPercentile })
+        {
+            if (p is not { } v) continue;
+            if (v < last)
+                throw new ArgumentException("Percentiles must be ordered low <= extend <= threshold <= high.", nameof(o));
+            last = v;
+        }
+    }
+
+    /// <summary>Resolved masking parameters: T_threshold, T_extend and the optional unit-score cut-offs.</summary>
+    private readonly record struct MaskScoring(
+        int Threshold, int Extend, bool ClampUnits, int TLow, int THigh, int UseMin, int UseMax)
+    {
+        /// <summary><c>CSeqMaskerIstatAscii::at</c> for a unit count.</summary>
+        public int Score(int count)
+        {
+            if (!ClampUnits) return count;
+            if (count == 0 || count < TLow) return UseMin;
+            return count > THigh ? UseMax : count;
+        }
+    }
+
+    private static MaskScoring ResolveScoring(
+        WindowMaskerOptions? o, Dictionary<string, int> forward, int k, bool bothStrands, int minCopies, int? extendCopies)
+    {
+        int threshold = minCopies;
+        int extend = extendCopies ?? minCopies;
+        if (o is null)
+            return new MaskScoring(threshold, extend, false, 0, 0, 0, 0);
+
+        bool needsDistribution = o.LowPercentile is not null || o.ExtendPercentile is not null
+            || o.ThresholdPercentile is not null || o.HighPercentile is not null;
+        WindowMaskerThresholds derived = default;
+        // No countable k-mer anywhere: no window can be scored, so there is nothing to derive.
+        if (needsDistribution && forward.Count == 0)
+            return new MaskScoring(threshold, extend, false, 0, 0, 0, 0);
+        if (needsDistribution)
+        {
+            var histogram = CountHistogram(forward, k, bothStrands);
+            // Percentiles that were not requested take the windowmasker defaults (their derived value is unused).
+            derived = ComputeWindowMaskerThresholds(histogram,
+                o.LowPercentile ?? 1e-9, o.ExtendPercentile ?? o.LowPercentile ?? 1e-9,
+                o.ThresholdPercentile ?? o.ExtendPercentile ?? o.LowPercentile ?? 1e-9,
+                o.HighPercentile ?? 100.0);
+        }
+
+        if (o.ThresholdPercentile is not null) threshold = derived.TThreshold;
+        if (o.ExtendPercentile is not null) extend = derived.TExtend;
+        else if (o.ThresholdPercentile is not null && extendCopies is null) extend = threshold;
+        if (extend > threshold)
+            throw new ArgumentException(
+                $"T_extend ({extend}) must not exceed T_threshold ({threshold}).", nameof(o));
+
+        int? tlow = o.TLow ?? (o.LowPercentile is not null ? derived.TLow : null);
+        int? thigh = o.THigh ?? (o.HighPercentile is not null ? derived.THigh : null);
+        if (tlow is null && thigh is null)
+            return new MaskScoring(threshold, extend, false, 0, 0, 0, 0);
+
+        // CSeqMaskerIstat: an unset cut-off never fires (t_low 0 = no count is "rare", t_high = max = no count is "high").
+        int lo = tlow ?? 0;
+        int hi = thigh ?? int.MaxValue;
+        int useMin = o.UseMinCount ?? (tlow is null ? 0 : (lo + 1) / 2);
+        int useMax = o.UseMaxCount ?? (thigh is null ? 0 : hi);
+        return new MaskScoring(threshold, extend, true, lo, hi, useMin, useMax);
+    }
+
+    private static Dictionary<string, int> CountUnits(List<(string Id, string Sequence)> sequences, int k)
     {
         var forward = new Dictionary<string, int>(StringComparer.Ordinal);
         var acgt = new KmerCountingOptions(AcgtOnly: true);
@@ -1348,14 +1596,69 @@ public static class GenomeAssemblyAnalyzer
                 forward[kmer] = forward.GetValueOrDefault(kmer) + n;
         }
 
+        return forward;
+    }
+
+    /// <summary>
+    /// Count → number of distinct units. Both strands: units are the 4^k words, a word and its reverse complement
+    /// have count F(u)+F(rc(u)) and are two entries (a palindrome one entry, count 2F) — the <c>ecodes</c> of
+    /// <c>win_mask_gen_counts.cpp</c>. One strand: every forward k-mer is one entry.
+    /// </summary>
+    private static Dictionary<int, long> CountHistogram(Dictionary<string, int> forward, int k, bool bothStrands)
+    {
+        var histogram = new Dictionary<int, long>();
+        void Add(int count, long units) => histogram[count] = histogram.GetValueOrDefault(count) + units;
+
+        if (!bothStrands)
+        {
+            foreach (var count in forward.Values)
+                Add(count, 1);
+            return histogram;
+        }
+
+        char[] rc = new char[k];
+        foreach (var (kmer, f) in forward)
+        {
+            if (!kmer.AsSpan().TryGetReverseComplement(rc))
+                throw new InvalidOperationException("Reverse-complement buffer too small.");
+            int cmp = kmer.AsSpan().SequenceCompareTo(rc.AsSpan());
+            if (cmp == 0)
+            {
+                Add(2 * f, 1);
+            }
+            else if (cmp < 0)
+            {
+                Add(f + forward.GetValueOrDefault(new string(rc)), 2);
+            }
+            else if (!forward.ContainsKey(new string(rc)))
+            {
+                Add(f, 2); // its reverse complement is never seen on the forward strand
+            }
+        }
+
+        return histogram;
+    }
+
+    private static IEnumerable<(string SequenceId, int Start, int End, int Copies)> FindRepetitiveRegionsCore(
+        List<(string Id, string Sequence)> sequences,
+        int k, int windowSize, bool bothStrands, Dictionary<string, int> forward, MaskScoring scoring)
+    {
+        int cutoff = scoring.Threshold, textend = scoring.Extend;
         int numUnits = windowSize - k + 1;
         foreach (var (id, seq) in sequences)
         {
             int n = seq.Length;
             if (n < windowSize) continue;
 
-            // unit[j] = count of the k-mer starting at j (-1 when it contains a non-ACGT symbol).
+            // unit[j] = score of the k-mer starting at j (-1 when it contains a non-ACGT symbol).
             int[] unit = UnitCounts(seq, k, forward, bothStrands);
+            if (scoring.ClampUnits)
+            {
+                for (int j = 0; j < unit.Length; j++)
+                {
+                    if (unit[j] >= 0) unit[j] = scoring.Score(unit[j]);
+                }
+            }
 
             // Prefix sums of the counts and of the invalid-unit flags give each window's mean in O(1).
             var sum = new long[unit.Length + 1];
@@ -1523,11 +1826,20 @@ public static class GenomeAssemblyAnalyzer
     /// same sequence are not double counted and the class lengths sum to the total masked length.
     /// </summary>
     /// <remarks>
-    /// Annotations are swept per sequence in (Start, input order); an annotation is credited with the bases beyond
-    /// the furthest end seen so far, to its own <c>RepeatClass</c> (a fully contained annotation adds nothing).
+    /// Transcribed from <c>ProcessRepeats</c> <c>generateOutput</c> (Dfam-consortium/RepeatMasker master): the
+    /// annotations are walked in <c>_sortByNameBeginEndrevSWrev</c> order — sequence name, start ascending, end
+    /// <b>descending</b>, score descending — keeping <c>pastAnnot</c> (the last annotation that was not contained);
+    /// an annotation that starts at or before <c>pastAnnot</c>'s end and ends beyond it contributes
+    /// <c>end − pastEnd</c> bases, a contained one (end ≤ pastEnd) none, a disjoint one its whole length; the bases
+    /// go to the annotation's own class (<c>totlength{class}</c>). Hence of two overlapping annotations of different
+    /// classes the one that starts first is credited with the overlap, and at equal starts the longer one (a
+    /// contained annotation of another class gets nothing). <see cref="RepeatAnnotation"/> carries no score, so the
+    /// remaining ties (same start and end) fall back to input order (RepeatMasker: higher score first).
     /// <c>RepeatPercentage</c> = masked bases / <paramref name="genomeLength"/> · 100 (RepeatMasker
     /// "bases masked: n bp (p %)"). Coordinates are 0-based inclusive. An empty annotation list or a genome length of
-    /// 0 yields all zeros.
+    /// 0 yields all zeros. With <paramref name="groupUncertainClasses"/> a class name's trailing <c>?</c> is dropped
+    /// (<c>$CN =~ s/\?$//</c>: "I'm counting them with the class, even if I'm not sure"), so <c>LINE?</c> counts as
+    /// <c>LINE</c>; default false (names are used verbatim).
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="repeats"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="genomeLength"/> &lt; 0, or the masked bases exceed it.</exception>
@@ -1535,7 +1847,8 @@ public static class GenomeAssemblyAnalyzer
     public static (long TotalRepeatLength, double RepeatPercentage, IReadOnlyDictionary<string, long> RepeatClassLengths)
         CalculateRepeatContent(
             IEnumerable<RepeatAnnotation> repeats,
-            long genomeLength)
+            long genomeLength,
+            bool groupUncertainClasses = false)
     {
         ArgumentNullException.ThrowIfNull(repeats);
         ArgumentOutOfRangeException.ThrowIfLessThan(genomeLength, 0);
@@ -1550,6 +1863,8 @@ public static class GenomeAssemblyAnalyzer
         if (repeatList.Count == 0 || genomeLength == 0)
             return (0, 0, new Dictionary<string, long>());
 
+        string ClassKey(string c) => groupUncertainClasses && c.EndsWith('?') ? c[..^1] : c;
+
         long total = 0;
         var classLengths = new Dictionary<string, long>();
         foreach (var perSequence in repeatList
@@ -1557,14 +1872,16 @@ public static class GenomeAssemblyAnalyzer
                      .GroupBy(x => x.r.SequenceId))
         {
             int furthestEnd = -1;
-            foreach (var (r, _) in perSequence.OrderBy(x => x.r.Start).ThenBy(x => x.i))
+            // RepeatMasker sort: start ascending, end descending (score descending; absent here → input order).
+            foreach (var (r, _) in perSequence.OrderBy(x => x.r.Start).ThenByDescending(x => x.r.End).ThenBy(x => x.i))
             {
                 int from = Math.Max(r.Start, furthestEnd + 1);
                 long added = r.End >= from ? r.End - from + 1 : 0;
                 if (added > 0)
                 {
                     total += added;
-                    classLengths[r.RepeatClass] = classLengths.GetValueOrDefault(r.RepeatClass) + added;
+                    string cls = ClassKey(r.RepeatClass);
+                    classLengths[cls] = classLengths.GetValueOrDefault(cls) + added;
                 }
 
                 furthestEnd = Math.Max(furthestEnd, r.End);
@@ -1573,7 +1890,7 @@ public static class GenomeAssemblyAnalyzer
 
         // Zero-length contributions still list their class (every annotated class appears, as before).
         foreach (var r in repeatList)
-            classLengths.TryAdd(r.RepeatClass, 0);
+            classLengths.TryAdd(ClassKey(r.RepeatClass), 0);
 
         if (total > genomeLength)
             throw new ArgumentOutOfRangeException(nameof(genomeLength),

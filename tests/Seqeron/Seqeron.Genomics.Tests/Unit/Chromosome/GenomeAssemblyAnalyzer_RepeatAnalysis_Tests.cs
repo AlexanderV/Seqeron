@@ -228,7 +228,7 @@ public class GenomeAssemblyAnalyzer_RepeatAnalysis_Tests
     public void CalculateRepeatContent_OverlappingAnnotations_AreCountedOnce()
     {
         // LINE 0–99, SINE 50–149 (overlap 50), SINE 120–130 (contained), same sequence: union 0–149 = 150 bases.
-        // The overlap goes to the first annotation (sweep in start order): LINE 100, SINE 50.
+        // The overlap goes to the annotation that starts first (ProcessRepeats order): LINE 100, SINE 50.
         var (total, pct, classes) = CalculateRepeatContent(
             new[] { Ann("s", 0, 99, "LINE"), Ann("s", 50, 149, "SINE"), Ann("s", 120, 130, "SINE") }, 1000);
 
@@ -270,9 +270,10 @@ public class GenomeAssemblyAnalyzer_RepeatAnalysis_Tests
                 anns.Add(Ann("q" + rng.Next(nSeq), s, e, "C" + rng.Next(3)));
             }
 
-            // Naive oracle: mark every base once, attribute it to the first annotation in (start, input order).
+            // Naive oracle: mark every base once, attribute it to the first annotation in RepeatMasker's order
+            // (start asc, end desc — ProcessRepeats _sortByNameBeginEndrevSWrev — then input order).
             var owner = new Dictionary<(string, int), string>();
-            foreach (var (a, _) in anns.Select((a, i) => (a, i)).OrderBy(x => x.a.Start).ThenBy(x => x.i))
+            foreach (var (a, _) in anns.Select((a, i) => (a, i)).OrderBy(x => x.a.Start).ThenByDescending(x => x.a.End).ThenBy(x => x.i))
                 for (int p = a.Start; p <= a.End; p++)
                     owner.TryAdd((a.SequenceId, p), a.RepeatClass);
 
