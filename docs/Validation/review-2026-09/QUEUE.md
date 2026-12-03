@@ -75,6 +75,16 @@ retrieval (install a tool, run a command, grep, list file:line). And such a pass
 produces nothing. Under the superseding rule above this no longer blocks anything: it is the reason the 5-5 debt
 is simply recorded instead of chased.
 
+## State (2026-12-03) — B10-B13 window closed at the owner's 09:00 (Kyiv); all four PAUSED, nothing running
+Window: the owner's word "Запусти B10–B13 до 9-ї ранку. А там доведи до логічної крапки і знову призупини" (session `session_01RvCz2EUn2rHYPaGoqfozS2`). The four sessions were resumed on 2026-12-02 evening, no new unit after 06:30 UTC, each stopped at a clean point. Served model per `get_session` (`last_served_model`): `claude-sonnet-5-5` for all four (the owner's switch, recorded as for B08). The 5-5 debt register below is unchanged.
+| batch | paused (UTC) | last commit on the working branch | state | `## Leftovers` |
+|---|---|---|---|---|
+| B10 (Assembly) | 12-03 06:25 | `e7b8936a` (also `claude/stoic-maxwell-0olr2z-wip-B10`) | audit round 1 WP1-WP21 (part), WP27a, WP28-WP30 landed; fast tier 22102 / 0; **heavy tier not run** | `B10.md` line 522: **12 DOABLE in 7 WPs** (WP21 remainder A9-6; WP22; WP23; WP24; WP25; WP26; WP27 remainder), 2 BLOCKED with proof (B-1 AGP 7b/8b, B-2 BUSCO genome mode), 2 environment hand-offs (`R1-WP8-musket-binary-handoff.md`, `R1-WP13-binaries-handoff.md`), orchestrator hand-off (skills mirrors, `gen-catalog.py` for 15 new tools) |
+| B11 (Annotation, splicing) | 12-03 04:38 | `0b6b818f` | 12 units CLEAN, audit rounds 1-6 closed | `B11.md` "Status at pause ... and Leftovers": **1 DOABLE, awaiting the owner's run: A9 (trained U12 matrices)**, `B11-A9-handoff.md`; cross-batch requests listed |
+| B12 (RNA structure) | 12-03 07:38 (woken 07:20 by the orchestrator to close WP-D) | `690a5afb`, merge `b0c00ec0` (pushed to the working branch; also `...-wip-B12`) | WP-D (A2 relaxed csr-PK, A3 pknotsRG helix choice and w' limit, F36-F38) committed and pushed, fast tier green | `B12.md` line 245: **8 DOABLE** (A5 NNDB enthalpies at T != 37 C; A8-A12 MCP docs, catalog counts, status/traceability, skill routing, stale TestSpecs; A15 wiki re-ingest; A16 reports marked superseded); most of A8-A16 are orchestrator- or wiki-owned (wiki re-ingest is deferred by OD2) |
+| B13 (miRNA) | 12-03 00:16 (closed) | `5662a695` | 8 units; `Seqeron.Genomics.Tests` 29279 / 0 | `B13.md` line 381: **DOABLE none** (rounds 1-4 closed); 7 BLOCKED with proof; **owner decision**: licence of bundled model/parameter data (Triplet-SVM, MiPred: none stated; TargetScan tables: free for research with citation) |
+Next steps are the owner's call: B10 has the largest open list and has not had its heavy tier; B11's last item needs the owner's run; B13 asks for the licence decision. Nothing is launched by this entry.
+
 ## State (2026-10-29) — B08 DONE (final report with `## Leftovers` pushed; zero DOABLE); nothing running
 - **B08 is finished.** F1-F120, audit rounds 1-9 (rounds 8 and 9: zero confirmed defects in the audited code), the duplication sweep (F116) and the single heavy tier are done; final tiers on the final code: unfiltered `Seqeron.Genomics.Tests` 27 145 / 0,
   `Seqeron.Mcp.MolTools.Tests` 633 / 0, B08 heavy classes 319 / 0 three times. Orchestrator `session_01RvCz2EUn2rHYPaGoqfozS2` (served `claude-sonnet-5-5` by the user's switch). The restriction slice (cloud session, F100-F114) is part of the report (`B08-restriction-slice.md`); its session is archived.
@@ -457,3 +467,4 @@ sentence, B05 D3 rationale.
 - 10-02 ~11:30 README: targeted test tier (9dc5a87); local-run kit added (tools/review/, LOCAL_RUN.md).
 - 10-29 B08: audit rounds 5-9 + implementation (F96-F120), duplication sweep (F116), single heavy tier, final report; R11-R14 registered; State updated; B08 added to Finished batches.
 - 11-02 B08: R14 done at the owner's request (linear `RemoveRestrictionSites`, 64-character limit documented, eager validation, ParamName); R14 closed in the register.
+- 12-03 B10-B13 window (owner, until 09:00 Kyiv): all four paused; B12 woken once by the orchestrator to close WP-D (pushed 07:37); State (2026-12-03) added.
