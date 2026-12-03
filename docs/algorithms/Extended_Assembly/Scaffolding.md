@@ -167,8 +167,7 @@ overlap collapse when the −d bases agree [1][6]; 100-character unknown gap oth
   transitive-reduction search (§2.3) is not used: it only prunes paths that cannot close a cycle with the reduced edge, so it
   does not change the result. Huson §6 "additional combinatorial constraints" (placement of the active contig using a third
   path, Fig. 4) are not implemented: the placement is fully determined by the guiding edge's distance.
-- ABySS's fallback gapped overlap alignment and IUPAC-subset consensus [6]: a non-agreeing overlap
-  gets the 100-N unknown gap.
+- (Implemented since R1-WP18, A5-4b, §5.9: ABySS's fallback gapped overlap alignment and IUPAC union consensus.)
 - Gap-distance estimation is a separate step (§5.5); `Scaffold` takes the finished `gapSize`. Not implemented: GapEst's
   variance of the estimate, BESST's log-normal insert-size variant, EM estimators.
 
@@ -312,3 +311,22 @@ SequenceAssembler.Scaffold(new[] { "AAAA", "CCCC", "GGTT" }, oriented);
 5. Huson DH, Reinert K, Myers EW. 2002. The greedy path-merging algorithm for contig scaffolding. *Journal of the ACM* 49(5):603–615. doi:10.1145/585265.585267 (PDF: https://publications.mpi-cbg.de/Huson_2002_6349.pdf)
 6. ABySS source, `MergePaths/MergeContigs.cpp` (`mergeContigs`, `createConsensus`). https://github.com/bcgsc/abyss
 7. Boetzer M, Henkel CV, Jansen HJ, Butler D, Pirovano W. 2011. Scaffolding pre-assembled contigs using SSPACE. *Bioinformatics* 27(4):578–579; SSPACE-Basic source `SSPACE_Basic.pl`, `bin/PairingAndScaffolding.pl` (https://github.com/nsoranzo/sspace_basic).
+
+### 5.9 Gapped overlap fallback for negative gaps (R1-WP18, A5-4b)
+
+`Scaffold(…, alignOverlaps = true, minAlignedOverlap = 20, minAlignedIdentity = 0.9)`. For a negative estimate −d whose last d placed
+bases and next-contig head do not agree exactly, ABySS `MergePaths/MergeContigs.cpp` `mergeContigs` [6] runs `alignOverlap`
+(`Align/smith_waterman.cpp`: suffix of the placed tail against prefix of the next contig, match 5 / mismatch −4 / gap open −12 /
+gap extend −4, IUPAC-compatible bases and `N` match) and accepts it iff `matches ≥ minOverlap` and `matches / columns ≥ minIdentity`
+(ABySS defaults 20 and 0.9); the tail is then cut at the alignment start and replaced by the column consensus (agreeing base kept,
+`N` yields, mismatch = IUPAC union, gap column = base in lower case), followed by the rest of the next contig after the aligned
+prefix (`Sequence(s, overlap_h_pos + 1)`). Otherwise the unknown-size gap (default 100 N) is emitted as before. Implemented with
+`OverlapAlignment` (Gotoh, exact optimum) — ABySS's own DP derives gap extension from back-pointers and is not an exact Gotoh optimum
+(below). `alignOverlaps: false` restores the exact-agreement-only behaviour.
+
+Oracle: Python port of `alignOverlap`/`Backtrack`/`createConsensus` + the join rule. C# `Scaffold` equals it on 5959/6000 random
+two-contig joins (negative gaps 18-47 with substitutions/indels in the overlap, gap estimate off by up to ±2); in the other 41 the
+ABySS port ends at an alignment of lower score than the exact Gotoh optimum (ABySS's heuristic pointer-based gap extension), so the
+two merge different alignments. Over 6000 random read pairs the exact score is ≥ the ABySS-port score in 100 % (equal in 94.6 %,
+strictly better in 323). Not implemented: ABySS's retry after chomping trailing `n` characters of the placed tail (the
+`sinceGap` window already excludes gap runs), ambiguity codes beyond the 15 IUPAC DNA codes.

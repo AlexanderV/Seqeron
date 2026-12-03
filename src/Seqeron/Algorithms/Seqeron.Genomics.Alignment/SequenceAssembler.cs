@@ -107,6 +107,25 @@ public static partial class SequenceAssembler
         IReadOnlyList<string> reads,
         AssemblyParameters? parameters,
         bool includeReverseComplement)
+        => AssembleOLC(reads, parameters, includeReverseComplement, allowIndels: false);
+
+    /// <summary>
+    /// <see cref="AssembleOLC(IReadOnlyList{string}, AssemblyParameters?, bool)"/> with optional <b>gapped</b>
+    /// overlaps. With <paramref name="allowIndels"/> = false this is the ungapped (Hamming) model. With true the
+    /// overlap graph is built from affine-gap suffix/prefix overlap alignments (<see cref="FindAllOverlapsGapped"/>,
+    /// ABySS <c>alignOverlap</c> scoring unless <paramref name="scoring"/> is given): an overlap needs
+    /// <c>matches ≥ MinOverlap</c> and <c>matches / columns ≥ MinIdentity</c>, edges are taken GREEDY by descending
+    /// number of matches, and the consensus of each layout is the consensus of a multiple alignment glued from the
+    /// pairwise alignments of consecutive reads (see <c>GappedLayoutConsensus</c>; columns in which gaps outnumber bases are dropped).
+    /// Containment detection stays ungapped (a read is contained when a Hamming window of its container matches).
+    /// All pairs are aligned, O(N²·L²).
+    /// </summary>
+    public static AssemblyResult AssembleOLC(
+        IReadOnlyList<string> reads,
+        AssemblyParameters? parameters,
+        bool includeReverseComplement,
+        bool allowIndels,
+        OverlapAlignment.Scoring? scoring = null)
     {
         // NB: `new AssemblyParameters()` on a record struct is zero-initialisation (MinOverlap 0,
         // MinIdentity 0, MinContigLength 0), NOT the declared defaults — use DefaultParameters.
@@ -120,7 +139,7 @@ public static partial class SequenceAssembler
 
         // Overlap + Layout + Consensus (greedy layout over the substring-free read set).
         // Every read is placed in exactly one layout (as a path member or a contained read).
-        var layouts = BuildContigsFromOverlaps(reads, param, includeReverseComplement);
+        var layouts = BuildContigsFromOverlaps(reads, param, includeReverseComplement, allowIndels, scoring);
 
         // Filter by minimum length; a read is assembled when its contig is reported
         // (Velvet usedReads: reads on nodes of at least the minimum contig length).
@@ -624,7 +643,9 @@ public static partial class SequenceAssembler
     private static List<(string Contig, int ReadCount)> BuildContigsFromOverlaps(
         IReadOnlyList<string> reads,
         AssemblyParameters param,
-        bool bothStrands)
+        bool bothStrands,
+        bool gapped = false,
+        OverlapAlignment.Scoring? scoring = null)
     {
         int n = reads.Count;
         int strands = bothStrands ? 2 : 1;
@@ -659,7 +680,21 @@ public static partial class SequenceAssembler
 
         // --- Overlap graph over oriented reads; an edge u -> v and its twin rc(v) -> rc(u) have
         // the same length. Edges between the two orientations of one read are meaningless.
-        var edges = FindAllOverlaps(oriented, param.MinOverlap, param.MinIdentity)
+        Dictionary<(int, int), GappedOverlap>? alignments = null;
+        IEnumerable<Overlap> found;
+        if (gapped)
+        {
+            alignments = new Dictionary<(int, int), GappedOverlap>();
+            foreach (var g in FindAllOverlapsGapped(oriented, param.MinOverlap, param.MinIdentity, scoring))
+                alignments[(g.ReadIndex1, g.ReadIndex2)] = g;
+            found = alignments.Values.Select(g => new Overlap(g.ReadIndex1, g.ReadIndex2, g.Matches, g.Position1, 0));
+        }
+        else
+        {
+            found = FindAllOverlaps(oriented, param.MinOverlap, param.MinIdentity);
+        }
+
+        var edges = found
             .Where(o => o.ReadIndex1 / strands != o.ReadIndex2 / strands)
             .OrderByDescending(o => o.OverlapLength)
             .ThenBy(o => o.ReadIndex1)
@@ -692,6 +727,7 @@ public static partial class SequenceAssembler
             if (successor[u] != -1 || hasPredecessor[v]) continue;
             int ru = Find(u / strands), rv = Find(v / strands);
             if (ru == rv) continue; // would close a cycle
+            if (alignments is not null && bothStrands && !alignments.ContainsKey((v ^ 1, u ^ 1))) continue; // twin must qualify too
             successor[u] = v;
             overlapToSuccessor[u] = e.OverlapLength;
             hasPredecessor[v] = true;
@@ -743,6 +779,9 @@ public static partial class SequenceAssembler
             if (hasPredecessor[start] || visited[start / strands]) continue;
 
             var rows = new List<(int offset, string read)>();
+            var pathReads = new List<string>();
+            var pathLinks = new List<GappedOverlap>();
+            var pathContained = new List<IReadOnlyList<(int At, string Read)>>();
             int current = start, offsetInContig = 0;
             while (current != -1)
             {
@@ -751,6 +790,7 @@ public static partial class SequenceAssembler
                 int root = nodeIndex[node];
                 bool rootReversed = bothStrands && (current & 1) == 1;
                 rows.Add((offsetInContig, rootReversed ? reverse![root] : reads[root]));
+                var containedHere = new List<(int At, string Read)>();
                 if (placedByRoot.TryGetValue(root, out var contained))
                 {
                     foreach (var (read, rev, off) in contained)
@@ -759,21 +799,33 @@ public static partial class SequenceAssembler
                         // Reverse-complemented root: mirror the placement inside the root.
                         bool useReverse = rev ^ rootReversed;
                         int at = rootReversed ? reads[root].Length - off - len : off;
-                        rows.Add((offsetInContig + at, useReverse ? reverse![read] : reads[read]));
+                        string text = useReverse ? reverse![read] : reads[read];
+                        rows.Add((offsetInContig + at, text));
+                        containedHere.Add((at, text));
                     }
                 }
 
+                pathReads.Add(oriented[current]);
+                pathContained.Add(containedHere);
                 int next = successor[current];
                 if (next != -1)
+                {
                     offsetInContig += oriented[current].Length - overlapToSuccessor[current];
+                    if (alignments is not null) pathLinks.Add(alignments[(current, next)]);
+                }
+
                 current = next;
             }
 
-            string contig = rows.Count == 1
-                ? rows[0].read // a one-read layout: its consensus is the read itself (returned verbatim)
+            string contig;
+            if (rows.Count == 1)
+                contig = rows[0].read; // a one-read layout: its consensus is the read itself (returned verbatim)
+            else if (alignments is not null)
+                contig = GappedLayoutConsensus(pathReads, pathLinks, pathContained);
+            else
                 // Ungapped layout: pad each read with gap symbols to its column offset and take the
                 // column-wise majority vote (Biopython dumb_consensus rule; ties -> 'N', upper-cased).
-                : ComputeConsensus(rows.Select(r => new string(GapDash, r.offset) + r.read).ToList());
+                contig = ComputeConsensus(rows.Select(r => new string(GapDash, r.offset) + r.read).ToList());
 
             if (bothStrands)
             {
@@ -1210,7 +1262,7 @@ public static partial class SequenceAssembler
     /// w = 5, then 10, then 20 break ties, and a remaining tie keeps contig1. This favours the
     /// interior of a read over its end, where sequencing errors accumulate. Outside the overlap the
     /// two layouts coincide. The overlap is taken as given (ungapped); EMBOSS first finds it with
-    /// a global alignment, which here is <see cref="FindOverlap"/>'s job.
+    /// a global alignment, which here is <see cref="FindOverlap"/>'s job (or, with gaps, <see cref="MergeSequences"/>, which finds the overlap by alignment itself).
     /// </remarks>
     /// <param name="contig1">The left contig; its suffix overlaps the prefix of <paramref name="contig2"/>.</param>
     /// <param name="contig2">The right contig; its length-<paramref name="overlapLength"/> prefix is the shared region.</param>
@@ -1234,22 +1286,9 @@ public static partial class SequenceAssembler
         if (!resolveOverlapConflicts)
             return string.Concat(contig1, contig2.AsSpan(overlapLength));
 
+        // The ungapped suffix/prefix alignment, resolved by the shared EMBOSS merger_Merge column walk.
         int start1 = contig1.Length - overlapLength;
-        var merged = new StringBuilder(contig1.Length + contig2.Length - overlapLength);
-        merged.Append(contig1, 0, start1);
-        for (int i = 0; i < overlapLength; i++)
-        {
-            char p = contig1[start1 + i];
-            char q = contig2[i];
-            if (SequenceCase.ToUpperAscii(p) == 'N') merged.Append(q);
-            else if (SequenceCase.ToUpperAscii(q) == 'N') merged.Append(p);
-            else if (SequenceCase.ToUpperAscii(p) != SequenceCase.ToUpperAscii(q))
-                merged.Append(MergerFirstHasBestQuality(contig1, contig2, start1 + i, i) ? p : q);
-            else merged.Append(p);
-        }
-
-        merged.Append(contig2, overlapLength, contig2.Length - overlapLength);
-        return merged.ToString();
+        return MergeAlignedColumns(contig1, contig2, contig1.Substring(start1), contig2.Substring(0, overlapLength), start1, 0);
     }
 
     /// <summary>EMBOSS merger_bestquality: windows 5, 10, 20; ties keep the first sequence.</summary>
@@ -1300,6 +1339,12 @@ public static partial class SequenceAssembler
     /// to <c>Scaffold</c> for that convention.
     /// </summary>
     public const int DefaultUnknownGapLength = 100;
+
+    /// <summary>ABySS <c>MergeContigs</c> <c>minOverlap</c> (matches needed in a gapped overlap alignment).</summary>
+    public const int DefaultMinAlignedOverlap = 20;
+
+    /// <summary>ABySS <c>MergeContigs</c> <c>minIdentity</c> (matches / alignment columns).</summary>
+    public const double DefaultMinAlignedIdentity = 0.9;
 
     /// <summary>
     /// A scaffolding link (a mate-edge of the contig-mate-pair graph, Huson, Reinert &amp; Myers 2002):
@@ -1991,7 +2036,10 @@ public static partial class SequenceAssembler
         IReadOnlyList<string> contigs,
         IReadOnlyList<(int contig1, int contig2, int gapSize)> links,
         char gapCharacter = 'N',
-        int unknownGapLength = DefaultUnknownGapLength)
+        int unknownGapLength = DefaultUnknownGapLength,
+        bool alignOverlaps = true,
+        int minAlignedOverlap = DefaultMinAlignedOverlap,
+        double minAlignedIdentity = DefaultMinAlignedIdentity)
     {
         ArgumentNullException.ThrowIfNull(contigs);
         ArgumentNullException.ThrowIfNull(links);
@@ -1999,7 +2047,7 @@ public static partial class SequenceAssembler
         var oriented = new ScaffoldLink[links.Count];
         for (int i = 0; i < links.Count; i++)
             oriented[i] = new ScaffoldLink(links[i].contig1, links[i].contig2, links[i].gapSize);
-        return Scaffold(contigs, oriented, gapCharacter, unknownGapLength);
+        return Scaffold(contigs, oriented, gapCharacter, unknownGapLength, false, alignOverlaps, minAlignedOverlap, minAlignedIdentity);
     }
 
     /// <summary>
@@ -2040,11 +2088,14 @@ public static partial class SequenceAssembler
     /// (since the previous gap) and the first <c>−d</c> bases of the next contig agree — equal
     /// ignoring case, or one of them <c>N</c> — the overlap is collapsed with
     /// <see cref="MergeContigs(string, string, int, bool)"/> (an <c>N</c> takes the other base).
-    /// Otherwise (no such overlap, overlap longer than a contig, or a zero estimate) the gap is of
+    /// Otherwise, with <paramref name="alignOverlaps"/> (default), ABySS falls back to a gapped overlap alignment
+    /// of the two −d-base windows (<see cref="OverlapAlignment"/> suffix/prefix, match 5 / mismatch −4 / gap −12/−4): if
+    /// <c>matches ≥ minAlignedOverlap</c> and <c>matches/columns ≥ minAlignedIdentity</c> the tail is cut at the alignment start and
+    /// replaced by the column consensus (mismatch = IUPAC union, gap column lower case), then the rest of the next contig follows.
+    /// Failing that (no such overlap, overlap longer than a contig, or a zero estimate) the gap is of
     /// unknown size and <paramref name="unknownGapLength"/> gap characters are emitted (default
     /// <see cref="DefaultUnknownGapLength"/> = 100, NCBI AGP v2.1; ABySS and SSPACE emit a single
-    /// <c>n</c>, i.e. <c>unknownGapLength: 1</c>). ABySS falls back to a gapped overlap alignment and IUPAC-subset consensus before
-    /// giving up; those are not attempted here.</para>
+    /// <c>n</c>, i.e. <c>unknownGapLength: 1</c>).</para>
     /// <para><b>Output.</b> Every contig is placed in exactly one scaffold; contigs without a selected
     /// link are singleton scaffolds. Scaffolds are listed by their lowest contig index.</para>
     /// </remarks>
@@ -2053,6 +2104,9 @@ public static partial class SequenceAssembler
     /// <param name="gapCharacter">The character used to fill gaps between contigs (default <c>'N'</c>).</param>
     /// <param name="unknownGapLength">Number of gap characters emitted for a gap of unknown size (zero or negative estimate, or a negative estimate whose overlap is not found); default 100 (AGP v2.1), ≥ 1.</param>
     /// <param name="transitiveReduction">Apply Huson et al. §2.3 transitive reduction to the links before merging (default false).</param>
+    /// <param name="alignOverlaps">Try the ABySS gapped overlap alignment for a negative gap whose overlap does not agree exactly (default true).</param>
+    /// <param name="minAlignedOverlap">Minimum matching columns of that alignment (ABySS <c>minOverlap</c>, default 20).</param>
+    /// <param name="minAlignedIdentity">Minimum matches/columns of that alignment (ABySS <c>minIdentity</c>, default 0.9).</param>
     /// <returns>The scaffolds, one string per scaffold, ordered by their lowest contig index.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="contigs"/> or <paramref name="links"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A link has <see cref="ScaffoldLink.StdDev"/> negative or not finite, <see cref="ScaffoldLink.Weight"/> &lt; 1 or a contig index outside [0, contigs.Count), or <paramref name="unknownGapLength"/> &lt; 1.</exception>
@@ -2062,11 +2116,15 @@ public static partial class SequenceAssembler
         IReadOnlyList<ScaffoldLink> links,
         char gapCharacter = 'N',
         int unknownGapLength = DefaultUnknownGapLength,
-        bool transitiveReduction = false)
+        bool transitiveReduction = false,
+        bool alignOverlaps = true,
+        int minAlignedOverlap = DefaultMinAlignedOverlap,
+        double minAlignedIdentity = DefaultMinAlignedIdentity)
     {
         ArgumentNullException.ThrowIfNull(contigs);
         ArgumentNullException.ThrowIfNull(links);
         ArgumentOutOfRangeException.ThrowIfLessThan(unknownGapLength, 1);
+        ValidateOverlapThresholds(minAlignedOverlap, minAlignedIdentity);
         RequireNoNullReads(contigs, nameof(contigs));
         for (int i = 0; i < links.Count; i++)
         {
@@ -2148,7 +2206,8 @@ public static partial class SequenceAssembler
             if (flip) path = ReverseScaffoldPath(path);
 
             foreach (var p in path) placed[p.Contig] = true;
-            scaffolds.Add(SpellScaffold(path, contigs, joinGap, gapCharacter, unknownGapLength));
+            scaffolds.Add(SpellScaffold(path, contigs, joinGap, gapCharacter, unknownGapLength,
+                alignOverlaps ? (minAlignedOverlap, minAlignedIdentity) : null));
         }
 
         return scaffolds;
@@ -2444,7 +2503,8 @@ public static partial class SequenceAssembler
     /// → collapsed (ABySS MergeContigs); otherwise the unknown-size gap (AGP: 100).
     /// </summary>
     private static string SpellScaffold(
-        List<PlacedContig> path, IReadOnlyList<string> contigs, int[] joinGap, char gapCharacter, int unknownGapLength)
+        List<PlacedContig> path, IReadOnlyList<string> contigs, int[] joinGap, char gapCharacter, int unknownGapLength,
+        (int MinOverlap, double MinIdentity)? alignedOverlap)
     {
         var sb = new StringBuilder();
         int sinceGap = 0;                              // bases placed after the last gap run
@@ -2475,6 +2535,21 @@ public static partial class SequenceAssembler
                 sb.Length -= overlap;
                 sb.Append(MergeContigs(tail, seq, overlap, resolveOverlapConflicts: true));
                 sinceGap += seq.Length - overlap;
+            }
+            else if (gap < 0 && alignedOverlap is { } thr && -(long)gap <= Math.Min(sinceGap, seq.Length)
+                     && GappedOverlapOf(0, 1, sb.ToString(sb.Length + gap, -gap), seq.Substring(0, -gap),
+                         thr.MinOverlap, thr.MinIdentity, null) is { } go)
+            {
+                // ABySS MergeContigs: no ungapped agreement -> overlap alignment of the two −d windows
+                // (pinned at the end of the placed tail and the start of the next contig); the tail is cut at
+                // the alignment start and replaced by the column consensus, then the rest of the next contig.
+                int overlap = -gap;
+                int removed = overlap - go.Position1;
+                string consensus = GappedOverlapConsensus(go.AlignedRead1, go.AlignedRead2);
+                sb.Length -= removed;
+                sb.Append(consensus);
+                sb.Append(seq, go.Length2, seq.Length - go.Length2);
+                sinceGap = sinceGap - removed + consensus.Length + (seq.Length - go.Length2);
             }
             else
             {

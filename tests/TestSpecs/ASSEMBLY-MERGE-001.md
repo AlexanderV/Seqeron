@@ -215,3 +215,8 @@
 | `BuildDeBruijnGraph_NonAsciiLetter_KeptVerbatim_SharedPrefixNodeAccumulates` | node/edge multimap unchanged by the span path |
 | `AssembleDeBruijn_BothStrands_NonAsciiLetter_IsReadAsA_StrandPairEmittedOnce` | strand-pair emission unchanged |
 
+
+## R1-WP18 addendum (2026-12-04): `MergeSequences` (A4-1)
+
+`SequenceAssembler.MergeSequences(seq1, seq2, gapOpen = 50, gapExtend = 5, substitution = EDNAFULL)` = EMBOSS `merger` including the alignment step (`OverlapAlignment.Align(AllEndsFree)`), column rule extended to gap columns; `MergeContigs(…, true)` now shares `MergeAlignedColumns`. MCP `merge_sequences`. Algorithm: Contig_Merging.md §5.8. Evidence: `ASSEMBLY-OLC-001-Evidence.md` R1-WP18 (EMBOSS `embaln.c` + `merger.c` read; port equal on 6000/6000 pairs, Biopython score equal on 5076/5079 N-free pairs).
+Tests (`SequenceAssembler_GappedOverlap_Tests`): `MergeSequences_MatchesEmbossMergerPort` (7 oracle cases: indel with 10/2 and 50/5, deletion, B-before-A, containment, mismatch, `N`), `_EqualsMergeContigs_OnAnUngappedOverlap`, `_EmptyInput_ReturnsTheOther`, `_InvalidArguments_Throw`, `AllEndsFree_Edna_MatchesEmbossPortAndBiopython` (5), `Align_RandomPairs_AlignmentIsConsistentWithItsScore_BothModes` (2000 pairs); MCP `MergeSequences_Binding_MatchesEmbossMerger`.
