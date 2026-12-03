@@ -29,7 +29,11 @@ public static partial class SpliceSitePredictor
     // value exists (GENSCAN / GeneSplicer use trained length and transition priors); 12 bits was chosen on
     // 12 annotated human genes that are not among the evaluation genes (ACTB, GAPDH, HRAS, INS, GH1, TPI1,
     // LDHA, SOD1, APOE, TTR, CYCS, GCK, ALB; 32-38 of 65 introns recovered at 12 bits versus 15-30 at 0-10, see Evidence).
-    private const double DefaultDpIntronPenalty = 12.0;
+    /// <summary>Default bits subtracted per intron by <see cref="PredictGeneStructureDp"/> (12, tuned; see the remarks above).</summary>
+    public const double DefaultDpIntronPenalty = 12.0;
+
+    /// <summary>Default minimum exon length (nt) of <see cref="PredictGeneStructureDp"/>.</summary>
+    public const int DefaultDpMinExonLength = 3;
 
     /// <summary>
     /// Sourced alternative to the default intron penalty: the prior-odds cost (bits) of an intron implied by the
@@ -109,7 +113,7 @@ public static partial class SpliceSitePredictor
     public static GeneStructureDpResult? PredictGeneStructureDp(
         string sequence,
         int? startPosition = null,
-        int minExonLength = 3,
+        int minExonLength = DefaultDpMinExonLength,
         int minIntronLength = 60,
         int maxIntronLength = 100000,
         double minDonorScore = 0.0,

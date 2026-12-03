@@ -1104,6 +1104,9 @@ public static partial class SpliceSitePredictor
     // 5'ss positions, 7 of 9 branch-site positions) is a tunable default (see the overload).
     private const double DefaultU12MinSiteScore = 0.75;
 
+    /// <summary>Default minimum exon length (nt) of <see cref="PredictGeneStructure"/> and <see cref="DetectAlternativeSplicing(string, double)"/>.</summary>
+    public const int DefaultMinExonLength = 30;
+
     // Smallest possible intron: GU + AG with no overlap.
     private const int MinPossibleIntronLength = 4;
 
@@ -1336,7 +1339,7 @@ public static partial class SpliceSitePredictor
     /// </remarks>
     public static GeneStructure PredictGeneStructure(
         string sequence,
-        int minExonLength = 30,
+        int minExonLength = DefaultMinExonLength,
         int minIntronLength = 60,
         double minScore = 0.5)
     {
@@ -1451,7 +1454,7 @@ public static partial class SpliceSitePredictor
     public static IEnumerable<(string Type, int Position, string Description)> DetectAlternativeSplicing(
         string sequence,
         double minScore = 0.4) =>
-        DetectAlternativeSplicing(sequence, minScore, 60, 100000, 30);
+        DetectAlternativeSplicing(sequence, minScore, 60, 100000, DefaultMinExonLength);
 
     /// <summary>
     /// Detects candidate alternative splicing events of a sequence relative to its reference gene

@@ -22,7 +22,7 @@ NCBI translation table (Sharp, Tuohy & Mosurski 1986; CodonW `-totals`), delegat
 
 ## Core Documentation Reference
 
-- Source: [GenomeAnnotator.cs#L2313](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2313) — `GetCodonUsage(IEnumerable<string>, GeneticCode)` overload
+- Source: [GenomeAnnotator.cs#L2344](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2344) — `GetCodonUsage(IEnumerable<string>, GeneticCode)` overload
 
 ## Input Schema
 

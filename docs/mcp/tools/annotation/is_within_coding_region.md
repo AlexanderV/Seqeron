@@ -20,7 +20,7 @@ no upstream start codon exists or the position is not in the requested reading f
 
 ## Core Documentation Reference
 
-- Source: [SpliceSitePredictor.cs#L1719](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1719)
+- Source: [SpliceSitePredictor.cs#L1722](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1722)
 
 ## Input Schema
 

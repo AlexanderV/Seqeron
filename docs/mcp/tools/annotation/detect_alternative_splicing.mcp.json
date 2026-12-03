@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SpliceSitePredictor.DetectAlternativeSplicing",
-  "docRef": "Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1487",
+  "docRef": "Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1490",
   "description": "Detect candidate alternative splicing events relative to the predicted gene structure with SUPPA/rMATS definitions: ExonSkipping (SE), Alt5SS (A5SS), Alt3SS (A3SS), MutuallyExclusiveExons (MXE). minIntronLength / maxIntronLength / minExonLength bound the candidate introns and the exons between them (defaults 60 / 100000 / 30).",
   "inputSchema": {
     "type": "object",
