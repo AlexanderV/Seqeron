@@ -3,9 +3,9 @@
 **Test Unit ID:** RNA-PKPREDICT-001
 **Area:** RnaStructure
 **Algorithm:** Pseudoknot structure prediction — at most one canonical H-type knot (pknotsRG class csr-PK, exact DP over the shared Turner 2004 model)
-**Status:** ☑ Complete (re-reviewed 2026-11-25, Stage A / Stage B)
+**Status:** ☑ Complete (re-reviewed 2026-11-25, Stage A / Stage B; helix rules audited 2026-12-03)
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-11-25
+**Last Updated:** 2026-12-03
 
 ---
 
@@ -23,10 +23,10 @@
 
 ### 1.2 Key Evidence Points
 
-1. Knot = a·u·b·v·a'·w·b'; equal-length bulge-free maximal helices (≥ 2 pairs); rule 3 shortens b where helices compete for v; one nt after a and two nt before b' unpaired; v may be empty — Sources 1, 2.
+1. Knot = a·u·b·v·a'·w·b'; helices as in pknotsRG-mfe: minimum-energy bulge-free helix of an outer pair (≥ 2 pairs, innermost pair encloses ≥ 3 nt; `stack'`) or, in the relaxed class (default), the minimum-energy helix with one 1-nt bulge (`stack`); `getbeta` cuts b back where it would overlap a'; a candidate whose w' would be negative is discarded; one nt after a and two nt before b' unpaired; v may be empty — Sources 1, 2.
 2. Energy: 9.0 + 3·0.3 + stacks + 0.3/unpaired loop nt + helix ends (shared d2 model); 6.0 (`pkml`) for a knot as a multiloop / knot-loop component — Source 2.
 3. The result is the exact optimum of that space; flanks and loops fold with the shared Turner 2004 engine; never above the plain MFE — Sources 1, 2.
-4. Oracle: independent grammar implementation on ViennaRNA primitives agrees to 0.00 on 1 971 sequences; exhaustive table-free enumeration agrees on 70 small sequences (Evidence §Stage B).
+4. Oracle: independent grammar implementation on ViennaRNA primitives agrees to 0.00 on ≈ 3 900 sequences (relaxed and strict); exhaustive table-free enumeration agrees on 70 small sequences + 5 bulged designs; helix rules verified against the compiled pknotsRG-mfe program (Evidence §Stage B, Audit round 1 WP-D).
 
 ### 1.3 Documented Corner Cases
 
@@ -46,8 +46,8 @@
 
 | Method | Type | Notes |
 |--------|------|-------|
-| `PredictStructurePseudoknot(string, int, double)` | Canonical | ≤ 1 knot in the exterior loop; engine shared with RNA-PKRECURSIVE-001 |
-| `rna_pseudoknot_structure` (MCP, `allowNestedKnots=false`) | Wrapper | `RnaPseudoknotStructureTests` |
+| `PredictStructurePseudoknot(string, int, double, bool relaxedHelices = true)` | Canonical | ≤ 1 knot in the exterior loop; engine shared with RNA-PKRECURSIVE-001; `relaxedHelices` false = strict bulge-free class |
+| `rna_pseudoknot_structure` (MCP, `allowNestedKnots=false`, `relaxedHelices`) | Wrapper | `RnaPseudoknotStructureTests` |
 
 ---
 
@@ -59,7 +59,7 @@
 | INV-PK-02 | HasPseudoknot ⇔ crossing pair in the pair set |
 | INV-PK-03 | each position paired ≤ once, hairpins ≥ 3, dot-bracket round trip |
 | INV-PK-04 | no knot ⇒ structure and ΔG = plain MFE |
-| INV-PK-05 | recursive ≤ single ≤ MFE |
+| INV-PK-05 | recursive ≤ single ≤ MFE; relaxed ≤ strict |
 | INV-PK-06 | DP = exhaustive enumeration of the search space |
 
 ---
@@ -73,8 +73,14 @@
 | M3 | hairpin + knot `GGGCGAAAGCCCAAGGGGAACCCCAACCCCAAGGGG` | `((((....))))..((((..[[[[..))))..]]]]`, −21.70 (MFE −15.98) |
 | M4 | empty middle loop `UCAUGUUAGCUCAUGAAUGGCU` | `(((((..[[[[)))))..]]]]`, −5.93 (MFE −4.22) |
 | M5 | pknotsRG README sequence, BWYV | −12.31, −10.51 (oracle) |
-| T1 | oracle rows (29) | energy, dot-bracket, no-knot ⇒ MFE structure, validity |
-| T2 | exhaustive enumeration, random + H-type-biased 11–16 nt (70) and 4 designed | DP = enumeration (0.006) |
+| T1 | oracle rows (49: 29 earlier + 20 bulge / helix-choice designs) | energy, dot-bracket, no-knot ⇒ MFE structure, validity |
+| T1s | strict oracle rows (49, `relaxedHelices: false`, single and recursive) | energy = oracle; relaxed ≤ strict |
+| R1 | relaxed helices: 5' bulge, 3' bulge, bulge kept by the cut-back, bulged helix a (4 designs) | dot-bracket and ΔG = oracle; strict higher |
+| R2 | default of `relaxedHelices` is true | equal to explicit true |
+| H1 | minimum-energy helix not the longest (`AGCUUUGGCC…`, +0.30 GU stack): −18.35 | strict structure and ΔG |
+| H2 | innermost pair encloses ≥ 3 nt (`GGGUUGCGGCCCGUCGCG`): −9.86 | structure and ΔG |
+| H3 | w' discard (`AGACUAGCUCCGCGAGUCUCGGAGC`): −8.89, not the shortened −10.33 | ΔG |
+| T2 | exhaustive enumeration, random + H-type-biased 11–16 nt (70), 4 designed, 5 bulged designs (relaxed and strict, 18–19 nt) | DP = enumeration (0.006) |
 | I1 | random sweep (80, 11–40 nt) | ΔG ≤ MFE, no knot ⇒ MFE structure, valid, recursive ≤ single |
 | I2 | two knots possible | single places exactly one (4 `[`), recursive two (8) |
 | E1 | DNA / lower case; minLoopSize 0 → 3; temperature (310.15 = default, 298.15 lower); parallel calls; 150 nt | parity / clamp / monotone / deterministic / completes |

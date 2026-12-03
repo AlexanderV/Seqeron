@@ -3,7 +3,7 @@
 // Enumerates EVERY nested pair set of the flanks and of the three knot loops and EVERY canonical knot
 // (a·u·b·v·a'·w·b', Reeder & Giegerich 2004 rules 1-3) explicitly, scoring nested parts with the shared
 // structure evaluator (`EvaluateStructureEnergy`, = ViennaRNA eval_structure + NNDB terms) and the knot with the
-// documented formula. It shares no code with the dynamic programme (no maxPairs / helix tables, no span order).
+// documented formula. It shares no code with the dynamic programme (no chain / prefix-energy / option tables, no span order).
 
 using Seqeron.Genomics.Analysis;
 
@@ -25,35 +25,118 @@ internal sealed class PknotsRgBruteForce
         _codes = TurnerModel.Encode(seq);
     }
 
-    /// <summary>Optimum of "at most one canonical H-type knot in the exterior loop, loops folded pseudoknot-free".</summary>
-    internal double SingleKnotOptimum()
+    /// <summary>
+    /// Optimum of "at most one canonical H-type knot in the exterior loop, loops folded pseudoknot-free" under the
+    /// pknotsRG-mfe helix rules: helix = the minimum-energy bulge-free helix of its outer pair (ties: longest;
+    /// <c>stack'</c>) and, when <paramref name="relaxed"/>, also the minimum-energy helix with one 1-nt bulge
+    /// (<c>stack</c>); helix b is cut back where it would overlap a' (<c>getbeta</c>); a candidate whose w' would be
+    /// negative is discarded. Helices are enumerated as explicit pair lists and scored pair by pair.
+    /// </summary>
+    internal double SingleKnotOptimum(bool relaxed = true)
     {
         double best = FlankMin(0, _n - 1);
         var m = TurnerModel.At37;
         for (int i = 0; i < _n; i++)
             for (int j = i + 10; j < _n; j++)
-                for (int k = i + 1; k < j; k++)
-                {
-                    int alpha = Chain(i, k);
-                    if (alpha < 2) continue;
-                    for (int l = i + alpha + 1; l < j; l++)
+                for (int k = i + 5; k < j - 3; k++)
+                    foreach (var a in Options(i, k, relaxed))
                     {
-                        int beta0 = Chain(l, j);
-                        if (beta0 < 2) continue;
-                        int beta = Math.Min(beta0, Math.Min(k - alpha - l + 1, j - k - 2));
-                        if (beta < 2) continue;
-                        double e = PkInit + 3 * Npp;
-                        for (int t = 0; t < alpha - 1; t++) e += m.InteriorTerm(_codes, i + t, k - t, i + t + 1, k - t - 1);
-                        for (int t = 0; t < beta - 1; t++) e += m.InteriorTerm(_codes, l + t, j - t, l + t + 1, j - t - 1);
-                        e += m.ExteriorStem(_codes, i, k) + m.ExteriorStem(_codes, l, j)
-                           + m.InnerStemEnd(_codes, i + alpha - 1, k - alpha + 1)
-                           + m.InnerStemEnd(_codes, l + beta - 1, j - beta + 1);
-                        e += Segment(i + alpha + 1, l - 1) + Segment(l + beta, k - alpha) + Segment(k + 1, j - beta - 2);
-                        e += FlankMin(0, i - 1) + FlankMin(j + 1, _n - 1);
-                        if (e < best) best = e;
+                        int alpha = Len5(a), alpha3 = Len3(a), aPrime = k - alpha3 + 1;
+                        for (int l = i + alpha + 1; l <= aPrime - 2; l++)
+                            foreach (var braw in Options(l, j, relaxed))
+                            {
+                                var b = CutBack(l, j, aPrime, braw);
+                                if (b == null) continue;
+                                int beta = Len5(b.Value), beta3 = Len3(b.Value);
+                                if (j - beta3 - 2 < k) continue;
+                                double e = PkInit + 3 * Npp + Npp * (Math.Abs(alpha - alpha3) + Math.Abs(beta - beta3));
+                                e += HelixEnergy(i, k, a) + HelixEnergy(l, j, b.Value);
+                                e += m.ExteriorStem(_codes, i, k) + m.ExteriorStem(_codes, l, j)
+                                   + m.InnerStemEnd(_codes, i + alpha - 1, aPrime)
+                                   + m.InnerStemEnd(_codes, l + beta - 1, j - beta3 + 1);
+                                e += Segment(i + alpha + 1, l - 1) + Segment(l + beta, aPrime - 1) + Segment(k + 1, j - beta3 - 2);
+                                e += FlankMin(0, i - 1) + FlankMin(j + 1, _n - 1);
+                                if (e < best) best = e;
+                            }
                     }
-                }
         return best;
+    }
+
+    // helix shape: Pre pairs, optional 1-nt bulge (Side 1 = 5' strand, 2 = 3' strand), Post pairs
+    internal readonly record struct Shape(int Pre, int Side, int Post);
+    private static int Len5(Shape s) => s.Pre + (s.Side == 1 ? 1 : 0) + s.Post;
+    private static int Len3(Shape s) => s.Pre + (s.Side == 2 ? 1 : 0) + s.Post;
+
+    private static List<(int, int)> Pairs(int p, int q, Shape s)
+    {
+        var list = new List<(int, int)>();
+        for (int t = 0; t < s.Pre; t++) list.Add((p + t, q - t));
+        if (s.Side == 0) return list;
+        int ip = s.Side == 1 ? p + s.Pre + 1 : p + s.Pre, iq = s.Side == 1 ? q - s.Pre : q - s.Pre - 1;
+        for (int t = 0; t < s.Post; t++) list.Add((ip + t, iq - t));
+        return list;
+    }
+
+    // Turner energy of a helix given as an explicit pair list: stack between adjacent pairs, 1-nt bulge loop otherwise.
+    private double HelixEnergy(int p, int q, Shape s)
+    {
+        var list = Pairs(p, q, s);
+        double e = 0;
+        for (int t = 0; t + 1 < list.Count; t++)
+            e += TurnerModel.At37.InteriorTerm(_codes, list[t].Item1, list[t].Item2, list[t + 1].Item1, list[t + 1].Item2);
+        return e;
+    }
+
+    // stack': minimum-energy bulge-free helix (length >= 2, innermost pair encloses >= 3 nt); ties: the longest.
+    private Shape? BestPlain(int p, int q)
+    {
+        Shape? best = null; double bestE = 0;
+        for (int len = 2; len <= Chain(p, q); len++)
+        {
+            if (q - p - 2 * len + 1 < 3) continue;
+            double e = HelixEnergy(p, q, new Shape(len, 0, 0));
+            if (best == null || e <= bestE + 1e-9) { best = new Shape(len, 0, 0); bestE = e; }
+        }
+        return best;
+    }
+
+    // stack: minimum-energy helix with exactly one 1-nt bulge (>= 2 pairs before, a stack' helix behind);
+    // ties: the bulge farther from the outer pair, then on the 5' strand.
+    private Shape? BestBulged(int p, int q)
+    {
+        Shape? best = null; double bestE = 0;
+        for (int pre = Chain(p, q); pre >= 2; pre--)
+            for (int side = 1; side <= 2; side++)
+            {
+                int ip = side == 1 ? p + pre + 1 : p + pre, iq = side == 1 ? q - pre : q - pre - 1;
+                if (ip >= iq || !TurnerModel.CanPair(_codes[ip], _codes[iq])) continue;
+                var inner = BestPlain(ip, iq);
+                if (inner == null) continue;
+                var shape = new Shape(pre, side, inner.Value.Pre);
+                double e = HelixEnergy(p, q, shape);
+                if (best == null || e < bestE - 1e-9) { best = shape; bestE = e; }
+            }
+        return best;
+    }
+
+    private List<Shape> Options(int p, int q, bool relaxed)
+    {
+        var list = new List<Shape>();
+        var plain = BestPlain(p, q);
+        if (plain != null) list.Add(plain.Value);
+        if (relaxed && BestBulged(p, q) is Shape bulged) list.Add(bulged);
+        return list;
+    }
+
+    // getbeta: cut helix b back so that its 5' strand ends before a' starts (index aPrime); energy is re-derived from the cut pair list.
+    private static Shape? CutBack(int l, int j, int aPrime, Shape raw)
+    {
+        int newb = aPrime - l;
+        if (newb < 2) return null;
+        if (Len5(raw) <= newb) return raw;
+        if (raw.Side == 0 || raw.Pre >= newb) return new Shape(newb, 0, 0);
+        if (raw.Side == 1 && raw.Pre == newb - 1) return new Shape(newb - 1, 0, 0);
+        return raw.Side == 1 ? new Shape(raw.Pre, 1, newb - 1 - raw.Pre) : new Shape(raw.Pre, 2, newb - raw.Pre);
     }
 
     // number of consecutive pairs (p,q),(p+1,q-1),… (strands must not meet)

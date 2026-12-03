@@ -70,7 +70,7 @@
 1. **Spurious pseudoknots:** the 9 kcal/mol initiation penalty exists precisely so a pseudoknot is taken only when its two crossing helices outweigh both the penalty and the best pseudoknot-free alternative *for that interval*. A pure thermodynamic predictor must NOT report a knot where a competing nested structure is more stable.
 2. **Two simultaneous strong G·C knots are thermodynamically degenerate:** two H-type knots need strong (G·C) stems, and the same G·C content almost always offers a more stable *cross-region nested* helix arrangement. Engineering an instance where two side-by-side knots are the genuine MFE therefore requires **isolating** each knot region (e.g. flanking A·U clamps) so the cross-region nested alternative is suppressed. This is a property of the energy model, documented here so the test cases are honest.
 3. **Tertiary-stabilised knots (e.g. BWYV / PDB 437D):** held by minor-groove triplexes / ion coordination outside the nearest-neighbour secondary-structure model; not recoverable as the MFE by any NN-only predictor — an energy-model floor, not an algorithm gap.
-4. **Excluded classes:** kissing hairpins, triple-crossing / chained ("complex") helix interactions, and bulged/unequal-length pseudoknot helices (rule 1) are NOT in the canonical csr-PK class and are not predicted.
+4. **Excluded classes:** kissing hairpins, triple-crossing / chained ("complex") helix interactions, and helices with more than one unpaired nucleotide / unequal strands beyond a single 1-nt bulge are NOT in the (relaxed) csr-PK class and are not predicted. The relaxed class (one 1-nt bulge per helix, `relaxedHelices`, default true as in pknotsRG-mfe) is part of the class since 2026-12-03.
 
 ---
 
@@ -82,7 +82,9 @@
 (5) a duplicate knot scorer (`EvaluateHTypeRecursive`, `ScoreLoopRecursive`, private `MaxHelixLength`). The old "nested knot under an A·U helix" datasets therefore tested a structure class that is **not** pknotsRG's; they are replaced.
 
 **Stage B.** Same oracle, same corpus and same statistics as RNA-PKPREDICT-001 (Evidence §Stage B): 0 energy differences in the recursive mode over 1 971 comparable sequences (+2 multiloop-knot cases of 62–64 nt), 2 NNDB-bulge explained.
-Recursive strictly below single-knot for 98 of 809 designed sequences (95 comparable, all agree). Knot-in-multiloop cases occur in 112 of 187 designed multiloop sequences (long GC stems; ML branch 6.0 + closing 9.3 still pays off).
+Recursive strictly below single-knot for 98 of 809 designed sequences (95 comparable, all agree).
+
+**Audit round 1, WP-D (2026-12-03).** Helix rules re-aligned with the pknotsRG-mfe program (relaxed 1-nt bulge, minimum-energy helix, `getbeta` cut-back, w' discard), verified against the compiled program and the oracle in RNA-PKPREDICT-001 Evidence "Audit round 1, WP-D" (the recursive mode over the same corpora: 0 differences, relaxed and strict). Two rows of the lock table moved because of the w' rule (`CGGAAGGGGUACCGAUACCCCAUUCGAGAGAGACUCGAUUCUC` recursive −17.91 → −17.38, `AGACUAGCUCCGCGAGUCUCGGAGC` −10.33 → −8.89). Knot-in-multiloop cases occur in 112 of 187 designed multiloop sequences (long GC stems; ML branch 6.0 + closing 9.3 still pays off).
 
 ## Test Datasets (oracle values)
 
@@ -98,7 +100,7 @@ Plus the 27 rows of `PknotsRgOracleData` and the exhaustive equality "recursive 
 
 ## Assumptions
 
-1. As RNA-PKPREDICT-001 (pknotsRG grammar and pseudoknot parameters over the shared Turner 2004 model; strict csr-PK without the relaxed 1-nt bulge).
+1. As RNA-PKPREDICT-001 (pknotsRG grammar and pseudoknot parameters over the shared Turner 2004 model; relaxed csr-PK with one 1-nt bulge per helix as in pknotsRG-mfe, strict class via `relaxedHelices: false`).
 2. A knot used as a component of a knot loop is charged like a multiloop branch (+6.0), following `block` / `pkml` of `pknotsRG-mfe.lhs`, which uses the same `comps` for multiloops and knot loops.
 
 ---

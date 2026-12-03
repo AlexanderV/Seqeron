@@ -149,6 +149,100 @@ public class RnaSecondaryStructure_PredictStructurePseudoknot_Tests
         AssertValidStructure(pk);
     }
 
+    // Strict class (relaxedHelices: false): bulge-free helices only; same oracle, helix rules identical except the bulge option.
+    [TestCaseSource(typeof(PknotsRgOracleData), nameof(PknotsRgOracleData.StrictRowSource))]
+    public void PredictStructurePseudoknot_StrictOracleRows_EnergyLocked(string seq, double strictSingle, double strictRecursive)
+    {
+        var strict = PredictStructurePseudoknot(seq, relaxedHelices: false);
+        var relaxed = PredictStructurePseudoknot(seq);
+        Assert.Multiple(() =>
+        {
+            Assert.That(strict.FreeEnergy, Is.EqualTo(strictSingle).Within(0.005), "strict single-knot optimum = oracle");
+            Assert.That(PredictStructurePseudoknotRecursive(seq, relaxedHelices: false).FreeEnergy, Is.EqualTo(strictRecursive).Within(0.005));
+            Assert.That(relaxed.FreeEnergy, Is.LessThanOrEqualTo(strict.FreeEnergy + 1e-9), "strict class is a subset of the relaxed class");
+        });
+        AssertValidStructure(strict);
+    }
+
+    #endregion
+
+    #region Relaxed helices (one 1-nt bulge) and the pknotsRG helix choice
+
+    // Knot helix with a bulge on the 5' strand, on the 3' strand, a bulge kept by the getbeta cut-back (one pair behind it)
+    // and a bulged helix a. Energies and structures = independent oracle; the strict optimum is higher (relaxed < strict).
+    [TestCase("CCGAGCAACCGUAGGACUCGCCUCCACGGUA", -12.91, -9.42, ".((((..[[[[[.[[[))))..]]]]]]]].")]       // 5' strand bulge: 5 pairs, bulge, 3 pairs
+    [TestCase("CGCCGCGAGCGCGGCGCGGCGCCGACGUAUC", -15.36, -14.30, "..(((((.[[[[[[)))))..]]].]]]...")]       // 3' strand bulge: 3 pairs, bulge, 3 pairs
+    [TestCase("UGUGCCUAGCGAGUGGGGCACAAUCACCCUCG", -12.80, -12.24, "(((((((..[[[[.[))))))).....]]]]]")]   // 5' bulge, only 1 pair behind it (cut-back keeps the bulge)
+    [TestCase("CCAGGGCCUCCGGAUAGG", -3.07, -2.08, "((.((.[[[))))..]]]")]                                  // bulge in helix a ('(' family); strict optimum has no knot
+    public void PredictStructurePseudoknot_RelaxedHelix_OneNucleotideBulge_RecoveredAndLocked(
+        string seq, double relaxedEnergy, double strictEnergy, string db)
+    {
+        var relaxed = PredictStructurePseudoknot(seq);
+        var strict = PredictStructurePseudoknot(seq, relaxedHelices: false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(relaxed.DotBracket, Is.EqualTo(db));
+            Assert.That(relaxed.FreeEnergy, Is.EqualTo(relaxedEnergy).Within(0.005));
+            Assert.That(relaxed.HasPseudoknot, Is.True);
+            Assert.That(strict.FreeEnergy, Is.EqualTo(strictEnergy).Within(0.005));
+            Assert.That(strict.FreeEnergy, Is.GreaterThan(relaxed.FreeEnergy + 0.3), "the bulged helix lowers the optimum");
+            Assert.That(strict.DotBracket, Is.Not.EqualTo(relaxed.DotBracket));
+        });
+        AssertValidStructure(relaxed);
+        AssertValidStructure(strict);
+    }
+
+    // The default is the pknotsRG-mfe behaviour (relaxed class on).
+    [Test]
+    public void PredictStructurePseudoknot_RelaxedHelices_DefaultIsOn()
+    {
+        const string seq = "CCGAGCAACCGUAGGACUCGCCUCCACGGUA";
+        Assert.That(PredictStructurePseudoknot(seq).DotBracket, Is.EqualTo(PredictStructurePseudoknot(seq, relaxedHelices: true).DotBracket));
+        Assert.That(PredictStructurePseudoknotRecursive(seq).FreeEnergy,
+            Is.EqualTo(PredictStructurePseudoknotRecursive(seq, relaxedHelices: true).FreeEnergy));
+    }
+
+    // A3: pknotsRG-mfe takes the MINIMUM-energy helix of an outer pair (stack', emin), not the longest one (paper rule 2).
+    // Outer pair (1,18) of this sequence chains 6 pairs but the 6th stack is +0.30 (GU/UG), so the 5-pair helix (-7.35) beats
+    // the 6-pair helix (-7.05); choosing the longest gives -17.81 (oracle, maximal-helix variant) instead of -18.35.
+    [Test]
+    public void PredictStructurePseudoknot_HelixChoice_MinimumEnergyNotLongest()
+    {
+        const string seq = "AGCUUUGGCCGGGUGAGGCUCACCCGGCAG";
+        var pk = PredictStructurePseudoknot(seq, relaxedHelices: false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(pk.FreeEnergy, Is.EqualTo(-18.35).Within(0.005));
+            Assert.That(pk.DotBracket, Is.EqualTo(".(((((.[[[[[[[)))))..]]]]]]].."));
+            Assert.That(pk.BasePairs.Count(p => p.Position1 >= 1 && p.Position1 <= 5), Is.EqualTo(5), "helix a has 5 pairs although 6 can pair");
+        });
+    }
+
+    // A helix may use only lengths whose innermost pair encloses >= 3 nt (pknotsRG stack': count2 region >= minloopsize 3).
+    // The outer pair (0,11) chains 6 pairs but only 4 leave room: the old maximal-helix rule found no knot here (-5.38).
+    [Test]
+    public void PredictStructurePseudoknot_HelixChoice_InnermostPairEncloses3Nt()
+    {
+        const string seq = "GGGUUGCGGCCCGUCGCG";
+        var pk = PredictStructurePseudoknot(seq, relaxedHelices: false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(pk.FreeEnergy, Is.EqualTo(-9.86).Within(0.005));
+            Assert.That(pk.DotBracket, Is.EqualTo("((((.[[[))))..]]]."));
+        });
+    }
+
+    // pknotsRG parses w' (between a' and the two bridging nucleotides) as a possibly empty region: a candidate whose helix b
+    // would run into a' / w is DISCARDED (not shortened). The shortened knot (-10.33, pre-audit) is not part of the class.
+    [Test]
+    public void PredictStructurePseudoknot_HelixTooLongForW_CandidateDiscarded()
+    {
+        const string seq = "AGACUAGCUCCGCGAGUCUCGGAGC";
+        var pk = PredictStructurePseudoknot(seq);
+        Assert.That(pk.FreeEnergy, Is.EqualTo(-8.89).Within(0.005));
+        Assert.That(pk.FreeEnergy, Is.GreaterThan(-10.33), "the old (shortened-helix) knot is not in the class");
+    }
+
     #endregion
 
     #region Exhaustive reference (table-free)
@@ -187,6 +281,24 @@ public class RnaSecondaryStructure_PredictStructurePseudoknot_Tests
         Assert.That(knots, Is.GreaterThan(5), "the sweep must contain knotted optima");
     }
 
+    // Relaxed (1-nt bulge) and strict helix classes against the exhaustive optimum (explicit pair-list helices, table-free).
+    [TestCase("CCAGGGCCUCCGGAUAGG")]
+    [TestCase("GCAGCUCCCAGCGCAACGG")]
+    [TestCase("GGAGCUUGCAGCCCAAUGC")]
+    [TestCase("GGACUACCUAGCCCAAGG")]
+    [TestCase("GCUCGUCGGGCGGCCGCC")]
+    public void PredictStructurePseudoknot_BulgedDesigns_BothClasses_EqualExhaustiveOptimum(string seq)
+    {
+        double relaxed = new PknotsRgBruteForce(seq).SingleKnotOptimum(relaxed: true);
+        double strict = new PknotsRgBruteForce(seq).SingleKnotOptimum(relaxed: false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(PredictStructurePseudoknot(seq).FreeEnergy, Is.EqualTo(relaxed).Within(0.006), "relaxed");
+            Assert.That(PredictStructurePseudoknot(seq, relaxedHelices: false).FreeEnergy, Is.EqualTo(strict).Within(0.006), "strict");
+            Assert.That(relaxed, Is.LessThan(strict - 0.15), "a bulged helix wins");
+        });
+    }
+
     // Knot-rich designed inputs (long helices, short loops) against the exhaustive optimum.
     [TestCase("GGGAACCCAACCCAAGGG")]
     [TestCase("GCGAGCCGCAGCGCUCGCCUA")]
@@ -217,6 +329,10 @@ public class RnaSecondaryStructure_PredictStructurePseudoknot_Tests
             else Assert.That(pk.FreeEnergy, Is.LessThan(mfe.FreeEnergy), seq);
             AssertValidStructure(pk);
             Assert.That(PredictStructurePseudoknotRecursive(seq).FreeEnergy, Is.LessThanOrEqualTo(pk.FreeEnergy + 1e-9), seq);
+            var strict = PredictStructurePseudoknot(seq, relaxedHelices: false);
+            Assert.That(pk.FreeEnergy, Is.LessThanOrEqualTo(strict.FreeEnergy + 1e-9), "relaxed <= strict: " + seq);
+            Assert.That(strict.FreeEnergy, Is.LessThanOrEqualTo(mfe.FreeEnergy + 1e-9), seq);
+            AssertValidStructure(strict);
         }
     }
 

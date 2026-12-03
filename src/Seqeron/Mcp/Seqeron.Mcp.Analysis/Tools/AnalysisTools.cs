@@ -3280,19 +3280,20 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "rna_pseudoknot_structure", Title = "RNA — Pseudoknot Structure (pknotsRG class)", ReadOnly = true)]
-    [Description("MFE structure that may contain canonical H-type pseudoknots (Reeder & Giegerich 2004 pknotsRG class csr-PK: equal-length bulge-free maximal helices, pseudoknot initiation 9.0, 0.3 per unpaired knot-loop nt, 6.0 for a knot used as a multiloop/knot-loop component) over the Turner 2004 d2 model. allowNestedKnots=false: at most one knot in the exterior loop; true: the full recursive grammar (several knots, knots in multiloops and in knot loops). Exact optimum of that space, never above the pseudoknot-free MFE; crossing helices use bracket families () [] {} ... T read as U, case-insensitive. O(n^4) time.")]
+    [Description("MFE structure that may contain canonical H-type pseudoknots (Reeder & Giegerich 2004 pknotsRG class csr-PK as implemented by pknotsRG-mfe: knot helices of minimum energy, optionally with one 1-nt bulge (relaxedHelices, default true), pseudoknot initiation 9.0, 0.3 per unpaired knot-loop nt, 6.0 for a knot used as a multiloop/knot-loop component) over the Turner 2004 d2 model. allowNestedKnots=false: at most one knot in the exterior loop; true: the full recursive grammar (several knots, knots in multiloops and in knot loops). Exact optimum of that space, never above the pseudoknot-free MFE; crossing helices use bracket families () [] {} ... T read as U, case-insensitive. O(n^4) time.")]
     public static RnaPseudoknotStructureResult RnaPseudoknotStructure(
         [Description("RNA sequence (T read as U, case-insensitive; other characters never pair).")] string rnaSequence,
         [Description("true (default): full recursive grammar; false: at most one knot in the exterior loop.")] bool allowNestedKnots = true,
         [Description("Minimum hairpin loop size (default 3; values <3 are clamped).")] int minLoopSize = 3,
-        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C).")] double temperature = 310.15)
+        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C).")] double temperature = 310.15,
+        [Description("true (default, as pknotsRG-mfe): knot helices may contain one unpaired nucleotide (1-nt bulge, 'relaxed csr-PK'); false: strict bulge-free helices.")] bool relaxedHelices = true)
     {
         if (string.IsNullOrEmpty(rnaSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(rnaSequence));
 
         var s = allowNestedKnots
-            ? RnaSecondaryStructure.PredictStructurePseudoknotRecursive(rnaSequence, minLoopSize, temperature)
-            : RnaSecondaryStructure.PredictStructurePseudoknot(rnaSequence, minLoopSize, temperature);
+            ? RnaSecondaryStructure.PredictStructurePseudoknotRecursive(rnaSequence, minLoopSize, temperature, relaxedHelices)
+            : RnaSecondaryStructure.PredictStructurePseudoknot(rnaSequence, minLoopSize, temperature, relaxedHelices);
         return new RnaPseudoknotStructureResult(
             s.Sequence, s.DotBracket,
             s.BasePairs.Select(p => new BasePairItem(p.Position1, p.Position2, s.Sequence[p.Position1], s.Sequence[p.Position2],

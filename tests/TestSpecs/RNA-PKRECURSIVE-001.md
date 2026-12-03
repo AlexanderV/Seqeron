@@ -5,7 +5,7 @@
 **Algorithm:** Recursive pknotsRG grammar — several / nested canonical H-type knots (exact DP, shared Turner 2004 model)
 **Status:** ☑ Complete (re-reviewed 2026-11-25, Stage A / Stage B)
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-11-25
+**Last Updated:** 2026-12-03
 
 ---
 
@@ -39,14 +39,14 @@
 
 | Method | Type |
 |--------|------|
-| `PredictStructurePseudoknotRecursive(string, int, double)` | Canonical |
-| `rna_pseudoknot_structure` (MCP, `allowNestedKnots=true`) | Wrapper |
+| `PredictStructurePseudoknotRecursive(string, int, double, bool relaxedHelices = true)` | Canonical |
+| `rna_pseudoknot_structure` (MCP, `allowNestedKnots=true`, `relaxedHelices`) | Wrapper |
 
 ---
 
 ## 3. Invariants
 
-INV-1 recursive ≤ single ≤ MFE; INV-2 `HasPseudoknot` ⇔ crossing pair; INV-3 valid structure (each position ≤ 1 pair, hairpins ≥ 3, dot-bracket round trip); INV-4 no knot ⇒ plain MFE structure; INV-5 recursion terminates and is deterministic / thread safe.
+INV-1 recursive ≤ single ≤ MFE, relaxed ≤ strict (`Recursive_StrictOracleRows_EnergyLocked`); INV-2 `HasPseudoknot` ⇔ crossing pair; INV-3 valid structure (each position ≤ 1 pair, hairpins ≥ 3, dot-bracket round trip); INV-4 no knot ⇒ plain MFE structure; INV-5 recursion terminates and is deterministic / thread safe.
 
 ---
 

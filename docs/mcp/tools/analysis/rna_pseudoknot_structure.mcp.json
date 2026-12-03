@@ -2,11 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "toolName": "rna_pseudoknot_structure",
   "serverName": "Analysis",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.PredictStructurePseudoknotRecursive | RnaSecondaryStructure.PredictStructurePseudoknot",
   "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.Pseudoknot.cs",
-  "description": "MFE structure that may contain canonical H-type pseudoknots (pknotsRG class csr-PK over the Turner 2004 d2 model): dot-bracket, base pairs, free energy and HasPseudoknot. allowNestedKnots=false limits it to one knot in the exterior loop.",
+  "description": "MFE structure that may contain canonical H-type pseudoknots (pknotsRG-mfe class csr-PK over the Turner 2004 d2 model, minimum-energy knot helices, optional 1-nt bulge per helix): dot-bracket, base pairs, free energy and HasPseudoknot. allowNestedKnots=false limits it to one knot in the exterior loop.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -30,6 +30,11 @@
         "description": "Absolute temperature in Kelvin (default 310.15 = 37 C)",
         "default": 310.15,
         "exclusiveMinimum": 0
+      },
+      "relaxedHelices": {
+        "type": "boolean",
+        "description": "true (default, as pknotsRG-mfe): knot helices may contain one 1-nt bulge (relaxed csr-PK); false: strict bulge-free helices",
+        "default": true
       }
     },
     "required": [
@@ -80,6 +85,17 @@
       "output": {
         "dotBracket": "((((..[[[[..))))..]]]]",
         "freeEnergy": -13.56,
+        "hasPseudoknot": true
+      }
+    },
+    {
+      "name": "Bulged helix a",
+      "input": {
+        "rnaSequence": "CCAGGGCCUCCGGAUAGG"
+      },
+      "output": {
+        "dotBracket": "((.((.[[[))))..]]]",
+        "freeEnergy": -3.07,
         "hasPseudoknot": true
       }
     }

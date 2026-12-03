@@ -2,7 +2,7 @@
 
 **Test Unit ID:** RNA-PKPREDICT-001
 **Algorithm:** Pseudoknot Structure Prediction (canonical H-type, pknotsRG class)
-**Date Collected:** 2026-06-23
+**Date Collected:** 2026-06-23 (helix rules re-verified against the compiled pknotsRG-mfe program 2026-12-03)
 
 ---
 
@@ -74,8 +74,8 @@
 
 ### From the canonization rules
 
-3. **Equal-length, bulge-free helices (rule 1):** within the canonical class a helix is a contiguous run of pairs of equal strand length; bulged helices are not in the class.
-4. **Maximal extent (rule 2):** facing helices are extended to maximal Watson–Crick/GU length, so the predicted helix length is determined by the sequence, not searched independently.
+3. **Equal-length, bulge-free helices (rule 1):** within the formal class csr-PK a helix is a contiguous run of pairs of equal strand length. The paper then states: "the implementation described below is actually slightly more general than the 'pure' csr-PK model: We do allow a single nucleotide bulge in either helix of a pseudoknot" — the relaxed class, implemented here (`relaxedHelices`, default true as in pknotsRG-mfe).
+4. **Maximal extent (rule 2):** the paper says facing helices have maximal extent; the program (`stack'` ... `emin`) takes the MINIMUM-energy bulge-free helix of an outer pair, so the helix length is the energetic optimum (ties: longest), see "Audit round 1, WP-D".
 
 ---
 
@@ -89,9 +89,9 @@
 | Reeder & Giegerich 2004 (BMC full text) | rules 1–3, csr-PK, relaxed csr-PK (146/212 = 68 %), complexity O(n⁴)/O(n²) | canonical class |
 | ViennaRNA 2.7.2 (`RNA` module: `E_Hairpin`, `E_IntLoop`, `E_MLstem`, `E_ExtLoop`, `fold`, `params_load`) with the NNDB-precision parameter file of RNA-STRUCT-001 §12.2 | nested-loop energies | independent oracle |
 
-No executable pknotsRG exists in the allowed environment (Haskell/ghc not installable; no PyPI/bioconda package; IPknot not on PyPI), so the oracle is
-an independent implementation of the documented grammar (below), not pknotsRG output. pknotsRG uses Turner 1999 parameters, so its energies would differ from ours by the
-parameter set regardless.
+No executable pknotsRG was available in this review (no PyPI/bioconda package; IPknot not on PyPI), so the oracle was an independent implementation of the documented grammar (below),
+not pknotsRG output. pknotsRG uses Turner 1999 parameters, so its energies would differ from ours by the parameter set regardless. (Superseded for the helix rules by the audit round below:
+GHC from the distribution package repository compiles the program, see "Audit round 1, WP-D".)
 
 ### Stage A findings (docs/claims versus code)
 
@@ -132,11 +132,49 @@ Old code on the same inputs: 28 of the first 120 designed sequences had `HasPseu
 
 Plus 27 random/designed rows (hairpin-only optima included) in `PknotsRgOracleData.Rows`.
 
+## Audit round 1, WP-D (2026-12-03) — relaxed helices (A2) and helix choice (A3) against the compiled pknotsRG-mfe
+
+### Sources opened
+
+`Foldingspace.lhs`, `Energy.lhs`, `Algebras.lhs`, `RNACombinators.lhs`, `pknotsRG-mfe.lhs`, `Intloop.lhs`, `Intloop21.lhs`, `Intloop22.lhs`
+(raw.githubusercontent.com/jensreeder/pknotsRG/master) and the BMC full text (rules 1–3, "we do allow a single nucleotide bulge in either helix"). GHC 9.4.7 (Ubuntu package) compiles
+`pknotsRG-mfe.lhs` unchanged (the makefile flags only add -O2); `pknotsRG-mfe UCAAGUAUUCCGAAGCUCAACGGGAAAAUGAGCUA` prints `.......[[[[[.{{{{{{.]]]]]...}}}}}}. ( -14.9)` (Turner 1999).
+
+### What the program does (differences to the paper text)
+
+1. **Relaxed class is the program default.** `pknot` draws `(alpha, alpha', …) <- stack' (i,k) ++ stack (i,k)` and `(beta, beta', …) <- getbeta (l, j, k-alpha')`, i.e. every outer pair has up to two helix candidates: `stack'` (bulge-free) and `stack`
+   (exactly one 1-nt bulge, `countbl` / `countbr`: ≥ 2 pairs before it, a `stack'` helix behind it). There is no switch in `pknotsRG-mfe` (only `pkmaxsize`); the bulged nucleotide costs `npp * (|alpha-alpha'| + |beta-beta'|)` = 0.3 in addition to the bulge loop energy.
+2. **Helix choice is the minimum-energy stack, not the maximal one.** `stack'` is `... emin` (first minimum of the enumeration `countbp ||| count2`, i.e. the longest on ties) over all lengths ≥ 2; the innermost pair must enclose ≥ 3 nt (`count2`: `region \`with\` (minloopsize 3)`).
+   `stack` is `emin` over bulge position and side (enumeration order `countbp ||| countbl ||| countbr`: bulge farther from the outer pair first, 5' side before 3' side).
+   It differs from the paper's "maximal helix" when an extension has a positive stack (GU/UG; `AGCUUUGGCCGGGUGAGGCUCACCCGGCAG`: outer pair (1,18) chains 6 pairs, stacks −3.42 −2.11 −0.55 −1.27 **+0.30** → the 5-pair helix −7.35 beats the 6-pair helix −7.05; knot optimum −18.35 versus −17.81 with the longest helix)
+   and when the maximal chain would leave < 3 nt inside (`GGGUUGCGGCCCGUCGCG`: chain of 6 from (0,11) but only 4 fit; maximal helix −5.38, minimum-energy helix −9.86).
+3. **`getbeta` cases (overlap of b with a').** newb = (start of a') − l. No overlap: unchanged. Bulge-free: cut to newb pairs. 5' bulge: farther than the last allowed base → dropped, newb pairs; on the last allowed base → newb − 1 pairs; nearer → kept, the pairs behind it are cut so that the 5' strand has newb bases.
+   3' bulge: before the cut → dropped (newb pairs); after → kept with newb + 1 3' bases. Implemented as `CutBack`.
+4. **A candidate whose w' region would be negative is not shortened but discarded** (`back i (k, j-beta'-2)` fails to parse). Version 2026-11-25 shortened b to j − k − 2 pairs (a superset of pknotsRG's class; cf. `AGACUAGCUCCGCGAGUCUCGGAGC`: −10.33 shortened, −8.89 with the program's rule).
+5. **pknotsRG's own helix energy is inconsistent in one corner (not copied).** For a dropped bulge `getbeta` subtracts `stack_wb (l+newb-1, j-newb+1)` / `stack_wb (x-2, j-newb+2)` whose outer pair is one pair too far out, so the stack that links the last two kept pairs is subtracted as well
+   (`CGCGCCCGUGGGGCCGCCUGU`: program −1.7, energy of the reported structure −1.4; the 2-pair helix keeps +0.30 but is charged 0.00). Here the energy is always that of the structure that is returned (Turner terms of exactly its pairs and bulge). The program also subtracts a terminal-AU correction from every 1-nt bulge of a knot helix
+   that was never added (`bl_energy` / `br_energy` size 1); NNDB has no AU/GU penalty on a 1-nt bulge, none is applied.
+
+### Oracle (Stage B)
+
+A. **Program as oracle for the helix rules.** The compiled program with the energy model reduced to what the helix rules decide (hairpin / interior loops forbidden (+10 000 kcal/mol), dangles and coaxial terms 0, nested knots forbidden, 1-nt bulge = stack + 3.80 without the unmatched AU correction; Turner 1999 stacks and bulge initiation kept) is compared with a literal Python port of
+   `stack'`, `stack`, `stacknrg`, `stack_wb`, `getbeta`, `pknot`: 3 600 random / designed / G-C-rich sequences of 11–34 nt (2 579 with a knot optimum): **0 energy differences** (0.00).
+B. **Exact-energy model versus the port.** The independent Python model of the implemented semantics (`exact.py`: helices as explicit pair lists, energy = pairs actually present) differs from the literal port on 6 of 4 000 sequences, all by exactly the stack of the `stack_wb` corner (item 5);
+   with that one stack subtracted artificially in the model the difference is 0 on all 4 000.
+C. **C# versus the oracle with ViennaRNA energies.** The grammar of `exact.py` with ViennaRNA 2.7.2 `E_IntLoop` stacks / 1-nt bulges (+ the NNDB degeneracy and special-C bulge terms from the NNDB rule), `E_Hairpin` / `E_IntLoop` / `E_MLstem` / `E_ExtLoop` for every nested term, versus
+   `PredictStructurePseudoknot` / `…Recursive` with `relaxedHelices` true and false (four energies per sequence), plain MFE equal to `RNA.fold`: ≈ 3 900 comparable sequences (1 775 of the 2026-11-25 corpus, 2 016 new random / designed / G-C-rich sequences of 11–45 nt, 55 + 7 + 49 further designed rows; sets overlap in part) —
+   **0 energy differences (|Δ| ≤ 0.005)**; the 2 earlier differences (1-nt bulge inside a knot loop, NNDB degeneracy / special-C absent in ViennaRNA) also vanish once those terms are added to the oracle's nested loops. 538 of the 2 300 new sequences contain a knot, 95 have a relaxed optimum below the strict one.
+   Returned structures: all pairs canonical, every position ≤ 1 pair, helices one bulge at most, bridging nucleotides respected (`chk_struct.py`, 538 knot structures, 0 violations).
+D. **Attribution of the A3 / w' changes** (strict class, 1 316 comparable sequences): the pre-WP behaviour (maximal helix, w' shortened) is reproduced by the oracle on 452 of 452 (set 31); relative to it 54 optima change: the innermost-pair-encloses-3-nt limit of `stack'` changes 29 (all lower: a helix that no longer swallows the room of the other helix),
+   the minimum-energy choice among the allowed lengths 2 (both lower; positive GU stack), the w' discard 25 (all higher: the shortened knots of the previous version are not in pknotsRG's class).
+E. **Exhaustive table-free enumeration** (`PknotsRgBruteForce`, now with explicit pair-list helices, `stack'` / `stack`, `getbeta`): the DP equals it on the 70 + 4 sequences of RNA-PKPREDICT-001 and on 5 bulged designs of 18–19 nt in both classes (0.006).
+F. **Speed (Debug build):** random n = 80 / 200: single 0.09 / 0.53 s, recursive 0.03 / 0.55 s, strict single 0.02 / 0.39 s per fold.
+
 ## Assumptions
 
 1. **ASSUMPTION (adaptation): pknotsRG grammar and pseudoknot parameters over the shared Turner 2004 model.** pknotsRG's loop/stack parameters are Turner 1999; the lead requirement is one energy model. Deviations 1–7 are listed in
-   Pseudoknot_Prediction.md §5.3 (loop component and helix-end terms in d2 form, no coaxial stacking, strict helices without the relaxed 1-nt bulge).
-2. **ASSUMPTION: relaxed csr-PK (single 1-nt bulge in a helix) is not implemented** — implementable (pknotsRG `stack'`/`getbeta`), recorded as follow-up; strict class csr-PK is the paper's formal class.
+   Pseudoknot_Prediction.md §5.3 (loop component and helix-end terms in d2 form, no coaxial stacking, exact helix energies instead of the `stack_wb` correction).
+2. **Relaxed csr-PK is implemented** (default, as pknotsRG-mfe); the strict paper class is `relaxedHelices: false`. The helix energy of a cut-back helix is the exact Turner energy of its pairs (pknotsRG's `stack_wb` correction subtracts one stack too many in one corner, Audit item 5); the 1-nt bulge of a knot helix carries the Turner 2004 bulge loop (+ NNDB degeneracy / special C) plus npp, without pknotsRG's spurious terminal-AU correction.
 
 ---
 
@@ -145,7 +183,8 @@ Plus 27 random/designed rows (hairpin-only optima included) in `PknotsRgOracleDa
 1. MUST: designed H-type, flanked knot, empty-v knot → exact pairs / dot-bracket / ΔG (oracle).
 2. MUST: oracle table rows (energy, structure, no-knot ⇒ plain MFE structure, validity, dot-bracket round trip).
 3. MUST: DP = exhaustive enumeration (random + H-type-biased 11–16 nt).
-4. MUST: invariants ΔG ≤ MFE, recursive ≤ single, HasPseudoknot ⇔ crossing pair.
+4. MUST: invariants ΔG ≤ MFE, recursive ≤ single, relaxed ≤ strict, HasPseudoknot ⇔ crossing pair.
+4a. MUST: bulged helices (5' strand, 3' strand, bulge kept by the cut-back), minimum-energy-not-longest helix, innermost-pair-encloses-3-nt, w'-discard → energy and dot-bracket locked to the oracle.
 5. SHOULD: null/empty/short/N/IUPAC/DNA/lower case/minLoopSize/temperature/concurrency/150 nt.
 
 ---
@@ -163,4 +202,5 @@ Plus 27 random/designed rows (hairpin-only optima included) in `PknotsRgOracleDa
 ## Change History
 
 - **2026-06-23**: Initial documentation (RNA-STRUCT-001 limitation fix: add canonical H-type pseudoknot prediction).
+- **2026-12-03**: audit round 1 WP-D (A2, A3): relaxed 1-nt-bulge helices (`relaxedHelices`, default true), minimum-energy helix choice and `getbeta` cut-back as in pknotsRG-mfe, w' discard; verified against the compiled program; oracle rows re-locked (2 rows moved: w' rule).
 - **2026-11-25**: Stage A/B review: engine replaced by the exact pknotsRG DP over the shared Turner 2004 model (flanks, bridging nt, helix ends, v ≥ 0, rule 3); oracle + exhaustive verification; datasets, assumptions, corner cases rewritten; MCP tool `rna_pseudoknot_structure`.

@@ -6,7 +6,7 @@
 | Test Unit ID | RNA-PKRECURSIVE-001 |
 | Related Projects | Seqeron.Genomics.Analysis |
 | Implementation Status | Implemented — exact optimum of the full pknotsRG csr-PK grammar over the shared Turner 2004 model |
-| Last Reviewed | 2026-11-25 |
+| Last Reviewed | 2026-12-03 |
 
 ## 1. Overview
 
@@ -29,19 +29,19 @@ C(i,j)   best knot-loop segment of [i,j]:  0.3 + C(i+1,j)                 (i unp
                                        |  K(i,q) + 6.0 + C(q+1,j)         (knot component — the recursion)
 WM(i,j) ∋ K(i,j) + 6.0                                                   (knot as a multiloop branch, pknotsRG pkml)
 W(j)    ∋ W(p−1) + K(p,j)                                                (knot in the exterior loop)
-K(i,j)  = min_{k,l} 9.0 + 0.9 + stacks(a) + stacks(b) + ends + C(u') + C(v) + C(w')
+K(i,j)  = min_{k,l,helix candidates} 9.0 + 0.9 + E(a) + E(b) + 0.3·(bulged nt) + ends + C(u') + C(v) + C(w')
 ```
 
 Termination: every table entry depends on strictly smaller intervals (the loops of a knot are proper sub-intervals of [i,j]), so
-the recursion is a finite DP, O(n⁴) time and O(n²) space. Grammar limits (class csr-PK): helices of equal length without bulges,
-maximal, ≥ 2 pairs; kissing hairpins, chained helices and a knot directly enclosed by a single helix (interior loop) are outside the
+the recursion is a finite DP, O(n⁴) time and O(n²) space. Grammar limits (relaxed class csr-PK, helix rules as in pknotsRG-mfe — minimum-energy helices of ≥ 2 pairs, at most one 1-nt bulge each, see
+[Pseudoknot_Prediction §2.2](Pseudoknot_Prediction.md)): kissing hairpins, chained helices and a knot directly enclosed by a single helix (interior loop) are outside the
 grammar and are not generated.
 
 ## 3. Contract
 
-Signature `PredictStructurePseudoknotRecursive(string rnaSequence, int minLoopSize = 3, double temperature = 310.15)` →
+Signature `PredictStructurePseudoknotRecursive(string rnaSequence, int minLoopSize = 3, double temperature = 310.15, bool relaxedHelices = true)` →
 `PseudoknotStructure`; inputs, outputs, edge cases as in [Pseudoknot_Prediction §3, §6](Pseudoknot_Prediction.md).
-`HasPseudoknot` ⇔ the pair set has a crossing pair. MCP: `rna_pseudoknot_structure` (`allowNestedKnots = true`).
+`relaxedHelices = false` restricts the knot helices to the strict bulge-free class (relaxed ≤ strict). `HasPseudoknot` ⇔ the pair set has a crossing pair. MCP: `rna_pseudoknot_structure` (`allowNestedKnots = true`).
 
 ## 4. Examples (oracle-verified, ViennaRNA-primitive implementation of the grammar)
 

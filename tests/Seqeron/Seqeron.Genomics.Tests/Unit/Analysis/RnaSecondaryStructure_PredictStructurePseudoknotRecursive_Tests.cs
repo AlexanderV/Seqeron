@@ -52,6 +52,21 @@ public class RnaSecondaryStructure_PredictStructurePseudoknotRecursive_Tests
         AssertValid(r);
     }
 
+    // Strict class (relaxedHelices: false) of the full grammar = oracle; relaxed <= strict <= single-strict ordering.
+    [TestCaseSource(typeof(PknotsRgOracleData), nameof(PknotsRgOracleData.StrictRowSource))]
+    public void Recursive_StrictOracleRows_EnergyLocked(string seq, double strictSingle, double strictRecursive)
+    {
+        var strict = PredictStructurePseudoknotRecursive(seq, relaxedHelices: false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(strict.FreeEnergy, Is.EqualTo(strictRecursive).Within(0.005));
+            Assert.That(strict.FreeEnergy, Is.LessThanOrEqualTo(strictSingle + 1e-9));
+            Assert.That(PredictStructurePseudoknotRecursive(seq).FreeEnergy, Is.LessThanOrEqualTo(strict.FreeEnergy + 1e-9),
+                "the strict class is a subset of the relaxed class");
+        });
+        AssertValid(strict);
+    }
+
     #endregion
 
     #region Engineered grammar cases (oracle-verified)

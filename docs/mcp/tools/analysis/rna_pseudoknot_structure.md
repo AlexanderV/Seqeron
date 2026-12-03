@@ -8,19 +8,21 @@ MFE RNA structure that may contain canonical H-type pseudoknots (pknotsRG class)
 |----------|-------|
 | **Server** | Analysis |
 | **Tool Name** | `rna_pseudoknot_structure` |
-| **Method ID** | `RnaSecondaryStructure.PredictStructurePseudoknotRecursive` (`allowNestedKnots = true`), `RnaSecondaryStructure.PredictStructurePseudoknot` (`false`) |
-| **Version** | 1.0.0 |
+| **Method ID** | `RnaSecondaryStructure.PredictStructurePseudoknotRecursive` |
+| **Version** | 1.1.0 |
 | **Stability** | Stable |
 
 ## Description
 
 Exact optimum of the Reeder & Giegerich (2004) canonical simple recursive pseudoknot grammar (class csr-PK) over the
-shared Turner 2004 / ViennaRNA d2 model: equal-length, bulge-free, maximal crossing helices a·a' / b·b' with three loops
+shared Turner 2004 / ViennaRNA d2 model: crossing helices a·a' / b·b' chosen as in pknotsRG-mfe (minimum-energy helix of an
+outer pair, optionally with one 1-nt bulge: relaxed csr-PK, `relaxedHelices`, default true) with three loops
 u, v, w, pseudoknot initiation 9.0, 0.3 kcal/mol per unpaired knot-loop nucleotide, 6.0 for a knot used as a multiloop or
 knot-loop component. `allowNestedKnots = false` allows at most one knot, in the exterior loop, with pseudoknot-free
-loops; `true` (default) allows several knots, knots in multiloops and knots in knot loops. The result is never above the
+loops (this mode calls `RnaSecondaryStructure.PredictStructurePseudoknot`); `true` (default) allows several knots, knots in multiloops and knots in knot loops
+(`RnaSecondaryStructure.PredictStructurePseudoknotRecursive`). The result is never above the
 pseudoknot-free MFE (`rna_mfe_structure`) and equals it when no knot pays off. O(n^4) time, O(n^2) space.
-Details, deviations from pknotsRG (Turner 2004 instead of Turner 1999 parameters; no relaxed 1-nt-bulge helices) and the
+Details, deviations from pknotsRG (Turner 2004 instead of Turner 1999 parameters; exact helix energies in one corner) and the
 oracle: [Pseudoknot_Prediction.md](../../../algorithms/RnaStructure/Pseudoknot_Prediction.md),
 [Pseudoknot_Prediction_Recursive.md](../../../algorithms/RnaStructure/Pseudoknot_Prediction_Recursive.md).
 
@@ -32,6 +34,7 @@ oracle: [Pseudoknot_Prediction.md](../../../algorithms/RnaStructure/Pseudoknot_P
 | `allowNestedKnots` | boolean | No | `true` (default) full recursive grammar; `false` at most one knot in the exterior loop |
 | `minLoopSize` | integer | No | Minimum hairpin loop size (default 3; values < 3 behave as 3) |
 | `temperature` | number | No | Kelvin (default 310.15); Turner terms rescaled with their enthalpies; pseudoknot constants are temperature independent |
+| `relaxedHelices` | boolean | No | `true` (default, as pknotsRG-mfe): knot helices may contain one 1-nt bulge; `false`: strict bulge-free csr-PK |
 
 ## Output Schema
 
@@ -55,6 +58,11 @@ oracle: [Pseudoknot_Prediction.md](../../../algorithms/RnaStructure/Pseudoknot_P
 { "tool": "rna_pseudoknot_structure", "arguments": { "rnaSequence": "GGGGAACCCCAACCCCAAGGGG" } }
 ```
 → `((((..[[[[..))))..]]]]`, −13.56, `hasPseudoknot: true` (plain MFE −7.84).
+
+```json
+{ "tool": "rna_pseudoknot_structure", "arguments": { "rnaSequence": "CCAGGGCCUCCGGAUAGG" } }
+```
+→ `((.((.[[[))))..]]]` (a 1-nt bulge in helix a), −3.07; with `"relaxedHelices": false` → no knot, −2.08.
 
 ## See Also
 
