@@ -25,7 +25,7 @@ percentage or breakpoints (the former `alignedFraction*`, `breakpoints`, `invers
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.cs#L842](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L842)
+- Source: [GenomeAssemblyAnalyzer.cs#L2475](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L2475)
 
 ## Input Schema
 
@@ -56,5 +56,5 @@ Two identical assemblies → `containment1 = containment2 = jaccardIndex = 1.0`,
 
 ## References
 
-- [GenomeAssemblyAnalyzer.CompareAssemblies](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L842)
+- [GenomeAssemblyAnalyzer.CompareAssemblies](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L2475)
 - [find_syntenic_blocks_assemblies](find_syntenic_blocks_assemblies.md)

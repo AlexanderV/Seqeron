@@ -3,6 +3,7 @@
 **Test Unit ID:** ASSEMBLY-COMPLETE-001
 **Area:** Assembly
 **Algorithm:** Assembly completeness — BUSCO-like marker-gene classification and k-mer spectrum evaluation (Merqury completeness / QV, GenomeScope error rate / genome size)
+**Algorithm doc:** [docs/algorithms/Assembly/Assembly_Completeness.md](../../docs/algorithms/Assembly/Assembly_Completeness.md)
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect (B10 sweep U2)
 **Last Updated:** 2026-11-25
@@ -136,3 +137,6 @@
 
 `GenomeAssemblyAnalyzer`: five `ToUpperInvariant` folds -> `SequenceCase.ToUpperAscii`; `FindRepetitiveRegions` unit counts via `KmerEnumerator` + span lookup (new private `UnitCounts`); private `IsAcgt` deleted -> `IsValidDna` (identical on the upper-cased input). New tests in `Unit/Chromosome/GenomeAssemblyAnalyzer_AsciiFold_Tests.cs`: `FindRepetitiveRegions_NonAsciiLetter_ActsAsNonAcgtSymbol` (U+017F, U+0130 vs N), `FindRepetitiveRegions_LowerCase_EqualsUpperCase`, `EstimateCompletenessFromKmers_LongSAndS_AreDistinctKmers`, `EstimateCompletenessFromKmers_Canonical_NonAsciiKmer_RejectedAsNotAcgt`, `FindMarkerHits_NonAsciiMarkerBase_FullLengthHitFound`, `FindMarkerHits_LowerCaseMarkerAndAssembly_FullIdentity`, `FindSyntenicBlocks_NonAsciiQueryLetter_ActsAsNonAcgt`, `CalculateLocalQuality_NonAsciiLetter_ExcludedFromGc`.
 
+## R1-WP28 addendum (2026-12-03): MCP surface audit (A16-1, A16-2, A16-3)
+
+MCP `AssemblyUtilityToolsTests` (Chromosome): `FindMarkerHits_Binding_ForwardHitGeometry`, `FindMarkerHits_Binding_ReverseStrandKeepsForwardSequenceCoordinates`, `FindMarkerHits_SeedWordSizeAndMaxEValue_AreForwarded`, `FindMarkerHits_Schema_ValidatesCorrectly`. Tool-registration contract tests list the new tool names.

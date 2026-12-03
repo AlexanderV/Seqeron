@@ -18,7 +18,7 @@ Assemble reads with the overlap-layout-consensus approach: detect pairwise suffi
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L61](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L61)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L123](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L123)
 
 ## Input Schema
 
@@ -31,6 +31,10 @@ Assemble reads with the overlap-layout-consensus approach: detect pairwise suffi
 | `minContigLength` | integer | No | Minimum contig length to keep (bp). (default: 100) |
 | `includeReverseComplement` | boolean | No | Double-stranded reads (Myers 2005 bidirected overlap graph): both orientations of every read are nodes, an overlap edge is consumed together with its twin, contained reads are detected on either strand, and each contig/reverse-complement pair is reported once (as the ordinally smaller string, case-insensitive). Default false: single-strand GREEDY shortest-common-superstring model (Blum et al. 1994; Langmead `greedy_scs`) in which a read and its reverse complement are unrelated. (default: false) |
 | `allowIndels` | boolean | No | Allow insertions/deletions in overlaps: affine-gap suffix/prefix overlap alignments (ABySS `alignOverlap` scoring 5/-4/-12/-4; matches >= `minOverlap` and matches/columns >= `minIdentity`), edges taken by descending matches, consensus of a multiple alignment glued from the pairwise alignments of consecutive reads. False = ungapped Hamming overlaps. (default: false) |
+| `matchScore` | number | No | allowIndels only: Score of a compatible column (default 5, ABySS). |
+| `mismatchScore` | number | No | allowIndels only: Score of an incompatible column (default -4, ABySS). |
+| `gapOpen` | number | No | allowIndels only: Score of the first column of a gap, <= 0 (default -12, ABySS). |
+| `gapExtend` | number | No | allowIndels only: Score of each further gap column, <= 0 (default -4, ABySS). |
 
 ## Output Schema
 
@@ -48,6 +52,7 @@ Assemble reads with the overlap-layout-consensus approach: detect pairwise suffi
 | Code | Message |
 |------|---------|
 | 4001 | Assembly failed |
+| 4002 | The overlap scoring options apply only with allowIndels = true; a score is not finite, or gapOpen / gapExtend > 0 |
 
 ## Examples
 
@@ -118,5 +123,5 @@ Reads `AAAAACCCCC` and `CCCCCGGGGG` share a 5-bp `CCCCC` suffix/prefix overlap, 
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L61](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L61)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L123](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L123)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

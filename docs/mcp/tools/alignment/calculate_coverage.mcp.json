@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.CalculateCoverage",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1369",
-  "description": "Align each read to the reference and return per-base coverage depth (samtools depth semantics) as an integer array of length reference.Length (one primary alignment per read; both strands by default as Bowtie 2/BWA). placementMode 'ungapped' (default): end-to-end without gaps at the minimum-Hamming position (placed when >= minOverlap bases match). placementMode 'end-to-end' or 'local': Bowtie 2 gapped placement (exhaustive affine-gap DP within pigeonhole seed windows; read gaps = deletions, reference gaps = insertions, --rdg 5,3 --rfg 5,3, --mp 6,2, --np 1, --gbar 4, --score-min; local mode soft-clips, --ma 2); only aligned (M) columns count, deletion columns only with includeDeletions (samtools depth -J). Optionally skip multi-mapped reads, filter by Bowtie 2 mapping quality (minMapq, samtools depth -Q) and by base quality (qualities + minBaseQuality, samtools depth -q).",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2672",
+  "description": "Align each read to the reference and return per-base coverage depth (samtools depth semantics) as an integer array of length reference.Length (one primary alignment per read; both strands by default as Bowtie 2/BWA). placementMode 'ungapped' (default): end-to-end without gaps at the minimum-Hamming position (placed when >= minOverlap bases match). placementMode 'end-to-end' or 'local': Bowtie 2 gapped placement (exhaustive affine-gap DP within pigeonhole seed windows; read gaps = deletions, reference gaps = insertions, --rdg 5,3 --rfg 5,3, --mp 6,2, --np 1, --n-ceil 0.15, --gbar 4, --score-min; local mode soft-clips, --ma 2); only aligned (M) columns count, deletion columns only with includeDeletions (samtools depth -J). Optionally skip multi-mapped reads, filter by Bowtie 2 mapping quality (minMapq, samtools depth -Q) and by base quality (qualities + minBaseQuality, samtools depth -q).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -129,6 +129,10 @@
         "type": "boolean",
         "description": "Gapped modes: count the reference columns of deletions (samtools depth -J); default false.",
         "default": false
+      },
+      "nCeilFraction": {
+        "type": "number",
+        "description": "Gapped modes: --n-ceil fraction, a read is dropped when its N count exceeds this fraction of its length (default 0.15 = Bowtie 2 --n-ceil L,0,0.15; >= 0). Omit for the default."
       }
     },
     "required": [

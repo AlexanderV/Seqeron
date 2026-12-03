@@ -164,6 +164,33 @@ public record TrimmedReadsResult(string[] Trimmed, string[] Qualities, int Phred
 /// <summary>Error-corrected reads result.</summary>
 public record CorrectedReadsResult(string[] Corrected);
 
+/// <summary>Half-open interval [Start, Stop) of the bases kept by the cutadapt quality trim ((0, 0) when nothing survives).</summary>
+public record QualityTrimIndexResult(int Start, int Stop);
+
+/// <summary>Cut index of a single-end trimmer (<c>nextseq_trim_index</c>, <c>poly_a_trim_index</c>).</summary>
+public record TrimIndexResult(int Index);
+
+/// <summary>A node of a de Bruijn graph with its successors (out-adjacency list entry; repeated successors = multiedges).</summary>
+public record DeBruijnNodeDto(string Node, string[] Successors);
+
+/// <summary>Out-adjacency list of a de Bruijn graph.</summary>
+public record DeBruijnGraphResult(DeBruijnNodeDto[] Graph);
+
+/// <summary>Maximal non-branching paths, each a node list (first node = start, last = end).</summary>
+public record NonBranchingPathsResult(string[][] Paths);
+
+/// <summary>Musket k-mer multiplicity histogram (element m = number of k-mers occurring m times).</summary>
+public record KmerHistogramResult(long[] Histogram);
+
+/// <summary>Trusted k-mer cut-off (Musket valley estimate, >= 3).</summary>
+public record KmerCutoffResult(int Cutoff);
+
+/// <summary>Mate-edge length l(e) of one mate pair.</summary>
+public record MateEdgeLengthResult(double Length);
+
+/// <summary>Bowtie 2 MAPQ (0..42) and the minimum valid end-to-end score L,-0.6,-0.6 of the read length.</summary>
+public record BowtieMapqResult(int Mapq, int MinScore);
+
 // ================================
 // Input DTOs
 // ================================

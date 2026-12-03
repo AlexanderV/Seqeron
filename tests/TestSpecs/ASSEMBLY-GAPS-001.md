@@ -3,6 +3,7 @@
 **Test Unit ID:** ASSEMBLY-GAPS-001
 **Area:** Assembly
 **Algorithm:** Assembly gaps, scaffold structure and contig extraction (N-run detection, gap summary, scaffold → contigs, length filter / sort)
+**Algorithm doc:** [docs/algorithms/Assembly/Gap_And_Scaffold_Analysis.md](../../docs/algorithms/Assembly/Gap_And_Scaffold_Analysis.md)
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect (B10 sweep U1)
 **Last Updated:** 2026-11-25
@@ -135,3 +136,7 @@ All four N-run scanners (and `CalculateStatistics` gap fields) share one private
 ## R1-WP4 addendum (2026-11-25): `nonAcgtAsGap` (A3-2)
 
 Deviation 1 (IUPAC codes are bases) is resolved to the sourced reference: QUAST `qutils.correct_seq` turns IUPAC codes into N (seqtk `gap` treats every non-ACGT as a gap), so `FindGaps`, `AnalyzeScaffolds`, `ExtractContigs` (and `CalculateStatistics`) take `nonAcgtAsGap` (default true); false restores the AGP/NCBI reading. QUAST skips a contig file that still has non-ACGTN symbols after `correct_seq`; Seqeron reads them as N (documented lenient deviation). Oracle: `wp4_oracle.stats_expected` (QUAST `correct_seq` + `split_by_ns` verbatim) equals the C# gaps / contigs / extracted pieces on 1500 random cases x 7 seeds. Tests: `FindGaps_MatchesSeqtkGap` rows `ACRYNNKMN`, `ACRYACKMN`, `ACGU-*T` (seqtk transcription), `FindGaps_Default_IupacCodesAndOtherNonAcgtSymbolsAreGapSymbols`, `FindGaps_NonAcgtAsGapFalse_IupacCodesAreBases_LowercaseNIsAGap`, `ScaffoldAndContigApis_NonAcgtAsGap_AppliesConsistently`, fuzz `GapsScaffoldsContigs_RandomSequences_MatchRegexOracle` (both modes), MCP `FindGaps_NonAcgtAsGap_DefaultTrueFollowsQuastCorrectSeq`, `AnalyzeScaffolds_NonAcgtAsGap_SplitsAtIupacRuns`, `ExtractContigs_NonAcgtAsGap_CutsAtIupacRuns`.
+
+## R1-WP28 addendum (2026-12-03): MCP surface audit (A16-1, A16-2, A16-3)
+
+MCP `ExtractContigsTests`: `ExtractContigs_Schema_ValidatesCorrectly` (minContigLength 0 accepted, -1 rejected), `ExtractContigs_MinContigLengthZero_KeepsEveryPiece`. Tool-registration contract tests list the new tool names.

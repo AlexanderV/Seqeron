@@ -324,3 +324,7 @@ if __name__ == "__main__":
 - **2026-06-13**: Initial documentation.
 - **2026-12**: R1-WP20 — gapped/local placement, seed index, difference array (this file, WP20 section).
 - **2026-11-25**: B10 review — Bowtie 2 / samtools / BWA sources, placement findings, samtools-depth oracle (2014/2014).
+
+## R1-WP28 addendum (2026-12-03): MCP surface audit (A16-1, A16-2, A16-3)
+
+A16-2: `calculate_coverage` now exposes `nCeilFraction` (Bowtie 2 `--n-ceil`, default 0.15 = the core `ReadPlacementOptions.NCeilFraction`); new wrapper `bowtie_mapq2` (`SequenceAssembler.BowtieMapq2` + `BowtieMinScore`) exposes the MAPQ behind `minMapq`. Asserted values are the verbatim bowtie2 harness values recorded above (e.g. (0, none, 50) -> 42, (-6, -6, 50) -> 1, (0, -30, 50) -> 39, min score -30 for L = 50). N-ceiling check: a 20-base read with one N is placed with the default ceiling floor(0.15 * 20) = 3 and dropped with 0.04 (floor 0.8 = 0 < 1 N).

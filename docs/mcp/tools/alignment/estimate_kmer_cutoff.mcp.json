@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "estimate_kmer_cutoff",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.EstimateKmerCutoff",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3905",
+  "description": "Musket's default trusted k-mer cut-off (-minmulti -1): the multiplicity at the valley of the k-mer multiplicity histogram, always >= 3 (a histogram shorter than 3 yields 3). Give either the reads (histogram built as kmer_multiplicity_histogram with kmerSize / canonical) or a precomputed kmerHistogram, not both. This is the value error_correct_reads uses when minKmerFrequency is omitted.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "type": "array",
+        "description": "Input reads (exclusive with kmerHistogram).",
+        "items": {
+          "type": "string"
+        }
+      },
+      "kmerSize": {
+        "type": "integer",
+        "description": "k-mer length k with reads (>= 1; default 21).",
+        "default": 21
+      },
+      "canonical": {
+        "type": "boolean",
+        "description": "Count each k-mer with its reverse complement with reads (default true).",
+        "default": true
+      },
+      "kmerHistogram": {
+        "type": "array",
+        "description": "Precomputed multiplicity histogram (element m = number of k-mers occurring m times; exclusive with reads).",
+        "items": {
+          "type": "integer"
+        }
+      }
+    },
+    "required": []
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "cutoff": {
+        "type": "integer"
+      }
+    },
+    "required": [
+      "cutoff"
+    ]
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "give exactly one of reads and kmerHistogram"
+    },
+    {
+      "code": 4002,
+      "message": "kmerSize < 1"
+    }
+  ],
+  "examples": [
+    {
+      "name": "From reads (valley of the histogram above)",
+      "input": {
+        "reads": [
+          "ACGTACGTAC",
+          "ACGTACGTAC",
+          "ACGTACGTAC",
+          "ACGTACGTAC",
+          "TTTTTGGGGG",
+          "TTTTTGGGGG"
+        ],
+        "kmerSize": 4
+      },
+      "output": {
+        "cutoff": 4
+      }
+    },
+    {
+      "name": "From a histogram",
+      "input": {
+        "kmerHistogram": [
+          0,
+          0,
+          5,
+          4,
+          3,
+          2,
+          6,
+          1
+        ]
+      },
+      "output": {
+        "cutoff": 6
+      }
+    }
+  ]
+}

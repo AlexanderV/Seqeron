@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.ComputeConsensus",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L861",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3180",
   "description": "Build a consensus from pre-aligned reads ('-'/'.' skipped; 'N' is a residue and is counted) by column-wise plurality (Biopython dumb_consensus rule; default threshold 0.5, ambiguous 'N', case-insensitive). Ties and sub-threshold columns emit the ambiguous symbol.",
   "inputSchema": {
     "type": "object",

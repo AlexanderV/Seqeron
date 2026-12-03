@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AssembleOLC",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L61",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L123",
   "description": "Assemble reads with the overlap-layout-consensus approach: detect pairwise suffix-prefix overlaps above thresholds, build the overlap graph, greedily lay out contigs, and report N50 / longest / total length. With allowIndels = true overlaps are gapped (affine-gap overlap alignment, ABySS alignOverlap) and the layout consensus is taken over a gapped multiple alignment; all pairs are aligned (O(N^2 L^2)).",
   "inputSchema": {
     "type": "object",
@@ -43,6 +43,22 @@
         "type": "boolean",
         "description": "Allow insertions/deletions in overlaps: affine-gap suffix/prefix overlap alignments (ABySS alignOverlap scoring 5/-4/-12/-4; matches >= minOverlap and matches/columns >= minIdentity), edges by descending matches, consensus of a multiple alignment glued from the pairwise alignments. False = ungapped Hamming overlaps.",
         "default": false
+      },
+      "matchScore": {
+        "type": "number",
+        "description": "allowIndels only: Score of a compatible column (default 5, ABySS)."
+      },
+      "mismatchScore": {
+        "type": "number",
+        "description": "allowIndels only: Score of an incompatible column (default -4, ABySS)."
+      },
+      "gapOpen": {
+        "type": "number",
+        "description": "allowIndels only: Score of the first column of a gap, <= 0 (default -12, ABySS)."
+      },
+      "gapExtend": {
+        "type": "number",
+        "description": "allowIndels only: Score of each further gap column, <= 0 (default -4, ABySS)."
       }
     },
     "required": [
@@ -90,6 +106,10 @@
     {
       "code": 4001,
       "message": "Assembly failed"
+    },
+    {
+      "code": 4002,
+      "message": "The overlap scoring options apply only with allowIndels = true; a score is not finite, or gapOpen / gapExtend > 0"
     }
   ],
   "examples": [

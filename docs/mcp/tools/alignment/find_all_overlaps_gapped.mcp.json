@@ -29,6 +29,22 @@
         "default": 0.9,
         "minimum": 0,
         "maximum": 1
+      },
+      "matchScore": {
+        "type": "number",
+        "description": "Score of a compatible column (default 5, ABySS)."
+      },
+      "mismatchScore": {
+        "type": "number",
+        "description": "Score of an incompatible column (default -4, ABySS)."
+      },
+      "gapOpen": {
+        "type": "number",
+        "description": "Score of the first column of a gap, <= 0 (default -12, ABySS)."
+      },
+      "gapExtend": {
+        "type": "number",
+        "description": "Score of each further gap column, <= 0 (default -4, ABySS)."
       }
     },
     "required": [
@@ -54,6 +70,10 @@
     {
       "code": 4001,
       "message": "minOverlap < 1 or minIdentity outside [0, 1]"
+    },
+    {
+      "code": 4002,
+      "message": "a score is not finite, or gapOpen / gapExtend > 0"
     }
   ],
   "examples": [

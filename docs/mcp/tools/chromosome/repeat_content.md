@@ -24,7 +24,7 @@ annotation with `end < start` or `start < 0`, or more masked bases than `genomeL
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.cs#L1418](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1418)
+- Source: [GenomeAssemblyAnalyzer.cs#L2397](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L2397)
 
 ## Input Schema
 
@@ -57,4 +57,4 @@ annotation with `end < start` or `start < 0`, or more masked bases than `genomeL
 ## References
 
 - RepeatMasker `ProcessRepeats` (`generateTableOutput`, "Define length of coverage based on possibly overlapping fragments").
-- [GenomeAssemblyAnalyzer.CalculateRepeatContent](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1418)
+- [GenomeAssemblyAnalyzer.CalculateRepeatContent](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L2397)

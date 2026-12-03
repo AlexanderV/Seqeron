@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.CalculateLocalQuality",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L2954",
   "description": "Compute per-window local composition metrics (GC fraction, N count, linguistic complexity).",
   "inputSchema": {
     "type": "object",

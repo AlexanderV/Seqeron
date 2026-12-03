@@ -3,6 +3,7 @@
 **Test Unit ID:** ASSEMBLY-QC-001
 **Area:** Assembly
 **Algorithm:** Assembly local-quality windows and sequence-only suspicious-region screen
+**Algorithm doc:** [docs/algorithms/Assembly/Assembly_Quality_Screening.md](../../docs/algorithms/Assembly/Assembly_Quality_Screening.md)
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect (B10 sweep U5)
 **Last Updated:** 2026-11-25

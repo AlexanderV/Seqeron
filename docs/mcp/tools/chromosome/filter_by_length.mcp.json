@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "filter_by_length",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "GenomeAssemblyAnalyzer.FilterByLength",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3151",
+  "description": "Keeps, in input order, the sequences with minLength <= length <= maxLength (both bounds inclusive, as QUAST --min-contig and seqkit seq -m/-M); length counts every character, N included. A minimum above the maximum yields nothing.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequences": {
+        "type": "array",
+        "description": "Sequences (id, sequence).",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "sequence": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "sequence"
+            ]
+          }
+        }
+      },
+      "minLength": {
+        "type": "integer",
+        "description": "Minimum length, inclusive (default 0).",
+        "default": 0
+      },
+      "maxLength": {
+        "type": "integer",
+        "description": "Maximum length, inclusive (default int.MaxValue).",
+        "default": 2147483647
+      }
+    },
+    "required": [
+      "sequences"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "sequence"
+          ]
+        }
+      }
+    },
+    "required": [
+      "items"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequences cannot be null"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Length 2..4",
+      "input": {
+        "sequences": [
+          {
+            "id": "a",
+            "sequence": "ACGT"
+          },
+          {
+            "id": "b",
+            "sequence": "ACGTAC"
+          },
+          {
+            "id": "c",
+            "sequence": "AC"
+          }
+        ],
+        "minLength": 2,
+        "maxLength": 4
+      },
+      "output": {
+        "items": [
+          {
+            "id": "a",
+            "sequence": "ACGT"
+          },
+          {
+            "id": "c",
+            "sequence": "AC"
+          }
+        ]
+      }
+    }
+  ]
+}

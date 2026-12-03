@@ -28,6 +28,10 @@ Finds the best-scoring gapped suffix-of-sequence1 / prefix-of-sequence2 overlap 
 | `sequence2` | string | Yes | Second sequence (prefix candidate). |
 | `minOverlap` | integer | No | Minimum number of matching columns. (default: 20) |
 | `minIdentity` | number | No | Minimum identity = matches / alignment columns (0.0-1.0). (default: 0.9) |
+| `matchScore` | number | No | Score of a compatible column (default 5, ABySS). |
+| `mismatchScore` | number | No | Score of an incompatible column (default -4, ABySS). |
+| `gapOpen` | number | No | Score of the first column of a gap, <= 0 (default -12, ABySS). |
+| `gapExtend` | number | No | Score of each further gap column, <= 0 (default -4, ABySS). |
 
 ## Output Schema
 
@@ -97,6 +101,7 @@ Finds the best-scoring gapped suffix-of-sequence1 / prefix-of-sequence2 overlap 
 | Code | Message |
 |------|---------|
 | 4001 | minOverlap < 1 or minIdentity outside [0, 1] |
+| 4002 | ArgumentException: a score is not finite, or gapOpen / gapExtend > 0 |
 
 ## Worked Example
 

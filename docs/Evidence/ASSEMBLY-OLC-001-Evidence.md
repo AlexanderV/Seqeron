@@ -239,3 +239,7 @@ Gapped OLC layout: random tilings (genome 240, reads of 80 every 20 bp, 1 % inde
 
 **Decisions:** gapped overlaps are opt-in (`allowIndels`, `FindOverlapGapped`); `Scaffold`'s ABySS fallback is on by default because ABySS does it by default (it only fires for non-exact negative-gap overlaps with ≥ 20 matches and identity ≥ 0.9 — every earlier test with a short mismatching overlap still yields the 100-N gap).
 Documented approximations: layout consensus is a progressive glue of neighbour alignments (not a true MSA); containment stays Hamming; no seed prefilter for gapped overlaps (O(N²L²)).
+
+## R1-WP28 addendum (2026-12-03): MCP surface audit (A16-1, A16-2, A16-3)
+
+A16-2: the gapped overlap alignment scoring (`OverlapAlignment.Scoring`: substitution score for compatible / incompatible columns, gap open / extend scores, ABySS defaults 5/-4/-12/-4) is exposed as the optional `matchScore`, `mismatchScore`, `gapOpen`, `gapExtend` of `find_overlap_gapped`, `find_all_overlaps_gapped` and `assemble_olc` (`allowIndels`; the options are rejected without it). Hand-computed check through the wrapper: G[..40] vs G[20..] minus one base has 19 matching columns and one gap column, so the score is 19*5 - 12 = 83 (default and explicit ABySS values), 19*10 - 12 = 178 with matchScore 10, and no overlap qualifies when a gap costs -1000 (only 10 columns precede the deletion, minOverlap 15).

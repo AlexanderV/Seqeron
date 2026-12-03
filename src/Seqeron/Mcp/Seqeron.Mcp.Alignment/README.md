@@ -2,7 +2,7 @@
 
 MCP server — **Pairwise and multiple sequence alignment, overlap/assembly and approximate matching.**
 
-Exposes **33 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **43 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/alignment/`](../../../../docs/mcp/tools/alignment). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Alignment
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Alignment"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (27)
+## Tools (43)
 
 | Tool | Description |
 |------|-------------|
@@ -52,3 +52,13 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `bundle_mate_edges` | Bundles mate-edges between the same two contig ends (Huson, Reinert & Myers 2002 section 2.2): inverse-variance mean length, sigma and weight. |
 | `semi_global_align` | Performs semi-global (fitting / glocal) pairwise alignment with free end gaps in sequence2; |
 | `sequence_identity` | Computes percent-identity (fraction in [0,1]) between two equal-length sequences via case-insensitive position-by-position comparison. |
+| `bowtie_mapq2` | Bowtie 2 mapping quality (BowtieMapq2) from the best / second-best alignment scores and the read length. |
+| `build_de_bruijn_graph` | Textbook single-strand de Bruijn graph of the reads (out-adjacency list over (k-1)-mer nodes, multiedges kept). |
+| `estimate_kmer_cutoff` | Musket's default trusted k-mer cut-off (valley of the k-mer multiplicity histogram, always >= 3) from reads or a histogram. |
+| `find_maximal_non_branching_paths` | Maximal non-branching paths and isolated cycles of a directed graph (Compeau & Pevzner, Rosalind BA3M). |
+| `kmer_multiplicity_histogram` | Musket k-mer multiplicity histogram (number of distinct canonical k-mers occurring exactly m times). |
+| `mate_edge_length` | Mate-edge length l(e) = m - (l(B) - p1(f)) - p1(g) of one mate pair (Huson, Reinert & Myers 2002). |
+| `nextseq_trim_index` | 3' stop index of cutadapt --nextseq-trim (two-colour dark-cycle G bases count as low quality). |
+| `poly_a_trim_index` | Cut index of the cutadapt --poly-a trimmer (poly-A tail, or poly-T head with revcomp). |
+| `quality_trim_index` | Cut interval [start, stop) of the cutadapt/BWA running-sum quality trim of one read from its Phred scores. |
+| `transitive_reduce_links` | Transitive reduction of bundled scaffold links (Huson, Reinert & Myers 2002, section 2.3). |

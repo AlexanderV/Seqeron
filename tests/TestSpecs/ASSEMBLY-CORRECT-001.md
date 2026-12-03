@@ -221,3 +221,7 @@ Class `SequenceAssembler_ErrorCorrectReads_AutoCutoff_Tests` (Genomics.Tests) + 
 | A6 | MCP `ErrorCorrectReads_OmittedCutoff_IsEstimatedFromTheHistogram_AndMusketExactIsExposed` | wrapper delegation of the optional cut-off and `musketExact` |
 
 Fuzz/Properties/Metamorphic assembly tests were re-run (call sites pass explicit cut-offs; the default-cut-off ones assert well-formedness only).
+
+## R1-WP28 addendum (2026-12-03): MCP surface audit (A16-1, A16-2, A16-3)
+
+MCP `AssemblyHelperToolsTests`: `KmerHistogramAndCutoff_Binding_MatchMusketOracle`, `KmerCutoffTools_Schema_ValidatesCorrectly`. Tool-registration contract tests list the new tool names.

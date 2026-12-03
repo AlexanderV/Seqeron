@@ -18,7 +18,7 @@ Assemble reads using a de Bruijn graph: shred reads into their distinct k-mers (
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L101](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L101)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L216](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L216)
 
 ## Input Schema
 
@@ -161,5 +161,5 @@ double-stranded graph, reads `GATTACAGGT` and `TAAGGACCTG` (k = 5) join into `GA
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L101](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L101)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L216](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L216)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

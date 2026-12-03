@@ -255,3 +255,7 @@ Tests (`Unit/Alignment/SequenceAssembler_SspaceLinks_Tests`, 33): `BuildScaffold
 
 `Scaffold(…, alignOverlaps = true, minAlignedOverlap = 20, minAlignedIdentity = 0.9)` (both overloads; `DefaultMinAlignedOverlap`, `DefaultMinAlignedIdentity`); MCP `scaffold_contigs` (`alignOverlaps`, `minAlignedOverlap`, `minAlignedIdentity`). Algorithm: Scaffolding.md §5.9; sources and oracle numbers: `ASSEMBLY-OLC-001-Evidence.md` R1-WP18 (5959/6000 vs the ABySS `mergeContigs` port).
 Tests (`SequenceAssembler_GappedOverlap_Tests`): `Scaffold_NegativeGapWithInexactOverlap_UsesGappedAlignmentConsensus` (2 oracle cases: IUPAC `K`; `M` + lower-case gap column), `_FallsBackToUnknownGap_WhenAlignmentDisabledOrWeak` (off / identity 1.0 / minAlignedOverlap 41); MCP `ScaffoldContigs_AlignOverlaps_CollapsesInexactOverlap_AndCanBeDisabled`.
+
+## R1-WP28 addendum (2026-12-03): MCP surface audit (A16-1, A16-2, A16-3)
+
+MCP `AssemblyHelperToolsTests`: `MateEdgeLength_Binding_IsInsertMinusTheContigExtensions`, `TransitiveReduceLinks_Binding_RemovesImpliedEdge_AndAddsItsWeight`, `TransitiveReduceLinks_Schema_ValidatesCorrectly`. Tool-registration contract tests list the new tool names.

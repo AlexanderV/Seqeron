@@ -27,7 +27,7 @@ match. `start`/`end` are 0-based inclusive.
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.cs#L1367](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1367)
+- Source: [GenomeAssemblyAnalyzer.cs#L2325](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L2325)
 
 ## Input Schema
 
@@ -69,4 +69,4 @@ match. `start`/`end` are 0-based inclusive.
 ## References
 
 - Benson G. (1999) Tandem repeats finder, Nucleic Acids Res 27:573–580; TRF 4.10.0 README.
-- [GenomeAssemblyAnalyzer.FindTandemRepeats](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1367)
+- [GenomeAssemblyAnalyzer.FindTandemRepeats](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L2325)

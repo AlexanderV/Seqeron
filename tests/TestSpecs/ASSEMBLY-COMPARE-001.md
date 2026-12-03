@@ -3,6 +3,7 @@
 **Test Unit ID:** ASSEMBLY-COMPARE-001
 **Area:** Assembly
 **Algorithm:** Assembly comparison (Mash k-mer sets) and syntenic blocks (nucmer MUMs + mgaps)
+**Algorithm doc:** [docs/algorithms/Assembly/Assembly_Comparison.md](../../docs/algorithms/Assembly/Assembly_Comparison.md)
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect (B10 sweep U4)
 **Last Updated:** 2026-11-25

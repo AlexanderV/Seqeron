@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.ExtractContigs",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L473",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L862",
   "description": "Extract contigs from scaffolds (QUAST broken scaffolds: split_by_ns + --min-contig): cut at N-runs of length >= minGapLength (default 10; 1 cuts at every N), shorter N-runs stay inside contigs; keep contigs of length >= minContigLength, named {id}_contig{n} with n the position among all contigs of the scaffold (dropped ones counted, as QUAST).",
   "inputSchema": {
     "type": "object",
@@ -31,7 +31,7 @@
       "minContigLength": {
         "type": "integer",
         "default": 200,
-        "exclusiveMinimum": 0
+        "minimum": 0
       },
       "minGapLength": {
         "type": "integer",
@@ -82,7 +82,7 @@
     },
     {
       "code": 1002,
-      "message": "Minimum contig length must be positive"
+      "message": "Minimum contig length cannot be negative"
     },
     {
       "code": 1003,

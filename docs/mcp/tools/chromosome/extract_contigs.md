@@ -1,6 +1,6 @@
 # extract_contigs
 
-Extract contigs (gap-free runs) from scaffolds.
+Extract contigs from scaffolds as QUAST does (split_by_ns at gap-symbol runs of length >= `minGapLength`, then the `--min-contig` filter).
 
 ## Overview
 
@@ -23,14 +23,14 @@ contig's 1-based position among **all** contigs of its scaffold, dropped short o
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.cs#L473](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L473)
+- Source: [GenomeAssemblyAnalyzer.cs#L862](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L862)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `scaffolds` | array | Yes | Scaffolds `{ id, sequence }`. |
-| `minContigLength` | integer | No | Minimum contig length (default 200, > 0). |
+| `minContigLength` | integer | No | Minimum contig length (default 200, >= 0; 0 keeps every piece). |
 | `minGapLength` | integer | No | Minimum gap-run length that splits contigs (default 10, > 0). |
 | `nonAcgtAsGap` | boolean | No | QUAST `correct_seq`: treat every non-ACGT symbol (IUPAC codes, U, ...) as N, i.e. a gap symbol (default true); false = only N/n. |
 
@@ -45,7 +45,7 @@ contig's 1-based position among **all** contigs of its scaffold, dropped short o
 | Code | Message |
 |------|---------|
 | 1001 | Scaffolds cannot be null |
-| 1002 | Minimum contig length must be positive |
+| 1002 | Minimum contig length cannot be negative |
 | 1003 | Minimum gap length must be positive |
 
 ## Example
@@ -60,5 +60,5 @@ contig's 1-based position among **all** contigs of its scaffold, dropped short o
 
 - QUAST `qutils.split_by_ns` / `broke_scaffolds`, NCBI Gapped Format for Genome Submissions, AGP v2.1 — see `docs/Evidence/ASSEMBLY-GAPS-001-Evidence.md`.
 
-- [GenomeAssemblyAnalyzer.ExtractContigs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L473)
+- [GenomeAssemblyAnalyzer.ExtractContigs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L862)
 - [analyze_scaffolds](analyze_scaffolds.md)

@@ -1,0 +1,101 @@
+# Assembly Comparison (Mash k-mer Similarity and nucmer-style MUM Blocks)
+
+| Field | Value |
+|-------|-------|
+| Algorithm Group | Assembly |
+| Test Unit ID | ASSEMBLY-COMPARE-001 |
+| Related Projects | Seqeron.Genomics.Chromosome (uses `KmerAnalyzer`, the suffix-tree MUM finder) |
+| Implementation Status | `CompareAssemblies`: Production. `FindSyntenicBlocks`: nucmer front end only (anchors + clustering, no extension) |
+| Last Reviewed | 2026-12-03 |
+
+## 1. Overview
+
+Two complementary comparisons of a reference and a query assembly:
+
+- `CompareAssemblies`: alignment-free whole-assembly similarity from exact, strand-collapsed k-mer sets (Mash / sourmash model): Jaccard index, Mash distance, containment [1][2].
+- `FindSyntenicBlocks`: collinear blocks as MUMmer's `nucmer` finds them before extension: maximal unique matches (MUMs) are anchors, clustered by the `mgaps` algorithm [3][4].
+
+## 2. Scientific / Formal Basis
+
+### 2.1 k-mer comparison
+
+All contigs of an assembly are pooled into one set (one genome, as `mash sketch` of a multi-FASTA); k-mers never span contigs. k-mers are canonical `min(w, RC(w))`; any window with a non-ACGT symbol is skipped (Mash `addMinHashes`). With sets K1, K2:
+
+- Jaccard `J = |K1 ∩ K2| / |K1 ∪ K2|` (Ondov 2016 eq. 1);
+- Mash distance `D = −(1/k)·ln(2J/(1+J))` (eq. 4), identical sets (also both empty) → 0, no shared k-mer → 1 (Mash `CommandDistance.cpp`) [1];
+- containment `C(Ki, Kj) = |K1 ∩ K2| / |Ki|` (Koslicki & Zabeti 2019; sourmash `--containment`) [2].
+
+### 2.2 nucmer front end
+
+Assembly 1 is the reference, assembly 2 the query. nucmer indexes all reference records as **one pooled text**; for each query record and strand the MUMs of length ≥ `kmerSize` (nucmer `-l`, default 20; unique in the reference = `--mumreference`, or in both = `--mum` with `uniqueInBoth`) are found with the library suffix tree. `mgaps` (MUMmer 4 `src/tigr/mgaps.cc`, `include/mummer/mgaps.hh`) then: filters repeat-internal anchors (`Filter_Matches`); links anchors whose gap is ≤ `maxGap` (`-g`, 90) and whose diagonals differ by at most `max(diagonalDifference, diagonalFactor·gap)` (`-D` 5, `-d` 0.12) with union-find; repeatedly extracts the best colinear chain of each component (`Process_Cluster`, score = Σ length − overlap − diagonal drift). A chain whose **summed anchor length** ≥ `minBlockSize` (`-c`, 65) is reported; only afterwards is the chain cut into one block per reference record (`append_cluster`, with the `Simple_Adj` overlap trim) [3][4].
+
+### 2.3 Invariants
+
+| ID | Invariant |
+|----|-----------|
+| INV-1 | `0 ≤ J ≤ 1`, `D ≥ 0`; `J = 1` ⇒ `D = 0`; `J = 0` ⇒ `D = 1`; containment is asymmetric |
+| INV-2 | Mash values are identical for a sequence and its reverse complement (canonical k-mers) |
+| INV-3 | A block's `IsInverted` is true iff it matches the reverse-complement strand of the query |
+| INV-4 | A sequence repeated in two reference records is not a MUM (uniqueness is over the pooled reference) |
+
+## 3. Contract
+
+### 3.1 Parameters
+
+| Method | Parameter (default) | Meaning |
+|--------|---------------------|---------|
+| `CompareAssemblies` | `assembly1`, `assembly2`, `name1`, `name2`, `kmerSize` 21 | k = Mash default 21; must be > 0 (`ArgumentOutOfRangeException`); null assembly → `ArgumentNullException` |
+| `FindSyntenicBlocks` | `minBlockSize` 65 (`-c`), `kmerSize` 20 (`-l`, minimum MUM length), `maxGap` 90 (`-g`), `diagonalFactor` 0.12 (`-d`), `diagonalDifference` 5 (`-D`), `uniqueInBoth` false (`--mum`) | all must be ≥ 0 (size parameters > 0) |
+
+### 3.2 Output
+
+`AssemblyComparison(Assembly1Name, Assembly2Name, KmerSize, DistinctKmers1, DistinctKmers2, SharedKmers, Containment1, Containment2, JaccardIndex, MashDistance)`. `FindSyntenicBlocks` yields `(Seq1, Start1, End1, Seq2, Start2, End2, IsInverted)` with **0-based inclusive** forward-strand coordinates, ordered by reference sequence (input order), `Start1`, then `Start2`; a block spans first anchor start to last anchor end.
+
+## 4. Algorithm and Complexity
+
+`CompareAssemblies`: `KmerAnalyzer.DistinctKmers` (canonical, ACGT-only) per contig into one set per assembly; intersect by probing the smaller set; O(total length) expected time, O(distinct k-mers) space. `FindSyntenicBlocks`: suffix-tree MUM search per (reference text, query record, strand) (linear-time construction and matching in the tree), then `mgaps` clustering: sorting plus union-find over the anchors and, per component, the ported chain-extraction DP, which is quadratic in the anchors of that component in the worst case. Not benchmarked on whole genomes.
+
+## 5. Implementation Notes
+
+**Location:** [GenomeAssemblyAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs), region "Assembly Comparison" (`MgapsClusterer` is the literal `mgaps` port). MCP: `compare_assemblies`, `find_syntenic_blocks_assemblies`.
+
+**Not a duplicate of gene-order synteny.** `ComparativeGenomics.FindSyntenicBlocks` (MCScanX on orthologous gene pairs) takes gene orders; this method takes raw sequence and exact unique anchors.
+
+**Documented differences from nucmer 4.** (1) nucmer replaces `n` in the reference by random bases; here every non-ACGT symbol never matches (MUMmer 3 `mummer -n`). (2) Faithful quirk: an inversion shorter than `maxGap` with equal diagonals on both sides is bridged by mgaps into the surrounding forward block while still being reported as its own inverted block. (3) `Mash` sketching (bottom-s MinHash) is not used; the exact sets are compared, so there is no sketch error.
+
+**Verification.** 600/600 random and planted cases: `CompareAssemblies` (counts, J, D, containment to 1e-12) and `FindSyntenicBlocks` (every coordinate and strand; 1037 blocks, 222 inverted) equal the Python oracle; MUMs are checked against a brute-force implementation of the MUM definition. The real `mgaps` binary was not compiled (environment refusal); the oracle is a literal port (hand-off: `docs/Validation/review-2026-09/R1-WP13-binaries-handoff.md`). Hand values: `ACGTACGT` vs `ACGTAAAA`, k 4 → shared 2, J 1/3, D = ln2/4 = 0.173287; `A^100` vs `C^100`, k 21 → J 0, D 1; `A+RC(B)+C+D` (150-bp random segments, 20/65) → blocks `[0,149]+`, `[150,299]−`, `[300,599]+`.
+
+## 6. Edge Cases and Limitations
+
+| Case | Behaviour |
+|------|-----------|
+| Both assemblies empty / identical sets | `J = 0` for empty (no union), `D = 0` (shared = union) |
+| No shared k-mer | `J = 0`, `D = 1` |
+| Insertion longer than `maxGap` between collinear parts | block is split |
+| Sequence repeated in two reference records | not a MUM, no block |
+| Chain crossing a reference-record boundary | two blocks, one per record (each run kept even if shorter than `-c`) |
+
+**Limitations (not implemented).**
+- **No anchor extension and no delta alignments.** nucmer extends matches with Smith-Waterman between anchors and writes a delta file; here blocks are the mgaps clusters only, so block ends are first/last anchor ends, not alignment ends.
+- **No dnadiff statistics.** Aligned bases, AvgIdentity, breakpoints, relocations, translocations and inversion counts are computed by `dnadiff` from the delta alignments and are not produced; `CompareAssemblies` reports only k-mer set measures (no identity percentage).
+- **No QUAST misassembly classes.** Relocation / translocation / inversion misassemblies, local misassemblies, NA50 / NGA50 and genome fraction need reference alignments and are not computed (see also [Assembly_Quality_Screening.md](Assembly_Quality_Screening.md)).
+- Pairwise only; no multiple-genome (`promer`, protein-level) comparison; `uniqueInBoth` and the strand handling are the only match-type options (no `--maxmatch`, `--forward`/`--reverse` switches).
+- The Mash distance is the exact-set value: it is not Mash's sketch estimate and its mutation-rate interpretation holds only for similar genomes of comparable size.
+
+## 7. Examples and Related Material
+
+```csharp
+var cmp = GenomeAssemblyAnalyzer.CompareAssemblies(asmA, asmB, "A", "B", kmerSize: 21);
+// cmp.JaccardIndex, cmp.MashDistance, cmp.Containment1
+var blocks = GenomeAssemblyAnalyzer.FindSyntenicBlocks(asmA, asmB); // nucmer defaults -c 65 -l 20 -g 90
+```
+
+- Tests: [GenomeAssemblyAnalyzer_AssemblyCompare_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Chromosome/GenomeAssemblyAnalyzer_AssemblyCompare_Tests.cs); MCP `CompareAssembliesTests`, `FindSyntenicBlocksAssembliesTests`.
+- Evidence: [ASSEMBLY-COMPARE-001-Evidence.md](../../../docs/Evidence/ASSEMBLY-COMPARE-001-Evidence.md); TestSpec: [ASSEMBLY-COMPARE-001.md](../../../tests/TestSpecs/ASSEMBLY-COMPARE-001.md).
+
+## 8. References
+
+1. Ondov BD et al. 2016. Mash. Genome Biol 17:132. https://doi.org/10.1186/s13059-016-0997-x
+2. Koslicki D, Zabeti H. 2019. Improving MinHash via the containment index. Appl Math Comput 354:206-215.
+3. Delcher AL et al. 2002. Fast algorithms for large-scale genome alignment and comparison. Nucleic Acids Res 30(11):2478-2483.
+4. Marçais G et al. 2018. MUMmer4. PLoS Comput Biol 14(1):e1005944; `src/tigr/mgaps.cc`, `src/umd/nucmer_cmdline.yaggo`. https://github.com/mummer4/mummer

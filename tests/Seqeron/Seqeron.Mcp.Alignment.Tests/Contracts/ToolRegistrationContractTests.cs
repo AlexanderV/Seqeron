@@ -49,5 +49,15 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "scaffold_contigs",
         "semi_global_align",
         "sequence_identity",
+        "bowtie_mapq2",
+        "build_de_bruijn_graph",
+        "estimate_kmer_cutoff",
+        "find_maximal_non_branching_paths",
+        "kmer_multiplicity_histogram",
+        "mate_edge_length",
+        "nextseq_trim_index",
+        "poly_a_trim_index",
+        "quality_trim_index",
+        "transitive_reduce_links",
     };
 }

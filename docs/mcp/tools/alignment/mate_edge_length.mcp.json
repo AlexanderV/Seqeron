@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "mate_edge_length",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.MateEdgeLength",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1863",
+  "description": "Length of the mate-edge of one mate pair (Huson, Reinert & Myers 2002, section 2.2): l(e) = m - (l(B) - p1(f)) - p1(g), where m is the library mean insert, l(B) the length of the contig holding the first mate f, p1(f) its position in that contig and p1(g) the position of the second mate g in the next contig (positions 1-based, 1..length). The per-pair input of bundle_mate_edges.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "insertMean": {
+        "type": "number",
+        "description": "Library mean mate-pair distance m."
+      },
+      "contigLength": {
+        "type": "integer",
+        "description": "Length l(B) of the contig that contains the first mate (>= 1)."
+      },
+      "p1F": {
+        "type": "integer",
+        "description": "Position p1(f) of the first mate in its contig (1..contigLength)."
+      },
+      "p1G": {
+        "type": "integer",
+        "description": "Position p1(g) of the second mate in the second contig (>= 1)."
+      }
+    },
+    "required": [
+      "insertMean",
+      "contigLength",
+      "p1F",
+      "p1G"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "length": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "length"
+    ]
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "a position is outside 1..length, or the length is not positive"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Pair near the contig end",
+      "input": {
+        "insertMean": 300,
+        "contigLength": 1000,
+        "p1F": 900,
+        "p1G": 50
+      },
+      "output": {
+        "length": 150.0
+      }
+    },
+    {
+      "name": "Pair far from the contig end",
+      "input": {
+        "insertMean": 300,
+        "contigLength": 1000,
+        "p1F": 100,
+        "p1G": 60
+      },
+      "output": {
+        "length": -660.0
+      }
+    }
+  ]
+}

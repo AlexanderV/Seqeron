@@ -3,6 +3,7 @@
 **Test Unit ID:** ASSEMBLY-REPEAT-001
 **Area:** Assembly
 **Algorithm:** Assembly repeat analysis (k-mer-count repeat regions, tandem repeats, repeat content, window complexity)
+**Algorithm doc:** [docs/algorithms/Assembly/Assembly_Repeat_Analysis.md](../../docs/algorithms/Assembly/Assembly_Repeat_Analysis.md)
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect (B10 sweep U3)
 **Last Updated:** 2026-11-25
@@ -158,3 +159,7 @@ Sources/oracle/numbers: docs/Evidence/ASSEMBLY-REPEAT-001-Evidence.md (R1-WP11 a
 | P6 | all-ones mask = contiguous unit (regions with merge, thresholds) | identical | `AllOnesPattern_IsTheContiguousUnit_ForRegionsAndThresholds` |
 | P7 | NCBI bit pattern -> mask; invalid masks; window shorter than span; kmerSize ignored | "1101", "11111", "0110"; ArgumentException / OutOfRange | `FromNcbiPattern_MapsSkipBitsToTheMask`, `Pattern_ReplacesKmerSize_AndIsValidated` |
 | M | MCP forwards `pattern` and validates it | [0,11] copies 3; ArgumentException | `Seqeron.Mcp.Chromosome.Tests.FindRepetitiveRegionsTests.FindRepetitiveRegions_DiscontiguousPattern_IsForwarded` |
+
+## R1-WP28 addendum (2026-12-03): MCP surface audit (A16-1, A16-2, A16-3)
+
+MCP: `AssemblyUtilityToolsTests.WindowMaskerThresholds_Binding_MatchesWinMaskGenCountsOracle` (3 rows), `WindowMaskerThresholds_Schema_ValidatesCorrectly`; `FindRepetitiveRegionsTests.FindRepetitiveRegions_DiscontiguousPattern_IsForwarded` (kmerSize ignored with a pattern). Tool-registration contract tests list the new tool names.

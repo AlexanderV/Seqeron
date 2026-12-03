@@ -92,4 +92,22 @@ public class CalculateCoverageTests
         Assert.Throws<ArgumentException>(() => AlignmentTools.CalculateCoverage(Reference60, new[] { read }, 1, placementMode: "local", scoreMin: "X,1,1"));
         Assert.Throws<ArgumentException>(() => AlignmentTools.CalculateCoverage(Reference60, new[] { read }, 1, placementMode: "local", gapBarrier: 0));
     }
+
+    // A16-2: --n-ceil (default L,0,0.15 -> floor(0.15 * 20) = 3 Ns for a 20-base read) is exposed as nCeilFraction.
+    [Test]
+    public void CalculateCoverage_NCeilFraction_DropsReadsWithTooManyNs()
+    {
+        string read = Reference60[10..20] + "N" + Reference60[21..30]; // 20 bases, one N
+        Assert.Multiple(() =>
+        {
+            Assert.That(AlignmentTools.CalculateCoverage(Reference60, new[] { read }, 1, includeReverseComplement: false,
+                placementMode: "end-to-end").Coverage.Sum(), Is.EqualTo(20), "1 N <= ceiling 3");
+            Assert.That(AlignmentTools.CalculateCoverage(Reference60, new[] { read }, 1, includeReverseComplement: false,
+                placementMode: "end-to-end", nCeilFraction: 0.04).Coverage.Sum(), Is.EqualTo(0), "ceiling floor(0.04 * 20) = 0 < 1 N");
+            Assert.That(AlignmentTools.CalculateCoverage(Reference60, new[] { read }, 1, includeReverseComplement: false,
+                placementMode: "end-to-end", nCeilFraction: 0.15).Coverage.Sum(), Is.EqualTo(20), "explicit default");
+            Assert.Throws<ArgumentException>(() => AlignmentTools.CalculateCoverage(Reference60, new[] { read }, 1,
+                placementMode: "end-to-end", nCeilFraction: -1));
+        });
+    }
 }

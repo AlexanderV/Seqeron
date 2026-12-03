@@ -227,3 +227,7 @@ Seed prefilter (`SequenceAssembler_FindAllOverlaps_SeedFilter_Tests`): `FindAllO
 
 `OverlapAlignment` (new file, Gotoh overlap alignment), `FindOverlapGapped`, `FindAllOverlapsGapped`, `GappedOverlap`, `AssembleOLC(reads, parameters, includeReverseComplement, allowIndels, scoring)`; MCP `find_overlap_gapped`, `find_all_overlaps_gapped`, `assemble_olc.allowIndels`. Algorithm: Overlap_Layout_Consensus.md §4.2.1; Evidence R1-WP18.
 Tests (`SequenceAssembler_GappedOverlap_Tests`, 38 incl. the above): `SuffixPrefix_Abyss_MatchesAbyssPortAndBiopython` (2), `SuffixPrefix_TerminalGapMove_AbyssScore94_VersusBiopythonStrict85`, `AreCompatible_FollowsAbyssIsMatch` (5), `FindOverlapGapped_JoinsReadsAcrossADeletion_WhereHammingFails`, `_ThresholdsApply`, `_InvalidArguments_Throw`, `FindAllOverlapsGapped_EqualsPairwiseScan_InOrder`, `_Cancellation_Throws`, `AssembleOLC_Gapped_JoinsReadsWithIndels_DefaultStaysUngapped`, `_IndelsOutvotedByCoverage`, `_OppositeStrandReadWithDeletion`, `_RandomTilingsWithIndels_ReconstructGenomeWithinEditDistance` (40 trials); MCP `GappedOverlapTests` (6).
+
+## R1-WP28 addendum (2026-12-03): MCP surface audit (A16-1, A16-2, A16-3)
+
+MCP `GappedOverlapTests`: `GappedOverlap_ScoringOptions_AreAppliedAndDefaultsAreAbyss`, `AssembleOlc_ScoringOptions_RequireAllowIndels_AndKeepTheDefaultAssembly`. Tool-registration contract tests list the new tool names.

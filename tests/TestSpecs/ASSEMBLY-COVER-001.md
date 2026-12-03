@@ -239,3 +239,7 @@ Oracles: verbatim bowtie2 `unique.h` `BowtieMapq2` harness; pysam `samtools dept
 ## 7. Open Questions / Decisions
 
 1. Sources define depth given an alignment but not the aligner itself. Decision: test the depth-counting arithmetic (source-defined) using exact-match placements where the repository's best-match scan is unambiguous. Average depth and breadth are derived in tests from the returned per-base array per [2][3].
+
+## R1-WP28 addendum (2026-12-03): MCP surface audit (A16-1, A16-2, A16-3)
+
+MCP: `AssemblyHelperToolsTests.BowtieMapq2_Binding_MatchesBowtie2Harness` (8 rows), `BowtieMapq2_Schema_ValidatesCorrectly`; `CalculateCoverageTests.CalculateCoverage_NCeilFraction_DropsReadsWithTooManyNs`. Tool-registration contract tests list the new tool names.

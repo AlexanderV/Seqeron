@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "find_maximal_non_branching_paths",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.FindMaximalNonBranchingPaths",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L914",
+  "description": "Maximal non-branching paths of a directed graph (Compeau & Pevzner MaximalNonBranchingPaths, Rosalind BA3M): every path whose inner nodes have in-degree 1 and out-degree 1 and that starts and ends at a node that does not (a 1-in-1-out node can only be inner), plus every isolated cycle of 1-in-1-out nodes (reported starting and ending at its ordinally smallest node). Parallel edges are separate paths; every edge lies on exactly one path. Start nodes are taken in ordinal order, their edges in the stored order, followed by the isolated cycles. Each path is a node list of at least two nodes.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "graph": {
+        "type": "array",
+        "description": "Out-adjacency list {node, successors[]} (e.g. from build_de_bruijn_graph); nodes that appear only as successors are included automatically; a node may be listed once.",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "node": {
+                "type": "string"
+              },
+              "successors": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "node",
+              "successors"
+            ]
+          }
+        }
+      }
+    },
+    "required": [
+      "graph"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "paths": {
+        "type": "array",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "required": [
+      "paths"
+    ]
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "graph is null, a node has no name, or a node is listed twice"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Rosalind BA3M sample",
+      "input": {
+        "graph": [
+          {
+            "node": "1",
+            "successors": [
+              "2"
+            ]
+          },
+          {
+            "node": "2",
+            "successors": [
+              "3"
+            ]
+          },
+          {
+            "node": "3",
+            "successors": [
+              "4",
+              "5"
+            ]
+          },
+          {
+            "node": "6",
+            "successors": [
+              "7"
+            ]
+          },
+          {
+            "node": "7",
+            "successors": [
+              "6"
+            ]
+          }
+        ]
+      },
+      "output": {
+        "paths": [
+          [
+            "1",
+            "2",
+            "3"
+          ],
+          [
+            "3",
+            "4"
+          ],
+          [
+            "3",
+            "5"
+          ],
+          [
+            "6",
+            "7",
+            "6"
+          ]
+        ]
+      }
+    }
+  ]
+}

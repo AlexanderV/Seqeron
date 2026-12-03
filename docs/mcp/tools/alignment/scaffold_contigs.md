@@ -18,7 +18,7 @@ Order and orient contigs into scaffolds from paired-end links with the greedy pa
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1121](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1121)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2114](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2114)
 
 ## Input Schema
 
@@ -164,5 +164,5 @@ Link 0 -> 1 with gapSize 3 places contig[1] after contig[0] separated by three `
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1121](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1121)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2114](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2114)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

@@ -41,9 +41,10 @@ edge `A → B` weighted by `overlap(A → B)` whenever that overlap is ≥ `l` [
 The **layout** is a path through the overlap graph visiting reads in genome order; in the
 ideal noise-free case it is a Hamiltonian path, and traversing it while merging
 overlapping reads reconstructs the genome [1]. Because finding a Hamiltonian path is
-NP-complete [1], real assemblers (and this implementation) approximate the layout
-greedily and via transitive-edge reduction, emitting one contig per non-branching stretch
-[2 (p.21–25)]. The **consensus** assigns each column of the read pile-up its
+NP-complete [1], real assemblers approximate the layout, typically by transitive-edge reduction
+of the overlap graph and emitting one contig per non-branching stretch [2 (p.21–25)]. This
+implementation approximates it **greedily** (§4.1 step 2, §5.2); it does not build a reduced
+string graph (§5.3 "Not implemented"). The **consensus** assigns each column of the read pile-up its
 majority-vote nucleotide [2 (p.28)].
 
 ### 2.3 Modeling Assumptions
@@ -226,6 +227,7 @@ reconstruction tests (random tilings with 1 % indels: 40/40 within edit distance
 
 **Not implemented:**
 
+- Myers string graph: transitive-edge reduction of the overlap graph and unitig/branch layout [5]; the layout is the GREEDY edge selection of §4.1, in the double-stranded mode over the bidirected overlap graph without transitive reduction. (Transitive reduction exists only for scaffold links, see [Scaffolding](../Extended_Assembly/Scaffolding.md).)
 - Spurious-branch (sequencing-error) pruning of the overlap graph [2 (p.26)]; **users should rely on:** upstream read error-correction (`SequenceAssembler.ErrorCorrectReads`) before assembly, or an external assembler.
 - Suffix-tree-accelerated overlap detection [2 (p.6–10)]; **users should rely on:** the pigeonhole-seed-filtered scan here (it supports the approximate-identity feature and returns the exact all-pairs result).
 
@@ -251,7 +253,7 @@ reconstruction tests (random tilings with 1 % indels: 40/40 within edit distance
 
 ### 6.2 Limitations
 
-Does not perform error-aware branch pruning, does not model paired-end/scaffolding within
+Does not build a transitively reduced string graph, does not perform error-aware branch pruning, does not model paired-end/scaffolding within
 `AssembleOLC`, and uses a greedy (suboptimal) layout — greedy maximal-overlap merging can
 produce a longer-than-minimal superstring [3 (p.57)]. Repeats longer than the read length
 are not resolvable from overlaps alone [3 (p.58–62)]. The containment search is still quadratic in the read count, so the

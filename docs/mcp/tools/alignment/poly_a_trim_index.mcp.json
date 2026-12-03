@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "poly_a_trim_index",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.PolyATrimIndex",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3522",
+  "description": "Cut index of the cutadapt --poly-a trimmer (poly_a_trim_index): the poly-A tail (>= 3 bases, error rate <= 0.2, mismatch penalty 2) as the best-scoring suffix scanned from the 3' end. revcomp = false returns the tail start (keep [0, index)); revcomp = true the poly-T head end (keep [index, length)), the variant cutadapt applies to read 2. Returns the length (revcomp = false) or 0 (true) when nothing is trimmed.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string",
+        "description": "Read bases."
+      },
+      "revcomp": {
+        "type": "boolean",
+        "description": "false = poly-A tail (default); true = poly-T head.",
+        "default": false
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "index": {
+        "type": "integer"
+      }
+    },
+    "required": [
+      "index"
+    ]
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "sequence is null"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Poly-A tail",
+      "input": {
+        "sequence": "ACGTAAAAAA"
+      },
+      "output": {
+        "index": 4
+      }
+    },
+    {
+      "name": "Poly-T head (read 2 variant)",
+      "input": {
+        "sequence": "TTTTACGT",
+        "revcomp": true
+      },
+      "output": {
+        "index": 4
+      }
+    }
+  ]
+}
