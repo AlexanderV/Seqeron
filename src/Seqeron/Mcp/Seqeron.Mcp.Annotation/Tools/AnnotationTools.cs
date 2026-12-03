@@ -51,24 +51,37 @@ public class AnnotationTools
 
     /// <summary>Locate Shine–Dalgarno motifs upstream of ORFs.</summary>
     [McpServerTool(Name = "find_ribosome_binding_sites", Title = "Annotation — Find Ribosome Binding Sites", ReadOnly = true)]
-    [Description("Locate Shine–Dalgarno (ribosome binding site) motifs upstream of ORFs. score = motif length / 6 (scoreMode MotifLength, default) or the Prodigal log-odds weight of the hit's motif/spacer bin trained on the input genome itself (scoreMode LogOdds; needs >= 20000 nt; Hyatt et al. 2010).")]
+    [Description("Locate Shine–Dalgarno (ribosome binding site) motifs upstream of ORFs. strand 'forward' (default): forward-strand ORFs only; 'both': also the reverse-strand genes (scan of the reverse complement, positions mapped back to forward coordinates, motif read 5'->3' on the gene's strand) and each hit carries its strand. score = motif length / 6 (scoreMode MotifLength, default) or the Prodigal log-odds weight of the hit's motif/spacer bin trained on the input genome itself (scoreMode LogOdds; needs >= 20000 nt; Hyatt et al. 2010).")]
     public static FindRibosomeBindingSitesResult FindRibosomeBindingSites(
         [Description("DNA sequence to scan")] string dnaSequence,
         [Description("Upstream window size (nt) to search before each ORF start")] int upstreamWindow = 20,
         [Description("Minimum distance from motif to start codon (nt)")] int minDistance = 4,
         [Description("Maximum distance from motif to start codon (nt)")] int maxDistance = 15,
-        [Description("Score: MotifLength (motif length / 6, default) or LogOdds (Prodigal bin log-odds trained on the input genome)")] string scoreMode = "MotifLength")
+        [Description("Score: MotifLength (motif length / 6, default) or LogOdds (Prodigal bin log-odds trained on the input genome)")] string scoreMode = "MotifLength",
+        [Description("Strand: 'forward' (default, forward-strand ORFs only) or 'both' (adds reverse-strand hits and reports each hit's strand)")] string strand = "forward")
     {
         if (string.IsNullOrEmpty(dnaSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(dnaSequence));
         if (!Enum.TryParse<RbsScoreMode>(scoreMode, ignoreCase: true, out var mode) || !Enum.IsDefined(mode))
             throw new ArgumentException("scoreMode must be MotifLength or LogOdds", nameof(scoreMode));
 
-        var sites = GenomeAnnotator
-            .FindRibosomeBindingSites(dnaSequence, upstreamWindow, minDistance, maxDistance, mode)
-            .Select(t => new RibosomeBindingSite(t.position, t.sequence, t.score))
-            .ToList();
-        return new FindRibosomeBindingSitesResult(sites);
+        switch (strand?.Trim().ToLowerInvariant())
+        {
+            case "forward":
+                var forward = GenomeAnnotator
+                    .FindRibosomeBindingSites(dnaSequence, upstreamWindow, minDistance, maxDistance, mode)
+                    .Select(t => new RibosomeBindingSite(t.position, t.sequence, t.score))
+                    .ToList();
+                return new FindRibosomeBindingSitesResult(forward);
+            case "both":
+                var both = GenomeAnnotator
+                    .FindRibosomeBindingSitesBothStrands(dnaSequence, upstreamWindow, minDistance, maxDistance, mode)
+                    .Select(t => new RibosomeBindingSite(t.position, t.sequence, t.score, t.strand.ToString()))
+                    .ToList();
+                return new FindRibosomeBindingSitesResult(both);
+            default:
+                throw new ArgumentException("strand must be 'forward' or 'both'", nameof(strand));
+        }
     }
 
     /// <summary>Predict gene annotations from DNA using ORF-based heuristics.</summary>
@@ -248,6 +261,80 @@ public class AnnotationTools
             .Select(t => new RepetitiveElement(t.start, t.end, t.type, t.sequence))
             .ToList();
         return new FindRepetitiveElementsResult(repeats);
+    }
+
+    /// <summary>Classify a repeat sequence against a repeat-element library.</summary>
+    [McpServerTool(Name = "classify_repeat", Title = "Annotation — Classify Repeat", ReadOnly = true)]
+    [Description("Classify a repeat sequence against a repeat-element library on both strands (RepeatMasker convention) and return the class of the best match. Without minScore: exact containment of a library element or its reverse complement in the query, longest element wins. With minScore plus the scoring scheme (match, mismatch, gapOpen, gapExtend; all required, no default is implied): Smith-Waterman-Gotoh local alignment of the query to each element on both strands, best score >= minScore wins (RepeatMasker -cutoff). No match: 'Simple_repeat' for a perfect tandem repeat of a 1-6 bp primitive motif (>= 2 copies, whole query), else 'Unknown'.")]
+    public static ClassifyRepeatResult ClassifyRepeat(
+        [Description("Repeat sequence to classify (case-insensitive)")] string sequence,
+        [Description("Repeat library: list of { sequence, repeatClass } entries (e.g. class 'SINE/Alu', 'LINE/L1', 'LTR', 'DNA', 'Satellite'); element sequences must be unique")] IReadOnlyList<RepeatLibraryEntry> repeatDb,
+        [Description("Minimum local-alignment score for a library match (>= 1); setting it selects the scored (Smith-Waterman-Gotoh) mode")] int? minScore = null,
+        [Description("Match score (required with minScore)")] int? match = null,
+        [Description("Mismatch score (required with minScore)")] int? mismatch = null,
+        [Description("Gap-open score (required with minScore); a gap of length k scores gapOpen + k*gapExtend")] int? gapOpen = null,
+        [Description("Gap-extend score (required with minScore)")] int? gapExtend = null)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        if (repeatDb is null)
+            throw new ArgumentException("repeatDb cannot be null (use an empty list for no library)", nameof(repeatDb));
+
+        var db = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var entry in repeatDb)
+        {
+            if (entry is null || entry.Sequence is null || entry.RepeatClass is null)
+                throw new ArgumentException("Each repeatDb entry needs a sequence and a repeatClass", nameof(repeatDb));
+            if (!db.TryAdd(entry.Sequence, entry.RepeatClass))
+                throw new ArgumentException($"Duplicate repeatDb element sequence '{entry.Sequence}'", nameof(repeatDb));
+        }
+
+        bool anyScoring = match.HasValue || mismatch.HasValue || gapOpen.HasValue || gapExtend.HasValue;
+        if (!minScore.HasValue)
+        {
+            if (anyScoring)
+                throw new ArgumentException("minScore is required when scoring parameters are given", nameof(minScore));
+            return new ClassifyRepeatResult(GenomeAnnotator.ClassifyRepeat(sequence, db));
+        }
+
+        if (!match.HasValue || !mismatch.HasValue || !gapOpen.HasValue || !gapExtend.HasValue)
+            throw new ArgumentException("match, mismatch, gapOpen and gapExtend are all required with minScore", nameof(match));
+
+        var scoring = new global::Seqeron.Genomics.Infrastructure.ScoringMatrix(
+            match.Value, mismatch.Value, gapOpen.Value, gapExtend.Value);
+        return new ClassifyRepeatResult(GenomeAnnotator.ClassifyRepeat(sequence, db, scoring, minScore.Value));
+    }
+
+    /// <summary>Train a CPAT model (hexamer tables + logistic regression + TG-ROC cutoff) from supplied sequences.</summary>
+    [McpServerTool(Name = "cpat_train", Title = "Annotation — CPAT Train", ReadOnly = true)]
+    [Description("Train a CPAT model (Wang et al. 2013) from caller-supplied sequences (no CPAT data is bundled): the hexamer tables from codingCds (in-frame) and noncodingHexamerSequences (all frames; default noncodingTranscripts) as CPAT make_hexamer_tab, then the logistic model of the longest ORF of every coding / non-coding transcript (features mRNA length, ORF length, Fickett TESTCODE, hexamer score) fitted as R glm binomial by IRLS (25 iterations), cutoff = TG-ROC optimum (sensitivity ~ specificity on the training set). Returns the hexamer table as CPAT make_hexamer_tab text lines (header + one row per 6-mer, 4097 lines for a full table; input is arrays of sequences only), the coefficients and cutoff (usable in cpat_coding_probability), deviance, iterations, converged, sensitivity and specificity. Sequences may contain only A, C, G, T, N.")]
+    public static CpatTrainResult CpatTrain(
+        [Description("Protein-coding transcript sequences (mRNA, T not U)")] string[] codingTranscripts,
+        [Description("Non-coding transcript sequences")] string[] noncodingTranscripts,
+        [Description("Coding sequences (CDS) of the coding set, used for the in-frame coding hexamer table")] string[] codingCds,
+        [Description("Non-coding sequences for the non-coding hexamer table only (CPAT make_hexamer_tab -r input); default: noncodingTranscripts")] string[]? noncodingHexamerSequences = null,
+        [Description("Start codons (default ATG); an empty list lets any non-stop codon open an ORF")] IReadOnlyList<string>? startCodons = null,
+        [Description("Stop codons (default TAG, TAA, TGA)")] IReadOnlyList<string>? stopCodons = null,
+        [Description("ORFs must be longer than this many nt, stop included (CPAT make_logitModel --min-orf, default 30)")] int minOrfLength = 30)
+    {
+        if (codingTranscripts is null || codingTranscripts.Length == 0)
+            throw new ArgumentException("codingTranscripts cannot be null or empty", nameof(codingTranscripts));
+        if (noncodingTranscripts is null || noncodingTranscripts.Length == 0)
+            throw new ArgumentException("noncodingTranscripts cannot be null or empty", nameof(noncodingTranscripts));
+        if (codingCds is null || codingCds.Length == 0)
+            throw new ArgumentException("codingCds cannot be null or empty", nameof(codingCds));
+
+        var options = new GenomeAnnotator.CpatTrainingOptions { MinOrfLength = minOrfLength };
+        if (startCodons is not null) options = options with { StartCodons = startCodons };
+        if (stopCodons is not null) options = options with { StopCodons = stopCodons };
+
+        var (codingTable, noncodingTable) = GenomeAnnotator.CpatModel.BuildHexamerTable(
+            codingCds, noncodingHexamerSequences ?? noncodingTranscripts);
+        var r = GenomeAnnotator.CpatModel.Train(codingTranscripts, noncodingTranscripts, codingTable, noncodingTable, options);
+        var m = r.Model;
+        return new CpatTrainResult(m.ToHexamerTable(), m.Intercept, m.MrnaLengthCoefficient, m.OrfLengthCoefficient,
+            m.FickettCoefficient, m.HexamerCoefficient, m.CodingProbabilityCutoff, r.Deviance, r.Iterations,
+            r.Converged, r.Sensitivity, r.Specificity, r.CodingSamples, r.NoncodingSamples);
     }
 
     /// <summary>Count codon occurrences in-frame.</summary>

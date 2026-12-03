@@ -1,0 +1,170 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "cpat_train",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "GenomeAnnotator.CpatModel.Train",
+  "docRef": "Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L1583",
+  "description": "Train a CPAT model (Wang et al. 2013) from caller-supplied sequences: hexamer tables (make_hexamer_tab), logistic regression of the longest-ORF features (R glm binomial, IRLS) and the TG-ROC cutoff. Returns the hexamer table text lines, coefficients, cutoff, deviance, iterations, converged, sensitivity and specificity.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "codingTranscripts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Protein-coding transcript sequences (A, C, G, T, N)",
+        "minItems": 1
+      },
+      "noncodingTranscripts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Non-coding transcript sequences",
+        "minItems": 1
+      },
+      "codingCds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Coding sequences (CDS) of the coding set, for the in-frame coding hexamer table",
+        "minItems": 1
+      },
+      "noncodingHexamerSequences": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Sequences for the non-coding hexamer table only (default: noncodingTranscripts)"
+      },
+      "startCodons": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Start codons (default ATG); empty = any non-stop codon opens an ORF"
+      },
+      "stopCodons": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Stop codons (default TAG, TAA, TGA)"
+      },
+      "minOrfLength": {
+        "type": "integer",
+        "description": "ORFs must be longer than this many nt, stop included (default 30)",
+        "default": 30,
+        "minimum": 0
+      }
+    },
+    "required": [
+      "codingTranscripts",
+      "noncodingTranscripts",
+      "codingCds"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "hexamerTable": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "CPAT make_hexamer_tab lines (header + one row per 6-mer)"
+      },
+      "intercept": {
+        "type": "number"
+      },
+      "mrnaLengthCoefficient": {
+        "type": "number"
+      },
+      "orfLengthCoefficient": {
+        "type": "number"
+      },
+      "fickettCoefficient": {
+        "type": "number"
+      },
+      "hexamerCoefficient": {
+        "type": "number"
+      },
+      "codingProbabilityCutoff": {
+        "type": "number",
+        "description": "TG-ROC cutoff (coding when p >= cutoff)"
+      },
+      "deviance": {
+        "type": "number"
+      },
+      "iterations": {
+        "type": "integer"
+      },
+      "converged": {
+        "type": "boolean"
+      },
+      "sensitivity": {
+        "type": "number"
+      },
+      "specificity": {
+        "type": "number"
+      },
+      "codingSamples": {
+        "type": "integer"
+      },
+      "noncodingSamples": {
+        "type": "integer"
+      }
+    },
+    "required": [
+      "hexamerTable",
+      "intercept",
+      "mrnaLengthCoefficient",
+      "orfLengthCoefficient",
+      "fickettCoefficient",
+      "hexamerCoefficient",
+      "codingProbabilityCutoff",
+      "deviance",
+      "iterations",
+      "converged",
+      "sensitivity",
+      "specificity",
+      "codingSamples",
+      "noncodingSamples"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "codingTranscripts cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "CPAT sequences may contain only A, C, G, T, N"
+    }
+  ],
+  "examples": [
+    {
+      "name": "F42 oracle (synthetic training set of GenomeAnnotator_CpatTraining_Tests)",
+      "input": {
+        "note": "14 coding transcripts, 14 non-coding transcripts, 14 CDS, 14 non-coding hexamer-table sequences"
+      },
+      "output": {
+        "intercept": -4.513379031703833,
+        "mrnaLengthCoefficient": -0.0557656178933355,
+        "orfLengthCoefficient": 0.10892994611389771,
+        "fickettCoefficient": 5.040787911982196,
+        "hexamerCoefficient": 3.8232944199889674,
+        "codingProbabilityCutoff": 0.6472298150115944,
+        "deviance": 17.373176228178064,
+        "iterations": 6,
+        "converged": true,
+        "codingSamples": 13,
+        "noncodingSamples": 9
+      }
+    }
+  ]
+}

@@ -56,6 +56,8 @@
 | fickett_scan | Annotation | GenomeAnnotator.ScanFickettScore | Annotation/GenomeAnnotator.cs#L1263 | 0/0 | – | – | Build-Ready |
 | cpat_coding_probability | Annotation | GenomeAnnotator.PredictCodingProbability | Annotation/GenomeAnnotator.cs#L1900 | 0/0 | – | – | Build-Ready |
 | find_repetitive_elements | Annotation | GenomeAnnotator.FindRepetitiveElements | Annotation/GenomeAnnotator.cs#L2059 | 0/0 | – | – | Build-Ready |
+| classify_repeat | Annotation | GenomeAnnotator.ClassifyRepeat | Annotation/GenomeAnnotator.cs#L2111 | 0/0 | – | – | Build-Ready |
+| cpat_train | Annotation | GenomeAnnotator.CpatModel.Train | Annotation/GenomeAnnotator.cs#L1583 | 0/0 | – | – | Build-Ready |
 | codon_usage | Annotation | GenomeAnnotator.GetCodonUsage | Annotation/GenomeAnnotator.cs#L2239 | 0/0 | – | – | Build-Ready |
 | pooled_rscu | Annotation | GenomeAnnotator.GetCodonUsage | Annotation/GenomeAnnotator.cs#L2292 | 0/0 | – | – | Build-Ready |
 | call_variants | Annotation | VariantCaller.CallVariants | Annotation/VariantCaller.cs#L21 | 0/0 | – | – | Build-Ready |
