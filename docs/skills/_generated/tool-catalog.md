@@ -176,7 +176,7 @@
 | `windowed_complexity` | `SequenceComplexity.CalculateWindowedComplexity` | [doc](../../mcp/tools/analysis/windowed_complexity.md) |
 | `windowed_gc_skew` | `GcSkewCalculator.CalculateWindowedGcSkew` | [doc](../../mcp/tools/analysis/windowed_gc_skew.md) |
 
-## Annotation (129 tools)
+## Annotation (130 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -253,6 +253,7 @@
 | `find_promoter_motifs` | `GenomeAnnotator.FindPromoterMotifs` | [doc](../../mcp/tools/annotation/find_promoter_motifs.md) |
 | `find_repetitive_elements` | `GenomeAnnotator.FindRepetitiveElements` | [doc](../../mcp/tools/annotation/find_repetitive_elements.md) |
 | `find_retained_intron_candidates` | `SpliceSitePredictor.FindRetainedIntronCandidates` | [doc](../../mcp/tools/annotation/find_retained_intron_candidates.md) |
+| `find_ribosome_binding_sites` | `GenomeAnnotator.FindRibosomeBindingSites` | [doc](../../mcp/tools/annotation/find_ribosome_binding_sites.md) |
 | `find_similar_mirnas` | `MiRnaAnalyzer.FindSimilarMiRnas` | [doc](../../mcp/tools/annotation/find_similar_mirnas.md) |
 | `find_skipped_exon_events` | `TranscriptomeAnalyzer.FindSkippedExonEvents` | [doc](../../mcp/tools/annotation/find_skipped_exon_events.md) |
 | `find_snps` | `VariantCaller.FindSnps` | [doc](../../mcp/tools/annotation/find_snps.md) |

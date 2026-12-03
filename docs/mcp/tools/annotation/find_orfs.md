@@ -34,7 +34,7 @@ the translated `proteinSequence` (ending with `*` for the stop codon).
 | `dnaSequence` | string | Yes | — | DNA sequence to search |
 | `minLength` | integer | No | 100 | Minimum ORF length in amino acids |
 | `searchBothStrands` | boolean | No | true | Whether to also search the reverse complement |
-| `requireStartCodon` | boolean | No | true | Whether to require a start codon (ATG/GTG/TTG) |
+| `requireStartCodon` | boolean | No | true | Whether to require a start codon (default set ATG/GTG/TTG; the table's own initiation codons when translationTable is given; startCodons overrides) |
 | `translationTable` | integer | No | omitted | NCBI translation table id (any table of `GeneticCode`). Omitted = standard code with the ATG/GTG/TTG start set (unchanged). Given = that table's stop codons and translation, and — unless `startCodons` is given — the table's own initiation codons (Biopython `translate(table=N, cds=True)`, EMBOSS getorf `-table N -find 1`; e.g. table 1: TTG/CTG/ATG, table 11: TTG/CTG/ATT/ATC/ATA/ATG/GTG). An unknown id is an error |
 | `startCodons` | string[] | No | omitted | Initiation codons (three unambiguous nucleotides, case-insensitive, U read as T) overriding the start set, e.g. `["ATG"]`. Ignored when `requireStartCodon` is false; an invalid codon is an error |
 

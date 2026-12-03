@@ -114,8 +114,8 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `pooled_rscu` | RSCU pooled over several in-frame coding sequences for an NCBI genetic code (CodonW `-totals`; stop codons excluded; unobserved family = 0). |
 | `predict_chromatin_state` | Predict chromatin state from H3K4me3 / H3K4me1 / H3K27ac / H3K36me3 / H3K27me3 / H3K9me3 signal levels (0..1). |
 | `predict_drosha_dicer_cleavage` | Predict Drosha (basal) and Dicer (apical) cleavage sites of a pri-miRNA hairpin by the published measuring rules applied to its stem (base pairs counted up the unbranched stem from basalJunction; coordinates 0-based, spans inclusive; 2-nt 3' overhang). |
-| `predict_gene_structure` | Predict exon/intron structure: greedy intron selection (default, not coding-aware) or `model=splice_dp`, the exact MaxEntScan splice + open-reading-frame DP. |
-| `predict_genes` | Predict genes from ORFs; `startSelection` LongestOrf (default), ProdigalScore or ProdigalDynamicProgramming (Prodigal V2.6.3 model trained on the input genome, >= 20000 nt). |
+| `predict_gene_structure` | Predict exon/intron structure: greedy intron selection (default, not coding-aware) or `model=splice_dp`, the exact MaxEntScan splice + open-reading-frame DP (`startPosition`, `maxIntronLength`, `minDonorScore`, `minAcceptorScore`, `intronPenalty`; `allowUtrIntrons` also selects 5'/3' UTR introns). |
+| `predict_genes` | Predict genes from ORFs; `startSelection` LongestOrf (default), ProdigalScore or ProdigalDynamicProgramming (Prodigal V2.6.3 model trained on the input genome, >= 20000 nt); `translationTable` (Prodigal `-g`, default 11); `additionalRecords` for multi-record input (returns `recordIndices`). |
 | `predict_imprinted_genes` | Predict imprinted genes from allele-specific (maternal vs paternal) methylation differences. |
 | `predict_introns` | Predict introns by pairing donors and acceptors (U2 GT-AG/GC-AG; U12 needs donor + UUCCUUAAC branch site) and locating yUnAy branch points. |
 | `predict_pathogenicity` | ACMG-like pathogenicity prediction combining annotation, frequency, conservation, ClinVar, and functional evidence. |

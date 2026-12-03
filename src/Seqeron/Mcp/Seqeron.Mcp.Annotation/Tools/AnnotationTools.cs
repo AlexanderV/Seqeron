@@ -19,7 +19,7 @@ public class AnnotationTools
         [Description("DNA sequence to search")] string dnaSequence,
         [Description("Minimum ORF length in amino acids")] int minLength = 100,
         [Description("Whether to also search the reverse complement")] bool searchBothStrands = true,
-        [Description("Whether to require a start codon (ATG/GTG/TTG)")] bool requireStartCodon = true,
+        [Description("Whether to require a start codon (default set ATG/GTG/TTG; the table's own initiation codons when translationTable is given; startCodons overrides)")] bool requireStartCodon = true,
         [Description("NCBI translation table id (omit = standard code with ATG/GTG/TTG starts)")] int? translationTable = null,
         [Description("Initiation codons overriding the start set (e.g. [\"ATG\"])")] string[]? startCodons = null)
     {

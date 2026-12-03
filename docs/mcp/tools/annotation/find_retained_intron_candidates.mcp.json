@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "SpliceSitePredictor.FindRetainedIntronCandidates",
   "docRef": "Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1604",
-  "description": "Find retained-intron candidates by sequence-level features (open reading frame; optional length, weak-site and GC filters).",
+  "description": "Predicted introns that keep the reading frame open (length multiple of 3, no in-frame stop in some phase; Jacob & Smith 2017). Optional filters for the Braunschweig 2014 features (shorter, weaker splice sites, higher GC) have no published cut-offs, so they are off unless set. Retention itself needs transcript evidence.",
   "inputSchema": {
     "type": "object",
     "properties": {
