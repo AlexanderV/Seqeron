@@ -5,8 +5,8 @@
 | Algorithm Group | Extended Assembly |
 | Test Unit ID | ASSEMBLY-SCAFFOLD-001 |
 | Related Projects | Seqeron.Genomics.Alignment |
-| Implementation Status | Implemented (greedy end-to-end path merging; see §5.3) |
-| Last Reviewed | 2026-11-25 |
+| Implementation Status | Implemented (greedy path merging with σ-guided interleaving, happy/unhappy test, opt-in transitive reduction; see §5.3, §5.6) |
+| Last Reviewed | 2026-12-03 |
 
 ## 1. Overview
 
@@ -19,7 +19,7 @@ interspersed with a run of `N` whose length is the distance estimate [1], and a 
 whose overlap is confirmed by the sequences is collapsed [1][6]. It is deterministic and specification-driven. The gap estimates themselves can be
 computed with `SequenceAssembler.EstimateGapSize` (maximum-likelihood GapEst estimator [3]),
 `MateEdgeLength` and `BundleMateEdges` (Huson et al. 2002 §2.1–2.2 [5], see §5.5); `Scaffold` itself still takes the
-finished `gapSize` per link.
+finished `gapSize` (and optionally σ) per link.
 
 ## 2. Scientific / Formal Basis
 
@@ -83,6 +83,8 @@ first" [4]. A selected path is a scaffold: an ordering *and orientation* of its 
 | `contigs` | `IReadOnlyList<string>` | required | Contigs indexed by position | non-null; indices referenced by links |
 | `links` | `IReadOnlyList<(int contig1, int contig2, int gapSize)>` | required | Forward links (both `+`, weight 1) | non-null; each index in `[0, contigs.Count)` and `contig1 ≠ contig2` (else `ArgumentOutOfRangeException` / `ArgumentException`) |
 | `links` (overload) | `IReadOnlyList<ScaffoldLink>` | required | `ScaffoldLink(Contig1, Contig2, GapSize, Contig1Reversed=false, Contig2Reversed=false, Weight=1)` | non-null; `Weight ≥ 1` else `ArgumentOutOfRangeException` |
+| `links` σ | `ScaffoldLink.StdDev` | 0 | σ(e) of the distance; > 0 enables interleaving + happy test (§5.6) | finite, ≥ 0 else `ArgumentOutOfRangeException` |
+| `transitiveReduction` | `bool` | false | Huson §2.3 reduction of the links first (§5.6) | – |
 | `gapCharacter` | `char` | `'N'` | Character used to fill gaps | any char |
 | `unknownGapLength` | `int` | 100 (`SequenceAssembler.DefaultUnknownGapLength`) | Gap characters emitted for a gap of unknown size (zero estimate, unresolved negative estimate); AGP v2.1 uses 100, ABySS/SSPACE a single `n` (= 1) | ≥ 1 else `ArgumentOutOfRangeException` (A5-4a) |
 
@@ -148,27 +150,57 @@ This is below O(n²). The dominant term is producing the output string `S`.
 
 ### 5.2 Current Behavior
 
-See §4. Reverse complement: Core `SequenceExtensions.TryGetReverseComplement`; overlap collapse:
+See §4 and §5.6. Reverse complement: Core `SequenceExtensions.TryGetReverseComplement`; overlap collapse:
 `SequenceAssembler.MergeContigs`. No substring search over sequence data is performed (links are
 integer contig ids), so the suffix tree is not applicable.
 
 ### 5.3 Conformance to Theory / Spec
 
-**Implemented:** greedy selection in descending weight with the ≤ 2-selected-edges-per-node and
+**Implemented:** interleaving merge (Alg. 5.2) with the happy/unhappy gain test and opt-in transitive reduction for σ-carrying links (§5.6); greedy selection in descending weight with the ≤ 2-selected-edges-per-node and
 P1 ≠ P2 rules [5]; orientation via bidirected end nodes [5][6]; gap runs of the estimated length [1];
 overlap collapse when the −d bases agree [1][6]; 100-character unknown gap otherwise [2].
 
 **Not implemented (documented):**
 
-- Path interleaving ("zippering" P1 into P2 when a link hits a path interior) and the happy/unhappy
-  weight test of Algorithm 5.1 [5]: both need each link's standard deviation σ (happy ⇔ |Δ| ≤ 3σ),
-  which the input does not carry; such a link is treated as a conflict and not used.
-- Transitive reduction [5 §2.3] and SSPACE's link-ratio repeat filter [7]: links
-  are taken as already-bundled contig-level edges with a weight (edge bundling [5 §2.2] is available as `BundleMateEdges`, §5.5).
+- SSPACE's link-ratio repeat filter [7]: links are taken as already-bundled contig-level edges with a weight
+  (edge bundling [5 §2.2] is available as `BundleMateEdges`, §5.5). Huson's biconnected-component pruning of the
+  transitive-reduction search (§2.3) is not used: it only prunes paths that cannot close a cycle with the reduced edge, so it
+  does not change the result. Huson §6 "additional combinatorial constraints" (placement of the active contig using a third
+  path, Fig. 4) are not implemented: the placement is fully determined by the guiding edge's distance.
 - ABySS's fallback gapped overlap alignment and IUPAC-subset consensus [6]: a non-agreeing overlap
   gets the 100-N unknown gap.
 - Gap-distance estimation is a separate step (§5.5); `Scaffold` takes the finished `gapSize`. Not implemented: GapEst's
   variance of the estimate, BESST's log-normal insert-size variant, EM estimators.
+
+### 5.6 Interleaving merge and transitive reduction (R1-WP15, A5-1, A5-3)
+
+`ScaffoldLink.StdDev` (σ(e), default 0 = unknown) and `Scaffold(…, transitiveReduction: false)`. With every σ = 0 and the flag
+off the behaviour is exactly that of §4 (end-to-end joins only; a link hitting a path interior is a conflict).
+
+- **Layout φ** [5 §5]: a selected path is an ordering and orientation of contigs: φ(first contig) = 0, each next contig starts
+  at (end of the previous) + (gap of the selected edge); contig edge length = contig length. Mirror image = the path read from the
+  other strand.
+- **Happy edge** [5 §3]: for a link a(o1) → b(o2), m, σ whose contigs are on the layout: in the orientations o1, o2 the distance
+  `φ(start b) − φ(end a)` (mirrored if both orientations are inverted) must satisfy `|distance − m| ≤ 3σ`; any other relative
+  orientation is unhappy. H(P) / U(P) = total weight of happy / unhappy σ-links with both contigs on P (including unselected chords).
+- **Algorithm 5.2 (merging two paths guided by e0)** [5 §5, Fig. 3]: P1 is placed in P2's coordinates so e0's distance holds
+  exactly (end of a + m = start of b); the contigs of both paths are then ordered by position, i.e. P1 is zippered into P2 to the
+  right and left of e0; the gaps of the merged path (the *inferred edges*) are the distances between consecutive contigs.
+  The paper says merging fails when the active contig "must overlap with some contig in P2 by a significant amount, but no such
+  alignment (of sufficiently high quality) exists". Here: it fails when (i) the guide's overlap exceeds either contig, (ii) two contigs of
+  different paths overlap other than as one adjacent overlap whose bases agree (the same agreement test as the overlap collapse
+  of §4, equal ignoring case or N; the guided pair itself keeps the end-to-end semantics, i.e. a non-agreeing overlap becomes the
+  unknown gap at spelling), (iii) a path's own contig order would change. **Interpretation:** the paper leaves "significant" and
+  "sufficiently high quality" unspecified; exact positions with sequence-confirmed adjacent overlaps are used, and σ is not
+  propagated to inferred edges (only original mate-edges count in H/U).
+- **Algorithm 5.1 gain test** [5 §5]: the merge is kept iff `H(P) − (H(P1)+H(P2)) ≥ U(P) − (U(P1)+U(P2))`. This test is part of
+  Algorithm 5.1 itself, so it applies to every σ-carrying guide; σ = 0 links never enter it, hence no behaviour change without σ.
+- **Transitive reduction** [5 §2.3] `SequenceAssembler.TransitiveReduceLinks(contigLengths, links, c = 3, maxMateEdges = 5)`:
+  mate-edge e (v, w) is removed if an alternating path P of ≥ 2 mate-edges and contig edges (≤ 5 mate-edges, no repeated node)
+  joins v and w with `|l(e) − l(P)| ≤ C·max{σ(e), σ(P)}`, `l(P) = Σ l(mᵢ) + Σ l(bᵢ)`, `σ(P) = √Σ σ(mᵢ)²`; the weight of every mᵢ grows
+  by w(e). Edges are tried longest first, each against the first qualifying path in depth-first order (the paper does not fix the
+  order). The reduced list feeds the greedy merge (`transitiveReduction: true`; MCP `transitiveReduction`).
+- Oracle: `tools/review/oracles/B10/scaffold_zipper_oracle.py` (independent port, absolute-coordinate paths).
 
 ### 5.5 Gap-size estimation (R1-WP11, A5-5)
 

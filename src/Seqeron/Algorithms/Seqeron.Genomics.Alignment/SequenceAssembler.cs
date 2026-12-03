@@ -1166,13 +1166,19 @@ public static partial class SequenceAssembler
     /// <param name="Contig1Reversed">The left contig is placed reverse-complemented (<c>-</c>).</param>
     /// <param name="Contig2Reversed">The right contig is placed reverse-complemented (<c>-</c>).</param>
     /// <param name="Weight">Link support (number of mate pairs bundled into this edge, Huson et al. 2002 §2.2); at least 1.</param>
+    /// <param name="StdDev">Standard deviation σ(e) of the distance estimate (Huson et al. 2002 §2.2: <c>1/√q</c> of a bundle;
+    /// see <see cref="MateEdge.StdDev"/>). 0 (default) = unknown: the link is then used for end-to-end joins only (Algorithm 5.1
+    /// without interleaving) and takes no part in the happy/unhappy test or in transitive reduction as a σ-carrying edge. A
+    /// positive σ makes the link eligible to guide an interleaving merge (Algorithm 5.2) and counts it in the happy (|Δ| ≤ 3σ)
+    /// / unhappy bookkeeping. Must be finite and ≥ 0.</param>
     public readonly record struct ScaffoldLink(
         int Contig1,
         int Contig2,
         int GapSize,
         bool Contig1Reversed = false,
         bool Contig2Reversed = false,
-        int Weight = 1);
+        int Weight = 1,
+        double StdDev = 0);
 
     #region Scaffold gap-size estimation
 
@@ -1419,9 +1425,18 @@ public static partial class SequenceAssembler
     /// (every node is adjacent to at most two selected edges: its contig edge and one link) and the
     /// two contigs lie on different selected paths (a link inside one path would close a cycle).
     /// Rejected links are the conflicts: a second successor/predecessor at an end (branching), or a
-    /// cycle-closing link. Huson et al. would additionally try to interleave ("zipper") two paths
-    /// when the link hits a path interior, which needs per-link standard deviations to judge
-    /// happiness; links here carry none, so such a link is not used.</para>
+    /// cycle-closing link.</para>
+    /// <para><b>Interleaving (Algorithm 5.2) and the happy/unhappy test.</b> A link with
+    /// <see cref="ScaffoldLink.StdDev"/> &gt; 0 is not restricted to free ends: when it joins two different paths
+    /// the paths are merged guided by it — P1 is placed in P2's coordinates so the link's distance holds exactly and
+    /// the contigs of both paths are interleaved ("zippered") by position. The merge fails if the guide implies a
+    /// longer overlap than either contig, if contigs of different paths would overlap other than as one adjacent
+    /// overlap whose bases agree (the "no alignment of sufficient quality" failure), or if a path's order would
+    /// change. As in Algorithm 5.1 it is then kept only if the weight of newly happy σ-links (right relative
+    /// orientation and |distance − estimate| ≤ 3σ) is at least the weight of newly unhappy ones; the gaps of the
+    /// merged path are the distances between consecutive contigs (the inferred edges). A link with σ = 0 keeps the
+    /// end-to-end behaviour (no interleaving, no happy test). <paramref name="transitiveReduction"/> first applies
+    /// <see cref="TransitiveReduceLinks"/>.</para>
     /// <para><b>Orientation.</b> Each selected path is spelled from one terminal contig, every contig in
     /// the orientation the links imply (reverse complement via the canonical Core helper). Of the two
     /// readings (a path and its reverse complement) the one with more contigs forward is reported
@@ -1445,15 +1460,17 @@ public static partial class SequenceAssembler
     /// <param name="links">Oriented, weighted links; each index must lie in [0, contigs.Count) and the two contigs must differ.</param>
     /// <param name="gapCharacter">The character used to fill gaps between contigs (default <c>'N'</c>).</param>
     /// <param name="unknownGapLength">Number of gap characters emitted for a gap of unknown size (zero or negative estimate, or a negative estimate whose overlap is not found); default 100 (AGP v2.1), ≥ 1.</param>
+    /// <param name="transitiveReduction">Apply Huson et al. §2.3 transitive reduction to the links before merging (default false).</param>
     /// <returns>The scaffolds, one string per scaffold, ordered by their lowest contig index.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="contigs"/> or <paramref name="links"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">A link has <see cref="ScaffoldLink.Weight"/> &lt; 1 or a contig index outside [0, contigs.Count), or <paramref name="unknownGapLength"/> &lt; 1.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A link has <see cref="ScaffoldLink.StdDev"/> negative or not finite, <see cref="ScaffoldLink.Weight"/> &lt; 1 or a contig index outside [0, contigs.Count), or <paramref name="unknownGapLength"/> &lt; 1.</exception>
     /// <exception cref="ArgumentException">A contig is null, or a link joins a contig to itself.</exception>
     public static IReadOnlyList<string> Scaffold(
         IReadOnlyList<string> contigs,
         IReadOnlyList<ScaffoldLink> links,
         char gapCharacter = 'N',
-        int unknownGapLength = DefaultUnknownGapLength)
+        int unknownGapLength = DefaultUnknownGapLength,
+        bool transitiveReduction = false)
     {
         ArgumentNullException.ThrowIfNull(contigs);
         ArgumentNullException.ThrowIfNull(links);
@@ -1473,10 +1490,17 @@ public static partial class SequenceAssembler
             if (links[i].Weight < 1)
                 throw new ArgumentOutOfRangeException(nameof(links), links[i].Weight,
                     $"Link {i} has weight {links[i].Weight}; a link is supported by at least one mate pair.");
+            if (!(links[i].StdDev >= 0) || double.IsInfinity(links[i].StdDev))
+                throw new ArgumentOutOfRangeException(nameof(links), links[i].StdDev,
+                    $"Link {i} has standard deviation {links[i].StdDev}; it must be finite and ≥ 0.");
         }
 
         int n = contigs.Count;
         if (n == 0) return Array.Empty<string>();
+
+        if (transitiveReduction)
+            links = TransitiveReduceLinks(contigs.Select(c => c.Length).ToArray(), links);
+        var sigmaLinks = links.Where(l => l.StdDev > 0).ToArray();
 
         // End node e = 2·contig + (0 = 5′/left, 1 = 3′/right). partner[e] = joined end node or −1.
         var partner = new int[2 * n];
@@ -1500,8 +1524,16 @@ public static partial class SequenceAssembler
             var link = links[li];
             int exit = 2 * link.Contig1 + (link.Contig1Reversed ? 0 : 1);
             int entry = 2 * link.Contig2 + (link.Contig2Reversed ? 1 : 0);
-            if (partner[exit] >= 0 || partner[entry] >= 0) continue;   // end already joined (branch)
             int r1 = Find(link.Contig1), r2 = Find(link.Contig2);
+            if (link.StdDev > 0)
+            {
+                // Algorithm 5.1/5.2: a σ-carrying edge may also hit a path interior — interleave the paths.
+                if (r1 != r2 && TryMergePaths(link, contigs, sigmaLinks, partner, joinGap))
+                    parent[r1] = r2;
+                continue;
+            }
+
+            if (partner[exit] >= 0 || partner[entry] >= 0) continue;   // end already joined (branch)
             if (r1 == r2) continue;                                      // same path (cycle)
 
             partner[exit] = entry;
@@ -1529,6 +1561,247 @@ public static partial class SequenceAssembler
 
         return scaffolds;
     }
+
+    #region Interleaving merge (Huson et al. 2002, Algorithm 5.2) and transitive reduction (§2.3)
+
+    /// <summary>The constant 3 of the happy test (§3) and of the bundling / reduction windows (§2.2, §2.3).</summary>
+    private const double SigmaTolerance = 3.0;
+
+    private readonly record struct LayoutEntry(int Contig, bool Reversed, long Pos);
+
+    /// <summary>The path of <paramref name="contig"/> as an ordering φ: contig start coordinates along the path, gaps from the selected links.</summary>
+    private static List<LayoutEntry> ReadLayout(int contig, IReadOnlyList<string> contigs, int[] partner, int[] joinGap)
+    {
+        var path = ReadScaffoldPath(TerminalOf(contig, partner), partner);
+        var layout = new List<LayoutEntry>(path.Count);
+        long end = 0;
+        for (int i = 0; i < path.Count; i++)
+        {
+            long pos = i == 0 ? 0 : end + joinGap[path[i].EntryEnd];
+            layout.Add(new LayoutEntry(path[i].Contig, path[i].Reversed, pos));
+            end = pos + contigs[path[i].Contig].Length;
+        }
+
+        return layout;
+    }
+
+    /// <summary>The same layout read from the other strand (mirror image, orientations flipped).</summary>
+    private static List<LayoutEntry> FlipLayout(List<LayoutEntry> layout, IReadOnlyList<string> contigs)
+    {
+        long extent = layout.Max(e => e.Pos + contigs[e.Contig].Length);
+        var flipped = new List<LayoutEntry>(layout.Count);
+        for (int i = layout.Count - 1; i >= 0; i--)
+            flipped.Add(new LayoutEntry(layout[i].Contig, !layout[i].Reversed,
+                extent - (layout[i].Pos + contigs[layout[i].Contig].Length)));
+        return flipped;
+    }
+
+    /// <summary>
+    /// Total weight of the σ-carrying links with both contigs on <paramref name="layout"/> that are happy
+    /// (Huson et al. §3: correct relative orientation and |φ(w) − φ(v) − m(e)| ≤ 3σ(e), with v the exit end
+    /// of Contig1 and w the entry end of Contig2) and unhappy.
+    /// </summary>
+    private static (long Happy, long Unhappy) HappyUnhappy(
+        List<LayoutEntry> layout, IReadOnlyList<string> contigs, ScaffoldLink[] sigmaLinks)
+    {
+        var at = new Dictionary<int, LayoutEntry>(layout.Count);
+        foreach (var e in layout) at[e.Contig] = e;
+        long happy = 0, unhappy = 0;
+        foreach (var l in sigmaLinks)
+        {
+            if (!at.TryGetValue(l.Contig1, out var a) || !at.TryGetValue(l.Contig2, out var b)) continue;
+            double distance;
+            if (a.Reversed == l.Contig1Reversed && b.Reversed == l.Contig2Reversed)
+                distance = b.Pos - (a.Pos + contigs[a.Contig].Length);
+            else if (a.Reversed != l.Contig1Reversed && b.Reversed != l.Contig2Reversed)
+                distance = a.Pos - (b.Pos + contigs[b.Contig].Length);
+            else
+            {
+                unhappy += l.Weight;
+                continue;
+            }
+
+            if (Math.Abs(distance - l.GapSize) <= SigmaTolerance * l.StdDev) happy += l.Weight;
+            else unhappy += l.Weight;
+        }
+
+        return (happy, unhappy);
+    }
+
+    /// <summary>
+    /// Algorithm 5.2 guided by <paramref name="guide"/> (Contig1 on path P1, Contig2 on path P2): P1 is
+    /// placed in P2's coordinates so the guide's distance holds exactly, which interleaves ("zippers") the
+    /// contigs of both paths by position. Fails when the guide implies a longer overlap than either contig, when a contig of P1 overlaps a contig of P2 other than as a
+    /// sequence-confirmed adjacent overlap, or when a path's own order would change. Then the happy/unhappy
+    /// gain test of Algorithm 5.1 decides; on success the selected edges of P1, P2 are replaced by those of
+    /// the merged path (the inferred edges: the gaps between its consecutive contigs).
+    /// </summary>
+    private static bool TryMergePaths(
+        ScaffoldLink guide, IReadOnlyList<string> contigs, ScaffoldLink[] sigmaLinks, int[] partner, int[] joinGap)
+    {
+        // a distance implying more overlap than either contig is long cannot be laid out
+        if (guide.GapSize < 0
+            && -(long)guide.GapSize > Math.Min(contigs[guide.Contig1].Length, contigs[guide.Contig2].Length))
+            return false;
+
+        var l1 = ReadLayout(guide.Contig1, contigs, partner, joinGap);
+        var l2 = ReadLayout(guide.Contig2, contigs, partner, joinGap);
+        if (l1.First(e => e.Contig == guide.Contig1).Reversed != guide.Contig1Reversed) l1 = FlipLayout(l1, contigs);
+        if (l2.First(e => e.Contig == guide.Contig2).Reversed != guide.Contig2Reversed) l2 = FlipLayout(l2, contigs);
+
+        long aEnd = l1.First(e => e.Contig == guide.Contig1).Pos + contigs[guide.Contig1].Length;
+        long bStart = l2.First(e => e.Contig == guide.Contig2).Pos;
+        long shift = bStart - guide.GapSize - aEnd;
+
+        var merged = new List<(LayoutEntry E, int Source)>(l1.Count + l2.Count);
+        foreach (var e in l1) merged.Add((e with { Pos = e.Pos + shift }, 1));
+        foreach (var e in l2) merged.Add((e, 2));
+        merged = merged.OrderBy(m => m.E.Pos).ThenBy(m => m.Source).ToList();
+
+        // each path keeps its own order
+        foreach (int src in new[] { 1, 2 })
+        {
+            var expected = (src == 1 ? l1 : l2).Select(e => e.Contig);
+            if (!merged.Where(m => m.Source == src).Select(m => m.E.Contig).SequenceEqual(expected)) return false;
+        }
+
+        // contigs of different paths may only overlap as adjacent, sequence-confirmed overlaps (or the guided pair itself)
+        for (int i = 0; i < merged.Count; i++)
+        {
+            long endI = merged[i].E.Pos + contigs[merged[i].E.Contig].Length;
+            for (int j = i + 1; j < merged.Count && merged[j].E.Pos < endI; j++)
+            {
+                if (merged[i].Source == merged[j].Source) continue;
+                bool guided = merged[i].E.Contig == guide.Contig1 && merged[j].E.Contig == guide.Contig2;
+                if (guided) continue;
+                if (j != i + 1) return false;
+                long overlap = endI - merged[j].E.Pos;
+                string x = OrientedContig(contigs, merged[i].E), y = OrientedContig(contigs, merged[j].E);
+                if (overlap > Math.Min(x.Length, y.Length)) return false;
+                for (int k = 0; k < overlap; k++)
+                {
+                    char p = SequenceCase.ToUpperAscii(x[x.Length - (int)overlap + k]);
+                    char q = SequenceCase.ToUpperAscii(y[k]);
+                    if (p != q && p != 'N' && q != 'N') return false;
+                }
+            }
+        }
+
+        var layout = merged.Select(m => m.E).ToList();
+        var (h1, u1) = HappyUnhappy(l1, contigs, sigmaLinks);
+        var (h2, u2) = HappyUnhappy(l2, contigs, sigmaLinks);
+        var (h, u) = HappyUnhappy(layout, contigs, sigmaLinks);
+        if (h - (h1 + h2) < u - (u1 + u2)) return false;
+
+        foreach (var e in layout) partner[2 * e.Contig] = partner[2 * e.Contig + 1] = -1;
+        for (int i = 1; i < layout.Count; i++)
+        {
+            var x = layout[i - 1];
+            var y = layout[i];
+            int exit = 2 * x.Contig + (x.Reversed ? 0 : 1);
+            int entry = 2 * y.Contig + (y.Reversed ? 1 : 0);
+            long gap = y.Pos - (x.Pos + contigs[x.Contig].Length);
+            partner[exit] = entry;
+            partner[entry] = exit;
+            joinGap[exit] = joinGap[entry] = (int)Math.Clamp(gap, int.MinValue, int.MaxValue);
+        }
+
+        return true;
+    }
+
+    private static string OrientedContig(IReadOnlyList<string> contigs, LayoutEntry e) =>
+        e.Reversed ? ReverseComplement(contigs[e.Contig]) : contigs[e.Contig];
+
+    /// <summary>
+    /// Transitive reduction of the scaffold graph (Huson, Reinert &amp; Myers 2002, §2.3). A mate-edge
+    /// <c>e</c> between nodes v, w is removed when an alternating path <c>P = (m₁, b₁, m₂, …, m_k)</c> of
+    /// mate-edges and contig edges (k ≥ 2 mate-edges, at most <paramref name="maxMateEdges"/>, simple) joins
+    /// v and w with <c>|l(e) − l(P)| ≤ C·max{σ(e), σ(P)}</c> where <c>l(P) = Σ l(mᵢ) + Σ l(bᵢ)</c> (contig edge
+    /// length = contig length), <c>σ(P) = √Σ σ(mᵢ)²</c>; the weight of every <c>mᵢ</c> grows by <c>w(e)</c>.
+    /// Edges are tried longest first (ties: input order), each against the first qualifying path in depth-first order
+    /// over the remaining graph. The surviving links keep their input order.
+    /// </summary>
+    /// <param name="contigLengths">Length of each contig (the contig-edge lengths).</param>
+    /// <param name="links">Bundled links (<see cref="ScaffoldLink.StdDev"/> = σ(e)).</param>
+    /// <param name="c">The constant C (default 3).</param>
+    /// <param name="maxMateEdges">Maximum number of mate-edges in a reduction path (default 5).</param>
+    /// <returns>The reduced links.</returns>
+    public static IReadOnlyList<ScaffoldLink> TransitiveReduceLinks(
+        IReadOnlyList<int> contigLengths, IReadOnlyList<ScaffoldLink> links, double c = SigmaTolerance, int maxMateEdges = 5)
+    {
+        ArgumentNullException.ThrowIfNull(contigLengths);
+        ArgumentNullException.ThrowIfNull(links);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxMateEdges, 2);
+        if (!(c >= 0) || double.IsInfinity(c)) throw new ArgumentOutOfRangeException(nameof(c), c, "C must be finite and ≥ 0.");
+        int nodes = 2 * contigLengths.Count;
+        var weight = links.Select(l => (long)l.Weight).ToArray();
+        var removed = new bool[links.Count];
+        var endA = new int[links.Count];
+        var endB = new int[links.Count];
+        var adjacency = new List<int>[nodes];
+        for (int i = 0; i < nodes; i++) adjacency[i] = new List<int>();
+        for (int i = 0; i < links.Count; i++)
+        {
+            var l = links[i];
+            if ((uint)l.Contig1 >= (uint)contigLengths.Count || (uint)l.Contig2 >= (uint)contigLengths.Count)
+                throw new ArgumentOutOfRangeException(nameof(links), $"Link {i} references a contig outside [0, {contigLengths.Count}).");
+            if (!(l.StdDev >= 0) || double.IsInfinity(l.StdDev))
+                throw new ArgumentOutOfRangeException(nameof(links), l.StdDev, $"Link {i} has standard deviation {l.StdDev}; it must be finite and ≥ 0.");
+            endA[i] = 2 * l.Contig1 + (l.Contig1Reversed ? 0 : 1);
+            endB[i] = 2 * l.Contig2 + (l.Contig2Reversed ? 1 : 0);
+            adjacency[endA[i]].Add(i);
+            if (endB[i] != endA[i]) adjacency[endB[i]].Add(i);
+        }
+
+        foreach (int e in Enumerable.Range(0, links.Count).OrderByDescending(i => links[i].GapSize).ThenBy(i => i))
+        {
+            var path = new List<int>();
+            var visited = new HashSet<int> { endA[e] };
+            if (!FindReduction(endA[e], endB[e], 0, 0.0, 0.0)) continue;
+            removed[e] = true;
+            foreach (int m in path) weight[m] = Math.Min(weight[m] + weight[e], int.MaxValue);
+
+            // depth-first over alternating paths: mate-edge, then contig edge, then mate-edge, ...
+            bool FindReduction(int node, int target, int used, double length, double variance)
+            {
+                foreach (int m in adjacency[node])
+                {
+                    if (m == e || removed[m]) continue;
+                    int other = endA[m] == node ? endB[m] : endA[m];
+                    if (other == node || visited.Contains(other)) continue;
+                    double len = length + links[m].GapSize, varSum = variance + links[m].StdDev * links[m].StdDev;
+                    path.Add(m);
+                    if (other == target)
+                    {
+                        if (used + 1 >= 2
+                            && Math.Abs(links[e].GapSize - len) <= c * Math.Max(links[e].StdDev, Math.Sqrt(varSum)))
+                            return true;
+                    }
+                    else if (used + 1 < maxMateEdges)
+                    {
+                        int far = other ^ 1;                       // across the contig edge
+                        if (!visited.Contains(far) && far != target)
+                        {
+                            visited.Add(other); visited.Add(far);
+                            if (FindReduction(far, target, used + 1, len + contigLengths[other / 2], varSum)) return true;
+                            visited.Remove(other); visited.Remove(far);
+                        }
+                    }
+
+                    path.RemoveAt(path.Count - 1);
+                }
+
+                return false;
+            }
+        }
+
+        var result = new List<ScaffoldLink>();
+        for (int i = 0; i < links.Count; i++)
+            if (!removed[i]) result.Add(links[i] with { Weight = (int)weight[i] });
+        return result;
+    }
+
+    #endregion
 
     private readonly record struct PlacedContig(int Contig, bool Reversed, int EntryEnd);
 
