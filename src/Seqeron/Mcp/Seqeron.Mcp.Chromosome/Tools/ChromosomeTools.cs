@@ -440,14 +440,22 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "find_repetitive_regions", Title = "Assembly — Find repetitive regions", ReadOnly = true)]
-    [Description("Identify repetitive regions with the NCBI WindowMasker k-mer-count model: window score = mean count of the window's k-mers (pooled over all sequences, both strands by default; windows with non-ACGT bases are skipped); score >= minCopies triggers masking, score < extendCopies closes a region.")]
+    [Description("Identify repetitive regions with the NCBI WindowMasker k-mer-count model: window score = mean count of the window's k-mers (pooled over all sequences, both strands by default; windows with non-ACGT bases are skipped); score >= minCopies triggers masking, score < extendCopies closes a region. Optional WindowMasker percentile thresholds (T_threshold/T_extend/T_low/T_high from the pooled count distribution) and T_low/T_high unit-score cut-offs.")]
     public static RepetitiveRegionsResult FindRepetitiveRegions(
         [Description("Sequences (id, sequence).")] IReadOnlyList<NamedSequence> sequences,
         [Description("K-mer size (default 15).")] int kmerSize = 15,
         [Description("Minimum k-mer copies (default 3).")] int minCopies = 3,
         [Description("Window size in bases (default 100, >= kmerSize).")] int windowSize = 100,
         [Description("Count k-mers on both strands (WindowMasker default true).")] bool bothStrands = true,
-        [Description("T_extend: window score below which a region closes (1..minCopies; default = minCopies).")] int? extendCopies = null)
+        [Description("T_extend: window score below which a region closes (1..minCopies; default = minCopies).")] int? extendCopies = null,
+        [Description("T_threshold as a percentile (0,100] of the pooled unit-count distribution (WindowMasker -t_thres_pct, default 99.5); replaces minCopies.")] double? thresholdPercentile = null,
+        [Description("T_extend as a percentile (0,100] (WindowMasker -t_extend_pct, default 99); replaces extendCopies.")] double? extendPercentile = null,
+        [Description("T_low count: a unit counted 0 or fewer times than this scores useMinCount (default (T_low+1)/2).")] int? lowCount = null,
+        [Description("T_low as a percentile (0,100] (WindowMasker -t_low_pct, default 90); exclusive with lowCount.")] double? lowPercentile = null,
+        [Description("T_high count: a unit counted more often scores useMaxCount (default T_high).")] int? highCount = null,
+        [Description("T_high as a percentile (0,100] (WindowMasker -t_high_pct, default 99.8); exclusive with highCount.")] double? highPercentile = null,
+        [Description("Score of a unit counted below T_low (WindowMasker -set_t_low; default (T_low+1)/2).")] int? useMinCount = null,
+        [Description("Score of a unit counted above T_high (WindowMasker -set_t_high; default T_high).")] int? useMaxCount = null)
     {
         if (sequences is null)
             throw new ArgumentException("Sequences cannot be null", nameof(sequences));
@@ -458,8 +466,25 @@ public class ChromosomeTools
         if (windowSize <= 0)
             throw new ArgumentException("Window size must be positive", nameof(windowSize));
 
+        bool anyOption = thresholdPercentile is not null || extendPercentile is not null || lowCount is not null
+            || lowPercentile is not null || highCount is not null || highPercentile is not null
+            || useMinCount is not null || useMaxCount is not null;
+        SourceGa.WindowMaskerOptions? options = anyOption
+            ? new SourceGa.WindowMaskerOptions
+            {
+                ThresholdPercentile = thresholdPercentile,
+                ExtendPercentile = extendPercentile,
+                TLow = lowCount,
+                LowPercentile = lowPercentile,
+                THigh = highCount,
+                HighPercentile = highPercentile,
+                UseMinCount = useMinCount,
+                UseMaxCount = useMaxCount,
+            }
+            : null;
+
         return new(SourceGa.FindRepetitiveRegions(
-                sequences.Select(s => (s.Id, s.Sequence)), kmerSize, minCopies, windowSize, bothStrands, extendCopies)
+                sequences.Select(s => (s.Id, s.Sequence)), kmerSize, minCopies, windowSize, bothStrands, extendCopies, options)
             .Select(r => new RepetitiveRegion(r.SequenceId, r.Start, r.End, r.Copies))
             .ToList());
     }
@@ -491,17 +516,18 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "repeat_content", Title = "Assembly — Repeat content from annotations", ReadOnly = true)]
-    [Description("Compute RepeatMasker-style repeat content from annotations: bases covered (each base counted once, overlaps not double counted), percentage of the genome and per-class lengths.")]
+    [Description("Compute RepeatMasker-style repeat content from annotations: bases covered (each base counted once, overlaps not double counted; an overlap is credited to the annotation first in RepeatMasker order: start ascending, end descending, input order), percentage of the genome and per-class lengths.")]
     public static RepeatContentResult RepeatContent(
         [Description("Repeat annotations.")] IReadOnlyList<SourceGa.RepeatAnnotation> repeats,
-        [Description("Genome length in bp.")] long genomeLength)
+        [Description("Genome length in bp.")] long genomeLength,
+        [Description("Count a class with a trailing '?' under the class without it (RepeatMasker ProcessRepeats; default false).")] bool groupUncertainClasses = false)
     {
         if (repeats is null)
             throw new ArgumentException("Repeats cannot be null", nameof(repeats));
         if (genomeLength <= 0)
             throw new ArgumentException("Genome length must be positive", nameof(genomeLength));
 
-        var (total, percent, classLens) = SourceGa.CalculateRepeatContent(repeats, genomeLength);
+        var (total, percent, classLens) = SourceGa.CalculateRepeatContent(repeats, genomeLength, groupUncertainClasses);
         return new RepeatContentResult(total, percent, classLens.ToDictionary(kv => kv.Key, kv => kv.Value));
     }
 

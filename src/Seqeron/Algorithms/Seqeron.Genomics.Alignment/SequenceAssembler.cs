@@ -2334,11 +2334,16 @@ public static partial class SequenceAssembler
     // (opt.klist.push_back(make_pair(21, 536870912))).
     private const int DefaultErrorCorrectKmerSize = 21;
 
-    // Default trusted cut-off (Musket -minmulti). Musket's default (-minmulti -1) estimates it from the
-    // k-mer histogram valley (main.cpp: valleyIndex starts at 2 and is incremented once more after the
-    // plateau scan, so the estimate is always >= 3). 3 is the smallest cut-off Musket can itself choose;
-    // a data-driven valley estimate is a separate option (not part of this default).
-    private const int DefaultMinKmerFrequency = 3;
+    // Musket -minmulti default is -1 (option.cpp: `int threshold = -1`): the cut-off is estimated from the k-mer
+    // histogram (main.cpp findWatershed). ErrorCorrectReads therefore defaults to the estimate (null cut-off).
+
+    // main.cpp / thread.h: histogram of k-mer multiplicities with DEFAULT_MAX_MULTI = 512 bins (index = multiplicity,
+    // every multiplicity >= 512 counted in bin 511); findWatershed ignores valley candidates below lowerBoundMulti = 100.
+    private const int MusketHistogramSize = 512;
+    private const long MusketValleyLowerBound = 100;
+
+    // option.h MAX_SEQ_LENGTH = 255: reads longer than this are neither counted nor corrected (main.cpp).
+    private const int MusketMaxReadLength = 255;
 
     // Musket fixErroneousBase is called with minVote = 3 (paracorrect.cpp, ParaCorrect stage 3).
     private const int MusketMinimumVote = 3;
@@ -2370,8 +2375,29 @@ public static partial class SequenceAssembler
         /// </summary>
         public int MaxErrorsPerKmer { get; init; } = 4;
 
+        /// <summary>
+        /// Reproduce the musket-1.1 program exactly where the library otherwise deviates from it (default
+        /// <c>false</c>; see <see cref="MusketExact"/>). When set: (1) singleton k-mers are dropped
+        /// (<c>main.cpp</c> stage 3 "Remove unique k-mers": a k-mer seen once has multiplicity 0), so the effective
+        /// cut-off is at least 2 and an explicit cut-off of 1 trusts only k-mers seen at least twice; an explicit
+        /// cut-off of 0 is accepted and trusts every k-mer (every base is solid, nothing is corrected);
+        /// (2) reads longer than 255 bases (<c>MAX_SEQ_LENGTH</c>) are neither counted nor corrected;
+        /// (3) the two musket-1.1 code defects are reproduced instead of corrected: stage 1 for reads shorter
+        /// than 2k − 1 advances its left k-mer from the k-mer at position 0 (a spliced string, probed at a different
+        /// base) and stage-2 left extension calls <c>predecessor(seq, ipos − 1, …)</c>, which skips base ipos − 1.
+        /// Not an option because it is not a deviation: Musket's reader upper-cases every read (<c>kseq.cpp</c>
+        /// <c>toupper</c>) so the output is upper-cased, as here.
+        /// </summary>
+        public bool VerbatimMusket11 { get; init; }
+
         /// <summary>Musket 1.1 defaults (both strands, <c>-maxiter 2</c>, <c>-maxerr 4</c>).</summary>
         public static ErrorCorrectionOptions Musket { get; } = new();
+
+        /// <summary>
+        /// <see cref="Musket"/> plus <see cref="VerbatimMusket11"/>: reproduces the musket-1.1 program, code
+        /// defects and singleton / read-length rules included (opt-in; the default corrects the two defects).
+        /// </summary>
+        public static ErrorCorrectionOptions MusketExact { get; } = new() { VerbatimMusket11 = true };
 
         /// <summary>
         /// The behaviour of the three-argument <see cref="ErrorCorrectReads(IReadOnlyList{string}, int, int)"/>:
@@ -2419,7 +2445,9 @@ public static partial class SequenceAssembler
     /// </remarks>
     /// <param name="reads">Reads to correct (case-insensitive, ASCII upper-cased).</param>
     /// <param name="kmerSize">k-mer length k (≥ 1). Reads shorter than k are returned upper-cased, unchanged.</param>
-    /// <param name="minKmerFrequency">Trusted cut-off (≥ 1): k-mers with multiplicity ≥ this value are trusted.</param>
+    /// <param name="minKmerFrequency">Trusted cut-off (≥ 1): k-mers with multiplicity ≥ this value are trusted;
+    /// <c>null</c> (default) estimates it from the k-mer histogram valley as Musket does by default
+    /// (<see cref="EstimateKmerCutoff(IReadOnlyList{string}, int, bool)"/>).</param>
     /// <returns>The corrected reads, upper-cased, in input order; count and lengths are preserved.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="reads"/> is null.</exception>
     /// <exception cref="ArgumentException">A read is null.</exception>
@@ -2427,7 +2455,7 @@ public static partial class SequenceAssembler
     public static IReadOnlyList<string> ErrorCorrectReads(
         IReadOnlyList<string> reads,
         int kmerSize = DefaultErrorCorrectKmerSize,
-        int minKmerFrequency = DefaultMinKmerFrequency) =>
+        int? minKmerFrequency = null) =>
         ErrorCorrectReads(reads, kmerSize, minKmerFrequency, ErrorCorrectionOptions.TwoSided);
 
     /// <summary>
@@ -2464,18 +2492,24 @@ public static partial class SequenceAssembler
     /// code, U, any other character) replaced by A, so a k-mer containing N counts as the k-mer with an A in
     /// that place, and a non-ACGT base that no correction replaces is returned as its upper-cased input
     /// symbol. (d) Musket discards singleton
-    /// k-mers, so its effective cut-off is ≥ 2; here a cut-off of 1 is honoured. (e) Uncorrected bases are
-    /// upper-cased (Musket keeps their input case). Bases are compared case-insensitively (ASCII).</para>
+    /// k-mers (main.cpp "Remove unique k-mers"), so its effective cut-off is ≥ 2; here a cut-off of 1 is honoured
+    /// unless <see cref="ErrorCorrectionOptions.VerbatimMusket11"/> is set. Musket's reader upper-cases every read
+    /// (<c>kseq.cpp</c>), so the upper-cased output is not a deviation. Bases are compared case-insensitively (ASCII).
+    /// <see cref="ErrorCorrectionOptions.MusketExact"/> reproduces (a), (b), (d) and Musket's 255-base read limit.</para>
     /// <para>Candidate order and the representative strand of a canonical k-mer follow Musket
     /// (<c>rep = km &lt; twin ? km : twin</c> under Musket's packed 2-bit memcmp order, alternatives
     /// enumerated cyclically from the original base on that strand); this order decides ties of equal
     /// multiplicity in stage 2.</para>
-    /// <para>Musket's multiple-k mode, automatic cut-off estimation and optional trimming (<c>-maxtrim</c>,
-    /// default 0) are not implemented; reads are never trimmed, so count and lengths are preserved.</para>
+    /// <para>A <c>null</c> cut-off is estimated from the k-mer histogram valley exactly as Musket's default
+    /// <c>-minmulti -1</c> (<see cref="EstimateKmerCutoff(IReadOnlyList{long})"/>). Musket's multiple-k mode and
+    /// optional trimming (<c>-maxtrim</c>, default 0) are not implemented; reads are never trimmed, so count and
+    /// lengths are preserved.</para>
     /// </remarks>
     /// <param name="reads">Reads to correct (case-insensitive, ASCII upper-cased).</param>
     /// <param name="kmerSize">k-mer length k (≥ 1). Reads shorter than k are returned upper-cased, unchanged.</param>
-    /// <param name="minKmerFrequency">Trusted cut-off (≥ 1), Musket <c>-minmulti</c>.</param>
+    /// <param name="minKmerFrequency">Trusted cut-off (≥ 1), Musket <c>-minmulti</c>; <c>null</c> = estimate it from the
+    /// k-mer histogram valley (Musket's default <c>-minmulti -1</c>, <see cref="EstimateKmerCutoff(IReadOnlyList{string}, int, bool)"/>).
+    /// With <see cref="ErrorCorrectionOptions.VerbatimMusket11"/> 0 is accepted (trust every k-mer).</param>
     /// <param name="options">Corrector options; <see cref="ErrorCorrectionOptions.Musket"/> = Musket 1.1 defaults.</param>
     /// <returns>The corrected reads, upper-cased, in input order; count and lengths are preserved.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="reads"/> or <paramref name="options"/> is null.</exception>
@@ -2485,13 +2519,16 @@ public static partial class SequenceAssembler
     public static IReadOnlyList<string> ErrorCorrectReads(
         IReadOnlyList<string> reads,
         int kmerSize,
-        int minKmerFrequency,
+        int? minKmerFrequency,
         ErrorCorrectionOptions options)
     {
         ArgumentNullException.ThrowIfNull(reads);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentOutOfRangeException.ThrowIfLessThan(kmerSize, 1);
-        ArgumentOutOfRangeException.ThrowIfLessThan(minKmerFrequency, 1);
+        if (minKmerFrequency is { } explicitCutoff)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(explicitCutoff, options.VerbatimMusket11 ? 0 : 1);
+        }
         if (options.MaxIterations < 1)
         {
             throw new ArgumentOutOfRangeException(nameof(options), options.MaxIterations, "MaxIterations must be at least 1.");
@@ -2509,19 +2546,146 @@ public static partial class SequenceAssembler
             }
         }
 
-        var corrector = new MusketCorrector(
-            BuildKmerSpectrum(reads, kmerSize, options.CountReverseComplement),
-            kmerSize,
-            minKmerFrequency,
-            options);
+        Dictionary<string, int> spectrum = BuildKmerSpectrum(reads, kmerSize, options.CountReverseComplement, options.VerbatimMusket11);
+        int cutoff = minKmerFrequency
+            ?? EstimateKmerCutoff(BuildMultiplicityHistogram(spectrum, options.CountReverseComplement));
+        var corrector = new MusketCorrector(spectrum, kmerSize, cutoff, options);
 
         var corrected = new string[reads.Count];
         for (int i = 0; i < reads.Count; i++)
         {
-            corrected[i] = corrector.Correct(reads[i]);
+            corrected[i] = options.VerbatimMusket11 && reads[i].Length > MusketMaxReadLength
+                ? Infrastructure.SequenceCase.ToUpperAscii(reads[i])
+                : corrector.Correct(reads[i]);
         }
 
         return corrected;
+    }
+
+    /// <summary>
+    /// Estimates the trusted k-mer cut-off of the reads as Musket does by default (<c>-minmulti -1</c>,
+    /// musket-1.1 <c>main.cpp findWatershed</c>): builds the k-mer multiplicity histogram
+    /// (<see cref="BuildKmerMultiplicityHistogram"/>) and returns the valley between the error and the genomic peak.
+    /// </summary>
+    /// <param name="reads">Reads (case-insensitive; every non-ACGT symbol read as A, as Musket).</param>
+    /// <param name="kmerSize">k-mer length k (≥ 1); Musket default 21.</param>
+    /// <param name="canonical">Count each k-mer with its reverse complement (Musket); <c>false</c> = forward strand only.</param>
+    /// <returns>The cut-off (always ≥ 3).</returns>
+    public static int EstimateKmerCutoff(IReadOnlyList<string> reads, int kmerSize = DefaultErrorCorrectKmerSize, bool canonical = true) =>
+        EstimateKmerCutoff(BuildKmerMultiplicityHistogram(reads, kmerSize, canonical));
+
+    /// <summary>
+    /// Musket's k-mer multiplicity histogram (<c>main.cpp</c> stage 4 with <c>thread.cpp excludeunique</c>, one
+    /// worker thread = Musket's default <c>-nthreads 2</c>): element <c>m</c> (2 ≤ m &lt; length) is the number of
+    /// distinct (canonical) k-mers occurring exactly m times (m ≥ 511 pooled into the last bin of a 512-bin table);
+    /// singletons are not tabulated (elements 0 and 1 are 0) and the top multiplicity bin is dropped, as in
+    /// Musket, whose merge loop runs <c>j &lt; maxMulti</c>: the length is min(maximum multiplicity, 512), 1 when no
+    /// k-mer repeats.
+    /// </summary>
+    public static IReadOnlyList<long> BuildKmerMultiplicityHistogram(IReadOnlyList<string> reads, int kmerSize = DefaultErrorCorrectKmerSize, bool canonical = true)
+    {
+        ArgumentNullException.ThrowIfNull(reads);
+        ArgumentOutOfRangeException.ThrowIfLessThan(kmerSize, 1);
+        for (int i = 0; i < reads.Count; i++)
+        {
+            if (reads[i] is null)
+            {
+                throw new ArgumentException($"Read at index {i} is null.", nameof(reads));
+            }
+        }
+
+        return BuildMultiplicityHistogram(BuildKmerSpectrum(reads, kmerSize, canonical, false), canonical);
+    }
+
+    private static long[] BuildMultiplicityHistogram(Dictionary<string, int> spectrum, bool canonical)
+    {
+        var bins = new long[MusketHistogramSize];
+        int maxMultiplicity = 1;
+        foreach (KeyValuePair<string, int> entry in spectrum)
+        {
+            // One entry per canonical k-mer: the spectrum stores both strands under the same count.
+            if (canonical && string.CompareOrdinal(entry.Key, ReverseComplement(entry.Key)) > 0)
+            {
+                continue;
+            }
+
+            if (entry.Value < 2)
+            {
+                continue;
+            }
+
+            maxMultiplicity = Math.Max(maxMultiplicity, entry.Value);
+            bins[Math.Min(entry.Value, MusketHistogramSize - 1)]++;
+        }
+
+        int length = Math.Min(maxMultiplicity, MusketHistogramSize);
+        var histogram = new long[length];
+        for (int m = 2; m < length; m++)
+        {
+            histogram[m] = bins[m];
+        }
+
+        return histogram;
+    }
+
+    /// <summary>
+    /// Musket's automatic cut-off (<c>main.cpp findWatershed</c>) from a k-mer multiplicity histogram
+    /// (<paramref name="kmerHistogram"/>[m] = number of k-mers of multiplicity m, as
+    /// <see cref="BuildKmerMultiplicityHistogram"/>): the scan starts at multiplicity 2 and walks down the error
+    /// slope to the first rise, whose multiplicity (≥ 3) is the first valley candidate; the peak is the
+    /// highest bin from there on (first one wins); the valley is the lowest bin before the peak (first one wins,
+    /// bins under 100 k-mers ignored). Bins beyond the end of the histogram read as 0: Musket's scan then
+    /// runs past its <c>std::vector</c> into the never-written bins, so a histogram without any rise yields its
+    /// length (≥ 3) and one shorter than 3 yields 3 (formally undefined behaviour in the C++ code).
+    /// </summary>
+    /// <returns>The cut-off, ≥ 3.</returns>
+    public static int EstimateKmerCutoff(IReadOnlyList<long> kmerHistogram)
+    {
+        ArgumentNullException.ThrowIfNull(kmerHistogram);
+        int size = kmerHistogram.Count;
+        long Bin(int i) => i < size ? kmerHistogram[i] : 0;
+
+        // Reach the plateau: first i >= 3 with bin[i] > bin[i - 1] (valleyIndex tracks i - 1), then ++.
+        int valley = 2;
+        for (int i = valley + 1; i < size; i++)
+        {
+            if (Bin(i) > Bin(valley))
+            {
+                break;
+            }
+
+            valley++;
+        }
+
+        valley++;
+
+        int peak = valley;
+        long peakHeight = Bin(peak);
+        for (int i = peak + 1; i < size; i++)
+        {
+            if (Bin(i) > peakHeight)
+            {
+                peakHeight = Bin(i);
+                peak = i;
+            }
+        }
+
+        long minimum = Bin(valley);
+        for (int i = valley + 1; i < peak; i++)
+        {
+            if (Bin(i) < MusketValleyLowerBound)
+            {
+                continue;
+            }
+
+            if (Bin(i) < minimum)
+            {
+                minimum = Bin(i);
+                valley = i;
+            }
+        }
+
+        return valley;
     }
 
     /// <summary>
@@ -2530,11 +2694,16 @@ public static partial class SequenceAssembler
     /// <paramref name="bothStrands"/> each k-mer and its reverse complement share the summed count
     /// (Musket counts the canonical representative; a palindromic k-mer is counted once per occurrence).
     /// </summary>
-    private static Dictionary<string, int> BuildKmerSpectrum(IReadOnlyList<string> reads, int kmerSize, bool bothStrands)
+    private static Dictionary<string, int> BuildKmerSpectrum(IReadOnlyList<string> reads, int kmerSize, bool bothStrands, bool musketReadLimit)
     {
         var forward = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (string read in reads)
         {
+            if (musketReadLimit && read.Length > MusketMaxReadLength)
+            {
+                continue;
+            }
+
             foreach (KeyValuePair<string, int> entry in FoldToAcgt(read).AsSpan().CountKmersSpan(kmerSize))
             {
                 forward[entry.Key] = forward.GetValueOrDefault(entry.Key) + entry.Value;
@@ -2565,11 +2734,13 @@ public static partial class SequenceAssembler
         private readonly int _k;
         private readonly int _watershed;
         private readonly bool _bothStrands;
+        private readonly bool _verbatim;
         private readonly int _maxIterations;
         private readonly int _maxErrorsPerKmer;
         private readonly char[] _twin;
         private readonly char[] _alternative;
         private readonly char[] _lookAhead;
+        private readonly char[] _verbatimLeft;
         private readonly (int Base, int Multiplicity)[] _bases = new (int, int)[4];
         private readonly (int Base, int Multiplicity)[] _leftBases = new (int, int)[4];
 
@@ -2579,11 +2750,13 @@ public static partial class SequenceAssembler
             _k = k;
             _watershed = watershed;
             _bothStrands = options.CountReverseComplement;
+            _verbatim = options.VerbatimMusket11;
             _maxIterations = options.MaxIterations;
             _maxErrorsPerKmer = options.MaxErrorsPerKmer;
             _twin = new char[k];
             _alternative = new char[k];
             _lookAhead = new char[k];
+            _verbatimLeft = new char[k];
         }
 
         /// <summary>Musket <c>ParaCorrect</c> on one read.</summary>
@@ -2662,8 +2835,9 @@ public static partial class SequenceAssembler
             return new string(seq);
         }
 
+        // Musket removes k-mers seen once ("Remove unique k-mers"): multiplicity 1 reads as 0 (VerbatimMusket11).
         private int Multiplicity(ReadOnlySpan<char> kmer) =>
-            _spectrum.TryGetValue(kmer, out int count) ? count : 0;
+            _spectrum.TryGetValue(kmer, out int count) && !(_verbatim && count < 2) ? count : 0;
 
         private bool IsTrusted(ReadOnlySpan<char> kmer) => Multiplicity(kmer) >= _watershed;
 
@@ -2773,8 +2947,19 @@ public static partial class SequenceAssembler
 
                 int rightStart = Math.Min(pos, length - _k);
                 int rightCount = SelectAllMutations(seq.AsSpan(rightStart, _k), pos - rightStart, _bases);
-                int leftStart = Math.Max(0, pos - _k + 1);
-                int leftCount = SelectAllMutations(seq.AsSpan(leftStart, _k), pos - leftStart, _leftBases);
+                int leftCount;
+                if (_verbatim)
+                {
+                    // musket-1.1 lkm: the k-mer at 0 advanced by seq[ipos] for ipos >= k and, in the tail loop
+                    // (ipos > L - k), for every ipos (a spliced string when L < 2k - 1); probed at index
+                    // ipos below k, else k - 1.
+                    leftCount = SelectAllMutations(MusketLeftKmer(seq, pos), pos < _k && pos <= length - _k ? pos : _k - 1, _leftBases);
+                }
+                else
+                {
+                    int leftStart = Math.Max(0, pos - _k + 1);
+                    leftCount = SelectAllMutations(seq.AsSpan(leftStart, _k), pos - leftStart, _leftBases);
+                }
 
                 int matches = 0, unique = -1;
                 for (int i = 0; i < rightCount; i++)
@@ -2797,6 +2982,23 @@ public static partial class SequenceAssembler
             }
 
             return false;
+        }
+
+        /// <summary>The <c>lkm</c> variable of <c>paraCorrectCoreTwoSides</c> at position <paramref name="pos"/> (musket-1.1 verbatim).</summary>
+        private ReadOnlySpan<char> MusketLeftKmer(char[] seq, int pos)
+        {
+            seq.AsSpan(0, _k).CopyTo(_verbatimLeft);
+            for (int i = 0; i <= pos; i++)
+            {
+                // main loop: advance for i >= k; tail loop (i > L - k): advance for every i.
+                if (i >= _k || i > seq.Length - _k)
+                {
+                    Array.Copy(_verbatimLeft, 1, _verbatimLeft, 0, _k - 1);
+                    _verbatimLeft[_k - 1] = seq[i];
+                }
+            }
+
+            return _verbatimLeft;
         }
 
         /// <summary>
@@ -2932,7 +3134,8 @@ public static partial class SequenceAssembler
                             continue;
                         }
 
-                        int at = pos;
+                        // musket-1.1 calls predecessor(seq, ipos - 1, ..): the base at ipos - 1 is skipped.
+                        int at = _verbatim ? pos - 1 : pos;
                         int chosen = ChooseOneSided(kmer, 0, b => Predecessor(seq, kmer, at, b, stride));
                         if (chosen < 0)
                         {

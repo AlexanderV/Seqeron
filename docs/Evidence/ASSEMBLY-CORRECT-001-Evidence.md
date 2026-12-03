@@ -102,6 +102,37 @@ Hand cases (oracle and C#):
 
 ---
 
+## R1-WP8 addendum (2026-12-02): automatic cut-off (A9-3) and exact Musket 1.1 behaviour (A9-5)
+
+**Source re-opened:** musket-1.1.tar.gz (sourceforge.net/projects/musket/files/musket-1.1.tar.gz, fresh empty directory, read as untrusted data): `main.cpp` (`findWatershed`, stages 1-5), `thread.cpp` (`allfillup`, `filtration`, `excludeunique`), `thread.h` (`DEFAULT_MAX_MULTI 512`), `option.cpp` / `option.h` (`threshold = -1`, `-k` default 21, `nthreads = 2`, `ratio = 4` → 1 worker, `MAX_SEQ_LENGTH 255`, `lowercase`), `kseq.cpp` (`toupper`), `kmer.cpp`, `paracorrect.cpp`, `voting.cpp`. Compiling the tarball (`make`) was refused by the sandbox classifier, so the reference remains a line-by-line transcription (`tools/review/oracles/B10/musket_cutoff_oracle.py`); hand-off for a human to build and diff: `docs/Validation/review-2026-09/R1-WP8-musket-binary-handoff.md`.
+
+**findWatershed (read in full):** `valleyIndex = 2`; `for i = 3..size-1: if f[i] > f[valleyIndex] break; valleyIndex++` (so `valleyIndex = i-1` at the break); `valleyIndex++` (→ the first rising bin, ≥ 3); `peakIndex` = first strict maximum of `f[valley..]`; `minMulti = f[valley]`; `for i = valley+1..peak-1: if f[i] < 100 continue; if f[i] < minMulti {minMulti = f[i]; valleyIndex = i}`; the result is `valleyIndex` (the shift-to-origin and mean/std blocks are `#if 0`). `-minmulti` default: `option.cpp` `int threshold = -1`, `value < 0 ? -1 : value`; non-`-multik` mode `opt.watershed = threshold`, so the default is the estimate (the usage text claiming `default=0` is wrong).
+**Histogram:** `excludeunique` puts every k-mer of multiplicity ≥ 2 in `freqs[min(m, 511)]`, `maxMulti` starts at 1; stage 4 merges `j = 2 .. j < min(512, maxMulti)` (the top multiplicity bin is dropped), then `resize(maxMulti)` when `maxMulti < 512`. One worker with the defaults (`nmasters = nthreads / ratio = 0 → 1`, `nworkers = 2 - 1`), so the histogram is deterministic; with more workers the drop of the running top bin depends on thread layout (not reproduced). The scan can run past the vector (no rise, or length < 3: undefined behaviour in C++); the never-written bins read 0 in practice (the dropped top bin and the capacity left by a shrinking `resize`), modelled the same.
+**Counting is exact:** stage 1 inserts a k-mer into the hash table on its second sight (Bloom false positives only add entries), stage 2 counts every occurrence of the tabulated k-mers, stage 3 erases multiplicity < 2; so the Bloom filter cannot change any multiplicity ≥ 2 and singletons are always absent.
+
+**A9-5 claimed deviations, verified line by line:**
+
+| Claim | Source line | Verdict |
+|---|---|---|
+| singleton k-mers dropped (cut-off effectively ≥ 2) | `thread.cpp excludeunique`: `if (multi < 2) kmap->erase`; `option.h getKmerMulti` returns 0 for absent | true → `VerbatimMusket11` |
+| `-minmulti 0` accepted (cut-off not floored) | `option.cpp` `threshold = value < 0 ? -1 : value` | true → cut-off 0 allowed under `VerbatimMusket11` |
+| output keeps input case of uncorrected bases | `kseq.cpp kseq_read`: `seq->seq.s[l++] = toupper(c)` on every read; only `-lowercase` lowercases corrections (`paracorrect.cpp` 570/587/601) | **false for the program** (true only inside `ParaCorrect`): the library's upper-cased output is Musket's |
+| stage-1 left k-mer for reads < 2k−1 | `paracorrect.cpp` `paraCorrectCoreTwoSides`: `lkm.forwardBase(seq[ipos])` for `ipos >= k` and unconditionally in the tail loop | true → `VerbatimMusket11` |
+| stage-2 `predecessor(seq, ipos - 1, …)` skips a base | `paracorrect.cpp` left extension | true → `VerbatimMusket11` |
+| new: reads longer than 255 are neither counted nor corrected | `main.cpp` 269, 370, 654, 842: `seqLen > MAX_SEQ_LENGTH` (255, `option.h`) → `continue` | true → `VerbatimMusket11` |
+
+**Reference numbers (oracle = transcription vs C#, harness `wp8h`, seed 2026):**
+
+| Run | Cases | Agreement |
+|---|---|---|
+| random reads (k 2-12, genome 30-250 bp, coverage 1-60x, error 0-8 %, both strands, 2 % N, canonical 80 %, maxiter 1/2/3/10, maxerr 0/1/2/4, explicit cut-off 1-4 or auto, 50 % MusketExact incl. cut-off 0) | 2000 | histogram 2000/2000, cut-off 2000/2000, corrected reads 2000/2000; 953 change a read; 1167 automatic: **357 fall off the histogram (no rise; estimate = histogram length)**, 810 find a rise; auto cut-offs 3 (453), 4 (243), 5 (156), 6 (85), 7 (50), 8 (26) … 511 |
+| large genomes (3-12 kb, k 9-15, 10-50x, 0.5-2 % error; bins > 100 present) | 12 | histogram, cut-off, corrected reads 12/12; cut-offs 3-7, none fell off |
+| MusketExact vs default-mode on the 992 exact cases | 992 | 67 differ (31 by the two code defects alone, 36 by the singleton rule) |
+
+Hand rows (oracle = C#): see TestSpec addendum (histograms, `findWatershed` table, 12-read auto row: estimate 5 vs cut-off 3, defect rows, singleton row, 300-base read row).
+
+---
+
 ## Documented Corner Cases and Failure Modes
 
 ### From Musket (Liu et al. 2013)

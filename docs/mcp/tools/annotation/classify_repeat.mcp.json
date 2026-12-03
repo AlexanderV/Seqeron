@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "classify_repeat",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "GenomeAnnotator.ClassifyRepeat",
+  "docRef": "Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2111",
+  "description": "Classify a repeat sequence against a repeat-element library on both strands (RepeatMasker convention). Without minScore: exact containment of an element or its reverse complement, longest wins. With minScore plus match, mismatch, gapOpen, gapExtend (all required, no default): Smith-Waterman-Gotoh local alignment on both strands, best score >= minScore wins. No match: Simple_repeat (perfect 1-6 bp tandem) or Unknown.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string",
+        "description": "Repeat sequence to classify (case-insensitive)",
+        "minLength": 1
+      },
+      "repeatDb": {
+        "type": "array",
+        "description": "Repeat library: { sequence, repeatClass } entries; element sequences must be unique",
+        "items": {
+          "type": "object",
+          "properties": {
+            "sequence": {
+              "type": "string",
+              "description": "Library element sequence"
+            },
+            "repeatClass": {
+              "type": "string",
+              "description": "Class label, e.g. SINE/Alu"
+            }
+          },
+          "required": [
+            "sequence",
+            "repeatClass"
+          ]
+        }
+      },
+      "minScore": {
+        "type": "integer",
+        "description": "Minimum local-alignment score (>= 1); selects the scored mode",
+        "minimum": 1
+      },
+      "match": {
+        "type": "integer",
+        "description": "Match score (required with minScore)"
+      },
+      "mismatch": {
+        "type": "integer",
+        "description": "Mismatch score (required with minScore)"
+      },
+      "gapOpen": {
+        "type": "integer",
+        "description": "Gap-open score (required with minScore)"
+      },
+      "gapExtend": {
+        "type": "integer",
+        "description": "Gap-extend score (required with minScore)"
+      }
+    },
+    "required": [
+      "sequence",
+      "repeatDb"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "repeatClass": {
+        "type": "string",
+        "description": "Class of the best library match, Simple_repeat or Unknown"
+      }
+    },
+    "required": [
+      "repeatClass"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "minScore is required when scoring parameters are given"
+    },
+    {
+      "code": 1001,
+      "message": "match, mismatch, gapOpen and gapExtend are all required with minScore"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Reverse-complement library hit",
+      "input": {
+        "sequence": "TGCTGGGATTACAGGCGTGAGCCACCGCGCCCGGCC",
+        "repeatDb": [
+          {
+            "sequence": "GGCCGGGCGCGGTGGCTCACGCCTGTAATCCCAGCA",
+            "repeatClass": "SINE/Alu"
+          }
+        ]
+      },
+      "output": {
+        "repeatClass": "SINE/Alu"
+      }
+    },
+    {
+      "name": "Scored match of a mutated element",
+      "input": {
+        "sequence": "GGCCGGGCGCGGTGGATCACGCCTGTAATCCCAGCA",
+        "repeatDb": [
+          {
+            "sequence": "GGCCGGGCGCGGTGGCTCACGCCTGTAATCCCAGCA",
+            "repeatClass": "SINE/Alu"
+          }
+        ],
+        "minScore": 40,
+        "match": 2,
+        "mismatch": -3,
+        "gapOpen": -5,
+        "gapExtend": -2
+      },
+      "output": {
+        "repeatClass": "SINE/Alu"
+      }
+    }
+  ]
+}

@@ -467,7 +467,7 @@ public static partial class SpliceSitePredictor
         if (string.IsNullOrEmpty(sequence))
             yield break;
 
-        string upper = sequence.ToUpperInvariant().Replace('T', 'U');
+        string upper = SequenceCase.ToUpperRna(sequence);
 
         for (int i = 0; i + 1 < upper.Length; i++)
         {
@@ -601,7 +601,7 @@ public static partial class SpliceSitePredictor
         if (string.IsNullOrEmpty(sequence))
             yield break;
 
-        string upper = sequence.ToUpperInvariant().Replace('T', 'U');
+        string upper = SequenceCase.ToUpperRna(sequence);
 
         for (int i = 0; i + 1 < upper.Length; i++)
         {
@@ -687,7 +687,7 @@ public static partial class SpliceSitePredictor
             acceptorAgPosition >= sequence.Length)
             return notFound;
 
-        string upper = sequence.ToUpperInvariant().Replace('T', 'U');
+        string upper = SequenceCase.ToUpperRna(sequence);
 
         // The reported acceptor Position is the terminal G of the AG; the splice
         // junction (3' end of the intron) lies just after it. Distance is measured
@@ -792,7 +792,7 @@ public static partial class SpliceSitePredictor
         int motifLength = yeast ? YeastBranchPointConsensus.Length : HumanBranchPointMotifLength;
         int branchIndex = yeast ? YeastBranchPointBranchIndex : HumanBranchPointBranchIndex;
 
-        string upper = sequence.ToUpperInvariant().Replace('T', 'U');
+        string upper = SequenceCase.ToUpperRna(sequence);
         int lastStart = upper.Length - motifLength;
         int end = searchEnd < 0 ? lastStart : Math.Min(searchEnd, lastStart);
 
@@ -1166,7 +1166,7 @@ public static partial class SpliceSitePredictor
         if (string.IsNullOrEmpty(sequence))
             return Enumerable.Empty<Intron>();
 
-        var scan = ScanIntrons(sequence.ToUpperInvariant().Replace('T', 'U'),
+        var scan = ScanIntrons(SequenceCase.ToUpperRna(sequence),
             minIntronLength, maxIntronLength, minScore, u12MinSiteScore);
         return scan.Candidates.Select(scan.Materialize);
     }
@@ -1349,7 +1349,7 @@ public static partial class SpliceSitePredictor
                 0);
         }
 
-        string upper = sequence.ToUpperInvariant().Replace('T', 'U');
+        string upper = SequenceCase.ToUpperRna(sequence);
 
         var scan = ScanIntrons(upper, minIntronLength, 100000, minScore, DefaultU12MinSiteScore);
         var selectedIntrons = SelectNonOverlappingIntrons(scan.Candidates, upper.Length, Math.Max(1, minExonLength))
@@ -1494,7 +1494,7 @@ public static partial class SpliceSitePredictor
         if (string.IsNullOrEmpty(sequence))
             return Enumerable.Empty<(string, int, string)>();
 
-        string upper = sequence.ToUpperInvariant().Replace('T', 'U');
+        string upper = SequenceCase.ToUpperRna(sequence);
         int minExon = Math.Max(1, minExonLength);
         var scan = ScanIntrons(upper, minIntronLength, maxIntronLength, minScore, DefaultU12MinSiteScore);
         var candidates = scan.Candidates;
@@ -1609,7 +1609,7 @@ public static partial class SpliceSitePredictor
         if (string.IsNullOrEmpty(sequence))
             return Enumerable.Empty<Intron>();
 
-        string upper = sequence.ToUpperInvariant().Replace('T', 'U');
+        string upper = SequenceCase.ToUpperRna(sequence);
         int maxLen = criteria.MaxIntronLength ?? 100000;
         var result = new List<Intron>();
         foreach (var intron in PredictIntrons(upper, criteria.MinIntronLength, maxLen, minScore))
@@ -1732,7 +1732,7 @@ public static partial class SpliceSitePredictor
         if (string.IsNullOrEmpty(sequence) || position < 0 || position >= sequence.Length)
             return false;
 
-        string upper = sequence.ToUpperInvariant().Replace('T', 'U');
+        string upper = SequenceCase.ToUpperRna(sequence);
 
         for (int k = position - frame; k >= 0; k -= 3)
         {
@@ -1932,7 +1932,7 @@ public static partial class SpliceSitePredictor
                 $"got {window.Length}.", nameof(window));
 
         // Uppercase; keep T/U as-is (HashMaxEntSubsequence and the AG model treat them alike).
-        string upper = window.ToUpperInvariant();
+        string upper = SequenceCase.ToUpperAscii(window);
 
         // --- Consensus AG dinucleotide term: P_cons(A)*P_cons(G) / (P_bgd(A)*P_bgd(G)) ---
         char ag1 = NormalizeNucleotide(upper[MaxEntAcceptorAgStart]);
@@ -2105,7 +2105,7 @@ public static partial class SpliceSitePredictor
                 $"got {window.Length}.", nameof(window));
 
         // Uppercase, then normalise U->T so the rest 7-mer key matches the table's A/C/G/T keys.
-        string upper = window.ToUpperInvariant();
+        string upper = SequenceCase.ToUpperAscii(window);
 
         // --- Consensus GT dinucleotide term: P_cons(G)*P_cons(T) / (P_bgd(G)*P_bgd(T)) ---
         char gt1 = NormalizeNucleotide(upper[MaxEntDonorGtStart], "score5");

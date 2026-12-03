@@ -115,12 +115,26 @@
 
 | # | Item | Source behaviour | Seqeron behaviour |
 |---|------|------------------|-------------------|
-| 1 | T_threshold / T_extend | percentiles of the count distribution | counts (minCopies / extendCopies) |
-| 2 | WindowMasker merge pass, discontiguous units, T_low/T_high | optional | not implemented |
+| 1 | T_threshold / T_extend | percentiles of the count distribution | counts by default (minCopies / extendCopies); percentiles opt-in via `WindowMaskerOptions` (R1-WP9) |
+| 2 | WindowMasker merge pass, discontiguous units | optional | not implemented (T_low/T_high implemented opt-in, R1-WP9) |
 | 3 | `minCopies` of FindTandemRepeats | TRF reports ≥ 1.9 copies | extra library filter (default 3) |
-| 4 | Overlap between classes | RepeatMasker resolved annotation order | first in (start, input order) |
+| 4 | Overlap between classes | `ProcessRepeats` order: start asc, end desc, score desc | start asc, end desc, then input order (no score on `RepeatAnnotation`) — verified identical otherwise (R1-WP9) |
 
 ## R1-WP1 addendum (2026-11-25): ASCII fold, span unit lookup, `IsValidDna` (A15-7, A11-6)
 
 `GenomeAssemblyAnalyzer`: five `ToUpperInvariant` folds -> `SequenceCase.ToUpperAscii`; `FindRepetitiveRegions` unit counts via `KmerEnumerator` + span lookup (new private `UnitCounts`); private `IsAcgt` deleted -> `IsValidDna` (identical on the upper-cased input). New tests in `Unit/Chromosome/GenomeAssemblyAnalyzer_AsciiFold_Tests.cs`: `FindRepetitiveRegions_NonAsciiLetter_ActsAsNonAcgtSymbol` (U+017F, U+0130 vs N), `FindRepetitiveRegions_LowerCase_EqualsUpperCase`, `EstimateCompletenessFromKmers_LongSAndS_AreDistinctKmers`, `EstimateCompletenessFromKmers_Canonical_NonAsciiKmer_RejectedAsNotAcgt`, `FindMarkerHits_NonAsciiMarkerBase_FullLengthHitFound`, `FindMarkerHits_LowerCaseMarkerAndAssembly_FullIdentity`, `FindSyntenicBlocks_NonAsciiQueryLetter_ActsAsNonAcgt`, `CalculateLocalQuality_NonAsciiLetter_ExcludedFromGc`.
 
+
+## R1-WP9 addendum (2026-12-02): WindowMasker percentiles + T_low/T_high (A12-1), RepeatMasker overlap rule (A12-5)
+
+Sources/oracles/numbers: docs/Evidence/ASSEMBLY-REPEAT-001-Evidence.md (R1-WP9 addendum); oracles `repeat_windowmasker_pct_oracle.py` (15000/15000), `repeat_content_oracle.py` (9000/9000).
+
+| ID | Test Case | Expected Outcome | Test (`GenomeAssemblyAnalyzer_WindowMaskerPercentiles_Tests`) |
+|----|-----------|------------------|------|
+| W1 | 8 oracle fixtures: percentile thresholds + T_low/T_high clamp + masked regions | identical to the Python transcription | `PercentileThresholds_AndScoreClamping_MatchWindowMaskerOracle` |
+| W2 | gen_counts percentile rule on a histogram; 500-bin pooling; strand weights (palindrome 1, other 2) | (1,5,5,5), (1,2,5,5); (500)x4; (1,1,1,2) | `Thresholds_FromHistogram_FollowGenCountsPercentileRule`, `Thresholds_CountsFrom500Upwards_ShareTheLastBin`, `Thresholds_FromSequences_WeighStrandsLikeEcodes` |
+| W3 | percentile T_threshold/T_extend replace counts; T_high / T_low clamps; options without values = old behaviour; NCBI defaults | region [0,599]; Copies 5; no region; identical | `ThresholdsFromPercentiles_ReplaceMinCopiesAndExtend`, `THigh_ClampsUnitScore_ToUseMaxCount`, `TLow_RareUnits_ScoreUseMinCount`, `NoOptions_IsIdenticalToCountThresholds`, `NcbiDefaults_AreTheWindowMaskerThPercentiles` |
+| W4 | validation (range, exclusivity, order, derived extend > threshold, empty input) | exceptions / empty | `InvalidOptions_Throw` |
+| R1 | equal starts: longer annotation credited; earlier start keeps overlap; full tie input order; `X?` grouping | SINE 100 / LINE 0; LINE 100 / SINE 50; X 50 / Y 0; LINE 15 | `CalculateRepeatContent_EqualStarts_LongerAnnotationIsCredited`, `…_EarlierStartKeepsTheOverlap_AndFullTiesFollowInputOrder`, `…_UncertainClassSuffix_IsGroupedOnRequest` |
+| R2 | per-base oracle uses RepeatMasker order (start, end desc, input) | 2000 random sets | `GenomeAssemblyAnalyzer_RepeatAnalysis_Tests.CalculateRepeatContent_RandomAnnotations_MatchPerBaseOracle` (updated) |
+| M | MCP forwards percentile / clamp / `groupUncertainClasses` options | as W3 / R1 | `FindRepetitiveRegions_PercentileAndClampOptions_AreForwarded`, `RepeatContent_EqualStart_LongerAnnotationCredited_AndUncertainClassGrouping` |
