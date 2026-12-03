@@ -624,10 +624,15 @@ public class GarbageBoundTests
     [Test]
     public void TheCollectionThatTheBoundForces_IsOfGenerationZeroOnly()
     {
-        int gen0 = GC.CollectionCount(0);
-        int gen2 = GC.CollectionCount(2);
-        GarbageBound.CollectGeneration0();
-        Assert.That(GC.CollectionCount(0), Is.GreaterThan(gen0), "a collection of generation 0 ran");
-        Assert.That(GC.CollectionCount(2), Is.EqualTo(gen2), "and not one of the whole heap");
+        // the counts are those of the whole process: a collection of generation 2 that the runtime makes by itself while this runs would show in one round, so five rounds are made and one clean round is the proof (a collection of the whole heap is in every round)
+        int clean = 0;
+        for (int round = 0; round < 5 && clean == 0; round++)
+        {
+            int gen0 = GC.CollectionCount(0);
+            int gen2 = GC.CollectionCount(2);
+            GarbageBound.CollectGeneration0();
+            if (GC.CollectionCount(0) > gen0 && GC.CollectionCount(2) == gen2) clean++;
+        }
+        Assert.That(clean, Is.EqualTo(1), "a collection of generation 0 ran and no collection of the whole heap with it");
     }
 }

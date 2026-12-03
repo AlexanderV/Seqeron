@@ -17,7 +17,8 @@ F_STRUCT = '(' + T + 'External.GarbageBoundTests|' + T + 'External.StructureLine
 # stage 2: the default-set classes that run the distribution, the builder stage and the Structure level (the whole of External is 25 minutes on a loaded machine and was inconclusive at the limit of 20 for the equivalent mutants of the first passes)
 STAGE2 = ('(' + T + 'External.DistTests|' + T + 'External.DistScratchTests|' + T + 'External.ExternalLcpTests|' + T + 'External.LcpRuleTests|' + T + 'External.LcpChildBuilderTests|' + T + 'External.CountersTests|' + T + 'External.StructureLinearPassTests|'
           + T + 'External.StructureDamageCorpusTests|' + T + 'External.StructureEverySectionTests|' + T + 'External.SesaVerifierTests|' + T + 'External.SesaBuilderTests|' + T + 'External.FullDisk1b9dTests|' + T + 'External.SaBuilderTests)')
-STAGE3 = '(' + T + 'Large.StructureScratchLargeTests)'
+# stage 3 is the build of a whole container: the classes of stage 2 again would add nothing, and the Large class of the scratch (an explicit test of 26 GB of disk) fails for the want of the disk, not for a mutant: a fast class that runs the builder end to end
+STAGE3 = '(' + T + 'External.SesaBuilderTests)'
 M = []
 
 
