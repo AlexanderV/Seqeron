@@ -37,7 +37,7 @@
       },
       "translationTable": {
         "type": "integer",
-        "description": "Prodigal -g translation table (NCBI 1-25 except 7, 8, 17-20; default 11): stop codons, Prodigal's start subset and coding model; table 24 only with ProdigalDynamicProgramming",
+        "description": "Prodigal -g translation table (NCBI 1-25 except 7, 8, 17-20; default 11): stop codons, Prodigal's start subset and coding model; table 24 (Prodigal also stops at TGA) in every mode",
         "default": 11
       },
       "additionalRecords": {

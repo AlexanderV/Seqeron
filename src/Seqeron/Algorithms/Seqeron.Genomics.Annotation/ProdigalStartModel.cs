@@ -238,9 +238,33 @@ internal static class ProdigalEngine
         public int Table { get; }
         public GeneticCode Code { get; }
         public bool[] Stop { get; } = new bool[64];
-        /// <summary>True when Prodigal's stop set is not the NCBI stop set of the table (table 24: TGA also stops), so <see cref="Code"/> cannot drive an ORF scan.</summary>
+        /// <summary>True when Prodigal's stop set is not the NCBI stop set of the table (table 24: TGA also stops), so the ORF scan uses <see cref="ScanCode"/> (the code with Prodigal's stop set) and <see cref="TranslateOrf"/> instead of <see cref="Code"/> directly.</summary>
         public bool StopsDifferFromNcbi { get; private set; }
+        /// <summary>
+        /// Genetic code whose stop set equals Prodigal's (<see cref="Stop"/>) and therefore drives the ORF scan: <see cref="Code"/> except for
+        /// table 24, whose Prodigal stops (TAA, TAG, TGA) are those of table 11. Residues differ from <see cref="Code"/> only at
+        /// AGA/AGG, which <see cref="TranslateOrf"/> re-reads with <see cref="Code"/>.
+        /// </summary>
+        public GeneticCode ScanCode => StopsDifferFromNcbi ? GeneticCode.GetByTableNumber(11) : Code;
         public bool IsStopCodon(string codon) => Stop[Index(codon)];
+
+        /// <summary>
+        /// Re-reads the residues of an ORF scanned with <see cref="ScanCode"/> under <see cref="Code"/> (identity when they are the same code);
+        /// stop codons stay '*' and an initiating Met is kept. <paramref name="nucleotides"/> is the ORF on the scanned strand.
+        /// </summary>
+        public string TranslateOrf(string protein, string nucleotides)
+        {
+            if (!StopsDifferFromNcbi) return protein;
+            var chars = protein.ToCharArray();
+            var scan = ScanCode;
+            for (int i = 0; i < chars.Length && 3 * i + 3 <= nucleotides.Length; i++)
+            {
+                string codon = nucleotides.Substring(3 * i, 3);
+                if (Stop[Index(codon)] || chars[i] == '*') continue;
+                if (scan.Translate(codon) == chars[i]) chars[i] = Code.Translate(codon);
+            }
+            return new string(chars);
+        }
         public bool[] Start { get; } = new bool[64];
         /// <summary>Start codons of this table in the order ATG, GTG, TTG.</summary>
         public IReadOnlyList<string> StartCodons { get; }
