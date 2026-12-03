@@ -39,7 +39,10 @@
         "type": "boolean",
         "description": "QUAST correct_seq: treat every non-ACGT symbol (IUPAC codes, U, ...) as N, i.e. a gap symbol. Default true; false = only N/n.",
         "default": true
-      }
+      },
+      "gapShortBelow": { "type": "integer", "description": "Heuristic (unsourced) class cut-off: gaps shorter than this are 'Short'. Default 10.", "default": 10 },
+      "gapMediumBelow": { "type": "integer", "description": "Heuristic class cut-off: gaps shorter than this are 'Medium'. Default 100 (> gapShortBelow).", "default": 100 },
+      "gapLongBelow": { "type": "integer", "description": "Heuristic class cut-off: gaps shorter than this are 'Long', else 'Scaffold'. Default 1000 (> gapMediumBelow).", "default": 1000 }
     },
     "required": [
       "scaffolds"

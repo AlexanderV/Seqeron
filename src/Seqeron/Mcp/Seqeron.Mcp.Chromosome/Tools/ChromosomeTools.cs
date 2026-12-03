@@ -255,7 +255,10 @@ public class ChromosomeTools
     [Description("Compute comprehensive assembly statistics: total length, N50/L50/N90/L90 (QUAST N50.py), largest/smallest, mean and sample median length, GC fraction = (G+C)/(A+C+G+T) with N/IUPAC codes excluded (QUAST GC_content), and gap (N-run) metrics. nonAcgtAsGap (default true, QUAST correct_seq): every symbol other than A/C/G/T (IUPAC codes, U, ...) is an N, i.e. a gap symbol; false = only N/n is a gap.")]
     public static SourceGa.AssemblyStatistics AssemblyStatistics(
         [Description("Assembled sequences (id, sequence).")] IReadOnlyList<NamedSequence> sequences,
-        [Description("QUAST correct_seq: treat every non-ACGT symbol as N (gap). Default true; false = only N/n.")] bool nonAcgtAsGap = true)
+        [Description("QUAST correct_seq: treat every non-ACGT symbol as N (gap). Default true; false = only N/n.")] bool nonAcgtAsGap = true,
+        [Description("Heuristic class cut-off: gaps shorter than this are 'Short' (default 10).")] int gapShortBelow = 10,
+        [Description("Heuristic class cut-off: gaps shorter than this are 'Medium' (default 100).")] int gapMediumBelow = 100,
+        [Description("Heuristic class cut-off: gaps shorter than this are 'Long', else 'Scaffold' (default 1000).")] int gapLongBelow = 1000)
     {
         if (sequences is null)
             throw new ArgumentException("Sequences cannot be null", nameof(sequences));
@@ -307,18 +310,22 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "find_gaps", Title = "Assembly — Find gaps (N runs)", ReadOnly = true)]
-    [Description("Find gaps (maximal N/n runs) in assembled sequences; returns 0-based start, inclusive end, length and a length class (Short <10, Medium <100, Long <1000, else Scaffold; not an AGP gap type). Default minGapLength 1 reports every gap run; 10 is the NCBI assembly-gap convention. nonAcgtAsGap (default true, QUAST correct_seq / seqtk gap): IUPAC codes and every other non-ACGT symbol are gap symbols like N; false = only N/n.")]
+    [Description("Find gaps (maximal N/n runs) in assembled sequences; returns 0-based start, inclusive end, length and a heuristic, unsourced length class (default Short <10, Medium <100, Long <1000, else Scaffold; cut-offs via gapShortBelow/gapMediumBelow/gapLongBelow; not an AGP gap type). Default minGapLength 1 reports every gap run; 10 is the NCBI assembly-gap convention. nonAcgtAsGap (default true, QUAST correct_seq / seqtk gap): IUPAC codes and every other non-ACGT symbol are gap symbols like N; false = only N/n.")]
     public static GapsResult FindGaps(
         [Description("Assembled sequences (id, sequence).")] IReadOnlyList<NamedSequence> sequences,
         [Description("Minimum gap length (default 1).")] int minGapLength = 1,
-        [Description("QUAST correct_seq: treat every non-ACGT symbol as N (gap). Default true; false = only N/n.")] bool nonAcgtAsGap = true)
+        [Description("QUAST correct_seq: treat every non-ACGT symbol as N (gap). Default true; false = only N/n.")] bool nonAcgtAsGap = true,
+        [Description("Heuristic class cut-off: gaps shorter than this are 'Short' (default 10).")] int gapShortBelow = 10,
+        [Description("Heuristic class cut-off: gaps shorter than this are 'Medium' (default 100).")] int gapMediumBelow = 100,
+        [Description("Heuristic class cut-off: gaps shorter than this are 'Long', else 'Scaffold' (default 1000).")] int gapLongBelow = 1000)
     {
         if (sequences is null)
             throw new ArgumentException("Sequences cannot be null", nameof(sequences));
         if (minGapLength <= 0)
             throw new ArgumentException("Minimum gap length must be positive", nameof(minGapLength));
 
-        return new(SourceGa.FindGaps(sequences.Select(s => (s.Id, s.Sequence)), minGapLength, nonAcgtAsGap).ToList());
+        return new(SourceGa.FindGaps(sequences.Select(s => (s.Id, s.Sequence)), minGapLength, nonAcgtAsGap,
+            new SourceGa.GapLengthBins(gapShortBelow, gapMediumBelow, gapLongBelow)).ToList());
     }
 
     [McpServerTool(Name = "gap_distribution", Title = "Assembly — Gap distribution", ReadOnly = true)]
@@ -334,18 +341,22 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "analyze_scaffolds", Title = "Assembly — Scaffold structure", ReadOnly = true)]
-    [Description("Decompose scaffolds into contigs and gaps (QUAST split_by_ns): the scaffold is cut at N-runs of length >= minGapLength (default 10, NCBI/QUAST); shorter N-runs stay inside contigs, so contigLength + gapLength = totalLength. nonAcgtAsGap (default true, QUAST correct_seq): every non-ACGT symbol counts as N; false = N/n only. Returns per-scaffold contig list, gap list, and length totals.")]
+    [Description("Decompose scaffolds into contigs and gaps (QUAST split_by_ns): the scaffold is cut at N-runs of length >= minGapLength (default 10, NCBI/QUAST); shorter N-runs stay inside contigs, so contigLength + gapLength = totalLength. nonAcgtAsGap (default true, QUAST correct_seq): every non-ACGT symbol counts as N; false = N/n only. Returns per-scaffold contig list, gap list (with the heuristic, unsourced length class; cut-offs gapShortBelow/gapMediumBelow/gapLongBelow), and length totals.")]
     public static ScaffoldStructuresResult AnalyzeScaffolds(
         [Description("Scaffolds (id, sequence).")] IReadOnlyList<NamedSequence> scaffolds,
         [Description("Minimum N-run length that splits contigs (default 10).")] int minGapLength = SourceGa.DefaultScaffoldGapMinLength,
-        [Description("QUAST correct_seq: treat every non-ACGT symbol as N (gap). Default true; false = only N/n.")] bool nonAcgtAsGap = true)
+        [Description("QUAST correct_seq: treat every non-ACGT symbol as N (gap). Default true; false = only N/n.")] bool nonAcgtAsGap = true,
+        [Description("Heuristic class cut-off: gaps shorter than this are 'Short' (default 10).")] int gapShortBelow = 10,
+        [Description("Heuristic class cut-off: gaps shorter than this are 'Medium' (default 100).")] int gapMediumBelow = 100,
+        [Description("Heuristic class cut-off: gaps shorter than this are 'Long', else 'Scaffold' (default 1000).")] int gapLongBelow = 1000)
     {
         if (scaffolds is null)
             throw new ArgumentException("Scaffolds cannot be null", nameof(scaffolds));
         if (minGapLength <= 0)
             throw new ArgumentException("Minimum gap length must be positive", nameof(minGapLength));
 
-        return new(SourceGa.AnalyzeScaffolds(scaffolds.Select(s => (s.Id, s.Sequence)), minGapLength, nonAcgtAsGap)
+        return new(SourceGa.AnalyzeScaffolds(scaffolds.Select(s => (s.Id, s.Sequence)), minGapLength, nonAcgtAsGap,
+                new SourceGa.GapLengthBins(gapShortBelow, gapMediumBelow, gapLongBelow))
             .Select(ss => new ScaffoldStructureItem(
                 ss.ScaffoldId,
                 ss.Contigs.Select(c => new ScaffoldContig(c.ContigId, c.Start, c.End)).ToList(),

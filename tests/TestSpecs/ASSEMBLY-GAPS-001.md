@@ -128,7 +128,7 @@ All four N-run scanners (and `CalculateStatistics` gap fields) share one private
 | # | Item | Source behaviour | Seqeron behaviour |
 |---|------|------------------|-------------------|
 | 1 | IUPAC codes | QUAST → N; seqtk → gap | Bases (AGP; consistent with ASSEMBLY-STATS-001) |
-| 2 | GapType | AGP 7b = evidence type | Seqeron length class (Short < 10, Medium < 100, Long < 1000, Scaffold); documented, not an AGP type |
+| 2 | GapType | AGP 7b = evidence type | heuristic, unsourced opt-in length class (Short < 10, Medium < 100, Long < 1000, Scaffold) with cut-offs as `GapLengthBins` parameters (defaults unchanged); not an AGP type (R1-WP27a, A10-1). Tests: `FindGaps_LengthBins_CustomCutoffs_ReclassifyAndDefaultsUnchanged`, `FindGaps_InvalidLengthBins_Throw`, `IsAgpUnknownSizeLength_OnlyExactly100` |
 | 3 | Contig naming | QUAST numbers dropped pieces too | resolved (A10-2): ExtractContigs numbers every piece, as AnalyzeScaffolds |
 | 4 | FindGaps default | NCBI 10, seqtk 50 | 1 (every N-run; = CalculateStatistics); 10 via `DefaultScaffoldGapMinLength` |
 | 5 | Coordinates | AGP 1-based inclusive; BED half-open | 0-based, inclusive End (documented conversions) |

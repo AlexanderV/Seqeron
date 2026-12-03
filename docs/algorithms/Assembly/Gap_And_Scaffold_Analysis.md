@@ -52,7 +52,7 @@ A scaffold is a sequence in which contigs are joined by runs of `N` (gaps). This
 | `ExtractContigs` | `(Id, Sequence)` slices of the input (case and short-run symbols preserved; QUAST would upper-case them) |
 | `FilterByLength` / `SortByLength` | `minLength ≤ length ≤ maxLength` (both inclusive, N counts) / by length |
 
-`GapType` is a Seqeron **length class** (`< 10` Short, `< 100` Medium, `< 1000` Long, else Scaffold), not the AGP column 7b gap type [1].
+`GapType` is an opt-in **heuristic, unsourced** Seqeron length class (`< 10` Short, `< 100` Medium, `< 1000` Long, else Scaffold), not the AGP column 7b gap type [1]. No AGP v2.1 / NCBI / UCSC / QUAST text defines gap length bins (QUAST reports only gap counts); the cut-offs are the parameters of `GapLengthBins(ShortBelow, MediumBelow, LongBelow)` (optional `lengthBins` argument of `FindGaps` / `AnalyzeScaffolds`, defaults 10/100/1000 unchanged, validated `1 ≤ short < medium < long`). The only length rule AGP defines is column 5/6b: a gap of unknown size (`U`) has length exactly 100; `IsAgpUnknownSizeLength(length)` (= `length == AgpUnknownGapLength`) is therefore a necessary, not sufficient, condition (an `N` gap may also be 100 long); scaffold/contig/centromere/… (7b) and linkage (8b) remain not derivable from FASTA (B-1).
 
 ## 4. Algorithm
 

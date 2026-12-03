@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.FindGaps",
   "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L709",
-  "description": "Find gaps (maximal N/n runs) in assembled sequences; returns 0-based start, inclusive end, length and a length class (Short <10, Medium <100, Long <1000, else Scaffold; not an AGP gap type). Default minGapLength 1 reports every N-run; 10 is the NCBI assembly-gap convention.",
+  "description": "Find gaps (maximal N/n runs) in assembled sequences; returns 0-based start, inclusive end, length and a heuristic, unsourced length class (default Short <10, Medium <100, Long <1000, else Scaffold; cut-offs configurable; not an AGP gap type). Default minGapLength 1 reports every N-run; 10 is the NCBI assembly-gap convention.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -38,7 +38,10 @@
         "type": "boolean",
         "description": "QUAST correct_seq: treat every non-ACGT symbol (IUPAC codes, U, ...) as N, i.e. a gap symbol. Default true; false = only N/n.",
         "default": true
-      }
+      },
+      "gapShortBelow": { "type": "integer", "description": "Heuristic (unsourced) class cut-off: gaps shorter than this are 'Short'. Default 10.", "default": 10 },
+      "gapMediumBelow": { "type": "integer", "description": "Heuristic class cut-off: gaps shorter than this are 'Medium'. Default 100 (> gapShortBelow).", "default": 100 },
+      "gapLongBelow": { "type": "integer", "description": "Heuristic class cut-off: gaps shorter than this are 'Long', else 'Scaffold'. Default 1000 (> gapMediumBelow).", "default": 1000 }
     },
     "required": [
       "sequences"
