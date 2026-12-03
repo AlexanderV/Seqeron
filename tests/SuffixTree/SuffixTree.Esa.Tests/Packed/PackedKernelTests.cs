@@ -127,6 +127,29 @@ public class PackedKernelTests
         KernelHarness.AssertLcp(PackedEngines.DirectTextOrder, text, allPoisons: false);
     }
 
+    /// <summary>
+    /// A long rank is resolved window by window from the width of the vector; the shorter suffix of the pair ends at the end of the text, and a window that crosses the end reads the zero padding of the layout, which equals the first letter of the alphabet. The kernels must stop at
+    /// <c>n - max(a, b)</c>: here the shorter suffix IS a prefix of the longer one (<c>u filler u</c> with the filler made of the letter of code 0), at every length of the tail from one width to three, for each of the widths (1, 2 and 3 bits: 64, 32 and 21 symbols a window).
+    /// </summary>
+    [TestCase(2, 64)]
+    [TestCase(4, 32)]
+    [TestCase(6, 21)]
+    public void TheResolutionOfALongRank_StopsAtTheEndOfTheText_WhateverTheLengthOfTheTailAndTheWidth(int sigma, int width)
+    {
+        string letters = new string(Enumerable.Range(0, sigma).Select(i => (char)('a' + i)).ToArray()); // every letter occurs, 'a' has the code 0
+        int checkedTexts = 0;
+        for (int tail = width; tail <= 3 * width; tail++)
+        {
+            string u = StringFamilies.Random(tail, sigma, (ulong)(1000 * sigma + tail));
+            string text = letters + u + new string('a', 3 * width) + u;
+            KernelHarness.AssertLcp(PackedEngines.Direct, text, allPoisons: false);
+            KernelHarness.AssertLcp(PackedEngines.DirectTextOrder, text, allPoisons: false);
+            KernelHarness.AssertLcp(PackedEngines.ThreePass, text, allPoisons: false);
+            checkedTexts++;
+        }
+        Assert.That(checkedTexts, Is.EqualTo(2 * width + 1));
+    }
+
     // ------------------------------------------------------------------ the readers
 
     [TestCase(1)]

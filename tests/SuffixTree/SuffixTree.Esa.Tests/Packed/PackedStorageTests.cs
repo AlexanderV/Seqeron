@@ -255,8 +255,15 @@ public class PackedStorageTests
         {
             int[] sa = SaisKernel.Build(storage);
             using var arena = new NativeArena();
-            Assert.Throws<ArgumentException>(() => LcpKernel.Build(storage, new int[3], arena));
-            Assert.Throws<ArgumentException>(() => LcpKernel.Build(storage, sa.AsSpan(1), arena), "n entries are not n + 1");
+            // the length is checked on its own: a suffix array that is too short or too long is refused by the length (an array of zeros would be refused by its first entry anyway)
+            var tooShort = Assert.Throws<ArgumentException>(() => LcpKernel.Build(storage, new int[3], arena));
+            Assert.That(tooShort!.Message, Does.Contain("n + 1 = 20001").And.Contain("got 3"));
+            var oneShort = Assert.Throws<ArgumentException>(() => LcpKernel.Build(storage, sa.AsSpan(1), arena), "n entries are not n + 1");
+            Assert.That(oneShort!.Message, Does.Contain("got 20000"));
+            int[] oneLong = new int[sa.Length + 1];
+            sa.CopyTo(oneLong, 0);
+            var tooLong = Assert.Throws<ArgumentException>(() => LcpKernel.Build(storage, oneLong, arena), "n + 2 entries with a valid head are not n + 1");
+            Assert.That(tooLong!.Message, Does.Contain("got 20002"));
             // the scan of suffix-array order does no Phi pass; the three-pass kernel does
             var direct = new LcpTrace();
             CompactLcp byScan = LcpKernel.Build(storage, sa, arena, direct);
