@@ -42,7 +42,7 @@ public class GarbageBoundTests
         uint[] items = new uint[100];
         const int Flushes = 4_000;
         long allocated = Allocated(() => { for (int c = 0; c < chunks; c++) scratch.Append(c, items); }, () => { for (int i = 0; i < Flushes; i++) scratch.Append(i % chunks, items); });
-        Assert.That(allocated, Is.LessThan(2_048), $"{Flushes} flushes over {chunks} chunks allocated {allocated:N0} bytes ({allocated / (double)Flushes:F0} bytes a flush)");
+        Assert.That(allocated, Is.LessThan(16_384), $"{Flushes} flushes over {chunks} chunks allocated {allocated:N0} bytes ({allocated / (double)Flushes:F1} bytes a flush; a few KB are the runtime's own once in a while, a wrapper or a string a flush is 160 KB)");
     }
 
     [Test]
