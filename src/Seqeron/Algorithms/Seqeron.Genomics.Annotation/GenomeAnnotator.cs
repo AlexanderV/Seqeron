@@ -1557,8 +1557,6 @@ public static partial class GenomeAnnotator
             return s.Contains('.') ? s : s + ".0";
         }
 
-        private const string Acgt = "ACGT";
-
         /// <summary>
         /// Builds the CPAT hexamer-frequency tables (CPAT <c>make_hexamer_tab</c>, Wang et al. 2013):
         /// the coding table counts the in-frame hexamers (frame 0, step 3) of the coding sequences
@@ -1606,14 +1604,8 @@ public static partial class GenomeAnnotator
             if (total == 0) throw new ArgumentException("The sequence set contains no complete A/C/G/T hexamer.", paramName);
 
             var table = new Dictionary<string, double>(4096, StringComparer.Ordinal);
-            var buffer = new char[HexamerWordSize];
-            for (int index = 0; index < 4096; index++)
-            {
-                int rest = index;
-                for (int p = HexamerWordSize - 1; p >= 0; p--, rest /= 4) buffer[p] = Acgt[rest % 4];
-                string kmer = new(buffer);
+            foreach (string kmer in KmerAnalyzer.GenerateAllKmers(HexamerWordSize))
                 table[kmer] = counts.GetValueOrDefault(kmer) / total;
-            }
 
             return table;
         }
