@@ -12,10 +12,11 @@ S = 'src/SuffixTree/Algorithms/SuffixTree.Esa/External/'
 T = 'FullyQualifiedName~SuffixTree.Esa.Tests.'
 # stage 1: the classes of the package and the classes that own the mutated code
 F_GARBAGE = '(' + T + 'External.GarbageBoundTests|' + T + 'External.DistScratchTests|' + T + 'External.DistTests)'
-F_PH4 = '(' + T + 'External.GarbageBoundTests|' + T + 'External.ExternalLcpTests|' + T + 'External.LcpComponentTests|' + T + 'External.LcpChildBuilderTests)'
+F_PH4 = '(' + T + 'External.GarbageBoundTests|' + T + 'External.ExternalLcpTests|' + T + 'External.LcpRuleTests|' + T + 'External.LcpChildBuilderTests)'
 F_STRUCT = '(' + T + 'External.GarbageBoundTests|' + T + 'External.StructureLinearPassTests|' + T + 'External.SesaVerifierTests)'
-# stage 2: the default-set classes of the external builder and of the reader (the long classes of the exhaustive and the cost families are not in it)
-STAGE2 = ('(' + T + 'External.)&FullyQualifiedName!~Exhaustive&FullyQualifiedName!~CostTests&FullyQualifiedName!~Frozen&FullyQualifiedName!~SesaReaderHostile&FullyQualifiedName!~SesaReaderCorruption')
+# stage 2: the default-set classes that run the distribution, the builder stage and the Structure level (the whole of External is 25 minutes on a loaded machine and was inconclusive at the limit of 20 for the equivalent mutants of the first passes)
+STAGE2 = ('(' + T + 'External.DistTests|' + T + 'External.DistScratchTests|' + T + 'External.ExternalLcpTests|' + T + 'External.LcpRuleTests|' + T + 'External.LcpChildBuilderTests|' + T + 'External.CountersTests|' + T + 'External.StructureLinearPassTests|'
+          + T + 'External.StructureDamageCorpusTests|' + T + 'External.StructureEverySectionTests|' + T + 'External.SesaVerifierTests|' + T + 'External.SesaBuilderTests|' + T + 'External.FullDisk1b9dTests|' + T + 'External.SaBuilderTests)')
 STAGE3 = '(' + T + 'Large.StructureScratchLargeTests)'
 M = []
 
