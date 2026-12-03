@@ -2,7 +2,7 @@
 
 MCP server — **Gene/ORF/promoter annotation, variant calling & effect, epigenetics, miRNA, splicing, SVs, transcriptomics.**
 
-Exposes **129 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **130 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/annotation/`](../../../../docs/mcp/tools/annotation). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -59,6 +59,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `fickett_scan` | Sliding-window Fickett (1982) TESTCODE with coding calls, as EMBOSS tcode. |
 | `fickett_score` | Fickett (1982) TESTCODE coding statistic of a whole DNA sequence (published or CPAT table set). |
 | `filter_svs` | Filter structural variants by quality, supporting-read count, and length bounds. |
+| `find_acceptor_branch_point` | Find the best branch point (human yUnAy, Gao et al. 2008; 18-40 nt window) upstream of a given acceptor AG, with the polypyrimidine-tract pyrimidine fraction. |
 | `find_acceptor_sites` | Find 3' (acceptor) splice sites: Shapiro & Senapathy 1987 score (default) or MaxEntScan score3; optional U12 acceptors (UUCCUUAAC branch site). |
 | `find_accessible_regions` | Identify accessible chromatin regions (ATAC-seq-like peaks) from per-position accessibility signal. |
 | `find_branch_points` | Find branch-point candidates: human yUnAy (Gao et al. 2008) or yeast UACUAAC. |
@@ -76,7 +77,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_methylation_sites` | Find candidate cytosine methylation sites and classify context (CpG/CHG/CHH). |
 | `find_microhomology` | Find the longest shared microhomology between the 3' end of a left flank and the 5' end of a right flank (up to maxLength nt). |
 | `find_mirna_target_sites` | Find miRNA target sites in an mRNA (8mer / 7mer-m8 / 7mer-A1 / 6mer / offset-6mer per Bartel 2009 and TargetScan). |
-| `find_orfs` | Find all open reading frames (ORFs) in a DNA sequence across forward and reverse strands (delegates to `Translator`; stop-to-stop or start-to-stop). |
+| `find_orfs` | Find all open reading frames (ORFs) in a DNA sequence across forward and reverse strands (delegates to `Translator`; stop-to-stop or start-to-stop; optional `translationTable` / `startCodons`). |
 | `find_pre_mirna_hairpins` | Identify pre-miRNA hairpin candidates with stem/loop layout and Turner 2004 nearest-neighbor free energy. |
 | `find_promoter_motifs` | Find paired σ70 -35 (TTGACA) / -10 (TATAAT) boxes, <= 2 mismatches each, 15-21 bp spacer (Harley & Reynolds 1987); score = 1 - mismatches/6. |
 | `find_repetitive_elements` | Find exact tandem repeats (maximal runs, primitive ACGT unit 1-60 bp) and maximal exact inverted repeats (EMBOSS palindrome model, arm >= 1) via RepeatFinder. |
@@ -98,7 +99,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `is_within_coding_region` | Whether a position lies in an open reading frame opened by an upstream AUG with no in-frame stop before it. |
 | `is_wobble_pair` | Test whether two bases form a G-U wobble pair. |
 | `log2_transform` | Apply log2(x + pseudocount) to each value (used to stabilize variance of count-like expression data). |
-| `longest_orfs_per_frame` | Return the longest ORF in each of the (up to) six reading frames. |
+| `longest_orfs_per_frame` | Return the longest ORF in each of the (up to) six reading frames (optional `translationTable` / `startCodons`). |
 | `maxent_score` | MaxEntScan (Yeo & Burge 2004) splice-site score in bits: Donor = score5 on the 9-nt window, Acceptor = score3 on the 23-nt window. |
 | `merge_overlapping_svs` | Merge structural variants of the same type whose reciprocal overlap fraction exceeds a threshold. |
 | `methylation_from_bisulfite` | Compute per-CpG methylation levels from bisulfite sequencing reads aligned to a reference. |
@@ -113,8 +114,8 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `pooled_rscu` | RSCU pooled over several in-frame coding sequences for an NCBI genetic code (CodonW `-totals`; stop codons excluded; unobserved family = 0). |
 | `predict_chromatin_state` | Predict chromatin state from H3K4me3 / H3K4me1 / H3K27ac / H3K36me3 / H3K27me3 / H3K9me3 signal levels (0..1). |
 | `predict_drosha_dicer_cleavage` | Predict Drosha (basal) and Dicer (apical) cleavage sites of a pri-miRNA hairpin by the published measuring rules applied to its stem (base pairs counted up the unbranched stem from basalJunction; coordinates 0-based, spans inclusive; 2-nt 3' overhang). |
-| `predict_gene_structure` | Predict exon/intron structure: greedy intron selection (default, not coding-aware) or `model=splice_dp`, the exact MaxEntScan splice + open-reading-frame DP. |
-| `predict_genes` | Predict genes from ORFs; `startSelection` LongestOrf (default), ProdigalScore or ProdigalDynamicProgramming (Prodigal V2.6.3 model trained on the input genome, >= 20000 nt). |
+| `predict_gene_structure` | Predict exon/intron structure: greedy intron selection (default, not coding-aware) or `model=splice_dp`, the exact MaxEntScan splice + open-reading-frame DP (`startPosition`, `maxIntronLength`, `minDonorScore`, `minAcceptorScore`, `intronPenalty`; `allowUtrIntrons` also selects 5'/3' UTR introns). |
+| `predict_genes` | Predict genes from ORFs; `startSelection` LongestOrf (default), ProdigalScore or ProdigalDynamicProgramming (Prodigal V2.6.3 model trained on the input genome, >= 20000 nt); `translationTable` (Prodigal `-g`, default 11); `additionalRecords` for multi-record input (returns `recordIndices`). |
 | `predict_imprinted_genes` | Predict imprinted genes from allele-specific (maternal vs paternal) methylation differences. |
 | `predict_introns` | Predict introns by pairing donors and acceptors (U2 GT-AG/GC-AG; U12 needs donor + UUCCUUAAC branch site) and locating yUnAy branch points. |
 | `predict_pathogenicity` | ACMG-like pathogenicity prediction combining annotation, frequency, conservation, ClinVar, and functional evidence. |

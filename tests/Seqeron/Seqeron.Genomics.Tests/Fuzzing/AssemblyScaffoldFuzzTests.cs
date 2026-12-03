@@ -477,6 +477,52 @@ public class AssemblyScaffoldFuzzTests
         }
     }
 
+    // R1-WP15 (A5-1, A5-3): dense random links carrying sigma (interleaving merge, happy/unhappy test,
+    // transitive reduction) with extreme gaps and orientations: terminates, deterministic, well-formed,
+    // and sigma-free links are untouched by the flag-free default.
+    [Test]
+    [CancelAfter(60_000)]
+    public void Scaffold_RandomSigmaLinks_NeverThrow_Deterministic_WellFormed()
+    {
+        var rng = new Random(146_015);
+        for (int trial = 0; trial < 1500; trial++)
+        {
+            int n = rng.Next(1, 9);
+            var contigs = RandomContigs(rng, n, 1, 12);
+            int linkCount = rng.Next(0, n * 3 + 4);
+            var links = new List<SequenceAssembler.ScaffoldLink>(linkCount);
+            for (int k = 0; k < linkCount; k++)
+            {
+                int c1 = rng.Next(0, n);
+                int c2 = rng.Next(0, n);
+                if (c1 == c2) continue;
+                int gap = rng.Next(6) switch
+                {
+                    0 => 0,
+                    1 => -rng.Next(1, 14),
+                    2 => int.MinValue,
+                    3 => rng.Next(10_000, 50_000),
+                    _ => rng.Next(1, 20),
+                };
+                links.Add(new SequenceAssembler.ScaffoldLink(c1, c2, gap, rng.Next(2) == 0, rng.Next(2) == 0,
+                    rng.Next(1, 5), rng.Next(3) == 0 ? 0 : rng.NextDouble() * 6));
+            }
+
+            bool reduce = rng.Next(2) == 0;
+            var first = SequenceAssembler.Scaffold(contigs, links, 'N', 100, reduce);
+            SequenceAssembler.Scaffold(contigs, links, 'N', 100, reduce).Should().Equal(first);
+            // oriented contigs: each appears verbatim or reverse-complemented; no characters invented
+            first.Sum(sc => sc.Count(c => c != 'N')).Should().BeLessThanOrEqualTo(contigs.Sum(c => c.Length));
+            foreach (var contig in contigs)
+                first.Count(sc => sc.Contains(contig) || sc.Contains(RevComp(contig)))
+                    .Should().BeGreaterThanOrEqualTo(1, "each contig (or its reverse complement) is in a scaffold");
+
+            var noSigma = links.Select(l => l with { StdDev = 0 }).ToList();
+            SequenceAssembler.Scaffold(contigs, noSigma).Should().Equal(
+                SequenceAssembler.Scaffold(contigs, noSigma, 'N', 100, false), "default flags: no behaviour change without sigma");
+        }
+    }
+
     #endregion
 
     #region BE — gap-size boundaries (non-positive → 100 N; positive → exact; never negative)
@@ -576,6 +622,63 @@ public class AssemblyScaffoldFuzzTests
         new(s.Reverse().Select(c => c switch { 'A' => 'T', 'T' => 'A', 'C' => 'G', _ => 'C' }).ToArray());
 
     #endregion
+
+    // R1-WP16 (A5-2): random read-pair placements (random strands, orientation models, parameters; including pairs on
+    // one contig and tiny contigs) never throw, are deterministic, and yield disjoint oriented chains (every contig has
+    // at most two incident links, no cycle, weight >= k) that Scaffold consumes with every contig placed once.
+    [Test]
+    [CancelAfter(60_000)]
+    public void BuildScaffoldLinks_RandomPlacements_NeverThrow_Deterministic_DisjointChains()
+    {
+        var rng = new Random(160_016);
+        for (int trial = 0; trial < 1500; trial++)
+        {
+            int n = rng.Next(1, 8);
+            var lengths = Enumerable.Range(0, n).Select(_ => rng.Next(40, 700)).ToArray();
+            double insert = rng.Next(100, 600);
+            int k = rng.Next(1, 5);
+            var pairs = new List<SequenceAssembler.ReadPairPlacement>();
+            int count = rng.Next(0, 120);
+            for (int i = 0; i < count; i++)
+            {
+                int c1 = rng.Next(n), c2 = rng.Next(n);
+                int l1 = rng.Next(1, Math.Min(36, lengths[c1]) + 1), l2 = rng.Next(1, Math.Min(36, lengths[c2]) + 1);
+                pairs.Add(new SequenceAssembler.ReadPairPlacement(
+                    c1, rng.Next(0, lengths[c1] - l1 + 1), l1, rng.Next(2) == 0,
+                    c2, rng.Next(0, lengths[c2] - l2 + 1), l2, rng.Next(2) == 0));
+            }
+
+            var orientation = (SequenceAssembler.LibraryOrientation)rng.Next(4);
+            double a = rng.Next(0, 11) / 10.0;
+            int z = rng.Next(3) == 0 ? rng.Next(0, 300) : 0;
+            var links = SequenceAssembler.BuildScaffoldLinks(lengths, pairs, insert, insert / 10, k, a, orientation, z);
+            SequenceAssembler.BuildScaffoldLinks(lengths, pairs, insert, insert / 10, k, a, orientation, z).Should().Equal(links);
+
+            var degree = new int[n];
+            var parent = Enumerable.Range(0, n).ToArray();
+            int Find(int x)
+            {
+                while (parent[x] != x) x = parent[x];
+                return x;
+            }
+
+            foreach (var l in links)
+            {
+                l.Weight.Should().BeGreaterThanOrEqualTo(k);
+                lengths[l.Contig1].Should().BeGreaterThanOrEqualTo(z);
+                lengths[l.Contig2].Should().BeGreaterThanOrEqualTo(z);
+                l.Contig1.Should().NotBe(l.Contig2);
+                degree[l.Contig1]++;
+                degree[l.Contig2]++;
+                Find(l.Contig1).Should().NotBe(Find(l.Contig2), "chains are acyclic paths");
+                parent[Find(l.Contig1)] = Find(l.Contig2);
+            }
+
+            degree.Should().OnlyContain(d => d <= 2);
+            var contigs = lengths.Select(len => new string('A', Math.Max(1, len % 7))).ToArray();
+            SequenceAssembler.Scaffold(contigs, links).Should().NotBeNull();
+        }
+    }
 
     #region BE — validation and empty input
 

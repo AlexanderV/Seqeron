@@ -201,11 +201,56 @@ public class GenomeAnnotator_ProdigalTables_Tests
     }
 
     [Test]
-    public void Table24_OrfScanIsRejected_ButDpIsAvailable()
+    public void Table24_OrfScan_StopsAtTga_AndReadsAgaAggAsSerLys()
     {
-        Assert.Throws<ArgumentException>(() => GenomeAnnotator.PredictGenes("ATGAAATAA", 1, "g", StartSelection.LongestOrf, null, 24).ToList());
-        var m = GenomeAnnotator.TrainRbsModel(Eco.Value, 24);
-        Assert.That(GenomeAnnotator.PredictGenes(Eco.Value, 30, "g", StartSelection.ProdigalDynamicProgramming, m, 24).Any(), Is.True);
+        // Prodigal -g 24 (sequence.c is_stop) stops at TAA/TAG/TGA although NCBI table 24 reads TGA as Trp; AGA = Ser, AGG = Lys (NCBI table 24).
+        var g = GenomeAnnotator.PredictGenes("ATGAGAAGGTGAAAATAA", 1, "g", StartSelection.LongestOrf, null, 24).Single();
+        Assert.That(g.Attributes["translation"], Is.EqualTo("MSK*"));
+        Assert.That((g.Start, g.End), Is.EqualTo((0, 12)));
+        // the same bases under table 4 (TGA = Trp, AGA/AGG = Arg) form one longer ORF, and table 11 reads AGA/AGG as Arg
+        Assert.That(GenomeAnnotator.PredictGenes("ATGAGAAGGTGAAAATAA", 1, "g", StartSelection.LongestOrf, null, 4).Single().Attributes["translation"], Is.EqualTo("MRRWK*"));
+        Assert.That(GenomeAnnotator.PredictGenes("ATGAGAAGGTGAAAATAA", 1, "g").Single().Attributes["translation"], Is.EqualTo("MRR*"));
+        // reverse strand and the stop-to-stop mode
+        string rc = DnaSequence.GetReverseComplementString("ATGAGAAGGTGAAAATAA");
+        var r = GenomeAnnotator.FindOrfs(rc, 1, true, true, 24).Single(o => o.IsReverseComplement);
+        Assert.That(r.ProteinSequence, Is.EqualTo("MSK*"));
+        Assert.That(GenomeAnnotator.FindOrfs("TGAAGAAGGTAA", 1, false, false, 24).Where(o => !o.IsReverseComplement && o.Frame == 1).Select(o => o.ProteinSequence), Is.EqualTo(new[] { "SK*" }));
+    }
+
+    [Test]
+    public void Table24_OrfScan_StopSetIsTheProdigalStopSet_NotTheNcbiOne()
+    {
+        var rules = ProdigalEngine.CodonRules.For(24);
+        Assert.That(rules.ScanCode.StopCodons.Select(c => c.Replace('U', 'T')), Is.EquivalentTo(SpecStops(24)));
+        Assert.That(rules.Code.StopCodons.Select(c => c.Replace('U', 'T')), Is.EquivalentTo(new[] { "TAA", "TAG" }));
+        foreach (int t in ValidTables.Where(t => t != 24))
+            Assert.That(ProdigalEngine.CodonRules.For(t).ScanCode, Is.SameAs(GeneticCode.GetByTableNumber(t)), $"table {t}");
+        var orfs = GenomeAnnotator.FindOrfs(Eco.Value, 30, true, true, 24).ToList();
+        Assert.That(orfs, Is.Not.Empty);
+        Assert.That(orfs.Where(o => !o.ProteinSequence.EndsWith('*')), Is.Empty);
+        Assert.That(orfs.Where(o => o.ProteinSequence.TrimEnd('*').Contains('*')), Is.Empty, "no in-frame stop inside an ORF");
+        Assert.That(orfs.Select(o => o.Sequence[^3..]), Is.All.Matches<string>(c => c is "TAA" or "TAG" or "TGA"));
+    }
+
+    [Test]
+    public void Table24_ProdigalScore_E_coli_StartsAgreeWithProdigalGffGeneSet()
+    {
+        var m = Train("ecoli_t24", new[] { Eco.Value }, 24);
+        var oracle = OracleGenes("tables_ecoli_t24_genes.tsv");
+        var oracleByStop = oracle.ToDictionary(o => (o.strand == '+' ? o.end : o.begin, o.strand));
+        var genes = GenomeAnnotator.PredictGenes(Eco.Value, 30, "g", StartSelection.ProdigalScore, m, 24).ToList();
+        var shared = genes.Where(g => oracleByStop.ContainsKey((g.Strand == '+' ? g.End : g.Start + 1, g.Strand))).ToList();
+        int same = shared.Count(g => oracleByStop[(g.Strand == '+' ? g.End : g.Start + 1, g.Strand)] is var o && o.begin == g.Start + 1 && o.end == g.End);
+        // The one gene without a start codon (record-edge partial gene, 3..98) is not an ORF of the start-to-stop scan.
+        Assert.That(oracle.Where(o => !oracleByStop.ContainsKey((o.strand == '+' ? o.end : o.begin, o.strand)) || o.begin == 3).Count(), Is.EqualTo(1));
+        Assert.That(shared.Count, Is.EqualTo(oracle.Count - 1), "every other prodigal -g 24 gene has its stop in the ORF scan with the same stop");
+        Assert.That(same / (double)shared.Count, Is.EqualTo(123 / 126.0), $"start agreement with prodigal -g 24 (123 of 126 stop-shared genes, as for B. fragilis in F54): {same}/{shared.Count}");
+        // the DP of the same table is exactly the oracle
+        var dp = GenomeAnnotator.PredictGenes(Eco.Value, 30, "g", StartSelection.ProdigalDynamicProgramming, m, 24)
+            .Select(g => (0, g.Start + 1, g.End, g.Strand)).ToList();
+        Assert.That(dp, Is.EquivalentTo(oracle.Select(o => (o.rec, o.begin, o.end, o.strand))));
+        // RBS finder accepts the table (training and scan)
+        Assert.That(GenomeAnnotator.FindRibosomeBindingSites(Eco.Value, scoreMode: RbsScoreMode.LogOdds, model: m, translationTable: 24).Any(), Is.True);
     }
 
     [Test]
@@ -239,6 +284,33 @@ public class GenomeAnnotator_ProdigalTables_Tests
         Assert.That(viaModel, Is.Not.Empty);
         Assert.That(selfTrained, Is.EqualTo(viaModel));
         Assert.That(viaModel.Select(h => h.score), Is.All.Matches<double>(s => m4.BinWeights.Contains(s)));
+    }
+
+    // B11 R3-3: reverse-strand RBS scan with a log-odds model equals the forward scan of the reverse complement under the same model.
+    [TestCase(11)]
+    [TestCase(4)]
+    [TestCase(24)]
+    public void FindRibosomeBindingSitesBothStrands_LogOdds_ReverseHitsEqualForwardHitsOfTheReverseComplement(int table)
+    {
+        string slice = Eco.Value[..60000];
+        var model = Train(table == 11 ? "ecoli_t11" : $"ecoli_t{table}", new[] { Eco.Value }, table);
+        string rc = DnaSequence.GetReverseComplementString(slice);
+        int len = slice.Length;
+
+        var both = GenomeAnnotator.FindRibosomeBindingSitesBothStrands(slice, scoreMode: RbsScoreMode.LogOdds, model: model, translationTable: table).ToList();
+        var bothRc = GenomeAnnotator.FindRibosomeBindingSitesBothStrands(rc, scoreMode: RbsScoreMode.LogOdds, model: model, translationTable: table).ToList();
+        Assert.That(both.Count(h => h.strand == '+'), Is.GreaterThan(30));
+        Assert.That(both.Count(h => h.strand == '-'), Is.GreaterThan(30));
+
+        // forward hits of the slice == reverse hits of RC(slice) mapped back (position p -> len - p - motifLength), weight from model.BinWeights
+        var fwd = both.Where(h => h.strand == '+').Select(h => (h.position, h.sequence, h.score)).OrderBy(h => h.position).ThenBy(h => h.sequence).ToList();
+        var revOfRc = bothRc.Where(h => h.strand == '-').Select(h => (len - h.position - h.sequence.Length, h.sequence, h.score)).OrderBy(h => h.Item1).ThenBy(h => h.sequence).ToList();
+        Assert.That(revOfRc, Is.EqualTo(fwd));
+        // and the other way round
+        var rev = both.Where(h => h.strand == '-').Select(h => (h.position, h.sequence, h.score)).OrderBy(h => h.position).ThenBy(h => h.sequence).ToList();
+        var fwdOfRc = bothRc.Where(h => h.strand == '+').Select(h => (len - h.position - h.sequence.Length, h.sequence, h.score)).OrderBy(h => h.Item1).ThenBy(h => h.sequence).ToList();
+        Assert.That(fwdOfRc, Is.EqualTo(rev));
+        Assert.That(both.Select(h => h.score), Is.All.Matches<double>(sc => model.BinWeights.Contains(sc)));
     }
 
     #region Multi-record input

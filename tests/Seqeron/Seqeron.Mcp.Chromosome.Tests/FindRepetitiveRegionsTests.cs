@@ -102,6 +102,9 @@ public class FindRepetitiveRegionsTests
         Assert.That(ChromosomeTools.FindRepetitiveRegions(seqs, 4, 3, 4, bothStrands: false).Items, Is.Empty);
 
         Assert.Throws<ArgumentException>(() => ChromosomeTools.FindRepetitiveRegions(seqs, 15, 3, 4, pattern: "000"));
+        // A16-2: with a pattern kmerSize is ignored by the core, so the wrapper no longer rejects kmerSize <= 0 then.
+        Assert.That(ChromosomeTools.FindRepetitiveRegions(seqs, 0, 3, 4, bothStrands: false, pattern: "1101").Items,
+            Is.EqualTo(spaced));
         Assert.Throws<ArgumentException>(() => ChromosomeTools.FindRepetitiveRegions(seqs, 15, 3, 4, pattern: "11a1"));
         Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeTools.FindRepetitiveRegions(seqs, 15, 3, 3, pattern: "1101"));
     }

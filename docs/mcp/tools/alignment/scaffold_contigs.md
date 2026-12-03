@@ -1,6 +1,6 @@
 # scaffold_contigs
 
-Order and orient contigs into scaffolds from paired-end links with the greedy path-merging rule (Huson, Reinert & Myers 2002): links in descending weight, a link used only if both contig ends it joins are free and it closes no cycle. Positive gapSize -> that many gapCharacter; negative gapSize -> the -gapSize overlap is collapsed when its bases agree (N matches anything), else (and for 0) a gap of unknown size: `unknownGapLength` gap characters (default 100 = AGP v2.1; 1 = the single `n` of ABySS/SSPACE).
+Order and orient contigs into scaffolds from paired-end links with the greedy path-merging rule (Huson, Reinert & Myers 2002): links in descending weight, a link used only if both contig ends it joins are free and it closes no cycle. Positive gapSize -> that many gapCharacter; negative gapSize -> the -gapSize overlap is collapsed when its bases agree (N matches anything), else (and for 0) a gap of unknown size: `unknownGapLength` gap characters (default 100 = AGP v2.1; 1 = the single `n` of ABySS/SSPACE). A link with `stdDev` > 0 can also interleave (zipper) two paths (Algorithm 5.2) under the happy/unhappy test, and `transitiveReduction` applies §2.3 first.
 
 ## Overview
 
@@ -14,20 +14,24 @@ Order and orient contigs into scaffolds from paired-end links with the greedy pa
 
 ## Description
 
-Order and orient contigs into scaffolds from paired-end links with the greedy path-merging rule (Huson, Reinert & Myers 2002): links in descending weight, a link used only if both contig ends it joins are free and it closes no cycle. Positive gapSize -> that many gapCharacter; negative gapSize -> the -gapSize overlap is collapsed when its bases agree (N matches anything), else (and for 0) the AGP unknown gap of 100.
+Order and orient contigs into scaffolds from paired-end links with the greedy path-merging rule (Huson, Reinert & Myers 2002): links in descending weight, a link used only if both contig ends it joins are free and it closes no cycle. Positive gapSize -> that many gapCharacter; negative gapSize -> the -gapSize overlap is collapsed when its bases agree (N matches anything), else (and for 0) the AGP unknown gap of 100. A link whose `stdDev` (σ of the distance estimate) is positive may hit the interior of a selected path: Algorithm 5.2 interleaves the two paths by the link's distance (failing when contigs of the two paths would overlap without agreeing sequence), kept only if the weight of newly happy links (correct orientation, |distance error| <= 3σ) is at least the weight of newly unhappy ones (Algorithm 5.1); without `stdDev` such a link is a conflict. `transitiveReduction` removes links implied by a path of up to 5 links within 3σ (§2.3) before merging.
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1121](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1121)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2188](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2188)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `contigs` | array<string> | Yes | Contig sequences. |
-| `links` | array<object> | Yes | Links `{contig1, contig2, gapSize, contig1Reversed?, contig2Reversed?, weight?}`: contig2 (reverse-complemented if contig2Reversed) follows contig1 (reverse-complemented if contig1Reversed) after gapSize characters (negative = overlap); weight = supporting mate pairs, >= 1 (default 1). |
+| `links` | array<object> | Yes | Links `{contig1, contig2, gapSize, contig1Reversed?, contig2Reversed?, weight?, stdDev?}`: contig2 (reverse-complemented if contig2Reversed) follows contig1 (reverse-complemented if contig1Reversed) after gapSize characters (negative = overlap); weight = supporting mate pairs, >= 1 (default 1); stdDev = σ of the distance estimate, finite and >= 0 (default 0 = unknown: end-to-end joins only). |
 | `gapCharacter` | string | No | Single-character gap filler (e.g. "N"). (default: N) |
 | `unknownGapLength` | integer | No | Number of gap characters for a gap of unknown size (zero estimate, or a negative estimate whose overlap is not found); >= 1, default 100 (NCBI AGP v2.1); 1 = ABySS/SSPACE single n. (default: 100) |
+| `transitiveReduction` | boolean | No | Apply Huson et al. 2002 §2.3 transitive reduction to the links (using `stdDev`) before path merging. (default: false) |
+| `alignOverlaps` | boolean | No | For a negative gap whose overlap does not agree exactly, try the ABySS gapped overlap alignment (5/-4/-12/-4) before emitting the unknown-size gap. (default: true) |
+| `minAlignedOverlap` | integer | No | Minimum matching columns of the gapped overlap alignment (ABySS `minOverlap`). (default: 20) |
+| `minAlignedIdentity` | number | No | Minimum identity matches/columns of the gapped overlap alignment (ABySS `minIdentity`). (default: 0.9) |
 
 ## Output Schema
 
@@ -40,7 +44,7 @@ Order and orient contigs into scaffolds from paired-end links with the greedy pa
 | Code | Message |
 |------|---------|
 | 1013 | gapCharacter must be exactly one character |
-| — | ArgumentOutOfRangeException: a link weight < 1, or a link contig index outside [0, contigs.Length) |
+| — | ArgumentOutOfRangeException: a link weight < 1, a link stdDev negative / NaN / infinite, or a link contig index outside [0, contigs.Length) |
 | — | ArgumentException: contigs is null or contains a null contig, or a link joins a contig to itself |
 
 ## Examples
@@ -129,11 +133,36 @@ Order and orient contigs into scaffolds from paired-end links with the greedy pa
 
 The weight-4 link is taken first and joins the 3' end of contig 0 to contig 2 read reverse-complemented (`AACC`); the 0 -> 1 link then needs the same (already joined) end and is rejected, so contig 1 is a singleton. With `contigs = ["TACGGA", "ACGTAC"]` and a link `{1, 0, -3}`, the 3-base overlap `TAC` agrees and is collapsed: `ACGTACGGA`.
 
+### Example 4: Interleaving merge (stdDev)
+
+**Tool Call:**
+```json
+{
+  "tool": "scaffold_contigs",
+  "arguments": {
+    "contigs": ["AAAAAAAAAA", "CCCCCCCCCC", "GGGGGGGGGG"],
+    "links": [
+      { "contig1": 0, "contig2": 2, "gapSize": 30, "weight": 5 },
+      { "contig1": 0, "contig2": 1, "gapSize": 5, "weight": 3, "stdDev": 1 }
+    ]
+  }
+}
+```
+
+**Response:**
+```json
+{
+  "scaffolds": ["AAAAAAAAAANNNNNCCCCCCCCCCNNNNNNNNNNNNNNNGGGGGGGGGG"]
+}
+```
+
+The 0 -> 2 link joins contigs 0 and 2 (30 N). The 0 -> 1 link carries σ = 1 and hits the interior of that path, so contig 1 is interleaved between them (gap 5), shrinking the 0-2 gap to 30 - 5 - 10 = 15. Without `stdDev` the link is a conflict and contig 1 is a singleton scaffold. Reference: `tools/review/oracles/B10/scaffold_zipper_oracle.py`.
+
 ## Worked Example
 
 Link 0 -> 1 with gapSize 3 places contig[1] after contig[0] separated by three `N`s: `AAA` + `NNN` + `GGG`. Algorithm and sources: [Scaffolding.md](../../../algorithms/Extended_Assembly/Scaffolding.md).
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1121](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1121)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2188](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2188)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

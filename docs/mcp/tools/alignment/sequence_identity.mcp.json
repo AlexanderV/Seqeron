@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.CalculateIdentity",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L247",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L541",
   "description": "Compute percent identity (fraction in [0,1]) between two equal-length sequences by case-insensitive position-by-position comparison. Returns 0 for unequal-length inputs.",
   "inputSchema": {
     "type": "object",

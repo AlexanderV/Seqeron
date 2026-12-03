@@ -22,7 +22,7 @@ sequence, type, and score.
 
 ## Core Documentation Reference
 
-- Source: [SpliceSitePredictor.cs#L1159](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1159)
+- Source: [SpliceSitePredictor.cs#L1162](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1162)
 
 ## Input Schema
 
@@ -32,6 +32,7 @@ sequence, type, and score.
 | `minIntronLength` | integer | No | Minimum intron length (default 60) |
 | `maxIntronLength` | integer | No | Maximum intron length (default 100000) |
 | `minScore` | number | No | Minimum combined score (default 0.5) |
+| `u12MinSiteScore` | number | No | Minimum U12 donor and U12 branch-site score (0-1) for a U12 call (default 0.75, the library default) |
 
 ## Output Schema
 

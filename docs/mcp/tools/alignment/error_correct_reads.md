@@ -14,11 +14,11 @@ Corrects substitution errors with the Musket k-mer spectrum corrector (Liu, Schm
 
 ## Description
 
-Corrects substitution errors with the Musket k-mer spectrum corrector (Liu, Schmidt & Maskell 2013). k-mers with multiplicity ≥ `minKmerFrequency` are trusted; omit `minKmerFrequency` to estimate it from the k-mer histogram valley, as Musket's default `-minmulti -1` does (estimate ≥ 3). Default correction: Musket stage 1 (two-sided conservative correction — per iteration, the first untrusted position with exactly one alternative base making both its leftmost and rightmost covering k-mers trusted is substituted; ambiguous positions unchanged), iterated to convergence over a canonical (both-strand) k-mer spectrum as Musket counts it. `musket: true` runs the full Musket 1.1 corrector (canonical both-strand k-mers, `-maxiter 2`, `-maxerr 4`: adds the aggressive one-sided stage and the voting stage); `countReverseComplement: false` (forward-strand-only spectrum) / `maxIterations` / `maxErrorsPerKmer` override the chosen preset. Omitted `minKmerFrequency` = automatic cut-off; `musketExact` = verbatim musket-1.1 behaviour.
+Corrects substitution errors with the Musket k-mer spectrum corrector (Liu, Schmidt & Maskell 2013). k-mers with multiplicity ≥ `minKmerFrequency` are trusted; omit `minKmerFrequency` to estimate it from the k-mer histogram valley, as Musket's default `-minmulti -1` does (estimate ≥ 3). Default correction: Musket stage 1 (two-sided conservative correction — per iteration, the first untrusted position with exactly one alternative base making both its leftmost and rightmost covering k-mers trusted is substituted; ambiguous positions unchanged), iterated to convergence over a canonical (both-strand) k-mer spectrum as Musket counts it. `musket: true` runs the full Musket 1.1 corrector (canonical both-strand k-mers, `-maxiter 2`, `-maxerr 4`: adds the aggressive one-sided stage and the voting stage); `countReverseComplement: false` (forward-strand-only spectrum) / `maxIterations` / `maxErrorsPerKmer` override the chosen preset. `maxTrim` = Musket `-maxtrim`, `multiKmerSizes` = Musket `-multik`. Omitted `minKmerFrequency` = automatic cut-off; `musketExact` = verbatim musket-1.1 behaviour.
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3878](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3878)
 
 ## Input Schema
 
@@ -31,6 +31,8 @@ Corrects substitution errors with the Musket k-mer spectrum corrector (Liu, Schm
 | `countReverseComplement` | boolean | No | Optional: canonical (both-strand) k-mer counting; overrides the preset. |
 | `maxIterations` | integer | No | Optional: Musket `-maxiter` (>= 1); overrides the preset. |
 | `maxErrorsPerKmer` | integer | No | Optional: Musket `-maxerr` (0 = two-sided stage only); overrides the preset. |
+| `maxTrim` | integer | No | Musket `-maxtrim` (≥ 0): a read still not error-free after correction is cut to its longest run of trusted k-mers when at most this many bases are removed (read length then changes). (default: 0 = off) |
+| `multiKmerSizes` | integer[] | No | Musket `-multik` k-mer sizes (non-empty, each ≥ 1), applied in the listed order until a k finds the read error-free; replaces `kmerSize`; per-k estimated cut-off (`minKmerFrequency` ignored); trimming uses the first k. |
 | `musketExact` | boolean | No | Reproduce musket-1.1 exactly (implies the full Musket corrector): singleton k-mers dropped, reads over 255 bases neither counted nor corrected, the two code defects kept. (default: false) |
 
 ## Output Schema
@@ -149,5 +151,5 @@ Three copies of `ACGTACGT` make its 4-mers trusted (freq >= 2). The fourth read 
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3878](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3878)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

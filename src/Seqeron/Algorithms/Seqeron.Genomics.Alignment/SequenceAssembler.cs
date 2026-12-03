@@ -86,6 +86,46 @@ public static partial class SequenceAssembler
     public static AssemblyResult AssembleOLC(
         IReadOnlyList<string> reads,
         AssemblyParameters? parameters = null)
+        => AssembleOLC(reads, parameters, includeReverseComplement: false);
+
+    /// <summary>
+    /// <see cref="AssembleOLC(IReadOnlyList{string}, AssemblyParameters?)"/> with an explicit strand model.
+    /// <paramref name="includeReverseComplement"/> = false (the default of the two-argument overload) is the
+    /// single-strand shortest-common-superstring model of GREEDY (Blum et al. 1994; Langmead's
+    /// <c>greedy_scs</c>), in which a read and its reverse complement are unrelated strings. With
+    /// true, the reads are double-stranded DNA as in real OLC assemblers (Myers 2005 bidirected string
+    /// graph; Kececioglu &amp; Myers 1995): every read contributes both orientations as nodes, the
+    /// overlap graph is built over oriented reads (a suffix-prefix overlap u → v implies its twin
+    /// rc(v) → rc(u) of equal length), a GREEDY edge selection takes an edge together with its twin
+    /// (head/tail free for both, no read used twice or twice in one component), contained reads are
+    /// detected on either strand, and the consensus of each layout is taken over the reads
+    /// reverse-complemented where needed. Each {contig, reverse complement} pair is reported once, as the
+    /// ordinally smaller string (case-insensitive); <see cref="AssemblyResult.AssembledReads"/> counts reads
+    /// placed on either strand.
+    /// </summary>
+    public static AssemblyResult AssembleOLC(
+        IReadOnlyList<string> reads,
+        AssemblyParameters? parameters,
+        bool includeReverseComplement)
+        => AssembleOLC(reads, parameters, includeReverseComplement, allowIndels: false);
+
+    /// <summary>
+    /// <see cref="AssembleOLC(IReadOnlyList{string}, AssemblyParameters?, bool)"/> with optional <b>gapped</b>
+    /// overlaps. With <paramref name="allowIndels"/> = false this is the ungapped (Hamming) model. With true the
+    /// overlap graph is built from affine-gap suffix/prefix overlap alignments (<see cref="FindAllOverlapsGapped"/>,
+    /// ABySS <c>alignOverlap</c> scoring unless <paramref name="scoring"/> is given): an overlap needs
+    /// <c>matches ≥ MinOverlap</c> and <c>matches / columns ≥ MinIdentity</c>, edges are taken GREEDY by descending
+    /// number of matches, and the consensus of each layout is the consensus of a multiple alignment glued from the
+    /// pairwise alignments of consecutive reads (see <c>GappedLayoutConsensus</c>; columns in which gaps outnumber bases are dropped).
+    /// Containment detection stays ungapped (a read is contained when a Hamming window of its container matches).
+    /// All pairs are aligned, O(N²·L²).
+    /// </summary>
+    public static AssemblyResult AssembleOLC(
+        IReadOnlyList<string> reads,
+        AssemblyParameters? parameters,
+        bool includeReverseComplement,
+        bool allowIndels,
+        OverlapAlignment.Scoring? scoring = null)
     {
         // NB: `new AssemblyParameters()` on a record struct is zero-initialisation (MinOverlap 0,
         // MinIdentity 0, MinContigLength 0), NOT the declared defaults — use DefaultParameters.
@@ -99,7 +139,7 @@ public static partial class SequenceAssembler
 
         // Overlap + Layout + Consensus (greedy layout over the substring-free read set).
         // Every read is placed in exactly one layout (as a path member or a contained read).
-        var layouts = BuildContigsFromOverlaps(reads, param);
+        var layouts = BuildContigsFromOverlaps(reads, param, includeReverseComplement, allowIndels, scoring);
 
         // Filter by minimum length; a read is assembled when its contig is reported
         // (Velvet usedReads: reads on nodes of at least the minimum contig length).
@@ -180,7 +220,11 @@ public static partial class SequenceAssembler
         bool clipTips = true,
         int minTipLength = 0,
         double coverageCutoff = 0,
-        bool autoCoverageCutoff = false)
+        bool autoCoverageCutoff = false,
+        bool removeBubbles = true,
+        int maxBubbleLength = 100,
+        double maxBubbleDivergence = 0.2,
+        int maxBubbleGaps = 3)
     {
         // NB: `new AssemblyParameters()` on a record struct is zero-initialisation (KmerSize 0,
         // MinContigLength 0), NOT the declared defaults — use DefaultParameters.
@@ -188,6 +232,11 @@ public static partial class SequenceAssembler
         int k = param.KmerSize;
         ValidateDeBruijnK(k);
         ArgumentOutOfRangeException.ThrowIfNegative(minTipLength);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxBubbleLength);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxBubbleGaps);
+        if (double.IsNaN(maxBubbleDivergence) || maxBubbleDivergence < 0 || maxBubbleDivergence > 1)
+            throw new ArgumentOutOfRangeException(nameof(maxBubbleDivergence), maxBubbleDivergence,
+                "The bubble divergence must lie in [0, 1] (Velvet -max_divergence).");
         if (double.IsNaN(coverageCutoff) || coverageCutoff < 0)
             throw new ArgumentOutOfRangeException(nameof(coverageCutoff), coverageCutoff,
                 "The coverage cut-off must be a non-negative number (0 = off).");
@@ -200,7 +249,7 @@ public static partial class SequenceAssembler
         for (int i = 0; i < folded.Length; i++)
             folded[i] = reads[i] == null ? null : FoldToAcgt(reads[i]);
 
-        bool cleaning = clipTips || coverageCutoff > 0 || autoCoverageCutoff;
+        bool cleaning = clipTips || removeBubbles || coverageCutoff > 0 || autoCoverageCutoff;
 
         // (1) Distinct k-mers through the canonical counter (upper-case keys); the occurrence counts
         // (k-mers = node coverage, (k+1)-mers = arc multiplicity) are kept only when graph cleaning needs them.
@@ -221,19 +270,20 @@ public static partial class SequenceAssembler
                     kmerCounts[entry.Key] = kmerCounts.GetValueOrDefault(entry.Key) + entry.Value;
             }
 
-            if (clipTips && read.Length > k)
+            if ((clipTips || removeBubbles) && read.Length > k)
             {
                 foreach (KeyValuePair<string, int> entry in read.AsSpan().CountKmersSpan(k + 1))
                     arcCounts[entry.Key] = arcCounts.GetValueOrDefault(entry.Key) + entry.Value;
             }
         }
 
-        // (1b) Velvet graph cleaning: tip clipping and the coverage cut-off (see CleanDeBruijnKmers).
+        // (1b) Velvet graph cleaning: tip clipping, Tour Bus bubble removal and the coverage cut-off (see CleanDeBruijnKmers).
         if (cleaning)
         {
             kmers = CleanDeBruijnKmers(
                 kmers, k, includeReverseComplement, kmerCounts, arcCounts,
-                clipTips, minTipLength > 0 ? minTipLength : 2 * k, coverageCutoff, autoCoverageCutoff);
+                clipTips, minTipLength > 0 ? minTipLength : 2 * k, coverageCutoff, autoCoverageCutoff,
+                removeBubbles, maxBubbleLength, maxBubbleDivergence, maxBubbleGaps);
         }
 
         // (2) One edge per distinct k-mer; nodes and edges in ordinal order for determinism.
@@ -279,9 +329,12 @@ public static partial class SequenceAssembler
     /// Overlap definition and "report only the longest suffix/prefix match" per
     /// Langmead, "Overlap Layout Consensus assembly" (JHU lecture notes), p.5, p.10;
     /// overlap-graph edge semantics per Compeau, Pevzner &amp; Tesler (2011),
-    /// Nat Biotechnol 29:987–991, DOI 10.1038/nbt.2023. All-pairs scan is O(N²); chosen
-    /// over the O(N+a) suffix-tree approach because <paramref name="minIdentity"/> permits
-    /// mismatches, which the exact-match suffix tree cannot model (Langmead OLC p.16).
+    /// Nat Biotechnol 29:987–991, DOI 10.1038/nbt.2023. The result is exactly that of the all-pairs
+    /// <see cref="FindOverlap"/> scan (read i ascending, j ascending), computed with a pigeonhole k-mer
+    /// prefilter: an overlap of length L with ≤ m(L) = max{h : (L − h)/L ≥ <paramref name="minIdentity"/>}
+    /// mismatches contains an exact segment of length ⌊L/(m(L)+1)⌋, so only (i, j, L) combinations
+    /// sharing an exact seed of length min_L ⌊L/(m(L)+1)⌋ are verified (brute force when that is &lt; 1).
+    /// Approximate overlaps are why this is not the exact-match suffix-tree O(N+a) method (Langmead OLC p.16).
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="reads"/> is null.</exception>
     /// <exception cref="ArgumentException">A read is null.</exception>
@@ -294,24 +347,7 @@ public static partial class SequenceAssembler
         ValidateOverlapThresholds(minOverlap, minIdentity);
         ArgumentNullException.ThrowIfNull(reads);
         RequireNoNullReads(reads, nameof(reads));
-        var overlaps = new List<Overlap>();
-
-        for (int i = 0; i < reads.Count; i++)
-        {
-            for (int j = 0; j < reads.Count; j++)
-            {
-                if (i == j) continue;
-
-                var overlap = FindOverlap(reads[i], reads[j], minOverlap, minIdentity);
-                if (overlap.HasValue)
-                {
-                    overlaps.Add(new Overlap(i, j, overlap.Value.length,
-                        overlap.Value.pos1, overlap.Value.pos2));
-                }
-            }
-        }
-
-        return overlaps;
+        return FindAllOverlapsCore(reads, minOverlap, minIdentity, CancellationToken.None, null);
     }
 
     /// <summary>
@@ -336,34 +372,125 @@ public static partial class SequenceAssembler
         ValidateOverlapThresholds(minOverlap, minIdentity);
         ArgumentNullException.ThrowIfNull(reads);
         RequireNoNullReads(reads, nameof(reads));
+        var result = FindAllOverlapsCore(reads, minOverlap, minIdentity, cancellationToken, progress);
+        progress?.Report(1.0);
+        return result;
+    }
+
+    /// <summary>
+    /// Shared body of both <c>FindAllOverlaps</c> overloads. Output is, edge for edge and in the
+    /// same order (read i ascending, read j ascending), the all-pairs
+    /// <see cref="FindOverlap"/> scan; the seed prefilter below only skips (i, j, length)
+    /// combinations that provably cannot qualify, so the result is identical to the brute-force scan.
+    /// </summary>
+    private static List<Overlap> FindAllOverlapsCore(
+        IReadOnlyList<string> reads, int minOverlap, double minIdentity,
+        CancellationToken cancellationToken, IProgress<double>? progress,
+        bool useSeedFilter = true)
+    {
+        int n = reads.Count;
         var overlaps = new List<Overlap>();
-        int total = reads.Count * reads.Count;
-        int processed = 0;
+        int seed = useSeedFilter ? PigeonholeSeedLength(reads, minOverlap, minIdentity) : 0;
 
-        for (int i = 0; i < reads.Count; i++)
+        if (seed < 1)
         {
-            for (int j = 0; j < reads.Count; j++)
+            // Brute force: every ordered pair (also the fallback when no exact seed is guaranteed).
+            for (int i = 0; i < n; i++)
             {
-                if (processed % 100 == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+                progress?.Report((double)i / n);
+                for (int j = 0; j < n; j++)
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    progress?.Report((double)processed / total);
+                    if (i == j) continue;
+                    var overlap = FindOverlap(reads[i], reads[j], minOverlap, minIdentity);
+                    if (overlap.HasValue)
+                        overlaps.Add(new Overlap(i, j, overlap.Value.length, overlap.Value.pos1, overlap.Value.pos2));
                 }
-                processed++;
+            }
 
-                if (i == j) continue;
+            return overlaps;
+        }
 
-                var overlap = FindOverlap(reads[i], reads[j], minOverlap, minIdentity);
-                if (overlap.HasValue)
+        // --- k-mer index (k = seed) over every read, case-insensitive (the identity is, too).
+        var upper = new string[n];
+        var index = new Dictionary<string, List<(int read, int pos)>>(StringComparer.Ordinal);
+        var lookup = index.GetAlternateLookup<ReadOnlySpan<char>>();
+        for (int r = 0; r < n; r++)
+        {
+            upper[r] = SequenceCase.ToUpperAscii(reads[r]);
+            for (int p = 0; p + seed <= upper[r].Length; p++)
+            {
+                var key = upper[r].AsSpan(p, seed);
+                if (!lookup.TryGetValue(key, out var list))
+                    index[key.ToString()] = list = new List<(int, int)>();
+                list.Add((r, p));
+            }
+        }
+
+        var seen = new HashSet<long>();
+        var candidates = new List<(int j, int length)>();
+        for (int i = 0; i < n; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            progress?.Report((double)i / n);
+
+            string ui = upper[i];
+            int leni = ui.Length;
+            seen.Clear();
+            candidates.Clear();
+            for (int p = 0; p + seed <= leni; p++)
+            {
+                if (!lookup.TryGetValue(ui.AsSpan(p, seed), out var hits)) continue;
+                foreach (var (j, q) in hits)
                 {
-                    overlaps.Add(new Overlap(
-                        i, j, overlap.Value.length, overlap.Value.pos1, overlap.Value.pos2));
+                    if (j == i || q > p) continue; // suffix of i starts at p - q >= 0
+                    int length = leni - (p - q);   // overlap length implied by this seed diagonal
+                    if (length < minOverlap || length > reads[j].Length) continue;
+                    if (seen.Add(((long)j << 32) | (uint)length))
+                        candidates.Add((j, length));
+                }
+            }
+
+            // Per j the longest qualifying length wins, exactly as FindOverlap's descending scan.
+            candidates.Sort(static (x, y) => x.j != y.j ? x.j.CompareTo(y.j) : y.length.CompareTo(x.length));
+            int lastJ = -1;
+            foreach (var (j, length) in candidates)
+            {
+                if (j == lastJ) continue;
+                if (WindowIdentity(reads[i].AsSpan(leni - length), reads[j].AsSpan(0, length)) >= minIdentity)
+                {
+                    overlaps.Add(new Overlap(i, j, length, leni - length, 0));
+                    lastJ = j;
                 }
             }
         }
 
-        progress?.Report(1.0);
         return overlaps;
+    }
+
+    /// <summary>
+    /// Length s of a k-mer that every qualifying overlap must share exactly (pigeonhole): an
+    /// overlap of length L with identity ≥ <paramref name="minIdentity"/> has at most m(L) =
+    /// max{h : (L − h)/L ≥ minIdentity} mismatches, so cutting it into m(L) + 1 segments leaves one
+    /// mismatch-free segment of length ≥ ⌊L / (m(L) + 1)⌋. s is the minimum of that over every
+    /// possible L in [minOverlap, longest read]; 0 means no seed is guaranteed (brute force).
+    /// </summary>
+    private static int PigeonholeSeedLength(IReadOnlyList<string> reads, int minOverlap, double minIdentity)
+    {
+        int maxLen = 0;
+        foreach (string r in reads) maxLen = Math.Max(maxLen, r.Length);
+        if (maxLen < minOverlap) return 0; // no overlap can exist; brute force is trivially cheap
+
+        int seed = int.MaxValue;
+        for (int length = minOverlap; length <= maxLen; length++)
+        {
+            int h = Math.Min(length, (int)Math.Floor(length * (1.0 - minIdentity)) + 2);
+            while (h > 0 && (double)(length - h) / length < minIdentity) h--;
+            seed = Math.Min(seed, length / (h + 1));
+            if (seed < 1) return 0;
+        }
+
+        return seed;
     }
 
     /// <summary>
@@ -454,16 +581,18 @@ public static partial class SequenceAssembler
     /// (strictly longer, or equal length and lower index — so identical copies keep the first)
     /// and has a length-|j| window with identity ≥ <paramref name="minIdentity"/>. Among several
     /// containers the longest (then lowest-index) wins; within it the leftmost best window.
-    /// Reads shorter than <paramref name="minOverlap"/> are never treated as contained (an
-    /// overlap shorter than the threshold is not an overlap).
+    /// With <paramref name="bothStrands"/> the container's reverse complement is searched too
+    /// (<c>Reversed</c> = the window is on the reverse complement; <c>Offset</c> is then its start on
+    /// that reverse complement). Reads shorter than <paramref name="minOverlap"/> are never treated as
+    /// contained (an overlap shorter than the threshold is not an overlap).
     /// </summary>
-    private static (int container, int offset)? FindContainer(
-        IReadOnlyList<string> reads, int j, int minOverlap, double minIdentity)
+    private static (int Container, int Offset, bool Reversed)? FindContainer(
+        IReadOnlyList<string> reads, string[]? reverse, int j, int minOverlap, double minIdentity)
     {
         string read = reads[j];
         if (read.Length < minOverlap) return null;
 
-        (int container, int offset)? best = null;
+        (int, int, bool)? best = null;
         for (int i = 0; i < reads.Count; i++)
         {
             if (i == j) continue;
@@ -472,78 +601,257 @@ public static partial class SequenceAssembler
             if (!dominates) continue;
             if (best.HasValue)
             {
-                string cur = reads[best.Value.container];
+                string cur = reads[best.Value.Item1];
                 if (host.Length <= cur.Length) continue; // keep the longest (ties: lowest index)
             }
 
             int bestPos = -1;
+            bool bestReversed = false;
             double bestId = -1;
-            for (int p = 0; p + read.Length <= host.Length; p++)
+            for (int strand = 0; strand < (reverse is null ? 1 : 2); strand++)
             {
-                double id = WindowIdentity(host.AsSpan(p, read.Length), read);
-                if (id >= minIdentity && id > bestId)
+                string window = strand == 0 ? host : reverse![i];
+                for (int p = 0; p + read.Length <= window.Length; p++)
                 {
-                    bestId = id;
-                    bestPos = p;
-                    if (id == 1.0) break;
+                    double id = WindowIdentity(window.AsSpan(p, read.Length), read);
+                    if (id >= minIdentity && id > bestId)
+                    {
+                        bestId = id;
+                        bestPos = p;
+                        bestReversed = strand == 1;
+                        if (id == 1.0) break;
+                    }
                 }
+
+                if (bestId == 1.0) break;
             }
 
             if (bestPos >= 0)
-                best = (i, bestPos);
+                best = (i, bestPos, bestReversed);
         }
 
         return best;
     }
 
     /// <summary>
-    /// Overlap → Layout → Consensus for <see cref="AssembleOLC"/>: removes contained reads,
-    /// lays out the substring-free reads with the GREEDY edge-selection rule (non-increasing
-    /// overlap; out(i) = 0, in(j) = 0, no cycle), places contained reads inside their containers,
-    /// and computes each contig as the majority-vote consensus of its ungapped layout columns.
+    /// Containment removal shared by the greedy OLC layout and the string graph: for every read the container
+    /// (<see cref="FindContainer"/>) or null; the indices of the non-contained reads (graph nodes); and the
+    /// read → node map (-1 when contained).
     /// </summary>
-    private static List<(string Contig, int ReadCount)> BuildContigsFromOverlaps(
-        IReadOnlyList<string> reads,
-        AssemblyParameters param)
+    private static ((int Container, int Offset, bool Reversed)?[] ContainedIn, List<int> NodeIndex, int[] NodeOf)
+        RemoveContainedReads(IReadOnlyList<string> reads, string[]? reverse, AssemblyParameters param)
     {
         int n = reads.Count;
-
-        // --- Containment (Myers 2005): contained reads are removed from the overlap graph.
-        var containedIn = new (int container, int offset)?[n];
+        var containedIn = new (int Container, int Offset, bool Reversed)?[n];
         for (int j = 0; j < n; j++)
-            containedIn[j] = FindContainer(reads, j, param.MinOverlap, param.MinIdentity);
+            containedIn[j] = FindContainer(reads, reverse, j, param.MinOverlap, param.MinIdentity);
 
-        var isNode = new bool[n];
-        var nodeIndex = new List<int>();
+        var nodeIndex = new List<int>(); // non-contained reads
+        var nodeOf = new int[n];         // read -> index in nodeIndex, -1 when contained
         for (int i = 0; i < n; i++)
         {
+            nodeOf[i] = -1;
             if (!containedIn[i].HasValue)
             {
-                isNode[i] = true;
+                nodeOf[i] = nodeIndex.Count;
                 nodeIndex.Add(i);
             }
         }
 
-        // --- Overlap graph over the substring-free reads (FindAllOverlaps on the sub-list).
-        var nodeReads = nodeIndex.Select(i => reads[i]).ToList();
-        var edges = FindAllOverlaps(nodeReads, param.MinOverlap, param.MinIdentity)
-            .Select(o => new Overlap(nodeIndex[o.ReadIndex1], nodeIndex[o.ReadIndex2],
-                o.OverlapLength, o.Position1, o.Position2))
+        return (containedIn, nodeIndex, nodeOf);
+    }
+
+    /// <summary>
+    /// Each contained read resolved to its non-contained root (container chains composed): the orientation
+    /// (true = reverse complement) and start of the read in the root's forward frame, grouped by root read.
+    /// </summary>
+    private static Dictionary<int, List<(int Read, bool Reversed, int Offset)>> PlaceContainedReads(
+        IReadOnlyList<string> reads,
+        (int Container, int Offset, bool Reversed)?[] containedIn,
+        int[] nodeOf)
+    {
+        int n = reads.Count;
+        (int Root, bool Reversed, int Offset) ResolveRoot(int j)
+        {
+            var (c, off, rev) = containedIn[j]!.Value;
+            int len = reads[j].Length;
+            // Placement in the container's forward frame.
+            bool orient = rev;
+            int offset = rev ? reads[c].Length - off - len : off;
+            if (!containedIn[c].HasValue)
+                return (c, orient, offset);
+
+            var (root, cRev, cOff) = ResolveRoot(c);
+            return cRev
+                ? (root, !orient, cOff + reads[c].Length - offset - len)
+                : (root, orient, cOff + offset);
+        }
+
+        var placedByRoot = new Dictionary<int, List<(int Read, bool Reversed, int Offset)>>();
+        for (int j = 0; j < n; j++)
+        {
+            if (nodeOf[j] >= 0) continue;
+            var (root, rev, off) = ResolveRoot(j);
+            if (!placedByRoot.TryGetValue(root, out var list))
+                placedByRoot[root] = list = new List<(int, bool, int)>();
+            list.Add((j, rev, off));
+        }
+
+        return placedByRoot;
+    }
+
+    /// <summary>
+    /// The overlap edges over oriented reads (id = read * strands + orientation) shared by the greedy OLC layout and
+    /// the string graph: <see cref="FindAllOverlaps"/> (Hamming) or <see cref="FindAllOverlapsGapped"/> (then the
+    /// edge weight is the number of matches and the alignments are returned by (from, to)); an edge u → v and its
+    /// twin rc(v) → rc(u) have the same length; edges between the two orientations of one read are dropped.
+    /// </summary>
+    private static (IEnumerable<Overlap> Edges, Dictionary<(int, int), GappedOverlap>? Alignments) FindOrientedOverlaps(
+        List<string> oriented, int strands, AssemblyParameters param, bool gapped, OverlapAlignment.Scoring? scoring)
+    {
+        Dictionary<(int, int), GappedOverlap>? alignments = null;
+        IEnumerable<Overlap> found;
+        if (gapped)
+        {
+            alignments = new Dictionary<(int, int), GappedOverlap>();
+            foreach (var g in FindAllOverlapsGapped(oriented, param.MinOverlap, param.MinIdentity, scoring))
+                alignments[(g.ReadIndex1, g.ReadIndex2)] = g;
+            found = alignments.Values.Select(g => new Overlap(g.ReadIndex1, g.ReadIndex2, g.Matches, g.Position1, 0));
+        }
+        else
+        {
+            found = FindAllOverlaps(oriented, param.MinOverlap, param.MinIdentity);
+        }
+
+        return (found.Where(o => o.ReadIndex1 / strands != o.ReadIndex2 / strands).ToList(), alignments);
+    }
+
+    /// <summary>
+    /// The contig or its reverse complement, whichever is the ordinally smaller string (case-insensitive), so a
+    /// {contig, reverse complement} pair is reported once.
+    /// </summary>
+    private static string SmallerStrand(string contig)
+    {
+        string rc = ReverseComplement(contig);
+        return string.Compare(rc, contig, StringComparison.OrdinalIgnoreCase) < 0 ? rc : contig;
+    }
+
+    /// <summary>
+    /// Consensus of one layout path over oriented nodes (shared by the greedy OLC layout and the string-graph
+    /// unitigs): every read on the path is placed at the cumulative offset of its predecessor (read length minus
+    /// the overlap to the successor), the contained reads of each path read are placed inside it, and the contig is
+    /// the column-wise majority vote (<see cref="ComputeConsensus(IReadOnlyList{string}, double, char)"/>) — or,
+    /// for gapped overlaps, the glued alignment consensus. Returns the contig (not yet strand-canonicalised) and
+    /// the number of reads in the layout (path reads plus contained reads).
+    /// </summary>
+    private static (string Contig, int ReadCount) SpellLayoutContig(
+        IReadOnlyList<int> path,
+        int[] overlapToSuccessor,
+        int strands,
+        List<int> nodeIndex,
+        IReadOnlyList<string> reads,
+        string[]? reverse,
+        List<string> oriented,
+        Dictionary<int, List<(int Read, bool Reversed, int Offset)>> placedByRoot,
+        Dictionary<(int, int), GappedOverlap>? alignments)
+    {
+        bool bothStrands = strands == 2;
+        var rows = new List<(int offset, string read)>();
+        var pathReads = new List<string>();
+        var pathLinks = new List<GappedOverlap>();
+        var pathContained = new List<IReadOnlyList<(int At, string Read)>>();
+        int offsetInContig = 0;
+        for (int k = 0; k < path.Count; k++)
+        {
+            int current = path[k];
+            int root = nodeIndex[current / strands];
+            bool rootReversed = bothStrands && (current & 1) == 1;
+            rows.Add((offsetInContig, rootReversed ? reverse![root] : reads[root]));
+            var containedHere = new List<(int At, string Read)>();
+            if (placedByRoot.TryGetValue(root, out var contained))
+            {
+                foreach (var (read, rev, off) in contained)
+                {
+                    int len = reads[read].Length;
+                    // Reverse-complemented root: mirror the placement inside the root.
+                    bool useReverse = rev ^ rootReversed;
+                    int at = rootReversed ? reads[root].Length - off - len : off;
+                    string text = useReverse ? reverse![read] : reads[read];
+                    rows.Add((offsetInContig + at, text));
+                    containedHere.Add((at, text));
+                }
+            }
+
+            pathReads.Add(oriented[current]);
+            pathContained.Add(containedHere);
+            if (k + 1 < path.Count)
+            {
+                int next = path[k + 1];
+                offsetInContig += oriented[current].Length - overlapToSuccessor[current];
+                if (alignments is not null) pathLinks.Add(alignments[(current, next)]);
+            }
+        }
+
+        string contig;
+        if (rows.Count == 1)
+            contig = rows[0].read; // a one-read layout: its consensus is the read itself (returned verbatim)
+        else if (alignments is not null)
+            contig = GappedLayoutConsensus(pathReads, pathLinks, pathContained);
+        else
+            // Ungapped layout: pad each read with gap symbols to its column offset and take the
+            // column-wise majority vote (Biopython dumb_consensus rule; ties -> 'N', upper-cased).
+            contig = ComputeConsensus(rows.Select(r => new string(GapDash, r.offset) + r.read).ToList());
+
+        return (contig, rows.Count);
+    }
+
+    /// <summary>
+    /// Overlap → Layout → Consensus for <see cref="AssembleOLC(IReadOnlyList{string}, AssemblyParameters?, bool)"/>:
+    /// removes contained reads, lays out the substring-free reads with the GREEDY edge-selection rule
+    /// (non-increasing overlap; out(u) = 0, in(v) = 0, no cycle) over oriented reads (one orientation, or
+    /// both with every edge consumed together with its twin), places contained reads inside their
+    /// containers, and computes each contig as the majority-vote consensus of its ungapped layout columns.
+    /// </summary>
+    private static List<(string Contig, int ReadCount)> BuildContigsFromOverlaps(
+        IReadOnlyList<string> reads,
+        AssemblyParameters param,
+        bool bothStrands,
+        bool gapped = false,
+        OverlapAlignment.Scoring? scoring = null)
+    {
+        int strands = bothStrands ? 2 : 1;
+        string[]? reverse = bothStrands ? reads.Select(ReverseComplement).ToArray() : null;
+
+        // --- Containment (Myers 2005): contained reads are removed from the overlap graph.
+        var (containedIn, nodeIndex, nodeOf) = RemoveContainedReads(reads, reverse, param);
+
+        // --- Oriented nodes: id = node * strands + orientation (0 forward, 1 reverse complement);
+        // the twin of an oriented node is id ^ 1 (bidirected graph, Myers 2005).
+        int m = nodeIndex.Count;
+        var oriented = new List<string>(m * strands);
+        foreach (int r in nodeIndex)
+        {
+            oriented.Add(reads[r]);
+            if (bothStrands) oriented.Add(reverse![r]);
+        }
+
+        // --- Overlap graph over oriented reads (shared with the string graph).
+        var (found, alignments) = FindOrientedOverlaps(oriented, strands, param, gapped, scoring);
+        var edges = found
             .OrderByDescending(o => o.OverlapLength)
             .ThenBy(o => o.ReadIndex1)
             .ThenBy(o => o.ReadIndex2)
             .ToList();
 
-        // --- Layout: GREEDY (Blum et al. 1994) with union-find cycle check.
-        var successor = new int[n];
-        var overlapToSuccessor = new int[n];
-        var hasPredecessor = new bool[n];
-        var component = new int[n];
-        for (int i = 0; i < n; i++)
-        {
-            successor[i] = -1;
-            component[i] = i;
-        }
+        // --- Layout: GREEDY (Blum et al. 1994) with a union-find cycle check on reads, so a read
+        // never occurs twice (not even as its own reverse complement) in one path.
+        int total = m * strands;
+        var successor = new int[total];
+        var overlapToSuccessor = new int[total];
+        var hasPredecessor = new bool[total];
+        var component = new int[m];
+        Array.Fill(successor, -1);
+        for (int i = 0; i < m; i++) component[i] = i;
 
         int Find(int x)
         {
@@ -557,72 +865,50 @@ public static partial class SequenceAssembler
 
         foreach (var e in edges)
         {
-            int a = e.ReadIndex1, b = e.ReadIndex2;
-            if (successor[a] != -1 || hasPredecessor[b]) continue;
-            int ra = Find(a), rb = Find(b);
-            if (ra == rb) continue; // would close a cycle
-            successor[a] = b;
-            overlapToSuccessor[a] = e.OverlapLength;
-            hasPredecessor[b] = true;
-            component[rb] = ra;
-        }
-
-        // Resolve each contained read to its root (non-contained) container and cumulative offset.
-        (int root, int offset) ResolveRoot(int j)
-        {
-            int offset = 0;
-            while (containedIn[j].HasValue)
+            int u = e.ReadIndex1, v = e.ReadIndex2;
+            if (successor[u] != -1 || hasPredecessor[v]) continue;
+            int ru = Find(u / strands), rv = Find(v / strands);
+            if (ru == rv) continue; // would close a cycle
+            if (alignments is not null && bothStrands && !alignments.ContainsKey((v ^ 1, u ^ 1))) continue; // twin must qualify too
+            successor[u] = v;
+            overlapToSuccessor[u] = e.OverlapLength;
+            hasPredecessor[v] = true;
+            if (bothStrands)
             {
-                offset += containedIn[j]!.Value.offset;
-                j = containedIn[j]!.Value.container;
+                // The twin edge rc(v) -> rc(u) is the same overlap read from the other strand.
+                successor[v ^ 1] = u ^ 1;
+                overlapToSuccessor[v ^ 1] = e.OverlapLength;
+                hasPredecessor[u ^ 1] = true;
             }
-            return (j, offset);
+
+            component[rv] = ru;
         }
 
-        var placedByRoot = new Dictionary<int, List<(int read, int offset)>>();
-        for (int j = 0; j < n; j++)
-        {
-            if (isNode[j]) continue;
-            var (root, off) = ResolveRoot(j);
-            if (!placedByRoot.TryGetValue(root, out var list))
-                placedByRoot[root] = list = new List<(int, int)>();
-            list.Add((j, off));
-        }
+        // Each contained read placed in the frame of its non-contained root.
+        var placedByRoot = PlaceContainedReads(reads, containedIn, nodeOf);
 
-        // --- Consensus: one contig per greedy path (every path starts at a node with no predecessor).
+        // --- Consensus: one contig per greedy path (every path starts at a node with no predecessor);
+        // with two strands a path and its reverse complement are the same contig, reported once.
+        var visited = new bool[m];
         var contigs = new List<(string Contig, int ReadCount)>();
-        foreach (int start in nodeIndex)
+        for (int start = 0; start < total; start++)
         {
-            if (hasPredecessor[start]) continue;
+            if (hasPredecessor[start] || visited[start / strands]) continue;
 
-            var rows = new List<(int offset, string read)>();
-            int current = start, offsetInContig = 0;
-            while (current != -1)
+            var path = new List<int>();
+            for (int cur = start; cur != -1; cur = successor[cur])
             {
-                rows.Add((offsetInContig, reads[current]));
-                if (placedByRoot.TryGetValue(current, out var contained))
-                {
-                    foreach (var (read, off) in contained)
-                        rows.Add((offsetInContig + off, reads[read]));
-                }
-
-                int next = successor[current];
-                if (next != -1)
-                    offsetInContig += reads[current].Length - overlapToSuccessor[current];
-                current = next;
+                visited[cur / strands] = true;
+                path.Add(cur);
             }
 
-            if (rows.Count == 1)
-            {
-                // A one-read layout: its consensus is the read itself (returned verbatim).
-                contigs.Add((rows[0].read, 1));
-                continue;
-            }
+            var (contig, readCount) = SpellLayoutContig(
+                path, overlapToSuccessor, strands, nodeIndex, reads, reverse, oriented, placedByRoot, alignments);
 
-            // Ungapped layout: pad each read with gap symbols to its column offset and take the
-            // column-wise majority vote (Biopython dumb_consensus rule; ties -> 'N', upper-cased).
-            var aligned = rows.Select(r => new string(GapDash, r.offset) + r.read).ToList();
-            contigs.Add((ComputeConsensus(aligned), rows.Count));
+            if (bothStrands)
+                contig = SmallerStrand(contig);
+
+            contigs.Add((contig, readCount));
         }
 
         return contigs;
@@ -1050,7 +1336,7 @@ public static partial class SequenceAssembler
     /// w = 5, then 10, then 20 break ties, and a remaining tie keeps contig1. This favours the
     /// interior of a read over its end, where sequencing errors accumulate. Outside the overlap the
     /// two layouts coincide. The overlap is taken as given (ungapped); EMBOSS first finds it with
-    /// a global alignment, which here is <see cref="FindOverlap"/>'s job.
+    /// a global alignment, which here is <see cref="FindOverlap"/>'s job (or, with gaps, <see cref="MergeSequences"/>, which finds the overlap by alignment itself).
     /// </remarks>
     /// <param name="contig1">The left contig; its suffix overlaps the prefix of <paramref name="contig2"/>.</param>
     /// <param name="contig2">The right contig; its length-<paramref name="overlapLength"/> prefix is the shared region.</param>
@@ -1074,22 +1360,9 @@ public static partial class SequenceAssembler
         if (!resolveOverlapConflicts)
             return string.Concat(contig1, contig2.AsSpan(overlapLength));
 
+        // The ungapped suffix/prefix alignment, resolved by the shared EMBOSS merger_Merge column walk.
         int start1 = contig1.Length - overlapLength;
-        var merged = new StringBuilder(contig1.Length + contig2.Length - overlapLength);
-        merged.Append(contig1, 0, start1);
-        for (int i = 0; i < overlapLength; i++)
-        {
-            char p = contig1[start1 + i];
-            char q = contig2[i];
-            if (SequenceCase.ToUpperAscii(p) == 'N') merged.Append(q);
-            else if (SequenceCase.ToUpperAscii(q) == 'N') merged.Append(p);
-            else if (SequenceCase.ToUpperAscii(p) != SequenceCase.ToUpperAscii(q))
-                merged.Append(MergerFirstHasBestQuality(contig1, contig2, start1 + i, i) ? p : q);
-            else merged.Append(p);
-        }
-
-        merged.Append(contig2, overlapLength, contig2.Length - overlapLength);
-        return merged.ToString();
+        return MergeAlignedColumns(contig1, contig2, contig1.Substring(start1), contig2.Substring(0, overlapLength), start1, 0);
     }
 
     /// <summary>EMBOSS merger_bestquality: windows 5, 10, 20; ties keep the first sequence.</summary>
@@ -1141,6 +1414,12 @@ public static partial class SequenceAssembler
     /// </summary>
     public const int DefaultUnknownGapLength = 100;
 
+    /// <summary>ABySS <c>MergeContigs</c> <c>minOverlap</c> (matches needed in a gapped overlap alignment).</summary>
+    public const int DefaultMinAlignedOverlap = 20;
+
+    /// <summary>ABySS <c>MergeContigs</c> <c>minIdentity</c> (matches / alignment columns).</summary>
+    public const double DefaultMinAlignedIdentity = 0.9;
+
     /// <summary>
     /// A scaffolding link (a mate-edge of the contig-mate-pair graph, Huson, Reinert &amp; Myers 2002):
     /// in the scaffold, <see cref="Contig1"/> read in its own orientation (reverse complement when
@@ -1156,13 +1435,461 @@ public static partial class SequenceAssembler
     /// <param name="Contig1Reversed">The left contig is placed reverse-complemented (<c>-</c>).</param>
     /// <param name="Contig2Reversed">The right contig is placed reverse-complemented (<c>-</c>).</param>
     /// <param name="Weight">Link support (number of mate pairs bundled into this edge, Huson et al. 2002 §2.2); at least 1.</param>
+    /// <param name="StdDev">Standard deviation σ(e) of the distance estimate (Huson et al. 2002 §2.2: <c>1/√q</c> of a bundle;
+    /// see <see cref="MateEdge.StdDev"/>). 0 (default) = unknown: the link is then used for end-to-end joins only (Algorithm 5.1
+    /// without interleaving) and takes no part in the happy/unhappy test or in transitive reduction as a σ-carrying edge. A
+    /// positive σ makes the link eligible to guide an interleaving merge (Algorithm 5.2) and counts it in the happy (|Δ| ≤ 3σ)
+    /// / unhappy bookkeeping. Must be finite and ≥ 0.</param>
     public readonly record struct ScaffoldLink(
         int Contig1,
         int Contig2,
         int GapSize,
         bool Contig1Reversed = false,
         bool Contig2Reversed = false,
-        int Weight = 1);
+        int Weight = 1,
+        double StdDev = 0);
+
+    #region SSPACE read-pair links (Boetzer et al. 2011)
+
+    /// <summary>
+    /// Orientation of the two mates of a library as written in the SSPACE-Basic library file (first character = mate 1,
+    /// second = mate 2): <c>FR</c> = forward/reverse (paired-end, mates face each other), <c>RF</c> = reverse/forward
+    /// (mate-pair), <c>FF</c> and <c>RR</c> (same strand). A character <c>R</c> for mate 1 and <c>F</c> for mate 2 turn the
+    /// mapped strand of that mate around exactly as <c>pairContigs</c> does (<c>PairingAndScaffolding.pl</c>).
+    /// </summary>
+    public enum LibraryOrientation { FR, RF, FF, RR }
+
+    /// <summary>
+    /// Both mates of a read pair aligned to contigs (a Bowtie line pair). <see cref="Start1"/>/<see cref="Start2"/> are the
+    /// 0-based leftmost aligned bases on the contig's forward strand, <see cref="Reverse1"/>/<see cref="Reverse2"/> tell
+    /// that the read aligned to the reverse strand.
+    /// </summary>
+    /// <param name="Contig1">Index of the contig of mate 1.</param>
+    /// <param name="Start1">0-based leftmost position of mate 1 on that contig.</param>
+    /// <param name="Length1">Length of mate 1 (≥ 1).</param>
+    /// <param name="Reverse1">Mate 1 aligned to the reverse strand.</param>
+    /// <param name="Contig2">Index of the contig of mate 2.</param>
+    /// <param name="Start2">0-based leftmost position of mate 2.</param>
+    /// <param name="Length2">Length of mate 2 (≥ 1).</param>
+    /// <param name="Reverse2">Mate 2 aligned to the reverse strand.</param>
+    /// <param name="Read1">Optional bases of mate 1 as aligned to the contig's forward strand; with <paramref name="Read2"/>
+    /// it enables SSPACE's duplicate-pair filter (a pair whose <c>seq1:seq2</c> or reverse-complemented <c>seq1:seq2</c> was seen
+    /// before is not counted again).</param>
+    /// <param name="Read2">Optional bases of mate 2 (same convention).</param>
+    public readonly record struct ReadPairPlacement(
+        int Contig1, int Start1, int Length1, bool Reverse1,
+        int Contig2, int Start2, int Length2, bool Reverse2,
+        string? Read1 = null, string? Read2 = null);
+
+    private sealed class SspaceCell
+    {
+        public int Links;
+        public double Gaps;
+        public int MinReadLength = int.MaxValue;
+    }
+
+    /// <summary>
+    /// SSPACE-Basic scaffolding links from aligned read pairs (Boetzer, Henkel, Jansen, Butler &amp; Pirovano 2011,
+    /// Bioinformatics 27:578; transcription of <c>pairContigs</c>, <c>determineRepeats</c>, <c>establishLink</c>,
+    /// <c>estimateLinksPerGap</c>, <c>buildScaffolds</c> and <c>computeLayout</c> of SSPACE_Basic_v2.0).
+    /// <para><b>Pair counting.</b> A pair whose mates lie on different contigs is placed on the contig ends by the orientation
+    /// logic of <c>pairContigs</c> (after the library orientation swaps): the distance of the two contigs is
+    /// <c>d = insert − ((len(A) − start(A)) + start(B))</c> with start = the outer end of the read and the second contig
+    /// reverse-complemented when both reads point the same way; a pair is kept only when <c>d ≥ −insertSizeError·insert</c>
+    /// (SSPACE's <c>min_allowed</c>). The link is counted for the end pair and for its mirror (the same adjacency read from the
+    /// other strand). Pairs inside one contig, and pairs touching a contig shorter than <paramref name="minContigLength"/> (<c>-z</c>),
+    /// are not used.</para>
+    /// <para><b>Repeat/branch filter</b> (<c>determineRepeats</c>). Contigs are visited longest first, each end (reverse then forward).
+    /// The partners with ≥ <paramref name="minLinks"/> (<c>-k</c>) links, at most one orientation per partner contig and at most the two
+    /// best, are compared: when both are linked to each other (≥ k links) the two adjacencies are fixed (<c>establishLink</c>); otherwise
+    /// the end is a repeat and all its links are removed when the link ratio (second-best/best links, rounded to two decimals) or the
+    /// ratio of links per available space (<c>estimateLinksPerGap</c>) is ≥ <paramref name="maxLinkRatio"/> (<c>-a</c>) or the two ratios
+    /// disagree on the best partner; if not, only the best partner's link is kept. Removals are applied in both directions of each pair.</para>
+    /// <para><b>Layout</b> (<c>computeLayout</c>). Seeds are taken longest first; the chain is extended to the right from the forward end and
+    /// to the left from the reverse end through partners with ≥ k links that are not yet used (a used partner at the head of the list
+    /// stops the extension), choosing between two candidates by the link ratio (≤ a keeps the best), or taking both when they are
+    /// linked to each other. The mean gap of a chain link is the mean of the pair distances, truncated towards zero as in the
+    /// script; the returned links are the consecutive contigs of every chain, in seed order, and reproduce those chains exactly when
+    /// passed to <see cref="Scaffold(IReadOnlyList{string}, IReadOnlyList{ScaffoldLink}, char, int, bool)"/> (chains are disjoint paths).</para>
+    /// <para>Where the script's result depends on Perl hash order (equal link counts, equal mean gaps, equal contig lengths) the lower
+    /// contig index, forward end first, is taken. Perl's rvalue auto-vivification of empty partner entries is not modelled. A zero
+    /// <c>space</c> in <c>estimateLinksPerGap</c> (a division by zero that stops the script) is taken as 1.</para>
+    /// </summary>
+    /// <param name="contigLengths">Lengths of the contigs.</param>
+    /// <param name="placements">The aligned pairs.</param>
+    /// <param name="insertMean">Library insert size (SSPACE's <c>insert_size</c>) &gt; 0.</param>
+    /// <param name="insertSd">Standard deviation of the insert size; ≥ 0, &gt; 0 when it is needed (<paramref name="reportStdDev"/>,
+    /// <paramref name="maximumLikelihoodGaps"/>, or no <paramref name="insertSizeError"/> is given).</param>
+    /// <param name="minLinks">SSPACE <c>-k</c>, minimum number of links (default 5, ≥ 1).</param>
+    /// <param name="maxLinkRatio">SSPACE <c>-a</c>, maximum link ratio in [0, 1] (default 0.7).</param>
+    /// <param name="orientation">Library orientation (default FR).</param>
+    /// <param name="minContigLength">SSPACE <c>-z</c>: contigs shorter than this are not scaffolded (default 0).</param>
+    /// <param name="insertSizeError">SSPACE's "insert size error" fraction (the library file's <c>insert_stdev</c> column): a pair is
+    /// rejected when its distance is below −error·insert. Default: <paramref name="insertSd"/>/<paramref name="insertMean"/>.</param>
+    /// <param name="maximumLikelihoodGaps">Use the GapEst maximum-likelihood estimate (<see cref="EstimateGapSize"/>, rounded) as
+    /// <see cref="ScaffoldLink.GapSize"/> instead of SSPACE's truncated mean distance. Default false.</param>
+    /// <param name="reportStdDev">Fill <see cref="ScaffoldLink.StdDev"/> with σ/√links (Huson et al. 2002 §2.2 for equal σ). Default
+    /// false (StdDev 0: end-to-end joins only, as SSPACE itself uses no σ).</param>
+    /// <returns>The links of the chains: <see cref="ScaffoldLink.Weight"/> = number of read pairs.</returns>
+    /// <exception cref="ArgumentNullException">A list is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A parameter or placement is out of range.</exception>
+    public static IReadOnlyList<ScaffoldLink> BuildScaffoldLinks(
+        IReadOnlyList<int> contigLengths, IEnumerable<ReadPairPlacement> placements,
+        double insertMean, double insertSd, int minLinks = 5, double maxLinkRatio = 0.7,
+        LibraryOrientation orientation = LibraryOrientation.FR, int minContigLength = 0,
+        double? insertSizeError = null, bool maximumLikelihoodGaps = false, bool reportStdDev = false)
+    {
+        ArgumentNullException.ThrowIfNull(contigLengths);
+        ArgumentNullException.ThrowIfNull(placements);
+        if (!(insertMean > 0) || !double.IsFinite(insertMean))
+            throw new ArgumentOutOfRangeException(nameof(insertMean), insertMean, "Insert size must be positive.");
+        if (!(insertSd >= 0) || !double.IsFinite(insertSd))
+            throw new ArgumentOutOfRangeException(nameof(insertSd), insertSd, "Insert size standard deviation must be finite and non-negative.");
+        if ((reportStdDev || maximumLikelihoodGaps || insertSizeError is null) && !(insertSd > 0))
+            throw new ArgumentOutOfRangeException(nameof(insertSd), insertSd, "Insert size standard deviation must be positive here.");
+        ArgumentOutOfRangeException.ThrowIfLessThan(minLinks, 1);
+        if (!(maxLinkRatio >= 0 && maxLinkRatio <= 1))
+            throw new ArgumentOutOfRangeException(nameof(maxLinkRatio), maxLinkRatio, "Link ratio must be in [0, 1].");
+        ArgumentOutOfRangeException.ThrowIfLessThan(minContigLength, 0);
+        if (!Enum.IsDefined(orientation))
+            throw new ArgumentOutOfRangeException(nameof(orientation), orientation, "Unknown library orientation.");
+        double error = insertSizeError ?? insertSd / insertMean;
+        if (!(error >= 0) || !double.IsFinite(error))
+            throw new ArgumentOutOfRangeException(nameof(insertSizeError), error, "Insert size error must be finite and non-negative.");
+
+        int n = contigLengths.Count;
+        for (int i = 0; i < n; i++)
+            ArgumentOutOfRangeException.ThrowIfLessThan(contigLengths[i], 1);
+
+        // ---- pair counting (pairContigs). Node id = 2*contig (f) or 2*contig + 1 (r); mirror = id ^ 1.
+        var pair = new SortedDictionary<int, SspaceCell>?[2 * n];
+        double minAllowed = -error * insertMean;
+        bool swapA = orientation is LibraryOrientation.RF or LibraryOrientation.RR;
+        bool swapB = orientation is LibraryOrientation.RF or LibraryOrientation.FF;
+        var seenPairs = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var p in placements)
+        {
+            CheckPlacement(p.Contig1, p.Start1, p.Length1, contigLengths, nameof(placements));
+            CheckPlacement(p.Contig2, p.Start2, p.Length2, contigLengths, nameof(placements));
+            if (p.Contig1 == p.Contig2 || contigLengths[p.Contig1] < minContigLength || contigLengths[p.Contig2] < minContigLength)
+                continue;
+
+            if (p.Read1 is not null && p.Read2 is not null)
+            {
+                string combined = p.Read1 + ":" + p.Read2;
+                if (seenPairs.Contains(combined) || seenPairs.Contains(SspaceReverseComplement(combined)))
+                    continue;
+                seenPairs.Add(combined);
+            }
+
+            // StoreResults: start/end of a read in the contig; '-' reads have start > end.
+            int aStart = p.Reverse1 ? p.Start1 + p.Length1 : p.Start1, aEnd = p.Reverse1 ? p.Start1 : p.Start1 + p.Length1;
+            int bStart = p.Reverse2 ? p.Start2 + p.Length2 : p.Start2, bEnd = p.Reverse2 ? p.Start2 : p.Start2 + p.Length2;
+            if (swapA) (aStart, aEnd) = (aEnd, aStart);
+            if (swapB) (bStart, bEnd) = (bEnd, bStart);
+
+            int la = contigLengths[p.Contig1], lb = contigLengths[p.Contig2];
+            int fa = 2 * p.Contig1, fb = 2 * p.Contig2, rb = fb + 1;
+            int from, to;
+            double d;
+            if (aStart < aEnd)
+            {
+                if (bEnd < bStart) { d = insertMean - ((la - aStart) + bStart); from = fa; to = fb; }
+                else { d = insertMean - ((la - aStart) + (lb - bStart)); from = fa; to = rb; }
+            }
+            else
+            {
+                if (bEnd > bStart) { d = insertMean - ((lb - bStart) + aStart); from = fb; to = fa; }
+                else { d = insertMean - (bStart + aStart); from = rb; to = fa; }
+            }
+
+            if (d < minAllowed)
+                continue;
+            int readLength = Math.Min(p.Length1, p.Length2);
+            AddLink(pair, from, to, d, readLength);
+            AddLink(pair, to ^ 1, from ^ 1, d, readLength);
+        }
+
+        // contig order of the script: longest first (ties: lower index), contigs below -z removed.
+        var order = Enumerable.Range(0, n).Where(i => contigLengths[i] >= minContigLength)
+            .OrderByDescending(i => contigLengths[i]).ThenBy(i => i).ToList();
+
+        // ---- determineRepeats
+        var remove = new SortedSet<(int, int)>();
+        foreach (int tig in order)
+        {
+            for (int end = 0; end < 2; end++)
+            {
+                int dtig = 2 * tig + (end == 0 ? 1 : 0); // "r" first, then "f"
+                var list = pair[dtig];
+                var picked = new List<(int Node, int Links, double Gaps)>();
+                var seenIt = new HashSet<int>();
+                if (list is not null)
+                    foreach (var (match, cell) in DescendingByLinks(list))
+                    {
+                        if (cell.Links >= minLinks && picked.Count < 2 && !seenIt.Contains(match >> 1))
+                        {
+                            seenIt.Add(match >> 1);
+                            picked.Add((match, cell.Links, cell.Gaps));
+                        }
+                    }
+
+                if (picked.Count < 2)
+                    continue;
+
+                var byGap = picked.OrderBy(m => m.Gaps / m.Links).ThenBy(m => m.Node).ToList();
+                int am0 = byGap[0].Node, am1 = byGap[1].Node;
+                if (LinksOf(pair, am0, am1) >= minLinks)
+                {
+                    EstablishLink(pair, dtig, am0);
+                    EstablishLink(pair, am0, am1);
+                    continue;
+                }
+
+                var byLinks = picked.OrderByDescending(m => m.Links).ThenBy(m => m.Node).ToList();
+                double ratio1 = SspaceRound2((double)byLinks[1].Links / byLinks[0].Links);
+                int first = byLinks[0].Node;
+                double perSpace1 = LinksPerSpace(byLinks[0], insertMean, contigLengths);
+                double perSpace2 = LinksPerSpace(byLinks[1], insertMean, contigLengths);
+                int second;
+                double ratio2;
+                if (perSpace1 > perSpace2) { second = byLinks[0].Node; ratio2 = perSpace2 / perSpace1; }
+                else { second = byLinks[1].Node; ratio2 = perSpace1 / perSpace2; }
+
+                bool repeat = ratio2 >= maxLinkRatio || ratio1 >= maxLinkRatio || first != second;
+                foreach (var (partner, _) in list!)
+                {
+                    if (repeat || partner != first)
+                    {
+                        remove.Add((dtig, partner));
+                        remove.Add((dtig ^ 1, partner ^ 1));
+                    }
+                }
+            }
+        }
+
+        foreach (var (a, b) in remove)
+        {
+            pair[a]?.Remove(b);
+            pair[b]?.Remove(a);
+        }
+
+        // ---- buildScaffolds / computeLayout
+        var seen = new bool[n];
+        var result = new List<ScaffoldLink>();
+        foreach (int seed in order)
+        {
+            if (seen[seed])
+                continue;
+            var right = ComputeLayout(pair, 2 * seed, seen, minLinks, maxLinkRatio);
+            var left = ComputeLayout(pair, 2 * seed + 1, seen, minLinks, maxLinkRatio);
+            pair[2 * seed] = null;
+            pair[2 * seed + 1] = null;
+            seen[seed] = true;
+
+            // forward reading: flipped left entries (farthest first), seed, right entries
+            var nodes = new List<int>();
+            var cells = new List<(int Links, double Gaps, int ReadLength)>(); // link into node i from node i-1
+            for (int i = left.Count - 1; i >= 0; i--)
+            {
+                nodes.Add(left[i].Node ^ 1);
+                cells.Add(i == left.Count - 1 ? default : (left[i + 1].Links, left[i + 1].Gaps, left[i + 1].ReadLength));
+            }
+            nodes.Add(2 * seed);
+            cells.Add(left.Count == 0 ? default : (left[0].Links, left[0].Gaps, left[0].ReadLength));
+            foreach (var r in right)
+            {
+                nodes.Add(r.Node);
+                cells.Add((r.Links, r.Gaps, r.ReadLength));
+            }
+
+            for (int i = 1; i < nodes.Count; i++)
+            {
+                var (links, gaps, readLength) = cells[i];
+                int c1 = nodes[i - 1] >> 1, c2 = nodes[i] >> 1;
+                double mean = gaps / links;
+                int gap;
+                if (maximumLikelihoodGaps)
+                {
+                    var est = EstimateGapSize(insertMean, insertSd, readLength, contigLengths[c1], contigLengths[c2], new[] { insertMean - mean });
+                    gap = (int)Math.Round(est.Gap, MidpointRounding.AwayFromZero);
+                }
+                else
+                {
+                    gap = (int)mean;
+                }
+
+                result.Add(new ScaffoldLink(c1, c2, gap, (nodes[i - 1] & 1) == 1, (nodes[i] & 1) == 1, links,
+                    reportStdDev ? insertSd / Math.Sqrt(links) : 0));
+            }
+        }
+
+        return result;
+    }
+
+    private static void CheckPlacement(int contig, int start, int length, IReadOnlyList<int> contigLengths, string param)
+    {
+        if ((uint)contig >= (uint)contigLengths.Count)
+            throw new ArgumentOutOfRangeException(param, contig, "Placement contig index out of range.");
+        if (length < 1 || start < 0 || (long)start + length > contigLengths[contig])
+            throw new ArgumentOutOfRangeException(param, $"Placement [{start}, {start}+{length}) is not inside contig {contig} of length {contigLengths[contig]}.");
+    }
+
+    private static void AddLink(SortedDictionary<int, SspaceCell>?[] pair, int from, int to, double d, int readLength)
+    {
+        var list = pair[from] ??= new SortedDictionary<int, SspaceCell>();
+        if (!list.TryGetValue(to, out var cell))
+            list[to] = cell = new SspaceCell();
+        cell.Links++;
+        cell.Gaps += d;
+        cell.MinReadLength = Math.Min(cell.MinReadLength, readLength);
+    }
+
+    private static int LinksOf(SortedDictionary<int, SspaceCell>?[] pair, int from, int to)
+        => pair[from] is { } list && list.TryGetValue(to, out var cell) ? cell.Links : 0;
+
+    /// <summary>Partners by links descending, ties by node id (the script's Perl hash order is undefined).</summary>
+    private static List<KeyValuePair<int, SspaceCell>> DescendingByLinks(SortedDictionary<int, SspaceCell> list)
+        => list.OrderByDescending(kv => kv.Value.Links).ToList();
+
+    /// <summary>estimateLinksPerGap: links per available space of the partner contig.</summary>
+    private static double LinksPerSpace((int Node, int Links, double Gaps) m, double insertMean, IReadOnlyList<int> contigLengths)
+    {
+        double mean = m.Gaps / m.Links;
+        int gap = (int)mean;
+        if (mean < 0)
+            gap = 0;
+        int length = contigLengths[m.Node >> 1];
+        int space = length + gap >= insertMean ? (int)(insertMean - gap) : length;
+        return (double)m.Links / Math.Max(space, 1);
+    }
+
+    /// <summary>establishLink: keep only the adjacency tig1 → tig2 (and its strand variants) for the two ends.</summary>
+    private static void EstablishLink(SortedDictionary<int, SspaceCell>?[] pair, int tig1, int tig2)
+    {
+        int revTig1 = tig1 ^ 1, revTig2 = tig2 ^ 1;
+        if (pair[tig1] is { } list)
+            foreach (int rep in list.Keys.ToList())
+                if (rep != tig2 && rep != revTig2)
+                {
+                    list.Remove(rep);
+                    pair[rep ^ 1]?.Remove(revTig1);
+                }
+
+        if (pair[revTig2] is { } list2)
+            foreach (int rep2 in list2.Keys.ToList())
+                if (rep2 != tig1 && rep2 != revTig1)
+                {
+                    list2.Remove(rep2);
+                    pair[rep2 ^ 1]?.Remove(tig2);
+                }
+    }
+
+    /// <summary>computeLayout: the chain entries (node, links, summed distance) found from <paramref name="start"/>.</summary>
+    private static List<(int Node, int Links, double Gaps, int ReadLength)> ComputeLayout(
+        SortedDictionary<int, SspaceCell>?[] pair, int start, bool[] seen, int minLinks, double maxLinkRatio)
+    {
+        var chain = new List<(int, int, double, int)>();
+        int tig = start, origNum = start >> 1;
+        while (true)
+        {
+            int tnum = tig >> 1;
+            if (seen[tnum])
+                break;
+            if (2 * tnum != start)
+                seen[tnum] = true;
+
+            var matches = new List<(int Node, int Links, double Gaps)>();
+            if (pair[tig] is { } list)
+                foreach (var (match, cell) in DescendingByLinks(list))
+                {
+                    if (cell.Links >= minLinks && !seen[match >> 1] && (match >> 1) != origNum && matches.Count < 2)
+                        matches.Add((match, cell.Links, cell.Gaps));
+                    else
+                        break;
+                }
+
+            int count = matches.Count;
+            bool foundLinks = false;
+            if (count > 1)
+            {
+                var byGap = matches.OrderBy(m => m.Gaps / m.Links).ThenBy(m => m.Node).ToList();
+                foundLinks = LinksOf(pair, byGap[0].Node, byGap[1].Node) < minLinks;
+                if (!foundLinks && seen[byGap[^1].Node >> 1])
+                    count = 0;
+            }
+
+            if (foundLinks && count > 1)
+            {
+                var byLinks = matches.OrderByDescending(m => m.Links).ThenBy(m => m.Node).ToList();
+                double ratio = SspaceRound2((double)byLinks[1].Links / byLinks[0].Links);
+                if (ratio <= maxLinkRatio)
+                {
+                    matches = new List<(int, int, double)> { byLinks[0] };
+                    foundLinks = false;
+                    count = 1;
+                }
+            }
+
+            if (foundLinks || count == 0)
+                break;
+
+            int nummatch = 0;
+            foreach (var m in matches.OrderBy(m => m.Gaps / m.Links).ThenBy(m => m.Node).ToList())
+            {
+                if (tig == m.Node)
+                    continue;
+                nummatch++;
+                var cell = pair[tig]![m.Node];
+                if (nummatch < count)
+                    seen[m.Node >> 1] = true;
+                chain.Add((m.Node, cell.Links, cell.Gaps, cell.MinReadLength));
+                tig = m.Node;
+            }
+        }
+
+        return chain;
+    }
+
+    /// <summary>Perl <c>sprintf("%.2f", x)</c> parsed back to a number (exact binary expansion, ties to even).</summary>
+    private static double SspaceRound2(double x)
+    {
+        long bits = BitConverter.DoubleToInt64Bits(x);
+        int exp = (int)((bits >> 52) & 0x7FF);
+        long man = bits & 0xFFFFFFFFFFFFFL;
+        if (exp == 0) exp = 1; else man |= 1L << 52;
+        exp -= 1075; // x = man * 2^exp
+        var num = new System.Numerics.BigInteger(man) * 100;
+        System.Numerics.BigInteger q;
+        if (exp >= 0)
+            q = num << exp;
+        else
+        {
+            int s = -exp;
+            q = num >> s;
+            var rem = num - (q << s);
+            int cmp = rem.CompareTo(System.Numerics.BigInteger.One << (s - 1));
+            if (cmp > 0 || (cmp == 0 && !q.IsEven))
+                q += 1;
+        }
+
+        return (double)q / 100.0;
+    }
+
+    /// <summary>The script's <c>reverseComplement</c>: reverse and <c>tr/ATGC/TACG/</c> (other characters unchanged).</summary>
+    private static string SspaceReverseComplement(string s)
+    {
+        var chars = new char[s.Length];
+        for (int i = 0; i < s.Length; i++)
+        {
+            chars[s.Length - 1 - i] = s[i] switch { 'A' => 'T', 'T' => 'A', 'G' => 'C', 'C' => 'G', var c => c };
+        }
+
+        return new string(chars);
+    }
+
+    #endregion
 
     #region Scaffold gap-size estimation
 
@@ -1383,7 +2110,10 @@ public static partial class SequenceAssembler
         IReadOnlyList<string> contigs,
         IReadOnlyList<(int contig1, int contig2, int gapSize)> links,
         char gapCharacter = 'N',
-        int unknownGapLength = DefaultUnknownGapLength)
+        int unknownGapLength = DefaultUnknownGapLength,
+        bool alignOverlaps = true,
+        int minAlignedOverlap = DefaultMinAlignedOverlap,
+        double minAlignedIdentity = DefaultMinAlignedIdentity)
     {
         ArgumentNullException.ThrowIfNull(contigs);
         ArgumentNullException.ThrowIfNull(links);
@@ -1391,7 +2121,7 @@ public static partial class SequenceAssembler
         var oriented = new ScaffoldLink[links.Count];
         for (int i = 0; i < links.Count; i++)
             oriented[i] = new ScaffoldLink(links[i].contig1, links[i].contig2, links[i].gapSize);
-        return Scaffold(contigs, oriented, gapCharacter, unknownGapLength);
+        return Scaffold(contigs, oriented, gapCharacter, unknownGapLength, false, alignOverlaps, minAlignedOverlap, minAlignedIdentity);
     }
 
     /// <summary>
@@ -1409,9 +2139,18 @@ public static partial class SequenceAssembler
     /// (every node is adjacent to at most two selected edges: its contig edge and one link) and the
     /// two contigs lie on different selected paths (a link inside one path would close a cycle).
     /// Rejected links are the conflicts: a second successor/predecessor at an end (branching), or a
-    /// cycle-closing link. Huson et al. would additionally try to interleave ("zipper") two paths
-    /// when the link hits a path interior, which needs per-link standard deviations to judge
-    /// happiness; links here carry none, so such a link is not used.</para>
+    /// cycle-closing link.</para>
+    /// <para><b>Interleaving (Algorithm 5.2) and the happy/unhappy test.</b> A link with
+    /// <see cref="ScaffoldLink.StdDev"/> &gt; 0 is not restricted to free ends: when it joins two different paths
+    /// the paths are merged guided by it — P1 is placed in P2's coordinates so the link's distance holds exactly and
+    /// the contigs of both paths are interleaved ("zippered") by position. The merge fails if the guide implies a
+    /// longer overlap than either contig, if contigs of different paths would overlap other than as one adjacent
+    /// overlap whose bases agree (the "no alignment of sufficient quality" failure), or if a path's order would
+    /// change. As in Algorithm 5.1 it is then kept only if the weight of newly happy σ-links (right relative
+    /// orientation and |distance − estimate| ≤ 3σ) is at least the weight of newly unhappy ones; the gaps of the
+    /// merged path are the distances between consecutive contigs (the inferred edges). A link with σ = 0 keeps the
+    /// end-to-end behaviour (no interleaving, no happy test). <paramref name="transitiveReduction"/> first applies
+    /// <see cref="TransitiveReduceLinks"/>.</para>
     /// <para><b>Orientation.</b> Each selected path is spelled from one terminal contig, every contig in
     /// the orientation the links imply (reverse complement via the canonical Core helper). Of the two
     /// readings (a path and its reverse complement) the one with more contigs forward is reported
@@ -1423,11 +2162,14 @@ public static partial class SequenceAssembler
     /// (since the previous gap) and the first <c>−d</c> bases of the next contig agree — equal
     /// ignoring case, or one of them <c>N</c> — the overlap is collapsed with
     /// <see cref="MergeContigs(string, string, int, bool)"/> (an <c>N</c> takes the other base).
-    /// Otherwise (no such overlap, overlap longer than a contig, or a zero estimate) the gap is of
+    /// Otherwise, with <paramref name="alignOverlaps"/> (default), ABySS falls back to a gapped overlap alignment
+    /// of the two −d-base windows (<see cref="OverlapAlignment"/> suffix/prefix, match 5 / mismatch −4 / gap −12/−4): if
+    /// <c>matches ≥ minAlignedOverlap</c> and <c>matches/columns ≥ minAlignedIdentity</c> the tail is cut at the alignment start and
+    /// replaced by the column consensus (mismatch = IUPAC union, gap column lower case), then the rest of the next contig follows.
+    /// Failing that (no such overlap, overlap longer than a contig, or a zero estimate) the gap is of
     /// unknown size and <paramref name="unknownGapLength"/> gap characters are emitted (default
     /// <see cref="DefaultUnknownGapLength"/> = 100, NCBI AGP v2.1; ABySS and SSPACE emit a single
-    /// <c>n</c>, i.e. <c>unknownGapLength: 1</c>). ABySS falls back to a gapped overlap alignment and IUPAC-subset consensus before
-    /// giving up; those are not attempted here.</para>
+    /// <c>n</c>, i.e. <c>unknownGapLength: 1</c>).</para>
     /// <para><b>Output.</b> Every contig is placed in exactly one scaffold; contigs without a selected
     /// link are singleton scaffolds. Scaffolds are listed by their lowest contig index.</para>
     /// </remarks>
@@ -1435,19 +2177,28 @@ public static partial class SequenceAssembler
     /// <param name="links">Oriented, weighted links; each index must lie in [0, contigs.Count) and the two contigs must differ.</param>
     /// <param name="gapCharacter">The character used to fill gaps between contigs (default <c>'N'</c>).</param>
     /// <param name="unknownGapLength">Number of gap characters emitted for a gap of unknown size (zero or negative estimate, or a negative estimate whose overlap is not found); default 100 (AGP v2.1), ≥ 1.</param>
+    /// <param name="transitiveReduction">Apply Huson et al. §2.3 transitive reduction to the links before merging (default false).</param>
+    /// <param name="alignOverlaps">Try the ABySS gapped overlap alignment for a negative gap whose overlap does not agree exactly (default true).</param>
+    /// <param name="minAlignedOverlap">Minimum matching columns of that alignment (ABySS <c>minOverlap</c>, default 20).</param>
+    /// <param name="minAlignedIdentity">Minimum matches/columns of that alignment (ABySS <c>minIdentity</c>, default 0.9).</param>
     /// <returns>The scaffolds, one string per scaffold, ordered by their lowest contig index.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="contigs"/> or <paramref name="links"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">A link has <see cref="ScaffoldLink.Weight"/> &lt; 1 or a contig index outside [0, contigs.Count), or <paramref name="unknownGapLength"/> &lt; 1.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A link has <see cref="ScaffoldLink.StdDev"/> negative or not finite, <see cref="ScaffoldLink.Weight"/> &lt; 1 or a contig index outside [0, contigs.Count), or <paramref name="unknownGapLength"/> &lt; 1.</exception>
     /// <exception cref="ArgumentException">A contig is null, or a link joins a contig to itself.</exception>
     public static IReadOnlyList<string> Scaffold(
         IReadOnlyList<string> contigs,
         IReadOnlyList<ScaffoldLink> links,
         char gapCharacter = 'N',
-        int unknownGapLength = DefaultUnknownGapLength)
+        int unknownGapLength = DefaultUnknownGapLength,
+        bool transitiveReduction = false,
+        bool alignOverlaps = true,
+        int minAlignedOverlap = DefaultMinAlignedOverlap,
+        double minAlignedIdentity = DefaultMinAlignedIdentity)
     {
         ArgumentNullException.ThrowIfNull(contigs);
         ArgumentNullException.ThrowIfNull(links);
         ArgumentOutOfRangeException.ThrowIfLessThan(unknownGapLength, 1);
+        ValidateOverlapThresholds(minAlignedOverlap, minAlignedIdentity);
         RequireNoNullReads(contigs, nameof(contigs));
         for (int i = 0; i < links.Count; i++)
         {
@@ -1463,10 +2214,17 @@ public static partial class SequenceAssembler
             if (links[i].Weight < 1)
                 throw new ArgumentOutOfRangeException(nameof(links), links[i].Weight,
                     $"Link {i} has weight {links[i].Weight}; a link is supported by at least one mate pair.");
+            if (!(links[i].StdDev >= 0) || double.IsInfinity(links[i].StdDev))
+                throw new ArgumentOutOfRangeException(nameof(links), links[i].StdDev,
+                    $"Link {i} has standard deviation {links[i].StdDev}; it must be finite and ≥ 0.");
         }
 
         int n = contigs.Count;
         if (n == 0) return Array.Empty<string>();
+
+        if (transitiveReduction)
+            links = TransitiveReduceLinks(contigs.Select(c => c.Length).ToArray(), links);
+        var sigmaLinks = links.Where(l => l.StdDev > 0).ToArray();
 
         // End node e = 2·contig + (0 = 5′/left, 1 = 3′/right). partner[e] = joined end node or −1.
         var partner = new int[2 * n];
@@ -1490,8 +2248,16 @@ public static partial class SequenceAssembler
             var link = links[li];
             int exit = 2 * link.Contig1 + (link.Contig1Reversed ? 0 : 1);
             int entry = 2 * link.Contig2 + (link.Contig2Reversed ? 1 : 0);
-            if (partner[exit] >= 0 || partner[entry] >= 0) continue;   // end already joined (branch)
             int r1 = Find(link.Contig1), r2 = Find(link.Contig2);
+            if (link.StdDev > 0)
+            {
+                // Algorithm 5.1/5.2: a σ-carrying edge may also hit a path interior — interleave the paths.
+                if (r1 != r2 && TryMergePaths(link, contigs, sigmaLinks, partner, joinGap))
+                    parent[r1] = r2;
+                continue;
+            }
+
+            if (partner[exit] >= 0 || partner[entry] >= 0) continue;   // end already joined (branch)
             if (r1 == r2) continue;                                      // same path (cycle)
 
             partner[exit] = entry;
@@ -1514,11 +2280,253 @@ public static partial class SequenceAssembler
             if (flip) path = ReverseScaffoldPath(path);
 
             foreach (var p in path) placed[p.Contig] = true;
-            scaffolds.Add(SpellScaffold(path, contigs, joinGap, gapCharacter, unknownGapLength));
+            scaffolds.Add(SpellScaffold(path, contigs, joinGap, gapCharacter, unknownGapLength,
+                alignOverlaps ? (minAlignedOverlap, minAlignedIdentity) : null));
         }
 
         return scaffolds;
     }
+
+    #region Interleaving merge (Huson et al. 2002, Algorithm 5.2) and transitive reduction (§2.3)
+
+    /// <summary>The constant 3 of the happy test (§3) and of the bundling / reduction windows (§2.2, §2.3).</summary>
+    private const double SigmaTolerance = 3.0;
+
+    private readonly record struct LayoutEntry(int Contig, bool Reversed, long Pos);
+
+    /// <summary>The path of <paramref name="contig"/> as an ordering φ: contig start coordinates along the path, gaps from the selected links.</summary>
+    private static List<LayoutEntry> ReadLayout(int contig, IReadOnlyList<string> contigs, int[] partner, int[] joinGap)
+    {
+        var path = ReadScaffoldPath(TerminalOf(contig, partner), partner);
+        var layout = new List<LayoutEntry>(path.Count);
+        long end = 0;
+        for (int i = 0; i < path.Count; i++)
+        {
+            long pos = i == 0 ? 0 : end + joinGap[path[i].EntryEnd];
+            layout.Add(new LayoutEntry(path[i].Contig, path[i].Reversed, pos));
+            end = pos + contigs[path[i].Contig].Length;
+        }
+
+        return layout;
+    }
+
+    /// <summary>The same layout read from the other strand (mirror image, orientations flipped).</summary>
+    private static List<LayoutEntry> FlipLayout(List<LayoutEntry> layout, IReadOnlyList<string> contigs)
+    {
+        long extent = layout.Max(e => e.Pos + contigs[e.Contig].Length);
+        var flipped = new List<LayoutEntry>(layout.Count);
+        for (int i = layout.Count - 1; i >= 0; i--)
+            flipped.Add(new LayoutEntry(layout[i].Contig, !layout[i].Reversed,
+                extent - (layout[i].Pos + contigs[layout[i].Contig].Length)));
+        return flipped;
+    }
+
+    /// <summary>
+    /// Total weight of the σ-carrying links with both contigs on <paramref name="layout"/> that are happy
+    /// (Huson et al. §3: correct relative orientation and |φ(w) − φ(v) − m(e)| ≤ 3σ(e), with v the exit end
+    /// of Contig1 and w the entry end of Contig2) and unhappy.
+    /// </summary>
+    private static (long Happy, long Unhappy) HappyUnhappy(
+        List<LayoutEntry> layout, IReadOnlyList<string> contigs, ScaffoldLink[] sigmaLinks)
+    {
+        var at = new Dictionary<int, LayoutEntry>(layout.Count);
+        foreach (var e in layout) at[e.Contig] = e;
+        long happy = 0, unhappy = 0;
+        foreach (var l in sigmaLinks)
+        {
+            if (!at.TryGetValue(l.Contig1, out var a) || !at.TryGetValue(l.Contig2, out var b)) continue;
+            double distance;
+            if (a.Reversed == l.Contig1Reversed && b.Reversed == l.Contig2Reversed)
+                distance = b.Pos - (a.Pos + contigs[a.Contig].Length);
+            else if (a.Reversed != l.Contig1Reversed && b.Reversed != l.Contig2Reversed)
+                distance = a.Pos - (b.Pos + contigs[b.Contig].Length);
+            else
+            {
+                unhappy += l.Weight;
+                continue;
+            }
+
+            if (Math.Abs(distance - l.GapSize) <= SigmaTolerance * l.StdDev) happy += l.Weight;
+            else unhappy += l.Weight;
+        }
+
+        return (happy, unhappy);
+    }
+
+    /// <summary>
+    /// Algorithm 5.2 guided by <paramref name="guide"/> (Contig1 on path P1, Contig2 on path P2): P1 is
+    /// placed in P2's coordinates so the guide's distance holds exactly, which interleaves ("zippers") the
+    /// contigs of both paths by position. Fails when the guide implies a longer overlap than either contig, when a contig of P1 overlaps a contig of P2 other than as a
+    /// sequence-confirmed adjacent overlap, or when a path's own order would change. Then the happy/unhappy
+    /// gain test of Algorithm 5.1 decides; on success the selected edges of P1, P2 are replaced by those of
+    /// the merged path (the inferred edges: the gaps between its consecutive contigs).
+    /// </summary>
+    private static bool TryMergePaths(
+        ScaffoldLink guide, IReadOnlyList<string> contigs, ScaffoldLink[] sigmaLinks, int[] partner, int[] joinGap)
+    {
+        // a distance implying more overlap than either contig is long cannot be laid out
+        if (guide.GapSize < 0
+            && -(long)guide.GapSize > Math.Min(contigs[guide.Contig1].Length, contigs[guide.Contig2].Length))
+            return false;
+
+        var l1 = ReadLayout(guide.Contig1, contigs, partner, joinGap);
+        var l2 = ReadLayout(guide.Contig2, contigs, partner, joinGap);
+        if (l1.First(e => e.Contig == guide.Contig1).Reversed != guide.Contig1Reversed) l1 = FlipLayout(l1, contigs);
+        if (l2.First(e => e.Contig == guide.Contig2).Reversed != guide.Contig2Reversed) l2 = FlipLayout(l2, contigs);
+
+        long aEnd = l1.First(e => e.Contig == guide.Contig1).Pos + contigs[guide.Contig1].Length;
+        long bStart = l2.First(e => e.Contig == guide.Contig2).Pos;
+        long shift = bStart - guide.GapSize - aEnd;
+
+        var merged = new List<(LayoutEntry E, int Source)>(l1.Count + l2.Count);
+        foreach (var e in l1) merged.Add((e with { Pos = e.Pos + shift }, 1));
+        foreach (var e in l2) merged.Add((e, 2));
+        merged = merged.OrderBy(m => m.E.Pos).ThenBy(m => m.Source).ToList();
+
+        // each path keeps its own order
+        foreach (int src in new[] { 1, 2 })
+        {
+            var expected = (src == 1 ? l1 : l2).Select(e => e.Contig);
+            if (!merged.Where(m => m.Source == src).Select(m => m.E.Contig).SequenceEqual(expected)) return false;
+        }
+
+        // contigs of different paths may only overlap as adjacent, sequence-confirmed overlaps (or the guided pair itself)
+        for (int i = 0; i < merged.Count; i++)
+        {
+            long endI = merged[i].E.Pos + contigs[merged[i].E.Contig].Length;
+            for (int j = i + 1; j < merged.Count && merged[j].E.Pos < endI; j++)
+            {
+                if (merged[i].Source == merged[j].Source) continue;
+                bool guided = merged[i].E.Contig == guide.Contig1 && merged[j].E.Contig == guide.Contig2;
+                if (guided) continue;
+                if (j != i + 1) return false;
+                long overlap = endI - merged[j].E.Pos;
+                string x = OrientedContig(contigs, merged[i].E), y = OrientedContig(contigs, merged[j].E);
+                if (overlap > Math.Min(x.Length, y.Length)) return false;
+                for (int k = 0; k < overlap; k++)
+                {
+                    char p = SequenceCase.ToUpperAscii(x[x.Length - (int)overlap + k]);
+                    char q = SequenceCase.ToUpperAscii(y[k]);
+                    if (p != q && p != 'N' && q != 'N') return false;
+                }
+            }
+        }
+
+        var layout = merged.Select(m => m.E).ToList();
+        var (h1, u1) = HappyUnhappy(l1, contigs, sigmaLinks);
+        var (h2, u2) = HappyUnhappy(l2, contigs, sigmaLinks);
+        var (h, u) = HappyUnhappy(layout, contigs, sigmaLinks);
+        if (h - (h1 + h2) < u - (u1 + u2)) return false;
+
+        foreach (var e in layout) partner[2 * e.Contig] = partner[2 * e.Contig + 1] = -1;
+        for (int i = 1; i < layout.Count; i++)
+        {
+            var x = layout[i - 1];
+            var y = layout[i];
+            int exit = 2 * x.Contig + (x.Reversed ? 0 : 1);
+            int entry = 2 * y.Contig + (y.Reversed ? 1 : 0);
+            long gap = y.Pos - (x.Pos + contigs[x.Contig].Length);
+            partner[exit] = entry;
+            partner[entry] = exit;
+            joinGap[exit] = joinGap[entry] = (int)Math.Clamp(gap, int.MinValue, int.MaxValue);
+        }
+
+        return true;
+    }
+
+    private static string OrientedContig(IReadOnlyList<string> contigs, LayoutEntry e) =>
+        e.Reversed ? ReverseComplement(contigs[e.Contig]) : contigs[e.Contig];
+
+    /// <summary>
+    /// Transitive reduction of the scaffold graph (Huson, Reinert &amp; Myers 2002, §2.3). A mate-edge
+    /// <c>e</c> between nodes v, w is removed when an alternating path <c>P = (m₁, b₁, m₂, …, m_k)</c> of
+    /// mate-edges and contig edges (k ≥ 2 mate-edges, at most <paramref name="maxMateEdges"/>, simple) joins
+    /// v and w with <c>|l(e) − l(P)| ≤ C·max{σ(e), σ(P)}</c> where <c>l(P) = Σ l(mᵢ) + Σ l(bᵢ)</c> (contig edge
+    /// length = contig length), <c>σ(P) = √Σ σ(mᵢ)²</c>; the weight of every <c>mᵢ</c> grows by <c>w(e)</c>.
+    /// Edges are tried longest first (ties: input order), each against the first qualifying path in depth-first order
+    /// over the remaining graph. The surviving links keep their input order.
+    /// </summary>
+    /// <param name="contigLengths">Length of each contig (the contig-edge lengths).</param>
+    /// <param name="links">Bundled links (<see cref="ScaffoldLink.StdDev"/> = σ(e)).</param>
+    /// <param name="c">The constant C (default 3).</param>
+    /// <param name="maxMateEdges">Maximum number of mate-edges in a reduction path (default 5).</param>
+    /// <returns>The reduced links.</returns>
+    public static IReadOnlyList<ScaffoldLink> TransitiveReduceLinks(
+        IReadOnlyList<int> contigLengths, IReadOnlyList<ScaffoldLink> links, double c = SigmaTolerance, int maxMateEdges = 5)
+    {
+        ArgumentNullException.ThrowIfNull(contigLengths);
+        ArgumentNullException.ThrowIfNull(links);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxMateEdges, 2);
+        if (!(c >= 0) || double.IsInfinity(c)) throw new ArgumentOutOfRangeException(nameof(c), c, "C must be finite and ≥ 0.");
+        int nodes = 2 * contigLengths.Count;
+        var weight = links.Select(l => (long)l.Weight).ToArray();
+        var removed = new bool[links.Count];
+        var endA = new int[links.Count];
+        var endB = new int[links.Count];
+        var adjacency = new List<int>[nodes];
+        for (int i = 0; i < nodes; i++) adjacency[i] = new List<int>();
+        for (int i = 0; i < links.Count; i++)
+        {
+            var l = links[i];
+            if ((uint)l.Contig1 >= (uint)contigLengths.Count || (uint)l.Contig2 >= (uint)contigLengths.Count)
+                throw new ArgumentOutOfRangeException(nameof(links), $"Link {i} references a contig outside [0, {contigLengths.Count}).");
+            if (!(l.StdDev >= 0) || double.IsInfinity(l.StdDev))
+                throw new ArgumentOutOfRangeException(nameof(links), l.StdDev, $"Link {i} has standard deviation {l.StdDev}; it must be finite and ≥ 0.");
+            endA[i] = 2 * l.Contig1 + (l.Contig1Reversed ? 0 : 1);
+            endB[i] = 2 * l.Contig2 + (l.Contig2Reversed ? 1 : 0);
+            adjacency[endA[i]].Add(i);
+            if (endB[i] != endA[i]) adjacency[endB[i]].Add(i);
+        }
+
+        foreach (int e in Enumerable.Range(0, links.Count).OrderByDescending(i => links[i].GapSize).ThenBy(i => i))
+        {
+            var path = new List<int>();
+            var visited = new HashSet<int> { endA[e] };
+            if (!FindReduction(endA[e], endB[e], 0, 0.0, 0.0)) continue;
+            removed[e] = true;
+            foreach (int m in path) weight[m] = Math.Min(weight[m] + weight[e], int.MaxValue);
+
+            // depth-first over alternating paths: mate-edge, then contig edge, then mate-edge, ...
+            bool FindReduction(int node, int target, int used, double length, double variance)
+            {
+                foreach (int m in adjacency[node])
+                {
+                    if (m == e || removed[m]) continue;
+                    int other = endA[m] == node ? endB[m] : endA[m];
+                    if (other == node || visited.Contains(other)) continue;
+                    double len = length + links[m].GapSize, varSum = variance + links[m].StdDev * links[m].StdDev;
+                    path.Add(m);
+                    if (other == target)
+                    {
+                        if (used + 1 >= 2
+                            && Math.Abs(links[e].GapSize - len) <= c * Math.Max(links[e].StdDev, Math.Sqrt(varSum)))
+                            return true;
+                    }
+                    else if (used + 1 < maxMateEdges)
+                    {
+                        int far = other ^ 1;                       // across the contig edge
+                        if (!visited.Contains(far) && far != target)
+                        {
+                            visited.Add(other); visited.Add(far);
+                            if (FindReduction(far, target, used + 1, len + contigLengths[other / 2], varSum)) return true;
+                            visited.Remove(other); visited.Remove(far);
+                        }
+                    }
+
+                    path.RemoveAt(path.Count - 1);
+                }
+
+                return false;
+            }
+        }
+
+        var result = new List<ScaffoldLink>();
+        for (int i = 0; i < links.Count; i++)
+            if (!removed[i]) result.Add(links[i] with { Weight = (int)weight[i] });
+        return result;
+    }
+
+    #endregion
 
     private readonly record struct PlacedContig(int Contig, bool Reversed, int EntryEnd);
 
@@ -1569,7 +2577,8 @@ public static partial class SequenceAssembler
     /// → collapsed (ABySS MergeContigs); otherwise the unknown-size gap (AGP: 100).
     /// </summary>
     private static string SpellScaffold(
-        List<PlacedContig> path, IReadOnlyList<string> contigs, int[] joinGap, char gapCharacter, int unknownGapLength)
+        List<PlacedContig> path, IReadOnlyList<string> contigs, int[] joinGap, char gapCharacter, int unknownGapLength,
+        (int MinOverlap, double MinIdentity)? alignedOverlap)
     {
         var sb = new StringBuilder();
         int sinceGap = 0;                              // bases placed after the last gap run
@@ -1600,6 +2609,21 @@ public static partial class SequenceAssembler
                 sb.Length -= overlap;
                 sb.Append(MergeContigs(tail, seq, overlap, resolveOverlapConflicts: true));
                 sinceGap += seq.Length - overlap;
+            }
+            else if (gap < 0 && alignedOverlap is { } thr && -(long)gap <= Math.Min(sinceGap, seq.Length)
+                     && GappedOverlapOf(0, 1, sb.ToString(sb.Length + gap, -gap), seq.Substring(0, -gap),
+                         thr.MinOverlap, thr.MinIdentity, null) is { } go)
+            {
+                // ABySS MergeContigs: no ungapped agreement -> overlap alignment of the two −d windows
+                // (pinned at the end of the placed tail and the start of the next contig); the tail is cut at
+                // the alignment start and replaced by the column consensus, then the rest of the next contig.
+                int overlap = -gap;
+                int removed = overlap - go.Position1;
+                string consensus = GappedOverlapConsensus(go.AlignedRead1, go.AlignedRead2);
+                sb.Length -= removed;
+                sb.Append(consensus);
+                sb.Append(seq, go.Length2, seq.Length - go.Length2);
+                sinceGap = sinceGap - removed + consensus.Length + (seq.Length - go.Length2);
             }
             else
             {
@@ -1640,7 +2664,7 @@ public static partial class SequenceAssembler
     /// Calculates per-base sequencing coverage (read depth) along the reference, searching both
     /// strands as Bowtie 2 and BWA do by default (<c>--nofw/--norc</c> disable one strand).
     /// Equivalent to
-    /// <see cref="CalculateCoverage(string, IReadOnlyList{string}, int, bool, bool, int, IReadOnlyList{string}?, int, int)"/> with
+    /// <see cref="CalculateCoverage(string, IReadOnlyList{string}, int, bool, bool, int, IReadOnlyList{string}?, int, int, ReadPlacementOptions?)"/> with
     /// <c>includeReverseComplement: true, excludeMultiMapped: false</c>; pass
     /// <c>includeReverseComplement: false</c> to the five-argument overload for the forward strand only.
     /// </summary>
@@ -1728,7 +2752,28 @@ public static partial class SequenceAssembler
         int minMapq = 0,
         IReadOnlyList<string>? qualities = null,
         int minBaseQuality = 0,
-        int phredOffset = PhredAsciiOffset)
+        int phredOffset = PhredAsciiOffset,
+        ReadPlacementOptions? placement = null) =>
+        CalculateCoverageCore(reference, reads, minOverlap, includeReverseComplement, excludeMultiMapped, minMapq,
+            qualities, minBaseQuality, phredOffset, placement, useSeedIndex: true);
+
+    /// <summary>
+    /// <see cref="CalculateCoverage(string, IReadOnlyList{string}, int, bool, bool, int, IReadOnlyList{string}?, int, int, ReadPlacementOptions?)"/>
+    /// with the seed index switched on or off; the exhaustive scan (<paramref name="useSeedIndex"/> = false) is the reference the
+    /// differential tests compare the indexed placement with.
+    /// </summary>
+    internal static int[] CalculateCoverageCore(
+        string reference,
+        IReadOnlyList<string> reads,
+        int minOverlap,
+        bool includeReverseComplement,
+        bool excludeMultiMapped,
+        int minMapq,
+        IReadOnlyList<string>? qualities,
+        int minBaseQuality,
+        int phredOffset,
+        ReadPlacementOptions? placement,
+        bool useSeedIndex)
     {
         ArgumentNullException.ThrowIfNull(reference);
         ArgumentNullException.ThrowIfNull(reads);
@@ -1742,8 +2787,11 @@ public static partial class SequenceAssembler
         if (qualities is not null && qualities.Count != reads.Count)
             throw new ArgumentException(
                 $"qualities ({qualities.Count}) must have one string per read ({reads.Count}).", nameof(qualities));
+        placement?.Validate();
 
-        var coverage = new int[reference.Length];
+        // Difference array: a run [a, b) adds one to depth[a..b); the prefix sum below is the per-base depth.
+        var delta = new int[reference.Length + 1];
+        var ctx = new PlacementContext(reference, useSeedIndex);
 
         for (int r = 0; r < reads.Count; r++)
         {
@@ -1758,20 +2806,89 @@ public static partial class SequenceAssembler
                 phred = new QualitySequence(read, quality, phredOffset).Qualities; // canonical FASTQ decoding + validation
             }
 
-            if (PlaceRead(reference, read, phred, minOverlap, includeReverseComplement, excludeMultiMapped, minMapq)
-                is not { } placement)
+            if (placement is not null)
+            {
+                if (PlaceReadGapped(ctx, read, phred, minOverlap, includeReverseComplement, excludeMultiMapped, minMapq, placement,
+                        out _, out _) is { } hit)
+                    AddGappedDepth(delta, hit, phred, read.Length, minBaseQuality, placement.IncludeDeletions);
+                continue;
+            }
+
+            if (PlaceRead(ctx, read, phred, minOverlap, includeReverseComplement, excludeMultiMapped, minMapq)
+                is not { } ungapped)
                 continue;
 
-            for (int j = 0; j < read.Length; j++)
+            int runStart = -1;
+            for (int j = 0; j <= read.Length; j++)
             {
                 // SAM stores a reverse-strand read reverse-complemented, with its qualities reversed.
-                if (phred is not null && phred[placement.Reverse ? read.Length - 1 - j : j] < minBaseQuality)
-                    continue; // samtools depth -q: bases with quality < q are not counted
-                coverage[placement.Position + j]++;
+                bool counted = j < read.Length
+                    && (phred is null || phred[ungapped.Reverse ? read.Length - 1 - j : j] >= minBaseQuality); // samtools depth -q: bases with quality < q are not counted
+                if (counted && runStart < 0) runStart = j;
+                else if (!counted && runStart >= 0)
+                {
+                    delta[ungapped.Position + runStart]++;
+                    delta[ungapped.Position + j]--;
+                    runStart = -1;
+                }
             }
         }
 
+        var coverage = new int[reference.Length];
+        int running = 0;
+        for (int i = 0; i < coverage.Length; i++)
+        {
+            running += delta[i];
+            coverage[i] = running;
+        }
+
         return coverage;
+    }
+
+    /// <summary>
+    /// Adds the reference columns an alignment contributes to the depth difference array, as <c>samtools depth</c> counts them: M columns
+    /// (not those whose base quality is below <paramref name="minBaseQuality"/>), D columns only with <c>-J</c> (they carry the quality of the
+    /// read base that follows the deletion, as in htslib's pileup), never I and soft-clipped bases.
+    /// </summary>
+    private static void AddGappedDepth(
+        int[] delta, GappedHit hit, IReadOnlyList<byte>? phred, int readLength, int minBaseQuality, bool includeDeletions)
+    {
+        int refPos = hit.RefStart, readPos = hit.ReadStart, runStart = -1;
+        void Add(int from, int to) { delta[from]++; delta[to]--; }
+        foreach (var (op, length) in hit.Ops)
+        {
+            for (int k = 0; k < length; k++)
+            {
+                switch (op)
+                {
+                    case 'M':
+                    {
+                        bool counted = phred is null || phred[hit.Reverse ? readLength - 1 - readPos : readPos] >= minBaseQuality;
+                        if (counted && runStart < 0) runStart = refPos;
+                        else if (!counted && runStart >= 0) { Add(runStart, refPos); runStart = -1; }
+                        refPos++; readPos++;
+                        break;
+                    }
+                    case 'D':
+                    {
+                        // htslib gives a deleted column the quality of the read base that follows it (pysam 0.24.1 probe).
+                        bool counted = includeDeletions
+                            && (phred is null || phred[hit.Reverse ? readLength - 1 - readPos : readPos] >= minBaseQuality);
+                        if (counted && runStart < 0) runStart = refPos;
+                        else if (!counted && runStart >= 0) { Add(runStart, refPos); runStart = -1; }
+                        refPos++;
+                        break;
+                    }
+                    case 'I':
+                        readPos++; // consumes the read only; the run of counted columns continues across it
+                        break;
+                    default: // 'S' soft clip precedes the first aligned base: ReadStart already skips it
+                        break;
+                }
+            }
+        }
+
+        if (runStart >= 0) Add(runStart, refPos);
     }
 
     /// <summary>Bowtie 2 end-to-end scoring defaults (scoring.h / bt2_search.cpp): <c>--mp 6,2</c>, <c>--np 1</c>, <c>--n-ceil L,0,0.15</c>, <c>--score-min L,-0.6,-0.6</c>.</summary>
@@ -1801,7 +2918,12 @@ public static partial class SequenceAssembler
     public static int BowtieMapq2(int bestScore, int? secondBestScore, int readLength)
     {
         long scMin = BowtieMinScore(readLength);
-        long diff = Math.Max(1L, 0L - scMin);
+        return BowtieMapq2EndToEnd(bestScore, secondBestScore, scMin, Math.Max(1L, 0L - scMin));
+    }
+
+    /// <summary>The end-to-end (<c>sc_.monotone</c>) table of <c>unique.h</c> for a minimum score and score range diff = max(1, perfect − minimum).</summary>
+    private static int BowtieMapq2EndToEnd(int bestScore, int? secondBestScore, long scMin, long diff)
+    {
         long bestOver = bestScore - scMin;
 
         bool AtLeast(double fraction) => bestOver >= diff * fraction;
@@ -1855,10 +2977,13 @@ public static partial class SequenceAssembler
     ];
 
     /// <summary>Bowtie 2 mismatch penalty for a read base of Phred quality <paramref name="quality"/> (<c>--mp MX,MN</c>, <c>scoring.h initPens</c>: MN + (int)(min(Q,40)/40f · (MX − MN)), float arithmetic).</summary>
-    private static int BowtieMismatchPenalty(int quality)
+    private static int BowtieMismatchPenalty(int quality) =>
+        BowtieMismatchPenalty(quality, BowtieMaxMismatchPenalty, BowtieMinMismatchPenalty);
+
+    private static int BowtieMismatchPenalty(int quality, int maxPenalty, int minPenalty)
     {
         float fraction = Math.Min(quality, BowtieConstantQuality) / 40.0f;
-        return BowtieMinMismatchPenalty + (int)(fraction * (BowtieMaxMismatchPenalty - BowtieMinMismatchPenalty));
+        return minPenalty + (int)(fraction * (maxPenalty - minPenalty));
     }
 
     private readonly record struct Placement(int Position, bool Reverse);
@@ -1868,16 +2993,29 @@ public static partial class SequenceAssembler
     /// <paramref name="minOverlap"/> matches, multi-mapped and excluded, or MAPQ below <paramref name="minMapq"/>).
     /// </summary>
     private static Placement? PlaceRead(
-        string reference, string read, IReadOnlyList<byte>? phred, int minOverlap, bool bothStrands,
+        PlacementContext ctx, string read, IReadOnlyList<byte>? phred, int minOverlap, bool bothStrands,
         bool excludeMultiMapped, int minMapq)
     {
         if (minMapq > 0)
-            return PlaceReadByBowtieScore(reference, read, phred, minOverlap, bothStrands, excludeMultiMapped, minMapq);
+            return PlaceReadByBowtieScore(ctx, read, phred, minOverlap, bothStrands, excludeMultiMapped, minMapq);
 
-        if (ApproximateMatcher.FindBestMatch(reference, read) is not { } forward)
+        return PlaceReadByHamming(ctx, read, minOverlap, bothStrands, excludeMultiMapped);
+    }
+
+    /// <summary>Minimum-Hamming placement (legacy, <c>minMapq == 0</c>): the canonical matcher's exhaustive scan, or the seed-index candidates (identical result).</summary>
+    private static Placement? PlaceReadByHamming(
+        PlacementContext ctx, string read, int minOverlap, bool bothStrands, bool excludeMultiMapped)
+    {
+        string reference = ctx.Reference;
+        if (reference.Length == 0 || read.Length == 0 || read.Length > reference.Length)
             return null; // empty read / reference, or read longer than reference
+        if (read.Length < minOverlap) return null; // even a perfect placement has fewer than minOverlap matches
 
         string? reverse = bothStrands ? ReverseComplement(read) : null;
+        if (TryPlaceByHammingIndex(ctx, read, reverse, minOverlap, excludeMultiMapped) is { } indexed)
+            return indexed.Placement;
+
+        var forward = ApproximateMatcher.FindBestMatch(reference, read)!.Value;
         var best = forward;
         bool onReverse = false;
         if (reverse is not null)
@@ -1906,18 +3044,71 @@ public static partial class SequenceAssembler
     }
 
     /// <summary>
-    /// Placement under Bowtie 2's end-to-end score model (see <see cref="CalculateCoverage(string, IReadOnlyList{string}, int, bool, bool, int, IReadOnlyList{string}?, int, int)"/>)
+    /// Seed-index version of <see cref="PlaceReadByHamming"/>. A placement needs at most <c>L − minOverlap</c> mismatches, so one of
+    /// <c>L − minOverlap + 1</c> disjoint read segments matches exactly (pigeonhole); only windows containing such a segment are scored, and the
+    /// minimum / leftmost / forward-first / locus rules are applied to them. Returns a wrapped null when the read does not place, and null (not
+    /// handled) when the index is not applicable (seed too short, IUPAC codes in the read).
+    /// </summary>
+    private static (Placement? Placement, bool Handled)? TryPlaceByHammingIndex(
+        PlacementContext ctx, string read, string? reverse, int minOverlap, bool excludeMultiMapped)
+    {
+        int length = read.Length, maxDistance = length - minOverlap;
+        string fwdUpper = SequenceExtensions.ToUpperAscii(read);
+        string? rcUpper = reverse is null ? null : SequenceExtensions.ToUpperAscii(reverse);
+        if (!fwdUpper.All(IsUnambiguousBase)) return null;
+
+        int[]? fwdDiagonals = ctx.SeedDiagonals(fwdUpper, _ => maxDistance);
+        int[]? rcDiagonals = rcUpper is null ? [] : ctx.SeedDiagonals(rcUpper, _ => maxDistance);
+        if (fwdDiagonals is null || rcDiagonals is null) return null;
+        Interlocked.Increment(ref _seedIndexedPlacements);
+
+        int last = ctx.Upper.Length - length;
+        List<(int Distance, int Position)> Hits(string strand, int[] diagonals, int limit)
+        {
+            var hits = new List<(int, int)>();
+            foreach (int p in diagonals)
+            {
+                if (p < 0 || p > last) continue;
+                int d = ctx.Upper.AsSpan(p, length).HammingDistance(strand.AsSpan());
+                if (d <= limit) hits.Add((d, p));
+            }
+
+            return hits;
+        }
+
+        var f = Hits(fwdUpper, fwdDiagonals, maxDistance);
+        var rc = rcUpper is null ? [] : Hits(rcUpper, rcDiagonals, maxDistance);
+        (int Distance, int Position) bestF = f.Count == 0 ? (int.MaxValue, -1) : f.MinBy(h => (h.Distance, h.Position));
+        (int Distance, int Position) bestR = rc.Count == 0 ? (int.MaxValue, -1) : rc.MinBy(h => (h.Distance, h.Position));
+        bool onReverse = bestR.Distance < bestF.Distance; // equal score → keep forward strand
+        var best = onReverse ? bestR : bestF;
+        if (best.Distance > maxDistance) return (null, true);
+
+        if (excludeMultiMapped)
+        {
+            var loci = new HashSet<int>();
+            foreach (var h in f) if (h.Distance <= best.Distance) loci.Add(h.Position);
+            foreach (var h in rc) if (h.Distance <= best.Distance) loci.Add(h.Position);
+            if (loci.Count > 1) return (null, true);
+        }
+
+        return (new Placement(best.Position, onReverse), true);
+    }
+
+    /// <summary>
+    /// Placement under Bowtie 2's end-to-end score model (see <see cref="CalculateCoverage(string, IReadOnlyList{string}, int, bool, bool, int, IReadOnlyList{string}?, int, int, ReadPlacementOptions?)"/>)
     /// with the MAPQ filter applied: best = highest valid score (forward strand first, leftmost on ties), second
-    /// best = best valid score at any other start.
+    /// best = best valid score at any other start. Valid windows are searched through the seed index when the score budget allows
+    /// (see <see cref="PlacementContext.SeedDiagonals"/>), otherwise in every window.
     /// </summary>
     private static Placement? PlaceReadByBowtieScore(
-        string reference, string read, IReadOnlyList<byte>? phred, int minOverlap, bool bothStrands,
+        PlacementContext ctx, string read, IReadOnlyList<byte>? phred, int minOverlap, bool bothStrands,
         bool excludeMultiMapped, int minMapq)
     {
         int length = read.Length;
-        if (length == 0 || length > reference.Length) return null;
+        string refUpper = ctx.Upper;
+        if (length == 0 || length > refUpper.Length) return null;
 
-        string refUpper = SequenceExtensions.ToUpperAscii(reference);
         string fwd = SequenceExtensions.ToUpperAscii(read);
         var penalty = new int[length];
         for (int i = 0; i < length; i++)
@@ -1928,13 +3119,26 @@ public static partial class SequenceAssembler
 
         int minScore = BowtieMinScore(length);
         int nCeil = (int)((double)0.15f * length);
+        int readNs = fwd.Count(c => !IsUnambiguousBase(c));
+        long mismatchCost = penalty.Min();
+        int nBudget = ctx.RefHasNonAcgt ? nCeil : Math.Min(nCeil, readNs);
+        long budget = -(long)minScore;
         int bestScore = int.MinValue, bestPos = -1, bestMatches = 0;
         bool bestReverse = false;
         var locusScore = new Dictionary<int, int>(); // best valid score per start (both strands pooled)
+        bool seeded = false;
 
         foreach (var (reverse, bases, pen) in strands)
         {
-            for (int p = 0; p + length <= refUpper.Length; p++)
+            int[]? diagonals = ctx.SeedDiagonals(bases, k => ctx.MaxBroken(budget, k, mismatchCost, BowtieNPenalty, nBudget, long.MaxValue, long.MaxValue, 1));
+            IEnumerable<int> starts = Enumerable.Range(0, refUpper.Length - length + 1);
+            if (diagonals is not null)
+            {
+                seeded = true;
+                starts = diagonals.Where(d => d >= 0 && d + length <= refUpper.Length); // sorted, distinct
+            }
+
+            foreach (int p in starts)
             {
                 int score = 0, ns = 0, matches = 0;
                 for (int j = 0; j < length; j++)
@@ -1951,6 +3155,7 @@ public static partial class SequenceAssembler
             }
         }
 
+        if (seeded) Interlocked.Increment(ref _seedIndexedPlacements);
         if (bestPos < 0 || bestMatches < minOverlap) return null;
 
         int? secondBest = null;
@@ -2590,6 +3795,24 @@ public static partial class SequenceAssembler
         /// </summary>
         public bool VerbatimMusket11 { get; init; }
 
+        /// <summary>
+        /// Musket <c>-maxtrim</c> (default 0 = off, as Musket): a read that is still not error-free after correction
+        /// is cut to its longest run of trusted k-mers (the first k-mer size's spectrum) when at most this many
+        /// bases are removed from its ends; otherwise it is kept whole. The trimmed read is shorter than the input
+        /// (the only option that changes read length). Must be ≥ 0.
+        /// </summary>
+        public int MaxTrim { get; init; }
+
+        /// <summary>
+        /// Musket multiple-k mode (<c>-multik 1 -k a -k b …</c>), default <c>null</c> = off. The k-mer sizes replace the
+        /// <c>kmerSize</c> argument and are applied in the listed order to each read (the corrected read of one k is
+        /// the input of the next) until a k reports the read error-free; each k uses its own automatically estimated
+        /// cut-off (Musket sets every watershed to -1 in multik mode, so an explicit cut-off argument is ignored);
+        /// <see cref="MaxTrim"/> uses the first size. Musket applies explicitly given sizes largest first, and its default
+        /// pair is 21 then 23. Duplicates are ignored; every size must be ≥ 1 and the list non-empty.
+        /// </summary>
+        public IReadOnlyList<int>? MultiKmerSizes { get; init; }
+
         /// <summary>Musket 1.1 defaults (both strands, <c>-maxiter 2</c>, <c>-maxerr 4</c>).</summary>
         public static ErrorCorrectionOptions Musket { get; } = new();
 
@@ -2744,6 +3967,16 @@ public static partial class SequenceAssembler
             {
                 throw new ArgumentException($"Read at index {i} is null.", nameof(reads));
             }
+        }
+
+        if (options.MaxTrim < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), options.MaxTrim, "MaxTrim must not be negative.");
+        }
+
+        if (options.MaxTrim > 0 || options.MultiKmerSizes is not null)
+        {
+            return ErrorCorrectMultiKTrim(reads, kmerSize, minKmerFrequency, options);
         }
 
         Dictionary<string, int> spectrum = BuildKmerSpectrum(reads, kmerSize, options.CountReverseComplement, options.VerbatimMusket11);
@@ -2928,7 +4161,7 @@ public static partial class SequenceAssembler
     }
 
     /// <summary>Per-call state of the Musket corrector (spectrum, parameters, scratch buffers).</summary>
-    private sealed class MusketCorrector
+    private sealed partial class MusketCorrector
     {
         private readonly Dictionary<string, int>.AlternateLookup<ReadOnlySpan<char>> _spectrum;
         private readonly int _k;
@@ -2960,13 +4193,17 @@ public static partial class SequenceAssembler
         }
 
         /// <summary>Musket <c>ParaCorrect</c> on one read.</summary>
-        public string Correct(string read)
+        public string Correct(string read) => Correct(read, out _);
+
+        /// <summary>Musket <c>ParaCorrect</c>; <paramref name="errorFree"/> is its return value (every base trusted at the point it stopped).</summary>
+        public string Correct(string read, out bool errorFree)
         {
             // Musket sees every non-ACGT symbol as A (2-bit encoding); the read keeps its own symbol at every
             // base no correction assigns (see ErrorCorrectReads, deviation (c)/(e)).
             char[] seq = FoldToAcgt(read).ToCharArray();
             _assigned = new bool[seq.Length];
             string corrected = CorrectFolded(seq);
+            errorFree = _errorFree;
 
             char[] result = corrected.ToCharArray();
             for (int i = 0; i < result.Length; i++)
@@ -2982,13 +4219,18 @@ public static partial class SequenceAssembler
         // value equals the original code of a non-ACGT symbol, i.e. A).
         private bool[] _assigned = Array.Empty<bool>();
 
+        // Return value of the last ParaCorrect (true = every base trusted when it stopped).
+        private bool _errorFree;
+
         private string CorrectFolded(char[] seq)
         {
+            _errorFree = false;
             // Stage 1: conservative two-sided correction, one substitution per iteration.
             for (int iteration = 0; iteration < _maxIterations; iteration++)
             {
                 if (TwoSided(seq, out (int Index, int Base)? correction))
                 {
+                    _errorFree = true;
                     return new string(seq);
                 }
 
@@ -3011,6 +4253,7 @@ public static partial class SequenceAssembler
                     bool longestFirst = (pingPong++ & 1) == 1;
                     if (OneSided(seq, maxErrors, _maxErrorsPerKmer - maxErrors + 1, longestFirst, corrections))
                     {
+                        _errorFree = true;
                         return new string(seq);
                     }
 
@@ -3028,6 +4271,7 @@ public static partial class SequenceAssembler
 
                 if (!VoteAndFix(seq))
                 {
+                    _errorFree = true;
                     return new string(seq);
                 }
             }
@@ -3476,7 +4720,7 @@ public static partial class SequenceAssembler
 
         /// <summary>
         /// Musket <c>voteErroneousRead</c> + <c>fixErroneousBase(minVote = 3)</c>. Returns false when the
-        /// read is error-free (Musket stops correcting it).
+        /// read is error-free or no untrusted k-mer has a trusted alternative (maximum vote 0; Musket stops correcting it).
         /// </summary>
         private bool VoteAndFix(char[] seq)
         {
@@ -3517,6 +4761,13 @@ public static partial class SequenceAssembler
             foreach (int vote in votes)
             {
                 maxVote = Math.Max(maxVote, vote);
+            }
+
+            if (maxVote == 0)
+            {
+                // voteErroneousRead returns 0 also when no untrusted k-mer has a trusted single-base alternative:
+                // ParaCorrect then reports the read "error-free" and stops (R1-WP21: the flag drives -maxtrim).
+                return false;
             }
 
             if (maxVote < MusketMinimumVote)

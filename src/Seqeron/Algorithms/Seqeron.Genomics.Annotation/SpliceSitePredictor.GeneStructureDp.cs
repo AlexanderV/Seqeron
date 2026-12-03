@@ -29,7 +29,11 @@ public static partial class SpliceSitePredictor
     // value exists (GENSCAN / GeneSplicer use trained length and transition priors); 12 bits was chosen on
     // 12 annotated human genes that are not among the evaluation genes (ACTB, GAPDH, HRAS, INS, GH1, TPI1,
     // LDHA, SOD1, APOE, TTR, CYCS, GCK, ALB; 32-38 of 65 introns recovered at 12 bits versus 15-30 at 0-10, see Evidence).
-    private const double DefaultDpIntronPenalty = 12.0;
+    /// <summary>Default bits subtracted per intron by <see cref="PredictGeneStructureDp"/> (12, tuned; see the remarks above).</summary>
+    public const double DefaultDpIntronPenalty = 12.0;
+
+    /// <summary>Default minimum exon length (nt) of <see cref="PredictGeneStructureDp"/>.</summary>
+    public const int DefaultDpMinExonLength = 3;
 
     /// <summary>
     /// Sourced alternative to the default intron penalty: the prior-odds cost (bits) of an intron implied by the
@@ -63,7 +67,9 @@ public static partial class SpliceSitePredictor
     /// 2004) 5' score (<see cref="ScoreDonorMaxEnt"/>, window -3..+6 around a GT or GC) plus 3' score
     /// (<see cref="ScoreAcceptorMaxEnt"/>, window -20..+3 around an AG) - <paramref name="intronPenalty"/>);
     /// both scores are log2 likelihood ratios (bits), the sum is the log-odds of the donor and acceptor
-    /// being true sites, the penalty the prior cost of an intron (unpublished, tunable). Optionally
+    /// being true sites, the penalty the prior cost of an intron (no published value for the DP: the default 12 bits was tuned on 12
+    /// non-evaluation human genes; the sourced MaxEntScan training prior <see cref="MaxEntPriorIntronPenalty"/> = 8.83 bits
+    /// measured worse, see the Evidence file). Optionally
     /// a user-supplied exon coding score is added (e.g. a CPAT hexamer log-likelihood, see
     /// <see cref="CpatModel"/>). The default coding term is the open-reading-frame constraint only.
     /// The optimum is exact (Bellman recursion over (acceptor, partial codon) states with sliding-window
@@ -107,7 +113,7 @@ public static partial class SpliceSitePredictor
     public static GeneStructureDpResult? PredictGeneStructureDp(
         string sequence,
         int? startPosition = null,
-        int minExonLength = 3,
+        int minExonLength = DefaultDpMinExonLength,
         int minIntronLength = 60,
         int maxIntronLength = 100000,
         double minDonorScore = 0.0,
@@ -351,6 +357,14 @@ public static partial class SpliceSitePredictor
                         GeneticCode.Standard.IsStopCodon(string.Concat(bases[x], bases[y], bases[z]));
         return table;
     }
+
+    /// <summary>
+    /// True when the three characters of the upper-case RNA string <paramref name="rna"/> starting at
+    /// <paramref name="k"/> form a stop codon of <see cref="GeneticCode.Standard"/> (table lookup, no allocation;
+    /// a codon with a non-A/C/G/U character is not a stop). The caller guarantees <c>k + 3 &lt;= rna.Length</c>.
+    /// </summary>
+    private static bool IsStopCodonAt(string rna, int k) =>
+        StopCodonTable[25 * BaseCode(rna[k]) + 5 * BaseCode(rna[k + 1]) + BaseCode(rna[k + 2])];
 
     private static int BaseCode(char c) => c switch { 'A' => 0, 'C' => 1, 'G' => 2, 'U' => 3, _ => 4 };
 

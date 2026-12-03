@@ -135,4 +135,31 @@ public class CodingPotentialTests
         });
         Assert.That(AnnotationTools.CpatCodingProbability("ACGT", coding, noncoding, 0, 0, 0, 0, 0, 0.5).BestIndex, Is.EqualTo(-1));
     }
+
+    [Test]
+    public void CodingPotential_WordAndStepSize_EqualLibraryAndDefaultsUnchanged()
+    {
+        const string seq = "ATGAAACCCATGAAAGG";
+        Assert.That(AnnotationTools.CodingPotential(seq, Coding, Noncoding).Score,
+            Is.EqualTo(global::Seqeron.Genomics.Annotation.GenomeAnnotator.CalculateCodingPotential(seq, Coding, Noncoding)));
+
+        // 3-mers with step 1 over a 3-mer table: hand-checkable (ATG: ln(6/2), TGA absent from both -> skipped).
+        var c3 = new Dictionary<string, double> { ["ATG"] = 6, ["AAA"] = 2 };
+        var n3 = new Dictionary<string, double> { ["ATG"] = 2, ["AAA"] = 4 };
+        foreach (var (w, st) in new[] { (3, 3), (3, 1), (6, 1), (6, 6) })
+        {
+            var tool = AnnotationTools.CodingPotential(seq, c3, n3, w, st).Score;
+            Assert.That(tool, Is.EqualTo(global::Seqeron.Genomics.Annotation.GenomeAnnotator.CalculateCodingPotential(seq, c3, n3, w, st)), $"w={w} s={st}");
+        }
+        Assert.That(AnnotationTools.CodingPotential("ATGAAA", c3, n3, 3, 3).Score,
+            Is.EqualTo((Math.Log(3.0) + Math.Log(0.5)) / 2).Within(1e-12));
+    }
+
+    [Test]
+    public void CodingPotential_NonPositiveWordOrStep_Throws()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.CodingPotential("ATGAAACCC", Coding, Noncoding, 0, 3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.CodingPotential("ATGAAACCC", Coding, Noncoding, 6, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.CodingPotential("ATGAAACCC", Coding, Noncoding, -6, 3));
+    }
 }

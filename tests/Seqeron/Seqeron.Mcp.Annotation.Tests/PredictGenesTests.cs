@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using Seqeron.Genomics.Annotation;
 using Seqeron.Mcp.Annotation.Tools;
 
 namespace Seqeron.Mcp.Annotation.Tests;
@@ -97,9 +98,16 @@ public class PredictGenesTests
     [TestCase(7)]
     [TestCase(18)]
     [TestCase(26)]
-    [TestCase(24)]
     public void PredictGenes_UnsupportedTranslationTable_Throws(int table) =>
         Assert.Throws<ArgumentException>(() => AnnotationTools.PredictGenes(CreateMinimalOrf(100), minOrfLength: 50, translationTable: table));
+
+    [Test]
+    public void PredictGenes_Table24_ProdigalStopsAtTga_OrfScanEqualsLibrary()
+    {
+        var result = AnnotationTools.PredictGenes("ATGAGAAGGTGAAAATAA", minOrfLength: 1, translationTable: 24);
+        var expected = GenomeAnnotator.PredictGenes("ATGAGAAGGTGAAAATAA", 1, "gene", StartSelection.LongestOrf, null, 24).Single();
+        Assert.That(result.Genes.Single().Attributes["translation"], Is.EqualTo("MSK*").And.EqualTo(expected.Attributes["translation"]));
+    }
 
     [Test]
     public void PredictGenes_AdditionalRecords_ReportRecordLocalGenesWithRecordIndices()

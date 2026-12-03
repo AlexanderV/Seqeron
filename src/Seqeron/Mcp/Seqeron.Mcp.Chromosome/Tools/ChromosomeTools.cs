@@ -255,7 +255,10 @@ public class ChromosomeTools
     [Description("Compute comprehensive assembly statistics: total length, N50/L50/N90/L90 (QUAST N50.py), largest/smallest, mean and sample median length, GC fraction = (G+C)/(A+C+G+T) with N/IUPAC codes excluded (QUAST GC_content), and gap (N-run) metrics. nonAcgtAsGap (default true, QUAST correct_seq): every symbol other than A/C/G/T (IUPAC codes, U, ...) is an N, i.e. a gap symbol; false = only N/n is a gap.")]
     public static SourceGa.AssemblyStatistics AssemblyStatistics(
         [Description("Assembled sequences (id, sequence).")] IReadOnlyList<NamedSequence> sequences,
-        [Description("QUAST correct_seq: treat every non-ACGT symbol as N (gap). Default true; false = only N/n.")] bool nonAcgtAsGap = true)
+        [Description("QUAST correct_seq: treat every non-ACGT symbol as N (gap). Default true; false = only N/n.")] bool nonAcgtAsGap = true,
+        [Description("Heuristic class cut-off: gaps shorter than this are 'Short' (default 10).")] int gapShortBelow = 10,
+        [Description("Heuristic class cut-off: gaps shorter than this are 'Medium' (default 100).")] int gapMediumBelow = 100,
+        [Description("Heuristic class cut-off: gaps shorter than this are 'Long', else 'Scaffold' (default 1000).")] int gapLongBelow = 1000)
     {
         if (sequences is null)
             throw new ArgumentException("Sequences cannot be null", nameof(sequences));
@@ -307,18 +310,22 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "find_gaps", Title = "Assembly — Find gaps (N runs)", ReadOnly = true)]
-    [Description("Find gaps (maximal N/n runs) in assembled sequences; returns 0-based start, inclusive end, length and a length class (Short <10, Medium <100, Long <1000, else Scaffold; not an AGP gap type). Default minGapLength 1 reports every gap run; 10 is the NCBI assembly-gap convention. nonAcgtAsGap (default true, QUAST correct_seq / seqtk gap): IUPAC codes and every other non-ACGT symbol are gap symbols like N; false = only N/n.")]
+    [Description("Find gaps (maximal N/n runs) in assembled sequences; returns 0-based start, inclusive end, length and a heuristic, unsourced length class (default Short <10, Medium <100, Long <1000, else Scaffold; cut-offs via gapShortBelow/gapMediumBelow/gapLongBelow; not an AGP gap type). Default minGapLength 1 reports every gap run; 10 is the NCBI assembly-gap convention. nonAcgtAsGap (default true, QUAST correct_seq / seqtk gap): IUPAC codes and every other non-ACGT symbol are gap symbols like N; false = only N/n.")]
     public static GapsResult FindGaps(
         [Description("Assembled sequences (id, sequence).")] IReadOnlyList<NamedSequence> sequences,
         [Description("Minimum gap length (default 1).")] int minGapLength = 1,
-        [Description("QUAST correct_seq: treat every non-ACGT symbol as N (gap). Default true; false = only N/n.")] bool nonAcgtAsGap = true)
+        [Description("QUAST correct_seq: treat every non-ACGT symbol as N (gap). Default true; false = only N/n.")] bool nonAcgtAsGap = true,
+        [Description("Heuristic class cut-off: gaps shorter than this are 'Short' (default 10).")] int gapShortBelow = 10,
+        [Description("Heuristic class cut-off: gaps shorter than this are 'Medium' (default 100).")] int gapMediumBelow = 100,
+        [Description("Heuristic class cut-off: gaps shorter than this are 'Long', else 'Scaffold' (default 1000).")] int gapLongBelow = 1000)
     {
         if (sequences is null)
             throw new ArgumentException("Sequences cannot be null", nameof(sequences));
         if (minGapLength <= 0)
             throw new ArgumentException("Minimum gap length must be positive", nameof(minGapLength));
 
-        return new(SourceGa.FindGaps(sequences.Select(s => (s.Id, s.Sequence)), minGapLength, nonAcgtAsGap).ToList());
+        return new(SourceGa.FindGaps(sequences.Select(s => (s.Id, s.Sequence)), minGapLength, nonAcgtAsGap,
+            new SourceGa.GapLengthBins(gapShortBelow, gapMediumBelow, gapLongBelow)).ToList());
     }
 
     [McpServerTool(Name = "gap_distribution", Title = "Assembly — Gap distribution", ReadOnly = true)]
@@ -334,18 +341,22 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "analyze_scaffolds", Title = "Assembly — Scaffold structure", ReadOnly = true)]
-    [Description("Decompose scaffolds into contigs and gaps (QUAST split_by_ns): the scaffold is cut at N-runs of length >= minGapLength (default 10, NCBI/QUAST); shorter N-runs stay inside contigs, so contigLength + gapLength = totalLength. nonAcgtAsGap (default true, QUAST correct_seq): every non-ACGT symbol counts as N; false = N/n only. Returns per-scaffold contig list, gap list, and length totals.")]
+    [Description("Decompose scaffolds into contigs and gaps (QUAST split_by_ns): the scaffold is cut at N-runs of length >= minGapLength (default 10, NCBI/QUAST); shorter N-runs stay inside contigs, so contigLength + gapLength = totalLength. nonAcgtAsGap (default true, QUAST correct_seq): every non-ACGT symbol counts as N; false = N/n only. Returns per-scaffold contig list, gap list (with the heuristic, unsourced length class; cut-offs gapShortBelow/gapMediumBelow/gapLongBelow), and length totals.")]
     public static ScaffoldStructuresResult AnalyzeScaffolds(
         [Description("Scaffolds (id, sequence).")] IReadOnlyList<NamedSequence> scaffolds,
         [Description("Minimum N-run length that splits contigs (default 10).")] int minGapLength = SourceGa.DefaultScaffoldGapMinLength,
-        [Description("QUAST correct_seq: treat every non-ACGT symbol as N (gap). Default true; false = only N/n.")] bool nonAcgtAsGap = true)
+        [Description("QUAST correct_seq: treat every non-ACGT symbol as N (gap). Default true; false = only N/n.")] bool nonAcgtAsGap = true,
+        [Description("Heuristic class cut-off: gaps shorter than this are 'Short' (default 10).")] int gapShortBelow = 10,
+        [Description("Heuristic class cut-off: gaps shorter than this are 'Medium' (default 100).")] int gapMediumBelow = 100,
+        [Description("Heuristic class cut-off: gaps shorter than this are 'Long', else 'Scaffold' (default 1000).")] int gapLongBelow = 1000)
     {
         if (scaffolds is null)
             throw new ArgumentException("Scaffolds cannot be null", nameof(scaffolds));
         if (minGapLength <= 0)
             throw new ArgumentException("Minimum gap length must be positive", nameof(minGapLength));
 
-        return new(SourceGa.AnalyzeScaffolds(scaffolds.Select(s => (s.Id, s.Sequence)), minGapLength, nonAcgtAsGap)
+        return new(SourceGa.AnalyzeScaffolds(scaffolds.Select(s => (s.Id, s.Sequence)), minGapLength, nonAcgtAsGap,
+                new SourceGa.GapLengthBins(gapShortBelow, gapMediumBelow, gapLongBelow))
             .Select(ss => new ScaffoldStructureItem(
                 ss.ScaffoldId,
                 ss.Contigs.Select(c => new ScaffoldContig(c.ContigId, c.Start, c.End)).ToList(),
@@ -360,14 +371,14 @@ public class ChromosomeTools
     [Description("Extract contigs from scaffolds (QUAST broken scaffolds: split_by_ns + --min-contig): cut at N-runs of length >= minGapLength (default 10; 1 cuts at every N), shorter N-runs stay inside contigs; keep contigs of length >= minContigLength. nonAcgtAsGap (default true, QUAST correct_seq): every non-ACGT symbol counts as N; false = N/n only.")]
     public static NamedSequencesResult ExtractContigs(
         [Description("Scaffolds (id, sequence).")] IReadOnlyList<NamedSequence> scaffolds,
-        [Description("Minimum contig length (default 200).")] int minContigLength = 200,
+        [Description("Minimum contig length (default 200; 0 keeps every piece).")] int minContigLength = 200,
         [Description("Minimum N-run length that splits contigs (default 10).")] int minGapLength = SourceGa.DefaultScaffoldGapMinLength,
         [Description("QUAST correct_seq: treat every non-ACGT symbol as N (gap). Default true; false = only N/n.")] bool nonAcgtAsGap = true)
     {
         if (scaffolds is null)
             throw new ArgumentException("Scaffolds cannot be null", nameof(scaffolds));
-        if (minContigLength <= 0)
-            throw new ArgumentException("Minimum contig length must be positive", nameof(minContigLength));
+        if (minContigLength < 0)
+            throw new ArgumentException("Minimum contig length cannot be negative", nameof(minContigLength));
         if (minGapLength <= 0)
             throw new ArgumentException("Minimum gap length must be positive", nameof(minGapLength));
 
@@ -474,7 +485,7 @@ public class ChromosomeTools
     {
         if (sequences is null)
             throw new ArgumentException("Sequences cannot be null", nameof(sequences));
-        if (kmerSize <= 0)
+        if (kmerSize <= 0 && pattern is null)
             throw new ArgumentException("K-mer size must be positive", nameof(kmerSize));
         if (minCopies <= 0)
             throw new ArgumentException("Minimum copies must be positive", nameof(minCopies));
@@ -683,6 +694,76 @@ public class ChromosomeTools
 
         var dist = SourceGa.CalculateLengthDistribution(lengths, bins ?? System.Array.Empty<int>());
         return new LengthDistributionResult(dist.ToDictionary(kv => kv.Key, kv => kv.Value));
+    }
+
+
+    [McpServerTool(Name = "find_marker_hits", Title = "Assembly — Marker gene hits (BLAST-like local alignments)", ReadOnly = true)]
+    [Description("Lists the local alignments of one nucleotide marker gene to an assembly, on both strands (the hit table behind assess_completeness): every exact seed word of length min(seedWordSize, marker length) shared by the marker (or its reverse complement) and a sequence gives a diagonal; diagonal clusters are aligned with an affine-gap local alignment (BLAST blastn scoring +2/-3, gap 5 + 2k). Each hit has 0-based inclusive sequence and marker coordinates, identity, aligned fraction of the marker, BLAST bit score and Karlin-Altschul E-value (search space = marker length x total assembly length); maxEValue discards larger E-values. Reverse-strand hits keep forward-strand sequence coordinates.")]
+    public static MarkerHitsResult FindMarkerHits(
+        [Description("Marker nucleotide sequence (non-empty).")] string markerSequence,
+        [Description("Assembled sequences (id, sequence).")] IReadOnlyList<NamedSequence> assembly,
+        [Description("Exact seed word length (default 28 = BLAST+ megablast; 11 = blastn task); at least 4.")] int seedWordSize = SourceGa.MarkerSeedWordSize,
+        [Description("Optional Karlin-Altschul E-value cut-off (> 0): hits with a larger E-value are dropped. Omit for no filter.")] double? maxEValue = null)
+    {
+        if (markerSequence is null)
+            throw new ArgumentException("Marker sequence cannot be null", nameof(markerSequence));
+        if (assembly is null)
+            throw new ArgumentException("Assembly cannot be null", nameof(assembly));
+        if (seedWordSize < SourceGa.MinMarkerSeedWordSize)
+            throw new ArgumentException($"Seed word size must be at least {SourceGa.MinMarkerSeedWordSize}", nameof(seedWordSize));
+        if (maxEValue is { } e && !(e > 0))
+            throw new ArgumentException("E-value cut-off must be positive", nameof(maxEValue));
+
+        return new(SourceGa.FindMarkerHits(markerSequence, assembly.Select(s => (s.Id, s.Sequence)), seedWordSize, maxEValue));
+    }
+
+    [McpServerTool(Name = "window_masker_thresholds", Title = "Assembly — WindowMasker count-database thresholds", ReadOnly = true)]
+    [Description("NCBI WindowMasker thresholds T_low / T_extend / T_threshold / T_high from percentiles of the pooled unit-count distribution of the sequences (windowmasker -mk_counts; defaults -th 90,99,99.5,99.8; units counted on both strands, counts above 500 pooled): threshold j is the smallest count whose cumulative share of distinct units reaches percentile j. useMinCount = (T_low+1)/2 is the default score of a rare unit. These are the values find_repetitive_regions derives when given percentiles. With a discontiguous pattern the units are the pattern units and kmerSize is ignored.")]
+    public static SourceGa.WindowMaskerThresholds WindowMaskerThresholds(
+        [Description("Sequences (id, sequence).")] IReadOnlyList<NamedSequence> sequences,
+        [Description("K-mer size (default 15; >= 1; ignored with a pattern).")] int kmerSize = 15,
+        [Description("T_low percentile (0,100] (default 90).")] double lowPercentile = 90.0,
+        [Description("T_extend percentile (0,100] (default 99).")] double extendPercentile = 99.0,
+        [Description("T_threshold percentile (0,100] (default 99.5).")] double thresholdPercentile = 99.5,
+        [Description("T_high percentile (0,100] (default 99.8).")] double highPercentile = 99.8,
+        [Description("Discontiguous unit mask, e.g. '1101' (default none = contiguous k-mers).")] string? pattern = null)
+    {
+        if (sequences is null)
+            throw new ArgumentException("Sequences cannot be null", nameof(sequences));
+        if (kmerSize <= 0 && pattern is null)
+            throw new ArgumentException("K-mer size must be positive", nameof(kmerSize));
+
+        return SourceGa.ComputeWindowMaskerThresholds(
+            sequences.Select(s => (s.Id, s.Sequence)), kmerSize, lowPercentile, extendPercentile, thresholdPercentile, highPercentile, pattern);
+    }
+
+    [McpServerTool(Name = "filter_by_length", Title = "Assembly — Filter sequences by length", ReadOnly = true)]
+    [Description("Keeps, in input order, the sequences with minLength <= length <= maxLength (both bounds inclusive, as QUAST --min-contig and seqkit seq -m/-M); length counts every character, N included. A minimum above the maximum yields nothing.")]
+    public static NamedSequencesResult FilterByLength(
+        [Description("Sequences (id, sequence).")] IReadOnlyList<NamedSequence> sequences,
+        [Description("Minimum length, inclusive (default 0).")] int minLength = 0,
+        [Description("Maximum length, inclusive (default int.MaxValue).")] int maxLength = int.MaxValue)
+    {
+        if (sequences is null)
+            throw new ArgumentException("Sequences cannot be null", nameof(sequences));
+
+        return new(SourceGa.FilterByLength(sequences.Select(s => (s.Id, s.Sequence)), minLength, maxLength)
+            .Select(s => new NamedSequence(s.Id, s.Sequence))
+            .ToList());
+    }
+
+    [McpServerTool(Name = "sort_by_length", Title = "Assembly — Sort sequences by length", ReadOnly = true)]
+    [Description("Sorts sequences by length, descending by default; stable (equal lengths keep their input order).")]
+    public static NamedSequencesResult SortByLength(
+        [Description("Sequences (id, sequence).")] IReadOnlyList<NamedSequence> sequences,
+        [Description("Longest first (default true); false = shortest first.")] bool descending = true)
+    {
+        if (sequences is null)
+            throw new ArgumentException("Sequences cannot be null", nameof(sequences));
+
+        return new(SourceGa.SortByLength(sequences.Select(s => (s.Id, s.Sequence)), descending)
+            .Select(s => new NamedSequence(s.Id, s.Sequence))
+            .ToList());
     }
 
     #endregion

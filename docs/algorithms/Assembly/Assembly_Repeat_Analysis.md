@@ -1,0 +1,104 @@
+# Assembly Repeat Analysis (WindowMasker Regions, TRF Tandem Repeats, RepeatMasker Content)
+
+| Field | Value |
+|-------|-------|
+| Algorithm Group | Assembly |
+| Test Unit ID | ASSEMBLY-REPEAT-001 |
+| Related Projects | Seqeron.Genomics.Chromosome (uses `KmerAnalyzer`, `RepeatFinder`) |
+| Implementation Status | Production (literal ports; reference binaries not rebuilt, see §5) |
+| Last Reviewed | 2026-12-03 |
+
+## 1. Overview
+
+Three assembly-level repeat measures, each following a named reference program:
+
+1. `FindRepetitiveRegions`: k-mer-count masking of NCBI **WindowMasker** (Morgulis et al. 2006) [1].
+2. `FindTandemRepeats`: interrupted tandem repeats with **Tandem Repeats Finder** (Benson 1999), delegated to `RepeatFinder.FindApproximateTandemRepeats` [2].
+3. `CalculateRepeatContent`: the masked-base table of **RepeatMasker** `ProcessRepeats`, every base counted once [3].
+
+(`CalculateLocalQuality`'s window complexity uses the canonical linguistic complexity; see [Assembly_Quality_Screening.md](Assembly_Quality_Screening.md).)
+
+## 2. Scientific / Formal Basis
+
+### 2.1 WindowMasker model (`CSeqMasker::DoMask`)
+
+- **Counting.** Every k-mer ("unit") of all input sequences is counted over the whole input. A window with a non-ACGT symbol contributes no unit. With `bothStrands` (default) a unit and its reverse complement share one count `F(u)+F(rc u)`; a self-complementary unit counts its forward occurrences twice (`win_mask_gen_counts.cpp`) [1].
+- **Scoring.** A window of `windowSize` bases (step 1; all-ACGT windows only) has `W − k + 1` units; its score is the **integer mean** of the unit scores (`CSeqMaskerScoreMean`). A unit's score is its count, or, with T_low / T_high set, the `CSeqMaskerIstatAscii::at` score (count 0 or < T_low → `use_min_count = (T_low+1)/2`; count > T_high → `use_max_count = T_high`).
+- **Masking (first pass of `DoMask`).** Window score ≥ T_threshold (`minCopies`) starts or extends an interval; score < T_extend (`extendCopies`, default T_threshold) closes it unless the window starts inside it; scores in [T_extend, T_threshold) keep an open interval connected. Intervals are 0-based inclusive; `Copies` is the largest unit score inside.
+- **Optional, opt-in (`WindowMaskerOptions`).** Percentile thresholds (`win_mask_gen_counts.cpp`: smallest count whose cumulative percentage of the distinct-unit distribution reaches the percentile; counts ≥ 500 share the last bin; `NcbiDefaults` = 90/99/99.5/99.8), T_low/T_high clamps, the **merge pass** (`mitem`/`MergeAvg`/`Merge`; `merge_cutoff_score` 50, `abs_merge_cutoff_dist` 8, `mean_merge_cutoff_dist` 50, `merge_unit_step` 1; off by default as in `win_mask_config.cpp`), and **discontiguous units** (`Pattern`, e.g. `"1101"`; `CSeqMaskerWindowPattern`).
+
+### 2.2 Tandem repeats (TRF)
+
+Reported by alignment score ≥ `minScore` (TRF Minscore, 50 recommended) with TRF's recommended Match 2, Mismatch 7, Delta 7, PM 80, PI 10; `Unit` = TRF consensus, `Copies` = aligned consensus columns / consensus size (fractional), `Purity` = TRF "percent matches between adjacent copies" / 100, `Start`/`End` 0-based inclusive [2]. `trfParameters` accepts the full TRF parameter set (`2 7 7 80 10 50 500`), validated as TRF does (PM 80 or 75, PI 1..100, Minscore ≥ 1, MaxPeriod 1..2000).
+
+### 2.3 Repeat content (RepeatMasker `ProcessRepeats`)
+
+Annotations are walked per sequence in `_sortByNameBeginEndrevSWrev` order (start ascending, end **descending**); an annotation contributes only the bases beyond the previous non-contained annotation's end (contained → 0, disjoint → all), credited to its own class. `RepeatPercentage = masked / genomeLength · 100`. `groupUncertainClasses` drops a trailing `?` from class names (`$CN =~ s/\?$//`) [3].
+
+### 2.4 Invariants
+
+| ID | Invariant |
+|----|-----------|
+| INV-1 | Only all-ACGT windows are scored; a non-ACGT symbol (any, not only N) invalidates the unit exactly as `N` does |
+| INV-2 | Masked regions are `[first base of first triggering window, last base of last one]`, inclusive |
+| INV-3 | Repeat-content class lengths sum to the total; total ≤ genome length (else `ArgumentOutOfRangeException`) |
+| INV-4 | `minCopies` 0 or 1 in `FindTandemRepeats` applies no extra filter (TRF's own output) |
+
+## 3. Contract
+
+| Method | Key parameters (defaults) | Result |
+|--------|---------------------------|--------|
+| `FindRepetitiveRegions(seqs, kmerSize 15, minCopies 3, windowSize 100, bothStrands true, extendCopies null, options null)` | `kmerSize ≥ 1` (ignored with `Pattern`), `minCopies ≥ 1`, `windowSize ≥ unit span`, `1 ≤ extendCopies ≤ minCopies` | `(SequenceId, Start, End, Copies)` |
+| `ComputeWindowMaskerThresholds(seqs or histogram, percentiles…)` | percentiles in (0,100], ordered low ≤ extend ≤ threshold ≤ high | `WindowMaskerThresholds(TLow, TExtend, TThreshold, THigh)` |
+| `FindTandemRepeats(seqs, minUnitLength 2, maxUnitLength 50, minCopies 3, minScore 50, trfParameters null)` | period 1..2000, copies ≥ 0, score ≥ 1 | `(SequenceId, Start, End, Unit, Copies, Purity)` |
+| `CalculateRepeatContent(repeats, genomeLength, groupUncertainClasses false)` | `Start ≥ 0`, `End ≥ Start`, `genomeLength ≥ 0` | `(TotalRepeatLength, RepeatPercentage, RepeatClassLengths)`; empty list or length 0 → zeros |
+
+`RepeatAnnotation(SequenceId, Start, End, RepeatClass, RepeatFamily, DivergencePercent, Strand)` carries no score.
+
+## 4. Algorithm and Complexity
+
+`FindRepetitiveRegions`: count units (canonical k-mer counter, span lookup, no per-position strings) → per-sequence unit scores → prefix sums of scores and of invalid-unit flags → one pass over window starts applying the `DoMask` branches (O(1) per window) → optional merge pass. Time O(L) for L total bases after counting; space O(L). `FindTandemRepeats`: cost of `RepeatFinder.FindApproximateTandemRepeats` (TRF wraparound DP), per sequence. `CalculateRepeatContent`: O(a log a) for a annotations (sort).
+
+## 5. Implementation Notes
+
+**Location:** [GenomeAssemblyAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs), region "Repeat Analysis". MCP: `find_repetitive_regions`, `find_tandem_repeats`, `repeat_content`.
+
+**Declared deviations.**
+1. The genome-wide counts are those of the input itself; WindowMasker builds them in a separate `-mk_counts` run, normally on a whole genome. Defaults T_threshold 3 / T_extend = T_threshold are counts, not percentiles (percentiles are opt-in).
+2. Discontiguous units have no toolkit count generator (`win_mask_config.cpp` fixes `discontig = false`); the counting rule for pattern units (strand-pooled window counts, one distribution entry per observed unit) is Seqeron's extension. With the merge pass and `MergeUnitStep` > 1 the toolkit's `CSeqMaskerWindowPatternAmbig` never terminates; that case throws `InvalidOperationException`.
+3. `minCopies` in `FindTandemRepeats` is an extra library filter (default 3; TRF reports copy numbers down to about 1.9). `maxUnitLength` defaults to 50 (TRF 500).
+4. `RepeatAnnotation` has no score, so exact (start, end) ties keep input order (RepeatMasker: higher score first).
+
+**Verification.** WindowMasker first pass: 3000/3000 random cases identical to a literal Python port; percentile thresholds + clamps 15000/15000; merge pass 1800/1800; discontiguous units 5200/5200. TRF alignment score: the independent wraparound DP equals the best repeat score in 346/348 random arrays (the two others have consensus > 20 where TRF's narrow-band DP differs); non-default parameter sets 237/237. Repeat content: 9000/9000 random annotation sets equal the `ProcessRepeats` transcription. **No compiled TRF or WindowMasker binary was run** (the environment refused to build the cloned sources); a hand-off package is in `docs/Validation/review-2026-09/R1-WP13-binaries-handoff.md`, so parity rests on the ports and independent oracles.
+
+## 6. Edge Cases and Limitations
+
+| Case | Behaviour |
+|------|-----------|
+| `(CAG)×200`, k 6, T 3, W 60 | `[0, 599]`, copies 199 |
+| `ACGTACGT×100`, k 8, W 50 | `[0, 799]`, copies 398 (self-complementary unit counted on both strands) |
+| `(AT)×30` tandem | `[0,59]`, unit `AT`, 30 copies, purity 1, score 120 |
+| Sequence shorter than the window | no regions |
+| No countable k-mer (all N) | no regions; `ComputeWindowMaskerThresholds` throws `InvalidOperationException` |
+| Overlapping annotations of two classes | the one starting first (at equal starts the longer) is credited with the overlap |
+| Annotations cover more than the genome | `ArgumentOutOfRangeException` |
+
+**Limitations.** Regions are k-mer-frequency masks of the input; there is no library of known repeats (no RepeatMasker/Dfam/RepBase family search, no divergence estimate, no interspersed-repeat classification) — `RepeatContent` only aggregates annotations the caller supplies. WindowMasker percentile statistics from a separate whole-genome count database are not read (no `-ustat` file import). TRF binary-level parity is not demonstrated (§5); TRF's narrow-band WDP differs from the full DP for consensus sizes above 20 in rare arrays.
+
+## 7. Examples and Related Material
+
+```csharp
+var regions = GenomeAssemblyAnalyzer.FindRepetitiveRegions(seqs, kmerSize: 15, minCopies: 3, windowSize: 100,
+    options: GenomeAssemblyAnalyzer.WindowMaskerOptions.NcbiDefaults);
+var tandem = GenomeAssemblyAnalyzer.FindTandemRepeats(seqs, minCopies: 0);   // TRF's own output
+var (total, pct, byClass) = GenomeAssemblyAnalyzer.CalculateRepeatContent(annotations, genomeLength);
+```
+
+- Tests: [GenomeAssemblyAnalyzer_RepeatAnalysis_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Chromosome/GenomeAssemblyAnalyzer_RepeatAnalysis_Tests.cs), [..._WindowMaskerPercentiles_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Chromosome/GenomeAssemblyAnalyzer_WindowMaskerPercentiles_Tests.cs), [..._WindowMaskerPattern_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Chromosome/GenomeAssemblyAnalyzer_WindowMaskerPattern_Tests.cs).
+- Evidence: [ASSEMBLY-REPEAT-001-Evidence.md](../../../docs/Evidence/ASSEMBLY-REPEAT-001-Evidence.md); TestSpec: [ASSEMBLY-REPEAT-001.md](../../../tests/TestSpecs/ASSEMBLY-REPEAT-001.md).
+
+## 8. References
+
+1. Morgulis A, Gertz EM, Schäffer AA, Agarwala R. 2006. WindowMasker. Bioinformatics 22(2):134-141; NCBI C++ Toolkit `src/algo/winmask`. https://github.com/ncbi/ncbi-cxx-toolkit-public
+2. Benson G. 1999. Tandem repeats finder. Nucleic Acids Res 27(2):573-580. https://doi.org/10.1093/nar/27.2.573
+3. Smit AFA, Hubley R, Green P. RepeatMasker; `ProcessRepeats`. https://github.com/Dfam-consortium/RepeatMasker

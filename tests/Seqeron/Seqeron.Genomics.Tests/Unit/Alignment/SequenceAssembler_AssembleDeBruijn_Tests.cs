@@ -163,14 +163,14 @@ public class SequenceAssembler_AssembleDeBruijn_Tests
     // double-stranded default has its own region (Double-stranded default, Velvet read rule).
     private static SequenceAssembler.AssemblyResult SingleStrand(
         IReadOnlyList<string> reads, SequenceAssembler.AssemblyParameters parameters) =>
-        SequenceAssembler.AssembleDeBruijn(reads, parameters, includeReverseComplement: false, clipTips: false);
+        SequenceAssembler.AssembleDeBruijn(reads, parameters, includeReverseComplement: false, clipTips: false, removeBubbles: false);
 
     // The unitig oracle values below are for the uncleaned graph (Velvet's tip clipping, A2-2, would drop their
     // toy-sized contigs, which are shorter than 2k k-mers); cleaning has its own region (Velvet graph cleaning).
     private static SequenceAssembler.AssemblyResult Unclipped(
         IReadOnlyList<string> reads, SequenceAssembler.AssemblyParameters? parameters = null,
         bool includeReverseComplement = true) =>
-        SequenceAssembler.AssembleDeBruijn(reads, parameters, includeReverseComplement, clipTips: false);
+        SequenceAssembler.AssembleDeBruijn(reads, parameters, includeReverseComplement, clipTips: false, removeBubbles: false);
 
     // Contigs of an arbitrary-alphabet text (Langmead / Rosalind letters are not DNA, and AssembleDeBruijn reads every
     // non-ACGT symbol as A, as Velvet does): the BA3K/BA3M construction over the distinct upper-cased k-mers.
@@ -669,7 +669,7 @@ public class SequenceAssembler_AssembleDeBruijn_Tests
     public void AssembleDeBruijn_TipClipping_IsOnByDefault_AndRemovesTheErroneousTip()
     {
         var clipped = SequenceAssembler.AssembleDeBruijn(TipReads, K(7));
-        var unclipped = SequenceAssembler.AssembleDeBruijn(TipReads, K(7), includeReverseComplement: true, clipTips: false);
+        var unclipped = SequenceAssembler.AssembleDeBruijn(TipReads, K(7), includeReverseComplement: true, clipTips: false, removeBubbles: false);
 
         Assert.Multiple(() =>
         {
@@ -715,7 +715,7 @@ public class SequenceAssembler_AssembleDeBruijn_Tests
         var byDefault = SequenceAssembler.AssembleDeBruijn(reads, K(7));
         var cutoff7 = SequenceAssembler.AssembleDeBruijn(reads, K(7), true, minTipLength: 7);
         var cutoff6 = SequenceAssembler.AssembleDeBruijn(reads, K(7), true, minTipLength: 6);
-        var unclipped = SequenceAssembler.AssembleDeBruijn(reads, K(7), true, clipTips: false);
+        var unclipped = SequenceAssembler.AssembleDeBruijn(reads, K(7), true, clipTips: false, removeBubbles: false);
 
         Assert.Multiple(() =>
         {
@@ -733,7 +733,7 @@ public class SequenceAssembler_AssembleDeBruijn_Tests
         // Error-free reads of a repeat-free genome have no tips: clipping changes nothing.
         string[] reads = { TipGenome[..36], TipGenome[14..] };
         Assert.That(SequenceAssembler.AssembleDeBruijn(reads, K(7)).Contigs,
-            Is.EqualTo(SequenceAssembler.AssembleDeBruijn(reads, K(7), true, clipTips: false).Contigs));
+            Is.EqualTo(SequenceAssembler.AssembleDeBruijn(reads, K(7), true, clipTips: false, removeBubbles: false).Contigs));
     }
 
     // Velvet: getTotalCoverage / getNodeLength is an integer division of two int64 values compared with the double cut-off.
@@ -744,7 +744,7 @@ public class SequenceAssembler_AssembleDeBruijn_Tests
     public void AssembleDeBruijn_CoverageCutoff_UsesTheIntegerQuotient(double cutoff, string[] expected)
     {
         string[] reads = { "ACGT", "ACGT", "ACGT", "ACG", "GGCATTAGC", "GGCATTAGC", "GGCATTAGC", "GGCATTAGC", "GGCATTAGC" };
-        var result = SequenceAssembler.AssembleDeBruijn(reads, K(3), includeReverseComplement: false, clipTips: false, coverageCutoff: cutoff);
+        var result = SequenceAssembler.AssembleDeBruijn(reads, K(3), includeReverseComplement: false, clipTips: false, removeBubbles: false, coverageCutoff: cutoff);
         Assert.That(result.Contigs, Is.EqualTo(expected));
     }
 
@@ -756,8 +756,8 @@ public class SequenceAssembler_AssembleDeBruijn_Tests
         string[] reads = { TipGenome, TipGenome, "TGGGCCAACAAGTTTCGTGCTGACGTGTATGTTATGTAATTGTCTTTAGC" };
         string rc = "TGGGCCAACAAGTTTCGTGCTGACGTGTATGTTATGTAATTGTCTTTAGC";
         Assert.That(rc, Is.EqualTo(ReverseComplementOf(TipGenome)));
-        var at3 = SequenceAssembler.AssembleDeBruijn(reads, K(7), true, clipTips: false, coverageCutoff: 3);
-        var at35 = SequenceAssembler.AssembleDeBruijn(reads, K(7), true, clipTips: false, coverageCutoff: 3.5);
+        var at3 = SequenceAssembler.AssembleDeBruijn(reads, K(7), true, clipTips: false, removeBubbles: false, coverageCutoff: 3);
+        var at35 = SequenceAssembler.AssembleDeBruijn(reads, K(7), true, clipTips: false, removeBubbles: false, coverageCutoff: 3.5);
         Assert.Multiple(() =>
         {
             Assert.That(at3.Contigs, Is.EqualTo(new[] { TipGenome }));
@@ -775,10 +775,10 @@ public class SequenceAssembler_AssembleDeBruijn_Tests
         // total length 15, half = 7: sorted by coverage B(2) C(4) A(15 >= 7) -> median 3.0 -> cut-off 1.5. An unweighted
         // median over the three nodes is 1 (cut-off 0.5) and would keep B and C.
         string[] reads = { "GAATTCAGGTCCAC", "GAATTCAGGTCCAC", "GAATTCAGGTCCAC", "ACATG", "GCTGG" };
-        var auto = SequenceAssembler.AssembleDeBruijn(reads, K(4), false, clipTips: false, autoCoverageCutoff: true);
-        var explicitCutoff = SequenceAssembler.AssembleDeBruijn(reads, K(4), false, clipTips: false, coverageCutoff: 1.5);
-        var off = SequenceAssembler.AssembleDeBruijn(reads, K(4), false, clipTips: false);
-        var explicitWins = SequenceAssembler.AssembleDeBruijn(reads, K(4), false, clipTips: false, coverageCutoff: 0.5, autoCoverageCutoff: true);
+        var auto = SequenceAssembler.AssembleDeBruijn(reads, K(4), false, clipTips: false, removeBubbles: false, autoCoverageCutoff: true);
+        var explicitCutoff = SequenceAssembler.AssembleDeBruijn(reads, K(4), false, clipTips: false, removeBubbles: false, coverageCutoff: 1.5);
+        var off = SequenceAssembler.AssembleDeBruijn(reads, K(4), false, clipTips: false, removeBubbles: false);
+        var explicitWins = SequenceAssembler.AssembleDeBruijn(reads, K(4), false, clipTips: false, removeBubbles: false, coverageCutoff: 0.5, autoCoverageCutoff: true);
 
         Assert.Multiple(() =>
         {
@@ -798,8 +798,8 @@ public class SequenceAssembler_AssembleDeBruijn_Tests
         // branch unitig and the surviving halves concatenate into the genome (Velvet re-concatenates, second pass).
         string errorRead = TipGenome[..24] + "ACCTGAG";
         string[] reads = { TipGenome, TipGenome, errorRead };
-        var withTail = SequenceAssembler.AssembleDeBruijn(reads, K(7), false, clipTips: false);
-        var cut = SequenceAssembler.AssembleDeBruijn(reads, K(7), false, clipTips: false, coverageCutoff: 1.5);
+        var withTail = SequenceAssembler.AssembleDeBruijn(reads, K(7), false, clipTips: false, removeBubbles: false);
+        var cut = SequenceAssembler.AssembleDeBruijn(reads, K(7), false, clipTips: false, removeBubbles: false, coverageCutoff: 1.5);
 
         Assert.Multiple(() =>
         {
@@ -837,7 +837,7 @@ public class SequenceAssembler_AssembleDeBruijn_Tests
         Assert.Multiple(() =>
         {
             Assert.That(SequenceAssembler.AssembleDeBruijn(reads, K(7)).Contigs, Is.EqualTo(palindrome), "wp5_oracle.py");
-            Assert.That(SequenceAssembler.AssembleDeBruijn(reads, K(7), true, clipTips: false).Contigs, Is.EqualTo(palindrome));
+            Assert.That(SequenceAssembler.AssembleDeBruijn(reads, K(7), true, clipTips: false, removeBubbles: false).Contigs, Is.EqualTo(palindrome));
             Assert.That(SequenceAssembler.AssembleDeBruijn(reads, K(7), true, minTipLength: 14).Contigs, Is.EqualTo(palindrome));
             Assert.That(SequenceAssembler.AssembleDeBruijn(reads, K(7), true, minTipLength: 15).Contigs, Is.Empty);
         });
@@ -869,8 +869,168 @@ public class SequenceAssembler_AssembleDeBruijn_Tests
         string[] reads, int k, bool doubleStrand, int minContig, bool clipTips, double cutoff, bool auto,
         string[] expected, int expectedAssembled)
     {
-        var result = SequenceAssembler.AssembleDeBruijn(reads, K(k, minContig), doubleStrand, clipTips, 0, cutoff, auto);
+        var result = SequenceAssembler.AssembleDeBruijn(reads, K(k, minContig), doubleStrand, clipTips, 0, cutoff, auto, removeBubbles: false);
 
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Contigs.OrderBy(c => c, StringComparer.Ordinal), Is.EqualTo(expected.OrderBy(c => c, StringComparer.Ordinal)));
+            Assert.That(result.AssembledReads, Is.EqualTo(expectedAssembled));
+        });
+    }
+
+    #endregion
+
+    #region Bubble removal (Velvet Tour Bus, R1-WP14)
+
+    // Sources: Velvet 1.2.10 (dzerbino/velvet) src/correctedGraph.c correctGraph / tourBus / tourBusArc / comparePaths /
+    // extractSequence / compareSequences / cleanUpRedundancy, src/run2.c (-max_branch_length 100, -max_divergence 0.2,
+    // -max_gap_count 3; the tour bus always runs, between clipTips_pg and clipTipsHard); Zerbino & Birney (2008),
+    // Genome Res 18:821, "Error removal" (bubbles). Oracle: tools/review/oracles/B10/wp14_oracle.py.
+    // Genome (60 bp, seed 5 of the oracle script; no repeated 7-mer or self-complementary 6-mer, so the graph is a plain
+    // path) and its variant with C -> A at index 30: one SNP bubble, k = 7, both branches 7 k-mers long, the destination
+    // unitig 24 k-mers: the compared paths are 7 + 24 = 31 bp long and share 30 characters (LCS).
+    private const string BubbleGenome = "GGATCACAGTCTACACTGCTCACTCCAACCCCGGCCCCTGAGTCCGAGGAGAGGGTGCTT";
+    private const string BubbleVariant = "GGATCACAGTCTACACTGCTCACTCCAACCACGGCCCCTGAGTCCGAGGAGAGGGTGCTT";
+
+    private static string[] Tiles(string s, int length = 24, int step = 6)
+    {
+        var tiles = new List<string>();
+        for (int i = 0; i + length <= s.Length; i += step)
+            tiles.Add(s.Substring(i, length));
+        tiles.Add(s[^length..]);
+        return tiles.ToArray();
+    }
+
+    private static string Revc(string s) => ReverseComplementOf(s);
+
+    private static string[] Bubbled(string[] reads, bool removeBubbles = true, int maxLength = 100, double divergence = 0.2, int gaps = 3) =>
+        SequenceAssembler.AssembleDeBruijn(reads, K(7), true, removeBubbles: removeBubbles, maxBubbleLength: maxLength,
+            maxBubbleDivergence: divergence, maxBubbleGaps: gaps).Contigs.ToArray();
+
+    private static string[] GenomeReadsWithVariant(string variant, int genomeDepth, int variantDepth) =>
+        Enumerable.Repeat(Tiles(BubbleGenome), genomeDepth).SelectMany(t => t)
+            .Concat(Enumerable.Repeat(Tiles(variant), variantDepth).SelectMany(t => t)).ToArray();
+
+    [Test]
+    public void AssembleDeBruijn_BubbleRemoval_IsOnByDefault_AndTheLowerCoverageBranchGoes()
+    {
+        // Velvet always runs the tour bus; the SNP branch has multiplicity 3 against 9 -> time 7/9 < 7/3: the genome branch is "fast".
+        string[] reads = GenomeReadsWithVariant(BubbleVariant, 3, 1);
+        var removed = SequenceAssembler.AssembleDeBruijn(reads, K(7));
+        var kept = SequenceAssembler.AssembleDeBruijn(reads, K(7), true, removeBubbles: false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(removed.Contigs, Is.EqualTo(new[] { Revc(BubbleGenome) }), "one contig = the error-free genome (reported strand: ordinally smaller)");
+            Assert.That(kept.Contigs, Is.EqualTo(new[] { "AAGCACCCTCTCCTCGGACTCAGGGGCCG", "CCAACCACGGCCC", "CCAACCCCGGCCC", "GGATCACAGTCTACACTGCTCACTCCAACC" }),
+                "wp14_oracle.py (bubbles off): the shared flanks and the two 13 bp branches");
+        });
+    }
+
+    [Test]
+    public void AssembleDeBruijn_BubbleRemoval_KeepsTheHigherCoverageBranch()
+    {
+        // Variant 3x, genome 1x: the variant is the fast path, the genome branch is merged into it.
+        var contigs = SequenceAssembler.AssembleDeBruijn(GenomeReadsWithVariant(BubbleVariant, 1, 3), K(7)).Contigs;
+        Assert.That(contigs, Is.EqualTo(new[] { Revc(BubbleVariant) }));
+    }
+
+    [TestCase(29, false)]
+    [TestCase(30, false)]
+    [TestCase(31, true)]
+    [TestCase(100, true)]
+    public void AssembleDeBruijn_MaxBubbleLength_BoundsTheSumOfTheNodeLengthsAfterTheOrigin(int maxLength, bool removed)
+    {
+        // Velvet extractSequence: "seqLength > MAXREADLENGTH" fails; the path is the branch (7) plus the destination node (24) = 31.
+        var contigs = Bubbled(GenomeReadsWithVariant(BubbleVariant, 3, 1), maxLength: maxLength);
+        Assert.That(contigs.Length == 1, Is.EqualTo(removed), string.Join(",", contigs));
+    }
+
+    [TestCase(0.03, false)]  // 1 - 30/31 = 0.0323 > 0.03
+    [TestCase(0.04, true)]
+    [TestCase(0.2, true)]
+    [TestCase(0.0, false)]
+    public void AssembleDeBruijn_MaxBubbleDivergence_IsOneMinusLcsOverTheLongerBranch(double divergence, bool removed)
+    {
+        var contigs = Bubbled(GenomeReadsWithVariant(BubbleVariant, 3, 1), divergence: divergence);
+        Assert.That(contigs.Length == 1, Is.EqualTo(removed), string.Join(",", contigs));
+    }
+
+    [TestCase(0, false)]  // LCS 30 < 31 - 0
+    [TestCase(1, true)]   // LCS 30 >= 31 - 1
+    [TestCase(3, true)]
+    public void AssembleDeBruijn_MaxBubbleGaps_RequiresTheLcsToBeWithinTheGapAllowance(int gaps, bool removed)
+    {
+        var contigs = Bubbled(GenomeReadsWithVariant(BubbleVariant, 3, 1), gaps: gaps);
+        Assert.That(contigs.Length == 1, Is.EqualTo(removed), string.Join(",", contigs));
+    }
+
+    [Test]
+    public void AssembleDeBruijn_BubbleRemoval_ThreeSubstitutionsPassAtThreeGapsAndFailAtTwo()
+    {
+        // Substitutions at 28, 30 and 32: the two branches differ in 3 characters, LCS = length - 3 (default gaps 3 -> merged; 2 -> kept).
+        string variant = BubbleGenome[..28] + "A" + BubbleGenome[29..30] + "A" + BubbleGenome[31..32] + "A" + BubbleGenome[33..];
+        string[] reads = GenomeReadsWithVariant(variant, 3, 1);
+        Assert.Multiple(() =>
+        {
+            Assert.That(Bubbled(reads), Is.EqualTo(new[] { Revc(BubbleGenome) }));
+            Assert.That(Bubbled(reads, gaps: 2), Has.Length.GreaterThan(1));
+        });
+    }
+
+    [Test]
+    public void AssembleDeBruijn_BubbleRemoval_RemovesASingleBaseDeletionBranch()
+    {
+        string variant = BubbleGenome[..30] + BubbleGenome[31..];
+        Assert.That(Bubbled(GenomeReadsWithVariant(variant, 3, 1)), Is.EqualTo(new[] { Revc(BubbleGenome) }), "wp14_oracle.py");
+    }
+
+    [Test]
+    public void AssembleDeBruijn_BubbleRemoval_CleanReadsAreUnchanged()
+    {
+        string[] reads = Tiles(BubbleGenome);
+        Assert.That(Bubbled(reads), Is.EqualTo(Bubbled(reads, removeBubbles: false)));
+    }
+
+    [Test]
+    public void AssembleDeBruijn_BubbleRemoval_IsStrandSymmetric()
+    {
+        string[] reads = GenomeReadsWithVariant(BubbleVariant, 3, 1);
+        Assert.That(Bubbled(reads.Select(Revc).ToArray()), Is.EqualTo(Bubbled(reads)));
+    }
+
+    [Test]
+    public void AssembleDeBruijn_BubbleRemoval_InvalidParameters_Throw()
+    {
+        string[] reads = Tiles(BubbleGenome);
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => Bubbled(reads, maxLength: -1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => Bubbled(reads, gaps: -1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => Bubbled(reads, divergence: -0.1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => Bubbled(reads, divergence: 1.1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => Bubbled(reads, divergence: double.NaN));
+        });
+    }
+
+    // Pinned random cases of wp14_oracle.py (seed 20260526; reads, k, double strand, min contig, clipTips, expected contigs
+    // with the tour bus on, expected assembled reads); at least one contig differs from the bubble-free assembly in each.
+    private static readonly object[][] BubbleOracleCases =
+    {
+        new object[] { new[] { "TCGCCATTTGGCTCTTTAAATCTCA", "ATTTGGCTCTTTAAATCTCAATGGA", "AGCGTACATTCGCCATTTGGCTCTT", "AGAAAACGACATCCATTGAGATTTA", "TTAAATCTCAATGGATGTCGTTTTC", "ACTGTTAGCGTACATTCGCCATTTG", "TTAAATCTCAATGGATGTCGTTTTC", "CCATTTGGCTCTTTAAATCTCAATG", "AGCGTACATTCGCCATTTGGCTCTT", "TATCTGTCCTAAGAAAACGACATCC", "ATGTCGTTTTCTTAGGACAGATAGA", "CTTTAAATCTCAATGGATGTCGTTT", "GCGTACATTCGCCATTTGGCTCTTT", "ACTGTTAGCGTACATTCGCCATTTG", "ATCTCAATGGATGTCGTTTTCTTAG", "TTTGGCTCTTTAAATCTCAATGGAT", "TATCTGTCCTAAGAAAACGACATCC", "AAAGAGCCAAATGGCGAATGTACGC", "CGTACATTCGCCATTTGGCTCTTTA", "ATGTCGTTTTCTTAGGACAGATAGA", "AGAAAACGACATCCATTGAGATTTA", "CATTGAGATTTAAAGAGCCAAAAGG", "CAATGGATGTCGTTTTCTTAGGACA", "AATCTCAATGGATGTCGTTTTCTTA", "TTTTGGCTCTTTAAATCTCAATGGA", "TTAGCGTACATTCGCCTTTTGGCTC", "ATGTCGTTTTCTTAGGACAGATAGA", "CGCCTTTTGGCTCTTTAAATCTCAA" }, 11, true, 11, false, new[] { "ACTGTTAGCGTACATTCGCCATTTGGCTCTTTAAATCTCAATGGATGTCGTTTTCTTAGGACAGATAGA" }, 28 },
+        new object[] { new[] { "CTCTAGCACTCCCGGAATTGCAAGT", "GGAATTGCAAGTATGTCGACCTCCC", "TTTGGGAGGTCGACATACTTGCAAT", "TGTCGACCTCCCAAATACTAGCAAG", "TTGCAAGTATGTCGACCTCCCAAAT", "TCGACCTCCCAAATACTAGCAAGTC", "AGACTCTAGCACTCCCGGAATTGCA", "CTAGTATTTGGGAGGTCGACATACT", "CGACATACTTGCAATTCCGGGAGTG", "TGCAAGTATGTCGACCTCCCAAATA", "TGTCGACCTCCCAAATACTAGCAAG", "AAGTATGTCGACCTCCCAAATACTA", "CTCCCGGAATTGCAAGTATGTCGAC", "CCAAATACTAGCAAGTCTGGACGTA", "CTCCCGGAATTGCAAGTATGTCGAC", "TATGTCGACCTCCCAAATACTAGCA", "CTCCCGGAATTGCAAGTATGTCGAC", "TGTCGACCTCCCGAGTACTAGCAAG", "ATGTCGACCTCCCGAGTACTAGCAA", "GTCGACATACTTGCAATTCCGGGAG", "CGAGTACTAGCAAGTCTGGACGTAA" }, 11, true, 1, false, new[] { "AGACTCTAGCACTCCCGGAATTGCAAGTATGTCGACCTCCCAAATACTAGCAAGTCTGGACGTAA" }, 21 },
+        new object[] { new[] { "AAGCGTGAATCGCCCGATC", "GATCGGGCGATTCACGCTT", "CGGGCGATTCACGCTTTGT", "TTCACGCTTTGTCAAGCCC", "GGCGATTCACGCTTTGTCA", "GGCTTGACAAAGCGTGAAT", "ATCGGGCGATTCACGCTTT", "ACTGGGCTTGACAAAGCGT", "GGGCGATTCACGCTTTGTC", "CGGGCGATTCACGCTTTGT", "GGGCTTGACAAAGCGCTAA", "CGCTAATCGCCCGATCCCG", "AGCGCTTTGTCAAGCCCAG", "TTAGCGCTTTGTCAAGCCC", "GCGATTAGCGCTTTGTCAA", "AGCGCTTTGTCAAGCCCAG", "GGGCGATTAGCGCTTTGTC", "GGCGATTAGCGCTTTGTCA" }, 11, true, 1, false, new[] { "ACTGGGCTTGACAAAGCGTGAATCGCCCGATCCCG" }, 16 },
+        new object[] { new[] { "TGACGTGAGGATTGGCC", "GTGGAGAATGCTCTTAA", "GGTGGAGAATGCTCTTA", "AAGCCCCCGACTCACGT", "GTGAGTCGGGGGCTTGG", "GACGTGAGGATTGGCCA", "TAGCCTGACGTAAGGAT", "TTGGCCAATCCTCACGT", "AGCCCCCGACTCACGTT", "TGACGTGAGGATTGGCC", "AATGCTCTTAACGTGAG", "AAGCCCCCGACTCACGT", "GACTCACGTTAAGAGCA", "CACCTGCATGGCTGTGC", "TTAACGTGAGTCGGGGG", "CACCTGCATGGCTGTGC", "TCGGGGGCTTGGCCAAT" }, 5, true, 10, false, new[] { "ATGCTCTTAA", "CAGGTGGAGAATGC", "CCAATCCTCA", "CCCCGACTCA" }, 17 },
+        new object[] { new[] { "TGGGAATGTTGTTAA", "AGTGAAGGTGTACGG", "TATTTAGATAGAGGA", "CTTCACTTAACACCA", "ATATAATTGAATTGC", "TTAAGTGAAGGCGTA", "AAGTGAAGGCGTACG", "TACGCCTTCACTTAA", "TAACACCATTCCCAG", "TATAATTGAATTGCC", "GGCAATTCAATTATA", "TTAGATAGAGGAGCC", "AGTGAAGGCGTACGG", "AGGGAATGGTGTTAA", "CTATATCTAAATATA", "TGGGAATGGTGTTAA", "TGGGAATGGTGTAAA", "AAACATAATTGAATT", "TATATTTAGATAGAG", "GGCGTACGGCGCTCC", "CCCCGTACGCCTTCA", "GAGGAGCCCCTTACG", "TAATTGAATTGCCGA", "TCTAAAAATAATTGA", "ACTTAACACCATTCC", "ATAATTGAATTGCTG", "GGGCTCCTCTATCTG", "AATTGAATTGCCGAC", "TATCTAAATATAATT" }, 5, true, 1, true, new[] { "AAAAA", "AAAAT", "AAATA", "AACAACA", "AACAC", "AACAT", "AAGGCG", "AAGGTG", "AATAA", "AATAT", "AATGGTG", "AATGT", "AATTAT", "AATTC", "AATTG", "ACACC", "ACATAA", "ATAGA", "ATATA", "ATATC", "ATTCA", "ATTGAA", "ATTGCCG", "ATTTA", "CATTC", "CCTTA", "CCTTCA", "CGCCG", "CGTAA", "CGTAC", "CTATA", "CTATC", "CTTAA", "CTTAC", "GCCGTA", "GCGCC", "GCGCTCCTCTA", "GGCGTA", "GTAAA", "GTACA", "GTGTA", "TAAAA", "TAAGTGAA", "TAGATA", "TATAA", "TCTAAA", "TGTAA", "TGTTAA" }, 29 },
+        new object[] { new[] { "CGCTGAGCCCCTATGCCATTCTCCC", "AACCGGGAGAATGGCATAGGGGCTC", "ACGTCTGGGTTAAACCGGGAGAATG", "CATTCTCCCGGTTTAACCCAGACGT", "CCCCTATGCCATTCTCCCGGTTTAA", "GGAGAATGGCATAGGGGCTCAGCGT", "GCCATTCTCCCGGTTTAACCCAGAC", "TTAAACCGGGAGAATGGCATAGGGG", "ATGCCATTCTCCCGGTTTAACCCAG", "CTATGCCATTCTCCCGGTTTAACCC", "AGCCCCTATGCCATTCTCCCGGTTT", "CTATGCCATTCTCCCGGTTTAACCC", "AGAATGGAACAGGGGCTCAGCGTCA", "CGCTGAGCCCCTGTTCCATTCTCCC", "CTGTTCCATTCTCCCGGTTTAACCC" }, 11, true, 22, false, new[] { "ACGTCTGGGTTAAACCGGGAGAATGGCATAGGGGCTCAGCGTCA" }, 15 },
+        new object[] { new[] { "ACCAAGGTGATGTATTT", "AATGCCGCACCAGTCCG", "AAGGTGATGTATTTCTC", "GTGATGTATTTCTCGGT", "AATGCCGCACCAGTCCG", "GTACACCGGACTGGTGC", "GATGTATTTCTCGGTCG", "GAATGCCGCACCAGTCC", "GAATGCCGCACCAGTCC", "TATTTCTCGGTCGTTTG", "AAGTACACCGGACTGGT", "ACCGAGAAATACATCAC", "ACCAAGGTGATGTATTT", "CGCACCAGTCCGGTGTA", "CACCTTGGTCTATAAGT", "TATTTCTCGGTCGTTTG", "CTATAAGTACACCGGAC", "TTGAATGCCGCACCAGT", "TTTGAATGCCGCACCAG", "ACCAAGGTGATGTATTT", "CATCACCTTGGTCTAGA", "GTACACCGGACTGGTGC", "AAACGACCGAGAAATAC", "CCTTGGTCTAGAAGTAC", "CCAAGGTGATGTATTTC", "AATGCCGCACCAGTCCG" }, 5, true, 1, false, new[] { "ACCAAGGTG", "ACCAGTCCGG", "ACCGAGAA", "ACCGG", "AGAAATACA", "AGAAGTAC", "CACCA", "CACCG", "CGGTC", "GACCA", "GGTCGTTTGAATGCCGCACC", "GGTCTA", "GGTGATGTA", "GGTGTA", "GTACA", "TAGAA", "TCTAGA" }, 26 },
+        new object[] { new[] { "AGCTCCACAGGACCGAATACTAT", "GCTCCACAGGACCGAATACTATG", "AGGATCTATCTTGGTACCCGAAA", "GTGGACCGTTTTCGGGTACCAAG", "GGACCGAATACTATGCAGTGGAC", "GTCCGACGAATAGGGCACAGCTC", "CTATGCAGTGGACCGTTTTCGGG", "ACAGGACCGAATACTATGCAGTG", "ACAGCTCCACAGGACCGAATACT", "GGCACAGCTCCACAGGACCGAAT", "TACCCGAAAACGGTCCACTGCAT", "GCACAGCTCCACAGGACCGAATA", "ACAGGACCGAATACTATGCAGTG", "AACGGTCCACTGCATAGTATTCG", "CCCGAAAACGGTCCACTGCATAG", "CCGTTTTCGGGTACCAAGATAGA", "TAGGGCACAGCTCCACAGGACCG", "GTTTTCGGGTACCAAGATAGATC", "TGTGCCCTATTCGTCGGACTATC", "ACTATGCAGTGGACCGTTTTCGG", "GAAAACGGTCCACTGCATAGTAT", "CTCCACAGGACCGAATACTATGC", "CCCTATTCGTCGGACTATCGGTG", "TATCTTGGTACCCGAAAACGGTC", "GACGAATAGGGCACAGCTCCACA", "ATAGGGCACAGCTCCACAGGACC", "AGTCCGACGAATAGGGCACAGCT", "AGGGCACAGCTCCACAGGACCGA", "GGCACAGCTCCACAGGACCGAAT", "CCCGAAAACGGTCCACTGCATAG", "CGAATACTATGCAGTGGACCGTT", "GCTTTCCCCTATTCGTCGGACTA", "TATTCGGTCCTGTGGAGCTTTCC", "CTTTCCCCTATTCGTCGGACTAT" }, 7, true, 7, false, new[] { "AGGATCTATCTTGGTACC", "CACCGATAGTCCGACGAATA", "CGAATACTATGCAGTGGACCG", "CGAATAGGGCACAGCTCCACAGGACCG", "GGACCGAATA", "GGACCGTTTTCGGGTACC" }, 34 },
+    };
+
+    [TestCaseSource(nameof(BubbleOracleCases))]
+    public void AssembleDeBruijn_BubbleRemoval_MatchesVelvetOracle(
+        string[] reads, int k, bool doubleStrand, int minContig, bool clipTips, string[] expected, int expectedAssembled)
+    {
+        var result = SequenceAssembler.AssembleDeBruijn(reads, K(k, minContig), doubleStrand, clipTips);
         Assert.Multiple(() =>
         {
             Assert.That(result.Contigs.OrderBy(c => c, StringComparer.Ordinal), Is.EqualTo(expected.OrderBy(c => c, StringComparer.Ordinal)));

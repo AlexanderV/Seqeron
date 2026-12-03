@@ -8,11 +8,13 @@ Locate Shine-Dalgarno (ribosome binding site) motifs upstream of ORFs (forward s
 |----------|-------|
 | **Server** | Annotation |
 | **Tool Name** | `find_ribosome_binding_sites` |
-| **Method ID** | `GenomeAnnotator.FindRibosomeBindingSites` (`strand=both`: `FindRibosomeBindingSitesBothStrands`) |
+| **Method ID** | `GenomeAnnotator.FindRibosomeBindingSites` |
 | **Version** | 1.0.0 |
 | **Stability** | Stable |
 
 ## Description
+
+With `strand=both` the tool delegates to `GenomeAnnotator.FindRibosomeBindingSitesBothStrands` instead (see the `strand` parameter).
 
 Finds Shine-Dalgarno ribosome-binding motifs (the `AGGAGG` consensus and its sub-motifs `GGAGG`,
 `AGGAG`, `GAGG`, `AGGA`) on the **forward strand**, upstream of every forward-strand ORF of at least
@@ -24,7 +26,7 @@ reports the motif's 0-based `position`, the matched `sequence`, and a `score` eq
 
 ## Core Documentation Reference
 
-- Source: [GenomeAnnotator.cs#L229](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L229)
+- Source: [GenomeAnnotator.cs#L317](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L317)
 
 ## Input Schema
 
@@ -35,7 +37,7 @@ reports the motif's 0-based `position`, the matched `sequence`, and a `score` eq
 | `minDistance` | integer | No | 4 | Minimum aligned distance from motif to start codon (nt) |
 | `maxDistance` | integer | No | 15 | Maximum aligned distance from motif to start codon (nt) |
 | `strand` | string | No | forward | `forward`: forward-strand ORFs only (original behaviour). `both`: `FindRibosomeBindingSitesBothStrands` — also reverse-strand genes (scan of the reverse complement, `position` mapped back to the forward coordinate of the motif's 5' base, `sequence` read 5'→3' on the gene's strand); every site then carries `strand` |
-| `translationTable` | integer | No | 11 | Prodigal `-g` translation table (NCBI 1-25 except 7, 8, 17-20; 24 rejected): stop and start codons of the scanned ORFs (e.g. table 6: ATG only) and the table of the `LogOdds` model trained on the input |
+| `translationTable` | integer | No | 11 | Prodigal `-g` translation table (NCBI 1-25 except 7, 8, 17-20; 24: Prodigal also stops at TGA): stop and start codons of the scanned ORFs (e.g. table 6: ATG only) and the table of the `LogOdds` model trained on the input |
 | `scoreMode` | string | No | MotifLength | `MotifLength`: `motif.Length / 6`. `LogOdds`: Prodigal log-odds weight (clamped ±4) of the hit's motif/spacer bin, trained on the input genome itself (>= 20000 nt; Hyatt et al. 2010) |
 
 ## Output Schema

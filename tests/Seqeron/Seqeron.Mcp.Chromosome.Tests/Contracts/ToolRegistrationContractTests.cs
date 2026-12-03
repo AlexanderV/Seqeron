@@ -33,8 +33,10 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "estimate_completeness_from_kmers",
         "estimate_telomere_length_from_ts_ratio",
         "extract_contigs",
+        "filter_by_length",
         "find_gaps",
         "find_heterochromatin_regions",
+        "find_marker_hits",
         "find_repetitive_regions",
         "find_suspicious_regions",
         "find_syntenic_blocks_assemblies",
@@ -48,5 +50,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "nx_statistics",
         "predict_g_bands",
         "repeat_content",
+        "sort_by_length",
+        "window_masker_thresholds",
     };
 }

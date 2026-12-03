@@ -41,7 +41,7 @@ blastn) to anchor more diverged markers and use `maxEValue` to reject chance see
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.cs#L727](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L727)
+- Source: [GenomeAssemblyAnalyzer.cs#L994](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L994)
 - Evidence: [ASSEMBLY-COMPLETE-001](../../../Evidence/ASSEMBLY-COMPLETE-001-Evidence.md)
 
 ## Input Schema
@@ -84,6 +84,6 @@ buscoNotation "C:50.0%[S:0.0%,D:50.0%],F:0.0%,M:50.0%,n:2"`.
 
 ## References
 
-- [GenomeAssemblyAnalyzer.AssessCompleteness](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L727)
+- [GenomeAssemblyAnalyzer.AssessCompleteness](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L994)
 - Simão FA et al. (2015) BUSCO. Bioinformatics 31:3210; Manni M et al. (2021) BUSCO v5. Mol Biol Evol 38:4647.
 - Huang N, Li H (2023) compleasm. Bioinformatics 39:btad595.

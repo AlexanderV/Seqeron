@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAnnotator.FindRibosomeBindingSites",
-  "docRef": "Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L229",
-  "description": "Locate Shine-Dalgarno (ribosome binding site) motifs upstream of ORFs: forward-strand ORFs (default) or both strands (strand=both).",
+  "docRef": "Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L317",
+  "description": "Locate Shine–Dalgarno (ribosome binding site) motifs upstream of ORFs. strand 'forward' (default): forward-strand ORFs only; 'both': also the reverse-strand genes (scan of the reverse complement, positions mapped back to forward coordinates, motif read 5'->3' on the gene's strand) and each hit carries its strand. score = motif length / 6 (scoreMode MotifLength, default) or the Prodigal log-odds weight of the hit's motif/spacer bin trained on the input genome itself (scoreMode LogOdds; needs >= 20000 nt; Hyatt et al. 2010). translationTable (Prodigal -g: NCBI tables 1-25 except 7, 8, 17-20; default 11) sets the stop and start codons of the scanned ORFs and of the trained model; table 24 (Prodigal stops at TGA although NCBI reads Trp) is supported.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -50,7 +50,7 @@
       },
       "translationTable": {
         "type": "integer",
-        "description": "Prodigal -g translation table (NCBI 1-25 except 7, 8, 17-20; 24 rejected; default 11): stop/start codons of the scanned ORFs and the table of the LogOdds model",
+        "description": "Prodigal -g translation table (NCBI 1-25 except 7, 8, 17-20; 24: Prodigal also stops at TGA; default 11): stop/start codons of the scanned ORFs and the table of the LogOdds model",
         "default": 11
       }
     },

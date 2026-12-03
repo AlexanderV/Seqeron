@@ -2,7 +2,7 @@
 
 MCP server — **Pairwise and multiple sequence alignment, overlap/assembly and approximate matching.**
 
-Exposes **29 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **44 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/alignment/`](../../../../docs/mcp/tools/alignment). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,13 +15,14 @@ dotnet run --project Seqeron.Mcp.Alignment
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Alignment"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (27)
+## Tools (44)
 
 | Tool | Description |
 |------|-------------|
 | `alignment_statistics` | Computes match / mismatch / gap counts and percent identity, similarity, and gap percent for a previously produced pairwise alignment. |
 | `assemble_de_bruijn` | Assembles input reads using a de Bruijn graph: shreds reads into k-mers, builds the (k-1)-mer node graph, traces non-branching paths into… |
 | `assemble_olc` | Assembles input reads into contigs using the overlap–layout–consensus approach: detects pairwise suffix–prefix overlaps above thresholds,… |
+| `assemble_string_graph` | Assembles reads with a string graph (Myers 2005; SGA): containment removal, dovetail overlap graph, Myers transitive reduction (fuzz), optional tip and simple-bubble removal, unitig layout with majority-vote consensus; double-stranded by default. |
 | `assembly_stats` | Computes assembly statistics (N50, longest contig, total length, assembled-reads accounting) for a precomputed list of contigs. |
 | `calculate_coverage` | Maps each read to its best-matching position on the reference (≥ minOverlap matching bases) and returns per-base coverage depth as an int… |
 | `compute_consensus` | Builds a consensus sequence from a list of pre-aligned reads (same length, '-' / 'N' ignored) by majority vote per column. |
@@ -32,6 +33,9 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_all_overlaps` | Computes all suffix-of-i / prefix-of-j overlaps between read pairs above minOverlap length and minIdentity ratio. |
 | `find_best_match` | Returns the single best (minimum-Hamming-distance) fixed-length window of pattern inside sequence. |
 | `find_edit_end_positions` | Sellers (1980) k-differences search: reports every 0-based end position j in sequence at which some substring ending at j is within maxEdit… |
+| `find_overlap_gapped` | Best-scoring gapped (affine-gap, ABySS `alignOverlap`) suffix/prefix overlap of two sequences; tolerates indels, accepted by matches >= minOverlap and matches/columns >= minIdentity. |
+| `find_all_overlaps_gapped` | Gapped overlaps for all ordered read pairs. |
+| `merge_sequences` | EMBOSS `merger`: overlap found by an end-gaps-free EDNAFULL alignment (gap 50/5), merged with the quality-window conflict rule on aligned columns. |
 | `find_overlap` | Detects the longest suffix-of-sequence1 / prefix-of-sequence2 overlap satisfying minOverlap and minIdentity thresholds. |
 | `find_with_edits` | Finds all approximate matches of pattern in sequence allowing up to maxEdits Levenshtein edits (insertions, deletions, substitutions) wit… |
 | `find_with_mismatches` | Finds all occurrences of pattern inside sequence allowing up to maxMismatches substitutions (Hamming-style, fixed-length window). |
@@ -45,6 +49,17 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `quality_trim_reads` | Trims the 3' end of quality-encoded reads with the BWA/cutadapt running-sum rule (single cutoff = cutadapt `-q C`; the 5' end only when `cutoffFront` is given); optional `--nextseq-trim` / `--poly-a`; returns trimmed qualities; encoding auto-detected (IO `DetectEncoding`) when `phredOffset` is omitted. |
 | `scaffold_contigs` | Builds scaffolds by joining contigs using paired-end link records, inserting gapCharacter between linked contigs to span the indicated ga… |
 | `estimate_gap_size` | Maximum-likelihood gap size between two contigs from spanning mate pairs (GapEst, Sahlin et al. 2012), corrected for truncation by the contig ends. |
+| `build_scaffold_links` | Scaffolding links from aligned read pairs with SSPACE-Basic's counting, `-k` / `-a` / `-z` filters and layout (Boetzer et al. 2011); output feeds `scaffold_contigs`. |
 | `bundle_mate_edges` | Bundles mate-edges between the same two contig ends (Huson, Reinert & Myers 2002 section 2.2): inverse-variance mean length, sigma and weight. |
 | `semi_global_align` | Performs semi-global (fitting / glocal) pairwise alignment with free end gaps in sequence2; |
 | `sequence_identity` | Computes percent-identity (fraction in [0,1]) between two equal-length sequences via case-insensitive position-by-position comparison. |
+| `bowtie_mapq2` | Bowtie 2 mapping quality (BowtieMapq2) from the best / second-best alignment scores and the read length. |
+| `build_de_bruijn_graph` | Textbook single-strand de Bruijn graph of the reads (out-adjacency list over (k-1)-mer nodes, multiedges kept). |
+| `estimate_kmer_cutoff` | Musket's default trusted k-mer cut-off (valley of the k-mer multiplicity histogram, always >= 3) from reads or a histogram. |
+| `find_maximal_non_branching_paths` | Maximal non-branching paths and isolated cycles of a directed graph (Compeau & Pevzner, Rosalind BA3M). |
+| `kmer_multiplicity_histogram` | Musket k-mer multiplicity histogram (number of distinct canonical k-mers occurring exactly m times). |
+| `mate_edge_length` | Mate-edge length l(e) = m - (l(B) - p1(f)) - p1(g) of one mate pair (Huson, Reinert & Myers 2002). |
+| `nextseq_trim_index` | 3' stop index of cutadapt --nextseq-trim (two-colour dark-cycle G bases count as low quality). |
+| `poly_a_trim_index` | Cut index of the cutadapt --poly-a trimmer (poly-A tail, or poly-T head with revcomp). |
+| `quality_trim_index` | Cut interval [start, stop) of the cutadapt/BWA running-sum quality trim of one read from its Phred scores. |
+| `transitive_reduce_links` | Transitive reduction of bundled scaffold links (Huson, Reinert & Myers 2002, section 2.3). |

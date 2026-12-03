@@ -368,8 +368,8 @@ public class SpliceSitePredictorMutationTests
         string seq = BuildTwoIntronGene();
         var events = DetectAlternativeSplicing(seq, minScore: 0.3).ToList();
 
-        // The construct has multiple donors and acceptors >60 nt apart ⇒ exon skipping;
-        // and donors/acceptors sharing a /50 bucket ⇒ Alt5SS / Alt3SS.
+        // SE (SUPPA/rMATS, F35): a candidate intron spans the exon between two reference introns
+        // (or two candidates include the exon a reference intron skips) ⇒ ExonSkipping.
         Assert.That(events.Select(e => e.Type), Does.Contain("ExonSkipping"));
     }
 
@@ -554,8 +554,9 @@ public class SpliceSitePredictorMutationTests
     [Test]
     public void DetectAlternativeSplicing_ClusteredSites_ReportAlt5And3SS()
     {
-        // Two donors and two acceptors each sharing a /50 position bucket ⇒ Alt5SS + Alt3SS;
-        // exercises the GroupBy(/50) buckets and the Count()>1 group filters and their bodies.
+        // The two-intron construct also has candidate introns sharing a donor (Alt3SS) and sharing an
+        // acceptor (Alt5SS) with a reference intron (SUPPA/rMATS definitions, F35); the SE event is asserted here,
+        // the A5SS/A3SS/MXE positions in SpliceSitePredictor_AlternativeEvents_Tests.
         string seq = BuildTwoIntronGene();
         var events = DetectAlternativeSplicing(seq, minScore: 0.3).Select(e => e.Type).ToList();
         Assert.That(events, Does.Contain("ExonSkipping"));

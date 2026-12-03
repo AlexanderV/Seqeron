@@ -5,15 +5,16 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SpliceSitePredictor.PredictIntrons",
-  "docRef": "Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1159",
-  "description": "Predict introns by pairing donor and acceptor splice sites and locating branch points.",
+  "docRef": "Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1162",
+  "description": "Predict introns (0-based inclusive coordinates) by pairing donor and acceptor splice sites (GT-AG / GC-AG = U2, AT-AC or GT-AG with U12 donor + UUCCUUAAC branch site = U12) and locating Gao 2008 yUnAy branch points; score = mean(donor, acceptor, branch point) for U2. u12MinSiteScore sets the minimum U12 donor and U12 branch-site score for a U12 call.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "sequence": { "type": "string", "description": "RNA/DNA sequence to analyze", "minLength": 1 },
       "minIntronLength": { "type": "integer", "description": "Minimum intron length (nt)", "default": 60 },
       "maxIntronLength": { "type": "integer", "description": "Maximum intron length (nt)", "default": 100000 },
-      "minScore": { "type": "number", "description": "Minimum combined score", "default": 0.5 }
+      "minScore": { "type": "number", "description": "Minimum combined score", "default": 0.5 },
+      "u12MinSiteScore": { "type": "number", "description": "Minimum U12 donor and U12 branch-site score (0-1) for a U12 call", "default": 0.75 }
     },
     "required": ["sequence"]
   },

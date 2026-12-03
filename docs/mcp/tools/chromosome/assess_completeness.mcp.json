@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.AssessCompleteness",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L727",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L994",
   "description": "Assess assembly completeness with nucleotide marker genes (BUSCO-like): both-strand seeded local alignment (exact seed word, default 28 = megablast, 11 = blastn task; BLAST blastn scoring), optional Karlin-Altschul E-value cut-off (NCBI blastn gapped parameters), compleasm classification into complete single-copy / duplicated / fragmented / missing; BUSCO percentages over n and C:S:D:F:M notation.",
   "inputSchema": {
     "type": "object",

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.EstimateGapSize",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2033",
   "description": "Maximum-likelihood gap size between two contigs from the mate pairs that span it (GapEst, Sahlin, Street, Lundeberg & Arvestad 2012, Bioinformatics 28:2215), corrected for the truncation of the observed distances by the contig ends.",
   "inputSchema": {
     "type": "object",

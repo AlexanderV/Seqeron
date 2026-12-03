@@ -231,6 +231,7 @@ public class PackedIndexTests
     public void TheIndexOfAPackedText_RetainsNineAndAQuarterBytesPerSymbol_WithTheSourceReleased()
     {
         const int n = 1_000_000;
+        int blocks = LiveBlockCount.Settled();
         PackedDnaText packed = PackedOf(n);
         long baseline = GC.GetTotalMemory(forceFullCollection: true); // the source string of PackedOf is garbage by now
         EsaIndex index = EsaIndex.Build(packed);
@@ -238,7 +239,7 @@ public class PackedIndexTests
         long retained = GC.GetTotalMemory(forceFullCollection: true) - baseline;
         long nativeText = index.TextView.Reader.Length * index.TextView.Reader.Bits / 8 + 64;
         GC.KeepAlive(index);
-        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(1), "the text is still alive, owned by the index");
+        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(blocks + 1), "the text is still alive, owned by the index");
         Assert.That(retained, Is.InRange((long)(8.99 * n), (long)(9.03 * n)), $"managed bytes retained: {retained / (double)n:F3} B/char (SA 4 + LCP 1 + CHILD 4)");
         Assert.That(nativeText, Is.InRange((long)(0.25 * n), (long)(0.25 * n) + 64));
         Assert.That(retained + nativeText, Is.LessThan((long)(9.26 * n) + 64), "9.25 B/char with the text");
@@ -249,7 +250,7 @@ public class PackedIndexTests
     [Test]
     public void TheTree_KeepsItsText_WhenTheCallerDisposesTheirs_AndFreesItWithTheTree()
     {
-        int baseline = PackedDnaText.LiveNativeBlocks;
+        int baseline = LiveBlockCount.Settled();
         PackedDnaText packed = PackedDnaText.Pack("ACGTACGTAC");
         EsaSuffixTree tree = EsaSuffixTreeFactory.CreateEsa(packed);
         packed.Dispose();
@@ -264,9 +265,28 @@ public class PackedIndexTests
     }
 
     [Test]
+    public void TheTree_KeepsItsShare_WhenTheCallerDisposesTheirTextMoreThanOnce_AndANewTreeOfADisposedTextIsRefused()
+    {
+        int baseline = LiveBlockCount.Settled();
+        PackedDnaText packed = PackedDnaText.Pack("ACGTACGTAC");
+        EsaSuffixTree tree = EsaSuffixTreeFactory.CreateEsa(packed);
+        packed.Dispose();
+        packed.Dispose();
+        packed.Dispose();
+        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(baseline + 1), "three disposals of the handle give back one share, the tree's is still there");
+        Assert.That(tree.CountOccurrences("ACG"), Is.EqualTo(2));
+        // the memory is alive (the tree holds it), but the handle is disposed: no new tree, no lease
+        Assert.Throws<ObjectDisposedException>(() => EsaSuffixTreeFactory.CreateEsa(packed));
+        Assert.Throws<ObjectDisposedException>(() => EsaIndex.Build(packed));
+        Assert.That(tree.CountOccurrences("ACG"), Is.EqualTo(2), "a refused lease took no share");
+        tree.Dispose();
+        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(baseline));
+    }
+
+    [Test]
     public void TheTree_FreesTheTextAtItsDisposal_EvenWhenTheCallerStillHoldsTheirs()
     {
-        int baseline = PackedDnaText.LiveNativeBlocks;
+        int baseline = LiveBlockCount.Settled();
         using PackedDnaText packed = PackedDnaText.Pack("ACGTACGTAC");
         EsaSuffixTree tree = EsaSuffixTreeFactory.CreateEsa(packed);
         tree.Dispose();
@@ -277,7 +297,7 @@ public class PackedIndexTests
     [Test]
     public void ManyTreesOverOneText_ShareIt_AndEachReleasesItsShare()
     {
-        int baseline = PackedDnaText.LiveNativeBlocks;
+        int baseline = LiveBlockCount.Settled();
         var trees = new List<EsaSuffixTree>();
         PackedDnaText packed = PackedDnaText.Pack(StringFamilies.RandomDna(500, 1));
         for (int i = 0; i < 5; i++) trees.Add(EsaSuffixTreeFactory.CreateEsa(packed));
@@ -294,6 +314,7 @@ public class PackedIndexTests
     public void ADisposeThatArrivesInsideACall_LetsTheCallComplete_AndNoCallReadsFreedMemory()
     {
         string text = StringFamilies.RandomDna(20_000, 11);
+        int baseline = LiveBlockCount.Settled();
         for (int round = 0; round < 20; round++)
         {
             EsaSuffixTree tree = PackedTree(text);
@@ -322,7 +343,7 @@ public class PackedIndexTests
             foreach (Thread t in readers) t.Join();
             Assert.That(failures, Is.Empty, $"round {round}");
         }
-        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(0));
+        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(baseline));
     }
 
     [Test]

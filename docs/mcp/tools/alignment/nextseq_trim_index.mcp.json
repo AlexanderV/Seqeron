@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "nextseq_trim_index",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.NextSeqTrimIndex",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3550",
+  "description": "3' stop index of cutadapt --nextseq-trim (qualtrim.nextseq_trim_index) for NextSeq/NovaSeq two-colour chemistry, where a dark cycle is called G with a high quality: the running-sum 3' quality trim in which every upper-case G counts as quality cutoff - 1 (a lower-case g keeps its quality). Bases [0, index) are kept.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string",
+        "description": "Read bases."
+      },
+      "phredScores": {
+        "type": "array",
+        "description": "Decoded Phred scores of the read, one per base (each 0-255).",
+        "items": {
+          "type": "integer"
+        }
+      },
+      "cutoff": {
+        "type": "integer",
+        "description": "3' cutoff (cutadapt --nextseq-trim)."
+      }
+    },
+    "required": [
+      "sequence",
+      "phredScores",
+      "cutoff"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "index": {
+        "type": "integer"
+      }
+    },
+    "required": [
+      "index"
+    ]
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "sequence is null, phredScores is null or a score is outside [0, 255]"
+    },
+    {
+      "code": 4002,
+      "message": "sequence and phredScores must have the same length"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Dark-cycle G tail removed",
+      "input": {
+        "sequence": "ACGTACGTGGGGGG",
+        "phredScores": [
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40,
+          40
+        ],
+        "cutoff": 20
+      },
+      "output": {
+        "index": 8
+      }
+    }
+  ]
+}

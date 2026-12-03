@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "kmer_multiplicity_histogram",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.BuildKmerMultiplicityHistogram",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L4018",
+  "description": "Musket's k-mer multiplicity histogram (main.cpp stage 4, excludeunique): element m (2 <= m < length) = number of distinct (canonical) k-mers occurring exactly m times (m >= 511 pooled into the last bin of a 512-bin table); singletons are not tabulated (elements 0 and 1 are 0) and the top multiplicity bin is dropped as in Musket; the length is min(maximum multiplicity, 512), 1 when no k-mer repeats. Non-ACGT symbols are read as A. The input of estimate_kmer_cutoff and the basis of the default cut-off of error_correct_reads.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "type": "array",
+        "description": "Input reads.",
+        "items": {
+          "type": "string"
+        }
+      },
+      "kmerSize": {
+        "type": "integer",
+        "description": "k-mer length k (>= 1; default 21, Musket).",
+        "default": 21
+      },
+      "canonical": {
+        "type": "boolean",
+        "description": "Count each k-mer with its reverse complement (Musket; default true); false = forward strand only.",
+        "default": true
+      }
+    },
+    "required": [
+      "reads"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "histogram": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        }
+      }
+    },
+    "required": [
+      "histogram"
+    ]
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "reads is null"
+    },
+    {
+      "code": 4002,
+      "message": "kmerSize < 1"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two read families, k = 4",
+      "input": {
+        "reads": [
+          "ACGTACGTAC",
+          "ACGTACGTAC",
+          "ACGTACGTAC",
+          "ACGTACGTAC",
+          "TTTTTGGGGG",
+          "TTTTTGGGGG"
+        ],
+        "kmerSize": 4
+      },
+      "output": {
+        "histogram": [
+          0,
+          0,
+          3,
+          0,
+          2,
+          0,
+          0,
+          0,
+          2,
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  ]
+}

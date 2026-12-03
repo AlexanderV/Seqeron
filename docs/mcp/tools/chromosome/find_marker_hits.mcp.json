@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "find_marker_hits",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "GenomeAssemblyAnalyzer.FindMarkerHits",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1067",
+  "description": "Lists the local alignments of one nucleotide marker gene to an assembly, on both strands (the hit table behind assess_completeness): every exact seed word of length min(seedWordSize, marker length) shared by the marker (or its reverse complement) and a sequence gives a diagonal; diagonal clusters are aligned with an affine-gap local alignment (BLAST blastn scoring +2/-3, gap 5 + 2k). Each hit has 0-based inclusive sequence and marker coordinates, identity, aligned fraction of the marker, BLAST bit score and Karlin-Altschul E-value (search space = marker length x total assembly length); maxEValue discards larger E-values. Reverse-strand hits keep forward-strand sequence coordinates.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "markerSequence": {
+        "type": "string",
+        "description": "Marker nucleotide sequence (non-empty)."
+      },
+      "assembly": {
+        "type": "array",
+        "description": "Assembled sequences (id, sequence).",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "sequence": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "sequence"
+            ]
+          }
+        }
+      },
+      "seedWordSize": {
+        "type": "integer",
+        "description": "Exact seed word length (default 28 = BLAST+ megablast; 11 = blastn task); at least 4."
+      },
+      "maxEValue": {
+        "type": "number",
+        "description": "Optional Karlin-Altschul E-value cut-off (> 0): hits with a larger E-value are dropped. Omit for no filter."
+      }
+    },
+    "required": [
+      "markerSequence",
+      "assembly"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array"
+      }
+    },
+    "required": [
+      "items"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Marker sequence cannot be null"
+    },
+    {
+      "code": 1002,
+      "message": "Assembly cannot be null"
+    },
+    {
+      "code": 1003,
+      "message": "Seed word size must be at least 4"
+    },
+    {
+      "code": 1004,
+      "message": "E-value cut-off must be positive"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Marker embedded at [3, 76] of a lower-case assembly",
+      "input": {
+        "markerSequence": "TGCCTGGTACATCCGCGAAATGCAGTCAAACCAGGCACTAGTCAATATTCAACATTTGAATGCCAAACTATACC",
+        "assembly": [
+          {
+            "id": "scaf1",
+            "sequence": "ccctgcctggtacatccgcgaaatgcagtcaaaccaggcactagtcaatattcaacatttgaatgccaaactataccggg"
+          }
+        ]
+      },
+      "output": {
+        "items": [
+          {
+            "sequenceId": "scaf1",
+            "strand": "+",
+            "start": 3,
+            "end": 76,
+            "markerStart": 0,
+            "markerEnd": 73,
+            "identity": 1.0,
+            "coverage": 1.0,
+            "bitScore": 134.73559546738576,
+            "eValue": 1.3487825652134029e-37
+          }
+        ]
+      }
+    }
+  ]
+}

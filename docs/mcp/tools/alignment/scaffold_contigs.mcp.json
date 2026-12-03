@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.Scaffold",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1121",
-  "description": "Order and orient contigs into scaffolds from paired-end links with the greedy path-merging rule (Huson, Reinert & Myers 2002): links in descending weight, a link used only if both contig ends it joins are free and it closes no cycle. Positive gapSize -> that many gapCharacter; negative gapSize -> the -gapSize overlap is collapsed when its bases agree (N matches anything), else (and for 0) the AGP unknown gap of 100.",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2188",
+  "description": "Order and orient contigs into scaffolds from paired-end links with the greedy path-merging rule (Huson, Reinert & Myers 2002): links in descending weight, a link used only if both contig ends it joins are free and it closes no cycle. Positive gapSize -> that many gapCharacter; negative gapSize -> the -gapSize overlap is collapsed when its bases agree (N matches anything), else (and for 0) the AGP unknown gap of 100. A link with a positive stdDev may interleave (zipper) two paths (Huson Algorithm 5.2) under the happy/unhappy test; transitiveReduction applies Huson §2.3 first. A negative gap whose -gapSize bases do not agree exactly is first aligned with the ABySS gapped overlap alignment (alignOverlaps, default true; matches >= minAlignedOverlap and matches/columns >= minAlignedIdentity) and merged with the column consensus (mismatch = IUPAC union, gap column lower case) before the unknown-size gap is emitted.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -16,7 +16,7 @@
       },
       "links": {
         "type": "array",
-        "description": "Links {contig1, contig2, gapSize, contig1Reversed?, contig2Reversed?, weight?}: contig2 follows contig1 (each reverse-complemented when its flag is set) after gapSize characters (negative = overlap); weight >= 1 (default 1)."
+        "description": "Links {contig1, contig2, gapSize, contig1Reversed?, contig2Reversed?, weight?, stdDev?}: contig2 follows contig1 (each reverse-complemented when its flag is set) after gapSize characters (negative = overlap); weight >= 1 (default 1); stdDev = sigma of the distance estimate, >= 0 (default 0 = unknown)."
       },
       "gapCharacter": {
         "type": "string",
@@ -30,6 +30,29 @@
         "description": "Number of gap characters for a gap of unknown size (zero estimate, or a negative estimate whose overlap is not found); >= 1, default 100 (NCBI AGP v2.1); 1 = the single n of ABySS/SSPACE.",
         "default": 100,
         "minimum": 1
+      },
+      "transitiveReduction": {
+        "type": "boolean",
+        "description": "Apply Huson et al. 2002 section 2.3 transitive reduction to the links (using stdDev) before path merging.",
+        "default": false
+      },
+      "alignOverlaps": {
+        "type": "boolean",
+        "description": "For a negative gap whose overlap does not agree exactly, try the ABySS gapped overlap alignment (5/-4/-12/-4) before emitting the unknown-size gap.",
+        "default": true
+      },
+      "minAlignedOverlap": {
+        "type": "integer",
+        "description": "Minimum matching columns of the gapped overlap alignment (ABySS minOverlap).",
+        "default": 20,
+        "minimum": 1
+      },
+      "minAlignedIdentity": {
+        "type": "number",
+        "description": "Minimum identity matches/columns of the gapped overlap alignment (ABySS minIdentity).",
+        "default": 0.9,
+        "minimum": 0,
+        "maximum": 1
       }
     },
     "required": [
@@ -122,6 +145,36 @@
         "scaffolds": [
           "AAAANNNAACC",
           "CCCC"
+        ]
+      }
+    },
+    {
+      "name": "Interleaving merge (stdDev)",
+      "input": {
+        "contigs": [
+          "AAAAAAAAAA",
+          "CCCCCCCCCC",
+          "GGGGGGGGGG"
+        ],
+        "links": [
+          {
+            "contig1": 0,
+            "contig2": 2,
+            "gapSize": 30,
+            "weight": 5
+          },
+          {
+            "contig1": 0,
+            "contig2": 1,
+            "gapSize": 5,
+            "weight": 3,
+            "stdDev": 1
+          }
+        ]
+      },
+      "output": {
+        "scaffolds": [
+          "AAAAAAAAAANNNNNCCCCCCCCCCNNNNNNNNNNNNNNNGGGGGGGGGG"
         ]
       }
     }
