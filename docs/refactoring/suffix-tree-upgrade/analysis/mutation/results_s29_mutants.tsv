@@ -5,7 +5,7 @@ s29_B03	the block of the stage is 8,190 symbols, not a multiple of eight	killed(
 s29_B04	the last symbols of the stage are not flushed at the end	killed(stage 1, the owning classes: 255 failed, first ALetterAboveByteRange_IsAnOrdinaryLetter_TheAlphabetIsSortedOrdinally)	killed
 s29_B05	a text that is exactly as long as announced is refused	killed(stage 1, the owning classes: 651 failed, first ABlockThatTheCallerLeaksIsFreedByTheCollector)	killed
 s29_B06	the appended symbols are not counted	killed(stage 1, the owning classes: 628 failed, first ABlockThatTheCallerLeaksIsFreedByTheCollector)	killed
-s29_B07	fewer symbols than announced are accepted	killed(stage 1, the owning classes: 2 failed, first TheBuilder_RefusesFewerAndMoreSymbolsThanItWasToldAndAppendsAfterTheEnd)	killed
+s29_B07	fewer symbols than announced are accepted	killed(stage 1, the owning classes: 1 failed, first TheBuilder_RefusesFewerAndMoreSymbolsThanItWasToldAndAppendsAfterTheEnd)	killed
 s29_B08	a ninth letter is accepted by the scan (it fails later, as an index error)	killed(stage 1, the owning classes: 2 failed, first EightLetters_AreAccepted_TheNinthIsTheFirstRefused_WhereverItAppears)	killed
 s29_B09	the provisional codes are not mapped to the dense ones	killed(stage 1, the owning classes: 262 failed, first ALetterAboveByteRange_IsAnOrdinaryLetter_TheAlphabetIsSortedOrdinally)	killed
 s29_B10	the identity of the provisional and the dense order is assumed	killed(stage 1, the owning classes: 127 failed, first WithN_n5)	killed
@@ -20,7 +20,7 @@ s29_B18	the last block of the repack runs a whole block past the text	killed(hos
 s29_B19	a text that is a multiple of the block gets one more (empty) block in the repack	survived (stages 1, 2 and 3)	equivalent (argued in s29_equivalent.py)
 s29_B20	the code of a byte letter is its value shifted	killed(stage 1, the owning classes: 249 failed, first NineLetters_AreRefused_AndTheMessageNamesTheReason)	killed
 s29_B21	a letter that was met is looked up in the table of another letter	killed(stage 1, the owning classes: 257 failed, first Acgt_n5)	killed
-s29_B22	the builder frees nothing when it fails	killed(stage 1, the owning classes: 9 failed, first Create_RefusesANegativeLength_ANullGenerator_AndALengthAboveTheLimitWithoutAllocating)	killed
+s29_B22	the builder frees nothing when it fails	killed(stage 1, the owning classes: 5 failed, first Dispose_Twice_IsFine_AndEveryMemberRefusesAfterIt)	killed
 s29_B23	a second Complete is allowed	killed(stage 1, the owning classes: 1 failed, first TheBuilder_RefusesFewerAndMoreSymbolsThanItWasToldAndAppendsAfterTheEnd)	killed
 s29_B24	the count of symbols of a flush is not added to the packed ones	killed(stage 1, the owning classes: 15 failed, first n8193_sigma2)	killed
 s29_B25	the table of codes starts with zeros: every letter looks seen	killed(stage 1, the owning classes: 319 failed, first ACreatedText_OfOnlyOneLetter_IsOneBit_AndEmptyIsTheEmptyAlphabet)	killed
@@ -31,7 +31,7 @@ s29_D04	CopyTo refuses a range that ends exactly at the end	killed(stage 1, the 
 s29_D05	CopyTo copies the chunks one letter short	killed(stage 1, the owning classes: 68 failed, first Acgt_n1000)	killed
 s29_D06	a container of exactly eight letters is refused	killed(stage 1, the owning classes: 1 failed, first AContainerOfEightLetters_Opens_AndOneOfNineIsRefused)	killed
 s29_D07	the container is not disposed when its text is refused	killed(stage 1, the owning classes: 1 failed, first TheMappingOfAContainer_IsReleasedAtTheLastOwner_AndAlsoWhenItsTextIsRefused)	killed
-s29_D08	Dispose releases nothing	killed(stage 1, the owning classes: 12 failed, first AContainerOfEightLetters_Opens_AndOneOfNineIsRefused)	killed
+s29_D08	Dispose releases nothing	killed(stage 1, the owning classes: 8 failed, first AContainerOfEightLetters_Opens_AndOneOfNineIsRefused)	killed
 s29_D09	Dispose releases again at every call	killed(stage 2, the default-set classes of the navigation side: 1 failed, first TheTree_KeepsItsShare_WhenTheCallerDisposesTheirTextMoreThanOnce_AndANewTreeOfADisposedTextIsRefused)	killed
 s29_D10	a lease does not add an owner	killed(stage 1, the owning classes: 318 failed, first ConcurrentReaders_OfOnePackedTree_AgreeWithTheStringTree)	killed
 s29_D11	a lease of a disposed text is given	killed(stage 2, the default-set classes of the navigation side: 1 failed, first TheTree_KeepsItsShare_WhenTheCallerDisposesTheirTextMoreThanOnce_AndANewTreeOfADisposedTextIsRefused)	killed
@@ -44,17 +44,18 @@ s29_D17	the generator is told the position of the end of the chunk	killed(stage 
 s29_D18	Create does not check the length before taking memory	survived (stages 1, 2 and 3)	equivalent (argued in s29_equivalent.py)
 s29_D19	the ninth letter named by the message is the first of the alphabet	killed(stage 1, the owning classes: 1 failed, first AContainerOfEightLetters_Opens_AndOneOfNineIsRefused)	killed
 s29_D20	the payload hook cuts the padding	killed(stage 1, the owning classes: 286 failed, first n0_sigma1)	killed
-s29_S01	an owner can be added to a block that was freed	killed(stage 1, the owning classes: 3 failed, first ABlockThatNobodyReleased_IsFreedByTheFinalizer_Once)	killed
-s29_S02	the last release does not free	killed(stage 1, the owning classes: 13 failed, first AContainerOfEightLetters_Opens_AndOneOfNineIsRefused)	killed
-s29_S03	every release frees	killed(stage 1, the owning classes: 1 failed, first TheLastRelease_FreesTheBlock_AndNoOwnerCanBeAddedAfterIt)	killed
-s29_S04	the free does not count the block down	killed(stage 1, the owning classes: 16 failed, first ABlockThatTheCallerLeaksIsFreedByTheCollector)	killed
-s29_S05	the reader is not disposed with the block	killed(stage 1, the owning classes: 2 failed, first ABlockThatNobodyReleased_IsFreedByTheFinalizer_Once)	killed
-s29_S06	the finalizer may free a block that Free freed	killed(stage 1, the owning classes: 13 failed, first AContainerOfEightLetters_Opens_AndOneOfNineIsRefused)	killed
-s29_S07	the finalizer does not free	killed(stage 1, the owning classes: 12 failed, first ABlockThatTheCallerLeaksIsFreedByTheCollector)	killed
-s29_S08	the mapped container is not counted	killed(stage 1, the owning classes: 10 failed, first AContainerOfEightLetters_Opens_AndOneOfNineIsRefused)	killed
-s29_S09	a block that fails the layout check is not freed	killed(stage 1, the owning classes: 3 failed, first ABlockThatFailsTheLayoutCheck_IsFreedAndNotCounted)	killed
+s29_S01	an owner can be added to a block that was freed	killed(stage 1, the owning classes: 3 failed, first WithLayout_HoldsAShareOfItsOwn_AndRefusesAnIndexWhoseTextIsGone)	killed
+s29_S02	the last release does not free	killed(stage 1, the owning classes: 9 failed, first AContainerOfEightLetters_Opens_AndOneOfNineIsRefused)	killed
+s29_S03	every release frees	killed(stage 1, the owning classes: 2 failed, first TheMappingOfAContainer_IsReleasedAtTheLastOwner_AndAlsoWhenItsTextIsRefused)	killed
+s29_S04	the free does not count the block down	killed(stage 1, the owning classes: 12 failed, first ABlockThatTheCallerLeaksIsFreedByTheCollector)	killed
+s29_S05	the reader is not disposed with the block	killed(stage 1, the owning classes: 1 failed, first TheLastRelease_FreesTheBlock_AndNoOwnerCanBeAddedAfterIt)	killed
+s29_S06	the finalizer may free a block that Free freed	killed(stage 1, the owning classes: 10 failed, first AContainerOfEightLetters_Opens_AndOneOfNineIsRefused)	killed
+s29_S07	the finalizer does not free	killed(stage 1, the owning classes: 3 failed, first ABlockThatTheCallerLeaksIsFreedByTheCollector)	killed
+s29_S08	the mapped container is not counted	killed(stage 1, the owning classes: 3 failed, first AContainerOfEightLetters_Opens_AndOneOfNineIsRefused)	killed
+s29_S09	a block that fails the layout check is not freed	killed(stage 1, the owning classes: 1 failed, first ABlockThatFailsTheLayoutCheck_IsFreedAndNotCounted)	killed
 s29_S10	the container is not disposed with the last owner	killed(stage 1, the owning classes: 1 failed, first TheMappingOfAContainer_IsReleasedAtTheLastOwner_AndAlsoWhenItsTextIsRefused)	killed
 s29_S11	the owned bytes of a block are reported as zero	killed(stage 1, the owning classes: 1 failed, first TheZeroedHook_OwnsExactlyThePayload)	killed
+s29_S12	the finalizer frees a mapped container as a block and only counts an owned block down (the counter reads the same; the owned block is never freed)	killed(host crash: ?, stage 1, the owning classes)	survived in the final tests, closed by ALeakedOwnedBlock_IsReallyFreedByTheFinalizer_NotOnlyCountedDown
 s29_R01	the pointer reader shifts one bit off	killed(stage 1, the owning classes: 15 failed, first Sais_SaisKernel.Packed)	killed
 s29_R02	the pointer reader masks one bit too many	killed(stage 1, the owning classes: 15 failed, first Sais_SaisKernel.Packed)	killed
 s29_R03	the pointer reader takes the byte of the symbol from the wrong shift	killed(host crash: Fatal error., stage 1, the owning classes)	killed
@@ -88,27 +89,29 @@ s29_L05	the scan of suffix-array order uses a width of 16 whatever the text	kill
 s29_L06	the resolution of long ranks uses a width of 16 whatever the text	killed(stage 1, the owning classes: 3 failed, first TheResolutionOfALongRank_StopsAtTheEndOfTheText_WhateverTheLengthOfTheTailAndTheWidth(2,64))	killed
 s29_L07	the resolution in text order uses a width of 16 whatever the text	killed(stage 1, the owning classes: 3 failed, first TheResolutionOfALongRank_StopsAtTheEndOfTheText_WhateverTheLengthOfTheTailAndTheWidth(2,64))	killed
 s29_L08	the head of the scan compares the symbols with the wrong operator	killed(stage 1, the owning classes: 3 failed, first Lcp_LcpKernel.Packed.Direct)	killed
-s29_E01	the packed build does not release its owner when it fails	killed(stage 1, the owning classes: 1 failed, first ABlockThatNobodyReleased_IsFreedByTheFinalizer_Once)	killed
+s29_E01	the packed build does not release its owner when it fails	killed(stage 1, the owning classes: 4 failed, first ARefusedBuild_GivesItsLeaseBack_SoTheCallersDisposalFreesTheBlockAtOnce)	survived in the final tests, closed by ARefusedBuild_GivesItsLeaseBack_SoTheCallersDisposalFreesTheBlockAtOnce
 s29_E02	the packed build is guarded one symbol above the limit	killed(stage 1, the owning classes: 5 failed, first Corpus_hand)	killed
-s29_E03	the packed build is not guarded	killed(stage 1, the owning classes: 1 failed, first ABlockThatNobodyReleased_IsFreedByTheFinalizer_Once)	killed
-s29_E04	ReleasePackedText releases at every call	killed(stage 1, the owning classes: 1 failed, first ABlockThatNobodyReleased_IsFreedByTheFinalizer_Once)	killed
-s29_E05	ReleasePackedText releases nothing	killed(stage 1, the owning classes: 5 failed, first ADisposeThatArrivesInsideACall_LetsTheCallComplete_AndNoCallReadsFreedMemory)	killed
-s29_E06	an index that was released still says it holds the text	killed(stage 1, the owning classes: 1 failed, first ABlockThatNobodyReleased_IsFreedByTheFinalizer_Once)	killed
-s29_E07	WithLayout of a packed index adds no owner	killed(stage 1, the owning classes: 1 failed, first ABlockThatNobodyReleased_IsFreedByTheFinalizer_Once)	killed
+s29_E03	the packed build is not guarded	killed(stage 1, the owning classes: 2 failed, first Build_AboveTheInMemoryLimit_IsNotSupported_AtAnyLengthAndNeverAnOverflow(2147483648L))	survived in the final tests, closed by Build_AboveTheInMemoryLimit_IsNotSupported_AtAnyLengthAndNeverAnOverflow
+s29_E04	ReleasePackedText releases at every call	killed(stage 1, the owning classes: 2 failed, first HoldsPackedText_IsTrueUntilTheShareIsGivenBack_AndFalseForAnIndexThatNeverHeldOne)	survived in the final tests, closed by ReleasePackedText_GivesBackOneShare_WhateverTheNumberOfCalls
+s29_E05	ReleasePackedText releases nothing	killed(stage 1, the owning classes: 6 failed, first ADisposeThatArrivesInsideACall_LetsTheCallComplete_AndNoCallReadsFreedMemory)	killed
+s29_E06	an index that was released still says it holds the text	killed(stage 1, the owning classes: 1 failed, first HoldsPackedText_IsTrueUntilTheShareIsGivenBack_AndFalseForAnIndexThatNeverHeldOne)	survived in the final tests, closed by HoldsPackedText_IsTrueUntilTheShareIsGivenBack_AndFalseForAnIndexThatNeverHeldOne
+s29_E07	WithLayout of a packed index adds no owner	killed(stage 1, the owning classes: 1 failed, first WithLayout_HoldsAShareOfItsOwn_AndRefusesAnIndexWhoseTextIsGone)	survived in the final tests, closed by WithLayout_HoldsAShareOfItsOwn_AndRefusesAnIndexWhoseTextIsGone
+s29_E12	WithLayout of a packed index ignores the result of taking its owner (the second form of E07)	killed(stage 1, the owning classes: 1 failed, first WithLayout_HoldsAShareOfItsOwn_AndRefusesAnIndexWhoseTextIsGone)	survived in the final tests, closed by WithLayout_HoldsAShareOfItsOwn_AndRefusesAnIndexWhoseTextIsGone
 s29_E08	the packed index has a string	killed(stage 1, the owning classes: 2 failed, first TheIndexOfAPackedText_HasNoString_AndNoPreparedText)	killed
 s29_E09	the child table of the packed build is Packed whatever the length	killed(stage 1, the owning classes: 221 failed, first Build_FromAGeneratedText_EqualsTheStringPath)	killed
 s29_E10	the packed index is told to be mapped	killed(stage 1, the owning classes: 754 failed, first ADisposeThatArrivesInsideACall_LetsTheCallComplete_AndNoCallReadsFreedMemory)	killed
 s29_Q01	the alphabet of the patterns of a packed index comes from the prepared text	killed(stage 1, the owning classes: 533 failed, first ADisposeThatArrivesInsideACall_LetsTheCallComplete_AndNoCallReadsFreedMemory)	killed
 s29_Q02	the packed index is searched by the string path	killed(stage 1, the owning classes: 532 failed, first ADisposeThatArrivesInsideACall_LetsTheCallComplete_AndNoCallReadsFreedMemory)	killed
 s29_Q03	the packed descent compares an edge from the wrong symbol	killed(stage 1, the owning classes: 196 failed, first ConcurrentReaders_OfOnePackedTree_AgreeWithTheStringTree)	killed
-s29_Q04	the packed descent compares an edge one symbol short	killed(stage 1, the owning classes: 1 failed, first ABlockThatNobodyReleased_IsFreedByTheFinalizer_Once)	killed
+s29_Q04	the packed descent compares an edge one symbol short	killed(stage 2, the default-set classes of the navigation side: 1 failed, first LongCount_AgreesWithTheOracleEngine_OnRandomTexts)	killed
 s29_Q05	the packed descent does not compare a leaf	killed(stage 1, the owning classes: 4 failed, first Small_all-distinct-s11_3)	killed
 s29_Q06	the packed descent compares a leaf from the wrong pattern symbol	killed(stage 1, the owning classes: 290 failed, first ConcurrentReaders_OfOnePackedTree_AgreeWithTheStringTree)	killed
 s29_Q07	the packed descent reads the symbol at the end of the text	killed(stage 1, the owning classes: 532 failed, first ConcurrentReaders_OfOnePackedTree_AgreeWithTheStringTree)	killed
-s29_Q08	the packed descent goes on after a key above the symbol	killed(stage 1, the owning classes: 1 failed, first ABlockThatNobodyReleased_IsFreedByTheFinalizer_Once)	killed
-s29_Q09	a pattern letter that is not in the alphabet is mapped to symbol 0	killed(stage 1, the owning classes: 1 failed, first ABlockThatNobodyReleased_IsFreedByTheFinalizer_Once)	killed
+s29_Q08	the packed descent goes on after a key above the symbol	survived (stages 1, 2 and 3)	equivalent (argued in s29_equivalent.py)
+s29_Q09	a pattern letter that is not in the alphabet is mapped to symbol 0	survived (stages 1, 2 and 3)	equivalent (argued in s29_equivalent.py)
 s29_Q10	the packed match refuses a pattern that is not dense	killed(stage 1, the owning classes: 529 failed, first Corpus_hand)	killed
+s29_Q11	a pattern letter that is not in the alphabet is mapped to symbol 0 (the intent of Q09, whose edit is dead code)	killed(stage 1, the owning classes: 528 failed, first Corpus_hand)	killed
 s29_W01	a tree over a packed text has no gate	killed(stage 1, the owning classes: 4 failed, first ADisposeThatArrivesInsideACall_LetsTheCallComplete_AndNoCallReadsFreedMemory)	killed
-s29_W02	a tree over a packed text does not release its share	killed(stage 1, the owning classes: 5 failed, first ADisposeThatArrivesInsideACall_LetsTheCallComplete_AndNoCallReadsFreedMemory)	killed
-s29_W03	a tree whose construction fails keeps its share of the text	killed(stage 1, the owning classes: 1 failed, first ABlockThatNobodyReleased_IsFreedByTheFinalizer_Once)	killed
-s29_W04	the sequences of a tree over a packed text are not guarded	killed(stage 1, the owning classes: 1 failed, first ABlockThatNobodyReleased_IsFreedByTheFinalizer_Once)	killed
+s29_W02	a tree over a packed text does not release its share	killed(stage 1, the owning classes: 4 failed, first ADisposeThatArrivesInsideACall_LetsTheCallComplete_AndNoCallReadsFreedMemory)	killed
+s29_W03	a tree whose construction fails keeps its share of the text	survived (stages 1, 2 and 3)	second-line defence (argued in s29_equivalent.py)
+s29_W04	the sequences of a tree over a packed text are not guarded	killed(stage 2, the default-set classes of the navigation side: 1 failed, first ASequenceThatWasStartedBeforeTheDisposal_RefusesItsNextStep_NeverReadsAfterTheDisposal)	killed

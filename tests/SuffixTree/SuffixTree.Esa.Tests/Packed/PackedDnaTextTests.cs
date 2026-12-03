@@ -411,6 +411,29 @@ public class PackedDnaTextTests
         Assert.That(IsMapped(good), Is.False);
     }
 
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static void LeakView(string container) => _ = PackedDnaText.OpenContainer(container); // never disposed
+
+    /// <summary>
+    /// The finalizer of the storage of a mapped container counts it down and must not hand the mapped section to the allocator (<c>free</c> of a mapping aborts the process). What the collector does not do is unmap the file: the container keeps the pointer that it acquired from the
+    /// view's handle, and a handle with an acquired pointer is not released by its finalizer, so a view that nobody disposed stays mapped until the process ends (reported in PROGRESS-S2.md, S2.9 closing; not asserted here).
+    /// </summary>
+    [Test]
+    public void ALeakedViewOfAContainer_IsCountedDownByTheCollector_AndNeverHandedToTheAllocator()
+    {
+        int baseline = LiveBlockCount.Settled();
+        using var dir = new TempDir();
+        string container = BuildContainer(dir, TextOf(500, 4), "leaked.sesa");
+        LeakView(container);
+        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(baseline + 1));
+        for (int attempt = 0; attempt < 20 && PackedDnaText.LiveNativeBlocks != baseline; attempt++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(baseline), "counted down once, and the process is still alive");
+    }
+
     [Test]
     public void AContainerOfEightLetters_Opens_AndOneOfNineIsRefused()
     {

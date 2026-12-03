@@ -63,6 +63,49 @@ public class PackedStorageTests
         for (int i = 0; i < count; i++) PackedStorage.Zeroed(1000 + i, ['a', 'b', 'c']).Release();
     }
 
+    /// <summary>The virtual size of the process in KiB (Linux: <c>VmSize</c> of <c>/proc/self/status</c>).</summary>
+    internal static long VirtualKilobytes()
+    {
+        string line = File.ReadLines("/proc/self/status").First(l => l.StartsWith("VmSize:", StringComparison.Ordinal));
+        return long.Parse(line["VmSize:".Length..].Replace("kB", "", StringComparison.Ordinal).Trim(), System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static void LeakBlocks(int count, long symbols)
+    {
+        for (int i = 0; i < count; i++) PackedStorage.Zeroed(symbols, ['a']); // never released
+    }
+
+    /// <summary>
+    /// The counter cannot tell a free from a decrement, so the finalizer is read where a free shows: in the virtual size of the process. Eight blocks of 128 MiB of zero pages (one bit a symbol, nothing is touched, so the resident size does not move) are leaked; the collector
+    /// must give the blocks back to the system (a block of this size is mapped by the allocator and unmapped by <c>free</c>), not only count them down.
+    /// </summary>
+    [Test]
+    public void ALeakedOwnedBlock_IsReallyFreedByTheFinalizer_NotOnlyCountedDown()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            Assert.Pass("the virtual size of the process is read from /proc/self/status");
+            return;
+        }
+        const int blocks = 8;
+        const long symbols = 1L << 30;
+        int baseline = LiveBlockCount.Settled();
+        long before = VirtualKilobytes();
+        LeakBlocks(blocks, symbols);
+        long leaked = VirtualKilobytes() - before;
+        Assert.That(PackedStorage.LiveBlocks, Is.EqualTo(baseline + blocks));
+        Assert.That(leaked, Is.GreaterThan(blocks * 120L * 1024), "premise: the blocks are mapped, the leak is visible in the virtual size");
+        for (int attempt = 0; attempt < 20 && PackedStorage.LiveBlocks != baseline; attempt++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+        Assert.That(PackedStorage.LiveBlocks, Is.EqualTo(baseline));
+        long after = VirtualKilobytes() - before;
+        Assert.That(after, Is.LessThan(blocks * 32L * 1024), $"the finalizer gave the memory back to the system ({leaked / 1024} MiB were leaked, {after / 1024} MiB are still mapped)");
+    }
+
     [Test]
     public void ABlockThatNobodyReleased_IsFreedByTheFinalizer_Once()
     {

@@ -386,6 +386,112 @@ public class PackedIndexTests
         Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.LessThan(4096));
         Assert.Throws<NotSupportedException>(() => EsaIndex.CheckPackedLength(IndexLimits.MaxInMemoryText + 1));
     }
+
+    // ------------------------------------------------------------------ the closing tests of the audit (S2.9 closing): the guards and the shares of EsaIndex, read at the level of the index
+
+    /// <summary>
+    /// The refusal of a packed text above the limit is a <see cref="NotSupportedException"/> of the table of limits whatever the length: SA-IS repeats the check, so a length that still fits an <c>int</c> cannot tell the guard of <see cref="EsaIndex.Build(PackedDnaText, ChildLayoutKind?)"/> from
+    /// the guard of the kernel, but a length above 2^31 can: without the guard the cast to <c>int</c> of the build is the first thing to refuse it, with an <see cref="OverflowException"/> that no caller is told about. Zero pages only (nothing of the text is touched).
+    /// </summary>
+    [TestCase(2_147_483_591L)] // MaxInMemoryText + 1
+    [TestCase(2_147_483_648L)] // int.MaxValue + 1
+    [TestCase(4_294_967_296L)] // 2^32
+    public void Build_AboveTheInMemoryLimit_IsNotSupported_AtAnyLengthAndNeverAnOverflow(long length)
+    {
+        Assert.That(length, Is.GreaterThan(IndexLimits.MaxInMemoryText));
+        int baseline = LiveBlockCount.Settled();
+        PackedDnaText tooLong = PackedDnaText.Zeroed(length, "a");
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        NotSupportedException? ex = Assert.Throws<NotSupportedException>(() => EsaIndex.Build(tooLong));
+        Assert.That(ex!.Message, Does.Contain($"MaxInMemoryText = {IndexLimits.MaxInMemoryText}").And.Contain(length.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.LessThan(1 << 20), "refused before anything that grows with the text is allocated");
+        Assert.Throws<NotSupportedException>(() => EsaSuffixTreeFactory.CreateEsa(tooLong));
+        tooLong.Dispose();
+        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(baseline));
+    }
+
+    /// <summary>A build that is refused (or fails) gives the lease back: the caller's disposal then frees the block at once, not when the collector finds the leaked share.</summary>
+    [Test]
+    public void ARefusedBuild_GivesItsLeaseBack_SoTheCallersDisposalFreesTheBlockAtOnce()
+    {
+        int baseline = LiveBlockCount.Settled();
+        PackedDnaText tooLong = PackedDnaText.Zeroed(IndexLimits.MaxInMemoryText + 1, "a");
+        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(baseline + 1));
+        for (int i = 0; i < 3; i++)
+        {
+            Assert.Throws<NotSupportedException>(() => EsaIndex.Build(tooLong));
+            Assert.Throws<NotSupportedException>(() => EsaSuffixTreeFactory.CreateEsa(tooLong));
+        }
+        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(baseline + 1), "the handle still owns the block");
+        tooLong.Dispose();
+        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(baseline), "six refused builds took no share that is still held: the block is gone with the handle, without a collection");
+        GC.KeepAlive(tooLong);
+    }
+
+    /// <summary><see cref="EsaIndex.ReleasePackedText"/> gives back one share, once, however often it is called (the tree calls it when its last reader has left, and a second call must not take the share of the handle or of another tree).</summary>
+    [Test]
+    public void ReleasePackedText_GivesBackOneShare_WhateverTheNumberOfCalls()
+    {
+        int baseline = LiveBlockCount.Settled();
+        PackedDnaText packed = PackedDnaText.Pack("ACGTACGTAC");
+        EsaIndex first = EsaIndex.Build(packed);
+        EsaIndex second = EsaIndex.Build(packed);
+        first.ReleasePackedText();
+        first.ReleasePackedText();
+        first.ReleasePackedText();
+        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(baseline + 1), "the handle and the second index still hold the block");
+        Assert.That(packed[3], Is.EqualTo('T'), "the caller's text is intact");
+        Assert.That(second.TextView.Reader.Symbol(3), Is.EqualTo(3u), "the second index reads its text");
+        packed.Dispose();
+        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(baseline + 1), "the second index holds the last share");
+        Assert.That(second.TextView.Reader.Symbol(3), Is.EqualTo(3u));
+        second.ReleasePackedText();
+        second.ReleasePackedText();
+        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(baseline), "freed once, by the last share");
+    }
+
+    [Test]
+    public void HoldsPackedText_IsTrueUntilTheShareIsGivenBack_AndFalseForAnIndexThatNeverHeldOne()
+    {
+        int baseline = LiveBlockCount.Settled();
+        using PackedDnaText packed = PackedDnaText.Pack("ACGTACGTAC");
+        EsaIndex index = EsaIndex.Build(packed);
+        Assert.That(index.HoldsPackedText, Is.True);
+        index.ReleasePackedText();
+        Assert.That(index.HoldsPackedText, Is.False, "the share has gone back");
+        index.ReleasePackedText();
+        Assert.That(index.HoldsPackedText, Is.False);
+        EsaIndex ofString = EsaIndex.Build("ACGTACGTAC");
+        Assert.That(ofString.HoldsPackedText, Is.False, "the index of a string has no packed text");
+        ofString.ReleasePackedText(); // nothing to give back
+        Assert.That(ofString.HoldsPackedText, Is.False);
+        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(baseline + 1), "the caller's handle");
+    }
+
+    /// <summary>The index that <see cref="EsaIndex.WithLayout"/> makes shares the arrays and the text: it takes a share of the text of its own (so that it outlives the index it was made from), and the share of a text that is gone cannot be taken.</summary>
+    [Test]
+    public void WithLayout_HoldsAShareOfItsOwn_AndRefusesAnIndexWhoseTextIsGone()
+    {
+        int baseline = LiveBlockCount.Settled();
+        string text = StringFamilies.RandomDna(500, 8);
+        PackedDnaText packed = PackedDnaText.Pack(text);
+        EsaIndex original = EsaIndex.Build(packed);
+        EsaIndex relaid = original.WithLayout(original.Child.Kind == ChildLayoutKind.Reference3 ? ChildLayoutKind.Tagged : ChildLayoutKind.Reference3);
+        Assert.That(relaid.HoldsPackedText, Is.True);
+        Assert.That(relaid.SuffixArray, Is.SameAs(original.SuffixArray), "the arrays are shared");
+        packed.Dispose();
+        original.ReleasePackedText();
+        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(baseline + 1), "the relaid index holds the block on its own");
+        for (int i = 0; i < text.Length; i += 37) Assert.That(relaid.TextView.Reader.Symbol(i), Is.EqualTo((uint)"ACGT".IndexOf(text[i])), "the relaid index reads its text after the original index and the handle have let go");
+        EsaIndex second = relaid.WithLayout(ChildLayoutKind.Packed);
+        relaid.ReleasePackedText();
+        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(baseline + 1), "and so does the one made from it");
+        second.ReleasePackedText();
+        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(baseline), "freed by the last share");
+        ObjectDisposedException? ex = Assert.Throws<ObjectDisposedException>(() => original.WithLayout(ChildLayoutKind.Tagged));
+        Assert.That(ex!.Message, Does.Contain("released"), "an index whose text is gone is not given a new layout");
+        Assert.Throws<ObjectDisposedException>(() => relaid.WithLayout(ChildLayoutKind.Tagged));
+    }
 }
 
 /// <summary>The tree of a text through its packed text (the engine "esa-packed-text" of the conformance suites).</summary>
