@@ -151,7 +151,8 @@ public record CorrectedReadsResult(string[] Corrected);
 /// <summary>
 /// Scaffolding link: Contig1 (reverse-complemented when Contig1Reversed) is followed by Contig2
 /// (reverse-complemented when Contig2Reversed) after GapSize characters (negative = overlap);
-/// Weight = number of supporting mate pairs (≥ 1).
+/// Weight = number of supporting mate pairs (≥ 1); StdDev = standard deviation σ of the distance
+/// estimate (0 = unknown: end-to-end joins only; σ &gt; 0 enables the interleaving merge and the happy/unhappy test).
 /// </summary>
 public record ContigLinkInput(
     int Contig1,
@@ -159,7 +160,8 @@ public record ContigLinkInput(
     int GapSize,
     bool Contig1Reversed = false,
     bool Contig2Reversed = false,
-    int Weight = 1);
+    int Weight = 1,
+    double StdDev = 0);
 
 /// <summary>Read with sequence and matching Phred+33 quality string.</summary>
 public record QualityReadInput(string Sequence, string Quality);

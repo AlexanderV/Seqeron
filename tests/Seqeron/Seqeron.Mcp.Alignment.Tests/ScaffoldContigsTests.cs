@@ -64,4 +64,28 @@ public class ScaffoldContigsTests
             Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.ScaffoldContigs(contigs, links, "N", 0));
         });
     }
+
+    [Test]
+    public void ScaffoldContigs_StdDevAndTransitiveReduction_DelegateToHusonAlgorithms()
+    {
+        // R1-WP15 (A5-1, A5-3); reference: tools/review/oracles/B10/scaffold_zipper_oracle.py.
+        var contigs = new[] { "AAAAAAAAAA", "CCCCCCCCCC", "GGGGGGGGGG" };
+        var zipper = new[] { new ContigLinkInput(0, 2, 30, Weight: 5), new ContigLinkInput(0, 1, 5, Weight: 3, StdDev: 1) };
+        var noSigma = new[] { new ContigLinkInput(0, 2, 30, Weight: 5), new ContigLinkInput(0, 1, 5, Weight: 3) };
+        var reducible = new[]
+        {
+            new ContigLinkInput(0, 1, 5), new ContigLinkInput(1, 2, 5), new ContigLinkInput(0, 2, 20, Weight: 9),
+        };
+        Assert.Multiple(() =>
+        {
+            Assert.That(AlignmentTools.ScaffoldContigs(contigs, zipper).Scaffolds,
+                Is.EqualTo(new[] { "AAAAAAAAAA" + new string('N', 5) + "CCCCCCCCCC" + new string('N', 15) + "GGGGGGGGGG" }));
+            Assert.That(AlignmentTools.ScaffoldContigs(contigs, noSigma).Scaffolds.Length, Is.EqualTo(2));
+            Assert.That(AlignmentTools.ScaffoldContigs(contigs, reducible).Scaffolds.Length, Is.EqualTo(2));
+            Assert.That(AlignmentTools.ScaffoldContigs(contigs, reducible, "N", 100, true).Scaffolds,
+                Is.EqualTo(new[] { "AAAAAAAAAA" + new string('N', 5) + "CCCCCCCCCC" + new string('N', 5) + "GGGGGGGGGG" }));
+            Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.ScaffoldContigs(
+                contigs, new[] { new ContigLinkInput(0, 1, 5, StdDev: -1) }));
+        });
+    }
 }

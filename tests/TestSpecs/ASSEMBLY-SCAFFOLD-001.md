@@ -208,7 +208,7 @@
 ## 7. Open Questions / Decisions
 
 1. Decision: `Scaffold` consumes a supplied gap estimate; the distance estimators are separate public methods since R1-WP11 (`EstimateGapSize` = GapEst ML, Sahlin et al. 2012; `MateEdgeLength`/`BundleMateEdges` = Huson et al. 2002 §2.1-2.2).
-2. Decision (B10): Huson's interleaving ("zipper") merge and happy/unhappy test need per-link σ, not in the input; such links are conflicts. Bundling, SSPACE ratio filter and ABySS gapped-overlap fallback not implemented (see Scaffolding.md §5.3).
+2. Decision (B10, superseded by the R1-WP15 addendum): interleaving merge and happy/unhappy test with per-link σ (`ScaffoldLink.StdDev`) are implemented; without σ such links stay conflicts. Bundling, SSPACE ratio filter and ABySS gapped-overlap fallback not implemented (see Scaffolding.md §5.3).
 
 ## R1-WP1 addendum (2026-11-25): ASCII fold / span k-mers (A15-7)
 
@@ -240,3 +240,8 @@ Sources/oracle/numbers: docs/Evidence/ASSEMBLY-SCAFFOLD-001-Evidence.md (R1-WP11
 | G6 | bundling: {100,105,200 (s 10), 98 (s 20, w 2)} -> (102, 6.667, 4), (200, 10, 1); 5-edge case | Huson §2.2 | `BundleMateEdges_CombinesEdgesWithin3Sigma_ByInverseVarianceMean_HandComputed`, `BundleMateEdges_RandomEdges_MatchTheOracle`, `BundleMateEdges_InvalidEdges_Throw` |
 | G7 | bundle -> ScaffoldLink -> Scaffold | AAAANNNNCGGG | `MateEdge_ToScaffoldLink_FeedsScaffold` |
 | M | MCP `estimate_gap_size`, `bundle_mate_edges`; tool-registration contract lists both | delegation | `Seqeron.Mcp.Alignment.Tests.EstimateGapSizeTests` (3), `ToolRegistrationContractTests` |
+
+## R1-WP15 addendum (2026-12-03): interleaving merge and transitive reduction (A5-1, A5-3)
+
+`ScaffoldLink.StdDev` (default 0 = unknown, behaviour unchanged), `Scaffold(..., transitiveReduction)`, `SequenceAssembler.TransitiveReduceLinks`; MCP `scaffold_contigs` (`stdDev` per link, `transitiveReduction`). Algorithm: Scaffolding.md §5.6. Oracle: `tools/review/oracles/B10/scaffold_zipper_oracle.py` (20000/20000 random cases identical, Evidence addendum).
+Tests (`SequenceAssembler_Scaffold_Tests`): `Scaffold_StdDevLink_ZippersContigIntoPathInterior`, `Scaffold_ZeroStdDev_LinkIntoPathInterior_StaysAConflict`, `Scaffold_ZipperWithUnhappyMajority_IsRejected`, `Scaffold_ZipperWithHappyChord_IsAccepted`, `Scaffold_ZipperOfReversedContig_ReverseComplementsIt`, `Scaffold_ZipperWhoseContigsOverlapUnconfirmed_IsRejected`, `Scaffold_ZipperGuideImplyingOverlapLongerThanAContig_IsRejected`, `Scaffold_ZipperWhoseContigsOverlapConfirmed_CollapsesTheOverlap`, `Scaffold_StdDevOnEndToEndLinks_GivesTheSameScaffoldAsWithout`, `Scaffold_InvalidStdDev_Throws` (3), `TransitiveReduceLinks_LongEdgeImpliedByPath_IsRemovedAndWeightsGrow`, `TransitiveReduceLinks_LengthOutsideTolerance_IsKept`, `TransitiveReduceLinks_ToleranceUsesTheLargerSigma`, `Scaffold_TransitiveReductionFlag_RemovesTheImpliedLinkBeforeMerging`; fuzz `Scaffold_RandomSigmaLinks_NeverThrow_Deterministic_WellFormed`; MCP `ScaffoldContigs_StdDevAndTransitiveReduction_DelegateToHusonAlgorithms`.

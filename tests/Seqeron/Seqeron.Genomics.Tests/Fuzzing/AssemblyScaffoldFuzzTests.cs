@@ -477,6 +477,52 @@ public class AssemblyScaffoldFuzzTests
         }
     }
 
+    // R1-WP15 (A5-1, A5-3): dense random links carrying sigma (interleaving merge, happy/unhappy test,
+    // transitive reduction) with extreme gaps and orientations: terminates, deterministic, well-formed,
+    // and sigma-free links are untouched by the flag-free default.
+    [Test]
+    [CancelAfter(60_000)]
+    public void Scaffold_RandomSigmaLinks_NeverThrow_Deterministic_WellFormed()
+    {
+        var rng = new Random(146_015);
+        for (int trial = 0; trial < 1500; trial++)
+        {
+            int n = rng.Next(1, 9);
+            var contigs = RandomContigs(rng, n, 1, 12);
+            int linkCount = rng.Next(0, n * 3 + 4);
+            var links = new List<SequenceAssembler.ScaffoldLink>(linkCount);
+            for (int k = 0; k < linkCount; k++)
+            {
+                int c1 = rng.Next(0, n);
+                int c2 = rng.Next(0, n);
+                if (c1 == c2) continue;
+                int gap = rng.Next(6) switch
+                {
+                    0 => 0,
+                    1 => -rng.Next(1, 14),
+                    2 => int.MinValue,
+                    3 => rng.Next(10_000, 50_000),
+                    _ => rng.Next(1, 20),
+                };
+                links.Add(new SequenceAssembler.ScaffoldLink(c1, c2, gap, rng.Next(2) == 0, rng.Next(2) == 0,
+                    rng.Next(1, 5), rng.Next(3) == 0 ? 0 : rng.NextDouble() * 6));
+            }
+
+            bool reduce = rng.Next(2) == 0;
+            var first = SequenceAssembler.Scaffold(contigs, links, 'N', 100, reduce);
+            SequenceAssembler.Scaffold(contigs, links, 'N', 100, reduce).Should().Equal(first);
+            // oriented contigs: each appears verbatim or reverse-complemented; no characters invented
+            first.Sum(sc => sc.Count(c => c != 'N')).Should().BeLessThanOrEqualTo(contigs.Sum(c => c.Length));
+            foreach (var contig in contigs)
+                first.Count(sc => sc.Contains(contig) || sc.Contains(RevComp(contig)))
+                    .Should().BeGreaterThanOrEqualTo(1, "each contig (or its reverse complement) is in a scaffold");
+
+            var noSigma = links.Select(l => l with { StdDev = 0 }).ToList();
+            SequenceAssembler.Scaffold(contigs, noSigma).Should().Equal(
+                SequenceAssembler.Scaffold(contigs, noSigma, 'N', 100, false), "default flags: no behaviour change without sigma");
+        }
+    }
+
     #endregion
 
     #region BE — gap-size boundaries (non-positive → 100 N; positive → exact; never negative)
