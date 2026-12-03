@@ -222,3 +222,8 @@ Strand model (`SequenceAssembler_AssembleOLC_Tests`): `AssembleOLC_Default_IsSin
 `_RandomTilingsOfBothStrands_ReconstructGenome` (300 trials); MCP `AssembleOlc_IncludeReverseComplement_JoinsOppositeStrandReads_DefaultIsSingleStrand`.
 Seed prefilter (`SequenceAssembler_FindAllOverlaps_SeedFilter_Tests`): `FindAllOverlaps_SeedPrefilter_IdenticalToBruteForce_5000RandomReadSets`,
 `_ZeroIdentityFallsBackToBruteForce`, `_CancellationStillObserved`, `_IsFasterThanBruteForce_N2000` (generous 3x ratio, numbers in Evidence).
+
+## R1-WP18 additions (2026-12-04): gapped overlaps (A1-2)
+
+`OverlapAlignment` (new file, Gotoh overlap alignment), `FindOverlapGapped`, `FindAllOverlapsGapped`, `GappedOverlap`, `AssembleOLC(reads, parameters, includeReverseComplement, allowIndels, scoring)`; MCP `find_overlap_gapped`, `find_all_overlaps_gapped`, `assemble_olc.allowIndels`. Algorithm: Overlap_Layout_Consensus.md §4.2.1; Evidence R1-WP18.
+Tests (`SequenceAssembler_GappedOverlap_Tests`, 38 incl. the above): `SuffixPrefix_Abyss_MatchesAbyssPortAndBiopython` (2), `SuffixPrefix_TerminalGapMove_AbyssScore94_VersusBiopythonStrict85`, `AreCompatible_FollowsAbyssIsMatch` (5), `FindOverlapGapped_JoinsReadsAcrossADeletion_WhereHammingFails`, `_ThresholdsApply`, `_InvalidArguments_Throw`, `FindAllOverlapsGapped_EqualsPairwiseScan_InOrder`, `_Cancellation_Throws`, `AssembleOLC_Gapped_JoinsReadsWithIndels_DefaultStaysUngapped`, `_IndelsOutvotedByCoverage`, `_OppositeStrandReadWithDeletion`, `_RandomTilingsWithIndels_ReconstructGenomeWithinEditDistance` (40 trials); MCP `GappedOverlapTests` (6).

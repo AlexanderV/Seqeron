@@ -420,19 +420,20 @@ public class AlignmentTools
     #region SequenceAssembler
 
     [McpServerTool(Name = "assemble_olc", Title = "Assembly — Overlap-Layout-Consensus", ReadOnly = true)]
-    [Description("Assembles input reads into contigs using the overlap–layout–consensus approach: detects pairwise suffix–prefix overlaps above thresholds (seed-prefiltered, output identical to the all-pairs scan), builds the overlap graph, lays out contigs (GREEDY, Blum et al. 1994), takes the per-column majority consensus, and reports N50 / longest / total length. Single-strand shortest-common-superstring model by default; set includeReverseComplement = true for double-stranded reads (Myers 2005 bidirected string graph: both orientations of every read are nodes, an edge is consumed with its twin, each contig/reverse-complement pair is reported once).")]
+    [Description("Assembles input reads into contigs using the overlap–layout–consensus approach: detects pairwise suffix–prefix overlaps above thresholds (seed-prefiltered, output identical to the all-pairs scan), builds the overlap graph, lays out contigs (GREEDY, Blum et al. 1994), takes the per-column majority consensus, and reports N50 / longest / total length. Single-strand shortest-common-superstring model by default; set includeReverseComplement = true for double-stranded reads (Myers 2005 bidirected string graph: both orientations of every read are nodes, an edge is consumed with its twin, each contig/reverse-complement pair is reported once). Overlaps are ungapped (Hamming) by default; allowIndels = true builds the overlap graph from affine-gap suffix/prefix overlap alignments (ABySS alignOverlap scoring: match 5, mismatch -4, gap open -12, gap extend -4; an overlap needs matches >= minOverlap and matches/columns >= minIdentity, edges are taken by descending matches) and takes the consensus of a multiple alignment glued from the pairwise alignments of consecutive reads (all pairs are aligned, O(N^2 L^2)).")]
     public static AssemblyResultDto AssembleOlc(
         [Description("Input sequence reads.")] string[] reads,
         [Description("Minimum overlap length to accept (bp).")] int minOverlap = 20,
         [Description("Minimum identity ratio for an overlap to be accepted (0.0-1.0).")] double minIdentity = 0.9,
         [Description("K-mer size (unused by OLC path; part of shared assembly parameters).")] int kmerSize = 31,
         [Description("Minimum contig length to keep (bp).")] int minContigLength = 100,
-        [Description("Treat reads as double-stranded DNA (Myers 2005 bidirected overlap graph): overlaps between a read and the reverse complement of another join into one contig; each contig/reverse-complement pair is reported once (as the smaller string). Default false = single-strand GREEDY shortest-common-superstring model (Blum 1994).")] bool includeReverseComplement = false)
+        [Description("Treat reads as double-stranded DNA (Myers 2005 bidirected overlap graph): overlaps between a read and the reverse complement of another join into one contig; each contig/reverse-complement pair is reported once (as the smaller string). Default false = single-strand GREEDY shortest-common-superstring model (Blum 1994).")] bool includeReverseComplement = false,
+        [Description("Allow insertions/deletions in overlaps (affine-gap overlap alignment, gapped multiple-alignment consensus). Default false = ungapped Hamming overlaps.")] bool allowIndels = false)
     {
         var p = new global::Seqeron.Genomics.Alignment.SequenceAssembler.AssemblyParameters(
             minOverlap, minIdentity, kmerSize, minContigLength);
         var r = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleOLC(
-            reads ?? Array.Empty<string>(), p, includeReverseComplement);
+            reads ?? Array.Empty<string>(), p, includeReverseComplement, allowIndels);
         return ToAssemblyDto(r);
     }
 
@@ -504,6 +505,42 @@ public class AlignmentTools
         return new FindOverlapResult(new FindOverlapInfo(v.length, v.pos1, v.pos2));
     }
 
+    [McpServerTool(Name = "find_overlap_gapped", Title = "Assembly — Gapped Suffix–Prefix Overlap", ReadOnly = true)]
+    [Description("Finds the best-scoring gapped suffix-of-sequence1 / prefix-of-sequence2 overlap with an affine-gap overlap alignment (ABySS alignOverlap: match 5, mismatch -4, gap open -12, gap extend -4; IUPAC-compatible bases and N match) and accepts it when matches >= minOverlap and matches/columns >= minIdentity (ABySS MergeContigs defaults 20 and 0.9). Unlike find_overlap (Hamming only) it tolerates insertions and deletions; the optimal-score overlap is reported, not the longest. Returns null if none qualifies.")]
+    public static FindOverlapGappedResult FindOverlapGapped(
+        [Description("First sequence (suffix candidate).")] string sequence1,
+        [Description("Second sequence (prefix candidate).")] string sequence2,
+        [Description("Minimum number of matching columns.")] int minOverlap = 20,
+        [Description("Minimum identity = matches / alignment columns (0.0-1.0).")] double minIdentity = 0.9)
+    {
+        if (sequence1 is null)
+            throw new ArgumentException("Sequence1 cannot be null", nameof(sequence1));
+        if (sequence2 is null)
+            throw new ArgumentException("Sequence2 cannot be null", nameof(sequence2));
+
+        var o = global::Seqeron.Genomics.Alignment.SequenceAssembler.FindOverlapGapped(
+            sequence1, sequence2, minOverlap, minIdentity);
+        return new FindOverlapGappedResult(o.HasValue ? ToGappedDto(o.Value) : null);
+    }
+
+    [McpServerTool(Name = "find_all_overlaps_gapped", Title = "Assembly — All Pairwise Gapped Overlaps", ReadOnly = true)]
+    [Description("Gapped counterpart of find_all_overlaps: for every ordered read pair (i, j), i != j, the best-scoring affine-gap suffix/prefix overlap i -> j that passes minOverlap (matches) and minIdentity (matches/columns), read i ascending then read j ascending. All pairs are aligned (O(N^2 L^2)).")]
+    public static GappedOverlapListResult FindAllOverlapsGapped(
+        [Description("Input sequence reads.")] string[] reads,
+        [Description("Minimum number of matching columns.")] int minOverlap = 20,
+        [Description("Minimum identity = matches / alignment columns (0.0-1.0).")] double minIdentity = 0.9)
+    {
+        if (reads is null)
+            throw new ArgumentException("Reads cannot be null", nameof(reads));
+
+        var src = global::Seqeron.Genomics.Alignment.SequenceAssembler.FindAllOverlapsGapped(reads, minOverlap, minIdentity);
+        return new GappedOverlapListResult(src.Select(ToGappedDto).ToArray());
+    }
+
+    private static GappedOverlapDto ToGappedDto(global::Seqeron.Genomics.Alignment.SequenceAssembler.GappedOverlap o)
+        => new(o.ReadIndex1, o.ReadIndex2, o.Position1, o.Length1, o.Length2, o.Columns, o.Matches, o.Score, o.Identity,
+            o.AlignedRead1, o.AlignedRead2);
+
     [McpServerTool(Name = "sequence_identity", Title = "Sequence — Percent Identity (Equal Length)", ReadOnly = true)]
     [Description("Computes percent-identity (fraction in [0,1]) between two equal-length sequences via case-insensitive position-by-position comparison. Returns 0 for unequal-length inputs.")]
     public static IdentityResult SequenceIdentity(
@@ -547,14 +584,30 @@ public class AlignmentTools
         return new MergedContigResult(s);
     }
 
+    [McpServerTool(Name = "merge_sequences", Title = "Assembly — Merge Overlapping Sequences (EMBOSS merger)", ReadOnly = true)]
+    [Description("Merges two overlapping sequences like EMBOSS merger: the overlap is found by an end-gaps-free global alignment (EDNAFULL matrix, gap open penalty 50, gap extend penalty 5, a gap of n columns costs open + (n-1)*extend; overlaps may be suffix/prefix, prefix/suffix or containment and may contain indels), then the merged sequence is walked column by column: agreeing bases are kept, an N takes the other base, a mismatch or gap column takes the base of the sequence with the higher local base-quality window (windows 5, 10, 20; ties keep sequence1), and the longer unaligned flank is copied. Unlike merge_contigs the overlap length is not supplied.")]
+    public static MergedContigResult MergeSequences(
+        [Description("First sequence (wins quality ties).")] string sequence1,
+        [Description("Second sequence.")] string sequence2,
+        [Description("Gap-opening penalty (positive, EMBOSS -gapopen).")] double gapOpen = 50,
+        [Description("Gap-extension penalty (positive, EMBOSS -gapextend).")] double gapExtend = 5)
+    {
+        var s = global::Seqeron.Genomics.Alignment.SequenceAssembler.MergeSequences(
+            sequence1 ?? string.Empty, sequence2 ?? string.Empty, gapOpen, gapExtend);
+        return new MergedContigResult(s);
+    }
+
     [McpServerTool(Name = "scaffold_contigs", Title = "Assembly — Scaffold by Paired Links", ReadOnly = true)]
-    [Description("Orders and orients contigs into scaffolds from paired-end links with the greedy path-merging rule (Huson, Reinert & Myers 2002): links in descending weight; a link is used only if both contig ends it joins are still free and it does not close a cycle. Each link says contig2 follows contig1 (each optionally reverse-complemented) after gapSize characters: a positive gap emits that many gapCharacter; a negative gap collapses the overlap when the -gapSize bases agree (N matches anything), otherwise — and for a zero gap — a gap of unknown size is emitted: unknownGapLength characters (default 100 = AGP v2.1; 1 = the single n of ABySS/SSPACE). A link with a positive stdDev (σ of the distance, Huson et al. 2002 §2.2) may also hit the interior of a selected path: Algorithm 5.2 interleaves (zippers) the two paths by the link's distance (it fails when contigs of the two paths would overlap without agreeing sequence) and the merge is kept only if the weight of newly happy links (|distance error| <= 3σ, correct orientation) is at least the weight of newly unhappy ones; without stdDev such a link is a conflict. transitiveReduction = true first removes every link implied by a path of up to 5 links within C = 3 σ (§2.3) and adds its weight to the path's links. Unlinked contigs are singleton scaffolds; scaffolds are listed by their lowest contig index.")]
+    [Description("Orders and orients contigs into scaffolds from paired-end links with the greedy path-merging rule (Huson, Reinert & Myers 2002): links in descending weight; a link is used only if both contig ends it joins are still free and it does not close a cycle. Each link says contig2 follows contig1 (each optionally reverse-complemented) after gapSize characters: a positive gap emits that many gapCharacter; a negative gap collapses the overlap when the -gapSize bases agree (N matches anything); otherwise (alignOverlaps, default true) the two -gapSize-base windows are aligned with a gapped overlap alignment as ABySS MergeContigs does (match 5, mismatch -4, gap open -12, gap extend -4) and, if matches >= minAlignedOverlap and matches/columns >= minAlignedIdentity, merged with the column consensus (mismatch = IUPAC union, gap column lower case); failing that — and for a zero gap — a gap of unknown size is emitted: unknownGapLength characters (default 100 = AGP v2.1; 1 = the single n of ABySS/SSPACE). A link with a positive stdDev (σ of the distance, Huson et al. 2002 §2.2) may also hit the interior of a selected path: Algorithm 5.2 interleaves (zippers) the two paths by the link's distance (it fails when contigs of the two paths would overlap without agreeing sequence) and the merge is kept only if the weight of newly happy links (|distance error| <= 3σ, correct orientation) is at least the weight of newly unhappy ones; without stdDev such a link is a conflict. transitiveReduction = true first removes every link implied by a path of up to 5 links within C = 3 σ (§2.3) and adds its weight to the path's links. Unlinked contigs are singleton scaffolds; scaffolds are listed by their lowest contig index.")]
     public static ScaffoldsResult ScaffoldContigs(
         [Description("Contig sequences.")] string[] contigs,
         [Description("Links {contig1, contig2, gapSize, contig1Reversed?, contig2Reversed?, weight?, stdDev?} (indices into contigs, each in [0, contigs.Length) and contig1 ≠ contig2; weight ≥ 1, default 1; stdDev ≥ 0 = σ of the distance estimate, default 0 = unknown).")] ContigLinkInput[] links,
         [Description("Single-character gap filler (e.g. \"N\").")] string gapCharacter = "N",
         [Description("Number of gap characters for a gap of unknown size (zero estimate, or a negative estimate whose overlap is not found); >= 1, default 100 (NCBI AGP v2.1); 1 = ABySS/SSPACE single n.")] int unknownGapLength = 100,
-        [Description("Apply Huson et al. 2002 §2.3 transitive reduction to the links (using their stdDev) before path merging (default false).")] bool transitiveReduction = false)
+        [Description("Apply Huson et al. 2002 §2.3 transitive reduction to the links (using their stdDev) before path merging (default false).")] bool transitiveReduction = false,
+        [Description("For a negative gap whose overlap does not agree exactly, try the ABySS gapped overlap alignment before emitting the unknown-size gap (default true).")] bool alignOverlaps = true,
+        [Description("Minimum matching columns of the gapped overlap alignment (ABySS minOverlap, default 20).")] int minAlignedOverlap = 20,
+        [Description("Minimum identity matches/columns of the gapped overlap alignment (ABySS minIdentity, default 0.9).")] double minAlignedIdentity = 0.9)
     {
         if (unknownGapLength < 1)
             throw new ArgumentOutOfRangeException(nameof(unknownGapLength), unknownGapLength, "unknownGapLength must be >= 1.");
@@ -572,7 +625,8 @@ public class AlignmentTools
         }
 
         var scaffolds = global::Seqeron.Genomics.Alignment.SequenceAssembler.Scaffold(
-            contigs, srcLinks, gapCharacter[0], unknownGapLength, transitiveReduction);
+            contigs, srcLinks, gapCharacter[0], unknownGapLength, transitiveReduction,
+            alignOverlaps, minAlignedOverlap, minAlignedIdentity);
 
         var arr = new string[scaffolds.Count];
         for (int i = 0; i < scaffolds.Count; i++)

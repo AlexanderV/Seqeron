@@ -138,12 +138,26 @@ is accepted only if identity ≥ `minIdentity`.
 - Layout tie-break: edges processed in descending overlap length, then ascending
   (`ReadIndex1`, `ReadIndex2`); an edge is taken only if it keeps the layout a set of
   vertex-disjoint paths (out-degree ≤ 1, in-degree ≤ 1, acyclic).
-- Identity over a window = `(L − Hamming)/L`, Hamming from the canonical
+- Default (ungapped) identity over a window = `(L − Hamming)/L`, Hamming from the canonical
   `SequenceExtensions.HammingDistance` (PAT-APPROX-001), case-insensitive.
 - `MinOverlap < 1` or `MinIdentity ∉ [0, 1]` → `ArgumentOutOfRangeException` (a 0-length
   "overlap" is no overlap). Omitted parameters → `SequenceAssembler.DefaultParameters`
   (20 / 0.9 / 31 / 100).
 - No biological constants are involved; there are no fixed numeric tables in the OLC path.
+
+### 4.2.1 Gapped overlaps (`allowIndels`, R1-WP18, A1-2)
+
+`FindOverlapGapped` / `FindAllOverlapsGapped` and `AssembleOLC(reads, parameters, includeReverseComplement, allowIndels: true)` replace the
+Hamming window by an affine-gap suffix/prefix overlap alignment (`OverlapAlignment`, ABySS `alignOverlap` scoring 5/−4/−12/−4, Gotoh
+optimum): an overlap needs `matches ≥ MinOverlap` and `matches / columns ≥ MinIdentity` (ABySS `MergeContigs` test; the reported overlap is the
+best-scoring one, not the longest). Edges are taken GREEDY by descending matches (both strands: an edge is consumed with its twin, which must
+qualify too). The consensus of a layout is the Biopython-`dumb_consensus` of a multiple alignment built by gluing the pairwise alignments of
+consecutive path reads (a read's overlap residues go to its predecessor's columns, residues the predecessor lacks open a new gap column in every
+earlier row), dropping columns where gaps outnumber bases among the rows spanning them. This is a progressive/star approximation of a true MSA
+(neighbour alignments only); contained reads are still detected ungapped (Hamming window) and placed at their ungapped offset in the container.
+No exact-seed prefilter exists for gapped overlaps (an indel breaks the pigeonhole diagonal argument): all N² pairs are aligned, O(N²·L²).
+Oracle: the alignment step is checked against ports of EMBOSS/ABySS and Biopython (see `ASSEMBLY-OLC-001-Evidence.md`); the layout by
+reconstruction tests (random tilings with 1 % indels: 40/40 within edit distance 6 of the genome).
 
 ### 4.3 Complexity
 
@@ -208,7 +222,7 @@ is accepted only if identity ≥ `minIdentity`.
 **Intentionally simplified:**
 
 - Layout uses the GREEDY heuristic instead of an exact Hamiltonian-path search (NP-complete [1]); **consequence:** repeat-containing inputs may be split or mis-resolved rather than optimally laid out; GREEDY is a 4-approximation of the shortest superstring (Blum et al. 1994) [3 (p.57)].
-- Consensus is an ungapped per-column majority vote (overlaps are Hamming/ungapped, so indels inside an overlap are not modelled).
+- By default consensus is an ungapped per-column majority vote (overlaps are Hamming/ungapped, so indels inside an overlap are not modelled); the opt-in `allowIndels` mode (§4.2.1) models indels.
 
 **Not implemented:**
 

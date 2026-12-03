@@ -157,8 +157,9 @@ right tool for *overlap discovery* (`FindOverlap`/`FindAllOverlaps`), not for th
 
 **Not implemented:**
 
-- Overlap *discovery/alignment*: EMBOSS `merger` first computes a global alignment (with gaps); here the
-  overlap is ungapped and caller-supplied.
+- (`MergeContigs` itself takes an ungapped, caller-supplied overlap.) Overlap *discovery by alignment* is the separate
+  method `SequenceAssembler.MergeSequences` (§5.8): EMBOSS `merger`'s end-gaps-free global alignment (gaps allowed),
+  then the same column rule extended to gap columns.
 - Overlap *verification*: the method does not re-check that `contig1`'s suffix equals `contig2`'s
   prefix; users should rely on `FindOverlap` / `FindAllOverlaps` to compute a verified overlap [2].
 - Multi-contig layout/consensus over an overlap graph; **users should rely on**
@@ -187,8 +188,8 @@ right tool for *overlap discovery* (`FindOverlap`/`FindAllOverlaps`), not for th
 
 ### 6.2 Limitations
 
-This is a single-pair primitive: it neither discovers overlaps nor resolves repeats or indels in the
-overlap (it assumes an ungapped, already-known overlap); substitutions / `N`s are resolved only in the
+`MergeContigs` is a single-pair primitive: it neither discovers overlaps nor resolves repeats or indels in the
+overlap (it assumes an ungapped, already-known overlap — use `MergeSequences` when the overlap is unknown or contains indels); substitutions / `N`s are resolved only in the
 opt-in EMBOSS mode, which has no per-base quality values (EMBOSS `merger` infers quality from the
 local base composition, exactly as implemented). For approximate overlaps or
 full assembly use the OLC / de Bruijn entry points.
@@ -230,3 +231,24 @@ From the Langmead greedy-SCS trace [1], chaining {AAA, AAB, ABB, BBB, BBA} at ov
    https://raw.githubusercontent.com/BenLangmead/comp-genomics-class/master/notebooks/CG_SCS.ipynb (accessed 2026-11-25).
 6. Williams, G., Bleasby, A. EMBOSS `merger` — `emboss/merger.c` (Rice, Longden & Bleasby 2000, Trends Genet 16:276–277).
    https://raw.githubusercontent.com/kimrutherford/EMBOSS/master/emboss/merger.c (accessed 2026-11-25).
+
+### 5.8 `MergeSequences` — overlap found by alignment (R1-WP18, A4-1)
+
+`MergeSequences(seq1, seq2, gapOpen = 50, gapExtend = 5, substitution = EDNAFULL)` is EMBOSS `merger` (`emboss/merger.c` [6]):
+
+1. **Alignment.** `embAlignPathCalc` + `embAlignWalkNWMatrix` (`nucleus/embaln.c`, read): Needleman-Wunsch/Gotoh with free end gaps on
+   all four sides (first row/column of the path matrix = substitution score only; best cell of the last row/column), EDNAFULL
+   scores, a gap of n columns costs `gapOpen + (n−1)·gapExtend`; compass tie order diagonal > gap consuming B > gap consuming A;
+   last row ties go to the larger column. Implemented once in `OverlapAlignment.Align(…, OverlapMode.AllEndsFree)` (new
+   file, O(|a|·|b|) time/memory like EMBOSS; `SequenceAligner` has only fitting semi-global alignment, see B10 cross-batch request).
+2. **Merge.** `merger_Merge`: the longer unaligned left flank, then per aligned column: a gap column takes the base of the
+   better-quality sequence (nothing if that sequence has the gap), `N` yields to the other base, a mismatch takes the base of the
+   better-quality sequence (`merger_bestquality`, windows 5/10/20, ties keep the first), equal bases are kept; then the longer
+   right flank. The same column walk (`MergeAlignedColumns`) now backs `MergeContigs(…, resolveOverlapConflicts: true)` (an ungapped
+   alignment), so the rule exists once. Input case is kept (EMBOSS lower-cases both inputs and upper-cases used bases).
+
+Oracle (`tools/review/oracles/B10/gapped_overlap_oracle.py`): line-by-line Python port of `embAlignPathCalc`/`embAlignWalkNWMatrix`/`merger_Merge`;
+C# equals it on 6000/6000 random read pairs (alignment strings, start offsets, score and merged sequence; substitutions, indels,
+`N`, containment, unrelated pairs); the optimal score also equals Biopython 1.88 `PairwiseAligner` (all end gaps 0) on 5076/5079
+`N`-free pairs (the 3 others: EMBOSS charges a terminal gap Biopython gives free). Not implemented: EMBOSS's other substitution matrices,
+`-sprotein`/protein input.

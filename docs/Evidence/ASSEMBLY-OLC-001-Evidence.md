@@ -205,3 +205,37 @@ identity 0..1) are identical to a private brute force reference.
   majority-vote consensus, threshold validation, documented default parameters.
 
 - **2026-06-13**: Initial documentation.
+
+## R1-WP18 (2026-12-04): gapped overlaps — OverlapAlignment, FindOverlapGapped, gapped OLC, MergeSequences, Scaffold fallback
+
+**Aligner inventory (STEP 1).** `Alignment/SequenceAligner.cs` offers only *fitting* semi-global alignment (`SemiGlobalAlign`, `SemiGlobalAlignAffine`: query inside
+reference, free reference ends) — no suffix/prefix (dovetail) overlap and no all-ends-free mode (B09.md "scope choice"). No suitable public API exists, so the single DP lives
+in the new B10-owned file `Alignment/OverlapAlignment.cs` (Gotoh three-state, affine `open + (n-1)·extend`, traceback; `OverlapMode.SuffixPrefix` = ABySS, `AllEndsFree` = EMBOSS);
+`SequenceAligner.cs` is untouched. Cross-batch request for B09: fold `OverlapAlignment` into `SequenceAligner` (overlap / all-ends-free modes) later; `MotifFinder.AlignmentConsensus.cs`
+(Analysis) keeps a private copy of the EDNAFULL table that could call `OverlapAlignment`'s (internal) table instead (Analysis references Alignment).
+
+**Sources opened (raw.githubusercontent.com, neutral User-Agent, text only, nothing built or run):**
+- ABySS `MergePaths/MergeContigs.cpp` (661 lines): `createConsensus` (exact agreement, IUPAC subset, `N`, case mask), `mergeContigs` (chomp trailing `n`, `alignOverlap` on the two −d windows,
+  accept `matches >= minOverlap(20) && matches/consensus.size() >= minIdentity(0.9)`, cut tail at `overlap_t_pos`, append consensus and `s[overlap_h_pos+1..]`, else `n` + contig).
+- ABySS `Align/smith_waterman.cpp` + `.h`: `alignOverlap` — H(i,0) = 0 for all i (free A start), H(0,j) invalid, end = best H(N_a, j) (free B end), match 5, mismatch −4, gap open −12, extend −4 (extension decided from the back-pointer),
+  `isMatch` (equal ignoring case / `N` / IUPAC subset), `Backtrack` (consensus: union code for mismatch, lower-case base for gap column).
+- EMBOSS `emboss/merger.c` (552 lines; `merger_Merge` flank + column rule, `embAlignPathCalc`, `embAlignWalkNWMatrix` call) and `nucleus/embaln.c` (3518 lines; `embAlignPathCalc`: border row/column = substitution score only, i.e. free end gaps,
+  gap = `maxa/maxb` running maxima with `gapopen` for the first and `gapextend` for further columns, compass diagonal unless a gap is strictly better, LEFT before DOWN; `embAlignWalkNWMatrix`: best last-row cell `>=`, last-column cell `>`, gap length recovered by `errbounds` 0.01).
+  Observation: the right-flank branch of `merger_Merge` (`alen>blen` followed by `else if (alen && blen)` re-appending `a`) is unreachable because the walk always ends in the last row or column.
+
+**Oracle** `tools/review/oracles/B10/gapped_overlap_oracle.py` (+ `gapped_overlap_harness.cs.txt`): line-by-line ports of `embAlignPathCalc`/`embAlignWalkNWMatrix`/`merger_Merge` (EDNAFULL 50/5), of ABySS `alignOverlap`/`Backtrack`/`createConsensus` and of the `mergeContigs` join rule, plus Biopython 1.88 `PairwiseAligner` scores.
+Random read pairs (genome 30–90 bp; suffix/prefix 60 %, containment 20 %, unrelated 20 %; per-base substitution/deletion/insertion rate 0, 3 or 8 %; 15 % with an `N`), seeds 20261204 and 7, 3000 each:
+
+| Check | Result |
+|---|---|
+| `Align(AllEndsFree, EDNAFULL, 50/5)` vs EMBOSS port: score / aligned strings + start offsets / `MergeSequences` output | 6000/6000 / 6000/6000 / 6000/6000 |
+| same score vs Biopython `PairwiseAligner` (all end gaps 0, match 5, mismatch −4), `N`-free pairs | 5076/5079 (3 where EMBOSS charges a terminal gap that Biopython gives free) |
+| `Align(SuffixPrefix, ABySS)`: exact optimum vs ABySS-port score | ≥ in 6000/6000; equal 5677, strictly better 323 (ABySS decides gap extension from the back-pointer — not an exact Gotoh optimum) |
+| `Align(SuffixPrefix, requireTerminalPair)` vs Biopython (left overhang of A and right overhang of B free, other ends −∞; Biopython also admits the empty overlap, score 0), `N`-free | 5079/5079 |
+| `Scaffold` two contigs, overlap 18–47 with substitutions/indels, gap estimate −ov+{0,0,0,1,−1,2} (seeds 11, 12, 3000 each) vs Python port of `mergeContigs` | 5959/6000 (the 41 others: the ABySS port merges a lower-score alignment, see above) |
+
+Hand cases embedded in the unit tests come from the same ports (e.g. `TTGACCGATTACAGGTCCAATG` + `GATTACAGGTTCCAATGAAAC`: 50/5 → score 44, no gap; 10/2 → score 70 with the gap column `GATTACAGG-TCCAATG`, both equal Biopython; ABySS `ATCAGGTCGCATCTCACTCTCCCTCTAGGGGAT` / `GGTCGCATCTCATCTCCTCTAGGGGA`: 94 with a terminal gap column vs 85 with `requireTerminalPair`, Biopython strict 85).
+Gapped OLC layout: random tilings (genome 240, reads of 80 every 20 bp, 1 % indels, MinOverlap 25, MinIdentity 0.9) 40/40 within edit distance 6 of the genome; three-read hand layouts reproduce the genome exactly (deletion kept, insertion out-voted).
+
+**Decisions:** gapped overlaps are opt-in (`allowIndels`, `FindOverlapGapped`); `Scaffold`'s ABySS fallback is on by default because ABySS does it by default (it only fires for non-exact negative-gap overlaps with ≥ 20 matches and identity ≥ 0.9 — every earlier test with a short mismatching overlap still yields the 100-N gap).
+Documented approximations: layout consensus is a progressive glue of neighbour alignments (not a true MSA); containment stays Hamming; no seed prefilter for gapped overlaps (O(N²L²)).

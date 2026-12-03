@@ -29,6 +29,9 @@ Order and orient contigs into scaffolds from paired-end links with the greedy pa
 | `gapCharacter` | string | No | Single-character gap filler (e.g. "N"). (default: N) |
 | `unknownGapLength` | integer | No | Number of gap characters for a gap of unknown size (zero estimate, or a negative estimate whose overlap is not found); >= 1, default 100 (NCBI AGP v2.1); 1 = ABySS/SSPACE single n. (default: 100) |
 | `transitiveReduction` | boolean | No | Apply Huson et al. 2002 §2.3 transitive reduction to the links (using `stdDev`) before path merging. (default: false) |
+| `alignOverlaps` | boolean | No | For a negative gap whose overlap does not agree exactly, try the ABySS gapped overlap alignment (5/-4/-12/-4) before emitting the unknown-size gap. (default: true) |
+| `minAlignedOverlap` | integer | No | Minimum matching columns of the gapped overlap alignment (ABySS `minOverlap`). (default: 20) |
+| `minAlignedIdentity` | number | No | Minimum identity matches/columns of the gapped overlap alignment (ABySS `minIdentity`). (default: 0.9) |
 
 ## Output Schema
 

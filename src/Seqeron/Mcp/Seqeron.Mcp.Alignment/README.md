@@ -2,7 +2,7 @@
 
 MCP server — **Pairwise and multiple sequence alignment, overlap/assembly and approximate matching.**
 
-Exposes **30 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **33 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/alignment/`](../../../../docs/mcp/tools/alignment). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -32,6 +32,9 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_all_overlaps` | Computes all suffix-of-i / prefix-of-j overlaps between read pairs above minOverlap length and minIdentity ratio. |
 | `find_best_match` | Returns the single best (minimum-Hamming-distance) fixed-length window of pattern inside sequence. |
 | `find_edit_end_positions` | Sellers (1980) k-differences search: reports every 0-based end position j in sequence at which some substring ending at j is within maxEdit… |
+| `find_overlap_gapped` | Best-scoring gapped (affine-gap, ABySS `alignOverlap`) suffix/prefix overlap of two sequences; tolerates indels, accepted by matches >= minOverlap and matches/columns >= minIdentity. |
+| `find_all_overlaps_gapped` | Gapped overlaps for all ordered read pairs. |
+| `merge_sequences` | EMBOSS `merger`: overlap found by an end-gaps-free EDNAFULL alignment (gap 50/5), merged with the quality-window conflict rule on aligned columns. |
 | `find_overlap` | Detects the longest suffix-of-sequence1 / prefix-of-sequence2 overlap satisfying minOverlap and minIdentity thresholds. |
 | `find_with_edits` | Finds all approximate matches of pattern in sequence allowing up to maxEdits Levenshtein edits (insertions, deletions, substitutions) wit… |
 | `find_with_mismatches` | Finds all occurrences of pattern inside sequence allowing up to maxMismatches substitutions (Hamming-style, fixed-length window). |

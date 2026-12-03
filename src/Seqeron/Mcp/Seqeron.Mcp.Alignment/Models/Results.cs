@@ -132,6 +132,17 @@ public record MateEdgeDto(double Length, double StdDev, int Weight = 1);
 /// <summary>Bundled mate-edges (Huson et al. 2002 §2.2), in the order the bundles are formed.</summary>
 public record MateEdgeBundlesResult(MateEdgeDto[] Bundles);
 
+/// <summary>A gapped suffix/prefix overlap (affine-gap overlap alignment; ABySS <c>alignOverlap</c>).</summary>
+public record GappedOverlapDto(
+    int ReadIndex1, int ReadIndex2, int Position1, int Length1, int Length2,
+    int Columns, int Matches, double Score, double Identity, string AlignedRead1, string AlignedRead2);
+
+/// <summary>Result of <c>find_overlap_gapped</c>: the overlap, or null when none qualifies.</summary>
+public record FindOverlapGappedResult(GappedOverlapDto? Overlap);
+
+/// <summary>All gapped overlaps between read pairs, read i ascending then read j ascending.</summary>
+public record GappedOverlapListResult(GappedOverlapDto[] Overlaps);
+
 /// <summary>Both mates of a read pair aligned to contigs (0-based leftmost start on the contig's forward strand).</summary>
 public record ReadPairPlacementDto(
     int Contig1, int Start1, int Length1, bool Reverse1,

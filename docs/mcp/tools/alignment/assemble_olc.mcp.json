@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "SequenceAssembler.AssembleOLC",
   "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L61",
-  "description": "Assemble reads with the overlap-layout-consensus approach: detect pairwise suffix-prefix overlaps above thresholds, build the overlap graph, greedily lay out contigs, and report N50 / longest / total length.",
+  "description": "Assemble reads with the overlap-layout-consensus approach: detect pairwise suffix-prefix overlaps above thresholds, build the overlap graph, greedily lay out contigs, and report N50 / longest / total length. With allowIndels = true overlaps are gapped (affine-gap overlap alignment, ABySS alignOverlap) and the layout consensus is taken over a gapped multiple alignment; all pairs are aligned (O(N^2 L^2)).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -37,6 +37,11 @@
       "includeReverseComplement": {
         "type": "boolean",
         "description": "Double-stranded reads (Myers 2005 bidirected overlap graph); each contig/reverse-complement pair is reported once. False = single-strand GREEDY SCS model (Blum 1994).",
+        "default": false
+      },
+      "allowIndels": {
+        "type": "boolean",
+        "description": "Allow insertions/deletions in overlaps: affine-gap suffix/prefix overlap alignments (ABySS alignOverlap scoring 5/-4/-12/-4; matches >= minOverlap and matches/columns >= minIdentity), edges by descending matches, consensus of a multiple alignment glued from the pairwise alignments. False = ungapped Hamming overlaps.",
         "default": false
       }
     },
