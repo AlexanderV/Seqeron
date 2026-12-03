@@ -8,15 +8,15 @@ sources:
   - docs/Validation/reports/ANNOT-PROM-001.md
   - docs/algorithms/Annotation/Promoter_Detection.md
   - docs/Validation/review-2026-09/B11.md
-source_commit: 5dd6b8da6b3c634cc9f681d93e4f863fd39d63ed
+source_commit: a09bfdc920f71aff0c0a092b9d4a3b44edbf4372
 created: 2026-07-10
-updated: 2026-11-25
+updated: 2026-12-03
 graph:
   relationships:
     - predicate: alternative_to
       object: concept:regulatory-element-detection
       source: annot-prom-001-report
-      evidence: "Both detect the prokaryotic −10 (TATAAT) and −35 (TTGACA) boxes but differ in method and output: promoter-detection (GenomeAnnotator.FindPromoterMotifs) reports scored hits with partial-variant decomposition (full 6-mer + prefix-5/suffix-5/prefix-4, score = Σ matched-position p / Σ all-6 p ∈ [0,1]); regulatory-element-detection (GenomicAnalyzer.FindMotif catalog scan, MOTIF-REGULATORY-001) reports the same boxes only as exact hexamer hits with no scoring."
+      evidence: "Both detect the prokaryotic −10 (TATAAT) and −35 (TTGACA) boxes but differ in method and output: promoter-detection (GenomeAnnotator.FindPromoterMotifs, delegating to MotifFinder.FindSigma70Promoters) reports each box of a paired σ70 −35/−10 hit once, with score = 1 − mismatches/6 ∈ [0.0, 1.0] (≤ 2 mismatches per box, spacer 15–21); regulatory-element-detection (GenomicAnalyzer.FindMotif catalog scan, MOTIF-REGULATORY-001) reports the same boxes only as exact hexamer hits with no scoring."
       confidence: high
       status: current
     - predicate: relates_to
@@ -27,93 +27,39 @@ graph:
       status: current
 ---
 
-# Promoter detection (scored −10 / −35 box motif scan)
+# Promoter detection (paired σ70 −35 / −10 box scan)
 
-> **Updated 2026-11-25 (B11 F7) — the scoring/variant-library description below is historical.**
-> `GenomeAnnotator.FindPromoterMotifs` now delegates to `MotifFinder.FindSigma70Promoters`: it reports only **paired**
-> σ70 −35 (`TTGACA`) / −10 (`TATAAT`) boxes (each ≤ 2 mismatches, spacer 15–21 bp, forward strand; Harley & Reynolds 1987),
-> every box once, `score = 1 − mismatches/6`. The 8-variant prefix/suffix library, the position-frequency score and the
-> "no spacing check / exact substring only" limits no longer apply; an overload exposes the mismatch and spacer limits; MCP `find_promoter_motifs` takes optional `maxMismatches35`/`maxMismatches10` (2) and `minSpacer`/`maxSpacer` (15/21) (F48).
-> For strand/spacer detail use `find_sigma70_promoters`; for a free-energy score `predict_sigma70_promoters`.
-> Source of truth: `docs/algorithms/Annotation/Promoter_Detection.md`, `docs/Validation/review-2026-09/B11.md` (F7).
+**Promoter detection** here is `GenomeAnnotator.FindPromoterMotifs(string dnaSequence)` — since B11 F7 a thin
+delegate to `MotifFinder.FindSigma70Promoters` (MOTIF-REGULATORY-001). It is a **bacterial σ70 box finder**, not a
+transcription-start-site predictor. Validated under test unit **ANNOT-PROM-001**; the (pre-B11) validation write-up is
+[[annot-prom-001-report]], methodology in [[validation-protocol]] / [[validation-and-testing]].
 
+## Contract (F7 / F48)
 
-**Promoter detection** here is `GenomeAnnotator.FindPromoterMotifs(string dnaSequence)`
-(delegates to `MotifFinder.FindSigma70Promoters` since B11 F7; the description from here to the scope-limits section is the pre-B11 behaviour): a **bacterial motif-search helper**, not a full
-transcription-start-site predictor. It scans DNA for the prokaryotic **−35 box (`TTGACA`)**
-and **−10 box / Pribnow box (`TATAAT`)** consensus substrings plus a small set of derived
-prefix/suffix variants, and assigns each match a **literature-based score** derived from
-E. coli position-specific nucleotide occurrence frequencies. It returns
-`(int position, string type, string sequence, double score)` per hit. Validated under test
-unit **ANNOT-PROM-001**; the validation write-up is [[annot-prom-001-report]], and the
-two-stage methodology sits under [[validation-protocol]] / [[validation-and-testing]].
+- **Pairing (Harley & Reynolds 1987):** a −35 box (`TTGACA`) and a −10 box (`TATAAT`), each with ≤ 2 mismatches
+  (Hamming), separated by a spacer of **15–21 bp**, forward strand. A box without a partner at a valid spacer is not
+  reported.
+- **Output:** `(int position, string type, string sequence, double score)`; each box of every pair is emitted **once**
+  (deduplicated), ordered by position then −35 before −10. `type` is `-35 box` / `-10 box`; `position` is the 0-based
+  index into the input (not a TSS-relative coordinate).
+- **Score:** `1 − mismatches/6` (fraction of the six consensus positions matched); a full consensus box scores `1.0`.
+  It measures consensus identity only, not promoter strength (use `predict_sigma70_promoters` for a free-energy score).
+- **Overload:** `FindPromoterMotifs(seq, maxMismatches35, maxMismatches10, minSpacer, maxSpacer)`; library validation
+  errors pass through. MCP `find_promoter_motifs` exposes optional `maxMismatches35` / `maxMismatches10` (default 2) and
+  `minSpacer` / `maxSpacer` (15 / 21) (F48).
+- **Invariants:** score = 1 − d/6 with d ≤ the limit; every −35 hit has a −10 hit 15–21 bp downstream and vice versa;
+  `sequence == input[position, position+6)`.
+- **Edge cases:** input is case-insensitive (upper-cased); empty sequence → no hits.
 
-## Scoring model
+## Removed (pre-F7 behaviour, no longer true)
 
-For a matched consecutive substring of one consensus element the score is the fraction of
-the full-consensus probability weight that the matched positions carry:
-
-`score = Σ(pᵢ for matched consensus positions) / Σ(pᵢ for all 6 consensus positions)`
-
-with the per-position E. coli frequencies (matching the Wikipedia "Promoter (genetics)"
-table verbatim):
-
-- **−35 `TTGACA`:** T .69 / T .79 / G .61 / A .56 / C .54 / A .54 → denominator **373**
-- **−10 `TATAAT`:** T .77 / A .76 / T .60 / A .61 / A .56 / T .82 → denominator **412**
-
-Invariants: every score ∈ **[0, 1]** (INV-01); a full `TTGACA` / `TATAAT` match scores
-**1.0** (INV-02); every reported motif belongs to the fixed variant library (INV-03).
-
-## The fixed 8-variant library
-
-A single full-consensus occurrence emits **multiple overlapping hits** — the full 6-mer plus
-prefix-5, suffix-5, and prefix-4 variants are all reported separately when present. All eight
-score constants were independently hand-recomputed (Python) during validation and match code
-and spec exactly:
-
-| Class | Variant | Score | | Class | Variant | Score |
-|---|---|---|---|---|---|---|
-| −35 box | `TTGACA` | 1.000 | | −10 box | `TATAAT` | 1.000 |
-| −35 box | `TTGAC` | 0.855 | | −10 box | `TATAA` | 0.801 |
-| −35 box | `TGACA` | 0.815 | | −10 box | `ATAAT` | 0.813 |
-| −35 box | `TTGA` | 0.710 | | −10 box | `TATA` | 0.665 |
-
-## Contract and edge cases
-
-| Aspect | Behaviour |
-|---|---|
-| `position` | **0-based index into the input string** — NOT the biological TSS-relative negative coordinate. A substring-scan primitive, not a TSS-anchored predictor. |
-| `type` | `-35 box` or `-10 box` (labels correct, not swapped) |
-| Case | input `ToUpperInvariant()`-ed first → lowercase/mixed-case accepted (M07) |
-| Empty sequence | no hits (scan loops never execute) |
-| Null sequence | **not guarded** — dereferenced immediately in `ToUpperInvariant()` |
-| Multiplicity / overlap | all supported hits reported; −35 and −10 scanned **independently** |
-| Complexity | `O(n × v)`, `v = 8` variants, motif lengths 4–6; `O(1)` + output |
-
-## Declared scope limits (not defects)
-
-Two divergences from the literature are **deliberate** and locked by the TestSpec, not hidden
-defects:
-
-- **No `-35`/`-10` spacing check.** The canonical ~**17 bp** optimal spacer (up to ~600-fold
-  strength effect) is noted in the sources but **not enforced** — the method never assembles
-  complete promoter pairs. Downstream filtering must supply pairing/spacing.
-- **Exact-substring matching only.** Real promoters tolerate 2–3 mismatches; this library
-  matches exact substrings with no mismatch tolerance and no PWM/HMM/sigma-factor model. It is
-  therefore **motif annotation**, not full promoter prediction.
-
-The −10 score table follows the repository's "Promoter (genetics)" values rather than the
-alternate Harley-et-al. summary on the "Pribnow box" page — an accepted assumption that
-ANNOT-PROM-001 standardizes on (internally consistent across code and tests).
+The fixed 8-variant prefix/suffix library (`TTGAC`, `TGACA`, `TTGA`, `TATAA`, `ATAAT`, `TATA`), the position-frequency
+score (373 / 412 denominators), the old INV-03 ("motif belongs to the variant library") and the "no spacing check /
+exact substring only" scope limits. One consensus occurrence no longer yields several overlapping variant hits.
 
 ## Scope and siblings
 
-This is the **scored −10/−35 detector**. It is the alternative to the
-catalog-scan [[regulatory-element-detection]] (MOTIF-REGULATORY-001,
-`GenomicAnalyzer.FindMotif`), which reports the same two boxes — alongside TATA/CAAT/GC/Kozak/
-Shine-Dalgarno/poly(A)/TF sites — only as **exact hexamer** hits with **no partial-variant
-scoring**. Where this detector emits scored 4–6-base variants and their score fractions, the
-catalog scanner emits bare `Name`/`Pattern`/`Sequence` occurrences. Both are exact-match
-primitives (no PWM), distinct from the position-weight-matrix scoring in the splicing family
-(cf. [[splice-acceptor-site-prediction]]) and from the strand/spacing-aware ribosome-binding-
-site finder [[prokaryotic-gene-prediction-rbs]]. **No source contradictions.**
+Alternative to the catalog scan [[regulatory-element-detection]] (`GenomicAnalyzer.FindMotif`), which reports the same
+boxes only as exact hexamers with no pairing or scoring. For strand/spacer/both mismatch counts use
+`find_sigma70_promoters`; for ribosome binding sites see [[prokaryotic-gene-prediction-rbs]]. Source of truth:
+`docs/algorithms/Annotation/Promoter_Detection.md`, `docs/Validation/review-2026-09/B11.md` (F7, F48).
