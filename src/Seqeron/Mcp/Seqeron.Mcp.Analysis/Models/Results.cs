@@ -1103,6 +1103,19 @@ public record RnaRegionAccessibilityResult(
     double? OpeningEnergy,
     double Temperature);
 
+/// <summary>
+/// Result of <c>rna_windowed_accessibility</c> (RNAplfold): <c>UnpairedProbabilities[y][u − 1]</c> is the window-averaged probability that
+/// the u-nucleotide region ending at 0-based position y is unpaired (null where u &gt; y + 1); <c>WindowSize</c> / <c>MaxBasePairSpan</c>
+/// are the effective (clamped) W and L.
+/// </summary>
+public record RnaWindowedAccessibilityResult(
+    int WindowSize,
+    int MaxBasePairSpan,
+    int MaxUnpairedLength,
+    double Temperature,
+    double?[][] UnpairedProbabilities,
+    PairProbabilityItem[] BasePairProbabilities);
+
 /// <summary>Result of <c>predict_rna_structure</c>.</summary>
 public record PredictRnaStructureResult(
     string Sequence,

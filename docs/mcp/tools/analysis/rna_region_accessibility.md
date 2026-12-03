@@ -19,7 +19,7 @@ Returns `P(region unpaired) = Z_open / Z` of the McCaskill partition function on
 pairs, and the opening energy `-RT ln P` (kcal/mol; Kertesz et al. 2007). The ensemble is the whole sequence: the value
 equals ViennaRNA `RNAplfold -u` for window `W >= n` and span `L >= n` (`RNA.pfl_fold_up(seq, u, n, n)`) and the exact
 hard-constraint ratio `exp(-(G_constrained - G_ensemble)/RT)`. It is not the sliding-window local average of RNAplfold with
-`W < n`, and it is not the product of the per-base unpaired probabilities returned by `rna_partition_function`.
+`W < n` (use [rna_windowed_accessibility](rna_windowed_accessibility.md)), and it is not the product of the per-base unpaired probabilities returned by `rna_partition_function`.
 
 ## Core Documentation Reference
 
@@ -65,5 +65,6 @@ Empty sequence; `windowLength < 1`; region outside the sequence (including `wind
 
 ## See Also
 
+- [rna_windowed_accessibility](rna_windowed_accessibility.md)
 - [rna_partition_function](rna_partition_function.md)
 - [rna_mfe_structure](rna_mfe_structure.md)

@@ -1616,7 +1616,7 @@ public static partial class SpliceSitePredictor
         {
             if (criteria.MaxIntronScore is double maxScore && !(intron.Score < maxScore))
                 continue;
-            if (criteria.MinGcFraction is double minGc && GcFraction(intron.Sequence) < minGc)
+            if (criteria.MinGcFraction is double minGc && intron.Sequence.CalculateGcFractionFast() < minGc)
                 continue;
             if (criteria.RequireLengthMultipleOf3 && intron.Length % 3 != 0)
                 continue;
@@ -1625,15 +1625,6 @@ public static partial class SpliceSitePredictor
             result.Add(intron);
         }
         return result;
-    }
-
-    private static double GcFraction(string s)
-    {
-        int gc = 0;
-        foreach (char c in s)
-            if (c == 'G' || c == 'C')
-                gc++;
-        return s.Length == 0 ? 0 : (double)gc / s.Length;
     }
 
     private static bool HasOpenFrame(string upper, int start, int end)
@@ -1648,7 +1639,7 @@ public static partial class SpliceSitePredictor
             {
                 if (k + 3 > upper.Length)
                     break;
-                if (Seqeron.Genomics.Core.GeneticCode.Standard.IsStopCodon(upper.Substring(k, 3)))
+                if (IsStopCodonAt(upper, k))
                     open = false;
             }
             if (open)
@@ -1738,10 +1729,9 @@ public static partial class SpliceSitePredictor
         {
             if (k + 3 > upper.Length)
                 continue; // incomplete trailing codon of the queried position
-            string codon = upper.Substring(k, 3);
-            if (codon == "AUG")
+            if (upper[k] == 'A' && upper[k + 1] == 'U' && upper[k + 2] == 'G')
                 return true;
-            if (k < position - frame && Seqeron.Genomics.Core.GeneticCode.Standard.IsStopCodon(codon))
+            if (k < position - frame && IsStopCodonAt(upper, k))
                 return false;
         }
 

@@ -68,6 +68,21 @@ public class GenomeAnnotator_ProdigalStart_Tests
     public void TrainRbsModel_ShortSequence_Throws() =>
         Assert.Throws<ArgumentException>(() => GenomeAnnotator.TrainRbsModel(new string('A', 19999)));
 
+    // R3-1: case normalisation is the canonical ASCII-only SequenceCase: a non-ASCII character whose Unicode case
+    // mapping lands on an ASCII letter (U+0131, U+017F, U+212A Kelvin sign, U+0130) is an unknown base exactly
+    // like '?', and ASCII case / U are still folded.
+    [TestCase('ı')]
+    [TestCase('ſ')]
+    [TestCase('K')]
+    [TestCase('İ')]
+    public void CaseFolding_NonAsciiFoldingCharacter_IsAnUnknownBase(char c)
+    {
+        Assert.That(ProdigalEngine.Encode("AG" + c + "T").F, Is.EqualTo(ProdigalEngine.Encode("AG?T").F));
+        Assert.That(Model.Value.MotifWeight("AGG" + c + "G", 0), Is.EqualTo(Model.Value.MotifWeight("AGG?G", 0)));
+        Assert.That(ProdigalEngine.Encode("agtu").F, Is.EqualTo(ProdigalEngine.Encode("AGTT").F));
+        Assert.That(Model.Value.MotifWeight("aggagg", 0), Is.EqualTo(Model.Value.MotifWeight("AGGAGG", 0)));
+    }
+
     #endregion
 
     #region Non-Shine-Dalgarno genome (Prodigal train_starts_nonsd) = Prodigal V2.6.3 on Bacteroides fragilis

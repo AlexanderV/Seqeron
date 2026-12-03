@@ -352,6 +352,14 @@ public static partial class SpliceSitePredictor
         return table;
     }
 
+    /// <summary>
+    /// True when the three characters of the upper-case RNA string <paramref name="rna"/> starting at
+    /// <paramref name="k"/> form a stop codon of <see cref="GeneticCode.Standard"/> (table lookup, no allocation;
+    /// a codon with a non-A/C/G/U character is not a stop). The caller guarantees <c>k + 3 &lt;= rna.Length</c>.
+    /// </summary>
+    private static bool IsStopCodonAt(string rna, int k) =>
+        StopCodonTable[25 * BaseCode(rna[k]) + 5 * BaseCode(rna[k + 1]) + BaseCode(rna[k + 2])];
+
     private static int BaseCode(char c) => c switch { 'A' => 0, 'C' => 1, 'G' => 2, 'U' => 3, _ => 4 };
 
     private static int PartialPhase(int p)

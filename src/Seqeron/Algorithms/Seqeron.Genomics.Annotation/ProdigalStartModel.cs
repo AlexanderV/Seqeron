@@ -1,3 +1,5 @@
+using Seqeron.Genomics.Infrastructure;
+
 namespace Seqeron.Genomics.Annotation;
 
 /// <summary>How <see cref="GenomeAnnotator.FindRibosomeBindingSites"/> scores a Shine-Dalgarno hit.</summary>
@@ -98,7 +100,7 @@ public sealed class RbsModel
         ArgumentNullException.ThrowIfNull(motif);
         if (motif.Length < 3 || motif.Length > 6) throw new ArgumentOutOfRangeException(nameof(motif), "motif must be 3-6 nt.");
         if (spacerClass < 0 || spacerClass > 3) throw new ArgumentOutOfRangeException(nameof(spacerClass));
-        var q = ProdigalEngine.Encode(motif.ToUpperInvariant());
+        var q = ProdigalEngine.Encode(SequenceCase.ToUpperAscii(motif));
         int ndx = 0;
         for (int k = 0; k < motif.Length; k++) ndx |= q.F[k] << (2 * k);
         return MotWt[(((motif.Length - 3) * 4 + spacerClass) << 12) | ndx];
@@ -226,10 +228,12 @@ internal static class ProdigalEngine
     /// 6, 10, 14, 15, 16, 22; no GTG in 1, 3, 12, 22; no TTG in 1-3, 9, 21-24 — it is not the NCBI initiation set.
     /// Codons are indexed with Prodigal's base coding (A=0, G=1, C=2, T=3): 16*b0 + 4*b1 + b2.
     /// </summary>
+    /// <summary>Prodigal base coding of one nucleotide, case-insensitive: A=0, G=1, T/U=3, anything else (C, N, ...) = 2.</summary>
+    internal static byte BaseCode(char c) => SequenceCase.ToUpperAscii(c) switch { 'A' => (byte)0, 'G' => (byte)1, 'T' or 'U' => (byte)3, _ => (byte)2 };
+
     internal sealed class CodonRules
     {
         private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, CodonRules> Cache = new();
-        private static readonly char[] Letters = { 'A', 'G', 'C', 'T' };
 
         public int Table { get; }
         public GeneticCode Code { get; }
@@ -260,7 +264,7 @@ internal static class ProdigalEngine
         private static int Index(string codon)
         {
             int ndx = 0;
-            foreach (char ch in codon) ndx = (ndx << 2) | Array.IndexOf(Letters, ch == 'U' ? 'T' : ch);
+            foreach (char ch in codon) ndx = (ndx << 2) | BaseCode(ch);
             return ndx;
         }
 
@@ -327,7 +331,7 @@ internal static class ProdigalEngine
     {
         var f = new byte[dna.Length];
         for (int i = 0; i < dna.Length; i++)
-            f[i] = char.ToUpperInvariant(dna[i]) switch { 'A' => (byte)0, 'G' => (byte)1, 'T' or 'U' => (byte)3, _ => (byte)2 };
+            f[i] = BaseCode(dna[i]);
         var r = new byte[f.Length];
         for (int i = 0; i < f.Length; i++) r[f.Length - 1 - i] = (byte)(3 - f[i]);
         return new Seq { F = f, R = r, Rules = CodonRules.For(table) };
@@ -1090,22 +1094,8 @@ internal static class ProdigalEngine
                     }
                 }
             }
-            sum = rreal.Sum();
-            if (sum == 0.0) Array.Clear(t.RbsWt);
-            else
-                for (int j = 0; j < 28; j++)
-                {
-                    rreal[j] /= sum;
-                    t.RbsWt[j] = rbg[j] != 0 ? Math.Clamp(Math.Log(rreal[j] / rbg[j]), -4.0, 4.0) : -4.0;
-                }
-            sum = treal.Sum();
-            if (sum == 0.0) Array.Clear(t.TypeWt);
-            else
-                for (int j = 0; j < 3; j++)
-                {
-                    treal[j] /= sum;
-                    t.TypeWt[j] = tbg[j] != 0 ? Math.Clamp(Math.Log(treal[j] / tbg[j]), -4.0, 4.0) : -4.0;
-                }
+            ComputeBinWeights(rreal, rbg, t.RbsWt);
+            sum = ComputeBinWeights(treal, tbg, t.TypeWt);
             if (sum <= nn / 2000.0) sthresh /= 2.0;
         }
         ConvertUpstreamComposition(t);
@@ -1133,7 +1123,7 @@ internal static class ProdigalEngine
                 if (t.Gc > 0.1 && t.Gc < 0.9) v = Math.Log(t.UpsComp[i, j] * 2.0 / (at ? 1.0 - t.Gc : t.Gc));
                 else if (t.Gc <= 0.1) v = Math.Log(t.UpsComp[i, j] * 2.0 / (at ? 0.90 : 0.10));
                 else v = Math.Log(t.UpsComp[i, j] * 2.0 / (at ? 0.10 : 0.90));
-                t.UpsComp[i, j] = Math.Clamp(v, -4.0, 4.0);
+                t.UpsComp[i, j] = Clamp4(v);
             }
         }
     }
@@ -1264,6 +1254,23 @@ internal static class ProdigalEngine
     }
 
     private static double Clamp4(double v) => Math.Clamp(v, -4.0, 4.0);
+
+    /// <summary>
+    /// Prodigal log-odds bin weights: normalises <paramref name="real"/> in place to frequencies and sets
+    /// <c>dest[j] = clamp(ln(real[j] / bg[j]), -4, 4)</c> (-4 where the background is 0); an all-zero
+    /// <paramref name="real"/> clears <paramref name="dest"/>. Returns the pre-normalisation sum.
+    /// </summary>
+    private static double ComputeBinWeights(double[] real, double[] bg, double[] dest)
+    {
+        double sum = real.Sum();
+        if (sum == 0.0) { Array.Clear(dest); return sum; }
+        for (int j = 0; j < dest.Length; j++)
+        {
+            real[j] /= sum;
+            dest[j] = bg[j] != 0 ? Clamp4(Math.Log(real[j] / bg[j])) : -4.0;
+        }
+        return sum;
+    }
 
     /// <summary>
     /// Prodigal's iterative non-Shine-Dalgarno start trainer (<c>train_starts_nonsd</c>): 20 iterations in three stages
@@ -1649,26 +1656,8 @@ internal static class ProdigalEngine
                 if (n.Edge == 1) continue;
                 rreal[PickBin(t.RbsWt, n.Rbs[0], n.Rbs[1])] += 1.0; treal[n.Type] += 1.0;
             }
-            sum = rreal.Sum();
-            if (sum == 0.0) Array.Clear(t.RbsWt);
-            else
-            {
-                for (int j = 0; j < 28; j++)
-                {
-                    rreal[j] /= sum;
-                    t.RbsWt[j] = rbg[j] != 0 ? Math.Clamp(Math.Log(rreal[j] / rbg[j]), -4.0, 4.0) : -4.0;
-                }
-            }
-            sum = treal.Sum();
-            if (sum == 0.0) Array.Clear(t.TypeWt);
-            else
-            {
-                for (int j = 0; j < 3; j++)
-                {
-                    treal[j] /= sum;
-                    t.TypeWt[j] = tbg[j] != 0 ? Math.Clamp(Math.Log(treal[j] / tbg[j]), -4.0, 4.0) : -4.0;
-                }
-            }
+            ComputeBinWeights(rreal, rbg, t.RbsWt);
+            ComputeBinWeights(treal, tbg, t.TypeWt);
         }
         t.UsesSd = DetermineSdUsage(t);
         if (!t.UsesSd)
