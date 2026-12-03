@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SpliceSitePredictor.IsWithinCodingRegion",
-  "docRef": "Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1719",
+  "docRef": "Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1722",
   "description": "Whether a position lies in an open reading frame opened by an upstream AUG with no in-frame stop before the position's codon (stop codon itself included).",
   "inputSchema": {
     "type": "object",
