@@ -44,8 +44,8 @@
 | kmer_count | Sequence | KmerAnalyzer.CountKmers | KmerAnalyzer.cs#L84 | 2/2 | ✓ | ✓ | Ready |
 | kmer_distance | Sequence | KmerAnalyzer.KmerDistance | KmerAnalyzer.cs#L779 | 2/2 | ✓ | ✓ | Ready |
 | kmer_analyze | Sequence | KmerAnalyzer.AnalyzeKmers | KmerAnalyzer.cs#L3167 | 2/2 | ✓ | ✓ | Ready |
-| find_orfs | Annotation | GenomeAnnotator.FindOrfs | Annotation/GenomeAnnotator.cs#L131 | 0/0 | – | – | Build-Ready |
-| longest_orfs_per_frame | Annotation | GenomeAnnotator.FindLongestOrfsPerFrame | Annotation/GenomeAnnotator.cs#L200 | 0/0 | – | – | Build-Ready |
+| find_orfs | Annotation | GenomeAnnotator.FindOrfs | Annotation/GenomeAnnotator.cs#L180 | 0/0 | – | – | Build-Ready |
+| longest_orfs_per_frame | Annotation | GenomeAnnotator.FindLongestOrfsPerFrame | Annotation/GenomeAnnotator.cs#L255 | 0/0 | – | – | Build-Ready |
 | find_ribosome_binding_sites | Annotation | GenomeAnnotator.FindRibosomeBindingSites | Annotation/GenomeAnnotator.cs#L260 | 0/0 | – | – | Build-Ready |
 | predict_genes | Annotation | GenomeAnnotator.PredictGenes | Annotation/GenomeAnnotator.cs#L465 | 0/0 | – | – | Build-Ready |
 | parse_gff3 | Annotation | GenomeAnnotator.ParseGff3 | Annotation/GenomeAnnotator.cs#L641 | 0/0 | – | – | Build-Ready |

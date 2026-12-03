@@ -77,7 +77,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_methylation_sites` | Find candidate cytosine methylation sites and classify context (CpG/CHG/CHH). |
 | `find_microhomology` | Find the longest shared microhomology between the 3' end of a left flank and the 5' end of a right flank (up to maxLength nt). |
 | `find_mirna_target_sites` | Find miRNA target sites in an mRNA (8mer / 7mer-m8 / 7mer-A1 / 6mer / offset-6mer per Bartel 2009 and TargetScan). |
-| `find_orfs` | Find all open reading frames (ORFs) in a DNA sequence across forward and reverse strands (delegates to `Translator`; stop-to-stop or start-to-stop). |
+| `find_orfs` | Find all open reading frames (ORFs) in a DNA sequence across forward and reverse strands (delegates to `Translator`; stop-to-stop or start-to-stop; optional `translationTable` / `startCodons`). |
 | `find_pre_mirna_hairpins` | Identify pre-miRNA hairpin candidates with stem/loop layout and Turner 2004 nearest-neighbor free energy. |
 | `find_promoter_motifs` | Find paired σ70 -35 (TTGACA) / -10 (TATAAT) boxes, <= 2 mismatches each, 15-21 bp spacer (Harley & Reynolds 1987); score = 1 - mismatches/6. |
 | `find_repetitive_elements` | Find exact tandem repeats (maximal runs, primitive ACGT unit 1-60 bp) and maximal exact inverted repeats (EMBOSS palindrome model, arm >= 1) via RepeatFinder. |
@@ -99,7 +99,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `is_within_coding_region` | Whether a position lies in an open reading frame opened by an upstream AUG with no in-frame stop before it. |
 | `is_wobble_pair` | Test whether two bases form a G-U wobble pair. |
 | `log2_transform` | Apply log2(x + pseudocount) to each value (used to stabilize variance of count-like expression data). |
-| `longest_orfs_per_frame` | Return the longest ORF in each of the (up to) six reading frames. |
+| `longest_orfs_per_frame` | Return the longest ORF in each of the (up to) six reading frames (optional `translationTable` / `startCodons`). |
 | `maxent_score` | MaxEntScan (Yeo & Burge 2004) splice-site score in bits: Donor = score5 on the 9-nt window, Acceptor = score3 on the 23-nt window. |
 | `merge_overlapping_svs` | Merge structural variants of the same type whose reciprocal overlap fraction exceeds a threshold. |
 | `methylation_from_bisulfite` | Compute per-CpG methylation levels from bisulfite sequencing reads aligned to a reference. |

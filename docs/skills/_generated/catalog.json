@@ -28,6 +28,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L574"
   },
   {
+    "tool": "build_scaffold_links",
+    "server": "Alignment",
+    "methodId": "SequenceAssembler.BuildScaffoldLinks",
+    "docPath": "docs/mcp/tools/alignment/build_scaffold_links.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs"
+  },
+  {
     "tool": "bundle_mate_edges",
     "server": "Alignment",
     "methodId": "SequenceAssembler.BundleMateEdges",
@@ -1600,7 +1607,7 @@
     "server": "Annotation",
     "methodId": "GenomeAnnotator.FindOrfs",
     "docPath": "docs/mcp/tools/annotation/find_orfs.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L122"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L180"
   },
   {
     "tool": "find_pre_mirna_hairpins",
@@ -1768,7 +1775,7 @@
     "server": "Annotation",
     "methodId": "GenomeAnnotator.FindLongestOrfsPerFrame",
     "docPath": "docs/mcp/tools/annotation/longest_orfs_per_frame.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L173"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L255"
   },
   {
     "tool": "maxent_score",

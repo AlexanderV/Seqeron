@@ -14,18 +14,20 @@ public class AnnotationTools
 
     /// <summary>Find all open reading frames in a DNA sequence.</summary>
     [McpServerTool(Name = "find_orfs", Title = "Annotation — Find ORFs", ReadOnly = true)]
-    [Description("Find all open reading frames (ORFs) in a DNA sequence across forward and reverse strands.")]
+    [Description("Find all open reading frames (ORFs) in a DNA sequence across forward and reverse strands. Default: standard code, start set ATG/GTG/TTG (Prodigal), nested starts reported, initiator translated as Met. translationTable (optional NCBI id, any table of GeneticCode): stop codons and translation of that table; unless startCodons is given the start set becomes the table's own initiation codons (Biopython translate(table=N, cds=True) / EMBOSS getorf -table N -find 1). startCodons (optional array of unambiguous codons, U read as T) overrides the start set; ignored when requireStartCodon is false.")]
     public static FindOrfsResult FindOrfs(
         [Description("DNA sequence to search")] string dnaSequence,
         [Description("Minimum ORF length in amino acids")] int minLength = 100,
         [Description("Whether to also search the reverse complement")] bool searchBothStrands = true,
-        [Description("Whether to require a start codon (ATG/GTG/TTG)")] bool requireStartCodon = true)
+        [Description("Whether to require a start codon (ATG/GTG/TTG)")] bool requireStartCodon = true,
+        [Description("NCBI translation table id (omit = standard code with ATG/GTG/TTG starts)")] int? translationTable = null,
+        [Description("Initiation codons overriding the start set (e.g. [\"ATG\"])")] string[]? startCodons = null)
     {
         if (string.IsNullOrEmpty(dnaSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(dnaSequence));
 
         var orfs = GenomeAnnotator
-            .FindOrfs(dnaSequence, minLength, searchBothStrands, requireStartCodon)
+            .FindOrfs(dnaSequence, minLength, searchBothStrands, requireStartCodon, ResolveCode(translationTable), startCodons)
             .Select(ToDto)
             .ToList();
         return new FindOrfsResult(orfs);
@@ -33,21 +35,28 @@ public class AnnotationTools
 
     /// <summary>Return the longest ORF in each reading frame.</summary>
     [McpServerTool(Name = "longest_orfs_per_frame", Title = "Annotation — Longest ORFs Per Frame", ReadOnly = true)]
-    [Description("Return the longest ORF in each of the (up to) six reading frames.")]
+    [Description("Return the longest ORF in each of the (up to) six reading frames. translationTable / startCodons as in find_orfs (omit = standard code, ATG/GTG/TTG starts).")]
     public static LongestOrfsPerFrameResult LongestOrfsPerFrame(
         [Description("DNA sequence to search")] string dnaSequence,
-        [Description("Whether to also search the reverse complement (frames -1..-3)")] bool searchBothStrands = true)
+        [Description("Whether to also search the reverse complement (frames -1..-3)")] bool searchBothStrands = true,
+        [Description("NCBI translation table id (omit = standard code with ATG/GTG/TTG starts)")] int? translationTable = null,
+        [Description("Initiation codons overriding the start set (e.g. [\"ATG\"])")] string[]? startCodons = null)
     {
         if (string.IsNullOrEmpty(dnaSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(dnaSequence));
 
-        var dict = GenomeAnnotator.FindLongestOrfsPerFrame(dnaSequence, searchBothStrands);
+        var dict = GenomeAnnotator.FindLongestOrfsPerFrame(dnaSequence, searchBothStrands, ResolveCode(translationTable), startCodons);
         var frames = dict
             .OrderBy(kv => kv.Key < 0 ? 100 - kv.Key : kv.Key)
             .Select(kv => new LongestOrfFrame(kv.Key, kv.Value.HasValue ? ToDto(kv.Value.Value) : null))
             .ToList();
         return new LongestOrfsPerFrameResult(frames);
     }
+
+    private static global::Seqeron.Genomics.Core.GeneticCode? ResolveCode(int? translationTable) =>
+        translationTable is int id
+            ? global::Seqeron.Genomics.Core.GeneticCode.GetByTableNumberOrThrow(id, nameof(translationTable))
+            : null;
 
     /// <summary>Locate Shine–Dalgarno motifs upstream of ORFs.</summary>
     [McpServerTool(Name = "find_ribosome_binding_sites", Title = "Annotation — Find Ribosome Binding Sites", ReadOnly = true)]

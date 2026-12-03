@@ -66,4 +66,14 @@ public class LongestOrfsPerFrameTests
         Assert.That(frame1, Is.Not.Null);
         Assert.That(frame1!.ProteinSequence.TrimEnd('*'), Has.Length.EqualTo(51));
     }
+
+    [Test]
+    public void LongestOrfsPerFrame_TranslationTableAndStartCodons_Applied()
+    {
+        var t4 = AnnotationTools.LongestOrfsPerFrame("ATGTGAAAATAA", searchBothStrands: false, translationTable: 4);
+        Assert.That(t4.Frames[0].Orf!.ProteinSequence, Is.EqualTo("MWK*"));
+        var atgOnly = AnnotationTools.LongestOrfsPerFrame("GTGAAATAA", false, null, new[] { "ATG" });
+        Assert.That(atgOnly.Frames[0].Orf, Is.Null);
+        Assert.Throws<ArgumentException>(() => AnnotationTools.LongestOrfsPerFrame("ATGAAATAA", false, 99));
+    }
 }

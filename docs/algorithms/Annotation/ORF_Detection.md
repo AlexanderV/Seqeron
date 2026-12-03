@@ -123,17 +123,16 @@ Repository-specific behavior confirmed by source and tests:
 - Start-to-stop ORF detection within fixed reading frames.
 - Six-frame search when both strands are requested.
 - Recognition of the standard stop codons `TAA`, `TAG`, and `TGA`.
-- Recognition of the common prokaryotic start codons `ATG`, `GTG`, and `TTG` in the canonical annotation API.
+- Recognition of the common prokaryotic start codons `ATG`, `GTG`, and `TTG` in the canonical annotation API (default, no genetic code given).
+- Configurable genetic code and start set (R4-1): `GenomeAnnotator.FindOrfs(sequence, minLength, searchBothStrands, requireStartCodon, GeneticCode? geneticCode, IEnumerable<string>? startCodons = null)` and `FindLongestOrfsPerFrame(sequence, searchBothStrands, geneticCode, startCodons)` (MCP `translationTable` / `startCodons`). A given code supplies the stop codons and amino-acid table of any NCBI table; the start set is `startCodons` if given, else the code's own initiation codons (NCBI `sncbieaa` 'M' positions — Biopython `translate(table=N, cds=True)` and EMBOSS getorf `-table N -find 1` semantics), else (no code) ATG/GTG/TTG. Note: passing `GeneticCode.Standard` explicitly therefore uses table 1's starts (TTG/CTG/ATG), not ATG/GTG/TTG. Nested starts, Met-translated initiators and `U` = `T` are unchanged.
 
 **Intentionally simplified:**
 
-- The canonical annotation API hard-codes the standard genetic code; **consequence:** callers cannot change codon-translation behavior through `GenomeAnnotator.FindOrfs(...)`.
 - ORF detection is based only on start/stop structure and minimum length; **consequence:** coding potential, codon bias, and organism-specific evidence do not influence which ORFs are returned.
 - Alternate APIs in `GenomicAnalyzer` and `Translator` are not normalized to the same contract; **consequence:** wrapper results may differ from the canonical annotation surface for the same sequence and threshold values.
 
 **Not implemented:**
 
-- Configurable genetic-code selection in the canonical annotation API; **users should rely on:** [Translator.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Core/Translator.cs).
 - Organism-specific start-codon sets or trained coding-potential models; **users should rely on:** no current alternative in this repository.
 
 ### 5.4 Deviations and Assumptions

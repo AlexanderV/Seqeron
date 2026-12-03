@@ -5,15 +5,17 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAnnotator.FindOrfs",
-  "docRef": "Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L122",
-  "description": "Find all open reading frames (ORFs) in a DNA sequence across forward and reverse strands.",
+  "docRef": "Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L180",
+  "description": "Find all open reading frames (ORFs) in a DNA sequence across forward and reverse strands. Default: standard code, start set ATG/GTG/TTG (Prodigal), nested starts reported, initiator translated as Met. translationTable (optional NCBI id, any table of GeneticCode): stop codons and translation of that table; unless startCodons is given the start set becomes the table's own initiation codons (Biopython translate(table=N, cds=True) / EMBOSS getorf -table N -find 1). startCodons (optional array of unambiguous codons, U read as T) overrides the start set; ignored when requireStartCodon is false.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "dnaSequence": { "type": "string", "description": "DNA sequence to search", "minLength": 1 },
       "minLength": { "type": "integer", "description": "Minimum ORF length in amino acids", "default": 100 },
       "searchBothStrands": { "type": "boolean", "description": "Whether to also search the reverse complement", "default": true },
-      "requireStartCodon": { "type": "boolean", "description": "Whether to require a start codon (ATG/GTG/TTG)", "default": true }
+      "requireStartCodon": { "type": "boolean", "description": "Whether to require a start codon (ATG/GTG/TTG)", "default": true },
+      "translationTable": { "type": "integer", "description": "NCBI translation table id (omit = standard code with ATG/GTG/TTG starts)" },
+      "startCodons": { "type": "array", "items": { "type": "string" }, "description": "Initiation codons overriding the start set (e.g. [\"ATG\"])" }
     },
     "required": ["dnaSequence"]
   },
