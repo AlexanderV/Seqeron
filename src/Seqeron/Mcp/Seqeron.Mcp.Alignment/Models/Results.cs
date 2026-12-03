@@ -123,6 +123,15 @@ public record MergedContigResult(string Merged);
 /// <summary>Scaffold strings result.</summary>
 public record ScaffoldsResult(string[] Scaffolds);
 
+/// <summary>Gap-size estimate (GapEst maximum likelihood, Sahlin et al. 2012) with the naive truncation-ignoring estimate.</summary>
+public record GapEstimateResult(double Gap, double NaiveGap, int Observations, bool UsedMaximumLikelihood);
+
+/// <summary>Mate-edge: estimated distance, its standard deviation and the supporting mate-pair weight.</summary>
+public record MateEdgeDto(double Length, double StdDev, int Weight = 1);
+
+/// <summary>Bundled mate-edges (Huson et al. 2002 §2.2), in the order the bundles are formed.</summary>
+public record MateEdgeBundlesResult(MateEdgeDto[] Bundles);
+
 /// <summary>Per-base coverage depth array.</summary>
 public record CoverageResult(int[] Coverage);
 

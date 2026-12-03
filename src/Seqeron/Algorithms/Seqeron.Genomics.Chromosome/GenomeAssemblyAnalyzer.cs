@@ -108,6 +108,39 @@ public static class GenomeAssemblyAnalyzer
         /// <summary><c>merge_unit_step</c> (default 1, 1..255): distance between the units averaged in the merge pass.</summary>
         public int MergeUnitStep { get; init; } = 1;
 
+        /// <summary>
+        /// Discontiguous (spaced) unit mask, one character per genome position of the unit span: <c>1</c> = the base
+        /// is part of the unit, <c>0</c> = the base is skipped (e.g. <c>"1101"</c>: span 4, unit size 3 = bases 0, 1, 3).
+        /// Null (default) = contiguous units of <c>kmerSize</c> bases. When given, the unit size is the number of
+        /// <c>1</c>s, the span (the window's unit length) is the mask length and the <c>kmerSize</c> argument is ignored.
+        /// This is <c>CSeqMaskerWindowPattern</c> of the NCBI toolkit, whose <c>pattern</c> is the same mask with the
+        /// bits inverted (bit i set = position i skipped, see <see cref="FromNcbiPattern"/>). A mask without a
+        /// <c>0</c> is the contiguous unit of that length.
+        /// </summary>
+        public string? Pattern { get; init; }
+
+        /// <summary>
+        /// The <see cref="Pattern"/> string of a toolkit <c>pattern</c> bit set (<c>CSeqMasker</c> constructor
+        /// <c>arg_pattern</c>; bit i set = position i of the span is skipped) and <c>CSeqMaskerIstat::UnitSize()</c>
+        /// (<paramref name="unitSize"/> = number of positions kept); the span is
+        /// <c>unitSize + BitCount(pattern)</c> (<c>CSeqMasker::DoMask</c>).
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="unitSize"/> &lt; 1.</exception>
+        /// <exception cref="ArgumentException">A set bit lies beyond the span (the toolkit would ignore it and build
+        /// units of a different size).</exception>
+        public static string FromNcbiPattern(uint pattern, int unitSize)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(unitSize, 1);
+            int span = unitSize + System.Numerics.BitOperations.PopCount(pattern);
+            if (span < 32 && (pattern >> span) != 0)
+                throw new ArgumentException("The pattern has bits beyond unitSize + BitCount(pattern).", nameof(pattern));
+            return string.Create(span, pattern, static (dest, bits) =>
+            {
+                for (int i = 0; i < dest.Length; i++)
+                    dest[i] = i < 32 && ((bits >> i) & 1u) != 0 ? '0' : '1';
+            });
+        }
+
         /// <summary>windowmasker defaults: T_low 90 %, T_extend 99 %, T_threshold 99.5 %, T_high 99.8 %.</summary>
         public static WindowMaskerOptions NcbiDefaults { get; } = new()
         {
@@ -1388,12 +1421,22 @@ public static class GenomeAssemblyAnalyzer
     /// 50 and <c>merge_unit_step</c> 1 (<c>win_mask_config.cpp</c> defaults; the toolkit's command line does not expose
     /// them). The ambiguity unit (a unit with a non-ACGT base) scores like the rarest unit of the count table
     /// (<c>CSeqMaskerIstatAscii</c> sets <c>ambig_unit</c> to the smallest count).</para>
-    /// <para>Deviations from WindowMasker, declared: discontiguous units are not implemented; the genome-wide counts
-    /// are those of the input itself (WindowMasker builds them in a separate <c>-mk_counts</c> run, normally on a whole
-    /// genome).</para>
+    /// <para><b>Discontiguous units</b> (<see cref="WindowMaskerOptions.Pattern"/>): <c>CSeqMaskerWindowPattern</c> —
+    /// a unit is built from the span positions the mask keeps (a skipped position may hold any symbol, a non-ACGT base at a
+    /// kept position invalidates the unit), a window of W bases holds W − span + 1 units and the scoring, masking and merge
+    /// pass use the span as the unit length (<c>CSeqMasker::DoMask</c>: <c>unit_size = UnitSize() + BitCount(pattern)</c>).
+    /// <c>kmerSize</c> is ignored. The toolkit has no count generator for patterns (<c>win_mask_gen_counts.cpp</c> counts
+    /// contiguous units; <c>win_mask_config.cpp</c> fixes <c>discontig = false</c>): a unit is counted here over the windows
+    /// of the sequence and, with <paramref name="bothStrands"/>, of its reverse complement (for a mask without a skipped
+    /// position this is exactly the canonical count), and the percentile distribution has one entry per distinct observed
+    /// unit. With the merge pass and <c>MergeUnitStep</c> &gt; 1 the toolkit's <c>CSeqMaskerWindowPatternAmbig</c> cannot
+    /// advance past a window cut by the end of the data and its loop never terminates; that case throws
+    /// <see cref="InvalidOperationException"/>.</para>
+    /// <para>Deviation from WindowMasker, declared: the genome-wide counts are those of the input itself (WindowMasker
+    /// builds them in a separate <c>-mk_counts</c> run, normally on a whole genome).</para>
     /// </remarks>
     /// <param name="sequences">Named sequences (case-insensitive); counting is pooled over all of them.</param>
-    /// <param name="kmerSize">Unit size k (≥ 1; default 15).</param>
+    /// <param name="kmerSize">Unit size k (≥ 1; default 15); ignored with <see cref="WindowMaskerOptions.Pattern"/>.</param>
     /// <param name="minCopies">T_threshold: window score that triggers masking (≥ 1; default 3). Ignored when
     /// <see cref="WindowMaskerOptions.ThresholdPercentile"/> is given.</param>
     /// <param name="windowSize">Window length in bases (≥ k; default 100).</param>
@@ -1402,7 +1445,9 @@ public static class GenomeAssemblyAnalyzer
     /// <see cref="WindowMaskerOptions.ExtendPercentile"/> is given.</param>
     /// <param name="options">Optional percentile thresholds and T_low / T_high cut-offs; null = counts as given.</param>
     /// <exception cref="ArgumentNullException"><paramref name="sequences"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">A size, threshold or percentile is out of range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A size, threshold or percentile is out of range (with a pattern: the
+    /// window is shorter than the pattern).</exception>
+    /// <exception cref="InvalidOperationException">Discontiguous merge pass whose window cannot advance (see remarks).</exception>
     /// <exception cref="ArgumentException">Contradictory options (a count and a percentile for the same threshold,
     /// percentiles not ordered low ≤ extend ≤ threshold ≤ high, derived T_extend &gt; T_threshold).</exception>
     public static IEnumerable<(string SequenceId, int Start, int End, int Copies)> FindRepetitiveRegions(
@@ -1415,24 +1460,27 @@ public static class GenomeAssemblyAnalyzer
         WindowMaskerOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(sequences);
-        ArgumentOutOfRangeException.ThrowIfLessThan(kmerSize, 1);
+        var shape = ParsePattern(options?.Pattern);
+        if (shape is null)
+            ArgumentOutOfRangeException.ThrowIfLessThan(kmerSize, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(minCopies, 1);
-        ArgumentOutOfRangeException.ThrowIfLessThan(windowSize, kmerSize);
+        int span = shape?.Span ?? kmerSize;
+        ArgumentOutOfRangeException.ThrowIfLessThan(windowSize, span);
         int textend = extendCopies ?? minCopies;
         ArgumentOutOfRangeException.ThrowIfLessThan(textend, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(textend, minCopies);
         ValidateWindowMaskerOptions(options);
 
         var seqs = sequences.Select(s => (s.Id, Sequence: SequenceCase.ToUpperAscii(s.Sequence ?? string.Empty))).ToList();
-        var forward = CountUnits(seqs, kmerSize);
-        var scoring = ResolveScoring(options, forward, kmerSize, bothStrands, minCopies, extendCopies);
-        if (options is { MergePass: true } && forward.Count > 0)
+        var model = BuildUnitModel(seqs, shape, kmerSize, bothStrands);
+        var scoring = ResolveScoring(options, model, minCopies, extendCopies);
+        if (options is { MergePass: true } && model.HasUnits)
         {
             // CSeqMaskerIstatAscii: the ambiguity unit is the unit with the smallest count of the database.
-            scoring = scoring with { Merge = options, AmbiguousUnitScore = scoring.Score(MinUnitCount(forward, kmerSize, bothStrands)) };
+            scoring = scoring with { Merge = options, AmbiguousUnitScore = scoring.Score(model.MinCount()) };
         }
 
-        return FindRepetitiveRegionsCore(seqs, kmerSize, windowSize, bothStrands, forward, scoring);
+        return FindRepetitiveRegionsCore(seqs, windowSize, model, scoring);
     }
 
     /// <summary>
@@ -1445,19 +1493,25 @@ public static class GenomeAssemblyAnalyzer
     /// <exception cref="ArgumentOutOfRangeException">k &lt; 1 or a percentile outside (0, 100].</exception>
     /// <exception cref="ArgumentException">The percentiles are not ordered low ≤ extend ≤ threshold ≤ high.</exception>
     /// <exception cref="InvalidOperationException">The input has no countable (all-ACGT) k-mer.</exception>
+    /// <remarks>With a discontiguous <c>pattern</c> (<see cref="WindowMaskerOptions.Pattern"/>; <c>kmerSize</c> is then
+    /// ignored) the units are the pattern units counted over both strands and each distinct observed unit is one
+    /// entry of the distribution.</remarks>
     public static WindowMaskerThresholds ComputeWindowMaskerThresholds(
         IEnumerable<(string Id, string Sequence)> sequences,
         int kmerSize = 15,
         double lowPercentile = 90.0,
         double extendPercentile = 99.0,
         double thresholdPercentile = 99.5,
-        double highPercentile = 99.8)
+        double highPercentile = 99.8,
+        string? pattern = null)
     {
         ArgumentNullException.ThrowIfNull(sequences);
-        ArgumentOutOfRangeException.ThrowIfLessThan(kmerSize, 1);
+        var shape = ParsePattern(pattern);
+        if (shape is null)
+            ArgumentOutOfRangeException.ThrowIfLessThan(kmerSize, 1);
         ValidatePercentiles(lowPercentile, extendPercentile, thresholdPercentile, highPercentile);
         var seqs = sequences.Select(s => (s.Id, Sequence: SequenceCase.ToUpperAscii(s.Sequence ?? string.Empty))).ToList();
-        var histogram = CountHistogram(CountUnits(seqs, kmerSize), kmerSize, bothStrands: true);
+        var histogram = BuildUnitModel(seqs, shape, kmerSize, bothStrands: true).Histogram();
         return ComputeWindowMaskerThresholds(histogram, lowPercentile, extendPercentile, thresholdPercentile, highPercentile);
     }
 
@@ -1551,6 +1605,7 @@ public static class GenomeAssemblyAnalyzer
         if (o.UseMinCount is { } um) ArgumentOutOfRangeException.ThrowIfLessThan(um, 0);
         if (o.UseMaxCount is { } ux) ArgumentOutOfRangeException.ThrowIfLessThan(ux, 0);
 
+        ParsePattern(o.Pattern);
         ArgumentOutOfRangeException.ThrowIfLessThan(o.MergeCutoffScore, 0);
         ArgumentOutOfRangeException.ThrowIfLessThan(o.AbsMergeCutoffDistance, 0);
         ArgumentOutOfRangeException.ThrowIfLessThan(o.MeanMergeCutoffDistance, 0);
@@ -1583,7 +1638,7 @@ public static class GenomeAssemblyAnalyzer
     }
 
     private static MaskScoring ResolveScoring(
-        WindowMaskerOptions? o, Dictionary<string, int> forward, int k, bool bothStrands, int minCopies, int? extendCopies)
+        WindowMaskerOptions? o, UnitModel model, int minCopies, int? extendCopies)
     {
         int threshold = minCopies;
         int extend = extendCopies ?? minCopies;
@@ -1594,11 +1649,11 @@ public static class GenomeAssemblyAnalyzer
             || o.ThresholdPercentile is not null || o.HighPercentile is not null;
         WindowMaskerThresholds derived = default;
         // No countable k-mer anywhere: no window can be scored, so there is nothing to derive.
-        if (needsDistribution && forward.Count == 0)
+        if (needsDistribution && !model.HasUnits)
             return new MaskScoring(threshold, extend, false, 0, 0, 0, 0);
         if (needsDistribution)
         {
-            var histogram = CountHistogram(forward, k, bothStrands);
+            var histogram = model.Histogram();
             // Percentiles that were not requested take the windowmasker defaults (their derived value is unused).
             derived = ComputeWindowMaskerThresholds(histogram,
                 o.LowPercentile ?? 1e-9, o.ExtendPercentile ?? o.LowPercentile ?? 1e-9,
@@ -1680,9 +1735,9 @@ public static class GenomeAssemblyAnalyzer
     }
 
     private static IEnumerable<(string SequenceId, int Start, int End, int Copies)> FindRepetitiveRegionsCore(
-        List<(string Id, string Sequence)> sequences,
-        int k, int windowSize, bool bothStrands, Dictionary<string, int> forward, MaskScoring scoring)
+        List<(string Id, string Sequence)> sequences, int windowSize, UnitModel model, MaskScoring scoring)
     {
+        int k = model.Span; // unit span (CSeqMasker::DoMask unit_size = UnitSize() + BitCount(pattern))
         int cutoff = scoring.Threshold, textend = scoring.Extend;
         int numUnits = windowSize - k + 1;
         foreach (var (id, seq) in sequences)
@@ -1691,7 +1746,7 @@ public static class GenomeAssemblyAnalyzer
             if (n < windowSize) continue;
 
             // unit[j] = score of the k-mer starting at j (-1 when it contains a non-ACGT symbol).
-            int[] unit = UnitCounts(seq, k, forward, bothStrands);
+            int[] unit = model.Scores(seq);
             if (scoring.ClampUnits)
             {
                 for (int j = 0; j < unit.Length; j++)
@@ -1765,7 +1820,7 @@ public static class GenomeAssemblyAnalyzer
                 mask.Add((start, end));
 
             if (scoring.Merge is not null && mask.Count >= 2)
-                mask = MergeMaskedIntervals(mask, unit, k, windowSize, scoring);
+                mask = MergeMaskedIntervals(mask, unit, k, windowSize, scoring, model.Patterned);
 
             foreach (var (a, b) in mask)
                 yield return (id, a, b, MaxUnit(unit, a, b, k));
@@ -1794,6 +1849,179 @@ public static class GenomeAssemblyAnalyzer
         return min;
     }
 
+    /// <summary>
+    /// <c>mitem</c> average of a discontiguous-unit masker: <c>CSeqMaskerWindowPatternAmbig::FillWindow</c> (units at
+    /// every <c>step</c>, an invalid unit is the ambiguity unit, the window's <c>end</c>/<c>start</c> are unsigned
+    /// 32-bit as in the toolkit) averaged by <c>CSeqMaskerScoreMeanGlob</c> until the window end reaches
+    /// <paramref name="end"/>; <paramref name="span"/> = unit_size of the window (UnitSize + BitCount(pattern)).
+    /// </summary>
+    private static double PatternItemAvg(int start, int end, int dataLength, int span, int windowSize, int step, Func<int, int> unitScore)
+    {
+        int numUnits = (windowSize - span) / step + 1;
+        var units = new int[numUnits];
+        uint wend = 0, wstart = 0;
+
+        void Fill(uint winstart)
+        {
+            int it = 0;
+            uint e = unchecked(winstart + (uint)span - 1);
+            for (; it < numUnits && e < (uint)dataLength; it++)
+            {
+                units[it] = unitScore((int)winstart);
+                e = unchecked(e + (uint)step);
+                winstart = unchecked(winstart + (uint)step);
+            }
+
+            e = unchecked(e - (uint)step);
+            e = unchecked(e + (uint)((windowSize - span) % step));
+            wend = e;
+            wstart = unchecked(e - (uint)windowSize + 1);
+            // A window cut by the end of the data with unit_step > 1 cannot move on (start + step maps back into the
+            // same fill): the toolkit's `while( window->End() < end )` loop would never terminate.
+            if (it < numUnits && wend < (uint)end)
+                throw new InvalidOperationException(
+                    "The WindowMasker merge pass with a discontiguous unit pattern and MergeUnitStep > 1 cannot reach the end of "
+                    + "an interval near the end of the sequence (CSeqMaskerWindowPatternAmbig does not advance; the toolkit loops forever). "
+                    + "Use MergeUnitStep = 1.");
+        }
+
+        Fill((uint)start);
+        long total = 0;
+        foreach (int v in units) total += v;
+        double avg = (double)total / numUnits;
+        int num = numUnits;
+        while (wend < (uint)end)
+        {
+            Fill(unchecked(wstart + (uint)step));
+            num++;
+            avg += (units[numUnits - 1] - avg) / num;
+        }
+
+        return Math.Truncate(avg); // (*score)() returns Uint4
+    }
+
+    /// <summary>A parsed <see cref="WindowMaskerOptions.Pattern"/>: span and the offsets of the bases that form a unit.</summary>
+    private sealed record UnitShape(int Span, int[] Kept);
+
+    /// <summary>
+    /// The unit model of one run: unit span, per-sequence unit scores (count of the unit starting at each position,
+    /// −1 for a unit with a non-ACGT base at a kept position), the distribution of unit counts and the smallest count.
+    /// </summary>
+    private sealed record UnitModel(
+        int Span, bool Patterned, bool HasUnits,
+        Func<string, int[]> Scores, Func<Dictionary<int, long>> Histogram, Func<int> MinCount);
+
+    private static UnitShape? ParsePattern(string? pattern)
+    {
+        if (pattern is null) return null;
+        if (pattern.Length == 0)
+            throw new ArgumentException("Pattern must not be empty.", nameof(pattern));
+        var kept = new List<int>();
+        for (int i = 0; i < pattern.Length; i++)
+        {
+            if (pattern[i] == '1') kept.Add(i);
+            else if (pattern[i] != '0')
+                throw new ArgumentException($"Pattern may contain only '1' (used) and '0' (skipped), found '{pattern[i]}'.", nameof(pattern));
+        }
+
+        if (kept.Count == 0)
+            throw new ArgumentException("Pattern must contain at least one '1'.", nameof(pattern));
+        return new UnitShape(pattern.Length, kept.ToArray());
+    }
+
+    private static UnitModel BuildUnitModel(List<(string Id, string Sequence)> seqs, UnitShape? shape, int kmerSize, bool bothStrands)
+    {
+        if (shape is null || shape.Kept.Length == shape.Span)
+        {
+            int k = shape?.Span ?? kmerSize;
+            var forward = CountUnits(seqs, k);
+            return new UnitModel(k, false, forward.Count > 0,
+                seq => UnitCounts(seq, k, forward, bothStrands),
+                () => CountHistogram(forward, k, bothStrands),
+                () => MinUnitCount(forward, k, bothStrands));
+        }
+
+        // Discontiguous units: strand-pooled counts of the unit (own counting rule, see FindRepetitiveRegions remarks).
+        var pooled = CountPatternUnits(seqs, shape, bothStrands);
+        return new UnitModel(shape.Span, true, pooled.Count > 0,
+            seq => PatternUnitScores(seq, shape, pooled),
+            () =>
+            {
+                var histogram = new Dictionary<int, long>();
+                foreach (int count in pooled.Values)
+                    histogram[count] = histogram.GetValueOrDefault(count) + 1;
+                return histogram;
+            },
+            () => pooled.Values.Min());
+    }
+
+    /// <summary>
+    /// Writes the discontiguous unit starting at <paramref name="start"/> into <paramref name="unit"/>;
+    /// false if a kept position is not A/C/G/T (<c>CSeqMaskerWindowPattern::MakeUnit</c>).
+    /// </summary>
+    private static bool TryMakePatternUnit(ReadOnlySpan<char> seq, int start, int[] kept, Span<char> unit)
+    {
+        for (int i = 0; i < kept.Length; i++)
+        {
+            char c = seq[start + kept[i]];
+            if (c is not ('A' or 'C' or 'G' or 'T')) return false;
+            unit[i] = c;
+        }
+
+        return true;
+    }
+
+    private static Dictionary<string, int> CountPatternUnits(List<(string Id, string Sequence)> seqs, UnitShape shape, bool bothStrands)
+    {
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        var lookup = counts.GetAlternateLookup<ReadOnlySpan<char>>();
+        char[] unit = new char[shape.Kept.Length];
+
+        void CountStrand(ReadOnlySpan<char> strand)
+        {
+            for (int j = 0; j + shape.Span <= strand.Length; j++)
+            {
+                if (TryMakePatternUnit(strand, j, shape.Kept, unit))
+                    System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(lookup, (ReadOnlySpan<char>)unit, out _)++;
+            }
+        }
+
+        foreach (var (_, seq) in seqs)
+        {
+            CountStrand(seq);
+            if (bothStrands)
+            {
+                // Reverse-complement strand; a non-ACGT base stays non-ACGT ('N').
+                char[] rc = new char[seq.Length];
+                for (int i = 0; i < seq.Length; i++)
+                {
+                    char c = seq[seq.Length - 1 - i];
+                    rc[i] = c is 'A' or 'C' or 'G' or 'T' ? SequenceExtensions.GetComplementBase(c) : 'N';
+                }
+
+                CountStrand(rc);
+            }
+        }
+
+        return counts;
+    }
+
+    private static int[] PatternUnitScores(string seq, UnitShape shape, Dictionary<string, int> pooled)
+    {
+        var lookup = pooled.GetAlternateLookup<ReadOnlySpan<char>>();
+        var scores = new int[seq.Length - shape.Span + 1];
+        char[] unit = new char[shape.Kept.Length];
+        for (int j = 0; j < scores.Length; j++)
+        {
+            int count = -1;
+            if (TryMakePatternUnit(seq, j, shape.Kept, unit))
+                count = lookup.TryGetValue(unit, out int c) ? c : 0;
+            scores[j] = count;
+        }
+
+        return scores;
+    }
+
     private sealed class MergeItem(int start, int end, double avg)
     {
         public int Start = start;
@@ -1811,7 +2039,7 @@ public static class GenomeAssemblyAnalyzer
     /// intervals with <c>end + abs_merge_cutoff_dist ≥ next start</c> unconditionally.
     /// </summary>
     private static List<(int Start, int End)> MergeMaskedIntervals(
-        List<(int Start, int End)> mask, int[] unit, int k, int windowSize, MaskScoring scoring)
+        List<(int Start, int End)> mask, int[] unit, int k, int windowSize, MaskScoring scoring, bool patterned)
     {
         var o = scoring.Merge!;
         int step = o.MergeUnitStep, cutoff = o.MergeCutoffScore;
@@ -1822,6 +2050,9 @@ public static class GenomeAssemblyAnalyzer
 
         double ItemAvg(int start, int end)
         {
+            if (patterned)
+                return PatternItemAvg(start, end, unit.Length + k - 1, k, windowSize, step, U);
+
             if (step == 1)
             {
                 // Window advances by one base: the running mean over every unit start .. end (a window never leaves the data).

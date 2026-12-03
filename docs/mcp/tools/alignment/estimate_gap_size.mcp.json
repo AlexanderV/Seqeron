@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "estimate_gap_size",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.EstimateGapSize",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs",
+  "description": "Maximum-likelihood gap size between two contigs from the mate pairs that span it (GapEst, Sahlin, Street, Lundeberg & Arvestad 2012, Bioinformatics 28:2215), corrected for the truncation of the observed distances by the contig ends.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "insertMean": {
+        "type": "number",
+        "description": "Library mean outer insert size (> 0)."
+      },
+      "insertStdDev": {
+        "type": "number",
+        "description": "Library insert size standard deviation (> 0)."
+      },
+      "readLength": {
+        "type": "integer",
+        "description": "Read length (>= 1)."
+      },
+      "contig1Length": {
+        "type": "integer",
+        "description": "Length of the first contig (>= readLength)."
+      },
+      "contig2Length": {
+        "type": "integer",
+        "description": "Length of the second contig (>= readLength)."
+      },
+      "observedDistances": {
+        "type": "array",
+        "description": "Observed o = o1 + o2 of each spanning pair: distance from the outer end of each read to the end of its contig that faces the gap (read included). At least one."
+      }
+    },
+    "required": [
+      "insertMean",
+      "insertStdDev",
+      "readLength",
+      "contig1Length",
+      "contig2Length",
+      "observedDistances"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "gap": {
+        "type": "number",
+        "description": "Gap size estimate d (negative = overlap): the ML value, or `naiveGap` when `usedMaximumLikelihood` is false."
+      },
+      "naiveGap": {
+        "type": "number",
+        "description": "insertMean - mean(o): ignores the truncation (biased towards short gaps)."
+      },
+      "observations": {
+        "type": "integer",
+        "description": "Number of spanning pairs."
+      },
+      "usedMaximumLikelihood": {
+        "type": "boolean",
+        "description": "False when a contig is not longer than 2 sigma (BESST rule): the naive gap is returned."
+      }
+    },
+    "required": [
+      "gap",
+      "naiveGap",
+      "observations",
+      "usedMaximumLikelihood"
+    ]
+  },
+  "errors": [
+    {
+      "message": "ArgumentException: observedDistances is null"
+    },
+    {
+      "message": "ArgumentOutOfRangeException: insertMean or insertStdDev not positive, readLength < 1, a contig shorter than readLength, no / non-finite observation"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Example 1",
+      "input": {
+        "insertMean": 200,
+        "insertStdDev": 30,
+        "readLength": 100,
+        "contig1Length": 1917,
+        "contig2Length": 3688,
+        "observedDistances": [
+          279.89,
+          289.89
+        ]
+      },
+      "output": {
+        "gap": -72.789,
+        "naiveGap": -84.89,
+        "observations": 2,
+        "usedMaximumLikelihood": true
+      }
+    }
+  ]
+}

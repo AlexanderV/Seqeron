@@ -441,7 +441,7 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "find_repetitive_regions", Title = "Assembly — Find repetitive regions", ReadOnly = true)]
-    [Description("Identify repetitive regions with the NCBI WindowMasker k-mer-count model: window score = mean count of the window's k-mers (pooled over all sequences, both strands by default; windows with non-ACGT bases are skipped); score >= minCopies triggers masking, score < extendCopies closes a region. Optional WindowMasker percentile thresholds (T_threshold/T_extend/T_low/T_high from the pooled count distribution), T_low/T_high unit-score cut-offs and the interval merge pass.")]
+    [Description("Identify repetitive regions with the NCBI WindowMasker k-mer-count model: window score = mean count of the window's k-mers (pooled over all sequences, both strands by default; windows with non-ACGT bases are skipped); score >= minCopies triggers masking, score < extendCopies closes a region. Optional WindowMasker percentile thresholds (T_threshold/T_extend/T_low/T_high from the pooled count distribution), T_low/T_high unit-score cut-offs, the interval merge pass and discontiguous (spaced) units via a 1/0 pattern.")]
     public static RepetitiveRegionsResult FindRepetitiveRegions(
         [Description("Sequences (id, sequence).")] IReadOnlyList<NamedSequence> sequences,
         [Description("K-mer size (default 15).")] int kmerSize = 15,
@@ -461,7 +461,8 @@ public class ChromosomeTools
         [Description("Merge pass merge_cutoff_score (default 50): neighbours are merged when the masked+gap+masked average unit score reaches it.")] int mergeCutoffScore = 50,
         [Description("Merge pass abs_merge_cutoff_dist (default 8): intervals this close are merged unconditionally.")] int absMergeCutoffDistance = 8,
         [Description("Merge pass mean_merge_cutoff_dist (default 50): intervals farther apart are never merged by score.")] int meanMergeCutoffDistance = 50,
-        [Description("Merge pass merge_unit_step (default 1, 1..255).")] int mergeUnitStep = 1)
+        [Description("Merge pass merge_unit_step (default 1, 1..255).")] int mergeUnitStep = 1,
+        [Description("Discontiguous unit mask, e.g. '1101' (1 = base used, 0 = skipped; NCBI CSeqMaskerWindowPattern with inverted bits): unit size = number of 1s, window unit span = mask length; kmerSize is then ignored (default none = contiguous k-mers). With the merge pass and mergeUnitStep > 1 an interval near the sequence end can make the toolkit's pattern window loop forever: this is reported as an error.")] string? pattern = null)
     {
         if (sequences is null)
             throw new ArgumentException("Sequences cannot be null", nameof(sequences));
@@ -474,7 +475,7 @@ public class ChromosomeTools
 
         bool anyOption = thresholdPercentile is not null || extendPercentile is not null || lowCount is not null
             || lowPercentile is not null || highCount is not null || highPercentile is not null
-            || useMinCount is not null || useMaxCount is not null || mergePass;
+            || useMinCount is not null || useMaxCount is not null || mergePass || pattern is not null;
         SourceGa.WindowMaskerOptions? options = anyOption
             ? new SourceGa.WindowMaskerOptions
             {
@@ -491,6 +492,7 @@ public class ChromosomeTools
                 AbsMergeCutoffDistance = absMergeCutoffDistance,
                 MeanMergeCutoffDistance = meanMergeCutoffDistance,
                 MergeUnitStep = mergeUnitStep,
+                Pattern = pattern,
             }
             : null;
 

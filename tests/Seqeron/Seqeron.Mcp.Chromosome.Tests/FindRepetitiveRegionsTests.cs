@@ -89,4 +89,20 @@ public class FindRepetitiveRegionsTests
         Assert.That(merged.Select(r => (r.Start, r.End, r.Copies)), Is.EqualTo(new[] { (46, 168, 18), (171, 216, 18) }));
         Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeTools.FindRepetitiveRegions(seqs, 8, 4, 8, true, 2, mergePass: true, mergeUnitStep: 0));
     }
+
+    [Test]
+    public void FindRepetitiveRegions_DiscontiguousPattern_IsForwarded()
+    {
+        // Pattern 1101 keeps bases 0, 1, 3 of each 4-base span: ACGT, ACTT and ACAT are all the unit ACT (count 3);
+        // the contiguous 4-mers are all distinct (hand-computed in GenomeAssemblyAnalyzer_WindowMaskerPattern_Tests).
+        var seqs = new List<NamedSequence> { new("s", "ACGTACTTACAT") };
+
+        var spaced = ChromosomeTools.FindRepetitiveRegions(seqs, 15, 3, 4, bothStrands: false, pattern: "1101").Items;
+        Assert.That(spaced.Select(r => (r.SequenceId, r.Start, r.End, r.Copies)), Is.EqualTo(new[] { ("s", 0, 11, 3) }));
+        Assert.That(ChromosomeTools.FindRepetitiveRegions(seqs, 4, 3, 4, bothStrands: false).Items, Is.Empty);
+
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.FindRepetitiveRegions(seqs, 15, 3, 4, pattern: "000"));
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.FindRepetitiveRegions(seqs, 15, 3, 4, pattern: "11a1"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeTools.FindRepetitiveRegions(seqs, 15, 3, 3, pattern: "1101"));
+    }
 }

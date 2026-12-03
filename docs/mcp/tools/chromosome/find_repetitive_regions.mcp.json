@@ -28,7 +28,8 @@
       "mergeCutoffScore": { "type": "integer", "default": 50, "minimum": 0, "description": "merge_cutoff_score." },
       "absMergeCutoffDistance": { "type": "integer", "default": 8, "minimum": 0, "description": "abs_merge_cutoff_dist." },
       "meanMergeCutoffDistance": { "type": "integer", "default": 50, "minimum": 0, "description": "mean_merge_cutoff_dist." },
-      "mergeUnitStep": { "type": "integer", "default": 1, "minimum": 1, "maximum": 255, "description": "merge_unit_step." }
+      "mergeUnitStep": { "type": "integer", "default": 1, "minimum": 1, "maximum": 255, "description": "merge_unit_step." },
+      "pattern": { "type": "string", "pattern": "^[01]*1[01]*$", "description": "Discontiguous unit mask: 1 = base used, 0 = base skipped (e.g. 1101); unit size = number of 1s, unit span = length; kmerSize is ignored. Inverse of the toolkit's pattern bit set." }
     },
     "required": ["sequences"]
   },

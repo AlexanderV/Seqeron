@@ -573,6 +573,37 @@ public class AlignmentTools
         return new ScaffoldsResult(arr);
     }
 
+    [McpServerTool(Name = "estimate_gap_size", Title = "Assembly — Estimate Scaffold Gap Size (GapEst ML)", ReadOnly = true)]
+    [Description("Maximum-likelihood gap size between two contigs from the mate pairs that span it (GapEst, Sahlin, Street, Lundeberg & Arvestad 2012): corrects the naive estimate mean insert - mean(o) for the truncation of the observed distances by the contig ends. Each observation o = distance from the outer end of read 1 to the end of contig 1 facing the gap + the same for read 2 (reads included). Root of mean insert - mean(o) = d + sigma^2 G'(d)/G(d) found by bisection in GapEst's bracket; negative = overlap. When a contig is not longer than 2 sigma (as BESST) the naive gap is returned (usedMaximumLikelihood false). The estimate depends on the observations only through their mean.")]
+    public static GapEstimateResult EstimateGapSize(
+        [Description("Library mean outer insert size (> 0).")] double insertMean,
+        [Description("Library insert size standard deviation (> 0).")] double insertStdDev,
+        [Description("Read length (>= 1).")] int readLength,
+        [Description("Length of the first contig (>= readLength).")] int contig1Length,
+        [Description("Length of the second contig (>= readLength).")] int contig2Length,
+        [Description("Observed distances o = o1 + o2 of the spanning pairs (at least one).")] double[] observedDistances)
+    {
+        if (observedDistances is null)
+            throw new ArgumentException("Observed distances cannot be null", nameof(observedDistances));
+
+        var e = global::Seqeron.Genomics.Alignment.SequenceAssembler.EstimateGapSize(
+            insertMean, insertStdDev, readLength, contig1Length, contig2Length, observedDistances);
+        return new GapEstimateResult(e.Gap, e.NaiveGap, e.Observations, e.UsedMaximumLikelihood);
+    }
+
+    [McpServerTool(Name = "bundle_mate_edges", Title = "Assembly — Bundle Mate-Edges (Huson et al. 2002)", ReadOnly = true)]
+    [Description("Edge bundling of Huson, Reinert & Myers 2002 (section 2.2) for the mate-edges between the same two contig ends: repeatedly take a median-length edge e (lower median for an even count), bundle every remaining edge within 3 sigma(e) of l(e) with it; bundle length = sum(l/sigma^2)/sum(1/sigma^2), sigma = 1/sqrt(sum(1/sigma^2)), weight = sum of weights. Use mateEdgeLength-style per-pair lengths l(e) = m - (l(B) - p1(f)) - p1(g) as input; a bundle's length rounded and its weight are the gapSize and weight of a scaffold_contigs link.")]
+    public static MateEdgeBundlesResult BundleMateEdges(
+        [Description("Mate-edges {length, stdDev (> 0), weight? (>= 1, default 1)}.")] MateEdgeDto[] edges)
+    {
+        if (edges is null)
+            throw new ArgumentException("Edges cannot be null", nameof(edges));
+
+        var bundles = global::Seqeron.Genomics.Alignment.SequenceAssembler.BundleMateEdges(
+            edges.Select(e => new global::Seqeron.Genomics.Alignment.SequenceAssembler.MateEdge(e.Length, e.StdDev, e.Weight)).ToList());
+        return new MateEdgeBundlesResult(bundles.Select(b => new MateEdgeDto(b.Length, b.StdDev, b.Weight)).ToArray());
+    }
+
     [McpServerTool(Name = "calculate_coverage", Title = "Assembly — Per-Base Coverage Depth", ReadOnly = true)]
     [Description("Aligns each read end-to-end without gaps at its minimum-Hamming position on the reference (placed when ≥ minOverlap bases match; one placement per read) and returns per-base coverage depth (samtools depth semantics) as an integer array of length reference.Length. Both strands are searched by default (Bowtie 2/BWA); includeReverseComplement=false restricts to the forward strand. Optional: skip reads whose best score is reached at more than one locus; minMapq = samtools depth -Q on the Bowtie 2 BowtieMapq2 mapping quality (best/second-best ungapped end-to-end scores, --mp 6,2 with base qualities when given, constant Q40 otherwise); qualities + minBaseQuality = samtools depth -q (bases with Phred quality < q are not counted).")]
     public static CoverageResult CalculateCoverage(

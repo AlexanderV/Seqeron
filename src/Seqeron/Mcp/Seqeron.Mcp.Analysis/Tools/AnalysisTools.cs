@@ -3385,7 +3385,7 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "pseudoknot_orders", Title = "RNA — Pseudoknot Orders / Dot-Bracket-Letter", ReadOnly = true)]
-    [Description("Pseudoknot order of every base pair (0 = nested layer; biotite/Smit et al. 2008 iterated maximum nested subset, Antczak et al. 2018 orders) with the dot-bracket-letter string by order (() [] {} <> Aa …) and the ViennaRNA vrna_db_from_ptable rendering. Rejects self-pairs, out-of-range positions and a position used by two pairs.")]
+    [Description("Pseudoknot order of every base pair (0 = nested layer; biotite/Smit et al. 2008 iterated maximum nested subset, Antczak et al. 2018 orders) with the dot-bracket-letter string by order (() [] {} <> Aa …) and the ViennaRNA vrna_db_from_ptable rendering. minimumLayers is the exact minimum number of nested layers (chromatic number of the crossing graph; the order count is only an upper bound) with a layer per pair in minimumLayerAssignment; exponential worst case (NP-complete for k >= 4). Rejects self-pairs, out-of-range positions and a position used by two pairs.")]
     public static PseudoknotOrdersResult PseudoknotOrders(
         [Description("Base pairs (0-based positions, either orientation).")] BasePairItem[] basePairs,
         [Description("Structure length (number of positions); every position must be < length.")] int length)
@@ -3395,7 +3395,9 @@ public class AnalysisTools
         return new PseudoknotOrdersResult(
             orders,
             RnaSecondaryStructure.ToDotBracketByPseudoknotOrder(length, bps),
-            RnaSecondaryStructure.ToDotBracket(length, bps.Select(b => (b.Position1, b.Position2))));
+            RnaSecondaryStructure.ToDotBracket(length, bps.Select(b => (b.Position1, b.Position2))),
+            RnaSecondaryStructure.MinimumPseudoknotLayers(bps),
+            RnaSecondaryStructure.AssignMinimumPseudoknotLayers(bps).ToArray());
     }
 
     [McpServerTool(Name = "parse_dot_bracket", Title = "RNA — Parse Dot-Bracket", ReadOnly = true)]
