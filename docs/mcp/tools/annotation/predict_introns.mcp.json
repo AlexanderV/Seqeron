@@ -13,7 +13,8 @@
       "sequence": { "type": "string", "description": "RNA/DNA sequence to analyze", "minLength": 1 },
       "minIntronLength": { "type": "integer", "description": "Minimum intron length (nt)", "default": 60 },
       "maxIntronLength": { "type": "integer", "description": "Maximum intron length (nt)", "default": 100000 },
-      "minScore": { "type": "number", "description": "Minimum combined score", "default": 0.5 }
+      "minScore": { "type": "number", "description": "Minimum combined score", "default": 0.5 },
+      "u12MinSiteScore": { "type": "number", "description": "Minimum U12 donor and U12 branch-site score (0-1) for a U12 call", "default": 0.75 }
     },
     "required": ["sequence"]
   },

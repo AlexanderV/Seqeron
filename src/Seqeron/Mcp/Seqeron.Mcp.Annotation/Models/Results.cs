@@ -778,6 +778,15 @@ public record FindAcceptorSitesResult(IReadOnlyList<SpliceSiteDto> Sites);
 /// <summary>Result of find_branch_points.</summary>
 public record FindBranchPointsResult(IReadOnlyList<SpliceSiteDto> Sites);
 
+/// <summary>Result of find_acceptor_branch_point.</summary>
+public record FindAcceptorBranchPointResult(
+    bool Found,
+    int BranchPointPosition,
+    int DistanceFromAg,
+    string Motif,
+    double Score,
+    double PolypyrimidineTractFraction);
+
 /// <summary>Result of predict_introns.</summary>
 public record PredictIntronsResult(IReadOnlyList<IntronDto> Introns);
 

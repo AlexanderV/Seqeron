@@ -141,15 +141,16 @@ Repository-specific behavior confirmed by source and tests:
 - `PredictGenes(...)` uses ORF structure only and does not incorporate promoter boxes or RBS scores into the generated gene annotations; **consequence:** the gene list is not ranked or filtered by upstream regulatory evidence.
 - `PredictGenes(...)` by default picks the first (most upstream) start per stop and emits every stop-distinct ORF; **consequence:** with the default start selection start sites are not refined by RBS/coding evidence (64 % of Prodigal's starts on E. coli K-12). Opt in with `StartSelection.ProdigalScore` (98.5 % of stop-shared starts identical to Prodigal) or `ProdigalDynamicProgramming` (100 %, also reconciles overlapping ORFs).
 - `FindRibosomeBindingSites(...)` by default uses a fixed motif library and length-normalized scores; **consequence:** the default scores do not model initiation strength or spacer effects. The published genome-trained model is available as `RbsScoreMode.LogOdds` (Prodigal `train_starts_sd`: 28 motif/spacer bins, ln(freq in genes / freq among candidate starts), clamped ±4; trained self-supervised on the input genome). The RBS Calculator (Salis et al. 2009, thermodynamic mRNA–16S folding) is not implemented.
-- The helper scans only forward-strand ORFs for RBS hits; **consequence:** reverse-strand genes can be predicted without a corresponding RBS record from this method.
+- `FindRibosomeBindingSites(...)` scans forward-strand ORFs only; **consequence:** reverse-strand genes get no RBS record from it. Use `FindRibosomeBindingSitesBothStrands(...)` (MCP `find_ribosome_binding_sites` `strand = both`, B11 F50) for both strands.
 
 **Not implemented:**
 
 - Prodigal metagenomic mode (pre-trained tables are GPL data; not offered). Translation tables 1-25 except 7, 8, 17-20 (`translationTable`, Prodigal `-g`; stops from `GeneticCode`, Prodigal's own ATG/GTG/TTG start subset per table, table 24: Prodigal stops at TGA although NCBI reads Trp; every mode, ORF scans included, uses Prodigal's stop set TAA/TAG/TGA with the table-24 residues, R3-3 / F58) and multi-record input (`PredictGenes(IEnumerable<string> records, ...)` / `TrainRbsModel(IEnumerable<string>)`: training on `r1 + TTAATTAATTAA + r2 + ... + TTAATTAATTAA`, per-record gene calls with record index and record-local coordinates) are supported and identical to `prodigal -g` / a multi-record FASTA (training file bit-identical, gene sets identical; Evidence R2-8). Genomes without Shine-Dalgarno usage (`uses_sd` = 0, e.g. *Bacteroides*) are supported: Prodigal's motif-discovery start trainer (`train_starts_nonsd`) runs automatically after its SD-usage decision (`RbsModel.UsesShineDalgarno` = false, `MotifWeight`, `NoMotifWeight`); on the B. fragilis chromosome (5.15 Mb) the model equals Prodigal's training file and 4284/4284 genes are identical.
 
 - Promoter `-10` / `-35` scoring integrated into gene prediction; **users should rely on:** [Promoter_Detection.md](Promoter_Detection.md) for the repository's separate promoter-motif helper.
-- Codon-bias, organism-specific training, or comparative gene-finding models; **users should rely on:** no current alternative in this repository.
-- Eukaryotic intron-aware gene prediction; **users should rely on:** no current alternative in this repository.
+- Comparative gene-finding models and Prodigal metagenomic mode (GPL pre-trained tables); organism-specific training is available as the self-trained Prodigal model (`RbsModel`, `StartSelection.ProdigalScore` / `ProdigalDynamicProgramming`), including non-Shine-Dalgarno genomes, translation tables 1-25 and multi-record input (B11 F44/F54/F55/F58).
+- RBS Calculator (Salis et al. 2009) thermodynamic initiation model: a different published tool (declined, B11 R3); the Prodigal log-odds RBS model is implemented.
+- Eukaryotic intron-aware gene prediction in `PredictGenes`; **users should rely on:** [Gene_Structure_Prediction.md](../Splicing/Gene_Structure_Prediction.md) (`PredictGeneStructureDp`).
 
 ### 5.4 Deviations and Assumptions
 
@@ -172,7 +173,7 @@ Repository-specific behavior confirmed by source and tests:
 
 ### 6.2 Limitations
 
-The repository implements a simple ORF-based predictor rather than a trained gene-finding pipeline. It does not score promoters, does not model codon bias or organism-specific translation initiation, does not resolve overlapping candidates, and does not support eukaryotic introns or splice-aware gene models. The RBS helper is likewise a motif scanner, not a full translation-initiation model.
+The default `PredictGenes` is a simple ORF-based predictor (longest ORF per stop). The opt-in Prodigal modes (`StartSelection.ProdigalScore` / `ProdigalDynamicProgramming`, Hyatt et al. 2010) add a genome-trained start / coding model, overlap reconciliation, non-SD genomes, translation tables 1-25 and multi-record input, verified against the Prodigal V2.6.3 binary; remaining limits: no metagenomic mode (the pre-trained tables are GPL data), no promoter scoring in gene calls, no thermodynamic RBS model, and no eukaryotic introns (see `PredictGeneStructureDp`).
 
 ## 8. References
 

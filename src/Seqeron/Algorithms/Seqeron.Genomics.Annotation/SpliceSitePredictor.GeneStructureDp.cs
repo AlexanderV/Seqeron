@@ -63,7 +63,9 @@ public static partial class SpliceSitePredictor
     /// 2004) 5' score (<see cref="ScoreDonorMaxEnt"/>, window -3..+6 around a GT or GC) plus 3' score
     /// (<see cref="ScoreAcceptorMaxEnt"/>, window -20..+3 around an AG) - <paramref name="intronPenalty"/>);
     /// both scores are log2 likelihood ratios (bits), the sum is the log-odds of the donor and acceptor
-    /// being true sites, the penalty the prior cost of an intron (unpublished, tunable). Optionally
+    /// being true sites, the penalty the prior cost of an intron (no published value for the DP: the default 12 bits was tuned on 12
+    /// non-evaluation human genes; the sourced MaxEntScan training prior <see cref="MaxEntPriorIntronPenalty"/> = 8.83 bits
+    /// measured worse, see the Evidence file). Optionally
     /// a user-supplied exon coding score is added (e.g. a CPAT hexamer log-likelihood, see
     /// <see cref="CpatModel"/>). The default coding term is the open-reading-frame constraint only.
     /// The optimum is exact (Bellman recursion over (acceptor, partial codon) states with sliding-window
