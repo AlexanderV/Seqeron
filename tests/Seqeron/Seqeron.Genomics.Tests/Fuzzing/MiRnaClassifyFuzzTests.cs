@@ -61,7 +61,8 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///             finite and ≥ 0, StemBasePairs/LoopSize/Length ≥ 0, span widths consistent.
 ///   INV-CL-3  (NO-NaN ON EXTREME GC — the headline hazard): MFEI = AMFE/(G+C)%. A homopolymer
 ///             with no G/C (all-A, all-U) has (G+C)% = 0; a naive MFEI would be 0/0 = NaN or
-///             DivByZero. CalculateMfeIndex guards (length≤0 || gcPercent≤0) → 0, so MFEI is a
+///             DivByZero. The folder-derived feature path reports a guarded 0 (the public
+///             CalculateMfeIndex rejects gcPercent ≤ 0 with ArgumentOutOfRange, F48), so MFEI is a
 ///             finite 0, GcContent = 0, and the classification probability is finite. All-G /
 ///             all-C (GC = 100%) is the opposite extreme — finite, no overflow.
 ///   INV-CL-4  (PROBABILITY ∈ [0,1], no overflow escape): P(natural) = sigmoid(z) ∈ (0,1) for any
@@ -257,7 +258,7 @@ public class MiRnaClassifyFuzzTests
     /// <summary>
     /// BE+MC — "extreme GC": the headline numerical hazard. MFEI = AMFE/(G+C)%, so a homopolymer
     /// with NO G or C (all-A, all-U) drives the denominator (G+C)% to 0 — a naive MFEI would be
-    /// 0/0 = NaN or a DivideByZero. CalculateMfeIndex guards (gcPercent ≤ 0) → 0, so MFEI is a
+    /// 0/0 = NaN or a DivideByZero. The folder-derived feature path reports a guarded 0 (public CalculateMfeIndex throws, F48), so MFEI is a
     /// finite 0 and GcContent is 0. The opposite extreme (all-G, all-C ⇒ GC = 100%) must likewise
     /// be finite, with no overflow. None of these self-pairing-free homopolymers is a natural
     /// pre-miRNA. We assert finite features, a finite probability, and the background call at both

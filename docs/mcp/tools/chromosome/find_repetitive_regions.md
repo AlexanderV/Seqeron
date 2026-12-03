@@ -21,8 +21,15 @@ containing any non-ACGT symbol is not counted and a window containing one is ski
 `windowSize` bases (step 1) scores the integer mean of its unit counts; score ≥ `minCopies`
 (T_threshold) starts or extends a region, score < `extendCopies` (T_extend, default `minCopies`) closes
 it. Regions are 0-based inclusive; `copies` is the largest unit count inside the region.
-T_threshold/T_extend are counts here (WindowMasker derives them from percentiles); the optional merge
-pass and discontiguous units are not implemented.
+By default T_threshold/T_extend are the counts `minCopies`/`extendCopies`. Opt-in (all parameters below): WindowMasker's
+percentile derivation (`win_mask_gen_counts.cpp`) — the distribution of counts over the distinct units of both strands
+(a non-palindromic unit and its reverse complement are two entries, a palindrome one; counts ≥ 500 share the last bin)
+gives each threshold as the smallest count whose cumulative percentage reaches the requested percentile
+(`-t_thres_pct 99.5`, `-t_extend_pct 99`, `-t_low_pct 90`, `-t_high_pct 99.8` are the windowmasker defaults) — and the
+T_low/T_high unit-score cut-offs of `CSeqMaskerIstatAscii::at` (a unit counted 0 or < T_low times scores
+`useMinCount`, default (T_low+1)/2; a unit counted > T_high times scores `useMaxCount`, default T_high). With the
+cut-offs active `copies` is the largest unit *score*. The optional merge pass and discontiguous units are not
+implemented. The counts are those of the input itself (WindowMasker builds them in a separate `-mk_counts` run).
 
 ## Core Documentation Reference
 
@@ -38,6 +45,14 @@ pass and discontiguous units are not implemented.
 | `windowSize` | integer | No | Window length in bases (default 100, ≥ `kmerSize`). |
 | `bothStrands` | boolean | No | Count units on both strands (default true, WindowMasker). |
 | `extendCopies` | integer | No | T_extend, 1..`minCopies` (default = `minCopies`). |
+| `thresholdPercentile` | number | No | T_threshold as a percentile (0, 100] of the pooled unit-count distribution; replaces `minCopies`. |
+| `extendPercentile` | number | No | T_extend as a percentile (0, 100]; replaces `extendCopies`. |
+| `lowCount` / `lowPercentile` | integer / number | No | T_low (mutually exclusive); activates the T_low score cut-off. |
+| `highCount` / `highPercentile` | integer / number | No | T_high (mutually exclusive); activates the T_high score cut-off. |
+| `useMinCount` | integer | No | Score of a unit below T_low (default (T_low+1)/2). |
+| `useMaxCount` | integer | No | Score of a unit above T_high (default T_high). |
+
+Given percentiles must be ordered low ≤ extend ≤ threshold ≤ high; a derived T_extend must not exceed T_threshold.
 
 ## Output Schema
 
@@ -53,6 +68,7 @@ pass and discontiguous units are not implemented.
 | 1002 | K-mer size must be positive |
 | 1003 | Minimum copies must be positive |
 | 1004 | Window size must be positive |
+| – | Percentile outside (0, 100], count and percentile for the same cut-off, unordered percentiles, derived T_extend > T_threshold (argument errors) |
 
 ## Example
 
@@ -60,5 +76,5 @@ pass and discontiguous units are not implemented.
 
 ## References
 
-- Morgulis A. et al. (2006) WindowMasker, Bioinformatics 22:134–141; NCBI C++ Toolkit `src/algo/winmask`.
+- Morgulis A. et al. (2006) WindowMasker, Bioinformatics 22:134–141; NCBI C++ Toolkit `src/algo/winmask` (`win_mask_gen_counts.cpp`, `seq_masker_istat_ascii.cpp`, `win_mask_config.cpp`).
 - [GenomeAssemblyAnalyzer.FindRepetitiveRegions](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1214)

@@ -15,8 +15,10 @@ Compute RepeatMasker-style repeat content from repeat annotations.
 ## Description
 
 Counts every masked base once ("bases masked", RepeatMasker `ProcessRepeats`): per sequence the annotations
-are swept in start order and each contributes only the bases beyond the furthest end seen so far, credited to
-its `repeatClass`; overlapping or contained annotations are therefore not double counted and the class lengths
+are walked in RepeatMasker's order (`_sortByNameBeginEndrevSWrev`: start ascending, **end descending**; no score is
+available here, so remaining ties keep input order) and each contributes only the bases beyond the furthest end seen
+so far, credited to its `repeatClass` (of two overlapping annotations of different classes the one starting first
+gets the overlap; at equal starts the longer one gets everything and a contained annotation of another class gets 0); overlapping or contained annotations are therefore not double counted and the class lengths
 sum to the total. `repeatPercentage = total × 100 / genomeLength`. Coordinates are 0-based inclusive; an
 annotation with `end < start` or `start < 0`, or more masked bases than `genomeLength`, is rejected.
 
@@ -30,6 +32,7 @@ annotation with `end < start` or `start < 0`, or more masked bases than `genomeL
 |-----------|------|----------|-------------|
 | `repeats` | array | Yes | Repeat annotations `{ sequenceId, start, end, repeatClass, repeatFamily, divergencePercent, strand }`. |
 | `genomeLength` | integer | Yes | Genome length in bp (> 0). |
+| `groupUncertainClasses` | boolean | No | Count `X?` under `X` as `ProcessRepeats` does (`$CN =~ s/\?$//`); default false (names verbatim). |
 
 ## Output Schema
 
