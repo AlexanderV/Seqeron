@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using Seqeron.Genomics.Alignment;
 using Seqeron.Genomics.Chromosome;
 using static Seqeron.Genomics.Chromosome.GenomeAssemblyAnalyzer;
 
@@ -132,6 +133,83 @@ public class GenomeAssemblyAnalyzer_Completeness_Tests
         Assert.That((hit.Start, hit.End, hit.Identity, hit.Coverage), Is.EqualTo((100, 119, 1.0, 1.0)));
         Assert.That(ClassifyOne(G[..20], Asm(L + G[..20] + R)), Is.EqualTo("Single"));
     }
+
+    #endregion
+
+    #region Seed word size and Karlin-Altschul E-value (R1-WP12, A11-3a)
+
+    private static int[] EveryTwentieth => Enumerable.Range(0, 15).Select(i => 10 + 20 * i).ToArray();
+
+    [Test]
+    public void FindMarkerHits_SeedWord11_AnchorsDivergedMarker_WithBlastnEValue()
+    {
+        // Same diverged copy as the 28-bp seed test (15 substitutions: score 285*2 - 15*3 = 525). NCBI BLAST+ 2.12
+        // `blastn -task blastn -word_size 11 -reward 2 -penalty -3 -gapopen 5 -gapextend 2` on this pair reports
+        // 1..300 / 101..400, score 525, bit score 474, E = 3.38e-138 (m 300, n 500, N 1);
+        // oracle formula (blastn_evalue_oracle.py) 3.3818422313752646e-138, bits 474.6706144768478.
+        var asm = Asm(L + Complement(G, EveryTwentieth) + R);
+
+        var hit = FindMarkerHits(G, asm, seedWordSize: 11).Single();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((hit.Start, hit.End, hit.MarkerStart, hit.MarkerEnd), Is.EqualTo((100, 399, 0, 299)));
+            Assert.That(hit.Identity, Is.EqualTo(285 / 300.0).Within(Tol));
+            Assert.That(hit.EValue, Is.EqualTo(3.3818422313752646e-138).Within(3.3818422313752646e-138 * 1e-9));
+            Assert.That(hit.BitScore, Is.EqualTo(474.6706144768478).Within(1e-9));
+        });
+        Assert.That(ClassifyOneWord(G, asm, 11), Is.EqualTo("Single"));
+        Assert.That(FindMarkerHits(G, asm), Is.Empty, "default 28-bp seed: no exact word, Missing as megablast");
+    }
+
+    [Test]
+    public void FindMarkerHits_MaxEValue_DiscardsHitsAboveCutoff()
+    {
+        var asm = Asm(L + Complement(G, EveryTwentieth) + R);
+
+        Assert.That(FindMarkerHits(G, asm, 11, maxEValue: 1e-100), Has.Count.EqualTo(1));
+        Assert.That(FindMarkerHits(G, asm, 11, maxEValue: 1e-200), Is.Empty);
+        Assert.That(AssessCompleteness(asm, new[] { ("g", G) }, seedWordSize: 11, maxEValue: 1e-200).Missing, Is.EqualTo(1));
+        Assert.That(AssessCompleteness(asm, new[] { ("g", G) }, seedWordSize: 11, maxEValue: 1e-100).CompleteSingleCopy, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void FindMarkerHits_ExactHit_EValueMatchesFormulaAndSurvivesBlastnDefaultCutoff()
+    {
+        // Exact 300-bp copy: score 600, m 300, n 500, N 1 -> oracle E 1.4e-156-class value, computed from the table.
+        var hit = FindMarkerHits(G, Asm(L + G + R), 11, maxEValue: 10).Single();
+        double expected = BlastStatistics.EValue(600, BlastStatistics.GetBlastnGappedParameters(SequenceAligner.BlastDna), 300, 500, 1);
+
+        Assert.That(hit.EValue, Is.EqualTo(expected).Within(expected * 1e-12));
+        Assert.That(hit.EValue, Is.LessThan(1e-120));
+    }
+
+    [Test]
+    public void FindMarkerHits_SeedWordLongerThanTwoBitLimit_FindsSameHit()
+    {
+        // The retired 2-bit packing capped words at 31 bp; string-keyed positional seeds have no such limit.
+        var asm = Asm(L + G + R);
+        var reference = FindMarkerHits(G, asm).Single();
+        foreach (int word in new[] { 31, 32, 33, 64, 300, 1000 })
+        {
+            var hit = FindMarkerHits(G, asm, word).Single();
+            Assert.That(hit, Is.EqualTo(reference), $"word {word}");
+        }
+    }
+
+    [Test]
+    public void FindMarkerHits_InvalidSeedOptions_Throw()
+    {
+        var asm = Asm(L + G + R);
+        Assert.Throws<ArgumentOutOfRangeException>(() => FindMarkerHits(G, asm, seedWordSize: 3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => FindMarkerHits(G, asm, maxEValue: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => FindMarkerHits(G, asm, maxEValue: double.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssessCompleteness(asm, new[] { ("g", G) }, seedWordSize: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssessCompleteness(asm, new[] { ("g", G) }, maxEValue: -1));
+    }
+
+    private static string ClassifyOneWord(string marker, (string, string)[] asm, int word)
+        => Label(AssessCompleteness(asm, new[] { ("g", marker) }, seedWordSize: word));
 
     #endregion
 
