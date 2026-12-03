@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "find_acceptor_branch_point",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SpliceSitePredictor.FindAcceptorBranchPoint",
+  "docRef": "Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L679",
+  "description": "Find the best branch point upstream of a given 3' acceptor AG: human yUnAy (Gao et al. 2008) searched 18-40 nt upstream of the AG (conservation-weighted score [0,1], nearest candidate wins ties), plus the pyrimidine fraction of the polypyrimidine tract between the branch point and the AG. acceptorAgPosition = 0-based index of the G of the AG (the position reported by find_acceptor_sites). found = false when no candidate reaches minScore.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": { "type": "string", "description": "RNA/DNA pre-mRNA / intron sequence", "minLength": 1 },
+      "acceptorAgPosition": { "type": "integer", "description": "0-based index of the terminal G of the acceptor AG" },
+      "minScore": { "type": "number", "description": "Minimum conservation-weighted score [0,1] for a candidate to count as found", "default": 0.5 }
+    },
+    "required": ["sequence", "acceptorAgPosition"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "found": { "type": "boolean" },
+      "branchPointPosition": { "type": "integer", "description": "0-based index of the branch adenosine; -1 when not found" },
+      "distanceFromAg": { "type": "integer", "description": "Nucleotides from the branch adenosine to the AG; 0 when not found" },
+      "motif": { "type": "string", "description": "5-nt yUnAy motif; empty when not found" },
+      "score": { "type": "number" },
+      "polypyrimidineTractFraction": { "type": "number" }
+    },
+    "required": ["found", "branchPointPosition", "distanceFromAg", "motif", "score", "polypyrimidineTractFraction"]
+  },
+  "errors": [
+    { "code": 1001, "message": "Sequence cannot be null or empty" }
+  ],
+  "examples": [
+    {
+      "name": "Perfect consensus",
+      "input": { "sequence": "GGGGCUAACUUUUUUUUUUUUUUUUUUUUCAG", "acceptorAgPosition": 31 },
+      "output": { "found": true, "branchPointPosition": 7, "distanceFromAg": 24, "motif": "CUAAC", "score": 1.0, "polypyrimidineTractFraction": 1.0 }
+    },
+    {
+      "name": "AG outside the sequence",
+      "input": { "sequence": "GGGGCUAACUUUUUUUUUUUUUUUUUUUUCAG", "acceptorAgPosition": 32 },
+      "output": { "found": false, "branchPointPosition": -1, "distanceFromAg": 0, "motif": "", "score": 0, "polypyrimidineTractFraction": 0 }
+    }
+  ]
+}

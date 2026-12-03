@@ -209,6 +209,7 @@ namespace Seqeron.Mcp.Annotation.Json;
 [JsonSerializable(typeof(FindDonorSitesResult))]
 [JsonSerializable(typeof(FindAcceptorSitesResult))]
 [JsonSerializable(typeof(FindBranchPointsResult))]
+[JsonSerializable(typeof(FindAcceptorBranchPointResult))]
 [JsonSerializable(typeof(PredictIntronsResult))]
 [JsonSerializable(typeof(PredictGeneStructureResult))]
 [JsonSerializable(typeof(DetectAlternativeSplicingResult))]

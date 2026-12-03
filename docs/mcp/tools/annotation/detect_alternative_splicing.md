@@ -29,6 +29,9 @@ a representative position, and a human-readable description.
 |-----------|------|----------|-------------|
 | `sequence` | string | Yes | RNA/DNA sequence to analyze |
 | `minScore` | number | No | Minimum splice-site score (default 0.4) |
+| `minIntronLength` | integer | No | Minimum intron length (default 60) |
+| `maxIntronLength` | integer | No | Maximum intron length (default 100000) |
+| `minExonLength` | integer | No | Minimum length of the exons that define an event (default 30) |
 
 ## Output Schema
 

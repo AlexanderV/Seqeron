@@ -169,17 +169,19 @@ public class AnnotationTools
 
     /// <summary>Score the coding potential of a DNA sequence.</summary>
     [McpServerTool(Name = "coding_potential", Title = "Annotation — Coding Potential", ReadOnly = true)]
-    [Description("Score the coding potential of a DNA sequence using the CPAT hexamer usage-bias log-likelihood (Wang et al. 2013). Positive = coding, negative = non-coding.")]
+    [Description("Score the coding potential of a DNA sequence using the CPAT hexamer usage-bias log-likelihood (Wang et al. 2013). Positive = coding, negative = non-coding. wordSize (default 6) and stepSize (default 3) are the CPAT k-mer length and in-frame window step.")]
     public static CodingPotentialResult CodingPotential(
         [Description("DNA sequence to score")] string sequence,
         [Description("In-frame hexamer frequency table from a coding (CDS) training set: 6-mer -> count/proportion")] IReadOnlyDictionary<string, double> codingHexamerFrequencies,
-        [Description("In-frame hexamer frequency table from a non-coding (background) training set: 6-mer -> count/proportion")] IReadOnlyDictionary<string, double> noncodingHexamerFrequencies)
+        [Description("In-frame hexamer frequency table from a non-coding (background) training set: 6-mer -> count/proportion")] IReadOnlyDictionary<string, double> noncodingHexamerFrequencies,
+        [Description("k-mer (word) length scored; default 6 (CPAT hexamers), must be positive")] int wordSize = 6,
+        [Description("In-frame window step; default 3 (codon), must be positive")] int stepSize = 3)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
 
         var score = GenomeAnnotator.CalculateCodingPotential(
-            sequence, codingHexamerFrequencies, noncodingHexamerFrequencies);
+            sequence, codingHexamerFrequencies, noncodingHexamerFrequencies, wordSize, stepSize);
         return new CodingPotentialResult(score);
     }
 
@@ -2335,20 +2337,37 @@ public class AnnotationTools
         return new FindBranchPointsResult(sites);
     }
 
+    /// <summary>Find the branch point upstream of a given acceptor AG (Gao 2008 yUnAy, 18-40 nt window).</summary>
+    [McpServerTool(Name = "find_acceptor_branch_point", Title = "Splice — Find Acceptor Branch Point", ReadOnly = true)]
+    [Description("Find the best branch point upstream of a given 3' acceptor AG: human yUnAy (Gao et al. 2008) searched 18-40 nt upstream of the AG (conservation-weighted score [0,1], nearest candidate wins ties), plus the pyrimidine fraction of the polypyrimidine tract between the branch point and the AG. acceptorAgPosition = 0-based index of the G of the AG (the position reported by find_acceptor_sites). found = false when no candidate reaches minScore.")]
+    public static FindAcceptorBranchPointResult FindAcceptorBranchPoint(
+        [Description("RNA/DNA pre-mRNA / intron sequence")] string sequence,
+        [Description("0-based index of the terminal G of the acceptor AG")] int acceptorAgPosition,
+        [Description("Minimum conservation-weighted score [0,1] for a candidate to count as found")] double minScore = 0.5)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+
+        var r = SpliceSitePredictor.FindAcceptorBranchPoint(sequence, acceptorAgPosition, minScore);
+        return new FindAcceptorBranchPointResult(
+            r.Found, r.BranchPointPosition, r.DistanceFromAg, r.Motif, r.Score, r.PolypyrimidineTractFraction);
+    }
+
     /// <summary>Predict introns by pairing donor/acceptor sites.</summary>
     [McpServerTool(Name = "predict_introns", Title = "Splice — Predict Introns", ReadOnly = true)]
-    [Description("Predict introns (0-based inclusive coordinates) by pairing donor and acceptor splice sites (GT-AG / GC-AG = U2, AT-AC or GT-AG with U12 donor + UUCCUUAAC branch site = U12) and locating Gao 2008 yUnAy branch points; score = mean(donor, acceptor, branch point) for U2.")]
+    [Description("Predict introns (0-based inclusive coordinates) by pairing donor and acceptor splice sites (GT-AG / GC-AG = U2, AT-AC or GT-AG with U12 donor + UUCCUUAAC branch site = U12) and locating Gao 2008 yUnAy branch points; score = mean(donor, acceptor, branch point) for U2. u12MinSiteScore sets the minimum U12 donor and U12 branch-site score for a U12 call.")]
     public static PredictIntronsResult PredictIntrons(
         [Description("RNA/DNA sequence to analyze")] string sequence,
         [Description("Minimum intron length (nt)")] int minIntronLength = 60,
         [Description("Maximum intron length (nt)")] int maxIntronLength = 100000,
-        [Description("Minimum combined score for intron to be reported")] double minScore = 0.5)
+        [Description("Minimum combined score for intron to be reported")] double minScore = 0.5,
+        [Description("Minimum U12 donor and U12 branch-site score (0-1) for a U12 call; library default 0.75")] double u12MinSiteScore = 0.75)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
 
         var introns = SpliceSitePredictor
-            .PredictIntrons(sequence, minIntronLength, maxIntronLength, minScore)
+            .PredictIntrons(sequence, minIntronLength, maxIntronLength, minScore, u12MinSiteScore)
             .Select(ToDto)
             .ToList();
         return new PredictIntronsResult(introns);
@@ -2401,16 +2420,19 @@ public class AnnotationTools
 
     /// <summary>Detect candidate alternative splicing patterns.</summary>
     [McpServerTool(Name = "detect_alternative_splicing", Title = "Splice — Detect Alternative Splicing", ReadOnly = true)]
-    [Description("Detect candidate alternative splicing events relative to the predicted gene structure with SUPPA/rMATS definitions: ExonSkipping (SE), Alt5SS (A5SS), Alt3SS (A3SS), MutuallyExclusiveExons (MXE).")]
+    [Description("Detect candidate alternative splicing events relative to the predicted gene structure with SUPPA/rMATS definitions: ExonSkipping (SE), Alt5SS (A5SS), Alt3SS (A3SS), MutuallyExclusiveExons (MXE). minIntronLength / maxIntronLength / minExonLength bound the candidate introns and the exons between them (defaults 60 / 100000 / 30).")]
     public static DetectAlternativeSplicingResult DetectAlternativeSplicing(
         [Description("RNA/DNA sequence to analyze")] string sequence,
-        [Description("Minimum splice-site score for events to be considered")] double minScore = 0.4)
+        [Description("Minimum splice-site score for events to be considered")] double minScore = 0.4,
+        [Description("Minimum intron length (nt)")] int minIntronLength = 60,
+        [Description("Maximum intron length (nt)")] int maxIntronLength = 100000,
+        [Description("Minimum length (nt) of the exons that define an event")] int minExonLength = 30)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
 
         var events = SpliceSitePredictor
-            .DetectAlternativeSplicing(sequence, minScore)
+            .DetectAlternativeSplicing(sequence, minScore, minIntronLength, maxIntronLength, minExonLength)
             .Select(t => new AlternativeSplicingEventDto(t.Type, t.Position, t.Description))
             .ToList();
         return new DetectAlternativeSplicingResult(events);

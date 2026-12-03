@@ -48,6 +48,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "coding_potential",
         "cpat_coding_probability",
         "cpat_train",
+        "find_acceptor_branch_point",
         "codon_usage",
         "compute_mipred_features",
         "compute_ta_3utr",

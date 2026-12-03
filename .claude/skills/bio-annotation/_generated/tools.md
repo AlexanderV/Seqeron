@@ -123,6 +123,7 @@
 | `rna_mfe_structure` | Analysis | `RnaSecondaryStructure.PredictStructureMfe` | [doc](../../../../docs/mcp/tools/analysis/rna_mfe_structure.md) |
 | `rna_partition_function` | Analysis | `RnaSecondaryStructure.CalculatePartitionFunction` | [doc](../../../../docs/mcp/tools/analysis/rna_partition_function.md) |
 | `rna_structure_energy` | Analysis | `RnaSecondaryStructure.CalculateFreeEnergy` | [doc](../../../../docs/mcp/tools/analysis/rna_structure_energy.md) |
+| `rna_windowed_accessibility` | Analysis | `RnaSecondaryStructure.CalculateWindowedPartition` | [doc](../../../../docs/mcp/tools/analysis/rna_windowed_accessibility.md) |
 | `scan_with_alphabet_pwm` | Analysis | `MotifFinder.ScanWithAlphabetPwm` | [doc](../../../../docs/mcp/tools/analysis/scan_with_alphabet_pwm.md) |
 | `scan_with_pwm` | Analysis | `MotifFinder.ScanWithPwm` | [doc](../../../../docs/mcp/tools/analysis/scan_with_pwm.md) |
 | `scan_with_pwm_both_strands` | Analysis | `MotifFinder.ScanWithPwmBothStrands` | [doc](../../../../docs/mcp/tools/analysis/scan_with_pwm_both_strands.md) |
@@ -186,6 +187,7 @@
 | `fickett_scan` | Annotation | `GenomeAnnotator.ScanFickettScore` | [doc](../../../../docs/mcp/tools/annotation/fickett_scan.md) |
 | `fickett_score` | Annotation | `GenomeAnnotator.CalculateFickettScore` | [doc](../../../../docs/mcp/tools/annotation/fickett_score.md) |
 | `filter_svs` | Annotation | `StructuralVariantAnalyzer.FilterSVs` | [doc](../../../../docs/mcp/tools/annotation/filter_svs.md) |
+| `find_acceptor_branch_point` | Annotation | `SpliceSitePredictor.FindAcceptorBranchPoint` | [doc](../../../../docs/mcp/tools/annotation/find_acceptor_branch_point.md) |
 | `find_acceptor_sites` | Annotation | `SpliceSitePredictor.FindAcceptorSites` | [doc](../../../../docs/mcp/tools/annotation/find_acceptor_sites.md) |
 | `find_accessible_regions` | Annotation | `EpigeneticsAnalyzer.FindAccessibleRegions` | [doc](../../../../docs/mcp/tools/annotation/find_accessible_regions.md) |
 | `find_branch_points` | Annotation | `SpliceSitePredictor.FindBranchPoints` | [doc](../../../../docs/mcp/tools/annotation/find_branch_points.md) |
