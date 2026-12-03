@@ -1,0 +1,53 @@
+round 0 H: 28.76074405 s, RssAnon 110.206976 MB, ok
+round 0 N: 29.436123201 s, RssAnon 79.384576 MB, ok
+round 0 Hn: 27.706101163 s, RssAnon 110.190592 MB, ok
+round 0 Nn: 29.847817812 s, RssAnon 79.36 MB, ok
+round 1 N: 29.264381453 s, RssAnon 76.070912 MB, ok
+round 1 Hn: 29.303899548 s, RssAnon 110.219264 MB, ok
+round 1 Nn: 30.278331872 s, RssAnon 79.384576 MB, ok
+round 1 H: 29.720801159 s, RssAnon 110.194688 MB, ok
+round 2 Hn: 29.494157288 s, RssAnon 110.206976 MB, ok
+round 2 Nn: 30.51317831 s, RssAnon 79.376384 MB, ok
+round 2 H: 29.600045189 s, RssAnon 108.716032 MB, ok
+round 2 N: 28.921966517 s, RssAnon 79.38048 MB, ok
+round 3 Nn: 29.705497662 s, RssAnon 79.364096 MB, ok
+round 3 H: 28.098549815 s, RssAnon 106.897408 MB, ok
+round 3 N: 30.030494594 s, RssAnon 79.38048 MB, ok
+round 3 Hn: 28.432168884 s, RssAnon 110.206976 MB, ok
+round 4 H: 28.586380518 s, RssAnon 110.194688 MB, ok
+round 4 N: 30.704253404 s, RssAnon 79.368192 MB, ok
+round 4 Hn: 32.406538059 s, RssAnon 110.227456 MB, ok
+round 4 Nn: 31.139050807 s, RssAnon 79.384576 MB, ok
+round 5 N: 32.548604971 s, RssAnon 76.169216 MB, ok
+round 5 Hn: 28.822379096 s, RssAnon 110.198784 MB, ok
+round 5 Nn: 29.893585408 s, RssAnon 79.372288 MB, ok
+round 5 H: 28.551784641 s, RssAnon 110.198784 MB, ok
+round 6 Hn: 30.377084468 s, RssAnon 110.198784 MB, ok
+round 6 Nn: 29.565853547 s, RssAnon 79.38048 MB, ok
+round 6 H: 28.333041481 s, RssAnon 110.190592 MB, ok
+round 6 N: 29.096553794 s, RssAnon 79.372288 MB, ok
+round 7 Nn: 31.290095428 s, RssAnon 79.372288 MB, ok
+round 7 H: 28.735151336 s, RssAnon 110.194688 MB, ok
+round 7 N: 29.914858933 s, RssAnon 79.372288 MB, ok
+round 7 Hn: 29.494087737 s, RssAnon 110.211072 MB, ok
+round 8 H: 30.720592814 s, RssAnon 108.695552 MB, ok
+round 8 N: 30.089265067 s, RssAnon 79.372288 MB, ok
+round 8 Hn: 30.97339824 s, RssAnon 108.732416 MB, ok
+round 8 Nn: 31.279230932 s, RssAnon 79.368192 MB, ok
+== /tmp/stbench/s214/arms_struct_1e8_d.tsv: 9 rounds, arms ['H', 'N', 'Hn', 'Nn']
+-- seconds
+   H      median     28.735  [28.099 - 30.721]  n=9
+   N      median     29.915  [28.922 - 32.549]  n=9
+   Hn     median     29.494  [27.706 - 32.407]  n=9
+   Nn     median     30.278  [29.566 - 31.290]  n=9
+   N      / H: ratio of the medians 1.0411   median of the per-round ratios 1.0269  [0.9771 - 1.1400]
+   Hn     / H: ratio of the medians 1.0264   median of the per-round ratios 1.0095  [0.9633 - 1.1336]
+   Nn     / H: ratio of the medians 1.0537   median of the per-round ratios 1.0435  [1.0182 - 1.0893]
+-- rssanon_peak_mb
+   H      median    110.195  [106.897 - 110.207]  n=9
+   N      median     79.372  [76.071 - 79.385]  n=9
+   Hn     median    110.207  [108.732 - 110.227]  n=9
+   Nn     median     79.372  [79.360 - 79.385]  n=9
+   N      / H: ratio of the medians 0.7203   median of the per-round ratios 0.7203  [0.6903 - 0.7426]
+   Hn     / H: ratio of the medians 1.0001   median of the per-round ratios 1.0002  [0.9999 - 1.0310]
+   Nn     / H: ratio of the medians 0.7203   median of the per-round ratios 0.7204  [0.7201 - 0.7424]

@@ -1,0 +1,27 @@
+# S2.14 strace -c -f of sesa handoff open --level structure on the 10^8 container (the times are those of strace, not of the run; the counts are the point): head dbe19407, then final
+== head
+% time     seconds  usecs/call     calls    errors syscall
+------ ----------- ----------- --------- --------- ----------------
+ 32.01    1.316178          17     73242           pwrite64
+ 27.36    1.125035           7    152664           flock
+ 19.00    0.781299          10     76462        26 openat
+ 14.01    0.575983           7     76434           close
+  7.35    0.302350        5704        53         2 unlink
+  0.14    0.005751          16       344           mmap
+  0.12    0.005003          32       155           munmap
+  0.00    0.000014          14         1           ftruncate
+------ ----------- ----------- --------- --------- ----------------
+100.00    4.111613          10    379355        28 total
+== final
+% time     seconds  usecs/call     calls    errors syscall
+------ ----------- ----------- --------- --------- ----------------
+ 68.60    1.044303          14     73242           pwrite64
+ 22.18    0.337603        6369        53         2 unlink
+  2.94    0.044829          22      1960           close
+  2.77    0.042116          11      3732           flock
+  2.15    0.032734          16      1992        26 openat
+  1.18    0.017951         126       142           munmap
+  0.19    0.002870           8       329           mmap
+  0.00    0.000008           8         1           ftruncate
+------ ----------- ----------- --------- --------- ----------------
+100.00    1.522414          18     81451        28 total

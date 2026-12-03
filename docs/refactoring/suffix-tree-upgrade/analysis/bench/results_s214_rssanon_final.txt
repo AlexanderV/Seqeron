@@ -1,0 +1,88 @@
+# S2.14 RssAnon on the final code (single runs, 0.5 s poll outside and the 10 ms sampler inside; head = dbe19407)
+## f_1e8_head_full
+total_s	27.943622582	s
+ph23_s	8.658251825	s
+ph45_s	11.657977974	s
+file_size	1325019393	bytes
+arena_peak	141337720	bytes
+rssanon_peak_mb	253.37856	MB
+rssanon_ph0_mb	11.96032	MB
+rssanon_ph1_mb	56.930304	MB
+rssanon_ph23_mb	103.133184	MB
+rssanon_ph45_mb	253.37856	MB
+rssanon_ph6_mb	141.602816	MB
+rssanon_seal_mb	142.209024	MB
+## f_1e8_head_core
+total_s	21.835380706	s
+ph23_s	8.426353806	s
+ph45_s	11.959608609	s
+file_size	925016321	bytes
+arena_peak	141337720	bytes
+rssanon_peak_mb	247.82848	MB
+rssanon_ph0_mb	11.886592	MB
+rssanon_ph1_mb	56.803328	MB
+rssanon_ph23_mb	97.492992	MB
+rssanon_ph45_mb	247.84896	MB
+rssanon_seal_mb	140.65664	MB
+## f_1e8_final_full
+total_s	30.131659642	s
+ph23_s	10.183143707	s
+ph45_s	12.082206056	s
+file_size	1325019393	bytes
+arena_peak	141337720	bytes
+rssanon_peak_mb	229.732352	MB
+rssanon_ph0_mb	11.829248	MB
+rssanon_ph1_mb	56.717312	MB
+rssanon_ph23_mb	99.201024	MB
+rssanon_ph45_mb	229.732352	MB
+rssanon_ph6_mb	123.142144	MB
+rssanon_seal_mb	123.191296	MB
+## f_1e8_final_core
+total_s	22.915386027	s
+ph23_s	9.044457815	s
+ph45_s	12.459836705	s
+file_size	925016321	bytes
+arena_peak	141337720	bytes
+rssanon_peak_mb	230.273024	MB
+rssanon_ph0_mb	11.85792	MB
+rssanon_ph1_mb	56.803328	MB
+rssanon_ph23_mb	99.733504	MB
+rssanon_ph45_mb	230.273024	MB
+rssanon_seal_mb	124.379136	MB
+## f_5e8_final_full
+total_s	182.349724212	s
+ph23_s	46.765733349	s
+ph45_s	81.628911877	s
+file_size	6625019137	bytes
+arena_peak	144614520	bytes
+rssanon_peak_mb	233.013248	MB
+rssanon_ph0_mb	10.153984	MB
+rssanon_ph1_mb	62.918656	MB
+rssanon_ph23_mb	99.135488	MB
+rssanon_ph45_mb	233.013248	MB
+rssanon_ph6_mb	122.589184	MB
+rssanon_seal_mb	122.712064	MB
+## f_5e8_final_core
+total_s	134.997377963	s
+ph23_s	46.935778659	s
+ph45_s	79.134970349	s
+file_size	4625016065	bytes
+arena_peak	144614520	bytes
+rssanon_peak_mb	242.25792	MB
+rssanon_ph0_mb	12.140544	MB
+rssanon_ph1_mb	65.110016	MB
+rssanon_ph23_mb	102.801408	MB
+rssanon_ph45_mb	242.25792	MB
+rssanon_seal_mb	132.07552	MB
+## f_struct_5e8
+open_n	500000000	symbols
+open_structure_s	187.086126789	s
+open_structure_scratch_peak_bytes	5998781880	bytes
+open_rssanon_peak_mb	146.28864	MB
+open_result	ok	
+## f_struct_1e8
+open_n	100000000	symbols
+open_structure_s	28.659736709	s
+open_structure_scratch_peak_bytes	1199769480	bytes
+open_rssanon_peak_mb	79.38048	MB
+open_result	ok	
