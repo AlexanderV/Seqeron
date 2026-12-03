@@ -264,6 +264,25 @@ public class PackedIndexTests
     }
 
     [Test]
+    public void TheTree_KeepsItsShare_WhenTheCallerDisposesTheirTextMoreThanOnce_AndANewTreeOfADisposedTextIsRefused()
+    {
+        int baseline = PackedDnaText.LiveNativeBlocks;
+        PackedDnaText packed = PackedDnaText.Pack("ACGTACGTAC");
+        EsaSuffixTree tree = EsaSuffixTreeFactory.CreateEsa(packed);
+        packed.Dispose();
+        packed.Dispose();
+        packed.Dispose();
+        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(baseline + 1), "three disposals of the handle give back one share, the tree's is still there");
+        Assert.That(tree.CountOccurrences("ACG"), Is.EqualTo(2));
+        // the memory is alive (the tree holds it), but the handle is disposed: no new tree, no lease
+        Assert.Throws<ObjectDisposedException>(() => EsaSuffixTreeFactory.CreateEsa(packed));
+        Assert.Throws<ObjectDisposedException>(() => EsaIndex.Build(packed));
+        Assert.That(tree.CountOccurrences("ACG"), Is.EqualTo(2), "a refused lease took no share");
+        tree.Dispose();
+        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(baseline));
+    }
+
+    [Test]
     public void TheTree_FreesTheTextAtItsDisposal_EvenWhenTheCallerStillHoldsTheirs()
     {
         int baseline = PackedDnaText.LiveNativeBlocks;

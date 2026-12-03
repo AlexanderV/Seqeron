@@ -128,16 +128,28 @@ internal sealed unsafe class PackedStorage
         if (Interlocked.Exchange(ref _freed, 1) != 0) return;
         _reader.Dispose(); // reads that come later are an ObjectDisposedException, not a read of freed memory
         _data = null;
-        if (_file is not null) _file.Dispose();
-        else NativeMemory.Free(_reader.Pointer);
-        Interlocked.Decrement(ref s_liveBlocks);
+        ReturnMemory(_file is not null);
+    }
+
+    /// <summary>Gives the memory back (a mapped container is disposed, an owned block freed) and counts it down; the caller has won the race on <c>_freed</c>.</summary>
+    private void ReturnMemory(bool mapped)
+    {
+        if (mapped)
+        {
+            _file!.Dispose();
+            Interlocked.Decrement(ref s_liveBlocks);
+        }
+        else
+        {
+            FreeBlock(_reader.Pointer);
+        }
     }
 
     ~PackedStorage()
     {
         // unreachable and never released: nobody can read it any more; a mapped container frees itself through its own handles
         if (Interlocked.Exchange(ref _freed, 1) != 0) return;
-        if (_file is null) NativeMemory.Free(_reader.Pointer);
-        Interlocked.Decrement(ref s_liveBlocks);
+        if (_file is null) FreeBlock(_reader.Pointer);
+        else Interlocked.Decrement(ref s_liveBlocks); // a mapped container frees itself through its own handles
     }
 }

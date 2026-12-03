@@ -91,6 +91,29 @@ public class PackedStorageTests
         Assert.That(PackedStorage.LiveBlocks, Is.EqualTo(baseline));
     }
 
+    [Test]
+    public void ABlockThatFailsTheLayoutCheck_IsFreedAndNotCounted()
+    {
+        int baseline = PackedStorage.LiveBlocks;
+        unsafe
+        {
+            long total = PackedTextFormat.TotalBytes(10, 2);
+            byte* block = PackedStorage.AllocateBlock(total);
+            block[total - 1] = 7; // a padding byte that is not zero: the layout check of the reader refuses it
+            Assert.Throws<InvalidDataException>(() => PackedStorage.Adopt(block, 10, 2, ['a', 'b', 'c'], total));
+        }
+        Assert.That(PackedStorage.LiveBlocks, Is.EqualTo(baseline), "the refused block was freed once");
+    }
+
+    [Test]
+    public void TheZeroedHook_OwnsExactlyThePayload()
+    {
+        using PackedDnaText zeroed = PackedDnaText.Zeroed(1000, "ab");
+        Assert.That(zeroed.AllocatedBytes, Is.EqualTo(PackedTextFormat.TotalBytes(1000, 1)));
+        Assert.That(zeroed.AllocatedBytes, Is.EqualTo(zeroed.ByteCount));
+        Assert.That(zeroed[999], Is.EqualTo('a'), "every symbol is the first letter");
+    }
+
     // ------------------------------------------------------------------ the builder
 
     [Test]
@@ -196,6 +219,57 @@ public class PackedStorageTests
         Assert.That(SaisKernel.UsesPackedBytes<PackedPtrText>(PackedBytes.Limit), Is.False);
         Assert.That(SaisKernel.UsesPackedBytes<UShortPtrText>(10), Is.False);
         Assert.That(SaisKernel.UsesPackedBytes<IntPtrText>(10), Is.False);
+    }
+
+    [Test]
+    public void TheKernels_RefuseAPackedTextAboveTheInMemoryLimit_AndTheLcpKernelPassesTheLimitItself()
+    {
+        using PackedDnaText tooLong = PackedDnaText.Zeroed(IndexLimits.MaxInMemoryText + 1, "a");
+        using PackedDnaText atLimit = PackedDnaText.Zeroed(IndexLimits.MaxInMemoryText, "a");
+        PackedStorage over = tooLong.Lease();
+        PackedStorage exactly = atLimit.Lease();
+        try
+        {
+            using var arena = new NativeArena();
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            Assert.That(Assert.Throws<NotSupportedException>(() => SaisKernel.Build(over))!.Message, Does.Contain($"MaxInMemoryText = {IndexLimits.MaxInMemoryText}"));
+            Assert.That(Assert.Throws<NotSupportedException>(() => LcpKernel.Build(over, new int[1], arena))!.Message, Does.Contain("MaxInMemoryText"));
+            // exactly the limit passes the guard of the LCP kernel (the next check, the length of the suffix array, refuses the one-entry array without any allocation)
+            Assert.Throws<ArgumentException>(() => LcpKernel.Build(exactly, new int[1], arena));
+            Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.LessThan(1 << 20), "nothing that grows with the text is allocated");
+        }
+        finally
+        {
+            over.Release();
+            exactly.Release();
+        }
+    }
+
+    [Test]
+    public void TheLcpKernelOfAPackedStorage_RefusesASuffixArrayOfAnotherLength_AndScansInSuffixArrayOrderByDefault()
+    {
+        string text = StringFamilies.RandomDna(20_000, 4);
+        using PackedDnaText packed = PackedDnaText.Pack(text);
+        PackedStorage storage = packed.Lease();
+        try
+        {
+            int[] sa = SaisKernel.Build(storage);
+            using var arena = new NativeArena();
+            Assert.Throws<ArgumentException>(() => LcpKernel.Build(storage, new int[3], arena));
+            Assert.Throws<ArgumentException>(() => LcpKernel.Build(storage, sa.AsSpan(1), arena), "n entries are not n + 1");
+            // the scan of suffix-array order does no Phi pass; the three-pass kernel does
+            var direct = new LcpTrace();
+            CompactLcp byScan = LcpKernel.Build(storage, sa, arena, direct);
+            var threePass = new LcpTrace();
+            CompactLcp byPasses = LcpKernel.Build(storage, sa, arena, threePass, direct: false);
+            Assert.That(direct.PhiTicks, Is.EqualTo(0), "random DNA does not make the scan give up");
+            Assert.That(threePass.PhiTicks, Is.GreaterThan(0));
+            Assert.That(byScan.ToArray(), Is.EqualTo(byPasses.ToArray()));
+        }
+        finally
+        {
+            storage.Release();
+        }
     }
 
     [Test]
