@@ -444,6 +444,49 @@ public class AlignmentTools
         return ToAssemblyDto(r);
     }
 
+    [McpServerTool(Name = "assemble_string_graph", Title = "Assembly — String Graph (Myers)", ReadOnly = true)]
+    [Description("Assembles reads with a string graph (Myers 2005; SGA, Simpson & Durbin 2012): removes contained reads, builds the overlap graph of dovetail edges with overhang lengths from the same overlap detection as assemble_olc (ungapped, or affine-gap with allowIndels), removes transitive edges with Myers' Algorithm 1 (fuzz, SGA default 10), optionally removes short dead-end unitigs (tips, minTipLength > 0) and simple bubbles (SGA smoothing: converging unbranched branches, the better-covered branch kept when the others are within the divergence / gap-divergence / indel limits), and lays out the unbranched paths (unitigs) with the majority-vote consensus. Double-stranded by default (both orientations of every read are nodes; an edge and its twin are removed together; each contig/reverse-complement pair is reported once). Branch nodes (repeats longer than the reads) end unitigs, so no read is placed by guessing. Reports the contigs, N50 / longest / total length and the sizes of the stages.")]
+    public static StringGraphResultDto AssembleStringGraph(
+        [Description("Input sequence reads.")] string[] reads,
+        [Description("Minimum overlap length to accept (bp).")] int minOverlap = 20,
+        [Description("Minimum identity ratio for an overlap (and for containment) (0.0-1.0).")] double minIdentity = 0.9,
+        [Description("Minimum contig length to keep (bp).")] int minContigLength = 100,
+        [Description("Treat reads as double-stranded DNA (default true): both orientations of every read are nodes. False = single-strand graph.")] bool includeReverseComplement = true,
+        [Description("Allow insertions/deletions in overlaps (affine-gap overlap alignment, gapped layout consensus). Default false = ungapped Hamming overlaps.")] bool allowIndels = false,
+        [Description("allowIndels only: score of a compatible column (default 5, ABySS).")] double? matchScore = null,
+        [Description("allowIndels only: score of an incompatible column (default -4, ABySS).")] double? mismatchScore = null,
+        [Description("allowIndels only: score of the first column of a gap, <= 0 (default -12, ABySS).")] double? gapOpen = null,
+        [Description("allowIndels only: score of each further gap column, <= 0 (default -4, ABySS).")] double? gapExtend = null,
+        [Description("Fuzz of Myers' transitive reduction (SGA FUZZ = 10), >= 0.")] int fuzz = 10,
+        [Description("Remove dead-end unitigs shorter than this many bases (SGA assemble -l; SGA default 300); 0 (default) = no tip removal.")] int minTipLength = 0,
+        [Description("Maximum tip-removal rounds (SGA -x, default 10).")] int tipRounds = 10,
+        [Description("Bubble-removal rounds (SGA -b, default 3); 0 = keep every bubble.")] int bubbleRounds = 3,
+        [Description("Remove a bubble only if every other branch differs from the kept one by at most this fraction of alignment columns (SGA -d, default 0.05).")] double maxBubbleDivergence = 0.05,
+        [Description("... and by at most this fraction of gap columns (SGA -g, default 0.01).")] double maxBubbleGapDivergence = 0.01,
+        [Description("... and with no indel run longer than this (SGA --max-indel, default 20).")] int maxBubbleIndelLength = 20)
+    {
+        var scoring = BuildOverlapScoring(matchScore, mismatchScore, gapOpen, gapExtend);
+        if (scoring is not null && !allowIndels)
+            throw new ArgumentException("The overlap scoring options apply only with allowIndels = true.", nameof(allowIndels));
+        var p = new global::Seqeron.Genomics.Alignment.SequenceAssembler.AssemblyParameters(
+            minOverlap, minIdentity, 31, minContigLength);
+        var options = new global::Seqeron.Genomics.Alignment.SequenceAssembler.StringGraphOptions
+        {
+            Fuzz = fuzz,
+            MinTipLength = minTipLength,
+            TipRounds = tipRounds,
+            BubbleRounds = bubbleRounds,
+            MaxBubbleDivergence = maxBubbleDivergence,
+            MaxBubbleGapDivergence = maxBubbleGapDivergence,
+            MaxBubbleIndelLength = maxBubbleIndelLength,
+        };
+        var (r, s) = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleStringGraphWithSummary(
+            reads ?? Array.Empty<string>(), p, includeReverseComplement, allowIndels, scoring, options);
+        var dto = ToAssemblyDto(r);
+        return new StringGraphResultDto(dto.Contigs, dto.TotalReads, dto.AssembledReads, dto.N50, dto.LongestContig, dto.TotalLength,
+            s.ContainedReads, s.OverlapEdges, s.EdgesAfterReduction, s.TipReads, s.Bubbles, s.BubbleReads, s.Unitigs);
+    }
+
     [McpServerTool(Name = "assemble_de_bruijn", Title = "Assembly — de Bruijn Graph", ReadOnly = true)]
     [Description("Assembles input reads using a de Bruijn graph: shreds reads into their distinct k-mers (case-insensitive; coverage adds no edges; Velvet read rule: every non-ACGT symbol is read as A), builds the (k-1)-mer node graph, and outputs every maximal non-branching path (unitig) and isolated cycle as a contig (Compeau & Pevzner; Velvet), then reports assembly statistics. Double-stranded by default (Velvet records each k-mer together with its reverse complement, so reads from both strands join; each contig/reverse-complement pair is reported once); set includeReverseComplement = false for the single-strand textbook model (Rosalind BA3K/BA3M). Velvet graph cleaning (Zerbino & Birney 2008; velvetg): tip clipping is ON by default (clipTips; dead-end unitigs shorter than minTipLength k-mers, default 2k, that are a multiplicity minority or - second stage - of any multiplicity, which also drops isolated unitigs shorter than 2k k-mers); the coverage cut-off (-cov_cutoff) removes unitigs whose integer quotient total k-mer coverage / length is below coverageCutoff, and autoCoverageCutoff uses Velvet's estimate (length-weighted median unitig coverage / 2). Bubble removal (Velvet Tour Bus, correctGraph; removeBubbles, ON by default) runs between the two tip stages: where two paths of at most maxBubbleLength bp (default 100, Velvet -max_branch_length) join, are explored in order of arc time (node length / arc multiplicity) and their sequences agree (longest-common-subsequence score >= longer length - maxBubbleGaps [3] and 1 - score/length <= maxBubbleDivergence [0.2]), the slower (lower-multiplicity) branch is merged into the faster and its coverage added. Set clipTips = false and removeBubbles = false for the uncleaned textbook contigs.")]
     public static AssemblyResultDto AssembleDeBruijn(

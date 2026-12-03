@@ -18,7 +18,7 @@ Corrects substitution errors with the Musket k-mer spectrum corrector (Liu, Schm
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3850](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3850)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3860](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3860)
 
 ## Input Schema
 
@@ -149,5 +149,5 @@ Three copies of `ACGTACGT` make its 4-mers trusted (freq >= 2). The fourth read 
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3850](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3850)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3860](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3860)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

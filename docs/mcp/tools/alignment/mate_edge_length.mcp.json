@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.MateEdgeLength",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1863",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1937",
   "description": "Length of the mate-edge of one mate pair (Huson, Reinert & Myers 2002, section 2.2): l(e) = m - (l(B) - p1(f)) - p1(g), where m is the library mean insert, l(B) the length of the contig holding the first mate f, p1(f) its position in that contig and p1(g) the position of the second mate g in the next contig (positions 1-based, 1..length). The per-pair input of bundle_mate_edges.",
   "inputSchema": {
     "type": "object",

@@ -19,6 +19,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "alignment_statistics",
         "assemble_de_bruijn",
         "assemble_olc",
+        "assemble_string_graph",
         "assembly_stats",
         "build_scaffold_links",
         "bundle_mate_edges",

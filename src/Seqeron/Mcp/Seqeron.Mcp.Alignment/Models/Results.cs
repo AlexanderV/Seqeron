@@ -97,6 +97,22 @@ public record AssemblyResultDto(
     int LongestContig,
     long TotalLength);
 
+/// <summary>String-graph assembly result: contigs, statistics and the sizes of the pipeline stages.</summary>
+public record StringGraphResultDto(
+    string[] Contigs,
+    int TotalReads,
+    int AssembledReads,
+    double N50,
+    int LongestContig,
+    long TotalLength,
+    int ContainedReads,
+    int OverlapEdges,
+    int EdgesAfterReduction,
+    int TipReads,
+    int Bubbles,
+    int BubbleReads,
+    int Unitigs);
+
 /// <summary>Pairwise read overlap.</summary>
 public record OverlapDto(
     int ReadIndex1,

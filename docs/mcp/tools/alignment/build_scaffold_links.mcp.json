@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.BuildScaffoldLinks",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1462",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1536",
   "description": "Scaffolding links from aligned read pairs with the SSPACE-Basic v2.0 link counting, -k / -a / -z filters and layout (Boetzer et al. 2011); output feeds scaffold_contigs.",
   "inputSchema": {
     "type": "object",

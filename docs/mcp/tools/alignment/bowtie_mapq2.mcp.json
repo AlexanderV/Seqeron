@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.BowtieMapq2",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2844",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2918",
   "description": "Bowtie 2 mapping quality of an unpaired end-to-end alignment (BowtieMapq2, unique.h, the default --mapq-v 2) from its best score and the best score of any other alignment of the read, with the default minimum valid score L,-0.6,-0.6 (BowtieMinScore = (long)(-0.6 + -0.6 L), e.g. -30 for L = 50). Without a second-best alignment MAPQ is 42/40/24/23/8/3/0 by how close the best score is to perfect (0); with one, the gap between the two scores selects the row (an equal-best tie gives 1 or 0). This is the MAPQ calculate_coverage's minMapq filter uses.",
   "inputSchema": {
     "type": "object",

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.QualityTrimIndex",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3367",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3441",
   "description": "The cut interval of the BWA/cutadapt running-sum quality trim (cutadapt qualtrim.quality_trim_index) of one read from its decoded Phred scores: subtract the cutoff from each score and cut each end at the minimum partial sum. Returns the half-open interval [start, stop) of the bases to keep ((0, 0) when nothing survives). A cutoff < 1 leaves that end untrimmed. bwaMinLength = 35 reproduces BWA's BWA_MIN_RDLEN floor of the 3' scan, 0 = cutadapt's unrestricted scan. quality_trim_reads applies this per read (and returns the trimmed sequences).",
   "inputSchema": {
     "type": "object",

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.Scaffold",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2114",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2188",
   "description": "Order and orient contigs into scaffolds from paired-end links with the greedy path-merging rule (Huson, Reinert & Myers 2002): links in descending weight, a link used only if both contig ends it joins are free and it closes no cycle. Positive gapSize -> that many gapCharacter; negative gapSize -> the -gapSize overlap is collapsed when its bases agree (N matches anything), else (and for 0) the AGP unknown gap of 100. A link with a positive stdDev may interleave (zipper) two paths (Huson Algorithm 5.2) under the happy/unhappy test; transitiveReduction applies Huson §2.3 first. A negative gap whose -gapSize bases do not agree exactly is first aligned with the ABySS gapped overlap alignment (alignOverlaps, default true; matches >= minAlignedOverlap and matches/columns >= minAlignedIdentity) and merged with the column consensus (mismatch = IUPAC union, gap column lower case) before the unknown-size gap is emitted.",
   "inputSchema": {
     "type": "object",

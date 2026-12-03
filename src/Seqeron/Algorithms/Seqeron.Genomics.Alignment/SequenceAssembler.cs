@@ -634,24 +634,14 @@ public static partial class SequenceAssembler
     }
 
     /// <summary>
-    /// Overlap → Layout → Consensus for <see cref="AssembleOLC(IReadOnlyList{string}, AssemblyParameters?, bool)"/>:
-    /// removes contained reads, lays out the substring-free reads with the GREEDY edge-selection rule
-    /// (non-increasing overlap; out(u) = 0, in(v) = 0, no cycle) over oriented reads (one orientation, or
-    /// both with every edge consumed together with its twin), places contained reads inside their
-    /// containers, and computes each contig as the majority-vote consensus of its ungapped layout columns.
+    /// Containment removal shared by the greedy OLC layout and the string graph: for every read the container
+    /// (<see cref="FindContainer"/>) or null; the indices of the non-contained reads (graph nodes); and the
+    /// read → node map (-1 when contained).
     /// </summary>
-    private static List<(string Contig, int ReadCount)> BuildContigsFromOverlaps(
-        IReadOnlyList<string> reads,
-        AssemblyParameters param,
-        bool bothStrands,
-        bool gapped = false,
-        OverlapAlignment.Scoring? scoring = null)
+    private static ((int Container, int Offset, bool Reversed)?[] ContainedIn, List<int> NodeIndex, int[] NodeOf)
+        RemoveContainedReads(IReadOnlyList<string> reads, string[]? reverse, AssemblyParameters param)
     {
         int n = reads.Count;
-        int strands = bothStrands ? 2 : 1;
-        string[]? reverse = bothStrands ? reads.Select(ReverseComplement).ToArray() : null;
-
-        // --- Containment (Myers 2005): contained reads are removed from the overlap graph.
         var containedIn = new (int Container, int Offset, bool Reversed)?[n];
         for (int j = 0; j < n; j++)
             containedIn[j] = FindContainer(reads, reverse, j, param.MinOverlap, param.MinIdentity);
@@ -668,18 +658,57 @@ public static partial class SequenceAssembler
             }
         }
 
-        // --- Oriented nodes: id = node * strands + orientation (0 forward, 1 reverse complement);
-        // the twin of an oriented node is id ^ 1 (bidirected graph, Myers 2005).
-        int m = nodeIndex.Count;
-        var oriented = new List<string>(m * strands);
-        foreach (int r in nodeIndex)
+        return (containedIn, nodeIndex, nodeOf);
+    }
+
+    /// <summary>
+    /// Each contained read resolved to its non-contained root (container chains composed): the orientation
+    /// (true = reverse complement) and start of the read in the root's forward frame, grouped by root read.
+    /// </summary>
+    private static Dictionary<int, List<(int Read, bool Reversed, int Offset)>> PlaceContainedReads(
+        IReadOnlyList<string> reads,
+        (int Container, int Offset, bool Reversed)?[] containedIn,
+        int[] nodeOf)
+    {
+        int n = reads.Count;
+        (int Root, bool Reversed, int Offset) ResolveRoot(int j)
         {
-            oriented.Add(reads[r]);
-            if (bothStrands) oriented.Add(reverse![r]);
+            var (c, off, rev) = containedIn[j]!.Value;
+            int len = reads[j].Length;
+            // Placement in the container's forward frame.
+            bool orient = rev;
+            int offset = rev ? reads[c].Length - off - len : off;
+            if (!containedIn[c].HasValue)
+                return (c, orient, offset);
+
+            var (root, cRev, cOff) = ResolveRoot(c);
+            return cRev
+                ? (root, !orient, cOff + reads[c].Length - offset - len)
+                : (root, orient, cOff + offset);
         }
 
-        // --- Overlap graph over oriented reads; an edge u -> v and its twin rc(v) -> rc(u) have
-        // the same length. Edges between the two orientations of one read are meaningless.
+        var placedByRoot = new Dictionary<int, List<(int Read, bool Reversed, int Offset)>>();
+        for (int j = 0; j < n; j++)
+        {
+            if (nodeOf[j] >= 0) continue;
+            var (root, rev, off) = ResolveRoot(j);
+            if (!placedByRoot.TryGetValue(root, out var list))
+                placedByRoot[root] = list = new List<(int, bool, int)>();
+            list.Add((j, rev, off));
+        }
+
+        return placedByRoot;
+    }
+
+    /// <summary>
+    /// The overlap edges over oriented reads (id = read * strands + orientation) shared by the greedy OLC layout and
+    /// the string graph: <see cref="FindAllOverlaps"/> (Hamming) or <see cref="FindAllOverlapsGapped"/> (then the
+    /// edge weight is the number of matches and the alignments are returned by (from, to)); an edge u → v and its
+    /// twin rc(v) → rc(u) have the same length; edges between the two orientations of one read are dropped.
+    /// </summary>
+    private static (IEnumerable<Overlap> Edges, Dictionary<(int, int), GappedOverlap>? Alignments) FindOrientedOverlaps(
+        List<string> oriented, int strands, AssemblyParameters param, bool gapped, OverlapAlignment.Scoring? scoring)
+    {
         Dictionary<(int, int), GappedOverlap>? alignments = null;
         IEnumerable<Overlap> found;
         if (gapped)
@@ -694,8 +723,121 @@ public static partial class SequenceAssembler
             found = FindAllOverlaps(oriented, param.MinOverlap, param.MinIdentity);
         }
 
+        return (found.Where(o => o.ReadIndex1 / strands != o.ReadIndex2 / strands).ToList(), alignments);
+    }
+
+    /// <summary>
+    /// The contig or its reverse complement, whichever is the ordinally smaller string (case-insensitive), so a
+    /// {contig, reverse complement} pair is reported once.
+    /// </summary>
+    private static string SmallerStrand(string contig)
+    {
+        string rc = ReverseComplement(contig);
+        return string.Compare(rc, contig, StringComparison.OrdinalIgnoreCase) < 0 ? rc : contig;
+    }
+
+    /// <summary>
+    /// Consensus of one layout path over oriented nodes (shared by the greedy OLC layout and the string-graph
+    /// unitigs): every read on the path is placed at the cumulative offset of its predecessor (read length minus
+    /// the overlap to the successor), the contained reads of each path read are placed inside it, and the contig is
+    /// the column-wise majority vote (<see cref="ComputeConsensus(IReadOnlyList{string}, double, char)"/>) — or,
+    /// for gapped overlaps, the glued alignment consensus. Returns the contig (not yet strand-canonicalised) and
+    /// the number of reads in the layout (path reads plus contained reads).
+    /// </summary>
+    private static (string Contig, int ReadCount) SpellLayoutContig(
+        IReadOnlyList<int> path,
+        int[] overlapToSuccessor,
+        int strands,
+        List<int> nodeIndex,
+        IReadOnlyList<string> reads,
+        string[]? reverse,
+        List<string> oriented,
+        Dictionary<int, List<(int Read, bool Reversed, int Offset)>> placedByRoot,
+        Dictionary<(int, int), GappedOverlap>? alignments)
+    {
+        bool bothStrands = strands == 2;
+        var rows = new List<(int offset, string read)>();
+        var pathReads = new List<string>();
+        var pathLinks = new List<GappedOverlap>();
+        var pathContained = new List<IReadOnlyList<(int At, string Read)>>();
+        int offsetInContig = 0;
+        for (int k = 0; k < path.Count; k++)
+        {
+            int current = path[k];
+            int root = nodeIndex[current / strands];
+            bool rootReversed = bothStrands && (current & 1) == 1;
+            rows.Add((offsetInContig, rootReversed ? reverse![root] : reads[root]));
+            var containedHere = new List<(int At, string Read)>();
+            if (placedByRoot.TryGetValue(root, out var contained))
+            {
+                foreach (var (read, rev, off) in contained)
+                {
+                    int len = reads[read].Length;
+                    // Reverse-complemented root: mirror the placement inside the root.
+                    bool useReverse = rev ^ rootReversed;
+                    int at = rootReversed ? reads[root].Length - off - len : off;
+                    string text = useReverse ? reverse![read] : reads[read];
+                    rows.Add((offsetInContig + at, text));
+                    containedHere.Add((at, text));
+                }
+            }
+
+            pathReads.Add(oriented[current]);
+            pathContained.Add(containedHere);
+            if (k + 1 < path.Count)
+            {
+                int next = path[k + 1];
+                offsetInContig += oriented[current].Length - overlapToSuccessor[current];
+                if (alignments is not null) pathLinks.Add(alignments[(current, next)]);
+            }
+        }
+
+        string contig;
+        if (rows.Count == 1)
+            contig = rows[0].read; // a one-read layout: its consensus is the read itself (returned verbatim)
+        else if (alignments is not null)
+            contig = GappedLayoutConsensus(pathReads, pathLinks, pathContained);
+        else
+            // Ungapped layout: pad each read with gap symbols to its column offset and take the
+            // column-wise majority vote (Biopython dumb_consensus rule; ties -> 'N', upper-cased).
+            contig = ComputeConsensus(rows.Select(r => new string(GapDash, r.offset) + r.read).ToList());
+
+        return (contig, rows.Count);
+    }
+
+    /// <summary>
+    /// Overlap → Layout → Consensus for <see cref="AssembleOLC(IReadOnlyList{string}, AssemblyParameters?, bool)"/>:
+    /// removes contained reads, lays out the substring-free reads with the GREEDY edge-selection rule
+    /// (non-increasing overlap; out(u) = 0, in(v) = 0, no cycle) over oriented reads (one orientation, or
+    /// both with every edge consumed together with its twin), places contained reads inside their
+    /// containers, and computes each contig as the majority-vote consensus of its ungapped layout columns.
+    /// </summary>
+    private static List<(string Contig, int ReadCount)> BuildContigsFromOverlaps(
+        IReadOnlyList<string> reads,
+        AssemblyParameters param,
+        bool bothStrands,
+        bool gapped = false,
+        OverlapAlignment.Scoring? scoring = null)
+    {
+        int strands = bothStrands ? 2 : 1;
+        string[]? reverse = bothStrands ? reads.Select(ReverseComplement).ToArray() : null;
+
+        // --- Containment (Myers 2005): contained reads are removed from the overlap graph.
+        var (containedIn, nodeIndex, nodeOf) = RemoveContainedReads(reads, reverse, param);
+
+        // --- Oriented nodes: id = node * strands + orientation (0 forward, 1 reverse complement);
+        // the twin of an oriented node is id ^ 1 (bidirected graph, Myers 2005).
+        int m = nodeIndex.Count;
+        var oriented = new List<string>(m * strands);
+        foreach (int r in nodeIndex)
+        {
+            oriented.Add(reads[r]);
+            if (bothStrands) oriented.Add(reverse![r]);
+        }
+
+        // --- Overlap graph over oriented reads (shared with the string graph).
+        var (found, alignments) = FindOrientedOverlaps(oriented, strands, param, gapped, scoring);
         var edges = found
-            .Where(o => o.ReadIndex1 / strands != o.ReadIndex2 / strands)
             .OrderByDescending(o => o.OverlapLength)
             .ThenBy(o => o.ReadIndex1)
             .ThenBy(o => o.ReadIndex2)
@@ -742,33 +884,8 @@ public static partial class SequenceAssembler
             component[rv] = ru;
         }
 
-        // Each contained read resolved to its non-contained root: the orientation (true = reverse
-        // complement) and start of the read in the root's forward frame.
-        (int Root, bool Reversed, int Offset) ResolveRoot(int j)
-        {
-            var (c, off, rev) = containedIn[j]!.Value;
-            int len = reads[j].Length;
-            // Placement in the container's forward frame.
-            bool orient = rev;
-            int offset = rev ? reads[c].Length - off - len : off;
-            if (!containedIn[c].HasValue)
-                return (c, orient, offset);
-
-            var (root, cRev, cOff) = ResolveRoot(c);
-            return cRev
-                ? (root, !orient, cOff + reads[c].Length - offset - len)
-                : (root, orient, cOff + offset);
-        }
-
-        var placedByRoot = new Dictionary<int, List<(int Read, bool Reversed, int Offset)>>();
-        for (int j = 0; j < n; j++)
-        {
-            if (nodeOf[j] >= 0) continue;
-            var (root, rev, off) = ResolveRoot(j);
-            if (!placedByRoot.TryGetValue(root, out var list))
-                placedByRoot[root] = list = new List<(int, bool, int)>();
-            list.Add((j, rev, off));
-        }
+        // Each contained read placed in the frame of its non-contained root.
+        var placedByRoot = PlaceContainedReads(reads, containedIn, nodeOf);
 
         // --- Consensus: one contig per greedy path (every path starts at a node with no predecessor);
         // with two strands a path and its reverse complement are the same contig, reported once.
@@ -778,63 +895,20 @@ public static partial class SequenceAssembler
         {
             if (hasPredecessor[start] || visited[start / strands]) continue;
 
-            var rows = new List<(int offset, string read)>();
-            var pathReads = new List<string>();
-            var pathLinks = new List<GappedOverlap>();
-            var pathContained = new List<IReadOnlyList<(int At, string Read)>>();
-            int current = start, offsetInContig = 0;
-            while (current != -1)
+            var path = new List<int>();
+            for (int cur = start; cur != -1; cur = successor[cur])
             {
-                int node = current / strands;
-                visited[node] = true;
-                int root = nodeIndex[node];
-                bool rootReversed = bothStrands && (current & 1) == 1;
-                rows.Add((offsetInContig, rootReversed ? reverse![root] : reads[root]));
-                var containedHere = new List<(int At, string Read)>();
-                if (placedByRoot.TryGetValue(root, out var contained))
-                {
-                    foreach (var (read, rev, off) in contained)
-                    {
-                        int len = reads[read].Length;
-                        // Reverse-complemented root: mirror the placement inside the root.
-                        bool useReverse = rev ^ rootReversed;
-                        int at = rootReversed ? reads[root].Length - off - len : off;
-                        string text = useReverse ? reverse![read] : reads[read];
-                        rows.Add((offsetInContig + at, text));
-                        containedHere.Add((at, text));
-                    }
-                }
-
-                pathReads.Add(oriented[current]);
-                pathContained.Add(containedHere);
-                int next = successor[current];
-                if (next != -1)
-                {
-                    offsetInContig += oriented[current].Length - overlapToSuccessor[current];
-                    if (alignments is not null) pathLinks.Add(alignments[(current, next)]);
-                }
-
-                current = next;
+                visited[cur / strands] = true;
+                path.Add(cur);
             }
 
-            string contig;
-            if (rows.Count == 1)
-                contig = rows[0].read; // a one-read layout: its consensus is the read itself (returned verbatim)
-            else if (alignments is not null)
-                contig = GappedLayoutConsensus(pathReads, pathLinks, pathContained);
-            else
-                // Ungapped layout: pad each read with gap symbols to its column offset and take the
-                // column-wise majority vote (Biopython dumb_consensus rule; ties -> 'N', upper-cased).
-                contig = ComputeConsensus(rows.Select(r => new string(GapDash, r.offset) + r.read).ToList());
+            var (contig, readCount) = SpellLayoutContig(
+                path, overlapToSuccessor, strands, nodeIndex, reads, reverse, oriented, placedByRoot, alignments);
 
             if (bothStrands)
-            {
-                string rc = ReverseComplement(contig);
-                if (string.Compare(rc, contig, StringComparison.OrdinalIgnoreCase) < 0)
-                    contig = rc;
-            }
+                contig = SmallerStrand(contig);
 
-            contigs.Add((contig, rows.Count));
+            contigs.Add((contig, readCount));
         }
 
         return contigs;

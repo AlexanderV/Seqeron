@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 513 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 514 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 513 | 513 |
-| Schema+Binding tests | 513 | 513 |
-| Docs (.md + .mcp.json) | 513 | 513 |
+| Gold-standard binding | 514 | 514 |
+| Schema+Binding tests | 514 | 514 |
+| Docs (.md + .mcp.json) | 514 | 514 |
 
 ## Per-server summary
 
@@ -20,7 +20,7 @@
 | Core | SuffixTree.Mcp.Core | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 | Sequence | Seqeron.Mcp.Sequence | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
 | Parsers | Seqeron.Mcp.Parsers | 41 | 41/41 | 41/41 | 41/41 | ✅ done |
-| Alignment | Seqeron.Mcp.Alignment | 43 | 43/43 | 43/43 | 43/43 | ✅ done |
+| Alignment | Seqeron.Mcp.Alignment | 44 | 44/44 | 44/44 | 44/44 | ✅ done |
 | Analysis | Seqeron.Mcp.Analysis | 127 | 127/127 | 127/127 | 127/127 | ✅ done |
 | Annotation | Seqeron.Mcp.Annotation | 130 | 130/130 | 130/130 | 130/130 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 36 | 36/36 | 36/36 | 36/36 | ✅ done |
@@ -140,53 +140,54 @@
 | 40 | `vcf_variant_length` | ☑ | ☑ | ☑ |
 | 41 | `vcf_write` | ☑ | ☑ | ☑ |
 
-### Alignment (Seqeron.Mcp.Alignment) — 43 tools
+### Alignment (Seqeron.Mcp.Alignment) — 44 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
 | 1 | `alignment_statistics` | ☑ | ☑ | ☑ |
 | 2 | `assemble_de_bruijn` | ☑ | ☑ | ☑ |
 | 3 | `assemble_olc` | ☑ | ☑ | ☑ |
-| 4 | `assembly_stats` | ☑ | ☑ | ☑ |
-| 5 | `bowtie_mapq2` | ☑ | ☑ | ☑ |
-| 6 | `build_de_bruijn_graph` | ☑ | ☑ | ☑ |
-| 7 | `build_scaffold_links` | ☑ | ☑ | ☑ |
-| 8 | `bundle_mate_edges` | ☑ | ☑ | ☑ |
-| 9 | `calculate_coverage` | ☑ | ☑ | ☑ |
-| 10 | `compute_consensus` | ☑ | ☑ | ☑ |
-| 11 | `damerau_alignment` | ☑ | ☑ | ☑ |
-| 12 | `damerau_levenshtein_distance` | ☑ | ☑ | ☑ |
-| 13 | `edit_alignment` | ☑ | ☑ | ☑ |
-| 14 | `error_correct_reads` | ☑ | ☑ | ☑ |
-| 15 | `estimate_gap_size` | ☑ | ☑ | ☑ |
-| 16 | `estimate_kmer_cutoff` | ☑ | ☑ | ☑ |
-| 17 | `find_all_overlaps` | ☑ | ☑ | ☑ |
-| 18 | `find_all_overlaps_gapped` | ☑ | ☑ | ☑ |
-| 19 | `find_best_match` | ☑ | ☑ | ☑ |
-| 20 | `find_edit_end_positions` | ☑ | ☑ | ☑ |
-| 21 | `find_maximal_non_branching_paths` | ☑ | ☑ | ☑ |
-| 22 | `find_overlap` | ☑ | ☑ | ☑ |
-| 23 | `find_overlap_gapped` | ☑ | ☑ | ☑ |
-| 24 | `find_with_edits` | ☑ | ☑ | ☑ |
-| 25 | `find_with_mismatches` | ☑ | ☑ | ☑ |
-| 26 | `format_alignment` | ☑ | ☑ | ☑ |
-| 27 | `frequent_kmers_with_mismatches` | ☑ | ☑ | ☑ |
-| 28 | `frequent_kmers_with_mismatches_and_revcomp` | ☑ | ☑ | ☑ |
-| 29 | `global_align` | ☑ | ☑ | ☑ |
-| 30 | `kmer_multiplicity_histogram` | ☑ | ☑ | ☑ |
-| 31 | `local_align` | ☑ | ☑ | ☑ |
-| 32 | `mate_edge_length` | ☑ | ☑ | ☑ |
-| 33 | `merge_contigs` | ☑ | ☑ | ☑ |
-| 34 | `merge_sequences` | ☑ | ☑ | ☑ |
-| 35 | `multiple_align` | ☑ | ☑ | ☑ |
-| 36 | `nextseq_trim_index` | ☑ | ☑ | ☑ |
-| 37 | `poly_a_trim_index` | ☑ | ☑ | ☑ |
-| 38 | `quality_trim_index` | ☑ | ☑ | ☑ |
-| 39 | `quality_trim_reads` | ☑ | ☑ | ☑ |
-| 40 | `scaffold_contigs` | ☑ | ☑ | ☑ |
-| 41 | `semi_global_align` | ☑ | ☑ | ☑ |
-| 42 | `sequence_identity` | ☑ | ☑ | ☑ |
-| 43 | `transitive_reduce_links` | ☑ | ☑ | ☑ |
+| 4 | `assemble_string_graph` | ☑ | ☑ | ☑ |
+| 5 | `assembly_stats` | ☑ | ☑ | ☑ |
+| 6 | `bowtie_mapq2` | ☑ | ☑ | ☑ |
+| 7 | `build_de_bruijn_graph` | ☑ | ☑ | ☑ |
+| 8 | `build_scaffold_links` | ☑ | ☑ | ☑ |
+| 9 | `bundle_mate_edges` | ☑ | ☑ | ☑ |
+| 10 | `calculate_coverage` | ☑ | ☑ | ☑ |
+| 11 | `compute_consensus` | ☑ | ☑ | ☑ |
+| 12 | `damerau_alignment` | ☑ | ☑ | ☑ |
+| 13 | `damerau_levenshtein_distance` | ☑ | ☑ | ☑ |
+| 14 | `edit_alignment` | ☑ | ☑ | ☑ |
+| 15 | `error_correct_reads` | ☑ | ☑ | ☑ |
+| 16 | `estimate_gap_size` | ☑ | ☑ | ☑ |
+| 17 | `estimate_kmer_cutoff` | ☑ | ☑ | ☑ |
+| 18 | `find_all_overlaps` | ☑ | ☑ | ☑ |
+| 19 | `find_all_overlaps_gapped` | ☑ | ☑ | ☑ |
+| 20 | `find_best_match` | ☑ | ☑ | ☑ |
+| 21 | `find_edit_end_positions` | ☑ | ☑ | ☑ |
+| 22 | `find_maximal_non_branching_paths` | ☑ | ☑ | ☑ |
+| 23 | `find_overlap` | ☑ | ☑ | ☑ |
+| 24 | `find_overlap_gapped` | ☑ | ☑ | ☑ |
+| 25 | `find_with_edits` | ☑ | ☑ | ☑ |
+| 26 | `find_with_mismatches` | ☑ | ☑ | ☑ |
+| 27 | `format_alignment` | ☑ | ☑ | ☑ |
+| 28 | `frequent_kmers_with_mismatches` | ☑ | ☑ | ☑ |
+| 29 | `frequent_kmers_with_mismatches_and_revcomp` | ☑ | ☑ | ☑ |
+| 30 | `global_align` | ☑ | ☑ | ☑ |
+| 31 | `kmer_multiplicity_histogram` | ☑ | ☑ | ☑ |
+| 32 | `local_align` | ☑ | ☑ | ☑ |
+| 33 | `mate_edge_length` | ☑ | ☑ | ☑ |
+| 34 | `merge_contigs` | ☑ | ☑ | ☑ |
+| 35 | `merge_sequences` | ☑ | ☑ | ☑ |
+| 36 | `multiple_align` | ☑ | ☑ | ☑ |
+| 37 | `nextseq_trim_index` | ☑ | ☑ | ☑ |
+| 38 | `poly_a_trim_index` | ☑ | ☑ | ☑ |
+| 39 | `quality_trim_index` | ☑ | ☑ | ☑ |
+| 40 | `quality_trim_reads` | ☑ | ☑ | ☑ |
+| 41 | `scaffold_contigs` | ☑ | ☑ | ☑ |
+| 42 | `semi_global_align` | ☑ | ☑ | ☑ |
+| 43 | `sequence_identity` | ☑ | ☑ | ☑ |
+| 44 | `transitive_reduce_links` | ☑ | ☑ | ☑ |
 
 ### Analysis (Seqeron.Mcp.Analysis) — 127 tools
 

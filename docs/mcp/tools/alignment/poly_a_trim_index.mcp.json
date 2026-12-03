@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.PolyATrimIndex",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3522",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3596",
   "description": "Cut index of the cutadapt --poly-a trimmer (poly_a_trim_index): the poly-A tail (>= 3 bases, error rate <= 0.2, mismatch penalty 2) as the best-scoring suffix scanned from the 3' end. revcomp = false returns the tail start (keep [0, index)); revcomp = true the poly-T head end (keep [index, length)), the variant cutadapt applies to read 2. Returns the length (revcomp = false) or 0 (true) when nothing is trimmed.",
   "inputSchema": {
     "type": "object",
