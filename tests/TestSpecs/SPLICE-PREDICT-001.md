@@ -196,3 +196,4 @@ None — all behaviors confirmed by evidence. No residual assumptions.
 | DP-4 | Ensembl coding introns, exact coordinates: ORF only >= 8/14, with hexamer exon score >= 10/14 (HBB 2, TP53 8) | measured, see Evidence |
 | DP-5 | No start codon / no reachable ORF -> null; invalid lengths / start -> ArgumentOutOfRange; exons + introns tile the input; exon phase = preceding coding nt mod 3 | contract |
 | DP-6 | MCP `predict_gene_structure` `model = splice_dp` delegates (CDS fields), unknown model / no ORF -> error, greedy unchanged | wrapper |
+| DP-7 | `MaxEntPriorIntronPenalty` = log2(179,438/8,415) + log2(180,957/8,465) = 8.8324 bits; measured vs the tuned default 12 on the 14 Ensembl introns: 7/14 (75 predicted) vs 8/14 (35), so the default stays 12 | Yeo & Burge 2004 Table 1; Evidence R2-6a (F52) |

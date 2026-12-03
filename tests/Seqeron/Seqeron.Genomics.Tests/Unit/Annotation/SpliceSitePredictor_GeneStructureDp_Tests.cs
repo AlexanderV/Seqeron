@@ -349,6 +349,36 @@ public class SpliceSitePredictor_GeneStructureDp_Tests
     }
 
     [Test]
+    public void IntronPenalty_SourcedMaxEntPrior_IsLog2DecoyPerRealSiteSum()
+    {
+        // Yeo & Burge 2004 Table 1 training sets: 5'ss 8,415 real / 179,438 decoys; 3'ss 8,465 real / 180,957 decoys.
+        Assert.That(SpliceSitePredictor.MaxEntPriorIntronPenalty,
+            Is.EqualTo(Math.Log2(179438.0 / 8415) + Math.Log2(180957.0 / 8465)).Within(1e-12));
+        Assert.That(SpliceSitePredictor.MaxEntPriorIntronPenalty, Is.EqualTo(8.8324).Within(1e-3));
+    }
+
+    [Test]
+    public void IntronPenalty_SourcedValueVersusTunedDefault_MeasuredOnEnsemblGenes()
+    {
+        // Measured (Evidence F52): the sourced 8.83 bits is worse than the tuned 12 on the evaluation genes
+        // (7/14 recall, 75 predicted vs 8/14, 35), so the default stays 12.
+        int hitSourced = 0, predSourced = 0, hitTuned = 0, predTuned = 0;
+        foreach (var g in LoadGenes())
+        {
+            foreach (var (pen, isSourced) in new[] { (SpliceSitePredictor.MaxEntPriorIntronPenalty, true), (12.0, false) })
+            {
+                var r = SpliceSitePredictor.PredictGeneStructureDp(g.Seq, g.Start, intronPenalty: pen)!.Value;
+                var pred = r.Structure.Introns.Select(i => (i.Start, i.End)).ToHashSet();
+                int hit = g.Introns.Count(pred.Contains);
+                if (isSourced) { hitSourced += hit; predSourced += pred.Count; } else { hitTuned += hit; predTuned += pred.Count; }
+            }
+        }
+        TestContext.Out.WriteLine($"sourced 8.83: {hitSourced}/14, {predSourced} predicted; tuned 12: {hitTuned}/14, {predTuned} predicted");
+        Assert.That((hitSourced, predSourced), Is.EqualTo((7, 75)));
+        Assert.That((hitTuned, predTuned), Is.EqualTo((8, 35)));
+    }
+
+    [Test]
     public void Greedy_PredictGeneStructure_Unchanged_ByTheDpOption()
     {
         var g = LoadGenes().Single(x => x.Name == "HBB");
