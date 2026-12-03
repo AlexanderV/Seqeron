@@ -29,6 +29,7 @@ Assemble reads with the overlap-layout-consensus approach: detect pairwise suffi
 | `minIdentity` | number | No | Minimum identity ratio for an overlap to be accepted (0.0-1.0). (default: 0.9) |
 | `kmerSize` | integer | No | K-mer size (unused by OLC path; shared parameter). (default: 31) |
 | `minContigLength` | integer | No | Minimum contig length to keep (bp). (default: 100) |
+| `includeReverseComplement` | boolean | No | Double-stranded reads (Myers 2005 bidirected overlap graph): both orientations of every read are nodes, an overlap edge is consumed together with its twin, contained reads are detected on either strand, and each contig/reverse-complement pair is reported once (as the ordinally smaller string, case-insensitive). Default false: single-strand GREEDY shortest-common-superstring model (Blum et al. 1994; Langmead `greedy_scs`) in which a read and its reverse complement are unrelated. (default: false) |
 
 ## Output Schema
 

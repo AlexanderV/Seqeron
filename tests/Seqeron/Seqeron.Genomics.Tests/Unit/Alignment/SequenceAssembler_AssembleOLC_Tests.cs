@@ -468,4 +468,167 @@ public class SequenceAssembler_AssembleOLC_Tests
     }
 
     #endregion
+
+    #region Strand model (includeReverseComplement) — A1-1
+
+    private static string Rc(string s) => string.Create(s.Length, s, static (span, src) =>
+    {
+        for (int i = 0; i < span.Length; i++)
+            span[i] = src[src.Length - 1 - i] switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' };
+    });
+
+    private static string Canonical(string s) => string.CompareOrdinal(Rc(s), s) < 0 ? Rc(s) : s;
+
+    private static readonly SequenceAssembler.AssemblyParameters ExactL4 = new(4, 1.0, 31, 1);
+
+    // Genome ATGGCGTGCAAGTTCCGA; read 1 = g[0..10], read 2 = reverse complement of g[6..18]; they overlap by 4 (TGCA)
+    // only after reverse-complementing read 2.
+    private const string StrandGenome = "ATGGCGTGCAAGTTCCGA";
+
+    [Test]
+    public void AssembleOLC_Default_IsSingleStrand_OppositeStrandReadsDoNotJoin()
+    {
+        var reads = new[] { StrandGenome[..10], Rc(StrandGenome[6..]) };
+
+        var plain = SequenceAssembler.AssembleOLC(reads, ExactL4);
+        var explicitFalse = SequenceAssembler.AssembleOLC(reads, ExactL4, includeReverseComplement: false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(plain.Contigs.OrderBy(c => c, StringComparer.Ordinal), Is.EqualTo(reads.OrderBy(c => c, StringComparer.Ordinal)));
+            Assert.That(explicitFalse.Contigs, Is.EqualTo(plain.Contigs));
+        });
+    }
+
+    [Test]
+    public void AssembleOLC_ReverseComplementOption_JoinsOppositeStrandReads()
+    {
+        var reads = new[] { StrandGenome[..10], Rc(StrandGenome[6..]) };
+
+        var result = SequenceAssembler.AssembleOLC(reads, ExactL4, includeReverseComplement: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Contigs, Is.EqualTo(new[] { Canonical(StrandGenome) }),
+                "One contig, reported once as the smaller of contig / reverse complement.");
+            Assert.That(result.AssembledReads, Is.EqualTo(2));
+        });
+    }
+
+    [Test]
+    public void AssembleOLC_ReverseComplementOption_ReadOrientationDoesNotMatter()
+    {
+        string[] fragments = { StrandGenome[..10], StrandGenome[6..], };
+        foreach (bool flip1 in new[] { false, true })
+        foreach (bool flip2 in new[] { false, true })
+        {
+            var reads = new[] { flip1 ? Rc(fragments[0]) : fragments[0], flip2 ? Rc(fragments[1]) : fragments[1] };
+            var result = SequenceAssembler.AssembleOLC(reads, ExactL4, includeReverseComplement: true);
+            Assert.That(result.Contigs, Is.EqualTo(new[] { Canonical(StrandGenome) }), $"flip1={flip1} flip2={flip2}");
+        }
+    }
+
+    [Test]
+    public void AssembleOLC_ReverseComplementOption_ContainedReadOnOppositeStrandIsPlaced()
+    {
+        string genome = "GATTACAGGTCCTTAAGCTTGACCAGT";
+        var reads = new[] { genome, Rc(genome.Substring(5, 12)) };
+
+        var result = SequenceAssembler.AssembleOLC(reads, ExactL4, includeReverseComplement: true);
+        var single = SequenceAssembler.AssembleOLC(reads, ExactL4);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Contigs, Is.EqualTo(new[] { Canonical(genome) }));
+            Assert.That(result.AssembledReads, Is.EqualTo(2), "A read placed on the reverse strand counts as assembled.");
+            Assert.That(single.Contigs, Has.Count.EqualTo(2), "Single-strand: the reverse-complemented read is not contained.");
+        });
+    }
+
+    [Test]
+    public void AssembleOLC_ReverseComplementOption_SingleReadAndPalindrome_AreNotSelfJoined()
+    {
+        var palindrome = SequenceAssembler.AssembleOLC(new[] { "GAATTC" }, new(3, 1.0, 31, 1), true);
+        var lower = SequenceAssembler.AssembleOLC(new[] { "ttga" }, new(3, 1.0, 31, 1), true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(palindrome.Contigs, Is.EqualTo(new[] { "GAATTC" }));
+            Assert.That(palindrome.AssembledReads, Is.EqualTo(1));
+            Assert.That(lower.Contigs, Is.EqualTo(new[] { "TCAA" }), "Smaller (case-insensitive) of TTGA / TCAA.");
+        });
+    }
+
+    [Test]
+    public void AssembleOLC_ReverseComplementOption_MismatchResolvedByMajorityOnReverseStrand()
+    {
+        // F3 read set, middle read reverse-complemented: same consensus as the single-strand answer.
+        var reads = new[] { "ACGTTGCTAC", Rc("TGCAACGGAT"), "GCAACGGATT" };
+        var result = SequenceAssembler.AssembleOLC(reads, new(5, 0.8, 31, 1), true);
+
+        Assert.That(result.Contigs, Is.EqualTo(new[] { Canonical("ACGTTGCAACGGATT") }));
+    }
+
+    // Python oracle tools/review/oracles/B10/ASSEMBLY-OLC-001-strand.py (greedy SCS over reads + reverse
+    // complements, whole-string merging, exact overlaps >= 12); contigs sorted, each as min(contig, rc).
+    private static readonly object[] StrandOracleCases =
+    {
+        new object[] { new[] { "GGTAATCAGAGCGGTAAATTAAACTTCCTTCTGCACA", "GCTCTGATTACCCCCCGATATAATAGACGCA", "TGGCGCGGTGTGCAGAAGGA", "CCCGATATAATAGACGCAGAATGCTCCCGT" }, new[] { "ACGGGAGCATTCTGCGTCTATTATATCGGGGGGTAATCAGAGCGGTAAATTAAACTTCCTTCTGCACACCGCGCCA" } },
+        new object[] { new[] { "AAAGTACTGGTTGTGACTTTCGCCACACAGGGCGGGCCTA", "GTCACAACCAGTACTTTGTAATAAAAGAAA", "GAACTTCGGCTGGG", "GAACTTCGGCTGGGGTAGGCCCGCCCTGTGTGGC" }, new[] { "GAACTTCGGCTGGGGTAGGCCCGCCCTGTGTGGCGAAAGTCACAACCAGTACTTTGTAATAAAAGAAA" } },
+        new object[] { new[] { "TCGCACCACACCGGATAAGA", "AACACAGACTATGCCGCCATAGAACGGTTTTAGGGAG", "GTACAACATGGTCTTATCCGGTGTGGT", "GGCATAGTCTGTGTTATTTAGTACAACATGGTC" }, new[] { "CTCCCTAAAACCGTTCTATGGCGGCATAGTCTGTGTTATTTAGTACAACATGGTCTTATCCGGTGTGGTGCGA" } },
+        new object[] { new[] { "GTAATAGGGGATCTGAGCGGTAGTATTACACTCA", "AT", "ATGGTTATGTTGCCTACAAAG", "ATCCCCTATTACTTCCGCTTTGTAGGCAACAT" }, new[] { "AT", "ATGGTTATGTTGCCTACAAAGCGGAAGTAATAGGGGATCTGAGCGGTAGTATTACACTCA" } },
+        new object[] { new[] { "CAATCGGGCTCGCACCCTGGGCATGTTCATAATGTTAT", "CGGTACCGTTAG" }, new[] { "ATAACATTATGAACATGCCCAGGGTGCGAGCCCGATTG", "CGGTACCGTTAG" } },
+    };
+
+    [TestCaseSource(nameof(StrandOracleCases))]
+    public void AssembleOLC_ReverseComplementOption_MatchesGreedyScsOracle(string[] reads, string[] expected)
+    {
+        var result = SequenceAssembler.AssembleOLC(reads, new(12, 1.0, 31, 1), true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Contigs.OrderBy(c => c, StringComparer.Ordinal), Is.EqualTo(expected));
+            Assert.That(result.AssembledReads, Is.EqualTo(reads.Length));
+        });
+    }
+
+    // Both-strand reads from a repeat-free genome that tile it: one contig = canonical genome, whatever
+    // the orientation of each read (300 random genomes; same construction as the oracle).
+    [Test]
+    public void AssembleOLC_ReverseComplementOption_RandomTilingsOfBothStrands_ReconstructGenome()
+    {
+        var rng = new Random(17_001);
+        for (int trial = 0; trial < 300; trial++)
+        {
+            string g;
+            while (true)
+            {
+                g = new string(Enumerable.Range(0, rng.Next(60, 140)).Select(_ => "ACGT"[rng.Next(4)]).ToArray());
+                var kmers = new HashSet<string>();
+                bool unique = true;
+                for (int i = 0; i + 10 <= g.Length && unique; i++)
+                {
+                    unique &= kmers.Add(g.Substring(i, 10));
+                    unique &= kmers.Add(Rc(g.Substring(i, 10)));
+                }
+                if (unique) break;
+            }
+
+            var reads = new List<string>();
+            for (int pos = 0; ;)
+            {
+                int len = rng.Next(25, 41);
+                if (pos + len > g.Length) pos = g.Length - len; // last read ends at the genome end
+                string r = g.Substring(pos, len);
+                reads.Add(rng.NextDouble() < 0.5 ? Rc(r) : r);
+                if (pos + len >= g.Length) break;
+                pos += len - rng.Next(12, 21); // consecutive reads overlap by 12..20 bases
+            }
+
+            var result = SequenceAssembler.AssembleOLC(reads.OrderBy(_ => rng.Next()).ToList(), new(11, 1.0, 31, 1), true);
+            Assert.That(result.Contigs, Is.EqualTo(new[] { Canonical(g) }), $"trial {trial}");
+        }
+    }
+
+    #endregion
 }

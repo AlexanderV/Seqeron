@@ -31,4 +31,19 @@ public class AssembleOlcTests
             Assert.That(r.N50, Is.EqualTo(15));
         });
     }
+
+    [Test]
+    public void AssembleOlc_IncludeReverseComplement_JoinsOppositeStrandReads_DefaultIsSingleStrand()
+    {
+        // A1-1: genome ATGGCGTGCAAGTTCCGA; read 2 is the reverse complement of g[6..18] (Myers 2005 bidirected graph).
+        var reads = new[] { "ATGGCGTGCA", "TCGGAACTTGCA" };
+        var single = AlignmentTools.AssembleOlc(reads, 4, 1.0, 31, 1);
+        var both = AlignmentTools.AssembleOlc(reads, 4, 1.0, 31, 1, includeReverseComplement: true);
+        Assert.Multiple(() =>
+        {
+            Assert.That(single.Contigs, Has.Length.EqualTo(2));
+            Assert.That(both.Contigs, Is.EqualTo(new[] { "ATGGCGTGCAAGTTCCGA" }));
+            Assert.That(both.AssembledReads, Is.EqualTo(2));
+        });
+    }
 }

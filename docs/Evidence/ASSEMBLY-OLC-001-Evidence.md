@@ -176,7 +176,30 @@ independent edge-GREEDY/containment/dumb_consensus(0.5, 'N') implementation; bot
 | ACGTTGCTAC, TGCAACGGAT, GCAACGGATT | 5 | 0.8 | `ACGTTGCAACGGATT` (majority A) | `ACGTTGCTACGGATT` |
 | ACGTTGCTAC, TGCAACGGAT | 5 | 0.8 | `ACGTTGCNACGGAT` (tie → N) | `ACGTTGCTACGGAT` |
 
+## R1-WP17 (2026-12): strand model and seed prefilter
+
+**Sources consulted:** WebSearch (snippets only; PDFs not opened): Myers 2005 *The fragment assembly string graph* (cbcb.umd.edu
+Myers-string-graphs.pdf, publications.mpi-cbg.de Myers_2005_5447.pdf, PMC2881401, PMC3154397): reads from either strand,
+only non-contained reads become vertices, bidirected edges, a walk spells a double-stranded molecule. Kececioglu & Myers 1995
+(bidirected overlap graph) and Blum et al. 1994 (GREEDY) are cited from the algorithm doc, not re-opened. The pigeonhole bound is elementary.
+
+**Strand decision:** default stays single-strand (`includeReverseComplement: false`): the documented model of `AssembleOLC` is the GREEDY
+shortest-common-superstring of Blum 1994 / Langmead `greedy_scs` (no strand concept; F1 oracles are single-strand). Double-stranded
+assembly (the model of real OLC assemblers) is the opt-in `true`.
+
+**Oracle** `tools/review/oracles/B10/ASSEMBLY-OLC-001-strand.py`: whole-string greedy SCS over reads and reverse complements (contained reads
+dropped on either strand, then repeatedly merge the pair of orientations with maximal exact overlap >= l); genomes have no repeated 10-mer on
+either strand so the result is tie-free. 300 cases (seed 20261203) + 2000 cases (seed 7), l = 12, identity 1.0: C# `AssembleOLC(..., true)` equals the
+oracle in all 2,300 (contig sets as min(contig, rc), `AssembledReads` = read count). Five cases are embedded in the unit tests.
+
+**Seed prefilter numbers:** N = 2000 reads, length 100, 20 kb genome, 2 % substitutions, minOverlap 30, identity 0.9 (seed length 7): prefilter 1.08 s,
+all-pairs scan 250.9 s (Debug), both give the same 13,935 edges. 5000 random read sets (alphabets ACGT / AC / ACGTNacgtn, lowercase, mutated, minOverlap 1-13,
+identity 0..1) are identical to a private brute force reference.
+
 ## Change History
+
+- **2026-12**: R1-WP17 — `AssembleOLC(reads, parameters, includeReverseComplement)` (bidirected GREEDY), seed-prefiltered `FindAllOverlaps` (identical output).
+
 
 - **2026-09-28**: 2026-09 review — GREEDY layout (degree + no-cycle), containment removal,
   majority-vote consensus, threshold validation, documented default parameters.

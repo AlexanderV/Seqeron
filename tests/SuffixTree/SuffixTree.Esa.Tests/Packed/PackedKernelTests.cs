@@ -127,6 +127,48 @@ public class PackedKernelTests
         KernelHarness.AssertLcp(PackedEngines.DirectTextOrder, text, allPoisons: false);
     }
 
+    /// <summary>
+    /// A long rank is resolved window by window from the width of the vector; the shorter suffix of the pair ends at the end of the text, and a window that crosses the end reads the zero padding of the layout, which equals the first letter of the alphabet. The kernels must stop at
+    /// <c>n - max(a, b)</c>: here the shorter suffix IS a prefix of the longer one (<c>u filler u</c> with the filler made of the letter of code 0), at every length of the tail from one width to two (more long ranks than a quarter of the text make the scan give up), for each of the widths (1, 2 and 3 bits: 64, 32 and 21 symbols a window).
+    /// </summary>
+    [TestCase(2, 64)]
+    [TestCase(4, 32)]
+    [TestCase(6, 21)]
+    public void TheResolutionOfALongRank_StopsAtTheEndOfTheText_WhateverTheLengthOfTheTailAndTheWidth(int sigma, int width)
+    {
+        string letters = new string(Enumerable.Range(0, sigma).Select(i => (char)('a' + i)).ToArray()); // every letter occurs, 'a' has the code 0
+        int checkedTexts = 0;
+        for (int tail = width; tail <= 2 * width; tail++)
+        {
+            string u = StringFamilies.Random(tail, sigma, (ulong)(1000 * sigma + tail));
+            string text = letters + u + new string('a', width) + u; // few long ranks: a filler of more makes the scan give up and the three-pass kernel answer
+            KernelHarness.AssertLcp(PackedEngines.Direct, text, allPoisons: false);
+            KernelHarness.AssertLcp(PackedEngines.DirectTextOrder, text, allPoisons: false);
+            KernelHarness.AssertLcp(PackedEngines.ThreePass, text, allPoisons: false);
+            checkedTexts++;
+            AssertTheLongRankIsResolvedNotGivenUp(text, forceTextOrder: false);
+            AssertTheLongRankIsResolvedNotGivenUp(text, forceTextOrder: true);
+        }
+        Assert.That(checkedTexts, Is.EqualTo(width + 1));
+    }
+
+    /// <summary>The direct kernel of the packed text must resolve the long rank itself (per rank, or in text order when forced), not give up to the three-pass kernel: otherwise the test above would not reach the code it is written for.</summary>
+    private static void AssertTheLongRankIsResolvedNotGivenUp(string text, bool forceTextOrder)
+    {
+        PreparedText prepared = TextPreparation.Prepare(text);
+        int n = prepared.Length;
+        using var arena = new NativeArena();
+        Buf<byte> data = PackedEngines.PackedText(arena, prepared, out int bits);
+        int[] reference = SaisKernel.Build(SaisKernelKind.Reference, prepared);
+        Buf<int> sa = arena.Allocate<int>(reference.Length, zero: false, "sa");
+        reference.CopyTo(sa.AsSpan(reference.Length));
+        var report = new DirectReport { ForceTextOrder = forceTextOrder };
+        CompactLcp? lcp = LcpKernel.TryDirect(new PackedLcpText(data, n, bits), n, sa, arena, report: report);
+        Assert.That(lcp, Is.Not.Null, "the scan gave up");
+        Assert.That(report.LongRanks, Is.GreaterThanOrEqualTo(1));
+        Assert.That(report.Outcome, Is.EqualTo(forceTextOrder ? DirectOutcome.ResolvedInTextOrder : DirectOutcome.ResolvedPerRank));
+    }
+
     // ------------------------------------------------------------------ the readers
 
     [TestCase(1)]

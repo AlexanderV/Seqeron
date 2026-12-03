@@ -33,6 +33,11 @@
         "type": "integer",
         "description": "Minimum contig length to keep (bp).",
         "default": 100
+      },
+      "includeReverseComplement": {
+        "type": "boolean",
+        "description": "Double-stranded reads (Myers 2005 bidirected overlap graph); each contig/reverse-complement pair is reported once. False = single-strand GREEDY SCS model (Blum 1994).",
+        "default": false
       }
     },
     "required": [

@@ -16,11 +16,15 @@ F_KERNEL = '(' + T + 'Packed.PackedKernelTests|' + T + 'Packed.PackedStorageTest
 F_ALL = '(' + T + 'Packed.)'
 STAGE2 = ('(' + T + 'Packed.|' + T + 'Contract.|' + T + 'Kernels.|' + T + 'Tree.|' + T + 'Api.|' + T + 'Text.|' + T + 'Sais.|' + T + 'Lcp.|' + T + 'Facade.FacadeLifetimeTests|' + T + 'Facade.FacadeSharedIndexTests|' + T + 'Facade.FacadeSurfaceTests)'
           '&FullyQualifiedName!~Exhaustive&FullyQualifiedName!~KernelHeavyTests')
+# the mutants of the files that only the packed text uses are judged in stage 2 by the packed classes, the conformance engine of the packed tree and the lifetime classes of the facade; the mutants of the shared kernels (SaisKernel, LcpKernel) by
+# the default-set classes of the kernels, the contract, the tree and the API
+STAGE2_PACKED = ('(' + T + 'Packed.|esa-packed-text|' + T + 'Facade.FacadeLifetimeTests|' + T + 'Facade.FacadeSharedIndexTests|' + T + 'Facade.FacadeSurfaceTests)')
+SHARED = ('SaisKernel.cs', 'LcpKernel.cs', 'LcpKernel.Direct.cs')
 M = []
 
 
 def m(id_, desc, file, old, new, filt=F_ALL):
-    M.append({'id': 's29_' + id_, 'desc': desc, 'file': S + file, 'old': old, 'new': new, 'filter': filt, 'stage2': STAGE2, 'stage3': '(' + T + 'Large.OpenIndexLargeTests)'})
+    M.append({'id': 's29_' + id_, 'desc': desc, 'file': S + file, 'old': old, 'new': new, 'filter': filt, 'stage2': STAGE2 if file in SHARED else STAGE2_PACKED, 'stage3': '(' + T + 'Packed.PackedIndexTests)'})
 
 
 B = 'PackedTextBuilder.cs'
@@ -77,13 +81,13 @@ P = 'PackedStorage.cs'
 m('S01', 'an owner can be added to a block that was freed', P, 'if (current <= 0) return false;', 'if (current < 0) return false;', F_INDEX)
 m('S02', 'the last release does not free', P, 'if (Interlocked.Decrement(ref _references) == 0) Free();', 'if (Interlocked.Decrement(ref _references) < 0) Free();', F_TEXT)
 m('S03', 'every release frees', P, 'if (Interlocked.Decrement(ref _references) == 0) Free();', 'if (Interlocked.Decrement(ref _references) >= 0) Free();', F_TEXT)
-m('S04', 'the free does not count the block down', P, '        _data = null;\n        if (_file is not null) _file.Dispose();\n        else NativeMemory.Free(_reader.Pointer);\n        Interlocked.Decrement(ref s_liveBlocks);', '        _data = null;\n        if (_file is not null) _file.Dispose();\n        else NativeMemory.Free(_reader.Pointer);', F_TEXT)
+m('S04', 'the free does not count the block down', P, 'NativeMemory.Free(block);\n        Interlocked.Decrement(ref s_liveBlocks);\n    }', 'NativeMemory.Free(block);\n    }', F_TEXT)
 m('S05', 'the reader is not disposed with the block', P, '        _reader.Dispose(); // reads that come later are an ObjectDisposedException, not a read of freed memory\n', '', F_INDEX)
 m('S06', 'the finalizer may free a block that Free freed', P, '        if (Interlocked.Exchange(ref _freed, 1) != 0) return;\n        _reader.Dispose();', '        if (Interlocked.Exchange(ref _freed, 1) != 5) return;\n        _reader.Dispose();', F_TEXT)
-m('S07', 'the finalizer does not free', P, '        if (_file is null) NativeMemory.Free(_reader.Pointer);\n        Interlocked.Decrement(ref s_liveBlocks);\n    }', '        Interlocked.Decrement(ref s_liveBlocks);\n    }', F_TEXT)
+m('S07', 'the finalizer does not free', P, 'if (_file is null) FreeBlock(_reader.Pointer);\n        else Interlocked.Decrement(ref s_liveBlocks); // a mapped container frees itself through its own handles', 'if (_file is null) { }\n        else Interlocked.Decrement(ref s_liveBlocks); // a mapped container frees itself through its own handles', F_TEXT)
 m('S08', 'the mapped container is not counted', P, '        Interlocked.Increment(ref s_liveBlocks);\n        return new PackedStorage(reader.Pointer', '        return new PackedStorage(reader.Pointer', F_TEXT)
 m('S09', 'a block that fails the layout check is not freed', P, '        catch\n        {\n            FreeBlock(block);\n            throw;\n        }', '        catch\n        {\n            throw;\n        }', F_TEXT)
-m('S10', 'the container is not disposed with the last owner', P, 'if (_file is not null) _file.Dispose();\n        else NativeMemory.Free(_reader.Pointer);', 'if (_file is not null) { }\n        else NativeMemory.Free(_reader.Pointer);', F_TEXT)
+m('S10', 'the container is not disposed with the last owner', P, '_file!.Dispose();\n            Interlocked.Decrement(ref s_liveBlocks);', 'Interlocked.Decrement(ref s_liveBlocks);', F_TEXT)
 m('S11', 'the owned bytes of a block are reported as zero', P, '        return Adopt(AllocateBlock(total), length, bits, sortedLetters, total);', '        return Adopt(AllocateBlock(total), length, bits, sortedLetters, 0);', F_TEXT)
 
 R = 'PackedPtrText.cs'
@@ -113,15 +117,15 @@ m('Y03', 'the safe reader has an int bit offset', Y, 'long bit = (long)index * _
 K = 'SaisKernel.cs'
 m('K01', 'a packed text is not given the typed byte', K, '=> (typeof(TText) == typeof(BytePtrText) || typeof(TText) == typeof(PackedPtrText)) && sigma < PackedBytes.Limit;', '=> (typeof(TText) == typeof(BytePtrText)) && sigma < PackedBytes.Limit;', F_KERNEL)
 m('K02', 'a byte text of 128 symbols is given the typed byte', K, '&& sigma < PackedBytes.Limit;', '&& sigma <= PackedBytes.Limit;', F_KERNEL)
-m('K03', 'the kernel is told 2^bits letters, not the alphabet', K, 'text.Bits, text.Letters.Length, new Buf<int>(pSa, n + 1, "sa"), arena, default(NoProbe), trace);', 'text.Bits, 1 << text.Bits, new Buf<int>(pSa, n + 1, "sa"), arena, default(NoProbe), trace);', F_KERNEL)
-m('K04', 'the packed kernel is not guarded for the length', K, '        EsaLimits.EnsureTextLength(text.Length);\n        int n = (int)text.Length;\n        int[] sa = GC.AllocateUninitializedArray<int>(n + 1);\n        fixed (int* pSa = sa)\n            BuildPacked', '        int n = (int)text.Length;\n        int[] sa = GC.AllocateUninitializedArray<int>(n + 1);\n        fixed (int* pSa = sa)\n            BuildPacked', F_KERNEL)
-m('K05', 'the packed buffer of the kernel is one byte short of the payload', K, 'new Buf<byte>(text.Data, (int)text.TotalBytes, "packed text"), n, text.Bits, text.Letters.Length', 'new Buf<byte>(text.Data, (int)text.TotalBytes - 1, "packed text"), n, text.Bits, text.Letters.Length', F_KERNEL)
+m('K03', 'the kernel is told 2^bits letters, not the alphabet', K, 'text.Bits, text.Letters.Length, new Buf<int>(pSa, n + 1, "sa"), arena, default(NoProbe), trace);', 'text.Bits, 1 << text.Bits, new Buf<int>(pSa, n + 1, "sa"), arena, default(NoProbe), trace);', F_ALL)
+m('K04', 'the packed kernel is not guarded for the length', K, '        EsaLimits.EnsureTextLength(text.Length);\n        int n = (int)text.Length;\n        int[] sa = GC.AllocateUninitializedArray<int>(n + 1);\n        fixed (int* pSa = sa)\n            BuildPacked', '        int n = (int)text.Length;\n        int[] sa = GC.AllocateUninitializedArray<int>(n + 1);\n        fixed (int* pSa = sa)\n            BuildPacked', F_ALL)
+m('K05', 'the packed buffer of the kernel is one byte short of the payload', K, 'new Buf<byte>(text.Data, (int)text.TotalBytes, "packed text"), n, text.Bits, text.Letters.Length', 'new Buf<byte>(text.Data, (int)text.TotalBytes - 1, "packed text"), n, text.Bits, text.Letters.Length', F_ALL)
 
 L = 'LcpKernel.cs'
-m('L01', 'the LCP of a packed text is built by the three-pass kernel always', L, 'return direct ? BuildDirect(packed, n, saBuf, arena, trace) : Build(packed, n, saBuf, arena, trace);', 'return Build(packed, n, saBuf, arena, trace);', F_KERNEL)
-m('L02', 'the LCP kernel of a packed text accepts a suffix array of another length', L, 'if (sa.Length != n + 1)\n            throw new ArgumentException($"the suffix array needs n + 1 = {n + 1} entries, got {sa.Length}", nameof(sa));\n        fixed (int* pSa = sa)\n        {\n            var saBuf = new Buf<int>(pSa, n + 1, "sa");\n            var packed', 'fixed (int* pSa = sa)\n        {\n            var saBuf = new Buf<int>(pSa, n + 1, "sa");\n            var packed', F_KERNEL)
-m('L03', 'the LCP kernel of a packed text is not guarded for the length', L, '        EsaLimits.EnsureTextLength(text.Length);\n        int n = (int)text.Length;\n        if (sa.Length != n + 1)', '        int n = (int)text.Length;\n        if (sa.Length != n + 1)', F_KERNEL)
-m('L04', 'the window of the packed text is told the wrong width', L, 'var packed = new PackedLcpText(new Buf<byte>(text.Data, (int)text.TotalBytes, "packed text"), n, text.Bits);', 'var packed = new PackedLcpText(new Buf<byte>(text.Data, (int)text.TotalBytes, "packed text"), n, 3);', F_KERNEL)
+m('L01', 'the LCP of a packed text is built by the three-pass kernel always', L, 'return direct ? BuildDirect(packed, n, saBuf, arena, trace) : Build(packed, n, saBuf, arena, trace);', 'return Build(packed, n, saBuf, arena, trace);', F_ALL)
+m('L02', 'the LCP kernel of a packed text accepts a suffix array of another length', L, 'if (sa.Length != n + 1)\n            throw new ArgumentException($"the suffix array needs n + 1 = {n + 1} entries, got {sa.Length}", nameof(sa));\n        fixed (int* pSa = sa)\n        {\n            var saBuf = new Buf<int>(pSa, n + 1, "sa");\n            var packed', 'fixed (int* pSa = sa)\n        {\n            var saBuf = new Buf<int>(pSa, n + 1, "sa");\n            var packed', F_ALL)
+m('L03', 'the LCP kernel of a packed text is not guarded for the length', L, '        EsaLimits.EnsureTextLength(text.Length);\n        int n = (int)text.Length;\n        if (sa.Length != n + 1)', '        int n = (int)text.Length;\n        if (sa.Length != n + 1)', F_ALL)
+m('L04', 'the window of the packed text is told the wrong width', L, 'var packed = new PackedLcpText(new Buf<byte>(text.Data, (int)text.TotalBytes, "packed text"), n, text.Bits);', 'var packed = new PackedLcpText(new Buf<byte>(text.Data, (int)text.TotalBytes, "packed text"), n, 3);', F_ALL)
 
 LD = 'LcpKernel.Direct.cs'
 m('L05', 'the scan of suffix-array order uses a width of 16 whatever the text', LD, 'int width = text.Width;\n        int distance = LcpPrefetch.Direct;', 'int width = 16;\n        int distance = LcpPrefetch.Direct;', F_KERNEL)
