@@ -610,6 +610,38 @@ public class AlignmentTools
         return new MateEdgeBundlesResult(bundles.Select(b => new MateEdgeDto(b.Length, b.StdDev, b.Weight)).ToArray());
     }
 
+    [McpServerTool(Name = "build_scaffold_links", Title = "Assembly — Build Scaffold Links from Read Pairs (SSPACE)", ReadOnly = true)]
+    [Description("Scaffolding links from read pairs aligned to contig ends, with the link counting and filters of SSPACE-Basic v2.0 (Boetzer et al. 2011): a pair on two contigs is placed on the contig ends by its strands and the library orientation (FR, RF, FF, RR), its distance d = insert - ((len(A) - start(A)) + start(B)) must be >= -insertSizeError*insert, and pairs are bundled per contig-end pair (mirror counted too). Repeat/branch filter: an end whose two best partners (>= minLinks links each) are not linked to each other loses all links when the ratio of their link counts or of their links per available space is >= maxLinkRatio (or the two disagree on the best partner); otherwise only the best partner is kept. The chains of the SSPACE layout are returned as links (weight = number of pairs, gapSize = mean distance truncated toward zero, or the GapEst ML estimate with maximumLikelihoodGaps) ready for scaffold_contigs. Pairs on one contig and on contigs shorter than minContigLength are ignored; with Read1/Read2 given, duplicate pairs (also as reverse complement) count once.")]
+    public static ScaffoldLinksResult BuildScaffoldLinks(
+        [Description("Contig lengths (each >= 1).")] int[] contigLengths,
+        [Description("Aligned read pairs {contig1, start1 (0-based leftmost), length1, reverse1, contig2, start2, length2, reverse2, read1?, read2?}; mate 1 = first mate of the library orientation.")] ReadPairPlacementDto[] placements,
+        [Description("Library insert size (SSPACE insert_size, > 0).")] double insertMean,
+        [Description("Insert size standard deviation (>= 0; > 0 unless insertSizeError is given and the optional outputs are off).")] double insertStdDev,
+        [Description("SSPACE -k: minimum number of links (>= 1, default 5).")] int minLinks = 5,
+        [Description("SSPACE -a: maximum link ratio in [0, 1] (default 0.7).")] double maxLinkRatio = 0.7,
+        [Description("Library orientation FR (default), RF, FF or RR (mate 1 then mate 2).")] string orientation = "FR",
+        [Description("SSPACE -z: contigs shorter than this are not scaffolded (default 0).")] int minContigLength = 0,
+        [Description("SSPACE insert size error fraction: pairs with distance below -error*insert are rejected (default insertStdDev/insertMean).")] double? insertSizeError = null,
+        [Description("Use the GapEst maximum-likelihood gap (estimate_gap_size) instead of the truncated mean distance (default false).")] bool maximumLikelihoodGaps = false,
+        [Description("Report stdDev = insertStdDev/sqrt(links) on each link (default false = 0).")] bool reportStdDev = false)
+    {
+        if (contigLengths is null)
+            throw new ArgumentException("Contig lengths cannot be null", nameof(contigLengths));
+        if (placements is null)
+            throw new ArgumentException("Placements cannot be null", nameof(placements));
+        if (!Enum.TryParse<global::Seqeron.Genomics.Alignment.SequenceAssembler.LibraryOrientation>(orientation, ignoreCase: true, out var ori)
+            || !Enum.IsDefined(ori) || orientation.Length != 2)
+            throw new ArgumentException("orientation must be one of FR, RF, FF, RR.", nameof(orientation));
+
+        var links = global::Seqeron.Genomics.Alignment.SequenceAssembler.BuildScaffoldLinks(
+            contigLengths,
+            placements.Select(p => new global::Seqeron.Genomics.Alignment.SequenceAssembler.ReadPairPlacement(
+                p.Contig1, p.Start1, p.Length1, p.Reverse1, p.Contig2, p.Start2, p.Length2, p.Reverse2, p.Read1, p.Read2)),
+            insertMean, insertStdDev, minLinks, maxLinkRatio, ori, minContigLength, insertSizeError, maximumLikelihoodGaps, reportStdDev);
+        return new ScaffoldLinksResult(links.Select(l =>
+            new ContigLinkInput(l.Contig1, l.Contig2, l.GapSize, l.Contig1Reversed, l.Contig2Reversed, l.Weight, l.StdDev)).ToArray());
+    }
+
     [McpServerTool(Name = "calculate_coverage", Title = "Assembly — Per-Base Coverage Depth", ReadOnly = true)]
     [Description("Aligns each read end-to-end without gaps at its minimum-Hamming position on the reference (placed when ≥ minOverlap bases match; one placement per read) and returns per-base coverage depth (samtools depth semantics) as an integer array of length reference.Length. Both strands are searched by default (Bowtie 2/BWA); includeReverseComplement=false restricts to the forward strand. Optional: skip reads whose best score is reached at more than one locus; minMapq = samtools depth -Q on the Bowtie 2 BowtieMapq2 mapping quality (best/second-best ungapped end-to-end scores, --mp 6,2 with base qualities when given, constant Q40 otherwise); qualities + minBaseQuality = samtools depth -q (bases with Phred quality < q are not counted).")]
     public static CoverageResult CalculateCoverage(

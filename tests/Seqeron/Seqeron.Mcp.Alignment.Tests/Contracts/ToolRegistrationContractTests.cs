@@ -20,6 +20,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "assemble_de_bruijn",
         "assemble_olc",
         "assembly_stats",
+        "build_scaffold_links",
         "bundle_mate_edges",
         "calculate_coverage",
         "compute_consensus",

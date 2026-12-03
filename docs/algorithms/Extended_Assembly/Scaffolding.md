@@ -162,8 +162,8 @@ overlap collapse when the −d bases agree [1][6]; 100-character unknown gap oth
 
 **Not implemented (documented):**
 
-- SSPACE's link-ratio repeat filter [7]: links are taken as already-bundled contig-level edges with a weight
-  (edge bundling [5 §2.2] is available as `BundleMateEdges`, §5.5). Huson's biconnected-component pruning of the
+- `Scaffold` itself takes already-bundled contig-level links; the SSPACE read-pair counting, `-k` / `-a` / `-z` filters and
+  layout [7] are the separate step `BuildScaffoldLinks` (§5.7). Huson's biconnected-component pruning of the
   transitive-reduction search (§2.3) is not used: it only prunes paths that cannot close a cycle with the reduced edge, so it
   does not change the result. Huson §6 "additional combinatorial constraints" (placement of the active contig using a third
   path, Fig. 4) are not implemented: the placement is fully determined by the guiding edge's distance.
@@ -211,6 +211,41 @@ off the behaviour is exactly that of §4 (end-to-end joins only; a link hitting 
   `N(o + d; μ, σ) w(o) / G(d)` (w = number of (o1, o2) positions with that sum, piecewise linear), ML condition
   `μ − mean(o) = d + σ² G′(d)/G(d)` solved by bisection in GapEst's bracket; naive gap `μ − mean(o)` when a contig ≤ 2σ.
   MCP `estimate_gap_size`, `bundle_mate_edges`.
+
+### 5.7 SSPACE read-pair links (R1-WP16, A5-2)
+
+`SequenceAssembler.BuildScaffoldLinks(contigLengths, placements, insertMean, insertSd, minLinks = 5, maxLinkRatio = 0.7, orientation = FR,
+minContigLength = 0, insertSizeError = sd/insert, maximumLikelihoodGaps = false, reportStdDev = false)` turns aligned read pairs
+(`ReadPairPlacement`: contig, 0-based leftmost start, length, strand of both mates; optional read bases for duplicate filtering) into
+`ScaffoldLink`s that feed `Scaffold`. It is a transcription of SSPACE-Basic v2.0 [7] (`PairingAndScaffolding.pl`):
+
+1. **Counting (`pairContigs`)** — nodes are contig ends `f`/`r`. Positions: a `+` read has start = left, end = left + length; a `−`
+   read start = left + length, end = left. The library orientation swaps start/end of mate 1 when its letter is `R` and of mate 2
+   when its letter is `F`. With A = mate 1, B = mate 2: A→ ←B: `d = insert − ((len A − startA) + startB)`, link fA → fB;
+   A→ →B: `d = insert − ((len A − startA) + (len B − startB))`, link fA → rB; ←A →B: `d = insert − ((len B − startB) + startA)`,
+   link fB → fA; ←A ←B: `d = insert − (startB + startA)`, link rB → fA. The mirror link (the same adjacency on the other strand)
+   is counted too. A pair is used only when `d ≥ −error·insert` (`min_allowed`, the library file's "insert size error"); pairs inside one
+   contig and pairs touching a contig shorter than `-z` are not used; a pair whose `seq1:seq2` (or reverse complement) was seen is skipped.
+2. **Repeat filter (`determineRepeats`)** — contigs longest first, end `r` then `f`: partners with ≥ `-k` links (one orientation per
+   partner contig, at most two, best first). Two partners linked to each other with ≥ k links → `establishLink` keeps only that
+   adjacency (and deletes the mirrors). Otherwise ratio₁ = round₂(links₂/links₁) and ratio₂ = (links per space of the weaker)/(of the
+   denser), where space = partner length (or `int(insert − int(meanGap))` when length + gap ≥ insert, gap clipped at 0); the end is
+   a repeat when ratio₂ ≥ `-a` or ratio₁ ≥ `-a` or the best-links and best-density partners differ: all its links are removed;
+   otherwise every link but the best partner's. Removals are applied to both directions of each pair.
+3. **Layout (`computeLayout`)** — seeds longest first; extend right from `f` and left from `r`: candidates are the partners with ≥ k links,
+   not yet used (the first failing partner of the list stops the scan), at most two; two candidates that are linked to each other
+   (≥ k links) are both appended in order of mean gap, otherwise the best is taken when links₂/links₁ (rounded to two decimals) ≤ `-a`,
+   else the extension stops. The mean gap of a chain link is the truncated mean distance (`int`); the chain links are returned
+   (weight = pairs; `Scaffold` reproduces the chains).
+4. **Options beyond the script**: `maximumLikelihoodGaps` replaces the truncated mean by `EstimateGapSize` (§5.5) on the bundle's
+   mean distance (observations o = insert − d; read length = shortest read of the bundle); `reportStdDev` sets `StdDev = σ/√links`.
+
+**Deviations (documented):** where Perl hash order decides (equal link counts, equal mean gaps, equal contig lengths) the lower contig
+index, `f` before `r`, is taken; Perl's rvalue auto-vivification of empty partner entries is not modelled (an accident of the script that
+only matters when A → Y and Y → A links coexist); a zero `space` in `estimateLinksPerGap` (division by zero that stops SSPACE) is taken as 1;
+SSPACE maps reads itself (Bowtie) and only the two contig ends within insert + 200 bases, which the explicit placement and the `d ≥ min_allowed`
+rule make equivalent; contig extension (`-x`), multiple libraries and iterative library rounds are not part of the link builder.
+Oracle: `tools/review/oracles/B10/sspace_links_oracle.py` (line-by-line transcription; 20 000/20 000 random and genome-simulated cases identical).
 
 ### 5.4 Deviations and Assumptions
 

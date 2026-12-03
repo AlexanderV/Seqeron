@@ -132,6 +132,15 @@ public record MateEdgeDto(double Length, double StdDev, int Weight = 1);
 /// <summary>Bundled mate-edges (Huson et al. 2002 §2.2), in the order the bundles are formed.</summary>
 public record MateEdgeBundlesResult(MateEdgeDto[] Bundles);
 
+/// <summary>Both mates of a read pair aligned to contigs (0-based leftmost start on the contig's forward strand).</summary>
+public record ReadPairPlacementDto(
+    int Contig1, int Start1, int Length1, bool Reverse1,
+    int Contig2, int Start2, int Length2, bool Reverse2,
+    string? Read1 = null, string? Read2 = null);
+
+/// <summary>SSPACE-style scaffolding links built from read pairs; feed them to <c>scaffold_contigs</c>.</summary>
+public record ScaffoldLinksResult(ContigLinkInput[] Links);
+
 /// <summary>Per-base coverage depth array.</summary>
 public record CoverageResult(int[] Coverage);
 
