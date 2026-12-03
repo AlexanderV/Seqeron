@@ -1,6 +1,6 @@
 # Evidence: RNA-ACCESS-001 — Region accessibility (McCaskill unpaired / accessibility probabilities)
 
-**Status:** Stage A / Stage B re-review 2026-11-25 (campaign B12). Engine: RNA-PARTITION-001 ([Evidence](./RNA-PARTITION-001-Evidence.md)).
+**Status:** Stage A / Stage B re-review 2026-11-25 (campaign B12); windowed RNAplfold (F28) implemented in audit round 1 (WP-C, 2026-12-03). Engine: RNA-PARTITION-001 ([Evidence](./RNA-PARTITION-001-Evidence.md)).
 
 ## 1. Sources (what was actually opened)
 
@@ -10,7 +10,7 @@
 | 2 | Bernhart SH, Hofacker IL, Stadler PF (2006) *Bioinformatics* 22:614-615, "Local RNA base pairing probabilities in large sequences"; ViennaRNA RNAplfold man page | accessibility = probability that the length-u stretch ending at i is entirely unpaired (`-u`), computed in windows W with maximum pair span L |
 | 3 | Kertesz M, Iovino N, Unnerstall U, Gaul U, Segal E (2007) *Nat Genet* 39:1278-1284 | accessibility as the free-energy cost ΔΔG_open of unpairing the target site: −RT ln P |
 | 4 | Agarwal V et al. (2015) *eLife* 4:e05005 | TargetScan SA = log10 unpaired probability of a 14-nt window (RNAplfold `-L 40 -W 80 -u 20`) |
-| 5 | ViennaRNA 2.7.2 sdist `partfunc/pf_window.c` (opened lines 682-960: `vrna_probs_window`; `compute_pU`), Python `RNA` 2.7.2 | oracle and the semantics of the local variant |
+| 5 | ViennaRNA 2.7.2 sdist `partfunc/pf_window.c` (opened: `vrna_probs_window` 681-960, `compute_probs` 1029-1367, `probability_correction` 1369-1392, `compute_pU` 1549-1936, `wrap_pfl_fold`/`vrna_pfl_fold_up` 258-330), `partfunc/pf_exterior.c` (`exp_E_ext_fast`, `reduce_ext_stem_fast`: stems dangle onto the real neighbours `S1[i-1]`, `S1[j+1]` of the whole sequence), `constraints/hard.c` (`populate_hc_bp`: pair allowed iff `j-i+1 <= max_bp_span`), `fold_compound.c` l.587-601 (`window_size > n` -> n, `max_bp_span > window_size` -> window_size), Python `RNA` 2.7.2 | oracle and the semantics of the local variant (§5) |
 
 ## 2. Definition implemented
 
@@ -20,6 +20,9 @@
 
 Equivalences (all numerically confirmed below): `Z_open/Z = exp(−(G_constrained − G_ensemble)/RT)` with the region hard-constrained
 unpaired in ViennaRNA (`hc_add_up(p, CONSTRAINT_CONTEXT_ALL_LOOPS)`); `RNA.pfl_fold_up(seq, u, W = n, L = n)[end+1][u]` (RNAplfold with window and span ≥ n).
+
+Windowed variant (F28, audit round 1): `CalculateWindowedPartition(seq, W, L, maxU, minLoopSize, temperature)` / `CalculateWindowedUnpairedProbabilities` (new
+`RnaSecondaryStructure.WindowedPartition.cs`), MCP `rna_windowed_accessibility`; definition and proof of equivalence in §5.
 
 ## 3. Stage B results (ViennaRNA 2.7.2, NNDB-precision parameter file, `md` explicit, dangles = 2)
 
@@ -44,15 +47,46 @@ Edge cases checked: u = 1 (= per-base unpaired, 1e-9), u = n (= 1/Z), region at 
 `GGGGAAAACCCCUUUUGGGG`, 5′ arm (positions 0-3): joint P > 1.2 × Π p_unpaired(i) (positions of one helix are strongly correlated); for every window
 `1 − Σ(1 − p_i) ≤ P ≤ min p_i`.
 
-## 5. Local RNAplfold semantics (W < n, L < n): not implemented
+## 5. Local RNAplfold semantics (W < n, L < n): implemented (F28 closed)
 
-`pf_window.c` computes, per window, exterior contributions from the full sliding matrices (`compute_probs`, `compute_pU` with `MAXLOOP` margins) and averages them. Test of
-the obvious reading (mean over windows `[a, a+W−1]` containing the region of `Z_open/Z` of an independent fold with `max_bp_span = L`): 60 nt, W = 30, L = 15, u = 4, end 57:
-plfold 0.1364 vs reading 0.2016; end 30: 0.3215 vs 0.3287; end 10: 0.2862 vs 0.2934. The mean of truncated edge windows is worse (end 3, u = 2: 0.187 vs 0.373). The semantics therefore
-require a port of the sliding-window recursion (~1500 lines), not a loop over the existing engine. Status: documented, DOABLE-LARGE, registered with the lead.
-The TargetScan SA path keeps its explicit `PlfoldUnpairedProbability` override (exact RNAplfold number) and otherwise estimates with the single-window value.
+**Definition (Bernhart et al. 2006; read from `pf_window.c`).** For every window `[a, a+W-1]` (`a = 0 .. n-W`) the ensemble is the set of pseudoknot-free structures inside the window whose pairs satisfy
+`j - i + 1 <= L`, scored with loops evaluated on the whole sequence (stems dangle onto the real neighbours, so the segment partition functions `Q(a,b)` are those of `q_local`).
+`P(i,j)` = mean over the windows containing the pair of the window probability (`pR[k][l] * qb / howoften` of `probability_correction`, `howoften = min(i, n-W) - max(0, j-W+1) + 1`);
+`P(region [x,y] unpaired)` = mean over the windows containing the region of the window probability (`/(rightmost - leftmost + 1)` in `compute_pU`).
+
+**Algorithm (own formulation, same quantity as `compute_probs` / `compute_pU`).** The inside weights V̂, ŴM, ŴM1 of a loop do not depend on the window, so they are computed once in band storage (pairs of span <= L, `FillPartitionInside(maxSpan: L)`,
+the SAME engine and `TurnerModel` as the whole-sequence partition function; arrays are `n x L` instead of `n x n`). Only the exterior loop differs per window:
+`Q(a,b) = Q(a,b-1)*us + Σ_k Q(a,k-1) V̂(k,b) e^(-Ext(k,b)/RT)`; the window-summed outside weight of a pair is `Ō_ext(i,j) = e^(-Ext(i,j)/RT) Σ_a Q(a,i-1) Q(j+1,a+W-1) / Q(a,a+W-1)` over the windows `a` containing `(i,j)`;
+every enclosing-loop term of McCaskill's outside recursion (`ComputeOutside`, shared with the whole-sequence case, now parameterised by the exterior term and the normalisation) is a sum over windows of terms that do not depend on the window and therefore keeps its form.
+A region is unpaired in a window iff it lies in the unpaired part of exactly one loop: exterior loop (`Q(a,x-1) us^u Q(y+1,b)/Q(a,b)` per window), hairpin, a strand of a bulge/interior loop (the `QI5` aggregate of ViennaRNA, accumulated while the outside recursion enumerates the loops),
+a leading run of a multiloop (`us^(k-a)` term of ŴM(a,j), weight Ōwm(a,j)·ŴM1(k,j)) or a trailing run (chain ŴM1(k,x-1)·us^u → ŴM1(k,y) with the outside weight Ōg(k,y) = Σ_{y'>=y} Ōwm1(k,y') us^(y'-y)); runs are added as range updates (difference arrays), so the cost is
+O(n·L²) for the inside/outside recursions, O(n·W·L) for the window sums `Q`, `Ō_ext`, O(n·u·(W+L)) for the regions; memory O(n·(L+W+u)). `W > n` is set to `n`, `L > W` to `W` (ViennaRNA `fold_compound.c`); same `pf_scale` as the whole-sequence region probability (ViennaRNA default for unknown MFE).
+
+**Why a loop over windows is not enough (the original F28 repro).** 60 nt `GUCUGUGAGAUACAGCAGUAUACUAGCAGACAUGCACACACACGCAUGUACUAGCAGCAC`, W = 30, L = 15, u = 4: end 57 plfold 0.1364 (ours 0.13640; mean of independent window folds 0.2016); end 30 0.3215 (ours 0.32155; 0.3287); end 10 0.2862 (ours 0.28616; 0.2934).
+The per-window definition above (each window fold = window + its real flanks, hard constraints, mean over windows) reproduces `pfl_fold_up` to 6 digits (end 57 / 44 / 90 spot checks of three sequences), so the oracle's quirk-free semantics are exactly the definition, while the "independent window fold on the bare window" reading differs because the edge stems of a window dangle onto the flanking nucleotides and because every window ensemble is evaluated on the whole sequence.
+
+**Stage B (ViennaRNA 2.7.2, NNDB-precision parameter file, `RNA.pfl_fold_up(seq, u, W, L)` and `RNA.pfl_fold(seq, W, L, 0)`; global temperature set for 20/60 C).**
+
+| Check | Result |
+|-------|--------|
+| 240 random sequences of 40-300 nt (mean 141 nt, no repeated neighbours), W ∈ {10, 20, 30, 50, 80}, L ∈ {8, 15, 30, 50, W}, u ∈ {1, 2, 4, 7, 14, 30} (one u per sequence, all end positions), 120 at 37 C, 60 at 20 C, 60 at 60 C; 217 802 region probabilities | unpaired: max |Δ| 0.0066 (37 C; 20 C 0.0037; 60 C 0.00016), mean 1.9e-6, 99.94 % of the values <= 1e-3, 220/240 sequences <= 1e-4 |
+| same sequences, window-averaged pair probabilities (every pair of `pfl_fold`) | max |Δ| 0.0067 (37 C; 20 C 0.0033; 60 C 0.00021) |
+| residual | all maxima sit at the last positions of the sequence = ViennaRNA's `SMOOTH()` end-dangle weighting (RNA-PARTITION-001 §9), identical in origin to the whole-sequence residual 0.0056 |
+| `W = L = n` (single window) | equals `CalculateRegionUnpairedProbability` (1e-9, 3 sequences x 14 x n values) and `CalculatePartitionFunction` pair / per-base unpaired probabilities (1e-9, 20/37/60 C) |
+| exhaustive enumeration of every window (all pseudoknot-free structures of the window, span <= L, hairpin >= minLoop, scored with `CalculateFreeEnergy` on the window plus two real flank nucleotides per side, mean over the windows) | 44 cases (11 sequences x 37/20/60 C, minLoop 3 and 5; includes `GGGAAACCCUUGGGAAACCC` with repeated neighbours): 1e-9 for every region (u <= 5) and every pair |
+| per-window ViennaRNA hard-constraint ratio mean (window + flanks; `hc_add_up`) | equals `pfl_fold_up` to 6 digits on 9 spot checks (it is the same ensemble definition) |
+| performance, Release, n = 1000, W = 80, L = 40, u = 14 | 0.24 s; n = 3000: 0.40 s; n = 1000, W = 200, L = 100, u = 30: 0.50 s; n = 300, W = L = 300: 0.29 s |
+
+Finding while validating: the NNDB special-GU-closure hairpin bonus (`G·U` closing pair preceded by `GG`) reads two nucleotides 5' of the pair; in a window the pair may sit at the window edge, so the loop energies must be evaluated on the whole sequence
+(as ViennaRNA does with `S1`) — the exhaustive-enumeration oracle therefore adds TWO flanking nucleotides per side (one flank made `GGGAAACCCUU`, W = 9 differ by 0.008).
+
+Behaviour not available in `pfl_fold_up`: regions with `u > y + 1` are `NaN` / `null` (RNAplfold prints NA); `u > W` is rejected (a region cannot fit in a window); `W < 2` or `L < 2` rejected; `u` is not clamped.
+The TargetScan SA path of `MiRnaAnalyzer` (single `W = 80` context window, `PlfoldUnpairedProbability` override) can now call `CalculateWindowedUnpairedProbabilities(utr, 80, 40, 14)` (cross-batch request to B13).
 
 ## 6. Reproduction
 
+Windowed: `RNA.params_load(nndb.par)`; `RNA.cvar.temperature = T`; `RNA.pfl_fold_up(seq, u, W, L)[end+1][u]` and `{(p.i-1, p.j-1): p.p for p in RNA.pfl_fold(seq, W, L, 0.0)}`; per-window exact: `fold_compound(window + flanks, md(max_bp_span = L))` with `hc_add_up` on the flanks (and region), `exp(-(G_c - G)/kT)` averaged over the windows containing the region.
+
+Whole sequence: 
 Oracle scripts (scratchpad, not in the repository): constrained ratio `fc2.hc_add_up(p, RNA.CONSTRAINT_CONTEXT_ALL_LOOPS)` for `p` in the region on a fresh `fold_compound(seq, md)`; `G = fc.pf()[1]`;
 `ratio = exp(−(G_c − G)/(0.00198717·T))`; `RNA.pfl_fold_up(seq, u, n, n)[end+1][u]`.

@@ -135,6 +135,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "rna_pseudoknot_structure",
         "rna_region_accessibility",
         "rna_structure_energy",
+        "rna_windowed_accessibility",
         "scan_with_alphabet_pwm",
         "scan_with_pwm",
         "scan_with_pwm_both_strands",
