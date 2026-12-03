@@ -138,7 +138,7 @@ public static partial class GenomeAnnotator
     /// <summary>
     /// <see cref="FindOrfs(string, int, bool, bool)"/> under a Prodigal translation table (NCBI 1-25 except 7, 8, 17-20): stop
     /// codons and the translation come from <see cref="GeneticCode"/> of that table, the start set is Prodigal's
-    /// ATG/GTG/TTG subset for the table (<c>is_start</c>). Table 11 is the default behaviour.
+    /// ATG/GTG/TTG subset for the table (<c>is_start</c>). Table 11 is the default behaviour. Table 24: Prodigal also stops at TGA (NCBI reads Trp), so the scan uses Prodigal's stop set (<c>CodonRules.ScanCode</c>) and the residues of table 24.
     /// </summary>
     internal static IEnumerable<OpenReadingFrame> FindOrfs(
         string dnaSequence,
@@ -148,9 +148,8 @@ public static partial class GenomeAnnotator
         int translationTable)
     {
         var rules = ProdigalEngine.CodonRules.For(translationTable);
-        if (rules.StopsDifferFromNcbi)
-            throw new ArgumentException($"Prodigal translation table {translationTable} stops at TGA although NCBI table {translationTable} reads it as Trp, so the GeneticCode-based ORF scan cannot reproduce it; use training or {nameof(StartSelection.ProdigalDynamicProgramming)}.", nameof(translationTable));
-        var code = translationTable == 11 ? null : rules.Code;
+        // Table 24: Prodigal stops at TGA although NCBI reads Trp; the scan uses the code with Prodigal's stop set (rules.ScanCode).
+        var code = translationTable == 11 ? null : rules.ScanCode;
         var starts = translationTable == 11 ? StartCodons : rules.StartCodons;
         if (string.IsNullOrEmpty(dnaSequence))
             return Enumerable.Empty<OpenReadingFrame>();
@@ -171,6 +170,7 @@ public static partial class GenomeAnnotator
         return features
             .Where(f => !requireStartCodon || f.IsTerminated)
             .Select(f => ToOpenReadingFrame(f, dnaSequence, revComp, length))
+            .Select(o => rules.StopsDifferFromNcbi ? o with { ProteinSequence = rules.TranslateOrf(o.ProteinSequence, o.Sequence) } : o)
             .OrderBy(o => o.IsReverseComplement)
             .ThenBy(o => o.Frame)
             .ThenBy(o => o.IsReverseComplement ? length - o.End : o.Start)

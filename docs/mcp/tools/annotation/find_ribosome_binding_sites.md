@@ -35,7 +35,7 @@ reports the motif's 0-based `position`, the matched `sequence`, and a `score` eq
 | `minDistance` | integer | No | 4 | Minimum aligned distance from motif to start codon (nt) |
 | `maxDistance` | integer | No | 15 | Maximum aligned distance from motif to start codon (nt) |
 | `strand` | string | No | forward | `forward`: forward-strand ORFs only (original behaviour). `both`: `FindRibosomeBindingSitesBothStrands` — also reverse-strand genes (scan of the reverse complement, `position` mapped back to the forward coordinate of the motif's 5' base, `sequence` read 5'→3' on the gene's strand); every site then carries `strand` |
-| `translationTable` | integer | No | 11 | Prodigal `-g` translation table (NCBI 1-25 except 7, 8, 17-20; 24 rejected): stop and start codons of the scanned ORFs (e.g. table 6: ATG only) and the table of the `LogOdds` model trained on the input |
+| `translationTable` | integer | No | 11 | Prodigal `-g` translation table (NCBI 1-25 except 7, 8, 17-20; 24: Prodigal also stops at TGA): stop and start codons of the scanned ORFs (e.g. table 6: ATG only) and the table of the `LogOdds` model trained on the input |
 | `scoreMode` | string | No | MotifLength | `MotifLength`: `motif.Length / 6`. `LogOdds`: Prodigal log-odds weight (clamped ±4) of the hit's motif/spacer bin, trained on the input genome itself (>= 20000 nt; Hyatt et al. 2010) |
 
 ## Output Schema
