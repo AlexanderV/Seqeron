@@ -131,9 +131,6 @@ public static partial class RnaSecondaryStructure
     private static readonly IReadOnlyDictionary<string, double> TerminalMismatchEnergies =
         Turner2004Parameters.TerminalMismatchEnergies;
 
-    // Terminal AU/GU penalty (kcal/mol at 37°C) — see Turner2004Parameters.
-    private const double TerminalAU_GU_Penalty = Turner2004Parameters.TerminalAuGuPenalty;
-
     // Special GGUC/CUGG 3-stack context (kcal/mol at 37°C)
     // Source: NNDB — rna.urmc.rochester.edu/NNDB/turner04/gu-parameters.html (note b)
     // GU followed by UG is generally unfavorable (+1.29), but when preceded by GC and
@@ -259,21 +256,31 @@ public static partial class RnaSecondaryStructure
     /// <param name="allowWobble">Whether G·U pairs may be part of a stem (default true).</param>
     /// <param name="maxInternalLoopSize">0 (default) = perfect stems only; &gt; 0 = stems may contain bulges and
     /// internal loops with up to this many unpaired nucleotides each (n1 + n2).</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxInternalLoopSize"/> is negative.</exception>
+    /// <param name="temperature">
+    /// Absolute temperature in Kelvin (default 310.15 K = 37 °C), validated like <see cref="CalculateMinimumFreeEnergy"/>.
+    /// Selects the Turner 2004 parameter set (rescaled with the ViennaRNA enthalpies) used to choose the stem
+    /// (<paramref name="maxInternalLoopSize"/> &gt; 0) and to report <see cref="StemLoop.TotalFreeEnergy"/> /
+    /// <see cref="Stem.FreeEnergy"/>; the candidate set of perfect stems does not depend on it.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxInternalLoopSize"/> is negative, or
+    /// <paramref name="temperature"/> is not a positive finite number.</exception>
     public static IEnumerable<StemLoop> FindStemLoops(
         string rnaSequence,
         int minStemLength = 3,
         int minLoopSize = 3,
         int maxLoopSize = 10,
         bool allowWobble = true,
-        int maxInternalLoopSize = 0)
+        int maxInternalLoopSize = 0,
+        double temperature = DefaultTemperatureKelvin)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maxInternalLoopSize);
-        return FindStemLoopsIterator(rnaSequence, minStemLength, minLoopSize, maxLoopSize, allowWobble, maxInternalLoopSize);
+        var model = ModelFor(temperature);
+        return FindStemLoopsIterator(rnaSequence, minStemLength, minLoopSize, maxLoopSize, allowWobble, maxInternalLoopSize, model);
     }
 
     private static IEnumerable<StemLoop> FindStemLoopsIterator(
-        string rnaSequence, int minStemLength, int minLoopSize, int maxLoopSize, bool allowWobble, int maxInternalLoopSize)
+        string rnaSequence, int minStemLength, int minLoopSize, int maxLoopSize, bool allowWobble, int maxInternalLoopSize,
+        TurnerModel model)
     {
         // NNDB Turner 2004: "The nearest neighbor rules prohibit hairpin loops
         // with fewer than 3 nucleotides."
@@ -289,7 +296,7 @@ public static partial class RnaSecondaryStructure
         string upper = rnaSequence.ToUpperInvariant().Replace('T', 'U');
 
         int[]? chainPredecessor = maxInternalLoopSize > 0
-            ? FillUnbranchedStemDp(upper, minLoopSize, allowWobble, maxInternalLoopSize)
+            ? FillUnbranchedStemDp(upper, minLoopSize, allowWobble, maxInternalLoopSize, model)
             : null;
 
         // Scan for potential hairpin loops
@@ -300,8 +307,8 @@ public static partial class RnaSecondaryStructure
                 int loopEnd = loopStart + loopSize - 1;
 
                 var stemLoop = chainPredecessor == null
-                    ? TryBuildStemLoop(upper, loopStart, loopEnd, minStemLength, allowWobble)
-                    : TryBuildUnbranchedStemLoop(upper, chainPredecessor, loopStart, loopEnd, minStemLength, allowWobble);
+                    ? TryBuildStemLoop(upper, loopStart, loopEnd, minStemLength, allowWobble, model)
+                    : TryBuildUnbranchedStemLoop(upper, chainPredecessor, loopStart, loopEnd, minStemLength, allowWobble, model);
                 if (stemLoop != null)
                 {
                     yield return stemLoop.Value;
@@ -316,7 +323,8 @@ public static partial class RnaSecondaryStructure
         return t == 1 || (t == 2 && allowWobble);
     }
 
-    private static StemLoop? TryBuildStemLoop(string sequence, int loopStart, int loopEnd, int minStemLength, bool allowWobble)
+    private static StemLoop? TryBuildStemLoop(
+        string sequence, int loopStart, int loopEnd, int minStemLength, bool allowWobble, TurnerModel model)
     {
         var basePairs = new List<BasePair>();
 
@@ -336,7 +344,7 @@ public static partial class RnaSecondaryStructure
             return null;
 
         basePairs.Reverse(); // Order from 5' to 3'
-        return BuildStemLoop(sequence, basePairs, loopStart, loopEnd, perfectHelix: true);
+        return BuildStemLoop(sequence, basePairs, loopStart, loopEnd, perfectHelix: true, model);
     }
 
     /// <summary>
@@ -347,10 +355,9 @@ public static partial class RnaSecondaryStructure
     /// −1 = outermost pair, ≥ 0 = enclosing pair index i·n + j, ≤ −2 = GGUC step from index −2 − value;
     /// int.MinValue = pair not allowed.
     /// </summary>
-    private static int[] FillUnbranchedStemDp(string seq, int minLoopSize, bool allowWobble, int maxInternal)
+    private static int[] FillUnbranchedStemDp(string seq, int minLoopSize, bool allowWobble, int maxInternal, TurnerModel model)
     {
         int n = seq.Length;
-        var model = TurnerModel.At37;
         byte[] sc = TurnerModel.Encode(seq);
         var g = new double[n * n];
         var pred = new int[n * n];
@@ -364,7 +371,7 @@ public static partial class RnaSecondaryStructure
                 int l = k + span;
                 if (!IsStemPair(seq, k, l, allowWobble)) continue;
 
-                double best = IsAUorGU(seq[k], seq[l]) ? TerminalAU_GU_Penalty : 0.0;
+                double best = IsAUorGU(seq[k], seq[l]) ? model.TerminalAu : 0.0;
                 int arg = -1;
                 for (int i = k - 1; i >= 0 && k - i - 1 <= maxInternal; i--)
                 {
@@ -394,7 +401,7 @@ public static partial class RnaSecondaryStructure
     }
 
     private static StemLoop? TryBuildUnbranchedStemLoop(
-        string sequence, int[] pred, int loopStart, int loopEnd, int minStemLength, bool allowWobble)
+        string sequence, int[] pred, int loopStart, int loopEnd, int minStemLength, bool allowWobble, TurnerModel model)
     {
         int n = sequence.Length;
         int p = loopStart - 1, q = loopEnd + 1;
@@ -431,11 +438,12 @@ public static partial class RnaSecondaryStructure
         var basePairs = chain
             .Select(c => new BasePair(c.I, c.J, sequence[c.I], sequence[c.J], GetBasePairType(sequence[c.I], sequence[c.J])!.Value))
             .ToList();
-        return BuildStemLoop(sequence, basePairs, loopStart, loopEnd, perfectHelix);
+        return BuildStemLoop(sequence, basePairs, loopStart, loopEnd, perfectHelix, model);
     }
 
     // Builds the result record; basePairs are ordered outer (5') → inner (closing pair of the loop).
-    private static StemLoop BuildStemLoop(string sequence, List<BasePair> basePairs, int loopStart, int loopEnd, bool perfectHelix)
+    private static StemLoop BuildStemLoop(
+        string sequence, List<BasePair> basePairs, int loopStart, int loopEnd, bool perfectHelix, TurnerModel model)
     {
         int stemStart = basePairs[0].Position1;
         int stemEnd = basePairs[0].Position2;
@@ -453,20 +461,20 @@ public static partial class RnaSecondaryStructure
         string dotBracket = GenerateDotBracket(sequence.Length, basePairs, stemStart, stemEnd);
 
         // Energy of the isolated motif (ViennaRNA eval_structure counterpart, shared loop functions).
-        double totalEnergy = EvaluateStructureEnergy(sequence.Substring(stemStart, stemEnd - stemStart + 1), dotBracket);
+        double totalEnergy = EvaluateStructureEnergy(sequence.Substring(stemStart, stemEnd - stemStart + 1), dotBracket, model);
 
         double stemEnergy;
         if (perfectHelix)
         {
-            stemEnergy = CalculateStemEnergy(sequence, basePairs);
+            stemEnergy = HelixEnergy(basePairs, model);
         }
         else
         {
             // Special GU closure in the isolated motif: G·U closing pair preceded by two Gs inside the motif.
             bool specialGU = sequence[stemEnd5] == 'G' && sequence[stemStart3] == 'U' &&
                              stemEnd5 - 2 >= stemStart && sequence[stemEnd5 - 1] == 'G' && sequence[stemEnd5 - 2] == 'G';
-            stemEnergy = Math.Round(totalEnergy -
-                CalculateHairpinLoopEnergy(loopSeq, sequence[stemEnd5], sequence[stemStart3], specialGU), 2);
+            stemEnergy = RoundEnergy(model, totalEnergy -
+                HairpinLoopEnergy(loopSeq, sequence[stemEnd5], sequence[stemStart3], specialGU, model));
         }
 
         var stem = new Stem(
@@ -500,7 +508,19 @@ public static partial class RnaSecondaryStructure
     /// not from <see cref="BasePair.Type"/>. A stack with an unknown pair contributes 0. The
     /// <paramref name="sequence"/> argument is not read (the bases come from the pairs).
     /// </summary>
-    public static double CalculateStemEnergy(string sequence, IReadOnlyList<BasePair> basePairs)
+    /// <param name="sequence">Not read (the bases come from <paramref name="basePairs"/>).</param>
+    /// <param name="basePairs">The stacked pairs, outermost first.</param>
+    /// <param name="temperature">
+    /// Absolute temperature in Kelvin (default 310.15 K = 37 °C), validated like <see cref="CalculateMinimumFreeEnergy"/>.
+    /// Every tabulated Turner 2004 term is rescaled with its enthalpy as in ViennaRNA (<c>md.temperature</c>); see
+    /// <see cref="TurnerModel"/>; the special three-stack −4.12 has no published enthalpy and is held at its 37 °C value.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="temperature"/> is not a positive finite number.</exception>
+    public static double CalculateStemEnergy(
+        string sequence, IReadOnlyList<BasePair> basePairs, double temperature = DefaultTemperatureKelvin)
+        => HelixEnergy(basePairs, ModelFor(temperature));
+
+    private static double HelixEnergy(IReadOnlyList<BasePair> basePairs, TurnerModel model)
     {
         if (basePairs.Count == 0)
             return 0;
@@ -515,7 +535,8 @@ public static partial class RnaSecondaryStructure
 
         double energy = 0;
 
-        // Sum stacking energies (Turner 2004 nearest-neighbor).
+        // Sum stacking energies (Turner 2004 nearest-neighbor; a stack with a non-canonical pair is outside the
+        // model and contributes 0, TurnerModel.Stack).
         // S127: the GGUC/CUGG special context deliberately advances `i` inside the body to consume
         // the extra stacks it already scored; converting this well-tested energy loop is not worth the risk.
 #pragma warning disable S127
@@ -535,21 +556,20 @@ public static partial class RnaSecondaryStructure
                 continue;
             }
 
-            string stack = $"{b5[i]}{b5[i + 1]}/{b3[i]}{b3[i + 1]}";
-            if (StackingEnergies.TryGetValue(stack, out double stackEnergy))
-                energy += stackEnergy;
-            // Unknown stacking pairs contribute 0 (no data available)
+            energy += model.Stack(
+                TurnerModel.PairType(TurnerModel.CodeOf(b5[i]), TurnerModel.CodeOf(b3[i])),
+                TurnerModel.PairType(TurnerModel.CodeOf(b5[i + 1]), TurnerModel.CodeOf(b3[i + 1])));
         }
 #pragma warning restore S127
 
         // Terminal AU/GU penalty: +0.45 per helix end that terminates with AU/UA or GU/UG
         // Source: NNDB — "Per AU end" (wc-parameters.html), "Per GU end" (gu-parameters.html)
         if (IsAUorGU(b5[0], b3[0]))
-            energy += TerminalAU_GU_Penalty;
+            energy += model.TerminalAu;
         if (IsAUorGU(b5[^1], b3[^1]))
-            energy += TerminalAU_GU_Penalty;
+            energy += model.TerminalAu;
 
-        return Math.Round(energy, 2);
+        return RoundEnergy(model, energy);
     }
 
     /// <summary>
@@ -565,9 +585,16 @@ public static partial class RnaSecondaryStructure
     /// stabilising) value over A/C/G/U; the same maximum is taken here. A closing pair that is not canonical
     /// (Watson–Crick or G·U, see <see cref="CanPair"/>) is outside the nearest-neighbour model and returns 0.
     /// </remarks>
-    public static double GetTerminalMismatchEnergy(char closingBase5, char closingBase3, char mismatch5, char mismatch3)
+    /// <param name="temperature">
+    /// Absolute temperature in Kelvin (default 310.15 K = 37 °C), validated like <see cref="CalculateMinimumFreeEnergy"/>.
+    /// Every tabulated Turner 2004 term is rescaled with its enthalpy as in ViennaRNA (<c>md.temperature</c>); see
+    /// <see cref="TurnerModel"/>.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="temperature"/> is not a positive finite number.</exception>
+    public static double GetTerminalMismatchEnergy(
+        char closingBase5, char closingBase3, char mismatch5, char mismatch3, double temperature = DefaultTemperatureKelvin)
     {
-        return TurnerModel.At37.TerminalMismatch(closingBase5, closingBase3, mismatch5, mismatch3);
+        return ModelFor(temperature).TerminalMismatch(closingBase5, closingBase3, mismatch5, mismatch3);
     }
 
     /// <summary>
@@ -581,9 +608,16 @@ public static partial class RnaSecondaryStructure
     /// Same base conventions as <see cref="GetTerminalMismatchEnergy"/>: case-insensitive, T read as U, an unknown
     /// dangling base takes the maximum over A/C/G/U (ViennaRNA's 'N' column), a non-canonical closing pair returns 0.
     /// </remarks>
-    public static double GetDanglingEndEnergy(char closingBase5, char closingBase3, char danglingBase, bool is3Prime)
+    /// <param name="temperature">
+    /// Absolute temperature in Kelvin (default 310.15 K = 37 °C), validated like <see cref="CalculateMinimumFreeEnergy"/>.
+    /// Every tabulated Turner 2004 term is rescaled with its enthalpy as in ViennaRNA (<c>md.temperature</c>); see
+    /// <see cref="TurnerModel"/>.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="temperature"/> is not a positive finite number.</exception>
+    public static double GetDanglingEndEnergy(
+        char closingBase5, char closingBase3, char danglingBase, bool is3Prime, double temperature = DefaultTemperatureKelvin)
     {
-        return TurnerModel.At37.Dangle(closingBase5, closingBase3, danglingBase, is3Prime);
+        return ModelFor(temperature).Dangle(closingBase5, closingBase3, danglingBase, is3Prime);
     }
 
     private static bool IsKnownBase(char b) => b is 'A' or 'C' or 'G' or 'U';
@@ -622,16 +656,26 @@ public static partial class RnaSecondaryStructure
     /// </summary>
     /// <param name="specialGUClosure">True when the closing pair is G(5')-U(3') and the two nucleotides 5' of that G
     /// are both G (NNDB / Mathews et al. 2004); ignored for other closing pairs and for 3-nt loops.</param>
+    /// <param name="temperature">
+    /// Absolute temperature in Kelvin (default 310.15 K = 37 °C), validated like <see cref="CalculateMinimumFreeEnergy"/>.
+    /// Every tabulated Turner 2004 term is rescaled with its enthalpy as in ViennaRNA (<c>md.temperature</c>); see
+    /// <see cref="TurnerModel"/>.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="temperature"/> is not a positive finite number.</exception>
     public static double CalculateHairpinLoopEnergy(
         string loopSequence, char closingBase5, char closingBase3,
-        bool specialGUClosure = false)
+        bool specialGUClosure = false, double temperature = DefaultTemperatureKelvin)
+        => HairpinLoopEnergy(loopSequence, closingBase5, closingBase3, specialGUClosure, ModelFor(temperature));
+
+    private static double HairpinLoopEnergy(
+        string loopSequence, char closingBase5, char closingBase3, bool specialGUClosure, TurnerModel model)
     {
         // Case-insensitive; DNA T is the same base as U (ViennaRNA vrna_nucleotide_encode).
         var h = new byte[loopSequence.Length + 2];
         h[0] = TurnerModel.CodeOf(closingBase5);
         for (int k = 0; k < loopSequence.Length; k++) h[k + 1] = TurnerModel.CodeOf(loopSequence[k]);
         h[^1] = TurnerModel.CodeOf(closingBase3);
-        return TurnerModel.At37.HairpinLoop(h, specialGUClosure, out _);
+        return model.HairpinLoop(h, specialGUClosure, out _);
     }
 
     /// <summary>
@@ -664,17 +708,23 @@ public static partial class RnaSecondaryStructure
     /// <param name="mismatch3_1">Unpaired base adjacent to the outer pair on the 3' side (j−1).</param>
     /// <param name="mismatch5_2">Unpaired base adjacent to the inner pair on the 5' side (p−1).</param>
     /// <param name="mismatch3_2">Unpaired base adjacent to the inner pair on the 3' side (q+1).</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="n1"/> or <paramref name="n2"/> is negative.</exception>
+    /// <param name="temperature">
+    /// Absolute temperature in Kelvin (default 310.15 K = 37 °C); every tabulated term is rescaled with its ViennaRNA
+    /// enthalpy (<see cref="TurnerModel"/>).
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="n1"/> or <paramref name="n2"/> is negative, or
+    /// <paramref name="temperature"/> is not a positive finite number.</exception>
     public static double CalculateInternalLoopEnergy(
         int n1, int n2,
         char closingBase5_1, char closingBase3_1,
         char closingBase5_2, char closingBase3_2,
         char mismatch5_1, char mismatch3_1,
-        char mismatch5_2, char mismatch3_2)
+        char mismatch5_2, char mismatch3_2,
+        double temperature = DefaultTemperatureKelvin)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(n1);
         ArgumentOutOfRangeException.ThrowIfNegative(n2);
-        return TurnerModel.At37.InternalLoop(n1, n2,
+        return ModelFor(temperature).InternalLoop(n1, n2,
             TurnerModel.CodeOf(closingBase5_1), TurnerModel.CodeOf(closingBase3_1),
             TurnerModel.CodeOf(closingBase5_2), TurnerModel.CodeOf(closingBase3_2),
             TurnerModel.CodeOf(mismatch5_1), TurnerModel.CodeOf(mismatch3_1),
@@ -714,16 +764,22 @@ public static partial class RnaSecondaryStructure
     /// every unknown in its Turner 2004 tables (maximum over the possibilities). Pass the strand for the exact
     /// NNDB value.
     /// </param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="bulgeSize"/> is less than 1.</exception>
+    /// <param name="temperature">
+    /// Absolute temperature in Kelvin (default 310.15 K = 37 °C); the initiation and stacking terms are rescaled with
+    /// their ViennaRNA enthalpies, the degeneracy term is −RT·ln(states), the special-C bonus −0.9 (no published
+    /// enthalpy) is held at 37 °C (<see cref="TurnerModel"/>).
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="bulgeSize"/> is less than 1, or
+    /// <paramref name="temperature"/> is not a positive finite number.</exception>
     /// <remarks>Bases are case-insensitive and DNA T is read as U.</remarks>
     public static double CalculateBulgeLoopEnergy(
         int bulgeSize, char bulgedBase,
         char pair5_base1, char pair5_base2,
         char pair3_base1, char pair3_base2,
-        int numStates = 1, bool? bulgeOn5PrimeStrand = null)
+        int numStates = 1, bool? bulgeOn5PrimeStrand = null, double temperature = DefaultTemperatureKelvin)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(bulgeSize, 1);
-        return TurnerModel.At37.Bulge(bulgeSize, TurnerModel.CodeOf(bulgedBase),
+        return ModelFor(temperature).Bulge(bulgeSize, TurnerModel.CodeOf(bulgedBase),
             TurnerModel.CodeOf(pair5_base1), TurnerModel.CodeOf(pair5_base2),
             TurnerModel.CodeOf(pair3_base1), TurnerModel.CodeOf(pair3_base2),
             numStates, bulgeOn5PrimeStrand);
@@ -747,11 +803,20 @@ public static partial class RnaSecondaryStructure
     /// <see cref="CalculateMultibranchLoopEnergy(IReadOnlyList{int}, double)"/>, which derives it from the loop.
     /// </param>
     /// <param name="stackingEnergy">Stacking (dangles / terminal mismatches / coaxial stacks) of the loop, added as given.</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="numHelices"/> &lt; 3 or <paramref name="numUnpaired"/> &lt; 0.</exception>
+    /// <param name="temperature">
+    /// Absolute temperature in Kelvin (default 310.15 K = 37 °C): a, b and c are rescaled with their ViennaRNA
+    /// enthalpies (<c>ML_closingdH</c>, <c>ML_BASEdH</c>, <c>ML_interndH</c>; <see cref="TurnerModel"/>).
+    /// <paramref name="stackingEnergy"/> is added as given. (The NNDB efn2 overload has no published enthalpies for
+    /// its 9.25 / 0.91 / −0.63 / 3.14 terms and therefore stays at 37 °C.)
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="numHelices"/> &lt; 3, <paramref name="numUnpaired"/> &lt; 0,
+    /// or <paramref name="temperature"/> is not a positive finite number.</exception>
     /// <exception cref="ArgumentException"><paramref name="hasStrain"/> is <c>true</c>.</exception>
     public static double CalculateMultibranchLoopEnergy(
-        int numHelices, int numUnpaired, bool hasStrain = false, double stackingEnergy = 0.0)
+        int numHelices, int numUnpaired, bool hasStrain = false, double stackingEnergy = 0.0,
+        double temperature = DefaultTemperatureKelvin)
     {
+        var model = ModelFor(temperature);
         ArgumentOutOfRangeException.ThrowIfLessThan(numHelices, 3);
         ArgumentOutOfRangeException.ThrowIfNegative(numUnpaired);
         if (hasStrain)
@@ -760,8 +825,8 @@ public static partial class RnaSecondaryStructure
                 "counts between the helices, which applies it to three-way loops with fewer than two unpaired nucleotides.",
                 nameof(hasStrain));
 
-        double energy = Dp_ML_closing + Dp_ML_base * numUnpaired + Dp_ML_intern * numHelices + stackingEnergy;
-        return Math.Round(energy, 2);
+        double energy = model.MlClosing + model.MlBase * numUnpaired + model.MlIntern * numHelices + stackingEnergy;
+        return RoundEnergy(model, energy);
     }
 
     /// <summary>
@@ -940,9 +1005,6 @@ public static partial class RnaSecondaryStructure
     // (the NNDB efn2 asymmetry/strain form of CalculateMultibranchLoopEnergy cannot be decomposed by an
     // O(n³) recursion). Source: ViennaRNA 2.7.2 params/default.c ML_closing37 = 930, ML_intern37 = −90,
     // ML_BASE37 = 0 (Turner 2004 set, as used by vrna_E_multibranch_stem / E_MLstem).
-    private const double Dp_ML_closing = TurnerModel.MlClosing37;   // a
-    private const double Dp_ML_intern = TurnerModel.MlIntern37;   // c (per branch, the closing pair included)
-    private const double Dp_ML_base = TurnerModel.MlBase37;      // b (per unpaired nucleotide)
 
     /// <summary>
     /// Fills the Zuker–Stiegler (1981) MFE dynamic-programming matrices in place, with the Turner 2004
@@ -1439,63 +1501,6 @@ public static partial class RnaSecondaryStructure
     private static byte PairType(char b1, char b2)
         => (b1 | b2) < 128 ? PairLookup[b1 * 128 + b2] : (byte)0;
 
-    /// <summary>
-    /// Original O(L\u00b3) MFE — retained as benchmark baseline.
-    /// </summary>
-    internal static double CalculateMinimumFreeEnergyClassic(string rnaSequence, int minLoopSize = 3)
-    {
-        // NNDB Turner 2004: hairpin loops < 3 nt are prohibited.
-        if (minLoopSize < 3) minLoopSize = 3;
-
-        if (string.IsNullOrEmpty(rnaSequence) || rnaSequence.Length < minLoopSize + 2)
-            return 0;
-
-        // Accept DNA input by reading thymine as uracil: T and U are the same base for folding
-        // (Watson–Crick A–U/A–T and stacking parameters are identical), so the energy model and the
-        // A/C/G/U-indexed tables below treat the two interchangeably.
-        string seq = rnaSequence.ToUpperInvariant().Replace('T', 'U');
-        int n = seq.Length;
-
-        var dp = new double[n, n];
-        for (int i = 0; i < n; i++)
-            for (int j = 0; j < n; j++)
-                dp[i, j] = 0;
-
-        for (int length = minLoopSize + 2; length <= n; length++)
-        {
-            for (int i = 0; i <= n - length; i++)
-            {
-                int j = i + length - 1;
-                dp[i, j] = dp[i, j - 1];
-
-                for (int k = i; k < j - minLoopSize; k++)
-                {
-                    if (CanPair(seq[k], seq[j]))
-                    {
-                        double pairEnergy = GetPairEnergy(seq[k], seq[j]);
-                        double left = k > i ? dp[i, k - 1] : 0;
-                        double enclosed = k + 1 < j ? dp[k + 1, j - 1] : 0;
-                        double total = pairEnergy + left + enclosed;
-                        dp[i, j] = Math.Min(dp[i, j], total);
-                    }
-                }
-            }
-        }
-
-        return Math.Round(dp[0, n - 1], 2);
-    }
-
-    private static double GetPairEnergy(char base1, char base2)
-    {
-        var pairType = GetBasePairType(base1, base2);
-        return pairType switch
-        {
-            BasePairType.WatsonCrick => -2.0,
-            BasePairType.Wobble => -1.0,
-            _ => 0
-        };
-    }
-
     #endregion
 
     #region Structure Prediction
@@ -1518,12 +1523,20 @@ public static partial class RnaSecondaryStructure
     /// optimum: for the minimum-free-energy fold use <see cref="PredictStructureMfe"/> / <see cref="CalculateMfeStructure"/>
     /// (ViennaRNA RNAfold counterpart).
     /// </remarks>
+    /// <param name="temperature">
+    /// Absolute temperature in Kelvin (default 310.15 K = 37 °C), validated like <see cref="CalculateMinimumFreeEnergy"/>;
+    /// stem-loop energies, the selection and <see cref="SecondaryStructure.MinimumFreeEnergy"/> use the Turner 2004 set
+    /// rescaled to it (<see cref="TurnerModel"/>).
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="temperature"/> is not a positive finite number.</exception>
     public static SecondaryStructure PredictStructure(
         string rnaSequence,
         int minStemLength = 3,
         int minLoopSize = 3,
-        int maxLoopSize = 10)
+        int maxLoopSize = 10,
+        double temperature = DefaultTemperatureKelvin)
     {
+        var model = ModelFor(temperature);
         if (string.IsNullOrEmpty(rnaSequence))
         {
             return new SecondaryStructure(
@@ -1533,8 +1546,8 @@ public static partial class RnaSecondaryStructure
 
         string seq = rnaSequence.ToUpperInvariant().Replace('T', 'U');
 
-        var candidates = FindStemLoops(seq, minStemLength, minLoopSize, maxLoopSize).ToList();
-        var selectedStemLoops = SelectStemLoopsByExteriorDp(seq, candidates);
+        var candidates = FindStemLoops(seq, minStemLength, minLoopSize, maxLoopSize, temperature: temperature).ToList();
+        var selectedStemLoops = SelectStemLoopsByExteriorDp(seq, candidates, model);
 
         var allBasePairs = selectedStemLoops
             .SelectMany(sl => sl.Stem.BasePairs)
@@ -1544,7 +1557,7 @@ public static partial class RnaSecondaryStructure
         string dotBracket = GenerateFullDotBracket(seq.Length, allBasePairs);
 
         // Free energy of the assembled structure with the canonical evaluator (RNAeval -d2 counterpart).
-        double mfe = EvaluateStructureEnergy(seq, dotBracket);
+        double mfe = EvaluateStructureEnergy(seq, dotBracket, model);
 
         // Detect pseudoknots
         var pseudoknots = DetectPseudoknots(allBasePairs).ToList();
@@ -1563,7 +1576,7 @@ public static partial class RnaSecondaryStructure
     /// W(j) = min{ W(j−1), min_(c ends at j) W(c.Start−1) + E(c) }, E(c) = free energy of the full sequence folded
     /// into stem-loop c alone. Ties keep the unpaired option (W(j−1)), then the first candidate in input order.
     /// </summary>
-    private static List<StemLoop> SelectStemLoopsByExteriorDp(string seq, List<StemLoop> candidates)
+    private static List<StemLoop> SelectStemLoopsByExteriorDp(string seq, List<StemLoop> candidates, TurnerModel model)
     {
         int n = seq.Length;
         var byEnd = new List<(int Index, double Energy)>?[n];
@@ -1577,7 +1590,7 @@ public static partial class RnaSecondaryStructure
                 db[bp.Position1] = '(';
                 db[bp.Position2] = ')';
             }
-            double e = EvaluateStructureEnergy(seq, new string(db));
+            double e = EvaluateStructureEnergy(seq, new string(db), model);
             (byEnd[sl.End] ??= new List<(int, double)>()).Add((c, e));
         }
 

@@ -28,6 +28,7 @@ single base pair has no stacking interaction and returns 0.
 |-----------|------|----------|-------------|
 | `sequence` | string | Yes | RNA sequence containing the stem |
 | `basePairs` | array | Yes | Base pairs (5'→3' order): `{ position1, position2, base1, base2, type }` |
+| `temperature` | number | No | Absolute temperature in Kelvin (default 310.15 = 37 °C); Turner 2004 parameters rescaled with their enthalpies |
 
 ## Output Schema
 

@@ -166,11 +166,7 @@ The canonical algorithm spec is `docs/algorithms/RnaStructure/Minimum_Free_Energ
   O(n²) per stem-loop scan, O(n) space. It may return a structure whose energy is **above** the true
   MFE. The returned record carries `Sequence`, `DotBracket`, `BasePairs`, `StemLoops`, `Pseudoknots`,
   and `MinimumFreeEnergy`.
-- **`CalculateMinimumFreeEnergyClassic(string, int)`** (internal) — an O(n³) baseline using a
-  **simplified per-pair (Nussinov-style) energy model**, retained only as the **timing comparator** in
-  the benchmark. It does **not** use the Turner model and is **not expected to match** the Turner-model
-  score (this is the "classic baseline" of INV-03; the doc-header flags the whole classic path as a
-  *baseline/reference* comparator, not full thermodynamic fidelity).
+- The former internal `CalculateMinimumFreeEnergyClassic` (unsourced fixed-per-pair Nussinov baseline) was **removed** (audit A7); there is a single Turner energy model.
 
 Complexity / memory details the algorithm spec pins down:
 

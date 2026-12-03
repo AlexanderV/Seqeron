@@ -293,3 +293,9 @@ neighbours (no NNDB-only term can occur), and checks both the optimum and `eval_
 | unbranched, M = 4 / 8 / 30 (200 / 200 / 100 seqs, noadj) vs Python DP over ViennaRNA loop functions | 13,836 / 13,587 / 7,732 hairpins | — | **0** (optimum and eval of reported structure) |
 | `GCAUGCUACGUAGCAUCGAUCAGCUAGCUAGC`, M = 8 | 75 | — | 0 (5 rows locked in tests) |
 
+
+### Temperature (audit A6)
+`FindStemLoops(..., temperature)` evaluates the isolated stem-loop with the Turner 2004 set rescaled to the temperature
+(`TurnerModel`); for `maxInternalLoopSize > 0` the stem choice itself depends on it (e.g. `GCGGGGCGUGACGAGCGGGGGGC`: `((..(......)..))` at
+273.15 K, `((....(((.....)))....))` at 310.15 K, both equal to ViennaRNA's fold of the stem-loop extent). Locked in
+`RnaSecondaryStructure_Temperature_Tests` against ViennaRNA 2.7.2 `eval_structure`.

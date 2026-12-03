@@ -31,6 +31,7 @@ initiation only (no terminal mismatch).
 | `closingBase5` | string | Yes | Closing pair 5' base (length-1) |
 | `closingBase3` | string | Yes | Closing pair 3' base (length-1) |
 | `specialGUClosure` | boolean | No | Apply special G-U closure bonus (default false) |
+| `temperature` | number | No | Absolute temperature in Kelvin (default 310.15 = 37 °C); Turner 2004 parameters rescaled with their enthalpies |
 
 ## Output Schema
 

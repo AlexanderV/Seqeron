@@ -165,8 +165,7 @@ coverage is deliberately partial:
 - **Multibranch free-base cost is fixed at `0.0`** in the current MFE routine (reduced multibranch
   treatment vs a full Turner implementation).
 - Internal/bulge-loop enumeration is bounded by the constant **`MAXLOOP = 30`**.
-- A classic baseline `CalculateMinimumFreeEnergyClassic(string, int)` is retained internally (timing
-  comparator only, not the public path); the public MFE uses the more detailed Zuker-style routine.
+- The former internal `CalculateMinimumFreeEnergyClassic` baseline was removed (audit A7); the public MFE is the only energy path.
 - **Pseudoknot thermodynamics are out of scope** for the MFE path.
 
 Complexity of the three public helpers (RNA-ENERGY-001 §4.3): `CalculateStemEnergy` **O(b)/O(1)**
