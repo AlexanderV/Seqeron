@@ -3334,7 +3334,7 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "rna_region_accessibility", Title = "RNA — Region Accessibility (Unpaired Probability)", ReadOnly = true)]
-    [Description("Probability that a contiguous region of RNA is entirely unpaired in the equilibrium ensemble (McCaskill partition function on the Turner 2004 model): Z_open / Z, where Z_open sums the structures in which no base of the region pairs. Equals ViennaRNA RNAplfold -u for window and span >= sequence length (whole-sequence ensemble), not the sliding-window local average. Also returns the opening energy -RT ln P (kcal/mol, Kertesz 2007). The joint probability is not the product of per-base unpaired probabilities. windowEnd is the 0-based inclusive last position, windowLength the number of nucleotides (the region [windowEnd-windowLength+1, windowEnd] must lie in the sequence). T read as U, case-insensitive; N/IUPAC never pair.")]
+    [Description("Probability that a contiguous region of RNA is entirely unpaired in the equilibrium ensemble (McCaskill partition function on the Turner 2004 model): Z_open / Z, where Z_open sums the structures in which no base of the region pairs. Equals ViennaRNA RNAplfold -u for window and span >= sequence length (whole-sequence ensemble); for the sliding-window local average (W, L < n) use rna_windowed_accessibility. Also returns the opening energy -RT ln P (kcal/mol, Kertesz 2007). The joint probability is not the product of per-base unpaired probabilities. windowEnd is the 0-based inclusive last position, windowLength the number of nucleotides (the region [windowEnd-windowLength+1, windowEnd] must lie in the sequence). T read as U, case-insensitive; N/IUPAC never pair.")]
     public static RnaRegionAccessibilityResult RnaRegionAccessibility(
         [Description("RNA sequence (T read as U, case-insensitive; other characters never pair).")] string rnaSequence,
         [Description("0-based inclusive index of the last nucleotide of the region.")] int windowEnd,
@@ -3350,6 +3350,37 @@ public class AnalysisTools
         return new RnaRegionAccessibilityResult(
             windowEnd - windowLength + 1, windowEnd, windowLength, p,
             double.IsFinite(g) ? g : null, temperature);
+    }
+
+    [McpServerTool(Name = "rna_windowed_accessibility", Title = "RNA — Windowed Accessibility (RNAplfold)", ReadOnly = true)]
+    [Description("RNAplfold local partition function (Bernhart et al. 2006; ViennaRNA RNAplfold -W -L -u, RNA.pfl_fold_up / pfl_fold) on the Turner 2004 model: for every position y and every u = 1..maxUnpairedLength the probability that the u-nucleotide region ending at y (0-based inclusive) is entirely unpaired, averaged over all windows of size W that contain it, with pairs spanning at most L nucleotides (the _lunp table; TargetScan uses W = 80, L = 40, u = 14 and reads u = 14). Also returns the window-averaged base-pair probabilities >= pairProbabilityCutoff (the _dp table). Not a mean over independent window folds. W larger than the sequence is set to its length, L larger than W to W; W = L = n equals rna_region_accessibility. Entries with u > y + 1 do not fit and are null. T read as U, case-insensitive; N/IUPAC never pair.")]
+    public static RnaWindowedAccessibilityResult RnaWindowedAccessibility(
+        [Description("RNA sequence (T read as U, case-insensitive; other characters never pair).")] string rnaSequence,
+        [Description("Window size W >= 2 (RNAplfold -W; TargetScan 80).")] int windowSize = 80,
+        [Description("Maximum base-pair span L >= 2 (RNAplfold -L; TargetScan 40); values above W are set to W.")] int maxBasePairSpan = 40,
+        [Description("Largest region length u (RNAplfold -u; 1 <= u <= W; TargetScan 14 within 20).")] int maxUnpairedLength = 14,
+        [Description("Report only window-averaged base pairs with probability >= this value (default 0.01 like RNAplfold -c; 1 or more lists none at P < 1; 0 lists every pair with P > 0).")] double pairProbabilityCutoff = 0.01,
+        [Description("Minimum hairpin loop size (default 3; values <3 are clamped).")] int minLoopSize = 3,
+        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C).")] double temperature = 310.15)
+    {
+        if (string.IsNullOrEmpty(rnaSequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(rnaSequence));
+        if (maxUnpairedLength < 1)
+            throw new ArgumentOutOfRangeException(nameof(maxUnpairedLength), "maxUnpairedLength must be at least 1.");
+        if (!(pairProbabilityCutoff >= 0))
+            throw new ArgumentOutOfRangeException(nameof(pairProbabilityCutoff), "pairProbabilityCutoff must be >= 0.");
+
+        var r = RnaSecondaryStructure.CalculateWindowedPartition(
+            rnaSequence, windowSize, maxBasePairSpan, maxUnpairedLength, minLoopSize, temperature);
+        var pairs = r.BasePairProbabilities
+            .Where(kv => kv.Value >= pairProbabilityCutoff)
+            .OrderBy(kv => kv.Key.I).ThenBy(kv => kv.Key.J)
+            .Select(kv => new PairProbabilityItem(kv.Key.I, kv.Key.J, kv.Value))
+            .ToArray();
+        return new RnaWindowedAccessibilityResult(
+            r.WindowSize, r.MaxBasePairSpan, r.MaxUnpairedLength, r.Temperature,
+            r.UnpairedProbabilities.Select(row => row.Select(v => double.IsNaN(v) ? (double?)null : v).ToArray()).ToArray(),
+            pairs);
     }
 
     [McpServerTool(Name = "predict_rna_structure", Title = "RNA — Predict Secondary Structure", ReadOnly = true)]
