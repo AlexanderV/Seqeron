@@ -87,7 +87,7 @@ internal static class SesaCommands
         }
     }
 
-    private sealed record Config(string Input, string Work, string Label, int Threads, long ScaleN, bool Psi, bool Fsync, bool Sparse, bool Cold, bool Keep, string Device, string? RowsFile, int Pairs, bool MeasureRss, bool Lean, string? FillAt, bool Rmq = false);
+    private sealed record Config(string Input, string Work, string Label, int Threads, long ScaleN, bool Psi, bool Fsync, bool Sparse, bool Cold, bool Keep, string Device, string? RowsFile, int Pairs, bool MeasureRss, bool Lean, string? FillAt, bool Rmq = false, int? LcpTupleBytes = null);
 
     internal static void Run(string[] args)
     {
@@ -113,6 +113,7 @@ internal static class SesaCommands
         int threads = 4, pairs = 3;
         long scaleN = 0;
         bool psi = true, fsync = true, sparse = false, cold = false, keep = false, rss = true, lean = false, rmq = false;
+        int? lcpTupleBytes = null;
         for (int i = 1; i < args.Length; i += 2)
         {
             string value = i + 1 < args.Length ? args[i + 1] : throw new ArgumentException($"option {args[i]} needs a value");
@@ -135,12 +136,13 @@ internal static class SesaCommands
                 case "--rss": rss = bool.Parse(value); break;
                 case "--lean": lean = bool.Parse(value); break;
                 case "--fill-at": fillAt = value; break;
+                case "--lcp-tuple-bytes": lcpTupleBytes = int.Parse(value, Inv); break; // S2.14: the write buffer of a chunk of PH4 (default 32 KB); with --scale-n 3000000000 and a buffer of 32 KB x n / 3x10^9 the flushes of a text of 3x10^9 symbols are modelled at n symbols
                 default: throw new ArgumentException($"unknown option '{args[i]}'");
             }
         }
         if (input is null || work is null) throw new ArgumentException("--input and --work are required");
         Directory.CreateDirectory(work);
-        var c = new Config(Path.GetFullPath(input), Path.GetFullPath(work), label ?? Path.GetFileNameWithoutExtension(input), threads, scaleN, psi, fsync, sparse, cold, keep, device, rows, pairs, rss, lean, fillAt, rmq);
+        var c = new Config(Path.GetFullPath(input), Path.GetFullPath(work), label ?? Path.GetFileNameWithoutExtension(input), threads, scaleN, psi, fsync, sparse, cold, keep, device, rows, pairs, rss, lean, fillAt, rmq, lcpTupleBytes);
         if (mode == "build") Build(c);
         else Ab(c);
     }
@@ -323,7 +325,7 @@ internal static class SesaCommands
             ArenaCapBytes = c.Lean ? 64L << 20 : new SesaBuildOptions().ArenaCapBytes,
             ChildArenaCapBytes = c.Lean ? 24L << 20 : new SesaBuildOptions().ChildArenaCapBytes,
             SaTuning = c.Lean ? new SaBuildTuning { SpillBytes = 16 << 10 } : new SaBuildTuning(),
-            LcpTuning = c.Lean ? new LcpChildTuning { LcpTupleBytes = 8 << 10, LcpWorkers = 2 } : new LcpChildTuning(),
+            LcpTuning = c.Lean ? new LcpChildTuning { LcpTupleBytes = 8 << 10, LcpWorkers = 2 } : new LcpChildTuning { LcpTupleBytes = c.LcpTupleBytes },
             Counters = counters,
             Files = source is null ? null : new MappedFileOptions { Source = source },
             Hook = c.FillAt is null ? null : point =>

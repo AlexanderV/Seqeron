@@ -1,22 +1,39 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 
 namespace SuffixTree.Esa.External;
 
 /// <summary>
 /// The scratch side of the DIST primitive of ADR-004 section 3.3, generalised in the tuple type (the prototype's <c>Spool</c>): P chunk files <c>tag-chunk.bin</c> of fixed-size tuples, each appended to by one or
 /// several <see cref="DistWriter{T}"/> (the append offset of a chunk is reserved atomically, so tasks never overlap), read back chunk by chunk in order through <see cref="DistReader{T}"/> and deleted as soon as the
-/// chunk has been consumed (ADR-004 Q1: scratch is released stage by stage). Every explicit read and write goes through <see cref="CountedFile"/>, every byte on disk through the <see cref="IoCounters"/> scratch
+/// chunk has been consumed (ADR-004 Q1: scratch is released stage by stage). Every explicit read and write goes through <see cref="CountedFile"/> or the same counters, every byte on disk through the <see cref="IoCounters"/> scratch
 /// level. Disposing removes the files that are left (a failed build).
 /// </summary>
+/// <remarks>
+/// The append is the hot path of PH4 and of the Structure level: one call for every full write buffer, n x 20 / 32,768 of them in PH4 and twice that in the Structure level. Work package S2.14: it made 304 bytes of garbage a call (the path of the chunk file, built twice,
+/// a <see cref="CountedFile"/> and the handle of the file it opened and closed again), 0.2 bytes a symbol, which the generation 0 budget of a machine with a large cache (250 MB) never collected: RssAnon grew with n. The path of a chunk is made once, and the
+/// write handles of up to <see cref="MaxOpenWriters"/> chunks stay open (the chunks of a text of 5 x 10^8 symbols at R = 8 M are 63; the limit of open files of a shell on macOS is 256, which 2 x 375 chunks of 3 x 10^9 symbols would exceed), the one that has
+/// been open longest is closed when a chunk without a handle is appended to: an append is then allocation-free for as many chunks as the cache holds and costs one handle (and no string) for more. A handle is borrowed under its reference count,
+/// so a task that writes is never cut off by the closing of its handle. What a miss leaves behind is bounded by <see cref="GarbageBound"/>.
+/// </remarks>
 internal sealed unsafe class DistScratch<T> : IDisposable
     where T : unmanaged
 {
+    /// <summary>The write handles that a scratch keeps open at a time (a constant, not a function of n: 64 + 64 for the two distributions of PH4 stay far below the limit of open files of a shell on macOS, 256).</summary>
+    internal const int MaxOpenWriters = 64;
+
     private readonly string _dir;
     private readonly string _tag;
     private readonly long[] _entries;
+    private readonly string?[] _paths;
     private readonly IoCounters? _counters;
+    private readonly object _gate = new();
+    private readonly SafeFileHandle?[] _writers;
+    private readonly long[] _open;
+    private int _openCount;
+    private int _hand;
 
     internal DistScratch(string dir, string tag, long chunks, IoCounters? counters = null)
     {
@@ -24,6 +41,9 @@ internal sealed unsafe class DistScratch<T> : IDisposable
         _dir = dir;
         _tag = tag;
         _entries = new long[chunks];
+        _paths = new string?[chunks];
+        _writers = new SafeFileHandle?[chunks];
+        _open = new long[Math.Min(MaxOpenWriters, chunks)];
         _counters = counters;
     }
 
@@ -33,16 +53,114 @@ internal sealed unsafe class DistScratch<T> : IDisposable
     /// <summary>Entries written to chunk <paramref name="chunk"/> so far.</summary>
     internal long Entries(long chunk) => Interlocked.Read(ref _entries[chunk]);
 
-    internal string PathOf(long chunk) => Path.Combine(_dir, $"{_tag}-{chunk:D8}.bin");
+    /// <summary>The path of the file of <paramref name="chunk"/> (made once: the hot path of the append builds no string).</summary>
+    internal string PathOf(long chunk)
+    {
+        if ((ulong)chunk >= (ulong)_paths.Length) return Path.Combine(_dir, $"{_tag}-{chunk:D8}.bin");
+        return _paths[chunk] ??= Path.Combine(_dir, $"{_tag}-{chunk:D8}.bin");
+    }
 
     /// <summary>Appends <paramref name="items"/> to the file of <paramref name="chunk"/> (thread-safe; the file is created by the first append).</summary>
     internal void Append(long chunk, ReadOnlySpan<T> items)
     {
         if (items.IsEmpty) return;
         long at = Interlocked.Add(ref _entries[chunk], items.Length) - items.Length;
-        _counters?.AddScratch((long)items.Length * sizeof(T)); // accounted with the reservation, so that Delete gives back exactly what was taken, also after a failed write
-        using var f = new CountedFile(PathOf(chunk), FileMode.OpenOrCreate, FileAccess.Write, _counters);
-        f.WriteAt(MemoryMarshal.AsBytes(items), at * sizeof(T));
+        long bytes = (long)items.Length * sizeof(T);
+        _counters?.AddScratch(bytes); // accounted with the reservation, so that Delete gives back exactly what was taken, also after a failed write
+        SafeFileHandle handle = BorrowWriter(chunk);
+        try
+        {
+            RandomAccess.Write(handle, MemoryMarshal.AsBytes(items), at * sizeof(T));
+            _counters?.AddWrite(bytes);
+        }
+        finally
+        {
+            handle.DangerousRelease();
+        }
+    }
+
+    /// <summary>The open write handle of <paramref name="chunk"/> with one reference added (the caller releases it), opened and cached when the chunk has none.</summary>
+    private SafeFileHandle BorrowWriter(long chunk)
+    {
+        lock (_gate)
+        {
+            if (_writers[chunk] is { } cached) return Borrow(cached);
+        }
+        // a chunk without a handle: the file is opened outside the lock; a task that opened it first keeps its handle and this one is closed again. The handle is garbage once it is closed: the bound counts it
+        GarbageBound.Shared.Poll();
+        SafeFileHandle fresh = File.OpenHandle(PathOf(chunk), FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite, FileOptions.None);
+        SafeFileHandle? closing = null;
+        SafeFileHandle result;
+        lock (_gate)
+        {
+            if (_writers[chunk] is { } raced)
+            {
+                result = Borrow(raced);
+                closing = fresh;
+            }
+            else
+            {
+                if (_openCount < _open.Length)
+                {
+                    _open[_openCount++] = chunk;
+                }
+                else
+                {
+                    long victim = _open[_hand];
+                    closing = _writers[victim];
+                    _writers[victim] = null;
+                    _open[_hand] = chunk;
+                    _hand = (_hand + 1) % _open.Length;
+                }
+                _writers[chunk] = fresh;
+                result = Borrow(fresh);
+            }
+        }
+        closing?.Dispose(); // the close waits for the tasks that still hold a reference
+        return result;
+    }
+
+    private static SafeFileHandle Borrow(SafeFileHandle handle)
+    {
+        bool added = false;
+        handle.DangerousAddRef(ref added);
+        return handle;
+    }
+
+    /// <summary>Closes the write handle of <paramref name="chunk"/>, if it has one.</summary>
+    private void CloseWriter(long chunk)
+    {
+        SafeFileHandle? closing;
+        lock (_gate)
+        {
+            closing = _writers[chunk];
+            if (closing is null) return;
+            _writers[chunk] = null;
+            for (int i = 0; i < _openCount; i++)
+            {
+                if (_open[i] != chunk) continue;
+                _open[i] = _open[--_openCount];
+                break;
+            }
+        }
+        closing.Dispose();
+    }
+
+    /// <summary>Closes every write handle that the scratch keeps open: the owner calls it when the last append of a distribution is done (the files stay, and an append after it opens its chunk again).</summary>
+    internal void CloseWriters()
+    {
+        SafeFileHandle[] closing;
+        lock (_gate)
+        {
+            closing = new SafeFileHandle[_openCount];
+            for (int i = 0; i < _openCount; i++)
+            {
+                closing[i] = _writers[_open[i]]!;
+                _writers[_open[i]] = null;
+            }
+            _openCount = 0;
+        }
+        foreach (SafeFileHandle h in closing) h.Dispose();
     }
 
     /// <summary>Opens chunk <paramref name="chunk"/> for sequential reading.</summary>
@@ -58,11 +176,13 @@ internal sealed unsafe class DistScratch<T> : IDisposable
         long count = Interlocked.Exchange(ref _entries[chunk], 0);
         if (count == 0) return;
         _counters?.RemoveScratch(count * sizeof(T));
+        CloseWriter(chunk);
         File.Delete(PathOf(chunk));
     }
 
     public void Dispose()
     {
+        CloseWriters();
         for (long c = 0; c < _entries.Length; c++) Delete(c);
     }
 }

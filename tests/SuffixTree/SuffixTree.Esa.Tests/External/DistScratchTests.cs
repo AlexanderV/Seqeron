@@ -96,6 +96,7 @@ public class DistScratchTests
         using var dir = new TempDir();
         using var scratch = new DistScratch<uint>(dir.Path, "tr", 1);
         scratch.Append(0, [1, 2, 3, 4, 5, 6, 7, 8]);
+        scratch.CloseWriters(); // S2.14: the write handle of the chunk is kept open until the owner says the distribution is done, and a handle with a share lock keeps File.OpenWrite (an exclusive lock) out: the file is damaged at rest
         using (var f = File.OpenWrite(scratch.PathOf(0))) f.SetLength(13);
         using DistReader<uint> r = scratch.OpenReader(0);
         Assert.That(r.Count, Is.EqualTo(8), "the count is the writer's, the file is what is damaged");

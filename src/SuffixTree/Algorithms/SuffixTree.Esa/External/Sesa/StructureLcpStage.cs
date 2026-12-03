@@ -60,9 +60,11 @@ internal static class StructureLcpStage
         SesaVerifierTuning.Trace?.Invoke("b1");
         saScans++;
         Distribute(input.Sa, n, map, chunk, phiWriter);
+        phiSpool.CloseWriters(); // the last append to the files of the Phi chunks: the next step only reads them
 
         SesaVerifierTuning.Trace?.Invoke("b2");
         PhiPass(input, map, chunk, textChunks, phiSpool, phiWriter, rankWriter, slots, seen, read);
+        rankSpool.CloseWriters(); // the last append to the files of the rank chunks: the comparison only reads them
 
         SesaVerifierTuning.Trace?.Invoke("b3");
         CompareRanks(input, chunk, rankChunks, rankSpool, rankWriter, slots, seen, read);

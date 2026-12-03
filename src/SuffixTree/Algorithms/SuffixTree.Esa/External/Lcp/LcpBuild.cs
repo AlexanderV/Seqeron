@@ -136,6 +136,7 @@ internal sealed unsafe class LcpBuild
         long t1 = Stopwatch.GetTimestamp();
         _o.Trace?.Invoke("b2");
         if (n > 0) RunWorkers(WorkerBytes(n, _o), _g.TextChunks, () => PlcpWorker(phiSpool, rankSpool));
+        rankSpool.CloseWriters(); // the last append to the files of the rank chunks: B3 only reads them
         long t2 = Stopwatch.GetTimestamp();
         ChooseKind(n);
         _o.Trace?.Invoke("b3");
@@ -169,6 +170,7 @@ internal sealed unsafe class LcpBuild
             }
         }
         writer.FlushAll();
+        spool.CloseWriters(); // the last append to the files of the Phi chunks: B2 only reads them
     }
 
     /// <summary>B2 of one task: chunks in any order; Phi and rank scattered into arrays of R entries, every position seen exactly once, PLCP in place over Phi, the second distribution by rank.</summary>
