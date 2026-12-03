@@ -1,0 +1,72 @@
+id	description	verdict (last pass)	judgment
+s214_D01	the cache holds 32 write handles	killed(stage 1, the owning classes: 10 failed, first ScratchIsReleasedChunkByChunk_WhilePassTwoRuns_NotAtTheEnd)	killed
+s214_D02	the cache holds 128 write handles	killed(stage 1, the owning classes: 7 failed, first AnAppendAfterTheHandlesWereClosed_OpensItsChunkAgain_AndTheOldContentIsKept)	killed
+s214_D03	the cache holds 63 write handles (the chunks of the gate are 63; 64 is the last number that fits)	killed(stage 1, the owning classes: 6 failed, first AnAppendAfterTheHandlesWereClosed_OpensItsChunkAgain_AndTheOldContentIsKept)	killed
+s214_D04	the cache holds 65 write handles	killed(stage 1, the owning classes: 6 failed, first AnAppendAfterTheHandlesWereClosed_OpensItsChunkAgain_AndTheOldContentIsKept)	killed
+s214_D05	the ring of the open chunks has the size of the cap even for fewer chunks	survived (stages 1, 2 and 3)	equivalent (argued in s214_equivalent.py)
+s214_D06	the path of a chunk is made at every call	killed(stage 1, the owning classes: 4 failed, first PathOf_OfAChunkOutsideTheRange_IsTheNameOfThatChunk_NotAnException)	killed
+s214_D07	the path of the first chunk past the range is looked up in the cache	killed(stage 1, the owning classes: 2 failed, first PathOf_OfAChunkOutsideTheRange_IsTheNameOfThatChunk_NotAnException)	killed
+s214_D08	a handle from the cache is handed out without a reference added	killed(host crash: System.ObjectDisposedException, stage 1, the owning classes)	killed
+s214_D09	a miss is not counted by the bound on the garbage	killed(stage 1, the owning classes: 1 failed, first TheMissesOfTheHandleCache_AreCountedByTheBound_AndTheHitsAreNot)	killed
+s214_D37	a hit is counted by the bound on the garbage as well	killed(stage 1, the owning classes: 1 failed, first TheMissesOfTheHandleCache_AreCountedByTheBound_AndTheHitsAreNot)	killed
+s214_D10	the file of a chunk is created empty at every open	killed(stage 1, the owning classes: 14 failed, first Appends_FromManyThreads_NeverOverlap)	killed
+s214_D11	the file of a chunk is opened for reading too	survived (stages 1, 2 and 3)	equivalent (argued in s214_equivalent.py)
+s214_D12	the file of a chunk is opened without sharing the write access	survived (stages 1, 2 and 3)	equivalent (argued in s214_equivalent.py)
+s214_D13	the handle that lost the race of two tasks is not closed	killed(stage 1, the owning classes: 5 failed, first ScratchIsReleasedChunkByChunk_WhilePassTwoRuns_NotAtTheEnd)	killed
+s214_D14	the task that lost the race writes through its own handle, which is closed behind it	survived (stages 1, 2 and 3)	equivalent (argued in s214_equivalent.py)
+s214_D15	the cache takes a handle more than its ring holds	killed(stage 1, the owning classes: 15 failed, first ScratchIsReleasedChunkByChunk_WhilePassTwoRuns_NotAtTheEnd)	killed
+s214_D16	the ring does not count the handle that it was given	killed(stage 1, the owning classes: 9 failed, first ATruncatedChunkFile_IsSurfaced_NotAHangOrGarbage)	killed
+s214_D17	the handle of the evicted chunk is not closed	killed(stage 1, the owning classes: 12 failed, first AnAppendAfterTheHandlesWereClosed_OpensItsChunkAgain_AndTheOldContentIsKept)	killed
+s214_D18	the evicted chunk keeps its (closed) handle in the table	killed(stage 1, the owning classes: 14 failed, first ScratchIsReleasedChunkByChunk_WhilePassTwoRuns_NotAtTheEnd)	killed
+s214_D19	the new chunk does not take the place of the evicted one in the ring	killed(stage 1, the owning classes: 15 failed, first ScratchIsReleasedChunkByChunk_WhilePassTwoRuns_NotAtTheEnd)	killed
+s214_D20	the ring always closes the handle in the same place	killed(stage 1, the owning classes: 2 failed, first TheHandleThatHasBeenOpenLongest_IsTheOneThatIsClosed)	killed
+s214_D21	the ring runs one place past its end	killed(stage 1, the owning classes: 15 failed, first ScratchIsReleasedChunkByChunk_WhilePassTwoRuns_NotAtTheEnd)	killed
+s214_D22	the handle that is evicted is never closed (the close is dropped)	killed(stage 1, the owning classes: 12 failed, first AnAppendAfterTheHandlesWereClosed_OpensItsChunkAgain_AndTheOldContentIsKept)	killed
+s214_D23	a chunk without a handle is closed as if it had one	killed(stage 1, the owning classes: 39 failed, first AppendAndRead_RoundTrip_PerChunk_InOrder)	killed
+s214_D24	the closed chunk keeps its handle in the table	killed(stage 1, the owning classes: 3 failed, first ADeletedChunk_CanBeWrittenAgain_AndTheFileOfItIsNew)	killed
+s214_D25	the closed chunk stays in the ring	killed(stage 1, the owning classes: 15 failed, first Delete_RemovesTheFile_AndGivesTheBytesBack_Once)	killed
+s214_D26	CloseWriters leaves the count of the ring as it was	killed(stage 1, the owning classes: 11 failed, first ATruncatedChunkFile_IsSurfaced_NotAHangOrGarbage)	killed
+s214_D27	CloseWriters leaves the closed handles in the table	killed(stage 1, the owning classes: 2 failed, first AnAppendAfterTheHandlesWereClosed_OpensItsChunkAgain_AndTheOldContentIsKept)	killed
+s214_D28	the delete of a chunk does not close its handle	killed(stage 1, the owning classes: 2 failed, first ADeletedChunk_CanBeWrittenAgain_AndTheFileOfItIsNew)	killed
+s214_D29	the disposal of the scratch does not close the handles	survived (stages 1, 2 and 3)	second-line defence (argued in s214_equivalent.py)
+s214_D30	the reference of a write is not given back	killed(stage 1, the owning classes: 23 failed, first ATruncatedChunkFile_IsSurfaced_NotAHangOrGarbage)	killed
+s214_D31	the bytes of a flush are not counted as written	killed(stage 1, the owning classes: 5 failed, first AppendAndRead_RoundTrip_PerChunk_InOrder)	killed
+s214_D32	a flush is written at the start of the file	killed(stage 1, the owning classes: 32 failed, first AppendAndRead_RoundTrip_PerChunk_InOrder)	killed
+s214_D33	the table of the handles is read without the lock	killed(stage 1, the owning classes: 1 failed, first Ph4_ClosesTheWriteHandlesOfAStep_WhenItEnds)	killed
+s214_D34	the insertion of a handle is made without the lock	killed(stage 1, the owning classes: 3 failed, first FourTasksThatOpenTheSameChunkAtOnce_KeepOneHandleEach_AndLoseNoEntry)	killed
+s214_D35	a chunk buffer of the writer is twice as long	killed(stage 1, the owning classes: 4 failed, first TheNumberOfWorkers_IsTheSmallest_OfTheRequest_TheChunks_AndWhatTheBudgetHolds)	killed
+s214_D36	the writer makes the buffer of one chunk more than it has	killed(stage 1, the owning classes: 5 failed, first TheNumberOfWorkers_IsTheSmallest_OfTheRequest_TheChunks_AndWhatTheBudgetHolds)	killed
+s214_G01	the bound collects after 16 MB	killed(stage 1, the owning classes: 2 failed, first TheConstants_OfTheHandleCacheAndOfTheBound_AreThoseOfTheDesign)	killed
+s214_G02	the bound collects after 1 MB	killed(stage 1, the owning classes: 2 failed, first TheConstants_OfTheHandleCacheAndOfTheBound_AreThoseOfTheDesign)	killed
+s214_G03	the bound does not collect at exactly the limit	killed(stage 1, the owning classes: 3 failed, first TheBound_CollectsOnlyOnceTheLimitIsAllocatedSinceTheLastCollection_AndAtExactlyTheLimit)	killed
+s214_G04	the bound collects one byte before the limit	killed(stage 1, the owning classes: 2 failed, first TheBound_CollectsOnlyOnceTheLimitIsAllocatedSinceTheLastCollection_AndAtExactlyTheLimit)	killed
+s214_G05	a baseline of zero bytes is taken for no baseline	killed(stage 1, the owning classes: 1 failed, first TheBound_OfAnyNumberOfConcurrentTasks_ForcesOneCollectionPerLimit)	killed
+s214_G06	a collection of the runtime does not move the baseline	killed(stage 1, the owning classes: 2 failed, first TheBound_ForcesNothing_WhereTheRuntimeCollectedByItself)	killed
+s214_G07	the baseline moves when no collection happened	killed(stage 1, the owning classes: 4 failed, first TheBound_CollectsOnlyOnceTheLimitIsAllocatedSinceTheLastCollection_AndAtExactlyTheLimit)	killed
+s214_G08	the forced collections are not counted	killed(stage 1, the owning classes: 2 failed, first TheBound_CollectsOnlyOnceTheLimitIsAllocatedSinceTheLastCollection_AndAtExactlyTheLimit)	killed
+s214_G09	the baseline does not move after the collection that the bound made	killed(stage 1, the owning classes: 11 failed, first Ph4_AtAScaledGeometryOf375Chunks_AllocatesAtMostTheHandleOfAFlush)	killed
+s214_G10	the count of collections is not read again after the collection that the bound made	killed(stage 1, the owning classes: 1 failed, first TheBound_CollectsOnlyOnceTheLimitIsAllocatedSinceTheLastCollection_AndAtExactlyTheLimit)	killed
+s214_G11	the bound never collects	killed(stage 1, the owning classes: 4 failed, first TheBound_CollectsOnlyOnceTheLimitIsAllocatedSinceTheLastCollection_AndAtExactlyTheLimit)	killed
+s214_G12	the bound is read without the lock	killed(stage 1, the owning classes: 1 failed, first TheBound_OfAnyNumberOfConcurrentTasks_ForcesOneCollectionPerLimit)	killed
+s214_G13	the bound counts the allocation precisely	survived (stages 1, 2 and 3)	equivalent (argued in s214_equivalent.py)
+s214_G14	the bound collects the whole heap	killed(stage 1, the owning classes: 1 failed, first TheCollectionThatTheBoundForces_IsOfGenerationZeroOnly)	killed
+s214_G15	the bound lets the runtime decide whether to collect	killed(stage 1, the owning classes: 1 failed, first TheCollectionThatTheBoundForces_IsOfGenerationZeroOnly)	killed
+s214_L01	PH4 does not close the write handles of the Phi chunks when B1 ends	killed(stage 1, the owning classes: 1 failed, first Ph4_ClosesTheWriteHandlesOfAStep_WhenItEnds)	killed
+s214_L02	PH4 does not close the write handles of the rank chunks when B2 ends	killed(stage 1, the owning classes: 1 failed, first Ph4_ClosesTheWriteHandlesOfAStep_WhenItEnds)	killed
+s214_L03	the read buffer of PH4 holds twice the entries	killed(stage 1, the owning classes: 4 failed, first TheNumberOfWorkers_IsTheSmallest_OfTheRequest_TheChunks_AndWhatTheBudgetHolds)	killed
+s214_L04	the second distribution of a task of PH4 has twice the write buffers	killed(stage 1, the owning classes: 4 failed, first TheNumberOfWorkers_IsTheSmallest_OfTheRequest_TheChunks_AndWhatTheBudgetHolds)	killed
+s214_L05	the rank array of a task of PH4 holds twice the entries	killed(stage 1, the owning classes: 5 failed, first TheNumberOfWorkers_IsTheSmallest_OfTheRequest_TheChunks_AndWhatTheBudgetHolds)	killed
+s214_L06	the bytes of a task of PH4 count the write buffers of the text chunks, not of the rank chunks	killed(stage 1, the owning classes: 6 failed, first TheNumberOfWorkers_IsTheSmallest_OfTheRequest_TheChunks_AndWhatTheBudgetHolds)	killed
+s214_L07	the bytes of a task of PH4 count one array of the chunk, not two	killed(stage 1, the owning classes: 10 failed, first TheNumberOfWorkers_IsTheSmallest_OfTheRequest_TheChunks_AndWhatTheBudgetHolds)	killed
+s214_L08	the number of tasks that the budget allows ignores the bytes that are live	survived (stages 1, 2 and 3)	second-line defence (argued in s214_equivalent.py)
+s214_C01	the write buffer of a chunk of PH4 is 64 KB	killed(stage 1, the owning classes: 1 failed, first Rule_ReferenceSizes_At3e9_AreTheOnesOfTheAdr)	killed
+s214_C02	PH4 runs twice the tasks that the arena cap allows	killed(stage 1, the owning classes: 4 failed, first TheDefaultRule_Runs_TwoWorkers_OfFour)	killed
+s214_C03	the read buffer of PH4 is 4 MiB	killed(stage 1, the owning classes: 1 failed, first Rule_ReferenceSizes_At3e9_AreTheOnesOfTheAdr)	killed
+s214_S01	the Structure level does not close the write handles of the Phi chunks after the first distribution	killed(stage 1, the owning classes: 1 failed, first TheStructureLevel_ClosesTheWriteHandlesOfAStep_WhenItEnds)	killed
+s214_S02	the Structure level does not close the write handles of the rank chunks after the second distribution	killed(stage 1, the owning classes: 1 failed, first TheStructureLevel_ClosesTheWriteHandlesOfAStep_WhenItEnds)	killed
+s214_S03	the write buffer of a chunk is the larger of the tuning and the chunk	killed(stage 1, the owning classes: 14 failed, first TheReport_NamesTheBitmapAndTheBuffers_ThatTheLimitsBound)	killed
+s214_S04	the read buffer of the Structure level is the larger of 1 MiB and a chunk	killed(stage 1, the owning classes: 4 failed, first TheAppendOfAFlush_AllocatesNothing_WhileTheChunksFitTheHandleCache(63))	killed
+s214_S05	the read buffer of the Structure level is 4 MiB	killed(stage 1, the owning classes: 1 failed, first TheBuffersOfTheStructureLevel_AreThoseOfTheDesign_AtTheDefaults)	killed
+s214_S06	the chunk of the Structure level is not cut to the length of the text	killed(stage 1, the owning classes: 3 failed, first TheStructureLevel_AtAScaledGeometry_AllocatesNothingPerFlush(4,1000))	killed
+s214_S07	the slots of the Structure level are made for the chunk, not for the text when it is shorter	survived (stages 1, 2 and 3)	equivalent (argued in s214_equivalent.py)
+s214_S08	the buffers of the distribution are counted for a chunk fewer than there are	survived (stages 1, 2 and 3)	equivalent (argued in s214_equivalent.py)
