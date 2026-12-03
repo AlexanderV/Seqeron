@@ -1164,6 +1164,206 @@ public static partial class SequenceAssembler
         bool Contig2Reversed = false,
         int Weight = 1);
 
+    #region Scaffold gap-size estimation
+
+    /// <summary>
+    /// A mate-edge between two contig ends of the contig-mate-pair graph (Huson, Reinert &amp; Myers 2002, §2.1):
+    /// the estimated distance <see cref="Length"/> (negative = expected overlap) with its standard deviation and the
+    /// number of mate pairs that support it.
+    /// </summary>
+    /// <param name="Length">Estimated distance l(e) between the two contig ends.</param>
+    /// <param name="StdDev">Standard deviation σ(e) &gt; 0 of the estimate.</param>
+    /// <param name="Weight">Evidence w(e) ≥ 1: 1 for a simple mate-edge, the sum of the weights of the bundled edges otherwise.</param>
+    public readonly record struct MateEdge(double Length, double StdDev, int Weight = 1)
+    {
+        /// <summary>
+        /// The scaffolding link of this edge: <see cref="ScaffoldLink.GapSize"/> = the length rounded to the nearest
+        /// integer (halves away from zero), <see cref="ScaffoldLink.Weight"/> = <see cref="Weight"/>.
+        /// </summary>
+        public ScaffoldLink ToScaffoldLink(int contig1, int contig2, bool contig1Reversed = false, bool contig2Reversed = false)
+            => new(contig1, contig2, (int)Math.Round(Length, MidpointRounding.AwayFromZero), contig1Reversed, contig2Reversed, Weight);
+    }
+
+    /// <summary>
+    /// Result of <see cref="EstimateGapSize"/>.
+    /// </summary>
+    /// <param name="Gap">The gap size estimate d̂ (negative = overlap): the maximum-likelihood value, or
+    /// <paramref name="NaiveGap"/> when <paramref name="UsedMaximumLikelihood"/> is false.</param>
+    /// <param name="NaiveGap">μ − mean of the observed distances: the estimator that ignores the truncation of the
+    /// observations by the contig ends (biased towards short gaps).</param>
+    /// <param name="Observations">Number of spanning pairs.</param>
+    /// <param name="UsedMaximumLikelihood">False when a contig is not longer than 2σ, where GapEst's model is not used.</param>
+    public readonly record struct GapEstimate(double Gap, double NaiveGap, int Observations, bool UsedMaximumLikelihood);
+
+    /// <summary>
+    /// Mate-edge length of one mate pair (Huson, Reinert &amp; Myers 2002, J. ACM 49:603, §2.1, Fig. 2):
+    /// <c>l(e) := m − (l(B<sub>i</sub>) − p<sub>1</sub>(f)) − p<sub>1</sub>(g)</c>, the mate-pair distance minus the
+    /// distance by which the two contigs extend into the mate pair. f lies in contig B<sub>i</sub> (length
+    /// <paramref name="contigLength"/>) at position <paramref name="p1F"/> of its 5′ end, g in the next contig at
+    /// position <paramref name="p1G"/> of its 5′ end (positions as in the paper, 1..l(B)).
+    /// </summary>
+    /// <param name="insertMean">Mean mate-pair distance m of the library.</param>
+    /// <param name="contigLength">Length l(B<sub>i</sub>) of the contig that contains f.</param>
+    /// <param name="p1F">Position p<sub>1</sub>(f) in the first contig.</param>
+    /// <param name="p1G">Position p<sub>1</sub>(g) in the second contig.</param>
+    /// <exception cref="ArgumentOutOfRangeException">A position is outside 1..length, or the length is not positive.</exception>
+    public static double MateEdgeLength(double insertMean, int contigLength, int p1F, int p1G)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(contigLength, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(p1F, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(p1F, contigLength);
+        ArgumentOutOfRangeException.ThrowIfLessThan(p1G, 1);
+        return insertMean - (contigLength - p1F) - p1G;
+    }
+
+    /// <summary>
+    /// Edge bundling of Huson, Reinert &amp; Myers (2002, §2.2) for the mate-edges between the same two contig ends:
+    /// greedily choose a median-length edge e of the remaining set, bundle with it every remaining edge whose length is
+    /// within 3σ(e) of l(e) (e itself included), and repeat on the rest. A bundle of e<sub>1</sub>…e<sub>k</sub> has
+    /// <c>l = p/q</c>, <c>σ = 1/√q</c> with <c>p = Σ l(e<sub>i</sub>)/σ(e<sub>i</sub>)²</c>, <c>q = Σ 1/σ(e<sub>i</sub>)²</c>
+    /// (inverse-variance weighted mean, "standard statistical practice for combining multiple measurements") and
+    /// <c>w = Σ w(e<sub>i</sub>)</c>. Bundles are returned in the order they are formed.
+    /// </summary>
+    /// <remarks>The paper does not say which of the two middle edges is "the median" for an even number of edges; the
+    /// lower one (stable on input order for equal lengths) is taken.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An edge has σ ≤ 0 (or not finite), a non-finite length, or weight &lt; 1.</exception>
+    public static IReadOnlyList<MateEdge> BundleMateEdges(IReadOnlyList<MateEdge> edges)
+    {
+        ArgumentNullException.ThrowIfNull(edges);
+        foreach (var e in edges)
+        {
+            if (!double.IsFinite(e.Length))
+                throw new ArgumentOutOfRangeException(nameof(edges), e.Length, "Edge length must be finite.");
+            if (!(e.StdDev > 0) || !double.IsFinite(e.StdDev))
+                throw new ArgumentOutOfRangeException(nameof(edges), e.StdDev, "Edge standard deviation must be positive.");
+            ArgumentOutOfRangeException.ThrowIfLessThan(e.Weight, 1);
+        }
+
+        var rest = edges.ToList();
+        var bundles = new List<MateEdge>();
+        while (rest.Count > 0)
+        {
+            var median = rest
+                .Select((edge, index) => (edge, index))
+                .OrderBy(t => t.edge.Length).ThenBy(t => t.index)
+                .ElementAt((rest.Count - 1) / 2).edge;
+            double p = 0, q = 0;
+            long weight = 0;
+            var remaining = new List<MateEdge>();
+            foreach (var e in rest)
+            {
+                if (Math.Abs(e.Length - median.Length) <= 3 * median.StdDev)
+                {
+                    double inv = 1.0 / (e.StdDev * e.StdDev);
+                    p += e.Length * inv;
+                    q += inv;
+                    weight += e.Weight;
+                }
+                else
+                {
+                    remaining.Add(e);
+                }
+            }
+
+            bundles.Add(new MateEdge(p / q, 1.0 / Math.Sqrt(q), (int)Math.Min(weight, int.MaxValue)));
+            rest = remaining;
+        }
+
+        return bundles;
+    }
+
+    /// <summary>
+    /// Gap size between two contigs from the mate pairs that span it: the maximum-likelihood estimator of GapEst
+    /// (Sahlin, Street, Lundeberg &amp; Arvestad 2012, Bioinformatics 28:2215), which corrects the naive estimate
+    /// μ − mean(o) for the truncation of the observations by the contig ends.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Model.</b> A spanning pair has outer insert size X = o<sub>1</sub> + o<sub>2</sub> + d ~ N(μ, σ²), where
+    /// o<sub>i</sub> ∈ [r, c<sub>i</sub>] is the distance from the outer end of read i (read length r) to the end of
+    /// contig i that faces the gap and d is the gap. The sum o = o<sub>1</sub> + o<sub>2</sub> therefore has density
+    /// f(o | d) = N(o + d; μ, σ²)·w(o)/G(d), G(d) = ∫ w(o)·N(o + d; μ, σ²) do, where w(o) is the number of (o<sub>1</sub>,
+    /// o<sub>2</sub>) positions with that sum: piecewise linear, 0 at 2r−1, rising with slope 1 to c<sub>min</sub>+r, constant
+    /// up to c<sub>max</sub>+r, falling to 0 at c<sub>min</sub>+c<sub>max</sub>+1. ∂ log L/∂d = 0 gives
+    /// <c>μ − mean(o) = d + σ²·G′(d)/G(d)</c>; G and G′ are evaluated in closed form (normal CDF/PDF integrals of a
+    /// piecewise linear weight) and the root is bracketed and bisected exactly as in the authors' implementation (BESST
+    /// <c>CalcMLvaluesOfdGeneral</c>): d ∈ [⌊−c<sub>1</sub>−c<sub>2</sub>⌋ + ⌊max(μ−2σ, 2r)⌋, ⌊μ+2σ−2r⌋] (a gap above the upper
+    /// bound cannot be spanned); a root outside the bracket yields the bracket end. The bisection runs to 1e-9 bp (BESST stops at 0.1).
+    /// As in BESST, the model is used only when both contigs are longer than 2σ; otherwise the naive estimate is returned
+    /// (<see cref="GapEstimate.UsedMaximumLikelihood"/> false).</para>
+    /// <para>The estimate depends on the observations only through their mean. GapEst's variance of the estimate and the
+    /// log-normal insert-size variant of BESST are not implemented.</para>
+    /// </remarks>
+    /// <param name="insertMean">Library mean μ of the outer insert size.</param>
+    /// <param name="insertStdDev">Library standard deviation σ &gt; 0.</param>
+    /// <param name="readLength">Read length r ≥ 1.</param>
+    /// <param name="contig1Length">Length of the first contig (≥ r).</param>
+    /// <param name="contig2Length">Length of the second contig (≥ r).</param>
+    /// <param name="observedDistances">For every spanning pair o = o<sub>1</sub> + o<sub>2</sub> (each o<sub>i</sub> = distance
+    /// from the outer end of read i to the contig end facing the gap, read included); at least one.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="observedDistances"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A parameter is out of range or an observation is not finite.</exception>
+    public static GapEstimate EstimateGapSize(
+        double insertMean, double insertStdDev, int readLength, int contig1Length, int contig2Length,
+        IReadOnlyList<double> observedDistances)
+    {
+        ArgumentNullException.ThrowIfNull(observedDistances);
+        if (!(insertMean > 0) || !double.IsFinite(insertMean))
+            throw new ArgumentOutOfRangeException(nameof(insertMean), insertMean, "Insert mean must be positive.");
+        if (!(insertStdDev > 0) || !double.IsFinite(insertStdDev))
+            throw new ArgumentOutOfRangeException(nameof(insertStdDev), insertStdDev, "Insert standard deviation must be positive.");
+        ArgumentOutOfRangeException.ThrowIfLessThan(readLength, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(contig1Length, readLength);
+        ArgumentOutOfRangeException.ThrowIfLessThan(contig2Length, readLength);
+        if (observedDistances.Count == 0)
+            throw new ArgumentOutOfRangeException(nameof(observedDistances), "At least one spanning pair is required.");
+
+        double sum = 0;
+        foreach (double o in observedDistances)
+        {
+            if (!double.IsFinite(o))
+                throw new ArgumentOutOfRangeException(nameof(observedDistances), o, "Observations must be finite.");
+            sum += o;
+        }
+
+        double naive = insertMean - sum / observedDistances.Count;
+        if (!(2 * insertStdDev < contig1Length && 2 * insertStdDev < contig2Length))
+            return new GapEstimate(naive, naive, observedDistances.Count, false);
+
+        double upper = (int)(insertMean + 2 * insertStdDev - 2 * readLength);
+        double lower = (-contig1Length - contig2Length) + (int)Math.Max(insertMean - 2 * insertStdDev, 2 * readLength);
+        while (upper - lower > 1e-9)
+        {
+            double d = (upper + lower) / 2.0;
+            if (TruncationCorrectedDistance(d, insertMean, insertStdDev, readLength, contig1Length, contig2Length) > naive)
+                upper = d;
+            else
+                lower = d;
+        }
+
+        return new GapEstimate((upper + lower) / 2.0, naive, observedDistances.Count, true);
+    }
+
+    /// <summary>d + σ²·G′(d)/G(d) of <see cref="EstimateGapSize"/> (the expected naive gap given gap d).</summary>
+    private static double TruncationCorrectedDistance(double d, double mu, double sigma, int r, int c1, int c2)
+    {
+        double cMin = Math.Min(c1, c2), cMax = Math.Max(c1, c2);
+        double a = 2.0 * r - 1, b = cMin + r, c = cMax + r, e = cMin + cMax + 1;
+        double Cdf(double x) => StatisticsHelper.NormalCDFAccurate((x - mu) / sigma);
+        double Pdf(double x) => Math.Exp(-0.5 * ((x - mu) / sigma) * ((x - mu) / sigma)) / (sigma * Math.Sqrt(2 * Math.PI));
+        // ∫_x0^x1 (x − k) N(x; μ, σ) dx
+        double Moment(double x0, double x1, double k) => (mu - k) * (Cdf(x1) - Cdf(x0)) + sigma * sigma * (Pdf(x0) - Pdf(x1));
+
+        // x = o + d; w(o) = x − (a + d) on [a, b], b − a on [b, c], (e + d) − x on [c, e] (o ranges shifted by d).
+        double g = Moment(a + d, b + d, a + d)
+                   + (b - a) * (Cdf(c + d) - Cdf(b + d))
+                   - Moment(c + d, e + d, e + d);
+        double gPrime = -(Cdf(b + d) - Cdf(a + d)) + (Cdf(e + d) - Cdf(c + d));
+        return d + sigma * sigma * gPrime / g;
+    }
+
+    #endregion
+
     /// <summary>
     /// Joins contigs into scaffolds from forward-strand paired-end links
     /// <c>(contig1, contig2, gapSize)</c> = "contig2 follows contig1 after gapSize characters".
@@ -2334,11 +2534,16 @@ public static partial class SequenceAssembler
     // (opt.klist.push_back(make_pair(21, 536870912))).
     private const int DefaultErrorCorrectKmerSize = 21;
 
-    // Default trusted cut-off (Musket -minmulti). Musket's default (-minmulti -1) estimates it from the
-    // k-mer histogram valley (main.cpp: valleyIndex starts at 2 and is incremented once more after the
-    // plateau scan, so the estimate is always >= 3). 3 is the smallest cut-off Musket can itself choose;
-    // a data-driven valley estimate is a separate option (not part of this default).
-    private const int DefaultMinKmerFrequency = 3;
+    // Musket -minmulti default is -1 (option.cpp: `int threshold = -1`): the cut-off is estimated from the k-mer
+    // histogram (main.cpp findWatershed). ErrorCorrectReads therefore defaults to the estimate (null cut-off).
+
+    // main.cpp / thread.h: histogram of k-mer multiplicities with DEFAULT_MAX_MULTI = 512 bins (index = multiplicity,
+    // every multiplicity >= 512 counted in bin 511); findWatershed ignores valley candidates below lowerBoundMulti = 100.
+    private const int MusketHistogramSize = 512;
+    private const long MusketValleyLowerBound = 100;
+
+    // option.h MAX_SEQ_LENGTH = 255: reads longer than this are neither counted nor corrected (main.cpp).
+    private const int MusketMaxReadLength = 255;
 
     // Musket fixErroneousBase is called with minVote = 3 (paracorrect.cpp, ParaCorrect stage 3).
     private const int MusketMinimumVote = 3;
@@ -2370,8 +2575,29 @@ public static partial class SequenceAssembler
         /// </summary>
         public int MaxErrorsPerKmer { get; init; } = 4;
 
+        /// <summary>
+        /// Reproduce the musket-1.1 program exactly where the library otherwise deviates from it (default
+        /// <c>false</c>; see <see cref="MusketExact"/>). When set: (1) singleton k-mers are dropped
+        /// (<c>main.cpp</c> stage 3 "Remove unique k-mers": a k-mer seen once has multiplicity 0), so the effective
+        /// cut-off is at least 2 and an explicit cut-off of 1 trusts only k-mers seen at least twice; an explicit
+        /// cut-off of 0 is accepted and trusts every k-mer (every base is solid, nothing is corrected);
+        /// (2) reads longer than 255 bases (<c>MAX_SEQ_LENGTH</c>) are neither counted nor corrected;
+        /// (3) the two musket-1.1 code defects are reproduced instead of corrected: stage 1 for reads shorter
+        /// than 2k − 1 advances its left k-mer from the k-mer at position 0 (a spliced string, probed at a different
+        /// base) and stage-2 left extension calls <c>predecessor(seq, ipos − 1, …)</c>, which skips base ipos − 1.
+        /// Not an option because it is not a deviation: Musket's reader upper-cases every read (<c>kseq.cpp</c>
+        /// <c>toupper</c>) so the output is upper-cased, as here.
+        /// </summary>
+        public bool VerbatimMusket11 { get; init; }
+
         /// <summary>Musket 1.1 defaults (both strands, <c>-maxiter 2</c>, <c>-maxerr 4</c>).</summary>
         public static ErrorCorrectionOptions Musket { get; } = new();
+
+        /// <summary>
+        /// <see cref="Musket"/> plus <see cref="VerbatimMusket11"/>: reproduces the musket-1.1 program, code
+        /// defects and singleton / read-length rules included (opt-in; the default corrects the two defects).
+        /// </summary>
+        public static ErrorCorrectionOptions MusketExact { get; } = new() { VerbatimMusket11 = true };
 
         /// <summary>
         /// The behaviour of the three-argument <see cref="ErrorCorrectReads(IReadOnlyList{string}, int, int)"/>:
@@ -2419,7 +2645,9 @@ public static partial class SequenceAssembler
     /// </remarks>
     /// <param name="reads">Reads to correct (case-insensitive, ASCII upper-cased).</param>
     /// <param name="kmerSize">k-mer length k (≥ 1). Reads shorter than k are returned upper-cased, unchanged.</param>
-    /// <param name="minKmerFrequency">Trusted cut-off (≥ 1): k-mers with multiplicity ≥ this value are trusted.</param>
+    /// <param name="minKmerFrequency">Trusted cut-off (≥ 1): k-mers with multiplicity ≥ this value are trusted;
+    /// <c>null</c> (default) estimates it from the k-mer histogram valley as Musket does by default
+    /// (<see cref="EstimateKmerCutoff(IReadOnlyList{string}, int, bool)"/>).</param>
     /// <returns>The corrected reads, upper-cased, in input order; count and lengths are preserved.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="reads"/> is null.</exception>
     /// <exception cref="ArgumentException">A read is null.</exception>
@@ -2427,7 +2655,7 @@ public static partial class SequenceAssembler
     public static IReadOnlyList<string> ErrorCorrectReads(
         IReadOnlyList<string> reads,
         int kmerSize = DefaultErrorCorrectKmerSize,
-        int minKmerFrequency = DefaultMinKmerFrequency) =>
+        int? minKmerFrequency = null) =>
         ErrorCorrectReads(reads, kmerSize, minKmerFrequency, ErrorCorrectionOptions.TwoSided);
 
     /// <summary>
@@ -2464,18 +2692,24 @@ public static partial class SequenceAssembler
     /// code, U, any other character) replaced by A, so a k-mer containing N counts as the k-mer with an A in
     /// that place, and a non-ACGT base that no correction replaces is returned as its upper-cased input
     /// symbol. (d) Musket discards singleton
-    /// k-mers, so its effective cut-off is ≥ 2; here a cut-off of 1 is honoured. (e) Uncorrected bases are
-    /// upper-cased (Musket keeps their input case). Bases are compared case-insensitively (ASCII).</para>
+    /// k-mers (main.cpp "Remove unique k-mers"), so its effective cut-off is ≥ 2; here a cut-off of 1 is honoured
+    /// unless <see cref="ErrorCorrectionOptions.VerbatimMusket11"/> is set. Musket's reader upper-cases every read
+    /// (<c>kseq.cpp</c>), so the upper-cased output is not a deviation. Bases are compared case-insensitively (ASCII).
+    /// <see cref="ErrorCorrectionOptions.MusketExact"/> reproduces (a), (b), (d) and Musket's 255-base read limit.</para>
     /// <para>Candidate order and the representative strand of a canonical k-mer follow Musket
     /// (<c>rep = km &lt; twin ? km : twin</c> under Musket's packed 2-bit memcmp order, alternatives
     /// enumerated cyclically from the original base on that strand); this order decides ties of equal
     /// multiplicity in stage 2.</para>
-    /// <para>Musket's multiple-k mode, automatic cut-off estimation and optional trimming (<c>-maxtrim</c>,
-    /// default 0) are not implemented; reads are never trimmed, so count and lengths are preserved.</para>
+    /// <para>A <c>null</c> cut-off is estimated from the k-mer histogram valley exactly as Musket's default
+    /// <c>-minmulti -1</c> (<see cref="EstimateKmerCutoff(IReadOnlyList{long})"/>). Musket's multiple-k mode and
+    /// optional trimming (<c>-maxtrim</c>, default 0) are not implemented; reads are never trimmed, so count and
+    /// lengths are preserved.</para>
     /// </remarks>
     /// <param name="reads">Reads to correct (case-insensitive, ASCII upper-cased).</param>
     /// <param name="kmerSize">k-mer length k (≥ 1). Reads shorter than k are returned upper-cased, unchanged.</param>
-    /// <param name="minKmerFrequency">Trusted cut-off (≥ 1), Musket <c>-minmulti</c>.</param>
+    /// <param name="minKmerFrequency">Trusted cut-off (≥ 1), Musket <c>-minmulti</c>; <c>null</c> = estimate it from the
+    /// k-mer histogram valley (Musket's default <c>-minmulti -1</c>, <see cref="EstimateKmerCutoff(IReadOnlyList{string}, int, bool)"/>).
+    /// With <see cref="ErrorCorrectionOptions.VerbatimMusket11"/> 0 is accepted (trust every k-mer).</param>
     /// <param name="options">Corrector options; <see cref="ErrorCorrectionOptions.Musket"/> = Musket 1.1 defaults.</param>
     /// <returns>The corrected reads, upper-cased, in input order; count and lengths are preserved.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="reads"/> or <paramref name="options"/> is null.</exception>
@@ -2485,13 +2719,16 @@ public static partial class SequenceAssembler
     public static IReadOnlyList<string> ErrorCorrectReads(
         IReadOnlyList<string> reads,
         int kmerSize,
-        int minKmerFrequency,
+        int? minKmerFrequency,
         ErrorCorrectionOptions options)
     {
         ArgumentNullException.ThrowIfNull(reads);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentOutOfRangeException.ThrowIfLessThan(kmerSize, 1);
-        ArgumentOutOfRangeException.ThrowIfLessThan(minKmerFrequency, 1);
+        if (minKmerFrequency is { } explicitCutoff)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(explicitCutoff, options.VerbatimMusket11 ? 0 : 1);
+        }
         if (options.MaxIterations < 1)
         {
             throw new ArgumentOutOfRangeException(nameof(options), options.MaxIterations, "MaxIterations must be at least 1.");
@@ -2509,19 +2746,146 @@ public static partial class SequenceAssembler
             }
         }
 
-        var corrector = new MusketCorrector(
-            BuildKmerSpectrum(reads, kmerSize, options.CountReverseComplement),
-            kmerSize,
-            minKmerFrequency,
-            options);
+        Dictionary<string, int> spectrum = BuildKmerSpectrum(reads, kmerSize, options.CountReverseComplement, options.VerbatimMusket11);
+        int cutoff = minKmerFrequency
+            ?? EstimateKmerCutoff(BuildMultiplicityHistogram(spectrum, options.CountReverseComplement));
+        var corrector = new MusketCorrector(spectrum, kmerSize, cutoff, options);
 
         var corrected = new string[reads.Count];
         for (int i = 0; i < reads.Count; i++)
         {
-            corrected[i] = corrector.Correct(reads[i]);
+            corrected[i] = options.VerbatimMusket11 && reads[i].Length > MusketMaxReadLength
+                ? Infrastructure.SequenceCase.ToUpperAscii(reads[i])
+                : corrector.Correct(reads[i]);
         }
 
         return corrected;
+    }
+
+    /// <summary>
+    /// Estimates the trusted k-mer cut-off of the reads as Musket does by default (<c>-minmulti -1</c>,
+    /// musket-1.1 <c>main.cpp findWatershed</c>): builds the k-mer multiplicity histogram
+    /// (<see cref="BuildKmerMultiplicityHistogram"/>) and returns the valley between the error and the genomic peak.
+    /// </summary>
+    /// <param name="reads">Reads (case-insensitive; every non-ACGT symbol read as A, as Musket).</param>
+    /// <param name="kmerSize">k-mer length k (≥ 1); Musket default 21.</param>
+    /// <param name="canonical">Count each k-mer with its reverse complement (Musket); <c>false</c> = forward strand only.</param>
+    /// <returns>The cut-off (always ≥ 3).</returns>
+    public static int EstimateKmerCutoff(IReadOnlyList<string> reads, int kmerSize = DefaultErrorCorrectKmerSize, bool canonical = true) =>
+        EstimateKmerCutoff(BuildKmerMultiplicityHistogram(reads, kmerSize, canonical));
+
+    /// <summary>
+    /// Musket's k-mer multiplicity histogram (<c>main.cpp</c> stage 4 with <c>thread.cpp excludeunique</c>, one
+    /// worker thread = Musket's default <c>-nthreads 2</c>): element <c>m</c> (2 ≤ m &lt; length) is the number of
+    /// distinct (canonical) k-mers occurring exactly m times (m ≥ 511 pooled into the last bin of a 512-bin table);
+    /// singletons are not tabulated (elements 0 and 1 are 0) and the top multiplicity bin is dropped, as in
+    /// Musket, whose merge loop runs <c>j &lt; maxMulti</c>: the length is min(maximum multiplicity, 512), 1 when no
+    /// k-mer repeats.
+    /// </summary>
+    public static IReadOnlyList<long> BuildKmerMultiplicityHistogram(IReadOnlyList<string> reads, int kmerSize = DefaultErrorCorrectKmerSize, bool canonical = true)
+    {
+        ArgumentNullException.ThrowIfNull(reads);
+        ArgumentOutOfRangeException.ThrowIfLessThan(kmerSize, 1);
+        for (int i = 0; i < reads.Count; i++)
+        {
+            if (reads[i] is null)
+            {
+                throw new ArgumentException($"Read at index {i} is null.", nameof(reads));
+            }
+        }
+
+        return BuildMultiplicityHistogram(BuildKmerSpectrum(reads, kmerSize, canonical, false), canonical);
+    }
+
+    private static long[] BuildMultiplicityHistogram(Dictionary<string, int> spectrum, bool canonical)
+    {
+        var bins = new long[MusketHistogramSize];
+        int maxMultiplicity = 1;
+        foreach (KeyValuePair<string, int> entry in spectrum)
+        {
+            // One entry per canonical k-mer: the spectrum stores both strands under the same count.
+            if (canonical && string.CompareOrdinal(entry.Key, ReverseComplement(entry.Key)) > 0)
+            {
+                continue;
+            }
+
+            if (entry.Value < 2)
+            {
+                continue;
+            }
+
+            maxMultiplicity = Math.Max(maxMultiplicity, entry.Value);
+            bins[Math.Min(entry.Value, MusketHistogramSize - 1)]++;
+        }
+
+        int length = Math.Min(maxMultiplicity, MusketHistogramSize);
+        var histogram = new long[length];
+        for (int m = 2; m < length; m++)
+        {
+            histogram[m] = bins[m];
+        }
+
+        return histogram;
+    }
+
+    /// <summary>
+    /// Musket's automatic cut-off (<c>main.cpp findWatershed</c>) from a k-mer multiplicity histogram
+    /// (<paramref name="kmerHistogram"/>[m] = number of k-mers of multiplicity m, as
+    /// <see cref="BuildKmerMultiplicityHistogram"/>): the scan starts at multiplicity 2 and walks down the error
+    /// slope to the first rise, whose multiplicity (≥ 3) is the first valley candidate; the peak is the
+    /// highest bin from there on (first one wins); the valley is the lowest bin before the peak (first one wins,
+    /// bins under 100 k-mers ignored). Bins beyond the end of the histogram read as 0: Musket's scan then
+    /// runs past its <c>std::vector</c> into the never-written bins, so a histogram without any rise yields its
+    /// length (≥ 3) and one shorter than 3 yields 3 (formally undefined behaviour in the C++ code).
+    /// </summary>
+    /// <returns>The cut-off, ≥ 3.</returns>
+    public static int EstimateKmerCutoff(IReadOnlyList<long> kmerHistogram)
+    {
+        ArgumentNullException.ThrowIfNull(kmerHistogram);
+        int size = kmerHistogram.Count;
+        long Bin(int i) => i < size ? kmerHistogram[i] : 0;
+
+        // Reach the plateau: first i >= 3 with bin[i] > bin[i - 1] (valleyIndex tracks i - 1), then ++.
+        int valley = 2;
+        for (int i = valley + 1; i < size; i++)
+        {
+            if (Bin(i) > Bin(valley))
+            {
+                break;
+            }
+
+            valley++;
+        }
+
+        valley++;
+
+        int peak = valley;
+        long peakHeight = Bin(peak);
+        for (int i = peak + 1; i < size; i++)
+        {
+            if (Bin(i) > peakHeight)
+            {
+                peakHeight = Bin(i);
+                peak = i;
+            }
+        }
+
+        long minimum = Bin(valley);
+        for (int i = valley + 1; i < peak; i++)
+        {
+            if (Bin(i) < MusketValleyLowerBound)
+            {
+                continue;
+            }
+
+            if (Bin(i) < minimum)
+            {
+                minimum = Bin(i);
+                valley = i;
+            }
+        }
+
+        return valley;
     }
 
     /// <summary>
@@ -2530,11 +2894,16 @@ public static partial class SequenceAssembler
     /// <paramref name="bothStrands"/> each k-mer and its reverse complement share the summed count
     /// (Musket counts the canonical representative; a palindromic k-mer is counted once per occurrence).
     /// </summary>
-    private static Dictionary<string, int> BuildKmerSpectrum(IReadOnlyList<string> reads, int kmerSize, bool bothStrands)
+    private static Dictionary<string, int> BuildKmerSpectrum(IReadOnlyList<string> reads, int kmerSize, bool bothStrands, bool musketReadLimit)
     {
         var forward = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (string read in reads)
         {
+            if (musketReadLimit && read.Length > MusketMaxReadLength)
+            {
+                continue;
+            }
+
             foreach (KeyValuePair<string, int> entry in FoldToAcgt(read).AsSpan().CountKmersSpan(kmerSize))
             {
                 forward[entry.Key] = forward.GetValueOrDefault(entry.Key) + entry.Value;
@@ -2565,11 +2934,13 @@ public static partial class SequenceAssembler
         private readonly int _k;
         private readonly int _watershed;
         private readonly bool _bothStrands;
+        private readonly bool _verbatim;
         private readonly int _maxIterations;
         private readonly int _maxErrorsPerKmer;
         private readonly char[] _twin;
         private readonly char[] _alternative;
         private readonly char[] _lookAhead;
+        private readonly char[] _verbatimLeft;
         private readonly (int Base, int Multiplicity)[] _bases = new (int, int)[4];
         private readonly (int Base, int Multiplicity)[] _leftBases = new (int, int)[4];
 
@@ -2579,11 +2950,13 @@ public static partial class SequenceAssembler
             _k = k;
             _watershed = watershed;
             _bothStrands = options.CountReverseComplement;
+            _verbatim = options.VerbatimMusket11;
             _maxIterations = options.MaxIterations;
             _maxErrorsPerKmer = options.MaxErrorsPerKmer;
             _twin = new char[k];
             _alternative = new char[k];
             _lookAhead = new char[k];
+            _verbatimLeft = new char[k];
         }
 
         /// <summary>Musket <c>ParaCorrect</c> on one read.</summary>
@@ -2662,8 +3035,9 @@ public static partial class SequenceAssembler
             return new string(seq);
         }
 
+        // Musket removes k-mers seen once ("Remove unique k-mers"): multiplicity 1 reads as 0 (VerbatimMusket11).
         private int Multiplicity(ReadOnlySpan<char> kmer) =>
-            _spectrum.TryGetValue(kmer, out int count) ? count : 0;
+            _spectrum.TryGetValue(kmer, out int count) && !(_verbatim && count < 2) ? count : 0;
 
         private bool IsTrusted(ReadOnlySpan<char> kmer) => Multiplicity(kmer) >= _watershed;
 
@@ -2773,8 +3147,19 @@ public static partial class SequenceAssembler
 
                 int rightStart = Math.Min(pos, length - _k);
                 int rightCount = SelectAllMutations(seq.AsSpan(rightStart, _k), pos - rightStart, _bases);
-                int leftStart = Math.Max(0, pos - _k + 1);
-                int leftCount = SelectAllMutations(seq.AsSpan(leftStart, _k), pos - leftStart, _leftBases);
+                int leftCount;
+                if (_verbatim)
+                {
+                    // musket-1.1 lkm: the k-mer at 0 advanced by seq[ipos] for ipos >= k and, in the tail loop
+                    // (ipos > L - k), for every ipos (a spliced string when L < 2k - 1); probed at index
+                    // ipos below k, else k - 1.
+                    leftCount = SelectAllMutations(MusketLeftKmer(seq, pos), pos < _k && pos <= length - _k ? pos : _k - 1, _leftBases);
+                }
+                else
+                {
+                    int leftStart = Math.Max(0, pos - _k + 1);
+                    leftCount = SelectAllMutations(seq.AsSpan(leftStart, _k), pos - leftStart, _leftBases);
+                }
 
                 int matches = 0, unique = -1;
                 for (int i = 0; i < rightCount; i++)
@@ -2797,6 +3182,23 @@ public static partial class SequenceAssembler
             }
 
             return false;
+        }
+
+        /// <summary>The <c>lkm</c> variable of <c>paraCorrectCoreTwoSides</c> at position <paramref name="pos"/> (musket-1.1 verbatim).</summary>
+        private ReadOnlySpan<char> MusketLeftKmer(char[] seq, int pos)
+        {
+            seq.AsSpan(0, _k).CopyTo(_verbatimLeft);
+            for (int i = 0; i <= pos; i++)
+            {
+                // main loop: advance for i >= k; tail loop (i > L - k): advance for every i.
+                if (i >= _k || i > seq.Length - _k)
+                {
+                    Array.Copy(_verbatimLeft, 1, _verbatimLeft, 0, _k - 1);
+                    _verbatimLeft[_k - 1] = seq[i];
+                }
+            }
+
+            return _verbatimLeft;
         }
 
         /// <summary>
@@ -2932,7 +3334,8 @@ public static partial class SequenceAssembler
                             continue;
                         }
 
-                        int at = pos;
+                        // musket-1.1 calls predecessor(seq, ipos - 1, ..): the base at ipos - 1 is skipped.
+                        int at = _verbatim ? pos - 1 : pos;
                         int chosen = ChooseOneSided(kmer, 0, b => Predecessor(seq, kmer, at, b, stride));
                         if (chosen < 0)
                         {

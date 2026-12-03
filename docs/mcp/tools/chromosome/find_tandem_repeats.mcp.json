@@ -6,15 +6,21 @@
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.FindTandemRepeats",
   "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1367",
-  "description": "Find approximate tandem repeats with Tandem Repeats Finder (Benson 1999; match 2, mismatch 7, indel 7, PM 80, PI 10): consensus unit, copy number and fraction of matches between adjacent copies per repeat.",
+  "description": "Find approximate tandem repeats with Tandem Repeats Finder (Benson 1999; trf file Match Mismatch Delta PM PI Minscore MaxPeriod, defaults 2 7 7 80 10 50 + maxUnitLength): consensus unit, copy number and fraction of matches between adjacent copies per repeat.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "sequences": { "type": "array", "items": { "type": "object", "properties": { "id": { "type": "string" }, "sequence": { "type": "string" } }, "required": ["id", "sequence"] } },
       "minUnitLength": { "type": "integer", "default": 2, "exclusiveMinimum": 0 },
-      "maxUnitLength": { "type": "integer", "default": 50, "description": "Must be >= minUnitLength." },
-      "minCopies": { "type": "integer", "default": 3, "exclusiveMinimum": 0 },
-      "minScore": { "type": "integer", "default": 50, "exclusiveMinimum": 0, "description": "TRF Minscore." }
+      "maxUnitLength": { "type": "integer", "default": 50, "maximum": 2000, "description": "TRF MaxPeriod; must be >= minUnitLength." },
+      "minCopies": { "type": "integer", "default": 3, "minimum": 0, "description": "Seqeron filter on top of TRF (TRF itself reports >= ~1.9 copies); 0 or 1 = TRF's own output." },
+      "minScore": { "type": "integer", "default": 50, "exclusiveMinimum": 0, "description": "TRF Minscore." },
+      "match": { "type": "integer", "default": 2, "exclusiveMinimum": 0, "description": "TRF Match weight." },
+      "mismatch": { "type": "integer", "default": 7, "exclusiveMinimum": 0, "description": "TRF Mismatch penalty (positive)." },
+      "indel": { "type": "integer", "default": 7, "exclusiveMinimum": 0, "description": "TRF Delta indel penalty (positive)." },
+      "matchProbability": { "type": "integer", "default": 80, "enum": [80, 75], "description": "TRF PM." },
+      "indelProbability": { "type": "integer", "default": 10, "minimum": 1, "maximum": 100, "description": "TRF PI." },
+      "keepRedundant": { "type": "boolean", "default": false, "description": "TRF -r: report redundant repeats too." }
     },
     "required": ["sequences"]
   },
@@ -29,7 +35,7 @@
     { "code": 1001, "message": "Sequences cannot be null" },
     { "code": 1002, "message": "Minimum unit length must be positive" },
     { "code": 1003, "message": "Maximum unit length must be >= minimum unit length" },
-    { "code": 1004, "message": "Minimum copies must be positive" },
+    { "code": 1004, "message": "Minimum copies cannot be negative" },
     { "code": 1005, "message": "Minimum score must be positive" }
   ],
   "examples": [

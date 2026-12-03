@@ -1,4 +1,5 @@
 using Seqeron.Genomics.Core;
+using Seqeron.Genomics.Infrastructure;
 
 namespace Seqeron.Genomics.Annotation;
 
@@ -31,6 +32,18 @@ public static partial class SpliceSitePredictor
     private const double DefaultDpIntronPenalty = 12.0;
 
     /// <summary>
+    /// Sourced alternative to the default intron penalty: the prior-odds cost (bits) of an intron implied by the
+    /// MaxEntScan training sets, log2(decoy 5'ss / real 5'ss) + log2(decoy 3'ss / real 3'ss) =
+    /// log2(179,438 / 8,415) + log2(180,957 / 8,465) = 8.83 bits (Yeo &amp; Burge 2004 J Comput Biol 11:377,
+    /// Table 1, training sets; a MaxEntScan score is log2 p+(x)/p-(x), so the posterior log-odds of a true
+    /// site is the score minus log2(decoys per real site)). Passing this as <c>intronPenalty</c> is the
+    /// first-principles choice; on the Ensembl evaluation genes it recovers fewer introns at lower precision
+    /// than the tuned default 12 (see Evidence), hence it is not the default.
+    /// </summary>
+    public static readonly double MaxEntPriorIntronPenalty =
+        Math.Log2(179438.0 / 8415.0) + Math.Log2(180957.0 / 8465.0);
+
+    /// <summary>
     /// Predicts the exon/intron structure of a gene as the globally optimal chain of introns under a
     /// splice-site log-odds score and an open-reading-frame constraint (dynamic program).
     /// </summary>
@@ -42,8 +55,8 @@ public static partial class SpliceSitePredictor
     /// the stop codon | 3' UTR. Splicing removes introns only (Gilbert 1978), the coding frame
     /// carries over every junction (the phase states 0/1/2 of GENSCAN: a codon may be split across an
     /// intron, also the stop codon), and the spliced coding sequence must be an open reading frame
-    /// from the start codon to the first in-frame stop with no premature stop. UTRs are modelled as
-    /// intron-free, as in GENSCAN's single-gene model.
+    /// from the start codon to the first in-frame stop with no premature stop. UTRs are by default modelled as
+    /// intron-free, as in GENSCAN's single-gene model (see <c>allowUtrIntrons</c>).
     /// </para>
     /// <para>
     /// <b>Objective.</b> Maximise the sum over the selected introns of (the MaxEntScan (Yeo &amp; Burge
@@ -63,7 +76,7 @@ public static partial class SpliceSitePredictor
     /// exon (the first one counted from the start codon, the last one up to the end of the input) has at
     /// least <paramref name="minExonLength"/> nt, effectively at least 2 so that a codon spans at most
     /// two exons. No intron lies in the 5' UTR (before the start codon) or the 3' UTR (after the stop
-    /// codon). Donor / acceptor sites below <paramref name="minDonorScore"/> /
+    /// codon) unless <c>allowUtrIntrons</c> is set. Donor / acceptor sites below <paramref name="minDonorScore"/> /
     /// <paramref name="minAcceptorScore"/> bits are not considered. U12-type introns are not modelled.
     /// </para>
     /// <para>
@@ -85,7 +98,12 @@ public static partial class SpliceSitePredictor
     /// <param name="exonCodingScore">Optional score of a coding exon: (exon sequence in DNA alphabet,
     /// offset of its first complete codon, 0..2) -> score added to the objective.</param>
     /// <param name="intronPenalty">Bits subtracted per intron (the prior cost of an intron, see remarks);
-    /// default 12. 0 maximises the plain sum of log-odds and over-predicts introns.</param>
+    /// default 12 (tuned; the sourced MaxEntScan prior is <see cref="MaxEntPriorIntronPenalty"/> = 8.83). 0 maximises
+    /// the plain sum of log-odds and over-predicts introns.</param>
+    /// <param name="allowUtrIntrons">Opt-in (default false): also select introns in the 5' UTR (before the start
+    /// codon) and the 3' UTR (after the stop codon), each region independently as the maximal-net-score set of
+    /// non-overlapping introns (net = score5 + score3 - <paramref name="intronPenalty"/>, only positive nets) with
+    /// no reading-frame constraint; exons between them have at least <paramref name="minExonLength"/> nt.</param>
     public static GeneStructureDpResult? PredictGeneStructureDp(
         string sequence,
         int? startPosition = null,
@@ -95,7 +113,8 @@ public static partial class SpliceSitePredictor
         double minDonorScore = 0.0,
         double minAcceptorScore = 0.0,
         Func<string, int, double>? exonCodingScore = null,
-        double intronPenalty = DefaultDpIntronPenalty)
+        double intronPenalty = DefaultDpIntronPenalty,
+        bool allowUtrIntrons = false)
     {
         if (minExonLength < 1)
             throw new ArgumentOutOfRangeException(nameof(minExonLength), minExonLength, "Must be at least 1.");
@@ -108,25 +127,29 @@ public static partial class SpliceSitePredictor
         if (startPosition is int sp && (sp < 0 || sp + 3 > sequence.Length))
             throw new ArgumentOutOfRangeException(nameof(startPosition), sp, "Start codon must lie inside the sequence.");
 
-        string upper = sequence.ToUpperInvariant().Replace('T', 'U');
+        string upper = SequenceCase.ToUpperRna(sequence);
         int start = startPosition ?? upper.IndexOf("AUG", StringComparison.Ordinal);
         if (start < 0)
             return null;
 
-        var donorSites = FindDonorSites(upper, minDonorScore, true, DonorScoringModel.MaxEntScan)
-            .Where(s => s.Position > start).OrderBy(s => s.Position).ToList();
-        var acceptorSites = FindAcceptorSites(upper, minAcceptorScore, false, AcceptorScoringModel.MaxEntScan)
-            .Where(s => s.Position > start).OrderBy(s => s.Position).ToList();
+        var allDonors = FindDonorSites(upper, minDonorScore, true, DonorScoringModel.MaxEntScan)
+            .OrderBy(s => s.Position).ToList();
+        var allAcceptors = FindAcceptorSites(upper, minAcceptorScore, false, AcceptorScoringModel.MaxEntScan)
+            .OrderBy(s => s.Position).ToList();
+        var donorSites = allDonors.Where(s => s.Position > start).ToList();
+        var acceptorSites = allAcceptors.Where(s => s.Position > start).ToList();
 
-        var solution = SolveSpliceDp(upper, start,
-            donorSites.Select(s => (s.Position, s.Score)).ToList(),
-            acceptorSites.Select(s => (s.Position, s.Score - intronPenalty)).ToList(),
-            minExonLength, minIntronLength, maxIntronLength, exonCodingScore);
+        var donorScores = donorSites.Select(s => (s.Position, s.Score)).ToList();
+        var acceptorNet = acceptorSites.Select(s => (s.Position, s.Score - intronPenalty)).ToList();
+        var solution = SolveGeneDp(upper, start, donorScores, acceptorNet,
+            minExonLength, minIntronLength, maxIntronLength, exonCodingScore, allowUtrIntrons,
+            allowUtrIntrons ? allDonors.Select(s => (s.Position, s.Score)).ToList() : null,
+            allowUtrIntrons ? allAcceptors.Select(s => (s.Position, s.Score - intronPenalty)).ToList() : null);
         if (solution is null)
             return null;
 
-        var donorByPos = donorSites.ToDictionary(s => s.Position);
-        var acceptorByPos = acceptorSites.ToDictionary(s => s.Position);
+        var donorByPos = allDonors.ToDictionary(s => s.Position);
+        var acceptorByPos = allAcceptors.ToDictionary(s => s.Position);
         var introns = solution.Value.Introns.Select(p =>
         {
             int length = p.Acceptor - p.Donor + 1;
@@ -139,18 +162,12 @@ public static partial class SpliceSitePredictor
         }).ToList();
 
         var tiled = DeriveExons(upper, introns);
-        var exons = new List<Exon>(tiled.Count);
-        int codingBefore = 0;
-        for (int k = 0; k < tiled.Count; k++)
-        {
-            exons.Add(tiled[k] with { Phase = codingBefore % 3 });
-            codingBefore += k == 0 ? tiled[k].End - start + 1 : tiled[k].Length;
-        }
-
-        string spliced = GenerateSplicedSequence(exons);
+        string spliced = GenerateSplicedSequence(tiled);
+        int removedBeforeStart = introns.Where(i => i.End < start).Sum(i => i.Length);
+        int cdsStartSpliced = start - removedBeforeStart;
         var code = GeneticCode.Standard;
         int stopEnd = -1;
-        for (int i = start; i + 3 <= spliced.Length; i += 3)
+        for (int i = cdsStartSpliced; i + 3 <= spliced.Length; i += 3)
         {
             if (code.IsStopCodon(spliced.Substring(i, 3)))
             {
@@ -159,9 +176,158 @@ public static partial class SpliceSitePredictor
             }
         }
 
+        int codingEndGenomic = SplicedToGenomic(introns.Select(i => (i.Start, i.End)).ToList(), stopEnd - 1);
+        var exons = new List<Exon>(tiled.Count);
+        int codingBefore = 0;
+        for (int k = 0; k < tiled.Count; k++)
+        {
+            exons.Add(tiled[k] with { Phase = codingBefore % 3 });
+            codingBefore += Math.Max(0, Math.Min(tiled[k].End, codingEndGenomic) - Math.Max(tiled[k].Start, start) + 1);
+        }
+
         var structure = new GeneStructure(exons, introns, spliced, solution.Value.Score);
-        return new GeneStructureDpResult(structure, start, spliced.Substring(start, stopEnd - start),
+        return new GeneStructureDpResult(structure, start, spliced.Substring(cdsStartSpliced, stopEnd - cdsStartSpliced),
             solution.Value.IntronScore, solution.Value.CodingScore);
+    }
+
+    // Genomic index of the nucleotide at 0-based position 'spliced' of the sequence left after removing the introns.
+    private static int SplicedToGenomic(IReadOnlyList<(int Start, int End)> introns, int spliced)
+    {
+        int g = spliced;
+        foreach (var (s, e) in introns.OrderBy(i => i.Start))
+        {
+            if (g >= s) g += e - s + 1;
+            else break;
+        }
+        return g;
+    }
+
+    /// <summary>
+    /// Coding-region optimum (<see cref="SolveSpliceDp"/>) plus, when <paramref name="allowUtr"/> is set, the
+    /// independently optimal 5' UTR and 3' UTR intron sets (<see cref="SelectUtrIntrons"/>). The UTR candidate
+    /// lists (<paramref name="utrDonors"/> / <paramref name="utrAcceptors"/>) hold all sites of the sequence.
+    /// </summary>
+    internal static SpliceDpSolution? SolveGeneDp(
+        string upper, int start,
+        IReadOnlyList<(int Position, double Score)> donors,
+        IReadOnlyList<(int Position, double Score)> acceptors,
+        int minExonLength, int minIntronLength, int maxIntronLength,
+        Func<string, int, double>? exonCodingScore, bool allowUtr,
+        IReadOnlyList<(int Position, double Score)>? utrDonors,
+        IReadOnlyList<(int Position, double Score)>? utrAcceptors)
+    {
+        var coding = SolveSpliceDp(upper, start, donors, acceptors,
+            minExonLength, minIntronLength, maxIntronLength, exonCodingScore);
+        if (coding is null || !allowUtr)
+            return coding;
+
+        int minExon = Math.Max(2, minExonLength);
+        int minIntron = Math.Max(4, minIntronLength);
+        // Genomic end of the stop codon and start of the terminal coding exon.
+        var codingIntrons = coding.Value.Introns;
+        int splicedStart = start;
+        var sorted = codingIntrons.OrderBy(i => i.Donor).ToList();
+        int stopEndSpliced = -1;
+        {
+            var sb = new System.Text.StringBuilder();
+            int pos = 0;
+            foreach (var (d, a) in sorted) { sb.Append(upper, pos, d - pos); pos = a + 1; }
+            sb.Append(upper, pos, upper.Length - pos);
+            string sp = sb.ToString();
+            var gc = GeneticCode.Standard;
+            for (int i = splicedStart; i + 3 <= sp.Length; i += 3)
+                if (gc.IsStopCodon(sp.Substring(i, 3))) { stopEndSpliced = i + 2; break; }
+        }
+        int stopGenomic = SplicedToGenomic(sorted, stopEndSpliced);
+        int terminalExonStart = sorted.Count > 0 ? sorted[^1].Acceptor + 1 : start;
+
+        var five = SelectUtrIntrons(utrDonors!, utrAcceptors!, minExon, start - 1, minExon, minIntron, maxIntronLength);
+        var three = SelectUtrIntrons(utrDonors!, utrAcceptors!, Math.Max(stopGenomic + 1, terminalExonStart + minExon),
+            upper.Length - 1 - minExon, minExon, minIntron, maxIntronLength);
+
+        var all = new List<(int Donor, int Acceptor)>(five.Introns);
+        all.AddRange(codingIntrons);
+        all.AddRange(three.Introns);
+        double utrScore = five.Score + three.Score;
+        return new SpliceDpSolution(coding.Value.Score + utrScore, coding.Value.IntronScore + utrScore,
+            coding.Value.CodingScore, all);
+    }
+
+    /// <summary>
+    /// Maximum-net-score set of non-overlapping introns inside one UTR region (weighted interval scheduling,
+    /// exact). A candidate intron is (donor d, acceptor a) with minIntron &lt;= a-d+1 &lt;= maxIntron; its net score
+    /// is score(d) + acceptor score (acceptor scores already carry the intron penalty). The first donor is
+    /// &gt;= <paramref name="minFirstDonor"/>, the last acceptor &lt;= <paramref name="maxLastAcceptor"/>, consecutive
+    /// introns leave an exon of at least <paramref name="minExon"/> nt. Only positive nets can raise the total;
+    /// ties prefer fewer introns. No reading-frame constraint.
+    /// </summary>
+    internal static (double Score, List<(int Donor, int Acceptor)> Introns) SelectUtrIntrons(
+        IReadOnlyList<(int Position, double Score)> donors,
+        IReadOnlyList<(int Position, double Score)> acceptors,
+        int minFirstDonor, int maxLastAcceptor, int minExon, int minIntron, int maxIntron)
+    {
+        var d = donors.Where(x => x.Position >= minFirstDonor).OrderBy(x => x.Position).ToList();
+        var a = acceptors.Where(x => x.Position <= maxLastAcceptor).OrderBy(x => x.Position).ToList();
+        int nA = a.Count;
+        var empty = (0.0, new List<(int, int)>());
+        if (d.Count == 0 || nA == 0)
+            return empty;
+
+        var f = new double[nA];            // best chain ending with an intron at acceptor i
+        var fDonor = new int[nA];          // donor index of that last intron (-1 = none)
+        var hPrev = new int[d.Count];      // best previous acceptor index for donor j (-1 = chain starts here)
+        var hVal = new double[d.Count];    // best chain score entering donor j, plus score(d)
+        var prefBest = new double[nA];     // max over acceptors <= i of f (>= 0 means taking nothing)
+        var prefArg = new int[nA];         // argmax acceptor index, -1 = empty chain
+        Array.Fill(f, double.NegativeInfinity);
+
+        int inserted = 0;
+        var dq = new List<int>();          // monotonic queue of donor indices by decreasing hVal
+        int head = 0;
+        for (int i = 0; i < nA; i++)
+        {
+            int ap = a[i].Position;
+            while (inserted < d.Count && d[inserted].Position <= ap - minIntron + 1)
+            {
+                int j = inserted++;
+                // chain value entering donor j: best chain ending at acceptor <= d - 1 - minExon
+                int limit = d[j].Position - 1 - minExon;
+                int lo = -1;
+                {
+                    int l = 0, h = i;      // acceptors processed so far are 0..i-1
+                    while (l < h) { int m = (l + h) >>> 1; if (a[m].Position <= limit) l = m + 1; else h = m; }
+                    lo = l - 1;
+                }
+                double entry = 0.0; int arg = -1;
+                if (lo >= 0 && prefBest[lo] > 0.0) { entry = prefBest[lo]; arg = prefArg[lo]; }
+                hVal[j] = entry + d[j].Score; hPrev[j] = arg;
+                while (dq.Count > head && hVal[dq[^1]] <= hVal[j]) dq.RemoveAt(dq.Count - 1);
+                dq.Add(j);
+            }
+            while (dq.Count > head && ap - d[dq[head]].Position + 1 > maxIntron) head++;
+            if (dq.Count > head)
+            {
+                f[i] = a[i].Score + hVal[dq[head]];
+                fDonor[i] = dq[head];
+            }
+            double pb = i > 0 ? prefBest[i - 1] : 0.0; int pa = i > 0 ? prefArg[i - 1] : -1;
+            if (f[i] > pb) { pb = f[i]; pa = i; }
+            prefBest[i] = pb; prefArg[i] = pa;
+        }
+
+        if (prefArg[nA - 1] < 0)
+            return empty;
+        var result = new List<(int, int)>();
+        int cur = prefArg[nA - 1];
+        double total = prefBest[nA - 1];
+        while (cur >= 0)
+        {
+            int j = fDonor[cur];
+            result.Add((d[j].Position, a[cur].Position));
+            cur = hPrev[j];
+        }
+        result.Reverse();
+        return (total, result);
     }
 
     internal readonly record struct SpliceDpSolution(

@@ -115,6 +115,7 @@
 | `predict_signal_peptide` | Analysis | `ProteinMotifFinder.PredictSignalPeptide` | [doc](../../../../docs/mcp/tools/analysis/predict_signal_peptide.md) |
 | `predict_transmembrane_helices` | Analysis | `ProteinMotifFinder.PredictTransmembraneHelices` | [doc](../../../../docs/mcp/tools/analysis/predict_transmembrane_helices.md) |
 | `prosite_to_regex` | Analysis | `ProteinMotifFinder.ConvertPrositeToRegex` | [doc](../../../../docs/mcp/tools/analysis/prosite_to_regex.md) |
+| `pseudoknot_orders` | Analysis | `RnaSecondaryStructure.AssignPseudoknotOrders` | [doc](../../../../docs/mcp/tools/analysis/pseudoknot_orders.md) |
 | `pwm_score_pvalue` | Analysis | `MotifFinder.PwmScorePValue` | [doc](../../../../docs/mcp/tools/analysis/pwm_score_pvalue.md) |
 | `pwm_score_thresholds` | Analysis | `PositionWeightMatrix.ScoreDistribution` | [doc](../../../../docs/mcp/tools/analysis/pwm_score_thresholds.md) |
 | `reversal_distance` | Analysis | `ComparativeGenomics.CalculateReversalDistance` | [doc](../../../../docs/mcp/tools/analysis/reversal_distance.md) |

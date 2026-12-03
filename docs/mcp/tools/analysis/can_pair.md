@@ -15,7 +15,8 @@ Whether two RNA bases can pair.
 ## Description
 
 Returns `true` when two RNA bases form a canonical Watson-Crick pair (A-U, G-C) or a
-G-U wobble pair (Crick 1966), and `false` otherwise. Comparison is case-insensitive.
+G-U wobble pair (Crick 1966), and `false` otherwise. Comparison is case-insensitive and DNA
+`T` is read as `U` (`A`/`T` and `G`/`T` pair); any other character never pairs.
 
 ## Core Documentation Reference
 

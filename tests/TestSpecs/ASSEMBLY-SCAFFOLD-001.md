@@ -207,7 +207,7 @@
 
 ## 7. Open Questions / Decisions
 
-1. Decision: This unit consumes a supplied gap estimate; the upstream maximum-likelihood distance estimator (Jackman et al. 2017; Sahlin et al. 2012) is out of scope.
+1. Decision: `Scaffold` consumes a supplied gap estimate; the distance estimators are separate public methods since R1-WP11 (`EstimateGapSize` = GapEst ML, Sahlin et al. 2012; `MateEdgeLength`/`BundleMateEdges` = Huson et al. 2002 §2.1-2.2).
 2. Decision (B10): Huson's interleaving ("zipper") merge and happy/unhappy test need per-link σ, not in the input; such links are conflicts. Bundling, SSPACE ratio filter and ABySS gapped-overlap fallback not implemented (see Scaffolding.md §5.3).
 
 ## R1-WP1 addendum (2026-11-25): ASCII fold / span k-mers (A15-7)
@@ -225,3 +225,18 @@
 ## R1-WP4 addendum (2026-11-25): `unknownGapLength` (A5-4a)
 
 Both `Scaffold` overloads (and MCP `scaffold_contigs`) take `unknownGapLength` (default 100 = `SequenceAssembler.DefaultUnknownGapLength`, AGP v2.1; 1 = the single `n` of ABySS/SSPACE; < 1 throws). Oracle: `scaffold_oracle.py` with `UNKNOWN` = 1/7/100, 750 random cases x 7 seeds identical (`wp4_oracle.py`). Tests: `Scaffold_UnknownGapLength_SetsTheZeroAndUnresolvedNegativeGaps` (1, 7, 100), `Scaffold_UnknownGapLength_DoesNotChangePositiveOrCollapsedGaps`, `Scaffold_UnknownGapLengthBelowOne_Throws`, MCP `ScaffoldContigs_UnknownGapLength_SetsUnknownGapSize`.
+
+## R1-WP11 addendum (2026-12-03): gap-size estimation (A5-5)
+
+Sources/oracle/numbers: docs/Evidence/ASSEMBLY-SCAFFOLD-001-Evidence.md (R1-WP11 addendum); oracle `gap_estimator_oracle.py` (3000/3000 vs BESST transcription within 0.1 bp, 2750 in-bracket cases vs scipy quad+brentq within 1e-3). Tests: `Unit/Alignment/SequenceAssembler_GapEstimation_Tests`.
+
+| ID | Test Case | Expected Outcome | Test |
+|----|-----------|------------------|------|
+| G1 | 9 oracle rows (7 in-bracket, 2 outside GapEst's bracket) | ML gap = BESST value (0.11) and exact root (1e-3) | `EstimateGapSize_MatchesGapEstOracle` |
+| G2 | long contigs, hand-derived G, G' (mu 1000, sigma 100, r 100): d 300 | naive 280.04, ML 300.0 | `EstimateGapSize_LongContigs_RecoversTheTruncationCorrectedGap_HandComputed` |
+| G3 | contig <= 2 sigma | naive gap, `UsedMaximumLikelihood` false | `EstimateGapSize_ShortContig_FallsBackToTheNaiveGap` |
+| G4 | invalid arguments | ArgumentNull / OutOfRange | `EstimateGapSize_InvalidArguments_Throw` |
+| G5 | `MateEdgeLength` hand values (150, -660) | Huson §2.1 | `MateEdgeLength_IsInsertMinusTheContigExtensions_HandComputed` |
+| G6 | bundling: {100,105,200 (s 10), 98 (s 20, w 2)} -> (102, 6.667, 4), (200, 10, 1); 5-edge case | Huson §2.2 | `BundleMateEdges_CombinesEdgesWithin3Sigma_ByInverseVarianceMean_HandComputed`, `BundleMateEdges_RandomEdges_MatchTheOracle`, `BundleMateEdges_InvalidEdges_Throw` |
+| G7 | bundle -> ScaffoldLink -> Scaffold | AAAANNNNCGGG | `MateEdge_ToScaffoldLink_FeedsScaffold` |
+| M | MCP `estimate_gap_size`, `bundle_mate_edges`; tool-registration contract lists both | delegation | `Seqeron.Mcp.Alignment.Tests.EstimateGapSizeTests` (3), `ToolRegistrationContractTests` |

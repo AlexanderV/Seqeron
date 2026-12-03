@@ -13,7 +13,8 @@
       "closingBase5": { "type": "string", "description": "Closing pair 5' base", "minLength": 1, "maxLength": 1 },
       "closingBase3": { "type": "string", "description": "Closing pair 3' base", "minLength": 1, "maxLength": 1 },
       "danglingBase": { "type": "string", "description": "Dangling base", "minLength": 1, "maxLength": 1 },
-      "is3Prime": { "type": "boolean", "description": "True for 3' dangle, false for 5'" }
+      "is3Prime": { "type": "boolean", "description": "True for 3' dangle, false for 5'" },
+      "temperature": { "type": "number", "description": "Absolute temperature in Kelvin (default 310.15 = 37 C); Turner 2004 parameters rescaled with their enthalpies", "default": 310.15, "exclusiveMinimum": 0 }
     },
     "required": ["closingBase5", "closingBase3", "danglingBase", "is3Prime"]
   },

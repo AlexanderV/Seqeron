@@ -11,7 +11,8 @@
     "type": "object",
     "properties": {
       "repeats": { "type": "array", "items": { "type": "object", "description": "RepeatAnnotation { sequenceId, start, end, repeatClass, repeatFamily, divergencePercent, strand }." } },
-      "genomeLength": { "type": "integer", "exclusiveMinimum": 0 }
+      "genomeLength": { "type": "integer", "exclusiveMinimum": 0 },
+      "groupUncertainClasses": { "type": "boolean", "default": false, "description": "Count a class 'X?' under 'X' (RepeatMasker ProcessRepeats)." }
     },
     "required": ["repeats", "genomeLength"]
   },

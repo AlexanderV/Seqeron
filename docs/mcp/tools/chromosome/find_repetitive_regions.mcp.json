@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.FindRepetitiveRegions",
   "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1214",
-  "description": "Identify repetitive regions with the NCBI WindowMasker k-mer-count model (window score = mean unit count over pooled, both-strand counts; non-ACGT windows skipped).",
+  "description": "Identify repetitive regions with the NCBI WindowMasker k-mer-count model (window score = mean unit count over pooled, both-strand counts; non-ACGT windows skipped); optional percentile-derived thresholds, T_low/T_high unit-score cut-offs and the CSeqMasker merge pass.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -15,7 +15,21 @@
       "minCopies": { "type": "integer", "default": 3, "exclusiveMinimum": 0 },
       "windowSize": { "type": "integer", "default": 100, "exclusiveMinimum": 0, "description": "Window length in bases; must be >= kmerSize." },
       "bothStrands": { "type": "boolean", "default": true },
-      "extendCopies": { "type": "integer", "minimum": 1, "description": "T_extend, at most minCopies; default = minCopies." }
+      "extendCopies": { "type": "integer", "minimum": 1, "description": "T_extend, at most minCopies; default = minCopies." },
+      "thresholdPercentile": { "type": "number", "exclusiveMinimum": 0, "maximum": 100, "description": "T_threshold as a percentile of the pooled unit-count distribution (WindowMasker -t_thres_pct, default 99.5); replaces minCopies." },
+      "extendPercentile": { "type": "number", "exclusiveMinimum": 0, "maximum": 100, "description": "T_extend as a percentile (-t_extend_pct, default 99); replaces extendCopies." },
+      "lowCount": { "type": "integer", "minimum": 1, "description": "T_low count; a unit counted fewer times scores useMinCount. Exclusive with lowPercentile." },
+      "lowPercentile": { "type": "number", "exclusiveMinimum": 0, "maximum": 100, "description": "T_low as a percentile (-t_low_pct, default 90)." },
+      "highCount": { "type": "integer", "minimum": 1, "description": "T_high count; a unit counted more often scores useMaxCount. Exclusive with highPercentile." },
+      "highPercentile": { "type": "number", "exclusiveMinimum": 0, "maximum": 100, "description": "T_high as a percentile (-t_high_pct, default 99.8)." },
+      "useMinCount": { "type": "integer", "minimum": 0, "description": "Score of a unit below T_low (-set_t_low); default (T_low+1)/2." },
+      "useMaxCount": { "type": "integer", "minimum": 0, "description": "Score of a unit above T_high (-set_t_high); default T_high." },
+      "mergePass": { "type": "boolean", "default": false, "description": "Run the CSeqMasker merge pass (merge_pass)." },
+      "mergeCutoffScore": { "type": "integer", "default": 50, "minimum": 0, "description": "merge_cutoff_score." },
+      "absMergeCutoffDistance": { "type": "integer", "default": 8, "minimum": 0, "description": "abs_merge_cutoff_dist." },
+      "meanMergeCutoffDistance": { "type": "integer", "default": 50, "minimum": 0, "description": "mean_merge_cutoff_dist." },
+      "mergeUnitStep": { "type": "integer", "default": 1, "minimum": 1, "maximum": 255, "description": "merge_unit_step." },
+      "pattern": { "type": "string", "pattern": "^[01]*1[01]*$", "description": "Discontiguous unit mask: 1 = base used, 0 = base skipped (e.g. 1101); unit size = number of 1s, unit span = length; kmerSize is ignored. Inverse of the toolkit's pattern bit set." }
     },
     "required": ["sequences"]
   },

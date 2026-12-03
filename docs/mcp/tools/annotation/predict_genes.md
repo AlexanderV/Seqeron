@@ -31,13 +31,16 @@ translated length excluding the stop), and `translation` (the protein, ending wi
 | `dnaSequence` | string | Yes | — | DNA sequence to annotate |
 | `minOrfLength` | integer | No | 100 | Minimum ORF length in amino acids |
 | `prefix` | string | No | gene | Gene identifier prefix |
-| `startSelection` | string | No | LongestOrf | `LongestOrf` (most upstream ATG/GTG/TTG per stop), `ProdigalScore` (per stop the start with the best Prodigal coding + RBS log-odds + start-type + upstream score) or `ProdigalDynamicProgramming` (Prodigal's complete gene model). The Prodigal modes train on the input genome (>= 20000 nt) and, on E. coli K-12 and S. enterica Typhi CT18, reproduce Prodigal V2.6.3 (DP mode: 4314/4314 and 4676/4676 genes identical) |
+| `translationTable` | integer | No | 11 | Prodigal `-g` translation table (NCBI 1-25 except 7, 8, 17-20): stop codons (table 4: TGA = Trp), Prodigal's start-codon subset and the coding model; identical to `prodigal -g` (training file and gene sets bit-/set-identical on E. coli, S. enterica and B. fragilis). Table 24 (Prodigal stops at TGA, NCBI: Trp) only with `ProdigalDynamicProgramming` |
+| `additionalRecords` | string[] | No | — | Further records of a multi-record input (`dnaSequence` is record 0): one model is trained on Prodigal's spacer-joined concatenation (`TTAATTAATTAA` between and after the records), genes are predicted per record (record-local coordinates, ids restart per record); the result then carries `recordIndices` |
+| `startSelection` | string | No | LongestOrf | `LongestOrf` (most upstream ATG/GTG/TTG per stop), `ProdigalScore` (per stop the start with the best Prodigal coding + RBS log-odds + start-type + upstream score) or `ProdigalDynamicProgramming` (Prodigal's complete gene model). The Prodigal modes train on the input genome (>= 20000 nt) and, on E. coli K-12 and S. enterica Typhi CT18, reproduce Prodigal V2.6.3 (DP mode: 4314/4314 and 4676/4676 genes identical); genomes without Shine-Dalgarno usage (e.g. Bacteroides) use Prodigal's motif-discovery start model (B. fragilis chromosome: 4284/4284 identical) |
 
 ## Output Schema
 
 | Field | Type | Description |
 |-------|------|-------------|
 | `genes` | array | `{ geneId, start, end, strand, type, product, attributes }` per predicted gene |
+| `recordIndices` | integer[] \| null | Multi-record input only: 0-based record index of each gene, parallel to `genes` |
 
 ## Errors
 
@@ -45,7 +48,8 @@ translated length excluding the stop), and `translation` (the protein, ending wi
 |------|---------|
 | 1001 | Sequence cannot be null or empty |
 | 1001 | startSelection must be LongestOrf, ProdigalScore or ProdigalDynamicProgramming |
-| 1001 | Prodigal modes: sequence shorter than 20000 nt (nothing to train on) |
+| 1001 | Prodigal modes: sequence (all records together) shorter than 20000 nt (nothing to train on) |
+| 1001 | translationTable not in 1-25 except 7, 8, 17-20 (or 24 with an ORF-scan mode); empty record |
 
 ## Examples
 

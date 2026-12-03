@@ -4,7 +4,7 @@ title: "Inverted repeat detection (reverse-complement arms with a loop)"
 tags: [annotation, algorithm]
 sources:
   - docs/algorithms/Repeat_Analysis/Inverted_Repeat_Detection.md
-source_commit: 96bfcfe823892dd86e97504488ef753c9b93dc01
+source_commit: 5dd6b8da6b3c634cc9f681d93e4f863fd39d63ed
 created: 2026-07-16
 updated: 2026-07-16
 ---
@@ -65,7 +65,7 @@ by `DnaSequence.GetReverseComplementString()` on each candidate left arm.
 | Parameter | Type | Default | Notes |
 |---|---|---|---|
 | `sequence` | `DnaSequence` or `string` | required | `DnaSequence` overload throws `ArgumentNullException` on `null`; `string` overload uppercases (`ToUpperInvariant`) and yields nothing for `null`/empty. |
-| `minArmLength` | `int` | `4` | Rejected below `2` (`ArgumentOutOfRangeException`). |
+| `minArmLength` | `int` | `4` | Rejected below `1` (`ArgumentOutOfRangeException`; lowered from 2 to EMBOSS `palindrome` minpallen 1 by B11 F39). |
 | `maxLoopLength` | `int` | `50` | Upper bound when scanning downstream candidate starts. |
 | `minLoopLength` | `int` | `3` | Rejected when negative (`ArgumentOutOfRangeException`). |
 
@@ -76,7 +76,7 @@ Each result (`InvertedRepeatResult`) carries `LeftArmStart`, `RightArmStart` (bo
 **Validation is now symmetric across both overloads.** The raw-string overload was a
 documented deviation (REP-INV-001 fuzzing): it did **not** mirror the `DnaSequence` overload's
 range checks, so a degenerate `minArmLength = 0` emitted spurious zero-length-arm results. The
-fix hoists the `minArmLength < 2` / `minLoopLength < 0` guards into an eager wrapper on the
+fix hoists the `minArmLength < 1` (was `< 2` before B11 F39) / `minLoopLength < 0` guards into an eager wrapper on the
 raw-string overload; both surfaces now throw identically, and a
 [[research-grade-limitations|degenerate]] `minArmLength = 0` can no longer produce nonsense
 output.

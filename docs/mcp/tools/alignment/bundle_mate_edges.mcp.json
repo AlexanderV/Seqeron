@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "bundle_mate_edges",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.BundleMateEdges",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs",
+  "description": "Edge bundling of Huson, Reinert & Myers 2002 (section 2.2): mate-edges between the same two contig ends whose lengths agree within 3 sigma are combined into one edge by inverse-variance weighting.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "edges": {
+        "type": "array",
+        "description": "Mate-edges `{length, stdDev (> 0), weight? (>= 1, default 1)}`; `length` per pair is l(e) = m - (l(B) - p1(f)) - p1(g) (section 2.1)."
+      }
+    },
+    "required": [
+      "edges"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "bundles": {
+        "type": "array",
+        "description": "Bundles `{length, stdDev, weight}` in the order they are formed: length = sum(l/sigma^2)/sum(1/sigma^2), stdDev = 1/sqrt(sum(1/sigma^2)), weight = sum of weights."
+      }
+    },
+    "required": [
+      "bundles"
+    ]
+  },
+  "errors": [
+    {
+      "message": "ArgumentException: edges is null"
+    },
+    {
+      "message": "ArgumentOutOfRangeException: a non-finite length, stdDev <= 0 or weight < 1"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Example 1",
+      "input": {
+        "edges": [
+          {
+            "length": 100,
+            "stdDev": 10
+          },
+          {
+            "length": 105,
+            "stdDev": 10
+          },
+          {
+            "length": 200,
+            "stdDev": 10
+          },
+          {
+            "length": 98,
+            "stdDev": 20,
+            "weight": 2
+          }
+        ]
+      },
+      "output": {
+        "bundles": [
+          {
+            "length": 102.0,
+            "stdDev": 6.666666666666667,
+            "weight": 4
+          },
+          {
+            "length": 200.0,
+            "stdDev": 10.0,
+            "weight": 1
+          }
+        ]
+      }
+    }
+  ]
+}

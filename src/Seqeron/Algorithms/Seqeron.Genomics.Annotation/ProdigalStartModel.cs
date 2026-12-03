@@ -46,8 +46,11 @@ public enum StartSelection
 public sealed class RbsModel
 {
     internal RbsModel(double gc, double[] bias, double[] typeWt, double[] rbsWt, double[,] upsComp, double[]? geneDc,
-        bool usesSd, double[] rbsReal, double[] rbsBackground, double[] typeReal)
+        bool usesSd, double[] rbsReal, double[] rbsBackground, double[] typeReal, double[]? motWt = null, double noMot = 0.0, int translationTable = 11)
     {
+        TranslationTable = translationTable;
+        MotWt = motWt ?? new double[16 * 4096];
+        NoMotifWeight = noMot;
         GcContent = gc;
         Bias = bias;
         TypeWt = typeWt;
@@ -60,6 +63,12 @@ public sealed class RbsModel
         TypeFrequencyInGenes = typeReal;
     }
 
+    /// <summary>
+    /// Translation table (Prodigal <c>-g</c>, NCBI numbering) the model was trained with; the stop and start sets and the
+    /// coding-score no-stop probability depend on it. A model can only be used with the same table.
+    /// </summary>
+    public int TranslationTable { get; }
+
     /// <summary>Prodigal start weight (<c>st_wt</c> = 4.35).</summary>
     public const double StartWeight = 4.35;
 
@@ -69,6 +78,31 @@ public sealed class RbsModel
     internal double[] RbsWt { get; }
     internal double[,] UpsComp { get; }
     internal double[]? GeneDc { get; }
+    internal double[] MotWt { get; }
+
+    /// <summary>
+    /// Non-Shine-Dalgarno genomes only (<see cref="UsesShineDalgarno"/> = false): natural-log odds of "no upstream
+    /// motif" among the training starts (Prodigal <c>no_mot</c>, clamped to ±4); 0 for Shine-Dalgarno genomes.
+    /// </summary>
+    public double NoMotifWeight { get; }
+
+    /// <summary>
+    /// Non-Shine-Dalgarno genomes only: log-odds weight of an upstream motif in Prodigal's motif model
+    /// (<c>mot_wt</c>), clamped to ±4; −4 for motifs that were never seen or failed the coverage test, 0 for
+    /// Shine-Dalgarno genomes.
+    /// </summary>
+    /// <param name="motif">3-6 nt over A/C/G/T (the motif as it reads on the coding strand, 5'→3').</param>
+    /// <param name="spacerClass">0 = spacer 5-10 nt, 1 = 3-4 nt, 2 = 11-12 nt, 3 = 13-15 nt (distance between motif and start codon).</param>
+    public double MotifWeight(string motif, int spacerClass)
+    {
+        ArgumentNullException.ThrowIfNull(motif);
+        if (motif.Length < 3 || motif.Length > 6) throw new ArgumentOutOfRangeException(nameof(motif), "motif must be 3-6 nt.");
+        if (spacerClass < 0 || spacerClass > 3) throw new ArgumentOutOfRangeException(nameof(spacerClass));
+        var q = ProdigalEngine.Encode(motif.ToUpperInvariant());
+        int ndx = 0;
+        for (int k = 0; k < motif.Length; k++) ndx |= q.F[k] << (2 * k);
+        return MotWt[(((motif.Length - 3) * 4 + spacerClass) << 12) | ndx];
+    }
 
     /// <summary>Natural-log odds weight of each of the 28 RBS bins (clamped to ±4).</summary>
     public IReadOnlyList<double> BinWeights => RbsWt;
@@ -102,33 +136,56 @@ public static partial class GenomeAnnotator
     /// Trains Prodigal's start model on the input genome by Prodigal's own self-supervised procedure (single-genome
     /// training mode, Hyatt et al. 2010): all start/stop nodes, GC-frame-bias dynamic programming for an initial gene
     /// set, dicodon coding model, then ten iterations of <c>train_starts_sd</c> re-choosing each ORF's start by
-    /// coding + RBS + start-type score and re-estimating the 28 RBS-bin and 3 start-type log-odds weights.
+    /// coding + RBS + start-type score and re-estimating the 28 RBS-bin and 3 start-type log-odds weights. When Prodigal's
+    /// SD-usage rule decides the genome does not use Shine-Dalgarno motifs (<see cref="RbsModel.UsesShineDalgarno"/> = false,
+    /// e.g. Bacteroides), Prodigal's second, motif-discovery start trainer (<c>train_starts_nonsd</c>: 20 iterations over
+    /// 3-6-nt upstream motifs with 4 spacer classes, coverage test, <see cref="RbsModel.MotifWeight"/> /
+    /// <see cref="RbsModel.NoMotifWeight"/>) re-estimates the start-type weights and the motif weights, and the
+    /// Prodigal modes of <see cref="PredictGenes"/> score starts with them.
     /// </summary>
     /// <param name="genomeSequence">One contiguous genome (≥ 20 000 nt, as Prodigal requires); case-insensitive, non-ACGT read as C (Prodigal).</param>
-    /// <exception cref="ArgumentException">Sequence shorter than 20 000 nt.</exception>
-    /// <exception cref="NotSupportedException">The genome does not use Shine-Dalgarno motifs (Prodigal would switch to its non-SD motif trainer, which is not ported).</exception>
-    public static RbsModel TrainRbsModel(string genomeSequence)
+    /// <param name="translationTable">
+    /// Prodigal translation table (<c>-g</c>): NCBI tables 1-25 except 7, 8, 17-20 (default 11). It sets the stop codons (the stop
+    /// set of <see cref="GeneticCode"/>, e.g. table 4: TGA is Trp), the start set (Prodigal's ATG/GTG/TTG subset for the
+    /// table) and the coding-score no-stop probability, exactly as <c>prodigal -g</c>.
+    /// </param>
+    /// <exception cref="ArgumentException">Sequence shorter than 20 000 nt, or unsupported table.</exception>
+    public static RbsModel TrainRbsModel(string genomeSequence, int translationTable = 11)
     {
         ArgumentNullException.ThrowIfNull(genomeSequence);
+        ProdigalEngine.CodonRules.For(translationTable);
         if (genomeSequence.Length < 20000)
             throw new ArgumentException("Prodigal training needs at least 20000 nt (use a gene-set overload for short input).", nameof(genomeSequence));
-        return ProdigalEngine.Train(genomeSequence);
+        return ProdigalEngine.Train(genomeSequence, translationTable);
     }
+
+    /// <summary>
+    /// Multi-record training exactly as Prodigal reads a multi-record FASTA: one model trained on the concatenation
+    /// <c>record1 + TTAATTAATTAA + record2 + ... + recordN + TTAATTAATTAA</c> (spacer between records and, for two or more
+    /// records, after the last; a single record is not padded). The spacer has stops in all frames, so no ORF spans records.
+    /// </summary>
+    /// <param name="records">Non-empty records; the concatenation must be ≥ 20 000 nt.</param>
+    /// <param name="translationTable">Prodigal translation table (default 11).</param>
+    public static RbsModel TrainRbsModel(IEnumerable<string> records, int translationTable = 11) =>
+        TrainRbsModel(ProdigalEngine.ConcatenateRecords(RequireRecords(records)), translationTable);
 
     /// <summary>
     /// Trains the RBS-bin and start-type log-odds weights from a caller-supplied gene set instead of Prodigal's
     /// self-supervised gene set: the same <c>train_starts_sd</c> estimator, with the given gene starts as the "real"
     /// starts and every candidate ATG/GTG/TTG start of the genome as the background (the genes' coordinates are fixed,
     /// so there is no coding-based start re-choice). The coding model is not trained (<see cref="StartSelection"/> modes
-    /// that need it call <see cref="TrainRbsModel(string)"/>).
+    /// that need it call <see cref="TrainRbsModel(string)"/>). If the resulting weights fail Prodigal's SD-usage rule, the
+    /// motif trainer (<c>train_starts_nonsd</c> estimators) is run with the given starts as the fixed "real" starts of every iteration.
     /// </summary>
     /// <param name="genomeSequence">Genome sequence.</param>
     /// <param name="genes">Genes as returned by <see cref="PredictGenes"/>: 0-based <c>Start</c>, exclusive <c>End</c>, forward coordinates, <c>'+'</c>/<c>'-'</c> strand.</param>
-    public static RbsModel TrainRbsModel(string genomeSequence, IEnumerable<GeneAnnotation> genes)
+    /// <param name="translationTable">Prodigal translation table (default 11).</param>
+    public static RbsModel TrainRbsModel(string genomeSequence, IEnumerable<GeneAnnotation> genes, int translationTable = 11)
     {
         ArgumentNullException.ThrowIfNull(genomeSequence);
         ArgumentNullException.ThrowIfNull(genes);
-        return ProdigalEngine.TrainFromGenes(genomeSequence, genes);
+        ProdigalEngine.CodonRules.For(translationTable);
+        return ProdigalEngine.TrainFromGenes(genomeSequence, genes, translationTable);
     }
 
     /// <summary>
@@ -160,6 +217,64 @@ internal static class ProdigalEngine
     private const double EdgeBonus = 0.74, EdgeUps = -1.0;
     private const int MaxNodeDist = 500, MaxOppOvlp = 200, GcWindow = 120;
 
+
+    /// <summary>
+    /// Stop and start codons of one Prodigal translation table (<c>-g</c>: NCBI tables 1-25 except 7, 8, 17-20).
+    /// Stops are the (RNA-spelled) stop set of <see cref="GeneticCode"/> for that table (equal to Prodigal's <c>is_stop</c>: TAG is a
+    /// sense codon in 6, 15, 16, 22; TGA in 2-5, 9, 10, 13, 14, 21, 25; TAA in 6, 14; extra stops AGA/AGG in 2,
+    /// TCA in 22, TTA in 23; the one exception is table 24, where Prodigal also stops at TGA, NCBI reads it as Trp). The start set is Prodigal's own rule (<c>is_start</c>), a subset of ATG/GTG/TTG: ATG only for
+    /// 6, 10, 14, 15, 16, 22; no GTG in 1, 3, 12, 22; no TTG in 1-3, 9, 21-24 — it is not the NCBI initiation set.
+    /// Codons are indexed with Prodigal's base coding (A=0, G=1, C=2, T=3): 16*b0 + 4*b1 + b2.
+    /// </summary>
+    internal sealed class CodonRules
+    {
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, CodonRules> Cache = new();
+        private static readonly char[] Letters = { 'A', 'G', 'C', 'T' };
+
+        public int Table { get; }
+        public GeneticCode Code { get; }
+        public bool[] Stop { get; } = new bool[64];
+        /// <summary>True when Prodigal's stop set is not the NCBI stop set of the table (table 24: TGA also stops), so <see cref="Code"/> cannot drive an ORF scan.</summary>
+        public bool StopsDifferFromNcbi { get; private set; }
+        public bool IsStopCodon(string codon) => Stop[Index(codon)];
+        public bool[] Start { get; } = new bool[64];
+        /// <summary>Start codons of this table in the order ATG, GTG, TTG.</summary>
+        public IReadOnlyList<string> StartCodons { get; }
+
+        private CodonRules(int table)
+        {
+            Table = table;
+            Code = GeneticCode.GetByTableNumber(table);
+            foreach (string c in Code.StopCodons) Stop[Index(c)] = true;
+            // Prodigal's is_stop lists TGA as a sense codon only for 2-5, 9, 10, 13, 14, 21, 25, so for table 24 (NCBI: TGA = Trp)
+            // it still stops at TGA; the oracle (prodigal -g 24) is followed.
+            if (table == 24) { Stop[Index("TGA")] = true; StopsDifferFromNcbi = true; }
+            var starts = new List<string> { "ATG" };
+            bool atgOnly = table is 6 or 10 or 14 or 15 or 16 or 22;
+            if (!atgOnly && !(table is 1 or 3 or 12 or 22)) starts.Add("GTG");
+            if (!atgOnly && !(table < 4 || table == 9 || (table >= 21 && table < 25))) starts.Add("TTG");
+            foreach (string c in starts) Start[Index(c)] = true;
+            StartCodons = starts;
+        }
+
+        private static int Index(string codon)
+        {
+            int ndx = 0;
+            foreach (char ch in codon) ndx = (ndx << 2) | Array.IndexOf(Letters, ch == 'U' ? 'T' : ch);
+            return ndx;
+        }
+
+        /// <summary>True for the tables Prodigal's <c>-g</c> accepts.</summary>
+        public static bool IsSupported(int table) => table is >= 1 and <= 25 && table is not (7 or 8 or (>= 17 and <= 20));
+
+        public static CodonRules For(int table)
+        {
+            if (!IsSupported(table))
+                throw new ArgumentException($"Prodigal translation table must be an NCBI table 1-25 except 7, 8, 17-20 (got {table}).", nameof(table));
+            return Cache.GetOrAdd(table, t => new CodonRules(t));
+        }
+    }
+
     internal sealed class Node
     {
         public int Type, Edge, Ndx, Strand, StopVal, GcBias;
@@ -168,17 +283,22 @@ internal static class ProdigalEngine
         public double Cscore, Uscore, Tscore, Rscore, Sscore, Score;
         public readonly int[] Rbs = new int[2];
         public int Traceb = -1, Tracef = -1, OvMark = -1, Elim;
+        public int MotNdx, MotLen, MotSpacer, MotSpacendx;
+        public double MotScore;
     }
 
     internal sealed class Training
     {
         public double Gc, StWt = 4.35;
+        public int Table = 11;
         public double[] Bias = new double[3];
         public double[] TypeWt = new double[3];
         public double[] RbsWt = new double[28];
         public double[,] UpsComp = new double[32, 4];
         public double[] GeneDc = new double[4096];
         public bool UsesSd;
+        public double[] MotWt = new double[16 * 4096];   // [length-3][spacer class][motif index]
+        public double NoMot;
     }
 
     internal sealed class Seq
@@ -186,8 +306,12 @@ internal static class ProdigalEngine
         public required byte[] F { get; init; }
         public required byte[] R { get; init; }
         public int Len => F.Length;
-        public static bool Stop(byte[] s, int n) => B(s, n) == 3 && ((B(s, n + 1) == 0 && B(s, n + 2) == 1) || (B(s, n + 1) == 1 && B(s, n + 2) == 0) || (B(s, n + 1) == 0 && B(s, n + 2) == 0));
-        public static bool Start(byte[] s, int n) => (B(s, n) == 0 || B(s, n) == 1 || B(s, n) == 3) && B(s, n + 1) == 3 && B(s, n + 2) == 1;
+        public CodonRules Rules { get; init; } = CodonRules.For(11);
+        /// <summary>Prodigal <c>is_stop</c> for the translation table of this sequence (bases beyond the end read as A, as the zero bits of Prodigal's bitmap).</summary>
+        public bool IsStop(byte[] s, int n) => Rules.Stop[CodonIndex(s, n)];
+        /// <summary>Prodigal <c>is_start</c> (ATG/GTG/TTG subset allowed by the table).</summary>
+        public bool IsStart(byte[] s, int n) => Rules.Start[CodonIndex(s, n)];
+        private static int CodonIndex(byte[] s, int n) => (B(s, n) << 4) | (B(s, n + 1) << 2) | B(s, n + 2);
         public static byte B(byte[] s, int n) => (uint)n < (uint)s.Length ? s[n] : (byte)0;
         public static int StartType(byte[] s, int n)
         {
@@ -199,14 +323,14 @@ internal static class ProdigalEngine
 
     private static bool IsGc(byte[] s, int n) { byte b = Seq.B(s, n); return b == 1 || b == 2; }
 
-    internal static Seq Encode(string dna)
+    internal static Seq Encode(string dna, int table = 11)
     {
         var f = new byte[dna.Length];
         for (int i = 0; i < dna.Length; i++)
             f[i] = char.ToUpperInvariant(dna[i]) switch { 'A' => (byte)0, 'G' => (byte)1, 'T' or 'U' => (byte)3, _ => (byte)2 };
         var r = new byte[f.Length];
         for (int i = 0; i < f.Length; i++) r[f.Length - 1 - i] = (byte)(3 - f[i]);
-        return new Seq { F = f, R = r };
+        return new Seq { F = f, R = r, Rules = CodonRules.For(table) };
     }
 
     private static int MerNdx(int len, byte[] s, int pos)
@@ -235,12 +359,12 @@ internal static class ProdigalEngine
             for (int i = slen - 3; i >= 0; i--)
             {
                 int m = i % 3;
-                if (Seq.Stop(s, i))
+                if (q.IsStop(s, i))
                 {
                     if (sawStart[m])
                     {
                         var n = new Node { Type = STOP, Strand = strand, Ndx = Nd(last[m]), StopVal = strand == 1 ? i : slen - i - 1 };
-                        if (!Seq.Stop(s, last[m])) n.Edge = 1;
+                        if (!q.IsStop(s, last[m])) n.Edge = 1;
                         nodes.Add(n);
                     }
                     minDist[m] = MinGene; last[m] = i; sawStart[m] = false;
@@ -248,7 +372,7 @@ internal static class ProdigalEngine
                 }
                 if (last[m] >= slen) continue;
                 int sv = strand == 1 ? last[m] : slen - last[m] - 1;
-                if (Seq.Start(s, i) && last[m] - i + 3 >= minDist[m])
+                if (q.IsStart(s, i) && last[m] - i + 3 >= minDist[m])
                 {
                     nodes.Add(new Node { Ndx = Nd(i), Type = Seq.StartType(s, i), Strand = strand, StopVal = sv });
                     sawStart[m] = true;
@@ -263,7 +387,7 @@ internal static class ProdigalEngine
             {
                 if (!sawStart[i % 3]) continue;
                 var n = new Node { Type = STOP, Strand = strand, Ndx = Nd(last[i % 3]), StopVal = strand == 1 ? i - 6 : slen - i + 5 };
-                if (!Seq.Stop(s, last[i % 3])) n.Edge = 1;
+                if (!q.IsStop(s, last[i % 3])) n.Edge = 1;
                 nodes.Add(n);
             }
         }
@@ -641,7 +765,8 @@ internal static class ProdigalEngine
     private static void RawCodingScore(Seq q, List<Node> nod, Training t)
     {
         int nn = nod.Count, slen = q.Len;
-        double noStop = (1 - t.Gc) * (1 - t.Gc) * t.Gc / 4.0 + (1 - t.Gc) * (1 - t.Gc) * (1 - t.Gc) / 8.0;
+        // Prodigal: tables other than 11 (where TGA/TAG may be sense codons) use /8 for the TAG-like term.
+        double noStop = (1 - t.Gc) * (1 - t.Gc) * t.Gc / (t.Table != 11 ? 8.0 : 4.0) + (1 - t.Gc) * (1 - t.Gc) * (1 - t.Gc) / 8.0;
         noStop = 1 - noStop;
         var last = new int[3]; var score = new double[3];
         for (int i = 0; i < 3; i++) score[i] = 0.0;
@@ -983,6 +1108,14 @@ internal static class ProdigalEngine
                 }
             if (sum <= nn / 2000.0) sthresh /= 2.0;
         }
+        ConvertUpstreamComposition(t);
+        return (rreal, rbg, treal);
+    }
+
+    /// <summary>Converts the counted upstream base composition (positions -1,-2,-15..-44) to log-odds against the genome GC (Prodigal).</summary>
+    private static void ConvertUpstreamComposition(Training t)
+    {
+        double sum;
         for (int i = 0; i < 32; i++)
         {
             sum = 0.0;
@@ -1003,12 +1136,13 @@ internal static class ProdigalEngine
                 t.UpsComp[i, j] = Math.Clamp(v, -4.0, 4.0);
             }
         }
-        return (rreal, rbg, treal);
     }
 
-    private static bool DetermineSdUsage(Training t)
+    private static bool DetermineSdUsage(Training t) => DetermineSdUsage(t.RbsWt);
+
+    /// <summary>Prodigal's <c>determine_sd_usage</c>: SD is used unless bin 0 is non-negative or no strong 3/4-mer/6-mer-class bin is enriched.</summary>
+    internal static bool DetermineSdUsage(IReadOnlyList<double> w)
     {
-        var w = t.RbsWt;
         bool uses = true;
         if (w[0] >= 0.0) uses = false;
         if (w[16] < 1.0 && w[13] < 1.0 && w[15] < 1.0 && (w[0] >= -0.5 || (w[22] < 2.0 && w[24] < 2.0 && w[27] < 2.0)))
@@ -1016,19 +1150,248 @@ internal static class ProdigalEngine
         return uses;
     }
 
+
+    // ------------------------------------------------------------------ non-SD motif trainer
+    private static int Spacendx(int j, int start, int i)
+    {
+        if (j <= start - 16 - i) return 3;
+        if (j <= start - 14 - i) return 2;
+        return j >= start - 7 - i ? 1 : 0;
+    }
+
+    private static int MotIdx(int lenMinus3, int spacendx, int ndx) => ((lenMinus3 * 4 + spacendx) << 12) | ndx;
+
+    /// <summary>Highest-scoring 3-6 nt motif (spacer 3-15 nt) upstream of a start under the motif weights (<c>find_best_upstream_motif</c>).</summary>
+    private static void FindBestUpstreamMotif(Training t, Seq q, Node n, int stage)
+    {
+        if (n.Type == STOP || n.Edge == 1) return;
+        byte[] w; int start;
+        if (n.Strand == 1) { w = q.F; start = n.Ndx; } else { w = q.R; start = q.Len - 1 - n.Ndx; }
+        int maxSpacer = 0, maxSpacendx = 0, maxLen = 0, maxNdx = 0;
+        double maxSc = -100.0;
+        for (int i = 3; i >= 0; i--)
+        {
+            for (int j = start - 18 - i; j <= start - 6 - i; j++)
+            {
+                if (j < 0) continue;
+                int spacer = start - j - i - 3, sp = Spacendx(j, start, i);
+                int index = MerNdx(i + 3, w, j);
+                double score = t.MotWt[MotIdx(i, sp, index)];
+                if (score > maxSc) { maxSc = score; maxSpacendx = sp; maxSpacer = spacer; maxNdx = index; maxLen = i + 3; }
+            }
+        }
+        if (stage == 2 && (maxSc == -4.0 || maxSc < t.NoMot + 0.69))
+        {
+            n.MotNdx = 0; n.MotLen = 0; n.MotSpacendx = 0; n.MotSpacer = 0; n.MotScore = t.NoMot;
+        }
+        else
+        {
+            n.MotNdx = maxNdx; n.MotLen = maxLen; n.MotSpacendx = maxSpacendx; n.MotSpacer = maxSpacer; n.MotScore = maxSc;
+        }
+    }
+
+    /// <summary>Adds the motif(s) of a putative real start to the counts: stage 0 all motifs in the window, stage 1 the best motif and its sub-motifs, stage 2 the best motif only (<c>update_motif_counts</c>).</summary>
+    private static void UpdateMotifCounts(double[] cnt, ref double zero, Seq q, Node n, int stage)
+    {
+        if (n.Type == STOP || n.Edge == 1) return;
+        if (n.MotLen == 0) { zero += 1.0; return; }
+        byte[] w; int start;
+        if (n.Strand == 1) { w = q.F; start = n.Ndx; } else { w = q.R; start = q.Len - 1 - n.Ndx; }
+        if (stage == 0)
+        {
+            for (int i = 3; i >= 0; i--)
+                for (int j = start - 18 - i; j <= start - 6 - i; j++)
+                {
+                    if (j < 0) continue;
+                    int ndx = MerNdx(i + 3, w, j);
+                    for (int k = 0; k < 4; k++) cnt[MotIdx(i, k, ndx)] += 1.0;
+                }
+        }
+        else if (stage == 1)
+        {
+            cnt[MotIdx(n.MotLen - 3, n.MotSpacendx, n.MotNdx)] += 1.0;
+            for (int i = 0; i < n.MotLen - 3; i++)
+                for (int j = start - n.MotSpacer - n.MotLen; j <= start - n.MotSpacer - (i + 3); j++)
+                {
+                    if (j < 0) continue;
+                    cnt[MotIdx(i, Spacendx(j, start, i), MerNdx(i + 3, w, j))] += 1.0;
+                }
+        }
+        else if (stage == 2) cnt[MotIdx(n.MotLen - 3, n.MotSpacendx, n.MotNdx)] += 1.0;
+    }
+
+    /// <summary>
+    /// Coverage test (<c>build_coverage_map</c>): a motif is good (1) when it holds a 3-mer present in at least 20 % of the
+    /// training genes, 2 for a 5/6-mer good only through one interior mismatch, else 0; 4-mers need two good 3-mers,
+    /// 5-mers three, 6-mers two good 5-mers.
+    /// </summary>
+    private static void BuildCoverageMap(double[] real, int[] good, double ng)
+    {
+        const double thresh = 0.2;
+        Array.Clear(good);
+        for (int i = 0; i < 4; i++)
+            for (int j = 0; j < 64; j++)
+                if (real[MotIdx(0, i, j)] / ng >= thresh) for (int k = 0; k < 4; k++) good[MotIdx(0, k, j)] = 1;
+        for (int i = 0; i < 4; i++)
+            for (int j = 0; j < 256; j++)
+            {
+                if (good[MotIdx(0, i, (j & 252) >> 2)] == 0 || good[MotIdx(0, i, j & 63)] == 0) continue;
+                good[MotIdx(1, i, j)] = 1;
+            }
+        for (int i = 0; i < 4; i++)
+            for (int j = 0; j < 1024; j++)
+            {
+                if (good[MotIdx(0, i, (j & 1008) >> 4)] == 0 || good[MotIdx(0, i, (j & 252) >> 2)] == 0 || good[MotIdx(0, i, j & 63)] == 0) continue;
+                good[MotIdx(2, i, j)] = 1;
+                int tmp = j;
+                for (int k = 0; k <= 16; k += 16)
+                {
+                    tmp ^= k;
+                    for (int l = 0; l <= 32; l += 32)
+                    {
+                        tmp ^= l;
+                        if (good[MotIdx(2, i, tmp)] == 0) good[MotIdx(2, i, tmp)] = 2;
+                    }
+                }
+            }
+        for (int i = 0; i < 4; i++)
+            for (int j = 0; j < 4096; j++)
+            {
+                int d0 = good[MotIdx(2, i, (j & 4092) >> 2)], d1 = good[MotIdx(2, i, j & 1023)];
+                if (d0 == 0 || d1 == 0) continue;
+                good[MotIdx(3, i, j)] = (d0 == 1 && d1 == 1) ? 1 : 2;
+            }
+    }
+
+    private static double Clamp4(double v) => Math.Clamp(v, -4.0, 4.0);
+
+    /// <summary>
+    /// Prodigal's iterative non-Shine-Dalgarno start trainer (<c>train_starts_nonsd</c>): 20 iterations in three stages
+    /// (0-3 all motifs, 4-11 best motif + sub-motifs, 12-19 best motif only), each re-choosing every ORF's start by
+    /// coding + motif + start-type score, then re-estimating <c>mot_wt</c> / <c>no_mot</c> / <c>type_wt</c> as clamped
+    /// log-odds of the real starts against all candidate starts. With <paramref name="fixedStarts"/> the "real" starts are
+    /// the given nodes instead of the per-stop argmax (gene-set training).
+    /// </summary>
+    private static double[] TrainStartsNonSd(Seq q, List<Node> nod, Training t, IReadOnlyList<Node>? fixedStarts)
+    {
+        int nn = nod.Count, slen = q.Len;
+        double wt = t.StWt, sthresh = 35.0;
+        Array.Clear(t.UpsComp); Array.Clear(t.TypeWt);
+        var tbg = new double[3];
+        foreach (var n in nod) if (n.Type != STOP) tbg[n.Type] += 1.0;
+        double sum = tbg.Sum();
+        for (int i = 0; i < 3; i++) tbg[i] /= sum;
+        var mbg = new double[16 * 4096]; var mreal = new double[16 * 4096]; var mgood = new int[16 * 4096];
+        var treal = new double[3];
+        var best = new double[3]; var bndx = new int[3];
+        for (int it = 0; it < 20; it++)
+        {
+            int stage = 2;
+            if (it < 4) stage = 0;
+            else if (it < 12) stage = 1;
+            Array.Clear(mbg); double zbg = 0.0;
+            foreach (var n in nod)
+            {
+                if (n.Type == STOP || n.Edge == 1) continue;
+                FindBestUpstreamMotif(t, q, n, stage);
+                UpdateMotifCounts(mbg, ref zbg, q, n, stage);
+            }
+            sum = 0.0; foreach (double v in mbg) sum += v;
+            sum += zbg;
+            for (int j = 0; j < mbg.Length; j++) mbg[j] /= sum;
+            zbg /= sum;
+
+            Array.Clear(mreal); double zreal = 0.0; Array.Clear(treal); double ngenes = 0.0;
+            if (fixedStarts != null)
+            {
+                foreach (var n in fixedStarts)
+                {
+                    if (n.Edge == 1) continue;
+                    ngenes += 1.0; treal[n.Type] += 1.0;
+                    UpdateMotifCounts(mreal, ref zreal, q, n, stage);
+                }
+            }
+            else
+            {
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    int strand = pass == 0 ? 1 : -1;
+                    for (int j = 0; j < 3; j++) { best[j] = 0.0; bndx[j] = -1; }
+                    for (int jj = 0; jj < nn; jj++)
+                    {
+                        int j = pass == 0 ? jj : nn - 1 - jj;
+                        var n = nod[j];
+                        if (n.Type != STOP && n.Edge == 1) continue;
+                        int fr = n.Ndx % 3;
+                        if (n.Type == STOP && n.Strand == strand)
+                        {
+                            if (best[fr] >= sthresh)
+                            {
+                                var b = nod[bndx[fr]];
+                                ngenes += 1.0; treal[b.Type] += 1.0;
+                                UpdateMotifCounts(mreal, ref zreal, q, b, stage);
+                                if (it == 19) CountUpstream(strand == 1 ? q.F : q.R, slen, strand, b.Ndx, t);
+                            }
+                            best[fr] = 0.0; bndx[fr] = -1;
+                        }
+                        else if (n.Strand == strand && n.Cscore + wt * n.MotScore + wt * t.TypeWt[n.Type] >= best[fr])
+                        {
+                            best[fr] = n.Cscore + wt * n.MotScore;
+                            best[fr] += wt * t.TypeWt[n.Type];
+                            bndx[fr] = j;
+                        }
+                    }
+                }
+            }
+
+            if (stage < 2) BuildCoverageMap(mreal, mgood, ngenes);
+            sum = 0.0; foreach (double v in mreal) sum += v;
+            sum += zreal;
+            if (sum == 0.0) { Array.Clear(t.MotWt); t.NoMot = 0.0; }
+            else
+            {
+                for (int j = 0; j < mreal.Length; j++)
+                {
+                    if (mgood[j] == 0) { zreal += mreal[j]; zbg += mreal[j]; mreal[j] = 0.0; mbg[j] = 0.0; }
+                    mreal[j] /= sum;
+                    t.MotWt[j] = mbg[j] != 0 ? Clamp4(Math.Log(mreal[j] / mbg[j])) : -4.0;
+                }
+            }
+            zreal /= sum;
+            t.NoMot = zbg != 0 ? Clamp4(Math.Log(zreal / zbg)) : -4.0;
+            sum = treal.Sum();
+            if (sum == 0.0) Array.Clear(t.TypeWt);
+            else
+                for (int j = 0; j < 3; j++)
+                {
+                    treal[j] /= sum;
+                    t.TypeWt[j] = tbg[j] != 0 ? Clamp4(Math.Log(treal[j] / tbg[j])) : -4.0;
+                }
+            if (sum <= nn / 2000.0) sthresh /= 2.0;
+        }
+        ConvertUpstreamComposition(t);
+        return treal;
+    }
+
     // ------------------------------------------------------------------ node scoring
     private static void ScoreNodes(Seq q, List<Node> nod, Training t)
     {
         int nn = nod.Count, slen = q.Len;
         RawCodingScore(q, nod, t);
-        RbsScore(q, nod, t);
+        if (t.UsesSd) RbsScore(q, nod, t);
+        else
+            foreach (var n in nod)
+            {
+                if (n.Type == STOP || n.Edge == 1) continue;
+                FindBestUpstreamMotif(t, q, n, 2);
+            }
         for (int i = 0; i < nn; i++)
         {
             var n = nod[i];
             if (n.Type == STOP) continue;
             int edgeGene = 0;
             if (n.Edge == 1) edgeGene++;
-            if ((n.Strand == 1 && !Seq.Stop(q.F, n.StopVal)) || (n.Strand == -1 && !Seq.Stop(q.R, slen - 1 - n.StopVal))) edgeGene++;
+            if ((n.Strand == 1 && !q.IsStop(q.F, n.StopVal)) || (n.Strand == -1 && !q.IsStop(q.R, slen - 1 - n.StopVal))) edgeGene++;
 
             if (n.Edge == 1)
             {
@@ -1038,7 +1401,12 @@ internal static class ProdigalEngine
             {
                 n.Tscore = t.TypeWt[n.Type] * t.StWt;
                 double sd = Math.Max(t.RbsWt[n.Rbs[0]], t.RbsWt[n.Rbs[1]]) * t.StWt;
-                n.Rscore = sd;
+                if (t.UsesSd) n.Rscore = sd;
+                else
+                {
+                    n.Rscore = t.StWt * n.MotScore;
+                    if (n.Rscore < sd && t.NoMot > -0.5) n.Rscore = sd;
+                }
                 ScoreUpstream(n.Strand == 1 ? q.F : q.R, slen, n, t);
                 if (n.Ndx <= 2 && n.Strand == 1) n.Uscore += EdgeUps * t.StWt;
                 else if (n.Ndx >= slen - 3 && n.Strand == -1) n.Uscore += EdgeUps * t.StWt;
@@ -1210,10 +1578,10 @@ internal static class ProdigalEngine
         public required double[] RReal, Rbg, TReal;
     }
 
-    private static Trained TrainCore(string genome)
+    private static Trained TrainCore(string genome, int table = 11)
     {
-        var q = Encode(genome);
-        var t = new Training();
+        var q = Encode(genome, table);
+        var t = new Training { Table = table };
         int gcCount = 0;
         for (int i = 0; i < q.Len; i++) if (q.F[i] == 1 || q.F[i] == 2) gcCount++;
         t.Gc = (double)gcCount / q.Len;
@@ -1227,32 +1595,31 @@ internal static class ProdigalEngine
         RbsScore(q, nodes, t);
         var (rreal, rbg, treal) = TrainStartsSd(q, nodes, t);
         t.UsesSd = DetermineSdUsage(t);
+        if (!t.UsesSd) treal = TrainStartsNonSd(q, nodes, t, null);
         return new Trained { Q = q, T = t, Nodes = nodes, RReal = rreal, Rbg = rbg, TReal = treal };
     }
 
-    internal static RbsModel Train(string genome)
+    internal static RbsModel Train(string genome, int table = 11)
     {
-        var tr = TrainCore(genome);
-        if (!tr.T.UsesSd)
-            throw new NotSupportedException("The genome does not use Shine-Dalgarno motifs (Prodigal's non-SD motif trainer is not ported).");
+        var tr = TrainCore(genome, table);
         return ToModel(tr.T, tr.RReal, tr.Rbg, tr.TReal);
     }
 
     private static RbsModel ToModel(Training t, double[] rreal, double[] rbg, double[] treal) =>
-        new(t.Gc, t.Bias, t.TypeWt, t.RbsWt, t.UpsComp, t.GeneDc, t.UsesSd, rreal, rbg, treal);
+        new(t.Gc, t.Bias, t.TypeWt, t.RbsWt, t.UpsComp, t.GeneDc, t.UsesSd, rreal, rbg, treal, t.MotWt, t.NoMot, t.Table);
 
     private static Training FromModel(RbsModel m) => new()
     {
-        Gc = m.GcContent, Bias = m.Bias, TypeWt = m.TypeWt, RbsWt = m.RbsWt, UpsComp = m.UpsComp,
-        GeneDc = m.GeneDc ?? new double[4096], UsesSd = m.UsesShineDalgarno,
+        Table = m.TranslationTable, Gc = m.GcContent, Bias = m.Bias, TypeWt = m.TypeWt, RbsWt = m.RbsWt, UpsComp = m.UpsComp,
+        GeneDc = m.GeneDc ?? new double[4096], UsesSd = m.UsesShineDalgarno, MotWt = m.MotWt, NoMot = m.NoMotifWeight,
     };
 
-    internal static RbsModel TrainFromGenes(string genome, IEnumerable<GenomeAnnotator.GeneAnnotation> genes)
+    internal static RbsModel TrainFromGenes(string genome, IEnumerable<GenomeAnnotator.GeneAnnotation> genes, int table = 11)
     {
-        var q = Encode(genome);
+        var q = Encode(genome, table);
         int slen = q.Len, gcCount = 0;
         for (int i = 0; i < slen; i++) if (q.F[i] == 1 || q.F[i] == 2) gcCount++;
-        var t = new Training { Gc = (double)gcCount / slen };
+        var t = new Training { Gc = (double)gcCount / slen, Table = table };
         var nodes = AddNodes(q, closed: false);
         RbsScore(q, nodes, t);
         var byKey = new Dictionary<(int, int), Node>();
@@ -1304,7 +1671,12 @@ internal static class ProdigalEngine
             }
         }
         t.UsesSd = DetermineSdUsage(t);
-        return new RbsModel(t.Gc, new double[3], t.TypeWt, t.RbsWt, new double[32, 4], null, t.UsesSd, rreal, rbg, treal);
+        if (!t.UsesSd)
+        {   // gene-set training of the non-SD model: the given starts are the "real" starts of every iteration
+            var fixedStarts = starts.Where(n => n.Edge != 1).ToList();
+            treal = TrainStartsNonSd(q, nodes, t, fixedStarts);
+        }
+        return new RbsModel(t.Gc, new double[3], t.TypeWt, t.RbsWt, new double[32, 4], null, t.UsesSd, rreal, rbg, treal, t.MotWt, t.NoMot, table);
     }
 
     /// <summary>Scored genome: every start node with Prodigal scores under a trained model.</summary>
@@ -1316,25 +1688,29 @@ internal static class ProdigalEngine
         public required Dictionary<(int strand, int ndx), Node> StartByKey;
     }
 
-    internal static ScoredGenome ScoreGenome(string genome, RbsModel? model, out RbsModel usedModel)
+    internal static ScoredGenome ScoreGenome(string genome, RbsModel? model, out RbsModel usedModel, int table = 11)
     {
+        CodonRules.For(table);
+        if (model != null && model.TranslationTable != table)
+            throw new ArgumentException($"The model was trained with translation table {model.TranslationTable}, not {table}.", nameof(model));
         Trained? tr = null;
         Training t;
         if (model == null || model.GeneDc == null)
         {
             if (genome.Length < 20000)
                 throw new ArgumentException("Prodigal start selection trains on the input and needs at least 20000 nt (or pass a model trained on a larger genome).", nameof(genome));
-            tr = TrainCore(genome);
-            if (!tr.T.UsesSd) throw new NotSupportedException("The genome does not use Shine-Dalgarno motifs (Prodigal's non-SD motif trainer is not ported).");
+            tr = TrainCore(genome, table);
             t = tr.T;
             if (model != null)
-            {   // keep the caller's RBS/type weights but Prodigal's coding model of this genome
+            {   // keep the caller's RBS/type (and motif) weights but Prodigal's coding model of this genome
                 Array.Copy(model.RbsWt, t.RbsWt, 28); Array.Copy(model.TypeWt, t.TypeWt, 3);
+                Array.Copy(model.MotWt, t.MotWt, t.MotWt.Length);
+                t.NoMot = model.NoMotifWeight; t.UsesSd = model.UsesShineDalgarno;
             }
             usedModel = model ?? ToModel(t, tr.RReal, tr.Rbg, tr.TReal);
         }
         else { t = FromModel(model); usedModel = model; }
-        var q = tr?.Q ?? Encode(genome);
+        var q = tr?.Q ?? Encode(genome, table);
         var nodes = AddNodes(q, closed: false);
         ScoreNodes(q, nodes, t);
         var map = new Dictionary<(int, int), Node>();
@@ -1344,9 +1720,9 @@ internal static class ProdigalEngine
 
     internal readonly record struct DpGene(int Start, int End, char Strand, int StartType, double Cscore, double Sscore, double Rscore, double Tscore, double Uscore, int RbsBin);
 
-    internal static List<DpGene> RunDp(string genome, RbsModel? model)
+    internal static List<DpGene> RunDp(string genome, RbsModel? model, int table = 11)
     {
-        var sg = ScoreGenome(genome, model, out _);
+        var sg = ScoreGenome(genome, model, out _, table);
         RecordOverlappingStarts(sg.Nodes, sg.T, flag: true);
         int ipath = DProg(sg.Nodes, sg.T, flag: true);
         EliminateBadGenes(sg.Nodes, ipath, sg.T);
@@ -1361,6 +1737,41 @@ internal static class ProdigalEngine
             else res.Add(new DpGene(e.Ndx - 2, s.Ndx, '-', s.Type, s.Cscore, s.Sscore, s.Rscore, s.Tscore, s.Uscore, bin));
         }
         return res;
+    }
+
+    /// <summary>Spacer Prodigal inserts between the records of a multi-record training input (<c>read_seq_training</c>).</summary>
+    internal const string RecordSpacer = "TTAATTAATTAA";
+
+    /// <summary>
+    /// The training sequence of a multi-record input: <c>record1 + spacer + record2 + ... + recordN + spacer</c> (Prodigal adds
+    /// the spacer before every further record and, when there are two or more records, once more after the last).
+    /// A single record is returned unchanged.
+    /// </summary>
+    internal static string ConcatenateRecords(IReadOnlyList<string> records) =>
+        records.Count == 1 ? records[0] : string.Concat(records.Select(r => r + RecordSpacer));
+
+    /// <summary>
+    /// Full model for predicting every record of a multi-record input: a model with a coding model is used as is; otherwise
+    /// Prodigal's training is run on the concatenation (a gene-set model contributes its RBS / start-type / motif weights).
+    /// </summary>
+    internal static RbsModel ResolveRecordModel(IReadOnlyList<string> records, RbsModel? model, int table)
+    {
+        CodonRules.For(table);
+        if (model != null && model.TranslationTable != table)
+            throw new ArgumentException($"The model was trained with translation table {model.TranslationTable}, not {table}.", nameof(model));
+        if (model?.GeneDc != null) return model;
+        string joined = ConcatenateRecords(records);
+        if (joined.Length < 20000)
+            throw new ArgumentException("Prodigal start selection trains on the input and needs at least 20000 nt in total (or pass a model trained on a larger genome).", nameof(records));
+        var tr = TrainCore(joined, table);
+        var t = tr.T;
+        if (model != null)
+        {
+            Array.Copy(model.RbsWt, t.RbsWt, 28); Array.Copy(model.TypeWt, t.TypeWt, 3);
+            Array.Copy(model.MotWt, t.MotWt, t.MotWt.Length);
+            t.NoMot = model.NoMotifWeight; t.UsesSd = model.UsesShineDalgarno;
+        }
+        return ToModel(t, tr.RReal, tr.Rbg, tr.TReal);
     }
 
     /// <summary>Returns the Prodigal start score (cscore + sscore) of the start at (strand, ndx), or null if it is not a candidate node.</summary>

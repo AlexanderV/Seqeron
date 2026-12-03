@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using ModelContextProtocol.Server;
 using Seqeron.Mcp.Chromosome.Models;
+using TrfParameters = Seqeron.Genomics.Analysis.TandemRepeatsFinderParameters;
 using SourceCa = Seqeron.Genomics.Chromosome.ChromosomeAnalyzer;
 using SourceGa = Seqeron.Genomics.Chromosome.GenomeAssemblyAnalyzer;
 
@@ -440,14 +441,28 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "find_repetitive_regions", Title = "Assembly — Find repetitive regions", ReadOnly = true)]
-    [Description("Identify repetitive regions with the NCBI WindowMasker k-mer-count model: window score = mean count of the window's k-mers (pooled over all sequences, both strands by default; windows with non-ACGT bases are skipped); score >= minCopies triggers masking, score < extendCopies closes a region.")]
+    [Description("Identify repetitive regions with the NCBI WindowMasker k-mer-count model: window score = mean count of the window's k-mers (pooled over all sequences, both strands by default; windows with non-ACGT bases are skipped); score >= minCopies triggers masking, score < extendCopies closes a region. Optional WindowMasker percentile thresholds (T_threshold/T_extend/T_low/T_high from the pooled count distribution), T_low/T_high unit-score cut-offs, the interval merge pass and discontiguous (spaced) units via a 1/0 pattern.")]
     public static RepetitiveRegionsResult FindRepetitiveRegions(
         [Description("Sequences (id, sequence).")] IReadOnlyList<NamedSequence> sequences,
         [Description("K-mer size (default 15).")] int kmerSize = 15,
         [Description("Minimum k-mer copies (default 3).")] int minCopies = 3,
         [Description("Window size in bases (default 100, >= kmerSize).")] int windowSize = 100,
         [Description("Count k-mers on both strands (WindowMasker default true).")] bool bothStrands = true,
-        [Description("T_extend: window score below which a region closes (1..minCopies; default = minCopies).")] int? extendCopies = null)
+        [Description("T_extend: window score below which a region closes (1..minCopies; default = minCopies).")] int? extendCopies = null,
+        [Description("T_threshold as a percentile (0,100] of the pooled unit-count distribution (WindowMasker -t_thres_pct, default 99.5); replaces minCopies.")] double? thresholdPercentile = null,
+        [Description("T_extend as a percentile (0,100] (WindowMasker -t_extend_pct, default 99); replaces extendCopies.")] double? extendPercentile = null,
+        [Description("T_low count: a unit counted 0 or fewer times than this scores useMinCount (default (T_low+1)/2).")] int? lowCount = null,
+        [Description("T_low as a percentile (0,100] (WindowMasker -t_low_pct, default 90); exclusive with lowCount.")] double? lowPercentile = null,
+        [Description("T_high count: a unit counted more often scores useMaxCount (default T_high).")] int? highCount = null,
+        [Description("T_high as a percentile (0,100] (WindowMasker -t_high_pct, default 99.8); exclusive with highCount.")] double? highPercentile = null,
+        [Description("Score of a unit counted below T_low (WindowMasker -set_t_low; default (T_low+1)/2).")] int? useMinCount = null,
+        [Description("Score of a unit counted above T_high (WindowMasker -set_t_high; default T_high).")] int? useMaxCount = null,
+        [Description("Run the WindowMasker merge pass (CSeqMasker merge_pass; default false).")] bool mergePass = false,
+        [Description("Merge pass merge_cutoff_score (default 50): neighbours are merged when the masked+gap+masked average unit score reaches it.")] int mergeCutoffScore = 50,
+        [Description("Merge pass abs_merge_cutoff_dist (default 8): intervals this close are merged unconditionally.")] int absMergeCutoffDistance = 8,
+        [Description("Merge pass mean_merge_cutoff_dist (default 50): intervals farther apart are never merged by score.")] int meanMergeCutoffDistance = 50,
+        [Description("Merge pass merge_unit_step (default 1, 1..255).")] int mergeUnitStep = 1,
+        [Description("Discontiguous unit mask, e.g. '1101' (1 = base used, 0 = skipped; NCBI CSeqMaskerWindowPattern with inverted bits): unit size = number of 1s, window unit span = mask length; kmerSize is then ignored (default none = contiguous k-mers). With the merge pass and mergeUnitStep > 1 an interval near the sequence end can make the toolkit's pattern window loop forever: this is reported as an error.")] string? pattern = null)
     {
         if (sequences is null)
             throw new ArgumentException("Sequences cannot be null", nameof(sequences));
@@ -458,20 +473,49 @@ public class ChromosomeTools
         if (windowSize <= 0)
             throw new ArgumentException("Window size must be positive", nameof(windowSize));
 
+        bool anyOption = thresholdPercentile is not null || extendPercentile is not null || lowCount is not null
+            || lowPercentile is not null || highCount is not null || highPercentile is not null
+            || useMinCount is not null || useMaxCount is not null || mergePass || pattern is not null;
+        SourceGa.WindowMaskerOptions? options = anyOption
+            ? new SourceGa.WindowMaskerOptions
+            {
+                ThresholdPercentile = thresholdPercentile,
+                ExtendPercentile = extendPercentile,
+                TLow = lowCount,
+                LowPercentile = lowPercentile,
+                THigh = highCount,
+                HighPercentile = highPercentile,
+                UseMinCount = useMinCount,
+                UseMaxCount = useMaxCount,
+                MergePass = mergePass,
+                MergeCutoffScore = mergeCutoffScore,
+                AbsMergeCutoffDistance = absMergeCutoffDistance,
+                MeanMergeCutoffDistance = meanMergeCutoffDistance,
+                MergeUnitStep = mergeUnitStep,
+                Pattern = pattern,
+            }
+            : null;
+
         return new(SourceGa.FindRepetitiveRegions(
-                sequences.Select(s => (s.Id, s.Sequence)), kmerSize, minCopies, windowSize, bothStrands, extendCopies)
+                sequences.Select(s => (s.Id, s.Sequence)), kmerSize, minCopies, windowSize, bothStrands, extendCopies, options)
             .Select(r => new RepetitiveRegion(r.SequenceId, r.Start, r.End, r.Copies))
             .ToList());
     }
 
     [McpServerTool(Name = "find_tandem_repeats", Title = "Assembly — Find tandem repeats", ReadOnly = true)]
-    [Description("Find approximate tandem repeats with Tandem Repeats Finder (Benson 1999; match 2, mismatch 7, indel 7, PM 80, PI 10): TRF consensus pattern, copy number and fraction of matches between adjacent copies per repeat.")]
+    [Description("Find approximate tandem repeats with Tandem Repeats Finder (Benson 1999; trf file Match Mismatch Delta PM PI Minscore MaxPeriod, defaults 2 7 7 80 10 50, MaxPeriod = maxUnitLength): TRF consensus pattern, copy number and fraction of matches between adjacent copies per repeat. minCopies is a Seqeron filter (TRF itself reports >= ~1.9 copies): 0 or 1 shows TRF's own output.")]
     public static TandemRepeatsResult FindTandemRepeats(
         [Description("Sequences (id, sequence).")] IReadOnlyList<NamedSequence> sequences,
         [Description("Minimum unit length (default 2).")] int minUnitLength = 2,
-        [Description("Maximum unit length (default 50).")] int maxUnitLength = 50,
-        [Description("Minimum copy number (default 3).")] int minCopies = 3,
-        [Description("TRF minimum alignment score (default 50).")] int minScore = 50)
+        [Description("TRF MaxPeriod: maximum unit length (default 50; TRF's own default is 500; <= 2000).")] int maxUnitLength = 50,
+        [Description("Minimum copy number, a Seqeron filter on top of TRF (default 3; 0 or 1 = no extra filter, TRF's own output).")] int minCopies = 3,
+        [Description("TRF Minscore: minimum alignment score (default 50).")] int minScore = 50,
+        [Description("TRF Match: match weight (default 2).")] int match = 2,
+        [Description("TRF Mismatch: mismatch penalty, given positive (default 7).")] int mismatch = 7,
+        [Description("TRF Delta: indel penalty, given positive (default 7).")] int indel = 7,
+        [Description("TRF PM: matching probability in percent, 80 or 75 (default 80).")] int matchProbability = 80,
+        [Description("TRF PI: indel probability in percent, 1..100 (default 10).")] int indelProbability = 10,
+        [Description("Report overlapping / redundant repeats too (TRF -r; default false = redundancy eliminated).")] bool keepRedundant = false)
     {
         if (sequences is null)
             throw new ArgumentException("Sequences cannot be null", nameof(sequences));
@@ -479,29 +523,51 @@ public class ChromosomeTools
             throw new ArgumentException("Minimum unit length must be positive", nameof(minUnitLength));
         if (maxUnitLength < minUnitLength)
             throw new ArgumentException("Maximum unit length must be >= minimum unit length", nameof(maxUnitLength));
-        if (minCopies <= 0)
-            throw new ArgumentException("Minimum copies must be positive", nameof(minCopies));
+        if (minCopies < 0)
+            throw new ArgumentException("Minimum copies cannot be negative", nameof(minCopies));
         if (minScore <= 0)
             throw new ArgumentException("Minimum score must be positive", nameof(minScore));
+        if (match <= 0)
+            throw new ArgumentException("Match weight must be positive", nameof(match));
+        if (mismatch <= 0)
+            throw new ArgumentException("Mismatch penalty must be positive", nameof(mismatch));
+        if (indel <= 0)
+            throw new ArgumentException("Indel penalty must be positive", nameof(indel));
+        if (matchProbability is not (80 or 75))
+            throw new ArgumentException("Matching probability must be 80 or 75", nameof(matchProbability));
+        if (indelProbability is < 1 or > 100)
+            throw new ArgumentException("Indel probability must be 1..100", nameof(indelProbability));
 
+        var trf = new TrfParameters
+        {
+            MatchWeight = match,
+            MismatchPenalty = mismatch,
+            IndelPenalty = indel,
+            MatchProbability = matchProbability,
+            IndelProbability = indelProbability,
+            MinScore = minScore,
+            MaxPeriod = maxUnitLength,
+            EliminateRedundancy = !keepRedundant,
+        };
         return new(SourceGa.FindTandemRepeats(
-                sequences.Select(s => (s.Id, s.Sequence)), minUnitLength, maxUnitLength, minCopies, minScore)
+                sequences.Select(s => (s.Id, s.Sequence)), minUnitLength, maxUnitLength, minCopies, minScore, trf)
             .Select(r => new TandemRepeat(r.SequenceId, r.Start, r.End, r.Unit, r.Copies, r.Purity))
             .ToList());
     }
 
     [McpServerTool(Name = "repeat_content", Title = "Assembly — Repeat content from annotations", ReadOnly = true)]
-    [Description("Compute RepeatMasker-style repeat content from annotations: bases covered (each base counted once, overlaps not double counted), percentage of the genome and per-class lengths.")]
+    [Description("Compute RepeatMasker-style repeat content from annotations: bases covered (each base counted once, overlaps not double counted; an overlap is credited to the annotation first in RepeatMasker order: start ascending, end descending, input order), percentage of the genome and per-class lengths.")]
     public static RepeatContentResult RepeatContent(
         [Description("Repeat annotations.")] IReadOnlyList<SourceGa.RepeatAnnotation> repeats,
-        [Description("Genome length in bp.")] long genomeLength)
+        [Description("Genome length in bp.")] long genomeLength,
+        [Description("Count a class with a trailing '?' under the class without it (RepeatMasker ProcessRepeats; default false).")] bool groupUncertainClasses = false)
     {
         if (repeats is null)
             throw new ArgumentException("Repeats cannot be null", nameof(repeats));
         if (genomeLength <= 0)
             throw new ArgumentException("Genome length must be positive", nameof(genomeLength));
 
-        var (total, percent, classLens) = SourceGa.CalculateRepeatContent(repeats, genomeLength);
+        var (total, percent, classLens) = SourceGa.CalculateRepeatContent(repeats, genomeLength, groupUncertainClasses);
         return new RepeatContentResult(total, percent, classLens.ToDictionary(kv => kv.Key, kv => kv.Value));
     }
 

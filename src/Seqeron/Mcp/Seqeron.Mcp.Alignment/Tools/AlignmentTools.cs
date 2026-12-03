@@ -573,6 +573,37 @@ public class AlignmentTools
         return new ScaffoldsResult(arr);
     }
 
+    [McpServerTool(Name = "estimate_gap_size", Title = "Assembly — Estimate Scaffold Gap Size (GapEst ML)", ReadOnly = true)]
+    [Description("Maximum-likelihood gap size between two contigs from the mate pairs that span it (GapEst, Sahlin, Street, Lundeberg & Arvestad 2012): corrects the naive estimate mean insert - mean(o) for the truncation of the observed distances by the contig ends. Each observation o = distance from the outer end of read 1 to the end of contig 1 facing the gap + the same for read 2 (reads included). Root of mean insert - mean(o) = d + sigma^2 G'(d)/G(d) found by bisection in GapEst's bracket; negative = overlap. When a contig is not longer than 2 sigma (as BESST) the naive gap is returned (usedMaximumLikelihood false). The estimate depends on the observations only through their mean.")]
+    public static GapEstimateResult EstimateGapSize(
+        [Description("Library mean outer insert size (> 0).")] double insertMean,
+        [Description("Library insert size standard deviation (> 0).")] double insertStdDev,
+        [Description("Read length (>= 1).")] int readLength,
+        [Description("Length of the first contig (>= readLength).")] int contig1Length,
+        [Description("Length of the second contig (>= readLength).")] int contig2Length,
+        [Description("Observed distances o = o1 + o2 of the spanning pairs (at least one).")] double[] observedDistances)
+    {
+        if (observedDistances is null)
+            throw new ArgumentException("Observed distances cannot be null", nameof(observedDistances));
+
+        var e = global::Seqeron.Genomics.Alignment.SequenceAssembler.EstimateGapSize(
+            insertMean, insertStdDev, readLength, contig1Length, contig2Length, observedDistances);
+        return new GapEstimateResult(e.Gap, e.NaiveGap, e.Observations, e.UsedMaximumLikelihood);
+    }
+
+    [McpServerTool(Name = "bundle_mate_edges", Title = "Assembly — Bundle Mate-Edges (Huson et al. 2002)", ReadOnly = true)]
+    [Description("Edge bundling of Huson, Reinert & Myers 2002 (section 2.2) for the mate-edges between the same two contig ends: repeatedly take a median-length edge e (lower median for an even count), bundle every remaining edge within 3 sigma(e) of l(e) with it; bundle length = sum(l/sigma^2)/sum(1/sigma^2), sigma = 1/sqrt(sum(1/sigma^2)), weight = sum of weights. Use mateEdgeLength-style per-pair lengths l(e) = m - (l(B) - p1(f)) - p1(g) as input; a bundle's length rounded and its weight are the gapSize and weight of a scaffold_contigs link.")]
+    public static MateEdgeBundlesResult BundleMateEdges(
+        [Description("Mate-edges {length, stdDev (> 0), weight? (>= 1, default 1)}.")] MateEdgeDto[] edges)
+    {
+        if (edges is null)
+            throw new ArgumentException("Edges cannot be null", nameof(edges));
+
+        var bundles = global::Seqeron.Genomics.Alignment.SequenceAssembler.BundleMateEdges(
+            edges.Select(e => new global::Seqeron.Genomics.Alignment.SequenceAssembler.MateEdge(e.Length, e.StdDev, e.Weight)).ToList());
+        return new MateEdgeBundlesResult(bundles.Select(b => new MateEdgeDto(b.Length, b.StdDev, b.Weight)).ToArray());
+    }
+
     [McpServerTool(Name = "calculate_coverage", Title = "Assembly — Per-Base Coverage Depth", ReadOnly = true)]
     [Description("Aligns each read end-to-end without gaps at its minimum-Hamming position on the reference (placed when ≥ minOverlap bases match; one placement per read) and returns per-base coverage depth (samtools depth semantics) as an integer array of length reference.Length. Both strands are searched by default (Bowtie 2/BWA); includeReverseComplement=false restricts to the forward strand. Optional: skip reads whose best score is reached at more than one locus; minMapq = samtools depth -Q on the Bowtie 2 BowtieMapq2 mapping quality (best/second-best ungapped end-to-end scores, --mp 6,2 with base qualities when given, constant Q40 otherwise); qualities + minBaseQuality = samtools depth -q (bases with Phred quality < q are not counted).")]
     public static CoverageResult CalculateCoverage(
@@ -682,19 +713,27 @@ public class AlignmentTools
     }
 
     [McpServerTool(Name = "error_correct_reads", Title = "Reads — k-mer Spectrum Error Correction (Musket)", ReadOnly = true)]
-    [Description("Corrects substitution errors with the Musket k-mer spectrum corrector (Liu et al. 2013). k-mers with multiplicity >= minKmerFrequency are trusted; bases covered by a trusted k-mer are never changed by the two-sided stage. Default: Musket stage 1 (two-sided conservative correction: one substitution per iteration at the first untrusted position with exactly one alternative base making both its leftmost and rightmost covering k-mers trusted; ambiguous positions unchanged), iterated to convergence over a canonical (both-strand) spectrum as Musket counts it; countReverseComplement=false restores the forward-strand-only spectrum. musket=true runs the full Musket 1.1 corrector (canonical both-strand k-mers, -maxiter 2, -maxerr 4: adds aggressive one-sided correction and voting); countReverseComplement / maxIterations / maxErrorsPerKmer override the chosen preset. Non-ACGT symbols (N, IUPAC codes, U) are read as A by the spectrum (Musket 2-bit encoding); a base no correction replaces keeps its upper-cased input symbol. Reads are upper-cased; count and lengths are preserved.")]
+    [Description("Corrects substitution errors with the Musket k-mer spectrum corrector (Liu et al. 2013). k-mers with multiplicity >= minKmerFrequency are trusted; bases covered by a trusted k-mer are never changed by the two-sided stage. Cut-off: omit minKmerFrequency to estimate it from the k-mer histogram valley as Musket's default (estimate >= 3). Default correction: Musket stage 1 (two-sided conservative correction: one substitution per iteration at the first untrusted position with exactly one alternative base making both its leftmost and rightmost covering k-mers trusted; ambiguous positions unchanged), iterated to convergence over a canonical (both-strand) spectrum as Musket counts it; countReverseComplement=false restores the forward-strand-only spectrum. musket=true runs the full Musket 1.1 corrector (canonical both-strand k-mers, -maxiter 2, -maxerr 4: adds aggressive one-sided correction and voting); countReverseComplement / maxIterations / maxErrorsPerKmer override the chosen preset. Non-ACGT symbols (N, IUPAC codes, U) are read as A by the spectrum (Musket 2-bit encoding); a base no correction replaces keeps its upper-cased input symbol. musketExact=true reproduces musket-1.1 code verbatim (singleton k-mers dropped, 255-base read limit, Musket's two code defects). Reads are upper-cased (as Musket's reader); count and lengths are preserved.")]
     public static CorrectedReadsResult ErrorCorrectReads(
         [Description("Input reads.")] string[] reads,
         [Description("K-mer size used to build the frequency table (>= 1). Default 21 (Musket -k default).")] int kmerSize = 21,
-        [Description("Trusted cut-off (>= 1): k-mers with multiplicity >= this value are trusted (Musket -minmulti). Default 3 = the smallest value Musket's own valley estimator can return.")] int minKmerFrequency = 3,
+        [Description("Optional trusted cut-off (>= 1; 0 with musketExact): k-mers with multiplicity >= this value are trusted (Musket -minmulti). Omit to estimate it from the k-mer histogram valley as Musket does by default (-minmulti -1; always >= 3).")] int? minKmerFrequency = null,
         [Description("Run the full Musket 1.1 corrector (both strands, -maxiter 2, -maxerr 4) instead of the two-sided stage only (default).")] bool musket = false,
         [Description("Optional: count each k-mer together with its reverse complement (canonical k-mers, as Musket).")] bool? countReverseComplement = null,
         [Description("Optional: Musket -maxiter, correcting iterations per stage (>= 1).")] int? maxIterations = null,
-        [Description("Optional: Musket -maxerr, maximum corrections per k-mer window in the aggressive stage (0 = two-sided stage only).")] int? maxErrorsPerKmer = null)
+        [Description("Optional: Musket -maxerr, maximum corrections per k-mer window in the aggressive stage (0 = two-sided stage only).")] int? maxErrorsPerKmer = null,
+        [Description("Optional: reproduce the musket-1.1 program exactly (implies the full Musket corrector): singleton k-mers dropped (cut-off effectively >= 2, cut-off 0 trusts everything), reads over 255 bases neither counted nor corrected, and its two code defects (stage-1 left k-mer for reads shorter than 2k-1, stage-2 predecessor skipping a base) instead of the corrected rules.")] bool musketExact = false)
     {
-        var preset = musket
-            ? global::Seqeron.Genomics.Alignment.SequenceAssembler.ErrorCorrectionOptions.Musket
-            : global::Seqeron.Genomics.Alignment.SequenceAssembler.ErrorCorrectionOptions.TwoSided;
+        var preset = global::Seqeron.Genomics.Alignment.SequenceAssembler.ErrorCorrectionOptions.TwoSided;
+        if (musketExact)
+        {
+            preset = global::Seqeron.Genomics.Alignment.SequenceAssembler.ErrorCorrectionOptions.MusketExact;
+        }
+        else if (musket)
+        {
+            preset = global::Seqeron.Genomics.Alignment.SequenceAssembler.ErrorCorrectionOptions.Musket;
+        }
+
         var options = preset with
         {
             CountReverseComplement = countReverseComplement ?? preset.CountReverseComplement,

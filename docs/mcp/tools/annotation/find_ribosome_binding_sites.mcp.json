@@ -6,17 +6,57 @@
   "stability": "stable",
   "methodId": "GenomeAnnotator.FindRibosomeBindingSites",
   "docRef": "Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L229",
-  "description": "Locate Shine-Dalgarno (ribosome binding site) motifs upstream of forward-strand ORFs.",
+  "description": "Locate Shine-Dalgarno (ribosome binding site) motifs upstream of ORFs: forward-strand ORFs (default) or both strands (strand=both).",
   "inputSchema": {
     "type": "object",
     "properties": {
-      "dnaSequence": { "type": "string", "description": "DNA sequence to scan", "minLength": 1 },
-      "upstreamWindow": { "type": "integer", "description": "Upstream window size (nt) to search before each ORF start", "default": 20 },
-      "minDistance": { "type": "integer", "description": "Minimum aligned distance from motif to start codon (nt)", "default": 4 },
-      "maxDistance": { "type": "integer", "description": "Maximum aligned distance from motif to start codon (nt)", "default": 15 },
-      "scoreMode": { "type": "string", "enum": ["MotifLength", "LogOdds"], "description": "MotifLength (motif length / 6, default) or LogOdds (Prodigal motif/spacer-bin log-odds trained on the input genome; needs >= 20000 nt)", "default": "MotifLength" }
+      "dnaSequence": {
+        "type": "string",
+        "description": "DNA sequence to scan",
+        "minLength": 1
+      },
+      "upstreamWindow": {
+        "type": "integer",
+        "description": "Upstream window size (nt) to search before each ORF start",
+        "default": 20
+      },
+      "minDistance": {
+        "type": "integer",
+        "description": "Minimum aligned distance from motif to start codon (nt)",
+        "default": 4
+      },
+      "maxDistance": {
+        "type": "integer",
+        "description": "Maximum aligned distance from motif to start codon (nt)",
+        "default": 15
+      },
+      "strand": {
+        "type": "string",
+        "enum": [
+          "forward",
+          "both"
+        ],
+        "description": "forward (default): forward-strand ORFs only; both: also reverse-strand genes, each hit reports its strand",
+        "default": "forward"
+      },
+      "scoreMode": {
+        "type": "string",
+        "enum": [
+          "MotifLength",
+          "LogOdds"
+        ],
+        "description": "MotifLength (motif length / 6, default) or LogOdds (Prodigal motif/spacer-bin log-odds trained on the input genome; needs >= 20000 nt)",
+        "default": "MotifLength"
+      },
+      "translationTable": {
+        "type": "integer",
+        "description": "Prodigal -g translation table (NCBI 1-25 except 7, 8, 17-20; 24 rejected; default 11): stop/start codons of the scanned ORFs and the table of the LogOdds model",
+        "default": 11
+      }
     },
-    "required": ["dnaSequence"]
+    "required": [
+      "dnaSequence"
+    ]
   },
   "outputSchema": {
     "type": "object",
@@ -26,29 +66,83 @@
         "items": {
           "type": "object",
           "properties": {
-            "position": { "type": "integer", "description": "0-based forward-strand index of the motif's 5' base" },
-            "sequence": { "type": "string", "description": "The matched Shine-Dalgarno motif (AGGAGG family)" },
-            "score": { "type": "number", "description": "Motif quality score (higher = stronger/longer consensus)" }
+            "position": {
+              "type": "integer",
+              "description": "0-based forward-strand index of the motif's 5' base"
+            },
+            "sequence": {
+              "type": "string",
+              "description": "The matched Shine-Dalgarno motif (AGGAGG family)"
+            },
+            "score": {
+              "type": "number",
+              "description": "Motif quality score (higher = stronger/longer consensus)"
+            },
+            "strand": {
+              "type": "string",
+              "enum": [
+                "+",
+                "-"
+              ],
+              "description": "Present only with strand=both: gene strand of the hit"
+            }
           },
-          "required": ["position", "sequence", "score"]
+          "required": [
+            "position",
+            "sequence",
+            "score"
+          ]
         }
       }
     },
-    "required": ["sites"]
+    "required": [
+      "sites"
+    ]
   },
   "errors": [
-    { "code": 1001, "message": "Sequence cannot be null or empty" }
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "scoreMode must be MotifLength or LogOdds"
+    },
+    {
+      "code": 1001,
+      "message": "strand must be 'forward' or 'both'"
+    }
   ],
   "examples": [
     {
       "name": "Canonical AGGAGG at 8 nt spacing",
-      "input": { "dnaSequence": "CCCCCCCCCCAGGAGGCCCCCCCCATG...TAA", "upstreamWindow": 20, "minDistance": 4, "maxDistance": 15 },
-      "output": { "sites": [ { "position": 10, "sequence": "AGGAGG", "score": 1.0 } ] }
+      "input": {
+        "dnaSequence": "CCCCCCCCCCAGGAGGCCCCCCCCATG...TAA",
+        "upstreamWindow": 20,
+        "minDistance": 4,
+        "maxDistance": 15
+      },
+      "output": {
+        "sites": [
+          {
+            "position": 10,
+            "sequence": "AGGAGG",
+            "score": 1.0
+          }
+        ]
+      }
     },
     {
       "name": "Too close (aligned spacing 2) filters the full consensus",
-      "input": { "dnaSequence": "CCCCCCCCCCAGGAGGCCATG...TAA", "upstreamWindow": 20, "minDistance": 4, "maxDistance": 15 },
-      "output": { "sites": [] }
+      "input": {
+        "dnaSequence": "CCCCCCCCCCAGGAGGCCATG...TAA",
+        "upstreamWindow": 20,
+        "minDistance": 4,
+        "maxDistance": 15
+      },
+      "output": {
+        "sites": []
+      }
     }
   ]
 }

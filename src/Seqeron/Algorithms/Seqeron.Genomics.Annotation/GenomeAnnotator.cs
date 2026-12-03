@@ -55,6 +55,13 @@ public static partial class GenomeAnnotator
         IReadOnlyDictionary<string, IReadOnlyList<string>>? AttributeValues = null);
 
     /// <summary>
+    /// A gene predicted in one record of a multi-record input (<see cref="PredictGenes(IEnumerable{string}, int, string, StartSelection, RbsModel?, int)"/>).
+    /// </summary>
+    /// <param name="RecordIndex">0-based index of the record in the input order.</param>
+    /// <param name="Gene">The gene; <c>Start</c>/<c>End</c> are coordinates within that record, and <c>GeneId</c> numbers the genes of the record from 1.</param>
+    public readonly record struct RecordGeneAnnotation(int RecordIndex, GeneAnnotation Gene);
+
+    /// <summary>
     /// Represents a genomic feature parsed from one GFF3 feature line. <see cref="Start"/> and
     /// <see cref="End"/> stay in GFF3 space (1-based, inclusive).
     /// </summary>
@@ -125,8 +132,26 @@ public static partial class GenomeAnnotator
         string dnaSequence,
         int minLength = 100,
         bool searchBothStrands = true,
-        bool requireStartCodon = true)
+        bool requireStartCodon = true) =>
+        FindOrfs(dnaSequence, minLength, searchBothStrands, requireStartCodon, 11);
+
+    /// <summary>
+    /// <see cref="FindOrfs(string, int, bool, bool)"/> under a Prodigal translation table (NCBI 1-25 except 7, 8, 17-20): stop
+    /// codons and the translation come from <see cref="GeneticCode"/> of that table, the start set is Prodigal's
+    /// ATG/GTG/TTG subset for the table (<c>is_start</c>). Table 11 is the default behaviour.
+    /// </summary>
+    internal static IEnumerable<OpenReadingFrame> FindOrfs(
+        string dnaSequence,
+        int minLength,
+        bool searchBothStrands,
+        bool requireStartCodon,
+        int translationTable)
     {
+        var rules = ProdigalEngine.CodonRules.For(translationTable);
+        if (rules.StopsDifferFromNcbi)
+            throw new ArgumentException($"Prodigal translation table {translationTable} stops at TGA although NCBI table {translationTable} reads it as Trp, so the GeneticCode-based ORF scan cannot reproduce it; use training or {nameof(StartSelection.ProdigalDynamicProgramming)}.", nameof(translationTable));
+        var code = translationTable == 11 ? null : rules.Code;
+        var starts = translationTable == 11 ? StartCodons : rules.StartCodons;
         if (string.IsNullOrEmpty(dnaSequence))
             return Enumerable.Empty<OpenReadingFrame>();
 
@@ -135,9 +160,9 @@ public static partial class GenomeAnnotator
         int minSize = (int)Math.Min((long)minAa * 3, int.MaxValue);
 
         var features = requireStartCodon
-            ? Translator.FindStartToStopOrfs(dnaSequence, StartCodons, reportNestedStarts: true,
+            ? Translator.FindStartToStopOrfs(dnaSequence, starts, reportNestedStarts: true, geneticCode: code,
                 minSize: minSize, maxSize: int.MaxValue, searchBothStrands: searchBothStrands)
-            : Translator.FindOrfs(dnaSequence, OrfFindMode.TranslationStopToStop,
+            : Translator.FindOrfs(dnaSequence, OrfFindMode.TranslationStopToStop, code,
                 minSize: minSize, maxSize: int.MaxValue, searchBothStrands: searchBothStrands);
 
         string revComp = searchBothStrands ? DnaSequence.GetReverseComplementString(dnaSequence) : string.Empty;
@@ -228,19 +253,24 @@ public static partial class GenomeAnnotator
     /// itself when <paramref name="model"/> is <see langword="null"/> (needs ≥ 20 000 nt).
     /// </param>
     /// <param name="model">Trained RBS model for <see cref="RbsScoreMode.LogOdds"/>.</param>
+    /// <param name="translationTable">
+    /// Prodigal translation table (NCBI 1-25 except 7, 8, 17-20; default 11): stop codons and start set of the ORFs whose
+    /// starts are scanned and the table of the self-trained model. A supplied <paramref name="model"/> must use the same table.
+    /// </param>
     public static IEnumerable<(int position, string sequence, double score)> FindRibosomeBindingSites(
         string dnaSequence,
         int upstreamWindow = 20,
         int minDistance = 4,
         int maxDistance = 15,
         RbsScoreMode scoreMode = RbsScoreMode.MotifLength,
-        RbsModel? model = null)
+        RbsModel? model = null,
+        int translationTable = 11)
     {
         if (string.IsNullOrEmpty(dnaSequence))
             yield break;
 
-        var weights = ResolveRbsWeights(dnaSequence, scoreMode, model);
-        var orfs = FindOrfs(dnaSequence, minLength: 30)
+        var weights = ResolveRbsWeights(dnaSequence, scoreMode, model, translationTable);
+        var orfs = FindOrfs(dnaSequence, 30, true, true, translationTable)
             .Where(o => !o.IsReverseComplement)
             .ToList();
 
@@ -273,14 +303,15 @@ public static partial class GenomeAnnotator
         int minDistance = 4,
         int maxDistance = 15,
         RbsScoreMode scoreMode = RbsScoreMode.MotifLength,
-        RbsModel? model = null)
+        RbsModel? model = null,
+        int translationTable = 11)
     {
         if (string.IsNullOrEmpty(dnaSequence))
             yield break;
 
-        var weights = ResolveRbsWeights(dnaSequence, scoreMode, model);
+        var weights = ResolveRbsWeights(dnaSequence, scoreMode, model, translationTable);
 
-        var allOrfs = FindOrfs(dnaSequence, minLength: 30).ToList();
+        var allOrfs = FindOrfs(dnaSequence, 30, true, true, translationTable).ToList();
 
         // Forward strand: scan the genomic sequence as-is.
         var forwardOrfs = allOrfs.Where(o => !o.IsReverseComplement).ToList();
@@ -315,10 +346,12 @@ public static partial class GenomeAnnotator
     }
 
 
-    private static IReadOnlyList<double>? ResolveRbsWeights(string dnaSequence, RbsScoreMode mode, RbsModel? model)
+    private static IReadOnlyList<double>? ResolveRbsWeights(string dnaSequence, RbsScoreMode mode, RbsModel? model, int translationTable)
     {
         if (mode == RbsScoreMode.MotifLength) return null;
-        return (model ?? TrainRbsModel(dnaSequence)).BinWeights;
+        if (model != null && model.TranslationTable != translationTable)
+            throw new ArgumentException($"The model was trained with translation table {model.TranslationTable}, not {translationTable}.", nameof(model));
+        return (model ?? TrainRbsModel(dnaSequence, translationTable)).BinWeights;
     }
 
     /// <summary>
@@ -370,7 +403,7 @@ public static partial class GenomeAnnotator
 
             if (searchEnd <= searchStart) continue;
 
-            string upstream = sequence.Substring(searchStart, searchEnd - searchStart).ToUpperInvariant();
+            string upstream = SequenceCase.ToUpperAscii(sequence.Substring(searchStart, searchEnd - searchStart));
             var hitsForStart = new List<(int position, string motif, int distance)>();
 
             foreach (string motif in ShineDalgarnoMotifs)
@@ -425,17 +458,23 @@ public static partial class GenomeAnnotator
     /// (<see cref="TrainRbsModel(string)"/>); a model trained from a gene set supplies only the RBS/start-type weights.
     /// </param>
     /// <param name="model">Optional trained model for the Prodigal modes (default: train on <paramref name="dnaSequence"/>).</param>
+    /// <param name="translationTable">
+    /// Prodigal translation table (<c>-g</c>; NCBI tables 1-25 except 7, 8, 17-20; default 11): stop codons and start set of
+    /// every mode, and the coding-score model of the Prodigal modes. A supplied <paramref name="model"/> must have been trained with the same table.
+    /// </param>
     public static IEnumerable<GeneAnnotation> PredictGenes(
         string dnaSequence,
         int minOrfLength = 100,
         string prefix = "gene",
         StartSelection startSelection = StartSelection.LongestOrf,
-        RbsModel? model = null)
+        RbsModel? model = null,
+        int translationTable = 11)
     {
+        ProdigalEngine.CodonRules.For(translationTable);
         if (startSelection == StartSelection.ProdigalDynamicProgramming)
-            return PredictGenesProdigalDp(dnaSequence, prefix, model);
+            return PredictGenesProdigalDp(dnaSequence, prefix, model, translationTable);
 
-        var orfs = FindOrfs(dnaSequence, minOrfLength, searchBothStrands: true, requireStartCodon: true)
+        var orfs = FindOrfs(dnaSequence, minOrfLength, true, true, translationTable)
             // Stop codon identity: forward stop ends at End; reverse stop sits at forward Start.
             .GroupBy(o => (o.IsReverseComplement, stop: o.IsReverseComplement ? o.Start : o.End))
             .Select(g => startSelection == StartSelection.ProdigalScore ? g.ToList() : new List<OpenReadingFrame> { g.MaxBy(o => o.End - o.Start) })
@@ -443,11 +482,57 @@ public static partial class GenomeAnnotator
 
         if (startSelection == StartSelection.ProdigalScore)
         {
-            var scored = ProdigalEngine.ScoreGenome(dnaSequence, model, out _);
+            var scored = ProdigalEngine.ScoreGenome(dnaSequence, model, out _, translationTable);
             orfs = orfs.Select(g => new List<OpenReadingFrame> { ChooseProdigalStart(g, scored) }).ToList();
         }
 
         return EmitGenes(orfs.Select(g => g[0]).OrderBy(o => o.Start).ThenBy(o => o.IsReverseComplement), prefix);
+    }
+
+    /// <summary>
+    /// Multi-record <see cref="PredictGenes(string, int, string, StartSelection, RbsModel?, int)"/> with Prodigal's input
+    /// handling: the training sequence is the concatenation of all records separated (and, for two or more records,
+    /// terminated) by Prodigal's spacer <c>TTAATTAATTAA</c>, so one model is trained on the whole input; genes are then
+    /// predicted for each record on its own (no gene spans records) and reported with record-local coordinates.
+    /// </summary>
+    /// <param name="records">Non-empty records (chromosome, plasmids, contigs of one genome).</param>
+    /// <param name="minOrfLength">Minimum ORF length in amino acids (ORF-based modes).</param>
+    /// <param name="prefix">Gene id prefix; ids number the genes of each record from 1.</param>
+    /// <param name="startSelection">As in the single-sequence overload; the Prodigal modes train on the concatenation (≥ 20 000 nt in total) unless <paramref name="model"/> is a full trained model.</param>
+    /// <param name="model">Optional trained model (<see cref="TrainRbsModel(IEnumerable{string}, int)"/>).</param>
+    /// <param name="translationTable">Prodigal translation table (default 11).</param>
+    /// <returns>Genes ordered by record, then position.</returns>
+    public static IEnumerable<RecordGeneAnnotation> PredictGenes(
+        IEnumerable<string> records,
+        int minOrfLength = 100,
+        string prefix = "gene",
+        StartSelection startSelection = StartSelection.LongestOrf,
+        RbsModel? model = null,
+        int translationTable = 11)
+    {
+        var list = RequireRecords(records);
+        ProdigalEngine.CodonRules.For(translationTable);
+        if (startSelection != StartSelection.LongestOrf)
+            model = ProdigalEngine.ResolveRecordModel(list, model, translationTable);
+        return PredictRecords(list, minOrfLength, prefix, startSelection, model, translationTable);
+    }
+
+    private static IEnumerable<RecordGeneAnnotation> PredictRecords(IReadOnlyList<string> records, int minOrfLength, string prefix,
+        StartSelection startSelection, RbsModel? model, int translationTable)
+    {
+        for (int i = 0; i < records.Count; i++)
+            foreach (var g in PredictGenes(records[i], minOrfLength, prefix, startSelection, model, translationTable))
+                yield return new RecordGeneAnnotation(i, g);
+    }
+
+    internal static IReadOnlyList<string> RequireRecords(IEnumerable<string> records)
+    {
+        ArgumentNullException.ThrowIfNull(records);
+        var list = records.ToList();
+        if (list.Count == 0) throw new ArgumentException("At least one record is required.", nameof(records));
+        for (int i = 0; i < list.Count; i++)
+            if (string.IsNullOrEmpty(list[i])) throw new ArgumentException($"Record {i} is empty (Prodigal stops reading at an empty record).", nameof(records));
+        return list;
     }
 
     /// <summary>The candidate start with the highest Prodigal start score; longest ORF when none is a Prodigal node.</summary>
@@ -464,9 +549,11 @@ public static partial class GenomeAnnotator
         return best ?? group.MaxBy(o => o.End - o.Start);
     }
 
-    private static IEnumerable<GeneAnnotation> PredictGenesProdigalDp(string dnaSequence, string prefix, RbsModel? model)
+    private static IEnumerable<GeneAnnotation> PredictGenesProdigalDp(string dnaSequence, string prefix, RbsModel? model, int translationTable)
     {
-        var genes = ProdigalEngine.RunDp(dnaSequence, model);
+        var genes = ProdigalEngine.RunDp(dnaSequence, model, translationTable);
+        var rules = ProdigalEngine.CodonRules.For(translationTable);
+        var code = rules.Code;
         int geneCount = 0;
         foreach (var g in genes.OrderBy(g => g.Start).ThenBy(g => g.Strand == '-'))
         {
@@ -474,7 +561,8 @@ public static partial class GenomeAnnotator
             string cds = dnaSequence.Substring(g.Start, g.End - g.Start + 1);
             if (g.Strand == '-') cds = DnaSequence.GetReverseComplementString(cds);
             // An initiating codon is translated as Met (Prodigal / getorf convention, as in FindOrfs).
-            string protein = 'M' + Translator.Translate(cds, GeneticCode.BacterialPlastid, 0, false, false).Sequence[1..];
+            string protein = 'M' + Translator.Translate(cds, code, 0, false, false).Sequence[1..];
+            if (protein[^1] != '*' && rules.IsStopCodon(cds[^3..])) protein = protein[..^1] + '*';
             yield return new GeneAnnotation(
                 GeneId: $"{prefix}_{geneCount:D4}",
                 Start: g.Start,
@@ -1072,7 +1160,7 @@ public static partial class GenomeAnnotator
         // kmer_ratio: sequences shorter than one word yield no hexamer → score 0.
         if (sequence.Length < wordSize) return 0;
 
-        string seq = sequence.ToUpperInvariant();
+        string seq = SequenceCase.ToUpperAscii(sequence);
 
         double sumOfLogRatio = 0.0;
         int scoredHexamers = 0;
@@ -1289,7 +1377,7 @@ public static partial class GenomeAnnotator
         Span<int> counts = stackalloc int[3 * 4];
         for (int i = 0; i < sequence.Length; i++)
         {
-            int b = FickettBases.IndexOf(char.ToUpperInvariant(sequence[i]));
+            int b = FickettBases.IndexOf(SequenceCase.ToUpperAscii(sequence[i]));
             if (b >= 0) counts[(i % 3) * 4 + b]++;
         }
 
@@ -1533,7 +1621,7 @@ public static partial class GenomeAnnotator
         private static string ValidateCpatSequence(string? raw, string paramName)
         {
             if (raw is null) throw new ArgumentException("Sequence set contains a null sequence.", paramName);
-            string seq = raw.ToUpperInvariant();
+            string seq = SequenceCase.ToUpperAscii(raw);
             foreach (char c in seq)
                 if (c is not ('A' or 'C' or 'G' or 'T' or 'N'))
                     throw new ArgumentException($"CPAT sequences may contain only A, C, G, T, N; found '{c}'.", paramName);
@@ -1596,8 +1684,8 @@ public static partial class GenomeAnnotator
             ArgumentNullException.ThrowIfNull(options.StopCodons);
             ArgumentOutOfRangeException.ThrowIfNegative(options.MinOrfLength);
 
-            var starts = new HashSet<string>(options.StartCodons.Select(c => c.ToUpperInvariant()), StringComparer.Ordinal);
-            var stops = new HashSet<string>(options.StopCodons.Select(c => c.ToUpperInvariant()), StringComparer.Ordinal);
+            var starts = new HashSet<string>(options.StartCodons.Select(c => SequenceCase.ToUpperAscii(c)), StringComparer.Ordinal);
+            var stops = new HashSet<string>(options.StopCodons.Select(c => SequenceCase.ToUpperAscii(c)), StringComparer.Ordinal);
 
             var rows = new List<(double Mrna, double Orf, double Fickett, double Hexamer, double Label)>();
             int codingCount = AddFeatureRows(codingTranscripts, 1.0, nameof(codingTranscripts));
@@ -1900,9 +1988,9 @@ public static partial class GenomeAnnotator
         ArgumentOutOfRangeException.ThrowIfNegative(options.MinOrfLength);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.TopOrfCount);
 
-        string seq = transcript.ToUpperInvariant();
-        var starts = new HashSet<string>(options.StartCodons.Select(c => c.ToUpperInvariant()), StringComparer.Ordinal);
-        var stops = new HashSet<string>(options.StopCodons.Select(c => c.ToUpperInvariant()), StringComparer.Ordinal);
+        string seq = SequenceCase.ToUpperAscii(transcript);
+        var starts = new HashSet<string>(options.StartCodons.Select(c => SequenceCase.ToUpperAscii(c)), StringComparer.Ordinal);
+        var stops = new HashSet<string>(options.StopCodons.Select(c => SequenceCase.ToUpperAscii(c)), StringComparer.Ordinal);
 
         var candidates = new List<(char Strand, int Frame, int Start, int End, string Sequence)>();
         for (int frame = 0; frame < 3; frame++)
@@ -2067,7 +2155,7 @@ public static partial class GenomeAnnotator
         if (dnaSequence.Length == 0)
             yield break;
 
-        string sequence = dnaSequence.ToUpperInvariant();
+        string sequence = SequenceCase.ToUpperAscii(dnaSequence);
 
         foreach (var run in Seqeron.Genomics.Analysis.RepeatFinder.FindMicrosatellites(
                      sequence, 1, MaxTandemUnitLength, minCopies))
@@ -2116,7 +2204,7 @@ public static partial class GenomeAnnotator
         if (sequence.Length == 0)
             return SimpleRepeatClass;
 
-        string query = sequence.ToUpperInvariant();
+        string query = SequenceCase.ToUpperAscii(sequence);
 
         // Best library match: the longest known element that occurs within the query on either
         // strand. Matching is one-directional (element ⊆ query): a query that merely is a
@@ -2125,7 +2213,7 @@ public static partial class GenomeAnnotator
         int bestLen = -1;
         foreach (var entry in repeatDb)
         {
-            string element = entry.Key.ToUpperInvariant();
+            string element = SequenceCase.ToUpperAscii(entry.Key);
             if (element.Length == 0 || element.Length <= bestLen) continue;
             if (query.Contains(element, StringComparison.Ordinal) ||
                 query.Contains(DnaSequence.GetReverseComplementString(element), StringComparison.Ordinal))
@@ -2174,14 +2262,14 @@ public static partial class GenomeAnnotator
         if (sequence.Length == 0)
             return SimpleRepeatClass;
 
-        string query = sequence.ToUpperInvariant();
+        string query = SequenceCase.ToUpperAscii(sequence);
 
         string? bestClass = null;
         int bestScore = minScore - 1;
         int bestLen = -1;
         foreach (var entry in repeatDb)
         {
-            string element = entry.Key.ToUpperInvariant();
+            string element = SequenceCase.ToUpperAscii(entry.Key);
             if (element.Length == 0) continue;
             int score = Math.Max(
                 Seqeron.Genomics.Alignment.SequenceAligner.LocalAlignAffine(query, element, scoring).Score,

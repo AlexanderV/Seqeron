@@ -57,8 +57,8 @@ INV-03/INV-04 hold for the two-sided stage (the three-argument overload, `MaxErr
 |------|------|---------|-------------|-------------|
 | reads | `IReadOnlyList<string>` | required | Reads to correct (ASCII case-insensitive) | non-null; no null element |
 | kmerSize | `int` | 21 | k-mer length *k* (Musket `option.cpp`: default `-k` 21) | ≥ 1 |
-| minKmerFrequency | `int` | 3 | Trusted cut-off *t* (Musket `-minmulti`); Musket's default (`-minmulti -1`) estimates it from the histogram valley, `main.cpp` starts the valley scan at index 2 and increments once more, so the estimate is always ≥ 3 and 3 is the smallest value Musket itself can choose | ≥ 1 |
-| options | `ErrorCorrectionOptions` | (3-arg overload: `TwoSided` = canonical spectrum, stage 1 only) | `CountReverseComplement` (Musket: true), `MaxIterations` (`-maxiter`, Musket 2, ≥ 1), `MaxErrorsPerKmer` (`-maxerr`, Musket 4, 0 = stage 1 only, ≥ 0); `ErrorCorrectionOptions.Musket` = Musket 1.1 defaults; `TwoSidedForwardStrand` = explicit forward-strand-only opt-out | non-null |
+| minKmerFrequency | `int?` | `null` = automatic | Trusted cut-off *t* (Musket `-minmulti`). `null` (default, as Musket's `-minmulti -1`, `option.cpp` `threshold = -1`) estimates it from the k-mer multiplicity histogram valley (`EstimateKmerCutoff`, port of `main.cpp findWatershed`; the estimate is always ≥ 3). **Default flipped in R1-WP8 from the constant 3** (3 is only the smallest value the estimator can return) | ≥ 1 (0 allowed with `VerbatimMusket11`) |
+| options | `ErrorCorrectionOptions` | (3-arg overload: `TwoSided` = canonical spectrum, stage 1 only) | `CountReverseComplement` (Musket: true), `MaxIterations` (`-maxiter`, Musket 2, ≥ 1), `MaxErrorsPerKmer` (`-maxerr`, Musket 4, 0 = stage 1 only, ≥ 0); `ErrorCorrectionOptions.Musket` = Musket 1.1 defaults; `TwoSidedForwardStrand` = explicit forward-strand-only opt-out; `VerbatimMusket11` / `MusketExact` = reproduce musket-1.1 exactly (§5.4) | non-null |
 
 ### 3.2 Output / Return Value
 
@@ -68,7 +68,7 @@ INV-03/INV-04 hold for the two-sided stage (the three-argument overload, `MaxErr
 
 ### 3.3 Preconditions and Validation
 
-Null `reads`/`options` → `ArgumentNullException`; null read element → `ArgumentException`; `kmerSize < 1`, `minKmerFrequency < 1` (a cut-off of 0 would trust absent k-mers), `MaxIterations < 1`, `MaxErrorsPerKmer < 0` → `ArgumentOutOfRangeException`. Reads are ASCII upper-cased. A read shorter than *k* contributes no k-mers and is returned unchanged (upper-cased; Musket skips it). The k-mer spectrum (Core `SequenceExtensions.CountKmersSpan`) is built once from the original reads and is not updated during correction. Substitution candidates are A, C, G, T; non-ACGT symbols are never produced. **Non-ACGT symbols (A2-5)** follow Musket's 2-bit encoding (`kmer.cpp` `Kmer::encode`: every entry other than A/C/G/T and a/c/g/t is 0 = A): the spectrum and every k-mer lookup see the read upper-cased with each non-ACGT symbol (N, IUPAC code, U, any other character) replaced by A, so a k-mer containing an N counts as the same k-mer with an A there; a base that no correction stage assigns keeps its (upper-cased) input symbol, so an N at a base whose folded k-mers are all trusted survives, and an N whose folded k-mers are untrusted is replaced by the unique trusted alternative like any substitution error (the original code of such a base is A, so A is not offered as an alternative). Oracle: `tools/review/oracles/B10/wp4_oracle.py` (`musket_fold_correct` over the Musket stage 1-3 transcription); 375 random cases x 7 seeds with N/IUPAC/U/lower-case noise equal the C# output.
+Null `reads`/`options` → `ArgumentNullException`; null read element → `ArgumentException`; `kmerSize < 1`, `minKmerFrequency < 1` (a cut-off of 0 would trust absent k-mers; accepted only with `VerbatimMusket11`, where it reproduces Musket's `-minmulti 0`, and `< 0` always rejected), `MaxIterations < 1`, `MaxErrorsPerKmer < 0` → `ArgumentOutOfRangeException`. Reads are ASCII upper-cased. A read shorter than *k* contributes no k-mers and is returned unchanged (upper-cased; Musket skips it). The k-mer spectrum (Core `SequenceExtensions.CountKmersSpan`) is built once from the original reads and is not updated during correction. Substitution candidates are A, C, G, T; non-ACGT symbols are never produced. **Non-ACGT symbols (A2-5)** follow Musket's 2-bit encoding (`kmer.cpp` `Kmer::encode`: every entry other than A/C/G/T and a/c/g/t is 0 = A): the spectrum and every k-mer lookup see the read upper-cased with each non-ACGT symbol (N, IUPAC code, U, any other character) replaced by A, so a k-mer containing an N counts as the same k-mer with an A there; a base that no correction stage assigns keeps its (upper-cased) input symbol, so an N at a base whose folded k-mers are all trusted survives, and an N whose folded k-mers are untrusted is replaced by the unique trusted alternative like any substitution error (the original code of such a base is A, so A is not offered as an alternative). Oracle: `tools/review/oracles/B10/wp4_oracle.py` (`musket_fold_correct` over the Musket stage 1-3 transcription); 375 random cases x 7 seeds with N/IUPAC/U/lower-case noise equal the C# output.
 
 ## 4. Algorithm
 
@@ -106,7 +106,8 @@ Null `reads`/`options` → `ArgumentNullException`; null read element → `Argum
 - `SequenceAssembler.ErrorCorrectReads(reads, kmerSize, minKmerFrequency)`: two-sided stage to convergence over a canonical spectrum (= `ErrorCorrectionOptions.TwoSided`); `ErrorCorrectionOptions.TwoSidedForwardStrand` is the explicit forward-only opt-out.
 - `SequenceAssembler.ErrorCorrectReads(reads, kmerSize, minKmerFrequency, ErrorCorrectionOptions)`: Musket corrector; `ErrorCorrectionOptions.Musket` = Musket 1.1 defaults.
 - Private: `BuildKmerSpectrum` (Core `CountKmersSpan`), `MusketCorrector` (`TwoSided` = `paraCorrectCoreTwoSides`, `OneSided` = `paraCorrectCore`, `SelectAllMutations`, `Successor`, `Predecessor`, `VoteAndFix`), `StlHeap` (libstdc++ heap order).
-- MCP: `error_correct_reads` (`musket`, `countReverseComplement`, `maxIterations`, `maxErrorsPerKmer`).
+- `SequenceAssembler.EstimateKmerCutoff(reads, kmerSize, canonical)` / `EstimateKmerCutoff(histogram)` / `BuildKmerMultiplicityHistogram(reads, kmerSize, canonical)`: Musket's automatic cut-off (`main.cpp findWatershed`) and the histogram it scans (`thread.cpp excludeunique` + the stage-4 merge: bins for multiplicity ≥ 2, one worker thread = Musket's default, top multiplicity bin dropped as in `j < maxMulti`, 512-bin table).
+- MCP: `error_correct_reads` (`minKmerFrequency` optional = automatic, `musket`, `countReverseComplement`, `maxIterations`, `maxErrorsPerKmer`, `musketExact`).
 
 ### 5.2 Current Behavior
 
@@ -125,24 +126,26 @@ The spectrum is computed once from the original reads and held fixed (as Musket)
 
 **Intentionally simplified:**
 
-- Coverage cut-off: parameterised instead of auto-selected from the histogram valley; **consequence:** the caller must supply a data-appropriate cut-off rather than relying on automatic selection [1][2].
 - k selection: fixed Musket default k = 21 (as Musket without `-k`); **consequence:** caller should pass *k* suited to the genome size and depth [2].
 
 **Not implemented:**
 
 - Quality-weighted (q-mer) counting; **users should rely on:** no current alternative in-repo [2].
 - Read trimming/discarding of uncorrectable reads (Musket `-maxtrim`, default 0 = off); **users should rely on:** `SequenceAssembler.QualityTrimReads` for quality-based trimming [2].
-- Musket multiple-k mode (`-multik`) and automatic cut-off estimation from the histogram valley.
+- Musket multiple-k mode (`-multik`; Musket itself ignores it unless enabled).
 
 ### 5.4 Deviations and Assumptions
 
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
-| 1 | Cut-off and k are parameters, not auto-selected | Assumption | Caller must choose them from data | accepted | ASM-03; defaults documented as non-behavioral for tested contract |
+| 1 | k default 21 (Musket without `-k`); cut-off automatic by default, explicit value accepted | Resolved (R1-WP8 A9-3) | `EstimateKmerCutoff` = `findWatershed` on Musket's histogram; where the scan runs off the histogram (no rise; Musket reads past its `std::vector`, formally undefined) the never-written bins read 0 and the estimate is the histogram length (≥ 3) | resolved | oracle `musket_cutoff_oracle.py`; tests `EstimateKmerCutoff_*`, `ErrorCorrectReads_NullCutoff_*` |
 | 2 | 3-arg overload counts canonical k-mers as Musket (default flipped from forward-only, audit A9-1) | Resolved | forward-only counting miscorrects reads from the opposite strand (test `ErrorCorrectReads_ReverseStrandReads_*`) | resolved | explicit opt-out `ErrorCorrectionOptions.TwoSidedForwardStrand` / `CountReverseComplement = false` |
-| 3 | Reads shorter than 2k − 1: stage 1 probes the true leftmost covering k-mer | Deviation from musket-1.1 code (follows the paper) | musket-1.1 advances its left k-mer from position 0 and probes a spliced k-mer | accepted | oracle `fix_quirks` |
-| 4 | Stage-2 left look-ahead tests the k-mers really preceding the corrected k-mer | Deviation from musket-1.1 code | musket-1.1 `predecessor(seq, ipos - 1, ..)` skips base ipos − 1 | accepted | test `ErrorCorrectReads_AggressiveStage_LookAheadUsesTruePrecedingKmers` |
-| 5 | Cut-off 1 honoured; output fully upper-cased | Deviation | Musket drops singleton k-mers (effective cut-off >= 2) and keeps the input case of uncorrected bases | accepted | non-ACGT -> A is now implemented as in Musket (A2-5, 2026-11-25) |
+| 3 | Reads shorter than 2k − 1: stage 1 probes the true leftmost covering k-mer | Deviation from musket-1.1 code (follows the paper) | musket-1.1 advances its left k-mer from position 0 and probes a spliced k-mer | opt-in exact: `VerbatimMusket11` | oracle `fix_quirks`; test `MusketExact_StageOneLeftKmerIsSplicedForShortReads` |
+| 4 | Stage-2 left look-ahead tests the k-mers really preceding the corrected k-mer | Deviation from musket-1.1 code | musket-1.1 `predecessor(seq, ipos - 1, ..)` skips base ipos − 1 | opt-in exact: `VerbatimMusket11` | tests `ErrorCorrectReads_AggressiveStage_LookAheadUsesTruePrecedingKmers`, `MusketExact_StageTwoPredecessorSkipsABase` |
+| 5 | Cut-off 1 honoured (and 0 rejected) | Deviation | Musket drops singleton k-mers (`main.cpp` stage 3 "Remove unique k-mers": multiplicity 1 → absent), so cut-off 1 acts as 2 and `-minmulti 0` trusts every k-mer; reads over 255 bases (`option.h MAX_SEQ_LENGTH`) are neither counted nor corrected | opt-in exact: `VerbatimMusket11` | tests `MusketExact_SingletonKmersAreDropped_*`, `MusketExact_ReadsOverTwoFiftyFiveBases_*`, `MusketExact_CutoffValidation_*` |
+| 6 | Output fully upper-cased | **Not a deviation** (R1-WP8, source-checked) | the earlier claim that Musket keeps the input case of uncorrected bases is wrong for the program: `kseq.cpp kseq_read` applies `toupper` to every sequence character on input; only `-lowercase` writes corrected bases in lower case (not implemented) | matches Musket | test `MusketExact_LowerCaseInput_IsUpperCased_AsMuskets_Reader` |
+
+**`ErrorCorrectionOptions.MusketExact`** (`Musket` + `VerbatimMusket11`, MCP `musketExact`; default unchanged) reproduces exactly: (1) singleton k-mers absent from the spectrum (effective cut-off ≥ 2; explicit cut-off 0 accepted = trust everything), (2) reads longer than 255 bases not counted and returned upper-cased uncorrected, (3) the stage-1 left-k-mer splice for reads shorter than 2k − 1 and (4) the stage-2 `predecessor(seq, ipos − 1, …)` skip. Counting is exact in Musket too (the Bloom filter only decides which k-mers get a hash-table entry; every occurrence is then counted), so no Bloom false-positive effect exists to reproduce. Oracle: `musket_cutoff_oracle.py` + `musket_oracle.py` (`exact=True`, `fix_quirks=False`).
 
 ## 6. Edge Cases and Limitations
 

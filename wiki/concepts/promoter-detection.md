@@ -8,7 +8,7 @@ sources:
   - docs/Validation/reports/ANNOT-PROM-001.md
   - docs/algorithms/Annotation/Promoter_Detection.md
   - docs/Validation/review-2026-09/B11.md
-source_commit: 8b85d3b5496273e86f3be2eef7f720a6ce7a257b
+source_commit: 5dd6b8da6b3c634cc9f681d93e4f863fd39d63ed
 created: 2026-07-10
 updated: 2026-11-25
 graph:
@@ -33,7 +33,7 @@ graph:
 > `GenomeAnnotator.FindPromoterMotifs` now delegates to `MotifFinder.FindSigma70Promoters`: it reports only **paired**
 > σ70 −35 (`TTGACA`) / −10 (`TATAAT`) boxes (each ≤ 2 mismatches, spacer 15–21 bp, forward strand; Harley & Reynolds 1987),
 > every box once, `score = 1 − mismatches/6`. The 8-variant prefix/suffix library, the position-frequency score and the
-> "no spacing check / exact substring only" limits no longer apply; an overload exposes the mismatch and spacer limits.
+> "no spacing check / exact substring only" limits no longer apply; an overload exposes the mismatch and spacer limits; MCP `find_promoter_motifs` takes optional `maxMismatches35`/`maxMismatches10` (2) and `minSpacer`/`maxSpacer` (15/21) (F48).
 > For strand/spacer detail use `find_sigma70_promoters`; for a free-energy score `predict_sigma70_promoters`.
 > Source of truth: `docs/algorithms/Annotation/Promoter_Detection.md`, `docs/Validation/review-2026-09/B11.md` (F7).
 

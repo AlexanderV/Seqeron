@@ -8,9 +8,10 @@ sources:
   - docs/Evidence/GENOMIC-ORF-001-Evidence.md
   - docs/algorithms/Analysis/Open_Reading_Frame_Detection.md
   - docs/algorithms/Annotation/ORF_Detection.md
+  - docs/Evidence/ANNOT-ORF-001-Evidence.md
   - docs/Validation/reports/ANNOT-ORF-001.md
   - docs/Validation/review-2026-09/B11.md
-source_commit: 8b85d3b5496273e86f3be2eef7f720a6ce7a257b
+source_commit: 5dd6b8da6b3c634cc9f681d93e4f863fd39d63ed
 created: 2026-07-09
 updated: 2026-11-25
 graph:
@@ -25,7 +26,7 @@ graph:
 
 # Open reading frame detection (six-frame ATG→stop enumeration)
 
-> **Updated 2026-11-25 (B11 F1–F3, F41).** `GenomeAnnotator.FindOrfs` no longer has its own ORF engine: it delegates to `Translator.FindOrfs` (stop-to-stop, = EMBOSS `getorf -find 0`) / `Translator.FindStartToStopOrfs`; alternative initiators translate as Met, `requireStartCodon=false` keeps leading/stop-less regions, duplicate sub-ORFs are gone.
+> **Updated 2026-11-25 (B11 F1–F3, F41).** `GenomeAnnotator.FindOrfs` no longer has its own ORF engine: it delegates to `Translator.FindOrfs` (stop-to-stop, = EMBOSS `getorf -find 0`) / `Translator.FindStartToStopOrfs`; alternative initiators translate as Met, `requireStartCodon=false` keeps leading/stop-less regions, duplicate sub-ORFs are gone. Contract changes of F41: any non-IUPAC character raises `ArgumentException`; RNA `U` is read as `T`. Oracle 66,000 cases, 0 mismatches (`docs/Evidence/ANNOT-ORF-001-Evidence.md`). Prodigal translation tables are available through the internal `translationTable` overload (F55).
 
 
 **ORF detection** enumerates candidate protein-coding spans in a DNA sequence: each

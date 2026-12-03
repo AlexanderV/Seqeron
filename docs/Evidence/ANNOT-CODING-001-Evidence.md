@@ -252,3 +252,7 @@ CPAT defect found (not copied): `make_logitModel`'s default `--stop "TAG, TAA, T
 | Small synthetic set (embedded in the unit tests): 13 + 9 rows | R glm / `cpat` / independent R TG-ROC scan | coefficients, deviance, 6 iterations, cutoff 0.64722981501159438 (Se 10/13, Sp 7/9), 2 held-out probabilities all within 1e-9 |
 
 The IRLS follows `glm.fit` (start mu = (y + 0.5)/2, eta = logit(mu), R `logit_linkinv` clamp at |eta| 30, `mu.eta` floor DBL_EPSILON, stop at |dev - devold|/(|dev| + 0.1) < 1e-8, 25 iterations), so the iterates and the last deviance agree with R; the residual coefficient difference (<= 1e-9 relative) is R's QR vs the column-scaled normal equations used here. No existing logistic fit in the library (`StatisticsHelper`, MiRNA/Crispr code use fixed coefficients), so one is added inside `CpatModel`.
+
+## MCP exposure of the training procedure (B11 F51, R2-4c, 2026-12)
+
+`cpat_train` (MCP annotation server) delegates to `CpatModel.BuildHexamerTable` + `Train` + `ToHexamerTable`; no new numerical claim - its test reproduces the F42 R `glm` / CPAT 3.0.5 oracle values on the embedded synthetic sets (intercept -4.5133790317038329, deviance 17.373176228178064, 6 iterations, cutoff 0.64722981501159438).

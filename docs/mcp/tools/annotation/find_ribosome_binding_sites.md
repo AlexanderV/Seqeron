@@ -1,6 +1,6 @@
 # find_ribosome_binding_sites
 
-Locate Shine-Dalgarno (ribosome binding site) motifs upstream of forward-strand ORFs.
+Locate Shine-Dalgarno (ribosome binding site) motifs upstream of ORFs (forward strand by default, both strands optionally).
 
 ## Overview
 
@@ -8,7 +8,7 @@ Locate Shine-Dalgarno (ribosome binding site) motifs upstream of forward-strand 
 |----------|-------|
 | **Server** | Annotation |
 | **Tool Name** | `find_ribosome_binding_sites` |
-| **Method ID** | `GenomeAnnotator.FindRibosomeBindingSites` |
+| **Method ID** | `GenomeAnnotator.FindRibosomeBindingSites` (`strand=both`: `FindRibosomeBindingSitesBothStrands`) |
 | **Version** | 1.0.0 |
 | **Stability** | Stable |
 
@@ -34,13 +34,15 @@ reports the motif's 0-based `position`, the matched `sequence`, and a `score` eq
 | `upstreamWindow` | integer | No | 20 | Upstream window size (nt) to search before each ORF start |
 | `minDistance` | integer | No | 4 | Minimum aligned distance from motif to start codon (nt) |
 | `maxDistance` | integer | No | 15 | Maximum aligned distance from motif to start codon (nt) |
+| `strand` | string | No | forward | `forward`: forward-strand ORFs only (original behaviour). `both`: `FindRibosomeBindingSitesBothStrands` — also reverse-strand genes (scan of the reverse complement, `position` mapped back to the forward coordinate of the motif's 5' base, `sequence` read 5'→3' on the gene's strand); every site then carries `strand` |
+| `translationTable` | integer | No | 11 | Prodigal `-g` translation table (NCBI 1-25 except 7, 8, 17-20; 24 rejected): stop and start codons of the scanned ORFs (e.g. table 6: ATG only) and the table of the `LogOdds` model trained on the input |
 | `scoreMode` | string | No | MotifLength | `MotifLength`: `motif.Length / 6`. `LogOdds`: Prodigal log-odds weight (clamped ±4) of the hit's motif/spacer bin, trained on the input genome itself (>= 20000 nt; Hyatt et al. 2010) |
 
 ## Output Schema
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `sites` | array | `{ position, sequence, score }` per Shine-Dalgarno hit |
+| `sites` | array | `{ position, sequence, score }` per Shine-Dalgarno hit; with `strand=both` also `strand` (`+` / `-`) |
 
 ## Errors
 
@@ -48,6 +50,7 @@ reports the motif's 0-based `position`, the matched `sequence`, and a `score` eq
 |------|---------|
 | 1001 | Sequence cannot be null or empty |
 | 1001 | scoreMode must be MotifLength or LogOdds |
+| 1001 | strand must be 'forward' or 'both' |
 
 ## Examples
 

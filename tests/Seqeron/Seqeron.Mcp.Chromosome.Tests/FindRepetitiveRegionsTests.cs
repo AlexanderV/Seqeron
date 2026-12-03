@@ -56,4 +56,53 @@ public class FindRepetitiveRegionsTests
 
         Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeTools.FindRepetitiveRegions(seqs, 5, 3, 5, true, extendCopies: 4));
     }
+
+    [Test]
+    public void FindRepetitiveRegions_PercentileAndClampOptions_AreForwarded()
+    {
+        // (CAG)x200, k 6: six distinct units (counts 199, 199, 198 x4); percentiles 10..40 resolve to 198.
+        var seqs = new List<NamedSequence> { new("s", Rep("CAG", 200)) };
+
+        var byPercentile = ChromosomeTools.FindRepetitiveRegions(seqs, 6, 1000, 60, thresholdPercentile: 30, extendPercentile: 20).Items;
+        Assert.That(byPercentile.Select(r => (r.Start, r.End)), Is.EqualTo(new[] { (0, 599) }));
+
+        // T_high 5 clamps every unit (count ~199) to useMaxCount: 5 >= T_threshold 3 -> Copies 5; 2 < 3 -> nothing.
+        var clamped = ChromosomeTools.FindRepetitiveRegions(seqs, 6, 3, 60, highCount: 5).Items;
+        Assert.That(clamped.Select(r => (r.Start, r.End, r.Copies)), Is.EqualTo(new[] { (0, 599, 5) }));
+        Assert.That(ChromosomeTools.FindRepetitiveRegions(seqs, 6, 3, 60, highCount: 5, useMaxCount: 2).Items, Is.Empty);
+
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.FindRepetitiveRegions(seqs, 6, 3, 60, lowCount: 2, lowPercentile: 90));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeTools.FindRepetitiveRegions(seqs, 6, 3, 60, thresholdPercentile: 101));
+    }
+
+    [Test]
+    public void FindRepetitiveRegions_MergePassOptions_AreForwarded()
+    {
+        // Oracle row (repeat_windowmasker_merge_oracle.py, NCBI defaults 50/8/50/1): merging joins [46,81] and [88,168].
+        const string seq = "CCACCACCAAGCACTCCAATTTACTGTTAGCGnTACGnTTTCTTAGGGTGGCGTCGGTGGCGTCGGTGGCGTCGGTGGCGTCCCTAGAGGTGGCGTCGGTGGCGTCGGTGGCGTCGGTGGCGTCGGTGGCGTCGGTGGCGTCGGTGGCGTCGGTGGCGTCGGTGGCGTCCTCGACGCCACCGACGCCACCGACGCCACCGACGCCACCGACGCCACC";
+        var seqs = new List<NamedSequence> { new("s0", seq) };
+
+        var plain = ChromosomeTools.FindRepetitiveRegions(seqs, 8, 4, 8, true, 2).Items;
+        var merged = ChromosomeTools.FindRepetitiveRegions(seqs, 8, 4, 8, true, 2, mergePass: true).Items;
+
+        Assert.That(plain.Select(r => (r.Start, r.End)), Is.EqualTo(new[] { (46, 81), (88, 168), (171, 216) }));
+        Assert.That(merged.Select(r => (r.Start, r.End, r.Copies)), Is.EqualTo(new[] { (46, 168, 18), (171, 216, 18) }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeTools.FindRepetitiveRegions(seqs, 8, 4, 8, true, 2, mergePass: true, mergeUnitStep: 0));
+    }
+
+    [Test]
+    public void FindRepetitiveRegions_DiscontiguousPattern_IsForwarded()
+    {
+        // Pattern 1101 keeps bases 0, 1, 3 of each 4-base span: ACGT, ACTT and ACAT are all the unit ACT (count 3);
+        // the contiguous 4-mers are all distinct (hand-computed in GenomeAssemblyAnalyzer_WindowMaskerPattern_Tests).
+        var seqs = new List<NamedSequence> { new("s", "ACGTACTTACAT") };
+
+        var spaced = ChromosomeTools.FindRepetitiveRegions(seqs, 15, 3, 4, bothStrands: false, pattern: "1101").Items;
+        Assert.That(spaced.Select(r => (r.SequenceId, r.Start, r.End, r.Copies)), Is.EqualTo(new[] { ("s", 0, 11, 3) }));
+        Assert.That(ChromosomeTools.FindRepetitiveRegions(seqs, 4, 3, 4, bothStrands: false).Items, Is.Empty);
+
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.FindRepetitiveRegions(seqs, 15, 3, 4, pattern: "000"));
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.FindRepetitiveRegions(seqs, 15, 3, 4, pattern: "11a1"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeTools.FindRepetitiveRegions(seqs, 15, 3, 3, pattern: "1101"));
+    }
 }
