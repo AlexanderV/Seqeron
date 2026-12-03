@@ -30,6 +30,11 @@ def summary(name, rows, labels):
         q1 = sorted(m1 / refm1[r] for r, m1, _ in by[label])
         q2 = sorted(t / refm2[r] for r, _, t in by[label])
         print(f'{label:5s} / {ref}:  M1 ratio median {med(q1):.4f} [{q1[0]:.4f}-{q1[-1]:.4f}]   M2 ratio median {med(q2):.4f} [{q2[0]:.4f}-{q2[-1]:.4f}]')
+    for key in ('build_sais_s', 'build_lcp_s'):
+        base = {r: float(row[key]) for r, l, row, m1 in rows if l == ref}
+        for label in labels[1:]:
+            q = sorted(float(row[key]) / base[r] for r, l, row, m1 in rows if l == label)
+            print(f'{label:5s} / {ref}:  {key} ratio median {med(q):.4f} [{q[0]:.4f}-{q[-1]:.4f}]   median {med([float(row[key]) for r, l, row, m1 in rows if l == label]):.3f} s (reference {med(list(base.values())):.3f} s)')
     print('hashes (label, SA, LCP):')
     for h in sorted(hashes):
         print('  ', h[0], (h[1] or '')[:16], (h[2] or '')[:16])

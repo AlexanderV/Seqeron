@@ -51,14 +51,15 @@ public class AnnotationTools
 
     /// <summary>Locate Shine–Dalgarno motifs upstream of ORFs.</summary>
     [McpServerTool(Name = "find_ribosome_binding_sites", Title = "Annotation — Find Ribosome Binding Sites", ReadOnly = true)]
-    [Description("Locate Shine–Dalgarno (ribosome binding site) motifs upstream of ORFs. strand 'forward' (default): forward-strand ORFs only; 'both': also the reverse-strand genes (scan of the reverse complement, positions mapped back to forward coordinates, motif read 5'->3' on the gene's strand) and each hit carries its strand. score = motif length / 6 (scoreMode MotifLength, default) or the Prodigal log-odds weight of the hit's motif/spacer bin trained on the input genome itself (scoreMode LogOdds; needs >= 20000 nt; Hyatt et al. 2010).")]
+    [Description("Locate Shine–Dalgarno (ribosome binding site) motifs upstream of ORFs. strand 'forward' (default): forward-strand ORFs only; 'both': also the reverse-strand genes (scan of the reverse complement, positions mapped back to forward coordinates, motif read 5'->3' on the gene's strand) and each hit carries its strand. score = motif length / 6 (scoreMode MotifLength, default) or the Prodigal log-odds weight of the hit's motif/spacer bin trained on the input genome itself (scoreMode LogOdds; needs >= 20000 nt; Hyatt et al. 2010). translationTable (Prodigal -g: NCBI tables 1-25 except 7, 8, 17-20; default 11) sets the stop and start codons of the scanned ORFs and of the trained model; table 24 is not available here.")]
     public static FindRibosomeBindingSitesResult FindRibosomeBindingSites(
         [Description("DNA sequence to scan")] string dnaSequence,
         [Description("Upstream window size (nt) to search before each ORF start")] int upstreamWindow = 20,
         [Description("Minimum distance from motif to start codon (nt)")] int minDistance = 4,
         [Description("Maximum distance from motif to start codon (nt)")] int maxDistance = 15,
         [Description("Score: MotifLength (motif length / 6, default) or LogOdds (Prodigal bin log-odds trained on the input genome)")] string scoreMode = "MotifLength",
-        [Description("Strand: 'forward' (default, forward-strand ORFs only) or 'both' (adds reverse-strand hits and reports each hit's strand)")] string strand = "forward")
+        [Description("Strand: 'forward' (default, forward-strand ORFs only) or 'both' (adds reverse-strand hits and reports each hit's strand)")] string strand = "forward",
+        [Description("Prodigal translation table (-g): NCBI tables 1-25 except 7, 8, 17-20 (default 11)")] int translationTable = 11)
     {
         if (string.IsNullOrEmpty(dnaSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(dnaSequence));
@@ -69,13 +70,13 @@ public class AnnotationTools
         {
             case "forward":
                 var forward = GenomeAnnotator
-                    .FindRibosomeBindingSites(dnaSequence, upstreamWindow, minDistance, maxDistance, mode)
+                    .FindRibosomeBindingSites(dnaSequence, upstreamWindow, minDistance, maxDistance, mode, translationTable: translationTable)
                     .Select(t => new RibosomeBindingSite(t.position, t.sequence, t.score))
                     .ToList();
                 return new FindRibosomeBindingSitesResult(forward);
             case "both":
                 var both = GenomeAnnotator
-                    .FindRibosomeBindingSitesBothStrands(dnaSequence, upstreamWindow, minDistance, maxDistance, mode)
+                    .FindRibosomeBindingSitesBothStrands(dnaSequence, upstreamWindow, minDistance, maxDistance, mode, translationTable: translationTable)
                     .Select(t => new RibosomeBindingSite(t.position, t.sequence, t.score, t.strand.ToString()))
                     .ToList();
                 return new FindRibosomeBindingSitesResult(both);
@@ -86,20 +87,32 @@ public class AnnotationTools
 
     /// <summary>Predict gene annotations from DNA using ORF-based heuristics.</summary>
     [McpServerTool(Name = "predict_genes", Title = "Annotation — Predict Genes", ReadOnly = true)]
-    [Description("Predict gene annotations from a DNA sequence using ORF-based heuristics. startSelection LongestOrf (default): most upstream ATG/GTG/TTG per stop; ProdigalScore: per stop the start with the best Prodigal coding+RBS log-odds+start-type+upstream score; ProdigalDynamicProgramming: Prodigal's complete gene model. Prodigal modes train on the input genome (>= 20000 nt) and are numerically identical to Prodigal V2.6.3, including genomes without Shine-Dalgarno usage (motif-discovery start model).")]
+    [Description("Predict gene annotations from a DNA sequence using ORF-based heuristics. startSelection LongestOrf (default): most upstream ATG/GTG/TTG per stop; ProdigalScore: per stop the start with the best Prodigal coding+RBS log-odds+start-type+upstream score; ProdigalDynamicProgramming: Prodigal's complete gene model. Prodigal modes train on the input genome (>= 20000 nt) and are numerically identical to Prodigal V2.6.3, including genomes without Shine-Dalgarno usage (motif-discovery start model). translationTable = Prodigal -g (NCBI tables 1-25 except 7, 8, 17-20; default 11): stop codons (table 4: TGA is Trp), Prodigal's start-codon subset and the coding model, identical to prodigal -g; table 24 (Prodigal stops at TGA, NCBI reads Trp) only with ProdigalDynamicProgramming. additionalRecords: further records of a multi-record input (dnaSequence is record 0): Prodigal's training concatenation (records joined and terminated by TTAATTAATTAA) trains one model, genes are then predicted per record with record-local coordinates, and the result lists each gene's recordIndex.")]
     public static PredictGenesResult PredictGenes(
         [Description("DNA sequence to annotate")] string dnaSequence,
         [Description("Minimum ORF length in amino acids")] int minOrfLength = 100,
         [Description("Gene identifier prefix")] string prefix = "gene",
-        [Description("Start selection: LongestOrf (default), ProdigalScore or ProdigalDynamicProgramming")] string startSelection = "LongestOrf")
+        [Description("Start selection: LongestOrf (default), ProdigalScore or ProdigalDynamicProgramming")] string startSelection = "LongestOrf",
+        [Description("Prodigal translation table (-g): NCBI tables 1-25 except 7, 8, 17-20 (default 11)")] int translationTable = 11,
+        [Description("Further records of a multi-record input (dnaSequence is record 0); null/empty = single sequence")] IReadOnlyList<string>? additionalRecords = null)
     {
         if (string.IsNullOrEmpty(dnaSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(dnaSequence));
         if (!Enum.TryParse<StartSelection>(startSelection, ignoreCase: true, out var selection) || !Enum.IsDefined(selection))
             throw new ArgumentException("startSelection must be LongestOrf, ProdigalScore or ProdigalDynamicProgramming", nameof(startSelection));
 
+        if (additionalRecords is { Count: > 0 })
+        {
+            var records = new List<string> { dnaSequence };
+            records.AddRange(additionalRecords);
+            var recordGenes = GenomeAnnotator
+                .PredictGenes((IEnumerable<string>)records, minOrfLength, prefix, selection, null, translationTable)
+                .ToList();
+            return new PredictGenesResult(recordGenes.Select(g => ToDto(g.Gene)).ToList(), recordGenes.Select(g => g.RecordIndex).ToList());
+        }
+
         var genes = GenomeAnnotator
-            .PredictGenes(dnaSequence, minOrfLength, prefix, selection)
+            .PredictGenes(dnaSequence, minOrfLength, prefix, selection, null, translationTable)
             .Select(ToDto)
             .ToList();
         return new PredictGenesResult(genes);

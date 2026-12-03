@@ -16,9 +16,10 @@ of the gap character `N` [1][4]. This unit consumes pre-computed links — `(con
 triples, or oriented, weighted `ScaffoldLink`s — selects a consistent set of them with the greedy
 path-merging rule [5], and emits the scaffolds: oriented contigs along a path are concatenated,
 interspersed with a run of `N` whose length is the distance estimate [1], and a negative estimate
-whose overlap is confirmed by the sequences is collapsed [1][6]. It is deterministic and specification-driven; the upstream maximum-likelihood
-gap estimator [1][3] is out of scope. It should be used to assemble final scaffold strings once
-link order and gap estimates are known.
+whose overlap is confirmed by the sequences is collapsed [1][6]. It is deterministic and specification-driven. The gap estimates themselves can be
+computed with `SequenceAssembler.EstimateGapSize` (maximum-likelihood GapEst estimator [3]),
+`MateEdgeLength` and `BundleMateEdges` (Huson et al. 2002 §2.1–2.2 [5], see §5.5); `Scaffold` itself still takes the
+finished `gapSize` per link.
 
 ## 2. Scientific / Formal Basis
 
@@ -162,11 +163,22 @@ overlap collapse when the −d bases agree [1][6]; 100-character unknown gap oth
 - Path interleaving ("zippering" P1 into P2 when a link hits a path interior) and the happy/unhappy
   weight test of Algorithm 5.1 [5]: both need each link's standard deviation σ (happy ⇔ |Δ| ≤ 3σ),
   which the input does not carry; such a link is treated as a conflict and not used.
-- Edge bundling / transitive reduction [5 §2.2–2.3] and SSPACE's link-ratio repeat filter [7]: links
-  are taken as already-bundled contig-level edges with a weight.
+- Transitive reduction [5 §2.3] and SSPACE's link-ratio repeat filter [7]: links
+  are taken as already-bundled contig-level edges with a weight (edge bundling [5 §2.2] is available as `BundleMateEdges`, §5.5).
 - ABySS's fallback gapped overlap alignment and IUPAC-subset consensus [6]: a non-agreeing overlap
   gets the 100-N unknown gap.
-- Gap-distance estimation (ML / EM) [1][3] is upstream; the caller supplies `gapSize`.
+- Gap-distance estimation is a separate step (§5.5); `Scaffold` takes the finished `gapSize`. Not implemented: GapEst's
+  variance of the estimate, BESST's log-normal insert-size variant, EM estimators.
+
+### 5.5 Gap-size estimation (R1-WP11, A5-5)
+
+- `SequenceAssembler.MateEdgeLength(m, l(B), p1(f), p1(g))` = `m − (l(B) − p1(f)) − p1(g)` [5 §2.1].
+- `SequenceAssembler.BundleMateEdges(edges)` [5 §2.2]: greedy median-length edge, bundle all edges within 3σ(e), `l = p/q`,
+  `σ = 1/√q`, `p = Σ l/σ²`, `q = Σ 1/σ²`, `w = Σ w`; `MateEdge.ToScaffoldLink` gives a `ScaffoldLink` (rounded length, weight).
+- `SequenceAssembler.EstimateGapSize(μ, σ, r, c1, c2, observedDistances)` [3]: spanning pair o = o1 + o2 has density
+  `N(o + d; μ, σ) w(o) / G(d)` (w = number of (o1, o2) positions with that sum, piecewise linear), ML condition
+  `μ − mean(o) = d + σ² G′(d)/G(d)` solved by bisection in GapEst's bracket; naive gap `μ − mean(o)` when a contig ≤ 2σ.
+  MCP `estimate_gap_size`, `bundle_mate_edges`.
 
 ### 5.4 Deviations and Assumptions
 
@@ -195,7 +207,7 @@ overlap collapse when the −d bases agree [1][6]; 100-character unknown gap oth
 
 ### 6.2 Limitations
 
-See §5.3 "Not implemented". Gap estimation is the caller's responsibility.
+See §5.3 "Not implemented". Gap estimation: §5.5.
 
 ## 7. Examples and Related Material
 

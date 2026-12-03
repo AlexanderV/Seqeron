@@ -1,0 +1,21 @@
+
+== dna_100m: 7 rounds ==
+S1    M1 median 8.720 [7.697-12.754]   M2 median 9.056 [8.052-13.109]
+S1n   M1 median 8.773 [8.207-10.531]   M2 median 9.112 [8.564-10.880]
+H     M1 median 9.280 [8.408-11.502]   M2 median 9.662 [8.786-11.843]
+P1    M1 median 8.857 [7.503-11.925]   M2 median 8.857 [7.503-11.925]
+S1n   / S1:  M1 ratio median 0.9760 [0.8257-1.1559]   M2 ratio median 0.9799 [0.8300-1.1505]
+H     / S1:  M1 ratio median 1.0250 [0.9018-1.2057]   M2 ratio median 1.0252 [0.9035-1.2000]
+P1    / S1:  M1 ratio median 0.9443 [0.8604-1.1507]   M2 ratio median 0.9097 [0.8285-1.0999]
+S1n   / S1:  build_sais_s ratio median 0.9826 [0.8336-1.1773]   median 7.751 s (reference 7.703 s)
+H     / S1:  build_sais_s ratio median 1.0158 [0.9008-1.2252]   median 8.247 s (reference 7.703 s)
+P1    / S1:  build_sais_s ratio median 0.9686 [0.8719-1.1955]   median 8.030 s (reference 7.703 s)
+S1n   / S1:  build_lcp_s ratio median 1.0070 [0.6096-1.0686]   median 0.950 s (reference 0.966 s)
+H     / S1:  build_lcp_s ratio median 0.9614 [0.7725-1.1088]   median 0.981 s (reference 0.966 s)
+P1    / S1:  build_lcp_s ratio median 0.8385 [0.6625-0.9303]   median 0.816 s (reference 0.966 s)
+hashes (label, SA, LCP):
+   H e85a3c43db0a0e56 7c159c37be008449
+   P1 e85a3c43db0a0e56 7c159c37be008449
+   S1 e85a3c43db0a0e56 7c159c37be008449
+   S1n e85a3c43db0a0e56 7c159c37be008449
+vector_match values: ['NA']

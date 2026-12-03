@@ -1164,6 +1164,206 @@ public static partial class SequenceAssembler
         bool Contig2Reversed = false,
         int Weight = 1);
 
+    #region Scaffold gap-size estimation
+
+    /// <summary>
+    /// A mate-edge between two contig ends of the contig-mate-pair graph (Huson, Reinert &amp; Myers 2002, §2.1):
+    /// the estimated distance <see cref="Length"/> (negative = expected overlap) with its standard deviation and the
+    /// number of mate pairs that support it.
+    /// </summary>
+    /// <param name="Length">Estimated distance l(e) between the two contig ends.</param>
+    /// <param name="StdDev">Standard deviation σ(e) &gt; 0 of the estimate.</param>
+    /// <param name="Weight">Evidence w(e) ≥ 1: 1 for a simple mate-edge, the sum of the weights of the bundled edges otherwise.</param>
+    public readonly record struct MateEdge(double Length, double StdDev, int Weight = 1)
+    {
+        /// <summary>
+        /// The scaffolding link of this edge: <see cref="ScaffoldLink.GapSize"/> = the length rounded to the nearest
+        /// integer (halves away from zero), <see cref="ScaffoldLink.Weight"/> = <see cref="Weight"/>.
+        /// </summary>
+        public ScaffoldLink ToScaffoldLink(int contig1, int contig2, bool contig1Reversed = false, bool contig2Reversed = false)
+            => new(contig1, contig2, (int)Math.Round(Length, MidpointRounding.AwayFromZero), contig1Reversed, contig2Reversed, Weight);
+    }
+
+    /// <summary>
+    /// Result of <see cref="EstimateGapSize"/>.
+    /// </summary>
+    /// <param name="Gap">The gap size estimate d̂ (negative = overlap): the maximum-likelihood value, or
+    /// <paramref name="NaiveGap"/> when <paramref name="UsedMaximumLikelihood"/> is false.</param>
+    /// <param name="NaiveGap">μ − mean of the observed distances: the estimator that ignores the truncation of the
+    /// observations by the contig ends (biased towards short gaps).</param>
+    /// <param name="Observations">Number of spanning pairs.</param>
+    /// <param name="UsedMaximumLikelihood">False when a contig is not longer than 2σ, where GapEst's model is not used.</param>
+    public readonly record struct GapEstimate(double Gap, double NaiveGap, int Observations, bool UsedMaximumLikelihood);
+
+    /// <summary>
+    /// Mate-edge length of one mate pair (Huson, Reinert &amp; Myers 2002, J. ACM 49:603, §2.1, Fig. 2):
+    /// <c>l(e) := m − (l(B<sub>i</sub>) − p<sub>1</sub>(f)) − p<sub>1</sub>(g)</c>, the mate-pair distance minus the
+    /// distance by which the two contigs extend into the mate pair. f lies in contig B<sub>i</sub> (length
+    /// <paramref name="contigLength"/>) at position <paramref name="p1F"/> of its 5′ end, g in the next contig at
+    /// position <paramref name="p1G"/> of its 5′ end (positions as in the paper, 1..l(B)).
+    /// </summary>
+    /// <param name="insertMean">Mean mate-pair distance m of the library.</param>
+    /// <param name="contigLength">Length l(B<sub>i</sub>) of the contig that contains f.</param>
+    /// <param name="p1F">Position p<sub>1</sub>(f) in the first contig.</param>
+    /// <param name="p1G">Position p<sub>1</sub>(g) in the second contig.</param>
+    /// <exception cref="ArgumentOutOfRangeException">A position is outside 1..length, or the length is not positive.</exception>
+    public static double MateEdgeLength(double insertMean, int contigLength, int p1F, int p1G)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(contigLength, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(p1F, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(p1F, contigLength);
+        ArgumentOutOfRangeException.ThrowIfLessThan(p1G, 1);
+        return insertMean - (contigLength - p1F) - p1G;
+    }
+
+    /// <summary>
+    /// Edge bundling of Huson, Reinert &amp; Myers (2002, §2.2) for the mate-edges between the same two contig ends:
+    /// greedily choose a median-length edge e of the remaining set, bundle with it every remaining edge whose length is
+    /// within 3σ(e) of l(e) (e itself included), and repeat on the rest. A bundle of e<sub>1</sub>…e<sub>k</sub> has
+    /// <c>l = p/q</c>, <c>σ = 1/√q</c> with <c>p = Σ l(e<sub>i</sub>)/σ(e<sub>i</sub>)²</c>, <c>q = Σ 1/σ(e<sub>i</sub>)²</c>
+    /// (inverse-variance weighted mean, "standard statistical practice for combining multiple measurements") and
+    /// <c>w = Σ w(e<sub>i</sub>)</c>. Bundles are returned in the order they are formed.
+    /// </summary>
+    /// <remarks>The paper does not say which of the two middle edges is "the median" for an even number of edges; the
+    /// lower one (stable on input order for equal lengths) is taken.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An edge has σ ≤ 0 (or not finite), a non-finite length, or weight &lt; 1.</exception>
+    public static IReadOnlyList<MateEdge> BundleMateEdges(IReadOnlyList<MateEdge> edges)
+    {
+        ArgumentNullException.ThrowIfNull(edges);
+        foreach (var e in edges)
+        {
+            if (!double.IsFinite(e.Length))
+                throw new ArgumentOutOfRangeException(nameof(edges), e.Length, "Edge length must be finite.");
+            if (!(e.StdDev > 0) || !double.IsFinite(e.StdDev))
+                throw new ArgumentOutOfRangeException(nameof(edges), e.StdDev, "Edge standard deviation must be positive.");
+            ArgumentOutOfRangeException.ThrowIfLessThan(e.Weight, 1);
+        }
+
+        var rest = edges.ToList();
+        var bundles = new List<MateEdge>();
+        while (rest.Count > 0)
+        {
+            var median = rest
+                .Select((edge, index) => (edge, index))
+                .OrderBy(t => t.edge.Length).ThenBy(t => t.index)
+                .ElementAt((rest.Count - 1) / 2).edge;
+            double p = 0, q = 0;
+            long weight = 0;
+            var remaining = new List<MateEdge>();
+            foreach (var e in rest)
+            {
+                if (Math.Abs(e.Length - median.Length) <= 3 * median.StdDev)
+                {
+                    double inv = 1.0 / (e.StdDev * e.StdDev);
+                    p += e.Length * inv;
+                    q += inv;
+                    weight += e.Weight;
+                }
+                else
+                {
+                    remaining.Add(e);
+                }
+            }
+
+            bundles.Add(new MateEdge(p / q, 1.0 / Math.Sqrt(q), (int)Math.Min(weight, int.MaxValue)));
+            rest = remaining;
+        }
+
+        return bundles;
+    }
+
+    /// <summary>
+    /// Gap size between two contigs from the mate pairs that span it: the maximum-likelihood estimator of GapEst
+    /// (Sahlin, Street, Lundeberg &amp; Arvestad 2012, Bioinformatics 28:2215), which corrects the naive estimate
+    /// μ − mean(o) for the truncation of the observations by the contig ends.
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Model.</b> A spanning pair has outer insert size X = o<sub>1</sub> + o<sub>2</sub> + d ~ N(μ, σ²), where
+    /// o<sub>i</sub> ∈ [r, c<sub>i</sub>] is the distance from the outer end of read i (read length r) to the end of
+    /// contig i that faces the gap and d is the gap. The sum o = o<sub>1</sub> + o<sub>2</sub> therefore has density
+    /// f(o | d) = N(o + d; μ, σ²)·w(o)/G(d), G(d) = ∫ w(o)·N(o + d; μ, σ²) do, where w(o) is the number of (o<sub>1</sub>,
+    /// o<sub>2</sub>) positions with that sum: piecewise linear, 0 at 2r−1, rising with slope 1 to c<sub>min</sub>+r, constant
+    /// up to c<sub>max</sub>+r, falling to 0 at c<sub>min</sub>+c<sub>max</sub>+1. ∂ log L/∂d = 0 gives
+    /// <c>μ − mean(o) = d + σ²·G′(d)/G(d)</c>; G and G′ are evaluated in closed form (normal CDF/PDF integrals of a
+    /// piecewise linear weight) and the root is bracketed and bisected exactly as in the authors' implementation (BESST
+    /// <c>CalcMLvaluesOfdGeneral</c>): d ∈ [⌊−c<sub>1</sub>−c<sub>2</sub>⌋ + ⌊max(μ−2σ, 2r)⌋, ⌊μ+2σ−2r⌋] (a gap above the upper
+    /// bound cannot be spanned); a root outside the bracket yields the bracket end. The bisection runs to 1e-9 bp (BESST stops at 0.1).
+    /// As in BESST, the model is used only when both contigs are longer than 2σ; otherwise the naive estimate is returned
+    /// (<see cref="GapEstimate.UsedMaximumLikelihood"/> false).</para>
+    /// <para>The estimate depends on the observations only through their mean. GapEst's variance of the estimate and the
+    /// log-normal insert-size variant of BESST are not implemented.</para>
+    /// </remarks>
+    /// <param name="insertMean">Library mean μ of the outer insert size.</param>
+    /// <param name="insertStdDev">Library standard deviation σ &gt; 0.</param>
+    /// <param name="readLength">Read length r ≥ 1.</param>
+    /// <param name="contig1Length">Length of the first contig (≥ r).</param>
+    /// <param name="contig2Length">Length of the second contig (≥ r).</param>
+    /// <param name="observedDistances">For every spanning pair o = o<sub>1</sub> + o<sub>2</sub> (each o<sub>i</sub> = distance
+    /// from the outer end of read i to the contig end facing the gap, read included); at least one.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="observedDistances"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A parameter is out of range or an observation is not finite.</exception>
+    public static GapEstimate EstimateGapSize(
+        double insertMean, double insertStdDev, int readLength, int contig1Length, int contig2Length,
+        IReadOnlyList<double> observedDistances)
+    {
+        ArgumentNullException.ThrowIfNull(observedDistances);
+        if (!(insertMean > 0) || !double.IsFinite(insertMean))
+            throw new ArgumentOutOfRangeException(nameof(insertMean), insertMean, "Insert mean must be positive.");
+        if (!(insertStdDev > 0) || !double.IsFinite(insertStdDev))
+            throw new ArgumentOutOfRangeException(nameof(insertStdDev), insertStdDev, "Insert standard deviation must be positive.");
+        ArgumentOutOfRangeException.ThrowIfLessThan(readLength, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(contig1Length, readLength);
+        ArgumentOutOfRangeException.ThrowIfLessThan(contig2Length, readLength);
+        if (observedDistances.Count == 0)
+            throw new ArgumentOutOfRangeException(nameof(observedDistances), "At least one spanning pair is required.");
+
+        double sum = 0;
+        foreach (double o in observedDistances)
+        {
+            if (!double.IsFinite(o))
+                throw new ArgumentOutOfRangeException(nameof(observedDistances), o, "Observations must be finite.");
+            sum += o;
+        }
+
+        double naive = insertMean - sum / observedDistances.Count;
+        if (!(2 * insertStdDev < contig1Length && 2 * insertStdDev < contig2Length))
+            return new GapEstimate(naive, naive, observedDistances.Count, false);
+
+        double upper = (int)(insertMean + 2 * insertStdDev - 2 * readLength);
+        double lower = (-contig1Length - contig2Length) + (int)Math.Max(insertMean - 2 * insertStdDev, 2 * readLength);
+        while (upper - lower > 1e-9)
+        {
+            double d = (upper + lower) / 2.0;
+            if (TruncationCorrectedDistance(d, insertMean, insertStdDev, readLength, contig1Length, contig2Length) > naive)
+                upper = d;
+            else
+                lower = d;
+        }
+
+        return new GapEstimate((upper + lower) / 2.0, naive, observedDistances.Count, true);
+    }
+
+    /// <summary>d + σ²·G′(d)/G(d) of <see cref="EstimateGapSize"/> (the expected naive gap given gap d).</summary>
+    private static double TruncationCorrectedDistance(double d, double mu, double sigma, int r, int c1, int c2)
+    {
+        double cMin = Math.Min(c1, c2), cMax = Math.Max(c1, c2);
+        double a = 2.0 * r - 1, b = cMin + r, c = cMax + r, e = cMin + cMax + 1;
+        double Cdf(double x) => StatisticsHelper.NormalCDFAccurate((x - mu) / sigma);
+        double Pdf(double x) => Math.Exp(-0.5 * ((x - mu) / sigma) * ((x - mu) / sigma)) / (sigma * Math.Sqrt(2 * Math.PI));
+        // ∫_x0^x1 (x − k) N(x; μ, σ) dx
+        double Moment(double x0, double x1, double k) => (mu - k) * (Cdf(x1) - Cdf(x0)) + sigma * sigma * (Pdf(x0) - Pdf(x1));
+
+        // x = o + d; w(o) = x − (a + d) on [a, b], b − a on [b, c], (e + d) − x on [c, e] (o ranges shifted by d).
+        double g = Moment(a + d, b + d, a + d)
+                   + (b - a) * (Cdf(c + d) - Cdf(b + d))
+                   - Moment(c + d, e + d, e + d);
+        double gPrime = -(Cdf(b + d) - Cdf(a + d)) + (Cdf(e + d) - Cdf(c + d));
+        return d + sigma * sigma * gPrime / g;
+    }
+
+    #endregion
+
     /// <summary>
     /// Joins contigs into scaffolds from forward-strand paired-end links
     /// <c>(contig1, contig2, gapSize)</c> = "contig2 follows contig1 after gapSize characters".

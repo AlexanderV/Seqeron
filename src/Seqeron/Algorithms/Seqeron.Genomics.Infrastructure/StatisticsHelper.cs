@@ -14,6 +14,31 @@ namespace Seqeron.Genomics.Infrastructure
         }
 
         /// <summary>
+        /// Error function to double precision (about 1e-16 absolute): the non-alternating series
+        /// erf(x) = 2/√π · e<sup>−x²</sup> · Σ<sub>n≥0</sub> 2<sup>n</sup> x<sup>2n+1</sup> / (1·3·5···(2n+1))
+        /// (Abramowitz &amp; Stegun 7.1.6), which is stable for every x; |x| ≥ 6 returns ±1.
+        /// <see cref="Erf"/> is the 1.5e-7 approximation A&amp;S 7.1.26.
+        /// </summary>
+        public static double ErfAccurate(double x)
+        {
+            if (double.IsNaN(x)) return double.NaN;
+            double ax = Math.Abs(x);
+            if (ax >= 6.0) return Math.Sign(x);
+            double term = ax, sum = ax, x2 = ax * ax;
+            for (int n = 1; n < 500 && term > 1e-18 * sum; n++)
+            {
+                term *= 2.0 * x2 / (2 * n + 1);
+                sum += term;
+            }
+
+            double result = 2.0 / Math.Sqrt(Math.PI) * Math.Exp(-x2) * sum;
+            return x < 0 ? -result : result;
+        }
+
+        /// <summary>Standard normal CDF through <see cref="ErfAccurate"/> (double precision).</summary>
+        public static double NormalCDFAccurate(double x) => 0.5 * (1 + ErfAccurate(x / Math.Sqrt(2)));
+
+        /// <summary>
         /// Calculates the error function using Horner's method.
         /// </summary>
         public static double Erf(double x)

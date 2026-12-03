@@ -377,13 +377,15 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "assess_completeness", Title = "Assembly — BUSCO-like completeness", ReadOnly = true)]
-    [Description("Assess assembly completeness with nucleotide marker genes (BUSCO-like): both-strand seeded local alignment (28-bp megablast seed, BLAST blastn scoring), compleasm classification into complete single-copy / duplicated / fragmented / missing; BUSCO percentages over n and C:S:D:F:M notation.")]
+    [Description("Assess assembly completeness with nucleotide marker genes (BUSCO-like): both-strand seeded local alignment (exact seed word, default 28 = megablast, 11 = blastn task; BLAST blastn scoring), optional Karlin-Altschul E-value cut-off (NCBI blastn gapped parameters), compleasm classification into complete single-copy / duplicated / fragmented / missing; BUSCO percentages over n and C:S:D:F:M notation.")]
     public static SourceGa.CompletenessResult AssessCompleteness(
         [Description("Assembled sequences (id, sequence).")] IReadOnlyList<NamedSequence> assembly,
         [Description("Marker genes (geneId, nucleotide sequence).")] IReadOnlyList<NamedSequence> markerGenes,
         [Description("Identity threshold in [0, 1] (compleasm min_identity; default 0.9).")] double identityThreshold = 0.9,
         [Description("Aligned-fraction threshold for a complete hit in [0, 1] (compleasm min_complete; default 0.9).")] double coverageThreshold = 0.9,
-        [Description("Aligned fraction that makes a hit valid regardless of identity, in [0, 1] (compleasm min_length_percent; default 0.6).")] double minLengthFraction = SourceGa.DefaultMarkerMinLengthFraction)
+        [Description("Aligned fraction that makes a hit valid regardless of identity, in [0, 1] (compleasm min_length_percent; default 0.6).")] double minLengthFraction = SourceGa.DefaultMarkerMinLengthFraction,
+        [Description("Exact seed word length (default 28 = BLAST+ megablast; 11 = BLAST+ blastn task); at least 4, no upper limit.")] int seedWordSize = SourceGa.MarkerSeedWordSize,
+        [Description("Optional Karlin-Altschul E-value cut-off (> 0): marker hits with a larger E-value are ignored (BLAST+ blastn default 10; BUSCO tblastn 1e-3). Omit for no filter.")] double? maxEValue = null)
     {
         if (assembly is null)
             throw new ArgumentException("Assembly cannot be null", nameof(assembly));
@@ -395,13 +397,19 @@ public class ChromosomeTools
             throw new ArgumentException("Coverage threshold must be in [0, 1]", nameof(coverageThreshold));
         if (minLengthFraction is < 0 or > 1 || double.IsNaN(minLengthFraction))
             throw new ArgumentException("Minimum length fraction must be in [0, 1]", nameof(minLengthFraction));
+        if (seedWordSize < SourceGa.MinMarkerSeedWordSize)
+            throw new ArgumentException($"Seed word size must be at least {SourceGa.MinMarkerSeedWordSize}", nameof(seedWordSize));
+        if (maxEValue is { } e && !(e > 0))
+            throw new ArgumentException("E-value cut-off must be positive", nameof(maxEValue));
 
         return SourceGa.AssessCompleteness(
             assembly.Select(s => (s.Id, s.Sequence)),
             markerGenes.Select(s => (s.Id, s.Sequence)),
             identityThreshold,
             coverageThreshold,
-            minLengthFraction);
+            minLengthFraction,
+            seedWordSize,
+            maxEValue);
     }
 
     [McpServerTool(Name = "estimate_completeness_from_kmers", Title = "Assembly — k-mer completeness, QV, error rate, genome size", ReadOnly = true)]
@@ -441,7 +449,7 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "find_repetitive_regions", Title = "Assembly — Find repetitive regions", ReadOnly = true)]
-    [Description("Identify repetitive regions with the NCBI WindowMasker k-mer-count model: window score = mean count of the window's k-mers (pooled over all sequences, both strands by default; windows with non-ACGT bases are skipped); score >= minCopies triggers masking, score < extendCopies closes a region. Optional WindowMasker percentile thresholds (T_threshold/T_extend/T_low/T_high from the pooled count distribution), T_low/T_high unit-score cut-offs and the interval merge pass.")]
+    [Description("Identify repetitive regions with the NCBI WindowMasker k-mer-count model: window score = mean count of the window's k-mers (pooled over all sequences, both strands by default; windows with non-ACGT bases are skipped); score >= minCopies triggers masking, score < extendCopies closes a region. Optional WindowMasker percentile thresholds (T_threshold/T_extend/T_low/T_high from the pooled count distribution), T_low/T_high unit-score cut-offs, the interval merge pass and discontiguous (spaced) units via a 1/0 pattern.")]
     public static RepetitiveRegionsResult FindRepetitiveRegions(
         [Description("Sequences (id, sequence).")] IReadOnlyList<NamedSequence> sequences,
         [Description("K-mer size (default 15).")] int kmerSize = 15,
@@ -461,7 +469,8 @@ public class ChromosomeTools
         [Description("Merge pass merge_cutoff_score (default 50): neighbours are merged when the masked+gap+masked average unit score reaches it.")] int mergeCutoffScore = 50,
         [Description("Merge pass abs_merge_cutoff_dist (default 8): intervals this close are merged unconditionally.")] int absMergeCutoffDistance = 8,
         [Description("Merge pass mean_merge_cutoff_dist (default 50): intervals farther apart are never merged by score.")] int meanMergeCutoffDistance = 50,
-        [Description("Merge pass merge_unit_step (default 1, 1..255).")] int mergeUnitStep = 1)
+        [Description("Merge pass merge_unit_step (default 1, 1..255).")] int mergeUnitStep = 1,
+        [Description("Discontiguous unit mask, e.g. '1101' (1 = base used, 0 = skipped; NCBI CSeqMaskerWindowPattern with inverted bits): unit size = number of 1s, window unit span = mask length; kmerSize is then ignored (default none = contiguous k-mers). With the merge pass and mergeUnitStep > 1 an interval near the sequence end can make the toolkit's pattern window loop forever: this is reported as an error.")] string? pattern = null)
     {
         if (sequences is null)
             throw new ArgumentException("Sequences cannot be null", nameof(sequences));
@@ -474,7 +483,7 @@ public class ChromosomeTools
 
         bool anyOption = thresholdPercentile is not null || extendPercentile is not null || lowCount is not null
             || lowPercentile is not null || highCount is not null || highPercentile is not null
-            || useMinCount is not null || useMaxCount is not null || mergePass;
+            || useMinCount is not null || useMaxCount is not null || mergePass || pattern is not null;
         SourceGa.WindowMaskerOptions? options = anyOption
             ? new SourceGa.WindowMaskerOptions
             {
@@ -491,6 +500,7 @@ public class ChromosomeTools
                 AbsMergeCutoffDistance = absMergeCutoffDistance,
                 MeanMergeCutoffDistance = meanMergeCutoffDistance,
                 MergeUnitStep = mergeUnitStep,
+                Pattern = pattern,
             }
             : null;
 
@@ -591,13 +601,13 @@ public class ChromosomeTools
             name1, name2, kmerSize);
     }
 
-    [McpServerTool(Name = "find_syntenic_blocks_assemblies", Title = "Assembly — Syntenic blocks (k-mer based)", ReadOnly = true)]
+    [McpServerTool(Name = "find_syntenic_blocks_assemblies", Title = "Assembly — Syntenic blocks (nucmer MUM clusters)", ReadOnly = true)]
     [Description("Find syntenic blocks between two assemblies as nucmer does: maximal unique matches (MUMs, assembly 1 = reference) clustered by the MUMmer mgaps algorithm on both strands; flags inverted blocks. Coordinates 0-based inclusive.")]
     public static SyntenicBlocksResult FindSyntenicBlocksAssemblies(
         [Description("Assembly 1 sequences.")] IReadOnlyList<NamedSequence> assembly1,
         [Description("Assembly 2 sequences.")] IReadOnlyList<NamedSequence> assembly2,
-        [Description("Minimum summed anchor length of a block (nucmer -c; default 1000).")] int minBlockSize = 1000,
-        [Description("Minimum MUM length (nucmer -l; default 21).")] int kmerSize = 21,
+        [Description("Minimum summed anchor length of a block (nucmer -c; default 65).")] int minBlockSize = 65,
+        [Description("Minimum MUM length (nucmer -l; default 20).")] int kmerSize = 20,
         [Description("Maximum gap between clustered anchors (nucmer -g; default 90).")] int maxGap = 90,
         [Description("Diagonal separation factor (nucmer -d; default 0.12).")] double diagonalFactor = 0.12,
         [Description("Fixed diagonal difference between clustered anchors (nucmer -D; default 5).")] int diagonalDifference = 5,

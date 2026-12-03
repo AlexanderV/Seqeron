@@ -9,7 +9,7 @@ sources:
   - docs/algorithms/Extended_Annotation/Coding_Potential_Calculation.md
   - docs/Validation/reports/ANNOT-CODING-001.md
   - docs/Validation/review-2026-09/B11.md
-source_commit: 8b85d3b5496273e86f3be2eef7f720a6ce7a257b
+source_commit: 5dd6b8da6b3c634cc9f681d93e4f863fd39d63ed
 created: 2026-07-09
 updated: 2026-11-25
 graph:
@@ -24,7 +24,7 @@ graph:
 
 # Coding potential (CPAT hexamer usage-bias score)
 
-> **Updated 2026-11-25 (B11 F11–F13, F42).** No scorable hexamer → score `−1` (CPAT's sentinel, not 0). Added: Fickett TESTCODE (1982 and CPAT tables; MCP `fickett_score`, `fickett_scan` = EMBOSS tcode window scan) and the full CPAT coding probability (ORF finder + logistic model; MCP `cpat_coding_probability`), plus `CpatModel.Train` (Wang 2013 hexamer table + logit fit). CPAT's prebuilt tables are GPL and not bundled.
+> **Updated 2026-11-25 (B11 F11–F13, F42).** No scorable hexamer → score `−1` (CPAT's sentinel, not 0). Added: Fickett TESTCODE (1982 and CPAT tables; MCP `fickett_score`, `fickett_scan` = EMBOSS tcode window scan) and the full CPAT coding probability (ORF finder + logistic model; MCP `cpat_coding_probability`), plus `CpatModel.Train` (Wang 2013 hexamer table + logit fit). CPAT's prebuilt tables are GPL and not bundled. MCP `cpat_train` exposes the training (F51, `BuildHexamerTable` + `Train` + `ToHexamerTable`); the IRLS logistic fit and hexamer counting now call `StatisticsHelper.SolveSymmetricPositiveDefinite` / `KmerAnalyzer.CountKmers` with the F42 oracle unchanged (F46).
 
 
 A sequence-level **coding-potential** measure: how strongly a DNA sequence's in-frame
