@@ -13,7 +13,7 @@ sources:
   - docs/Validation/review-2026-09/B11.md
 source_commit: e8162ab6348ebc4582007a14602ec9a0a66a75f2
 created: 2026-07-09
-updated: 2026-11-25
+updated: 2026-12-03
 graph:
   relationships:
     - predicate: relates_to
