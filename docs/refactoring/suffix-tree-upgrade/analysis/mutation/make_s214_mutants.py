@@ -33,7 +33,8 @@ m('D05', 'the ring of the open chunks has the size of the cap even for fewer chu
 m('D06', 'the path of a chunk is made at every call', D, 'return _paths[chunk] ??= Path.Combine(_dir, $"{_tag}-{chunk:D8}.bin");', 'return Path.Combine(_dir, $"{_tag}-{chunk:D8}.bin");', F_GARBAGE)
 m('D07', 'the path of the first chunk past the range is looked up in the cache', D, 'if ((ulong)chunk >= (ulong)_paths.Length) return Path.Combine(', 'if ((ulong)chunk > (ulong)_paths.Length) return Path.Combine(', F_GARBAGE)
 m('D08', 'a handle from the cache is handed out without a reference added', D, 'if (_writers[chunk] is { } cached) return Borrow(cached);', 'if (_writers[chunk] is { } cached) return cached;', F_GARBAGE)
-m('D09', 'a miss is not counted by the bound on the garbage', D, '        GarbageBound.Shared.Poll();\n', '', F_GARBAGE)
+m('D09', 'a miss is not counted by the bound on the garbage', D, '        _bound.Poll();\n', '', F_GARBAGE)
+m('D37', 'a hit is counted by the bound on the garbage as well', D, '            if (_writers[chunk] is { } cached) return Borrow(cached);', '            if (_writers[chunk] is { } cached) { _bound.Poll(); return Borrow(cached); }', F_GARBAGE)
 m('D10', 'the file of a chunk is created empty at every open', D, 'File.OpenHandle(PathOf(chunk), FileMode.OpenOrCreate,', 'File.OpenHandle(PathOf(chunk), FileMode.Create,', F_GARBAGE)
 m('D11', 'the file of a chunk is opened for reading too', D, 'FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite, FileOptions.None);', 'FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite, FileOptions.None);', F_GARBAGE)
 m('D12', 'the file of a chunk is opened without sharing the write access', D, 'FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite, FileOptions.None);', 'FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read, FileOptions.None);', F_GARBAGE)
@@ -76,8 +77,8 @@ m('G10', 'the count of collections is not read again after the collection that t
 m('G11', 'the bound never collects', G, '            _collect(); // under the lock: the tasks that wait for it are stopped by the collection as well', '            // under the lock: the tasks that wait for it are stopped by the collection as well', F_GARBAGE)
 m('G12', 'the bound is read without the lock', G, '        lock (_gate)\n        {\n            long allocated = _allocated();', '        {\n            long allocated = _allocated();', F_GARBAGE)
 m('G13', 'the bound counts the allocation precisely', G, '() => GC.GetTotalAllocatedBytes(false)', '() => GC.GetTotalAllocatedBytes(true)', F_GARBAGE)
-m('G14', 'the bound collects the whole heap', G, '() => GC.Collect(0, GCCollectionMode.Forced, blocking: true)', '() => GC.Collect(2, GCCollectionMode.Forced, blocking: true)', F_GARBAGE)
-m('G15', 'the bound lets the runtime decide whether to collect', G, '() => GC.Collect(0, GCCollectionMode.Forced, blocking: true)', '() => GC.Collect(0, GCCollectionMode.Optimized, blocking: true)', F_GARBAGE)
+m('G14', 'the bound collects the whole heap', G, 'internal static void CollectGeneration0() => GC.Collect(0, GCCollectionMode.Forced, blocking: true);', 'internal static void CollectGeneration0() => GC.Collect(2, GCCollectionMode.Forced, blocking: true);', F_GARBAGE)
+m('G15', 'the bound lets the runtime decide whether to collect', G, 'internal static void CollectGeneration0() => GC.Collect(0, GCCollectionMode.Forced, blocking: true);', 'internal static void CollectGeneration0() => GC.Collect(0, GCCollectionMode.Optimized, blocking: true);', F_GARBAGE)
 
 L = 'Lcp/LcpBuild.cs'
 m('L01', 'PH4 does not close the write handles of the Phi chunks when B1 ends', L, '        spool.CloseWriters(); // the last append to the files of the Phi chunks: B2 only reads them\n', '', F_PH4)

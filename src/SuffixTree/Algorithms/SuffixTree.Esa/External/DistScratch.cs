@@ -30,12 +30,18 @@ internal sealed unsafe class DistScratch<T> : IDisposable
     private readonly string?[] _paths;
     private readonly IoCounters? _counters;
     private readonly object _gate = new();
+    private readonly GarbageBound _bound;
     private readonly SafeFileHandle?[] _writers;
     private readonly long[] _open;
     private int _openCount;
     private int _hand;
 
-    internal DistScratch(string dir, string tag, long chunks, IoCounters? counters = null)
+    /// <param name="dir">The directory of the chunk files.</param>
+    /// <param name="tag">The prefix of their names.</param>
+    /// <param name="chunks">The number of chunks.</param>
+    /// <param name="counters">Receives the scratch and the I/O (null: not counted).</param>
+    /// <param name="bound">What counts the garbage of the misses of the handle cache (null: the bound of the process, <see cref="GarbageBound.Shared"/>); the tests pass one over counters of their own.</param>
+    internal DistScratch(string dir, string tag, long chunks, IoCounters? counters = null, GarbageBound? bound = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(chunks);
         _dir = dir;
@@ -45,6 +51,7 @@ internal sealed unsafe class DistScratch<T> : IDisposable
         _writers = new SafeFileHandle?[chunks];
         _open = new long[Math.Min(MaxOpenWriters, chunks)];
         _counters = counters;
+        _bound = bound ?? GarbageBound.Shared;
     }
 
     /// <summary>Number of chunk files (some may never be created).</summary>
@@ -87,7 +94,7 @@ internal sealed unsafe class DistScratch<T> : IDisposable
             if (_writers[chunk] is { } cached) return Borrow(cached);
         }
         // a chunk without a handle: the file is opened outside the lock; a task that opened it first keeps its handle and this one is closed again. The handle is garbage once it is closed: the bound counts it
-        GarbageBound.Shared.Poll();
+        _bound.Poll();
         SafeFileHandle fresh = File.OpenHandle(PathOf(chunk), FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite, FileOptions.None);
         SafeFileHandle? closing = null;
         SafeFileHandle result;

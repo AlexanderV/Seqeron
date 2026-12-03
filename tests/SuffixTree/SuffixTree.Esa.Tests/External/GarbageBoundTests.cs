@@ -596,19 +596,38 @@ public class GarbageBoundTests
     }
 
     [Test]
-    public void TheMissesOfTheHandleCache_AreCountedByTheBound_SoAGenerationZeroCollectionFollowsTheGarbageOfTheOpens()
+    public void TheMissesOfTheHandleCache_AreCountedByTheBound_AndTheHitsAreNot()
     {
+        // every miss is a handle that is made and later dropped: the bound polls for it; a hit makes none and does not poll. Counters of the test, so that no collector of the process is involved
+        var f = new Fake { Allocated = 0 };
+        GarbageBound bound = f.Bound();
         using var dir = new TempDir();
-        using var scratch = new DistScratch<uint>(dir.Path, "m", 375);
-        uint[] items = new uint[4];
-        for (int c = 0; c < 375; c++) scratch.Append(c, items); // misses: the first call of the bound sets its baseline
-        int before = GC.CollectionCount(0);
-        int before2 = GC.CollectionCount(2);
-        object? junk = null;
-        for (int i = 0; i < 40; i++) junk = new byte[1 << 20]; // 40 MB of managed allocation since the baseline: the next miss collects
-        GC.KeepAlive(junk);
-        for (int c = 0; c < 375; c++) scratch.Append((c * 7) % 375, items);
-        Assert.That(GC.CollectionCount(0), Is.GreaterThan(before), "a miss after the limit of allocation collected generation 0");
-        Assert.That(GC.CollectionCount(2), Is.EqualTo(before2), "and only generation 0: a collection of the whole heap every 8 MB would be a cost");
+        using var scratch = new DistScratch<uint>(dir.Path, "m", 100, null, bound);
+        for (int c = 0; c < 100; c++)
+        {
+            f.Allocated += GarbageBound.CollectEveryBytes; // exactly the limit between two polls
+            scratch.Append(c, [1]);
+        }
+        Assert.That(f.Collected, Is.EqualTo(99), "100 misses: the first sets the baseline of the bound, each of the 99 others collects");
+        int collected = f.Collected;
+        for (int c = 36; c < 100; c++)
+        {
+            f.Allocated += GarbageBound.CollectEveryBytes;
+            scratch.Append(c, [2]); // the 64 chunks that were appended to last still have their handles
+        }
+        Assert.That(f.Collected, Is.EqualTo(collected), "a hit is not a miss: no poll");
+        f.Allocated += GarbageBound.CollectEveryBytes;
+        scratch.Append(0, [3]); // the first chunk lost its handle long ago
+        Assert.That(f.Collected, Is.EqualTo(collected + 1));
+    }
+
+    [Test]
+    public void TheCollectionThatTheBoundForces_IsOfGenerationZeroOnly()
+    {
+        int gen0 = GC.CollectionCount(0);
+        int gen2 = GC.CollectionCount(2);
+        GarbageBound.CollectGeneration0();
+        Assert.That(GC.CollectionCount(0), Is.GreaterThan(gen0), "a collection of generation 0 ran");
+        Assert.That(GC.CollectionCount(2), Is.EqualTo(gen2), "and not one of the whole heap");
     }
 }
