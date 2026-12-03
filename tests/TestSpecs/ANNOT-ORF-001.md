@@ -15,6 +15,8 @@
 |--------|-------|----------|
 | `FindOrfs(dna, minLen, bothStrands, requireStart)` | GenomeAnnotator | Canonical |
 | `FindLongestOrfsPerFrame(dna, bothStrands)` | GenomeAnnotator | Per-frame variant |
+| `FindOrfs(dna, minLen, bothStrands, requireStart, GeneticCode?, startCodons)` | GenomeAnnotator | Canonical (public overload, B11 F61: any NCBI table, table-own or custom start set) |
+| `FindLongestOrfsPerFrame(dna, bothStrands, GeneticCode?, startCodons)` | GenomeAnnotator | Per-frame variant (public overload, B11 F61) |
 
 ### Alternate/Wrapper Methods (Smoke Testing Only)
 | Method | Class | Priority |
@@ -28,7 +30,7 @@
 > canonical getorf port in `Translator` (half-open forward coordinates, reverse strand `L - end`, protein with terminating `*`,
 > order strand/frame/start): stop-to-stop = `Translator.FindOrfs(OrfFindMode.TranslationStopToStop)` (minSize = 3 * max(minLength, 1)),
 > start-to-stop = `Translator.FindStartToStopOrfs` with the ATG/GTG/TTG start set and nested in-frame starts, terminated ORFs only.
-> The internal overload with `translationTable` (Prodigal tables, B11 F55) keeps table 11 as the default behaviour.
+> The overload `FindOrfs(..., int translationTable)` (Prodigal tables, B11 F55) keeps table 11 as its default behaviour; since B11 F61 the public overloads `FindOrfs(..., GeneticCode?, startCodons)` / `FindLongestOrfsPerFrame(..., GeneticCode?, startCodons)` take any NCBI `GeneticCode` (its stops, translation and own initiation codons, or an explicit `startCodons` set); `null` keeps the standard code with the ATG/GTG/TTG set.
 
 ---
 
@@ -154,7 +156,8 @@
 ## Consolidation Plan
 
 ### Completed ✅
-- **Canonical Test File:** `GenomeAnnotator_ORF_Tests.cs` — 30 tests (including TestCase variants), all with strong exact assertions
+- **Canonical Test File:** `GenomeAnnotator_ORF_Tests.cs` — 47 cases (30 `[Test]` + 17 `[TestCase]`), all with strong exact assertions
+- **Genetic-code / start-codon tests (B11 R4-1, F61):** `GenomeAnnotator_ORF_GeneticCode_Tests.cs` — 9 tests (M27-M32: tables 1/4/11, table-own starts, custom start set, stop-to-stop and reverse strand under table 4, `FindLongestOrfsPerFrame`, Rosalind sample ATG-only, errors); plus the MCP `find_orfs` / `longest_orfs_per_frame` tests
 - **Wrapper Smoke Tests:** TranslatorTests.cs trimmed to 3 smoke tests (removed 4 duplicates)
 - **Alternate Smoke Tests:** GenomicAnalyzerTests.cs — 3 smoke tests kept as-is
 - **Old tests:** ORF tests removed from GenomeAnnotatorTests.cs (consolidated into canonical file)
@@ -183,9 +186,9 @@ reference, 0 mismatches (see `docs/Evidence/ANNOT-ORF-001-Evidence.md`).
 
 | ID | Test Case | Evidence | Expected Result |
 |----|-----------|----------|-----------------|
-| M21 | `FindOrfs(..., geneticCode: null)` == default overload; Rosalind sample with `["ATG"]` | Rosalind ORF | 4 distinct proteins; 7 ORFs with ATG/GTG/TTG |
-| M22 | Table 4, `ATGTGAAAATAA` | Biopython `translate(table=4, cds=True)` = `MWK` | `MWK*` (table 1: `M*`) |
-| M23 | Code given -> table's own starts: CTG (table 1), ATT (table 11) | Biopython start sets | ORF `MK*`; GTG not a table-1 start; no code: ATG/GTG/TTG |
-| M24 | `startCodons` override (`ATG`, `gtg`, `GUG`); invalid codon | `Translator.FindStartToStopOrfs` | ORF set changes; `ArgumentException` |
-| M25 | Stop-to-stop under table 4; reverse strand under table 4; `FindLongestOrfsPerFrame` with code/starts | getorf `-find 0` | code stops honoured; coordinates mapped |
-| M26 | MCP `translationTable` / `startCodons`; unknown table 99 | tool contract | pass-through; `ArgumentException` |
+| M27 | `FindOrfs(..., geneticCode: null)` == default overload; Rosalind sample with `["ATG"]` | Rosalind ORF | 4 distinct proteins; 7 ORFs with ATG/GTG/TTG |
+| M28 | Table 4, `ATGTGAAAATAA` | Biopython `translate(table=4, cds=True)` = `MWK` | `MWK*` (table 1: `M*`) |
+| M29 | Code given -> table's own starts: CTG (table 1), ATT (table 11) | Biopython start sets | ORF `MK*`; GTG not a table-1 start; no code: ATG/GTG/TTG |
+| M30 | `startCodons` override (`ATG`, `gtg`, `GUG`); invalid codon | `Translator.FindStartToStopOrfs` | ORF set changes; `ArgumentException` |
+| M31 | Stop-to-stop under table 4; reverse strand under table 4; `FindLongestOrfsPerFrame` with code/starts | getorf `-find 0` | code stops honoured; coordinates mapped |
+| M32 | MCP `translationTable` / `startCodons`; unknown table 99 | tool contract | pass-through; `ArgumentException` |

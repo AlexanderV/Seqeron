@@ -5,8 +5,8 @@
 | Algorithm Group | Annotation |
 | Test Unit ID | ANNOT-ORF-001 |
 | Related Projects | Seqeron.Genomics |
-| Implementation Status | Simplified |
-| Last Reviewed | 2026-09-28 |
+| Implementation Status | Complete (EMBOSS getorf / NCBI ORF Finder definition: start-to-stop and stop-to-stop, six frames, any NCBI genetic code, table-own or custom start set; gene-level scoring lives in `PredictGenes`) |
+| Last Reviewed | 2026-12-03 |
 
 ## 1. Overview
 
@@ -128,12 +128,12 @@ Repository-specific behavior confirmed by source and tests:
 
 **Intentionally simplified:**
 
-- ORF detection is based only on start/stop structure and minimum length; **consequence:** coding potential, codon bias, and organism-specific evidence do not influence which ORFs are returned.
+- ORF detection is by definition (getorf, NCBI ORF Finder) based only on start/stop structure and minimum length; **consequence:** coding potential and codon bias do not influence which ORFs `FindOrfs` returns (they are applied downstream: `CalculateCodingPotential`, Fickett, CPAT, Prodigal scoring in `PredictGenes`).
 - Alternate APIs in `GenomicAnalyzer` and `Translator` are not normalized to the same contract; **consequence:** wrapper results may differ from the canonical annotation surface for the same sequence and threshold values.
 
 **Not implemented:**
 
-- Organism-specific start-codon sets or trained coding-potential models; **users should rely on:** no current alternative in this repository.
+- Nothing within the ORF-detection scope. Organism-specific start-codon sets are available (a `GeneticCode`'s own initiation codons, e.g. table 11 TTG/CTG/ATT/ATC/ATA/ATG/GTG, or an explicit `startCodons` set, B11 F61); trained coding-potential models exist outside ORF detection (`CpatModel.Train` / `PredictCodingProbability`, Fickett TESTCODE, Prodigal-trained gene model in `PredictGenes`).
 
 ### 5.4 Deviations and Assumptions
 
