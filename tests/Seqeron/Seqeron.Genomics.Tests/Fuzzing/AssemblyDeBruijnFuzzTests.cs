@@ -85,7 +85,7 @@ public class AssemblyDeBruijnFuzzTests
     // SequenceAssembler_AssembleDeBruijn_Tests (#region Double-stranded default).
     private static SequenceAssembler.AssemblyResult SingleStrand(
         IReadOnlyList<string> reads, SequenceAssembler.AssemblyParameters? parameters)
-        => SequenceAssembler.AssembleDeBruijn(reads, parameters, includeReverseComplement: false, clipTips: false);
+        => SequenceAssembler.AssembleDeBruijn(reads, parameters, includeReverseComplement: false, clipTips: false, removeBubbles: false);
 
     /// <summary>A fuzzed read of the given length over the DNA alphabet.</summary>
     private static string RandomRead(Random rng, int length)
@@ -573,7 +573,7 @@ public class AssemblyDeBruijnFuzzTests
             var prm = new SequenceAssembler.AssemblyParameters(KmerSize: k, MinContigLength: 1);
             double cutoff = rng.Next(3) == 0 ? 0 : rng.Next(1, 8) / 2.0;
 
-            var full = SequenceAssembler.AssembleDeBruijn(reads, prm, both, clipTips: false);
+            var full = SequenceAssembler.AssembleDeBruijn(reads, prm, both, clipTips: false, removeBubbles: false);
             var cleaned = SequenceAssembler.AssembleDeBruijn(reads, prm, both, rng.Next(2) == 0, rng.Next(0, 3 * k), cutoff, rng.Next(2) == 0);
             var again = SequenceAssembler.AssembleDeBruijn(reads, prm, both, true);
 
@@ -655,7 +655,7 @@ public class AssemblyDeBruijnFuzzTests
 
             if (tips > 0)
             {
-                var unclipped = SequenceAssembler.AssembleDeBruijn(reads, prm, true, clipTips: false);
+                var unclipped = SequenceAssembler.AssembleDeBruijn(reads, prm, true, clipTips: false, removeBubbles: false);
                 unclipped.Contigs.Count.Should().BeGreaterThan(1, "the unclipped graph keeps the erroneous branches");
             }
 
@@ -663,6 +663,118 @@ public class AssemblyDeBruijnFuzzTests
         }
 
         recovered.Should().BeGreaterThan(100, "enough repeat-free genomes were generated to make the property meaningful");
+    }
+
+    // Ground truth (planted bubbles, Velvet Tour Bus): a repeat-free genome (as above) is tiled by error-free reads, each present
+    // three times in random orientation; one extra read carries a variant haplotype (1-3 substitutions within 3 bp, the variant
+    // k-mers are new on both strands, at least k error-free bases on each side) at multiplicity 1. The variant is a complete
+    // bubble of 2k-ish bases with the lower multiplicity, so Velvet's Tour Bus (comparePaths: LCS >= length - 3, divergence 0.2,
+    // path <= 100 bp) merges it into the genome branch: the result is exactly the error-free genome. Without bubble removal the
+    // genome is not recovered.
+    [Test]
+    [CancelAfter(60_000)]
+    public void AssembleDeBruijn_PlantedBubbles_RemovalRecoversTheErrorFreeGenome()
+    {
+        var rng = new Random(143_009);
+        int recovered = 0;
+        for (int trial = 0; trial < 300; trial++)
+        {
+            int k = new[] { 9, 11, 13 }[rng.Next(3)];
+            string genome = RandomRead(rng, rng.Next(110, 125));
+            var vertices = Enumerable.Range(0, genome.Length - k + 2).Select(i => genome.Substring(i, k - 1)).ToList();
+            var vertexSet = new HashSet<string>(vertices.Concat(vertices.Select(ReverseComplementOf)));
+            if (vertexSet.Count != 2 * vertices.Count)
+                continue; // not repeat-free (also excludes self-complementary vertices)
+
+            // both flanks of the bubble at least 2k k-mers long (shorter dead-end flanks are tips and are clipped first)
+            int position = rng.Next(3 * k + 4, genome.Length - 3 * k - 8);
+            var variant = genome.ToCharArray();
+            int substitutions = rng.Next(1, 4);
+            var offsets = Enumerable.Range(1, 2).OrderBy(_ => rng.Next()).Take(substitutions - 1).Prepend(0).ToList();
+            foreach (int offset in offsets)
+            {
+                int p = position + offset;
+                char wrong;
+                do wrong = "ACGT"[rng.Next(4)]; while (wrong == genome[p]);
+                variant[p] = wrong;
+            }
+
+            string variantGenome = new(variant);
+            string variantRead = variantGenome.Substring(position - k - 2, 2 * k + 8);
+            var truth = new HashSet<string>(KmersOf(new[] { genome, ReverseComplementOf(genome) }, k));
+            var novel = KmersOf(new[] { variantRead }, k).ToList();
+            if (novel.Count(x => !truth.Contains(x)) < k || novel.Any(x => !truth.Contains(x) && truth.Contains(ReverseComplementOf(x))))
+                continue;
+            var reads = new List<string>();
+            int readLength = rng.Next(k + 6, k + 20);
+            for (int start = 0; start < genome.Length; start += rng.Next(2, 6))
+            {
+                string read = genome.Substring(Math.Min(start, genome.Length - readLength), readLength);
+                for (int copy = 0; copy < 3; copy++)
+                    reads.Add(Orient(rng, read));
+            }
+
+            reads.Add(Orient(rng, variantRead));
+            // Velvet starts the tour bus at the node with the highest outgoing arc multiplicity (ties: arbitrary heap order); extra
+            // copies (more than any tiling coverage) of a read ending at the first substitution make the arc into the bubble the heaviest, so the walk starts upstream.
+            string anchor = genome.Substring(position - k - 6, k + 7);
+            for (int copy = 0; copy < 80; copy++)
+                reads.Add(Orient(rng, anchor));
+            var prm = new SequenceAssembler.AssemblyParameters(KmerSize: k, MinContigLength: 1);
+            string expected = string.CompareOrdinal(genome, ReverseComplementOf(genome)) <= 0 ? genome : ReverseComplementOf(genome);
+
+            // precondition: the uncleaned unitig graph is exactly one simple bubble (flank, two branches, flank); Seqeron's arcs are
+            // (k-1)-overlaps, so a variant that also overlaps the genome's other strand would build a larger tangle
+            if (SequenceAssembler.AssembleDeBruijn(reads, prm, true, clipTips: false, removeBubbles: false).Contigs.Count != 4)
+                continue;
+
+            var removed = SequenceAssembler.AssembleDeBruijn(reads, prm);
+            removed.Contigs.Should().Equal(new[] { expected }, "the lower-multiplicity variant branch is merged into the genome; trial " + trial);
+            SequenceAssembler.AssembleDeBruijn(reads, prm, true, removeBubbles: false).Contigs
+                .Should().NotEqual(new[] { expected }, "without the tour bus the variant branch stays (or the short flank is clipped as a tip)");
+            recovered++;
+        }
+
+        recovered.Should().BeGreaterThan(100, "enough repeat-free genomes were generated to make the property meaningful");
+    }
+
+    // Tour Bus never invents sequence: on random reads (both strand models, any k, tip clipping on/off, cut-off) the k-mers of
+    // the contigs are a subset of the k-mers of the reads (and their reverse complements), the run is deterministic and the
+    // paths limit knobs (maxBubbleLength 0 = nothing can merge) give the bubble-free result.
+    [Test]
+    [CancelAfter(60_000)]
+    public void AssembleDeBruijn_RandomBubbleRemoval_OnlyRemovesKmers_AndIsDeterministic()
+    {
+        var rng = new Random(143_010);
+        for (int trial = 0; trial < 500; trial++)
+        {
+            int k = rng.Next(3, 10);
+            var reads = Enumerable.Range(0, rng.Next(2, 10))
+                                  .Select(_ => RandomRead(rng, rng.Next(k, k + 18)))
+                                  .ToList();
+            bool both = rng.Next(2) == 0;
+            bool clip = rng.Next(2) == 0;
+            var prm = new SequenceAssembler.AssemblyParameters(KmerSize: k, MinContigLength: 1);
+            double divergence = new[] { 0.0, 0.2, 0.5, 1.0 }[rng.Next(4)];
+            int gaps = rng.Next(0, 6);
+            int length = rng.Next(0, 4) == 0 ? rng.Next(0, 30) : 100;
+
+            var raw = SequenceAssembler.AssembleDeBruijn(reads, prm, both, clipTips: false, removeBubbles: false);
+            var bubbles = SequenceAssembler.AssembleDeBruijn(reads, prm, both, clip, 0, 0, false, true, length, divergence, gaps);
+            var again = SequenceAssembler.AssembleDeBruijn(reads, prm, both, clip, 0, 0, false, true, length, divergence, gaps);
+            var allowed = new HashSet<string>(KmersOf(raw.Contigs, k), StringComparer.Ordinal);
+            if (both)
+                allowed.UnionWith(allowed.ToList().Select(ReverseComplementOf));
+            KmersOf(bubbles.Contigs, k).Should().OnlyContain(x => allowed.Contains(x), "bubble removal never invents k-mers");
+            again.Contigs.Should().Equal(bubbles.Contigs, "deterministic");
+
+            if (length == 0)
+            {
+                // nothing fits a zero-length branch: the result is the tip-clipped graph
+                var none = SequenceAssembler.AssembleDeBruijn(reads, prm, both, clip, 0, 0, false, false);
+                bubbles.Contigs.Should().Equal(none.Contigs, "maxBubbleLength 0 merges nothing");
+            }
+        }
     }
 
     private static string Orient(Random rng, string read) => rng.Next(2) == 0 ? read : ReverseComplementOf(read);

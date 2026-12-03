@@ -180,7 +180,11 @@ public static partial class SequenceAssembler
         bool clipTips = true,
         int minTipLength = 0,
         double coverageCutoff = 0,
-        bool autoCoverageCutoff = false)
+        bool autoCoverageCutoff = false,
+        bool removeBubbles = true,
+        int maxBubbleLength = 100,
+        double maxBubbleDivergence = 0.2,
+        int maxBubbleGaps = 3)
     {
         // NB: `new AssemblyParameters()` on a record struct is zero-initialisation (KmerSize 0,
         // MinContigLength 0), NOT the declared defaults — use DefaultParameters.
@@ -188,6 +192,11 @@ public static partial class SequenceAssembler
         int k = param.KmerSize;
         ValidateDeBruijnK(k);
         ArgumentOutOfRangeException.ThrowIfNegative(minTipLength);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxBubbleLength);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxBubbleGaps);
+        if (double.IsNaN(maxBubbleDivergence) || maxBubbleDivergence < 0 || maxBubbleDivergence > 1)
+            throw new ArgumentOutOfRangeException(nameof(maxBubbleDivergence), maxBubbleDivergence,
+                "The bubble divergence must lie in [0, 1] (Velvet -max_divergence).");
         if (double.IsNaN(coverageCutoff) || coverageCutoff < 0)
             throw new ArgumentOutOfRangeException(nameof(coverageCutoff), coverageCutoff,
                 "The coverage cut-off must be a non-negative number (0 = off).");
@@ -200,7 +209,7 @@ public static partial class SequenceAssembler
         for (int i = 0; i < folded.Length; i++)
             folded[i] = reads[i] == null ? null : FoldToAcgt(reads[i]);
 
-        bool cleaning = clipTips || coverageCutoff > 0 || autoCoverageCutoff;
+        bool cleaning = clipTips || removeBubbles || coverageCutoff > 0 || autoCoverageCutoff;
 
         // (1) Distinct k-mers through the canonical counter (upper-case keys); the occurrence counts
         // (k-mers = node coverage, (k+1)-mers = arc multiplicity) are kept only when graph cleaning needs them.
@@ -221,19 +230,20 @@ public static partial class SequenceAssembler
                     kmerCounts[entry.Key] = kmerCounts.GetValueOrDefault(entry.Key) + entry.Value;
             }
 
-            if (clipTips && read.Length > k)
+            if ((clipTips || removeBubbles) && read.Length > k)
             {
                 foreach (KeyValuePair<string, int> entry in read.AsSpan().CountKmersSpan(k + 1))
                     arcCounts[entry.Key] = arcCounts.GetValueOrDefault(entry.Key) + entry.Value;
             }
         }
 
-        // (1b) Velvet graph cleaning: tip clipping and the coverage cut-off (see CleanDeBruijnKmers).
+        // (1b) Velvet graph cleaning: tip clipping, Tour Bus bubble removal and the coverage cut-off (see CleanDeBruijnKmers).
         if (cleaning)
         {
             kmers = CleanDeBruijnKmers(
                 kmers, k, includeReverseComplement, kmerCounts, arcCounts,
-                clipTips, minTipLength > 0 ? minTipLength : 2 * k, coverageCutoff, autoCoverageCutoff);
+                clipTips, minTipLength > 0 ? minTipLength : 2 * k, coverageCutoff, autoCoverageCutoff,
+                removeBubbles, maxBubbleLength, maxBubbleDivergence, maxBubbleGaps);
         }
 
         // (2) One edge per distinct k-mer; nodes and edges in ordinal order for determinism.

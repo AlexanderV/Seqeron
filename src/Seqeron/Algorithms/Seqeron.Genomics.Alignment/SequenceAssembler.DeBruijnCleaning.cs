@@ -6,11 +6,13 @@ public static partial class SequenceAssembler
 {
     /// <summary>
     /// Velvet graph cleaning on the unitig graph of a k-mer set (Zerbino &amp; Birney 2008, Genome Res 18:821;
-    /// Velvet 1.2.10 <c>velvetg</c> <c>run2.c</c>). Order of the Velvet pipeline, minus the bubble
-    /// removal (<c>correctGraph</c> / Tour Bus, not implemented here):
+    /// Velvet 1.2.10 <c>velvetg</c> <c>run2.c</c>). Order of the Velvet pipeline, with the bubble
+    /// removal (<c>correctGraph</c> / Tour Bus, <see cref="UnitigGraph.RemoveBubbles"/>) between the two tip stages:
     /// <list type="number">
     /// <item><c>clipTips_pg</c> (<c>concatenatedPreGraph.c</c>) — tips of fewer than 2k k-mers whose arc is a
     /// minority at the junction;</item>
+    /// <item><c>correctGraph</c> (<c>correctedGraph.c</c>, Tour Bus) — bubbles whose two branches agree
+    /// (LCS &gt;= length - 3 and divergence &lt;= 0.2, each branch at most 100 bp) lose the lower-multiplicity branch;</item>
     /// <item><c>clipTipsHard</c> (<c>correctedGraph.c</c>, the end of <c>correctGraph</c>) — dead-end chains of
     /// fewer than 2k k-mers, regardless of multiplicity;</item>
     /// <item><c>removeLowCoverageNodesAndDenounceDubiousReads</c> (<c>graphStats.c</c>, <c>-cov_cutoff</c>) —
@@ -34,12 +36,26 @@ public static partial class SequenceAssembler
         bool clipTips,
         long tipCutoff,
         double coverageCutoff,
-        bool autoCoverageCutoff)
+        bool autoCoverageCutoff,
+        bool removeBubbles = false,
+        int maxBubbleLength = 100,
+        double maxBubbleDivergence = 0.2,
+        int maxBubbleGaps = 3)
     {
         var graph = new UnitigGraph(kmers, k, doubleStranded, kmerCounts, arcCounts);
         if (clipTips)
-        {
             graph.ClipTipsMultiplicity(tipCutoff);
+
+        if (removeBubbles)
+        {
+            // Velvet correctGraph (Tour Bus), then the clipTipsHard that ends it.
+            graph = Rebuild(graph);
+            if (graph.RemoveBubbles(maxBubbleLength, maxBubbleDivergence, maxBubbleGaps))
+                graph = Rebuild(graph);
+        }
+
+        if (clipTips)
+        {
             graph.ClipTipsHard(tipCutoff);
             if (graph.AnyRemoved)
                 graph = Rebuild(graph);
@@ -69,7 +85,7 @@ public static partial class SequenceAssembler
     }
 
     /// <summary>Mutable unitig graph with the Velvet tip / coverage operations.</summary>
-    private sealed class UnitigGraph
+    private sealed partial class UnitigGraph
     {
         private readonly int _k;
         private readonly bool _doubleStranded;
