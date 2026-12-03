@@ -394,3 +394,10 @@ Ground truth (error-free genome of 200-400 nt, 20x coverage in 60-nt reads of bo
 ## R1-WP28 addendum (2026-12-03): MCP surface audit (A16-1, A16-2, A16-3)
 
 New wrappers `build_de_bruijn_graph` (`SequenceAssembler.BuildDeBruijnGraph`) and `find_maximal_non_branching_paths` (`FindMaximalNonBranchingPaths`) expose the textbook BA3K/BA3M graph layer that `assemble_de_bruijn` builds on. Values asserted through the wrappers are the sourced core values: Langmead DBG k = 3 graph of AAABBBA (AA->AA,AB; AB->BB; BB->BB,BA); Rosalind BA3M sample (1->2->3, 3->4, 3->5, 6->7->6); Rosalind BA3K sample (contigs AGA ATG ATG CAT GAT TGGA TGT via build then find). The wrapper rejects a node listed twice (a dictionary key cannot repeat).
+
+## R1-WP30 (A18-1) hand-derived exact values replacing weak assertions
+
+No new external source was opened; values are derived by hand from already-recorded rules and match the library output.
+- `AssembleDeBruijn(["ACGTACGTACGT","ACGTACGTTTTT"], k=5)`: Rosalind BA3M maximal non-branching paths on the 4-mer-node graph = {ACGTACGT, ACGTTTT, TTTTT}; strand-merged output {ACGTACGT, AAAACGT, AAAAA}.
+- `CalculateCoverage("ACGTACGTACGT", {ACGTACGT, CGTACGTA}, 5)` (leftmost placement) = 1,2,2,2,2,2,2,2,1,0,0,0.
+- QC (windows 500/step 250; DUST per Morgulis 2006): N^200 inside 1200 bp -> max N fraction 200/500 = 0.4; (CAG)^200 -> 199 copies of the first 6-mer frame; A^600 -> DUST C(598,2)/597 = 299; trailing window 100/350.
