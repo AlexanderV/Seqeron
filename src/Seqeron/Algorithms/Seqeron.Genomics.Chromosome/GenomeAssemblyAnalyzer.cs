@@ -2512,13 +2512,19 @@ public static class GenomeAssemblyAnalyzer
         return pooled;
     }
 
-    /// <summary>nucmer defaults (MUMmer 3/4 usage text): <c>-g</c> maxgap.</summary>
+    /// <summary>nucmer default <c>-c</c>/<c>--mincluster</c> (MUMmer 4 <c>nucmer_cmdline.yaggo</c>: 65; mgaps <c>-l</c>).</summary>
+    private const int NucmerMinCluster = 65;
+
+    /// <summary>nucmer default <c>-l</c>/<c>--minmatch</c> (<c>nucmer_cmdline.yaggo</c>: 20; mummer <c>-l</c>).</summary>
+    private const int NucmerMinMatch = 20;
+
+    /// <summary>nucmer default <c>-g</c>/<c>--maxgap</c> (<c>nucmer_cmdline.yaggo</c>: 90; mgaps <c>-s</c>).</summary>
     private const int NucmerMaxGap = 90;
 
-    /// <summary>nucmer default <c>--diagfactor</c> (<c>-d</c>): clustering diagonal-difference separation factor.</summary>
+    /// <summary>nucmer default <c>--diagfactor</c> (<c>-d</c>, 0.12): mgaps <c>-f</c> separation factor.</summary>
     private const double NucmerDiagonalFactor = 0.12;
 
-    /// <summary>nucmer default <c>--diagdiff</c> (<c>-D</c>): fixed diagonal difference allowed between adjacent matches.</summary>
+    /// <summary>nucmer default <c>--diagdiff</c> (<c>-D</c>, 5): mgaps <c>-d</c> fixed diagonal difference.</summary>
     private const int NucmerDiagonalDifference = 5;
 
     /// <summary>
@@ -2543,12 +2549,13 @@ public static class GenomeAssemblyAnalyzer
     /// <para>Coordinates are 0-based inclusive on the forward strand of each sequence; blocks are ordered by
     /// reference sequence (input order), Start1, then Start2. <c>IsInverted</c> is true when the block matches the
     /// reverse-complement strand of the query. Unlike nucmer no match extension (Smith–Waterman between anchors)
-    /// is done: a block spans first anchor start to last anchor end.</para>
+    /// is done: a block spans first anchor start to last anchor end. (nucmer 4 replaces <c>N</c> in the reference
+    /// by random bases; here every non-ACGT symbol never matches, as MUMmer 3 <c>mummer -n</c>.)</para>
     /// </remarks>
     /// <param name="assembly1">Reference sequences.</param>
     /// <param name="assembly2">Query sequences.</param>
-    /// <param name="minBlockSize">Minimum summed anchor length of a block (nucmer <c>-c</c>; mgaps <c>-l</c>).</param>
-    /// <param name="kmerSize">Minimum MUM length (nucmer <c>-l</c> minmatch; default 21 as before, nucmer 20).</param>
+    /// <param name="minBlockSize">Minimum summed anchor length of a cluster (nucmer <c>-c</c> = mgaps <c>-l</c>, default 65).</param>
+    /// <param name="kmerSize">Minimum MUM length (nucmer <c>-l</c> minmatch = mummer <c>-l</c>, default 20).</param>
     /// <param name="maxGap">Maximum query gap between linked anchors (nucmer <c>-g</c>, 90).</param>
     /// <param name="diagonalFactor">Diagonal separation factor (nucmer <c>-d</c>, 0.12).</param>
     /// <param name="diagonalDifference">Fixed diagonal difference (nucmer <c>-D</c>, 5).</param>
@@ -2557,8 +2564,8 @@ public static class GenomeAssemblyAnalyzer
         FindSyntenicBlocks(
             IEnumerable<(string Id, string Sequence)> assembly1,
             IEnumerable<(string Id, string Sequence)> assembly2,
-            int minBlockSize = 1000,
-            int kmerSize = 21,
+            int minBlockSize = NucmerMinCluster,
+            int kmerSize = NucmerMinMatch,
             int maxGap = NucmerMaxGap,
             double diagonalFactor = NucmerDiagonalFactor,
             int diagonalDifference = NucmerDiagonalDifference,
@@ -2594,40 +2601,69 @@ public static class GenomeAssemblyAnalyzer
             f.AsSpan().TryGetReverseComplement(span);
         })).ToList();
 
+        // nucmer indexes ALL reference records as one text (sequence_info: records joined by a single separator),
+        // so MUM uniqueness is over the whole reference set and mgaps clusters pooled coordinates; the clusters
+        // are cut back into per-record runs afterwards (FileAligner::thread_align_file / append_cluster).
+        var refIds = new List<string>();
+        var refStarts = new List<int>();
+        var pooledBuilder = new System.Text.StringBuilder();
         foreach (var (refId, refSeq) in assembly1)
         {
-            string reference = NormalizeForMatching(refSeq, '#');
-            if (reference.Length < minMatch)
-                continue;
+            if (pooledBuilder.Length > 0)
+                pooledBuilder.Append('#');
+            refIds.Add(refId);
+            refStarts.Add(pooledBuilder.Length);
+            pooledBuilder.Append(NormalizeForMatching(refSeq, '#'));
+        }
+        if (refIds.Count == 0 || pooledBuilder.Length < minMatch)
+            yield break;
 
-            var tree = global::SuffixTree.SuffixTree.Build(reference);
-            var found = new List<(int Start1, int End1, int Q, int Start2, int End2, bool Inverted)>();
+        var tree = global::SuffixTree.SuffixTree.Build(pooledBuilder.ToString());
+        var found = new List<(int Ref, int Start1, int End1, int Q, int Start2, int End2, bool Inverted)>();
 
-            for (int q = 0; q < queries.Count; q++)
+        for (int q = 0; q < queries.Count; q++)
+        {
+            int n = queries[q].Forward.Length;
+            for (int strand = 0; strand < 2; strand++)
             {
-                int n = queries[q].Forward.Length;
-                for (int strand = 0; strand < 2; strand++)
-                {
-                    string query = strand == 0 ? queries[q].Forward : reverse[q];
-                    var mums = tree.FindMaximalUniqueMatches(query, minMatch, uniqueness);
-                    if (mums.Count == 0)
-                        continue;
+                string query = strand == 0 ? queries[q].Forward : reverse[q];
+                var mums = tree.FindMaximalUniqueMatches(query, minMatch, uniqueness);
+                if (mums.Count == 0)
+                    continue;
 
-                    foreach (var chain in clusterer.Cluster(mums.Select(m => (m.PositionInText, m.PositionInQuery, m.Length)).ToList()))
+                foreach (var chain in clusterer.Cluster(mums.Select(m => (m.PositionInText, m.PositionInQuery, m.Length)).ToList()))
+                {
+                    for (int i = 0; i < chain.Count;)
                     {
-                        int s1 = chain.Min(m => m.Start1), e1 = chain.Max(m => m.Start1 + m.Len) - 1;
-                        int s2 = chain.Min(m => m.Start2), e2 = chain.Max(m => m.Start2 + m.Len) - 1;
+                        // nucmer append_cluster: consecutive matches of one reference record form one cluster.
+                        int record = RecordOf(refStarts, chain[i].Start1);
+                        int runEnd = i;
+                        while (runEnd < chain.Count && RecordOf(refStarts, chain[runEnd].Start1) == record)
+                            runEnd++;
+                        var run = chain.GetRange(i, runEnd - i);
+                        i = runEnd;
+
+                        int offset = refStarts[record];
+                        int s1 = run.Min(m => m.Start1) - offset, e1 = run.Max(m => m.Start1 + m.Len) - 1 - offset;
+                        int s2 = run.Min(m => m.Start2), e2 = run.Max(m => m.Start2 + m.Len) - 1;
                         // Reverse strand: positions are on RC(query); map back to the forward strand.
                         if (strand == 1)
                             (s2, e2) = (n - 1 - e2, n - 1 - s2);
-                        found.Add((s1, e1, q, s2, e2, strand == 1));
+                        found.Add((record, s1, e1, q, s2, e2, strand == 1));
                     }
                 }
             }
-
-            foreach (var b in found.OrderBy(f => f.Start1).ThenBy(f => f.Start2).ThenBy(f => f.Q).ThenBy(f => f.Inverted))
-                yield return (refId, b.Start1, b.End1, queries[b.Q].Id, b.Start2, b.End2, b.Inverted);
         }
+
+        foreach (var b in found.OrderBy(f => f.Ref).ThenBy(f => f.Start1).ThenBy(f => f.Start2).ThenBy(f => f.Q).ThenBy(f => f.Inverted))
+            yield return (refIds[b.Ref], b.Start1, b.End1, queries[b.Q].Id, b.Start2, b.End2, b.Inverted);
+    }
+
+    /// <summary>Index of the reference record containing pooled position <paramref name="pos"/> (last record start ≤ pos).</summary>
+    private static int RecordOf(List<int> starts, int pos)
+    {
+        int idx = starts.BinarySearch(pos);
+        return idx >= 0 ? idx : ~idx - 1;
     }
 
     /// <summary>Upper-cases and replaces every non-ACGT symbol by <paramref name="mismatchSymbol"/> (never matched; distinct per side).</summary>
@@ -2877,7 +2913,9 @@ public static class GenomeAssemblyAnalyzer
                 }
 
                 if (total >= _minOutputScore)
-                    output.Add(a.Where(m => m.Good).Select(m => ((int)m.Start1, (int)m.Start2, (int)m.Len)).ToList());
+                    // nucmer append_cluster: (Start1 + Simple_Adj, Start2 + Simple_Adj, Len - Simple_Adj); Simple_Adj of the
+                    // chain head is 0, of the others the overlap trimmed against their predecessor.
+                    output.Add(a.Where(m => m.Good).Select(m => ((int)(m.Start1 + m.Adj), (int)(m.Start2 + m.Adj), (int)(m.Len - m.Adj))).ToList());
 
                 a = a.Where(m => !m.Good).ToList();
             }

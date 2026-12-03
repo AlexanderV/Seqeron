@@ -601,13 +601,13 @@ public class ChromosomeTools
             name1, name2, kmerSize);
     }
 
-    [McpServerTool(Name = "find_syntenic_blocks_assemblies", Title = "Assembly — Syntenic blocks (k-mer based)", ReadOnly = true)]
+    [McpServerTool(Name = "find_syntenic_blocks_assemblies", Title = "Assembly — Syntenic blocks (nucmer MUM clusters)", ReadOnly = true)]
     [Description("Find syntenic blocks between two assemblies as nucmer does: maximal unique matches (MUMs, assembly 1 = reference) clustered by the MUMmer mgaps algorithm on both strands; flags inverted blocks. Coordinates 0-based inclusive.")]
     public static SyntenicBlocksResult FindSyntenicBlocksAssemblies(
         [Description("Assembly 1 sequences.")] IReadOnlyList<NamedSequence> assembly1,
         [Description("Assembly 2 sequences.")] IReadOnlyList<NamedSequence> assembly2,
-        [Description("Minimum summed anchor length of a block (nucmer -c; default 1000).")] int minBlockSize = 1000,
-        [Description("Minimum MUM length (nucmer -l; default 21).")] int kmerSize = 21,
+        [Description("Minimum summed anchor length of a block (nucmer -c; default 65).")] int minBlockSize = 65,
+        [Description("Minimum MUM length (nucmer -l; default 20).")] int kmerSize = 20,
         [Description("Maximum gap between clustered anchors (nucmer -g; default 90).")] int maxGap = 90,
         [Description("Diagonal separation factor (nucmer -d; default 0.12).")] double diagonalFactor = 0.12,
         [Description("Fixed diagonal difference between clustered anchors (nucmer -D; default 5).")] int diagonalDifference = 5,

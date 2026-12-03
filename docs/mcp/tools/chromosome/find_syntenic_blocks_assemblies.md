@@ -15,18 +15,21 @@ Find syntenic blocks between two assemblies (nucmer model: MUMs + mgaps clusteri
 ## Description
 
 Finds blocks as MUMmer's `nucmer` does before extension (Delcher et al. 2002; Marçais et al. 2018). Assembly 1
-is the reference, assembly 2 the query. For every (reference sequence, query sequence) pair and both query
-strands, maximal unique matches of length ≥ `kmerSize` (unique in the reference, nucmer `--mumreference`; both,
+is the reference, assembly 2 the query. Defaults are nucmer's own (`-c 65 -l 20 -g 90 -d 0.12 -D 5`). As in
+nucmer, all reference sequences form one pooled text (uniqueness is over the whole reference set) and every query
+sequence on both strands is matched against it; maximal unique matches of length ≥ `kmerSize` (unique in the reference, nucmer `--mumreference`; both,
 `--mum`, with `uniqueInBoth`) are found with the library suffix tree; non-ACGT symbols never match. The anchors
 are clustered with the `mgaps` algorithm of MUMmer 4 (repeat filtering, union-find over anchors whose gap ≤
 `maxGap` and diagonal difference ≤ max(`diagonalDifference`, `diagonalFactor`·gap), repeated extraction of the
-highest-scoring colinear chain); a chain with summed anchor length ≥ `minBlockSize` is a block. Coordinates are
+highest-scoring colinear chain); a chain with summed anchor length (sum of the match lengths) ≥ `minBlockSize` is a
+cluster, which is then cut into one block per reference sequence it touches. Option mapping (MUMmer 4 `nucmer_main.cc`,
+`nucmer_ori.pl`): `-c`→mgaps `-l`, `-g`→`-s`, `-D`→`-d`, `-d`→`-f`, `-l`→mummer `-l`. Coordinates are
 0-based inclusive on the forward strand of each sequence; `isInverted` marks the reverse-complement strand.
 No Smith–Waterman extension between anchors is done (a block spans first anchor start to last anchor end).
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.cs#L895](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L895)
+- Source: [GenomeAssemblyAnalyzer.cs#L2564](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L2564)
 
 ## Input Schema
 
@@ -34,8 +37,8 @@ No Smith–Waterman extension between anchors is done (a block spans first ancho
 |-----------|------|----------|-------------|
 | `assembly1` | array | Yes | Assembly 1 sequences `{ id, sequence }`. |
 | `assembly2` | array | Yes | Assembly 2 sequences `{ id, sequence }`. |
-| `minBlockSize` | integer | No | Minimum summed anchor length of a block (nucmer `-c`; default 1000, > 0). |
-| `kmerSize` | integer | No | Minimum MUM length (nucmer `-l`; default 21, > 0). |
+| `minBlockSize` | integer | No | Minimum summed anchor length of a block (nucmer `-c` = mgaps `-l`; default 65, > 0). |
+| `kmerSize` | integer | No | Minimum MUM length (nucmer `-l`; default 20, > 0). |
 | `maxGap` | integer | No | Maximum gap between clustered anchors (nucmer `-g`; default 90, ≥ 0). |
 | `diagonalFactor` | number | No | Diagonal separation factor (nucmer `-d`; default 0.12, ≥ 0). |
 | `diagonalDifference` | integer | No | Fixed diagonal difference (nucmer `-D`; default 5, ≥ 0). |
@@ -59,9 +62,9 @@ No Smith–Waterman extension between anchors is done (a block spans first ancho
 
 ## Example
 
-Two identical 5 kb sequences → one forward block [0, 4999] on both with `isInverted = false`. Query `A + RC(B) + C` (150-bp segments) against `A + B + C` → three blocks, the middle one `isInverted = true`.
+Two identical 5 kb sequences (`minBlockSize` 1000, `kmerSize` 21 given explicitly) → one forward block [0, 4999] on both with `isInverted = false`. Query `A + RC(B) + C` (150-bp segments) against `A + B + C` → three blocks, the middle one `isInverted = true`.
 
 ## References
 
-- [GenomeAssemblyAnalyzer.FindSyntenicBlocks](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L895)
+- [GenomeAssemblyAnalyzer.FindSyntenicBlocks](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L2564)
 - [compare_assemblies](compare_assemblies.md)

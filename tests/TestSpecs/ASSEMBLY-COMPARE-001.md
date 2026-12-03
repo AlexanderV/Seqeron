@@ -18,7 +18,8 @@
 | 1 | Mash (Ondov et al. 2016): J, D = −(1/k)ln(2J/(1+J)), canonical ACGT-only k-mers, boundary rules (via `KmerAnalyzer`) | 1 | doi:10.1186/s13059-016-0997-x | – |
 | 2 | Containment index (Koslicki & Zabeti 2019; sourmash) via `KmerAnalyzer.ContainmentIndex` | 1 | – | – |
 | 3 | MUMmer 4 `mgaps` (`src/tigr/mgaps.cc`, `include/mummer/mgaps.hh`) | 3 (reference implementation) | raw.githubusercontent.com/mummer4/mummer/master | 2026-11-25 |
-| 4 | nucmer usage (defaults −l 20, −c 65, −g 90, −d 0.12, −D 5, `--mumreference`); MUMmer 3 manual | 2 | mummer.sourceforge.net/manual (snippets) | 2026-11-25 |
+| 4 | nucmer usage (defaults −l 20, −c 65, −g 90, −d 0.12, −D 5, `--mumreference`); MUMmer 3 manual; **MUMmer 4 `nucmer_cmdline.yaggo`, `nucmer_main.cc`, `nucmer.hpp`, `nucmer.cc`, `nucmer_ori.pl` (R1-WP13: option → mgaps mapping, pooled reference, `append_cluster`)** | 2/3 | mummer.sourceforge.net/manual; raw.githubusercontent.com/mummer4/mummer/master | 2026-12-03 |
+| 6 | Mash `Command.cpp` (`kmer` default 21, 1..32) | 3 | raw.githubusercontent.com/marbl/Mash/master | 2026-12-03 |
 | 5 | Delcher et al. 2002 (NAR 30:2478), Marçais et al. 2018 (dnadiff) — model only | 1 | – | – |
 
 ### 1.2 Key Evidence Points
@@ -46,7 +47,7 @@
 | Method | Class | Type | Notes |
 |--------|-------|------|-------|
 | `CompareAssemblies(asm1, asm2, name1, name2, kmerSize=21)` | GenomeAssemblyAnalyzer | Canonical (Mash model) | `KmerAnalyzer.DistinctKmers(Canonical, AcgtOnly)`, `MashDistanceFromJaccard` |
-| `FindSyntenicBlocks(asm1, asm2, minBlockSize=1000, kmerSize=21, maxGap=90, diagonalFactor=0.12, diagonalDifference=5, uniqueInBoth=false)` | GenomeAssemblyAnalyzer | Canonical (nucmer front end) | suffix-tree MUMs + `MgapsClusterer` port |
+| `FindSyntenicBlocks(asm1, asm2, minBlockSize=65, kmerSize=20, maxGap=90, diagonalFactor=0.12, diagonalDifference=5, uniqueInBoth=false)` | GenomeAssemblyAnalyzer | Canonical (nucmer front end) | suffix-tree MUMs + `MgapsClusterer` port |
 | MCP `compare_assemblies`, `find_syntenic_blocks_assemblies` | ChromosomeTools | Wrapper | delegate |
 
 ---
@@ -77,3 +78,16 @@
 
 `GenomeAssemblyAnalyzer`: five `ToUpperInvariant` folds -> `SequenceCase.ToUpperAscii`; `FindRepetitiveRegions` unit counts via `KmerEnumerator` + span lookup (new private `UnitCounts`); private `IsAcgt` deleted -> `IsValidDna` (identical on the upper-cased input). New tests in `Unit/Chromosome/GenomeAssemblyAnalyzer_AsciiFold_Tests.cs`: `FindRepetitiveRegions_NonAsciiLetter_ActsAsNonAcgtSymbol` (U+017F, U+0130 vs N), `FindRepetitiveRegions_LowerCase_EqualsUpperCase`, `EstimateCompletenessFromKmers_LongSAndS_AreDistinctKmers`, `EstimateCompletenessFromKmers_Canonical_NonAsciiKmer_RejectedAsNotAcgt`, `FindMarkerHits_NonAsciiMarkerBase_FullLengthHitFound`, `FindMarkerHits_LowerCaseMarkerAndAssembly_FullIdentity`, `FindSyntenicBlocks_NonAsciiQueryLetter_ActsAsNonAcgt`, `CalculateLocalQuality_NonAsciiLetter_ExcludedFromGc`.
 
+
+## R1-WP13 addendum (2026-12-03): nucmer defaults, pooled reference, kmerSize wiring (A13-1, A13-2, A13-7)
+
+Defaults flipped to nucmer's (`minBlockSize` 65 = `-c`, `kmerSize` 20 = `-l`); nucmer indexes all reference records as one text (uniqueness over the whole reference set, clustering on pooled coordinates, chain cut per record afterwards, `Simple_Adj` trim). `CompareAssemblies` k = 21 kept (Mash default). MCP title/description/docs updated.
+
+| ID | Test Case | Expected | Test |
+|----|-----------|----------|------|
+| W1 | defaults are nucmer's (150-bp blocks found without options) | 3 blocks = explicit 65/20 | `FindSyntenicBlocks_DefaultsAreNucmerDefaults_C65_L20`, MCP `FindSyntenicBlocksAssemblies_Defaults_AreNucmerDefaults` |
+| W2 | `kmerSize` = minimum MUM length | l 29/30 block, l 31 none | `FindSyntenicBlocks_KmerSizeIsTheMinimumMumLength` |
+| W3 | reference uniqueness is pooled | A in r0 and r1 → no block | `FindSyntenicBlocks_ReferenceRecordsArePooled_UniquenessIsOverTheWholeReference` |
+| W4 | cluster spanning records cut per record after the −c test | 2 blocks of 50; none when apart | `FindSyntenicBlocks_ClusterSpanningRecords_IsCutPerRecord_AfterTheMinimumScore` |
+
+The 12 `OracleCases` fixtures are unchanged under the updated oracle. Binary parity (TRF / mgaps): `docs/Validation/review-2026-09/R1-WP13-binaries-handoff.md` (not executed).

@@ -73,4 +73,13 @@ public class FindSyntenicBlocksAssembliesTests
         var both = ChromosomeTools.FindSyntenicBlocksAssemblies(asm1, asm2, 65, 20, uniqueInBoth: true).Items;
         Assert.That(both, Has.Count.EqualTo(3));
     }
+
+    [Test]
+    public void FindSyntenicBlocksAssemblies_Defaults_AreNucmerDefaults()
+    {
+        // nucmer -c 65 -l 20: a 150-bp identical sequence is a block without passing any option (old default 1000 gave none).
+        var a = new List<NamedSequence> { new("s1", Rand(11, 150)) };
+        var items = ChromosomeTools.FindSyntenicBlocksAssemblies(a, a).Items;
+        Assert.That(items.Select(i => (i.Start1, i.End1, i.Start2, i.End2, i.IsInverted)), Is.EqualTo(new[] { (0, 149, 0, 149, false) }));
+    }
 }
