@@ -1,0 +1,9 @@
+### Skip accounting (checked build)
+
+- results in the run: 13905
+- executed: 12657
+- skipped (ignore rows of the list): 20
+- explicit, not selected: 1228
+- unlisted skips: 0
+
+the skips of the run are exactly the skips of the list: holds (20 skipped, 1228 explicit not selected)

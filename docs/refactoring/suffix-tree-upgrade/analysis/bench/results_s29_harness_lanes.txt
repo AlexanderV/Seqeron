@@ -1,0 +1,17 @@
+full differential fuzz: master seed 20261203, 826.3 s, 278246 cases, 0 failure(s)
+lane tiny: budget 144 s, ran 144.0 s, 7899 cases (251603 code units), 2950 skipped, 0 failure(s); first uniform:3e30080c52d19089:59:2:0, last thue-morse:9008af5c11e83e28:32:64:1992
+lane small: budget 144 s, ran 144.1 s, 1366 cases (801347 code units), 552 skipped, 0 failure(s); first akb:b8809cb69d883841:134:4:72, last splice:5b28fbbf8fc41b60:671:4:0
+lane large: budget 96 s, ran 103.5 s, 120 cases (2622127 code units), 59 skipped, 0 failure(s); first abab-noise:3cf672773ba2c241:3871:4:2, last permutation:86be2b6ea6342c46:51639:51639:0
+lane xl: budget 36 s, ran 254.3 s, 7 cases (1684809 code units), 3 skipped, 0 failure(s); first akb:8faa1699480fd0b0:165612:257:45, last periodic-noise:90884df5774a0a66:460763:2:48
+lane corruption: budget 108 s, ran 108.2 s, 268805 cases (59474131 code units), 104410 skipped, 0 failure(s); first fibonacci:12a25c2c6aadadae:48:4:1538/SealedLeafDepth, last uniform:5b785470ab1ac18a:62:4:0/TableField
+lane concurrency: budget 72 s, ran 72.2 s, 49 cases (18747 code units), 0 skipped, 0 failure(s); first abab-noise:c1293f8221d4c910:627:4:8, last abab-noise:66880bfd4dfc7fab:1403:256:29; 2340 repetitions of 4 threads
+families of lane tiny: abab-noise=579, akb=635, block-copy=635, debruijn=641, fibonacci=587, periodic-noise=626, permutation=569, runs=628, skewed=584, splice=621, thue-morse=574, unicode-mix=614, uniform=606
+
+full differential fuzz: master seed 20261204, 693.0 s, 274019 cases, 0 failure(s)
+lane tiny: budget 144 s, ran 144.1 s, 7851 cases (250090 code units), 2819 skipped, 0 failure(s); first permutation:9d558fddef98d9a5:46:46:0, last unicode-mix:9d495876dcb25b6d:58:10:0
+lane small: budget 144 s, ran 144.6 s, 1345 cases (792410 code units), 570 skipped, 0 failure(s); first runs:9538c99df5f3c20e:261:26:2, last uniform:12872d7ca58d2e53:1418:4:0
+lane large: budget 96 s, ran 100.3 s, 109 cases (2558510 code units), 52 skipped, 0 failure(s); first runs:03d4b32d9a5ea6ca:52175:2:3, last abab-noise:faa4ab78ebfda4c8:35421:4:4
+lane xl: budget 36 s, ran 123.5 s, 6 cases (1256560 code units), 1 skipped, 0 failure(s); first abab-noise:f4507a7cd21d1f15:165669:8:26, last debruijn:1315da1c4a3c20d2:153369:5:0
+lane corruption: budget 108 s, ran 108.3 s, 264611 cases (58177856 code units), 102504 skipped, 0 failure(s); first periodic-noise:8a0aae26844ddbad:3967:1:49/SealedPayloadFlip, last runs:c7fa88644e164697:37:2:64/HeaderFlip
+lane concurrency: budget 72 s, ran 72.2 s, 97 cases (28098 code units), 0 skipped, 0 failure(s); first thue-morse:412e7bdb4884ec5f:60:2:2295, last fibonacci:1ab09606a17a5df4:74:4:193; 4420 repetitions of 4 threads
+families of lane tiny: abab-noise=603, akb=588, block-copy=604, debruijn=636, fibonacci=613, periodic-noise=618, permutation=593, runs=581, skewed=570, splice=583, thue-morse=603, unicode-mix=610, uniform=649
