@@ -236,6 +236,8 @@ public static class GenomeAssemblyAnalyzer
     /// <param name="Identity">Identical columns / alignment columns (gap columns included; BLAST / EMBOSS identity), in [0, 1].</param>
     /// <param name="Coverage">Aligned marker span / marker length = (MarkerEnd − MarkerStart + 1) / length
     /// (compleasm <c>Protein_mapped_rate = (Protein_End − Protein_Start) / Protein_length</c>), in (0, 1].</param>
+    /// <param name="BitScore">BLAST bit score (λS − ln K)/ln 2 of the alignment (<see cref="BlastStatistics"/>); NaN when not computed.</param>
+    /// <param name="EValue">Karlin-Altschul E-value of the alignment against the whole assembly; NaN when not computed.</param>
     public readonly record struct MarkerHit(
         string SequenceId,
         char Strand,
@@ -244,7 +246,9 @@ public static class GenomeAssemblyAnalyzer
         int MarkerStart,
         int MarkerEnd,
         double Identity,
-        double Coverage);
+        double Coverage,
+        double BitScore = double.NaN,
+        double EValue = double.NaN);
 
     /// <summary>
     /// k-mer spectrum evaluation of a read set (error rate, genome size) and, when an assembly is
@@ -890,10 +894,15 @@ public static class GenomeAssemblyAnalyzer
     #region Completeness Assessment
 
     /// <summary>
-    /// Seed word length of the marker search: BLAST+ <c>megablast</c> (the default <c>blastn</c> task)
-    /// <c>word_size</c> 28. A marker shorter than this is seeded by its whole length (exact occurrence).
+    /// Default seed word length of the marker search: BLAST+ <c>megablast</c> (the default <c>blastn</c>
+    /// program) <c>word_size</c> 28; the <c>blastn</c> task default is 11 (BLAST+ User Manual, blastn options).
+    /// A marker shorter than the word is seeded by its whole length (exact occurrence). Any word size ≥ 4
+    /// (BLAST+ blastn minimum) is accepted through the <c>seedWordSize</c> parameter; there is no upper limit.
     /// </summary>
     public const int MarkerSeedWordSize = 28;
+
+    /// <summary>BLAST+ blastn minimum <c>word_size</c>.</summary>
+    public const int MinMarkerSeedWordSize = 4;
 
     /// <summary>
     /// compleasm <c>--min_length_percent</c> default (0.6): a hit is valid when its aligned fraction of the
@@ -908,9 +917,14 @@ public static class GenomeAssemblyAnalyzer
     /// <remarks>
     /// <para><b>Hit search</b> (<see cref="FindMarkerHits(string, IEnumerable{ValueTuple{string, string}})"/>):
     /// each marker and its reverse complement are seeded with exact ACGT words of
-    /// <see cref="MarkerSeedWordSize"/> and every seed cluster is extended by Smith-Waterman-Gotoh local
-    /// alignment with the BLAST+ blastn scoring (<see cref="SequenceAligner.BlastDna"/>). A hit reports
-    /// identity (identical / alignment columns) and coverage (aligned marker span / marker length).</para>
+    /// <paramref name="seedWordSize"/> (default <see cref="MarkerSeedWordSize"/>; 11 = BLAST+ blastn task) and
+    /// every seed cluster is extended by Smith-Waterman-Gotoh local alignment with the BLAST+ blastn scoring
+    /// (<see cref="SequenceAligner.BlastDna"/>). A hit reports identity (identical / alignment columns),
+    /// coverage (aligned marker span / marker length), the BLAST bit score and the Karlin-Altschul E-value
+    /// (<see cref="BlastStatistics"/>: E = K·m'·n'·e^(−λS), m = marker length, n = total assembly length,
+    /// N = number of assembly sequences). With <paramref name="maxEValue"/> set, hits whose E-value exceeds it
+    /// are discarded (BLAST+ blastn <c>-evalue</c>: default 10; BUSCO's tblastn search uses 1e-3); null keeps
+    /// every aligned hit (the seed alone is then the significance filter).</para>
     /// <para><b>Classification</b> = compleasm <c>record_1st_gene_label</c> (Huang &amp; Li 2023, length-rate
     /// mode, v0.2.6): valid hits are those with coverage ≥ <paramref name="minLengthFraction"/> OR identity
     /// ≥ <paramref name="identityThreshold"/> (compleasm <c>pass_tids</c> filter); no valid hit → Missing;
@@ -921,28 +935,33 @@ public static class GenomeAssemblyAnalyzer
     /// <para><b>Not BUSCO itself:</b> BUSCO/compleasm search lineage protein HMM profiles (HMMER, with
     /// lineage score and length cut-offs) through gene predictors or miniprot; this method aligns the caller's
     /// nucleotide marker sequences directly, so frameshifts/introns are not modelled and no profile score
-    /// cut-off exists (the 28-bp exact seed is the significance filter).</para>
+    /// cut-off exists (significance is the exact seed plus the optional E-value filter).</para>
     /// </remarks>
     /// <param name="assembly">Assembly sequences (id, sequence); case-insensitive.</param>
     /// <param name="markerGenes">Marker genes (id, nucleotide sequence); each entry is one marker.</param>
     /// <param name="identityThreshold">compleasm <c>min_identity</c> analogue in [0, 1] (default 0.9; compleasm's protein default is 0.4).</param>
     /// <param name="coverageThreshold">compleasm <c>min_complete</c> in [0, 1] (default 0.9).</param>
     /// <param name="minLengthFraction">compleasm <c>min_length_percent</c> in [0, 1] (default 0.6).</param>
+    /// <param name="seedWordSize">Exact seed length (default 28, megablast; 11 = blastn task); ≥ <see cref="MinMarkerSeedWordSize"/>.</param>
+    /// <param name="maxEValue">Optional E-value cut-off (&gt; 0); hits above it are ignored. Null = no filter (default).</param>
     /// <exception cref="ArgumentNullException"><paramref name="assembly"/> or <paramref name="markerGenes"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">A threshold is outside [0, 1] or NaN.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A threshold is outside [0, 1] or NaN, <paramref name="seedWordSize"/> &lt; 4, or <paramref name="maxEValue"/> is not positive.</exception>
     /// <exception cref="ArgumentException">A sequence is null or a marker is empty.</exception>
     public static CompletenessResult AssessCompleteness(
         IEnumerable<(string Id, string Sequence)> assembly,
         IEnumerable<(string GeneId, string Sequence)> markerGenes,
         double identityThreshold = 0.9,
         double coverageThreshold = 0.9,
-        double minLengthFraction = DefaultMarkerMinLengthFraction)
+        double minLengthFraction = DefaultMarkerMinLengthFraction,
+        int seedWordSize = MarkerSeedWordSize,
+        double? maxEValue = null)
     {
         ArgumentNullException.ThrowIfNull(assembly);
         ArgumentNullException.ThrowIfNull(markerGenes);
         ValidateFraction(identityThreshold, nameof(identityThreshold));
         ValidateFraction(coverageThreshold, nameof(coverageThreshold));
         ValidateFraction(minLengthFraction, nameof(minLengthFraction));
+        ValidateSeedOptions(seedWordSize, maxEValue);
 
         var assemblySeqs = MaterializeAssembly(assembly, nameof(assembly));
         var markers = markerGenes
@@ -955,7 +974,7 @@ public static class GenomeAssemblyAnalyzer
         int singleCopy = 0, duplicated = 0, fragmented = 0, missing = 0;
         foreach (string marker in markers)
         {
-            var hits = FindMarkerHitsCore(marker, assemblySeqs);
+            var hits = FindMarkerHitsCore(marker, assemblySeqs, seedWordSize, maxEValue);
             switch (ClassifyMarker(hits, identityThreshold, coverageThreshold, minLengthFraction))
             {
                 case MarkerClass.Single: singleCopy++; break;
@@ -982,7 +1001,7 @@ public static class GenomeAssemblyAnalyzer
     /// Finds the local alignments of one marker gene to the assembly, on both strands.
     /// </summary>
     /// <remarks>
-    /// Seeds: every ACGT-only word of length w = min(<see cref="MarkerSeedWordSize"/>, marker length) shared
+    /// Seeds: every ACGT-only word of length w = min(<paramref name="seedWordSize"/>, marker length) shared
     /// by the marker (or its reverse complement) and a sequence gives a diagonal d = sequence position −
     /// marker position. Sorted diagonals are split where consecutive values differ by more than half the
     /// marker length (two non-overlapping copies differ by at least the marker length), and each cluster
@@ -990,21 +1009,28 @@ public static class GenomeAssemblyAnalyzer
     /// <see cref="SequenceAligner.LocalAlignAffine(string, string, ScoringMatrix?)"/> and
     /// <see cref="SequenceAligner.BlastDna"/> (+2/−3, gap 5 + 2·k). Identical hits from overlapping windows
     /// are reported once. Coordinates are 0-based inclusive; reverse-strand hits keep forward-strand
-    /// sequence coordinates and forward marker coordinates.
+    /// sequence coordinates and forward marker coordinates. Every hit carries its BLAST bit score and
+    /// Karlin-Altschul E-value (<see cref="BlastStatistics"/>, search space = marker length × total assembly
+    /// length, N = number of sequences); <paramref name="maxEValue"/> discards hits above the cut-off.
     /// </remarks>
     /// <param name="markerSequence">Marker nucleotide sequence (non-empty; case-insensitive).</param>
     /// <param name="assembly">Assembly sequences (id, sequence).</param>
+    /// <param name="seedWordSize">Exact seed length (default 28 = megablast; 11 = blastn task); ≥ 4.</param>
+    /// <param name="maxEValue">Optional E-value cut-off (&gt; 0); null = keep every aligned hit.</param>
     /// <returns>Hits ordered by strand ('+' first), input sequence order, then start.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="markerSequence"/> or <paramref name="assembly"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="markerSequence"/> is empty or a sequence is null.</exception>
     public static IReadOnlyList<MarkerHit> FindMarkerHits(
         string markerSequence,
-        IEnumerable<(string Id, string Sequence)> assembly)
+        IEnumerable<(string Id, string Sequence)> assembly,
+        int seedWordSize = MarkerSeedWordSize,
+        double? maxEValue = null)
     {
         ArgumentNullException.ThrowIfNull(markerSequence);
         ArgumentNullException.ThrowIfNull(assembly);
+        ValidateSeedOptions(seedWordSize, maxEValue);
         string marker = RequireMarker("marker", markerSequence, nameof(markerSequence));
-        return FindMarkerHitsCore(marker, MaterializeAssembly(assembly, nameof(assembly)));
+        return FindMarkerHitsCore(marker, MaterializeAssembly(assembly, nameof(assembly)), seedWordSize, maxEValue);
     }
 
     private enum MarkerClass { Missing, Fragmented, Single, Duplicated }
@@ -1044,11 +1070,26 @@ public static class GenomeAssemblyAnalyzer
         return clusters == 1 ? MarkerClass.Single : MarkerClass.Duplicated;
     }
 
-    private static List<MarkerHit> FindMarkerHitsCore(string marker, List<(string Id, string Sequence)> assembly)
+    private static void ValidateSeedOptions(int seedWordSize, double? maxEValue)
+    {
+        if (seedWordSize < MinMarkerSeedWordSize)
+            throw new ArgumentOutOfRangeException(nameof(seedWordSize), seedWordSize,
+                $"The seed word size must be at least {MinMarkerSeedWordSize} (BLAST+ blastn minimum).");
+        if (maxEValue is { } e && !(e > 0))
+            throw new ArgumentOutOfRangeException(nameof(maxEValue), maxEValue, "The E-value cut-off must be positive.");
+    }
+
+    private static List<MarkerHit> FindMarkerHitsCore(
+        string marker, List<(string Id, string Sequence)> assembly, int seedWordSize, double? maxEValue)
     {
         int length = marker.Length;
-        int word = Math.Min(MarkerSeedWordSize, length);
+        int word = Math.Min(seedWordSize, length);
         var hits = new List<MarkerHit>();
+        var statistics = BlastStatistics.GetBlastnGappedParameters(SequenceAligner.BlastDna);
+        long databaseLength = 0;
+        foreach (var (_, sequence) in assembly)
+            databaseLength += sequence.Length;
+        long databaseSequences = assembly.Count;
 
         foreach (char strand in "+-")
         {
@@ -1089,11 +1130,17 @@ public static class GenomeAssemblyAnalyzer
                     if (!seen.Add((queryStart, queryEnd, start, end)))
                         continue;
 
+                    double eValue = BlastStatistics.EValue(
+                        alignment.Score, statistics, length, Math.Max(databaseLength, 1), Math.Max(databaseSequences, 1));
+                    if (maxEValue is { } cutoff && eValue > cutoff)
+                        continue;
+
                     double identity = SequenceAligner.CalculateStatistics(alignment, SequenceAligner.BlastDna).Identity / 100.0;
                     int markerStart = strand == '+' ? queryStart : length - 1 - queryEnd;
                     int markerEnd = strand == '+' ? queryEnd : length - 1 - queryStart;
                     hits.Add(new MarkerHit(id, strand, start, end, markerStart, markerEnd, identity,
-                        (queryEnd - queryStart + 1) / (double)length));
+                        (queryEnd - queryStart + 1) / (double)length,
+                        BlastStatistics.BitScore(alignment.Score, statistics), eValue));
                 }
             }
         }
@@ -1101,7 +1148,71 @@ public static class GenomeAssemblyAnalyzer
         return hits;
     }
 
-    /// <summary>2-bit code of an upper-case base (A=0, C=1, G=2, T=3), −1 for anything else.</summary>
+    /// <summary>
+    /// Positional seed index of the query: ACGT-only window of length <paramref name="word"/> → ascending start
+    /// positions. Windows are enumerated by the canonical <see cref="KmerEnumerator"/> (with its
+    /// <see cref="KmerEnumerator.Position"/>); a window containing a non-ACGT base is skipped
+    /// (Jellyfish / BLAST seeding rule). Any word length is supported (no 2-bit packing limit).
+    /// </summary>
+    private static Dictionary<string, List<int>> BuildSeedIndex(string query, int word)
+    {
+        var index = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+        var lookup = index.GetAlternateLookup<ReadOnlySpan<char>>();
+        var scan = new AcgtWindowScanner(query);
+        var kmers = query.AsSpan().EnumerateKmers(word);
+        while (kmers.MoveNext())
+        {
+            if (!scan.IsAcgtWindow(kmers.Position, word))
+                continue;
+            if (!lookup.TryGetValue(kmers.Current, out var positions))
+            {
+                positions = new List<int>();
+                lookup[kmers.Current] = positions;
+            }
+            positions.Add(kmers.Position);
+        }
+        return index;
+    }
+
+    private static List<int> CollectSeedDiagonals(string sequence, int word, Dictionary<string, List<int>> seedIndex)
+    {
+        var diagonals = new List<int>();
+        var lookup = seedIndex.GetAlternateLookup<ReadOnlySpan<char>>();
+        var scan = new AcgtWindowScanner(sequence);
+        var kmers = sequence.AsSpan().EnumerateKmers(word);
+        while (kmers.MoveNext())
+        {
+            if (!scan.IsAcgtWindow(kmers.Position, word))
+                continue;
+            if (lookup.TryGetValue(kmers.Current, out var queryPositions))
+            {
+                foreach (int q in queryPositions)
+                    diagonals.Add(kmers.Position - q);
+            }
+        }
+        return diagonals;
+    }
+
+    /// <summary>Amortised O(1) "is this window ACGT-only" test for left-to-right windows of an upper-case sequence.</summary>
+    private struct AcgtWindowScanner(string sequence)
+    {
+        private int _scanned;
+        private int _lastNonAcgt = -1;
+
+        public bool IsAcgtWindow(int start, int word)
+        {
+            int end = start + word - 1;
+            while (_scanned <= end)
+            {
+                if (BaseCode(sequence[_scanned]) < 0)
+                    _lastNonAcgt = _scanned;
+                _scanned++;
+            }
+            return _lastNonAcgt < start;
+        }
+    }
+
+    /// <summary>Upper-case base → 0..3 for A, C, G, T; −1 for anything else.</summary>
     private static int BaseCode(char c) => c switch
     {
         'A' => 0,
@@ -1110,57 +1221,6 @@ public static class GenomeAssemblyAnalyzer
         'T' => 3,
         _ => -1,
     };
-
-    /// <summary>
-    /// Enumerates (position, 2-bit word) for every ACGT-only window of length <paramref name="word"/>
-    /// (≤ 31) of an upper-case sequence; a non-ACGT base restarts the window (Jellyfish/BLAST seeding rule).
-    /// This is a positional seed scan, not k-mer counting, so it does not route through KmerAnalyzer.
-    /// </summary>
-    private static IEnumerable<(int Position, ulong Word)> EnumerateSeedWords(string sequence, int word)
-    {
-        ulong mask = word == 32 ? ulong.MaxValue : (1UL << (2 * word)) - 1;
-        ulong code = 0;
-        int filled = 0;
-        for (int i = 0; i < sequence.Length; i++)
-        {
-            int b = BaseCode(sequence[i]);
-            if (b < 0)
-            {
-                filled = 0;
-                code = 0;
-                continue;
-            }
-            code = ((code << 2) | (uint)b) & mask;
-            if (++filled >= word)
-                yield return (i - word + 1, code);
-        }
-    }
-
-    private static Dictionary<ulong, List<int>> BuildSeedIndex(string query, int word)
-    {
-        var index = new Dictionary<ulong, List<int>>();
-        foreach (var (position, code) in EnumerateSeedWords(query, word))
-        {
-            if (!index.TryGetValue(code, out var positions))
-                index[code] = positions = new List<int>();
-            positions.Add(position);
-        }
-        return index;
-    }
-
-    private static List<int> CollectSeedDiagonals(string sequence, int word, Dictionary<ulong, List<int>> seedIndex)
-    {
-        var diagonals = new List<int>();
-        foreach (var (position, code) in EnumerateSeedWords(sequence, word))
-        {
-            if (seedIndex.TryGetValue(code, out var queryPositions))
-            {
-                foreach (int q in queryPositions)
-                    diagonals.Add(position - q);
-            }
-        }
-        return diagonals;
-    }
 
     private static List<(string Id, string Sequence)> MaterializeAssembly(
         IEnumerable<(string Id, string Sequence)> assembly, string paramName)
@@ -2452,13 +2512,19 @@ public static class GenomeAssemblyAnalyzer
         return pooled;
     }
 
-    /// <summary>nucmer defaults (MUMmer 3/4 usage text): <c>-g</c> maxgap.</summary>
+    /// <summary>nucmer default <c>-c</c>/<c>--mincluster</c> (MUMmer 4 <c>nucmer_cmdline.yaggo</c>: 65; mgaps <c>-l</c>).</summary>
+    private const int NucmerMinCluster = 65;
+
+    /// <summary>nucmer default <c>-l</c>/<c>--minmatch</c> (<c>nucmer_cmdline.yaggo</c>: 20; mummer <c>-l</c>).</summary>
+    private const int NucmerMinMatch = 20;
+
+    /// <summary>nucmer default <c>-g</c>/<c>--maxgap</c> (<c>nucmer_cmdline.yaggo</c>: 90; mgaps <c>-s</c>).</summary>
     private const int NucmerMaxGap = 90;
 
-    /// <summary>nucmer default <c>--diagfactor</c> (<c>-d</c>): clustering diagonal-difference separation factor.</summary>
+    /// <summary>nucmer default <c>--diagfactor</c> (<c>-d</c>, 0.12): mgaps <c>-f</c> separation factor.</summary>
     private const double NucmerDiagonalFactor = 0.12;
 
-    /// <summary>nucmer default <c>--diagdiff</c> (<c>-D</c>): fixed diagonal difference allowed between adjacent matches.</summary>
+    /// <summary>nucmer default <c>--diagdiff</c> (<c>-D</c>, 5): mgaps <c>-d</c> fixed diagonal difference.</summary>
     private const int NucmerDiagonalDifference = 5;
 
     /// <summary>
@@ -2483,12 +2549,13 @@ public static class GenomeAssemblyAnalyzer
     /// <para>Coordinates are 0-based inclusive on the forward strand of each sequence; blocks are ordered by
     /// reference sequence (input order), Start1, then Start2. <c>IsInverted</c> is true when the block matches the
     /// reverse-complement strand of the query. Unlike nucmer no match extension (Smith–Waterman between anchors)
-    /// is done: a block spans first anchor start to last anchor end.</para>
+    /// is done: a block spans first anchor start to last anchor end. (nucmer 4 replaces <c>N</c> in the reference
+    /// by random bases; here every non-ACGT symbol never matches, as MUMmer 3 <c>mummer -n</c>.)</para>
     /// </remarks>
     /// <param name="assembly1">Reference sequences.</param>
     /// <param name="assembly2">Query sequences.</param>
-    /// <param name="minBlockSize">Minimum summed anchor length of a block (nucmer <c>-c</c>; mgaps <c>-l</c>).</param>
-    /// <param name="kmerSize">Minimum MUM length (nucmer <c>-l</c> minmatch; default 21 as before, nucmer 20).</param>
+    /// <param name="minBlockSize">Minimum summed anchor length of a cluster (nucmer <c>-c</c> = mgaps <c>-l</c>, default 65).</param>
+    /// <param name="kmerSize">Minimum MUM length (nucmer <c>-l</c> minmatch = mummer <c>-l</c>, default 20).</param>
     /// <param name="maxGap">Maximum query gap between linked anchors (nucmer <c>-g</c>, 90).</param>
     /// <param name="diagonalFactor">Diagonal separation factor (nucmer <c>-d</c>, 0.12).</param>
     /// <param name="diagonalDifference">Fixed diagonal difference (nucmer <c>-D</c>, 5).</param>
@@ -2497,8 +2564,8 @@ public static class GenomeAssemblyAnalyzer
         FindSyntenicBlocks(
             IEnumerable<(string Id, string Sequence)> assembly1,
             IEnumerable<(string Id, string Sequence)> assembly2,
-            int minBlockSize = 1000,
-            int kmerSize = 21,
+            int minBlockSize = NucmerMinCluster,
+            int kmerSize = NucmerMinMatch,
             int maxGap = NucmerMaxGap,
             double diagonalFactor = NucmerDiagonalFactor,
             int diagonalDifference = NucmerDiagonalDifference,
@@ -2534,40 +2601,69 @@ public static class GenomeAssemblyAnalyzer
             f.AsSpan().TryGetReverseComplement(span);
         })).ToList();
 
+        // nucmer indexes ALL reference records as one text (sequence_info: records joined by a single separator),
+        // so MUM uniqueness is over the whole reference set and mgaps clusters pooled coordinates; the clusters
+        // are cut back into per-record runs afterwards (FileAligner::thread_align_file / append_cluster).
+        var refIds = new List<string>();
+        var refStarts = new List<int>();
+        var pooledBuilder = new System.Text.StringBuilder();
         foreach (var (refId, refSeq) in assembly1)
         {
-            string reference = NormalizeForMatching(refSeq, '#');
-            if (reference.Length < minMatch)
-                continue;
+            if (pooledBuilder.Length > 0)
+                pooledBuilder.Append('#');
+            refIds.Add(refId);
+            refStarts.Add(pooledBuilder.Length);
+            pooledBuilder.Append(NormalizeForMatching(refSeq, '#'));
+        }
+        if (refIds.Count == 0 || pooledBuilder.Length < minMatch)
+            yield break;
 
-            var tree = global::SuffixTree.SuffixTree.Build(reference);
-            var found = new List<(int Start1, int End1, int Q, int Start2, int End2, bool Inverted)>();
+        var tree = global::SuffixTree.SuffixTree.Build(pooledBuilder.ToString());
+        var found = new List<(int Ref, int Start1, int End1, int Q, int Start2, int End2, bool Inverted)>();
 
-            for (int q = 0; q < queries.Count; q++)
+        for (int q = 0; q < queries.Count; q++)
+        {
+            int n = queries[q].Forward.Length;
+            for (int strand = 0; strand < 2; strand++)
             {
-                int n = queries[q].Forward.Length;
-                for (int strand = 0; strand < 2; strand++)
-                {
-                    string query = strand == 0 ? queries[q].Forward : reverse[q];
-                    var mums = tree.FindMaximalUniqueMatches(query, minMatch, uniqueness);
-                    if (mums.Count == 0)
-                        continue;
+                string query = strand == 0 ? queries[q].Forward : reverse[q];
+                var mums = tree.FindMaximalUniqueMatches(query, minMatch, uniqueness);
+                if (mums.Count == 0)
+                    continue;
 
-                    foreach (var chain in clusterer.Cluster(mums.Select(m => (m.PositionInText, m.PositionInQuery, m.Length)).ToList()))
+                foreach (var chain in clusterer.Cluster(mums.Select(m => (m.PositionInText, m.PositionInQuery, m.Length)).ToList()))
+                {
+                    for (int i = 0; i < chain.Count;)
                     {
-                        int s1 = chain.Min(m => m.Start1), e1 = chain.Max(m => m.Start1 + m.Len) - 1;
-                        int s2 = chain.Min(m => m.Start2), e2 = chain.Max(m => m.Start2 + m.Len) - 1;
+                        // nucmer append_cluster: consecutive matches of one reference record form one cluster.
+                        int record = RecordOf(refStarts, chain[i].Start1);
+                        int runEnd = i;
+                        while (runEnd < chain.Count && RecordOf(refStarts, chain[runEnd].Start1) == record)
+                            runEnd++;
+                        var run = chain.GetRange(i, runEnd - i);
+                        i = runEnd;
+
+                        int offset = refStarts[record];
+                        int s1 = run.Min(m => m.Start1) - offset, e1 = run.Max(m => m.Start1 + m.Len) - 1 - offset;
+                        int s2 = run.Min(m => m.Start2), e2 = run.Max(m => m.Start2 + m.Len) - 1;
                         // Reverse strand: positions are on RC(query); map back to the forward strand.
                         if (strand == 1)
                             (s2, e2) = (n - 1 - e2, n - 1 - s2);
-                        found.Add((s1, e1, q, s2, e2, strand == 1));
+                        found.Add((record, s1, e1, q, s2, e2, strand == 1));
                     }
                 }
             }
-
-            foreach (var b in found.OrderBy(f => f.Start1).ThenBy(f => f.Start2).ThenBy(f => f.Q).ThenBy(f => f.Inverted))
-                yield return (refId, b.Start1, b.End1, queries[b.Q].Id, b.Start2, b.End2, b.Inverted);
         }
+
+        foreach (var b in found.OrderBy(f => f.Ref).ThenBy(f => f.Start1).ThenBy(f => f.Start2).ThenBy(f => f.Q).ThenBy(f => f.Inverted))
+            yield return (refIds[b.Ref], b.Start1, b.End1, queries[b.Q].Id, b.Start2, b.End2, b.Inverted);
+    }
+
+    /// <summary>Index of the reference record containing pooled position <paramref name="pos"/> (last record start ≤ pos).</summary>
+    private static int RecordOf(List<int> starts, int pos)
+    {
+        int idx = starts.BinarySearch(pos);
+        return idx >= 0 ? idx : ~idx - 1;
     }
 
     /// <summary>Upper-cases and replaces every non-ACGT symbol by <paramref name="mismatchSymbol"/> (never matched; distinct per side).</summary>
@@ -2817,7 +2913,9 @@ public static class GenomeAssemblyAnalyzer
                 }
 
                 if (total >= _minOutputScore)
-                    output.Add(a.Where(m => m.Good).Select(m => ((int)m.Start1, (int)m.Start2, (int)m.Len)).ToList());
+                    // nucmer append_cluster: (Start1 + Simple_Adj, Start2 + Simple_Adj, Len - Simple_Adj); Simple_Adj of the
+                    // chain head is 0, of the others the overlap trimmed against their predecessor.
+                    output.Add(a.Where(m => m.Good).Select(m => ((int)(m.Start1 + m.Adj), (int)(m.Start2 + m.Adj), (int)(m.Len - m.Adj))).ToList());
 
                 a = a.Where(m => !m.Good).ToList();
             }

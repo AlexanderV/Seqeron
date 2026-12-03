@@ -125,7 +125,7 @@ too-short input → `Z = 1`, all bases unpaired, no probabilities.
 
 1. Fold the MFE (`FillDp` + traceback) at the requested temperature; derive the scale `us`.
 2. Fill the scaled inside matrices `V, WM1, WM, W` (`FillPartitionInside`).
-3. Fill the scaled outside matrices by decreasing span (`ComputePairProbabilities`); `P(i,j) = V·Ōv/Z`.
+3. Fill the scaled outside matrices by decreasing span (`ComputeOutside`); `P(i,j) = V·Ōv/Z`.
 4. `G = −RT(ln Ẑ − n·ln us)`, unpaired, diversity, centroid, `P(MFE) = exp((G − E_mfe)/RT)`.
 
 ### 4.2 Decision Rules, Scoring, Reference Tables

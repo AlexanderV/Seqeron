@@ -2,7 +2,7 @@
 
 MCP server — **Gene/ORF/promoter annotation, variant calling & effect, epigenetics, miRNA, splicing, SVs, transcriptomics.**
 
-Exposes **129 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **130 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/annotation/`](../../../../docs/mcp/tools/annotation). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -59,6 +59,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `fickett_scan` | Sliding-window Fickett (1982) TESTCODE with coding calls, as EMBOSS tcode. |
 | `fickett_score` | Fickett (1982) TESTCODE coding statistic of a whole DNA sequence (published or CPAT table set). |
 | `filter_svs` | Filter structural variants by quality, supporting-read count, and length bounds. |
+| `find_acceptor_branch_point` | Find the best branch point (human yUnAy, Gao et al. 2008; 18-40 nt window) upstream of a given acceptor AG, with the polypyrimidine-tract pyrimidine fraction. |
 | `find_acceptor_sites` | Find 3' (acceptor) splice sites: Shapiro & Senapathy 1987 score (default) or MaxEntScan score3; optional U12 acceptors (UUCCUUAAC branch site). |
 | `find_accessible_regions` | Identify accessible chromatin regions (ATAC-seq-like peaks) from per-position accessibility signal. |
 | `find_branch_points` | Find branch-point candidates: human yUnAy (Gao et al. 2008) or yeast UACUAAC. |

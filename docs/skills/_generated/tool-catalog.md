@@ -38,7 +38,7 @@
 | `semi_global_align` | `SequenceAligner.SemiGlobalAlign` | [doc](../../mcp/tools/alignment/semi_global_align.md) |
 | `sequence_identity` | `SequenceAssembler.CalculateIdentity` | [doc](../../mcp/tools/alignment/sequence_identity.md) |
 
-## Analysis (131 tools)
+## Analysis (132 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -159,6 +159,7 @@
 | `rna_mfe_structure` | `RnaSecondaryStructure.PredictStructureMfe` | [doc](../../mcp/tools/analysis/rna_mfe_structure.md) |
 | `rna_partition_function` | `RnaSecondaryStructure.CalculatePartitionFunction` | [doc](../../mcp/tools/analysis/rna_partition_function.md) |
 | `rna_structure_energy` | `RnaSecondaryStructure.CalculateFreeEnergy` | [doc](../../mcp/tools/analysis/rna_structure_energy.md) |
+| `rna_windowed_accessibility` | `RnaSecondaryStructure.CalculateWindowedPartition` | [doc](../../mcp/tools/analysis/rna_windowed_accessibility.md) |
 | `scan_with_alphabet_pwm` | `MotifFinder.ScanWithAlphabetPwm` | [doc](../../mcp/tools/analysis/scan_with_alphabet_pwm.md) |
 | `scan_with_pwm` | `MotifFinder.ScanWithPwm` | [doc](../../mcp/tools/analysis/scan_with_pwm.md) |
 | `scan_with_pwm_both_strands` | `MotifFinder.ScanWithPwmBothStrands` | [doc](../../mcp/tools/analysis/scan_with_pwm_both_strands.md) |
@@ -174,7 +175,7 @@
 | `windowed_complexity` | `SequenceComplexity.CalculateWindowedComplexity` | [doc](../../mcp/tools/analysis/windowed_complexity.md) |
 | `windowed_gc_skew` | `GcSkewCalculator.CalculateWindowedGcSkew` | [doc](../../mcp/tools/analysis/windowed_gc_skew.md) |
 
-## Annotation (128 tools)
+## Annotation (129 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -227,6 +228,7 @@
 | `fickett_scan` | `GenomeAnnotator.ScanFickettScore` | [doc](../../mcp/tools/annotation/fickett_scan.md) |
 | `fickett_score` | `GenomeAnnotator.CalculateFickettScore` | [doc](../../mcp/tools/annotation/fickett_score.md) |
 | `filter_svs` | `StructuralVariantAnalyzer.FilterSVs` | [doc](../../mcp/tools/annotation/filter_svs.md) |
+| `find_acceptor_branch_point` | `SpliceSitePredictor.FindAcceptorBranchPoint` | [doc](../../mcp/tools/annotation/find_acceptor_branch_point.md) |
 | `find_acceptor_sites` | `SpliceSitePredictor.FindAcceptorSites` | [doc](../../mcp/tools/annotation/find_acceptor_sites.md) |
 | `find_accessible_regions` | `EpigeneticsAnalyzer.FindAccessibleRegions` | [doc](../../mcp/tools/annotation/find_accessible_regions.md) |
 | `find_branch_points` | `SpliceSitePredictor.FindBranchPoints` | [doc](../../mcp/tools/annotation/find_branch_points.md) |

@@ -138,7 +138,7 @@ public static partial class GenomeAnnotator
     /// <summary>
     /// <see cref="FindOrfs(string, int, bool, bool)"/> under a Prodigal translation table (NCBI 1-25 except 7, 8, 17-20): stop
     /// codons and the translation come from <see cref="GeneticCode"/> of that table, the start set is Prodigal's
-    /// ATG/GTG/TTG subset for the table (<c>is_start</c>). Table 11 is the default behaviour.
+    /// ATG/GTG/TTG subset for the table (<c>is_start</c>). Table 11 is the default behaviour. Table 24: Prodigal also stops at TGA (NCBI reads Trp), so the scan uses Prodigal's stop set (<c>CodonRules.ScanCode</c>) and the residues of table 24.
     /// </summary>
     internal static IEnumerable<OpenReadingFrame> FindOrfs(
         string dnaSequence,
@@ -148,9 +148,8 @@ public static partial class GenomeAnnotator
         int translationTable)
     {
         var rules = ProdigalEngine.CodonRules.For(translationTable);
-        if (rules.StopsDifferFromNcbi)
-            throw new ArgumentException($"Prodigal translation table {translationTable} stops at TGA although NCBI table {translationTable} reads it as Trp, so the GeneticCode-based ORF scan cannot reproduce it; use training or {nameof(StartSelection.ProdigalDynamicProgramming)}.", nameof(translationTable));
-        var code = translationTable == 11 ? null : rules.Code;
+        // Table 24: Prodigal stops at TGA although NCBI reads Trp; the scan uses the code with Prodigal's stop set (rules.ScanCode).
+        var code = translationTable == 11 ? null : rules.ScanCode;
         var starts = translationTable == 11 ? StartCodons : rules.StartCodons;
         if (string.IsNullOrEmpty(dnaSequence))
             return Enumerable.Empty<OpenReadingFrame>();
@@ -171,6 +170,7 @@ public static partial class GenomeAnnotator
         return features
             .Where(f => !requireStartCodon || f.IsTerminated)
             .Select(f => ToOpenReadingFrame(f, dnaSequence, revComp, length))
+            .Select(o => rules.StopsDifferFromNcbi ? o with { ProteinSequence = rules.TranslateOrf(o.ProteinSequence, o.Sequence) } : o)
             .OrderBy(o => o.IsReverseComplement)
             .ThenBy(o => o.Frame)
             .ThenBy(o => o.IsReverseComplement ? length - o.End : o.Start)
@@ -1557,8 +1557,6 @@ public static partial class GenomeAnnotator
             return s.Contains('.') ? s : s + ".0";
         }
 
-        private const string Acgt = "ACGT";
-
         /// <summary>
         /// Builds the CPAT hexamer-frequency tables (CPAT <c>make_hexamer_tab</c>, Wang et al. 2013):
         /// the coding table counts the in-frame hexamers (frame 0, step 3) of the coding sequences
@@ -1606,14 +1604,8 @@ public static partial class GenomeAnnotator
             if (total == 0) throw new ArgumentException("The sequence set contains no complete A/C/G/T hexamer.", paramName);
 
             var table = new Dictionary<string, double>(4096, StringComparer.Ordinal);
-            var buffer = new char[HexamerWordSize];
-            for (int index = 0; index < 4096; index++)
-            {
-                int rest = index;
-                for (int p = HexamerWordSize - 1; p >= 0; p--, rest /= 4) buffer[p] = Acgt[rest % 4];
-                string kmer = new(buffer);
+            foreach (string kmer in KmerAnalyzer.GenerateAllKmers(HexamerWordSize))
                 table[kmer] = counts.GetValueOrDefault(kmer) / total;
-            }
 
             return table;
         }
@@ -1702,7 +1694,9 @@ public static partial class GenomeAnnotator
                 y[i] = rows[i].Label;
             }
 
-            var (beta, deviance, iterations, converged) = FitLogisticIrls(x, y);
+            // R glm.fit(binomial) IRLS (StatisticsHelper; rank deficiency -> InvalidOperationException).
+            var fit = StatisticsHelper.FitLogisticRegressionIrls(x, y);
+            var (beta, deviance, iterations, converged) = (fit.Coefficients, fit.Deviance, fit.Iterations, fit.Converged);
             if (!beta.All(double.IsFinite))
                 throw new InvalidOperationException("The CPAT logistic fit diverged (non-finite coefficients; the classes are perfectly separable).");
 
@@ -1712,7 +1706,7 @@ public static partial class GenomeAnnotator
             {
                 double eta = 0;
                 for (int j = 0; j < 5; j++) eta += beta[j] * x[i, j];
-                probabilities[i] = RLogitInverse(eta);
+                probabilities[i] = StatisticsHelper.LogitInverse(eta);
             }
 
             var (cutoff, sensitivity, specificity) = SelectTgRocCutoff(probabilities, y);
@@ -1742,114 +1736,6 @@ public static partial class GenomeAnnotator
 
                 return added;
             }
-        }
-
-        // R glm.fit(family = binomial(link = "logit")) for an n×p design (unit weights): mustart = (y + 0.5)/2,
-        // eta = logit(mu); repeat { z = eta + (y−mu)/(mu(1−mu)), w = mu(1−mu); beta = WLS(z ~ X, w);
-        // eta = Xβ; mu = expit(eta); dev = Σ 2[y ln(y/mu) + (1−y) ln((1−y)/(1−mu))] } until |dev − devold|/(|dev| + 0.1) < 1e−8
-        // (epsilon) or 25 iterations (maxit). The WLS solve uses column-scaled normal equations (same solution as R's QR).
-        private static (double[] Beta, double Deviance, int Iterations, bool Converged) FitLogisticIrls(double[,] x, double[] y)
-        {
-            const int maxIterations = 25;
-            const double epsilon = 1e-8;
-            int n = y.Length, p = x.GetLength(1);
-
-            var mu = new double[n];
-            var eta = new double[n];
-            for (int i = 0; i < n; i++)
-            {
-                mu[i] = (y[i] + 0.5) / 2.0;
-                eta[i] = Math.Log(mu[i] / (1 - mu[i]));
-            }
-
-            double devOld = BinomialDeviance(y, mu);
-            var beta = new double[p];
-            double dev = devOld;
-            bool converged = false;
-            int iteration = 0;
-            while (iteration < maxIterations)
-            {
-                iteration++;
-                var z = new double[n];
-                var w = new double[n];
-                for (int i = 0; i < n; i++)
-                {
-                    // R binomial()$mu.eta = max(e^−|η| / (1 + e^−|η|)², DBL_EPSILON); variance = μ(1−μ); IRLS weight μ.eta²/variance.
-                    double t = Math.Exp(-Math.Abs(eta[i]));
-                    double muEta = Math.Max(t / ((1 + t) * (1 + t)), DblEpsilon);
-                    double variance = mu[i] * (1 - mu[i]);
-                    z[i] = eta[i] + (y[i] - mu[i]) / muEta;
-                    w[i] = muEta * muEta / variance;
-                }
-
-                beta = SolveWeightedLeastSquares(x, z, w);
-                for (int i = 0; i < n; i++)
-                {
-                    double e = 0;
-                    for (int j = 0; j < p; j++) e += x[i, j] * beta[j];
-                    eta[i] = e;
-                    mu[i] = RLogitInverse(e);
-                }
-
-                dev = BinomialDeviance(y, mu);
-                if (Math.Abs(dev - devOld) / (Math.Abs(dev) + 0.1) < epsilon) { converged = true; break; }
-                devOld = dev;
-            }
-
-            return (beta, dev, iteration, converged);
-        }
-
-        private const double DblEpsilon = 2.220446049250313e-16;
-
-        // R logit_linkinv (family.c): η < −30 → ε/(1+ε), η > 30 → 1/(1+ε), else e^η/(1+e^η).
-        private static double RLogitInverse(double eta)
-        {
-            double t;
-            if (eta < -30) t = DblEpsilon;
-            else if (eta > 30) t = 1.0 / DblEpsilon;
-            else t = Math.Exp(eta);
-            return t / (1 + t);
-        }
-
-        private static double BinomialDeviance(double[] y, double[] mu)
-        {
-            double dev = 0;
-            for (int i = 0; i < y.Length; i++)
-                dev += y[i] > 0.5 ? -2 * Math.Log(mu[i]) : -2 * Math.Log(1 - mu[i]);
-            return dev;
-        }
-
-        private static double[] SolveWeightedLeastSquares(double[,] x, double[] z, double[] w)
-        {
-            int n = z.Length, p = x.GetLength(1);
-            var scale = new double[p];
-            for (int j = 0; j < p; j++)
-            {
-                double sumSquares = 0;
-                for (int i = 0; i < n; i++) sumSquares += x[i, j] * x[i, j];
-                scale[j] = sumSquares > 0 ? Math.Sqrt(sumSquares / n) : 1.0;
-            }
-
-            var a = new double[p, p];
-            var rhs = new double[p];
-            for (int i = 0; i < n; i++)
-                for (int j = 0; j < p; j++)
-                {
-                    double xj = w[i] * x[i, j] / scale[j];
-                    for (int k = 0; k <= j; k++) a[j, k] += xj * x[i, k] / scale[k];
-                    rhs[j] += xj * z[i];
-                }
-
-            for (int j = 0; j < p; j++)
-                for (int k = j + 1; k < p; k++) a[j, k] = a[k, j];
-
-            // Rank deficiency (cf. R's QR tol): a constant / collinear column leaves a Cholesky pivot that is not
-            // positive relative to the column's original diagonal (StatisticsHelper returns NaN for a non-positive pivot).
-            if (!StatisticsHelper.TrySolveSymmetricPositiveDefinite(a, rhs, 1e-11, out var beta))
-                throw new InvalidOperationException("The CPAT logistic design matrix is rank-deficient (a feature is constant or collinear).");
-
-            for (int j = 0; j < p; j++) beta[j] /= scale[j];
-            return beta;
         }
 
         // TG-ROC (Greiner et al. 2000; CPAT docs "How to choose cutoff"): the cutoff c (coding when p ≥ c) where the

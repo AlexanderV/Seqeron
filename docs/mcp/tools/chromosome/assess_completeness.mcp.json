@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.AssessCompleteness",
   "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L727",
-  "description": "Assess assembly completeness with nucleotide marker genes (BUSCO-like): both-strand seeded local alignment (28-bp megablast seed, BLAST blastn scoring), compleasm classification into complete single-copy / duplicated / fragmented / missing; BUSCO percentages over n and C:S:D:F:M notation.",
+  "description": "Assess assembly completeness with nucleotide marker genes (BUSCO-like): both-strand seeded local alignment (exact seed word, default 28 = megablast, 11 = blastn task; BLAST blastn scoring), optional Karlin-Altschul E-value cut-off (NCBI blastn gapped parameters), compleasm classification into complete single-copy / duplicated / fragmented / missing; BUSCO percentages over n and C:S:D:F:M notation.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -66,6 +66,18 @@
         "minimum": 0,
         "maximum": 1,
         "description": "compleasm min_length_percent: a hit with aligned fraction >= this is valid regardless of identity."
+      },
+      "seedWordSize": {
+        "type": "integer",
+        "default": 28,
+        "minimum": 4,
+        "description": "Exact seed word length: 28 = BLAST+ megablast (default), 11 = BLAST+ blastn task; no upper limit."
+      },
+      "maxEValue": {
+        "type": ["number", "null"],
+        "default": null,
+        "exclusiveMinimum": 0,
+        "description": "Karlin-Altschul E-value cut-off (K*m*n*exp(-lambda*S), NCBI blastn 2/-3/5/2 parameters, m = marker length, n = total assembly length); hits above it are ignored. null = no filter (BLAST+ blastn default 10, BUSCO tblastn 1e-3)."
       }
     },
     "required": [

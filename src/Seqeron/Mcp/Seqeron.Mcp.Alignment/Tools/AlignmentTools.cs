@@ -436,7 +436,7 @@ public class AlignmentTools
     }
 
     [McpServerTool(Name = "assemble_de_bruijn", Title = "Assembly — de Bruijn Graph", ReadOnly = true)]
-    [Description("Assembles input reads using a de Bruijn graph: shreds reads into their distinct k-mers (case-insensitive; coverage adds no edges; Velvet read rule: every non-ACGT symbol is read as A), builds the (k-1)-mer node graph, and outputs every maximal non-branching path (unitig) and isolated cycle as a contig (Compeau & Pevzner; Velvet), then reports assembly statistics. Double-stranded by default (Velvet records each k-mer together with its reverse complement, so reads from both strands join; each contig/reverse-complement pair is reported once); set includeReverseComplement = false for the single-strand textbook model (Rosalind BA3K/BA3M). Velvet graph cleaning (Zerbino & Birney 2008; velvetg): tip clipping is ON by default (clipTips; dead-end unitigs shorter than minTipLength k-mers, default 2k, that are a multiplicity minority or - second stage - of any multiplicity, which also drops isolated unitigs shorter than 2k k-mers); the coverage cut-off (-cov_cutoff) removes unitigs whose integer quotient total k-mer coverage / length is below coverageCutoff, and autoCoverageCutoff uses Velvet's estimate (length-weighted median unitig coverage / 2). Set clipTips = false for the unclipped textbook contigs. Bubble removal (Tour Bus) is not applied.")]
+    [Description("Assembles input reads using a de Bruijn graph: shreds reads into their distinct k-mers (case-insensitive; coverage adds no edges; Velvet read rule: every non-ACGT symbol is read as A), builds the (k-1)-mer node graph, and outputs every maximal non-branching path (unitig) and isolated cycle as a contig (Compeau & Pevzner; Velvet), then reports assembly statistics. Double-stranded by default (Velvet records each k-mer together with its reverse complement, so reads from both strands join; each contig/reverse-complement pair is reported once); set includeReverseComplement = false for the single-strand textbook model (Rosalind BA3K/BA3M). Velvet graph cleaning (Zerbino & Birney 2008; velvetg): tip clipping is ON by default (clipTips; dead-end unitigs shorter than minTipLength k-mers, default 2k, that are a multiplicity minority or - second stage - of any multiplicity, which also drops isolated unitigs shorter than 2k k-mers); the coverage cut-off (-cov_cutoff) removes unitigs whose integer quotient total k-mer coverage / length is below coverageCutoff, and autoCoverageCutoff uses Velvet's estimate (length-weighted median unitig coverage / 2). Bubble removal (Velvet Tour Bus, correctGraph; removeBubbles, ON by default) runs between the two tip stages: where two paths of at most maxBubbleLength bp (default 100, Velvet -max_branch_length) join, are explored in order of arc time (node length / arc multiplicity) and their sequences agree (longest-common-subsequence score >= longer length - maxBubbleGaps [3] and 1 - score/length <= maxBubbleDivergence [0.2]), the slower (lower-multiplicity) branch is merged into the faster and its coverage added. Set clipTips = false and removeBubbles = false for the uncleaned textbook contigs.")]
     public static AssemblyResultDto AssembleDeBruijn(
         [Description("Input sequence reads.")] string[] reads,
         [Description("Minimum overlap length (shared parameter; not the operative knob here).")] int minOverlap = 20,
@@ -447,12 +447,17 @@ public class AlignmentTools
         [Description("Velvet tip clipping (clipTips_pg + clipTipsHard; default true). False keeps every unitig (textbook contigs).")] bool clipTips = true,
         [Description("Tip length cut-off in k-mers; 0 = Velvet's 2 * kmerSize. A dead-end chain shorter than this is a tip.")] int minTipLength = 0,
         [Description("Velvet -cov_cutoff: remove unitigs whose integer quotient (total k-mer coverage / length in k-mers) is below this value; 0 = off.")] double coverageCutoff = 0,
-        [Description("Velvet -cov_cutoff auto: cut-off = length-weighted median unitig coverage / 2 (used only when coverageCutoff is 0).")] bool autoCoverageCutoff = false)
+        [Description("Velvet -cov_cutoff auto: cut-off = length-weighted median unitig coverage / 2 (used only when coverageCutoff is 0).")] bool autoCoverageCutoff = false,
+        [Description("Velvet Tour Bus bubble removal (correctGraph; default true - velvetg always runs it). False keeps every bubble branch.")] bool removeBubbles = true,
+        [Description("Velvet -max_branch_length: longest bubble branch (sum of the node lengths after the divergence node, in k-mers = bp), default 100; the Dijkstra walk gives up after 2x this many nodes.")] int maxBubbleLength = 100,
+        [Description("Velvet -max_divergence: maximum divergence 1 - LCS/length between the two branches of a bubble, in [0, 1], default 0.2.")] double maxBubbleDivergence = 0.2,
+        [Description("Velvet -max_gap_count: the two branches must share at least (longer length - this) characters in their longest common subsequence, default 3.")] int maxBubbleGaps = 3)
     {
         var p = new global::Seqeron.Genomics.Alignment.SequenceAssembler.AssemblyParameters(
             minOverlap, minIdentity, kmerSize, minContigLength);
         var r = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijn(
-            reads ?? Array.Empty<string>(), p, includeReverseComplement, clipTips, minTipLength, coverageCutoff, autoCoverageCutoff);
+            reads ?? Array.Empty<string>(), p, includeReverseComplement, clipTips, minTipLength, coverageCutoff, autoCoverageCutoff,
+            removeBubbles, maxBubbleLength, maxBubbleDivergence, maxBubbleGaps);
         return ToAssemblyDto(r);
     }
 
@@ -542,12 +547,13 @@ public class AlignmentTools
     }
 
     [McpServerTool(Name = "scaffold_contigs", Title = "Assembly — Scaffold by Paired Links", ReadOnly = true)]
-    [Description("Orders and orients contigs into scaffolds from paired-end links with the greedy path-merging rule (Huson, Reinert & Myers 2002): links in descending weight; a link is used only if both contig ends it joins are still free and it does not close a cycle. Each link says contig2 follows contig1 (each optionally reverse-complemented) after gapSize characters: a positive gap emits that many gapCharacter; a negative gap collapses the overlap when the -gapSize bases agree (N matches anything), otherwise — and for a zero gap — a gap of unknown size is emitted: unknownGapLength characters (default 100 = AGP v2.1; 1 = the single n of ABySS/SSPACE). Unlinked contigs are singleton scaffolds; scaffolds are listed by their lowest contig index.")]
+    [Description("Orders and orients contigs into scaffolds from paired-end links with the greedy path-merging rule (Huson, Reinert & Myers 2002): links in descending weight; a link is used only if both contig ends it joins are still free and it does not close a cycle. Each link says contig2 follows contig1 (each optionally reverse-complemented) after gapSize characters: a positive gap emits that many gapCharacter; a negative gap collapses the overlap when the -gapSize bases agree (N matches anything), otherwise — and for a zero gap — a gap of unknown size is emitted: unknownGapLength characters (default 100 = AGP v2.1; 1 = the single n of ABySS/SSPACE). A link with a positive stdDev (σ of the distance, Huson et al. 2002 §2.2) may also hit the interior of a selected path: Algorithm 5.2 interleaves (zippers) the two paths by the link's distance (it fails when contigs of the two paths would overlap without agreeing sequence) and the merge is kept only if the weight of newly happy links (|distance error| <= 3σ, correct orientation) is at least the weight of newly unhappy ones; without stdDev such a link is a conflict. transitiveReduction = true first removes every link implied by a path of up to 5 links within C = 3 σ (§2.3) and adds its weight to the path's links. Unlinked contigs are singleton scaffolds; scaffolds are listed by their lowest contig index.")]
     public static ScaffoldsResult ScaffoldContigs(
         [Description("Contig sequences.")] string[] contigs,
-        [Description("Links {contig1, contig2, gapSize, contig1Reversed?, contig2Reversed?, weight?} (indices into contigs, each in [0, contigs.Length) and contig1 ≠ contig2; weight ≥ 1, default 1).")] ContigLinkInput[] links,
+        [Description("Links {contig1, contig2, gapSize, contig1Reversed?, contig2Reversed?, weight?, stdDev?} (indices into contigs, each in [0, contigs.Length) and contig1 ≠ contig2; weight ≥ 1, default 1; stdDev ≥ 0 = σ of the distance estimate, default 0 = unknown).")] ContigLinkInput[] links,
         [Description("Single-character gap filler (e.g. \"N\").")] string gapCharacter = "N",
-        [Description("Number of gap characters for a gap of unknown size (zero estimate, or a negative estimate whose overlap is not found); >= 1, default 100 (NCBI AGP v2.1); 1 = ABySS/SSPACE single n.")] int unknownGapLength = 100)
+        [Description("Number of gap characters for a gap of unknown size (zero estimate, or a negative estimate whose overlap is not found); >= 1, default 100 (NCBI AGP v2.1); 1 = ABySS/SSPACE single n.")] int unknownGapLength = 100,
+        [Description("Apply Huson et al. 2002 §2.3 transitive reduction to the links (using their stdDev) before path merging (default false).")] bool transitiveReduction = false)
     {
         if (unknownGapLength < 1)
             throw new ArgumentOutOfRangeException(nameof(unknownGapLength), unknownGapLength, "unknownGapLength must be >= 1.");
@@ -561,11 +567,11 @@ public class AlignmentTools
         if (links != null)
         {
             foreach (var l in links)
-                srcLinks.Add(new(l.Contig1, l.Contig2, l.GapSize, l.Contig1Reversed, l.Contig2Reversed, l.Weight));
+                srcLinks.Add(new(l.Contig1, l.Contig2, l.GapSize, l.Contig1Reversed, l.Contig2Reversed, l.Weight, l.StdDev));
         }
 
         var scaffolds = global::Seqeron.Genomics.Alignment.SequenceAssembler.Scaffold(
-            contigs, srcLinks, gapCharacter[0], unknownGapLength);
+            contigs, srcLinks, gapCharacter[0], unknownGapLength, transitiveReduction);
 
         var arr = new string[scaffolds.Count];
         for (int i = 0; i < scaffolds.Count; i++)
@@ -602,6 +608,38 @@ public class AlignmentTools
         var bundles = global::Seqeron.Genomics.Alignment.SequenceAssembler.BundleMateEdges(
             edges.Select(e => new global::Seqeron.Genomics.Alignment.SequenceAssembler.MateEdge(e.Length, e.StdDev, e.Weight)).ToList());
         return new MateEdgeBundlesResult(bundles.Select(b => new MateEdgeDto(b.Length, b.StdDev, b.Weight)).ToArray());
+    }
+
+    [McpServerTool(Name = "build_scaffold_links", Title = "Assembly — Build Scaffold Links from Read Pairs (SSPACE)", ReadOnly = true)]
+    [Description("Scaffolding links from read pairs aligned to contig ends, with the link counting and filters of SSPACE-Basic v2.0 (Boetzer et al. 2011): a pair on two contigs is placed on the contig ends by its strands and the library orientation (FR, RF, FF, RR), its distance d = insert - ((len(A) - start(A)) + start(B)) must be >= -insertSizeError*insert, and pairs are bundled per contig-end pair (mirror counted too). Repeat/branch filter: an end whose two best partners (>= minLinks links each) are not linked to each other loses all links when the ratio of their link counts or of their links per available space is >= maxLinkRatio (or the two disagree on the best partner); otherwise only the best partner is kept. The chains of the SSPACE layout are returned as links (weight = number of pairs, gapSize = mean distance truncated toward zero, or the GapEst ML estimate with maximumLikelihoodGaps) ready for scaffold_contigs. Pairs on one contig and on contigs shorter than minContigLength are ignored; with Read1/Read2 given, duplicate pairs (also as reverse complement) count once.")]
+    public static ScaffoldLinksResult BuildScaffoldLinks(
+        [Description("Contig lengths (each >= 1).")] int[] contigLengths,
+        [Description("Aligned read pairs {contig1, start1 (0-based leftmost), length1, reverse1, contig2, start2, length2, reverse2, read1?, read2?}; mate 1 = first mate of the library orientation.")] ReadPairPlacementDto[] placements,
+        [Description("Library insert size (SSPACE insert_size, > 0).")] double insertMean,
+        [Description("Insert size standard deviation (>= 0; > 0 unless insertSizeError is given and the optional outputs are off).")] double insertStdDev,
+        [Description("SSPACE -k: minimum number of links (>= 1, default 5).")] int minLinks = 5,
+        [Description("SSPACE -a: maximum link ratio in [0, 1] (default 0.7).")] double maxLinkRatio = 0.7,
+        [Description("Library orientation FR (default), RF, FF or RR (mate 1 then mate 2).")] string orientation = "FR",
+        [Description("SSPACE -z: contigs shorter than this are not scaffolded (default 0).")] int minContigLength = 0,
+        [Description("SSPACE insert size error fraction: pairs with distance below -error*insert are rejected (default insertStdDev/insertMean).")] double? insertSizeError = null,
+        [Description("Use the GapEst maximum-likelihood gap (estimate_gap_size) instead of the truncated mean distance (default false).")] bool maximumLikelihoodGaps = false,
+        [Description("Report stdDev = insertStdDev/sqrt(links) on each link (default false = 0).")] bool reportStdDev = false)
+    {
+        if (contigLengths is null)
+            throw new ArgumentException("Contig lengths cannot be null", nameof(contigLengths));
+        if (placements is null)
+            throw new ArgumentException("Placements cannot be null", nameof(placements));
+        if (!Enum.TryParse<global::Seqeron.Genomics.Alignment.SequenceAssembler.LibraryOrientation>(orientation, ignoreCase: true, out var ori)
+            || !Enum.IsDefined(ori) || orientation.Length != 2)
+            throw new ArgumentException("orientation must be one of FR, RF, FF, RR.", nameof(orientation));
+
+        var links = global::Seqeron.Genomics.Alignment.SequenceAssembler.BuildScaffoldLinks(
+            contigLengths,
+            placements.Select(p => new global::Seqeron.Genomics.Alignment.SequenceAssembler.ReadPairPlacement(
+                p.Contig1, p.Start1, p.Length1, p.Reverse1, p.Contig2, p.Start2, p.Length2, p.Reverse2, p.Read1, p.Read2)),
+            insertMean, insertStdDev, minLinks, maxLinkRatio, ori, minContigLength, insertSizeError, maximumLikelihoodGaps, reportStdDev);
+        return new ScaffoldLinksResult(links.Select(l =>
+            new ContigLinkInput(l.Contig1, l.Contig2, l.GapSize, l.Contig1Reversed, l.Contig2Reversed, l.Weight, l.StdDev)).ToArray());
     }
 
     [McpServerTool(Name = "calculate_coverage", Title = "Assembly — Per-Base Coverage Depth", ReadOnly = true)]

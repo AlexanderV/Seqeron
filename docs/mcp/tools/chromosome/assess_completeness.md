@@ -14,10 +14,15 @@ Assess assembly completeness with nucleotide marker genes (BUSCO-like).
 
 ## Description
 
-Each marker and its reverse complement are seeded with exact 28-bp ACGT words (BLAST+ megablast
-`word_size`; a marker shorter than 28 bp is seeded by its whole length) and every seed cluster is
+Each marker and its reverse complement are seeded with exact ACGT words of `seedWordSize` (default 28 =
+BLAST+ megablast `word_size`; 11 = the BLAST+ `blastn` task; a marker shorter than the word is seeded by its
+whole length) and every seed cluster is
 extended by Smith-Waterman-Gotoh local alignment with the BLAST+ blastn scoring (+2/−3, gap 5 + 2·k).
-A hit has identity = identical / alignment columns and coverage = aligned marker span / marker length.
+A hit has identity = identical / alignment columns and coverage = aligned marker span / marker length, plus a
+BLAST bit score (λS − ln K)/ln 2 and Karlin-Altschul E-value E = K·m'·n'·e^(−λS) (NCBI blastn gapped
+parameters λ 0.625, K 0.41, H 0.78, α 0.8, β −2 for +2/−3, gap 5 + 2·k; m = marker length, n = total assembly
+length, N = number of sequences, BLAST edge-effect length adjustment; odd raw scores use the next lower even
+score as BLAST does). With `maxEValue` set, hits whose E-value exceeds it are ignored.
 
 Classification follows compleasm (`record_1st_gene_label`, aligned-fraction mode):
 a hit is valid when coverage ≥ `minLengthFraction` **or** identity ≥ `identityThreshold`; no valid hit →
@@ -30,8 +35,9 @@ Percentages are BUSCO's, all over n: C% = (S + D)/n, D% = D/n, and `buscoNotatio
 
 This is not BUSCO itself: BUSCO/compleasm search lineage protein HMM profiles through gene predictors
 or miniprot; here the caller's nucleotide markers are aligned directly, so introns/frameshifts are not
-modelled and the 28-bp exact seed is the only significance filter (a marker diverged so that no exact
-28-bp word survives is Missing, as with megablast).
+modelled. Significance is the exact seed plus the optional `maxEValue` filter: with the default 28-bp seed a
+marker diverged so that no exact 28-bp word survives is Missing (as megablast); lower `seedWordSize` (11 =
+blastn) to anchor more diverged markers and use `maxEValue` to reject chance seeds.
 
 ## Core Documentation Reference
 
@@ -47,6 +53,8 @@ modelled and the 28-bp exact seed is the only significance filter (a marker dive
 | `identityThreshold` | number | No | compleasm `min_identity` in `[0, 1]` (default 0.9). |
 | `coverageThreshold` | number | No | compleasm `min_complete` in `[0, 1]` (default 0.9). |
 | `minLengthFraction` | number | No | compleasm `min_length_percent` in `[0, 1]` (default 0.6). |
+| `seedWordSize` | integer | No | Exact seed word length, >= 4 (default 28 = megablast; 11 = blastn task). |
+| `maxEValue` | number | No | E-value cut-off > 0 (BLAST+ blastn default 10; BUSCO tblastn 1e-3); default none. |
 
 ## Output Schema
 
@@ -63,6 +71,8 @@ Fields: `totalGenes` (n), `complete` (C = S + D), `completeSingleCopy` (S), `com
 | 1003 | Identity threshold must be in [0, 1] |
 | 1004 | Coverage threshold must be in [0, 1] |
 | 1005 | Minimum length fraction must be in [0, 1] |
+| 1006 | Seed word size must be at least 4 |
+| 1007 | E-value cut-off must be positive |
 
 An empty or null marker sequence, or a null assembly sequence, is rejected by the library (ArgumentException).
 

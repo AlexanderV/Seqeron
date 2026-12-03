@@ -1022,6 +1022,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs"
   },
   {
+    "tool": "rna_windowed_accessibility",
+    "server": "Analysis",
+    "methodId": "RnaSecondaryStructure.CalculateWindowedPartition",
+    "docPath": "docs/mcp/tools/analysis/rna_windowed_accessibility.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.WindowedPartition.cs"
+  },
+  {
     "tool": "scan_with_alphabet_pwm",
     "server": "Analysis",
     "methodId": "MotifFinder.ScanWithAlphabetPwm",
@@ -1313,7 +1320,7 @@
     "server": "Annotation",
     "methodId": "GenomeAnnotator.CalculateCodingPotential",
     "docPath": "docs/mcp/tools/annotation/coding_potential.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L1057"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L1147"
   },
   {
     "tool": "codon_usage",
@@ -1461,6 +1468,13 @@
     "methodId": "StructuralVariantAnalyzer.FilterSVs",
     "docPath": "docs/mcp/tools/annotation/filter_svs.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1114"
+  },
+  {
+    "tool": "find_acceptor_branch_point",
+    "server": "Annotation",
+    "methodId": "SpliceSitePredictor.FindAcceptorBranchPoint",
+    "docPath": "docs/mcp/tools/annotation/find_acceptor_branch_point.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L679"
   },
   {
     "tool": "find_acceptor_sites",
@@ -2167,7 +2181,7 @@
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.FindSyntenicBlocks",
     "docPath": "docs/mcp/tools/chromosome/find_syntenic_blocks_assemblies.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L895"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L2564"
   },
   {
     "tool": "find_synteny_blocks",

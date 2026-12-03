@@ -40,4 +40,26 @@ public class DetectAlternativeSplicingTests
         var single = AnnotationTools.DetectAlternativeSplicing("CAGGUAAGU", minScore: 0.2);
         Assert.That(single.Events, Is.Empty);
     }
+
+    [Test]
+    public void DetectAlternativeSplicing_LengthBounds_EqualLibraryAndDefaultsUnchanged()
+    {
+        static IEnumerable<(string, int, string)> Lib(double ms, int mi, int ma, int me) =>
+            global::Seqeron.Genomics.Annotation.SpliceSitePredictor.DetectAlternativeSplicing(TwoDonors, ms, mi, ma, me);
+
+        var def = AnnotationTools.DetectAlternativeSplicing(TwoDonors, minScore: 0.3);
+        Assert.That(def.Events.Select(e => (e.Type, e.Position, e.Description)),
+            Is.EqualTo(global::Seqeron.Genomics.Annotation.SpliceSitePredictor.DetectAlternativeSplicing(TwoDonors, 0.3)));
+        Assert.That(def.Events, Is.Not.Empty);
+
+        // minExonLength above the 50-nt middle exon removes the SE event; an intron bound below the 60-nt body removes all.
+        var strictExon = AnnotationTools.DetectAlternativeSplicing(TwoDonors, 0.3, 60, 100000, 51);
+        Assert.That(strictExon.Events.Select(e => (e.Type, e.Position, e.Description)), Is.EqualTo(Lib(0.3, 60, 100000, 51)));
+        Assert.That(strictExon.Events.Count, Is.LessThan(def.Events.Count));
+
+        var tiny = AnnotationTools.DetectAlternativeSplicing(TwoDonors, 0.3, 60, 70, 30);
+        Assert.That(tiny.Events.Select(e => (e.Type, e.Position, e.Description)), Is.EqualTo(Lib(0.3, 60, 70, 30)));
+        var none = AnnotationTools.DetectAlternativeSplicing(TwoDonors, 0.3, 200, 100000, 30);
+        Assert.That(none.Events.Select(e => (e.Type, e.Position, e.Description)), Is.EqualTo(Lib(0.3, 200, 100000, 30)));
+    }
 }

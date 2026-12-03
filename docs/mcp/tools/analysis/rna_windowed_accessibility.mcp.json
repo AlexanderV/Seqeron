@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "rna_windowed_accessibility",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "RnaSecondaryStructure.CalculateWindowedPartition",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.WindowedPartition.cs",
+  "description": "RNAplfold local partition function (Turner 2004): window-averaged probability that the u-nucleotide region ending at each position is unpaired (-W, -L, -u) and window-averaged base-pair probabilities.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "rnaSequence": {
+        "type": "string",
+        "description": "RNA sequence (T read as U, case-insensitive; N/IUPAC never pair)",
+        "minLength": 1
+      },
+      "windowSize": {
+        "type": "integer",
+        "description": "Window size W (RNAplfold -W; default 80); larger than the sequence is set to its length",
+        "default": 80,
+        "minimum": 2
+      },
+      "maxBasePairSpan": {
+        "type": "integer",
+        "description": "Maximum base-pair span L (RNAplfold -L; default 40); larger than W is set to W",
+        "default": 40,
+        "minimum": 2
+      },
+      "maxUnpairedLength": {
+        "type": "integer",
+        "description": "Largest region length u (RNAplfold -u; default 14), at most W",
+        "default": 14,
+        "minimum": 1
+      },
+      "pairProbabilityCutoff": {
+        "type": "number",
+        "description": "Report window-averaged base pairs with probability >= this value (default 0.01)",
+        "default": 0.01,
+        "minimum": 0
+      },
+      "minLoopSize": {
+        "type": "integer",
+        "description": "Minimum hairpin loop size (default 3; values <3 are clamped)",
+        "default": 3
+      },
+      "temperature": {
+        "type": "number",
+        "description": "Absolute temperature in Kelvin (default 310.15)",
+        "default": 310.15,
+        "exclusiveMinimum": 0
+      }
+    },
+    "required": [
+      "rnaSequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "windowSize": { "type": "integer" },
+      "maxBasePairSpan": { "type": "integer" },
+      "maxUnpairedLength": { "type": "integer" },
+      "temperature": { "type": "number" },
+      "unpairedProbabilities": {
+        "type": "array",
+        "description": "[y][u-1]: window-averaged P(u nt ending at 0-based y unpaired); null where u > y + 1",
+        "items": {
+          "type": "array",
+          "items": { "type": [ "number", "null" ], "minimum": 0, "maximum": 1 }
+        }
+      },
+      "basePairProbabilities": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "position1": { "type": "integer" },
+            "position2": { "type": "integer" },
+            "probability": { "type": "number", "minimum": 0, "maximum": 1 }
+          },
+          "required": [ "position1", "position2", "probability" ]
+        }
+      }
+    },
+    "required": [
+      "windowSize",
+      "maxBasePairSpan",
+      "maxUnpairedLength",
+      "temperature",
+      "unpairedProbabilities",
+      "basePairProbabilities"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1002,
+      "message": "windowSize >= 2; maxBasePairSpan >= 2; 1 <= maxUnpairedLength <= windowSize; pairProbabilityCutoff >= 0; temperature positive and finite"
+    }
+  ],
+  "examples": [
+    {
+      "name": "F28 60-nt repro (W=30, L=15, u=4)",
+      "input": {
+        "rnaSequence": "GUCUGUGAGAUACAGCAGUAUACUAGCAGACAUGCACACACACGCAUGUACUAGCAGCAC",
+        "windowSize": 30,
+        "maxBasePairSpan": 15,
+        "maxUnpairedLength": 4
+      },
+      "output": {
+        "unpairedProbabilities[57][3]": 0.1364,
+        "unpairedProbabilities[30][3]": 0.3215
+      }
+    }
+  ]
+}

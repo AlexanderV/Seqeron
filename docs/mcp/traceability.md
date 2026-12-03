@@ -138,6 +138,7 @@
 | compute_triplet_features | Annotation | MiRnaAnalyzer.ComputeTripletFeatures | Annotation/MiRnaAnalyzer.TripletSvm.cs#L107 | 3/3 | ✓ | ✓ | Ready |
 | triplet_svm_decision_value | Annotation | MiRnaAnalyzer.TripletSvmDecisionValue | Annotation/MiRnaAnalyzer.TripletSvm.cs#L148 | 3/3 | ✓ | ✓ | Ready |
 | find_donor_sites | Annotation | SpliceSitePredictor.FindDonorSites | Annotation/SpliceSitePredictor.cs#L445 | 0/0 | – | – | Build-Ready |
+| find_acceptor_branch_point | Annotation | SpliceSitePredictor.FindAcceptorBranchPoint | Annotation/SpliceSitePredictor.cs#L679 | 0/0 | – | – | Build-Ready |
 | find_acceptor_sites | Annotation | SpliceSitePredictor.FindAcceptorSites | Annotation/SpliceSitePredictor.cs#L579 | 0/0 | – | – | Build-Ready |
 | find_branch_points | Annotation | SpliceSitePredictor.FindBranchPoints | Annotation/SpliceSitePredictor.cs#L768 | 0/0 | – | – | Build-Ready |
 | predict_introns | Annotation | SpliceSitePredictor.PredictIntrons | Annotation/SpliceSitePredictor.cs#L1159 | 0/0 | – | – | Build-Ready |

@@ -377,13 +377,15 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "assess_completeness", Title = "Assembly — BUSCO-like completeness", ReadOnly = true)]
-    [Description("Assess assembly completeness with nucleotide marker genes (BUSCO-like): both-strand seeded local alignment (28-bp megablast seed, BLAST blastn scoring), compleasm classification into complete single-copy / duplicated / fragmented / missing; BUSCO percentages over n and C:S:D:F:M notation.")]
+    [Description("Assess assembly completeness with nucleotide marker genes (BUSCO-like): both-strand seeded local alignment (exact seed word, default 28 = megablast, 11 = blastn task; BLAST blastn scoring), optional Karlin-Altschul E-value cut-off (NCBI blastn gapped parameters), compleasm classification into complete single-copy / duplicated / fragmented / missing; BUSCO percentages over n and C:S:D:F:M notation.")]
     public static SourceGa.CompletenessResult AssessCompleteness(
         [Description("Assembled sequences (id, sequence).")] IReadOnlyList<NamedSequence> assembly,
         [Description("Marker genes (geneId, nucleotide sequence).")] IReadOnlyList<NamedSequence> markerGenes,
         [Description("Identity threshold in [0, 1] (compleasm min_identity; default 0.9).")] double identityThreshold = 0.9,
         [Description("Aligned-fraction threshold for a complete hit in [0, 1] (compleasm min_complete; default 0.9).")] double coverageThreshold = 0.9,
-        [Description("Aligned fraction that makes a hit valid regardless of identity, in [0, 1] (compleasm min_length_percent; default 0.6).")] double minLengthFraction = SourceGa.DefaultMarkerMinLengthFraction)
+        [Description("Aligned fraction that makes a hit valid regardless of identity, in [0, 1] (compleasm min_length_percent; default 0.6).")] double minLengthFraction = SourceGa.DefaultMarkerMinLengthFraction,
+        [Description("Exact seed word length (default 28 = BLAST+ megablast; 11 = BLAST+ blastn task); at least 4, no upper limit.")] int seedWordSize = SourceGa.MarkerSeedWordSize,
+        [Description("Optional Karlin-Altschul E-value cut-off (> 0): marker hits with a larger E-value are ignored (BLAST+ blastn default 10; BUSCO tblastn 1e-3). Omit for no filter.")] double? maxEValue = null)
     {
         if (assembly is null)
             throw new ArgumentException("Assembly cannot be null", nameof(assembly));
@@ -395,13 +397,19 @@ public class ChromosomeTools
             throw new ArgumentException("Coverage threshold must be in [0, 1]", nameof(coverageThreshold));
         if (minLengthFraction is < 0 or > 1 || double.IsNaN(minLengthFraction))
             throw new ArgumentException("Minimum length fraction must be in [0, 1]", nameof(minLengthFraction));
+        if (seedWordSize < SourceGa.MinMarkerSeedWordSize)
+            throw new ArgumentException($"Seed word size must be at least {SourceGa.MinMarkerSeedWordSize}", nameof(seedWordSize));
+        if (maxEValue is { } e && !(e > 0))
+            throw new ArgumentException("E-value cut-off must be positive", nameof(maxEValue));
 
         return SourceGa.AssessCompleteness(
             assembly.Select(s => (s.Id, s.Sequence)),
             markerGenes.Select(s => (s.Id, s.Sequence)),
             identityThreshold,
             coverageThreshold,
-            minLengthFraction);
+            minLengthFraction,
+            seedWordSize,
+            maxEValue);
     }
 
     [McpServerTool(Name = "estimate_completeness_from_kmers", Title = "Assembly — k-mer completeness, QV, error rate, genome size", ReadOnly = true)]
@@ -593,13 +601,13 @@ public class ChromosomeTools
             name1, name2, kmerSize);
     }
 
-    [McpServerTool(Name = "find_syntenic_blocks_assemblies", Title = "Assembly — Syntenic blocks (k-mer based)", ReadOnly = true)]
+    [McpServerTool(Name = "find_syntenic_blocks_assemblies", Title = "Assembly — Syntenic blocks (nucmer MUM clusters)", ReadOnly = true)]
     [Description("Find syntenic blocks between two assemblies as nucmer does: maximal unique matches (MUMs, assembly 1 = reference) clustered by the MUMmer mgaps algorithm on both strands; flags inverted blocks. Coordinates 0-based inclusive.")]
     public static SyntenicBlocksResult FindSyntenicBlocksAssemblies(
         [Description("Assembly 1 sequences.")] IReadOnlyList<NamedSequence> assembly1,
         [Description("Assembly 2 sequences.")] IReadOnlyList<NamedSequence> assembly2,
-        [Description("Minimum summed anchor length of a block (nucmer -c; default 1000).")] int minBlockSize = 1000,
-        [Description("Minimum MUM length (nucmer -l; default 21).")] int kmerSize = 21,
+        [Description("Minimum summed anchor length of a block (nucmer -c; default 65).")] int minBlockSize = 65,
+        [Description("Minimum MUM length (nucmer -l; default 20).")] int kmerSize = 20,
         [Description("Maximum gap between clustered anchors (nucmer -g; default 90).")] int maxGap = 90,
         [Description("Diagonal separation factor (nucmer -d; default 0.12).")] double diagonalFactor = 0.12,
         [Description("Fixed diagonal difference between clustered anchors (nucmer -D; default 5).")] int diagonalDifference = 5,

@@ -40,7 +40,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_heterochromatin_regions` | Identify heterochromatin regions by k-mer repeat content; |
 | `find_repetitive_regions` | Identify repetitive regions across assembled sequences using k-mer copy-number frequency. |
 | `find_suspicious_regions` | Sequence-only screen: N-rich windows, GC-outlier windows and SDUST low-complexity intervals (measured values, no composite score). |
-| `find_syntenic_blocks_assemblies` | Find syntenic blocks between two assemblies via k-mer anchor clustering; |
+| `find_syntenic_blocks_assemblies` | Find syntenic blocks between two assemblies as nucmer does (MUM anchors clustered by mgaps, defaults -c 65 -l 20); |
 | `find_synteny_blocks` | Identify collinear synteny blocks between two genomes from a list of ortholog gene pairs. |
 | `find_tandem_repeats` | Identify tandem repeats; |
 | `gap_distribution` | Summarize a list of gaps: count, mean, sample median, max length, and counts by gap-length type. |

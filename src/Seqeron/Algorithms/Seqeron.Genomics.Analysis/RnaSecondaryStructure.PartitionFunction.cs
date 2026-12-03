@@ -90,13 +90,15 @@ public static partial class RnaSecondaryStructure
     private sealed class PfInside
     {
         public required int N;
+        public required int Stride;     // band width: cell (i,j) lives at i*Stride + (j−i); pairs span at most Stride nucleotides
         public required double Us;
         public required double[] Usp;   // Usp[k] = Us^k
-        public required double[] V;     // V̂(i,j)  pair (i,j) closes the structure, i*n+j
+        public required double[] V;     // V̂(i,j)  pair (i,j) closes the structure
         public required double[] Wm;    // ŴM(i,j) multiloop segment with ≥ 1 branch
         public required double[] Wm1;   // ŴM1(i,j) multiloop segment with exactly 1 branch starting at i
         public required double[] Wl;    // Wl[j] = Ŵ of the prefix of length j (positions 0..j−1), Wl[0] = 1
         public double ZScaled => Wl[N];
+        public int Ix(int i, int j) => i * Stride + (j - i);
     }
 
     /// <summary>
@@ -172,7 +174,8 @@ public static partial class RnaSecondaryStructure
         double z = inside.Usp[n] > 1e-290 && double.IsFinite(inside.ZScaled / inside.Usp[n]) ? inside.ZScaled / inside.Usp[n] : Math.Exp(logZ);
         double g = -rt * logZ + 0.0; // + 0.0 turns −0 into +0 for Z = 1
 
-        double[] prob = ComputePairProbabilities(model, s, n, minLoopSize, inside);
+        double[] prob = ComputeOutside(model, s, n, minLoopSize, inside,
+            GlobalExteriorOutside(model, s, n, minLoopSize, inside), inside.ZScaled).Prob;
 
         var bpp = new Dictionary<(int I, int J), double>();
         var paired = new double[n];
@@ -182,7 +185,7 @@ public static partial class RnaSecondaryStructure
         for (int i = 0; i < n; i++)
             for (int j = i + minLoopSize + 1; j < n; j++)
             {
-                double p = prob[i * n + j];
+                double p = prob[inside.Ix(i, j)];
                 if (!(p > 0)) continue;
                 if (p > 1) p = 1; // round-off guard
                 bpp[(i, j)] = p;
@@ -285,7 +288,8 @@ public static partial class RnaSecondaryStructure
     /// W ≥ n and maximum pair span L ≥ n (verified against <c>RNA.pfl_fold_up(seq, u, n, n)</c> and against the exact
     /// hard-constraint ratio exp(−(G_constrained − G_ensemble)/RT), 600 random queries, |Δ| ≤ 1e-3). It is NOT RNAplfold's
     /// local average over sliding windows (W &lt; n, L &lt; n, Bernhart et al. 2006), which depends on the window
-    /// and span limits and is not implemented here; the joint probability is also NOT the product of the per-base
+    /// and span limits: that is <see cref="CalculateWindowedUnpairedProbabilities"/> / <see cref="CalculateWindowedPartition"/>
+    /// (identical to this method for W = L = n); the joint probability is also NOT the product of the per-base
     /// unpaired probabilities of <see cref="CalculateUnpairedProbabilities"/>.
     /// </para>
     /// </remarks>
@@ -376,7 +380,8 @@ public static partial class RnaSecondaryStructure
     /// </remarks>
     private static PfInside FillPartitionInside(
         TurnerModel m, byte[] s, int n, int minLoopSize, double us,
-        int forbiddenStart = -1, int forbiddenEnd = -1)
+        int forbiddenStart = -1, int forbiddenEnd = -1,
+        int maxSpan = int.MaxValue, bool computeExterior = true)
     {
         const int MAXLOOP = Dp_MAXLOOP;
         double rt = m.RT;
@@ -386,17 +391,21 @@ public static partial class RnaSecondaryStructure
         usp[0] = 1.0;
         for (int k = 1; k < usp.Length; k++) usp[k] = usp[k - 1] * us;
 
-        var v = new double[n * n];
-        var wm = new double[n * n];
-        var wm1 = new double[n * n];
+        // Band storage: only pairs spanning at most maxSpan (= L of RNAplfold) exist, so cell (i,j) is stored at
+        // i*stride + (j−i). maxSpan ≥ n is the whole-sequence ensemble (stride n, all cells).
+        int stride = Math.Max(1, Math.Min(n, maxSpan));
+        int ix(int a, int b) => a * stride + (b - a);
+        var v = new double[n * stride];
+        var wm = new double[n * stride];
+        var wm1 = new double[n * stride];
         double ggucWeight = Math.Exp(-SpecialGGUC_CUGG_3Stack / rt);
 
-        for (int span = minLoopSize + 2; span <= n; span++)
+        for (int span = minLoopSize + 2; span <= stride; span++)
         {
             for (int i = 0; i <= n - span; i++)
             {
                 int j = i + span - 1;
-                int ij = i * n + j;
+                int ij = ix(i, j);
 
                 if (TurnerModel.CanPair(s[i], s[j]) && !Forbidden(i) && !Forbidden(j))
                 {
@@ -409,7 +418,7 @@ public static partial class RnaSecondaryStructure
                         int jpMin = Math.Max(ip + 1, j - (MAXLOOP - (ip - i - 1)) - 1);
                         for (int jp = j - 1; jp >= jpMin; jp--)
                         {
-                            double inner = v[ip * n + jp];
+                            double inner = v[ix(ip, jp)];
                             if (inner <= 0) continue;
                             double e = m.InteriorTerm(s, i, j, ip, jp);
                             if (e >= Dp_INF) continue;
@@ -418,9 +427,9 @@ public static partial class RnaSecondaryStructure
                     }
 
                     // Special GGUC/CUGG three-stack: replaces the three individual stacks (as FillDp does).
-                    if (TurnerModel.IsSpecialGgucCuggStack(s, i, j) && v[(i + 1) * n + j - 1] > 0 && v[(i + 2) * n + j - 2] > 0)
+                    if (TurnerModel.IsSpecialGgucCuggStack(s, i, j) && v[ix(i + 1, j - 1)] > 0 && v[ix(i + 2, j - 2)] > 0)
                     {
-                        double inner3 = v[(i + 3) * n + j - 3];
+                        double inner3 = v[ix(i + 3, j - 3)];
                         if (inner3 > 0)
                             acc += (ggucWeight - Math.Exp(-GgucSplitEnergy(m, s, i, j) / rt)) * inner3 * usp[6];
                     }
@@ -429,9 +438,9 @@ public static partial class RnaSecondaryStructure
                     double ml = 0.0;
                     for (int k = i + 2; k < j - 1; k++)
                     {
-                        double right = wm1[k * n + j - 1];
+                        double right = wm1[ix(k, j - 1)];
                         if (right <= 0) continue;
-                        double left = wm[(i + 1) * n + k - 1];
+                        double left = wm[ix(i + 1, k - 1)];
                         if (left > 0) ml += left * right;
                     }
                     if (ml > 0)
@@ -450,10 +459,10 @@ public static partial class RnaSecondaryStructure
                     double w = 0.0;
                     for (int k = i; k <= j - minLoopSize - 1; k++)
                     {
-                        double branch = wm1[k * n + j];
+                        double branch = wm1[ix(k, j)];
                         if (branch <= 0) continue;
                         double before = usp[k - i]; // Dp_ML_base = 0 ⇒ the unpaired prefix has weight 1 (× scale)
-                        if (k > i) before += wm[i * n + k - 1];
+                        if (k > i) before += wm[ix(i, k - 1)];
                         w += before * branch;
                     }
                     wm[ij] = w;
@@ -461,22 +470,26 @@ public static partial class RnaSecondaryStructure
             }
         }
 
-        // Ŵ(j): exterior-loop partition function of the prefix, Wl[j] for positions 0..j−1.
+        // Ŵ(j): exterior-loop partition function of the prefix, Wl[j] for positions 0..j−1 (whole-sequence ensemble only;
+        // the windowed ensembles use per-segment exterior sums instead).
         var wl = new double[n + 1];
-        wl[0] = 1.0;
-        for (int j = 0; j < n; j++)
+        if (computeExterior)
         {
-            double wj = wl[j] * us; // j unpaired externally
-            for (int i = 0; i + minLoopSize + 1 <= j; i++)
+            wl[0] = 1.0;
+            for (int j = 0; j < n; j++)
             {
-                double vij = v[i * n + j];
-                if (vij <= 0) continue;
-                wj += wl[i] * vij * Math.Exp(-m.ExteriorStem(s, i, j) / rt);
+                double wj = wl[j] * us; // j unpaired externally
+                for (int i = Math.Max(0, j - stride + 1); i + minLoopSize + 1 <= j; i++)
+                {
+                    double vij = v[ix(i, j)];
+                    if (vij <= 0) continue;
+                    wj += wl[i] * vij * Math.Exp(-m.ExteriorStem(s, i, j) / rt);
+                }
+                wl[j + 1] = wj;
             }
-            wl[j + 1] = wj;
         }
 
-        return new PfInside { N = n, Us = us, Usp = usp, V = v, Wm = wm, Wm1 = wm1, Wl = wl };
+        return new PfInside { N = n, Stride = stride, Us = us, Usp = usp, V = v, Wm = wm, Wm1 = wm1, Wl = wl };
     }
 
     // Energy of the three individual stacks (i,j)→(i+1,j−1)→(i+2,j−2)→(i+3,j−3) that the GGUC/CUGG special replaces.
@@ -485,26 +498,30 @@ public static partial class RnaSecondaryStructure
          + m.InteriorTerm(s, i + 1, j - 1, i + 2, j - 2)
          + m.InteriorTerm(s, i + 2, j - 2, i + 3, j - 3);
 
-    /// <summary>
-    /// McCaskill's outside recursion on the grammar of <see cref="FillPartitionInside"/>: returns P(i,j) at index i*n+j
-    /// for every admissible pair (Σ of the Boltzmann weights of all structures containing the pair, divided by Z).
-    /// </summary>
-    /// <remarks>
-    /// Ōv(i,j) is the weight of everything outside a pair (i,j) given that it is formed: the exterior loop
-    /// (Ŵ(i−1)·e^{−Ext}·Ŵr(j+1)), every enclosing interior loop (k,l), the GGUC correction, and (i,j) as a multiloop branch via
-    /// ŴM1/ŴM (outside values Ōwm1, Ōwm; Ōg(i,j) = Σ_{jj≥j} Ōwm1(i,jj)·us^(jj−j)). Cells are processed by decreasing span, so
-    /// every outside value is known before it is used; P(i,j) = V̂(i,j)·Ōv(i,j)/Ẑ.
-    /// </remarks>
-    private static double[] ComputePairProbabilities(TurnerModel m, byte[] s, int n, int minLoopSize, PfInside f)
+    // Outside quantities of the McCaskill recursion (band storage of the inside matrices, see PfInside.Ix).
+    private sealed class PfOutside
     {
-        const int MAXLOOP = Dp_MAXLOOP;
+        public required double[] Prob;   // Σ over the ensembles of P(i,j) = V̂(i,j)·Ōv(i,j)/norm (+ GGUC corrections), at Ix(i,j)
+        public required double[] Vo;     // Ōv(i,j)
+        public required double[] Wmo;    // Ōwm(i,j)
+        public required double[] Wm1o;   // Ōwm1(i,j)
+        public required double[] Go;     // Ōg(i,j) = Σ_{jj≥j} Ōwm1(i,jj)·us^(jj−j): outside weight of ŴM1(i,j) as a link of the trailing-unpaired chain
+    }
+
+    // Aggregated unpaired strands of interior / bulge loops (QI5 of RNAplfold): Left[k*(MAXLOOP+1)+len] is the weight of
+    // all structures in which pair (k,·) closes an interior loop whose 5' strand k+1..k+len is unpaired, Right[j*(MAXLOOP+1)+len]
+    // the same for the 3' strand j+1..j+len (j = the 5' end of the strand's inner pair side, see ComputeOutside).
+    private sealed class PfInteriorRuns
+    {
+        public required double[] Left;
+        public required double[] Right;
+    }
+
+    // Outside weight of the exterior loop of the whole-sequence ensemble: Ŵ(i)·e^{−Ext(i,j)/RT}·Ŵr(j+1) (Ŵr = suffix ensemble).
+    private static Func<int, int, double> GlobalExteriorOutside(TurnerModel m, byte[] s, int n, int minLoopSize, PfInside f)
+    {
         double rt = m.RT;
         double us = f.Us;
-        double[] usp = f.Usp, v = f.V, wm = f.Wm, wm1 = f.Wm1, wl = f.Wl;
-        double zs = f.ZScaled;
-        double ggucWeight = Math.Exp(-SpecialGGUC_CUGG_3Stack / rt);
-
-        // Ŵr(i): scaled partition function of the suffix starting at i (positions i..n−1).
         var wr = new double[n + 2];
         wr[n] = 1.0;
         for (int i = n - 1; i >= 0; i--)
@@ -512,76 +529,112 @@ public static partial class RnaSecondaryStructure
             double acc = wr[i + 1] * us;
             for (int j = i + minLoopSize + 1; j < n; j++)
             {
-                double vij = v[i * n + j];
+                double vij = f.V[f.Ix(i, j)];
                 if (vij <= 0) continue;
                 acc += vij * Math.Exp(-m.ExteriorStem(s, i, j) / rt) * wr[j + 1];
             }
             wr[i] = acc;
         }
+        double[] wl = f.Wl;
+        return (i, j) => wl[i] * Math.Exp(-m.ExteriorStem(s, i, j) / rt) * wr[j + 1];
+    }
 
-        var vo = new double[n * n];     // Ōv
-        var wmo = new double[n * n];    // Ōwm
-        var wm1o = new double[n * n];   // Ōwm1
-        var go = new double[n * n];     // Ōg
-        var mlOut = new double[n * n];  // Ōv·e^{−Mclose}·us²: the pair (i,j) as the closing pair of a multiloop
-        var prob = new double[n * n];
+    /// <summary>
+    /// McCaskill's outside recursion on the grammar of <see cref="FillPartitionInside"/>: returns the Boltzmann-weighted
+    /// pair probabilities (Σ of the weights of all structures containing the pair, divided by <paramref name="norm"/>).
+    /// </summary>
+    /// <remarks>
+    /// Ōv(i,j) is the weight of everything outside a pair (i,j) given that it is formed: the exterior loop
+    /// (<paramref name="exteriorOutside"/>), every enclosing interior loop (k,l), the GGUC correction, and (i,j) as a multiloop branch via
+    /// ŴM1/ŴM (outside values Ōwm1, Ōwm; Ōg(i,j) = Σ_{jj≥j} Ōwm1(i,jj)·us^(jj−j)). Cells are processed by decreasing span, so
+    /// every outside value is known before it is used; P(i,j) = V̂(i,j)·Ōv(i,j)/norm. Only the exterior loop differs between the
+    /// whole-sequence ensemble (Ŵ·Ŵr, norm = Ẑ) and RNAplfold's sliding windows (sum over the windows of Q·Q/Q, norm = 1): every
+    /// other term is the same recursion because a loop's weight does not depend on the window that contains it.
+    /// </remarks>
+    private static PfOutside ComputeOutside(
+        TurnerModel m, byte[] s, int n, int minLoopSize, PfInside f,
+        Func<int, int, double> exteriorOutside, double norm, PfInteriorRuns? runs = null)
+    {
+        const int MAXLOOP = Dp_MAXLOOP;
+        double rt = m.RT;
+        double us = f.Us;
+        int stride = f.Stride;
+        double[] usp = f.Usp, v = f.V, wm = f.Wm, wm1 = f.Wm1;
+        double ggucWeight = Math.Exp(-SpecialGGUC_CUGG_3Stack / rt);
+        int ix(int a, int b) => a * stride + (b - a);
 
-        for (int span = n; span >= minLoopSize + 2; span--)
+        var vo = new double[n * stride];     // Ōv
+        var wmo = new double[n * stride];    // Ōwm
+        var wm1o = new double[n * stride];   // Ōwm1
+        var go = new double[n * stride];     // Ōg
+        var mlOut = new double[n * stride];  // Ōv·e^{−Mclose}·us²: the pair (i,j) as the closing pair of a multiloop
+        var prob = new double[n * stride];
+
+        for (int span = stride; span >= minLoopSize + 2; span--)
         {
             for (int i = 0; i <= n - span; i++)
             {
                 int j = i + span - 1;
-                int ij = i * n + j;
+                int ij = ix(i, j);
                 bool inMl = i > 0 && j < n - 1;
 
                 if (inMl)
                 {
                     // Ōwm(i,j): ŴM(i,j) as the left part of a longer ŴM(i,j2), or of a multiloop closed by (i−1,j0).
                     double t = 0.0;
-                    for (int j2 = j + minLoopSize + 2; j2 <= n - 2; j2++)
-                        t += wmo[i * n + j2] * wm1[(j + 1) * n + j2];
-                    for (int j0 = j + minLoopSize + 3; j0 <= n - 1; j0++)
-                        t += mlOut[(i - 1) * n + j0] * wm1[(j + 1) * n + j0 - 1];
+                    int j2Max = Math.Min(n - 2, i + stride - 1);
+                    for (int j2 = j + minLoopSize + 2; j2 <= j2Max; j2++)
+                        t += wmo[ix(i, j2)] * wm1[ix(j + 1, j2)];
+                    int j0Max = Math.Min(n - 1, i + stride - 2);
+                    for (int j0 = j + minLoopSize + 3; j0 <= j0Max; j0++)
+                        t += mlOut[ix(i - 1, j0)] * wm1[ix(j + 1, j0 - 1)];
                     wmo[ij] = t;
 
                     // Ōwm1(i,j): ŴM1(i,j) as the branch of ŴM(i2,j) (i2 ≤ i), or of a multiloop closed by (i0,j+1).
                     t = 0.0;
-                    for (int i2 = 1; i2 <= i; i2++)
+                    for (int i2 = Math.Max(1, j - stride + 1); i2 <= i; i2++)
                     {
-                        double wo = wmo[i2 * n + j];
+                        double wo = wmo[ix(i2, j)];
                         if (wo == 0.0) continue;
-                        t += wo * ((i > i2 ? wm[i2 * n + i - 1] : 0.0) + usp[i - i2]);
+                        t += wo * ((i > i2 ? wm[ix(i2, i - 1)] : 0.0) + usp[i - i2]);
                     }
-                    for (int i0 = 0; i0 <= i - minLoopSize - 3; i0++)
-                        t += mlOut[i0 * n + j + 1] * wm[(i0 + 1) * n + i - 1];
+                    for (int i0 = Math.Max(0, j + 2 - stride); i0 <= i - minLoopSize - 3; i0++)
+                        t += mlOut[ix(i0, j + 1)] * wm[ix(i0 + 1, i - 1)];
                     wm1o[ij] = t;
-                    go[ij] = t + (j + 1 <= n - 2 ? us * go[ij + 1] : 0.0);
+                    go[ij] = t + (j + 1 <= n - 2 && span < stride ? us * go[ij + 1] : 0.0);
                 }
 
                 if (v[ij] > 0)
                 {
                     // (a) (i,j) faces the exterior loop.
-                    double o = wl[i] * Math.Exp(-m.ExteriorStem(s, i, j) / rt) * wr[j + 1];
+                    double o = exteriorOutside(i, j);
 
                     // (b) (i,j) is the inner pair of a stack / bulge / interior loop closed by (k,l).
                     for (int k = i - 1; k >= 0 && i - k - 1 <= MAXLOOP; k--)
                     {
-                        int lMax = Math.Min(n - 1, j + 1 + (MAXLOOP - (i - k - 1)));
+                        int lMax = Math.Min(Math.Min(n - 1, j + 1 + (MAXLOOP - (i - k - 1))), k + stride - 1);
                         for (int l = j + 1; l <= lMax; l++)
                         {
-                            double outer = vo[k * n + l];
+                            double outer = vo[ix(k, l)];
                             if (outer <= 0) continue;
                             double e = m.InteriorTerm(s, k, l, i, j);
                             if (e >= Dp_INF) continue;
-                            o += outer * Math.Exp(-e / rt) * usp[(i - k) + (l - j)];
+                            double w = outer * Math.Exp(-e / rt) * usp[(i - k) + (l - j)];
+                            o += w;
+                            if (runs is not null)
+                            {
+                                double wv = w * v[ij];
+                                if (i - k - 1 > 0) runs.Left[k * (MAXLOOP + 1) + (i - k - 1)] += wv;
+                                if (l - j - 1 > 0) runs.Right[j * (MAXLOOP + 1) + (l - j - 1)] += wv;
+                            }
                         }
                     }
 
                     // (c) fourth pair of a special GGUC/CUGG three-stack closed by (i−3,j+3).
-                    if (i >= 3 && j + 3 <= n - 1 && vo[(i - 3) * n + j + 3] > 0
+                    if (i >= 3 && j + 3 <= n - 1 && span + 6 <= stride && vo[ix(i - 3, j + 3)] > 0
                         && TurnerModel.IsSpecialGgucCuggStack(s, i - 3, j + 3)
-                        && v[(i - 2) * n + j + 2] > 0 && v[(i - 1) * n + j + 1] > 0)
-                        o += vo[(i - 3) * n + j + 3] * (ggucWeight - Math.Exp(-GgucSplitEnergy(m, s, i - 3, j + 3) / rt)) * usp[6];
+                        && v[ix(i - 2, j + 2)] > 0 && v[ix(i - 1, j + 1)] > 0)
+                        o += vo[ix(i - 3, j + 3)] * (ggucWeight - Math.Exp(-GgucSplitEnergy(m, s, i - 3, j + 3) / rt)) * usp[6];
 
                     // (d) (i,j) is a branch of a multiloop.
                     if (inMl)
@@ -589,24 +642,24 @@ public static partial class RnaSecondaryStructure
 
                     vo[ij] = o;
                     mlOut[ij] = o * Math.Exp(-m.MultiloopClosing(s, i, j) / rt) * usp[2];
-                    prob[ij] += v[ij] * o / zs;
+                    prob[ij] += v[ij] * o / norm;
 
                     // GGUC correction also belongs to the two middle pairs of the three-stack closed by (i,j).
-                    if (TurnerModel.IsSpecialGgucCuggStack(s, i, j) && v[(i + 1) * n + j - 1] > 0 && v[(i + 2) * n + j - 2] > 0)
+                    if (TurnerModel.IsSpecialGgucCuggStack(s, i, j) && v[ix(i + 1, j - 1)] > 0 && v[ix(i + 2, j - 2)] > 0)
                     {
-                        double inner3 = v[(i + 3) * n + j - 3];
+                        double inner3 = v[ix(i + 3, j - 3)];
                         if (inner3 > 0)
                         {
-                            double corr = o * (ggucWeight - Math.Exp(-GgucSplitEnergy(m, s, i, j) / rt)) * inner3 * usp[6] / zs;
-                            prob[(i + 1) * n + j - 1] += corr;
-                            prob[(i + 2) * n + j - 2] += corr;
+                            double corr = o * (ggucWeight - Math.Exp(-GgucSplitEnergy(m, s, i, j) / rt)) * inner3 * usp[6] / norm;
+                            prob[ix(i + 1, j - 1)] += corr;
+                            prob[ix(i + 2, j - 2)] += corr;
                         }
                     }
                 }
             }
         }
 
-        return prob;
+        return new PfOutside { Prob = prob, Vo = vo, Wmo = wmo, Wm1o = wm1o, Go = go };
     }
 
     #endregion

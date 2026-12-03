@@ -184,6 +184,137 @@ namespace Seqeron.Genomics.Infrastructure
             return acceptable && x.All(double.IsFinite);
         }
 
+        /// <summary>Result of <see cref="FitLogisticRegressionIrls"/>.</summary>
+        /// <param name="Coefficients">Fitted coefficients, one per design-matrix column.</param>
+        /// <param name="Deviance">Residual deviance of the final iteration.</param>
+        /// <param name="Iterations">Number of IRLS iterations performed.</param>
+        /// <param name="Converged">True when the deviance stop rule was met within <c>maxIterations</c>.</param>
+        public readonly record struct LogisticRegressionFit(double[] Coefficients, double Deviance, int Iterations, bool Converged);
+
+        private const double DblEpsilon = 2.220446049250313e-16;
+
+        /// <summary>
+        /// Binary logistic regression (logit link, unit weights) by iteratively reweighted least squares, a port of
+        /// R <c>glm.fit(family = binomial(link = "logit"))</c>: start <c>mustart = (y + 0.5)/2</c>, <c>eta = logit(mu)</c>;
+        /// each iteration forms <c>z = eta + (y − mu)/mu.eta</c>, <c>w = mu.eta²/(mu(1 − mu))</c> with
+        /// <c>mu.eta = max(e^−|η|/(1 + e^−|η|)², DBL_EPSILON)</c>, solves the weighted least squares <c>z ~ X</c>, sets
+        /// <c>eta = Xβ</c>, <c>mu = </c> R <c>logit_linkinv</c> (η clamped at ±30 to ε/(1+ε) and 1/(1+ε)), and computes
+        /// <c>dev = Σ −2·ln(mu or 1 − mu)</c>; stops when <c>|dev − devold|/(|dev| + 0.1) &lt; epsilon</c> (R: 1e−8) or
+        /// after <c>maxIterations</c> (R: 25). The weighted least squares uses column-scaled normal equations solved by
+        /// Cholesky (same solution as R's pivoted QR for a full-rank design). Reference: Nelder &amp; Wedderburn (1972);
+        /// McCullagh &amp; Nelder, <i>Generalized Linear Models</i> §2.5; R <c>stats::glm.fit</c>, <c>binomial()</c>.
+        /// </summary>
+        /// <param name="x">Design matrix (n × p). The caller supplies the intercept as an explicit column of ones.</param>
+        /// <param name="y">Binary response (length n); a value &gt; 0.5 counts as 1.</param>
+        /// <param name="maxIterations">IRLS iteration limit (R <c>glm.control(maxit)</c>, default 25).</param>
+        /// <param name="epsilon">Relative deviance tolerance (R <c>glm.control(epsilon)</c>, default 1e−8).</param>
+        /// <exception cref="ArgumentNullException">An argument is null.</exception>
+        /// <exception cref="ArgumentException"><paramref name="x"/> has no rows or its row count differs from <c>y.Length</c>.</exception>
+        /// <exception cref="InvalidOperationException">The design matrix is rank-deficient (a constant or collinear column; relative Cholesky pivot tolerance 1e−11).</exception>
+        public static LogisticRegressionFit FitLogisticRegressionIrls(double[,] x, double[] y, int maxIterations = 25, double epsilon = 1e-8)
+        {
+            ArgumentNullException.ThrowIfNull(x);
+            ArgumentNullException.ThrowIfNull(y);
+            int n = y.Length, p = x.GetLength(1);
+            if (n == 0 || x.GetLength(0) != n)
+                throw new ArgumentException("The design matrix must have one row per response value (and at least one).", nameof(x));
+            ArgumentOutOfRangeException.ThrowIfLessThan(maxIterations, 1);
+
+            var mu = new double[n];
+            var eta = new double[n];
+            for (int i = 0; i < n; i++)
+            {
+                mu[i] = (y[i] + 0.5) / 2.0;
+                eta[i] = Math.Log(mu[i] / (1 - mu[i]));
+            }
+
+            double devOld = LogisticDeviance(y, mu);
+            var beta = new double[p];
+            double dev = devOld;
+            bool converged = false;
+            int iteration = 0;
+            while (iteration < maxIterations)
+            {
+                iteration++;
+                var z = new double[n];
+                var w = new double[n];
+                for (int i = 0; i < n; i++)
+                {
+                    double t = Math.Exp(-Math.Abs(eta[i]));
+                    double muEta = Math.Max(t / ((1 + t) * (1 + t)), DblEpsilon);
+                    double variance = mu[i] * (1 - mu[i]);
+                    z[i] = eta[i] + (y[i] - mu[i]) / muEta;
+                    w[i] = muEta * muEta / variance;
+                }
+
+                beta = SolveWeightedLeastSquares(x, z, w);
+                for (int i = 0; i < n; i++)
+                {
+                    double e = 0;
+                    for (int j = 0; j < p; j++) e += x[i, j] * beta[j];
+                    eta[i] = e;
+                    mu[i] = LogitInverse(e);
+                }
+
+                dev = LogisticDeviance(y, mu);
+                if (Math.Abs(dev - devOld) / (Math.Abs(dev) + 0.1) < epsilon) { converged = true; break; }
+                devOld = dev;
+            }
+
+            return new LogisticRegressionFit(beta, dev, iteration, converged);
+        }
+
+        /// <summary>R <c>logit_linkinv</c> (family.c): η &lt; −30 → ε/(1+ε), η &gt; 30 → 1/(1+ε), else e^η/(1+e^η).</summary>
+        public static double LogitInverse(double eta)
+        {
+            double t;
+            if (eta < -30) t = DblEpsilon;
+            else if (eta > 30) t = 1.0 / DblEpsilon;
+            else t = Math.Exp(eta);
+            return t / (1 + t);
+        }
+
+        private static double LogisticDeviance(double[] y, double[] mu)
+        {
+            double dev = 0;
+            for (int i = 0; i < y.Length; i++)
+                dev += y[i] > 0.5 ? -2 * Math.Log(mu[i]) : -2 * Math.Log(1 - mu[i]);
+            return dev;
+        }
+
+        private static double[] SolveWeightedLeastSquares(double[,] x, double[] z, double[] w)
+        {
+            int n = z.Length, p = x.GetLength(1);
+            var scale = new double[p];
+            for (int j = 0; j < p; j++)
+            {
+                double sumSquares = 0;
+                for (int i = 0; i < n; i++) sumSquares += x[i, j] * x[i, j];
+                scale[j] = sumSquares > 0 ? Math.Sqrt(sumSquares / n) : 1.0;
+            }
+
+            var a = new double[p, p];
+            var rhs = new double[p];
+            for (int i = 0; i < n; i++)
+                for (int j = 0; j < p; j++)
+                {
+                    double xj = w[i] * x[i, j] / scale[j];
+                    for (int k = 0; k <= j; k++) a[j, k] += xj * x[i, k] / scale[k];
+                    rhs[j] += xj * z[i];
+                }
+
+            for (int j = 0; j < p; j++)
+                for (int k = j + 1; k < p; k++) a[j, k] = a[k, j];
+
+            // Rank deficiency (cf. R's QR tol): a constant / collinear column leaves a Cholesky pivot that is not
+            // positive relative to the column's original diagonal.
+            if (!TrySolveSymmetricPositiveDefinite(a, rhs, 1e-11, out var beta))
+                throw new InvalidOperationException("The logistic design matrix is rank-deficient (a column is constant or collinear).");
+
+            for (int j = 0; j < p; j++) beta[j] /= scale[j];
+            return beta;
+        }
+
         /// <summary>
         /// Shannon diversity index H′ = −Σ pᵢ·ln pᵢ (natural logarithm) over class counts, pᵢ = cᵢ / Σc; zero counts
         /// contribute nothing (0·ln 0 = 0). Shannon (1948); identical to scikit-bio

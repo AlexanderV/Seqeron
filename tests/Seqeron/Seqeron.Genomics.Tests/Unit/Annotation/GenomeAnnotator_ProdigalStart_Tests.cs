@@ -68,6 +68,21 @@ public class GenomeAnnotator_ProdigalStart_Tests
     public void TrainRbsModel_ShortSequence_Throws() =>
         Assert.Throws<ArgumentException>(() => GenomeAnnotator.TrainRbsModel(new string('A', 19999)));
 
+    // R3-1: case normalisation is the canonical ASCII-only SequenceCase: a non-ASCII character whose Unicode case
+    // mapping lands on an ASCII letter (U+0131, U+017F, U+212A Kelvin sign, U+0130) is an unknown base exactly
+    // like '?', and ASCII case / U are still folded.
+    [TestCase('ı')]
+    [TestCase('ſ')]
+    [TestCase('K')]
+    [TestCase('İ')]
+    public void CaseFolding_NonAsciiFoldingCharacter_IsAnUnknownBase(char c)
+    {
+        Assert.That(ProdigalEngine.Encode("AG" + c + "T").F, Is.EqualTo(ProdigalEngine.Encode("AG?T").F));
+        Assert.That(Model.Value.MotifWeight("AGG" + c + "G", 0), Is.EqualTo(Model.Value.MotifWeight("AGG?G", 0)));
+        Assert.That(ProdigalEngine.Encode("agtu").F, Is.EqualTo(ProdigalEngine.Encode("AGTT").F));
+        Assert.That(Model.Value.MotifWeight("aggagg", 0), Is.EqualTo(Model.Value.MotifWeight("AGGAGG", 0)));
+    }
+
     #endregion
 
     #region Non-Shine-Dalgarno genome (Prodigal train_starts_nonsd) = Prodigal V2.6.3 on Bacteroides fragilis
@@ -453,6 +468,53 @@ public class GenomeAnnotator_ProdigalStart_Tests
         Assert.That(model.BinWeights[27], Is.GreaterThan(2.0), "AGGAGG at 5-10 nt is enriched among the supplied starts");
         Assert.That(model.BinWeights[0], Is.LessThan(0.0), "no motif is depleted among the supplied starts");
         Assert.That(model.StartTypeWeights[0], Is.GreaterThan(model.StartTypeWeights[2]), "ATG favoured over TTG");
+    }
+
+    // Prodigal has no gene-set mode: its -t file comes from the iterative trainer, so the model trained on the real starts of its own
+    // gene set (-f gff) is compared with the -t numbers as a relation (same weights up to the iteration/coverage-map difference),
+    // not as an equality. Bounds are the observed differences of the oracle fixtures rounded up (E. coli SD 150 kb, B. fragilis non-SD 150 kb).
+    private static List<GenomeAnnotator.GeneAnnotation> AsGenes(IEnumerable<(int begin, int end, char strand)> genes) =>
+        genes.Select((g, i) => new GenomeAnnotator.GeneAnnotation($"g{i}", g.begin - 1, g.end, g.strand, "CDS", "", new Dictionary<string, string>())).ToList();
+
+    private static double Parse(string x) => double.Parse(x, CultureInfo.InvariantCulture);
+
+    [Test]
+    public void TrainRbsModel_FromProdigalGeneSet_SdBinWeightsAndTypeWeightsApproximateTheTrainingFile()
+    {
+        var model = GenomeAnnotator.TrainRbsModel(Genome.Value, AsGenes(OracleGenes()));
+        var rows = OracleRows("prodigal_slice_model.tsv").ToList();
+
+        var rbs = rows.Where(r => r[0] == "rbs").Select(r => (bin: int.Parse(r[1]), w: Parse(r[2]))).ToList();
+        Assert.That(rbs, Has.Count.EqualTo(28));
+        Assert.That(rbs.Max(r => Math.Abs(model.BinWeights[r.bin] - r.w)), Is.LessThan(0.7), "max |rbs_wt| difference (observed 0.636)");
+        Assert.That(rbs.Count(r => Math.Abs(r.w) > 0.5 && Math.Sign(model.BinWeights[r.bin]) != Math.Sign(r.w)), Is.Zero, "no sign flip on a bin with |rbs_wt| > 0.5");
+        Assert.That(rows.Where(r => r[0] == "type").Max(r => Math.Abs(model.StartTypeWeights[int.Parse(r[1])] - Parse(r[2]))), Is.LessThan(0.4), "type_wt (observed 0.349)");
+        Assert.That(model.UsesShineDalgarno, Is.True);
+        Assert.That(model.NoMotifWeight, Is.EqualTo(0.0));
+        Assert.That(model.MotifWeight("AGGAG", 0), Is.EqualTo(0.0), "SD genome: no motif model");
+    }
+
+    [Test]
+    public void TrainRbsModel_FromProdigalGeneSet_NonSd_MotifWeightsAndNoMotifWeightApproximateTheTrainingFile()
+    {
+        var model = GenomeAnnotator.TrainRbsModel(BGenome.Value, AsGenes(BacteroidesOracleGenes()));
+        var rows = OracleRows("bfragilis_slice_model.tsv").ToList();
+        Assert.That(model.UsesShineDalgarno, Is.False);
+
+        Assert.That(model.NoMotifWeight, Is.EqualTo(Parse(rows.Single(r => r[0] == "nomot")[1])).Within(0.02), "no_mot (observed 0.014)");
+        Assert.That(rows.Where(r => r[0] == "type").Max(r => Math.Abs(model.StartTypeWeights[int.Parse(r[1])] - Parse(r[2]))), Is.LessThan(0.2), "type_wt (observed 0.181)");
+
+        // The 26 motifs of the file with a weight; of the ten strongest (>= 2) nine are reproduced within 0.3 (observed 0.26 at most);
+        // TAAAAA/3 (2.40 in the file) falls to the -4 floor in the gene-set model (too few real starts with that spacer class).
+        var listed = rows.Where(r => r[0] == "mot").Select(r => (motif: r[1], spacer: int.Parse(r[2]), w: Parse(r[3]))).ToList();
+        Assert.That(listed, Has.Count.EqualTo(26));
+        var strong = listed.Where(m => m.w >= 2.0).ToList();
+        Assert.That(strong, Has.Count.EqualTo(10));
+        Assert.That(strong.Where(m => Math.Abs(model.MotifWeight(m.motif, m.spacer) - m.w) > 0.3).Select(m => $"{m.motif}/{m.spacer}"), Is.EqualTo(new[] { "TAAAAA/3" }));
+        Assert.That(model.MotifWeight("TAAAAA", 3), Is.EqualTo(-4.0));
+        // weights clamp to [-4, 4]; all motifs absent from the file are -4 in Prodigal's file and stay <= the weakest listed one
+        Assert.That(listed.Select(m => model.MotifWeight(m.motif, m.spacer)), Has.All.InRange(-4.0, 4.0));
+        Assert.That(model.MotifWeight("GGGGGG", 3), Is.EqualTo(-4.0));
     }
 
     #endregion

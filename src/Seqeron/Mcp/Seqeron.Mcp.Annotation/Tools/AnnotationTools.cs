@@ -51,7 +51,7 @@ public class AnnotationTools
 
     /// <summary>Locate Shine–Dalgarno motifs upstream of ORFs.</summary>
     [McpServerTool(Name = "find_ribosome_binding_sites", Title = "Annotation — Find Ribosome Binding Sites", ReadOnly = true)]
-    [Description("Locate Shine–Dalgarno (ribosome binding site) motifs upstream of ORFs. strand 'forward' (default): forward-strand ORFs only; 'both': also the reverse-strand genes (scan of the reverse complement, positions mapped back to forward coordinates, motif read 5'->3' on the gene's strand) and each hit carries its strand. score = motif length / 6 (scoreMode MotifLength, default) or the Prodigal log-odds weight of the hit's motif/spacer bin trained on the input genome itself (scoreMode LogOdds; needs >= 20000 nt; Hyatt et al. 2010). translationTable (Prodigal -g: NCBI tables 1-25 except 7, 8, 17-20; default 11) sets the stop and start codons of the scanned ORFs and of the trained model; table 24 is not available here.")]
+    [Description("Locate Shine–Dalgarno (ribosome binding site) motifs upstream of ORFs. strand 'forward' (default): forward-strand ORFs only; 'both': also the reverse-strand genes (scan of the reverse complement, positions mapped back to forward coordinates, motif read 5'->3' on the gene's strand) and each hit carries its strand. score = motif length / 6 (scoreMode MotifLength, default) or the Prodigal log-odds weight of the hit's motif/spacer bin trained on the input genome itself (scoreMode LogOdds; needs >= 20000 nt; Hyatt et al. 2010). translationTable (Prodigal -g: NCBI tables 1-25 except 7, 8, 17-20; default 11) sets the stop and start codons of the scanned ORFs and of the trained model; table 24 (Prodigal stops at TGA although NCBI reads Trp) is supported.")]
     public static FindRibosomeBindingSitesResult FindRibosomeBindingSites(
         [Description("DNA sequence to scan")] string dnaSequence,
         [Description("Upstream window size (nt) to search before each ORF start")] int upstreamWindow = 20,
@@ -87,7 +87,7 @@ public class AnnotationTools
 
     /// <summary>Predict gene annotations from DNA using ORF-based heuristics.</summary>
     [McpServerTool(Name = "predict_genes", Title = "Annotation — Predict Genes", ReadOnly = true)]
-    [Description("Predict gene annotations from a DNA sequence using ORF-based heuristics. startSelection LongestOrf (default): most upstream ATG/GTG/TTG per stop; ProdigalScore: per stop the start with the best Prodigal coding+RBS log-odds+start-type+upstream score; ProdigalDynamicProgramming: Prodigal's complete gene model. Prodigal modes train on the input genome (>= 20000 nt) and are numerically identical to Prodigal V2.6.3, including genomes without Shine-Dalgarno usage (motif-discovery start model). translationTable = Prodigal -g (NCBI tables 1-25 except 7, 8, 17-20; default 11): stop codons (table 4: TGA is Trp), Prodigal's start-codon subset and the coding model, identical to prodigal -g; table 24 (Prodigal stops at TGA, NCBI reads Trp) only with ProdigalDynamicProgramming. additionalRecords: further records of a multi-record input (dnaSequence is record 0): Prodigal's training concatenation (records joined and terminated by TTAATTAATTAA) trains one model, genes are then predicted per record with record-local coordinates, and the result lists each gene's recordIndex.")]
+    [Description("Predict gene annotations from a DNA sequence using ORF-based heuristics. startSelection LongestOrf (default): most upstream ATG/GTG/TTG per stop; ProdigalScore: per stop the start with the best Prodigal coding+RBS log-odds+start-type+upstream score; ProdigalDynamicProgramming: Prodigal's complete gene model. Prodigal modes train on the input genome (>= 20000 nt) and are numerically identical to Prodigal V2.6.3, including genomes without Shine-Dalgarno usage (motif-discovery start model). translationTable = Prodigal -g (NCBI tables 1-25 except 7, 8, 17-20; default 11): stop codons (table 4: TGA is Trp), Prodigal's start-codon subset and the coding model, identical to prodigal -g; table 24 (Prodigal stops at TGA, NCBI reads Trp) is followed in every mode. additionalRecords: further records of a multi-record input (dnaSequence is record 0): Prodigal's training concatenation (records joined and terminated by TTAATTAATTAA) trains one model, genes are then predicted per record with record-local coordinates, and the result lists each gene's recordIndex.")]
     public static PredictGenesResult PredictGenes(
         [Description("DNA sequence to annotate")] string dnaSequence,
         [Description("Minimum ORF length in amino acids")] int minOrfLength = 100,
@@ -169,17 +169,19 @@ public class AnnotationTools
 
     /// <summary>Score the coding potential of a DNA sequence.</summary>
     [McpServerTool(Name = "coding_potential", Title = "Annotation — Coding Potential", ReadOnly = true)]
-    [Description("Score the coding potential of a DNA sequence using the CPAT hexamer usage-bias log-likelihood (Wang et al. 2013). Positive = coding, negative = non-coding.")]
+    [Description("Score the coding potential of a DNA sequence using the CPAT hexamer usage-bias log-likelihood (Wang et al. 2013). Positive = coding, negative = non-coding. wordSize (default 6) and stepSize (default 3) are the CPAT k-mer length and in-frame window step.")]
     public static CodingPotentialResult CodingPotential(
         [Description("DNA sequence to score")] string sequence,
         [Description("In-frame hexamer frequency table from a coding (CDS) training set: 6-mer -> count/proportion")] IReadOnlyDictionary<string, double> codingHexamerFrequencies,
-        [Description("In-frame hexamer frequency table from a non-coding (background) training set: 6-mer -> count/proportion")] IReadOnlyDictionary<string, double> noncodingHexamerFrequencies)
+        [Description("In-frame hexamer frequency table from a non-coding (background) training set: 6-mer -> count/proportion")] IReadOnlyDictionary<string, double> noncodingHexamerFrequencies,
+        [Description("k-mer (word) length scored; default 6 (CPAT hexamers), must be positive")] int wordSize = 6,
+        [Description("In-frame window step; default 3 (codon), must be positive")] int stepSize = 3)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
 
         var score = GenomeAnnotator.CalculateCodingPotential(
-            sequence, codingHexamerFrequencies, noncodingHexamerFrequencies);
+            sequence, codingHexamerFrequencies, noncodingHexamerFrequencies, wordSize, stepSize);
         return new CodingPotentialResult(score);
     }
 
@@ -2335,20 +2337,37 @@ public class AnnotationTools
         return new FindBranchPointsResult(sites);
     }
 
+    /// <summary>Find the branch point upstream of a given acceptor AG (Gao 2008 yUnAy, 18-40 nt window).</summary>
+    [McpServerTool(Name = "find_acceptor_branch_point", Title = "Splice — Find Acceptor Branch Point", ReadOnly = true)]
+    [Description("Find the best branch point upstream of a given 3' acceptor AG: human yUnAy (Gao et al. 2008) searched 18-40 nt upstream of the AG (conservation-weighted score [0,1], nearest candidate wins ties), plus the pyrimidine fraction of the polypyrimidine tract between the branch point and the AG. acceptorAgPosition = 0-based index of the G of the AG (the position reported by find_acceptor_sites). found = false when no candidate reaches minScore.")]
+    public static FindAcceptorBranchPointResult FindAcceptorBranchPoint(
+        [Description("RNA/DNA pre-mRNA / intron sequence")] string sequence,
+        [Description("0-based index of the terminal G of the acceptor AG")] int acceptorAgPosition,
+        [Description("Minimum conservation-weighted score [0,1] for a candidate to count as found")] double minScore = 0.5)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+
+        var r = SpliceSitePredictor.FindAcceptorBranchPoint(sequence, acceptorAgPosition, minScore);
+        return new FindAcceptorBranchPointResult(
+            r.Found, r.BranchPointPosition, r.DistanceFromAg, r.Motif, r.Score, r.PolypyrimidineTractFraction);
+    }
+
     /// <summary>Predict introns by pairing donor/acceptor sites.</summary>
     [McpServerTool(Name = "predict_introns", Title = "Splice — Predict Introns", ReadOnly = true)]
-    [Description("Predict introns (0-based inclusive coordinates) by pairing donor and acceptor splice sites (GT-AG / GC-AG = U2, AT-AC or GT-AG with U12 donor + UUCCUUAAC branch site = U12) and locating Gao 2008 yUnAy branch points; score = mean(donor, acceptor, branch point) for U2.")]
+    [Description("Predict introns (0-based inclusive coordinates) by pairing donor and acceptor splice sites (GT-AG / GC-AG = U2, AT-AC or GT-AG with U12 donor + UUCCUUAAC branch site = U12) and locating Gao 2008 yUnAy branch points; score = mean(donor, acceptor, branch point) for U2. u12MinSiteScore sets the minimum U12 donor and U12 branch-site score for a U12 call.")]
     public static PredictIntronsResult PredictIntrons(
         [Description("RNA/DNA sequence to analyze")] string sequence,
         [Description("Minimum intron length (nt)")] int minIntronLength = 60,
         [Description("Maximum intron length (nt)")] int maxIntronLength = 100000,
-        [Description("Minimum combined score for intron to be reported")] double minScore = 0.5)
+        [Description("Minimum combined score for intron to be reported")] double minScore = 0.5,
+        [Description("Minimum U12 donor and U12 branch-site score (0-1) for a U12 call; library default 0.75")] double u12MinSiteScore = 0.75)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
 
         var introns = SpliceSitePredictor
-            .PredictIntrons(sequence, minIntronLength, maxIntronLength, minScore)
+            .PredictIntrons(sequence, minIntronLength, maxIntronLength, minScore, u12MinSiteScore)
             .Select(ToDto)
             .ToList();
         return new PredictIntronsResult(introns);
@@ -2401,16 +2420,19 @@ public class AnnotationTools
 
     /// <summary>Detect candidate alternative splicing patterns.</summary>
     [McpServerTool(Name = "detect_alternative_splicing", Title = "Splice — Detect Alternative Splicing", ReadOnly = true)]
-    [Description("Detect candidate alternative splicing events relative to the predicted gene structure with SUPPA/rMATS definitions: ExonSkipping (SE), Alt5SS (A5SS), Alt3SS (A3SS), MutuallyExclusiveExons (MXE).")]
+    [Description("Detect candidate alternative splicing events relative to the predicted gene structure with SUPPA/rMATS definitions: ExonSkipping (SE), Alt5SS (A5SS), Alt3SS (A3SS), MutuallyExclusiveExons (MXE). minIntronLength / maxIntronLength / minExonLength bound the candidate introns and the exons between them (defaults 60 / 100000 / 30).")]
     public static DetectAlternativeSplicingResult DetectAlternativeSplicing(
         [Description("RNA/DNA sequence to analyze")] string sequence,
-        [Description("Minimum splice-site score for events to be considered")] double minScore = 0.4)
+        [Description("Minimum splice-site score for events to be considered")] double minScore = 0.4,
+        [Description("Minimum intron length (nt)")] int minIntronLength = 60,
+        [Description("Maximum intron length (nt)")] int maxIntronLength = 100000,
+        [Description("Minimum length (nt) of the exons that define an event")] int minExonLength = 30)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
 
         var events = SpliceSitePredictor
-            .DetectAlternativeSplicing(sequence, minScore)
+            .DetectAlternativeSplicing(sequence, minScore, minIntronLength, maxIntronLength, minExonLength)
             .Select(t => new AlternativeSplicingEventDto(t.Type, t.Position, t.Description))
             .ToList();
         return new DetectAlternativeSplicingResult(events);

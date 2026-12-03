@@ -50,7 +50,7 @@
       },
       "translationTable": {
         "type": "integer",
-        "description": "Prodigal -g translation table (NCBI 1-25 except 7, 8, 17-20; 24 rejected; default 11): stop/start codons of the scanned ORFs and the table of the LogOdds model",
+        "description": "Prodigal -g translation table (NCBI 1-25 except 7, 8, 17-20; 24: Prodigal also stops at TGA; default 11): stop/start codons of the scanned ORFs and the table of the LogOdds model",
         "default": 11
       }
     },

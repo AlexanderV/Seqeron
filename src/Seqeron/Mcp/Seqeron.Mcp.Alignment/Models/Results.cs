@@ -132,6 +132,15 @@ public record MateEdgeDto(double Length, double StdDev, int Weight = 1);
 /// <summary>Bundled mate-edges (Huson et al. 2002 §2.2), in the order the bundles are formed.</summary>
 public record MateEdgeBundlesResult(MateEdgeDto[] Bundles);
 
+/// <summary>Both mates of a read pair aligned to contigs (0-based leftmost start on the contig's forward strand).</summary>
+public record ReadPairPlacementDto(
+    int Contig1, int Start1, int Length1, bool Reverse1,
+    int Contig2, int Start2, int Length2, bool Reverse2,
+    string? Read1 = null, string? Read2 = null);
+
+/// <summary>SSPACE-style scaffolding links built from read pairs; feed them to <c>scaffold_contigs</c>.</summary>
+public record ScaffoldLinksResult(ContigLinkInput[] Links);
+
 /// <summary>Per-base coverage depth array.</summary>
 public record CoverageResult(int[] Coverage);
 
@@ -151,7 +160,8 @@ public record CorrectedReadsResult(string[] Corrected);
 /// <summary>
 /// Scaffolding link: Contig1 (reverse-complemented when Contig1Reversed) is followed by Contig2
 /// (reverse-complemented when Contig2Reversed) after GapSize characters (negative = overlap);
-/// Weight = number of supporting mate pairs (≥ 1).
+/// Weight = number of supporting mate pairs (≥ 1); StdDev = standard deviation σ of the distance
+/// estimate (0 = unknown: end-to-end joins only; σ &gt; 0 enables the interleaving merge and the happy/unhappy test).
 /// </summary>
 public record ContigLinkInput(
     int Contig1,
@@ -159,7 +169,8 @@ public record ContigLinkInput(
     int GapSize,
     bool Contig1Reversed = false,
     bool Contig2Reversed = false,
-    int Weight = 1);
+    int Weight = 1,
+    double StdDev = 0);
 
 /// <summary>Read with sequence and matching Phred+33 quality string.</summary>
 public record QualityReadInput(string Sequence, string Quality);
