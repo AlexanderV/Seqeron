@@ -261,11 +261,9 @@ public class AnnotationTools
         if (startCodons is not null) options = options with { StartCodons = startCodons };
         if (stopCodons is not null) options = options with { StopCodons = stopCodons };
 
-        var candidates = GenomeAnnotator.PredictCodingProbability(sequence, model, options);
-        var best = GenomeAnnotator.PredictBestCodingOrf(sequence, model, options, bestByLength);
+        var (candidates, bestIndex) = GenomeAnnotator.PredictCodingProbabilityWithBest(sequence, model, options, bestByLength);
         var dtos = candidates.Select(p => new CpatOrfDto(p.Strand.ToString(), p.Frame, p.Start, p.End, p.OrfLength,
             p.OrfSequence, p.MrnaLength, p.FickettScore, p.HexamerScore, p.CodingProbability, p.IsCoding)).ToList();
-        int bestIndex = best is null ? -1 : candidates.ToList().IndexOf(best);
         return new CpatCodingProbabilityResult(dtos, bestIndex);
     }
 
@@ -2395,7 +2393,7 @@ public class AnnotationTools
         [Description("splice_dp: maximum intron length (nt)")] int maxIntronLength = 100000,
         [Description("splice_dp: minimum MaxEntScan score5 (bits) of a donor")] double minDonorScore = 0.0,
         [Description("splice_dp: minimum MaxEntScan score3 (bits) of an acceptor")] double minAcceptorScore = 0.0,
-        [Description("splice_dp: bits subtracted per intron (default 12, tuned; the MaxEntScan training prior is 8.83)")] double intronPenalty = 12.0,
+        [Description("splice_dp: bits subtracted per intron (default 12, tuned; the MaxEntScan training prior is 8.83)")] double intronPenalty = SpliceSitePredictor.DefaultDpIntronPenalty,
         [Description("splice_dp: also select introns in the 5' UTR (before the start codon) and 3' UTR (after the stop), each region independently by maximal non-overlapping net splice score, no reading-frame constraint (default false)")] bool allowUtrIntrons = false)
     {
         if (string.IsNullOrEmpty(sequence))
@@ -2405,14 +2403,14 @@ public class AnnotationTools
         {
             case "greedy":
             {
-                var gs = SpliceSitePredictor.PredictGeneStructure(sequence, minExonLength ?? 30, minIntronLength, minScore);
+                var gs = SpliceSitePredictor.PredictGeneStructure(sequence, minExonLength ?? SpliceSitePredictor.DefaultMinExonLength, minIntronLength, minScore);
                 var exons = gs.Exons.Select(ToDto).ToList();
                 var introns = gs.Introns.Select(ToDto).ToList();
                 return new PredictGeneStructureResult(exons, introns, gs.SplicedSequence, gs.OverallScore);
             }
             case "splice_dp":
             {
-                var dp = SpliceSitePredictor.PredictGeneStructureDp(sequence, startPosition, minExonLength ?? 3,
+                var dp = SpliceSitePredictor.PredictGeneStructureDp(sequence, startPosition, minExonLength ?? SpliceSitePredictor.DefaultDpMinExonLength,
                     minIntronLength, maxIntronLength, minDonorScore, minAcceptorScore, null, intronPenalty, allowUtrIntrons)
                     ?? throw new ArgumentException(
                         "No open reading frame from the start codon to a stop codon is reachable with the splice candidates.",

@@ -1828,14 +1828,20 @@ public static partial class GenomeAnnotator
         }
     }
 
+    /// <summary>CPAT default start codons (<c>--start</c>, ATG), shared by <see cref="CpatOptions"/> and <see cref="CpatTrainingOptions"/>.</summary>
+    public static IReadOnlyList<string> CpatDefaultStartCodons { get; } = Array.AsReadOnly(new[] { "ATG" });
+
+    /// <summary>CPAT default stop codons (<c>--stop</c>, TAG, TAA, TGA), shared by <see cref="CpatOptions"/> and <see cref="CpatTrainingOptions"/>.</summary>
+    public static IReadOnlyList<string> CpatDefaultStopCodons { get; } = Array.AsReadOnly(new[] { "TAG", "TAA", "TGA" });
+
     /// <summary>CPAT training options (defaults = CPAT 3.0.5 <c>make_logitModel</c>: ATG / TAG,TAA,TGA, <c>--min-orf</c> 30).</summary>
     public sealed record CpatTrainingOptions
     {
         /// <summary>Start codons (<c>--start</c>, default ATG). Empty: any non-stop codon opens an ORF.</summary>
-        public IReadOnlyList<string> StartCodons { get; init; } = new[] { "ATG" };
+        public IReadOnlyList<string> StartCodons { get; init; } = CpatDefaultStartCodons;
 
         /// <summary>Stop codons (<c>--stop</c>, default TAG, TAA, TGA).</summary>
-        public IReadOnlyList<string> StopCodons { get; init; } = new[] { "TAG", "TAA", "TGA" };
+        public IReadOnlyList<string> StopCodons { get; init; } = CpatDefaultStopCodons;
 
         /// <summary>An ORF is kept when its length in nt (stop included) is strictly greater than this (<c>--min-orf</c>, default 30).</summary>
         public int MinOrfLength { get; init; } = 30;
@@ -1864,10 +1870,10 @@ public static partial class GenomeAnnotator
     public sealed record CpatOptions
     {
         /// <summary>Start codons (<c>--start</c>, default ATG). Empty: any non-stop codon opens an ORF.</summary>
-        public IReadOnlyList<string> StartCodons { get; init; } = new[] { "ATG" };
+        public IReadOnlyList<string> StartCodons { get; init; } = CpatDefaultStartCodons;
 
         /// <summary>Stop codons (<c>--stop</c>, default TAG, TAA, TGA).</summary>
-        public IReadOnlyList<string> StopCodons { get; init; } = new[] { "TAG", "TAA", "TGA" };
+        public IReadOnlyList<string> StopCodons { get; init; } = CpatDefaultStopCodons;
 
         /// <summary>An ORF is kept when its length in nt (stop included) is strictly greater than this (<c>--min-orf</c>, default 75).</summary>
         public int MinOrfLength { get; init; } = 75;
@@ -1979,12 +1985,37 @@ public static partial class GenomeAnnotator
         CpatOptions? options = null,
         bool selectByLength = false)
     {
-        CpatOrfPrediction? best = null;
-        foreach (var candidate in PredictCodingProbability(transcript, model, options))
+        var candidates = PredictCodingProbability(transcript, model, options);
+        int index = SelectBestCpatCandidate(candidates, selectByLength);
+        return index < 0 ? null : candidates[index];
+    }
+
+    /// <summary>
+    /// Scores the CPAT candidates once and also selects the best one (see <see cref="PredictBestCodingOrf"/>):
+    /// the same result as calling <see cref="PredictCodingProbability"/> and <see cref="PredictBestCodingOrf"/>
+    /// separately, without scanning the transcript twice.
+    /// </summary>
+    /// <returns>The scored candidates (longest first) and the index of the best one in them, -1 when none qualifies.</returns>
+    public static (IReadOnlyList<CpatOrfPrediction> Candidates, int BestIndex) PredictCodingProbabilityWithBest(
+        string transcript,
+        CpatModel model,
+        CpatOptions? options = null,
+        bool selectByLength = false)
+    {
+        var candidates = PredictCodingProbability(transcript, model, options);
+        return (candidates, SelectBestCpatCandidate(candidates, selectByLength));
+    }
+
+    // Highest coding probability (or longest ORF); ties keep the earlier candidate.
+    private static int SelectBestCpatCandidate(IReadOnlyList<CpatOrfPrediction> candidates, bool selectByLength)
+    {
+        int best = -1;
+        for (int i = 0; i < candidates.Count; i++)
         {
-            if (best is null
-                || (selectByLength ? candidate.OrfLength > best.OrfLength : candidate.CodingProbability > best.CodingProbability))
-                best = candidate;
+            if (best < 0
+                || (selectByLength ? candidates[i].OrfLength > candidates[best].OrfLength
+                                   : candidates[i].CodingProbability > candidates[best].CodingProbability))
+                best = i;
         }
 
         return best;
