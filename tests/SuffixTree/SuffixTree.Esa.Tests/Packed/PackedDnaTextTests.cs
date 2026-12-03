@@ -375,6 +375,35 @@ public class PackedDnaTextTests
         Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(0), "the mapping of a refused container is released");
     }
 
+    /// <summary>True when the process has the file mapped (Linux: /proc/self/maps names every mapping).</summary>
+    private static bool IsMapped(string path) => File.ReadLines("/proc/self/maps").Any(l => l.EndsWith(path, StringComparison.Ordinal) || l.Contains(path + " (deleted)", StringComparison.Ordinal));
+
+    [Test]
+    public void TheMappingOfAContainer_IsReleasedAtTheLastOwner_AndAlsoWhenItsTextIsRefused()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            Assert.Pass("the maps of the process are read from /proc/self/maps");
+            return;
+        }
+        using var dir = new TempDir();
+        string good = BuildContainer(dir, TextOf(300, 4), "good.sesa");
+        string nine = BuildContainer(dir, TextOf(300, 8) + "Z", "nine.sesa");
+        PackedDnaText view = PackedDnaText.OpenContainer(good);
+        Assert.That(IsMapped(good), Is.True, "the section is mapped while the text lives");
+        view.Dispose();
+        Assert.That(IsMapped(good), Is.False, "unmapped by the last owner");
+        Assert.Throws<ArgumentException>(() => PackedDnaText.OpenContainer(nine));
+        Assert.That(IsMapped(nine), Is.False, "a container whose text was refused is not left mapped");
+        // a tree that holds the last share keeps the mapping until it is disposed
+        PackedDnaText again = PackedDnaText.OpenContainer(good);
+        EsaSuffixTree tree = EsaSuffixTreeFactory.CreateEsa(again);
+        again.Dispose();
+        Assert.That(IsMapped(good), Is.True, "the tree holds the mapping");
+        tree.Dispose();
+        Assert.That(IsMapped(good), Is.False);
+    }
+
     [Test]
     public void AContainerOfEightLetters_Opens_AndOneOfNineIsRefused()
     {
