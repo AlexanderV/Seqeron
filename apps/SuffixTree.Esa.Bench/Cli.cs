@@ -10,9 +10,12 @@ internal static class Cli
         SuffixTree.Esa.Bench - SA + LCP build measurements of the ESA backend (work package 1a.8)
 
           build   --input <file> [--name <label>] [--verify <sa_vectors.tsv>] [--sa-kernel reference|pointer]
-          build   --input <file> [--name <label>] [--verify <sa_vectors.tsv>] [--lcp-kernel reference|pointer|direct]
+          build   --input <file> [--name <label>] [--verify <sa_vectors.tsv>] [--lcp-kernel reference|pointer|direct] [--text byte|packed]
+                  --text packed (work package S2.9): the text is packed (PackedDnaText, 2 or 3 bits per symbol, made from the file without a string) before the first timer, and SA-IS and the LCP kernel read the packed bytes; build_pack_s is its own row
                   one cold build in a fresh process: build_prepare_s / build_sais_s / build_sa_s / build_lcp_s / build_total_s, peak RSS
                   (VmHWM), GC allocation and collections, index bytes of SA + LCP + text, SHA-256 of SA and LCP (vector_match with --verify)
+          inmem   --input <file> --text string|packed [--name <label>] [--drop true]
+                  work package S2.9: the whole in-memory tree (EsaSuffixTreeFactory) of a string or of a packed text made from the file without a string; time of the build, VmHWM before / during / after, VmRSS and the managed heap retained with the source released
           steady  --input <file> [--builds 5] [--name <label>]
                   <builds> builds in one process; the last three are reported (steady state, JIT warm)
           profile --input <file> [--builds 3] [--name <label>]
@@ -75,6 +78,11 @@ internal static class Cli
             if (args[0] == "nav")
             {
                 NavCommands.Run(args[1..]);
+                return Environment.ExitCode;
+            }
+            if (args[0] == "inmem")
+            {
+                InMemoryCommands.Run(args[1..]);
                 return Environment.ExitCode;
             }
             if (args[0] == "sesa")
@@ -198,6 +206,9 @@ internal sealed class Options
 
     internal int MinLength { get; private init; } = 30;
 
+    /// <summary>The form of the text that the build reads: <c>byte</c> (the string, remapped to one byte per symbol: the S1 row) or <c>packed</c> (work package S2.9).</summary>
+    internal string TextForm { get; private init; } = "byte";
+
     internal static Options Parse(string[] args)
     {
         string? input = null, name = null, verify = null, queries = null, synthetic = null;
@@ -209,11 +220,13 @@ internal sealed class Options
         double minSeconds = 1.0;
         bool check = false, generic = false;
         int minLength = 30;
+        string textForm = "byte";
         for (int i = 0; i < args.Length; i += 2)
         {
             string value = i + 1 < args.Length ? args[i + 1] : throw new ArgumentException($"option {args[i]} needs a value");
             switch (args[i])
             {
+                case "--text": textForm = value is "byte" or "packed" ? value : throw new ArgumentException("--text is byte or packed"); break;
                 case "--input": input = value; break;
                 case "--name": name = value; break;
                 case "--verify": verify = value; break;
@@ -243,6 +256,7 @@ internal sealed class Options
             Check = check,
             Generic = generic,
             MinLength = minLength,
+            TextForm = textForm,
             Name = name ?? (synthetic is not null ? synthetic.Split(':')[0] : Path.GetFileNameWithoutExtension(input!)),
             Verify = verify,
             Builds = builds ?? 0,

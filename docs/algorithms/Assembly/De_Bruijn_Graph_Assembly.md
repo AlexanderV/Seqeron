@@ -125,6 +125,10 @@ contains such a symbol is the k-mer with an A in that position, the contigs are 
 | `parameters.KmerSize` (k) | `int` | 31 | k-mer length | ≥ 2, else `ArgumentOutOfRangeException` (checked before the reads) |
 | `parameters.MinContigLength` | `int` | 100 | minimum emitted contig length | contigs shorter than this are discarded |
 | `includeReverseComplement` | `bool` | **true** (both overloads of the 2-argument form; MCP default true) | add the reverse complement of every k-mer (Velvet); false = forward strand only (BA3M) | odd k recommended (no k-mer is its own reverse complement) |
+| `clipTips` | `bool` | **true** | Velvet tip clipping (`clipTips_pg` + `clipTipsHard`, `run2.c` runs it unless `-conserve_long`); false = unclipped textbook unitigs | `false` is the BA3K/BA3M opt-out |
+| `minTipLength` | `int` | 0 (= 2k) | tip cut-off in k-mers (Velvet `2 * wordLength`); a chain of exactly this length is not a tip | ≥ 0, else `ArgumentOutOfRangeException` |
+| `coverageCutoff` | `double` | 0 (off) | Velvet `-cov_cutoff`: unitigs whose integer quotient `total k-mer coverage / length` is below it are removed | ≥ 0 and not NaN, else `ArgumentOutOfRangeException` |
+| `autoCoverageCutoff` | `bool` | false | Velvet `-cov_cutoff auto` = `estimated_cov / 2` (length-weighted median unitig coverage) | used only when `coverageCutoff` is 0 |
 
 ### 3.2 Output / Return Value
 
@@ -163,6 +167,18 @@ verbatim (any alphabet). `FindMaximalNonBranchingPaths(null)` throws `ArgumentNu
    its reverse complement.
 6. **Filter:** keep contigs of length ≥ `MinContigLength`; compute statistics.
 
+Between steps 1 and 2 the Velvet graph cleaning of `SequenceAssembler.DeBruijnCleaning.cs` runs on the
+unitig graph (nodes = unitigs, length = k-mers, arcs = (k-1)-overlaps, arc multiplicity = (k+1)-mer
+occurrences, node coverage = k-mer occurrences, a node takes its reverse-complement twin with it), in the
+`run2.c` order: (a) `clipTips_pg` (`concatenatedPreGraph.c isEligibleTip`): a dead-end chain shorter than 2k
+k-mers goes when it is isolated, or its arc at the junction has multiplicity 1 or is a strict minority;
+(b) `clipTipsHard` (`correctedGraph.c`): every dead-end chain shorter than 2k goes whatever its
+multiplicity (this also deletes isolated unitigs shorter than 2k); both iterate to a fixed point and the
+graph is re-concatenated; (c) optional coverage cut-off, applied in two passes with a re-concatenation in
+between (`graphStats.c removeLowCoverageNodesAndDenounceDubiousReads`), then `clipTipsHard` again.
+The cleaned k-mer set is re-spelled into maximal non-branching paths (steps 2-6). A unitig that is its own
+reverse complement is two twin nodes joined by a hairpin arc (Velvet never concatenates across one).
+
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
 Start nodes are visited in ordinal order and their out-edges in stored (ordinal) order; an
@@ -182,10 +198,10 @@ deterministic and independent of read order.
 
 ### 5.1 Location and Entry Points
 
-**Implementation location:** [SequenceAssembler.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs)
+**Implementation location:** [SequenceAssembler.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs); graph cleaning in [SequenceAssembler.DeBruijnCleaning.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.DeBruijnCleaning.cs)
 
 - `SequenceAssembler.AssembleDeBruijn(reads, parameters)` and
-  `AssembleDeBruijn(reads, parameters, includeReverseComplement)`.
+  `AssembleDeBruijn(reads, parameters, includeReverseComplement, clipTips, minTipLength, coverageCutoff, autoCoverageCutoff)`.
 - `SequenceAssembler.BuildDeBruijnGraph(reads, k)`: k-mer-composition multigraph.
 - `SequenceAssembler.FindMaximalNonBranchingPaths(graph)`: BA3M.
 - Canonical helpers used: `SequenceExtensions.CountKmersSpan` (k-mer counting),
@@ -203,8 +219,13 @@ self-loop (homopolymer / tandem repeat of period 1) makes its node branching.
 **Implemented (verbatim from the cited theory/spec):** nodes = (k-1)-mers, edges = k-mers
 [1]; contigs = maximal non-branching paths incl. isolated cycles [4]; distinct k-mers, reverse-complement k-mers (default) and the non-ACGT -> A read rule as in Velvet [5][7].
 
+Tip clipping (default, `clipTips`) and the coverage cut-off (`coverageCutoff`,
+`autoCoverageCutoff`) follow Velvet 1.2.10 `clipTips_pg`, `clipTipsHard`,
+`removeLowCoverageNodesAndDenounceDubiousReads` and `estimated_cov` (R1-WP5, A2-1/A2-2; oracle
+`tools/review/oracles/B10/wp5_oracle.py`).
+
 **Not implemented:** read error correction (see `ErrorCorrectReads`, ASSEMBLY-CORRECT-001),
-tip / bubble removal (Velvet Tour Bus), coverage cut-offs, and repeat resolution with
+bubble removal (Velvet Tour Bus; pending, WP14), and repeat resolution with
 paired-end or long reads; **users should rely on:** production assemblers (SPAdes, Velvet)
 for real sequencing data.
 
@@ -216,6 +237,9 @@ for real sequencing data.
 | 2 | Case-insensitive k-mers, upper-case contigs | Convention | soft-masked bases join | accepted | canonical counter; Velvet stores 2-bit bases |
 | 3 | Double-stranded by default (A2-4, 2026-11-25) | Default flip | reads of both strands join | resolved | Velvet always builds the double-strand graph [5]; `includeReverseComplement: false` is the BA3M single-strand model |
 | 4 | Non-ACGT symbol -> A (A2-5, 2026-11-25) | Sourced rule | k-mers with N/IUPAC/U are the A-substituted k-mer; contigs never contain N | resolved | Velvet `velvetifySequence` + `writeNucleotide` [7] (an N is not a break: Velvet reads it as A) |
+| 5 | Tip clipping on by default (A2-2) | Default flip | isolated unitigs and dead ends shorter than 2k k-mers are dropped; small textbook inputs need `clipTips: false` | resolved | Velvet runs `clipTips_pg` / `clipTipsHard` unless `-conserve_long` (`run2.c`) [5][7] |
+| 6 | Coverage cut-off optional, off by default (A2-1) | Sourced rule | node coverage = total k-mer multiplicity / length, integer quotient (C `Coordinate` division) | resolved | Velvet `-cov_cutoff` is unset by default (a warning is logged) [7] |
+| 7 | Arcs between unitigs are the (k-1)-overlaps, multiplicity the (k+1)-mer count (0 if none) | Deviation | Velvet arcs come from read-consecutive k-mers only (differ only when two reads jointly create an overlap neither read contains) | accepted | no roadmap/read tracking in this unit |
 
 ## 6. Edge Cases and Limitations
 
@@ -233,7 +257,8 @@ for real sequencing data.
 ### 6.2 Limitations
 
 Contigs stop at every branch node, so repeats ≥ k-1, sequencing errors (tips, bubbles) and
-heterozygosity fragment the assembly; no error-graph cleaning is done.
+heterozygosity fragment the assembly; tips and low-coverage unitigs are cleaned (see 4.1) but bubbles
+(Tour Bus) are not.
 
 ## 7. Examples and Related Material
 

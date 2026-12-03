@@ -21,7 +21,7 @@
 
 - **Pairing classification** (doc §2.2): Watson-Crick {A-U,U-A,G-C,C-G}; wobble {G-U,U-G}; else mismatch — matches sources 1.
 - **Antiparallel orientation** (doc §2.2/§3.3): miRNA index `i` pairs target index `len−1−i` — matches Lewis (2005) reverse-complement seed convention. Verified the code uses exactly `target[target.Length-1-i]`.
-- **Free energy** (doc §2.2): ΔG ≈ Σ Turner-2004 stacking over consecutive paired positions; magnitude declared "intentionally simplified" (no loop/bulge/init/terminal terms), only sign/ordering reliable. All 16 Watson-Crick `StackingEnergies` entries match the Xia-1998 values exactly (symmetric duplicates such as AA/UU = UU/AA are valid by strand-symmetry).
+- **Free energy** (doc §2.2): ΔG ≈ Σ Turner-2004 stacking over consecutive paired positions; magnitude was declared "intentionally simplified" (no loop/bulge/init/terminal terms) at the Stage-A read; superseded by F11 (full NNDB Turner 2004 duplex energy). All 16 Watson-Crick `StackingEnergies` entries match the Xia-1998 values exactly (symmetric duplicates such as AA/UU = UU/AA are valid by strand-symmetry).
 
 ### Edge-case semantics
 

@@ -436,19 +436,23 @@ public class AlignmentTools
     }
 
     [McpServerTool(Name = "assemble_de_bruijn", Title = "Assembly — de Bruijn Graph", ReadOnly = true)]
-    [Description("Assembles input reads using a de Bruijn graph: shreds reads into their distinct k-mers (case-insensitive; coverage adds no edges; Velvet read rule: every non-ACGT symbol is read as A), builds the (k-1)-mer node graph, and outputs every maximal non-branching path (unitig) and isolated cycle as a contig (Compeau & Pevzner; Velvet), then reports assembly statistics. Double-stranded by default (Velvet records each k-mer together with its reverse complement, so reads from both strands join; each contig/reverse-complement pair is reported once); set includeReverseComplement = false for the single-strand textbook model (Rosalind BA3K/BA3M).")]
+    [Description("Assembles input reads using a de Bruijn graph: shreds reads into their distinct k-mers (case-insensitive; coverage adds no edges; Velvet read rule: every non-ACGT symbol is read as A), builds the (k-1)-mer node graph, and outputs every maximal non-branching path (unitig) and isolated cycle as a contig (Compeau & Pevzner; Velvet), then reports assembly statistics. Double-stranded by default (Velvet records each k-mer together with its reverse complement, so reads from both strands join; each contig/reverse-complement pair is reported once); set includeReverseComplement = false for the single-strand textbook model (Rosalind BA3K/BA3M). Velvet graph cleaning (Zerbino & Birney 2008; velvetg): tip clipping is ON by default (clipTips; dead-end unitigs shorter than minTipLength k-mers, default 2k, that are a multiplicity minority or - second stage - of any multiplicity, which also drops isolated unitigs shorter than 2k k-mers); the coverage cut-off (-cov_cutoff) removes unitigs whose integer quotient total k-mer coverage / length is below coverageCutoff, and autoCoverageCutoff uses Velvet's estimate (length-weighted median unitig coverage / 2). Set clipTips = false for the unclipped textbook contigs. Bubble removal (Tour Bus) is not applied.")]
     public static AssemblyResultDto AssembleDeBruijn(
         [Description("Input sequence reads.")] string[] reads,
         [Description("Minimum overlap length (shared parameter; not the operative knob here).")] int minOverlap = 20,
         [Description("Minimum identity (shared parameter).")] double minIdentity = 0.9,
         [Description("K-mer size used to build the de Bruijn graph (>= 2; odd recommended with includeReverseComplement).")] int kmerSize = 31,
         [Description("Minimum contig length to keep (bp).")] int minContigLength = 100,
-        [Description("Treat reads as double-stranded DNA: add each k-mer's reverse complement (Velvet; default true). False = forward strand only (Rosalind BA3M single-strand model).")] bool includeReverseComplement = true)
+        [Description("Treat reads as double-stranded DNA: add each k-mer's reverse complement (Velvet; default true). False = forward strand only (Rosalind BA3M single-strand model).")] bool includeReverseComplement = true,
+        [Description("Velvet tip clipping (clipTips_pg + clipTipsHard; default true). False keeps every unitig (textbook contigs).")] bool clipTips = true,
+        [Description("Tip length cut-off in k-mers; 0 = Velvet's 2 * kmerSize. A dead-end chain shorter than this is a tip.")] int minTipLength = 0,
+        [Description("Velvet -cov_cutoff: remove unitigs whose integer quotient (total k-mer coverage / length in k-mers) is below this value; 0 = off.")] double coverageCutoff = 0,
+        [Description("Velvet -cov_cutoff auto: cut-off = length-weighted median unitig coverage / 2 (used only when coverageCutoff is 0).")] bool autoCoverageCutoff = false)
     {
         var p = new global::Seqeron.Genomics.Alignment.SequenceAssembler.AssemblyParameters(
             minOverlap, minIdentity, kmerSize, minContigLength);
         var r = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijn(
-            reads ?? Array.Empty<string>(), p, includeReverseComplement);
+            reads ?? Array.Empty<string>(), p, includeReverseComplement, clipTips, minTipLength, coverageCutoff, autoCoverageCutoff);
         return ToAssemblyDto(r);
     }
 
@@ -570,17 +574,21 @@ public class AlignmentTools
     }
 
     [McpServerTool(Name = "calculate_coverage", Title = "Assembly — Per-Base Coverage Depth", ReadOnly = true)]
-    [Description("Aligns each read end-to-end without gaps at its minimum-Hamming position on the reference (placed when ≥ minOverlap bases match; one placement per read) and returns per-base coverage depth (samtools depth semantics) as an integer array of length reference.Length. Both strands are searched by default (Bowtie 2/BWA); includeReverseComplement=false restricts to the forward strand. Optional: skip reads whose best score is reached at more than one locus.")]
+    [Description("Aligns each read end-to-end without gaps at its minimum-Hamming position on the reference (placed when ≥ minOverlap bases match; one placement per read) and returns per-base coverage depth (samtools depth semantics) as an integer array of length reference.Length. Both strands are searched by default (Bowtie 2/BWA); includeReverseComplement=false restricts to the forward strand. Optional: skip reads whose best score is reached at more than one locus; minMapq = samtools depth -Q on the Bowtie 2 BowtieMapq2 mapping quality (best/second-best ungapped end-to-end scores, --mp 6,2 with base qualities when given, constant Q40 otherwise); qualities + minBaseQuality = samtools depth -q (bases with Phred quality < q are not counted).")]
     public static CoverageResult CalculateCoverage(
         [Description("Reference sequence.")] string reference,
         [Description("Reads to map onto reference.")] string[] reads,
         [Description("Minimum matching bases required to map a read (≥ 1).")] int minOverlap = 20,
         [Description("Also align each read's reverse complement (both strands, as Bowtie 2/BWA do by default). Default true; false = forward strand only (Bowtie 2 --norc).")] bool includeReverseComplement = true,
-        [Description("Skip multi-mapped reads whose best score is reached at more than one locus (Bowtie 2 MAPQ ≤ 1; samtools depth -Q 2). Default false (counted once at the leftmost locus).")] bool excludeMultiMapped = false)
+        [Description("Skip multi-mapped reads whose best score is reached at more than one locus (Bowtie 2 MAPQ ≤ 1; samtools depth -Q 2). Default false (counted once at the leftmost locus).")] bool excludeMultiMapped = false,
+        [Description("Minimum Bowtie 2 mapping quality (BowtieMapq2, unique.h) of a counted read = samtools depth -Q (MAPQ >= INT). Default 0 = no filter; 2 also drops equal-best multi-mappers (and low-score unique reads with MAPQ 0/1).")] int minMapq = 0,
+        [Description("Optional per-read FASTQ quality strings (same count and lengths as reads), decoded by the Core QualitySequence; they set the Bowtie 2 mismatch penalty for minMapq and feed minBaseQuality.")] string[]? qualities = null,
+        [Description("Minimum Phred base quality of a counted base = samtools depth -q (bases with quality < q are skipped). Default 0 = no filter; requires qualities.")] int minBaseQuality = 0,
+        [Description("ASCII offset of qualities: 33 (Sanger/Illumina 1.8+, default) or 64; any value in [33, 126].")] int phredOffset = 33)
     {
         var arr = global::Seqeron.Genomics.Alignment.SequenceAssembler.CalculateCoverage(
             reference ?? string.Empty, reads ?? Array.Empty<string>(), minOverlap,
-            includeReverseComplement, excludeMultiMapped);
+            includeReverseComplement, excludeMultiMapped, minMapq, qualities, minBaseQuality, phredOffset);
         return new CoverageResult(arr);
     }
 
@@ -613,15 +621,18 @@ public class AlignmentTools
     }
 
     [McpServerTool(Name = "quality_trim_reads", Title = "Reads — Quality Trim (BWA/cutadapt running sum)", ReadOnly = true)]
-    [Description("Trims low-quality read ends with the BWA/cutadapt running-sum algorithm (cutadapt quality_trim_index): subtract the cutoff from each Phred score and cut each end at the minimum partial sum, so a few good bases among bad ones are tolerated. Default: only the 3' end is trimmed with minQuality (a single cutadapt -q C = -q 0,C; BWA aln -q C); the 5' end is trimmed only when cutoffFront is given (cutadapt -q 5',3'; pass cutoffFront = minQuality for -q C,C). Reads shorter than minLength after trimming are dropped (cutadapt -m). bwaMinLength = 35 reproduces BWA's BWA_MIN_RDLEN floor (the first 35 bases are never examined, so a read keeps at least min(35, length) bases at its 3' end); default 0 = cutadapt's unrestricted scan.")]
+    [Description("Trims low-quality read ends with the BWA/cutadapt running-sum algorithm (cutadapt quality_trim_index): subtract the cutoff from each Phred score and cut each end at the minimum partial sum, so a few good bases among bad ones are tolerated. Default: only the 3' end is trimmed with minQuality (a single cutadapt -q C = -q 0,C; BWA aln -q C); the 5' end is trimmed only when cutoffFront is given (cutadapt -q 5',3'; pass cutoffFront = minQuality for -q C,C). Reads shorter than minLength after trimming are dropped (cutadapt -m). bwaMinLength = 35 reproduces BWA's BWA_MIN_RDLEN floor (the first 35 bases are never examined, so a read keeps at least min(35, length) bases at its 3' end); default 0 = cutadapt's unrestricted scan. nextSeqCutoff = cutadapt --nextseq-trim (NextSeq two-colour: G bases count as quality cutoff-1, applied before the quality trim); polyA = cutadapt --poly-a (poly-A tail, applied after); polyTHead = the poly-T head variant (cutadapt applies it to read 2 of a pair). The trimmed qualities are returned alongside the sequences (same cut). phredOffset omitted = auto-detected with the Seqeron IO canonical QualityScoreAnalyzer.DetectEncoding over all reads (Cock et al. 2010: a character below ASCII 64 proves Phred+33; ambiguous data default to Phred+33; cutadapt itself has no detection and requires --quality-base); the offset used is returned.")]
     public static TrimmedReadsResult QualityTrimReads(
         [Description("Reads, each with sequence and a quality string of the same length (Phred+phredOffset ASCII).")] QualityReadInput[] reads,
         [Description("Quality cutoff subtracted from each Phred score at the 3' end (values < 1 disable trimming); the 5' end uses cutoffFront.")] int minQuality = 20,
         [Description("Minimum length after trimming for a read to be kept.")] int minLength = 50,
         [Description("Optional 5' cutoff (cutadapt -q 5',3'); default 0 = 5' end untrimmed (< 1 leaves the 5' end untrimmed).")] int? cutoffFront = null,
         [Description("Optional 3' cutoff overriding minQuality for the 3' end (< 1 leaves the 3' end untrimmed).")] int? cutoffBack = null,
-        [Description("ASCII offset of the quality encoding: 33 (Sanger/Illumina 1.8+, default) or 64 (Illumina 1.3-1.7), as cutadapt --quality-base.")] int phredOffset = 33,
-        [Description("BWA BWA_MIN_RDLEN floor of the 3' scan: 0 (default) = none (cutadapt), 35 = BWA bwa_trim_read (never trims below min(35, length) bases).")] int bwaMinLength = 0)
+        [Description("ASCII offset of the quality encoding (33 Sanger/Illumina 1.8+, 64 Illumina 1.3-1.7; cutadapt --quality-base). Omitted = auto-detected from the qualities (see the tool description).")] int? phredOffset = null,
+        [Description("BWA BWA_MIN_RDLEN floor of the 3' scan: 0 (default) = none (cutadapt), 35 = BWA bwa_trim_read (never trims below min(35, length) bases).")] int bwaMinLength = 0,
+        [Description("Optional cutadapt --nextseq-trim cutoff (NextSeq/NovaSeq two-colour 3' trim: G bases count as quality cutoff-1). Default: off.")] int? nextSeqCutoff = null,
+        [Description("cutadapt --poly-a: trim a poly-A tail (>= 3 bases, error rate <= 0.2). Default false.")] bool polyA = false,
+        [Description("Trim a poly-T head (cutadapt poly_a_trim_index revcomp=True, the read-2 variant of --poly-a). Default false.")] bool polyTHead = false)
     {
         var input = new List<(string sequence, string quality)>(reads?.Length ?? 0);
         if (reads != null)
@@ -640,30 +651,58 @@ public class AlignmentTools
             }
         }
 
+        // Encoding: explicit offset wins; otherwise the IO project's canonical detector (file-level, Cock et al. 2010).
+        int offset = phredOffset ?? (global::Seqeron.Genomics.IO.QualityScoreAnalyzer
+            .DetectEncoding(input.Select(r => r.quality)).Encoding
+            == global::Seqeron.Genomics.IO.QualityScoreAnalyzer.QualityEncoding.Phred64 ? 64 : 33);
+
         // Quality decoding/validation and trimming are the core's (Core QualitySequence + cutadapt port).
-        var trimmed = global::Seqeron.Genomics.Alignment.SequenceAssembler.QualityTrimReads(
-            input, cutoffFront ?? 0, cutoffBack ?? minQuality, minLength, phredOffset, bwaMinLength);
+        var trimmed = global::Seqeron.Genomics.Alignment.SequenceAssembler.TrimReads(
+            input,
+            new global::Seqeron.Genomics.Alignment.SequenceAssembler.ReadTrimOptions
+            {
+                CutoffFront = cutoffFront ?? 0,
+                CutoffBack = cutoffBack ?? minQuality,
+                MinLength = minLength,
+                PhredOffset = offset,
+                BwaMinLength = bwaMinLength,
+                NextSeqCutoff = nextSeqCutoff,
+                TrimPolyATail = polyA,
+                TrimPolyTHead = polyTHead,
+            });
 
         var arr = new string[trimmed.Count];
+        var quals = new string[trimmed.Count];
         for (int i = 0; i < trimmed.Count; i++)
-            arr[i] = trimmed[i];
-        return new TrimmedReadsResult(arr);
+        {
+            arr[i] = trimmed[i].Sequence;
+            quals[i] = trimmed[i].Quality;
+        }
+        return new TrimmedReadsResult(arr, quals, offset);
     }
 
     [McpServerTool(Name = "error_correct_reads", Title = "Reads — k-mer Spectrum Error Correction (Musket)", ReadOnly = true)]
-    [Description("Corrects substitution errors with the Musket k-mer spectrum corrector (Liu et al. 2013). k-mers with multiplicity >= minKmerFrequency are trusted; bases covered by a trusted k-mer are never changed by the two-sided stage. Default: Musket stage 1 (two-sided conservative correction: one substitution per iteration at the first untrusted position with exactly one alternative base making both its leftmost and rightmost covering k-mers trusted; ambiguous positions unchanged), iterated to convergence over a canonical (both-strand) spectrum as Musket counts it; countReverseComplement=false restores the forward-strand-only spectrum. musket=true runs the full Musket 1.1 corrector (canonical both-strand k-mers, -maxiter 2, -maxerr 4: adds aggressive one-sided correction and voting); countReverseComplement / maxIterations / maxErrorsPerKmer override the chosen preset. Non-ACGT symbols (N, IUPAC codes, U) are read as A by the spectrum (Musket 2-bit encoding); a base no correction replaces keeps its upper-cased input symbol. Reads are upper-cased; count and lengths are preserved.")]
+    [Description("Corrects substitution errors with the Musket k-mer spectrum corrector (Liu et al. 2013). k-mers with multiplicity >= minKmerFrequency are trusted; bases covered by a trusted k-mer are never changed by the two-sided stage. Cut-off: omit minKmerFrequency to estimate it from the k-mer histogram valley as Musket's default (estimate >= 3). Default correction: Musket stage 1 (two-sided conservative correction: one substitution per iteration at the first untrusted position with exactly one alternative base making both its leftmost and rightmost covering k-mers trusted; ambiguous positions unchanged), iterated to convergence over a canonical (both-strand) spectrum as Musket counts it; countReverseComplement=false restores the forward-strand-only spectrum. musket=true runs the full Musket 1.1 corrector (canonical both-strand k-mers, -maxiter 2, -maxerr 4: adds aggressive one-sided correction and voting); countReverseComplement / maxIterations / maxErrorsPerKmer override the chosen preset. Non-ACGT symbols (N, IUPAC codes, U) are read as A by the spectrum (Musket 2-bit encoding); a base no correction replaces keeps its upper-cased input symbol. musketExact=true reproduces musket-1.1 code verbatim (singleton k-mers dropped, 255-base read limit, Musket's two code defects). Reads are upper-cased (as Musket's reader); count and lengths are preserved.")]
     public static CorrectedReadsResult ErrorCorrectReads(
         [Description("Input reads.")] string[] reads,
         [Description("K-mer size used to build the frequency table (>= 1). Default 21 (Musket -k default).")] int kmerSize = 21,
-        [Description("Trusted cut-off (>= 1): k-mers with multiplicity >= this value are trusted (Musket -minmulti). Default 3 = the smallest value Musket's own valley estimator can return.")] int minKmerFrequency = 3,
+        [Description("Optional trusted cut-off (>= 1; 0 with musketExact): k-mers with multiplicity >= this value are trusted (Musket -minmulti). Omit to estimate it from the k-mer histogram valley as Musket does by default (-minmulti -1; always >= 3).")] int? minKmerFrequency = null,
         [Description("Run the full Musket 1.1 corrector (both strands, -maxiter 2, -maxerr 4) instead of the two-sided stage only (default).")] bool musket = false,
         [Description("Optional: count each k-mer together with its reverse complement (canonical k-mers, as Musket).")] bool? countReverseComplement = null,
         [Description("Optional: Musket -maxiter, correcting iterations per stage (>= 1).")] int? maxIterations = null,
-        [Description("Optional: Musket -maxerr, maximum corrections per k-mer window in the aggressive stage (0 = two-sided stage only).")] int? maxErrorsPerKmer = null)
+        [Description("Optional: Musket -maxerr, maximum corrections per k-mer window in the aggressive stage (0 = two-sided stage only).")] int? maxErrorsPerKmer = null,
+        [Description("Optional: reproduce the musket-1.1 program exactly (implies the full Musket corrector): singleton k-mers dropped (cut-off effectively >= 2, cut-off 0 trusts everything), reads over 255 bases neither counted nor corrected, and its two code defects (stage-1 left k-mer for reads shorter than 2k-1, stage-2 predecessor skipping a base) instead of the corrected rules.")] bool musketExact = false)
     {
-        var preset = musket
-            ? global::Seqeron.Genomics.Alignment.SequenceAssembler.ErrorCorrectionOptions.Musket
-            : global::Seqeron.Genomics.Alignment.SequenceAssembler.ErrorCorrectionOptions.TwoSided;
+        var preset = global::Seqeron.Genomics.Alignment.SequenceAssembler.ErrorCorrectionOptions.TwoSided;
+        if (musketExact)
+        {
+            preset = global::Seqeron.Genomics.Alignment.SequenceAssembler.ErrorCorrectionOptions.MusketExact;
+        }
+        else if (musket)
+        {
+            preset = global::Seqeron.Genomics.Alignment.SequenceAssembler.ErrorCorrectionOptions.Musket;
+        }
+
         var options = preset with
         {
             CountReverseComplement = countReverseComplement ?? preset.CountReverseComplement,

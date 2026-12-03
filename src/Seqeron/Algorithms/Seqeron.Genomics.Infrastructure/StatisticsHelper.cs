@@ -111,12 +111,25 @@ namespace Seqeron.Genomics.Infrastructure
         /// <exception cref="ArgumentException"><paramref name="a"/> is not m × m for m = <c>b.Length</c>.</exception>
         public static double[] SolveSymmetricPositiveDefinite(double[,] a, double[] b)
         {
+            TrySolveSymmetricPositiveDefinite(a, b, 0.0, out var x);
+            return x;
+        }
+
+        /// <summary>
+        /// As <see cref="SolveSymmetricPositiveDefinite"/>, but reports numerical rank deficiency: returns false when a
+        /// Cholesky pivot (squared diagonal of L) is not greater than <paramref name="relativePivotTolerance"/> times the
+        /// original diagonal entry <c>a[j, j]</c> (or is not finite), i.e. the column is constant / collinear with the
+        /// preceding ones (cf. the QR tolerance of R <c>lm.fit</c>). <paramref name="solution"/> is still filled.
+        /// </summary>
+        public static bool TrySolveSymmetricPositiveDefinite(double[,] a, double[] b, double relativePivotTolerance, out double[] solution)
+        {
             ArgumentNullException.ThrowIfNull(a);
             ArgumentNullException.ThrowIfNull(b);
             int m = b.Length;
             if (a.GetLength(0) != m || a.GetLength(1) != m)
                 throw new ArgumentException("The matrix must be square with the dimension of the right-hand side.", nameof(a));
 
+            bool acceptable = true;
             var l = new double[m, m];
             for (int i = 0; i < m; i++)
             {
@@ -124,6 +137,7 @@ namespace Seqeron.Genomics.Infrastructure
                 {
                     double sum = a[i, j];
                     for (int k = 0; k < j; k++) sum -= l[i, k] * l[j, k];
+                    if (i == j && !(sum > relativePivotTolerance * a[i, i])) acceptable = false;
                     l[i, j] = i == j ? Math.Sqrt(sum) : sum / l[j, j];
                 }
             }
@@ -141,7 +155,8 @@ namespace Seqeron.Genomics.Infrastructure
                 for (int k = i + 1; k < m; k++) sum -= l[k, i] * x[k];
                 x[i] = sum / l[i, i];
             }
-            return x;
+            solution = x;
+            return acceptable && x.All(double.IsFinite);
         }
 
         /// <summary>

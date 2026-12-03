@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "find_pre_mirna_hairpins_by_mfe",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "MiRnaAnalyzer.FindPreMiRnaHairpinsByMfe",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2771",
+  "description": "Window scan that returns the accepted pre-miRNA hairpins together with their MFE-derived features (dot-bracket, bp, loop, dG, AMFE, MFEI).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string",
+        "description": "Nucleotide sequence to scan (RNA or DNA; T read as U)"
+      },
+      "minHairpinLength": {
+        "type": "integer",
+        "description": "Minimum window length (nt)",
+        "default": 55
+      },
+      "maxHairpinLength": {
+        "type": "integer",
+        "description": "Maximum window length (nt)",
+        "default": 120
+      },
+      "minMfei": {
+        "type": "number",
+        "description": "Minimum MFEI to accept (Zhang 2006: 0.85)",
+        "default": 0.85
+      },
+      "minLoopSize": {
+        "type": "integer",
+        "description": "Minimum hairpin loop size of the folder (NNDB minimum 3)",
+        "default": 3
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "hairpins": {
+        "type": "array",
+        "description": "Accepted hairpins (start, end, sequence, dotBracket, stemBasePairs, terminalLoopStart, terminalLoopSize, freeEnergy, amfe, mfei)"
+      }
+    },
+    "required": [
+      "hairpins"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "minHairpinLength must be >= 1"
+    },
+    {
+      "code": 1001,
+      "message": "maxHairpinLength must be >= minHairpinLength"
+    },
+    {
+      "code": 1001,
+      "message": "minMfei must be a finite value >= 0"
+    },
+    {
+      "code": 1001,
+      "message": "minLoopSize must be >= 0"
+    }
+  ],
+  "examples": [
+    {
+      "name": "57-nt designed hairpin",
+      "input": {
+        "sequence": "GCAUAGCUAGCUAGCUAGCUAGCUAGAAAUUUUAGCUAGCUAGCUAGCUAGCUAUGC"
+      },
+      "output": {
+        "hairpins": [
+          {
+            "start": 0,
+            "end": 56,
+            "freeEnergy": -48.48,
+            "stemBasePairs": 27
+          }
+        ]
+      }
+    }
+  ]
+}

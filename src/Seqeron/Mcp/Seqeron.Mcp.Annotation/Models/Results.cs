@@ -50,7 +50,8 @@ public record GenomicFeatureDto(
     Dictionary<string, List<string>>? AttributeValues = null);
 
 /// <summary>Ribosome binding site (Shine–Dalgarno) hit.</summary>
-public record RibosomeBindingSite(int Position, string Sequence, double Score);
+public record RibosomeBindingSite(int Position, string Sequence, double Score,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Strand = null);
 
 /// <summary>Promoter motif hit (-10/-35 box).</summary>
 public record PromoterMotif(int Position, string Type, string Sequence, double Score);
@@ -104,6 +105,18 @@ public record CpatCodingProbabilityResult(IReadOnlyList<CpatOrfDto> Candidates, 
 
 /// <summary>Result of find_repetitive_elements.</summary>
 public record FindRepetitiveElementsResult(IReadOnlyList<RepetitiveElement> Repeats);
+
+/// <summary>One repeat-library element for classify_repeat.</summary>
+public record RepeatLibraryEntry(string Sequence, string RepeatClass);
+
+/// <summary>Result of classify_repeat.</summary>
+public record ClassifyRepeatResult(string RepeatClass);
+
+/// <summary>Result of cpat_train: hexamer table text lines, logistic coefficients, TG-ROC cutoff and fit diagnostics.</summary>
+public record CpatTrainResult(IReadOnlyList<string> HexamerTable, double Intercept, double MrnaLengthCoefficient,
+    double OrfLengthCoefficient, double FickettCoefficient, double HexamerCoefficient, double CodingProbabilityCutoff,
+    double Deviance, int Iterations, bool Converged, double Sensitivity, double Specificity,
+    int CodingSamples, int NoncodingSamples);
 
 /// <summary>Result of codon_usage.</summary>
 public record CodonUsageResult(Dictionary<string, int> Usage);
@@ -527,6 +540,32 @@ public record ClassifyPreMiRnaMiPredResult(
 
 /// <summary>Result of compute_mipred_features: the 34 features V1..V34.</summary>
 public record ComputeMiPredFeaturesResult(IReadOnlyList<double> Features);
+
+/// <summary>Hairpin assessed from its real MFE structure (Ambros 2003 / Bartel 2004 / Zhang 2006); 0-based inclusive span in the scanned sequence.</summary>
+public record PreMiRnaMfeDto(
+    int Start, int End, string Sequence, string DotBracket, int StemBasePairs,
+    int TerminalLoopStart, int TerminalLoopSize, double FreeEnergy, double Amfe, double Mfei);
+
+/// <summary>Result of assess_hairpin_by_mfe. <c>Found</c> is false (<c>Hairpin</c> null) when the candidate is rejected.</summary>
+public record AssessHairpinByMfeResult(bool Found, PreMiRnaMfeDto? Hairpin);
+
+/// <summary>Result of find_pre_mirna_hairpins_by_mfe.</summary>
+public record FindPreMiRnaHairpinsByMfeResult(IReadOnlyList<PreMiRnaMfeDto> Hairpins);
+
+/// <summary>Result of calculate_mfe_index.</summary>
+public record CalculateMfeIndexResult(double Mfei);
+
+/// <summary>Result of dinucleotide_shuffle: <c>Count</c> shuffles drawn in order from one System.Random(<c>Seed</c>).</summary>
+public record DinucleotideShuffleResult(IReadOnlyList<string> Shuffles, int Seed, int Count);
+
+/// <summary>Result of score_pre_mirna_features.</summary>
+public record ScorePreMiRnaFeaturesResult(double NaturalProbability);
+
+/// <summary>Result of compute_triplet_features. <c>Found</c> is false (<c>Features</c> null) when the structure is not a single arm pair or the sequence has non-ACGU characters.</summary>
+public record ComputeTripletFeaturesResult(bool Found, IReadOnlyList<double>? Features);
+
+/// <summary>Result of triplet_svm_decision_value.</summary>
+public record TripletSvmDecisionValueResult(double DecisionValue, bool IsPreMiRna);
 
 /// <summary>Base pair of a miRNA·target duplex (0-based indices, miRNA 5'→3' and target 5'→3').</summary>
 public record DuplexBasePairDto(int MiRnaIndex, int TargetIndex);

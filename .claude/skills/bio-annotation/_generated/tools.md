@@ -144,8 +144,11 @@
 | `annotate_variant_on_transcripts` | Annotation | `VariantAnnotator.AnnotateVariant` | [doc](../../../../docs/mcp/tools/annotation/annotate_variant_on_transcripts.md) |
 | `annotate_variants` | Annotation | `VariantCaller.AnnotateVariants` | [doc](../../../../docs/mcp/tools/annotation/annotate_variants.md) |
 | `assemble_breakpoint_sequence` | Annotation | `StructuralVariantAnalyzer.AssembleBreakpointSequence` | [doc](../../../../docs/mcp/tools/annotation/assemble_breakpoint_sequence.md) |
+| `assess_hairpin_by_mfe` | Annotation | `MiRnaAnalyzer.AssessHairpinByMfe` | [doc](../../../../docs/mcp/tools/annotation/assess_hairpin_by_mfe.md) |
+| `assign_targetscan_utr_bin` | Annotation | `MiRnaAnalyzer.AssignTargetScanUtrBin` | [doc](../../../../docs/mcp/tools/annotation/assign_targetscan_utr_bin.md) |
 | `build_coexpression_network` | Annotation | `TranscriptomeAnalyzer.BuildCoExpressionNetwork` | [doc](../../../../docs/mcp/tools/annotation/build_coexpression_network.md) |
 | `calculate_conservation` | Annotation | `VariantAnnotator.CalculateConservation` | [doc](../../../../docs/mcp/tools/annotation/calculate_conservation.md) |
+| `calculate_mfe_index` | Annotation | `MiRnaAnalyzer.CalculateMfeIndex` | [doc](../../../../docs/mcp/tools/annotation/calculate_mfe_index.md) |
 | `calculate_randfold_pvalue` | Annotation | `MiRnaAnalyzer.CalculateRandfoldPValue` | [doc](../../../../docs/mcp/tools/annotation/calculate_randfold_pvalue.md) |
 | `calculate_tpm` | Annotation | `TranscriptomeAnalyzer.CalculateTPM` | [doc](../../../../docs/mcp/tools/annotation/calculate_tpm.md) |
 | `call_variants` | Annotation | `VariantCaller.CallVariants` | [doc](../../../../docs/mcp/tools/annotation/call_variants.md) |
@@ -153,7 +156,9 @@
 | `can_pair` | Annotation | `MiRnaAnalyzer.CanPair` | [doc](../../../../docs/mcp/tools/annotation/can_pair.md) |
 | `classify_mutation` | Annotation | `VariantCaller.ClassifyMutation` | [doc](../../../../docs/mcp/tools/annotation/classify_mutation.md) |
 | `classify_pre_mirna` | Annotation | `MiRnaAnalyzer.ClassifyPreMiRna` | [doc](../../../../docs/mcp/tools/annotation/classify_pre_mirna.md) |
+| `classify_pre_mirna_mipred` | Annotation | `MiRnaAnalyzer.ClassifyPreMiRnaMiPred` | [doc](../../../../docs/mcp/tools/annotation/classify_pre_mirna_mipred.md) |
 | `classify_pre_mirna_triplet_svm` | Annotation | `MiRnaAnalyzer.ClassifyPreMiRnaTripletSvm` | [doc](../../../../docs/mcp/tools/annotation/classify_pre_mirna_triplet_svm.md) |
+| `classify_repeat` | Annotation | `GenomeAnnotator.ClassifyRepeat` | [doc](../../../../docs/mcp/tools/annotation/classify_repeat.md) |
 | `classify_variant` | Annotation | `VariantAnnotator.ClassifyVariant` | [doc](../../../../docs/mcp/tools/annotation/classify_variant.md) |
 | `cluster_discordant_pairs` | Annotation | `StructuralVariantAnalyzer.ClusterDiscordantPairs` | [doc](../../../../docs/mcp/tools/annotation/cluster_discordant_pairs.md) |
 | `cluster_genes_by_expression` | Annotation | `TranscriptomeAnalyzer.ClusterGenesByExpression` | [doc](../../../../docs/mcp/tools/annotation/cluster_genes_by_expression.md) |
@@ -161,14 +166,20 @@
 | `coding_potential` | Annotation | `GenomeAnnotator.CalculateCodingPotential` | [doc](../../../../docs/mcp/tools/annotation/coding_potential.md) |
 | `codon_usage` | Annotation | `GenomeAnnotator.GetCodonUsage` | [doc](../../../../docs/mcp/tools/annotation/codon_usage.md) |
 | `compare_seed_regions` | Annotation | `MiRnaAnalyzer.CompareSeedRegions` | [doc](../../../../docs/mcp/tools/annotation/compare_seed_regions.md) |
+| `compute_branch_length_score` | Annotation | `MiRnaAnalyzer.ComputeBranchLengthScore` | [doc](../../../../docs/mcp/tools/annotation/compute_branch_length_score.md) |
+| `compute_mipred_features` | Annotation | `MiRnaAnalyzer.ComputeMiPredFeatures` | [doc](../../../../docs/mcp/tools/annotation/compute_mipred_features.md) |
 | `compute_ta_3utr` | Annotation | `MiRnaAnalyzer.ComputeTa3Utr / MiRnaAnalyzer.CountSeedSites3Utr` | [doc](../../../../docs/mcp/tools/annotation/compute_ta_3utr.md) |
+| `compute_triplet_features` | Annotation | `MiRnaAnalyzer.ComputeTripletFeatures` | [doc](../../../../docs/mcp/tools/annotation/compute_triplet_features.md) |
+| `count_targetscan_orf_8mer_sites` | Annotation | `MiRnaAnalyzer.CountTargetScanOrf8merSites` | [doc](../../../../docs/mcp/tools/annotation/count_targetscan_orf_8mer_sites.md) |
 | `cpat_coding_probability` | Annotation | `GenomeAnnotator.PredictCodingProbability`, `GenomeAnnotator.PredictBestCodingOrf` | [doc](../../../../docs/mcp/tools/annotation/cpat_coding_probability.md) |
+| `cpat_train` | Annotation | `GenomeAnnotator.CpatModel.Train` | [doc](../../../../docs/mcp/tools/annotation/cpat_train.md) |
 | `cpg_observed_expected` | Annotation | `EpigeneticsAnalyzer.CalculateCpGObservedExpected` | [doc](../../../../docs/mcp/tools/annotation/cpg_observed_expected.md) |
 | `create_mirna` | Annotation | `MiRnaAnalyzer.CreateMiRna` | [doc](../../../../docs/mcp/tools/annotation/create_mirna.md) |
 | `detect_alternative_splicing` | Annotation | `SpliceSitePredictor.DetectAlternativeSplicing` | [doc](../../../../docs/mcp/tools/annotation/detect_alternative_splicing.md) |
 | `detect_differential_splicing` | Annotation | `TranscriptomeAnalyzer.DetectDifferentialSplicing` | [doc](../../../../docs/mcp/tools/annotation/detect_differential_splicing.md) |
 | `detect_isoform_switching` | Annotation | `TranscriptomeAnalyzer.DetectIsoformSwitching` | [doc](../../../../docs/mcp/tools/annotation/detect_isoform_switching.md) |
 | `differential_expression` | Annotation | `TranscriptomeAnalyzer.AnalyzeDifferentialExpression` | [doc](../../../../docs/mcp/tools/annotation/differential_expression.md) |
+| `dinucleotide_shuffle` | Annotation | `MiRnaAnalyzer.DinucleotideShuffle` | [doc](../../../../docs/mcp/tools/annotation/dinucleotide_shuffle.md) |
 | `enrichment_score` | Annotation | `TranscriptomeAnalyzer.CalculateEnrichmentScore` | [doc](../../../../docs/mcp/tools/annotation/enrichment_score.md) |
 | `epigenetic_age` | Annotation | `EpigeneticsAnalyzer.CalculateEpigeneticAge` | [doc](../../../../docs/mcp/tools/annotation/epigenetic_age.md) |
 | `fickett_scan` | Annotation | `GenomeAnnotator.ScanFickettScore` | [doc](../../../../docs/mcp/tools/annotation/fickett_scan.md) |
@@ -193,10 +204,10 @@
 | `find_mirna_target_sites` | Annotation | `MiRnaAnalyzer.FindTargetSites` | [doc](../../../../docs/mcp/tools/annotation/find_mirna_target_sites.md) |
 | `find_orfs` | Annotation | `GenomeAnnotator.FindOrfs` | [doc](../../../../docs/mcp/tools/annotation/find_orfs.md) |
 | `find_pre_mirna_hairpins` | Annotation | `MiRnaAnalyzer.FindPreMiRnaHairpins` | [doc](../../../../docs/mcp/tools/annotation/find_pre_mirna_hairpins.md) |
+| `find_pre_mirna_hairpins_by_mfe` | Annotation | `MiRnaAnalyzer.FindPreMiRnaHairpinsByMfe` | [doc](../../../../docs/mcp/tools/annotation/find_pre_mirna_hairpins_by_mfe.md) |
 | `find_promoter_motifs` | Annotation | `GenomeAnnotator.FindPromoterMotifs` | [doc](../../../../docs/mcp/tools/annotation/find_promoter_motifs.md) |
 | `find_repetitive_elements` | Annotation | `GenomeAnnotator.FindRepetitiveElements` | [doc](../../../../docs/mcp/tools/annotation/find_repetitive_elements.md) |
 | `find_retained_intron_candidates` | Annotation | `SpliceSitePredictor.FindRetainedIntronCandidates` | [doc](../../../../docs/mcp/tools/annotation/find_retained_intron_candidates.md) |
-| `find_ribosome_binding_sites` | Annotation | `GenomeAnnotator.FindRibosomeBindingSites` | [doc](../../../../docs/mcp/tools/annotation/find_ribosome_binding_sites.md) |
 | `find_similar_mirnas` | Annotation | `MiRnaAnalyzer.FindSimilarMiRnas` | [doc](../../../../docs/mcp/tools/annotation/find_similar_mirnas.md) |
 | `find_skipped_exon_events` | Annotation | `TranscriptomeAnalyzer.FindSkippedExonEvents` | [doc](../../../../docs/mcp/tools/annotation/find_skipped_exon_events.md) |
 | `find_snps` | Annotation | `VariantCaller.FindSnps` | [doc](../../../../docs/mcp/tools/annotation/find_snps.md) |
@@ -207,9 +218,11 @@
 | `format_vcf_info` | Annotation | `VariantAnnotator.FormatAsVcfInfo` | [doc](../../../../docs/mcp/tools/annotation/format_vcf_info.md) |
 | `generate_seed_variants` | Annotation | `MiRnaAnalyzer.GenerateSeedVariants` | [doc](../../../../docs/mcp/tools/annotation/generate_seed_variants.md) |
 | `genotype_sv` | Annotation | `StructuralVariantAnalyzer.GenotypeSV` | [doc](../../../../docs/mcp/tools/annotation/genotype_sv.md) |
+| `get_targetscan_parameters` | Annotation | `MiRnaAnalyzer.TryGetTargetScanPctParameters` | [doc](../../../../docs/mcp/tools/annotation/get_targetscan_parameters.md) |
 | `group_by_seed_family` | Annotation | `MiRnaAnalyzer.GroupBySeedFamily` | [doc](../../../../docs/mcp/tools/annotation/group_by_seed_family.md) |
 | `identify_cnvs` | Annotation | `StructuralVariantAnalyzer.IdentifyCNVs` | [doc](../../../../docs/mcp/tools/annotation/identify_cnvs.md) |
 | `impact_level` | Annotation | `VariantAnnotator.GetImpactLevel` | [doc](../../../../docs/mcp/tools/annotation/impact_level.md) |
+| `is_conserved_by_branch_length` | Annotation | `MiRnaAnalyzer.IsConservedByBranchLength` | [doc](../../../../docs/mcp/tools/annotation/is_conserved_by_branch_length.md) |
 | `is_within_coding_region` | Annotation | `SpliceSitePredictor.IsWithinCodingRegion` | [doc](../../../../docs/mcp/tools/annotation/is_within_coding_region.md) |
 | `is_wobble_pair` | Annotation | `MiRnaAnalyzer.IsWobblePair` | [doc](../../../../docs/mcp/tools/annotation/is_wobble_pair.md) |
 | `log2_transform` | Annotation | `TranscriptomeAnalyzer.Log2Transform` | [doc](../../../../docs/mcp/tools/annotation/log2_transform.md) |
@@ -223,6 +236,7 @@
 | `over_representation_analysis` | Annotation | `TranscriptomeAnalyzer.PerformOverRepresentationAnalysis` | [doc](../../../../docs/mcp/tools/annotation/over_representation_analysis.md) |
 | `parse_gff3` | Annotation | `GenomeAnnotator.ParseGff3` | [doc](../../../../docs/mcp/tools/annotation/parse_gff3.md) |
 | `parse_vcf_variant` | Annotation | `VariantAnnotator.ParseVcfVariant` | [doc](../../../../docs/mcp/tools/annotation/parse_vcf_variant.md) |
+| `pct_from_branch_length` | Annotation | `MiRnaAnalyzer.PctFromBranchLength` | [doc](../../../../docs/mcp/tools/annotation/pct_from_branch_length.md) |
 | `pearson_correlation` | Annotation | `TranscriptomeAnalyzer.CalculatePearsonCorrelation` | [doc](../../../../docs/mcp/tools/annotation/pearson_correlation.md) |
 | `perform_pca` | Annotation | `TranscriptomeAnalyzer.PerformPCA` | [doc](../../../../docs/mcp/tools/annotation/perform_pca.md) |
 | `pooled_rscu` | Annotation | `GenomeAnnotator.GetCodonUsage` | [doc](../../../../docs/mcp/tools/annotation/pooled_rscu.md) |
@@ -238,6 +252,7 @@
 | `quantile_normalize` | Annotation | `TranscriptomeAnalyzer.QuantileNormalize` | [doc](../../../../docs/mcp/tools/annotation/quantile_normalize.md) |
 | `rna_reverse_complement` | Annotation | `MiRnaAnalyzer.GetReverseComplement` | [doc](../../../../docs/mcp/tools/annotation/rna_reverse_complement.md) |
 | `rnaseq_quality_metrics` | Annotation | `TranscriptomeAnalyzer.CalculateQualityMetrics` | [doc](../../../../docs/mcp/tools/annotation/rnaseq_quality_metrics.md) |
+| `score_pre_mirna_features` | Annotation | `MiRnaAnalyzer.ScorePreMiRnaFeatures` | [doc](../../../../docs/mcp/tools/annotation/score_pre_mirna_features.md) |
 | `score_target_site_context_plus_plus` | Annotation | `MiRnaAnalyzer.ScoreTargetSiteContextPlusPlus` | [doc](../../../../docs/mcp/tools/annotation/score_target_site_context_plus_plus.md) |
 | `score_target_site_grimson` | Annotation | `MiRnaAnalyzer.ScoreTargetSiteGrimson` | [doc](../../../../docs/mcp/tools/annotation/score_target_site_grimson.md) |
 | `score_targetscan_conservation` | Annotation | `MiRnaAnalyzer.ScoreTargetScanConservation` | [doc](../../../../docs/mcp/tools/annotation/score_targetscan_conservation.md) |
@@ -246,6 +261,7 @@
 | `site_accessibility` | Annotation | `MiRnaAnalyzer.CalculateSiteAccessibility` | [doc](../../../../docs/mcp/tools/annotation/site_accessibility.md) |
 | `titv_ratio` | Annotation | `VariantCaller.CalculateTiTvRatio` | [doc](../../../../docs/mcp/tools/annotation/titv_ratio.md) |
 | `to_gff3` | Annotation | `GenomeAnnotator.ToGff3` | [doc](../../../../docs/mcp/tools/annotation/to_gff3.md) |
+| `triplet_svm_decision_value` | Annotation | `MiRnaAnalyzer.TripletSvmDecisionValue` | [doc](../../../../docs/mcp/tools/annotation/triplet_svm_decision_value.md) |
 | `variant_statistics` | Annotation | `VariantCaller.CalculateStatistics` | [doc](../../../../docs/mcp/tools/annotation/variant_statistics.md) |
 | `variants_to_vcf` | Annotation | `VariantCaller.ToVcfLines` | [doc](../../../../docs/mcp/tools/annotation/variants_to_vcf.md) |
 

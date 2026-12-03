@@ -7,7 +7,7 @@ namespace Seqeron.Genomics.Alignment;
 /// Provides genome assembly algorithms for constructing contigs from sequence reads.
 /// Supports overlap-layout-consensus and de Bruijn graph approaches.
 /// </summary>
-public static class SequenceAssembler
+public static partial class SequenceAssembler
 {
     /// <summary>
     /// Result of sequence assembly.
@@ -176,13 +176,21 @@ public static class SequenceAssembler
     public static AssemblyResult AssembleDeBruijn(
         IReadOnlyList<string> reads,
         AssemblyParameters? parameters,
-        bool includeReverseComplement)
+        bool includeReverseComplement,
+        bool clipTips = true,
+        int minTipLength = 0,
+        double coverageCutoff = 0,
+        bool autoCoverageCutoff = false)
     {
         // NB: `new AssemblyParameters()` on a record struct is zero-initialisation (KmerSize 0,
         // MinContigLength 0), NOT the declared defaults — use DefaultParameters.
         var param = parameters ?? DefaultParameters;
         int k = param.KmerSize;
         ValidateDeBruijnK(k);
+        ArgumentOutOfRangeException.ThrowIfNegative(minTipLength);
+        if (double.IsNaN(coverageCutoff) || coverageCutoff < 0)
+            throw new ArgumentOutOfRangeException(nameof(coverageCutoff), coverageCutoff,
+                "The coverage cut-off must be a non-negative number (0 = off).");
 
         if (reads == null || reads.Count == 0)
             return new AssemblyResult(Array.Empty<string>(), 0, 0, 0, 0, 0);
@@ -192,30 +200,44 @@ public static class SequenceAssembler
         for (int i = 0; i < folded.Length; i++)
             folded[i] = reads[i] == null ? null : FoldToAcgt(reads[i]);
 
-        // (1) Distinct k-mers through the canonical counter (upper-case keys).
+        bool cleaning = clipTips || coverageCutoff > 0 || autoCoverageCutoff;
+
+        // (1) Distinct k-mers through the canonical counter (upper-case keys); the occurrence counts
+        // (k-mers = node coverage, (k+1)-mers = arc multiplicity) are kept only when graph cleaning needs them.
         var kmers = new HashSet<string>(StringComparer.Ordinal);
+        var kmerCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+        var arcCounts = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (string? read in folded)
         {
             if (read == null || read.Length < k)
                 continue; // a read shorter than k contributes no k-mers (Langmead DBG p.16)
 
-            foreach (string kmer in read.AsSpan().CountKmersSpan(k).Keys)
+            foreach (KeyValuePair<string, int> entry in read.AsSpan().CountKmersSpan(k))
             {
-                kmers.Add(kmer);
+                kmers.Add(entry.Key);
                 if (includeReverseComplement)
-                    kmers.Add(ReverseComplement(kmer));
+                    kmers.Add(ReverseComplement(entry.Key));
+                if (cleaning)
+                    kmerCounts[entry.Key] = kmerCounts.GetValueOrDefault(entry.Key) + entry.Value;
+            }
+
+            if (clipTips && read.Length > k)
+            {
+                foreach (KeyValuePair<string, int> entry in read.AsSpan().CountKmersSpan(k + 1))
+                    arcCounts[entry.Key] = arcCounts.GetValueOrDefault(entry.Key) + entry.Value;
             }
         }
 
-        // (2) One edge per distinct k-mer; nodes and edges in ordinal order for determinism.
-        var graph = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        foreach (string kmer in kmers.Order(StringComparer.Ordinal))
+        // (1b) Velvet graph cleaning: tip clipping and the coverage cut-off (see CleanDeBruijnKmers).
+        if (cleaning)
         {
-            string prefix = kmer[..^1];
-            if (!graph.TryGetValue(prefix, out var successors))
-                graph[prefix] = successors = new List<string>();
-            successors.Add(kmer[1..]);
+            kmers = CleanDeBruijnKmers(
+                kmers, k, includeReverseComplement, kmerCounts, arcCounts,
+                clipTips, minTipLength > 0 ? minTipLength : 2 * k, coverageCutoff, autoCoverageCutoff);
         }
+
+        // (2) One edge per distinct k-mer; nodes and edges in ordinal order for determinism.
+        var graph = BuildKmerGraph(kmers);
 
         // (3) Contigs = spelled maximal non-branching paths and isolated cycles.
         var paths = FindMaximalNonBranchingPaths(graph);
@@ -229,6 +251,21 @@ public static class SequenceAssembler
         // (5) A read is assembled when at least one of its k-mers (or, double-stranded, their
         // reverse complement) lies in a reported contig — Velvet usedReads (graphStats.c).
         return CalculateStats(contigs, reads.Count, CountReadsInContigs(folded, contigs, k, includeReverseComplement));
+    }
+
+    /// <summary>The k-mer de Bruijn graph: one edge (k-1)-prefix → (k-1)-suffix per distinct k-mer, in ordinal order.</summary>
+    private static Dictionary<string, List<string>> BuildKmerGraph(IEnumerable<string> kmers)
+    {
+        var graph = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (string kmer in kmers.Order(StringComparer.Ordinal))
+        {
+            string prefix = kmer[..^1];
+            if (!graph.TryGetValue(prefix, out var successors))
+                graph[prefix] = successors = new List<string>();
+            successors.Add(kmer[1..]);
+        }
+
+        return graph;
     }
 
     /// <summary>
@@ -1403,7 +1440,7 @@ public static class SequenceAssembler
     /// Calculates per-base sequencing coverage (read depth) along the reference, searching both
     /// strands as Bowtie 2 and BWA do by default (<c>--nofw/--norc</c> disable one strand).
     /// Equivalent to
-    /// <see cref="CalculateCoverage(string, IReadOnlyList{string}, int, bool, bool)"/> with
+    /// <see cref="CalculateCoverage(string, IReadOnlyList{string}, int, bool, bool, int, IReadOnlyList{string}?, int, int)"/> with
     /// <c>includeReverseComplement: true, excludeMultiMapped: false</c>; pass
     /// <c>includeReverseComplement: false</c> to the five-argument overload for the forward strand only.
     /// </summary>
@@ -1444,9 +1481,26 @@ public static class SequenceAssembler
     /// loci counts once, at the forward-first, leftmost one (Bowtie 2 / BWA report one of the
     /// equally good hits, chosen pseudo-randomly). With <paramref name="excludeMultiMapped"/> such
     /// reads are skipped: Bowtie 2 assigns MAPQ ≤ 1 when the best and second-best alignment scores
-    /// are equal (<c>unique.h</c>, <c>BowtieMapq2</c>), so this reproduces
-    /// <c>samtools depth -Q 2</c>. Loci are distinct reference spans, so a reverse-palindromic read
-    /// matching both strands at the same position is one locus.
+    /// are equal (<c>unique.h</c>, <c>BowtieMapq2</c>), so the filter drops exactly the equal-best reads that
+    /// <c>samtools depth -Q 2</c> would drop on Bowtie 2 output (<paramref name="minMapq"/> = 2 additionally drops
+    /// unique reads whose MAPQ is 0/1 for a low score). Loci are distinct reference spans, so a
+    /// reverse-palindromic read matching both strands at the same position is one locus.
+    /// </para>
+    /// <para>
+    /// <b>Mapping quality (<c>samtools depth -Q</c>).</b> With <paramref name="minMapq"/> &gt; 0 the placement
+    /// and the MAPQ follow Bowtie 2's end-to-end model (see <see cref="BowtieMapq2"/>): the best placement is the
+    /// highest-scoring valid ungapped alignment (forward strand first, leftmost on ties; score = −Σ mismatch penalties,
+    /// penalty = 2 + ⌊4·min(Q, 40)/40⌋ with the base Phred quality Q from <paramref name="qualities"/> or the constant
+    /// Q40 Bowtie 2 assigns to FASTA reads, 1 for an N on either side; valid iff score ≥ <see cref="BowtieMinScore"/>
+    /// and the number of N positions ≤ ⌊0.15·L⌋), the second-best score is that of the best alignment at any other
+    /// start, and a read counts only when its <see cref="BowtieMapq2"/> is ≥ <paramref name="minMapq"/> (samtools
+    /// <c>depth -Q</c>: MAPQ ≥ INT). Second-best alignments with gaps are not searched (ungapped model).
+    /// </para>
+    /// <para>
+    /// <b>Base quality (<c>samtools depth -q</c>).</b> When <paramref name="qualities"/> is given, a base whose Phred
+    /// quality is below <paramref name="minBaseQuality"/> does not contribute (strict &lt;; quality ≥ q is counted).
+    /// Qualities are decoded by the canonical Core FASTQ decoder (<see cref="QualitySequence"/>, Q = ord(c) −
+    /// <paramref name="phredOffset"/>); for a reverse-strand placement the quality string is reversed, as in SAM.
     /// </para>
     /// </summary>
     /// <param name="reference">Reference sequence; depth is reported per position.</param>
@@ -1454,61 +1508,185 @@ public static class SequenceAssembler
     /// <param name="minOverlap">Minimum matching characters required to place a read (≥ 1).</param>
     /// <param name="includeReverseComplement">Also align each read's reverse complement (both strands).</param>
     /// <param name="excludeMultiMapped">Skip reads whose best score is attained at more than one locus.</param>
+    /// <param name="minMapq">Minimum Bowtie 2 <see cref="BowtieMapq2"/> mapping quality of a counted read (samtools depth <c>-Q</c>); 0 = no filter (default).</param>
+    /// <param name="qualities">Optional per-read FASTQ quality strings (same count and lengths as <paramref name="reads"/>).</param>
+    /// <param name="minBaseQuality">Minimum Phred base quality of a counted base (samtools depth <c>-q</c>); 0 = no filter. Requires <paramref name="qualities"/>.</param>
+    /// <param name="phredOffset">ASCII offset of <paramref name="qualities"/>: 33 (Sanger/Illumina 1.8+) or 64; any value in [33, 126].</param>
     /// <returns>
     /// An array of length <c>reference.Length</c> whose i-th element is the number of placed reads
     /// covering reference position i. Reads that fail to place contribute nothing.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="reference"/> or <paramref name="reads"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="reads"/> contains a null element.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="minOverlap"/> is less than 1.</exception>
+    /// <exception cref="ArgumentException"><paramref name="reads"/> contains a null element; <paramref name="qualities"/> has a different count, a null element, a length mismatch or an invalid character; <paramref name="minBaseQuality"/> &gt; 0 without <paramref name="qualities"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="minOverlap"/> &lt; 1, <paramref name="minMapq"/> or <paramref name="minBaseQuality"/> &lt; 0, or <paramref name="phredOffset"/> outside [33, 126].</exception>
     public static int[] CalculateCoverage(
         string reference,
         IReadOnlyList<string> reads,
         int minOverlap,
         bool includeReverseComplement,
-        bool excludeMultiMapped = false)
+        bool excludeMultiMapped = false,
+        int minMapq = 0,
+        IReadOnlyList<string>? qualities = null,
+        int minBaseQuality = 0,
+        int phredOffset = PhredAsciiOffset)
     {
         ArgumentNullException.ThrowIfNull(reference);
         ArgumentNullException.ThrowIfNull(reads);
         if (minOverlap < 1)
             throw new ArgumentOutOfRangeException(nameof(minOverlap), minOverlap,
                 "At least one matching character is required to place a read.");
+        ArgumentOutOfRangeException.ThrowIfNegative(minMapq);
+        ArgumentOutOfRangeException.ThrowIfNegative(minBaseQuality);
+        if (qualities is null && minBaseQuality > 0)
+            throw new ArgumentException("A base-quality filter needs the per-read quality strings.", nameof(qualities));
+        if (qualities is not null && qualities.Count != reads.Count)
+            throw new ArgumentException(
+                $"qualities ({qualities.Count}) must have one string per read ({reads.Count}).", nameof(qualities));
 
         var coverage = new int[reference.Length];
 
-        foreach (string read in reads)
+        for (int r = 0; r < reads.Count; r++)
         {
-            if (read is null)
-                throw new ArgumentException("Reads must not contain null elements.", nameof(reads));
+            string read = reads[r]
+                ?? throw new ArgumentException("Reads must not contain null elements.", nameof(reads));
 
-            int pos = PlaceRead(reference, read, minOverlap, includeReverseComplement, excludeMultiMapped);
-            if (pos < 0) continue;
-            for (int i = pos; i < pos + read.Length; i++)
-                coverage[i]++;
+            IReadOnlyList<byte>? phred = null;
+            if (qualities is not null)
+            {
+                string quality = qualities[r]
+                    ?? throw new ArgumentException("Qualities must not contain null elements.", nameof(qualities));
+                phred = new QualitySequence(read, quality, phredOffset).Qualities; // canonical FASTQ decoding + validation
+            }
+
+            if (PlaceRead(reference, read, phred, minOverlap, includeReverseComplement, excludeMultiMapped, minMapq)
+                is not { } placement)
+                continue;
+
+            for (int j = 0; j < read.Length; j++)
+            {
+                // SAM stores a reverse-strand read reverse-complemented, with its qualities reversed.
+                if (phred is not null && phred[placement.Reverse ? read.Length - 1 - j : j] < minBaseQuality)
+                    continue; // samtools depth -q: bases with quality < q are not counted
+                coverage[placement.Position + j]++;
+            }
         }
 
         return coverage;
     }
 
+    /// <summary>Bowtie 2 end-to-end scoring defaults (scoring.h / bt2_search.cpp): <c>--mp 6,2</c>, <c>--np 1</c>, <c>--n-ceil L,0,0.15</c>, <c>--score-min L,-0.6,-0.6</c>.</summary>
+    private const int BowtieMaxMismatchPenalty = 6, BowtieMinMismatchPenalty = 2, BowtieNPenalty = 1, BowtieConstantQuality = 40;
+
     /// <summary>
-    /// Start of the read's primary end-to-end ungapped placement, or -1 when it does not place
-    /// (fewer than <paramref name="minOverlap"/> matches, or multi-mapped and excluded).
+    /// Minimum valid alignment score of Bowtie 2's end-to-end default <c>--score-min L,-0.6,-0.6</c> for a read of
+    /// <paramref name="readLength"/> bases: <c>(long)(−0.6f + −0.6f·L)</c> (truncation toward zero, float constants
+    /// widened to double as in <c>SimpleFunc::f</c>), e.g. −30 for L = 50.
     /// </summary>
-    private static int PlaceRead(
-        string reference, string read, int minOverlap, bool bothStrands, bool excludeMultiMapped)
+    public static int BowtieMinScore(int readLength) =>
+        (int)((double)-0.6f + (double)-0.6f * readLength);
+
+    /// <summary>
+    /// Bowtie 2 mapping quality (<c>BowtieMapq2</c>, <c>unique.h</c>; the default <c>--mapq-v 2</c> calculator) of an
+    /// unpaired end-to-end alignment from its best score and the best score of any other alignment of the read.
+    /// With perfect score 0 and minimum score <see cref="BowtieMinScore"/>: diff = max(1, 0 − minScore),
+    /// bestOver = best − minScore; without a second-best alignment MAPQ is 42/40/24/23/8/3/0 for bestOver ≥ 0.8/0.7/
+    /// 0.6/0.5/0.4/0.3 of diff (else 0); with one, bestdiff = |best − secondBest| selects a row (≥ 0.9·diff … &gt; 0 …
+    /// 0) and bestOver the value within it (e.g. an equal-best tie gives 1 or 0). The thresholds are the C float
+    /// literals widened to double (<c>(double)0.8f</c> …), exactly as the C++ source.
+    /// </summary>
+    /// <param name="bestScore">Score of the reported (best) alignment (≤ 0 in end-to-end mode).</param>
+    /// <param name="secondBestScore">Score of the best other alignment, or null if none was found.</param>
+    /// <param name="readLength">Read length (sets the minimum valid score).</param>
+    /// <returns>MAPQ in 0…42.</returns>
+    public static int BowtieMapq2(int bestScore, int? secondBestScore, int readLength)
     {
+        long scMin = BowtieMinScore(readLength);
+        long diff = Math.Max(1L, 0L - scMin);
+        long bestOver = bestScore - scMin;
+
+        bool AtLeast(double fraction) => bestOver >= diff * fraction;
+
+        if (secondBestScore is not { } second)
+        {
+            if (AtLeast(0.8f)) return 42;
+            if (AtLeast(0.7f)) return 40;
+            if (AtLeast(0.6f)) return 24;
+            if (AtLeast(0.5f)) return 23;
+            if (AtLeast(0.4f)) return 8;
+            if (AtLeast(0.3f)) return 3;
+            return 0;
+        }
+
+        long bestDiff = Math.Abs(Math.Abs((long)bestScore) - Math.Abs((long)second));
+        foreach (var row in BowtieMapqTiedRows)
+        {
+            // Rows are ordered by decreasing bestdiff threshold; the null-fraction row is bestdiff == 0.
+            bool rowApplies = row.BestDiffFraction is { } fraction ? bestDiff >= diff * fraction : bestDiff == 0;
+            if (!rowApplies) continue;
+            if (row.Perfect is { } perfect && bestOver == diff) return perfect;
+            if (bestOver >= diff * row.HighFraction) return row.High;
+            if (bestOver >= diff * row.MidFraction) return row.Mid;
+            return row.Low;
+        }
+
+        return 0; // unreachable: the bestdiff == 0 row matches any remaining value
+    }
+
+    /// <summary>One row of the BowtieMapq2 "has a second-best alignment" table (unique.h): bestdiff ≥ BestDiffFraction·diff
+    /// (> 0 for the penultimate row, == 0 for the last, <c>null</c> fraction), the value when bestOver == diff (Perfect) and
+    /// the three bestOver tiers (≥ HighFraction → High, ≥ MidFraction → Mid, else Low). Fractions are the C float literals widened to double.</summary>
+    private readonly record struct MapqRow(double? BestDiffFraction, int? Perfect, double HighFraction, int High, double MidFraction, int Mid, int Low);
+
+    private const double NoFraction = double.NegativeInfinity; // "≥ −∞": the tier always holds (flat rows)
+
+    private static readonly MapqRow[] BowtieMapqTiedRows =
+    [
+        new(0.9f, 39, NoFraction, 33, NoFraction, 33, 33),
+        new(0.8f, 38, NoFraction, 27, NoFraction, 27, 27),
+        new(0.7f, 37, NoFraction, 26, NoFraction, 26, 26),
+        new(0.6f, 36, NoFraction, 22, NoFraction, 22, 22),
+        new(0.5f, 35, 0.84f, 25, 0.68f, 16, 5),
+        new(0.4f, 34, 0.84f, 21, 0.68f, 14, 4),
+        new(0.3f, 32, 0.88f, 18, 0.67f, 15, 3),
+        new(0.2f, 31, 0.88f, 17, 0.67f, 11, 0),
+        new(0.1f, 30, 0.88f, 12, 0.67f, 7, 0),
+        new(double.Epsilon, null, 0.67f, 6, NoFraction, 2, 2),   // bestdiff > 0 (any positive integer ≥ 1 ≥ ε·diff)
+        new(null, null, 0.67f, 1, NoFraction, 0, 0),            // bestdiff == 0
+    ];
+
+    /// <summary>Bowtie 2 mismatch penalty for a read base of Phred quality <paramref name="quality"/> (<c>--mp MX,MN</c>, <c>scoring.h initPens</c>: MN + (int)(min(Q,40)/40f · (MX − MN)), float arithmetic).</summary>
+    private static int BowtieMismatchPenalty(int quality)
+    {
+        float fraction = Math.Min(quality, BowtieConstantQuality) / 40.0f;
+        return BowtieMinMismatchPenalty + (int)(fraction * (BowtieMaxMismatchPenalty - BowtieMinMismatchPenalty));
+    }
+
+    private readonly record struct Placement(int Position, bool Reverse);
+
+    /// <summary>
+    /// The read's primary end-to-end ungapped placement, or null when it does not place (fewer than
+    /// <paramref name="minOverlap"/> matches, multi-mapped and excluded, or MAPQ below <paramref name="minMapq"/>).
+    /// </summary>
+    private static Placement? PlaceRead(
+        string reference, string read, IReadOnlyList<byte>? phred, int minOverlap, bool bothStrands,
+        bool excludeMultiMapped, int minMapq)
+    {
+        if (minMapq > 0)
+            return PlaceReadByBowtieScore(reference, read, phred, minOverlap, bothStrands, excludeMultiMapped, minMapq);
+
         if (ApproximateMatcher.FindBestMatch(reference, read) is not { } forward)
-            return -1; // empty read / reference, or read longer than reference
+            return null; // empty read / reference, or read longer than reference
 
         string? reverse = bothStrands ? ReverseComplement(read) : null;
         var best = forward;
+        bool onReverse = false;
         if (reverse is not null)
         {
             var rc = ApproximateMatcher.FindBestMatch(reference, reverse)!.Value;
-            if (rc.Distance < forward.Distance) best = rc; // equal score → keep forward strand
+            if (rc.Distance < forward.Distance) { best = rc; onReverse = true; } // equal score → keep forward strand
         }
 
-        if (read.Length - best.Distance < minOverlap) return -1;
+        if (read.Length - best.Distance < minOverlap) return null;
 
         if (excludeMultiMapped)
         {
@@ -1521,11 +1699,72 @@ public static class SequenceAssembler
                     loci.Add(hit.Position);
             }
 
-            if (loci.Count > 1) return -1;
+            if (loci.Count > 1) return null;
         }
 
-        return best.Position;
+        return new Placement(best.Position, onReverse);
     }
+
+    /// <summary>
+    /// Placement under Bowtie 2's end-to-end score model (see <see cref="CalculateCoverage(string, IReadOnlyList{string}, int, bool, bool, int, IReadOnlyList{string}?, int, int)"/>)
+    /// with the MAPQ filter applied: best = highest valid score (forward strand first, leftmost on ties), second
+    /// best = best valid score at any other start.
+    /// </summary>
+    private static Placement? PlaceReadByBowtieScore(
+        string reference, string read, IReadOnlyList<byte>? phred, int minOverlap, bool bothStrands,
+        bool excludeMultiMapped, int minMapq)
+    {
+        int length = read.Length;
+        if (length == 0 || length > reference.Length) return null;
+
+        string refUpper = SequenceExtensions.ToUpperAscii(reference);
+        string fwd = SequenceExtensions.ToUpperAscii(read);
+        var penalty = new int[length];
+        for (int i = 0; i < length; i++)
+            penalty[i] = BowtieMismatchPenalty(phred is null ? BowtieConstantQuality : phred[i]);
+        var strands = new List<(bool Reverse, string Bases, int[] Penalty)> { (false, fwd, penalty) };
+        if (bothStrands)
+            strands.Add((true, ReverseComplement(fwd), penalty.Reverse().ToArray()));
+
+        int minScore = BowtieMinScore(length);
+        int nCeil = (int)((double)0.15f * length);
+        int bestScore = int.MinValue, bestPos = -1, bestMatches = 0;
+        bool bestReverse = false;
+        var locusScore = new Dictionary<int, int>(); // best valid score per start (both strands pooled)
+
+        foreach (var (reverse, bases, pen) in strands)
+        {
+            for (int p = 0; p + length <= refUpper.Length; p++)
+            {
+                int score = 0, ns = 0, matches = 0;
+                for (int j = 0; j < length; j++)
+                {
+                    char c = bases[j], r = refUpper[p + j];
+                    if (!IsUnambiguousBase(c) || !IsUnambiguousBase(r)) { score -= BowtieNPenalty; ns++; }
+                    else if (c == r) matches++;
+                    else score -= pen[j];
+                }
+
+                if (score < minScore || ns > nCeil) continue; // not a valid Bowtie 2 alignment
+                if (!locusScore.TryGetValue(p, out int seen) || score > seen) locusScore[p] = score;
+                if (score > bestScore) { bestScore = score; bestPos = p; bestReverse = reverse; bestMatches = matches; }
+            }
+        }
+
+        if (bestPos < 0 || bestMatches < minOverlap) return null;
+
+        int? secondBest = null;
+        foreach (var (pos, score) in locusScore)
+        {
+            if (pos != bestPos && (secondBest is null || score > secondBest)) secondBest = score;
+        }
+
+        if (excludeMultiMapped && secondBest == bestScore) return null;
+        if (BowtieMapq2(bestScore, secondBest, length) < minMapq) return null;
+        return new Placement(bestPos, bestReverse);
+    }
+
+    private static bool IsUnambiguousBase(char c) => c is 'A' or 'C' or 'G' or 'T';
 
     // Default plurality cut-off for emitting a committed residue. EMBOSS `cons` defines the
     // default plurality as a simple majority (half the total weight); we use 0.5 so the default
@@ -1837,6 +2076,248 @@ public static class SequenceAssembler
         return start >= stop ? (0, 0) : (start, stop);
     }
 
+    /// <summary>
+    /// A trimmed read: the surviving bases and the surviving Phred+offset quality characters, trimmed identically
+    /// (same start/stop), so <c>Sequence.Length == Quality.Length</c>.
+    /// </summary>
+    /// <param name="Sequence">Trimmed bases (input letter case kept).</param>
+    /// <param name="Quality">Trimmed quality string in the input's ASCII encoding.</param>
+    public readonly record struct TrimmedRead(string Sequence, string Quality);
+
+    /// <summary>
+    /// Opt-in read-trimming pipeline of <see cref="TrimReads"/>, in cutadapt's modifier order
+    /// (<c>cli.py</c>: <c>--nextseq-trim</c>, then <c>-q</c>, then <c>--poly-a</c>, then <c>-m</c>).
+    /// All members default to "off"/cutadapt defaults, so a default-constructed record with only
+    /// <see cref="CutoffBack"/> set is cutadapt <c>-q 0,CUTOFF_BACK</c>.
+    /// </summary>
+    public sealed record ReadTrimOptions
+    {
+        /// <summary>5' quality cutoff (cutadapt <c>-q CUTOFF_FRONT,…</c>); values &lt; 1 leave the 5' end untrimmed.</summary>
+        public int CutoffFront { get; init; }
+
+        /// <summary>3' quality cutoff (cutadapt <c>-q …,CUTOFF_BACK</c>); values &lt; 1 leave the 3' end untrimmed.</summary>
+        public int CutoffBack { get; init; }
+
+        /// <summary>Reads shorter than this after all trimming are dropped (cutadapt <c>-m</c>).</summary>
+        public int MinLength { get; init; }
+
+        /// <summary>Quality ASCII offset (cutadapt <c>--quality-base</c>), any value in [33, 126].</summary>
+        public int PhredOffset { get; init; } = PhredAsciiOffset;
+
+        /// <summary>BWA <c>BWA_MIN_RDLEN</c> floor of the 3' quality scan (0 = cutadapt, 35 = BWA).</summary>
+        public int BwaMinLength { get; init; }
+
+        /// <summary>
+        /// cutadapt <c>--nextseq-trim=CUTOFF</c>: NextSeq two-colour 3' trimming that counts G bases as
+        /// quality <c>CUTOFF − 1</c> (see <see cref="NextSeqTrimIndex"/>), applied before the quality trim.
+        /// <c>null</c> = off.
+        /// </summary>
+        public int? NextSeqCutoff { get; init; }
+
+        /// <summary>cutadapt <c>--poly-a</c>: trim a poly-A tail (see <see cref="PolyATrimIndex"/>).</summary>
+        public bool TrimPolyATail { get; init; }
+
+        /// <summary>
+        /// Trim a poly-T head (<c>poly_a_trim_index(revcomp=True)</c>; what cutadapt <c>--poly-a</c> applies to read 2
+        /// of a pair), after the poly-A tail step.
+        /// </summary>
+        public bool TrimPolyTHead { get; init; }
+    }
+
+    /// <summary>
+    /// Port of cutadapt <c>qualtrim.nextseq_trim_index</c> (<c>--nextseq-trim=CUTOFF</c>): the 3'-end running-sum
+    /// quality trim of <see cref="QualityTrimIndex"/> for NextSeq/NovaSeq two-colour chemistry, in which a dark
+    /// cycle (no colour) is called <c>G</c> with a high quality, so a run of high-quality G bases appears at the end
+    /// when sequencing falls off the fragment. Every <c>G</c> base is counted as quality <c>cutoff − 1</c>.
+    /// </summary>
+    /// <remarks>
+    /// <c>s += cutoff − q[i]</c> from the 3' end, stop when <c>s &lt; 0</c>, the cut index is <c>i</c> at each new strict
+    /// maximum of <c>s</c> (initially the read length). The comparison with <c>G</c> is cutadapt's: ordinal, upper-case
+    /// only (<c>bases[i] == 'G'</c>); a lower-case <c>g</c> keeps its quality. Source: cutadapt v5.2
+    /// <c>src/cutadapt/qualtrim.pyx</c> (read); oracle <c>tools/review/oracles/B10/trim_nextseq_polya_oracle.py</c>.
+    /// </remarks>
+    /// <param name="sequence">Read bases.</param>
+    /// <param name="phredScores">Decoded Phred scores, one per base.</param>
+    /// <param name="cutoff">3' cutoff (cutadapt <c>--nextseq-trim</c>).</param>
+    /// <returns>The stop index: bases <c>[0, stop)</c> are kept.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when the lengths differ.</exception>
+    public static int NextSeqTrimIndex(string sequence, IReadOnlyList<byte> phredScores, int cutoff)
+    {
+        ArgumentNullException.ThrowIfNull(sequence);
+        ArgumentNullException.ThrowIfNull(phredScores);
+        if (sequence.Length != phredScores.Count)
+            throw new ArgumentException("Sequence and quality lengths must match.", nameof(phredScores));
+
+        long s = 0;
+        long max = 0;
+        int maxIndex = sequence.Length;
+        for (int i = sequence.Length - 1; i >= 0; i--)
+        {
+            long q = sequence[i] == 'G' ? (long)cutoff - 1 : phredScores[i];
+            s += cutoff - q;
+            if (s < 0)
+                break;
+            if (s > max)
+            {
+                max = s;
+                maxIndex = i;
+            }
+        }
+
+        return maxIndex;
+    }
+
+    // cutadapt poly_a_trim_index constants: tails/heads shorter than 3 are ignored; a match scores +1, a
+    // mismatch −2 and the error rate may not exceed 0.2 (errors * 5 <= length).
+    private const int PolyAMinLength = 3;
+    private const int PolyAMismatchPenalty = 2;
+    private const int PolyAMaxErrorRateDenominator = 5;
+
+    /// <summary>
+    /// Port of cutadapt <c>qualtrim.poly_a_trim_index</c> (<c>--poly-a</c>): start index of the poly-A tail, or, with
+    /// <paramref name="revcomp"/>, the end index of the poly-T head.
+    /// </summary>
+    /// <remarks>
+    /// Scores the sequence from the 3' end (5' end for <paramref name="revcomp"/>): +1 for <c>A</c> (<c>T</c>), −2 for
+    /// any other base; the cut is placed where the score is maximal among positions whose error rate is ≤ 0.2
+    /// (<c>errors × 5 ≤ length</c>); a tail (head) shorter than 3 bases is ignored. Comparison is upper-case only, as in
+    /// cutadapt. Source: cutadapt v5.2 <c>src/cutadapt/qualtrim.pyx</c> (read).
+    /// </remarks>
+    /// <param name="sequence">Read bases.</param>
+    /// <param name="revcomp">False: tail start (keep <c>[0, index)</c>); true: head end (keep <c>[index, n)</c>).</param>
+    /// <returns>The cut index (<c>n</c> / <c>0</c> when nothing is trimmed).</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="sequence"/> is null.</exception>
+    public static int PolyATrimIndex(string sequence, bool revcomp = false)
+    {
+        ArgumentNullException.ThrowIfNull(sequence);
+
+        int n = sequence.Length;
+        int bestScore = 0;
+        int score = 0;
+        int errors = 0;
+        int bestIndex;
+
+        if (revcomp)
+        {
+            bestIndex = 0;
+            for (int i = 0; i < n; i++)
+            {
+                if (sequence[i] == 'T')
+                {
+                    score++;
+                }
+                else
+                {
+                    score -= PolyAMismatchPenalty;
+                    errors++;
+                }
+
+                if (score > bestScore && errors * PolyAMaxErrorRateDenominator <= i + 1)
+                {
+                    bestScore = score;
+                    bestIndex = i + 1;
+                }
+            }
+
+            return bestIndex < PolyAMinLength ? 0 : bestIndex;
+        }
+
+        bestIndex = n;
+        for (int i = n - 1; i >= 0; i--)
+        {
+            if (sequence[i] == 'A')
+            {
+                score++;
+            }
+            else
+            {
+                score -= PolyAMismatchPenalty;
+                errors++;
+            }
+
+            if (score > bestScore && errors * PolyAMaxErrorRateDenominator <= n - i)
+            {
+                bestScore = score;
+                bestIndex = i;
+            }
+        }
+
+        return bestIndex > n - PolyAMinLength ? n : bestIndex;
+    }
+
+    /// <summary>
+    /// Trims reads with the cutadapt pipeline selected by <paramref name="options"/> and returns the surviving bases
+    /// <b>and</b> their qualities, trimmed identically (cutadapt writes the trimmed FASTQ quality line too).
+    /// </summary>
+    /// <remarks>
+    /// Order as cutadapt <c>cli.py</c>: <see cref="NextSeqTrimIndex"/> (if <see cref="ReadTrimOptions.NextSeqCutoff"/>),
+    /// <see cref="QualityTrimIndex"/>, <see cref="PolyATrimIndex"/> (tail, then head), then the minimum-length filter.
+    /// Qualities are decoded and validated by the Core <see cref="QualitySequence"/>. The quality encoding itself is not
+    /// guessed here (cutadapt requires <c>--quality-base</c>); callers that must detect it use the IO project's canonical
+    /// <c>QualityScoreAnalyzer.DetectEncoding</c> (the MCP <c>quality_trim_reads</c> tool does when no offset is given).
+    /// </remarks>
+    /// <param name="reads">Reads as (sequence, quality string) pairs of equal length.</param>
+    /// <param name="options">Trimming options.</param>
+    /// <returns>Surviving reads in input order.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
+    /// <exception cref="ArgumentException">Thrown on a length mismatch or a quality character outside [offset, '~'].</exception>
+    public static IReadOnlyList<TrimmedRead> TrimReads(
+        IReadOnlyList<(string sequence, string quality)> reads, ReadTrimOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(reads);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.BwaMinLength);
+
+        var result = new List<TrimmedRead>(reads.Count);
+        foreach (var (sequence, quality) in reads)
+        {
+            var decoded = new QualitySequence(sequence, quality, options.PhredOffset);
+            int begin = 0;
+            int end = sequence.Length;
+
+            if (options.NextSeqCutoff is int nextSeq)
+                end = NextSeqTrimIndex(sequence, decoded.Qualities, nextSeq);
+
+            // Quality trim on the NextSeq-truncated read (cutadapt applies the modifiers in sequence).
+            var kept = new byte[end];
+            for (int i = 0; i < end; i++)
+                kept[i] = decoded.Qualities[i];
+            var (qs, qe) = QualityTrimIndex(kept, options.CutoffFront, options.CutoffBack, options.BwaMinLength);
+            begin = qs;
+            end = qe;
+
+            string seq = sequence.Substring(begin, end - begin);
+            string qual = quality.Substring(begin, end - begin);
+
+            if (options.TrimPolyATail)
+            {
+                int cut = PolyATrimIndex(seq);
+                seq = seq.Substring(0, cut);
+                qual = qual.Substring(0, cut);
+            }
+
+            if (options.TrimPolyTHead)
+            {
+                int cut = PolyATrimIndex(seq, revcomp: true);
+                seq = seq.Substring(cut);
+                qual = qual.Substring(cut);
+            }
+
+            if (seq.Length >= options.MinLength)
+                result.Add(new TrimmedRead(seq, qual));
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Sequence-only form of <see cref="TrimReads"/> (same pipeline, qualities discarded).
+    /// </summary>
+    public static IReadOnlyList<string> QualityTrimReads(
+        IReadOnlyList<(string sequence, string quality)> reads, ReadTrimOptions options)
+        => TrimReads(reads, options).Select(r => r.Sequence).ToList();
+
 
     // ─────────────────────────────────────────────────────────────────────────────────────────────
     // ASSEMBLY-CORRECT-001 — k-mer spectrum read error correction (Musket 1.1).
@@ -1853,11 +2334,16 @@ public static class SequenceAssembler
     // (opt.klist.push_back(make_pair(21, 536870912))).
     private const int DefaultErrorCorrectKmerSize = 21;
 
-    // Default trusted cut-off (Musket -minmulti). Musket's default (-minmulti -1) estimates it from the
-    // k-mer histogram valley (main.cpp: valleyIndex starts at 2 and is incremented once more after the
-    // plateau scan, so the estimate is always >= 3). 3 is the smallest cut-off Musket can itself choose;
-    // a data-driven valley estimate is a separate option (not part of this default).
-    private const int DefaultMinKmerFrequency = 3;
+    // Musket -minmulti default is -1 (option.cpp: `int threshold = -1`): the cut-off is estimated from the k-mer
+    // histogram (main.cpp findWatershed). ErrorCorrectReads therefore defaults to the estimate (null cut-off).
+
+    // main.cpp / thread.h: histogram of k-mer multiplicities with DEFAULT_MAX_MULTI = 512 bins (index = multiplicity,
+    // every multiplicity >= 512 counted in bin 511); findWatershed ignores valley candidates below lowerBoundMulti = 100.
+    private const int MusketHistogramSize = 512;
+    private const long MusketValleyLowerBound = 100;
+
+    // option.h MAX_SEQ_LENGTH = 255: reads longer than this are neither counted nor corrected (main.cpp).
+    private const int MusketMaxReadLength = 255;
 
     // Musket fixErroneousBase is called with minVote = 3 (paracorrect.cpp, ParaCorrect stage 3).
     private const int MusketMinimumVote = 3;
@@ -1889,8 +2375,29 @@ public static class SequenceAssembler
         /// </summary>
         public int MaxErrorsPerKmer { get; init; } = 4;
 
+        /// <summary>
+        /// Reproduce the musket-1.1 program exactly where the library otherwise deviates from it (default
+        /// <c>false</c>; see <see cref="MusketExact"/>). When set: (1) singleton k-mers are dropped
+        /// (<c>main.cpp</c> stage 3 "Remove unique k-mers": a k-mer seen once has multiplicity 0), so the effective
+        /// cut-off is at least 2 and an explicit cut-off of 1 trusts only k-mers seen at least twice; an explicit
+        /// cut-off of 0 is accepted and trusts every k-mer (every base is solid, nothing is corrected);
+        /// (2) reads longer than 255 bases (<c>MAX_SEQ_LENGTH</c>) are neither counted nor corrected;
+        /// (3) the two musket-1.1 code defects are reproduced instead of corrected: stage 1 for reads shorter
+        /// than 2k − 1 advances its left k-mer from the k-mer at position 0 (a spliced string, probed at a different
+        /// base) and stage-2 left extension calls <c>predecessor(seq, ipos − 1, …)</c>, which skips base ipos − 1.
+        /// Not an option because it is not a deviation: Musket's reader upper-cases every read (<c>kseq.cpp</c>
+        /// <c>toupper</c>) so the output is upper-cased, as here.
+        /// </summary>
+        public bool VerbatimMusket11 { get; init; }
+
         /// <summary>Musket 1.1 defaults (both strands, <c>-maxiter 2</c>, <c>-maxerr 4</c>).</summary>
         public static ErrorCorrectionOptions Musket { get; } = new();
+
+        /// <summary>
+        /// <see cref="Musket"/> plus <see cref="VerbatimMusket11"/>: reproduces the musket-1.1 program, code
+        /// defects and singleton / read-length rules included (opt-in; the default corrects the two defects).
+        /// </summary>
+        public static ErrorCorrectionOptions MusketExact { get; } = new() { VerbatimMusket11 = true };
 
         /// <summary>
         /// The behaviour of the three-argument <see cref="ErrorCorrectReads(IReadOnlyList{string}, int, int)"/>:
@@ -1938,7 +2445,9 @@ public static class SequenceAssembler
     /// </remarks>
     /// <param name="reads">Reads to correct (case-insensitive, ASCII upper-cased).</param>
     /// <param name="kmerSize">k-mer length k (≥ 1). Reads shorter than k are returned upper-cased, unchanged.</param>
-    /// <param name="minKmerFrequency">Trusted cut-off (≥ 1): k-mers with multiplicity ≥ this value are trusted.</param>
+    /// <param name="minKmerFrequency">Trusted cut-off (≥ 1): k-mers with multiplicity ≥ this value are trusted;
+    /// <c>null</c> (default) estimates it from the k-mer histogram valley as Musket does by default
+    /// (<see cref="EstimateKmerCutoff(IReadOnlyList{string}, int, bool)"/>).</param>
     /// <returns>The corrected reads, upper-cased, in input order; count and lengths are preserved.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="reads"/> is null.</exception>
     /// <exception cref="ArgumentException">A read is null.</exception>
@@ -1946,7 +2455,7 @@ public static class SequenceAssembler
     public static IReadOnlyList<string> ErrorCorrectReads(
         IReadOnlyList<string> reads,
         int kmerSize = DefaultErrorCorrectKmerSize,
-        int minKmerFrequency = DefaultMinKmerFrequency) =>
+        int? minKmerFrequency = null) =>
         ErrorCorrectReads(reads, kmerSize, minKmerFrequency, ErrorCorrectionOptions.TwoSided);
 
     /// <summary>
@@ -1983,18 +2492,24 @@ public static class SequenceAssembler
     /// code, U, any other character) replaced by A, so a k-mer containing N counts as the k-mer with an A in
     /// that place, and a non-ACGT base that no correction replaces is returned as its upper-cased input
     /// symbol. (d) Musket discards singleton
-    /// k-mers, so its effective cut-off is ≥ 2; here a cut-off of 1 is honoured. (e) Uncorrected bases are
-    /// upper-cased (Musket keeps their input case). Bases are compared case-insensitively (ASCII).</para>
+    /// k-mers (main.cpp "Remove unique k-mers"), so its effective cut-off is ≥ 2; here a cut-off of 1 is honoured
+    /// unless <see cref="ErrorCorrectionOptions.VerbatimMusket11"/> is set. Musket's reader upper-cases every read
+    /// (<c>kseq.cpp</c>), so the upper-cased output is not a deviation. Bases are compared case-insensitively (ASCII).
+    /// <see cref="ErrorCorrectionOptions.MusketExact"/> reproduces (a), (b), (d) and Musket's 255-base read limit.</para>
     /// <para>Candidate order and the representative strand of a canonical k-mer follow Musket
     /// (<c>rep = km &lt; twin ? km : twin</c> under Musket's packed 2-bit memcmp order, alternatives
     /// enumerated cyclically from the original base on that strand); this order decides ties of equal
     /// multiplicity in stage 2.</para>
-    /// <para>Musket's multiple-k mode, automatic cut-off estimation and optional trimming (<c>-maxtrim</c>,
-    /// default 0) are not implemented; reads are never trimmed, so count and lengths are preserved.</para>
+    /// <para>A <c>null</c> cut-off is estimated from the k-mer histogram valley exactly as Musket's default
+    /// <c>-minmulti -1</c> (<see cref="EstimateKmerCutoff(IReadOnlyList{long})"/>). Musket's multiple-k mode and
+    /// optional trimming (<c>-maxtrim</c>, default 0) are not implemented; reads are never trimmed, so count and
+    /// lengths are preserved.</para>
     /// </remarks>
     /// <param name="reads">Reads to correct (case-insensitive, ASCII upper-cased).</param>
     /// <param name="kmerSize">k-mer length k (≥ 1). Reads shorter than k are returned upper-cased, unchanged.</param>
-    /// <param name="minKmerFrequency">Trusted cut-off (≥ 1), Musket <c>-minmulti</c>.</param>
+    /// <param name="minKmerFrequency">Trusted cut-off (≥ 1), Musket <c>-minmulti</c>; <c>null</c> = estimate it from the
+    /// k-mer histogram valley (Musket's default <c>-minmulti -1</c>, <see cref="EstimateKmerCutoff(IReadOnlyList{string}, int, bool)"/>).
+    /// With <see cref="ErrorCorrectionOptions.VerbatimMusket11"/> 0 is accepted (trust every k-mer).</param>
     /// <param name="options">Corrector options; <see cref="ErrorCorrectionOptions.Musket"/> = Musket 1.1 defaults.</param>
     /// <returns>The corrected reads, upper-cased, in input order; count and lengths are preserved.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="reads"/> or <paramref name="options"/> is null.</exception>
@@ -2004,13 +2519,16 @@ public static class SequenceAssembler
     public static IReadOnlyList<string> ErrorCorrectReads(
         IReadOnlyList<string> reads,
         int kmerSize,
-        int minKmerFrequency,
+        int? minKmerFrequency,
         ErrorCorrectionOptions options)
     {
         ArgumentNullException.ThrowIfNull(reads);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentOutOfRangeException.ThrowIfLessThan(kmerSize, 1);
-        ArgumentOutOfRangeException.ThrowIfLessThan(minKmerFrequency, 1);
+        if (minKmerFrequency is { } explicitCutoff)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(explicitCutoff, options.VerbatimMusket11 ? 0 : 1);
+        }
         if (options.MaxIterations < 1)
         {
             throw new ArgumentOutOfRangeException(nameof(options), options.MaxIterations, "MaxIterations must be at least 1.");
@@ -2028,19 +2546,146 @@ public static class SequenceAssembler
             }
         }
 
-        var corrector = new MusketCorrector(
-            BuildKmerSpectrum(reads, kmerSize, options.CountReverseComplement),
-            kmerSize,
-            minKmerFrequency,
-            options);
+        Dictionary<string, int> spectrum = BuildKmerSpectrum(reads, kmerSize, options.CountReverseComplement, options.VerbatimMusket11);
+        int cutoff = minKmerFrequency
+            ?? EstimateKmerCutoff(BuildMultiplicityHistogram(spectrum, options.CountReverseComplement));
+        var corrector = new MusketCorrector(spectrum, kmerSize, cutoff, options);
 
         var corrected = new string[reads.Count];
         for (int i = 0; i < reads.Count; i++)
         {
-            corrected[i] = corrector.Correct(reads[i]);
+            corrected[i] = options.VerbatimMusket11 && reads[i].Length > MusketMaxReadLength
+                ? Infrastructure.SequenceCase.ToUpperAscii(reads[i])
+                : corrector.Correct(reads[i]);
         }
 
         return corrected;
+    }
+
+    /// <summary>
+    /// Estimates the trusted k-mer cut-off of the reads as Musket does by default (<c>-minmulti -1</c>,
+    /// musket-1.1 <c>main.cpp findWatershed</c>): builds the k-mer multiplicity histogram
+    /// (<see cref="BuildKmerMultiplicityHistogram"/>) and returns the valley between the error and the genomic peak.
+    /// </summary>
+    /// <param name="reads">Reads (case-insensitive; every non-ACGT symbol read as A, as Musket).</param>
+    /// <param name="kmerSize">k-mer length k (≥ 1); Musket default 21.</param>
+    /// <param name="canonical">Count each k-mer with its reverse complement (Musket); <c>false</c> = forward strand only.</param>
+    /// <returns>The cut-off (always ≥ 3).</returns>
+    public static int EstimateKmerCutoff(IReadOnlyList<string> reads, int kmerSize = DefaultErrorCorrectKmerSize, bool canonical = true) =>
+        EstimateKmerCutoff(BuildKmerMultiplicityHistogram(reads, kmerSize, canonical));
+
+    /// <summary>
+    /// Musket's k-mer multiplicity histogram (<c>main.cpp</c> stage 4 with <c>thread.cpp excludeunique</c>, one
+    /// worker thread = Musket's default <c>-nthreads 2</c>): element <c>m</c> (2 ≤ m &lt; length) is the number of
+    /// distinct (canonical) k-mers occurring exactly m times (m ≥ 511 pooled into the last bin of a 512-bin table);
+    /// singletons are not tabulated (elements 0 and 1 are 0) and the top multiplicity bin is dropped, as in
+    /// Musket, whose merge loop runs <c>j &lt; maxMulti</c>: the length is min(maximum multiplicity, 512), 1 when no
+    /// k-mer repeats.
+    /// </summary>
+    public static IReadOnlyList<long> BuildKmerMultiplicityHistogram(IReadOnlyList<string> reads, int kmerSize = DefaultErrorCorrectKmerSize, bool canonical = true)
+    {
+        ArgumentNullException.ThrowIfNull(reads);
+        ArgumentOutOfRangeException.ThrowIfLessThan(kmerSize, 1);
+        for (int i = 0; i < reads.Count; i++)
+        {
+            if (reads[i] is null)
+            {
+                throw new ArgumentException($"Read at index {i} is null.", nameof(reads));
+            }
+        }
+
+        return BuildMultiplicityHistogram(BuildKmerSpectrum(reads, kmerSize, canonical, false), canonical);
+    }
+
+    private static long[] BuildMultiplicityHistogram(Dictionary<string, int> spectrum, bool canonical)
+    {
+        var bins = new long[MusketHistogramSize];
+        int maxMultiplicity = 1;
+        foreach (KeyValuePair<string, int> entry in spectrum)
+        {
+            // One entry per canonical k-mer: the spectrum stores both strands under the same count.
+            if (canonical && string.CompareOrdinal(entry.Key, ReverseComplement(entry.Key)) > 0)
+            {
+                continue;
+            }
+
+            if (entry.Value < 2)
+            {
+                continue;
+            }
+
+            maxMultiplicity = Math.Max(maxMultiplicity, entry.Value);
+            bins[Math.Min(entry.Value, MusketHistogramSize - 1)]++;
+        }
+
+        int length = Math.Min(maxMultiplicity, MusketHistogramSize);
+        var histogram = new long[length];
+        for (int m = 2; m < length; m++)
+        {
+            histogram[m] = bins[m];
+        }
+
+        return histogram;
+    }
+
+    /// <summary>
+    /// Musket's automatic cut-off (<c>main.cpp findWatershed</c>) from a k-mer multiplicity histogram
+    /// (<paramref name="kmerHistogram"/>[m] = number of k-mers of multiplicity m, as
+    /// <see cref="BuildKmerMultiplicityHistogram"/>): the scan starts at multiplicity 2 and walks down the error
+    /// slope to the first rise, whose multiplicity (≥ 3) is the first valley candidate; the peak is the
+    /// highest bin from there on (first one wins); the valley is the lowest bin before the peak (first one wins,
+    /// bins under 100 k-mers ignored). Bins beyond the end of the histogram read as 0: Musket's scan then
+    /// runs past its <c>std::vector</c> into the never-written bins, so a histogram without any rise yields its
+    /// length (≥ 3) and one shorter than 3 yields 3 (formally undefined behaviour in the C++ code).
+    /// </summary>
+    /// <returns>The cut-off, ≥ 3.</returns>
+    public static int EstimateKmerCutoff(IReadOnlyList<long> kmerHistogram)
+    {
+        ArgumentNullException.ThrowIfNull(kmerHistogram);
+        int size = kmerHistogram.Count;
+        long Bin(int i) => i < size ? kmerHistogram[i] : 0;
+
+        // Reach the plateau: first i >= 3 with bin[i] > bin[i - 1] (valleyIndex tracks i - 1), then ++.
+        int valley = 2;
+        for (int i = valley + 1; i < size; i++)
+        {
+            if (Bin(i) > Bin(valley))
+            {
+                break;
+            }
+
+            valley++;
+        }
+
+        valley++;
+
+        int peak = valley;
+        long peakHeight = Bin(peak);
+        for (int i = peak + 1; i < size; i++)
+        {
+            if (Bin(i) > peakHeight)
+            {
+                peakHeight = Bin(i);
+                peak = i;
+            }
+        }
+
+        long minimum = Bin(valley);
+        for (int i = valley + 1; i < peak; i++)
+        {
+            if (Bin(i) < MusketValleyLowerBound)
+            {
+                continue;
+            }
+
+            if (Bin(i) < minimum)
+            {
+                minimum = Bin(i);
+                valley = i;
+            }
+        }
+
+        return valley;
     }
 
     /// <summary>
@@ -2049,11 +2694,16 @@ public static class SequenceAssembler
     /// <paramref name="bothStrands"/> each k-mer and its reverse complement share the summed count
     /// (Musket counts the canonical representative; a palindromic k-mer is counted once per occurrence).
     /// </summary>
-    private static Dictionary<string, int> BuildKmerSpectrum(IReadOnlyList<string> reads, int kmerSize, bool bothStrands)
+    private static Dictionary<string, int> BuildKmerSpectrum(IReadOnlyList<string> reads, int kmerSize, bool bothStrands, bool musketReadLimit)
     {
         var forward = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (string read in reads)
         {
+            if (musketReadLimit && read.Length > MusketMaxReadLength)
+            {
+                continue;
+            }
+
             foreach (KeyValuePair<string, int> entry in FoldToAcgt(read).AsSpan().CountKmersSpan(kmerSize))
             {
                 forward[entry.Key] = forward.GetValueOrDefault(entry.Key) + entry.Value;
@@ -2084,11 +2734,13 @@ public static class SequenceAssembler
         private readonly int _k;
         private readonly int _watershed;
         private readonly bool _bothStrands;
+        private readonly bool _verbatim;
         private readonly int _maxIterations;
         private readonly int _maxErrorsPerKmer;
         private readonly char[] _twin;
         private readonly char[] _alternative;
         private readonly char[] _lookAhead;
+        private readonly char[] _verbatimLeft;
         private readonly (int Base, int Multiplicity)[] _bases = new (int, int)[4];
         private readonly (int Base, int Multiplicity)[] _leftBases = new (int, int)[4];
 
@@ -2098,11 +2750,13 @@ public static class SequenceAssembler
             _k = k;
             _watershed = watershed;
             _bothStrands = options.CountReverseComplement;
+            _verbatim = options.VerbatimMusket11;
             _maxIterations = options.MaxIterations;
             _maxErrorsPerKmer = options.MaxErrorsPerKmer;
             _twin = new char[k];
             _alternative = new char[k];
             _lookAhead = new char[k];
+            _verbatimLeft = new char[k];
         }
 
         /// <summary>Musket <c>ParaCorrect</c> on one read.</summary>
@@ -2181,8 +2835,9 @@ public static class SequenceAssembler
             return new string(seq);
         }
 
+        // Musket removes k-mers seen once ("Remove unique k-mers"): multiplicity 1 reads as 0 (VerbatimMusket11).
         private int Multiplicity(ReadOnlySpan<char> kmer) =>
-            _spectrum.TryGetValue(kmer, out int count) ? count : 0;
+            _spectrum.TryGetValue(kmer, out int count) && !(_verbatim && count < 2) ? count : 0;
 
         private bool IsTrusted(ReadOnlySpan<char> kmer) => Multiplicity(kmer) >= _watershed;
 
@@ -2292,8 +2947,19 @@ public static class SequenceAssembler
 
                 int rightStart = Math.Min(pos, length - _k);
                 int rightCount = SelectAllMutations(seq.AsSpan(rightStart, _k), pos - rightStart, _bases);
-                int leftStart = Math.Max(0, pos - _k + 1);
-                int leftCount = SelectAllMutations(seq.AsSpan(leftStart, _k), pos - leftStart, _leftBases);
+                int leftCount;
+                if (_verbatim)
+                {
+                    // musket-1.1 lkm: the k-mer at 0 advanced by seq[ipos] for ipos >= k and, in the tail loop
+                    // (ipos > L - k), for every ipos (a spliced string when L < 2k - 1); probed at index
+                    // ipos below k, else k - 1.
+                    leftCount = SelectAllMutations(MusketLeftKmer(seq, pos), pos < _k && pos <= length - _k ? pos : _k - 1, _leftBases);
+                }
+                else
+                {
+                    int leftStart = Math.Max(0, pos - _k + 1);
+                    leftCount = SelectAllMutations(seq.AsSpan(leftStart, _k), pos - leftStart, _leftBases);
+                }
 
                 int matches = 0, unique = -1;
                 for (int i = 0; i < rightCount; i++)
@@ -2316,6 +2982,23 @@ public static class SequenceAssembler
             }
 
             return false;
+        }
+
+        /// <summary>The <c>lkm</c> variable of <c>paraCorrectCoreTwoSides</c> at position <paramref name="pos"/> (musket-1.1 verbatim).</summary>
+        private ReadOnlySpan<char> MusketLeftKmer(char[] seq, int pos)
+        {
+            seq.AsSpan(0, _k).CopyTo(_verbatimLeft);
+            for (int i = 0; i <= pos; i++)
+            {
+                // main loop: advance for i >= k; tail loop (i > L - k): advance for every i.
+                if (i >= _k || i > seq.Length - _k)
+                {
+                    Array.Copy(_verbatimLeft, 1, _verbatimLeft, 0, _k - 1);
+                    _verbatimLeft[_k - 1] = seq[i];
+                }
+            }
+
+            return _verbatimLeft;
         }
 
         /// <summary>
@@ -2451,7 +3134,8 @@ public static class SequenceAssembler
                             continue;
                         }
 
-                        int at = pos;
+                        // musket-1.1 calls predecessor(seq, ipos - 1, ..): the base at ipos - 1 is skipped.
+                        int at = _verbatim ? pos - 1 : pos;
                         int chosen = ChooseOneSided(kmer, 0, b => Predecessor(seq, kmer, at, b, stride));
                         if (chosen < 0)
                         {

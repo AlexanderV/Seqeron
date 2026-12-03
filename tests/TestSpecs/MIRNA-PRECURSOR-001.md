@@ -149,7 +149,7 @@
 | MF6 | AssessHairpinByMfe_Multibranch_RejectedDespiteStrongEnergy | 5S-rRNA-like (120 nt): ΔG°=−47.04 but multibranch | Rejected on structure, not energy | Meyers/Bartel (2008) single-arm criterion |
 | MF7 | FindPreMiRnaHairpinsByMfe_DesignedHairpin | Window scan over `ValidHairpin57`: yields candidate with ΔG°=−48.48, 27 bp, MFEI ≥ 0.85 | ≥1 accepted candidate | RNA-STRUCT-001 |
 | MF8 | AssessHairpinByMfe_MfeiBelowThreshold_Rejected | hsa-let-7a-1 with `minMfei=1.5` (MFEI 1.009 < 1.5) | Rejected; accepted at 0.85 | Zhang (2006) cutoff |
-| MF9 | CalculateMfeIndex_MatchesZhang2006 | MFEI(−48.48, 57, 25/57·100) = 1.939200; zero length / zero GC% ⇒ 0 | Exact + guards | Zhang (2006) |
+| MF9 | CalculateMfeIndex_MatchesZhang2006 | MFEI(−48.48, 57, 25/57·100) = 1.939200; public input contract (R3-A9, F48): length ≤ 0, GC% ≤ 0 / > 100 / NaN, non-finite ΔG° ⇒ `ArgumentOutOfRangeException`; folder-derived features keep the guarded MFEI 0 for GC% = 0 (private `MfeIndexOrZero`) | Exact + validation | Zhang (2006) |
 | MF10 | MfeFoldMethods_NullOrEmpty | null/empty/too-short inputs to both MFE methods | null / empty | Defensive coding |
 | DD1–DD14 | PredictDroshaDicerCleavage_* | see `tests/TestSpecs/MIRNA-CLEAVAGE-001.md` (rewritten in B13 F27–F30: real pri-miRNAs + RNAfold oracle, hand-derived synthetic stems) | — | Han 2006 / Park 2011 / Auyeung 2013 |
 | CL1 | ExtractPreMiRnaFeatures_HsaMir21_PinsExactStructureFeatures | hsa-mir-21: MFE=−35.13, AMFE=48.79166666666667, MFEI=1.0037142857142858, GC=0.48611111111111116, %paired=0.8888888888888888, bp=32, len=72 | Exact values | miRBase MI0000077; Zhang 2006; RNA-STRUCT-001 |
@@ -221,7 +221,7 @@
 | MF6 | ✅ Covered | Multibranch (ΔG°=−47.04) rejected on structure |
 | MF7 | ✅ Covered | Window scan yields accepted candidate |
 | MF8 | ✅ Covered | minMfei gate: rejected at 1.5, accepted at 0.85 |
-| MF9 | ✅ Covered | CalculateMfeIndex exact 1.939200 + zero-guards |
+| MF9 | ✅ Covered | CalculateMfeIndex exact 1.939200 + input validation (F48); folder path GC%=0 ⇒ 0 |
 | MF10 | ✅ Covered | null/empty/too-short handled |
 | S1 | ✅ Covered | Multiple hairpins in long sequence |
 | S2 | ✅ Covered | maxHairpinLength upper bound enforced |
@@ -274,7 +274,7 @@
 | 1 | **Screen mode (`useConsecutiveScreen: true`; the default before F40)** uses consecutive stem pairing from ends (extended up to the 3-nt minimum loop; energy/structure from the canonical RnaSecondaryStructure stem-loop since B13 F8/F9); no tolerance for internal mismatches or bulges. Real pre-miRNAs (e.g., hsa-mir-21) have asymmetric internal loops that offset pairing alignment. | Real miRBase pre-miRNAs are not detected by the **default** model. | M18, M19 |
 | 2 | **Resolved (opt-in):** `AssessHairpinByMfe` / `FindPreMiRnaHairpinsByMfe` fold the candidate with the validated Zuker–Stiegler MFE engine (RNA-STRUCT-001) and read the hairpin from the real MFE structure, detecting natural miRBase precursors. | hsa-mir-21 / hsa-let-7a-1 now detected via the MFE path. | MF2, MF3, MF4 |
 | 3 | **Resolved (opt-in):** `PredictDroshaDicerCleavage` predicts the Drosha cut (~11 bp from the basal junction, Han 2006), the Dicer cut / mature length (~22 nt, 5' counting rule, Park 2011), the mature (5p) and star (3p) coordinates, the 2-nt 3' overhang, and an optional CNNC confidence flag (Auyeung 2013). Cross-checked against miRBase hsa-miR-21-5p. | Cleavage coordinates now predictable from the published rules. | DD1–DD10 |
-| 4 | **Resolved (opt-in):** `ClassifyPreMiRna` is a bundled **trained** logistic-regression natural-vs-background classifier over published structure/sequence features (MFE, AMFE, MFEI, GC, %paired), trained from public-domain miRBase positives vs Altschul-Erickson di-shuffled negatives (Bonnet 2004); held-out accuracy = AUC = 1.0 on the fixed-seed 70/30 split. NO GPL miRDeep2 code was used. | Structure/sequence-feature precursor scoring now ships out of the box. | CL1–CL12 |
+| 4 | **Resolved (opt-in):** `ClassifyPreMiRna` is a bundled **trained** logistic-regression natural-vs-background classifier over published structure/sequence features (MFE, AMFE, MFEI, GC, %paired), trained from public-domain miRBase positives vs Altschul-Erickson di-shuffled negatives (Bonnet 2004); held-out accuracy 0.90 (18/20) and AUC 0.984375 (63/64 pairs) on the fixed-seed 70/30 split (re-trained in B13 F24 on the post-B12 features; locked by CL9, scikit-learn 1.9.1 cross-check). NO GPL miRDeep2 code was used. | Structure/sequence-feature precursor scoring now ships out of the box. | CL1–CL12 |
 | 5 | **Residual:** the **read-stacking** (small-RNA-seq pileup) signal of miRDeep2 — needs the caller's sequencing reads (an alignment of reads to the locus) and is out of scope (no sequence-only algorithm can supply it). | Read-supported probabilistic scoring needs the caller's reads. | — |
 
 ---
@@ -282,6 +282,6 @@
 ## 7. Open Questions / Decisions
 
 None. Behaviour is testable via the public APIs `FindPreMiRnaHairpins` (default MFE fold; `useConsecutiveScreen: true` = screen),
-`FindPreMiRnaHairpinsByMfe` / `AssessHairpinByMfe` / `CalculateMfeIndex` (opt-in MFE-fold path), and
+`FindPreMiRnaHairpinsByMfe` / `AssessHairpinByMfe` / `CalculateMfeIndex` (opt-in MFE-fold path; `CalculateMfeIndex` validates length > 0, finite ΔG°, GC% in (0,100]), exposed as MCP tools `find_pre_mirna_hairpins_by_mfe`, `assess_hairpin_by_mfe`, `calculate_mfe_index`, and
 `ExtractPreMiRnaFeatures` / `ClassifyPreMiRna` / `ScorePreMiRnaFeatures` / `DinucleotideShuffle`
 (opt-in trained classifier path).

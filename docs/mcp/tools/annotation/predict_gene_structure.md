@@ -42,7 +42,7 @@ score. Exon and intron lengths together cover the entire input.
 | `startPosition` | integer | No | splice_dp: 0-based first coding nucleotide (default first AUG) |
 | `maxIntronLength` | integer | No | splice_dp: maximum intron length (default 100000) |
 | `minDonorScore` / `minAcceptorScore` | number | No | splice_dp: minimum MaxEntScan score5 / score3 in bits (default 0) |
-| `intronPenalty` | number | No | splice_dp: bits subtracted per intron (default 12; unpublished, tunable) |
+| `intronPenalty` | number | No | splice_dp: bits subtracted per intron (default 12, tuned; the MaxEntScan training prior is 8.83 = log2(179438/8415) + log2(180957/8465), Yeo & Burge 2004 Table 1, measured worse) |
 
 ## Output Schema
 

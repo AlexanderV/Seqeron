@@ -1,0 +1,4 @@
+2026-12-02T23:17:21Z	s29-session1-before	libsais_dna_10m_build_s	0.3472	0.3402	0.4120	1.059	ok
+2026-12-02T23:18:53Z	s29-session1-after	libsais_dna_10m_build_s	0.3713	0.3302	0.4098	1.132	drift
+2026-12-02T23:19:55Z	s29-session2-before	libsais_dna_10m_build_s	0.3561	0.3487	0.4065	1.086	ok
+2026-12-02T23:28:20Z	s29-session2-after	libsais_dna_10m_build_s	0.3423	0.3105	0.3959	1.044	ok

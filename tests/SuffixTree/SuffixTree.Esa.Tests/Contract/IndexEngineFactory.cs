@@ -34,6 +34,8 @@ public static class IndexEngineFactories
         // the facade of work package 1b.6 (ISuffixTree + ISuffixTreeNavigation + ISuffixArrayAccess) as a contract engine, default and one other layout
         new IndexEngineFactory("esa-facade", text => EsaSuffixTree.Build(text, null)),
         new IndexEngineFactory("esa-facade-packed", text => EsaSuffixTree.Build(text, ChildLayoutKind.Packed)),
+        // work package S2.9: the facade over the in-memory index of a packed text (2 or 3 bits per symbol, no string, no PreparedText); the text holds at most eight letters
+        new IndexEngineFactory("esa-packed-text", Packed.PackedTrees.Of, Packed.PackedEngines.Fits),
         // the container reader of work package 1b.7f: the tree reads a SESA file in place (Checked mode, Header validation); the file holds code units below 256 only
         new IndexEngineFactory("esa-file", text => SesaTestFile.FileTree(text), SesaTestFile.IsByteText),
         new IndexEngineFactory("esa-file-trusted", text => SesaTestFile.FileTree(text, psi: false, access: EsaAccessMode.Trusted, level: EsaValidationLevel.Structure), SesaTestFile.IsByteText),

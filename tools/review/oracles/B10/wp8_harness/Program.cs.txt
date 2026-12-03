@@ -1,0 +1,19 @@
+using System.Text.Json;
+using Seqeron.Genomics.Alignment;
+var cases = JsonDocument.Parse(File.ReadAllText(args[0])).RootElement;
+var outl = new List<object>();
+foreach (var c in cases.EnumerateArray())
+{
+    var reads = c.GetProperty("reads").EnumerateArray().Select(x => x.GetString()!).ToList();
+    int k = c.GetProperty("k").GetInt32();
+    bool canonical = c.GetProperty("canonical").GetBoolean();
+    bool exact = c.GetProperty("exact").GetBoolean();
+    var hist = SequenceAssembler.BuildKmerMultiplicityHistogram(reads, k, canonical);
+    int cutoff = SequenceAssembler.EstimateKmerCutoff(reads, k, canonical);
+    int? w = c.GetProperty("w").ValueKind == JsonValueKind.Null ? null : c.GetProperty("w").GetInt32();
+    var opt = (exact ? SequenceAssembler.ErrorCorrectionOptions.MusketExact : SequenceAssembler.ErrorCorrectionOptions.Musket)
+        with { CountReverseComplement = canonical, MaxIterations = c.GetProperty("iters").GetInt32(), MaxErrorsPerKmer = c.GetProperty("maxerr").GetInt32() };
+    var corrected = SequenceAssembler.ErrorCorrectReads(reads, k, w, opt);
+    outl.Add(new { hist, cutoff, corrected });
+}
+File.WriteAllText(args[1], JsonSerializer.Serialize(outl));

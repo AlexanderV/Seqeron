@@ -56,4 +56,22 @@ public class FindRepetitiveRegionsTests
 
         Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeTools.FindRepetitiveRegions(seqs, 5, 3, 5, true, extendCopies: 4));
     }
+
+    [Test]
+    public void FindRepetitiveRegions_PercentileAndClampOptions_AreForwarded()
+    {
+        // (CAG)x200, k 6: six distinct units (counts 199, 199, 198 x4); percentiles 10..40 resolve to 198.
+        var seqs = new List<NamedSequence> { new("s", Rep("CAG", 200)) };
+
+        var byPercentile = ChromosomeTools.FindRepetitiveRegions(seqs, 6, 1000, 60, thresholdPercentile: 30, extendPercentile: 20).Items;
+        Assert.That(byPercentile.Select(r => (r.Start, r.End)), Is.EqualTo(new[] { (0, 599) }));
+
+        // T_high 5 clamps every unit (count ~199) to useMaxCount: 5 >= T_threshold 3 -> Copies 5; 2 < 3 -> nothing.
+        var clamped = ChromosomeTools.FindRepetitiveRegions(seqs, 6, 3, 60, highCount: 5).Items;
+        Assert.That(clamped.Select(r => (r.Start, r.End, r.Copies)), Is.EqualTo(new[] { (0, 599, 5) }));
+        Assert.That(ChromosomeTools.FindRepetitiveRegions(seqs, 6, 3, 60, highCount: 5, useMaxCount: 2).Items, Is.Empty);
+
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.FindRepetitiveRegions(seqs, 6, 3, 60, lowCount: 2, lowPercentile: 90));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeTools.FindRepetitiveRegions(seqs, 6, 3, 60, thresholdPercentile: 101));
+    }
 }

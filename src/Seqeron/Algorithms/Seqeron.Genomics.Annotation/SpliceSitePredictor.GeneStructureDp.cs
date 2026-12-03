@@ -1,4 +1,5 @@
 using Seqeron.Genomics.Core;
+using Seqeron.Genomics.Infrastructure;
 
 namespace Seqeron.Genomics.Annotation;
 
@@ -25,10 +26,23 @@ public static partial class SpliceSitePredictor
 
     // Per-intron cost (bits) of the objective. Without it the sum of positive log-odds adds every
     // frame-preserving GT..AG pair (CFTR exons 2-5: 121 predicted introns for 3 annotated). No published
-    // value exists (GENSCAN / GeneSplicer use trained length and transition priors); 12 bits was chosen on
+    // value exists for the whole model (GENSCAN / GeneSplicer use trained length and transition priors); the
+    // MaxEntScan real:decoy training prior (8.83 bits, MaxEntPriorIntronPenalty) is measurably worse here; 12 bits was chosen on
     // 12 annotated human genes that are not among the evaluation genes (ACTB, GAPDH, HRAS, INS, GH1, TPI1,
     // LDHA, SOD1, APOE, TTR, CYCS, GCK, ALB; 32-38 of 65 introns recovered at 12 bits versus 15-30 at 0-10, see Evidence).
     private const double DefaultDpIntronPenalty = 12.0;
+
+    /// <summary>
+    /// Sourced alternative to the default intron penalty: the prior-odds cost (bits) of an intron implied by the
+    /// MaxEntScan training sets, log2(decoy 5'ss / real 5'ss) + log2(decoy 3'ss / real 3'ss) =
+    /// log2(179,438 / 8,415) + log2(180,957 / 8,465) = 8.83 bits (Yeo &amp; Burge 2004 J Comput Biol 11:377,
+    /// Table 1, training sets; a MaxEntScan score is log2 p+(x)/p-(x), so the posterior log-odds of a true
+    /// site is the score minus log2(decoys per real site)). Passing this as <c>intronPenalty</c> is the
+    /// first-principles choice; on the Ensembl evaluation genes it recovers fewer introns at lower precision
+    /// than the tuned default 12 (see Evidence), hence it is not the default.
+    /// </summary>
+    public static readonly double MaxEntPriorIntronPenalty =
+        Math.Log2(179438.0 / 8415.0) + Math.Log2(180957.0 / 8465.0);
 
     /// <summary>
     /// Predicts the exon/intron structure of a gene as the globally optimal chain of introns under a
@@ -50,7 +64,8 @@ public static partial class SpliceSitePredictor
     /// 2004) 5' score (<see cref="ScoreDonorMaxEnt"/>, window -3..+6 around a GT or GC) plus 3' score
     /// (<see cref="ScoreAcceptorMaxEnt"/>, window -20..+3 around an AG) - <paramref name="intronPenalty"/>);
     /// both scores are log2 likelihood ratios (bits), the sum is the log-odds of the donor and acceptor
-    /// being true sites, the penalty the prior cost of an intron (unpublished, tunable). Optionally
+    /// being true sites, the penalty the prior cost of an intron (tuned default 12; the MaxEntScan training prior
+    /// <see cref="MaxEntPriorIntronPenalty"/> is the sourced alternative). Optionally
     /// a user-supplied exon coding score is added (e.g. a CPAT hexamer log-likelihood, see
     /// <see cref="CpatModel"/>). The default coding term is the open-reading-frame constraint only.
     /// The optimum is exact (Bellman recursion over (acceptor, partial codon) states with sliding-window
@@ -85,7 +100,8 @@ public static partial class SpliceSitePredictor
     /// <param name="exonCodingScore">Optional score of a coding exon: (exon sequence in DNA alphabet,
     /// offset of its first complete codon, 0..2) -> score added to the objective.</param>
     /// <param name="intronPenalty">Bits subtracted per intron (the prior cost of an intron, see remarks);
-    /// default 12. 0 maximises the plain sum of log-odds and over-predicts introns.</param>
+    /// default 12 (tuned; the sourced MaxEntScan prior is <see cref="MaxEntPriorIntronPenalty"/> = 8.83). 0 maximises
+    /// the plain sum of log-odds and over-predicts introns.</param>
     public static GeneStructureDpResult? PredictGeneStructureDp(
         string sequence,
         int? startPosition = null,
@@ -108,7 +124,7 @@ public static partial class SpliceSitePredictor
         if (startPosition is int sp && (sp < 0 || sp + 3 > sequence.Length))
             throw new ArgumentOutOfRangeException(nameof(startPosition), sp, "Start codon must lie inside the sequence.");
 
-        string upper = sequence.ToUpperInvariant().Replace('T', 'U');
+        string upper = SequenceCase.ToUpperRna(sequence);
         int start = startPosition ?? upper.IndexOf("AUG", StringComparison.Ordinal);
         if (start < 0)
             return null;

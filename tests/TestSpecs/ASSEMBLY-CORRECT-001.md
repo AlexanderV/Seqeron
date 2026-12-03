@@ -194,7 +194,7 @@
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | Default `kmerSize` = 21 (Musket `option.cpp`) / `minKmerFrequency` = 3 (smallest value of Musket's valley estimator, `main.cpp`); automatic valley estimation is not part of the default (A9-3) | Defaults now sourced; library and MCP equal |
+| 1 | Default `kmerSize` = 21 (Musket `option.cpp`) / `minKmerFrequency` = automatic (`null`, Musket `-minmulti -1` → `main.cpp findWatershed`; R1-WP8 A9-3 flipped it from the constant 3) | Defaults sourced; library and MCP equal |
 
 ---
 
@@ -206,3 +206,18 @@
 ## R1-WP4 addendum (2026-11-25): non-ACGT rule (A2-5)
 
 Musket 2-bit encoding (`kmer.cpp` `Kmer::encode`): non-ACGT symbols are A in the spectrum and in every k-mer lookup; a base no correction assigns keeps its upper-cased input symbol. Oracle: `wp4_oracle.musket_fold_correct` (Musket stage 1-3 transcription + encoding) equals the C# output on 375 random cases x 7 seeds (N/IUPAC/U/lower case, k 5-9, cut-off 2-3, Musket options). Tests: `ErrorCorrectReads_NAtABaseThatIsA_IsSeenAsA_AndKeepsItsSymbol`, `ErrorCorrectReads_NAtABaseThatIsNotA_IsCorrectedToTheTrustedBase`, `ErrorCorrectReads_IupacCodeUracilAndLowerCase_AreFoldedUpperCasedAndCorrected`.
+
+## R1-WP8 addendum: automatic cut-off (A9-3) and `MusketExact` (A9-5)
+
+Class `SequenceAssembler_ErrorCorrectReads_AutoCutoff_Tests` (Genomics.Tests) + MCP `ErrorCorrectReadsTests`. Oracle: `tools/review/oracles/B10/musket_cutoff_oracle.py` (+ `musket_oracle.py` `exact=True`); every expected value is the oracle's output.
+
+| ID | Test | What it locks |
+|----|------|---------------|
+| A1 | `EstimateKmerCutoff_Histogram_MatchesMusketFindWatershed` (10 rows) | valley = first rise after the error slope (scan from 2, +1), lowest bin ≥ 100 before the peak, bins < 100 ignored, no-rise/short histograms read 0 past the end (≥ 3) |
+| A2 | `BuildKmerMultiplicityHistogram_CanonicalMergesStrands_ForwardDoesNot`, `_TopBinDropped_NonAcgtFoldedToA_PalindromeCountedOnce`, `_NoRepeatedKmer_HasLengthOne` | Musket histogram: singletons not tabulated, top bin dropped (`j < maxMulti`), canonical grouping, non-ACGT as A |
+| A3 | `EstimateKmerCutoff_FromReads_IsTheEstimateOfTheirHistogram` | reads → histogram → estimate |
+| A4 | `ErrorCorrectReads_NullCutoff_UsesTheHistogramValley_NotTheConstantThree`, `_NullCutoff_FollowsTheStrandOptionOfTheSpectrum`; changed `ErrorCorrectReads_DefaultParameters_AreMusketK21AndAutomaticCutoff` | null/omitted cut-off = estimate (default flip) |
+| A5 | `MusketExact_PresetIsMusketPlusVerbatim`, `_StageTwoPredecessorSkipsABase`, `_StageOneLeftKmerIsSplicedForShortReads`, `_SingletonKmersAreDropped_CutoffOneActsAsTwo_CutoffZeroTrustsEverything`, `_CutoffValidation_ZeroOnlyWhenVerbatim`, `_ReadsOverTwoFiftyFiveBases_AreNeitherCountedNorCorrected`, `_LowerCaseInput_IsUpperCased_AsMuskets_Reader` | the verbatim musket-1.1 behaviours; upper-casing is Musket's own (`kseq.cpp`) |
+| A6 | MCP `ErrorCorrectReads_OmittedCutoff_IsEstimatedFromTheHistogram_AndMusketExactIsExposed` | wrapper delegation of the optional cut-off and `musketExact` |
+
+Fuzz/Properties/Metamorphic assembly tests were re-run (call sites pass explicit cut-offs; the default-cut-off ones assert well-formedness only).

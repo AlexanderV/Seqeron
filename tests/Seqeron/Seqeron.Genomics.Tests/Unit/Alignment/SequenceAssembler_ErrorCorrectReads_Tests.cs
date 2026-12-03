@@ -504,14 +504,13 @@ public class SequenceAssembler_ErrorCorrectReads_Tests
         });
     }
 
-    // A9-2 — default parameters are the sourced Musket ones: k = 21 (musket-1.1 option.cpp when -k is absent) and
-    //        cut-off 3 (smallest value of the main.cpp valley estimator: valleyIndex starts at 2, then ++); library
-    //        and MCP wrapper use the same values. Reads of 25 bases with 3 identical copies (every 21-mer has
-    //        multiplicity 3 >= 3) plus one copy with a substitution at index 12 (corrected back); with k = 15 /
-    //        cut-off 2 (old library defaults) the result is the same here, so the defaults are pinned by equality
-    //        with the explicit call and by a case where cut-off 2 vs 3 differ.
+    // A9-2 / A9-3 — default parameters are the sourced Musket ones: k = 21 (musket-1.1 option.cpp when -k is absent) and
+    //        the automatic cut-off (option.cpp: -minmulti default -1 -> main.cpp findWatershed on the k-mer histogram;
+    //        R1-WP8 flipped the former constant 3 to the estimate). Reads of 25 bases with 3 identical copies (every
+    //        21-mer has multiplicity 3, histogram of length 3 -> estimate 3) plus one copy with a substitution at
+    //        index 12 (corrected back); two copies: histogram length 2 -> estimate 3 -> multiplicity-2 k-mers untrusted.
     [Test]
-    public void ErrorCorrectReads_DefaultParameters_AreMusketK21AndCutoff3()
+    public void ErrorCorrectReads_DefaultParameters_AreMusketK21AndAutomaticCutoff()
     {
         const string genome = "ACGTTGCAAGGCTTACCGATGCATG"; // 25 bases
         string error = genome.Remove(12, 1).Insert(12, genome[12] == 'A' ? "C" : "A");
@@ -523,11 +522,13 @@ public class SequenceAssembler_ErrorCorrectReads_Tests
             Assert.That(SequenceAssembler.ErrorCorrectReads(threeCopies),
                 Is.EqualTo(SequenceAssembler.ErrorCorrectReads(threeCopies, 21, 3,
                     SequenceAssembler.ErrorCorrectionOptions.TwoSided)));
+            Assert.That(SequenceAssembler.EstimateKmerCutoff(threeCopies), Is.EqualTo(3));
+            Assert.That(SequenceAssembler.EstimateKmerCutoff(twoCopies), Is.EqualTo(3));
             Assert.That(SequenceAssembler.ErrorCorrectReads(threeCopies)[3], Is.EqualTo(genome),
                 "21-mers seen 3x are trusted; the unique alternative at index 12 restores the genome");
             // Two copies: 21-mers have multiplicity 2 < default cut-off 3 -> nothing trusted -> read unchanged.
             Assert.That(SequenceAssembler.ErrorCorrectReads(twoCopies),
-                Is.EqualTo(twoCopies), "cut-off 3: multiplicity-2 k-mers are untrusted");
+                Is.EqualTo(twoCopies), "estimated cut-off 3: multiplicity-2 k-mers are untrusted");
         });
     }
 

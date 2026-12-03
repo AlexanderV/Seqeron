@@ -247,6 +247,26 @@ Sources actually opened: Ensembl REST (rest.ensembl.org, GRCh38; lookup/id + seq
 - With a user exon coding score (sum of in-frame CPAT hexamer log-ratios in bits, `GenomeAnnotator.CalculateCodingPotential` x hexamers, table from `BuildHexamerTable` on the 12 training genes' CDS vs introns, embedded as `hexamer_train12.tsv`): HBB 2/2 (2 predicted), TP53 8/9 (10), CFTR 0/3 (17; donors 1/3, acceptors 0/3): 10/14 recall 71%, precision 10/29 = 34% (weight 0.5: 11/14). CFTR (22-kb introns) stays unresolved. Time: TP53 19 kb 0.09 s (candidate generation included), CFTR window 30 kb ~0.01 s; memory O(acceptors x 31) doubles.
 - **Intron penalty / defaults (no published values):** the 12-gene training set (65 coding introns) with min exon 3 / site floor 0: penalty 0: 15/65 recovered of 772 predicted; 4: 16/676; 8: 19/435; 10: 26/305; 12: 32/208; 14: 34/119; 16: 25/68. Site floors 4 and min exon 20 gave 38/152 at 12 but lose true weak sites, so the defaults stay 0 / 3 (documented tunable; the penalty is the only tuned value and it was chosen without the evaluation genes). HBB and TP53 are recovered at penalties 8-16; CFTR needs the coding score.
 
+### R2-6a (B11 F52, 2026-12): sourced intron penalty and minimum exon length of `PredictGeneStructureDp`
+
+Sources actually opened: Yeo & Burge 2004, J Comput Biol 11:377-394 (doi 10.1089/1066527041410418), full text PDF from the Yeo lab page (`yeolab.github.io/papers/2004/yeoJCB.pdf`, 27 pp.): Table 1 "Number of sequences in 5'ss and 3'ss training and test sets": 5'ss real 8,415 / decoys 179,438 (train), 4,208 / 89,717 (test), 12,623 / 269,155 (total); 3'ss real 8,465 / decoys 180,957 (train), 4,233 / 90,494 (test), 12,698 / 271,451 (total). The numbers given in the work-package brief (8.4k / 179k, 8.5k / 181k) were verified exact. Decoys = non-splice-site N3GTN4 (5') / N18AGN3 (3') sequences in exons and introns of the 1,821 training transcripts (12,715 introns). Volfovsky, Haas & Salzberg 2003, Genome Res 13:1216 (abstract via Europe PMC REST, full text via PMC403649): micro-exons "range in length up to 25 bp", the method reports micro-exons of 3-25 bp, "shorter exons (1-2 bp) may be found, but these require manual curation". Sterner et al. 1996 was NOT opened and is not cited.
+
+- **Sourced intron penalty.** A MaxEntScan score is log2 p+(x)/p-(x) against the decoy model, so the log-odds that a candidate GT / AG is a true site is score - log2(decoys per real site): 5' log2(179,438 / 8,415) = 4.4144 bits, 3' log2(180,957 / 8,465) = 4.4180 bits, per intron (donor + acceptor) 8.8324 bits. Exposed as `SpliceSitePredictor.MaxEntPriorIntronPenalty` (public static readonly).
+- **Measured (exact intron coordinates, `PredictGeneStructureDp`, min exon 3, min intron 60, defaults otherwise):**
+
+| penalty | 12-gene tuning set (65 introns) hit / predicted | Ensembl evaluation (14 introns) hit / predicted | precision (eval) |
+|---|---|---|---|
+| 0 | 15 / 772 | 4 / 163 | 2.5 % |
+| 8 | 19 / 435 | 7 / 93 | 7.5 % |
+| **8.83 (sourced)** | **21 / 387 (5.4 %)** | **7 / 75 (HBB 1/2, TP53 6/9, CFTR 0/3)** | **9.3 %** |
+| 10 | 26 / 305 | 7 / 63 | 11.1 % |
+| **12 (tuned default)** | **32 / 208 (15.4 %)** | **8 / 35 (HBB 2/2, TP53 6/9, CFTR 0/3)** | **22.9 %** |
+| 14 | 34 / 119 | 6 / 19 | 31.6 % |
+| 16 | 25 / 68 | 8 / 14 | 57.1 % |
+
+  With the hexamer exon score (`hexamer_train12.tsv`; its training genes are the tuning genes, so the tuning-set column is optimistic): 8.83: tuning 39 / 299, evaluation 10 / 50 (20.0 %); 12: tuning 45 / 180, evaluation 10 / 29 (34.5 %). The sourced value is **worse** than the tuned one on both sets (recall and precision), so per the campaign rule the default stays 12 bits, the sourced value is documented and exposed as the alternative (`intronPenalty: SpliceSitePredictor.MaxEntPriorIntronPenalty`) with these numbers. Reason (hypothesis, not tested): the decoy prior counts only N3GTN4 / N18AGN3 sites in genic sequence, ignoring the intron-length, exon-length and frame structure that a gene finder's trained transition model would add; 12 bits compensates for the missing length prior.
+- **Minimum exon length 3:** already the default, now sourced: the micro-exon survey reports 3-25 bp exons as the detectable class and 1-2 bp exons as needing manual curation; the effective floor of 2 in the model is the structural limit that a codon spans at most two exons. Varying min exon with the hexamer score (2 / 3 / 5 / 10, penalty 12): evaluation 10/14 with 29 / 29 / 29 / 23 predicted, tuning set 46 / 45 / 45 / 47 recovered, i.e. 3 is not worse than the alternatives on recall; larger values only trim predictions. Unchanged.
+
 ---
 
 ## Change History
@@ -254,4 +274,5 @@ Sources actually opened: Ensembl REST (rest.ensembl.org, GRCh38; lookup/id + seq
 - **2026-02-12**: Initial documentation.
 - **2026-11**: B11 review (F32-F38): typed U12 requires both U12 sites, canonical branch point, fixed-term score, exon tiling, SUPPA/rMATS events, ORF-based IsWithinCodingRegion.
 - **2026-11 (audit A10, B11 F43)**: `FindRetainedIntronCandidates` rewritten (see B11.md F43). Opened: Braunschweig et al. 2014 Genome Res 24:1774, PMC4216919 full text (retained introns "on average shorter, more C/G rich, and associated with weaker splice sites", all P < 0.001; IR code AUC 0.79; PIR = 100 x avg(E1I, IE2)/(E1E2 + avg(E1I, IE2)), intron-body window; no numeric length/GC/MaxEnt cut-offs printed, hence no defaults), Jacob & Smith 2017 Nat Rev Genet 18:437 (not opened; used for the ORF-open / NMD statement via the search summary only). Oracle: independent Python frame/GC/score/length filter over the C# `PredictIntrons` output vs C# on 300 random sequences (50,343 predicted introns, 269 with candidates, random criteria combinations): 0 mismatches. Ensembl REST canonical transcripts (HBB 2/2, TP53 9/10, CFTR 15/26 introns <= 4 kb, +-99 nt flanks): C# == oracle in all windows; 0 known (constitutive) introns flagged (their frames contain stops or length not a multiple of 3), as expected.
+- **2026-12 (R2-6a, B11 F52)**: intron penalty sourced from the MaxEntScan training prior (8.83 bits, exposed, not the default: measured worse) and minimum exon 3 sourced; numbers above.
 - **2026-11 (audit A3, B11 F45)**: `PredictGeneStructureDp` (splice + open-reading-frame dynamic program), MCP `model=splice_dp`; oracle numbers above.

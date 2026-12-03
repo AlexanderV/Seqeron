@@ -1,4 +1,6 @@
 using System.Text;
+using Seqeron.Genomics.Analysis;
+using Seqeron.Genomics.Infrastructure;
 
 namespace Seqeron.Genomics.Annotation;
 
@@ -368,7 +370,7 @@ public static partial class GenomeAnnotator
 
             if (searchEnd <= searchStart) continue;
 
-            string upstream = sequence.Substring(searchStart, searchEnd - searchStart).ToUpperInvariant();
+            string upstream = SequenceCase.ToUpperAscii(sequence.Substring(searchStart, searchEnd - searchStart));
             var hitsForStart = new List<(int position, string motif, int distance)>();
 
             foreach (string motif in ShineDalgarnoMotifs)
@@ -1070,7 +1072,7 @@ public static partial class GenomeAnnotator
         // kmer_ratio: sequences shorter than one word yield no hexamer → score 0.
         if (sequence.Length < wordSize) return 0;
 
-        string seq = sequence.ToUpperInvariant();
+        string seq = SequenceCase.ToUpperAscii(sequence);
 
         double sumOfLogRatio = 0.0;
         int scoredHexamers = 0;
@@ -1287,7 +1289,7 @@ public static partial class GenomeAnnotator
         Span<int> counts = stackalloc int[3 * 4];
         for (int i = 0; i < sequence.Length; i++)
         {
-            int b = FickettBases.IndexOf(char.ToUpperInvariant(sequence[i]));
+            int b = FickettBases.IndexOf(SequenceCase.ToUpperAscii(sequence[i]));
             if (b >= 0) counts[(i % 3) * 4 + b]++;
         }
 
@@ -1494,6 +1496,16 @@ public static partial class GenomeAnnotator
             foreach (string raw in sequences)
             {
                 string seq = ValidateCpatSequence(raw, paramName);
+                if (step == 1)
+                {
+                    // Non-coding table: every overlapping hexamer = the canonical k-mer count (literal, forward strand:
+                    // CPAT counts both tables on the transcript strand, so no canonical-form merging); N-containing words dropped.
+                    foreach (var (kmer, count) in KmerAnalyzer.CountKmers(seq, HexamerWordSize))
+                        if (!kmer.Contains('N')) counts[kmer] = counts.GetValueOrDefault(kmer) + count;
+                    continue;
+                }
+
+                // Coding table: in-frame hexamers only (frame 0, step 3), which KmerAnalyzer's every-window count cannot express.
                 for (int i = 0; i + HexamerWordSize <= seq.Length; i += step)
                 {
                     string kmer = seq.Substring(i, HexamerWordSize);
@@ -1521,7 +1533,7 @@ public static partial class GenomeAnnotator
         private static string ValidateCpatSequence(string? raw, string paramName)
         {
             if (raw is null) throw new ArgumentException("Sequence set contains a null sequence.", paramName);
-            string seq = raw.ToUpperInvariant();
+            string seq = SequenceCase.ToUpperAscii(raw);
             foreach (char c in seq)
                 if (c is not ('A' or 'C' or 'G' or 'T' or 'N'))
                     throw new ArgumentException($"CPAT sequences may contain only A, C, G, T, N; found '{c}'.", paramName);
@@ -1584,8 +1596,8 @@ public static partial class GenomeAnnotator
             ArgumentNullException.ThrowIfNull(options.StopCodons);
             ArgumentOutOfRangeException.ThrowIfNegative(options.MinOrfLength);
 
-            var starts = new HashSet<string>(options.StartCodons.Select(c => c.ToUpperInvariant()), StringComparer.Ordinal);
-            var stops = new HashSet<string>(options.StopCodons.Select(c => c.ToUpperInvariant()), StringComparer.Ordinal);
+            var starts = new HashSet<string>(options.StartCodons.Select(c => SequenceCase.ToUpperAscii(c)), StringComparer.Ordinal);
+            var stops = new HashSet<string>(options.StopCodons.Select(c => SequenceCase.ToUpperAscii(c)), StringComparer.Ordinal);
 
             var rows = new List<(double Mrna, double Orf, double Fickett, double Hexamer, double Label)>();
             int codingCount = AddFeatureRows(codingTranscripts, 1.0, nameof(codingTranscripts));
@@ -1730,45 +1742,23 @@ public static partial class GenomeAnnotator
                 scale[j] = sumSquares > 0 ? Math.Sqrt(sumSquares / n) : 1.0;
             }
 
-            var a = new double[p, p + 1];
+            var a = new double[p, p];
+            var rhs = new double[p];
             for (int i = 0; i < n; i++)
                 for (int j = 0; j < p; j++)
                 {
                     double xj = w[i] * x[i, j] / scale[j];
                     for (int k = 0; k <= j; k++) a[j, k] += xj * x[i, k] / scale[k];
-                    a[j, p] += xj * z[i];
+                    rhs[j] += xj * z[i];
                 }
 
             for (int j = 0; j < p; j++)
                 for (int k = j + 1; k < p; k++) a[j, k] = a[k, j];
 
-            var diagonal = new double[p];
-            for (int j = 0; j < p; j++) diagonal[j] = a[j, j];
-
-            // Gaussian elimination with partial pivoting (singular: pivot ≤ 1e−11 of the column's original diagonal, cf. R's QR tol).
-            for (int col = 0; col < p; col++)
-            {
-                int pivot = col;
-                for (int r = col + 1; r < p; r++)
-                    if (Math.Abs(a[r, col]) > Math.Abs(a[pivot, col])) pivot = r;
-                if (!(Math.Abs(a[pivot, col]) > 1e-11 * diagonal[col]))
-                    throw new InvalidOperationException("The CPAT logistic design matrix is rank-deficient (a feature is constant or collinear).");
-                if (pivot != col)
-                    for (int k = 0; k <= p; k++) (a[col, k], a[pivot, k]) = (a[pivot, k], a[col, k]);
-                for (int r = col + 1; r < p; r++)
-                {
-                    double f = a[r, col] / a[col, col];
-                    for (int k = col; k <= p; k++) a[r, k] -= f * a[col, k];
-                }
-            }
-
-            var beta = new double[p];
-            for (int r = p - 1; r >= 0; r--)
-            {
-                double sum = a[r, p];
-                for (int k = r + 1; k < p; k++) sum -= a[r, k] * beta[k];
-                beta[r] = sum / a[r, r];
-            }
+            // Rank deficiency (cf. R's QR tol): a constant / collinear column leaves a Cholesky pivot that is not
+            // positive relative to the column's original diagonal (StatisticsHelper returns NaN for a non-positive pivot).
+            if (!StatisticsHelper.TrySolveSymmetricPositiveDefinite(a, rhs, 1e-11, out var beta))
+                throw new InvalidOperationException("The CPAT logistic design matrix is rank-deficient (a feature is constant or collinear).");
 
             for (int j = 0; j < p; j++) beta[j] /= scale[j];
             return beta;
@@ -1910,9 +1900,9 @@ public static partial class GenomeAnnotator
         ArgumentOutOfRangeException.ThrowIfNegative(options.MinOrfLength);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.TopOrfCount);
 
-        string seq = transcript.ToUpperInvariant();
-        var starts = new HashSet<string>(options.StartCodons.Select(c => c.ToUpperInvariant()), StringComparer.Ordinal);
-        var stops = new HashSet<string>(options.StopCodons.Select(c => c.ToUpperInvariant()), StringComparer.Ordinal);
+        string seq = SequenceCase.ToUpperAscii(transcript);
+        var starts = new HashSet<string>(options.StartCodons.Select(c => SequenceCase.ToUpperAscii(c)), StringComparer.Ordinal);
+        var stops = new HashSet<string>(options.StopCodons.Select(c => SequenceCase.ToUpperAscii(c)), StringComparer.Ordinal);
 
         var candidates = new List<(char Strand, int Frame, int Start, int End, string Sequence)>();
         for (int frame = 0; frame < 3; frame++)
@@ -2077,7 +2067,7 @@ public static partial class GenomeAnnotator
         if (dnaSequence.Length == 0)
             yield break;
 
-        string sequence = dnaSequence.ToUpperInvariant();
+        string sequence = SequenceCase.ToUpperAscii(dnaSequence);
 
         foreach (var run in Seqeron.Genomics.Analysis.RepeatFinder.FindMicrosatellites(
                      sequence, 1, MaxTandemUnitLength, minCopies))
@@ -2126,7 +2116,7 @@ public static partial class GenomeAnnotator
         if (sequence.Length == 0)
             return SimpleRepeatClass;
 
-        string query = sequence.ToUpperInvariant();
+        string query = SequenceCase.ToUpperAscii(sequence);
 
         // Best library match: the longest known element that occurs within the query on either
         // strand. Matching is one-directional (element ⊆ query): a query that merely is a
@@ -2135,7 +2125,7 @@ public static partial class GenomeAnnotator
         int bestLen = -1;
         foreach (var entry in repeatDb)
         {
-            string element = entry.Key.ToUpperInvariant();
+            string element = SequenceCase.ToUpperAscii(entry.Key);
             if (element.Length == 0 || element.Length <= bestLen) continue;
             if (query.Contains(element, StringComparison.Ordinal) ||
                 query.Contains(DnaSequence.GetReverseComplementString(element), StringComparison.Ordinal))
@@ -2184,14 +2174,14 @@ public static partial class GenomeAnnotator
         if (sequence.Length == 0)
             return SimpleRepeatClass;
 
-        string query = sequence.ToUpperInvariant();
+        string query = SequenceCase.ToUpperAscii(sequence);
 
         string? bestClass = null;
         int bestScore = minScore - 1;
         int bestLen = -1;
         foreach (var entry in repeatDb)
         {
-            string element = entry.Key.ToUpperInvariant();
+            string element = SequenceCase.ToUpperAscii(entry.Key);
             if (element.Length == 0) continue;
             int score = Math.Max(
                 Seqeron.Genomics.Alignment.SequenceAligner.LocalAlignAffine(query, element, scoring).Score,
