@@ -46,8 +46,10 @@ public enum StartSelection
 public sealed class RbsModel
 {
     internal RbsModel(double gc, double[] bias, double[] typeWt, double[] rbsWt, double[,] upsComp, double[]? geneDc,
-        bool usesSd, double[] rbsReal, double[] rbsBackground, double[] typeReal)
+        bool usesSd, double[] rbsReal, double[] rbsBackground, double[] typeReal, double[]? motWt = null, double noMot = 0.0)
     {
+        MotWt = motWt ?? new double[16 * 4096];
+        NoMotifWeight = noMot;
         GcContent = gc;
         Bias = bias;
         TypeWt = typeWt;
@@ -69,6 +71,31 @@ public sealed class RbsModel
     internal double[] RbsWt { get; }
     internal double[,] UpsComp { get; }
     internal double[]? GeneDc { get; }
+    internal double[] MotWt { get; }
+
+    /// <summary>
+    /// Non-Shine-Dalgarno genomes only (<see cref="UsesShineDalgarno"/> = false): natural-log odds of "no upstream
+    /// motif" among the training starts (Prodigal <c>no_mot</c>, clamped to ±4); 0 for Shine-Dalgarno genomes.
+    /// </summary>
+    public double NoMotifWeight { get; }
+
+    /// <summary>
+    /// Non-Shine-Dalgarno genomes only: log-odds weight of an upstream motif in Prodigal's motif model
+    /// (<c>mot_wt</c>), clamped to ±4; −4 for motifs that were never seen or failed the coverage test, 0 for
+    /// Shine-Dalgarno genomes.
+    /// </summary>
+    /// <param name="motif">3-6 nt over A/C/G/T (the motif as it reads on the coding strand, 5'→3').</param>
+    /// <param name="spacerClass">0 = spacer 5-10 nt, 1 = 3-4 nt, 2 = 11-12 nt, 3 = 13-15 nt (distance between motif and start codon).</param>
+    public double MotifWeight(string motif, int spacerClass)
+    {
+        ArgumentNullException.ThrowIfNull(motif);
+        if (motif.Length < 3 || motif.Length > 6) throw new ArgumentOutOfRangeException(nameof(motif), "motif must be 3-6 nt.");
+        if (spacerClass < 0 || spacerClass > 3) throw new ArgumentOutOfRangeException(nameof(spacerClass));
+        var q = ProdigalEngine.Encode(motif.ToUpperInvariant());
+        int ndx = 0;
+        for (int k = 0; k < motif.Length; k++) ndx |= q.F[k] << (2 * k);
+        return MotWt[(((motif.Length - 3) * 4 + spacerClass) << 12) | ndx];
+    }
 
     /// <summary>Natural-log odds weight of each of the 28 RBS bins (clamped to ±4).</summary>
     public IReadOnlyList<double> BinWeights => RbsWt;
@@ -102,11 +129,15 @@ public static partial class GenomeAnnotator
     /// Trains Prodigal's start model on the input genome by Prodigal's own self-supervised procedure (single-genome
     /// training mode, Hyatt et al. 2010): all start/stop nodes, GC-frame-bias dynamic programming for an initial gene
     /// set, dicodon coding model, then ten iterations of <c>train_starts_sd</c> re-choosing each ORF's start by
-    /// coding + RBS + start-type score and re-estimating the 28 RBS-bin and 3 start-type log-odds weights.
+    /// coding + RBS + start-type score and re-estimating the 28 RBS-bin and 3 start-type log-odds weights. When Prodigal's
+    /// SD-usage rule decides the genome does not use Shine-Dalgarno motifs (<see cref="RbsModel.UsesShineDalgarno"/> = false,
+    /// e.g. Bacteroides), Prodigal's second, motif-discovery start trainer (<c>train_starts_nonsd</c>: 20 iterations over
+    /// 3-6-nt upstream motifs with 4 spacer classes, coverage test, <see cref="RbsModel.MotifWeight"/> /
+    /// <see cref="RbsModel.NoMotifWeight"/>) re-estimates the start-type weights and the motif weights, and the
+    /// Prodigal modes of <see cref="PredictGenes"/> score starts with them.
     /// </summary>
     /// <param name="genomeSequence">One contiguous genome (≥ 20 000 nt, as Prodigal requires); case-insensitive, non-ACGT read as C (Prodigal).</param>
     /// <exception cref="ArgumentException">Sequence shorter than 20 000 nt.</exception>
-    /// <exception cref="NotSupportedException">The genome does not use Shine-Dalgarno motifs (Prodigal would switch to its non-SD motif trainer, which is not ported).</exception>
     public static RbsModel TrainRbsModel(string genomeSequence)
     {
         ArgumentNullException.ThrowIfNull(genomeSequence);
@@ -120,7 +151,8 @@ public static partial class GenomeAnnotator
     /// self-supervised gene set: the same <c>train_starts_sd</c> estimator, with the given gene starts as the "real"
     /// starts and every candidate ATG/GTG/TTG start of the genome as the background (the genes' coordinates are fixed,
     /// so there is no coding-based start re-choice). The coding model is not trained (<see cref="StartSelection"/> modes
-    /// that need it call <see cref="TrainRbsModel(string)"/>).
+    /// that need it call <see cref="TrainRbsModel(string)"/>). If the resulting weights fail Prodigal's SD-usage rule, the
+    /// motif trainer (<c>train_starts_nonsd</c> estimators) is run with the given starts as the fixed "real" starts of every iteration.
     /// </summary>
     /// <param name="genomeSequence">Genome sequence.</param>
     /// <param name="genes">Genes as returned by <see cref="PredictGenes"/>: 0-based <c>Start</c>, exclusive <c>End</c>, forward coordinates, <c>'+'</c>/<c>'-'</c> strand.</param>
@@ -168,6 +200,8 @@ internal static class ProdigalEngine
         public double Cscore, Uscore, Tscore, Rscore, Sscore, Score;
         public readonly int[] Rbs = new int[2];
         public int Traceb = -1, Tracef = -1, OvMark = -1, Elim;
+        public int MotNdx, MotLen, MotSpacer, MotSpacendx;
+        public double MotScore;
     }
 
     internal sealed class Training
@@ -179,6 +213,8 @@ internal static class ProdigalEngine
         public double[,] UpsComp = new double[32, 4];
         public double[] GeneDc = new double[4096];
         public bool UsesSd;
+        public double[] MotWt = new double[16 * 4096];   // [length-3][spacer class][motif index]
+        public double NoMot;
     }
 
     internal sealed class Seq
@@ -983,6 +1019,14 @@ internal static class ProdigalEngine
                 }
             if (sum <= nn / 2000.0) sthresh /= 2.0;
         }
+        ConvertUpstreamComposition(t);
+        return (rreal, rbg, treal);
+    }
+
+    /// <summary>Converts the counted upstream base composition (positions -1,-2,-15..-44) to log-odds against the genome GC (Prodigal).</summary>
+    private static void ConvertUpstreamComposition(Training t)
+    {
+        double sum;
         for (int i = 0; i < 32; i++)
         {
             sum = 0.0;
@@ -1003,12 +1047,13 @@ internal static class ProdigalEngine
                 t.UpsComp[i, j] = Math.Clamp(v, -4.0, 4.0);
             }
         }
-        return (rreal, rbg, treal);
     }
 
-    private static bool DetermineSdUsage(Training t)
+    private static bool DetermineSdUsage(Training t) => DetermineSdUsage(t.RbsWt);
+
+    /// <summary>Prodigal's <c>determine_sd_usage</c>: SD is used unless bin 0 is non-negative or no strong 3/4-mer/6-mer-class bin is enriched.</summary>
+    internal static bool DetermineSdUsage(IReadOnlyList<double> w)
     {
-        var w = t.RbsWt;
         bool uses = true;
         if (w[0] >= 0.0) uses = false;
         if (w[16] < 1.0 && w[13] < 1.0 && w[15] < 1.0 && (w[0] >= -0.5 || (w[22] < 2.0 && w[24] < 2.0 && w[27] < 2.0)))
@@ -1016,12 +1061,241 @@ internal static class ProdigalEngine
         return uses;
     }
 
+
+    // ------------------------------------------------------------------ non-SD motif trainer
+    private static int Spacendx(int j, int start, int i)
+    {
+        if (j <= start - 16 - i) return 3;
+        if (j <= start - 14 - i) return 2;
+        return j >= start - 7 - i ? 1 : 0;
+    }
+
+    private static int MotIdx(int lenMinus3, int spacendx, int ndx) => ((lenMinus3 * 4 + spacendx) << 12) | ndx;
+
+    /// <summary>Highest-scoring 3-6 nt motif (spacer 3-15 nt) upstream of a start under the motif weights (<c>find_best_upstream_motif</c>).</summary>
+    private static void FindBestUpstreamMotif(Training t, Seq q, Node n, int stage)
+    {
+        if (n.Type == STOP || n.Edge == 1) return;
+        byte[] w; int start;
+        if (n.Strand == 1) { w = q.F; start = n.Ndx; } else { w = q.R; start = q.Len - 1 - n.Ndx; }
+        int maxSpacer = 0, maxSpacendx = 0, maxLen = 0, maxNdx = 0;
+        double maxSc = -100.0;
+        for (int i = 3; i >= 0; i--)
+        {
+            for (int j = start - 18 - i; j <= start - 6 - i; j++)
+            {
+                if (j < 0) continue;
+                int spacer = start - j - i - 3, sp = Spacendx(j, start, i);
+                int index = MerNdx(i + 3, w, j);
+                double score = t.MotWt[MotIdx(i, sp, index)];
+                if (score > maxSc) { maxSc = score; maxSpacendx = sp; maxSpacer = spacer; maxNdx = index; maxLen = i + 3; }
+            }
+        }
+        if (stage == 2 && (maxSc == -4.0 || maxSc < t.NoMot + 0.69))
+        {
+            n.MotNdx = 0; n.MotLen = 0; n.MotSpacendx = 0; n.MotSpacer = 0; n.MotScore = t.NoMot;
+        }
+        else
+        {
+            n.MotNdx = maxNdx; n.MotLen = maxLen; n.MotSpacendx = maxSpacendx; n.MotSpacer = maxSpacer; n.MotScore = maxSc;
+        }
+    }
+
+    /// <summary>Adds the motif(s) of a putative real start to the counts: stage 0 all motifs in the window, stage 1 the best motif and its sub-motifs, stage 2 the best motif only (<c>update_motif_counts</c>).</summary>
+    private static void UpdateMotifCounts(double[] cnt, ref double zero, Seq q, Node n, int stage)
+    {
+        if (n.Type == STOP || n.Edge == 1) return;
+        if (n.MotLen == 0) { zero += 1.0; return; }
+        byte[] w; int start;
+        if (n.Strand == 1) { w = q.F; start = n.Ndx; } else { w = q.R; start = q.Len - 1 - n.Ndx; }
+        if (stage == 0)
+        {
+            for (int i = 3; i >= 0; i--)
+                for (int j = start - 18 - i; j <= start - 6 - i; j++)
+                {
+                    if (j < 0) continue;
+                    int ndx = MerNdx(i + 3, w, j);
+                    for (int k = 0; k < 4; k++) cnt[MotIdx(i, k, ndx)] += 1.0;
+                }
+        }
+        else if (stage == 1)
+        {
+            cnt[MotIdx(n.MotLen - 3, n.MotSpacendx, n.MotNdx)] += 1.0;
+            for (int i = 0; i < n.MotLen - 3; i++)
+                for (int j = start - n.MotSpacer - n.MotLen; j <= start - n.MotSpacer - (i + 3); j++)
+                {
+                    if (j < 0) continue;
+                    cnt[MotIdx(i, Spacendx(j, start, i), MerNdx(i + 3, w, j))] += 1.0;
+                }
+        }
+        else if (stage == 2) cnt[MotIdx(n.MotLen - 3, n.MotSpacendx, n.MotNdx)] += 1.0;
+    }
+
+    /// <summary>
+    /// Coverage test (<c>build_coverage_map</c>): a motif is good (1) when it holds a 3-mer present in at least 20 % of the
+    /// training genes, 2 for a 5/6-mer good only through one interior mismatch, else 0; 4-mers need two good 3-mers,
+    /// 5-mers three, 6-mers two good 5-mers.
+    /// </summary>
+    private static void BuildCoverageMap(double[] real, int[] good, double ng)
+    {
+        const double thresh = 0.2;
+        Array.Clear(good);
+        for (int i = 0; i < 4; i++)
+            for (int j = 0; j < 64; j++)
+                if (real[MotIdx(0, i, j)] / ng >= thresh) for (int k = 0; k < 4; k++) good[MotIdx(0, k, j)] = 1;
+        for (int i = 0; i < 4; i++)
+            for (int j = 0; j < 256; j++)
+            {
+                if (good[MotIdx(0, i, (j & 252) >> 2)] == 0 || good[MotIdx(0, i, j & 63)] == 0) continue;
+                good[MotIdx(1, i, j)] = 1;
+            }
+        for (int i = 0; i < 4; i++)
+            for (int j = 0; j < 1024; j++)
+            {
+                if (good[MotIdx(0, i, (j & 1008) >> 4)] == 0 || good[MotIdx(0, i, (j & 252) >> 2)] == 0 || good[MotIdx(0, i, j & 63)] == 0) continue;
+                good[MotIdx(2, i, j)] = 1;
+                int tmp = j;
+                for (int k = 0; k <= 16; k += 16)
+                {
+                    tmp ^= k;
+                    for (int l = 0; l <= 32; l += 32)
+                    {
+                        tmp ^= l;
+                        if (good[MotIdx(2, i, tmp)] == 0) good[MotIdx(2, i, tmp)] = 2;
+                    }
+                }
+            }
+        for (int i = 0; i < 4; i++)
+            for (int j = 0; j < 4096; j++)
+            {
+                int d0 = good[MotIdx(2, i, (j & 4092) >> 2)], d1 = good[MotIdx(2, i, j & 1023)];
+                if (d0 == 0 || d1 == 0) continue;
+                good[MotIdx(3, i, j)] = (d0 == 1 && d1 == 1) ? 1 : 2;
+            }
+    }
+
+    private static double Clamp4(double v) => Math.Clamp(v, -4.0, 4.0);
+
+    /// <summary>
+    /// Prodigal's iterative non-Shine-Dalgarno start trainer (<c>train_starts_nonsd</c>): 20 iterations in three stages
+    /// (0-3 all motifs, 4-11 best motif + sub-motifs, 12-19 best motif only), each re-choosing every ORF's start by
+    /// coding + motif + start-type score, then re-estimating <c>mot_wt</c> / <c>no_mot</c> / <c>type_wt</c> as clamped
+    /// log-odds of the real starts against all candidate starts. With <paramref name="fixedStarts"/> the "real" starts are
+    /// the given nodes instead of the per-stop argmax (gene-set training).
+    /// </summary>
+    private static double[] TrainStartsNonSd(Seq q, List<Node> nod, Training t, IReadOnlyList<Node>? fixedStarts)
+    {
+        int nn = nod.Count, slen = q.Len;
+        double wt = t.StWt, sthresh = 35.0;
+        Array.Clear(t.UpsComp); Array.Clear(t.TypeWt);
+        var tbg = new double[3];
+        foreach (var n in nod) if (n.Type != STOP) tbg[n.Type] += 1.0;
+        double sum = tbg.Sum();
+        for (int i = 0; i < 3; i++) tbg[i] /= sum;
+        var mbg = new double[16 * 4096]; var mreal = new double[16 * 4096]; var mgood = new int[16 * 4096];
+        var treal = new double[3];
+        var best = new double[3]; var bndx = new int[3];
+        for (int it = 0; it < 20; it++)
+        {
+            int stage = 2;
+            if (it < 4) stage = 0;
+            else if (it < 12) stage = 1;
+            Array.Clear(mbg); double zbg = 0.0;
+            foreach (var n in nod)
+            {
+                if (n.Type == STOP || n.Edge == 1) continue;
+                FindBestUpstreamMotif(t, q, n, stage);
+                UpdateMotifCounts(mbg, ref zbg, q, n, stage);
+            }
+            sum = 0.0; foreach (double v in mbg) sum += v;
+            sum += zbg;
+            for (int j = 0; j < mbg.Length; j++) mbg[j] /= sum;
+            zbg /= sum;
+
+            Array.Clear(mreal); double zreal = 0.0; Array.Clear(treal); double ngenes = 0.0;
+            if (fixedStarts != null)
+            {
+                foreach (var n in fixedStarts)
+                {
+                    if (n.Edge == 1) continue;
+                    ngenes += 1.0; treal[n.Type] += 1.0;
+                    UpdateMotifCounts(mreal, ref zreal, q, n, stage);
+                }
+            }
+            else
+            {
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    int strand = pass == 0 ? 1 : -1;
+                    for (int j = 0; j < 3; j++) { best[j] = 0.0; bndx[j] = -1; }
+                    for (int jj = 0; jj < nn; jj++)
+                    {
+                        int j = pass == 0 ? jj : nn - 1 - jj;
+                        var n = nod[j];
+                        if (n.Type != STOP && n.Edge == 1) continue;
+                        int fr = n.Ndx % 3;
+                        if (n.Type == STOP && n.Strand == strand)
+                        {
+                            if (best[fr] >= sthresh)
+                            {
+                                var b = nod[bndx[fr]];
+                                ngenes += 1.0; treal[b.Type] += 1.0;
+                                UpdateMotifCounts(mreal, ref zreal, q, b, stage);
+                                if (it == 19) CountUpstream(strand == 1 ? q.F : q.R, slen, strand, b.Ndx, t);
+                            }
+                            best[fr] = 0.0; bndx[fr] = -1;
+                        }
+                        else if (n.Strand == strand && n.Cscore + wt * n.MotScore + wt * t.TypeWt[n.Type] >= best[fr])
+                        {
+                            best[fr] = n.Cscore + wt * n.MotScore;
+                            best[fr] += wt * t.TypeWt[n.Type];
+                            bndx[fr] = j;
+                        }
+                    }
+                }
+            }
+
+            if (stage < 2) BuildCoverageMap(mreal, mgood, ngenes);
+            sum = 0.0; foreach (double v in mreal) sum += v;
+            sum += zreal;
+            if (sum == 0.0) { Array.Clear(t.MotWt); t.NoMot = 0.0; }
+            else
+            {
+                for (int j = 0; j < mreal.Length; j++)
+                {
+                    if (mgood[j] == 0) { zreal += mreal[j]; zbg += mreal[j]; mreal[j] = 0.0; mbg[j] = 0.0; }
+                    mreal[j] /= sum;
+                    t.MotWt[j] = mbg[j] != 0 ? Clamp4(Math.Log(mreal[j] / mbg[j])) : -4.0;
+                }
+            }
+            zreal /= sum;
+            t.NoMot = zbg != 0 ? Clamp4(Math.Log(zreal / zbg)) : -4.0;
+            sum = treal.Sum();
+            if (sum == 0.0) Array.Clear(t.TypeWt);
+            else
+                for (int j = 0; j < 3; j++)
+                {
+                    treal[j] /= sum;
+                    t.TypeWt[j] = tbg[j] != 0 ? Clamp4(Math.Log(treal[j] / tbg[j])) : -4.0;
+                }
+            if (sum <= nn / 2000.0) sthresh /= 2.0;
+        }
+        ConvertUpstreamComposition(t);
+        return treal;
+    }
+
     // ------------------------------------------------------------------ node scoring
     private static void ScoreNodes(Seq q, List<Node> nod, Training t)
     {
         int nn = nod.Count, slen = q.Len;
         RawCodingScore(q, nod, t);
-        RbsScore(q, nod, t);
+        if (t.UsesSd) RbsScore(q, nod, t);
+        else
+            foreach (var n in nod)
+            {
+                if (n.Type == STOP || n.Edge == 1) continue;
+                FindBestUpstreamMotif(t, q, n, 2);
+            }
         for (int i = 0; i < nn; i++)
         {
             var n = nod[i];
@@ -1038,7 +1312,12 @@ internal static class ProdigalEngine
             {
                 n.Tscore = t.TypeWt[n.Type] * t.StWt;
                 double sd = Math.Max(t.RbsWt[n.Rbs[0]], t.RbsWt[n.Rbs[1]]) * t.StWt;
-                n.Rscore = sd;
+                if (t.UsesSd) n.Rscore = sd;
+                else
+                {
+                    n.Rscore = t.StWt * n.MotScore;
+                    if (n.Rscore < sd && t.NoMot > -0.5) n.Rscore = sd;
+                }
                 ScoreUpstream(n.Strand == 1 ? q.F : q.R, slen, n, t);
                 if (n.Ndx <= 2 && n.Strand == 1) n.Uscore += EdgeUps * t.StWt;
                 else if (n.Ndx >= slen - 3 && n.Strand == -1) n.Uscore += EdgeUps * t.StWt;
@@ -1227,24 +1506,23 @@ internal static class ProdigalEngine
         RbsScore(q, nodes, t);
         var (rreal, rbg, treal) = TrainStartsSd(q, nodes, t);
         t.UsesSd = DetermineSdUsage(t);
+        if (!t.UsesSd) treal = TrainStartsNonSd(q, nodes, t, null);
         return new Trained { Q = q, T = t, Nodes = nodes, RReal = rreal, Rbg = rbg, TReal = treal };
     }
 
     internal static RbsModel Train(string genome)
     {
         var tr = TrainCore(genome);
-        if (!tr.T.UsesSd)
-            throw new NotSupportedException("The genome does not use Shine-Dalgarno motifs (Prodigal's non-SD motif trainer is not ported).");
         return ToModel(tr.T, tr.RReal, tr.Rbg, tr.TReal);
     }
 
     private static RbsModel ToModel(Training t, double[] rreal, double[] rbg, double[] treal) =>
-        new(t.Gc, t.Bias, t.TypeWt, t.RbsWt, t.UpsComp, t.GeneDc, t.UsesSd, rreal, rbg, treal);
+        new(t.Gc, t.Bias, t.TypeWt, t.RbsWt, t.UpsComp, t.GeneDc, t.UsesSd, rreal, rbg, treal, t.MotWt, t.NoMot);
 
     private static Training FromModel(RbsModel m) => new()
     {
         Gc = m.GcContent, Bias = m.Bias, TypeWt = m.TypeWt, RbsWt = m.RbsWt, UpsComp = m.UpsComp,
-        GeneDc = m.GeneDc ?? new double[4096], UsesSd = m.UsesShineDalgarno,
+        GeneDc = m.GeneDc ?? new double[4096], UsesSd = m.UsesShineDalgarno, MotWt = m.MotWt, NoMot = m.NoMotifWeight,
     };
 
     internal static RbsModel TrainFromGenes(string genome, IEnumerable<GenomeAnnotator.GeneAnnotation> genes)
@@ -1304,7 +1582,12 @@ internal static class ProdigalEngine
             }
         }
         t.UsesSd = DetermineSdUsage(t);
-        return new RbsModel(t.Gc, new double[3], t.TypeWt, t.RbsWt, new double[32, 4], null, t.UsesSd, rreal, rbg, treal);
+        if (!t.UsesSd)
+        {   // gene-set training of the non-SD model: the given starts are the "real" starts of every iteration
+            var fixedStarts = starts.Where(n => n.Edge != 1).ToList();
+            treal = TrainStartsNonSd(q, nodes, t, fixedStarts);
+        }
+        return new RbsModel(t.Gc, new double[3], t.TypeWt, t.RbsWt, new double[32, 4], null, t.UsesSd, rreal, rbg, treal, t.MotWt, t.NoMot);
     }
 
     /// <summary>Scored genome: every start node with Prodigal scores under a trained model.</summary>
@@ -1325,11 +1608,12 @@ internal static class ProdigalEngine
             if (genome.Length < 20000)
                 throw new ArgumentException("Prodigal start selection trains on the input and needs at least 20000 nt (or pass a model trained on a larger genome).", nameof(genome));
             tr = TrainCore(genome);
-            if (!tr.T.UsesSd) throw new NotSupportedException("The genome does not use Shine-Dalgarno motifs (Prodigal's non-SD motif trainer is not ported).");
             t = tr.T;
             if (model != null)
-            {   // keep the caller's RBS/type weights but Prodigal's coding model of this genome
+            {   // keep the caller's RBS/type (and motif) weights but Prodigal's coding model of this genome
                 Array.Copy(model.RbsWt, t.RbsWt, 28); Array.Copy(model.TypeWt, t.TypeWt, 3);
+                Array.Copy(model.MotWt, t.MotWt, t.MotWt.Length);
+                t.NoMot = model.NoMotifWeight; t.UsesSd = model.UsesShineDalgarno;
             }
             usedModel = model ?? ToModel(t, tr.RReal, tr.Rbg, tr.TReal);
         }

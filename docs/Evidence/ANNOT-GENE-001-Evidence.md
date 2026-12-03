@@ -52,8 +52,11 @@ the weights self-supervised on the input genome (single-genome mode, ≥ 20 kb),
 | `PredictGenes(…, StartSelection.ProdigalScore, model?)` | Per stop, argmax of Prodigal start score (coding + RBS + type + upstream). |
 | `PredictGenes(…, StartSelection.ProdigalDynamicProgramming, model?)` | Complete Prodigal gene model (DP + `eliminate_bad_genes` + `tweak_final_starts`). |
 
-Not ported: Prodigal's non-SD motif trainer (`train_starts_nonsd`, used when `uses_sd` = 0 — e.g. Bacteroides, Mycoplasma-like
-genomes) → `NotSupportedException`; metagenomic mode (`-p meta`); multi-record concatenation; masking (`-m`); `-c` closed ends;
+Non-SD genomes (R2-7, F54): when `determine_sd_usage` gives `uses_sd` = 0, Prodigal's motif-discovery trainer `train_starts_nonsd`
+(`find_best_upstream_motif`, `update_motif_counts`, `build_coverage_map`, the non-SD branch of `score_nodes`: `rscore = st_wt*mot.score`, replaced by the SD
+score when smaller and `no_mot` > -0.5) is implemented from the V2.6.3 source as specification (clean-room, no trained data bundled).
+`RbsModel.MotifWeight(motif, spacerClass)` / `NoMotifWeight` expose `mot_wt` / `no_mot`.
+Not ported: metagenomic mode (`-p meta`); multi-record concatenation; masking (`-m`); `-c` closed ends;
 translation tables other than 11. These are scope, not impossibility (Prodigal formulas are available).
 
 ## Stage B — numerical cross-check against the Prodigal V2.6.3 binary
@@ -86,6 +89,28 @@ S. enterica: ATG 89.9 %, GTG 7.7 %, TTG 2.4 %. These equal the Prodigal binary's
 (its start-type prior learned from the training set is ATG-heavy), so the departure is a property of Prodigal, not of the port.
 
 **6. Performance.** Training 3.2–3.5 s and DP 3.7–3.8 s for a 4.6–4.8 Mb genome (Prodigal binary: 2.6 s total).
+
+## Stage B (R2-7) — non-Shine-Dalgarno genome, Prodigal V2.6.3 binary as oracle
+
+Oracle genome: *Bacteroides fragilis* FDAARGOS_1225 chromosome NZ_CP069563.1 (5,150,703 bp; plasmid NZ_CP069564.1 excluded), from
+`raw.githubusercontent.com/nf-core/test-datasets/modules/data/genomics/prokaryotes/bacteroides_fragilis/genome/genome.fna.gz` (found on the first attempt; also
+opened: `.../candidatus_portiera_aleyrodidarum/genome/genome.fasta` — uses_sd = 1; Corynebacterium diphtheriae NCTC11397 and MIIJ01000039 from the PyPI sdist of
+pyrodigal 3.7.1 test data — both uses_sd = 1; api.github.com for pyrodigal was refused). Binary: Prodigal V2.6.3 (apt). `-t` file layout (`struct _training`): `type_wt` @48,
+`uses_sd` @72, `rbs_wt[28]` @80, `ups_comp` @304, `mot_wt[4][4][4096]` @1328, `no_mot` @525616.
+
+| Input | `uses_sd` (Prodigal / C#) | `type_wt`, 28 `rbs_wt`, `no_mot` | 21,760 `mot_wt` (3-6-mers x 4 spacer classes) | `-f gff` genes | `-s` node scores |
+|---|---|---|---|---|---|
+| chromosome 1..150 kb | 0 / 0 | max diff 0 | 0 differ | 129/129 identical | - |
+| 1..300 kb | 0 / 0 | 0 | 0 | 266/266 | 12,008 nodes: all 4 score columns equal at 2 dp |
+| 1..1 Mb | 0 / 0 | 0 | 0 | 957/957 | 38,558 nodes equal |
+| full chromosome 5.15 Mb | 0 / 0 | 0 (no_mot -2.0131) | 0 | 4284/4284 | - |
+
+Bit-identical doubles (max diff exactly 0), which required summing `mreal`/`mbg` in Prodigal's order (zero-motif count last): with the other order two motifs
+tied one ulp apart and the best-motif choice flipped. Start agreement of the ORF modes on the 150 kb slice (126 stop-shared genes): `ProdigalScore` 123 (97.6 %),
+`LongestOrf` 99 (78.6 %); 1 Mb: 782/810 = 96.5 % vs 619/810 = 76.4 %. SD decision (`-t` uses_sd, 150 kb slices; full genomes in brackets): E. coli 1 (1), S. enterica Typhi CT18 1 (1),
+B. fragilis 0 (0); decision bins of the slices: S. enterica rbs_wt[0] = -1.9485, [22] = 3.1424; B. fragilis rbs_wt[0] >= 0 branch. Performance (B. fragilis 5.15 Mb): training 4.1 s, DP 2.3 s.
+Oracle data in `TestData/Prodigal`: `bfragilis_CP069563.1_1-150000.txt`, `bfragilis_slice_model.tsv` (rbs, type, no_mot, 26 non-(-4) motif weights), `bfragilis_slice_genes.tsv`,
+`salmonella_AL513382.1_1-150000.txt` (from valburkin/GenLabs.Genome `salmonella_enterica.txt`).
 
 ## RBS bin formulas (cross-checked by an independent Python port of `shine_dalgarno_exact/_mm` for the unit-test cases)
 
