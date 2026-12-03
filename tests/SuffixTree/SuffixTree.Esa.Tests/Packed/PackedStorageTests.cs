@@ -8,13 +8,30 @@ namespace SuffixTree.Esa.Tests.Packed;
 /// The memory of a packed text (<see cref="PackedStorage"/>: owners, the last one frees, the finalizer frees what nobody released and never frees twice), the builder that makes it (<see cref="PackedTextBuilder"/>: the counts that it checks), and the readers of the
 /// payload at the largest text that the in-memory index builds, where the bit offset of a symbol (<c>index * b</c>) is above 2^31: the zero pages of a block of 800 MB cost nothing until a byte of them is written (work package S2.9).
 /// </summary>
+/// <summary>
+/// The count of live native blocks as a test may compare it: the other tests of the process leave blocks behind that nobody disposed (a tree of a conformance run), and the finalizer thread frees them at any moment, which would change a count between its reading and its comparison.
+/// <see cref="Settled"/> runs the collector until the finalizers of every block that is already unreachable have run, so what is read is the blocks that are really alive and what a test creates itself.
+/// </summary>
+internal static class LiveBlockCount
+{
+    internal static int Settled()
+    {
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+        return PackedStorage.LiveBlocks;
+    }
+}
+
 [TestFixture]
 public class PackedStorageTests
 {
     [Test]
     public void TheLastRelease_FreesTheBlock_AndNoOwnerCanBeAddedAfterIt()
     {
-        int baseline = PackedStorage.LiveBlocks;
+        int baseline = LiveBlockCount.Settled();
         PackedStorage storage = PackedStorage.Zeroed(100, ['a', 'b']);
         Assert.That(PackedStorage.LiveBlocks, Is.EqualTo(baseline + 1));
         Assert.That(storage.TryAddRef(), Is.True);
@@ -31,7 +48,7 @@ public class PackedStorageTests
     [Test]
     public void AReleasedBlock_IsNotFreedAgainByTheFinalizer()
     {
-        int baseline = PackedStorage.LiveBlocks;
+        int baseline = LiveBlockCount.Settled();
         Make(200);
         for (int attempt = 0; attempt < 5; attempt++)
         {
@@ -49,7 +66,7 @@ public class PackedStorageTests
     [Test]
     public void ABlockThatNobodyReleased_IsFreedByTheFinalizer_Once()
     {
-        int baseline = PackedStorage.LiveBlocks;
+        int baseline = LiveBlockCount.Settled();
         for (int i = 0; i < 50; i++) PackedStorage.Zeroed(1000 + i, ['a', 'b', 'c']); // never released
         for (int attempt = 0; attempt < 20 && PackedStorage.LiveBlocks != baseline; attempt++)
         {
@@ -80,7 +97,7 @@ public class PackedStorageTests
     [Test]
     public void ATextOfAnAlphabetOfThreeOrFourLetters_GivesBackTheThirdBitItProvisionallyTook()
     {
-        int baseline = PackedStorage.LiveBlocks;
+        int baseline = LiveBlockCount.Settled();
         for (int sigma = 1; sigma <= 8; sigma++)
         {
             using PackedDnaText packed = PackedDnaText.Pack(PackedDnaTextTests.TextOf(70_000, sigma));
@@ -94,7 +111,7 @@ public class PackedStorageTests
     [Test]
     public void ABlockThatFailsTheLayoutCheck_IsFreedAndNotCounted()
     {
-        int baseline = PackedStorage.LiveBlocks;
+        int baseline = LiveBlockCount.Settled();
         unsafe
         {
             long total = PackedTextFormat.TotalBytes(10, 2);
@@ -119,6 +136,7 @@ public class PackedStorageTests
     [Test]
     public void TheBuilder_RefusesFewerAndMoreSymbolsThanItWasToldAndAppendsAfterTheEnd()
     {
+        int baseline = LiveBlockCount.Settled();
         using (var fewer = new PackedTextBuilder(10))
         {
             fewer.Append("ACGT".AsSpan());
@@ -139,15 +157,16 @@ public class PackedStorageTests
         {
             Assert.Throws<ArgumentException>(() => bytes.Append("ACGT"u8));
         }
-        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(0));
+        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(baseline));
     }
 
     [Test]
     public void TheBuilder_TakesNoMemoryForALengthItRefuses()
     {
+        int baseline = LiveBlockCount.Settled();
         Assert.Throws<NotSupportedException>(() => _ = new PackedTextBuilder(IndexLimits.MaxContainer5 + 1));
         Assert.Throws<ArgumentOutOfRangeException>(() => _ = new PackedTextBuilder(-1));
-        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(0));
+        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(baseline));
     }
 
     // ------------------------------------------------------------------ the readers where index * b overflows 32 bits

@@ -103,6 +103,7 @@ public class PackedDnaTextTests
     [Test]
     public void NineLetters_AreRefused_AndTheMessageNamesTheReason()
     {
+        int baseline = LiveBlockCount.Settled();
         const string nine = "ACGTNRYKM";
         ArgumentException? fromChars = Assert.Throws<ArgumentException>(() => PackedDnaText.Pack(nine));
         Assert.That(fromChars!.Message, Does.Contain("PackedDnaText").And.Contain("ninth").And.Contain("U+004D"), "the ninth letter, as the scan meets it");
@@ -112,17 +113,18 @@ public class PackedDnaTextTests
         Assert.That(fromBytes!.Message, Is.EqualTo(fromChars.Message));
         ArgumentException? fromGenerator = Assert.Throws<ArgumentException>(() => PackedDnaText.Create(nine.Length, (span, start) => nine.AsSpan((int)start, span.Length).CopyTo(span)));
         Assert.That(fromGenerator!.Message, Is.EqualTo(fromChars.Message));
-        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(0), "a refused text leaves no native memory");
+        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(baseline), "a refused text leaves no native memory");
     }
 
     [Test]
     public void EightLetters_AreAccepted_TheNinthIsTheFirstRefused_WhereverItAppears()
     {
+        int baseline = LiveBlockCount.Settled();
         string eight = new([.. Pool]);
         using (PackedDnaText ok = PackedDnaText.Pack(eight + eight)) Assert.That(ok.BitsPerSymbol, Is.EqualTo(3));
         string late = TextOf(30_000, 8) + "Z"; // the ninth letter at the very end, after several chunks
         Assert.Throws<ArgumentException>(() => PackedDnaText.Pack(late));
-        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(0));
+        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(baseline));
     }
 
     public static IEnumerable<TestCaseData> ChunkCases()
@@ -222,11 +224,12 @@ public class PackedDnaTextTests
     [Test]
     public void Dispose_Twice_IsFine_AndEveryMemberRefusesAfterIt()
     {
+        int baseline = LiveBlockCount.Settled();
         PackedDnaText packed = PackedDnaText.Pack("ACGT");
-        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(1));
+        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(baseline + 1));
         packed.Dispose();
         packed.Dispose();
-        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(0), "freed once");
+        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(baseline), "freed once");
         Assert.Throws<ObjectDisposedException>(() => _ = packed.Length);
         Assert.Throws<ObjectDisposedException>(() => _ = packed.BitsPerSymbol);
         Assert.Throws<ObjectDisposedException>(() => _ = packed.ByteCount);
@@ -240,29 +243,31 @@ public class PackedDnaTextTests
     [Test]
     public void ManyTextsInARow_LeaveNoNativeBlockBehind_WhetherDisposedOrRefused()
     {
+        int baseline = LiveBlockCount.Settled();
         for (int i = 0; i < 200; i++)
         {
             using PackedDnaText a = PackedDnaText.Pack(TextOf(i, 4));
             using PackedDnaText b = PackedDnaText.Create(i, (span, start) => TextOf(i, 4).AsSpan((int)start, span.Length).CopyTo(span));
-            Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(2));
+            Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(baseline + 2));
         }
-        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(0));
+        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(baseline));
     }
 
     [Test]
     public void ABlockThatTheCallerLeaksIsFreedByTheCollector()
     {
+        int baseline = LiveBlockCount.Settled();
         static void Leak()
         {
             for (int i = 0; i < 20; i++) _ = PackedDnaText.Pack(TextOf(1000 + i, 4));
         }
         Leak();
-        for (int attempt = 0; attempt < 20 && PackedDnaText.LiveNativeBlocks != 0; attempt++)
+        for (int attempt = 0; attempt < 20 && PackedDnaText.LiveNativeBlocks != baseline; attempt++)
         {
             GC.Collect();
             GC.WaitForPendingFinalizers();
         }
-        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(0), "the finalizer of the storage frees what nobody disposed");
+        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(baseline), "the finalizer of the storage frees what nobody disposed");
     }
 
     // ------------------------------------------------------------------ the limits
@@ -270,13 +275,14 @@ public class PackedDnaTextTests
     [Test]
     public void Create_RefusesANegativeLength_ANullGenerator_AndALengthAboveTheLimitWithoutAllocating()
     {
+        int baseline = LiveBlockCount.Settled();
         Assert.Throws<ArgumentOutOfRangeException>(() => PackedDnaText.Create(-1, (_, _) => { }));
         Assert.Throws<ArgumentNullException>(() => PackedDnaText.Create(10, null!));
         bool called = false;
         NotSupportedException? ex = Assert.Throws<NotSupportedException>(() => PackedDnaText.Create(IndexLimits.MaxContainer5 + 1, (_, _) => called = true));
         Assert.That(ex!.Message, Does.Contain($"MaxContainer5 = {IndexLimits.MaxContainer5}"), "the refusal quotes the table of limits");
         Assert.That(called, Is.False, "refused before any chunk is asked for");
-        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(0));
+        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(baseline));
     }
 
     [Test]
@@ -354,7 +360,7 @@ public class PackedDnaTextTests
     {
         using var dir = new TempDir();
         string container = BuildContainer(dir, TextOf(500, 4));
-        int blocks = PackedDnaText.LiveNativeBlocks;
+        int blocks = LiveBlockCount.Settled();
         PackedDnaText view = PackedDnaText.OpenContainer(container);
         Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(blocks + 1));
         view.Dispose();
@@ -368,11 +374,12 @@ public class PackedDnaTextTests
     [Test]
     public void AContainerOfAProtein_HasMoreThanEightLetters_AndIsRefused_WithTheMessageOfThePackedText()
     {
+        int baseline = LiveBlockCount.Settled();
         using var dir = new TempDir();
         string container = BuildContainer(dir, StringFamilies.RandomProtein(300, 5));
         ArgumentException? ex = Assert.Throws<ArgumentException>(() => PackedDnaText.OpenContainer(container));
         Assert.That(ex!.Message, Does.Contain("PackedDnaText").And.Contain("letters"));
-        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(0), "the mapping of a refused container is released");
+        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(baseline), "the mapping of a refused container is released");
     }
 
     /// <summary>True when the process has the file mapped (Linux: /proc/self/maps names every mapping).</summary>
@@ -407,6 +414,7 @@ public class PackedDnaTextTests
     [Test]
     public void AContainerOfEightLetters_Opens_AndOneOfNineIsRefused()
     {
+        int baseline = LiveBlockCount.Settled();
         using var dir = new TempDir();
         string eight = BuildContainer(dir, TextOf(300, 8), "eight.sesa");
         using (PackedDnaText view = PackedDnaText.OpenContainer(eight))
@@ -417,12 +425,13 @@ public class PackedDnaTextTests
         string nine = BuildContainer(dir, TextOf(300, 8) + "Z", "nine.sesa");
         ArgumentException? ex = Assert.Throws<ArgumentException>(() => PackedDnaText.OpenContainer(nine));
         Assert.That(ex!.Message, Does.Contain("U+005A").And.Contain("ninth"), "the first letter above the limit, in the order of the alphabet");
-        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(0));
+        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(baseline));
     }
 
     [Test]
     public void OpenContainer_RefusesWhatIsNotAContainer()
     {
+        int baseline = LiveBlockCount.Settled();
         using var dir = new TempDir();
         string junk = dir.File("junk.sesa");
         File.WriteAllBytes(junk, new byte[200]);
@@ -430,6 +439,6 @@ public class PackedDnaTextTests
         Assert.Throws<FileNotFoundException>(() => PackedDnaText.OpenContainer(dir.File("missing.sesa")));
         Assert.Throws<ArgumentException>(() => PackedDnaText.OpenContainer(""));
         Assert.Throws<ArgumentNullException>(() => PackedDnaText.OpenContainer(null!));
-        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(0));
+        Assert.That(PackedDnaText.LiveNativeBlocks, Is.EqualTo(baseline));
     }
 }
