@@ -625,7 +625,7 @@ public class GenomeAnnotator_Gene_Tests
     [Test]
     public void PredictGenes_NullSequence_HandledGracefully()
     {
-        var genes = GenomeAnnotator.PredictGenes(null!, minOrfLength: 50).ToList();
+        var genes = GenomeAnnotator.PredictGenes((string)null!, minOrfLength: 50).ToList();
 
         Assert.That(genes, Is.Empty);
     }

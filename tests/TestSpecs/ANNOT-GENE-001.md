@@ -56,6 +56,7 @@
 - `PredictGenes(…, StartSelection, model?)`: `LongestOrf` (default, unchanged), `ProdigalScore` (argmax coding+RBS+type+upstream per stop), `ProdigalDynamicProgramming` (complete Prodigal model; gene set identical to `prodigal -f gff`).
 - Prodigal modes train on the input (≥ 20 000 nt, else `ArgumentException`) unless a full model (`TrainRbsModel(genome)`, carries the dicodon coding model) is passed, which also works on shorter sequences; a gene-set model (`TrainRbsModel(genome, genes)`) still needs ≥ 20 000 nt.
 - Non-SD genomes (Prodigal `uses_sd` = 0, R2-7): `RbsModel.UsesShineDalgarno` = false and Prodigal's `train_starts_nonsd` motif model (`MotifWeight`, `NoMotifWeight`) is trained and used by the Prodigal modes; `prodigal -t` weights (all 21,760 `mot_wt`, `no_mot`, `type_wt`) and `-f gff` genes (129/129 on a 150 kb *B. fragilis* slice, 4284/4284 full chromosome) reproduced.
+- Translation tables (R2-8, F55): `translationTable` (Prodigal `-g`, NCBI 1-25 except 7, 8, 17-20, default 11) on `TrainRbsModel`, `PredictGenes`, `FindRibosomeBindingSites*`: stops from `GeneticCode` (table 24 override: Prodigal also stops at TGA), Prodigal's own start subset, `raw_coding_score` no-stop `/8` for tables != 11; a model is bound to its table (`RbsModel.TranslationTable`, mismatch throws). Multi-record: `TrainRbsModel(IEnumerable<string>)` / `PredictGenes(IEnumerable<string>, …)` → `RecordGeneAnnotation(RecordIndex, Gene)` with record-local coordinates; training on `r1+TTAATTAATTAA+…+rn+TTAATTAATTAA`, per-record prediction. Oracle `prodigal -g N` / multi-record FASTA: training file bit-identical, gene sets identical (`GenomeAnnotator_ProdigalTables_Tests`, 39 cases; fixtures `TestData/Prodigal/tables_*.tsv`).
 - SD-usage decision (`determine_sd_usage`): pinned by a truth table and by E. coli / S. enterica (SD) vs B. fragilis (non-SD) slices.
 
 ## Test Cases
@@ -112,6 +113,7 @@
 |------|--------|
 | `GenomeAnnotator_Gene_Tests.cs` | Canonical: 32 tests (26 methods, 6 parametric cases) |
 | `GenomeAnnotatorTests.cs` | Retained: GFF3/promoter/other tests |
+| `GenomeAnnotator_ProdigalTables_Tests.cs` | R2-8: 8 oracle cases x (training weights, DP gene set) incl. tables 2/4/6/24/25, non-SD table 4, two multi-record inputs; `is_stop`/`is_start` per-table spec for all 22 tables and the `GeneticCode` stop cross-check; unsupported tables, table/model mismatch, table-4 TGA read-through, table-6 ATG-only start, spacer concatenation, per-record prediction = single-sequence prediction with the shared model, argument contract |
 | `GenomeAnnotator_ProdigalStart_Tests.cs` | A2 + R2-7 (52 cases incl. non-SD model/genes/start agreement, SD-decision table, explicit-model overload and 20 000 nt guard); A2 part (22 methods/cases): training weights = Prodigal `-t` file (1e-9), DP gene set = `prodigal -f gff` (129/129), start agreement ProdigalScore 126/128 vs LongestOrf 81/128, 8 RBS-bin cases (independent Python port), reverse strand, score modes, gene-set training, validation. Oracle data `TestData/Prodigal/*` |
 
 ## Coverage Classification

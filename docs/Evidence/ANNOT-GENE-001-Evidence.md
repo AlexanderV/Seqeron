@@ -56,8 +56,8 @@ Non-SD genomes (R2-7, F54): when `determine_sd_usage` gives `uses_sd` = 0, Prodi
 (`find_best_upstream_motif`, `update_motif_counts`, `build_coverage_map`, the non-SD branch of `score_nodes`: `rscore = st_wt*mot.score`, replaced by the SD
 score when smaller and `no_mot` > -0.5) is implemented from the V2.6.3 source as specification (clean-room, no trained data bundled).
 `RbsModel.MotifWeight(motif, spacerClass)` / `NoMotifWeight` expose `mot_wt` / `no_mot`.
-Not ported: metagenomic mode (`-p meta`); multi-record concatenation; masking (`-m`); `-c` closed ends;
-translation tables other than 11. These are scope, not impossibility (Prodigal formulas are available).
+Translation tables and multi-record input (R2-8, F55): see "Stage B (R2-8)" below.
+Not ported: metagenomic mode (`-p meta`, pre-trained tables are GPL data); masking (`-m`); `-c` closed ends.
 
 ## Stage B — numerical cross-check against the Prodigal V2.6.3 binary
 
@@ -111,6 +111,28 @@ tied one ulp apart and the best-motif choice flipped. Start agreement of the ORF
 B. fragilis 0 (0); decision bins of the slices: S. enterica rbs_wt[0] = -1.9485, [22] = 3.1424; B. fragilis rbs_wt[0] >= 0 branch. Performance (B. fragilis 5.15 Mb): training 4.1 s, DP 2.3 s.
 Oracle data in `TestData/Prodigal`: `bfragilis_CP069563.1_1-150000.txt`, `bfragilis_slice_model.tsv` (rbs, type, no_mot, 26 non-(-4) motif weights), `bfragilis_slice_genes.tsv`,
 `salmonella_AL513382.1_1-150000.txt` (from valburkin/GenLabs.Genome `salmonella_enterica.txt`).
+
+## Stage B (R2-8) — translation tables (`-g`) and multi-record input, Prodigal V2.6.3 binary as oracle
+
+Specification read (raw.githubusercontent.com/hyattpd/Prodigal v2.6.3, `sequence.c` `is_stop`/`is_start`/`read_seq_training`/`next_seq_multi`, `node.c` `raw_coding_score`
+and `add_nodes`, `main.c`; the code is the spec only, no text copied, no data bundled). What the table changes: (1) `is_stop` (TAG not a stop in 6, 15, 16, 22; TGA not in 2-5, 9, 10, 13,
+14, 21, 25; TAA not in 6, 14; AGA/AGG stops in 2; TCA in 22; TTA in 23); (2) `is_start` = Prodigal's own ATG/GTG/TTG subset (ATG only for 6, 10, 14, 15, 16, 22; no GTG in 1, 3, 12, 22; no TTG in 1-3, 9, 21-24)
+- this is *not* the NCBI initiation set (NCBI table 1 also lists CTG etc.); (3) `raw_coding_score`'s no-stop probability `(1-gc)^2*gc/4` becomes `/8` for every table != 11 (also tables whose stops equal 11's, e.g. 1 and 25).
+Stops are taken from `GeneticCode` (all 22 valid tables equal Prodigal's `is_stop`) with one exception found by the oracle: table 24 (NCBI: TGA = Trp) - Prodigal's `is_stop` does not exempt it, so
+`prodigal -g 24` still stops at TGA; followed as the oracle, ORF-scan paths (`LongestOrf`, `ProdigalScore`, RBS finder) reject table 24 because `GeneticCode` cannot express it, training and the DP mode support it.
+Multi-record: training reads `r1 + TTAATTAATTAA + r2 + ... + rn + TTAATTAATTAA` (spacer before each further header and once after the last when there are >= 2 records; gc_cont/len over this string), then prediction
+re-reads the file and predicts every record separately with the trained model (no spacer, record-local coordinates). Bug found while building the oracle: a FASTA record not ending in a newline glues the next `>` header onto the sequence line (header letters become bases), not a code defect.
+
+| Input | `prodigal -g` | complete `-t` file (gc, bias[3], type_wt, uses_sd, 28 rbs_wt, ups_comp[32x4], mot_wt, no_mot, 4096 gene_dc): max diff | `-f gff` genes |
+|---|---|---|---|
+| E. coli 1..150 kb | 11 (regression), 4, 1, 25 | 0 (bit-identical doubles) | 129/129 (11), 126/126 (4), 126/126 (1), 126/126 (25) |
+| E. coli 1..150 kb and S. enterica Typhi 1..150 kb | 2, 3, 5, 6, 9, 10, 12, 13, 14, 15, 16, 21, 22, 23, 24 | 0 | all identical (e.g. 150/150 table 2 AGA/AGG, 102/102 table 6, 231/231 table 22, 283/283 table 23) |
+| B. fragilis 1..150 kb (non-SD, motif trainer) | 11, 4, 1, 25 | 0 incl. all 65,536 `mot_wt` + `no_mot` | 129/129, 133/133, 126/126, 133/133 |
+| E. coli full genome 4,639,675 bp | 4 | 0 | 4143/4143 identical |
+| 2 records: E. coli 150 kb + S. enterica 80 kb; B. fragilis 150 kb + E. coli 50 kb; 3 records E. coli + S. enterica 80 kb + B. fragilis (tables 11 and 4) | 11, 4 | 0 (gc over the spacer-joined string: 0.0 diff) | 196/196, 177/177, 327/327 (table 11); 193/193, 183/183, 325/325 (table 4); record index and record-local coordinates identical |
+
+Table 24: E. coli 127/127 and S. enterica 128/128 after the TGA-stop rule (before it: 89 vs 127 genes). Fixtures (`TestData/Prodigal/tables_*.tsv`): per case the `-t` weights and the `-f gff` genes (E. coli
+tables 2/4/6/24/25, B. fragilis table 4, two multi-record cases with a 30 kb second record). The `-s` node scores were not re-compared (they feed the DP, whose gene sets and all trained weights are identical).
 
 ## RBS bin formulas (cross-checked by an independent Python port of `shine_dalgarno_exact/_mm` for the unit-test cases)
 

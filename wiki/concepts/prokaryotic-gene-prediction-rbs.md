@@ -37,6 +37,7 @@ graph:
 
 > **Updated 2026-11-25 (B11 F4–F6, F44).** Shine–Dalgarno search includes the GGAG sub-motif and reports one maximal SD hit per site (F4, F5); `PredictGenes` emits one gene per stop codon, longest-ORF start by default (F6).
 > Opt-in Prodigal V2.6.3 model (F44): `TrainRbsModel`, `RbsScoreMode.LogOdds` (28-bin motif/spacer log-odds trained on the input genome, ≥ 20000 nt) and `StartSelection.ProdigalScore` / `ProdigalDynamicProgramming` — 4314/4314 genes identical to Prodigal. Default score stays `motif length / 6`. ORFs now come from `Translator` (F41).
+> Prodigal translation tables 1-25 (`translationTable`, Prodigal `-g`; stops from `GeneticCode`, Prodigal's own start subset per table, table 24 stops at TGA as Prodigal does) and multi-record input (training on the `TTAATTAATTAA`-joined concatenation, per-record gene calls with record index) added by B11 F55 (R2-8): `-t` training files bit-identical and gene sets identical to `prodigal -g N` / multi-record FASTA (Evidence R2-8).
 
 
 **Prokaryotic gene prediction** here is ORF-based gene finding in the annotation layer:
