@@ -17,7 +17,8 @@ internal static class StructureLcpStage
     internal const int VerifiedCarry = 64;
 
     private const int PrefetchDistance = 16;
-    private const int ReadBufferBytes = 1 << 20;
+    /// <summary>The read buffer of a chunk file: 1 MiB (never more than a chunk holds).</summary>
+    internal const int ReadBufferBytes = 1 << 20;
 
     /// <summary>Whether a text of <paramref name="symbols"/> symbols needs the tuple of 5-byte positions.</summary>
     internal static bool UsesWideTuple(long symbols) => symbols > PassTuple4.MaxText || SesaVerifierTuning.WideTuple;

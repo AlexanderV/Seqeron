@@ -136,6 +136,34 @@ public class GarbageBoundTests
         Assert.That(peak, Is.EqualTo(64));
     }
 
+    [Test]
+    public void TheHandleThatHasBeenOpenLongest_IsTheOneThatIsClosed()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Pass("the open files of the process are counted through /proc/self/fd");
+        using var dir = new TempDir();
+        using var scratch = new DistScratch<uint>(dir.Path, "f", 200);
+        for (int c = 0; c < 64; c++) scratch.Append(c, [1]);
+        Assert.That(OpenChunks(dir.Path), Is.EqualTo(Enumerable.Range(0, 64)), "the cache is full");
+        scratch.Append(64, [1]);
+        Assert.That(OpenChunks(dir.Path), Is.EqualTo(Enumerable.Range(1, 64)), "the first to be opened was the first to be closed");
+        for (int c = 65; c < 200; c++) scratch.Append(c, [1]);
+        Assert.That(OpenChunks(dir.Path), Is.EqualTo(Enumerable.Range(136, 64)), "after more than a round of the ring: the 64 last");
+        scratch.Append(140, [1]); // a chunk that has a handle is a hit: nothing is opened or closed
+        Assert.That(OpenChunks(dir.Path), Is.EqualTo(Enumerable.Range(136, 64)));
+    }
+
+    private static int[] OpenChunks(string directory)
+    {
+        var chunks = new List<int>();
+        foreach (string fd in Directory.EnumerateFileSystemEntries("/proc/self/fd"))
+        {
+            string? target = new FileInfo(fd).LinkTarget;
+            if (target is not null && target.StartsWith(directory, StringComparison.Ordinal)) chunks.Add(int.Parse(Path.GetFileNameWithoutExtension(target).Split('-')[1]));
+        }
+        chunks.Sort();
+        return [.. chunks];
+    }
+
     private static int OpenFilesUnder(string directory)
     {
         int count = 0;
@@ -153,6 +181,19 @@ public class GarbageBoundTests
     {
         Assert.That(DistScratch<uint>.MaxOpenWriters, Is.EqualTo(64), "64 + 64 files of the two distributions: far below the 256 open files that a shell on macOS allows");
         Assert.That(GarbageBound.CollectEveryBytes, Is.EqualTo(8L << 20), "8 MB of managed allocation between two collections of generation 0");
+    }
+
+    [Test]
+    public void TheBuffersOfTheStructureLevel_AreThoseOfTheDesign_AtTheDefaults()
+    {
+        // a chunk of 4 Mi positions (50 MB of slots), a write buffer of 32 KB for each chunk, a read buffer of 1 MiB: the live memory of the pass above its bitmap, which does not depend on n
+        SesaVerifierTuning.Reset();
+        Assert.That(SesaVerifierTuning.ChunkSymbols, Is.EqualTo(1 << 22));
+        Assert.That(SesaVerifierTuning.DefaultChunkSymbols, Is.EqualTo(1 << 22));
+        Assert.That(SesaVerifierTuning.TupleBufferBytes, Is.EqualTo(32 * 1024));
+        Assert.That(SesaVerifierTuning.DefaultTupleBufferBytes, Is.EqualTo(32 * 1024));
+        Assert.That(StructureLcpStage.ReadBufferBytes, Is.EqualTo(1 << 20));
+        Assert.That(SesaVerifierTuning.StackEntries, Is.EqualTo(1 << 22));
     }
 
     [Test]
