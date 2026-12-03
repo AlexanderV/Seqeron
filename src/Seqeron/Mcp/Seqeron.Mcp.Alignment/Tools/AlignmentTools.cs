@@ -420,18 +420,19 @@ public class AlignmentTools
     #region SequenceAssembler
 
     [McpServerTool(Name = "assemble_olc", Title = "Assembly — Overlap-Layout-Consensus", ReadOnly = true)]
-    [Description("Assembles input reads into contigs using the overlap–layout–consensus approach: detects pairwise suffix–prefix overlaps above thresholds, builds the overlap graph, lays out contigs, and reports N50 / longest / total length.")]
+    [Description("Assembles input reads into contigs using the overlap–layout–consensus approach: detects pairwise suffix–prefix overlaps above thresholds (seed-prefiltered, output identical to the all-pairs scan), builds the overlap graph, lays out contigs (GREEDY, Blum et al. 1994), takes the per-column majority consensus, and reports N50 / longest / total length. Single-strand shortest-common-superstring model by default; set includeReverseComplement = true for double-stranded reads (Myers 2005 bidirected string graph: both orientations of every read are nodes, an edge is consumed with its twin, each contig/reverse-complement pair is reported once).")]
     public static AssemblyResultDto AssembleOlc(
         [Description("Input sequence reads.")] string[] reads,
         [Description("Minimum overlap length to accept (bp).")] int minOverlap = 20,
         [Description("Minimum identity ratio for an overlap to be accepted (0.0-1.0).")] double minIdentity = 0.9,
         [Description("K-mer size (unused by OLC path; part of shared assembly parameters).")] int kmerSize = 31,
-        [Description("Minimum contig length to keep (bp).")] int minContigLength = 100)
+        [Description("Minimum contig length to keep (bp).")] int minContigLength = 100,
+        [Description("Treat reads as double-stranded DNA (Myers 2005 bidirected overlap graph): overlaps between a read and the reverse complement of another join into one contig; each contig/reverse-complement pair is reported once (as the smaller string). Default false = single-strand GREEDY shortest-common-superstring model (Blum 1994).")] bool includeReverseComplement = false)
     {
         var p = new global::Seqeron.Genomics.Alignment.SequenceAssembler.AssemblyParameters(
             minOverlap, minIdentity, kmerSize, minContigLength);
         var r = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleOLC(
-            reads ?? Array.Empty<string>(), p);
+            reads ?? Array.Empty<string>(), p, includeReverseComplement);
         return ToAssemblyDto(r);
     }
 

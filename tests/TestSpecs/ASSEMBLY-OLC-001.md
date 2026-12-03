@@ -212,3 +212,13 @@ Fuzz oracle `AssertWellFormed` (AssemblyOlcFuzzTests) now admits upper-cased rea
 ## 7. Open Questions / Decisions
 
 1. The GREEDY layout (`BuildContigsFromOverlaps`, 2026-09: degree + no-cycle constraints, contained reads removed, majority-vote consensus) is a heuristic; exact OLC layout is NP-complete (Source 1). Tests assert the **unambiguous-chain** contract (M4, INV-4) and the documented repeat limitation (C1) rather than exact reconstruction of repeat-containing genomes — consistent with the sources. No correctness-affecting constants exist in the OLC path (no scoring tables/penalties), so no values require source-backing beyond the threshold parameters, which are caller-supplied.
+
+## R1-WP17 additions (2026-12)
+
+Strand model (`SequenceAssembler_AssembleOLC_Tests`): `AssembleOLC_Default_IsSingleStrand_OppositeStrandReadsDoNotJoin`,
+`AssembleOLC_ReverseComplementOption_JoinsOppositeStrandReads`, `_ReadOrientationDoesNotMatter`,
+`_ContainedReadOnOppositeStrandIsPlaced`, `_SingleReadAndPalindrome_AreNotSelfJoined`, `_MismatchResolvedByMajorityOnReverseStrand`,
+`_MatchesGreedyScsOracle` (5 oracle cases, `tools/review/oracles/B10/ASSEMBLY-OLC-001-strand.py`),
+`_RandomTilingsOfBothStrands_ReconstructGenome` (300 trials); MCP `AssembleOlc_IncludeReverseComplement_JoinsOppositeStrandReads_DefaultIsSingleStrand`.
+Seed prefilter (`SequenceAssembler_FindAllOverlaps_SeedFilter_Tests`): `FindAllOverlaps_SeedPrefilter_IdenticalToBruteForce_5000RandomReadSets`,
+`_ZeroIdentityFallsBackToBruteForce`, `_CancellationStillObserved`, `_IsFasterThanBruteForce_N2000` (generous 3x ratio, numbers in Evidence).
