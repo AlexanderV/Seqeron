@@ -1,0 +1,21 @@
+
+== dna_10m: 15 rounds ==
+S1    M1 median 0.612 [0.458-0.677]   M2 median 0.646 [0.487-0.712]
+S1n   M1 median 0.601 [0.467-0.692]   M2 median 0.632 [0.501-0.728]
+H     M1 median 0.591 [0.472-0.657]   M2 median 0.624 [0.506-0.693]
+P1    M1 median 0.619 [0.498-0.746]   M2 median 0.619 [0.498-0.746]
+S1n   / S1:  M1 ratio median 1.0031 [0.7127-1.0878]   M2 ratio median 1.0080 [0.7234-1.0833]
+H     / S1:  M1 ratio median 0.9710 [0.7390-1.0437]   M2 ratio median 0.9732 [0.7487-1.0416]
+P1    / S1:  M1 ratio median 1.0367 [0.8964-1.1502]   M2 ratio median 0.9803 [0.8455-1.0884]
+S1n   / S1:  build_sais_s ratio median 0.9987 [0.7205-1.0972]   median 0.548 s (reference 0.553 s)
+H     / S1:  build_sais_s ratio median 0.9706 [0.7472-1.0661]   median 0.531 s (reference 0.553 s)
+P1    / S1:  build_sais_s ratio median 1.0221 [0.8666-1.1213]   median 0.550 s (reference 0.553 s)
+S1n   / S1:  build_lcp_s ratio median 0.9797 [0.6409-1.0998]   median 0.055 s (reference 0.061 s)
+H     / S1:  build_lcp_s ratio median 0.9681 [0.6650-1.1222]   median 0.055 s (reference 0.061 s)
+P1    / S1:  build_lcp_s ratio median 1.1756 [0.9535-1.7852]   median 0.070 s (reference 0.061 s)
+hashes (label, SA, LCP):
+   H 9adbdf36a2182fcb 1d9bcea4fba0f690
+   P1 9adbdf36a2182fcb 1d9bcea4fba0f690
+   S1 9adbdf36a2182fcb 1d9bcea4fba0f690
+   S1n 9adbdf36a2182fcb 1d9bcea4fba0f690
+vector_match values: ['1']

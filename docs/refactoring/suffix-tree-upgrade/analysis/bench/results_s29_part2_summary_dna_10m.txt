@@ -9,6 +9,14 @@ S1n   / S1:  M1 ratio median 0.9947 [0.9398-1.0546]   M2 ratio median 0.9952 [0.
 H     / S1:  M1 ratio median 0.9958 [0.9322-1.3869]   M2 ratio median 0.9920 [0.9341-1.3755]
 P1    / S1:  M1 ratio median 1.0496 [0.7054-1.0941]   M2 ratio median 0.9916 [0.6752-1.0320]
 P2    / S1:  M1 ratio median 0.9978 [0.6885-1.0649]   M2 ratio median 0.9395 [0.6589-1.0037]
+S1n   / S1:  build_sais_s ratio median 0.9916 [0.9318-1.0530]   median 0.569 s (reference 0.569 s)
+H     / S1:  build_sais_s ratio median 0.9891 [0.9285-1.3810]   median 0.574 s (reference 0.569 s)
+P1    / S1:  build_sais_s ratio median 1.0331 [0.7072-1.0734]   median 0.584 s (reference 0.569 s)
+P2    / S1:  build_sais_s ratio median 0.9958 [0.7029-1.0658]   median 0.592 s (reference 0.569 s)
+S1n   / S1:  build_lcp_s ratio median 1.0111 [0.8496-1.0678]   median 0.065 s (reference 0.064 s)
+H     / S1:  build_lcp_s ratio median 1.0102 [0.8057-1.4396]   median 0.065 s (reference 0.064 s)
+P1    / S1:  build_lcp_s ratio median 1.1855 [0.6923-1.2804]   median 0.078 s (reference 0.064 s)
+P2    / S1:  build_lcp_s ratio median 1.0050 [0.5801-1.0567]   median 0.065 s (reference 0.064 s)
 hashes (label, SA, LCP):
    H 9adbdf36a2182fcb 1d9bcea4fba0f690
    P1 9adbdf36a2182fcb 1d9bcea4fba0f690

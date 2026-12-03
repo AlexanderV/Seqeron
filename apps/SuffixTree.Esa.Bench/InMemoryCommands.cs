@@ -15,6 +15,7 @@ internal static class InMemoryCommands
     {
         string? input = null;
         string form = "";
+        long generate = 0;
         for (int i = 0; i < args.Length; i += 2)
         {
             string value = i + 1 < args.Length ? args[i + 1] : throw new ArgumentException($"option {args[i]} needs a value");
@@ -22,10 +23,12 @@ internal static class InMemoryCommands
             {
                 case "--input": input = value; break;
                 case "--text": form = value is "string" or "packed" ? value : throw new ArgumentException("--text is string or packed"); break;
+                case "--generate": generate = long.Parse(value, System.Globalization.CultureInfo.InvariantCulture); break;
                 default: throw new ArgumentException($"unknown option '{args[i]}'");
             }
         }
-        if (input is null || form.Length == 0) throw new ArgumentException("--input and --text are required");
+        if ((input is null && generate == 0) || form.Length == 0) throw new ArgumentException("--input (or --generate <n> with --text packed) and --text are required");
+        if (generate > 0 && form != "packed") throw new ArgumentException("--generate makes a packed text: a string cannot hold a text that long");
 
         long baseline = Process.StatusBytes("VmRSS");
         Emit.Row("inmem", "rss_baseline", baseline, "bytes", "VmRSS of the process before anything is loaded (the runtime)");
@@ -34,12 +37,27 @@ internal static class InMemoryCommands
         long n;
         if (form == "string")
         {
-            text = Pipeline.LoadText(input);
+            text = Pipeline.LoadText(input!);
             n = text.Length;
+        }
+        else if (generate > 0)
+        {
+            // pseudo-random DNA (SplitMix-style hash of the position), made chunk by chunk: no string exists
+            packed = PackedDnaText.Create(generate, (span, start) =>
+            {
+                for (int i = 0; i < span.Length; i++)
+                {
+                    ulong z = (ulong)(start + i) + 0x9E3779B97F4A7C15UL;
+                    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
+                    z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
+                    span[i] = "ACGT"[(int)((z ^ (z >> 31)) & 3)];
+                }
+            });
+            n = packed.Length;
         }
         else
         {
-            packed = Pipeline.LoadPacked(input);
+            packed = Pipeline.LoadPacked(input!);
             n = packed.Length;
         }
         long hwmLoad = Process.StatusBytes("VmHWM");
