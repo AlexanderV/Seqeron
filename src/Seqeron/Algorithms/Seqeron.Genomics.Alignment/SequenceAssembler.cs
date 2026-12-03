@@ -3795,6 +3795,24 @@ public static partial class SequenceAssembler
         /// </summary>
         public bool VerbatimMusket11 { get; init; }
 
+        /// <summary>
+        /// Musket <c>-maxtrim</c> (default 0 = off, as Musket): a read that is still not error-free after correction
+        /// is cut to its longest run of trusted k-mers (the first k-mer size's spectrum) when at most this many
+        /// bases are removed from its ends; otherwise it is kept whole. The trimmed read is shorter than the input
+        /// (the only option that changes read length). Must be ≥ 0.
+        /// </summary>
+        public int MaxTrim { get; init; }
+
+        /// <summary>
+        /// Musket multiple-k mode (<c>-multik 1 -k a -k b …</c>), default <c>null</c> = off. The k-mer sizes replace the
+        /// <c>kmerSize</c> argument and are applied in the listed order to each read (the corrected read of one k is
+        /// the input of the next) until a k reports the read error-free; each k uses its own automatically estimated
+        /// cut-off (Musket sets every watershed to -1 in multik mode, so an explicit cut-off argument is ignored);
+        /// <see cref="MaxTrim"/> uses the first size. Musket applies explicitly given sizes largest first, and its default
+        /// pair is 21 then 23. Duplicates are ignored; every size must be ≥ 1 and the list non-empty.
+        /// </summary>
+        public IReadOnlyList<int>? MultiKmerSizes { get; init; }
+
         /// <summary>Musket 1.1 defaults (both strands, <c>-maxiter 2</c>, <c>-maxerr 4</c>).</summary>
         public static ErrorCorrectionOptions Musket { get; } = new();
 
@@ -3949,6 +3967,16 @@ public static partial class SequenceAssembler
             {
                 throw new ArgumentException($"Read at index {i} is null.", nameof(reads));
             }
+        }
+
+        if (options.MaxTrim < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(options), options.MaxTrim, "MaxTrim must not be negative.");
+        }
+
+        if (options.MaxTrim > 0 || options.MultiKmerSizes is not null)
+        {
+            return ErrorCorrectMultiKTrim(reads, kmerSize, minKmerFrequency, options);
         }
 
         Dictionary<string, int> spectrum = BuildKmerSpectrum(reads, kmerSize, options.CountReverseComplement, options.VerbatimMusket11);
@@ -4133,7 +4161,7 @@ public static partial class SequenceAssembler
     }
 
     /// <summary>Per-call state of the Musket corrector (spectrum, parameters, scratch buffers).</summary>
-    private sealed class MusketCorrector
+    private sealed partial class MusketCorrector
     {
         private readonly Dictionary<string, int>.AlternateLookup<ReadOnlySpan<char>> _spectrum;
         private readonly int _k;
@@ -4165,13 +4193,17 @@ public static partial class SequenceAssembler
         }
 
         /// <summary>Musket <c>ParaCorrect</c> on one read.</summary>
-        public string Correct(string read)
+        public string Correct(string read) => Correct(read, out _);
+
+        /// <summary>Musket <c>ParaCorrect</c>; <paramref name="errorFree"/> is its return value (every base trusted at the point it stopped).</summary>
+        public string Correct(string read, out bool errorFree)
         {
             // Musket sees every non-ACGT symbol as A (2-bit encoding); the read keeps its own symbol at every
             // base no correction assigns (see ErrorCorrectReads, deviation (c)/(e)).
             char[] seq = FoldToAcgt(read).ToCharArray();
             _assigned = new bool[seq.Length];
             string corrected = CorrectFolded(seq);
+            errorFree = _errorFree;
 
             char[] result = corrected.ToCharArray();
             for (int i = 0; i < result.Length; i++)
@@ -4187,13 +4219,18 @@ public static partial class SequenceAssembler
         // value equals the original code of a non-ACGT symbol, i.e. A).
         private bool[] _assigned = Array.Empty<bool>();
 
+        // Return value of the last ParaCorrect (true = every base trusted when it stopped).
+        private bool _errorFree;
+
         private string CorrectFolded(char[] seq)
         {
+            _errorFree = false;
             // Stage 1: conservative two-sided correction, one substitution per iteration.
             for (int iteration = 0; iteration < _maxIterations; iteration++)
             {
                 if (TwoSided(seq, out (int Index, int Base)? correction))
                 {
+                    _errorFree = true;
                     return new string(seq);
                 }
 
@@ -4216,6 +4253,7 @@ public static partial class SequenceAssembler
                     bool longestFirst = (pingPong++ & 1) == 1;
                     if (OneSided(seq, maxErrors, _maxErrorsPerKmer - maxErrors + 1, longestFirst, corrections))
                     {
+                        _errorFree = true;
                         return new string(seq);
                     }
 
@@ -4233,6 +4271,7 @@ public static partial class SequenceAssembler
 
                 if (!VoteAndFix(seq))
                 {
+                    _errorFree = true;
                     return new string(seq);
                 }
             }
@@ -4681,7 +4720,7 @@ public static partial class SequenceAssembler
 
         /// <summary>
         /// Musket <c>voteErroneousRead</c> + <c>fixErroneousBase(minVote = 3)</c>. Returns false when the
-        /// read is error-free (Musket stops correcting it).
+        /// read is error-free or no untrusted k-mer has a trusted alternative (maximum vote 0; Musket stops correcting it).
         /// </summary>
         private bool VoteAndFix(char[] seq)
         {
@@ -4722,6 +4761,13 @@ public static partial class SequenceAssembler
             foreach (int vote in votes)
             {
                 maxVote = Math.Max(maxVote, vote);
+            }
+
+            if (maxVote == 0)
+            {
+                // voteErroneousRead returns 0 also when no untrusted k-mer has a trusted single-base alternative:
+                // ParaCorrect then reports the read "error-free" and stops (R1-WP21: the flag drives -maxtrim).
+                return false;
             }
 
             if (maxVote < MusketMinimumVote)

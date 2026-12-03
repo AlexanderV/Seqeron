@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.BuildKmerMultiplicityHistogram",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3990",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L4018",
   "description": "Musket's k-mer multiplicity histogram (main.cpp stage 4, excludeunique): element m (2 <= m < length) = number of distinct (canonical) k-mers occurring exactly m times (m >= 511 pooled into the last bin of a 512-bin table); singletons are not tabulated (elements 0 and 1 are 0) and the top multiplicity bin is dropped as in Musket; the length is min(maximum multiplicity, 512), 1 when no k-mer repeats. Non-ACGT symbols are read as A. The input of estimate_kmer_cutoff and the basis of the default cut-off of error_correct_reads.",
   "inputSchema": {
     "type": "object",

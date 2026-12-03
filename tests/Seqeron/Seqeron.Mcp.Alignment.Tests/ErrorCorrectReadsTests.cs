@@ -84,4 +84,22 @@ public class ErrorCorrectReadsTests
             Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.ErrorCorrectReads(defect, 3, 0));
         });
     }
+
+    [Test]
+    public void ErrorCorrectReads_MaxTrimAndMultiK_DelegateToCore()
+    {
+        // R1-WP21 (oracle wp21_musket_trim_multik_oracle.py): k=4, cut-off 3, Musket corrector.
+        string[] reads =
+        {
+            "GGTCGGATTAGTAGGAGACAACAT", "GGTCGGATTAGTAGGAGACAACAT", "GGTCGGATTAGTAGGAGACAACAT", "GGTCGGATTAGTAGGAGACAACAT",
+            "GGTCGGATTAGTAGGAGGCATCAT",
+        };
+        Assert.That(AlignmentTools.ErrorCorrectReads(reads, 4, 3, musket: true).Corrected[4], Is.EqualTo("GGTCGGATTAGTAGGAGACATCCT"));
+        Assert.That(AlignmentTools.ErrorCorrectReads(reads, 4, 3, musket: true, maxTrim: 40).Corrected[4], Is.EqualTo("GGTCGGATTAGTAGGAGACAT"));
+
+        const string good = "TGGGAGAACGTTTAGATTGAAGGG";
+        string[] mk = { good, good, good, good, good, "TGGGAGAACGTTTAGATCGGAGGG" };
+        Assert.That(AlignmentTools.ErrorCorrectReads(mk, 21, 3, musket: true, multiKmerSizes: new[] { 4, 6 }).Corrected[5],
+            Is.EqualTo("TGGGAGAACGTTTAGATGGGAGAA"));
+    }
 }

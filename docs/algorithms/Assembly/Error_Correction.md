@@ -107,7 +107,7 @@ Null `reads`/`options` → `ArgumentNullException`; null read element → `Argum
 - `SequenceAssembler.ErrorCorrectReads(reads, kmerSize, minKmerFrequency, ErrorCorrectionOptions)`: Musket corrector; `ErrorCorrectionOptions.Musket` = Musket 1.1 defaults.
 - Private: `BuildKmerSpectrum` (Core `CountKmersSpan`), `MusketCorrector` (`TwoSided` = `paraCorrectCoreTwoSides`, `OneSided` = `paraCorrectCore`, `SelectAllMutations`, `Successor`, `Predecessor`, `VoteAndFix`), `StlHeap` (libstdc++ heap order).
 - `SequenceAssembler.EstimateKmerCutoff(reads, kmerSize, canonical)` / `EstimateKmerCutoff(histogram)` / `BuildKmerMultiplicityHistogram(reads, kmerSize, canonical)`: Musket's automatic cut-off (`main.cpp findWatershed`) and the histogram it scans (`thread.cpp excludeunique` + the stage-4 merge: bins for multiplicity ≥ 2, one worker thread = Musket's default, top multiplicity bin dropped as in `j < maxMulti`, 512-bin table).
-- MCP: `error_correct_reads` (`minKmerFrequency` optional = automatic, `musket`, `countReverseComplement`, `maxIterations`, `maxErrorsPerKmer`, `musketExact`).
+- MCP: `error_correct_reads` (`minKmerFrequency` optional = automatic, `musket`, `countReverseComplement`, `maxIterations`, `maxErrorsPerKmer`, `musketExact`, `maxTrim`, `multiKmerSizes`).
 
 ### 5.2 Current Behavior
 
@@ -122,6 +122,8 @@ The spectrum is computed once from the original reads and held fixed (as Musket)
 - Two-sided correction: change a base to the unique alternative making its leftmost and rightmost covering k-mers trusted, one correction per iteration [1].
 - Ambiguity rule: >1 valid alternative ⇒ leave unchanged [1].
 - Canonical k-mer counting, aggressive one-sided stage and voting stage (opt-in, `ErrorCorrectionOptions.Musket`) [1].
+- Musket `-maxtrim` (`ErrorCorrectionOptions.MaxTrim`, default 0 = off): a read still not error-free after correction (ParaCorrect returned false; a maximum vote of 0 also counts as error-free, as in Musket) is cut to its longest run of trusted k-mers (+ k) when at most `MaxTrim` bases are removed; uses the first k-mer size's spectrum (`isTrimmable`). This is the only option that changes read length (INV-02 holds for `MaxTrim = 0`).
+- Musket `-multik` (`ErrorCorrectionOptions.MultiKmerSizes`, default null = off): the k-mer sizes (listed order; Musket's CLI uses explicit sizes largest first, default 21 then 23) are applied to each read in turn, the corrected read feeding the next size, until one reports the read error-free; each size uses its own estimated cut-off (the explicit `minKmerFrequency` is ignored, as Musket's multik mode sets every watershed to -1). Oracle `tools/review/oracles/B10/wp21_musket_trim_multik_oracle.py`, 3000/3000 random cases equal.
 - Single-base substitution model (no indels) [1][2].
 
 **Intentionally simplified:**
@@ -131,8 +133,7 @@ The spectrum is computed once from the original reads and held fixed (as Musket)
 **Not implemented:**
 
 - Quality-weighted (q-mer) counting; **users should rely on:** no current alternative in-repo [2].
-- Read trimming/discarding of uncorrectable reads (Musket `-maxtrim`, default 0 = off); **users should rely on:** `SequenceAssembler.QualityTrimReads` for quality-based trimming [2].
-- Musket multiple-k mode (`-multik`; Musket itself ignores it unless enabled).
+- Quality-aware correction (Quake q-mers, mixture-model cut-off, likelihood-ordered candidate search) — audit A9-6, remaining.
 
 ### 5.4 Deviations and Assumptions
 

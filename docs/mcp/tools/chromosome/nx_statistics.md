@@ -23,7 +23,7 @@ reach `threshold%` of it, `nx = lx = 0` (QUAST `None`). Delegates to the canonic
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.cs#L449](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L449)
+- Source: [GenomeAssemblyAnalyzer.cs#L467](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L467)
 
 ## Input Schema
 
@@ -58,5 +58,5 @@ crosses 275 (50% of 550) → `nx = 70, lx = 4, cumulativeLength = 340`.
 
 ## References
 
-- [GenomeAssemblyAnalyzer.CalculateNx](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L449)
+- [GenomeAssemblyAnalyzer.CalculateNx](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L467)
 - [nx_curve](nx_curve.md), [au_n](au_n.md)
