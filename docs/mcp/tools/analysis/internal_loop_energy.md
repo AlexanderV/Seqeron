@@ -36,6 +36,7 @@ any other character is the unknown base `N`.
 | `closingBase5_2`, `closingBase3_2` | string | Yes | Inner closing pair |
 | `mismatch5_1`, `mismatch3_1` | string | Yes | Unpaired bases adjacent to the outer pair |
 | `mismatch5_2`, `mismatch3_2` | string | Yes | Unpaired bases adjacent to the inner pair |
+| `temperature` | number | No | Absolute temperature in Kelvin (default 310.15 = 37 °C); Turner 2004 parameters rescaled with their enthalpies |
 
 ## Output Schema
 

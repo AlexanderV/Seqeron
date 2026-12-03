@@ -178,7 +178,7 @@ Constructed sequence: 5'-`CACA` + `GAAAG` (5-nt loop, first=last=G) + `UGUG`-3' 
 |-----------|-----------|
 | INV-01 | MFE ≤ 0 for every input (the empty structure with ΔG = 0 is always available; the optimum cannot be positive). |
 | INV-02 | Adding nucleotides cannot raise the optimum: `MFE(s)` ≤ `MFE(prefix of s)` — extending the sequence only adds folding options (monotonic non-increase under suffix extension). |
-| INV-03 | The MFE is deterministic (repeated evaluation gives the identical value and structure). The internal classic baseline uses a different per-pair model and is NOT expected to match (corrected 2026-11-25; the earlier "two engines agree" claim was false). |
+| INV-03 | The MFE is deterministic (repeated evaluation gives the identical value and structure). (The former internal fixed-per-pair "classic" baseline, an unsourced second energy model, was removed in audit A7; the benchmark now compares the scalar MFE with `CalculateMfeStructure` of the same engine.) |
 
 ---
 
@@ -245,7 +245,7 @@ separate contract (stem/loop bounds, `StemLoops` output) and documented as not t
 6. **MUST Test (property/invariant INV-02):** monotonic non-increase under suffix extension — Evidence: extending sequence only adds folding options.
 7. **MUST Test:** `PredictStructure("CACAAAAAAAUGUG")` yields dot-bracket `((((......))))` with 4 base pairs C-G/A-U/C-G/A-U — Evidence: hairpin-example-1.html structure.
 8. **SHOULD Test:** `PredictStructure("")` → empty result (no pairs, empty dot-bracket); homopolymer → all dots, 0 pairs — Rationale: documented empty/no-structure modes.
-9. **COULD Test (INV-03 / performance baseline):** optimized DP equals classic baseline across lengths and record timing — Rationale: O(n³) algorithm requires a performance baseline (covered by `RnaSecondaryStructure_MFE_Benchmark`).
+9. **COULD Test (INV-03 / performance baseline):** scalar MFE equals the `CalculateMfeStructure` energy across lengths and record timing — Rationale: O(n³) algorithm requires a performance baseline (covered by `RnaSecondaryStructure_MFE_Benchmark`).
 
 ---
 

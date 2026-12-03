@@ -36,6 +36,7 @@ than the true MFE fold — use [rna_mfe_structure](rna_mfe_structure.md) for tha
 | `minStemLength` | integer | No | Minimum stem length (default 3) |
 | `minLoopSize` | integer | No | Minimum loop size (default 3) |
 | `maxLoopSize` | integer | No | Maximum loop size (default 10) |
+| `temperature` | number | No | Absolute temperature in Kelvin (default 310.15 = 37 °C); Turner 2004 parameters rescaled with their enthalpies |
 
 ## Output Schema
 

@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.ParseDotBracket",
   "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2068",
-  "description": "Parse dot-bracket notation into a list of base-pair coordinates. Supports ()/[]/{}/<> bracket families and letter pairs; unpaired symbols are skipped.",
+  "description": "Parse dot-bracket notation into a list of base-pair coordinates. Supports the ()/[]/{}/<> bracket families and the A-Z/a-z letter pairs (Aa ... Zz) as independent pseudoknot systems; unpaired symbols are skipped. Empty input is rejected at the MCP layer (the library returns an empty list).",
   "inputSchema": {
     "type": "object",
     "properties": {

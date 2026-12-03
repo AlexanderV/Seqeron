@@ -537,14 +537,13 @@ public class MiRnaProperties
     // Reference: docs/algorithms/MiRNA/Target_Site_Prediction.md
     //   §2.2 seedRC = revcomp(seed); 6mer core = seedRC[2..7] (0-based [1..6]),
     //        offset 6mer = seedRC[1..6] (0-based [0..5]); canonical site table.
-    //   §2.4 INV-01 (0<=Score<=1), INV-02 (SeedMatchLength∈{6,7,8}),
+    //   §2.4 INV-01 (Score = max(0, -ContextScore) >= 0; WP-6 / F37 replaced the retired heuristic [0,1] score), INV-02 (SeedMatchLength∈{6,7,8}),
     //        INV-03 (zero-based inclusive End=Start+len-1), INV-04 (canonical
     //        seed sites suppress overlapping offset-6mer), INV-05 (antiparallel).
-    //   §5.2 BASE SCORES: 8mer=1.0, 7mer-m8=0.52, 7mer-A1=0.32, 6mer=0.15,
-    //        offset-6mer=0.10; +0.05 when duplex Matches>10; -0.01 per mismatch;
-    //        clamp to [0,1].
+    //   §5.2 (superseded by F37): Score = max(0, -context score) of TargetScan 5.0 (Grimson 2007);
+    //        the retired heuristic base scores (8mer=1.0 ...) are no longer a model of the code.
     //   §6.1 edge cases: empty/null mRNA, empty miRNA, seed<7nt ⇒ no sites;
-    //        minScore>1.0 ⇒ no sites.
+    //        minScore above every site's Score ⇒ no sites.
     //   §7.1 worked example: let-7a / "GGGGGCUACCUCAGGGGG" / minScore 0.1
     //        ⇒ sites[0] is Seed8mer with SeedMatchLength 8.
     //
@@ -698,8 +697,8 @@ public class MiRnaProperties
     // -- INV-01 / INV-02 / INV-03 / P : invariants over arbitrary inputs --
 
     /// <summary>
-    /// INV-01 (R: score ∈ [0,1]): every emitted site has 0.0 ≤ Score ≤ 1.0 for arbitrary
-    /// (mRNA, miRNA). minScore is left at a permissive 0.0 so the widest set of sites is checked.
+    /// INV-01 (R: score ≥ 0): Score = max(0, −ContextScore) (TargetScan 5.0 / Grimson 2007), hence finite and ≥ 0
+    /// for arbitrary (mRNA, miRNA); no upper bound is a sourced fact. minScore 0.0 checks the widest set of sites.
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property FindTargetSites_Score_InUnitInterval()
@@ -708,7 +707,8 @@ public class MiRnaProperties
         {
             var (miRna, mrna) = input;
             var sites = MiRnaAnalyzer.FindTargetSites(mrna, miRna, minScore: 0.0).ToList();
-            bool ok = sites.All(s => s.Score >= 0.0 && s.Score <= 1.0);
+            bool ok = sites.All(s => double.IsFinite(s.Score) && s.Score >= 0.0
+                && Math.Abs(s.Score - Math.Max(0.0, -(s.ContextScore ?? 0.0))) < 1e-12);
             return ok.Label($"INV-01: scores={string.Join(",", sites.Select(s => s.Score))} mrna='{mrna}' seed='{miRna.SeedSequence}'");
         });
     }
@@ -890,9 +890,9 @@ public class MiRnaProperties
         });
     }
 
-    /// <summary>minScore &gt; 1.0 ⇒ no sites (all scores are clamped to ≤ 1.0; §6.1).</summary>
+    /// <summary>minScore above the largest Score of the unfiltered set ⇒ no sites (the filter is Score ≥ minScore).</summary>
     [FsCheck.NUnit.Property]
-    public Property FindTargetSites_MinScoreAboveOne_YieldsNoSites()
+    public Property FindTargetSites_MinScoreAboveMaxScore_YieldsNoSites()
     {
         var arb = (from mirnaSeq in RnaGen(8, 26)
                    from mrna in RnaGen(0, 60)
@@ -901,8 +901,10 @@ public class MiRnaProperties
         return Prop.ForAll(arb, input =>
         {
             var (miRna, mrna) = input;
-            var sites = MiRnaAnalyzer.FindTargetSites(mrna, miRna, minScore: 1.0001).ToList();
-            return (sites.Count == 0).Label($"minScore>1: got {sites.Count} sites");
+            var all = MiRnaAnalyzer.FindTargetSites(mrna, miRna, minScore: 0.0).ToList();
+            double above = (all.Count == 0 ? 0.0 : all.Max(s => s.Score)) + 1e-6;
+            var sites = MiRnaAnalyzer.FindTargetSites(mrna, miRna, minScore: above).ToList();
+            return (sites.Count == 0).Label($"minScore>max: got {sites.Count} sites");
         });
     }
 

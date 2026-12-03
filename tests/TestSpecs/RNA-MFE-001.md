@@ -55,7 +55,6 @@
 | `CalculateMinimumFreeEnergy(string, int)` | `RnaSecondaryStructure` | **Canonical** | Zuker-style O(n³) DP; deep evidence-based MFE tests. |
 | `CalculateMfeStructure(string, int)` / `PredictStructureMfe(string, int)` | `RnaSecondaryStructure` | **Canonical (structure)** | Zuker traceback over the same matrices; energy = scalar MFE = `CalculateFreeEnergy` of the structure; MCP `rna_mfe_structure` (added 2026-11-25). |
 | `PredictStructure(string, int, int, int)` | `RnaSecondaryStructure` | **Canonical (stem-loop assembly)** | Minimum-free-energy set of non-overlapping `FindStemLoops` candidates (Zuker exterior recursion over the candidates; was a greedy pass until 2026-11-25); `MinimumFreeEnergy` = `CalculateFreeEnergy` of the returned structure; MCP `predict_rna_structure`. Not the MFE fold (no multiloops / interior loops). |
-| `CalculateMinimumFreeEnergyClassic(string, int)` | `RnaSecondaryStructure` | **Internal** | O(n³) baseline using a simplified per-pair energy model; exercised only as a timing comparator in the benchmark (INV-03 = determinism), not separately re-tested. |
 
 ---
 
@@ -65,7 +64,7 @@
 |----|-----------|------------|----------|
 | INV-01 | MFE ≤ 0 for every input (open chain ΔG = 0 is always available; optimum cannot be positive). | Yes | Zuker & Stiegler (1981) |
 | INV-02 | MFE is non-increasing under suffix extension: `MFE(prefix)` ≥ `MFE(prefix+suffix)`. | Yes | Zuker & Stiegler (1981) — extension only adds folding options |
-| INV-03 | MFE score is deterministic (repeated evaluation yields identical value). | Yes | benchmark determinism assertion (RnaSecondaryStructure_MFE_Benchmark). The classic baseline uses a different simplified energy model and is NOT expected to match the Turner-model score. |
+| INV-03 | MFE score is deterministic (repeated evaluation yields identical value). | Yes | benchmark determinism assertion (RnaSecondaryStructure_MFE_Benchmark). |
 
 ---
 
@@ -120,7 +119,7 @@
 ### 5.1 Discovery Summary
 
 - `tests/Seqeron/Seqeron.Genomics.Tests/RnaSecondaryStructureTests.cs` contains pre-existing MFE tests (`CalculateMinimumFreeEnergy_SimpleHairpin_ReturnsNegative` using `Is.LessThan(0)`; `_NoStructure_ReturnsZero`; `_EmptySequence_ReturnsZero`; `_LongerStem_MoreStable`) — all **permissive** (no exact evidence value).
-- `tests/Seqeron/Seqeron.Genomics.Tests/RnaSecondaryStructure_MFE_Benchmark.cs` — `[Explicit]` performance baseline + optimized-engine determinism check (INV-03). The classic baseline uses a different simplified energy model, so the two scores are not expected to match.
+- `tests/Seqeron/Seqeron.Genomics.Tests/RnaSecondaryStructure_MFE_Benchmark.cs` — `[Explicit]` performance baseline + optimized-engine determinism check (INV-03).  The benchmark compares scalar `CalculateMinimumFreeEnergy` with `CalculateMfeStructure` (same engine, energies must agree); the former unsourced fixed-per-pair `CalculateMinimumFreeEnergyClassic` was removed (audit A7).
 - No canonical `{Class}_{Method}_Tests.cs` file existed for MFE.
 
 ### 5.2 Coverage Classification
@@ -144,7 +143,7 @@
 
 - **Canonical file:** `tests/Seqeron/Seqeron.Genomics.Tests/RnaSecondaryStructure_MinimumFreeEnergy_Tests.cs` — all M/S/C cases for `CalculateMinimumFreeEnergy` and `PredictStructure`, evidence-based exact values.
 - **Remove:** the four weak MFE tests in `RnaSecondaryStructureTests.cs` (`_SimpleHairpin_ReturnsNegative`, `_NoStructure_ReturnsZero`, `_EmptySequence_ReturnsZero`, `_LongerStem_MoreStable`) — superseded by the canonical file (no duplication left behind).
-- **Keep:** `RnaSecondaryStructure_MFE_Benchmark.cs` (performance baseline + INV-03 determinism); corrected the broken classic-vs-optimized equality assertion (the two engines use different energy models) to a determinism check.
+- **Keep:** `RnaSecondaryStructure_MFE_Benchmark.cs` (performance baseline + INV-03 determinism); the benchmark compares scalar MFE with `CalculateMfeStructure` (energies equal) plus a determinism check; the dead `CalculateMinimumFreeEnergyClassic` second energy model was removed (audit A7).
 
 ### 5.4 Final State After Consolidation
 

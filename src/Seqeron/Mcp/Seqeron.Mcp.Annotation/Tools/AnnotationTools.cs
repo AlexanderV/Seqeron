@@ -2343,7 +2343,7 @@ public class AnnotationTools
 
     /// <summary>Predict exon/intron gene structure.</summary>
     [McpServerTool(Name = "predict_gene_structure", Title = "Splice — Predict Gene Structure", ReadOnly = true)]
-    [Description("Predict exon/intron gene structure. model=greedy (default): splice-motif model, not coding-aware (greedy non-overlapping intron selection by score; exons >= minExonLength; exons + introns tile the sequence). model=splice_dp: exact dynamic program (GENSCAN/GeneSplicer style) maximising MaxEntScan 5'+3' splice scores (bits, minus intronPenalty per intron) subject to an open reading frame from the start codon (startPosition, default first AUG) to the first in-frame stop with no premature stop; returns the CDS and scores, errors when no open reading frame is reachable.")]
+    [Description("Predict exon/intron gene structure. model=greedy (default): splice-motif model, not coding-aware (greedy non-overlapping intron selection by score; exons >= minExonLength; exons + introns tile the sequence). model=splice_dp: exact dynamic program (GENSCAN/GeneSplicer style) maximising MaxEntScan 5'+3' splice scores (bits, minus intronPenalty per intron) subject to an open reading frame from the start codon (startPosition, default first AUG) to the first in-frame stop with no premature stop; returns the CDS and scores, errors when no open reading frame is reachable. allowUtrIntrons (default false) additionally selects 5'/3' UTR introns independently without a frame constraint.")]
     public static PredictGeneStructureResult PredictGeneStructure(
         [Description("RNA/DNA sequence to analyze")] string sequence,
         [Description("Minimum exon length (nt); for splice_dp the effective minimum is 2 (default 30 for greedy, 3 for splice_dp when omitted)")] int? minExonLength = null,
@@ -2354,7 +2354,8 @@ public class AnnotationTools
         [Description("splice_dp: maximum intron length (nt)")] int maxIntronLength = 100000,
         [Description("splice_dp: minimum MaxEntScan score5 (bits) of a donor")] double minDonorScore = 0.0,
         [Description("splice_dp: minimum MaxEntScan score3 (bits) of an acceptor")] double minAcceptorScore = 0.0,
-        [Description("splice_dp: bits subtracted per intron (default 12)")] double intronPenalty = 12.0)
+        [Description("splice_dp: bits subtracted per intron (default 12, tuned; the MaxEntScan training prior is 8.83)")] double intronPenalty = 12.0,
+        [Description("splice_dp: also select introns in the 5' UTR (before the start codon) and 3' UTR (after the stop), each region independently by maximal non-overlapping net splice score, no reading-frame constraint (default false)")] bool allowUtrIntrons = false)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
@@ -2371,7 +2372,7 @@ public class AnnotationTools
             case "splice_dp":
             {
                 var dp = SpliceSitePredictor.PredictGeneStructureDp(sequence, startPosition, minExonLength ?? 3,
-                    minIntronLength, maxIntronLength, minDonorScore, minAcceptorScore, null, intronPenalty)
+                    minIntronLength, maxIntronLength, minDonorScore, minAcceptorScore, null, intronPenalty, allowUtrIntrons)
                     ?? throw new ArgumentException(
                         "No open reading frame from the start codon to a stop codon is reachable with the splice candidates.",
                         nameof(sequence));

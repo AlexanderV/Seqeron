@@ -41,6 +41,7 @@ The result is rounded to two decimals.
 | `pair3_base2` | string | Yes | 3' base of the pair on the 3' side |
 | `numStates` | integer | No | Equivalent states for degeneracy entropy (n=1 only, default 1) |
 | `bulgeOn5PrimeStrand` | boolean | No | Strand of the bulge: true = between `pair5_base1` and `pair3_base1`, false = between `pair3_base2` and `pair5_base2`; omitted = unknown |
+| `temperature` | number | No | Absolute temperature in Kelvin (default 310.15 = 37 °C); Turner 2004 parameters rescaled with their enthalpies |
 
 `bulgeSize` must be ≥ 1; bases are case-insensitive and T is read as U.
 
