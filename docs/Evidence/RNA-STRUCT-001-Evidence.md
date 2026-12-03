@@ -58,8 +58,7 @@ This document provides evidence for the RNA secondary structure prediction algor
 
 **MFE (Minimum Free Energy) DP:**
 - Zuker–Stiegler V/WM/W recursion over the Turner 2004 loop decomposition (kcal/mol), d2 dangle model and
-  interior-loop rules of ViennaRNA 2.7.2 (see §12). (`CalculateMinimumFreeEnergyClassic`, internal, keeps the
-  old Nussinov weighted-pair baseline for benchmarks only.)
+  interior-loop rules of ViennaRNA 2.7.2 (see §12).
 - O(n³) time (MAXLOOP = 30), O(n²) space
 
 **Stem-Loop Energy Model:**
