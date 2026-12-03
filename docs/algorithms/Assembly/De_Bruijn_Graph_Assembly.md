@@ -129,6 +129,10 @@ contains such a symbol is the k-mer with an A in that position, the contigs are 
 | `minTipLength` | `int` | 0 (= 2k) | tip cut-off in k-mers (Velvet `2 * wordLength`); a chain of exactly this length is not a tip | ≥ 0, else `ArgumentOutOfRangeException` |
 | `coverageCutoff` | `double` | 0 (off) | Velvet `-cov_cutoff`: unitigs whose integer quotient `total k-mer coverage / length` is below it are removed | ≥ 0 and not NaN, else `ArgumentOutOfRangeException` |
 | `autoCoverageCutoff` | `bool` | false | Velvet `-cov_cutoff auto` = `estimated_cov / 2` (length-weighted median unitig coverage) | used only when `coverageCutoff` is 0 |
+| `removeBubbles` | `bool` | **true** | Velvet Tour Bus (`correctedGraph.c correctGraph`; `run2.c` always runs it); false = keep every bubble branch | `false` (with `clipTips: false`) gives the uncleaned textbook unitigs |
+| `maxBubbleLength` | `int` | 100 | Velvet `-max_branch_length` (`MAXREADLENGTH`): a branch (sum of the node lengths after the divergence node, destination included, k-mers = bp) longer than this is not compared; the walk gives up after `2 *` this many nodes (`MAXNODELENGTH`) | ≥ 0, else `ArgumentOutOfRangeException` |
+| `maxBubbleDivergence` | `double` | 0.2 | Velvet `-max_divergence` (`MAXDIVERGENCE`): `1 - LCS / longer length` must not exceed it | [0, 1] and not NaN |
+| `maxBubbleGaps` | `int` | 3 | Velvet `-max_gap_count` (`MAXGAPS`): LCS must be ≥ longer length - this | ≥ 0 |
 
 ### 3.2 Output / Return Value
 
@@ -172,13 +176,26 @@ unitig graph (nodes = unitigs, length = k-mers, arcs = (k-1)-overlaps, arc multi
 occurrences, node coverage = k-mer occurrences, a node takes its reverse-complement twin with it), in the
 `run2.c` order: (a) `clipTips_pg` (`concatenatedPreGraph.c isEligibleTip`): a dead-end chain shorter than 2k
 k-mers goes when it is isolated, or its arc at the junction has multiplicity 1 or is a strict minority;
-(b) `clipTipsHard` (`correctedGraph.c`): every dead-end chain shorter than 2k goes whatever its
-multiplicity (this also deletes isolated unitigs shorter than 2k); both iterate to a fixed point and the
-graph is re-concatenated; (c) optional coverage cut-off, applied in two passes with a re-concatenation in
+(b) bubble removal, the Tour Bus of `correctedGraph.c correctGraph` (below);
+(c) `clipTipsHard` (`correctedGraph.c`, the last step of `correctGraph`): every dead-end chain shorter than
+2k goes whatever its multiplicity (this also deletes isolated unitigs shorter than 2k); the tip stages iterate
+to a fixed point and the graph is re-concatenated between the stages; (d) optional coverage cut-off, applied in two passes with a re-concatenation in
 between (`graphStats.c removeLowCoverageNodesAndDenounceDubiousReads`), then `clipTipsHard` again.
 The cleaned k-mer set is re-spelled into maximal non-branching paths (steps 2-6). A unitig that is its own
 reverse complement is two twin nodes joined by a hairpin arc (Velvet never concatenates across one).
 
+**Tour Bus** (`tourBus`, `tourBusNode`, `tourBusArc`, `comparePaths`, `cleanUpRedundancy`; Zerbino & Birney 2008
+"Error removal"): starting points are the oriented nodes in decreasing order of their heaviest outgoing arc; from
+each unvisited one a Dijkstra-like walk runs, the time of an arc being `length(origin) / multiplicity(arc)`, so
+the path with the higher multiplicity is reached first ("fast"). When a node is reached a second time the two
+paths back to their meeting node are extracted (the sequences of the nodes after the meeting node, each node
+contributing its first `length` bases; longer than `maxBubbleLength` fails) and compared by `compareSequences`:
+score = longest common subsequence (match 1, mismatch and gap 0); the paths are merged when
+`LCS >= longer - maxBubbleGaps` and `1 - LCS / longer <= maxBubbleDivergence`. Merging keeps the fast path
+(`cleanUpRedundancy`): slow nodes of the same aligned length are remapped onto their fast counterparts (coverage
+and the multiplicity of the path arcs added, the node disappears), the walk state (times, predecessors, heap) is
+carried over. Example: a 60-nt genome at 3x with one SNP copy at 1x, k = 7 (31 bp compared, LCS 30): the SNP
+branch (multiplicity 3 against 9) is removed and the genome is one contig.
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
 Start nodes are visited in ordinal order and their out-edges in stored (ordinal) order; an
@@ -198,10 +215,10 @@ deterministic and independent of read order.
 
 ### 5.1 Location and Entry Points
 
-**Implementation location:** [SequenceAssembler.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs); graph cleaning in [SequenceAssembler.DeBruijnCleaning.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.DeBruijnCleaning.cs)
+**Implementation location:** [SequenceAssembler.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs); graph cleaning in [SequenceAssembler.DeBruijnCleaning.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.DeBruijnCleaning.cs), Tour Bus in [SequenceAssembler.DeBruijnBubbles.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.DeBruijnBubbles.cs)
 
 - `SequenceAssembler.AssembleDeBruijn(reads, parameters)` and
-  `AssembleDeBruijn(reads, parameters, includeReverseComplement, clipTips, minTipLength, coverageCutoff, autoCoverageCutoff)`.
+  `AssembleDeBruijn(reads, parameters, includeReverseComplement, clipTips, minTipLength, coverageCutoff, autoCoverageCutoff, removeBubbles, maxBubbleLength, maxBubbleDivergence, maxBubbleGaps)`.
 - `SequenceAssembler.BuildDeBruijnGraph(reads, k)`: k-mer-composition multigraph.
 - `SequenceAssembler.FindMaximalNonBranchingPaths(graph)`: BA3M.
 - Canonical helpers used: `SequenceExtensions.CountKmersSpan` (k-mer counting),
@@ -222,10 +239,13 @@ self-loop (homopolymer / tandem repeat of period 1) makes its node branching.
 Tip clipping (default, `clipTips`) and the coverage cut-off (`coverageCutoff`,
 `autoCoverageCutoff`) follow Velvet 1.2.10 `clipTips_pg`, `clipTipsHard`,
 `removeLowCoverageNodesAndDenounceDubiousReads` and `estimated_cov` (R1-WP5, A2-1/A2-2; oracle
-`tools/review/oracles/B10/wp5_oracle.py`).
+`tools/review/oracles/B10/wp5_oracle.py`). Bubble removal (`removeBubbles`, default true) is Velvet's Tour Bus
+(`correctGraph`, `compareSequences`, `cleanUpRedundancy`; R1-WP14, A2-3; oracle
+`tools/review/oracles/B10/wp14_oracle.py`).
 
 **Not implemented:** read error correction (see `ErrorCorrectReads`, ASSEMBLY-CORRECT-001),
-bubble removal (Velvet Tour Bus; pending, WP14), and repeat resolution with
+Velvet's node-splitting remap of unequal-length bubble branches and the fold of palindromic bubbles
+(Deviations 9-10), and repeat resolution with
 paired-end or long reads; **users should rely on:** production assemblers (SPAdes, Velvet)
 for real sequencing data.
 
@@ -240,6 +260,11 @@ for real sequencing data.
 | 5 | Tip clipping on by default (A2-2) | Default flip | isolated unitigs and dead ends shorter than 2k k-mers are dropped; small textbook inputs need `clipTips: false` | resolved | Velvet runs `clipTips_pg` / `clipTipsHard` unless `-conserve_long` (`run2.c`) [5][7] |
 | 6 | Coverage cut-off optional, off by default (A2-1) | Sourced rule | node coverage = total k-mer multiplicity / length, integer quotient (C `Coordinate` division) | resolved | Velvet `-cov_cutoff` is unset by default (a warning is logged) [7] |
 | 7 | Arcs between unitigs are the (k-1)-overlaps, multiplicity the (k+1)-mer count (0 if none) | Deviation | Velvet arcs come from read-consecutive k-mers only (differ only when two reads jointly create an overlap neither read contains) | accepted | no roadmap/read tracking in this unit |
+| 8 | Tour Bus on by default (A2-3) | Default flip | bubbles of at most 100 bp with LCS ≥ length - 3 and divergence ≤ 0.2 lose the lower-multiplicity branch | resolved | `run2.c` always calls `correctGraph` (no switch); `removeBubbles: false` is the textbook opt-out [5][7] |
+| 9 | Unequal aligned lengths of the bubble nodes (`remapBackOfNodeOntoNeighbour`) | Deviation | Velvet splits the node and keeps the unaligned tail of the slow node as a new node; here the slow node is dropped without transfer | accepted | arcs are (k-1)-overlaps of k-mers here, a split node whose pieces come from two paths cannot be spelled; fast sequence always survives in both |
+| 10 | Palindromic bubble (slow node = twin of a fast node, Velvet `foldSymmetricalNode`) | Deviation | left untouched | accepted | rare (self-complementary path) |
+| 11 | Heap tie order (starting points of equal multiplicity, equal arrival times) | Assumption | Velvet's Fibonacci-heap order depends on its node numbering (read order), unreproducible; ties here are broken by the ordinal spelling of the oriented node | accepted | a bubble is only found when the walk reaches it before its destination was visited, so ties can leave it |
+| 12 | Single-strand model (`includeReverseComplement: false`) | Assumption | no twin nodes: starting points are forward nodes only, so a bubble is found only from an upstream start | accepted | Velvet has no single-strand mode |
 
 ## 6. Edge Cases and Limitations
 
@@ -257,8 +282,8 @@ for real sequencing data.
 ### 6.2 Limitations
 
 Contigs stop at every branch node, so repeats ≥ k-1, sequencing errors (tips, bubbles) and
-heterozygosity fragment the assembly; tips and low-coverage unitigs are cleaned (see 4.1) but bubbles
-(Tour Bus) are not.
+heterozygosity fragment the assembly; tips, low-coverage unitigs and bubbles are cleaned (see 4.1), but
+a bubble of a different shape than a two-branch bubble is not, and unresolved tangles stay.
 
 ## 7. Examples and Related Material
 

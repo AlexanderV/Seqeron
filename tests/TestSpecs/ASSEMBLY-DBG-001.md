@@ -295,3 +295,20 @@ New parameters of `AssembleDeBruijn`: `clipTips` (default true, Velvet `clipTips
 | R5-8 | `AssembleDeBruijn_Cleaning_MatchesVelvetOracle` (15 frozen oracle cases) | differential vs oracle |
 | R5-F | Fuzzing `AssembleDeBruijn_RandomCleaning_OnlyRemovesKmers_AndIsDeterministic`, `AssembleDeBruijn_PlantedTips_ClippingRecoversTheErrorFreeGenome` | cleaning only removes k-mers; planted errors recovered to the error-free genome |
 | R5-M | MCP `AssembleDeBruijnTests`: `_TipClipping_IsOnByDefault_AndFalseKeepsTheTip`, `_MinTipLength_IsInKmers_AndZeroMeansTwoK`, `_CoverageCutoff_UsesIntegerQuotientOfCoverageAndLength`, `_AutoCoverageCutoff_...`, `_InvalidCleaningParameters_Throw` | binding delegates, defaults |
+
+## R1-WP14 addendum (2026-12-03): Velvet Tour Bus bubble removal (A2-3)
+
+New parameters of `AssembleDeBruijn`: `removeBubbles` (default **true**, Velvet `correctGraph`, run between `clipTips_pg` and `clipTipsHard`), `maxBubbleLength` (100, `-max_branch_length`), `maxBubbleDivergence` (0.2, `-max_divergence`), `maxBubbleGaps` (3, `-max_gap_count`). Implementation `SequenceAssembler.DeBruijnBubbles.cs`; oracle `tools/review/oracles/B10/wp14_oracle.py`. Tests that lock textbook (uncleaned) unitigs now pass `removeBubbles: false` together with `clipTips: false`; `AssembleDeBruijn_Cleaning_MatchesVelvetOracle` (wp5 cases, no tour bus) passes `removeBubbles: false`.
+
+| ID | Test (SequenceAssembler_AssembleDeBruijn_Tests unless noted) | Locks |
+|----|------|-------|
+| R14-1 | `AssembleDeBruijn_BubbleRemoval_IsOnByDefault_AndTheLowerCoverageBranchGoes` | SNP bubble 3x/1x: default = genome contig, `removeBubbles:false` = 4 unitigs (oracle) |
+| R14-2 | `AssembleDeBruijn_BubbleRemoval_KeepsTheHigherCoverageBranch` | variant at 3x wins over the genome at 1x |
+| R14-3 | `AssembleDeBruijn_MaxBubbleLength_BoundsTheSumOfTheNodeLengthsAfterTheOrigin` (29/30/31/100) | `extractSequence`: branch 7 + destination 24 = 31 bp |
+| R14-4 | `AssembleDeBruijn_MaxBubbleDivergence_IsOneMinusLcsOverTheLongerBranch` (0.03/0.04/0.2/0) | 1 - 30/31 = 0.0323 |
+| R14-5 | `AssembleDeBruijn_MaxBubbleGaps_RequiresTheLcsToBeWithinTheGapAllowance` (0/1/3) | LCS 30 >= 31 - gaps |
+| R14-6 | `_BubbleRemoval_ThreeSubstitutionsPassAtThreeGapsAndFailAtTwo`, `_RemovesASingleBaseDeletionBranch` | 1-3 substitutions, indel branch |
+| R14-7 | `_BubbleRemoval_CleanReadsAreUnchanged`, `_IsStrandSymmetric`, `_InvalidParameters_Throw` | no bubble = no change; reverse-complemented reads give the same contigs; argument validation |
+| R14-8 | `AssembleDeBruijn_BubbleRemoval_MatchesVelvetOracle` (8 frozen oracle cases, seed 20260526) | differential vs oracle |
+| R14-F | Fuzzing `AssembleDeBruijn_PlantedBubbles_RemovalRecoversTheErrorFreeGenome`, `AssembleDeBruijn_RandomBubbleRemoval_OnlyRemovesKmers_AndIsDeterministic` | planted SNP bubbles (1-3 substitutions) recovered to the error-free genome; never invents k-mers; `maxBubbleLength 0` = no merge |
+| R14-M | MCP `AssembleDeBruijnTests`: `_BubbleRemoval_IsDefault_AndParametersAreReachable`, `_InvalidBubbleParameters_Throw` | wrapper default true, knobs reachable |
