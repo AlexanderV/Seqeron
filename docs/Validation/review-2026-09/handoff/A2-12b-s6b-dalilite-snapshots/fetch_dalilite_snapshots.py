@@ -77,7 +77,8 @@ def write_summary(final=False):
     head = (f'SUMMARY{" FINAL" if final else " (in progress)"} stage={stage[0]} elapsed_s={int(time.time() - T0)} requests={counter[0]} ok={stats["ok"]} notfound={stats["notfound"]} failed={stats["failed"]} '
             f'toolarge={stats["toolarge"]} timeout={stats["timeout"]} archives_kept={len(kept)} rejected_candidates={state["rejected"]} text_pages={state["pages"]} skipped_known_404={state["skipped_known"]} '
             f'same_capture_skips={state["same_capture"]} cdx_truncated={len(state["cdx_truncated"])} run4_not_read={state.get("run4_not_read", 0)} run4_capped={state.get("run4_capped", 0)} '
-            f'run5_pdfs={state.get("run5_pdfs", 0)} run5_pdfs_read={state.get("run5_pdfs_read", 0)} run5_capped={state.get("run5_capped", 0)}')
+            f'run5_pdfs={state.get("run5_pdfs", 0)} run5_pdfs_read={state.get("run5_pdfs_read", 0)} run5_capped={state.get("run5_capped", 0)} '
+            f'run6_listed={state.get("run6_listed", 0)} run6_read={state.get("run6_read", 0)} run6_not_read={state.get("run6_not_read", 0)} run6_capped={state.get("run6_capped", 0)} run6_parts={",".join(state.get("run6_parts", [])) or "-"}')
     with open(f'{out}/report.txt', 'w') as f:
         f.write(head + '\n')
         for n in sorted(report_lines):
@@ -859,18 +860,16 @@ def pdf_text_fallback(raw):
     return '\n'.join(lines)
 
 
-def run5_pdfs():
-    rows = [l.rstrip('\n').split('\t') for l in open(RUN5_PDFS) if l.strip() and not l.startswith('#')]
-    state['run5_pdfs'] = len(rows)
-    os.makedirs(f'{out}/found/pdf5', exist_ok=True)
-    stage[0] = 'P5 pdfs (run 5)'
+def read_pdfs(rows, prefix, subdir, tag, key):
+    """rows = (url, timestamp | 'live', mime). Each PDF is downloaded to out/found/<subdir>/ (never zipped) and read with pdfinfo / pdftotext -layout AND the own decoder; text -> out/pages/<prefix>_*.txt, one `<tag>` fact line each."""
+    os.makedirs(f'{out}/found/{subdir}', exist_ok=True)
     n_read = 0
     for i, (u, ts, mime) in enumerate(rows, 1):
         name = re.sub(r'[^A-Za-z0-9._-]', '_', os.path.basename(urllib.parse.urlparse(u).path) or 'x.pdf')
-        dest = f'{out}/found/pdf5/{i:02d}_{ts}_{name}'
-        r = fetch(snap_url(ts, u), dest=dest, max_time=180, cap=30_000_000)
+        dest = f'{out}/found/{subdir}/{i:02d}_{ts}_{name}'
+        r = fetch(u if ts == 'live' else snap_url(ts, u), dest=dest, max_time=180, cap=30_000_000)
         if r['status'] != 'OK' or not os.path.exists(dest):
-            log(f'PDF5-NOT-READ {u} {ts} status={r["status"]} http={r["http"]}')
+            log(f'{tag}-NOT-READ {u} {ts} status={r["status"]} http={r["http"]}')
             continue
         raw = open(dest, 'rb').read()
         sha = hashlib.sha256(raw).hexdigest()
@@ -886,24 +885,53 @@ def run5_pdfs():
             t1 = subprocess.run(['pdftotext', '-layout', dest, '-'], capture_output=True, text=True, timeout=180, errors='replace').stdout
         except Exception as e:
             t1 = ''
-            log(f'PDF5 pdftotext failed on {u}: {e}')
+            log(f'{tag} pdftotext failed on {u}: {e}')
         t2 = pdf_text_fallback(raw)
         filters = sorted({f.decode() for m in re.finditer(rb'<<((?:(?!obj).)*?)>>\s*stream', raw, re.S) for f in pdf_filters(m.group(1))})
         text = t1 if len(t1.strip()) >= len(t2.strip()) else t2
         names = sorted(set(re.findall(r'(?i)dali[ _.-]?lite[A-Za-z0-9_.-]*\.(?:tar\.gz|tgz|zip|tar\.Z|tar|gz)', text)))
         vers = sorted(set(re.findall(r'DaliLite[ _.-]*v?\.?\s*(\d+(?:\.\d+)+)', text)))
-        log(f'PDF5 {u} {ts} sha256={sha} bytes={len(raw)} pages={pages} chars_pdftotext={len(t1.strip())} chars_fallback={len(t2.strip())} archive_names={",".join(names)} versions={",".join(vers)} '
+        log(f'{tag} {u} {ts} sha256={sha} bytes={len(raw)} pages={pages} chars_pdftotext={len(t1.strip())} chars_fallback={len(t2.strip())} archive_names={",".join(names)} versions={",".join(vers)} '
             f'producer={producer or "?"} filters={",".join(filters) or "none"}')
         if not text.strip():
-            log(f'PDF5-NOT-READ {u} {ts} no text from pdftotext nor from the fallback decoder (a scanned image?)')
+            log(f'{tag}-NOT-READ {u} {ts} no text from pdftotext nor from the fallback decoder (a scanned image?)')
             continue
         n_read += 1
-        state['run5_pdfs_read'] = n_read
-        open(f'{out}/pages/r5_{i:02d}_{ts}_{name}.txt', 'w').write(f'{u}\t{ts}\t{r["final"]}\n' + text)
+        state[key] = n_read
+        open(f'{out}/pages/{prefix}_{i:02d}_{ts}_{name}.txt', 'w').write(f'{u}\t{ts}\t{r["final"]}\n' + text)
         note_versions(u, text)
         mention_names(u, ts, text)
         follow_links4(''.join(f'<a href="{x}">' for x in re.findall(r'(?:https?|ftp)://[^\s"<>()\\]+', text)), r['final'], f'link in PDF {u} {ts}', {})
         write_summary()
+    return n_read
+
+
+def run5_pdfs():
+    rows = [l.rstrip('\n').split('\t') for l in open(RUN5_PDFS) if l.strip() and not l.startswith('#')]
+    state['run5_pdfs'] = len(rows)
+    stage[0] = 'P5 pdfs (run 5)'
+    read_pdfs(rows, 'r5', 'pdf5', 'PDF5', 'run5_pdfs_read')
+
+
+def cdx_pages(cdx_specs, tagp='r5'):
+    """For every `cdx` line (kind, prefix URL, [regex on the original URL]): the CDX of the prefix (1) archive extensions, (2) HTTP 200 text pages (no query strings; optionally filtered by the regex). Archive-looking names
+    become candidates; returns {(url, timestamp): prefix} of the pages (not images / data files)."""
+    pages5 = {}
+    for sp in cdx_specs:
+        b = sp[1]
+        pat = sp[2] if len(sp) > 2 and sp[2] else ''
+        q = urllib.parse.quote(b, safe=':/~')
+        tag = tagp + '_' + hashlib.sha1(b.encode()).hexdigest()[:10]
+        rows2 = cdx(f'url={q}&matchType=prefix&collapse=urlkey&{flt("original", r".*\.(tar\.gz|tgz|tar|zip|Z|gz|bz2)")}', f'{tag}_archives', f'{b} (archive extensions)')
+        extra = f'&{flt("original", pat)}' if pat else ''
+        rows1 = cdx(f'url={q}&matchType=prefix&collapse=urlkey&{flt("statuscode", "200")}&{flt("mimetype", "text/.*")}&{flt("!original", r".*(\?|daliquery).*")}{extra}', f'{tag}_pages', f'{b} (HTTP 200 text pages{" matching " + pat if pat else ""})')
+        for ts, status, mime, digest, orig in rows1 + rows2:
+            if candidate_kind(orig):
+                candidates.setdefault(orig, f'CDX {b} {ts} {status}')
+        for ts, status, mime, digest, orig in rows1:
+            if status == '200' and '?' not in orig and not TEXT_EXT.search(orig.split('?')[0]):
+                pages5.setdefault((orig, ts), b)
+    return pages5
 
 
 def run5():
@@ -915,21 +943,7 @@ def run5():
     cdx_specs = [x for x in specs if x[0] == 'cdx']
     matrix_bases = [x[1] for x in specs if x[0] == 'matrix']
     stage[0] = 'B5 cdx (run 5)'
-    pages5 = {}
-    for sp in cdx_specs:
-        b = sp[1]
-        pat = sp[2] if len(sp) > 2 and sp[2] else ''
-        q = urllib.parse.quote(b, safe=':/~')
-        tag = 'r5_' + hashlib.sha1(b.encode()).hexdigest()[:10]
-        rows2 = cdx(f'url={q}&matchType=prefix&collapse=urlkey&{flt("original", r".*\.(tar\.gz|tgz|tar|zip|Z|gz|bz2)")}', f'{tag}_archives', f'{b} (archive extensions)')
-        extra = f'&{flt("original", pat)}' if pat else ''
-        rows1 = cdx(f'url={q}&matchType=prefix&collapse=urlkey&{flt("statuscode", "200")}&{flt("mimetype", "text/.*")}&{flt("!original", r".*(\?|daliquery).*")}{extra}', f'{tag}_pages', f'{b} (HTTP 200 text pages{" matching " + pat if pat else ""})')
-        for ts, status, mime, digest, orig in rows1 + rows2:
-            if candidate_kind(orig):
-                candidates.setdefault(orig, f'CDX {b} {ts} {status}')
-        for ts, status, mime, digest, orig in rows1:
-            if status == '200' and '?' not in orig and not TEXT_EXT.search(orig.split('?')[0]):
-                pages5.setdefault((orig, ts), b)
+    pages5 = cdx_pages(cdx_specs)
     write_summary()
 
     stage[0] = 'P5 pages (run 5)'
@@ -969,8 +983,184 @@ def run5():
     log(f'RUN5 pdfs={state.get("run5_pdfs", 0)} read={state.get("run5_pdfs_read", 0)} cdx_prefixes={len(cdx_specs)} pages={len(todo)} candidates={len(candidates)} kept={len(kept)} cdx_truncated={len(state["cdx_truncated"])}')
 
 
+# ---- RUN 6 (WP93): the 888 CDX-listed pages that run 5 did not read (its cap of 800) + what run 5 showed is still unasked ------------------------------------------------------------------------------
+# Run 5 (1743 requests, failed 0): 910 name probes = 404, no archive under any of 9 CDX prefixes, 800 of 1688 listed pages read, the 7 PDFs read; the other 888 pages (run5_unfetched.txt) were NOT read. Run 6 reads ALL of them
+# (no cap), in this order, so that a Ctrl-C after a part leaves a complete zip for that part (run.sh packs out/ also on Ctrl-C; the script writes report.txt / summary.json on SIGINT / SIGTERM; `PART-DONE` lines in
+# fetch.log):  part a / l = the pages that can matter (`run6_pages.tsv`, kinds `a` = CDX-listed non-chain pages incl. every `/downloads/dalilite/`, `/downloads/dalitest/` and `DaliLite/` page, `l` = pages that run-5 pages link to and no
+# run asked, `p` = the one live PDF) + the in-scope pages THEY link to (round 2, no cap; known URLs of runs 3 - 5 in run6_asked.txt.gz are skipped); part c = the CDX of the new prefixes of `run6_bases.tsv`
+# (ftp.embl-ebi.ac.uk, the Helsinki `downloads/` directories), their pages, the name matrix of the new bases and the candidate links; part b = the 689 per-chain result pages `.../dali/HTML/*.html` (the same Dali
+# server template: 770 of 770 already read pages have no link at all, yet every page is read), then the candidates found there. A page that answers 200 but is not text (a binary, a presentation) is logged as PAGE-DATA with its sha256,
+# its body is not kept. Pages are saved under out/pages/r6_*.txt only (no copy in out/listings).
+RUN6_PAGES = os.environ.get('DALI_RUN6_PAGES', os.path.join(os.path.dirname(os.path.abspath(out)), 'run6_pages.tsv'))
+RUN6_BASES = os.environ.get('DALI_RUN6_BASES', os.path.join(os.path.dirname(os.path.abspath(out)), 'run6_bases.tsv'))
+RUN6_ASKED = os.environ.get('DALI_RUN6_ASKED', os.path.join(os.path.dirname(os.path.abspath(out)), 'run6_asked.txt.gz'))
+RUN6_PARTS = set(os.environ.get('DALI_RUN6_PARTS', 'a,c,b').split(','))                # a restart can ask for the parts that are still missing, e.g. DALI_RUN6_PARTS=b
+MAX_ROUND2_6 = int(os.environ.get('DALI_MAX_R6_ROUND2', '1000000'))        # no practical cap; CAPPED is logged and counted if it is ever reached
+
+
+def norm_asked(u):
+    return re.sub(r'^(https?://[^/:]+):80(?=/|$)', r'\1', u).rstrip('/')
+
+
+def page6(u, ts, part, n, queue2):
+    """Read one page at its capture (ts '-' = nearest capture). Returns (result, status): `read` | `data` | `not-read`; text pages are saved as out/pages/r6_<part><n>_*.txt, their links followed one level."""
+    when = ts if re.fullmatch(r'\d{14}', ts) else '2008'
+    dest = f'{out}/listings/.r6tmp'
+    r = fetch(snap_url(when, u), dest=dest, max_time=180, cap=CAP)
+    if r['status'] != 'OK' or not r['http'].startswith('2') or not os.path.exists(dest):
+        if os.path.exists(dest):
+            os.remove(dest)
+        log(f'PAGE-NOT-READ {u} {ts} status={r["status"]} http={r["http"]}')
+        return 'not-read'
+    raw = open(dest, 'rb').read()
+    os.remove(dest)
+    ctype = (r['ctype'] or '').lower()
+    name = re.sub(r'[^A-Za-z0-9._-]', '_', os.path.basename(urllib.parse.urlparse(u).path.rstrip('/')) or 'index')
+    if raw[:5] == b'%PDF-' or 'pdf' in ctype:
+        tmp = f'{out}/pages/.r6.pdf'
+        open(tmp, 'wb').write(raw)
+        t1 = ''
+        try:
+            t1 = subprocess.run(['pdftotext', '-layout', tmp, '-'], capture_output=True, text=True, timeout=180, errors='replace').stdout
+        except Exception as e:
+            log(f'PDF6 pdftotext failed on {u}: {e}')
+        os.remove(tmp)
+        t2 = pdf_text_fallback(raw)
+        text = t1 if len(t1.strip()) >= len(t2.strip()) else t2
+        log(f'PDF6 {u} {ts} sha256={hashlib.sha256(raw).hexdigest()} bytes={len(raw)} chars_pdftotext={len(t1.strip())} chars_fallback={len(t2.strip())}')
+        link_text = ''.join(f'<a href="{x}">' for x in re.findall(r'(?:https?|ftp)://[^\s"<>()\\]+', text))
+    else:
+        text_like = ctype.startswith('text/') or 'html' in ctype or 'xml' in ctype or (not ctype.startswith(('application/octet', 'application/zip', 'application/x-')) and b'\0' not in raw[:2048])
+        if not text_like or b'\0' in raw[:2048]:
+            mg = 'gzip' if raw[:2] == b'\x1f\x8b' else 'zip' if raw[:4] == b'PK\x03\x04' else 'elf' if raw[:4] == b'\x7fELF' else 'other'
+            log(f'PAGE-DATA {u} {ts} sha256={hashlib.sha256(raw).hexdigest()} bytes={len(raw)} type={ctype} magic={mg} (not text: body not kept)')
+            state['run6_data'] = state.get('run6_data', 0) + 1
+            return 'data'
+        text = raw[:2_000_000].decode('latin-1')
+        link_text = text
+    if not text.strip():
+        log(f'PAGE-NOT-READ {u} {ts} status=EMPTY http={r["http"]}')
+        return 'not-read'
+    state['pages'] += 1
+    open(f'{out}/pages/r6_{part}{n:04d}_{when}_{name}.txt', 'w').write(f'{u}\t{ts}\t{r["final"]}\n' + text)
+    log(f'PAGE {u} {ts} ({len(text)} bytes)')
+    note_versions(u, text)
+    mention_names(u, ts, text)
+    follow_links4(link_text, r['final'], f'link on page {u} {ts}', queue2)
+    return 'read'
+
+
+def run6():
+    log(f'PLAN run 6: pages {RUN6_PAGES}, bases {RUN6_BASES}, asked {RUN6_ASKED}, delay {DELAY}s, cap {CAP} bytes')
+    state['external_dali_links'] = []
+    state['run6_parts'] = []
+    rows = [l.rstrip('\n').split('\t') for l in open(RUN6_PAGES) if l.strip() and not l.startswith('#')]
+    rows = [(r + ['', '', ''])[:4] for r in rows]
+    import gzip
+    asked = set()
+    if os.path.exists(RUN6_ASKED):
+        asked = {norm_asked(l.strip()) for l in gzip.open(RUN6_ASKED, 'rt', errors='replace') if l.strip()}
+    part_a = [r for r in rows if r[0] in ('a', 'l')]
+    part_b = [r for r in rows if r[0] == 'b']
+    live = [(r[1], 'live', 'application/pdf') for r in rows if r[0] == 'p']
+    state['run6_listed'] = len(rows)
+    state['run6_read'] = 0
+    state['run6_not_read'] = 0
+    log(f'RUN6 {len(rows)} listed: {len(part_a)} in part a/l, {len(part_b)} per-chain pages in part b, {len(live)} live PDF(s); {len(asked)} URLs of runs 3 - 5 known (not re-read in round 2)')
+    write_summary()
+    seen = {(r[1], r[2]) for r in rows}
+    listed_norm = {norm_asked(r[1]) for r in rows}
+    queue2 = {}
+    counts = {'read': 0, 'data': 0, 'not-read': 0}
+
+    def go(chunk, part, label):
+        for k, (kind, u, ts, note) in enumerate(chunk, 1):
+            res = page6(u, ts, kind, k, queue2)
+            counts[res] += 1
+            state['run6_read'] = counts['read'] + counts['data']
+            state['run6_not_read'] = counts['not-read']
+            if k % 50 == 0:
+                log(f'PROGRESS6 {label} {k}/{len(chunk)} read={counts["read"]} data={counts["data"]} not_read={counts["not-read"]} requests={counter[0]} elapsed={int(time.time() - T0)}s')
+
+    def probe_candidates(label):
+        urls = [u for u in candidates if (u, 2008) not in tried]
+        log(f'STAGE C ({label}): {len(urls)} new candidate links to probe')
+        answers = {u: probe(u, 2008) for u in urls}
+        kept_urls = [u for u in urls if answers.get(u) == 'KEPT']
+        failed = [u for u in urls if answers.get(u) == 'FAILED']
+        log(f'STAGE C ({label}) {len(urls)} URLs: {len(kept_urls)} kept an archive, {len(failed)} FAILED; answers: ' + str({u: answers[u] for u in urls}))
+        write_summary()
+        stage_d(kept_urls, failed)
+
+    # ---- part a / l -------------------------------------------------------------------------------
+    if 'a' in RUN6_PARTS:
+        stage[0] = 'A6 interesting pages (run 6)'
+        go(part_a, 'a', 'part a/l')
+        todo = [h for h in queue2 if norm_asked(h) not in asked and norm_asked(h) not in listed_norm and (h, '2008') not in seen]
+        log(f'ROUND2 {len(queue2)} in-scope pages linked from part a/l, {len(todo)} not known to runs 3 - 5 / not listed')
+        if len(todo) > MAX_ROUND2_6:
+            log(f'CAPPED round 2 (run 6): {len(todo)} linked pages, only the first {MAX_ROUND2_6} are fetched (the rest is LISTED in out/run6_round2_unfetched.txt)')
+            open(f'{out}/run6_round2_unfetched.txt', 'w').write('\n'.join(todo[MAX_ROUND2_6:]) + '\n')
+            state['run6_capped'] = len(todo) - MAX_ROUND2_6
+            todo = todo[:MAX_ROUND2_6]
+        stage[0] = 'A6 linked pages (run 6 round 2)'
+        q3 = {}
+        for k, h in enumerate(todo, 1):
+            seen.add((h, '2008'))
+            res = page6(h, '-', 'l2', k, q3)
+            counts[res] += 1
+            state['run6_read'] = counts['read'] + counts['data']
+            state['run6_not_read'] = counts['not-read']
+        stage[0] = 'L6 live PDF (run 6)'
+        if live:
+            read_pdfs(live, 'r6', 'pdf6', 'PDF6', 'run6_live_pdfs_read')
+        probe_candidates('run 6 part a')
+        state['run6_parts'].append('a')
+        write_summary()
+        log(f'PART-DONE a read={counts["read"]} data={counts["data"]} not_read={counts["not-read"]} round2={len(todo)} requests={counter[0]} elapsed={int(time.time() - T0)}s')
+
+    # ---- part c: new prefixes, their pages, the name matrix of the new bases ------------------------
+    if 'c' in RUN6_PARTS:
+        stage[0] = 'C6 cdx of the new prefixes (run 6)'
+        specs = [l.rstrip('\n').split('\t') for l in open(RUN6_BASES) if l.strip() and not l.startswith('#')]
+        cdx_specs = [x for x in specs if x[0] == 'cdx']
+        matrix_bases = [x[1] for x in specs if x[0] == 'matrix']
+        pages6 = cdx_pages(cdx_specs, 'r6')
+        cpages = [('c', u, ts, 'cdx') for (u, ts) in sorted(pages6) if (u, ts) not in seen and norm_asked(u) not in asked]
+        for u, ts in sorted(pages6):
+            seen.add((u, ts))
+        log(f'PART c: {len(pages6)} CDX-listed pages of the new prefixes, {len(cpages)} not known / not listed')
+        write_summary()
+        stage[0] = 'C6 pages of the new prefixes (run 6)'
+        go(cpages, 'c', 'part c pages')
+        stage[0] = 'C6 probes (run 6)'
+        matrix = [b + n for b in matrix_bases for n in NAMES + NEW_NAMES]
+        urls = list(dict.fromkeys([u for u in candidates if (u, 2008) not in tried] + matrix))
+        log(f'STAGE C (run 6 part c): {len(urls)} URLs to probe ({len(matrix)} (base, name) pairs of {len(matrix_bases)} bases + candidates)')
+        answers = {u: probe(u, 2008) for u in urls}
+        kept_urls = [u for u in urls if answers.get(u) == 'KEPT']
+        failed = [u for u in urls if answers.get(u) == 'FAILED']
+        toolarge = [u for u in urls if answers.get(u) in ('TOO-LARGE', 'TIMEOUT')]
+        log(f'STAGE C (run 6 part c) {len(urls)} URLs: {len(kept_urls)} kept an archive, {len(toolarge)} too large / timed out, {len(failed)} FAILED (not evidence of absence)')
+        write_summary()
+        stage_d(kept_urls, failed)
+        state['run6_parts'].append('c')
+        write_summary()
+        log(f'PART-DONE c pages={len(cpages)} probes={len(urls)} kept={len(kept_urls)} requests={counter[0]} elapsed={int(time.time() - T0)}s')
+
+    # ---- part b: the per-chain result pages --------------------------------------------------------
+    if 'b' in RUN6_PARTS:
+        stage[0] = 'B6 per-chain pages (run 6)'
+        go(part_b, 'b', 'part b')
+        probe_candidates('run 6 part b')
+        state['run6_parts'].append('b')
+        write_summary()
+        log(f'PART-DONE b read={counts["read"]} data={counts["data"]} not_read={counts["not-read"]} requests={counter[0]} elapsed={int(time.time() - T0)}s')
+    log(f'RUN6 listed={len(rows)} read={counts["read"]} data={counts["data"]} not_read={counts["not-read"]} candidates={len(candidates)} kept={len(kept)} external_dali_links={len(state["external_dali_links"])} cdx_truncated={len(state["cdx_truncated"])}')
+
+
 try:
-    {'run4': run4, 'run5': run5}.get(os.environ.get('DALI_MODE'), run)()
+    {'run4': run4, 'run5': run5, 'run6': run6}.get(os.environ.get('DALI_MODE'), run)()
     stage[0] = 'done'
     write_summary(final=True)
     log(f'DONE requests={counter[0]} kept={len(kept)} stats={stats}')

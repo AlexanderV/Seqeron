@@ -140,6 +140,26 @@ def data(scenario):
         cap(B5 + 'DaliLite_1.0.tar.gz', '20040901000000', release('1.0'), hide=True)           # reachable only through the name matrix
         for i in range(3):
             cap(f'http://www.bioinfo.biocenter.helsinki.fi:8080/dali/q{i}.html', '20040101000000', b'<html>nothing</html>', mime='text/html')
+    if scenario == 'run6':                                                                # run 6: pages / data / PDF / 404 in part a, round 2 with a known URL skipped, a live PDF, part c (CDX + matrix), per-chain pages with a link
+        W = 'http://www.bioinfo.biocenter.helsinki.fi:8080/downloads/'
+        W2 = 'http://www.bioinfo.biocenter.helsinki.fi/downloads/'
+        cap(W + 'dalilite/', '20040815170255', b'<html>Index of dalilite <a href="README">README</a> <a href="DaliLite_2.1.tar.gz">tar</a> <a href="known.html">known</a> <a href="newpage.html">new</a> <a href="http://example.org/DaliLite_9.tar.gz">ext</a></html>', mime='text/html')
+        cap(W + 'dalilite/DaliLite_2.1.tar.gz', '20040901000000', release('2.1'), hide=True)     # reachable only through the link on the part-a page
+        cap(W + 'dalilite/newpage.html', '20081212000000', b'<html>DaliLite_1.5.tgz is mentioned here</html>', mime='text/html')
+        cap(W + 'dalilite/README', '20081212000000', b'DaliLite readme', mime='text/plain')
+        cap(W + 'dalilite/known.html', '20081212000000', b'<html>known to runs 3 - 5</html>', mime='text/html')
+        cap(W + 'data.bin', '20040815170000', b'\x7fELF\x02\x01\x01\0' + b'\0' * 64, mime='application/octet-stream')
+        cap(W + 'doc.pdf', '20040815170001', make_pdf(['Fl'], 'DaliLite documentation text and DaliLite_0.8.tar.gz'), mime='application/pdf')
+        cap('http://www.bioinfo.biocenter.helsinki.fi:8080/dali/DaliLite/index.html', '20040812114447', b'<html>D A L I L I T E v. 2.1 Feb. 2004 <a href="DaliLite.tar.gz">Click here</a></html>', mime='text/html')
+        cap(W2 + 'index.html', '20050101000000', b'<html>Downloads <a href="DaliLite_3.0.tar.gz">3.0</a></html>', mime='text/html')
+        cap(W2 + 'DaliLite_3.0.tar.gz', '20050102000000', release('3.0'), hide=True)           # reachable only through the link on the CDX-listed part-c page
+        cap(W2 + 'dali/DaliLite_1.0.tar.gz', '20050103000000', release('1.0'), hide=True)      # reachable only through the name matrix
+        D6 = 'http://www.bioinfo.biocenter.helsinki.fi:8080/dali/HTML/'
+        cap(D6 + '1aaaA.html', '20041128044933', b'<HTML><PRE>chain page without links</PRE></HTML>', mime='text/html')
+        cap(D6 + '1aabA.html', '20041128044934', b'<HTML><PRE>chain page</PRE><a href="old/DaliLite_0.5.tar.gz">x</a></HTML>', mime='text/html')
+        cap(D6 + 'old/DaliLite_0.5.tar.gz', '20041128044935', release('0.5'), hide=True)      # reachable only through a part-b page (probed after part b)
+        cap(D6 + '1aacA.html', '20041128044936', b'<HTML><PRE>chain page</PRE></HTML>', mime='text/html')
+        d['LIVE/live/t.pdf'] = [dict(ts='20260101000000', status=200, mime='application/pdf', body=make_pdf(['A85'], 'live pdf: DaliLite tutorial text'), size=0, length=True, hide=True, stall=False)]
     if scenario == 'stall':
         cap(H + 'v5/DaliLite_5.0.tar.gz', '20190101000000', size=1_000_000, stall=True)
     return d
@@ -188,6 +208,9 @@ class Mock(BaseHTTPRequestHandler):
             if srv.refuse_filters and 'filter' in q:
                 return self.reply(400, b'bad filter')
             return self.cdx(q)
+        if u.path.startswith('/live/'):
+            caps = srv.data.get('LIVE' + u.path, [])
+            return self.reply(200, caps[0]['body'], caps[0]['mime']) if caps else self.reply(404, b'no')
         m = re.match(r'^/web/(\d+)id_/(.*)$', u.path + ('?' + u.query if u.query else ''))
         if not m:
             return self.reply(404, b'no')
@@ -373,6 +396,44 @@ def main():
     check('MENTION DaliLite_0.8.tar.gz' in log8 and 'MENTION DaliLite_0.7.tgz' in log8, 'archive names written in the text of the PDFs are logged (MENTION)')
     check('PDF5-NOT-READ http://www.ebi.ac.uk:80/gone.pdf' in log8, 'a PDF that answers 404 is logged as not read')
     check(os.path.exists(os.path.join(work8, 'out', 'pages')) and len([f for f in os.listdir(os.path.join(work8, 'out', 'pages')) if f.startswith('r5_')]) >= 3 and os.path.isdir(os.path.join(work8, 'out', 'found', 'pdf5')), 'texts under out/pages/r5_*, the PDFs under out/found/pdf5 (never zipped)')
+    srv.shutdown()
+    # ---- (9) run 6
+    print('(9) run 6: part a (pages, data, PDF, 404, round 2 with a known URL skipped, live PDF), part c (CDX + page link + name matrix), part b (per-chain pages), parts restart')
+    srv, host = serve('run6', every429=10 ** 9)
+    work9 = os.path.join(tmp, 'w9')
+    os.makedirs(work9)
+    W = 'http://www.bioinfo.biocenter.helsinki.fi:8080/downloads/'
+    D6 = 'http://www.bioinfo.biocenter.helsinki.fi:8080/dali/HTML/'
+    open(os.path.join(work9, 'run6_pages.tsv'), 'w').write('# header\n' + f'a\t{W}dalilite/\t20040815170255\ta-tier0\na\t{W}data.bin\t20040815170000\ta-tier1\na\t{W}doc.pdf\t20040815170001\ta-tier1\na\t{W}missing.html\t20040815170002\ta-tier1\n'
+                                                                  + 'l\thttp://www.bioinfo.biocenter.helsinki.fi:8080/dali/DaliLite/index.html\t-\tunasked link\n'
+                                                                  + f'p\t{host}/live/t.pdf\t-\tlive\n' + ''.join(f'b\t{D6}{c}.html\t{t}\tchain\n' for c, t in (('1aaaA', '20041128044933'), ('1aabA', '20041128044934'), ('1aacA', '20041128044936'))))
+    open(os.path.join(work9, 'run6_bases.tsv'), 'w').write('# header\ncdx\thttp://www.bioinfo.biocenter.helsinki.fi/downloads/\nmatrix\thttp://www.bioinfo.biocenter.helsinki.fi/downloads/dali/\n')
+    with gzip.open(os.path.join(work9, 'run6_asked.txt.gz'), 'wt') as g:
+        g.write(W + 'dalilite/known.html\n')
+    r = subprocess.run([sys.executable, '-I', SCRIPT, os.path.join(work9, 'out')], env=env_for(host, DALI_MODE='run6', DALI_QUICK='1'), capture_output=True, text=True, timeout=300)
+    log9 = open(os.path.join(work9, 'out', 'requests.log')).read()
+    rep9 = open(os.path.join(work9, 'out', 'report.txt')).read()
+    kept9 = sorted(l.split('\t')[2].rsplit('/', 1)[-1] for l in log9.split('\n') if l.startswith('KEPT\tnew'))
+    check(r.returncode == 0 and rep9.startswith('SUMMARY FINAL') and 'run6_listed=9 ' in rep9 and 'run6_parts=a,c,b' in rep9, 'run 6 exit 0, SUMMARY FINAL with run6_listed=9 run6_parts=a,c,b: ' + rep9.split('\n')[0][-110:])
+    pd = [log9.find(f'PART-DONE {x}') for x in 'acb']
+    check(all(i >= 0 for i in pd) and pd == sorted(pd), 'PART-DONE a, c, b in this order')
+    check(kept9 == ['DaliLite_0.5.tar.gz', 'DaliLite_1.0.tar.gz', 'DaliLite_2.1.tar.gz', 'DaliLite_3.0.tar.gz'], 'archives kept: link on a part-a page, CDX-listed part-c page, name matrix, link on a part-b page (probed after part b): ' + str(kept9))
+    check('PAGE-DATA ' + W + 'data.bin' in log9 and 'magic=elf' in log9, 'a 200 answer that is not text is logged as PAGE-DATA with its sha256 (body not kept)')
+    check(log9.count('PDF6 ') >= 2 and 'MENTION DaliLite_0.8.tar.gz' in log9 and any(f.startswith('r6_') and f.endswith('.txt') for f in os.listdir(os.path.join(work9, 'out', 'pages'))), 'a PDF page and the live PDF are read (PDF6 lines), names inside the PDF are logged (MENTION), texts under out/pages/r6_*')
+    check('PAGE-NOT-READ ' + W + 'missing.html' in log9 and 'run6_not_read=1' in rep9, 'a listed page that answers 404 is counted (run6_not_read=1)')
+    check(any('newpage.html' in p_ for (_, p_) in srv.hits) and not any('known.html' in p_ for (_, p_) in srv.hits), 'round 2: the in-scope page linked from part a is read, the URL known to runs 3 - 5 is not asked again')
+    check('MENTION DaliLite_1.5.tgz' in log9 and any('example.org/DaliLite_9.tar.gz' in p_ for (_, p_) in srv.hits), 'MENTION in a round-2 page; an archive link on an external host is probed')
+    check(not os.path.exists(os.path.join(work9, 'out', 'listings', '.r6tmp')) and not [f for f in os.listdir(os.path.join(work9, 'out', 'listings')) if 'r6' in f], 'no copy of the pages in out/listings')
+    srv.shutdown()
+    # parts restart: only part b
+    srv, host = serve('run6', every429=10 ** 9)
+    work9b = os.path.join(tmp, 'w9b')
+    os.makedirs(work9b)
+    for fn in ('run6_pages.tsv', 'run6_bases.tsv', 'run6_asked.txt.gz'):
+        open(os.path.join(work9b, fn), 'wb').write(open(os.path.join(work9, fn), 'rb').read())
+    r = subprocess.run([sys.executable, '-I', SCRIPT, os.path.join(work9b, 'out')], env=env_for(host, DALI_MODE='run6', DALI_QUICK='1', DALI_RUN6_PARTS='b'), capture_output=True, text=True, timeout=300)
+    rep9b = open(os.path.join(work9b, 'out', 'report.txt')).read()
+    check(r.returncode == 0 and 'run6_parts=b' in rep9b and any('1aabA' in p_ for (_, p_) in srv.hits) and not any('dalilite/' in p_ for (_, p_) in srv.hits), 'DALI_RUN6_PARTS=b asks only the per-chain pages: ' + rep9b.split('\n')[0][-60:])
     srv.shutdown()
     # ---- (2) DALI_REPROBE
     print('(2) DALI_REPROBE with DALI_QUICK')

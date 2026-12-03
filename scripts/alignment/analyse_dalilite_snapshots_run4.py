@@ -11,6 +11,9 @@ lines that start with Query / Sbjct).  Without it only the request-level facts a
 
     python3 -I scripts/alignment/analyse_dalilite_snapshots_run4.py RUN4_ZIP_OR_DIR [--pages OUT_PAGES_DIR] [--run3 RUN3_ZIP_OR_DIR] [--run2-known run2_known_404.txt] [--out evidence.tsv.gz]
 
+RUN 5 (B09 WP93):  `--run5-full RUN5_ZIP_OR_DIR --run5-pages OUT_PAGES_DIR [--run3 ...] [--run4 ...] [--emit-run6 PACKAGE_DIR] --out returned/A2-12b-s6b-run5-derived-evidence.tsv.gz` analyses run 5 (1743 requests: 7 PDFs, the CDX of
+9 prefixes, 800 pages of the 1688 listed, 910 name probes) and, with `--emit-run6`, writes the own input data of run 6 (`run6_pages.tsv`: the 888 unread URLs + the unasked links; `run6_asked.txt.gz`: every URL that runs 2 - 5 asked).
+
 Columns of the TSV: kind, key, a, b, c, d, e (the meaning depends on `kind`, the first row of every kind is a `#header` row).  Every number printed on standard output is recomputed from the logs, not copied from
 the SUMMARY line; the SUMMARY line is only compared with the recomputed numbers (`CHECK` lines)."""
 import argparse, collections, glob, gzip, hashlib, io, json, os, re, sys, urllib.parse, zipfile
@@ -89,16 +92,225 @@ def hrefs(text, origin):
     return res
 
 
+SCOPE_HOST = re.compile(r'(^|\.)(ebi\.ac\.uk|embl-ebi\.ac\.uk|helsinki\.fi|bioinformatics\.org)(:\d+)?$', re.I)
+ASSET_EXT = re.compile(r'\.(gif|png|jpe?g|ico|css|js|ps|pdb|brk|swf|xml|mol|ent|cif|avi|tgz|gz|zip|Z|tar|bz2|pdf)$', re.I)
+VERSION_PROSE = re.compile(r'(?i)dali\s*lite[^.\n]{0,60}?\(?version\s+(\d+(?:\.\d+)+)|version\s+(\d+(?:\.\d+)+)\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s*(?:19|20)\d\d')
+TIER0 = re.compile(r'(?i)dali.?lite|dali_lite|licen[cs]e|dalitest')
+# own one-line statements about the seven PDFs, keyed by the sha256 of the file (verified by reading the extracted texts; no quotation)
+PDF_STATEMENTS = {
+    'e5e06ef572a84709959ca0b046c25f4eb8f7ca066b9099ffde03d0f39f9b4c85': 'DaliLite.pdf (2 pages, Acrobat Distiller 4.0; the same file under ~holm/DaliLite 2003-03-15 and DaliLite 2005-02-19) is the 2000 Bioinformatics application note: DaliLite = Perl + Fortran77 '
+        'package, two alignment options (pairwise, database search), output as FSSP file, results viewed through a web interface; it names no release number, no option such as -pairwise and no standard-output format; databases are on '
+        'ftp.embl-ebi.ac.uk/pub/databases/dali (new host spelling, asked in run 6)',
+    '6ec714f1f6c70b58e024aedde92bed3a323117000c3c0c3a53e68f6a0ae468f6': 'DaliTutorial2022.pdf (Dali server tutorial, AlphaFold era): exactly 1 048 576 bytes in both captures (pdftotext reads 0 characters: the file is cut; the own decoder reads 468 790 characters of mixed text); '
+        'mentions a local DaliLite installation (see the Download tab) only; no release number, no command-line option, no output format of DaliLite; run 6 asks the live copy once',
+    'e1e8231fa140a5ef40517377f7b22b6c0df4218fcd42403423cd228e6f73b293': 'DaliTutorial.pdf 2017 / 2019 (19 pages): tutorial of the Dali web server (summary lists, pairwise comparison through the server, results page); DaliLite appears once, as available for academic use from the '
+        'download page; no release number, no option, no stdout statement',
+    '756b9deb7210ff5ef9e72b262aa4254f3a51299c2f9ff5735feee3fb40c48201': 'DaliTutorial.pdf 2010 (37 pages): tutorial of the Dali web server; result files are index.html, summary.txt (parseable data), pdb90.html and one match list per chain (HTML); DaliLite appears once, '
+        'as available for academic use from the download page; no release number, no option, no stdout statement',
+}
+
+
+def analyse_run5(a):
+    s5 = Source(a.run5_full)
+    rl = s5.text('requests.log')
+    fl = s5.text('fetch.log')
+    summ = json.loads(s5.text('summary.json') or '{}')
+    reqs = [r for r in (parse_req_line(l) for l in rl.split('\n')) if r]
+    rows = []
+    out = rows.append
+    # ---- (1) requests
+    out(tsv_row('#header', 'kind=REQ5', 'id', 'method', 'http_or_rc', 'bytes', 'attempt', 'url_with_capture_or_cdx_query'))
+    kinds = collections.Counter()
+    for r in reqs:
+        o = r['http'] if r['rc'] == '0' else 'rc' + r['rc']
+        kinds[(r['method'], o)] += 1
+        out(tsv_row('REQ5', r['id'], r['method'], o, r['bytes'], r['attempt'], (r['ts'] + ' ' + r['url']) if r['ts'] else r['url'][:200]))
+    ids = sorted(r['id'] for r in reqs)
+    print(f'run 5 requests recomputed: {len(reqs)} (ids {ids[0]}..{ids[-1]}, consecutive: {ids == list(range(ids[0], ids[-1] + 1))}); outcomes {dict(sorted(kinds.items()))}')
+    m = re.search(r'SUMMARY FINAL stage=(\S+) elapsed_s=(\d+) requests=(\d+) ok=(\d+) notfound=(\d+) failed=(\d+) toolarge=(\d+) timeout=(\d+) archives_kept=(\d+) rejected_candidates=(\d+) text_pages=(\d+).*run5_pdfs=(\d+) run5_pdfs_read=(\d+) run5_capped=(\d+)', s5.text('report.txt'))
+    n_ok = sum(c for (mm, o), c in kinds.items() if o.startswith('2'))
+    n_404 = sum(c for (mm, o), c in kinds.items() if o == '404')
+    n_transient = sum(c for (mm, o), c in kinds.items() if o in ('503', '504', '429') or (o.startswith('rc') and o != 'rc0'))
+    print(f'recomputed: http 2xx={n_ok}, 404={n_404}, transient answers that were retried (503 / 504)={n_transient}')
+    if m:
+        g = [int(x) if x.isdigit() else x for x in m.groups()]
+        print(f'CHECK SUMMARY: requests={g[2]} (recomputed {len(reqs)}: {g[2] == len(reqs)}) ok={g[3]} (recomputed 2xx {n_ok}: {g[3] == n_ok}) notfound={g[4]} (recomputed 404 {n_404}: {g[4] == n_404}) failed={g[5]} toolarge={g[6]} timeout={g[7]} '
+              f'kept={g[8]} rejected={g[9]} pages={g[10]} pdfs={g[11]} read={g[12]} capped={g[13]} elapsed_s={g[1]} -> {g[1] / g[2]:.2f} s per request')
+        out(tsv_row('#header', 'kind=SUMMARY5', 'requests', 'ok', 'notfound', 'failed', 'toolarge', 'timeout', 'archives_kept', 'rejected', 'pages', 'pdfs', 'pdfs_read', 'capped', 'elapsed_s'))
+        out(tsv_row('SUMMARY5', g[2], g[3], g[4], g[5], g[6], g[7], g[8], g[9], g[10], g[11], g[12], g[13], g[1]))
+    # ---- (2) the name probes by base
+    head404 = collections.defaultdict(collections.Counter)
+    for r in reqs:
+        if r['method'] == 'HEAD':
+            head404[r['url'].rsplit('/', 1)[0] + '/'][r['http'] if r['rc'] == '0' else 'rc' + r['rc']] += 1
+    out(tsv_row('#header', 'kind=PROBE_BASE', 'base', 'head_requests', 'outcomes'))
+    for b, c in sorted(head404.items()):
+        out(tsv_row('PROBE_BASE', b, sum(c.values()), dict(c)))
+    n_probe_urls = len({r['url'] for r in reqs if r['method'] == 'HEAD'})
+    print(f'distinct HEAD URLs probed: {n_probe_urls} over {len(head404)} bases; outcomes {sum((c for c in head404.values()), collections.Counter())}')
+    # ---- (3) CDX
+    out(tsv_row('#header', 'kind=CDX5', 'query_label', 'rows'))
+    for mm in re.finditer(r'^CDX (.*): (\d+) rows', fl, re.M):
+        out(tsv_row('CDX5', mm.group(1), mm.group(2)))
+    arch = [(mm.group(1), int(mm.group(2))) for mm in re.finditer(r'^CDX (.*\(archive extensions\)): (\d+) rows', fl, re.M)]
+    print(f'CDX archive-extension queries: {len(arch)}, rows: {[n for _, n in arch]} (total {sum(n for _, n in arch)})')
+    # ---- (4) the pages
+    pages = sorted(glob.glob(os.path.join(a.run5_pages, '*.txt')) + glob.glob(os.path.join(a.run5_pages, '*.html')))
+    out(tsv_row('#header', 'kind=PAGE5', 'url', 'capture', 'text_bytes', 'sha256_of_saved_text', 'file', 'category', 'n_links', 'Query_or_Sbjct_lines', 'version_words', 'archive_names_in_text'))
+    chain = collections.Counter()
+    ext_links = collections.defaultdict(set)
+    n_pages = 0
+    q_pages = []
+    vers_pages = collections.defaultdict(set)
+    chain_months = collections.Counter()
+    for f in pages:
+        raw = open(f, 'rb').read()
+        txt = raw.decode('latin-1')
+        first, _, body = txt.partition('\n')
+        url, ts, real_url, real_ts = page_origin(first)
+        isp = f.endswith('.pdf.txt')
+        is_chain = '/dali/HTML/' in url and ':8080' in url
+        hs = [] if isp else hrefs(body, real_url)
+        qs = len(re.findall(r'^\s*(?:Query|Sbjct)[ =]', body, re.M))
+        plain = re.sub(r'<[^>]*>', ' ', body)
+        vers = sorted({v for rx in VERSION_RES for v in rx.findall(plain)} | {x for t in VERSION_PROSE.findall(plain) for x in t if x})
+        names = sorted(set(re.findall(r'(?i)dali[ _.-]?lite[A-Za-z0-9_.-]*\.(?:tar\.gz|tgz|zip|tar\.Z|tar|gz)', body)))
+        cat = 'pdf' if isp else ('chain' if is_chain else 'other')
+        out(tsv_row('PAGE5', url, real_ts or ts, len(raw), hashlib.sha256(raw).hexdigest(), os.path.basename(f), cat, len(hs), qs, ','.join(vers), ','.join(names)))
+        n_pages += 0 if isp else 1
+        if qs:
+            q_pages.append((url, ts, qs))
+        for v in vers:
+            vers_pages[v].add((url, real_ts or ts))
+        if is_chain:
+            chain['pages'] += 1
+            chain['with_zero_links'] += 0 if hs else 1
+            chain['with_query_sbjct_lines'] += 1 if qs else 0
+            chain['archive_names'] += len(names)
+            chain_months[(real_ts or ts)[:6]] += 1
+        elif not isp:
+            for h in hs:
+                ext_links[norm_url(h)].add(url)
+        else:
+            for x in re.findall(r'(?:https?|ftp)://[^\s"<>()\\]+', body):
+                ext_links[norm_url(x)].add(url)
+    print(f'pages read (text pages, not PDFs): {n_pages}; per-chain result pages: {chain["pages"]}, of them with zero href/src: {chain["with_zero_links"]}, with Query/Sbjct line starts: {chain["with_query_sbjct_lines"]}, archive names: {chain["archive_names"]}')
+    print(f'pages (not chain) with Query / Sbjct row starts: {q_pages}')
+    out(tsv_row('#header', 'kind=CHAIN_TEMPLATE', 'read_chain_pages', 'with_zero_links', 'with_Query_Sbjct_lines', 'archive_names_in_text', 'capture_months'))
+    out(tsv_row('CHAIN_TEMPLATE', chain['pages'], chain['with_zero_links'], chain['with_query_sbjct_lines'], chain['archive_names'], dict(sorted(chain_months.items()))))
+    out(tsv_row('#header', 'kind=VERSION_WORD5', 'version', 'n_pages', 'first_page', 'first_capture'))
+    for v in sorted(vers_pages, key=lambda x: [int(t) if t.isdigit() else 0 for t in x.split('.')]):
+        pg = sorted(vers_pages[v], key=lambda x: x[1])
+        out(tsv_row('VERSION_WORD5', v, len(pg), pg[0][0], pg[0][1]))
+    print('version words in the run-5 pages:', {v: len(p) for v, p in sorted(vers_pages.items())})
+    # ---- (5) the PDFs
+    out(tsv_row('#header', 'kind=PDF5', 'url', 'capture', 'sha256', 'bytes', 'pdf_pages', 'chars_pdftotext', 'chars_fallback', 'producer', 'filters', 'n_dalilite', 'n_pairwise', 'n_stdout_words', 'n_tar_gz', 'statement'))
+    for mm in re.finditer(r'^PDF5 (\S+) (\d+) sha256=(\S+) bytes=(\d+) pages=(\S+) chars_pdftotext=(\d+) chars_fallback=(\d+) archive_names=(\S*) versions=(\S*) producer=(\S*) filters=(\S*)', fl, re.M):
+        u, ts, sha, nb, npg, c1, c2, an, vs, prod, flt_ = mm.groups()
+        ptxt = [f for f in pages if f.endswith('.pdf.txt') and os.path.basename(f).split('_')[2] == ts]
+        body = open(ptxt[0], 'rb').read().decode('latin-1') if ptxt else ''
+        cnt = (len(re.findall(r'(?i)dali\s*lite', body)), len(re.findall(r'(?i)pairwise', body)), len(re.findall(r'(?i)standard output|stdout', body)), len(re.findall(r'(?i)tar\.gz', body)))
+        out(tsv_row('PDF5', u, ts, sha, nb, npg, c1, c2, prod, flt_, *cnt, PDF_STATEMENTS.get(sha, '?')))
+        print(f'PDF5 {u.split("/")[-1]:24} {ts} sha {sha[:10]} bytes {nb:>8} pages {npg:>2} chars {c1:>6}/{c2:>6} DaliLite x{cnt[0]} pairwise x{cnt[1]} stdout x{cnt[2]} tar.gz x{cnt[3]}  statement known: {sha in PDF_STATEMENTS}')
+    # ---- (6) the mentions / candidates
+    out(tsv_row('#header', 'kind=MENTION5', 'name', 'on_page', 'capture'))
+    for mm in re.finditer(r'^MENTION (\S+) on (\S+) (\S+)', fl, re.M):
+        out(tsv_row('MENTION5', mm.group(1), mm.group(2), mm.group(3)))
+    out(tsv_row('#header', 'kind=CANDIDATE5', 'url', 'why', 'answer'))
+    ansm = re.search(r'STAGE C \(run 5\) \d+ URLs: .*answers of the candidates: (\{.*\})', fl)
+    ans = {}
+    if ansm:
+        try:
+            ans = eval(ansm.group(1), {'__builtins__': {}})
+        except Exception:
+            ans = {}
+    for mm in re.finditer(r'^CANDIDATE (\S+) <- (.*)$', fl, re.M):
+        out(tsv_row('CANDIDATE5', mm.group(1), mm.group(2), ans.get(mm.group(1), '?')))
+    print('candidates and their answers:', ans)
+    # ---- (7) the links of the 30 non-chain pages and the PDFs: hosts, unasked
+    asked = set()
+    for sx in [s5] + [Source(x) for x in (a.run3, a.run4_src) if x]:
+        for l in sx.text('requests.log').split('\n'):
+            r = parse_req_line(l)
+            if r:
+                asked.add(norm_url(r['url']))
+    if a.run2_known:
+        asked |= {norm_url(l.strip()) for l in open(a.run2_known) if l.strip() and not l.startswith('#')}
+    hosts = collections.Counter(urllib.parse.urlparse(u).netloc for u in ext_links)
+    out(tsv_row('#header', 'kind=LINK_HOST', 'host', 'distinct_links', 'in_scope_family', 'asked_links'))
+    for h, n in hosts.most_common():
+        out(tsv_row('LINK_HOST', h, n, bool(SCOPE_HOST.search(h)), sum(1 for u in ext_links if urllib.parse.urlparse(u).netloc == h and u in asked)))
+    unasked = sorted(u for u in ext_links if u not in asked and not ASSET_EXT.search(u.split('?')[0]) and '?' not in u and re.match(r'(https?|ftp)://', u))
+    inscope = [u for u in unasked if SCOPE_HOST.search(urllib.parse.urlparse(u).netloc)]
+    out(tsv_row('#header', 'kind=LINK_UNASKED', 'url', 'in_scope_family', 'on_pages'))
+    for u in unasked:
+        out(tsv_row('LINK_UNASKED', u, u in inscope, len(ext_links[u])))
+    print(f'distinct links on the non-chain pages / PDFs: {len(ext_links)} on {len(hosts)} hosts; unasked, not an asset: {len(unasked)}, of them in the Helsinki / EBI family: {len(inscope)}')
+    print('links naming DaliLite:', sorted(u for u in ext_links if re.search(r'(?i)dali.?lite', u)))
+    # ---- (8) the 888 unfetched URLs
+    unf = [l.rstrip('\n').split('\t') for l in s5.text('run5_unfetched.txt').split('\n') if l.strip()]
+    out(tsv_row('#header', 'kind=UNFETCHED', 'url', 'capture', 'category'))
+    cats = collections.Counter()
+    plan_a, plan_b = [], []
+    for u, ts in unf:
+        c = 'chain' if '/dali/HTML/' in u and ':8080' in u else ('a-tier0' if TIER0.search(u) else 'a-tier1')
+        cats[c] += 1
+        out(tsv_row('UNFETCHED', u, ts, c))
+        (plan_b if c == 'chain' else plan_a).append((c, u, ts))
+    print(f'unfetched URLs of run 5: {len(unf)} = {dict(cats)}; the run summary says capped={summ.get("run5_capped")}')
+    unf_norm = {norm_url(u) for u, ts in unf}
+    # ---- (9) run 6 input
+    plan_a.sort(key=lambda x: (0 if x[0] == 'a-tier0' else 1, x[1], x[2]))
+    extra = [u for u in inscope if norm_url(u) not in unf_norm] + ['ftp://ftp.embl-ebi.ac.uk/pub/databases/dali/', 'http://www.holmgroup.org/']
+    extra = list(dict.fromkeys(extra))
+    out(tsv_row('#header', 'kind=RUN6_PLAN', 'part', 'n'))
+    out(tsv_row('RUN6_PLAN', 'a (CDX-listed non-chain pages: tier 0 = DaliLite / licence / dalitest paths first)', len(plan_a)))
+    out(tsv_row('RUN6_PLAN', 'l (links of run-5 pages that no run asked)', len(extra)))
+    out(tsv_row('RUN6_PLAN', 'p (live PDF)', 1))
+    out(tsv_row('RUN6_PLAN', 'b (per-chain result pages)', len(plan_b)))
+    print(f'run 6 plan: a={len(plan_a)} (tier0 {cats["a-tier0"]}), l={len(extra)}, p=1, b={len(plan_b)}')
+    if a.emit_run6:
+        with open(os.path.join(a.emit_run6, 'run6_pages.tsv'), 'w') as f:
+            f.write('# run6_pages.tsv: the pages run 6 reads (B09 WP93). Columns: part, url, capture timestamp (`-` = nearest capture of the URL), note. OWN DATA (URLs only), derived by scripts/alignment/analyse_dalilite_snapshots_run4.py --run5-full from\n')
+            f.write('# out/run5_unfetched.txt of run 5 (the 888 CDX-listed pages that the 800-page cap of run 5 left unread) and from the links of the pages / PDFs read in run 5 that no run asked.\n')
+            f.write('# part a = the %d non-chain pages (tier 0 = path names DaliLite / licence / dalitest first); l = %d links of read pages that no run asked (+ the ftp.embl-ebi.ac.uk host named in DaliLite.pdf, the group home page www.holmgroup.org);\n' % (len(plan_a), len(extra)))
+            f.write('# p = one live PDF (the 2022 tutorial was cut at 1 MiB in both captures); b = the %d per-chain result pages www.bioinfo.biocenter.helsinki.fi:8080/dali/HTML/*.html (read last; run 5 read 770 of the same template: none has a link).\n' % len(plan_b))
+            for c, u, ts in plan_a:
+                f.write(f'a\t{u}\t{ts}\t{c}\n')
+            for u in extra:
+                f.write(f'l\t{u}\t-\tunasked link\n')
+            f.write('p\thttp://ekhidna2.biocenter.helsinki.fi/dali/DaliTutorial2022.pdf\t-\tlive copy of the 2022 tutorial (cut at 1 MiB in the archive)\n')
+            for c, u, ts in plan_b:
+                f.write(f'b\t{u}\t{ts}\tchain\n')
+        known = sorted(u for u in asked if not u.startswith('https://web.archive.org') and '/cdx/search' not in u)
+        with gzip.GzipFile(filename='', mode='wb', fileobj=open(os.path.join(a.emit_run6, 'run6_asked.txt.gz'), 'wb'), mtime=0) as g:
+            g.write(('\n'.join(known) + '\n').encode())
+        print(f'wrote run6_pages.tsv ({len(plan_a) + len(extra) + 1 + len(plan_b)} rows) and run6_asked.txt.gz ({len(known)} URLs)')
+    text = '\n'.join(rows) + '\n'
+    if a.out:
+        with gzip.GzipFile(filename='', mode='wb', fileobj=open(a.out, 'wb'), mtime=0) as g:
+            g.write(text.encode())
+        print(f'written {a.out}: {len(rows)} rows, {len(text)} bytes before gzip')
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('run4')
+    ap.add_argument('run4', nargs='?')
     ap.add_argument('--pages', help='directory with the full out/pages of the returned archive (never committed)')
     ap.add_argument('--run3', help='run-3 archive (zip or directory): its requests.log is merged into the "probed" set')
     ap.add_argument('--run2-known', help='run2_known_404.txt of the package: URLs answered 404 in run 2')
     ap.add_argument('--links-from-run3-pages', action='store_true', help='also resolve the hrefs of the pages stored in the run-3 archive (needs --run3); no PAGE rows are written for them')
     ap.add_argument('--run5', help='run-5 archive (zip or directory) of the same package: PDFs read with pdftotext (optional)')
     ap.add_argument('--out', default=None, help='gzip\'d TSV to write')
+    ap.add_argument('--run5-full', help='run 5 archive (zip or directory): analyse run 5 (WP93) instead of run 4')
+    ap.add_argument('--run5-pages', help='full out/pages directory of run 5 (never committed)')
+    ap.add_argument('--run4', dest='run4_src', help='run-4 archive (zip or directory) for the asked-URL set of --run5-full')
+    ap.add_argument('--emit-run6', help='package directory: write run6_pages.tsv and run6_asked.txt.gz there')
     a = ap.parse_args()
+    if a.run5_full:
+        return analyse_run5(a)
+    if not a.run4:
+        ap.error('RUN4 archive required')
 
     src = Source(a.run4)
     s3 = Source(a.run3) if a.run3 else None
