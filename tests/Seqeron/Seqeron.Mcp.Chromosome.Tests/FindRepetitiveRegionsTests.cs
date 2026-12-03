@@ -74,4 +74,19 @@ public class FindRepetitiveRegionsTests
         Assert.Throws<ArgumentException>(() => ChromosomeTools.FindRepetitiveRegions(seqs, 6, 3, 60, lowCount: 2, lowPercentile: 90));
         Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeTools.FindRepetitiveRegions(seqs, 6, 3, 60, thresholdPercentile: 101));
     }
+
+    [Test]
+    public void FindRepetitiveRegions_MergePassOptions_AreForwarded()
+    {
+        // Oracle row (repeat_windowmasker_merge_oracle.py, NCBI defaults 50/8/50/1): merging joins [46,81] and [88,168].
+        const string seq = "CCACCACCAAGCACTCCAATTTACTGTTAGCGnTACGnTTTCTTAGGGTGGCGTCGGTGGCGTCGGTGGCGTCGGTGGCGTCCCTAGAGGTGGCGTCGGTGGCGTCGGTGGCGTCGGTGGCGTCGGTGGCGTCGGTGGCGTCGGTGGCGTCGGTGGCGTCGGTGGCGTCCTCGACGCCACCGACGCCACCGACGCCACCGACGCCACCGACGCCACC";
+        var seqs = new List<NamedSequence> { new("s0", seq) };
+
+        var plain = ChromosomeTools.FindRepetitiveRegions(seqs, 8, 4, 8, true, 2).Items;
+        var merged = ChromosomeTools.FindRepetitiveRegions(seqs, 8, 4, 8, true, 2, mergePass: true).Items;
+
+        Assert.That(plain.Select(r => (r.Start, r.End)), Is.EqualTo(new[] { (46, 81), (88, 168), (171, 216) }));
+        Assert.That(merged.Select(r => (r.Start, r.End, r.Copies)), Is.EqualTo(new[] { (46, 168, 18), (171, 216, 18) }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeTools.FindRepetitiveRegions(seqs, 8, 4, 8, true, 2, mergePass: true, mergeUnitStep: 0));
+    }
 }

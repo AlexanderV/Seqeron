@@ -121,6 +121,139 @@ public class GenomeAssemblyAnalyzer_RepeatAnalysis_Tests
 
     #endregion
 
+    #region FindRepetitiveRegions merge pass (CSeqMasker::DoMask merge_pass)
+
+    // seq, k, T_threshold, window, T_extend, bothStrands, merge_cutoff_score, abs_merge_cutoff_dist,
+    // mean_merge_cutoff_dist, merge_unit_step, expected with the merge pass, expected without it — from
+    // tools/review/oracles/B10/repeat_windowmasker_merge_oracle.py (literal port of seq_masker.cpp DoMask merge block,
+    // MergeAvg/Merge/mitem, CSeqMaskerScoreMeanGlob, CSeqMaskerWindowAmbig; 1800/1800 random cases identical to the C#,
+    // 7860 regions). The first three rows use the win_mask_config.cpp defaults (50 / 8 / 50 / 1).
+    private static readonly object[][] WindowMaskerMergeOracle =
+    {
+        new object[] { "CCACCACCAAGCACTCCAATTTACTGTTAGCGnTACGnTTTCTTAGGGTGGCGTCGGTGGCGTCGGTGGCGTCGGTGGCGTCCCTAGAGGTGGCGTCGGTGGCGTCGGTGGCGTCGGTGGCGTCGGTGGCGTCGGTGGCGTCGGTGGCGTCGGTGGCGTCGGTGGCGTCCTCGACGCCACCGACGCCACCGACGCCACCGACGCCACCGACGCCACC", 8, 4, 8, 2, true, 50, 8, 50, 1, new (string, int, int, int)[] { ("s0", 46, 168, 18), ("s0", 171, 216, 18) }, new (string, int, int, int)[] { ("s0", 46, 81, 18), ("s0", 88, 168, 18), ("s0", 171, 216, 18) } },
+        new object[] { "CGGGGGAGCAAAGCCGGAACATCAAGTAGTGTAGAAGGCCAAAGCCAAAGTGCATGTAGCCAAAGCCNAAGCCAAAGCCAAAGCCAAAGCCAAAGCCAAA", 6, 6, 6, 1, true, 50, 8, 50, 1, new (string, int, int, int)[] { ("s0", 8, 99, 8) }, new (string, int, int, int)[] { ("s0", 8, 66, 8), ("s0", 68, 99, 8) } },
+        new object[] { "GAATTGCTGGTCGAGGGTAAACACGTAGGTGACACCATAGAAGGAGCGTGAGAGGGTTGGGTTGGGTTGGGTTGGGTTGGGTTGGGTTTCGCCAATTTTTCCATGGACTCCTGGTCCGGGTTGGGTTGGGTTGGGTTGGGTTGGGTTGGGTTGGGTTGGGTTGAGATCTCCTCAATCGGGTTGGGTTGGGTT", 3, 2, 4, 2, false, 50, 8, 50, 1, new (string, int, int, int)[] { ("s0", 0, 191, 23) }, new (string, int, int, int)[] { ("s0", 0, 18, 23), ("s0", 20, 191, 23) } },
+        new object[] { "CTCCACCCCTAGAGTGTCTTGACGCTTTTAGAGACGAGTGATAGTCTGGGGTCACGNTAGTCTGGGGTCACGNGCAAAATGCGGACCTYGCACGTGACCCCAGACTAACGTGACCCCAGACTAACGTGACCCCAGACTAACGnGACCCCAGACTAACGTGACCCCAGACTATCGGAACGTGACCCCAGACTAACGTGANCCCAGACTAACGTGACCCCAGACTACTACGTGACCCCAGACTAACGTGACCCCAGACTA", 8, 3, 11, 2, true, 1, 4, 0, 2, new (string, int, int, int)[] { ("s0", 38, 71, 12), ("s0", 89, 197, 12), ("s0", 199, 257, 12) }, new (string, int, int, int)[] { ("s0", 38, 55, 12), ("s0", 57, 71, 12), ("s0", 89, 141, 12), ("s0", 143, 197, 12), ("s0", 199, 257, 12) } },
+        new object[] { "CACTCGGACGAACCGCCACCACCGCCACCACCGCCACCAnCGCCACCACCGCCACCACCGCCACCACCGCCACCTGAAGACCGCCACCACCGCCACCACCGCCACCACCGCCACCACCGCCACCACCGCCACCACCGCCACCACCGCCACCGCCTTCGAGATTACCGCCACCACCGCCACCACCGCCACCACCGCCACCACCGCCACCACCGCCACCACCGCCACCACCGCCACCACCGCCACC", 8, 8, 11, 1, true, 10, 4, 10, 3, new (string, int, int, int)[] { ("s0", 9, 243, 23) }, new (string, int, int, int)[] { ("s0", 9, 38, 23), ("s0", 40, 243, 23) } },
+        new object[] { "GTGACACTTACGTCGAATCGTAGCCATGAAGAGACGGGAAACATAAATGAGAGCTTGGACAAGAGTACTGGCTGGCTGGCTGGCTCAGCCAGNCTGGATCCGCAAAGCCAGCCAGCCAGCCAGCCAGCCAGCCAGCCAGCCAGCCGGCTGGCTGGCT", 3, 8, 5, 1, true, 5, 1, 10, 1, new (string, int, int, int)[] { ("s0", 19, 156, 21) }, new (string, int, int, int)[] { ("s0", 19, 91, 21), ("s0", 93, 156, 21) } },
+    };
+
+    [TestCaseSource(nameof(WindowMaskerMergeOracle))]
+    public void FindRepetitiveRegions_MergePass_MatchesWindowMaskerOracle(
+        string seq, int k, int t, int w, int e, bool both, int mergeCutoff, int absDist, int meanDist, int unitStep,
+        (string, int, int, int)[] merged, (string, int, int, int)[] plain)
+    {
+        var input = new[] { ("s0", seq) };
+        var options = new WindowMaskerOptions
+        {
+            MergePass = true, MergeCutoffScore = mergeCutoff, AbsMergeCutoffDistance = absDist,
+            MeanMergeCutoffDistance = meanDist, MergeUnitStep = unitStep,
+        };
+
+        var withMerge = FindRepetitiveRegions(input, k, t, w, both, e, options)
+            .Select(r => (r.SequenceId, r.Start, r.End, r.Copies)).ToArray();
+        var withoutMerge = FindRepetitiveRegions(input, k, t, w, both, e)
+            .Select(r => (r.SequenceId, r.Start, r.End, r.Copies)).ToArray();
+
+        Assert.That(withMerge, Is.EqualTo(merged));
+        Assert.That(withoutMerge, Is.EqualTo(plain), "merge pass is opt-in (win_mask_config.cpp merge_pass false)");
+    }
+
+    [Test]
+    public void FindRepetitiveRegions_MergePassDefaults_AreWinMaskConfigValues()
+    {
+        var o = new WindowMaskerOptions();
+        Assert.Multiple(() =>
+        {
+            Assert.That(o.MergePass, Is.False);
+            Assert.That(o.MergeCutoffScore, Is.EqualTo(50));
+            Assert.That(o.AbsMergeCutoffDistance, Is.EqualTo(8));
+            Assert.That(o.MeanMergeCutoffDistance, Is.EqualTo(50));
+            Assert.That(o.MergeUnitStep, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void FindRepetitiveRegions_MergePass_InvalidOptions_Throw()
+    {
+        var seqs = new[] { ("s", Rep("ACGTTGCA", 10)) };
+        Assert.Throws<ArgumentOutOfRangeException>(() => FindRepetitiveRegions(seqs, 4, 2, 8, true, 2, new WindowMaskerOptions { MergePass = true, MergeUnitStep = 0 }).ToList());
+        Assert.Throws<ArgumentOutOfRangeException>(() => FindRepetitiveRegions(seqs, 4, 2, 8, true, 2, new WindowMaskerOptions { MergePass = true, MergeUnitStep = 256 }).ToList());
+        Assert.Throws<ArgumentOutOfRangeException>(() => FindRepetitiveRegions(seqs, 4, 2, 8, true, 2, new WindowMaskerOptions { MergePass = true, MergeCutoffScore = -1 }).ToList());
+        Assert.Throws<ArgumentOutOfRangeException>(() => FindRepetitiveRegions(seqs, 4, 2, 8, true, 2, new WindowMaskerOptions { MergePass = true, AbsMergeCutoffDistance = -1 }).ToList());
+        Assert.Throws<ArgumentOutOfRangeException>(() => FindRepetitiveRegions(seqs, 4, 2, 8, true, 2, new WindowMaskerOptions { MergePass = true, MeanMergeCutoffDistance = -1 }).ToList());
+    }
+
+    #endregion
+
+    #region FindTandemRepeats TRF parameters (trf file Match Mismatch Delta PM PI Minscore MaxPeriod)
+
+    // Oracle: repeat_trf_wdp_oracle.py (cyclic wraparound DP, parameter sets 2/3/3, 2/5/5, 1/3/3, 3/7/7, 2/7/7, 2/4/6):
+    // 237/237 reported intervals (consensus <= 20) have the oracle's WDP score under the same parameters.
+    [Test]
+    public void FindTandemRepeats_TrfParameters_MatchRepeatFinderWithSameParameters()
+    {
+        string seq = "GATTACAGGT" + Rep("ACGTTGCAAT", 3) + "ACG" + Rep("ACGTTGCAAT", 4) + "TTGAC" + Rep("CAG", 12) + "ATCGGATC";
+        foreach (var (m, x, d, pm, pi, ms, mp) in new[]
+                 { (2, 7, 7, 80, 10, 50, 500), (2, 3, 3, 80, 10, 40, 100), (1, 3, 3, 75, 20, 30, 60), (3, 7, 7, 80, 10, 80, 500) })
+        {
+            var p = new TandemRepeatsFinderParameters
+            {
+                MatchWeight = m, MismatchPenalty = x, IndelPenalty = d, MatchProbability = pm, IndelProbability = pi,
+                MinScore = ms, MaxPeriod = mp,
+            };
+            var expected = RepeatFinder.FindApproximateTandemRepeats(seq, p, 1)
+                .Select(r => (r.Start, r.Start + r.SpanLength - 1, r.Consensus, r.CopyNumber)).ToList();
+
+            var got = FindTandemRepeats(new[] { ("s", seq) }, 1, 50, 0, 50, p)
+                .Select(r => (r.Start, r.End, r.Unit, r.Copies)).ToList();
+
+            Assert.That(got, Is.EqualTo(expected), $"{m} {x} {d} {pm} {pi} {ms} {mp}");
+        }
+    }
+
+    [Test]
+    public void FindTandemRepeats_TrfParameters_ChangeTheResult()
+    {
+        string seq = Rep("ACGTTGCAAT", 3) + "ACG" + Rep("ACGTTGCAAT", 4);
+        var strict = new TandemRepeatsFinderParameters { MismatchPenalty = 7, IndelPenalty = 7, MinScore = 50 };
+        var lenient = new TandemRepeatsFinderParameters { MismatchPenalty = 3, IndelPenalty = 3, MinScore = 50 };
+
+        var a = FindTandemRepeats(new[] { ("s", seq) }, 2, 50, 0, 50, strict).ToList();
+        var b = FindTandemRepeats(new[] { ("s", seq) }, 2, 50, 0, 50, lenient).ToList();
+
+        Assert.That(a, Is.Not.Empty);
+        Assert.That(b, Is.Not.EqualTo(a), "Mismatch/Delta penalties reach the TRF alignment");
+    }
+
+    [Test]
+    public void FindTandemRepeats_MinCopiesZeroOrOne_IsTrfOwnOutput()
+    {
+        // TRF reports arrays down to ~1.9 copies; minCopies 3 (Seqeron default) removes them, 0 and 1 do not.
+        string seq = "GATTACAGGTCCA" + Rep("ACGTTGCAATGCC", 2) + "TTGACCTAGGA";
+        var trf = new TandemRepeatsFinderParameters { MinScore = 30 };
+        var all = FindTandemRepeats(new[] { ("s", seq) }, 2, 50, 0, 30, trf).ToList();
+        var one = FindTandemRepeats(new[] { ("s", seq) }, 2, 50, 1, 30, trf).ToList();
+        var def = FindTandemRepeats(new[] { ("s", seq) }, 2, 50, 3, 30, trf).ToList();
+
+        Assert.That(all, Is.Not.Empty);
+        Assert.That(one, Is.EqualTo(all));
+        Assert.That(all.Min(r => r.Copies), Is.LessThan(3));
+        Assert.That(def, Is.Empty);
+    }
+
+    [Test]
+    public void FindTandemRepeats_InvalidTrfParameters_Throw()
+    {
+        var seqs = new[] { ("s", "ACGT") };
+        Assert.Throws<ArgumentOutOfRangeException>(() => FindTandemRepeats(seqs, 2, 50, 3, 50, new TandemRepeatsFinderParameters { MatchProbability = 70 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => FindTandemRepeats(seqs, 2, 50, 3, 50, new TandemRepeatsFinderParameters { MatchWeight = 0 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => FindTandemRepeats(seqs, 2, 50, 3, 50, new TandemRepeatsFinderParameters { IndelProbability = 101 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => FindTandemRepeats(seqs, 2, 50, 3, 50, new TandemRepeatsFinderParameters { MaxPeriod = 1 }));
+    }
+
+    #endregion
+
     #region FindTandemRepeats (TRF)
 
     [Test]
@@ -214,7 +347,7 @@ public class GenomeAssemblyAnalyzer_RepeatAnalysis_Tests
         Assert.Throws<ArgumentOutOfRangeException>(() => FindTandemRepeats(seqs, minUnitLength: 0));
         Assert.Throws<ArgumentOutOfRangeException>(() => FindTandemRepeats(seqs, minUnitLength: 5, maxUnitLength: 4));
         Assert.Throws<ArgumentOutOfRangeException>(() => FindTandemRepeats(seqs, maxUnitLength: 2001));
-        Assert.Throws<ArgumentOutOfRangeException>(() => FindTandemRepeats(seqs, minCopies: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => FindTandemRepeats(seqs, minCopies: -1));
         Assert.Throws<ArgumentOutOfRangeException>(() => FindTandemRepeats(seqs, minScore: 0));
     }
 

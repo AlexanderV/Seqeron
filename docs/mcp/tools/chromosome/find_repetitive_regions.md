@@ -28,7 +28,7 @@ gives each threshold as the smallest count whose cumulative percentage reaches t
 (`-t_thres_pct 99.5`, `-t_extend_pct 99`, `-t_low_pct 90`, `-t_high_pct 99.8` are the windowmasker defaults) — and the
 T_low/T_high unit-score cut-offs of `CSeqMaskerIstatAscii::at` (a unit counted 0 or < T_low times scores
 `useMinCount`, default (T_low+1)/2; a unit counted > T_high times scores `useMaxCount`, default T_high). With the
-cut-offs active `copies` is the largest unit *score*. The optional merge pass and discontiguous units are not
+cut-offs active `copies` is the largest unit *score*. The optional merge pass (`mergePass`, below) is the `CSeqMasker::DoMask` merge block of `seq_masker.cpp` (`mitem`, `MergeAvg`, `Merge`; ambiguity unit scores like the rarest unit); discontiguous units are not
 implemented. The counts are those of the input itself (WindowMasker builds them in a separate `-mk_counts` run).
 
 ## Core Documentation Reference
@@ -51,6 +51,13 @@ implemented. The counts are those of the input itself (WindowMasker builds them 
 | `highCount` / `highPercentile` | integer / number | No | T_high (mutually exclusive); activates the T_high score cut-off. |
 | `useMinCount` | integer | No | Score of a unit below T_low (default (T_low+1)/2). |
 | `useMaxCount` | integer | No | Score of a unit above T_high (default T_high). |
+| `mergePass` | boolean | No | Run the merge pass (`merge_pass`, default false). |
+| `mergeCutoffScore` | integer | No | `merge_cutoff_score` (default 50): masked+gap+masked average unit score needed to merge. |
+| `absMergeCutoffDistance` | integer | No | `abs_merge_cutoff_dist` (default 8): intervals this close merge unconditionally. |
+| `meanMergeCutoffDistance` | integer | No | `mean_merge_cutoff_dist` (default 50): farther intervals are never merged by score. |
+| `mergeUnitStep` | integer | No | `merge_unit_step` (default 1, 1..255). |
+
+The merge-pass defaults are those of `win_mask_config.cpp` (the windowmasker command line does not expose them).
 
 Given percentiles must be ordered low ≤ extend ≤ threshold ≤ high; a derived T_extend must not exceed T_threshold.
 
