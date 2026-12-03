@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.FindRepetitiveRegions",
   "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1214",
-  "description": "Identify repetitive regions with the NCBI WindowMasker k-mer-count model (window score = mean unit count over pooled, both-strand counts; non-ACGT windows skipped); optional percentile-derived thresholds and T_low/T_high unit-score cut-offs.",
+  "description": "Identify repetitive regions with the NCBI WindowMasker k-mer-count model (window score = mean unit count over pooled, both-strand counts; non-ACGT windows skipped); optional percentile-derived thresholds, T_low/T_high unit-score cut-offs and the CSeqMasker merge pass.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -23,7 +23,12 @@
       "highCount": { "type": "integer", "minimum": 1, "description": "T_high count; a unit counted more often scores useMaxCount. Exclusive with highPercentile." },
       "highPercentile": { "type": "number", "exclusiveMinimum": 0, "maximum": 100, "description": "T_high as a percentile (-t_high_pct, default 99.8)." },
       "useMinCount": { "type": "integer", "minimum": 0, "description": "Score of a unit below T_low (-set_t_low); default (T_low+1)/2." },
-      "useMaxCount": { "type": "integer", "minimum": 0, "description": "Score of a unit above T_high (-set_t_high); default T_high." }
+      "useMaxCount": { "type": "integer", "minimum": 0, "description": "Score of a unit above T_high (-set_t_high); default T_high." },
+      "mergePass": { "type": "boolean", "default": false, "description": "Run the CSeqMasker merge pass (merge_pass)." },
+      "mergeCutoffScore": { "type": "integer", "default": 50, "minimum": 0, "description": "merge_cutoff_score." },
+      "absMergeCutoffDistance": { "type": "integer", "default": 8, "minimum": 0, "description": "abs_merge_cutoff_dist." },
+      "meanMergeCutoffDistance": { "type": "integer", "default": 50, "minimum": 0, "description": "mean_merge_cutoff_dist." },
+      "mergeUnitStep": { "type": "integer", "default": 1, "minimum": 1, "maximum": 255, "description": "merge_unit_step." }
     },
     "required": ["sequences"]
   },
