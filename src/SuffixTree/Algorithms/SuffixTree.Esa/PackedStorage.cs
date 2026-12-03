@@ -9,7 +9,8 @@ namespace SuffixTree.Esa;
 /// freed with the last reference) or the mapped TEXT section of a container (the container is disposed with the last reference).
 /// <para>
 /// Lifetime: a count of owners, one for the handle at the start. <see cref="TryAddRef"/> adds an owner (the index of the in-memory build takes one and the tree releases it when its last reader has left, the way the file of a file-backed tree is released), <see cref="Release"/> removes one,
-/// and the block is freed when the count reaches zero, exactly once. A block that nobody released (an index that no one disposed) is freed by the finalizer when it is unreachable, which is also when no reader can exist.
+/// and the block is freed when the count reaches zero, exactly once. A block that nobody released (an index that no one disposed) is freed by the finalizer when it is unreachable, which is also when no reader can exist. The mapped TEXT section of a container is NOT given back by the collector (the container keeps its acquired view until it is disposed): a text from
+/// <c>PackedDnaText.OpenContainer</c> that nobody disposes keeps its mapping until the process ends.
 /// </para>
 /// </summary>
 internal sealed unsafe class PackedStorage
@@ -147,9 +148,10 @@ internal sealed unsafe class PackedStorage
 
     ~PackedStorage()
     {
-        // unreachable and never released: nobody can read it any more; a mapped container frees itself through its own handles
+        // unreachable and never released: nobody can read it any more. An owned block is freed here. A mapped container is not: the finalizer may not dispose the container (its handles are finalized in no
+        // defined order, and the container holds the acquired view pointer until its own Dispose), so the mapping of a text from OpenContainer that nobody disposed stays until the process ends; it is counted down only
         if (Interlocked.Exchange(ref _freed, 1) != 0) return;
         if (_file is null) FreeBlock(_reader.Pointer);
-        else Interlocked.Decrement(ref s_liveBlocks); // a mapped container frees itself through its own handles
+        else Interlocked.Decrement(ref s_liveBlocks);
     }
 }

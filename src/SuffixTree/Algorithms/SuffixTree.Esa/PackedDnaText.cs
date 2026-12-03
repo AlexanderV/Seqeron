@@ -14,7 +14,7 @@ namespace SuffixTree.Esa;
 /// first bit of a byte being its most significant bit, the unused bits of the last data byte zero, and 64 zero bytes of padding; <see cref="ByteCount"/> is the length of that payload. A packed text and the TEXT section of a container of the same text are the same bytes.
 /// </para>
 /// <para>
-/// <b>Lifetime.</b> The text is native memory and an owner of it must <see cref="Dispose"/> it (a text that is not disposed is freed when the collector finds it unreachable). A tree that was made from it holds a share of the memory of its own: the caller may dispose the text
+/// <b>Lifetime.</b> The text is native memory and an owner of it must <see cref="Dispose"/> it (a text made by <see cref="Pack(ReadOnlySpan{char})"/> or <see cref="Create"/> that is not disposed is freed when the collector finds it unreachable; a text from <see cref="OpenContainer"/> is not: the container keeps its mapping until it is disposed, so a view that nobody disposes stays mapped until the process ends). A tree that was made from it holds a share of the memory of its own: the caller may dispose the text
 /// at once, and the memory goes when the last of the text and the trees that share it has let go. Every member of a disposed text throws <see cref="ObjectDisposedException"/>. Reads are safe for concurrent readers.
 /// </para>
 /// </summary>
