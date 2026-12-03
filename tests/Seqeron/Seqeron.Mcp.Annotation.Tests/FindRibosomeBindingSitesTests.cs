@@ -113,4 +113,15 @@ public class FindRibosomeBindingSitesTests
         Assert.That(System.Text.Json.JsonSerializer.Serialize(def.Sites[0]), Does.Not.Contain("Strand"));
         Assert.Throws<ArgumentException>(() => AnnotationTools.FindRibosomeBindingSites(sequence, strand: "minus"));
     }
+
+    [Test]
+    public void FindRibosomeBindingSites_TranslationTable_RestrictsStartCodonsAndRejectsUnsupported()
+    {
+        // AGGAGG + 6 nt spacer + GTG + 40 x AAA + TAA: GTG is a start in table 11, not in Prodigal table 6 (ATG only).
+        string sequence = "CCCCCCCCCC" + "AGGAGG" + "TTTTTT" + "GTG" + string.Concat(Enumerable.Repeat("AAA", 40)) + "TAA";
+        Assert.That(AnnotationTools.FindRibosomeBindingSites(sequence).Sites, Is.Not.Empty);
+        Assert.That(AnnotationTools.FindRibosomeBindingSites(sequence, translationTable: 6).Sites, Is.Empty);
+        Assert.That(AnnotationTools.FindRibosomeBindingSites(sequence, strand: "both", translationTable: 6).Sites, Is.Empty);
+        Assert.Throws<ArgumentException>(() => AnnotationTools.FindRibosomeBindingSites(sequence, translationTable: 7));
+    }
 }

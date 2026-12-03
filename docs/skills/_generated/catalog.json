@@ -28,6 +28,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L574"
   },
   {
+    "tool": "bundle_mate_edges",
+    "server": "Alignment",
+    "methodId": "SequenceAssembler.BundleMateEdges",
+    "docPath": "docs/mcp/tools/alignment/bundle_mate_edges.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs"
+  },
+  {
     "tool": "calculate_coverage",
     "server": "Alignment",
     "methodId": "SequenceAssembler.CalculateCoverage",
@@ -67,6 +74,13 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.ErrorCorrectReads",
     "docPath": "docs/mcp/tools/alignment/error_correct_reads.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs"
+  },
+  {
+    "tool": "estimate_gap_size",
+    "server": "Alignment",
+    "methodId": "SequenceAssembler.EstimateGapSize",
+    "docPath": "docs/mcp/tools/alignment/estimate_gap_size.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs"
   },
   {
@@ -950,6 +964,13 @@
     "methodId": "ProteinMotifFinder.ConvertPrositeToRegex",
     "docPath": "docs/mcp/tools/analysis/prosite_to_regex.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.cs#L277"
+  },
+  {
+    "tool": "pseudoknot_orders",
+    "server": "Analysis",
+    "methodId": "RnaSecondaryStructure.AssignPseudoknotOrders",
+    "docPath": "docs/mcp/tools/analysis/pseudoknot_orders.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2199"
   },
   {
     "tool": "pwm_score_pvalue",

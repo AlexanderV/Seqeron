@@ -1,0 +1,18 @@
+# S2.9: the in-memory tree of a generated packed text of 1,100,000,000 symbols (more than a string can hold: IndexLimits.MaxString = 1,073,741,791), Bench inmem --generate 1100000000 --text packed, one fresh process, 2026-12-03T01:14:45Z
+inmem	rss_baseline	26791936	bytes
+inmem	input_chars	1100000000	chars
+inmem	hwm_after_load	444035072	bytes
+inmem	build_s	222.325324438	s
+inmem	hwm_after_build	10208841728	bytes
+inmem	hwm_build_bytes_per_char	9.256408901818181	bytes/char
+inmem	hwm_build_bytes_per_char_with_runtime	9.280765207272728	bytes/char
+inmem	gc_allocated_bytes_per_char	9.000003723636363	bytes/char
+inmem	leaf_count	1100000000	count
+inmem	managed_retained	9900052680	bytes
+inmem	managed_retained_bytes_per_char	9.00004789090909	bytes/char
+inmem	native_text_bytes	275000064	bytes
+inmem	retained_bytes_per_char	9.25004794909091	bytes/char
+inmem	rss_after_release	10209050624	bytes
+inmem	rss_retained_bytes_per_char	9.256598807272727	bytes/char
+inmem	count_check	4295494	count
+exit 0

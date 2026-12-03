@@ -46,8 +46,9 @@ public enum StartSelection
 public sealed class RbsModel
 {
     internal RbsModel(double gc, double[] bias, double[] typeWt, double[] rbsWt, double[,] upsComp, double[]? geneDc,
-        bool usesSd, double[] rbsReal, double[] rbsBackground, double[] typeReal, double[]? motWt = null, double noMot = 0.0)
+        bool usesSd, double[] rbsReal, double[] rbsBackground, double[] typeReal, double[]? motWt = null, double noMot = 0.0, int translationTable = 11)
     {
+        TranslationTable = translationTable;
         MotWt = motWt ?? new double[16 * 4096];
         NoMotifWeight = noMot;
         GcContent = gc;
@@ -61,6 +62,12 @@ public sealed class RbsModel
         BinFrequencyBackground = rbsBackground;
         TypeFrequencyInGenes = typeReal;
     }
+
+    /// <summary>
+    /// Translation table (Prodigal <c>-g</c>, NCBI numbering) the model was trained with; the stop and start sets and the
+    /// coding-score no-stop probability depend on it. A model can only be used with the same table.
+    /// </summary>
+    public int TranslationTable { get; }
 
     /// <summary>Prodigal start weight (<c>st_wt</c> = 4.35).</summary>
     public const double StartWeight = 4.35;
@@ -137,14 +144,30 @@ public static partial class GenomeAnnotator
     /// Prodigal modes of <see cref="PredictGenes"/> score starts with them.
     /// </summary>
     /// <param name="genomeSequence">One contiguous genome (≥ 20 000 nt, as Prodigal requires); case-insensitive, non-ACGT read as C (Prodigal).</param>
-    /// <exception cref="ArgumentException">Sequence shorter than 20 000 nt.</exception>
-    public static RbsModel TrainRbsModel(string genomeSequence)
+    /// <param name="translationTable">
+    /// Prodigal translation table (<c>-g</c>): NCBI tables 1-25 except 7, 8, 17-20 (default 11). It sets the stop codons (the stop
+    /// set of <see cref="GeneticCode"/>, e.g. table 4: TGA is Trp), the start set (Prodigal's ATG/GTG/TTG subset for the
+    /// table) and the coding-score no-stop probability, exactly as <c>prodigal -g</c>.
+    /// </param>
+    /// <exception cref="ArgumentException">Sequence shorter than 20 000 nt, or unsupported table.</exception>
+    public static RbsModel TrainRbsModel(string genomeSequence, int translationTable = 11)
     {
         ArgumentNullException.ThrowIfNull(genomeSequence);
+        ProdigalEngine.CodonRules.For(translationTable);
         if (genomeSequence.Length < 20000)
             throw new ArgumentException("Prodigal training needs at least 20000 nt (use a gene-set overload for short input).", nameof(genomeSequence));
-        return ProdigalEngine.Train(genomeSequence);
+        return ProdigalEngine.Train(genomeSequence, translationTable);
     }
+
+    /// <summary>
+    /// Multi-record training exactly as Prodigal reads a multi-record FASTA: one model trained on the concatenation
+    /// <c>record1 + TTAATTAATTAA + record2 + ... + recordN + TTAATTAATTAA</c> (spacer between records and, for two or more
+    /// records, after the last; a single record is not padded). The spacer has stops in all frames, so no ORF spans records.
+    /// </summary>
+    /// <param name="records">Non-empty records; the concatenation must be ≥ 20 000 nt.</param>
+    /// <param name="translationTable">Prodigal translation table (default 11).</param>
+    public static RbsModel TrainRbsModel(IEnumerable<string> records, int translationTable = 11) =>
+        TrainRbsModel(ProdigalEngine.ConcatenateRecords(RequireRecords(records)), translationTable);
 
     /// <summary>
     /// Trains the RBS-bin and start-type log-odds weights from a caller-supplied gene set instead of Prodigal's
@@ -156,11 +179,13 @@ public static partial class GenomeAnnotator
     /// </summary>
     /// <param name="genomeSequence">Genome sequence.</param>
     /// <param name="genes">Genes as returned by <see cref="PredictGenes"/>: 0-based <c>Start</c>, exclusive <c>End</c>, forward coordinates, <c>'+'</c>/<c>'-'</c> strand.</param>
-    public static RbsModel TrainRbsModel(string genomeSequence, IEnumerable<GeneAnnotation> genes)
+    /// <param name="translationTable">Prodigal translation table (default 11).</param>
+    public static RbsModel TrainRbsModel(string genomeSequence, IEnumerable<GeneAnnotation> genes, int translationTable = 11)
     {
         ArgumentNullException.ThrowIfNull(genomeSequence);
         ArgumentNullException.ThrowIfNull(genes);
-        return ProdigalEngine.TrainFromGenes(genomeSequence, genes);
+        ProdigalEngine.CodonRules.For(translationTable);
+        return ProdigalEngine.TrainFromGenes(genomeSequence, genes, translationTable);
     }
 
     /// <summary>
@@ -192,6 +217,64 @@ internal static class ProdigalEngine
     private const double EdgeBonus = 0.74, EdgeUps = -1.0;
     private const int MaxNodeDist = 500, MaxOppOvlp = 200, GcWindow = 120;
 
+
+    /// <summary>
+    /// Stop and start codons of one Prodigal translation table (<c>-g</c>: NCBI tables 1-25 except 7, 8, 17-20).
+    /// Stops are the (RNA-spelled) stop set of <see cref="GeneticCode"/> for that table (equal to Prodigal's <c>is_stop</c>: TAG is a
+    /// sense codon in 6, 15, 16, 22; TGA in 2-5, 9, 10, 13, 14, 21, 25; TAA in 6, 14; extra stops AGA/AGG in 2,
+    /// TCA in 22, TTA in 23; the one exception is table 24, where Prodigal also stops at TGA, NCBI reads it as Trp). The start set is Prodigal's own rule (<c>is_start</c>), a subset of ATG/GTG/TTG: ATG only for
+    /// 6, 10, 14, 15, 16, 22; no GTG in 1, 3, 12, 22; no TTG in 1-3, 9, 21-24 — it is not the NCBI initiation set.
+    /// Codons are indexed with Prodigal's base coding (A=0, G=1, C=2, T=3): 16*b0 + 4*b1 + b2.
+    /// </summary>
+    internal sealed class CodonRules
+    {
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, CodonRules> Cache = new();
+        private static readonly char[] Letters = { 'A', 'G', 'C', 'T' };
+
+        public int Table { get; }
+        public GeneticCode Code { get; }
+        public bool[] Stop { get; } = new bool[64];
+        /// <summary>True when Prodigal's stop set is not the NCBI stop set of the table (table 24: TGA also stops), so <see cref="Code"/> cannot drive an ORF scan.</summary>
+        public bool StopsDifferFromNcbi { get; private set; }
+        public bool IsStopCodon(string codon) => Stop[Index(codon)];
+        public bool[] Start { get; } = new bool[64];
+        /// <summary>Start codons of this table in the order ATG, GTG, TTG.</summary>
+        public IReadOnlyList<string> StartCodons { get; }
+
+        private CodonRules(int table)
+        {
+            Table = table;
+            Code = GeneticCode.GetByTableNumber(table);
+            foreach (string c in Code.StopCodons) Stop[Index(c)] = true;
+            // Prodigal's is_stop lists TGA as a sense codon only for 2-5, 9, 10, 13, 14, 21, 25, so for table 24 (NCBI: TGA = Trp)
+            // it still stops at TGA; the oracle (prodigal -g 24) is followed.
+            if (table == 24) { Stop[Index("TGA")] = true; StopsDifferFromNcbi = true; }
+            var starts = new List<string> { "ATG" };
+            bool atgOnly = table is 6 or 10 or 14 or 15 or 16 or 22;
+            if (!atgOnly && !(table is 1 or 3 or 12 or 22)) starts.Add("GTG");
+            if (!atgOnly && !(table < 4 || table == 9 || (table >= 21 && table < 25))) starts.Add("TTG");
+            foreach (string c in starts) Start[Index(c)] = true;
+            StartCodons = starts;
+        }
+
+        private static int Index(string codon)
+        {
+            int ndx = 0;
+            foreach (char ch in codon) ndx = (ndx << 2) | Array.IndexOf(Letters, ch == 'U' ? 'T' : ch);
+            return ndx;
+        }
+
+        /// <summary>True for the tables Prodigal's <c>-g</c> accepts.</summary>
+        public static bool IsSupported(int table) => table is >= 1 and <= 25 && table is not (7 or 8 or (>= 17 and <= 20));
+
+        public static CodonRules For(int table)
+        {
+            if (!IsSupported(table))
+                throw new ArgumentException($"Prodigal translation table must be an NCBI table 1-25 except 7, 8, 17-20 (got {table}).", nameof(table));
+            return Cache.GetOrAdd(table, t => new CodonRules(t));
+        }
+    }
+
     internal sealed class Node
     {
         public int Type, Edge, Ndx, Strand, StopVal, GcBias;
@@ -207,6 +290,7 @@ internal static class ProdigalEngine
     internal sealed class Training
     {
         public double Gc, StWt = 4.35;
+        public int Table = 11;
         public double[] Bias = new double[3];
         public double[] TypeWt = new double[3];
         public double[] RbsWt = new double[28];
@@ -222,8 +306,12 @@ internal static class ProdigalEngine
         public required byte[] F { get; init; }
         public required byte[] R { get; init; }
         public int Len => F.Length;
-        public static bool Stop(byte[] s, int n) => B(s, n) == 3 && ((B(s, n + 1) == 0 && B(s, n + 2) == 1) || (B(s, n + 1) == 1 && B(s, n + 2) == 0) || (B(s, n + 1) == 0 && B(s, n + 2) == 0));
-        public static bool Start(byte[] s, int n) => (B(s, n) == 0 || B(s, n) == 1 || B(s, n) == 3) && B(s, n + 1) == 3 && B(s, n + 2) == 1;
+        public CodonRules Rules { get; init; } = CodonRules.For(11);
+        /// <summary>Prodigal <c>is_stop</c> for the translation table of this sequence (bases beyond the end read as A, as the zero bits of Prodigal's bitmap).</summary>
+        public bool IsStop(byte[] s, int n) => Rules.Stop[CodonIndex(s, n)];
+        /// <summary>Prodigal <c>is_start</c> (ATG/GTG/TTG subset allowed by the table).</summary>
+        public bool IsStart(byte[] s, int n) => Rules.Start[CodonIndex(s, n)];
+        private static int CodonIndex(byte[] s, int n) => (B(s, n) << 4) | (B(s, n + 1) << 2) | B(s, n + 2);
         public static byte B(byte[] s, int n) => (uint)n < (uint)s.Length ? s[n] : (byte)0;
         public static int StartType(byte[] s, int n)
         {
@@ -235,14 +323,14 @@ internal static class ProdigalEngine
 
     private static bool IsGc(byte[] s, int n) { byte b = Seq.B(s, n); return b == 1 || b == 2; }
 
-    internal static Seq Encode(string dna)
+    internal static Seq Encode(string dna, int table = 11)
     {
         var f = new byte[dna.Length];
         for (int i = 0; i < dna.Length; i++)
             f[i] = char.ToUpperInvariant(dna[i]) switch { 'A' => (byte)0, 'G' => (byte)1, 'T' or 'U' => (byte)3, _ => (byte)2 };
         var r = new byte[f.Length];
         for (int i = 0; i < f.Length; i++) r[f.Length - 1 - i] = (byte)(3 - f[i]);
-        return new Seq { F = f, R = r };
+        return new Seq { F = f, R = r, Rules = CodonRules.For(table) };
     }
 
     private static int MerNdx(int len, byte[] s, int pos)
@@ -271,12 +359,12 @@ internal static class ProdigalEngine
             for (int i = slen - 3; i >= 0; i--)
             {
                 int m = i % 3;
-                if (Seq.Stop(s, i))
+                if (q.IsStop(s, i))
                 {
                     if (sawStart[m])
                     {
                         var n = new Node { Type = STOP, Strand = strand, Ndx = Nd(last[m]), StopVal = strand == 1 ? i : slen - i - 1 };
-                        if (!Seq.Stop(s, last[m])) n.Edge = 1;
+                        if (!q.IsStop(s, last[m])) n.Edge = 1;
                         nodes.Add(n);
                     }
                     minDist[m] = MinGene; last[m] = i; sawStart[m] = false;
@@ -284,7 +372,7 @@ internal static class ProdigalEngine
                 }
                 if (last[m] >= slen) continue;
                 int sv = strand == 1 ? last[m] : slen - last[m] - 1;
-                if (Seq.Start(s, i) && last[m] - i + 3 >= minDist[m])
+                if (q.IsStart(s, i) && last[m] - i + 3 >= minDist[m])
                 {
                     nodes.Add(new Node { Ndx = Nd(i), Type = Seq.StartType(s, i), Strand = strand, StopVal = sv });
                     sawStart[m] = true;
@@ -299,7 +387,7 @@ internal static class ProdigalEngine
             {
                 if (!sawStart[i % 3]) continue;
                 var n = new Node { Type = STOP, Strand = strand, Ndx = Nd(last[i % 3]), StopVal = strand == 1 ? i - 6 : slen - i + 5 };
-                if (!Seq.Stop(s, last[i % 3])) n.Edge = 1;
+                if (!q.IsStop(s, last[i % 3])) n.Edge = 1;
                 nodes.Add(n);
             }
         }
@@ -677,7 +765,8 @@ internal static class ProdigalEngine
     private static void RawCodingScore(Seq q, List<Node> nod, Training t)
     {
         int nn = nod.Count, slen = q.Len;
-        double noStop = (1 - t.Gc) * (1 - t.Gc) * t.Gc / 4.0 + (1 - t.Gc) * (1 - t.Gc) * (1 - t.Gc) / 8.0;
+        // Prodigal: tables other than 11 (where TGA/TAG may be sense codons) use /8 for the TAG-like term.
+        double noStop = (1 - t.Gc) * (1 - t.Gc) * t.Gc / (t.Table != 11 ? 8.0 : 4.0) + (1 - t.Gc) * (1 - t.Gc) * (1 - t.Gc) / 8.0;
         noStop = 1 - noStop;
         var last = new int[3]; var score = new double[3];
         for (int i = 0; i < 3; i++) score[i] = 0.0;
@@ -1302,7 +1391,7 @@ internal static class ProdigalEngine
             if (n.Type == STOP) continue;
             int edgeGene = 0;
             if (n.Edge == 1) edgeGene++;
-            if ((n.Strand == 1 && !Seq.Stop(q.F, n.StopVal)) || (n.Strand == -1 && !Seq.Stop(q.R, slen - 1 - n.StopVal))) edgeGene++;
+            if ((n.Strand == 1 && !q.IsStop(q.F, n.StopVal)) || (n.Strand == -1 && !q.IsStop(q.R, slen - 1 - n.StopVal))) edgeGene++;
 
             if (n.Edge == 1)
             {
@@ -1489,10 +1578,10 @@ internal static class ProdigalEngine
         public required double[] RReal, Rbg, TReal;
     }
 
-    private static Trained TrainCore(string genome)
+    private static Trained TrainCore(string genome, int table = 11)
     {
-        var q = Encode(genome);
-        var t = new Training();
+        var q = Encode(genome, table);
+        var t = new Training { Table = table };
         int gcCount = 0;
         for (int i = 0; i < q.Len; i++) if (q.F[i] == 1 || q.F[i] == 2) gcCount++;
         t.Gc = (double)gcCount / q.Len;
@@ -1510,27 +1599,27 @@ internal static class ProdigalEngine
         return new Trained { Q = q, T = t, Nodes = nodes, RReal = rreal, Rbg = rbg, TReal = treal };
     }
 
-    internal static RbsModel Train(string genome)
+    internal static RbsModel Train(string genome, int table = 11)
     {
-        var tr = TrainCore(genome);
+        var tr = TrainCore(genome, table);
         return ToModel(tr.T, tr.RReal, tr.Rbg, tr.TReal);
     }
 
     private static RbsModel ToModel(Training t, double[] rreal, double[] rbg, double[] treal) =>
-        new(t.Gc, t.Bias, t.TypeWt, t.RbsWt, t.UpsComp, t.GeneDc, t.UsesSd, rreal, rbg, treal, t.MotWt, t.NoMot);
+        new(t.Gc, t.Bias, t.TypeWt, t.RbsWt, t.UpsComp, t.GeneDc, t.UsesSd, rreal, rbg, treal, t.MotWt, t.NoMot, t.Table);
 
     private static Training FromModel(RbsModel m) => new()
     {
-        Gc = m.GcContent, Bias = m.Bias, TypeWt = m.TypeWt, RbsWt = m.RbsWt, UpsComp = m.UpsComp,
+        Table = m.TranslationTable, Gc = m.GcContent, Bias = m.Bias, TypeWt = m.TypeWt, RbsWt = m.RbsWt, UpsComp = m.UpsComp,
         GeneDc = m.GeneDc ?? new double[4096], UsesSd = m.UsesShineDalgarno, MotWt = m.MotWt, NoMot = m.NoMotifWeight,
     };
 
-    internal static RbsModel TrainFromGenes(string genome, IEnumerable<GenomeAnnotator.GeneAnnotation> genes)
+    internal static RbsModel TrainFromGenes(string genome, IEnumerable<GenomeAnnotator.GeneAnnotation> genes, int table = 11)
     {
-        var q = Encode(genome);
+        var q = Encode(genome, table);
         int slen = q.Len, gcCount = 0;
         for (int i = 0; i < slen; i++) if (q.F[i] == 1 || q.F[i] == 2) gcCount++;
-        var t = new Training { Gc = (double)gcCount / slen };
+        var t = new Training { Gc = (double)gcCount / slen, Table = table };
         var nodes = AddNodes(q, closed: false);
         RbsScore(q, nodes, t);
         var byKey = new Dictionary<(int, int), Node>();
@@ -1587,7 +1676,7 @@ internal static class ProdigalEngine
             var fixedStarts = starts.Where(n => n.Edge != 1).ToList();
             treal = TrainStartsNonSd(q, nodes, t, fixedStarts);
         }
-        return new RbsModel(t.Gc, new double[3], t.TypeWt, t.RbsWt, new double[32, 4], null, t.UsesSd, rreal, rbg, treal, t.MotWt, t.NoMot);
+        return new RbsModel(t.Gc, new double[3], t.TypeWt, t.RbsWt, new double[32, 4], null, t.UsesSd, rreal, rbg, treal, t.MotWt, t.NoMot, table);
     }
 
     /// <summary>Scored genome: every start node with Prodigal scores under a trained model.</summary>
@@ -1599,15 +1688,18 @@ internal static class ProdigalEngine
         public required Dictionary<(int strand, int ndx), Node> StartByKey;
     }
 
-    internal static ScoredGenome ScoreGenome(string genome, RbsModel? model, out RbsModel usedModel)
+    internal static ScoredGenome ScoreGenome(string genome, RbsModel? model, out RbsModel usedModel, int table = 11)
     {
+        CodonRules.For(table);
+        if (model != null && model.TranslationTable != table)
+            throw new ArgumentException($"The model was trained with translation table {model.TranslationTable}, not {table}.", nameof(model));
         Trained? tr = null;
         Training t;
         if (model == null || model.GeneDc == null)
         {
             if (genome.Length < 20000)
                 throw new ArgumentException("Prodigal start selection trains on the input and needs at least 20000 nt (or pass a model trained on a larger genome).", nameof(genome));
-            tr = TrainCore(genome);
+            tr = TrainCore(genome, table);
             t = tr.T;
             if (model != null)
             {   // keep the caller's RBS/type (and motif) weights but Prodigal's coding model of this genome
@@ -1618,7 +1710,7 @@ internal static class ProdigalEngine
             usedModel = model ?? ToModel(t, tr.RReal, tr.Rbg, tr.TReal);
         }
         else { t = FromModel(model); usedModel = model; }
-        var q = tr?.Q ?? Encode(genome);
+        var q = tr?.Q ?? Encode(genome, table);
         var nodes = AddNodes(q, closed: false);
         ScoreNodes(q, nodes, t);
         var map = new Dictionary<(int, int), Node>();
@@ -1628,9 +1720,9 @@ internal static class ProdigalEngine
 
     internal readonly record struct DpGene(int Start, int End, char Strand, int StartType, double Cscore, double Sscore, double Rscore, double Tscore, double Uscore, int RbsBin);
 
-    internal static List<DpGene> RunDp(string genome, RbsModel? model)
+    internal static List<DpGene> RunDp(string genome, RbsModel? model, int table = 11)
     {
-        var sg = ScoreGenome(genome, model, out _);
+        var sg = ScoreGenome(genome, model, out _, table);
         RecordOverlappingStarts(sg.Nodes, sg.T, flag: true);
         int ipath = DProg(sg.Nodes, sg.T, flag: true);
         EliminateBadGenes(sg.Nodes, ipath, sg.T);
@@ -1645,6 +1737,41 @@ internal static class ProdigalEngine
             else res.Add(new DpGene(e.Ndx - 2, s.Ndx, '-', s.Type, s.Cscore, s.Sscore, s.Rscore, s.Tscore, s.Uscore, bin));
         }
         return res;
+    }
+
+    /// <summary>Spacer Prodigal inserts between the records of a multi-record training input (<c>read_seq_training</c>).</summary>
+    internal const string RecordSpacer = "TTAATTAATTAA";
+
+    /// <summary>
+    /// The training sequence of a multi-record input: <c>record1 + spacer + record2 + ... + recordN + spacer</c> (Prodigal adds
+    /// the spacer before every further record and, when there are two or more records, once more after the last).
+    /// A single record is returned unchanged.
+    /// </summary>
+    internal static string ConcatenateRecords(IReadOnlyList<string> records) =>
+        records.Count == 1 ? records[0] : string.Concat(records.Select(r => r + RecordSpacer));
+
+    /// <summary>
+    /// Full model for predicting every record of a multi-record input: a model with a coding model is used as is; otherwise
+    /// Prodigal's training is run on the concatenation (a gene-set model contributes its RBS / start-type / motif weights).
+    /// </summary>
+    internal static RbsModel ResolveRecordModel(IReadOnlyList<string> records, RbsModel? model, int table)
+    {
+        CodonRules.For(table);
+        if (model != null && model.TranslationTable != table)
+            throw new ArgumentException($"The model was trained with translation table {model.TranslationTable}, not {table}.", nameof(model));
+        if (model?.GeneDc != null) return model;
+        string joined = ConcatenateRecords(records);
+        if (joined.Length < 20000)
+            throw new ArgumentException("Prodigal start selection trains on the input and needs at least 20000 nt in total (or pass a model trained on a larger genome).", nameof(records));
+        var tr = TrainCore(joined, table);
+        var t = tr.T;
+        if (model != null)
+        {
+            Array.Copy(model.RbsWt, t.RbsWt, 28); Array.Copy(model.TypeWt, t.TypeWt, 3);
+            Array.Copy(model.MotWt, t.MotWt, t.MotWt.Length);
+            t.NoMot = model.NoMotifWeight; t.UsesSd = model.UsesShineDalgarno;
+        }
+        return ToModel(t, tr.RReal, tr.Rbg, tr.TReal);
     }
 
     /// <summary>Returns the Prodigal start score (cscore + sscore) of the start at (strand, ndx), or null if it is not a candidate node.</summary>

@@ -10,12 +10,47 @@
   "inputSchema": {
     "type": "object",
     "properties": {
-      "dnaSequence": { "type": "string", "description": "DNA sequence to annotate", "minLength": 1 },
-      "minOrfLength": { "type": "integer", "description": "Minimum ORF length in amino acids", "default": 100 },
-      "prefix": { "type": "string", "description": "Gene identifier prefix", "default": "gene" },
-      "startSelection": { "type": "string", "enum": ["LongestOrf", "ProdigalScore", "ProdigalDynamicProgramming"], "description": "Start selection: LongestOrf (default), ProdigalScore (Prodigal start score per stop) or ProdigalDynamicProgramming (Prodigal gene model; needs >= 20000 nt)", "default": "LongestOrf" }
+      "dnaSequence": {
+        "type": "string",
+        "description": "DNA sequence to annotate",
+        "minLength": 1
+      },
+      "minOrfLength": {
+        "type": "integer",
+        "description": "Minimum ORF length in amino acids",
+        "default": 100
+      },
+      "prefix": {
+        "type": "string",
+        "description": "Gene identifier prefix",
+        "default": "gene"
+      },
+      "startSelection": {
+        "type": "string",
+        "enum": [
+          "LongestOrf",
+          "ProdigalScore",
+          "ProdigalDynamicProgramming"
+        ],
+        "description": "Start selection: LongestOrf (default), ProdigalScore (Prodigal start score per stop) or ProdigalDynamicProgramming (Prodigal gene model; needs >= 20000 nt)",
+        "default": "LongestOrf"
+      },
+      "translationTable": {
+        "type": "integer",
+        "description": "Prodigal -g translation table (NCBI 1-25 except 7, 8, 17-20; default 11): stop codons, Prodigal's start subset and coding model; table 24 only with ProdigalDynamicProgramming",
+        "default": 11
+      },
+      "additionalRecords": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Further records of a multi-record input (dnaSequence is record 0): one model trained on the TTAATTAATTAA-joined concatenation, genes predicted per record with record-local coordinates"
+      }
     },
-    "required": ["dnaSequence"]
+    "required": [
+      "dnaSequence"
+    ]
   },
   "outputSchema": {
     "type": "object",
@@ -25,33 +60,109 @@
         "items": {
           "type": "object",
           "properties": {
-            "geneId": { "type": "string", "description": "Sequential id '{prefix}_{n:D4}'" },
-            "start": { "type": "integer" },
-            "end": { "type": "integer" },
-            "strand": { "type": "string", "description": "'+' forward, '-' reverse" },
-            "type": { "type": "string", "description": "Always 'CDS'" },
-            "product": { "type": "string", "description": "Always 'hypothetical protein'" },
-            "attributes": { "type": "object", "description": "frame, protein_length, translation" }
+            "geneId": {
+              "type": "string",
+              "description": "Sequential id '{prefix}_{n:D4}'"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "strand": {
+              "type": "string",
+              "description": "'+' forward, '-' reverse"
+            },
+            "type": {
+              "type": "string",
+              "description": "Always 'CDS'"
+            },
+            "product": {
+              "type": "string",
+              "description": "Always 'hypothetical protein'"
+            },
+            "attributes": {
+              "type": "object",
+              "description": "frame, protein_length, translation"
+            }
           },
-          "required": ["geneId", "start", "end", "strand", "type", "product", "attributes"]
+          "required": [
+            "geneId",
+            "start",
+            "end",
+            "strand",
+            "type",
+            "product",
+            "attributes"
+          ]
         }
+      },
+      "recordIndices": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "integer"
+        },
+        "description": "Multi-record input only: record index of each gene, parallel to genes"
       }
     },
-    "required": ["genes"]
+    "required": [
+      "genes"
+    ]
   },
   "errors": [
-    { "code": 1001, "message": "Sequence cannot be null or empty" }
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "translationTable not in 1-25 except 7, 8, 17-20 (or 24 with an ORF-scan mode); empty record"
+    }
   ],
   "examples": [
     {
       "name": "Single forward gene",
-      "input": { "dnaSequence": "ATG...(297 A)...TAA", "minOrfLength": 50, "prefix": "gene" },
-      "output": { "genes": [ { "geneId": "gene_0001", "start": 0, "end": 303, "strand": "+", "type": "CDS", "product": "hypothetical protein" } ] }
+      "input": {
+        "dnaSequence": "ATG...(297 A)...TAA",
+        "minOrfLength": 50,
+        "prefix": "gene"
+      },
+      "output": {
+        "genes": [
+          {
+            "geneId": "gene_0001",
+            "start": 0,
+            "end": 303,
+            "strand": "+",
+            "type": "CDS",
+            "product": "hypothetical protein"
+          }
+        ]
+      }
     },
     {
       "name": "Two forward genes with sequential ids",
-      "input": { "dnaSequence": "ORF1 + 20xC + ORF2", "minOrfLength": 50, "prefix": "test" },
-      "output": { "genes": [ { "geneId": "test_0001", "type": "CDS" }, { "geneId": "test_0002", "type": "CDS" } ] }
+      "input": {
+        "dnaSequence": "ORF1 + 20xC + ORF2",
+        "minOrfLength": 50,
+        "prefix": "test"
+      },
+      "output": {
+        "genes": [
+          {
+            "geneId": "test_0001",
+            "type": "CDS"
+          },
+          {
+            "geneId": "test_0002",
+            "type": "CDS"
+          }
+        ]
+      }
     }
   ]
 }

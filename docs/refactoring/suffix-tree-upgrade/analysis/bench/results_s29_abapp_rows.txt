@@ -1,0 +1,160 @@
+# ab-dna_10m-idx-t4 proc 1
+AB count_present  A      3310992  B      3393652  B/A median-of-paired 1.0162  p25 1.0072 p75 1.0394  n 9
+AB locate         A      5120671  B      5932199  B/A median-of-paired 1.0663  p25 1.0542 p75 1.1308  n 9
+AB count_absent   A      3505996  B      3574086  B/A median-of-paired 1.0194  p25 0.9953 p75 1.0334  n 9
+# ab-dna_10m-idx-t4 proc 2
+AB count_present  A      3378738  B      3434668  B/A median-of-paired 1.0121  p25 0.9263 p75 1.0304  n 9
+AB locate         A      5067116  B      4983225  B/A median-of-paired 0.9518  p25 0.9460 p75 0.9592  n 9
+AB count_absent   A      3546194  B      3610226  B/A median-of-paired 1.0064  p25 0.9938 p75 1.0191  n 9
+# ab-dna_10m-idx-t4 proc 3
+AB count_present  A      3292112  B      3205837  B/A median-of-paired 0.9840  p25 0.9710 p75 1.0160  n 9
+AB locate         A      5444041  B      5430197  B/A median-of-paired 0.9892  p25 0.9721 p75 1.0230  n 9
+AB count_absent   A      3605524  B      3745413  B/A median-of-paired 1.0271  p25 1.0055 p75 1.0393  n 9
+# ab-dna_10m-idx-t4 proc 4
+AB count_present  A      3570208  B      3686852  B/A median-of-paired 1.0296  p25 1.0156 p75 1.0674  n 9
+AB locate         A      5654152  B      5791374  B/A median-of-paired 1.0794  p25 1.0490 p75 1.0828  n 9
+AB count_absent   A      3581433  B      3584082  B/A median-of-paired 1.0034  p25 0.9686 p75 1.0206  n 9
+# ab-dna_10m-idx-t4 proc 5
+AB count_present  A      3626943  B      3593808  B/A median-of-paired 0.9980  p25 0.9772 p75 1.0099  n 9
+AB locate         A      5298398  B      5390786  B/A median-of-paired 1.0045  p25 0.9697 p75 1.0399  n 9
+AB count_absent   A      3735843  B      3747399  B/A median-of-paired 1.0027  p25 0.9712 p75 1.0221  n 9
+# ab-dna_10m-mem-t4 proc 1
+AB count_present  A      3748236  B      3947534  B/A median-of-paired 1.0283  p25 0.9934 p75 1.0618  n 9
+AB locate         A      5094859  B      5614150  B/A median-of-paired 1.0586  p25 1.0408 p75 1.0961  n 9
+AB count_absent   A      4188370  B      4187279  B/A median-of-paired 1.0122  p25 1.0001 p75 1.0257  n 9
+# ab-dna_10m-mem-t4 proc 2
+AB count_present  A      3819734  B      3859046  B/A median-of-paired 1.0145  p25 1.0003 p75 1.0214  n 9
+AB locate         A      4865542  B      5335478  B/A median-of-paired 1.0791  p25 1.0646 p75 1.0851  n 9
+AB count_absent   A      4040669  B      3966000  B/A median-of-paired 1.0184  p25 0.9963 p75 1.0448  n 9
+# ab-dna_10m-mem-t4 proc 3
+AB count_present  A      4140392  B      4005578  B/A median-of-paired 0.9875  p25 0.9635 p75 1.0107  n 9
+AB locate         A      5721974  B      5695022  B/A median-of-paired 0.9669  p25 0.9366 p75 0.9896  n 9
+AB count_absent   A      3858190  B      3988097  B/A median-of-paired 1.0142  p25 0.9852 p75 1.0574  n 9
+# ab-dna_10m-mem-t4 proc 4
+AB count_present  A      4331950  B      4183519  B/A median-of-paired 0.9869  p25 0.9645 p75 1.0093  n 9
+AB locate         A      5479810  B      5160245  B/A median-of-paired 0.9447  p25 0.9368 p75 0.9815  n 9
+AB count_absent   A      3872316  B      3850593  B/A median-of-paired 0.9944  p25 0.9737 p75 1.0087  n 9
+# ab-dna_10m-mem-t4 proc 5
+AB count_present  A      3524786  B      3501467  B/A median-of-paired 1.0092  p25 0.9706 p75 1.0119  n 9
+AB locate         A      5211454  B      5339732  B/A median-of-paired 0.9884  p25 0.9821 p75 1.0206  n 9
+AB count_absent   A      3802891  B      3860460  B/A median-of-paired 0.9893  p25 0.9765 p75 1.0156  n 9
+# ab-prot_1m-idx-t4 proc 1
+AB count_present  A      5915796  B      5846975  B/A median-of-paired 1.0016  p25 0.9906 p75 1.0245  n 9
+AB locate         A      8201497  B      8106380  B/A median-of-paired 0.9939  p25 0.9734 p75 1.0179  n 9
+AB count_absent   A      6104816  B      6111463  B/A median-of-paired 1.0025  p25 0.9720 p75 1.0130  n 9
+# ab-prot_1m-idx-t4 proc 2
+AB count_present  A      6197727  B      6195223  B/A median-of-paired 1.0017  p25 0.9935 p75 1.0182  n 9
+AB locate         A      8009373  B      7797232  B/A median-of-paired 0.9671  p25 0.9574 p75 0.9908  n 9
+AB count_absent   A      6484607  B      6733531  B/A median-of-paired 0.9952  p25 0.9791 p75 1.0143  n 9
+# ab-prot_1m-idx-t4 proc 3
+AB count_present  A      5849416  B      5836488  B/A median-of-paired 0.9948  p25 0.9809 p75 1.0219  n 9
+AB locate         A      7714663  B      7806623  B/A median-of-paired 0.9923  p25 0.9846 p75 1.0284  n 9
+AB count_absent   A      6216095  B      6203299  B/A median-of-paired 0.9891  p25 0.9744 p75 1.0091  n 9
+# ab-prot_1m-idx-t4 proc 4
+AB count_present  A      5707223  B      5829595  B/A median-of-paired 1.0215  p25 0.9951 p75 1.0246  n 9
+AB locate         A      8571293  B      8248825  B/A median-of-paired 0.9382  p25 0.9201 p75 0.9868  n 9
+AB count_absent   A      6734509  B      7057207  B/A median-of-paired 1.0022  p25 0.9832 p75 1.0479  n 9
+# ab-prot_1m-idx-t4 proc 5
+AB count_present  A      5776779  B      5864586  B/A median-of-paired 0.9904  p25 0.9594 p75 1.0560  n 9
+AB locate         A      8226546  B      7899515  B/A median-of-paired 0.9557  p25 0.9442 p75 0.9763  n 9
+AB count_absent   A      6700779  B      7123405  B/A median-of-paired 1.0391  p25 1.0122 p75 1.0480  n 9
+# ab-prot_1m-mem-t4 proc 1
+AB count_present  A      5801328  B      5920912  B/A median-of-paired 1.0232  p25 1.0022 p75 1.0594  n 9
+AB locate         A      8017155  B      7987653  B/A median-of-paired 1.0220  p25 1.0130 p75 1.0498  n 9
+AB count_absent   A      6795724  B      7139896  B/A median-of-paired 1.0444  p25 0.9960 p75 1.0579  n 9
+# ab-prot_1m-mem-t4 proc 2
+AB count_present  A      6533059  B      6541792  B/A median-of-paired 1.0283  p25 1.0013 p75 1.0567  n 9
+AB locate         A      8397917  B      8280233  B/A median-of-paired 0.9694  p25 0.9547 p75 1.0218  n 9
+AB count_absent   A      7025459  B      6928447  B/A median-of-paired 0.9914  p25 0.9718 p75 1.0388  n 9
+# ab-prot_1m-mem-t4 proc 3
+AB count_present  A      6406360  B      6423606  B/A median-of-paired 1.0045  p25 0.9903 p75 1.0278  n 9
+AB locate         A      8298948  B      8226432  B/A median-of-paired 0.9913  p25 0.9768 p75 1.0083  n 9
+AB count_absent   A      6720575  B      6435666  B/A median-of-paired 1.0070  p25 0.9921 p75 1.0218  n 9
+# ab-prot_1m-mem-t4 proc 4
+AB count_present  A      6609228  B      6520702  B/A median-of-paired 0.9878  p25 0.9749 p75 1.0027  n 9
+AB locate         A      7739946  B      8055251  B/A median-of-paired 1.0316  p25 1.0118 p75 1.0610  n 9
+AB count_absent   A      7100115  B      7145384  B/A median-of-paired 0.9973  p25 0.9891 p75 1.0064  n 9
+# ab-prot_1m-mem-t4 proc 5
+AB count_present  A      6403425  B      6415691  B/A median-of-paired 1.0014  p25 0.9681 p75 1.0222  n 9
+AB locate         A      7912417  B      7692181  B/A median-of-paired 0.9539  p25 0.9309 p75 0.9730  n 9
+AB count_absent   A      6618814  B      6461694  B/A median-of-paired 0.9703  p25 0.9552 p75 0.9952  n 9
+# null-dna_10m-idx-t4 proc 1
+AB count_present  A      3244913  B      3368027  B/A median-of-paired 1.0167  p25 1.0054 p75 1.0224  n 9
+AB locate         A      4850084  B      5029471  B/A median-of-paired 1.0009  p25 0.9857 p75 1.0546  n 9
+AB count_absent   A      3534164  B      3579514  B/A median-of-paired 0.9890  p25 0.9778 p75 1.0087  n 9
+# null-dna_10m-idx-t4 proc 2
+AB count_present  A      3268518  B      3355777  B/A median-of-paired 0.9968  p25 0.9875 p75 1.0149  n 9
+AB locate         A      5163431  B      5289372  B/A median-of-paired 1.0160  p25 0.9821 p75 1.0417  n 9
+AB count_absent   A      3619639  B      3716342  B/A median-of-paired 1.0045  p25 0.9632 p75 1.0157  n 9
+# null-dna_10m-idx-t4 proc 3
+AB count_present  A      3329709  B      3396138  B/A median-of-paired 1.0113  p25 0.9910 p75 1.0326  n 9
+AB locate         A      4866413  B      5151959  B/A median-of-paired 1.0613  p25 1.0422 p75 1.0875  n 9
+AB count_absent   A      3379283  B      3573542  B/A median-of-paired 1.0529  p25 1.0428 p75 1.0594  n 9
+# null-dna_10m-idx-t4 proc 4
+AB count_present  A      3284544  B      3242864  B/A median-of-paired 0.9940  p25 0.9899 p75 1.0308  n 9
+AB locate         A      5133634  B      5549034  B/A median-of-paired 1.0591  p25 1.0579 p75 1.0859  n 9
+AB count_absent   A      3439863  B      3371625  B/A median-of-paired 0.9900  p25 0.9801 p75 1.0056  n 9
+# null-dna_10m-idx-t4 proc 5
+AB count_present  A      3419008  B      3433871  B/A median-of-paired 1.0070  p25 0.9849 p75 1.0284  n 9
+AB locate         A      5422231  B      5610281  B/A median-of-paired 1.0872  p25 1.0600 p75 1.0959  n 9
+AB count_absent   A      3169870  B      3129311  B/A median-of-paired 1.0223  p25 0.9872 p75 1.0333  n 9
+# null-dna_10m-mem-t4 proc 1
+AB count_present  A      3266929  B      3365498  B/A median-of-paired 1.0271  p25 1.0190 p75 1.0362  n 9
+AB locate         A      5298703  B      5287255  B/A median-of-paired 0.9968  p25 0.9888 p75 1.0065  n 9
+AB count_absent   A      3770879  B      3738178  B/A median-of-paired 1.0068  p25 0.9906 p75 1.0452  n 9
+# null-dna_10m-mem-t4 proc 2
+AB count_present  A      3668684  B      3621620  B/A median-of-paired 0.9872  p25 0.9777 p75 1.0264  n 9
+AB locate         A      5588934  B      5566133  B/A median-of-paired 1.0109  p25 0.9959 p75 1.0132  n 9
+AB count_absent   A      3651256  B      3662544  B/A median-of-paired 0.9885  p25 0.9600 p75 1.0189  n 9
+# null-dna_10m-mem-t4 proc 3
+AB count_present  A      3797959  B      3825679  B/A median-of-paired 1.0243  p25 0.9731 p75 1.0359  n 9
+AB locate         A      5212520  B      5759164  B/A median-of-paired 1.1049  p25 1.0761 p75 1.1249  n 9
+AB count_absent   A      3510287  B      3550410  B/A median-of-paired 1.0012  p25 0.9897 p75 1.0097  n 9
+# null-dna_10m-mem-t4 proc 4
+AB count_present  A      4011004  B      4257852  B/A median-of-paired 1.0113  p25 0.9879 p75 1.0276  n 9
+AB locate         A      5499489  B      5233518  B/A median-of-paired 0.9562  p25 0.9318 p75 0.9568  n 9
+AB count_absent   A      3281622  B      3289080  B/A median-of-paired 1.0040  p25 0.9786 p75 1.0234  n 9
+# null-dna_10m-mem-t4 proc 5
+AB count_present  A      3563468  B      3636874  B/A median-of-paired 1.0104  p25 0.9985 p75 1.0139  n 9
+AB locate         A      4872442  B      5118322  B/A median-of-paired 1.0552  p25 1.0000 p75 1.1216  n 9
+AB count_absent   A      3440960  B      3453011  B/A median-of-paired 1.0186  p25 0.9894 p75 1.0237  n 9
+# null-prot_1m-idx-t4 proc 1
+AB count_present  A      6136935  B      6109812  B/A median-of-paired 0.9905  p25 0.9815 p75 1.0354  n 9
+AB locate         A      7603939  B      7460289  B/A median-of-paired 1.0085  p25 0.9981 p75 1.0189  n 9
+AB count_absent   A      6488018  B      6495620  B/A median-of-paired 1.0046  p25 0.9795 p75 1.0324  n 9
+# null-prot_1m-idx-t4 proc 2
+AB count_present  A      6040833  B      6133527  B/A median-of-paired 1.0035  p25 0.9752 p75 1.0378  n 9
+AB locate         A      8120940  B      7987754  B/A median-of-paired 0.9805  p25 0.9697 p75 1.0013  n 9
+AB count_absent   A      6593823  B      6579049  B/A median-of-paired 1.0044  p25 0.9935 p75 1.0206  n 9
+# null-prot_1m-idx-t4 proc 3
+AB count_present  A      6050537  B      6187015  B/A median-of-paired 1.0218  p25 0.9684 p75 1.0403  n 9
+AB locate         A      8340491  B      8249100  B/A median-of-paired 1.0143  p25 0.9585 p75 1.0429  n 9
+AB count_absent   A      6588921  B      6547137  B/A median-of-paired 1.0138  p25 0.9937 p75 1.0173  n 9
+# null-prot_1m-idx-t4 proc 4
+AB count_present  A      5939054  B      6056744  B/A median-of-paired 1.0440  p25 1.0109 p75 1.0564  n 9
+AB locate         A      7546297  B      7627971  B/A median-of-paired 0.9998  p25 0.9548 p75 1.0056  n 9
+AB count_absent   A      6301108  B      6480720  B/A median-of-paired 1.0285  p25 1.0143 p75 1.0468  n 9
+# null-prot_1m-idx-t4 proc 5
+AB count_present  A      5861747  B      5730661  B/A median-of-paired 0.9912  p25 0.9818 p75 1.0247  n 9
+AB locate         A      7502186  B      7480909  B/A median-of-paired 1.0306  p25 1.0003 p75 1.0364  n 9
+AB count_absent   A      6093880  B      6118657  B/A median-of-paired 1.0125  p25 0.9628 p75 1.0291  n 9
+# null-prot_1m-mem-t4 proc 1
+AB count_present  A      6731637  B      6896250  B/A median-of-paired 1.0227  p25 0.9888 p75 1.0571  n 9
+AB locate         A      8495795  B      8061830  B/A median-of-paired 0.9432  p25 0.9231 p75 1.0049  n 9
+AB count_absent   A      6723997  B      6749081  B/A median-of-paired 0.9939  p25 0.9654 p75 1.0212  n 9
+# null-prot_1m-mem-t4 proc 2
+AB count_present  A      6331954  B      6613843  B/A median-of-paired 1.0321  p25 1.0088 p75 1.0339  n 9
+AB locate         A      7616948  B      7500071  B/A median-of-paired 0.9844  p25 0.9764 p75 0.9991  n 9
+AB count_absent   A      6215063  B      6255043  B/A median-of-paired 1.0064  p25 1.0040 p75 1.0173  n 9
+# null-prot_1m-mem-t4 proc 3
+AB count_present  A      6129605  B      6181739  B/A median-of-paired 1.0210  p25 1.0136 p75 1.0292  n 9
+AB locate         A      7568066  B      7912185  B/A median-of-paired 1.0295  p25 1.0038 p75 1.0506  n 9
+AB count_absent   A      6501960  B      6553705  B/A median-of-paired 1.0144  p25 0.9747 p75 1.0300  n 9
+# null-prot_1m-mem-t4 proc 4
+AB count_present  A      6516050  B      6310502  B/A median-of-paired 0.9767  p25 0.9681 p75 0.9836  n 9
+AB locate         A      7506469  B      7540299  B/A median-of-paired 1.0430  p25 1.0025 p75 1.0594  n 9
+AB count_absent   A      6610240  B      6560537  B/A median-of-paired 1.0134  p25 0.9756 p75 1.0228  n 9
+# null-prot_1m-mem-t4 proc 5
+AB count_present  A      6215006  B      6542997  B/A median-of-paired 1.0070  p25 0.9629 p75 1.0666  n 9
+AB locate         A      7786113  B      7843672  B/A median-of-paired 0.9955  p25 0.9904 p75 1.0089  n 9
+AB count_absent   A      7066955  B      7034713  B/A median-of-paired 0.9985  p25 0.9947 p75 1.0109  n 9

@@ -15,6 +15,7 @@ internal static class Cli
                   one cold build in a fresh process: build_prepare_s / build_sais_s / build_sa_s / build_lcp_s / build_total_s, peak RSS
                   (VmHWM), GC allocation and collections, index bytes of SA + LCP + text, SHA-256 of SA and LCP (vector_match with --verify)
           inmem   --input <file> --text string|packed [--name <label>] [--drop true]
+          inmem   --generate <n> --text packed                (a generated text of n symbols, made chunk by chunk: no string, no file)
                   work package S2.9: the whole in-memory tree (EsaSuffixTreeFactory) of a string or of a packed text made from the file without a string; time of the build, VmHWM before / during / after, VmRSS and the managed heap retained with the source released
           steady  --input <file> [--builds 5] [--name <label>]
                   <builds> builds in one process; the last three are reported (steady state, JIT warm)

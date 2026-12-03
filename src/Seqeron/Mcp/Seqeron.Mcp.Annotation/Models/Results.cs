@@ -72,8 +72,8 @@ public record LongestOrfsPerFrameResult(IReadOnlyList<LongestOrfFrame> Frames);
 /// <summary>Result of find_ribosome_binding_sites.</summary>
 public record FindRibosomeBindingSitesResult(IReadOnlyList<RibosomeBindingSite> Sites);
 
-/// <summary>Result of predict_genes.</summary>
-public record PredictGenesResult(IReadOnlyList<GeneAnnotationDto> Genes);
+/// <summary>Result of predict_genes. <paramref name="RecordIndices"/> (multi-record input only): record index of each gene, parallel to <paramref name="Genes"/>; coordinates are record-local.</summary>
+public record PredictGenesResult(IReadOnlyList<GeneAnnotationDto> Genes, IReadOnlyList<int>? RecordIndices = null);
 
 /// <summary>Result of parse_gff3.</summary>
 public record ParseGff3Result(IReadOnlyList<GenomicFeatureDto> Features);
