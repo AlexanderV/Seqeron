@@ -73,7 +73,9 @@ public class LongestOrfsPerFrameTests
         var t4 = AnnotationTools.LongestOrfsPerFrame("ATGTGAAAATAA", searchBothStrands: false, translationTable: 4);
         Assert.That(t4.Frames[0].Orf!.ProteinSequence, Is.EqualTo("MWK*"));
         var atgOnly = AnnotationTools.LongestOrfsPerFrame("GTGAAATAA", false, null, new[] { "ATG" });
-        Assert.That(atgOnly.Frames[0].Orf, Is.Null);
+        // No ORF in the frame -> the documented zero-value sentinel (see longest_orfs_per_frame.md), not null.
+        Assert.That(atgOnly.Frames[0].Orf!.End, Is.EqualTo(0));
+        Assert.That(atgOnly.Frames[0].Orf!.ProteinSequence, Is.Null.Or.Empty);
         Assert.Throws<ArgumentException>(() => AnnotationTools.LongestOrfsPerFrame("ATGAAATAA", false, 99));
     }
 }
