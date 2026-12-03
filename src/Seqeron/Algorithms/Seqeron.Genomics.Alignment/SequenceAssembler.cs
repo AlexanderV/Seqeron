@@ -2590,7 +2590,7 @@ public static partial class SequenceAssembler
     /// Calculates per-base sequencing coverage (read depth) along the reference, searching both
     /// strands as Bowtie 2 and BWA do by default (<c>--nofw/--norc</c> disable one strand).
     /// Equivalent to
-    /// <see cref="CalculateCoverage(string, IReadOnlyList{string}, int, bool, bool, int, IReadOnlyList{string}?, int, int)"/> with
+    /// <see cref="CalculateCoverage(string, IReadOnlyList{string}, int, bool, bool, int, IReadOnlyList{string}?, int, int, ReadPlacementOptions?)"/> with
     /// <c>includeReverseComplement: true, excludeMultiMapped: false</c>; pass
     /// <c>includeReverseComplement: false</c> to the five-argument overload for the forward strand only.
     /// </summary>
@@ -2678,7 +2678,28 @@ public static partial class SequenceAssembler
         int minMapq = 0,
         IReadOnlyList<string>? qualities = null,
         int minBaseQuality = 0,
-        int phredOffset = PhredAsciiOffset)
+        int phredOffset = PhredAsciiOffset,
+        ReadPlacementOptions? placement = null) =>
+        CalculateCoverageCore(reference, reads, minOverlap, includeReverseComplement, excludeMultiMapped, minMapq,
+            qualities, minBaseQuality, phredOffset, placement, useSeedIndex: true);
+
+    /// <summary>
+    /// <see cref="CalculateCoverage(string, IReadOnlyList{string}, int, bool, bool, int, IReadOnlyList{string}?, int, int, ReadPlacementOptions?)"/>
+    /// with the seed index switched on or off; the exhaustive scan (<paramref name="useSeedIndex"/> = false) is the reference the
+    /// differential tests compare the indexed placement with.
+    /// </summary>
+    internal static int[] CalculateCoverageCore(
+        string reference,
+        IReadOnlyList<string> reads,
+        int minOverlap,
+        bool includeReverseComplement,
+        bool excludeMultiMapped,
+        int minMapq,
+        IReadOnlyList<string>? qualities,
+        int minBaseQuality,
+        int phredOffset,
+        ReadPlacementOptions? placement,
+        bool useSeedIndex)
     {
         ArgumentNullException.ThrowIfNull(reference);
         ArgumentNullException.ThrowIfNull(reads);
@@ -2692,8 +2713,11 @@ public static partial class SequenceAssembler
         if (qualities is not null && qualities.Count != reads.Count)
             throw new ArgumentException(
                 $"qualities ({qualities.Count}) must have one string per read ({reads.Count}).", nameof(qualities));
+        placement?.Validate();
 
-        var coverage = new int[reference.Length];
+        // Difference array: a run [a, b) adds one to depth[a..b); the prefix sum below is the per-base depth.
+        var delta = new int[reference.Length + 1];
+        var ctx = new PlacementContext(reference, useSeedIndex);
 
         for (int r = 0; r < reads.Count; r++)
         {
@@ -2708,20 +2732,89 @@ public static partial class SequenceAssembler
                 phred = new QualitySequence(read, quality, phredOffset).Qualities; // canonical FASTQ decoding + validation
             }
 
-            if (PlaceRead(reference, read, phred, minOverlap, includeReverseComplement, excludeMultiMapped, minMapq)
-                is not { } placement)
+            if (placement is not null)
+            {
+                if (PlaceReadGapped(ctx, read, phred, minOverlap, includeReverseComplement, excludeMultiMapped, minMapq, placement,
+                        out _, out _) is { } hit)
+                    AddGappedDepth(delta, hit, phred, read.Length, minBaseQuality, placement.IncludeDeletions);
+                continue;
+            }
+
+            if (PlaceRead(ctx, read, phred, minOverlap, includeReverseComplement, excludeMultiMapped, minMapq)
+                is not { } ungapped)
                 continue;
 
-            for (int j = 0; j < read.Length; j++)
+            int runStart = -1;
+            for (int j = 0; j <= read.Length; j++)
             {
                 // SAM stores a reverse-strand read reverse-complemented, with its qualities reversed.
-                if (phred is not null && phred[placement.Reverse ? read.Length - 1 - j : j] < minBaseQuality)
-                    continue; // samtools depth -q: bases with quality < q are not counted
-                coverage[placement.Position + j]++;
+                bool counted = j < read.Length
+                    && (phred is null || phred[ungapped.Reverse ? read.Length - 1 - j : j] >= minBaseQuality); // samtools depth -q: bases with quality < q are not counted
+                if (counted && runStart < 0) runStart = j;
+                else if (!counted && runStart >= 0)
+                {
+                    delta[ungapped.Position + runStart]++;
+                    delta[ungapped.Position + j]--;
+                    runStart = -1;
+                }
             }
         }
 
+        var coverage = new int[reference.Length];
+        int running = 0;
+        for (int i = 0; i < coverage.Length; i++)
+        {
+            running += delta[i];
+            coverage[i] = running;
+        }
+
         return coverage;
+    }
+
+    /// <summary>
+    /// Adds the reference columns an alignment contributes to the depth difference array, as <c>samtools depth</c> counts them: M columns
+    /// (not those whose base quality is below <paramref name="minBaseQuality"/>), D columns only with <c>-J</c> (they carry the quality of the
+    /// read base that follows the deletion, as in htslib's pileup), never I and soft-clipped bases.
+    /// </summary>
+    private static void AddGappedDepth(
+        int[] delta, GappedHit hit, IReadOnlyList<byte>? phred, int readLength, int minBaseQuality, bool includeDeletions)
+    {
+        int refPos = hit.RefStart, readPos = hit.ReadStart, runStart = -1;
+        void Add(int from, int to) { delta[from]++; delta[to]--; }
+        foreach (var (op, length) in hit.Ops)
+        {
+            for (int k = 0; k < length; k++)
+            {
+                switch (op)
+                {
+                    case 'M':
+                    {
+                        bool counted = phred is null || phred[hit.Reverse ? readLength - 1 - readPos : readPos] >= minBaseQuality;
+                        if (counted && runStart < 0) runStart = refPos;
+                        else if (!counted && runStart >= 0) { Add(runStart, refPos); runStart = -1; }
+                        refPos++; readPos++;
+                        break;
+                    }
+                    case 'D':
+                    {
+                        // htslib gives a deleted column the quality of the read base that follows it (pysam 0.24.1 probe).
+                        bool counted = includeDeletions
+                            && (phred is null || phred[hit.Reverse ? readLength - 1 - readPos : readPos] >= minBaseQuality);
+                        if (counted && runStart < 0) runStart = refPos;
+                        else if (!counted && runStart >= 0) { Add(runStart, refPos); runStart = -1; }
+                        refPos++;
+                        break;
+                    }
+                    case 'I':
+                        readPos++; // consumes the read only; the run of counted columns continues across it
+                        break;
+                    default: // 'S' soft clip precedes the first aligned base: ReadStart already skips it
+                        break;
+                }
+            }
+        }
+
+        if (runStart >= 0) Add(runStart, refPos);
     }
 
     /// <summary>Bowtie 2 end-to-end scoring defaults (scoring.h / bt2_search.cpp): <c>--mp 6,2</c>, <c>--np 1</c>, <c>--n-ceil L,0,0.15</c>, <c>--score-min L,-0.6,-0.6</c>.</summary>
@@ -2751,7 +2844,12 @@ public static partial class SequenceAssembler
     public static int BowtieMapq2(int bestScore, int? secondBestScore, int readLength)
     {
         long scMin = BowtieMinScore(readLength);
-        long diff = Math.Max(1L, 0L - scMin);
+        return BowtieMapq2EndToEnd(bestScore, secondBestScore, scMin, Math.Max(1L, 0L - scMin));
+    }
+
+    /// <summary>The end-to-end (<c>sc_.monotone</c>) table of <c>unique.h</c> for a minimum score and score range diff = max(1, perfect − minimum).</summary>
+    private static int BowtieMapq2EndToEnd(int bestScore, int? secondBestScore, long scMin, long diff)
+    {
         long bestOver = bestScore - scMin;
 
         bool AtLeast(double fraction) => bestOver >= diff * fraction;
@@ -2805,10 +2903,13 @@ public static partial class SequenceAssembler
     ];
 
     /// <summary>Bowtie 2 mismatch penalty for a read base of Phred quality <paramref name="quality"/> (<c>--mp MX,MN</c>, <c>scoring.h initPens</c>: MN + (int)(min(Q,40)/40f · (MX − MN)), float arithmetic).</summary>
-    private static int BowtieMismatchPenalty(int quality)
+    private static int BowtieMismatchPenalty(int quality) =>
+        BowtieMismatchPenalty(quality, BowtieMaxMismatchPenalty, BowtieMinMismatchPenalty);
+
+    private static int BowtieMismatchPenalty(int quality, int maxPenalty, int minPenalty)
     {
         float fraction = Math.Min(quality, BowtieConstantQuality) / 40.0f;
-        return BowtieMinMismatchPenalty + (int)(fraction * (BowtieMaxMismatchPenalty - BowtieMinMismatchPenalty));
+        return minPenalty + (int)(fraction * (maxPenalty - minPenalty));
     }
 
     private readonly record struct Placement(int Position, bool Reverse);
@@ -2818,16 +2919,29 @@ public static partial class SequenceAssembler
     /// <paramref name="minOverlap"/> matches, multi-mapped and excluded, or MAPQ below <paramref name="minMapq"/>).
     /// </summary>
     private static Placement? PlaceRead(
-        string reference, string read, IReadOnlyList<byte>? phred, int minOverlap, bool bothStrands,
+        PlacementContext ctx, string read, IReadOnlyList<byte>? phred, int minOverlap, bool bothStrands,
         bool excludeMultiMapped, int minMapq)
     {
         if (minMapq > 0)
-            return PlaceReadByBowtieScore(reference, read, phred, minOverlap, bothStrands, excludeMultiMapped, minMapq);
+            return PlaceReadByBowtieScore(ctx, read, phred, minOverlap, bothStrands, excludeMultiMapped, minMapq);
 
-        if (ApproximateMatcher.FindBestMatch(reference, read) is not { } forward)
+        return PlaceReadByHamming(ctx, read, minOverlap, bothStrands, excludeMultiMapped);
+    }
+
+    /// <summary>Minimum-Hamming placement (legacy, <c>minMapq == 0</c>): the canonical matcher's exhaustive scan, or the seed-index candidates (identical result).</summary>
+    private static Placement? PlaceReadByHamming(
+        PlacementContext ctx, string read, int minOverlap, bool bothStrands, bool excludeMultiMapped)
+    {
+        string reference = ctx.Reference;
+        if (reference.Length == 0 || read.Length == 0 || read.Length > reference.Length)
             return null; // empty read / reference, or read longer than reference
+        if (read.Length < minOverlap) return null; // even a perfect placement has fewer than minOverlap matches
 
         string? reverse = bothStrands ? ReverseComplement(read) : null;
+        if (TryPlaceByHammingIndex(ctx, read, reverse, minOverlap, excludeMultiMapped) is { } indexed)
+            return indexed.Placement;
+
+        var forward = ApproximateMatcher.FindBestMatch(reference, read)!.Value;
         var best = forward;
         bool onReverse = false;
         if (reverse is not null)
@@ -2856,18 +2970,71 @@ public static partial class SequenceAssembler
     }
 
     /// <summary>
-    /// Placement under Bowtie 2's end-to-end score model (see <see cref="CalculateCoverage(string, IReadOnlyList{string}, int, bool, bool, int, IReadOnlyList{string}?, int, int)"/>)
+    /// Seed-index version of <see cref="PlaceReadByHamming"/>. A placement needs at most <c>L − minOverlap</c> mismatches, so one of
+    /// <c>L − minOverlap + 1</c> disjoint read segments matches exactly (pigeonhole); only windows containing such a segment are scored, and the
+    /// minimum / leftmost / forward-first / locus rules are applied to them. Returns a wrapped null when the read does not place, and null (not
+    /// handled) when the index is not applicable (seed too short, IUPAC codes in the read).
+    /// </summary>
+    private static (Placement? Placement, bool Handled)? TryPlaceByHammingIndex(
+        PlacementContext ctx, string read, string? reverse, int minOverlap, bool excludeMultiMapped)
+    {
+        int length = read.Length, maxDistance = length - minOverlap;
+        string fwdUpper = SequenceExtensions.ToUpperAscii(read);
+        string? rcUpper = reverse is null ? null : SequenceExtensions.ToUpperAscii(reverse);
+        if (!fwdUpper.All(IsUnambiguousBase)) return null;
+
+        int[]? fwdDiagonals = ctx.SeedDiagonals(fwdUpper, _ => maxDistance);
+        int[]? rcDiagonals = rcUpper is null ? [] : ctx.SeedDiagonals(rcUpper, _ => maxDistance);
+        if (fwdDiagonals is null || rcDiagonals is null) return null;
+        Interlocked.Increment(ref _seedIndexedPlacements);
+
+        int last = ctx.Upper.Length - length;
+        List<(int Distance, int Position)> Hits(string strand, int[] diagonals, int limit)
+        {
+            var hits = new List<(int, int)>();
+            foreach (int p in diagonals)
+            {
+                if (p < 0 || p > last) continue;
+                int d = ctx.Upper.AsSpan(p, length).HammingDistance(strand.AsSpan());
+                if (d <= limit) hits.Add((d, p));
+            }
+
+            return hits;
+        }
+
+        var f = Hits(fwdUpper, fwdDiagonals, maxDistance);
+        var rc = rcUpper is null ? [] : Hits(rcUpper, rcDiagonals, maxDistance);
+        (int Distance, int Position) bestF = f.Count == 0 ? (int.MaxValue, -1) : f.MinBy(h => (h.Distance, h.Position));
+        (int Distance, int Position) bestR = rc.Count == 0 ? (int.MaxValue, -1) : rc.MinBy(h => (h.Distance, h.Position));
+        bool onReverse = bestR.Distance < bestF.Distance; // equal score → keep forward strand
+        var best = onReverse ? bestR : bestF;
+        if (best.Distance > maxDistance) return (null, true);
+
+        if (excludeMultiMapped)
+        {
+            var loci = new HashSet<int>();
+            foreach (var h in f) if (h.Distance <= best.Distance) loci.Add(h.Position);
+            foreach (var h in rc) if (h.Distance <= best.Distance) loci.Add(h.Position);
+            if (loci.Count > 1) return (null, true);
+        }
+
+        return (new Placement(best.Position, onReverse), true);
+    }
+
+    /// <summary>
+    /// Placement under Bowtie 2's end-to-end score model (see <see cref="CalculateCoverage(string, IReadOnlyList{string}, int, bool, bool, int, IReadOnlyList{string}?, int, int, ReadPlacementOptions?)"/>)
     /// with the MAPQ filter applied: best = highest valid score (forward strand first, leftmost on ties), second
-    /// best = best valid score at any other start.
+    /// best = best valid score at any other start. Valid windows are searched through the seed index when the score budget allows
+    /// (see <see cref="PlacementContext.SeedDiagonals"/>), otherwise in every window.
     /// </summary>
     private static Placement? PlaceReadByBowtieScore(
-        string reference, string read, IReadOnlyList<byte>? phred, int minOverlap, bool bothStrands,
+        PlacementContext ctx, string read, IReadOnlyList<byte>? phred, int minOverlap, bool bothStrands,
         bool excludeMultiMapped, int minMapq)
     {
         int length = read.Length;
-        if (length == 0 || length > reference.Length) return null;
+        string refUpper = ctx.Upper;
+        if (length == 0 || length > refUpper.Length) return null;
 
-        string refUpper = SequenceExtensions.ToUpperAscii(reference);
         string fwd = SequenceExtensions.ToUpperAscii(read);
         var penalty = new int[length];
         for (int i = 0; i < length; i++)
@@ -2878,13 +3045,26 @@ public static partial class SequenceAssembler
 
         int minScore = BowtieMinScore(length);
         int nCeil = (int)((double)0.15f * length);
+        int readNs = fwd.Count(c => !IsUnambiguousBase(c));
+        long mismatchCost = penalty.Min();
+        int nBudget = ctx.RefHasNonAcgt ? nCeil : Math.Min(nCeil, readNs);
+        long budget = -(long)minScore;
         int bestScore = int.MinValue, bestPos = -1, bestMatches = 0;
         bool bestReverse = false;
         var locusScore = new Dictionary<int, int>(); // best valid score per start (both strands pooled)
+        bool seeded = false;
 
         foreach (var (reverse, bases, pen) in strands)
         {
-            for (int p = 0; p + length <= refUpper.Length; p++)
+            int[]? diagonals = ctx.SeedDiagonals(bases, k => ctx.MaxBroken(budget, k, mismatchCost, BowtieNPenalty, nBudget, long.MaxValue, long.MaxValue, 1));
+            IEnumerable<int> starts = Enumerable.Range(0, refUpper.Length - length + 1);
+            if (diagonals is not null)
+            {
+                seeded = true;
+                starts = diagonals.Where(d => d >= 0 && d + length <= refUpper.Length); // sorted, distinct
+            }
+
+            foreach (int p in starts)
             {
                 int score = 0, ns = 0, matches = 0;
                 for (int j = 0; j < length; j++)
@@ -2901,6 +3081,7 @@ public static partial class SequenceAssembler
             }
         }
 
+        if (seeded) Interlocked.Increment(ref _seedIndexedPlacements);
         if (bestPos < 0 || bestMatches < minOverlap) return null;
 
         int? secondBest = null;

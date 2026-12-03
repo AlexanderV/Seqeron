@@ -134,6 +134,25 @@ Oracles: verbatim bowtie2 `unique.h` `BowtieMapq2` harness; pysam `samtools dept
 | `CalculateCoverage_MatchesPysamSamtoolsDepth` (636 cases) | full oracle |
 | MCP `CalculateCoverage_MapqAndBaseQualityOptions_DelegateToCore` | wrapper delegation |
 
+### 4.6 Gapped / local placement, seed index, difference array (R1-WP20, A6-3 / A6-5) — `SequenceAssembler_CalculateCoverage_Gapped_Tests`
+
+| Test | Locks |
+|------|-------|
+| `SeedIndex_MinHammingPlacement_IsIdenticalToExhaustiveScan_5000Cases` | seed index == exhaustive scan (min-Hamming path; asserts > 5000 placements went through the index) |
+| `SeedIndex_BowtieScorePlacement_IsIdenticalToExhaustiveScan_3000Cases` | same for the Bowtie score path (`minMapq` > 0, qualities, N, repeats, `excludeMultiMapped`) |
+| `SeedIndex_GappedEndToEndPlacement_IsIdenticalToExhaustiveDp_2000Cases` | seed windows == full-reference DP for the gapped model (coverage and `AlignRead` result: position, CIGAR, score, second best, MAPQ) |
+| `GappedPlacement_WithGapsDisabled_EqualsUngappedBowtieModel_1500Cases` | gapped DP with unaffordable gaps == the ungapped Bowtie score model |
+| `AlignRead_ReadGap_IsADeletionWithAffineCost`, `AlignRead_ReferenceGap_IsAnInsertionWithAffineCost` | `--rdg 5,3` / `--rfg 5,3`: 5 + 3n |
+| `CalculateCoverage_Gapped_DeletionColumnsNeedIncludeDeletions_LikeSamtoolsJ`, `..._InsertionAddsNoReferenceColumn` | `samtools depth` D / I semantics |
+| `AlignRead_GapBarrier_ForbidsGapsNearReadEnds` | `--gbar` |
+| `AlignRead_LocalMode_SoftClipsTheJunkEnds`, `AlignRead_EndToEnd_DoesNotClip_SoJunkEndsFailTheScoreFloor` | `--local` (`--ma 2`, `--score-min G,20,8`) vs `--end-to-end` |
+| `BowtieMapq2_LocalTable_KnownValues` (9), `BowtieMapq2_EndToEndOverload_EqualsTheThreeArgumentForm` | `unique.h` local table; overload consistency |
+| `ReadPlacementOptions_Validate_RejectsNonsense` (5), `BowtieFunction_ParsesAndTruncates` (5), `BowtieFunction_Parse_RejectsMalformed` (3) | option validation, `--score-min` function |
+| `CalculateCoverage_Gapped_MatchesPysamSamtoolsDepthAndIndependentDp` | 1000 oracle cases (embedded `gapped_cover_oracle.jsonl`): score, strand, CIGAR, second best, MAPQ and pysam `samtools depth -a [-J] [-Q] [-q]` depth; asserts ≥ 200 gapped and ≥ 150 local placements |
+| `GenerateGappedOracleInput` (Explicit) | regenerates the oracle input |
+| Fuzz: `CalculateCoverage_GappedAndLocal_DegenerateInputs_NeverThrowOrOverrun`, `..._RandomReads_DepthNeverExceedsReadsAndSpansStayInReference` | no exception / out-of-range for degenerate and random inputs |
+| MCP: `CalculateCoverage_GappedPlacementModes_DelegateToCore` | `placementMode`, gap penalties, `scoreMin`, `includeDeletions` |
+
 ## 5. Audit of Existing Tests
 
 ### 5.1 Discovery Summary
@@ -213,7 +232,7 @@ Oracles: verbatim bowtie2 `unique.h` `BowtieMapq2` harness; pysam `samtools dept
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | Read placement is ungapped end-to-end (Bowtie 2 `--end-to-end` without gaps; mismatch cost 1; `--score-min` replaced by `minOverlap` matches); tie → forward strand, leftmost (Bowtie 2: pseudo-random). Cross-checked against samtools depth on 2014 cases. | Read placement in all cases |
+| 1 | Default read placement is ungapped end-to-end (mismatch cost 1; `--score-min` replaced by `minOverlap` matches); tie → forward strand, leftmost (Bowtie 2: pseudo-random). Cross-checked against samtools depth on 2014 cases. The gapped/local model (R1-WP20) is opt-in and oracle-verified on 1000 further cases. | Read placement in all cases |
 
 ---
 

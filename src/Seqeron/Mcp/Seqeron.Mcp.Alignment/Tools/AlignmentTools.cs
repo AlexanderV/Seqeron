@@ -698,22 +698,63 @@ public class AlignmentTools
     }
 
     [McpServerTool(Name = "calculate_coverage", Title = "Assembly — Per-Base Coverage Depth", ReadOnly = true)]
-    [Description("Aligns each read end-to-end without gaps at its minimum-Hamming position on the reference (placed when ≥ minOverlap bases match; one placement per read) and returns per-base coverage depth (samtools depth semantics) as an integer array of length reference.Length. Both strands are searched by default (Bowtie 2/BWA); includeReverseComplement=false restricts to the forward strand. Optional: skip reads whose best score is reached at more than one locus; minMapq = samtools depth -Q on the Bowtie 2 BowtieMapq2 mapping quality (best/second-best ungapped end-to-end scores, --mp 6,2 with base qualities when given, constant Q40 otherwise); qualities + minBaseQuality = samtools depth -q (bases with Phred quality < q are not counted).")]
+    [Description("Aligns each read to the reference and returns per-base coverage depth (samtools depth semantics) as an integer array of length reference.Length (one primary alignment per read, both strands by default as Bowtie 2/BWA; includeReverseComplement=false = forward only). placementMode 'ungapped' (default): end-to-end without gaps at the minimum-Hamming position (placed when ≥ minOverlap bases match). placementMode 'end-to-end' or 'local': Bowtie 2 gapped placement (exhaustive DP within pigeonhole seed windows): read gaps = deletions and reference gaps = insertions with affine cost open + n·extend (--rdg 5,3 / --rfg 5,3), quality-aware mismatch (--mp 6,2), --np 1, N ceiling 0.15·L, no gap within gapBarrier (--gbar 4) positions of a read end, valid iff score ≥ scoreMin (--score-min, default L,-0.6,-0.6 end-to-end, G,20,8 local); local mode soft-clips (--ma 2). Only aligned (M) columns count towards depth; deletion columns only with includeDeletions (samtools depth -J). Optional: skip reads whose best score is reached at more than one locus; minMapq = samtools depth -Q on the Bowtie 2 BowtieMapq2 mapping quality (best/second-best scores; constant Q40 when no qualities); qualities + minBaseQuality = samtools depth -q (bases with Phred quality < q are not counted).")]
     public static CoverageResult CalculateCoverage(
         [Description("Reference sequence.")] string reference,
         [Description("Reads to map onto reference.")] string[] reads,
-        [Description("Minimum matching bases required to map a read (≥ 1).")] int minOverlap = 20,
+        [Description("Minimum matching bases required to map a read (≥ 1). With a gapped placementMode 1 imposes nothing beyond the score floor.")] int minOverlap = 20,
         [Description("Also align each read's reverse complement (both strands, as Bowtie 2/BWA do by default). Default true; false = forward strand only (Bowtie 2 --norc).")] bool includeReverseComplement = true,
         [Description("Skip multi-mapped reads whose best score is reached at more than one locus (Bowtie 2 MAPQ ≤ 1; samtools depth -Q 2). Default false (counted once at the leftmost locus).")] bool excludeMultiMapped = false,
         [Description("Minimum Bowtie 2 mapping quality (BowtieMapq2, unique.h) of a counted read = samtools depth -Q (MAPQ >= INT). Default 0 = no filter; 2 also drops equal-best multi-mappers (and low-score unique reads with MAPQ 0/1).")] int minMapq = 0,
         [Description("Optional per-read FASTQ quality strings (same count and lengths as reads), decoded by the Core QualitySequence; they set the Bowtie 2 mismatch penalty for minMapq and feed minBaseQuality.")] string[]? qualities = null,
         [Description("Minimum Phred base quality of a counted base = samtools depth -q (bases with quality < q are skipped). Default 0 = no filter; requires qualities.")] int minBaseQuality = 0,
-        [Description("ASCII offset of qualities: 33 (Sanger/Illumina 1.8+, default) or 64; any value in [33, 126].")] int phredOffset = 33)
+        [Description("ASCII offset of qualities: 33 (Sanger/Illumina 1.8+, default) or 64; any value in [33, 126].")] int phredOffset = 33,
+        [Description("Placement model: 'ungapped' (default, end-to-end without gaps), 'end-to-end' (Bowtie 2 --end-to-end with gaps) or 'local' (Bowtie 2 --local, soft clipping).")] string placementMode = "ungapped",
+        [Description("Gapped modes: --rdg constant, read gap (deletion) open penalty (default 5; a gap of n columns costs open + n·extend).")] int readGapOpen = 5,
+        [Description("Gapped modes: --rdg linear term per deleted reference base (default 3).")] int readGapExtend = 3,
+        [Description("Gapped modes: --rfg constant, reference gap (insertion) open penalty (default 5).")] int refGapOpen = 5,
+        [Description("Gapped modes: --rfg linear term per inserted read base (default 3).")] int refGapExtend = 3,
+        [Description("Gapped modes: --mp maximum mismatch penalty (Phred ≥ 40, default 6).")] int maxMismatchPenalty = 6,
+        [Description("Gapped modes: --mp minimum mismatch penalty (Phred 0, default 2).")] int minMismatchPenalty = 2,
+        [Description("Gapped modes: --np penalty of a column with an N in the read or the reference (default 1).")] int nPenalty = 1,
+        [Description("Gapped modes: --gbar, no gap within this many read positions of either read end (default 4, ≥ 1).")] int gapBarrier = 4,
+        [Description("Gapped modes: --ma match bonus (local only; default 2; end-to-end always 0 as in Bowtie 2). Omit for the mode default.")] int? matchBonus = null,
+        [Description("Gapped modes: --score-min function 'T,constant,coefficient' with T = C/L/S/G (constant, linear, sqrt, ln), e.g. 'L,-0.6,-0.6' (end-to-end default) or 'G,20,8' (local default); omit for the mode default.")] string? scoreMin = null,
+        [Description("Gapped modes: count the reference columns of deletions (samtools depth -J). Default false.")] bool includeDeletions = false)
     {
+        var placement = BuildPlacement(placementMode, readGapOpen, readGapExtend, refGapOpen, refGapExtend, maxMismatchPenalty,
+            minMismatchPenalty, nPenalty, gapBarrier, matchBonus, scoreMin, includeDeletions);
         var arr = global::Seqeron.Genomics.Alignment.SequenceAssembler.CalculateCoverage(
             reference ?? string.Empty, reads ?? Array.Empty<string>(), minOverlap,
-            includeReverseComplement, excludeMultiMapped, minMapq, qualities, minBaseQuality, phredOffset);
+            includeReverseComplement, excludeMultiMapped, minMapq, qualities, minBaseQuality, phredOffset, placement);
         return new CoverageResult(arr);
+    }
+
+    private static global::Seqeron.Genomics.Alignment.SequenceAssembler.ReadPlacementOptions? BuildPlacement(
+        string? placementMode, int readGapOpen, int readGapExtend, int refGapOpen, int refGapExtend, int maxMismatchPenalty,
+        int minMismatchPenalty, int nPenalty, int gapBarrier, int? matchBonus, string? scoreMin, bool includeDeletions)
+    {
+        string mode = (placementMode ?? "ungapped").Trim().ToLowerInvariant();
+        if (mode == "ungapped") return null;
+        if (mode is not ("end-to-end" or "local"))
+            throw new ArgumentException("placementMode must be 'ungapped', 'end-to-end' or 'local'.", nameof(placementMode));
+        return new global::Seqeron.Genomics.Alignment.SequenceAssembler.ReadPlacementOptions
+        {
+            Mode = mode == "local"
+                ? global::Seqeron.Genomics.Alignment.SequenceAssembler.PlacementMode.Local
+                : global::Seqeron.Genomics.Alignment.SequenceAssembler.PlacementMode.EndToEnd,
+            ReadGapOpen = readGapOpen,
+            ReadGapExtend = readGapExtend,
+            RefGapOpen = refGapOpen,
+            RefGapExtend = refGapExtend,
+            MaxMismatchPenalty = maxMismatchPenalty,
+            MinMismatchPenalty = minMismatchPenalty,
+            NPenalty = nPenalty,
+            GapBarrier = gapBarrier,
+            MatchBonus = matchBonus,
+            ScoreMin = scoreMin is null ? null : global::Seqeron.Genomics.Alignment.SequenceAssembler.BowtieFunction.Parse(scoreMin),
+            IncludeDeletions = includeDeletions,
+        };
     }
 
     [McpServerTool(Name = "compute_consensus", Title = "Assembly — Column-Majority Consensus", ReadOnly = true)]
