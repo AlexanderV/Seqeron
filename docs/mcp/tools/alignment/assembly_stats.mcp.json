@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.CalculateStats",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L574",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1199",
   "description": "Compute assembly statistics (N50, longest contig, total length, read accounting) for a precomputed list of contigs.",
   "inputSchema": {
     "type": "object",

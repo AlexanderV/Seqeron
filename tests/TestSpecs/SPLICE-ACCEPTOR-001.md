@@ -156,20 +156,16 @@ All previously documented assumptions have been resolved:
 
 ## 8. Open Questions / Decisions
 
-**MaxEntScan score3ss — now bundled (2026-06-24).** The Yeo & Burge (2004) MaxEntScan
-23-nt maximum-entropy 3' acceptor model is implemented as the opt-in `ScoreAcceptorMaxEnt`.
-The precomputed probability tables (`Data/maxent_score3.txt`, 82 560 records) and the
-factorisation were retrieved this session from the **MIT-licensed maxentpy port**
-(redistribution permitted; provenance + licence in `Data/maxent_score3.LICENSE.md`) and
-embedded as a resource. The implementation reproduces the documented worked examples
-exactly (2.89 / 8.19 / -0.08), so a wrong table/factorisation fails the 2.89 cross-check.
-The default `FindAcceptorSites` PWM+PPT scorer is unchanged.
-
-**Residual (honest, stated):** only the **3' acceptor** `score3ss` model is bundled; the
-corresponding Yeo & Burge (2004) **5' donor** `score5ss` maximum-entropy model is not yet
-included (it needs the analogous `me2x5` / `score5_matrix` tables — a separate import). That
-narrowed residual is recorded in `docs/Validation/LIMITATIONS.md`.
+**MaxEntScan score3ss / score5ss — bundled (2026-06-24, 2026-11-25).** The Yeo & Burge (2004) MaxEntScan
+23-nt 3' acceptor model is implemented as `ScoreAcceptorMaxEnt` (selected with
+`FindAcceptorSites(..., AcceptorScoringModel.MaxEntScan)`); the precomputed tables
+(`Data/maxent_score3.txt`, 82 560 records) come from the MIT-licensed maxentpy port (provenance in
+`Data/maxent_score3.LICENSE.md`) and reproduce the documented worked examples exactly (2.89 / 8.19 / -0.08).
+The 5' donor `score5ss` model is also implemented (`ScoreDonorMaxEnt`, `DonorScoringModel`, SPLICE-MAXENT5-001).
+The default `FindAcceptorSites(sequence, minScore, includeNonCanonical)` scorer is **not** the former PWM+PPT
+scorer: since F27 it is the Shapiro & Senapathy (1987) 3' splice-site score (`AcceptorScoringModel.ShapiroSenapathy`,
+Primate subtable).
 
 **B11 review (2026-11-25):** default = Shapiro & Senapathy (1987) 3' ss score (F27); full-window scoring (F28);
 U12 acceptors by branch site (F29); `FindBranchPoints` yUnAy / UACUAAC (F30); MaxEntScan scan mode + MCP
-`model`/`category` (F31). The 5' MaxEnt residual above is resolved (`ScoreDonorMaxEnt`, SPLICE-MAXENT5-001).
+`model`/`category` (F31). The former 5' MaxEnt residual is resolved (`ScoreDonorMaxEnt`, SPLICE-MAXENT5-001).

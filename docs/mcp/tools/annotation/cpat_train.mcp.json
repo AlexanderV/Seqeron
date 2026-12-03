@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAnnotator.CpatModel.Train",
-  "docRef": "Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L1583",
-  "description": "Train a CPAT model (Wang et al. 2013) from caller-supplied sequences: hexamer tables (make_hexamer_tab), logistic regression of the longest-ORF features (R glm binomial, IRLS) and the TG-ROC cutoff. Returns the hexamer table text lines, coefficients, cutoff, deviance, iterations, converged, sensitivity and specificity.",
+  "docRef": "Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L1720",
+  "description": "Train a CPAT model (Wang et al. 2013) from caller-supplied sequences (no CPAT data is bundled): the hexamer tables from codingCds (in-frame) and noncodingHexamerSequences (all frames; default noncodingTranscripts) as CPAT make_hexamer_tab, then the logistic model of the longest ORF of every coding / non-coding transcript (features mRNA length, ORF length, Fickett TESTCODE, hexamer score) fitted as R glm binomial by IRLS (25 iterations), cutoff = TG-ROC optimum (sensitivity ~ specificity on the training set). Returns the hexamer table as CPAT make_hexamer_tab text lines (header + one row per 6-mer, 4097 lines for a full table; input is arrays of sequences only), the coefficients and cutoff (usable in cpat_coding_probability), deviance, iterations, converged, sensitivity and specificity. Sequences may contain only A, C, G, T, N.",
   "inputSchema": {
     "type": "object",
     "properties": {

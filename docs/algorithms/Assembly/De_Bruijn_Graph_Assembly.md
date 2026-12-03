@@ -243,7 +243,7 @@ Tip clipping (default, `clipTips`) and the coverage cut-off (`coverageCutoff`,
 (`correctGraph`, `compareSequences`, `cleanUpRedundancy`; R1-WP14, A2-3; oracle
 `tools/review/oracles/B10/wp14_oracle.py`).
 
-**Not implemented:** read error correction (see `ErrorCorrectReads`, ASSEMBLY-CORRECT-001),
+**Not implemented inside the assembler:** read error correction (a separate pre-processing step, `ErrorCorrectReads`, ASSEMBLY-CORRECT-001; tip clipping, the coverage cut-off and Tour Bus bubble removal above are implemented),
 Velvet's node-splitting remap of unequal-length bubble branches and the fold of palindromic bubbles
 (Deviations 9-10), and repeat resolution with
 paired-end or long reads; **users should rely on:** production assemblers (SPAdes, Velvet)

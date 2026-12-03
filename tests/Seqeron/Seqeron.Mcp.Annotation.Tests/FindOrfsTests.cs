@@ -48,4 +48,31 @@ public class FindOrfsTests
         var result = AnnotationTools.FindOrfs("GGGGGGGGGGTAAGGGGGGGGG", minLength: 1, searchBothStrands: false, requireStartCodon: true);
         Assert.That(result.Orfs, Is.Empty);
     }
+
+    [Test]
+    public void FindOrfs_TranslationTable4_TgaIsTrp()
+    {
+        // Biopython: translate("ATGTGAAAATAA", table=4, cds=True) == "MWK".
+        var result = AnnotationTools.FindOrfs("ATGTGAAAATAA", minLength: 1, searchBothStrands: false, translationTable: 4);
+        Assert.That(result.Orfs.Select(o => o.ProteinSequence), Is.EqualTo(new[] { "MWK*" }));
+        var std = AnnotationTools.FindOrfs("ATGTGAAAATAA", minLength: 1, searchBothStrands: false);
+        Assert.That(std.Orfs.Select(o => o.ProteinSequence), Is.EqualTo(new[] { "M*" }));
+    }
+
+    [Test]
+    public void FindOrfs_TableOwnStarts_AndStartCodonsOverride()
+    {
+        // Table 1 starts {TTG, CTG, ATG}: CTG opens an ORF (translated Met); omitted table keeps ATG/GTG/TTG.
+        Assert.That(AnnotationTools.FindOrfs("CTGAAATAA", 1, false, true, 1).Orfs, Has.Count.EqualTo(1));
+        Assert.That(AnnotationTools.FindOrfs("CTGAAATAA", 1, false, true).Orfs, Is.Empty);
+        Assert.That(AnnotationTools.FindOrfs("GTGAAATAA", 1, false, true, null, new[] { "ATG" }).Orfs, Is.Empty);
+        Assert.That(AnnotationTools.FindOrfs("GTGAAATAA", 1, false, true, null, new[] { "GTG" }).Orfs, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public void FindOrfs_InvalidTableOrStartCodon_Throws()
+    {
+        Assert.Throws<ArgumentException>(() => AnnotationTools.FindOrfs("ATGAAATAA", 1, false, true, 99));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.FindOrfs("ATGAAATAA", 1, false, true, null, new[] { "AT" }));
+    }
 }

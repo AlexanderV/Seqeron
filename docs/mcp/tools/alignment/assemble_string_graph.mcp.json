@@ -1,0 +1,211 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "assemble_string_graph",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.AssembleStringGraph",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L294",
+  "description": "Assemble reads with a string graph (Myers 2005; SGA): containment removal, dovetail overlap graph, Myers transitive edge reduction (fuzz), optional tip and simple-bubble removal, unitig layout with majority-vote consensus; double-stranded by default.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "type": "array",
+        "description": "Input sequence reads."
+      },
+      "minOverlap": {
+        "type": "integer",
+        "description": "Minimum overlap length to accept (bp).",
+        "default": 20
+      },
+      "minIdentity": {
+        "type": "number",
+        "description": "Minimum identity ratio for an overlap (and containment) (0.0-1.0).",
+        "default": 0.9
+      },
+      "minContigLength": {
+        "type": "integer",
+        "description": "Minimum contig length to keep (bp).",
+        "default": 100
+      },
+      "includeReverseComplement": {
+        "type": "boolean",
+        "description": "Double-stranded reads: both orientations of every read are nodes of the bidirected graph; each contig/reverse-complement pair is reported once. False = single-strand graph.",
+        "default": true
+      },
+      "allowIndels": {
+        "type": "boolean",
+        "description": "Gapped overlaps (affine-gap overlap alignment, ABySS alignOverlap scoring 5/-4/-12/-4) and gapped layout consensus. False = ungapped Hamming overlaps.",
+        "default": false
+      },
+      "matchScore": {
+        "type": "number",
+        "description": "allowIndels only: score of a compatible column (default 5)."
+      },
+      "mismatchScore": {
+        "type": "number",
+        "description": "allowIndels only: score of an incompatible column (default -4)."
+      },
+      "gapOpen": {
+        "type": "number",
+        "description": "allowIndels only: score of the first gap column, <= 0 (default -12)."
+      },
+      "gapExtend": {
+        "type": "number",
+        "description": "allowIndels only: score of each further gap column, <= 0 (default -4)."
+      },
+      "fuzz": {
+        "type": "integer",
+        "description": "Fuzz of Myers' transitive reduction (SGA FUZZ = 10), >= 0.",
+        "default": 10
+      },
+      "minTipLength": {
+        "type": "integer",
+        "description": "Remove dead-end unitigs shorter than this many bases (SGA assemble -l, SGA default 300); 0 = no tip removal.",
+        "default": 0
+      },
+      "tipRounds": {
+        "type": "integer",
+        "description": "Maximum tip-removal rounds (SGA -x).",
+        "default": 10
+      },
+      "bubbleRounds": {
+        "type": "integer",
+        "description": "Bubble-removal rounds (SGA -b); 0 = keep every bubble.",
+        "default": 3
+      },
+      "maxBubbleDivergence": {
+        "type": "number",
+        "description": "Maximum fraction of differing alignment columns between a removed bubble branch and the kept one (SGA -d).",
+        "default": 0.05
+      },
+      "maxBubbleGapDivergence": {
+        "type": "number",
+        "description": "Maximum fraction of gap columns (SGA -g).",
+        "default": 0.01
+      },
+      "maxBubbleIndelLength": {
+        "type": "integer",
+        "description": "Longest indel run of a removable bubble (SGA --max-indel).",
+        "default": 20
+      }
+    },
+    "required": [
+      "reads"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "contigs": {
+        "type": "array",
+        "description": "Unitig contigs (each contig/reverse-complement pair once)."
+      },
+      "totalReads": {
+        "type": "integer",
+        "description": "Number of input reads."
+      },
+      "assembledReads": {
+        "type": "integer",
+        "description": "Reads placed (as layout members or contained reads) in a reported contig."
+      },
+      "n50": {
+        "type": "number",
+        "description": "N50 contig length."
+      },
+      "longestContig": {
+        "type": "integer",
+        "description": "Longest contig length (bp)."
+      },
+      "totalLength": {
+        "type": "integer",
+        "description": "Total assembled length (bp)."
+      },
+      "containedReads": {
+        "type": "integer",
+        "description": "Reads removed as contained in another read."
+      },
+      "overlapEdges": {
+        "type": "integer",
+        "description": "Dovetail edges of the oriented overlap graph (a twin pair counts twice)."
+      },
+      "edgesAfterReduction": {
+        "type": "integer",
+        "description": "Edges left after Myers' transitive reduction."
+      },
+      "tipReads": {
+        "type": "integer",
+        "description": "Reads removed with short dead-end unitigs."
+      },
+      "bubbles": {
+        "type": "integer",
+        "description": "Bubbles collapsed."
+      },
+      "bubbleReads": {
+        "type": "integer",
+        "description": "Reads removed with collapsed bubble branches."
+      },
+      "unitigs": {
+        "type": "integer",
+        "description": "Unbranched paths laid out."
+      }
+    },
+    "required": [
+      "contigs",
+      "totalReads",
+      "assembledReads",
+      "n50",
+      "longestContig",
+      "totalLength",
+      "containedReads",
+      "overlapEdges",
+      "edgesAfterReduction",
+      "tipReads",
+      "bubbles",
+      "bubbleReads",
+      "unitigs"
+    ]
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "Assembly failed"
+    },
+    {
+      "code": 4002,
+      "message": "The overlap scoring options apply only with allowIndels = true; a score is not finite, or gapOpen / gapExtend > 0"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Opposite-strand reads",
+      "input": {
+        "reads": [
+          "ATGGCGTGCA",
+          "TCGGAACTTGCA"
+        ],
+        "minOverlap": 4,
+        "minIdentity": 1.0,
+        "minContigLength": 1
+      },
+      "output": {
+        "contigs": [
+          "ATGGCGTGCAAGTTCCGA"
+        ],
+        "totalReads": 2,
+        "assembledReads": 2,
+        "n50": 18,
+        "longestContig": 18,
+        "totalLength": 18,
+        "containedReads": 0,
+        "overlapEdges": 2,
+        "edgesAfterReduction": 2,
+        "tipReads": 0,
+        "bubbles": 0,
+        "bubbleReads": 0,
+        "unitigs": 1
+      }
+    }
+  ]
+}

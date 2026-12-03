@@ -14,18 +14,20 @@ public class AnnotationTools
 
     /// <summary>Find all open reading frames in a DNA sequence.</summary>
     [McpServerTool(Name = "find_orfs", Title = "Annotation — Find ORFs", ReadOnly = true)]
-    [Description("Find all open reading frames (ORFs) in a DNA sequence across forward and reverse strands.")]
+    [Description("Find all open reading frames (ORFs) in a DNA sequence across forward and reverse strands. Default: standard code, start set ATG/GTG/TTG (Prodigal), nested starts reported, initiator translated as Met. translationTable (optional NCBI id, any table of GeneticCode): stop codons and translation of that table; unless startCodons is given the start set becomes the table's own initiation codons (Biopython translate(table=N, cds=True) / EMBOSS getorf -table N -find 1). startCodons (optional array of unambiguous codons, U read as T) overrides the start set; ignored when requireStartCodon is false.")]
     public static FindOrfsResult FindOrfs(
         [Description("DNA sequence to search")] string dnaSequence,
         [Description("Minimum ORF length in amino acids")] int minLength = 100,
         [Description("Whether to also search the reverse complement")] bool searchBothStrands = true,
-        [Description("Whether to require a start codon (ATG/GTG/TTG)")] bool requireStartCodon = true)
+        [Description("Whether to require a start codon (default set ATG/GTG/TTG; the table's own initiation codons when translationTable is given; startCodons overrides)")] bool requireStartCodon = true,
+        [Description("NCBI translation table id (omit = standard code with ATG/GTG/TTG starts)")] int? translationTable = null,
+        [Description("Initiation codons overriding the start set (e.g. [\"ATG\"])")] string[]? startCodons = null)
     {
         if (string.IsNullOrEmpty(dnaSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(dnaSequence));
 
         var orfs = GenomeAnnotator
-            .FindOrfs(dnaSequence, minLength, searchBothStrands, requireStartCodon)
+            .FindOrfs(dnaSequence, minLength, searchBothStrands, requireStartCodon, ResolveCode(translationTable), startCodons)
             .Select(ToDto)
             .ToList();
         return new FindOrfsResult(orfs);
@@ -33,21 +35,28 @@ public class AnnotationTools
 
     /// <summary>Return the longest ORF in each reading frame.</summary>
     [McpServerTool(Name = "longest_orfs_per_frame", Title = "Annotation — Longest ORFs Per Frame", ReadOnly = true)]
-    [Description("Return the longest ORF in each of the (up to) six reading frames.")]
+    [Description("Return the longest ORF in each of the (up to) six reading frames. translationTable / startCodons as in find_orfs (omit = standard code, ATG/GTG/TTG starts).")]
     public static LongestOrfsPerFrameResult LongestOrfsPerFrame(
         [Description("DNA sequence to search")] string dnaSequence,
-        [Description("Whether to also search the reverse complement (frames -1..-3)")] bool searchBothStrands = true)
+        [Description("Whether to also search the reverse complement (frames -1..-3)")] bool searchBothStrands = true,
+        [Description("NCBI translation table id (omit = standard code with ATG/GTG/TTG starts)")] int? translationTable = null,
+        [Description("Initiation codons overriding the start set (e.g. [\"ATG\"])")] string[]? startCodons = null)
     {
         if (string.IsNullOrEmpty(dnaSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(dnaSequence));
 
-        var dict = GenomeAnnotator.FindLongestOrfsPerFrame(dnaSequence, searchBothStrands);
+        var dict = GenomeAnnotator.FindLongestOrfsPerFrame(dnaSequence, searchBothStrands, ResolveCode(translationTable), startCodons);
         var frames = dict
             .OrderBy(kv => kv.Key < 0 ? 100 - kv.Key : kv.Key)
             .Select(kv => new LongestOrfFrame(kv.Key, kv.Value.HasValue ? ToDto(kv.Value.Value) : null))
             .ToList();
         return new LongestOrfsPerFrameResult(frames);
     }
+
+    private static global::Seqeron.Genomics.Core.GeneticCode? ResolveCode(int? translationTable) =>
+        translationTable is int id
+            ? global::Seqeron.Genomics.Core.GeneticCode.GetByTableNumberOrThrow(id, nameof(translationTable))
+            : null;
 
     /// <summary>Locate Shine–Dalgarno motifs upstream of ORFs.</summary>
     [McpServerTool(Name = "find_ribosome_binding_sites", Title = "Annotation — Find Ribosome Binding Sites", ReadOnly = true)]
@@ -252,11 +261,9 @@ public class AnnotationTools
         if (startCodons is not null) options = options with { StartCodons = startCodons };
         if (stopCodons is not null) options = options with { StopCodons = stopCodons };
 
-        var candidates = GenomeAnnotator.PredictCodingProbability(sequence, model, options);
-        var best = GenomeAnnotator.PredictBestCodingOrf(sequence, model, options, bestByLength);
+        var (candidates, bestIndex) = GenomeAnnotator.PredictCodingProbabilityWithBest(sequence, model, options, bestByLength);
         var dtos = candidates.Select(p => new CpatOrfDto(p.Strand.ToString(), p.Frame, p.Start, p.End, p.OrfLength,
             p.OrfSequence, p.MrnaLength, p.FickettScore, p.HexamerScore, p.CodingProbability, p.IsCoding)).ToList();
-        int bestIndex = best is null ? -1 : candidates.ToList().IndexOf(best);
         return new CpatCodingProbabilityResult(dtos, bestIndex);
     }
 
@@ -2386,7 +2393,7 @@ public class AnnotationTools
         [Description("splice_dp: maximum intron length (nt)")] int maxIntronLength = 100000,
         [Description("splice_dp: minimum MaxEntScan score5 (bits) of a donor")] double minDonorScore = 0.0,
         [Description("splice_dp: minimum MaxEntScan score3 (bits) of an acceptor")] double minAcceptorScore = 0.0,
-        [Description("splice_dp: bits subtracted per intron (default 12, tuned; the MaxEntScan training prior is 8.83)")] double intronPenalty = 12.0,
+        [Description("splice_dp: bits subtracted per intron (default 12, tuned; the MaxEntScan training prior is 8.83)")] double intronPenalty = SpliceSitePredictor.DefaultDpIntronPenalty,
         [Description("splice_dp: also select introns in the 5' UTR (before the start codon) and 3' UTR (after the stop), each region independently by maximal non-overlapping net splice score, no reading-frame constraint (default false)")] bool allowUtrIntrons = false)
     {
         if (string.IsNullOrEmpty(sequence))
@@ -2396,14 +2403,14 @@ public class AnnotationTools
         {
             case "greedy":
             {
-                var gs = SpliceSitePredictor.PredictGeneStructure(sequence, minExonLength ?? 30, minIntronLength, minScore);
+                var gs = SpliceSitePredictor.PredictGeneStructure(sequence, minExonLength ?? SpliceSitePredictor.DefaultMinExonLength, minIntronLength, minScore);
                 var exons = gs.Exons.Select(ToDto).ToList();
                 var introns = gs.Introns.Select(ToDto).ToList();
                 return new PredictGeneStructureResult(exons, introns, gs.SplicedSequence, gs.OverallScore);
             }
             case "splice_dp":
             {
-                var dp = SpliceSitePredictor.PredictGeneStructureDp(sequence, startPosition, minExonLength ?? 3,
+                var dp = SpliceSitePredictor.PredictGeneStructureDp(sequence, startPosition, minExonLength ?? SpliceSitePredictor.DefaultDpMinExonLength,
                     minIntronLength, maxIntronLength, minDonorScore, minAcceptorScore, null, intronPenalty, allowUtrIntrons)
                     ?? throw new ArgumentException(
                         "No open reading frame from the start codon to a stop codon is reachable with the splice candidates.",

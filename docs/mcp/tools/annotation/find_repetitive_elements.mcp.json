@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAnnotator.FindRepetitiveElements",
-  "docRef": "Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2059",
-  "description": "Find exact tandem repeats (maximal runs of a primitive ACGT unit of 1-60 bp, complete copies) and exact inverted repeats (maximal stems, EMBOSS palindrome model: arm >= minRepeatLength (>= 1, EMBOSS palindrome minpallen) and <= max(100, minRepeatLength), loop 0-100) in a DNA sequence.",
+  "docRef": "Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2111",
+  "description": "Find exact tandem repeats (maximal runs of a primitive ACGT unit of 1-60 bp, complete copies) and exact inverted repeats (maximal stems, EMBOSS palindrome model: arm >= minRepeatLength (>= 1) and <= max(100, minRepeatLength), loop 0-100) in a DNA sequence.",
   "inputSchema": {
     "type": "object",
     "properties": {

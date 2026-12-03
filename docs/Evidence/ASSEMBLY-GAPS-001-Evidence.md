@@ -127,3 +127,7 @@ Sources (quast_libs/qutils.py master, already in the scratchpad `quast/`): `corr
 Reference numbers (oracle = QUAST `correct_seq` + `split_by_ns` + GC formula, `wp4_oracle.stats_expected`): `ACRYNNKMN` -> one gap `[2, 8]` len 7 (seqtk BED `[2, 9)`); `ACRYACKMN` -> `[2,3]`, `[6,8]`; `ACGU-*T` -> `[3,5]`; `ACGU` GC = 2/3 (QUAST: ACGT length 3), 1 gap of length 1; `ACRYGT` -> gap length 2, TotalLengthNoGaps 4, GC 2/4.
 
 Harness: `tools/review/oracles/B10/wp4_oracle.py OUT.json 1500 SEED` writes cases with the expected values; a small console project (project references to Seqeron.Genomics.Alignment/Chromosome, scratch only) runs the C# side on the same JSON and `compare_wp4.py` compares. Seeds 20261125, 7, 8, 9, 10, 11, 12 (~7125 cases each: 1500 DBG, 375 CORRECT, 1500 STATS/GAPS, 1500 auN/auNG, 1500 BWA trim, 750 scaffold): all identical.
+
+## R1-WP28 addendum (2026-12-03): MCP surface audit (A16-1, A16-2, A16-3)
+
+A16-2/A16-3: `extract_contigs` accepted only `minContigLength > 0` while the core accepts >= 0 (QUAST `--min-contig 0` keeps every piece); the wrapper now rejects only negatives. The tool doc's one-line title ("gap-free runs") described the pre-QUAST behaviour and was replaced by the `split_by_ns` wording. Check: 5 A + 20 N + 3 C with minContigLength 0 -> `s_contig1` (AAAAA), `s_contig2` (CCC); with 4 only `s_contig1`.

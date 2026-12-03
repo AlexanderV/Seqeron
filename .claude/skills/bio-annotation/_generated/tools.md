@@ -211,6 +211,7 @@
 | `find_promoter_motifs` | Annotation | `GenomeAnnotator.FindPromoterMotifs` | [doc](../../../../docs/mcp/tools/annotation/find_promoter_motifs.md) |
 | `find_repetitive_elements` | Annotation | `GenomeAnnotator.FindRepetitiveElements` | [doc](../../../../docs/mcp/tools/annotation/find_repetitive_elements.md) |
 | `find_retained_intron_candidates` | Annotation | `SpliceSitePredictor.FindRetainedIntronCandidates` | [doc](../../../../docs/mcp/tools/annotation/find_retained_intron_candidates.md) |
+| `find_ribosome_binding_sites` | Annotation | `GenomeAnnotator.FindRibosomeBindingSites` | [doc](../../../../docs/mcp/tools/annotation/find_ribosome_binding_sites.md) |
 | `find_similar_mirnas` | Annotation | `MiRnaAnalyzer.FindSimilarMiRnas` | [doc](../../../../docs/mcp/tools/annotation/find_similar_mirnas.md) |
 | `find_skipped_exon_events` | Annotation | `TranscriptomeAnalyzer.FindSkippedExonEvents` | [doc](../../../../docs/mcp/tools/annotation/find_skipped_exon_events.md) |
 | `find_snps` | Annotation | `VariantCaller.FindSnps` | [doc](../../../../docs/mcp/tools/annotation/find_snps.md) |

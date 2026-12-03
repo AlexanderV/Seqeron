@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAnnotator.FindPromoterMotifs",
-  "docRef": "Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L976",
-  "description": "Find the -35 and -10 (Pribnow) boxes of bacterial sigma70 promoters: every forward-strand pair of a -35 hexamer within maxMismatches35 (default 2) mismatches of TTGACA and a -10 hexamer within maxMismatches10 (default 2) mismatches of TATAAT separated by a minSpacer-maxSpacer (default 15-21) bp spacer (Harley & Reynolds 1987); each box reported once, score = 1 - mismatches/6. For pairs/strand/spacer use find_sigma70_promoters; for a free-energy promoter score use predict_sigma70_promoters.",
+  "docRef": "Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L1123",
+  "description": "Find the -35 and -10 (Pribnow) boxes of bacterial sigma70 promoters: every forward-strand pair of a -35 hexamer within maxMismatches35 (default 2) mismatches of TTGACA and a -10 hexamer within maxMismatches10 (default 2) mismatches of TATAAT separated by a minSpacer-maxSpacer (default 15-21) bp spacer (Harley & Reynolds 1987); each box reported once, score = 1 - mismatches/6. Invalid limits are rejected by the library (mismatches 0-6, spacer >= 0, minSpacer <= maxSpacer). For pairs/strand/spacer use find_sigma70_promoters; for a free-energy promoter score use predict_sigma70_promoters.",
   "inputSchema": {
     "type": "object",
     "properties": {

@@ -69,7 +69,11 @@ public class SequenceAssemblerTests
         var result = SequenceAssembler.AssembleDeBruijn(reads, new SequenceAssembler.AssemblyParameters(
             KmerSize: 5, MinContigLength: 5));
 
-        Assert.That(result.Contigs.Count, Is.GreaterThan(0));
+        // Hand derivation (Rosalind BA3M, k = 5, canonical k-mers = strand-merged): distinct 5-mers give the
+        // 4-mer-node graph ACGT->CGTA->GTAC->TACG->ACGT (cycle through branching node ACGT) and
+        // ACGT->CGTT->GTTT->TTTT->TTTT. Maximal non-branching paths: ACGTACGT, ACGTTTT, TTTTT; the last two
+        // are emitted as their reverse complements AAAACGT / AAAAA by the strand merge.
+        Assert.That(result.Contigs, Is.EquivalentTo(new[] { "AAAAA", "AAAACGT", "ACGTACGT" }));
     }
 
     [Test]
@@ -319,7 +323,8 @@ public class SequenceAssemblerTests
         var coverage = SequenceAssembler.CalculateCoverage(reference, reads, minOverlap: 5);
 
         Assert.That(coverage.Length, Is.EqualTo(reference.Length));
-        Assert.That(coverage.Any(c => c > 0), Is.True);
+        // Leftmost placement per read (read1 ACGTACGT at 0..7, read2 CGTACGTA at 1..8): hand-derived depth.
+        Assert.That(coverage, Is.EqualTo(new[] { 1, 2, 2, 2, 2, 2, 2, 2, 1, 0, 0, 0 }));
     }
 
     [Test]
@@ -330,7 +335,7 @@ public class SequenceAssemblerTests
 
         var coverage = SequenceAssembler.CalculateCoverage(reference, reads, minOverlap: 5);
 
-        Assert.That(coverage.All(c => c == 0), Is.True);
+        Assert.That(coverage, Is.EqualTo(new int[10]));
     }
 
     #endregion

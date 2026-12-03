@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "find_all_overlaps_gapped",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.FindAllOverlapsGapped",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.GappedOverlap.cs#L84",
+  "description": "Gapped counterpart of find_all_overlaps: for every ordered read pair (i, j), i != j, the best-scoring affine-gap suffix/prefix overlap i -> j that passes minOverlap (matches) and minIdentity (matches/columns), read i ascending then read j ascending. All pairs are aligned (O(N^2 L^2)).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Input sequence reads."
+      },
+      "minOverlap": {
+        "type": "integer",
+        "description": "Minimum number of matching columns.",
+        "default": 20,
+        "minimum": 1
+      },
+      "minIdentity": {
+        "type": "number",
+        "description": "Minimum identity = matches / alignment columns (0.0-1.0).",
+        "default": 0.9,
+        "minimum": 0,
+        "maximum": 1
+      },
+      "matchScore": {
+        "type": "number",
+        "description": "Score of a compatible column (default 5, ABySS)."
+      },
+      "mismatchScore": {
+        "type": "number",
+        "description": "Score of an incompatible column (default -4, ABySS)."
+      },
+      "gapOpen": {
+        "type": "number",
+        "description": "Score of the first column of a gap, <= 0 (default -12, ABySS)."
+      },
+      "gapExtend": {
+        "type": "number",
+        "description": "Score of each further gap column, <= 0 (default -4, ABySS)."
+      }
+    },
+    "required": [
+      "reads"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "overlaps": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        },
+        "description": "Gapped overlaps (fields: readIndex1, readIndex2, position1, length1, length2, columns, matches, score, identity, alignedRead1, alignedRead2)."
+      }
+    },
+    "required": [
+      "overlaps"
+    ]
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "minOverlap < 1 or minIdentity outside [0, 1]"
+    },
+    {
+      "code": 4002,
+      "message": "a score is not finite, or gapOpen / gapExtend > 0"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two reads across a deletion",
+      "input": {
+        "reads": [
+          "ATGGCGTGCAAGTTCCGATCCGGATTACAGGCTTAACGGT",
+          "CGGATTACAGCTTAACGGTCATTCAGGACCTAAGCTTGCA"
+        ],
+        "minOverlap": 15,
+        "minIdentity": 0.9
+      },
+      "output": {
+        "overlaps": [
+          {
+            "readIndex1": 0,
+            "readIndex2": 1,
+            "position1": 20,
+            "length1": 20,
+            "length2": 19,
+            "columns": 20,
+            "matches": 19,
+            "score": 83.0,
+            "identity": 0.95,
+            "alignedRead1": "CGGATTACAGGCTTAACGGT",
+            "alignedRead2": "CGGATTACA-GCTTAACGGT"
+          }
+        ]
+      }
+    }
+  ]
+}

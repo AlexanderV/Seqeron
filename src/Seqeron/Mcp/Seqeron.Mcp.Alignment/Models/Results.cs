@@ -97,6 +97,22 @@ public record AssemblyResultDto(
     int LongestContig,
     long TotalLength);
 
+/// <summary>String-graph assembly result: contigs, statistics and the sizes of the pipeline stages.</summary>
+public record StringGraphResultDto(
+    string[] Contigs,
+    int TotalReads,
+    int AssembledReads,
+    double N50,
+    int LongestContig,
+    long TotalLength,
+    int ContainedReads,
+    int OverlapEdges,
+    int EdgesAfterReduction,
+    int TipReads,
+    int Bubbles,
+    int BubbleReads,
+    int Unitigs);
+
 /// <summary>Pairwise read overlap.</summary>
 public record OverlapDto(
     int ReadIndex1,
@@ -132,6 +148,17 @@ public record MateEdgeDto(double Length, double StdDev, int Weight = 1);
 /// <summary>Bundled mate-edges (Huson et al. 2002 §2.2), in the order the bundles are formed.</summary>
 public record MateEdgeBundlesResult(MateEdgeDto[] Bundles);
 
+/// <summary>A gapped suffix/prefix overlap (affine-gap overlap alignment; ABySS <c>alignOverlap</c>).</summary>
+public record GappedOverlapDto(
+    int ReadIndex1, int ReadIndex2, int Position1, int Length1, int Length2,
+    int Columns, int Matches, double Score, double Identity, string AlignedRead1, string AlignedRead2);
+
+/// <summary>Result of <c>find_overlap_gapped</c>: the overlap, or null when none qualifies.</summary>
+public record FindOverlapGappedResult(GappedOverlapDto? Overlap);
+
+/// <summary>All gapped overlaps between read pairs, read i ascending then read j ascending.</summary>
+public record GappedOverlapListResult(GappedOverlapDto[] Overlaps);
+
 /// <summary>Both mates of a read pair aligned to contigs (0-based leftmost start on the contig's forward strand).</summary>
 public record ReadPairPlacementDto(
     int Contig1, int Start1, int Length1, bool Reverse1,
@@ -152,6 +179,33 @@ public record TrimmedReadsResult(string[] Trimmed, string[] Qualities, int Phred
 
 /// <summary>Error-corrected reads result.</summary>
 public record CorrectedReadsResult(string[] Corrected);
+
+/// <summary>Half-open interval [Start, Stop) of the bases kept by the cutadapt quality trim ((0, 0) when nothing survives).</summary>
+public record QualityTrimIndexResult(int Start, int Stop);
+
+/// <summary>Cut index of a single-end trimmer (<c>nextseq_trim_index</c>, <c>poly_a_trim_index</c>).</summary>
+public record TrimIndexResult(int Index);
+
+/// <summary>A node of a de Bruijn graph with its successors (out-adjacency list entry; repeated successors = multiedges).</summary>
+public record DeBruijnNodeDto(string Node, string[] Successors);
+
+/// <summary>Out-adjacency list of a de Bruijn graph.</summary>
+public record DeBruijnGraphResult(DeBruijnNodeDto[] Graph);
+
+/// <summary>Maximal non-branching paths, each a node list (first node = start, last = end).</summary>
+public record NonBranchingPathsResult(string[][] Paths);
+
+/// <summary>Musket k-mer multiplicity histogram (element m = number of k-mers occurring m times).</summary>
+public record KmerHistogramResult(long[] Histogram);
+
+/// <summary>Trusted k-mer cut-off (Musket valley estimate, >= 3).</summary>
+public record KmerCutoffResult(int Cutoff);
+
+/// <summary>Mate-edge length l(e) of one mate pair.</summary>
+public record MateEdgeLengthResult(double Length);
+
+/// <summary>Bowtie 2 MAPQ (0..42) and the minimum valid end-to-end score L,-0.6,-0.6 of the read length.</summary>
+public record BowtieMapqResult(int Mapq, int MinScore);
 
 // ================================
 // Input DTOs

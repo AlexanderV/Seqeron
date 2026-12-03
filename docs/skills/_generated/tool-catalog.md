@@ -4,7 +4,7 @@
 
 <!-- BEGIN generated: do not edit by hand -->
 
-## Alignment (29 tools)
+## Alignment (33 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -12,6 +12,7 @@
 | `assemble_de_bruijn` | `SequenceAssembler.AssembleDeBruijn` | [doc](../../mcp/tools/alignment/assemble_de_bruijn.md) |
 | `assemble_olc` | `SequenceAssembler.AssembleOLC` | [doc](../../mcp/tools/alignment/assemble_olc.md) |
 | `assembly_stats` | `SequenceAssembler.CalculateStats` | [doc](../../mcp/tools/alignment/assembly_stats.md) |
+| `build_scaffold_links` | `SequenceAssembler.BuildScaffoldLinks` | [doc](../../mcp/tools/alignment/build_scaffold_links.md) |
 | `bundle_mate_edges` | `SequenceAssembler.BundleMateEdges` | [doc](../../mcp/tools/alignment/bundle_mate_edges.md) |
 | `calculate_coverage` | `SequenceAssembler.CalculateCoverage` | [doc](../../mcp/tools/alignment/calculate_coverage.md) |
 | `compute_consensus` | `SequenceAssembler.ComputeConsensus` | [doc](../../mcp/tools/alignment/compute_consensus.md) |
@@ -21,9 +22,11 @@
 | `error_correct_reads` | `SequenceAssembler.ErrorCorrectReads` | [doc](../../mcp/tools/alignment/error_correct_reads.md) |
 | `estimate_gap_size` | `SequenceAssembler.EstimateGapSize` | [doc](../../mcp/tools/alignment/estimate_gap_size.md) |
 | `find_all_overlaps` | `SequenceAssembler.FindAllOverlaps` | [doc](../../mcp/tools/alignment/find_all_overlaps.md) |
+| `find_all_overlaps_gapped` | `SequenceAssembler.FindAllOverlapsGapped` | [doc](../../mcp/tools/alignment/find_all_overlaps_gapped.md) |
 | `find_best_match` | `ApproximateMatcher.FindBestMatch` | [doc](../../mcp/tools/alignment/find_best_match.md) |
 | `find_edit_end_positions` | `ApproximateMatcher.FindEditEndPositions` | [doc](../../mcp/tools/alignment/find_edit_end_positions.md) |
 | `find_overlap` | `SequenceAssembler.FindOverlap` | [doc](../../mcp/tools/alignment/find_overlap.md) |
+| `find_overlap_gapped` | `SequenceAssembler.FindOverlapGapped` | [doc](../../mcp/tools/alignment/find_overlap_gapped.md) |
 | `find_with_edits` | `ApproximateMatcher.FindWithEdits` | [doc](../../mcp/tools/alignment/find_with_edits.md) |
 | `find_with_mismatches` | `ApproximateMatcher.FindWithMismatches` | [doc](../../mcp/tools/alignment/find_with_mismatches.md) |
 | `format_alignment` | `SequenceAligner.FormatAlignment` | [doc](../../mcp/tools/alignment/format_alignment.md) |
@@ -32,6 +35,7 @@
 | `global_align` | `SequenceAligner.GlobalAlign` | [doc](../../mcp/tools/alignment/global_align.md) |
 | `local_align` | `SequenceAligner.LocalAlign` | [doc](../../mcp/tools/alignment/local_align.md) |
 | `merge_contigs` | `SequenceAssembler.MergeContigs` | [doc](../../mcp/tools/alignment/merge_contigs.md) |
+| `merge_sequences` | `SequenceAssembler.MergeSequences` | [doc](../../mcp/tools/alignment/merge_sequences.md) |
 | `multiple_align` | `SequenceAligner.MultipleAlign` | [doc](../../mcp/tools/alignment/multiple_align.md) |
 | `quality_trim_reads` | `SequenceAssembler.QualityTrimReads` | [doc](../../mcp/tools/alignment/quality_trim_reads.md) |
 | `scaffold_contigs` | `SequenceAssembler.Scaffold` | [doc](../../mcp/tools/alignment/scaffold_contigs.md) |
@@ -175,7 +179,7 @@
 | `windowed_complexity` | `SequenceComplexity.CalculateWindowedComplexity` | [doc](../../mcp/tools/analysis/windowed_complexity.md) |
 | `windowed_gc_skew` | `GcSkewCalculator.CalculateWindowedGcSkew` | [doc](../../mcp/tools/analysis/windowed_gc_skew.md) |
 
-## Annotation (129 tools)
+## Annotation (130 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -252,6 +256,7 @@
 | `find_promoter_motifs` | `GenomeAnnotator.FindPromoterMotifs` | [doc](../../mcp/tools/annotation/find_promoter_motifs.md) |
 | `find_repetitive_elements` | `GenomeAnnotator.FindRepetitiveElements` | [doc](../../mcp/tools/annotation/find_repetitive_elements.md) |
 | `find_retained_intron_candidates` | `SpliceSitePredictor.FindRetainedIntronCandidates` | [doc](../../mcp/tools/annotation/find_retained_intron_candidates.md) |
+| `find_ribosome_binding_sites` | `GenomeAnnotator.FindRibosomeBindingSites` | [doc](../../mcp/tools/annotation/find_ribosome_binding_sites.md) |
 | `find_similar_mirnas` | `MiRnaAnalyzer.FindSimilarMiRnas` | [doc](../../mcp/tools/annotation/find_similar_mirnas.md) |
 | `find_skipped_exon_events` | `TranscriptomeAnalyzer.FindSkippedExonEvents` | [doc](../../mcp/tools/annotation/find_skipped_exon_events.md) |
 | `find_snps` | `VariantCaller.FindSnps` | [doc](../../mcp/tools/annotation/find_snps.md) |

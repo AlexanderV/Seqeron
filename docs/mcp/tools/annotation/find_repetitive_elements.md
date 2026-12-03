@@ -32,7 +32,7 @@ repeats (by left-arm start, then right-arm start).
 
 ## Core Documentation Reference
 
-- Source: [GenomeAnnotator.cs#L2059](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2059)
+- Source: [GenomeAnnotator.cs#L2111](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2111)
 
 ## Input Schema
 

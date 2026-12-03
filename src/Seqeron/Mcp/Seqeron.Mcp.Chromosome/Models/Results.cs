@@ -118,6 +118,8 @@ public record KmerCompletenessResult(
 
 public record RepetitiveRegion(string SequenceId, int Start, int End, int Copies);
 
+public record MarkerHitsResult(IReadOnlyList<SourceGa.MarkerHit> Items);
+
 public record RepetitiveRegionsResult(IReadOnlyList<RepetitiveRegion> Items);
 
 public record TandemRepeat(

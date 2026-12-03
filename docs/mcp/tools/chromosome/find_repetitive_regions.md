@@ -33,14 +33,14 @@ cut-offs active `copies` is the largest unit *score*. The optional merge pass (`
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.cs#L1214](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1214)
+- Source: [GenomeAssemblyAnalyzer.cs#L1513](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1513)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `sequences` | array | Yes | Sequences `{ id, sequence }`. |
-| `kmerSize` | integer | No | K-mer size (default 15, > 0). |
+| `kmerSize` | integer | No | K-mer size (default 15, > 0; ignored when `pattern` is given). |
 | `minCopies` | integer | No | Minimum k-mer copies (default 3, > 0). |
 | `windowSize` | integer | No | Window length in bases (default 100, ≥ `kmerSize`). |
 | `bothStrands` | boolean | No | Count units on both strands (default true, WindowMasker). |
@@ -96,4 +96,4 @@ Given percentiles must be ordered low ≤ extend ≤ threshold ≤ high; a deriv
 ## References
 
 - Morgulis A. et al. (2006) WindowMasker, Bioinformatics 22:134–141; NCBI C++ Toolkit `src/algo/winmask` (`win_mask_gen_counts.cpp`, `seq_masker_istat_ascii.cpp`, `win_mask_config.cpp`).
-- [GenomeAssemblyAnalyzer.FindRepetitiveRegions](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1214)
+- [GenomeAssemblyAnalyzer.FindRepetitiveRegions](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1513)

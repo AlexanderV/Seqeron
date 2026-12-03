@@ -128,9 +128,8 @@ public class GenomeAssemblyAnalyzer_MutationKillers2_Tests
         // A long tandem (CAG)n produces many high-copy k-mers ⇒ at least one repetitive region.
         string seq = string.Concat(Enumerable.Repeat("CAG", 200));
         var regions = FindRepetitiveRegions(new[] { ("s", seq) }, kmerSize: 6, minCopies: 3, windowSize: 60).ToList();
-        Assert.That(regions, Is.Not.Empty);
-        Assert.That(regions.All(r => r.SequenceId == "s"), Is.True);
-        Assert.That(regions.All(r => r.Copies >= 3), Is.True);
+        // (CAG)^200 = 600 bp has 3 distinct 6-mers; the first frame occurs at 0,3,...,594 = 199 times.
+        Assert.That(regions, Is.EqualTo(new[] { ("s", 0, 599, 199) }));
     }
 
     [Test]
@@ -138,8 +137,10 @@ public class GenomeAssemblyAnalyzer_MutationKillers2_Tests
     {
         // A 600-bp poly(A) run is low-complexity ⇒ a suspicious region citing "Low complexity".
         var regions = FindSuspiciousRegions(new[] { ("s", new string('A', 600)) }).ToList();
-        Assert.That(regions, Is.Not.Empty);
-        Assert.That(regions.Any(r => r.Reason.Contains("Low complexity")), Is.True);
+        // DUST (Morgulis 2006) of A^600: 598 identical triplets, score = C(598,2)/597 = 299.
+        Assert.That(regions, Has.Count.EqualTo(1));
+        Assert.That((regions[0].Start, regions[0].End, regions[0].Reason), Is.EqualTo((0, 599, "Low complexity")));
+        Assert.That(regions[0].MaxDustScore, Is.EqualTo(299.0).Within(1e-12));
     }
 
     #endregion

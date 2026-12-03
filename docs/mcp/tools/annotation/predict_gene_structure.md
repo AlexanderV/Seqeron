@@ -28,7 +28,7 @@ score. Exon and intron lengths together cover the entire input.
 
 ## Core Documentation Reference
 
-- Source: [SpliceSitePredictor.cs#L1337](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1337) (greedy), [SpliceSitePredictor.GeneStructureDp.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.GeneStructureDp.cs) (splice_dp)
+- Source: [SpliceSitePredictor.cs#L1340](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1340) (greedy), [SpliceSitePredictor.GeneStructureDp.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.GeneStructureDp.cs) (splice_dp)
 
 ## Input Schema
 

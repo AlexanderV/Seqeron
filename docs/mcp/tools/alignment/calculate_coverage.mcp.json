@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.CalculateCoverage",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1369",
-  "description": "Align each read end-to-end without gaps at its minimum-Hamming position on the reference (placed when >= minOverlap bases match; one placement per read) and return per-base coverage depth (samtools depth semantics) as an integer array of length reference.Length. Both strands are searched by default (Bowtie 2/BWA); optionally restrict to the forward strand or skip multi-mapped reads. minMapq filters by the Bowtie 2 BowtieMapq2 mapping quality (samtools depth -Q); qualities + minBaseQuality filter bases by Phred quality (samtools depth -q).",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2746",
+  "description": "Align each read to the reference and return per-base coverage depth (samtools depth semantics) as an integer array of length reference.Length (one primary alignment per read; both strands by default as Bowtie 2/BWA). placementMode 'ungapped' (default): end-to-end without gaps at the minimum-Hamming position (placed when >= minOverlap bases match). placementMode 'end-to-end' or 'local': Bowtie 2 gapped placement (exhaustive affine-gap DP within pigeonhole seed windows; read gaps = deletions, reference gaps = insertions, --rdg 5,3 --rfg 5,3, --mp 6,2, --np 1, --n-ceil 0.15, --gbar 4, --score-min; local mode soft-clips, --ma 2); only aligned (M) columns count, deletion columns only with includeDeletions (samtools depth -J). Optionally skip multi-mapped reads, filter by Bowtie 2 mapping quality (minMapq, samtools depth -Q) and by base quality (qualities + minBaseQuality, samtools depth -q).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -37,7 +37,7 @@
       },
       "minMapq": {
         "type": "integer",
-        "description": "Minimum Bowtie 2 mapping quality (BowtieMapq2, unique.h) of a counted read = samtools depth -Q; 0 = no filter; 2 also drops low-score unique reads (MAPQ 0/1).",
+        "description": "Minimum Bowtie 2 mapping quality (BowtieMapq2, unique.h; best/second-best alignment scores of the placement model, --mp 6,2, constant Q40 without qualities) of a counted read = samtools depth -Q; 0 = no filter; 2 also drops low-score unique reads (MAPQ 0/1).",
         "default": 0,
         "minimum": 0
       },
@@ -60,6 +60,79 @@
         "default": 33,
         "minimum": 33,
         "maximum": 126
+      },
+      "placementMode": {
+        "type": "string",
+        "description": "Placement model: 'ungapped' (default, end-to-end without gaps), 'end-to-end' (Bowtie 2 --end-to-end with read/reference gaps) or 'local' (Bowtie 2 --local, soft clipping).",
+        "default": "ungapped",
+        "enum": [
+          "ungapped",
+          "end-to-end",
+          "local"
+        ]
+      },
+      "readGapOpen": {
+        "type": "integer",
+        "description": "Gapped modes: --rdg constant, read gap (deletion) open penalty; a gap of n columns costs open + n*extend.",
+        "default": 5
+      },
+      "readGapExtend": {
+        "type": "integer",
+        "description": "Gapped modes: --rdg linear term per deleted reference base.",
+        "default": 3,
+        "minimum": 1
+      },
+      "refGapOpen": {
+        "type": "integer",
+        "description": "Gapped modes: --rfg constant, reference gap (insertion) open penalty.",
+        "default": 5
+      },
+      "refGapExtend": {
+        "type": "integer",
+        "description": "Gapped modes: --rfg linear term per inserted read base.",
+        "default": 3,
+        "minimum": 1
+      },
+      "maxMismatchPenalty": {
+        "type": "integer",
+        "description": "Gapped modes: --mp maximum mismatch penalty (Phred >= 40).",
+        "default": 6
+      },
+      "minMismatchPenalty": {
+        "type": "integer",
+        "description": "Gapped modes: --mp minimum mismatch penalty (Phred 0).",
+        "default": 2,
+        "minimum": 1
+      },
+      "nPenalty": {
+        "type": "integer",
+        "description": "Gapped modes: --np penalty of a column with an N in the read or the reference.",
+        "default": 1,
+        "minimum": 0
+      },
+      "gapBarrier": {
+        "type": "integer",
+        "description": "Gapped modes: --gbar, no gap within this many read positions of either read end.",
+        "default": 4,
+        "minimum": 1
+      },
+      "matchBonus": {
+        "type": "integer",
+        "description": "Gapped modes: --ma match bonus (local only, default 2; end-to-end is always 0 as in Bowtie 2).",
+        "minimum": 0
+      },
+      "scoreMin": {
+        "type": "string",
+        "description": "Gapped modes: --score-min function 'T,constant,coefficient', T = C/L/S/G (constant, linear, sqrt, natural log), e.g. 'L,-0.6,-0.6' (end-to-end default) or 'G,20,8' (local default)."
+      },
+      "includeDeletions": {
+        "type": "boolean",
+        "description": "Gapped modes: count the reference columns of deletions (samtools depth -J); default false.",
+        "default": false
+      },
+      "nCeilFraction": {
+        "type": "number",
+        "description": "Gapped modes: --n-ceil fraction, a read is dropped when its N count exceeds this fraction of its length (default 0.15 = Bowtie 2 --n-ceil L,0,0.15; >= 0). Omit for the default."
       }
     },
     "required": [
@@ -87,6 +160,10 @@
     {
       "code": 1002,
       "message": "minBaseQuality > 0 requires qualities (one string per read, same length)"
+    },
+    {
+      "code": 1003,
+      "message": "placementMode must be 'ungapped', 'end-to-end' or 'local'; gap/mismatch penalties, gapBarrier and scoreMin must be valid (ArgumentException)"
     }
   ],
   "examples": [
@@ -212,6 +289,159 @@
           1,
           0,
           1,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "Gapped end-to-end placement (deletion read gap)",
+      "input": {
+        "reference": "GATCGGCTAAGCTTCGGATCCATGCAATTGCCGTAGGCTATCGACGGATTCAGCTAGGCT",
+        "reads": [
+          "GCTTCGGATCCATGCAATTGCGTAGGCTATCGACGGATT"
+        ],
+        "minOverlap": 1,
+        "includeReverseComplement": false,
+        "placementMode": "end-to-end"
+      },
+      "output": {
+        "coverage": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          0,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "Gapped end-to-end placement with deletion columns counted (samtools depth -J)",
+      "input": {
+        "reference": "GATCGGCTAAGCTTCGGATCCATGCAATTGCCGTAGGCTATCGACGGATTCAGCTAGGCT",
+        "reads": [
+          "GCTTCGGATCCATGCAATTGCGTAGGCTATCGACGGATT"
+        ],
+        "minOverlap": 1,
+        "includeReverseComplement": false,
+        "placementMode": "end-to-end",
+        "includeDeletions": true
+      },
+      "output": {
+        "coverage": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
           0,
           0,
           0,

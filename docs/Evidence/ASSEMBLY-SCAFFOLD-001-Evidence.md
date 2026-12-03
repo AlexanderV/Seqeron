@@ -326,3 +326,7 @@ Hand cases (insert 300, error 0.25, reads of 50, contigs 1000; oracle agrees): 5
 - API: `ReadPairPlacement` records the placement as `Start` (0-based leftmost) + `Length` + strand (Bowtie/SAM style) instead of the bare `(contig, pos, strand)` of the work-package sketch: SSPACE's distance uses the read's outer end, which needs the length.
 - `BuildScaffoldLinks` returns the links of SSPACE's chains (computeLayout) rather than the filtered edge set, because the layout contains the second `-a` test; `Scaffold` reproduces the chains (disjoint paths). `StdDev` stays 0 unless requested (SSPACE uses no sigma; sigma > 0 would route links through Huson's gain test).
 - Perl auto-vivification and hash-order ties: not modelled / deterministic tie-break (see Scaffolding.md section 5.7).
+
+## R1-WP28 addendum (2026-12-03): MCP surface audit (A16-1, A16-2, A16-3)
+
+New wrappers `mate_edge_length` (`MateEdgeLength`) and `transitive_reduce_links` (`TransitiveReduceLinks`) expose the Huson, Reinert & Myers 2002 section 2.1 / 2.3 steps that `scaffold_contigs` / `bundle_mate_edges` already use internally. Asserted values: l(e) = m - (l(B) - p1(f)) - p1(g): 300-(1000-900)-50 = 150, 300-(1000-100)-60 = -660; the transitive reduction of 0->1 (5), 1->2 (5), 0->2 (20, weight 3) with contig lengths 10,10,10 and sigma 1 removes 0->2 (5 + 10 + 5 = 20) and gives weight 4 to the path links.

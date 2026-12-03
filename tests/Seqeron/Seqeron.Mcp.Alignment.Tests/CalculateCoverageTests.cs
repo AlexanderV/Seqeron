@@ -61,4 +61,53 @@ public class CalculateCoverageTests
         Assert.Throws<ArgumentException>(() => AlignmentTools.CalculateCoverage("ACGT", new[] { "ACGT" }, 4, minBaseQuality: 5));
         Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.CalculateCoverage("ACGT", new[] { "ACGT" }, 4, minMapq: -1));
     }
+
+    private const string Reference60 = "GATCGGCTAAGCTTCGGATCCATGCAATTGCCGTAGGCTATCGACGGATTCAGCTAGGCT";
+
+    [Test]
+    public void CalculateCoverage_GappedPlacementModes_DelegateToCore()
+    {
+        // Read lacks ref[30]: end-to-end gapped placement (CIGAR 20M1D19M); D columns only with includeDeletions (samtools depth -J).
+        string read = Reference60[10..30] + Reference60[31..50];
+        var expected = new int[60];
+        for (int i = 10; i < 50; i++) expected[i] = i == 30 ? 0 : 1;
+        Assert.That(AlignmentTools.CalculateCoverage(Reference60, new[] { read }, 1, includeReverseComplement: false, placementMode: "end-to-end").Coverage,
+            Is.EqualTo(expected));
+        expected[30] = 1;
+        Assert.That(AlignmentTools.CalculateCoverage(Reference60, new[] { read }, 1, includeReverseComplement: false, placementMode: "end-to-end", includeDeletions: true).Coverage,
+            Is.EqualTo(expected));
+        // The ungapped default cannot place the 39-base read with a deletion at its minimum-Hamming window as a 20M1D19M alignment.
+        Assert.That(AlignmentTools.CalculateCoverage(Reference60, new[] { read }, 39).Coverage.Sum(), Is.Not.EqualTo(40));
+        // Local mode soft-clips junk ends (--ma 2, --score-min G,20,8).
+        string junk = "TTTTTTTTTT" + Reference60[10..45] + "AAAAAAAAAA";
+        int[] local = AlignmentTools.CalculateCoverage(Reference60, new[] { junk }, 1, includeReverseComplement: false, placementMode: "local").Coverage;
+        Assert.That(local.Sum(), Is.EqualTo(35));
+        Assert.That(local[10], Is.EqualTo(1));
+        // Custom penalties and --score-min: an unaffordable gap (open 1000) leaves the read unplaced.
+        Assert.That(AlignmentTools.CalculateCoverage(Reference60, new[] { read }, 1, includeReverseComplement: false, placementMode: "end-to-end",
+            readGapOpen: 1000).Coverage.Sum(), Is.EqualTo(0));
+        Assert.That(AlignmentTools.CalculateCoverage(Reference60, new[] { read }, 1, includeReverseComplement: false, placementMode: "end-to-end",
+            scoreMin: "C,-7,0").Coverage.Sum(), Is.EqualTo(0), "gap costs 8 > 7");
+        Assert.Throws<ArgumentException>(() => AlignmentTools.CalculateCoverage(Reference60, new[] { read }, 1, placementMode: "banded"));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.CalculateCoverage(Reference60, new[] { read }, 1, placementMode: "local", scoreMin: "X,1,1"));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.CalculateCoverage(Reference60, new[] { read }, 1, placementMode: "local", gapBarrier: 0));
+    }
+
+    // A16-2: --n-ceil (default L,0,0.15 -> floor(0.15 * 20) = 3 Ns for a 20-base read) is exposed as nCeilFraction.
+    [Test]
+    public void CalculateCoverage_NCeilFraction_DropsReadsWithTooManyNs()
+    {
+        string read = Reference60[10..20] + "N" + Reference60[21..30]; // 20 bases, one N
+        Assert.Multiple(() =>
+        {
+            Assert.That(AlignmentTools.CalculateCoverage(Reference60, new[] { read }, 1, includeReverseComplement: false,
+                placementMode: "end-to-end").Coverage.Sum(), Is.EqualTo(20), "1 N <= ceiling 3");
+            Assert.That(AlignmentTools.CalculateCoverage(Reference60, new[] { read }, 1, includeReverseComplement: false,
+                placementMode: "end-to-end", nCeilFraction: 0.04).Coverage.Sum(), Is.EqualTo(0), "ceiling floor(0.04 * 20) = 0 < 1 N");
+            Assert.That(AlignmentTools.CalculateCoverage(Reference60, new[] { read }, 1, includeReverseComplement: false,
+                placementMode: "end-to-end", nCeilFraction: 0.15).Coverage.Sum(), Is.EqualTo(20), "explicit default");
+            Assert.Throws<ArgumentException>(() => AlignmentTools.CalculateCoverage(Reference60, new[] { read }, 1,
+                placementMode: "end-to-end", nCeilFraction: -1));
+        });
+    }
 }

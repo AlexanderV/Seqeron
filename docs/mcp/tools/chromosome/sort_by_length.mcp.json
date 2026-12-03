@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "sort_by_length",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "GenomeAssemblyAnalyzer.SortByLength",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3172",
+  "description": "Sorts sequences by length, descending by default; stable (equal lengths keep their input order).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequences": {
+        "type": "array",
+        "description": "Sequences (id, sequence).",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "sequence": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "sequence"
+            ]
+          }
+        }
+      },
+      "descending": {
+        "type": "boolean",
+        "description": "Longest first (default true); false = shortest first.",
+        "default": true
+      }
+    },
+    "required": [
+      "sequences"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "sequence"
+          ]
+        }
+      }
+    },
+    "required": [
+      "items"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequences cannot be null"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Longest first",
+      "input": {
+        "sequences": [
+          {
+            "id": "a",
+            "sequence": "ACGT"
+          },
+          {
+            "id": "b",
+            "sequence": "ACGTAC"
+          },
+          {
+            "id": "c",
+            "sequence": "AC"
+          }
+        ]
+      },
+      "output": {
+        "items": [
+          {
+            "id": "b",
+            "sequence": "ACGTAC"
+          },
+          {
+            "id": "a",
+            "sequence": "ACGT"
+          },
+          {
+            "id": "c",
+            "sequence": "AC"
+          }
+        ]
+      }
+    }
+  ]
+}

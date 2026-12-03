@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SpliceSitePredictor.PredictGeneStructure",
-  "docRef": "Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1337",
-  "description": "Predict exon/intron gene structure with greedy non-overlapping intron selection.",
+  "docRef": "Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1340",
+  "description": "Predict exon/intron gene structure. model=greedy (default): splice-motif model, not coding-aware (greedy non-overlapping intron selection by score; exons >= minExonLength; exons + introns tile the sequence). model=splice_dp: exact dynamic program (GENSCAN/GeneSplicer style) maximising MaxEntScan 5'+3' splice scores (bits, minus intronPenalty per intron) subject to an open reading frame from the start codon (startPosition, default first AUG) to the first in-frame stop with no premature stop; returns the CDS and scores, errors when no open reading frame is reachable. allowUtrIntrons (default false) additionally selects 5'/3' UTR introns independently without a frame constraint.",
   "inputSchema": {
     "type": "object",
     "properties": {

@@ -20,7 +20,9 @@ public class ExtractContigsTests
         var scaffolds = new List<NamedSequence> { new("s", Rep("A", 300)) };
         Assert.DoesNotThrow(() => ChromosomeTools.ExtractContigs(scaffolds));
         Assert.Throws<ArgumentException>(() => ChromosomeTools.ExtractContigs(null!));
-        Assert.Throws<ArgumentException>(() => ChromosomeTools.ExtractContigs(scaffolds, minContigLength: 0));
+        // A16-2: the core accepts minContigLength 0 (keep every piece, QUAST --min-contig 0); only negatives are invalid.
+        Assert.DoesNotThrow(() => ChromosomeTools.ExtractContigs(scaffolds, minContigLength: 0));
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.ExtractContigs(scaffolds, minContigLength: -1));
         Assert.Throws<ArgumentException>(() => ChromosomeTools.ExtractContigs(scaffolds, minGapLength: 0));
     }
 
@@ -39,6 +41,16 @@ public class ExtractContigsTests
             Assert.That(result.Items[1].Id, Is.EqualTo("s_contig2"));
             Assert.That(result.Items[1].Sequence.Length, Is.EqualTo(250));
         });
+    }
+
+    [Test]
+    public void ExtractContigs_MinContigLengthZero_KeepsEveryPiece()
+    {
+        // 5 A + 20 N + 3 C: both pieces survive --min-contig 0 (QUAST split_by_ns keeps every piece).
+        var scaffolds = new List<NamedSequence> { new("s", Rep("A", 5) + Rep("N", 20) + Rep("C", 3)) };
+        var items = ChromosomeTools.ExtractContigs(scaffolds, minContigLength: 0).Items;
+        Assert.That(items.Select(i => (i.Id, i.Sequence)), Is.EqualTo(new[] { ("s_contig1", "AAAAA"), ("s_contig2", "CCC") }));
+        Assert.That(ChromosomeTools.ExtractContigs(scaffolds, minContigLength: 4).Items, Has.Count.EqualTo(1));
     }
 
     [Test]

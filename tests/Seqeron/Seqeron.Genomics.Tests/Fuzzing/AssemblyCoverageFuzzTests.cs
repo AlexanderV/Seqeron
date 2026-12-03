@@ -531,5 +531,62 @@ public class AssemblyCoverageFuzzTests
         return best.Pos;
     }
 
+    #region Gapped / local placement (R1-WP20) — degenerate and random inputs never crash, stay in range
+
+    [Test]
+    public void CalculateCoverage_GappedAndLocal_DegenerateInputs_NeverThrowOrOverrun()
+    {
+        string[] references = { "", "A", "ACGT", "NNNNNNNN", "ACGTACGTACGTACGTACGTACGTACGTACGTACGTACGT" };
+        string[] reads = { "", "A", "N", "ACGTN", "NNNNNNNNNNNN", "ACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGT", "acgtacgtacgt", "ACGT-ACGT", "UUUU" };
+        var modes = new[] { SequenceAssembler.ReadPlacementOptions.EndToEnd, SequenceAssembler.ReadPlacementOptions.Local,
+            SequenceAssembler.ReadPlacementOptions.EndToEnd with { GapBarrier = 1, ScoreMin = SequenceAssembler.BowtieFunction.Parse("C,-1000,0") },
+            SequenceAssembler.ReadPlacementOptions.Local with { ScoreMin = SequenceAssembler.BowtieFunction.Parse("C,0,0") } };
+        foreach (var reference in references)
+        foreach (var o in modes)
+        foreach (var read in reads)
+        foreach (bool both in new[] { false, true })
+        {
+            int[] depth = null!;
+            Assert.DoesNotThrow(() => depth = SequenceAssembler.CalculateCoverage(reference, new[] { read }, 1, both, false, 0, null, 0, 33, o),
+                $"ref '{reference}' read '{read}' mode {o.Mode}");
+            Assert.That(depth, Has.Length.EqualTo(reference.Length));
+            Assert.That(depth, Is.All.GreaterThanOrEqualTo(0));
+            Assert.That(depth, Is.All.LessThanOrEqualTo(1));
+        }
+    }
+
+    [Test]
+    public void CalculateCoverage_GappedAndLocal_RandomReads_DepthNeverExceedsReadsAndSpansStayInReference()
+    {
+        var rng = new Random(77);
+        for (int t = 0; t < 300; t++)
+        {
+            var sb = new StringBuilder();
+            for (int i = rng.Next(1, 90); i > 0; i--) sb.Append("ACGTN"[rng.Next(5) == 0 ? 4 : rng.Next(4)]);
+            string reference = sb.ToString();
+            var reads = new List<string>();
+            for (int r = rng.Next(0, 5); r > 0; r--)
+            {
+                int start = rng.Next(reference.Length), len = rng.Next(1, 40);
+                var read = new StringBuilder(reference.Substring(start, Math.Min(len, reference.Length - start)));
+                for (int e = rng.Next(0, 4); e > 0 && read.Length > 1; e--)
+                {
+                    int pos = rng.Next(read.Length);
+                    if (rng.Next(2) == 0) read.Remove(pos, 1); else read.Insert(pos, "ACGT"[rng.Next(4)]);
+                }
+
+                reads.Add(read.ToString());
+            }
+
+            var o = (rng.Next(2) == 0 ? SequenceAssembler.ReadPlacementOptions.EndToEnd : SequenceAssembler.ReadPlacementOptions.Local) with { IncludeDeletions = rng.Next(2) == 0 };
+            int[] depth = SequenceAssembler.CalculateCoverage(reference, reads, 1, rng.Next(2) == 0, rng.Next(3) == 0, rng.Next(3) == 0 ? 2 : 0, null, 0, 33, o);
+            Assert.That(depth, Has.Length.EqualTo(reference.Length));
+            Assert.That(depth, Is.All.InRange(0, reads.Count));
+            Assert.That(depth.Sum(), Is.LessThanOrEqualTo(reads.Sum(r => r.Length + 40)), "an alignment spans at most the read plus its deletions");
+        }
+    }
+
+    #endregion
+
     #endregion
 }

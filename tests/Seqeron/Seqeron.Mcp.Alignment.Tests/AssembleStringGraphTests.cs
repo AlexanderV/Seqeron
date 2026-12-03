@@ -1,0 +1,53 @@
+using NUnit.Framework;
+using Seqeron.Mcp.Alignment.Tools;
+
+namespace Seqeron.Mcp.Alignment.Tests;
+
+[TestFixture]
+public class AssembleStringGraphTests
+{
+    // Same genome / read as AssembleOlc A1-1: the string graph joins the opposite-strand read by default.
+    [Test]
+    public void AssembleStringGraph_DefaultIsDoubleStranded_AndDelegatesToTheCore()
+    {
+        var reads = new[] { "ATGGCGTGCA", "TCGGAACTTGCA" };
+        var both = AlignmentTools.AssembleStringGraph(reads, 4, 1.0, 1);
+        var single = AlignmentTools.AssembleStringGraph(reads, 4, 1.0, 1, includeReverseComplement: false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(both.Contigs, Is.EqualTo(new[] { "ATGGCGTGCAAGTTCCGA" }));
+            Assert.That(both.Unitigs, Is.EqualTo(1));
+            Assert.That(both.AssembledReads, Is.EqualTo(2));
+            Assert.That(single.Contigs, Has.Length.EqualTo(2));
+        });
+    }
+
+    [Test]
+    public void AssembleStringGraph_ReportsTransitiveReduction()
+    {
+        // 6 reads of 10 at step 2 from a 20-mer: edges beyond the next read are transitive.
+        string g = "ACGTTGCAAGGCTCAGTACC";
+        var reads = Enumerable.Range(0, 6).Select(i => g.Substring(i * 2, 10)).ToArray();
+        var r = AlignmentTools.AssembleStringGraph(reads, 4, 1.0, 1, includeReverseComplement: false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.Contigs, Is.EqualTo(new[] { g }));
+            Assert.That(r.EdgesAfterReduction, Is.EqualTo(5));
+            Assert.That(r.OverlapEdges, Is.GreaterThan(5));
+        });
+    }
+
+    [Test]
+    public void AssembleStringGraph_ScoringOptionsWithoutIndels_Throw()
+    {
+        Assert.Throws<ArgumentException>(() => AlignmentTools.AssembleStringGraph(new[] { "ACGT" }, matchScore: 3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleStringGraph(new[] { "ACGT" }, fuzz: -1));
+    }
+
+    [Test]
+    public void AssembleStringGraph_NullReads_GivesEmptyResult()
+    {
+        var r = AlignmentTools.AssembleStringGraph(null!);
+        Assert.That(r.Contigs, Is.Empty);
+    }
+}
