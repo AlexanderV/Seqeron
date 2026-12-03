@@ -19,7 +19,7 @@ for texts that do not fit the heap (build the container offline), and for code t
 |---|---|---|---|---|
 | build 10 Mbp random DNA, 1 thread | 14.6 s | 14.9 s | **1.138 s** [1.118-1.174] (public `CreateEsa` 0.841 s [0.832-0.907]) | 2.33 s [2.04-2.39] at 10^7, 4 threads; 17.9 s [15.9-19.4] at 10^8, 4 threads |
 | size per character | 169 B (+2 B text) | 56.2 B (file) | **10.00 B** (+2 B for the caller's string it shares) | 9.25 B (core) / 13.25 B (with the Psi section) on disk |
-| peak memory of the build | 1,761 MB | 1,179 MB (46 MB anonymous) | 153.8 MB (15.4 B/char) | RssAnon 253 MB [247-256] at 10^8 (286 MB on genome-like text; gate 320 MB), whatever n |
+| peak memory of the build | 1,761 MB | 1,179 MB (46 MB anonymous) | 153.8 MB (15.4 B/char) | RssAnon 253 MB [247-256] at 10^8 (286 MB on genome-like text; gate 320 MB) in S1; since S2.14 229 MB at 10^8, 233 - 242 MB at 5x10^8 and 274 MB at 10^9 (measured: it does not grow with n in PH4 and PH5, and it still grows slowly above 5x10^8, see PROGRESS-S2.md) |
 | count of 20-mers, 1 thread | 589,810 /s | 388,371 /s | 647,176 /s [611,792-824,474] | 1.00-1.03 of the in-memory tree on DNA, 4 threads (0.93 on a 20-letter text) |
 | locate of 1,000 8-mers | 49,653 patterns/s | 39,943 patterns/s | 990,228 patterns/s [876,565-1,627,933] (`FindAllOccurrences`); 2,173,239 /s with the lazy `Locate` | as in memory |
 | alphabet | UTF-16 | UTF-16 (ASCII stored in 1 B) | UTF-16 | **bytes only (0-255)** |
