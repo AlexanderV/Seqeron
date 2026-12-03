@@ -140,7 +140,7 @@
 | 40 | `vcf_variant_length` | ☑ | ☑ | ☑ |
 | 41 | `vcf_write` | ☑ | ☑ | ☑ |
 
-### Alignment (Seqeron.Mcp.Alignment) — 27 tools
+### Alignment (Seqeron.Mcp.Alignment) — 29 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -171,6 +171,8 @@
 | 25 | `scaffold_contigs` | ☑ | ☑ | ☑ |
 | 26 | `semi_global_align` | ☑ | ☑ | ☑ |
 | 27 | `sequence_identity` | ☑ | ☑ | ☑ |
+| 28 | `estimate_gap_size` | ☑ | ☑ | ☑ |
+| 29 | `bundle_mate_edges` | ☑ | ☑ | ☑ |
 
 ### Analysis (Seqeron.Mcp.Analysis) — 127 tools
 

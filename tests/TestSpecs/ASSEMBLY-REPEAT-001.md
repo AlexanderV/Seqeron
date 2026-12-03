@@ -116,7 +116,7 @@
 | # | Item | Source behaviour | Seqeron behaviour |
 |---|------|------------------|-------------------|
 | 1 | T_threshold / T_extend | percentiles of the count distribution | counts by default (minCopies / extendCopies); percentiles opt-in via `WindowMaskerOptions` (R1-WP9) |
-| 2 | WindowMasker merge pass, discontiguous units | optional | merge pass implemented opt-in (R1-WP10, defaults of win_mask_config.cpp); discontiguous units not implemented |
+| 2 | WindowMasker merge pass, discontiguous units | optional | merge pass implemented opt-in (R1-WP10, defaults of win_mask_config.cpp); discontiguous units opt-in via `WindowMaskerOptions.Pattern` (R1-WP11) |
 | 3 | `minCopies` of FindTandemRepeats | TRF reports ≥ 1.9 copies | extra library filter (default 3; 0 or 1 = TRF's own output) |
 | 4 | Overlap between classes | `ProcessRepeats` order: start asc, end desc, score desc | start asc, end desc, then input order (no score on `RepeatAnnotation`) — verified identical otherwise (R1-WP9) |
 
@@ -143,3 +143,18 @@ Sources/oracles/numbers: docs/Evidence/ASSEMBLY-REPEAT-001-Evidence.md (R1-WP9 a
 
 New tests (`Unit/Chromosome/GenomeAssemblyAnalyzer_RepeatAnalysis_Tests`): `FindRepetitiveRegions_MergePass_MatchesWindowMaskerOracle` (6 oracle rows; merged and unmerged output), `FindRepetitiveRegions_MergePassDefaults_AreWinMaskConfigValues`, `FindRepetitiveRegions_MergePass_InvalidOptions_Throw`, `FindTandemRepeats_TrfParameters_MatchRepeatFinderWithSameParameters`, `FindTandemRepeats_TrfParameters_ChangeTheResult`, `FindTandemRepeats_MinCopiesZeroOrOne_IsTrfOwnOutput`, `FindTandemRepeats_InvalidTrfParameters_Throw`. Updated: `FindTandemRepeats_InvalidArguments_ThrowEagerly` (minCopies 0 now valid, -1 throws). MCP (`Seqeron.Mcp.Chromosome.Tests`): `FindRepetitiveRegions_MergePassOptions_AreForwarded`, `FindTandemRepeats_TrfParameters_AreForwarded`, `FindTandemRepeats_InvalidTrfParameters_Throw`; `FindTandemRepeats` schema test: minCopies 0 valid, -1 invalid.
 Signature: `FindTandemRepeats(seqs, minUnit=2, maxUnit=50, minCopies=3, minScore=50, TandemRepeatsFinderParameters? trfParameters=null)`.
+
+## R1-WP11 addendum (2026-12-03): WindowMasker discontiguous units (A12-3)
+
+Sources/oracle/numbers: docs/Evidence/ASSEMBLY-REPEAT-001-Evidence.md (R1-WP11 addendum); oracle `repeat_windowmasker_pattern_oracle.py` (5200/5200 random cases, `selfcheck` all-ones = contiguous). Tests in `Unit/Chromosome/GenomeAssemblyAnalyzer_WindowMaskerPattern_Tests`.
+
+| ID | Test Case | Expected Outcome | Test |
+|----|-----------|------------------|------|
+| P1 | 4 oracle rows: pattern units, counts, masked regions (both strands on/off) | identical to the Python transcription | `FindRepetitiveRegions_DiscontiguousUnits_MatchWindowMaskerOracle` |
+| P2 | 4 oracle rows: percentile thresholds + T_low/T_high clamp with a pattern | thresholds and regions identical | `DiscontiguousUnits_PercentileThresholds_MatchWindowMaskerOracle` |
+| P3 | 5 oracle rows: merge pass with a pattern (unit step 1 and 3; merge changes the result) | identical | `DiscontiguousUnits_MergePass_MatchesWindowMaskerOracle` |
+| P4 | merge unit step > 1 where the toolkit window never terminates | InvalidOperationException (step 1: fine) | `DiscontiguousUnits_MergeStepAbove1_ThatNeverTerminatesInTheToolkit_Throws` |
+| P5 | hand values: 1101 on ACGTACTTACAT; 101 on ACT with/without strand pooling | [0,11] copies 3 (contiguous: none); [0,2] copies 2 / none | `SpacedUnit_IgnoresSubstitutionsAtSkippedPositions_HandComputed`, `SpacedUnit_CountsBothStrands_HandComputed` |
+| P6 | all-ones mask = contiguous unit (regions with merge, thresholds) | identical | `AllOnesPattern_IsTheContiguousUnit_ForRegionsAndThresholds` |
+| P7 | NCBI bit pattern -> mask; invalid masks; window shorter than span; kmerSize ignored | "1101", "11111", "0110"; ArgumentException / OutOfRange | `FromNcbiPattern_MapsSkipBitsToTheMask`, `Pattern_ReplacesKmerSize_AndIsValidated` |
+| M | MCP forwards `pattern` and validates it | [0,11] copies 3; ArgumentException | `Seqeron.Mcp.Chromosome.Tests.FindRepetitiveRegionsTests.FindRepetitiveRegions_DiscontiguousPattern_IsForwarded` |
