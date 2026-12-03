@@ -1,0 +1,59 @@
+# Prodigal V2.6.3 `prodigal -i slice.fa -t slice.trn` on Bacteroides fragilis FDAARGOS_1225 chromosome (CP069563.1 = NZ_CP069563.1) 1..150000 (non-Shine-Dalgarno genome, uses_sd = 0): rbs_wt[28], type_wt[3], no_mot and every mot_wt[length-3][spacer class][index] != -4 read from the binary training file (struct _training offsets: gc 0, type_wt 48, uses_sd 72, rbs_wt 80, mot_wt 1328, no_mot 525616). Columns: rbs/type: kind, index, value; nomot: kind, value; mot: kind, motif (5'->3'), spacer class (0=5-10, 1=3-4, 2=11-12, 3=13-15 nt), value. All other mot_wt entries are -4.
+rbs	0	0.20047681959272992
+rbs	1	-4.0
+rbs	2	-1.1043275504849808
+rbs	3	0.15642906569113263
+rbs	4	-4.0
+rbs	5	-4.0
+rbs	6	0.23834618815901934
+rbs	7	-4.0
+rbs	8	-4.0
+rbs	9	-0.28218824973393214
+rbs	10	-4.0
+rbs	11	-4.0
+rbs	12	-4.0
+rbs	13	-0.826004036902568
+rbs	14	-4.0
+rbs	15	-4.0
+rbs	16	-0.24528369279848133
+rbs	17	-4.0
+rbs	18	-4.0
+rbs	19	-4.0
+rbs	20	-4.0
+rbs	21	-4.0
+rbs	22	-4.0
+rbs	23	-4.0
+rbs	24	-4.0
+rbs	25	-4.0
+rbs	26	-4.0
+rbs	27	3.3923024669279043
+type	0	0.9231480078226766
+type	1	-2.3695908612476604
+type	2	-3.6590481977704252
+nomot	-2.190695395822247
+mot	AAA	0	-0.47565603290202535
+mot	TAA	0	0.35044898133353863
+mot	AAA	1	-0.8189893599031836
+mot	TAA	1	-0.5676749316222773
+mot	AAA	2	0.2711122390970174
+mot	TAA	2	2.016505787767147
+mot	AAA	3	-0.19198198184778312
+mot	TAA	3	-0.12584217934323827
+mot	AAAA	0	0.125472248937668
+mot	TAAA	0	0.8704912602044533
+mot	AAAA	1	0.8521421215362569
+mot	TAAA	2	2.389836129111516
+mot	AAAA	3	0.7445114573438916
+mot	TAAA	3	1.657406600216908
+mot	AAAAA	0	1.352917409448746
+mot	AATAA	0	2.033642070010134
+mot	AAAAA	1	1.1705958526547915
+mot	AAAAA	2	2.1514251056665175
+mot	TAAAA	2	2.4768475061011457
+mot	AACAA	2	1.378235217433036
+mot	AAAAA	3	1.1705958526547915
+mot	TAAAAA	0	3.0268938430204178
+mot	AAAAAA	1	3.3835687869591498
+mot	AAAAAA	2	3.2500373943346275
+mot	TAAAAA	2	3.473180945648837
+mot	TAAAAA	3	2.4027395339474236

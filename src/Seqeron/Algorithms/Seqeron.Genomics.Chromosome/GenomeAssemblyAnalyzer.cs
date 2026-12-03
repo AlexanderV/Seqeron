@@ -87,6 +87,27 @@ public static class GenomeAssemblyAnalyzer
         public int? UseMinCount { get; init; }
         public int? UseMaxCount { get; init; }
 
+        /// <summary>
+        /// Run the interval merge pass (<c>CSeqMasker</c> <c>arg_merge_pass</c>; off by default as in
+        /// <c>win_mask_config.cpp</c>, which also fixes the defaults below).
+        /// </summary>
+        public bool MergePass { get; init; }
+
+        /// <summary><c>merge_cutoff_score</c> (default 50): neighbouring masked intervals whose combined average unit
+        /// score (masked + gap + masked) is at least this are merged.</summary>
+        public int MergeCutoffScore { get; init; } = 50;
+
+        /// <summary><c>abs_merge_cutoff_dist</c> (default 8): intervals with <c>end + dist ≥ next start</c> are merged
+        /// unconditionally.</summary>
+        public int AbsMergeCutoffDistance { get; init; } = 8;
+
+        /// <summary><c>mean_merge_cutoff_dist</c> (default 50): intervals more than this many bases apart are never
+        /// merged by the score rule.</summary>
+        public int MeanMergeCutoffDistance { get; init; } = 50;
+
+        /// <summary><c>merge_unit_step</c> (default 1, 1..255): distance between the units averaged in the merge pass.</summary>
+        public int MergeUnitStep { get; init; } = 1;
+
         /// <summary>windowmasker defaults: T_low 90 %, T_extend 99 %, T_threshold 99.5 %, T_high 99.8 %.</summary>
         public static WindowMaskerOptions NcbiDefaults { get; } = new()
         {
@@ -1361,9 +1382,15 @@ public static class GenomeAssemblyAnalyzer
     /// threshold to the smallest count i whose cumulative percentage 100·#(units with count ≤ i)/#units reaches the
     /// requested percentile (<see cref="ComputeWindowMaskerThresholds(IEnumerable{ValueTuple{string,string}},int,double,double,double,double)"/>).
     /// With <paramref name="bothStrands"/> = false the distribution is that of the forward k-mers (one entry each).</para>
-    /// <para>Deviations from WindowMasker, declared: the optional merge pass and discontiguous units are not
-    /// implemented; the genome-wide counts are those of the input itself (WindowMasker builds them in a separate
-    /// <c>-mk_counts</c> run, normally on a whole genome).</para>
+    /// <para><b>Merge pass</b> (<see cref="WindowMaskerOptions.MergePass"/>, off by default as in WindowMasker):
+    /// the <c>CSeqMasker::DoMask</c> interval merging of <c>seq_masker.cpp</c> (<c>mitem</c>, <c>MergeAvg</c>,
+    /// <c>Merge</c>) with <c>merge_cutoff_score</c> 50, <c>abs_merge_cutoff_dist</c> 8, <c>mean_merge_cutoff_dist</c>
+    /// 50 and <c>merge_unit_step</c> 1 (<c>win_mask_config.cpp</c> defaults; the toolkit's command line does not expose
+    /// them). The ambiguity unit (a unit with a non-ACGT base) scores like the rarest unit of the count table
+    /// (<c>CSeqMaskerIstatAscii</c> sets <c>ambig_unit</c> to the smallest count).</para>
+    /// <para>Deviations from WindowMasker, declared: discontiguous units are not implemented; the genome-wide counts
+    /// are those of the input itself (WindowMasker builds them in a separate <c>-mk_counts</c> run, normally on a whole
+    /// genome).</para>
     /// </remarks>
     /// <param name="sequences">Named sequences (case-insensitive); counting is pooled over all of them.</param>
     /// <param name="kmerSize">Unit size k (≥ 1; default 15).</param>
@@ -1399,6 +1426,12 @@ public static class GenomeAssemblyAnalyzer
         var seqs = sequences.Select(s => (s.Id, Sequence: SequenceCase.ToUpperAscii(s.Sequence ?? string.Empty))).ToList();
         var forward = CountUnits(seqs, kmerSize);
         var scoring = ResolveScoring(options, forward, kmerSize, bothStrands, minCopies, extendCopies);
+        if (options is { MergePass: true } && forward.Count > 0)
+        {
+            // CSeqMaskerIstatAscii: the ambiguity unit is the unit with the smallest count of the database.
+            scoring = scoring with { Merge = options, AmbiguousUnitScore = scoring.Score(MinUnitCount(forward, kmerSize, bothStrands)) };
+        }
+
         return FindRepetitiveRegionsCore(seqs, kmerSize, windowSize, bothStrands, forward, scoring);
     }
 
@@ -1518,6 +1551,12 @@ public static class GenomeAssemblyAnalyzer
         if (o.UseMinCount is { } um) ArgumentOutOfRangeException.ThrowIfLessThan(um, 0);
         if (o.UseMaxCount is { } ux) ArgumentOutOfRangeException.ThrowIfLessThan(ux, 0);
 
+        ArgumentOutOfRangeException.ThrowIfLessThan(o.MergeCutoffScore, 0);
+        ArgumentOutOfRangeException.ThrowIfLessThan(o.AbsMergeCutoffDistance, 0);
+        ArgumentOutOfRangeException.ThrowIfLessThan(o.MeanMergeCutoffDistance, 0);
+        ArgumentOutOfRangeException.ThrowIfLessThan(o.MergeUnitStep, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(o.MergeUnitStep, byte.MaxValue);
+
         // The given percentiles keep the windowmasker order low <= extend <= threshold <= high.
         double last = 0.0;
         foreach (var p in new[] { o.LowPercentile, o.ExtendPercentile, o.ThresholdPercentile, o.HighPercentile })
@@ -1531,7 +1570,8 @@ public static class GenomeAssemblyAnalyzer
 
     /// <summary>Resolved masking parameters: T_threshold, T_extend and the optional unit-score cut-offs.</summary>
     private readonly record struct MaskScoring(
-        int Threshold, int Extend, bool ClampUnits, int TLow, int THigh, int UseMin, int UseMax)
+        int Threshold, int Extend, bool ClampUnits, int TLow, int THigh, int UseMin, int UseMax,
+        WindowMaskerOptions? Merge = null, int AmbiguousUnitScore = 0)
     {
         /// <summary><c>CSeqMaskerIstatAscii::at</c> for a unit count.</summary>
         public int Score(int count)
@@ -1669,6 +1709,7 @@ public static class GenomeAssemblyAnalyzer
                 bad[j + 1] = bad[j] + (unit[j] < 0 ? 1 : 0);
             }
 
+            var mask = new List<(int Start, int End)>();
             int start = 0, end = 0, cend = 0;
             for (int s = 0; s + windowSize <= n; s++)
             {
@@ -1682,7 +1723,7 @@ public static class GenomeAssemblyAnalyzer
                 {
                     if (end > start && s > cend)
                     {
-                        yield return (id, start, end, MaxUnit(unit, start, end, k));
+                        mask.Add((start, end));
                         start = end = cend = 0;
                     }
                 }
@@ -1692,7 +1733,7 @@ public static class GenomeAssemblyAnalyzer
                     {
                         if (s > cend + 1)
                         {
-                            yield return (id, start, end, MaxUnit(unit, start, end, k));
+                            mask.Add((start, end));
                             start = end = cend = 0;
                         }
                         else
@@ -1707,7 +1748,7 @@ public static class GenomeAssemblyAnalyzer
                     {
                         if (s > cend + 1)
                         {
-                            yield return (id, start, end, MaxUnit(unit, start, end, k));
+                            mask.Add((start, end));
                             start = s;
                         }
                     }
@@ -1721,8 +1762,202 @@ public static class GenomeAssemblyAnalyzer
             }
 
             if (end > start)
-                yield return (id, start, end, MaxUnit(unit, start, end, k));
+                mask.Add((start, end));
+
+            if (scoring.Merge is not null && mask.Count >= 2)
+                mask = MergeMaskedIntervals(mask, unit, k, windowSize, scoring);
+
+            foreach (var (a, b) in mask)
+                yield return (id, a, b, MaxUnit(unit, a, b, k));
         }
+    }
+
+    /// <summary>Smallest unit count (both strands: forward + reverse-complement count, as <see cref="UnitCounts"/>).</summary>
+    private static int MinUnitCount(Dictionary<string, int> forward, int k, bool bothStrands)
+    {
+        int min = int.MaxValue;
+        char[] rc = new char[k];
+        var lookup = forward.GetAlternateLookup<ReadOnlySpan<char>>();
+        foreach (var (kmer, f) in forward)
+        {
+            int c = f;
+            if (bothStrands)
+            {
+                if (!kmer.AsSpan().TryGetReverseComplement(rc))
+                    throw new InvalidOperationException("Reverse-complement buffer too small.");
+                c += lookup.TryGetValue(rc, out int r) ? r : 0;
+            }
+
+            min = Math.Min(min, c);
+        }
+
+        return min;
+    }
+
+    private sealed class MergeItem(int start, int end, double avg)
+    {
+        public int Start = start;
+        public int End = end;
+        public double Avg = avg;
+    }
+
+    /// <summary>
+    /// <c>CSeqMasker::DoMask</c> merge pass (seq_masker.cpp): the masked intervals and the unmasked gaps between them
+    /// (extended by unit_size − 2 on both sides) get an average unit score (<c>mitem</c>:
+    /// <c>CSeqMaskerScoreMeanGlob</c> over the units of a window sliding by merge_unit_step from the interval start to
+    /// its end, truncated to an integer; a unit with a non-ACGT base scores the ambiguity unit); pass one merges a
+    /// pair when the weighted average of masked + gap + masked (<c>MergeAvg</c>) is ≥ merge_cutoff_score and the gap
+    /// is ≤ mean_merge_cutoff_dist (the better side first, chains handled through <c>count</c>); pass two merges
+    /// intervals with <c>end + abs_merge_cutoff_dist ≥ next start</c> unconditionally.
+    /// </summary>
+    private static List<(int Start, int End)> MergeMaskedIntervals(
+        List<(int Start, int End)> mask, int[] unit, int k, int windowSize, MaskScoring scoring)
+    {
+        var o = scoring.Merge!;
+        int step = o.MergeUnitStep, cutoff = o.MergeCutoffScore;
+        int ambig = scoring.AmbiguousUnitScore;
+        int numUnits = (windowSize - k) / step + 1;
+        // Score of the unit starting at j: the unit with a non-ACGT base is the ambiguity unit (CSeqMaskerWindowAmbig).
+        int U(int j) => j < unit.Length && unit[j] >= 0 ? unit[j] : ambig;
+
+        double ItemAvg(int start, int end)
+        {
+            if (step == 1)
+            {
+                // Window advances by one base: the running mean over every unit start .. end (a window never leaves the data).
+                long sum = 0;
+                for (int i = 0; i < numUnits; i++) sum += U(start + i);
+                double mean = (double)sum / numUnits;
+                int count = numUnits, windowEnd = start + windowSize - 1;
+                while (windowEnd < end)
+                {
+                    windowEnd++;
+                    count++;
+                    mean += (U(start + count - 1) - mean) / count;
+                }
+
+                return Math.Truncate(mean); // (*score)() returns Uint4
+            }
+
+            // merge_unit_step > 1: CSeqMaskerWindowAmbig refills the window at every advance; a window cut by the end of
+            // the data leaves the units it cannot fill as they were (the C++ `units` array persists).
+            var units = new int[numUnits];
+            int Fill(int windowStart)
+            {
+                int e = windowStart, it = 0;
+                for (; it < windowSize && e < unit.Length + k - 1; it++, e++)
+                {
+                    if (it >= k - 1 && (it + 1 - k) % step == 0)
+                        units[(it + 1 - k) / step] = U(e - k + 1);
+                }
+
+                return e - 1;
+            }
+
+            int wend = Fill(start);
+            long total = 0;
+            foreach (int v in units) total += v;
+            double avg = (double)total / numUnits;
+            int num = numUnits, wstart = start;
+            while (wend < end)
+            {
+                wstart += step;
+                wend = Fill(wstart);
+                num++;
+                avg += (units[numUnits - 1] - avg) / num;
+            }
+
+            return Math.Truncate(avg);
+        }
+
+        var masked = new List<MergeItem>();
+        var unmasked = new List<MergeItem>();
+        for (int i = 0; i < mask.Count; i++)
+        {
+            masked.Add(new MergeItem(mask[i].Start, mask[i].End, ItemAvg(mask[i].Start, mask[i].End)));
+            if (i + 1 < mask.Count)
+            {
+                int ustart = mask[i].End - k + 2, uend = mask[i + 1].Start + k - 2;
+                unmasked.Add(new MergeItem(ustart, uend, ItemAvg(ustart, uend)));
+            }
+        }
+
+        double MergeAvg(MergeItem a, MergeItem gap, MergeItem b)
+        {
+            int n1 = (a.End - a.Start - k + 2) / step;
+            int n2 = (gap.End - gap.Start - k + 2) / step;
+            int n3 = (b.End - b.Start - k + 2) / step;
+            int total = (b.End - a.Start - k + 2) / step;
+            return (a.Avg * n1 + gap.Avg * n2 + b.Avg * n3) / total;
+        }
+
+        void Merge(int left)
+        {
+            masked[left].End = masked[left + 1].End;
+            masked.RemoveAt(left + 1);
+            unmasked.RemoveAt(left);
+        }
+
+        // The unmasked iterator j of the C++ always runs parallel to the masked iterator ii (index i).
+        int count = 0, ii = 0;
+        while (ii < masked.Count)
+        {
+            var cur = masked[ii];
+            int ldist = ii > 0 ? cur.Start - masked[ii - 1].End - 1 : 0;
+            int rdist = ii < masked.Count - 1 ? masked[ii + 1].Start - cur.End - 1 : 0;
+            double lavg = 0.0, ravg = 0.0;
+            bool goLeft = count != 0 && ldist != 0 && ldist <= o.MeanMergeCutoffDistance;
+            bool goRight = rdist != 0 && rdist <= o.MeanMergeCutoffDistance;
+            if (goLeft)
+            {
+                lavg = MergeAvg(masked[ii - 1], unmasked[ii - 1], cur);
+                goLeft = lavg >= cutoff;
+            }
+
+            if (goRight)
+            {
+                ravg = MergeAvg(cur, unmasked[ii], masked[ii + 1]);
+                goRight = ravg >= cutoff;
+            }
+
+            if (goRight && (!goLeft || ravg >= lavg))
+            {
+                count++;
+                ii++;
+            }
+            else if (goLeft)
+            {
+                count--;
+                int kIdx = ii - 1;
+                masked[kIdx].Avg = MergeAvg(masked[kIdx], unmasked[kIdx], masked[kIdx + 1]);
+                Merge(kIdx);
+                if (count != 0)
+                {
+                    ii = kIdx - 1;
+                    count--;
+                }
+                else
+                {
+                    ii = kIdx;
+                }
+            }
+            else
+            {
+                ii++;
+                count = 0;
+            }
+        }
+
+        for (int a = 0; a + 1 < masked.Count; a++)
+        {
+            if (masked[a].End + o.AbsMergeCutoffDistance >= masked[a + 1].Start)
+            {
+                masked[a].Avg = MergeAvg(masked[a], unmasked[a], masked[a + 1]);
+                Merge(a);
+            }
+        }
+
+        return masked.Select(m => (m.Start, m.End)).ToList();
     }
 
     /// <summary>
@@ -1771,8 +2006,8 @@ public static class GenomeAssemblyAnalyzer
     /// <summary>
     /// Finds approximate (interrupted) tandem repeats with the Tandem Repeats Finder model
     /// (Benson 1999, Nucleic Acids Res 27:573): delegates to
-    /// <see cref="RepeatFinder.FindApproximateTandemRepeats(string,TandemRepeatsFinderParameters,int)"/> with TRF's
-    /// recommended parameters (Match 2, Mismatch 7, Delta 7, PM 80, PI 10).
+    /// <see cref="RepeatFinder.FindApproximateTandemRepeats(string,TandemRepeatsFinderParameters,int)"/>; by default
+    /// with TRF's recommended parameters (Match 2, Mismatch 7, Delta 7, PM 80, PI 10).
     /// </summary>
     /// <remarks>
     /// <c>Unit</c> is TRF's consensus pattern; <c>Copies</c> TRF's copy number (aligned consensus columns /
@@ -1781,25 +2016,48 @@ public static class GenomeAssemblyAnalyzer
     /// ≥ <paramref name="minScore"/> (TRF Minscore, 50 recommended), its period lies in
     /// [<paramref name="minUnitLength"/>, <paramref name="maxUnitLength"/>] (TRF MaxPeriod ≤ 2000) and its copy number is
     /// ≥ <paramref name="minCopies"/>. Non-ACGT symbols never match.
+    /// <para><b>TRF command line.</b> <paramref name="trfParameters"/> is the full TRF parameter set
+    /// (<c>trf file Match Mismatch Delta PM PI Minscore MaxPeriod</c>, e.g. <c>2 7 7 80 10 50 500</c>): when it is
+    /// given it is used as is — its <see cref="TandemRepeatsFinderParameters.MaxPeriod"/> and
+    /// <see cref="TandemRepeatsFinderParameters.MinScore"/> replace <paramref name="maxUnitLength"/> and
+    /// <paramref name="minScore"/> — and it is validated as TRF does (Match, Mismatch, Delta ≥ 1; PM 80 or 75;
+    /// PI 1..100; Minscore ≥ 1; MaxPeriod 1..2000). Without it TRF's recommended set is used with this method's
+    /// <c>maxUnitLength</c> (default 50, narrower than TRF's 500) and <c>minScore</c>.</para>
+    /// <para><b>minCopies is a Seqeron filter</b>, not a TRF parameter: TRF itself reports any alignment that scores
+    /// ≥ Minscore (copy numbers down to about 1.9). The default 3 drops shorter arrays; <c>minCopies</c> 0 (or 1,
+    /// which no TRF repeat falls below) applies no extra filter and returns TRF's own output.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="sequences"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">A bound is out of range (period 1..2000, copies and score ≥ 1).</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A bound is out of range (period 1..2000, copies ≥ 0, score ≥ 1) or
+    /// <paramref name="trfParameters"/> is invalid.</exception>
     public static IEnumerable<(string SequenceId, int Start, int End, string Unit, double Copies, double Purity)>
         FindTandemRepeats(
             IEnumerable<(string Id, string Sequence)> sequences,
             int minUnitLength = 2,
             int maxUnitLength = 50,
             int minCopies = 3,
-            int minScore = RepeatFinder.DefaultApproximateMinScore)
+            int minScore = RepeatFinder.DefaultApproximateMinScore,
+            TandemRepeatsFinderParameters? trfParameters = null)
     {
         ArgumentNullException.ThrowIfNull(sequences);
         ArgumentOutOfRangeException.ThrowIfLessThan(minUnitLength, 1);
-        ArgumentOutOfRangeException.ThrowIfLessThan(maxUnitLength, minUnitLength);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxUnitLength, RepeatFinder.MaxApproximatePeriod);
-        ArgumentOutOfRangeException.ThrowIfLessThan(minCopies, 1);
-        ArgumentOutOfRangeException.ThrowIfLessThan(minScore, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(minCopies, 0);
 
-        var parameters = new TandemRepeatsFinderParameters { MaxPeriod = maxUnitLength, MinScore = minScore };
+        TandemRepeatsFinderParameters parameters;
+        if (trfParameters is null)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(maxUnitLength, minUnitLength);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(maxUnitLength, RepeatFinder.MaxApproximatePeriod);
+            ArgumentOutOfRangeException.ThrowIfLessThan(minScore, 1);
+            parameters = new TandemRepeatsFinderParameters { MaxPeriod = maxUnitLength, MinScore = minScore };
+        }
+        else
+        {
+            trfParameters.Validate();
+            ArgumentOutOfRangeException.ThrowIfLessThan(trfParameters.MaxPeriod, minUnitLength);
+            parameters = trfParameters;
+        }
+
         return FindTandemRepeatsCore(sequences.ToList(), parameters, minUnitLength, minCopies);
     }
 

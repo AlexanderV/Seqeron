@@ -88,6 +88,23 @@ public class PredictGeneStructureTests
     }
 
     [Test]
+    public void PredictGeneStructure_SpliceDp_AllowUtrIntrons_DelegatesAndDefaultsOff()
+    {
+        // HBB window has a 5' UTR of 50 nt and a 3' UTR; the option is opt-in and equals the library result.
+        var off = AnnotationTools.PredictGeneStructure(Hbb, model: "splice_dp", startPosition: 50);
+        var lib = Seqeron.Genomics.Annotation.SpliceSitePredictor.PredictGeneStructureDp(Hbb, 50, allowUtrIntrons: true)!.Value;
+        var on = AnnotationTools.PredictGeneStructure(Hbb, model: "splice_dp", startPosition: 50, allowUtrIntrons: true);
+        Assert.Multiple(() =>
+        {
+            Assert.That(off.Introns.Select(i => (i.Start, i.End)), Is.EqualTo(new[] { (142, 271), (495, 1344) }));
+            Assert.That(on.Introns.Select(i => (i.Start, i.End)), Is.EqualTo(lib.Structure.Introns.Select(i => (i.Start, i.End))));
+            Assert.That(on.IntronScore, Is.EqualTo(lib.IntronScore).Within(1e-9));
+            Assert.That(on.CodingSequence, Is.EqualTo(off.CodingSequence));
+            Assert.That(on.Introns.Count, Is.GreaterThanOrEqualTo(off.Introns.Count));
+        });
+    }
+
+    [Test]
     public void PredictGeneStructure_SpliceDp_NoOpenReadingFrame_Throws() =>
         Assert.Throws<ArgumentException>(() => AnnotationTools.PredictGeneStructure("CCAUGGCCGCCGCCGCC", model: "splice_dp"));
 

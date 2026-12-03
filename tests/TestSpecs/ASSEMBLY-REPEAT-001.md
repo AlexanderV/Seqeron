@@ -116,8 +116,8 @@
 | # | Item | Source behaviour | Seqeron behaviour |
 |---|------|------------------|-------------------|
 | 1 | T_threshold / T_extend | percentiles of the count distribution | counts by default (minCopies / extendCopies); percentiles opt-in via `WindowMaskerOptions` (R1-WP9) |
-| 2 | WindowMasker merge pass, discontiguous units | optional | not implemented (T_low/T_high implemented opt-in, R1-WP9) |
-| 3 | `minCopies` of FindTandemRepeats | TRF reports ≥ 1.9 copies | extra library filter (default 3) |
+| 2 | WindowMasker merge pass, discontiguous units | optional | merge pass implemented opt-in (R1-WP10, defaults of win_mask_config.cpp); discontiguous units not implemented |
+| 3 | `minCopies` of FindTandemRepeats | TRF reports ≥ 1.9 copies | extra library filter (default 3; 0 or 1 = TRF's own output) |
 | 4 | Overlap between classes | `ProcessRepeats` order: start asc, end desc, score desc | start asc, end desc, then input order (no score on `RepeatAnnotation`) — verified identical otherwise (R1-WP9) |
 
 ## R1-WP1 addendum (2026-11-25): ASCII fold, span unit lookup, `IsValidDna` (A15-7, A11-6)
@@ -138,3 +138,8 @@ Sources/oracles/numbers: docs/Evidence/ASSEMBLY-REPEAT-001-Evidence.md (R1-WP9 a
 | R1 | equal starts: longer annotation credited; earlier start keeps overlap; full tie input order; `X?` grouping | SINE 100 / LINE 0; LINE 100 / SINE 50; X 50 / Y 0; LINE 15 | `CalculateRepeatContent_EqualStarts_LongerAnnotationIsCredited`, `…_EarlierStartKeepsTheOverlap_AndFullTiesFollowInputOrder`, `…_UncertainClassSuffix_IsGroupedOnRequest` |
 | R2 | per-base oracle uses RepeatMasker order (start, end desc, input) | 2000 random sets | `GenomeAssemblyAnalyzer_RepeatAnalysis_Tests.CalculateRepeatContent_RandomAnnotations_MatchPerBaseOracle` (updated) |
 | M | MCP forwards percentile / clamp / `groupUncertainClasses` options | as W3 / R1 | `FindRepetitiveRegions_PercentileAndClampOptions_AreForwarded`, `RepeatContent_EqualStart_LongerAnnotationCredited_AndUncertainClassGrouping` |
+
+## R1-WP10 addendum (2026-12-03): merge pass, TRF parameters
+
+New tests (`Unit/Chromosome/GenomeAssemblyAnalyzer_RepeatAnalysis_Tests`): `FindRepetitiveRegions_MergePass_MatchesWindowMaskerOracle` (6 oracle rows; merged and unmerged output), `FindRepetitiveRegions_MergePassDefaults_AreWinMaskConfigValues`, `FindRepetitiveRegions_MergePass_InvalidOptions_Throw`, `FindTandemRepeats_TrfParameters_MatchRepeatFinderWithSameParameters`, `FindTandemRepeats_TrfParameters_ChangeTheResult`, `FindTandemRepeats_MinCopiesZeroOrOne_IsTrfOwnOutput`, `FindTandemRepeats_InvalidTrfParameters_Throw`. Updated: `FindTandemRepeats_InvalidArguments_ThrowEagerly` (minCopies 0 now valid, -1 throws). MCP (`Seqeron.Mcp.Chromosome.Tests`): `FindRepetitiveRegions_MergePassOptions_AreForwarded`, `FindTandemRepeats_TrfParameters_AreForwarded`, `FindTandemRepeats_InvalidTrfParameters_Throw`; `FindTandemRepeats` schema test: minCopies 0 valid, -1 invalid.
+Signature: `FindTandemRepeats(seqs, minUnit=2, maxUnit=50, minCopies=3, minScore=50, TandemRepeatsFinderParameters? trfParameters=null)`.

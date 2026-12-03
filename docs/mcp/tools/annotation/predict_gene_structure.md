@@ -20,7 +20,7 @@ high-scoring introns (splice-motif model, not coding-aware), then derives the in
 (`SpliceSitePredictor.PredictGeneStructureDp`, GENSCAN / GeneSplicer style): it maximises the sum of
 MaxEntScan 5' + 3' scores (bits) minus `intronPenalty` per intron subject to an open reading frame from the
 start codon (`startPosition`, default first AUG) to the first in-frame stop, with codons possibly split by
-introns; UTRs are intron-free, U12 introns are not modelled. It errors when no open reading frame is
+introns; UTRs are intron-free unless `allowUtrIntrons` is set (opt-in: 5' / 3' UTR introns chosen independently by maximal non-overlapping net score, no frame constraint; on TP53 ENST00000269305 it adds UTR introns but does not recover the 10.7-kb 5' UTR intron 1), U12 introns are not modelled. It errors when no open reading frame is
 reachable. Measured on Ensembl coding introns: HBB 2/2, TP53 6/9, CFTR exons 2-5 0/3 (greedy 0/14); low precision
 (see the algorithm doc). Exons are typed **Single**, **Initial**, **Internal**, or **Terminal**
 (Gilbert 1978). The tool returns the exons, introns, the spliced (exon-joined) sequence, and an overall
@@ -42,6 +42,7 @@ score. Exon and intron lengths together cover the entire input.
 | `startPosition` | integer | No | splice_dp: 0-based first coding nucleotide (default first AUG) |
 | `maxIntronLength` | integer | No | splice_dp: maximum intron length (default 100000) |
 | `minDonorScore` / `minAcceptorScore` | number | No | splice_dp: minimum MaxEntScan score5 / score3 in bits (default 0) |
+| `allowUtrIntrons` | boolean | No | splice_dp: also select introns before the start codon and after the stop codon, each region independently by maximal non-overlapping net score (score5 + score3 - intronPenalty), no frame constraint (default false) |
 | `intronPenalty` | number | No | splice_dp: bits subtracted per intron (default 12, tuned; the MaxEntScan training prior is 8.83 = log2(179438/8415) + log2(180957/8465), Yeo & Burge 2004 Table 1, measured worse) |
 
 ## Output Schema

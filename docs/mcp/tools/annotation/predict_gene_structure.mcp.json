@@ -13,7 +13,14 @@
       "sequence": { "type": "string", "description": "RNA/DNA sequence to analyze", "minLength": 1 },
       "minExonLength": { "type": "integer", "description": "Minimum exon length (nt)", "default": 30 },
       "minIntronLength": { "type": "integer", "description": "Minimum intron length (nt)", "default": 60 },
-      "minScore": { "type": "number", "description": "Minimum combined intron score", "default": 0.5 }
+      "minScore": { "type": "number", "description": "greedy only: minimum combined intron score", "default": 0.5 },
+      "model": { "type": "string", "description": "greedy (default) or splice_dp", "default": "greedy" },
+      "startPosition": { "type": "integer", "description": "splice_dp: 0-based first coding nucleotide (default first AUG)" },
+      "maxIntronLength": { "type": "integer", "description": "splice_dp: maximum intron length (nt)", "default": 100000 },
+      "minDonorScore": { "type": "number", "description": "splice_dp: minimum MaxEntScan score5 (bits)", "default": 0 },
+      "minAcceptorScore": { "type": "number", "description": "splice_dp: minimum MaxEntScan score3 (bits)", "default": 0 },
+      "intronPenalty": { "type": "number", "description": "splice_dp: bits subtracted per intron (tuned 12; MaxEntScan training prior 8.83)", "default": 12 },
+      "allowUtrIntrons": { "type": "boolean", "description": "splice_dp: also select 5'/3' UTR introns independently (no frame constraint)", "default": false }
     },
     "required": ["sequence"]
   },
