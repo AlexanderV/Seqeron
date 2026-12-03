@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SpliceSitePredictor.IsWithinCodingRegion",
-  "docRef": "Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1728",
-  "description": "Heuristic check whether a sequence position lies in a coding region downstream of an in-frame start codon.",
+  "docRef": "Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1719",
+  "description": "Whether a position lies in an open reading frame opened by an upstream AUG with no in-frame stop before the position's codon (stop codon itself included).",
   "inputSchema": {
     "type": "object",
     "properties": {

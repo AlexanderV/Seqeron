@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAnnotator.ClassifyRepeat",
-  "docRef": "Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2111",
+  "docRef": "Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2142",
   "description": "Classify a repeat sequence against a repeat-element library on both strands (RepeatMasker convention). Without minScore: exact containment of an element or its reverse complement, longest wins. With minScore plus match, mismatch, gapOpen, gapExtend (all required, no default): Smith-Waterman-Gotoh local alignment on both strands, best score >= minScore wins. No match: Simple_repeat (perfect 1-6 bp tandem) or Unknown.",
   "inputSchema": {
     "type": "object",

@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAnnotator.GetCodonUsage",
-  "docRef": "Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2292",
-  "description": "Relative Synonymous Codon Usage (RSCU = n*x/sum(x) per synonymous family) over in-frame coding sequences with counts pooled across sequences (CodonW -totals); stop codons excluded, unobserved family = 0.",
+  "docRef": "Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2313",
+  "description": "Relative Synonymous Codon Usage (RSCU = n·x/Σx per synonymous family; Sharp, Tuohy & Mosurski 1986, CodonW) over a set of in-frame coding sequences. Codon counts are pooled across all sequences first (CodonW -totals); DNA or RNA, case-insensitive, U read as T; triplets with other symbols are skipped without shifting the frame; stop codons are excluded; an unobserved family gives RSCU 0. geneticCode is an NCBI translation table number (default 1).",
   "inputSchema": {
     "type": "object",
     "properties": {

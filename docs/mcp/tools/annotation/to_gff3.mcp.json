@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAnnotator.ToGff3",
-  "docRef": "Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L738",
-  "description": "Serialize gene annotations to GFF3 lines (with header).",
+  "docRef": "Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L885",
+  "description": "Serialize gene annotations (0-based half-open) to GFF3 lines with the ##gff-version 3 header: start+1/end, source and score or '.', CDS phase accumulated per GeneId 5'->3', ID/product then attributes (AttributeValues written comma-separated), spec percent-encoding (seqid outside [a-zA-Z0-9.:^*$@!+_?-|], column-9 ;=&, escaped). Rejects strands other than +-.? and empty/inverted intervals.",
   "inputSchema": {
     "type": "object",
     "properties": {

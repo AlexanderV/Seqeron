@@ -28,6 +28,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L574"
   },
   {
+    "tool": "build_scaffold_links",
+    "server": "Alignment",
+    "methodId": "SequenceAssembler.BuildScaffoldLinks",
+    "docPath": "docs/mcp/tools/alignment/build_scaffold_links.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs"
+  },
+  {
     "tool": "bundle_mate_edges",
     "server": "Alignment",
     "methodId": "SequenceAssembler.BundleMateEdges",
@@ -1285,7 +1292,7 @@
     "server": "Annotation",
     "methodId": "GenomeAnnotator.ClassifyRepeat",
     "docPath": "docs/mcp/tools/annotation/classify_repeat.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2111"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2142"
   },
   {
     "tool": "classify_variant",
@@ -1320,14 +1327,14 @@
     "server": "Annotation",
     "methodId": "GenomeAnnotator.CalculateCodingPotential",
     "docPath": "docs/mcp/tools/annotation/coding_potential.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L1147"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L1204"
   },
   {
     "tool": "codon_usage",
     "server": "Annotation",
     "methodId": "GenomeAnnotator.GetCodonUsage",
     "docPath": "docs/mcp/tools/annotation/codon_usage.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2239"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2260"
   },
   {
     "tool": "compare_seed_regions",
@@ -1376,14 +1383,14 @@
     "server": "Annotation",
     "methodId": "GenomeAnnotator.PredictCodingProbability`, `GenomeAnnotator.PredictBestCodingOrf",
     "docPath": "docs/mcp/tools/annotation/cpat_coding_probability.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L1900"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L1921"
   },
   {
     "tool": "cpat_train",
     "server": "Annotation",
     "methodId": "GenomeAnnotator.CpatModel.Train",
     "docPath": "docs/mcp/tools/annotation/cpat_train.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L1583"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L1720"
   },
   {
     "tool": "cpg_observed_expected",
@@ -1453,14 +1460,14 @@
     "server": "Annotation",
     "methodId": "GenomeAnnotator.ScanFickettScore",
     "docPath": "docs/mcp/tools/annotation/fickett_scan.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L1263"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L1410"
   },
   {
     "tool": "fickett_score",
     "server": "Annotation",
     "methodId": "GenomeAnnotator.CalculateFickettScore",
     "docPath": "docs/mcp/tools/annotation/fickett_score.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L1230"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L1377"
   },
   {
     "tool": "filter_svs",
@@ -1600,7 +1607,7 @@
     "server": "Annotation",
     "methodId": "GenomeAnnotator.FindOrfs",
     "docPath": "docs/mcp/tools/annotation/find_orfs.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L122"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L180"
   },
   {
     "tool": "find_pre_mirna_hairpins",
@@ -1621,14 +1628,14 @@
     "server": "Annotation",
     "methodId": "GenomeAnnotator.FindPromoterMotifs",
     "docPath": "docs/mcp/tools/annotation/find_promoter_motifs.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L976"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L1123"
   },
   {
     "tool": "find_repetitive_elements",
     "server": "Annotation",
     "methodId": "GenomeAnnotator.FindRepetitiveElements",
     "docPath": "docs/mcp/tools/annotation/find_repetitive_elements.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2059"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2080"
   },
   {
     "tool": "find_retained_intron_candidates",
@@ -1636,6 +1643,13 @@
     "methodId": "SpliceSitePredictor.FindRetainedIntronCandidates",
     "docPath": "docs/mcp/tools/annotation/find_retained_intron_candidates.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1604"
+  },
+  {
+    "tool": "find_ribosome_binding_sites",
+    "server": "Annotation",
+    "methodId": "GenomeAnnotator.FindRibosomeBindingSites",
+    "docPath": "docs/mcp/tools/annotation/find_ribosome_binding_sites.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L317"
   },
   {
     "tool": "find_similar_mirnas",
@@ -1747,7 +1761,7 @@
     "server": "Annotation",
     "methodId": "SpliceSitePredictor.IsWithinCodingRegion",
     "docPath": "docs/mcp/tools/annotation/is_within_coding_region.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1728"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1719"
   },
   {
     "tool": "is_wobble_pair",
@@ -1768,14 +1782,14 @@
     "server": "Annotation",
     "methodId": "GenomeAnnotator.FindLongestOrfsPerFrame",
     "docPath": "docs/mcp/tools/annotation/longest_orfs_per_frame.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L173"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L255"
   },
   {
     "tool": "maxent_score",
     "server": "Annotation",
     "methodId": "SpliceSitePredictor.CalculateMaxEntScore",
     "docPath": "docs/mcp/tools/annotation/maxent_score.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1698"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1689"
   },
   {
     "tool": "merge_overlapping_svs",
@@ -1824,7 +1838,7 @@
     "server": "Annotation",
     "methodId": "GenomeAnnotator.ParseGff3",
     "docPath": "docs/mcp/tools/annotation/parse_gff3.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L551"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L698"
   },
   {
     "tool": "parse_vcf_variant",
@@ -1859,7 +1873,7 @@
     "server": "Annotation",
     "methodId": "GenomeAnnotator.GetCodonUsage",
     "docPath": "docs/mcp/tools/annotation/pooled_rscu.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2292"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2313"
   },
   {
     "tool": "predict_chromatin_state",
@@ -1887,7 +1901,7 @@
     "server": "Annotation",
     "methodId": "GenomeAnnotator.PredictGenes",
     "docPath": "docs/mcp/tools/annotation/predict_genes.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L426"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L522"
   },
   {
     "tool": "predict_imprinted_genes",
@@ -2006,7 +2020,7 @@
     "server": "Annotation",
     "methodId": "GenomeAnnotator.ToGff3",
     "docPath": "docs/mcp/tools/annotation/to_gff3.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L738"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L885"
   },
   {
     "tool": "triplet_svm_decision_value",

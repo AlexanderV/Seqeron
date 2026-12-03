@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAnnotator.CalculateFickettScore",
-  "docRef": "Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L1230",
+  "docRef": "Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L1377",
   "description": "Fickett (1982) TESTCODE coding statistic of a whole DNA sequence (position asymmetry + base composition look-up tables). Call: < 0.74 non-coding, >= 0.95 coding, else no opinion. tableSet 'fickett1982' (published / EMBOSS tables, default) or 'cpat' (CPAT fickett_value, the feature of CPAT's logistic model).",
   "inputSchema": {
     "type": "object",

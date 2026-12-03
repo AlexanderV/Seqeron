@@ -34,7 +34,7 @@ dictionary); element sequences must be unique. The tool takes the library as cal
 
 ## Core Documentation Reference
 
-- Source: [GenomeAnnotator.cs#L2111](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2111) — exact overload; scored overload at [#L2163](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2163)
+- Source: [GenomeAnnotator.cs#L2142](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2142) — exact overload; scored overload at [#L2194](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2194)
 
 ## Input Schema
 

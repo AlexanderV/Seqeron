@@ -151,6 +151,51 @@ public static partial class GenomeAnnotator
         // Table 24: Prodigal stops at TGA although NCBI reads Trp; the scan uses the code with Prodigal's stop set (rules.ScanCode).
         var code = translationTable == 11 ? null : rules.ScanCode;
         var starts = translationTable == 11 ? StartCodons : rules.StartCodons;
+        return FindOrfsCore(dnaSequence, minLength, searchBothStrands, requireStartCodon, code, starts,
+            rules.StopsDifferFromNcbi ? rules : null);
+    }
+
+    /// <summary>
+    /// <see cref="FindOrfs(string, int, bool, bool)"/> under a caller-chosen genetic code and/or start-codon set.
+    /// </summary>
+    /// <param name="dnaSequence">The DNA sequence to search (IUPAC, case-insensitive, U read as T).</param>
+    /// <param name="minLength">Minimum ORF length in amino acids.</param>
+    /// <param name="searchBothStrands">Whether to search the reverse complement.</param>
+    /// <param name="requireStartCodon">Start-to-stop (<see langword="true"/>) or stop-to-stop (<see langword="false"/>).</param>
+    /// <param name="geneticCode">
+    /// The genetic code whose stop codons and amino-acid table are used (any NCBI table of <see cref="GeneticCode"/>);
+    /// <see langword="null"/> = the standard code with the ATG/GTG/TTG start set, i.e. the behaviour of
+    /// <see cref="FindOrfs(string, int, bool, bool)"/>.
+    /// </param>
+    /// <param name="startCodons">
+    /// Initiation codons (unambiguous, case-insensitive, U read as T) used by start-to-stop mode. When
+    /// <see langword="null"/>: ATG/GTG/TTG if <paramref name="geneticCode"/> is <see langword="null"/>, otherwise the
+    /// start codons of <paramref name="geneticCode"/> itself (NCBI <c>sncbieaa</c> 'M' positions) — the semantics of
+    /// Biopython <c>translate(table=N, cds=True)</c> (first codon must be in the table's start set) and of EMBOSS
+    /// getorf <c>-table N -find 1</c> (starts come from the table). Ignored in stop-to-stop mode. Nested in-frame
+    /// starts are reported and an initiating codon is translated as Met, as in the default overload.
+    /// </param>
+    /// <returns>All found ORFs, ordered strand, frame, then start.</returns>
+    /// <exception cref="ArgumentException">A start codon is not three unambiguous nucleotides, or the sequence is not IUPAC.</exception>
+    public static IEnumerable<OpenReadingFrame> FindOrfs(
+        string dnaSequence,
+        int minLength,
+        bool searchBothStrands,
+        bool requireStartCodon,
+        GeneticCode? geneticCode,
+        IEnumerable<string>? startCodons = null) =>
+        FindOrfsCore(dnaSequence, minLength, searchBothStrands, requireStartCodon, geneticCode,
+            startCodons ?? (geneticCode is null ? StartCodons : null), null);
+
+    private static IEnumerable<OpenReadingFrame> FindOrfsCore(
+        string dnaSequence,
+        int minLength,
+        bool searchBothStrands,
+        bool requireStartCodon,
+        GeneticCode? code,
+        IEnumerable<string>? starts,
+        ProdigalEngine.CodonRules? prodigalTranslation)
+    {
         if (string.IsNullOrEmpty(dnaSequence))
             return Enumerable.Empty<OpenReadingFrame>();
 
@@ -170,7 +215,7 @@ public static partial class GenomeAnnotator
         return features
             .Where(f => !requireStartCodon || f.IsTerminated)
             .Select(f => ToOpenReadingFrame(f, dnaSequence, revComp, length))
-            .Select(o => rules.StopsDifferFromNcbi ? o with { ProteinSequence = rules.TranslateOrf(o.ProteinSequence, o.Sequence) } : o)
+            .Select(o => prodigalTranslation is not null ? o with { ProteinSequence = prodigalTranslation.TranslateOrf(o.ProteinSequence, o.Sequence) } : o)
             .OrderBy(o => o.IsReverseComplement)
             .ThenBy(o => o.Frame)
             .ThenBy(o => o.IsReverseComplement ? length - o.End : o.Start)
@@ -199,9 +244,21 @@ public static partial class GenomeAnnotator
     /// </summary>
     public static IReadOnlyDictionary<int, OpenReadingFrame?> FindLongestOrfsPerFrame(
         string dnaSequence,
-        bool searchBothStrands = true)
+        bool searchBothStrands = true) =>
+        FindLongestOrfsPerFrame(dnaSequence, searchBothStrands, null);
+
+    /// <summary>
+    /// <see cref="FindLongestOrfsPerFrame(string, bool)"/> under a caller-chosen genetic code and/or start-codon set
+    /// (same <paramref name="geneticCode"/> / <paramref name="startCodons"/> rules as
+    /// <see cref="FindOrfs(string, int, bool, bool, GeneticCode?, IEnumerable{string}?)"/>).
+    /// </summary>
+    public static IReadOnlyDictionary<int, OpenReadingFrame?> FindLongestOrfsPerFrame(
+        string dnaSequence,
+        bool searchBothStrands,
+        GeneticCode? geneticCode,
+        IEnumerable<string>? startCodons = null)
     {
-        var orfs = FindOrfs(dnaSequence, minLength: 1, searchBothStrands, requireStartCodon: true).ToList();
+        var orfs = FindOrfs(dnaSequence, 1, searchBothStrands, true, geneticCode, startCodons).ToList();
 
         var result = new Dictionary<int, OpenReadingFrame?>();
 

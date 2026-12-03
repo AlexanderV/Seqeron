@@ -8,11 +8,13 @@ Locate Shine-Dalgarno (ribosome binding site) motifs upstream of ORFs (forward s
 |----------|-------|
 | **Server** | Annotation |
 | **Tool Name** | `find_ribosome_binding_sites` |
-| **Method ID** | `GenomeAnnotator.FindRibosomeBindingSites` (`strand=both`: `FindRibosomeBindingSitesBothStrands`) |
+| **Method ID** | `GenomeAnnotator.FindRibosomeBindingSites` |
 | **Version** | 1.0.0 |
 | **Stability** | Stable |
 
 ## Description
+
+With `strand=both` the tool delegates to `GenomeAnnotator.FindRibosomeBindingSitesBothStrands` instead (see the `strand` parameter).
 
 Finds Shine-Dalgarno ribosome-binding motifs (the `AGGAGG` consensus and its sub-motifs `GGAGG`,
 `AGGAG`, `GAGG`, `AGGA`) on the **forward strand**, upstream of every forward-strand ORF of at least
@@ -24,7 +26,7 @@ reports the motif's 0-based `position`, the matched `sequence`, and a `score` eq
 
 ## Core Documentation Reference
 
-- Source: [GenomeAnnotator.cs#L229](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L229)
+- Source: [GenomeAnnotator.cs#L317](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L317)
 
 ## Input Schema
 

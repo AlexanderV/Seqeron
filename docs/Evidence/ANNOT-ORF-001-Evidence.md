@@ -63,6 +63,18 @@ translation / reverse complement). (2) RNA `U` is read as `T` (old: `AUG` was no
 **Translation tables (F55).** An internal overload takes a Prodigal translation table (`CodonRules.For`); table 11 is the default and unchanged; tables whose Prodigal
 stop set differs from NCBI (TGA stop) are rejected there (use training / DP).
 
+## R4-1 — genetic code and start-codon options (B11)
+
+Public overloads `FindOrfs(..., GeneticCode? geneticCode, IEnumerable<string>? startCodons = null)` / `FindLongestOrfsPerFrame(..., geneticCode, startCodons)`; MCP `translationTable` (optional NCBI id) and `startCodons`. Default (no code, no starts) unchanged: standard code + ATG/GTG/TTG.
+
+**Default-start rule (decision).** Code given and `startCodons` null -> the code's own NCBI start codons. Sources opened: Biopython 1.88 `Bio.Data.CodonTable` (`start_codons`/`stop_codons`/`forward_table`; `Seq.translate(table=N, cds=True)` requires the first codon in the table's start set and translates it as M, e.g. table 1 accepts CTG/TTG/ATG and rejects GTG, table 11 accepts ATT) and EMBOSS getorf 6.6 (installed; `-table N -find 1` takes initiators from the table, `-methionine Y`). No code -> ATG/GTG/TTG (Prodigal `is_start`, F41). Stop-to-stop ignores `startCodons`.
+
+**Oracle 1 (Python/Biopython reference).** 3,300 random sequences (0-300 nt, half codon-biased) x tables {default, 1, 2, 4, 11, 25} (19,800 cases, 216,665 ORFs) with random minLength {0,1,2,5,10}, both/forward strand (80/20), custom start sets (ATG only 20%, `atg/GTG/TTG` 10%): **0 mismatches** (strand, frame, start, end, protein incl. `*`).
+
+**Oracle 2 (EMBOSS getorf 6.6 `-table N -find 1 -minsize`).** 3,000 random sequences x tables {1, 2, 4, 11} (table 25 is not offered by getorf 6.6) on both strands: getorf's ORFs (first start per stop) == outermost ORF per stop of the C# result: **0 mismatches** over 85,970 ORFs.
+
+**Rosalind ORF sample** under tables 1/4/11/25, ATG-only vs ATG/GTG/TTG: ATG-only (std and table 11) = the 4 published proteins (`M`, `MGMTPRLGLESLLE`, `MTPRLGLESLLE`, `MLLGSFRLIPKETLIQVAGSSPCNLS`); table 4 gives 16 ORFs (TGA = Trp), table 11 14, table 1 9 (CTG/TTG starts), table 25 7; all equal to the Python reference.
+
 ## Tests
 
 `GenomeAnnotator_ORF_Tests` (incl. `FindOrfs_NonIupacCharacter_ThrowsArgumentException` x4, `FindOrfs_RnaInput_EqualsDnaInput` x2, the exact Rosalind six-frame set,
