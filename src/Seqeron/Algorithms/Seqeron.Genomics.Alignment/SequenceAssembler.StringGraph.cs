@@ -39,8 +39,36 @@ public static partial class SequenceAssembler
         /// <summary>... and by at most this fraction of gap columns (SGA <c>-g</c>, 0.01).</summary>
         public double MaxBubbleGapDivergence { get; init; } = 0.01;
 
-        /// <summary>... and with no indel run longer than this (SGA <c>--max-indel</c>, 20).</summary>
+        /// <summary>... and with no indel longer than this (SGA <c>--max-indel</c>, 20); see <see cref="CumulativeIndelLength"/>.</summary>
         public int MaxBubbleIndelLength { get; init; } = 20;
+
+        /// <summary>
+        /// true (default, SGA behaviour): the indel length compared with <see cref="MaxBubbleIndelLength"/> is the <b>cumulative</b> number of
+        /// gap columns of the whole alignment — SGA <c>SGSmoothingVisitor::visit</c> adds every I/D CIGAR length to <c>gapLength</c> and sets
+        /// <c>maxGapLength = gapLength</c> when it grows, so <c>maxGapLength</c> ends equal to the total gap length. false: the longest single
+        /// indel run (what the SGA help text &quot;--max-indel&quot; describes).
+        /// </summary>
+        public bool CumulativeIndelLength { get; init; } = true;
+
+        /// <summary>Most branches of a bubble (SGA <c>SGSmoothingVisitor</c> <c>MAX_WALKS</c> = 10).</summary>
+        public int MaxBubbleWalks { get; init; } = 10;
+
+        /// <summary>Longest walk of a bubble search in bases (SGA <c>MAX_DISTANCE</c> = 5000).</summary>
+        public int MaxBubbleDistance { get; init; } = 5000;
+
+        /// <summary>
+        /// Small-repeat resolution (SGA <c>assemble -r/--resolve-small=LEN</c>, <c>SGSmallRepeatResolveVisitor</c>): the shortest edge of a vertex is
+        /// removed when both it and the longest competing edge at the other end differ from their longest edge by more than LEN. ≤ 0 (default,
+        /// as SGA) disables it.
+        /// </summary>
+        public int SmallRepeatResolveLength { get; init; }
+
+        /// <summary>
+        /// Edge cap per vertex (SGA <c>assemble --max-edges</c>, default 128; <c>SGAlgorithms::createEdgesFromOverlap</c> + <c>SGSuperRepeatVisitor</c>):
+        /// once a read already has more than this many edges, any further overlap of it is dropped and both reads are marked super repeats; all
+        /// edges of super-repeat reads are then deleted. Applied to the (transitively reduced) overlap graph in overlap order.
+        /// </summary>
+        public int MaxEdges { get; init; } = 128;
     }
 
     /// <summary>Sizes of the stages of a string-graph assembly.</summary>
@@ -52,12 +80,13 @@ public static partial class SequenceAssembler
     /// <param name="Bubbles">Bubbles collapsed.</param>
     /// <param name="BubbleReads">Reads removed with the collapsed bubble branches.</param>
     /// <param name="Unitigs">Unbranched paths laid out (a unitig and its reverse complement count once).</param>
+    /// <param name="ComplexBubbles">Of <paramref name="Bubbles"/>, those with more than two branches (SGA "complex" bubbles).</param>
+    /// <param name="SmallRepeatEdges">Edges removed by small-repeat resolution (twin pairs count once).</param>
+    /// <param name="SuperRepeatReads">Reads whose edges were deleted by the edge cap (super repeats).</param>
     public readonly record struct StringGraphSummary(
         int Reads, int ContainedReads, int OverlapEdges, int EdgesAfterReduction,
-        int TipReads, int Bubbles, int BubbleReads, int Unitigs);
-
-    private const int BubbleMaxWalks = 10;       // SGA smoothing: MAX_WALKS
-    private const int BubbleMaxDistance = 5000;  // SGA smoothing: MAX_DISTANCE
+        int TipReads, int Bubbles, int BubbleReads, int Unitigs,
+        int ComplexBubbles = 0, int SmallRepeatEdges = 0, int SuperRepeatReads = 0);
 
     /// <summary>
     /// Myers' (2005) transitive edge reduction (Algorithm 1, as implemented by SGA <c>SGTransitiveReductionVisitor</c>) of a
@@ -169,6 +198,9 @@ public static partial class SequenceAssembler
         ArgumentOutOfRangeException.ThrowIfNegative(opt.TipRounds);
         ArgumentOutOfRangeException.ThrowIfNegative(opt.BubbleRounds);
         ArgumentOutOfRangeException.ThrowIfNegative(opt.MaxBubbleIndelLength);
+        ArgumentOutOfRangeException.ThrowIfNegative(opt.MaxBubbleWalks);
+        ArgumentOutOfRangeException.ThrowIfNegative(opt.MaxBubbleDistance);
+        ArgumentOutOfRangeException.ThrowIfNegative(opt.MaxEdges);
         if (double.IsNaN(opt.MaxBubbleDivergence) || opt.MaxBubbleDivergence < 0 ||
             double.IsNaN(opt.MaxBubbleGapDivergence) || opt.MaxBubbleGapDivergence < 0)
             throw new ArgumentOutOfRangeException(nameof(options), "Bubble divergence limits must be non-negative.");
@@ -218,43 +250,11 @@ public static partial class SequenceAssembler
         for (int i = 0; i < m; i++)
             coverage[i] = 1 + (placedByRoot.TryGetValue(nodeIndex[i], out var placed) ? placed.Count : 0);
 
-        var removed = new bool[m];
-
-        // (4a) Tip removal: dead-end unitigs shorter than MinTipLength, in rounds.
-        int tipReads = 0;
-        if (opt.MinTipLength > 0)
-        {
-            for (int round = 0; round < opt.TipRounds; round++)
-            {
-                var graph = BuildUnitigs(total, strands, edges, removed, oriented);
-                int before = tipReads;
-                foreach (var u in graph.Paths)
-                {
-                    bool deadEnd = graph.InDegree[u[0]] == 0 || graph.Out[u[^1]].Count == 0;
-                    if (!deadEnd || UnitigLength(u, oriented, graph.OverhangTo) >= opt.MinTipLength) continue;
-                    foreach (int x in u)
-                    {
-                        if (removed[x / strands]) continue;
-                        removed[x / strands] = true;
-                        tipReads++;
-                    }
-                }
-
-                if (tipReads == before) break;
-                edges = edges.Where(e => !removed[e.From / strands] && !removed[e.To / strands]).ToList();
-            }
-        }
-
-        // (4b) Simple bubble removal (SGA SGSmoothingVisitor), in rounds.
-        int bubbles = 0, bubbleReads = 0;
-        for (int round = 0; round < opt.BubbleRounds; round++)
-        {
-            int removedNow = RemoveBubblesOnce(total, strands, edges, removed, oriented, coverage, opt, out int found1);
-            if (found1 == 0) break;
-            bubbles += found1;
-            bubbleReads += removedNow;
-            edges = edges.Where(e => !removed[e.From / strands] && !removed[e.To / strands]).ToList();
-        }
+        // (4) SGA assemble: edge cap / super repeats, tip trimming, small-repeat resolution, variation smoothing.
+        var cleaned = CleanStringGraph(oriented, edges, coverage, includeReverseComplement, opt);
+        edges = cleaned.Edges.ToList();
+        var removed = cleaned.RemovedReads.ToArray();
+        int tipReads = cleaned.TipReads, bubbles = cleaned.Bubbles, bubbleReads = cleaned.BubbleReads;
 
         // (5) Unitig layout and consensus.
         var final = BuildUnitigs(total, strands, edges, removed, oriented);
@@ -268,7 +268,8 @@ public static partial class SequenceAssembler
 
         var kept = contigs.Where(c => c.Contig.Length >= param.MinContigLength).ToList();
         var result = CalculateStats(kept.Select(c => c.Contig).ToList(), n, kept.Sum(c => c.ReadCount));
-        var summary = new StringGraphSummary(n, n - m, overlapEdges, reducedEdges, tipReads, bubbles, bubbleReads, final.Paths.Count);
+        var summary = new StringGraphSummary(n, n - m, overlapEdges, reducedEdges, tipReads, bubbles, bubbleReads, final.Paths.Count,
+            cleaned.ComplexBubbles, cleaned.SmallRepeatEdges, cleaned.SuperRepeatReads);
         return (result, summary);
     }
 
@@ -307,13 +308,6 @@ public static partial class SequenceAssembler
         public required int[] InDegree { get; init; }
         public required int[] OverlapNext { get; init; }
         public required int[] OverhangTo { get; init; }
-    }
-
-    private static int UnitigLength(List<int> path, List<string> oriented, int[] overhangTo)
-    {
-        int len = oriented[path[0]].Length;
-        for (int i = 1; i < path.Count; i++) len += overhangTo[path[i - 1]];
-        return len;
     }
 
     /// <summary>Maximal unbranched paths: u → v is merged iff out(u) = 1 and in(v) = 1 (a unitig and its twin are listed once).</summary>
@@ -363,106 +357,6 @@ public static partial class SequenceAssembler
         return new SgLayout { Paths = paths, Out = outs, InDegree = inDegree, OverlapNext = overlapNext, OverhangTo = overhangTo };
     }
 
-    /// <summary>
-    /// One pass of SGA <c>SGSmoothingVisitor</c> over simple bubbles: a node X with ≥ 2 out-edges whose branches are unbranched chains
-    /// (each inner node in = out = 1) that all end at one node Y (in(Y) = number of branches), at most 10 branches, each within 5000
-    /// bases, none a direct edge X → Y (degenerate). The branch with the highest summed coverage of its inner nodes (first on ties) is kept;
-    /// the others are removed if their spelled interior (from the minimum overlap on X to the minimum overlap on Y) aligns to the kept one
-    /// (global affine alignment, BLAST scoring as SGA <c>aln_param_blast</c>) within the divergence, gap-divergence and indel-length limits.
-    /// </summary>
-    private static int RemoveBubblesOnce(
-        int total, int strands, List<StringGraphEdge> edges, bool[] removed, List<string> oriented,
-        int[] coverage, StringGraphOptions opt, out int bubblesFound)
-    {
-        var g = BuildGraphLists(total, strands, edges, removed);
-        var outs = g.Out;
-        var inDegree = g.InDegree;
-        bubblesFound = 0;
-        int removedReads = 0;
-
-        for (int x = 0; x < total; x++)
-        {
-            if (removed[x / strands] || outs[x].Count < 2) continue;
-            if (outs[x].Any(e => removed[e.To / strands])) continue; // SGA: an end already marked RED
-
-            var walks = new List<List<StringGraphEdge>>();
-            int y = -1;
-            bool ok = outs[x].Count <= BubbleMaxWalks;
-            foreach (var first in outs[x])
-            {
-                if (!ok) break;
-                var walk = new List<StringGraphEdge> { first };
-                int cur = first.To, dist = first.Overhang;
-                var seen = new HashSet<int> { x / strands, cur / strands };
-                while (outs[cur].Count == 1 && inDegree[cur] == 1)
-                {
-                    var e = outs[cur][0];
-                    if (!seen.Add(e.To / strands)) { ok = false; break; }
-                    walk.Add(e);
-                    dist += e.Overhang;
-                    cur = e.To;
-                    if (dist > BubbleMaxDistance) { ok = false; break; }
-                }
-
-                if (!ok || (y != -1 && y != cur)) { ok = false; break; }
-                y = cur;
-                walks.Add(walk);
-            }
-
-            if (!ok || y == -1 || y / strands == x / strands || inDegree[y] != walks.Count) continue;
-            if (walks.Any(w => w.Count <= 1)) continue; // degenerate: x -> y next to x -> .. -> y
-            if (walks.SelectMany(w => w.Take(w.Count - 1)).Any(e => e.To / strands == y / strands)) continue;
-
-            // Highest internal coverage wins, first on ties.
-            int selected = 0;
-            long bestCoverage = -1;
-            for (int i = 0; i < walks.Count; i++)
-            {
-                long c = walks[i].Take(walks[i].Count - 1).Sum(e => coverage[e.To / strands]);
-                if (c > bestCoverage) { bestCoverage = c; selected = i; }
-            }
-
-            int minOverlapX = walks.Min(w => w[0].Overlap);
-            int maxOverhangLast = walks.Max(w => w[^1].Overhang);
-            var interior = new List<string>();
-            foreach (var w in walks)
-            {
-                var sb = new System.Text.StringBuilder(oriented[x]);
-                foreach (var e in w) sb.Append(oriented[e.To], oriented[e.To].Length - e.Overhang, e.Overhang);
-                string full = sb.ToString();
-                int posStart = oriented[x].Length - minOverlapX;
-                int posEnd = full.Length - maxOverhangLast; // |Y| - min overlap on Y
-                interior.Add(posEnd > posStart ? full.Substring(posStart, posEnd - posStart) : string.Empty);
-            }
-
-            bool fail = false;
-            for (int i = 0; i < walks.Count && !fail; i++)
-            {
-                if (i == selected) continue;
-                fail = !BubbleBranchWithinLimits(interior[selected], interior[i], opt);
-            }
-
-            if (fail) continue;
-
-            var keep = new HashSet<int>(walks[selected].Take(walks[selected].Count - 1).Select(e => e.To / strands));
-            for (int i = 0; i < walks.Count; i++)
-            {
-                if (i == selected) continue;
-                foreach (var e in walks[i].Take(walks[i].Count - 1))
-                {
-                    int read = e.To / strands;
-                    if (keep.Contains(read) || removed[read]) continue;
-                    removed[read] = true;
-                    removedReads++;
-                }
-            }
-
-            bubblesFound++;
-        }
-
-        return removedReads;
-    }
-
     private static SgLayout BuildGraphLists(int total, int strands, List<StringGraphEdge> edges, bool[] removed)
     {
         var outs = OutEdges(total, edges.Where(e => !removed[e.From / strands] && !removed[e.To / strands]));
@@ -476,36 +370,31 @@ public static partial class SequenceAssembler
     }
 
     /// <summary>SGA divergence test of a bubble branch against the kept one (an empty interior = a pure indel: everything differs).</summary>
-    private static bool BubbleBranchWithinLimits(string kept, string other, StringGraphOptions opt)
+    internal static bool BubbleBranchWithinLimits(string kept, string other, StringGraphOptions opt)
     {
-        int columns, diff, gapColumns, maxGapRun;
         if (kept.Length == 0 || other.Length == 0)
         {
-            columns = diff = gapColumns = Math.Max(kept.Length, other.Length);
-            maxGapRun = 0; // SGA leaves maxGapLength at 0 in this degenerate case
-        }
-        else
-        {
-            var aln = SequenceAligner.GlobalAlignAffine(kept, other, SequenceAligner.BlastDna);
-            string a = aln.AlignedSequence1, b = aln.AlignedSequence2;
-            columns = a.Length;
-            diff = 0; gapColumns = 0; maxGapRun = 0;
-            int runA = 0, runB = 0;
-            for (int i = 0; i < columns; i++)
-            {
-                bool gapA = a[i] == '-', gapB = b[i] == '-';
-                if (gapA || gapB) gapColumns++;
-                if (gapA || gapB || a[i] != b[i]) diff++;
-                runA = gapA ? runA + 1 : 0;
-                runB = gapB ? runB + 1 : 0;
-                maxGapRun = Math.Max(maxGapRun, Math.Max(runA, runB));
-            }
+            // SGA: matchLen = totalDiff = gapLength = max length, maxGapLength stays 0 (the indel-length check cannot fail here).
+            int len = Math.Max(kept.Length, other.Length);
+            return len == 0 || (1.0 <= opt.MaxBubbleDivergence && 1.0 <= opt.MaxBubbleGapDivergence);
         }
 
-        if (columns == 0) return true;
+        var aln = SequenceAligner.GlobalAlignAffine(kept, other, SequenceAligner.BlastDna);
+        string a = aln.AlignedSequence1, b = aln.AlignedSequence2;
+        int columns = a.Length, diff = 0, gapColumns = 0, maxGapRun = 0, runA = 0, runB = 0;
+        for (int i = 0; i < columns; i++)
+        {
+            bool gapA = a[i] == '-', gapB = b[i] == '-';
+            if (gapA || gapB) gapColumns++;
+            if (gapA || gapB || a[i] != b[i]) diff++;
+            runA = gapA ? runA + 1 : 0;
+            runB = gapB ? runB + 1 : 0;
+            maxGapRun = Math.Max(maxGapRun, Math.Max(runA, runB));
+        }
+
         return (double)diff / columns <= opt.MaxBubbleDivergence
             && (double)gapColumns / columns <= opt.MaxBubbleGapDivergence
-            && maxGapRun <= opt.MaxBubbleIndelLength;
+            && (opt.CumulativeIndelLength ? gapColumns : maxGapRun) <= opt.MaxBubbleIndelLength;
     }
 
     #endregion

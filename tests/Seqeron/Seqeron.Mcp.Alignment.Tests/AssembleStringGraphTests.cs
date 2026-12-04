@@ -50,4 +50,37 @@ public class AssembleStringGraphTests
         var r = AlignmentTools.AssembleStringGraph(null!);
         Assert.That(r.Contigs, Is.Empty);
     }
+
+    [Test]
+    public void AssembleStringGraph_NewSgaOptions_AreValidated_AndDefaultsKeepTheOutput()
+    {
+        string g = "ACGTTGCAAGGCTCAGTACC";
+        var reads = Enumerable.Range(0, 6).Select(i => g.Substring(i * 2, 10)).ToArray();
+        var plain = AlignmentTools.AssembleStringGraph(reads, 4, 1.0, 1, includeReverseComplement: false);
+        var explicitDefaults = AlignmentTools.AssembleStringGraph(reads, 4, 1.0, 1, includeReverseComplement: false,
+            cumulativeIndelLength: true, maxBubbleWalks: 10, maxBubbleDistance: 5000, smallRepeatResolveLength: 0, maxEdges: 128);
+        Assert.Multiple(() =>
+        {
+            Assert.That(explicitDefaults with { Contigs = plain.Contigs }, Is.EqualTo(plain));
+            Assert.That(explicitDefaults.Contigs, Is.EqualTo(plain.Contigs));
+            Assert.That(plain.ComplexBubbles, Is.EqualTo(0));
+            Assert.That(plain.SmallRepeatEdges, Is.EqualTo(0));
+            Assert.That(plain.SuperRepeatReads, Is.EqualTo(0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleStringGraph(reads, maxEdges: -1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleStringGraph(reads, maxBubbleWalks: -1));
+        });
+    }
+
+    [Test]
+    public void AssembleStringGraph_EdgeCapOne_MarksSuperRepeatsAndSplitsTheAssembly()
+    {
+        string g = "ACGTTGCAAGGCTCAGTACC";
+        var reads = Enumerable.Range(0, 6).Select(i => g.Substring(i * 2, 10)).ToArray();
+        var capped = AlignmentTools.AssembleStringGraph(reads, 4, 1.0, 1, includeReverseComplement: false, maxEdges: 0);
+        Assert.Multiple(() =>
+        {
+            Assert.That(capped.SuperRepeatReads, Is.GreaterThan(0), "SGA --max-edges: reads above the cap become super repeats");
+            Assert.That(capped.Contigs, Is.Not.EqualTo(new[] { g }));
+        });
+    }
 }

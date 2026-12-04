@@ -167,3 +167,8 @@ Current `[Test]`/`[TestCase]`/`[Property]` methods of the test classes that exer
 ## R1-WP22b addendum (2026-12-04): profile-HMM (BUSCO-style) completeness (A11-1)
 
 `GenomeAssemblyAnalyzer_ProfileCompleteness_Tests` (Unit/Chromosome): `FindDomainHits_OaOracle_HmmAliCoordinatesAndStatePathMatch` (16 planted SH3 domains vs the independent OA oracle: hmm from/to, ali from/to, M/I/D path), `FindDomainHits_Invariants_AlignmentInsideEnvelopeAndProfile`, `SearchSequence_PlantedDomain_ScoreAtLeastDomainScoreAndEmptyForNoDomain`, `FindOrfSegments_SplitsAtStops_CoordinatesTranslateToSegment`, `SumHmmLen_BuscoExamples`, `ParseCutoffs_Odb10Columns_SigmaZeroBecomesOne`, `ClassifyProfileDomainRows_BuscoOracleScenarios_MatchTranscription` (60 random scenarios vs the hmmer.py transcription), `ClassifyProfileDomainRows_ScoreBelowCutoff_IsMissing_AndZetaBoundaries`, `AssessProfileCompleteness_PlantedGenomes_ClassifyAsPlanted` (12 genomes, both strands: Single / Duplicated / Fragmented / Missing), `_TextOverload_MatchesParsedOverload`, `_Validation`. Fuzz `ProfileCompletenessFuzzTests`: `FindOrfSegments_RandomDna_CoordinatesAlwaysTranslateToSegment`, `AssessProfileCompleteness_RandomAssemblies_CountsConsistent`. MCP: registration list gained `assess_profile_completeness`. Data: `TestData/Profile/*.jsonl`.
+
+
+## R2-WP2 addendum (2026-12-04)
+
+Duplication sweep F270-F274: new tests are listed in the R2-WP2 addendum of `ASSEMBLY-DBG-001.md`; existing expectations unchanged.

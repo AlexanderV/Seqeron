@@ -111,7 +111,10 @@ public record StringGraphResultDto(
     int TipReads,
     int Bubbles,
     int BubbleReads,
-    int Unitigs);
+    int Unitigs,
+    int ComplexBubbles = 0,
+    int SmallRepeatEdges = 0,
+    int SuperRepeatReads = 0);
 
 /// <summary>Pairwise read overlap.</summary>
 public record OverlapDto(

@@ -1,6 +1,6 @@
 # assemble_string_graph
 
-Assemble reads with a string graph (Myers 2005; SGA): containment removal, dovetail overlap graph, Myers transitive edge reduction (fuzz), optional tip and simple-bubble removal, unitig layout with majority-vote consensus; double-stranded by default.
+Assemble reads with a string graph (Myers 2005; SGA): containment removal, dovetail overlap graph, Myers transitive edge reduction (fuzz), SGA assemble clean-up (edge cap / super repeats, optional tip removal, optional small-repeat resolution, breadth-first simple and complex bubble smoothing), unitig layout with majority-vote consensus; double-stranded by default.
 
 ## Overview
 
@@ -14,11 +14,11 @@ Assemble reads with a string graph (Myers 2005; SGA): containment removal, dovet
 
 ## Description
 
-Assemble reads with a string graph (Myers 2005; SGA): containment removal, dovetail overlap graph, Myers transitive edge reduction (fuzz), optional tip and simple-bubble removal, unitig layout with majority-vote consensus; double-stranded by default. Contained reads are removed first; the overlap graph comes from the same detection as `assemble_olc` (so `minOverlap` / `minIdentity` have the same meaning); transitive edges are removed with Myers' Algorithm 1 as implemented in SGA (`SGTransitiveReductionVisitor`); simple bubbles follow SGA `SGSmoothingVisitor`; unbranched paths are spelled with the majority-vote consensus. A repeat longer than the reads branches the graph and ends unitigs instead of being resolved greedily. See [String_Graph_Assembly](../../../algorithms/Assembly/String_Graph_Assembly.md).
+Assemble reads with a string graph (Myers 2005; SGA): containment removal, dovetail overlap graph, Myers transitive edge reduction (fuzz), SGA assemble clean-up (edge cap / super repeats, optional tip removal, optional small-repeat resolution, breadth-first simple and complex bubble smoothing), unitig layout with majority-vote consensus; double-stranded by default. Contained reads are removed first; the overlap graph comes from the same detection as `assemble_olc` (so `minOverlap` / `minIdentity` have the same meaning); transitive edges are removed with Myers' Algorithm 1 as implemented in SGA (`SGTransitiveReductionVisitor`); bubbles follow SGA `SGSmoothingVisitor` with the `SGSearch` breadth-first walk search (simple and complex bubbles; the indel limit is SGA's cumulative gap length), small repeats `SGSmallRepeatResolveVisitor` (`smallRepeatResolveLength`, SGA `--resolve-small`), and `maxEdges` is SGA `--max-edges`; unbranched paths are spelled with the majority-vote consensus. A repeat longer than the reads branches the graph and ends unitigs instead of being resolved greedily. See [String_Graph_Assembly](../../../algorithms/Assembly/String_Graph_Assembly.md).
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L294](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L294)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L295](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L295)
 
 ## Input Schema
 
@@ -40,7 +40,12 @@ Assemble reads with a string graph (Myers 2005; SGA): containment removal, dovet
 | `bubbleRounds` | integer | No | Bubble-removal rounds (SGA -b); 0 = keep every bubble. (default: 3) |
 | `maxBubbleDivergence` | number | No | Maximum fraction of differing alignment columns between a removed bubble branch and the kept one (SGA -d). (default: 0.05) |
 | `maxBubbleGapDivergence` | number | No | Maximum fraction of gap columns (SGA -g). (default: 0.01) |
-| `maxBubbleIndelLength` | integer | No | Longest indel run of a removable bubble (SGA --max-indel). (default: 20) |
+| `maxBubbleIndelLength` | integer | No | Longest indel of a removable bubble branch (SGA --max-indel); cumulative gap length unless `cumulativeIndelLength` = false. (default: 20) |
+| `cumulativeIndelLength` | boolean | No | true (SGA): the compared indel length is the total number of gap columns of the alignment; false = longest single indel run. (default: true) |
+| `maxBubbleWalks` | integer | No | Most branches of a bubble (SGA MAX_WALKS). (default: 10) |
+| `maxBubbleDistance` | integer | No | Longest bubble walk in bases (SGA MAX_DISTANCE). (default: 5000) |
+| `smallRepeatResolveLength` | integer | No | Small-repeat resolution (SGA -r/--resolve-small=LEN); 0 = off. (default: 0) |
+| `maxEdges` | integer | No | Edge cap per read (SGA --max-edges): reads above the cap become super repeats and lose all edges. (default: 128) |
 
 ## Output Schema
 
@@ -59,6 +64,9 @@ Assemble reads with a string graph (Myers 2005; SGA): containment removal, dovet
 | `bubbles` | integer | Bubbles collapsed. |
 | `bubbleReads` | integer | Reads removed with collapsed bubble branches. |
 | `unitigs` | integer | Unbranched paths laid out. |
+| `complexBubbles` | integer | Of `bubbles`, those with more than two branches. |
+| `smallRepeatEdges` | integer | Edges removed by small-repeat resolution. |
+| `superRepeatReads` | integer | Reads whose edges were deleted by the edge cap (super repeats). |
 
 ## Errors
 
@@ -104,7 +112,10 @@ Assemble reads with a string graph (Myers 2005; SGA): containment removal, dovet
   "tipReads": 0,
   "bubbles": 0,
   "bubbleReads": 0,
-  "unitigs": 1
+  "unitigs": 1,
+  "complexBubbles": 0,
+  "smallRepeatEdges": 0,
+  "superRepeatReads": 0
 }
 ```
 
@@ -114,5 +125,5 @@ Assemble reads with a string graph (Myers 2005; SGA): containment removal, dovet
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L294](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L294)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L295](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L295)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

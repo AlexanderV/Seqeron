@@ -325,42 +325,23 @@ public static partial class GenomeAssemblyAnalyzer
         }
         double lb = Math.Log(bias), l1p = Math.Log(1 + bias);
         var lgX1 = new double[x.Length];
-        for (int i = 0; i < x.Length; i++) lgX1[i] = LogGammaLanczos(x[i] + 1);
+        for (int i = 0; i < x.Length; i++) lgX1[i] = StatisticsHelper.LogGamma(x[i] + 1);
         for (int j = 1; j <= alphas.Length; j++)
         {
             double size = kc * j / bias;
-            double lgSize = LogGammaLanczos(size);
+            double lgSize = StatisticsHelper.LogGamma(size);
             double c = -lgSize - size * l1p;
             double a = alphas[j - 1];
             if (a == 0) continue;
             for (int i = 0; i < x.Length; i++)
             {
-                double logPmf = LogGammaLanczos(x[i] + size) - lgX1[i] + c + x[i] * (lb - l1p);
+                double logPmf = StatisticsHelper.LogGamma(x[i] + size) - lgX1[i] + c + x[i] * (lb - l1p);
                 result[i] += a * Math.Exp(logPmf);
             }
         }
         for (int i = 0; i < x.Length; i++)
             result[i] *= x[i] * length;
         return result;
-    }
-
-    private static readonly double[] LanczosCoefficients =
-    {
-        0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059,
-        12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7,
-    };
-
-    /// <summary>ln Γ(x), x &gt; 0 (Lanczos g = 7, n = 9; relative error below 1e-14).</summary>
-    private static double LogGammaLanczos(double x)
-    {
-        if (x < 0.5)
-            return Math.Log(Math.PI / Math.Abs(Math.Sin(Math.PI * x))) - LogGammaLanczos(1 - x);
-        x -= 1;
-        double a = LanczosCoefficients[0];
-        double t = x + 7.5;
-        for (int i = 1; i < 9; i++)
-            a += LanczosCoefficients[i] / (x + i);
-        return 0.5 * Math.Log(2 * Math.PI) + (x + 0.5) * Math.Log(t) - t + Math.Log(a);
     }
 
     /// <summary>R/nls_peak.R: six start vectors, bounded least squares of x·y ~ x·length·mixture.</summary>

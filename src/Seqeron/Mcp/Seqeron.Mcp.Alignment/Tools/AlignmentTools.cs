@@ -445,7 +445,7 @@ public class AlignmentTools
     }
 
     [McpServerTool(Name = "assemble_string_graph", Title = "Assembly — String Graph (Myers)", ReadOnly = true)]
-    [Description("Assembles reads with a string graph (Myers 2005; SGA, Simpson & Durbin 2012): removes contained reads, builds the overlap graph of dovetail edges with overhang lengths from the same overlap detection as assemble_olc (ungapped, or affine-gap with allowIndels), removes transitive edges with Myers' Algorithm 1 (fuzz, SGA default 10), optionally removes short dead-end unitigs (tips, minTipLength > 0) and simple bubbles (SGA smoothing: converging unbranched branches, the better-covered branch kept when the others are within the divergence / gap-divergence / indel limits), and lays out the unbranched paths (unitigs) with the majority-vote consensus. Double-stranded by default (both orientations of every read are nodes; an edge and its twin are removed together; each contig/reverse-complement pair is reported once). Branch nodes (repeats longer than the reads) end unitigs, so no read is placed by guessing. Reports the contigs, N50 / longest / total length and the sizes of the stages.")]
+    [Description("Assembles reads with a string graph (Myers 2005; SGA, Simpson & Durbin 2012): removes contained reads, builds the overlap graph of dovetail edges with overhang lengths from the same overlap detection as assemble_olc (ungapped, or affine-gap with allowIndels), removes transitive edges with Myers' Algorithm 1 (fuzz, SGA default 10), optionally removes short dead-end unitigs (tips, minTipLength > 0) and bubbles (SGA SGSmoothingVisitor with the SGSearch breadth-first walk search: any set of walks from a node that converge on one node, at most maxBubbleWalks of them, each within maxBubbleDistance bases; the best-covered branch is kept when the others are within the divergence / gap-divergence / indel limits; the indel limit is SGA's cumulative gap length unless cumulativeIndelLength = false), optionally resolves small repeats (SGSmallRepeatResolveVisitor, smallRepeatResolveLength > 0, SGA --resolve-small), caps the edges per read (SGA --max-edges 128: reads above the cap become super repeats and lose all edges), and lays out the unbranched paths (unitigs) with the majority-vote consensus. Double-stranded by default (both orientations of every read are nodes; an edge and its twin are removed together; each contig/reverse-complement pair is reported once). Branch nodes (repeats longer than the reads) end unitigs, so no read is placed by guessing. Reports the contigs, N50 / longest / total length and the sizes of the stages.")]
     public static StringGraphResultDto AssembleStringGraph(
         [Description("Input sequence reads.")] string[] reads,
         [Description("Minimum overlap length to accept (bp).")] int minOverlap = 20,
@@ -463,7 +463,12 @@ public class AlignmentTools
         [Description("Bubble-removal rounds (SGA -b, default 3); 0 = keep every bubble.")] int bubbleRounds = 3,
         [Description("Remove a bubble only if every other branch differs from the kept one by at most this fraction of alignment columns (SGA -d, default 0.05).")] double maxBubbleDivergence = 0.05,
         [Description("... and by at most this fraction of gap columns (SGA -g, default 0.01).")] double maxBubbleGapDivergence = 0.01,
-        [Description("... and with no indel run longer than this (SGA --max-indel, default 20).")] int maxBubbleIndelLength = 20)
+        [Description("... and with no indel longer than this (SGA --max-indel, default 20); see cumulativeIndelLength.")] int maxBubbleIndelLength = 20,
+        [Description("true (default, SGA behaviour): the compared indel length is the total number of gap columns of the alignment (SGSmoothingVisitor accumulates gapLength over the CIGAR operations); false = longest single indel run.")] bool cumulativeIndelLength = true,
+        [Description("Most branches of a bubble (SGA MAX_WALKS, default 10).")] int maxBubbleWalks = 10,
+        [Description("Longest bubble walk in bases (SGA MAX_DISTANCE, default 5000).")] int maxBubbleDistance = 5000,
+        [Description("Small-repeat resolution (SGA assemble -r/--resolve-small=LEN): remove the shortest edge of a vertex when both ends differ from their longest overlap by more than LEN. 0 (default) = off, as SGA.")] int smallRepeatResolveLength = 0,
+        [Description("Edge cap per read (SGA assemble --max-edges, default 128): a read with more edges than this and the reads it overlaps become super repeats and lose all edges.")] int maxEdges = 128)
     {
         var scoring = BuildOverlapScoring(matchScore, mismatchScore, gapOpen, gapExtend);
         if (scoring is not null && !allowIndels)
@@ -479,12 +484,18 @@ public class AlignmentTools
             MaxBubbleDivergence = maxBubbleDivergence,
             MaxBubbleGapDivergence = maxBubbleGapDivergence,
             MaxBubbleIndelLength = maxBubbleIndelLength,
+            CumulativeIndelLength = cumulativeIndelLength,
+            MaxBubbleWalks = maxBubbleWalks,
+            MaxBubbleDistance = maxBubbleDistance,
+            SmallRepeatResolveLength = smallRepeatResolveLength,
+            MaxEdges = maxEdges,
         };
         var (r, s) = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleStringGraphWithSummary(
             reads ?? Array.Empty<string>(), p, includeReverseComplement, allowIndels, scoring, options);
         var dto = ToAssemblyDto(r);
         return new StringGraphResultDto(dto.Contigs, dto.TotalReads, dto.AssembledReads, dto.N50, dto.LongestContig, dto.TotalLength,
-            s.ContainedReads, s.OverlapEdges, s.EdgesAfterReduction, s.TipReads, s.Bubbles, s.BubbleReads, s.Unitigs);
+            s.ContainedReads, s.OverlapEdges, s.EdgesAfterReduction, s.TipReads, s.Bubbles, s.BubbleReads, s.Unitigs,
+            s.ComplexBubbles, s.SmallRepeatEdges, s.SuperRepeatReads);
     }
 
     [McpServerTool(Name = "assemble_de_bruijn", Title = "Assembly — de Bruijn Graph", ReadOnly = true)]

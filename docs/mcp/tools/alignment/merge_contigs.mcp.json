@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.MergeContigs",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1348",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1371",
   "description": "Merge two contigs over a known suffix(contig1)/prefix(contig2) overlap: contig1 + contig2 without its first overlapLength bases (overlapLength 0 = concatenation; must be in [0, shorter contig length], else an error). By default contig1's bases are kept in the overlap; resolveOverlapConflicts = true resolves overlap mismatches/Ns with the EMBOSS merger rule (N yields to the other base, otherwise the base from the contig with the higher local base-quality window wins; ties keep contig1).",
   "inputSchema": {
     "type": "object",

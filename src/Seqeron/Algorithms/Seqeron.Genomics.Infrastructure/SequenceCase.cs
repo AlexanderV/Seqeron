@@ -18,6 +18,10 @@ public static class SequenceCase
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static char ToUpperAscii(char c) => char.IsAsciiLetterLower(c) ? (char)(c - 32) : c;
 
+    /// <summary>Lower-cases an ASCII letter; every other character (U+212A Kelvin sign included) is returned unchanged.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static char ToLowerAscii(char c) => char.IsAsciiLetterUpper(c) ? (char)(c + 32) : c;
+
     /// <summary>
     /// String form of <see cref="ToUpperAscii(char)"/>: upper-cases ASCII letters only and returns
     /// <paramref name="s"/> itself when it has no ASCII lower-case letter. Length-preserving.

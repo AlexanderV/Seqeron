@@ -112,3 +112,8 @@ Oracle numbers: `dnadiff_oracle.py` = independent Python transcription of the fi
 
 Not ported / differences: `std::sort` instability of show-diff ties (input order); SEQ partner order across records (ordinal ids; C++ uses node addresses); the `dnadiff` binary was not built (policy), so the oracle is a transcription, not the binary; `promer`/`-p` prefix files and the `.report` text layout are not produced (typed report instead; `FormatDelta` provides the delta text).
 
+
+
+## R2-WP2 addendum (2026-12-04)
+
+Duplication sweep F270-F274: see the R2-WP2 addendum in `ASSEMBLY-DBG-001-Evidence.md` (scipy reference numbers for `StatisticsHelper.LogGamma/Erfc/RegularizedGammaP/Q/GammaDensity`, canonical k-mer / span k-mer helpers, ASCII folds, shared IUPAC helpers). Touches this unit: AnchorExtension `Complement`, Dnadiff complement/IUPAC mask/ASCII folds, `BlastStatistics.ErfC`.

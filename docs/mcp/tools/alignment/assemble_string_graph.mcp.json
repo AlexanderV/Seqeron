@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AssembleStringGraph",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L294",
-  "description": "Assemble reads with a string graph (Myers 2005; SGA): containment removal, dovetail overlap graph, Myers transitive edge reduction (fuzz), optional tip and simple-bubble removal, unitig layout with majority-vote consensus; double-stranded by default.",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L295",
+  "description": "Assemble reads with a string graph (Myers 2005; SGA): containment removal, dovetail overlap graph, Myers transitive edge reduction (fuzz), SGA assemble clean-up (edge cap / super repeats, optional tip removal, optional small-repeat resolution, breadth-first simple and complex bubble smoothing), unitig layout with majority-vote consensus; double-stranded by default.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -87,8 +87,33 @@
       },
       "maxBubbleIndelLength": {
         "type": "integer",
-        "description": "Longest indel run of a removable bubble (SGA --max-indel).",
+        "description": "Longest indel of a removable bubble branch (SGA --max-indel); cumulative gap length unless cumulativeIndelLength = false.",
         "default": 20
+      },
+      "cumulativeIndelLength": {
+        "type": "boolean",
+        "description": "true (default, SGA): the compared indel length is the total number of gap columns of the alignment (SGSmoothingVisitor accumulates gapLength); false = longest single indel run.",
+        "default": true
+      },
+      "maxBubbleWalks": {
+        "type": "integer",
+        "description": "Most branches of a bubble (SGA MAX_WALKS).",
+        "default": 10
+      },
+      "maxBubbleDistance": {
+        "type": "integer",
+        "description": "Longest bubble walk in bases (SGA MAX_DISTANCE).",
+        "default": 5000
+      },
+      "smallRepeatResolveLength": {
+        "type": "integer",
+        "description": "Small-repeat resolution (SGA assemble -r/--resolve-small=LEN): remove the shortest edge of a vertex when both ends differ from their longest overlap by more than LEN; 0 = off (SGA default).",
+        "default": 0
+      },
+      "maxEdges": {
+        "type": "integer",
+        "description": "Edge cap per read (SGA assemble --max-edges): a read with more edges than this and the reads it overlaps become super repeats and lose all edges.",
+        "default": 128
       }
     },
     "required": [
@@ -149,6 +174,18 @@
       "unitigs": {
         "type": "integer",
         "description": "Unbranched paths laid out."
+      },
+      "complexBubbles": {
+        "type": "integer",
+        "description": "Of bubbles, those with more than two branches (SGA complex bubbles)."
+      },
+      "smallRepeatEdges": {
+        "type": "integer",
+        "description": "Edges removed by small-repeat resolution."
+      },
+      "superRepeatReads": {
+        "type": "integer",
+        "description": "Reads whose edges were deleted by the edge cap (super repeats)."
       }
     },
     "required": [
@@ -204,7 +241,10 @@
         "tipReads": 0,
         "bubbles": 0,
         "bubbleReads": 0,
-        "unitigs": 1
+        "unitigs": 1,
+        "complexBubbles": 0,
+        "smallRepeatEdges": 0,
+        "superRepeatReads": 0
       }
     }
   ]

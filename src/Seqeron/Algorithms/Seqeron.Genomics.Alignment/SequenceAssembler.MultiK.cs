@@ -103,13 +103,16 @@ public static partial class SequenceAssembler
             if (read.Length < newK)
                 continue;
             int run = 0;
-            for (int j = oldK - 1; j < read.Length; j++)
+            var endLookup = endKmers.GetAlternateLookup<ReadOnlySpan<char>>();
+            var windows = read.AsSpan().EnumerateKmers(oldK);
+            while (windows.MoveNext())
             {
-                run = endKmers.Contains(read.Substring(j - oldK + 1, oldK)) ? run + 1 : 0;
+                int j = windows.Position + oldK - 1;
+                run = endLookup.Contains(windows.Current) ? run + 1 : 0;
                 if (run < span)
                     continue;
-                string kmer = read.Substring(j - newK + 1, newK);
-                string key = bothStrands ? CanonicalKmer(kmer) : kmer;
+                var kmer = read.AsSpan(j - newK + 1, newK);
+                string key = bothStrands ? CanonicalKmer(kmer) : new string(kmer);
                 counts[key] = counts.GetValueOrDefault(key) + 1;
             }
         }
@@ -131,12 +134,6 @@ public static partial class SequenceAssembler
 
         var paths = FindMaximalNonBranchingPaths(BuildKmerGraph(kmers));
         return bothStrands ? SpellStrandPairsOnce(paths) : paths.Select(SpellPath).ToList();
-    }
-
-    private static string CanonicalKmer(string kmer)
-    {
-        string rc = ReverseComplement(kmer);
-        return string.CompareOrdinal(kmer, rc) <= 0 ? kmer : rc;
     }
 
     #endregion

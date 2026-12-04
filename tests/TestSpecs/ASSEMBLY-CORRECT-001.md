@@ -261,3 +261,8 @@ New opt-in API `SequenceAssembler.ErrorCorrectReadsQuake(reads, qualities, k, Qu
 | C4 | `ErrorCorrectReadsQuake_FixesLowQualitySubstitution_AndMarksQuality`, `_ShortReadIsRemoved_UnlessKeepUncorrected`, `_UncorrectableTail_IsTrimmedToTheUntrustedKmer`, `_BwaTrimOfLowQualityTail`, `_ModelCutoff_IsUsedWhenNoExplicitCutoff`, `_Validation` | worked behaviours, `-u`, `-t`, `-l`, validation |
 | C5 | Fuzz `AssemblyErrorCorrectionQuakeFuzzTests.Quake_RandomInputs_HoldInvariants` | no throw, deterministic, slices/substitutions only, Phred-2 marking, status tags, count bounds |
 | C6 | MCP `ErrorCorrectReadsQuake_DelegatesToCore` | wrapper delegation |
+
+
+## R2-WP2 addendum (2026-12-04)
+
+Duplication sweep F270-F274: new tests are listed in the R2-WP2 addendum of `ASSEMBLY-DBG-001.md`; existing expectations unchanged.

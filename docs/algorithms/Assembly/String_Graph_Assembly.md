@@ -5,8 +5,8 @@
 | Algorithm Group | Assembly |
 | Test Unit ID | ASSEMBLY-STRINGGRAPH-001 |
 | Related Projects | Seqeron.Genomics.Alignment, Seqeron.Mcp.Alignment (`assemble_string_graph`) |
-| Implementation Status | Implemented (transitive reduction exact port of SGA; tip/bubble removal follow SGA with the deviations in §6.2) |
-| Last Reviewed | 2026-12-03 |
+| Implementation Status | Implemented (SGA `assemble` clean-up: edge cap / super repeats, trim, small-repeat resolution, BFS variation smoothing; deviations in §6.2) |
+| Last Reviewed | 2026-12-04 |
 
 ## 1. Overview
 
@@ -14,7 +14,7 @@ A **string graph** is the overlap graph of the non-contained reads from which ev
 (Myers 2005 [1]). A walk in it spells a path of the genome; branch vertices mark repeats longer than the reads and end the
 unbranched paths (**unitigs**), so, unlike the GREEDY layout of [OLC](Overlap_Layout_Consensus.md), no read is placed by
 guessing. `SequenceAssembler.AssembleStringGraph` runs: (1) containment removal, (2) overlap graph with edge overhang lengths,
-(3) Myers transitive edge reduction, (4) tip and simple-bubble removal (SGA, Simpson & Durbin 2012 [2]), (5) unitig layout and
+(3) Myers transitive edge reduction, (4) the SGA `assemble` graph clean-up (edge cap, tip trimming, small-repeat resolution, bubble smoothing; Simpson & Durbin 2012 [2]), (5) unitig layout and
 majority-vote consensus. It returns the same `AssemblyResult` as `AssembleOLC`.
 
 ## 2. Method
@@ -31,14 +31,19 @@ majority-vote consensus. It returns the same `AssemblyResult` as `AssembleOLC`.
    `len(v,w) + len(w,x) ≤ longest` for an in-play neighbour w; stage 2 marks x eliminated if `w → x` is the shortest edge of w or
    `len(w,x) < fuzz`. Decisions use the original graph; an eliminated edge is removed together with its twin. `TransitiveReduceStringGraph`
    exposes this on explicit edge lists. Default fuzz 10 = SGA `FUZZ`.
-4. **Tips** (opt-in, `MinTipLength`): a unitig with no edge at one end and shorter than `MinTipLength` bases is removed (SGA
-   `SGTrimVisitor` on compacted unitigs), up to `TipRounds` rounds.
-5. **Simple bubbles** (`BubbleRounds`, default 3; SGA `SGSmoothingVisitor`): node X with ≥ 2 out-edges whose branches are
-   unbranched chains converging on one node Y (in(Y) = branch count, ≤ 10 branches, each ≤ 5000 bases, none a direct X → Y edge).
-   The branch with the highest summed read coverage of its inner nodes (first on ties) is kept; the others are removed when each
-   spelled interior (from the minimum overlap on X to the minimum overlap on Y) aligns to the kept one (global affine alignment, BLAST
-   scoring, as SGA `aln_param_blast`) with divergence ≤ `MaxBubbleDivergence` (0.05), gap-column fraction ≤ `MaxBubbleGapDivergence`
-   (0.01) and longest indel run ≤ `MaxBubbleIndelLength` (20).
+4. **Clean-up (`CleanStringGraph`, SGA `assemble.cpp` order)**, on the transitively reduced graph:
+   - **Edge cap** (`MaxEdges`, SGA `--max-edges` 128): edges are admitted in overlap order unless an endpoint read already has more than the cap; both reads then become *super repeats* and, at the end, lose
+     all their edges (`createEdgesFromOverlap`, `SGSuperRepeatVisitor`).
+   - **Compaction** (`Bigraph::simplify`): every unbranched chain becomes one vertex (coverage = sum of the reads' coverage; edge length = |target unitig| − overlap on the target).
+   - **Tips** (opt-in, `MinTipLength`, `TipRounds`): a vertex with no edge on one side (or isolated) shorter than `MinTipLength` is removed (`SGTrimVisitor`); rounds do not re-compact, as in SGA.
+   - **Small repeats** (`SmallRepeatResolveLength` = SGA `-r LEN`, off by default): for a vertex with 2–10 edges in a direction the edge X→Y with the largest label (shortest overlap) is removed with its twin when Y
+     has a longer other edge on that side and both overlap differences (X side, Y side) exceed LEN (`SGSmallRepeatResolveVisitor`); repeated until no change.
+   - **Bubbles** (`BubbleRounds`, default 3; `SGSmoothingVisitor` + `SGSearch::findVariantWalks`): from every vertex with ≥ 2 edges in a direction a breadth-first walk tree is grown (≤ 500 tree nodes, no
+     expansion beyond `MaxBubbleDistance` 5000 bases) until all branches share one vertex; the walks to that vertex (2 … `MaxBubbleWalks` 10, same end orientation, every edge of X, of the end vertex and of the
+     inner vertices staying inside the walk set) are a bubble, simple (2 walks) or complex. The walk with the highest summed coverage of its inner vertices (first on ties) is kept; the others are removed when
+     each interior (from the minimum overlap on X to the minimum overlap on Y) aligns to the kept one (global affine alignment, BLAST scoring, SGA `aln_param_blast`) with divergence ≤ `MaxBubbleDivergence` (0.05),
+     gap-column fraction ≤ `MaxBubbleGapDivergence` (0.01) and indel length ≤ `MaxBubbleIndelLength` (20). As in SGA the indel length is the **cumulative** gap length of the alignment
+     (`CumulativeIndelLength`, default true; false = longest single run). Walks with a single edge (an edge parallel to a path) are degenerate and never collapsed.
 6. **Unitigs and consensus** — u → v is merged iff out(u) = 1 and in(v) = 1; each path is spelled by the shared
    `ComputeConsensus` layout code of `AssembleOLC` (contained reads included); each {contig, reverse complement} pair is reported once,
    as the smaller string. Cycles are reported as one path.
@@ -46,17 +51,18 @@ majority-vote consensus. It returns the same `AssemblyResult` as `AssembleOLC`.
 ## 3. API
 
 `SequenceAssembler.AssembleStringGraph(reads, parameters, includeReverseComplement = true, allowIndels = false, scoring = null, options = null)`,
-`AssembleStringGraphWithSummary` (adds `StringGraphSummary`: contained reads, edges before/after reduction, tip / bubble reads, unitigs),
+`AssembleStringGraphWithSummary` (adds `StringGraphSummary`: contained reads, edges before/after reduction, tip / bubble reads, unitigs, complex bubbles, small-repeat edges, super-repeat reads),
+`CleanStringGraph(nodeSequences, edges, coverage, doubleStranded, options)` (the clean-up on an explicit reduced graph),
 `TransitiveReduceStringGraph(edges, nodeCount, fuzz = 10, doubleStranded = false)`, `StringGraphEdge`, `StringGraphOptions`.
 MCP: `assemble_string_graph` ([doc](../../mcp/tools/alignment/assemble_string_graph.md)).
 Implementation: [SequenceAssembler.StringGraph.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs).
 
 ## 4. Validation
 
-Independent Python port of the SGA transitive reduction (`tools/review/oracles/B10/string_graph_oracle.py`): 1200 random string graphs
+Independent Python port of the SGA transitive reduction (`tools/review/oracles/B10/string_graph_oracle.py tr`): 1200 random string graphs
 (random bidirected graphs and exact overlap graphs of genome reads on both strands, fuzz 0/3/10; 51 453 edges, 29 353 removed, 834 graphs
 with at least one removal) give the same remaining edge set as C# in every case; 300 error-free read sets of random repeat-free genomes on
-both strands reconstruct the canonical genome as exactly one contig. See [Evidence](../../Evidence/ASSEMBLY-STRINGGRAPH-001-Evidence.md).
+both strands reconstruct the canonical genome as exactly one contig. The clean-up (`cleanup` mode: edge cap, trim, small repeats, BFS smoothing with simple and complex bubbles; 600 graphs, 65 830 edges, 131 graphs with collapsed bubbles of which 26 complex, 93 with small-repeat removals, 23 with super repeats) is identical to C# in 600/600 cases. See [Evidence](../../Evidence/ASSEMBLY-STRINGGRAPH-001-Evidence.md).
 
 ## 5. Parameters
 
@@ -70,20 +76,22 @@ both strands reconstruct the canonical genome as exactly one contig. See [Eviden
 | `MinTipLength` / `TipRounds` | 0 (off) / 10 | tip removal (SGA `-l` default 300, `-x` 10) |
 | `BubbleRounds` | 3 | SGA `-b` |
 | `MaxBubbleDivergence` / `MaxBubbleGapDivergence` / `MaxBubbleIndelLength` | 0.05 / 0.01 / 20 | SGA `-d` / `-g` / `--max-indel` |
+| `CumulativeIndelLength` | true | SGA's cumulative `gapLength` (false: longest single indel) |
+| `MaxBubbleWalks` / `MaxBubbleDistance` | 10 / 5000 | SGA `MAX_WALKS` / `MAX_DISTANCE` |
+| `SmallRepeatResolveLength` | 0 (off) | SGA `-r/--resolve-small` |
+| `MaxEdges` | 128 | SGA `--max-edges` |
 
 ## 6. Limitations and deviations
 
 ### 6.1 Limitations
-Overlaps come from the existing all-pairs/seed-filtered detection (one longest overlap per ordered pair); there is no FM-index overlap
-step and no SGA `--max-edges` cap. Repeats longer than the reads end unitigs (no read-pair or small-repeat resolution). Complex bubbles
-(non-simple branch structures), SGA's `SGSmallRepeatResolveVisitor`, super-repeat edge deletion and SGA's per-read/FM-index correction are not implemented.
+Overlaps come from the existing all-pairs/seed-filtered detection (one longest overlap per ordered pair); there is no FM-index overlap step and no SGA read correction. Repeats longer than the reads
+end unitigs (no read-pair resolution). The edge cap is applied to the reduced overlap graph in overlap-list order (SGA applies it to the ASQG file of `sga overlap`, which is already irreducible).
 
 ### 6.2 Deviations from SGA
-- Tip removal is opt-in (default 0): SGA's default 300 bases would also delete short genome-end unitigs.
-- SGA's bubble search uses a breadth-first search tree (≤ 500 nodes) that finds any converging walk set; here only branches that are unbranched
-  chains (inner nodes in = out = 1) are recognised, which is the "simple bubble" of the task and the usual case after transitive reduction.
-- SGA accumulates `gapLength` across CIGAR operations when computing the longest indel (`maxGapLength = gapLength`); here the longest single
-  indel run is used (the documented meaning of `--max-indel`).
+- Tip removal is opt-in (default 0): SGA's default 300 bases would also delete short genome-end unitigs. Transitive reduction is on by default (SGA: `--transitive-reduction`, off, because `sga overlap` already writes an irreducible graph).
+- Vertices are visited in read order (SGA: hash-map order, undefined); the branches of a bubble are ordered by creation in the search tree (SGA: by heap address, undefined; only matters for coverage ties).
+- Walk strings are spelled in the oriented frame (SGA reverses the strings of antisense walks); the alignments are the same up to equal-score tie-breaking of the global aligner.
+- `includeReverseComplement = false` is a directed variant of SGA's bigraph.
 - Ties between equal-length edges are broken by target node (SGA's sort leaves them unspecified).
 - Myers 2005 itself was **not opened** (publisher pages blocked); the transitive reduction is taken from SGA's source, which cites it.
 
@@ -91,4 +99,4 @@ step and no SGA `--max-edges` cap. Repeats longer than the reads end unitigs (no
 
 1. Myers EW. 2005. The fragment assembly string graph. *Bioinformatics* 21(Suppl 2):ii79–ii85. https://doi.org/10.1093/bioinformatics/bti1114
 2. Simpson JT, Durbin R. 2012. Efficient de novo assembly of large genomes using compressed data structures. *Genome Res* 22:549–556. https://doi.org/10.1101/gr.126953.111
-3. SGA source, https://github.com/jts/sga: `src/StringGraph/SGVisitors.cpp`, `SGSearch.cpp`, `SGA/assemble.cpp` (read 2026-12-03).
+3. SGA source, https://github.com/jts/sga: `src/StringGraph/SGVisitors.cpp`, `SGSearch.cpp`, `SGA/assemble.cpp` (read 2026-12-03); 2026-12-04 additionally `GraphSearchTree.h`, `SGSearch.h`, `SGAlgorithms.cpp`, `SGUtil.cpp`, `SGWalk.cpp`, `Bigraph/{Bigraph,Vertex,Edge}.cpp`.
