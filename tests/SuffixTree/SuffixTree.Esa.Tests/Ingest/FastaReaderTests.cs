@@ -314,6 +314,20 @@ public sealed class FastaReaderTests
     }
 
     [Test]
+    public void Ruling4_EveryLetterFromAToZ_IsFolded_AndNoOtherByteOfThePrintableRangeIs()
+    {
+        const string lower = "abcdefghijklmnopqrstuvwxyz";
+        Assert.That(TextOf(Run(">a\n" + lower + "\n")), Is.EqualTo(lower.ToUpperInvariant()), "a, m and z included");
+        for (int b = 0x21; b < 0x7F; b++)
+        {
+            string one = ((char)b).ToString();
+            string folded = b is >= 'a' and <= 'z' ? one.ToUpperInvariant() : one;
+            Assert.That(TextOf(Run(">a\nA" + one + "\n")), Is.EqualTo("A" + folded), $"byte {b}"); // after an A: a > or a ; at the start of a line is a header or a comment
+            Assert.That(TextOf(Run(">a\nA" + one + "\n", new FastaOptions { CaseFold = false })), Is.EqualTo("A" + one), $"byte {b} without the fold");
+        }
+    }
+
+    [Test]
     public void Ruling4_ASpace_ATab_AnyControlByte_AndDel_AreRefusedByByteAndLine()
     {
         for (int b = 0; b < 256; b++)

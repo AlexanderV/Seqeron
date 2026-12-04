@@ -234,6 +234,7 @@ public sealed class FastaBuildTests
             };
             InvalidOperationException e = Assert.Throws<InvalidOperationException>(() => SesaBuilder.Build(IIndexInput.FromFasta(input, new FastaOptions()), Path.Combine(outDir, "x.sesa"), o))!;
             Assert.That(e.Message, Does.Contain("changed between the two passes"), change);
+            if (change == "shorter") Assert.That(e.Message, Does.StartWith("the input has 16 letters, 20 were scanned"), "the reader's own count of the letters is compared with the scan's, before the packer sees the difference");
             Assert.That(Directory.GetFileSystemEntries(outDir), Is.Empty, change);
             Assert.That(Directory.GetFileSystemEntries(work), Is.Empty, change);
         }

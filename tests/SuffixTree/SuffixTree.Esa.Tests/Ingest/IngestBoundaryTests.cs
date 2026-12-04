@@ -130,6 +130,20 @@ public sealed class IngestBoundaryTests
     }
 
     [Test]
+    public void AMemorySource_PackedAgainstTheScanOfAnotherLength_NamesTheTwoLengths()
+    {
+        using var dir = new TempDir();
+        var options = new PackedTextWriterOptions { BlockSymbols = 8 };
+        using PackedSource longer = Open(dir, IIndexInput.FromMemory(B("ACGTACGTAC")), name: "a");
+        PackedTextInfo info = longer.Scan(options);
+        using PackedSource shorter = Open(dir, IIndexInput.FromMemory(B("ACGTACGT")), name: "b");
+        using MappedOutputFile file = MappedOutputFile.Create(dir.File("o.bin"), info.TotalBytes);
+        using MappedWindowWriter writer = file.CreateWriter(0, info.TotalBytes, 1 << 10, null);
+        InvalidOperationException e = Assert.Throws<InvalidOperationException>(() => shorter.Pack(info, writer, options))!;
+        Assert.That(e.Message, Does.StartWith("the input has 8 bytes, 10 were scanned").And.Contain("changed between the two passes"));
+    }
+
+    [Test]
     public void TheSources_OfTheSameText_PackTheSameBytes_WhateverTheBlockSize()
     {
         using var dir = new TempDir();

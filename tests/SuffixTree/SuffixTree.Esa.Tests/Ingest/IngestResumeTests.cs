@@ -74,10 +74,11 @@ public sealed class IngestResumeTests
         }
     }
 
-    [Test]
-    public void AKeptTable_IsTheTableOfThisInput_AFastaWhoseNamesChanged_IsNotResumedFromTheOldTable()
+    [TestCase(">trees", TestName = "AKeptTable_IsTheTableOfThisInput__NamesOfTheSameTotalLength_SoThatOnlyTheBytesOfTheTableDiffer")]
+    [TestCase(">tres", TestName = "AKeptTable_IsTheTableOfThisInput__NamesOfAnotherTotalLength_SoThatTheLayoutDiffers")]
+    public void AKeptTable_IsTheTableOfThisInput_AFastaWhoseNamesChanged_IsNotResumedFromTheOldTable(string third)
     {
-        byte[] edited = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(s_fasta).Replace(">one", ">uno", StringComparison.Ordinal).Replace(">three", ">tres", StringComparison.Ordinal));
+        byte[] edited = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(s_fasta).Replace(">one", ">uno", StringComparison.Ordinal).Replace(">three", third, StringComparison.Ordinal));
         Assert.That(IngestBuild.Cleaned(edited, new FastaOptions()), Is.EqualTo(IngestBuild.Cleaned(s_fasta, new FastaOptions())), "the fixture: the same letters, other names");
         byte[] expected = Reference(new FastaOptions(), edited);
         using var c = new Case(s_fasta);

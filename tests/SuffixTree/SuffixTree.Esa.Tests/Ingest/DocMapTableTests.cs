@@ -114,7 +114,7 @@ public sealed class DocMapTableTests
         Assert.Throws<NotSupportedException>(() => table.Add(B("b"), IndexLimits.MaxContainer4 + 1), "the builder writes 4-byte positions");
         Assert.Throws<InvalidOperationException>(() => table.Complete(IndexLimits.MaxContainer4 - 1), "a start past the end of the text");
         table.Complete(IndexLimits.MaxContainer4);
-        Assert.Throws<InvalidOperationException>(() => table.Add(B("c"), 5), "the table is closed");
+        Assert.Throws<InvalidOperationException>(() => table.Add(B("c"), IndexLimits.MaxContainer4), "the table is closed: a record that would be in order is refused too");
         Assert.Throws<InvalidOperationException>(() => table.Complete(IndexLimits.MaxContainer4));
     }
 
