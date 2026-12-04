@@ -99,7 +99,7 @@ def main():
                     failures.append("%s %s no table" % (name, variant))
             c, _ = build("%s %s with the record table" % (name, variant), fa, ["--format", "fasta"])
             if c is not None:
-                tabled = c + ".keep"
+                tabled = os.path.join(work + "_text", "tabled.sesa")  # outside the work directory: every build empties that one
                 shutil.move(c, tabled)
                 p = subprocess.run([sys.executable, os.path.join(HERE, "ruling8_compare.py"), reference, tabled], capture_output=True, text=True)
                 ok = p.returncode == 0 and "RESULT: PASS" in p.stdout
