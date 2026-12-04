@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.FindGaps",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L723",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L726",
   "description": "Find gaps (maximal N/n runs) in assembled sequences; returns 0-based start, inclusive end, length and the AGP v2.1 column-5 component type agpComponentType (U = unknown size, length exactly 100 per column 6b; N = specified size otherwise; AGP 7b/8b not derivable from a FASTA). Default minGapLength 1 reports every N-run; 10 is the NCBI assembly-gap convention.",
   "inputSchema": {
     "type": "object",

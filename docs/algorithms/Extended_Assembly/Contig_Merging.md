@@ -234,7 +234,7 @@ From the Langmead greedy-SCS trace [1], chaining {AAA, AAB, ABB, BBB, BBA} at ov
 
 ### 5.8 `MergeSequences` — overlap found by alignment (R1-WP18, A4-1)
 
-`MergeSequences(seq1, seq2, gapOpen = 50, gapExtend = 5, substitution = EDNAFULL)` is EMBOSS `merger` (`emboss/merger.c` [6]):
+`MergeSequences(seq1, seq2, gapOpen = 50, gapExtend = 5, substitution = EDNAFULL, matrix = null)` is EMBOSS `merger` (`matrix` = the `-datafile` choice: `EDNAFULL` default, `EDNAMAT` +5/-4, `EDNASIMPLE` +1/-1 — `EmbossSubstitutionMatrices`, every cell checked against the EMBOSS data files, scores against `emboss_matrices_oracle.py`; MCP `matrix`) (`emboss/merger.c` [6]):
 
 1. **Alignment.** `embAlignPathCalc` + `embAlignWalkNWMatrix` (`nucleus/embaln.c`, read): Needleman-Wunsch/Gotoh with free end gaps on
    all four sides (first row/column of the path matrix = substitution score only; best cell of the last row/column), EDNAFULL

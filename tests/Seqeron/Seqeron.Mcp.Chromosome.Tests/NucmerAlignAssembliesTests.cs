@@ -33,6 +33,22 @@ public class NucmerAlignAssembliesTests
     }
 
     [Test]
+    public void NucmerAlign_ForwardOnlyReverseOnly_RestrictTheQueryStrand()
+    {
+        // query = forward part of the reference + reverse complement of another part; -f keeps the forward block, -r the reverse one
+        string r = Random(5, 500);
+        string rc = string.Concat(r[300..480].Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' }));
+        string q = r[..200] + rc;
+        var both = ChromosomeTools.NucmerAlignAssemblies([new("r", r)], [new("q", q)], uniqueInBoth: true).Items;
+        var fwd = ChromosomeTools.NucmerAlignAssemblies([new("r", r)], [new("q", q)], uniqueInBoth: true, forwardOnly: true).Items;
+        var rev = ChromosomeTools.NucmerAlignAssemblies([new("r", r)], [new("q", q)], uniqueInBoth: true, reverseOnly: true).Items;
+        Assert.That(both.Any(a => a.IsReverse) && both.Any(a => !a.IsReverse), Is.True);
+        Assert.That(fwd.All(a => !a.IsReverse) && fwd.Count > 0, Is.True);
+        Assert.That(rev.All(a => a.IsReverse) && rev.Count > 0, Is.True);
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.NucmerAlignAssemblies([new("r", r)], [new("q", q)], forwardOnly: true, reverseOnly: true));
+    }
+
+    [Test]
     public void NucmerAlign_InvalidArguments_Throw()
     {
         var s = new List<NamedSequence> { new("a", "ACGT") };

@@ -16,11 +16,15 @@
       },
       "contigLengths": {
         "type": "array",
-        "description": "Lengths of the assembly's contigs (the 1000 longest are used) for the bias weights; omit for constant weights."
+        "description": "Lengths of the assembly's contigs (the maxContigs longest are used) for the bias weights; omit for constant weights."
       },
       "minObservations": {
         "type": "integer",
         "description": "Minimum number of observations (>= 3); BESST requires more than 1000 (default 1000)."
+      },
+      "maxContigs": {
+        "type": "integer",
+        "description": "Number of longest contigs used for the bias weights (>= 1; BESST uses 1000, default 1000)."
       }
     },
     "required": [

@@ -9,12 +9,12 @@ public class AssembleDeBruijnTests
     [Test]
     public void AssembleDeBruijn_Schema_ValidatesCorrectly()
     {
-        Assert.DoesNotThrow(() => AlignmentTools.AssembleDeBruijn(new[] { "AAACCC", "AACCCG" }, 20, 0.9, 3, 3));
+        Assert.DoesNotThrow(() => AlignmentTools.AssembleDeBruijn(new[] { "AAACCC", "AACCCG" }, 3, 3));
         // Empty read set yields an empty assembly (no throw).
-        var empty = AlignmentTools.AssembleDeBruijn(Array.Empty<string>(), 20, 0.9, 3, 3);
+        var empty = AlignmentTools.AssembleDeBruijn(Array.Empty<string>(), 3, 3);
         Assert.That(empty.Contigs, Is.Empty);
         Assert.That(empty.TotalLength, Is.EqualTo(0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleDeBruijn(new[] { "ACGT" }, 20, 0.9, 1, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleDeBruijn(new[] { "ACGT" }, 1, 1));
     }
 
     [Test]
@@ -23,9 +23,9 @@ public class AssembleDeBruijnTests
         // Two k = 4 reads overlapping by k-1: the overlap graph joins them, Velvet's read-consecutive arcs do not (R2-WP4, A19-14).
         var reads = new[] { "ACGT", "CGTT" };
         // R3-WP2 (A20-1): Velvet arcs are the default; arcsFromReadAdjacencyOnly: false is the textbook k-mer-composition mode.
-        var textbook = AlignmentTools.AssembleDeBruijn(reads, 20, 0.9, 4, 1, includeReverseComplement: false, clipTips: false, removeBubbles: false,
+        var textbook = AlignmentTools.AssembleDeBruijn(reads, 4, 1, includeReverseComplement: false, clipTips: false, removeBubbles: false,
             arcsFromReadAdjacencyOnly: false);
-        var velvet = AlignmentTools.AssembleDeBruijn(reads, 20, 0.9, 4, 1, includeReverseComplement: false, clipTips: false, removeBubbles: false);
+        var velvet = AlignmentTools.AssembleDeBruijn(reads, 4, 1, includeReverseComplement: false, clipTips: false, removeBubbles: false);
         Assert.That(textbook.Contigs, Is.EqualTo(new[] { "ACGTT" }));
         Assert.That(velvet.Contigs.OrderBy(c => c, StringComparer.Ordinal), Is.EqualTo(new[] { "ACGT", "CGTT" }));
     }
@@ -34,7 +34,7 @@ public class AssembleDeBruijnTests
     public void AssembleDeBruijn_Binding_InvokesSuccessfully()
     {
         // Overlapping reads share the 4-mers GGCG/GCGT, counted once: one non-branching path (single-strand model).
-        var r = AlignmentTools.AssembleDeBruijn(new[] { "ATGGCGT", "GGCGTGCA" }, 20, 0.9, 4, 4, includeReverseComplement: false, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: false);
+        var r = AlignmentTools.AssembleDeBruijn(new[] { "ATGGCGT", "GGCGTGCA" }, 4, 4, includeReverseComplement: false, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: false);
         Assert.Multiple(() =>
         {
             Assert.That(r.Contigs, Is.EqualTo(new[] { "ATGGCGTGCA" }));
@@ -50,7 +50,7 @@ public class AssembleDeBruijnTests
     {
         // k=3: AA and CC carry self-loops (branch nodes), so the contigs are the maximal
         // non-branching paths AAA, AACC, CCC, CCG (Compeau & Pevzner BA3M; Python oracle, single strand).
-        var r = AlignmentTools.AssembleDeBruijn(new[] { "AAACCC", "AACCCG" }, 20, 0.9, 3, 3, includeReverseComplement: false, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: false);
+        var r = AlignmentTools.AssembleDeBruijn(new[] { "AAACCC", "AACCCG" }, 3, 3, includeReverseComplement: false, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: false);
         Assert.Multiple(() =>
         {
             Assert.That(r.Contigs, Is.EqualTo(new[] { "AAA", "AACC", "CCC", "CCG" }));
@@ -62,7 +62,7 @@ public class AssembleDeBruijnTests
     [Test]
     public void AssembleDeBruijn_ReverseComplement_JoinsStrands()
     {
-        var r = AlignmentTools.AssembleDeBruijn(new[] { "GATTACAGGT", "TAAGGACCTG" }, 20, 0.9, 5, 1, includeReverseComplement: true);
+        var r = AlignmentTools.AssembleDeBruijn(new[] { "GATTACAGGT", "TAAGGACCTG" }, 5, 1, includeReverseComplement: true);
         Assert.That(r.Contigs, Is.EqualTo(new[] { "GATTACAGGTCCTTA" }));
     }
 
@@ -71,8 +71,8 @@ public class AssembleDeBruijnTests
     {
         // A2-4: Velvet records every k-mer with its reverse complement; the default of includeReverseComplement is true.
         var reads = new[] { "GATTACAGGT", "TAAGGACCTG" };
-        var byDefault = AlignmentTools.AssembleDeBruijn(reads, 20, 0.9, 5, 1);
-        var single = AlignmentTools.AssembleDeBruijn(reads, 20, 0.9, 5, 1, includeReverseComplement: false, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: false);
+        var byDefault = AlignmentTools.AssembleDeBruijn(reads, 5, 1);
+        var single = AlignmentTools.AssembleDeBruijn(reads, 5, 1, includeReverseComplement: false, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: false);
         Assert.Multiple(() =>
         {
             Assert.That(byDefault.Contigs, Is.EqualTo(new[] { "GATTACAGGTCCTTA" }));
@@ -85,7 +85,7 @@ public class AssembleDeBruijnTests
     public void AssembleDeBruijn_NonAcgtSymbols_AreReadAsA()
     {
         // A2-5: Velvet velvetifySequence + writeNucleotide (N and every other non-ACGT symbol -> A).
-        var r = AlignmentTools.AssembleDeBruijn(new[] { "ACGTNGGTCA" }, 20, 0.9, 4, 1, includeReverseComplement: false, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: false);
+        var r = AlignmentTools.AssembleDeBruijn(new[] { "ACGTNGGTCA" }, 4, 1, includeReverseComplement: false, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: false);
         Assert.That(r.Contigs, Is.EqualTo(new[] { "ACGTAGGTCA" }));
     }
 
@@ -103,8 +103,8 @@ public class AssembleDeBruijnTests
     [Test]
     public void AssembleDeBruijn_TipClipping_IsOnByDefault_AndFalseKeepsTheTip()
     {
-        var clipped = AlignmentTools.AssembleDeBruijn(TipReads, 20, 0.9, 7, 1);
-        var unclipped = AlignmentTools.AssembleDeBruijn(TipReads, 20, 0.9, 7, 1, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: false);
+        var clipped = AlignmentTools.AssembleDeBruijn(TipReads, 7, 1);
+        var unclipped = AlignmentTools.AssembleDeBruijn(TipReads, 7, 1, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: false);
         Assert.Multiple(() =>
         {
             Assert.That(clipped.Contigs, Is.EqualTo(new[] { TipGenome }));
@@ -119,8 +119,8 @@ public class AssembleDeBruijnTests
     public void AssembleDeBruijn_MinTipLength_IsInKmers_AndZeroMeansTwoK()
     {
         // The erroneous tail is a single k-mer: minTipLength 1 keeps it (1 < 1 is false), 2 clips it (Velvet: length < cutoff).
-        var keep = AlignmentTools.AssembleDeBruijn(TipReads, 20, 0.9, 7, 1, minTipLength: 1);
-        var clip = AlignmentTools.AssembleDeBruijn(TipReads, 20, 0.9, 7, 1, minTipLength: 2);
+        var keep = AlignmentTools.AssembleDeBruijn(TipReads, 7, 1, minTipLength: 1);
+        var clip = AlignmentTools.AssembleDeBruijn(TipReads, 7, 1, minTipLength: 2);
         Assert.Multiple(() =>
         {
             Assert.That(keep.Contigs.Count, Is.EqualTo(3));
@@ -134,8 +134,8 @@ public class AssembleDeBruijnTests
         // Velvet graphStats.c: getTotalCoverage(node) / getNodeLength(node) is an integer division (7 / 2 = 3), so the
         // unitig ACGT (k = 3, coverage 4 + 3, length 2) goes at a cut-off of 3.5 but stays at 3.
         var reads = new[] { "ACGT", "ACGT", "ACGT", "ACG", "GGCATTAGC", "GGCATTAGC", "GGCATTAGC", "GGCATTAGC", "GGCATTAGC" };
-        var removed = AlignmentTools.AssembleDeBruijn(reads, 20, 0.9, 3, 1, includeReverseComplement: false, clipTips: false, removeBubbles: false, coverageCutoff: 3.5, arcsFromReadAdjacencyOnly: false);
-        var kept = AlignmentTools.AssembleDeBruijn(reads, 20, 0.9, 3, 1, includeReverseComplement: false, clipTips: false, removeBubbles: false, coverageCutoff: 3, arcsFromReadAdjacencyOnly: false);
+        var removed = AlignmentTools.AssembleDeBruijn(reads, 3, 1, includeReverseComplement: false, clipTips: false, removeBubbles: false, coverageCutoff: 3.5, arcsFromReadAdjacencyOnly: false);
+        var kept = AlignmentTools.AssembleDeBruijn(reads, 3, 1, includeReverseComplement: false, clipTips: false, removeBubbles: false, coverageCutoff: 3, arcsFromReadAdjacencyOnly: false);
         Assert.Multiple(() =>
         {
             Assert.That(removed.Contigs, Is.EqualTo(new[] { "GCATTAGC", "GGC" }));
@@ -149,8 +149,8 @@ public class AssembleDeBruijnTests
         // Velvet estimated_cov: unitigs A (length 11, coverage 3 per k-mer), B and C (length 2, coverage 1): weighted
         // median 3 -> cut-off 1.5; B and C go. An unweighted median (1 -> cut-off 0.5) would keep them.
         var reads = new[] { "GAATTCAGGTCCAC", "GAATTCAGGTCCAC", "GAATTCAGGTCCAC", "ACATG", "GCTGG" };
-        var auto = AlignmentTools.AssembleDeBruijn(reads, 20, 0.9, 4, 1, includeReverseComplement: false, clipTips: false, removeBubbles: false, autoCoverageCutoff: true, arcsFromReadAdjacencyOnly: false);
-        var off = AlignmentTools.AssembleDeBruijn(reads, 20, 0.9, 4, 1, includeReverseComplement: false, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: false);
+        var auto = AlignmentTools.AssembleDeBruijn(reads, 4, 1, includeReverseComplement: false, clipTips: false, removeBubbles: false, autoCoverageCutoff: true, arcsFromReadAdjacencyOnly: false);
+        var off = AlignmentTools.AssembleDeBruijn(reads, 4, 1, includeReverseComplement: false, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: false);
         Assert.Multiple(() =>
         {
             Assert.That(auto.Contigs, Is.EqualTo(new[] { "GAATTCAGGTCCAC" }));
@@ -161,9 +161,9 @@ public class AssembleDeBruijnTests
     [Test]
     public void AssembleDeBruijn_InvalidCleaningParameters_Throw()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleDeBruijn(TipReads, 20, 0.9, 7, 1, minTipLength: -1));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleDeBruijn(TipReads, 20, 0.9, 7, 1, coverageCutoff: -0.5));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleDeBruijn(TipReads, 20, 0.9, 7, 1, coverageCutoff: double.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleDeBruijn(TipReads, 7, 1, minTipLength: -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleDeBruijn(TipReads, 7, 1, coverageCutoff: -0.5));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleDeBruijn(TipReads, 7, 1, coverageCutoff: double.NaN));
     }
 
     // R1-WP14 (Velvet Tour Bus): 60-nt genome tiled 3x by 24-nt reads (step 6) plus one variant copy (C -> A at index 30), k = 7.
@@ -180,11 +180,11 @@ public class AssembleDeBruijnTests
     public void AssembleDeBruijn_BubbleRemoval_IsDefault_AndParametersAreReachable()
     {
         var reads = BubbleReads();
-        var byDefault = AlignmentTools.AssembleDeBruijn(reads, 20, 0.9, 7, 1);
-        var off = AlignmentTools.AssembleDeBruijn(reads, 20, 0.9, 7, 1, removeBubbles: false, arcsFromReadAdjacencyOnly: false);
-        var tooShort = AlignmentTools.AssembleDeBruijn(reads, 20, 0.9, 7, 1, maxBubbleLength: 30);
-        var strict = AlignmentTools.AssembleDeBruijn(reads, 20, 0.9, 7, 1, maxBubbleDivergence: 0.03);
-        var noGaps = AlignmentTools.AssembleDeBruijn(reads, 20, 0.9, 7, 1, maxBubbleGaps: 0);
+        var byDefault = AlignmentTools.AssembleDeBruijn(reads, 7, 1);
+        var off = AlignmentTools.AssembleDeBruijn(reads, 7, 1, removeBubbles: false, arcsFromReadAdjacencyOnly: false);
+        var tooShort = AlignmentTools.AssembleDeBruijn(reads, 7, 1, maxBubbleLength: 30);
+        var strict = AlignmentTools.AssembleDeBruijn(reads, 7, 1, maxBubbleDivergence: 0.03);
+        var noGaps = AlignmentTools.AssembleDeBruijn(reads, 7, 1, maxBubbleGaps: 0);
         Assert.Multiple(() =>
         {
             Assert.That(byDefault.Contigs, Is.EqualTo(new[] { "AAGCACCCTCTCCTCGGACTCAGGGGCCGGGGTTGGAGTGAGCAGTGTAGACTGTGATCC" }));
@@ -199,8 +199,8 @@ public class AssembleDeBruijnTests
     [Test]
     public void AssembleDeBruijn_InvalidBubbleParameters_Throw()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleDeBruijn(TipReads, 20, 0.9, 7, 1, maxBubbleLength: -1));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleDeBruijn(TipReads, 20, 0.9, 7, 1, maxBubbleGaps: -1));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleDeBruijn(TipReads, 20, 0.9, 7, 1, maxBubbleDivergence: 1.5));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleDeBruijn(TipReads, 7, 1, maxBubbleLength: -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleDeBruijn(TipReads, 7, 1, maxBubbleGaps: -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleDeBruijn(TipReads, 7, 1, maxBubbleDivergence: 1.5));
     }
 }

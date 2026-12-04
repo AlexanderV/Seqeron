@@ -627,10 +627,14 @@ public class ChromosomeTools
         [Description("Remove shadowed clusters (false = nucmer --nosimplify).")] bool simplify = true,
         [Description("Minimum alignment length after extension (nucmer -L; default 0).")] int minAlignment = 0,
         [Description("Banded dynamic programming (nucmer --banded).")] bool banded = false,
-        [Description("Anchors unique in both sequences (nucmer --mum) instead of the reference only (--mumreference, default).")] bool uniqueInBoth = false)
+        [Description("Anchors unique in both sequences (nucmer --mum) instead of the reference only (--mumreference, default).")] bool uniqueInBoth = false,
+        [Description("Use only the forward strand of the query sequences (nucmer -f/--forward); conflicts with reverseOnly.")] bool forwardOnly = false,
+        [Description("Use only the reverse complement of the query sequences (nucmer -r/--reverse); conflicts with forwardOnly.")] bool reverseOnly = false)
     {
         ArgumentNullException.ThrowIfNull(assembly1);
         ArgumentNullException.ThrowIfNull(assembly2);
+        if (forwardOnly && reverseOnly)
+            throw new ArgumentException("forwardOnly and reverseOnly conflict (nucmer: -r conflicts with -f)", nameof(reverseOnly));
 
         return new(SourceGa.NucmerAlign(
             assembly1.Select(s => (s.Id, s.Sequence)),
@@ -640,6 +644,7 @@ public class ChromosomeTools
                 MinMatch = minMatch, MinCluster = minCluster, MaxGap = maxGap, DiagonalFactor = diagonalFactor,
                 DiagonalDifference = diagonalDifference, BreakLength = breakLength, Extend = extend, Optimize = optimize,
                 Simplify = simplify, MinAlignment = minAlignment, Banded = banded, UniqueInBoth = uniqueInBoth,
+                ForwardOnly = forwardOnly, ReverseOnly = reverseOnly,
             }));
     }
 
@@ -1124,6 +1129,116 @@ public class ChromosomeTools
         return new(SourceGa.SortByLength(sequences.Select(s => (s.Id, s.Sequence)), descending)
             .Select(s => new NamedSequence(s.Id, s.Sequence))
             .ToList());
+    }
+
+    [McpServerTool(Name = "format_agp", Title = "Assembly — AGP v2.1 text from scaffolds", ReadOnly = true)]
+    [Description("Writes the scaffold structure of analyze_scaffolds as an NCBI AGP v2.1 file (tab-separated, 1-based inclusive): per scaffold the parts in order, components of type W (WGS contig, component id {scaffold}_contig{n}, component 1..length, orientation +) and gaps of type N (specified size) or U (unknown size: exactly 100 N) with the caller-supplied gap type (column 7b), linkage (8b) and linkage evidence (9b). The AGP specification defines no defaults for 7b/8b/9b and a FASTA carries no linkage evidence, so they are required. gapType: scaffold, contig, centromere, short_arm, heterochromatin, telomere, repeat, contamination. Valid combinations (NCBI 'Describing breaks and continuity'): scaffold/contamination with linkage true; contig and the biological types with false; repeat either. linkageEvidence: na (exactly when linkage is false), paired-ends, align_genus, align_xgenus, align_trnscpt, within_clone, clone_contig, map, pcr, proximity_ligation, strobe, unspecified (contamination), several joined with ';'. A scaffold starting or ending with a gap is refused unless the gap type is biological (centromere, short_arm, heterochromatin, telomere); an empty scaffold is refused.")]
+    public static AgpTextResult FormatAgp(
+        [Description("Scaffolds (id, sequence).")] IReadOnlyList<NamedSequence> scaffolds,
+        [Description("AGP column 7b of every gap line: scaffold, contig, centromere, short_arm, heterochromatin, telomere, repeat or contamination.")] string gapType,
+        [Description("AGP column 8b: evidence of linkage across the gaps (true = yes, false = no).")] bool linkage,
+        [Description("AGP column 9b: linkage evidence (na when linkage is false), several joined with ';'.")] string linkageEvidence,
+        [Description("Minimum N-run length that is a gap (default 10).")] int minGapLength = SourceGa.DefaultScaffoldGapMinLength,
+        [Description("QUAST correct_seq: treat every non-ACGT symbol as N (default true); false = only N/n.")] bool nonAcgtAsGap = true,
+        [Description("Start with the '##agp-version 2.1' pragma line (default true).")] bool includeVersionPragma = true)
+    {
+        if (scaffolds is null)
+            throw new ArgumentException("Scaffolds cannot be null", nameof(scaffolds));
+        if (gapType is null)
+            throw new ArgumentException("Gap type cannot be null", nameof(gapType));
+        if (linkageEvidence is null)
+            throw new ArgumentException("Linkage evidence cannot be null", nameof(linkageEvidence));
+        if (minGapLength <= 0)
+            throw new ArgumentException("Minimum gap length must be positive", nameof(minGapLength));
+
+        var structures = SourceGa.AnalyzeScaffolds(scaffolds.Select(s => (s.Id, s.Sequence)), minGapLength, nonAcgtAsGap).ToList();
+        return new(SourceGa.FormatAgp(structures, gapType, linkage, linkageEvidence, includeVersionPragma), structures.Count);
+    }
+
+    // ===== R3-WP4b (A20-19): tools for public library APIs that had none =====
+
+    [McpServerTool(Name = "format_delta", Title = "Assembly — nucmer delta file text (FormatDelta)", ReadOnly = true)]
+    [Description("Writes nucmer alignment records (as returned by nucmer_align_assemblies / delta_filter_alignments) as a MUMmer delta file: line 1 'referencePath queryPath', line 2 'NUCMER', then per reference/query sequence pair a '>reference query referenceLength queryLength' header followed, per alignment, by 'sR eR sQ eQ errors similarityErrors nonAlphas' and the delta values (indel positions, one per line) closed by 0. Coordinates are 1-based inclusive; queryStart > queryEnd = reverse strand. The file layout of MUMmer 4 nucmer/delta-filter output (show-coords, show-snps and dnadiff read it).")]
+    public static DeltaTextResult FormatDelta(
+        [Description("Alignments {reference, query, referenceLength, queryLength, referenceStart, referenceEnd, queryStart, queryEnd, errors, similarityErrors, nonAlphas, delta}.")] IReadOnlyList<SourceGa.NucmerAlignment> alignments,
+        [Description("Path written on line 1 for the reference (default reference.fa).")] string referencePath = "reference.fa",
+        [Description("Path written on line 1 for the query (default query.fa).")] string queryPath = "query.fa")
+    {
+        if (alignments is null)
+            throw new ArgumentException("Alignments cannot be null", nameof(alignments));
+        return new(SourceGa.FormatDelta(alignments, referencePath, queryPath));
+    }
+
+    [McpServerTool(Name = "find_orf_segments", Title = "Assembly — Stop-delimited ORF segments (six-frame translation)", ReadOnly = true)]
+    [Description("Splits the six-frame translation of every assembly sequence at stop codons into ORF segments (the search space of assess_profile_completeness): per segment the sequence id, 1-based inclusive forward-strand nucleotide start/end, strand, translation frame (+1..+3, -1..-3), the amino-acid sequence (no '*') and the BUSCO genome-mode target name |contig:start-end|strand. minLength keeps segments of at least that many residues; geneticCode is an NCBI table number (default 1 = Standard).")]
+    public static OrfSegmentsResult FindOrfSegments(
+        [Description("Assembled nucleotide sequences (id, sequence).")] IReadOnlyList<NamedSequence> assembly,
+        [Description("Shortest segment kept, in residues (>= 1, default 1).")] int minLength = 1,
+        [Description("NCBI genetic code (translation table) number, default 1 = Standard; unknown number = ArgumentOutOfRange.")] int geneticCode = 1)
+    {
+        if (assembly is null)
+            throw new ArgumentException("Assembly cannot be null", nameof(assembly));
+        if (minLength < 1)
+            throw new ArgumentException("Minimum ORF length must be at least 1", nameof(minLength));
+        return new(SourceGa.FindOrfSegments(assembly.Select(s => (s.Id, s.Sequence)), minLength, ResolveGeneticCode(geneticCode))
+            .Select(o => new OrfSegmentItem(o.ContigId, o.Start, o.End, o.Strand.ToString(), o.Frame, o.Protein, o.TargetName)).ToList());
+    }
+
+    [McpServerTool(Name = "align_protein_to_window", Title = "Assembly — Spliced protein-to-window alignment (miniprot model)", ReadOnly = true)]
+    [Description("Local spliced alignment of one protein to one nucleotide window on the coding strand with the miniprot scoring model of find_spliced_protein_hits (BLOSUM62 residue-codon scores, protein gap 11 + k, frameshift / stop 23, introns in phase 0/1/2 at 29 + donor + acceptor penalties by splice signal). Returns the best alignment (score, 0-based inclusive nucleotide and residue spans, identities, frameshifts, exons with their residue ranges, introns) or aligned = false when no positive alignment exists. minIntron is the shortest intron allowed; the window may hold at most 6,000,000 nucleotides x residues.")]
+    public static SplicedWindowResult AlignProteinToWindow(
+        [Description("Protein (amino-acid letters).")] string protein,
+        [Description("Nucleotide window on the coding strand.")] string nucleotides,
+        [Description("Minimum intron length in nucleotides (default 30).")] int minIntron = SourceGa.DefaultSplicedMinIntron,
+        [Description("NCBI genetic code (translation table) number of the codon scoring, default 1 = Standard.")] int geneticCode = 1)
+    {
+        if (protein is null)
+            throw new ArgumentException("Protein cannot be null", nameof(protein));
+        if (nucleotides is null)
+            throw new ArgumentException("Nucleotides cannot be null", nameof(nucleotides));
+        var a = SourceGa.AlignProteinToWindow(protein, nucleotides.ToUpperInvariant(), minIntron, ResolveGeneticCode(geneticCode));
+        if (a is null)
+            return new SplicedWindowResult(false, 0, 0, 0, 0, 0, 0, 0, [], []);
+        return new SplicedWindowResult(true, a.Score, a.NucStart, a.NucEnd, a.ResidueStart, a.ResidueEnd, a.Identities, a.Frameshifts,
+            a.Exons.Select(e => new WindowExon(e.NucStart, e.NucEnd, e.ResStart, e.ResEnd)).ToList(),
+            a.Introns.Select(i => new WindowIntron(i.Start, i.End)).ToList());
+    }
+
+    [McpServerTool(Name = "classify_profile_domain_rows", Title = "Assembly — BUSCO hmmer.py classification of domain tables", ReadOnly = true)]
+    [Description("BUSCO hmmer.py classification (odb10 length rule) of per-profile hmmsearch domain tables, the second half of assess_profile_completeness for rows from any hmmsearch run: per profile the rows (domtblout fields target name, target length, query length, sequence score, hmm from/to, env from/to) are filtered by score >= scoreCutoff and the matched HMM length against meanLength +/- 2 sigma (complete / very large / fragment), overlapping genes are resolved, duplicates removed and matches below 0.85 x best score dropped; each profile ends Single, Duplicated, Fragmented or Missing. proteinsMode = BUSCO 'proteins' mode (gene id = target name, no overlap check); otherwise genome mode (target names |contig:start-end|strand). Returns the BUSCO summary (C/S/D/F/M and percentages) and the per-profile calls.")]
+    public static ProfileClassificationResult ClassifyProfileDomainRows(
+        [Description("Profiles in BUSCO's sorted-file order: {id, scoreCutoff, meanLength, sigma (0 becomes 1), rows: [{targetName, targetLength, queryLength, sequenceScore, hmmFrom, hmmTo, envFrom, envTo}]}.")] IReadOnlyList<ProfileDomainRowsInput> profiles,
+        [Description("BUSCO 'proteins' mode (default false = genome mode).")] bool proteinsMode = false)
+    {
+        if (profiles is null)
+            throw new ArgumentException("Profiles cannot be null", nameof(profiles));
+        if (profiles.Any(p => p is null || p.Rows is null))
+            throw new ArgumentException("Every profile needs an id and a rows array", nameof(profiles));
+        if (profiles.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count() != profiles.Count)
+            throw new ArgumentException("Profile ids must be unique", nameof(profiles));
+        var cutoffs = profiles.ToDictionary(p => p.Id, p => new SourceGa.BuscoProfileCutoff(p.ScoreCutoff, p.MeanLength, p.Sigma), StringComparer.Ordinal);
+        var rows = profiles.Select(p => (p.Id, (IReadOnlyList<SourceGa.HmmerDomainRow>)p.Rows
+            .Select(r => new SourceGa.HmmerDomainRow(r.TargetName, r.TargetLength, r.QueryLength, r.SequenceScore, r.HmmFrom, r.HmmTo, r.EnvFrom, r.EnvTo))
+            .ToList())).ToList();
+        var report = SourceGa.ClassifyProfileDomainRows(rows, cutoffs, profiles.Select(p => p.Id).ToList(), proteinsMode);
+        return new ProfileClassificationResult(report.Summary,
+            report.Calls.Select(c => new ProfileCallItem(c.ProfileId, c.Class.ToString(), c.GeneIds.ToList(), double.IsNaN(c.BestScore) ? null : c.BestScore)).ToList());
+    }
+
+    [McpServerTool(Name = "genomescope_mixture_coefficients", Title = "Assembly — GenomeScope 2.0 mixture coefficients alpha_j", ReadOnly = true)]
+    [Description("The mixture coefficients alpha_1..alpha_n of the GenomeScope 2.0 k-mer spectrum model (model_functions.R predict{p}_{t}, or the _unique variant for the single-copy part): the probability weights of a k-mer occurring j times for ploidy p (1..6), topology t (0..max of the ploidy: ploidy 1-3: 1; 4: 2; 5: 5; 6: 16), heterozygosity rates r1..rn (n = 0, 1, 2, 4, 6, 10 for topology 0 and p - 1 for topologies >= 1), k-mer length k and repetitiveness d in [0, 1]. They satisfy sum_j j * alpha_j = p * (1 + d) for the full model and p * (1 - d) for the unique part. isZeroModel = true (empty coefficients) when the model is 0 (rates sum above 1 or d > 1).")]
+    public static MixtureCoefficientsResult GenomeScopeMixtureCoefficients(
+        [Description("Ploidy 1..6.")] int ploidy,
+        [Description("Topology 0..max of the ploidy (0 = the base model of the ploidy).")] int topology,
+        [Description("Heterozygosity rates r1..rn.")] double[] rates,
+        [Description("k-mer length (>= 1).")] int k,
+        [Description("Repetitiveness d in [0, 1].")] double repetitiveness,
+        [Description("The _unique variant (single-copy part of the model).")] bool uniquePart = false)
+    {
+        if (rates is null)
+            throw new ArgumentException("Rates cannot be null", nameof(rates));
+        var c = SourceGa.GenomeScopeMixtureCoefficients(ploidy, topology, rates, k, repetitiveness, uniquePart);
+        return new MixtureCoefficientsResult(c is null, c is null ? [] : c.ToList());
     }
 
     #endregion

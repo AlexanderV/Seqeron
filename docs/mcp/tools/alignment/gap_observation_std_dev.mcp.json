@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "gap_observation_std_dev",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.GapObservationStdDev",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.BesstEstimators.cs#L26",
+  "description": "Standard deviation of the observed distance o = o1 + o2 of a spanning mate pair given the gap d between two contigs (BESST stddev_given_d, param_est.py; GapEst model): under the model o has density N(o + d; mean, sd^2) * w(o) / G(d) with the weight w of the contig-end truncation; the result is sqrt(E[X^2] - E[X]^2) of X = o + d with the three linear pieces of w integrated as BESST does (normal mass beyond 5 sd dropped; closed-form centred moments). 0 when the variance is negative or not a number (as BESST).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "insertMean": {
+        "type": "number",
+        "description": "Library mean outer insert size (> 0)."
+      },
+      "insertStdDev": {
+        "type": "number",
+        "description": "Library insert size standard deviation (> 0)."
+      },
+      "readLength": {
+        "type": "integer",
+        "description": "Read length (>= 1)."
+      },
+      "contig1Length": {
+        "type": "integer",
+        "description": "Length of the first contig (>= readLength)."
+      },
+      "contig2Length": {
+        "type": "integer",
+        "description": "Length of the second contig (>= readLength)."
+      },
+      "gap": {
+        "type": "number",
+        "description": "Gap size d between the contigs (negative = overlap)."
+      }
+    },
+    "required": [
+      "insertMean",
+      "insertStdDev",
+      "readLength",
+      "contig1Length",
+      "contig2Length",
+      "gap"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "stdDev": {
+        "type": "number"
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "Invalid argument (null input, out-of-range value or invalid combination); the message names the parameter"
+    }
+  ],
+  "examples": []
+}

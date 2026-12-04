@@ -32,8 +32,9 @@ BESST exits with an error for 1000 or fewer observations; here `minObservations`
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `observedInserts` | array<integer> | Yes | Insert sizes (>= 0) of the uniquely, properly mapped pairs. |
-| `contigLengths` | array<integer> | No | Lengths of the assembly's contigs (the 1000 longest are used) for the bias weights; omit for constant weights. |
+| `contigLengths` | array<integer> | No | Lengths of the assembly's contigs (the maxContigs longest are used) for the bias weights; omit for constant weights. |
 | `minObservations` | integer | No | Minimum number of observations (>= 3); BESST requires more than 1000 (default 1000). |
+| `maxContigs` | integer | No | Number of longest contigs used for the bias weights (>= 1; BESST uses 1000, default 1000). |
 
 ## Output Schema
 

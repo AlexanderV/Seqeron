@@ -18,7 +18,7 @@ Order of operations as `delta-filter`: -i, -l, -u, -q, -r, -g, -m, -1; an alignm
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.AnchorExtension.cs#L1104](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.AnchorExtension.cs#L1104)
+- Source: [GenomeAssemblyAnalyzer.AnchorExtension.cs#L1110](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.AnchorExtension.cs#L1110)
 - Algorithm doc: [Assembly_Comparison.md](../../algorithms/Assembly/Assembly_Comparison.md) section 6.4
 
 ## Input Schema
@@ -55,5 +55,5 @@ Order of operations as `delta-filter`: -i, -l, -u, -q, -r, -g, -m, -1; an alignm
 
 ## References
 
-- [GenomeAssemblyAnalyzer.DeltaFilter](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.AnchorExtension.cs#L1104)
+- [GenomeAssemblyAnalyzer.DeltaFilter](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.AnchorExtension.cs#L1110)
 - [find_syntenic_blocks_assemblies](find_syntenic_blocks_assemblies.md)

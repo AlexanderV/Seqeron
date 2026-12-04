@@ -77,6 +77,57 @@ public class GenomeAssemblyAnalyzer_NucmerExtension_Tests
         Assert.That(cases, Is.GreaterThanOrEqualTo(10));
     }
 
+    private static void AssertRecord(NucmerAlignment a, JsonElement rec, string what)
+    {
+        Assert.That((a.ReferenceStart, a.ReferenceEnd, a.QueryStart, a.QueryEnd),
+            Is.EqualTo((rec.GetProperty("sA").GetInt32(), rec.GetProperty("eA").GetInt32(), rec.GetProperty("sB").GetInt32(), rec.GetProperty("eB").GetInt32())), $"{what} coords");
+        Assert.That(a.Errors, Is.EqualTo(rec.GetProperty("errors").GetInt32()), $"{what} errors");
+        Assert.That(a.SimilarityErrors, Is.EqualTo(rec.GetProperty("sim").GetInt32()), $"{what} sim");
+        Assert.That(a.Delta, Is.EqualTo(rec.GetProperty("delta").EnumerateArray().Select(x => x.GetInt32()).ToArray()), $"{what} delta");
+    }
+
+    /// <summary>
+    /// nucmer <c>-f</c> / <c>-r</c> (nucmer.cc <c>options.orientation &amp; FORWARD / REVERSE</c>): oracle nucmer_strand_oracle.py — the single-cluster
+    /// extension transcription applied to the query (-f) and to its reverse complement (-r); a query = forward part + reverse-complemented part.
+    /// </summary>
+    [Test]
+    public void NucmerAlign_ForwardOnly_ReverseOnly_MatchTheStrandOracle()
+    {
+        int cases = 0;
+        foreach (var c in Rows("nucmer_strand_oracle.jsonl"))
+        {
+            string r = c.GetProperty("reference").GetString()!, q = c.GetProperty("query").GetString()!;
+            var fwd = NucmerAlign(new[] { ("r", r) }, new[] { ("q", q) }, new NucmerOptions { UniqueInBoth = true, ForwardOnly = true });
+            var rev = NucmerAlign(new[] { ("r", r) }, new[] { ("q", q) }, new NucmerOptions { UniqueInBoth = true, ReverseOnly = true });
+            Assert.That(fwd, Has.Count.EqualTo(1), $"case {cases} -f");
+            Assert.That(rev, Has.Count.EqualTo(1), $"case {cases} -r");
+            Assert.That(fwd[0].IsReverse, Is.False);
+            Assert.That(rev[0].IsReverse, Is.True);
+            AssertRecord(fwd[0], c.GetProperty("fwd"), $"case {cases} -f");
+            AssertRecord(rev[0], c.GetProperty("rev"), $"case {cases} -r");
+            cases++;
+        }
+        Assert.That(cases, Is.GreaterThanOrEqualTo(10));
+    }
+
+    [Test]
+    public void NucmerAlign_DefaultStrands_ReportBothStrandsOfTheQuery()
+    {
+        var c = Rows("nucmer_strand_oracle.jsonl").First();
+        string r = c.GetProperty("reference").GetString()!, q = c.GetProperty("query").GetString()!;
+        var both = NucmerAlign(new[] { ("r", r) }, new[] { ("q", q) }, new NucmerOptions { UniqueInBoth = true });
+        Assert.That(both.Select(a => a.IsReverse).Distinct().Count(), Is.EqualTo(2));
+        Assert.That(both.Count(a => !a.IsReverse), Is.EqualTo(1));
+        Assert.That(both.Count(a => a.IsReverse), Is.EqualTo(1));
+    }
+
+    [Test]
+    public void NucmerAlign_ForwardAndReverseConflict_Throws()
+    {
+        var s = new[] { ("s", "ACGTACGTAC") };
+        Assert.Throws<ArgumentException>(() => NucmerAlign(s, s, new NucmerOptions { ForwardOnly = true, ReverseOnly = true }));
+    }
+
     [Test]
     public void NucmerAlign_IdenticalSequences_OneFullLengthAlignment_Identity100()
     {

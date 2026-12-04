@@ -248,7 +248,9 @@ public static partial class GenomeAssemblyAnalyzer
     /// <param name="Coverage">Aligned marker span / marker length = (MarkerEnd − MarkerStart + 1) / length
     /// (compleasm <c>Protein_mapped_rate = (Protein_End − Protein_Start) / Protein_length</c>), in (0, 1].</param>
     /// <param name="BitScore">BLAST bit score (λS − ln K)/ln 2 of the alignment (<see cref="BlastStatistics"/>); NaN when not computed.</param>
-    /// <param name="EValue">Karlin-Altschul E-value of the alignment against the whole assembly; NaN when not computed.</param>
+    /// <param name="EValue">Karlin-Altschul E-value of the alignment against the whole assembly; NaN when not computed.
+    /// For protein hits with HSP sum statistics it is the E-value of the whole linked HSP set.</param>
+    /// <param name="LinkedHsps">Number of HSPs in the sum-statistics set this hit belongs to (1 = not linked).</param>
     public readonly record struct MarkerHit(
         string SequenceId,
         char Strand,
@@ -259,7 +261,8 @@ public static partial class GenomeAssemblyAnalyzer
         double Identity,
         double Coverage,
         double BitScore = double.NaN,
-        double EValue = double.NaN);
+        double EValue = double.NaN,
+        int LinkedHsps = 1);
 
     /// <summary>
     /// k-mer spectrum evaluation of a read set (error rate, genome size) and, when an assembly is
@@ -2655,7 +2658,7 @@ public static partial class GenomeAssemblyAnalyzer
         IEnumerable<(string Id, string Sequence)> assembly1,
         List<(string Id, string Forward)> queries,
         int minBlockSize, int minMatch, int maxGap, double diagonalFactor, int diagonalDifference,
-        global::SuffixTree.MumUniqueness uniqueness)
+        global::SuffixTree.MumUniqueness uniqueness, bool forwardOnly = false, bool reverseOnly = false)
     {
         var clusterer = new MgapsClusterer(diagonalDifference, maxGap, minBlockSize, diagonalFactor);
 
@@ -2689,6 +2692,9 @@ public static partial class GenomeAssemblyAnalyzer
         {
             for (int strand = 0; strand < 2; strand++)
             {
+                // nucmer -f / -r (nucmer.cc: options.orientation & FORWARD / REVERSE): only that strand of the query is searched.
+                if ((strand == 1 && forwardOnly) || (strand == 0 && reverseOnly))
+                    continue;
                 string query = strand == 0 ? queries[q].Forward : reverse[q];
                 var mums = tree.FindMaximalUniqueMatches(query, minMatch, uniqueness);
                 if (mums.Count == 0)

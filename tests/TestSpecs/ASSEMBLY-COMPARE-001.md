@@ -160,3 +160,6 @@ QUAST ambiguity usage / speed-up: see "R2-WP5 tests" in `ASSEMBLY-COMPLETE-001.m
 ## R3-WP3 tests (2026-12-04)
 
 A20-4 (`extend` default true): `GenomeAssemblyAnalyzer_NucmerExtension_Tests.FindReferenceAlignments_DefaultExtendsWithRealIdentity_NoExtendKeeps100`, `AnalyzeAssemblyAgainstReference_Extend_MinIdentityRejectsLowIdentityBlocks` (default == extend: true, default MinIdentity 95 effective); MCP `EvaluateAssemblyReferenceTests.EvaluateAssemblyReference_DefaultExtend_EqualsLibraryNucmerWithExtension`. Tests sourced for MUM-cluster blocks (`GenomeAssemblyAnalyzer_QuastMisassembly_Tests` end-to-end, MCP `..._NoAlignments_UsesNucmerBlocks`) pass `extend: false`.
+
+## R3-WP4b addendum (A20-15a, F381): nucmer -f / -r
+`NucmerOptions.ForwardOnly` / `ReverseOnly` (MCP `forwardOnly` / `reverseOnly`). Tests: `NucmerAlign_ForwardOnly_ReverseOnly_MatchTheStrandOracle` (12 rows of `nucmer_strand_oracle.py`: -f = forward record, -r = reverse record of the single-cluster extension transcription), `NucmerAlign_DefaultStrands_ReportBothStrandsOfTheQuery`, `NucmerAlign_ForwardAndReverseConflict_Throws`; MCP `NucmerAlign_ForwardOnlyReverseOnly_RestrictTheQueryStrand`.

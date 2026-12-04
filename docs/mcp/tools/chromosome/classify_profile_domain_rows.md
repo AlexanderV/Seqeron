@@ -1,0 +1,46 @@
+# classify_profile_domain_rows
+
+BUSCO hmmer.py classification (odb10 length rule) of per-profile hmmsearch domain tables, the second half of assess_profile_completeness for rows from any hmmsearch run: per profile the rows (domtblout fields target name, target length, query length, sequence score, hmm from/to, env from/to) are filtered by score >= scoreCutoff and the matched HMM length against meanLength +/- 2 sigma (complete / very large / fragment), overlapping genes are resolved, duplicates removed and matches below 0.85 x best score dropped; each profile ends Single, Duplicated, Fragmented or Missing. proteinsMode = BUSCO 'proteins' mode (gene id = target name, no overlap check); otherwise genome mode (target names |contig:start-end|strand). Returns the BUSCO summary (C/S/D/F/M and percentages) and the per-profile calls.
+
+## Overview
+
+| Property | Value |
+|----------|-------|
+| **Server** | Chromosome |
+| **Tool Name** | `classify_profile_domain_rows` |
+| **Method ID** | `GenomeAssemblyAnalyzer.ClassifyProfileDomainRows` |
+| **Version** | 1.0.0 |
+| **Stability** | Stable |
+
+## Description
+
+BUSCO hmmer.py classification (odb10 length rule) of per-profile hmmsearch domain tables, the second half of assess_profile_completeness for rows from any hmmsearch run: per profile the rows (domtblout fields target name, target length, query length, sequence score, hmm from/to, env from/to) are filtered by score >= scoreCutoff and the matched HMM length against meanLength +/- 2 sigma (complete / very large / fragment), overlapping genes are resolved, duplicates removed and matches below 0.85 x best score dropped; each profile ends Single, Duplicated, Fragmented or Missing. proteinsMode = BUSCO 'proteins' mode (gene id = target name, no overlap check); otherwise genome mode (target names |contig:start-end|strand). Returns the BUSCO summary (C/S/D/F/M and percentages) and the per-profile calls.
+
+## Core Documentation Reference
+
+- Source: [Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L243](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L243)
+- Algorithm: [Assembly Completeness](../../../algorithms/Assembly/Assembly_Completeness.md)
+
+## Input Schema
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `profiles` | array | Yes | Profiles in BUSCO's sorted-file order: {id, scoreCutoff, meanLength, sigma (0 becomes 1), rows: [{targetName, targetLength, queryLength, sequenceScore, hmmFrom, hmmTo, envFrom, envTo}]}. |
+| `proteinsMode` | boolean | No | BUSCO 'proteins' mode (default false = genome mode). (default: false) |
+
+## Output Schema
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `summary` | object | see the tool description |
+| `calls` | array | see the tool description |
+
+## Errors
+
+| Code | Message |
+|------|---------|
+| 4001 | Invalid argument (null input, out-of-range value or invalid combination); the message names the parameter |
+
+## References
+
+- BUSCO `hmmer.py`; oracle `tools/review/oracles/B10/profile_hmm_completeness_oracle.py`.

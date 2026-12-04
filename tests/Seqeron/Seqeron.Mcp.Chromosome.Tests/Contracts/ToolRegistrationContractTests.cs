@@ -61,5 +61,11 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "repeat_content",
         "sort_by_length",
         "window_masker_thresholds",
+        "align_protein_to_window",
+        "classify_profile_domain_rows",
+        "find_orf_segments",
+        "format_delta",
+        "format_agp",
+        "genomescope_mixture_coefficients",
     };
 }

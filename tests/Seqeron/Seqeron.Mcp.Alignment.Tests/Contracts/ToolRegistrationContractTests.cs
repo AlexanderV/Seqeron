@@ -67,5 +67,11 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "poly_a_trim_index",
         "quality_trim_index",
         "transitive_reduce_links",
+        "align_read",
+        "bowtie_min_score",
+        "clean_string_graph",
+        "gap_observation_std_dev",
+        "place_read_pairs",
+        "transitive_reduce_string_graph",
     };
 }

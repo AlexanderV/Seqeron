@@ -53,7 +53,8 @@ public static partial class GenomeAssemblyAnalyzer
         int neighborhoodThreshold = ProteinNeighborhoodThreshold,
         int twoHitWindow = ProteinTwoHitWindow,
         double? maxEValue = DefaultProteinMaxEValue,
-        GeneticCode? geneticCode = null)
+        GeneticCode? geneticCode = null,
+        bool sumStatistics = true)
     {
         ArgumentNullException.ThrowIfNull(assembly);
         ArgumentNullException.ThrowIfNull(proteinMarkers);
@@ -72,7 +73,7 @@ public static partial class GenomeAssemblyAnalyzer
         int single = 0, duplicated = 0, fragmented = 0, missing = 0;
         foreach (string marker in markers)
         {
-            var hits = FindProteinHitsCore(marker, assemblySeqs, frames, totalNucleotides, neighborhoodThreshold, twoHitWindow, maxEValue);
+            var hits = FindProteinHitsCore(marker, assemblySeqs, frames, totalNucleotides, neighborhoodThreshold, twoHitWindow, maxEValue, sumStatistics);
             switch (ClassifyMarker(hits, identityThreshold, coverageThreshold, minLengthFraction))
             {
                 case MarkerClass.Single: single++; break;
@@ -113,7 +114,8 @@ public static partial class GenomeAssemblyAnalyzer
         int neighborhoodThreshold = ProteinNeighborhoodThreshold,
         int twoHitWindow = ProteinTwoHitWindow,
         double? maxEValue = DefaultProteinMaxEValue,
-        GeneticCode? geneticCode = null)
+        GeneticCode? geneticCode = null,
+        bool sumStatistics = true)
     {
         ArgumentNullException.ThrowIfNull(proteinMarker);
         ArgumentNullException.ThrowIfNull(assembly);
@@ -121,7 +123,7 @@ public static partial class GenomeAssemblyAnalyzer
         string marker = RequireProteinMarker("marker", proteinMarker, nameof(proteinMarker));
         var seqs = MaterializeAssembly(assembly, nameof(assembly));
         return FindProteinHitsCore(marker, seqs, TranslateAssembly(seqs, geneticCode), seqs.Sum(s => (long)s.Sequence.Length),
-            neighborhoodThreshold, twoHitWindow, maxEValue);
+            neighborhoodThreshold, twoHitWindow, maxEValue, sumStatistics);
     }
 
     private static void ValidateProteinSearchOptions(int neighborhoodThreshold, int twoHitWindow, double? maxEValue)
@@ -199,7 +201,8 @@ public static partial class GenomeAssemblyAnalyzer
         long totalNucleotides,
         int threshold,
         int window,
-        double? maxEValue)
+        double? maxEValue,
+        bool sumStatistics)
     {
         int m = marker.Length;
         var index = BuildNeighborhoodIndex(marker, threshold);
@@ -209,9 +212,20 @@ public static partial class GenomeAssemblyAnalyzer
 
         var found = new List<(int SeqIndex, int Frame, MarkerHit Hit)>();
         var seen = new HashSet<(int, int, int, int, int, int)>();
+        long dbAa = dbLength;
+        int lengthAdjustment = 0;
+        long searchSpaceEff = 0;
+        if (sumStatistics)
+        {
+            lengthAdjustment = BlastStatistics.ComputeLengthAdjustment(stats, m, dbAa, assembly.Count);
+            searchSpaceEff = (long)Math.Max(m - lengthAdjustment, 1) * Math.Max(dbAa - (long)assembly.Count * lengthAdjustment, 1);
+        }
+        double candidateCutoff = Math.Max(maxEValue ?? 10.0, 10.0);
+
         for (int s = 0; s < assembly.Count; s++)
         {
             int nucLength = assembly[s].Sequence.Length;
+            var candidates = new List<(int Frame, int FrameLength, int SStart, int SEnd, ProteinAlignment Aln)>();
             foreach (var (frame, protein) in translated[s])
             {
                 if (protein.Length < ProteinSeedWordSize)
@@ -235,29 +249,95 @@ public static partial class GenomeAssemblyAnalyzer
                     var aln = ProteinAligner.LocalAlignAffine(marker, protein.Substring(from, to - from));
                     if (aln.Score <= 0 || aln.QueryStart < 0)
                         continue;
-                    double eValue = BlastStatistics.SpougeEValue(aln.Score, spouge, m, protein.Length, dbLength);
-                    if (maxEValue is { } cutoff && eValue > cutoff)
-                        continue;
                     int sStart = from + aln.SubjectStart, sEnd = from + aln.SubjectEnd;
-                    int offset = Math.Abs(frame) - 1;
-                    int nucStart, nucEnd;
-                    if (frame > 0)
+                    if (!sumStatistics)
                     {
-                        nucStart = offset + 3 * sStart;
-                        nucEnd = offset + 3 * (sEnd + 1) - 1;
+                        double eValue = BlastStatistics.SpougeEValue(aln.Score, spouge, m, protein.Length, dbLength);
+                        if (maxEValue is { } cutoff && eValue > cutoff)
+                            continue;
                     }
-                    else
-                    {
-                        nucStart = nucLength - 1 - (offset + 3 * (sEnd + 1) - 1);
-                        nucEnd = nucLength - 1 - (offset + 3 * sStart);
-                    }
-                    if (!seen.Add((s, frame, nucStart, nucEnd, aln.QueryStart, aln.QueryEnd)))
-                        continue;
-                    found.Add((s, frame, new MarkerHit(
-                        assembly[s].Id, frame > 0 ? '+' : '-', nucStart, nucEnd, aln.QueryStart, aln.QueryEnd,
-                        aln.Identity, (aln.QueryEnd - aln.QueryStart + 1) / (double)m,
-                        BlastStatistics.BitScore(aln.Score, stats), eValue)));
+                    candidates.Add((frame, protein.Length, sStart, sEnd, aln));
                 }
+            }
+            if (candidates.Count == 0)
+                continue;
+
+            double[] eValues = new double[candidates.Count];
+            int[] counts = new int[candidates.Count];
+            if (!sumStatistics)
+            {
+                for (int i = 0; i < candidates.Count; i++)
+                {
+                    eValues[i] = BlastStatistics.SpougeEValue(candidates[i].Aln.Score, spouge, m, candidates[i].FrameLength, dbLength);
+                    counts[i] = 1;
+                }
+            }
+            else
+            {
+                // tblastn with -sum_stats true: individual HSP E-values are Spouge's with the subject length divided by 3 a
+                // second time (BLAST_LinkHsps passes subject_length / CODON_LENGTH, where the traceback's stat_length is already
+                // the translated frame length) and by the gap decay divisor, then BLAST_UnevenGapSumE links consistent HSPs.
+                var kept = new List<int>();
+                var hsps = new List<BlastSumStatistics.LinkableHsp>();
+                double decay = BlastSumStatistics.GapDecayDivisor(BlastSumStatistics.GapDecayRateGapped, 1);
+                for (int i = 0; i < candidates.Count; i++)
+                {
+                    var c = candidates[i];
+                    double e = BlastStatistics.SpougeEValue(c.Aln.Score, spouge, m, Math.Max(c.FrameLength / 3, 1), dbLength) / decay;
+                    if (e > candidateCutoff)
+                        continue;
+                    kept.Add(i);
+                    hsps.Add(new BlastSumStatistics.LinkableHsp(c.Aln.QueryStart, c.Aln.QueryEnd + 1, c.SStart, c.SEnd + 1, c.Aln.Score, c.Frame, e));
+                }
+                // The traceback's stat_length is the translated length of the last HSP processed (lowest score first-come order).
+                if (kept.Count > 0)
+                {
+                    int last = kept.OrderBy(i => candidates[i].Aln.Score, Comparer<int>.Create((x, y) => y.CompareTo(x)))
+                        .ThenBy(i => candidates[i].SStart).ThenByDescending(i => candidates[i].SEnd)
+                        .ThenBy(i => candidates[i].Aln.QueryStart).ThenByDescending(i => candidates[i].Aln.QueryEnd).Last();
+                    int statLength = candidates[last].FrameLength;
+                    for (int k = 0; k < kept.Count; k++)
+                    {
+                        var c = candidates[kept[k]];
+                        double e = BlastStatistics.SpougeEValue(c.Aln.Score, spouge, m, Math.Max(statLength / 3, 1), dbLength) / decay;
+                        hsps[k] = hsps[k] with { EValue = e };
+                    }
+                    var linked = BlastSumStatistics.LinkUnevenGap(hsps, stats.Lambda, Math.Log(stats.K), m, statLength, lengthAdjustment, searchSpaceEff);
+                    for (int k = 0; k < kept.Count; k++)
+                    {
+                        eValues[kept[k]] = linked[k].EValue;
+                        counts[kept[k]] = linked[k].Count;
+                    }
+                }
+                for (int i = 0; i < candidates.Count; i++)
+                    if (counts[i] == 0)
+                        eValues[i] = double.PositiveInfinity;
+            }
+
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                var (frame, _, sStart, sEnd, aln) = candidates[i];
+                double eValue = eValues[i];
+                if (counts[i] == 0 || (maxEValue is { } cutoff && eValue > cutoff))
+                    continue;
+                int offset = Math.Abs(frame) - 1;
+                int nucStart, nucEnd;
+                if (frame > 0)
+                {
+                    nucStart = offset + 3 * sStart;
+                    nucEnd = offset + 3 * (sEnd + 1) - 1;
+                }
+                else
+                {
+                    nucStart = nucLength - 1 - (offset + 3 * (sEnd + 1) - 1);
+                    nucEnd = nucLength - 1 - (offset + 3 * sStart);
+                }
+                if (!seen.Add((s, frame, nucStart, nucEnd, aln.QueryStart, aln.QueryEnd)))
+                    continue;
+                found.Add((s, frame, new MarkerHit(
+                    assembly[s].Id, frame > 0 ? '+' : '-', nucStart, nucEnd, aln.QueryStart, aln.QueryEnd,
+                    aln.Identity, (aln.QueryEnd - aln.QueryStart + 1) / (double)m,
+                    BlastStatistics.BitScore(aln.Score, stats), eValue, counts[i])));
             }
         }
         return [.. found

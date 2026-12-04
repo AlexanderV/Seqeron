@@ -54,6 +54,13 @@ namespace Seqeron.Mcp.Alignment;
 [JsonSerializable(typeof(QmerCountItem))]
 [JsonSerializable(typeof(QmerCountsResult))]
 [JsonSerializable(typeof(QuakeCutoffResult))]
+[JsonSerializable(typeof(BowtieMinScoreResult))]
+[JsonSerializable(typeof(AlignReadResult))]
+[JsonSerializable(typeof(ReadPairPlacementsResult))]
+[JsonSerializable(typeof(StringGraphEdgeDto))]
+[JsonSerializable(typeof(StringGraphEdgesResult))]
+[JsonSerializable(typeof(StringGraphCleanupDto))]
+[JsonSerializable(typeof(GapObservationStdDevResult))]
 public partial class AppJsonContext : JsonSerializerContext
 {
 }

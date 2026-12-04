@@ -82,7 +82,7 @@ A scaffold is a sequence in which contigs are joined by runs of `N` (gaps). This
 | 300 A + 9 N + 300 C, `ExtractContigs` default | one 609-bp contig; with 10 N two 300-bp contigs |
 | Lower-case `n`, IUPAC `R`/`Y` | gap symbols with the default flag |
 
-**Limitations.** (1) The sequence carries no linkage evidence, so the AGP 7b gap type (scaffold / contig / centromere / short_arm / heterochromatin / telomere / repeat …) and AGP 8b evidence are **not implemented**; `AgpComponentType` is only the column-5 N/U kind. (2) Gaps are inferred from N symbols alone: no AGP file reading or writing, no `-gaps-min`/`-gaps-unknown` (100 N for unknown-length) submission logic. (3) The `seqtk cutN` scored model (tolerating isolated non-N bases) is not adopted. (4) QUAST's rejection of non-ACGTN symbols (skipping the file) is not reproduced.
+**Limitations.** (1) The sequence carries no linkage evidence, so the AGP 7b gap type and 8b/9b linkage cannot be derived from it (they are caller parameters of `FormatAgp`); `AgpComponentType` is only the column-5 N/U kind. (2) Gaps are inferred from N symbols alone: no AGP file reading (the AGP v2.1 **writer** `FormatAgp` / MCP `format_agp` takes 7b gap type, 8b linkage and 9b evidence as required caller parameters — the specification defines no defaults — and validates the spec's gap-type x linkage table; oracle `agp_oracle.py`, example lines of the NCBI pages in `GenomeAssemblyAnalyzer_Agp_Tests`), no `-gaps-min`/`-gaps-unknown` (100 N for unknown-length) submission logic. (3) The `seqtk cutN` scored model (tolerating isolated non-N bases) is not adopted. (4) QUAST's rejection of non-ACGTN symbols (skipping the file) is not reproduced.
 
 ## 7. Examples and Related Material
 

@@ -120,7 +120,8 @@ public static partial class SequenceAssembler
     /// <param name="seq2">Second sequence.</param>
     /// <param name="gapOpen">Gap-opening <b>penalty</b> (positive, EMBOSS <c>-gapopen</c>, default 50).</param>
     /// <param name="gapExtend">Gap-extension <b>penalty</b> (positive, EMBOSS <c>-gapextend</c>, default 5).</param>
-    /// <param name="substitution">Substitution score; null = <c>EDNAFULL</c>.</param>
+    /// <param name="substitution">Substitution score; null = the matrix named by <paramref name="matrix"/> (default <c>EDNAFULL</c>).</param>
+    /// <param name="matrix">EMBOSS <c>-datafile</c> matrix name (<see cref="EmbossSubstitutionMatrices.Names"/>: <c>EDNAFULL</c> (default), <c>EDNAMAT</c>, <c>EDNASIMPLE</c>); null = <c>EDNAFULL</c>. Not combinable with <paramref name="substitution"/>.</param>
     /// <remarks>
     /// The two sequences need not share a long overlap: as in EMBOSS the best-scoring alignment is used however
     /// short, so unrelated inputs are joined at the best 1-column "overlap". Memory O(|seq1|·|seq2|) like EMBOSS.
@@ -132,10 +133,15 @@ public static partial class SequenceAssembler
     public static string MergeSequences(
         string seq1, string seq2,
         double gapOpen = 50, double gapExtend = 5,
-        Func<char, char, double>? substitution = null)
+        Func<char, char, double>? substitution = null,
+        string? matrix = null)
     {
         ArgumentNullException.ThrowIfNull(seq1);
         ArgumentNullException.ThrowIfNull(seq2);
+        if (matrix is not null && substitution is not null)
+            throw new ArgumentException("Give either a substitution function or a matrix name, not both.", nameof(matrix));
+        if (matrix is not null)
+            substitution = EmbossSubstitutionMatrices.Get(matrix);
         if (!double.IsFinite(gapOpen) || gapOpen < 0)
             throw new ArgumentOutOfRangeException(nameof(gapOpen), gapOpen, "Gap open penalty must be finite and ≥ 0.");
         if (!double.IsFinite(gapExtend) || gapExtend < 0)

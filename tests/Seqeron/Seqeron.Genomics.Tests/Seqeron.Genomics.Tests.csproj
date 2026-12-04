@@ -49,7 +49,12 @@
     <EmbeddedResource Include="TestData\Assembly\dbg_read_arcs_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\scaffold_huson6_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\tblastn_protein_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\tblastn_sumstats_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\quast_ambiguity_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\agp_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\emboss_matrices_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\Emboss\*.txt" />
+    <EmbeddedResource Include="TestData\Assembly\nucmer_strand_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\protein_gencode_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\genomescope_fit_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\genomescope_topology_oracle.jsonl" />

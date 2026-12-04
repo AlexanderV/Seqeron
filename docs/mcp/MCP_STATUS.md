@@ -20,10 +20,10 @@
 | Core | SuffixTree.Mcp.Core | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 | Sequence | Seqeron.Mcp.Sequence | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
 | Parsers | Seqeron.Mcp.Parsers | 41 | 41/41 | 41/41 | 41/41 | ✅ done |
-| Alignment | Seqeron.Mcp.Alignment | 51 | 51/51 | 51/51 | 51/51 | ✅ done |
+| Alignment | Seqeron.Mcp.Alignment | 57 | 57/57 | 57/57 | 57/57 | ✅ done |
 | Analysis | Seqeron.Mcp.Analysis | 127 | 127/127 | 127/127 | 127/127 | ✅ done |
 | Annotation | Seqeron.Mcp.Annotation | 130 | 130/130 | 130/130 | 130/130 | ✅ done |
-| Chromosome | Seqeron.Mcp.Chromosome | 37 | 37/37 | 37/37 | 37/37 | ✅ done |
+| Chromosome | Seqeron.Mcp.Chromosome | 43 | 43/43 | 43/43 | 43/43 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 19 | 19/19 | 19/19 | 19/19 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 56 | 56/56 | 56/56 | 56/56 | ✅ done |
 | Phylogenetics | Seqeron.Mcp.Phylogenetics | 13 | 13/13 | 13/13 | 13/13 | ✅ done |
@@ -140,7 +140,7 @@
 | 40 | `vcf_variant_length` | ☑ | ☑ | ☑ |
 | 41 | `vcf_write` | ☑ | ☑ | ☑ |
 
-### Alignment (Seqeron.Mcp.Alignment) — 51 tools
+### Alignment (Seqeron.Mcp.Alignment) — 57 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -195,6 +195,12 @@
 | 49 | `transitive_reduce_links` | ☑ | ☑ | ☑ |
 | 50 | `count_qmers` | ☑ | ☑ | ☑ |
 | 51 | `estimate_quake_cutoff` | ☑ | ☑ | ☑ |
+| 52 | `align_read` | ☑ | ☑ | ☑ |
+| 53 | `bowtie_min_score` | ☑ | ☑ | ☑ |
+| 54 | `clean_string_graph` | ☑ | ☑ | ☑ |
+| 55 | `gap_observation_std_dev` | ☑ | ☑ | ☑ |
+| 56 | `place_read_pairs` | ☑ | ☑ | ☑ |
+| 57 | `transitive_reduce_string_graph` | ☑ | ☑ | ☑ |
 
 ### Analysis (Seqeron.Mcp.Analysis) — 127 tools
 
@@ -462,7 +468,7 @@
 | 129 | `variant_statistics` | ☑ | ☑ | ☑ |
 | 130 | `variants_to_vcf` | ☑ | ☑ | ☑ |
 
-### Chromosome (Seqeron.Mcp.Chromosome) — 37 tools
+### Chromosome (Seqeron.Mcp.Chromosome) — 43 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -502,6 +508,12 @@
 | 34 | `repeat_content` | ☑ | ☑ | ☑ |
 | 35 | `sort_by_length` | ☑ | ☑ | ☑ |
 | 36 | `window_masker_thresholds` | ☑ | ☑ | ☑ |
+| 37 | `align_protein_to_window` | ☑ | ☑ | ☑ |
+| 38 | `classify_profile_domain_rows` | ☑ | ☑ | ☑ |
+| 39 | `find_orf_segments` | ☑ | ☑ | ☑ |
+| 40 | `format_agp` | ☑ | ☑ | ☑ |
+| 41 | `format_delta` | ☑ | ☑ | ☑ |
+| 42 | `genomescope_mixture_coefficients` | ☑ | ☑ | ☑ |
 | 37 | `analyze_reference_alignments` | ☑ | ☑ | ☑ |
 
 ### Metagenomics (Seqeron.Mcp.Metagenomics) — 19 tools

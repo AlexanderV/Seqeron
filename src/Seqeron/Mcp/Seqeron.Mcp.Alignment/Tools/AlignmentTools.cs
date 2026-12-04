@@ -502,8 +502,6 @@ public class AlignmentTools
     [Description("Assembles input reads using a de Bruijn graph: shreds reads into their distinct k-mers (case-insensitive; coverage adds no edges; Velvet read rule: every non-ACGT symbol is read as A), builds the (k-1)-mer node graph, and outputs every maximal non-branching path (unitig) and isolated cycle as a contig (Compeau & Pevzner; Velvet), then reports assembly statistics. Double-stranded by default (Velvet records each k-mer together with its reverse complement, so reads from both strands join; each contig/reverse-complement pair is reported once); set includeReverseComplement = false for the single-strand textbook model (Rosalind BA3K/BA3M). Velvet graph cleaning (Zerbino & Birney 2008; velvetg): tip clipping is ON by default (clipTips; dead-end unitigs shorter than minTipLength k-mers, default 2k, that are a multiplicity minority or - second stage - of any multiplicity, which also drops isolated unitigs shorter than 2k k-mers); the coverage cut-off (-cov_cutoff) removes unitigs whose integer quotient total k-mer coverage / length is below coverageCutoff, and autoCoverageCutoff uses Velvet's estimate (length-weighted median unitig coverage / 2). Bubble removal (Velvet Tour Bus, correctGraph; removeBubbles, ON by default) runs between the two tip stages: where two paths of at most maxBubbleLength bp (default 100, Velvet -max_branch_length) join, are explored in order of arc time (node length / arc multiplicity) and their sequences agree (longest-common-subsequence score >= longer length - maxBubbleGaps [3] and 1 - score/length <= maxBubbleDivergence [0.2]), the slower (lower-multiplicity) branch is merged into the faster and its coverage added. Set clipTips = false and removeBubbles = false for the uncleaned textbook contigs. Arcs are Velvet's read-consecutive arcs by default (arcsFromReadAdjacencyOnly = true: a (k-1)-overlap that no read spans is not an arc); arcsFromReadAdjacencyOnly = false gives the textbook k-mer-composition graph with all (k-1)-overlaps (Rosalind BA3K/BA3M; reads of exactly k bases).")]
     public static AssemblyResultDto AssembleDeBruijn(
         [Description("Input sequence reads.")] string[] reads,
-        [Description("Minimum overlap length (shared parameter; not the operative knob here).")] int minOverlap = 20,
-        [Description("Minimum identity (shared parameter).")] double minIdentity = 0.9,
         [Description("K-mer size used to build the de Bruijn graph (>= 2; odd recommended with includeReverseComplement).")] int kmerSize = 31,
         [Description("Minimum contig length to keep (bp).")] int minContigLength = 100,
         [Description("Treat reads as double-stranded DNA: add each k-mer's reverse complement (Velvet; default true). False = forward strand only (Rosalind BA3M single-strand model).")] bool includeReverseComplement = true,
@@ -517,8 +515,9 @@ public class AlignmentTools
         [Description("Velvet -max_gap_count: the two branches must share at least (longer length - this) characters in their longest common subsequence, default 3.")] int maxBubbleGaps = 3,
         [Description("Velvet read-consecutive arcs (preGraphConstruction.c connectPreNodes): two k-mers are joined only when consecutive in a read (a (k+1)-mer of a read); a (k-1)-overlap that no read spans is no arc, so reads overlapping by only k-1 bases (or reads of exactly k bases) are not joined. Tip clipping, bubble removal and the coverage cut-off run on that arc set. Default true (as Velvet); false = every (k-1)-overlap of the k-mer set is an arc (textbook k-mer-composition de Bruijn graph, Rosalind BA3M).")] bool arcsFromReadAdjacencyOnly = true)
     {
+        // minOverlap / minIdentity are overlap-graph parameters (OLC / string graph); the de Bruijn graph has no such knob.
         var p = new global::Seqeron.Genomics.Alignment.SequenceAssembler.AssemblyParameters(
-            minOverlap, minIdentity, kmerSize, minContigLength);
+            KmerSize: kmerSize, MinContigLength: minContigLength);
         var r = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijn(
             reads ?? Array.Empty<string>(), p, includeReverseComplement, clipTips, minTipLength, coverageCutoff, autoCoverageCutoff,
             removeBubbles, maxBubbleLength, maxBubbleDivergence, maxBubbleGaps, arcsFromReadAdjacencyOnly);
@@ -678,15 +677,16 @@ public class AlignmentTools
     }
 
     [McpServerTool(Name = "merge_sequences", Title = "Assembly — Merge Overlapping Sequences (EMBOSS merger)", ReadOnly = true)]
-    [Description("Merges two overlapping sequences like EMBOSS merger: the overlap is found by an end-gaps-free global alignment (EDNAFULL matrix, gap open penalty 50, gap extend penalty 5, a gap of n columns costs open + (n-1)*extend; overlaps may be suffix/prefix, prefix/suffix or containment and may contain indels), then the merged sequence is walked column by column: agreeing bases are kept, an N takes the other base, a mismatch or gap column takes the base of the sequence with the higher local base-quality window (windows 5, 10, 20; ties keep sequence1), and the longer unaligned flank is copied. Unlike merge_contigs the overlap length is not supplied.")]
+    [Description("Merges two overlapping sequences like EMBOSS merger: the overlap is found by an end-gaps-free global alignment (substitution matrix EDNAFULL by default - or EDNAMAT / EDNASIMPLE, the EMBOSS -datafile choices - gap open penalty 50, gap extend penalty 5, a gap of n columns costs open + (n-1)*extend; overlaps may be suffix/prefix, prefix/suffix or containment and may contain indels), then the merged sequence is walked column by column: agreeing bases are kept, an N takes the other base, a mismatch or gap column takes the base of the sequence with the higher local base-quality window (windows 5, 10, 20; ties keep sequence1), and the longer unaligned flank is copied. Unlike merge_contigs the overlap length is not supplied.")]
     public static MergedContigResult MergeSequences(
         [Description("First sequence (wins quality ties).")] string sequence1,
         [Description("Second sequence.")] string sequence2,
         [Description("Gap-opening penalty (positive, EMBOSS -gapopen).")] double gapOpen = 50,
-        [Description("Gap-extension penalty (positive, EMBOSS -gapextend).")] double gapExtend = 5)
+        [Description("Gap-extension penalty (positive, EMBOSS -gapextend).")] double gapExtend = 5,
+        [Description("Substitution matrix of the alignment (EMBOSS merger -datafile): EDNAFULL (default, IUPAC-aware NUC.4.4), EDNAMAT (+5 identical / -4) or EDNASIMPLE (+1 / -1); T = U in all.")] string matrix = "EDNAFULL")
     {
         var s = global::Seqeron.Genomics.Alignment.SequenceAssembler.MergeSequences(
-            sequence1 ?? string.Empty, sequence2 ?? string.Empty, gapOpen, gapExtend);
+            sequence1 ?? string.Empty, sequence2 ?? string.Empty, gapOpen, gapExtend, matrix: matrix);
         return new MergedContigResult(s);
     }
 
@@ -768,16 +768,17 @@ public class AlignmentTools
     }
 
     [McpServerTool(Name = "estimate_insert_size", Title = "Assembly — Estimate Library Insert Size (BESST)", ReadOnly = true)]
-    [Description("Library insert-size mean/stddev from the template lengths of mapped pairs as BESST 2.2.8 does (libmetrics.get_metrics/getdistr): (1) tail trimming: repeat { drop observations farther than 1.5*MaxObsDistr(n, 0.95) standard deviations from the mean (normal quantile, Abramowitz & Stegun 26.2.23) and recompute } until none is dropped; (2) contig-length bias adjustment: each insert size i is weighted 1/max(S_i - (i-1)*N_i, 10000) with N_i, S_i = number and total length of the (<= 1000 longest) contigs not shorter than i (weights constant without contigLengths); mean, population stddev, skewness, median and the windowed mode of the weighted histogram; (3) log-normal decision: skewness > 0.5 and ln(median) > ln(mode) gives logNormalMu = ln(median), logNormalSigma = sqrt(ln(median) - ln(mode)). Insert = |tlen| for FR libraries, |tlen| + 2*read length for RF (the caller's job).")]
+    [Description("Library insert-size mean/stddev from the template lengths of mapped pairs as BESST 2.2.8 does (libmetrics.get_metrics/getdistr): (1) tail trimming: repeat { drop observations farther than 1.5*MaxObsDistr(n, 0.95) standard deviations from the mean (normal quantile, Abramowitz & Stegun 26.2.23) and recompute } until none is dropped; (2) contig-length bias adjustment: each insert size i is weighted 1/max(S_i - (i-1)*N_i, 10000) with N_i, S_i = number and total length of the (<= maxContigs longest, BESST 1000) contigs not shorter than i (weights constant without contigLengths); mean, population stddev, skewness, median and the windowed mode of the weighted histogram; (3) log-normal decision: skewness > 0.5 and ln(median) > ln(mode) gives logNormalMu = ln(median), logNormalSigma = sqrt(ln(median) - ln(mode)). Insert = |tlen| for FR libraries, |tlen| + 2*read length for RF (the caller's job).")]
     public static InsertSizeResult EstimateInsertSize(
         [Description("Insert sizes (>= 0) of the uniquely, properly mapped pairs.")] int[] observedInserts,
-        [Description("Lengths of the assembly's contigs (the 1000 longest are used) for the bias weights; omit for constant weights.")] int[]? contigLengths = null,
-        [Description("Minimum number of observations (>= 3); BESST requires more than 1000 (default 1000).")] int minObservations = 1000)
+        [Description("Lengths of the assembly's contigs (the maxContigs longest are used) for the bias weights; omit for constant weights.")] int[]? contigLengths = null,
+        [Description("Minimum number of observations (>= 3); BESST requires more than 1000 (default 1000).")] int minObservations = 1000,
+        [Description("Number of longest contigs used for the bias weights (>= 1; BESST uses 1000, default 1000).")] int maxContigs = 1000)
     {
         if (observedInserts is null)
             throw new ArgumentException("Observed inserts cannot be null", nameof(observedInserts));
 
-        var e = global::Seqeron.Genomics.Alignment.SequenceAssembler.EstimateInsertSize(observedInserts, contigLengths, minObservations);
+        var e = global::Seqeron.Genomics.Alignment.SequenceAssembler.EstimateInsertSize(observedInserts, contigLengths, minObservations, maxContigs);
         return new InsertSizeResult(e.Mean, e.StdDev, e.Skewness, e.UnadjustedMean, e.UnadjustedStdDev, e.UnadjustedSkewness,
             e.Median, e.Mode, e.LogNormal, e.LogNormalMu, e.LogNormalSigma, e.Observations, e.Retained);
     }
@@ -1334,6 +1335,172 @@ public class AlignmentTools
         return new BowtieMapqResult(
             global::Seqeron.Genomics.Alignment.SequenceAssembler.BowtieMapq2(bestScore, secondBestScore, readLength),
             global::Seqeron.Genomics.Alignment.SequenceAssembler.BowtieMinScore(readLength));
+    }
+
+    [McpServerTool(Name = "bowtie_min_score", Title = "Reads — Bowtie 2 Minimum Valid Score", ReadOnly = true)]
+    [Description("Bowtie 2 minimum valid alignment score of a read of the given length: the --score-min function evaluated at the read length and truncated toward zero as Bowtie 2's setupMinScores/scoreMin.f<TAlScore> does. Default end-to-end L,-0.6,-0.6 gives (long)(-0.6 + -0.6 * L), e.g. -30 for L = 50; scoreMin 'T,constant,coefficient' with T = C (constant), L (linear), S (sqrt) or G (natural log) selects another function, e.g. 'G,20,8' (the local default).")]
+    public static BowtieMinScoreResult BowtieMinScore(
+        [Description("Read length (>= 0).")] int readLength,
+        [Description("--score-min function 'T,constant,coefficient' (T = C/L/S/G); omit for the end-to-end default L,-0.6,-0.6.")] string? scoreMin = null)
+    {
+        if (readLength < 0)
+            throw new ArgumentException("Read length cannot be negative", nameof(readLength));
+        if (scoreMin is null)
+            return new BowtieMinScoreResult(global::Seqeron.Genomics.Alignment.SequenceAssembler.BowtieMinScore(readLength));
+        var f = global::Seqeron.Genomics.Alignment.SequenceAssembler.BowtieFunction.Parse(scoreMin);
+        return new BowtieMinScoreResult((int)f.Truncate(readLength));
+    }
+
+    [McpServerTool(Name = "align_read", Title = "Reads — Align One Read (Bowtie 2 model)", ReadOnly = true)]
+    [Description("Places one read on a reference with the gapped Bowtie 2 model of calculate_coverage (exhaustive DP within pigeonhole seed windows): the primary alignment with its 0-based reference position and exclusive end, strand, SAM CIGAR (S local mode, M, I = reference gap, D = read gap; reference orientation), Bowtie 2 alignment score, the score of the best alignment sharing no cell with it (secondBestScore, absent when none), the BowtieMapq2 mapping quality and the number of matching columns. aligned = false when no alignment reaches the minimum score. placementMode 'end-to-end' (default) or 'local' (soft clipping, --ma 2); the quality string sets the quality-aware mismatch penalty (--mp 6,2).")]
+    public static AlignReadResult AlignRead(
+        [Description("Reference sequence.")] string reference,
+        [Description("Read sequence.")] string read,
+        [Description("Also align the read's reverse complement (default true; false = Bowtie 2 --norc).")] bool includeReverseComplement = true,
+        [Description("Optional FASTQ quality string of the read (same length) setting the mismatch penalty.")] string? quality = null,
+        [Description("ASCII offset of quality: 33 (default) or 64; any value in [33, 126].")] int phredOffset = 33,
+        [Description("Placement model: 'end-to-end' (default) or 'local' (Bowtie 2 --local).")] string placementMode = "end-to-end",
+        [Description("--rdg constant, read gap (deletion) open penalty (default 5; a gap of n columns costs open + n*extend).")] int readGapOpen = 5,
+        [Description("--rdg linear term per deleted reference base (default 3).")] int readGapExtend = 3,
+        [Description("--rfg constant, reference gap (insertion) open penalty (default 5).")] int refGapOpen = 5,
+        [Description("--rfg linear term per inserted read base (default 3).")] int refGapExtend = 3,
+        [Description("--mp maximum mismatch penalty (default 6).")] int maxMismatchPenalty = 6,
+        [Description("--mp minimum mismatch penalty (default 2).")] int minMismatchPenalty = 2,
+        [Description("--np penalty of a column with an N (default 1).")] int nPenalty = 1,
+        [Description("--gbar, no gap within this many read positions of either read end (default 4, >= 1).")] int gapBarrier = 4,
+        [Description("--ma match bonus (local only; default 2). Omit for the mode default.")] int? matchBonus = null,
+        [Description("--score-min function 'T,constant,coefficient', e.g. 'L,-0.6,-0.6' (end-to-end default) or 'G,20,8' (local default); omit for the mode default.")] string? scoreMin = null,
+        [Description("--n-ceil fraction of the read length (default 0.15). Omit for the default.")] double? nCeilFraction = null)
+    {
+        if (reference is null)
+            throw new ArgumentException("Reference cannot be null", nameof(reference));
+        if (read is null)
+            throw new ArgumentException("Read cannot be null", nameof(read));
+        var placement = BuildPlacement(placementMode, readGapOpen, readGapExtend, refGapOpen, refGapExtend, maxMismatchPenalty,
+            minMismatchPenalty, nPenalty, gapBarrier, matchBonus, scoreMin, false, nCeilFraction)!;
+        var a = global::Seqeron.Genomics.Alignment.SequenceAssembler.AlignRead(
+            reference, read, placement, includeReverseComplement, quality, phredOffset);
+        return a is { } r
+            ? new AlignReadResult(true, r.Position, r.ReferenceEnd, r.Reverse, r.Cigar, r.Score, r.SecondBestScore, r.Mapq, r.Matches)
+            : new AlignReadResult(false, 0, 0, false, null, 0, null, 0, 0);
+    }
+
+    [McpServerTool(Name = "place_read_pairs", Title = "Assembly — Place Read Pairs on Contigs (SSPACE mapping step)", ReadOnly = true)]
+    [Description("Places both mates of every read pair on the contigs with the Bowtie 2 placement model of align_read and returns the pairs whose two mates are placed, as placements (contig index, 0-based leftmost start, aligned reference length, reverse strand, mate bases on the contig's forward strand) ready for build_scaffold_links. As SSPACE-Basic's `bowtie -m 1`, with uniqueOnly (default) a mate is placed only when exactly one contig carries a valid alignment and that alignment has no second-best alignment; uniqueOnly = false takes the best-scoring alignment (ties: lower contig). Unplaced pairs are dropped (the input index is not preserved). Mapper deviation: the Bowtie 2 score model, not Bowtie 1 -v.")]
+    public static ReadPairPlacementsResult PlaceReadPairs(
+        [Description("Contig sequences (non-empty).")] string[] contigs,
+        [Description("Read pairs {read1, read2} in the library's sequenced orientation.")] ReadPairDto[] pairs,
+        [Description("Bowtie -m 1: use only uniquely placed mates (default true).")] bool uniqueOnly = true,
+        [Description("Placement model: 'end-to-end' (default) or 'local'.")] string placementMode = "end-to-end",
+        [Description("--rdg constant (default 5).")] int readGapOpen = 5,
+        [Description("--rdg linear term (default 3).")] int readGapExtend = 3,
+        [Description("--rfg constant (default 5).")] int refGapOpen = 5,
+        [Description("--rfg linear term (default 3).")] int refGapExtend = 3,
+        [Description("--mp maximum mismatch penalty (default 6).")] int maxMismatchPenalty = 6,
+        [Description("--mp minimum mismatch penalty (default 2).")] int minMismatchPenalty = 2,
+        [Description("--np (default 1).")] int nPenalty = 1,
+        [Description("--gbar (default 4, >= 1).")] int gapBarrier = 4,
+        [Description("--ma match bonus (local only). Omit for the mode default.")] int? matchBonus = null,
+        [Description("--score-min function 'T,constant,coefficient'; omit for the mode default.")] string? scoreMin = null,
+        [Description("--n-ceil fraction of the read length (default 0.15).")] double? nCeilFraction = null)
+    {
+        if (contigs is null)
+            throw new ArgumentException("Contigs cannot be null", nameof(contigs));
+        if (pairs is null)
+            throw new ArgumentException("Pairs cannot be null", nameof(pairs));
+        var placement = BuildPlacement(placementMode, readGapOpen, readGapExtend, refGapOpen, refGapExtend, maxMismatchPenalty,
+            minMismatchPenalty, nPenalty, gapBarrier, matchBonus, scoreMin, false, nCeilFraction);
+        var result = global::Seqeron.Genomics.Alignment.SequenceAssembler.PlaceReadPairs(
+            contigs, pairs.Select(p => (p.Read1, p.Read2)).ToList(), placement, uniqueOnly);
+        return new ReadPairPlacementsResult(result.Select(p =>
+            new ReadPairPlacementDto(p.Contig1, p.Start1, p.Length1, p.Reverse1, p.Contig2, p.Start2, p.Length2, p.Reverse2, p.Read1, p.Read2)).ToArray());
+    }
+
+    [McpServerTool(Name = "transitive_reduce_string_graph", Title = "Assembly — String Graph Transitive Reduction (Myers Algorithm 1)", ReadOnly = true)]
+    [Description("Myers' (2005) transitive edge reduction of a string graph (Algorithm 1 as implemented by SGA SGTransitiveReductionVisitor): for every node v with out-edges sorted by overhang (ties by target), an edge v -> x is removed when a path v -> w -> x exists with len(v,w) + len(w,x) <= longest(v) + fuzz (stage 1), or when w -> x is the shortest edge of w or shorter than fuzz (stage 2). Decisions use the original graph; with doubleStranded the twin edge (to^1 -> from^1; node id = read*2 + orientation) is removed with it. Returns the remaining edges in input order.")]
+    public static StringGraphEdgesResult TransitiveReduceStringGraph(
+        [Description("Dovetail edges {from, to, overhang, overlap}: a suffix of node `from` overlaps a prefix of node `to`; overhang = bases of `to` not covered by the overlap.")] StringGraphEdgeDto[] edges,
+        [Description("Number of nodes; edge endpoints must lie in [0, nodeCount).")] int nodeCount,
+        [Description("Fuzz of the reduction (SGA FUZZ = 10), >= 0.")] int fuzz = 10,
+        [Description("Edges come with their twins (node u's twin is u ^ 1); the twin of a removed edge is removed too.")] bool doubleStranded = false)
+    {
+        if (edges is null)
+            throw new ArgumentException("Edges cannot be null", nameof(edges));
+        var kept = global::Seqeron.Genomics.Alignment.SequenceAssembler.TransitiveReduceStringGraph(
+            edges.Select(e => new global::Seqeron.Genomics.Alignment.SequenceAssembler.StringGraphEdge(e.From, e.To, e.Overhang, e.Overlap)).ToList(),
+            nodeCount, fuzz, doubleStranded);
+        return new StringGraphEdgesResult(kept.Select(e => new StringGraphEdgeDto(e.From, e.To, e.Overhang, e.Overlap)).ToArray());
+    }
+
+    [McpServerTool(Name = "clean_string_graph", Title = "Assembly — String Graph Clean-up (SGA assemble)", ReadOnly = true)]
+    [Description("The graph clean-up of SGA assemble on an already transitively reduced string graph, in SGA order: edge cap (--max-edges, super repeats), tip trimming (SGTrimVisitor, minTipLength / tipRounds), small-repeat resolution (SGSmallRepeatResolveVisitor), and variation smoothing (SGSmoothingVisitor with the SGSearch breadth-first walk search, bubbleRounds). Input: the sequence of every oriented node (node 2r / 2r+1 = read r forward / reverse complement when doubleStranded), the dovetail edges, and per-read coverage. Returns per-read removal flags, the remaining edges and the counts of super-repeat reads, tip reads, small-repeat edges, bubbles (complex = more than two branches) and bubble reads. Defaults are SGA's (see assemble_string_graph).")]
+    public static StringGraphCleanupDto CleanStringGraph(
+        [Description("Sequence of every oriented node.")] string[] nodeSequences,
+        [Description("Dovetail edges {from, to, overhang, overlap} (with their twins when doubleStranded).")] StringGraphEdgeDto[] edges,
+        [Description("Coverage of every read (>= 1); one entry per read (nodes / strand count).")] int[] coverage,
+        [Description("Two oriented nodes per read (bidirected graph).")] bool doubleStranded = true,
+        [Description("Remove dead-end unitigs shorter than this many bases (SGA -l; default 300); 0 = no tip removal.")] int minTipLength = 300,
+        [Description("Maximum tip-removal rounds (SGA -x, default 10).")] int tipRounds = 10,
+        [Description("Bubble-removal rounds (SGA -b, default 3); 0 = keep every bubble.")] int bubbleRounds = 3,
+        [Description("Maximum divergence of a removed bubble branch (SGA -d, default 0.05).")] double maxBubbleDivergence = 0.05,
+        [Description("Maximum gap divergence (SGA -g, default 0.01).")] double maxBubbleGapDivergence = 0.01,
+        [Description("Maximum indel length (SGA --max-indel, default 20).")] int maxBubbleIndelLength = 20,
+        [Description("true (default, SGA): cumulative indel length; false = longest single indel run.")] bool cumulativeIndelLength = true,
+        [Description("Most branches of a bubble (SGA MAX_WALKS, default 10).")] int maxBubbleWalks = 10,
+        [Description("Longest bubble walk in bases (SGA MAX_DISTANCE, default 5000).")] int maxBubbleDistance = 5000,
+        [Description("Small-repeat resolution length (SGA -r); 0 (default) = off.")] int smallRepeatResolveLength = 0,
+        [Description("Edge cap per read (SGA --max-edges, default 128).")] int maxEdges = 128,
+        [Description("Fuzz carried in the options (SGA FUZZ = 10; the clean-up itself does not reduce edges).")] int fuzz = 10)
+    {
+        if (nodeSequences is null)
+            throw new ArgumentException("Node sequences cannot be null", nameof(nodeSequences));
+        if (edges is null)
+            throw new ArgumentException("Edges cannot be null", nameof(edges));
+        if (coverage is null)
+            throw new ArgumentException("Coverage cannot be null", nameof(coverage));
+        var options = new global::Seqeron.Genomics.Alignment.SequenceAssembler.StringGraphOptions
+        {
+            Fuzz = fuzz,
+            MinTipLength = minTipLength,
+            TipRounds = tipRounds,
+            BubbleRounds = bubbleRounds,
+            MaxBubbleDivergence = maxBubbleDivergence,
+            MaxBubbleGapDivergence = maxBubbleGapDivergence,
+            MaxBubbleIndelLength = maxBubbleIndelLength,
+            CumulativeIndelLength = cumulativeIndelLength,
+            MaxBubbleWalks = maxBubbleWalks,
+            MaxBubbleDistance = maxBubbleDistance,
+            SmallRepeatResolveLength = smallRepeatResolveLength,
+            MaxEdges = maxEdges,
+        };
+        var r = global::Seqeron.Genomics.Alignment.SequenceAssembler.CleanStringGraph(
+            nodeSequences,
+            edges.Select(e => new global::Seqeron.Genomics.Alignment.SequenceAssembler.StringGraphEdge(e.From, e.To, e.Overhang, e.Overlap)).ToList(),
+            coverage, doubleStranded, options);
+        return new StringGraphCleanupDto(r.RemovedReads.ToArray(),
+            r.Edges.Select(e => new StringGraphEdgeDto(e.From, e.To, e.Overhang, e.Overlap)).ToArray(),
+            r.SuperRepeatReads, r.TipReads, r.SmallRepeatEdges, r.Bubbles, r.ComplexBubbles, r.BubbleReads);
+    }
+
+    [McpServerTool(Name = "gap_observation_std_dev", Title = "Assembly — Std Dev of Spanning-Pair Distances Given the Gap (BESST)", ReadOnly = true)]
+    [Description("Standard deviation of the observed distance o = o1 + o2 of a spanning mate pair given the gap d between two contigs (BESST stddev_given_d, param_est.py; GapEst model): under the model o has density N(o + d; mean, sd^2) * w(o) / G(d) with the weight w of the contig-end truncation; the result is sqrt(E[X^2] - E[X]^2) of X = o + d with the three linear pieces of w integrated as BESST does (normal mass beyond 5 sd dropped; closed-form centred moments). 0 when the variance is negative or not a number (as BESST).")]
+    public static GapObservationStdDevResult GapObservationStdDev(
+        [Description("Library mean outer insert size (> 0).")] double insertMean,
+        [Description("Library insert size standard deviation (> 0).")] double insertStdDev,
+        [Description("Read length (>= 1).")] int readLength,
+        [Description("Length of the first contig (>= readLength).")] int contig1Length,
+        [Description("Length of the second contig (>= readLength).")] int contig2Length,
+        [Description("Gap size d between the contigs (negative = overlap).")] double gap)
+    {
+        try
+        {
+            return new GapObservationStdDevResult(global::Seqeron.Genomics.Alignment.SequenceAssembler.GapObservationStdDev(
+                insertMean, insertStdDev, readLength, contig1Length, contig2Length, gap));
+        }
+        catch (ArgumentOutOfRangeException ex)
+        {
+            throw new ArgumentException(ex.Message, ex.ParamName, ex);
+        }
     }
 
     #endregion

@@ -69,4 +69,10 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `nextseq_trim_index` | 3' stop index of cutadapt --nextseq-trim (two-colour dark-cycle G bases count as low quality). |
 | `poly_a_trim_index` | Cut index of the cutadapt --poly-a trimmer (poly-A tail, or poly-T head with revcomp). |
 | `quality_trim_index` | Cut interval [start, stop) of the cutadapt/BWA running-sum quality trim of one read from its Phred scores. |
+| `align_read` | Places one read on a reference with the gapped Bowtie 2 model: position, CIGAR, score, second-best score and MAPQ. |
+| `bowtie_min_score` | Bowtie 2 minimum valid score: `--score-min` function (default L,-0.6,-0.6) at the read length, truncated toward zero. |
+| `clean_string_graph` | SGA assemble graph clean-up on a reduced string graph: edge cap, tip trimming, small-repeat resolution, bubble smoothing. |
+| `gap_observation_std_dev` | BESST `stddev_given_d`: standard deviation of spanning-pair distances given the gap between two contigs. |
+| `place_read_pairs` | Places both mates of read pairs on contigs (SSPACE mapping step, Bowtie 2 model) as placements for `build_scaffold_links`. |
+| `transitive_reduce_string_graph` | Myers (2005) Algorithm 1 transitive edge reduction of a string graph (SGA `SGTransitiveReductionVisitor`). |
 | `transitive_reduce_links` | Transitive reduction of bundled scaffold links (Huson, Reinert & Myers 2002, section 2.3). |

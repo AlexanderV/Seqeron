@@ -18,7 +18,7 @@ Per query record, the clusters of every reference record are sorted by their fir
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.AnchorExtension.cs#L145](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.AnchorExtension.cs#L145)
+- Source: [GenomeAssemblyAnalyzer.AnchorExtension.cs#L149](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.AnchorExtension.cs#L149)
 - Algorithm doc: [Assembly_Comparison.md](../../algorithms/Assembly/Assembly_Comparison.md) section 6.4
 
 ## Input Schema
@@ -39,6 +39,8 @@ Per query record, the clusters of every reference record are sorted by their fir
 | `minAlignment` | integer | No | default 0 |
 | `banded` | boolean | No | default False |
 | `uniqueInBoth` | boolean | No | default False |
+| `forwardOnly` | boolean | No | Use only the forward strand of the query sequences (nucmer -f/--forward); conflicts with reverseOnly. (default: false) |
+| `reverseOnly` | boolean | No | Use only the reverse complement of the query sequences (nucmer -r/--reverse); conflicts with forwardOnly. (default: false) |
 
 ## Output Schema
 
@@ -59,5 +61,5 @@ Per query record, the clusters of every reference record are sorted by their fir
 
 ## References
 
-- [GenomeAssemblyAnalyzer.NucmerAlign](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.AnchorExtension.cs#L145)
+- [GenomeAssemblyAnalyzer.NucmerAlign](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.AnchorExtension.cs#L149)
 - [find_syntenic_blocks_assemblies](find_syntenic_blocks_assemblies.md)

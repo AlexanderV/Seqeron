@@ -25,8 +25,6 @@ Assemble reads using a de Bruijn graph: shred reads into their distinct k-mers (
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `reads` | array<string> | Yes | Input sequence reads. |
-| `minOverlap` | integer | No | Minimum overlap length (shared parameter; not the operative knob here). (default: 20) |
-| `minIdentity` | number | No | Minimum identity (shared parameter). (default: 0.9) |
 | `kmerSize` | integer | No | K-mer size used to build the de Bruijn graph (>= 2; odd recommended with includeReverseComplement). (default: 31) |
 | `minContigLength` | integer | No | Minimum contig length to keep (bp). (default: 100) |
 | `includeReverseComplement` | boolean | No | Treat reads as double-stranded DNA: add each k-mer's reverse complement (Velvet; default true). False = forward strand only (Rosalind BA3M single-strand model). (default: true) |

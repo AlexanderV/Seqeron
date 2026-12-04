@@ -237,6 +237,30 @@ public record MateEdgeLengthResult(double Length);
 /// <summary>Bowtie 2 MAPQ (0..42) and the minimum valid end-to-end score L,-0.6,-0.6 of the read length.</summary>
 public record BowtieMapqResult(int Mapq, int MinScore);
 
+/// <summary>Bowtie 2 minimum valid alignment score (<c>--score-min</c> evaluated at the read length, truncated toward zero).</summary>
+public record BowtieMinScoreResult(int MinScore);
+
+/// <summary>Primary alignment of one read (<c>align_read</c>); <c>Aligned = false</c> when no alignment reaches the minimum score.</summary>
+public record AlignReadResult(
+    bool Aligned, int Position, int ReferenceEnd, bool Reverse, string? Cigar, int Score, int? SecondBestScore, int Mapq, int Matches);
+
+/// <summary>Read pairs with both mates placed on the contigs (reference footprint, mate bases on the contig's forward strand).</summary>
+public record ReadPairPlacementsResult(ReadPairPlacementDto[] Placements);
+
+/// <summary>Dovetail edge of a string graph: a suffix of <c>From</c> overlaps a prefix of <c>To</c>; <c>Overhang</c> = bases of <c>To</c> beyond the overlap.</summary>
+public record StringGraphEdgeDto(int From, int To, int Overhang, int Overlap);
+
+/// <summary>String-graph edges.</summary>
+public record StringGraphEdgesResult(StringGraphEdgeDto[] Edges);
+
+/// <summary>Outcome of the SGA graph clean-up (<c>clean_string_graph</c>).</summary>
+public record StringGraphCleanupDto(
+    bool[] RemovedReads, StringGraphEdgeDto[] Edges, int SuperRepeatReads, int TipReads, int SmallRepeatEdges,
+    int Bubbles, int ComplexBubbles, int BubbleReads);
+
+/// <summary>BESST <c>stddev_given_d</c>.</summary>
+public record GapObservationStdDevResult(double StdDev);
+
 // ================================
 // Input DTOs
 // ================================

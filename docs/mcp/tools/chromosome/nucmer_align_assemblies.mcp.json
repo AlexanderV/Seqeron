@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.NucmerAlign",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.AnchorExtension.cs#L145",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.AnchorExtension.cs#L149",
   "description": "MUMmer 4 nucmer alignment of assembly 2 (query) against assembly 1 (reference): MUM anchors, mgaps clusters and postnuc anchor extension producing delta alignment records with real identity, similarity, error counts and delta-encoded indels.",
   "inputSchema": {
     "type": "object",
@@ -101,6 +101,14 @@
       "uniqueInBoth": {
         "type": "boolean",
         "default": false
+      },
+      "forwardOnly": {
+        "type": "boolean",
+        "description": "Use only the forward strand of the query sequences (nucmer -f/--forward); conflicts with reverseOnly."
+      },
+      "reverseOnly": {
+        "type": "boolean",
+        "description": "Use only the reverse complement of the query sequences (nucmer -r/--reverse); conflicts with forwardOnly."
       }
     },
     "required": [
@@ -208,13 +216,13 @@
         "assembly1": [
           {
             "id": "r",
-            "sequence": "…(600 bp)"
+            "sequence": "\u2026(600 bp)"
           }
         ],
         "assembly2": [
           {
             "id": "q",
-            "sequence": "…(same, base 300 substituted)"
+            "sequence": "\u2026(same, base 300 substituted)"
           }
         ]
       },

@@ -14,16 +14,6 @@
         "type": "array",
         "description": "Input sequence reads."
       },
-      "minOverlap": {
-        "type": "integer",
-        "description": "Minimum overlap length (shared parameter; not the operative knob here).",
-        "default": 20
-      },
-      "minIdentity": {
-        "type": "number",
-        "description": "Minimum identity (shared parameter).",
-        "default": 0.9
-      },
       "kmerSize": {
         "type": "integer",
         "description": "K-mer size used to build the de Bruijn graph (>= 2; odd recommended with includeReverseComplement).",
