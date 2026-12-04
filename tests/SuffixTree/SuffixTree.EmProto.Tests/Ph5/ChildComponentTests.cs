@@ -349,7 +349,7 @@ public class ChildComponentTests
         using (var w = new AlignedWindowWriter(path, 16 << 20, 1 << 20, 16, flushOnRelease: false))
         {
             for (long i = 0; i < (16 << 20) / 4; i += 1024) w.Write32(i, 1);
-            SpinWait.SpinUntil(() => false, 80); // let the sampler see the dirty pages
+            SpinWait.SpinUntil(() => sampler.Series.Count > 3, 10_000); // let the sampler see the dirty pages (a slow runner takes its samples late: wait for them, not for a fixed time)
             DirtyStats during = sampler.Stop();
             Assert.That(during.Samples, Is.GreaterThan(3));
             Assert.That(during.MaxProcessDirtyKb, Is.GreaterThan(8 * 1024), "the per-process view sees the mapped dirty pages of the file under the prefix");
