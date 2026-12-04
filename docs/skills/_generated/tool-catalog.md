@@ -4,14 +4,17 @@
 
 <!-- BEGIN generated: do not edit by hand -->
 
-## Alignment (33 tools)
+## Alignment (44 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
 | `alignment_statistics` | `SequenceAligner.CalculateStatistics` | [doc](../../mcp/tools/alignment/alignment_statistics.md) |
 | `assemble_de_bruijn` | `SequenceAssembler.AssembleDeBruijn` | [doc](../../mcp/tools/alignment/assemble_de_bruijn.md) |
 | `assemble_olc` | `SequenceAssembler.AssembleOLC` | [doc](../../mcp/tools/alignment/assemble_olc.md) |
+| `assemble_string_graph` | `SequenceAssembler.AssembleStringGraph` | [doc](../../mcp/tools/alignment/assemble_string_graph.md) |
 | `assembly_stats` | `SequenceAssembler.CalculateStats` | [doc](../../mcp/tools/alignment/assembly_stats.md) |
+| `bowtie_mapq2` | `SequenceAssembler.BowtieMapq2` | [doc](../../mcp/tools/alignment/bowtie_mapq2.md) |
+| `build_de_bruijn_graph` | `SequenceAssembler.BuildDeBruijnGraph` | [doc](../../mcp/tools/alignment/build_de_bruijn_graph.md) |
 | `build_scaffold_links` | `SequenceAssembler.BuildScaffoldLinks` | [doc](../../mcp/tools/alignment/build_scaffold_links.md) |
 | `bundle_mate_edges` | `SequenceAssembler.BundleMateEdges` | [doc](../../mcp/tools/alignment/bundle_mate_edges.md) |
 | `calculate_coverage` | `SequenceAssembler.CalculateCoverage` | [doc](../../mcp/tools/alignment/calculate_coverage.md) |
@@ -21,10 +24,12 @@
 | `edit_alignment` | `ApproximateMatcher.GetEditAlignment` | [doc](../../mcp/tools/alignment/edit_alignment.md) |
 | `error_correct_reads` | `SequenceAssembler.ErrorCorrectReads` | [doc](../../mcp/tools/alignment/error_correct_reads.md) |
 | `estimate_gap_size` | `SequenceAssembler.EstimateGapSize` | [doc](../../mcp/tools/alignment/estimate_gap_size.md) |
+| `estimate_kmer_cutoff` | `SequenceAssembler.EstimateKmerCutoff` | [doc](../../mcp/tools/alignment/estimate_kmer_cutoff.md) |
 | `find_all_overlaps` | `SequenceAssembler.FindAllOverlaps` | [doc](../../mcp/tools/alignment/find_all_overlaps.md) |
 | `find_all_overlaps_gapped` | `SequenceAssembler.FindAllOverlapsGapped` | [doc](../../mcp/tools/alignment/find_all_overlaps_gapped.md) |
 | `find_best_match` | `ApproximateMatcher.FindBestMatch` | [doc](../../mcp/tools/alignment/find_best_match.md) |
 | `find_edit_end_positions` | `ApproximateMatcher.FindEditEndPositions` | [doc](../../mcp/tools/alignment/find_edit_end_positions.md) |
+| `find_maximal_non_branching_paths` | `SequenceAssembler.FindMaximalNonBranchingPaths` | [doc](../../mcp/tools/alignment/find_maximal_non_branching_paths.md) |
 | `find_overlap` | `SequenceAssembler.FindOverlap` | [doc](../../mcp/tools/alignment/find_overlap.md) |
 | `find_overlap_gapped` | `SequenceAssembler.FindOverlapGapped` | [doc](../../mcp/tools/alignment/find_overlap_gapped.md) |
 | `find_with_edits` | `ApproximateMatcher.FindWithEdits` | [doc](../../mcp/tools/alignment/find_with_edits.md) |
@@ -33,16 +38,22 @@
 | `frequent_kmers_with_mismatches` | `ApproximateMatcher.FindFrequentKmersWithMismatches` | [doc](../../mcp/tools/alignment/frequent_kmers_with_mismatches.md) |
 | `frequent_kmers_with_mismatches_and_revcomp` | `ApproximateMatcher.FindFrequentKmersWithMismatchesAndReverseComplements` | [doc](../../mcp/tools/alignment/frequent_kmers_with_mismatches_and_revcomp.md) |
 | `global_align` | `SequenceAligner.GlobalAlign` | [doc](../../mcp/tools/alignment/global_align.md) |
+| `kmer_multiplicity_histogram` | `SequenceAssembler.BuildKmerMultiplicityHistogram` | [doc](../../mcp/tools/alignment/kmer_multiplicity_histogram.md) |
 | `local_align` | `SequenceAligner.LocalAlign` | [doc](../../mcp/tools/alignment/local_align.md) |
+| `mate_edge_length` | `SequenceAssembler.MateEdgeLength` | [doc](../../mcp/tools/alignment/mate_edge_length.md) |
 | `merge_contigs` | `SequenceAssembler.MergeContigs` | [doc](../../mcp/tools/alignment/merge_contigs.md) |
 | `merge_sequences` | `SequenceAssembler.MergeSequences` | [doc](../../mcp/tools/alignment/merge_sequences.md) |
 | `multiple_align` | `SequenceAligner.MultipleAlign` | [doc](../../mcp/tools/alignment/multiple_align.md) |
+| `nextseq_trim_index` | `SequenceAssembler.NextSeqTrimIndex` | [doc](../../mcp/tools/alignment/nextseq_trim_index.md) |
+| `poly_a_trim_index` | `SequenceAssembler.PolyATrimIndex` | [doc](../../mcp/tools/alignment/poly_a_trim_index.md) |
+| `quality_trim_index` | `SequenceAssembler.QualityTrimIndex` | [doc](../../mcp/tools/alignment/quality_trim_index.md) |
 | `quality_trim_reads` | `SequenceAssembler.QualityTrimReads` | [doc](../../mcp/tools/alignment/quality_trim_reads.md) |
 | `scaffold_contigs` | `SequenceAssembler.Scaffold` | [doc](../../mcp/tools/alignment/scaffold_contigs.md) |
 | `semi_global_align` | `SequenceAligner.SemiGlobalAlign` | [doc](../../mcp/tools/alignment/semi_global_align.md) |
 | `sequence_identity` | `SequenceAssembler.CalculateIdentity` | [doc](../../mcp/tools/alignment/sequence_identity.md) |
+| `transitive_reduce_links` | `SequenceAssembler.TransitiveReduceLinks` | [doc](../../mcp/tools/alignment/transitive_reduce_links.md) |
 
-## Analysis (132 tools)
+## Analysis (133 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -162,6 +173,7 @@
 | `rna_complement_base` | `RnaSecondaryStructure.GetComplement` | [doc](../../mcp/tools/analysis/rna_complement_base.md) |
 | `rna_mfe_structure` | `RnaSecondaryStructure.PredictStructureMfe` | [doc](../../mcp/tools/analysis/rna_mfe_structure.md) |
 | `rna_partition_function` | `RnaSecondaryStructure.CalculatePartitionFunction` | [doc](../../mcp/tools/analysis/rna_partition_function.md) |
+| `rna_pseudoknot_structure` | `RnaSecondaryStructure.PredictStructurePseudoknotRecursive` | [doc](../../mcp/tools/analysis/rna_pseudoknot_structure.md) |
 | `rna_structure_energy` | `RnaSecondaryStructure.CalculateFreeEnergy` | [doc](../../mcp/tools/analysis/rna_structure_energy.md) |
 | `rna_windowed_accessibility` | `RnaSecondaryStructure.CalculateWindowedPartition` | [doc](../../mcp/tools/analysis/rna_windowed_accessibility.md) |
 | `scan_with_alphabet_pwm` | `MotifFinder.ScanWithAlphabetPwm` | [doc](../../mcp/tools/analysis/scan_with_alphabet_pwm.md) |
@@ -314,7 +326,7 @@
 | `variant_statistics` | `VariantCaller.CalculateStatistics` | [doc](../../mcp/tools/annotation/variant_statistics.md) |
 | `variants_to_vcf` | `VariantCaller.ToVcfLines` | [doc](../../mcp/tools/annotation/variants_to_vcf.md) |
 
-## Chromosome (32 tools)
+## Chromosome (36 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -335,8 +347,10 @@
 | `estimate_completeness_from_kmers` | `GenomeAssemblyAnalyzer.EstimateCompletenessFromKmers` | [doc](../../mcp/tools/chromosome/estimate_completeness_from_kmers.md) |
 | `estimate_telomere_length_from_ts_ratio` | `ChromosomeAnalyzer.EstimateTelomereLengthFromTSRatio` | [doc](../../mcp/tools/chromosome/estimate_telomere_length_from_ts_ratio.md) |
 | `extract_contigs` | `GenomeAssemblyAnalyzer.ExtractContigs` | [doc](../../mcp/tools/chromosome/extract_contigs.md) |
+| `filter_by_length` | `GenomeAssemblyAnalyzer.FilterByLength` | [doc](../../mcp/tools/chromosome/filter_by_length.md) |
 | `find_gaps` | `GenomeAssemblyAnalyzer.FindGaps` | [doc](../../mcp/tools/chromosome/find_gaps.md) |
 | `find_heterochromatin_regions` | `ChromosomeAnalyzer.FindHeterochromatinRegions` | [doc](../../mcp/tools/chromosome/find_heterochromatin_regions.md) |
+| `find_marker_hits` | `GenomeAssemblyAnalyzer.FindMarkerHits` | [doc](../../mcp/tools/chromosome/find_marker_hits.md) |
 | `find_repetitive_regions` | `GenomeAssemblyAnalyzer.FindRepetitiveRegions` | [doc](../../mcp/tools/chromosome/find_repetitive_regions.md) |
 | `find_suspicious_regions` | `GenomeAssemblyAnalyzer.FindSuspiciousRegions` | [doc](../../mcp/tools/chromosome/find_suspicious_regions.md) |
 | `find_syntenic_blocks_assemblies` | `GenomeAssemblyAnalyzer.FindSyntenicBlocks` | [doc](../../mcp/tools/chromosome/find_syntenic_blocks_assemblies.md) |
@@ -350,6 +364,8 @@
 | `nx_statistics` | `GenomeAssemblyAnalyzer.CalculateNx` | [doc](../../mcp/tools/chromosome/nx_statistics.md) |
 | `predict_g_bands` | `ChromosomeAnalyzer.PredictGBands` | [doc](../../mcp/tools/chromosome/predict_g_bands.md) |
 | `repeat_content` | `GenomeAssemblyAnalyzer.CalculateRepeatContent` | [doc](../../mcp/tools/chromosome/repeat_content.md) |
+| `sort_by_length` | `GenomeAssemblyAnalyzer.SortByLength` | [doc](../../mcp/tools/chromosome/sort_by_length.md) |
+| `window_masker_thresholds` | `GenomeAssemblyAnalyzer.ComputeWindowMaskerThresholds` | [doc](../../mcp/tools/chromosome/window_masker_thresholds.md) |
 
 ## Core (18 tools)
 

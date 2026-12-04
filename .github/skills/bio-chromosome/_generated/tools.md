@@ -23,8 +23,10 @@
 | `estimate_completeness_from_kmers` | Chromosome | `GenomeAssemblyAnalyzer.EstimateCompletenessFromKmers` | [doc](../../../../docs/mcp/tools/chromosome/estimate_completeness_from_kmers.md) |
 | `estimate_telomere_length_from_ts_ratio` | Chromosome | `ChromosomeAnalyzer.EstimateTelomereLengthFromTSRatio` | [doc](../../../../docs/mcp/tools/chromosome/estimate_telomere_length_from_ts_ratio.md) |
 | `extract_contigs` | Chromosome | `GenomeAssemblyAnalyzer.ExtractContigs` | [doc](../../../../docs/mcp/tools/chromosome/extract_contigs.md) |
+| `filter_by_length` | Chromosome | `GenomeAssemblyAnalyzer.FilterByLength` | [doc](../../../../docs/mcp/tools/chromosome/filter_by_length.md) |
 | `find_gaps` | Chromosome | `GenomeAssemblyAnalyzer.FindGaps` | [doc](../../../../docs/mcp/tools/chromosome/find_gaps.md) |
 | `find_heterochromatin_regions` | Chromosome | `ChromosomeAnalyzer.FindHeterochromatinRegions` | [doc](../../../../docs/mcp/tools/chromosome/find_heterochromatin_regions.md) |
+| `find_marker_hits` | Chromosome | `GenomeAssemblyAnalyzer.FindMarkerHits` | [doc](../../../../docs/mcp/tools/chromosome/find_marker_hits.md) |
 | `find_repetitive_regions` | Chromosome | `GenomeAssemblyAnalyzer.FindRepetitiveRegions` | [doc](../../../../docs/mcp/tools/chromosome/find_repetitive_regions.md) |
 | `find_suspicious_regions` | Chromosome | `GenomeAssemblyAnalyzer.FindSuspiciousRegions` | [doc](../../../../docs/mcp/tools/chromosome/find_suspicious_regions.md) |
 | `find_syntenic_blocks_assemblies` | Chromosome | `GenomeAssemblyAnalyzer.FindSyntenicBlocks` | [doc](../../../../docs/mcp/tools/chromosome/find_syntenic_blocks_assemblies.md) |
@@ -38,5 +40,7 @@
 | `nx_statistics` | Chromosome | `GenomeAssemblyAnalyzer.CalculateNx` | [doc](../../../../docs/mcp/tools/chromosome/nx_statistics.md) |
 | `predict_g_bands` | Chromosome | `ChromosomeAnalyzer.PredictGBands` | [doc](../../../../docs/mcp/tools/chromosome/predict_g_bands.md) |
 | `repeat_content` | Chromosome | `GenomeAssemblyAnalyzer.CalculateRepeatContent` | [doc](../../../../docs/mcp/tools/chromosome/repeat_content.md) |
+| `sort_by_length` | Chromosome | `GenomeAssemblyAnalyzer.SortByLength` | [doc](../../../../docs/mcp/tools/chromosome/sort_by_length.md) |
+| `window_masker_thresholds` | Chromosome | `GenomeAssemblyAnalyzer.ComputeWindowMaskerThresholds` | [doc](../../../../docs/mcp/tools/chromosome/window_masker_thresholds.md) |
 
 <!-- END generated -->
