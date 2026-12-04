@@ -1,0 +1,141 @@
+# S2.11 package-end policy (run_package_end_policy.sh, one stage at a time; head 506a3b41 / 7414e395 for the chain, code head 876f1a95). Result lines of the logs; the logs themselves are not kept.
+
+## chain 1 (stages python workflow build default persistent emproto exhaustive fuzz harness large checked)
+15:44:30 chain start head 506a3b41 stages python workflow build default persistent emproto exhaustive fuzz harness large checked
+15:44:30 S python
+15:44:31 python rc=0
+15:44:31 S workflow
+15:44:31 workflow rc=0
+15:44:31 S build
+15:45:11 build rc=0
+15:45:11 S default
+16:15:17 default rc=1
+16:15:18 skips default rc=0
+16:15:18 S persistent
+16:15:43 persistent rc=0
+16:15:43 S emproto
+16:32:44 emproto rc=0
+16:32:44 S exhaustive
+16:56:02 exhaustive rc=0
+16:56:02 S fuzz
+17:16:08 fuzz rc=0
+17:16:08 S harness
+17:29:53 harness seed 20261204 rc=0
+17:29:53 S large
+17:49:50 large rc=0
+17:49:50 large summary rc=0
+17:49:50 S checked
+17:51:09 build checked rc=0
+18:32:14 checked rc=1
+18:32:14 skips checked rc=0
+18:32:14 ALLDONE
+
+## python.log (tail)
+----------------------------------------------------------------------
+Ran 63 tests in 1.273s
+
+OK
+
+## workflow.log (tail)
+all checks hold
+
+## default.log
+  Failed TheEsaProject_HasNoSpanWithANarrowedOrSectionLength_ThatIsNotOnTheAllowList [11 ms]
+Failed!  - Failed:     1, Passed: 14570, Skipped:    39, Total: 14610, Duration: 29 m 58 s - SuffixTree.Esa.Tests.dll (net10.0)
+
+## persistent.log
+Passed!  - Failed:     0, Passed:   672, Skipped:     0, Total:   672, Duration: 17 s - SuffixTree.Persistent.Tests.dll (net10.0)
+
+## emproto.log
+Passed!  - Failed:     0, Passed:   533, Skipped:     3, Total:   536, Duration: 16 m 47 s - SuffixTree.EmProto.Tests.dll (net10.0)
+
+## exhaustive.log
+Passed!  - Failed:     0, Passed:    82, Skipped:     0, Total:    82, Duration: 23 m 15 s - SuffixTree.Esa.Tests.dll (net10.0)
+
+## fuzz.log
+Passed!  - Failed:     0, Passed:    41, Skipped:     0, Total:    41, Duration: 20 m 4 s - SuffixTree.Esa.Tests.dll (net10.0)
+
+## harness.log
+Passed!  - Failed:     0, Passed:     1, Skipped:     0, Total:     1, Duration: 13 m 42 s - SuffixTree.Esa.Tests.dll (net10.0)
+
+## large.log
+Passed!  - Failed:     0, Passed:   434, Skipped:     0, Total:   434, Duration: 19 m 53 s - SuffixTree.Esa.Tests.dll (net10.0)
+
+## checked.log
+  Failed ReadsRacingDispose_OfAFileBackedTree_CompleteOrThrowObjectDisposed_AndNeverTouchTheUnmappedView [20 m]
+Failed!  - Failed:     1, Passed: 14589, Skipped:    20, Total: 14610, Duration: 40 m 58 s - SuffixTree.Esa.Tests.dll (net10.0)
+
+## skips_default.log
+- executed: 14571
+- skipped (ignore rows of the list): 39
+- explicit, not selected: 1236
+- unlisted skips: 0
+
+the skips of the run are exactly the skips of the list: holds (39 skipped, 1236 explicit not selected)
+
+## skips_checked.log
+- executed: 14590
+- skipped (ignore rows of the list): 20
+- explicit, not selected: 1236
+- unlisted skips: 0
+
+the skips of the run are exactly the skips of the list: holds (20 skipped, 1236 explicit not selected)
+
+## harness report (first lines)
+full differential fuzz: master seed 20261204, 822.5 s, 174833 cases, 0 failure(s)
+lane tiny: budget 144 s, ran 144.1 s, 2105 cases (66940 code units), 783 skipped, 0 failure(s); first permutation:9d558fddef98d9a5:46:46:0, last fibonacci:22edf4a55cd6804f:12:257:3508
+lane small: budget 144 s, ran 145.1 s, 661 cases (392874 code units), 277 skipped, 0 failure(s); first runs:9538c99df5f3c20e:261:26:2, last splice:4343346f7fda4960:663:2:0
+lane large: budget 96 s, ran 97.5 s, 63 cases (1438605 code units), 30 skipped, 0 failure(s); first runs:03d4b32d9a5ea6ca:52175:2:3, last debruijn:5ca57831811511a2:59930:5:0
+lane xl: budget 36 s, ran 254.6 s, 4 cases (977261 code units), 0 skipped, 0 failure(s); first abab-noise:f4507a7cd21d1f15:165669:8:26, last akb:5168afa90fc3b996:274937:4:61
+lane corruption: budget 108 s, ran 108.1 s, 171932 cases (37879094 code units), 66508 skipped, 0 failure(s); first periodic-noise:8a0aae26844ddbad:3967:1:49/SealedPayloadFlip, last abab-noise:701f39c872f09d68:3702:2:13/SealedByteFlip
+lane concurrency: budget 72 s, ran 73.0 s, 68 cases (18733 code units), 0 skipped, 0 failure(s); first thue-morse:412e7bdb4884ec5f:60:2:2295, last permutation:9e7696dae7eba44f:118:118:0; 3080 repetitions of 4 threads
+
+## Large summary
+### Large
+
+434 passed, 0 failed, 0 not executed; 434 ran in 19 min 55 s (the span of the run, from the trx).
+
+**Red as expected (0 of 0 listed):**
+
+## default rerun after the span-lint allow-list line (stages build default)
+20:00:53 chain start head 7414e395 stages build default
+20:00:53 S build
+20:02:00 build rc=0
+20:02:00 S default
+20:36:50 default rc=0
+20:36:50 skips default rc=0
+20:36:50 ALLDONE
+Passed!  - Failed:     0, Passed: 14571, Skipped:    39, Total: 14610, Duration: 34 m 43 s - SuffixTree.Esa.Tests.dll (net10.0)
+- executed: 14571
+- skipped (ignore rows of the list): 39
+- explicit, not selected: 1236
+- unlisted skips: 0
+
+the skips of the run are exactly the skips of the list: holds (39 skipped, 1236 explicit not selected)
+
+## other projects (run by hand, Release)
+SuffixTree.Tests: Passed! 494 of 494; SuffixTree.Mcp.Core.Tests: Passed! 137 of 137; apps/SuffixTree.Esa.Bench and apps/SuffixTree.EmProto: 0 warnings, 0 errors
+
+## checked rerun (stage checked alone, after the default rerun; head 7414e395)
+20:41:54 chain start head 7414e395 stages checked
+20:41:54 S checked
+20:42:27 build checked rc=0
+21:16:47 checked rc=0
+21:16:47 skips checked rc=0
+21:16:47 ALLDONE
+Passed!  - Failed:     0, Passed: 14590, Skipped:    20, Total: 14610, Duration: 34 m 12 s - SuffixTree.Esa.Tests.dll (net10.0)
+- executed: 14590
+- skipped (ignore rows of the list): 20
+- explicit, not selected: 1236
+- unlisted skips: 0
+
+the skips of the run are exactly the skips of the list: holds (20 skipped, 1236 explicit not selected)
+
+## FacadeDisposeRaceTests.ReadsRacingDispose_OfAFileBackedTree... (the red of the first checked run), durations of the test (the child process of the Dispose race)
+default run of the chain: 4 min 56 s (pass)
+checked run 1 of the chain: 20 min 00 s, the bound of the test (fail)
+checked, the test alone in the same tree: > 20 min (fail); 10 min 23 s (pass)
+checked rerun of the whole stage: 13 min 26 s (pass)
+checked, the start head a7096747 in its own worktree: 9 min 03 s (pass), 7 min 13 s (pass)
+checked, this head in a worktree without the test folders of the package: one run killed at 19 min 35 s without a verdict; 10 min 34 s (pass; a temporary per-round timer in the probe: 5.4 s a round; the head's own probe: 4.4 s a round)
+(nothing of the package is on the path of the test; the probes are not committed)
