@@ -34,6 +34,9 @@ internal sealed record SortOptions
     /// <summary>The ledger of the scratch bytes (null = a private one over <see cref="Counters"/>).</summary>
     internal ScratchLedger? Ledger { get; init; }
 
+    /// <summary>The pool of the write buffers of the position writers (S2.14b; null = a private one that the sort empties when it ends). A test passes its own to read its counters.</summary>
+    internal PositionBuffers? Buffers { get; init; }
+
     /// <summary>Shared cap of the native working buffers (null = unlimited).</summary>
     internal ArenaBudget? Budget { get; init; }
 
@@ -119,7 +122,7 @@ internal sealed class BucketSorter
         string dir = Path.GetFullPath(options.ScratchDir);
         bool createdRoot = !Directory.Exists(dir);
         ScratchLedger ledger = options.Ledger ?? new ScratchLedger(options.Counters);
-        var files = new PositionFiles(dir, options.FilePrefix, ledger, options.Counters);
+        var files = new PositionFiles(dir, options.FilePrefix, ledger, options.Counters, options.Buffers);
         try
         {
             Directory.CreateDirectory(dir);

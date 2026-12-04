@@ -53,11 +53,14 @@ internal sealed class MemoryPositions(uint[] data, int count) : IPosSource
 }
 
 /// <summary>Where the position files of one sort go: the directory, the prefix of their names, a numbering that belongs to the sort (never shared with another), the ledger and the counters.</summary>
-internal sealed class PositionFiles(string directory, string prefix, ScratchLedger ledger, IoCounters? counters)
+internal sealed class PositionFiles(string directory, string prefix, ScratchLedger ledger, IoCounters? counters, PositionBuffers? buffers = null)
 {
     private int _next;
 
     internal ScratchLedger Ledger { get; } = ledger;
+
+    /// <summary>The arrays that the writers and the scans of this sort rent (S2.14b); empty when the sort ends.</summary>
+    internal PositionBuffers Buffers { get; } = buffers ?? new();
 
     internal string NextPath() => Path.Combine(directory, $"{prefix}-{Interlocked.Increment(ref _next):D8}.bin");
 
