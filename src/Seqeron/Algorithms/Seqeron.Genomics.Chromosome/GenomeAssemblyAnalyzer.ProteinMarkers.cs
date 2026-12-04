@@ -22,6 +22,19 @@ public static partial class GenomeAssemblyAnalyzer
     /// </summary>
     public const double DefaultProteinMaxEValue = 1e-3;
 
+    /// <summary>How candidate protein HSPs are produced from the seeded diagonals.</summary>
+    public enum ProteinExtension
+    {
+        /// <summary>One exhaustive Smith-Waterman-Gotoh alignment per seeded cluster (explicit mode).</summary>
+        Exhaustive,
+        /// <summary>
+        /// The BLAST+ tblastn pipeline: two-hit ungapped X-drop extension, preliminary gapped X-drop extension (15 bits),
+        /// traceback with the final X-drop (25 bits), common-endpoint purge, re-evaluation and containment
+        /// (<see cref="BlastProteinExtension"/>).
+        /// </summary>
+        BlastXDrop
+    }
+
     /// <summary>compleasm <c>--min_identity</c> default for protein markers (0.4).</summary>
     public const double DefaultProteinIdentityThreshold = 0.4;
 
@@ -54,7 +67,8 @@ public static partial class GenomeAssemblyAnalyzer
         int twoHitWindow = ProteinTwoHitWindow,
         double? maxEValue = DefaultProteinMaxEValue,
         GeneticCode? geneticCode = null,
-        bool sumStatistics = true)
+        bool sumStatistics = true,
+        ProteinExtension extension = ProteinExtension.Exhaustive)
     {
         ArgumentNullException.ThrowIfNull(assembly);
         ArgumentNullException.ThrowIfNull(proteinMarkers);
@@ -73,7 +87,7 @@ public static partial class GenomeAssemblyAnalyzer
         int single = 0, duplicated = 0, fragmented = 0, missing = 0;
         foreach (string marker in markers)
         {
-            var hits = FindProteinHitsCore(marker, assemblySeqs, frames, totalNucleotides, neighborhoodThreshold, twoHitWindow, maxEValue, sumStatistics);
+            var hits = FindProteinHitsCore(marker, assemblySeqs, frames, totalNucleotides, neighborhoodThreshold, twoHitWindow, maxEValue, sumStatistics, extension);
             switch (ClassifyMarker(hits, identityThreshold, coverageThreshold, minLengthFraction))
             {
                 case MarkerClass.Single: single++; break;
@@ -115,7 +129,8 @@ public static partial class GenomeAssemblyAnalyzer
         int twoHitWindow = ProteinTwoHitWindow,
         double? maxEValue = DefaultProteinMaxEValue,
         GeneticCode? geneticCode = null,
-        bool sumStatistics = true)
+        bool sumStatistics = true,
+        ProteinExtension extension = ProteinExtension.Exhaustive)
     {
         ArgumentNullException.ThrowIfNull(proteinMarker);
         ArgumentNullException.ThrowIfNull(assembly);
@@ -123,7 +138,7 @@ public static partial class GenomeAssemblyAnalyzer
         string marker = RequireProteinMarker("marker", proteinMarker, nameof(proteinMarker));
         var seqs = MaterializeAssembly(assembly, nameof(assembly));
         return FindProteinHitsCore(marker, seqs, TranslateAssembly(seqs, geneticCode), seqs.Sum(s => (long)s.Sequence.Length),
-            neighborhoodThreshold, twoHitWindow, maxEValue, sumStatistics);
+            neighborhoodThreshold, twoHitWindow, maxEValue, sumStatistics, extension);
     }
 
     private static void ValidateProteinSearchOptions(int neighborhoodThreshold, int twoHitWindow, double? maxEValue)
@@ -202,9 +217,11 @@ public static partial class GenomeAssemblyAnalyzer
         int threshold,
         int window,
         double? maxEValue,
-        bool sumStatistics)
+        bool sumStatistics,
+        ProteinExtension extension = ProteinExtension.Exhaustive)
     {
         int m = marker.Length;
+        bool blast = extension == ProteinExtension.BlastXDrop && window > 0;
         var index = BuildNeighborhoodIndex(marker, threshold);
         var stats = BlastStatistics.GetBlosum62GappedParameters(ProteinAligner.DefaultGapOpen, ProteinAligner.DefaultGapExtend);
         var spouge = BlastStatistics.GetBlosum62SpougeParameters(ProteinAligner.DefaultGapOpen, ProteinAligner.DefaultGapExtend);
@@ -221,12 +238,39 @@ public static partial class GenomeAssemblyAnalyzer
             searchSpaceEff = (long)Math.Max(m - lengthAdjustment, 1) * Math.Max(dbAa - (long)assembly.Count * lengthAdjustment, 1);
         }
         double candidateCutoff = Math.Max(maxEValue ?? 10.0, 10.0);
+        BlastProteinExtension.Parameters blastParams = default;
+        if (blast)
+        {
+            long minSubjectAa = Math.Max(assembly.Min(a => (long)a.Sequence.Length) / 3, 1);
+            blastParams = BlastProteinExtension.ComputeParameters(m, minSubjectAa, dbLength, candidateCutoff, sumStatistics);
+        }
 
         for (int s = 0; s < assembly.Count; s++)
         {
             int nucLength = assembly[s].Sequence.Length;
             var candidates = new List<(int Frame, int FrameLength, int SStart, int SEnd, ProteinAlignment Aln)>();
-            foreach (var (frame, protein) in translated[s])
+            if (blast)
+            {
+                var prelim = new List<BlastProteinExtension.Hsp>();
+                foreach (var (frame, protein) in translated[s])
+                {
+                    if (protein.Length < ProteinSeedWordSize)
+                        continue;
+                    prelim.AddRange(BlastProteinExtension.PreliminaryFrame(marker, protein, frame, ProteinWordHits(protein, index), window, blastParams));
+                }
+                foreach (var h in BlastProteinExtension.Traceback(marker, prelim, blastParams))
+                {
+                    var aln = new ProteinAlignment(h.Score, h.QStart, h.QEnd - 1, h.SStart, h.SEnd - 1, h.Identities, h.Positives, h.Columns);
+                    if (!sumStatistics)
+                    {
+                        double ev = BlastStatistics.SpougeEValue(aln.Score, spouge, m, h.Subject.Length, dbLength);
+                        if (maxEValue is { } cut && ev > cut)
+                            continue;
+                    }
+                    candidates.Add((h.Frame, h.Subject.Length, h.SStart, h.SEnd - 1, aln));
+                }
+            }
+            foreach (var (frame, protein) in blast ? Array.Empty<(int Frame, string Protein)>() : translated[s])
             {
                 if (protein.Length < ProteinSeedWordSize)
                     continue;
@@ -345,6 +389,22 @@ public static partial class GenomeAssemblyAnalyzer
             .ThenBy(f => f.SeqIndex)
             .ThenBy(f => f.Hit.Start)
             .Select(f => f.Hit)];
+    }
+
+    // Word hits of one translated frame in subject-scan order (subject offset ascending, then query offset ascending).
+    private static IEnumerable<(int S, int Q)> ProteinWordHits(string protein, List<int>?[] index)
+    {
+        for (int j = 0; j + ProteinSeedWordSize <= protein.Length; j++)
+        {
+            int a = ProteinCode(protein[j]), b = ProteinCode(protein[j + 1]), c = ProteinCode(protein[j + 2]);
+            if (a < 0 || b < 0 || c < 0)
+                continue;
+            var positions = index[(a * ProteinAlphabet + b) * ProteinAlphabet + c];
+            if (positions is null)
+                continue;
+            foreach (int i in positions)
+                yield return (j, i);
+        }
     }
 
     // BLAST two-hit seeding: word hits (neighbourhood words) per diagonal; a hit that does not overlap the previous hit of

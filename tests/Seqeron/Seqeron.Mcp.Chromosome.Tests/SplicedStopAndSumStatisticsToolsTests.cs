@@ -1,0 +1,134 @@
+using NUnit.Framework;
+using Seqeron.Mcp.Chromosome.Models;
+using Seqeron.Mcp.Chromosome.Tools;
+using SourceGa = Seqeron.Genomics.Chromosome.GenomeAssemblyAnalyzer;
+
+namespace Seqeron.Mcp.Chromosome.Tests;
+
+/// <summary>
+/// R3-WP6b: (1) the miniprot stop accounting fields of <c>find_spliced_protein_hits</c> / <c>align_protein_to_window</c>
+/// (n_stop, dist_stop, terminal stop_codon); (2) the <c>sumStatistics</c> option (F370 default true) of
+/// <c>find_protein_marker_hits</c> / <c>assess_protein_completeness</c> is forwarded to the library: false gives the plain
+/// Spouge E-value, true the BLAST_LinkHsps sum-statistics value.
+/// </summary>
+[TestFixture]
+public class SplicedStopAndSumStatisticsToolsTests
+{
+    private const string Protein = "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAPILSRVGDGTQDNLSGAEKAVQVKVKALPDAQFEVVHSLAKWKRQTLGQHDFSAGEGLY";
+    private const string Intron = "GTAAGTATGCATGCATGCATTTCTCTTTCTCTTTCCAG";
+
+    private static string BackTranslate(string protein)
+    {
+        var codon = new Dictionary<char, string>
+        {
+            ['A'] = "GCT", ['C'] = "TGT", ['D'] = "GAT", ['E'] = "GAA", ['F'] = "TTT", ['G'] = "GGT", ['H'] = "CAT",
+            ['I'] = "ATT", ['K'] = "AAA", ['L'] = "CTG", ['M'] = "ATG", ['N'] = "AAT", ['P'] = "CCT", ['Q'] = "CAG",
+            ['R'] = "CGT", ['S'] = "TCT", ['T'] = "ACT", ['V'] = "GTT", ['W'] = "TGG", ['Y'] = "TAT",
+        };
+        return string.Concat(protein.Select(a => codon[a]));
+    }
+
+    private static string Gene(string afterCds)
+    {
+        string cds = BackTranslate(Protein);
+        return "ACGTTGCA" + cds[..150] + Intron + cds[150..] + afterCds;
+    }
+
+    [Test]
+    public void FindSplicedProteinHits_Binding_TerminalStopPresent()
+    {
+        var hit = ChromosomeTools.FindSplicedProteinHits(Protein, [new("scaf", Gene("TAAGACCAG"))]).Items.Single();
+        int lastExonEnd = hit.Exons[^1].End;
+        Assert.Multiple(() =>
+        {
+            Assert.That(hit.StopCodons, Is.EqualTo(0));
+            Assert.That(hit.ExonStopCodons, Is.EqualTo(new[] { 0, 0 }));
+            Assert.That(hit.DistStop, Is.EqualTo(0));
+            Assert.That(hit.TerminalStop, Is.Not.Null);
+            Assert.That((hit.TerminalStop!.Value.Start, hit.TerminalStop.Value.End), Is.EqualTo((lastExonEnd + 1, lastExonEnd + 3)));
+        });
+    }
+
+    [Test]
+    public void FindSplicedProteinHits_Binding_NoTerminalStop_WhenSenseCodonFollows()
+    {
+        var hit = ChromosomeTools.FindSplicedProteinHits(Protein, [new("scaf", Gene("GCTGACCAG"))]).Items.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(hit.TerminalStop, Is.Null);
+            Assert.That(hit.DistStop, Is.Not.EqualTo(0));
+        });
+    }
+
+    [Test]
+    public void FindSplicedProteinHits_Binding_InternalStopIsCounted_OnMinusStrand()
+    {
+        string cds = BackTranslate(Protein);
+        string withStop = cds[..(3 * 20)] + "TAG" + cds[(3 * 21)..];
+        string gene = "ACGTTGCA" + withStop[..150] + Intron + withStop[150..] + "TAAGACCAG";
+        string contig = Seqeron.Genomics.Core.DnaSequence.GetReverseComplementString(gene);
+        var hit = ChromosomeTools.FindSplicedProteinHits(Protein, [new("scaf", contig)]).Items.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(hit.Hit.Strand, Is.EqualTo('-'));
+            Assert.That(hit.StopCodons, Is.EqualTo(1));
+            Assert.That(hit.ExonStopCodons, Is.EqualTo(new[] { 1, 0 }));
+            Assert.That(hit.TerminalStop, Is.Not.Null);
+            Assert.That(hit.TerminalStop!.Value.End, Is.EqualTo(hit.Exons[^1].Start - 1));
+        });
+    }
+
+    [Test]
+    public void AlignProteinToWindow_Binding_StopFields()
+    {
+        string cds = BackTranslate(Protein);
+        var a = ChromosomeTools.AlignProteinToWindow(Protein, "GGCC" + cds + "TGAGGCC");
+        var b = ChromosomeTools.AlignProteinToWindow(Protein, "GGCC" + cds + "GCCGCCGCCTGAGGC");
+        Assert.Multiple(() =>
+        {
+            Assert.That(a.Aligned, Is.True);
+            Assert.That((a.StopCodons, a.DistStop, a.HasTerminalStop), Is.EqualTo((0, 0, true)));
+            Assert.That((b.StopCodons, b.DistStop, b.HasTerminalStop), Is.EqualTo((0, 9, false)));
+        });
+        Assert.That(ChromosomeTools.AlignProteinToWindow(Protein, "ACGT").HasTerminalStop, Is.False);
+    }
+
+    private static List<NamedSequence> Asm() => [new("scaf", "ACGTTGCA" + BackTranslate(Protein) + "TTGACCAG")];
+
+    [Test]
+    public void FindProteinMarkerHits_SumStatisticsOption_IsForwarded_FalseGivesPlainSpougeEValue()
+    {
+        var asm = Asm();
+        var plain = ChromosomeTools.FindProteinMarkerHits(Protein, asm, sumStatistics: false).Items.Single();
+        var sum = ChromosomeTools.FindProteinMarkerHits(Protein, asm, sumStatistics: true).Items.Single();
+        var byDefault = ChromosomeTools.FindProteinMarkerHits(Protein, asm).Items.Single();
+        var libPlain = SourceGa.FindProteinMarkerHits(Protein, asm.Select(s => (s.Id, s.Sequence)), sumStatistics: false).Single();
+        var libSum = SourceGa.FindProteinMarkerHits(Protein, asm.Select(s => (s.Id, s.Sequence)), sumStatistics: true).Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(plain.EValue, Is.EqualTo(libPlain.EValue));
+            Assert.That(sum.EValue, Is.EqualTo(libSum.EValue));
+            Assert.That(byDefault.EValue, Is.EqualTo(libSum.EValue), "F370: sum statistics are the default");
+            Assert.That(plain.EValue, Is.Not.EqualTo(sum.EValue));
+            Assert.That(plain.EValue, Is.GreaterThan(sum.EValue), "plain Spouge E-value is larger (the /0.9 and n = floor(frameLen/3) of BLAST_LinkHsps lower the sum-statistics value)");
+        });
+    }
+
+    [Test]
+    public void AssessProteinCompleteness_SumStatisticsOption_IsForwarded()
+    {
+        var asm = Asm();
+        double ePlain = ChromosomeTools.FindProteinMarkerHits(Protein, asm, sumStatistics: false).Items.Single().EValue;
+        double eSum = ChromosomeTools.FindProteinMarkerHits(Protein, asm, sumStatistics: true).Items.Single().EValue;
+        double cutoff = Math.Sqrt(ePlain * eSum); // between the two statistics
+        var markers = new List<NamedSequence> { new("m", Protein) };
+        var withSum = ChromosomeTools.AssessProteinCompleteness(asm, markers, maxEValue: cutoff);
+        var plain = ChromosomeTools.AssessProteinCompleteness(asm, markers, maxEValue: cutoff, sumStatistics: false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(withSum.Complete, Is.EqualTo(1), "default sumStatistics = true keeps the hit");
+            Assert.That(plain.Complete, Is.EqualTo(0), "sumStatistics = false: the plain E-value exceeds the cut-off");
+            Assert.That(plain.Missing, Is.EqualTo(1));
+        });
+    }
+}

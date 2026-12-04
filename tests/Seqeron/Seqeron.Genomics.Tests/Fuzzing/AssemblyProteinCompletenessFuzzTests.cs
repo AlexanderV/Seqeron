@@ -76,4 +76,37 @@ public class AssemblyProteinCompletenessFuzzTests
             Assert.That((r.CompleteSingleCopy, r.CompleteDuplicated, r.Fragmented, r.Missing), Is.EqualTo((1, 1, 0, 1)), $"iter {iter}");
         }
     }
+
+    [Test]
+    public void FindProteinMarkerHits_BlastXDrop_PlantedCopies_AreFoundWithExactGeometry_AndHitsAreWellFormed()
+    {
+        var rng = new Random(20261204);
+        for (int iter = 0; iter < 40; iter++)
+        {
+            string marker = RandomProtein(rng, rng.Next(40, 160));
+            string coding = BackTranslate(rng, marker);
+            bool reverse = rng.Next(2) == 1;
+            string left = RandomDna(rng, rng.Next(20, 300)), right = RandomDna(rng, rng.Next(20, 300));
+            string insert = reverse ? DnaSequence.GetReverseComplementString(coding) : coding;
+            string contig = left + insert + right;
+            var hits = GenomeAssemblyAnalyzer.FindProteinMarkerHits(marker, [("c1", contig)], maxEValue: 10,
+                extension: GenomeAssemblyAnalyzer.ProteinExtension.BlastXDrop);
+            var top = hits.OrderByDescending(h => h.BitScore).First();
+            Assert.Multiple(() =>
+            {
+                Assert.That(top.Strand, Is.EqualTo(reverse ? '-' : '+'), $"iter {iter}");
+                Assert.That((top.Start, top.End), Is.EqualTo((left.Length, left.Length + coding.Length - 1)), $"iter {iter}");
+                Assert.That((top.MarkerStart, top.MarkerEnd), Is.EqualTo((0, marker.Length - 1)), $"iter {iter}");
+                foreach (var h in hits)
+                {
+                    Assert.That(h.Start, Is.InRange(0, contig.Length - 1));
+                    Assert.That(h.End, Is.InRange(h.Start, contig.Length - 1));
+                    Assert.That(h.MarkerStart, Is.InRange(0, h.MarkerEnd));
+                    Assert.That(h.MarkerEnd, Is.LessThan(marker.Length));
+                    Assert.That(h.EValue, Is.GreaterThanOrEqualTo(0).And.LessThanOrEqualTo(10));
+                    Assert.That(h.Identity, Is.InRange(0.0, 1.0));
+                }
+            });
+        }
+    }
 }

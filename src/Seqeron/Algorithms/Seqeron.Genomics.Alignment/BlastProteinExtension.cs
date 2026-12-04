@@ -1,0 +1,626 @@
+namespace Seqeron.Genomics.Alignment;
+
+/// <summary>
+/// The NCBI BLAST+ protein HSP pipeline of <c>tblastn</c> (one translated frame at a time): two-hit ungapped X-drop
+/// extension (<c>aa_ungapped.c</c> <c>s_BlastAaWordFinder_TwoHit</c>, <c>s_BlastAaExtendTwoHit</c>), preliminary gapped
+/// X-drop extension from the best 11-residue window of the ungapped HSP (<c>blast_gapalign.c</c>
+/// <c>BLAST_GetGappedScore</c>, <c>s_BlastProtGappedAlignment</c>, <c>Blast_SemiGappedAlign</c>), HSP containment
+/// (<c>blast_itree.c</c> <c>s_HSPIsContained</c>) and the traceback phase (<c>blast_traceback.c</c>
+/// <c>Blast_TracebackFromHSPList</c>, <c>ALIGN_EX</c> with the final X-drop, <c>Blast_HSPListPurgeHSPsWithCommonEndpoints</c>,
+/// (<c>Blast_HSPReevaluateWithAmbiguitiesGapped</c> is not reached for protein programs). Parameters follow <c>blast_parameters.c</c>.
+/// </summary>
+public static class BlastProteinExtension
+{
+    /// <summary>Protein word size of tblastn.</summary>
+    public const int WordSize = 3;
+
+    /// <summary><c>HSP_MAX_WINDOW</c>: window scanned for the gapped-extension start.</summary>
+    public const int HspMaxWindow = 11;
+
+    /// <summary>Ungapped BLOSUM62 Karlin-Altschul λ (<c>blast_stat.c</c> <c>blosum62_values</c> ungapped row).</summary>
+    public const double UngappedLambda = 0.3176;
+
+    /// <summary>Ungapped BLOSUM62 Karlin-Altschul K.</summary>
+    public const double UngappedK = 0.134;
+
+    /// <summary>Default <c>-xdrop_ungap</c> in bits (7).</summary>
+    public const double UngappedXDropBits = 7;
+
+    /// <summary>Default <c>-xdrop_gap</c> in bits (15).</summary>
+    public const double GappedXDropBits = 15;
+
+    /// <summary>Default <c>-xdrop_gap_final</c> in bits (25).</summary>
+    public const double FinalXDropBits = 25;
+
+    /// <summary>Default gap trigger in bits (22).</summary>
+    public const double GapTriggerBits = 22;
+
+    private const int MinInt = int.MinValue / 2;
+    private const byte Sub = 0, Del = 1, Ins = 2; // Del: subject residue against a gap; Ins: query residue against a gap
+    private static readonly int[,] Matrix = BuildMatrix();
+
+    private static int[,] BuildMatrix()
+    {
+        int n = ProteinAligner.Labels.Length;
+        var m = new int[n, n];
+        for (int i = 0; i < n; i++)
+            for (int j = 0; j < n; j++)
+                m[i, j] = ProteinAligner.Score(ProteinAligner.Labels[i], ProteinAligner.Labels[j]);
+        return m;
+    }
+
+    /// <summary>Derived cut-offs and X-drop values (raw scores).</summary>
+    /// <param name="UngappedXDrop"><c>x_dropoff_init</c>: ceil(7·ln2/λ_ungapped) = 16.</param>
+    /// <param name="UngappedCutoff">Ungapped HSP cut-off: min(gap trigger, Spouge cut-off for the E-value).</param>
+    /// <param name="GappedXDrop">(Int4)(15·ln2/λ_gapped) = 38.</param>
+    /// <param name="FinalXDrop">max((Int4)(25·ln2/λ_gapped), gapped) = 64.</param>
+    /// <param name="GappedCutoff">Hit-saving <c>cutoff_score</c> (gapped HSPs below it are dropped).</param>
+    public readonly record struct Parameters(int UngappedXDrop, int UngappedCutoff, int GappedXDrop, int FinalXDrop, int GappedCutoff);
+
+    /// <summary>
+    /// <c>BlastInitialWordParametersNew/Update</c> and <c>BlastHitSavingParametersNew</c> for tblastn BLOSUM62 11/1:
+    /// gap trigger (Int4)((22·ln2 + ln K)/λ) = 41, cut-off from <c>BLAST_SpougeEtoS</c> at the smallest subject length,
+    /// lowered by <c>BLAST_Cutoffs</c> (E 1, gap decay 0.1) when sum statistics are on.
+    /// </summary>
+    public static Parameters ComputeParameters(int queryLength, long minSubjectLength, long dbLength, double expect, bool sumStatistics)
+    {
+        var gapped = BlastStatistics.GetBlosum62GappedParameters(ProteinAligner.DefaultGapOpen, ProteinAligner.DefaultGapExtend);
+        var spouge = BlastStatistics.GetBlosum62SpougeParameters(ProteinAligner.DefaultGapOpen, ProteinAligner.DefaultGapExtend);
+        double ln2 = Math.Log(2);
+        int gapTrigger = (int)((GapTriggerBits * ln2 + Math.Log(UngappedK)) / UngappedLambda);
+        int xInit = (int)Math.Ceiling(UngappedXDropBits * ln2 / UngappedLambda);
+        long n = Math.Max(minSubjectLength, 1);
+        int cutoffMax = SpougeEtoS(expect, spouge, gapped.Lambda, queryLength, n, dbLength);
+        int cutoff = cutoffMax;
+        if (sumStatistics)
+        {
+            double searchSpace = (double)Math.Min(queryLength, n) * n;
+            double e = 1.0 * BlastSumStatistics.GapDecayDivisor(BlastSumStatistics.GapDecayRateGapped, 1);
+            int es = (int)Math.Ceiling(Math.Log(gapped.K * searchSpace / e) / gapped.Lambda);
+            cutoff = Math.Min(Math.Max(es, 1), cutoff);
+        }
+        int gx = (int)(GappedXDropBits * ln2 / gapped.Lambda);
+        int fx = Math.Max((int)(FinalXDropBits * ln2 / gapped.Lambda), gx);
+        return new Parameters(xInit, Math.Min(gapTrigger, cutoffMax), gx, fx, cutoff);
+    }
+
+    /// <summary>Port of <c>BLAST_SpougeEtoS</c> (returns the largest score whose E-value still exceeds <paramref name="e0"/>).</summary>
+    public static int SpougeEtoS(double e0, BlastStatistics.SpougeParameters spouge, double lambda, long m, long n, long dbLength)
+    {
+        int a = 0;
+        int b = Math.Max((int)(Math.Log((double)dbLength / e0) / lambda), 2);
+        double e = BlastStatistics.SpougeEValue(b, spouge, m, n, dbLength);
+        if (e > e0)
+        {
+            while (e > e0)
+            {
+                a = b;
+                b *= 2;
+                e = BlastStatistics.SpougeEValue(b, spouge, m, n, dbLength);
+            }
+        }
+        while (b - a > 1)
+        {
+            int c = (a + b) / 2;
+            e = BlastStatistics.SpougeEValue(c, spouge, m, n, dbLength);
+            if (e > e0) a = c; else b = c;
+        }
+        return a;
+    }
+
+    /// <summary>One local alignment of the marker to a translated frame (end offsets exclusive, 0-based).</summary>
+    public sealed class Hsp
+    {
+        public int Score { get; set; }
+        public int QStart { get; set; }
+        public int QEnd { get; set; }
+        public int SStart { get; set; }
+        public int SEnd { get; set; }
+        public int QSeed { get; set; }
+        public int SSeed { get; set; }
+        public int Frame { get; set; }
+        public byte[] Subject { get; set; } = [];
+        public List<(byte Op, int Count)>? Script { get; set; }
+        public int Identities { get; set; }
+        public int Positives { get; set; }
+        public int Columns { get; set; }
+    }
+
+    private static byte[] Codes(string s)
+    {
+        var r = new byte[s.Length];
+        for (int i = 0; i < s.Length; i++)
+        {
+            int k = ProteinAligner.Labels.IndexOf(char.ToUpperInvariant(s[i]));
+            r[i] = (byte)(k < 0 ? 22 : k);
+        }
+        return r;
+    }
+
+    // ---------------- ungapped two-hit ----------------
+
+    private static int ExtendLeft(byte[] q, byte[] s, int sOff, int qOff, int dropoff, out int length, int maxScore)
+    {
+        int n = Math.Min(sOff, qOff);
+        int bestI = n + 1;
+        int score = maxScore;
+        for (int i = n; i >= 0; i--)
+        {
+            score += Matrix[q[qOff - n + i], s[sOff - n + i]];
+            if (score > maxScore) { maxScore = score; bestI = i; }
+            if (maxScore - score >= dropoff) break;
+        }
+        length = n - bestI + 1;
+        return maxScore;
+    }
+
+    private static int ExtendRight(byte[] q, byte[] s, int sOff, int qOff, int dropoff, out int length, int maxScore, out int sLast)
+    {
+        int n = Math.Min(s.Length - sOff, q.Length - qOff);
+        int bestI = -1, score = maxScore, i;
+        for (i = 0; i < n; i++)
+        {
+            score += Matrix[q[qOff + i], s[sOff + i]];
+            if (score > maxScore) { maxScore = score; bestI = i; }
+            if (score <= 0 || maxScore - score >= dropoff) break;
+        }
+        length = bestI + 1;
+        sLast = sOff + i;
+        return maxScore;
+    }
+
+    private static int ExtendTwoHit(byte[] q, byte[] s, int sLeftOff, int sRightOff, int qRightOff, int dropoff,
+        out int hspQ, out int hspS, out int hspLen, out bool rightExtend, out int sLastOff)
+    {
+        int leftScore = 0, rightScore = 0, rightD = 0, score = 0;
+        for (int i = 0; i < WordSize; i++)
+        {
+            score += Matrix[q[qRightOff + i], s[sRightOff + i]];
+            if (score > leftScore) { leftScore = score; rightD = i + 1; }
+        }
+        qRightOff += rightD;
+        sRightOff += rightD;
+        rightExtend = false;
+        sLastOff = sRightOff;
+        leftScore = ExtendLeft(q, s, sRightOff - 1, qRightOff - 1, dropoff, out int leftD, 0);
+        int rd = 0;
+        if (leftD >= sRightOff - sLeftOff)
+        {
+            rightExtend = true;
+            rightScore = ExtendRight(q, s, sRightOff, qRightOff, dropoff, out rd, leftScore, out sLastOff);
+        }
+        hspQ = qRightOff - leftD;
+        hspS = sRightOff - leftD;
+        hspLen = leftD + rd;
+        return Math.Max(leftScore, rightScore);
+    }
+
+    private readonly record struct InitHsp(int QStart, int SStart, int Length, int Score, int QHit, int SHit);
+
+    private static List<InitHsp> TwoHitScan(byte[] q, byte[] s, IEnumerable<(int S, int Q)> wordHits, int window, int xdrop, int cutoff)
+    {
+        int size = 1;
+        while (size < q.Length + window) size <<= 1;
+        int mask = size - 1;
+        var last = new int[size];
+        var flag = new bool[size];
+        Array.Fill(last, -window);
+        var result = new List<InitHsp>();
+        foreach (var (sOff, qOff) in wordHits)
+        {
+            int d = (qOff - sOff) & mask;
+            if (flag[d])
+            {
+                if (sOff < last[d]) continue;
+                last[d] = sOff;
+                flag[d] = false;
+            }
+            else
+            {
+                int lastHit = last[d];
+                int diff = sOff - lastHit;
+                if (diff >= window) { last[d] = sOff; continue; }
+                if (diff < WordSize) continue;
+                int score = ExtendTwoHit(q, s, lastHit + WordSize, sOff, qOff, xdrop,
+                    out int hq, out int hs, out int hl, out bool right, out int sLast);
+                if (score >= cutoff)
+                    result.Add(new InitHsp(hq, hs, hl, score, qOff, sOff));
+                if (right) { flag[d] = true; last[d] = sLast - (WordSize - 1); }
+                else last[d] = sOff;
+            }
+        }
+        // score_compare_match: score desc, s_start asc, length desc, q_start asc
+        result.Sort((a, b) =>
+        {
+            int c = b.Score.CompareTo(a.Score);
+            if (c != 0) return c;
+            c = a.SStart.CompareTo(b.SStart);
+            if (c != 0) return c;
+            c = b.Length.CompareTo(a.Length);
+            return c != 0 ? c : a.QStart.CompareTo(b.QStart);
+        });
+        return result;
+    }
+
+    private static int StartForGappedAlignment(byte[] q, byte[] s, int qStart, int qLength, int sStart, int sLength)
+    {
+        if (qLength <= HspMaxWindow)
+            return qStart + qLength / 2;
+        int hspEnd = qStart + HspMaxWindow;
+        int score = 0;
+        for (int i = qStart, j = sStart; i < hspEnd; i++, j++)
+            score += Matrix[q[i], s[j]];
+        int maxScore = score, maxOffset = hspEnd - 1;
+        hspEnd = qStart + Math.Min(qLength, sLength);
+        for (int i = qStart + HspMaxWindow; i < hspEnd; i++)
+        {
+            int j = sStart + (i - qStart);
+            score -= Matrix[q[i - HspMaxWindow], s[j - HspMaxWindow]];
+            score += Matrix[q[i], s[j]];
+            if (score > maxScore) { maxScore = score; maxOffset = i; }
+        }
+        return maxScore > 0 ? maxOffset - HspMaxWindow / 2 : qStart;
+    }
+
+    // ---------------- semi-gapped X-drop DP (ALIGN_EX / Blast_SemiGappedAlign) ----------------
+
+    private struct Dp { public int Best, BestGap; }
+
+    /// <summary>
+    /// <c>ALIGN_EX</c>: X-drop affine extension from an anchor in one direction. <paramref name="a"/>(i) is the i-th (1-based)
+    /// query residue code in extension order, <paramref name="b"/>(k) the (k+1)-th subject residue code.
+    /// Returns the best score; <paramref name="aOffset"/>/<paramref name="bOffset"/> the residues consumed; ops from the far end to the anchor.
+    /// </summary>
+    private static int AlignEx(Func<int, int> a, Func<int, int> b, int M, int N, int xdrop, int gapOpen, int gapExtend,
+        bool traceback, out int aOffset, out int bOffset, out List<byte>? ops)
+    {
+        aOffset = 0; bOffset = 0; ops = null;
+        int gapOpenExtend = gapOpen + gapExtend;
+        if (xdrop < gapOpenExtend) xdrop = gapOpenExtend;
+        if (N <= 0 || M <= 0) return 0;
+
+        int extra = gapExtend > 0 ? xdrop / gapExtend + 3 : N + 3;
+        var dp = new Dp[N + extra + 10];
+        var rows = traceback ? new List<byte[]>() : null;
+        var rowStart = traceback ? new List<int>() : null;
+
+        int score = -gapOpenExtend;
+        dp[0].Best = 0;
+        dp[0].BestGap = -gapOpenExtend;
+        var row0 = traceback ? new byte[N + extra + 10] : null;
+        int i;
+        for (i = 1; i <= N; i++)
+        {
+            if (score < -xdrop) break;
+            dp[i].Best = score;
+            dp[i].BestGap = score - gapOpenExtend;
+            score -= gapExtend;
+            if (row0 != null) row0[i] = Del;
+        }
+        rows?.Add(row0!);
+        rowStart?.Add(0);
+        int bSize = i;
+        int bestScore = 0, firstB = 0;
+
+        for (int aIndex = 1; aIndex <= M; aIndex++)
+        {
+            byte[]? rowArr = null;
+            if (traceback)
+            {
+                rowArr = new byte[Math.Min(bSize - firstB + extra + 5, N + 5) + extra + 5];
+                rows!.Add(rowArr);
+                rowStart!.Add(firstB);
+            }
+            int origB = firstB;
+            int aCode = a(aIndex);
+            score = MinInt;
+            int scoreGapRow = MinInt;
+            int lastB = firstB;
+            int bIndex;
+            for (bIndex = firstB; bIndex < bSize; bIndex++)
+            {
+                int scoreGapCol = dp[bIndex].BestGap;
+                // beyond the sequence BLAST reads the sentinel byte, whose matrix scores are BLAST_SCORE_MIN
+                int nextScore = dp[bIndex].Best + (bIndex < N ? Matrix[aCode, b(bIndex)] : -16384);
+                byte script = Sub;
+                const byte extCol = 0x40, extRow = 0x10;
+                if (score < scoreGapCol) { script = Ins; score = scoreGapCol; }
+                if (score < scoreGapRow) { script = Del; score = scoreGapRow; }
+
+                if (bestScore - score > xdrop)
+                {
+                    if (firstB == bIndex) firstB++;
+                    else dp[bIndex].Best = MinInt;
+                }
+                else
+                {
+                    lastB = bIndex;
+                    if (score > bestScore) { bestScore = score; aOffset = aIndex; bOffset = bIndex; }
+                    scoreGapRow -= gapExtend;
+                    scoreGapCol -= gapExtend;
+                    if (scoreGapCol < score - gapOpenExtend) dp[bIndex].BestGap = score - gapOpenExtend;
+                    else { dp[bIndex].BestGap = scoreGapCol; script += extCol; }
+                    if (scoreGapRow < score - gapOpenExtend) scoreGapRow = score - gapOpenExtend;
+                    else script += extRow;
+                    dp[bIndex].Best = score;
+                }
+                score = nextScore;
+                if (rowArr != null) rowArr[bIndex - origB] = script;
+            }
+
+            if (firstB == bSize) break;
+            if (lastB < bSize - 1)
+                bSize = lastB + 1;
+            else
+            {
+                while (scoreGapRow >= bestScore - xdrop && bSize <= N)
+                {
+                    dp[bSize].Best = scoreGapRow;
+                    dp[bSize].BestGap = scoreGapRow - gapOpenExtend;
+                    scoreGapRow -= gapExtend;
+                    if (rowArr != null) rowArr[bSize - origB] = Del;
+                    bSize++;
+                }
+            }
+            if (bSize <= N)
+            {
+                dp[bSize].Best = MinInt;
+                dp[bSize].BestGap = MinInt;
+                bSize++;
+            }
+        }
+
+        if (traceback)
+        {
+            int ai = aOffset, bi = bOffset;
+            byte script = Sub;
+            ops = [];
+            while (ai > 0 || bi > 0)
+            {
+                byte next = rows![ai][bi - rowStart![ai]];
+                switch (script)
+                {
+                    case Del:
+                        script = (byte)(next & 0x07);
+                        if ((next & 0x10) != 0) script = Del;
+                        break;
+                    case Ins:
+                        script = (byte)(next & 0x07);
+                        if ((next & 0x40) != 0) script = Ins;
+                        break;
+                    default:
+                        script = (byte)(next & 0x07);
+                        break;
+                }
+                if (script == Del) bi--;
+                else if (script == Ins) ai--;
+                else { ai--; bi--; }
+                ops.Add(script);
+            }
+        }
+        return bestScore;
+    }
+
+    // ---------------- preliminary gapped stage ----------------
+
+    /// <summary>
+    /// One translated frame: two-hit ungapped extension, then (<c>BLAST_GetGappedScore</c>) gapped score-only extension of every
+    /// ungapped HSP that is not contained in an earlier gapped HSP; kept when the score reaches <see cref="Parameters.GappedCutoff"/>.
+    /// Word hits must be in subject-scan order (subject offset ascending, then query offset ascending).
+    /// </summary>
+    public static List<Hsp> PreliminaryFrame(string query, string subject, int frame, IEnumerable<(int S, int Q)> wordHits, int window, Parameters p)
+    {
+        byte[] q = Codes(query), s = Codes(subject);
+        var init = TwoHitScan(q, s, wordHits, window, p.UngappedXDrop, p.UngappedCutoff);
+        var list = new List<Hsp>();
+        foreach (var ih in init)
+        {
+            // BlastIntervalTreeContainsHSP on the ungapped extent, ungapped score.
+            if (ContainedInAny(list, ih.QStart, ih.QStart + ih.Length, ih.SStart, ih.SStart + ih.Length, ih.Score, frame))
+                continue;
+            int qOff = StartForGappedAlignment(q, s, ih.QStart, ih.Length, ih.SStart, ih.Length);
+            int sOff = ih.SHit + (qOff - ih.QHit);
+            var h = GappedAlign(q, s, qOff, sOff, p.GappedXDrop, traceback: false);
+            if (h.Score < p.GappedCutoff) continue;
+            h.QSeed = qOff; h.SSeed = sOff; h.Frame = frame; h.Subject = s;
+            list.Add(h);
+        }
+        PurgeCommonEndpoints(list);
+        return list;
+    }
+
+    private static bool ContainedInAny(List<Hsp> tree, int qs, int qe, int ss, int se, int score, int frame)
+    {
+        foreach (var t in tree)
+        {
+            if (Math.Sign(frame) != Math.Sign(t.Frame)) continue;
+            if (score <= t.Score
+                && t.QStart <= qs && t.QEnd >= qs && t.SStart <= ss && t.SEnd >= ss
+                && t.QStart <= qe && t.QEnd >= qe && t.SStart <= se && t.SEnd >= se)
+                return true;
+        }
+        return false;
+    }
+
+    private static Hsp GappedAlign(byte[] q, byte[] s, int qOff, int sOff, int xdrop, bool traceback)
+    {
+        const int open = ProteinAligner.DefaultGapOpen, ext = ProteinAligner.DefaultGapExtend;
+        int qLen = q.Length, sLen = s.Length;
+        var h = new Hsp();
+        int scoreLeft = 0, scoreRight = 0, qStart, sStart, qStop, sStop;
+        List<byte>? leftOps = null, rightOps = null;
+        int privQ = 0, privS = 0;
+        if (!traceback)
+        {
+            // Blast_SemiGappedAlign: left includes the seed, right starts after it.
+            int ql = qOff + 1, sl = sOff + 1;
+            scoreLeft = AlignEx(i => q[qOff - (i - 1)], k => s[sOff - k], ql, sl, xdrop, open, ext, false, out privQ, out privS, out _);
+            qStart = ql - privQ;
+            sStart = sl - privS;
+            bool foundEnd = false;
+            qStop = sStop = 0;
+            if (ql < qLen && sl < sLen)
+            {
+                foundEnd = true;
+                scoreRight = AlignEx(i => q[qOff + i], k => s[sOff + 1 + k], qLen - ql, sLen - sl, xdrop, open, ext, false, out int rq, out int rs, out _);
+                qStop = rq + qOff + 1;
+                sStop = rs + sOff + 1;
+            }
+            if (!foundEnd) { qStop = qOff; sStop = sOff; }
+            h.Score = scoreLeft + scoreRight;
+            h.QStart = qStart; h.SStart = sStart; h.QEnd = qStop; h.SEnd = sStop;
+            return h;
+        }
+
+        scoreLeft = AlignEx(i => q[qOff - (i - 1)], k => s[sOff - k], qOff + 1, sOff + 1, xdrop, open, ext, true, out privQ, out privS, out leftOps);
+        qStart = qOff - privQ + 1;
+        sStart = sOff - privS + 1;
+        bool found = false;
+        qStop = qOff - 1; sStop = sOff - 1;
+        if (qOff < qLen && sOff < sLen)
+        {
+            found = true;
+            scoreRight = AlignEx(i => q[qOff + i], k => s[sOff + 1 + k], qLen - qOff - 1, sLen - sOff - 1, xdrop, open, ext, true, out int rq, out int rs, out rightOps);
+            qStop = qOff + rq + 1;
+            sStop = sOff + rs + 1;
+        }
+        _ = found;
+        // far-end-to-anchor lists: left is already in alignment order, right must be reversed.
+        var all = new List<byte>(leftOps ?? []);
+        if (rightOps != null)
+        {
+            for (int i = rightOps.Count - 1; i >= 0; i--) all.Add(rightOps[i]);
+        }
+        // prune leading/trailing gaps (rare)
+        int lo = 0, hi = all.Count;
+        while (lo < hi && all[lo] != Sub)
+        {
+            int run = 0;
+            byte op = all[lo];
+            while (lo < hi && all[lo] == op) { run++; lo++; }
+            scoreLeft += open + run * ext;
+            if (op == Del) sStart += run; else qStart += run;
+        }
+        while (hi > lo && all[hi - 1] != Sub)
+        {
+            int run = 0;
+            byte op = all[hi - 1];
+            while (hi > lo && all[hi - 1] == op) { run++; hi--; }
+            scoreRight += open + run * ext;
+            if (op == Del) sStop -= run; else qStop -= run;
+        }
+        h.Score = scoreLeft + scoreRight;
+        h.QStart = qStart; h.SStart = sStart; h.QEnd = qStop; h.SEnd = sStop;
+        h.Script = [];
+        for (int i = lo; i < hi; i++)
+        {
+            if (h.Script.Count > 0 && h.Script[^1].Op == all[i])
+                h.Script[^1] = (all[i], h.Script[^1].Count + 1);
+            else h.Script.Add((all[i], 1));
+        }
+        return h;
+    }
+
+    // ---------------- list-level operations ----------------
+
+    /// <summary><c>Blast_HSPListPurgeHSPsWithCommonEndpoints</c> with <c>purge = TRUE</c> (protein programs): same start or same end → keep the first.</summary>
+    private static void PurgeCommonEndpoints(List<Hsp> list)
+    {
+        if (list.Count == 0) return;
+        list.Sort((x, y) =>
+        {
+            int c = x.QStart.CompareTo(y.QStart);
+            if (c != 0) return c;
+            c = x.SStart.CompareTo(y.SStart);
+            if (c != 0) return c;
+            c = y.Score.CompareTo(x.Score);
+            if (c != 0) return c;
+            c = x.QEnd.CompareTo(y.QEnd);
+            return c != 0 ? c : x.SEnd.CompareTo(y.SEnd);
+        });
+        for (int i = 0; i < list.Count; i++)
+            while (i + 1 < list.Count && list[i].QStart == list[i + 1].QStart && list[i].SStart == list[i + 1].SStart && list[i].Frame == list[i + 1].Frame)
+                list.RemoveAt(i + 1);
+        list.Sort((x, y) =>
+        {
+            int c = x.QEnd.CompareTo(y.QEnd);
+            if (c != 0) return c;
+            c = x.SEnd.CompareTo(y.SEnd);
+            if (c != 0) return c;
+            c = y.Score.CompareTo(x.Score);
+            if (c != 0) return c;
+            c = y.QStart.CompareTo(x.QStart);
+            return c != 0 ? c : y.SStart.CompareTo(x.SStart);
+        });
+        for (int i = 0; i < list.Count; i++)
+            while (i + 1 < list.Count && list[i].QEnd == list[i + 1].QEnd && list[i].SEnd == list[i + 1].SEnd && list[i].Frame == list[i + 1].Frame)
+                list.RemoveAt(i + 1);
+    }
+
+    /// <summary><c>ScoreCompareHSPs</c>: score desc, subject start asc, subject end desc, query start asc, query end desc.</summary>
+    public static int CompareByScore(Hsp x, Hsp y)
+    {
+        int c = y.Score.CompareTo(x.Score);
+        if (c != 0) return c;
+        c = x.SStart.CompareTo(y.SStart);
+        if (c != 0) return c;
+        c = y.SEnd.CompareTo(x.SEnd);
+        if (c != 0) return c;
+        c = x.QStart.CompareTo(y.QStart);
+        return c != 0 ? c : y.QEnd.CompareTo(x.QEnd);
+    }
+
+    /// <summary>
+    /// <c>Blast_TracebackFromHSPList</c> (tblastn, compositional statistics off): the preliminary HSPs of all frames are sorted by
+    /// score; each HSP not contained in an earlier one (by sign of the subject frame only, as in <c>s_HSPIsContained</c>) is realigned
+    /// with traceback from its gapped start with the final X-drop; common-endpoint HSPs are purged and contained HSPs removed.
+    /// </summary>
+    public static List<Hsp> Traceback(string query, IReadOnlyList<Hsp> preliminary, Parameters p)
+    {
+        byte[] q = Codes(query);
+        var ordered = preliminary.ToList();
+        ordered.Sort(CompareByScore);
+        var done = new List<Hsp>();
+        foreach (var hsp in ordered)
+        {
+            if (ContainedInAny(done, hsp.QStart, hsp.QEnd, hsp.SStart, hsp.SEnd, hsp.Score, hsp.Frame))
+                continue;
+            var t = GappedAlign(q, hsp.Subject, hsp.QSeed, hsp.SSeed, p.FinalXDrop, traceback: true);
+            t.QSeed = hsp.QSeed; t.SSeed = hsp.SSeed; t.Frame = hsp.Frame; t.Subject = hsp.Subject;
+            done.Add(t);
+        }
+        PurgeCommonEndpoints(done);
+        // Blast_HSPReevaluateWithAmbiguitiesGapped runs only for index >= extra_start (the HSPs cut by a non-purging
+        // Blast_HSPListPurgeHSPsWithCommonEndpoints); for protein programs purge is forced, extra_start == hspcnt, so no HSP is re-evaluated.
+        var kept = new List<Hsp>(done);
+        kept.Sort(CompareByScore);
+        var final = new List<Hsp>();
+        foreach (var h in kept)
+        {
+            if (ContainedInAny(final, h.QStart, h.QEnd, h.SStart, h.SEnd, h.Score, h.Frame))
+                continue;
+            final.Add(h);
+        }
+        foreach (var h in final) Tally(h, q);
+        return final;
+    }
+
+    private static void Tally(Hsp h, byte[] q)
+    {
+        int qi = h.QStart, si = h.SStart, ident = 0, pos = 0, cols = 0;
+        foreach (var (op, n) in h.Script!)
+        {
+            if (op == Sub)
+            {
+                for (int k = 0; k < n; k++, qi++, si++)
+                {
+                    cols++;
+                    if (q[qi] == h.Subject[si]) ident++;
+                    if (Matrix[q[qi], h.Subject[si]] > 0) pos++;
+                }
+            }
+            else { cols += n; if (op == Del) si += n; else qi += n; }
+        }
+        h.Identities = ident; h.Positives = pos; h.Columns = cols;
+    }
+}

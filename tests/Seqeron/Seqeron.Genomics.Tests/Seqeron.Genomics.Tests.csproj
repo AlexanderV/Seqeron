@@ -50,6 +50,7 @@
     <EmbeddedResource Include="TestData\Assembly\scaffold_huson6_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\tblastn_protein_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\tblastn_sumstats_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\tblastn_xdrop_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\quast_ambiguity_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\agp_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\emboss_matrices_oracle.jsonl" />
@@ -66,6 +67,8 @@
     <EmbeddedResource Include="TestData\Assembly\genomescope_minpack_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\scaffold_chomp_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\spliced_protein_oracle.jsonl" />
+    <!-- ASSEMBLY-COMPLETE-001 (B10 R3-WP6b): miniprot stop accounting oracle rows (tools/review/oracles/B10/spliced_protein_oracle.py, stops mode). -->
+    <EmbeddedResource Include="TestData\Assembly\spliced_protein_stops_oracle.jsonl" />
     <!-- ASSEMBLY-COMPARE-001 (B10 R1-WP24, A13-3/A13-4): nucmer extension + delta-filter oracle rows (tools/review/oracles/B10/nucmer_extend_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\nucmer_extend_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\delta_filter_oracle.jsonl" />

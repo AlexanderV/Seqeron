@@ -127,6 +127,7 @@ def align(prot, s, min_intron):
     score, i, j = best
     exons, introns = [], []
     ident = fsn = 0
+    nstop, cur_stop, ex_stops = 0, 0, []   # miniprot mp_extra_cal n_stop: M columns, D columns, joined split codons
     ex_end, ex_res_end = i, j
     last_nt, last_res = i, j
     while True:
@@ -137,6 +138,7 @@ def align(prot, s, min_intron):
         prev = NEG if i < 2 else (0 if j == 0 else (h_(i - 3, j - 1) if i >= 3 else NEG))
         if prev > NEG // 2 and prev + sc(cod[i], prot[j]) == h:
             ident += cod[i] == prot[j]
+            cur_stop += cod[i] == '*'
             last_nt, last_res = i - 2, j
             i -= 3; j -= 1
             if j < 0:
@@ -155,6 +157,7 @@ def align(prot, s, min_intron):
             while True:
                 gei = FS if cod[ii] == '*' else GE
                 opened = H[ii - 3][j] - GO - gei == Dv[ii][j]
+                cur_stop += cod[ii] == '*'
                 ii -= 3
                 if opened: break
             last_nt = ii + 1; i = ii
@@ -167,6 +170,7 @@ def align(prot, s, min_intron):
                     s0 = st; break
                 ii -= 1
             exons.append((e + 1, ex_end, last_res, ex_res_end))
+            ex_stops.append(cur_stop); cur_stop = 0
             introns.append((s0 + 1, e))
             ex_end, ex_res_end = s0, j
             i = s0; last_nt, last_res = s0 + 1, j + 1
@@ -179,9 +183,11 @@ def align(prot, s, min_intron):
                     s0 = st; break
                 ii -= 1
             exons.append((e + 1, ex_end, j, ex_res_end))
+            ex_stops.append(cur_stop); cur_stop = 0
             introns.append((s0 + 1, e))
             ex_end, ex_res_end = s0, j
             ident += CODE.get(s[s0] + s[e + 1] + s[e + 2], '*') == prot[j] if set(s[s0] + s[e + 1] + s[e + 2]) <= set('ACGT') else 0
+            cur_stop += (CODE.get(s[s0] + s[e + 1] + s[e + 2], '*') == '*') if set(s[s0] + s[e + 1] + s[e + 2]) <= set('ACGT') else 0
             i = s0 - 1; j -= 1
             last_nt, last_res = s0, j + 1
             continue
@@ -193,9 +199,11 @@ def align(prot, s, min_intron):
                     s0 = st; break
                 ii -= 1
             exons.append((e + 1, ex_end, j, ex_res_end))
+            ex_stops.append(cur_stop); cur_stop = 0
             introns.append((s0 + 1, e))
             ex_end, ex_res_end = s0, j
             ident += CODE.get(s[s0 - 1] + s[s0] + s[e + 1], '*') == prot[j] if set(s[s0 - 1] + s[s0] + s[e + 1]) <= set('ACGT') else 0
+            cur_stop += (CODE.get(s[s0 - 1] + s[s0] + s[e + 1], '*') == '*') if set(s[s0 - 1] + s[s0] + s[e + 1]) <= set('ACGT') else 0
             i = s0 - 2; j -= 1
             last_nt, last_res = s0 - 1, j + 1
             continue
@@ -205,9 +213,22 @@ def align(prot, s, min_intron):
         if j > 0 and i >= 2 and h_(i - 2, j - 1) - FS == h: fsn += 1; i -= 2; j -= 1; last_nt, last_res = i + 1, j + 1; continue
         break
     exons.append((last_nt, ex_end, last_res, ex_res_end))
-    exons.reverse(); introns.reverse()
+    ex_stops.append(cur_stop)
+    exons.reverse(); introns.reverse(); ex_stops.reverse()
+    # miniprot mp_extra_stop: first in-frame stop codon from the alignment end (ve), codons [j, j+2], j + 2 < window end
+    ve = best[1] + 1
+    dist_stop = -1
+    j0 = ve
+    while j0 + 2 < n:
+        if codon_aa(s, j0 + 2) == '*':
+            dist_stop = j0 - ve
+            break
+        j0 += 3
+    # mp_write_gff has_stop: qe == qlen and dist_stop == 0
+    has_stop = (best[2] + 1 == m) and dist_stop == 0
     return dict(score=score, exons=exons, introns=[f'{s[a:a + 2]}-{s[b - 1:b + 1]}' for a, b in introns],
-                identities=ident, frameshifts=fsn)
+                identities=ident, frameshifts=fsn, n_stop=sum(ex_stops), exon_stops=ex_stops, dist_stop=dist_stop,
+                has_terminal_stop=has_stop, nt_end=best[1], res_end=best[2])
 
 AAS = 'ACDEFGHIKLMNPQRSTVWY'
 def rnd_dna(r, n):
@@ -259,6 +280,67 @@ def plant(seed, n_introns, strand, mutate=0.0, signals=None):
     contig = gene if strand == '+' else str(Seq(gene).reverse_complement())
     return dict(marker=marker, protein=prot, gene=gene, contig=contig, strand=strand, signals=signals,
                 exons_plus=exons, cds_len=len(cds))
+
+STOPS = ['TAA', 'TAG', 'TGA']
+
+def plant_stops(seed):
+    """Gene with 0-2 planted internal stop codons, a terminal stop present/absent, introns, either strand (B10 R3-WP6b)."""
+    r = random.Random(1000 + seed)
+    n_introns = [0, 1, 2, 3][seed % 4]
+    strand = '+' if (seed // 4) % 2 == 0 else '-'
+    n_internal = [0, 1, 2, 0, 1][(seed // 8) % 5]
+    terminal = (seed // 3) % 2 == 0          # stop codon right after the CDS
+    tail = seed % 7 == 6                      # marker has 8 extra C-terminal residues the gene lacks
+    flank3 = [0, 1, 2, 60, 80][seed % 5]      # nucleotides after the stop / last codon (0-2 => no codon to scan)
+    m = r.randint(90, 130)
+    prot = ''.join(r.choice(AAS) for _ in range(m))
+    cds = list(back_translate(r, prot))
+    cds = ''.join(cds)
+    planted = []
+    for t in r.sample(range(8, m - 8), n_internal):
+        stop = r.choice(STOPS)
+        cds = cds[:3 * t] + stop + cds[3 * t + 3:]
+        planted.append(t)
+    cuts = sorted(r.sample(range(45, len(cds) - 45, 3), n_introns)) if n_introns else []
+    cuts = sorted(set(c + r.choice([0, 1, 2]) for c in cuts))
+    signals = [r.choice(['GT-AG'] * 6 + ['GC-AG', 'AT-AC']) for _ in cuts]
+    pieces, prev = [], 0
+    for c in cuts:
+        pieces.append(cds[prev:c]); prev = c
+    pieces.append(cds[prev:])
+    left = rnd_dna(r, r.randint(40, 120))
+    gene, pos, exons = left, len(left), []
+    for k, p in enumerate(pieces):
+        exons.append((pos, pos + len(p) - 1))
+        gene += p; pos += len(p)
+        if k < len(cuts):
+            d, a = signals[k].split('-')
+            body = rnd_dna(r, r.randint(60, 220) - 4)
+            body = body[:-8] + ''.join(r.choice('CT') for _ in range(8))
+            gene += d + body + a; pos += len(d + body + a)
+    cds_end = pos                              # first nucleotide after the last coding exon (coding-strand gene coordinates)
+    if terminal:
+        stop = r.choice(STOPS)
+    else:
+        stop = back_translate(r, r.choice(AAS))   # a sense codon follows instead
+    gene += stop + rnd_dna(r, flank3)
+    marker = prot + (''.join(r.choice(AAS) for _ in range(8)) if tail else '')
+    L = len(gene)
+    contig = gene if strand == '+' else str(Seq(gene).reverse_complement())
+    return dict(seed=seed, marker=marker, gene=gene, contig=contig, strand=strand, exons_plus=exons, cds_end=cds_end,
+                planted_internal=planted, terminal_planted=terminal, tail=tail, introns=len(cuts), length=L)
+
+if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == '--stops':
+    out = sys.argv[2] if len(sys.argv) > 2 else 'spliced_protein_stops_oracle.jsonl'
+    with open(out, 'w') as f:
+        for seed in range(1, 49):
+            c = plant_stops(seed)
+            c['dp'] = align(c['marker'], c['gene'], 30)
+            f.write(json.dumps(c) + '\n')
+            d = c['dp']
+            print(seed, c['strand'], c['introns'], 'planted', len(c['planted_internal']), 'term', c['terminal_planted'],
+                  d and (d['score'], d['n_stop'], d['exon_stops'], d['dist_stop'], d['has_terminal_stop']))
+    sys.exit(0)
 
 if __name__ == '__main__':
     out = sys.argv[1] if len(sys.argv) > 1 else 'spliced_protein_oracle.jsonl'
