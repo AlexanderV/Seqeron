@@ -119,6 +119,22 @@ public class PrimerDesigner_Masking_Tests
         });
     }
 
+    [Test]
+    public void MaskTemplatePrimer3_ADirectionBeyondTheRingBuffer_WalksOneTurn_AndFinishes()
+    {
+        // masker.c marks the bases backwards from the window in a 5000-character ring buffer: after one turn every further step meets a base
+        // that is marked already, so a direction of int.MaxValue is the whole buffer and not two billion steps for every window.
+        (string Forward, string Reverse) beyond = default;
+        var walk = Task.Run(() => beyond = PrimerDesigner.MaskTemplatePrimer3(T, Lists, 0.1, int.MaxValue, 5));
+        Assert.That(walk.Wait(TimeSpan.FromSeconds(20)), Is.True, "the walk is bounded by the buffer");
+        var oneTurn = PrimerDesigner.MaskTemplatePrimer3(T, Lists, 0.1, 5000, 5);
+        Assert.Multiple(() =>
+        {
+            Assert.That(beyond.Forward, Is.EqualTo(oneTurn.Forward), "forward copy");
+            Assert.That(beyond.Reverse, Is.EqualTo(oneTurn.Reverse), "reverse copy (5P + 3P does not wrap around)");
+        });
+    }
+
     [TestCase("TGCTTCAGAGTATGTATACC", 0.0)]                 // neither 3'-terminal k-mer listed: s = 0 → 0
     [TestCase("GGATCACAGTCTACACTGCT", 0.035374931720555836)] // T[0..20)
     [TestCase("AGTCTACACTGCTCACTCCAACC", 0.17017170998451242)] // T[7..30)
