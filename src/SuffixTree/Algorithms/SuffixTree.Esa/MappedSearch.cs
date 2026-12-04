@@ -308,7 +308,7 @@ internal sealed unsafe class MappedSearch
 
     /// <summary>The 64 bits of the packed pattern that start at symbol <paramref name="symbol"/> (the stream has one zero word more than the pattern needs).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static ulong PatternWindow(ReadOnlySpan<ulong> packed, int bits, int symbol)
+    private static ulong PatternWindow(Span<ulong> packed, int bits, int symbol)
     {
         long bit = (long)symbol * bits;
         int w = (int)(bit >> 6);
