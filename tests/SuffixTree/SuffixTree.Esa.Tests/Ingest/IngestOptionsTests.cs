@@ -146,4 +146,12 @@ public sealed class IngestOptionsTests
             Assert.That(p.LcpOffset % 64, Is.Zero);
         }
     }
+
+    [Test]
+    public void ThePlan_RefusesANegativeLengthOfTheTable()
+    {
+        PackedTextInfo info = TextOracle.Info(new byte[] { 0, 1, 2, 0, 3, 0, 4, 0, 1, 2, 0 }, 3, 5);
+        Assert.Throws<ArgumentOutOfRangeException>(() => SesaLayout.Plan(info, true, false, -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SesaLayout.Plan(info, false, true, long.MinValue));
+    }
 }

@@ -40,7 +40,7 @@ public sealed unsafe class DocMapReaderUnitTests
 
     private static readonly string[] s_badEntries =
     [
-        "no CRC", "REQUIRED", "count 0", "count 1 more", "count 1 less", "count huge", "count negative", "width 5", "width 0", "codec 0", "codec 2",
+        "no CRC", "REQUIRED", "count 0", "count 0 and a length that agrees", "count 1 more", "count 1 less", "count huge", "count wraps the length", "count negative", "width 5", "width 0", "codec 0", "codec 2",
         "param0 1 more", "param0 1 less", "param0 negative", "param0 above the length", "param1 1", "length 1 more", "length 1 less", "length 0",
     ];
 
@@ -49,9 +49,11 @@ public sealed unsafe class DocMapReaderUnitTests
         "no CRC" => e with { Flags = 0 },
         "REQUIRED" => e with { Flags = SesaFormat.FlagHasCrc | SesaFormat.FlagRequired },
         "count 0" => e with { Count = 0 },
+        "count 0 and a length that agrees" => e with { Count = 0, Param0 = 0, Length = 4 }, // one offset of the names and nothing else: the arithmetic of the length alone accepts it
         "count 1 more" => e with { Count = e.Count + 1 },
         "count 1 less" => e with { Count = e.Count - 1 },
         "count huge" => e with { Count = long.MaxValue / 2 },
+        "count wraps the length" => e with { Count = e.Count + (1L << 61) }, // 4 (2 (r + 2^61) + 1) is 4 (2 r + 1) modulo 2^64: the arithmetic of the length alone would accept it
         "count negative" => e with { Count = -3 },
         "width 5" => e with { ElemWidth = 5 },
         "width 0" => e with { ElemWidth = 0 },
@@ -74,7 +76,10 @@ public sealed unsafe class DocMapReaderUnitTests
     public void AnEntry_ThatIsNotARecordTable_IsRefusedAsDamage(string name)
     {
         (byte[] _, SesaSection entry) = Make(Table());
-        Assert.Throws<InvalidDataException>(() => DocMapReader.CheckEntry(Damage(name, entry), 4), name);
+        InvalidDataException e = Assert.Throws<InvalidDataException>(() => DocMapReader.CheckEntry(Damage(name, entry), 4), name)!;
+        if (name == "param0 above the length") Assert.That(e.Message, Does.Contain("PARAM0"), "the field that is wrong is named, not the length that follows from it");
+        if (name == "count huge") Assert.That(e.Message, Does.Contain("COUNT"), name);
+        if (name == "count 0 and a length that agrees") Assert.That(e.Message, Does.Contain("at least one record"));
     }
 
     [Test]
