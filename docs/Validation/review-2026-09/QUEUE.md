@@ -75,6 +75,16 @@ retrieval (install a tool, run a command, grep, list file:line). And such a pass
 produces nothing. Under the superseding rule above this no longer blocks anything: it is the reason the 5-5 debt
 is simply recorded instead of chased.
 
+## State (2026-12-04) — B04 and B05 REOPENED by the owner (requests from B10); B10 still running
+- Owner instruction 2026-12-04: add the B10 cross-batch tasks to B04 and B05 and remove their "finished" status so that a repeat pass
+  does them. Done: new section "Reopened 2026-12-04" with an audit worklist in `B04.md` (B04-R1 non-ASCII folds in `SequenceComplexity.cs`
+  and `RepeatFinder.cs`, B04-R2 TRF binary-parity integration after the owner's container run, B04-R3 DUP_MAP closure) and in `B05.md`
+  (B05-R1 private EDNAFULL → `OverlapAlignment`, B05-R2 private EBLOSUM62 → `ProteinAligner`, B05-R3 fold check). B04 and B05 are
+  therefore **no longer "fully done"**: each has DOABLE items in its worklist until a finisher pass lands them (full fast tier, commit,
+  `## Leftovers` zero DOABLE). B09 task list: `B10-to-B09-requests.md` (the B09 session could not be messaged from the B10 session —
+  forward it by hand).
+- B10 hand-off container for the real reference binaries: `tools/review/b10-binaries-handoff/`, runbook `B10-binaries-handoff.md`.
+
 ## State (2026-12-03) — B10-B13 window closed at the owner's 09:00 (Kyiv); all four PAUSED, nothing running
 Window: the owner's word "Запусти B10–B13 до 9-ї ранку. А там доведи до логічної крапки і знову призупини" (session `session_01RvCz2EUn2rHYPaGoqfozS2`). The four sessions were resumed on 2026-12-02 evening, no new unit after 06:30 UTC, each stopped at a clean point. Served model per `get_session` (`last_served_model`): `claude-sonnet-5-5` for all four (the owner's switch, recorded as for B08). The 5-5 debt register below is unchanged.
 | batch | paused (UTC) | last commit on the working branch | state | `## Leftovers` |
