@@ -96,13 +96,21 @@ public static partial class GenomeAssemblyAnalyzer
     /// </remarks>
     public sealed record WindowMaskerOptions
     {
+        /// <summary>Percentile (0 &lt; p ≤ 100) of the pooled distinct-unit count distribution that defines <c>T_low</c> (first value of windowmasker <c>-th</c>); mutually exclusive with <see cref="TLow"/>. Null = T_low inactive.</summary>
         public double? LowPercentile { get; init; }
+        /// <summary>Percentile (0 &lt; p ≤ 100) that defines <c>T_extend</c> (windowmasker <c>-th</c> second value); replaces <c>extendCopies</c>. Null = use <c>extendCopies</c>.</summary>
         public double? ExtendPercentile { get; init; }
+        /// <summary>Percentile (0 &lt; p ≤ 100) that defines <c>T_threshold</c> (windowmasker <c>-th</c> third value, the count a window's mean unit score must reach to be masked); replaces <c>minCopies</c>. Null = use <c>minCopies</c>.</summary>
         public double? ThresholdPercentile { get; init; }
+        /// <summary>Percentile (0 &lt; p ≤ 100) that defines <c>T_high</c> (windowmasker <c>-th</c> fourth value); mutually exclusive with <see cref="THigh"/>. Null = T_high inactive.</summary>
         public double? HighPercentile { get; init; }
+        /// <summary><c>T_low</c> as a count: a unit counted 0 or &lt; T_low times scores <see cref="UseMinCount"/> instead of its count (<c>CSeqMaskerIstatAscii::at</c>). Mutually exclusive with <see cref="LowPercentile"/>.</summary>
         public int? TLow { get; init; }
+        /// <summary><c>T_high</c> as a count: a unit counted &gt; T_high times scores <see cref="UseMaxCount"/> instead of its count. Mutually exclusive with <see cref="HighPercentile"/>.</summary>
         public int? THigh { get; init; }
+        /// <summary>Score assigned to units below <c>T_low</c>; default (T_low + 1) / 2 when null.</summary>
         public int? UseMinCount { get; init; }
+        /// <summary>Score assigned to units above <c>T_high</c>; default T_high when null.</summary>
         public int? UseMaxCount { get; init; }
 
         /// <summary>

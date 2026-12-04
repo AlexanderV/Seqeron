@@ -182,9 +182,9 @@
 
 ### 5.7 Validation Addendum (ASSEMBLY-DBG-001, 2026-06-15)
 
-Validation added three tests for documented Stage-A branches that the original fixture
+Validation added three tests (historical 2026-06-15 text; the Eulerian/Hierholzer wording below is superseded by section 8, the code spells maximal non-branching paths, `SequenceAssembler.cs` `FindMaximalNonBranchingPaths`) for documented Stage-A branches that the original fixture
 (17 tests) left untested. Values were re-derived from the fetched Langmead PDF + an
-independent Hierholzer reference, not from the implementation's output:
+independent Hierholzer reference (superseded: the current oracle is the unitig/BA3M reference, section 8), not from the implementation's output:
 
 | Test | Branch covered | Expected value | Source |
 |------|----------------|----------------|--------|
@@ -202,7 +202,7 @@ Fixture count after validation: **20** (17 prior + 3). Full unfiltered suite: 64
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | Walk-selection among multiple Eulerian walks is unspecified; exact reconstruction asserted only on unique-walk inputs | M4-M7, C1 (C1 asserts the branching structure, not a specific walk) |
+| 1 | ~~Walk-selection among multiple Eulerian walks is unspecified; exact reconstruction asserted only on unique-walk inputs~~ (withdrawn, section 8: unitig sets asserted) | M4-M7, C1 (C1 asserts the branching structure, not a specific walk) |
 | 2 | Empty/null reads → empty result | M8, M9 |
 | 3 | Read shorter than k contributes no k-mers | S1 |
 
@@ -211,7 +211,7 @@ Fixture count after validation: **20** (17 prior + 3). Full unfiltered suite: 64
 ## 7. Open Questions / Decisions
 
 1. **Decision:** `BuildDeBruijnGraph` is promoted from private to public (per the unit's Methods table listing it as a tested method) returning the (k-1)-mer adjacency multigraph.
-2. **Decision:** the prior `AssembleDeBruijn` (greedy non-branching-stretch tracer via `FindContigs`/`TraceContig`) did not compute an Eulerian walk and could not reconstruct the published examples (e.g. `a_long_long_long_time`). It is replaced by an Eulerian-path (Hierholzer) reconstruction conforming to Langmead p.18 / J&P Theorem 8.2. The checklist text ("Find Eulerian paths / contigs") is consistent with this correction.
+2. **Decision (SUPERSEDED by section 8: the Eulerian reconstruction was replaced by maximal non-branching paths / unitigs, `FindMaximalNonBranchingPaths`):** the prior `AssembleDeBruijn` (greedy non-branching-stretch tracer via `FindContigs`/`TraceContig`) did not compute an Eulerian walk and could not reconstruct the published examples (e.g. `a_long_long_long_time`). It is replaced by an Eulerian-path (Hierholzer) reconstruction conforming to Langmead p.18 / J&P Theorem 8.2. The checklist text ("Find Eulerian paths / contigs") is consistent with this correction.
 
 ---
 
