@@ -29,7 +29,11 @@ secondary-structure step (dsspcmbi) needs the carbonyl oxygen.
 
 DALI_SHIM=1 (hand-off image A2-12b-s7-dali-shim, with DALI_REAL=1): `DaliLite` is the shim /opt/dalilite3/shim/DaliLite (the real DaliLite 3.3 behind the logging wrapper + the Query / Sbjct lines of its index.html on the standard output); extra["shim"] = its logs.
 
-usage: generate_tcoffee_external_oracle.py OUT_DIR [FEATURE ...]   (env SCALE, SEED, FULL_BACKBONE, DALI_REAL, DALI_SHIM, TC_STDERR, WORKERS = number of parallel jobs, default the CPU count, ONLY = comma separated 0-based positions of the jobs to run)
+OUT_LIB=1 (structure sets; hand-off image A2-12b-s7-dali-shim, `./run.sh lib`): every set makes two t_coffee runs: the usual run with `-out_lib <file>` appended (rows, stderr and DaliLite logs as before) and a second run
+`t_coffee -seq s.fa -template_file tpl.fa -n_core 1 -no_warning -lib_only -out_lib <file> <flags>` (own HOME and own DaliLite logs); extra["lib"] = {"full": library file of the first run or null, "only": library file of the second or null, "rc_full", "rc_only"},
+extra["stderr_only"] / ["stdout_only"] (TC_STDERR), extra["dali_only"] / ["shim_only"] = the DaliLite logs of the second run.
+
+usage: generate_tcoffee_external_oracle.py OUT_DIR [FEATURE ...]   (env SCALE, SEED, FULL_BACKBONE, DALI_REAL, DALI_SHIM, OUT_LIB, TC_STDERR, WORKERS = number of parallel jobs, default the CPU count, ONLY = comma separated 0-based positions of the jobs to run)
 """
 import base64, json, math, os, random, subprocess, sys, tempfile, zlib
 from concurrent.futures import ThreadPoolExecutor
@@ -253,17 +257,35 @@ def run_structure(feature, flags, seqs, pdbseqs, coords):
                         r = subprocess.run(['mustang', '-i', files[i], files[j], '-F', 'fasta'], capture_output=True, text=True, encoding='latin-1', cwd=wd)
                         if r.returncode == 0 and os.path.exists(wd + '/results.afasta'): out[tool][f'{i},{j}'] = open(wd + '/results.afasta').read()   # the glue script keeps the result only when mustang exits with status 0 (it segfaults on some pairs after writing the file)
         env = dict(os.environ, HOME=d, DALI_LOG_DIR=d + '/dali_log')   # one log directory per job: the jobs run in parallel threads (run 3 of A2-12b lost files of a shared /tmp/dali_log)
-        cmd = ['t_coffee', '-seq', d + '/s.fa'] + ([] if self_templates else ['-template_file', d + '/tpl.fa']) + ['-n_core', '1', '-no_warning', '-outfile', d + '/o.fa', '-output', 'fasta_aln'] + flags.split()
+        template_args = [] if self_templates else ['-template_file', d + '/tpl.fa']
+        out_lib = bool(os.environ.get('OUT_LIB'))
+        # OUT_LIB=1 (hand-off image A2-12b-s7-dali-shim, `./run.sh lib`): the SAME run, additionally with `-out_lib <file>` (the library t_coffee writes during the full run), see `lib` below
+        cmd = ['t_coffee', '-seq', d + '/s.fa'] + template_args + ['-n_core', '1', '-no_warning', '-outfile', d + '/o.fa', '-output', 'fasta_aln'] + flags.split() + (['-out_lib', d + '/o_full.lib'] if out_lib else [])
         r = subprocess.run(cmd, capture_output=True, text=True, encoding='latin-1', cwd=d, env=env)
         try: rows = read_fasta_rows(d + '/o.fa', names)
         except (FileNotFoundError, KeyError): rows = f'FAIL:{r.returncode}'
         extra = {'pdb': pdbseqs, 'out': out}
         if os.environ.get('TC_STDERR'): extra['stderr'] = r.stderr[-6000:]; extra['stdout'] = r.stdout[-2000:]   # hand-off image A2-12b: what t_coffee printed (why it stops)
-        if os.environ.get('DALI_REAL'):   # the logging wrapper of DaliLite writes one file per call into $DALI_LOG_DIR
-            ld = d + '/dali_log'
-            names = sorted(fn for fn in os.listdir(ld) if os.path.isfile(ld + '/' + fn)) if os.path.isdir(ld) else []
-            extra['dali'] = {fn: open(ld + '/' + fn, encoding='latin-1').read() for fn in names if not fn.startswith('shim_')}
-            if os.environ.get('DALI_SHIM'): extra['shim'] = {fn: open(ld + '/' + fn, encoding='latin-1').read() for fn in names if fn.startswith('shim_')}   # one JSON log per call of the shim (see dali_shim.py)
+
+        def dali_logs(ld, key_dali, key_shim):
+            if not os.environ.get('DALI_REAL'): return      # the logging wrapper of DaliLite writes one file per call into $DALI_LOG_DIR
+            files = sorted(fn for fn in os.listdir(ld) if os.path.isfile(ld + '/' + fn)) if os.path.isdir(ld) else []
+            extra[key_dali] = {fn: open(ld + '/' + fn, encoding='latin-1').read() for fn in files if not fn.startswith('shim_')}
+            if os.environ.get('DALI_SHIM'): extra[key_shim] = {fn: open(ld + '/' + fn, encoding='latin-1').read() for fn in files if fn.startswith('shim_')}   # one JSON log per call of the shim (see dali_shim.py)
+
+        dali_logs(d + '/dali_log', 'dali', 'shim')
+        if out_lib:
+            # the library of the full run (`-out_lib`, written beside the alignment) and the primary library of `-lib_only -out_lib` (the form of the other library oracles of the program), the latter in a second run with its own HOME (no cache of the
+            # first run) and its own DaliLite logs; a stop leaves no file (None). The library text is the file as t_coffee wrote it.
+            def read_lib(path):
+                try: return open(path, encoding='latin-1').read()
+                except FileNotFoundError: return None
+            d2 = d + '/lib_only'; os.makedirs(d2); setup_plugins(d2)
+            cmd2 = ['t_coffee', '-seq', d + '/s.fa'] + template_args + ['-n_core', '1', '-no_warning', '-lib_only', '-out_lib', d2 + '/o.lib'] + flags.split()
+            r2 = subprocess.run(cmd2, capture_output=True, text=True, encoding='latin-1', cwd=d2, env=dict(os.environ, HOME=d2, DALI_LOG_DIR=d2 + '/dali_log'))
+            extra['lib'] = {'full': read_lib(d + '/o_full.lib'), 'only': read_lib(d2 + '/o.lib'), 'rc_full': r.returncode, 'rc_only': r2.returncode}
+            if os.environ.get('TC_STDERR'): extra['stderr_only'] = r2.stderr[-6000:]; extra['stdout_only'] = r2.stdout[-2000:]
+            dali_logs(d2 + '/dali_log', 'dali_only', 'shim_only')
         cache = d + '/.t_coffee/cache'
         if os.environ.get('SAP_REAL') and os.path.isdir(cache):   # SAP's raw output: t_coffee keeps <template1>_<template2>.sap_results in its cache
             extra['sap'] = {fn: open(cache + '/' + fn, encoding='latin-1').read() for fn in sorted(os.listdir(cache)) if fn.endswith('.sap_results')}

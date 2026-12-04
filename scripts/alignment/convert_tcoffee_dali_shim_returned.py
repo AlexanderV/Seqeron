@@ -11,7 +11,17 @@ tests/Seqeron/Seqeron.Genomics.TCoffee.Tests/TestData/Alignment/tcoffee_dali_shi
         "err": [normalised key lines of t_coffee's standard error], "stop": the block t_coffee wrote at a stop (temporary paths replaced by <p>)  (only for rows FAIL:<rc>)}
 The shim logs (out/s7a, out/s7b: extra.shim) and the logging wrapper's logs (extra.dali) are paired call by call (arguments, return code, standard output and error of DaliLite must be equal: asserted).
 The sets that differ between the two runs are listed in the provenance comment (not in the data).
-Usage: python3 -I convert_tcoffee_dali_shim_returned.py OUT.tsv.gz RUN_DIR      (RUN_DIR = the unzipped archive directory that holds out/)"""
+Usage: python3 -I convert_tcoffee_dali_shim_returned.py OUT.tsv.gz RUN_DIR      (RUN_DIR = the unzipped archive directory that holds out/)
+
+LIBRARY MODE (B09 WP99, F390; archive of `./run.sh lib`): python3 -I convert_tcoffee_dali_shim_returned.py --lib OUT.tsv.gz RUN_DIR
+-> tests/.../TestData/Alignment/tcoffee_dali_shim_library_oracle.tsv.gz, one row per set that was equal in both runs (out/lib/tcoffee_external_oracle.tsv of merge_deterministic.py --lib; idx = the position of the set in the job list, the same
+sets as above and the same idx as in tcoffee_dali_shim_oracle.tsv.gz):  idx  flags  seqs  rows (the final alignment of the run WITH `-out_lib`, or FAIL:<rc>)  extra
+  extra (compact JSON) = {"pdb": [...], "tm": {pair: TM-align text}  (sets with TMalign_pair, as above),
+        "full": {"rc" (exit status of the full run), "lib" (the library file `-out_lib` wrote in that run, as the program wrote it, or null = no file), "calls": [...], "err": [...], "stop": (stops only)},
+        "only": the same for the run `t_coffee -seq .. -template_file .. -lib_only -out_lib <file> <flags>` (the primary library, the form of the other library oracles)}
+  calls = per DaliLite call, in the order of the pair jobs: {"args", "rc", "block" (the Query / Sbjct lines the shim appended: the only part of the shim output that the glue reads), "unmatched", "index_state"}; the converter checks that the shim and the
+  logging wrapper agree call by call (as above). The merge step already asserted that every final alignment and every shim output equals the run without -out_lib (REFERENCE line of the provenance); the library text holds only residue names /
+  pair scores of the generated test structures, no DaliLite text."""
 import gzip, json, os, re, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -34,6 +44,47 @@ def calls_of(extra):
                     'index_state': s['index_state'], 'index_bytes': s['index_bytes'], 'index_sha256': s['index_sha256'],
                     'files': [[m.group(1), int(m.group(2))] for m in re.finditer(r'^=== REMAINING (\S+) \((\d+) bytes\)', w['saved'], re.M)]})
     return res
+
+
+def lib_variant(extra, rc_key, lib_key, err_key, dali_key, shim_key, rows_failed):
+    """One t_coffee run of a library set (the full run or the `-lib_only` run) as it is recorded: exit status, library text, DaliLite calls (compact), key stderr lines, and for a run that wrote no library the block of the stop."""
+    view = {'dali': extra[dali_key], 'shim': extra[shim_key]}
+    calls = [{'args': c['args'], 'rc': c['rc'], 'block': c['block'], 'unmatched': c['unmatched'], 'index_state': c['index_state']} for c in calls_of(view)]
+    text = extra.get(err_key, '')
+    v = {'rc': extra['lib'][rc_key], 'lib': extra['lib'][lib_key], 'calls': calls, 'err': err_lines(text)}
+    if rows_failed:
+        k = text.find('******************ERROR')
+        v['stop'] = re.sub(r'/tmp/\S+', '<p>', text[k:] if k >= 0 else text[-2000:])
+    return v
+
+
+def main_lib(outfile, run_dir):
+    rows = load(f'{run_dir}/out/lib/tcoffee_external_oracle.tsv')
+    nondet = load(f'{run_dir}/out/lib/nondeterministic.tsv')
+    env = open(f'{run_dir}/out/ENV.txt').read().strip().split('\n')
+    lines = []
+    for r in rows:
+        e = json.loads(r['extra'])
+        failed = r['rows'].startswith('FAIL:')
+        x = {'pdb': e['pdb']}
+        if 'TMalign_pair' in r['flags']: x['tm'] = e['out'].get('TMalign_pair', {})                                   # the TM-align texts of the sets with the method TMalign_pair (the other method of the merged library)
+        x.update({
+             'full': lib_variant(e, 'rc_full', 'full', 'stderr', 'dali', 'shim', failed),
+             'only': lib_variant(e, 'rc_only', 'only', 'stderr_only', 'dali_only', 'shim_only', e['lib']['only'] is None)})
+        lines.append('\t'.join([r['idx'], r['flags'], r['seqs'], r['rows'], json.dumps(x, separators=(',', ':'))]))
+    prov = ['# Seqeron review B09 WP99 / F390: Docker package A2-12b-s7-dali-shim, `./run.sh lib` (Ubuntu 24.04 linux/amd64 on the user\'s machine): the REAL DaliLite 3.3 behind the shim dali_shim.py, driven by t_coffee 13.41.0.28bdc39 on the sets of',
+            '# tcoffee_dali_shim_oracle.tsv.gz that have a Query / Sbjct block (17) plus control sets, WITH the library written by t_coffee (`-out_lib`, and in a second run `-lib_only -out_lib`); every set was run twice, %d of %d sets are equal in both runs (recorded), %d differ (idx %s).' % (len(rows), len(rows) + len(nondet), len(nondet), ' '.join(n['idx'] for n in nondet) or '-')]
+    prov += ['# ENV: ' + l for l in env if l.startswith(('t_coffee', 'DaliLite tarball', 'shim', 'first DaliLite'))]
+    merge = f'{run_dir}/out/merge.log'
+    if os.path.exists(merge): prov += ['# ' + l for l in open(merge).read().split('\n') if l.startswith(('MERGE:', 'REFERENCE:'))]
+    prov += ['# columns: idx flags seqs rows extra   (see scripts/alignment/convert_tcoffee_dali_shim_returned.py --lib)']
+    write_gz(outfile, '\n'.join(prov) + '\n' + '\n'.join(lines) + '\n')
+    print(len(lines), 'rows;', len(nondet), 'nondeterministic sets not recorded')
+
+
+def write_gz(outfile, text):
+    with open(outfile, 'wb') as raw, gzip.GzipFile(fileobj=raw, mode='wb', compresslevel=9, mtime=0, filename='') as f:
+        f.write(text.encode())
 
 
 def main(outfile, run_dir):
@@ -60,11 +111,11 @@ def main(outfile, run_dir):
     merge = f'{run_dir}/out/merge.log'
     if os.path.exists(merge): prov.append('# ' + [l for l in open(merge).read().split('\n') if l.startswith('MERGE:')][0])
     prov += ['# columns: idx flags seqs rows extra   (see scripts/alignment/convert_tcoffee_dali_shim_returned.py)']
-    data = ('\n'.join(prov) + '\n' + '\n'.join(lines) + '\n').encode()
-    with open(outfile, 'wb') as raw, gzip.GzipFile(fileobj=raw, mode='wb', compresslevel=9, mtime=0, filename='') as f:
-        f.write(data)
-    print(len(lines), 'rows', len(data), 'bytes;', len(nondet), 'nondeterministic sets not recorded')
+    data = '\n'.join(prov) + '\n' + '\n'.join(lines) + '\n'
+    write_gz(outfile, data)
+    print(len(lines), 'rows', len(data.encode()), 'bytes;', len(nondet), 'nondeterministic sets not recorded')
 
 
 if __name__ == '__main__':
-    main(*sys.argv[1:3])
+    if sys.argv[1] == '--lib': main_lib(*sys.argv[2:4])
+    else: main(*sys.argv[1:3])

@@ -4,7 +4,9 @@
     regexes `/Query\\s+(\\S+)/` / `/Sbjct\\s+(\\S+)/`, give EXACTLY the rows that the same regexes give on the whole page (48 blocks); the 224 pages without an alignment add nothing; nothing is left unmatched;
 (2) the shim script itself against a mock `real program` (DALI_SHIM_REAL): stdout = the real stdout + the block lines, stderr and return code unchanged, index.html absent / stale / tags / entities / a line of another shape /
     several alignments and chunks / a missing program / a working directory removed during the call; the JSON log;
-(3) merge_deterministic.py and convert_tcoffee_dali_shim_returned.py on a synthetic run (a temporary directory, nothing is written to the repository)."""
+(3) merge_deterministic.py and convert_tcoffee_dali_shim_returned.py on a synthetic run (a temporary directory, nothing is written to the repository);
+(4) the library mode of the package (B09 WP99, F390; `./run.sh lib`): merge_deterministic.py --lib --idx --reference and `convert_tcoffee_dali_shim_returned.py --lib` on a synthetic run with library texts, a stop without a library file, a run whose
+    library or alignment differs, a reference mismatch; the generator's OUT_LIB switch (the commands it builds, against a mock t_coffee) and the shell scripts."""
 import csv, gzip, importlib.util, json, os, re, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -127,7 +129,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
 # ---------------------------------------------------------------------------------------------------------------- (3) merge + converter on a synthetic run
 with tempfile.TemporaryDirectory() as tmp:
-    def mkrow(flags, seqs, rows, calls_spec, stderr=''):
+    def make_logs(calls_spec):
         shim_logs, dali = {}, {}
         for n, (args, rc, real_out, block, state) in enumerate(calls_spec):
             ns = 1000 + n
@@ -136,7 +138,15 @@ with tempfile.TemporaryDirectory() as tmp:
                                                                        'index_html': '', 'block': block, 'unmatched': [], 'real_stdout': real_out, 'real_stderr': '', 'shim_stdout': out})
             dali['call_%d_%d.txt' % (77 + n, ns)] = 'ARGS: %s\nCWD: /tmp/x%d/y\nRC: %d\n--- STDOUT\n%s--- STDERR\n' % (args, n, rc, real_out)
             dali['call_%d_%d.txt.saved' % (77 + n, ns)] = '=== REMAINING index.html (10 bytes)\nxx\n=== REMAINING mol1.dssp (5 bytes)\nyy\n'
-        extra = {'pdb': ['AC', 'AD'], 'out': {}, 'shim': shim_logs, 'dali': dali, 'stderr': stderr, 'stdout': ''}
+        return shim_logs, dali
+
+    def mkrow(flags, seqs, rows, calls_spec, stderr='', lib=None, calls_only=None, stderr_only='', tm=None):
+        shim_logs, dali = make_logs(calls_spec)
+        extra = {'pdb': ['AC', 'AD'], 'out': {} if tm is None else {'TMalign_pair': tm}, 'shim': shim_logs, 'dali': dali, 'stderr': stderr, 'stdout': ''}
+        if lib is not None:       # library mode: extra.lib and the logs of the second (-lib_only) run
+            extra['lib'] = lib
+            extra['shim_only'], extra['dali_only'] = make_logs(calls_only if calls_only is not None else calls_spec)
+            extra['stderr_only'], extra['stdout_only'] = stderr_only, ''
         return '\t'.join(['dali_pair', flags, seqs, rows, json.dumps(extra, separators=(',', ':'))])
     A = ('-pairwise pdb1.pdb pdb2.pdb', 0, 'system_cmd: x 1234567\n', ['Query ACD    3', 'Sbjct A-D    3'], 'read')
     N = ('-pairwise pdb1.pdb pdb2.pdb', 0, 'system_cmd: x 1234567\n', [], 'read')
@@ -166,4 +176,87 @@ with tempfile.TemporaryDirectory() as tmp:
     e1 = json.loads(data[1][4])
     assert e1['stop'].startswith('******************ERROR') and '<p>' in e1['stop'] and e1['calls'][0]['block'] == []
     print('(3) merge_deterministic.py and the converter on a synthetic run (equal sets kept, stops kept, differing rows / blocks listed, process numbers ignored, shim and wrapper logs paired)')
+
+# ---------------------------------------------------------------------------------------------------------------- (4) the library mode
+LIB = '! TC_LIB_FORMAT_01\n2\nq000 3 ACD\nq001 3 A-D\n# 1 2\n 1 1 1000 1\n 3 2 1000 1\n! SEQ_1_TO_N\n'
+with tempfile.TemporaryDirectory() as tmp:
+    A = ('-pairwise pdb1.pdb pdb2.pdb', 0, 'system_cmd: x 1234567\n', ['Query ACD    3', 'Sbjct A-D    3'], 'read')
+    N = ('-pairwise pdb1.pdb pdb2.pdb', 0, 'system_cmd: x 1234567\n', [], 'read')
+    STOP = '\n******************ERROR: You have not provided any method or enough Sequences[FATAL]\n/tmp/abc/def\n'
+    L = {'full': LIB, 'only': LIB, 'rc_full': 0, 'rc_only': 0}
+    NOLIB = {'full': None, 'only': None, 'rc_full': 1, 'rc_only': 1}
+    F = '-method dali_pair'
+    # positions of the run: 0, 5, 11, 40 (--idx in any order); the reference = the run without -out_lib (idx -> rows, calls[].out)
+    sets_a = [mkrow(F, 'AC|AD', 'AC-|A-D', [A], lib=L), mkrow(F, 'AA|AB', 'FAIL:1', [N], STOP, lib=NOLIB, stderr_only=STOP), mkrow(F, 'AE|AF', 'x|y', [A], lib=L), mkrow('-method TMalign_pair,dali_pair', 'AG|AH', 'p|q', [A], lib=L, tm={'0,1': 'TM text'})]
+    ref_rows = ['AC-|A-D', 'FAIL:1', 'x|y', 'p|WRONG']                                  # the last set: the final alignment WITH -out_lib differs from the run without it
+    lib_b = dict(L, only=LIB.replace('1000 1\n 3', '999 1\n 3'))
+    sets_b = [sets_a[0].replace('1234567', '7654321'), sets_a[1], mkrow(F, 'AE|AF', 'x|y', [A], lib=lib_b), sets_a[3]]       # set 11: the -lib_only library differs between the runs
+    for d, sets in (('a', sets_a), ('b', sets_b)):
+        os.makedirs(tmp + '/lib' + d)
+        open(tmp + '/lib%s/tcoffee_external_oracle.tsv' % d, 'w').write('feature\tflags\tseqs\trows\textra\n' + '\n'.join(sets) + '\n')
+    ref = ['# provenance']
+    for pos, (seqs, rows) in zip((0, 5, 11, 40), (('AC|AD', ref_rows[0]), ('AA|AB', ref_rows[1]), ('AE|AF', ref_rows[2]), ('AG|AH', ref_rows[3]))):
+        calls_ref = [{'out': 'system_cmd: x 9999999\nQuery ACD    3\nSbjct A-D    3\n' if pos in (0, 11, 40) else 'system_cmd: x 9999999\n'}]
+        ref.append('\t'.join([str(pos), '-method TMalign_pair,dali_pair' if pos == 40 else F, seqs, rows, json.dumps({'calls': calls_ref})]))
+    with gzip.open(tmp + '/ref.tsv.gz', 'wt') as f: f.write('\n'.join(ref) + '\n')
+    r = subprocess.run([sys.executable, '-I', HERE + '/merge_deterministic.py', tmp + '/liba', tmp + '/libb', tmp + '/run/out/lib', '--lib', '--idx', '40,0,11,5', '--reference', tmp + '/ref.tsv.gz'], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert 'MERGE: 4 sets, 3 equal in both runs (2 alignments, 1 stops), 1 nondeterministic' in r.stdout, r.stdout
+    assert 'NONDET set 11 library (only) differs' in r.stdout, r.stdout
+    assert 'REFERENCE: 2 of 3 kept sets equal the run without -out_lib (final alignment and shim output of every call), 1 differ' in r.stdout, r.stdout
+    assert 'REFERENCE set 40 the final alignment with -out_lib differs from the reference: p|q / p|WRONG' in r.stdout, r.stdout
+    kept = open(tmp + '/run/out/lib/tcoffee_external_oracle.tsv').read().split('\n')
+    assert [l.split('\t')[0] for l in kept[1:] if l] == ['0', '5', '40'], kept         # positions sorted 0, 5, 11, 40 -> rows 0, 1, 2, 3
+    assert open(tmp + '/run/out/lib/reference_check.tsv').read() == 'idx\tdifference\n40\tthe final alignment with -out_lib differs from the reference: p|q / p|WRONG\n'
+    # a run without the library record is refused, not silently merged
+    os.makedirs(tmp + '/old')
+    open(tmp + '/old/tcoffee_external_oracle.tsv', 'w').write('feature\tflags\tseqs\trows\textra\n' + mkrow(F, 'AC|AD', 'AC-|A-D', [A]) + '\n')
+    r = subprocess.run([sys.executable, '-I', HERE + '/merge_deterministic.py', tmp + '/old', tmp + '/old', tmp + '/o2', '--lib'], capture_output=True, text=True)
+    assert 'NONDET set 0 a run has no library record' in r.stdout, r.stdout
+    # the converter, library mode (set 11 is not recorded: differs between the runs)
+    open(tmp + '/run/out/ENV.txt', 'w').write('t_coffee: T-COFFEE 13.41\nDaliLite tarball: 85f6dd8d  x\nshim: abc  /opt/x\n')
+    open(tmp + '/run/out/merge.log', 'w').write('MERGE: ok\nREFERENCE: ok\n')
+    outgz = tmp + '/lib.tsv.gz'
+    r = subprocess.run([sys.executable, '-I', ROOT + '/scripts/alignment/convert_tcoffee_dali_shim_returned.py', '--lib', outgz, tmp + '/run'], capture_output=True, text=True)
+    assert r.returncode == 0 and r.stdout.startswith('3 rows'), r.stdout + r.stderr
+    text = gzip.open(outgz, 'rt').read().split('\n')
+    assert any('REFERENCE: ok' in l for l in text if l.startswith('#')) and any('1 differ (idx 11)' in l for l in text if l.startswith('#'))
+    data = [l.split('\t') for l in text if l and not l.startswith('#')]
+    assert [d[0] for d in data] == ['0', '5', '40'] and data[1][3] == 'FAIL:1' and data[0][3] == 'AC-|A-D'
+    x0, x1 = json.loads(data[0][4]), json.loads(data[1][4])
+    assert x0['full']['lib'] == LIB and x0['only']['lib'] == LIB and x0['full']['rc'] == 0 and x0['full']['calls'] == [{'args': '-pairwise pdb1.pdb pdb2.pdb', 'rc': 0, 'block': ['Query ACD    3', 'Sbjct A-D    3'], 'unmatched': [], 'index_state': 'read'}]
+    assert 'tm' not in x0 and json.loads(data[2][4])['tm'] == {'0,1': 'TM text'}
+    assert x1['full']['lib'] is None and x1['only']['lib'] is None and x1['full']['rc'] == 1 and x1['full']['stop'].startswith('******************ERROR') and x1['only']['stop'].startswith('******************ERROR') and x1['full']['calls'][0]['block'] == []
+    print('(4a) merge --lib --idx --reference and the converter --lib on a synthetic run (libraries kept as written, a stop without a file, a differing library listed, a reference mismatch reported, positions mapped)')
+
+# the generator's OUT_LIB switch against a mock t_coffee: the full run gets `-out_lib`, the second run `-lib_only -out_lib`, each in its own HOME with its own DaliLite log directory
+with tempfile.TemporaryDirectory() as tmp:
+    mockbin = tmp + '/bin'
+    os.makedirs(mockbin)
+    open(mockbin + '/t_coffee', 'w').write('#!/bin/bash\necho "$HOME $@" >> %s/calls.txt\nwhile [ $# -gt 0 ]; do case "$1" in -out_lib) shift; printf "LIB of %%s\\n" "$HOME" > "$1";; -outfile) shift; printf ">q000\\nAC\\n>q001\\nA-\\n" > "$1";; esac; shift; done\n' % tmp)
+    os.chmod(mockbin + '/t_coffee', 0o755)
+    r = subprocess.run([sys.executable, '-I', ROOT + '/scripts/alignment/generate_tcoffee_external_oracle.py', tmp + '/g', 'dali_pair'], capture_output=True, text=True,
+                       env=dict(os.environ, PATH=mockbin + ':' + os.environ['PATH'], OUT_LIB='1', ONLY='3', WORKERS='1', TC_STDERR='1', FULL_BACKBONE='1'))
+    assert r.returncode == 0, r.stdout + r.stderr
+    rows = open(tmp + '/g/tcoffee_external_oracle.tsv').read().split('\n')
+    ex = json.loads(rows[1].split('\t')[4])
+    calls_txt = open(tmp + '/calls.txt').read().split('\n')
+    assert len([c for c in calls_txt if c]) == 2, calls_txt
+    full, only = calls_txt[0], calls_txt[1]
+    assert '-outfile' in full and full.rstrip().endswith('-method dali_pair -out_lib ' + full.split()[-1]) and '-lib_only' not in full, full
+    assert '-lib_only -out_lib' in only and '-outfile' not in only
+    assert only.split()[-1] == 'dali_pair' and '-method' in only and only.index('-lib_only') < only.index('-method'), only
+    assert ex['lib']['rc_full'] == 0 and ex['lib']['rc_only'] == 0 and ex['lib']['full'].startswith('LIB of ') and ex['lib']['only'].startswith('LIB of ') and ex['lib']['full'] != ex['lib']['only'], ex['lib']
+    assert 'stderr_only' in ex and 'dali' not in ex                      # DALI_REAL not set here: no DaliLite logs
+    # without OUT_LIB nothing of this appears (the old behaviour: one run, no -out_lib, no `lib`)
+    os.remove(tmp + '/calls.txt')
+    r = subprocess.run([sys.executable, '-I', ROOT + '/scripts/alignment/generate_tcoffee_external_oracle.py', tmp + '/g2', 'dali_pair'], capture_output=True, text=True,
+                       env=dict(os.environ, PATH=mockbin + ':' + os.environ['PATH'], ONLY='3', WORKERS='1', FULL_BACKBONE='1'))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert len([c for c in open(tmp + '/calls.txt').read().split('\n') if c]) == 1 and 'out_lib' not in open(tmp + '/calls.txt').read()
+    assert 'lib' not in json.loads(open(tmp + '/g2/tcoffee_external_oracle.tsv').read().split('\n')[1].split('\t')[4])
+    print('(4b) the generator with OUT_LIB=1 against a mock t_coffee: `-out_lib` on the full run, `-lib_only -out_lib` in a second run with its own HOME; without OUT_LIB the old single run')
+for sh in ('run.sh', 'in_container.sh'):
+    assert subprocess.run(['bash', '-n', HERE + '/' + sh]).returncode == 0, sh
+print('(4c) bash -n run.sh in_container.sh')
 print('SELFTEST OK')

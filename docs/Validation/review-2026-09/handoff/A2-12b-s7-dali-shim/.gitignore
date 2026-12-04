@@ -2,3 +2,5 @@
 build/
 out/
 generate_tcoffee_external_oracle.py
+out.before-lib/
+reference_s7_oracle.tsv.gz

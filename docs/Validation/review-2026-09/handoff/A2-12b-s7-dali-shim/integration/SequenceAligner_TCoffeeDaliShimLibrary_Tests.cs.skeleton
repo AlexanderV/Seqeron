@@ -1,0 +1,128 @@
+// SKELETON (B09 WP99, F390) - NOT compiled (extension .skeleton) and NOT a test of data that does not exist yet.
+// The integration WP that receives `returned/A2-12b-s7-lib-out.zip` (user command: `./run.sh lib`) does, in this order:
+//   1. unzip into an own empty directory; python3 -I scripts/alignment/convert_tcoffee_dali_shim_returned.py --lib tests/Seqeron/Seqeron.Genomics.TCoffee.Tests/TestData/Alignment/tcoffee_dali_shim_library_oracle.tsv.gz <unzipped dir>
+//      (then scripts/alignment/compress_test_data.py --check; register the file as an EmbeddedResource in Seqeron.Genomics.TCoffee.Tests.csproj next to tcoffee_dali_shim_oracle.tsv.gz). Store the zip WITHOUT out/liba, out/libb (raw runs with DaliLite page
+//      text) as WP98 did for A2-12b-s7-out.zip. Read the provenance first: the MERGE line (sets equal in both runs) and the REFERENCE line (every final alignment WITH -out_lib and every shim output equal the run of WP98: if not, that is a finding
+//      about `-out_lib` or about DaliLite, analysed before anything else).
+//   2. THE PORT SIDE (one step): the port has no entry point that gives the library of a PROGRAM run with structure outputs (`TCoffeePrimaryLibraryEntries(sequences, methods)` takes no `TCoffeeProgramOptions`; the library there is built inside
+//      `MultipleAlignTCoffeeProgram`: TCoffeeAligner.Library.cs, `var cl = TcBuildChecked(seqs, options.Methods, ..., structure, blast)` after the permutation by name (`-inorder`) and the `TcStructure` of the options). Factor the lines from the permutation up to
+//      that `TcBuildChecked` call into a private `TcProgramConstraintList(sequences, options)` used by both, and add
+//          public static IReadOnlyList<TCoffeeLibraryEntry> TCoffeeProgramLibraryEntries(IReadOnlyList<string> sequences, TCoffeeProgramOptions options)
+//      that prints it like `TCoffeePrimaryLibraryEntries` does (printed side s1 < s2, 0-based residues, ordered by SeqA, SeqB, PosA, PosB; an empty list when the program stops: no file is written). No logic is duplicated.
+//   3. add the members below to the class SequenceAligner_TCoffeeDaliShim_Tests (they use its helpers and those of SequenceAligner_TCoffeeSapDaliRuns_Tests: Row, Options, UsablePairList, Run, Describe; nothing is duplicated), fill the `<N>` placeholders
+//      from the data (what the run showed, never what the port gives). The run records TWO libraries per set: "full" (the file `-out_lib` wrote during the full run) and "only" (`-lib_only -out_lib`, the form of the other library oracles of the program).
+//      Compare the port with BOTH. If the full-run file is the primary library (before relaxation) both equal the port; if t_coffee writes something else in the full run, THAT is what the data show: model it in the port (never bend the test) or, if it is
+//      the extended library, say so in the Evidence and compare the "only" library with the port and the "full" file by its own rule.
+//   4. a set that does not equal the port is ANALYSED first (a port defect: TcPairJobEntries -> TCoffeeDaliLiteAlignment -> fix_aln_seq_new, or the merge of two methods), never bent. The tests do not skip: they are added together with the data.
+
+    // ---- s7lib (A2-12b-s7-dali-shim, `./run.sh lib`): the library of the success path, 17 sets with a Query / Sbjct block + 3 controls (positions 1, 5, 40) ---------------------------------------------------
+
+    private static readonly Lazy<List<SequenceAligner_TCoffeeSapDaliRuns_Tests.Row>> LibRows = new(() =>
+    {
+        const string name = "Seqeron.Genomics.Tests.TestData.Alignment.tcoffee_dali_shim_library_oracle.tsv";
+        using var stream = TestDataResource.Open(name) ?? throw new InvalidOperationException($"Embedded oracle '{name}' not found.");
+        using var reader = new StreamReader(stream);
+        var list = new List<SequenceAligner_TCoffeeSapDaliRuns_Tests.Row>();
+        string? line;
+        while ((line = reader.ReadLine()) is not null)
+        {
+            if (line.Length == 0 || line[0] == '#') continue;
+            var f = line.Split('\t');                      // idx flags seqs rows extra   (rows = the final alignment of the run WITH -out_lib)
+            list.Add(new("12", "s7lib", int.Parse(f[0]), f[1], f[2].Split('|'), f[3], JsonDocument.Parse(f[4]).RootElement.Clone()));
+        }
+
+        return list;
+    });
+
+    /// <summary>The standard output of the shim of every call of one t_coffee run of a set: what the glue reads is the Query / Sbjct block, the rest of DaliLite's output holds no such line (the k-th call = the k-th usable pair, one worker).</summary>
+    private static Dictionary<(int, int), string> LibShimOutputs(SequenceAligner_TCoffeeSapDaliRuns_Tests.Row r, JsonElement variant)
+    {
+        var calls = variant.GetProperty("calls").EnumerateArray().Select(c => string.Concat(c.GetProperty("block").EnumerateArray().Select(l => l.GetString() + "\n"))).ToList();
+        var pairs = SequenceAligner_TCoffeeSapDaliRuns_Tests.UsablePairList(r);
+        Assert.That(calls, Has.Count.EqualTo(pairs.Count), $"{SequenceAligner_TCoffeeSapDaliRuns_Tests.Describe(r)}: one DaliLite call per pair of usable structures");
+        var outputs = new Dictionary<(int, int), string>();
+        for (int k = 0; k < calls.Count; k++) outputs[pairs[k]] = calls[k];
+        return outputs;
+    }
+
+    /// <summary>The library file t_coffee wrote ("! TC_LIB_FORMAT_01", the number of sequences, one "name length residues" line per sequence, then "# a b" (1-based sequences) and the lines "p q weight count" (1-based residues), "! SEQ_1_TO_N") as "a:p:b:q:weight:count" with 0-based sequences, ordinal order.</summary>
+    private static string[] ParseLibraryFile(string text)
+    {
+        var list = new List<string>();
+        (int A, int B)? cur = null;
+        foreach (var raw in text.Split('\n'))
+        {
+            var l = raw.Trim();
+            if (l.StartsWith('#')) { var t = l[1..].Split(' ', StringSplitOptions.RemoveEmptyEntries); cur = (int.Parse(t[0]), int.Parse(t[1])); }
+            else if (l.Length > 0 && !l.StartsWith('!') && cur is { } c)
+            {
+                var t = l.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (t.Length >= 4 && char.IsDigit(t[0][0])) list.Add($"{c.A - 1}:{t[0]}:{c.B - 1}:{t[1]}:{t[2]}:{t[3]}");
+            }
+        }
+
+        return list.OrderBy(x => x, StringComparer.Ordinal).ToArray();
+    }
+
+    /// <summary>
+    /// The LIBRARY of the success path of <c>dali_pair</c> (and of its merge with <c>TMalign_pair</c>): for every recorded set the library t_coffee 13.41 wrote with the REAL DaliLite 3.3 behind the shim (library entries made from the printed Query / Sbjct
+    /// alignments by <c>aln2constraint_list</c>, weight = 10 x identity) equals the library of the port FED WITH the shim output of every call, for the full run (<c>-out_lib</c> beside the alignment) and for <c>-lib_only -out_lib</c>; the final alignment of
+    /// the run with <c>-out_lib</c> equals the port's. A set that stops (the control set 5: no library entry) wrote no file: the port has no entry and aborts. The sets that stop in the first run without a block (11 of its 12 stops) are not part of
+    /// this run: they stop BEFORE a library exists (no file to compare) and are covered by <see cref="DaliPair_ShimmedDaliLite33_EveryRowEqualsThePortFedWithTheShimOutputOfEveryCall"/>.
+    /// </summary>
+    [Test]
+    public void DaliPair_ShimmedDaliLite33_LibraryOfTheSuccessPathEqualsThePortLibrary()
+    {
+        var failures = new List<string>();
+        int sets = 0, libraries = 0, entries = 0, noFile = 0;
+        foreach (var r in LibRows.Value)
+        {
+            sets++;
+            foreach (var name in new[] { "only", "full" })
+            {
+                var v = r.Extra.GetProperty(name);
+                var options = SequenceAligner_TCoffeeSapDaliRuns_Tests.Options(r, TCoffeePairMethod.DaliPair, LibShimOutputs(r, v));
+                var got = TCoffeeAligner.TCoffeeProgramLibraryEntries(r.Seqs, options).Select(e => $"{e.SeqA}:{e.PosA + 1}:{e.SeqB}:{e.PosB + 1}:{e.Weight}:{e.Count}").OrderBy(x => x, StringComparer.Ordinal).ToArray();
+                if (v.GetProperty("lib").ValueKind == JsonValueKind.Null)
+                {
+                    noFile++;
+                    if (got.Length != 0) failures.Add($"{SequenceAligner_TCoffeeSapDaliRuns_Tests.Describe(r)} [{name}]: t_coffee wrote no library (status {v.GetProperty("rc").GetInt32()}), the port has {got.Length} entries");
+                    continue;
+                }
+
+                var expected = ParseLibraryFile(v.GetProperty("lib").GetString()!);
+                libraries++;
+                entries += expected.Length;
+                if (!got.SequenceEqual(expected)) failures.Add($"{SequenceAligner_TCoffeeSapDaliRuns_Tests.Describe(r)} [{name}]: only ours {string.Join(',', got.Except(expected).Take(5))}; only the program's {string.Join(',', expected.Except(got).Take(5))}");
+            }
+
+            // the final alignment of the run WITH -out_lib (equal to the run without it: the REFERENCE line of the provenance, locked by DaliPair_ShimmedDaliLite33_LibraryRunsKeepTheAlignmentsOfTheFirstRun)
+            string? aligned = null;
+            try { aligned = SequenceAligner_TCoffeeSapDaliRuns_Tests.Run(r, SequenceAligner_TCoffeeSapDaliRuns_Tests.Options(r, TCoffeePairMethod.DaliPair, LibShimOutputs(r, r.Extra.GetProperty("full")))); } catch (TCoffeeAbortedException) { }
+            if (aligned != (r.Failed ? null : r.Rows)) failures.Add($"{SequenceAligner_TCoffeeSapDaliRuns_Tests.Describe(r)}: alignment {aligned ?? "stop"} expected {(r.Failed ? "stop" : r.Rows)}");
+        }
+
+        Assert.That(failures, Is.Empty, $"{failures.Count} differences; first: {failures.FirstOrDefault()}");
+        Assert.That((sets, libraries, entries, noFile), Is.EqualTo((20, /* <N> */ 0, /* <N> */ 0, /* <N> */ 0)), "20 sets = 17 with a block + 3 controls; the counts are what the run showed");
+    }
+
+    /// <summary>
+    /// <c>-out_lib</c> does not change the alignment, and DaliLite repeats itself: every set of the library run has the final alignment AND the Query / Sbjct block of every call of the same set of the first run (<c>tcoffee_dali_shim_oracle.tsv.gz</c>,
+    /// idx = position in the job list), for both t_coffee runs of the set (the merge step of the package asserted the same on the raw outputs: REFERENCE line).
+    /// </summary>
+    [Test]
+    public void DaliPair_ShimmedDaliLite33_LibraryRunsKeepTheAlignmentsOfTheFirstRun()
+    {
+        var first = ShimRows.Value.ToDictionary(r => r.Index);
+        foreach (var r in LibRows.Value)
+        {
+            var twin = first[r.Index];
+            Assert.That((r.Flags, string.Join("|", r.Seqs), r.Rows), Is.EqualTo((twin.Flags, string.Join("|", twin.Seqs), twin.Rows)), SequenceAligner_TCoffeeSapDaliRuns_Tests.Describe(r));
+            var blocks = ShimCalls(twin).Select(c => c.Block).ToList();
+            foreach (var name in new[] { "full", "only" })
+                Assert.That(r.Extra.GetProperty(name).GetProperty("calls").EnumerateArray().Select(c => c.GetProperty("block").EnumerateArray().Select(l => l.GetString()!).ToArray()).ToList(),
+                    Is.EqualTo(blocks).AsCollection, $"{SequenceAligner_TCoffeeSapDaliRuns_Tests.Describe(r)} [{name}]");
+        }
+
+        Assert.That(LibRows.Value.Select(r => r.Index), Is.EqualTo(new[] { 0, 1, 2, 5, 11, 14, 18, 28, 29, 37, 38, 40, 42, 44, 45, 46, 47, 48, 53, 58 }));
+    }
