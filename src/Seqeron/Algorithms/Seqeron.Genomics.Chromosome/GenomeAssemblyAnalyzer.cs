@@ -2637,6 +2637,41 @@ public static partial class GenomeAssemblyAnalyzer
             int minBlockSize, int minMatch, int maxGap, double diagonalFactor, int diagonalDifference,
             global::SuffixTree.MumUniqueness uniqueness)
     {
+        var (refIds, clusters) = FindNucmerClusters(assembly1, queries, minBlockSize, minMatch, maxGap, diagonalFactor,
+            diagonalDifference, uniqueness);
+        var found = new List<(int Ref, int Start1, int End1, int Q, int Start2, int End2, bool Inverted)>();
+        foreach (var c in clusters)
+        {
+            int n = queries[c.Query].Forward.Length;
+            int s1 = c.Matches.Min(m => m.Start1), e1 = c.Matches.Max(m => m.Start1 + m.Len) - 1;
+            int s2 = c.Matches.Min(m => m.Start2), e2 = c.Matches.Max(m => m.Start2 + m.Len) - 1;
+            // Reverse strand: positions are on RC(query); map back to the forward strand.
+            if (c.Inverted)
+                (s2, e2) = (n - 1 - e2, n - 1 - s2);
+            found.Add((c.Record, s1, e1, c.Query, s2, e2, c.Inverted));
+        }
+
+        foreach (var b in found.OrderBy(f => f.Ref).ThenBy(f => f.Start1).ThenBy(f => f.Start2).ThenBy(f => f.Q).ThenBy(f => f.Inverted))
+            yield return (refIds[b.Ref], b.Start1, b.End1, queries[b.Q].Id, b.Start2, b.End2, b.Inverted);
+    }
+
+    /// <summary>
+    /// One nucmer cluster (mgaps chain cut to one reference record): matches ordered as mgaps prints them, with
+    /// 0-based <c>Start1</c> inside the reference record and 0-based <c>Start2</c> on the query strand the
+    /// cluster was found on (reverse complement when <c>Inverted</c>).
+    /// </summary>
+    private sealed record NucmerCluster(int Record, int Query, bool Inverted, List<(int Start1, int Start2, int Len)> Matches);
+
+    /// <summary>
+    /// MUMs → mgaps clusters, in nucmer order (per query: forward strand then reverse strand, mgaps cluster
+    /// order, each chain cut into per-reference-record runs by <c>append_cluster</c>).
+    /// </summary>
+    private static (List<string> RefIds, List<NucmerCluster> Clusters) FindNucmerClusters(
+        IEnumerable<(string Id, string Sequence)> assembly1,
+        List<(string Id, string Forward)> queries,
+        int minBlockSize, int minMatch, int maxGap, double diagonalFactor, int diagonalDifference,
+        global::SuffixTree.MumUniqueness uniqueness)
+    {
         var clusterer = new MgapsClusterer(diagonalDifference, maxGap, minBlockSize, diagonalFactor);
 
         // Reverse complement of the (already normalised ACGT/'$') query; '$' passes through the complement.
@@ -2659,15 +2694,14 @@ public static partial class GenomeAssemblyAnalyzer
             refStarts.Add(pooledBuilder.Length);
             pooledBuilder.Append(NormalizeForMatching(refSeq, '#'));
         }
+        var clusters = new List<NucmerCluster>();
         if (refIds.Count == 0 || pooledBuilder.Length < minMatch)
-            yield break;
+            return (refIds, clusters);
 
         var tree = global::SuffixTree.SuffixTree.Build(pooledBuilder.ToString());
-        var found = new List<(int Ref, int Start1, int End1, int Q, int Start2, int End2, bool Inverted)>();
 
         for (int q = 0; q < queries.Count; q++)
         {
-            int n = queries[q].Forward.Length;
             for (int strand = 0; strand < 2; strand++)
             {
                 string query = strand == 0 ? queries[q].Forward : reverse[q];
@@ -2684,23 +2718,15 @@ public static partial class GenomeAssemblyAnalyzer
                         int runEnd = i;
                         while (runEnd < chain.Count && RecordOf(refStarts, chain[runEnd].Start1) == record)
                             runEnd++;
-                        var run = chain.GetRange(i, runEnd - i);
-                        i = runEnd;
-
                         int offset = refStarts[record];
-                        int s1 = run.Min(m => m.Start1) - offset, e1 = run.Max(m => m.Start1 + m.Len) - 1 - offset;
-                        int s2 = run.Min(m => m.Start2), e2 = run.Max(m => m.Start2 + m.Len) - 1;
-                        // Reverse strand: positions are on RC(query); map back to the forward strand.
-                        if (strand == 1)
-                            (s2, e2) = (n - 1 - e2, n - 1 - s2);
-                        found.Add((record, s1, e1, q, s2, e2, strand == 1));
+                        clusters.Add(new NucmerCluster(record, q, strand == 1,
+                            chain.GetRange(i, runEnd - i).Select(m => (m.Start1 - offset, m.Start2, m.Len)).ToList()));
+                        i = runEnd;
                     }
                 }
             }
         }
-
-        foreach (var b in found.OrderBy(f => f.Ref).ThenBy(f => f.Start1).ThenBy(f => f.Start2).ThenBy(f => f.Q).ThenBy(f => f.Inverted))
-            yield return (refIds[b.Ref], b.Start1, b.End1, queries[b.Q].Id, b.Start2, b.End2, b.Inverted);
+        return (refIds, clusters);
     }
 
     /// <summary>Index of the reference record containing pooled position <paramref name="pos"/> (last record start ≤ pos).</summary>

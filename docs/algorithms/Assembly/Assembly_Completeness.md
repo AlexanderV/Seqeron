@@ -97,10 +97,20 @@ Time per marker: seed scan O(total assembly length + marker length) plus one Smi
 ### 6.2 Limitations (not implemented)
 
 - **HMMER lineage-profile search.** BUSCO / compleasm search protein HMM profiles with lineage score and length cut-offs through gene predictors or miniprot. Here the caller's nucleotide markers are aligned directly: no profile score cut-off, no lineage datasets (multi-GB data and external tools).
-- **Translated protein search and spliced alignment.** No tblastn / miniprot-style protein-to-genome alignment: introns, frameshifts and codon-level divergence are not modelled. A marker diverged enough to have no exact seed word is Missing.
+- **Spliced alignment.** `FindProteinMarkerHits` is tblastn-style (one alignment per diagonal cluster in one frame): there is no miniprot-style spliced protein-to-genome alignment, so introns and frameshifts split a marker into separate hits (Fragmented) instead of one Complete gene (A11-3b). No composition-based statistics and no HSP sum statistics.
 - **GenomeScope negative-binomial mixture fit.** Heterozygosity, duplication and the four-peak `nlsLM` model are not fitted; the observed mode above the Merqury valley stands for 2·kcov. For a heterozygous genome whose heterozygous peak is highest the size is about twice too large unless `expectedCoverage` is the homozygous peak.
 - The E-value is available only for scoring systems tabulated by NCBI (`BlastDna` is); no composition-based statistics.
 - `identityThreshold` default 0.9 is a nucleotide convention, not compleasm's 0.4 protein default.
+
+### 6.3 Translated protein marker search (tblastn-style)
+
+`AssessProteinCompleteness` / `FindProteinMarkerHits` (MCP `assess_protein_completeness`, `find_protein_marker_hits`) search protein markers in the six-frame translation of the assembly (`Translator.TranslateSixFrames`, standard code):
+
+- **Seeding (BLAST+ tblastn).** Word size 3; each marker word's neighbourhood = all 20³ words with BLOSUM62 score ≥ T (default 13, `neighborhoodThreshold`); two non-overlapping word hits on one diagonal within A = 40 residues (`twoHitWindow`; 0 = one-hit) trigger the diagonal. Words with B/Z/X/`*` are not seeded.
+- **Alignment.** Triggered diagonals are clustered (split where they differ by more than half the marker length) and each cluster is aligned by `ProteinAligner.LocalAlignAffine`: Smith-Waterman-Gotoh, NCBI BLOSUM62, gap of length k costs 11 + k (BLAST existence 11, extension 1); `*` scores −4.
+- **Statistics.** Bit score (0.267·S − ln 0.041)/ln 2 (NCBI `blosum62_values` 11/1: λ 0.267, K 0.041, H 0.14, α 1.9, β −30, also the 10 other tabulated gap pairs via `BlastStatistics.GetBlosum62GappedParameters`); E-value by Spouge's finite-size correction exactly as BLAST+ reports gapped protein hits (`BlastStatistics.SpougeEValue`, `BLAST_SpougeStoE`): m = marker length, n = translated frame length, scaled by (assembly length / 3) / n. Default cut-off `maxEValue` 1e-3 (BUSCO tblastn; BLAST+ default 10); `null` disables it.
+- **Classification.** The compleasm rules of §2 (identity default 0.4 for proteins, `min_complete` 0.9, `min_length_percent` 0.6) on hits whose `Coverage` is the aligned marker fraction; hit coordinates are forward-strand nucleotide positions (0-based inclusive), `Strand` '-' for frames −1..−3.
+- **Verification.** `tools/review/oracles/B10/tblastn_protein_oracle.py`: 120 random planted/mutated markers; raw score identical to real NCBI BLAST+ 2.12.0 `tblastn -comp_based_stats 0 -seg no -sum_stats false` and to Biopython `PairwiseAligner` (BLOSUM62, open −12, extend −1) over the six frames; coordinates, identities and E-values (2–3 printed significant digits, ±5 %) agree (Evidence ASSEMBLY-COMPLETE-001).
 
 ## 7. Examples and Related Material
 

@@ -758,6 +758,65 @@ public class ChromosomeTools
         return new(SourceGa.FindMarkerHits(markerSequence, assembly.Select(s => (s.Id, s.Sequence)), seedWordSize, maxEValue));
     }
 
+    [McpServerTool(Name = "find_protein_marker_hits", Title = "Assembly — Protein marker hits (tblastn-like translated search)", ReadOnly = true)]
+    [Description("Lists the local alignments of one protein marker to the six-frame translation of an assembly (tblastn): BLAST+ neighbourhood-word seeding (word 3, BLOSUM62 threshold T 13, two-hit window 40), BLOSUM62 affine-gap (11 + k) local alignment per triggered diagonal cluster, NCBI BLOSUM62 11/1 Karlin-Altschul bit score and E-value (n = total assembly length / 3, N = sequences). Hits have 0-based inclusive forward-strand nucleotide coordinates, 0-based marker (residue) coordinates, identity and aligned fraction of the marker; the strand is - for frames -1..-3. maxEValue (default 1e-3, BUSCO tblastn) discards larger E-values.")]
+    public static MarkerHitsResult FindProteinMarkerHits(
+        [Description("Marker protein sequence (amino-acid letters, non-empty).")] string markerSequence,
+        [Description("Assembled nucleotide sequences (id, sequence).")] IReadOnlyList<NamedSequence> assembly,
+        [Description("Neighbourhood word score threshold T (BLAST+ tblastn default 13); at least 1.")] int neighborhoodThreshold = SourceGa.ProteinNeighborhoodThreshold,
+        [Description("Two-hit window in residues (BLAST+ default 40); 0 = one-hit seeding.")] int twoHitWindow = SourceGa.ProteinTwoHitWindow,
+        [Description("E-value cut-off (> 0; default 1e-3 as BUSCO tblastn; BLAST+ default 10). Omit the cut-off with a very large value.")] double maxEValue = SourceGa.DefaultProteinMaxEValue)
+    {
+        if (markerSequence is null)
+            throw new ArgumentException("Marker sequence cannot be null", nameof(markerSequence));
+        if (assembly is null)
+            throw new ArgumentException("Assembly cannot be null", nameof(assembly));
+        if (neighborhoodThreshold < 1)
+            throw new ArgumentException("Neighborhood threshold must be at least 1", nameof(neighborhoodThreshold));
+        if (twoHitWindow < 0)
+            throw new ArgumentException("Two-hit window must be non-negative", nameof(twoHitWindow));
+        if (!(maxEValue > 0))
+            throw new ArgumentException("E-value cut-off must be positive", nameof(maxEValue));
+
+        return new(SourceGa.FindProteinMarkerHits(markerSequence, assembly.Select(s => (s.Id, s.Sequence)),
+            neighborhoodThreshold, twoHitWindow, maxEValue));
+    }
+
+    [McpServerTool(Name = "assess_protein_completeness", Title = "Assembly — BUSCO-like completeness with protein markers (translated search)", ReadOnly = true)]
+    [Description("Assess assembly completeness with protein marker genes searched in the six-frame translation of the assembly (tblastn-style: neighbourhood-word two-hit seeding, BLOSUM62 11/1 local alignment, Karlin-Altschul E-value cut-off default 1e-3 as BUSCO tblastn) and classify each marker with the compleasm rules (identity 0.4 protein default) into complete single-copy / duplicated / fragmented / missing; BUSCO percentages and C:S:D:F:M notation.")]
+    public static SourceGa.CompletenessResult AssessProteinCompleteness(
+        [Description("Assembled nucleotide sequences (id, sequence).")] IReadOnlyList<NamedSequence> assembly,
+        [Description("Marker proteins (geneId, amino-acid sequence).")] IReadOnlyList<NamedSequence> markerProteins,
+        [Description("Identity threshold in [0, 1] (compleasm min_identity; protein default 0.4).")] double identityThreshold = SourceGa.DefaultProteinIdentityThreshold,
+        [Description("Aligned-fraction threshold for a complete hit in [0, 1] (compleasm min_complete; default 0.9).")] double coverageThreshold = 0.9,
+        [Description("Aligned fraction that makes a hit valid regardless of identity, in [0, 1] (compleasm min_length_percent; default 0.6).")] double minLengthFraction = SourceGa.DefaultMarkerMinLengthFraction,
+        [Description("Neighbourhood word score threshold T (default 13); at least 1.")] int neighborhoodThreshold = SourceGa.ProteinNeighborhoodThreshold,
+        [Description("Two-hit window in residues (default 40); 0 = one-hit.")] int twoHitWindow = SourceGa.ProteinTwoHitWindow,
+        [Description("E-value cut-off (> 0; default 1e-3).")] double maxEValue = SourceGa.DefaultProteinMaxEValue)
+    {
+        if (assembly is null)
+            throw new ArgumentException("Assembly cannot be null", nameof(assembly));
+        if (markerProteins is null)
+            throw new ArgumentException("Marker proteins cannot be null", nameof(markerProteins));
+        if (identityThreshold is < 0 or > 1 || double.IsNaN(identityThreshold))
+            throw new ArgumentException("Identity threshold must be in [0, 1]", nameof(identityThreshold));
+        if (coverageThreshold is < 0 or > 1 || double.IsNaN(coverageThreshold))
+            throw new ArgumentException("Coverage threshold must be in [0, 1]", nameof(coverageThreshold));
+        if (minLengthFraction is < 0 or > 1 || double.IsNaN(minLengthFraction))
+            throw new ArgumentException("Minimum length fraction must be in [0, 1]", nameof(minLengthFraction));
+        if (neighborhoodThreshold < 1)
+            throw new ArgumentException("Neighborhood threshold must be at least 1", nameof(neighborhoodThreshold));
+        if (twoHitWindow < 0)
+            throw new ArgumentException("Two-hit window must be non-negative", nameof(twoHitWindow));
+        if (!(maxEValue > 0))
+            throw new ArgumentException("E-value cut-off must be positive", nameof(maxEValue));
+
+        return SourceGa.AssessProteinCompleteness(
+            assembly.Select(s => (s.Id, s.Sequence)),
+            markerProteins.Select(s => (s.Id, s.Sequence)),
+            identityThreshold, coverageThreshold, minLengthFraction, neighborhoodThreshold, twoHitWindow, maxEValue);
+    }
+
     [McpServerTool(Name = "window_masker_thresholds", Title = "Assembly — WindowMasker count-database thresholds", ReadOnly = true)]
     [Description("NCBI WindowMasker thresholds T_low / T_extend / T_threshold / T_high from percentiles of the pooled unit-count distribution of the sequences (windowmasker -mk_counts; defaults -th 90,99,99.5,99.8; units counted on both strands, counts above 500 pooled): threshold j is the smallest count whose cumulative share of distinct units reaches percentile j. useMinCount = (T_low+1)/2 is the default score of a rare unit. These are the values find_repetitive_regions derives when given percentiles. With a discontiguous pattern the units are the pattern units and kmerSize is ignored.")]
     public static SourceGa.WindowMaskerThresholds WindowMaskerThresholds(

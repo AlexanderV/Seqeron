@@ -15,6 +15,13 @@ public static partial class GenomeAssemblyAnalyzer
     /// <summary>BLAST+ tblastn two-hit window A (<c>-window_size</c>, default 40).</summary>
     public const int ProteinTwoHitWindow = 40;
 
+    /// <summary>
+    /// Default E-value cut-off of the protein marker search: 1e-3, BUSCO's <c>tblastn -evalue</c> (BUSCO 5
+    /// <c>tblastn.py</c>); the BLAST+ default is 10. Without a cut-off, chance alignments with identity above
+    /// compleasm's 0.4 would classify absent markers as Fragmented.
+    /// </summary>
+    public const double DefaultProteinMaxEValue = 1e-3;
+
     /// <summary>compleasm <c>--min_identity</c> default for protein markers (0.4).</summary>
     public const double DefaultProteinIdentityThreshold = 0.4;
 
@@ -35,7 +42,7 @@ public static partial class GenomeAssemblyAnalyzer
     /// <param name="minLengthFraction">compleasm <c>min_length_percent</c> in [0, 1] (default 0.6).</param>
     /// <param name="neighborhoodThreshold">BLAST word score threshold T (default 13), at least 1.</param>
     /// <param name="twoHitWindow">Two-hit window A in residues (default 40); 0 = one-hit seeding.</param>
-    /// <param name="maxEValue">Optional E-value cut-off (&gt; 0); null = no filter.</param>
+    /// <param name="maxEValue">E-value cut-off (&gt; 0, default <see cref="DefaultProteinMaxEValue"/>); null = no filter.</param>
     public static CompletenessResult AssessProteinCompleteness(
         IEnumerable<(string Id, string Sequence)> assembly,
         IEnumerable<(string GeneId, string Sequence)> proteinMarkers,
@@ -44,7 +51,7 @@ public static partial class GenomeAssemblyAnalyzer
         double minLengthFraction = DefaultMarkerMinLengthFraction,
         int neighborhoodThreshold = ProteinNeighborhoodThreshold,
         int twoHitWindow = ProteinTwoHitWindow,
-        double? maxEValue = null)
+        double? maxEValue = DefaultProteinMaxEValue)
     {
         ArgumentNullException.ThrowIfNull(assembly);
         ArgumentNullException.ThrowIfNull(proteinMarkers);
@@ -88,9 +95,10 @@ public static partial class GenomeAssemblyAnalyzer
     /// on one diagonal within <paramref name="twoHitWindow"/> residues triggers the diagonal (two-hit method; 0 = one-hit).
     /// Triggered diagonals are clustered (split where they differ by more than half the marker length) and each cluster is
     /// aligned with <see cref="ProteinAligner.LocalAlignAffine"/> (BLOSUM62, gap 11 + k·1) against its frame window.</para>
-    /// <para><b>Statistics</b>: bit score and E-value from <see cref="BlastStatistics"/> BLOSUM62 11/1 (λ 0.267, K 0.041);
-    /// m = marker length, n = total assembly length / 3, N = number of sequences (BLAST <c>BLAST_CalcEffLengths</c>,
-    /// translated subject: <c>db_length/3</c>).</para>
+    /// <para><b>Statistics</b>: bit score from BLOSUM62 11/1 (λ 0.267, K 0.041); E-value by Spouge's finite-size correction
+    /// as BLAST+ 2.x reports gapped protein hits (<see cref="BlastStatistics.SpougeEValue"/>): m = marker length, n = length of
+    /// the translated frame, scaled to the database by (total assembly length / 3) / n (BLAST <c>BLAST_SpougeStoE</c>,
+    /// <c>Blast_HSPListGetEvalues</c>). No composition-based statistics and no HSP sum statistics.</para>
     /// <para><b>Coordinates</b>: <c>Start</c>/<c>End</c> are 0-based inclusive nucleotide positions on the forward strand
     /// (the codons of the aligned residues), <c>Strand</c> '+' for frames +1..+3 and '-' for −1..−3;
     /// <c>MarkerStart</c>/<c>MarkerEnd</c> are 0-based protein positions.</para>
@@ -101,7 +109,7 @@ public static partial class GenomeAssemblyAnalyzer
         IEnumerable<(string Id, string Sequence)> assembly,
         int neighborhoodThreshold = ProteinNeighborhoodThreshold,
         int twoHitWindow = ProteinTwoHitWindow,
-        double? maxEValue = null)
+        double? maxEValue = DefaultProteinMaxEValue)
     {
         ArgumentNullException.ThrowIfNull(proteinMarker);
         ArgumentNullException.ThrowIfNull(assembly);
@@ -192,8 +200,8 @@ public static partial class GenomeAssemblyAnalyzer
         int m = marker.Length;
         var index = BuildNeighborhoodIndex(marker, threshold);
         var stats = BlastStatistics.GetBlosum62GappedParameters(ProteinAligner.DefaultGapOpen, ProteinAligner.DefaultGapExtend);
+        var spouge = BlastStatistics.GetBlosum62SpougeParameters(ProteinAligner.DefaultGapOpen, ProteinAligner.DefaultGapExtend);
         long dbLength = Math.Max(totalNucleotides / 3, 1);
-        long dbSequences = Math.Max(assembly.Count, 1);
 
         var found = new List<(int SeqIndex, int Frame, MarkerHit Hit)>();
         var seen = new HashSet<(int, int, int, int, int, int)>();
@@ -223,7 +231,7 @@ public static partial class GenomeAssemblyAnalyzer
                     var aln = ProteinAligner.LocalAlignAffine(marker, protein.Substring(from, to - from));
                     if (aln.Score <= 0 || aln.QueryStart < 0)
                         continue;
-                    double eValue = BlastStatistics.EValue(aln.Score, stats, m, dbLength, dbSequences);
+                    double eValue = BlastStatistics.SpougeEValue(aln.Score, spouge, m, protein.Length, dbLength);
                     if (maxEValue is { } cutoff && eValue > cutoff)
                         continue;
                     int sStart = from + aln.SubjectStart, sEnd = from + aln.SubjectEnd;

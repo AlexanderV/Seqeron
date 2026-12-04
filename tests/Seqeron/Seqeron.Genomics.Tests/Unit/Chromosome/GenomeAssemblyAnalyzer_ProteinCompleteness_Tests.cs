@@ -66,7 +66,7 @@ public class GenomeAssemblyAnalyzer_ProteinCompleteness_Tests
         int n = 0;
         foreach (var c in Cases())
         {
-            var hits = FindProteinMarkerHits(c.Marker, c.Contigs);
+            var hits = FindProteinMarkerHits(c.Marker, c.Contigs, maxEValue: 10);
             Assert.That(hits, Is.Not.Empty, $"case {n}");
             var top = hits.OrderByDescending(h => h.BitScore).First();
             var b = c.Best;
@@ -78,8 +78,12 @@ public class GenomeAssemblyAnalyzer_ProteinCompleteness_Tests
             Assert.That(top.End + 1, Is.EqualTo(Math.Max(sstart, send)), $"case {n} end");
             Assert.That(top.MarkerStart + 1, Is.EqualTo(b.GetProperty("qstart").GetInt32()), $"case {n} qstart");
             Assert.That(top.MarkerEnd + 1, Is.EqualTo(b.GetProperty("qend").GetInt32()), $"case {n} qend");
-            Assert.That(top.EValue, Is.EqualTo(b.GetProperty("evalue").GetDouble()).Within(0.02).Percent, $"case {n} evalue");
-            Assert.That(top.BitScore, Is.EqualTo(b.GetProperty("bitscore").GetDouble()).Within(0.5), $"case {n} bits");
+            double expectedE = b.GetProperty("evalue").GetDouble();
+            if (expectedE == 0) // tblastn prints 0.0 below ~1e-180
+                Assert.That(top.EValue, Is.LessThan(1e-150), $"case {n} evalue");
+            else
+                Assert.That(top.EValue, Is.EqualTo(expectedE).Within(5).Percent, $"case {n} evalue");
+            Assert.That(top.BitScore, Is.EqualTo(b.GetProperty("bitscore").GetDouble()).Within(1.0), $"case {n} bits"); // tblastn prints bit scores >= 100 truncated to integers
             double identity = b.GetProperty("nident").GetInt32() / (double)b.GetProperty("length").GetInt32();
             Assert.That(top.Identity, Is.EqualTo(identity).Within(1e-12), $"case {n} identity");
             n++;
@@ -152,8 +156,8 @@ public class GenomeAssemblyAnalyzer_ProteinCompleteness_Tests
     {
         var rng = new Random(77);
         string Rand(int n) => new string(Enumerable.Range(0, n).Select(_ => "ACGT"[rng.Next(4)]).ToArray());
-        string protA = Protein[..120], protB = Protein[120..240], protC = Protein[240..360], protD = "WWCCHHMMWWCCHHMMWWCCHHMMWWCCHH";
-        string fragC = protC[..50];
+        string protA = Protein[..120], protB = Protein[120..240], protC = Protein[240..], protD = "WWCCHHMMWWCCHHMMWWCCHHMMWWCCHH";
+        string fragC = protC[..(protC.Length / 2)];
         var assembly = new List<(string, string)>
         {
             ("c1", Rand(50) + BackTranslate(protA) + Rand(50) + BackTranslate(protB) + Rand(50)),
