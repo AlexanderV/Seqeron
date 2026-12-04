@@ -18,7 +18,7 @@ Keeps, in input order, the sequences with minLength <= length <= maxLength (both
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.cs#L3226](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3226)
+- Source: [GenomeAssemblyAnalyzer.cs#L3234](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3234)
 - Algorithm: [Assembly Statistics](../../../algorithms/Assembly/Assembly_Statistics.md)
 
 ## Input Schema

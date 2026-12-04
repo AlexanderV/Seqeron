@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.FindRepetitiveRegions",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1558",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1566",
   "description": "Identify repetitive regions with the NCBI WindowMasker k-mer-count model (window score = mean unit count over pooled, both-strand counts; non-ACGT windows skipped); optional percentile-derived thresholds, T_low/T_high unit-score cut-offs and the CSeqMasker merge pass.",
   "inputSchema": {
     "type": "object",

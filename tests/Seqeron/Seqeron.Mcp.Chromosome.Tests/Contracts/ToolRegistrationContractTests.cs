@@ -23,6 +23,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "arm_ratio",
         "assembly_statistics",
         "assess_completeness",
+        "assess_profile_completeness",
         "assess_protein_completeness",
         "assess_spliced_protein_completeness",
         "au_n",

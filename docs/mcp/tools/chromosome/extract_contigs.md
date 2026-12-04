@@ -23,7 +23,7 @@ contig's 1-based position among **all** contigs of its scaffold, dropped short o
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.cs#L906](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L906)
+- Source: [GenomeAssemblyAnalyzer.cs#L914](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L914)
 
 ## Input Schema
 
@@ -60,5 +60,5 @@ contig's 1-based position among **all** contigs of its scaffold, dropped short o
 
 - QUAST `qutils.split_by_ns` / `broke_scaffolds`, NCBI Gapped Format for Genome Submissions, AGP v2.1 — see `docs/Evidence/ASSEMBLY-GAPS-001-Evidence.md`.
 
-- [GenomeAssemblyAnalyzer.ExtractContigs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L906)
+- [GenomeAssemblyAnalyzer.ExtractContigs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L914)
 - [analyze_scaffolds](analyze_scaffolds.md)

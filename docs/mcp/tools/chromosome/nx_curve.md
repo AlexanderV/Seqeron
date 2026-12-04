@@ -20,7 +20,7 @@ Inputs are validated eagerly (a threshold outside [0, 100] or a negative length 
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.cs#L535](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L535)
+- Source: [GenomeAssemblyAnalyzer.cs#L543](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L543)
 
 ## Input Schema
 
@@ -48,5 +48,5 @@ has `nx = 70, lx = 4`.
 
 ## References
 
-- [GenomeAssemblyAnalyzer.CalculateNxCurve](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L535)
+- [GenomeAssemblyAnalyzer.CalculateNxCurve](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L543)
 - [nx_statistics](nx_statistics.md)
