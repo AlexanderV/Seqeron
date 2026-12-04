@@ -47,15 +47,26 @@ internal sealed class PositionBuffers
     /// <summary>Arrays that the pool holds now.</summary>
     internal long Retained => _free.Sum(s => (long)s.Count);
 
-    /// <summary>An array of at least <paramref name="minimumLength"/> positions: the next power of two, at least <see cref="MinLength"/>; its content is undefined.</summary>
+    /// <summary>An array of at least <paramref name="minimumLength"/> positions: the next power of two, at least <see cref="MinLength"/>, taken from the pool when it holds one; above <see cref="MaxPooledLength"/> exactly the length asked for. Its content is undefined.</summary>
     internal uint[] Rent(int minimumLength)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(minimumLength);
         Interlocked.Increment(ref _rented);
-        Interlocked.Increment(ref _created);
+        uint[]? array = null;
+        int length = minimumLength;
+        if (minimumLength <= MaxPooledLength)
+        {
+            length = (int)BitOperations.RoundUpToPowerOf2((uint)Math.Max(minimumLength, MinLength));
+            _free[Index(length)].TryPop(out array);
+        }
+        if (array is null)
+        {
+            array = new uint[length];
+            Interlocked.Increment(ref _created);
+        }
         long now = Interlocked.Increment(ref _outstanding);
         Atomic.RaiseTo(ref _peakOutstanding, now);
-        return new uint[(int)BitOperations.RoundUpToPowerOf2((uint)Math.Max(minimumLength, MinLength))];
+        return array;
     }
 
     /// <summary>Gives an array back (it must not be used afterwards); an array of a length that the pool does not keep is dropped.</summary>
@@ -63,6 +74,9 @@ internal sealed class PositionBuffers
     {
         ArgumentNullException.ThrowIfNull(array);
         Interlocked.Decrement(ref _outstanding);
+        int length = array.Length;
+        if (length < MinLength || length > MaxPooledLength || !BitOperations.IsPow2(length)) return;
+        _free[Index(length)].Push(array);
     }
 
     /// <summary>Gives up every array that the pool holds (the end of the sort).</summary>
@@ -70,4 +84,6 @@ internal sealed class PositionBuffers
     {
         foreach (ConcurrentStack<uint[]> s in _free) s.Clear();
     }
+
+    private static int Index(int length) => BitOperations.Log2((uint)length) - BitOperations.Log2(MinLength);
 }

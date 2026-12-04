@@ -48,6 +48,17 @@ internal sealed class WorkPool<T>
         }
     }
 
+    /// <summary>Takes every task that is still waiting (the work that a failed run leaves behind).</summary>
+    internal List<T> Drain()
+    {
+        lock (_stack)
+        {
+            var left = new List<T>(_stack);
+            _stack.Clear();
+            return left;
+        }
+    }
+
     internal void Push(T task)
     {
         lock (_stack)

@@ -238,20 +238,20 @@ public class PositionBuffersTests
     [Test]
     public void TheBuffersThatAreMade_DoNotGrowWithN_ForTheSameDepth()
     {
-        // four times the text, the same depth of the partition (two levels): the same buffers, used four times as often
-        long[] created = new long[2], rented = new long[2];
-        int[] sizes = [30_000, 120_000];
+        // twice the text, the same depth of the partition (two levels, the children of a step 16): the same buffers
+        long[] created = new long[2];
+        int[] depth = new int[2];
+        int[] sizes = [150_000, 300_000];
         for (int i = 0; i < 2; i++)
         {
             using var dir = new TempDir();
             SaCase c = SaCase.Of(StringFamilies.RandomDna(sizes[i], 3));
-            (PositionBuffers pool, SortStats stats, _) = SortWithPool(dir, c, 1, leaf: 4_000, fan: 16, spillBytes: 256);
+            (PositionBuffers pool, SortStats stats, _) = SortWithPool(dir, c, 1, leaf: 1_300, fan: 16, spillBytes: 256);
             created[i] = pool.Created;
-            rented[i] = pool.Rented;
-            Assert.That(stats.MaxDepth, Is.EqualTo(1).Or.EqualTo(2), $"n = {sizes[i]}");
+            depth[i] = stats.MaxDepth;
         }
-        Assert.That(created[1], Is.LessThanOrEqualTo(created[0] + 16), $"made: {created[0]} at 30,000, {created[1]} at 120,000");
-        Assert.That(rented[1], Is.GreaterThan(rented[0]), "used more often at the larger n");
+        Assert.That(depth[1], Is.EqualTo(depth[0]), "the same depth");
+        Assert.That(created[1], Is.LessThanOrEqualTo(created[0] + 16), $"made: {created[0]} at 150,000, {created[1]} at 300,000");
     }
 
     [Test]

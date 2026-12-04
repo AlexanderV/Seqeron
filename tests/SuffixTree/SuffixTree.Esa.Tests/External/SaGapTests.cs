@@ -127,9 +127,10 @@ public class SaGapTests
         var order = new SuffixOrder(reader, ranks, new SortWork());
         using var arena = new BudgetedArena(new ArenaBudget(long.MaxValue), ArenaOptions.Guarded(0xCD));
         var sorter = new LeafSorter(arena, 8);
-        uint[] rented = System.Buffers.ArrayPool<uint>.Shared.Rent(9);
+        var buffers = new PositionBuffers();
+        uint[] rented = buffers.Rent(9);
         for (uint i = 0; i < 9; i++) rented[i] = i;
-        using var bucket = new MemoryPositions(rented, 9);
+        using var bucket = new MemoryPositions(rented, 9, buffers);
         var sink = new MemorySaSink(c.N + 1);
         using ISaSliceWriter writer = sink.CreateWriter();
         Assert.Throws<InvalidOperationException>(() => sorter.Sort(bucket, 0, order, writer));
