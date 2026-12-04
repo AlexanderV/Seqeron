@@ -18,7 +18,7 @@ Detect the longest suffix-of-sequence1 / prefix-of-sequence2 overlap satisfying 
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L509](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L509)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L520](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L520)
 
 ## Input Schema
 
@@ -91,5 +91,5 @@ The longest qualifying suffix/prefix match is `CCCCC` (length 5), starting at po
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L509](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L509)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L520](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L520)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

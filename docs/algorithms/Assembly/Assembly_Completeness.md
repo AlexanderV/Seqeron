@@ -103,7 +103,7 @@ Time per marker: seed scan O(total assembly length + marker length) plus one Smi
 
 ### 6.3 Translated protein marker search (tblastn-style)
 
-`AssessProteinCompleteness` / `FindProteinMarkerHits` (MCP `assess_protein_completeness`, `find_protein_marker_hits`) search protein markers in the six-frame translation of the assembly (`Translator.TranslateSixFrames`, standard code):
+`AssessProteinCompleteness` / `FindProteinMarkerHits` (MCP `assess_protein_completeness`, `find_protein_marker_hits`) search protein markers in the six-frame translation of the assembly (`Translator.TranslateSixFrames`; optional `geneticCode` — NCBI table, default Standard = tblastn `-db_gencode 1`; MCP `geneticCode` table number, unknown number = ArgumentOutOfRange; the same parameter on `FindSplicedProteinHits` / `AssessSplicedProteinCompleteness` (stops and sense codons of the chosen table in the spliced DP; donor/acceptor model unchanged) and on `AssessProfileCompleteness` / `FindOrfSegments` (stops of the table delimit ORF segments); verified against `tblastn -db_gencode` and Biopython CodonTable ids 1, 2, 4, 11 by `protein_gencode_oracle.py`):
 
 - **Seeding (BLAST+ tblastn).** Word size 3; each marker word's neighbourhood = all 20³ words with BLOSUM62 score ≥ T (default 13, `neighborhoodThreshold`); two non-overlapping word hits on one diagonal within A = 40 residues (`twoHitWindow`; 0 = one-hit) trigger the diagonal. Words with B/Z/X/`*` are not seeded.
 - **Alignment.** Triggered diagonals are clustered (split where they differ by more than half the marker length) and each cluster is aligned by `ProteinAligner.LocalAlignAffine`: Smith-Waterman-Gotoh, NCBI BLOSUM62, gap of length k costs 11 + k (BLAST existence 11, extension 1); `*` scores −4.

@@ -43,6 +43,7 @@ public static partial class GenomeAssemblyAnalyzer
     /// <param name="neighborhoodThreshold">BLAST word score threshold T (default 13), at least 1.</param>
     /// <param name="twoHitWindow">Two-hit window A in residues (default 40); 0 = one-hit seeding.</param>
     /// <param name="maxEValue">E-value cut-off (&gt; 0, default <see cref="DefaultProteinMaxEValue"/>); null = no filter.</param>
+    /// <param name="geneticCode">Genetic code of the six-frame translation (default Standard = NCBI table 1; tblastn <c>-db_gencode</c>).</param>
     public static CompletenessResult AssessProteinCompleteness(
         IEnumerable<(string Id, string Sequence)> assembly,
         IEnumerable<(string GeneId, string Sequence)> proteinMarkers,
@@ -51,7 +52,8 @@ public static partial class GenomeAssemblyAnalyzer
         double minLengthFraction = DefaultMarkerMinLengthFraction,
         int neighborhoodThreshold = ProteinNeighborhoodThreshold,
         int twoHitWindow = ProteinTwoHitWindow,
-        double? maxEValue = DefaultProteinMaxEValue)
+        double? maxEValue = DefaultProteinMaxEValue,
+        GeneticCode? geneticCode = null)
     {
         ArgumentNullException.ThrowIfNull(assembly);
         ArgumentNullException.ThrowIfNull(proteinMarkers);
@@ -65,7 +67,7 @@ public static partial class GenomeAssemblyAnalyzer
         if (markers.Count == 0)
             return new CompletenessResult(0, 0, 0, 0, 0, 0, 0, 0);
 
-        var frames = TranslateAssembly(assemblySeqs);
+        var frames = TranslateAssembly(assemblySeqs, geneticCode);
         long totalNucleotides = assemblySeqs.Sum(s => (long)s.Sequence.Length);
         int single = 0, duplicated = 0, fragmented = 0, missing = 0;
         foreach (string marker in markers)
@@ -103,20 +105,22 @@ public static partial class GenomeAssemblyAnalyzer
     /// (the codons of the aligned residues), <c>Strand</c> '+' for frames +1..+3 and '-' for −1..−3;
     /// <c>MarkerStart</c>/<c>MarkerEnd</c> are 0-based protein positions.</para>
     /// </remarks>
+    /// <param name="geneticCode">Genetic code of the six-frame translation (default Standard = NCBI table 1; tblastn <c>-db_gencode</c>).</param>
     /// <returns>Hits ordered by strand ('+' first), sequence order, then start.</returns>
     public static IReadOnlyList<MarkerHit> FindProteinMarkerHits(
         string proteinMarker,
         IEnumerable<(string Id, string Sequence)> assembly,
         int neighborhoodThreshold = ProteinNeighborhoodThreshold,
         int twoHitWindow = ProteinTwoHitWindow,
-        double? maxEValue = DefaultProteinMaxEValue)
+        double? maxEValue = DefaultProteinMaxEValue,
+        GeneticCode? geneticCode = null)
     {
         ArgumentNullException.ThrowIfNull(proteinMarker);
         ArgumentNullException.ThrowIfNull(assembly);
         ValidateProteinSearchOptions(neighborhoodThreshold, twoHitWindow, maxEValue);
         string marker = RequireProteinMarker("marker", proteinMarker, nameof(proteinMarker));
         var seqs = MaterializeAssembly(assembly, nameof(assembly));
-        return FindProteinHitsCore(marker, seqs, TranslateAssembly(seqs), seqs.Sum(s => (long)s.Sequence.Length),
+        return FindProteinHitsCore(marker, seqs, TranslateAssembly(seqs, geneticCode), seqs.Sum(s => (long)s.Sequence.Length),
             neighborhoodThreshold, twoHitWindow, maxEValue);
     }
 
@@ -141,12 +145,12 @@ public static partial class GenomeAssemblyAnalyzer
         return marker;
     }
 
-    private static List<(int Frame, string Protein)[]> TranslateAssembly(List<(string Id, string Sequence)> assembly)
+    private static List<(int Frame, string Protein)[]> TranslateAssembly(List<(string Id, string Sequence)> assembly, GeneticCode? geneticCode)
     {
         var result = new List<(int Frame, string Protein)[]>(assembly.Count);
         foreach (var (_, sequence) in assembly)
         {
-            var frames = Translator.TranslateSixFrames(sequence);
+            var frames = Translator.TranslateSixFrames(sequence, geneticCode);
             result.Add([.. frames.OrderByDescending(f => f.Key).Select(f => (f.Key, f.Value.Sequence))]);
         }
         return result;

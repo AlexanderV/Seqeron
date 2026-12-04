@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.BuildDeBruijnGraph",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L935",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L946",
   "description": "The textbook de Bruijn graph of the reads (Compeau & Pevzner; Langmead): one edge per k-mer of every read from its (k-1)-mer prefix to its (k-1)-mer suffix, multiedges kept (a repeated k-mer adds a repeated successor), single strand. Returns the out-adjacency list; feed it to find_maximal_non_branching_paths. (assemble_de_bruijn builds its own graph with the Velvet double-strand rules and cleaning.)",
   "inputSchema": {
     "type": "object",

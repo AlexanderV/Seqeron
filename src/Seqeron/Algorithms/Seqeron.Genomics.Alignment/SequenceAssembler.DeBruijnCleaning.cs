@@ -40,9 +40,10 @@ public static partial class SequenceAssembler
         bool removeBubbles = false,
         int maxBubbleLength = 100,
         double maxBubbleDivergence = 0.2,
-        int maxBubbleGaps = 3)
+        int maxBubbleGaps = 3,
+        HashSet<string>? readArcs = null)
     {
-        var graph = new UnitigGraph(kmers, k, doubleStranded, kmerCounts, arcCounts);
+        var graph = new UnitigGraph(kmers, k, doubleStranded, kmerCounts, arcCounts, readArcs);
         if (clipTips)
             graph.ClipTipsMultiplicity(tipCutoff);
 
@@ -81,7 +82,7 @@ public static partial class SequenceAssembler
 
         // Velvet concatenateGraph: re-merge the nodes that became 1-in-1-out.
         UnitigGraph Rebuild(UnitigGraph g) =>
-            g.AnyRemoved ? new UnitigGraph(g.RemainingKmers(), k, doubleStranded, kmerCounts, arcCounts) : g;
+            g.AnyRemoved ? new UnitigGraph(g.RemainingKmers(), k, doubleStranded, kmerCounts, arcCounts, readArcs) : g;
     }
 
     /// <summary>Mutable unitig graph with the Velvet tip / coverage operations.</summary>
@@ -91,6 +92,7 @@ public static partial class SequenceAssembler
         private readonly bool _doubleStranded;
         private readonly Dictionary<string, int> _kmerCounts;
         private readonly Dictionary<string, int> _arcCounts;
+        private readonly HashSet<string>? _readArcs;
         private readonly string[] _spelled;
         private readonly int[] _length;
         private readonly long[] _coverage;
@@ -103,18 +105,41 @@ public static partial class SequenceAssembler
 
         public UnitigGraph(
             HashSet<string> kmers, int k, bool doubleStranded,
-            Dictionary<string, int> kmerCounts, Dictionary<string, int> arcCounts)
+            Dictionary<string, int> kmerCounts, Dictionary<string, int> arcCounts,
+            HashSet<string>? readArcs = null)
         {
             _k = k;
+            _readArcs = readArcs;
             _doubleStranded = doubleStranded;
             _kmerCounts = kmerCounts;
             _arcCounts = arcCounts;
 
             // Unitigs in ordinal order of their spelling: the (deterministic) node numbering.
-            var kmerGraph = BuildKmerGraph(kmers);
-            IEnumerable<IReadOnlyList<string>> paths = FindMaximalNonBranchingPaths(kmerGraph);
+            HashSet<IReadOnlyList<string>>? readArcCycles = null;
+            IEnumerable<IReadOnlyList<string>> paths;
+            Func<IReadOnlyList<string>, bool> isCycle;
+            if (readArcs == null)
+            {
+                var kmerGraph = BuildKmerGraph(kmers);
+                paths = FindMaximalNonBranchingPaths(kmerGraph);
+                var inDegree = new Dictionary<string, int>(StringComparer.Ordinal);
+                foreach (var successors in kmerGraph.Values)
+                {
+                    foreach (string w in successors)
+                        inDegree[w] = inDegree.GetValueOrDefault(w) + 1;
+                }
+
+                isCycle = p => p[0] == p[^1] && inDegree[p[0]] == 1 && kmerGraph[p[0]].Count == 1;
+            }
+            else
+            {
+                // Velvet: arcs only between read-consecutive k-mers (the (k+1)-mers of the reads).
+                paths = FindReadArcPaths(kmers, k, readArcs, out readArcCycles);
+                isCycle = readArcCycles.Contains;
+            }
+
             if (doubleStranded)
-                paths = SplitAtHairpins(paths, kmerGraph);
+                paths = SplitAtHairpins(paths, isCycle);
             var nodes = paths
                 .Select(p => (Path: p, Spelled: SpellPath(p)))
                 .OrderBy(x => x.Spelled, StringComparer.Ordinal)
@@ -162,22 +187,15 @@ public static partial class SequenceAssembler
         /// first rotated to start at it.
         /// </summary>
         private static List<IReadOnlyList<string>> SplitAtHairpins(
-            IEnumerable<IReadOnlyList<string>> paths, Dictionary<string, List<string>> graph)
+            IEnumerable<IReadOnlyList<string>> paths, Func<IReadOnlyList<string>, bool> isCycle)
         {
-            var inDegree = new Dictionary<string, int>(StringComparer.Ordinal);
-            foreach (var successors in graph.Values)
-            {
-                foreach (string w in successors)
-                    inDegree[w] = inDegree.GetValueOrDefault(w) + 1;
-            }
-
             static bool IsSelfComplementary(string vertex) => ReverseComplement(vertex) == vertex;
 
             var result = new List<IReadOnlyList<string>>();
             foreach (var path in paths)
             {
                 IReadOnlyList<string> q = path;
-                bool isolatedCycle = path[0] == path[^1] && inDegree[path[0]] == 1 && graph[path[0]].Count == 1;
+                bool isolatedCycle = isCycle(path);
                 if (isolatedCycle)
                 {
                     int start = -1;
@@ -234,9 +252,12 @@ public static partial class SequenceAssembler
         }
 
         /// <summary>Multiplicity of the arc <paramref name="pred"/> → <paramref name="succ"/> = occurrences of its (k+1)-mer.</summary>
+        private string ArcKey(int pred, int succ) =>
+            string.Concat(_spelled[pred].AsSpan(_spelled[pred].Length - _k), _spelled[succ].AsSpan(_k - 1, 1));
+
         private long ArcMultiplicity(int pred, int succ)
         {
-            string w = string.Concat(_spelled[pred].AsSpan(_spelled[pred].Length - _k), _spelled[succ].AsSpan(_k - 1, 1));
+            string w = ArcKey(pred, succ);
             long m = _arcCounts.GetValueOrDefault(w);
             if (_doubleStranded)
                 m += _arcCounts.GetValueOrDefault(ReverseComplement(w));
@@ -252,8 +273,11 @@ public static partial class SequenceAssembler
                 yield break;
             foreach (int other in list)
             {
-                if (!_removed[other])
-                    yield return other;
+                if (_removed[other])
+                    continue;
+                if (_readArcs != null && !_readArcs.Contains(forward ? ArcKey(node, other) : ArcKey(other, node)))
+                    continue; // a (k-1)-overlap that no read spans is not an arc (Velvet read-consecutive arcs)
+                yield return other;
             }
         }
 

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.FindOverlap",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L509",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L520",
   "description": "Detect the longest suffix-of-sequence1 / prefix-of-sequence2 overlap satisfying minOverlap and minIdentity thresholds. Returns null if no qualifying overlap exists.",
   "inputSchema": {
     "type": "object",

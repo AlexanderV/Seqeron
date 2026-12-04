@@ -18,7 +18,7 @@ Assess assembly completeness with protein marker genes aligned with splicing (se
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L459](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L459)
+- Source: [GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L472](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L472)
 - Algorithm: [Assembly Completeness](../../../algorithms/Assembly/Assembly_Completeness.md)
 
 ## Input Schema
@@ -33,6 +33,7 @@ Assess assembly completeness with protein marker genes aligned with splicing (se
 | `minIntron` | integer | No | Minimum intron length (default 30; at least 4). |
 | `maxIntron` | integer | No | Maximum intron length for window sizing (default 10000). |
 | `seedMaxEValue` | number | No | E-value cut-off of the seed hits (> 0; default 1e-3). |
+| `geneticCode` | integer | No | NCBI genetic code (translation table) number of the spliced codon scoring and seed translation, default 1 = Standard; e.g. 4 Mycoplasma (TGA = W), 11 bacterial, 2 vertebrate mitochondrial; tblastn -db_gencode. Unknown number = ArgumentOutOfRange. |
 
 ## Output Schema
 

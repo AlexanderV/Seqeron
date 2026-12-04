@@ -785,7 +785,7 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "evaluate_assembly_reference", Title = "Assembly — QUAST reference evaluation (misassemblies, NA50/NGA50)", ReadOnly = true)]
-    [Description("QUAST reference-based evaluation of an assembly: extensive misassemblies (relocation, translocation, inversion), local misassemblies, scaffold-gap errors, aligned blocks with NA50/NGA50/LA50/LGA50, genome fraction and duplication ratio. Alignments are the nucmer-model MUM-cluster blocks (assembly vs reference, identity 100) unless supplied as QUAST coords (1-based; contigStart > contigEnd = reverse strand). Defaults of quast_libs/qconfig.py: extensive 1000, local 200, scaffold gap 10000, min alignment 65, min identity 95, circular reference.")]
+    [Description("QUAST reference-based evaluation of an assembly: extensive misassemblies (relocation, translocation, inversion), local misassemblies, scaffold-gap errors, aligned blocks with NA50/NGA50/LA50/LGA50, genome fraction and duplication ratio. Alignments are the nucmer-model MUM-cluster blocks (assembly vs reference, identity 100) unless supplied as QUAST coords (1-based; contigStart > contigEnd = reverse strand). Defaults of quast_libs/qconfig.py: extensive 1000, local 200, scaffold gap 10000, min alignment 65, min identity 95, circular reference, ambiguity usage one, ambiguity score 0.99.")]
     public static SourceGa.ReferenceMisassemblyReport EvaluateAssemblyReference(
         [Description("Reference sequences.")] IReadOnlyList<NamedSequence> reference,
         [Description("Assembly contigs/scaffolds.")] IReadOnlyList<NamedSequence> assembly,
@@ -797,7 +797,9 @@ public class ChromosomeTools
         [Description("QUAST --min-identity in percent (default 95).")] double minIdentity = 95.0,
         [Description("Treat references as circular (QUAST prokaryote default true).")] bool circularReference = true,
         [Description("QUAST --strict-NA: local misassemblies also break aligned blocks.")] bool strictNA = false,
-        [Description("Use the full nucmer pipeline with anchor extension for the alignments (real block identity, so minIdentity is effective); default false = MUM-cluster blocks with identity 100. Ignored when alignments are supplied.")] bool extend = false)
+        [Description("Use the full nucmer pipeline with anchor extension for the alignments (real block identity, so minIdentity is effective); default false = MUM-cluster blocks with identity 100. Ignored when alignments are supplied.")] bool extend = false,
+        [Description("QUAST --ambiguity-usage none|one|all (default one): contigs with several equally good alignments/sets are skipped (none), use only the best one/set (one) or all of them with the extra aligned bases counted (all). Above 100 alignments per contig QUAST skips the ambiguity check unless all.")] string ambiguityUsage = "one",
+        [Description("QUAST --ambiguity-score in [0, 1] (default 0.99): alignments scoring at least this fraction of the best are equally good.")] double ambiguityScore = 0.99)
     {
         if (reference is null)
             throw new ArgumentException("Reference cannot be null", nameof(reference));
@@ -805,6 +807,10 @@ public class ChromosomeTools
             throw new ArgumentException("Assembly cannot be null", nameof(assembly));
         if (extensiveMisassemblySize < 0 || localMisassemblySize < 0 || scaffoldGapMaxSize < 0 || minAlignment < 0)
             throw new ArgumentException("Size thresholds must be non-negative");
+        if (!Enum.TryParse<SourceGa.QuastAmbiguityUsage>(ambiguityUsage, ignoreCase: true, out var usage) || !Enum.IsDefined(usage))
+            throw new ArgumentException("Ambiguity usage must be none, one or all", nameof(ambiguityUsage));
+        if (!(ambiguityScore >= 0 && ambiguityScore <= 1))
+            throw new ArgumentException("Ambiguity score must be in [0, 1]", nameof(ambiguityScore));
 
         var options = new SourceGa.QuastOptions
         {
@@ -815,6 +821,8 @@ public class ChromosomeTools
             MinIdentity = minIdentity,
             CircularReference = circularReference,
             StrictNA = strictNA,
+            AmbiguityUsage = usage,
+            AmbiguityScore = ambiguityScore,
         };
         var refs = reference.Select(s => (s.Id, s.Sequence)).ToList();
         var asm = assembly.Select(s => (s.Id, s.Sequence)).ToList();
@@ -896,6 +904,14 @@ public class ChromosomeTools
         return new(SourceGa.FindMarkerHits(markerSequence, assembly.Select(s => (s.Id, s.Sequence)), seedWordSize, maxEValue));
     }
 
+    private static Seqeron.Genomics.Core.GeneticCode ResolveGeneticCode(int tableNumber)
+    {
+        if (!Seqeron.Genomics.Core.GeneticCode.SupportedTableNumbers.Contains(tableNumber))
+            throw new ArgumentOutOfRangeException(nameof(tableNumber), tableNumber,
+                $"Unknown NCBI genetic code table. Supported: {string.Join(", ", Seqeron.Genomics.Core.GeneticCode.SupportedTableNumbers)}.");
+        return Seqeron.Genomics.Core.GeneticCode.GetByTableNumber(tableNumber);
+    }
+
     [McpServerTool(Name = "find_protein_marker_hits", Title = "Assembly — Protein marker hits (tblastn-like translated search)", ReadOnly = true)]
     [Description("Lists the local alignments of one protein marker to the six-frame translation of an assembly (tblastn): BLAST+ neighbourhood-word seeding (word 3, BLOSUM62 threshold T 13, two-hit window 40), BLOSUM62 affine-gap (11 + k) local alignment per triggered diagonal cluster, NCBI BLOSUM62 11/1 Karlin-Altschul bit score and E-value (n = total assembly length / 3, N = sequences). Hits have 0-based inclusive forward-strand nucleotide coordinates, 0-based marker (residue) coordinates, identity and aligned fraction of the marker; the strand is - for frames -1..-3. maxEValue (default 1e-3, BUSCO tblastn) discards larger E-values.")]
     public static MarkerHitsResult FindProteinMarkerHits(
@@ -903,7 +919,8 @@ public class ChromosomeTools
         [Description("Assembled nucleotide sequences (id, sequence).")] IReadOnlyList<NamedSequence> assembly,
         [Description("Neighbourhood word score threshold T (BLAST+ tblastn default 13); at least 1.")] int neighborhoodThreshold = SourceGa.ProteinNeighborhoodThreshold,
         [Description("Two-hit window in residues (BLAST+ default 40); 0 = one-hit seeding.")] int twoHitWindow = SourceGa.ProteinTwoHitWindow,
-        [Description("E-value cut-off (> 0; default 1e-3 as BUSCO tblastn; BLAST+ default 10). Omit the cut-off with a very large value.")] double maxEValue = SourceGa.DefaultProteinMaxEValue)
+        [Description("E-value cut-off (> 0; default 1e-3 as BUSCO tblastn; BLAST+ default 10). Omit the cut-off with a very large value.")] double maxEValue = SourceGa.DefaultProteinMaxEValue,
+        [Description("NCBI genetic code (translation table) number of the six-frame translation, default 1 = Standard; e.g. 4 Mycoplasma (TGA = W), 11 bacterial, 2 vertebrate mitochondrial; tblastn -db_gencode. Unknown number = ArgumentOutOfRange.")] int geneticCode = 1)
     {
         if (markerSequence is null)
             throw new ArgumentException("Marker sequence cannot be null", nameof(markerSequence));
@@ -917,7 +934,7 @@ public class ChromosomeTools
             throw new ArgumentException("E-value cut-off must be positive", nameof(maxEValue));
 
         return new(SourceGa.FindProteinMarkerHits(markerSequence, assembly.Select(s => (s.Id, s.Sequence)),
-            neighborhoodThreshold, twoHitWindow, maxEValue));
+            neighborhoodThreshold, twoHitWindow, maxEValue, ResolveGeneticCode(geneticCode)));
     }
 
     [McpServerTool(Name = "assess_protein_completeness", Title = "Assembly — BUSCO-like completeness with protein markers (translated search)", ReadOnly = true)]
@@ -930,7 +947,8 @@ public class ChromosomeTools
         [Description("Aligned fraction that makes a hit valid regardless of identity, in [0, 1] (compleasm min_length_percent; default 0.6).")] double minLengthFraction = SourceGa.DefaultMarkerMinLengthFraction,
         [Description("Neighbourhood word score threshold T (default 13); at least 1.")] int neighborhoodThreshold = SourceGa.ProteinNeighborhoodThreshold,
         [Description("Two-hit window in residues (default 40); 0 = one-hit.")] int twoHitWindow = SourceGa.ProteinTwoHitWindow,
-        [Description("E-value cut-off (> 0; default 1e-3).")] double maxEValue = SourceGa.DefaultProteinMaxEValue)
+        [Description("E-value cut-off (> 0; default 1e-3).")] double maxEValue = SourceGa.DefaultProteinMaxEValue,
+        [Description("NCBI genetic code (translation table) number of the six-frame translation, default 1 = Standard; e.g. 4 Mycoplasma (TGA = W), 11 bacterial, 2 vertebrate mitochondrial; tblastn -db_gencode. Unknown number = ArgumentOutOfRange.")] int geneticCode = 1)
     {
         if (assembly is null)
             throw new ArgumentException("Assembly cannot be null", nameof(assembly));
@@ -952,7 +970,7 @@ public class ChromosomeTools
         return SourceGa.AssessProteinCompleteness(
             assembly.Select(s => (s.Id, s.Sequence)),
             markerProteins.Select(s => (s.Id, s.Sequence)),
-            identityThreshold, coverageThreshold, minLengthFraction, neighborhoodThreshold, twoHitWindow, maxEValue);
+            identityThreshold, coverageThreshold, minLengthFraction, neighborhoodThreshold, twoHitWindow, maxEValue, ResolveGeneticCode(geneticCode));
     }
 
     // ---- Profile-HMM (BUSCO-style) completeness (B10 R1-WP22b, A11-1) ----
@@ -963,7 +981,8 @@ public class ChromosomeTools
         [Description("Profile HMMs: id = BUSCO id, sequence = HMMER3 text of the model.")] IReadOnlyList<NamedSequence> profiles,
         [Description("BUSCO scores_cutoff file content: one 'id score' per line.")] string scoresCutoff,
         [Description("BUSCO odb10 lengths_cutoff file content: 'id ? sd length' per line.")] string lengthsCutoff,
-        [Description("Shortest ORF segment searched in residues (default 1 = all).")] int minOrfLength = 1)
+        [Description("Shortest ORF segment searched in residues (default 1 = all).")] int minOrfLength = 1,
+        [Description("NCBI genetic code (translation table) number of the six-frame translation, default 1 = Standard; e.g. 4 Mycoplasma (TGA = W), 11 bacterial, 2 vertebrate mitochondrial; tblastn -db_gencode. Unknown number = ArgumentOutOfRange.")] int geneticCode = 1)
     {
         if (assembly is null)
             throw new ArgumentException("Assembly cannot be null", nameof(assembly));
@@ -979,7 +998,7 @@ public class ChromosomeTools
         return SourceGa.AssessProfileCompleteness(
             assembly.Select(s => (s.Id, s.Sequence)),
             profiles.Select(s => (s.Id, s.Sequence)),
-            scoresCutoff, lengthsCutoff, minOrfLength);
+            scoresCutoff, lengthsCutoff, minOrfLength, ResolveGeneticCode(geneticCode));
     }
 
     // ---- GenomeScope 2.0 k-mer spectrum fit (B10 R1-WP23, A11-4) ----
@@ -1017,7 +1036,8 @@ public class ChromosomeTools
         [Description("Assembled nucleotide sequences (id, sequence).")] IReadOnlyList<NamedSequence> assembly,
         [Description("Minimum intron length (default 30; at least 4).")] int minIntron = SourceGa.DefaultSplicedMinIntron,
         [Description("Maximum intron length for window sizing (default 10000; at least minIntron).")] int maxIntron = SourceGa.DefaultSplicedMaxIntron,
-        [Description("E-value cut-off of the seed hits (> 0; default 1e-3).")] double seedMaxEValue = SourceGa.DefaultProteinMaxEValue)
+        [Description("E-value cut-off of the seed hits (> 0; default 1e-3).")] double seedMaxEValue = SourceGa.DefaultProteinMaxEValue,
+        [Description("NCBI genetic code (translation table) number of the spliced codon scoring and seed translation, default 1 = Standard; e.g. 4 Mycoplasma (TGA = W), 11 bacterial, 2 vertebrate mitochondrial; tblastn -db_gencode. Unknown number = ArgumentOutOfRange.")] int geneticCode = 1)
     {
         if (markerSequence is null)
             throw new ArgumentException("Marker sequence cannot be null", nameof(markerSequence));
@@ -1031,7 +1051,7 @@ public class ChromosomeTools
             throw new ArgumentException("Seed E-value cut-off must be positive", nameof(seedMaxEValue));
 
         return new(SourceGa.FindSplicedProteinHits(markerSequence, assembly.Select(s => (s.Id, s.Sequence)),
-            minIntron, maxIntron, seedMaxEValue));
+            minIntron, maxIntron, seedMaxEValue, geneticCode: ResolveGeneticCode(geneticCode)));
     }
 
     [McpServerTool(Name = "assess_spliced_protein_completeness", Title = "Assembly — BUSCO-like completeness with spliced protein alignment (miniprot model)", ReadOnly = true)]
@@ -1044,7 +1064,8 @@ public class ChromosomeTools
         [Description("Aligned fraction that makes a hit valid regardless of identity, in [0, 1] (compleasm min_length_percent; default 0.6).")] double minLengthFraction = SourceGa.DefaultMarkerMinLengthFraction,
         [Description("Minimum intron length (default 30; at least 4).")] int minIntron = SourceGa.DefaultSplicedMinIntron,
         [Description("Maximum intron length for window sizing (default 10000).")] int maxIntron = SourceGa.DefaultSplicedMaxIntron,
-        [Description("E-value cut-off of the seed hits (> 0; default 1e-3).")] double seedMaxEValue = SourceGa.DefaultProteinMaxEValue)
+        [Description("E-value cut-off of the seed hits (> 0; default 1e-3).")] double seedMaxEValue = SourceGa.DefaultProteinMaxEValue,
+        [Description("NCBI genetic code (translation table) number of the spliced codon scoring and seed translation, default 1 = Standard; e.g. 4 Mycoplasma (TGA = W), 11 bacterial, 2 vertebrate mitochondrial; tblastn -db_gencode. Unknown number = ArgumentOutOfRange.")] int geneticCode = 1)
     {
         if (assembly is null)
             throw new ArgumentException("Assembly cannot be null", nameof(assembly));
@@ -1066,7 +1087,7 @@ public class ChromosomeTools
         return SourceGa.AssessSplicedProteinCompleteness(
             assembly.Select(s => (s.Id, s.Sequence)),
             markerProteins.Select(s => (s.Id, s.Sequence)),
-            identityThreshold, coverageThreshold, minLengthFraction, minIntron, maxIntron, seedMaxEValue);
+            identityThreshold, coverageThreshold, minLengthFraction, minIntron, maxIntron, seedMaxEValue, ResolveGeneticCode(geneticCode));
     }
 
     [McpServerTool(Name = "window_masker_thresholds", Title = "Assembly — WindowMasker count-database thresholds", ReadOnly = true)]

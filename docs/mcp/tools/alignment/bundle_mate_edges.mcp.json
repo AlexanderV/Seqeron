@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.BundleMateEdges",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1981",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1992",
   "description": "Edge bundling of Huson, Reinert & Myers 2002 (section 2.2): mate-edges between the same two contig ends whose lengths agree within 3 sigma are combined into one edge by inverse-variance weighting.",
   "inputSchema": {
     "type": "object",

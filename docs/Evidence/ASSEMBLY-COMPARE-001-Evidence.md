@@ -117,3 +117,8 @@ Not ported / differences: `std::sort` instability of show-diff ties (input order
 ## R2-WP2 addendum (2026-12-04)
 
 Duplication sweep F270-F274: see the R2-WP2 addendum in `ASSEMBLY-DBG-001-Evidence.md` (scipy reference numbers for `StatisticsHelper.LogGamma/Erfc/RegularizedGammaP/Q/GammaDensity`, canonical k-mer / span k-mer helpers, ASCII folds, shared IUPAC helpers). Touches this unit: AnchorExtension `Complement`, Dnadiff complement/IUPAC mask/ASCII folds, `BlastStatistics.ErfC`.
+
+
+## R2-WP5 addendum (2026-12-04)
+
+QUAST `--ambiguity-usage none/one/all` and the > 100-alignment speed-up: see the "R2-WP5 addendum: QUAST --ambiguity-usage" section of `ASSEMBLY-COMPLETE-001-Evidence.md` (sources opened, 108 oracle cases, reference numbers). Removed from the limitation text of `Assembly_Comparison.md`.

@@ -5,7 +5,7 @@
   "version": "1.1.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.AnalyzeReferenceAlignments",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L202",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L224",
   "description": "QUAST reference-based evaluation: relocation/translocation/inversion/local misassemblies, NA50/NGA50/LA50/LGA50, genome fraction, duplication ratio.",
   "inputSchema": {
     "type": "object",
@@ -115,6 +115,14 @@
       "extend": {
         "type": "boolean",
         "default": false
+      },
+      "ambiguityUsage": {
+        "type": "string",
+        "description": "QUAST --ambiguity-usage none|one|all (default one): contigs with several equally good alignments/sets are skipped (none), use only the best one/set (one) or all of them with the extra aligned bases counted (all). Above 100 alignments per contig QUAST skips the ambiguity check unless all."
+      },
+      "ambiguityScore": {
+        "type": "number",
+        "description": "QUAST --ambiguity-score in [0, 1] (default 0.99): alignments scoring at least this fraction of the best are equally good."
       }
     },
     "required": [

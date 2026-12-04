@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.TransitiveReduceLinks",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2477",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2488",
   "description": "Transitive reduction of bundled scaffold links (Huson, Reinert & Myers 2002, section 2.3): edges are tried longest first (ties: input order); an edge is removed when a path of at most maxMateEdges mate-edges through other contigs implies it within c standard deviations (the link's stdDev = sigma(e)), and its weight is added to the links of that path. Surviving links keep their input order. scaffold_contigs applies this itself with transitiveReduction = true.",
   "inputSchema": {
     "type": "object",

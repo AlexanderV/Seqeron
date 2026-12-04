@@ -151,3 +151,8 @@ Methods: `GenomeAssemblyAnalyzer.Dnadiff`, `FormatDelta` (`GenomeAssemblyAnalyze
 ## R2-WP2 addendum (2026-12-04)
 
 Duplication sweep F270-F274: new tests are listed in the R2-WP2 addendum of `ASSEMBLY-DBG-001.md`; existing expectations unchanged.
+
+
+## R2-WP5 tests (2026-12-04)
+
+QUAST ambiguity usage / speed-up: see "R2-WP5 tests" in `ASSEMBLY-COMPLETE-001.md` (`GenomeAssemblyAnalyzer_QuastAmbiguity_Tests`, `AssemblyQuastAmbiguityFuzzTests`).

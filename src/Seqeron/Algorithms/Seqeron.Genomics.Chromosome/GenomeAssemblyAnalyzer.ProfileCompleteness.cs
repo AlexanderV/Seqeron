@@ -99,10 +99,11 @@ public static partial class GenomeAssemblyAnalyzer
     /// <param name="scoresCutoffText">BUSCO <c>scores_cutoff</c> content.</param>
     /// <param name="lengthsCutoffText">BUSCO odb10 <c>lengths_cutoff</c> content.</param>
     /// <param name="minOrfLength">Shortest ORF segment (residues) searched (default 1 = all segments).</param>
+    /// <param name="geneticCode">Genetic code of the six-frame translation (default Standard; BUSCO translates with the code of the clade).</param>
     public static CompletenessResult AssessProfileCompleteness(
         IEnumerable<(string Id, string Sequence)> assembly,
         IEnumerable<(string Id, string HmmText)> profileHmmTexts,
-        string scoresCutoffText, string lengthsCutoffText, int minOrfLength = 1)
+        string scoresCutoffText, string lengthsCutoffText, int minOrfLength = 1, GeneticCode? geneticCode = null)
     {
         ArgumentNullException.ThrowIfNull(profileHmmTexts);
         var scores = ParseBuscoScoreCutoffs(scoresCutoffText);
@@ -114,7 +115,7 @@ public static partial class GenomeAssemblyAnalyzer
             if (!lengths.TryGetValue(id, out var len)) throw new ArgumentException($"No lengths_cutoff entry for profile '{id}'.", nameof(lengthsCutoffText));
             profiles.Add(new BuscoProfile(id, Plan7ProfileHmm.Parse(text), new BuscoProfileCutoff(sc, len.MeanLength, len.Sigma)));
         }
-        return AssessProfileCompleteness(assembly, profiles, minOrfLength).Summary;
+        return AssessProfileCompleteness(assembly, profiles, minOrfLength, geneticCode).Summary;
     }
 
     /// <summary>
@@ -129,7 +130,7 @@ public static partial class GenomeAssemblyAnalyzer
     /// reported sequences). Complete / Duplicated / Fragmented / Missing counts as in BUSCO <c>consolidate_busco_lists</c>.
     /// </remarks>
     public static ProfileCompletenessReport AssessProfileCompleteness(
-        IEnumerable<(string Id, string Sequence)> assembly, IReadOnlyList<BuscoProfile> profiles, int minOrfLength = 1)
+        IEnumerable<(string Id, string Sequence)> assembly, IReadOnlyList<BuscoProfile> profiles, int minOrfLength = 1, GeneticCode? geneticCode = null)
     {
         ArgumentNullException.ThrowIfNull(assembly);
         ArgumentNullException.ThrowIfNull(profiles);
@@ -142,7 +143,7 @@ public static partial class GenomeAssemblyAnalyzer
         foreach (var p in profiles)
             if (!(p.Cutoff.Sigma > 0)) throw new ArgumentException($"Profile '{p.Id}' needs a positive length sigma.", nameof(profiles));
 
-        var segments = FindOrfSegments(seqs, minOrfLength);
+        var segments = FindOrfSegments(seqs, minOrfLength, geneticCode);
         var cutoffs = new Dictionary<string, BuscoProfileCutoff>(StringComparer.Ordinal);
         var perProfile = new List<(string Id, IReadOnlyList<HmmerDomainRow> Rows)>();
         foreach (var p in profiles)
@@ -172,7 +173,8 @@ public static partial class GenomeAssemblyAnalyzer
     /// </summary>
     /// <param name="assembly">Assembly sequences.</param>
     /// <param name="minLength">Shortest segment kept, in residues (default 1).</param>
-    public static IReadOnlyList<OrfSegment> FindOrfSegments(IEnumerable<(string Id, string Sequence)> assembly, int minLength = 1)
+    /// <param name="geneticCode">Genetic code whose stop codons delimit the segments (default Standard = NCBI table 1).</param>
+    public static IReadOnlyList<OrfSegment> FindOrfSegments(IEnumerable<(string Id, string Sequence)> assembly, int minLength = 1, GeneticCode? geneticCode = null)
     {
         ArgumentNullException.ThrowIfNull(assembly);
         if (minLength < 1) throw new ArgumentOutOfRangeException(nameof(minLength), minLength, "The minimum ORF length must be at least 1.");
@@ -180,7 +182,7 @@ public static partial class GenomeAssemblyAnalyzer
         foreach (var (id, raw) in MaterializeAssembly(assembly, nameof(assembly)))
         {
             int len = raw.Length;
-            foreach (var (frame, prot) in Translator.TranslateSixFrames(raw).OrderByDescending(f => f.Key).Select(f => (f.Key, f.Value.Sequence)))
+            foreach (var (frame, prot) in Translator.TranslateSixFrames(raw, geneticCode).OrderByDescending(f => f.Key).Select(f => (f.Key, f.Value.Sequence)))
             {
                 int off = Math.Abs(frame) - 1;
                 int a = 0;

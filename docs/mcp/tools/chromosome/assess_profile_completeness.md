@@ -18,7 +18,7 @@ Assess assembly completeness with BUSCO profile HMMs (HMMER3 text, one model per
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L131](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L131)
+- Source: [GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L132](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L132)
 - Algorithm: [Assembly Completeness](../../../algorithms/Assembly/Assembly_Completeness.md)
 
 ## Input Schema
@@ -30,6 +30,7 @@ Assess assembly completeness with BUSCO profile HMMs (HMMER3 text, one model per
 | `scoresCutoff` | string | Yes | BUSCO scores_cutoff file content: one 'id score' per line. |
 | `lengthsCutoff` | string | Yes | BUSCO odb10 lengths_cutoff file content: 'id ? sd length' per line. |
 | `minOrfLength` | integer | No | Shortest ORF segment searched in residues (default 1 = all). |
+| `geneticCode` | integer | No | NCBI genetic code (translation table) number of the six-frame translation, default 1 = Standard; e.g. 4 Mycoplasma (TGA = W), 11 bacterial, 2 vertebrate mitochondrial; tblastn -db_gencode. Unknown number = ArgumentOutOfRange. |
 
 ## Output Schema
 
