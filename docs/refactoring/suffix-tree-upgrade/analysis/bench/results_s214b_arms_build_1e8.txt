@@ -1,0 +1,46 @@
+round 0 H: 22.014152725 s, RssAnon 232.472576 MB, ok
+round 0 Hn: 21.887682282 s, RssAnon 225.173504 MB, ok
+round 0 N: 22.375575087 s, RssAnon 152.55552 MB, ok
+round 1 Hn: 21.811099755 s, RssAnon 227.336192 MB, ok
+round 1 N: 22.367408636 s, RssAnon 152.73984 MB, ok
+round 1 H: 23.098053905 s, RssAnon 229.208064 MB, ok
+round 2 N: 21.699991785 s, RssAnon 153.759744 MB, ok
+round 2 H: 23.069957782 s, RssAnon 230.547456 MB, ok
+round 2 Hn: 23.433339819 s, RssAnon 231.841792 MB, ok
+round 3 H: 22.681197267 s, RssAnon 233.340928 MB, ok
+round 3 Hn: 23.413328191 s, RssAnon 233.39008 MB, ok
+round 3 N: 22.319398905 s, RssAnon 153.542656 MB, ok
+round 4 Hn: 23.735803453 s, RssAnon 234.131456 MB, ok
+round 4 N: 23.038780733 s, RssAnon 153.587712 MB, ok
+round 4 H: 22.26152681 s, RssAnon 230.2976 MB, ok
+round 5 N: 21.821476384 s, RssAnon 154.038272 MB, ok
+round 5 H: 22.708848524 s, RssAnon 235.02848 MB, ok
+round 5 Hn: 23.436577391 s, RssAnon 224.489472 MB, ok
+round 6 H: 23.877299955 s, RssAnon 230.252544 MB, ok
+round 6 Hn: 23.017705352 s, RssAnon 224.751616 MB, ok
+round 6 N: 22.32832992 s, RssAnon 153.665536 MB, ok
+round 7 Hn: 22.159335032 s, RssAnon 224.33792 MB, ok
+round 7 N: 21.796435501 s, RssAnon 153.366528 MB, ok
+round 7 H: 22.040342876 s, RssAnon 234.631168 MB, ok
+round 8 N: 22.477767291 s, RssAnon 154.411008 MB, ok
+round 8 H: 22.443949161 s, RssAnon 231.043072 MB, ok
+round 8 Hn: 22.596663486 s, RssAnon 234.192896 MB, ok
+round 9 H: 21.490282407 s, RssAnon 233.316352 MB, ok
+round 9 Hn: 23.43308807 s, RssAnon 233.353216 MB, ok
+round 9 N: 22.459844347 s, RssAnon 153.452544 MB, ok
+round 10 Hn: 23.209716154 s, RssAnon 227.569664 MB, ok
+round 10 N: 23.350223225 s, RssAnon 153.96864 MB, ok
+round 10 H: 23.18856803 s, RssAnon 230.252544 MB, ok
+== /tmp/stbench/s214b/res4/arms_build_1e8.tsv: 11 rounds, arms ['H', 'Hn', 'N']
+-- seconds
+   H      median     22.681  [21.490 - 23.877]  n=11
+   Hn     median     23.210  [21.811 - 23.736]  n=11
+   N      median     22.367  [21.700 - 23.350]  n=11
+   Hn     / H: ratio of the medians 1.0233   median of the per-round ratios 1.0068  [0.9443 - 1.0904]
+   N      / H: ratio of the medians 0.9862   median of the per-round ratios 0.9889  [0.9351 - 1.0451]
+-- rssanon_peak_mb
+   H      median    231.043  [229.208 - 235.028]  n=11
+   Hn     median    227.570  [224.338 - 234.193]  n=11
+   N      median    153.588  [152.556 - 154.411]  n=11
+   Hn     / H: ratio of the medians 0.9850   median of the per-round ratios 0.9918  [0.9552 - 1.0166]
+   N      / H: ratio of the medians 0.6648   median of the per-round ratios 0.6664  [0.6536 - 0.6687]

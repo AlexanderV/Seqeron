@@ -27,6 +27,37 @@ public class PositionBuffersTests
         => Assert.That(new PositionBuffers().Rent(wanted), Has.Length.EqualTo(length));
 
     [Test]
+    public void TheConstants_AreThoseOfTheDesign_AndAnArrayOfTheLimitIsKept()
+    {
+        Assert.That(PositionBuffers.MinLength, Is.EqualTo(16), "the shortest length of ArrayPool, which the growth steps of the writers were written for");
+        Assert.That(PositionBuffers.MaxPooledLength, Is.EqualTo(1 << 22), "4 Mi positions, 16 MB: far above the 16 K positions of a write buffer");
+        var pool = new PositionBuffers();
+        uint[] a = pool.Rent(PositionBuffers.MaxPooledLength);
+        Assert.That(a, Has.Length.EqualTo(PositionBuffers.MaxPooledLength));
+        pool.Return(a);
+        Assert.That(pool.Retained, Is.EqualTo(1), "the longest array that is kept is kept");
+        Assert.That(pool.Rent(PositionBuffers.MaxPooledLength), Is.SameAs(a));
+    }
+
+    [Test]
+    public void EverySize_HasItsOwnStack_AReturnedArrayIsNeverGivenForALongerRequest()
+    {
+        var pool = new PositionBuffers();
+        for (int p = 4; p <= 22; p++)
+        {
+            uint[] a = pool.Rent(1 << p);
+            Assert.That(a, Has.Length.EqualTo(1 << p));
+            pool.Return(a);
+        }
+        for (int p = 4; p <= 22; p++)
+        {
+            uint[] again = pool.Rent(1 << p);
+            Assert.That(again, Has.Length.EqualTo(1 << p), $"2^{p}: the array that was returned for this size, not that of another");
+            Assert.That(pool.Created, Is.EqualTo(19), "nineteen sizes, one array each, made once");
+        }
+    }
+
+    [Test]
     public void Rent_OfANegativeLength_Throws()
         => Assert.Throws<ArgumentOutOfRangeException>(() => new PositionBuffers().Rent(-1));
 

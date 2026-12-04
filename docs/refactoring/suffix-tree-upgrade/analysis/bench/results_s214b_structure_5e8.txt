@@ -1,0 +1,13 @@
+# S2.14b the Structure level on the 5x10^8 container, final code step 2b (ad4884b0; the pool of the write buffers of PH3 is not on this path), sesa handoff open --level structure, one run (the arms of the same container are results_s214b_arms_struct_5e8)
+R	handoff	open_n	500000000	symbols	struct_5e8
+R	handoff	open_level	Structure		struct_5e8 access Checked, text SHA-256 not compared
+R	handoff	open_header_s	0.000104053	s	struct_5e8
+R	handoff	open_sections_s	1.560470835	s	struct_5e8 6625000314 bytes checksummed, hardware CRC yes
+R	handoff	open_structure_s	163.296177823	s	struct_5e8 bitmap 62500008 bytes, buffers 59834972 bytes
+R	handoff	open_structure_scratch_peak_bytes	5998781880	bytes	struct_5e8 2 scans of the suffix array; scratch in /tmp/stbench/s214b/work_m2/swork
+R	handoff	open_seconds	164.947098467	s	struct_5e8 wall time of the open at the level, including the mapping
+R	handoff	open_rssanon_before_mb	3.95264	MB	struct_5e8
+R	handoff	open_rssanon_peak_mb	138.5472	MB	struct_5e8 8249 samples at 20 ms; NOT the gate of the build (320 MB), the structure pass holds a bitmap of n / 8 bytes
+R	handoff	open_rssanon_after_mb	120.762368	MB	struct_5e8
+R	handoff	open_result	ok		struct_5e8
+EXIT 0

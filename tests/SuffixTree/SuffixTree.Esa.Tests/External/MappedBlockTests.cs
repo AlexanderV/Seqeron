@@ -248,6 +248,19 @@ public class MappedBlockTests
     }
 
     [Test]
+    public unsafe void AGuardedArena_ThatFindsADamagedCanary_StillGivesTheBookkeepingBack()
+    {
+        var budget = new ArenaBudget(long.MaxValue);
+        var arena = new BudgetedArena(budget, ArenaOptions.Guarded());
+        Buf<int> b = arena.Allocate<int>(1 << 18, zero: true, "victim");
+        b.Pointer[1 << 18] = 0x13579BDF; // one element behind the payload: into the guard band (through the pointer: the checked build would refuse the access)
+        Assert.Throws<EsaMemoryViolationException>(() => arena.ReleaseTo(0));
+        Assert.That(budget.PhysicalLiveBytes, Is.Zero, "the block was freed and its backing given back although the arena threw");
+        Assert.That(budget.LiveBytes, Is.Zero);
+        arena.Dispose();
+    }
+
+    [Test]
     public void ATestPolicy_IsApplied_ByEveryArenaOfTheBudget()
     {
         var budget = new ArenaBudget(long.MaxValue, new BlockBacking(MappedFloorBytes: 64 << 10, MappedFromPayloadBytes: 4 << 10));
