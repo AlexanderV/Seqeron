@@ -112,7 +112,10 @@ public static class RepeatFinder
         ValidateMicrosatelliteParameters(minUnitLength, maxUnitLength, minRepeats);
 
         if (string.IsNullOrEmpty(sequence))
+        {
+            progress?.Report(1.0); // a job with nothing to do is done: the progress ends at one for every input
             return [];
+        }
 
         return FindMicrosatellitesCore(
             sequence.ToUpperInvariant(), UniformThresholds(sequence.Length, minUnitLength, maxUnitLength, minRepeats), cancellationToken, progress);
