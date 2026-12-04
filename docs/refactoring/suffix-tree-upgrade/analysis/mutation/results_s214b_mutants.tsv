@@ -1,0 +1,85 @@
+id	description	verdict (last pass)	judgment
+s214b_B01	the floor is 32 MiB (the largest threshold of the C library), not above it	killed(stage 1, the owning classes: 11 failed, first ABlockFromTheMinimum_IsBackedByAMappingSizedBlock_AndTheCapIsChargedThePayload(131072))	killed
+s214b_B02	the floor is 16 MiB + 64 KiB	killed(stage 1, the owning classes: 13 failed, first TheBlocksOfTwoSuccessivePhases_AtTheProductionSizes_LeaveNoRssAnonBehind)	killed
+s214b_B03	the floor is 64 MiB + 64 KiB	killed(stage 1, the owning classes: 15 failed, first ABlockFromTheMinimum_IsBackedByAMappingSizedBlock_AndTheCapIsChargedThePayload(131072))	killed
+s214b_B04	the minimum payload is 1 MiB	killed(stage 1, the owning classes: 4 failed, first ABlockFromTheMinimum_IsBackedByAMappingSizedBlock_AndTheCapIsChargedThePayload(131072))	killed
+s214b_B05	the minimum payload is 64 KiB	killed(stage 1, the owning classes: 3 failed, first ASmallBlock_IsNotPadded(131071))	killed
+s214b_B06	a payload of exactly the minimum is not padded	killed(stage 1, the owning classes: 7 failed, first ABlockFromTheMinimum_IsBackedByAMappingSizedBlock_AndTheCapIsChargedThePayload(131072))	killed
+s214b_B07	a payload of exactly the floor is padded	killed(stage 1, the owning classes: 3 failed, first ABlockOfTheFloorOrMore_IsAMappingOfItsOwn_NotCarvedAndNotPadded(33619968L))	killed
+s214b_B08	a payload above the floor is padded (the floor is shorter than the block)	killed(stage 1, the owning classes: 8 failed, first ABlockOfTheFloorOrMore_IsAMappingOfItsOwn_NotCarvedAndNotPadded(33619968L))	killed
+s214b_B09	every payload of any size is padded	killed(host crash: ?, stage 1, the owning classes)	killed
+s214b_B10	the off rule pads from a payload of zero	survived (stages 1, 2 and 3)	equivalent (argued in s214b_equivalent.py)
+s214b_B11	the off rule has a floor and a minimum that apply	killed(stage 1, the owning classes: 1 failed, first Ph3_PadsTheBlocksOfItsLeafSorters_ReturnsThemAtTheEnd_AndTheSuffixArrayIsTheSame)	killed
+s214b_C01	a budget made without a rule pads nothing (the default rule is empty)	killed(stage 1, the owning classes: 14 failed, first TheBlocksOfTwoSuccessivePhases_AtTheProductionSizes_LeaveNoRssAnonBehind)	killed
+s214b_C02	a budget made without a rule is the off rule	killed(stage 1, the owning classes: 14 failed, first TheBlocksOfTwoSuccessivePhases_AtTheProductionSizes_LeaveNoRssAnonBehind)	killed
+s214b_C03	the peak of the backing is not raised	killed(stage 1, the owning classes: 1 failed, first TheCap_IsChargedThePayloadOnly_AndARefusedBlockIsNeverAllocated)	killed
+s214b_C04	the backing of the blocks ever allocated is not counted	killed(stage 1, the owning classes: 5 failed, first Ph3_PadsTheBlocksOfItsLeafSorters_ReturnsThemAtTheEnd_AndTheSuffixArrayIsTheSame)	killed
+s214b_C05	an unpadded block is counted as padded	killed(stage 1, the owning classes: 13 failed, first ABlockOfTheFloorOrMore_IsAMappingOfItsOwn_NotCarvedAndNotPadded(33619968L))	killed
+s214b_C06	the padded blocks ever allocated are not counted	killed(stage 1, the owning classes: 9 failed, first Dispose_GivesEverythingBack_AlsoAfterAFailedAllocation)	killed
+s214b_C07	the padded blocks live are not counted	killed(stage 1, the owning classes: 20 failed, first TheBlocksOfTwoSuccessivePhases_AtTheProductionSizes_LeaveNoRssAnonBehind)	killed
+s214b_C08	the backing that is freed is not subtracted	killed(stage 1, the owning classes: 10 failed, first AGuardedArena_ThatFindsADamagedCanary_StillGivesTheBookkeepingBack)	killed
+s214b_C09	the padded blocks that are freed are not subtracted	killed(stage 1, the owning classes: 10 failed, first TheBlocksOfTwoSuccessivePhases_AtTheProductionSizes_LeaveNoRssAnonBehind)	killed
+s214b_C10	the peak of the backing is the last value, not the largest	killed(stage 1, the owning classes: 1 failed, first ReleaseTo_FreesTheNewestBlocksFirst_AndGivesTheBackingBack)	killed
+s214b_A01	a guarded arena is padded as well	killed(stage 1, the owning classes: 2 failed, first AGuardedArena_KeepsExactBlocks_AndItsCanaryStandsAtTheEndOfThePayload)	killed
+s214b_A02	no block is padded	killed(stage 1, the owning classes: 21 failed, first TheBlocksOfTwoSuccessivePhases_AtTheProductionSizes_LeaveNoRssAnonBehind)	killed
+s214b_A03	every block of an arena without guards is padded	killed(host crash: ?, stage 1, the owning classes)	killed
+s214b_A04	only a guarded arena is padded	killed(stage 1, the owning classes: 23 failed, first TheBlocksOfTwoSuccessivePhases_AtTheProductionSizes_LeaveNoRssAnonBehind)	killed
+s214b_A05	the backing is one element longer than the floor	killed(stage 1, the owning classes: 14 failed, first ABlockFromTheMinimum_IsBackedByAMappingSizedBlock_AndTheCapIsChargedThePayload(131072))	killed
+s214b_A06	the backing is rounded down to whole elements	killed(stage 1, the owning classes: 1 failed, first AnElementSizeThatDoesNotDivideTheFloor_StillGivesAtLeastTheFloor)	killed
+s214b_A07	the backing is the payload (the block is allocated at its own length)	killed(stage 1, the owning classes: 16 failed, first TheBlocksOfTwoSuccessivePhases_AtTheProductionSizes_LeaveNoRssAnonBehind)	killed
+s214b_A08	the padded block is not zeroed when it must be	survived (stages 1, 2 and 3)	equivalent (argued in s214b_equivalent.py)
+s214b_A09	the padded block is zeroed when it must not be (poison is off, so only the time changes)	survived (stages 1, 2 and 3)	equivalent (argued in s214b_equivalent.py)
+s214b_A10	the view of a padded block is as long as its backing	survived (stages 1, 2 and 3)	equivalent (argued in s214b_equivalent.py)
+s214b_A11	the backing of a padded block is recorded as its payload	killed(stage 1, the owning classes: 9 failed, first Dispose_GivesEverythingBack_AlsoAfterAFailedAllocation)	killed
+s214b_A12	a padded block is recorded as unpadded	killed(stage 1, the owning classes: 10 failed, first TheBlocksOfTwoSuccessivePhases_AtTheProductionSizes_LeaveNoRssAnonBehind)	killed
+s214b_A13	the budget is told the payload as the backing	killed(stage 1, the owning classes: 18 failed, first ABlockFromTheMinimum_IsBackedByAMappingSizedBlock_AndTheCapIsChargedThePayload(131072))	killed
+s214b_A14	the budget is told that the block is unpadded	killed(stage 1, the owning classes: 21 failed, first TheBlocksOfTwoSuccessivePhases_AtTheProductionSizes_LeaveNoRssAnonBehind)	killed
+s214b_A15	the arena counts its live payload as the backing	killed(stage 1, the owning classes: 21 failed, first TheBlocksOfTwoSuccessivePhases_AtTheProductionSizes_LeaveNoRssAnonBehind)	killed
+s214b_A16	the release does not give the backing back	killed(stage 1, the owning classes: 2 failed, first AGuardedArena_ThatFindsADamagedCanary_StillGivesTheBookkeepingBack)	killed
+s214b_A17	the release does not count the padded blocks that it frees	killed(stage 1, the owning classes: 2 failed, first TheBlocksOfTwoSuccessivePhases_AtTheProductionSizes_LeaveNoRssAnonBehind)	killed
+s214b_A18	the disposal does not give the backing back	killed(stage 1, the owning classes: 8 failed, first Dispose_GivesEverythingBack_AlsoAfterAFailedAllocation)	killed
+s214b_A19	the disposal does not count the padded blocks that it frees	killed(stage 1, the owning classes: 9 failed, first TheBlocksOfTwoSuccessivePhases_AtTheProductionSizes_LeaveNoRssAnonBehind)	killed
+s214b_A20	the release frees the payload of the blocks above the mark only	killed(stage 1, the owning classes: 1 failed, first ReleaseTo_FreesTheNewestBlocksFirst_AndGivesTheBackingBack)	killed
+s214b_A21	the release of a mark gives the backing to the budget after the arena, outside the finally	killed(stage 1, the owning classes: 1 failed, first AGuardedArena_ThatFindsADamagedCanary_StillGivesTheBookkeepingBack)	killed
+s214b_G01	the bound collects after 8 MB	killed(stage 1, the owning classes: 1 failed, first TheConstants_OfTheHandleCacheAndOfTheBound_AreThoseOfTheDesign)	killed
+s214b_G02	the bound collects after 1 MB	killed(stage 1, the owning classes: 1 failed, first TheConstants_OfTheHandleCacheAndOfTheBound_AreThoseOfTheDesign)	killed
+s214b_G03	the collection is of generation 1	killed(stage 1, the owning classes: 33 failed, first AppendAndRead_RoundTrip_PerChunk_InOrder)	killed
+s214b_G04	the collection is of generation 0	killed(stage 1, the owning classes: 33 failed, first AppendAndRead_RoundTrip_PerChunk_InOrder)	killed
+s214b_G05	the collection does not decommit (forced, not aggressive)	killed(stage 1, the owning classes: 1 failed, first TheCollectionThatTheBoundForces_IsOfTheWholeHeap_AndGivesTheFreeRegionsBack)	killed
+s214b_G06	the collection may be skipped by the runtime (optimized)	killed(stage 1, the owning classes: 2 failed, first TheCollectionThatTheBoundForces_IsOfTheWholeHeap_AndGivesTheFreeRegionsBack)	killed
+s214b_G07	the collection does not compact	killed(stage 1, the owning classes: 33 failed, first AppendAndRead_RoundTrip_PerChunk_InOrder)	killed
+s214b_G08	the collection is not blocking	killed(stage 1, the owning classes: 33 failed, first AppendAndRead_RoundTrip_PerChunk_InOrder)	killed
+s214b_G09	the shared bound forces nothing	killed(stage 1, the owning classes: 1 failed, first TheSharedBound_ForcesTheCollectionThatDecommits_AfterTwoMegabytes)	survived in the first pass, closed by GarbageBoundTests.TheSharedBound_ForcesTheCollectionThatDecommits_AfterTwoMegabytes
+s214b_P01	the shortest array is 8 positions	killed(stage 1, the owning classes: 4 failed, first AnArrayOfALengthThatIsNotAPoolSize_IsNotKept)	killed
+s214b_P02	the shortest array is 32 positions	killed(stage 1, the owning classes: 7 failed, first EverySize_HasItsOwnStack_AReturnedArrayIsNeverGivenForALongerRequest)	killed
+s214b_P03	the longest kept array is 1 Mi positions	killed(stage 1, the owning classes: 2 failed, first EverySize_HasItsOwnStack_AReturnedArrayIsNeverGivenForALongerRequest)	killed
+s214b_P04	the longest kept array is 8 Mi positions	killed(stage 1, the owning classes: 1 failed, first TheConstants_AreThoseOfTheDesign_AndAnArrayOfTheLimitIsKept)	killed
+s214b_P05	a request of exactly the limit is made exactly, not taken from the pool	killed(stage 1, the owning classes: 3 failed, first EverySize_HasItsOwnStack_AReturnedArrayIsNeverGivenForALongerRequest)	killed
+s214b_P06	an array of exactly the limit is not kept	killed(stage 1, the owning classes: 2 failed, first EverySize_HasItsOwnStack_AReturnedArrayIsNeverGivenForALongerRequest)	killed
+s214b_P07	an array whose length is not a power of two is kept	killed(stage 1, the owning classes: 1 failed, first AnArrayOfALengthThatIsNotAPoolSize_IsNotKept)	killed
+s214b_P08	an array of the shortest length is not kept	killed(stage 1, the owning classes: 2 failed, first EverySize_HasItsOwnStack_AReturnedArrayIsNeverGivenForALongerRequest)	killed
+s214b_P09	the arrays that are made are not counted	killed(stage 1, the owning classes: 12 failed, first AFailedSort_LeavesNothingOutstanding_AndAnEmptyPool)	killed
+s214b_P10	the arrays that are rented are not counted	killed(stage 1, the owning classes: 4 failed, first ASort_MakesItsBuffersOnce_UsesThemAgain_ReturnsThemAll_AndEmptiesThePool(40000,3))	killed
+s214b_P11	a returned array is not subtracted from the outstanding	killed(stage 1, the owning classes: 8 failed, first AFailedSort_LeavesNothingOutstanding_AndAnEmptyPool)	killed
+s214b_P12	the peak of the outstanding is not raised	killed(stage 1, the owning classes: 2 failed, first TheArraysThatAreMade_AreThoseInUseAtOneTime_NotThoseOfEveryRound)	killed
+s214b_P13	a returned array is not kept	killed(stage 1, the owning classes: 15 failed, first AReturnedArray_IsHandedOutAgain_ForTheSameSize_AndNotForAnother)	killed
+s214b_P14	a rented array is never taken from the pool	killed(stage 1, the owning classes: 14 failed, first AReturnedArray_IsHandedOutAgain_ForTheSameSize_AndNotForAnother)	killed
+s214b_P15	the pool is not emptied by Clear	killed(stage 1, the owning classes: 4 failed, first AFailedSort_LeavesNothingOutstanding_AndAnEmptyPool)	killed
+s214b_P16	a request below the shortest length is rounded from the request	killed(stage 1, the owning classes: 2 failed, first Rent_GivesTheNextPowerOfTwo_AtLeastSixteen(0,16))	killed
+s214b_P17	the length of an array is the request, not the next power of two	killed(stage 1, the owning classes: 9 failed, first AReturnedArray_IsHandedOutAgain_ForTheSameSize_AndNotForAnother)	killed
+s214b_P18	a negative length is not refused	killed(stage 1, the owning classes: 1 failed, first Rent_OfANegativeLength_Throws)	killed
+s214b_P19	the sizes share the stack of the next size	killed(stage 1, the owning classes: 1 failed, first EverySize_HasItsOwnStack_AReturnedArrayIsNeverGivenForALongerRequest)	killed
+s214b_W01	the writer rents its buffer from the shared pool of the runtime	killed(stage 1, the owning classes: 5 failed, first AFailedSort_LeavesNothingOutstanding_AndAnEmptyPool)	killed
+s214b_W02	the buffer of a bucket that went to a file is not given back at Complete	killed(stage 1, the owning classes: 5 failed, first AFailedSort_LeavesNothingOutstanding_AndAnEmptyPool)	killed
+s214b_W03	a writer that is disposed uncompleted does not give its buffer back	killed(stage 1, the owning classes: 3 failed, first AFailedSort_LeavesNothingOutstanding_AndAnEmptyPool)	killed
+s214b_W04	the writer does not give back the smaller buffer when it grows	killed(stage 1, the owning classes: 2 failed, first ABucketThatGrows_GivesEveryBufferThatItOutgrewBack)	survived in the first pass, closed by PositionBuffersTests.ABucketThatGrows_GivesEveryBufferThatItOutgrewBack
+s214b_W05	a memory bucket does not give its array back when it is disposed	killed(stage 1, the owning classes: 4 failed, first AFailedSort_LeavesNothingOutstanding_AndAnEmptyPool)	killed
+s214b_W06	the files of a sort make their own pool whatever pool they are given	killed(stage 1, the owning classes: 3 failed, first AFailedSort_LeavesNothingOutstanding_AndAnEmptyPool)	killed
+s214b_W07	a memory bucket is given the pool of another sort	killed(stage 1, the owning classes: 3 failed, first AFailedSort_LeavesNothingOutstanding_AndAnEmptyPool)	killed
+s214b_W08	the chunk of a scan is not given back to the pool	killed(stage 1, the owning classes: 5 failed, first AFailedSort_LeavesNothingOutstanding_AndAnEmptyPool)	killed
+s214b_W09	the chunk of a scan is made, not rented	killed(stage 1, the owning classes: 4 failed, first AFailedSort_LeavesNothingOutstanding_AndAnEmptyPool)	killed
+s214b_W10	the pool of a sort is not emptied when the sort ends	killed(stage 1, the owning classes: 3 failed, first AFailedSort_LeavesNothingOutstanding_AndAnEmptyPool)	killed
+s214b_W11	the buckets that nobody sorted are not disposed after a failure	killed(stage 1, the owning classes: 1 failed, first AFailedSort_LeavesNothingOutstanding_AndAnEmptyPool)	survived in the first pass, closed by PositionBuffersTests.AFailedSort_LeavesNothingOutstanding_AndAnEmptyPool (made again with a write buffer of 64 KB, so that the children of the root wait in memory when the fifth scan fails)
+s214b_W12	the pool of the options is not handed to the files	killed(stage 1, the owning classes: 3 failed, first AFailedSort_LeavesNothingOutstanding_AndAnEmptyPool)	killed
+s214b_W13	the work that a failure leaves is not removed from the stack by Drain	survived (stages 1, 2 and 3)	equivalent (argued in s214b_equivalent.py)
+s214b_W14	Drain returns nothing	killed(stage 1, the owning classes: 1 failed, first AFailedSort_LeavesNothingOutstanding_AndAnEmptyPool)	killed

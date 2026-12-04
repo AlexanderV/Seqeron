@@ -32,5 +32,5 @@ The result files of the gates:
   results_s214b_model3e9.txt                                         the scaled-geometry model of 3x10^9 symbols at 10^8 symbols (head and final) and what it does not carry
   results_s214b_series_final_5e8.tsv / _1e9.tsv (+ detail)           the time series of the final code
   results_s214b_arms_*                                               the alternating-arms sessions (time of the build at 10^8 and 5x10^8, time of the Structure level at 5x10^8) with the null arm
-  results_s214b_mutants.tsv                                          the audit
+  ../mutation/results_s214b_mutants.tsv                              the audit (84 mutants: 79 killed, 5 equivalent argued in s214b_equivalent.py)
   results_s214b_policy_*                                             the package-end policy
