@@ -13,7 +13,7 @@ FROM ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
       build-essential git ca-certificates curl python3 zlib1g-dev autoconf automake libtool pkg-config \
-      bowtie2 samtools file \
+      bowtie2 samtools file python3-pip \
  && rm -rf /var/lib/apt/lists/*
 
 ARG MUSKET_URL=https://sourceforge.net/projects/musket/files/musket-1.1.tar.gz/download
@@ -43,6 +43,7 @@ RUN set -e; git clone https://github.com/lh3/miniprot.git && cd miniprot && git 
  && echo "miniprot $MINIPROT_REF $(git rev-parse HEAD)" >> /opt/handoff/VERSIONS.txt \
  && make && install -m 0755 miniprot /usr/local/bin/miniprot
 
+RUN pip3 install --break-system-packages cutadapt==5.2 && echo "cutadapt $(cutadapt --version)" >> /opt/handoff/VERSIONS.txt
 RUN { echo "bowtie2 $(bowtie2 --version | head -1)"; echo "samtools $(samtools --version | head -1)"; } >> /opt/handoff/VERSIONS.txt
 
 COPY tools/review/oracles/B10 /opt/handoff/oracles

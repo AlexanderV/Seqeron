@@ -97,5 +97,25 @@ def miniprot(out):
         for i, p in enumerate(prots): f.write(f">p{i}\n{p}\n")
     json.dump(truth, open(f"{out}/truth.json", "w"), indent=1)
 
+def cutadapt(out):
+    """300 reads carrying a 3' adapter (with substitutions / partial overlaps), plus the same reads for 5' (-g) runs."""
+    os.makedirs(out, exist_ok=True)
+    r = random.Random(5)
+    adapters = {"a1": "AGATCGGAAGAGC", "a2": "TGGAATTCTCGGGTGCCAAGG", "a3": "CTGTCTCTTATACACATCT"}
+    cases = []
+    with open(f"{out}/reads3.fq", "w") as f3, open(f"{out}/reads5.fq", "w") as f5:
+        for i in range(300):
+            name = r.choice(list(adapters)); ad = adapters[name]
+            ins = rnd(r, r.randrange(15, 60))
+            k = r.randrange(3, len(ad) + 1)
+            piece = mutate(r, ad[:k], 0.08)
+            s3 = ins + piece + rnd(r, r.randrange(0, 5)) if r.random() < 0.8 else ins
+            s5 = (mutate(r, ad[len(ad) - k:], 0.08) + ins) if r.random() < 0.8 else ins
+            q3 = "".join(chr(33 + r.choice([20, 30, 40])) for _ in s3)
+            q5 = "".join(chr(33 + r.choice([20, 30, 40])) for _ in s5)
+            f3.write(f"@r{i}_{name}\n{s3}\n+\n{q3}\n"); f5.write(f"@r{i}_{name}\n{s5}\n+\n{q5}\n")
+            cases.append({"i": i, "adapter": name})
+    json.dump({"adapters": adapters, "cases": cases}, open(f"{out}/cutadapt_cases.json", "w"), indent=1)
+
 if __name__ == "__main__":
-    {"musket": musket, "bowtie2": bowtie2, "miniprot": miniprot}[sys.argv[1]](sys.argv[2])
+    {"musket": musket, "bowtie2": bowtie2, "miniprot": miniprot, "cutadapt": cutadapt}[sys.argv[1]](sys.argv[2])
