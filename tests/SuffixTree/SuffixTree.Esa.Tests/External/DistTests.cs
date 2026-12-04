@@ -454,7 +454,11 @@ public unsafe class DistTests
             while (!stop.IsSet)
             {
                 (long, long) now = (counters.ScratchLiveBytes, counters.MappedWriteBytes);
-                if (now == last) continue;
+                if (now == last)
+                {
+                    Thread.Yield(); // a poller that never yields starves the builder on a runner with two cores
+                    continue;
+                }
                 series.Add(now);
                 last = now;
             }
@@ -466,9 +470,12 @@ public unsafe class DistTests
         long peak = stats.TupleBytesWritten;
         long targetBytes = 4L * (n + 1);
         Assert.That(peak, Is.GreaterThan(0));
-        int atPeak = series.FindIndex(x => x.Scratch == peak);
-        Assert.That(atPeak, Is.GreaterThanOrEqualTo(0), "the poller saw the peak");
-        long fallingWhileWriting = series.Skip(atPeak + 1).Count(x => x.Scratch > 0 && x.Scratch < peak && x.Mapped < targetBytes);
+        // Pass 1 writes no mapped byte of the target and pass 2 does, so the samples with Mapped > 0 are those of pass 2, where the scratch only falls. The exact peak is a state that lasts
+        // for microseconds (the end of pass 1 to the first release): a poller that is not scheduled just then, on a loaded runner, misses it (the CI of the slice pull requests did, twice),
+        // so the claim is made on the samples of pass 2 and not on the sample of the peak.
+        var passTwo = series.Where(x => x.Mapped > 0 && x.Mapped < targetBytes).ToList();
+        Assert.That(passTwo.Zip(passTwo.Skip(1)).All(p => p.Second.Scratch <= p.First.Scratch), Is.True, "the scratch bytes never rise while the target is being written");
+        long fallingWhileWriting = passTwo.Count(x => x.Scratch > 0 && x.Scratch < peak);
         Assert.That(fallingWhileWriting, Is.GreaterThanOrEqualTo(3), $"the live scratch bytes fell in steps while the target was still being written (series of {series.Count} values)");
     }
 
