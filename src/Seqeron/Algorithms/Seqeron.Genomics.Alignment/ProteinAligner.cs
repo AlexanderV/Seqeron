@@ -71,7 +71,7 @@ public static class ProteinAligner
         for (int i = 0; i < Labels.Length; i++)
         {
             idx[Labels[i]] = i;
-            idx[char.ToLowerInvariant(Labels[i])] = i;
+            idx[SequenceCase.ToLowerAscii(Labels[i])] = i;
         }
         return idx;
     }
@@ -143,7 +143,7 @@ public static class ProteinAligner
                 if (v == diag)
                 {
                     columns++;
-                    if (char.ToUpperInvariant(query[ci - 1]) == char.ToUpperInvariant(subject[cj - 1])) identities++;
+                    if (SequenceCase.ToUpperAscii(query[ci - 1]) == SequenceCase.ToUpperAscii(subject[cj - 1])) identities++;
                     if (Blosum62[q[ci - 1], s[cj - 1]] > 0) positives++;
                     qStart = ci - 1; sStart = cj - 1;
                     ci--; cj--;

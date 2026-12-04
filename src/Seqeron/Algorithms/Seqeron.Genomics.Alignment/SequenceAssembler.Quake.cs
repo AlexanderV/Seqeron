@@ -100,7 +100,7 @@ public static partial class SequenceAssembler
         var quals = new int[reads.Count][];
         for (int r = 0; r < reads.Count; r++)
         {
-            string s = reads[r].ToUpperInvariant();
+            string s = SequenceCase.ToUpperAscii(reads[r]);
             var decoded = new QualitySequence(s, qualities[r], phredOffset); // validates ACGTN, length, quality range
             seqs[r] = s;
             quals[r] = new int[s.Length];
@@ -108,20 +108,6 @@ public static partial class SequenceAssembler
         }
 
         return (seqs, quals);
-    }
-
-    private static string QuakeReverseComplement(string s)
-    {
-        var c = new char[s.Length];
-        for (int i = 0; i < s.Length; i++)
-            c[s.Length - 1 - i] = s[i] switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', 'T' => 'A', _ => 'N' };
-        return new string(c);
-    }
-
-    private static string QuakeCanonical(string kmer)
-    {
-        string rc = QuakeReverseComplement(kmer);
-        return string.CompareOrdinal(kmer, rc) < 0 ? kmer : rc;
     }
 
     /// <summary>
@@ -156,13 +142,15 @@ public static partial class SequenceAssembler
                 if (s[i] == 'N') nonAcgt = k; else if (nonAcgt > 0) nonAcgt--;
             }
 
-            for (int i = k - 1; i < n; i++)
+            var windows = s.AsSpan().EnumerateKmers(k);
+            while (windows.MoveNext())
             {
+                int i = windows.Position + k - 1;
                 if (i == k - 1) quality *= p[i]; else quality *= p[i] / p[i - k];
                 if (s[i] == 'N') nonAcgt = k; else if (nonAcgt > 0) nonAcgt--;
                 if (nonAcgt == 0 && quality > .0001)
                 {
-                    string key = QuakeCanonical(s.Substring(i - k + 1, k));
+                    string key = CanonicalKmer(windows.Current, nonAcgtToN: true);
                     table[key] = table.GetValueOrDefault(key) + quality;
                 }
             }
@@ -336,65 +324,11 @@ public static partial class SequenceAssembler
         return sum;
     }
 
-    private static double QuakeDGamma(double x, double shape, double scale)
-    {
-        if (x < 0) return 0;
-        if (x == 0)
-        {
-            if (shape < 1) return double.PositiveInfinity;
-            return shape == 1 ? 1 / scale : 0;
-        }
+    /// <summary>R <c>dgamma(x, shape, scale = scale)</c> through the canonical <see cref="StatisticsHelper.GammaDensity"/>.</summary>
+    private static double QuakeDGamma(double x, double shape, double scale) => StatisticsHelper.GammaDensity(x, shape, scale);
 
-        return Math.Exp((shape - 1) * Math.Log(x) - x / scale - QuakeLogGamma(shape) - shape * Math.Log(scale));
-    }
-
-    /// <summary>R <c>pgamma(x, shape, scale = scale)</c>: regularised lower incomplete gamma P(shape, x/scale).</summary>
-    private static double QuakePGamma(double x, double shape, double scale)
-    {
-        double xs = x / scale;
-        if (xs <= 0) return 0;
-        double lg = QuakeLogGamma(shape);
-        if (xs < shape + 1)
-        {
-            double ap = shape, del = 1 / shape, sum = del;
-            for (int n = 0; n < 10000; n++)
-            {
-                ap += 1; del *= xs / ap; sum += del;
-                if (Math.Abs(del) < Math.Abs(sum) * 1e-16) break;
-            }
-
-            return Math.Min(1, sum * Math.Exp(-xs + shape * Math.Log(xs) - lg));
-        }
-
-        // modified Lentz continued fraction for Q(a, x)
-        const double tiny = 1e-300;
-        double b = xs + 1 - shape, c = 1 / tiny, dd = 1 / b, h = dd;
-        for (int i = 1; i < 10000; i++)
-        {
-            double an = -i * (i - shape);
-            b += 2;
-            dd = an * dd + b; if (Math.Abs(dd) < tiny) dd = tiny;
-            c = b + an / c; if (Math.Abs(c) < tiny) c = tiny;
-            dd = 1 / dd;
-            double delta = dd * c;
-            h *= delta;
-            if (Math.Abs(delta - 1) < 1e-16) break;
-        }
-
-        return Math.Max(0, 1 - Math.Exp(-xs + shape * Math.Log(xs) - lg) * h);
-    }
-
-    private static double QuakeLogGamma(double x)
-    {
-        // Lanczos g = 7, n = 9 (relative error ~1e-15)
-        double[] c = { 0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313,
-            -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7 };
-        if (x < 0.5) return Math.Log(Math.PI / Math.Abs(Math.Sin(Math.PI * x))) - QuakeLogGamma(1 - x);
-        x -= 1;
-        double a = c[0], t = x + 7.5;
-        for (int i = 1; i < 9; i++) a += c[i] / (x + i);
-        return 0.5 * Math.Log(2 * Math.PI) + (x + 0.5) * Math.Log(t) - t + Math.Log(a);
-    }
+    /// <summary>R <c>pgamma(x, shape, scale = scale)</c>: regularised lower incomplete gamma P(shape, x/scale) (<see cref="StatisticsHelper.RegularizedGammaP"/>).</summary>
+    private static double QuakePGamma(double x, double shape, double scale) => StatisticsHelper.RegularizedGammaP(shape, x / scale);
 
     /// <summary>
     /// R's <c>optim(method = "BFGS")</c> (src/appl/optim.c <c>vmmin</c>, stepredn .2, acctol 1e-4, reltest 10, reltol √ε) with the
@@ -624,6 +558,15 @@ public static partial class SequenceAssembler
         }
 
         return new QuakeResult(output, cutoff, CountCanonical(trusted));
+    }
+
+    /// <summary>Quake's reverse complement: ACGT complemented, every other symbol N (Core complement over the sanitised copy).</summary>
+    private static string QuakeReverseComplement(string s)
+    {
+        var clean = new char[s.Length];
+        for (int i = 0; i < s.Length; i++)
+            clean[i] = s[i] is 'A' or 'C' or 'G' or 'T' ? s[i] : 'N';
+        return ReverseComplement(new string(clean));
     }
 
     private static int CountCanonical(HashSet<string> both)

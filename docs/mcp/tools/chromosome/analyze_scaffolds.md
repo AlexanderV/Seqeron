@@ -24,7 +24,7 @@ type). Reports per scaffold the total length, summed contig length, and summed g
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.cs#L842](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L842)
+- Source: [GenomeAssemblyAnalyzer.cs#L850](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L850)
 
 ## Input Schema
 
@@ -84,4 +84,4 @@ Scaffold `AAAAANNNNNTTTTT` with `minGapLength = 10` → one contig `[0, 14]`, no
 
 - QUAST `qutils.split_by_ns`, NCBI Gapped Format for Genome Submissions, AGP v2.1 — see `docs/Evidence/ASSEMBLY-GAPS-001-Evidence.md`.
 
-- [GenomeAssemblyAnalyzer.AnalyzeScaffolds](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L842)
+- [GenomeAssemblyAnalyzer.AnalyzeScaffolds](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L850)

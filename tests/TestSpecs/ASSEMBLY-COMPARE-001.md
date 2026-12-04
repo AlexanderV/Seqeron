@@ -146,3 +146,8 @@ Methods: `GenomeAssemblyAnalyzer.Dnadiff`, `FormatDelta` (`GenomeAssemblyAnalyze
 | M3 | identical, strand/order invariance, disjoint, exact-vs-sketch tolerance, validation, exact stays default | D 0 / 0 / 1; estimate within 5 sigma; throws | `IdenticalAssemblies_…`, `StrandAndContigOrder_…`, `DisjointAssemblies_…`, `SketchEstimate_TracksExactJaccard_…`, `InputValidation`, `ExactComparisonRemainsDefault_SketchIsOptIn` |
 | W1 | MCP wrappers | delegate, validate, registration list | Mcp.Chromosome `DnadiffMinHashToolsTests` (4), `ToolRegistrationContractTests` |
 
+
+
+## R2-WP2 addendum (2026-12-04)
+
+Duplication sweep F270-F274: new tests are listed in the R2-WP2 addendum of `ASSEMBLY-DBG-001.md`; existing expectations unchanged.

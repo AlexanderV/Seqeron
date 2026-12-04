@@ -30,7 +30,12 @@ public class AssemblyStringGraphFuzzTests
 
             var p = new AssemblyParameters(rng.Next(1, 15), new[] { 1.0, 0.9, 0.0 }[rng.Next(3)], 31, rng.Next(0, 3));
             bool rc = rng.Next(2) == 0, gapped = rng.Next(6) == 0;
-            var opt = new StringGraphOptions { Fuzz = rng.Next(0, 12), MinTipLength = rng.Next(0, 80), MaxBubbleDivergence = rng.NextDouble() * 0.3 };
+            var opt = new StringGraphOptions
+            {
+                Fuzz = rng.Next(0, 12), MinTipLength = rng.Next(0, 80), MaxBubbleDivergence = rng.NextDouble() * 0.3,
+                SmallRepeatResolveLength = rng.Next(0, 6), MaxEdges = new[] { 128, 128, 2, 4 }[rng.Next(4)],
+                CumulativeIndelLength = rng.Next(2) == 0, MaxBubbleWalks = rng.Next(2, 12), MaxBubbleGapDivergence = rng.NextDouble() * 0.5,
+            };
             var r1 = AssembleStringGraph(reads, p, rc, gapped, null, opt);
             var r2 = AssembleStringGraph(reads, p, rc, gapped, null, opt);
             Assert.Multiple(() =>
@@ -62,6 +67,56 @@ public class AssemblyStringGraphFuzzTests
             var res = AssembleStringGraph(reads, new AssemblyParameters(12, 1.0, 31, 1));
             foreach (string c in res.Contigs)
                 Assert.That(g.Contains(c) || Rc(g).Contains(c), Is.True, $"trial {t}: {c}");
+        }
+    }
+
+    [Test]
+    public void CleanStringGraph_RandomGraphs_NeverThrow_Deterministic_OnlyRemoveWhatTheyReport()
+    {
+        var rng = new Random(20_261_204);
+        for (int t = 0; t < 300; t++)
+        {
+            bool ds = rng.Next(2) == 0;
+            int strands = ds ? 2 : 1, reads = rng.Next(1, 14);
+            var seqs = new List<string>();
+            for (int i = 0; i < reads; i++)
+            {
+                string r = new(Enumerable.Range(0, rng.Next(8, 30)).Select(_ => "ACGT"[rng.Next(4)]).ToArray());
+                seqs.Add(r);
+                if (ds) seqs.Add(Rc(r));
+            }
+
+            var edges = new List<StringGraphEdge>();
+            for (int k = rng.Next(0, reads * 4); k > 0; k--)
+            {
+                int u = rng.Next(seqs.Count), v = rng.Next(seqs.Count);
+                if (u / strands == v / strands) continue;
+                int ov = rng.Next(1, Math.Min(seqs[u].Length, seqs[v].Length));
+                if (edges.Any(e => e.From == u && e.To == v)) continue;
+                edges.Add(new StringGraphEdge(u, v, seqs[v].Length - ov, ov));
+                if (ds && !edges.Any(e => e.From == (v ^ 1) && e.To == (u ^ 1)) && (v ^ 1, u ^ 1) != (u, v))
+                    edges.Add(new StringGraphEdge(v ^ 1, u ^ 1, seqs[u].Length - ov, ov));
+            }
+
+            var cov = Enumerable.Range(0, reads).Select(_ => rng.Next(1, 5)).ToArray();
+            var opt = new StringGraphOptions
+            {
+                MinTipLength = rng.Next(0, 40), SmallRepeatResolveLength = rng.Next(0, 5), MaxEdges = new[] { 128, 1, 3 }[rng.Next(3)],
+                MaxBubbleDivergence = rng.NextDouble(), MaxBubbleGapDivergence = rng.NextDouble(), MaxBubbleWalks = rng.Next(2, 11),
+                MaxBubbleDistance = new[] { 5000, 30 }[rng.Next(2)], CumulativeIndelLength = rng.Next(2) == 0, TipRounds = rng.Next(1, 4),
+            };
+            var a = CleanStringGraph(seqs, edges, cov, ds, opt);
+            var b = CleanStringGraph(seqs, edges, cov, ds, opt);
+            Assert.Multiple(() =>
+            {
+                Assert.That(a.RemovedReads, Is.EqualTo(b.RemovedReads));
+                Assert.That(a.Edges, Is.EqualTo(b.Edges));
+                Assert.That(a.RemovedReads, Has.Count.EqualTo(reads));
+                Assert.That(a.Edges.All(e => edges.Contains(e)), Is.True, "no edge is invented");
+                Assert.That(a.Edges.All(e => !a.RemovedReads[e.From / strands] && !a.RemovedReads[e.To / strands]), Is.True, "no edge of a removed read");
+                Assert.That(a.RemovedReads.Count(x => x), Is.EqualTo(a.TipReads + a.BubbleReads));
+                Assert.That(a.ComplexBubbles, Is.LessThanOrEqualTo(a.Bubbles));
+            });
         }
     }
 }

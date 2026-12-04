@@ -219,8 +219,8 @@ public static class OverlapAlignment
         return new string(arr);
     }
 
-    // IUPAC base sets as bit masks A=1 C=2 G=4 T=8 (U = T).
-    internal static int IupacMask(char c) => char.ToUpperInvariant(c) switch
+    /// <summary>IUPAC base set of a symbol as a bit mask A=1 C=2 G=4 T=8 (U = T); 0 for a non-IUPAC symbol. ASCII case folding only (U+017F, U+212A are not S/K).</summary>
+    public static int IupacMask(char c) => SequenceCase.ToUpperAscii(c) switch
     {
         'A' => 1, 'C' => 2, 'G' => 4, 'T' or 'U' => 8,
         'R' => 5, 'Y' => 10, 'S' => 6, 'W' => 9, 'K' => 12, 'M' => 3,
@@ -234,7 +234,7 @@ public static class OverlapAlignment
     /// </summary>
     public static bool AreCompatible(char x, char y)
     {
-        if (char.ToUpperInvariant(x) == char.ToUpperInvariant(y)) return true;
+        if (SequenceCase.ToUpperAscii(x) == SequenceCase.ToUpperAscii(y)) return true;
         int mx = IupacMask(x), my = IupacMask(y);
         if (mx == 0 || my == 0) return false;
         return (mx & my) == mx || (mx & my) == my;
@@ -266,8 +266,8 @@ public static class OverlapAlignment
     /// <summary>EDNAFULL score of two residues (case-insensitive; a symbol outside the matrix scores −4, the matrix minimum).</summary>
     internal static double EdnaFullScore(char x, char y)
     {
-        int i = EdnaFullLabels.IndexOf(char.ToUpperInvariant(x));
-        int j = EdnaFullLabels.IndexOf(char.ToUpperInvariant(y));
+        int i = EdnaFullLabels.IndexOf(SequenceCase.ToUpperAscii(x));
+        int j = EdnaFullLabels.IndexOf(SequenceCase.ToUpperAscii(y));
         return i < 0 || j < 0 ? -4 : EdnaFullTable[i, j];
     }
 }

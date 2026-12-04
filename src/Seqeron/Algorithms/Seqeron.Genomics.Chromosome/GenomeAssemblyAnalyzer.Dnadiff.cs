@@ -499,7 +499,13 @@ public static partial class GenomeAssemblyAnalyzer
         return new DnadiffSideCounts(breakpoints, rel, trn, inv, nIns, sumIns, nTIns, sumTIns);
     }
 
-    private static char DnadiffComplement(char c) => char.ToLowerInvariant(c) switch
+    /// <summary>
+    /// Lower-case IUPAC complement of tigrinc.cc (A↔T, C↔G, R↔Y, S, W, M↔K, B↔V, D↔H); every other symbol is only
+    /// ASCII-lower-cased (N stays n, '*' and a non-ASCII symbol are unchanged). Shared by <c>Dnadiff</c> and the nucmer
+    /// <c>postnuc</c> <c>Reverse_Complement</c>: with ASCII folding the two literal ports' default branches
+    /// (<c>other</c> after lower-casing; <c>A-Z</c> lower-cased else unchanged) coincide. U+212A (Kelvin sign) is not k.
+    /// </summary>
+    private static char IupacComplementLower(char c) => SequenceCase.ToLowerAscii(c) switch
     {
         'a' => 't', 'c' => 'g', 'g' => 'c', 't' => 'a', 'r' => 'y', 'y' => 'r', 's' => 's', 'w' => 'w',
         'm' => 'k', 'k' => 'm', 'b' => 'v', 'd' => 'h', 'h' => 'd', 'v' => 'b',
@@ -514,7 +520,7 @@ public static partial class GenomeAssemblyAnalyzer
         {
             char c = 'x';
             if (char.IsAsciiLetter(s[i]))
-                c = char.ToLowerInvariant(s[i]);
+                c = SequenceCase.ToLowerAscii(s[i]);
             else if (s[i] == '*')
                 c = '*';
             a[i + 1] = c;
@@ -524,26 +530,24 @@ public static partial class GenomeAssemblyAnalyzer
             for (int lo = 1, hi = s.Length; lo <= hi; lo++, hi--)
             {
                 char t = a[hi];
-                a[hi] = DnadiffComplement(a[lo]);
-                a[lo] = DnadiffComplement(t);
+                a[hi] = IupacComplementLower(a[lo]);
+                a[lo] = IupacComplementLower(t);
             }
         }
         return a;
     }
 
-    private static int IupacMask(char c) => c switch
-    {
-        'a' => 1, 'c' => 2, 'g' => 4, 't' => 8,
-        'r' => 5, 'y' => 10, 's' => 6, 'w' => 9, 'm' => 3, 'k' => 12,
-        'b' => 14, 'd' => 13, 'h' => 11, 'v' => 7,
-        _ => 0,
-    };
+    /// <summary>
+    /// tigrinc.cc IUPAC set mask of a lower-case symbol: the shared <see cref="OverlapAlignment.IupacMask"/> minus the two symbols
+    /// the literal table lacks (n and u read 0; N/X wildcards are handled before in <see cref="CompareIupac"/>).
+    /// </summary>
+    private static int IupacMask(char c) => c is 'n' or 'u' or 'N' or 'U' ? 0 : OverlapAlignment.IupacMask(c);
 
     /// <summary><c>CompareIUPAC</c> (tigrinc.cc): N/X wildcards, otherwise the IUPAC sets must intersect.</summary>
     private static bool CompareIupac(char x, char y)
     {
-        x = char.ToLowerInvariant(x);
-        y = char.ToLowerInvariant(y);
+        x = SequenceCase.ToLowerAscii(x);
+        y = SequenceCase.ToLowerAscii(y);
         if (x == 'n' || x == 'x' || y == 'n' || y == 'x')
             return true;
         return (IupacMask(x) & IupacMask(y)) != 0;
@@ -597,7 +601,7 @@ public static partial class GenomeAssemblyAnalyzer
                 return new SnpRow
                 {
                     PR = Norm(rpos - 1, lenR, frameR), PQ = Norm(qpos - 1, lenQ, frameQ),
-                    CR = char.ToUpperInvariant(R[rpos - 1]), CQ = char.ToUpperInvariant(Q[qpos - 1]),
+                    CR = SequenceCase.ToUpperAscii(R[rpos - 1]), CQ = SequenceCase.ToUpperAscii(Q[qpos - 1]),
                     RefId = a.Reference, QryId = a.Query,
                 };
             }
@@ -616,7 +620,7 @@ public static partial class GenomeAssemblyAnalyzer
                 {
                     snp.PR = Norm(rpos, lenR, frameR);
                     snp.PQ = frameQ > 0 ? Norm(qpos - 1, lenQ, frameQ) : Norm(qpos, lenQ, frameQ);
-                    snp.CR = char.ToUpperInvariant(R[rpos++]);
+                    snp.CR = SequenceCase.ToUpperAscii(R[rpos++]);
                     snp.CQ = '.';
                     remain -= i;
                 }
@@ -625,7 +629,7 @@ public static partial class GenomeAssemblyAnalyzer
                     snp.PQ = Norm(qpos, lenQ, frameQ);
                     snp.PR = frameR > 0 ? Norm(rpos - 1, lenR, frameR) : Norm(rpos, lenR, frameR);
                     snp.CR = '.';
-                    snp.CQ = char.ToUpperInvariant(Q[qpos++]);
+                    snp.CQ = SequenceCase.ToUpperAscii(Q[qpos++]);
                     remain -= i - 1;
                 }
                 snps.Add(snp);

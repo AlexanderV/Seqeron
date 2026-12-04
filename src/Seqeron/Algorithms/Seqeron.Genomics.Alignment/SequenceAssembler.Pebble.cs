@@ -74,19 +74,21 @@ public static partial class SequenceAssembler
 
             var all = new List<string>(reads);
             var unitigs = AssembleDeBruijn(all, new AssemblyParameters(KmerSize: k, MinContigLength: 0), true, false, 0, 0, false, false)
-                .Contigs.Select(c => string.CompareOrdinal(c, ReverseComplement(c)) <= 0 ? c : ReverseComplement(c))
+                .Contigs.Select(c => CanonicalKmer(c))
                 .Distinct(StringComparer.Ordinal).OrderBy(c => c, StringComparer.Ordinal).ToList();
             var counts = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (string r in reads)
                 foreach (string s in new[] { r, ReverseComplement(r) })
-                    for (int i = 0; i + k <= s.Length; i++)
-                        counts[s.Substring(i, k)] = counts.GetValueOrDefault(s.Substring(i, k)) + 1;
+                    foreach (var (kmer, n) in s.AsSpan().CountKmersSpan(k))
+                        counts[kmer] = counts.GetValueOrDefault(kmer) + n;
+            var countLookup = counts.GetAlternateLookup<ReadOnlySpan<char>>();
             for (int i = 0; i < unitigs.Count; i++)
             {
                 int id = i + 1;
                 _nodes[id] = unitigs[i];
                 long c = 0;
-                for (int j = 0; j + k <= unitigs[i].Length; j++) c += counts[unitigs[i].Substring(j, k)];
+                var windows = unitigs[i].AsSpan().EnumerateKmers(k);
+                while (windows.MoveNext()) c += countLookup[windows.Current];
                 _cov[id] = c;
                 long n = unitigs[i].Length - k + 1;
                 bool u = false;
@@ -346,7 +348,7 @@ public static partial class SequenceAssembler
             }
 
             return _nodes.Values
-                .Select(s => string.CompareOrdinal(s, ReverseComplement(s)) <= 0 ? s : ReverseComplement(s))
+                .Select(s => CanonicalKmer(s))
                 .Where(s => s.Length >= minContigLength)
                 .OrderByDescending(s => s.Length).ThenBy(s => s, StringComparer.Ordinal).ToList();
         }

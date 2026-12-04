@@ -273,7 +273,7 @@ public static partial class SequenceAssembler
                 if (!IsUnambiguousBase(c)) RefHasNonAcgt = true;
             }
 
-            // Non-ASCII text folds differently in ToUpperInvariant (the canonical matcher) than in ToUpperAscii: keep the exhaustive scan.
+            // Non-ASCII text is never an IUPAC symbol (ASCII-only folds): keep the exhaustive scan for it.
             UseSeedIndex = useSeedIndex && ascii;
         }
 

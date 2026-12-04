@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.ComputeWindowMaskerThresholds",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1604",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1612",
   "description": "NCBI WindowMasker thresholds T_low / T_extend / T_threshold / T_high from percentiles of the pooled unit-count distribution of the sequences (windowmasker -mk_counts; defaults -th 90,99,99.5,99.8; units counted on both strands, counts above 500 pooled): threshold j is the smallest count whose cumulative share of distinct units reaches percentile j. useMinCount = (T_low+1)/2 is the default score of a rare unit. These are the values find_repetitive_regions derives when given percentiles. With a discontiguous pattern the units are the pattern units and kmerSize is ignored.",
   "inputSchema": {
     "type": "object",

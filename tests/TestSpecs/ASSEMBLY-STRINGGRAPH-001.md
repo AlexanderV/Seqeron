@@ -2,9 +2,9 @@
 
 **Test Unit ID:** ASSEMBLY-STRINGGRAPH-001
 **Area:** Assembly
-**Algorithm:** String-graph assembly (containment removal, Myers transitive reduction, tip / simple-bubble removal, unitig layout)
-**Status:** ☑ Complete (R1-WP19)
-**Last Updated:** 2026-12-03
+**Algorithm:** String-graph assembly (containment removal, Myers transitive reduction, SGA clean-up: edge cap, tips, small repeats, BFS bubble smoothing, unitig layout)
+**Status:** ☑ Complete (R1-WP19, R2-WP3)
+**Last Updated:** 2026-12-04
 
 ## 1. Evidence Summary
 
@@ -19,7 +19,7 @@ Oracle: tools/review/oracles/B10/string_graph_oracle.py (data TestData/StringGra
 
 ## 2. Test Classes and Tests
 
-`SequenceAssembler_StringGraph_Tests` (Unit/Alignment), `AssemblyStringGraphFuzzTests` (Fuzzing), `AssembleStringGraphTests` (Mcp.Alignment.Tests).
+`SequenceAssembler_StringGraph_Tests` and `SequenceAssembler_StringGraphCleanup_Tests` (Unit/Alignment), `AssemblyStringGraphFuzzTests` (Fuzzing), `AssembleStringGraphTests` (Mcp.Alignment.Tests).
 
 | Test | Locks |
 |---|---|
@@ -40,8 +40,19 @@ Oracle: tools/review/oracles/B10/string_graph_oracle.py (data TestData/StringGra
 | `AssembleStringGraph_GappedOverlaps_ReconstructGenomeWithAnIndelRead` | gapped overlaps path |
 | `AssembleStringGraph_EmptyNullAndInvalid` | empty / null / validation |
 | Fuzz: `..._RandomReadSets_NeverThrow_Deterministic_WellFormed`, `..._ErrorFreeReads_EveryUnitigOccursInTheGenome` | robustness, determinism, soundness |
+| `CleanStringGraph_MatchesPythonOracle_600Cases` (Cleanup) | edge cap, trim, small repeats, BFS smoothing (simple + complex), cumulative indel limit = independent Python transcription of SGA, 600 graphs, removed reads / edges / six counters (F280-F284); asserts the corpus exercises every visitor |
+| `IndelLimit_SgaCumulativeGapLength_SumsAllGapColumns`, `IndelLimit_DegenerateEmptyInterior_...` | F281: `maxGapLength` = total gap length (2 single-base gaps: limit 1 fails, 2 passes; `CumulativeIndelLength = false` passes); degenerate empty interior |
+| `ComplexBubble_ThreeBranches_IsCollapsedToTheBestCoveredBranch`, `ComplexBubble_BranchesOfDifferentLength_ConvergeAtTheJoin`, `ComplexBubble_MoreBranchesThanMaxWalks_IsNotCollapsed` | F280: BFS walk search, coverage selection, `MaxBubbleWalks` |
+| `SmallRepeat_ShortestEdgeWithLongerCompetitorAtTheOtherEnd_IsRemovedOnlyAboveTheLength` | F282: strict `> LEN` on both sides (14 = 14 not removed, LEN 13 removed) |
+| `EdgeCap_ReadsAboveTheLimitBecomeSuperRepeats_AndLoseAllEdges` | F283: `count > maxEdges` marks both reads, all their edges deleted |
+| `CleanStringGraph_InvalidArguments_Throw`, `AssembleStringGraph_NewOptions_AreValidated` | validation |
+| Fuzz: `CleanStringGraph_RandomGraphs_NeverThrow_Deterministic_OnlyRemoveWhatTheyReport` | 300 random graphs: deterministic, no invented edge, no edge of a removed read, counters consistent |
+| MCP: `AssembleStringGraph_NewSgaOptions_AreValidated_AndDefaultsKeepTheOutput`, `AssembleStringGraph_EdgeCapOne_MarksSuperRepeatsAndSplitsTheAssembly` | new options delegate; defaults unchanged |
 | MCP: `AssembleStringGraph_DefaultIsDoubleStranded_AndDelegatesToTheCore`, `_ReportsTransitiveReduction`, `_ScoringOptionsWithoutIndels_Throw`, `_NullReads_GivesEmptyResult` | wrapper delegation |
 
 ## 3. Assumptions
 - Edge-length ties in the reduction are ordered by target node (SGA leaves them unspecified); the oracle uses the same order.
-- Tip removal is opt-in; SGA default 300 not adopted (would remove short genome ends).
+- Tip removal is opt-in; SGA default 300 not adopted (would remove short genome ends). Transitive reduction stays on by default.
+- SGA behaviours made default in R2-WP3: BFS complex-bubble search, cumulative `gapLength` indel limit, `--max-edges` 128; small-repeat resolution stays off (SGA `-r` default: not performed).
+- Vertex visit order = read order and bubble-branch order = search-tree creation order (SGA: undefined); the oracle uses the same.
+- Evidence added in R2-WP3: SGA `GraphSearchTree.h`, `SGSearch.cpp`, `SGVisitors.cpp`, `SGAlgorithms.cpp`, `SGUtil.cpp`, `assemble.cpp`, `Bigraph/*` (read 2026-12-04) | 2 | https://github.com/jts/sga |

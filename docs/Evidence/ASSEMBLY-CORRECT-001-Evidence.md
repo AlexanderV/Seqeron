@@ -250,3 +250,8 @@ Sources opened (raw.githubusercontent.com/davek44/Quake, master, neutral User-Ag
 **Limits of the independence.** The oracle is a second transcription of the same C++/R, not a run of Quake or R (running downloaded code is not allowed here); R itself is not installed, so VGAM `dzeta` is taken as x^-(p+1)/ζ(p+1) (the VGAM definition) with scipy's ζ.
 
 **Assumptions recorded:** min_count of `count-qmers` (declared outside the files read) is taken as 0 (all q-mers kept); `bin/cov_model_qmer.r` is the model of the default (q-mer) mode, `cov_model.r` (integer counts, `--int`) is not ported.
+
+
+## R2-WP2 addendum (2026-12-04)
+
+Duplication sweep F270-F274: see the R2-WP2 addendum in `ASSEMBLY-DBG-001-Evidence.md` (scipy reference numbers for `StatisticsHelper.LogGamma/Erfc/RegularizedGammaP/Q/GammaDensity`, canonical k-mer / span k-mer helpers, ASCII folds, shared IUPAC helpers). Touches this unit: Quake `QuakePGamma`/`QuakeDGamma`/log-gamma, canonical q-mer key, `ToUpperAscii` read decode.

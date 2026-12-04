@@ -225,31 +225,7 @@ public static class BlastStatistics
         return area * p.K * Math.Exp(-p.Lambda * score) * dbScale;
     }
 
-    // Complementary error function to double precision: Maclaurin series for |x| <= 2.5, Lentz continued fraction beyond.
-    private static double ErfC(double x)
-    {
-        if (x < 0)
-            return 2.0 - ErfC(-x);
-        if (x <= 2.5)
-        {
-            double term = x, sum = x, x2 = x * x;
-            for (int n = 1; n < 200; n++)
-            {
-                term *= -x2 / n;
-                double add = term / (2 * n + 1);
-                sum += add;
-                if (Math.Abs(add) < 1e-18 * Math.Abs(sum))
-                    break;
-            }
-            return 1.0 - 2.0 / Math.Sqrt(Math.PI) * sum;
-        }
-        // erfc(x) = exp(-x²)/(x·√π) · 1/(1 + 1/(2x²)/(1 + 2/(2x²)/(1 + ...))) via the standard CF
-        // erfc(x) = exp(-x²)/√π · 1/(x + (1/2)/(x + 1/(x + (3/2)/(x + 2/(x + ...)))))
-        double f = x;
-        for (int k = 60; k >= 1; k--)
-            f = x + (k / 2.0) / f;
-        return Math.Exp(-x * x) / (Math.Sqrt(Math.PI) * f);
-    }
+    private static double ErfC(double x) => StatisticsHelper.Erfc(x);
 
     /// <summary>Bit score (λ·S − ln K) / ln 2 of a raw alignment score (uses the raw, unrounded score).</summary>
     public static double BitScore(double rawScore, Parameters p)

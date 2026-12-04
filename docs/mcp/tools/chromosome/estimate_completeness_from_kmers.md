@@ -33,7 +33,7 @@ assembly).
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.cs#L1345](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1345)
+- Source: [GenomeAssemblyAnalyzer.cs#L1353](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1353)
 - Evidence: [ASSEMBLY-COMPLETE-001](../../../Evidence/ASSEMBLY-COMPLETE-001-Evidence.md)
 
 ## Input Schema
@@ -72,6 +72,6 @@ assembly).
 
 ## References
 
-- [GenomeAssemblyAnalyzer.EstimateCompletenessFromKmers](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1345)
+- [GenomeAssemblyAnalyzer.EstimateCompletenessFromKmers](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1353)
 - Rhie A et al. (2020) Merqury. Genome Biol 21:245.
 - Vurture GW et al. (2017) GenomeScope. Bioinformatics 33:2202.

@@ -201,16 +201,16 @@ public static partial class SequenceAssembler
         for (int i = 0; i < alignedA.Length; i++)
         {
             char a = alignedA[i], b = alignedB[i];
-            if (a == GapDash) { sb.Append(char.ToLowerInvariant(b)); continue; }
-            if (b == GapDash) { sb.Append(char.ToLowerInvariant(a)); continue; }
-            char ua = char.ToUpperInvariant(a), ub = char.ToUpperInvariant(b);
+            if (a == GapDash) { sb.Append(SequenceCase.ToLowerAscii(b)); continue; }
+            if (b == GapDash) { sb.Append(SequenceCase.ToLowerAscii(a)); continue; }
+            char ua = SequenceCase.ToUpperAscii(a), ub = SequenceCase.ToUpperAscii(b);
             char c;
             if (ua == ub) c = ua;
             else if (ua == 'N') c = ub;
             else if (ub == 'N') c = ua;
             else c = IupacUnion(ua, ub);
-            bool lower = char.IsLower(a) || char.IsLower(b);
-            sb.Append(lower ? char.ToLowerInvariant(c) : c);
+            bool lower = char.IsAsciiLetterLower(a) || char.IsAsciiLetterLower(b);
+            sb.Append(lower ? SequenceCase.ToLowerAscii(c) : c);
         }
 
         return sb.ToString();

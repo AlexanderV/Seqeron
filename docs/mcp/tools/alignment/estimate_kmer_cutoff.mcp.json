@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.EstimateKmerCutoff",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L4007",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L4030",
   "description": "Musket's default trusted k-mer cut-off (-minmulti -1): the multiplicity at the valley of the k-mer multiplicity histogram, always >= 3 (a histogram shorter than 3 yields 3). Give either the reads (histogram built as kmer_multiplicity_histogram with kmerSize / canonical) or a precomputed kmerHistogram, not both. This is the value error_correct_reads uses when minKmerFrequency is omitted.",
   "inputSchema": {
     "type": "object",

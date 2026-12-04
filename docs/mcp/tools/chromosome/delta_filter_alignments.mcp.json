@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.DeltaFilter",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.AnchorExtension.cs#L1111",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.AnchorExtension.cs#L1105",
   "description": "MUMmer delta-filter on nucmer alignment records: -i identity, -l length, -u uniqueness, -q/-r/-g LIS, -m many-to-many, -1 one-to-one, -o maximum overlap, -e epsilon.",
   "inputSchema": {
     "type": "object",

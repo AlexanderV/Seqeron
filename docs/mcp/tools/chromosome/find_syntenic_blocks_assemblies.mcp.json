@@ -5,7 +5,7 @@
   "version": "1.1.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.FindSyntenicBlocks",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L2609",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L2617",
   "description": "Find syntenic blocks between two assemblies as nucmer does: MUM anchors clustered by MUMmer mgaps on both strands; flags inverted blocks.",
   "inputSchema": {
     "type": "object",

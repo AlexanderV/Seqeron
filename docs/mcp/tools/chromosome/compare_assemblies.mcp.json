@@ -5,7 +5,7 @@
   "version": "1.1.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.CompareAssemblies",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L2520",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L2528",
   "description": "Compare two assemblies by exact canonical k-mer sets (Mash model): shared/distinct k-mers, containment, Jaccard index and Mash distance.",
   "inputSchema": {
     "type": "object",

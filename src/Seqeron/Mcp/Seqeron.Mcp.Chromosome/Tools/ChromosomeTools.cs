@@ -955,6 +955,33 @@ public class ChromosomeTools
             identityThreshold, coverageThreshold, minLengthFraction, neighborhoodThreshold, twoHitWindow, maxEValue);
     }
 
+    // ---- Profile-HMM (BUSCO-style) completeness (B10 R1-WP22b, A11-1) ----
+    [McpServerTool(Name = "assess_profile_completeness", Title = "Assembly — BUSCO-style completeness with profile HMMs", ReadOnly = true)]
+    [Description("Assess assembly completeness with BUSCO profile HMMs (HMMER3 text, one model per entry; the id is the BUSCO id): every profile is searched with the Plan7 hmmsearch-parity pipeline (Forward filter, null2-corrected sequence score, domain envelopes with HMM coordinates from the optimal-accuracy alignment) against the stop-delimited ORF segments of the six-frame translation of the assembly (BUSCO genome mode runs hmmsearch on Augustus proteins instead), and classified by a port of BUSCO hmmer.py with the odb10 rules (score >= scores_cutoff, matched HMM length vs mean +/- 2 sigma of lengths_cutoff: complete / very large / fragment, duplicate removal, 0.85 x best-score filter): single-copy, duplicated, fragmented, missing; BUSCO percentages and C:S:D:F:M notation.")]
+    public static SourceGa.CompletenessResult AssessProfileCompleteness(
+        [Description("Assembled nucleotide sequences (id, sequence).")] IReadOnlyList<NamedSequence> assembly,
+        [Description("Profile HMMs: id = BUSCO id, sequence = HMMER3 text of the model.")] IReadOnlyList<NamedSequence> profiles,
+        [Description("BUSCO scores_cutoff file content: one 'id score' per line.")] string scoresCutoff,
+        [Description("BUSCO odb10 lengths_cutoff file content: 'id ? sd length' per line.")] string lengthsCutoff,
+        [Description("Shortest ORF segment searched in residues (default 1 = all).")] int minOrfLength = 1)
+    {
+        if (assembly is null)
+            throw new ArgumentException("Assembly cannot be null", nameof(assembly));
+        if (profiles is null)
+            throw new ArgumentException("Profiles cannot be null", nameof(profiles));
+        if (scoresCutoff is null)
+            throw new ArgumentException("Scores cutoff cannot be null", nameof(scoresCutoff));
+        if (lengthsCutoff is null)
+            throw new ArgumentException("Lengths cutoff cannot be null", nameof(lengthsCutoff));
+        if (minOrfLength < 1)
+            throw new ArgumentException("Minimum ORF length must be at least 1", nameof(minOrfLength));
+
+        return SourceGa.AssessProfileCompleteness(
+            assembly.Select(s => (s.Id, s.Sequence)),
+            profiles.Select(s => (s.Id, s.Sequence)),
+            scoresCutoff, lengthsCutoff, minOrfLength);
+    }
+
     // ---- GenomeScope 2.0 k-mer spectrum fit (B10 R1-WP23, A11-4) ----
     [McpServerTool(Name = "fit_genomescope_model", Title = "Assembly — GenomeScope 2.0 k-mer spectrum model fit", ReadOnly = true)]
     [Description("Fit the GenomeScope 2.0 negative-binomial mixture (ploidy 1-6, topology 0, bounded Levenberg-Marquardt in place of nlsLM) to a k-mer count histogram and report haploid genome size, heterozygosity (sum of the het rates), repeat length and fraction, unique length, per-base sequencing error rate, k-mer coverage, over-dispersion and model amplitude. The last histogram row is dropped as the overflow bin (as genomescope.R) unless dropOverflowBin = false. Fails when no model converges.")]

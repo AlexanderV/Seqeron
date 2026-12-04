@@ -371,7 +371,8 @@ public static partial class GenomeAssemblyAnalyzer
     }
 
     // sum_hmm_len: regions sorted by start; a region starting inside a used one extends it (first match only).
-    internal static int SumHmmLen(IReadOnlyList<(int From, int To)> coords)
+    /// <summary>BUSCO <c>sum_hmm_len</c>: total length of the union of HMM coordinate ranges (first-containing-region merge).</summary>
+    public static int SumHmmLen(IReadOnlyList<(int From, int To)> coords)
     {
         var used = new List<int[]>();
         foreach (var r in coords.OrderBy(c => c.From))

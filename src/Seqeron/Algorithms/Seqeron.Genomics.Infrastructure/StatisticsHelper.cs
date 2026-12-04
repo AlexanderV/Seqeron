@@ -39,6 +39,136 @@ namespace Seqeron.Genomics.Infrastructure
         public static double NormalCDFAccurate(double x) => 0.5 * (1 + ErfAccurate(x / Math.Sqrt(2)));
 
         /// <summary>
+        /// Complementary error function erfc(x) = 1 − erf(x) to double precision, accurate in the tails (relative
+        /// error below 1e-14 up to x = 2.5 (the series subtracts from 1; relative 1.2e-11 at 2.5), relative 1e-15 beyond): Maclaurin series for |x| ≤ 2.5, Lentz-type continued
+        /// fraction erfc(x) = e<sup>−x²</sup>/√π · 1/(x + (1/2)/(x + 1/(x + (3/2)/(x + …)))) beyond (A&amp;S 7.1.14);
+        /// erfc(−x) = 2 − erfc(x). Unlike <c>1 − <see cref="ErfAccurate"/></c> it does not cancel for large x.
+        /// </summary>
+        public static double Erfc(double x)
+        {
+            if (double.IsNaN(x)) return double.NaN;
+            if (x < 0)
+                return 2.0 - Erfc(-x);
+            if (x <= 2.5)
+            {
+                double term = x, sum = x, x2 = x * x;
+                for (int n = 1; n < 200; n++)
+                {
+                    term *= -x2 / n;
+                    double add = term / (2 * n + 1);
+                    sum += add;
+                    if (Math.Abs(add) < 1e-18 * Math.Abs(sum))
+                        break;
+                }
+                return 1.0 - 2.0 / Math.Sqrt(Math.PI) * sum;
+            }
+            double f = x;
+            for (int k = 60; k >= 1; k--)
+                f = x + (k / 2.0) / f;
+            return Math.Exp(-x * x) / (Math.Sqrt(Math.PI) * f);
+        }
+
+        private static readonly double[] LanczosG7Coefficients =
+        {
+            0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059,
+            12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7,
+        };
+
+        /// <summary>
+        /// ln Γ(x) by the Lanczos approximation (g = 7, n = 9; Numerical Recipes / Godfrey coefficients), absolute
+        /// error about 1e-15 for x ≥ 0.5, the reflection formula ln Γ(x) = ln(π/|sin πx|) − ln Γ(1 − x) below.
+        /// Agrees with <c>scipy.special.gammaln</c> to 1e-12 (absolute or relative). Poles (x = 0, −1, …) give +∞.
+        /// </summary>
+        public static double LogGamma(double x)
+        {
+            if (x < 0.5)
+                return Math.Log(Math.PI / Math.Abs(Math.Sin(Math.PI * x))) - LogGamma(1 - x);
+            x -= 1;
+            double a = LanczosG7Coefficients[0];
+            double t = x + 7.5;
+            for (int i = 1; i < 9; i++)
+                a += LanczosG7Coefficients[i] / (x + i);
+            return 0.5 * Math.Log(2 * Math.PI) + (x + 0.5) * Math.Log(t) - t + Math.Log(a);
+        }
+
+        /// <summary>
+        /// Gamma density with the given shape and scale (R <c>dgamma(x, shape, scale = scale)</c>,
+        /// <c>scipy.stats.gamma.pdf(x, shape, scale=scale)</c>); 0 for x &lt; 0, and at x = 0 ∞ / 1/scale / 0 for
+        /// shape &lt; 1 / = 1 / &gt; 1.
+        /// </summary>
+        public static double GammaDensity(double x, double shape, double scale)
+        {
+            if (x < 0) return 0;
+            if (x == 0)
+            {
+                if (shape < 1) return double.PositiveInfinity;
+                return shape == 1 ? 1 / scale : 0;
+            }
+
+            return Math.Exp((shape - 1) * Math.Log(x) - x / scale - LogGamma(shape) - shape * Math.Log(scale));
+        }
+
+        /// <summary>
+        /// Regularised lower incomplete gamma P(a, x) = γ(a, x)/Γ(a), a &gt; 0 (R <c>pgamma(x, a)</c>,
+        /// <c>scipy.special.gammainc</c>): power series for x &lt; a + 1, modified-Lentz continued fraction for Q otherwise
+        /// (Numerical Recipes <c>gser</c>/<c>gcf</c>, tolerance 1e-16). Returns 0 for x ≤ 0.
+        /// </summary>
+        public static double RegularizedGammaP(double a, double x)
+        {
+            if (x <= 0) return 0;
+            if (x < a + 1)
+                return Math.Min(1, GammaSeries(a, x));
+            return Math.Max(0, 1 - GammaContinuedFraction(a, x));
+        }
+
+        /// <summary>
+        /// Regularised upper incomplete gamma Q(a, x) = 1 − P(a, x) (<c>scipy.special.gammaincc</c>), computed directly from the
+        /// continued fraction for x ≥ a + 1 so the upper tail does not cancel. Returns 1 for x ≤ 0.
+        /// </summary>
+        public static double RegularizedGammaQ(double a, double x)
+        {
+            if (x <= 0) return 1;
+            if (x < a + 1)
+                return Math.Max(0, 1 - Math.Min(1, GammaSeries(a, x)));
+            return Math.Min(1, GammaContinuedFraction(a, x));
+        }
+
+        /// <summary>P(a, x) series: e<sup>−x</sup>x<sup>a</sup>/Γ(a) · Σ x<sup>n</sup>/(a(a+1)…(a+n)).</summary>
+        private static double GammaSeries(double a, double x)
+        {
+            double lg = LogGamma(a);
+            double ap = a, del = 1 / a, sum = del;
+            for (int n = 0; n < 10000; n++)
+            {
+                ap += 1; del *= x / ap; sum += del;
+                if (Math.Abs(del) < Math.Abs(sum) * 1e-16) break;
+            }
+
+            return sum * Math.Exp(-x + a * Math.Log(x) - lg);
+        }
+
+        /// <summary>Q(a, x) continued fraction (modified Lentz), valid for x ≥ a + 1.</summary>
+        private static double GammaContinuedFraction(double a, double x)
+        {
+            double lg = LogGamma(a);
+            const double tiny = 1e-300;
+            double b = x + 1 - a, c = 1 / tiny, dd = 1 / b, h = dd;
+            for (int i = 1; i < 10000; i++)
+            {
+                double an = -i * (i - a);
+                b += 2;
+                dd = an * dd + b; if (Math.Abs(dd) < tiny) dd = tiny;
+                c = b + an / c; if (Math.Abs(c) < tiny) c = tiny;
+                dd = 1 / dd;
+                double delta = dd * c;
+                h *= delta;
+                if (Math.Abs(delta - 1) < 1e-16) break;
+            }
+
+            return Math.Exp(-x + a * Math.Log(x) - lg) * h;
+        }
+
+        /// <summary>
         /// Calculates the error function using Horner's method.
         /// </summary>
         public static double Erf(double x)

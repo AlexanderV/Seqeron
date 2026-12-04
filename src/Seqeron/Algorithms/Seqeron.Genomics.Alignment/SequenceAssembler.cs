@@ -1152,6 +1152,29 @@ public static partial class SequenceAssembler
         return new string(buffer);
     }
 
+    /// <summary>
+    /// Canonical k-mer: the lexicographically (ordinal) smaller of the k-mer and its reverse complement, through the Core
+    /// reverse complement. For a palindromic k-mer both orders return the same string, so <c>&lt;</c> and <c>&lt;=</c> agree.
+    /// </summary>
+    private static string CanonicalKmer(ReadOnlySpan<char> kmer, bool nonAcgtToN = false)
+    {
+        Span<char> rc = kmer.Length <= 256 ? stackalloc char[kmer.Length] : new char[kmer.Length];
+        if (nonAcgtToN)
+        {
+            // Quake's reverse complement writes N for every symbol but ACGT: sanitise a copy, then use the Core complement.
+            Span<char> clean = kmer.Length <= 256 ? stackalloc char[kmer.Length] : new char[kmer.Length];
+            for (int i = 0; i < kmer.Length; i++)
+                clean[i] = kmer[i] is 'A' or 'C' or 'G' or 'T' ? kmer[i] : 'N';
+            clean.TryGetReverseComplement(rc);
+        }
+        else
+        {
+            kmer.TryGetReverseComplement(rc);
+        }
+
+        return kmer.SequenceCompareTo(rc) <= 0 ? new string(kmer) : new string(rc);
+    }
+
     /// <summary>k-mers split into two (k-1)-mer nodes, so k must be at least 2 (Langmead DBG p.5).</summary>
     private static void ValidateDeBruijnK(int k)
     {

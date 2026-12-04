@@ -24,7 +24,7 @@ runs of ≥ 10 N as assembly gaps, so pass `minGapLength = 10` for that conventi
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.cs#L729](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L729)
+- Source: [GenomeAssemblyAnalyzer.cs#L737](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L737)
 
 ## Input Schema
 
@@ -58,5 +58,5 @@ runs of ≥ 10 N as assembly gaps, so pass `minGapLength = 10` for that conventi
 
 - QUAST `qutils.split_by_ns`, seqtk `stk_gap`, NCBI Gapped Format for Genome Submissions, AGP v2.1 — see `docs/Evidence/ASSEMBLY-GAPS-001-Evidence.md`.
 
-- [GenomeAssemblyAnalyzer.FindGaps](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L729)
+- [GenomeAssemblyAnalyzer.FindGaps](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L737)
 - [gap_distribution](gap_distribution.md)

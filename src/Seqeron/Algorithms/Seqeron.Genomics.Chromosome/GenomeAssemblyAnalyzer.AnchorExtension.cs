@@ -252,13 +252,7 @@ public static partial class GenomeAssemblyAnalyzer
             return new PostnucSeq(r);
         }
 
-        private static char Complement(char ch) => char.ToLowerInvariant(ch) switch
-        {
-            'a' => 't', 'c' => 'g', 'g' => 'c', 't' => 'a',
-            'r' => 'y', 'y' => 'r', 's' => 's', 'w' => 'w', 'm' => 'k', 'k' => 'm',
-            'b' => 'v', 'd' => 'h', 'h' => 'd', 'v' => 'b',
-            _ => ch is >= 'A' and <= 'Z' ? (char)(ch | 0x20) : ch,
-        };
+        private static char Complement(char ch) => IupacComplementLower(ch);
     }
 
     private sealed class PostnucMerger
