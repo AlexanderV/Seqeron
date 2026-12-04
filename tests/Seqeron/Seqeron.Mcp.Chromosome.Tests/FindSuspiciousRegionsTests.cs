@@ -23,6 +23,8 @@ public class FindSuspiciousRegionsTests
         return new string(a);
     }
 
+    // A20-20: 0.15 / 0.1 / 500 are caller parameters, passed explicitly below — no published value defines "suspicious" for
+    // GC or N content, so the tool defaults are unsourced convenience defaults (only DUST 2.0 = dustmasker -level 20 is sourced).
     [Test]
     public void FindSuspiciousRegions_Schema_ValidatesCorrectly()
     {
@@ -47,7 +49,7 @@ public class FindSuspiciousRegionsTests
     public void FindSuspiciousRegions_PolyA_ReportsMeasuredDustScoreAndNoScore()
     {
         // 600-bp poly(A): one SDUST interval [0,599], DUST = 598*597/2/597 = 299 (Morgulis 2006).
-        var r = ChromosomeTools.FindSuspiciousRegions(new List<NamedSequence> { new("s", Rep("A", 600)) }).Items.Single();
+        var r = ChromosomeTools.FindSuspiciousRegions(new List<NamedSequence> { new("s", Rep("A", 600)) }, 0.15, 2.0, 0.1, 500).Items.Single();
         Assert.Multiple(() =>
         {
             Assert.That((r.Start, r.End, r.Reason), Is.EqualTo((0, 599, "Low complexity")));

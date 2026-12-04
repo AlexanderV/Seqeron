@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.AnalyzeReferenceAlignments",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L224",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L226",
   "description": "QUAST reference-based analysis (ca_utils/analyze_contigs.py, analyze_misassemblies.py, best_set_selection.py) of caller-supplied alignments of an assembly to a reference, e.g. from nucmer/minimap2: alignment filtering (--min-alignment, --min-identity), best-set selection, misassembly classification (relocation, translocation, inversion, local, scaffold gap), aligned blocks, NA50/NGA50/LA50/LGA50, genome fraction and duplication ratio. Alignment coordinates are QUAST coords (1-based inclusive; contigStart > contigEnd = reverse strand; identity in (0, 100]). Unlike evaluate_assembly_reference no alignment is computed here.",
   "inputSchema": {
     "type": "object",

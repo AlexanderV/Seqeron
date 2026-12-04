@@ -97,7 +97,7 @@ public class ChromosomeTools
             throw new ArgumentException("Chromosome name cannot be null or empty", nameof(chromosomeName));
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
-        if (windowSize <= 0)
+        if (windowSize is <= 0)
             throw new ArgumentException("Window size must be positive", nameof(windowSize));
         if (minAlphaSatelliteContent is < 0 or > 1)
             throw new ArgumentException("Minimum alpha-satellite content must be in [0, 1]", nameof(minAlphaSatelliteContent));
@@ -443,7 +443,7 @@ public class ChromosomeTools
         [Description("Sequences (id, sequence).")] IReadOnlyList<NamedSequence> sequences,
         [Description("K-mer size (default 15).")] int kmerSize = 15,
         [Description("Minimum k-mer copies (default 3).")] int minCopies = 3,
-        [Description("Window size in bases (default 100, >= kmerSize).")] int windowSize = 100,
+        [Description("Window size in bases (>= unit span). Default null = unit span + 4 (NCBI seq_masker.cpp:119 window_size = UnitSize() + 4; 19 for k = 15; pattern length + 4 with a pattern).")] int? windowSize = null,
         [Description("Count k-mers on both strands (WindowMasker default true).")] bool bothStrands = true,
         [Description("T_extend: window score below which a region closes (1..minCopies; default = minCopies).")] int? extendCopies = null,
         [Description("T_threshold as a percentile (0,100] of the pooled unit-count distribution (WindowMasker -t_thres_pct, default 99.5); replaces minCopies.")] double? thresholdPercentile = null,
@@ -500,12 +500,12 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "find_tandem_repeats", Title = "Assembly — Find tandem repeats", ReadOnly = true)]
-    [Description("Find approximate tandem repeats with Tandem Repeats Finder (Benson 1999; trf file Match Mismatch Delta PM PI Minscore MaxPeriod, defaults 2 7 7 80 10 50, MaxPeriod = maxUnitLength): TRF consensus pattern, copy number and fraction of matches between adjacent copies per repeat. minCopies is a Seqeron filter (TRF itself reports >= ~1.9 copies): 0 or 1 shows TRF's own output.")]
+    [Description("Find approximate tandem repeats with Tandem Repeats Finder (Benson 1999; trf file Match Mismatch Delta PM PI Minscore MaxPeriod, recommended 2 7 7 80 10 50 500, MaxPeriod = maxUnitLength): TRF consensus pattern, copy number and fraction of matches between adjacent copies per repeat. Defaults are TRF's own: periods 1..500, no copy-number filter. minCopies is an opt-in Seqeron filter (TRF itself reports >= ~1.9 copies; 0 = TRF's own output).")]
     public static TandemRepeatsResult FindTandemRepeats(
         [Description("Sequences (id, sequence).")] IReadOnlyList<NamedSequence> sequences,
-        [Description("Minimum unit length (default 2).")] int minUnitLength = 2,
-        [Description("TRF MaxPeriod: maximum unit length (default 50; TRF's own default is 500; <= 2000).")] int maxUnitLength = 50,
-        [Description("Minimum copy number, a Seqeron filter on top of TRF (default 3; 0 or 1 = no extra filter, TRF's own output).")] int minCopies = 3,
+        [Description("Minimum unit length (default 1: TRF finds periods from 1).")] int minUnitLength = 1,
+        [Description("TRF MaxPeriod: maximum unit length (default 500, the MaxPeriod of TRF's recommended 2 7 7 80 10 50 500; <= 2000).")] int maxUnitLength = 500,
+        [Description("Minimum copy number, an opt-in Seqeron filter on top of TRF (default 0: no filter, TRF's own output; TRF reports down to ~1.9 copies).")] int minCopies = 0,
         [Description("TRF Minscore: minimum alignment score (default 50).")] int minScore = 50,
         [Description("TRF Match: match weight (default 2).")] int match = 2,
         [Description("TRF Mismatch: mismatch penalty, given positive (default 7).")] int mismatch = 7,
@@ -737,11 +737,11 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "evaluate_assembly_reference", Title = "Assembly — QUAST reference evaluation (misassemblies, NA50/NGA50)", ReadOnly = true)]
-    [Description("QUAST reference-based evaluation of an assembly: extensive misassemblies (relocation, translocation, inversion), local misassemblies, scaffold-gap errors, aligned blocks with NA50/NGA50/LA50/LGA50, genome fraction and duplication ratio. Alignments are the nucmer-model MUM-cluster blocks (assembly vs reference, identity 100) unless supplied as QUAST coords (1-based; contigStart > contigEnd = reverse strand). Defaults of quast_libs/qconfig.py: extensive 1000, local 200, scaffold gap 10000, min alignment 65, min identity 95, circular reference, ambiguity usage one, ambiguity score 0.99.")]
+    [Description("QUAST reference-based evaluation of an assembly: extensive misassemblies (relocation, translocation, inversion), local misassemblies, scaffold-gap errors, aligned blocks with NA50/NGA50/LA50/LGA50, genome fraction and duplication ratio. Alignments are computed with the nucmer pipeline incl. anchor extension (real block identity; extend=false = MUM-cluster blocks with identity 100) unless supplied as QUAST coords (1-based; contigStart > contigEnd = reverse strand). Defaults of quast_libs/qconfig.py: extensive 1000, local 200, scaffold gap 10000, min alignment 65, min identity 95, circular reference, ambiguity usage one, ambiguity score 0.99.")]
     public static SourceGa.ReferenceMisassemblyReport EvaluateAssemblyReference(
         [Description("Reference sequences.")] IReadOnlyList<NamedSequence> reference,
         [Description("Assembly contigs/scaffolds.")] IReadOnlyList<NamedSequence> assembly,
-        [Description("Optional alignments {reference, contig, referenceStart, referenceEnd, contigStart, contigEnd, identity}; omitted = nucmer-model blocks.")] IReadOnlyList<SourceGa.ReferenceAlignment>? alignments = null,
+        [Description("Optional alignments {reference, contig, referenceStart, referenceEnd, contigStart, contigEnd, identity}; omitted = nucmer alignments (extend).")] IReadOnlyList<SourceGa.ReferenceAlignment>? alignments = null,
         [Description("QUAST --extensive-mis-size (default 1000).")] int extensiveMisassemblySize = 1000,
         [Description("QUAST --local-mis-size (default 200).")] int localMisassemblySize = 200,
         [Description("QUAST --scaffold-gap-max-size (default 10000).")] int scaffoldGapMaxSize = 10000,
@@ -749,7 +749,7 @@ public class ChromosomeTools
         [Description("QUAST --min-identity in percent (default 95).")] double minIdentity = 95.0,
         [Description("Treat references as circular (QUAST prokaryote default true).")] bool circularReference = true,
         [Description("QUAST --strict-NA: local misassemblies also break aligned blocks.")] bool strictNA = false,
-        [Description("Use the full nucmer pipeline with anchor extension for the alignments (real block identity, so minIdentity is effective); default false = MUM-cluster blocks with identity 100. Ignored when alignments are supplied.")] bool extend = false,
+        [Description("Use the full nucmer pipeline with anchor extension for the alignments (real block identity, so minIdentity is effective); default true (QUAST <= 4.x runs nucmer with extension, QUAST >= 5 uses minimap2: both give real identity); false = nucmer --noextend mode, MUM-cluster blocks with identity 100. Ignored when alignments are supplied.")] bool extend = true,
         [Description("QUAST --ambiguity-usage none|one|all (default one): contigs with several equally good alignments/sets are skipped (none), use only the best one/set (one) or all of them with the extra aligned bases counted (all). Above 100 alignments per contig QUAST skips the ambiguity check unless all.")] string ambiguityUsage = "one",
         [Description("QUAST --ambiguity-score in [0, 1] (default 0.99): alignments scoring at least this fraction of the best are equally good.")] double ambiguityScore = 0.99)
     {
@@ -830,13 +830,13 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "find_suspicious_regions", Title = "Assembly — Suspicious regions (sequence-only screen)", ReadOnly = true)]
-    [Description("Sequence-only screen (not a misassembly caller): regions with N-rich windows, windows whose GC deviates from the pooled assembly GC, or SDUST low-complexity intervals (Morgulis 2006). Reports the measured value of each criterion, no composite score.")]
+    [Description("Sequence-only screen (not a misassembly caller): regions with N-rich windows, windows whose GC deviates from the pooled assembly GC, or SDUST low-complexity intervals (Morgulis 2006). Reports the measured value of each criterion, no composite score. No published value defines \"suspicious\" GC or N content, so gcDeviation / maxNFraction / windowSize are caller parameters with unsourced convenience defaults; only the DUST level 2.0 (dustmasker -level 20) is sourced.")]
     public static SuspiciousRegionsResult FindSuspiciousRegions(
         [Description("Sequences (id, sequence).")] IReadOnlyList<NamedSequence> sequences,
-        [Description("Allowed |window GC - pooled GC| as a fraction (default 0.15).")] double gcDeviation = 0.15,
+        [Description("Allowed |window GC - pooled GC| as a fraction (default 0.15: an unsourced convenience default, not a published rule — set it for your data).")] double gcDeviation = 0.15,
         [Description("DUST score threshold (default 2.0 = dustmasker level 20).")] double dustThreshold = 2.0,
-        [Description("Maximum N fraction per window (default 0.1).")] double maxNFraction = 0.1,
-        [Description("GC/N window size (default 500).")] int windowSize = 500,
+        [Description("Maximum N fraction per window (default 0.1: an unsourced convenience default, not a published rule).")] double maxNFraction = 0.1,
+        [Description("GC/N window size (default 500: an unsourced convenience default).")] int windowSize = 500,
         [Description("Step between window starts (default windowSize/2).")] int? stepSize = null)
     {
         if (sequences is null)

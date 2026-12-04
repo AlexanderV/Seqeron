@@ -368,21 +368,14 @@ public static partial class GenomeAssemblyAnalyzer
             Array.Fill(result, double.NaN);
             return result;
         }
-        double lb = Math.Log(bias), l1p = Math.Log(1 + bias);
-        var lgX1 = new double[x.Length];
-        for (int i = 0; i < x.Length; i++) lgX1[i] = StatisticsHelper.LogGamma(x[i] + 1);
+        double prob = 1 / (1 + bias); // dnbinom(x, size, prob): R's nlsLM model uses size = kc·j/bias, prob = 1/(1 + bias)
         for (int j = 1; j <= alphas.Length; j++)
         {
             double size = kc * j / bias;
-            double lgSize = StatisticsHelper.LogGamma(size);
-            double c = -lgSize - size * l1p;
             double a = alphas[j - 1];
             if (a == 0) continue;
             for (int i = 0; i < x.Length; i++)
-            {
-                double logPmf = StatisticsHelper.LogGamma(x[i] + size) - lgX1[i] + c + x[i] * (lb - l1p);
-                result[i] += a * Math.Exp(logPmf);
-            }
+                result[i] += a * Math.Exp(StatisticsHelper.NegativeBinomialLogPmf(x[i], size, prob));
         }
         for (int i = 0; i < x.Length; i++)
             result[i] *= x[i] * length;

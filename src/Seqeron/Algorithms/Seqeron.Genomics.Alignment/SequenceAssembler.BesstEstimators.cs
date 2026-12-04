@@ -49,7 +49,7 @@ public static partial class SequenceAssembler
         {
             double a = alpha + beta * mu, b = beta;
             double z0 = (lo - mu) / s, z1 = (hi - mu) / s;
-            double p0 = Math.Exp(-0.5 * z0 * z0) / Math.Sqrt(2 * Math.PI), p1 = Math.Exp(-0.5 * z1 * z1) / Math.Sqrt(2 * Math.PI);
+            double p0 = StatisticsHelper.NormalPDF(z0, 0, 1), p1 = StatisticsHelper.NormalPDF(z1, 0, 1);
             double dPhi = StatisticsHelper.NormalCDFAccurate(z1) - StatisticsHelper.NormalCDFAccurate(z0);
             double u0 = dPhi;                                         // ∫ N
             double u1 = s * (p0 - p1);                                // ∫ u N

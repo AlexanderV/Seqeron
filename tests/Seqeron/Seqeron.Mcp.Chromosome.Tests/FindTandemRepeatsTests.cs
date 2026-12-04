@@ -65,6 +65,19 @@ public class FindTandemRepeatsTests
     }
 
     [Test]
+    public void FindTandemRepeats_Defaults_AreTrfs_Period1To500_NoCopyFilter()
+    {
+        // A20-6: defaults delegate to the library's TRF defaults (minUnitLength 1, maxUnitLength 500, minCopies 0).
+        var seqs = new List<NamedSequence> { new("s", "GATTACAGATTACA" + Rep("ACGTTGA", 14) + "TTGCAGGCATC" + Rep("A", 40) + "GCTAGCTTGACCAGTTGCA") };
+        var expected = Seqeron.Genomics.Chromosome.GenomeAssemblyAnalyzer.FindTandemRepeats(
+            seqs.Select(x => (x.Id, x.Sequence)), 1, 500, 0)
+            .Select(r => (r.SequenceId, r.Start, r.End, r.Unit, r.Copies)).ToList();
+        var got = ChromosomeTools.FindTandemRepeats(seqs).Items.Select(r => (r.SequenceId, r.Start, r.End, r.Unit, r.Copies)).ToList();
+        Assert.That(expected.Any(r => r.Unit.Length == 1), Is.True);
+        Assert.That(got, Is.EqualTo(expected));
+    }
+
+    [Test]
     public void FindTandemRepeats_TrfParameters_AreForwarded()
     {
         var seqs = new List<NamedSequence> { new("s", "GATTACAGGT" + string.Concat(Enumerable.Repeat("ACGTTGCAAT", 3)) + "ACG" + string.Concat(Enumerable.Repeat("ACGTTGCAAT", 4)) + "TTGAC") };

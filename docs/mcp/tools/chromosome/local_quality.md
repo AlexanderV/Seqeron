@@ -22,7 +22,7 @@ window start and `windowSize` the actual (possibly truncated) length.
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.cs#L2999](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L2999)
+- Source: [GenomeAssemblyAnalyzer.cs#L3009](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3009)
 
 ## Input Schema
 
@@ -53,5 +53,5 @@ gcContent: 1.0, nCount: 0 }`.
 
 ## References
 
-- [GenomeAssemblyAnalyzer.CalculateLocalQuality](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L2999)
+- [GenomeAssemblyAnalyzer.CalculateLocalQuality](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3009)
 - [find_suspicious_regions](find_suspicious_regions.md)

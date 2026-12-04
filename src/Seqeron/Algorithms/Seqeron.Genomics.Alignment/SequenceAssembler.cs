@@ -2136,7 +2136,7 @@ public static partial class SequenceAssembler
         double cMin = Math.Min(c1, c2), cMax = Math.Max(c1, c2);
         double a = 2.0 * r - 1, b = cMin + r, c = cMax + r, e = cMin + cMax + 1;
         double Cdf(double x) => StatisticsHelper.NormalCDFAccurate((x - mu) / sigma);
-        double Pdf(double x) => Math.Exp(-0.5 * ((x - mu) / sigma) * ((x - mu) / sigma)) / (sigma * Math.Sqrt(2 * Math.PI));
+        double Pdf(double x) => StatisticsHelper.NormalPDF(x, mu, sigma);
         // ∫_x0^x1 (x − k) N(x; μ, σ) dx
         double Moment(double x0, double x1, double k) => (mu - k) * (Cdf(x1) - Cdf(x0)) + sigma * sigma * (Pdf(x0) - Pdf(x1));
 

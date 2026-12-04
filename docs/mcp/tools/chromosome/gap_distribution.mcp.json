@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.AnalyzeGapDistribution",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L776",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L779",
   "description": "Summarize a list of gaps: count, mean, sample median (mean of the two central values for an even count), max length, and counts by AGP component type (N/U).",
   "inputSchema": {
     "type": "object",

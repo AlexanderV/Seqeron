@@ -621,8 +621,8 @@ public static partial class GenomeAssemblyAnalyzer
                         c2 = SwAligner.StopChar;
                         nonAlphas++;
                     }
-                    c1 = SwAligner.ToUpper(c1);
-                    c2 = SwAligner.ToUpper(c2);
+                    c1 = SequenceCase.ToUpperAscii(c1);
+                    c2 = SequenceCase.ToUpperAscii(c2);
                     if (1 > SwAligner.MatchScore(c1, c2))
                         simErrors++;
                     if (c1 != c2)
@@ -706,7 +706,6 @@ public static partial class GenomeAssemblyAnalyzer
         }
 
         public static bool IsAlpha(char c) => (c | 0x20) is >= 'a' and <= 'z';
-        public static char ToUpper(char c) => c is >= 'a' and <= 'z' ? (char)(c - 32) : c;
 
         /// <summary>sw_alignscore.hh NUCLEOTIDE matrix: +3 on the A/C/G/T diagonal, −7 elsewhere.</summary>
         public static int MatchScore(char upperA, char upperB)
@@ -747,7 +746,7 @@ public static partial class GenomeAssemblyAnalyzer
                 ac = StopChar;
             if (!IsAlpha(bc))
                 bc = StopChar;
-            return MatchScore(ToUpper(ac), ToUpper(bc));
+            return MatchScore(SequenceCase.ToUpperAscii(ac), SequenceCase.ToUpperAscii(bc));
         }
 
         /// <summary>alignSearch (delta == null, search bit set) / alignTarget (delta given, forward align).</summary>

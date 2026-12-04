@@ -198,3 +198,7 @@ Tests (`Unit/Chromosome/GenomeAssemblyAnalyzer_Minpack_Tests`): `MinpackLeastSqu
 fuzz (`Fuzzing/AssemblyMinpackFuzzTests`): `MinpackLeastSquares_RandomExponentialProblems_AreDeterministicBoundedAndDescend`;
 MCP (`Seqeron.Mcp.Chromosome.Tests/GenomeScopeToolsTests`, +1): `FitGenomeScopeModel_MinpackOptimizer_MatchesNlsLmTranscription`.
 Existing GenomeScope tests are unchanged.
+
+## R3-WP1 addendum (2026-12-04): shared `StatisticsHelper.NegativeBinomialLogPmf` / `NormalPDF` (A20-18, F360/F361)
+
+The GenomeScope negative-binomial pmf (size = kcov*j/bias, prob = 1/(1+bias)) now calls `StatisticsHelper.NegativeBinomialLogPmf(k, size, prob)`; the GapEst truncation pdf and the BESST standard-normal pdf (SequenceAssembler) call `StatisticsHelper.NormalPDF`. `AnchorExtension.cs` uses `SequenceCase.ToUpperAscii` (A20-17). New tests (`Unit/Core/StatisticsHelper_NormalNegBin_Tests`): `NormalPDF_MatchesScipyNormPdf` (25 scipy values, 1e-12 relative), `NormalPDF_InvalidSd_IsNaN`, `NegativeBinomialLogPmf_MatchesScipyNbinomLogpmf` (25 scipy values, 1e-12), `NegativeBinomialLogPmf_EdgeCases_MatchScipy`, `NegativeBinomialLogPmf_SumsToOne`. All oracle-locked GenomeScope / Minpack / topology / BESST / GapEst tests pass unchanged.

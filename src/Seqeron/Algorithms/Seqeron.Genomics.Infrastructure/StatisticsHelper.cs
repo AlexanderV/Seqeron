@@ -109,6 +109,34 @@ namespace Seqeron.Genomics.Infrastructure
         }
 
         /// <summary>
+        /// Normal density N(x; mean, sd) = exp(−((x − mean)/sd)²/2) / (sd·√(2π)) (R <c>dnorm(x, mean, sd)</c>,
+        /// <c>scipy.stats.norm.pdf(x, mean, sd)</c>). NaN for sd ≤ 0 or a NaN argument.
+        /// </summary>
+        public static double NormalPDF(double x, double mean, double sd)
+        {
+            if (!(sd > 0)) return double.NaN;
+            double z = (x - mean) / sd;
+            return Math.Exp(-0.5 * z * z) / (sd * Math.Sqrt(2 * Math.PI));
+        }
+
+        /// <summary>
+        /// ln P(X = k), X ~ NegativeBinomial(size, prob) (number of failures before <paramref name="size"/> successes with
+        /// success probability <paramref name="prob"/>; R <c>dnbinom(k, size, prob, log = TRUE)</c>,
+        /// <c>scipy.stats.nbinom.logpmf(k, size, prob)</c>): lnΓ(k + size) − lnΓ(k + 1) − lnΓ(size) + size·ln p + k·ln(1 − p).
+        /// −∞ for k &lt; 0 or non-integer k; NaN for size ≤ 0 or prob ∉ (0, 1]; prob = 1 puts all mass at k = 0.
+        /// Built on <see cref="LogGamma"/> (about 1e-12 agreement with scipy). GenomeScope parameterisation:
+        /// size = kcov·j/bias, prob = 1/(1 + bias).
+        /// </summary>
+        public static double NegativeBinomialLogPmf(double k, double size, double prob)
+        {
+            if (double.IsNaN(k) || double.IsNaN(size) || double.IsNaN(prob)) return double.NaN;
+            if (!(size > 0) || !(prob > 0) || prob > 1) return double.NaN;
+            if (k < 0 || k != Math.Floor(k)) return double.NegativeInfinity;
+            if (prob == 1) return k == 0 ? 0.0 : double.NegativeInfinity;
+            return LogGamma(k + size) - LogGamma(k + 1) - LogGamma(size) + size * Math.Log(prob) + k * Log1P(-prob);
+        }
+
+        /// <summary>
         /// Regularised lower incomplete gamma P(a, x) = γ(a, x)/Γ(a), a &gt; 0 (R <c>pgamma(x, a)</c>,
         /// <c>scipy.special.gammainc</c>): power series for x &lt; a + 1, modified-Lentz continued fraction for Q otherwise
         /// (Numerical Recipes <c>gser</c>/<c>gcf</c>, tolerance 1e-16). Returns 0 for x ≤ 0.

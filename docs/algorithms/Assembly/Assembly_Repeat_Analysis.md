@@ -48,9 +48,9 @@ Annotations are walked per sequence in `_sortByNameBeginEndrevSWrev` order (star
 
 | Method | Key parameters (defaults) | Result |
 |--------|---------------------------|--------|
-| `FindRepetitiveRegions(seqs, kmerSize 15, minCopies 3, windowSize 100, bothStrands true, extendCopies null, options null)` | `kmerSize ≥ 1` (ignored with `Pattern`), `minCopies ≥ 1`, `windowSize ≥ unit span`, `1 ≤ extendCopies ≤ minCopies` | `(SequenceId, Start, End, Copies)` |
+| `FindRepetitiveRegions(seqs, kmerSize 15, minCopies 3, windowSize null (= unit span + 4), bothStrands true, extendCopies null, options null)` | `kmerSize ≥ 1` (ignored with `Pattern`), `minCopies ≥ 1`, `windowSize ≥ unit span`, `1 ≤ extendCopies ≤ minCopies` | `(SequenceId, Start, End, Copies)` |
 | `ComputeWindowMaskerThresholds(seqs or histogram, percentiles…)` | percentiles in (0,100], ordered low ≤ extend ≤ threshold ≤ high | `WindowMaskerThresholds(TLow, TExtend, TThreshold, THigh)` |
-| `FindTandemRepeats(seqs, minUnitLength 2, maxUnitLength 50, minCopies 3, minScore 50, trfParameters null)` | period 1..2000, copies ≥ 0, score ≥ 1 | `(SequenceId, Start, End, Unit, Copies, Purity)` |
+| `FindTandemRepeats(seqs, minUnitLength 1, maxUnitLength 500, minCopies 0, minScore 50, trfParameters null)` | period 1..2000, copies ≥ 0, score ≥ 1 | `(SequenceId, Start, End, Unit, Copies, Purity)` |
 | `CalculateRepeatContent(repeats, genomeLength, groupUncertainClasses false)` | `Start ≥ 0`, `End ≥ Start`, `genomeLength ≥ 0` | `(TotalRepeatLength, RepeatPercentage, RepeatClassLengths)`; empty list or length 0 → zeros |
 
 `RepeatAnnotation(SequenceId, Start, End, RepeatClass, RepeatFamily, DivergencePercent, Strand)` carries no score.
@@ -66,10 +66,11 @@ Annotations are walked per sequence in `_sortByNameBeginEndrevSWrev` order (star
 **Declared deviations.**
 1. The genome-wide counts are those of the input itself; WindowMasker builds them in a separate `-mk_counts` run, normally on a whole genome. Defaults T_threshold 3 / T_extend = T_threshold are counts, not percentiles (percentiles are opt-in).
 2. Discontiguous units have no toolkit count generator (`win_mask_config.cpp` fixes `discontig = false`); the counting rule for pattern units (strand-pooled window counts, one distribution entry per observed unit) is Seqeron's extension. With the merge pass and `MergeUnitStep` > 1 the toolkit's `CSeqMaskerWindowPatternAmbig` never terminates; that case throws `InvalidOperationException`.
-3. `minCopies` in `FindTandemRepeats` is an extra library filter (default 3; TRF reports copy numbers down to about 1.9). `maxUnitLength` defaults to 50 (TRF 500).
+3. `FindTandemRepeats` defaults are TRF's (A20-6): TRF 4.10 has no built-in parameter defaults (`trf.c` usage text lines 36–45, MaxPeriod 1..2000 checked at lines 254–257); the README (line 213) recommends `2 7 7 80 10 50 500`, so periods 1..500, Minscore 50, and no copy-number filter (TRF reports copy numbers down to about 1.9). `minCopies` is an opt-in library filter (default 0).
+4. `windowSize` defaults to the WindowMasker rule (A20-7): `seq_masker.cpp:119` `if( window_size == 0 ) window_size = ustat->UnitSize() + 4;` (19 for k = 15; pattern span + 4 with a discontiguous pattern). `minCopies` 3 is a count-mode convenience (WindowMasker takes its thresholds from the counts file / percentiles).
 4. `RepeatAnnotation` has no score, so exact (start, end) ties keep input order (RepeatMasker: higher score first).
 
-**Verification.** WindowMasker first pass: 3000/3000 random cases identical to a literal Python port; percentile thresholds + clamps 15000/15000; merge pass 1800/1800; discontiguous units 5200/5200. TRF alignment score: the independent wraparound DP equals the best repeat score in 346/348 random arrays (the two others have consensus > 20 where TRF's narrow-band DP differs); non-default parameter sets 237/237. Repeat content: 9000/9000 random annotation sets equal the `ProcessRepeats` transcription. **No compiled TRF or WindowMasker binary was run** (the environment refused to build the cloned sources); a hand-off package is in `docs/Validation/review-2026-09/R1-WP13-binaries-handoff.md`, so parity rests on the ports and independent oracles.
+**Verification.** WindowMasker first pass: 3000/3000 random cases identical to a literal Python port; percentile thresholds + clamps 15000/15000; merge pass 1800/1800; discontiguous units 5200/5200. TRF alignment score: the independent wraparound DP equals the best repeat score in 346/348 random arrays (the two others have consensus > 20 where TRF's narrow-band DP differs); non-default parameter sets 237/237. Repeat content: 9000/9000 random annotation sets equal the `ProcessRepeats` transcription. **No compiled TRF or WindowMasker binary was run** (the environment refused to build the cloned sources); a hand-off package is in `docs/Validation/review-2026-09/R1-WP13-binaries-handoff.md` (superseded by `docs/Validation/review-2026-09/B10-binaries-handoff.md`, one container for all binaries), so parity rests on the ports and independent oracles.
 
 ## 6. Edge Cases and Limitations
 
@@ -88,7 +89,7 @@ Annotations are walked per sequence in `_sortByNameBeginEndrevSWrev` order (star
 ## 7. Examples and Related Material
 
 ```csharp
-var regions = GenomeAssemblyAnalyzer.FindRepetitiveRegions(seqs, kmerSize: 15, minCopies: 3, windowSize: 100,
+var regions = GenomeAssemblyAnalyzer.FindRepetitiveRegions(seqs, kmerSize: 15, minCopies: 3,
     options: GenomeAssemblyAnalyzer.WindowMaskerOptions.NcbiDefaults);
 var tandem = GenomeAssemblyAnalyzer.FindTandemRepeats(seqs, minCopies: 0);   // TRF's own output
 var (total, pct, byClass) = GenomeAssemblyAnalyzer.CalculateRepeatContent(annotations, genomeLength);

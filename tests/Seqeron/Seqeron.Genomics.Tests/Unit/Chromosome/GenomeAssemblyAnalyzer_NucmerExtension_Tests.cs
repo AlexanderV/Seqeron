@@ -282,7 +282,7 @@ public class GenomeAssemblyAnalyzer_NucmerExtension_Tests
     // ---------------------------------------------------------------------------------- QUAST wiring
 
     [Test]
-    public void FindReferenceAlignments_Extend_CarriesRealIdentity_DefaultKeeps100()
+    public void FindReferenceAlignments_DefaultExtendsWithRealIdentity_NoExtendKeeps100()
     {
         string r = Random(new Random(9), 1500);
         var chars = r.ToCharArray();
@@ -290,9 +290,12 @@ public class GenomeAssemblyAnalyzer_NucmerExtension_Tests
             chars[i] = chars[i] == 'A' ? 'C' : 'A'; // 5 % substitutions: short anchors, real identity < 100
         string q = new(chars);
 
-        var plain = FindReferenceAlignments(new[] { ("r", r) }, new[] { ("q", q) }, 30, 12);
+        var plain = FindReferenceAlignments(new[] { ("r", r) }, new[] { ("q", q) }, 30, 12, extend: false);
         var extended = FindReferenceAlignments(new[] { ("r", r) }, new[] { ("q", q) }, 30, 12, extend: true);
+        var byDefault = FindReferenceAlignments(new[] { ("r", r) }, new[] { ("q", q) }, 30, 12);
         Assert.That(plain.All(a => a.Identity == 100.0));
+        // A20-4: the default is QUAST's (nucmer WITH extension) = the explicit extend:true result.
+        Assert.That(byDefault, Is.EqualTo(extended));
         Assert.That(extended, Is.Not.Empty);
         Assert.That(extended.All(a => a.Identity < 100.0 && a.Identity > 90.0), string.Join(";", extended.Select(a => a.Identity)));
     }
@@ -313,8 +316,12 @@ public class GenomeAssemblyAnalyzer_NucmerExtension_Tests
         var lenient = AnalyzeAssemblyAgainstReference(refs, asm, new QuastOptions { MinIdentity = 80 }, extend: true);
         Assert.That(strict.GenomeFraction, Is.LessThan(lenient.GenomeFraction));
         Assert.That(lenient.GenomeFraction, Is.GreaterThan(50));
-        // default (no extension) is unchanged: blocks carry identity 100 and pass any MinIdentity
+        // A20-4: the default is QUAST's nucmer-with-extension, so --min-identity 95 is effective by default ...
         var def = AnalyzeAssemblyAgainstReference(refs, asm, new QuastOptions { MinIdentity = 95 });
-        Assert.That(def.GenomeFraction, Is.GreaterThanOrEqualTo(0));
+        Assert.That(def.GenomeFraction, Is.EqualTo(strict.GenomeFraction));
+        Assert.That(def.AlignedBlockLengths, Is.EqualTo(strict.AlignedBlockLengths));
+        // ... while the explicit no-extension mode keeps identity-100 blocks that pass any MinIdentity.
+        var noExt = AnalyzeAssemblyAgainstReference(refs, asm, new QuastOptions { MinIdentity = 95 }, extend: false);
+        Assert.That(noExt.GenomeFraction, Is.GreaterThan(strict.GenomeFraction));
     }
 }

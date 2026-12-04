@@ -167,7 +167,20 @@ public class GenomeAssemblyAnalyzer_QualityScreen_Tests
 
     #endregion
 
-    #region FindSuspiciousRegions
+    #region FindSuspiciousRegions (caller-parameter tests)
+
+    // A20-20: no published value defines "suspicious" for GC or N content (QUAST, Merqury, NCBI FCS-GX and the GC-skew
+    // literature give none), so 0.15 / 0.1 / 500 are CALLER parameters (the oracle corpora below were generated with
+    // exactly these explicit values) and the library defaults are unsourced convenience defaults, not a published rule.
+    // Only the DUST level (2.0 = dustmasker -level 20) is a sourced value. This helper makes every call explicit.
+    private const double CallerGcDeviation = 0.15, CallerDustThreshold = 2.0, CallerMaxNFraction = 0.1;
+    private const int CallerWindowSize = 500;
+
+    private static IEnumerable<SuspiciousRegion> Screen(
+        IEnumerable<(string Id, string Sequence)> sequences,
+        double gcDeviation = CallerGcDeviation, double dustThreshold = CallerDustThreshold,
+        double maxNFraction = CallerMaxNFraction, int windowSize = CallerWindowSize, int? stepSize = null)
+        => FindSuspiciousRegions(sequences, gcDeviation, dustThreshold, maxNFraction, windowSize, stepSize);
 
     private static readonly (string Id, int Start, int End, string Reason, double Gc, double N, double Dust)[] PolyAInRandom =
     {
@@ -195,12 +208,12 @@ public class GenomeAssemblyAnalyzer_QualityScreen_Tests
 
     [Test]
     public void FindSuspiciousRegions_PolyAInRandom_MatchesOracle()
-        => AssertRegions(FindSuspiciousRegions(new[] { ("s", Rand(1, 2000) + new string('A', 2000) + Rand(2, 2000)) }), PolyAInRandom);
+        => AssertRegions(Screen(new[] { ("s", Rand(1, 2000) + new string('A', 2000) + Rand(2, 2000)) }), PolyAInRandom);
 
     [Test]
     public void FindSuspiciousRegions_SmallPolyA_MatchesOracle()
         => AssertRegions(
-            FindSuspiciousRegions(new[] { ("s", Rand(15, 3000) + new string('A', 300) + Rand(16, 3000)) }),
+            Screen(new[] { ("s", Rand(15, 3000) + new string('A', 300) + Rand(16, 3000)) }),
             new[]
             {
                 ("s", 1711, 1717, "Low complexity", 0.0, 0.0, 2.5),
@@ -212,7 +225,7 @@ public class GenomeAssemblyAnalyzer_QualityScreen_Tests
     [Test]
     public void FindSuspiciousRegions_GcIsland_MatchesOracle()
         => AssertRegions(
-            FindSuspiciousRegions(new[] { ("s", Rand(3, 3000, 0.4) + Rand(4, 1000, 0.95) + Rand(5, 3000, 0.4)) }),
+            Screen(new[] { ("s", Rand(3, 3000, 0.4) + Rand(4, 1000, 0.95) + Rand(5, 3000, 0.4)) }),
             new[]
             {
                 ("s", 2473, 2479, "Low complexity", 0.0, 0.0, 2.5),
@@ -223,13 +236,13 @@ public class GenomeAssemblyAnalyzer_QualityScreen_Tests
     [Test]
     public void FindSuspiciousRegions_NRun_MatchesOracle()
         => AssertRegions(
-            FindSuspiciousRegions(new[] { ("s", Rand(6, 1500) + new string('N', 400) + Rand(7, 1500)) }),
+            Screen(new[] { ("s", Rand(6, 1500) + new string('N', 400) + Rand(7, 1500)) }),
             new[] { ("s", 1250, 2249, "High N content; Low complexity", 0.0, 0.8, 2.1) });
 
     [Test]
     public void FindSuspiciousRegions_MultipleSequences_PoolsGcAndReportsPerSequence()
         => AssertRegions(
-            FindSuspiciousRegions(new[]
+            Screen(new[]
             {
                 ("a", Rand(8, 1200, 0.45)),
                 ("b", Rand(9, 1100, 0.45) + string.Concat(Enumerable.Repeat("AC", 150)) + Rand(10, 900, 0.45)),
@@ -240,7 +253,7 @@ public class GenomeAssemblyAnalyzer_QualityScreen_Tests
     public void FindSuspiciousRegions_PolyA600_SingleDustIntervalWithExactScore()
     {
         // 598 identical triplets: DUST = c(c−1)/2/(ℓ−1) = 598·597/2/597 = 299 (Morgulis 2006).
-        var r = FindSuspiciousRegions(new[] { ("s", new string('A', 600)) }).Single();
+        var r = Screen(new[] { ("s", new string('A', 600)) }).Single();
         Assert.That((r.Start, r.End, r.Reason), Is.EqualTo((0, 599, "Low complexity")));
         Assert.That(r.MaxDustScore, Is.EqualTo(299.0).Within(Tol));
         Assert.That(r.MaxGcDeviation, Is.EqualTo(0.0));
@@ -253,7 +266,7 @@ public class GenomeAssemblyAnalyzer_QualityScreen_Tests
         // Old code ended a region at the start of the first clean window − 1, i.e. inside the last
         // flagged (overlapping) window. N run [250,349] ⇒ windows 0,250 (and 100.. etc.) flagged → union end.
         string seq = Rand(31, 250) + new string('N', 100) + Rand(32, 650);
-        var regions = FindSuspiciousRegions(new[] { ("s", seq) }, windowSize: 200).ToList();
+        var regions = Screen(new[] { ("s", seq) }, windowSize: 200).ToList();
         var n = regions.Single(r => r.Reason.Contains("High N content"));
         // windows (step 100): [100,299]=0 N… [200,399] 50 N… [300,499] 50 N... ; 100/200=0.5 [250..]:
         Assert.That(n.Start, Is.LessThanOrEqualTo(250));
@@ -265,7 +278,7 @@ public class GenomeAssemblyAnalyzer_QualityScreen_Tests
     public void FindSuspiciousRegions_GcDeviationUsesPooledGcOverAllSequences()
     {
         // 1000 bp at 100 % GC pooled with 3000 bp at 0 % GC ⇒ pooled 0.25; every window deviates ≥ 0.25 > 0.15.
-        var got = FindSuspiciousRegions(new[] { ("gc", new string('G', 500) + new string('C', 500)), ("at", Rand(41, 3000, 0.0)) },
+        var got = Screen(new[] { ("gc", new string('G', 500) + new string('C', 500)), ("at", Rand(41, 3000, 0.0)) },
             dustThreshold: 1e6).ToList();
         Assert.That(got.Select(r => (r.SequenceId, r.Start, r.End)), Is.EqualTo(new[] { ("gc", 0, 999), ("at", 0, 2999) }));
         Assert.That(got.All(r => r.Reason == "GC deviation"), Is.True);
@@ -278,7 +291,7 @@ public class GenomeAssemblyAnalyzer_QualityScreen_Tests
     {
         // An all-N window has no GC (0 by the canonical helper); it must be flagged only for N content.
         string seq = Rand(51, 1000) + new string('N', 600) + Rand(52, 1000);
-        var regions = FindSuspiciousRegions(new[] { ("s", seq) }, dustThreshold: 1e6).ToList();
+        var regions = Screen(new[] { ("s", seq) }, dustThreshold: 1e6).ToList();
         Assert.That(regions.All(r => r.Reason == "High N content"), Is.True);
     }
 
@@ -289,7 +302,7 @@ public class GenomeAssemblyAnalyzer_QualityScreen_Tests
         // the one at 750 [750,1249]→[750,1099] and is skipped, so a GC-extreme 100-bp tail that does not
         // shift the 350-bp-diluted full window is not flagged on its own.
         string seq = Rand(61, 1000, 0.5) + new string('G', 100);
-        var regions = FindSuspiciousRegions(new[] { ("s", seq) }, gcDeviation: 0.2, dustThreshold: 1e6).ToList();
+        var regions = Screen(new[] { ("s", seq) }, gcDeviation: 0.2, dustThreshold: 1e6).ToList();
         Assert.That(regions.All(r => r.End != 1099 || r.Start <= 750), Is.True);
         Assert.That(regions.Where(r => r.Start >= 1000), Is.Empty);
     }
@@ -297,7 +310,7 @@ public class GenomeAssemblyAnalyzer_QualityScreen_Tests
     [Test]
     public void FindSuspiciousRegions_SequenceShorterThanWindow_IsScoredAsOneWindow()
     {
-        var regions = FindSuspiciousRegions(new[] { ("s", new string('N', 50)) }, windowSize: 500, dustThreshold: 1e6).ToList();
+        var regions = Screen(new[] { ("s", new string('N', 50)) }, windowSize: 500, dustThreshold: 1e6).ToList();
         var r = regions.Single();
         Assert.That((r.Start, r.End, r.Reason, r.MaxNFraction), Is.EqualTo((0, 49, "High N content", 1.0)));
     }
@@ -305,9 +318,9 @@ public class GenomeAssemblyAnalyzer_QualityScreen_Tests
     [Test]
     public void FindSuspiciousRegions_NoValidBase_NoGcTest_AndEmptyInputYieldsNothing()
     {
-        Assert.That(FindSuspiciousRegions(new[] { ("s", "") }), Is.Empty);
-        Assert.That(FindSuspiciousRegions(Array.Empty<(string, string)>()), Is.Empty);
-        Assert.That(FindSuspiciousRegions(new[] { ("s", "RYKM") }), Is.Empty);
+        Assert.That(Screen(new[] { ("s", "") }), Is.Empty);
+        Assert.That(Screen(Array.Empty<(string, string)>()), Is.Empty);
+        Assert.That(Screen(new[] { ("s", "RYKM") }), Is.Empty);
     }
 
     [Test]
@@ -316,8 +329,8 @@ public class GenomeAssemblyAnalyzer_QualityScreen_Tests
         // (ACGT)n scores DUST = 1.0: not > 2.0 (dustmasker level 20) but > 0.5.
         string seq = string.Concat(Enumerable.Repeat("ACGTTGCA", 100));
         Assert.That(SequenceComplexity.CalculateDustScore(seq), Is.GreaterThan(0.5));
-        var strict = FindSuspiciousRegions(new[] { ("s", seq) }, dustThreshold: 1000).ToList();
-        var loose = FindSuspiciousRegions(new[] { ("s", seq) }, dustThreshold: 0.5).ToList();
+        var strict = Screen(new[] { ("s", seq) }, dustThreshold: 1000).ToList();
+        var loose = Screen(new[] { ("s", seq) }, dustThreshold: 0.5).ToList();
         Assert.That(strict.Any(r => r.Reason.Contains("Low complexity")), Is.False);
         Assert.That(loose.Any(r => r.Reason.Contains("Low complexity")), Is.True);
     }
@@ -327,7 +340,7 @@ public class GenomeAssemblyAnalyzer_QualityScreen_Tests
     {
         // N-rich AND GC-deviant AND low-complexity windows overlap in one region.
         string seq = Rand(71, 2000, 0.5) + new string('A', 300) + new string('N', 300) + Rand(72, 2000, 0.5);
-        var r = FindSuspiciousRegions(new[] { ("s", seq) }, windowSize: 200).ToList();
+        var r = Screen(new[] { ("s", seq) }, windowSize: 200).ToList();
         Assert.That(r.Any(x => x.Reason == "High N content; GC deviation; Low complexity" || x.Reason == "GC deviation; Low complexity"
             || x.Reason == "High N content; Low complexity"), Is.True);
         Assert.That(r.All(x => !x.Reason.Contains("Low complexity; ")), Is.True, "order is N, GC, Low complexity");
@@ -337,13 +350,13 @@ public class GenomeAssemblyAnalyzer_QualityScreen_Tests
     public void FindSuspiciousRegions_InvalidArguments_Throw()
     {
         var s = new[] { ("s", "ACGT") };
-        Assert.Throws<ArgumentNullException>(() => FindSuspiciousRegions(null!));
-        Assert.Throws<ArgumentOutOfRangeException>(() => FindSuspiciousRegions(s, gcDeviation: -0.1));
-        Assert.Throws<ArgumentOutOfRangeException>(() => FindSuspiciousRegions(s, gcDeviation: double.NaN));
-        Assert.Throws<ArgumentOutOfRangeException>(() => FindSuspiciousRegions(s, dustThreshold: -1));
-        Assert.Throws<ArgumentOutOfRangeException>(() => FindSuspiciousRegions(s, maxNFraction: 1.5));
-        Assert.Throws<ArgumentOutOfRangeException>(() => FindSuspiciousRegions(s, windowSize: 0));
-        Assert.Throws<ArgumentException>(() => FindSuspiciousRegions(new[] { ("s", (string)null!) }));
+        Assert.Throws<ArgumentNullException>(() => Screen(null!));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Screen(s, gcDeviation: -0.1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Screen(s, gcDeviation: double.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Screen(s, dustThreshold: -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Screen(s, maxNFraction: 1.5));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Screen(s, windowSize: 0));
+        Assert.Throws<ArgumentException>(() => Screen(new[] { ("s", (string)null!) }));
     }
 
     #endregion

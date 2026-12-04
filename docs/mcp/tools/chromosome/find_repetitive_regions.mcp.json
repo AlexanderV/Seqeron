@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.FindRepetitiveRegions",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1532",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1538",
   "description": "Identify repetitive regions with the NCBI WindowMasker k-mer-count model (window score = mean unit count over pooled, both-strand counts; non-ACGT windows skipped); optional percentile-derived thresholds, T_low/T_high unit-score cut-offs and the CSeqMasker merge pass.",
   "inputSchema": {
     "type": "object",
@@ -13,7 +13,7 @@
       "sequences": { "type": "array", "items": { "type": "object", "properties": { "id": { "type": "string" }, "sequence": { "type": "string" } }, "required": ["id", "sequence"] } },
       "kmerSize": { "type": "integer", "default": 15, "exclusiveMinimum": 0 },
       "minCopies": { "type": "integer", "default": 3, "exclusiveMinimum": 0 },
-      "windowSize": { "type": "integer", "default": 100, "exclusiveMinimum": 0, "description": "Window length in bases; must be >= kmerSize." },
+      "windowSize": { "type": "integer", "exclusiveMinimum": 0, "description": "Window length in bases; must be >= the unit span. Default (omitted) = unit span + 4 (NCBI seq_masker.cpp:119 window_size = UnitSize() + 4)." },
       "bothStrands": { "type": "boolean", "default": true },
       "extendCopies": { "type": "integer", "minimum": 1, "description": "T_extend, at most minCopies; default = minCopies." },
       "thresholdPercentile": { "type": "number", "exclusiveMinimum": 0, "maximum": 100, "description": "T_threshold as a percentile of the pooled unit-count distribution (WindowMasker -t_thres_pct, default 99.5); replaces minCopies." },

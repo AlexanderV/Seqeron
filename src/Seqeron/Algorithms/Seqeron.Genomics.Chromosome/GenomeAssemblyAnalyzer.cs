@@ -619,6 +619,9 @@ public static partial class GenomeAssemblyAnalyzer
     /// </summary>
     public const int DefaultScaffoldGapMinLength = 10;
 
+    /// <summary>WindowMaster default window = unit size + this (<c>seq_masker.cpp:119</c>: <c>UnitSize() + 4</c>).</summary>
+    public const int WindowMaskerDefaultWindowExtra = 4;
+
     /// <summary>
     /// True for a gap symbol: <c>N</c>/<c>n</c> and, when <paramref name="nonAcgtAsGap"/>, every other
     /// symbol that is not A/C/G/T (either case). QUAST <c>qutils.correct_seq</c> upper-cases the sequence,
@@ -1477,7 +1480,7 @@ public static partial class GenomeAssemblyAnalyzer
     /// WindowMasker) a unit and its reverse complement share one count: count(u) = F(u) + F(rc(u)), which is
     /// WindowMasker's canonical counting (a self-complementary unit counts its forward occurrences twice, as
     /// <c>win_mask_gen_counts.cpp</c> increments both <c>unit</c> and <c>runit</c> when they are equal).</para>
-    /// <para><b>Scoring.</b> A window of <paramref name="windowSize"/> bases (step 1; only all-ACGT windows) has
+    /// <para><b>Scoring.</b> A window of <paramref name="windowSize"/> bases (default unit span + 4) (step 1; only all-ACGT windows) has
     /// W − k + 1 units; its score is the integer mean of their unit scores (<c>CSeqMaskerScoreMean</c>: <c>sum / num</c>).
     /// A unit's score is its count; with <paramref name="options"/> T_low / T_high given it is the count-database
     /// score of <c>CSeqMaskerIstatAscii::at</c>: count 0 or &lt; T_low → use_min_count ((T_low+1)/2), count &gt; T_high →
@@ -1518,7 +1521,10 @@ public static partial class GenomeAssemblyAnalyzer
     /// <param name="kmerSize">Unit size k (≥ 1; default 15); ignored with <see cref="WindowMaskerOptions.Pattern"/>.</param>
     /// <param name="minCopies">T_threshold: window score that triggers masking (≥ 1; default 3). Ignored when
     /// <see cref="WindowMaskerOptions.ThresholdPercentile"/> is given.</param>
-    /// <param name="windowSize">Window length in bases (≥ k; default 100).</param>
+    /// <param name="windowSize">Window length in bases (≥ the unit span); <c>null</c> (default) = unit span + 4, the
+    /// WindowMasker default: <c>CSeqMasker</c> constructor, <c>seq_masker.cpp:119</c>
+    /// <c>if( window_size == 0 ) window_size = ustat-&gt;UnitSize() + 4;</c> (k + 4 = 19 for the default k = 15; the pattern
+    /// span + 4 for a discontiguous unit).</param>
     /// <param name="bothStrands">Count units on both strands (WindowMasker default).</param>
     /// <param name="extendCopies">T_extend (1..T_threshold); null = T_threshold. Ignored when
     /// <see cref="WindowMaskerOptions.ExtendPercentile"/> is given.</param>
@@ -1533,7 +1539,7 @@ public static partial class GenomeAssemblyAnalyzer
         IEnumerable<(string Id, string Sequence)> sequences,
         int kmerSize = 15,
         int minCopies = 3,
-        int windowSize = 100,
+        int? windowSize = null,
         bool bothStrands = true,
         int? extendCopies = null,
         WindowMaskerOptions? options = null)
@@ -1544,7 +1550,8 @@ public static partial class GenomeAssemblyAnalyzer
             ArgumentOutOfRangeException.ThrowIfLessThan(kmerSize, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(minCopies, 1);
         int span = shape?.Span ?? kmerSize;
-        ArgumentOutOfRangeException.ThrowIfLessThan(windowSize, span);
+        int window = windowSize ?? span + WindowMaskerDefaultWindowExtra;
+        ArgumentOutOfRangeException.ThrowIfLessThan(window, span);
         int textend = extendCopies ?? minCopies;
         ArgumentOutOfRangeException.ThrowIfLessThan(textend, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(textend, minCopies);
@@ -1559,7 +1566,7 @@ public static partial class GenomeAssemblyAnalyzer
             scoring = scoring with { Merge = options, AmbiguousUnitScore = scoring.Score(model.MinCount()) };
         }
 
-        return FindRepetitiveRegionsCore(seqs, windowSize, model, scoring);
+        return FindRepetitiveRegionsCore(seqs, window, model, scoring);
     }
 
     /// <summary>
@@ -2332,10 +2339,13 @@ public static partial class GenomeAssemblyAnalyzer
     /// <see cref="TandemRepeatsFinderParameters.MinScore"/> replace <paramref name="maxUnitLength"/> and
     /// <paramref name="minScore"/> — and it is validated as TRF does (Match, Mismatch, Delta ≥ 1; PM 80 or 75;
     /// PI 1..100; Minscore ≥ 1; MaxPeriod 1..2000). Without it TRF's recommended set is used with this method's
-    /// <c>maxUnitLength</c> (default 50, narrower than TRF's 500) and <c>minScore</c>.</para>
-    /// <para><b>minCopies is a Seqeron filter</b>, not a TRF parameter: TRF itself reports any alignment that scores
-    /// ≥ Minscore (copy numbers down to about 1.9). The default 3 drops shorter arrays; <c>minCopies</c> 0 (or 1,
-    /// which no TRF repeat falls below) applies no extra filter and returns TRF's own output.</para>
+    /// <c>maxUnitLength</c> (default 500 = the MaxPeriod of the recommended <c>2 7 7 80 10 50 500</c>) and <c>minScore</c>.</para>
+    /// <para><b>Defaults are TRF's.</b> TRF 4.10 has no built-in defaults for its positional parameters
+    /// (<c>trf.c</c> usage text and argument parsing, lines 36–45 / 254–257: MaxPeriod must be 1..2000); the README
+    /// (line 213) recommends <c>trf yoursequence.txt 2 7 7 80 10 50 500</c>, and TRF finds periods from 1.
+    /// Hence <c>minUnitLength</c> 1, <c>maxUnitLength</c> 500, Minscore 50. <b>minCopies is a Seqeron filter</b>, not a TRF
+    /// parameter: TRF itself reports any alignment that scores ≥ Minscore (copy numbers down to about 1.9), so the default
+    /// 0 (or 1, which no TRF repeat falls below) returns TRF's own output; a larger value (e.g. 3) is an opt-in filter.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="sequences"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A bound is out of range (period 1..2000, copies ≥ 0, score ≥ 1) or
@@ -2343,9 +2353,9 @@ public static partial class GenomeAssemblyAnalyzer
     public static IEnumerable<(string SequenceId, int Start, int End, string Unit, double Copies, double Purity)>
         FindTandemRepeats(
             IEnumerable<(string Id, string Sequence)> sequences,
-            int minUnitLength = 2,
-            int maxUnitLength = 50,
-            int minCopies = 3,
+            int minUnitLength = 1,
+            int maxUnitLength = 500,
+            int minCopies = 0,
             int minScore = RepeatFinder.DefaultApproximateMinScore,
             TandemRepeatsFinderParameters? trfParameters = null)
     {
@@ -3062,7 +3072,8 @@ public static partial class GenomeAssemblyAnalyzer
     /// <summary>
     /// Sequence-only screen for regions of an assembly that look anomalous. It is <b>not</b> a misassembly
     /// caller: QUAST/GAGE misassemblies need an alignment to a reference, and no published threshold defines
-    /// "suspicious" for GC or N content, so the cut-offs are caller-set parameters and no composite score is
+    /// "suspicious" for GC or N content, so the cut-offs are caller-set parameters (0.15 / 0.1 / 500 are unsourced convenience defaults, not a published
+    /// rule; only the DUST level 2.0 = dustmasker <c>-level 20</c> is sourced) and no composite score is
     /// reported — each region carries the measured values of the criteria that fired.
     /// </summary>
     /// <remarks>

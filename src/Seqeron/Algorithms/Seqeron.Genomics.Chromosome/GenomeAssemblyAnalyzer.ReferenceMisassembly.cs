@@ -127,11 +127,13 @@ public static partial class GenomeAssemblyAnalyzer
     /// </summary>
     /// <remarks>
     /// 0-based inclusive blocks become 1-based; a block matching the reverse strand gets
-    /// <c>ContigStart &gt; ContigEnd</c>. MUM-cluster blocks carry no extension and therefore no percent identity;
-    /// they get <paramref name="identity"/> (default 100, i.e. they pass <c>--min-identity</c>).
-    /// With <paramref name="extend"/> = true the full nucmer pipeline is run instead
-    /// (<see cref="NucmerAlign"/>: MUM clusters + anchor extension), and every alignment carries its REAL percent
-    /// identity (<see cref="NucmerAlignment.Identity"/>); <paramref name="identity"/> is then ignored.
+    /// <c>ContigStart &gt; ContigEnd</c>. <b>Default (<paramref name="extend"/> = true): QUAST's alignments carry real identity</b> (QUAST ≤ 4.x runs
+    /// nucmer with extension, QUAST ≥ 5 minimap2; <c>quast_4.6.3 align_contigs.py:75-89</c>), so the full nucmer pipeline is run (<see cref="NucmerAlign"/>: MUM clusters + anchor
+    /// extension) and every alignment carries its REAL percent identity (<see cref="NucmerAlignment.Identity"/>, which
+    /// makes <c>--min-identity 95</c> effective); <paramref name="identity"/> is then ignored. With
+    /// <paramref name="extend"/> = false (explicit <c>nucmer --noextend</c> mode) MUM-cluster blocks carry no extension
+    /// and therefore no percent identity; they get <paramref name="identity"/> (default 100, i.e. they pass
+    /// <c>--min-identity</c>).
     /// <paramref name="nucmer"/> (anchor and extension parameters; <c>MinMatch</c>/<c>MinCluster</c> default to
     /// <paramref name="kmerSize"/>/<paramref name="minBlockSize"/> when it is null) and
     /// <paramref name="deltaFilter"/> (e.g. <c>-q</c>/<c>-1</c> before QUAST) are only used with
@@ -143,7 +145,7 @@ public static partial class GenomeAssemblyAnalyzer
         int minBlockSize = NucmerMinCluster,
         int kmerSize = NucmerMinMatch,
         double identity = 100.0,
-        bool extend = false,
+        bool extend = true,
         NucmerOptions? nucmer = null,
         DeltaFilterOptions? deltaFilter = null)
     {
@@ -180,7 +182,7 @@ public static partial class GenomeAssemblyAnalyzer
         IEnumerable<(string Id, string Sequence)> reference,
         IEnumerable<(string Id, string Sequence)> assembly,
         QuastOptions? options = null,
-        bool extend = false,
+        bool extend = true,
         DeltaFilterOptions? deltaFilter = null)
     {
         ArgumentNullException.ThrowIfNull(reference);
