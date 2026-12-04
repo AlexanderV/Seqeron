@@ -26,7 +26,7 @@ WORKDIR /opt/src
 RUN mkdir -p /opt/handoff && : > /opt/handoff/VERSIONS.txt
 
 RUN set -e; curl -fsSL -o musket.tgz "$MUSKET_URL" && sha256sum musket.tgz >> /opt/handoff/VERSIONS.txt \
- && mkdir musket && tar xzf musket.tgz -C musket --strip-components=1 && cd musket && make \
+ && mkdir musket && tar xzf musket.tgz -C musket --strip-components=1 && cd musket && make CXXFLAGS="-O3 -fopenmp -include cstdint -include cstring" \
  && install -m 0755 musket /usr/local/bin/musket
 
 RUN set -e; git clone https://github.com/Benson-Genomics-Lab/TRF.git && cd TRF && git checkout "$TRF_REF" \

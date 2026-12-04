@@ -39,7 +39,7 @@ becomes a finding with the reproducing case before any code changes.
 
 ## Known unverified points of this package (written without running the tools)
 
-- Musket command line follows its README (`-k <k> <max-kmers> -p <threads> -inorder -omulti <prefix>`); `-minmulti` and `-maxtrim`
+- Musket command line follows its README (`-k <k> <max-kmers> -p <threads> -inorder -o <output file>` (single input file)); `-minmulti` and `-maxtrim`
   are taken from `option.cpp`. `-multik` is **not** run (syntax unconfirmed): `musket -h` output is saved as `musket_out/usage.txt`.
 - miniprot `--aln` / `--gff` flags and the `v0.13` tag are from memory of the project README; adjust if the binary rejects them.
 - TRF 4.10's build system and binary location (`build/src/trf`) follow the R1-WP13 hand-off; if `configure` is absent, build the
