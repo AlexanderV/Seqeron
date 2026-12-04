@@ -102,4 +102,33 @@ public class ErrorCorrectReadsTests
         Assert.That(AlignmentTools.ErrorCorrectReads(mk, 21, 3, musket: true, multiKmerSizes: new[] { 4, 6 }).Corrected[5],
             Is.EqualTo("TGGGAGAACGTTTAGATGGGAGAA"));
     }
+
+    [Test]
+    public void ErrorCorrectReadsQuake_DelegatesToCore()
+    {
+        const string genome = "GATTACCAGTCAGGCTAATCGGATCCGTAATGCCTAGGATCCAGTTGACCATGGCATTCGAGCTA";
+        var reads = new List<string>();
+        var quals = new List<string>();
+        for (int c = 0; c < 12; c++)
+            for (int st = 0; st + 40 <= genome.Length; st += 5)
+            {
+                reads.Add(genome.Substring(st, 40));
+                quals.Add(new string('D', 40));
+            }
+
+        char[] bad = genome.Substring(10, 40).ToCharArray();
+        bad[18] = bad[18] == 'A' ? 'C' : 'A';
+        char[] q = new string('D', 40).ToCharArray();
+        q[18] = '%';
+        reads.Add(new string(bad));
+        quals.Add(new string(q));
+
+        var result = AlignmentTools.ErrorCorrectReadsQuake(reads.ToArray(), quals.ToArray(), 8, cutoff: 3, learnErrorModel: false);
+        var last = result.Reads.Single(r => r.Index == reads.Count - 1);
+        Assert.That(last.Sequence, Is.EqualTo(genome.Substring(10, 40)));
+        Assert.That(last.Status, Is.EqualTo("Corrected"));
+        Assert.That(last.Quality[18], Is.EqualTo('#'));
+        Assert.That(result.Cutoff, Is.EqualTo(3.0));
+        Assert.That(result.TrustedKmers, Is.GreaterThan(0));
+    }
 }

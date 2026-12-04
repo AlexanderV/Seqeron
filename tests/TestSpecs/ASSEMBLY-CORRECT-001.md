@@ -200,7 +200,7 @@
 
 ## 7. Open Questions / Decisions
 
-1. Quake/Musket additionally trim or discard reads that cannot be corrected (Musket `-maxtrim`, default off) and Quake uses quality-weighted (q-mer) counting; not implemented (counts and lengths preserved). Recorded in algorithm doc §5.3.
+1. Quake/Musket additionally trim or discard reads that cannot be corrected (Musket `-maxtrim`, default off; implemented R1-WP21) and Quake uses quality-weighted (q-mer) counting (implemented as the separate opt-in `ErrorCorrectReadsQuake`, R1-WP21b; `ErrorCorrectReads` itself keeps counts and lengths). Recorded in algorithm doc §5.3.
 2. (2026-11-25, resolved by round-1 audit A9-1) The three-argument overload counts canonical k-mers as Musket; the forward-strand spectrum is the explicit opt-out `ErrorCorrectionOptions.TwoSidedForwardStrand` (test M9 shows its miscorrection). Test additions: `ErrorCorrectReads_MatchesMusketTranscriptionOracle` rows `Default` (canonical) and `Forward`; MCP `ErrorCorrectReads_MusketOptions_DelegateToCore` (default = canonical, `countReverseComplement: false` = forward-only).
 
 ## R1-WP4 addendum (2026-11-25): non-ACGT rule (A2-5)
@@ -248,3 +248,16 @@ Current `[Test]`/`[TestCase]`/`[Property]` methods of the test classes that exer
 | B6 | MCP `ErrorCorrectReads_MaxTrimAndMultiK_DelegateToCore` | wrapper delegation (`maxTrim`, `multiKmerSizes`) |
 
 Oracle `wp21_musket_trim_multik_oracle.py`, 3000/3000 random cases equal (Evidence). Expected values in the unit tests are the oracle's output.
+
+## R1-WP21b addendum (2026-12-04): Quake q-mer corrector (A9-6)
+
+New opt-in API `SequenceAssembler.ErrorCorrectReadsQuake(reads, qualities, k, QuakeOptions)`, `CountQmers`, `EstimateQuakeCutoff` (file `SequenceAssembler.Quake.cs`); MCP `error_correct_reads_quake`.
+
+| ID | Test | What it locks |
+|----|------|---------------|
+| C1 | `CountQmers_WeightIsProductOfBaseProbabilities`, `CountQmers_SkipsNonAcgtAndLowWeightOccurrences`, `CountQmers_Phred64Offset` | q-mer weight `max(.25, 1-10^(-Q/10))` product, canonical key, N / 1e-4 rule, offset 64 (hand-derived) |
+| C2 | `EstimateQuakeCutoff_MatchesOracleFits` (3 fits), `EstimateQuakeCutoff_NoErrorPeak_Throws` | cov_model_qmer.r fit (BFGS = R vmmin) and grid cut-off vs `quake_oracle.py`; est.cov "no reliable peak" stop |
+| C3 | `ErrorCorrectReadsQuake_MatchesOracle_AllCases` (40 cases: k 8-11, explicit cut-off 2/3.5/5, learned or uniform error model, keep on/off; >1000 changed reads, >30 trimmed) | correct_cc / error regions / learning / trim / output tags equal the oracle, read by read, incl. qualities |
+| C4 | `ErrorCorrectReadsQuake_FixesLowQualitySubstitution_AndMarksQuality`, `_ShortReadIsRemoved_UnlessKeepUncorrected`, `_UncorrectableTail_IsTrimmedToTheUntrustedKmer`, `_BwaTrimOfLowQualityTail`, `_ModelCutoff_IsUsedWhenNoExplicitCutoff`, `_Validation` | worked behaviours, `-u`, `-t`, `-l`, validation |
+| C5 | Fuzz `AssemblyErrorCorrectionQuakeFuzzTests.Quake_RandomInputs_HoldInvariants` | no throw, deterministic, slices/substitutions only, Phred-2 marking, status tags, count bounds |
+| C6 | MCP `ErrorCorrectReadsQuake_DelegatesToCore` | wrapper delegation |

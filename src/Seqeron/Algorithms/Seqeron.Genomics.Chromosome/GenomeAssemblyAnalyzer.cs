@@ -5,7 +5,7 @@ namespace Seqeron.Genomics.Chromosome;
 /// Provides genome assembly quality assessment algorithms.
 /// Includes N50/L50, contiguity metrics, completeness analysis, and repeat detection.
 /// </summary>
-public static class GenomeAssemblyAnalyzer
+public static partial class GenomeAssemblyAnalyzer
 {
     #region Records
 
@@ -3072,7 +3072,7 @@ public static class GenomeAssemblyAnalyzer
     /// <item><b>GC deviation</b> — a window whose GC fraction differs from the pooled assembly GC by more than
     /// <paramref name="gcDeviation"/> (GC-content outlier detection). Pooled GC = Σ(G+C)/Σ(A+C+G+T) over all
     /// sequences (the ASSEMBLY-STATS-001 / QUAST rule); windows are those of
-    /// <see cref="CalculateLocalQuality"/> (step = windowSize/2), a truncated trailing window is tested only if
+    /// <see cref="CalculateLocalQuality"/> (step = <c>stepSize</c>, default windowSize/2), a truncated trailing window is tested only if
     /// the previous window does not already cover it, and a window without any A/C/G/T/U base has no GC and is
     /// not tested. No pooled GC (no valid base anywhere) → no GC test.</item>
     /// <item><b>Low complexity</b> — the perfect intervals of the symmetric DUST algorithm (Morgulis et al.
@@ -3086,6 +3086,8 @@ public static class GenomeAssemblyAnalyzer
     /// <param name="dustThreshold">DUST score threshold (default 2.0; ≥ 0).</param>
     /// <param name="maxNFraction">Maximum allowed N fraction per window (default 0.1; in [0,1]).</param>
     /// <param name="windowSize">GC/N window length (≥ 1; default 500).</param>
+    /// <param name="stepSize">Distance between window starts (≥ 1); default max(1, windowSize / 2) as in
+    /// <see cref="CalculateLocalQuality"/>. The DUST criterion is independent of the step.</param>
     /// <exception cref="ArgumentNullException"><paramref name="sequences"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A parameter is out of range (also a NaN).</exception>
     public static IEnumerable<SuspiciousRegion> FindSuspiciousRegions(
@@ -3093,7 +3095,8 @@ public static class GenomeAssemblyAnalyzer
         double gcDeviation = 0.15,
         double dustThreshold = 2.0,
         double maxNFraction = 0.1,
-        int windowSize = 500)
+        int windowSize = 500,
+        int? stepSize = null)
     {
         ArgumentNullException.ThrowIfNull(sequences);
         if (!(gcDeviation >= 0) || double.IsInfinity(gcDeviation))
@@ -3101,17 +3104,19 @@ public static class GenomeAssemblyAnalyzer
         if (!(maxNFraction >= 0 && maxNFraction <= 1))
             throw new ArgumentOutOfRangeException(nameof(maxNFraction), maxNFraction, "Must be in [0, 1].");
         ArgumentOutOfRangeException.ThrowIfLessThan(windowSize, 1);
+        int step = stepSize ?? Math.Max(1, windowSize / 2);
+        ArgumentOutOfRangeException.ThrowIfLessThan(step, 1);
         if (!(dustThreshold >= 0) || double.IsInfinity(dustThreshold))
             throw new ArgumentOutOfRangeException(nameof(dustThreshold), dustThreshold, "Must be a finite value ≥ 0.");
         return FindSuspiciousRegionsIterator(
-            sequences.Select(e => (e.Id, Sequence: RequireSequence(e, nameof(sequences)))).ToList(), gcDeviation, dustThreshold, maxNFraction, windowSize);
+            sequences.Select(e => (e.Id, Sequence: RequireSequence(e, nameof(sequences)))).ToList(), gcDeviation, dustThreshold, maxNFraction, windowSize, step);
     }
 
     private const int NRich = 1, GcOutlier = 2, LowComplexity = 4;
 
     private static IEnumerable<SuspiciousRegion> FindSuspiciousRegionsIterator(
         List<(string Id, string Sequence)> seqList, double gcDeviation, double dustThreshold,
-        double maxNFraction, int windowSize)
+        double maxNFraction, int windowSize, int step)
     {
         // Pooled GC over the whole assembly: Σ(G+C) / Σ(A+C+G+T) (QUAST rule, ASSEMBLY-STATS-001).
         long totalGc = 0, totalValid = 0;
@@ -3122,7 +3127,6 @@ public static class GenomeAssemblyAnalyzer
             totalValid += valid;
         }
         double? globalGc = totalValid > 0 ? totalGc / (double)totalValid : null;
-        int step = Math.Max(1, windowSize / 2);
 
         foreach (var (id, sequence) in seqList)
         {

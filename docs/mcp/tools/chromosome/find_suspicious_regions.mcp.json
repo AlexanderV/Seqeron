@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.FindSuspiciousRegions",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3091",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3093",
   "description": "Sequence-only screen: N-rich windows, GC-outlier windows and SDUST low-complexity intervals; reports measured values, no composite score.",
   "inputSchema": {
     "type": "object",
@@ -14,7 +14,8 @@
       "gcDeviation": { "type": "number", "default": 0.15, "description": "Allowed |window GC - pooled GC| as a fraction." },
       "dustThreshold": { "type": "number", "default": 2.0, "description": "DUST score threshold (2.0 = dustmasker level 20)." },
       "maxNFraction": { "type": "number", "default": 0.1, "description": "Maximum N fraction per window." },
-      "windowSize": { "type": "integer", "default": 500, "exclusiveMinimum": 0, "description": "GC/N window size." }
+      "windowSize": { "type": "integer", "default": 500, "exclusiveMinimum": 0, "description": "GC/N window size." },
+      "stepSize": { "type": "integer", "exclusiveMinimum": 0, "description": "Step between window starts (default windowSize/2)." }
     },
     "required": ["sequences"]
   },

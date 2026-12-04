@@ -39,7 +39,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "find_marker_hits",
         "find_repetitive_regions",
         "find_suspicious_regions",
-        "find_syntenic_blocks_assemblies",
+        "find_syntenic_blocks_assemblies", "evaluate_assembly_reference",
         "find_synteny_blocks",
         "find_tandem_repeats",
         "gap_distribution",

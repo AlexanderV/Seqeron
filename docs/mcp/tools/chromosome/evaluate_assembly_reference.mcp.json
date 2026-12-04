@@ -1,0 +1,263 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "evaluate_assembly_reference",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "GenomeAssemblyAnalyzer.AnalyzeReferenceAlignments",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L177",
+  "description": "QUAST reference-based evaluation: relocation/translocation/inversion/local misassemblies, NA50/NGA50/LA50/LGA50, genome fraction, duplication ratio.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reference": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "sequence"
+          ]
+        }
+      },
+      "assembly": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "sequence"
+          ]
+        }
+      },
+      "alignments": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "reference": {
+              "type": "string"
+            },
+            "contig": {
+              "type": "string"
+            },
+            "referenceStart": {
+              "type": "integer"
+            },
+            "referenceEnd": {
+              "type": "integer"
+            },
+            "contigStart": {
+              "type": "integer"
+            },
+            "contigEnd": {
+              "type": "integer"
+            },
+            "identity": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "reference",
+            "contig",
+            "referenceStart",
+            "referenceEnd",
+            "contigStart",
+            "contigEnd",
+            "identity"
+          ]
+        }
+      },
+      "extensiveMisassemblySize": {
+        "type": "integer",
+        "default": 1000
+      },
+      "localMisassemblySize": {
+        "type": "integer",
+        "default": 200
+      },
+      "scaffoldGapMaxSize": {
+        "type": "integer",
+        "default": 10000
+      },
+      "minAlignment": {
+        "type": "integer",
+        "default": 65
+      },
+      "minIdentity": {
+        "type": "number",
+        "default": 95.0
+      },
+      "circularReference": {
+        "type": "boolean",
+        "default": true
+      },
+      "strictNA": {
+        "type": "boolean",
+        "default": false
+      }
+    },
+    "required": [
+      "reference",
+      "assembly"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "relocations": {
+        "type": "integer"
+      },
+      "translocations": {
+        "type": "integer"
+      },
+      "inversions": {
+        "type": "integer"
+      },
+      "localMisassemblies": {
+        "type": "integer"
+      },
+      "scaffoldGapsExtensive": {
+        "type": "integer"
+      },
+      "scaffoldGapsLocal": {
+        "type": "integer"
+      },
+      "scaffoldRelocations": {
+        "type": "integer"
+      },
+      "scaffoldTranslocations": {
+        "type": "integer"
+      },
+      "scaffoldInversions": {
+        "type": "integer"
+      },
+      "misassembledContigs": {
+        "type": "integer"
+      },
+      "misassembledContigsLength": {
+        "type": "integer"
+      },
+      "misassemblyInternalOverlap": {
+        "type": "integer"
+      },
+      "unalignedContigs": {
+        "type": "integer"
+      },
+      "partiallyUnalignedContigs": {
+        "type": "integer"
+      },
+      "unalignedBases": {
+        "type": "integer"
+      },
+      "ambiguousContigs": {
+        "type": "integer"
+      },
+      "alignedAssemblyBases": {
+        "type": "integer"
+      },
+      "alignedReferenceBases": {
+        "type": "integer"
+      },
+      "genomeSize": {
+        "type": "integer"
+      },
+      "nA50": {
+        "type": "integer"
+      },
+      "lA50": {
+        "type": "integer"
+      },
+      "nGA50": {
+        "type": "integer"
+      },
+      "lGA50": {
+        "type": "integer"
+      },
+      "alignedBlockLengths": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        }
+      },
+      "genomeFraction": {
+        "type": "number"
+      },
+      "duplicationRatio": {
+        "type": "number"
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Reference cannot be null"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Relocation",
+      "input": {
+        "reference": [
+          {
+            "id": "r",
+            "sequence": "A x 20000"
+          }
+        ],
+        "assembly": [
+          {
+            "id": "c",
+            "sequence": "A x 3000"
+          }
+        ],
+        "alignments": [
+          {
+            "reference": "r",
+            "contig": "c",
+            "referenceStart": 1,
+            "referenceEnd": 1500,
+            "contigStart": 1,
+            "contigEnd": 1500,
+            "identity": 100
+          },
+          {
+            "reference": "r",
+            "contig": "c",
+            "referenceStart": 6501,
+            "referenceEnd": 8000,
+            "contigStart": 1501,
+            "contigEnd": 3000,
+            "identity": 100
+          }
+        ],
+        "circularReference": false
+      },
+      "output": {
+        "relocations": 1,
+        "alignedBlockLengths": [
+          1500,
+          1500
+        ],
+        "nA50": 1500,
+        "genomeFraction": 15.0,
+        "duplicationRatio": 1.0
+      }
+    }
+  ]
+}

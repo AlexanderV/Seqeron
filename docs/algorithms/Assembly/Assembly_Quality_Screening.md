@@ -48,7 +48,7 @@ The union of three criteria; overlapping or adjacent flagged intervals of any cr
 | Method | Parameters (defaults) | Validation |
 |--------|-----------------------|------------|
 | `CalculateLocalQuality(sequences, windowSize 1000, stepSize null)` | step default `max(1, windowSize/2)` (a convention, not a published value) | `windowSize ≥ 1`, `stepSize ≥ 1` (`windowSize` 1 formerly never terminated); null collection → `ArgumentNullException` |
-| `FindSuspiciousRegions(sequences, gcDeviation 0.15, dustThreshold 2.0, maxNFraction 0.1, windowSize 500)` | cut-offs are caller parameters; no published value defines "suspicious" for GC or N | `gcDeviation`, `dustThreshold` finite ≥ 0; `maxNFraction` in [0,1]; `windowSize ≥ 1`; NaN rejected |
+| `FindSuspiciousRegions(sequences, gcDeviation 0.15, dustThreshold 2.0, maxNFraction 0.1, windowSize 500, stepSize null)` | cut-offs are caller parameters; no published value defines "suspicious" for GC or N; step default `max(1, windowSize/2)` as `CalculateLocalQuality` | `gcDeviation`, `dustThreshold` finite ≥ 0; `maxNFraction` in [0,1]; `windowSize ≥ 1`; `stepSize ≥ 1`; NaN rejected |
 
 Results: `(SequenceId, Position, WindowSize, GcContent, NCount, Complexity)` and `SuspiciousRegion(SequenceId, Start, End, Reason, MaxGcDeviation, MaxNFraction, MaxDustScore)`.
 
@@ -76,8 +76,8 @@ One private window driver (`EnumerateCompositionWindows`) serves both methods: C
 
 ### 6.2 Limitations
 
-- **Not a misassembly caller.** QUAST / GAGE misassemblies (relocation, inversion, translocation, local misassemblies, NA50 / NGA50, genome fraction) are defined from alignments to a reference or read alignments; no reference or read evidence is used here, and **QUAST misassembly classes and NA50 / NGA50 are not implemented**. The regions are candidates for inspection only.
-- The window (500), the 50 % step, the GC (0.15) and N (0.1) cut-offs have no published value; they are caller parameters. Only the DUST criterion has a published algorithm (window 64, level 20).
+- **Not a misassembly caller.** QUAST / GAGE misassemblies are defined from alignments to a reference or read alignments; this sequence-only screen uses no reference or read evidence. The QUAST misassembly classes, NA50 / NGA50, genome fraction and duplication ratio are implemented separately for reference alignments (`AnalyzeReferenceAlignments`, see [Assembly_Comparison.md](Assembly_Comparison.md) section 6.3). The regions here are candidates for inspection only.
+- The window (500), the default 50 % step (overridable by `stepSize`), the GC (0.15) and N (0.1) cut-offs have no published value; they are caller parameters (A14-2: the QUAST sources opened — `basic_stats.py`, `analyze_contigs.py` — define no GC/N outlier cut-off: QUAST reports whole-assembly GC and a GC histogram, and treats N runs only as scaffold gaps, so no data-driven cut-off can be sourced). Only the DUST criterion has a published algorithm (window 64, level 20).
 - GC deviation is relative to the pooled assembly GC, so genomes with genuine GC heterogeneity (islands, plasmids) are flagged; there is no per-contig or coverage-based baseline.
 - Coverage anomalies (depth drops, read-pair violations) are outside the scope of a sequence-only screen; see [Coverage_Calculation.md](Coverage_Calculation.md) for read-depth computation.
 

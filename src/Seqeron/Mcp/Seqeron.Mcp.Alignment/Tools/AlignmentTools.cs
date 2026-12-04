@@ -972,6 +972,37 @@ public class AlignmentTools
         return new CorrectedReadsResult(arr);
     }
 
+    [McpServerTool(Name = "error_correct_reads_quake", Title = "Reads — Quake q-mer Error Correction (Kelley et al. 2010)", ReadOnly = true)]
+    [Description("Quality-aware substitution error correction of Quake (Kelley, Schatz & Salzberg 2010, Genome Biology 11:R116; github.com/davek44/Quake). q-mer counts: every k-mer occurrence adds the product over its k bases of max(0.25, 1 - 10^(-Q/10)) (canonical k-mers; occurrences with N or weight <= 1e-4 skipped). Trusted cut-off: the explicit cutoff (Quake -c) or the Quake coverage model (cov_model_qmer.r: error gamma + zeta-copy-number Normal mixture fitted by R-compatible BFGS; cut-off where the error/true likelihood ratio is closest to ratio, default 200). Each read: BWA 3' trim by trimQuality (-t 3), then untrusted k-mers form overlapping components whose error regions are searched best-first by likelihood with the learned quality-dependent nt-to-nt error model; the most likely substitution set making all affected k-mers trusted is applied unless a second trusted set lies within likelihood ratio 0.1 (ambiguous: read trimmed before the region). Reads shorter than minReadLength after correction/trimming are removed (keepUncorrected = Quake -u emits them unchanged, status Removed). Corrected bases get quality Phred 2. Reads ACGTN; qualities must be below Phred 60 (Quake max_qual). Not implemented: --gc per-AT cut-off, --int mode; the cut-off sample is a deterministic subsample and the error model one in-order learning pass.")]
+    public static QuakeCorrectionResult ErrorCorrectReadsQuake(
+        [Description("Input reads (ACGTN, any case).")] string[] reads,
+        [Description("FASTQ quality strings, one per read, same length as the read.")] string[] qualities,
+        [Description("k-mer size (>= 3; Quake requires -k explicitly).")] int kmerSize,
+        [Description("ASCII offset of the qualities: 33 (Sanger/Illumina 1.8+) or 64 (Illumina 1.3-1.7); any value in [33, 126].")] int phredOffset = 33,
+        [Description("Optional explicit trusted cut-off (Quake -c, >= 0): q-mers with weighted count >= this are trusted. Omit to fit the Quake coverage model.")] double? cutoff = null,
+        [Description("Likelihood ratio of the model cut-off (quake.py --ratio, default 200).")] int ratio = 200,
+        [Description("BWA trim parameter (Quake -t, default 3).")] int trimQuality = 3,
+        [Description("Minimum length of a returned read (Quake -l, default 30).")] int minReadLength = 30,
+        [Description("Also return removed reads unchanged (Quake -u).")] bool keepUncorrected = false,
+        [Description("Learn the quality-dependent error model (default true); false = uniform 1/3 (Quake TESTING mode).")] bool learnErrorModel = true)
+    {
+        var result = global::Seqeron.Genomics.Alignment.SequenceAssembler.ErrorCorrectReadsQuake(
+            reads ?? Array.Empty<string>(), qualities ?? Array.Empty<string>(), kmerSize,
+            new global::Seqeron.Genomics.Alignment.SequenceAssembler.QuakeOptions
+            {
+                PhredOffset = phredOffset,
+                Cutoff = cutoff,
+                Ratio = ratio,
+                TrimQuality = trimQuality,
+                MinReadLength = minReadLength,
+                KeepUncorrected = keepUncorrected,
+                LearnErrorModel = learnErrorModel,
+            });
+        return new QuakeCorrectionResult(
+            result.Reads.Select(r => new QuakeReadResult(r.Index, r.Sequence, r.Quality, r.Status.ToString())).ToArray(),
+            result.Cutoff, result.TrustedKmers);
+    }
+
     [McpServerTool(Name = "quality_trim_index", Title = "Reads — Quality Trim Interval (cutadapt quality_trim_index)", ReadOnly = true)]
     [Description("The cut interval of the BWA/cutadapt running-sum quality trim (cutadapt qualtrim.quality_trim_index) of one read from its decoded Phred scores: subtract the cutoff from each score and cut each end at the minimum partial sum. Returns the half-open interval [start, stop) of the bases to keep ((0, 0) when nothing survives). A cutoff < 1 leaves that end untrimmed. bwaMinLength = 35 reproduces BWA's BWA_MIN_RDLEN floor of the 3' scan, 0 = cutadapt's unrestricted scan. quality_trim_reads applies this per read (and returns the trimmed sequences).")]
     public static QualityTrimIndexResult QualityTrimIndex(

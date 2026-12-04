@@ -100,3 +100,19 @@ Current `[Test]`/`[TestCase]`/`[Property]` methods of the test classes that exer
 **`GenomeAssemblyAnalyzer_AssemblyCompare_Tests`** (`Unit/Chromosome/GenomeAssemblyAnalyzer_AssemblyCompare_Tests.cs`, 19 test methods): `CompareAssemblies_AndSyntenicBlocks_MatchOracle`, `CompareAssemblies_MashFormula_PartialOverlap`, `CompareAssemblies_IsStrandInsensitive`, `CompareAssemblies_ContigsArePooled_AndKmersDoNotSpanContigs`, `CompareAssemblies_NonAcgtWindowsAreSkipped`, `CompareAssemblies_EmptySets_AreIdenticalForMash`, `CompareAssemblies_Validation`, `FindSyntenicBlocks_PlantedInversion_ReportsInvertedMiddleBlock`, `FindSyntenicBlocks_Rearrangement_TwoColinearBlocks`, `FindSyntenicBlocks_Unrelated_NoBlocks`, `FindSyntenicBlocks_ReferenceRepeatIsNotAnAnchor`, `FindSyntenicBlocks_SingleMismatchSymbol_DoesNotBreakBlock`, `FindSyntenicBlocks_GapBeyondMaxGap_SplitsBlock`, `FindSyntenicBlocks_MinBlockSize_FiltersShortClusters`, `FindSyntenicBlocks_DefaultsAreNucmerDefaults_C65_L20`, `FindSyntenicBlocks_KmerSizeIsTheMinimumMumLength`, `FindSyntenicBlocks_ReferenceRecordsArePooled_UniquenessIsOverTheWholeReference`, `FindSyntenicBlocks_ClusterSpanningRecords_IsCutPerRecord_AfterTheMinimumScore`, `FindSyntenicBlocks_Validation`
 
 **`GenomeAssemblyAnalyzer_MutationKillers3_Tests`** (`Unit/Chromosome/GenomeAssemblyAnalyzer_MutationKillers3_Tests.cs`, 5 test methods): `CompareAssemblies_IdenticalAndDisjoint`, `FindSyntenicBlocks_CollinearBlockBetweenIdenticalSequences`, `FindSuspiciousRegions_PolyA_ExactRegionAndReason`, `AssessCompleteness_DuplicatedMarker_CountsBothCopies`, `FindTandemRepeats_SubstitutedCopy_IsAlignedByTrf`
+
+
+## R1-WP26 addendum (2026-12-04): QUAST reference-based evaluation (A14-1)
+
+`AnalyzeReferenceAlignments` / `AnalyzeAssemblyAgainstReference` / `FindReferenceAlignments` (new partial file `GenomeAssemblyAnalyzer.ReferenceMisassembly.cs`). Oracle: `tools/review/oracles/B10/quast_misassembly_oracle.py` (220 random cases, `QuastOracleCases.cs`), hand-derivable cases, MCP `evaluate_assembly_reference`.
+
+| ID | Test Case | Expected | Test |
+|----|-----------|----------|------|
+| Q1 | relocation / inversion / translocation / local / indel / scaffold gap classes | counts per class | `GenomeAssemblyAnalyzer_QuastMisassembly_Tests`: `Relocation_…`, `Inversion_…`, `Translocation_…`, `LocalMisassembly_…`, `ShortInconsistency_…`, `ScaffoldGap_…` (2) |
+| Q2 | circular reference wrap-around distance | linear: relocation; circular: local, one block | `CircularReference_WrapAroundDistance_IsNotExtensive` |
+| Q3 | NA50 vs assembly length, NGA50 vs reference length | 600/1 and 0 (QUAST None) | `NA50_UsesAssemblyLength_NGA50_UsesReferenceLength` |
+| Q4 | filters, genome size without N, duplication ratio | 94.9 % dropped, 900/900, ratio 2 | `Filters_…`, `GenomeSize_ExcludesReferenceNs`, `Duplication_…` |
+| Q5 | oracle parity, 220 random cases (21 fields) | equal | `OracleCases_MatchQuastPortOn220RandomCases` |
+| Q6 | end-to-end nucmer blocks → relocation / inversion | 1 class each | `EndToEnd_NucmerBlocks_…`, `EndToEnd_InvertedBlock_…` |
+| Q7 | validation, empty assembly, fuzz invariants | throws / zeros / invariants | `Validation_BadInputs_Throw`, `EmptyAssembly_ReportsZeros`, `AssemblyQuastMisassemblyFuzzTests` |
+| Q8 | MCP wrapper | delegates | Mcp.Chromosome `EvaluateAssemblyReferenceTests` (3) |
