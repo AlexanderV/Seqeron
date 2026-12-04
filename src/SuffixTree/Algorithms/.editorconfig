@@ -164,3 +164,9 @@ dotnet_diagnostic.IDE0060.severity = warning
 
 # IDE0161: Convert to file-scoped namespace
 dotnet_diagnostic.IDE0161.severity = warning
+
+# S2.4: the 32-bit loop of MappedSearch is pinned byte for byte as the text that the S1 gates measured (NarrowingLintTests), so a change of
+# its signatures is a change of the S1 hot path. The CA1517 finding of the newer SDK (PatternWindow could take a ReadOnlySpan) is silenced
+# for that one file here instead of editing the pinned text.
+[SuffixTree.Esa/MappedSearch.cs]
+dotnet_diagnostic.CA1517.severity = none
