@@ -1,0 +1,49 @@
+# S2.11 gate 6: the FASTA build at 5 x 10^8 symbols (dna_500m, 60 columns, 3 records, gen_fasta.py fa60: 508,333,417 bytes) against the 5 x 10^8 container of the head's builder; run_s211_gate6.py, one run of three builds (no-record-table, record table, stream)
+ok     5e8 fasta no-record-table: RssAnon peak 164.7 MB (the gate A1: at most 320 MB; the Bench's verdict is in: True)
+#timing 5e8 fasta no-record-table: wall 166.9 s, total 166.863642907, scan 2.746861902, pack 2.347800926, ph0 fraction 0.030531892623484592, rssanon ph0/ph1/ph23/ph45/ph6 13.418496/66.179072/106.917888/164.687872/29.233152 MB, scratch_peak 6000000000, spool_bytes 0, file_size 6625019137
+ok     5e8 fasta without the record table: SHA-256 ab8da4b17cbf71226784d6214cd1707a03073fdbc33531c4f33e5c8358c6cfed equals the 5 x 10^8 container of the head's builder
+ok     5e8 fasta with the record table: RssAnon peak 164.8 MB (the gate A1: at most 320 MB; the Bench's verdict is in: True)
+#timing 5e8 fasta with the record table: wall 169.9 s, total 169.78809349, scan 1.057912012, pack 2.406925638, ph0 fraction 0.020406835242567044, rssanon ph0/ph1/ph23/ph45/ph6 13.668352/66.7648/105.463808/164.769792/29.351936 MB, scratch_peak 6000000000, spool_bytes 0, file_size 6625019137
+ok     5e8 fasta with the record table: ruling 8 against the container of the head's builder (ruling8_compare.py)
+      ok    version minor 0 (text) and 1 (FASTA): 0 and 1
+      ok    header field magic equal
+      ok    header field major equal
+      ok    header field endian equal
+      ok    header field text_len equal
+      ok    header field node_count equal
+      ok    header field table_offset equal
+      ok    header field entry_size equal
+      ok    header field lrs_depth equal
+      ok    header field lrs_rank equal
+      ok    header field pos_width equal
+      ok    header field sigma equal
+      ok    header field text_sha256 equal
+      ok    header field build_flags equal
+      ok    header field reserved equal
+      ok    section count 8 and 9: one more
+      ok    the other sections, in the same order: [1, 2, 13, 3, 6, 12, 11, 4]
+      ok    DOCMAP between COUNTS and SA
+      ok    DOCMAP entry: HAS_CRC, width 4, codec 1, PARAM1 0
+      ok    DOCMAP LENGTH = 4 (2 r + 1) + P: r = 3, P = 77, LENGTH = 105
+      ok    section 1: the entry, offset aside
+      ok    section 1: the payload (SHA-256 of 125000064 bytes)
+      ok    section 2: the entry, offset aside
+      ok    section 2: the payload (SHA-256 of 8 bytes)
+      ok    section 13: the entry, offset aside
+      ok    section 13: the payload (SHA-256 of 32 bytes)
+      ok    section 3: the entry, offset aside
+      ok    section 3: the payload (SHA-256 of 2000000004 bytes)
+      ok    section 6: the entry, offset aside
+      ok    section 6: the payload (SHA-256 of 2000000004 bytes)
+      ok    section 12: the entry, offset aside
+      ok    section 12: the payload (SHA-256 of 2000000004 bytes)
+      ok    section 11: the entry, offset aside
+      ok    section 11: the payload (SHA-256 of 197 bytes)
+      ok    section 4: the entry, offset aside
+      ok    section 4: the payload (SHA-256 of 500000001 bytes)
+      ok    FILE_SIZE of the FASTA container is its length
+      ok    every byte between the sections is zero and the last section ends the file
+ok     5e8 fasta stream no-record-table: RssAnon peak 159.9 MB (the gate A1: at most 320 MB; the Bench's verdict is in: True)
+#timing 5e8 fasta stream no-record-table: wall 153.3 s, total 153.202684337, scan 1.618446919, pack 2.347038969, ph0 fraction 0.025883919104688267, rssanon ph0/ph1/ph23/ph45/ph6 10.596352/63.676416/101.43744/159.903744/24.727552 MB, scratch_peak 6000000000, spool_bytes 500000000, file_size 6625019137
+ok     5e8 fasta through a stream without the record table: SHA-256 ab8da4b17cbf71226784d6214cd1707a03073fdbc33531c4f33e5c8358c6cfed equals the reference
+RESULT: PASS
