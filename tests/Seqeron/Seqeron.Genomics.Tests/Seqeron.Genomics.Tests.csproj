@@ -42,6 +42,8 @@
     <!-- ASSEMBLY-CORRECT-001 (B10 R1-WP21b, A9-6): Quake q-mer corrector oracle rows (tools/review/oracles/B10/quake_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\quake_correct_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\quake_model_oracle.jsonl" />
+    <!-- ASSEMBLY-TRIM-001 (B10 R3-WP5): cutadapt adapter-trimming oracle rows (tools/review/oracles/B10/adapter_trim_oracle.py). -->
+    <EmbeddedResource Include="TestData\Assembly\adapter_trim_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\readpairs_links_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\multik_dbg_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\pebble_oracle.jsonl" />
@@ -51,6 +53,7 @@
     <EmbeddedResource Include="TestData\Assembly\tblastn_protein_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\tblastn_sumstats_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\tblastn_xdrop_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\tblastn_cbs_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\quast_ambiguity_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\agp_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\emboss_matrices_oracle.jsonl" />

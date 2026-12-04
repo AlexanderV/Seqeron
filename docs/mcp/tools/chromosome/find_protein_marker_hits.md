@@ -32,6 +32,7 @@ Lists the local alignments of one protein marker to the six-frame translation of
 | `maxEValue` | number | No | E-value cut-off (> 0; default 1e-3 as BUSCO tblastn; BLAST+ default 10). |
 | `geneticCode` | integer | No | NCBI genetic code (translation table) number of the six-frame translation, default 1 = Standard; e.g. 4 Mycoplasma (TGA = W), 11 bacterial, 2 vertebrate mitochondrial; tblastn -db_gencode. Unknown number = ArgumentOutOfRange. |
 | `sumStatistics` | boolean | No | tblastn -sum_stats (default true, as tblastn 2.12 and later, F370): E-values use the BLAST_LinkHsps sum statistics, so even a single HSP is evaluated with n = floor(frameLength/3) and the gap-decay divisor 0.9 (E ~ Spouge(raw, m, n)/0.9; e.g. raw 548, m 200, n 75, db 228: 4.4907e-78 against the plain 5.50e-76); false = the plain per-HSP Spouge E-value without HSP linking (pre-F370 behaviour). |
+| `extension` | string | No | HSP extension engine: "exhaustive" (default; cluster-wise Smith-Waterman-Gotoh, any T/window) or "blastXDrop" (the NCBI BLAST+ pipeline: two-hit ungapped X-drop 16, preliminary gapped X-drop 38 with its E-value reaping, traceback X-drop 64, common-endpoint purge, containment; reproduces tblastn HSP lists, weak HSPs included; falls back to exhaustive for twoHitWindow 0). Case-insensitive. |
 
 ## Output Schema
 

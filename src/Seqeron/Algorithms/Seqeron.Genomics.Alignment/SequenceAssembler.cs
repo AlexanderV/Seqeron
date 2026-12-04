@@ -365,6 +365,8 @@ public static partial class SequenceAssembler
     /// mismatches contains an exact segment of length ⌊L/(m(L)+1)⌋, so only (i, j, L) combinations
     /// sharing an exact seed of length min_L ⌊L/(m(L)+1)⌋ are verified (brute force when that is &lt; 1).
     /// Approximate overlaps are why this is not the exact-match suffix-tree O(N+a) method (Langmead OLC p.16).
+    /// With <paramref name="minIdentity"/> = 1.0 (exact overlaps) the all-pairs suffix–prefix problem is solved on a
+    /// generalized suffix array (Gusfield §7.10; Ohlebusch &amp; Gog 2010; <c>SequenceAssembler.OverlapIndex.cs</c>) with the same edges in the same order.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="reads"/> is null.</exception>
     /// <exception cref="ArgumentException">A read is null.</exception>
@@ -413,13 +415,26 @@ public static partial class SequenceAssembler
     /// <see cref="FindOverlap"/> scan; the seed prefilter below only skips (i, j, length)
     /// combinations that provably cannot qualify, so the result is identical to the brute-force scan.
     /// </summary>
-    private static List<Overlap> FindAllOverlapsCore(
+    internal static List<Overlap> FindAllOverlapsCore(
         IReadOnlyList<string> reads, int minOverlap, double minIdentity,
         CancellationToken cancellationToken, IProgress<double>? progress,
         bool useSeedFilter = true)
     {
         int n = reads.Count;
         var overlaps = new List<Overlap>();
+
+        // Exact overlaps (identity 1.0): generalized suffix array, Gusfield §7.10 / Ohlebusch & Gog 2010 (see OverlapIndex).
+        // Same edges, same order as the brute-force scan below (useSeedFilter: false stays the O(k² n) reference).
+        if (useSeedFilter && minIdentity >= 1.0 && n > 1)
+        {
+            var folded = new string[n];
+            for (int r = 0; r < n; r++)
+                folded[r] = SequenceCase.ToUpperAscii(reads[r]);
+            foreach (var (i, j, length) in new ReadSuffixArray(folded).AllPairsSuffixPrefix(minOverlap, cancellationToken))
+                overlaps.Add(new Overlap(i, j, length, reads[i].Length - length, 0));
+            return overlaps;
+        }
+
         int seed = useSeedFilter ? PigeonholeSeedLength(reads, minOverlap, minIdentity) : 0;
 
         if (seed < 1)
@@ -616,7 +631,7 @@ public static partial class SequenceAssembler
     /// that reverse complement). Reads shorter than <paramref name="minOverlap"/> are never treated as
     /// contained (an overlap shorter than the threshold is not an overlap).
     /// </summary>
-    private static (int Container, int Offset, bool Reversed)? FindContainer(
+    internal static (int Container, int Offset, bool Reversed)? FindContainer(
         IReadOnlyList<string> reads, string[]? reverse, int j, int minOverlap, double minIdentity)
     {
         string read = reads[j];
@@ -668,13 +683,21 @@ public static partial class SequenceAssembler
     /// (<see cref="FindContainer"/>) or null; the indices of the non-contained reads (graph nodes); and the
     /// read → node map (-1 when contained).
     /// </summary>
-    private static ((int Container, int Offset, bool Reversed)?[] ContainedIn, List<int> NodeIndex, int[] NodeOf)
+    internal static ((int Container, int Offset, bool Reversed)?[] ContainedIn, List<int> NodeIndex, int[] NodeOf)
         RemoveContainedReads(IReadOnlyList<string> reads, string[]? reverse, AssemblyParameters param)
     {
         int n = reads.Count;
         var containedIn = new (int Container, int Offset, bool Reversed)?[n];
-        for (int j = 0; j < n; j++)
-            containedIn[j] = FindContainer(reads, reverse, j, param.MinOverlap, param.MinIdentity);
+        if (param.MinIdentity >= 1.0 && n > 1)
+        {
+            // exact containment: substring search in the generalized suffix array (OverlapIndex), same container/offset as the scan
+            containedIn = FindContainersExact(reads, reverse, param.MinOverlap);
+        }
+        else
+        {
+            for (int j = 0; j < n; j++)
+                containedIn[j] = FindContainer(reads, reverse, j, param.MinOverlap, param.MinIdentity);
+        }
 
         var nodeIndex = new List<int>(); // non-contained reads
         var nodeOf = new int[n];         // read -> index in nodeIndex, -1 when contained

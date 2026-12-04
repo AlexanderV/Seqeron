@@ -38,6 +38,30 @@ public class AssemblyProteinCompletenessFuzzTests
         => string.Concat(protein.Select(a => Codons[a][rng.Next(Codons[a].Length)]));
 
     [Test]
+    public void FindProteinMarkerHits_BlastXDrop_PlantedExactCopies_HaveExactGeometry_AndEveryHitPassesThePreliminaryEValueCutoff()
+    {
+        var rng = new Random(20261204);
+        for (int iter = 0; iter < 25; iter++)
+        {
+            string marker = RandomProtein(rng, rng.Next(60, 160));
+            string coding = BackTranslate(rng, marker);
+            bool reverse = rng.Next(2) == 1;
+            string left = RandomDna(rng, rng.Next(20, 300)), right = RandomDna(rng, rng.Next(20, 300));
+            string insert = reverse ? DnaSequence.GetReverseComplementString(coding) : coding;
+            var hits = GenomeAssemblyAnalyzer.FindProteinMarkerHits(marker, [("c1", left + insert + right)], maxEValue: 10,
+                extension: GenomeAssemblyAnalyzer.ProteinExtension.BlastXDrop);
+            var top = hits.OrderByDescending(h => h.BitScore).First();
+            Assert.Multiple(() =>
+            {
+                Assert.That(top.Strand, Is.EqualTo(reverse ? '-' : '+'), $"iter {iter}");
+                Assert.That((top.Start, top.End), Is.EqualTo((left.Length, left.Length + coding.Length - 1)), $"iter {iter}");
+                Assert.That(top.Identity, Is.EqualTo(1.0), $"iter {iter}");
+                Assert.That(hits.All(h => h.EValue <= 10), Is.True, $"iter {iter}");
+            });
+        }
+    }
+
+    [Test]
     public void FindProteinMarkerHits_PlantedExactCopies_AreFoundWithExactGeometry()
     {
         var rng = new Random(20260604);

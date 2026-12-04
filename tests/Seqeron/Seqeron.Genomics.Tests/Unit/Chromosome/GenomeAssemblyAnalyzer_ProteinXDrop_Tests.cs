@@ -78,8 +78,8 @@ public class GenomeAssemblyAnalyzer_ProteinXDrop_Tests
         return (identical, cases.Count, ok, total, extra);
     }
 
-    [TestCase(OldCorpus, 125)]
-    [TestCase(NewCorpus, 100)]
+    [TestCase(OldCorpus, 130)]
+    [TestCase(NewCorpus, 108)]
     public void SumStatisticsOn_StrongHsps_AreIdenticalToTblastn_AndHspListsMostlyIdentical(string corpus, int minIdenticalLists)
     {
         var (identical, total, ok, strongTotal, extra) = Compare(corpus, sumStats: true);
@@ -170,5 +170,42 @@ public class GenomeAssemblyAnalyzer_ProteinXDrop_Tests
         var result = AssessProteinCompleteness(c.Contigs, [("g", c.Marker)], extension: ProteinExtension.BlastXDrop);
         Assert.That(result.TotalGenes, Is.EqualTo(1));
         Assert.That(result.Complete + result.Fragmented + result.Missing, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void PreliminaryEValueReap_RemovesWeakHspsTblastnDrops_AndKeepsEveryOtherListMember()
+    {
+        // F410: s_Blast_HSPListReapByPrelimEvalue drops preliminary HSPs whose sum-statistics E-value (n = nucleotide length / 3,
+        // before the traceback) exceeds -evalue. Before the port the identical lists were 132/150 and 107/130; the 8 extra weak HSPs
+        // of the new corpus all had final E 8.4-9.99 (just under the cut-off at the traceback's smaller n).
+        var (idOld, totalOld, _, _, _) = Compare(OldCorpus, sumStats: true);
+        var (idNew, totalNew, _, _, _) = Compare(NewCorpus, sumStats: true);
+        Assert.That(idOld, Is.GreaterThanOrEqualTo(134), $"old corpus {idOld}/{totalOld}");
+        Assert.That(idNew, Is.GreaterThanOrEqualTo(113), $"new corpus {idNew}/{totalNew}");
+    }
+
+    [Test]
+    public void CompositionBiasedCorpus_RecordsTblastnCompBasedStatisticsModes_ThatChangeEveryHspList()
+    {
+        // The biased corpus (110 cases, tools/review/oracles/B10/tblastn_cbs_oracle.py, real tblastn 2.12.0, -comp_based_stats 0..3)
+        // is the end-to-end oracle of the unimplemented composition-based statistics: the modes 1-3 change the HSP list of every case.
+        var asm = Assembly.GetExecutingAssembly();
+        using var stream = asm.GetManifestResourceStream(
+            asm.GetManifestResourceNames().Single(n => n.EndsWith("tblastn_cbs_oracle.jsonl", StringComparison.Ordinal)))!;
+        using var reader = new StreamReader(stream);
+        int cases = 0, differing = 0;
+        string? line;
+        while ((line = reader.ReadLine()) is not null)
+        {
+            if (line.Length == 0) continue;
+            using var doc = JsonDocument.Parse(line);
+            var r = doc.RootElement;
+            cases++;
+            foreach (var k in new[] { "cbs0", "cbs1", "cbs2", "cbs3" })
+                Assert.That(r.TryGetProperty(k, out _), Is.True, k);
+            if (r.GetProperty("cbs0").GetRawText() != r.GetProperty("cbs2").GetRawText()) differing++;
+        }
+        Assert.That(cases, Is.GreaterThanOrEqualTo(100));
+        Assert.That(differing, Is.GreaterThanOrEqualTo(cases - 2), "the tblastn default (mode 2) differs from mode 0 in (almost) every biased case");
     }
 }

@@ -1204,6 +1204,56 @@ public class AlignmentTools
         return new TrimIndexResult(global::Seqeron.Genomics.Alignment.SequenceAssembler.PolyATrimIndex(sequence, revcomp));
     }
 
+    [McpServerTool(Name = "trim_adapters", Title = "Reads — Adapter Trimming (cutadapt -a/-g/-b)", ReadOnly = true)]
+    [Description("cutadapt adapter removal (src/cutadapt _align.pyx Aligner.locate, adapters.py, modifiers.py AdapterCutter): every adapter is aligned semi-globally to the read (mismatches + indels, IUPAC N/R/Y... in the adapter, partial occurrences of >= minOverlap adapter bases at the allowed end, error rate = errors / aligned adapter length <= errorRate), the best adapter (highest score, then fewest errors, then first) is removed, up to 'times' rounds. Types: back (-a: adapter + following sequence removed), front (-g: adapter + preceding), anywhere (-b), noninternal_back (-a ADAPTERX), noninternal_front (-g XADAPTER), anchored_back (-a ADAPTER$), anchored_front (-g ^ADAPTER). Defaults -e 0.1, -O 3, --times 1. Not implemented: linked adapters, --revcomp, --action retain/mask/lowercase/crop.")]
+    public static TrimAdaptersResult TrimAdapters(
+        [Description("Read sequences.")] string[] reads,
+        [Description("Adapters {sequence, type (back|front|anywhere|noninternal_back|noninternal_front|anchored_back|anchored_front, default back), errorRate?, minOverlap?, rightmost?}; only the best match per round is removed.")] AdapterInput[] adapters,
+        [Description("Maximum error rate (cutadapt -e, default 0.1); a value >= 1 is a number of errors converted per adapter to a rate.")] double errorRate = 0.1,
+        [Description("Minimum overlap between read and adapter (cutadapt -O, default 3, >= 1); ignored for anchored adapters.")] int minOverlap = 3,
+        [Description("Maximum adapter removal rounds per read (cutadapt --times, default 1).")] int times = 1,
+        [Description("Allow insertions and deletions (default true; false = --no-indels).")] bool indels = true,
+        [Description("Interpret IUPAC codes in the adapters (default true; false = cutadapt -N: plain upper-case ASCII comparison).")] bool adapterWildcards = true,
+        [Description("Interpret IUPAC codes in the reads (cutadapt --match-read-wildcards, default false).")] bool readWildcards = false,
+        [Description("'trim' (default, remove the adapter) or 'none' (only report matches).")] string action = "trim")
+    {
+        if (reads is null)
+            throw new ArgumentException("Reads cannot be null", nameof(reads));
+        if (adapters is null)
+            throw new ArgumentException("Adapters cannot be null", nameof(adapters));
+        var specs = new List<global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterSpec>(adapters.Length);
+        foreach (var a in adapters)
+        {
+            if (a is null || a.Sequence is null)
+                throw new ArgumentException("Adapter sequence cannot be null", nameof(adapters));
+            var type = a.Type?.Trim().ToLowerInvariant() switch
+            {
+                null or "" or "back" or "3prime" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterType.Back,
+                "front" or "5prime" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterType.Front,
+                "anywhere" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterType.Anywhere,
+                "noninternal_back" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterType.NonInternalBack,
+                "noninternal_front" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterType.NonInternalFront,
+                "anchored_back" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterType.AnchoredBack,
+                "anchored_front" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterType.AnchoredFront,
+                _ => throw new ArgumentException($"Unknown adapter type '{a.Type}'.", nameof(adapters)),
+            };
+            specs.Add(new global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterSpec(a.Sequence, type, a.ErrorRate, a.MinOverlap, a.Rightmost));
+        }
+
+        var act = action?.Trim().ToLowerInvariant() switch
+        {
+            null or "" or "trim" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterAction.Trim,
+            "none" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterAction.None,
+            _ => throw new ArgumentException("action must be 'trim' or 'none'.", nameof(action)),
+        };
+        var trimmed = global::Seqeron.Genomics.Alignment.SequenceAssembler.TrimAdapters(
+            reads, specs, errorRate, minOverlap, times, indels, adapterWildcards, readWildcards, act);
+        var dtos = trimmed.Select(t => new AdapterTrimmedReadDto(t.Sequence,
+            t.Matches.Select(m => new AdapterMatchDto(m.AdapterIndex, m.Type.ToString(), m.Removed5Prime, m.ReadStart, m.ReadStop,
+                m.AdapterStart, m.AdapterStop, m.Score, m.Errors)).ToArray())).ToArray();
+        return new TrimAdaptersResult(dtos, dtos.Count(d => d.Matches.Length > 0));
+    }
+
     private static byte[] ToPhredBytes(int[] phredScores)
     {
         if (phredScores is null)

@@ -258,6 +258,8 @@ public static partial class GenomeAssemblyAnalyzer
                         continue;
                     prelim.AddRange(BlastProteinExtension.PreliminaryFrame(marker, protein, frame, ProteinWordHits(protein, index), window, blastParams));
                 }
+                prelim = PreliminaryReap(prelim, translated[s], nucLength, m, stats, spouge, dbLength, sumStatistics,
+                    lengthAdjustment, searchSpaceEff, candidateCutoff);
                 foreach (var h in BlastProteinExtension.Traceback(marker, prelim, blastParams))
                 {
                     var aln = new ProteinAlignment(h.Score, h.QStart, h.QEnd - 1, h.SStart, h.SEnd - 1, h.Identities, h.Positives, h.Columns);
@@ -389,6 +391,47 @@ public static partial class GenomeAssemblyAnalyzer
             .ThenBy(f => f.SeqIndex)
             .ThenBy(f => f.Hit.Start)
             .Select(f => f.Hit)];
+    }
+
+    // s_BlastSearchEngineCore after the preliminary gapped search: the HSPs of all six frames are linked (sum statistics: BLAST_LinkHsps
+    // with the NUCLEOTIDE subject length, divided by 3 inside) or given plain E-values (stat_length = the length of the last frame
+    // searched, -3), and every HSP whose E-value exceeds prelim_evalue (= -evalue unless composition-based statistics 2/3 stretch it x5)
+    // is dropped before the traceback (s_Blast_HSPListReapByPrelimEvalue).
+    private static List<BlastProteinExtension.Hsp> PreliminaryReap(List<BlastProteinExtension.Hsp> prelim,
+        (int Frame, string Protein)[] frames, int nucLength, int m, BlastStatistics.Parameters stats,
+        BlastStatistics.SpougeParameters spouge, long dbLength, bool sumStatistics, int lengthAdjustment, long searchSpaceEff,
+        double prelimEValue)
+    {
+        if (prelim.Count == 0)
+            return prelim;
+        var kept = new List<BlastProteinExtension.Hsp>();
+        if (!sumStatistics)
+        {
+            int statLength = frames[^1].Protein.Length > 0 ? frames[^1].Protein.Length : 1;
+            foreach (var h in prelim)
+                if (BlastStatistics.SpougeEValue(h.Score, spouge, m, statLength, dbLength) <= prelimEValue)
+                    kept.Add(h);
+            return kept;
+        }
+        double decay = BlastSumStatistics.GapDecayDivisor(BlastSumStatistics.GapDecayRateGapped, 1);
+        var idx = new List<int>();
+        var linkable = new List<BlastSumStatistics.LinkableHsp>();
+        for (int i = 0; i < prelim.Count; i++)
+        {
+            var h = prelim[i];
+            double e = BlastStatistics.SpougeEValue(h.Score, spouge, m, Math.Max(nucLength / 3, 1), dbLength) / decay;
+            if (e > prelimEValue)
+                continue;
+            idx.Add(i);
+            linkable.Add(new BlastSumStatistics.LinkableHsp(h.QStart, h.QEnd, h.SStart, h.SEnd, h.Score, h.Frame, e));
+        }
+        if (idx.Count == 0)
+            return kept;
+        var linked = BlastSumStatistics.LinkUnevenGap(linkable, stats.Lambda, Math.Log(stats.K), m, nucLength, lengthAdjustment, searchSpaceEff);
+        for (int k = 0; k < idx.Count; k++)
+            if (linked[k].EValue <= prelimEValue)
+                kept.Add(prelim[idx[k]]);
+        return kept;
     }
 
     // Word hits of one translated frame in subject-scan order (subject offset ascending, then query offset ascending).

@@ -1,0 +1,342 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "trim_adapters",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.TrimAdapters",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AdapterTrimming.cs#L162",
+  "description": "cutadapt adapter removal (src/cutadapt _align.pyx Aligner.locate, adapters.py, modifiers.py AdapterCutter): every adapter is aligned semi-globally to the read (mismatches + indels, IUPAC N/R/Y... in the adapter, partial occurrences of >= minOverlap adapter bases at the allowed end, error rate = errors / aligned adapter length <= errorRate), the best adapter (highest score, then fewest errors, then first) is removed, up to 'times' rounds. Types: back (-a: adapter + following sequence removed), front (-g: adapter + preceding), anywhere (-b), noninternal_back (-a ADAPTERX), noninternal_front (-g XADAPTER), anchored_back (-a ADAPTER$), anchored_front (-g ^ADAPTER). Defaults -e 0.1, -O 3, --times 1. Not implemented: linked adapters, --revcomp, --action retain/mask/lowercase/crop.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Read sequences."
+      },
+      "adapters": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "sequence": {
+              "type": "string",
+              "description": "Adapter bases (IUPAC; U -> T, I -> N)."
+            },
+            "type": {
+              "type": "string",
+              "description": "back | front | anywhere | noninternal_back | noninternal_front | anchored_back | anchored_front (default back).",
+              "default": "back"
+            },
+            "errorRate": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "description": "Per-adapter maximum error rate (< 1) or number of errors (>= 1); null = global errorRate."
+            },
+            "minOverlap": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "Per-adapter minimum overlap; not allowed for anchored adapters."
+            },
+            "rightmost": {
+              "type": "boolean",
+              "description": "Prefer the rightmost occurrence (regular front/back adapters only).",
+              "default": false
+            }
+          },
+          "required": [
+            "sequence"
+          ]
+        },
+        "description": "Adapters; only the best match per round is removed."
+      },
+      "errorRate": {
+        "type": "number",
+        "description": "Maximum error rate (cutadapt -e, default 0.1); a value >= 1 is a number of errors converted per adapter to a rate.",
+        "default": 0.1
+      },
+      "minOverlap": {
+        "type": "integer",
+        "description": "Minimum overlap between read and adapter (cutadapt -O, default 3, >= 1); ignored for anchored adapters.",
+        "default": 3
+      },
+      "times": {
+        "type": "integer",
+        "description": "Maximum adapter removal rounds per read (cutadapt --times, default 1).",
+        "default": 1
+      },
+      "indels": {
+        "type": "boolean",
+        "description": "Allow insertions and deletions (default true; false = --no-indels).",
+        "default": true
+      },
+      "adapterWildcards": {
+        "type": "boolean",
+        "description": "Interpret IUPAC codes in the adapters (default true; false = cutadapt -N: plain upper-case ASCII comparison).",
+        "default": true
+      },
+      "readWildcards": {
+        "type": "boolean",
+        "description": "Interpret IUPAC codes in the reads (cutadapt --match-read-wildcards, default false).",
+        "default": false
+      },
+      "action": {
+        "type": "string",
+        "description": "'trim' (default, remove the adapter) or 'none' (only report matches).",
+        "default": "trim"
+      }
+    },
+    "required": [
+      "reads",
+      "adapters"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "sequence": {
+              "type": "string"
+            },
+            "matches": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "adapterIndex": {
+                    "type": "integer"
+                  },
+                  "type": {
+                    "type": "string"
+                  },
+                  "removed5Prime": {
+                    "type": "boolean"
+                  },
+                  "readStart": {
+                    "type": "integer"
+                  },
+                  "readStop": {
+                    "type": "integer"
+                  },
+                  "adapterStart": {
+                    "type": "integer"
+                  },
+                  "adapterStop": {
+                    "type": "integer"
+                  },
+                  "score": {
+                    "type": "integer"
+                  },
+                  "errors": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "adapterIndex",
+                  "type",
+                  "removed5Prime",
+                  "readStart",
+                  "readStop",
+                  "adapterStart",
+                  "adapterStop",
+                  "score",
+                  "errors"
+                ]
+              }
+            }
+          },
+          "required": [
+            "sequence",
+            "matches"
+          ]
+        }
+      },
+      "readsWithAdapter": {
+        "type": "integer",
+        "description": "Number of reads in which at least one adapter was found."
+      }
+    },
+    "required": [
+      "reads",
+      "readsWithAdapter"
+    ]
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "reads is null"
+    },
+    {
+      "code": 4001,
+      "message": "adapters is null"
+    },
+    {
+      "code": 4002,
+      "message": "unknown adapter type / action, empty or non-IUPAC adapter, minOverlap < 1, times < 1 or errorRate < 0"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Regular 3' adapter (cutadapt guide, -a ADAPTER -N)",
+      "input": {
+        "reads": [
+          "mysequen",
+          "mysequenceADAP",
+          "mysequenceADAPTER",
+          "mysequenceADAPTERsomethingelse",
+          "ADAPTERsomething"
+        ],
+        "adapters": [
+          {
+            "sequence": "ADAPTER",
+            "type": "back"
+          }
+        ],
+        "adapterWildcards": false
+      },
+      "output": {
+        "reads": [
+          {
+            "sequence": "mysequen",
+            "matches": []
+          },
+          {
+            "sequence": "mysequence",
+            "matches": [
+              {
+                "adapterIndex": 0,
+                "type": "Back",
+                "removed5Prime": false,
+                "readStart": 10,
+                "readStop": 14,
+                "adapterStart": 0,
+                "adapterStop": 4,
+                "score": 4,
+                "errors": 0
+              }
+            ]
+          },
+          {
+            "sequence": "mysequence",
+            "matches": [
+              {
+                "adapterIndex": 0,
+                "type": "Back",
+                "removed5Prime": false,
+                "readStart": 10,
+                "readStop": 17,
+                "adapterStart": 0,
+                "adapterStop": 7,
+                "score": 7,
+                "errors": 0
+              }
+            ]
+          },
+          {
+            "sequence": "mysequence",
+            "matches": [
+              {
+                "adapterIndex": 0,
+                "type": "Back",
+                "removed5Prime": false,
+                "readStart": 10,
+                "readStop": 17,
+                "adapterStart": 0,
+                "adapterStop": 7,
+                "score": 7,
+                "errors": 0
+              }
+            ]
+          },
+          {
+            "sequence": "",
+            "matches": [
+              {
+                "adapterIndex": 0,
+                "type": "Back",
+                "removed5Prime": false,
+                "readStart": 0,
+                "readStop": 7,
+                "adapterStart": 0,
+                "adapterStop": 7,
+                "score": 7,
+                "errors": 0
+              }
+            ]
+          }
+        ],
+        "readsWithAdapter": 4
+      }
+    },
+    {
+      "name": "Anchored 5' adapter repeated, --times 5 (cutadapt guide)",
+      "input": {
+        "reads": [
+          "ADAPTERADAPTERADAPTERmysequence"
+        ],
+        "adapters": [
+          {
+            "sequence": "ADAPTER",
+            "type": "anchored_front"
+          }
+        ],
+        "times": 5,
+        "adapterWildcards": false
+      },
+      "output": {
+        "reads": [
+          {
+            "sequence": "mysequence",
+            "matches": [
+              {
+                "adapterIndex": 0,
+                "type": "AnchoredFront",
+                "removed5Prime": true,
+                "readStart": 0,
+                "readStop": 7,
+                "adapterStart": 0,
+                "adapterStop": 7,
+                "score": 7,
+                "errors": 0
+              },
+              {
+                "adapterIndex": 0,
+                "type": "AnchoredFront",
+                "removed5Prime": true,
+                "readStart": 0,
+                "readStop": 7,
+                "adapterStart": 0,
+                "adapterStop": 7,
+                "score": 7,
+                "errors": 0
+              },
+              {
+                "adapterIndex": 0,
+                "type": "AnchoredFront",
+                "removed5Prime": true,
+                "readStart": 0,
+                "readStop": 7,
+                "adapterStart": 0,
+                "adapterStop": 7,
+                "score": 7,
+                "errors": 0
+              }
+            ]
+          }
+        ],
+        "readsWithAdapter": 1
+      }
+    }
+  ]
+}

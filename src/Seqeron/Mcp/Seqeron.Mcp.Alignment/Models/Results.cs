@@ -216,6 +216,18 @@ public record QualityTrimIndexResult(int Start, int Stop);
 /// <summary>Cut index of a single-end trimmer (<c>nextseq_trim_index</c>, <c>poly_a_trim_index</c>).</summary>
 public record TrimIndexResult(int Index);
 
+/// <summary>One adapter of <c>trim_adapters</c>: sequence, placement type and optional per-adapter overrides.</summary>
+public record AdapterInput(string Sequence, string Type = "back", double? ErrorRate = null, int? MinOverlap = null, bool Rightmost = false);
+
+/// <summary>One adapter match (cutadapt SingleMatch): aligned read interval [ReadStart, ReadStop), adapter interval [AdapterStart, AdapterStop), score, errors.</summary>
+public record AdapterMatchDto(int AdapterIndex, string Type, bool Removed5Prime, int ReadStart, int ReadStop, int AdapterStart, int AdapterStop, int Score, int Errors);
+
+/// <summary>A read after adapter removal with the matches of the rounds that found an adapter.</summary>
+public record AdapterTrimmedReadDto(string Sequence, AdapterMatchDto[] Matches);
+
+/// <summary>Result of <c>trim_adapters</c>: one entry per input read plus the number of reads with at least one match.</summary>
+public record TrimAdaptersResult(AdapterTrimmedReadDto[] Reads, int ReadsWithAdapter);
+
 /// <summary>A node of a de Bruijn graph with its successors (out-adjacency list entry; repeated successors = multiedges).</summary>
 public record DeBruijnNodeDto(string Node, string[] Successors);
 

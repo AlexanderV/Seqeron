@@ -131,4 +131,33 @@ public class SplicedStopAndSumStatisticsToolsTests
             Assert.That(plain.Missing, Is.EqualTo(1));
         });
     }
+
+    [Test]
+    public void FindProteinMarkerHits_ExtensionOption_IsForwarded_AndValidated()
+    {
+        var asm = Asm();
+        var lib = SourceGa.FindProteinMarkerHits(Protein, asm.Select(s => (s.Id, s.Sequence)), extension: SourceGa.ProteinExtension.BlastXDrop);
+        var viaMcp = ChromosomeTools.FindProteinMarkerHits(Protein, asm, extension: "BlastXDrop").Items;
+        var lower = ChromosomeTools.FindProteinMarkerHits(Protein, asm, extension: "blastxdrop").Items;
+        var byDefault = ChromosomeTools.FindProteinMarkerHits(Protein, asm).Items;
+        var exhaustive = SourceGa.FindProteinMarkerHits(Protein, asm.Select(s => (s.Id, s.Sequence)));
+        Assert.Multiple(() =>
+        {
+            Assert.That(viaMcp, Is.EqualTo(lib));
+            Assert.That(lower, Is.EqualTo(lib));
+            Assert.That(byDefault, Is.EqualTo(exhaustive), "default stays the exhaustive extension");
+            Assert.Throws<ArgumentException>(() => ChromosomeTools.FindProteinMarkerHits(Protein, asm, extension: "nonsense"));
+            Assert.Throws<ArgumentException>(() => ChromosomeTools.AssessProteinCompleteness(asm, [new("m", Protein)], extension: "42"));
+        });
+    }
+
+    [Test]
+    public void AssessProteinCompleteness_ExtensionOption_IsForwarded()
+    {
+        var asm = Asm();
+        var markers = new List<NamedSequence> { new("m", Protein) };
+        var viaMcp = ChromosomeTools.AssessProteinCompleteness(asm, markers, extension: "blastXDrop");
+        var lib = SourceGa.AssessProteinCompleteness(asm.Select(s => (s.Id, s.Sequence)), [("m", Protein)], extension: SourceGa.ProteinExtension.BlastXDrop);
+        Assert.That((viaMcp.Complete, viaMcp.Fragmented, viaMcp.Missing), Is.EqualTo((lib.Complete, lib.Fragmented, lib.Missing)));
+    }
 }

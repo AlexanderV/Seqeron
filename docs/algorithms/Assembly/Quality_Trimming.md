@@ -132,7 +132,29 @@ MCP tool `quality_trim_reads` exposes it as `bwaMinLength`. Oracle: a verbatim t
 
 **cutadapt `--nextseq-trim` and `--poly-a` (opt-in, A8-3).** `SequenceAssembler.NextSeqTrimIndex(sequence, phred, cutoff)` ports `qualtrim.nextseq_trim_index`: the 3' running sum with every `G` counted as quality `cutoff − 1` (NextSeq two-colour chemistry: a dark cycle reads as high-quality G). `SequenceAssembler.PolyATrimIndex(sequence, revcomp)` ports `poly_a_trim_index`: +1 per `A` (`T` for the head), −2 otherwise, maximal score with error rate ≤ 0.2 (`errors × 5 ≤ length`), tails/heads shorter than 3 ignored; comparisons are upper-case only as in cutadapt. `ReadTrimOptions` (`NextSeqCutoff`, `TrimPolyATail`, `TrimPolyTHead`) enables them in `TrimReads` / `QualityTrimReads(reads, options)` in cutadapt's `cli.py` order (nextseq → quality → poly-A → `-m`). Oracle: the installed cutadapt 5.2 functions themselves (`tools/review/oracles/B10/trim_nextseq_polya_oracle.py`): 20 000 random reads × (nextseq + poly-A + poly-T) = 60 000 index comparisons, 0 mismatches; 600 full-pipeline rows are the unit-test corpus.
 
-**Not implemented:** other trimming models (Trimmomatic SLIDINGWINDOW / LEADING / TRAILING) live in `QualityScoreAnalyzer` (IO); adapter removal.
+**cutadapt adapter trimming (R3-WP5, F420).** `SequenceAssembler.TrimAdapters(reads, adapters, errorRate = 0.1, minOverlap = 3, times = 1, indels = true, adapterWildcards = true, readWildcards = false, action = Trim)` ports cutadapt's adapter model (`_align.pyx` `Aligner.locate`, `adapters.py`, `modifiers.py` `AdapterCutter`, `parser.py`, `cli.py`; file `SequenceAssembler.AdapterTrimming.cs`):
+
+| `AdapterType` | cutadapt | Alignment flags (adapter = reference, read = query) | Removed |
+|---|---|---|---|
+| `Back` | `-a ADAPTER` | read start, read stop and adapter end may be skipped (`BACK`) | adapter + everything after |
+| `Front` | `-g ADAPTER` | read start, read stop and adapter start free (`FRONT`) | adapter + everything before |
+| `Anywhere` | `-b ADAPTER` | all four ends free (semi-global) | before if the match starts at read base 0, else after |
+| `NonInternalBack` | `-a ADAPTERX` | read start + adapter end free (`BACK_NOT_INTERNAL`) | adapter + after, only at the 3' end |
+| `NonInternalFront` | `-g XADAPTER` | adapter start + read stop free (`FRONT_NOT_INTERNAL`) | adapter + before, only at the 5' end |
+| `AnchoredBack` | `-a ADAPTER$` | read start free (`SUFFIX`); full adapter required | adapter + after |
+| `AnchoredFront` | `-g ^ADAPTER` | read stop free (`PREFIX`); full adapter required | adapter + before |
+
+The alignment is cutadapt's: unit costs (mismatch / insertion / deletion = 1 error; scores +1 / -1 / -2), Ukkonen cut-off `k = floor(e * |adapter|)`, accepted when `length >= minOverlap` and `errors <= effective_length * e`
+(an adapter `N` is a wildcard that is not counted in the length), best match = highest score, then fewest errors, then leftmost start (the `origin` rule of `locate`, including the stale-`origin` comparison of the final column
+scan, which is reproduced on purpose). `-e >= 1` is a number of errors converted per adapter (`errors / non-N length`); `;rightmost` (`AdapterSpec.Rightmost`) aligns the reversed adapter and read. Several adapters: the best score wins, a tie goes to
+the fewer errors, then to the first adapter; `times` repeats the round on the remaining read (`--times`). Anchored adapters with `indels = false` use cutadapt's `PrefixComparer` / `SuffixComparer` (Hamming, no DP).
+Reads are compared upper-case (the output keeps the input case); `adapterWildcards = false` is cutadapt `-N` (plain upper-cased ASCII comparison, which is how the documentation examples with the non-DNA adapter `ADAPTER` run);
+`readWildcards` is `--match-read-wildcards`. `AdapterSpec.Parse` accepts cutadapt's placement notation (`ADAPTERX`, `ADAPTER$`, `XADAPTER`, `^ADAPTER`, `N{5}`). `FindAdapterMatch` returns the best match of one read without trimming.
+MCP tool `trim_adapters`. Oracle: `tools/review/oracles/B10/adapter_trim_oracle.py` (independent transcription of `_align.pyx` + `adapters.py`; 600 generated cases in `TestData/Assembly/adapter_trim_oracle.jsonl`, 218 with at least one match, 11+ multi-round) and the 30 worked examples of cutadapt `doc/guide.rst`
+(`Guide_*` tests; expected values are the strings printed in the documentation).
+
+**Not implemented (adapters):** linked adapters (`-a A...B`), `--revcomp`, `--action` retain / mask / lowercase / crop (only `Trim` and `None`), paired-end options, adapter lists from FASTA, `--max-n`-style read filters, cutadapt's k-mer
+pre-filter and multi-adapter index (they only skip alignments that cannot match; the result is that of the plain aligner), `-e` statistics report. Other trimming models (Trimmomatic SLIDINGWINDOW / LEADING / TRAILING) live in `QualityScoreAnalyzer` (IO).
 
 ### 5.4 Deviations and Assumptions
 

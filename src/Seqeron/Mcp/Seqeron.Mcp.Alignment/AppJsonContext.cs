@@ -16,6 +16,8 @@ namespace Seqeron.Mcp.Alignment;
 [JsonSerializable(typeof(ContigLinkInput[]))]
 [JsonSerializable(typeof(QualityReadInput))]
 [JsonSerializable(typeof(QualityReadInput[]))]
+[JsonSerializable(typeof(AdapterInput))]
+[JsonSerializable(typeof(AdapterInput[]))]
 // SequenceAligner outputs
 [JsonSerializable(typeof(AlignmentResultDto))]
 [JsonSerializable(typeof(AlignmentStatisticsDto))]
@@ -48,6 +50,9 @@ namespace Seqeron.Mcp.Alignment;
 [JsonSerializable(typeof(CoverageResult))]
 [JsonSerializable(typeof(ConsensusResult))]
 [JsonSerializable(typeof(TrimmedReadsResult))]
+[JsonSerializable(typeof(AdapterMatchDto))]
+[JsonSerializable(typeof(AdapterTrimmedReadDto))]
+[JsonSerializable(typeof(TrimAdaptersResult))]
 [JsonSerializable(typeof(CorrectedReadsResult))]
 [JsonSerializable(typeof(QuakeCorrectionResult))]
 [JsonSerializable(typeof(QuakeReadResult))]

@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 520 | 520 |
-| Schema+Binding tests | 520 | 520 |
-| Docs (.md + .mcp.json) | 520 | 520 |
+| Gold-standard binding | 521 | 521 |
+| Schema+Binding tests | 521 | 521 |
+| Docs (.md + .mcp.json) | 521 | 521 |
 
 ## Per-server summary
 
@@ -20,7 +20,7 @@
 | Core | SuffixTree.Mcp.Core | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 | Sequence | Seqeron.Mcp.Sequence | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
 | Parsers | Seqeron.Mcp.Parsers | 41 | 41/41 | 41/41 | 41/41 | ✅ done |
-| Alignment | Seqeron.Mcp.Alignment | 57 | 57/57 | 57/57 | 57/57 | ✅ done |
+| Alignment | Seqeron.Mcp.Alignment | 58 | 58/58 | 58/58 | 58/58 | ✅ done |
 | Analysis | Seqeron.Mcp.Analysis | 127 | 127/127 | 127/127 | 127/127 | ✅ done |
 | Annotation | Seqeron.Mcp.Annotation | 130 | 130/130 | 130/130 | 130/130 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 43 | 43/43 | 43/43 | 43/43 | ✅ done |
@@ -140,7 +140,7 @@
 | 40 | `vcf_variant_length` | ☑ | ☑ | ☑ |
 | 41 | `vcf_write` | ☑ | ☑ | ☑ |
 
-### Alignment (Seqeron.Mcp.Alignment) — 57 tools
+### Alignment (Seqeron.Mcp.Alignment) — 58 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -201,6 +201,7 @@
 | 55 | `gap_observation_std_dev` | ☑ | ☑ | ☑ |
 | 56 | `place_read_pairs` | ☑ | ☑ | ☑ |
 | 57 | `transitive_reduce_string_graph` | ☑ | ☑ | ☑ |
+| 58 | `trim_adapters` | ☑ | ☑ | ☑ |
 
 ### Analysis (Seqeron.Mcp.Analysis) — 127 tools
 

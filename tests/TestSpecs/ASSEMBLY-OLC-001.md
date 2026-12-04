@@ -246,3 +246,8 @@ Current `[Test]`/`[TestCase]`/`[Property]` methods of the test classes that exer
 
 ## R3-WP4b addendum (A20-15d, F382): EMBOSS matrices in MergeSequences
 `EmbossSubstitutionMatrices` (EDNAFULL, EDNAMAT, EDNASIMPLE, `Parse`), `MergeSequences(..., matrix)`, MCP `merge_sequences.matrix`. Tests (SequenceAssembler_EmbossMatrices_Tests): `Get_EveryCell_EqualsTheEmbossDataFile` (3 matrices, all 256+289+289 cells, upper/lower case, test-side parse of the data files), `Get_ForeignSymbol_ScoresTheMatrixMinimum_AndNamesAreCaseInsensitive`, `Parse_ReadsEmbossText_AndRejectsMalformedMatrices`, `AllEndsFreeScore_EqualsTheIndependentDp` (90 rows of `emboss_matrices_oracle.py`), `MergeSequences_ExactOverlap_IsMatrixIndependent`, `MergeSequences_DefaultMatrixIsEdnaFull_AndInvalidCombinationsThrow`.
+
+
+## R3-WP5 addendum (2026-12-04): generalized suffix array (F421)
+
+Class `SequenceAssembler_OverlapIndex_Tests` (Unit/Alignment): `FindAllOverlaps_ExactIdentity_EqualsAllPairsScan_On2500RandomReadSets`, `RemoveContainedReads_ExactIdentity_EqualsFindContainerScan_On2500RandomReadSets_BothStrandModels`, `FindAllOverlaps_ExactIdentity_HandCheckedExample_LongestSuffixPrefixPerPair`, `FindAllOverlaps_ExactIdentity_ReadContainedAsSuffix_IsReportedWithItsFullLength_AndCaseIsFolded`, `ExactPath_ScalesNearLinearly_AndAgreesWithTheScanOnAGenomeSample`.
