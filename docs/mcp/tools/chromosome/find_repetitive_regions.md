@@ -33,7 +33,7 @@ cut-offs active `copies` is the largest unit *score*. The optional merge pass (`
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.cs#L1557](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1557)
+- Source: [GenomeAssemblyAnalyzer.cs#L1558](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1558)
 
 ## Input Schema
 
@@ -96,4 +96,4 @@ Given percentiles must be ordered low ≤ extend ≤ threshold ≤ high; a deriv
 ## References
 
 - Morgulis A. et al. (2006) WindowMasker, Bioinformatics 22:134–141; NCBI C++ Toolkit `src/algo/winmask` (`win_mask_gen_counts.cpp`, `seq_masker_istat_ascii.cpp`, `win_mask_config.cpp`).
-- [GenomeAssemblyAnalyzer.FindRepetitiveRegions](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1557)
+- [GenomeAssemblyAnalyzer.FindRepetitiveRegions](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1558)

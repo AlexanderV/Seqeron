@@ -24,6 +24,8 @@ namespace Seqeron.Mcp.Chromosome;
 [JsonSerializable(typeof(IReadOnlyList<DepthSample>))]
 [JsonSerializable(typeof(KmerCount))]
 [JsonSerializable(typeof(IReadOnlyList<KmerCount>))]
+[JsonSerializable(typeof(KmerHistogramBin))]
+[JsonSerializable(typeof(IReadOnlyList<KmerHistogramBin>))]
 [JsonSerializable(typeof(IReadOnlyList<int>))]
 [JsonSerializable(typeof(IReadOnlyList<double>))]
 
@@ -53,6 +55,8 @@ namespace Seqeron.Mcp.Chromosome;
 [JsonSerializable(typeof(NucmerAlignmentsResult))]
 [JsonSerializable(typeof(IReadOnlyList<GenomeAssemblyAnalyzer.ReferenceAlignment>))]
 [JsonSerializable(typeof(GenomeAssemblyAnalyzer.ReferenceMisassemblyReport))]
+[JsonSerializable(typeof(GenomeAssemblyAnalyzer.DnadiffReport))]
+[JsonSerializable(typeof(GenomeAssemblyAnalyzer.AssemblySketchComparison))]
 
 // ===== Output wrapper DTOs =====
 [JsonSerializable(typeof(PloidyResult))]
@@ -77,6 +81,9 @@ namespace Seqeron.Mcp.Chromosome;
 [JsonSerializable(typeof(ScaffoldStructuresResult))]
 [JsonSerializable(typeof(NamedSequencesResult))]
 [JsonSerializable(typeof(KmerCompletenessResult))]
+[JsonSerializable(typeof(GenomeScopeFitResult))]
+[JsonSerializable(typeof(SplicedProteinHitsResult))]
+[JsonSerializable(typeof(GenomeAssemblyAnalyzer.SplicedProteinHit))]
 [JsonSerializable(typeof(RepetitiveRegion))]
 [JsonSerializable(typeof(RepetitiveRegionsResult))]
 [JsonSerializable(typeof(TandemRepeat))]

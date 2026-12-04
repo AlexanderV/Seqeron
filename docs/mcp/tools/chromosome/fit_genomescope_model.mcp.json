@@ -1,0 +1,334 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "fit_genomescope_model",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "GenomeAssemblyAnalyzer.FitGenomeScopeModel",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.GenomeScopeFit.cs#L80",
+  "description": "Fit the GenomeScope 2.0 negative-binomial mixture (ploidy 1-6, topology 0, bounded Levenberg-Marquardt in place of nlsLM) to a k-mer count histogram and report haploid genome size, heterozygosity (sum of the het rates), repeat length and fraction, unique length, per-base sequencing error rate, k-mer coverage, over-dispersion and model amplitude. The last histogram row is dropped as the overflow bin (as genomescope.R) unless dropOverflowBin = false. Fails when no model converges.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "histogram": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "coverage": {
+              "type": "integer"
+            },
+            "frequency": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "coverage",
+            "frequency"
+          ]
+        },
+        "description": "k-mer histogram (coverage, frequency), ascending coverage from 1 (jellyfish histo / kmc_tools histogram)."
+      },
+      "k": {
+        "type": "integer",
+        "description": "k-mer length (>= 1)."
+      },
+      "ploidy": {
+        "type": "integer",
+        "description": "Ploidy 1-6 (default 2)."
+      },
+      "maxKmerCoverage": {
+        "type": "integer",
+        "description": "Ignore k-mers above this coverage; -1 = no limit (GenomeScope --max_kmercov)."
+      },
+      "initialKmerCoverage": {
+        "type": "number",
+        "description": "Initial k-mer coverage; -1 = detect (GenomeScope --kmercov)."
+      },
+      "dropOverflowBin": {
+        "type": "boolean",
+        "description": "Drop the last histogram row (overflow bin), as genomescope.R (default true)."
+      }
+    },
+    "required": [
+      "histogram",
+      "k"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "ploidy": {
+        "type": "integer"
+      },
+      "k": {
+        "type": "integer"
+      },
+      "repetitiveness": {
+        "type": "number"
+      },
+      "heterozygosities": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      },
+      "heterozygosity": {
+        "type": "number"
+      },
+      "kmerCoverage": {
+        "type": "number"
+      },
+      "kmerCoverageStdErr": {
+        "type": "number"
+      },
+      "bias": {
+        "type": "number"
+      },
+      "modelLength": {
+        "type": "number"
+      },
+      "genomeSize": {
+        "type": "number"
+      },
+      "repeatLength": {
+        "type": "number"
+      },
+      "uniqueLength": {
+        "type": "number"
+      },
+      "repeatFraction": {
+        "type": "number"
+      },
+      "errorRate": {
+        "type": "number"
+      },
+      "errorKmers": {
+        "type": "number"
+      },
+      "totalKmers": {
+        "type": "number"
+      },
+      "deviance": {
+        "type": "number"
+      },
+      "round": {
+        "type": "integer"
+      }
+    },
+    "required": [
+      "ploidy",
+      "k",
+      "repetitiveness",
+      "heterozygosities",
+      "heterozygosity",
+      "kmerCoverage",
+      "kmerCoverageStdErr",
+      "bias",
+      "modelLength",
+      "genomeSize",
+      "repeatLength",
+      "uniqueLength",
+      "repeatFraction",
+      "errorRate",
+      "errorKmers",
+      "totalKmers",
+      "deviance",
+      "round"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Histogram cannot be null"
+    },
+    {
+      "code": 1002,
+      "message": "k must be at least 1"
+    },
+    {
+      "code": 1003,
+      "message": "Ploidy must be between 1 and 6"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Diploid spectrum (shape only; see the algorithm document for the oracle values)",
+      "description": "Fit a diploid model to a short illustrative histogram.",
+      "input": {
+        "histogram": [
+          {
+            "coverage": 1,
+            "frequency": 2000
+          },
+          {
+            "coverage": 2,
+            "frequency": 900
+          },
+          {
+            "coverage": 3,
+            "frequency": 300
+          },
+          {
+            "coverage": 4,
+            "frequency": 120
+          },
+          {
+            "coverage": 5,
+            "frequency": 60
+          },
+          {
+            "coverage": 6,
+            "frequency": 40
+          },
+          {
+            "coverage": 7,
+            "frequency": 30
+          },
+          {
+            "coverage": 8,
+            "frequency": 25
+          },
+          {
+            "coverage": 9,
+            "frequency": 24
+          },
+          {
+            "coverage": 10,
+            "frequency": 26
+          },
+          {
+            "coverage": 11,
+            "frequency": 40
+          },
+          {
+            "coverage": 12,
+            "frequency": 80
+          },
+          {
+            "coverage": 13,
+            "frequency": 150
+          },
+          {
+            "coverage": 14,
+            "frequency": 260
+          },
+          {
+            "coverage": 15,
+            "frequency": 420
+          },
+          {
+            "coverage": 16,
+            "frequency": 600
+          },
+          {
+            "coverage": 17,
+            "frequency": 850
+          },
+          {
+            "coverage": 18,
+            "frequency": 1100
+          },
+          {
+            "coverage": 19,
+            "frequency": 1250
+          },
+          {
+            "coverage": 20,
+            "frequency": 1300
+          },
+          {
+            "coverage": 21,
+            "frequency": 1200
+          },
+          {
+            "coverage": 22,
+            "frequency": 1050
+          },
+          {
+            "coverage": 23,
+            "frequency": 880
+          },
+          {
+            "coverage": 24,
+            "frequency": 700
+          },
+          {
+            "coverage": 25,
+            "frequency": 520
+          },
+          {
+            "coverage": 26,
+            "frequency": 400
+          },
+          {
+            "coverage": 27,
+            "frequency": 300
+          },
+          {
+            "coverage": 28,
+            "frequency": 220
+          },
+          {
+            "coverage": 29,
+            "frequency": 170
+          },
+          {
+            "coverage": 30,
+            "frequency": 130
+          },
+          {
+            "coverage": 31,
+            "frequency": 100
+          },
+          {
+            "coverage": 32,
+            "frequency": 80
+          },
+          {
+            "coverage": 33,
+            "frequency": 60
+          },
+          {
+            "coverage": 34,
+            "frequency": 50
+          },
+          {
+            "coverage": 35,
+            "frequency": 40
+          },
+          {
+            "coverage": 36,
+            "frequency": 35
+          },
+          {
+            "coverage": 37,
+            "frequency": 30
+          },
+          {
+            "coverage": 38,
+            "frequency": 25
+          },
+          {
+            "coverage": 39,
+            "frequency": 20
+          },
+          {
+            "coverage": 40,
+            "frequency": 15
+          },
+          {
+            "coverage": 41,
+            "frequency": 10
+          },
+          {
+            "coverage": 42,
+            "frequency": 5
+          }
+        ],
+        "k": 21,
+        "ploidy": 2
+      }
+    }
+  ]
+}

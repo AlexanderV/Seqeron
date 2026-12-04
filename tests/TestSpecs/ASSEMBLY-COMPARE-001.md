@@ -130,3 +130,19 @@ Methods: `GenomeAssemblyAnalyzer.NucmerAlign`, `DeltaFilter` (`GenomeAssemblyAna
 | X5 | -i/-l, -q, -m, -g, -u, invalid options | hand-derived keeps | `DeltaFilter_MinIdentityAndLength_AreFilters`, `…_QueryLis_…`, `…_GlobalLis_DropsTranslocatedAlignment`, `…_Unique_…`, `…_InvalidOptions_Throw` |
 | X6 | QUAST wiring | `extend: true` identity < 100 and `MinIdentity` effective; default unchanged (100) | `FindReferenceAlignments_Extend_CarriesRealIdentity_DefaultKeeps100`, `AnalyzeAssemblyAgainstReference_Extend_MinIdentityRejectsLowIdentityBlocks` |
 | X7 | MCP wrappers | delegate, validate, registration list | Mcp.Chromosome `NucmerAlignAssembliesTests` (4), `ToolRegistrationContractTests` |
+
+## R1-WP25 addendum (2026-12-04): dnadiff statistics and Mash sketch comparison (A13-5, A13-6)
+
+Methods: `GenomeAssemblyAnalyzer.Dnadiff`, `FormatDelta` (`GenomeAssemblyAnalyzer.Dnadiff.cs`), `CompareAssembliesMinHash` (`GenomeAssemblyAnalyzer.MinHashSketch.cs`; sketch pipeline = `KmerAnalyzer.CreateMinHashSketch` / `CompareMinHashSketches`). MCP: `dnadiff_assemblies`, `compare_assemblies_minhash`. Oracles: `tools/review/oracles/B10/dnadiff_oracle.py` (+ `dnadiff_cases_gen.py`; rows `TestData/Assembly/dnadiff_oracle.jsonl`), `minhash_assembly_oracle.py` (pip mmh3; rows `minhash_assembly_oracle.jsonl`).
+
+| ID | Test Case | Expected | Test |
+|----|-----------|----------|------|
+| D1 | 13 random multi-record cases (SNP/indel, inversion, relocation, tandem and distant duplication, insertion, translocation, RC and unaligned records) | every report field, delta text, cover flags and every show-diff row equal oracle | `GenomeAssemblyAnalyzer_Dnadiff_Tests.Report_MatchesIndependentDnadiffOracle` (13) |
+| D2 | oracle rows exercise BRK, GAP, INV, JMP, DUP, SEQ | all six types present | `OracleCases_CoverEveryShowDiffFeatureType` |
+| D3 | identical / one substitution / 1-base deletion and insertion / unaligned records / empty | 100 %, 0 SNP; 1 good SNP `XY`; indels `X.` / `.T`; unaligned lists; zero report | `IdenticalAssemblies_…`, `SingleSubstitution_…`, `SingleBaseDeletionAndInsertion_…`, `UnrelatedRecords_…`, `EmptyAssemblies_…` |
+| D4 | validation, delta writer, determinism | throws; MUMmer layout; stable | `InputValidation`, `FormatDelta_WritesMummerLayout`, `Report_IsDeterministic` |
+| M1 | 24 random two-assembly sketches (k 8-31, s 30-1000, seed 42/7) | length, sketch sizes, x, denominator, J, D equal mmh3 oracle | `GenomeAssemblyAnalyzer_AssemblyMinHash_Tests.Sketch_MatchesMmh3Oracle` (24) |
+| M2 | MurmurHash3_x64_128 vectors | equal mmh3 | `MurmurHash3_MatchesMmh3Vectors` |
+| M3 | identical, strand/order invariance, disjoint, exact-vs-sketch tolerance, validation, exact stays default | D 0 / 0 / 1; estimate within 5 sigma; throws | `IdenticalAssemblies_…`, `StrandAndContigOrder_…`, `DisjointAssemblies_…`, `SketchEstimate_TracksExactJaccard_…`, `InputValidation`, `ExactComparisonRemainsDefault_SketchIsOptIn` |
+| W1 | MCP wrappers | delegate, validate, registration list | Mcp.Chromosome `DnadiffMinHashToolsTests` (4), `ToolRegistrationContractTests` |
+

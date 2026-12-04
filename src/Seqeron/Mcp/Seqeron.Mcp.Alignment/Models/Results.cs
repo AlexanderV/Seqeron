@@ -171,6 +171,9 @@ public record ReadPairDto(string Read1, string Read2);
 /// <summary>SSPACE-style scaffolding links built from read pairs; feed them to <c>scaffold_contigs</c>.</summary>
 public record ScaffoldLinksResult(ContigLinkInput[] Links);
 
+/// <summary>Contigs after Velvet Pebble read-pair repeat resolution (strand-canonical, longest first).</summary>
+public record RepeatResolutionResult(string[] Contigs, int ContigCount, int LongestContig, int TotalLength);
+
 /// <summary>Per-base coverage depth array.</summary>
 public record CoverageResult(int[] Coverage);
 

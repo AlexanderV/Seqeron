@@ -725,6 +725,65 @@ public class ChromosomeTools
         }));
     }
 
+    // ===== WP25 (A13-5 / A13-6): dnadiff statistics and Mash sketch comparison =====
+
+    [McpServerTool(Name = "dnadiff_assemblies", Title = "Assembly — dnadiff statistics (aligned bases, identity, SNPs, rearrangements)", ReadOnly = true)]
+    [Description("MUMmer 4 dnadiff report of assembly 2 (query) against assembly 1 (reference): nucmer alignments filtered 1-to-1 (delta-filter -1) and M-to-M (-m); aligned sequences/bases and percent, alignment counts, lengths and weighted AvgIdentity (show-coords), breakpoints, relocations (JMP), translocations (SEQ), inversions (INV), insertions and tandem insertions (show-diff), TotalSNPs / TotalIndels and good (buffer >= 20) ones with per-base-pair counts (show-snps -rlTHC), plus the show-diff feature rows and unaligned records.")]
+    public static SourceGa.DnadiffReport DnadiffAssemblies(
+        [Description("Assembly 1 sequences (reference).")] IReadOnlyList<NamedSequence> assembly1,
+        [Description("Assembly 2 sequences (query).")] IReadOnlyList<NamedSequence> assembly2,
+        [Description("nucmer minimum exact match length (-l; default 20).")] int minMatch = 20,
+        [Description("nucmer minimum cluster length (-c; default 65).")] int minCluster = 65,
+        [Description("nucmer maximum gap between clustered anchors (-g; default 90).")] int maxGap = 90,
+        [Description("Buffer from alignment ends / neighbouring variants for a SNP or indel to count as good (dnadiff SNPBuff; default 20).")] int goodVariantBuffer = 20)
+    {
+        if (assembly1 is null)
+            throw new ArgumentException("Assembly 1 cannot be null", nameof(assembly1));
+        if (assembly2 is null)
+            throw new ArgumentException("Assembly 2 cannot be null", nameof(assembly2));
+        if (minMatch <= 0 || minCluster <= 0)
+            throw new ArgumentException("minMatch and minCluster must be positive");
+        if (maxGap < 0)
+            throw new ArgumentException("maxGap must be non-negative", nameof(maxGap));
+        if (goodVariantBuffer < 0)
+            throw new ArgumentException("goodVariantBuffer must be non-negative", nameof(goodVariantBuffer));
+
+        return SourceGa.Dnadiff(
+            assembly1.Select(s => (s.Id, s.Sequence)),
+            assembly2.Select(s => (s.Id, s.Sequence)),
+            new SourceGa.DnadiffOptions
+            {
+                Nucmer = new SourceGa.NucmerOptions { MinMatch = minMatch, MinCluster = minCluster, MaxGap = maxGap },
+                GoodVariantBuffer = goodVariantBuffer,
+            });
+    }
+
+    [McpServerTool(Name = "compare_assemblies_minhash", Title = "Assembly — Mash sketch comparison (bottom-s MinHash)", ReadOnly = true)]
+    [Description("Mash bottom-s MinHash comparison of two assemblies (mash sketch -s + mash dist): canonical k-mers of all contigs, MurmurHash3_x64_128 (seed 42; h1 for k >= 17, low 32 bits otherwise), the s smallest distinct hashes; shared hashes x of the merged s, Jaccard estimate x/s, Mash distance D = -ln(2j/(1+j))/k and the Mash p-value. Opt-in estimator; compare_assemblies stays the exact k-mer comparison.")]
+    public static SourceGa.AssemblySketchComparison CompareAssembliesMinHash(
+        [Description("Assembly 1 sequences.")] IReadOnlyList<NamedSequence> assembly1,
+        [Description("Assembly 2 sequences.")] IReadOnlyList<NamedSequence> assembly2,
+        [Description("Name for assembly 1 (default Assembly1).")] string name1 = "Assembly1",
+        [Description("Name for assembly 2 (default Assembly2).")] string name2 = "Assembly2",
+        [Description("K-mer size, 1..32 (Mash default 21).")] int kmerSize = 21,
+        [Description("Sketch size s (Mash default 1000).")] int sketchSize = 1000,
+        [Description("MurmurHash3 seed (Mash default 42).")] uint seed = 42)
+    {
+        if (assembly1 is null)
+            throw new ArgumentException("Assembly 1 cannot be null", nameof(assembly1));
+        if (assembly2 is null)
+            throw new ArgumentException("Assembly 2 cannot be null", nameof(assembly2));
+        if (kmerSize < 1 || kmerSize > 32)
+            throw new ArgumentException("K-mer size must be between 1 and 32", nameof(kmerSize));
+        if (sketchSize < 1)
+            throw new ArgumentException("Sketch size must be positive", nameof(sketchSize));
+
+        return SourceGa.CompareAssembliesMinHash(
+            assembly1.Select(s => (s.Id, s.Sequence)),
+            assembly2.Select(s => (s.Id, s.Sequence)),
+            name1, name2, kmerSize, sketchSize, seed);
+    }
+
     [McpServerTool(Name = "evaluate_assembly_reference", Title = "Assembly — QUAST reference evaluation (misassemblies, NA50/NGA50)", ReadOnly = true)]
     [Description("QUAST reference-based evaluation of an assembly: extensive misassemblies (relocation, translocation, inversion), local misassemblies, scaffold-gap errors, aligned blocks with NA50/NGA50/LA50/LGA50, genome fraction and duplication ratio. Alignments are the nucmer-model MUM-cluster blocks (assembly vs reference, identity 100) unless supplied as QUAST coords (1-based; contigStart > contigEnd = reverse strand). Defaults of quast_libs/qconfig.py: extensive 1000, local 200, scaffold gap 10000, min alignment 65, min identity 95, circular reference.")]
     public static SourceGa.ReferenceMisassemblyReport EvaluateAssemblyReference(
@@ -894,6 +953,93 @@ public class ChromosomeTools
             assembly.Select(s => (s.Id, s.Sequence)),
             markerProteins.Select(s => (s.Id, s.Sequence)),
             identityThreshold, coverageThreshold, minLengthFraction, neighborhoodThreshold, twoHitWindow, maxEValue);
+    }
+
+    // ---- GenomeScope 2.0 k-mer spectrum fit (B10 R1-WP23, A11-4) ----
+    [McpServerTool(Name = "fit_genomescope_model", Title = "Assembly — GenomeScope 2.0 k-mer spectrum model fit", ReadOnly = true)]
+    [Description("Fit the GenomeScope 2.0 negative-binomial mixture (ploidy 1-6, topology 0, bounded Levenberg-Marquardt in place of nlsLM) to a k-mer count histogram and report haploid genome size, heterozygosity (sum of the het rates), repeat length and fraction, unique length, per-base sequencing error rate, k-mer coverage, over-dispersion and model amplitude. The last histogram row is dropped as the overflow bin (as genomescope.R) unless dropOverflowBin = false. Fails when no model converges.")]
+    public static GenomeScopeFitResult FitGenomeScopeModel(
+        [Description("k-mer histogram (coverage, frequency), ascending coverage from 1 (jellyfish histo / kmc_tools histogram).")] IReadOnlyList<KmerHistogramBin> histogram,
+        [Description("k-mer length (>= 1).")] int k,
+        [Description("Ploidy 1-6 (default 2).")] int ploidy = 2,
+        [Description("Ignore k-mers above this coverage; -1 = no limit (GenomeScope --max_kmercov).")] int maxKmerCoverage = -1,
+        [Description("Initial k-mer coverage; -1 = detect (GenomeScope --kmercov).")] double initialKmerCoverage = -1,
+        [Description("Drop the last histogram row (overflow bin), as genomescope.R (default true).")] bool dropOverflowBin = true)
+    {
+        if (histogram is null)
+            throw new ArgumentException("Histogram cannot be null", nameof(histogram));
+        if (k < 1)
+            throw new ArgumentException("k must be at least 1", nameof(k));
+        if (ploidy is < 1 or > 6)
+            throw new ArgumentException("Ploidy must be between 1 and 6", nameof(ploidy));
+
+        var f = SourceGa.FitGenomeScopeModel(
+            histogram.Select(b => (b.Coverage, b.Frequency)), k, ploidy, maxKmerCoverage, initialKmerCoverage, dropOverflowBin)
+            ?? throw new InvalidOperationException("GenomeScope model did not converge");
+        return new GenomeScopeFitResult(
+            f.Ploidy, f.K, f.Repetitiveness, f.Heterozygosities, f.Heterozygosity, f.KmerCoverage, f.KmerCoverageStdErr,
+            f.Bias, f.ModelLength, f.GenomeSize, f.RepeatLength, f.UniqueLength,
+            f.GenomeSize > 0 ? f.RepeatLength / f.GenomeSize : 0.0, f.ErrorRate, f.ErrorKmers, f.TotalKmers, f.Deviance, f.Round);
+    }
+
+    // ---- Spliced protein-to-genome alignment (B10 R1-WP23, A11-3b) ----
+    [McpServerTool(Name = "find_spliced_protein_hits", Title = "Assembly — Spliced protein-to-genome alignment (miniprot model)", ReadOnly = true)]
+    [Description("Aligns one protein marker to an assembly with splicing (miniprot model): tblastn-style seed hits (E-value <= seedMaxEValue) define genomic windows on either strand; the window is aligned by a local spliced dynamic programme with BLOSUM62 matches, affine protein gaps (11 + k), codon deletions, frameshifts (23) and introns in phase 0, 1 and 2 (intron open 29 + donor/acceptor penalties by signal: GT..AG 0, GT weak context 8, GC donor 15, AT..AC 21, other 30). Returns per locus the exon list (0-based inclusive contig coordinates and marker residue ranges), the intron signals (e.g. GT-AG), score, identity and marker coverage.")]
+    public static SplicedProteinHitsResult FindSplicedProteinHits(
+        [Description("Marker protein sequence (amino-acid letters, non-empty).")] string markerSequence,
+        [Description("Assembled nucleotide sequences (id, sequence).")] IReadOnlyList<NamedSequence> assembly,
+        [Description("Minimum intron length (default 30; at least 4).")] int minIntron = SourceGa.DefaultSplicedMinIntron,
+        [Description("Maximum intron length for window sizing (default 10000; at least minIntron).")] int maxIntron = SourceGa.DefaultSplicedMaxIntron,
+        [Description("E-value cut-off of the seed hits (> 0; default 1e-3).")] double seedMaxEValue = SourceGa.DefaultProteinMaxEValue)
+    {
+        if (markerSequence is null)
+            throw new ArgumentException("Marker sequence cannot be null", nameof(markerSequence));
+        if (assembly is null)
+            throw new ArgumentException("Assembly cannot be null", nameof(assembly));
+        if (minIntron < 4)
+            throw new ArgumentException("Minimum intron length must be at least 4", nameof(minIntron));
+        if (maxIntron < minIntron)
+            throw new ArgumentException("Maximum intron length cannot be below the minimum", nameof(maxIntron));
+        if (!(seedMaxEValue > 0))
+            throw new ArgumentException("Seed E-value cut-off must be positive", nameof(seedMaxEValue));
+
+        return new(SourceGa.FindSplicedProteinHits(markerSequence, assembly.Select(s => (s.Id, s.Sequence)),
+            minIntron, maxIntron, seedMaxEValue));
+    }
+
+    [McpServerTool(Name = "assess_spliced_protein_completeness", Title = "Assembly — BUSCO-like completeness with spliced protein alignment (miniprot model)", ReadOnly = true)]
+    [Description("Assess assembly completeness with protein marker genes aligned with splicing (see find_spliced_protein_hits): each marker is classified with the compleasm rules (identity 0.4 protein default) into complete single-copy / duplicated / fragmented / missing; a gene with introns is one complete hit instead of several fragments. BUSCO percentages and C:S:D:F:M notation.")]
+    public static SourceGa.CompletenessResult AssessSplicedProteinCompleteness(
+        [Description("Assembled nucleotide sequences (id, sequence).")] IReadOnlyList<NamedSequence> assembly,
+        [Description("Marker proteins (geneId, amino-acid sequence).")] IReadOnlyList<NamedSequence> markerProteins,
+        [Description("Identity threshold in [0, 1] (compleasm min_identity; protein default 0.4).")] double identityThreshold = SourceGa.DefaultProteinIdentityThreshold,
+        [Description("Aligned-fraction threshold for a complete hit in [0, 1] (compleasm min_complete; default 0.9).")] double coverageThreshold = 0.9,
+        [Description("Aligned fraction that makes a hit valid regardless of identity, in [0, 1] (compleasm min_length_percent; default 0.6).")] double minLengthFraction = SourceGa.DefaultMarkerMinLengthFraction,
+        [Description("Minimum intron length (default 30; at least 4).")] int minIntron = SourceGa.DefaultSplicedMinIntron,
+        [Description("Maximum intron length for window sizing (default 10000).")] int maxIntron = SourceGa.DefaultSplicedMaxIntron,
+        [Description("E-value cut-off of the seed hits (> 0; default 1e-3).")] double seedMaxEValue = SourceGa.DefaultProteinMaxEValue)
+    {
+        if (assembly is null)
+            throw new ArgumentException("Assembly cannot be null", nameof(assembly));
+        if (markerProteins is null)
+            throw new ArgumentException("Marker proteins cannot be null", nameof(markerProteins));
+        if (identityThreshold is < 0 or > 1 || double.IsNaN(identityThreshold))
+            throw new ArgumentException("Identity threshold must be in [0, 1]", nameof(identityThreshold));
+        if (coverageThreshold is < 0 or > 1 || double.IsNaN(coverageThreshold))
+            throw new ArgumentException("Coverage threshold must be in [0, 1]", nameof(coverageThreshold));
+        if (minLengthFraction is < 0 or > 1 || double.IsNaN(minLengthFraction))
+            throw new ArgumentException("Minimum length fraction must be in [0, 1]", nameof(minLengthFraction));
+        if (minIntron < 4)
+            throw new ArgumentException("Minimum intron length must be at least 4", nameof(minIntron));
+        if (maxIntron < minIntron)
+            throw new ArgumentException("Maximum intron length cannot be below the minimum", nameof(maxIntron));
+        if (!(seedMaxEValue > 0))
+            throw new ArgumentException("Seed E-value cut-off must be positive", nameof(seedMaxEValue));
+
+        return SourceGa.AssessSplicedProteinCompleteness(
+            assembly.Select(s => (s.Id, s.Sequence)),
+            markerProteins.Select(s => (s.Id, s.Sequence)),
+            identityThreshold, coverageThreshold, minLengthFraction, minIntron, maxIntron, seedMaxEValue);
     }
 
     [McpServerTool(Name = "window_masker_thresholds", Title = "Assembly — WindowMasker count-database thresholds", ReadOnly = true)]

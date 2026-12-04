@@ -1320,9 +1320,10 @@ public static partial class GenomeAssemblyAnalyzer
     /// (GenomeScope 1.0 <c>error_rate</c> root of Σ_{i=1..k} C(k,i)x^i(1−x)^(k−i)·T = E; Vurture et al. 2017).</para>
     /// <para><b>Genome size</b>: round((T − E) / peak) (GenomeScope <c>total_len = (total_kmers −
     /// total_error_kmers)/(2·kcov)</c>; the homozygous peak 2·kcov is taken as the observed histogram mode
-    /// above filt, or <paramref name="expectedCoverage"/>). The GenomeScope negative-binomial mixture fit
-    /// (heterozygosity, duplication) is not performed: for a heterozygous genome whose highest peak is the
-    /// heterozygous one, pass the homozygous coverage as <paramref name="expectedCoverage"/>.</para>
+    /// above filt, or <paramref name="expectedCoverage"/>). This closed-form estimate does not fit the GenomeScope
+    /// negative-binomial mixture: for a heterozygous genome whose highest peak is the heterozygous one, pass the
+    /// homozygous coverage as <paramref name="expectedCoverage"/>, or use <see cref="FitGenomeScopeModel"/> (the full
+    /// GenomeScope 2.0 fit: heterozygosity, repeats, error rate, genome size).</para>
     /// <para><b>Assembly</b> (Merqury <c>eval/spectra-cn.sh</c>, Rhie et al. 2020): the assembly k-mers are
     /// counted per sequence by <see cref="KmerAnalyzer.CountKmers(string, int, KmerCountingOptions, CancellationToken, IProgress{double}?)"/>
     /// (ACGT-only windows; canonical when <paramref name="canonical"/>, as meryl). Completeness =

@@ -276,3 +276,7 @@ Current `[Test]`/`[TestCase]`/`[Property]` methods of the test classes that exer
 
 `SequenceAssembler.PlaceReadPairs`, `SequenceAssembler.BuildScaffoldLinksFromPairs`; MCP `build_scaffold_links_from_pairs`. Evidence: R1-WP27b addendum.
 Tests (`Unit/Alignment/SequenceAssembler_ReadPairLinks_Tests`): `BuildScaffoldLinksFromPairs_MatchesPlacementAndSspaceOracle` (34 oracle rows), `PlaceReadPairs_FrFragmentAcrossTwoContigs_GivesSspacePlacement`, `PlaceReadPairs_UniqueOnly_DropsRepeatMatesAndSecondBestMates`, `BuildScaffoldLinksFromPairs_FeedsScaffold_AndDuplicateFragmentsCountOnce`, `PlaceReadPairs_Validation`; fuzz `AssemblyReadPairsMultiKFuzzTests.ReadPairLinks_RandomInputs_HoldInvariants`; MCP `ReadPairsMultiKTests.BuildScaffoldLinksFromPairs_Binding_DelegatesToCore`, `BuildScaffoldLinksFromPairs_Validation`.
+
+## R1-WP31 addendum
+
+Read-pair repeat resolution on the de Bruijn graph (Velvet Pebble) is specified in ASSEMBLY-DBG-001 (`ResolveRepeatsWithReadPairs`); the contig-level SSPACE scaffolding of this unit is unchanged. Gap jumps of Velvet `-scaffolding` are not modelled.

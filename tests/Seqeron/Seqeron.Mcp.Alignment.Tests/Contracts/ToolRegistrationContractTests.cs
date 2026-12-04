@@ -50,6 +50,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "merge_sequences",
         "multiple_align",
         "quality_trim_reads",
+        "resolve_repeats_with_read_pairs",
         "scaffold_contigs",
         "semi_global_align",
         "sequence_identity",
