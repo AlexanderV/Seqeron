@@ -26,6 +26,10 @@ port kept; the raw href stays in the log: `LINK-NORMALISED` / `BADHREF` / `CANDI
 SUMMARY (`gaveup= unresolved= badurl=`), listed in out/run6_gaveup.txt, never read as "not archived" and re-asked by the resume; 8 GIVEUPs in a row stop the run (network down; `./run.sh run6 resume` continues);
 (3) RESUME (`DALI_RESUME=1`, `./run.sh run6 resume`): the previous run's logs / pages / CDX files are read from out/prev_run*/, every request that has a FINAL answer there (200 page whose text was saved, 404, BADURL, TOO-LARGE, ...) is not asked
 again (`RESUMED-SKIP`), the links of saved pages are followed again from their saved text, only unanswered / GIVEUP / 000 / 5xx requests are asked; (4) a crash of the script is logged (`CRASH`) and the summary written, so that the zip is complete.
+RUN 7 (B09 WP95, DALI_MODE=run7): asks ONLY what run 6 left unanswered or unasked (run7_pages.tsv, derived from the returned run-6 archive by analyse_dalilite_snapshots_run4.py --run6-full --emit-run7): part `u` = the NORMALISED
+form of the link that curl refused in run 6 and that no run asked repaired (`.../templates/tuomas/Andreas Heger`; the other refused link `.../~holm/casp5.html ` was asked and read by run 4; the old script never sent either), part `f` = the links of run-6 pages that name the Holm group hosts or a Dali / Holm / FSSP path and that
+no run asked (the frontier); then the links of every NEWLY read page that pass the same filter, to a fixed point (rounds, URLs known to runs 2 - 6 in run7_asked.txt.gz are skipped, no cap below 3000: `CAPPED` would be logged and counted);
+archive-looking links are probed by HEAD as in run 6; pages are saved as out/pages/r6_7r<round><part>*.txt. SUMMARY carries `run7_listed= run7_read= run7_not_read= run7_rounds= run7_capped=`.
 Neutral User-Agent `Seqeron-review/1.0`; no account data. Usage: fetch_dalilite_snapshots.py OUTDIR"""
 import hashlib, io, json, os, re, signal, subprocess, sys, tarfile, time, urllib.parse, zipfile
 
@@ -248,6 +252,7 @@ def write_summary(final=False):
             f'same_capture_skips={state["same_capture"]} cdx_truncated={len(state["cdx_truncated"])} run4_not_read={state.get("run4_not_read", 0)} run4_capped={state.get("run4_capped", 0)} '
             f'run5_pdfs={state.get("run5_pdfs", 0)} run5_pdfs_read={state.get("run5_pdfs_read", 0)} run5_capped={state.get("run5_capped", 0)} '
             f'run6_listed={state.get("run6_listed", 0)} run6_read={state.get("run6_read", 0)} run6_not_read={state.get("run6_not_read", 0)} run6_capped={state.get("run6_capped", 0)} run6_parts={",".join(state.get("run6_parts", [])) or "-"} '
+            f'run7_listed={state.get("run7_listed", 0)} run7_read={state.get("run7_read", 0)} run7_not_read={state.get("run7_not_read", 0)} run7_rounds={state.get("run7_rounds", 0)} run7_capped={state.get("run7_capped", 0)} '
             f'badurl={stats["badurl"]} gaveup={stats["gaveup"]} unresolved={stats["unresolved"]} resumed_skipped={resume["skipped"]} prev_parts={len(resume["dirs"])} prev_requests={resume["prev_requests"]}')
     with open(f'{out}/report.txt', 'w') as f:
         f.write(head + '\n')
@@ -863,7 +868,7 @@ def follow_links4(text, final, why, queue2):
         if candidate_kind(h):
             if candidates.setdefault(h, why) is why:
                 log(f'CANDIDATE {h} <- {why}{raw_note(h)}')
-        elif re.match(r'https?://', h) and '?' not in h and not TEXT_EXT.search(h.split('#')[0]) and not ASSET_EXT.search(h):
+        elif re.match(r'(https?|ftp)://' if os.environ.get('DALI_MODE') == 'run7' else r'https?://', h) and '?' not in h and not TEXT_EXT.search(h.split('#')[0]) and not ASSET_EXT.search(h):
             if SCOPE_HOST.search(uparse(h).netloc):
                 queue2.setdefault(h, why)
             elif re.search(r'(?i)dali', h):
@@ -1405,11 +1410,82 @@ def run6():
         log(f'PART-DONE b read={counts["read"]} data={counts["data"]} not_read={counts["not-read"]} requests={counter[0]} elapsed={int(time.time() - T0)}s')
     log(f'RUN6 listed={len(rows)} read={counts["read"]} data={counts["data"]} not_read={counts["not-read"]} candidates={len(candidates)} kept={len(kept)} external_dali_links={len(state["external_dali_links"])} cdx_truncated={len(state["cdx_truncated"])}')
 
+# ---- RUN 7 (B09 WP95) -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+RUN7_PAGES = os.environ.get('DALI_RUN7_PAGES', os.path.join(os.path.dirname(os.path.abspath(out)), 'run7_pages.tsv'))
+RUN7_ASKED = os.environ.get('DALI_RUN7_ASKED', os.path.join(os.path.dirname(os.path.abspath(out)), 'run7_asked.txt.gz'))
+MAX_ROUND7 = int(os.environ.get('DALI_MAX_R7', '3000'))
+R7_HOST = re.compile(r'(^|\.)(ekhidna2?\.biocenter\.helsinki\.fi|bioinfo\.biocenter\.helsinki\.fi|jura\.ebi\.ac\.uk|www2\.ebi\.ac\.uk|www2\.embl-ebi\.ac\.uk)(:\d+)?$', re.I)      # hosts of the Holm group / the old Dali server
+R7_DATA = re.compile(r'\.(gif|png|jpe?g|ico|css|js|pdf|ps|pdb|brk|swf|xml|tar|gz|tgz|zip|Z|bz2|mol|ent|cif|avi|mpe?g|mov|ppt|doc|xls|sxi|bmp|wav|mp3)$', re.I)
+R7_PATH = re.compile(r'(?i)dali|holm|fssp')                                                                                                                 # or any in-scope host with such a path
+
+
+def r7_wanted(h):
+    """The link filter of run 7 (the same text is in analyse_dalilite_snapshots_run4.py, which derives run7_pages.tsv with it): an in-scope page that is on a Holm-group host or whose path names dali / holm / fssp."""
+    pu = uparse(h)
+    return (pu.scheme in ('http', 'https', 'ftp') and '?' not in h and not R7_DATA.search(pu.path) and bool(SCOPE_HOST.search(pu.netloc))
+            and (bool(R7_HOST.search(pu.netloc)) or bool(R7_PATH.search(pu.path))))
+
+
+def run7():
+    log(f'PLAN run 7: pages {RUN7_PAGES}, asked {RUN7_ASKED}, delay {DELAY}s, cap {CAP} bytes')
+    state['external_dali_links'] = []
+    rows = [(l.rstrip('\n').split('\t') + ['', '', ''])[:4] for l in open(RUN7_PAGES) if l.strip() and not l.startswith('#')]
+    import gzip
+    asked = set()
+    if os.path.exists(RUN7_ASKED):
+        asked = {norm_asked(l.strip()) for l in gzip.open(RUN7_ASKED, 'rt', errors='replace') if l.strip()}
+    state['run7_listed'], state['run7_read'], state['run7_not_read'], state['run7_rounds'] = len(rows), 0, 0, 0
+    log(f'RUN7 {len(rows)} listed ({sum(1 for r in rows if r[0] == "u")} part u = unanswered of run 6, {sum(1 for r in rows if r[0] == "f")} part f = frontier of run-6 pages); {len(asked)} URLs of runs 2 - 6 known (not asked again)')
+    write_summary()
+    seen = {norm_asked(r[1]) for r in rows}
+    queue = [(r[0], r[1], r[2] if r[2] else '-') for r in rows]
+    counts = {'read': 0, 'data': 0, 'not-read': 0}
+    total = 0
+    rnd = 0
+    while queue:
+        rnd += 1
+        state['run7_rounds'] = rnd
+        stage[0] = f'R7 round {rnd}'
+        q = {}
+        for k, (kind, u, ts) in enumerate(queue, 1):
+            total += 1
+            res = page6(u, ts, f'7r{rnd}{kind}', k, q)
+            counts[res] += 1
+            state['run7_read'] = counts['read'] + counts['data']
+            state['run7_not_read'] = counts['not-read']
+        nxt = []
+        for h in q:
+            n = norm_asked(h)
+            if r7_wanted(h) and n not in asked and n not in seen:
+                seen.add(n)
+                nxt.append(('g', h, '-'))
+        log(f'ROUND7 {rnd}: {len(queue)} pages asked (read={counts["read"]} data={counts["data"]} not_read={counts["not-read"]}), {len(q)} in-scope links found, {len(nxt)} new ones pass the filter and are unasked')
+        if total + len(nxt) > MAX_ROUND7:
+            keep = max(0, MAX_ROUND7 - total)
+            log(f'CAPPED run 7: {len(nxt)} new pages, only {keep} are fetched (the rest is LISTED in out/run7_unfetched.txt)')
+            open(f'{out}/run7_unfetched.txt', 'w').write('\n'.join(u for _, u, _ in nxt[keep:]) + '\n')
+            state['run7_capped'] = len(nxt) - keep
+            nxt = nxt[:keep]
+        queue = nxt
+        write_summary()
+    stage[0] = 'C7 candidates (run 7)'
+    urls = [u for u in candidates if (u, 2008) not in tried]
+    log(f'STAGE C (run 7): {len(urls)} new candidate links to probe')
+    answers = {u: probe(u, 2008) for u in urls}
+    kept_urls = [u for u in urls if answers.get(u) == 'KEPT']
+    failed = [u for u in urls if answers.get(u) in ('GIVEUP', 'UNRESOLVED')]
+    log(f'STAGE C (run 7) {len(urls)} URLs: {len(kept_urls)} kept an archive, {len(failed)} GIVEUP / UNRESOLVED; answers: ' + str({u: answers[u] for u in urls}))
+    write_summary()
+    stage_d(kept_urls, failed)
+    log(f'RUN7 listed={len(rows)} rounds={rnd} read={counts["read"]} data={counts["data"]} not_read={counts["not-read"]} candidates={len(candidates)} kept={len(kept)}')
+    log(f'PART-DONE 7 read={counts["read"]} data={counts["data"]} not_read={counts["not-read"]} rounds={rnd} requests={counter[0]} elapsed={int(time.time() - T0)}s')
+
+
 
 try:
     if RESUME:
         load_resume()
-    {'run4': run4, 'run5': run5, 'run6': run6}.get(os.environ.get('DALI_MODE'), run)()
+    {'run4': run4, 'run5': run5, 'run6': run6, 'run7': run7}.get(os.environ.get('DALI_MODE'), run)()
     stage[0] = 'done'
     write_summary(final=True)
     log(f'DONE requests={counter[0]} kept={len(kept)} stats={stats}')

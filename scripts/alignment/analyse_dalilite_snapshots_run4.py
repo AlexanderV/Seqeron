@@ -19,6 +19,12 @@ under `out/prev_run1/`, `out/prev_run2/` ... and the resumed part in `out/`), or
 answered is answered); the script prints the per-part numbers, the union of the final answers, the items that are still UNANSWERED (GIVEUP / UNRESOLVED / 000 / 5xx never answered: A2-12b-s6 cannot be closed while there are any), the BADURL
 ones, the pages read, the MENTION / CANDIDATE / KEPT lines; every number is recomputed from the logs.
 
+RUN 6 FULL (B09 WP95):  `--run6-full RUN6_ZIP_OR_DIR [--run6-pages OUT_PAGES_DIR] [--package PKG] [--emit-run7 PKG] --out returned/A2-12b-s6b-run6-derived-evidence.tsv.gz` analyses ONE completed run 6 (the old script, 1 957 requests): every request, the final answers,
+the links that curl refused (BADURL6: their normalised form is "asked" only if some run asked it), the 263 pages not read with the reason of each, the 642 HEAD probes by base, the CDX queries, (with the full out/pages) every page (links, `Query` / `Sbjct` lines,
+stdout / pairwise words, version words, archive names and links), the per-chain template, the candidates, mentions and rejected names, the hosts of all links and the FRONTIER (links no run asked); `--emit-run7` writes `run7_pages.tsv` (the refused link no run
+asked + the unasked links that pass the run-7 filter: Holm-group host or dali / holm / fssp in the path) and `run7_asked.txt.gz` (every URL that runs 2 - 6 asked or listed). `--run6 RUN6_ZIP RUN7_ZIP` then checks that nothing is left unanswered
+(a refused request is answered only when its normalised form has an answer: `repaired and answered: N`).
+
 Columns of the TSV: kind, key, a, b, c, d, e (the meaning depends on `kind`, the first row of every kind is a `#header` row).  Every number printed on standard output is recomputed from the logs, not copied from
 the SUMMARY line; the SUMMARY line is only compared with the recomputed numbers (`CHECK` lines)."""
 import argparse, collections, glob, gzip, hashlib, io, json, os, re, sys, urllib.parse, zipfile
@@ -333,17 +339,56 @@ def run6_parts(sources):
     return parts
 
 
-def analyse_run6(a):
-    sources = [Source(p) for p in a.run6]
+NORM_NS = {}
+
+
+def normalize_url(raw):
+    """The same function as `normalize_url` of fetch_dalilite_snapshots.py (kept in sync by selftest_mock.py scenario 15): a URL that curl accepts, or None when it cannot be repaired."""
+    if not NORM_NS:
+        EDGE = ''.join(chr(c) for c in list(range(0, 33)) + list(range(127, 161))) + '\u200b\u200c\u200d\u200e\u200f\u2028\u2029\u202f\u205f\u3000\ufeff'
+        NORM_NS.update(EDGE=EDGE, SAFE=set('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~:/?&=+,;@!$\'()*'), AUTH_OK=re.compile(r"^[A-Za-z0-9._~%!$&'()*+,;=:@\[\]-]*$"))
+    if raw is None:
+        return None
+    EDGE, SAFE, AUTH_OK = NORM_NS['EDGE'], NORM_NS['SAFE'], NORM_NS['AUTH_OK']
+    s = raw.strip(EDGE).split('#', 1)[0]
+    s = re.sub(r'[\t\r\n]', '', s)
+    if not s:
+        return None
+    m = re.match(r'^([A-Za-z][A-Za-z0-9+.-]*):(//)?([^/?]*)(.*)$', s, re.S)
+    if m and m.group(2):
+        scheme, auth, rest = m.group(1), m.group(3), m.group(4)
+        hostport = auth.rsplit('@', 1)[-1]
+        pm = re.search(r':(\d*)$', hostport) if not hostport.endswith(']') else None
+        if not auth or not AUTH_OK.match(auth) or not hostport.strip(':') or (pm and pm.group(1) and int(pm.group(1)) > 65535):
+            return None
+        head = f'{scheme}://{auth}'
+    else:
+        head, rest = '', s
+    res = []
+    i = 0
+    while i < len(rest):
+        c = rest[i]
+        if c == '%' and re.fullmatch(r'%[0-9A-Fa-f]{2}', rest[i:i + 3]):
+            res.append(rest[i:i + 3])
+            i += 3
+            continue
+        if c in SAFE:
+            res.append(c)
+        else:
+            try:
+                bb = c.encode('latin-1') if ord(c) < 256 else c.encode('utf-8')
+            except UnicodeError:
+                bb = c.encode('utf-8', 'replace')
+            res.append(''.join('%%%02X' % x for x in bb))
+        i += 1
+    return head + ''.join(res)
+
+
+def collect_run6(sources):
+    """Reads every part (requests.log of out/prev_run*/ and out/) of a run 6 (or run 7) given as archives; the LAST record of a request wins. Returns a dict with the answers and the page / mention / candidate facts."""
     parts = run6_parts(sources)
-    if not parts:
-        print('no requests.log found in the given archive(s)')
-        return 2
-    answers = {}            # (method, snapshot url) -> dict(status, http, part, rc)
-    pages_read, pages_nr, pages_data = {}, {}, set()
-    mentions, candidates_, kept_, part_done, skips = {}, {}, [], [], collections.Counter()
-    per_part = []
-    problems = []
+    c = dict(parts=parts, answers={}, pages_read={}, pages_nr={}, pages_data=set(), mentions={}, candidates={}, kept=[], part_done=[], skips=collections.Counter(), per_part=[], problems=[])
+    answers = c['answers']
     for label, src, d in parts:
         rl = src.read(d + 'requests.log').decode('utf-8', 'replace')
         rep = src.text(d + 'report.txt').split('\n')[0] if src.find(d + 'report.txt') else ''
@@ -357,7 +402,7 @@ def analyse_run6(a):
                 except ValueError:
                     rc = -1
                 st = decide6(rc, r['http'], r['bytes'], r['method'] == 'HEAD')
-                answers[(r['method'], rkey(r['snap']))] = dict(status=st, http=r['http'], part=label, rc=rc)
+                answers[(r['method'], rkey(r['snap']))] = dict(status=st, http=r['http'], part=label, rc=rc, ts=r['ts'], n=answers.get((r['method'], rkey(r['snap'])), {}).get('n', 0) + 1)
                 n_req[(r['method'], r['http'] if rc == 0 else f'rc{rc}')] += 1
                 last = (r['method'], rkey(r['snap']))
                 continue
@@ -365,40 +410,66 @@ def analyse_run6(a):
             if m and last and last[1] == rkey(m.group(2)):
                 if m.group(1) in ('TOO-LARGE', 'TIMEOUT', 'BADURL'):
                     answers[last]['status'] = m.group(1)
+                elif m.group(1) == 'FAILED' and int(m.group(3)) in BADURL_RC:      # the OLD script: curl refused the URL itself (rc 3) and retried it 7 times; the request never reached the archive
+                    answers[last].update(status='BADURL', gaveup='FAILED (old script, curl rc=%s)' % m.group(3))
                 else:                                                      # FAILED (old script) / GIVEUP / UNRESOLVED
                     answers[last].update(status=None, gaveup=m.group(1))
                 continue
             m = re.match(r'^(?:RESUMED-SKIP )?PAGE (\S+) (\S+) \(', line)
             if m:
-                pages_read[(m.group(1), m.group(2))] = label
-                pages_nr.pop((m.group(1), m.group(2)), None)
+                c['pages_read'][(m.group(1), m.group(2))] = label
+                c['pages_nr'].pop((m.group(1), m.group(2)), None)
                 if line.startswith('RESUMED-SKIP'):
-                    skips['PAGE'] += 1
+                    c['skips']['PAGE'] += 1
                 continue
-            m = re.match(r'^(?:RESUMED-SKIP )?PAGE-NOT-READ (\S+) (\S+) status=(\S+) http=(\S*)', line)
+            m = re.match(r'^(?:RESUMED-SKIP )?PAGE-NOT-READ (.*?) (\S+) status=(\S+) http=(\S*)', line)
             if m:
-                if (m.group(1), m.group(2)) not in pages_read:
-                    pages_nr[(m.group(1), m.group(2))] = f'{m.group(3)} {m.group(4)}'
+                if (m.group(1), m.group(2)) not in c['pages_read']:
+                    c['pages_nr'][(m.group(1), m.group(2))] = f'{m.group(3)} {m.group(4)}'
                 if line.startswith('RESUMED-SKIP'):
-                    skips['PAGE-NOT-READ'] += 1
+                    c['skips']['PAGE-NOT-READ'] += 1
                 continue
             m = re.match(r'^(?:RESUMED-SKIP )?PAGE-DATA (\S+) (\S+)', line)
             if m:
-                pages_data.add((m.group(1), m.group(2)))
+                c['pages_data'].add((m.group(1), m.group(2)))
                 continue
             if line.startswith('RESUMED-SKIP '):
-                skips[line.split()[1]] += 1
+                c['skips'][line.split()[1]] += 1
             elif line.startswith('MENTION '):
-                mentions.setdefault(line.split()[1], set()).add(' '.join(line.split()[3:5]))
+                c['mentions'].setdefault(line.split()[1], set()).add(' '.join(line.split()[3:5]))
             elif line.startswith('CANDIDATE '):
-                candidates_[line.split()[1]] = label
+                c['candidates'][line.split()[1]] = label
             elif line.startswith('KEPT\tnew'):
-                kept_.append(line.split('\t')[2])
+                c['kept'].append(line.split('\t')[2])
             elif line.startswith('PART-DONE'):
-                part_done.append((label, line[:120]))
+                c['part_done'].append((label, line[:120]))
             elif line.startswith(('CRASH', 'STOPPED')):
-                problems.append((label, line[:160]))
-        per_part.append((label, sum(n_req.values()), dict(sorted(n_req.items())), rep))
+                c['problems'].append((label, line[:160]))
+        c['per_part'].append((label, sum(n_req.values()), dict(sorted(n_req.items())), rep))
+    # a request that curl refused (BADURL / the old script's rc=3) is final only when no repaired URL exists; otherwise the NORMALISED form is a different request that must have been answered
+    c['badurl'] = {}
+    for (m_, u), v in answers.items():
+        if v['status'] == 'BADURL':
+            mm = re.match(r'^(/web/[^/]*?id_/|/web/\d+id_/)(.*)$', u)
+            n = normalize_url(mm.group(2)) if mm else None
+            if n is None or n == mm.group(2):
+                c['badurl'][(m_, u)] = ('final', None)               # nothing to repair: a malformed host / port, or curl refused an already clean URL
+            else:
+                k2 = (m_, mm.group(1) + n)
+                a2 = answers.get(k2)
+                c['badurl'][(m_, u)] = ('resolved' if a2 and a2['status'] else 'normalised-unasked', n)
+    return c
+
+
+def analyse_run6(a):
+    sources = [Source(p) for p in a.run6]
+    c = collect_run6(sources)
+    parts, answers = c['parts'], c['answers']
+    if not parts:
+        print('no requests.log found in the given archive(s)')
+        return 2
+    pages_read, pages_nr, pages_data, mentions, candidates_, kept_ = c['pages_read'], c['pages_nr'], c['pages_data'], c['mentions'], c['candidates'], c['kept']
+    part_done, skips, per_part, problems = c['part_done'], c['skips'], c['per_part'], c['problems']
     # ---- numbers
     print(f'run 6 consists of {len(parts)} part(s): ' + ', '.join(l for l, _, _ in parts))
     for label, n, kinds, rep in per_part:
@@ -411,14 +482,17 @@ def analyse_run6(a):
     print(f'UNANSWERED (transient at the last attempt, GIVEUP / UNRESOLVED / FAILED, 000, 5xx): {len(un)}')
     for (m_, u), v in un[:40]:
         print(f'   {m_} {u[:150]} rc={v["rc"]} http={v["http"]} last asked in {v["part"]}' + (f' ({v["gaveup"]})' if v.get('gaveup') else ''))
-    bad = sorted(u for (m_, u), v in answers.items() if v['status'] == 'BADURL')
-    print(f'BADURL (curl rejected the URL itself, final): {len(bad)}' + ''.join(f'\n   {u[:150]!r}' for u in bad[:20]))
+    bad = sorted(c['badurl'].items())
+    unasked_norm = [(k, n) for k, (st, n) in bad if st == 'normalised-unasked']
+    print(f'BADURL (curl rejected the URL itself, the request never reached the archive): {len(bad)}; of them final (nothing to repair): {sum(1 for k, (st, n) in bad if st == "final")}, repaired and answered: {sum(1 for k, (st, n) in bad if st == "resolved")}, '
+          f'repaired form NOT ASKED YET: {len(unasked_norm)}' + ''.join(f'\n   {k[1][:150]!r} -> {n!r}' for k, n in unasked_norm[:20]))
     print(f'pages read (distinct URL + capture, union): {len(pages_read)}; listed but not read: {len(pages_nr)} {dict(collections.Counter(pages_nr.values()))}; PAGE-DATA: {len(pages_data)}; resumed skips by kind: {dict(skips)}')
     print(f'MENTION names (union): {len(mentions)} {sorted(mentions)[:20]}; CANDIDATE links: {len(candidates_)}; archives kept: {len(kept_)} {kept_[:5]}')
     print('PART-DONE lines: ' + ' | '.join(f'{l}: {t}' for l, t in part_done) if part_done else 'PART-DONE lines: none')
     for l, t in problems:
         print(f'PROBLEM in {l}: {t}')
-    print(f'VERDICT: {"every request has a final answer" if not un and not problems else "NOT COMPLETE: " + str(len(un)) + " unanswered request(s), " + str(len(problems)) + " stop / crash line(s): run `./run.sh run6 resume` again"}')
+    n_open = len(un) + len(unasked_norm)
+    print(f'VERDICT: {"every request has a final answer" if not n_open and not problems else "NOT COMPLETE: " + str(n_open) + " unanswered / unasked request(s), " + str(len(problems)) + " stop / crash line(s): run `./run.sh run6 resume` (or `./run.sh run7`) again"}')
     if a.out:
         rows = ['\t'.join(['#header', 'kind=ANS6', 'method', 'status', 'http', 'rc', 'part', 'snapshot_url'])]
         for (m_, u), v in sorted(answers.items()):
@@ -427,7 +501,288 @@ def analyse_run6(a):
         with gzip.GzipFile(filename='', mode='wb', fileobj=open(a.out, 'wb'), mtime=0) as g:
             g.write(text.encode())
         print(f'written {a.out}: {len(rows) - 1} rows')
-    return 1 if un or problems else 0
+    return 1 if n_open or problems else 0
+
+
+R7_HOST = re.compile(r'(^|\.)(ekhidna2?\.biocenter\.helsinki\.fi|bioinfo\.biocenter\.helsinki\.fi|jura\.ebi\.ac\.uk|www2\.ebi\.ac\.uk|www2\.embl-ebi\.ac\.uk)(:\d+)?$', re.I)
+R7_PATH = re.compile(r'(?i)dali|holm|fssp')
+FOLLOW_EXT = re.compile(r'\.(gif|png|jpe?g|ico|css|js|pdf|ps|pdb|brk|swf|xml|tar|gz|tgz|zip|Z|bz2|mol|ent|cif|avi|mpe?g|mov|ppt|doc|xls|sxi|bmp|wav|mp3)$', re.I)
+ARCH_LINK = re.compile(r'\.(tar\.gz|tgz|tar|zip|tar\.Z|Z|gz|tar\.bz2|bz2)$', re.I)
+PKG_DEFAULT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'docs', 'Validation', 'review-2026-09', 'handoff', 'A2-12b-s6b-dalilite-snapshots'))
+RUN6_STATEMENT = ('the live DaliTutorial2022.pdf (7 pages, Microsoft Word 2016; the archived copy was cut at 1 MiB): tutorial of the Dali web server (AlphaFold era); DaliLite occurs once, as a local installation named on the download tab; '
+                  'no release number, no command-line option, no output format of any DaliLite release, no standard-output statement')
+
+
+def r7_wanted(h):
+    """Link filter of run 7: the same rule as `r7_wanted` of fetch_dalilite_snapshots.py."""
+    pu = urllib.parse.urlparse(h)
+    return (pu.scheme in ('http', 'https', 'ftp') and '?' not in h and not FOLLOW_EXT.search(pu.path) and bool(SCOPE_HOST.search(pu.netloc))
+            and (bool(R7_HOST.search(pu.netloc)) or bool(R7_PATH.search(pu.path))))
+
+
+def norm_asked(u):
+    u = normalize_url(u) or u
+    return re.sub(r'^(https?://[^/:]+):80(?=/|$)', r'\1', u).rstrip('/')
+
+
+def analyse_run6_full(a):
+    """B09 WP95: run 6 (one part, the old script, ran to the end) from the returned zip + the user's full out/pages (never committed)."""
+    pkg = a.package or PKG_DEFAULT
+    s6 = Source(a.run6_full)
+    c = collect_run6([s6])
+    answers = c['answers']
+    fl = s6.text('fetch.log')
+    summ = json.loads(s6.text('summary.json') or '{}')
+    reqs = [r for r in (parse_req_line(l) for l in s6.text('requests.log').split('\n')) if r]
+    rows = []
+    out = rows.append
+    # ---- (1) every request
+    out(tsv_row('#header', 'kind=REQ6', 'id', 'method', 'http_or_rc', 'bytes', 'attempt', 'url_with_capture_or_cdx_query'))
+    kinds = collections.Counter()
+    for r in reqs:
+        o = r['http'] if r['rc'] == '0' else 'rc' + r['rc']
+        kinds[(r['method'], o)] += 1
+        out(tsv_row('REQ6', r['id'], r['method'], o, r['bytes'], r['attempt'], (r['ts'] + ' ' + r['url']) if r['ts'] else r['url'][:200]))
+    ids = sorted(r['id'] for r in reqs)
+    n2xx = sum(v for (m_, o), v in kinds.items() if o.startswith('2'))
+    n404 = sum(v for (m_, o), v in kinds.items() if o == '404')
+    ntrans = sum(v for (m_, o), v in kinds.items() if o in ('503', '504', '429') or (o.startswith('rc') and o != 'rc0'))
+    print(f'run 6 requests recomputed: {len(reqs)} (ids {ids[0]}..{ids[-1]}, consecutive: {ids == list(range(ids[0], ids[-1] + 1))}); outcomes {dict(sorted(kinds.items()))}')
+    print(f'http 2xx={n2xx}, 404={n404}, transient / curl-error answers={ntrans} (of them rc3 = the two refused links: {sum(v for (m_, o), v in kinds.items() if o == "rc3")})')
+    m = re.search(r'SUMMARY FINAL stage=(\S+) elapsed_s=(\d+) requests=(\d+) ok=(\d+) notfound=(\d+) failed=(\d+) toolarge=(\d+) timeout=(\d+) archives_kept=(\d+) rejected_candidates=(\d+) text_pages=(\d+).*run6_listed=(\d+) run6_read=(\d+) run6_not_read=(\d+) run6_capped=(\d+)', s6.text('report.txt'))
+    g = [int(x) if x.isdigit() else x for x in m.groups()] if m else None
+    if g:
+        print(f'CHECK SUMMARY: requests={g[2]} ({g[2] == len(reqs)}) ok={g[3]} (recomputed {n2xx}: {g[3] == n2xx}) notfound={g[4]} (recomputed {n404 + 0}; the SUMMARY counts the FINAL 404 answers: HEAD 404 + GET 404 = {n404}: {g[4] == n404}) failed={g[5]} toolarge={g[6]} timeout={g[7]} kept={g[8]} '
+              f'rejected={g[9]} pages={g[10]} listed={g[11]} read={g[12]} not_read={g[13]} capped={g[14]} elapsed_s={g[1]} -> {g[1] / g[2]:.2f} s per request')
+        out(tsv_row('#header', 'kind=SUMMARY6', 'requests', 'ok', 'notfound', 'failed', 'toolarge', 'timeout', 'archives_kept', 'rejected', 'text_pages', 'listed', 'read', 'not_read', 'capped', 'elapsed_s'))
+        out(tsv_row('SUMMARY6', g[2], g[3], g[4], g[5], g[6], g[7], g[8], g[9], g[10], g[11], g[12], g[13], g[14], g[1]))
+    # ---- (2) final answers per distinct request
+    fin = collections.Counter((k[0], v['status'] or 'UNANSWERED') for k, v in answers.items())
+    out(tsv_row('#header', 'kind=FINAL6', 'method', 'final_status', 'distinct_requests'))
+    for (m_, st), n in sorted(fin.items()):
+        out(tsv_row('FINAL6', m_, st, n))
+    print(f'distinct requests {len(answers)}; final answers {dict(sorted(fin.items()))}; transient attempts that were answered later: {sum(1 for v in answers.values() if v["status"] and v["n"] > 1)} requests needed more than one attempt (max {max(v["n"] for v in answers.values())})')
+    unans = sorted(k for k, v in answers.items() if not v['status'])
+    print(f'UNANSWERED (no final answer): {len(unans)}')
+    # ---- (3) the two refused links
+    asked_plain = set()
+    for r in reqs:
+        if r['rc'] not in ('1', '3', '4', '43'):                 # a URL that curl refused (rc 3) was never sent: it does not count as asked
+            asked_plain.add(norm_asked(r['url']))
+    asked_prev = set()
+    asked_path = os.path.join(pkg, 'run6_asked.txt.gz')
+    if os.path.exists(asked_path):
+        asked_prev = {norm_asked(l.strip()) for l in gzip.open(asked_path, 'rt', errors='replace') if l.strip()}
+    out(tsv_row('#header', 'kind=BADURL6', 'method', 'raw_url_as_written_on_the_page', 'curl_rc', 'attempts', 'status', 'normalised_url', 'normalised_url_asked_by_any_run'))
+    for (m_, u), (st, n) in sorted(c['badurl'].items()):
+        v = answers[(m_, u)]
+        raw = re.sub(r'^/web/[^/]*id_/', '', u)
+        out(tsv_row('BADURL6', m_, repr(raw), v['rc'], v['n'], st, n or '-', (norm_asked(n) in asked_plain or norm_asked(n) in asked_prev) if n else '-'))
+        print(f'BADURL6 {raw!r}: curl rc={v["rc"]} x{v["n"]} attempts, never sent to the archive; normalised form {n!r}: asked by any run 2 - 6: {(norm_asked(n) in asked_plain or norm_asked(n) in asked_prev) if n else "-"}')
+    # ---- (4) pages not read
+    listed = {}
+    lp = os.path.join(pkg, 'run6_pages.tsv')
+    if os.path.exists(lp):
+        for l in open(lp):
+            if l.strip() and not l.startswith('#'):
+                p_ = (l.rstrip('\n').split('\t') + ['', '', ''])[:4]
+                listed[p_[1]] = p_
+    out(tsv_row('#header', 'kind=NOTREAD6', 'url', 'capture', 'group', 'status', 'http', 'why'))
+    grp = collections.Counter()
+    for (u, ts), why in sorted(c['pages_nr'].items()):
+        st, http = why.split(' ', 1)
+        if u in listed:
+            gname = {'a': 'a (CDX-listed page, listed capture)', 'l': 'l (unasked link of a run-5 page, nearest capture)', 'b': 'b (per-chain page, listed capture)', 'p': 'p (live PDF)'}.get(listed[u][0], listed[u][0])
+        else:
+            gname = 'round 2 (in-scope link of a part-a/l page, nearest capture)'
+        gshort = gname.split(' ')[0] if u in listed else 'l2'
+        grp[(gshort, st, http)] += 1
+        reason = ('the archive has no capture of this URL at any date (HTTP 404 for the nearest-capture request): final' if st == 'NOT-FOUND' and ts == '-' else
+                  'HTTP 404 for the listed capture timestamp: final, the archive does not replay it' if st == 'NOT-FOUND' else
+                  'curl refused the URL as written (rc 3, the request never reached the archive): UNASKED in this form, its normalised form is asked by run 7' if st == 'FAILED' else st)
+        out(tsv_row('NOTREAD6', u, ts, gname, st, http, reason))
+    print(f'pages not read: {sum(grp.values())} = {dict(sorted(grp.items()))}')
+    # ---- (5) name probes, CDX
+    head = collections.defaultdict(collections.Counter)
+    n_head_urls = 0
+    out(tsv_row('#header', 'kind=PROBE6', 'url', 'final_status', 'http_of_last_attempt', 'attempts'))
+    for (m_, u), v in sorted(answers.items()):
+        if m_ == 'HEAD':
+            n_head_urls += 1
+            plain = re.sub(r'^/web/[^/]*id_/', '', u)
+            head[plain.rsplit('/', 1)[0] + '/'][v['status'] or 'UNANSWERED'] += 1
+            out(tsv_row('PROBE6', plain, v['status'] or 'UNANSWERED', v['http'], v['n']))
+    out(tsv_row('#header', 'kind=PROBE_BASE6', 'base', 'distinct_head_urls', 'final_statuses'))
+    for b, cc in sorted(head.items()):
+        out(tsv_row('PROBE_BASE6', b, sum(cc.values()), dict(cc)))
+    print(f'HEAD probes: {n_head_urls} distinct URLs on {len(head)} bases, final statuses {dict(sum(head.values(), collections.Counter()))}')
+    out(tsv_row('#header', 'kind=CDX6', 'query', 'rows'))
+    cdxn = []
+    for mm in re.finditer(r'^CDX (.*): (\d+) rows', fl, re.M):
+        out(tsv_row('CDX6', mm.group(1), mm.group(2)))
+        cdxn.append((mm.group(1), int(mm.group(2))))
+    print(f'CDX queries: {len(cdxn)}: archive-extension rows {sum(n for q, n in cdxn if "archive extensions" in q)}, text-page rows {sum(n for q, n in cdxn if "text pages" in q)}; cdx_truncated={summ.get("cdx_truncated")}')
+    # ---- (6) the pages
+    pages = sorted(glob.glob(os.path.join(a.run6_pages, '*.txt'))) if a.run6_pages else []
+    ext_links = collections.defaultdict(set)
+    chain = collections.Counter()
+    vers_pages = collections.defaultdict(set)
+    arch_links = collections.defaultdict(set)
+    qs_pages, so_pages, front = [], [], collections.defaultdict(set)
+    grp_pages = collections.Counter()
+    if pages:
+        out(tsv_row('#header', 'kind=PAGE6', 'url', 'capture', 'group', 'text_bytes', 'sha256_of_saved_text', 'file', 'category', 'n_links', 'n_anchor_tags', 'Query_or_Sbjct_lines', 'n_stdout_words', 'n_pairwise_words', 'n_DaliLite', 'version_words', 'archive_names_in_text', 'archive_looking_links'))
+        for f in pages:
+            raw = open(f, 'rb').read()
+            txt = raw.decode('latin-1')
+            first, _, body = txt.partition('\n')
+            url, ts, real_url, real_ts = page_origin(first)
+            bn = os.path.basename(f)
+            mg = re.match(r'^r6_([a-z0-9]+?)(\d{4})_', bn)
+            gp = 'live-pdf' if bn.startswith('r6_01_') else (mg.group(1) if mg else '?')
+            isp = bn.endswith('.pdf.txt')
+            is_chain = '/dali/HTML/' in url and ':8080' in url
+            hs = []
+            if not isp:
+                for h0 in re.findall(r'(?:href|src)\s*=\s*["\']([^"\']+)["\']', body, re.I):
+                    h1 = h0.strip().split('#')[0]
+                    if not h1 or h1.startswith(('mailto:', 'javascript:', 'data:', 'tel:')):
+                        continue
+                    h1 = re.sub(r'^(?:https?://web\.archive\.org)?/web/\d+(?:id_|if_|im_)?/', '', h1)
+                    try:
+                        j = urllib.parse.urljoin(real_url, h1) if not re.match(r'^[a-z]+://', h1) else h1
+                    except ValueError:
+                        j = h1
+                    nn = normalize_url(j)
+                    if nn is not None:
+                        hs.append(nn)
+            plain = re.sub(r'<[^>]*>', ' ', body)
+            qs = len(re.findall(r'(?m)^\s*(?:Query|Sbjct)[ =]', plain))
+            so = len(re.findall(r'(?i)standard output|stdout|std\.? out', plain))
+            pw = len(re.findall(r'(?i)pairwise', plain))
+            dl = len(re.findall(r'(?i)dali\s*_?lite', plain))
+            vers = sorted({v for rx in VERSION_RES for v in rx.findall(plain)} | {x for t in VERSION_PROSE.findall(plain) for x in t if x})
+            names = sorted(set(re.findall(r'(?i)dali[ _.-]?lite[A-Za-z0-9_.-]*\.(?:tar\.gz|tgz|zip|tar\.Z|tar|gz)', body)))
+            alinks = sorted({h for h in hs if ARCH_LINK.search(h.split('?')[0])})
+            cat = 'pdf' if isp else ('chain' if is_chain else 'other')
+            out(tsv_row('PAGE6', url, real_ts or ts, gp, len(raw), hashlib.sha256(raw).hexdigest(), bn, cat, len(hs), len(re.findall(r'(?i)<a[\s>]', body)), qs, so, pw, dl, ','.join(vers), ','.join(names), len(alinks)))
+            grp_pages[(gp[:2] if gp[:1] in 'lb' else gp[:1])] += 1
+            if qs:
+                qs_pages.append((url, ts, qs))
+            if so:
+                so_pages.append((url, ts, so))
+            for v in vers:
+                vers_pages[v].add((url, real_ts or ts))
+            for h in alinks:
+                arch_links[h].add(url)
+            if is_chain:
+                chain['pages'] += 1
+                chain['zero_links'] += 0 if hs else 1
+                chain['anchor_tags'] += len(re.findall(r'(?i)<a[\s>]', body))
+                chain['query_sbjct'] += 1 if qs else 0
+                chain['archive_names'] += len(names)
+            for h in hs:
+                ext_links[norm_asked(h)].add(url)
+                front[norm_asked(h)].add(url)
+            if isp:
+                for x in re.findall(r'(?:https?|ftp)://[^\s"<>()\\]+', body):
+                    ext_links[norm_asked(x)].add(url)
+        print(f'pages read (saved texts, PDF included): {len(pages)}; by group {dict(sorted(grp_pages.items()))}')
+        out(tsv_row('#header', 'kind=CHAIN6', 'read_chain_pages', 'with_zero_href_src', 'anchor_tags_in_all', 'with_Query_Sbjct_lines', 'archive_names_in_text', 'listed_chain_pages', 'chain_pages_404'))
+        n_chain_listed = sum(1 for u_, p_ in listed.items() if p_[0] == 'b')
+        n_chain_404 = sum(1 for (u_, t_), w_ in c['pages_nr'].items() if '/dali/HTML/' in u_ and ':8080' in u_)
+        out(tsv_row('CHAIN6', chain['pages'], chain['zero_links'], chain['anchor_tags'], chain['query_sbjct'], chain['archive_names'], n_chain_listed, n_chain_404))
+        print(f'per-chain pages: listed {n_chain_listed}, read {chain["pages"]}, 404 {n_chain_404}; of the read ones: with zero href/src {chain["zero_links"]}, anchor tags in total {chain["anchor_tags"]}, with Query/Sbjct line starts {chain["query_sbjct"]}, archive names {chain["archive_names"]}')
+        print(f'pages with Query / Sbjct line starts: {len(qs_pages)}: ' + '; '.join(f'{u.split("/", 3)[-1][:50]} ({t}) x{n}' for u, t, n in qs_pages))
+        print(f'pages that say "standard output" / stdout: {len(so_pages)}: ' + '; '.join(f'{u[-50:]} x{n}' for u, t, n in so_pages))
+        out(tsv_row('#header', 'kind=VERSION6', 'version', 'n_pages', 'first_page', 'first_capture'))
+        for v in sorted(vers_pages, key=lambda x: [int(t) if t.isdigit() else 0 for t in x.split('.')]):
+            pg = sorted(vers_pages[v], key=lambda x: x[1])
+            out(tsv_row('VERSION6', v, len(pg), pg[0][0], pg[0][1]))
+        print('version words in the run-6 pages:', {v: len(pp) for v, pp in sorted(vers_pages.items())})
+        out(tsv_row('#header', 'kind=ARCHLINK6', 'url', 'on_pages', 'candidate', 'answer'))
+        cand = c['candidates']
+        for h, ons in sorted(arch_links.items()):
+            ans_ = answers.get(('HEAD', '/web/2008id_/' + h)) or answers.get(('GET', '/web/2008id_/' + h))
+            out(tsv_row('ARCHLINK6', h, len(ons), 'yes' if h in cand else 'rejected (basename is no DaliLite release name)', (ans_ or {}).get('status', 'not asked') if ans_ else 'not asked'))
+        print(f'archive-looking links on the read pages: {len(arch_links)} distinct; probed as CANDIDATE: {sum(1 for h in arch_links if h in cand)}; rejected by the basename rule: {sum(1 for h in arch_links if h not in cand)}')
+    # ---- (7) PAGE-DATA, PDF
+    out(tsv_row('#header', 'kind=DATA6', 'url', 'capture', 'sha256', 'bytes', 'type', 'magic'))
+    for mm in re.finditer(r'^PAGE-DATA (\S+) (\S+) sha256=(\S+) bytes=(\d+) type=(\S*) magic=(\S+)', fl, re.M):
+        out(tsv_row('DATA6', *mm.groups()))
+    print(f'PAGE-DATA (200, not text, body not kept): {len(re.findall(r"^PAGE-DATA", fl, re.M))}: magic {dict(collections.Counter(re.findall(r"^PAGE-DATA .* magic=(\S+)", fl, re.M)))}')
+    out(tsv_row('#header', 'kind=PDF6', 'url', 'sha256', 'bytes', 'pdf_pages', 'chars_pdftotext', 'chars_fallback', 'producer', 'filters', 'n_dalilite', 'n_pairwise', 'n_stdout_words', 'statement'))
+    for mm in re.finditer(r'^PDF6 (\S+) live sha256=(\S+) bytes=(\d+) pages=(\S+) chars_pdftotext=(\d+) chars_fallback=(\d+) archive_names=(\S*) versions=(\S*) producer=(\S*) filters=(\S*)', fl, re.M):
+        u, sha, nb, npg, c1, c2, an, vs, prod, flt_ = mm.groups()
+        ptxt = [f for f in pages if os.path.basename(f).startswith('r6_01_')]
+        body = open(ptxt[0], 'rb').read().decode('latin-1') if ptxt else ''
+        cnt = (len(re.findall(r'(?i)dali\s*lite', body)), len(re.findall(r'(?i)pairwise', body)), len(re.findall(r'(?i)standard output|stdout', body)))
+        out(tsv_row('PDF6', u, sha, nb, npg, c1, c2, prod, flt_, *cnt, RUN6_STATEMENT))
+        print(f'PDF6 live {u.split("/")[-1]} sha {sha[:10]} bytes {nb} pages {npg} chars {c1}/{c2} DaliLite x{cnt[0]} pairwise x{cnt[1]} stdout x{cnt[2]}')
+    # ---- (8) mentions, candidates, rejected
+    out(tsv_row('#header', 'kind=MENTION6', 'name', 'on_page', 'capture'))
+    for mm in re.finditer(r'^MENTION (\S+) on (\S+) (\S+)', fl, re.M):
+        out(tsv_row('MENTION6', *mm.groups()))
+    out(tsv_row('#header', 'kind=CANDIDATE6', 'url', 'why', 'answer_of_the_probe'))
+    for mm in re.finditer(r'^CANDIDATE (\S+) <- (.*)$', fl, re.M):
+        a_ = answers.get(('HEAD', '/web/2008id_/' + mm.group(1))) or answers.get(('GET', '/web/2008id_/' + mm.group(1)))
+        out(tsv_row('CANDIDATE6', mm.group(1), mm.group(2), (a_ or {}).get('status', '?') if a_ else '?'))
+    rej = collections.Counter(re.sub(r".*basename '([^']*)'.*", r'\1', l) for l in fl.split('\n') if l.startswith('REJECT '))
+    out(tsv_row('#header', 'kind=REJECT6', 'basename', 'n_urls'))
+    for b_, n in sorted(rej.items()):
+        out(tsv_row('REJECT6', b_, n))
+    print(f'rejected archive-looking links: {sum(rej.values())} URLs, {len(rej)} distinct basenames, of them with "dali" / "lite" in the name: {[b_ for b_ in rej if re.search("(?i)dali|lite", b_)]}')
+    print('candidates and their answers:', {mm.group(1): (answers.get(("HEAD", "/web/2008id_/" + mm.group(1))) or answers.get(("GET", "/web/2008id_/" + mm.group(1))) or {}).get("status") for mm in re.finditer(r"^CANDIDATE (\S+) <-", fl, re.M)})
+    print(f'archives kept: {len(c["kept"])}; mentions: {sorted(c["mentions"])}')
+    # ---- (9) hosts of the links, the frontier (links no run asked), run 7
+    if pages:
+        hosts = collections.Counter(urllib.parse.urlparse(u_).netloc for u_ in ext_links)
+        out(tsv_row('#header', 'kind=LINK_HOST6', 'host', 'distinct_links', 'in_scope_family'))
+        for h, n in hosts.most_common():
+            out(tsv_row('LINK_HOST6', h, n, bool(SCOPE_HOST.search(h))))
+        named = sorted(u_ for u_ in ext_links if re.search(r'(?i)dali.?lite', u_))
+        print(f'distinct link targets on all read pages and the PDF: {len(ext_links)} on {len(hosts)} hosts; links naming DaliLite: {len(named)}; hosts mentioning ftp.embl-ebi.ac.uk: {sum(1 for u_ in ext_links if "ftp.embl-ebi.ac.uk" in u_)}, www2.*: {sum(1 for u_ in ext_links if urllib.parse.urlparse(u_).netloc.startswith("www2."))}')
+        asked_all = asked_plain | asked_prev | {norm_asked(u_) for u_ in listed}
+        un = [u_ for u_ in ext_links if u_ not in asked_all]
+        un_scope = [u_ for u_ in un if SCOPE_HOST.search(urllib.parse.urlparse(u_).netloc)]
+        followable = [u_ for u_ in un_scope if re.match(r'(https?|ftp)://', u_) and '?' not in u_ and not FOLLOW_EXT.search(u_.split('#')[0])]
+        wanted = sorted(u_ for u_ in followable if r7_wanted(u_))
+        kinds_un = collections.Counter(('query string' if '?' in u_ else 'data / image / archive extension' if FOLLOW_EXT.search(u_.split('#')[0]) else 'ftp' if u_.startswith('ftp') else 'page') for u_ in un_scope)
+        out(tsv_row('#header', 'kind=FRONTIER6', 'what', 'n'))
+        for k_, v_ in (('distinct link targets', len(ext_links)), ('asked by runs 2 - 6 or listed', len(ext_links) - len(un)), ('unasked', len(un)), ('unasked, in the Helsinki / EBI family', len(un_scope)),
+                       ('unasked, in family, followable pages (no query, no data extension)', len(followable)), ('unasked followable and passing the run-7 filter (Holm-group host or dali / holm / fssp path)', len(wanted))):
+            out(tsv_row('FRONTIER6', k_, v_))
+        print(f'frontier: {len(un)} unasked link targets, {len(un_scope)} in the Helsinki / EBI family {dict(kinds_un)}, {len(followable)} followable pages, {len(wanted)} pass the run-7 filter (Holm-group host or dali / holm / fssp path)')
+        out(tsv_row('#header', 'kind=RUN7_PLAN', 'part', 'url', 'on_pages'))
+        plan = []
+        for (m_, u), (st, n) in sorted(c['badurl'].items()):
+            if st == 'normalised-unasked' and norm_asked(n) not in asked_plain and norm_asked(n) not in asked_prev:
+                plan.append(('u', n, 'the refused link in its normalised form (asked by no run)'))
+        in_u = {norm_asked(x[1]) for x in plan}
+        for u_ in wanted:
+            if norm_asked(u_) not in in_u:
+                plan.append(('f', u_, f'frontier: linked from {len(front[u_])} run-6 page(s)'))
+        for pt, u_, note in plan:
+            out(tsv_row('RUN7_PLAN', pt, u_, note))
+        print(f'run 7 plan: {sum(1 for x in plan if x[0] == "u")} u + {sum(1 for x in plan if x[0] == "f")} f')
+        if a.emit_run7:
+            with open(os.path.join(a.emit_run7, 'run7_pages.tsv'), 'w') as f:
+                f.write('# run7_pages.tsv: the pages run 7 reads (B09 WP95). Columns: part, url, capture timestamp (`-` = nearest capture of the URL), note. OWN DATA (URLs only), derived by scripts/alignment/analyse_dalilite_snapshots_run4.py --run6-full from the returned run-6 archive.\n')
+                f.write('# part u = the link that curl refused in run 6 and that no run asked in its normalised form (the other refused link, `.../~holm/casp5.html `, was asked and read by run 4 as `.../~holm/casp5.html`); the old script never sent it; part f = the unasked links of the run-6 pages that name a Holm-group host\n')
+                f.write('# (ekhidna, ekhidna2, www.bioinfo.biocenter.helsinki.fi, jura.ebi.ac.uk, www2.*) or a dali / holm / fssp path (no query string, no image / data / archive extension); run 7 then follows the links of the newly read pages with the same filter.\n')
+                for pt, u_, note in plan:
+                    f.write(f'{pt}\t{u_}\t-\t{note}\n')
+            known = sorted(asked_all | {norm_asked(u_) for u_ in ext_links if u_ in asked_all})
+            with gzip.GzipFile(filename='', mode='wb', fileobj=open(os.path.join(a.emit_run7, 'run7_asked.txt.gz'), 'wb'), mtime=0) as gz:
+                gz.write(('\n'.join(known) + '\n').encode())
+            print(f'wrote run7_pages.tsv ({len(plan)} rows) and run7_asked.txt.gz ({len(known)} URLs: runs 2 - 5 asked + run 6 requests + the run-6 listed pages)')
+    text = '\n'.join(rows) + '\n'
+    if a.out:
+        with gzip.GzipFile(filename='', mode='wb', fileobj=open(a.out, 'wb'), mtime=0) as gz:
+            gz.write(text.encode())
+        print(f'written {a.out}: {len(rows)} rows, {len(text)} bytes before gzip')
+    return 0
+
 
 
 def main():
@@ -443,8 +798,14 @@ def main():
     ap.add_argument('--run5-pages', help='full out/pages directory of run 5 (never committed)')
     ap.add_argument('--run4', dest='run4_src', help='run-4 archive (zip or directory) for the asked-URL set of --run5-full')
     ap.add_argument('--emit-run6', help='package directory: write run6_pages.tsv and run6_asked.txt.gz there')
+    ap.add_argument('--run6-full', help='run 6 archive (zip or directory, ONE part): analyse the whole run (WP95); with --run6-pages also the saved page texts')
+    ap.add_argument('--run6-pages', help='full out/pages directory of run 6 (never committed)')
+    ap.add_argument('--package', help='package directory (run6_pages.tsv, run6_asked.txt.gz); default: the repository copy')
+    ap.add_argument('--emit-run7', help='package directory: write run7_pages.tsv and run7_asked.txt.gz there')
     ap.add_argument('--run6', nargs='+', help='run 6 archive(s) (zip or directory), oldest first; a resumed zip holds its earlier parts in out/prev_run*/')
     a = ap.parse_args()
+    if a.run6_full:
+        return sys.exit(analyse_run6_full(a))
     if a.run6:
         return sys.exit(analyse_run6(a))
     if a.run5_full:

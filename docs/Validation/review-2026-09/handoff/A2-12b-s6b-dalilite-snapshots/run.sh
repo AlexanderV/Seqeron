@@ -5,6 +5,8 @@
 # progress on the console), zip ./out into ./returned/A2-12b-s6b-out.<mode>.zip (the zip is ALWAYS written, also after a failure or Ctrl-C).
 # Nothing that is downloaded is compiled or run; the downloaded archives stay in ./out/found on your disk and are NOT in the zip (third-party licences; do not commit them).
 #
+#   ./run.sh run7      (B09 WP95) asks ONLY what run 6 left unanswered or unasked (run7_pages.tsv: the 2 links that curl refused in run 6, in their normalised form, + the 20 or so unasked links of run-6 pages that name the Holm group hosts or a
+#        Dali / Holm / FSSP path, then the links of the newly read pages to a fixed point; run7_asked.txt.gz = the URLs that runs 2 - 6 asked): about 20 - 100 requests, 2 - 10 minutes; zip = returned/A2-12b-s6b-out.run7.zip.
 #   ./run.sh run6 resume [returned/A2-12b-s6b-out.run6.zip]
 #        CONTINUES a run 6 that was stopped (Ctrl-C) or that stopped itself (8 unanswered URLs in a row = network down): the previous ./out (or the given zip) is kept as ./out.prev and copied into the new ./out/prev_run1/ (a
 #        second resume adds prev_run2/ ...); every request that has a FINAL answer there (200 pages whose text was saved, 404, BADURL, TOO-LARGE ...) is NOT asked again, only unanswered ones (GIVEUP / UNRESOLVED / 000 / 5xx /
@@ -21,7 +23,7 @@ ZIPTAG="$MODE"; [ "$MODE" = run6 ] && [ "$PARTS" != "a,c,b" ] && ZIPTAG="run6-${
 if [ "$RESUME" = 1 ]; then
   ZIPTAG=run6-resume; n=1; while [ -e "returned/A2-12b-s6b-out.$ZIPTAG.zip" ]; do n=$((n+1)); ZIPTAG="run6-resume$n"; done
 fi
-case "$MODE" in run4|run5|run6) ;; *) echo "usage: ./run.sh [run6 [a,c,b|resume [PREVIOUS_ZIP]]|run5|run4]" >&2; exit 2;; esac
+case "$MODE" in run4|run5|run6|run7) ;; *) echo "usage: ./run.sh [run7|run6 [a,c,b|resume [PREVIOUS_ZIP]]|run5|run4]" >&2; exit 2;; esac
 command -v docker > /dev/null || { echo "docker not found: install Docker Desktop and start it" >&2; exit 1; }
 if [ "$RESUME" = 1 ]; then
   docker info > /dev/null 2>&1 || { echo "the docker daemon is not running: start Docker Desktop first (nothing was changed)" >&2; exit 1; }

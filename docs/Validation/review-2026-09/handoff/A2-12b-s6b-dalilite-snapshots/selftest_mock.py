@@ -9,7 +9,10 @@ link on a CDX-listed page, a licence text page saved under pages/, 429 retried, 
 WP94 scenarios (run 6 repairs): (10) hrefs `casp5.html ` / `Andreas Heger` / a no-break space / a fragment are queued NORMALISED and answered at once with the real back-off scale 1 (the whole scenario must finish in seconds: the defect was 33 min per link),
 the raw href stays in the log, a host with a space is BADHREF, a URL that curl rejects (rc 3) is BADURL at once (one request, no back-off); (11) a transient 503 is retried and answered, a persistent connection reset (000) ends as GIVEUP after
 3 retries, is counted (`gaveup=1`) and listed in out/run6_gaveup.txt; (12) RESUME: the answered pages / 404 / BADURL are not asked again (their saved text is re-used and its links followed), only the GIVEUP is asked; a second resume
-(prev_run1 + prev_run2) asks nothing; (13) a part A written by the OLD script (rc=3 rows with a space in the URL, 000 rows, 503, a saved page) is resumed; (14) the analysis script reads a two-part run 6 (two zips and one resumed zip)."""
+(prev_run1 + prev_run2) asks nothing; (13) a part A written by the OLD script (rc=3 rows with a space in the URL, 000 rows, 503, a saved page) is resumed; (14) the analysis script reads a two-part run 6 (two zips and one resumed zip).WP95 scenario (15): run 7 (DALI_MODE=run7) asks only run7_pages.tsv (a repaired link, a frontier page, an ftp page, a 404), follows the links of the NEWLY read pages with the filter (Holm-group host or dali / holm / fssp path) to a fixed point (rounds 1 - 4),
+does not ask a URL of run7_asked.txt.gz, an image, a query string, a presentation, an EBI page without a dali path or a university page, probes and keeps an archive linked from a round-2 page, counts a 404, writes the run7_* SUMMARY fields; the analysis script reads run 6 alone
+(`repaired form NOT ASKED YET`, verdict NOT COMPLETE) and run 6 + run 7 (verdict complete), derives run7_pages.tsv / run7_asked.txt.gz from a synthetic run 6 (`--run6-full --emit-run7`), and its normalize_url equals the package's on 9 probes.
+"""
 import gzip, hashlib, io, os, re, signal, subprocess, sys, tarfile, tempfile, threading, time, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -171,6 +174,22 @@ def data(scenario):
         for nm in ('casp5.html', 'Andreas Heger', 'ok503.html', 'dead.html', 'x y.html', 'lead.html', 'odd[1]|{2}.html'):
             cap(T + nm, '20040815170300', b'<html>page ' + nm.encode() + b' DaliLite_0.1.tgz mentioned</html>', mime='text/html')
         cap(T + 'chain1.html', '20041128044933', b'<html>chain page</html>', mime='text/html')
+    if scenario == 'run7':                                                                # WP95: only the unanswered / unasked items, then the links of the NEW pages to a fixed point
+        G = 'http://ekhidna.biocenter.helsinki.fi:8080/'
+        P7 = 'http://www.bioinfo.biocenter.helsinki.fi:8080/templates/tuomas/'
+        cap(P7 + 'Andreas Heger', '20040815170300', b'<html>personal page <a href="more.html">more</a></html>', mime='text/html')
+        cap(P7 + 'more.html', '20040815170301', b'<html>nothing</html>', mime='text/html')
+        cap(G + 'downloads', '20040815170255', b'<html><a href="dalilite/">dalilite</a> <a href="http://www.ebi.ac.uk/dali/x.html">x</a> <a href="http://www.ebi.ac.uk/other/y.html">y</a> <a href="http://www.helsinki.fi/z.html">z</a> '
+            b'<a href="known.html">known</a> <a href="http://www.ebi.ac.uk/dali/pic.gif">pic</a> <a href="http://www.ebi.ac.uk/dali/q.cgi?a=1">q</a> <a href="http://www.ebi.ac.uk/dali/talk.ppt">ppt</a></html>', mime='text/html')
+        cap(G + 'dalilite/', '20040815170256', b'<html>Index <a href="DaliLite_1.0.tar.gz">1.0</a> <a href="round3.html">r3</a></html>', mime='text/html')
+        cap(G + 'dalilite/DaliLite_1.0.tar.gz', '20040901000000', release('1.0'), hide=True)    # reachable only through a link of a NEW page (round 2)
+        cap(G + 'dalilite/round3.html', '20040815170257', b'<html>DaliLite_0.4.tgz is mentioned <a href="http://www.ebi.ac.uk/dali/deep.html">deep</a></html>', mime='text/html')
+        cap('http://www.ebi.ac.uk/dali/deep.html', '20040815170258', b'<html>fixed point <a href="x.html">x</a> <a href="deep.html">self</a></html>', mime='text/html')
+        cap('http://www.ebi.ac.uk/dali/x.html', '20040815170259', b'<html>x page</html>', mime='text/html')
+        cap('http://www.ebi.ac.uk/other/y.html', '20040815170259', b'<html>must not be asked</html>', mime='text/html')
+        cap('http://www.helsinki.fi/z.html', '20040815170259', b'<html>must not be asked</html>', mime='text/html')
+        cap(G + 'known.html', '20040815170259', b'<html>known to runs 2 - 6</html>', mime='text/html')
+        cap('ftp://ftp.ebi.ac.uk/pub/databases/fssp', '20040101000000', b'<html>Index of /pub/databases/fssp <a href="README.txt">r</a></html>', mime='text/html')
     if scenario == 'stall':
         cap(H + 'v5/DaliLite_5.0.tar.gz', '20190101000000', size=1_000_000, stall=True)
     return d
@@ -585,11 +604,85 @@ def main():
     zE = os.path.join(tmp, 'E.zip')
     zip_out(os.path.join(w13, 'out'), zE)
     a1, a2, a3, a4 = analyse(zA), analyse(zA, zB), analyse(zC), analyse(zD, zE)
-    check(a1.returncode == 1 and 'UNANSWERED' in a1.stdout and re.search(r'UNANSWERED .*: 1\n', a1.stdout) is not None and 'dead.html' in a1.stdout and 'BADURL (curl rejected the URL itself, final): 1' in a1.stdout and 'NOT COMPLETE' in a1.stdout, 'part A alone: 1 UNANSWERED (the GIVEUP), 1 BADURL, verdict NOT COMPLETE')
+    check(a1.returncode == 1 and 'UNANSWERED' in a1.stdout and re.search(r'UNANSWERED .*: 1\n', a1.stdout) is not None and 'dead.html' in a1.stdout and 'BADURL (curl rejected the URL itself, the request never reached the archive): 1; of them final (nothing to repair): 1' in a1.stdout and 'NOT COMPLETE' in a1.stdout, 'part A alone: 1 UNANSWERED (the GIVEUP), 1 BADURL, verdict NOT COMPLETE')
     check(a2.returncode == 0 and 'consists of 2 part(s)' in a2.stdout and re.search(r'UNANSWERED .*: 0\n', a2.stdout) is not None and 'every request has a final answer' in a2.stdout, 'part A + part B (two zips): union has 0 unanswered, verdict complete')
     check(a3.returncode == 0 and 'consists of 2 part(s)' in a3.stdout and 'prev_run1' in a3.stdout and 'every request has a final answer' in a3.stdout, 'one resumed zip (out/prev_run1 + out): the same union, verdict complete')
     check(re.search(r"pages read \(distinct URL \+ capture, union\): 9;", a3.stdout) is not None, 'pages read in the union: 9 (the part-B RESUMED-SKIP PAGE lines are not double counted): ' + (re.search(r'pages read[^\n]*', a3.stdout).group(0)[:150] if re.search(r'pages read[^\n]*', a3.stdout) else a3.stdout[-300:]))
     check(a4.returncode == 0 and 'UNANSWERED' in a4.stdout and re.search(r'UNANSWERED .*: 0\n', a4.stdout) is not None, 'a part A of the OLD script (rc=3 rows, 000 rows, RESULT FAILED) + its resumed part B: 0 unanswered in the union, the raw malformed link counted as BADURL: ' + re.search(r'UNANSWERED[^\n]*', a4.stdout).group(0)[:120])
+    print('(15) WP95: run 7 asks only the listed items (the repaired link, the frontier, an ftp page), follows the links of the NEW pages with the filter to a fixed point, skips known URLs, probes archives; the analysis script reads run 6 + run 7')
+    srv, host = serve('run7', every429=10 ** 9)
+    w15 = os.path.join(tmp, 'w15')
+    os.makedirs(w15)
+    P7 = 'http://www.bioinfo.biocenter.helsinki.fi:8080/templates/tuomas/'
+    G7 = 'http://ekhidna.biocenter.helsinki.fi:8080/'
+    open(os.path.join(w15, 'run7_pages.tsv'), 'w').write(f'# header\nu\t{P7}Andreas%20Heger\t-\trepaired link\nf\t{G7}downloads\t-\tfrontier\nf\tftp://ftp.ebi.ac.uk/pub/databases/fssp\t-\tfrontier ftp\nf\t{G7}downloads/missing\t-\t404\n')
+    with gzip.open(os.path.join(w15, 'run7_asked.txt.gz'), 'wt') as g:
+        g.write(G7 + 'known.html\n')
+    r15 = subprocess.run([sys.executable, '-I', SCRIPT, os.path.join(w15, 'out')], env=env_for(host, DALI_MODE='run7', DALI_QUICK='1'), capture_output=True, text=True, timeout=300)
+    log15 = open(os.path.join(w15, 'out', 'requests.log')).read()
+    rep15 = open(os.path.join(w15, 'out', 'report.txt')).read()
+    kept15 = sorted(l.split('\t')[2].rsplit('/', 1)[-1] for l in log15.split('\n') if l.startswith('KEPT\tnew'))
+    asked15 = [urllib.parse.unquote(p_) for (_, p_) in srv.hits if p_.startswith('/web/')]
+    check(r15.returncode == 0 and rep15.startswith('SUMMARY FINAL') and 'run7_listed=4 ' in rep15 and 'gaveup=0' in rep15, 'run 7 exit 0, SUMMARY FINAL with run7_listed=4: ' + rep15.split('\n')[0][-170:])
+    check(any(p_.endswith('/templates/tuomas/Andreas Heger') for p_ in asked15) and any('/more.html' in p_ and 'tuomas' in p_ for p_ in asked15), 'the repaired link (%20) is asked and read; the link on that NEW page is followed (host of the Holm group)')
+    check(any('/dali/x.html' in p_ for p_ in asked15) and any('/dali/deep.html' in p_ for p_ in asked15) and 'run7_rounds=4' in rep15, 'path names dali on an EBI host: followed; rounds 1 - 4 (the fixed point: deep.html links only to URLs already asked): ' + re.search(r'run7_rounds=\d+', rep15).group(0))
+    check(not any(x in p_ for p_ in asked15 for x in ('/other/y.html', 'helsinki.fi/z.html', 'known.html', 'pic.gif', 'q.cgi', 'talk.ppt')), 'not asked: an EBI page without a dali / holm / fssp path, a university page, a URL of runs 2 - 6, an image, a query string, a presentation')
+    check(any('ftp://ftp.ebi.ac.uk/pub/databases/fssp' in p_ for p_ in asked15) and len([p_ for p_ in asked15 if p_.endswith('/dali/deep.html') and 'HEAD' not in p_]) >= 1, 'the ftp page is asked (nearest capture)')
+    check(kept15 == ['DaliLite_1.0.tar.gz'] and 'MENTION DaliLite_0.4.tgz' in log15, 'an archive linked from a page read in round 2 is probed and kept; a name written in a round-3 page is a MENTION: ' + str(kept15))
+    check('PAGE-NOT-READ ' + G7 + 'downloads/missing' in log15 and 'run7_not_read=1 ' in rep15 and 'run7_read=' in rep15, 'a listed URL that answers 404 is counted (run7_not_read=1)')
+    reqs15 = [l.split('\t')[2] for l in log15.split('\n') if l.startswith('REQ ') and l.split('\t')[3] == 'rc=0' and l.split('\t')[4] == 'http=200' and l.split('\t')[1] == 'GET']
+    check(len(reqs15) == len(set(reqs15)), 'no page was read twice (the self-link of deep.html and the repeated x.html are skipped)')
+    srv.shutdown()
+    # the analysis script: a run 6 that refused one link (old format) + this run 7
+    old6 = os.path.join(tmp, 'old6', 'out')
+    os.makedirs(old6)
+    badu = '/web/2008id_/' + P7 + 'Andreas Heger'
+    open(os.path.join(old6, 'requests.log'), 'w').write('\n'.join(
+        [f'REQ 1\tGET\thttps://web.archive.org{badu}\trc=3\thttp=000\tfinal=\ttype=\tbytes=0\tattempt={i}\t' for i in range(2)] +
+        [f'RESULT FAILED https://web.archive.org{badu} rc=3 http=000', f'PAGE-NOT-READ {P7}Andreas Heger - status=FAILED http=000']) + '\n')
+    open(os.path.join(old6, 'report.txt'), 'w').write('SUMMARY FINAL stage=done requests=2\n')
+    zOld, zNew = os.path.join(tmp, 'old6.zip'), os.path.join(tmp, 'new7.zip')
+    zip_out(old6, zOld)
+    zip_out(os.path.join(w15, 'out'), zNew)
+    an1, an2 = analyse(zOld), analyse(zOld, zNew)
+    check(an1.returncode == 1 and 'repaired form NOT ASKED YET: 1' in an1.stdout and 'Andreas%20Heger' in an1.stdout and 'NOT COMPLETE' in an1.stdout, 'run 6 alone: the refused link is not final, its normalised form is listed as NOT ASKED YET (verdict NOT COMPLETE)')
+    check(an2.returncode == 0 and 'repaired and answered: 1' in an2.stdout and 'every request has a final answer' in an2.stdout, 'run 6 + run 7: the normalised form was answered, verdict complete: ' + (re.search(r'VERDICT[^\n]*', an2.stdout).group(0)[:120] if re.search(r'VERDICT', an2.stdout) else an2.stdout[-200:]))
+    # --run6-full on a synthetic run-6 directory: derives run7_pages.tsv (the refused link + the frontier with the filter) and run7_asked.txt.gz
+    f6 = os.path.join(tmp, 'full6')
+    os.makedirs(os.path.join(f6, 'out', 'pages'))
+    pk = os.path.join(tmp, 'pkg6')
+    os.makedirs(pk)
+    open(os.path.join(pk, 'run6_pages.tsv'), 'w').write('# header\na\thttp://www.bioinfo.biocenter.helsinki.fi:8080/downloads/index.html\t20040815170255\tx\n')
+    with gzip.open(os.path.join(pk, 'run6_asked.txt.gz'), 'wt') as g:
+        g.write('http://ekhidna.biocenter.helsinki.fi:8080/dali/known.html\n')
+    open(os.path.join(f6, 'out', 'requests.log'), 'w').write(
+        'REQ 1\tGET\thttps://web.archive.org/web/20040815170255id_/http://www.bioinfo.biocenter.helsinki.fi:8080/downloads/index.html\trc=0\thttp=200\tfinal=x\ttype=text/html\tbytes=100\tattempt=0\t\n'
+        'PAGE http://www.bioinfo.biocenter.helsinki.fi:8080/downloads/index.html 20040815170255 (100 bytes)\n')
+    open(os.path.join(f6, 'out', 'report.txt'), 'w').write('SUMMARY FINAL stage=done elapsed_s=5 requests=1 ok=1 notfound=0 failed=0 toolarge=0 timeout=0 archives_kept=0 rejected_candidates=0 text_pages=1 skipped_known_404=0 same_capture_skips=0 cdx_truncated=0 '
+                                                  'run4_not_read=0 run4_capped=0 run5_pdfs=0 run5_pdfs_read=0 run5_capped=0 run6_listed=1 run6_read=1 run6_not_read=0 run6_capped=0 run6_parts=a\n')
+    open(os.path.join(f6, 'out', 'fetch.log'), 'w').write('')
+    open(os.path.join(f6, 'out', 'pages', 'r6_a0001_20040815170255_index.html.txt'), 'w').write(
+        'http://www.bioinfo.biocenter.helsinki.fi:8080/downloads/index.html\t20040815170255\thttps://web.archive.org/web/20040815170255id_/http://www.bioinfo.biocenter.helsinki.fi:8080/downloads/index.html\n'
+        '<html><a href="http://ekhidna.biocenter.helsinki.fi:8080/dali/known.html">k</a> <a href="http://ekhidna.biocenter.helsinki.fi:8080/dali/new.html">n</a> <a href="http://www.ebi.ac.uk/other/o.html">o</a> <a href="http://www.ebi.ac.uk/dali/p.html">p</a> '
+        '<a href="http://www.ebi.ac.uk/dali/p.gif">g</a></html>')
+    em = os.path.join(tmp, 'emit7')
+    os.makedirs(em)
+    rf = subprocess.run([sys.executable, '-I', ana, '--run6-full', os.path.join(f6, 'out'), '--run6-pages', os.path.join(f6, 'out', 'pages'), '--package', pk, '--emit-run7', em, '--out', os.path.join(tmp, 'ev.tsv.gz')], capture_output=True, text=True, timeout=120)
+    plan7 = [l.split('\t')[:2] for l in open(os.path.join(em, 'run7_pages.tsv')) if l.strip() and not l.startswith('#')] if os.path.exists(os.path.join(em, 'run7_pages.tsv')) else []
+    check(rf.returncode == 0 and sorted(u_ for _, u_ in plan7) == ['http://ekhidna.biocenter.helsinki.fi:8080/dali/new.html', 'http://www.ebi.ac.uk/dali/p.html'] and 'CHECK SUMMARY' in rf.stdout,
+          'analysis --run6-full --emit-run7: the frontier = the unasked links that pass the filter (not the known one, not the EBI page without a dali path, not the image): ' + str(plan7) + rf.stderr[-300:])
+    check(gzip.open(os.path.join(em, 'run7_asked.txt.gz'), 'rt').read().count('known.html') == 1, 'run7_asked.txt.gz holds the URLs of runs 2 - 6')
+    # the two copies of normalize_url (script / analysis) agree
+    ns = {'re': re, 'urllib': urllib}
+    src_ = open(SCRIPT).read()
+    exec(src_[src_.index('_EDGE = '):src_.index('def uparse')], ns)
+    sys.path.insert(0, os.path.dirname(ana))
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('ana6', ana)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    probes = ['http://h/a b', 'http://h/casp5.html ', 'http://h/odd[1]|{2}.html', 'http://h/x%20y#f', 'http://exa mple.org/x', 'http://h:99999/x', '  http://h/\xa0', 'http://h/%zz', 'http://h/\u00e9']
+    check(all(ns['normalize_url'](x) == mod.normalize_url(x) for x in probes), 'normalize_url of the package script and of the analysis script agree on 9 probes')
     # ---- (2) DALI_REPROBE
     print('(2) DALI_REPROBE with DALI_QUICK')
     srv, host = serve('main', every429=10 ** 9)
