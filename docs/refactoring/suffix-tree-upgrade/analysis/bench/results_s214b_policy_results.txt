@@ -1,0 +1,89 @@
+# S2.14b the package-end policy at c72d480f (code head 00bc1490): run_package_end_policy.sh in two parts with the other test projects and the app builds between them (the stages python workflow build default persistent emproto exhaustive fuzz harness large, then SuffixTree.Tests, SuffixTree.Mcp.Core.Tests, the Bench and the EmProto app builds, then checked); one stage at a time on an idle machine; the harness once (seed of the day 20261204, budget 600 s)
+
+## progress log
+05:16:08 chain start head c72d480f stages python workflow build default persistent emproto exhaustive fuzz harness large
+05:16:08 S python
+05:16:10 python rc=0
+05:16:10 S workflow
+05:16:10 workflow rc=0
+05:16:10 S build
+05:16:41 build rc=0
+05:16:41 S default
+05:44:12 default rc=0
+05:44:12 skips default rc=0
+05:44:12 S persistent
+05:44:38 persistent rc=0
+05:44:38 S emproto
+06:00:22 emproto rc=0
+06:00:22 S exhaustive
+06:20:10 exhaustive rc=0
+06:20:10 S fuzz
+06:37:39 fuzz rc=0
+06:37:39 S harness
+06:50:24 harness seed 20261204 rc=0
+06:50:24 S large
+07:08:33 large rc=0
+07:08:34 large summary rc=0
+07:08:34 ALLDONE
+07:09:53 chain start head c72d480f stages checked
+07:09:53 S checked
+07:10:44 build checked rc=0
+07:37:52 checked rc=0
+07:37:53 skips checked rc=0
+07:37:53 ALLDONE
+
+## extras
+07:08:34 extras: SuffixTree.Tests
+07:08:48 SuffixTree.Tests rc=0
+07:08:48 extras: SuffixTree.Mcp.Core.Tests
+07:09:42 Mcp.Core.Tests rc=0
+07:09:42 extras: app builds
+07:09:51 Bench build rc=0
+07:09:53 EmProto app build rc=0
+07:37:53 POLICY ALL DONE
+
+## test totals
+default: Passed!  - Failed:     0, Passed: 12747, Skipped:    39, Total: 12786, Duration: 27 m 24 s - SuffixTree.Esa.Tests.dll (net10.0)
+persistent: Passed!  - Failed:     0, Passed:   672, Skipped:     0, Total:   672, Duration: 16 s - SuffixTree.Persistent.Tests.dll (net10.0)
+emproto: Passed!  - Failed:     0, Passed:   533, Skipped:     3, Total:   536, Duration: 15 m 21 s - SuffixTree.EmProto.Tests.dll (net10.0)
+exhaustive: Passed!  - Failed:     0, Passed:    82, Skipped:     0, Total:    82, Duration: 19 m 45 s - SuffixTree.Esa.Tests.dll (net10.0)
+fuzz: Passed!  - Failed:     0, Passed:    39, Skipped:     0, Total:    39, Duration: 17 m 27 s - SuffixTree.Esa.Tests.dll (net10.0)
+harness: Passed!  - Failed:     0, Passed:     1, Skipped:     0, Total:     1, Duration: 12 m 42 s - SuffixTree.Esa.Tests.dll (net10.0)
+large: Passed!  - Failed:     0, Passed:   434, Skipped:     0, Total:   434, Duration: 18 m 7 s - SuffixTree.Esa.Tests.dll (net10.0)
+checked: Passed!  - Failed:     0, Passed: 12766, Skipped:    20, Total: 12786, Duration: 27 m 1 s - SuffixTree.Esa.Tests.dll (net10.0)
+suffixtree_tests: Passed!  - Failed:     0, Passed:   494, Skipped:     0, Total:   494, Duration: 1 s - SuffixTree.Tests.dll (net10.0)
+mcpcore_tests: Passed!  - Failed:     0, Passed:   137, Skipped:     0, Total:   137, Duration: 324 ms - SuffixTree.Mcp.Core.Tests.dll (net10.0)
+
+## skip accounting
+- unlisted skips: 0
+
+the skips of the run are exactly the skips of the list: holds (39 skipped, 1228 explicit not selected)
+- unlisted skips: 0
+
+the skips of the run are exactly the skips of the list: holds (20 skipped, 1228 explicit not selected)
+
+## python tests of analysis/ci
+Ran 51 tests in 1.004s
+
+OK
+## check_deep_workflow.py
+all checks hold
+
+## warnings and errors of the builds
+/tmp/stbench/s214b/policy/build_release.log:    0 Warning(s)
+/tmp/stbench/s214b/policy/build_release.log:    0 Error(s)
+/tmp/stbench/s214b/policy/build_checked.log:    0 Warning(s)
+/tmp/stbench/s214b/policy/build_checked.log:    0 Error(s)
+/tmp/stbench/s214b/policy/build_bench.log:    0 Warning(s)
+/tmp/stbench/s214b/policy/build_bench.log:    0 Error(s)
+/tmp/stbench/s214b/policy/build_emproto_app.log:    0 Warning(s)
+/tmp/stbench/s214b/policy/build_emproto_app.log:    0 Error(s)
+
+## harness (seed 20261204): the lanes
+lane tiny done: 2695 cases in 143.9 s, 0 failure(s)
+lane small done: 891 cases in 144.4 s, 0 failure(s)
+lane large done: 73 cases in 98.9 s, 0 failure(s)
+lane xl done: 4 cases in 195.3 s, 0 failure(s)
+lane corruption done: 189570 cases in 108.2 s, 0 failure(s)
+lane concurrency done: 74 cases in 72.1 s, 0 failure(s)
+done: 193307 cases in 763 s, 0 failure(s)
