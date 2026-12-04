@@ -172,3 +172,9 @@ Current `[Test]`/`[TestCase]`/`[Property]` methods of the test classes that exer
 ## R2-WP2 addendum (2026-12-04)
 
 Duplication sweep F270-F274: new tests are listed in the R2-WP2 addendum of `ASSEMBLY-DBG-001.md`; existing expectations unchanged.
+
+
+## R2-WP5 tests (2026-12-04)
+
+A19-17 `GenomeAssemblyAnalyzer_GeneticCode_Tests` (Unit/Chromosome; 96 oracle cases of `protein_gencode_oracle.jsonl`): `FindProteinMarkerHits_BestHit_MatchesTblastnDbGencodeAndBiopython_PerTable` (48; tables 1, 2, 4, 11), `AssessProteinCompleteness_PlantedGene_CompleteUnderItsTable_ImperfectUnderStandard`, `FindOrfSegments_MatchBiopythonCodonTable_PerTable` (24), `FindSplicedProteinHits_PlantedTwoExonGene_FoundWithItsTable_ScoresLowerUnderStandard` (24), `Table4_TgaIsTryptophan_OrfNotSplit`, `Table2_AgaAggAreStops_AtaIsMethionine_TgaIsTryptophan`, `Table11_SameAminoAcidsAsStandard_SearchIdentical`, `AlignProteinToWindow_Table4_TgaCodonAlignsAsTryptophan_StopPenaltyOnlyUnderStandard`, `DefaultGeneticCode_IsStandard_ForEverySearch`. MCP `GeneticCodeToolsTests` (Chromosome).
+A19-18 `GenomeAssemblyAnalyzer_QuastAmbiguity_Tests`: `DefaultUsage_IsOne_AsQuast`, `TopAlignments_One_UsesFirstOnly`, `TopAlignments_None_SkipsContig_NotCountedUnaligned`, `TopAlignments_All_CountsEveryCopy_ExtraBasesRaiseDuplicationRatio`, `BestSets_None_SkipsAndSubtractsAlignedBases`, `BestSets_One_And_All_DifferInReferenceCoverage`, `NonAmbiguousContig_IsIndependentOfUsage`, `SpeedUp_AboveHundredAlignments_SkipsAmbiguityCheck_UnlessAll`, `AmbiguityScore_BelowOne_WidensTopAlignments`, `OracleCases_MatchQuastPort_AllUsages_AndSpeedUp` (108). Fuzz `AssemblyQuastAmbiguityFuzzTests.RandomAlignments_UsageRelationsHold` (800). MCP `EvaluateAssemblyReference` ambiguity tests.

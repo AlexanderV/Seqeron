@@ -26,6 +26,17 @@ public static partial class GenomeAssemblyAnalyzer
     public readonly record struct ReferenceAlignment(
         string Reference, string Contig, int ReferenceStart, int ReferenceEnd, int ContigStart, int ContigEnd, double Identity);
 
+    /// <summary>QUAST <c>--ambiguity-usage</c>: handling of contigs with several equally good alignments (<c>analyze_contigs.py</c>).</summary>
+    public enum QuastAmbiguityUsage
+    {
+        /// <summary><c>none</c>: skip all alignments of an ambiguous contig (it is neither aligned nor unaligned).</summary>
+        None,
+        /// <summary><c>one</c> (QUAST default): use only the very best alignment / set of alignments.</summary>
+        One,
+        /// <summary><c>all</c>: use all equally good alignments / sets (reference coverage, "extra" aligned bases).</summary>
+        All,
+    }
+
     /// <summary>
     /// QUAST options of the reference-based analysis (defaults of <c>quast_libs/qconfig.py</c>, small-genome
     /// prokaryote mode).
@@ -42,8 +53,13 @@ public static partial class GenomeAssemblyAnalyzer
         public int MinAlignment { get; init; } = 65;
         /// <summary><c>--min-identity</c> (<c>DEFAULT_MIN_IDY</c> = 95.0).</summary>
         public double MinIdentity { get; init; } = 95.0;
-        /// <summary><c>--ambiguity-score</c> (0.99); the <c>--ambiguity-usage one</c> default is the only supported usage.</summary>
+        /// <summary><c>--ambiguity-score</c> (0.99): alignments scoring at least this fraction of the best one are equally good.</summary>
         public double AmbiguityScore { get; init; } = 0.99;
+        /// <summary>
+        /// <c>--ambiguity-usage</c> (QUAST default <see cref="QuastAmbiguityUsage.One"/>): which alignments of an ambiguously mapped contig
+        /// are used — none (the contig is skipped), the best one / best set, or all of them (extra aligned bases are counted).
+        /// </summary>
+        public QuastAmbiguityUsage AmbiguityUsage { get; init; } = QuastAmbiguityUsage.One;
         /// <summary><c>--unaligned-part-size</c> (<c>unaligned_part_size</c> = 500).</summary>
         public int UnalignedPartSize { get; init; } = 500;
         /// <summary><c>unaligned_mis_threshold</c> (0.5): a misassembled contig aligned below this fraction counts as unaligned, not misassembled.</summary>
@@ -85,6 +101,8 @@ public static partial class GenomeAssemblyAnalyzer
     /// <param name="LA50">Number of blocks reaching NA50.</param>
     /// <param name="NGA50">N50 of AlignedBlockLengths against the total reference length (incl. N).</param>
     /// <param name="LGA50">Number of blocks reaching NGA50.</param>
+    /// <param name="AmbiguousContigsLength">Total length of the ambiguously mapped contigs (QUAST <c>ambiguous_contigs_len</c>).</param>
+    /// <param name="AmbiguousExtraBases">QUAST <c>ambiguous_contigs_extra_bases</c>: extra aligned bases of the additional alignments with <c>--ambiguity-usage all</c>; negative (the skipped bases) with <c>none</c>; 0 with <c>one</c>.</param>
     public sealed record ReferenceMisassemblyReport(
         int Relocations, int Translocations, int Inversions, int LocalMisassemblies,
         int ScaffoldGapsExtensive, int ScaffoldGapsLocal,
@@ -93,7 +111,8 @@ public static partial class GenomeAssemblyAnalyzer
         int UnalignedContigs, int PartiallyUnalignedContigs, long UnalignedBases, int AmbiguousContigs,
         IReadOnlyList<int> AlignedBlockLengths, long AlignedAssemblyBases, long AlignedReferenceBases,
         long GenomeSize, double GenomeFraction, double DuplicationRatio,
-        int NA50, int LA50, int NGA50, int LGA50)
+        int NA50, int LA50, int NGA50, int LGA50,
+        long AmbiguousContigsLength = 0, long AmbiguousExtraBases = 0)
     {
         /// <summary>Relocations + translocations + inversions (QUAST "# misassemblies").</summary>
         public int ExtensiveMisassemblies => Relocations + Translocations + Inversions;
@@ -189,9 +208,12 @@ public static partial class GenomeAssemblyAnalyzer
     /// (circular references use the shorter wrap-around distance); a gap of ≥ 10 Ns with
     /// |inconsistency| ≤ scaffold-gap size is a scaffold gap, not a misassembly. NA50 is the N50 of the aligned
     /// blocks relative to the total assembly length, NGA50 relative to the reference length.
-    /// <para>Not ported (QUAST options off by default): <c>--ambiguity-usage none/all</c>, structural-variation
-    /// BED, <c>--large</c> mobile-element rule, fragmented-reference and combined-reference (metaQUAST) modes, the
-    /// &gt; 100-alignment speed-up heuristic of best-set selection (exact search is used), and per-base
+    /// <para><c>--ambiguity-usage none/one/all</c> (<see cref="QuastOptions.AmbiguityUsage"/>) and the speed-up for contigs with more than
+    /// <c>BSS_critical_number_of_aligns</c> = 100 alignments are ported as the source defines them: solid alignments (PSA) prune
+    /// redundant alignments and the DP, and the ambiguity search is skipped unless usage is <c>all</c>; at or below 100 alignments
+    /// the search is exact.</para>
+    /// <para>Not ported (QUAST options off by default): structural-variation
+    /// BED, <c>--large</c> mobile-element rule, fragmented-reference and combined-reference (metaQUAST) modes, and per-base
     /// mismatch/indel counting (needs the alignment CIGAR; overlap trimming therefore assumes no indels, as QUAST does
     /// when no CIGAR is present).</para>
     /// </remarks>
@@ -302,6 +324,7 @@ public static partial class GenomeAssemblyAnalyzer
 
         private int _local, _reloc, _inv, _trans, _scfExt, _scfLoc, _scfReloc, _scfInv, _scfTrans;
         private int _misContigs, _unaligned, _partial, _amb;
+        private long _ambLen, _ambExtra;
         private long _misBases, _mio, _partialBases, _fullBases, _ctgAligned;
         private readonly List<int> _alignedLengths = new();
         private readonly List<QuastMapping> _refAligns = new();
@@ -355,8 +378,8 @@ public static partial class GenomeAssemblyAnalyzer
                 _misContigs, _misBases, _mio, _unaligned, _partial, _fullBases + _partialBases, _amb,
                 sorted, _ctgAligned, covered, genomeSize,
                 covered > 0 ? covered * 100.0 / genomeSize : 0.0,
-                covered > 0 ? (_ctgAligned + _mio) / (double)covered : 0.0,
-                na50, la50, nga50, lga50);
+                covered > 0 ? (_ctgAligned + _mio + _ambExtra) / (double)covered : 0.0,
+                na50, la50, nga50, lga50, _ambLen, _ambExtra);
         }
 
         private static int CountN(string s, int from, int to)
@@ -399,15 +422,50 @@ public static partial class GenomeAssemblyAnalyzer
             {
                 int tops = 1, idx = 1;
                 while (idx < sorted.Count && ScoreSingle(sorted[idx]) >= _o.AmbiguityScore * topScore) { tops++; idx++; }
-                if (tops > 1) _amb++;
+                if (tops > 1)
+                {
+                    _amb++;
+                    _ambLen += ctgLen;
+                    if (_o.AmbiguityUsage == QuastAmbiguityUsage.None)
+                        return; // QUAST: all equally good alignments skipped
+                    if (_o.AmbiguityUsage == QuastAmbiguityUsage.All)
+                    {
+                        // "extra" bases: all alignments but the first
+                        for (int t = 1; t < tops; t++)
+                        {
+                            _refAligns.Add(sorted[t]);
+                            _ambExtra += sorted[t].Len2;
+                        }
+                    }
+                }
                 _refAligns.Add(sorted[0]);
                 _alignedLengths.Add(sorted[0].Len2);
                 _ctgAligned += sorted[0].Len2;
                 return;
             }
 
-            var (ambiguous, ordered, best) = BestSets(sorted, ctgLen, seq);
-            if (ambiguous) _amb++;
+            var (ambiguous, tooManySets, ordered, bestSets) = BestSets(sorted, ctgLen, seq);
+            var best = bestSets[0];
+            if (ambiguous)
+            {
+                _amb++;
+                _ambLen += ctgLen;
+                if (_o.AmbiguityUsage == QuastAmbiguityUsage.None)
+                {
+                    _ambExtra -= ctgLen - best.Uncovered;
+                    return;
+                }
+                if (_o.AmbiguityUsage == QuastAmbiguityUsage.All)
+                {
+                    // alignments used by the other equally good sets but not by the best one
+                    var used = tooManySets ? Enumerable.Range(0, ordered.Count).ToHashSet() : bestSets.SelectMany(b => b.Indexes).ToHashSet();
+                    foreach (int i in used.Except(best.Indexes).OrderBy(i => i))
+                    {
+                        _refAligns.Add(ordered[i]);
+                        _ambExtra += ordered[i].Len2;
+                    }
+                }
+            }
             var real = best.Indexes.Select(i => ordered[i]).ToList();
 
             if (real.Count == 1)
@@ -717,20 +775,85 @@ public static partial class GenomeAssemblyAnalyzer
             SiftDown(heap, start, pos);
         }
 
-        private (bool Ambiguous, List<QuastMapping> Ordered, ScoredSet Best) BestSets(List<QuastMapping> input, int ctgLen, string seq)
+        /// <summary>QUAST <c>BSS_critical_number_of_aligns</c>: above this many alignments the speed-up heuristics apply.</summary>
+        private const int BssCriticalNumberOfAligns = 100;
+        /// <summary>QUAST <c>BSS_MAX_SETS_NUMBER</c>: at most this many almost equally good sets are collected.</summary>
+        private const int BssMaxSetsNumber = 10;
+
+        /// <summary>QUAST <c>PSA</c> (possibly solid alignment): an alignment with a long enough unique stretch is surely in the best set.</summary>
+        private sealed class Psa
+        {
+            private readonly int MaxSingleSidePenalty, MinUniqueLen;
+            private readonly double OverlapPenaltyCoeff;
+            public readonly QuastMapping Align;
+            public int NumSides, Start, UniqueEnd, TotalUniqueLen;
+            private readonly double _endOverlapPenalty;
+            private double _startOverlapPenalty;
+
+            public Psa(int maxSingleSidePenalty, double overlapPenaltyCoeff, int minUniqueLen,
+                QuastMapping align, int? ctgUniqueEnd = null, int numSides = 2)
+            {
+                MaxSingleSidePenalty = maxSingleSidePenalty; OverlapPenaltyCoeff = overlapPenaltyCoeff; MinUniqueLen = minUniqueLen;
+                Align = align; NumSides = numSides; Start = align.Start;
+                UniqueEnd = ctgUniqueEnd is int u ? Math.Min(align.End, u) : align.End;
+                int endOverlap = ctgUniqueEnd is int u2 ? Math.Max(0, align.End - u2) : 0;
+                _endOverlapPenalty = Math.Min(endOverlap * OverlapPenaltyCoeff, MaxSingleSidePenalty);
+                _startOverlapPenalty = MaxSingleSidePenalty;
+            }
+
+            public void SetLastPsa() { NumSides = 1; _startOverlapPenalty = 0; }
+
+            public bool IsSolid() => TotalUniqueLen > Math.Max(MinUniqueLen - 1,
+                NumSides * MaxSingleSidePenalty + _startOverlapPenalty + _endOverlapPenalty);
+
+            public bool CouldBeSolid() => (UniqueEnd - Start + 1) + TotalUniqueLen
+                > NumSides * MaxSingleSidePenalty + _startOverlapPenalty + _endOverlapPenalty;
+
+            public void Intersect(QuastMapping other)
+            {
+                TotalUniqueLen += Math.Max(0, UniqueEnd - Math.Max(other.End, Start - 1));
+                UniqueEnd = Math.Max(Start - 1, Math.Min(UniqueEnd, other.Start - 1));
+                if (other.Start < Start)
+                {
+                    int startOverlap = Math.Max(0, other.End - Start + 1);
+                    _startOverlapPenalty = Math.Min(startOverlap * OverlapPenaltyCoeff, MaxSingleSidePenalty);
+                }
+            }
+        }
+
+        /// <summary>
+        /// QUAST <c>get_best_aligns_sets</c>: returns (is ambiguous, too many best sets, alignments sorted by contig end, best sets
+        /// with the very best first). With more than 100 alignments the solid-alignment pruning is applied and, unless
+        /// <c>--ambiguity-usage all</c>, the ambiguity check is skipped (one set, not ambiguous).
+        /// </summary>
+        private (bool Ambiguous, bool TooManySets, List<QuastMapping> Ordered, List<ScoredSet> Best) BestSets(List<QuastMapping> input, int ctgLen, string seq)
         {
             int extPen = Math.Max(50, Math.Min(250, (int)Math.Round(ctgLen * 0.05, MidpointRounding.ToEven))) - 1;
             int locPen = Math.Max(2, Math.Min(25, (int)Math.Round(ctgLen * 0.01, MidpointRounding.ToEven))) - 1;
             var aligns = input.OrderBy(a => a.End).ThenBy(a => a.Len2).ToList();
+            var solids = new List<QuastMapping>();
+            bool many = aligns.Count > BssCriticalNumberOfAligns;
+            if (many)
+            {
+                aligns = PruneBySolidAlignments(aligns, solids, extPen, 0.5, _o.MinAlignment);
+            }
 
             var sets = new List<ScoredSet> { new(0, new List<int>(), ctgLen) };
             double max = 0;
+            int curSolid = -1, nextSolid = -1;
+            solids = solids.OrderByDescending(a => a.End).ThenByDescending(a => a.Len2).ToList();
             for (int idx = 0; idx < aligns.Count; idx++)
             {
                 double localMax = 0;
                 ScoredSet? created = null;
+                if (solids.Count > 0 && ReferenceEquals(aligns[idx], solids[^1]))
+                {
+                    nextSolid = idx;
+                    solids.RemoveAt(solids.Count - 1);
+                }
                 for (int s = sets.Count - 1; s >= 0; s--)
                 {
+                    if (sets[s].Indexes.Count > 0 && sets[s].Indexes[^1] < curSolid) break;
                     var cur = sets[s].Indexes.Select(i => aligns[i]).Append(aligns[idx]).ToList();
                     var (score, unc) = GetScore(sets[s].Score, cur, sets[s].Uncovered, seq, extPen, locPen);
                     if (score is not double sc) continue;
@@ -745,6 +868,15 @@ public static partial class GenomeAssemblyAnalyzer
                     sets.Add(created);
                     if (localMax > max) max = localMax;
                 }
+                if (nextSolid != curSolid) curSolid = nextSolid;
+            }
+
+            if (many && _o.AmbiguityUsage != QuastAmbiguityUsage.All)
+            {
+                // speed-up: ambiguity not checked; the last set reaching the maximal score
+                int k = sets.Count - 1;
+                while (sets[k].Score != max) k--;
+                return (false, false, aligns, new List<ScoredSet> { sets[k] });
             }
 
             double allowed = max - max * _o.AmbiguityScore;
@@ -757,13 +889,25 @@ public static partial class GenomeAssemblyAnalyzer
                     HeapPush(putative, new PutativeSet(new List<int> { set.Indexes[^1] }, drop, set.Uncovered));
             }
 
+            bool ambiguityCheckIsNeeded = true, tooMuch = false;
             while (putative.Count > 0)
             {
                 var p = HeapPop(putative);
                 if (p.Indexes[0] == -1)
                 {
                     best.Add(new ScoredSet(max - p.Drop, p.Indexes.Skip(1).ToList(), p.Uncovered));
-                    return (putative.Count > 0, aligns, best[0]);
+                    if (ambiguityCheckIsNeeded && best.Count == 1)
+                    {
+                        if (putative.Count == 0) return (false, tooMuch, aligns, best);
+                        if (_o.AmbiguityUsage != QuastAmbiguityUsage.All) return (true, tooMuch, aligns, best);
+                        ambiguityCheckIsNeeded = false;
+                    }
+                    if (best.Count >= BssMaxSetsNumber)
+                    {
+                        tooMuch = putative.Count > 0;
+                        break;
+                    }
+                    continue;
                 }
 
                 var align = aligns[p.Indexes[0]];
@@ -793,8 +937,88 @@ public static partial class GenomeAssemblyAnalyzer
                     HeapPush(putative, new PutativeSet(idxs, drop, unc + (p.Uncovered - localUnc)));
                 }
             }
-            // QUAST would return the accumulated best sets; the DP always yields at least one complete chain.
-            return (true, aligns, best.Count > 0 ? best[0] : sets[^1]);
+            return (true, tooMuch, aligns, best);
+        }
+
+        /// <summary>QUAST first step of the speed-up: collect solid alignments, drop the alignments inside solid regions.</summary>
+        private static List<QuastMapping> PruneBySolidAlignments(List<QuastMapping> sortedAligns, List<QuastMapping> solids,
+            int maxSingleSidePenalty, double overlapPenaltyCoeff, int minUniqueLen)
+        {
+            var cur = new Psa(maxSingleSidePenalty, overlapPenaltyCoeff, minUniqueLen, sortedAligns[^1], numSides: 1);
+            int ctgUniqueEnd = cur.Start;
+            Psa? curPsa = cur;
+            for (int i = sortedAligns.Count - 2; i >= 0; i--)
+            {
+                var align = sortedAligns[i];
+                if (curPsa is null || !curPsa.CouldBeSolid())
+                {
+                    if (align.Start < ctgUniqueEnd)
+                    {
+                        curPsa = new Psa(maxSingleSidePenalty, overlapPenaltyCoeff, minUniqueLen, align, ctgUniqueEnd);
+                        ctgUniqueEnd = curPsa.Start;
+                    }
+                    continue;
+                }
+                curPsa.Intersect(align);
+                if (curPsa.IsSolid())
+                {
+                    solids.Add(curPsa.Align);
+                    curPsa = null;
+                }
+                if (align.Start < ctgUniqueEnd)
+                {
+                    curPsa = new Psa(maxSingleSidePenalty, overlapPenaltyCoeff, minUniqueLen, align, ctgUniqueEnd);
+                    ctgUniqueEnd = curPsa.Start;
+                }
+            }
+            if (curPsa is not null)
+            {
+                curPsa.SetLastPsa();
+                if (curPsa.CouldBeSolid())
+                    solids.Add(curPsa.Align);
+            }
+            if (solids.Count == 0)
+                return sortedAligns;
+
+            var regions = new List<(int Start, int End)>();
+            var region = (Start: solids[0].Start, End: solids[0].End);
+            foreach (var align in solids.Skip(1))
+            {
+                if (align.End + 1 < region.Start)
+                {
+                    regions.Add(region);
+                    region = (align.Start, align.End);
+                }
+                else
+                    region.Start = align.Start;
+            }
+            regions.Add(region);
+
+            var filtered = new List<QuastMapping>(solids);
+            int idx = 0;
+            bool exhausted = false;
+            region = regions[^1];
+            regions.RemoveAt(regions.Count - 1);
+            for (idx = 0; idx < sortedAligns.Count && !exhausted; idx++)
+            {
+                var align = sortedAligns[idx];
+                if (solids.Any(x => ReferenceEquals(x, align))) continue;
+                while (!(region.Start <= align.Start && align.End <= region.End))
+                {
+                    if (align.Start > region.End)
+                    {
+                        if (regions.Count == 0) { exhausted = true; break; } // Python: pop from empty list -> IndexError
+                        region = regions[^1];
+                        regions.RemoveAt(regions.Count - 1);
+                        continue;
+                    }
+                    filtered.Add(align);
+                    break;
+                }
+            }
+            if (exhausted)
+                filtered.AddRange(sortedAligns.Skip(idx - 1)); // Python: filtered_aligns += sorted_aligns[idx:] (idx of the failing alignment)
+            return filtered.OrderBy(a => a.End).ThenBy(a => a.Len2).ToList();
         }
 
         private (double? Score, long Uncovered) GetScore(double score, List<QuastMapping> aligns, long uncovered,

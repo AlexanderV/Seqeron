@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.FindProteinMarkerHits",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProteinMarkers.cs#L107",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProteinMarkers.cs#L110",
   "description": "Lists the local alignments of one protein marker to the six-frame translation of an assembly (tblastn): BLAST+ neighbourhood-word seeding (word 3, BLOSUM62 threshold T 13, two-hit window 40), BLOSUM62 affine-gap (11 + k) local alignment per triggered diagonal cluster, NCBI BLOSUM62 11/1 Karlin-Altschul bit score and Spouge finite-size-corrected E-value (n = translated frame length, scaled by assembly length / 3). Hits have 0-based inclusive forward-strand nucleotide coordinates, 0-based marker (residue) coordinates, identity and aligned fraction of the marker; the strand is - for frames -1..-3. maxEValue (default 1e-3, BUSCO tblastn) discards larger E-values.",
   "inputSchema": {
     "type": "object",
@@ -47,6 +47,10 @@
       "maxEValue": {
         "type": "number",
         "description": "E-value cut-off (> 0; default 1e-3 as BUSCO tblastn; BLAST+ default 10)."
+      },
+      "geneticCode": {
+        "type": "integer",
+        "description": "NCBI genetic code (translation table) number of the six-frame translation, default 1 = Standard; e.g. 4 Mycoplasma (TGA = W), 11 bacterial, 2 vertebrate mitochondrial; tblastn -db_gencode. Unknown number = ArgumentOutOfRange."
       }
     },
     "required": [

@@ -18,7 +18,7 @@ Compute all suffix-of-i / prefix-of-j overlaps between ordered read pairs above 
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L342](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L342)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L353](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L353)
 
 ## Input Schema
 
@@ -98,5 +98,5 @@ The 5-bp suffix `CCCCC` of read 0 equals the prefix of read 1, yielding one edge
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L342](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L342)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L353](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L353)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

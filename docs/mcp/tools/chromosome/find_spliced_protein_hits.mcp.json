@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.FindSplicedProteinHits",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L436",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L448",
   "description": "Aligns one protein marker to an assembly with splicing (miniprot model): tblastn-style seed hits (E-value <= seedMaxEValue) define genomic windows on either strand; the window is aligned by a local spliced dynamic programme with BLOSUM62 matches, affine protein gaps (11 + k), codon deletions, frameshifts (23) and introns in phase 0, 1 and 2 (intron open 29 + donor/acceptor penalties by signal: GT..AG 0, GT weak context 8, GC donor 15, AT..AC 21, other 30). Returns per locus the exon list (0-based inclusive contig coordinates and marker residue ranges), the intron signals (e.g. GT-AG), score, identity and marker coverage.",
   "inputSchema": {
     "type": "object",
@@ -44,6 +44,10 @@
       "seedMaxEValue": {
         "type": "number",
         "description": "E-value cut-off of the seed hits (> 0; default 1e-3)."
+      },
+      "geneticCode": {
+        "type": "integer",
+        "description": "NCBI genetic code (translation table) number of the spliced codon scoring and seed translation, default 1 = Standard; e.g. 4 Mycoplasma (TGA = W), 11 bacterial, 2 vertebrate mitochondrial; tblastn -db_gencode. Unknown number = ArgumentOutOfRange."
       }
     },
     "required": [

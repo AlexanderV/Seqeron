@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.FindMaximalNonBranchingPaths",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L988",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L999",
   "description": "Maximal non-branching paths of a directed graph (Compeau & Pevzner MaximalNonBranchingPaths, Rosalind BA3M): every path whose inner nodes have in-degree 1 and out-degree 1 and that starts and ends at a node that does not (a 1-in-1-out node can only be inner), plus every isolated cycle of 1-in-1-out nodes (reported starting and ending at its ordinally smallest node). Parallel edges are separate paths; every edge lies on exactly one path. Start nodes are taken in ordinal order, their edges in the stored order, followed by the isolated cycles. Each path is a node list of at least two nodes.",
   "inputSchema": {
     "type": "object",

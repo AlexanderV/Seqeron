@@ -18,7 +18,7 @@ Assess assembly completeness with protein marker genes searched in the six-frame
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.ProteinMarkers.cs#L46](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProteinMarkers.cs#L46)
+- Source: [GenomeAssemblyAnalyzer.ProteinMarkers.cs#L47](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProteinMarkers.cs#L47)
 - Algorithm: [Assembly Completeness](../../../algorithms/Assembly/Assembly_Completeness.md)
 
 ## Input Schema
@@ -33,6 +33,7 @@ Assess assembly completeness with protein marker genes searched in the six-frame
 | `neighborhoodThreshold` | integer | No | Neighbourhood word score threshold T (default 13); at least 1. |
 | `twoHitWindow` | integer | No | Two-hit window in residues (default 40); 0 = one-hit. |
 | `maxEValue` | number | No | E-value cut-off (> 0; default 1e-3). |
+| `geneticCode` | integer | No | NCBI genetic code (translation table) number of the six-frame translation, default 1 = Standard; e.g. 4 Mycoplasma (TGA = W), 11 bacterial, 2 vertebrate mitochondrial; tblastn -db_gencode. Unknown number = ArgumentOutOfRange. |
 
 ## Output Schema
 

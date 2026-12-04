@@ -210,6 +210,13 @@ public static partial class SequenceAssembler
     /// counts reads by their forward k-mers. An odd k guarantees no k-mer is its own reverse complement
     /// (Velvet requires odd k); an even k is accepted. Non-ACGT symbols are replaced by A (see the
     /// shorter overload).
+    /// <para><b>Arcs.</b> By default the graph's arcs are all (k-1)-overlaps of its k-mers (the textbook de Bruijn
+    /// graph of the k-mer set). With <paramref name="arcsFromReadAdjacencyOnly"/> = true the arcs are Velvet's
+    /// read-consecutive arcs: two k-mers are joined only when they are consecutive k-mers of one read (a (k+1)-mer of
+    /// a read; <c>preGraphConstruction.c</c> <c>connectPreNodes</c> → <c>createPreArc_pg</c>), so a (k-1)-overlap that no
+    /// read spans is no arc — reads that overlap by only k-1 bases (or reads of exactly k bases) are not joined. Tip
+    /// clipping, Tour Bus and the coverage cut-off then run on that arc set (every arc query of the unitig graph is
+    /// restricted to it).</para>
     /// </summary>
     /// <remarks>Reference: Zerbino &amp; Birney (2008), Genome Res 18:821, "Construction" and "Structure" (twin nodes).</remarks>
     /// <exception cref="ArgumentOutOfRangeException"><see cref="AssemblyParameters.KmerSize"/> &lt; 2.</exception>
@@ -224,7 +231,8 @@ public static partial class SequenceAssembler
         bool removeBubbles = true,
         int maxBubbleLength = 100,
         double maxBubbleDivergence = 0.2,
-        int maxBubbleGaps = 3)
+        int maxBubbleGaps = 3,
+        bool arcsFromReadAdjacencyOnly = false)
     {
         // NB: `new AssemblyParameters()` on a record struct is zero-initialisation (KmerSize 0,
         // MinContigLength 0), NOT the declared defaults — use DefaultParameters.
@@ -250,6 +258,9 @@ public static partial class SequenceAssembler
             folded[i] = reads[i] == null ? null : FoldToAcgt(reads[i]);
 
         bool cleaning = clipTips || removeBubbles || coverageCutoff > 0 || autoCoverageCutoff;
+
+        // Velvet arcs: only between k-mers that are consecutive in a read (the (k+1)-mers of the reads).
+        HashSet<string>? readArcs = arcsFromReadAdjacencyOnly ? CollectReadArcs(folded, k, includeReverseComplement) : null;
 
         // (1) Distinct k-mers through the canonical counter (upper-case keys); the occurrence counts
         // (k-mers = node coverage, (k+1)-mers = arc multiplicity) are kept only when graph cleaning needs them.
@@ -283,14 +294,14 @@ public static partial class SequenceAssembler
             kmers = CleanDeBruijnKmers(
                 kmers, k, includeReverseComplement, kmerCounts, arcCounts,
                 clipTips, minTipLength > 0 ? minTipLength : 2 * k, coverageCutoff, autoCoverageCutoff,
-                removeBubbles, maxBubbleLength, maxBubbleDivergence, maxBubbleGaps);
+                removeBubbles, maxBubbleLength, maxBubbleDivergence, maxBubbleGaps, readArcs);
         }
 
         // (2) One edge per distinct k-mer; nodes and edges in ordinal order for determinism.
-        var graph = BuildKmerGraph(kmers);
-
         // (3) Contigs = spelled maximal non-branching paths and isolated cycles.
-        var paths = FindMaximalNonBranchingPaths(graph);
+        var paths = readArcs == null
+            ? FindMaximalNonBranchingPaths(BuildKmerGraph(kmers))
+            : FindReadArcPaths(kmers, k, readArcs, out _);
         var contigs = includeReverseComplement
             ? SpellStrandPairsOnce(paths)
             : paths.Select(SpellPath).ToList();

@@ -7,8 +7,9 @@ Ported (logic only, no QUAST import / no execution of downloaded code) from:
   quast_libs/ca_utils/analyze_misassemblies.py Mapping, distance_between_alignments, cyclic_back_ends_overlap,
                                                is_misassembly, check_is_scaffold_gap, exclude_internal_overlaps (cigar-free),
                                                count_ns_and_not_ns_between_aligns, process_misassembled_contig
-  quast_libs/ca_utils/best_set_selection.py    get_best_aligns_sets (stage 1 DP + stage 2 DFS, ambiguity-usage "one",
-                                               without the >BSS_critical_number_of_aligns speed-up), get_score, get_added_len
+  quast_libs/ca_utils/best_set_selection.py    get_best_aligns_sets (stage 1 DP + stage 2 DFS, --ambiguity-usage none/one/all,
+                                               PSA "solid alignment" speed-up and the "ambiguity not checked" shortcut for
+                                               > BSS_critical_number_of_aligns = 100 alignments, B10 R2-WP5 A19-18), get_score, get_added_len
   quast_libs/contigs_analyzer.py               analyze_coverage (genome_mapping), genome_size (skip_ns=True)
   quast_libs/ca_utils/save_results.py          genome fraction, duplication ratio
   quast_libs/aligned_stats.py + N50.py         NA50 / NGA50 / LA50 / LGA50
@@ -20,7 +21,7 @@ from collections import OrderedDict
 
 DEFAULTS = dict(ext=1000, local=200, scaffold=10000, min_alignment=65, min_idy=95.0, ambiguity_score=0.99,
                 unaligned_part=500, unaligned_mis_threshold=0.5, ns_break=10, cyclic=True, strict_na=False,
-                bss_max_sets=10, bss_ext_pen=250, bss_loc_pen=25)
+                bss_max_sets=10, bss_ext_pen=250, bss_loc_pen=25, bss_critical=100, ambiguity_usage='one')
 
 class M:
     __slots__ = ("s1", "e1", "s2", "e2", "len1", "len2", "idy", "ref", "contig")
@@ -136,14 +137,70 @@ class PBS:
     def __init__(s, i, d, u): s.indexes, s.drop, s.unc = i, d, u
     def __lt__(s, o): return (s.drop, s.unc) < (o.drop, o.unc)
 
+class PSA:
+    """Possibly Solid Alignment (best_set_selection.PSA)."""
+    max_single = 0; coeff = 0.0; min_unique = 0
+    def __init__(s, al, ctg_unique_end=None, num_sides=2):
+        s.align = al; s.num_sides = num_sides; s.start = al.start()
+        s.unique_end = al.end() if ctg_unique_end is None else min(al.end(), ctg_unique_end)
+        s.total_unique_len = 0
+        eo = 0 if ctg_unique_end is None else max(0, al.end() - ctg_unique_end)
+        s.end_pen = min(eo * PSA.coeff, PSA.max_single); s.start_pen = PSA.max_single
+    def is_solid(s):
+        return s.total_unique_len > max(PSA.min_unique - 1, s.num_sides * PSA.max_single + s.start_pen + s.end_pen)
+    def could_be_solid(s):
+        return (s.unique_end - s.start + 1) + s.total_unique_len > s.num_sides * PSA.max_single + s.start_pen + s.end_pen
+    def intersect(s, o):
+        s.total_unique_len += max(0, s.unique_end - max(o.end(), s.start - 1))
+        s.unique_end = max(s.start - 1, min(s.unique_end, o.start() - 1))
+        if o.start() < s.start:
+            so = max(0, o.end() - s.start + 1); s.start_pen = min(so * PSA.coeff, PSA.max_single)
+
 def best_sets(aligns, ctg_len, seq, ref_lens, P):
+    """-> (is_ambiguous, too_much_best_sets, sorted aligns, best sets [(score, indexes, uncovered)])."""
+    usage = P['ambiguity_usage']
     pen = dict(extensive=max(50, min(P['bss_ext_pen'], int(round(ctg_len * 0.05)))) - 1,
                local=max(2, min(P['bss_loc_pen'], int(round(ctg_len * 0.01)))) - 1, scaffold=5, overlap_multiplier=0.5)
     aligns = sorted(aligns, key=lambda x: (x.end(), x.len2))
+    solids = []
+    if len(aligns) > P['bss_critical']:
+        PSA.max_single = pen['extensive']; PSA.coeff = pen['overlap_multiplier']; PSA.min_unique = P['min_alignment']
+        cur = PSA(aligns[-1], num_sides=1); cue = cur.start
+        for al in reversed(aligns[:-1]):
+            if not cur or not cur.could_be_solid():
+                if al.start() < cue: cur = PSA(al, cue); cue = cur.start
+                continue
+            cur.intersect(al)
+            if cur.is_solid(): solids.append(cur.align); cur = None
+            if al.start() < cue: cur = PSA(al, cue); cue = cur.start
+        if cur:
+            cur.num_sides = 1; cur.start_pen = 0
+            if cur.could_be_solid(): solids.append(cur.align)
+        if len(solids):
+            regions = []; rs = [solids[0].start(), solids[0].end()]
+            for al in solids[1:]:
+                if al.end() + 1 < rs[0]: regions.append(rs); rs = [al.start(), al.end()]
+                else: rs[0] = al.start()
+            regions.append(rs)
+            filt = list(solids); idx = 0
+            try:
+                rs = regions.pop()
+                for idx, al in enumerate(aligns):
+                    if any(al is x for x in solids): continue
+                    while not (rs[0] <= al.start() and al.end() <= rs[1]):
+                        if al.start() > rs[1]: rs = regions.pop(); continue
+                        filt.append(al); break
+            except IndexError:
+                filt += aligns[idx:]
+            aligns = sorted(filt, key=lambda x: (x.end(), x.len2))
     sets = [(0, [], ctg_len)]; mx = 0
+    cur_solid = -1; next_solid = -1
+    solids = sorted(solids, key=lambda x: (x.end(), x.len2), reverse=True)
     for idx, al in enumerate(aligns):
         lm = 0; new = None
+        if solids and al is solids[-1]: next_solid = idx; del solids[-1]
         for (sc, ix, unc) in reversed(sets):
+            if ix and ix[-1] < cur_solid: break
             cur = [aligns[i] for i in ix] + [al]
             s, u = get_score(sc, cur, ref_lens, unc, seq, pen, P)
             if s is None: continue
@@ -151,6 +208,11 @@ def best_sets(aligns, ctg_len, seq, ref_lens, P):
         if new:
             sets.append(new)
             if lm > mx: mx = lm
+        if next_solid != cur_solid: cur_solid = next_solid
+    if len(aligns) > P['bss_critical'] and usage != 'all':
+        i = len(sets) - 1
+        while sets[i][0] != mx: i -= 1
+        return False, False, aligns, [sets[i]]
     allowed = mx - mx * P['ambiguity_score']
     put = []; best = []
     for (sc, ix, unc) in sets:
@@ -162,7 +224,11 @@ def best_sets(aligns, ctg_len, seq, ref_lens, P):
         if p.indexes[0] == -1:
             best.append((mx - p.drop, p.indexes[1:], p.unc))
             if check and len(best) == 1:
-                return (not not put), aligns, best
+                if not put: return False, many, aligns, best
+                elif usage != 'all': return True, many, aligns, best
+                check = False
+            if len(best) >= P['bss_max_sets']:
+                many = len(put) > 0; break
             continue
         al = aligns[p.indexes[0]]; lm = 0; lu = p.unc; preds = OrderedDict()
         for si, (sc, ix, unc) in enumerate(sets):
@@ -179,7 +245,7 @@ def best_sets(aligns, ctg_len, seq, ref_lens, P):
             ix = sets[si][1]
             ni = ix[-1] if ix else -1
             heapq.heappush(put, PBS([ni] + p.indexes, d, u + (p.unc - lu)))
-    return True, aligns, best
+    return True, many, aligns, best
 
 def nx(lengths, total, pct=50.0):
     s = total; limit = total * (100.0 - pct) / 100.0; l50 = 0
@@ -195,7 +261,7 @@ def analyze(ref_lens, ref_ns, contigs, aligns, **kw):
     for a in aligns:
         by.setdefault(a['contig'], []).append(M(a['ref'], a['contig'], a['s1'], a['e1'], a['s2'], a['e2'], a['idy']))
     R = dict(local=0, reloc=0, inv=0, trans=0, scf_ext=0, scf_loc=0, scf_reloc=0, scf_inv=0, scf_trans=0,
-             mis_contigs=0, mis_bases=0, mio=0, unaligned=0, part=0, part_bases=0, full_bases=0, amb=0, amb_len=0,
+             mis_contigs=0, mis_bases=0, mio=0, unaligned=0, part=0, part_bases=0, full_bases=0, amb=0, amb_len=0, amb_extra=0,
              half=0)
     ref_aligns = []; aligned_lengths = []; ctg_aligned = 0
     for name, seq in contigs:
@@ -208,12 +274,29 @@ def analyze(ref_lens, ref_ns, contigs, aligns, **kw):
             top = [srt[0]]; srt = srt[1:]
             while srt and score_single(srt[0]) >= P['ambiguity_score'] * top_score:
                 top.append(srt[0]); srt = srt[1:]
-            if len(top) > 1: R['amb'] += 1; R['amb_len'] += L
-            ref_aligns.append(top[0]); aligned_lengths.append(top[0].len2); ctg_aligned += top[0].len2
+            if len(top) == 1:
+                ref_aligns.append(top[0]); aligned_lengths.append(top[0].len2); ctg_aligned += top[0].len2
+            else:
+                R['amb'] += 1; R['amb_len'] += L
+                if P['ambiguity_usage'] == 'one':
+                    ref_aligns.append(top[0]); aligned_lengths.append(top[0].len2); ctg_aligned += top[0].len2
+                elif P['ambiguity_usage'] == 'all':
+                    R['amb_extra'] -= top[0].len2
+                    for k, t in enumerate(top):
+                        ref_aligns.append(t)
+                        if k == 0: aligned_lengths.append(t.len2); ctg_aligned += t.len2
+                        R['amb_extra'] += t.len2
             continue
-        amb, srt, bsets = best_sets(srt, L, seq, ref_lens, P)
+        amb, many, srt, bsets = best_sets(srt, L, seq, ref_lens, P)
         sc, ix, unc = bsets[0]
-        if amb: R['amb'] += 1; R['amb_len'] += L
+        used = set(range(len(srt))) if many else {i for b in bsets for i in b[1]}
+        if amb:
+            R['amb'] += 1; R['amb_len'] += L
+            if P['ambiguity_usage'] == 'none':
+                R['amb_extra'] -= (L - unc); continue
+            elif P['ambiguity_usage'] == 'all':
+                for i in sorted(used - set(ix)):
+                    ref_aligns.append(srt[i]); R['amb_extra'] += srt[i].len2
         real = [srt[i] for i in ix]
         def part_unal(sa):
             pe = 0
@@ -300,7 +383,7 @@ def analyze(ref_lens, ref_ns, contigs, aligns, **kw):
                               na50=na50, la50=la50, nga50=nga50, lga50=lga50,
                               aligned_lengths=sorted(aligned_lengths, reverse=True))
     out['genome_fraction'] = cov * 100.0 / genome_size if cov else 0.0
-    out['duplication_ratio'] = (ctg_aligned + R['mio']) / cov if cov else 0.0
+    out['duplication_ratio'] = (ctg_aligned + R['mio'] + R['amb_extra']) / cov if cov else 0.0
     return out
 
 def selftest():
@@ -381,6 +464,64 @@ def gen(seed, n):
         cases.append(dict(refs=rl, ref_ns={k2: v for k2, v in ref_ns.items()}, contigs=[[n, len(sq), r] for (n, sq), r in zip(contigs, cruns)], aligns=aligns, opts=kw, expected=exp))
     return cases
 
+
+def gen_amb(seed, n):
+    """B10 R2-WP5 (A19-18): cases for --ambiguity-usage none/one/all, --ambiguity-score and the > 100-alignment
+    speed-up (PSA solid alignments + skipped ambiguity check)."""
+    rnd = random.Random(seed); cases = []
+    for k in range(n):
+        kind = ['top', 'sets', 'heavy', 'heavy'][k % 4]
+        nref = rnd.choice([1, 2, 3]); rl = {'r%d' % i: rnd.randint(30000 if kind == 'heavy' else 6000, 60000 if kind == 'heavy' else 15000) for i in range(nref)}
+        ref_ns = {}
+        if rnd.random() < 0.3:
+            nme = rnd.choice(list(rl)); st = rnd.randint(1, rl[nme] - 60); ref_ns[nme] = list(range(st, st + rnd.randint(1, 50)))
+        contigs = []; aligns = []; cruns = []
+        for c in range(rnd.randint(1, 2) if kind == 'heavy' else rnd.randint(1, 3)):
+            nm = 'c%d' % c
+            if kind == 'heavy': L = rnd.randint(15000, 30000)
+            else: L = rnd.randint(1500, 7000)
+            seq = ['A'] * L; nruns = []
+            if rnd.random() < 0.4 and L > 400:
+                st = rnd.randint(0, L - 300); ln = rnd.choice([5, 10, 40]); nruns.append([st, ln])
+                for q in range(st, st + ln): seq[q] = 'N'
+            contigs.append((nm, ''.join(seq))); cruns.append(nruns)
+            def add(r, s2, e2, idy):
+                ln = abs(e2 - s2) + 1; rp = rnd.randint(1, max(1, rl[r] - ln)); strand = rnd.random() < 0.85
+                aligns.append(dict(contig=nm, ref=r, s1=rp, e1=min(rl[r], rp + ln - 1), s2=s2 if strand else e2, e2=e2 if strand else s2, idy=idy))
+            if kind == 'top':
+                ln = L - rnd.choice([0, 0, 3, 8, 30]); st = 1
+                base = rnd.choice([100.0, 99.0, 98.5])
+                for _ in range(rnd.randint(1, 4)):
+                    add(rnd.choice(list(rl)), st, st + ln - 1, rnd.choice([base, base, base - 0.5, base - 2.0]))
+                if rnd.random() < 0.5:
+                    add(rnd.choice(list(rl)), 1, rnd.randint(65, max(66, L // 3)), 100.0)
+            elif kind == 'sets':
+                pos = 1; segs = []
+                for _ in range(rnd.randint(2, 4)):
+                    ln = rnd.randint(300, max(301, L // 2)); ln = min(ln, L - pos + 1)
+                    if ln < 70: break
+                    segs.append((pos, pos + ln - 1)); pos += ln + rnd.choice([0, 0, 50, -20])
+                    pos = max(1, pos)
+                for (a, b) in segs:
+                    for _ in range(rnd.choice([1, 2, 2, 3])):
+                        add(rnd.choice(list(rl)), a, b, rnd.choice([100.0, 100.0, 99.5, 98.0]))
+            else:
+                npl = rnd.randint(101, 135); pos = 1
+                step = max(60, L // (npl // 2 + 1))
+                for i in range(npl):
+                    a = rnd.randint(1, max(1, L - 70)); ln = rnd.randint(65, min(2500, L - a + 1)) if rnd.random() < 0.7 else rnd.randint(65, min(400, L - a + 1))
+                    add(rnd.choice(list(rl)), a, a + ln - 1, rnd.choice([100.0, 100.0, 99.0, 97.0, 95.5]))
+                for q in range(rnd.randint(0, 4)):   # long solid-like blocks
+                    a = rnd.randint(1, L // 2); ln = rnd.randint(2000, L - a + 1); add(rnd.choice(list(rl)), a, a + ln - 1, 100.0)
+        kw = dict(cyclic=rnd.random() < 0.5, strict_na=rnd.random() < 0.2, ext=rnd.choice([1000, 1000, 500]),
+                  local=rnd.choice([200, 200, 100]), scaffold=rnd.choice([10000, 1000]), min_alignment=rnd.choice([65, 65, 100]),
+                  ambiguity_usage=['none', 'one', 'all'][(k // 4) % 3 if rnd.random() < 0.8 else rnd.randint(0, 2)],
+                  ambiguity_score=rnd.choice([0.99, 0.99, 0.9, 0.95]))
+        exp = analyze(rl, {k2: set(v) for k2, v in ref_ns.items()}, contigs, aligns, **kw)
+        cases.append(dict(kind=kind, refs=rl, ref_ns=ref_ns, contigs=[[n_, len(sq), r] for (n_, sq), r in zip(contigs, cruns)], aligns=aligns, opts=kw, expected=exp))
+    return cases
+
 if __name__ == '__main__':
     if sys.argv[1] == 'selftest': selftest()
+    elif sys.argv[1] == 'genamb': json.dump(gen_amb(int(sys.argv[2]), int(sys.argv[3])), sys.stdout, separators=(',', ':'))
     else: json.dump(gen(int(sys.argv[2]), int(sys.argv[3])), sys.stdout)

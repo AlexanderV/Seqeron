@@ -50,16 +50,23 @@ public static partial class GenomeAssemblyAnalyzer
 
     private const int SplicedNegInf = -(1 << 28);
 
-    private static readonly int[] CodonAminoAcid = BuildCodonAminoAcids();
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<GeneticCode, int[]> CodonAminoAcidTables = new();
 
-    private static int[] BuildCodonAminoAcids()
+    /// <summary>Label index (<see cref="ProteinAligner.Labels"/>) of the amino acid (or '*') of every unambiguous codon under <paramref name="code"/> (default Standard).</summary>
+    private static int[] CodonAminoAcidsFor(GeneticCode? code)
+    {
+        code ??= GeneticCode.Standard;
+        return CodonAminoAcidTables.GetValue(code, BuildCodonAminoAcids);
+    }
+
+    private static int[] BuildCodonAminoAcids(GeneticCode code)
     {
         const string bases = "ACGT";
         var table = new int[64];
         for (int c = 0; c < 64; c++)
         {
             string codon = new([bases[c >> 4], bases[(c >> 2) & 3], bases[c & 3]]);
-            table[c] = ProteinAligner.Labels.IndexOf(GeneticCode.Standard.Translate(codon));
+            table[c] = ProteinAligner.Labels.IndexOf(code.Translate(codon));
         }
         return table;
     }
@@ -83,8 +90,11 @@ public static partial class GenomeAssemblyAnalyzer
     /// <param name="protein">Protein (amino-acid letters).</param>
     /// <param name="nucleotides">Window on the coding strand.</param>
     /// <param name="minIntron">Minimum intron length.</param>
-    public static SplicedWindowAlignment? AlignProteinToWindow(string protein, string nucleotides, int minIntron)
+    /// <param name="geneticCode">Genetic code of the codon scoring (default Standard): its stop codons are the stops of the
+    /// miniprot stop penalty, its sense codons give the residue; the donor/acceptor model is unchanged.</param>
+    public static SplicedWindowAlignment? AlignProteinToWindow(string protein, string nucleotides, int minIntron, GeneticCode? geneticCode = null)
     {
+        var codonAa = CodonAminoAcidsFor(geneticCode);
         int al = protein.Length, nl = nucleotides.Length;
         if (al == 0 || nl < 3)
             return null;
@@ -107,7 +117,7 @@ public static partial class GenomeAssemblyAnalyzer
         for (int i = 0; i < nl; i++)
         {
             if (i < 2 || nt[i] > 3 || nt[i - 1] > 3 || nt[i - 2] > 3) cod[i] = xIndex;
-            else cod[i] = CodonAminoAcid[nt[i - 2] << 4 | nt[i - 1] << 2 | nt[i]];
+            else cod[i] = codonAa[nt[i - 2] << 4 | nt[i - 1] << 2 | nt[i]];
         }
 
         // donor[i]: penalty of an intron starting after exon nucleotide i; acceptor[i]: intron ending at nucleotide i.
@@ -248,7 +258,7 @@ public static partial class GenomeAssemblyAnalyzer
         }
         if (bestScore <= 0)
             return null;
-        return TraceSplicedAlignment(nt, aa, cod, donor, acceptor, H, I, D, A, B, C, al, minIntron, bestScore, bestI, bestJ, stopIndex);
+        return TraceSplicedAlignment(codonAa, nt, aa, cod, donor, acceptor, H, I, D, A, B, C, al, minIntron, bestScore, bestI, bestJ, stopIndex);
     }
 
     /// <summary>Local spliced alignment of a protein to one nucleotide window (coding-strand coordinates of the window, inclusive, 0-based).</summary>
@@ -266,7 +276,7 @@ public static partial class GenomeAssemblyAnalyzer
         List<(int NucStart, int NucEnd, int ResStart, int ResEnd)> Exons, List<(int Start, int End)> Introns);
 
     private static SplicedWindowAlignment TraceSplicedAlignment(
-        int[] nt, int[] aa, int[] cod, int[] donor, int[] acceptor,
+        int[] codonAa, int[] nt, int[] aa, int[] cod, int[] donor, int[] acceptor,
         int[] H, int[] I, int[] D, int[] A, int[] B, int[] C, int al, int minIntron, int score, int ei, int ej, int stopIndex)
     {
         int go = SplicedGapOpen, ge = SplicedGapExtend, io = SplicedIntronOpen, fs = SplicedFrameshift;
@@ -369,7 +379,7 @@ public static partial class GenomeAssemblyAnalyzer
                 i = s - 1; j -= 1;
                 lastNt = s; lastRes = j + 1;
                 // the split residue's first nucleotide s belongs to the previous exon
-                SplitIdentity(ref identities, nt, aa, cod, s, e + 1, e + 2, j + 1, stopIndex, 1);
+                SplitIdentity(ref identities, codonAa, nt, aa, cod, s, e + 1, e + 2, j + 1, stopIndex, 1);
                 continue;
             }
             if (i >= 1 && C[x] > SplicedNegInf / 2 && C[x] - acceptor[i - 1] == h)
@@ -387,7 +397,7 @@ public static partial class GenomeAssemblyAnalyzer
                 exonEnd = s; exonResEnd = j;
                 i = s - 2; j -= 1;
                 lastNt = s - 1; lastRes = j + 1;
-                SplitIdentity(ref identities, nt, aa, cod, s - 1, s, e + 1, j + 1, stopIndex, 2);
+                SplitIdentity(ref identities, codonAa, nt, aa, cod, s - 1, s, e + 1, j + 1, stopIndex, 2);
                 continue;
             }
             if (i >= 1 && H[x - al] - fs == h) { frameshifts++; i -= 1; lastNt = i + 1; continue; }
@@ -403,10 +413,10 @@ public static partial class GenomeAssemblyAnalyzer
     }
 
     // Identity of a residue split by an intron: the joined codon nucleotides n1 (+ n2) + the rest, translated and compared.
-    private static void SplitIdentity(ref int identities, int[] nt, int[] aa, int[] cod, int p1, int p2, int p3, int residue, int stopIndex, int phase)
+    private static void SplitIdentity(ref int identities, int[] codonAa, int[] nt, int[] aa, int[] cod, int p1, int p2, int p3, int residue, int stopIndex, int phase)
     {
         if (nt[p1] > 3 || nt[p2] > 3 || nt[p3] > 3) return;
-        int a = CodonAminoAcid[nt[p1] << 4 | nt[p2] << 2 | nt[p3]];
+        int a = codonAa[nt[p1] << 4 | nt[p2] << 2 | nt[p3]];
         if (a == aa[residue]) identities++;
         _ = cod; _ = stopIndex; _ = phase;
     }
@@ -432,6 +442,8 @@ public static partial class GenomeAssemblyAnalyzer
     /// <param name="seedMaxEValue">E-value cut-off of the seed hits (&gt; 0, default 1e-3).</param>
     /// <param name="neighborhoodThreshold">tblastn word score threshold of the seeding (default 13).</param>
     /// <param name="twoHitWindow">tblastn two-hit window of the seeding (default 40).</param>
+    /// <param name="geneticCode">Genetic code of the seed translation and of the spliced codon scoring (default Standard = NCBI table 1;
+    /// tblastn <c>-db_gencode</c>). Stops and sense codons follow the chosen table; the donor/acceptor model is unchanged.</param>
     /// <returns>Hits ordered by contig order, strand and start.</returns>
     public static IReadOnlyList<SplicedProteinHit> FindSplicedProteinHits(
         string proteinMarker,
@@ -440,14 +452,15 @@ public static partial class GenomeAssemblyAnalyzer
         int maxIntron = DefaultSplicedMaxIntron,
         double seedMaxEValue = DefaultProteinMaxEValue,
         int neighborhoodThreshold = ProteinNeighborhoodThreshold,
-        int twoHitWindow = ProteinTwoHitWindow)
+        int twoHitWindow = ProteinTwoHitWindow,
+        GeneticCode? geneticCode = null)
     {
         ArgumentNullException.ThrowIfNull(proteinMarker);
         ArgumentNullException.ThrowIfNull(assembly);
         ValidateSplicedOptions(minIntron, maxIntron);
         string marker = RequireProteinMarker("marker", proteinMarker, nameof(proteinMarker));
         var seqs = MaterializeAssembly(assembly, nameof(assembly));
-        return FindSplicedHitsCore(marker, seqs, minIntron, maxIntron, seedMaxEValue, neighborhoodThreshold, twoHitWindow);
+        return FindSplicedHitsCore(marker, seqs, minIntron, maxIntron, seedMaxEValue, neighborhoodThreshold, twoHitWindow, geneticCode);
     }
 
     /// <summary>
@@ -464,7 +477,8 @@ public static partial class GenomeAssemblyAnalyzer
         double minLengthFraction = DefaultMarkerMinLengthFraction,
         int minIntron = DefaultSplicedMinIntron,
         int maxIntron = DefaultSplicedMaxIntron,
-        double seedMaxEValue = DefaultProteinMaxEValue)
+        double seedMaxEValue = DefaultProteinMaxEValue,
+        GeneticCode? geneticCode = null)
     {
         ArgumentNullException.ThrowIfNull(assembly);
         ArgumentNullException.ThrowIfNull(proteinMarkers);
@@ -481,7 +495,7 @@ public static partial class GenomeAssemblyAnalyzer
         foreach (string marker in markers)
         {
             var hits = FindSplicedHitsCore(marker, seqs, minIntron, maxIntron, seedMaxEValue,
-                ProteinNeighborhoodThreshold, ProteinTwoHitWindow).Select(h => h.Hit).ToList();
+                ProteinNeighborhoodThreshold, ProteinTwoHitWindow, geneticCode).Select(h => h.Hit).ToList();
             switch (ClassifyMarker(hits, identityThreshold, coverageThreshold, minLengthFraction))
             {
                 case MarkerClass.Single: single++; break;
@@ -506,11 +520,11 @@ public static partial class GenomeAssemblyAnalyzer
 
     private static List<SplicedProteinHit> FindSplicedHitsCore(
         string marker, List<(string Id, string Sequence)> assembly, int minIntron, int maxIntron,
-        double seedMaxEValue, int neighborhoodThreshold, int twoHitWindow)
+        double seedMaxEValue, int neighborhoodThreshold, int twoHitWindow, GeneticCode? geneticCode)
     {
         ValidateProteinSearchOptions(neighborhoodThreshold, twoHitWindow, seedMaxEValue);
         int m = marker.Length;
-        var seeds = FindProteinHitsCore(marker, assembly, TranslateAssembly(assembly), assembly.Sum(s => (long)s.Sequence.Length),
+        var seeds = FindProteinHitsCore(marker, assembly, TranslateAssembly(assembly, geneticCode), assembly.Sum(s => (long)s.Sequence.Length),
             neighborhoodThreshold, twoHitWindow, seedMaxEValue);
         var result = new List<SplicedProteinHit>();
         var seen = new HashSet<(string, char, int, int)>();
@@ -543,7 +557,7 @@ public static partial class GenomeAssemblyAnalyzer
                     int ws = Math.Max(0, from - pad), we = Math.Min(contig.Length - 1, to + pad);
                     string window = contig.Substring(ws, we - ws + 1);
                     string coding = strand == '+' ? window : DnaSequence.GetReverseComplementString(window);
-                    var aln = AlignProteinToWindow(marker, coding, minIntron);
+                    var aln = AlignProteinToWindow(marker, coding, minIntron, geneticCode);
                     if (aln is null)
                         continue;
                     int Map(int p) => strand == '+' ? ws + p : we - p;

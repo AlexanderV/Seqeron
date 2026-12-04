@@ -18,7 +18,7 @@ Lists the local alignments of one protein marker to the six-frame translation of
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.ProteinMarkers.cs#L107](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProteinMarkers.cs#L107)
+- Source: [GenomeAssemblyAnalyzer.ProteinMarkers.cs#L110](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProteinMarkers.cs#L110)
 - Algorithm: [Assembly Completeness](../../../algorithms/Assembly/Assembly_Completeness.md)
 
 ## Input Schema
@@ -30,6 +30,7 @@ Lists the local alignments of one protein marker to the six-frame translation of
 | `neighborhoodThreshold` | integer | No | Neighbourhood word score threshold T (BLAST+ tblastn default 13); at least 1. |
 | `twoHitWindow` | integer | No | Two-hit window in residues (BLAST+ default 40); 0 = one-hit seeding. |
 | `maxEValue` | number | No | E-value cut-off (> 0; default 1e-3 as BUSCO tblastn; BLAST+ default 10). |
+| `geneticCode` | integer | No | NCBI genetic code (translation table) number of the six-frame translation, default 1 = Standard; e.g. 4 Mycoplasma (TGA = W), 11 bacterial, 2 vertebrate mitochondrial; tblastn -db_gencode. Unknown number = ArgumentOutOfRange. |
 
 ## Output Schema
 
