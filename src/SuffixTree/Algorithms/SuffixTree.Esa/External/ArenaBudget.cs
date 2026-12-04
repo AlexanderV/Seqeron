@@ -164,11 +164,31 @@ internal sealed class BudgetedArena : IDisposable
         bool allocated = false;
         try
         {
-            Buf<T> block = _arena.Allocate<T>(length, zero, name);
+            // S2.14b: a block from 128 KiB up to 32 MiB + 64 KiB is backed by a block that the C library maps for itself and unmaps when it is freed (BlockBacking); a guarded arena is a test arena whose canary must stand right behind the payload
+            bool padded = !_arena.Guarded && Budget.Backing.Applies(bytes);
+            long physical = bytes;
+            Buf<T> block;
+            if (padded)
+            {
+                int elementBytes;
+                int backing;
+                unsafe
+                {
+                    elementBytes = sizeof(T);
+                    backing = checked((int)((Budget.Backing.MappedFloorBytes + elementBytes - 1) / elementBytes));
+                    Buf<T> whole = _arena.Allocate<T>(backing, zero, name);
+                    block = new Buf<T>(whole.Pointer, length, name);
+                }
+                physical = (long)backing * elementBytes;
+            }
+            else
+            {
+                block = _arena.Allocate<T>(length, zero, name);
+            }
             allocated = true;
-            _held.Add(new Held(bytes, bytes, Padded: false));
+            _held.Add(new Held(bytes, physical, padded));
             _live += bytes;
-            Budget.NoteAllocated(bytes, padded: false);
+            Budget.NoteAllocated(physical, padded);
             return block;
         }
         finally
