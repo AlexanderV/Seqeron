@@ -22,7 +22,7 @@ namespace Seqeron.Genomics.Analysis;
 /// used as the background residue composition of the null model.
 /// </para>
 /// </remarks>
-public sealed class Plan7ProfileHmm
+public sealed partial class Plan7ProfileHmm
 {
     private static readonly System.Buffers.SearchValues<char> s_myChars = System.Buffers.SearchValues.Create(" \t");
 
@@ -879,6 +879,11 @@ public sealed class Plan7ProfileHmm
     /// emitted as a single envelope (the prior behavior).</param>
     /// <returns>The per-domain envelopes in ascending sequence order; empty for an empty sequence.</returns>
     public IReadOnlyList<DomainEnvelope> FindDomains(string sequence, bool clusterOverlapping = true)
+        => FindDomainsCore(sequence, clusterOverlapping, null);
+
+    // Shared implementation of FindDomains / FindDomainHits (Plan7ProfileHmm.DomainAlignment.cs); <details>, when
+    // non-null, receives one optimal-accuracy-alignment record per envelope (additive; FindDomains passes null).
+    private IReadOnlyList<DomainEnvelope> FindDomainsCore(string sequence, bool clusterOverlapping, List<DomainDetail>? details)
     {
         ArgumentNullException.ThrowIfNull(sequence);
         var result = new List<DomainEnvelope>();
@@ -907,7 +912,7 @@ public sealed class Plan7ProfileHmm
             }
             else if (mocc[j] - (etot[j] - etot[j - 1]) < Rt2)
             {
-                AddEnvelope(result, dsq, n, regionStart, j, nullsc, etot, btot, clusterOverlapping);
+                AddEnvelope(result, dsq, n, regionStart, j, nullsc, etot, btot, clusterOverlapping, details);
                 regionStart = -1;
                 triggered = false;
             }
@@ -930,7 +935,7 @@ public sealed class Plan7ProfileHmm
 
     private void AddEnvelope(
         List<DomainEnvelope> result, int[] dsq, int n, int i, int j, double nullsc,
-        double[] etot, double[] btot, bool clusterOverlapping)
+        double[] etot, double[] btot, bool clusterOverlapping, List<DomainDetail>? details = null)
     {
         // p7_domaindef_ByPosteriorHeuristics: if the region is flagged multi-domain by the rt3 test,
         // resolve it into one or more envelopes by stochastic-traceback clustering
@@ -943,20 +948,20 @@ public sealed class Plan7ProfileHmm
                 // Each cluster's consensus seq coords (i2..j2) become an envelope, rescored by the
                 // same null2-corrected per-domain path as a single-domain region (rescore_isolated_domain).
                 foreach (var (i2, j2) in clusters)
-                    result.Add(RescoreEnvelope(dsq, n, i2, j2, nullsc));
+                    result.Add(RescoreEnvelope(dsq, n, i2, j2, nullsc, details));
                 return;
             }
             // Degenerate ensemble (no significant cluster): fall back to the whole region as one envelope.
         }
 
-        result.Add(RescoreEnvelope(dsq, n, i, j, nullsc));
+        result.Add(RescoreEnvelope(dsq, n, i, j, nullsc, details));
     }
 
     // rescore_isolated_domain (single-domain region path) + the per-domain bit score of
     // p7_pipeline.c. Reruns Forward over the sub-sequence dsq[i..j] in UNIHIT mode with the length
     // model still at the FULL sequence length n, computes null2 by expectation, and returns the
     // per-domain envelope record.
-    private DomainEnvelope RescoreEnvelope(int[] dsq, int n, int i, int j, double nullsc)
+    private DomainEnvelope RescoreEnvelope(int[] dsq, int n, int i, int j, double nullsc, List<DomainDetail>? details = null)
     {
         int ld = j - i + 1;
         var sub = new int[ld + 1];
@@ -992,7 +997,9 @@ public sealed class Plan7ProfileHmm
             iEvalue = Math.Exp(lnP);
         }
 
-        return new DomainEnvelope(i, j, bits, biasBits, iEvalue);
+        var envelope = new DomainEnvelope(i, j, bits, biasBits, iEvalue);
+        details?.Add(BuildDomainDetail(fe, sub, i, ld, envelope, envsc, domcorrection, null2OddsLn));
+        return envelope;
     }
 
     // Forward (+ Backward) matrices over a digital sub-sequence dsq[1..len] with the length model
