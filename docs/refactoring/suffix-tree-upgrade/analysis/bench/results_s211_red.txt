@@ -1,0 +1,13 @@
+S2.11, the first commit (tests first, red on the head a7096747: the types are stubs that throw NotImplementedException).
+Command: dotnet test tests/SuffixTree/SuffixTree.Esa.Tests -c Release --no-build --filter "FullyQualifiedName~SuffixTree.Esa.Tests.Ingest"
+Result: Failed 1766, Passed 6, Skipped 0, Total 1772 (the Ingest namespace; the Fuzz class and the Vectors class of the package are explicit and were not run).
+The 6 that pass are the guards (what holds on the head and must go on holding):
+  TheDefaults_AreTheOnesOfTheBrief
+  TheFactories_RefuseWhatIsNotAnInput_WithAnArgumentException
+  AnOptionThatNamesNoMember_IsRefused_ByEveryFactoryThatTakesOptions
+  TheFactories_DoNoIo_AndTheDescriptionsSayWhatTheyAre
+  TheConstructor_RefusesNull
+  ThePlan_WithoutATable_IsThePlanOfToday_FieldForField
+Every other test fails by behaviour: 1608 with the NotImplementedException of the stub, 154 with the exception that a test expected (an Assert.Throws that
+met the NotImplementedException), 4 by a value (the plan that does not place the table).
+The public API snapshot (PublicApiSnapshotTests) was regenerated: 35 lines added (FastaOptions, FastaNPolicy, FastaRecords, IIndexInput), none removed.
