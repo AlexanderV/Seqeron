@@ -1,3 +1,5 @@
+**STATUS: RUN RETURNED 2026-12-04 (`returned/A2-12b-s7-out.zip`, stored WITHOUT `out/s7a/`, `out/s7b/` (the two raw runs, equal to the merged `out/s7/`) and `out/smoke/log/`): MERGE: 60 sets, 60 equal in both runs (48 alignments, 12 stops), 0 nondeterministic (run 10 without the shim: 45 alignments, 15 stops); smoke rc=0 with 24 Query and 24 Sbjct lines; t_coffee 13.41.0.28bdc39, DaliLite 3.3 tarball sha256 85f6dd8d..., shim sha256 39ad83cd.... INTEGRATION = B09 WP98.**
+
 **STATUS: DOABLE-AWAITING-USER (created 2026-12-04 by B09 WP96, F387). Package complete and self-tested without network (`python3 -I selftest_shim.py` -> SELFTEST OK); the Docker build and the run cannot be done in the audit sandbox. Nothing is integrated yet: there is NO oracle for the success path of `dali_pair` until the user's run is returned. Command: `git pull`, `cd docs/Validation/review-2026-09/handoff/A2-12b-s7-dali-shim`, `./run.sh` (about 45 minutes; about 35 if the image of `../A2-12b-s5-stderr` is still cached). Return `returned/A2-12b-s7-out.zip`.**
 
 # TEMPORARY hand-off package A2-12b-s7-dali-shim (for the user's Mac): drive the REAL success path of `dali_pair` with a shim
