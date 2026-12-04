@@ -1,0 +1,323 @@
+## t=10
+2.4 MB	System.Byte[]
+0.2 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+0.1 MB	System.UInt32[]
+## t=20
+2.4 MB	System.Byte[]
+0.4 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+0.2 MB	SuffixTree.Esa.External.CountedFile
+0.1 MB	System.UInt32[]
+0.1 MB	SuffixTree.Esa.External.BucketRun
+## t=30
+4.5 MB	System.UInt32[]
+2.4 MB	System.Byte[]
+0.9 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+0.3 MB	SuffixTree.Esa.External.CountedFile
+0.1 MB	SuffixTree.Esa.External.BucketRun
+## t=40
+4.5 MB	System.UInt32[]
+2.4 MB	System.Byte[]
+1.0 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+0.3 MB	SuffixTree.Esa.External.CountedFile
+0.1 MB	SuffixTree.Esa.External.BucketRun
+## t=50
+4.5 MB	System.UInt32[]
+2.4 MB	System.Byte[]
+1.1 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+0.3 MB	SuffixTree.Esa.External.CountedFile
+0.1 MB	SuffixTree.Esa.External.BucketRun
+0.1 MB	System.Char[]
+## t=60
+4.5 MB	System.UInt32[]
+2.4 MB	System.Byte[]
+1.3 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+0.3 MB	SuffixTree.Esa.External.CountedFile
+0.1 MB	SuffixTree.Esa.External.BucketRun
+0.1 MB	System.Char[]
+## t=70
+14.5 MB	System.UInt32[]
+2.4 MB	System.Byte[]
+1.5 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+0.3 MB	SuffixTree.Esa.External.CountedFile
+0.1 MB	System.UInt64
+0.1 MB	SuffixTree.Esa.External.BucketRun
+## t=80
+22.3 MB	System.UInt32[]
+2.4 MB	System.Byte[]
+1.6 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+0.3 MB	SuffixTree.Esa.External.CountedFile
+0.2 MB	Microsoft.Win32.SafeHandles.SafeMemoryMappedViewHandle
+0.1 MB	System.UInt64
+## t=90
+30.5 MB	System.UInt32[]
+2.4 MB	System.Byte[]
+1.7 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+0.3 MB	System.String
+0.3 MB	SuffixTree.Esa.External.CountedFile
+0.2 MB	Microsoft.Win32.SafeHandles.SafeMemoryMappedViewHandle
+## t=100
+33.6 MB	System.UInt32[]
+2.4 MB	System.Byte[]
+1.9 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+0.4 MB	System.String
+0.4 MB	SuffixTree.Esa.External.CountedFile
+0.2 MB	Microsoft.Win32.SafeHandles.SafeMemoryMappedViewHandle
+## t=110
+42.2 MB	System.UInt32[]
+2.4 MB	System.Byte[]
+2.0 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+0.5 MB	System.String
+0.4 MB	SuffixTree.Esa.External.CountedFile
+0.3 MB	Microsoft.Win32.SafeHandles.SafeMemoryMappedViewHandle
+## t=120
+47.8 MB	System.UInt32[]
+2.4 MB	System.Byte[]
+2.1 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+0.7 MB	System.String
+0.5 MB	SuffixTree.Esa.External.PosWriter
+0.4 MB	SuffixTree.Esa.External.CountedFile
+## t=130
+57.9 MB	System.UInt32[]
+2.4 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+2.4 MB	System.Byte[]
+0.9 MB	System.String
+0.6 MB	SuffixTree.Esa.External.PosWriter
+0.4 MB	SuffixTree.Esa.External.CountedFile
+## t=140
+62.3 MB	System.UInt32[]
+2.7 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+2.4 MB	System.Byte[]
+0.9 MB	System.String
+0.7 MB	SuffixTree.Esa.External.PosWriter
+0.4 MB	SuffixTree.Esa.External.CountedFile
+## t=150
+62.3 MB	System.UInt32[]
+11.0 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+2.4 MB	System.Byte[]
+1.0 MB	System.String
+0.7 MB	SuffixTree.Esa.External.PosWriter
+0.4 MB	SuffixTree.Esa.External.CountedFile
+## t=160
+62.3 MB	System.UInt32[]
+19.2 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+2.4 MB	System.Byte[]
+1.0 MB	System.String
+0.7 MB	SuffixTree.Esa.External.PosWriter
+0.4 MB	SuffixTree.Esa.External.CountedFile
+## t=170
+62.3 MB	System.UInt32[]
+28.5 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+2.4 MB	System.Byte[]
+1.0 MB	System.String
+0.7 MB	SuffixTree.Esa.External.PosWriter
+0.4 MB	SuffixTree.Esa.External.CountedFile
+## t=180
+62.3 MB	System.UInt32[]
+37.2 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+2.4 MB	System.Byte[]
+1.0 MB	System.String
+0.7 MB	SuffixTree.Esa.External.PosWriter
+0.4 MB	SuffixTree.Esa.External.CountedFile
+## t=190
+62.3 MB	System.UInt32[]
+40.3 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+2.4 MB	System.Byte[]
+1.1 MB	System.String
+0.7 MB	SuffixTree.Esa.External.PosWriter
+0.4 MB	SuffixTree.Esa.External.CountedFile
+## t=200
+62.3 MB	System.UInt32[]
+42.9 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+2.4 MB	System.Byte[]
+1.1 MB	System.String
+0.7 MB	SuffixTree.Esa.External.PosWriter
+0.4 MB	SuffixTree.Esa.External.CountedFile
+## t=210
+62.3 MB	System.UInt32[]
+45.8 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+2.4 MB	System.Byte[]
+1.1 MB	System.String
+0.7 MB	SuffixTree.Esa.External.PosWriter
+0.4 MB	SuffixTree.Esa.External.CountedFile
+## t=220
+62.3 MB	System.UInt32[]
+48.8 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+2.4 MB	System.Byte[]
+1.1 MB	System.String
+0.7 MB	SuffixTree.Esa.External.PosWriter
+0.4 MB	MoreEventInfo
+## t=230
+62.3 MB	System.UInt32[]
+51.4 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+2.4 MB	System.Byte[]
+1.1 MB	System.String
+0.7 MB	SuffixTree.Esa.External.PosWriter
+0.6 MB	System.Object[]
+## t=240
+62.3 MB	System.UInt32[]
+54.2 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+2.4 MB	System.Byte[]
+1.1 MB	System.String
+0.7 MB	SuffixTree.Esa.External.PosWriter
+0.6 MB	MoreEventInfo
+## t=250
+62.3 MB	System.UInt32[]
+57.0 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+2.4 MB	System.Byte[]
+1.1 MB	System.String
+0.7 MB	SuffixTree.Esa.External.PosWriter
+0.6 MB	MoreEventInfo
+## t=260
+62.3 MB	System.UInt32[]
+59.2 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+2.4 MB	System.Byte[]
+1.1 MB	System.String
+0.7 MB	SuffixTree.Esa.External.PosWriter
+0.6 MB	MoreEventInfo
+## t=270
+62.3 MB	System.UInt32[]
+62.1 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+2.4 MB	System.Byte[]
+1.1 MB	System.String
+0.7 MB	SuffixTree.Esa.External.PosWriter
+0.6 MB	MoreEventInfo
+## t=280
+62.4 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+62.3 MB	System.UInt32[]
+2.4 MB	System.Byte[]
+1.1 MB	System.String
+0.7 MB	SuffixTree.Esa.External.PosWriter
+0.6 MB	MoreEventInfo
+## t=290
+62.6 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+62.3 MB	System.UInt32[]
+2.4 MB	System.Byte[]
+1.1 MB	System.String
+0.7 MB	SuffixTree.Esa.External.PosWriter
+0.6 MB	MoreEventInfo
+## t=300
+62.9 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+62.3 MB	System.UInt32[]
+2.4 MB	System.Byte[]
+1.1 MB	System.String
+0.7 MB	SuffixTree.Esa.External.PosWriter
+0.6 MB	MoreEventInfo
+## t=310
+63.1 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+62.3 MB	System.UInt32[]
+2.4 MB	System.Byte[]
+1.1 MB	System.String
+0.7 MB	SuffixTree.Esa.External.PosWriter
+0.6 MB	MoreEventInfo
+## t=320
+63.3 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+62.3 MB	System.UInt32[]
+2.4 MB	System.Byte[]
+1.1 MB	System.String
+0.7 MB	SuffixTree.Esa.External.PosWriter
+0.6 MB	MoreEventInfo
+## t=330
+63.7 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+62.3 MB	System.UInt32[]
+2.4 MB	System.Byte[]
+1.1 MB	System.String
+0.7 MB	SuffixTree.Esa.External.PosWriter
+0.6 MB	MoreEventInfo
+## t=340
+63.9 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+62.3 MB	System.UInt32[]
+2.4 MB	System.Byte[]
+1.1 MB	System.String
+0.7 MB	SuffixTree.Esa.External.PosWriter
+0.6 MB	MoreEventInfo
+## t=350
+64.0 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+62.3 MB	System.UInt32[]
+2.4 MB	System.Byte[]
+1.1 MB	System.String
+0.7 MB	SuffixTree.Esa.External.PosWriter
+0.6 MB	Microsoft.Win32.SafeHandles.SafeMemoryMappedViewHandle
+## t=360
+64.1 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+62.3 MB	System.UInt32[]
+2.4 MB	System.Byte[]
+1.1 MB	System.String
+0.7 MB	SuffixTree.Esa.External.PosWriter
+0.6 MB	System.IO.MemoryMappedFiles.MemoryMappedViewAccessor
+## t=370
+64.2 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+62.3 MB	System.UInt32[]
+2.4 MB	System.Byte[]
+1.1 MB	System.String
+0.7 MB	SuffixTree.Esa.External.PosWriter
+0.6 MB	System.IO.MemoryMappedFiles.MemoryMappedViewAccessor
+## t=380
+64.4 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+62.3 MB	System.UInt32[]
+2.4 MB	System.Byte[]
+1.1 MB	System.String
+0.7 MB	SuffixTree.Esa.External.PosWriter
+0.6 MB	System.IO.MemoryMappedFiles.MemoryMappedViewAccessor
+## t=390
+64.6 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+62.3 MB	System.UInt32[]
+2.4 MB	System.Byte[]
+1.1 MB	System.String
+0.7 MB	SuffixTree.Esa.External.PosWriter
+0.6 MB	System.IO.MemoryMappedFiles.MemoryMappedViewAccessor
+## t=400
+64.7 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+62.3 MB	System.UInt32[]
+2.4 MB	System.Byte[]
+1.1 MB	System.String
+0.7 MB	SuffixTree.Esa.External.PosWriter
+0.6 MB	System.IO.MemoryMappedFiles.MemoryMappedViewAccessor
+## t=410
+64.9 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+62.3 MB	System.UInt32[]
+2.4 MB	System.Byte[]
+1.1 MB	System.String
+0.7 MB	SuffixTree.Esa.External.PosWriter
+0.6 MB	System.IO.MemoryMappedFiles.MemoryMappedViewAccessor
+## t=420
+65.0 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+62.3 MB	System.UInt32[]
+2.4 MB	System.Byte[]
+1.1 MB	System.String
+0.7 MB	SuffixTree.Esa.External.PosWriter
+0.6 MB	System.IO.MemoryMappedFiles.MemoryMappedViewAccessor
+## t=430
+65.1 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+62.3 MB	System.UInt32[]
+2.4 MB	System.Byte[]
+1.1 MB	System.String
+0.7 MB	SuffixTree.Esa.External.PosWriter
+0.7 MB	Microsoft.Win32.SafeHandles.SafeMemoryMappedViewHandle
+## t=440
+65.3 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+62.3 MB	System.UInt32[]
+2.4 MB	System.Byte[]
+1.1 MB	System.String
+0.8 MB	System.IO.MemoryMappedFiles.MemoryMappedViewAccessor
+0.8 MB	Microsoft.Win32.SafeHandles.SafeMemoryMappedViewHandle
+## t=450
+65.4 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+62.3 MB	System.UInt32[]
+2.4 MB	System.Byte[]
+1.1 MB	System.String
+1.1 MB	System.IO.MemoryMappedFiles.MemoryMappedViewAccessor
+1.0 MB	Microsoft.Win32.SafeHandles.SafeMemoryMappedViewHandle
+## t=460
+65.7 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+62.3 MB	System.UInt32[]
+2.4 MB	System.Byte[]
+1.1 MB	System.String
+1.1 MB	System.IO.MemoryMappedFiles.MemoryMappedViewAccessor
+1.0 MB	Microsoft.Win32.SafeHandles.SafeMemoryMappedViewHandle
+## t=470
+65.7 MB	Microsoft.Win32.SafeHandles.SafeFileHandle
+62.3 MB	System.UInt32[]
+2.5 MB	System.Byte[]
+1.1 MB	System.String
+1.1 MB	System.IO.MemoryMappedFiles.MemoryMappedViewAccessor
+1.1 MB	Microsoft.Win32.SafeHandles.SafeMemoryMappedViewHandle
