@@ -167,6 +167,18 @@ public class RepStrMisaProperties
         });
     }
 
+    [Test]
+    public void Progress_EmptyInput_ReportsCompletionOnce_AndYieldsNothing()
+    {
+        var values = new List<double>();
+        var found = RepeatFinder.FindMicrosatellites(string.Empty, 1, 6, 3, CancellationToken.None, new SyncProgress(values.Add)).ToList();
+        Assert.Multiple(() =>
+        {
+            Assert.That(found, Is.Empty);
+            Assert.That(values, Is.EqualTo(new[] { 1.0 }), "the progress of an empty input ends at one (the property above generates empty strings)");
+        });
+    }
+
     private sealed class SyncProgress(Action<double> report) : IProgress<double>
     {
         public void Report(double value) => report(value);
