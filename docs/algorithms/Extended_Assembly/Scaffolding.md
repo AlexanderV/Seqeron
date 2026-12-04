@@ -169,8 +169,7 @@ overlap collapse when the −d bases agree [1][6]; 100-character unknown gap oth
 - Velvet Pebble read-pair repeat resolution on the de Bruijn graph (as opposed to contig-level scaffolding) is the separate opt-in `ResolveRepeatsWithReadPairs`, De_Bruijn_Graph_Assembly.md §5.3.2 (R1-WP31); its gap "jumps" (`-scaffolding`) are not modelled.
 - (Implemented since R1-WP18, A5-4b, §5.9: ABySS's fallback gapped overlap alignment and IUPAC union consensus.)
 - Gap-distance estimation is a separate step (§5.5); `Scaffold` takes the finished `gapSize`. GapEst's `stddev_given_d` and BESST's
-  library insert-size estimator are in §5.5.1 (R2-WP7). Not implemented: BESST's log-normal gap estimator
-  (`log_normal_param_est.GapEstimator`, the consumer of the log-normal library parameters), EM estimators.
+  library insert-size estimator are in §5.5.1 (R2-WP7); BESST's log-normal gap estimator (`log_normal_param_est.GapEstimator`, the consumer of the log-normal library parameters) is §5.5.2 (R2-WP8). Not implemented: EM estimators.
 
 ### 5.6.1 Combinatorial constraints (R2-WP4, A19-15)
 
@@ -228,6 +227,22 @@ off the behaviour is exactly that of §4 (end-to-end joins only; a link hitting 
   inner loop) → adjusted mean / population sd / skewness / median / windowed mode (median of the fullest-window centres for window sizes 1, 6, …, 101);
   (3) log-normal when skewness > 0.5 and `ln(median) > ln(mode)`: `μ = ln(median)`, `σ = √(ln(median) − ln(mode))`. Without `contigLengths` the weights are 1.
   MCP `estimate_insert_size`; `estimate_gap_size` returns `stdDevGivenGap`.
+
+#### 5.5.2 BESST log-normal gap estimator (R2-WP8, A19-16 remainder)
+`SequenceAssembler.EstimateGapSizeLogNormal(μ, σ, r, c1, c2, observations, method = NewtonRaphson, stepSize = 0)` (and an overload taking the
+`InsertSizeEstimate` of §5.5.1, which must be log-normal) is BESST 2.2.8's `mathstats.log_normal_param_est.GapEstimator` (called from `MakeScaffolds.py` /
+`order_contigs.py` when `param.lognormal`). The gap is the crossing of `n·g′(d)/g(d)` and `Σ (μ − σ² − ln(o+d)) / (σ²(o+d))` (closed forms of the trapezoid
+weight against the log-normal density at six break points clamped at `e^{μ+σ²/2} + 5000·sd`) in the bracket
+`[max(−⌊o_min/2⌋+1, −c_min+⌊2r⌋, e^{μ−σ²}−o_max), ⌊q − mean(three largest o)⌋]`, `q = e^{μ+σ²/2} + 5·sd` (lower bound returned when it exceeds the upper);
+Newton–Raphson on 1-bp finite-difference tangents (stop |x′−x| < 0.5; x′ < x → x; x′ > upper → upper), linear-search fallback when the result is ≤ lower + 1.
+Quirks kept and documented on the method: the plateau weight `max((c_min−r+1)/2, 1)` and the ½-factor sloped pieces (g matches the numerical integral of the
+trapezoid only to ≈ 1 %), the dead lower clamp of the break points, `g′` without weight, linear-search `range(int(lower), int(upper), int(step))` with the fractional step in
+`(d + (d − step))/2`, default step `min(sd/10, 300)`, `sum(obs[-3:])/3` for fewer than three observations, the source's sort of the caller's list (a copy here), and the raises (zero g, zero slope
+difference, log of a non-positive number → `InvalidOperationException`; a NaN iterate, an endless loop in the source, throws too). `StdDevGivenGap` is NaN (mathstats defines no
+`stddev_given_d` for the log-normal case); `NaiveGap` = `e^{μ+σ²/2} − mean(o)`. `erf` is the fdlibm/C-library `erf` (`FdlibmErf`) because g is a difference of terms ~10² that is ~10⁻⁸ for far-out
+observations and a different erf moves the root. MCP `estimate_gap_size(logNormalMu, logNormalSigma, logNormalMethod, logNormalStepSize)`.
+Verification: `besst_lognormal_oracle.py` (literal transcription of the source + scipy quad of g, ratio 0.991–1.000): 320 cases (240 NR, 80 linear, 16 where Python raises), C# equals the
+transcription to 1e-6 relative (or throws where Python raises) on every case flagged stable (295; 25 are ill-conditioned: 1-ulp jitter of `erf` or of μ/σ moves the source's own root or its zero division). The C# `erf` (fdlibm) differs from CPython's `math.erf` on 2.9 % of random arguments by 1 ulp (libm-specific), so bit-exactness of the source is not attainable.
 
 ### 5.7 SSPACE read-pair links (R1-WP16, A5-2)
 

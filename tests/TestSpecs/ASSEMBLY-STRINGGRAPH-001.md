@@ -56,3 +56,8 @@ Oracle: tools/review/oracles/B10/string_graph_oracle.py (data TestData/StringGra
 - SGA behaviours made default in R2-WP3: BFS complex-bubble search, cumulative `gapLength` indel limit, `--max-edges` 128; small-repeat resolution stays off (SGA `-r` default: not performed).
 - Vertex visit order = read order and bubble-branch order = search-tree creation order (SGA: undefined); the oracle uses the same.
 - Evidence added in R2-WP3: SGA `GraphSearchTree.h`, `SGSearch.cpp`, `SGVisitors.cpp`, `SGAlgorithms.cpp`, `SGUtil.cpp`, `assemble.cpp`, `Bigraph/*` (read 2026-12-04) | 2 | https://github.com/jts/sga |
+
+
+## R3-WP2 addendum — F341 (A20-2) — `StringGraphOptions.MinTipLength` default 0 -> 300
+
+Tests: SequenceAssembler_StringGraph_Tests.StringGraph_MinTipLength_DefaultIs300_AsSgaAssemble_AndZeroIsOff; MCP minTipLength default 300.

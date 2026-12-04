@@ -480,7 +480,7 @@ public class AssemblyCoverageFuzzTests
             int minOverlap = rng.Next(1, 7);
             bool both = rng.Next(2) == 0, exclude = rng.Next(2) == 0;
 
-            int[] depth = SequenceAssembler.CalculateCoverage(reference, reads, minOverlap, both, exclude);
+            int[] depth = SequenceAssembler.CalculateCoverage(reference, reads, minOverlap, both, exclude, placement: SequenceAssembler.ReadPlacementOptions.Ungapped); // Hamming brute-force oracle = the explicit ungapped mode
 
             int[] expected = new int[g];
             foreach (string read in reads)

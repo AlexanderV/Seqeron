@@ -57,9 +57,9 @@ for (l = p->len - 1; l >= BWA_MIN_RDLEN; --l) {
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
 | `reads` | `IReadOnlyList<(string sequence, string quality)>` | required | Reads with Phred+offset quality strings | non-null; `quality.Length == sequence.Length`; characters in [offset, `~`] |
-| `minQuality` | `int` | 20 | Quality cutoff `C` for the 3' end only (3-argument overload = cutadapt `-q C` = `-q 0,C`; BWA `aln -q C`) | `< 1` disables trimming [2] |
+| `minQuality` | `int` | 0 = off (cutadapt `-q` default none, `cli.py` `default=None`; the former 20 was unsourced) | Quality cutoff `C` for the 3' end only (3-argument overload = cutadapt `-q C` = `-q 0,C`; BWA `aln -q C`) | `< 1` disables trimming [2] |
 | `cutoffFront` / `cutoffBack` | `int` | — | Separate 5'/3' cutoffs (5-argument overload; cutadapt `-q 5',3'`) | `< 1` leaves that end untrimmed |
-| `minLength` | `int` | 50 | Reads shorter than this after trimming are dropped (cutadapt `-m`) | any |
+| `minLength` | `int` | 0 (cutadapt `-m` default none; `cli.py` `default=None`; the former 50 was unsourced, R3-WP2 A20-9) | Reads shorter than this after trimming are dropped (cutadapt `-m`) | any |
 | `phredOffset` | `int` | 33 | Quality ASCII offset (cutadapt `--quality-base`): 33 Sanger, 64 Illumina 1.3–1.7 | [33, 126] |
 
 ### 3.2 Output / Return Value

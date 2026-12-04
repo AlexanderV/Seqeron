@@ -8,7 +8,7 @@ public static partial class SequenceAssembler
     /// Iterative multi-k de Bruijn graph assembly after IDBA-UD (Peng, Leung, Yiu &amp; Chin 2012, Bioinformatics 28:1420;
     /// <c>idba_ud.cpp</c> main loop and <c>assembly_utility.cpp</c> <c>IterateHashGraph</c>/<c>InsertIterativeKmers</c>,
     /// opened as text). The first size <c>k₁</c> is the ordinary assembly of
-    /// <see cref="AssembleDeBruijn(IReadOnlyList{string}, AssemblyParameters?, bool, bool, int, double, bool, bool, int, double, int)"/>
+    /// <see cref="AssembleDeBruijn(IReadOnlyList{string}, AssemblyParameters?, bool, bool, int, double, bool, bool, int, double, int, bool)"/>
     /// (its graph cleaning options apply to this iteration only). For every further size <c>k</c> (previous size <c>k′</c>,
     /// <c>d = k − k′</c>) the k-mer set of the graph is defined as in <c>IterateHashGraph</c>:
     /// <list type="number">
@@ -59,7 +59,8 @@ public static partial class SequenceAssembler
 
         var first = AssembleDeBruijn(
             reads, new AssemblyParameters(KmerSize: kSizes[0], MinContigLength: kSizes.Count == 1 ? minContigLength : 0),
-            includeReverseComplement, clipTips, 0, coverageCutoff, false, removeBubbles);
+            includeReverseComplement, clipTips, 0, coverageCutoff, false, removeBubbles,
+            arcsFromReadAdjacencyOnly: false);
         if (kSizes.Count == 1)
             return first;
 

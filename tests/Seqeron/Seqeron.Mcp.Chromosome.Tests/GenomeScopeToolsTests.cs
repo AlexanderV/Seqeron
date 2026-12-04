@@ -57,4 +57,22 @@ public class GenomeScopeToolsTests
         Assert.Throws<ArgumentException>(() => ChromosomeTools.FitGenomeScopeModel(Histogram(), 21, 7));
         Assert.Throws<ArgumentException>(() => ChromosomeTools.FitGenomeScopeModel([], 21));
     }
+
+    [Test]
+    public void FitGenomeScopeModel_MinpackOptimizer_MatchesNlsLmTranscription()
+    {
+        // R2-WP8: optimizer 'minpack' = MINPACK lmdif with nlsLM's clamped bounds. Oracle: tools/review/oracles/B10/genomescope_minpack_oracle.py
+        // (numpy transcription of lmdif + nls_lm.c) on this spectrum: kmercov 30.00958490879732, d 0.10000446462966056, het 0.00499942485663725,
+        // genome size 546310.0947353372, error rate 0.0005112146540464657.
+        var r = ChromosomeTools.FitGenomeScopeModel(Histogram(), 21, optimizer: "minpack");
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.KmerCoverage, Is.EqualTo(30.00958490879732).Within(30.0 * 1e-4));
+            Assert.That(r.Repetitiveness, Is.EqualTo(0.10000446462966056).Within(2e-3 * 0.1));
+            Assert.That(r.Heterozygosity, Is.EqualTo(0.00499942485663725).Within(2e-4));
+            Assert.That(r.GenomeSize, Is.EqualTo(546310.0947353372).Within(546310.0 * 1e-3));
+            Assert.That(r.ErrorRate, Is.EqualTo(0.0005112146540464657).Within(0.0005112 * 5e-3));
+        });
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.FitGenomeScopeModel(Histogram(), 21, optimizer: "gradient-descent"));
+    }
 }

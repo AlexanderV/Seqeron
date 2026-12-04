@@ -63,3 +63,8 @@ C# `CleanStringGraph` equals the oracle in **600/600** (removed reads, remaining
 Vertex visit order = read order (SGA: hash-map order, undefined); the order of branches of a bubble = creation order in the search tree (SGA: `std::set` of heap pointers, undefined; only affects ties in coverage);
 walk strings are spelled in the oriented frame (SGA reverses antisense walk strings; equal alignment up to equal-score tie-breaking); single-strand mode (`includeReverseComplement = false`) is a directed
 variant of the bigraph; tip removal stays opt-in (default `MinTipLength` 0; SGA 300 deletes short genome ends); `--transitive-reduction` is SGA-off by default but kept on here (Seqeron's overlap step does not output an irreducible graph).
+
+
+## R3-WP2 addendum — F341 (A20-2) — `StringGraphOptions.MinTipLength` default 0 -> 300
+
+SGA `src/SGA/assemble.cpp:73` `static size_t trimLengthThreshold = 300;` (opened, line 137 `SGTrimVisitor trimVisit(opt::trimLengthThreshold)`, option `-l`). 0 = tip removal off. The cleanup oracle corpus `string_graph_cleanup_oracle.jsonl` passes explicit options (`mintip`), unaffected; toy-genome tests select `MinTipLength = 0`.

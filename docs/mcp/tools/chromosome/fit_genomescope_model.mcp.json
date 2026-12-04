@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.FitGenomeScopeModel",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.GenomeScopeFit.cs#L89",
-  "description": "Fit the GenomeScope 2.0 negative-binomial mixture (ploidy 1-6, topology 0 or any model of -t (1 for ploidy 1-3, 1-2 for 4, 1-5 for 5, 1-16 for 6, -1 = fit all and keep the best), bounded Levenberg-Marquardt in place of nlsLM) to a k-mer count histogram and report haploid genome size, heterozygosity (sum of the het rates), repeat length and fraction, unique length, per-base sequencing error rate, k-mer coverage, over-dispersion and model amplitude. The last histogram row is dropped as the overflow bin (as genomescope.R) unless dropOverflowBin = false. Fails when no model converges.",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.GenomeScopeFit.cs#L90",
+  "description": "Fit the GenomeScope 2.0 negative-binomial mixture (ploidy 1-6, topology 0 or any model of -t (1 for ploidy 1-3, 1-2 for 4, 1-5 for 5, 1-16 for 6, -1 = fit all and keep the best), optimizer 'boundedLm' (default) or 'minpack' (port of nlsLM = MINPACK lmdif with clamped bounds)) to a k-mer count histogram and report haploid genome size, heterozygosity (sum of the het rates), repeat length and fraction, unique length, per-base sequencing error rate, k-mer coverage, over-dispersion and model amplitude. The last histogram row is dropped as the overflow bin (as genomescope.R) unless dropOverflowBin = false. Fails when no model converges.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -52,6 +52,10 @@
       "topology": {
         "type": "integer",
         "description": "GenomeScope -t topology: 0 (default), 1..max of the ploidy (ploidy 1-3: 1; 4: 2; 5: 5; 6: 16) or -1 to fit all topologies of the ploidy and keep the best."
+      },
+      "optimizer": {
+        "type": "string",
+        "description": "Optimiser: 'boundedLm' (default; the library's bounded Levenberg-Marquardt) or 'minpack' (MINPACK lmdif as nlsLM: clamped bounds, forward-difference Jacobian)."
       }
     },
     "required": [

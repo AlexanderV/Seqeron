@@ -190,3 +190,11 @@ A19-25 MCP wrappers of `assess_completeness`, `compare_assemblies`, `find_synten
 `FitGenomeScopeModel(…, topology)` (0 default, 1..max of the ploidy, -1 = all), `GenomeScopeEstimate.Topology`, `GenomeScopeMixtureCoefficients`; MCP `fit_genomescope_model.topology`. Evidence: R2-WP7 addendum.
 Tests (`Unit/Chromosome/GenomeAssemblyAnalyzer_GenomeScopeTopology_Tests`): `Fit_Topology_MatchesPythonOracle` (8 cases), `Fit_Topology_RecoversPlantedParameters` (8), `Fit_InvalidTopology_Throws`, `Alphas_AllPloidyTopologyPairs_ConserveKmerMass` (31 pairs x 20 random inputs x full/unique); fuzz (`Fuzzing/AssemblyGenomeScopeTopologyFuzzTests`): `MixtureCoefficients_RandomRatesAndTopologies_AreFiniteNonNegativeAndConserveMass` (600), `MixtureCoefficients_InvalidArguments_Throw`; MCP (`Seqeron.Mcp.Chromosome.Tests.GenomeScopeToolsTests`): `FitGenomeScopeModel_Topology_DelegatesAndIsReported`.
 
+
+## R2-WP8 addendum (2026-12-04): MINPACK port (A19-19 remainder, F331)
+
+`GenomeAssemblyAnalyzer.MinpackLeastSquares`, `MinpackControl`, `MinpackFit`, `GenomeScopeOptimizer`; `FitGenomeScopeModel(…, optimizer)`; MCP `fit_genomescope_model.optimizer`. Evidence: R2-WP8 addendum.
+Tests (`Unit/Chromosome/GenomeAssemblyAnalyzer_Minpack_Tests`): `MinpackLeastSquares_Unbounded_MatchesScipyLeastsq_175Cases`, `MinpackLeastSquares_BoundedClampedDriver_MatchesTranscription_187Cases`, `MinpackLeastSquares_Rosenbrock_HandComputed`, `MinpackLeastSquares_Bounds_AreAppliedByClampingNotActiveSet`, `MinpackLeastSquares_InvalidInput_Throws`, `MinpackLeastSquares_MaxIter_StopsWithInfoMinusOne`, `FitGenomeScopeModel_Minpack_MatchesNlsLmTranscription` (6 spectra), `FitGenomeScopeModel_DefaultOptimizerIsUnchanged`;
+fuzz (`Fuzzing/AssemblyMinpackFuzzTests`): `MinpackLeastSquares_RandomExponentialProblems_AreDeterministicBoundedAndDescend`;
+MCP (`Seqeron.Mcp.Chromosome.Tests/GenomeScopeToolsTests`, +1): `FitGenomeScopeModel_MinpackOptimizer_MatchesNlsLmTranscription`.
+Existing GenomeScope tests are unchanged.

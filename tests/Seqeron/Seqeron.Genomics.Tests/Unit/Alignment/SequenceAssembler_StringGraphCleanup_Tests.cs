@@ -92,7 +92,7 @@ public class SequenceAssembler_StringGraphCleanup_Tests
     {
         // delete bases at two distant positions: two single-base gaps => longest run 1, cumulative 2.
         string other = Kept.Remove(10, 1).Remove(30, 1);
-        var cumulative = new StringGraphOptions { MaxBubbleIndelLength = 1, MaxBubbleDivergence = 1, MaxBubbleGapDivergence = 1 };
+        var cumulative = new StringGraphOptions { MinTipLength = 0, MaxBubbleIndelLength = 1, MaxBubbleDivergence = 1, MaxBubbleGapDivergence = 1 };
         Assert.That(BubbleBranchWithinLimits(Kept, other, cumulative), Is.False, "SGA: gapLength accumulates, 2 > --max-indel 1");
         Assert.That(BubbleBranchWithinLimits(Kept, other, cumulative with { MaxBubbleIndelLength = 2 }), Is.True);
         Assert.That(BubbleBranchWithinLimits(Kept, other, cumulative with { CumulativeIndelLength = false }), Is.True,
@@ -102,7 +102,7 @@ public class SequenceAssembler_StringGraphCleanup_Tests
     [Test]
     public void IndelLimit_DegenerateEmptyInterior_NeverFailsTheIndelCheck_ButFailsDivergence()
     {
-        var o = new StringGraphOptions { MaxBubbleIndelLength = 0 };
+        var o = new StringGraphOptions { MinTipLength = 0, MaxBubbleIndelLength = 0 };
         Assert.That(BubbleBranchWithinLimits("", "ACGT", o), Is.False); // percentDiff = 1 > 0.05
         Assert.That(BubbleBranchWithinLimits("", "ACGT", o with { MaxBubbleDivergence = 1, MaxBubbleGapDivergence = 1 }), Is.True);
         Assert.That(BubbleBranchWithinLimits("", "", o), Is.True);
@@ -112,7 +112,7 @@ public class SequenceAssembler_StringGraphCleanup_Tests
 
     // Single-strand graph helper: node i has sequence seqs[i]; edge list as given.
     private static StringGraphCleanupResult Clean(string[] seqs, StringGraphEdge[] edges, StringGraphOptions? o = null, int[]? cov = null)
-        => CleanStringGraph(seqs, edges, cov ?? Enumerable.Repeat(1, seqs.Length).ToArray(), false, o);
+        => CleanStringGraph(seqs, edges, cov ?? Enumerable.Repeat(1, seqs.Length).ToArray(), false, o ?? new StringGraphOptions { MinTipLength = 0 });
 
     private static bool[] Removed(StringGraphCleanupResult r) => r.RemovedReads.ToArray();
 
@@ -134,7 +134,7 @@ public class SequenceAssembler_StringGraphCleanup_Tests
             E(0, 1, 5), E(0, 3, 5), E(0, 5, 5), E(1, 2, 9), E(3, 4, 9), E(5, 6, 9), E(2, 7, 8), E(4, 7, 8), E(6, 7, 8),
         };
         var cov = new[] { 1, 5, 5, 1, 1, 1, 1, 1 };
-        var o = new StringGraphOptions { MaxBubbleDivergence = 0.2, MaxBubbleGapDivergence = 0.2 };
+        var o = new StringGraphOptions { MinTipLength = 0, MaxBubbleDivergence = 0.2, MaxBubbleGapDivergence = 0.2 };
         var r = Clean(seqs, edges, o, cov);
         Assert.That(r.Bubbles, Is.EqualTo(1));
         Assert.That(r.ComplexBubbles, Is.EqualTo(1));
@@ -154,7 +154,7 @@ public class SequenceAssembler_StringGraphCleanup_Tests
         var seqs = new[] { x, p1, p2, q1, y };
         StringGraphEdge E(int f, int t, int overlap) => new(f, t, seqs[t].Length - overlap, overlap);
         var edges = new[] { E(0, 1, 5), E(0, 3, 5), E(1, 2, 9), E(2, 4, 8), E(3, 4, 8) };
-        var o = new StringGraphOptions { MaxBubbleDivergence = 0.5, MaxBubbleGapDivergence = 1.0, MaxBubbleIndelLength = 50 };
+        var o = new StringGraphOptions { MinTipLength = 0, MaxBubbleDivergence = 0.5, MaxBubbleGapDivergence = 1.0, MaxBubbleIndelLength = 50 };
         var r = Clean(seqs, edges, o, new[] { 1, 3, 3, 1, 1 });
         Assert.That(r.Bubbles, Is.EqualTo(1));
         Assert.That(Removed(r), Is.EqualTo(new[] { false, false, false, true, false }));
@@ -182,7 +182,7 @@ public class SequenceAssembler_StringGraphCleanup_Tests
             edges.Add(new StringGraphEdge(b, yIdx, seqs[yIdx].Length - 8, 8));
         }
 
-        var loose = new StringGraphOptions { MaxBubbleDivergence = 0.5, MaxBubbleGapDivergence = 1.0 };
+        var loose = new StringGraphOptions { MinTipLength = 0, MaxBubbleDivergence = 0.5, MaxBubbleGapDivergence = 1.0 };
         Assert.That(Clean(seqs.ToArray(), edges.ToArray(), loose).Bubbles, Is.EqualTo(1));
         Assert.That(Clean(seqs.ToArray(), edges.ToArray(), loose with { MaxBubbleWalks = 3 }).Bubbles, Is.EqualTo(0));
     }
@@ -199,16 +199,16 @@ public class SequenceAssembler_StringGraphCleanup_Tests
             new StringGraphEdge(3, 1, 10, 20),
         };
         // edge overlaps on From side: X->Z 20, X->Y 6, W->Y 20; To-side overlap = 30 - overhang.
-        var off = Clean(seqs, edges, new StringGraphOptions { BubbleRounds = 0 });
+        var off = Clean(seqs, edges, new StringGraphOptions { MinTipLength = 0, BubbleRounds = 0 });
         Assert.That(off.SmallRepeatEdges, Is.EqualTo(0));
         Assert.That(off.Edges, Has.Count.EqualTo(3));
 
         // xDiff = 20-6 = 14; yDiff = (W->Y To-side 20) - (X->Y To-side 6) = 14
-        var on13 = Clean(seqs, edges, new StringGraphOptions { BubbleRounds = 0, SmallRepeatResolveLength = 13 });
+        var on13 = Clean(seqs, edges, new StringGraphOptions { MinTipLength = 0, BubbleRounds = 0, SmallRepeatResolveLength = 13 });
         Assert.That(on13.SmallRepeatEdges, Is.EqualTo(1));
         Assert.That(on13.Edges.Select(e => (e.From, e.To)), Is.EquivalentTo(new[] { (0, 2), (3, 1) }));
 
-        var on14 = Clean(seqs, edges, new StringGraphOptions { BubbleRounds = 0, SmallRepeatResolveLength = 14 });
+        var on14 = Clean(seqs, edges, new StringGraphOptions { MinTipLength = 0, BubbleRounds = 0, SmallRepeatResolveLength = 14 });
         Assert.That(on14.SmallRepeatEdges, Is.EqualTo(0), "SGA requires the differences to be strictly greater than LEN");
     }
 
@@ -219,10 +219,10 @@ public class SequenceAssembler_StringGraphCleanup_Tests
         var seqs = Enumerable.Repeat(new string('C', 20), 7).ToArray();
         var edges = Enumerable.Range(1, 6).Select(i => new StringGraphEdge(0, i, 5, 15)).ToList();
         edges.Add(new StringGraphEdge(1, 2, 5, 15));
-        var r = Clean(seqs, edges.ToArray(), new StringGraphOptions { MaxEdges = 3, BubbleRounds = 0 });
+        var r = Clean(seqs, edges.ToArray(), new StringGraphOptions { MinTipLength = 0, MaxEdges = 3, BubbleRounds = 0 });
         Assert.That(r.SuperRepeatReads, Is.EqualTo(3)); // read 0 and the first two refused neighbours (5, 6)
         Assert.That(r.Edges.Any(e => e.From == 0 || e.To == 0 || e.From >= 5 || e.To >= 5), Is.False);
-        var big = Clean(seqs, edges.ToArray(), new StringGraphOptions { BubbleRounds = 0 });
+        var big = Clean(seqs, edges.ToArray(), new StringGraphOptions { MinTipLength = 0, BubbleRounds = 0 });
         Assert.That(big.SuperRepeatReads, Is.EqualTo(0));
         Assert.That(big.Edges, Has.Count.EqualTo(7));
     }
@@ -240,8 +240,8 @@ public class SequenceAssembler_StringGraphCleanup_Tests
     public void AssembleStringGraph_NewOptions_AreValidated()
     {
         var reads = new[] { "ACGTACGTAC", "GTACGTACGG" };
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleStringGraph(reads, null, true, false, null, new StringGraphOptions { MaxEdges = -1 }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleStringGraph(reads, null, true, false, null, new StringGraphOptions { MaxBubbleWalks = -1 }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleStringGraph(reads, null, true, false, null, new StringGraphOptions { MaxBubbleDistance = -1 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleStringGraph(reads, null, true, false, null, new StringGraphOptions { MinTipLength = 0, MaxEdges = -1 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleStringGraph(reads, null, true, false, null, new StringGraphOptions { MinTipLength = 0, MaxBubbleWalks = -1 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleStringGraph(reads, null, true, false, null, new StringGraphOptions { MinTipLength = 0, MaxBubbleDistance = -1 }));
     }
 }

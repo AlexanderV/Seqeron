@@ -158,19 +158,30 @@ public class SequenceAssembler_AssembleDeBruijn_Tests
     private static SequenceAssembler.AssemblyParameters K(int k, int minContigLength = 1) =>
         new(KmerSize: k, MinContigLength: minContigLength);
 
+    // R3-WP2 (A20-1): AssembleDeBruijn now defaults to Velvet's read-consecutive arcs. The expectations of this file were
+    // sourced for the (k-1)-overlap graph (Rosalind BA3K/BA3M, Langmead, Velvet-cleaning oracle corpora generated on the
+    // overlap graph), so they select arcsFromReadAdjacencyOnly: false explicitly; the read-arc default has its own oracle
+    // tests (SequenceAssembler_ReadArcs_Tests, dbg_read_arcs_oracle.py).
+    private static SequenceAssembler.AssemblyResult DbgOverlap(
+        IReadOnlyList<string> reads, SequenceAssembler.AssemblyParameters? parameters = null, bool includeReverseComplement = true,
+        bool clipTips = true, int minTipLength = 0, double coverageCutoff = 0, bool autoCoverageCutoff = false,
+        bool removeBubbles = true, int maxBubbleLength = 100, double maxBubbleDivergence = 0.2, int maxBubbleGaps = 3) =>
+        SequenceAssembler.AssembleDeBruijn(reads, parameters, includeReverseComplement, clipTips, minTipLength, coverageCutoff,
+            autoCoverageCutoff, removeBubbles, maxBubbleLength, maxBubbleDivergence, maxBubbleGaps, arcsFromReadAdjacencyOnly: false);
+
     // The oracle values of the BA3K/BA3M tests below are for the single-strand textbook graph; AssembleDeBruijn is
     // double-stranded by default (Velvet, A2-4), so they select includeReverseComplement: false explicitly. The
     // double-stranded default has its own region (Double-stranded default, Velvet read rule).
     private static SequenceAssembler.AssemblyResult SingleStrand(
         IReadOnlyList<string> reads, SequenceAssembler.AssemblyParameters parameters) =>
-        SequenceAssembler.AssembleDeBruijn(reads, parameters, includeReverseComplement: false, clipTips: false, removeBubbles: false);
+        DbgOverlap(reads, parameters, includeReverseComplement: false, clipTips: false, removeBubbles: false);
 
     // The unitig oracle values below are for the uncleaned graph (Velvet's tip clipping, A2-2, would drop their
     // toy-sized contigs, which are shorter than 2k k-mers); cleaning has its own region (Velvet graph cleaning).
     private static SequenceAssembler.AssemblyResult Unclipped(
         IReadOnlyList<string> reads, SequenceAssembler.AssemblyParameters? parameters = null,
         bool includeReverseComplement = true) =>
-        SequenceAssembler.AssembleDeBruijn(reads, parameters, includeReverseComplement, clipTips: false, removeBubbles: false);
+        DbgOverlap(reads, parameters, includeReverseComplement, clipTips: false, removeBubbles: false);
 
     // Contigs of an arbitrary-alphabet text (Langmead / Rosalind letters are not DNA, and AssembleDeBruijn reads every
     // non-ACGT symbol as A, as Velvet does): the BA3K/BA3M construction over the distinct upper-cased k-mers.
@@ -421,8 +432,8 @@ public class SequenceAssembler_AssembleDeBruijn_Tests
         const string genome =
             "CGCGAGAGCCAACGTTAAGTCTGCCAACATTTTTCATCCTATCGCAAGTCGACTAGTAGTGTTCGATAGCCCTTTCCTAGTTGCGCCACGGCGAACAGCTGGGACGCACGGCGTATTTTC";
 
-        var assembled = SequenceAssembler.AssembleDeBruijn(new[] { genome[..80], genome[50..] });
-        var tooShort = SequenceAssembler.AssembleDeBruijn(new[] { genome[..99] });
+        var assembled = DbgOverlap(new[] { genome[..80], genome[50..] });
+        var tooShort = DbgOverlap(new[] { genome[..99] });
 
         Assert.Multiple(() =>
         {
@@ -450,7 +461,7 @@ public class SequenceAssembler_AssembleDeBruijn_Tests
     [Test]
     public void AssembleDeBruijn_EmptyReads_ReturnsEmptyResult()
     {
-        var result = SequenceAssembler.AssembleDeBruijn(new List<string>());
+        var result = DbgOverlap(new List<string>());
 
         Assert.Multiple(() =>
         {
@@ -464,7 +475,7 @@ public class SequenceAssembler_AssembleDeBruijn_Tests
     [Test]
     public void AssembleDeBruijn_NullReads_ReturnsEmptyResult()
     {
-        Assert.That(SequenceAssembler.AssembleDeBruijn(null!).Contigs.Count, Is.EqualTo(0));
+        Assert.That(DbgOverlap(null!).Contigs.Count, Is.EqualTo(0));
     }
 
     // Determinism and read-order independence: the graph is built from the ordinally sorted
@@ -668,8 +679,8 @@ public class SequenceAssembler_AssembleDeBruijn_Tests
     [Test]
     public void AssembleDeBruijn_TipClipping_IsOnByDefault_AndRemovesTheErroneousTip()
     {
-        var clipped = SequenceAssembler.AssembleDeBruijn(TipReads, K(7));
-        var unclipped = SequenceAssembler.AssembleDeBruijn(TipReads, K(7), includeReverseComplement: true, clipTips: false, removeBubbles: false);
+        var clipped = DbgOverlap(TipReads, K(7));
+        var unclipped = DbgOverlap(TipReads, K(7), includeReverseComplement: true, clipTips: false, removeBubbles: false);
 
         Assert.Multiple(() =>
         {
@@ -686,7 +697,7 @@ public class SequenceAssembler_AssembleDeBruijn_Tests
     public void AssembleDeBruijn_TipClipping_SingleStrandModel()
     {
         // Same genome, forward strand only: the oracle (rc = false) gives the genome as one contig.
-        var clipped = SequenceAssembler.AssembleDeBruijn(TipReads, K(7), includeReverseComplement: false);
+        var clipped = DbgOverlap(TipReads, K(7), includeReverseComplement: false);
         Assert.That(clipped.Contigs, Is.EqualTo(new[] { TipGenome }));
     }
 
@@ -694,9 +705,9 @@ public class SequenceAssembler_AssembleDeBruijn_Tests
     public void AssembleDeBruijn_MinTipLength_IsInKmers_AndALengthEqualToTheCutoffIsNotATip()
     {
         // Velvet: a chain is a tip when its length (in k-mers) is < 2k; the erroneous tail is 1 k-mer.
-        var atLength = SequenceAssembler.AssembleDeBruijn(TipReads, K(7), true, clipTips: true, minTipLength: 1);
-        var above = SequenceAssembler.AssembleDeBruijn(TipReads, K(7), true, clipTips: true, minTipLength: 2);
-        var zeroIsTwoK = SequenceAssembler.AssembleDeBruijn(TipReads, K(7), true, clipTips: true, minTipLength: 0);
+        var atLength = DbgOverlap(TipReads, K(7), true, clipTips: true, minTipLength: 1);
+        var above = DbgOverlap(TipReads, K(7), true, clipTips: true, minTipLength: 2);
+        var zeroIsTwoK = DbgOverlap(TipReads, K(7), true, clipTips: true, minTipLength: 0);
 
         Assert.Multiple(() =>
         {
@@ -712,10 +723,10 @@ public class SequenceAssembler_AssembleDeBruijn_Tests
         // Velvet isEligibleTip: "If isolated snippet" (the dead-end walk reaches no junction) -> removed when < 2k k-mers.
         // The 12-nt read TTTCCTCATGCA shares no 6-mer with the genome or its reverse complement: 6 k-mers at k = 7.
         string[] reads = { TipGenome, TipGenome, "TTTCCTCATGCA" };
-        var byDefault = SequenceAssembler.AssembleDeBruijn(reads, K(7));
-        var cutoff7 = SequenceAssembler.AssembleDeBruijn(reads, K(7), true, minTipLength: 7);
-        var cutoff6 = SequenceAssembler.AssembleDeBruijn(reads, K(7), true, minTipLength: 6);
-        var unclipped = SequenceAssembler.AssembleDeBruijn(reads, K(7), true, clipTips: false, removeBubbles: false);
+        var byDefault = DbgOverlap(reads, K(7));
+        var cutoff7 = DbgOverlap(reads, K(7), true, minTipLength: 7);
+        var cutoff6 = DbgOverlap(reads, K(7), true, minTipLength: 6);
+        var unclipped = DbgOverlap(reads, K(7), true, clipTips: false, removeBubbles: false);
 
         Assert.Multiple(() =>
         {
@@ -732,8 +743,8 @@ public class SequenceAssembler_AssembleDeBruijn_Tests
     {
         // Error-free reads of a repeat-free genome have no tips: clipping changes nothing.
         string[] reads = { TipGenome[..36], TipGenome[14..] };
-        Assert.That(SequenceAssembler.AssembleDeBruijn(reads, K(7)).Contigs,
-            Is.EqualTo(SequenceAssembler.AssembleDeBruijn(reads, K(7), true, clipTips: false, removeBubbles: false).Contigs));
+        Assert.That(DbgOverlap(reads, K(7)).Contigs,
+            Is.EqualTo(DbgOverlap(reads, K(7), true, clipTips: false, removeBubbles: false).Contigs));
     }
 
     // Velvet: getTotalCoverage / getNodeLength is an integer division of two int64 values compared with the double cut-off.
@@ -744,7 +755,7 @@ public class SequenceAssembler_AssembleDeBruijn_Tests
     public void AssembleDeBruijn_CoverageCutoff_UsesTheIntegerQuotient(double cutoff, string[] expected)
     {
         string[] reads = { "ACGT", "ACGT", "ACGT", "ACG", "GGCATTAGC", "GGCATTAGC", "GGCATTAGC", "GGCATTAGC", "GGCATTAGC" };
-        var result = SequenceAssembler.AssembleDeBruijn(reads, K(3), includeReverseComplement: false, clipTips: false, removeBubbles: false, coverageCutoff: cutoff);
+        var result = DbgOverlap(reads, K(3), includeReverseComplement: false, clipTips: false, removeBubbles: false, coverageCutoff: cutoff);
         Assert.That(result.Contigs, Is.EqualTo(expected));
     }
 
@@ -756,8 +767,8 @@ public class SequenceAssembler_AssembleDeBruijn_Tests
         string[] reads = { TipGenome, TipGenome, "TGGGCCAACAAGTTTCGTGCTGACGTGTATGTTATGTAATTGTCTTTAGC" };
         string rc = "TGGGCCAACAAGTTTCGTGCTGACGTGTATGTTATGTAATTGTCTTTAGC";
         Assert.That(rc, Is.EqualTo(ReverseComplementOf(TipGenome)));
-        var at3 = SequenceAssembler.AssembleDeBruijn(reads, K(7), true, clipTips: false, removeBubbles: false, coverageCutoff: 3);
-        var at35 = SequenceAssembler.AssembleDeBruijn(reads, K(7), true, clipTips: false, removeBubbles: false, coverageCutoff: 3.5);
+        var at3 = DbgOverlap(reads, K(7), true, clipTips: false, removeBubbles: false, coverageCutoff: 3);
+        var at35 = DbgOverlap(reads, K(7), true, clipTips: false, removeBubbles: false, coverageCutoff: 3.5);
         Assert.Multiple(() =>
         {
             Assert.That(at3.Contigs, Is.EqualTo(new[] { TipGenome }));
@@ -775,10 +786,10 @@ public class SequenceAssembler_AssembleDeBruijn_Tests
         // total length 15, half = 7: sorted by coverage B(2) C(4) A(15 >= 7) -> median 3.0 -> cut-off 1.5. An unweighted
         // median over the three nodes is 1 (cut-off 0.5) and would keep B and C.
         string[] reads = { "GAATTCAGGTCCAC", "GAATTCAGGTCCAC", "GAATTCAGGTCCAC", "ACATG", "GCTGG" };
-        var auto = SequenceAssembler.AssembleDeBruijn(reads, K(4), false, clipTips: false, removeBubbles: false, autoCoverageCutoff: true);
-        var explicitCutoff = SequenceAssembler.AssembleDeBruijn(reads, K(4), false, clipTips: false, removeBubbles: false, coverageCutoff: 1.5);
-        var off = SequenceAssembler.AssembleDeBruijn(reads, K(4), false, clipTips: false, removeBubbles: false);
-        var explicitWins = SequenceAssembler.AssembleDeBruijn(reads, K(4), false, clipTips: false, removeBubbles: false, coverageCutoff: 0.5, autoCoverageCutoff: true);
+        var auto = DbgOverlap(reads, K(4), false, clipTips: false, removeBubbles: false, autoCoverageCutoff: true);
+        var explicitCutoff = DbgOverlap(reads, K(4), false, clipTips: false, removeBubbles: false, coverageCutoff: 1.5);
+        var off = DbgOverlap(reads, K(4), false, clipTips: false, removeBubbles: false);
+        var explicitWins = DbgOverlap(reads, K(4), false, clipTips: false, removeBubbles: false, coverageCutoff: 0.5, autoCoverageCutoff: true);
 
         Assert.Multiple(() =>
         {
@@ -798,8 +809,8 @@ public class SequenceAssembler_AssembleDeBruijn_Tests
         // branch unitig and the surviving halves concatenate into the genome (Velvet re-concatenates, second pass).
         string errorRead = TipGenome[..24] + "ACCTGAG";
         string[] reads = { TipGenome, TipGenome, errorRead };
-        var withTail = SequenceAssembler.AssembleDeBruijn(reads, K(7), false, clipTips: false, removeBubbles: false);
-        var cut = SequenceAssembler.AssembleDeBruijn(reads, K(7), false, clipTips: false, removeBubbles: false, coverageCutoff: 1.5);
+        var withTail = DbgOverlap(reads, K(7), false, clipTips: false, removeBubbles: false);
+        var cut = DbgOverlap(reads, K(7), false, clipTips: false, removeBubbles: false, coverageCutoff: 1.5);
 
         Assert.Multiple(() =>
         {
@@ -816,11 +827,11 @@ public class SequenceAssembler_AssembleDeBruijn_Tests
     {
         Assert.Multiple(() =>
         {
-            Assert.That(() => SequenceAssembler.AssembleDeBruijn(TipReads, K(7), true, minTipLength: -1),
+            Assert.That(() => DbgOverlap(TipReads, K(7), true, minTipLength: -1),
                 NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>());
-            Assert.That(() => SequenceAssembler.AssembleDeBruijn(TipReads, K(7), true, coverageCutoff: -1),
+            Assert.That(() => DbgOverlap(TipReads, K(7), true, coverageCutoff: -1),
                 NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>());
-            Assert.That(() => SequenceAssembler.AssembleDeBruijn(TipReads, K(7), true, coverageCutoff: double.NaN),
+            Assert.That(() => DbgOverlap(TipReads, K(7), true, coverageCutoff: double.NaN),
                 NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>());
         });
     }
@@ -836,10 +847,10 @@ public class SequenceAssembler_AssembleDeBruijn_Tests
         string[] palindrome = { "GCTTGACATCGATGTCAAGC" };
         Assert.Multiple(() =>
         {
-            Assert.That(SequenceAssembler.AssembleDeBruijn(reads, K(7)).Contigs, Is.EqualTo(palindrome), "wp5_oracle.py");
-            Assert.That(SequenceAssembler.AssembleDeBruijn(reads, K(7), true, clipTips: false, removeBubbles: false).Contigs, Is.EqualTo(palindrome));
-            Assert.That(SequenceAssembler.AssembleDeBruijn(reads, K(7), true, minTipLength: 14).Contigs, Is.EqualTo(palindrome));
-            Assert.That(SequenceAssembler.AssembleDeBruijn(reads, K(7), true, minTipLength: 15).Contigs, Is.Empty);
+            Assert.That(DbgOverlap(reads, K(7)).Contigs, Is.EqualTo(palindrome), "wp5_oracle.py");
+            Assert.That(DbgOverlap(reads, K(7), true, clipTips: false, removeBubbles: false).Contigs, Is.EqualTo(palindrome));
+            Assert.That(DbgOverlap(reads, K(7), true, minTipLength: 14).Contigs, Is.EqualTo(palindrome));
+            Assert.That(DbgOverlap(reads, K(7), true, minTipLength: 15).Contigs, Is.Empty);
         });
     }
 
@@ -869,7 +880,7 @@ public class SequenceAssembler_AssembleDeBruijn_Tests
         string[] reads, int k, bool doubleStrand, int minContig, bool clipTips, double cutoff, bool auto,
         string[] expected, int expectedAssembled)
     {
-        var result = SequenceAssembler.AssembleDeBruijn(reads, K(k, minContig), doubleStrand, clipTips, 0, cutoff, auto, removeBubbles: false);
+        var result = DbgOverlap(reads, K(k, minContig), doubleStrand, clipTips, 0, cutoff, auto, removeBubbles: false);
 
         Assert.Multiple(() =>
         {
@@ -904,7 +915,7 @@ public class SequenceAssembler_AssembleDeBruijn_Tests
     private static string Revc(string s) => ReverseComplementOf(s);
 
     private static string[] Bubbled(string[] reads, bool removeBubbles = true, int maxLength = 100, double divergence = 0.2, int gaps = 3) =>
-        SequenceAssembler.AssembleDeBruijn(reads, K(7), true, removeBubbles: removeBubbles, maxBubbleLength: maxLength,
+        DbgOverlap(reads, K(7), true, removeBubbles: removeBubbles, maxBubbleLength: maxLength,
             maxBubbleDivergence: divergence, maxBubbleGaps: gaps).Contigs.ToArray();
 
     private static string[] GenomeReadsWithVariant(string variant, int genomeDepth, int variantDepth) =>
@@ -916,8 +927,8 @@ public class SequenceAssembler_AssembleDeBruijn_Tests
     {
         // Velvet always runs the tour bus; the SNP branch has multiplicity 3 against 9 -> time 7/9 < 7/3: the genome branch is "fast".
         string[] reads = GenomeReadsWithVariant(BubbleVariant, 3, 1);
-        var removed = SequenceAssembler.AssembleDeBruijn(reads, K(7));
-        var kept = SequenceAssembler.AssembleDeBruijn(reads, K(7), true, removeBubbles: false);
+        var removed = DbgOverlap(reads, K(7));
+        var kept = DbgOverlap(reads, K(7), true, removeBubbles: false);
         Assert.Multiple(() =>
         {
             Assert.That(removed.Contigs, Is.EqualTo(new[] { Revc(BubbleGenome) }), "one contig = the error-free genome (reported strand: ordinally smaller)");
@@ -930,7 +941,7 @@ public class SequenceAssembler_AssembleDeBruijn_Tests
     public void AssembleDeBruijn_BubbleRemoval_KeepsTheHigherCoverageBranch()
     {
         // Variant 3x, genome 1x: the variant is the fast path, the genome branch is merged into it.
-        var contigs = SequenceAssembler.AssembleDeBruijn(GenomeReadsWithVariant(BubbleVariant, 1, 3), K(7)).Contigs;
+        var contigs = DbgOverlap(GenomeReadsWithVariant(BubbleVariant, 1, 3), K(7)).Contigs;
         Assert.That(contigs, Is.EqualTo(new[] { Revc(BubbleVariant) }));
     }
 
@@ -1030,7 +1041,7 @@ public class SequenceAssembler_AssembleDeBruijn_Tests
     public void AssembleDeBruijn_BubbleRemoval_MatchesVelvetOracle(
         string[] reads, int k, bool doubleStrand, int minContig, bool clipTips, string[] expected, int expectedAssembled)
     {
-        var result = SequenceAssembler.AssembleDeBruijn(reads, K(k, minContig), doubleStrand, clipTips);
+        var result = DbgOverlap(reads, K(k, minContig), doubleStrand, clipTips);
         Assert.Multiple(() =>
         {
             Assert.That(result.Contigs.OrderBy(c => c, StringComparer.Ordinal), Is.EqualTo(expected.OrderBy(c => c, StringComparer.Ordinal)));

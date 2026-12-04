@@ -35,7 +35,7 @@ majority-vote consensus. It returns the same `AssemblyResult` as `AssembleOLC`.
    - **Edge cap** (`MaxEdges`, SGA `--max-edges` 128): edges are admitted in overlap order unless an endpoint read already has more than the cap; both reads then become *super repeats* and, at the end, lose
      all their edges (`createEdgesFromOverlap`, `SGSuperRepeatVisitor`).
    - **Compaction** (`Bigraph::simplify`): every unbranched chain becomes one vertex (coverage = sum of the reads' coverage; edge length = |target unitig| − overlap on the target).
-   - **Tips** (opt-in, `MinTipLength`, `TipRounds`): a vertex with no edge on one side (or isolated) shorter than `MinTipLength` is removed (`SGTrimVisitor`); rounds do not re-compact, as in SGA.
+   - **Tips** (`MinTipLength` default 300 = SGA `assemble.cpp:73` `trimLengthThreshold`, 0 = off; `TipRounds`): a vertex with no edge on one side (or isolated) shorter than `MinTipLength` is removed (`SGTrimVisitor`); rounds do not re-compact, as in SGA.
    - **Small repeats** (`SmallRepeatResolveLength` = SGA `-r LEN`, off by default): for a vertex with 2–10 edges in a direction the edge X→Y with the largest label (shortest overlap) is removed with its twin when Y
      has a longer other edge on that side and both overlap differences (X side, Y side) exceed LEN (`SGSmallRepeatResolveVisitor`); repeated until no change.
    - **Bubbles** (`BubbleRounds`, default 3; `SGSmoothingVisitor` + `SGSearch::findVariantWalks`): from every vertex with ≥ 2 edges in a direction a breadth-first walk tree is grown (≤ 500 tree nodes, no
@@ -73,7 +73,7 @@ both strands reconstruct the canonical genome as exactly one contig. The clean-u
 | `includeReverseComplement` | true | bidirected graph over both strands |
 | `allowIndels` | false | gapped overlaps (ABySS scoring) and gapped layout consensus |
 | `Fuzz` | 10 | Myers fuzz |
-| `MinTipLength` / `TipRounds` | 0 (off) / 10 | tip removal (SGA `-l` default 300, `-x` 10) |
+| `MinTipLength` / `TipRounds` | 300 (0 = off) / 10 | tip removal (SGA `-l` default 300, `-x` 10; default flipped to 300 in R3-WP2, A20-2) |
 | `BubbleRounds` | 3 | SGA `-b` |
 | `MaxBubbleDivergence` / `MaxBubbleGapDivergence` / `MaxBubbleIndelLength` | 0.05 / 0.01 / 20 | SGA `-d` / `-g` / `--max-indel` |
 | `CumulativeIndelLength` | true | SGA's cumulative `gapLength` (false: longest single indel) |

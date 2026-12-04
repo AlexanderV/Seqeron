@@ -39,9 +39,9 @@ public class ErrorCorrectReadsTests
         // cut-off 2): forward-only counting (explicit opt-out) miscorrects index 0; Musket's canonical
         // counting (the default, A9-1) fixes index 6.
         var reads = new[] { "GAAGCCTGTAATC", "GAAGCCTGTAATC", "GAAGCCTGTAATC", "GATTACGGGCTTC" };
-        var plain = AlignmentTools.ErrorCorrectReads(reads, 3, 2);
+        var plain = AlignmentTools.ErrorCorrectReads(reads, 3, 2, musket: false); // stage 1 only (the default is the full Musket corrector since R3-WP2)
         var musket = AlignmentTools.ErrorCorrectReads(reads, 3, 2, musket: true);
-        var forward = AlignmentTools.ErrorCorrectReads(reads, 3, 2, countReverseComplement: false);
+        var forward = AlignmentTools.ErrorCorrectReads(reads, 3, 2, musket: false, countReverseComplement: false);
         // Two adjacent errors need Musket's aggressive stage with -maxerr >= 2.
         var twoErrors = new[] { "AAAAAAAA", "AAAAAAAA", "AAAAAAAA", "AACCAAAA" };
         Assert.Multiple(() =>
@@ -67,9 +67,9 @@ public class ErrorCorrectReadsTests
             "CCAAGTTATGGAGTCTA", "GTTATGGGGTCTACCCACGTTTCGGT", "GACGCCAAGTTATGGAGTCTACC", "TATGGAGTCTACCCACGT",
             "CCAAGTTATGGAGTCTACCCACGTTTCGGT", "GGAGTCTACCCACGTTTCGGTTCC", "GCCAAGTTATGGAGTCTACCCA", "GGAGTCTACCCACGTTTCGGT",
         };
-        var auto = AlignmentTools.ErrorCorrectReads(reads, 4);
-        var three = AlignmentTools.ErrorCorrectReads(reads, 4, 3);
-        var five = AlignmentTools.ErrorCorrectReads(reads, 4, 5);
+        var auto = AlignmentTools.ErrorCorrectReads(reads, 4, musket: false);
+        var three = AlignmentTools.ErrorCorrectReads(reads, 4, 3, musket: false);
+        var five = AlignmentTools.ErrorCorrectReads(reads, 4, 5, musket: false);
 
         // musketExact = Musket options + verbatim 1.1 behaviour (A9-5): defect (b) row CGCGT, ACCGT (k=3, cut-off 2).
         var defect = new[] { "CGCGT", "ACCGT" };

@@ -121,10 +121,12 @@ public class SequenceAssembler_ErrorCorrectReads_AutoCutoff_Tests
         Assert.Multiple(() =>
         {
             Assert.That(SequenceAssembler.EstimateKmerCutoff(AutoReads, 4), Is.EqualTo(5));
-            Assert.That(SequenceAssembler.ErrorCorrectReads(AutoReads, 4, 3), Is.EqualTo(AutoCutoff3Expected));
-            Assert.That(SequenceAssembler.ErrorCorrectReads(AutoReads, 4, 5), Is.EqualTo(AutoCutoff5Expected));
-            Assert.That(SequenceAssembler.ErrorCorrectReads(AutoReads, 4), Is.EqualTo(AutoCutoff5Expected), "default = auto");
-            Assert.That(SequenceAssembler.ErrorCorrectReads(AutoReads, 4, null), Is.EqualTo(AutoCutoff5Expected));
+            var two = SequenceAssembler.ErrorCorrectionOptions.TwoSided; // the expected rows were sourced for stage 1 (explicit since R3-WP2)
+            Assert.That(SequenceAssembler.ErrorCorrectReads(AutoReads, 4, 3, two), Is.EqualTo(AutoCutoff3Expected));
+            Assert.That(SequenceAssembler.ErrorCorrectReads(AutoReads, 4, 5, two), Is.EqualTo(AutoCutoff5Expected));
+            Assert.That(SequenceAssembler.ErrorCorrectReads(AutoReads, 4, null, two), Is.EqualTo(AutoCutoff5Expected), "default cut-off = auto");
+            Assert.That(SequenceAssembler.ErrorCorrectReads(AutoReads, 4, null, two), Is.EqualTo(AutoCutoff5Expected));
+            Assert.That(SequenceAssembler.ErrorCorrectReads(AutoReads, 4), Is.EqualTo(SequenceAssembler.ErrorCorrectReads(AutoReads, 4, 5, SequenceAssembler.ErrorCorrectionOptions.Musket)));
             Assert.That(SequenceAssembler.ErrorCorrectReads(AutoReads, 4, null, SequenceAssembler.ErrorCorrectionOptions.Musket),
                 Is.EqualTo(SequenceAssembler.ErrorCorrectReads(AutoReads, 4, 5, SequenceAssembler.ErrorCorrectionOptions.Musket)));
         });

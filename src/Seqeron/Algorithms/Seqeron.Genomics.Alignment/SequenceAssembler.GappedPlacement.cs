@@ -18,6 +18,12 @@ public static partial class SequenceAssembler
 
         /// <summary>Best local alignment with soft clipping; match bonus <c>--ma 2</c>, <c>--score-min G,20,8</c>.</summary>
         Local,
+
+        /// <summary>
+        /// Exact-length ungapped placement at the window of minimum Hamming distance (<see cref="ApproximateMatcher.FindBestMatch(string, string)"/>),
+        /// valid only for <c>CalculateCoverage</c> (explicit opt-out of the gapped Bowtie 2 default; all gap/score options are ignored).
+        /// </summary>
+        Ungapped,
     }
 
     /// <summary>
@@ -70,7 +76,7 @@ public static partial class SequenceAssembler
     }
 
     /// <summary>
-    /// Opt-in gapped placement model of <see cref="CalculateCoverage(string, IReadOnlyList{string}, int, bool, bool, int, IReadOnlyList{string}?, int, int, ReadPlacementOptions?)"/>,
+    /// Gapped placement model (the default since R3-WP2) of <see cref="CalculateCoverage(string, IReadOnlyList{string}, int, bool, bool, int, IReadOnlyList{string}?, int, int, ReadPlacementOptions?)"/>,
     /// following Bowtie 2 (<c>scoring.h</c>, <c>bt2_search.cpp</c>, <c>aligner_seed_policy.cpp</c>, <c>aligner_swsse_ee_u8.cpp</c>):
     /// <c>--rdg 5,3</c> / <c>--rfg 5,3</c> (a gap of length n costs open + n·extend), <c>--mp 6,2</c> (quality-aware mismatch),
     /// <c>--np 1</c>, <c>--n-ceil L,0,0.15</c>, <c>--gbar 4</c>, <c>--score-min</c>, and in local mode <c>--ma 2</c>.
@@ -116,8 +122,15 @@ public static partial class SequenceAssembler
         /// <summary>samtools depth <c>-J</c>: count the reference positions of deletions (CIGAR D). Default false (not counted).</summary>
         public bool IncludeDeletions { get; init; }
 
-        /// <summary>Bowtie 2 <c>--end-to-end</c> defaults.</summary>
+        /// <summary>Bowtie 2 <c>--end-to-end</c> defaults (also the default placement of <c>CalculateCoverage</c> and <c>PlaceReadPairs</c>).</summary>
         public static ReadPlacementOptions EndToEnd { get; } = new();
+
+        /// <summary>
+        /// Explicit ungapped / Hamming placement for <c>CalculateCoverage</c> (the behaviour before R3-WP2): each read at the window of minimum Hamming
+        /// distance, at least <c>minOverlap</c> matching characters; Bowtie 2's gapped end-to-end model is the default. Not accepted by
+        /// <see cref="AlignRead"/> / <see cref="PlaceReadPairs"/>.
+        /// </summary>
+        public static ReadPlacementOptions Ungapped { get; } = new() { Mode = PlacementMode.Ungapped };
 
         /// <summary>Bowtie 2 <c>--local</c> defaults (<c>--ma 2</c>, <c>--score-min G,20,8</c>).</summary>
         public static ReadPlacementOptions Local { get; } = new() { Mode = PlacementMode.Local };
@@ -138,9 +151,11 @@ public static partial class SequenceAssembler
             return (int)Math.Clamp(clamped, int.MinValue / 8, int.MaxValue / 8);
         }
 
-        internal void Validate()
+        internal void Validate(bool allowUngapped = false)
         {
             if (!Enum.IsDefined(Mode)) throw new ArgumentException("Unknown placement mode.");
+            if (Mode == PlacementMode.Ungapped && !allowUngapped)
+                throw new ArgumentException("Mode: the ungapped placement is available only for CalculateCoverage.");
             if (ReadGapOpen < 0 || RefGapOpen < 0) throw new ArgumentException("ReadGapOpen: Gap open penalties must be >= 0.");
             if (ReadGapExtend < 1 || RefGapExtend < 1) throw new ArgumentException("ReadGapExtend: Gap extension penalties must be >= 1.");
             if (MinMismatchPenalty < 1 || MaxMismatchPenalty < MinMismatchPenalty)

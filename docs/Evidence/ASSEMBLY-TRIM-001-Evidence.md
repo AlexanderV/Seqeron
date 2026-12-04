@@ -194,3 +194,8 @@ Tests: see the TestSpec addendum (core class `SequenceAssembler_ReadTrim_NextSeq
 ## R1-WP28 addendum (2026-12-03): MCP surface audit (A16-1, A16-2, A16-3)
 
 New wrappers `quality_trim_index`, `nextseq_trim_index`, `poly_a_trim_index` (docs/mcp/tools/alignment) delegate to `SequenceAssembler.QualityTrimIndex` / `NextSeqTrimIndex` / `PolyATrimIndex`; no new algorithm and no new source. Values asserted through the wrappers are the cutadapt 5.2 values already recorded above: Phred 42,40,26,27,8,7,11,4,2,3 with cutoff 10 -> keep [0, 4); the reversed read with cutoffs (10, 0) -> (6, 10); `nextseq_trim_index("ACGTACGTGGGGGG", Q40*14, 20)` = 8; `poly_a_trim_index("ACGTAAAAAA")` = 4, revcomp `TTTTACGT` = 4 (oracles `trim_cutadapt_oracle.py`, `trim_nextseq_polya_oracle.py`). Wrapper validation (not core): Phred scores must be 0-255, `sequence`/`phredScores` equal length.
+
+
+## R3-WP2 addendum — F345 (A20-9) — `QualityTrimReads(reads, minQuality, minLength)` defaults 20/50 -> 0/0
+
+cutadapt `src/cutadapt/cli.py`: `-q/--quality-cutoff` `default=None` (off) and `-m/--minimum-length` `default=None` (no filter) (opened at raw.githubusercontent.com/marcelm/cutadapt/main). The 20/50 defaults were unsourced; decision: both 0 (0 = off, a cutoff < 1 disables trimming). MCP `quality_trim_reads` minQuality/minLength 0/0.

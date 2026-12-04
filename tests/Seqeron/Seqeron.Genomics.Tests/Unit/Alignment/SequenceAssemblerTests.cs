@@ -66,8 +66,9 @@ public class SequenceAssemblerTests
             "ACGTACGTTTTT"
         };
 
+        // Textbook BA3M graph over the k-mer set: explicit arcsFromReadAdjacencyOnly: false (the read-assembly default is Velvet's read arcs).
         var result = SequenceAssembler.AssembleDeBruijn(reads, new SequenceAssembler.AssemblyParameters(
-            KmerSize: 5, MinContigLength: 5));
+            KmerSize: 5, MinContigLength: 5), true, arcsFromReadAdjacencyOnly: false);
 
         // Hand derivation (Rosalind BA3M, k = 5, canonical k-mers = strand-merged): distinct 5-mers give the
         // 4-mer-node graph ACGT->CGTA->GTAC->TACG->ACGT (cycle through branching node ACGT) and

@@ -240,7 +240,8 @@ public class SequenceAssembler_CalculateCoverage_MapqQuality_Tests
     public void CalculateCoverage_MatchesPysamSamtoolsDepth(OracleCase c)
     {
         int[] actual = SequenceAssembler.CalculateCoverage(c.Reference, c.Reads, c.MinOverlap, c.Rc, c.Excl, c.MinMapq,
-            c.Quals, c.MinBaseQuality, c.Offset);
+            c.Quals, c.MinBaseQuality, c.Offset,
+            placement: SequenceAssembler.ReadPlacementOptions.Ungapped); // the pysam corpus was generated for the ungapped Hamming model (explicit since R3-WP2)
         Assert.That(actual, Is.EqualTo(c.Depth));
     }
 

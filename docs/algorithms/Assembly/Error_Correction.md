@@ -58,7 +58,7 @@ INV-03/INV-04 hold for the two-sided stage (the three-argument overload, `MaxErr
 | reads | `IReadOnlyList<string>` | required | Reads to correct (ASCII case-insensitive) | non-null; no null element |
 | kmerSize | `int` | 21 | k-mer length *k* (Musket `option.cpp`: default `-k` 21) | ≥ 1 |
 | minKmerFrequency | `int?` | `null` = automatic | Trusted cut-off *t* (Musket `-minmulti`). `null` (default, as Musket's `-minmulti -1`, `option.cpp` `threshold = -1`) estimates it from the k-mer multiplicity histogram valley (`EstimateKmerCutoff`, port of `main.cpp findWatershed`; the estimate is always ≥ 3). **Default flipped in R1-WP8 from the constant 3** (3 is only the smallest value the estimator can return) | ≥ 1 (0 allowed with `VerbatimMusket11`) |
-| options | `ErrorCorrectionOptions` | (3-arg overload: `TwoSided` = canonical spectrum, stage 1 only) | `CountReverseComplement` (Musket: true), `MaxIterations` (`-maxiter`, Musket 2, ≥ 1), `MaxErrorsPerKmer` (`-maxerr`, Musket 4, 0 = stage 1 only, ≥ 0); `ErrorCorrectionOptions.Musket` = Musket 1.1 defaults; `TwoSidedForwardStrand` = explicit forward-strand-only opt-out; `VerbatimMusket11` / `MusketExact` = reproduce musket-1.1 exactly (§5.4) | non-null |
+| options | `ErrorCorrectionOptions` | (3-arg overload: `Musket` preset = all three stages, `-maxiter 2 -maxerr 4`, since R3-WP2 A20-3; `TwoSided` = stage 1 only is the explicit opt-out) | `CountReverseComplement` (Musket: true), `MaxIterations` (`-maxiter`, Musket 2, ≥ 1), `MaxErrorsPerKmer` (`-maxerr`, Musket 4, 0 = stage 1 only, ≥ 0); `ErrorCorrectionOptions.Musket` = Musket 1.1 defaults; `TwoSidedForwardStrand` = explicit forward-strand-only opt-out; `VerbatimMusket11` / `MusketExact` = reproduce musket-1.1 exactly (§5.4) | non-null |
 
 ### 3.2 Output / Return Value
 
@@ -104,7 +104,7 @@ Null `reads`/`options` → `ArgumentNullException`; null read element → `Argum
 **Implementation location:** [SequenceAssembler.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs)
 
 - `SequenceAssembler.ErrorCorrectReads(reads, kmerSize, minKmerFrequency)`: two-sided stage to convergence over a canonical spectrum (= `ErrorCorrectionOptions.TwoSided`); `ErrorCorrectionOptions.TwoSidedForwardStrand` is the explicit forward-only opt-out.
-- `SequenceAssembler.ErrorCorrectReads(reads, kmerSize, minKmerFrequency, ErrorCorrectionOptions)`: Musket corrector; `ErrorCorrectionOptions.Musket` = Musket 1.1 defaults.
+- `SequenceAssembler.ErrorCorrectReads(reads, kmerSize, minKmerFrequency, ErrorCorrectionOptions)`: Musket corrector; `ErrorCorrectionOptions.Musket` = Musket 1.1 defaults (also what the 3-argument overload uses).
 - Private: `BuildKmerSpectrum` (Core `CountKmersSpan`), `MusketCorrector` (`TwoSided` = `paraCorrectCoreTwoSides`, `OneSided` = `paraCorrectCore`, `SelectAllMutations`, `Successor`, `Predecessor`, `VoteAndFix`), `StlHeap` (libstdc++ heap order).
 - `SequenceAssembler.EstimateKmerCutoff(reads, kmerSize, canonical)` / `EstimateKmerCutoff(histogram)` / `BuildKmerMultiplicityHistogram(reads, kmerSize, canonical)`: Musket's automatic cut-off (`main.cpp findWatershed`) and the histogram it scans (`thread.cpp excludeunique` + the stage-4 merge: bins for multiplicity ≥ 2, one worker thread = Musket's default, top multiplicity bin dropped as in `j < maxMulti`, 512-bin table).
 - MCP: `error_correct_reads` (`minKmerFrequency` optional = automatic, `musket`, `countReverseComplement`, `maxIterations`, `maxErrorsPerKmer`, `musketExact`, `maxTrim`, `multiKmerSizes`).

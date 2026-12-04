@@ -259,3 +259,8 @@ Current `[Test]`/`[TestCase]`/`[Property]` methods of the test classes that exer
 ## R2-WP6 tests (2026-12-04)
 
 A19-20 `SequenceAssembler_BowtieMapqLocal_R2WP6_Tests.BowtieMapq2_LocalMode_MatchesUniqueHGrid`: 8200 (best, second-best | none, scMin, perfect) grid points with every threshold fraction +-1 (`TestData/Assembly/bowtie2_local_mapq_oracle.jsonl`, 30 distinct local MAPQ values), expected values from `tools/review/oracles/B10/bowtie2_local_mapq_oracle.py` (strict transliteration generated from the fetched `unique.h` text, `(double)0.8f` literals rounded to float32).
+
+
+## R3-WP2 addendum — F343 (A20-5) — `CalculateCoverage` default placement = Bowtie 2 gapped end-to-end
+
+Tests: SequenceAssembler_CalculateCoverage_Tests.CalculateCoverage_DefaultPlacement_IsBowtie2GappedEndToEnd_UngappedStaysExplicit; MCP CalculateCoverage_DefaultPlacementMode_IsGappedEndToEnd_UngappedIsExplicit.

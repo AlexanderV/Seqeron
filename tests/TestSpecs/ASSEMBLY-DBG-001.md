@@ -346,3 +346,8 @@ New tests (no existing expectation changed): `StatisticsHelper_GammaErfc_Tests` 
 
 `SequenceAssembler.AssembleDeBruijn(..., arcsFromReadAdjacencyOnly: true)` (opt-in; default false keeps the textbook (k-1)-overlap graph); MCP `assemble_de_bruijn` option `arcsFromReadAdjacencyOnly`. Evidence: R2-WP4 addendum.
 Tests (`Unit/Alignment/SequenceAssembler_ReadArcs_Tests`): `ReadArcs_MatchIndependentVelvetOracle_400Cases` (400 oracle rows: repeats, both strands / single strand, k-mer-length and short reads, errors, `-cov_cutoff` 0/2/3 with the hairpin node rule), `KmerLengthReads_OverlappingByKMinus1_AreNotJoined_ButAreInTheOverlapGraph`, `ReadsOverlappingByK_AreJoined`, `FullWindowReads_GiveTheSameContigsAsTheOverlapGraph_WithCleaningOn` (tip clipping + Tour Bus + cut-off agree with the overlap graph when every overlap is read-consecutive), `ReadArcs_ContigsAreSubstringsOfTheGenome_WithCleaningOn`, `ReadArcs_DefaultStaysOverlapGraph`.
+
+
+## R3-WP2 addendum — F340 (A20-1) — `AssembleDeBruijn` default arcs = Velvet read-consecutive arcs
+
+Tests: SequenceAssembler_ReadArcs_Tests.ReadArcs_IsTheDefault_AndTheKmerCompositionModeGivesTheTextbookGraph, KmerComposition_RosalindBA3M_Example; SequenceAssembler_AssembleDeBruijn_Tests keeps the overlap-graph corpora via explicit `false` (DbgOverlap helper); MCP AssembleDeBruijn_ArcsFromReadAdjacencyOnly_DelegatesVelvetReadConsecutiveArcs.

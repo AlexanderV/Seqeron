@@ -210,13 +210,15 @@ public static partial class SequenceAssembler
     /// counts reads by their forward k-mers. An odd k guarantees no k-mer is its own reverse complement
     /// (Velvet requires odd k); an even k is accepted. Non-ACGT symbols are replaced by A (see the
     /// shorter overload).
-    /// <para><b>Arcs.</b> By default the graph's arcs are all (k-1)-overlaps of its k-mers (the textbook de Bruijn
-    /// graph of the k-mer set). With <paramref name="arcsFromReadAdjacencyOnly"/> = true the arcs are Velvet's
-    /// read-consecutive arcs: two k-mers are joined only when they are consecutive k-mers of one read (a (k+1)-mer of
+    /// <para><b>Arcs.</b> By default (<paramref name="arcsFromReadAdjacencyOnly"/> = true) the arcs are Velvet's
+    /// read-consecutive arcs, as in the reference assembler (<c>connectPreNodes</c> always joins only read-consecutive
+    /// k-mers): two k-mers are joined only when they are consecutive k-mers of one read (a (k+1)-mer of
     /// a read; <c>preGraphConstruction.c</c> <c>connectPreNodes</c> → <c>createPreArc_pg</c>), so a (k-1)-overlap that no
     /// read spans is no arc — reads that overlap by only k-1 bases (or reads of exactly k bases) are not joined. Tip
     /// clipping, Tour Bus and the coverage cut-off then run on that arc set (every arc query of the unitig graph is
-    /// restricted to it).</para>
+    /// restricted to it). With <paramref name="arcsFromReadAdjacencyOnly"/> = false the arcs are all (k-1)-overlaps of the
+    /// k-mer set (the textbook de Bruijn graph of a k-mer composition, Rosalind BA3K/BA3M, Compeau &amp; Pevzner) — also
+    /// available as <see cref="AssembleDeBruijnFromKmerComposition"/>.</para>
     /// </summary>
     /// <remarks>Reference: Zerbino &amp; Birney (2008), Genome Res 18:821, "Construction" and "Structure" (twin nodes).</remarks>
     /// <exception cref="ArgumentOutOfRangeException"><see cref="AssemblyParameters.KmerSize"/> &lt; 2.</exception>
@@ -232,7 +234,7 @@ public static partial class SequenceAssembler
         int maxBubbleLength = 100,
         double maxBubbleDivergence = 0.2,
         int maxBubbleGaps = 3,
-        bool arcsFromReadAdjacencyOnly = false)
+        bool arcsFromReadAdjacencyOnly = true)
     {
         // NB: `new AssemblyParameters()` on a record struct is zero-initialisation (KmerSize 0,
         // MinContigLength 0), NOT the declared defaults — use DefaultParameters.
@@ -313,6 +315,23 @@ public static partial class SequenceAssembler
         // reverse complement) lies in a reported contig — Velvet usedReads (graphStats.c).
         return CalculateStats(contigs, reads.Count, CountReadsInContigs(folded, contigs, k, includeReverseComplement));
     }
+
+    /// <summary>
+    /// De Bruijn graph of a <b>k-mer composition</b> (Rosalind BA3K/BA3M; Compeau &amp; Pevzner ch. 3): the reads are
+    /// the k-mers of the genome (e.g. reads of length k), and the graph's arcs are all (k-1)-overlaps of the k-mer set,
+    /// not only those spanned by one read. Delegates to
+    /// <see cref="AssembleDeBruijn(IReadOnlyList{string}, AssemblyParameters?, bool, bool, int, double, bool, bool, int, double, int, bool)"/>
+    /// with <c>arcsFromReadAdjacencyOnly: false</c> (the read-assembly default is Velvet's read-consecutive arcs,
+    /// where reads of exactly k bases have no arcs). Single strand and no graph cleaning by default (the textbook model).
+    /// </summary>
+    public static AssemblyResult AssembleDeBruijnFromKmerComposition(
+        IReadOnlyList<string> kmers,
+        AssemblyParameters? parameters = null,
+        bool includeReverseComplement = false,
+        bool clipTips = false,
+        bool removeBubbles = false)
+        => AssembleDeBruijn(kmers, parameters, includeReverseComplement, clipTips, 0, 0, false, removeBubbles,
+            arcsFromReadAdjacencyOnly: false);
 
     /// <summary>The k-mer de Bruijn graph: one edge (k-1)-prefix → (k-1)-suffix per distinct k-mer, in ordinal order.</summary>
     private static Dictionary<string, List<string>> BuildKmerGraph(IEnumerable<string> kmers)
@@ -811,7 +830,7 @@ public static partial class SequenceAssembler
         else
             // Ungapped layout: pad each read with gap symbols to its column offset and take the
             // column-wise majority vote (Biopython dumb_consensus rule; ties -> 'N', upper-cased).
-            contig = ComputeConsensus(rows.Select(r => new string(GapDash, r.offset) + r.read).ToList());
+            contig = ComputeConsensus(rows.Select(r => new string(GapDash, r.offset) + r.read).ToList(), OlcConsensusThreshold);
 
         return (contig, rows.Count);
     }
@@ -2056,8 +2075,8 @@ public static partial class SequenceAssembler
     /// (<see cref="GapEstimate.UsedMaximumLikelihood"/> false).</para>
     /// <para>The estimate depends on the observations only through their mean. <see cref="GapEstimate.StdDevGivenGap"/> is BESST's
     /// <c>stddev_given_d</c> at the estimate (<see cref="GapObservationStdDev"/>); the library parameters can be estimated from mapped
-    /// pairs with <see cref="EstimateInsertSize(IEnumerable{int}, IReadOnlyList{int}?, int, int)"/>. BESST's log-normal gap
-    /// estimator (<c>log_normal_param_est.GapEstimator</c>) is not implemented.</para>
+    /// pairs with <see cref="EstimateInsertSize(IEnumerable{int}, IReadOnlyList{int}?, int, int)"/>. For log-normal libraries use
+    /// <see cref="EstimateGapSizeLogNormal(double, double, int, int, int, IReadOnlyList{double}, LogNormalGapMethod, double)"/> (BESST's <c>log_normal_param_est.GapEstimator</c>).</para>
     /// </remarks>
     /// <param name="insertMean">Library mean μ of the outer insert size.</param>
     /// <param name="insertStdDev">Library standard deviation σ &gt; 0.</param>
@@ -2772,7 +2791,8 @@ public static partial class SequenceAssembler
     /// strands as Bowtie 2 and BWA do by default (<c>--nofw/--norc</c> disable one strand).
     /// Equivalent to
     /// <see cref="CalculateCoverage(string, IReadOnlyList{string}, int, bool, bool, int, IReadOnlyList{string}?, int, int, ReadPlacementOptions?)"/> with
-    /// <c>includeReverseComplement: true, excludeMultiMapped: false</c>; pass
+    /// <c>includeReverseComplement: true, excludeMultiMapped: false</c> and the default gapped end-to-end placement
+    /// (Bowtie 2 defaults; <see cref="ReadPlacementOptions.Ungapped"/> via the long overload restores Hamming placement); pass
     /// <c>includeReverseComplement: false</c> to the five-argument overload for the forward strand only.
     /// </summary>
     /// <param name="reference">Reference sequence; depth is reported per position.</param>
@@ -2788,8 +2808,10 @@ public static partial class SequenceAssembler
     /// <summary>
     /// Calculates per-base sequencing coverage (read depth) along the reference.
     /// <para>
-    /// <b>Placement.</b> Each read is aligned ungapped and end-to-end (the whole read must lie
-    /// inside the reference, no soft clipping — Bowtie 2's default <c>--end-to-end</c> mode) at
+    /// <b>Placement.</b> By default (<paramref name="placement"/> = null) each read is aligned with Bowtie 2's default gapped
+    /// end-to-end model (<see cref="ReadPlacementOptions.EndToEnd"/>: <c>--rdg 5,3 --rfg 5,3 --mp 6,2 --score-min L,-0.6,-0.6</c>,
+    /// the same model as <see cref="PlaceReadPairs"/>): the whole read must lie inside the reference, indels are allowed and the
+    /// depth is counted over the aligned M columns. With <see cref="ReadPlacementOptions.Ungapped"/> each read is instead aligned ungapped and end-to-end at
     /// the window of minimum Hamming distance, found by the canonical
     /// <see cref="ApproximateMatcher.FindBestMatch(string, string)"/> (case-insensitive, leftmost on
     /// ties). With <paramref name="includeReverseComplement"/> the reverse complement of the read
@@ -2818,7 +2840,7 @@ public static partial class SequenceAssembler
     /// reverse-palindromic read matching both strands at the same position is one locus.
     /// </para>
     /// <para>
-    /// <b>Mapping quality (<c>samtools depth -Q</c>).</b> With <paramref name="minMapq"/> &gt; 0 the placement
+    /// <b>Mapping quality (<c>samtools depth -Q</c>).</b> (Ungapped placement only; the default gapped model computes the MAPQ from its own second-best alignment.) With <paramref name="minMapq"/> &gt; 0 the placement
     /// and the MAPQ follow Bowtie 2's end-to-end model (see <see cref="BowtieMapq2"/>): the best placement is the
     /// highest-scoring valid ungapped alignment (forward strand first, leftmost on ties; score = −Σ mismatch penalties,
     /// penalty = 2 + ⌊4·min(Q, 40)/40⌋ with the base Phred quality Q from <paramref name="qualities"/> or the constant
@@ -2843,6 +2865,8 @@ public static partial class SequenceAssembler
     /// <param name="qualities">Optional per-read FASTQ quality strings (same count and lengths as <paramref name="reads"/>).</param>
     /// <param name="minBaseQuality">Minimum Phred base quality of a counted base (samtools depth <c>-q</c>); 0 = no filter. Requires <paramref name="qualities"/>.</param>
     /// <param name="phredOffset">ASCII offset of <paramref name="qualities"/>: 33 (Sanger/Illumina 1.8+) or 64; any value in [33, 126].</param>
+    /// <param name="placement">Placement model; <c>null</c> (default) = <see cref="ReadPlacementOptions.EndToEnd"/> (Bowtie 2 gapped end-to-end defaults);
+    /// <see cref="ReadPlacementOptions.Ungapped"/> = ungapped Hamming placement; <see cref="ReadPlacementOptions.Local"/> = Bowtie 2 <c>--local</c>.</param>
     /// <returns>
     /// An array of length <c>reference.Length</c> whose i-th element is the number of placed reads
     /// covering reference position i. Reads that fail to place contribute nothing.
@@ -2894,7 +2918,10 @@ public static partial class SequenceAssembler
         if (qualities is not null && qualities.Count != reads.Count)
             throw new ArgumentException(
                 $"qualities ({qualities.Count}) must have one string per read ({reads.Count}).", nameof(qualities));
-        placement?.Validate();
+        placement?.Validate(allowUngapped: true);
+        // Default placement: Bowtie 2 gapped end-to-end (--rdg 5,3 --rfg 5,3), as PlaceReadPairs; Ungapped = explicit Hamming placement.
+        placement ??= ReadPlacementOptions.EndToEnd;
+        if (placement.Mode == PlacementMode.Ungapped) placement = null;
 
         // Difference array: a run [a, b) adds one to depth[a..b); the prefix sum below is the per-base depth.
         var delta = new int[reference.Length + 1];
@@ -3278,11 +3305,14 @@ public static partial class SequenceAssembler
 
     private static bool IsUnambiguousBase(char c) => c is 'A' or 'C' or 'G' or 'T';
 
-    // Default plurality cut-off for emitting a committed residue. EMBOSS `cons` defines the
-    // default plurality as a simple majority (half the total weight); we use 0.5 so the default
-    // is a true majority vote. Biopython's `dumb_consensus` documented default (0.7) is reachable
-    // by passing threshold: 0.7. Source: EMBOSS cons (plurality cut-off); Biopython dumb_consensus.
-    private const double DefaultConsensusThreshold = 0.5;
+    // Default plurality cut-off of ComputeConsensus: Biopython's dumb_consensus default threshold = 0.7
+    // (Bio/Align/AlignInfo.py, `def dumb_consensus(self, threshold=0.7, ambiguous="X", require_multiple=False)`).
+    // EMBOSS cons' plurality default is a simple majority; the OLC layout consensus keeps that explicit
+    // majority vote (OlcConsensusThreshold) — it is the assembler's own choice, not the dumb_consensus default.
+    private const double DefaultConsensusThreshold = 0.7;
+
+    // Simple-majority threshold used by the OLC contig consensus (see AssembleOLC / GappedLayoutConsensus).
+    private const double OlcConsensusThreshold = 0.5;
 
     // Default "no consensus" symbol. Biopython's dumb_consensus default is 'X' (protein); EMBOSS
     // cons writes 'N' for a nucleotide alignment (embConsCalc / ajSeqsetIsNuc), the IUPAC
@@ -3304,7 +3334,7 @@ public static partial class SequenceAssembler
     /// <param name="alignedReads">Pre-aligned reads (equal columns; ragged lengths allowed).</param>
     /// <param name="threshold">
     /// Minimum frequency (max count / non-gap count in the column) required to commit a residue.
-    /// Default 0.5 (simple majority); pass 0.7 to reproduce Biopython's documented default.
+    /// Default 0.7 = Biopython's <c>dumb_consensus</c> default; pass 0.5 for a simple majority (EMBOSS cons plurality; the OLC layout consensus).
     /// </param>
     /// <param name="ambiguous">Symbol emitted when a column has no committed residue.</param>
     /// <returns>The consensus string, length equal to the longest read.</returns>
@@ -3459,16 +3489,18 @@ public static partial class SequenceAssembler
     /// (<c>bwaMinLength: <see cref="BwaMinReadLength"/></c>).</para>
     /// </remarks>
     /// <param name="reads">Reads as (sequence, Phred+33 quality string) pairs; the two strings must be equal length per read.</param>
-    /// <param name="minQuality">Quality cutoff subtracted from each Phred score at the 3' end. Values &lt; 1 disable trimming.</param>
-    /// <param name="minLength">Reads whose trimmed length is below this are dropped (cutadapt <c>-m</c>).</param>
+    /// <param name="minQuality">Quality cutoff subtracted from each Phred score at the 3' end. Values &lt; 1 disable trimming;
+    /// default 0 = off, as cutadapt's <c>-q</c> (<c>cli.py</c>: <c>"-q", "--quality-cutoff", default=None</c>) — the former 20 was unsourced.</param>
+    /// <param name="minLength">Reads whose trimmed length is below this are dropped (cutadapt <c>-m</c>, default none = 0:
+    /// <c>"-m", "--minimum-length", default=None</c>; the former 50 was unsourced).</param>
     /// <returns>The surviving trimmed sequences, in input order.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="reads"/> or a read's sequence/quality is null.</exception>
     /// <exception cref="ArgumentException">Thrown when a quality string's length differs from its sequence, or a quality
     /// character is outside the Phred+33 range ['!', '~'].</exception>
     public static IReadOnlyList<string> QualityTrimReads(
         IReadOnlyList<(string sequence, string quality)> reads,
-        int minQuality = 20,
-        int minLength = 50)
+        int minQuality = 0,
+        int minLength = 0)
         => QualityTrimReads(reads, 0, minQuality, minLength, PhredAsciiOffset);
 
     /// <summary>
@@ -3930,7 +3962,8 @@ public static partial class SequenceAssembler
         public static ErrorCorrectionOptions MusketExact { get; } = new() { VerbatimMusket11 = true };
 
         /// <summary>
-        /// The behaviour of the three-argument <see cref="ErrorCorrectReads(IReadOnlyList{string}, int, int)"/>:
+        /// The pre-R3 behaviour of the three-argument <see cref="ErrorCorrectReads(IReadOnlyList{string}, int, int)"/>
+        /// (now the <see cref="Musket"/> preset, as Musket runs all three stages by default; explicit opt-out):
         /// Musket stage 1 (two-sided conservative correction) only, iterated until no further unique
         /// correction exists, over a canonical (both-strand) spectrum as in Musket.
         /// </summary>
@@ -3955,12 +3988,12 @@ public static partial class SequenceAssembler
     }
 
     /// <summary>
-    /// Corrects substitution errors in reads with the conservative two-sided k-mer spectrum rule of
-    /// Musket (stage 1), over a canonical (both-strand) k-mer spectrum as Musket counts it, iterating
-    /// until no further unique correction exists. Equivalent to
+    /// Corrects substitution errors in reads with the Musket 1.1 corrector at its command-line defaults (all three
+    /// stages — two-sided, one-sided aggressive, voting — over a canonical k-mer spectrum, <c>-maxiter 2 -maxerr 4</c>;
+    /// <c>musket-1.1/option.cpp</c>, <c>main.cpp</c>). Equivalent to
     /// <see cref="ErrorCorrectReads(IReadOnlyList{string}, int, int, ErrorCorrectionOptions)"/> with
-    /// <see cref="ErrorCorrectionOptions.TwoSided"/>; use
-    /// <see cref="ErrorCorrectionOptions.TwoSidedForwardStrand"/> for the forward-strand-only spectrum.
+    /// <see cref="ErrorCorrectionOptions.Musket"/>; pass <see cref="ErrorCorrectionOptions.TwoSided"/> (stage 1 only, iterated
+    /// to a fixpoint) or <see cref="ErrorCorrectionOptions.TwoSidedForwardStrand"/> for the earlier conservative behaviour.
     /// </summary>
     /// <remarks>
     /// A k-mer is trusted (solid) when its multiplicity is ≥ <paramref name="minKmerFrequency"/>; a base
@@ -3969,9 +4002,7 @@ public static partial class SequenceAssembler
     /// the leftmost and the rightmost k-mer covering i trusted, applies that single substitution; a
     /// position with zero or several such bases is left unchanged ("ambiguity"). Liu, Schmidt &amp;
     /// Maskell (2013), Musket, Bioinformatics 29(3):308-315, "two-sided correction"; code:
-    /// musket-1.1/paracorrect.cpp <c>paraCorrectCoreTwoSides</c>. Use the four-argument overload with
-    /// <see cref="ErrorCorrectionOptions.Musket"/> for the complete Musket corrector (canonical k-mers,
-    /// aggressive one-sided stage, voting stage).
+    /// musket-1.1/paracorrect.cpp <c>paraCorrectCoreTwoSides</c> (stage 1; stages 2 and 3 follow in the default preset).
     /// </remarks>
     /// <param name="reads">Reads to correct (case-insensitive, ASCII upper-cased).</param>
     /// <param name="kmerSize">k-mer length k (≥ 1). Reads shorter than k are returned upper-cased, unchanged.</param>
@@ -3986,7 +4017,7 @@ public static partial class SequenceAssembler
         IReadOnlyList<string> reads,
         int kmerSize = DefaultErrorCorrectKmerSize,
         int? minKmerFrequency = null) =>
-        ErrorCorrectReads(reads, kmerSize, minKmerFrequency, ErrorCorrectionOptions.TwoSided);
+        ErrorCorrectReads(reads, kmerSize, minKmerFrequency, ErrorCorrectionOptions.Musket);
 
     /// <summary>
     /// Corrects substitution errors in reads with the Musket multistage k-mer spectrum corrector

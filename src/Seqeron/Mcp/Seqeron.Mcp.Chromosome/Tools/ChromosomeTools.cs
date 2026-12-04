@@ -982,7 +982,7 @@ public class ChromosomeTools
 
     // ---- GenomeScope 2.0 k-mer spectrum fit (B10 R1-WP23, A11-4) ----
     [McpServerTool(Name = "fit_genomescope_model", Title = "Assembly — GenomeScope 2.0 k-mer spectrum model fit", ReadOnly = true)]
-    [Description("Fit the GenomeScope 2.0 negative-binomial mixture (ploidy 1-6, topology 0 = default or the restricted genotype-class models of -t: 1 for ploidy 1-3, 1-2 for 4, 1-5 for 5, 1-16 for 6, -1 = try all topologies of the ploidy and keep the better; bounded Levenberg-Marquardt in place of nlsLM) to a k-mer count histogram and report haploid genome size, heterozygosity (sum of the het rates), repeat length and fraction, unique length, per-base sequencing error rate, k-mer coverage, over-dispersion and model amplitude. The last histogram row is dropped as the overflow bin (as genomescope.R) unless dropOverflowBin = false. Fails when no model converges.")]
+    [Description("Fit the GenomeScope 2.0 negative-binomial mixture (ploidy 1-6, topology 0 = default or the restricted genotype-class models of -t: 1 for ploidy 1-3, 1-2 for 4, 1-5 for 5, 1-16 for 6, -1 = try all topologies of the ploidy and keep the better; optimizer 'boundedLm' (default: bounded Levenberg-Marquardt) or 'minpack' (port of MINPACK lmdif with the clamped bounds of minpack.lm nlsLM, factor 0.1, maxiter 200, as GenomeScope runs it)) to a k-mer count histogram and report haploid genome size, heterozygosity (sum of the het rates), repeat length and fraction, unique length, per-base sequencing error rate, k-mer coverage, over-dispersion and model amplitude. The last histogram row is dropped as the overflow bin (as genomescope.R) unless dropOverflowBin = false. Fails when no model converges.")]
     public static GenomeScopeFitResult FitGenomeScopeModel(
         [Description("k-mer histogram (coverage, frequency), ascending coverage from 1 (jellyfish histo / kmc_tools histogram).")] IReadOnlyList<KmerHistogramBin> histogram,
         [Description("k-mer length (>= 1).")] int k,
@@ -990,7 +990,8 @@ public class ChromosomeTools
         [Description("Ignore k-mers above this coverage; -1 = no limit (GenomeScope --max_kmercov).")] int maxKmerCoverage = -1,
         [Description("Initial k-mer coverage; -1 = detect (GenomeScope --kmercov).")] double initialKmerCoverage = -1,
         [Description("Drop the last histogram row (overflow bin), as genomescope.R (default true).")] bool dropOverflowBin = true,
-        [Description("GenomeScope -t topology: 0 (default), 1..max of the ploidy (ploidy 1-3: 1; 4: 2; 5: 5; 6: 16) or -1 to fit all topologies of the ploidy and keep the best.")] int topology = 0)
+        [Description("GenomeScope -t topology: 0 (default), 1..max of the ploidy (ploidy 1-3: 1; 4: 2; 5: 5; 6: 16) or -1 to fit all topologies of the ploidy and keep the best.")] int topology = 0,
+        [Description("Optimiser: 'boundedLm' (default; the library's bounded Levenberg-Marquardt) or 'minpack' (MINPACK lmdif as nlsLM: clamped bounds, forward-difference Jacobian).")] string optimizer = "boundedLm")
     {
         if (histogram is null)
             throw new ArgumentException("Histogram cannot be null", nameof(histogram));
@@ -1000,7 +1001,13 @@ public class ChromosomeTools
             throw new ArgumentException("Ploidy must be between 1 and 6", nameof(ploidy));
 
         var f = SourceGa.FitGenomeScopeModel(
-            histogram.Select(b => (b.Coverage, b.Frequency)), k, ploidy, maxKmerCoverage, initialKmerCoverage, dropOverflowBin, topology)
+            histogram.Select(b => (b.Coverage, b.Frequency)), k, ploidy, maxKmerCoverage, initialKmerCoverage, dropOverflowBin, topology,
+            optimizer?.Trim().ToLowerInvariant() switch
+            {
+                "boundedlm" or "bounded-lm" or "default" or null => SourceGa.GenomeScopeOptimizer.BoundedLevenbergMarquardt,
+                "minpack" or "nlslm" => SourceGa.GenomeScopeOptimizer.Minpack,
+                _ => throw new ArgumentException("optimizer must be 'boundedLm' or 'minpack'", nameof(optimizer)),
+            })
             ?? throw new InvalidOperationException("GenomeScope model did not converge");
         return new GenomeScopeFitResult(
             f.Ploidy, f.K, f.Repetitiveness, f.Heterozygosities, f.Heterozygosity, f.KmerCoverage, f.KmerCoverageStdErr,

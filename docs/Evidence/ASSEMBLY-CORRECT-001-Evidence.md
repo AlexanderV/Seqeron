@@ -259,3 +259,8 @@ Duplication sweep F270-F274: see the R2-WP2 addendum in `ASSEMBLY-DBG-001-Eviden
 ## R2-WP6 addendum (2026-12-04): MCP exposure of the Quake building blocks (A19-26) — F314
 
 `SequenceAssembler.CountQmers` and `EstimateQuakeCutoff` (sources and oracle of R1-WP21b unchanged: Quake `count-qmers.cpp`, `cov_model_qmer.r`, R `optim` BFGS) are exposed as Alignment MCP tools `count_qmers` (canonical k-mers ordered ordinally, counts as the library) and `estimate_quake_cutoff` (the fitted model record); `GenomeAssemblyAnalyzer.AnalyzeReferenceAlignments` as Chromosome tool `analyze_reference_alignments` (the QUAST analysis of R1-WP26 for supplied alignments; no new numerics). Wrappers only validate null and otherwise let the library raise `ArgumentNullException` / `ArgumentOutOfRangeException` / `ArgumentException` / `InvalidOperationException` unchanged. Binding tests compare with the library values (ACGT, k = 2, Q40: AC 2 x 0.9999^2 = 1.9996, CG 0.9998).
+
+
+## R3-WP2 addendum — F342 (A20-3) — `ErrorCorrectReads(reads, k, cutoff)` default = Musket preset
+
+Musket 1.1 `option.cpp` / `main.cpp`: all three stages run by default with `-maxiter 2 -maxerr 4` over canonical k-mers (musket-1.1, already opened); oracle `musket_oracle.py` rows "Musket" pin the preset. The 3-argument overload now equals `ErrorCorrectionOptions.Musket`; `ErrorCorrectionOptions.TwoSided` (stage 1 only) is explicit. MCP `musket` default false -> true.

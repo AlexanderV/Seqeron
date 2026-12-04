@@ -14,6 +14,11 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class SequenceAssembler_StringGraph_Tests
 {
+    // R3-WP2 (A20-2): StringGraphOptions.MinTipLength now defaults to SGA's 300 (assemble.cpp:73). The toy genomes and oracle
+    // corpora of this file are far below that scale (their unitigs would all be tips), so they select MinTipLength = 0 (tip removal
+    // off) explicitly; the SGA default has its own tests (StringGraph_MinTipLength_DefaultIs300...).
+    private static readonly StringGraphOptions NoTips = new() { MinTipLength = 0 };
+
     private static string Rc(string s) => string.Concat(s.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' }));
     private static string Canon(string s) => string.CompareOrdinal(Rc(s), s) < 0 ? Rc(s) : s;
 
@@ -142,7 +147,7 @@ public class SequenceAssembler_StringGraph_Tests
             using var doc = JsonDocument.Parse(line);
             var c = doc.RootElement;
             var reads = c.GetProperty("reads").EnumerateArray().Select(r => r.GetString()!).ToList();
-            var result = AssembleStringGraph(reads, new AssemblyParameters(c.GetProperty("min").GetInt32(), 1.0, 31, 1));
+            var result = AssembleStringGraph(reads, new AssemblyParameters(c.GetProperty("min").GetInt32(), 1.0, 31, 1), options: NoTips);
             Assert.That(result.Contigs, Is.EqualTo(new[] { c.GetProperty("contig").GetString() }), $"case {cases}");
             Assert.That(result.AssembledReads, Is.EqualTo(reads.Count));
             cases++;
@@ -162,7 +167,7 @@ public class SequenceAssembler_StringGraph_Tests
             var reads = new List<string>();
             for (int p = 0; p + rl < g.Length; p += rng.Next(5, 15)) reads.Add(g.Substring(p, rl));
             reads.Add(g[^rl..]);
-            var r = AssembleStringGraph(reads, new AssemblyParameters(15, 1.0, 31, 1), includeReverseComplement: false);
+            var r = AssembleStringGraph(reads, new AssemblyParameters(15, 1.0, 31, 1), includeReverseComplement: false, options: NoTips);
             Assert.That(r.Contigs, Is.EqualTo(new[] { g }));
         }
     }
@@ -175,8 +180,8 @@ public class SequenceAssembler_StringGraph_Tests
         var p = new AssemblyParameters(4, 1.0, 31, 1);
         Assert.Multiple(() =>
         {
-            Assert.That(AssembleStringGraph(reads, p).Contigs, Is.EqualTo(new[] { Canon(g) }));
-            Assert.That(AssembleStringGraph(reads, p, includeReverseComplement: false).Contigs, Has.Count.EqualTo(2));
+            Assert.That(AssembleStringGraph(reads, p, options: NoTips).Contigs, Is.EqualTo(new[] { Canon(g) }));
+            Assert.That(AssembleStringGraph(reads, p, includeReverseComplement: false, options: NoTips).Contigs, Has.Count.EqualTo(2));
         });
     }
 
@@ -185,7 +190,7 @@ public class SequenceAssembler_StringGraph_Tests
     {
         string g = "ACGTTGCAACGGATTCCAGGTT";
         var reads = new[] { g[..15], g[7..], g.Substring(5, 8) };
-        var (r, s) = AssembleStringGraphWithSummary(reads, new AssemblyParameters(6, 1.0, 31, 1), includeReverseComplement: false);
+        var (r, s) = AssembleStringGraphWithSummary(reads, new AssemblyParameters(6, 1.0, 31, 1), includeReverseComplement: false, options: NoTips);
         Assert.Multiple(() =>
         {
             Assert.That(r.Contigs, Is.EqualTo(new[] { g }));
@@ -202,7 +207,7 @@ public class SequenceAssembler_StringGraph_Tests
         var reads = new List<string>();
         for (int p = 0; p + 40 < g.Length; p += 5) reads.Add(g.Substring(p, 40));
         reads.Add(g[^40..]);
-        var (r, s) = AssembleStringGraphWithSummary(reads, new AssemblyParameters(12, 1.0, 31, 1), includeReverseComplement: false);
+        var (r, s) = AssembleStringGraphWithSummary(reads, new AssemblyParameters(12, 1.0, 31, 1), includeReverseComplement: false, options: NoTips);
         Assert.Multiple(() =>
         {
             Assert.That(s.OverlapEdges, Is.GreaterThan(s.EdgesAfterReduction));
@@ -220,7 +225,7 @@ public class SequenceAssembler_StringGraph_Tests
         var reads = new List<string>();
         for (int p = 0; p + 30 < g.Length; p += 6) reads.Add(g.Substring(p, 30));
         reads.Add(g[^30..]);
-        var r = AssembleStringGraph(reads, new AssemblyParameters(12, 1.0, 31, 1), includeReverseComplement: false);
+        var r = AssembleStringGraph(reads, new AssemblyParameters(12, 1.0, 31, 1), includeReverseComplement: false, options: NoTips);
         Assert.Multiple(() =>
         {
             Assert.That(r.Contigs.Count, Is.GreaterThan(1));
@@ -239,8 +244,8 @@ public class SequenceAssembler_StringGraph_Tests
         for (int p = 65; p <= 100; p += 5) reads.Add(b.Substring(p, 40)); // the minor haplotype covers the SNP only
         reads.Add(a[^40..]);
         var p0 = new AssemblyParameters(20, 1.0, 31, 1);
-        var off = AssembleStringGraphWithSummary(reads, p0, false, options: new StringGraphOptions { BubbleRounds = 0 });
-        var on = AssembleStringGraphWithSummary(reads, p0, false);
+        var off = AssembleStringGraphWithSummary(reads, p0, false, options: new StringGraphOptions { BubbleRounds = 0, MinTipLength = 0 });
+        var on = AssembleStringGraphWithSummary(reads, p0, false, options: NoTips);
         Assert.Multiple(() =>
         {
             Assert.That(off.Result.Contigs.Count, Is.GreaterThan(1));
@@ -259,7 +264,7 @@ public class SequenceAssembler_StringGraph_Tests
         for (int p = 0; p + 40 <= a.Length; p += 5) reads.Add(a.Substring(p, 40));
         for (int p = 65; p <= 100; p += 5) reads.Add(b.Substring(p, 40));
         reads.Add(a[^40..]);
-        var strict = new StringGraphOptions { MaxBubbleDivergence = 0.0 };
+        var strict = new StringGraphOptions { MaxBubbleDivergence = 0.0, MinTipLength = 0 };
         var r = AssembleStringGraphWithSummary(reads, new AssemblyParameters(20, 1.0, 31, 1), false, options: strict);
         Assert.That(r.Summary.Bubbles, Is.EqualTo(0));
     }
@@ -274,7 +279,7 @@ public class SequenceAssembler_StringGraph_Tests
         reads.Add(g[^40..]);
         reads.Add(g[88..116] + "TTTTTTTTTTTT"); // diverges after 28 shared bases: a dead-end tip
         var p0 = new AssemblyParameters(20, 1.0, 31, 1);
-        var plain = AssembleStringGraphWithSummary(reads, p0, false);
+        var plain = AssembleStringGraphWithSummary(reads, p0, false, options: NoTips);
         var trimmed = AssembleStringGraphWithSummary(reads, p0, false, options: new StringGraphOptions { MinTipLength = 60 });
         Assert.Multiple(() =>
         {
@@ -284,13 +289,37 @@ public class SequenceAssembler_StringGraph_Tests
         });
     }
 
+    // R3-WP2 (A20-2): default tip length = SGA's assemble.cpp:73 `static size_t trimLengthThreshold = 300` (opt `-l`); 0 = off.
+    [Test]
+    public void StringGraph_MinTipLength_DefaultIs300_AsSgaAssemble_AndZeroIsOff()
+    {
+        Assert.That(new StringGraphOptions().MinTipLength, Is.EqualTo(300));
+        var rng = new Random(19_005);
+        string g = RandomGenome(rng, 200);
+        var reads = new List<string>();
+        for (int p = 0; p + 40 <= g.Length; p += 8) reads.Add(g.Substring(p, 40));
+        reads.Add(g[^40..]);
+        reads.Add(g[88..116] + "TTTTTTTTTTTT");
+        var p0 = new AssemblyParameters(20, 1.0, 31, 1);
+        var byDefault = AssembleStringGraphWithSummary(reads, p0, false);
+        var explicit300 = AssembleStringGraphWithSummary(reads, p0, false, options: new StringGraphOptions { MinTipLength = 300 });
+        var off = AssembleStringGraphWithSummary(reads, p0, false, options: new StringGraphOptions { MinTipLength = 0 });
+        Assert.Multiple(() =>
+        {
+            Assert.That(byDefault.Result.Contigs, Is.EqualTo(explicit300.Result.Contigs));
+            Assert.That(byDefault.Summary.TipReads, Is.EqualTo(explicit300.Summary.TipReads));
+            Assert.That(off.Summary.TipReads, Is.EqualTo(0), "0 disables tip removal (the pre-R3 default)");
+            Assert.That(byDefault.Summary.TipReads, Is.GreaterThanOrEqualTo(1), "the 28-base dead-end branch is a tip below 300 bases");
+        });
+    }
+
     [Test]
     public void AssembleStringGraph_GappedOverlaps_ReconstructGenomeWithAnIndelRead()
     {
         var rng = new Random(19_006);
         string g = RandomGenome(rng, 120);
         var reads = new List<string> { g[..50], g[30..80], g[60..] };
-        var r = AssembleStringGraph(reads, new AssemblyParameters(20, 1.0, 31, 1), false, allowIndels: true);
+        var r = AssembleStringGraph(reads, new AssemblyParameters(20, 1.0, 31, 1), false, allowIndels: true, options: NoTips);
         Assert.That(r.Contigs, Is.EqualTo(new[] { g }));
     }
 
@@ -300,11 +329,11 @@ public class SequenceAssembler_StringGraph_Tests
         var p = new AssemblyParameters(5, 1.0, 31, 1);
         Assert.Multiple(() =>
         {
-            Assert.That(AssembleStringGraph(Array.Empty<string>()).Contigs, Is.Empty);
-            Assert.That(AssembleStringGraph(null!).TotalReads, Is.EqualTo(0));
-            Assert.That(AssembleStringGraph(new[] { "ACGTACGTAC" }, p).Contigs, Is.EqualTo(new[] { "ACGTACGTAC" }));
-            Assert.Throws<ArgumentException>(() => AssembleStringGraph(new string[] { "ACGT", null! }, p));
-            Assert.Throws<ArgumentOutOfRangeException>(() => AssembleStringGraph(new[] { "ACGT" }, new AssemblyParameters(0, 1.0, 31, 1)));
+            Assert.That(AssembleStringGraph(Array.Empty<string>(), options: NoTips).Contigs, Is.Empty);
+            Assert.That(AssembleStringGraph(null!, options: NoTips).TotalReads, Is.EqualTo(0));
+            Assert.That(AssembleStringGraph(new[] { "ACGTACGTAC" }, p, options: NoTips).Contigs, Is.EqualTo(new[] { "ACGTACGTAC" }));
+            Assert.Throws<ArgumentException>(() => AssembleStringGraph(new string[] { "ACGT", null! }, p, options: NoTips));
+            Assert.Throws<ArgumentOutOfRangeException>(() => AssembleStringGraph(new[] { "ACGT" }, new AssemblyParameters(0, 1.0, 31, 1), options: NoTips));
             Assert.Throws<ArgumentOutOfRangeException>(() => AssembleStringGraph(new[] { "ACGT" }, p, options: new StringGraphOptions { Fuzz = -1 }));
             Assert.Throws<ArgumentOutOfRangeException>(() => AssembleStringGraph(new[] { "ACGT" }, p, options: new StringGraphOptions { MaxBubbleDivergence = double.NaN }));
         });

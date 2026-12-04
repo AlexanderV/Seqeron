@@ -64,7 +64,7 @@ public class AssemblyReadPairsMultiKFuzzTests
             Assert.That(SequenceAssembler.AssembleDeBruijnMultiK(reads, ks, minLen, support, dbl).Contigs, Is.EqualTo(got.Contigs));
             if (ks.Count == 1)
             {
-                var plain = SequenceAssembler.AssembleDeBruijn(reads, new SequenceAssembler.AssemblyParameters(KmerSize: ks[0], MinContigLength: minLen), dbl);
+                var plain = SequenceAssembler.AssembleDeBruijn(reads, new SequenceAssembler.AssemblyParameters(KmerSize: ks[0], MinContigLength: minLen), dbl, arcsFromReadAdjacencyOnly: false);
                 Assert.That(got.Contigs, Is.EqualTo(plain.Contigs));
                 Assert.That((got.TotalReads, got.AssembledReads, got.TotalLength), Is.EqualTo((plain.TotalReads, plain.AssembledReads, plain.TotalLength)));
             }

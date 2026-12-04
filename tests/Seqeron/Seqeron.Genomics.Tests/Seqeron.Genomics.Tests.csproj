@@ -55,6 +55,10 @@
     <EmbeddedResource Include="TestData\Assembly\genomescope_topology_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\besst_stddev_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\besst_insert_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\besst_lognormal_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\minpack_unbounded_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\minpack_bounded_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\genomescope_minpack_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\scaffold_chomp_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\spliced_protein_oracle.jsonl" />
     <!-- ASSEMBLY-COMPARE-001 (B10 R1-WP24, A13-3/A13-4): nucmer extension + delta-filter oracle rows (tools/review/oracles/B10/nucmer_extend_oracle.py). -->

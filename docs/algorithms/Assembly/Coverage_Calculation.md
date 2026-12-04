@@ -33,7 +33,7 @@ i.e. the number of reads whose span (half-open interval) contains position i [3]
 
 | ID | Assumption | Consequence if Violated |
 |----|------------|--------------------------|
-| ASM-01 | Each read is placed once. Default (`placement` = null): end-to-end and ungapped, at its minimum-Hamming window (highest Bowtie 2 score when `minMapq` > 0). With `placement` (`ReadPlacementOptions`): the Bowtie 2 gapped model (`--end-to-end` with read/reference gaps, or `--local` with soft clipping), exhaustive within the pigeonhole seed windows. Optionally on the reverse strand too; optionally skipped when multi-mapped or below `minMapq`; bases below `minBaseQuality` are not counted. | In the ungapped default, reads that need gaps or clipping may be placed elsewhere or not at all; the counting arithmetic is unchanged. |
+| ASM-01 | Each read is placed once. Default (`placement` = null, R3-WP2 A20-5): the Bowtie 2 gapped end-to-end model (`ReadPlacementOptions.EndToEnd`, `--rdg 5,3 --rfg 5,3`, as `PlaceReadPairs`), exhaustive within the pigeonhole seed windows. `ReadPlacementOptions.Ungapped` = explicit ungapped placement at the minimum-Hamming window (highest Bowtie 2 score when `minMapq` > 0); `ReadPlacementOptions.Local` = `--local` with soft clipping. Optionally on the reverse strand too; optionally skipped when multi-mapped or below `minMapq`; bases below `minBaseQuality` are not counted. | In the explicit ungapped mode, reads that need gaps or clipping may be placed elsewhere or not at all; the counting arithmetic is unchanged. |
 
 Under the Lander-Waterman uniform-random placement model the per-base depth is Poisson with rate C, so P(position uncovered) = e^−C and breadth ≈ 1 − e^−C [4][5]. This is a statistical expectation about the *inputs*, not a rule the depth array obeys — the returned array is exact for whatever placements occur.
 
@@ -62,7 +62,7 @@ Under the Lander-Waterman uniform-random placement model the per-base depth is P
 | qualities | IReadOnlyList&lt;string&gt;? | null | Per-read FASTQ quality strings (one per read, same length), decoded by Core `QualitySequence`. Set the mismatch penalty for `minMapq` and feed `minBaseQuality`. | Count/length mismatch or invalid character → `ArgumentException`. |
 | minBaseQuality | int | 0 | A base is counted only if its Phred quality is ≥ this value (`samtools depth -q`: "base quality greater than or equal to INT") [6]. | ≥ 0; > 0 requires `qualities`. |
 | phredOffset | int | 33 | ASCII offset of `qualities` (33 Sanger/Illumina 1.8+, 64 Illumina 1.3+). | [33, 126]. |
-| placement | `ReadPlacementOptions`? | null | Opt-in Bowtie 2 gapped placement: `Mode` (`EndToEnd`/`Local`), `ReadGapOpen/Extend` (`--rdg 5,3`), `RefGapOpen/Extend` (`--rfg 5,3`), `Max/MinMismatchPenalty` (`--mp 6,2`), `NPenalty` (`--np 1`), `NCeilFraction` (`--n-ceil L,0,0.15`), `GapBarrier` (`--gbar 4`), `MatchBonus` (`--ma`, local 2), `ScoreMin` (`--score-min`, default `L,-0.6,-0.6` / local `G,20,8`), `IncludeDeletions` (`samtools depth -J`). Null = the ungapped model. | Penalties/bounds validated (`ArgumentException`). |
+| placement | `ReadPlacementOptions`? | null = `EndToEnd` | Bowtie 2 gapped placement (default end-to-end; `Ungapped` = explicit Hamming placement): `Mode` (`EndToEnd`/`Local`), `ReadGapOpen/Extend` (`--rdg 5,3`), `RefGapOpen/Extend` (`--rfg 5,3`), `Max/MinMismatchPenalty` (`--mp 6,2`), `NPenalty` (`--np 1`), `NCeilFraction` (`--n-ceil L,0,0.15`), `GapBarrier` (`--gbar 4`), `MatchBonus` (`--ma`, local 2), `ScoreMin` (`--score-min`, default `L,-0.6,-0.6` / local `G,20,8`), `IncludeDeletions` (`samtools depth -J`). Null = the ungapped model. | Penalties/bounds validated (`ArgumentException`). |
 
 ### 3.2 Output / Return Value
 
@@ -126,7 +126,7 @@ Returns the exact per-base depth array; average depth and breadth are left to th
 
 **Intentionally simplified:**
 
-- Read placement default: ungapped end-to-end placement (min Hamming with `--score-min` replaced by `minOverlap`, or the Bowtie 2 score model when `minMapq` > 0); **consequence:** reads requiring gaps or soft clipping are placed differently or not at all unless `placement` is given; the counting rule is unchanged. Opt in with `ReadPlacementOptions` (R1-WP20) for the gapped end-to-end / local model.
+- Read placement default: Bowtie 2 gapped end-to-end (R3-WP2, A20-5; formerly ungapped min-Hamming placement, still available as `ReadPlacementOptions.Ungapped`); the counting rule is unchanged.
 - Gapped placement is an exhaustive DP within pigeonhole seed windows, not Bowtie 2's seed-extension heuristic; second-best alignments are the best alignment sharing no diagonal cell with the best (Bowtie 2 redundancy rule), not the sampling of its extension loop; the N ceiling is checked on the traceback (a candidate with too many N columns is discarded and its cells excluded). Spliced alignment, paired-end MAPQ and `--ignore-quals`/`--n-ceil` constants other than `0 + fraction·L` are not modelled.
 
 **Implemented (R1-WP20):** gapped end-to-end and local placement (A6-3) verified against an independent Python Bowtie 2 DP, a transcription of `unique.h` (end-to-end part checked on 10 584 verbatim-harness points), Biopython `PairwiseAligner` (328 fitting-score cases) and pysam `samtools depth` over the C# CIGAR (1000 cases, 423 with gaps, 433 local); seed index and difference array (A6-5).
@@ -141,7 +141,7 @@ Returns the exact per-base depth array; average depth and breadth are left to th
 
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
-| 1 | Read placement model (default end-to-end ungapped best Hamming; opt-in gapped/local Bowtie 2 model) | Assumption | Determines where reads map; depth arithmetic is unaffected | accepted | ASM-01; cross-checked against `samtools depth` on 2014 + 1000 gapped/local cases (Evidence). |
+| 1 | Read placement model (default Bowtie 2 gapped end-to-end; explicit ungapped best-Hamming and local modes) | Assumption | Determines where reads map; depth arithmetic is unaffected | accepted | ASM-01; cross-checked against `samtools depth` on 2014 + 1000 gapped/local cases (Evidence). |
 | 3 | Mapping quality and base quality (A6-2, A6-4) | Resolved | `minMapq` = `samtools depth -Q` over Bowtie 2 `BowtieMapq2`; `qualities`/`minBaseQuality` = `-q` | resolved | 636 pysam cases + 10 584-point `unique.h` grid (Evidence 2026-12) |
 | 2 | 3-argument overload searches both strands (default flipped from forward-only, audit A6-1) | Resolved | Matches Bowtie 2/BWA defaults; forward-only via `includeReverseComplement: false` | resolved | `cover_oracle.py` (pysam `samtools depth -a`) |
 
@@ -164,7 +164,7 @@ Returns the exact per-base depth array; average depth and breadth are left to th
 
 ### 6.2 Limitations
 
-By default the depth array reflects the repository's ungapped best-match placement; indels and soft clipping are modelled only with `placement` (Bowtie 2 end-to-end/local DP, exhaustive within seed windows — practical for short reads against references up to a few Mb, not a replacement for Bowtie 2's FM-index search; the local mode scans the whole reference with a full DP). Multi-mapping reads: one placement, or excluded on request / below `minMapq`. It is suited to deriving average depth and breadth of short reads against a reference, rather than replacing BAM-based depth tools.
+By default the depth array reflects Bowtie 2's gapped end-to-end placement (`placement: ReadPlacementOptions.Ungapped` gives the earlier ungapped best-match placement; soft clipping needs `ReadPlacementOptions.Local`; Bowtie 2 DP, exhaustive within seed windows — practical for short reads against references up to a few Mb, not a replacement for Bowtie 2's FM-index search; the local mode scans the whole reference with a full DP). Multi-mapping reads: one placement, or excluded on request / below `minMapq`. It is suited to deriving average depth and breadth of short reads against a reference, rather than replacing BAM-based depth tools.
 
 ## 7. Examples and Related Material
 

@@ -110,4 +110,18 @@ public class CalculateCoverageTests
                 placementMode: "end-to-end", nCeilFraction: -1));
         });
     }
+
+    // R3-WP2 (A20-5): the default placementMode is 'end-to-end' (Bowtie 2 gapped), 'ungapped' is the explicit opt-out.
+    [Test]
+    public void CalculateCoverage_DefaultPlacementMode_IsGappedEndToEnd_UngappedIsExplicit()
+    {
+        const string reference = "GATTACAGGCTCATGCCAGTTACGGATCCTAGCATGCAAGGTCCATTGACGTTAGC";
+        string read = reference[10..25] + reference[26..42]; // reference base 25 (A, not in a homopolymer) deleted from the read
+        var byDefault = AlignmentTools.CalculateCoverage(reference, new[] { read }, 20, includeReverseComplement: false).Coverage;
+        var gapped = AlignmentTools.CalculateCoverage(reference, new[] { read }, 20, includeReverseComplement: false, placementMode: "end-to-end").Coverage;
+        var ungapped = AlignmentTools.CalculateCoverage(reference, new[] { read }, 20, includeReverseComplement: false, placementMode: "ungapped").Coverage;
+        Assert.That(byDefault, Is.EqualTo(gapped));
+        Assert.That(byDefault.Sum(), Is.EqualTo(31));
+        Assert.That(ungapped, Is.Not.EqualTo(byDefault));
+    }
 }

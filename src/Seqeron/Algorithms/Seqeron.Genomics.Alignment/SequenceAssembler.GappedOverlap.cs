@@ -355,7 +355,7 @@ public static partial class SequenceAssembler
         }
 
         var kept = rows.Select(r => new string(keep.Select(c => r[c]).ToArray())).ToList();
-        return ComputeConsensus(kept);
+        return ComputeConsensus(kept, OlcConsensusThreshold);
     }
 
     #endregion
