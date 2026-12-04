@@ -44,6 +44,21 @@ with a `struct` constraint, enabling JIT specialization for each backend.
 
 Where: n = text length, m = pattern/query length, k = result count, d = max branching factor on visited nodes, h = max depth walked to recover a leaf position, a = anchor count.
 
+### 2.1 Memory footprint (measured)
+
+Space is O(n) with a large constant. Measured on one machine (4 vCPU, .NET 10, 3 repeats, build + count/locate workloads;
+raw numbers and method in `docs/refactoring/suffix-tree-upgrade/BENCHMARK.md`):
+
+| Text | In-memory tree (GC heap) | Persistent tree (file, text included) | Peak RSS during build, in-memory / persistent |
+|------|--------------------------|----------------------------------------|-----------------------------------------------|
+| 10 Mbp random DNA | **169 B/char** (+2 B/char for the `string`) | **56.2 B/char** | 1.76 GB / 1.18 GB |
+| 10 Mbp repetitive DNA (1 % divergent copies) | 193 B/char | 64.1 B/char | 2.0 GB / 1.34 GB |
+| 1 Mbp protein (20 letters) | 190 B/char | 45 B/char | 232 MB / 128 MB |
+
+Rule of thumb: allow about 170 B/char for the in-memory tree (a 100 Mbp text would need about 17 GB; extrapolated, not measured) and about 60 B/char of disk for
+the persistent tree. Earlier documentation claimed "approximately 20 bytes per character"; that figure was wrong by about a factor of eight.
+The persistent build additionally reserves temporary child and depth files of up to 50 B/char (40 + 10) while it runs; they are deleted afterwards.
+
 ---
 
 ## 3. Construction (Ukkonen's Algorithm)
@@ -528,6 +543,15 @@ The `SuffixTree.Mcp.Core` project exposes 18 tools via Model Context Protocol:
 Each tool validates input and returns a structured result record.
 See [MCP docs](../../mcp/README.md) for connection and usage guides.
 
+**Size limit.** Every tool that builds a suffix tree (the twelve `suffix_tree_*` tools, `find_longest_repeat` and
+`find_longest_common_region`) rebuilds the tree in memory on every call. To keep one call near 1 GiB (about 200 bytes per
+character at the design constant, 169 measured on random DNA, see §2.1) the total number of characters of all text arguments of a
+call is limited to **5 000 000** by default; a larger call is rejected before any tree is built with an `Input too large`
+`ArgumentException`. Change it at server start with `--SuffixTree:MaxTextChars=<n>` or the environment variable
+`SuffixTree__MaxTextChars=<n>` (a value that is not a positive integer stops the server). Sessions that keep an index across calls are planned
+for a later stage (S8 of the upgrade plan). `calculate_similarity`, `hamming_distance`, `edit_distance` and
+`count_approximate_occurrences` build no tree and are not limited by this setting.
+
 ---
 
 ## 9. Tests
@@ -564,6 +588,11 @@ Run with:
 cd apps/SuffixTree.Benchmarks
 dotnet run -c Release
 ```
+
+For end-to-end numbers at genome scale there is a second, non-test application,
+[`apps/SuffixTree.PerfHarness`](../../../apps/SuffixTree.PerfHarness/README.md): it rebuilds the 10 Mbp random-DNA row of
+[`BENCHMARK.md`](../../refactoring/suffix-tree-upgrade/BENCHMARK.md) (build time, bytes per character, peak RSS, count/locate throughput, 4-thread
+throughput, load time, exact query-result oracles) against the current sources and flags results outside a +-15 % band. It is never run by `dotnet test`.
 
 The `SuffixTree.Console` app provides an exhaustive stress harness:
 three phases testing small strings (all substrings), large strings

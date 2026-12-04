@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Enhanced Suffix Array backend (stage S1a: SA-IS + LCP). Managed code only, no native binaries, no P/Invoke.
+    Analyzer settings are the same as SuffixTree.Persistent. The reference kernels are safe code; unsafe kernels
+    arrive in the optimization iterations (docs/refactoring/suffix-tree-upgrade/PROGRESS-S1.md, 1o.1).
+  -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\SuffixTree.Core\SuffixTree.Core.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <AnalysisLevel>latest-all</AnalysisLevel>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsTrimmable>true</IsTrimmable>
+  </PropertyGroup>
+
+  <!--
+    Checked-pointer build (safety infrastructure, PROGRESS-S1.md 1o.0): `dotnet test ... -p:EsaBounds=true` compiles every Buf<T> access with a
+    bounds check (symbol ESA_BOUNDS). Without it a Buf<T> is a bare pointer (Release). Both configurations must pass the same tests.
+  -->
+  <PropertyGroup Condition="'$(EsaBounds)' == 'true'">
+    <DefineConstants>$(DefineConstants);ESA_BOUNDS</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="SuffixTree.Esa.Tests" />
+    <InternalsVisibleTo Include="SuffixTree.Esa.Bench" />
+    <!-- ADR-004 prototypes E0-E3 (apps/SuffixTree.EmProto): uses SaisKernel / SaisReference / PreparedText as oracles and as the DCS base case -->
+    <InternalsVisibleTo Include="SuffixTree.EmProto" />
+    <InternalsVisibleTo Include="SuffixTree.EmProto.Tests" />
+  </ItemGroup>
+
+</Project>

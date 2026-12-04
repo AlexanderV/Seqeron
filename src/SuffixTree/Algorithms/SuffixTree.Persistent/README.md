@@ -12,6 +12,8 @@ the managed heap, when you want to **build once and reload instantly** across se
 when many readers share one immutable index. Both implement the same `ISuffixTree` API, so query code
 is identical either way.
 
+**Size:** measured on 10 Mbp random DNA, the in-memory tree takes about 169 bytes of managed heap per character, the persistent file about 56 bytes per character (45–64 depending on the alphabet and repetitiveness); see `docs/refactoring/suffix-tree-upgrade/BENCHMARK.md`.
+
 ---
 
 ## Features
@@ -127,7 +129,7 @@ Current runtime format is **v6**. Header size is **88 bytes**.
 
 | Offset | Size | Field | Description |
 |--------|------|-------|-------------|
-| 0–7 | 8 | `MAGIC` | `0x5452454558494646` — ASCII `"SUFFIXTR"` |
+| 0–7 | 8 | `MAGIC` | `int64` `0x5452454558494646`, little-endian: the file starts with the bytes `46 46 49 58 45 45 52 54` (ASCII `"FFIXEERT"`; the hex value reads `"TREEXIFF"` most-significant byte first) |
 | 8–11 | 4 | `VERSION` | `6` |
 | 12–15 | 4 | `TEXT_LEN` | Character count |
 | 16–23 | 8 | `ROOT` | int64 byte offset of root node |
@@ -252,7 +254,7 @@ child lists, deferred jump entries) to release GC pressure before the tree is re
 | Check | Description |
 |-------|-------------|
 | Storage ≥ header size | Detects truncated files |
-| Magic bytes | Must be `"SUFFIXTR"` |
+| Magic bytes | Must be `46 46 49 58 45 45 52 54` (`int64` `0x5452454558494646`, ASCII `"FFIXEERT"`) |
 | Version = 6 | Rejects unknown formats |
 | Root offset in bounds | Root must be within `[HEADER_SIZE_V6, Size)` |
 | Text offset in bounds | Text region must be within storage |
@@ -262,6 +264,28 @@ child lists, deferred jump entries) to release GC pressure before the tree is re
 | v6: jump end ≥ jump start | Jump table must be non-negative length |
 | v6: deepest node in bounds | Offset must be within storage (if not sentinel) |
 | Header SIZE = storage size | Detects mismatch / corruption |
+
+### Trust boundary and strict validation
+
+The default `Load` checks **only the header** (this keeps a cold load at a few milliseconds). Queries then read
+nodes and child arrays through raw pointers, so a file that is corrupt *behind a valid header* is not detected by
+`Load` and must not be queried if it comes from an untrusted source or after a suspected disk fault.
+Use the opt-in strict validation for such files:
+
+```csharp
+using var tree = PersistentSuffixTreeFactory.LoadPersistent("untrusted.suffix", validateStructure: true);
+// or, on an already loaded tree / any IStorageProvider:
+tree.ValidateStructure();                                         // throws InvalidOperationException
+using var t2 = PersistentSuffixTree.Load(storage, validateStructure: true);
+```
+
+It walks every node once (iterative, bounds-checked before every dereference, so it cannot crash or hang on a hostile
+file) and verifies: node and child-array offsets are in range, aligned and reached exactly once (no cycles); child keys
+are strictly ascending and match the first symbol of the child's edge; edges lie inside the text; leaves are in
+one-to-one correspondence with the suffixes `0..n`; leaf counts add up; the header node count, the deepest internal node
+and the LRS depth match; suffix links (also through the hybrid jump table) point to internal nodes. It guarantees memory-safe
+traversal; it cannot prove that the index equals the text (use the SHA-256 hash of the serializer export for integrity).
+Cost: one pass over all nodes plus one bit of memory per 4 bytes of file.
 
 ---
 
