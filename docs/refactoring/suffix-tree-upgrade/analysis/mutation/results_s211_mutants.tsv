@@ -1,0 +1,129 @@
+id	description	verdict (last pass)	judgment
+s211_R01	the limit of a name is one byte more	killed(stage 1, the owning classes: 3 failed, first Ruling2_ANameOfExactlyTheLimit_IsAccepted_OneByteMore_IsRefusedByName)	killed
+s211_R02	the limit of a name is one byte less	killed(stage 1, the owning classes: 1 failed, first Ruling2_ANameOfExactlyTheLimit_IsAccepted_OneByteMore_IsRefusedByName)	killed
+s211_R03	the byte order mark ends in BE	killed(stage 1, the owning classes: 56 failed, first Ruling1_ABomAnywhereElse_IsThreeOrdinaryBytes_ALetterEachInASequenceLine_AndPartOfTheNameInAHeader)	killed
+s211_R04	z is not folded	killed(stage 1, the owning classes: 1 failed, first Ruling4_EveryLetterFromAToZ_IsFolded_AndNoOtherByteOfThePrintableRangeIs)	survived in the first pass, closed by FastaReaderTests.Ruling4_EveryLetterFromAToZ_IsFolded_AndNoOtherByteOfThePrintableRangeIs (the corpus had no z)
+s211_R07	the fold is not applied	killed(stage 1, the owning classes: 25 failed, first ALargeFileOfOneRecord_IsReadWithoutALineLimit_AndTheLettersAreTheCleanedBytes)	killed
+s211_R08	a space is a letter	killed(stage 1, the owning classes: 38 failed, first Ruling1_ABomAtOffset0_IsSkipped_AndCountsInTheOffsets)	killed
+s211_R10	DEL is a letter	killed(stage 1, the owning classes: 9 failed, first Ruling4_ASpace_ATab_AnyControlByte_AndDel_AreRefusedByByteAndLine)	killed
+s211_R11	the policy that refuses accepts T	killed(stage 1, the owning classes: 103 failed, first Ruling4_NPolicyReject_RefusesAnythingButACGT_AfterTheFold_AndKeepDoesNot)	killed
+s211_R12	the policy that refuses accepts N	killed(stage 1, the owning classes: 18 failed, first Ruling4_NPolicyReject_RefusesAnythingButACGT_AfterTheFold_AndKeepDoesNot)	killed
+s211_R13	the policy that refuses is not applied	killed(stage 1, the owning classes: 59 failed, first Ruling1_ABomAnywhereElse_IsThreeOrdinaryBytes_ALetterEachInASequenceLine_AndPartOfTheNameInAHeader)	killed
+s211_R14	a letter that the fold changes is copied as it is (it is in the set of the bytes that need nothing)	killed(stage 1, the owning classes: 22 failed, first ALargeFileOfOneRecord_IsReadWithoutALineLimit_AndTheLettersAreTheCleanedBytes)	killed
+s211_R16	a CR at the end of a piece is an error at once	killed(stage 1, the owning classes: 36 failed, first Ruling1_ACrThatIsNotFollowedByLf_IsAnError_Everywhere)	killed
+s211_R19	a CR at the start of a line is not an error when it is not followed by LF	killed(stage 1, the owning classes: 14 failed, first Ruling1_ACrThatIsNotFollowedByLf_IsAnError_Everywhere)	killed
+s211_R20	the second header ends the reading of Records.First one record late	killed(stage 1, the owning classes: 74 failed, first Ruling5_RecordsFirst_ListsOneRecord_StopsAtTheSecondHeader_AndDoesNotValidateTheRest)	killed
+s211_R21	every header ends the reading	killed(stage 1, the owning classes: 121 failed, first AFastaOfAMillionRecords_GivesTheRecordsTheStartsAndTheLengthsOfItsConstruction)	killed
+s211_R22	Records.First does not stop	killed(stage 1, the owning classes: 74 failed, first Ruling5_RecordsFirst_ListsOneRecord_StopsAtTheSecondHeader_AndDoesNotValidateTheRest)	killed
+s211_R23	the offset of a header that is too long is the byte after the >	killed(stage 1, the owning classes: 109 failed, first Ruling2_ANameOfExactlyTheLimit_IsAccepted_OneByteMore_IsRefusedByName)	killed
+s211_R24	the name of a header is not reset	killed(stage 1, the owning classes: 90 failed, first AFastaOfAMillionRecords_GivesTheRecordsTheStartsAndTheLengthsOfItsConstruction)	killed
+s211_R27	sequence before the first header is refused only from the second line	killed(stage 1, the owning classes: 25 failed, first Ruling1_ABomAnywhereElse_IsThreeOrdinaryBytes_ALetterEachInASequenceLine_AndPartOfTheNameInAHeader)	killed
+s211_R28	sequence before the first header is accepted	killed(stage 1, the owning classes: 36 failed, first Ruling1_ABomAnywhereElse_IsThreeOrdinaryBytes_ALetterEachInASequenceLine_AndPartOfTheNameInAHeader)	killed
+s211_R30	a CR in a header is never a lone CR	killed(stage 1, the owning classes: 25 failed, first Ruling1_ACrThatIsNotFollowedByLf_IsAnError_Everywhere)	killed
+s211_R31	the CR of a CR LF stays in the name of the header	killed(stage 1, the owning classes: 84 failed, first AFastaOfAMillionRecords_GivesTheRecordsTheStartsAndTheLengthsOfItsConstruction)	killed
+s211_R32	a CR that ends a piece in a header is not kept waiting	killed(stage 1, the owning classes: 21 failed, first Ruling1_ACrThatIsNotFollowedByLf_IsAnError_Everywhere)	killed
+s211_R33	a name is too long from the limit, not above it	killed(stage 1, the owning classes: 11 failed, first Ruling2_ANameOfExactlyTheLimit_IsAccepted_OneByteMore_IsRefusedByName)	killed
+s211_R37	a name is kept when names are not asked for (pass 2 collects them)	killed(stage 1, the owning classes: 1 failed, first ANameOverTheLimit_IsNotJudgedByAReaderThatDoesNotKeepNames_ItIsPassTwo)	killed
+s211_R38	a sequence line whose last byte is LF is not stripped of its CR	killed(stage 1, the owning classes: 81 failed, first AFastaOfAMillionRecords_GivesTheRecordsTheStartsAndTheLengthsOfItsConstruction)	killed
+s211_R40	the letters of a sequence line are not counted	killed(stage 1, the owning classes: 73 failed, first AFastaOfAMillionRecords_GivesTheRecordsTheStartsAndTheLengthsOfItsConstruction)	killed
+s211_R42	a letter that goes through the map is written unchanged	killed(stage 1, the owning classes: 22 failed, first ALargeFileOfOneRecord_IsReadWithoutALineLimit_AndTheLettersAreTheCleanedBytes)	killed
+s211_R43	the first letter that is refused is not the leftmost (the map walks from the end of the plain prefix, one off)	killed(stage 1, the owning classes: 237 failed, first ALargeFileOfOneRecord_IsReadWithoutALineLimit_AndTheLettersAreTheCleanedBytes)	killed
+s211_R46	a refused letter is always a control byte	killed(stage 1, the owning classes: 59 failed, first Ruling1_ABomAnywhereElse_IsThreeOrdinaryBytes_ALetterEachInASequenceLine_AndPartOfTheNameInAHeader)	killed
+s211_R47	the end of a header line does not finish the header	killed(stage 1, the owning classes: 750 failed, first AFastaOfAMillionRecords_GivesTheRecordsTheStartsAndTheLengthsOfItsConstruction)	killed
+s211_R50	a name that is not UTF-8 is accepted	killed(stage 1, the owning classes: 86 failed, first Ruling2_AnInvalidNameInAHeader_IsRefusedWhetherOrNotTheTableIsKept)	killed
+s211_R52	the start of a record is one more than the letters so far	killed(stage 1, the owning classes: 427 failed, first AFastaOfAMillionRecords_GivesTheRecordsTheStartsAndTheLengthsOfItsConstruction)	killed
+s211_R53	the records are not counted	killed(stage 1, the owning classes: 633 failed, first AFastaOfAMillionRecords_GivesTheRecordsTheStartsAndTheLengthsOfItsConstruction)	killed
+s211_R55	a CR that waits for its LF does not need it	killed(stage 1, the owning classes: 27 failed, first Ruling1_ACrThatIsNotFollowedByLf_IsAnError_Everywhere)	killed
+s211_R57	a CR that waits at the end of the input is not an error	killed(stage 1, the owning classes: 32 failed, first Ruling1_ACrThatEndsAPiece_WaitsForItsLf_AndIsAnErrorAtTheEndOfTheInput)	killed
+s211_R58	the last header of an input without a terminator is not finished	killed(stage 1, the owning classes: 35 failed, first Ruling1_TheLastLine_MayLackItsTerminator)	killed
+s211_R61	the reader goes on after it is done	killed(stage 1, the owning classes: 1 failed, first Ruling5_RecordsFirst_ListsOneRecord_StopsAtTheSecondHeader_AndDoesNotValidateTheRest)	killed
+s211_R66	a line that starts with a greater-than sign is not a header	killed(stage 1, the owning classes: 822 failed, first AFastaOfAMillionRecords_GivesTheRecordsTheStartsAndTheLengthsOfItsConstruction)	killed
+s211_L01	the limit of the writer is of the letters up to it, not including it	killed(stage 1, the owning classes: 1 failed, first TheLimitOfTheWriter_IsALimitOnTheLetters_ExactlyTheLimitIsAccepted_OneMoreIsRefused_WhateverTheInput)	killed
+s211_L03	the hash does not see the letters	killed(stage 1, the owning classes: 303 failed, first FromMemory_IsTheTextPath_NeedsNoWorkDirectory_AndLeavesNothing)	killed
+s211_L04	the width is the smallest that holds the alphabet, at most the minimum	killed(stage 1, the owning classes: 482 failed, first AByteInTheGapAfterTheSection_IsSeenByTheSectionsLevel)	killed
+s211_L05	a symbol that does not occur is in the alphabet	killed(stage 1, the owning classes: 492 failed, first AByteInTheGapAfterTheSection_IsSeenByTheSectionsLevel)	killed
+s211_L06	the packer does not flush a full block	killed(hang, stage 1, the owning classes)	killed
+s211_L07	the packer refuses the last letters of a text that has the length that was scanned	killed(stage 1, the owning classes: 652 failed, first AByteInTheGapAfterTheSection_IsSeenByTheSectionsLevel)	killed
+s211_L09	the packer takes a letter that the scan did not see	killed(stage 1, the owning classes: 1 failed, first FromMemory_ChangedBetweenThePasses_IsRefused)	killed
+s211_L10	the packer does not compare the counts of the two passes	killed(stage 1, the owning classes: 1 failed, first AFastaThatChangesItsLengthBetweenThePasses_IsRefused_AndNothingIsLeft)	killed
+s211_L12	the packer does not check the size of its target	killed(stage 1, the owning classes: 1 failed, first ThePacker_RefusesATargetOfAnotherSize_AndAnInputThatHasMoreLettersThanTheScanCounted)	killed
+s211_S01	the stale directory of the ingest of a stream is kept	killed(stage 1, the owning classes: 2 failed, first AStaleDirectoryOfTheIngest_FromAKilledBuild_IsReplaced_NotTrusted)	killed
+s211_S03	the spool is written at its start every time	killed(stage 1, the owning classes: 12 failed, first TheSources_OfTheSameText_PackTheSameBytes_WhateverTheBlockSize)	killed
+s211_S04	the bytes of the spool are not counted	killed(stage 1, the owning classes: 14 failed, first TheSources_OfTheSameText_PackTheSameBytes_WhateverTheBlockSize)	killed
+s211_S05	the spool is not on the ledger	killed(stage 1, the owning classes: 5 failed, first AStreamThatBreaksTheGrammar_AfterTheSpoolWasWritten_IsRefusedWithTheLineAndTheOffset_AndLeavesNoSpool)	killed
+s211_S06	the spool is not taken off the ledger	killed(stage 1, the owning classes: 4 failed, first AStreamThatBreaksTheGrammar_AfterTheSpoolWasWritten_IsRefusedWithTheLineAndTheOffset_AndLeavesNoSpool)	killed
+s211_S07	the spool file is not deleted when the text is packed	killed(stage 1, the owning classes: 1 failed, first TheSpool_HoldsTheCleanLetters_IsOnTheLedger_AndIsGoneAsSoonAsTheTextIsPacked)	killed
+s211_S09	the directory of the ingest is not removed	killed(stage 1, the owning classes: 7 failed, first AStaleSpool_IsNotAppendedTo_TheStreamBuildOfTheSameTargetStillWorks)	killed
+s211_S10	what the input made is not released when it is disposed	killed(stage 1, the owning classes: 3 failed, first AStreamThatBreaksTheGrammar_AfterTheSpoolWasWritten_IsRefusedWithTheLineAndTheOffset_AndLeavesNoSpool)	killed
+s211_S11	a stream is accepted without a work directory	killed(stage 1, the owning classes: 1 failed, first AStreamWithoutAWorkDirectory_IsRefusedByName_BeforeAnythingHappens_AndIsNotRead)	killed
+s211_S12	a stream can be built with Resume	killed(stage 1, the owning classes: 1 failed, first AResumableBuild_OfAStream_IsRefusedByName_ABuildOfFileAndMemoryIsNot)	killed
+s211_S13	a FASTA file with no record has a table	killed(stage 1, the owning classes: 1 failed, first AnEmptyTextFile_BuildsTheEmptyContainer_Today_AndAFastaWithNoLetterDoesTheSame)	killed
+s211_S15	a stream of FASTA has no table	killed(stage 1, the owning classes: 5 failed, first AGZipStream_GivesTheContainerOfTheSameFastaAsAFile)	killed
+s211_S16	a stream is read to its end although Records.First is done	killed(stage 1, the owning classes: 1 failed, first AStream_IsReadOnceToItsEnd_AndRecordsFirstReadsOnlyAsFarAsTheFirstRecordNeeds)	killed
+s211_S17	a text in memory is refused from the limit, not above it	killed(stage 1, the owning classes: 1 failed, first TheLimitOfTheWriter_IsALimitOnTheLetters_ExactlyTheLimitIsAccepted_OneMoreIsRefused_WhateverTheInput)	killed
+s211_S18	the letters of the second pass over a FASTA file are not compared with the scan	killed(stage 1, the owning classes: 1 failed, first AFastaThatChangesItsLengthBetweenThePasses_IsRefused_AndNothingIsLeft)	survived in the first pass, closed by FastaBuildTests.AFastaThatChangesItsLengthBetweenThePasses_IsRefused_AndNothingIsLeft (the message of the reader's own count: the packer's checks refuse the same input with another message)
+s211_S19	a text in memory is packed even when its length is not the length that was scanned	killed(stage 2, the default-set classes of the navigation side: 1 failed, first AMemorySource_PackedAgainstTheScanOfAnotherLength_NamesTheTwoLengths)	survived in the first pass, closed by IngestBoundaryTests.AMemorySource_PackedAgainstTheScanOfAnotherLength_NamesTheTwoLengths (killed in stage 2: the class is not in the stage 1 filter of the mutant)
+s211_S21	the table of a stream is not disposed with the input	survived (stages 1, 2 and 3)	second-line defence (argued in s211_equivalent.py)
+s211_T01	a record may not start where the one before it starts	killed(stage 1, the owning classes: 16 failed, first AFirstStartThatIsNotZero_AndALastStartPastTheText_AreRefused_AtTheComplete)	killed
+s211_T02	a start of exactly the largest position is refused	killed(stage 1, the owning classes: 1 failed, first AStartThatDoesNotFitFourBytes_IsNotSupported_AndTheCompleteIsOnceOnly)	killed
+s211_T04	the offset of a name is the offset after it	killed(stage 1, the owning classes: 5 failed, first ANameOfTheLimit_IsKept_AndTheWholeNamesAreInOrder)	killed
+s211_T05	the first start is not checked	killed(stage 1, the owning classes: 1 failed, first AFirstStartThatIsNotZero_AndALastStartPastTheText_AreRefused_AtTheComplete)	killed
+s211_T06	a record at the end of the text is refused	killed(stage 1, the owning classes: 4 failed, first AStartThatDoesNotFitFourBytes_IsNotSupported_AndTheCompleteIsOnceOnly)	killed
+s211_T07	the last offset of the names is not appended	killed(stage 1, the owning classes: 7 failed, first ANameOfTheLimit_IsKept_AndTheWholeNamesAreInOrder)	killed
+s211_T09	the CRC is not kept	killed(stage 1, the owning classes: 5 failed, first one)	killed
+s211_T11	a table of no record is closed	killed(stage 1, the owning classes: 1 failed, first AFirstStartThatIsNotZero_AndALastStartPastTheText_AreRefused_AtTheComplete)	killed
+s211_T13	a closed table takes another record	killed(stage 1, the owning classes: 1 failed, first AStartThatDoesNotFitFourBytes_IsNotSupported_AndTheCompleteIsOnceOnly)	survived in the first pass, closed by DocMapTableTests.AStartThatDoesNotFitFourBytes_IsNotSupported_AndTheCompleteIsOnceOnly (the record after the close is one that would be in order)
+s211_T15	the bytes of a file are not on the ledger	killed(stage 1, the owning classes: 2 failed, first TheBytesHeld_AndTheAllocation_DoNotGrowWithTheNumberOfRecords_AMillionRecordsIsNotSixtyMegabytes)	killed
+s211_T16	the bytes of a file are not taken off the ledger	killed(stage 1, the owning classes: 1 failed, first TheDispose_RemovesTheFiles_AndTakesTheirBytesOffTheLedger_AlsoAfterAFailure_AndTwice)	killed
+s211_T17	a scratch file is not deleted	killed(stage 1, the owning classes: 1 failed, first TheDispose_RemovesTheFiles_AndTakesTheirBytesOffTheLedger_AlsoAfterAFailure_AndTwice)	killed
+s211_T18	the table can be disposed twice (the account is settled twice)	survived (stages 1, 2 and 3)	second-line defence (argued in s211_equivalent.py)
+s211_T22	the starts are not written (a full buffer is not appended)	killed(hang, stage 1, the owning classes)	killed
+s211_D01	the entry may lack its CRC	killed(stage 1, the owning classes: 2 failed, first entry__no)	killed
+s211_D02	the entry may be REQUIRED	killed(stage 1, the owning classes: 1 failed, first entry__REQUIRED)	killed
+s211_D03	the entry may list no record	killed(stage 1, the owning classes: 1 failed, first entry__count)	survived in the first pass, closed by DocMapReaderUnitTests.AnEntry_ThatIsNotARecordTable_IsRefusedAsDamage("count 0 and a length that agrees")
+s211_D04	the element width of the entry is not the width of the container	killed(stage 1, the owning classes: 5 failed, first entry__width)	killed
+s211_D05	the codec of the entry is not checked	killed(stage 1, the owning classes: 4 failed, first entry__codec)	killed
+s211_D06	PARAM1 of the entry is not checked	killed(stage 1, the owning classes: 2 failed, first entry__param1)	killed
+s211_D08	PARAM0 of the entry may be longer than the section	killed(stage 1, the owning classes: 1 failed, first entry__param0)	survived in the first pass, closed by DocMapReaderUnitTests.AnEntry_ThatIsNotARecordTable_IsRefusedAsDamage("param0 above the length"): the message names PARAM0 (the length arithmetic refuses the same entry with another message)
+s211_D09	the count of the entry may be longer than the section holds	killed(stage 1, the owning classes: 2 failed, first entry__count)	survived in the first pass, closed by DocMapReaderUnitTests.AnEntry_ThatIsNotARecordTable_IsRefusedAsDamage("count wraps the length"): a count of r + 2^61 has the length of a table of r records modulo 2^64
+s211_D10	the length of the entry is not checked	killed(stage 1, the owning classes: 11 failed, first entry__count)	killed
+s211_D11	the padding of width 5 is not in the length	killed(stage 1, the owning classes: 4 failed, first AnEntryAtWidth5_NeedsItsThreeBytesOfPaddingInTheLength_AndAWidth4EntryDoesNot)	killed
+s211_D12	the length of the entry counts one offset of the names too few	killed(stage 1, the owning classes: 35 failed, first ANameOfTheLimit_IsReadWhole_ButNotOneByteMore)	killed
+s211_D13	a section kind that occurs twice is not damage	killed(stage 1, the owning classes: 1 failed, first ADamagedEntry_SealedSoThatTheChecksumsPass_IsRefusedAtTheLevelThatMustSeeIt("a)	killed
+s211_D14	the index of a start is not checked	killed(stage 1, the owning classes: 2 failed, first TheIndex_IsCheckedOnEveryAccessor)	killed
+s211_D16	the index of a name is not checked	killed(stage 1, the owning classes: 2 failed, first TheIndex_IsCheckedOnEveryAccessor)	killed
+s211_D17	the index may be one past the last record	killed(stage 1, the owning classes: 2 failed, first TheIndex_IsCheckedOnEveryAccessor)	killed
+s211_D18	a negative index is an index	killed(stage 1, the owning classes: 2 failed, first TheIndex_IsCheckedOnEveryAccessor)	killed
+s211_D19	starts out of order give a negative length	killed(stage 1, the owning classes: 1 failed, first LengthOfARecord_WhoseStartIsAfterTheNext_IsDamage_NotANegativeLength)	killed
+s211_D20	the last record ends at the last start	killed(stage 1, the owning classes: 5 failed, first AtWidth5_TheNumbersAreFiveBytes_AboveTwoToThe32_AndTheMaskKeepsTheFortiethBit)	killed
+s211_D21	a name may end before it starts	killed(stage 1, the owning classes: 6 failed, first ANameWhoseOffsetsAreOutsideTheNameArea_IsDamage_NeverARead)	killed
+s211_D22	a name may end past the name area	killed(stage 1, the owning classes: 1 failed, first ANameWhoseOffsetsAreOutsideTheNameArea_IsDamage_NeverARead)	killed
+s211_D23	a name may be longer than the limit	killed(stage 1, the owning classes: 1 failed, first ANameOfTheLimit_IsReadWhole_ButNotOneByteMore)	killed
+s211_D24	the first start may not be zero	killed(stage 1, the owning classes: 3 failed, first AtWidth5_TheNumbersAreFiveBytes_AboveTwoToThe32_AndTheMaskKeepsTheFortiethBit)	killed
+s211_D25	the starts may decrease	killed(stage 1, the owning classes: 2 failed, first TheStructureLevel_RefusesEachDamage("a)	killed
+s211_D28	the first offset of the names may not be zero	killed(stage 1, the owning classes: 2 failed, first TheStructureLevel_RefusesEachDamage("the)	killed
+s211_D29	the last offset of the names may not be the size of the area	killed(stage 1, the owning classes: 1 failed, first TheStructureLevel_RefusesEachDamage("the)	killed
+s211_D30	a name may be invalid UTF-8	killed(stage 1, the owning classes: 7 failed, first ANameOfTheLimit_IsReadWhole_ButNotOneByteMore)	killed
+s211_D31	the padding of width 5 is not checked	killed(stage 1, the owning classes: 1 failed, first TheLayoutAtWidth5_IsReadByTheReader_ThreeBytesOfPaddingEndThePayload)	killed
+s211_D32	a number of width 5 is four bytes	killed(stage 1, the owning classes: 2 failed, first AtWidth5_TheNumbersAreFiveBytes_AboveTwoToThe32_AndTheMaskKeepsTheFortiethBit)	killed
+s211_D35	the offsets of the names are read from the starts	killed(stage 1, the owning classes: 8 failed, first ANameOfTheLimit_IsReadWhole_ButNotOneByteMore)	killed
+s211_V01	the entry of DOCMAP is not checked at the Sections level	killed(stage 1, the owning classes: 15 failed, first ADamagedEntry_SealedSoThatTheChecksumsPass_IsRefusedAtTheLevelThatMustSeeIt("COUNT)	killed
+s211_V02	the table of records is not checked at the Structure level	killed(stage 1, the owning classes: 12 failed, first ADamagedPayload_SealedSoThatEveryChecksumPasses_IsSeenByTheStructureLevelOnly("the)	killed
+s211_V03	the entry of DOCMAP is not checked by the Sections level of the verifier	killed(stage 1, the owning classes: 15 failed, first ADamagedEntry_SealedSoThatTheChecksumsPass_IsRefusedAtTheLevelThatMustSeeIt("COUNT)	killed
+s211_Y01	the table is placed at the alignment of an empty section	killed(stage 1, the owning classes: 2 failed, first AMillionRecords_AreWrittenAndRead_AndTheStructureLevelPasses)	killed
+s211_Y02	the suffix array is placed at the table	killed(stage 1, the owning classes: 189 failed, first AByteInTheGapAfterTheSection_IsSeenByTheSectionsLevel)	killed
+s211_Y03	a negative length of the table is not refused	killed(stage 1, the owning classes: 1 failed, first ThePlan_RefusesANegativeLengthOfTheTable)	survived in the first pass, closed by IngestOptionsTests.ThePlan_RefusesANegativeLengthOfTheTable
+s211_B01	the spool is not released when the text is packed	killed(stage 1, the owning classes: 1 failed, first TheSpool_HoldsTheCleanLetters_IsOnTheLedger_AndIsGoneAsSoonAsTheTextIsPacked)	killed
+s211_B02	the table is not written into its section	killed(stage 1, the owning classes: 145 failed, first AMillionRecords_AreWrittenAndRead_AndTheStructureLevelPasses)	killed
+s211_B03	the section is not in the ranges that the checksums cover	killed(stage 1, the owning classes: 350 failed, first AByteInTheGapAfterTheSection_IsSeenByTheSectionsLevel)	killed
+s211_B04	the entry of the section says no bytes of names	killed(stage 1, the owning classes: 303 failed, first AContainerWithTheSection_ThatSaysMinor0_IsReadAsTheReaderOf10ReadsIt_TheSectionIsIgnoredByIt)	killed
+s211_B05	the entry of the section counts one record more	killed(stage 1, the owning classes: 320 failed, first AContainerWithTheSection_ThatSaysMinor0_IsReadAsTheReaderOf10ReadsIt_TheSectionIsIgnoredByIt)	killed
+s211_B06	the entry of the section is marked REQUIRED	killed(stage 1, the owning classes: 343 failed, first AByteInTheGapAfterTheSection_IsSeenByTheSectionsLevel)	killed
+s211_B09	the scratch of the ingest is next to the target whatever the work directory	killed(stage 1, the owning classes: 4 failed, first AStaleSpool_IsNotAppendedTo_TheStreamBuildOfTheSameTargetStillWorks)	killed
+s211_B10	a stream has a work directory without one being named	killed(stage 1, the owning classes: 1 failed, first AStreamWithoutAWorkDirectory_IsRefusedByName_BeforeAnythingHappens_AndIsNotRead)	killed
+s211_B11	a build with Resume accepts a stream	killed(stage 1, the owning classes: 1 failed, first AResumableBuild_OfAStream_IsRefusedByName_ABuildOfFileAndMemoryIsNot)	killed
+s211_B13	the resume state is not told the CRC of the table	killed(stage 1, the owning classes: 1 failed, first AKeptTable_IsTheTableOfThisInput__NamesOfTheSameTotalLength_SoThatOnlyTheBytesOfTheTableDiffer)	survived in the first pass, closed by IngestResumeTests.AKeptTable_IsTheTableOfThisInput__NamesOfTheSameTotalLength_SoThatOnlyTheBytesOfTheTableDiffer (the names of the old test had another total length, so the layout alone refused the state)
+s211_E01	a stage whose table is not the table of this input is kept	killed(stage 1, the owning classes: 1 failed, first AKeptTable_IsTheTableOfThisInput__NamesOfTheSameTotalLength_SoThatOnlyTheBytesOfTheTableDiffer)	survived in the first pass, closed by IngestResumeTests.AKeptTable_IsTheTableOfThisInput__NamesOfTheSameTotalLength_SoThatOnlyTheBytesOfTheTableDiffer
+s211_E02	the stage does not record the CRC of the table	killed(stage 1, the owning classes: 2 failed, first AFastaBuild_StoppedAtEveryHookPoint_AndCalledAgain_GivesTheContainerOfAnUninterruptedBuild(True))	killed
+s211_E03	the stage does not record the range of the table	killed(stage 1, the owning classes: 2 failed, first AFastaBuild_StoppedAtEveryHookPoint_AndCalledAgain_GivesTheContainerOfAnUninterruptedBuild(True))	killed
+s211_E04	the stage does not expect the range of the table	killed(stage 1, the owning classes: 2 failed, first AFastaBuild_StoppedAtEveryHookPoint_AndCalledAgain_GivesTheContainerOfAnUninterruptedBuild(True))	killed
