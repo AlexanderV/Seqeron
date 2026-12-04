@@ -1,0 +1,4 @@
+# copies made by run.sh (the sources are ../A2-12b-s5-stderr and scripts/alignment) and the run's own output: never committed
+build/
+out/
+generate_tcoffee_external_oracle.py

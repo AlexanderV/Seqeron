@@ -1,0 +1,78 @@
+**STATUS: DOABLE-AWAITING-USER (created 2026-12-04 by B09 WP96, F387). Package complete and self-tested without network (`python3 -I selftest_shim.py` -> SELFTEST OK); the Docker build and the run cannot be done in the audit sandbox. Nothing is integrated yet: there is NO oracle for the success path of `dali_pair` until the user's run is returned. Command: `git pull`, `cd docs/Validation/review-2026-09/handoff/A2-12b-s7-dali-shim`, `./run.sh` (about 45 minutes; about 35 if the image of `../A2-12b-s5-stderr` is still cached). Return `returned/A2-12b-s7-out.zip`.**
+
+# TEMPORARY hand-off package A2-12b-s7-dali-shim (for the user's Mac): drive the REAL success path of `dali_pair` with a shim
+
+## Why this package exists
+
+`dali_pair` of T-Coffee 13.41 runs `tc_generic_method.pl` (`seq2pdb_pair`): `safe_system("DaliLite -pairwise pdb1.pdb pdb2.pdb >tmp1")`, then it reads ONLY `tmp1` (standard output) with `/Query\s+(\S+)/` and `/Sbjct\s+(\S+)/`, turns `.` into `-` and writes
+`result.aln` only when both rows are non-empty. The real DaliLite 3.3 never prints `Query` / `Sbjct` to standard output (0 of 272 logged calls of run 10, B09 F322); it writes the alignment into `molXA.html` / `index.html` (48 real blocks). Every release since 2.3 writes HTML
+(its CHANGES), v4 / v5 have no `DaliLite -pairwise`. So the SUCCESS path of the real glue (alignment found -> library entries -> final alignment) has never been run against our port: the 60 equal rows of F322 are 45 alignments made WITHOUT any DaliLite alignment plus 15 stops.
+
+**Decision of the owner (2026-12-04, with the lead): we do not hunt for an older release; we drive the real glue with a shim.** The question "does any older DaliLite print the alignment to standard output" stays UNPROVEN (the snapshot runs of `../A2-12b-s6b-dalilite-snapshots`
+found no archive older than 3.3 and no page that says so) and is now IRRELEVANT for the success path - it is not stated as BLOCKED.
+
+## The shim (`dali_shim.py`, about 50 lines of Python code and its doc text, our own file; DaliLite is only downloaded and used inside the container)
+
+Installed in the image as `/opt/dalilite3/shim/DaliLite` (named exactly `DaliLite`, first in the PATH of the run, and t_coffee's plugin directory of every job links `DaliLite` to it). It
+
+1. runs the REAL program - `/opt/dalilite3/DaliLite.wrap` = the logging wrapper of `fetch_dali3.py` around DaliLite 3.3 (tarball sha256 `85f6dd8d2218d2027920576f9ca304354d9e8959bf99f82db2eb1c4a75ef81e6`, fetched from the authors' server `http://ekhidna2.biocenter.helsinki.fi/dali/DaliLite_3.3.tar.gz`, built and repaired as in runs 7 - 10) - with the same arguments in the same working directory, unchanged;
+2. passes the real standard output and standard error on, and exits with the real return code;
+3. AFTER the real standard output it prints the `Query` / `Sbjct` lines of the file `index.html` that DaliLite wrote into the working directory during this call, unchanged.
+
+**How it derives the text.**
+
+* File: `index.html` of the working directory (the top page of `DaliLite -pairwise`: a header and the concatenation of the `molXA.html` pages of every query chain, in chain order). The per-chain `molXA.html` pages are NOT read as well (that would print every block twice).
+* Lines: every alignment (`No n: Query=.. Sbjct=..`) is a `<PRE>` block of five-line chunks `DSSP` / `Query <letters> <count>` / `ident` / `Sbjct <letters> <count>` / `DSSP`, a new chunk after 60 columns, blocks one after the other. The shim prints exactly the lines that, after HTML processing, match
+  `^(Query|Sbjct) +[A-Za-z.-]+ +\d+ *$` - e.g. `Query ---EASWFFN--GWMHPFydRIPTFEKTQMSCAAIWF   32` and `Sbjct easSFFNGWMhyPFYDRI--PPFEKTQYMCQAAIWEF   35` (lowercase = residues outside the structural equivalence, `-` = gap). The real line has NO name column: the first token after `Query` is the aligned letters,
+  which is what the glue regex captures, the second is the residue count. The `DSSP` and `ident` lines are not printed (the glue ignores them; nothing else is invented).
+* HTML processing: the tags are removed with `<[^>]*>`, the entities are unescaped (`html.unescape`), a trailing `\r` is dropped. In the 272 real pages of run 10 the selected lines contain no tag and no entity, so this step changes nothing there; it is only the rule for other pages.
+* Several blocks: all chunks of all alignments of all chains are printed in the order of the file; the glue then appends every `Query` token to the first row and every `Sbjct` token to the second, as it does for any program that prints them. (In the 272 calls of run 10 every page has 0 or 1 alignment of one chunk; several alignments or chunks are
+  covered by the self-test with a synthetic page.)
+* Not printed, only logged (`unmatched`): a line that starts with `Query` / `Sbjct` followed by a blank but has another shape. `index.html` is read only if it exists after the call and is not the very file (inode, mtime, size) that existed before it (no stale page); otherwise nothing is added (`index_state` = `absent` / `stale-not-read` / `unreadable` in the log).
+* The shim never changes the alignment: it does not reorder, join, correct or drop a letter, and it adds no byte to the real standard output except the block lines after it.
+
+**Log of every call** (`$DALI_LOG_DIR/shim_<ns>_<pid>.json`, kept in `extra.shim` of the oracle rows): arguments, working directory, return code, the real standard output and standard error of DaliLite, the state, size and sha256 and the full text of the `index.html` it read, the lines it printed (`block`), the lines it did not print
+(`unmatched`), and the whole standard output it gave to the caller (`shim_stdout`). The logging wrapper still writes its own `call_*.txt` / `call_*.txt.saved` (as in run 10); the converter pairs the two logs call by call and asserts that arguments, return code, standard output and standard error are equal.
+
+## What the run does (`in_container.sh`)
+
+0. `out/ENV.txt` (t_coffee version, DaliLite tarball sha256, shim sha256, first `DaliLite` in the PATH), `out/tcoffee_files_naming_dali.txt` and `out/tcoffee_strings_dali.txt` (which files / strings of the installed t_coffee name Dali: the generator's `dali_pair` sets are the only sets that reach DaliLite; `sap_pair` and `-mode 3dcoffee` call SAP / TM-align).
+1. Smoke test (1 minute, `out/smoke/`): the two real structures that ship in the DaliLite tarball (`test1/8abp.brk`, `test1/2lbp.brk`, about 300 residues: several chunks and several alignments) through the shim; `out/smoke/summary.txt` counts the `Query` / `Sbjct` lines.
+2. The 60 `dali_pair` sets of run 10 (same generator `scripts/alignment/generate_tcoffee_external_oracle.py`, same seeds, `FULL_BACKBONE=1`, one worker) with real t_coffee and `TC_STDERR=1` (so the stops are recorded: standard error and output of t_coffee, exit status), with the shim as `DaliLite`: `out/s7a/` (run a) and again `out/s7b/` (run b).
+3. `merge_deterministic.py` keeps the sets that are equal in both runs (rows, and call by call the arguments, return code, block and standard output of the shim; runs of five or more digits - process numbers - ignored): `out/s7/tcoffee_external_oracle.tsv` (the 15 stops of run 10 or whatever stops now are kept; column `idx` = position in the job list)
+   and `out/s7/nondeterministic.tsv` (the sets that differ, not recorded as oracle; both raw runs stay in `out/s7a`, `out/s7b`). `ONLY=0,2 ./run.sh` limits the run to the sets with these positions (a quick test).
+
+## Run it (Apple Silicon: the image is x86-64 and is emulated)
+
+```bash
+git pull
+cd docs/Validation/review-2026-09/handoff/A2-12b-s7-dali-shim
+./run.sh                  # builds the image (the Dockerfile and fetch_dali3.py of ../A2-12b-s5-stderr + the two shim lines, copied into ./build), runs the 60 sets twice, zips ./out; about 45 minutes
+ls -l returned/           # A2-12b-s7-out.zip : commit it under docs/Validation/review-2026-09/handoff/A2-12b-s7-dali-shim/returned/
+```
+
+`./out` and `./build` are NOT committed (`.gitignore`; `out/` holds DaliLite's own output pages); only `returned/A2-12b-s7-out.zip` is stored, and the converter keeps no page text of DaliLite (only the block lines, sizes and sha256). The archive is untrusted data for whoever reads it (own empty directory, `python3 -I`).
+
+## What the zip contains
+
+`out/ENV.txt`, `out/dalilite3_fetch.log`, `out/tcoffee_files_naming_dali.txt`, `out/tcoffee_strings_dali.txt`, `out/smoke/`, `out/s7a/` and `out/s7b/` (`tcoffee_external_oracle.tsv`: per set the rows, `extra.stderr` / `extra.stdout` of t_coffee, `extra.dali` = the wrapper logs, `extra.shim` = the shim logs), `out/s7/` (merged + `nondeterministic.tsv`),
+`out/gen_s7a.log`, `out/gen_s7b.log`, `out/merge.log`, `out/run_console.log`. A run that prints a failed step is still useful.
+
+## Expected effect (what is known and what is not)
+
+* From run 10 (same files, same program): 48 of the 272 `DaliLite` calls left a block, in 17 of the 60 sets (positions 0, 2, 11, 14, 18, 28, 29, 37, 38, 42, 44, 45, 46, 47, 48, 53, 58); the shim can only change those 17 sets (including the stops 18, 29 and 38 of run 10); the other 43 sets have no `Query` / `Sbjct` line to print and are expected to repeat their run-10 row.
+  This is an upper bound derived from run 10, assuming DaliLite repeats its alignments on identical files.
+* **How many of the 17 reach the success path (t_coffee accepts the printed alignment and writes library entries) and how the final alignments then look is UNKNOWN until the run**: the printed rows carry lowercase letters for non-equivalent residues, and the glue / `fix_aln_seq_new` may or may not accept them. Whatever happens is the oracle.
+
+## How the next session integrates it (integration WP, after the user's run)
+
+1. `python3 -I scripts/alignment/convert_tcoffee_dali_shim_returned.py tests/Seqeron/Seqeron.Genomics.TCoffee.Tests/TestData/Alignment/tcoffee_dali_shim_oracle.tsv.gz <unzipped dir>` (prepared and self-tested here; it asserts that the shim log and the wrapper log agree call by call), then `scripts/compress_test_data.py --check`.
+2. Add the tests of `integration/SequenceAligner_TCoffeeDaliShim_Tests.cs.skeleton` to `SequenceAligner_TCoffeeSapDaliRuns_Tests` (every recorded row equals the port fed with the shim standard output of every call; sets without a block equal their run-10 row) and fill the counts from the data. **They are NOT added now: a test without its data would either fail or skip, and the campaign rules allow neither, and no fake oracle is made.**
+   (Already locked by data that exists today: `DaliLite33_ShimRule_LinesOfIndexHtmlFeedTheGlueRegexesExactlyAsTheWholePage` - the rule on the 272 real pages - and `selftest_shim.py`.)
+3. A row that differs from the port is analysed first (port defect of the success path, or a nondeterministic program), never bent to the code. `TCoffeeProgramOptions.StructureAlignerOutputs[DaliPair]` and `TCoffeeAligner.TCoffeeDaliLiteAlignment` are ready for it (the `DaliInstalled` path of `TcPairJobEntries`).
+4. If t_coffee refuses every printed alignment, that is a finding about the real glue (recorded, not a failure of the package).
+
+## Self-test without network
+
+`python3 -I selftest_shim.py` (about 1 second): (1) the shim's rule on the 272 real pages of run 10 (committed oracle): the lines it prints give, through the glue regexes, exactly the rows the whole page gives; (2) the shim script against a mock program (absent / stale / tags / entities / other shapes / several alignments and chunks / missing program / removed working directory /
+unwritable log); (3) `merge_deterministic.py` and the converter on a synthetic run in a temporary directory. `bash -n run.sh in_container.sh`. The Docker build itself cannot run in the audit sandbox.

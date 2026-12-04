@@ -485,6 +485,40 @@ public class SequenceAligner_TCoffeeSapDaliRuns_Tests
         Assert.That((calls, empty, dccp, blocks), Is.EqualTo((272, 135, 48, 48)));
     }
 
+    /// <summary>
+    /// B09 WP96 (F387): the shim of the package <c>handoff/A2-12b-s7-dali-shim</c> (<c>dali_shim.py</c>) runs the real DaliLite 3.3 unchanged and appends, after its standard output, the lines of the file <c>index.html</c> that DaliLite wrote in this call and that read
+    /// <c>Query &lt;letters&gt; &lt;count&gt;</c> or <c>Sbjct &lt;letters&gt; &lt;count&gt;</c> (letters = A-Z, a-z, '-', '.'; tags removed, entities unescaped; nothing else). The rule is restated here on the 272 REAL pages of run 10 (the remaining <c>index.html</c> of every call):
+    /// the standard output of DaliLite followed by the lines the rule selects gives, through <see cref="TCoffeeAligner.TCoffeeDaliLiteAlignment"/> (the glue's regexes), exactly the rows that the whole page gives (48 blocks of one alignment each), and the 224 pages without an alignment add no line.
+    /// The package's <c>selftest_shim.py</c> runs the shim script itself over the same pages; the run of the package with the real t_coffee will supply the rows of the real glue (integration WP).
+    /// </summary>
+    [Test]
+    public void DaliLite33_ShimRule_LinesOfIndexHtmlFeedTheGlueRegexesExactlyAsTheWholePage()
+    {
+        var tag = new System.Text.RegularExpressions.Regex("<[^>]*>");
+        var shape = new System.Text.RegularExpressions.Regex(@"^(Query|Sbjct) +[A-Za-z.-]+ +\d+ *$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        int calls = 0, withBlock = 0, without = 0, lines = 0;
+        foreach (var r in Section("s4f"))
+            foreach (var c in DaliCalls(r))
+            {
+                calls++;
+                int k = c.Saved.IndexOf("=== REMAINING index.html (", StringComparison.Ordinal);
+                Assert.That(k, Is.GreaterThanOrEqualTo(0), "every call left an index.html");
+                k = c.Saved.IndexOf('\n', k) + 1;
+                int j = c.Saved.IndexOf("\n=== ", k, StringComparison.Ordinal);
+                string page = c.Saved[k..(j < 0 ? c.Saved.Length : j)];
+                var printed = page.Split('\n').Select(l => System.Net.WebUtility.HtmlDecode(tag.Replace(l, "")).TrimEnd('\r')).Where(l => shape.IsMatch(l)).ToList();
+                var fromShim = TCoffeeAligner.TCoffeeDaliLiteAlignment(c.Out + string.Concat(printed.Select(l => l + "\n")));
+                var fromPage = TCoffeeAligner.TCoffeeDaliLiteAlignment(page);
+                Assert.That(fromShim, Is.EqualTo(fromPage), Describe(r));
+                if (fromPage is null) { without++; Assert.That(printed, Is.Empty); continue; }
+                withBlock++;
+                lines += printed.Count;
+                Assert.That(printed, Has.Count.EqualTo(2), "one chunk of one alignment per block in these sets");
+            }
+
+        Assert.That((calls, withBlock, without, lines), Is.EqualTo((272, 48, 224, 96)));
+    }
+
     // ---- the DaliLite v3 glue -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
     [Test]

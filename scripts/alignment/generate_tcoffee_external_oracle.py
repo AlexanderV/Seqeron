@@ -27,7 +27,9 @@ second generator seeded from them) but every residue gets the four backbone atom
 phi / psi torsions of helix (-57, -47), strand (-120, 130) and coil segments, with HEADER / HELIX / SHEET-free, SEQRES / ATOM / TER / END lines, because DaliLite 3.3 answers a CA-only file ("suspect pdb1.pdb is CA-only", no alignment) and its
 secondary-structure step (dsspcmbi) needs the carbonyl oxygen.
 
-usage: generate_tcoffee_external_oracle.py OUT_DIR [FEATURE ...]   (env SCALE, SEED, FULL_BACKBONE, WORKERS = number of parallel jobs, default the CPU count, ONLY = comma separated 0-based positions of the jobs to run)
+DALI_SHIM=1 (hand-off image A2-12b-s7-dali-shim, with DALI_REAL=1): `DaliLite` is the shim /opt/dalilite3/shim/DaliLite (the real DaliLite 3.3 behind the logging wrapper + the Query / Sbjct lines of its index.html on the standard output); extra["shim"] = its logs.
+
+usage: generate_tcoffee_external_oracle.py OUT_DIR [FEATURE ...]   (env SCALE, SEED, FULL_BACKBONE, DALI_REAL, DALI_SHIM, TC_STDERR, WORKERS = number of parallel jobs, default the CPU count, ONLY = comma separated 0-based positions of the jobs to run)
 """
 import base64, json, math, os, random, subprocess, sys, tempfile, zlib
 from concurrent.futures import ThreadPoolExecutor
@@ -49,6 +51,8 @@ def setup_plugins(d):
         if os.path.exists('/usr/bin/' + tool) and not os.path.exists(plug + '/' + tool): os.symlink('/usr/bin/' + tool, plug + '/' + tool)
     if os.environ.get('SAP_REAL') and os.path.exists('/opt/sap/bin/sap') and not os.path.exists(plug + '/sap'): os.symlink('/opt/sap/bin/sap', plug + '/sap')   # the hand-off image A2-12 installs the REAL SAP
     # hand-off image A2-12b: a DaliLite v3 (`DaliLite -pairwise a.pdb b.pdb`, the command line of t_coffee's glue) behind a logging wrapper
+    # hand-off image A2-12b-s7-dali-shim (DALI_SHIM=1): `DaliLite` is the shim that runs that same logging wrapper (= the real DaliLite 3.3) and appends the Query / Sbjct lines of the program's own index.html to the standard output
+    if os.environ.get('DALI_SHIM') and os.path.exists('/opt/dalilite3/shim/DaliLite') and not os.path.exists(plug + '/DaliLite'): os.symlink('/opt/dalilite3/shim/DaliLite', plug + '/DaliLite')
     if os.environ.get('DALI_REAL') and os.path.exists('/opt/dalilite3/DaliLite.wrap') and not os.path.exists(plug + '/DaliLite'): os.symlink('/opt/dalilite3/DaliLite.wrap', plug + '/DaliLite')
 
 
@@ -257,7 +261,9 @@ def run_structure(feature, flags, seqs, pdbseqs, coords):
         if os.environ.get('TC_STDERR'): extra['stderr'] = r.stderr[-6000:]; extra['stdout'] = r.stdout[-2000:]   # hand-off image A2-12b: what t_coffee printed (why it stops)
         if os.environ.get('DALI_REAL'):   # the logging wrapper of DaliLite writes one file per call into $DALI_LOG_DIR
             ld = d + '/dali_log'
-            extra['dali'] = {fn: open(ld + '/' + fn, encoding='latin-1').read() for fn in sorted(os.listdir(ld))} if os.path.isdir(ld) else {}
+            names = sorted(fn for fn in os.listdir(ld) if os.path.isfile(ld + '/' + fn)) if os.path.isdir(ld) else []
+            extra['dali'] = {fn: open(ld + '/' + fn, encoding='latin-1').read() for fn in names if not fn.startswith('shim_')}
+            if os.environ.get('DALI_SHIM'): extra['shim'] = {fn: open(ld + '/' + fn, encoding='latin-1').read() for fn in names if fn.startswith('shim_')}   # one JSON log per call of the shim (see dali_shim.py)
         cache = d + '/.t_coffee/cache'
         if os.environ.get('SAP_REAL') and os.path.isdir(cache):   # SAP's raw output: t_coffee keeps <template1>_<template2>.sap_results in its cache
             extra['sap'] = {fn: open(cache + '/' + fn, encoding='latin-1').read() for fn in sorted(os.listdir(cache)) if fn.endswith('.sap_results')}
