@@ -280,3 +280,8 @@ Tests (`Unit/Alignment/SequenceAssembler_ReadPairLinks_Tests`): `BuildScaffoldLi
 ## R1-WP31 addendum
 
 Read-pair repeat resolution on the de Bruijn graph (Velvet Pebble) is specified in ASSEMBLY-DBG-001 (`ResolveRepeatsWithReadPairs`); the contig-level SSPACE scaffolding of this unit is unchanged. Gap jumps of Velvet `-scaffolding` are not modelled.
+
+## R2-WP4 addendum (2026-12-04): Huson §6 combinatorial constraints (A19-15, F291)
+
+`SequenceAssembler.Scaffold(..., combinatorialConstraints: true)` (opt-in); MCP `scaffold_contigs` option `combinatorialConstraints`. Evidence: R2-WP4 addendum.
+Tests (`Unit/Alignment/SequenceAssembler_ScaffoldConstraints_Tests`): `CombinatorialConstraints_MatchIndependentOracle_400Cases` (400 random link graphs, 61 change the result), `WithoutTheOption_PlacementIsTheExactGuideDistance_MatchesOracleBaseline`, `DirectConstraint_MovesActiveContigToTheSideTheMateEdgeSays`, `NoConstraintLinks_NoBehaviourChange`.

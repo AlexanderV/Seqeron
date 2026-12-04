@@ -88,4 +88,21 @@ public class ScaffoldContigsTests
                 contigs, new[] { new ContigLinkInput(0, 1, 5, StdDev: -1) }));
         });
     }
+
+    [Test]
+    public void ScaffoldContigs_CombinatorialConstraints_PlacesActiveContigByMateEdge()
+    {
+        // Huson §6 (R2-WP4, A19-15): the guide puts A (contig 2) before X0 (contig 0); a mate-edge X1 -> A says A follows X1.
+        string x0 = "G" + new string('C', 20) + "T", x1 = "G" + new string('A', 20) + "T", a = "GACCGT";
+        var links = new[]
+        {
+            new ContigLinkInput(0, 1, 20, Weight: 100),
+            new ContigLinkInput(2, 0, 30, Weight: 50, StdDev: 40),
+            new ContigLinkInput(1, 2, 10, Weight: 5),
+        };
+        var plain = AlignmentTools.ScaffoldContigs(new[] { x0, x1, a }, links, alignOverlaps: false).Scaffolds.Single();
+        var moved = AlignmentTools.ScaffoldContigs(new[] { x0, x1, a }, links, alignOverlaps: false, combinatorialConstraints: true).Scaffolds.Single();
+        Assert.That(plain, Does.StartWith(a));
+        Assert.That(moved, Does.EndWith(a));
+    }
 }

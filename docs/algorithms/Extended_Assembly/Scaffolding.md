@@ -165,12 +165,15 @@ overlap collapse when the −d bases agree [1][6]; 100-character unknown gap oth
 - `Scaffold` itself takes already-bundled contig-level links; the SSPACE read-pair counting, `-k` / `-a` / `-z` filters and
   layout [7] are the separate step `BuildScaffoldLinks` (§5.7), fed from unaligned pairs by `BuildScaffoldLinksFromPairs` (§5.7.1). Huson's biconnected-component pruning of the
   transitive-reduction search (§2.3) is not used: it only prunes paths that cannot close a cycle with the reduced edge, so it
-  does not change the result. Huson §6 "additional combinatorial constraints" (placement of the active contig using a third
-  path, Fig. 4) are not implemented: the placement is fully determined by the guiding edge's distance.
+  does not change the result. Huson §6 "additional combinatorial constraints" are the opt-in `combinatorialConstraints` (§5.6.1); without it the placement is fully determined by the guiding edge's distance.
 - Velvet Pebble read-pair repeat resolution on the de Bruijn graph (as opposed to contig-level scaffolding) is the separate opt-in `ResolveRepeatsWithReadPairs`, De_Bruijn_Graph_Assembly.md §5.3.2 (R1-WP31); its gap "jumps" (`-scaffolding`) are not modelled.
 - (Implemented since R1-WP18, A5-4b, §5.9: ABySS's fallback gapped overlap alignment and IUPAC union consensus.)
 - Gap-distance estimation is a separate step (§5.5); `Scaffold` takes the finished `gapSize`. Not implemented: GapEst's
   variance of the estimate, BESST's log-normal insert-size variant, EM estimators.
+
+### 5.6.1 Combinatorial constraints (R2-WP4, A19-15)
+
+`Scaffold(…, combinatorialConstraints: true)` implements Huson §6 [5]. When a σ-carrying guide merges P1 into P2 and σ is large, the contig's slot in P2 is not fixed by the guide: the order is taken from further mate-edges — (a)/(b) an unselected edge between the active path and a contig X of P2 puts it before/after X; (c)/(d) through a third path P3: edge c (active a — Y in P3) and d (X in P2 — Z in P3): `a<Y, Y≤Z, Z<X ⇒ a<X` and `X<Z, Z≤Y, Y<a ⇒ X<a`. The paper's implementation hint is followed: every contig carries its path number (union-find root; P3 ≠ P1, P2) and the parity condition is the orientation check (both edges must read P3 in one orientation). **Interpretation** (the paper gives no scoring): the constraints choose among the integer placements of P1 within the guide's ±⌊3σ⌋ window (the §3 tolerance) by maximal satisfied-minus-violated link weight (third-path pair: min of both weights); ties go to the guide's exact distance, then the smaller shift; a placement moved off the exact distance must fit into a gap (≥ 1 base to its neighbours of the other path). No constraint ⇒ exact distance (no behaviour change, default off). The whole P1 moves rigidly (the paper zippers contig by contig). Oracle `scaffold_huson6_oracle.py`: 400/400 random link graphs, 61 change the result.
 
 ### 5.6 Interleaving merge and transitive reduction (R1-WP15, A5-1, A5-3)
 

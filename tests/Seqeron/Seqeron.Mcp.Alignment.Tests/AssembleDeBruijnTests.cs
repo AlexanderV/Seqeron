@@ -18,6 +18,18 @@ public class AssembleDeBruijnTests
     }
 
     [Test]
+    public void AssembleDeBruijn_ArcsFromReadAdjacencyOnly_DelegatesVelvetReadConsecutiveArcs()
+    {
+        // Two k = 4 reads overlapping by k-1: the overlap graph joins them, Velvet's read-consecutive arcs do not (R2-WP4, A19-14).
+        var reads = new[] { "ACGT", "CGTT" };
+        var textbook = AlignmentTools.AssembleDeBruijn(reads, 20, 0.9, 4, 1, includeReverseComplement: false, clipTips: false, removeBubbles: false);
+        var velvet = AlignmentTools.AssembleDeBruijn(reads, 20, 0.9, 4, 1, includeReverseComplement: false, clipTips: false, removeBubbles: false,
+            arcsFromReadAdjacencyOnly: true);
+        Assert.That(textbook.Contigs, Is.EqualTo(new[] { "ACGTT" }));
+        Assert.That(velvet.Contigs.OrderBy(c => c, StringComparer.Ordinal), Is.EqualTo(new[] { "ACGT", "CGTT" }));
+    }
+
+    [Test]
     public void AssembleDeBruijn_Binding_InvokesSuccessfully()
     {
         // Overlapping reads share the 4-mers GGCG/GCGT, counted once: one non-branching path (single-strand model).

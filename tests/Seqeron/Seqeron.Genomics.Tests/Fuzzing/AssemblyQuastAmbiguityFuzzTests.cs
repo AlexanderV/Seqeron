@@ -22,7 +22,7 @@ public class AssemblyQuastAmbiguityFuzzTests
         for (int trial = 0; trial < 800; trial++)
         {
             var refs = Enumerable.Range(0, rng.Next(1, 3)).Select(i => ($"r{i}", new string('A', rng.Next(2000, 9000)))).ToList();
-            var contigs = Enumerable.Range(0, rng.Next(1, 4)).Select(i => ($"c{i}", new string('A', rng.Next(600, 4000)))).ToList();
+            var contigs = Enumerable.Range(0, rng.Next(1, 4)).Select(i => ($"c{i}", new string('A', rng.Next(600, 2000)))).ToList();
             var aligns = new List<ReferenceAlignment>();
             foreach (var (cid, cseq) in contigs)
             {

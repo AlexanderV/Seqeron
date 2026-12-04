@@ -78,6 +78,11 @@
         "type": "integer",
         "description": "Velvet -max_gap_count: the two branches must share at least (longer length - this) characters in their longest common subsequence, default 3.",
         "default": 3
+      },
+      "arcsFromReadAdjacencyOnly": {
+        "type": "boolean",
+        "description": "Velvet read-consecutive arcs (preGraphConstruction.c connectPreNodes): two k-mers are joined only when consecutive in a read (a (k+1)-mer of a read); a (k-1)-overlap that no read spans is no arc, so reads overlapping by only k-1 bases (or reads of exactly k bases) are not joined. Tip clipping, bubble removal and the coverage cut-off run on that arc set. Default false = every (k-1)-overlap of the k-mer set is an arc (textbook de Bruijn graph).",
+        "default": false
       }
     },
     "required": [

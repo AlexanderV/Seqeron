@@ -121,7 +121,7 @@ def spliced_case(rng, table):
     for pos in rng.sample(range(5, m - 5), 4): p[pos] = "W"
     prot = "".join(p); k = rng.randint(30, m - 30)
     e1 = back_translate(prot[:k], table, rng); e2 = back_translate(prot[k:], table, rng)
-    intron = "GT" + "".join(rng.choice("ACT") for _ in range(rng.randint(40, 70))) + "AG"
+    intron = "GT" + "".join(rng.choice("ACT") for _ in range(rng.randint(70, 110))) + "AG"   # > 57 nt: an intron must cost less than a 19-codon protein gap (11 + k) in the miniprot model
     left, right = rnd(rng, rng.randint(40, 200)), rnd(rng, rng.randint(40, 200))
     gene = e1 + intron + e2
     seq = left + gene + right; rev = rng.random() < 0.5

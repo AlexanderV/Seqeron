@@ -110,7 +110,12 @@ public class SequenceAssembler_ReadArcs_Tests
         var rng = new Random(11);
         for (int t = 0; t < 30; t++)
         {
-            string g = string.Concat(Enumerable.Range(0, 200).Select(_ => "ACGT"[rng.Next(4)]));
+            string g;
+            do
+            {
+                g = string.Concat(Enumerable.Range(0, 200).Select(_ => "ACGT"[rng.Next(4)]));
+            }
+            while (!DistinctOnBothStrands(g, 12)); // no palindromic k-mer (even k) that would join the two strands
             var reads = Enumerable.Range(0, 60).Select(_ => g.Substring(rng.Next(0, 160), 40)).ToList();
             string rcg = new(g.Reverse().Select(c => "TGCA"["ACGT".IndexOf(c)]).ToArray());
             var res = Run(reads, 12, true, 0, arcs: true, clean: true); // even k: no self-complementary (k-1)-mer, so no hairpin joins the strands

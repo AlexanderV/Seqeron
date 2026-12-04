@@ -2215,6 +2215,7 @@ public static partial class SequenceAssembler
     /// <param name="alignOverlaps">Try the ABySS gapped overlap alignment for a negative gap whose overlap does not agree exactly (default true).</param>
     /// <param name="minAlignedOverlap">Minimum matching columns of that alignment (ABySS <c>minOverlap</c>, default 20).</param>
     /// <param name="minAlignedIdentity">Minimum matches/columns of that alignment (ABySS <c>minIdentity</c>, default 0.9).</param>
+    /// <param name="combinatorialConstraints">Apply Huson et al. §6 combinatorial constraints (mate-edges to the target path or through a third path) to place the active path within the 3σ window of a σ-carrying guiding edge (default false).</param>
     /// <returns>The scaffolds, one string per scaffold, ordered by their lowest contig index.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="contigs"/> or <paramref name="links"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A link has <see cref="ScaffoldLink.StdDev"/> negative or not finite, <see cref="ScaffoldLink.Weight"/> &lt; 1 or a contig index outside [0, contigs.Count), or <paramref name="unknownGapLength"/> &lt; 1.</exception>
@@ -2227,7 +2228,8 @@ public static partial class SequenceAssembler
         bool transitiveReduction = false,
         bool alignOverlaps = true,
         int minAlignedOverlap = DefaultMinAlignedOverlap,
-        double minAlignedIdentity = DefaultMinAlignedIdentity)
+        double minAlignedIdentity = DefaultMinAlignedIdentity,
+        bool combinatorialConstraints = false)
     {
         ArgumentNullException.ThrowIfNull(contigs);
         ArgumentNullException.ThrowIfNull(links);
@@ -2273,6 +2275,8 @@ public static partial class SequenceAssembler
             return x;
         }
 
+        var constraints = combinatorialConstraints ? new CombinatorialConstraints(links, Find, partner, joinGap) : null;
+
         // Huson et al. Algorithm 5.1: mate-edges in descending weight; stable on input order.
         var order = Enumerable.Range(0, links.Count)
             .OrderByDescending(i => links[i].Weight)
@@ -2286,7 +2290,7 @@ public static partial class SequenceAssembler
             if (link.StdDev > 0)
             {
                 // Algorithm 5.1/5.2: a σ-carrying edge may also hit a path interior — interleave the paths.
-                if (r1 != r2 && TryMergePaths(link, contigs, sigmaLinks, partner, joinGap))
+                if (r1 != r2 && TryMergePaths(link, contigs, sigmaLinks, partner, joinGap, constraints))
                     parent[r1] = r2;
                 continue;
             }
@@ -2388,6 +2392,62 @@ public static partial class SequenceAssembler
     }
 
     /// <summary>
+    /// P1 shifted by <paramref name="shift"/> zippered into P2 by position; null when a path's own order changes or two
+    /// contigs of different paths overlap other than as an adjacent, sequence-confirmed overlap (or the guided pair itself).
+    /// </summary>
+    private static List<(LayoutEntry E, int Source)>? BuildMergedLayout(
+        List<LayoutEntry> l1, List<LayoutEntry> l2, long shift, ScaffoldLink guide, IReadOnlyList<string> contigs, bool strict = false)
+    {
+        var merged = new List<(LayoutEntry E, int Source)>(l1.Count + l2.Count);
+        foreach (var e in l1) merged.Add((e with { Pos = e.Pos + shift }, 1));
+        foreach (var e in l2) merged.Add((e, 2));
+        merged = merged.OrderBy(m => m.E.Pos).ThenBy(m => m.Source).ToList();
+
+        // each path keeps its own order
+        foreach (int src in new[] { 1, 2 })
+        {
+            var expected = (src == 1 ? l1 : l2).Select(e => e.Contig);
+            if (!merged.Where(m => m.Source == src).Select(m => m.E.Contig).SequenceEqual(expected)) return null;
+        }
+
+        // strict (a placement moved off the guide's exact distance by §6): the contig must fit into a gap of the other path
+        if (strict)
+        {
+            for (int i = 0; i + 1 < merged.Count; i++)
+            {
+                if (merged[i].Source != merged[i + 1].Source
+                    && merged[i + 1].E.Pos - (merged[i].E.Pos + contigs[merged[i].E.Contig].Length) < 1)
+                    return null;
+            }
+        }
+
+        // contigs of different paths may only overlap as adjacent, sequence-confirmed overlaps (or the guided pair itself)
+        for (int i = 0; i < merged.Count; i++)
+        {
+            long endI = merged[i].E.Pos + contigs[merged[i].E.Contig].Length;
+            for (int j = i + 1; j < merged.Count && merged[j].E.Pos < endI; j++)
+            {
+                if (merged[i].Source == merged[j].Source) continue;
+                bool guided = merged[i].E.Contig == guide.Contig1 && merged[j].E.Contig == guide.Contig2;
+                if (guided) continue;
+                if (j != i + 1) return null;
+                long overlap = endI - merged[j].E.Pos;
+                string x = OrientedContig(contigs, merged[i].E), y = OrientedContig(contigs, merged[j].E);
+                if (overlap > Math.Min(x.Length, y.Length)) return null;
+                for (int k = 0; k < overlap; k++)
+                {
+                    char p = SequenceCase.ToUpperAscii(x[x.Length - (int)overlap + k]);
+                    char q = SequenceCase.ToUpperAscii(y[k]);
+                    if (p != q && p != 'N' && q != 'N') return null;
+                }
+            }
+        }
+
+
+        return merged;
+    }
+
+    /// <summary>
     /// Algorithm 5.2 guided by <paramref name="guide"/> (Contig1 on path P1, Contig2 on path P2): P1 is
     /// placed in P2's coordinates so the guide's distance holds exactly, which interleaves ("zippers") the
     /// contigs of both paths by position. Fails when the guide implies a longer overlap than either contig, when a contig of P1 overlaps a contig of P2 other than as a
@@ -2396,7 +2456,8 @@ public static partial class SequenceAssembler
     /// the merged path (the inferred edges: the gaps between its consecutive contigs).
     /// </summary>
     private static bool TryMergePaths(
-        ScaffoldLink guide, IReadOnlyList<string> contigs, ScaffoldLink[] sigmaLinks, int[] partner, int[] joinGap)
+        ScaffoldLink guide, IReadOnlyList<string> contigs, ScaffoldLink[] sigmaLinks, int[] partner, int[] joinGap,
+        CombinatorialConstraints? constraints = null)
     {
         // a distance implying more overlap than either contig is long cannot be laid out
         if (guide.GapSize < 0
@@ -2410,41 +2471,22 @@ public static partial class SequenceAssembler
 
         long aEnd = l1.First(e => e.Contig == guide.Contig1).Pos + contigs[guide.Contig1].Length;
         long bStart = l2.First(e => e.Contig == guide.Contig2).Pos;
-        long shift = bStart - guide.GapSize - aEnd;
+        long exactShift = bStart - guide.GapSize - aEnd;
 
-        var merged = new List<(LayoutEntry E, int Source)>(l1.Count + l2.Count);
-        foreach (var e in l1) merged.Add((e with { Pos = e.Pos + shift }, 1));
-        foreach (var e in l2) merged.Add((e, 2));
-        merged = merged.OrderBy(m => m.E.Pos).ThenBy(m => m.Source).ToList();
+        // Huson §6 (opt-in): the guide's distance only fixes the placement of P1 up to 3σ; the combinatorial constraints
+        // (mate-edges to P2's contigs, or through a third path) choose among the placements within that window.
+        var shifts = new List<long> { exactShift };
+        if (constraints != null && guide.StdDev > 0)
+            shifts = constraints.CandidateShifts(l1, l2, guide, contigs, exactShift);
 
-        // each path keeps its own order
-        foreach (int src in new[] { 1, 2 })
+        List<(LayoutEntry E, int Source)>? merged = null;
+        foreach (long shift in shifts)
         {
-            var expected = (src == 1 ? l1 : l2).Select(e => e.Contig);
-            if (!merged.Where(m => m.Source == src).Select(m => m.E.Contig).SequenceEqual(expected)) return false;
+            merged = BuildMergedLayout(l1, l2, shift, guide, contigs, strict: shift != exactShift);
+            if (merged != null) break;
         }
 
-        // contigs of different paths may only overlap as adjacent, sequence-confirmed overlaps (or the guided pair itself)
-        for (int i = 0; i < merged.Count; i++)
-        {
-            long endI = merged[i].E.Pos + contigs[merged[i].E.Contig].Length;
-            for (int j = i + 1; j < merged.Count && merged[j].E.Pos < endI; j++)
-            {
-                if (merged[i].Source == merged[j].Source) continue;
-                bool guided = merged[i].E.Contig == guide.Contig1 && merged[j].E.Contig == guide.Contig2;
-                if (guided) continue;
-                if (j != i + 1) return false;
-                long overlap = endI - merged[j].E.Pos;
-                string x = OrientedContig(contigs, merged[i].E), y = OrientedContig(contigs, merged[j].E);
-                if (overlap > Math.Min(x.Length, y.Length)) return false;
-                for (int k = 0; k < overlap; k++)
-                {
-                    char p = SequenceCase.ToUpperAscii(x[x.Length - (int)overlap + k]);
-                    char q = SequenceCase.ToUpperAscii(y[k]);
-                    if (p != q && p != 'N' && q != 'N') return false;
-                }
-            }
-        }
+        if (merged == null) return false;
 
         var layout = merged.Select(m => m.E).ToList();
         var (h1, u1) = HappyUnhappy(l1, contigs, sigmaLinks);

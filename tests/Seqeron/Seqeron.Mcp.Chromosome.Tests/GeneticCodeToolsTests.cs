@@ -38,12 +38,13 @@ public class GeneticCodeToolsTests
     }
 
     [Test]
-    public void AssessProteinCompleteness_Table4_Complete()
+    public void AssessProteinCompleteness_Table4_Complete_AcceptsGeneticCode()
     {
         var m = new List<NamedSequence> { new("g", Protein) };
         var r = ChromosomeTools.AssessProteinCompleteness(Asm(), m, identityThreshold: 1.0, minLengthFraction: 1.0, geneticCode: 4);
         var s = ChromosomeTools.AssessProteinCompleteness(Asm(), m, identityThreshold: 1.0, minLengthFraction: 1.0);
-        Assert.That((r.Complete, s.Complete), Is.EqualTo((1, 0)));
+        // the Standard-code local alignment bridges the TGA stops, so it is also complete; only the table-4 search is exact
+        Assert.That((r.Complete, s.Complete), Is.EqualTo((1, 1)));
     }
 
     [Test]

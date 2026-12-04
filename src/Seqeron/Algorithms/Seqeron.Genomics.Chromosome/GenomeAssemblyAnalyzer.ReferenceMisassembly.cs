@@ -832,8 +832,7 @@ public static partial class GenomeAssemblyAnalyzer
             int locPen = Math.Max(2, Math.Min(25, (int)Math.Round(ctgLen * 0.01, MidpointRounding.ToEven))) - 1;
             var aligns = input.OrderBy(a => a.End).ThenBy(a => a.Len2).ToList();
             var solids = new List<QuastMapping>();
-            bool many = aligns.Count > BssCriticalNumberOfAligns;
-            if (many)
+            if (aligns.Count > BssCriticalNumberOfAligns)
             {
                 aligns = PruneBySolidAlignments(aligns, solids, extPen, 0.5, _o.MinAlignment);
             }
@@ -871,7 +870,8 @@ public static partial class GenomeAssemblyAnalyzer
                 if (nextSolid != curSolid) curSolid = nextSolid;
             }
 
-            if (many && _o.AmbiguityUsage != QuastAmbiguityUsage.All)
+            // best_set_selection.py tests the (possibly solid-pruned) list again, not the original count
+            if (aligns.Count > BssCriticalNumberOfAligns && _o.AmbiguityUsage != QuastAmbiguityUsage.All)
             {
                 // speed-up: ambiguity not checked; the last set reaching the maximal score
                 int k = sets.Count - 1;

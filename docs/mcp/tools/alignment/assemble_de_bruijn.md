@@ -38,6 +38,7 @@ Assemble reads using a de Bruijn graph: shred reads into their distinct k-mers (
 | `maxBubbleLength` | integer | No | Velvet -max_branch_length: longest bubble branch (sum of the node lengths after the divergence node, in k-mers = bp), default 100; the Dijkstra walk gives up after 2x this many nodes. (default: 100) |
 | `maxBubbleDivergence` | number | No | Velvet -max_divergence: maximum divergence 1 - LCS/length between the two branches of a bubble, in [0, 1], default 0.2. (default: 0.2) |
 | `maxBubbleGaps` | integer | No | Velvet -max_gap_count: the two branches must share at least (longer length - this) characters in their longest common subsequence, default 3. (default: 3) |
+| `arcsFromReadAdjacencyOnly` | boolean | No | Velvet read-consecutive arcs (preGraphConstruction.c connectPreNodes): two k-mers are joined only when consecutive in a read (a (k+1)-mer of a read); a (k-1)-overlap that no read spans is no arc, so reads overlapping by only k-1 bases (or reads of exactly k bases) are not joined. Tip clipping, bubble removal and the coverage cut-off run on that arc set. Default false = every (k-1)-overlap of the k-mer set is an arc (textbook de Bruijn graph). |
 
 ## Output Schema
 
@@ -163,3 +164,7 @@ double-stranded graph, reads `GATTACAGGT` and `TAAGGACCTG` (k = 5) join into `GA
 
 - Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L223](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L223)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)
+
+### Example 1g: Read-consecutive arcs (Velvet)
+
+Two reads of exactly k = 4 bases that overlap by k-1 = 3 (`ACGT`, `CGTT`), `clipTips: false`, `removeBubbles: false`, `includeReverseComplement: false`: the default graph joins them (`ACGTT`); with `arcsFromReadAdjacencyOnly: true` no read spans the (k+1)-mer `ACGTT`, so there is no arc and the contigs are `ACGT` and `CGTT` (Velvet `connectPreNodes` creates arcs only between consecutive k-mers of one read).
