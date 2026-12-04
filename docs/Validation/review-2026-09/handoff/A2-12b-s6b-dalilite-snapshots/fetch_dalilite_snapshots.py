@@ -19,6 +19,13 @@ New in run 3 (what the run-2 data shows is still missing): (a) PAGE LEADS: the 2
 `/software/` as extra bases and the release names 4.0 / 4.1 / 5.0, `DaliLite.v1` / `.v5`; (c) the 1539 (base, name) pairs that run 2 answered 404 are not asked again (run2_known_404.txt; DALI_REPROBE=1 asks them again).
 RUN 5 (B09 WP92, DALI_MODE=run5): the two DaliLite.pdf that run 4 downloaded but could not read (pdftotext + an own decoder; run5_pdfs.tsv) and the hosts that the pages of runs 3 / 4 link to and no run asked (run5_bases.tsv: CDX prefixes + name matrix).
 Requests are serial, >= DALI_DELAY seconds apart (default 2.5), retried with back-off 30 s ... 15 min on 429 / 5xx / connection faults; every request is OK / NOT-FOUND / FAILED / TOO-LARGE / TIMEOUT and FAILED is never read as "not archived".
+RUN 6 REPAIRS (B09 WP94, F385; found in the user's run 6, which spent ~33 min on each malformed link such as `.../casp5.html ` and `.../Andreas Heger`: curl answers rc=3 at once, the old code retried every rc != 0 seven
+times with pauses 30 ... 900 s): (1) every href is NORMALISED before it is queued (whitespace / control / no-break space stripped, spaces and other illegal characters percent-encoded, valid %XX kept, fragment dropped, scheme / host /
+port kept; the raw href stays in the log: `LINK-NORMALISED` / `BADHREF` / `CANDIDATE ... (href '...')`); (2) curl return codes are CLASSIFIED: rc 1 / 3 / 4 (bad URL, unsupported protocol) = final `BADURL` at once; rc 5 / 6 (cannot resolve):
+2 retries, then `UNRESOLVED`; every other transient answer (5xx, 429, 000, rc 7 / 28 / 35 / 52 / 55 / 56 ...) at most 3 retries (30 / 60 / 120 s, about 3.5 min of back-off) and then `GIVEUP`; GIVEUP and UNRESOLVED are UNANSWERED items: counted in the
+SUMMARY (`gaveup= unresolved= badurl=`), listed in out/run6_gaveup.txt, never read as "not archived" and re-asked by the resume; 8 GIVEUPs in a row stop the run (network down; `./run.sh run6 resume` continues);
+(3) RESUME (`DALI_RESUME=1`, `./run.sh run6 resume`): the previous run's logs / pages / CDX files are read from out/prev_run*/, every request that has a FINAL answer there (200 page whose text was saved, 404, BADURL, TOO-LARGE, ...) is not asked
+again (`RESUMED-SKIP`), the links of saved pages are followed again from their saved text, only unanswered / GIVEUP / 000 / 5xx requests are asked; (4) a crash of the script is logged (`CRASH`) and the summary written, so that the zip is complete.
 Neutral User-Agent `Seqeron-review/1.0`; no account data. Usage: fetch_dalilite_snapshots.py OUTDIR"""
 import hashlib, io, json, os, re, signal, subprocess, sys, tarfile, time, urllib.parse, zipfile
 
@@ -29,7 +36,11 @@ for d in ('found', 'inspect', 'listings', 'cdx', 'pages'):
 logf = open(f'{out}/requests.log', 'a')
 DELAY = float(os.environ.get('DALI_DELAY', '2.5'))
 SCALE = float(os.environ.get('DALI_BACKOFF_SCALE', '1'))     # 1 in the package; the self-test uses a small number
-BACKOFF = [30 * SCALE, 60 * SCALE, 120 * SCALE, 300 * SCALE, 600 * SCALE, 900 * SCALE]
+MAX_RETRIES = int(os.environ.get('DALI_MAX_RETRIES', '3'))                                # transient answers: at most 3 retries (30 + 60 + 120 s of back-off), then GIVEUP
+BACKOFF = [30 * SCALE, 60 * SCALE, 120 * SCALE]
+URL_BUDGET = 420 * SCALE                                                                  # no URL may cost more than this many seconds (requests + back-off) before GIVEUP
+ABORT_STREAK = int(os.environ.get('DALI_ABORT_STREAK', '8'))                              # this many GIVEUP / UNRESOLVED in a row = the network is down: stop (resume continues)
+RESUME = bool(os.environ.get('DALI_RESUME'))
 ARCHIVE = os.environ.get('DALI_ARCHIVE_HOST', 'https://web.archive.org')       # self-test only: a local mock of the archive
 CAP = int(os.environ.get('DALI_MAX_BYTES', str(20 * 1024 * 1024)))               # largest file that is downloaded (the real releases are 0.8 - 1.4 MB)
 CDX_LIMIT = int(os.environ.get('DALI_CDX_LIMIT', '5000'))
@@ -38,9 +49,10 @@ GET_TIME = int(os.environ.get('DALI_GET_TIME', '600'))
 KNOWN_404 = os.environ.get('DALI_KNOWN_404', os.path.join(os.path.dirname(os.path.abspath(out)), 'run2_known_404.txt'))
 T0 = time.time()
 counter = [0]
-stats = {'ok': 0, 'notfound': 0, 'failed': 0, 'toolarge': 0, 'timeout': 0}
+stats = {'ok': 0, 'notfound': 0, 'failed': 0, 'toolarge': 0, 'timeout': 0, 'badurl': 0, 'gaveup': 0, 'unresolved': 0}
+gaveup_list = []      # (status, url, rc, http, stage): unanswered items, listed in out/run6_gaveup.txt
 last_request = [0.0]
-fail_streak = [0]
+giveup_streak = [0]
 stage = ['init']
 report_lines = {}     # archive name -> report line
 state = {'cdx_truncated': [], 'rejected': 0, 'pages': 0, 'skipped_known': 0, 'same_capture': 0, 'external_dali_links': []}
@@ -72,13 +84,171 @@ def log(msg):
     print(msg, flush=True)
 
 
+# ---- URL hygiene (WP94): normalise every href before it is queued; never let a malformed URL reach the retry loop -----------------------------------------------------------------------------------
+_EDGE = ''.join(chr(c) for c in list(range(0, 33)) + list(range(127, 161))) + '​‌‍‎‏    　﻿'
+_SAFE = set('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~:/?&=+,;@!$\'()*')
+_AUTH_OK = re.compile(r"^[A-Za-z0-9._~%!$&'()*+,;=:@\[\]-]*$")
+
+
+def _pct(c):
+    try:
+        b = c.encode('latin-1') if ord(c) < 256 else c.encode('utf-8')
+    except UnicodeError:
+        b = c.encode('utf-8', 'replace')
+    return ''.join('%%%02X' % x for x in b)
+
+
+def normalize_url(raw):
+    """A URL that curl accepts, or None when it cannot be repaired. Strips surrounding whitespace / control / no-break-space characters, drops the fragment and inner tabs / newlines, percent-encodes spaces and
+    every other illegal character of the path / query (a valid %XX escape is kept, a lone % becomes %25), keeps scheme, host and port; an authority with an illegal character or a port above 65535 is not repairable (None)."""
+    if raw is None:
+        return None
+    s = raw.strip(_EDGE).split('#', 1)[0]
+    s = re.sub(r'[\t\r\n]', '', s)
+    if not s:
+        return None
+    m = re.match(r'^([A-Za-z][A-Za-z0-9+.-]*):(//)?([^/?]*)(.*)$', s, re.S)
+    if m and m.group(2):
+        scheme, auth, rest = m.group(1), m.group(3), m.group(4)
+        hostport = auth.rsplit('@', 1)[-1]
+        pm = re.search(r':(\d*)$', hostport) if not hostport.endswith(']') else None
+        if not auth or not _AUTH_OK.match(auth) or not hostport.strip(':') or (pm and pm.group(1) and int(pm.group(1)) > 65535):
+            return None
+        head = f'{scheme}://{auth}'
+    else:
+        head, rest = '', s
+    out_ = []
+    i = 0
+    while i < len(rest):
+        c = rest[i]
+        if c == '%' and re.fullmatch(r'%[0-9A-Fa-f]{2}', rest[i:i + 3]):
+            out_.append(rest[i:i + 3])
+            i += 3
+            continue
+        out_.append(c if c in _SAFE else _pct(c))
+        i += 1
+    return head + ''.join(out_)
+
+
+def uparse(u):
+    """urllib.parse.urlparse that never raises (a malformed IPv6 host raised ValueError and would have killed the run)."""
+    try:
+        return urllib.parse.urlparse(u)
+    except ValueError:
+        return urllib.parse.ParseResult('', '', '', '', '', '')
+
+
+def safe_name(s, n=80):
+    """A file-name part: unusual characters -> _, at most n characters (a long link must not raise `File name too long`)."""
+    return re.sub(r'[^A-Za-z0-9._-]', '_', s)[:n]
+
+
+BADURL_RC = {1, 3, 4, 43}          # curl: unsupported protocol / URL malformed / feature not built in / bad function argument: retrying cannot help
+UNRESOLVED_RC = {5, 6}             # could not resolve proxy / host
+HTTP_TRANSIENT = ('429', '000', '')
+
+
+def decide(rc, http, size, head):
+    """The FINAL status of one curl attempt, or None when the answer is transient (to be retried within the cap): TOO-LARGE (rc 63), TIMEOUT (rc 28 with data flowing), BADURL, OK (2xx / 3xx), NOT-FOUND (4xx)."""
+    data_flowing = (not head) and http.startswith('2') and size > 0
+    if rc == 63:
+        return 'TOO-LARGE'
+    if rc == 28 and data_flowing:
+        return 'TIMEOUT'
+    if rc in BADURL_RC or rc == -2:
+        return 'BADURL'
+    if rc != 0:
+        return None
+    if http.startswith('5') or http in HTTP_TRANSIENT:
+        return None
+    return 'OK' if http[:1] in ('2', '3') else 'NOT-FOUND'
+
+
+def retry_cap(rc, http, size, head):
+    """How many retries this kind of failure gets before GIVEUP (UNRESOLVED for an unresolvable host)."""
+    if rc in UNRESOLVED_RC:
+        return 2
+    if rc == 2:
+        return 1
+    if (rc not in (0, 28) and (not head) and http.startswith('2') and size > 0) or (rc == 28 and head):
+        return 1                                                  # the connection broke with data flowing / a HEAD timed out on a redirect: one more try
+    return MAX_RETRIES
+
+
+# ---- RESUME: what the previous run(s) already answered (out/prev_run*/ built by run.sh from the previous ./out) ------------------------------------------------------------------------------------
+resume = {'final': {}, 'pages': {}, 'data': set(), 'cdx_done': set(), 'dirs': [], 'prev_requests': 0, 'skipped': 0}
+
+
+def rkey(url):
+    """Resume key of a request URL: an archive URL without its scheme / host (`/web/<when>id_/<url>`, `/cdx/...`), so that a resume keeps working when the archive is reached by another name (the self-test uses a different local port)."""
+    return re.sub(r'^https?://[^/]+(?=/(?:web|cdx)/)', '', url)
+
+
+def load_resume():
+    import glob
+    dirs = sorted(glob.glob(os.path.join(out, 'prev_run*')), key=lambda d: int(re.sub(r'\D', '', os.path.basename(d)) or 0))
+    resume['dirs'] = dirs
+    last = None
+    for d in dirs:
+        rl = os.path.join(d, 'requests.log')
+        if os.path.exists(rl):
+            for line in open(rl, errors='replace'):
+                line = line.rstrip('\n')
+                if line.startswith('REQ '):
+                    p = line.split('\t')
+                    if len(p) < 8:
+                        continue
+                    kv = dict(x.split('=', 1) for x in p[3:] if '=' in x)
+                    try:
+                        rc, size = int(kv.get('rc', '-1')), int(kv.get('bytes', '0') or 0)
+                    except ValueError:
+                        continue
+                    resume['prev_requests'] += 1
+                    key = (p[1], rkey(p[2]))
+                    st = decide(rc, kv.get('http', ''), size, p[1] == 'HEAD')
+                    resume['final'][key] = dict(status=st, http=kv.get('http', ''), final=kv.get('final', ''), ctype=kv.get('type', ''), size=size) if st else None
+                    last = key
+                elif line.startswith('RESULT ') and last:
+                    m = re.match(r'^RESULT (\S+) (.*?) rc=(-?\d+) http=(\S*)', line)
+                    if m and rkey(m.group(2)) == last[1]:
+                        if m.group(1) in ('TOO-LARGE', 'TIMEOUT', 'BADURL'):
+                            prev = resume['final'].get(last) or dict(http=m.group(4), final='', ctype='', size=0)
+                            resume['final'][last] = dict(prev, status=m.group(1))
+                        else:
+                            resume['final'][last] = None                       # FAILED / GIVEUP / UNRESOLVED: asked again
+                elif line.startswith('PAGE-DATA '):
+                    m = re.match(r'^PAGE-DATA (\S+) (\S+) sha256=', line)
+                    if m:
+                        resume['data'].add((m.group(1), m.group(2)))
+                elif line.startswith('CDX '):
+                    m = re.match(r'^CDX (.*): (\d+) rows(?: \(resumed[^)]*\))?$', line)
+                    if m:
+                        resume['cdx_done'].add(m.group(1))
+        for fn in glob.glob(os.path.join(d, 'pages', '*.txt')):
+            try:
+                with open(fn, errors='replace') as f:
+                    h = f.readline().rstrip('\n').split('\t')
+            except OSError:
+                continue
+            if len(h) >= 2:
+                resume['pages'][(h[0], h[1])] = fn
+    answered = sum(1 for v in resume['final'].values() if v)
+    log(f'RESUME {len(dirs)} previous part(s) {[os.path.basename(d) for d in dirs]}: {resume["prev_requests"]} requests read, {answered} URLs with a final answer, {len(resume["pages"])} saved pages, {len(resume["data"])} PAGE-DATA, '
+        f'{len(resume["cdx_done"])} complete CDX queries; everything else is asked again')
+
+
+def resume_answer(method, url):
+    return resume['final'].get((method, rkey(url))) if RESUME else None
+
+
 def write_summary(final=False):
     """report.txt (SUMMARY line + one line per kept archive), summary.json, found_index.tsv: rewritten as things happen."""
     head = (f'SUMMARY{" FINAL" if final else " (in progress)"} stage={stage[0]} elapsed_s={int(time.time() - T0)} requests={counter[0]} ok={stats["ok"]} notfound={stats["notfound"]} failed={stats["failed"]} '
             f'toolarge={stats["toolarge"]} timeout={stats["timeout"]} archives_kept={len(kept)} rejected_candidates={state["rejected"]} text_pages={state["pages"]} skipped_known_404={state["skipped_known"]} '
             f'same_capture_skips={state["same_capture"]} cdx_truncated={len(state["cdx_truncated"])} run4_not_read={state.get("run4_not_read", 0)} run4_capped={state.get("run4_capped", 0)} '
             f'run5_pdfs={state.get("run5_pdfs", 0)} run5_pdfs_read={state.get("run5_pdfs_read", 0)} run5_capped={state.get("run5_capped", 0)} '
-            f'run6_listed={state.get("run6_listed", 0)} run6_read={state.get("run6_read", 0)} run6_not_read={state.get("run6_not_read", 0)} run6_capped={state.get("run6_capped", 0)} run6_parts={",".join(state.get("run6_parts", [])) or "-"}')
+            f'run6_listed={state.get("run6_listed", 0)} run6_read={state.get("run6_read", 0)} run6_not_read={state.get("run6_not_read", 0)} run6_capped={state.get("run6_capped", 0)} run6_parts={",".join(state.get("run6_parts", [])) or "-"} '
+            f'badurl={stats["badurl"]} gaveup={stats["gaveup"]} unresolved={stats["unresolved"]} resumed_skipped={resume["skipped"]} prev_parts={len(resume["dirs"])} prev_requests={resume["prev_requests"]}')
     with open(f'{out}/report.txt', 'w') as f:
         f.write(head + '\n')
         for n in sorted(report_lines):
@@ -86,6 +256,10 @@ def write_summary(final=False):
     with open(f'{out}/summary.json', 'w') as f:
         json.dump({'final': final, 'stage': stage[0], 'elapsed_s': int(time.time() - T0), 'requests': counter[0], **stats, **{k: v for k, v in state.items()}, 'kept': len(kept), 'candidates': candidates,
                    'version_mentions': {k: sorted(v) for k, v in version_mentions.items()}}, f, indent=1)
+    with open(f'{out}/run6_gaveup.txt', 'w') as f:       # unanswered items (no answer after the capped retries): NOT evidence of absence; `./run.sh run6 resume` asks them again
+        f.write('# status\turl\trc\thttp\tstage\n')
+        for g in gaveup_list:
+            f.write('\t'.join(str(x) for x in g) + '\n')
     with open(f'{out}/found_index.tsv', 'w') as f:
         f.write('name\tsha256\tbytes\tmagic\tsnapshot\tfinal\n')
         for sha, (name, snap, final_url, m, size) in sorted(kept.items(), key=lambda kv: kv[1][0]):
@@ -101,8 +275,12 @@ def pace():
 
 def once(url, dest=None, head=False, max_time=240, cap=None):
     """One curl attempt (follows redirects). Returns dict(rc, http, final, ctype, size, retry_after, clen, err, killed). A GET is polled: it is killed when the file grows above `cap`."""
+    nu = normalize_url(url) if re.search(r'[^A-Za-z0-9\-._~:/?&=+,;@!$\'()*%]', url) else url      # only a URL with an illegal character is rewritten (valid ones, e.g. the CDX queries, are sent as they are)
+    if nu is None:
+        return dict(rc=3, http='000', final='', ctype='', size=0, retry_after=0, clen=0, err='URL cannot be normalised: not requested', killed=None)
+    url = nu
     pace()
-    cmd = ['curl', '-sS', '-L', '-A', UA, '--connect-timeout', '25', '--max-time', str(max_time), '--max-redirs', '8', '-D', '-', '-w', '\n@@%{http_code}|%{url_effective}|%{content_type}|%{size_download}']
+    cmd = ['curl', '-sS', '-g', '-L', '-A', UA, '--connect-timeout', '25', '--max-time', str(max_time), '--max-redirs', '8', '-D', '-', '-w', '\n@@%{http_code}|%{url_effective}|%{content_type}|%{size_download}']
     if head:
         cmd.insert(1, '-I')
     else:
@@ -127,8 +305,8 @@ def once(url, dest=None, head=False, max_time=240, cap=None):
                     p.kill()
                     so, se = p.communicate()
                     break
-    except OSError as e:
-        return dict(rc=-1, http='000', final='', ctype='', size=0, retry_after=0, clen=0, err=f'EXCEPTION {type(e).__name__} {e}', killed=None)
+    except (OSError, ValueError) as e:      # ValueError: an embedded NUL in the argument; OSError: curl cannot be started
+        return dict(rc=-2 if isinstance(e, ValueError) else -1, http='000', final='', ctype='', size=0, retry_after=0, clen=0, err=f'EXCEPTION {type(e).__name__} {e}', killed=None)
     finally:
         if p is not None and p.poll() is None:
             p.kill()
@@ -149,12 +327,17 @@ def once(url, dest=None, head=False, max_time=240, cap=None):
 
 
 def fetch(url, dest=None, head=False, max_time=240, cap=None):
-    """Polite request: serial, delayed, retried with back-off. Returns dict(status, http, final, ctype, size, clen, ts); status is OK (2xx / 3xx resolved), NOT-FOUND (404 / 403 / 410 / 400),
-    TOO-LARGE (above the cap, final), TIMEOUT (rc 28 with data flowing, final) or FAILED (no answer even after the retries)."""
+    """Polite request: serial, delayed, retried with a CAPPED back-off. Returns dict(status, http, final, ctype, size, clen, ts); status is OK (2xx / 3xx resolved), NOT-FOUND (4xx), BADURL (curl rc 1 / 3 / 4: final at once),
+    TOO-LARGE (above the cap, final), TIMEOUT (rc 28 with data flowing, final), UNRESOLVED (rc 5 / 6 after 2 retries) or GIVEUP (transient answers after 3 retries: 30 / 60 / 120 s). UNRESOLVED / GIVEUP are NOT answers."""
+    ans = resume_answer('HEAD' if head else 'GET', url)
+    if ans and (ans['status'] == 'BADURL' or (head and (ans['status'] in ('NOT-FOUND', 'TOO-LARGE', 'TIMEOUT') or (ans['status'] == 'OK' and 'html' in ans['ctype'].lower())))):
+        resume['skipped'] += 1
+        log(f'RESUMED-SKIP {"HEAD" if head else "GET"} {url} status={ans["status"]} http={ans["http"]} (final answer of a previous part)')
+        ts = (re.search(r'/web/(\d{14})id_/', ans['final'] or '') or [None, ''])[1]
+        return dict(status=ans['status'], http=ans['http'], final=ans['final'], ctype=ans['ctype'], size=ans['size'], clen=0, ts=ts)
     r = None
-    partial_retries = 0
-    head_timeouts = 0
-    for attempt in range(len(BACKOFF) + 1):
+    t_start = time.time()
+    for attempt in range(MAX_RETRIES + 2):
         counter[0] += 1
         rid = counter[0]
         r = once(url, dest, head, max_time, cap)
@@ -164,42 +347,31 @@ def fetch(url, dest=None, head=False, max_time=240, cap=None):
             write_summary()
         ts = (re.search(r'/web/(\d{14})id_/', r['final'] or '') or [None, ''])[1]
         res = dict(status='', http=r['http'], final=r['final'], ctype=r['ctype'], size=r['size'], clen=r['clen'], ts=ts)
-        data_flowing = (not head) and r['http'].startswith('2') and r['size'] > 0
-        if r['rc'] == 63:
-            res['status'] = 'TOO-LARGE'
-        elif r['rc'] == 28 and data_flowing:
-            res['status'] = 'TIMEOUT'
-        elif r['rc'] != 0 and data_flowing:
-            partial_retries += 1                       # rc 92 / 56 / 18: the connection broke with data flowing: one more try, not seven
-            if partial_retries > 1:
-                res['status'] = 'FAILED'
-        elif r['rc'] == 28 and head:
-            head_timeouts += 1                         # a HEAD that times out on a redirect: at most one retry
-            if head_timeouts > 1:
-                res['status'] = 'FAILED'
-        if not res['status']:
-            transient = r['rc'] != 0 or r['http'] in ('429', '500', '502', '503', '504', '000')
-            if not transient:
-                res['status'] = 'OK' if r['http'].startswith('2') else ('NOT-FOUND' if r['http'] in ('404', '403', '410', '400') else 'OK')
-        if res['status']:
-            if res['status'] in ('OK', 'NOT-FOUND'):
-                fail_streak[0] = 0
-            key = {'OK': 'ok', 'NOT-FOUND': 'notfound', 'FAILED': 'failed', 'TOO-LARGE': 'toolarge', 'TIMEOUT': 'timeout'}[res['status']]
-            stats[key] += 1
-            if res['status'] in ('FAILED', 'TOO-LARGE', 'TIMEOUT'):
-                log(f'RESULT {res["status"]} {url} rc={r["rc"]} http={r["http"]} bytes={r["size"]}')
+        st = decide(r['rc'], r['http'], r['size'], head)
+        if st:
+            res['status'] = st
+            giveup_streak[0] = 0
+            stats[{'OK': 'ok', 'NOT-FOUND': 'notfound', 'TOO-LARGE': 'toolarge', 'TIMEOUT': 'timeout', 'BADURL': 'badurl'}[st]] += 1
+            if st in ('TOO-LARGE', 'TIMEOUT', 'BADURL'):
+                log(f'RESULT {st} {url} rc={r["rc"]} http={r["http"]} bytes={r["size"]}')
             return res
-        fail_streak[0] += 1
-        if attempt == len(BACKOFF):
+        pause = BACKOFF[min(attempt, len(BACKOFF) - 1)]
+        if r['retry_after']:
+            pause = max(pause, min(r['retry_after'], BACKOFF[-1]))           # Retry-After is honoured up to the largest back-off step: a stuck URL never costs more than a few minutes
+        if attempt >= retry_cap(r['rc'], r['http'], r['size'], head) or time.time() - t_start + pause > URL_BUDGET:
             break
-        pause = max(BACKOFF[attempt], r['retry_after'])
-        if fail_streak[0] >= 10:
-            pause = max(pause, 900 * SCALE)
-        log(f'BACKOFF {pause}s after rc={r["rc"]} http={r["http"]}')
+        log(f'BACKOFF {pause}s after rc={r["rc"]} http={r["http"]} (retry {attempt + 1} of at most {retry_cap(r["rc"], r["http"], r["size"], head)})')
         time.sleep(pause)
+    final_status = 'UNRESOLVED' if r['rc'] in UNRESOLVED_RC else 'GIVEUP'
     stats['failed'] += 1
-    res = dict(status='FAILED', http=r['http'], final=r['final'], ctype=r['ctype'], size=r['size'], clen=r['clen'], ts='')
-    log(f'RESULT FAILED {url} rc={r["rc"]} http={r["http"]}')
+    stats['unresolved' if final_status == 'UNRESOLVED' else 'gaveup'] += 1
+    gaveup_list.append((final_status, url, r['rc'], r['http'], stage[0]))
+    res = dict(status=final_status, http=r['http'], final=r['final'], ctype=r['ctype'], size=r['size'], clen=r['clen'], ts='')
+    log(f'RESULT {final_status} {url} rc={r["rc"]} http={r["http"]} (UNANSWERED: listed in run6_gaveup.txt, asked again by `run.sh run6 resume`)')
+    write_summary()
+    giveup_streak[0] += 1
+    if giveup_streak[0] >= ABORT_STREAK:
+        raise Stopped('NETWORK-DOWN')
     return res
 
 
@@ -267,7 +439,7 @@ def candidate_kind(url):
 
 
 def snap_url(when, url):
-    return f'{ARCHIVE}/web/{when}id_/{url}'
+    return f'{ARCHIVE}/web/{when}id_/{normalize_url(url) or url}'
 
 
 def fetch_text(url, tag, cap=5_000_000):
@@ -282,17 +454,41 @@ def fetch_text(url, tag, cap=5_000_000):
     return r, text
 
 
+RAW_HREF = {}          # normalised link -> the raw href as written on the page (the log keeps both: the proof stays traceable)
+
+
 def links_of(text, base_final):
+    """The links of a page, NORMALISED (see normalize_url): surrounding whitespace stripped, spaces / illegal characters percent-encoded, fragment dropped. The raw href is logged when it differs (`LINK-NORMALISED`),
+    one that cannot be repaired is logged (`BADHREF`) and dropped from the queue, never retried."""
     res = []
     m = re.search(r'/web/\d+id_/(https?://[^ ]+)$', base_final or '')
     origin = m.group(1) if m else ''
-    for h in re.findall(r'(?:href|src)\s*=\s*["\']([^"\']+)["\']', text, re.I):
-        h = h.split('#')[0]
-        if not h or h.startswith(('mailto:', 'javascript:')):
+    for raw in re.findall(r'(?:href|src)\s*=\s*["\']([^"\']+)["\']', text, re.I):
+        h = raw.strip(_EDGE).split('#')[0]
+        if not h or h.startswith(('mailto:', 'javascript:', 'data:', 'tel:')):
             continue
         h = re.sub(r'^(?:https?://web\.archive\.org)?/web/\d+(?:id_|if_|im_)?/', '', h)
-        res.append(urllib.parse.urljoin(origin, h) if origin and not re.match(r'^[a-z]+://', h) else h)
+        try:
+            joined = urllib.parse.urljoin(origin, h) if origin and not re.match(r'^[a-z]+://', h) else h
+        except ValueError:
+            joined = h
+        n = normalize_url(joined)
+        if n is None:
+            state['badhref'] = state.get('badhref', 0) + 1
+            log(f'BADHREF {raw!r} (cannot be normalised: not queued) on {origin}')
+            continue
+        if n != joined or raw != raw.strip():
+            if n not in RAW_HREF:
+                state['href_normalised'] = state.get('href_normalised', 0) + 1
+                log(f'LINK-NORMALISED {raw!r} -> {n} (on {origin})')
+        RAW_HREF.setdefault(n, raw)
+        res.append(n)
     return res
+
+
+def raw_note(h):
+    r = RAW_HREF.get(h)
+    return f' (raw href {r!r})' if r is not None and r != h else ''
 
 
 def note_versions(src, text):
@@ -305,7 +501,7 @@ def follow_links(text, final, why, page_queue):
     for h in links_of(text, final):
         if candidate_kind(h):
             if candidates.setdefault(h, why) is why:
-                log(f'CANDIDATE {h} <- {why}')
+                log(f'CANDIDATE {h} <- {why}{raw_note(h)}')
         elif page_queue is not None and not TEXT_EXT.search(h.split('?')[0]) and '?' not in h and PAGE_PATH.search(h) and re.match(r'https?://', h):
             page_queue.setdefault(h, why)
 
@@ -319,6 +515,21 @@ def cdx(params, tag, label):
     """All rows (timestamp, statuscode, mimetype, digest, original) of a CDX query, paginated by resumeKey; TRUNCATED when the page cap stops it. Raw text saved as cdx/<tag>.txt."""
     rows = []
     key = ''
+    if RESUME and label in resume['cdx_done']:                        # a complete CDX query of a previous part: its rows are read from the saved file, nothing is asked
+        for d in reversed(resume['dirs']):
+            fn = f'{d}/cdx/{tag}.txt'
+            if os.path.exists(fn):
+                lines_ = open(fn, errors='replace').read().split('\n')
+                for line in lines_:
+                    f_ = line.split(None, 4)
+                    if len(f_) == 5:
+                        rows.append(tuple(f_))
+                open(f'{out}/cdx/{tag}.txt', 'w').write('\n'.join(l for l in lines_ if l.strip()) + '\n')
+                cdx_ok[0] = True
+                resume['skipped'] += 1
+                log(f'CDX {label}: {len(rows)} rows (resumed from {os.path.basename(d)}: not asked again)')
+                return rows
+        rows = []
     raw = open(f'{out}/cdx/{tag}.txt', 'w')
     ok = False
     cdx_ok[0] = False
@@ -374,7 +585,7 @@ def get_capture(url, when):
         sha = hashlib.sha256(open(tmp, 'rb').read()).hexdigest()
         fresh = sha not in kept
         if fresh:
-            name = f'{len(kept) + 1:02d}_{re.sub(r"[^A-Za-z0-9._-]", "_", os.path.basename(urllib.parse.urlparse(url).path))}'
+            name = f'{len(kept) + 1:02d}_{safe_name(os.path.basename(uparse(url).path))}'
             os.replace(tmp, f'{out}/found/{name}')
             kept[sha] = (name, snap, r['final'], m, r['size'])
         log(f'KEPT\t{"new" if fresh else "duplicate"}\t{snap}\tfinal={r["final"]}\t{m}\t{r["size"]}\tsha256={sha}')
@@ -462,7 +673,7 @@ def inspect_kept(sha):
         os.makedirs(d, exist_ok=True)
         open(d + '/members.txt', 'w').write('\n'.join(names))
         for k, v in texts.items():
-            open(d + '/' + re.sub(r'[^A-Za-z0-9._-]', '_', k), 'w').write(v)
+            open(d + '/' + safe_name(k), 'w').write(v)
         script = [v for k, v in texts.items() if re.search(r'(^|/)DaliLite$', k)]
         chg = '\n'.join(v for k, v in texts.items() if k.endswith('CHANGES'))
         vers = re.findall(r'(?:Changes in )?DaliLite v\.?\s*([0-9.]+)', chg)
@@ -541,7 +752,7 @@ def run():
         for ts, status, mime, digest, orig in rows1 + rows2:
             if candidate_kind(orig):
                 candidates.setdefault(orig, f'CDX {b} {ts} {status}')
-            if status == '200' and re.match(r'text/(html|plain)', mime) and not TEXT_EXT.search(orig.split('?')[0]) and '?' not in orig and PAGE_PATH.search(urllib.parse.urlparse(orig).path):
+            if status == '200' and re.match(r'text/(html|plain)', mime) and not TEXT_EXT.search(orig.split('?')[0]) and '?' not in orig and PAGE_PATH.search(uparse(orig).path):
                 cdx_pages.setdefault((orig, ts), b)
     write_summary()
 
@@ -561,7 +772,7 @@ def run():
                 continue
             n_pages += 1
             state['pages'] = n_pages
-            fn = f'{out}/pages/{n_pages:03d}_{ts}_{re.sub(r"[^A-Za-z0-9._-]", "_", os.path.basename(urllib.parse.urlparse(u).path) or "index")}.txt'
+            fn = f'{out}/pages/{n_pages:03d}_{ts}_{safe_name(os.path.basename(uparse(u).path) or "index")}.txt'
             open(fn, 'w').write(f'{u}\t{ts}\t{r["final"]}\n' + text)
             log(f'PAGE {u} {ts} ({len(text)} bytes) -> {os.path.basename(fn)}')
             note_versions(u, text)
@@ -580,7 +791,7 @@ def run():
         if r['status'] == 'OK' and text:
             n_pages += 1
             state['pages'] = n_pages
-            open(f'{out}/pages/{n_pages:03d}_lead_{re.sub(r"[^A-Za-z0-9._-]", "_", os.path.basename(urllib.parse.urlparse(h).path) or "index")}.txt', 'w').write(f'{h}\t2008\t{r["final"]}\n' + text)
+            open(f'{out}/pages/{n_pages:03d}_lead_{safe_name(os.path.basename(uparse(h).path) or "index")}.txt', 'w').write(f'{h}\t2008\t{r["final"]}\n' + text)
             log(f'PAGE {h} lead ({len(text)} bytes)')
             note_versions(h, text)
             follow_links(text, r['final'], f'link on lead page {h}', None)
@@ -599,9 +810,9 @@ def run():
     for i, u in enumerate(urls, 1):
         answers[u] = probe(u, 2008)
     kept_urls = [u for u in urls if answers.get(u) == 'KEPT']
-    failed = [u for u in urls if answers.get(u) == 'FAILED']
+    failed = [u for u in urls if answers.get(u) in ('GIVEUP', 'UNRESOLVED')]
     toolarge = [u for u in urls if answers.get(u) in ('TOO-LARGE', 'TIMEOUT')]
-    log(f'STAGE C {len(urls)} URLs: {len(kept_urls)} kept an archive, {len(toolarge)} too large / timed out, {len(failed)} FAILED (no answer even after retries: NOT evidence of absence)')
+    log(f'STAGE C {len(urls)} URLs: {len(kept_urls)} kept an archive, {len(toolarge)} too large / timed out, {len(failed)} GIVEUP / UNRESOLVED (no answer even after the retries: NOT evidence of absence; re-asked by `run.sh run6 resume`)')
     write_summary()
 
     stage_d(kept_urls, failed)
@@ -651,9 +862,9 @@ def follow_links4(text, final, why, queue2):
     for h in links_of(text, final):
         if candidate_kind(h):
             if candidates.setdefault(h, why) is why:
-                log(f'CANDIDATE {h} <- {why}')
+                log(f'CANDIDATE {h} <- {why}{raw_note(h)}')
         elif re.match(r'https?://', h) and '?' not in h and not TEXT_EXT.search(h.split('#')[0]) and not ASSET_EXT.search(h):
-            if SCOPE_HOST.search(urllib.parse.urlparse(h).netloc):
+            if SCOPE_HOST.search(uparse(h).netloc):
                 queue2.setdefault(h, why)
             elif re.search(r'(?i)dali', h):
                 state['external_dali_links'].append(h)
@@ -689,7 +900,7 @@ def run4():
             continue
         n_pages += 1
         state['pages'] = n_pages
-        fn = f'{out}/pages/r4_{n_pages:03d}_{ts}_{re.sub(r"[^A-Za-z0-9._-]", "_", os.path.basename(urllib.parse.urlparse(u).path) or "index")}.txt'
+        fn = f'{out}/pages/r4_{n_pages:03d}_{ts}_{safe_name(os.path.basename(uparse(u).path) or "index")}.txt'
         open(fn, 'w').write(f'{u}\t{ts}\t{r["final"]}\n' + text)
         log(f'PAGE {u} {ts} ({len(text)} bytes) -> {os.path.basename(fn)}')
         note_versions(u, text)
@@ -712,7 +923,7 @@ def run4():
         if r['status'] == 'OK' and text and not r['http'].startswith('4'):
             n_pages += 1
             state['pages'] = n_pages
-            open(f'{out}/pages/r4_{n_pages:03d}_lead_{re.sub(r"[^A-Za-z0-9._-]", "_", os.path.basename(urllib.parse.urlparse(h).path) or "index")}.txt', 'w').write(f'{h}\t2008\t{r["final"]}\n' + text)
+            open(f'{out}/pages/r4_{n_pages:03d}_lead_{safe_name(os.path.basename(uparse(h).path) or "index")}.txt', 'w').write(f'{h}\t2008\t{r["final"]}\n' + text)
             log(f'PAGE {h} lead ({len(text)} bytes)')
             note_versions(h, text)
             mention_names(h, '2008', text)
@@ -723,8 +934,8 @@ def run4():
     log(f'STAGE C (run 4): {len(urls)} candidate links to probe')
     answers = {u: probe(u, 2008) for u in urls}
     kept_urls = [u for u in urls if answers.get(u) == 'KEPT']
-    failed = [u for u in urls if answers.get(u) == 'FAILED']
-    log(f'STAGE C (run 4) {len(urls)} URLs: {len(kept_urls)} kept an archive, {len(failed)} FAILED; answers: ' + str({u: answers[u] for u in urls}))
+    failed = [u for u in urls if answers.get(u) in ('GIVEUP', 'UNRESOLVED')]
+    log(f'STAGE C (run 4) {len(urls)} URLs: {len(kept_urls)} kept an archive, {len(failed)} GIVEUP / UNRESOLVED; answers: ' + str({u: answers[u] for u in urls}))
     write_summary()
     stage_d(kept_urls, failed)
     log(f'RUN4 pages listed={len(rows)} read={n_pages} not_read={len(bad)} round2={state["run4_round2"]} candidates={len(urls)} kept={len(kept)} external_dali_links={len(state["external_dali_links"])}')
@@ -865,7 +1076,7 @@ def read_pdfs(rows, prefix, subdir, tag, key):
     os.makedirs(f'{out}/found/{subdir}', exist_ok=True)
     n_read = 0
     for i, (u, ts, mime) in enumerate(rows, 1):
-        name = re.sub(r'[^A-Za-z0-9._-]', '_', os.path.basename(urllib.parse.urlparse(u).path) or 'x.pdf')
+        name = safe_name(os.path.basename(uparse(u).path) or 'x.pdf')
         dest = f'{out}/found/{subdir}/{i:02d}_{ts}_{name}'
         r = fetch(u if ts == 'live' else snap_url(ts, u), dest=dest, max_time=180, cap=30_000_000)
         if r['status'] != 'OK' or not os.path.exists(dest):
@@ -961,7 +1172,7 @@ def run5():
             continue
         n_pages += 1
         state['pages'] = n_pages
-        open(f'{out}/pages/r5_{n_pages:03d}_{ts}_{re.sub(r"[^A-Za-z0-9._-]", "_", os.path.basename(urllib.parse.urlparse(u).path) or "index")}.txt', 'w').write(f'{u}\t{ts}\t{r["final"]}\n' + text)
+        open(f'{out}/pages/r5_{n_pages:03d}_{ts}_{safe_name(os.path.basename(uparse(u).path) or "index")}.txt', 'w').write(f'{u}\t{ts}\t{r["final"]}\n' + text)
         log(f'PAGE {u} {ts} ({len(text)} bytes)')
         note_versions(u, text)
         mention_names(u, ts, text)
@@ -974,9 +1185,9 @@ def run5():
     log(f'STAGE C (run 5): {len(urls)} URLs to probe ({len(candidates)} candidates + {len(matrix)} (base, name) pairs of {len(matrix_bases)} bases)')
     answers = {u: probe(u, 2008) for u in urls}
     kept_urls = [u for u in urls if answers.get(u) == 'KEPT']
-    failed = [u for u in urls if answers.get(u) == 'FAILED']
+    failed = [u for u in urls if answers.get(u) in ('GIVEUP', 'UNRESOLVED')]
     toolarge = [u for u in urls if answers.get(u) in ('TOO-LARGE', 'TIMEOUT')]
-    log(f'STAGE C (run 5) {len(urls)} URLs: {len(kept_urls)} kept an archive, {len(toolarge)} too large / timed out, {len(failed)} FAILED (not evidence of absence); answers of the candidates: '
+    log(f'STAGE C (run 5) {len(urls)} URLs: {len(kept_urls)} kept an archive, {len(toolarge)} too large / timed out, {len(failed)} GIVEUP / UNRESOLVED (not evidence of absence); answers of the candidates: '
         + str({u: answers[u] for u in candidates}))
     write_summary()
     stage_d(kept_urls, failed)
@@ -999,13 +1210,49 @@ MAX_ROUND2_6 = int(os.environ.get('DALI_MAX_R6_ROUND2', '1000000'))        # no 
 
 
 def norm_asked(u):
+    u = normalize_url(u) or u
     return re.sub(r'^(https?://[^/:]+):80(?=/|$)', r'\1', u).rstrip('/')
 
 
 def page6(u, ts, part, n, queue2):
-    """Read one page at its capture (ts '-' = nearest capture). Returns (result, status): `read` | `data` | `not-read`; text pages are saved as out/pages/r6_<part><n>_*.txt, their links followed one level."""
+    """page6_inner, but an unexpected exception on one page (a bad file name, a decoder error) is logged as PAGE-ERROR and the page counts as not read; it never kills the run."""
+    try:
+        return page6_inner(u, ts, part, n, queue2)
+    except Exception as e:  # noqa: BLE001
+        log(f'PAGE-ERROR {u} {ts} {type(e).__name__}: {str(e)[:200]} (counted as not read; asked again by the resume)')
+        for t_ in (f'{out}/listings/.r6tmp', f'{out}/pages/.r6.pdf'):
+            if os.path.exists(t_):
+                os.remove(t_)
+        return 'not-read'
+
+
+def page6_inner(u, ts, part, n, queue2):
+    """Read one page at its capture (ts '-' = nearest capture). Returns `read` | `data` | `not-read`; text pages are saved as out/pages/r6_<part><n>_*.txt, their links followed one level. With the resume, a page that a
+    previous part answered finally (404, BADURL, PAGE-DATA) or read (its text was saved under prev_run*/pages) is not asked again: its links are followed again from the saved text."""
     when = ts if re.fullmatch(r'\d{14}', ts) else '2008'
     dest = f'{out}/listings/.r6tmp'
+    if RESUME:
+        ans = resume_answer('GET', snap_url(when, u))
+        if (u, ts) in resume['data']:
+            resume['skipped'] += 1
+            log(f'RESUMED-SKIP PAGE-DATA {u} {ts} (a previous part logged it as data, not text)')
+            state['run6_data'] = state.get('run6_data', 0) + 1
+            return 'data'
+        if ans and ans['status'] in ('NOT-FOUND', 'BADURL', 'TOO-LARGE', 'TIMEOUT'):
+            resume['skipped'] += 1
+            log(f'RESUMED-SKIP PAGE-NOT-READ {u} {ts} status={ans["status"]} http={ans["http"]} (final answer of a previous part)')
+            return 'not-read'
+        if ans and ans['status'] == 'OK' and (u, ts) in resume['pages']:
+            txt = open(resume['pages'][(u, ts)], errors='replace').read().split('\n', 1)
+            text = txt[1] if len(txt) > 1 else ''
+            if text.strip():
+                resume['skipped'] += 1
+                state['pages'] += 1
+                log(f'RESUMED-SKIP PAGE {u} {ts} ({len(text)} bytes read from the saved text of a previous part; its links are followed again)')
+                note_versions(u, text)
+                link_text = ''.join(f'<a href="{x}">' for x in re.findall(r'(?:https?|ftp)://[^\s"<>()\\]+', text)) if uparse(u).path.lower().endswith('.pdf') else text
+                follow_links4(link_text, (txt[0].split('\t') + ['', '', ''])[2], f'link on page {u} {ts}', queue2)
+                return 'read'
     r = fetch(snap_url(when, u), dest=dest, max_time=180, cap=CAP)
     if r['status'] != 'OK' or not r['http'].startswith('2') or not os.path.exists(dest):
         if os.path.exists(dest):
@@ -1015,7 +1262,7 @@ def page6(u, ts, part, n, queue2):
     raw = open(dest, 'rb').read()
     os.remove(dest)
     ctype = (r['ctype'] or '').lower()
-    name = re.sub(r'[^A-Za-z0-9._-]', '_', os.path.basename(urllib.parse.urlparse(u).path.rstrip('/')) or 'index')
+    name = safe_name(os.path.basename(uparse(u).path.rstrip('/')) or 'index')
     if raw[:5] == b'%PDF-' or 'pdf' in ctype:
         tmp = f'{out}/pages/.r6.pdf'
         open(tmp, 'wb').write(raw)
@@ -1087,8 +1334,8 @@ def run6():
         log(f'STAGE C ({label}): {len(urls)} new candidate links to probe')
         answers = {u: probe(u, 2008) for u in urls}
         kept_urls = [u for u in urls if answers.get(u) == 'KEPT']
-        failed = [u for u in urls if answers.get(u) == 'FAILED']
-        log(f'STAGE C ({label}) {len(urls)} URLs: {len(kept_urls)} kept an archive, {len(failed)} FAILED; answers: ' + str({u: answers[u] for u in urls}))
+        failed = [u for u in urls if answers.get(u) in ('GIVEUP', 'UNRESOLVED')]
+        log(f'STAGE C ({label}) {len(urls)} URLs: {len(kept_urls)} kept an archive, {len(failed)} GIVEUP / UNRESOLVED; answers: ' + str({u: answers[u] for u in urls}))
         write_summary()
         stage_d(kept_urls, failed)
 
@@ -1139,9 +1386,9 @@ def run6():
         log(f'STAGE C (run 6 part c): {len(urls)} URLs to probe ({len(matrix)} (base, name) pairs of {len(matrix_bases)} bases + candidates)')
         answers = {u: probe(u, 2008) for u in urls}
         kept_urls = [u for u in urls if answers.get(u) == 'KEPT']
-        failed = [u for u in urls if answers.get(u) == 'FAILED']
+        failed = [u for u in urls if answers.get(u) in ('GIVEUP', 'UNRESOLVED')]
         toolarge = [u for u in urls if answers.get(u) in ('TOO-LARGE', 'TIMEOUT')]
-        log(f'STAGE C (run 6 part c) {len(urls)} URLs: {len(kept_urls)} kept an archive, {len(toolarge)} too large / timed out, {len(failed)} FAILED (not evidence of absence)')
+        log(f'STAGE C (run 6 part c) {len(urls)} URLs: {len(kept_urls)} kept an archive, {len(toolarge)} too large / timed out, {len(failed)} GIVEUP / UNRESOLVED (not evidence of absence)')
         write_summary()
         stage_d(kept_urls, failed)
         state['run6_parts'].append('c')
@@ -1160,15 +1407,24 @@ def run6():
 
 
 try:
+    if RESUME:
+        load_resume()
     {'run4': run4, 'run5': run5, 'run6': run6}.get(os.environ.get('DALI_MODE'), run)()
     stage[0] = 'done'
     write_summary(final=True)
     log(f'DONE requests={counter[0]} kept={len(kept)} stats={stats}')
 except Stopped as e:
     stage[0] += ' (STOPPED)'
-    log(f'STOPPED by {e} in stage {stage[0]} after {counter[0]} requests: summary written (everything above is real answers; the stage was not finished)')
+    log(f'STOPPED by {e} in stage {stage[0]} after {counter[0]} requests: summary written (everything above is real answers; the stage was not finished)'
+        + (' The network seems down (8 unanswered URLs in a row): run `./run.sh run6 resume` when it is back.' if str(e) == 'NETWORK-DOWN' else ''))
     write_summary(final=True)
     for tmp in (f'{out}/found/.tmp', f'{out}/cdx/.page'):
         if os.path.exists(tmp):
             os.remove(tmp)
-    sys.exit(143 if str(e) == 'SIGTERM' else 130)
+    sys.exit(143 if str(e) == 'SIGTERM' else 4 if str(e) == 'NETWORK-DOWN' else 130)
+except Exception as e:  # noqa: BLE001  (a bug must not lose the run: the summary is written, the zip is complete, `run.sh run6 resume` continues)
+    import traceback
+    stage[0] += ' (CRASH)'
+    log(f'CRASH {type(e).__name__}: {e} in stage {stage[0]} after {counter[0]} requests: summary written; `./run.sh run6 resume` continues. ' + traceback.format_exc().replace('\n', ' | ')[-1500:])
+    write_summary(final=True)
+    sys.exit(1)

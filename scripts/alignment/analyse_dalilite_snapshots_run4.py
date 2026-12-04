@@ -14,6 +14,11 @@ lines that start with Query / Sbjct).  Without it only the request-level facts a
 RUN 5 (B09 WP93):  `--run5-full RUN5_ZIP_OR_DIR --run5-pages OUT_PAGES_DIR [--run3 ...] [--run4 ...] [--emit-run6 PACKAGE_DIR] --out returned/A2-12b-s6b-run5-derived-evidence.tsv.gz` analyses run 5 (1743 requests: 7 PDFs, the CDX of
 9 prefixes, 800 pages of the 1688 listed, 910 name probes) and, with `--emit-run6`, writes the own input data of run 6 (`run6_pages.tsv`: the 888 unread URLs + the unasked links; `run6_asked.txt.gz`: every URL that runs 2 - 5 asked).
 
+RUN 6 (B09 WP94):  `--run6 ZIP_OR_DIR [ZIP_OR_DIR ...] [--out evidence.tsv.gz]` analyses a run 6 that may consist of SEVERAL PARTS: an interrupted run (part A) and the resumed run(s) (`./run.sh run6 resume`, whose zip holds the earlier part(s)
+under `out/prev_run1/`, `out/prev_run2/` ... and the resumed part in `out/`), or several zips given one after the other (oldest first). Every part's `requests.log` is read in order; the LAST record of a request wins (a GIVEUP of part A that part B
+answered is answered); the script prints the per-part numbers, the union of the final answers, the items that are still UNANSWERED (GIVEUP / UNRESOLVED / 000 / 5xx never answered: A2-12b-s6 cannot be closed while there are any), the BADURL
+ones, the pages read, the MENTION / CANDIDATE / KEPT lines; every number is recomputed from the logs.
+
 Columns of the TSV: kind, key, a, b, c, d, e (the meaning depends on `kind`, the first row of every kind is a `#header` row).  Every number printed on standard output is recomputed from the logs, not copied from
 the SUMMARY line; the SUMMARY line is only compared with the recomputed numbers (`CHECK` lines)."""
 import argparse, collections, glob, gzip, hashlib, io, json, os, re, sys, urllib.parse, zipfile
@@ -293,6 +298,138 @@ def analyse_run5(a):
         print(f'written {a.out}: {len(rows)} rows, {len(text)} bytes before gzip')
 
 
+BADURL_RC = {1, 3, 4, 43}
+
+
+def decide6(rc, http, size, head):
+    """Final status of one curl attempt (same rule as `decide` of fetch_dalilite_snapshots.py) or None when it was transient (to be asked again)."""
+    flowing = (not head) and http.startswith('2') and size > 0
+    if rc == 63:
+        return 'TOO-LARGE'
+    if rc == 28 and flowing:
+        return 'TIMEOUT'
+    if rc in BADURL_RC or rc == -2:
+        return 'BADURL'
+    if rc != 0 or http.startswith('5') or http in ('429', '000', ''):
+        return None
+    return 'OK' if http[:1] in ('2', '3') else 'NOT-FOUND'
+
+
+def rkey(url):
+    """An archive URL without scheme / host (`/web/<when>id_/<url>`), so that the parts of a resumed run agree even if the archive was reached by another name."""
+    return re.sub(r'^https?://[^/]+(?=/(?:web|cdx)/)', '', url)
+
+
+def run6_parts(sources):
+    """[(label, Source, directory prefix)] oldest first: prev_run1, prev_run2, ... of a resumed zip, then the top-level out/ of it; the sources in command-line order."""
+    parts = []
+    for si, src in enumerate(sources):
+        dirs = sorted({n[:-len('requests.log')] for n in src.names if n == 'requests.log' or n.endswith('/requests.log')})
+        def key(d):
+            m = re.search(r'prev_run(\d+)/$', d)
+            return (0, int(m.group(1))) if m else (1, 0)
+        for d in sorted(dirs, key=key):
+            parts.append((f'src{si + 1}:{d or "."}', src, d))
+    return parts
+
+
+def analyse_run6(a):
+    sources = [Source(p) for p in a.run6]
+    parts = run6_parts(sources)
+    if not parts:
+        print('no requests.log found in the given archive(s)')
+        return 2
+    answers = {}            # (method, snapshot url) -> dict(status, http, part, rc)
+    pages_read, pages_nr, pages_data = {}, {}, set()
+    mentions, candidates_, kept_, part_done, skips = {}, {}, [], [], collections.Counter()
+    per_part = []
+    problems = []
+    for label, src, d in parts:
+        rl = src.read(d + 'requests.log').decode('utf-8', 'replace')
+        rep = src.text(d + 'report.txt').split('\n')[0] if src.find(d + 'report.txt') else ''
+        n_req = collections.Counter()
+        last = None
+        for line in rl.split('\n'):
+            r = parse_req_line(line)
+            if r:
+                try:
+                    rc = int(r['rc'])
+                except ValueError:
+                    rc = -1
+                st = decide6(rc, r['http'], r['bytes'], r['method'] == 'HEAD')
+                answers[(r['method'], rkey(r['snap']))] = dict(status=st, http=r['http'], part=label, rc=rc)
+                n_req[(r['method'], r['http'] if rc == 0 else f'rc{rc}')] += 1
+                last = (r['method'], rkey(r['snap']))
+                continue
+            m = re.match(r'^RESULT (\S+) (.*?) rc=(-?\d+) http=(\S*)', line)
+            if m and last and last[1] == rkey(m.group(2)):
+                if m.group(1) in ('TOO-LARGE', 'TIMEOUT', 'BADURL'):
+                    answers[last]['status'] = m.group(1)
+                else:                                                      # FAILED (old script) / GIVEUP / UNRESOLVED
+                    answers[last].update(status=None, gaveup=m.group(1))
+                continue
+            m = re.match(r'^(?:RESUMED-SKIP )?PAGE (\S+) (\S+) \(', line)
+            if m:
+                pages_read[(m.group(1), m.group(2))] = label
+                pages_nr.pop((m.group(1), m.group(2)), None)
+                if line.startswith('RESUMED-SKIP'):
+                    skips['PAGE'] += 1
+                continue
+            m = re.match(r'^(?:RESUMED-SKIP )?PAGE-NOT-READ (\S+) (\S+) status=(\S+) http=(\S*)', line)
+            if m:
+                if (m.group(1), m.group(2)) not in pages_read:
+                    pages_nr[(m.group(1), m.group(2))] = f'{m.group(3)} {m.group(4)}'
+                if line.startswith('RESUMED-SKIP'):
+                    skips['PAGE-NOT-READ'] += 1
+                continue
+            m = re.match(r'^(?:RESUMED-SKIP )?PAGE-DATA (\S+) (\S+)', line)
+            if m:
+                pages_data.add((m.group(1), m.group(2)))
+                continue
+            if line.startswith('RESUMED-SKIP '):
+                skips[line.split()[1]] += 1
+            elif line.startswith('MENTION '):
+                mentions.setdefault(line.split()[1], set()).add(' '.join(line.split()[3:5]))
+            elif line.startswith('CANDIDATE '):
+                candidates_[line.split()[1]] = label
+            elif line.startswith('KEPT\tnew'):
+                kept_.append(line.split('\t')[2])
+            elif line.startswith('PART-DONE'):
+                part_done.append((label, line[:120]))
+            elif line.startswith(('CRASH', 'STOPPED')):
+                problems.append((label, line[:160]))
+        per_part.append((label, sum(n_req.values()), dict(sorted(n_req.items())), rep))
+    # ---- numbers
+    print(f'run 6 consists of {len(parts)} part(s): ' + ', '.join(l for l, _, _ in parts))
+    for label, n, kinds, rep in per_part:
+        print(f'  part {label}: {n} requests {kinds}')
+        if rep:
+            print(f'     SUMMARY: {rep[:260]}')
+    final = collections.Counter(v['status'] or 'UNANSWERED' for v in answers.values())
+    print(f'union over the parts: {len(answers)} distinct (method, URL) requests, final answers {dict(sorted(final.items()))}')
+    un = sorted((k, v) for k, v in answers.items() if not v['status'])
+    print(f'UNANSWERED (transient at the last attempt, GIVEUP / UNRESOLVED / FAILED, 000, 5xx): {len(un)}')
+    for (m_, u), v in un[:40]:
+        print(f'   {m_} {u[:150]} rc={v["rc"]} http={v["http"]} last asked in {v["part"]}' + (f' ({v["gaveup"]})' if v.get('gaveup') else ''))
+    bad = sorted(u for (m_, u), v in answers.items() if v['status'] == 'BADURL')
+    print(f'BADURL (curl rejected the URL itself, final): {len(bad)}' + ''.join(f'\n   {u[:150]!r}' for u in bad[:20]))
+    print(f'pages read (distinct URL + capture, union): {len(pages_read)}; listed but not read: {len(pages_nr)} {dict(collections.Counter(pages_nr.values()))}; PAGE-DATA: {len(pages_data)}; resumed skips by kind: {dict(skips)}')
+    print(f'MENTION names (union): {len(mentions)} {sorted(mentions)[:20]}; CANDIDATE links: {len(candidates_)}; archives kept: {len(kept_)} {kept_[:5]}')
+    print('PART-DONE lines: ' + ' | '.join(f'{l}: {t}' for l, t in part_done) if part_done else 'PART-DONE lines: none')
+    for l, t in problems:
+        print(f'PROBLEM in {l}: {t}')
+    print(f'VERDICT: {"every request has a final answer" if not un and not problems else "NOT COMPLETE: " + str(len(un)) + " unanswered request(s), " + str(len(problems)) + " stop / crash line(s): run `./run.sh run6 resume` again"}')
+    if a.out:
+        rows = ['\t'.join(['#header', 'kind=ANS6', 'method', 'status', 'http', 'rc', 'part', 'snapshot_url'])]
+        for (m_, u), v in sorted(answers.items()):
+            rows.append(tsv_row('ANS6', m_, v['status'] or 'UNANSWERED', v['http'], v['rc'], v['part'], u[:300]))
+        text = '\n'.join(rows) + '\n'
+        with gzip.GzipFile(filename='', mode='wb', fileobj=open(a.out, 'wb'), mtime=0) as g:
+            g.write(text.encode())
+        print(f'written {a.out}: {len(rows) - 1} rows')
+    return 1 if un or problems else 0
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('run4', nargs='?')
@@ -306,7 +443,10 @@ def main():
     ap.add_argument('--run5-pages', help='full out/pages directory of run 5 (never committed)')
     ap.add_argument('--run4', dest='run4_src', help='run-4 archive (zip or directory) for the asked-URL set of --run5-full')
     ap.add_argument('--emit-run6', help='package directory: write run6_pages.tsv and run6_asked.txt.gz there')
+    ap.add_argument('--run6', nargs='+', help='run 6 archive(s) (zip or directory), oldest first; a resumed zip holds its earlier parts in out/prev_run*/')
     a = ap.parse_args()
+    if a.run6:
+        return sys.exit(analyse_run6(a))
     if a.run5_full:
         return analyse_run5(a)
     if not a.run4:

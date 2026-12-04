@@ -5,7 +5,11 @@ The mock serves /cdx/search/cdx (matchType prefix / exact, filter=[!]field:regex
 Scenarios checked: (1) full run: truncated CDX (limit 5 x 3 pages) with TRUNCATED logged, an archive that only the second CDX page lists, a DB tarball rejected by the basename filter (no GET), a huge file with Content-Length
 (HEAD -> TOO-LARGE, no GET), a huge chunked file without length (GET killed at the cap -> TOO-LARGE), duplicate captures (3 captures of one URL, 2 distinct digests -> 2 GETs, the same digest never twice), an archive reachable only through a
 link on a CDX-listed page, a licence text page saved under pages/, 429 retried, the run-2 known-404 list honoured, inspection of every kept archive written as it is kept, SUMMARY line; (2) DALI_REPROBE asks the run-2 pairs again;
-(3) SIGTERM while a GET stalls: the script exits 143 within seconds with report.txt / summary.json written and no .tmp left; (4) in_container.sh forwards SIGTERM to the script; (5) pack_out.sh excludes out/found, .tmp and big files; (7) run 4 (pages list, links one level, capped round 2, a PDF); (8) run 5 (PDFs behind ASCII85 / LZW read with pdftotext + the own decoder, a CDX-listed page on a host nobody asked, a name matrix)."""
+(3) SIGTERM while a GET stalls: the script exits 143 within seconds with report.txt / summary.json written and no .tmp left; (4) in_container.sh forwards SIGTERM to the script; (5) pack_out.sh excludes out/found, .tmp and big files; (7) run 4 (pages list, links one level, capped round 2, a PDF); (8) run 5 (PDFs behind ASCII85 / LZW read with pdftotext + the own decoder, a CDX-listed page on a host nobody asked, a name matrix).
+WP94 scenarios (run 6 repairs): (10) hrefs `casp5.html ` / `Andreas Heger` / a no-break space / a fragment are queued NORMALISED and answered at once with the real back-off scale 1 (the whole scenario must finish in seconds: the defect was 33 min per link),
+the raw href stays in the log, a host with a space is BADHREF, a URL that curl rejects (rc 3) is BADURL at once (one request, no back-off); (11) a transient 503 is retried and answered, a persistent connection reset (000) ends as GIVEUP after
+3 retries, is counted (`gaveup=1`) and listed in out/run6_gaveup.txt; (12) RESUME: the answered pages / 404 / BADURL are not asked again (their saved text is re-used and its links followed), only the GIVEUP is asked; a second resume
+(prev_run1 + prev_run2) asks nothing; (13) a part A written by the OLD script (rc=3 rows with a space in the URL, 000 rows, 503, a saved page) is resumed; (14) the analysis script reads a two-part run 6 (two zips and one resumed zip)."""
 import gzip, hashlib, io, os, re, signal, subprocess, sys, tarfile, tempfile, threading, time, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -160,6 +164,13 @@ def data(scenario):
         cap(D6 + 'old/DaliLite_0.5.tar.gz', '20041128044935', release('0.5'), hide=True)      # reachable only through a part-b page (probed after part b)
         cap(D6 + '1aacA.html', '20041128044936', b'<HTML><PRE>chain page</PRE></HTML>', mime='text/html')
         d['LIVE/live/t.pdf'] = [dict(ts='20260101000000', status=200, mime='application/pdf', body=make_pdf(['A85'], 'live pdf: DaliLite tutorial text'), size=0, length=True, hide=True, stall=False)]
+    if scenario == 'wp94':                                                                # WP94: malformed hrefs, flaky answers, resume
+        T = 'http://www.bioinfo.biocenter.helsinki.fi:8080/dali/templates/tuomas/'
+        cap(T + 'index.html', '20040815170255', b'<html>DaliLite pages <a href="casp5.html ">casp5</a> <a href="Andreas Heger">AH</a> <a href="ok503.html">ok</a> <a href="dead.html">dead</a> <a href="gone.html">gone</a> '
+            b'<a href="x%20y.html#frag">x y</a> <a href="lead.html\xa0">nbsp</a> <a href="http://exa mple.org/x.html">bad host</a> <a href="odd[1]|{2}.html">odd</a></html>', mime='text/html')
+        for nm in ('casp5.html', 'Andreas Heger', 'ok503.html', 'dead.html', 'x y.html', 'lead.html', 'odd[1]|{2}.html'):
+            cap(T + nm, '20040815170300', b'<html>page ' + nm.encode() + b' DaliLite_0.1.tgz mentioned</html>', mime='text/html')
+        cap(T + 'chain1.html', '20041128044933', b'<html>chain page</html>', mime='text/html')
     if scenario == 'stall':
         cap(H + 'v5/DaliLite_5.0.tar.gz', '20190101000000', size=1_000_000, stall=True)
     return d
@@ -200,6 +211,14 @@ class Mock(BaseHTTPRequestHandler):
             n = srv.n
         if srv.delay:
             time.sleep(srv.delay)
+        for sub, mode in list(srv.flaky.items()):                      # WP94: persistent connection reset (curl rc 52, http 000) / the first N answers are 503
+            if sub in urllib.parse.unquote(self.path):
+                if mode[0] == 'reset':
+                    self.close_connection = True
+                    return
+                if mode[0] == '503' and mode[1] > 0:
+                    mode[1] -= 1
+                    return self.reply(503, b'busy')
         if n % srv.every429 == 0:
             return self.reply(429, b'slow down', extra=[('Retry-After', '0')])
         u = urllib.parse.urlparse(self.path)
@@ -221,7 +240,7 @@ class Mock(BaseHTTPRequestHandler):
         target = int((when + '0101000000')[:14]) if len(when) < 14 else int(when)
         c = min(caps, key=lambda c: abs(int(c['ts']) - target))
         if when != c['ts']:
-            return self.reply(302, b'', extra=[('Location', f'/web/{c["ts"]}id_/{url}')])
+            return self.reply(302, b'', extra=[('Location', f'/web/{c["ts"]}id_/' + urllib.parse.quote(url, safe=":/~%?&="))])
         if c['status'] != 200:
             return self.reply(c['status'], b'<html>x</html>')
         if c['body'] is not None:
@@ -285,10 +304,11 @@ class Mock(BaseHTTPRequestHandler):
         self.reply(200, text.encode(), 'text/plain')
 
 
-def serve(scenario, every429=40, delay=0.0, refuse_filters=False):
+def serve(scenario, every429=40, delay=0.0, refuse_filters=False, flaky=None):
     srv = ThreadingHTTPServer(('127.0.0.1', 0), Mock)
     srv.daemon_threads = True
     srv.data, srv.lock, srv.n, srv.hits, srv.aborted, srv.delay, srv.every429, srv.refuse_filters = data(scenario), threading.Lock(), 0, [], [], delay, every429, refuse_filters
+    srv.flaky = flaky if flaky is not None else {}
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv, f'http://127.0.0.1:{srv.server_address[1]}'
 
@@ -435,6 +455,141 @@ def main():
     rep9b = open(os.path.join(work9b, 'out', 'report.txt')).read()
     check(r.returncode == 0 and 'run6_parts=b' in rep9b and any('1aabA' in p_ for (_, p_) in srv.hits) and not any('dalilite/' in p_ for (_, p_) in srv.hits), 'DALI_RUN6_PARTS=b asks only the per-chain pages: ' + rep9b.split('\n')[0][-60:])
     srv.shutdown()
+    # ---- (10) - (14) WP94: malformed hrefs, curl rc classification, capped back-off, resume, two-part analysis
+    import shutil, zipfile
+    T94 = 'http://www.bioinfo.biocenter.helsinki.fi:8080/dali/templates/tuomas/'
+    BADPORT = 'http://127.0.0.1:99999/x.pdf'
+
+    def inputs94(work):
+        os.makedirs(work, exist_ok=True)
+        open(os.path.join(work, 'run6_pages.tsv'), 'w').write(f'# header\na\t{T94}index.html\t20040815170255\tindex with malformed hrefs\np\t{BADPORT}\t-\tlive URL that curl rejects (rc 3)\nb\t{T94}chain1.html\t20041128044933\tchain\n')
+        open(os.path.join(work, 'run6_bases.tsv'), 'w').write('# header\n')
+        with gzip.open(os.path.join(work, 'run6_asked.txt.gz'), 'wt') as g:
+            g.write('http://nowhere.example/\n')
+
+    def run94(work, host, scale='0.01', resume=False):
+        env = env_for(host, DALI_MODE='run6', DALI_RUN6_PARTS='a,b', DALI_BACKOFF_SCALE=scale)
+        if resume:
+            env['DALI_RESUME'] = '1'
+        t0 = time.time()
+        r_ = subprocess.run([sys.executable, '-I', SCRIPT, os.path.join(work, 'out')], env=env, capture_output=True, text=True, timeout=600)
+        return r_, time.time() - t0, open(os.path.join(work, 'out', 'requests.log')).read(), open(os.path.join(work, 'out', 'report.txt')).read()
+
+    def sweep(src_out, dst):                                  # what run.sh does: the previous ./out without found/ and listings/
+        shutil.copytree(src_out, dst, ignore=shutil.ignore_patterns('found', 'listings', 'prev_run*', '.tmp*'))
+
+    def hits_of(srv_, sub):
+        return [p_ for (_, p_) in srv_.hits if sub in urllib.parse.unquote(p_)]
+
+    print('(10) WP94: malformed hrefs normalised, curl rc 3 = BADURL at once (real back-off scale 1: no step may wait)')
+    srv, host = serve('wp94', every429=10 ** 9)
+    w10 = os.path.join(tmp, 'w10')
+    inputs94(w10)
+    r10, dt10, log10, rep10 = run94(w10, host, scale='1')
+    all_paths = [p_ for (_, p_) in srv.hits]
+    check(r10.returncode == 0 and rep10.startswith('SUMMARY FINAL') and dt10 < 40, f'run finished in {dt10:.1f} s with exit {r10.returncode} (the old code needed 7 attempts x up to 15 min per malformed link)')
+    check('BACKOFF' not in log10, 'no back-off at all (every answer final)')
+    check(any(p_.endswith('/templates/tuomas/casp5.html') for p_ in all_paths) and not any('casp5.html%20' in p_ or 'casp5.html ' in p_ for p_ in all_paths), 'href `casp5.html ` (trailing space) is queued as .../casp5.html')
+    check(any('Andreas%20Heger' in p_ for p_ in all_paths) and not any('Andreas Heger' in p_ for p_ in all_paths), 'href `Andreas Heger` (space inside) is queued as .../Andreas%20Heger')
+    check(any('x%20y.html' in p_ for p_ in all_paths) and not any('#frag' in p_ for p_ in all_paths) and not any('%A0' in p_ or '%C2%A0' in p_ for p_ in all_paths), 'valid %20 kept, fragment dropped, trailing no-break space stripped')
+    check(any('odd%5B1%5D%7C%7B2%7D.html' in p_ for p_ in all_paths), 'illegal characters [ ] | { } percent-encoded (curl would reject them as globbing / malformed)')
+    check("LINK-NORMALISED 'casp5.html '" in log10 and "LINK-NORMALISED 'Andreas Heger'" in log10, 'the ORIGINAL raw href stays in the log (LINK-NORMALISED lines)')
+    check("BADHREF 'http://exa mple.org/x.html'" in log10 and not any('exa' in p_ and 'mple.org' in p_ and 'bioinfo' not in p_ for p_ in all_paths), 'a host with a space cannot be repaired: BADHREF logged, not requested, not retried')
+    check(len([l for l in log10.split('\n') if l.startswith('REQ') and BADPORT in l]) == 1 and f'RESULT BADURL {BADPORT} rc=3' in log10 and 'badurl=1' in rep10 and 'gaveup=0' in rep10, 'curl rc=3 (port 99999) = final BADURL after ONE request, counted in the SUMMARY')
+    check('PAGE-NOT-READ ' + T94 + 'gone.html' in log10 and 'run6_read=9 ' in rep10 and 'run6_not_read=1 ' in rep10, 'the 404 page is counted as not read, the other 9 pages are read: ' + rep10.split('\n')[0][-170:])
+    srv.shutdown()
+
+    print('(11) WP94: transient 503 retried and answered; persistent connection reset (000) -> GIVEUP after 3 retries, counted and listed')
+    srv, host = serve('wp94', every429=10 ** 9, flaky={'ok503.html': ['503', 2], 'dead.html': ['reset']})
+    w11 = os.path.join(tmp, 'w11')
+    inputs94(w11)
+    r11, dt11, log11, rep11 = run94(w11, host)
+    check(r11.returncode == 0 and rep11.startswith('SUMMARY FINAL'), f'exit 0 in {dt11:.1f} s (a stuck URL does not stop the run)')
+    check(len(hits_of(srv, 'ok503.html')) == 4 and any(l.startswith('PAGE ') and 'ok503.html' in l for l in log11.split('\n')) and log11.count('BACKOFF') == 2 + 3, '503 twice then 200: 3 requests (4 mock hits: the archive redirects to the capture), 2 back-offs, the page is read (back-offs in total with the GIVEUP URL: 5)')
+    check(len(hits_of(srv, 'dead.html')) == 4 and f'RESULT GIVEUP {host}/web/2008id_/{T94}dead.html rc=52 http=000' in log11, 'persistent 000: 1 + 3 requests, then GIVEUP (not 7 attempts with pauses of 15 min)')
+    check(' gaveup=1 ' in rep11 and ' failed=1 ' in rep11 and 'run6_read=8 ' in rep11 and 'run6_not_read=2 ' in rep11, 'SUMMARY counts the GIVEUP (gaveup=1) and the page as not read: ' + rep11.split('\n')[0][-170:])
+    gv = open(os.path.join(w11, 'out', 'run6_gaveup.txt')).read()
+    check('GIVEUP\t' in gv and 'dead.html' in gv and gv.count('\n') == 2, 'out/run6_gaveup.txt lists the unanswered URL: ' + gv.replace('\n', ' | ')[:200])
+    srv.shutdown()
+
+    srv, host = serve('wp94', every429=10 ** 9, flaky={'/web/': ['reset']})
+    w11b = os.path.join(tmp, 'w11b')
+    inputs94(w11b)
+    env11b = env_for(host, DALI_MODE='run6', DALI_RUN6_PARTS='a,b', DALI_BACKOFF_SCALE='0.01', DALI_ABORT_STREAK='1')
+    r11b = subprocess.run([sys.executable, '-I', SCRIPT, os.path.join(w11b, 'out')], env=env11b, capture_output=True, text=True, timeout=300)
+    log11b = open(os.path.join(w11b, 'out', 'requests.log')).read()
+    check(r11b.returncode == 4 and 'STOPPED by NETWORK-DOWN' in log11b and 'run `./run.sh run6 resume`' in log11b and open(os.path.join(w11b, 'out', 'report.txt')).read().startswith('SUMMARY FINAL') and ' gaveup=1 ' in open(os.path.join(w11b, 'out', 'report.txt')).read(),
+          f'unanswered URLs in a row reach the limit (DALI_ABORT_STREAK, 8 by default; 1 here): the run stops with exit {r11b.returncode}, summary written, the log says to resume')
+    srv.shutdown()
+
+    print('(12) WP94: resume: answered pages / 404 / BADURL are not asked again, the GIVEUP is; a second resume asks nothing')
+    srv, host = serve('wp94', every429=10 ** 9)
+    w12 = os.path.join(tmp, 'w12')
+    inputs94(w12)
+    sweep(os.path.join(w11, 'out'), os.path.join(w12, 'out', 'prev_run1'))
+    r12, dt12, log12, rep12 = run94(w12, host, resume=True)
+    check(r12.returncode == 0 and rep12.startswith('SUMMARY FINAL'), f'resume exit 0 in {dt12:.1f} s')
+    joined12 = ' '.join(urllib.parse.unquote(p_) for (_, p_) in srv.hits)
+    check(not any(sub in joined12 for sub in ('tuomas/index.html', 'casp5.html', 'Andreas Heger', 'ok503.html', 'gone.html', 'chain1.html', 'x y.html', 'lead.html', 'odd[1]')), 'answered URLs (pages read, the 404) are not requested again: hits ' + str([urllib.parse.unquote(p_)[-30:] for (_, p_) in srv.hits]))
+    check(len(hits_of(srv, 'dead.html')) == 2 and any(l.startswith('PAGE ') and 'dead.html' in l for l in log12.split('\n')), 'the GIVEUP URL is asked again (its link came from the re-used text of the saved page) and is now read')
+    check('RESUMED-SKIP PAGE ' + T94 + 'index.html' in log12 and f'RESUMED-SKIP GET {BADPORT} status=BADURL' in log12 and 'RESUMED-SKIP PAGE-NOT-READ ' + T94 + 'gone.html' in log12, 'RESUMED-SKIP lines for a read page, the BADURL and the 404 page')
+    check(' gaveup=0 ' in rep12 and ' failed=0 ' in rep12 and 'run6_read=9 ' in rep12 and 'run6_not_read=1 ' in rep12 and 'prev_parts=1' in rep12 and re.search(r'resumed_skipped=([1-9]\d*)', rep12) is not None, 'SUMMARY of the resumed part covers the whole run (read 9, not read 1, gaveup 0, prev_parts=1): ' + rep12.split('\n')[0][-190:])
+    check(len(os.listdir(os.path.join(w12, 'out', 'pages'))) == 1 and 'MENTION DaliLite_0.1.tgz' in log12, 'only the newly read page is saved in out/pages of the resumed part (the others are in prev_run1/pages)')
+    n12 = len(srv.hits)
+    srv.shutdown()
+    srv, host = serve('wp94', every429=10 ** 9)
+    w12b = os.path.join(tmp, 'w12b')
+    inputs94(w12b)
+    sweep(os.path.join(w11, 'out'), os.path.join(w12b, 'out', 'prev_run1'))
+    sweep(os.path.join(w12, 'out'), os.path.join(w12b, 'out', 'prev_run2'))
+    r12b, _, log12b, rep12b = run94(w12b, host, resume=True)
+    check(r12b.returncode == 0 and len(srv.hits) == 0 and 'prev_parts=2' in rep12b and ' gaveup=0 ' in rep12b and 'run6_read=9 ' in rep12b, f'second resume (prev_run1 + prev_run2): {len(srv.hits)} requests to the archive (everything is answered), read 9')
+    srv.shutdown()
+
+    print('(13) WP94: a part A written by the OLD script (rc=3 rows with a space in the URL, 000 rows, 503, one saved page) is resumed')
+    srv, host = serve('wp94', every429=10 ** 9)
+    w13 = os.path.join(tmp, 'w13')
+    inputs94(w13)
+    pa = os.path.join(w13, 'out', 'prev_run1')
+    os.makedirs(os.path.join(pa, 'pages'))
+    idx_body = data('wp94')[T94 + 'index.html'][0]['body'].decode('latin-1')
+    open(os.path.join(pa, 'pages', 'r6_a0001_20040815170255_index.html.txt'), 'w').write(f'{T94}index.html\t20040815170255\t{host}/web/20040815170255id_/{T94}index.html\n' + idx_body)
+    old = [f'REQ 1\tGET\t{host}/web/20040815170255id_/{T94}index.html\trc=0\thttp=200\tfinal={host}/web/20040815170255id_/{T94}index.html\ttype=text/html\tbytes={len(idx_body)}\tattempt=0\t']
+    old += [f'REQ {2 + k}\tGET\t{host}/web/2008id_/{T94}casp5.html \trc=3\thttp=000\tfinal=\ttype=\tbytes=0\tattempt={k}\tcurl: (3) URL rejected: Malformed input to a URL function' for k in range(7)]
+    old += [f'REQ 9\tGET\t{host}/web/2008id_/{T94}ok503.html\trc=0\thttp=503\tfinal=\ttype=text/html\tbytes=4\tattempt=0\t', f'REQ 10\tGET\t{host}/web/2008id_/{T94}dead.html\trc=52\thttp=000\tfinal=\ttype=\tbytes=0\tattempt=0\tEmpty reply',
+            f'RESULT FAILED {host}/web/2008id_/{T94}dead.html rc=52 http=000']
+    open(os.path.join(pa, 'requests.log'), 'w').write('\n'.join(old) + '\n')
+    r13, dt13, log13, rep13 = run94(w13, host, resume=True)
+    check(r13.returncode == 0 and 'prev_parts=1 prev_requests=10' in rep13 and not hits_of(srv, 'tuomas/index.html'), f'old-format part A (10 REQ rows) loaded; the page that it answered is not asked again (exit {r13.returncode})')
+    check(any(p_.endswith('/templates/tuomas/casp5.html') for (_, p_) in srv.hits) and len(hits_of(srv, 'ok503.html')) == 2 and len(hits_of(srv, 'dead.html')) == 2, 'the normalised casp5.html, the 503 URL and the 000 URL are asked (503 / 000 / rc=3 are never final answers of the old part)')
+    check(' gaveup=0 ' in rep13 and 'run6_read=9 ' in rep13 and re.search(r'RESUME 1 previous part\(s\).*10 requests read', log13) is not None, 'resumed part complete: read 9, gaveup 0')
+    srv.shutdown()
+
+    print('(14) WP94: the analysis script reads a two-part run 6 (two zips; one resumed zip)')
+    ana = os.path.normpath(os.path.join(HERE, '..', '..', '..', '..', '..', 'scripts', 'alignment', 'analyse_dalilite_snapshots_run4.py'))
+
+    def zip_out(src_out, zpath, prefix='out/', extra=None):
+        with zipfile.ZipFile(zpath, 'a') as z:
+            for root, dirs, files in os.walk(src_out):
+                dirs[:] = [d_ for d_ in dirs if d_ not in ('found', 'listings', 'prev_run1', 'prev_run2')]
+                for f_ in files:
+                    z.write(os.path.join(root, f_), prefix + os.path.relpath(os.path.join(root, f_), src_out))
+    zA, zB, zC, zD = (os.path.join(tmp, n_) for n_ in ('A.zip', 'B.zip', 'C.zip', 'D.zip'))
+    zip_out(os.path.join(w11, 'out'), zA)
+    zip_out(os.path.join(w12, 'out'), zB)
+    zip_out(os.path.join(w11, 'out'), zC, 'out/prev_run1/')
+    zip_out(os.path.join(w12, 'out'), zC)
+    zip_out(os.path.join(w13, 'out', 'prev_run1'), zD)
+    def analyse(*zs):
+        return subprocess.run([sys.executable, '-I', ana, '--run6', *zs], capture_output=True, text=True, timeout=120)
+    zE = os.path.join(tmp, 'E.zip')
+    zip_out(os.path.join(w13, 'out'), zE)
+    a1, a2, a3, a4 = analyse(zA), analyse(zA, zB), analyse(zC), analyse(zD, zE)
+    check(a1.returncode == 1 and 'UNANSWERED' in a1.stdout and re.search(r'UNANSWERED .*: 1\n', a1.stdout) is not None and 'dead.html' in a1.stdout and 'BADURL (curl rejected the URL itself, final): 1' in a1.stdout and 'NOT COMPLETE' in a1.stdout, 'part A alone: 1 UNANSWERED (the GIVEUP), 1 BADURL, verdict NOT COMPLETE')
+    check(a2.returncode == 0 and 'consists of 2 part(s)' in a2.stdout and re.search(r'UNANSWERED .*: 0\n', a2.stdout) is not None and 'every request has a final answer' in a2.stdout, 'part A + part B (two zips): union has 0 unanswered, verdict complete')
+    check(a3.returncode == 0 and 'consists of 2 part(s)' in a3.stdout and 'prev_run1' in a3.stdout and 'every request has a final answer' in a3.stdout, 'one resumed zip (out/prev_run1 + out): the same union, verdict complete')
+    check(re.search(r"pages read \(distinct URL \+ capture, union\): 9;", a3.stdout) is not None, 'pages read in the union: 9 (the part-B RESUMED-SKIP PAGE lines are not double counted): ' + (re.search(r'pages read[^\n]*', a3.stdout).group(0)[:150] if re.search(r'pages read[^\n]*', a3.stdout) else a3.stdout[-300:]))
+    check(a4.returncode == 0 and 'UNANSWERED' in a4.stdout and re.search(r'UNANSWERED .*: 0\n', a4.stdout) is not None, 'a part A of the OLD script (rc=3 rows, 000 rows, RESULT FAILED) + its resumed part B: 0 unanswered in the union, the raw malformed link counted as BADURL: ' + re.search(r'UNANSWERED[^\n]*', a4.stdout).group(0)[:120])
     # ---- (2) DALI_REPROBE
     print('(2) DALI_REPROBE with DALI_QUICK')
     srv, host = serve('main', every429=10 ** 9)
