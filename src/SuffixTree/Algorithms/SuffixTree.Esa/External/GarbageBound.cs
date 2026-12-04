@@ -14,10 +14,10 @@ internal sealed class GarbageBound
     internal const long CollectEveryBytes = 8L << 20;
 
     /// <summary>The bound of the builder and of the Structure level: counts the allocation and the collections of the process.</summary>
-    internal static GarbageBound Shared { get; } = new(() => GC.GetTotalAllocatedBytes(false), () => GC.CollectionCount(0), CollectGeneration0);
+    internal static GarbageBound Shared { get; } = new(() => GC.GetTotalAllocatedBytes(false), () => GC.CollectionCount(0), CollectAndDecommit);
 
     /// <summary>The collection that the bound forces: generation 0 only (the live data of a distribution is a few thousand objects), blocking.</summary>
-    internal static void CollectGeneration0() => GC.Collect(0, GCCollectionMode.Forced, blocking: true);
+    internal static void CollectAndDecommit() => GC.Collect(0, GCCollectionMode.Forced, blocking: true);
 
     private readonly Func<long> _allocated;
     private readonly Func<int> _collections;

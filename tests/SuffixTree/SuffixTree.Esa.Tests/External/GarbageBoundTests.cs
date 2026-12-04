@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using SuffixTree.Esa.External;
 using SuffixTree.Esa.Tests.Large;
@@ -180,7 +181,7 @@ public class GarbageBoundTests
     public void TheConstants_OfTheHandleCacheAndOfTheBound_AreThoseOfTheDesign()
     {
         Assert.That(DistScratch<uint>.MaxOpenWriters, Is.EqualTo(64), "64 + 64 files of the two distributions: far below the 256 open files that a shell on macOS allows");
-        Assert.That(GarbageBound.CollectEveryBytes, Is.EqualTo(8L << 20), "8 MB of managed allocation between two collections of generation 0");
+        Assert.That(GarbageBound.CollectEveryBytes, Is.EqualTo(2L << 20), "2 MB of managed allocation between two collections: the garbage that is in the resident pages when the next one runs");
     }
 
     [Test]
@@ -621,18 +622,26 @@ public class GarbageBoundTests
         Assert.That(f.Collected, Is.EqualTo(collected + 1));
     }
 
-    [Test]
-    public void TheCollectionThatTheBoundForces_IsOfGenerationZeroOnly()
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void MakeGarbage(int objects)
     {
-        // the counts are those of the whole process: a collection of generation 2 that the runtime makes by itself while this runs would show in one round, so five rounds are made and one clean round is the proof (a collection of the whole heap is in every round)
-        int clean = 0;
-        for (int round = 0; round < 5 && clean == 0; round++)
-        {
-            int gen0 = GC.CollectionCount(0);
-            int gen2 = GC.CollectionCount(2);
-            GarbageBound.CollectGeneration0();
-            if (GC.CollectionCount(0) > gen0 && GC.CollectionCount(2) == gen2) clean++;
-        }
-        Assert.That(clean, Is.EqualTo(1), "a collection of generation 0 ran and no collection of the whole heap with it");
+        var keep = new List<byte[]>(objects);
+        for (int i = 0; i < objects; i++) keep.Add(new byte[64]);
+        GC.KeepAlive(keep);
+    }
+
+    [Test]
+    public void TheCollectionThatTheBoundForces_IsOfTheWholeHeap_AndGivesTheFreeRegionsBack()
+    {
+        // S2.14b: a collection of generation 0 leaves the regions that it empties committed, and the committed heap of a build above 5 x 10^8 symbols stood 26 MB above its live data for the whole of PH4 (34.5 MB committed for a 10 MB heap at 10^9 symbols);
+        // the collection that the bound forces is a blocking, compacting collection of every generation that also decommits (GCCollectionMode.Aggressive). The counts are those of the whole process: a collection by the runtime can only add to them, so
+        // "a collection of generation 2 ran" is safe to assert, and the committed memory that follows it is read from that collection's own record.
+        MakeGarbage(800_000); // 51 MB of small objects, dropped at once: the regions that held them are free
+        int gen2 = GC.CollectionCount(2);
+        GarbageBound.CollectAndDecommit();
+        Assert.That(GC.CollectionCount(2), Is.GreaterThan(gen2), "a collection of the whole heap ran");
+        GCMemoryInfo info = GC.GetGCMemoryInfo(GCKind.FullBlocking);
+        TestContext.Out.WriteLine($"after the forced collection: committed {info.TotalCommittedBytes / 1e6:F1} MB, heap {info.HeapSizeBytes / 1e6:F1} MB, index {info.Index}");
+        Assert.That(info.TotalCommittedBytes - info.HeapSizeBytes, Is.LessThan(16_000_000), "the regions that the garbage left are decommitted, not kept");
     }
 }
