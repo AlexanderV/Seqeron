@@ -622,6 +622,28 @@ public class GarbageBoundTests
         Assert.That(f.Collected, Is.EqualTo(collected + 1));
     }
 
+    [Test]
+    public void TheSharedBound_ForcesTheCollectionThatDecommits_AfterTwoMegabytes()
+    {
+        // the instance that the builder and the Structure level use is wired to the collection that decommits; its own counter of forced collections moves, and so does the count of generation 2 (a collection by the runtime only adds to it)
+        GarbageBound shared = GarbageBound.Shared;
+        bool forced = false;
+        for (int round = 0; round < 5 && !forced; round++)
+        {
+            shared.Poll(); // sets the baseline when the runtime collected since the last poll
+            long before = shared.Forced;
+            int gen2 = GC.CollectionCount(2);
+            MakeGarbage(60_000); // 3.8 MB, above the 2 MB
+            shared.Poll();
+            if (shared.Forced > before)
+            {
+                forced = true;
+                Assert.That(GC.CollectionCount(2), Is.GreaterThan(gen2), "the collection that the shared bound forced is of the whole heap");
+            }
+        }
+        Assert.That(forced, Is.True, "the shared bound collected once 2 MB had been allocated since its baseline");
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void MakeGarbage(int objects)
     {

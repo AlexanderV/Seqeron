@@ -233,6 +233,26 @@ public class PositionBuffersTests
         Assert.That(allocated, Is.LessThan(24_000_000), $"{allocated / 1e6:F1} MB allocated by twenty steps of four workers with 45 writers each: the head allocated more than 60");
     }
 
+    [Test]
+    public void ABucketThatGrows_GivesEveryBufferThatItOutgrewBack()
+    {
+        using var dir = new TempDir();
+        var files = new PositionFiles(dir.Path, "g", new ScratchLedger(null), null);
+        PositionBuffers pool = files.Buffers;
+        var writer = new PosWriter(files, 1 << 20, 16); // a first buffer of 16 positions, a capacity of 262,144
+        for (uint p = 0; p < 1_000; p++) writer.Append(p);
+        Assert.That(pool.Created, Is.EqualTo(7), "16, 32, 64, 128, 256, 512 and 1,024 positions");
+        Assert.That(pool.Outstanding, Is.EqualTo(1), "the writer holds the last of them");
+        Assert.That(pool.Retained, Is.EqualTo(6), "the six that it outgrew went back to the pool");
+        using (IPosSource source = writer.Complete())
+        {
+            Assert.That(source, Is.TypeOf<MemoryPositions>());
+            Assert.That(pool.Outstanding, Is.EqualTo(1), "the bucket in memory holds it now");
+        }
+        Assert.That(pool.Outstanding, Is.Zero, "and gives it back when it is disposed");
+        Assert.That(pool.Retained, Is.EqualTo(7));
+    }
+
     // ------------------------------------------------------------------------------------------------ a whole sort
 
     private (PositionBuffers Pool, SortStats Stats, uint[] Sa) SortWithPool(TempDir dir, SaCase c, int threads, long leaf, int fan, int spillBytes, Action<string>? trace = null, string tag = "")
@@ -288,6 +308,7 @@ public class PositionBuffersTests
     [Test]
     public void AFailedSort_LeavesNothingOutstanding_AndAnEmptyPool()
     {
+        // the buckets are small enough for the write buffer (64 KB) to stay in memory, so that when the sort fails in the fifth scan, with eleven children of the root waiting in the queue, their arrays are outstanding unless the failure disposes them
         using var dir = new TempDir();
         SaCase c = SaCase.Of(StringFamilies.RandomDna(40_000, 5));
         var pool = new PositionBuffers();
@@ -296,9 +317,10 @@ public class PositionBuffersTests
         using MappedTextReader reader = MappedTextReader.Open(textPath, c.N, c.Bits);
         using RankTable ranks = RankTable.Open(SaInputs.WriteRankFile(dir, c, cover), cover, c.N);
         int scans = 0;
-        SortOptions o = SaTiny.Sort(dir.Sub("scratch"), 2, 3) with { Buffers = pool, LeafCapacity = 400, FanOut = 16, SpillBytes = 256, ArenaGuards = null, Trace = step => { if (step == "scan" && Interlocked.Increment(ref scans) == 30) throw new FormatException("scan"); } };
+        SortOptions o = SaTiny.Sort(dir.Sub("scratch"), 2, 1) with { Buffers = pool, LeafCapacity = 400, FanOut = 16, SpillBytes = 64 * 1024, ArenaGuards = null, Trace = step => { if (step == "scan" && ++scans == 5) throw new FormatException("scan"); } };
         Assert.Throws<FormatException>(() => BucketSorter.Run(reader, o, new MemorySaSink(c.N + 1), ranks));
-        Assert.That(pool.Created, Is.GreaterThan(0), "buffers were rented before the failure");
+        Assert.That(scans, Is.EqualTo(5));
+        Assert.That(pool.Created, Is.GreaterThanOrEqualTo(17), "the root's sixteen children and the chunk were rented before the failure");
         Assert.That(pool.Outstanding, Is.Zero, "the writers of the step that failed and the buckets that nobody sorted gave theirs back");
         Assert.That(pool.Retained, Is.Zero);
     }
