@@ -246,8 +246,9 @@ Tip clipping (default, `clipTips`) and the coverage cut-off (`coverageCutoff`,
 **Not implemented inside the assembler:** read error correction (a separate pre-processing step, `ErrorCorrectReads`, ASSEMBLY-CORRECT-001; tip clipping, the coverage cut-off and Tour Bus bubble removal above are implemented),
 Velvet's node-splitting remap of unequal-length bubble branches and the fold of palindromic bubbles
 (Deviations 9-10), and repeat resolution with
-paired-end or long reads (Velvet Pebble/Rock Band, `pebble.c`/`roadmap.c`: **not implemented**; the paired-end information is used
-for scaffolding instead, `BuildScaffoldLinksFromPairs`, Scaffolding.md §5.7.1); **users should rely on:** production assemblers (SPAdes, Velvet)
+long reads (Velvet Rock Band, `readCoherentGraph.c`: **not implemented**; paired-end repeat resolution is the opt-in Pebble port
+`ResolveRepeatsWithReadPairs`, §5.3.2; the paired-end information is also used
+for scaffolding, `BuildScaffoldLinksFromPairs`, Scaffolding.md §5.7.1); **users should rely on:** production assemblers (SPAdes, Velvet)
 for real sequencing data. Iterating over several k is implemented as `AssembleDeBruijnMultiK` (§5.3.1).
 
 ### 5.3.1 Iterative multi-k assembly (R1-WP27b, A2-6b)
@@ -264,6 +265,23 @@ returned (filtered by `minContigLength`). Oracle `tools/review/oracles/B10/multi
 read correction (`CorrectReads`), local assembly with paired reads, read-adjacency edges of the hash graph (an edge is every distinct
 k-mer here), coverage-based cleaning of later iterations, scaffolding. SPAdes' iteration (previous-k edges fed as long reads) is a different
 rule and is not what is computed.
+
+### 5.3.2 Read-pair repeat resolution - Velvet Pebble (R1-WP31, A2-6c)
+
+`ResolveRepeatsWithReadPairs(reads, pairs, k, insertLength, insertStdDev, expectedCoverage, minPairCount = 5, pairedExpFraction = 0.1, minContigLength = 0)`
+is opt-in (`AssembleDeBruijn` is unchanged). Sources read as text (Velvet 1.2.10, `dzerbino/velvet`): `run2.c` (pipeline: `readCoherentGraph` -> `exploitShortReadPairs`),
+`readCoherentGraph.c` (`isUniqueSolexa`: length > 50, `LN2/2 + L/(2E)(E^2 - d^2/2) > 5`, `LN2 = 0.693147`), `scaffold.c` (`projectFromReadPair`, `createConnection`,
+`readjustConnection`, `expectedNumberOfConnections`, `testConnection`, `removeUnreliableConnections`), `shortReadPairs.c` (`markInterestingNodes`,
+`integrateDerivativeDistances`, `pathIsClear`, `pushNeighbours`, `findOppositeNode`, `expandLongNode(s)`). Nodes are the unitigs of the double-stranded
+k-mer graph (twin = reverse complement, length = k-mer count); every read is placed on the nodes it lies on; connections between unique nodes and the
+nodes carrying their mates get distance `insert + position terms` and a variance-weighted merge (single-precision storage as in Velvet), unreliable ones are
+dropped; from each unique node and its twin the nodes within insert distance are marked, the closest marked unique node is the opposite node, the priority path of
+marked nodes (repeat nodes are copied, `maxRepeat` loop detection, mis-assembly test `extension_distance > distance`) is absorbed, and the final unique node is merged;
+iterated to convergence, then 1-1 chains are concatenated. Oracle `tools/review/oracles/B10/pebble_oracle.py` (independent transcription): 6/6 simulated genomes
+`A-R-B-spacer-C-R-D` (repeat 40 bp longer than the reads, pairs 200 +- 15 bp) identical; the invariant holds: with correct pairs the repeat-split unitigs become one contig
+through the repeat (plus the repeat itself as separate contig, as Velvet outputs it), without pairs the unitigs are returned. **Not modelled:** `correctGraphLocally`,
+single-read connections (`projectFromSingleRead`), `-scaffolding` gap jumps, mate-pair (shadow) libraries and long reads, Rock Band, and the incremental recentering of the local scaffold
+(the scaffold is rebuilt from the read mappings after every merge); connection/arc order is ascending signed node id. MCP `resolve_repeats_with_read_pairs`.
 
 ### 5.4 Deviations and Assumptions
 

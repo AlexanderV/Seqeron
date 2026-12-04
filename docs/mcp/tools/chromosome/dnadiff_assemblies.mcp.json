@@ -1,0 +1,397 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "dnadiff_assemblies",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "GenomeAssemblyAnalyzer.Dnadiff",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Dnadiff.cs#L135",
+  "description": "MUMmer 4 dnadiff report of a query assembly against a reference: aligned sequences/bases, 1-to-1 and M-to-M alignment statistics with weighted AvgIdentity, breakpoints, relocations, translocations, inversions, insertions, SNPs and indels.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "assembly1": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "sequence"
+          ]
+        }
+      },
+      "assembly2": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "sequence"
+          ]
+        }
+      },
+      "minMatch": {
+        "type": "integer",
+        "default": 20,
+        "exclusiveMinimum": 0
+      },
+      "minCluster": {
+        "type": "integer",
+        "default": 65,
+        "exclusiveMinimum": 0
+      },
+      "maxGap": {
+        "type": "integer",
+        "default": 90,
+        "minimum": 0
+      },
+      "goodVariantBuffer": {
+        "type": "integer",
+        "default": 20,
+        "minimum": 0
+      }
+    },
+    "required": [
+      "assembly1",
+      "assembly2"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "referenceSequences": {
+        "type": "integer"
+      },
+      "querySequences": {
+        "type": "integer"
+      },
+      "referenceAlignedSequences": {
+        "type": "integer"
+      },
+      "queryAlignedSequences": {
+        "type": "integer"
+      },
+      "referenceBases": {
+        "type": "integer"
+      },
+      "queryBases": {
+        "type": "integer"
+      },
+      "referenceAlignedBases": {
+        "type": "integer"
+      },
+      "queryAlignedBases": {
+        "type": "integer"
+      },
+      "oneToOne": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "referenceTotalLength": {
+            "type": "integer"
+          },
+          "queryTotalLength": {
+            "type": "integer"
+          },
+          "referenceAverageLength": {
+            "type": "number"
+          },
+          "queryAverageLength": {
+            "type": "number"
+          },
+          "averageIdentity": {
+            "type": "number"
+          }
+        }
+      },
+      "manyToMany": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "referenceTotalLength": {
+            "type": "integer"
+          },
+          "queryTotalLength": {
+            "type": "integer"
+          },
+          "referenceAverageLength": {
+            "type": "number"
+          },
+          "queryAverageLength": {
+            "type": "number"
+          },
+          "averageIdentity": {
+            "type": "number"
+          }
+        }
+      },
+      "reference": {
+        "type": "object",
+        "properties": {
+          "breakpoints": {
+            "type": "integer"
+          },
+          "relocations": {
+            "type": "integer"
+          },
+          "translocations": {
+            "type": "integer"
+          },
+          "inversions": {
+            "type": "integer"
+          },
+          "insertions": {
+            "type": "integer"
+          },
+          "insertionSum": {
+            "type": "integer"
+          },
+          "tandemInsertions": {
+            "type": "integer"
+          },
+          "tandemInsertionSum": {
+            "type": "integer"
+          },
+          "insertionAverage": {
+            "type": "number"
+          },
+          "tandemInsertionAverage": {
+            "type": "number"
+          }
+        }
+      },
+      "query": {
+        "type": "object",
+        "properties": {
+          "breakpoints": {
+            "type": "integer"
+          },
+          "relocations": {
+            "type": "integer"
+          },
+          "translocations": {
+            "type": "integer"
+          },
+          "inversions": {
+            "type": "integer"
+          },
+          "insertions": {
+            "type": "integer"
+          },
+          "insertionSum": {
+            "type": "integer"
+          },
+          "tandemInsertions": {
+            "type": "integer"
+          },
+          "tandemInsertionSum": {
+            "type": "integer"
+          },
+          "insertionAverage": {
+            "type": "number"
+          },
+          "tandemInsertionAverage": {
+            "type": "number"
+          }
+        }
+      },
+      "totalSnps": {
+        "type": "integer"
+      },
+      "totalIndels": {
+        "type": "integer"
+      },
+      "totalGoodSnps": {
+        "type": "integer"
+      },
+      "totalGoodIndels": {
+        "type": "integer"
+      },
+      "variantCounts": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "integer"
+        }
+      },
+      "goodVariantCounts": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "integer"
+        }
+      },
+      "referenceFeatures": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "sequence": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "length": {
+              "type": "integer"
+            },
+            "gapOther": {
+              "type": "integer"
+            },
+            "gapDifference": {
+              "type": "integer"
+            },
+            "previousSequence": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "nextSequence": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        }
+      },
+      "queryFeatures": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "sequence": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "length": {
+              "type": "integer"
+            },
+            "gapOther": {
+              "type": "integer"
+            },
+            "gapDifference": {
+              "type": "integer"
+            },
+            "previousSequence": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "nextSequence": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        }
+      },
+      "oneToOneAlignments": {
+        "type": "array"
+      },
+      "manyToManyAlignments": {
+        "type": "array"
+      },
+      "unalignedReferences": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "unalignedQueries": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "referenceAlignedPercent": {
+        "type": "number"
+      },
+      "queryAlignedPercent": {
+        "type": "number"
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Assembly 1 cannot be null"
+    },
+    {
+      "code": 1002,
+      "message": "Assembly 2 cannot be null"
+    },
+    {
+      "code": 1003,
+      "message": "minMatch and minCluster must be positive"
+    },
+    {
+      "code": 1004,
+      "message": "maxGap must be non-negative"
+    },
+    {
+      "code": 1005,
+      "message": "goodVariantBuffer must be non-negative"
+    }
+  ],
+  "examples": [
+    {
+      "name": "One substitution",
+      "input": {
+        "assembly1": [
+          {
+            "id": "r",
+            "sequence": "<3000 bp>"
+          }
+        ],
+        "assembly2": [
+          {
+            "id": "q",
+            "sequence": "<same, one base changed>"
+          }
+        ]
+      },
+      "output": {
+        "totalSnps": 1,
+        "totalGoodSnps": 1,
+        "totalIndels": 0,
+        "referenceAlignedPercent": 100.0
+      }
+    }
+  ]
+}

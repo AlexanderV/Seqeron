@@ -96,13 +96,21 @@ public static partial class GenomeAssemblyAnalyzer
     /// </remarks>
     public sealed record WindowMaskerOptions
     {
+        /// <summary>Percentile (0 &lt; p ≤ 100) of the pooled distinct-unit count distribution that defines <c>T_low</c> (first value of windowmasker <c>-th</c>); mutually exclusive with <see cref="TLow"/>. Null = T_low inactive.</summary>
         public double? LowPercentile { get; init; }
+        /// <summary>Percentile (0 &lt; p ≤ 100) that defines <c>T_extend</c> (windowmasker <c>-th</c> second value); replaces <c>extendCopies</c>. Null = use <c>extendCopies</c>.</summary>
         public double? ExtendPercentile { get; init; }
+        /// <summary>Percentile (0 &lt; p ≤ 100) that defines <c>T_threshold</c> (windowmasker <c>-th</c> third value, the count a window's mean unit score must reach to be masked); replaces <c>minCopies</c>. Null = use <c>minCopies</c>.</summary>
         public double? ThresholdPercentile { get; init; }
+        /// <summary>Percentile (0 &lt; p ≤ 100) that defines <c>T_high</c> (windowmasker <c>-th</c> fourth value); mutually exclusive with <see cref="THigh"/>. Null = T_high inactive.</summary>
         public double? HighPercentile { get; init; }
+        /// <summary><c>T_low</c> as a count: a unit counted 0 or &lt; T_low times scores <see cref="UseMinCount"/> instead of its count (<c>CSeqMaskerIstatAscii::at</c>). Mutually exclusive with <see cref="LowPercentile"/>.</summary>
         public int? TLow { get; init; }
+        /// <summary><c>T_high</c> as a count: a unit counted &gt; T_high times scores <see cref="UseMaxCount"/> instead of its count. Mutually exclusive with <see cref="HighPercentile"/>.</summary>
         public int? THigh { get; init; }
+        /// <summary>Score assigned to units below <c>T_low</c>; default (T_low + 1) / 2 when null.</summary>
         public int? UseMinCount { get; init; }
+        /// <summary>Score assigned to units above <c>T_high</c>; default T_high when null.</summary>
         public int? UseMaxCount { get; init; }
 
         /// <summary>
@@ -1320,9 +1328,10 @@ public static partial class GenomeAssemblyAnalyzer
     /// (GenomeScope 1.0 <c>error_rate</c> root of Σ_{i=1..k} C(k,i)x^i(1−x)^(k−i)·T = E; Vurture et al. 2017).</para>
     /// <para><b>Genome size</b>: round((T − E) / peak) (GenomeScope <c>total_len = (total_kmers −
     /// total_error_kmers)/(2·kcov)</c>; the homozygous peak 2·kcov is taken as the observed histogram mode
-    /// above filt, or <paramref name="expectedCoverage"/>). The GenomeScope negative-binomial mixture fit
-    /// (heterozygosity, duplication) is not performed: for a heterozygous genome whose highest peak is the
-    /// heterozygous one, pass the homozygous coverage as <paramref name="expectedCoverage"/>.</para>
+    /// above filt, or <paramref name="expectedCoverage"/>). This closed-form estimate does not fit the GenomeScope
+    /// negative-binomial mixture: for a heterozygous genome whose highest peak is the heterozygous one, pass the
+    /// homozygous coverage as <paramref name="expectedCoverage"/>, or use <see cref="FitGenomeScopeModel"/> (the full
+    /// GenomeScope 2.0 fit: heterozygosity, repeats, error rate, genome size).</para>
     /// <para><b>Assembly</b> (Merqury <c>eval/spectra-cn.sh</c>, Rhie et al. 2020): the assembly k-mers are
     /// counted per sequence by <see cref="KmerAnalyzer.CountKmers(string, int, KmerCountingOptions, CancellationToken, IProgress{double}?)"/>
     /// (ACGT-only windows; canonical when <paramref name="canonical"/>, as meryl). Completeness =

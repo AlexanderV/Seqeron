@@ -268,7 +268,7 @@ Stats: `IO/FastqParser.cs:344` `CalculateStatistics` overlaps with `IO/QualitySc
 ## 16. Hamming / identity / k-mer similarity — LOW-MEDIUM
 - Hamming: `Core/SequenceExtensions.cs:388` (span) and `Alignment/ApproximateMatcher.cs:180` (string) are **ID** (case-insensitive, throw on unequal length). `MolTools/CrisprDesigner.cs:400` `CountMismatches` is case-sensitive and returns `int.MaxValue` on unequal length. `ApproximateMatcher.cs:405` `HammingDistanceFast` adds the length difference (**LEGIT** different). **Fix:** ApproximateMatcher should delegate to the span version, and CRISPR should call it after its ACGT validation.
 - Ungapped identity:
-  - `Alignment/SequenceAssembler.cs:243` `CalculateIdentity`: case-insensitive, 0 if lengths differ.
+  - `Alignment/SequenceAssembler.cs:243` `CalculateIdentity`: case-insensitive, 0 if lengths differ. — **resolved by B10 ASSEMBLY-OLC-001** (2026-11-25, no F-number; see B10 'Duplication removed'): now `1 − Hamming/length` via `WindowIdentity` → `SequenceExtensions.HammingDistance` (`SequenceAssembler.cs:541`); the 0-for-unequal-length contract is kept.
   - `Metagenomics/PanGenomeAnalyzer.cs:311` `CalculateSequenceIdentity`: case-sensitive, denominator is the shorter length.
   - `Alignment/SequenceAligner.cs:2115` `PercentIdentity`: gapped, percent, rounded (**LEGIT**, T-Coffee weight).
   - **DIFF** between the first two.
@@ -295,9 +295,9 @@ Stats: `IO/FastqParser.cs:344` `CalculateStatistics` overlaps with `IO/QualitySc
 ## 18. Inline k-mer extraction/counting — LOW
 `KmerAnalyzer.CountKmers` (:14) and `SequenceExtensions.CountKmersSpan` (:349) are canonical. The same `Substring(i,k)` + dictionary/set loop is re-written in:
 - `Analysis/MotifFinder.cs:544,625`
-- `Chromosome/GenomeAssemblyAnalyzer.cs:589,684,708,878,910,928,1062`
+- `Chromosome/GenomeAssemblyAnalyzer.cs:589,684,708,878,910,928,1062` — **resolved by B10 F44/F48/F52/F54/F56/F59/F63** (2026-11-25..12-03): no `Substring(i,k)` k-mer loop remains in `GenomeAssemblyAnalyzer*.cs` (re-grepped 2026-12-04; remaining Substrings are window/alignment slices)
 - `Chromosome/ChromosomeAnalyzer.cs:588`
-- `Alignment/SequenceAssembler.cs:1140`
+- `Alignment/SequenceAssembler.cs:1140` — **resolved by B10 F63** (2026-12-03): `KmerEnumerator`/`CountKmersSpan`; new Substring k-mer loops added later in `SequenceAssembler.Pebble.cs:~83`, `.MultiK.cs:~108/111`, `.Quake.cs:~165` are tracked in §23 (A19-9)
 - `Alignment/ApproximateMatcher.cs:342`
 - `Annotation/GenomeAnnotator.cs:798`
 - `Analysis/ComparativeGenomics.cs:527,1291`
@@ -324,6 +324,19 @@ Mostly **ID** apart from ACGT/N filtering. Replace with `KmerAnalyzer.CountKmers
 `Sigmoid` (`MiRnaAnalyzer.cs:2432`, `MhcflurryAffinityPredictor.cs:484`). `PercentScale = 100` constants (`GcSkewCalculator.cs:385`, `GenomicAnalyzer.cs:357`, `SequenceStatistics.cs:872`). `NormalizeBase` (MiRna T→U vs Oncology validate-ACGT, **LEGIT**-different).
 
 ---
+
+## 23. B10 round-2 additions (audit A19-5..A19-12, 2026-12-04; read-only audit at ac2ea8a46)
+
+Status vocabulary: **planned: R2-WP2** = B10-owned file, fixed in the B10 duplication sweep; **cross-batch request** = file owned by another batch.
+- **Lanczos log-gamma** (A19-5): `Alignment/SequenceAssembler.Quake.cs:~387` `QuakeLogGamma`, `Chromosome/GenomeAssemblyAnalyzer.GenomeScopeFit.cs:~354` `LogGammaLanczos` — same Lanczos series as the §1 copies (`PopulationGeneticsAnalyzer.cs:564`, `TranscriptomeAnalyzer.cs:552`, `MetagenomicsAnalyzer.cs:1359`, `OncologyAnalyzer.DriversArtifactsAnnotation.cs:590`). Canonical target: additive `StatisticsHelper.LogGamma`. — planned: R2-WP2 (B10 files); cross-batch request (the other copies, see §1).
+- **erfc** (A19-6): `Alignment/BlastStatistics.cs:~229` private `ErfC` vs `StatisticsHelper` erf (R1-WP11 added the accurate erf there). Target: additive `StatisticsHelper.Erfc`. — planned: R2-WP2.
+- **Regularized incomplete gamma** (A19-7): `Quake.cs:~339/~352` `QuakeDGamma`/`QuakePGamma` and the gamma copy in `Population/PopulationGeneticsAnalyzer.cs:~486`. Target: additive `StatisticsHelper.RegularizedGammaP`. — planned: R2-WP2 (Quake); cross-batch request (PopulationGeneticsAnalyzer).
+- **Canonical k-mer helpers** (A19-8): `Quake.cs:~112-121` (`QuakeCanonical`), `MultiK.cs:~136` vs `SequenceAssembler.cs:~1147`; all should use one helper over Core `ReverseComplement`. — planned: R2-WP2.
+- **Substring k-mer loops** (A19-9): `Pebble.cs:~79-89`, `MultiK.cs:~101-111`, `Quake.cs:~165`; target `CountKmersSpan`/`KmerEnumerator` (Core). — planned: R2-WP2.
+- **IUPAC tables/complement** (A19-10): `Chromosome/GenomeAssemblyAnalyzer.AnchorExtension.cs:~245-255` (IUPAC complement), `Dnadiff.cs:~502/~534` (`IupacMask`, `CompareIupac`) vs `Alignment/OverlapAlignment.cs:223` `IupacMask` (Chromosome references Alignment; make that one shared). — planned: R2-WP2.
+- **Non-ASCII folds** (A19-11): `char.ToUpperInvariant` ('ſ' reads as 'S') at `OverlapAlignment.cs:223,237,269,270`, `ProteinAligner.cs:74,146`, `SequenceAssembler.GappedOverlap.cs:~204`, `Quake.cs:103`, `AnchorExtension.cs:~255`, `Dnadiff.cs:~502,517,545,600,619,628` → `SequenceCase.ToUpperAscii`, test per site. — planned: R2-WP2 (`ProteinAligner.cs` is B09: cross-batch request).
+- **BLOSUM62 private copies** (A19-12): canonical `Alignment/ProteinAligner.cs:37` `Blosum62` (`Score(a,b)`, :82). Duplicate full tables: `Analysis/MotifFinder.AlignmentConsensus.cs:~64` `EBlosum62` (EMBOSS label order), `Oncology/MhcflurryAffinityPredictor.cs:108` (sbyte[][] in its own residue order), `Metagenomics/MetagenomicsAnalyzer.cs:~1128` (`Blosum62Diagonal` self-score only; also `BlastStatistics.cs:129` holds only Karlin-Altschul parameters, not a duplicate). `Annotation/VariantAnnotator.cs:~963` `GetAminoAcidSimilarity` is a hand-written group heuristic labelled "BLOSUM62-inspired", **not** a copy (LEGIT-different, unsourced; its owner may rename). — cross-batch request (batches owning MotifFinder, Mhcflurry, MetagenomicsAnalyzer; verify that label order/values are identical before delegating; ProteinAligner would need an internal/public accessor).
+- **EDNAFULL** (A19-12): `Analysis/MotifFinder.AlignmentConsensus.cs:38-41` private `EdnaFull`/`EdnaFullLabels` vs `Alignment/OverlapAlignment.cs:243-246` `EdnaFullTable` (+ `Scoring.EdnaFull`). Same EMBOSS 6.6.0 table. — cross-batch request (B05, Analysis references Alignment; make the table accessible additively first).
 
 ## Legitimately different (not true duplicates — keep separate, maybe rename)
 - `AzimuthRuleSet2.MeltingTemp`/`NearestNeighbor` (DNA_NN3 by design, to reproduce the reference model); `NtthalDimer`/`NtthalHairpin` (Primer3 thal port).

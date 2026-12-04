@@ -1,0 +1,177 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "assess_spliced_protein_completeness",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "GenomeAssemblyAnalyzer.AssessSplicedProteinCompleteness",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L459",
+  "description": "Assess assembly completeness with protein marker genes aligned with splicing (see find_spliced_protein_hits): each marker is classified with the compleasm rules (identity 0.4 protein default) into complete single-copy / duplicated / fragmented / missing; a gene with introns is one complete hit instead of several fragments. BUSCO percentages and C:S:D:F:M notation.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "assembly": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "sequence"
+          ]
+        },
+        "description": "Assembled nucleotide sequences (id, sequence)."
+      },
+      "markerProteins": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "sequence"
+          ]
+        },
+        "description": "Marker proteins (geneId, amino-acid sequence)."
+      },
+      "identityThreshold": {
+        "type": "number",
+        "description": "Identity threshold in [0, 1] (compleasm min_identity; protein default 0.4)."
+      },
+      "coverageThreshold": {
+        "type": "number",
+        "description": "Aligned-fraction threshold for a complete hit in [0, 1] (compleasm min_complete; default 0.9)."
+      },
+      "minLengthFraction": {
+        "type": "number",
+        "description": "Aligned fraction that makes a hit valid regardless of identity, in [0, 1] (compleasm min_length_percent; default 0.6)."
+      },
+      "minIntron": {
+        "type": "integer",
+        "description": "Minimum intron length (default 30; at least 4)."
+      },
+      "maxIntron": {
+        "type": "integer",
+        "description": "Maximum intron length for window sizing (default 10000)."
+      },
+      "seedMaxEValue": {
+        "type": "number",
+        "description": "E-value cut-off of the seed hits (> 0; default 1e-3)."
+      }
+    },
+    "required": [
+      "assembly",
+      "markerProteins"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "totalGenes": {
+        "type": "integer"
+      },
+      "complete": {
+        "type": "integer"
+      },
+      "completeSingleCopy": {
+        "type": "integer"
+      },
+      "completeDuplicated": {
+        "type": "integer"
+      },
+      "fragmented": {
+        "type": "integer"
+      },
+      "missing": {
+        "type": "integer"
+      },
+      "completenessPercent": {
+        "type": "number"
+      },
+      "duplicationPercent": {
+        "type": "number"
+      },
+      "buscoNotation": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "totalGenes",
+      "complete",
+      "completeSingleCopy",
+      "completeDuplicated",
+      "fragmented",
+      "missing",
+      "completenessPercent",
+      "duplicationPercent"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Assembly cannot be null"
+    },
+    {
+      "code": 1002,
+      "message": "Marker proteins cannot be null"
+    },
+    {
+      "code": 1003,
+      "message": "Identity threshold must be in [0, 1]"
+    },
+    {
+      "code": 1004,
+      "message": "Coverage threshold must be in [0, 1]"
+    },
+    {
+      "code": 1005,
+      "message": "Minimum length fraction must be in [0, 1]"
+    },
+    {
+      "code": 1006,
+      "message": "Minimum intron length must be at least 4"
+    },
+    {
+      "code": 1007,
+      "message": "Maximum intron length cannot be below the minimum"
+    },
+    {
+      "code": 1008,
+      "message": "Seed E-value cut-off must be positive"
+    }
+  ],
+  "examples": [
+    {
+      "name": "One spliced marker",
+      "description": "One marker in an assembly with a two-exon gene.",
+      "input": {
+        "assembly": [
+          {
+            "id": "scaf",
+            "sequence": "<contig with a two-exon gene, see the algorithm document>"
+          }
+        ],
+        "markerProteins": [
+          {
+            "id": "g",
+            "sequence": "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAPILSRVGDGTQDNLSGAEKAVQVKVKALPDAQFEVVHSLAKWKRQTLGQHDFSAGEGLY"
+          }
+        ]
+      }
+    }
+  ]
+}

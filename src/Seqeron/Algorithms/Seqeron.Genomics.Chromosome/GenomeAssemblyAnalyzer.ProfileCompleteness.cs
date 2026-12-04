@@ -1,0 +1,554 @@
+using System.Collections.Generic;
+using System.Globalization;
+using Seqeron.Genomics.Analysis;
+
+namespace Seqeron.Genomics.Chromosome;
+
+// Profile-HMM completeness (BUSCO-style; A11-1 of the B10 audit): BUSCO profile HMMs searched with Plan7ProfileHmm
+// (hmmsearch-parity per-sequence score and domain table with HMM coordinates) against the ORF segments of the six-frame
+// translation of the assembly; the domain table is classified by a line-by-line port of BUSCO's busco_tools/hmmer.py
+// (parse_hmmer_output, sum_hmm_len, _sort_matches [odb10], _remove_duplicates, _remove_low_scoring_matches,
+// consolidate_busco_lists).
+//
+// Route difference (documented): BUSCO genome mode runs hmmsearch on Augustus-predicted proteins and compleasm uses
+// miniprot protein-to-genome alignments; here the "genes" are the stop-delimited ORF segments of the six-frame translation
+// (gene id contig:start-end, 1-based inclusive nucleotide coordinates of the segment, strand-agnostic overlap rule as in
+// BUSCO). Introns are not modelled: a multi-exon gene is a set of ORF segments, hence typically Fragmented.
+public static partial class GenomeAssemblyAnalyzer
+{
+    /// <summary>hmmsearch default sequence E-value reporting threshold (<c>-E 10</c>).</summary>
+    public const double ProfileReportEValue = 10.0;
+
+    /// <summary>hmmsearch default Forward-filter P-value threshold (<c>--F3 1e-5</c>).</summary>
+    public const double ProfileForwardFilterP = 1e-5;
+
+    /// <summary>BUSCO cut-offs of one profile (odb10): <c>scores_cutoff</c> score; <c>lengths_cutoff</c> mean and sd.</summary>
+    /// <param name="ScoreCutoff">Minimum hmmsearch sequence bit score (scores_cutoff column 2).</param>
+    /// <param name="MeanLength">Mean BUSCO protein length (lengths_cutoff column 4).</param>
+    /// <param name="Sigma">Standard deviation of the length (lengths_cutoff column 3; 0 becomes 1 as in BUSCO).</param>
+    public readonly record struct BuscoProfileCutoff(double ScoreCutoff, double MeanLength, double Sigma);
+
+    /// <summary>One <c>hmmsearch --domtblout</c> domain row, the fields BUSCO's parser uses.</summary>
+    /// <param name="TargetName">Target name; in genome mode <c>x|gene_id|y</c> (gene id = parts[1..-1], BUSCO <c>get_gene_id</c>).</param>
+    /// <param name="TargetLength">tlen.</param>
+    /// <param name="QueryLength">qlen (profile length).</param>
+    /// <param name="SequenceScore">Full-sequence score (domtblout column 8).</param>
+    /// <param name="HmmFrom">hmm coord from.</param>
+    /// <param name="HmmTo">hmm coord to.</param>
+    /// <param name="EnvFrom">env coord from.</param>
+    /// <param name="EnvTo">env coord to.</param>
+    public readonly record struct HmmerDomainRow(
+        string TargetName, int TargetLength, int QueryLength, double SequenceScore,
+        int HmmFrom, int HmmTo, int EnvFrom, int EnvTo);
+
+    /// <summary>Final BUSCO class of one profile.</summary>
+    public enum BuscoProfileClass { Single, Duplicated, Fragmented, Missing }
+
+    /// <summary>The call for one profile.</summary>
+    /// <param name="ProfileId">Profile (BUSCO) id.</param>
+    /// <param name="Class">Single / Duplicated / Fragmented / Missing.</param>
+    /// <param name="GeneIds">Gene ids (contig:start-end) kept for the profile after the BUSCO filters.</param>
+    /// <param name="BestScore">Best bit score among the kept matches (NaN when Missing).</param>
+    public sealed record ProfileBuscoCall(string ProfileId, BuscoProfileClass Class, IReadOnlyList<string> GeneIds, double BestScore);
+
+    /// <summary>Summary plus the per-profile calls.</summary>
+    public sealed record ProfileCompletenessReport(CompletenessResult Summary, IReadOnlyList<ProfileBuscoCall> Calls);
+
+    /// <summary>A profile with its BUSCO cut-offs.</summary>
+    public sealed record BuscoProfile(string Id, Plan7ProfileHmm Profile, BuscoProfileCutoff Cutoff);
+
+    /// <summary>Parses a BUSCO <c>scores_cutoff</c> file (<c>id score</c> per line; blank lines skipped).</summary>
+    public static IReadOnlyDictionary<string, double> ParseBuscoScoreCutoffs(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var d = new Dictionary<string, double>(StringComparer.Ordinal);
+        foreach (var line in text.Split('\n'))
+        {
+            var f = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            if (f.Length == 0) continue;
+            if (f.Length < 2) throw new FormatException($"scores_cutoff line '{line.Trim()}' has fewer than 2 columns.");
+            d[f[0]] = double.Parse(f[1], CultureInfo.InvariantCulture);
+        }
+        return d;
+    }
+
+    /// <summary>
+    /// Parses a BUSCO odb10 <c>lengths_cutoff</c> file: <c>id ? sd length</c>; column 3 is the standard deviation
+    /// (0 → 1, BUSCO <c>_load_length</c>) and column 4 the mean length.
+    /// </summary>
+    public static IReadOnlyDictionary<string, (double MeanLength, double Sigma)> ParseBuscoLengthCutoffs(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var d = new Dictionary<string, (double, double)>(StringComparer.Ordinal);
+        foreach (var line in text.Split('\n'))
+        {
+            var f = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            if (f.Length == 0) continue;
+            if (f.Length < 4) throw new FormatException($"lengths_cutoff line '{line.Trim()}' has fewer than 4 columns.");
+            double sd = double.Parse(f[2], CultureInfo.InvariantCulture);
+            d[f[0]] = (double.Parse(f[3], CultureInfo.InvariantCulture), sd == 0.0 ? 1.0 : sd);
+        }
+        return d;
+    }
+
+    /// <summary>
+    /// BUSCO-style completeness with profile HMMs given as HMMER3 text (<c>.hmm</c>) and the BUSCO cut-off files.
+    /// </summary>
+    /// <param name="assembly">Assembly sequences (id, nucleotides).</param>
+    /// <param name="profileHmmTexts">Profiles (id = BUSCO id = .hmm file name stem, HMMER3 text of one model).</param>
+    /// <param name="scoresCutoffText">BUSCO <c>scores_cutoff</c> content.</param>
+    /// <param name="lengthsCutoffText">BUSCO odb10 <c>lengths_cutoff</c> content.</param>
+    /// <param name="minOrfLength">Shortest ORF segment (residues) searched (default 1 = all segments).</param>
+    public static CompletenessResult AssessProfileCompleteness(
+        IEnumerable<(string Id, string Sequence)> assembly,
+        IEnumerable<(string Id, string HmmText)> profileHmmTexts,
+        string scoresCutoffText, string lengthsCutoffText, int minOrfLength = 1)
+    {
+        ArgumentNullException.ThrowIfNull(profileHmmTexts);
+        var scores = ParseBuscoScoreCutoffs(scoresCutoffText);
+        var lengths = ParseBuscoLengthCutoffs(lengthsCutoffText);
+        var profiles = new List<BuscoProfile>();
+        foreach (var (id, text) in profileHmmTexts)
+        {
+            if (!scores.TryGetValue(id, out double sc)) throw new ArgumentException($"No scores_cutoff entry for profile '{id}'.", nameof(scoresCutoffText));
+            if (!lengths.TryGetValue(id, out var len)) throw new ArgumentException($"No lengths_cutoff entry for profile '{id}'.", nameof(lengthsCutoffText));
+            profiles.Add(new BuscoProfile(id, Plan7ProfileHmm.Parse(text), new BuscoProfileCutoff(sc, len.MeanLength, len.Sigma)));
+        }
+        return AssessProfileCompleteness(assembly, profiles, minOrfLength).Summary;
+    }
+
+    /// <summary>
+    /// BUSCO-style completeness with parsed profiles: every profile is searched against the ORF segments of the
+    /// six-frame translation; classification follows BUSCO <c>hmmer.py</c>.
+    /// </summary>
+    /// <remarks>
+    /// Search (hmmsearch parity): Forward filter P ≤ <see cref="ProfileForwardFilterP"/> on the uncorrected score (no MSV /
+    /// Viterbi / bias filters: a superset of what hmmsearch passes; needs a calibrated profile, otherwise all segments are
+    /// scored), then <see cref="Plan7ProfileHmm.SearchSequence"/>; sequences are reported when E = P·Z ≤
+    /// <see cref="ProfileReportEValue"/> (Z = number of searched segments), domains when i-Evalue·domZ ≤ 10 (domZ = number of
+    /// reported sequences). Complete / Duplicated / Fragmented / Missing counts as in BUSCO <c>consolidate_busco_lists</c>.
+    /// </remarks>
+    public static ProfileCompletenessReport AssessProfileCompleteness(
+        IEnumerable<(string Id, string Sequence)> assembly, IReadOnlyList<BuscoProfile> profiles, int minOrfLength = 1)
+    {
+        ArgumentNullException.ThrowIfNull(assembly);
+        ArgumentNullException.ThrowIfNull(profiles);
+        if (minOrfLength < 1) throw new ArgumentOutOfRangeException(nameof(minOrfLength), minOrfLength, "The minimum ORF length must be at least 1.");
+        var seqs = MaterializeAssembly(assembly, nameof(assembly));
+        if (profiles.Count == 0)
+            return new ProfileCompletenessReport(new CompletenessResult(0, 0, 0, 0, 0, 0, 0, 0), []);
+        if (profiles.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count() != profiles.Count)
+            throw new ArgumentException("Profile ids must be unique.", nameof(profiles));
+        foreach (var p in profiles)
+            if (!(p.Cutoff.Sigma > 0)) throw new ArgumentException($"Profile '{p.Id}' needs a positive length sigma.", nameof(profiles));
+
+        var segments = FindOrfSegments(seqs, minOrfLength);
+        var cutoffs = new Dictionary<string, BuscoProfileCutoff>(StringComparer.Ordinal);
+        var perProfile = new List<(string Id, IReadOnlyList<HmmerDomainRow> Rows)>();
+        foreach (var p in profiles)
+        {
+            cutoffs[p.Id] = p.Cutoff;
+            perProfile.Add((p.Id, SearchProfileSegments(p.Profile, segments)));
+        }
+        return ClassifyProfileDomainRows(perProfile, cutoffs, profiles.Select(p => p.Id).ToList(), proteinsMode: false);
+    }
+
+    /// <summary>A stop-delimited ORF segment of the six-frame translation.</summary>
+    /// <param name="ContigId">Assembly sequence id.</param>
+    /// <param name="Start">1-based inclusive nucleotide start on the forward strand.</param>
+    /// <param name="End">1-based inclusive nucleotide end on the forward strand.</param>
+    /// <param name="Strand">'+' or '-'.</param>
+    /// <param name="Frame">Translation frame (+1..+3, −1..−3).</param>
+    /// <param name="Protein">Amino-acid sequence of the segment (no '*').</param>
+    public readonly record struct OrfSegment(string ContigId, int Start, int End, char Strand, int Frame, string Protein)
+    {
+        /// <summary>BUSCO genome-mode target name <c>|contig:start-end|strand</c> (gene id = <c>contig:start-end</c>).</summary>
+        public string TargetName => $"|{ContigId}:{Start}-{End}|{Strand}";
+    }
+
+    /// <summary>
+    /// Splits the six-frame translation (<see cref="Translator.TranslateSixFrames(string, GeneticCode?)"/>) at '*' into
+    /// ORF segments with their nucleotide coordinates.
+    /// </summary>
+    /// <param name="assembly">Assembly sequences.</param>
+    /// <param name="minLength">Shortest segment kept, in residues (default 1).</param>
+    public static IReadOnlyList<OrfSegment> FindOrfSegments(IEnumerable<(string Id, string Sequence)> assembly, int minLength = 1)
+    {
+        ArgumentNullException.ThrowIfNull(assembly);
+        if (minLength < 1) throw new ArgumentOutOfRangeException(nameof(minLength), minLength, "The minimum ORF length must be at least 1.");
+        var result = new List<OrfSegment>();
+        foreach (var (id, raw) in MaterializeAssembly(assembly, nameof(assembly)))
+        {
+            int len = raw.Length;
+            foreach (var (frame, prot) in Translator.TranslateSixFrames(raw).OrderByDescending(f => f.Key).Select(f => (f.Key, f.Value.Sequence)))
+            {
+                int off = Math.Abs(frame) - 1;
+                int a = 0;
+                while (a <= prot.Length)
+                {
+                    int b = prot.IndexOf('*', a);
+                    if (b < 0) b = prot.Length;
+                    if (b - a >= minLength)
+                    {
+                        int fs, fe; // 0-based forward-strand nucleotide span of residues [a, b)
+                        if (frame > 0) { fs = off + 3 * a; fe = off + 3 * b - 1; }
+                        else { fs = len - (off + 3 * b); fe = len - 1 - (off + 3 * a); }
+                        result.Add(new OrfSegment(id, fs + 1, fe + 1, frame > 0 ? '+' : '-', frame, prot.Substring(a, b - a)));
+                    }
+                    a = b + 1;
+                }
+            }
+        }
+        return result;
+    }
+
+    // hmmsearch of one profile against the ORF segments → domtblout-like rows (reported sequences, reported domains).
+    private static IReadOnlyList<HmmerDomainRow> SearchProfileSegments(Plan7ProfileHmm profile, IReadOnlyList<OrfSegment> segments)
+    {
+        double z = segments.Count;
+        var hits = new List<(OrfSegment Seg, Plan7ProfileHmm.SequenceHit Hit)>();
+        foreach (var seg in segments)
+        {
+            if (profile.Statistics is not null &&
+                profile.ForwardPValue(profile.LocalForwardBitScore(seg.Protein)) > ProfileForwardFilterP)
+                continue;
+            var hit = profile.SearchSequence(seg.Protein);
+            if (hit is null) continue;
+            if (profile.Statistics is not null && hit.PValue * z > ProfileReportEValue) continue;
+            hits.Add((seg, hit));
+        }
+        double domZ = hits.Count;
+        var rows = new List<HmmerDomainRow>();
+        foreach (var (seg, hit) in hits)
+        {
+            foreach (var d in hit.Domains)
+            {
+                if (profile.Statistics is not null && d.Envelope.IndependentEValue * domZ > ProfileReportEValue) continue;
+                rows.Add(new HmmerDomainRow(seg.TargetName, seg.Protein.Length, profile.Length, hit.BitScore,
+                    d.HmmFrom, d.HmmTo, d.Envelope.EnvelopeStart, d.Envelope.EnvelopeEnd));
+            }
+        }
+        return rows;
+    }
+
+    /// <summary>
+    /// BUSCO <c>hmmer.py</c> classification of per-profile domain tables (port; odb10 length rule).
+    /// </summary>
+    /// <param name="perProfileRows">For each profile id (in BUSCO's sorted-file order) its domain rows.</param>
+    /// <param name="cutoffs">Score / length cut-offs per profile id.</param>
+    /// <param name="allProfileIds">All profile ids (Missing = not Complete / Fragmented).</param>
+    /// <param name="proteinsMode">True = BUSCO "proteins" mode (gene id = target name, no overlap check).</param>
+    public static ProfileCompletenessReport ClassifyProfileDomainRows(
+        IReadOnlyList<(string Id, IReadOnlyList<HmmerDomainRow> Rows)> perProfileRows,
+        IReadOnlyDictionary<string, BuscoProfileCutoff> cutoffs, IReadOnlyList<string> allProfileIds, bool proteinsMode)
+    {
+        ArgumentNullException.ThrowIfNull(perProfileRows);
+        ArgumentNullException.ThrowIfNull(cutoffs);
+        ArgumentNullException.ThrowIfNull(allProfileIds);
+        var st = new BuscoState();
+        foreach (var (id, rows) in perProfileRows)
+        {
+            var cut = cutoffs[id];
+            st.Add(id, SortMatches(ParseHmmerRows(rows, cut, proteinsMode), cut));
+        }
+        st.RemoveDuplicates();
+        BuscoState.RemoveLowScoring(st.Complete, st.MatchedComplete);
+        BuscoState.RemoveLowScoring(st.VeryLarge, st.MatchedVeryLarge);
+        BuscoState.RemoveLowScoring(st.Fragment, st.MatchedFragment);
+
+        var calls = new Dictionary<string, ProfileBuscoCall>(StringComparer.Ordinal);
+        foreach (var dict in new[] { st.Complete, st.VeryLarge })
+            foreach (var (id, genes) in dict)
+                calls[id] = new ProfileBuscoCall(id, genes.Count == 1 ? BuscoProfileClass.Single : BuscoProfileClass.Duplicated,
+                    genes.Keys.ToList(), genes.Values.SelectMany(l => l).Max(m => m.BitScore));
+        foreach (var (id, genes) in st.Fragment)
+        {
+            var best = genes.SelectMany(g => g.Value.Select(m => (Gene: g.Key, m.BitScore))).MaxBy(x => x.BitScore);
+            calls[id] = new ProfileBuscoCall(id, BuscoProfileClass.Fragmented, [best.Gene], best.BitScore);
+        }
+        var all = new List<ProfileBuscoCall>();
+        int single = 0, dup = 0, frag = 0, missing = 0;
+        foreach (string id in allProfileIds)
+        {
+            if (!calls.TryGetValue(id, out var c)) { c = new ProfileBuscoCall(id, BuscoProfileClass.Missing, [], double.NaN); }
+            switch (c.Class)
+            {
+                case BuscoProfileClass.Single: single++; break;
+                case BuscoProfileClass.Duplicated: dup++; break;
+                case BuscoProfileClass.Fragmented: frag++; break;
+                default: missing++; break;
+            }
+            all.Add(c);
+        }
+        int n = allProfileIds.Count, complete = single + dup;
+        var summary = n == 0 ? new CompletenessResult(0, 0, 0, 0, 0, 0, 0, 0)
+            : new CompletenessResult(n, complete, single, dup, frag, missing, complete / (double)n * 100, dup / (double)n * 100);
+        return new ProfileCompletenessReport(summary, all);
+    }
+
+    private sealed class BuscoMatch
+    {
+        public double BitScore;
+        public double Length;
+        public string OrigGeneId = "";
+        public int MatchedLength;
+        public int ProfileLength;
+        public double Score;
+        public int TargetLength;
+    }
+
+    // parse_hmmer_output (domtblout rows of ONE profile) → gene id → records (insertion ordered).
+    private static OrderedDictionary<string, List<BuscoMatch>> ParseHmmerRows(
+        IReadOnlyList<HmmerDomainRow> rows, BuscoProfileCutoff cut, bool proteinsMode)
+    {
+        var byTarget = new OrderedDictionary<string, List<HmmerDomainRow>>(StringComparer.Ordinal);
+        foreach (var r in rows)
+        {
+            if (!byTarget.TryGetValue(r.TargetName, out var l)) byTarget[r.TargetName] = l = [];
+            l.Add(r);
+        }
+        // sort_hmmer_results: per target the domain rows with the maximal score (= all rows), matched length = union.
+        var lengths = new Dictionary<string, int>(StringComparer.Ordinal);
+        var scores = new Dictionary<string, double>(StringComparer.Ordinal);
+        foreach (var (t, l) in byTarget)
+        {
+            double max = l.Max(x => x.SequenceScore);
+            lengths[t] = SumHmmLen(l.Where(x => x.SequenceScore == max).Select(x => (x.HmmFrom, x.HmmTo)).ToList());
+            scores[t] = max;
+        }
+        // Python sorted() is stable; np.unique orders matches alphabetically before the sort.
+        var alphabetical = byTarget.Keys.OrderBy(k => k, StringComparer.Ordinal).ToList();
+        var sorted = alphabetical.OrderBy(k => -lengths[k]).ThenBy(k => -scores[k]).ToList();
+
+        var records = new OrderedDictionary<string, List<BuscoMatch>>(StringComparer.Ordinal);
+        var matchedGenes = new List<string>();
+        var processed = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string target in sorted)
+        {
+            var hits = byTarget[target];
+            string geneId = GetGeneId(target, proteinsMode);
+            double score = hits[0].SequenceScore;
+            if (!proteinsMode && !processed.Contains(target) && CheckOverlap(matchedGenes, geneId)) continue;
+            if (score < cut.ScoreCutoff) continue;
+            if (!records.TryGetValue(geneId, out var list)) records[geneId] = list = [];
+            list.Add(new BuscoMatch
+            {
+                MatchedLength = lengths[target], ProfileLength = hits[0].QueryLength, Score = score,
+                TargetLength = hits[0].TargetLength, OrigGeneId = target,
+            });
+            if (!matchedGenes.Contains(geneId)) { matchedGenes.Add(geneId); processed.Add(target); }
+        }
+        return records;
+    }
+
+    private static string GetGeneId(string target, bool proteinsMode)
+    {
+        if (proteinsMode) return target;
+        var parts = target.Split('|');
+        return parts.Length > 2 ? string.Join("|", parts[1..^1]) : parts[^2];
+    }
+
+    private static bool CheckOverlap(List<string> matchedGenes, string gene2)
+    {
+        var (contig2, s2, e2) = SplitGeneId(gene2);
+        foreach (var gene1 in matchedGenes)
+        {
+            var (contig1, s1, e1) = SplitGeneId(gene1);
+            if (contig1 != contig2) continue;
+            long a1 = s1, b1 = e1, a2 = s2, b2 = e2;
+            if (b2 - a2 > b1 - a1) (a1, b1, a2, b2) = (a2, b2, a1, b1);
+            if ((a1 <= a2 && a2 <= b1) || (a1 <= b2 && b2 <= b1)) return true;
+        }
+        return false;
+    }
+
+    private static (string Contig, long Start, long End) SplitGeneId(string gene)
+    {
+        int c = gene.LastIndexOf(':');
+        string coords = gene[(c + 1)..];
+        int d = coords.IndexOf('-');
+        return (gene[..c], long.Parse(coords[..d], CultureInfo.InvariantCulture), long.Parse(coords[(d + 1)..], CultureInfo.InvariantCulture));
+    }
+
+    // sum_hmm_len: regions sorted by start; a region starting inside a used one extends it (first match only).
+    internal static int SumHmmLen(IReadOnlyList<(int From, int To)> coords)
+    {
+        var used = new List<int[]>();
+        foreach (var r in coords.OrderBy(c => c.From))
+        {
+            bool merged = false;
+            foreach (var u in used)
+            {
+                if (u[0] <= r.From && r.From <= u[1])
+                {
+                    if (r.To > u[1]) u[1] = r.To;
+                    merged = true;
+                    break;
+                }
+            }
+            if (!merged) used.Add([r.From, r.To]);
+        }
+        return used.Sum(u => u[1] - u[0] + 1);
+    }
+
+    private sealed record SortedMatches(
+        OrderedDictionary<string, List<BuscoMatch>> Complete, OrderedDictionary<string, List<BuscoMatch>> VeryLarge,
+        OrderedDictionary<string, List<BuscoMatch>> Fragment,
+        OrderedDictionary<string, List<string>> MatchedComplete, OrderedDictionary<string, List<string>> MatchedVeryLarge,
+        OrderedDictionary<string, List<string>> MatchedFragment);
+
+    // _sort_matches, odb10 branch: zeta = (mean - size) / sigma; -2 <= zeta <= 2 complete, zeta < -2 very large, else fragment.
+    private static SortedMatches SortMatches(OrderedDictionary<string, List<BuscoMatch>> records, BuscoProfileCutoff cut)
+    {
+        var s = new SortedMatches([], [], [], [], [], []);
+        foreach (var (geneId, record) in records)
+        {
+            foreach (string orig in record.Select(r => r.OrigGeneId).Distinct(StringComparer.Ordinal))
+            {
+                var sub = record.First(r => r.OrigGeneId == orig);
+                double size = sub.MatchedLength;
+                double zeta = (cut.MeanLength - size) / cut.Sigma;
+                OrderedDictionary<string, List<BuscoMatch>> type;
+                OrderedDictionary<string, List<string>> mtype;
+                if (zeta >= -2 && zeta <= 2) { type = s.Complete; mtype = s.MatchedComplete; }
+                else if (zeta < -2) { type = s.VeryLarge; mtype = s.MatchedVeryLarge; }
+                else { type = s.Fragment; mtype = s.MatchedFragment; }
+                if (!type.TryGetValue(geneId, out var l)) type[geneId] = l = [];
+                l.Add(new BuscoMatch { BitScore = sub.Score, Length = size, OrigGeneId = orig });
+                if (!mtype.TryGetValue(geneId, out var ml)) mtype[geneId] = ml = [];
+                ml.Add("\0");
+            }
+        }
+        return s;
+    }
+
+    // State of BUSCO's hmmer.py after unpack_hmmer_records: is_complete / is_very_large / is_fragment (busco → gene → matches)
+    // and matched_genes_* (gene → buscos), with _remove_duplicates and _remove_low_scoring_matches.
+    private sealed class BuscoState
+    {
+        public readonly OrderedDictionary<string, OrderedDictionary<string, List<BuscoMatch>>> Complete = [];
+        public readonly OrderedDictionary<string, OrderedDictionary<string, List<BuscoMatch>>> VeryLarge = [];
+        public readonly OrderedDictionary<string, OrderedDictionary<string, List<BuscoMatch>>> Fragment = [];
+        public readonly OrderedDictionary<string, List<string>> MatchedComplete = [];
+        public readonly OrderedDictionary<string, List<string>> MatchedVeryLarge = [];
+        public readonly OrderedDictionary<string, List<string>> MatchedFragment = [];
+        private readonly HashSet<string> _used = new(StringComparer.Ordinal);
+
+        public void Add(string busco, SortedMatches s)
+        {
+            if (s.Complete.Count > 0) Complete[busco] = s.Complete;
+            if (s.VeryLarge.Count > 0) VeryLarge[busco] = s.VeryLarge;
+            if (s.Fragment.Count > 0) Fragment[busco] = s.Fragment;
+            Merge(MatchedComplete, s.MatchedComplete, busco);
+            Merge(MatchedVeryLarge, s.MatchedVeryLarge, busco);
+            Merge(MatchedFragment, s.MatchedFragment, busco);
+        }
+
+        private static void Merge(OrderedDictionary<string, List<string>> big, OrderedDictionary<string, List<string>> small, string busco)
+        {
+            foreach (var (gene, marks) in small)
+            {
+                if (!big.TryGetValue(gene, out var l)) big[gene] = l = [];
+                l.AddRange(marks.Select(_ => busco));
+            }
+        }
+
+        public void RemoveDuplicates()
+        {
+            UpdateUsed(Complete);
+            RemoveLowerRanked(VeryLarge, MatchedVeryLarge, Complete.Keys.ToHashSet(StringComparer.Ordinal));
+            UpdateUsed(VeryLarge);
+            RemoveLowerRanked(Fragment, MatchedFragment, Complete.Keys.Concat(VeryLarge.Keys).ToHashSet(StringComparer.Ordinal));
+            RemoveRemaining(Complete, MatchedComplete);
+            RemoveRemaining(VeryLarge, MatchedVeryLarge);
+            RemoveRemaining(Fragment, MatchedFragment);
+        }
+
+        private void UpdateUsed(OrderedDictionary<string, OrderedDictionary<string, List<BuscoMatch>>> d)
+        {
+            foreach (var genes in d.Values) foreach (var g in genes.Keys) _used.Add(g);
+        }
+
+        private void RemoveLowerRanked(
+            OrderedDictionary<string, OrderedDictionary<string, List<BuscoMatch>>> d,
+            OrderedDictionary<string, List<string>> matched, HashSet<string> higher)
+        {
+            foreach (string busco in d.Keys.ToList())
+            {
+                var matches = d[busco];
+                if (higher.Contains(busco))
+                {
+                    d.Remove(busco);
+                    foreach (var g in matches.Keys) DropBusco(matched, g, busco, all: true);
+                    continue;
+                }
+                foreach (var g in matches.Keys.ToList())
+                {
+                    if (!_used.Contains(g)) continue;
+                    d[busco].Remove(g);
+                    DropBusco(matched, g, busco, all: true);
+                    if (d.TryGetValue(busco, out var left) && left.Count == 0) d.Remove(busco);
+                }
+            }
+        }
+
+        // matched_genes[gene] = [x for x in ... if x != busco]; delete the gene when no busco is left.
+        private static void DropBusco(OrderedDictionary<string, List<string>> matched, string gene, string busco, bool all)
+        {
+            if (!matched.TryGetValue(gene, out var l)) return;
+            if (all) l.RemoveAll(x => x == busco); else l.Remove(busco);
+            if (l.Count == 0) matched.Remove(gene);
+        }
+
+        private static void RemoveRemaining(
+            OrderedDictionary<string, OrderedDictionary<string, List<BuscoMatch>>> d, OrderedDictionary<string, List<string>> matched)
+        {
+            var toRemove = new List<(string Gene, string Busco)>();
+            foreach (var (gene, buscos0) in matched)
+            {
+                if (buscos0.Count <= 1) continue;
+                var scores = new List<double>();
+                var seen = new List<string>();
+                foreach (string b in buscos0)
+                {
+                    if (seen.Contains(b)) continue;
+                    foreach (var m in d[b][gene]) scores.Add(m.BitScore);
+                    seen.Add(b);
+                }
+                if (buscos0.Distinct(StringComparer.Ordinal).Count() == 1) continue;
+                int best = 0;
+                for (int i = 1; i < scores.Count; i++) if (scores[i] > scores[best]) best = i;
+                // BUSCO indexes busco_matches (one entry per busco) with the index into the per-match score list.
+                string keep = seen[Math.Min(best, seen.Count - 1)];
+                foreach (string dupe in buscos0.Where(x => x != keep).Distinct(StringComparer.Ordinal).ToList())
+                {
+                    d[dupe].Remove(gene);
+                    if (d[dupe].Count == 0) d.Remove(dupe);
+                    toRemove.Add((gene, dupe));
+                }
+            }
+            foreach (var (gene, busco) in toRemove) DropBusco(matched, gene, busco, all: false);
+        }
+
+        public static void RemoveLowScoring(
+            OrderedDictionary<string, OrderedDictionary<string, List<BuscoMatch>>> d, OrderedDictionary<string, List<string>> matched)
+        {
+            var empty = new List<(string Busco, string Gene)>();
+            foreach (var (busco, genes) in d)
+            {
+                if (genes.Count <= 1) continue;
+                double max = genes.Values.SelectMany(l => l).Max(m => m.BitScore);
+                foreach (var (gene, ms) in genes)
+                {
+                    ms.RemoveAll(m => m.BitScore < 0.85 * max);
+                    if (ms.Count == 0) empty.Add((busco, gene));
+                }
+            }
+            foreach (var (busco, gene) in empty)
+            {
+                d[busco].Remove(gene);
+                DropBusco(matched, gene, busco, all: false);
+            }
+        }
+    }
+}

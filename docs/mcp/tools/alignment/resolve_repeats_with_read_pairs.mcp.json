@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "resolve_repeats_with_read_pairs",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.ResolveRepeatsWithReadPairs",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L31",
+  "description": "Velvet Pebble read-pair repeat resolution on the de Bruijn graph: unique unitigs are joined through repeat nodes using the unique path consistent with paired-read distances.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "pairs": {
+        "type": "array",
+        "description": "Read pairs {read1, read2} as sequenced (FR)."
+      },
+      "k": {
+        "type": "integer",
+        "description": "k-mer size (>= 2)."
+      },
+      "insertLength": {
+        "type": "number",
+        "description": "Fragment length > 0 (Velvet -ins_length)."
+      },
+      "insertStdDev": {
+        "type": "number",
+        "description": "Insert length standard deviation > 0."
+      },
+      "expectedCoverage": {
+        "type": "number",
+        "description": "Expected k-mer coverage of unique regions > 0 (Velvet -exp_cov)."
+      },
+      "minPairCount": {
+        "type": "integer",
+        "description": "Velvet -min_pair_count (default 5)."
+      },
+      "pairedExpFraction": {
+        "type": "number",
+        "description": "Velvet -paired_exp_fraction (default 0.1)."
+      },
+      "minContigLength": {
+        "type": "integer",
+        "description": "Contigs shorter than this are dropped (default 0)."
+      },
+      "extraReads": {
+        "type": "array",
+        "description": "Optional unpaired reads contributing to the graph."
+      }
+    },
+    "required": [
+      "pairs",
+      "k",
+      "insertLength",
+      "insertStdDev",
+      "expectedCoverage"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "contigs": {
+        "type": "array",
+        "description": "Strand-canonical contigs, longest first."
+      },
+      "contigCount": {
+        "type": "integer",
+        "description": "Number of contigs."
+      },
+      "longestContig": {
+        "type": "integer",
+        "description": "Longest contig length."
+      },
+      "totalLength": {
+        "type": "integer",
+        "description": "Total contig length."
+      }
+    },
+    "required": [
+      "contigs"
+    ]
+  },
+  "errors": [
+    {
+      "message": "ArgumentException: pairs is null"
+    },
+    {
+      "message": "ArgumentOutOfRangeException: k < 2, insertLength/insertStdDev/expectedCoverage <= 0, negative minPairCount/pairedExpFraction/minContigLength"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Minimal call",
+      "input": {
+        "pairs": [
+          {
+            "read1": "ACGTTGCAAGCTTGCATGCA",
+            "read2": "TGCATGCAGGCTAAGCTTAC"
+          }
+        ],
+        "k": 7,
+        "insertLength": 200,
+        "insertStdDev": 15,
+        "expectedCoverage": 10
+      }
+    }
+  ]
+}

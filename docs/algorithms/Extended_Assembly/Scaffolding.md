@@ -167,6 +167,7 @@ overlap collapse when the −d bases agree [1][6]; 100-character unknown gap oth
   transitive-reduction search (§2.3) is not used: it only prunes paths that cannot close a cycle with the reduced edge, so it
   does not change the result. Huson §6 "additional combinatorial constraints" (placement of the active contig using a third
   path, Fig. 4) are not implemented: the placement is fully determined by the guiding edge's distance.
+- Velvet Pebble read-pair repeat resolution on the de Bruijn graph (as opposed to contig-level scaffolding) is the separate opt-in `ResolveRepeatsWithReadPairs`, De_Bruijn_Graph_Assembly.md §5.3.2 (R1-WP31); its gap "jumps" (`-scaffolding`) are not modelled.
 - (Implemented since R1-WP18, A5-4b, §5.9: ABySS's fallback gapped overlap alignment and IUPAC union consensus.)
 - Gap-distance estimation is a separate step (§5.5); `Scaffold` takes the finished `gapSize`. Not implemented: GapEst's
   variance of the estimate, BESST's log-normal insert-size variant, EM estimators.

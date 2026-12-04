@@ -208,7 +208,7 @@
 ## 7. Open Questions / Decisions
 
 1. Decision: `Scaffold` consumes a supplied gap estimate; the distance estimators are separate public methods since R1-WP11 (`EstimateGapSize` = GapEst ML, Sahlin et al. 2012; `MateEdgeLength`/`BundleMateEdges` = Huson et al. 2002 §2.1-2.2).
-2. Decision (B10, superseded by the R1-WP15 addendum): interleaving merge and happy/unhappy test with per-link σ (`ScaffoldLink.StdDev`) are implemented; without σ such links stay conflicts. Bundling, SSPACE ratio filter and ABySS gapped-overlap fallback not implemented (see Scaffolding.md §5.3).
+2. Decision (B10, superseded by the R1-WP15 addendum): interleaving merge and happy/unhappy test with per-link σ (`ScaffoldLink.StdDev`) are implemented; without σ such links stay conflicts. Bundling (Huson §2.2: `BundleMateEdges`, R1-WP11 addendum), the SSPACE link-ratio filter (`BuildScaffoldLinks`, R1-WP16 addendum) and the ABySS gapped-overlap fallback (`Scaffold(…, alignOverlaps)`, R1-WP18 addendum) are all implemented (see Scaffolding.md §5.6, §5.7, §5.9).
 
 ## R1-WP1 addendum (2026-11-25): ASCII fold / span k-mers (A15-7)
 
@@ -276,3 +276,7 @@ Current `[Test]`/`[TestCase]`/`[Property]` methods of the test classes that exer
 
 `SequenceAssembler.PlaceReadPairs`, `SequenceAssembler.BuildScaffoldLinksFromPairs`; MCP `build_scaffold_links_from_pairs`. Evidence: R1-WP27b addendum.
 Tests (`Unit/Alignment/SequenceAssembler_ReadPairLinks_Tests`): `BuildScaffoldLinksFromPairs_MatchesPlacementAndSspaceOracle` (34 oracle rows), `PlaceReadPairs_FrFragmentAcrossTwoContigs_GivesSspacePlacement`, `PlaceReadPairs_UniqueOnly_DropsRepeatMatesAndSecondBestMates`, `BuildScaffoldLinksFromPairs_FeedsScaffold_AndDuplicateFragmentsCountOnce`, `PlaceReadPairs_Validation`; fuzz `AssemblyReadPairsMultiKFuzzTests.ReadPairLinks_RandomInputs_HoldInvariants`; MCP `ReadPairsMultiKTests.BuildScaffoldLinksFromPairs_Binding_DelegatesToCore`, `BuildScaffoldLinksFromPairs_Validation`.
+
+## R1-WP31 addendum
+
+Read-pair repeat resolution on the de Bruijn graph (Velvet Pebble) is specified in ASSEMBLY-DBG-001 (`ResolveRepeatsWithReadPairs`); the contig-level SSPACE scaffolding of this unit is unchanged. Gap jumps of Velvet `-scaffolding` are not modelled.

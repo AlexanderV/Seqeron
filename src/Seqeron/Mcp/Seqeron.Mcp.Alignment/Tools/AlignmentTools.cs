@@ -827,6 +827,37 @@ public class AlignmentTools
             reads ?? Array.Empty<string>(), kSizes, minContigLength, minSupport, includeReverseComplement, clipTips, removeBubbles, coverageCutoff));
     }
 
+    [McpServerTool(Name = "resolve_repeats_with_read_pairs", Title = "Assembly — Read-Pair Repeat Resolution (Velvet Pebble)", ReadOnly = true)]
+    [Description("Velvet Pebble repeat resolution (Zerbino 2009; Velvet 1.2.10 shortReadPairs.c / scaffold.c / readCoherentGraph.c): nodes = unitigs of the double-stranded k-mer graph of all reads; unique nodes by the isUniqueSolexa test (length > 50 k-mers, coverage vs expectedCoverage = Velvet -exp_cov); both mates are placed on the nodes, read-pair connections (distance/variance from the insert size) are kept when >= minPairCount pairs and >= pairedExpFraction of the expected count; from every unique node the nodes within insert distance are explored and the unique consistent path through repeat nodes is absorbed, joining unique nodes through the repeat. Pairs are FR (read1 forward, read2 on the opposite strand); insertLength = fragment length (-ins_length). Not modelled: correctGraphLocally, single-read connections, gap jumps, mate-pair libraries, long reads, Rock Band.")]
+    public static RepeatResolutionResult ResolveRepeatsWithReadPairs(
+        [Description("Read pairs {read1, read2} as sequenced (FR).")] ReadPairDto[] pairs,
+        [Description("k-mer size (>= 2, odd recommended).")] int k,
+        [Description("Fragment (insert) length > 0 (Velvet -ins_length).")] double insertLength,
+        [Description("Insert length standard deviation > 0 (Velvet -ins_length_sd).")] double insertStdDev,
+        [Description("Expected k-mer coverage of unique regions > 0 (Velvet -exp_cov).")] double expectedCoverage,
+        [Description("Velvet -min_pair_count (default 5).")] int minPairCount = 5,
+        [Description("Velvet -paired_exp_fraction (default 0.1).")] double pairedExpFraction = 0.1,
+        [Description("Contigs shorter than this are dropped (default 0).")] int minContigLength = 0,
+        [Description("Optional additional unpaired reads that contribute to the graph.")] string[]? extraReads = null)
+    {
+        if (pairs is null)
+            throw new ArgumentException("Pairs cannot be null", nameof(pairs));
+        var reads = new List<string>();
+        var idx = new List<(int, int)>();
+        foreach (var p in pairs)
+        {
+            reads.Add(p.Read1);
+            reads.Add(p.Read2);
+            idx.Add((reads.Count - 2, reads.Count - 1));
+        }
+
+        if (extraReads is not null)
+            reads.AddRange(extraReads);
+        var contigs = global::Seqeron.Genomics.Alignment.SequenceAssembler.ResolveRepeatsWithReadPairs(
+            reads, idx, k, insertLength, insertStdDev, expectedCoverage, minPairCount, pairedExpFraction, minContigLength);
+        return new RepeatResolutionResult(contigs.ToArray(), contigs.Count, contigs.Count == 0 ? 0 : contigs.Max(c => c.Length), contigs.Sum(c => c.Length));
+    }
+
     [McpServerTool(Name = "calculate_coverage", Title = "Assembly — Per-Base Coverage Depth", ReadOnly = true)]
     [Description("Aligns each read to the reference and returns per-base coverage depth (samtools depth semantics) as an integer array of length reference.Length (one primary alignment per read, both strands by default as Bowtie 2/BWA; includeReverseComplement=false = forward only). placementMode 'ungapped' (default): end-to-end without gaps at the minimum-Hamming position (placed when ≥ minOverlap bases match). placementMode 'end-to-end' or 'local': Bowtie 2 gapped placement (exhaustive DP within pigeonhole seed windows): read gaps = deletions and reference gaps = insertions with affine cost open + n·extend (--rdg 5,3 / --rfg 5,3), quality-aware mismatch (--mp 6,2), --np 1, N ceiling 0.15·L, no gap within gapBarrier (--gbar 4) positions of a read end, valid iff score ≥ scoreMin (--score-min, default L,-0.6,-0.6 end-to-end, G,20,8 local); local mode soft-clips (--ma 2). Only aligned (M) columns count towards depth; deletion columns only with includeDeletions (samtools depth -J). Optional: skip reads whose best score is reached at more than one locus; minMapq = samtools depth -Q on the Bowtie 2 BowtieMapq2 mapping quality (best/second-best scores; constant Q40 when no qualities); qualities + minBaseQuality = samtools depth -q (bases with Phred quality < q are not counted).")]
     public static CoverageResult CalculateCoverage(
