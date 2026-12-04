@@ -124,14 +124,14 @@ internal sealed class SesaOracle
     }
 
     /// <summary>The element width of the section kinds whose payload is an array of whole elements (the others have 0).</summary>
-    private static bool IsArray(OracleSection s) => !(s.Kind == 1 && s.Codec == 4) && s.Kind != 11;
+    private static bool IsArray(OracleSection s) => !(s.Kind == 1 && s.Codec == 4) && s.Kind != 11 && s.Kind != 14;
 
     /// <summary>Everything that ADR-003 sections 3, 4 and 6 (level <c>Header</c> plus the CRCs of level <c>Sections</c>) say about a file, checked from the bytes; the first violation fails the test.</summary>
-    internal void AssertConforms(string label, bool psiExpected, int childCodec = SesaFormat.ChildCodecTagged)
+    internal void AssertConforms(string label, bool psiExpected, int childCodec = SesaFormat.ChildCodecTagged, int minor = 0)
     {
         Assert.That(File.Length, Is.GreaterThanOrEqualTo(4096), $"{label}: file shorter than the header page");
         Assert.That(Magic, Is.EqualTo(new byte[] { 0x89, 0x53, 0x45, 0x53, 0x41, 0x0D, 0x0A, 0x1A }), $"{label}: magic");
-        Assert.That((VersionMajor, VersionMinor), Is.EqualTo((1, 0)), $"{label}: version");
+        Assert.That((VersionMajor, VersionMinor), Is.EqualTo((1, minor)), $"{label}: version");
         Assert.That(Page.AsSpan(12, 4).ToArray(), Is.EqualTo(new byte[] { 4, 3, 2, 1 }), $"{label}: endian probe bytes");
         Assert.That(TableOffset, Is.EqualTo(128), $"{label}: SECTION_TABLE_OFFSET");
         Assert.That(EntrySize, Is.EqualTo(64), $"{label}: SECTION_ENTRY_SIZE");

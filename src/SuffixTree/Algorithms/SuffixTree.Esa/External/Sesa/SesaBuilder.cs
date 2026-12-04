@@ -40,7 +40,7 @@ internal sealed record SesaPh6Tuning
     internal int? ReadBytes { get; init; }
 }
 
-/// <summary>What <see cref="SesaBuilder.Build"/> needs besides the two paths.</summary>
+/// <summary>What <see cref="SesaBuilder.Build(string, string, SesaBuildOptions?)"/> needs besides the two paths.</summary>
 internal sealed record SesaBuildOptions
 {
     /// <summary>Worker threads of the bucket tasks of PH1 and PH3 and of the B2 tasks of PH4.</summary>
@@ -134,6 +134,12 @@ internal sealed record SesaBuildOptions
 
     /// <summary>Test hook, called between the two passes over the input.</summary>
     internal Action? BetweenPasses { get; init; }
+
+    /// <summary>
+    /// The directory of the scratch of the ingest (work package S2.11): the spool of a stream input and the record table of a FASTA input go to a subdirectory of it, which is removed when the build ends, also when it fails. Null: no work directory was
+    /// named; a stream input is then refused (by name), and the record table of a FASTA file goes next to the target.
+    /// </summary>
+    internal string? WorkDirectory { get; init; }
 
     /// <summary>Test hook passed to PH1 and PH2 / PH3 (<see cref="SaBuildOptions.Trace"/>).</summary>
     internal Action<string>? SaTrace { get; init; }
@@ -263,6 +269,15 @@ internal sealed class SesaBuildResult
 
     /// <summary>What <see cref="SesaBuildOptions.Resume"/> did (null when it was off).</summary>
     internal SesaResumeReport? Resume { get; init; }
+
+    /// <summary>Records of the DOCMAP section (0 when the container has none).</summary>
+    internal long DocMapRecords { get; init; }
+
+    /// <summary>Bytes of the payload of the DOCMAP section (0 when the container has none).</summary>
+    internal long DocMapBytes { get; init; }
+
+    /// <summary>Bytes of the spool of a stream input (0 for an input that is read in place).</summary>
+    internal long SpoolBytes { get; init; }
 }
 
 /// <summary>Cost of recording one completed stage (<see cref="SesaBuildOptions.Resume"/>): the fsync of its outputs, the CRC pass over them, the write of the state file.</summary>
@@ -322,6 +337,19 @@ internal static class SesaBuilder
         ChildCodec codec = requested ?? (n <= TaggedChild.MaxLength ? ChildCodec.Tagged : ChildCodec.Packed);
         if (codec == ChildCodec.Tagged && n > TaggedChild.MaxLength) throw new NotSupportedException($"the tagged child table holds ranks in 30 bits (CHILD codec 2); a text of {n} symbols needs the packed codec (CHILD codec 1)");
         return codec;
+    }
+
+    /// <summary>
+    /// Builds the container of an input of <see cref="IIndexInput"/> (work package S2.11) at <paramref name="targetPath"/>. <paramref name="options"/> is required, so that <c>Build(null, target)</c> stays the call of the text-file overload below. STUB.
+    /// </summary>
+    /// <exception cref="ArgumentException">The input is not one of the factories of <see cref="IIndexInput"/>, or a stream input without <see cref="SesaBuildOptions.WorkDirectory"/>, or a stream input with <see cref="SesaBuildOptions.Resume"/>.</exception>
+    /// <exception cref="InvalidDataException">A FASTA input breaks the grammar (<see cref="FastaFailure"/>).</exception>
+    internal static SesaBuildResult Build(IIndexInput input, string targetPath, SesaBuildOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(targetPath);
+        ArgumentNullException.ThrowIfNull(options);
+        throw new NotImplementedException();
     }
 
     /// <summary>Builds the container of the text in the file <paramref name="inputPath"/> (one byte per code unit) at <paramref name="targetPath"/>.</summary>

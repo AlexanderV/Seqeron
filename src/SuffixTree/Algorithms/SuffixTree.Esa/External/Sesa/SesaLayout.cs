@@ -30,6 +30,11 @@ internal sealed record SesaPlan
 
     internal long CountsLength { get; init; }
 
+    /// <summary>0 when the container has no record table (the DOCMAP section, kind 14; work package S2.11).</summary>
+    internal long DocMapOffset { get; init; }
+
+    internal long DocMapLength { get; init; }
+
     internal long SaOffset { get; init; }
 
     internal long SaLength { get; init; }
@@ -86,9 +91,10 @@ internal static class SesaLayout
     internal const int BuildInfoCapacity = 4096;
 
     /// <summary>The plan for a text described by <paramref name="info"/>, with or without the PSI section.</summary>
-    internal static SesaPlan Plan(PackedTextInfo info, bool psi, bool rmq = false)
+    internal static SesaPlan Plan(PackedTextInfo info, bool psi, bool rmq = false, long docMapLength = 0)
     {
         ArgumentNullException.ThrowIfNull(info);
+        _ = docMapLength; // STUB (work package S2.11): the record table is not placed yet
         long n = info.N;
         long rows = n + 1;
         long textLength = info.TotalBytes;
