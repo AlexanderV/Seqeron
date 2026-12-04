@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "find_protein_marker_hits",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "GenomeAssemblyAnalyzer.FindProteinMarkerHits",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProteinMarkers.cs#L107",
+  "description": "Lists the local alignments of one protein marker to the six-frame translation of an assembly (tblastn): BLAST+ neighbourhood-word seeding (word 3, BLOSUM62 threshold T 13, two-hit window 40), BLOSUM62 affine-gap (11 + k) local alignment per triggered diagonal cluster, NCBI BLOSUM62 11/1 Karlin-Altschul bit score and Spouge finite-size-corrected E-value (n = translated frame length, scaled by assembly length / 3). Hits have 0-based inclusive forward-strand nucleotide coordinates, 0-based marker (residue) coordinates, identity and aligned fraction of the marker; the strand is - for frames -1..-3. maxEValue (default 1e-3, BUSCO tblastn) discards larger E-values.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "markerSequence": {
+        "type": "string",
+        "description": "Marker protein sequence (amino-acid letters, non-empty)."
+      },
+      "assembly": {
+        "type": "array",
+        "description": "Assembled nucleotide sequences (id, sequence).",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "sequence": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "sequence"
+            ]
+          }
+        }
+      },
+      "neighborhoodThreshold": {
+        "type": "integer",
+        "description": "Neighbourhood word score threshold T (BLAST+ tblastn default 13); at least 1."
+      },
+      "twoHitWindow": {
+        "type": "integer",
+        "description": "Two-hit window in residues (BLAST+ default 40); 0 = one-hit seeding."
+      },
+      "maxEValue": {
+        "type": "number",
+        "description": "E-value cut-off (> 0; default 1e-3 as BUSCO tblastn; BLAST+ default 10)."
+      }
+    },
+    "required": [
+      "markerSequence",
+      "assembly"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array"
+      }
+    },
+    "required": [
+      "items"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Marker sequence cannot be null"
+    },
+    {
+      "code": 1002,
+      "message": "Assembly cannot be null"
+    },
+    {
+      "code": 1003,
+      "message": "Neighborhood threshold must be at least 1"
+    },
+    {
+      "code": 1004,
+      "message": "Two-hit window must be non-negative"
+    },
+    {
+      "code": 1005,
+      "message": "E-value cut-off must be positive"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Protein marker back-translated into [8, 277] of an assembly sequence",
+      "input": {
+        "markerSequence": "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAPILSRVGDGTQDNLSGAEKAVQVKVKALPDAQFEVVHSLAKWKRQTLGQHDFSAGEGLY",
+        "assembly": [
+          {
+            "id": "scaf",
+            "sequence": "ACGTTGCAATGAAAACTGCTTATATTGCTAAACAGCGTCAGATTTCTTTTGTTAAATCTCATTTTTCTCGTCAGCTGGAAGAACGTCTGGGTCTGATTGAAGTTCAGGCTCCTATTCTGTCTCGTGTTGGTGATGGTACTCAGGATAATCTGTCTGGTGCTGAAAAAGCTGTTCAGGTTAAAGTTAAAGCTCTGCCTGATGCTCAGTTTGAAGTTGTTCATTCTCTGGCTAAATGGAAACGTCAGACTCTGGGTCAGCATGATTTTTCTGCTGGTGAAGGTCTGTATTTGACCAG"
+          }
+        ]
+      },
+      "output": {
+        "items": [
+          {
+            "sequenceId": "scaf",
+            "strand": "+",
+            "start": 8,
+            "end": 286,
+            "markerStart": 0,
+            "markerEnd": 92,
+            "identity": 1.0,
+            "coverage": 1.0
+          }
+        ]
+      }
+    }
+  ]
+}

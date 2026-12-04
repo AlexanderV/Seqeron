@@ -1,0 +1,61 @@
+# error_correct_reads_quake
+
+Quality-aware substitution error correction of Quake (Kelley, Schatz & Salzberg 2010, Genome Biology 11:R116; github.com/davek44/Quake). q-mer counts: every k-mer occurrence adds the product over its k bases of max(0.25, 1 - 10^(-Q/10)) (canonical k-mers; occurrences with N or weight <= 1e-4 skipped). Trusted cut-off: the explicit cutoff (Quake -c) or the Quake coverage model (cov_model_qmer.r: error gamma + zeta-copy-number Normal mixture fitted by R-compatible BFGS; cut-off where the error/true likelihood ratio is closest to ratio, default 200). Each read: BWA 3' trim by trimQuality (-t 3), then the untrusted k-mers form overlapping components whose error regions are searched best-first by likelihood with the learned quality-dependent nt-to-nt error model; the most likely substitution set making all affected k-mers trusted is applied unless a second trusted set lies within likelihood ratio 0.1 (ambiguous: read trimmed before the region). Reads shorter than minReadLength afterwards are removed (keepUncorrected = Quake -u emits them unchanged, status Removed). Corrected bases get quality Phred 2. Not implemented: --gc per-AT cut-off, --int mode; the model sample is a deterministic subsample and the error model one in-order learning pass.
+
+## Overview
+
+| Property | Value |
+|----------|-------|
+| **Server** | Alignment |
+| **Tool Name** | `error_correct_reads_quake` |
+| **Method ID** | `SequenceAssembler.ErrorCorrectReadsQuake` |
+| **Version** | 1.0.0 |
+| **Stability** | Stable |
+
+## Core Documentation Reference
+
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Quake.cs#L554](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Quake.cs#L554)
+- Algorithm: [Error_Correction.md](../../../algorithms/Assembly/Error_Correction.md) section 5.3 (Quake)
+
+## Input Schema
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `reads` | array | Yes | Input reads (ACGTN, any case). |
+| `qualities` | array | Yes | FASTQ quality strings, one per read. |
+| `kmerSize` | integer | Yes | k-mer size (>= 3; Quake requires -k explicitly). |
+| `phredOffset` | integer | No | ASCII offset of the qualities (33 or 64; any value in [33, 126]). (default: 33) |
+| `cutoff` | number | No | Optional explicit trusted cut-off (Quake -c, >= 0). Omit to fit the Quake coverage model. |
+| `ratio` | integer | No | Likelihood ratio of the model cut-off (quake.py --ratio). (default: 200) |
+| `trimQuality` | integer | No | BWA trim parameter (Quake -t). (default: 3) |
+| `minReadLength` | integer | No | Minimum returned read length (Quake -l). (default: 30) |
+| `keepUncorrected` | boolean | No | Also return removed reads unchanged (Quake -u). (default: false) |
+| `learnErrorModel` | boolean | No | Learn the quality-dependent error model; false = uniform 1/3 (Quake TESTING mode). (default: true) |
+
+## Output Schema
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `reads` | array<object> | Output reads in input order: `index`, `sequence` (corrected / trimmed, upper case), `quality` (corrected bases Phred 2), `status` (`Validated`, `Corrected`, `Trimmed`, `CorrectedAndTrimmed`, `Removed`). Removed reads appear only with `keepUncorrected`. |
+| `cutoff` | number | Trusted q-mer count cut-off used (explicit or modelled). |
+| `trustedKmers` | integer | Number of distinct trusted canonical k-mers. |
+
+## Errors
+
+| Code | Message |
+|------|---------|
+| 1004 | k-mer size must be at least 3; cutoff must be >= 0; minReadLength at least 1 |
+| 1014 | reads/qualities length mismatch, invalid base or quality character, quality >= Phred 60, or the coverage model found no reliable true-coverage peak (choose `cutoff`) |
+
+## Examples
+
+### Example 1: Explicit cut-off, no model
+
+```json
+{
+  "tool": "error_correct_reads_quake",
+  "arguments": { "reads": ["..."], "qualities": ["..."], "kmerSize": 15, "cutoff": 3.0 }
+}
+```
+
+A read with a low-quality substitution whose region has a single trusted correction is returned with that base replaced and quality `#`.

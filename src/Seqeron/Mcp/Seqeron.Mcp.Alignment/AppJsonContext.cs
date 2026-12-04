@@ -49,6 +49,8 @@ namespace Seqeron.Mcp.Alignment;
 [JsonSerializable(typeof(ConsensusResult))]
 [JsonSerializable(typeof(TrimmedReadsResult))]
 [JsonSerializable(typeof(CorrectedReadsResult))]
+[JsonSerializable(typeof(QuakeCorrectionResult))]
+[JsonSerializable(typeof(QuakeReadResult))]
 public partial class AppJsonContext : JsonSerializerContext
 {
 }

@@ -29,6 +29,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "damerau_alignment",
         "edit_alignment",
         "error_correct_reads",
+        "error_correct_reads_quake",
         "estimate_gap_size",
         "find_all_overlaps",
         "find_all_overlaps_gapped",

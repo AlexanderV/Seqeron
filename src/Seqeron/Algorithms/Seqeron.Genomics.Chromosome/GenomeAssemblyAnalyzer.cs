@@ -5,7 +5,7 @@ namespace Seqeron.Genomics.Chromosome;
 /// Provides genome assembly quality assessment algorithms.
 /// Includes N50/L50, contiguity metrics, completeness analysis, and repeat detection.
 /// </summary>
-public static class GenomeAssemblyAnalyzer
+public static partial class GenomeAssemblyAnalyzer
 {
     #region Records
 
@@ -2637,6 +2637,41 @@ public static class GenomeAssemblyAnalyzer
             int minBlockSize, int minMatch, int maxGap, double diagonalFactor, int diagonalDifference,
             global::SuffixTree.MumUniqueness uniqueness)
     {
+        var (refIds, clusters) = FindNucmerClusters(assembly1, queries, minBlockSize, minMatch, maxGap, diagonalFactor,
+            diagonalDifference, uniqueness);
+        var found = new List<(int Ref, int Start1, int End1, int Q, int Start2, int End2, bool Inverted)>();
+        foreach (var c in clusters)
+        {
+            int n = queries[c.Query].Forward.Length;
+            int s1 = c.Matches.Min(m => m.Start1), e1 = c.Matches.Max(m => m.Start1 + m.Len) - 1;
+            int s2 = c.Matches.Min(m => m.Start2), e2 = c.Matches.Max(m => m.Start2 + m.Len) - 1;
+            // Reverse strand: positions are on RC(query); map back to the forward strand.
+            if (c.Inverted)
+                (s2, e2) = (n - 1 - e2, n - 1 - s2);
+            found.Add((c.Record, s1, e1, c.Query, s2, e2, c.Inverted));
+        }
+
+        foreach (var b in found.OrderBy(f => f.Ref).ThenBy(f => f.Start1).ThenBy(f => f.Start2).ThenBy(f => f.Q).ThenBy(f => f.Inverted))
+            yield return (refIds[b.Ref], b.Start1, b.End1, queries[b.Q].Id, b.Start2, b.End2, b.Inverted);
+    }
+
+    /// <summary>
+    /// One nucmer cluster (mgaps chain cut to one reference record): matches ordered as mgaps prints them, with
+    /// 0-based <c>Start1</c> inside the reference record and 0-based <c>Start2</c> on the query strand the
+    /// cluster was found on (reverse complement when <c>Inverted</c>).
+    /// </summary>
+    private sealed record NucmerCluster(int Record, int Query, bool Inverted, List<(int Start1, int Start2, int Len)> Matches);
+
+    /// <summary>
+    /// MUMs → mgaps clusters, in nucmer order (per query: forward strand then reverse strand, mgaps cluster
+    /// order, each chain cut into per-reference-record runs by <c>append_cluster</c>).
+    /// </summary>
+    private static (List<string> RefIds, List<NucmerCluster> Clusters) FindNucmerClusters(
+        IEnumerable<(string Id, string Sequence)> assembly1,
+        List<(string Id, string Forward)> queries,
+        int minBlockSize, int minMatch, int maxGap, double diagonalFactor, int diagonalDifference,
+        global::SuffixTree.MumUniqueness uniqueness)
+    {
         var clusterer = new MgapsClusterer(diagonalDifference, maxGap, minBlockSize, diagonalFactor);
 
         // Reverse complement of the (already normalised ACGT/'$') query; '$' passes through the complement.
@@ -2659,15 +2694,14 @@ public static class GenomeAssemblyAnalyzer
             refStarts.Add(pooledBuilder.Length);
             pooledBuilder.Append(NormalizeForMatching(refSeq, '#'));
         }
+        var clusters = new List<NucmerCluster>();
         if (refIds.Count == 0 || pooledBuilder.Length < minMatch)
-            yield break;
+            return (refIds, clusters);
 
         var tree = global::SuffixTree.SuffixTree.Build(pooledBuilder.ToString());
-        var found = new List<(int Ref, int Start1, int End1, int Q, int Start2, int End2, bool Inverted)>();
 
         for (int q = 0; q < queries.Count; q++)
         {
-            int n = queries[q].Forward.Length;
             for (int strand = 0; strand < 2; strand++)
             {
                 string query = strand == 0 ? queries[q].Forward : reverse[q];
@@ -2684,23 +2718,15 @@ public static class GenomeAssemblyAnalyzer
                         int runEnd = i;
                         while (runEnd < chain.Count && RecordOf(refStarts, chain[runEnd].Start1) == record)
                             runEnd++;
-                        var run = chain.GetRange(i, runEnd - i);
-                        i = runEnd;
-
                         int offset = refStarts[record];
-                        int s1 = run.Min(m => m.Start1) - offset, e1 = run.Max(m => m.Start1 + m.Len) - 1 - offset;
-                        int s2 = run.Min(m => m.Start2), e2 = run.Max(m => m.Start2 + m.Len) - 1;
-                        // Reverse strand: positions are on RC(query); map back to the forward strand.
-                        if (strand == 1)
-                            (s2, e2) = (n - 1 - e2, n - 1 - s2);
-                        found.Add((record, s1, e1, q, s2, e2, strand == 1));
+                        clusters.Add(new NucmerCluster(record, q, strand == 1,
+                            chain.GetRange(i, runEnd - i).Select(m => (m.Start1 - offset, m.Start2, m.Len)).ToList()));
+                        i = runEnd;
                     }
                 }
             }
         }
-
-        foreach (var b in found.OrderBy(f => f.Ref).ThenBy(f => f.Start1).ThenBy(f => f.Start2).ThenBy(f => f.Q).ThenBy(f => f.Inverted))
-            yield return (refIds[b.Ref], b.Start1, b.End1, queries[b.Q].Id, b.Start2, b.End2, b.Inverted);
+        return (refIds, clusters);
     }
 
     /// <summary>Index of the reference record containing pooled position <paramref name="pos"/> (last record start ≤ pos).</summary>
@@ -3072,7 +3098,7 @@ public static class GenomeAssemblyAnalyzer
     /// <item><b>GC deviation</b> — a window whose GC fraction differs from the pooled assembly GC by more than
     /// <paramref name="gcDeviation"/> (GC-content outlier detection). Pooled GC = Σ(G+C)/Σ(A+C+G+T) over all
     /// sequences (the ASSEMBLY-STATS-001 / QUAST rule); windows are those of
-    /// <see cref="CalculateLocalQuality"/> (step = windowSize/2), a truncated trailing window is tested only if
+    /// <see cref="CalculateLocalQuality"/> (step = <c>stepSize</c>, default windowSize/2), a truncated trailing window is tested only if
     /// the previous window does not already cover it, and a window without any A/C/G/T/U base has no GC and is
     /// not tested. No pooled GC (no valid base anywhere) → no GC test.</item>
     /// <item><b>Low complexity</b> — the perfect intervals of the symmetric DUST algorithm (Morgulis et al.
@@ -3086,6 +3112,8 @@ public static class GenomeAssemblyAnalyzer
     /// <param name="dustThreshold">DUST score threshold (default 2.0; ≥ 0).</param>
     /// <param name="maxNFraction">Maximum allowed N fraction per window (default 0.1; in [0,1]).</param>
     /// <param name="windowSize">GC/N window length (≥ 1; default 500).</param>
+    /// <param name="stepSize">Distance between window starts (≥ 1); default max(1, windowSize / 2) as in
+    /// <see cref="CalculateLocalQuality"/>. The DUST criterion is independent of the step.</param>
     /// <exception cref="ArgumentNullException"><paramref name="sequences"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A parameter is out of range (also a NaN).</exception>
     public static IEnumerable<SuspiciousRegion> FindSuspiciousRegions(
@@ -3093,7 +3121,8 @@ public static class GenomeAssemblyAnalyzer
         double gcDeviation = 0.15,
         double dustThreshold = 2.0,
         double maxNFraction = 0.1,
-        int windowSize = 500)
+        int windowSize = 500,
+        int? stepSize = null)
     {
         ArgumentNullException.ThrowIfNull(sequences);
         if (!(gcDeviation >= 0) || double.IsInfinity(gcDeviation))
@@ -3101,17 +3130,19 @@ public static class GenomeAssemblyAnalyzer
         if (!(maxNFraction >= 0 && maxNFraction <= 1))
             throw new ArgumentOutOfRangeException(nameof(maxNFraction), maxNFraction, "Must be in [0, 1].");
         ArgumentOutOfRangeException.ThrowIfLessThan(windowSize, 1);
+        int step = stepSize ?? Math.Max(1, windowSize / 2);
+        ArgumentOutOfRangeException.ThrowIfLessThan(step, 1);
         if (!(dustThreshold >= 0) || double.IsInfinity(dustThreshold))
             throw new ArgumentOutOfRangeException(nameof(dustThreshold), dustThreshold, "Must be a finite value ≥ 0.");
         return FindSuspiciousRegionsIterator(
-            sequences.Select(e => (e.Id, Sequence: RequireSequence(e, nameof(sequences)))).ToList(), gcDeviation, dustThreshold, maxNFraction, windowSize);
+            sequences.Select(e => (e.Id, Sequence: RequireSequence(e, nameof(sequences)))).ToList(), gcDeviation, dustThreshold, maxNFraction, windowSize, step);
     }
 
     private const int NRich = 1, GcOutlier = 2, LowComplexity = 4;
 
     private static IEnumerable<SuspiciousRegion> FindSuspiciousRegionsIterator(
         List<(string Id, string Sequence)> seqList, double gcDeviation, double dustThreshold,
-        double maxNFraction, int windowSize)
+        double maxNFraction, int windowSize, int step)
     {
         // Pooled GC over the whole assembly: Σ(G+C) / Σ(A+C+G+T) (QUAST rule, ASSEMBLY-STATS-001).
         long totalGc = 0, totalValid = 0;
@@ -3122,7 +3153,6 @@ public static class GenomeAssemblyAnalyzer
             totalValid += valid;
         }
         double? globalGc = totalValid > 0 ? totalGc / (double)totalValid : null;
-        int step = Math.Max(1, windowSize / 2);
 
         foreach (var (id, sequence) in seqList)
         {

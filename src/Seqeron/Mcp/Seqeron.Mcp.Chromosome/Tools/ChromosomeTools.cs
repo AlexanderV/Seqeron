@@ -647,6 +647,44 @@ public class ChromosomeTools
             .ToList());
     }
 
+    [McpServerTool(Name = "evaluate_assembly_reference", Title = "Assembly — QUAST reference evaluation (misassemblies, NA50/NGA50)", ReadOnly = true)]
+    [Description("QUAST reference-based evaluation of an assembly: extensive misassemblies (relocation, translocation, inversion), local misassemblies, scaffold-gap errors, aligned blocks with NA50/NGA50/LA50/LGA50, genome fraction and duplication ratio. Alignments are the nucmer-model MUM-cluster blocks (assembly vs reference, identity 100) unless supplied as QUAST coords (1-based; contigStart > contigEnd = reverse strand). Defaults of quast_libs/qconfig.py: extensive 1000, local 200, scaffold gap 10000, min alignment 65, min identity 95, circular reference.")]
+    public static SourceGa.ReferenceMisassemblyReport EvaluateAssemblyReference(
+        [Description("Reference sequences.")] IReadOnlyList<NamedSequence> reference,
+        [Description("Assembly contigs/scaffolds.")] IReadOnlyList<NamedSequence> assembly,
+        [Description("Optional alignments {reference, contig, referenceStart, referenceEnd, contigStart, contigEnd, identity}; omitted = nucmer-model blocks.")] IReadOnlyList<SourceGa.ReferenceAlignment>? alignments = null,
+        [Description("QUAST --extensive-mis-size (default 1000).")] int extensiveMisassemblySize = 1000,
+        [Description("QUAST --local-mis-size (default 200).")] int localMisassemblySize = 200,
+        [Description("QUAST --scaffold-gap-max-size (default 10000).")] int scaffoldGapMaxSize = 10000,
+        [Description("QUAST --min-alignment (default 65).")] int minAlignment = 65,
+        [Description("QUAST --min-identity in percent (default 95).")] double minIdentity = 95.0,
+        [Description("Treat references as circular (QUAST prokaryote default true).")] bool circularReference = true,
+        [Description("QUAST --strict-NA: local misassemblies also break aligned blocks.")] bool strictNA = false)
+    {
+        if (reference is null)
+            throw new ArgumentException("Reference cannot be null", nameof(reference));
+        if (assembly is null)
+            throw new ArgumentException("Assembly cannot be null", nameof(assembly));
+        if (extensiveMisassemblySize < 0 || localMisassemblySize < 0 || scaffoldGapMaxSize < 0 || minAlignment < 0)
+            throw new ArgumentException("Size thresholds must be non-negative");
+
+        var options = new SourceGa.QuastOptions
+        {
+            ExtensiveMisassemblySize = extensiveMisassemblySize,
+            LocalMisassemblySize = localMisassemblySize,
+            ScaffoldGapMaxSize = scaffoldGapMaxSize,
+            MinAlignment = minAlignment,
+            MinIdentity = minIdentity,
+            CircularReference = circularReference,
+            StrictNA = strictNA,
+        };
+        var refs = reference.Select(s => (s.Id, s.Sequence)).ToList();
+        var asm = assembly.Select(s => (s.Id, s.Sequence)).ToList();
+        return alignments is null
+            ? SourceGa.AnalyzeAssemblyAgainstReference(refs, asm, options)
+            : SourceGa.AnalyzeReferenceAlignments(refs, asm, alignments, options);
+    }
+
     [McpServerTool(Name = "local_quality", Title = "Assembly — Local quality windows", ReadOnly = true)]
     [Description("Compute per-window local composition metrics (GC fraction, N count, linguistic complexity). Windows start at 0, step, 2*step, ...; the last window is truncated at the sequence end; position is the 0-based window start.")]
     public static LocalQualityResult LocalQuality(
@@ -673,12 +711,15 @@ public class ChromosomeTools
         [Description("Allowed |window GC - pooled GC| as a fraction (default 0.15).")] double gcDeviation = 0.15,
         [Description("DUST score threshold (default 2.0 = dustmasker level 20).")] double dustThreshold = 2.0,
         [Description("Maximum N fraction per window (default 0.1).")] double maxNFraction = 0.1,
-        [Description("GC/N window size (default 500).")] int windowSize = 500)
+        [Description("GC/N window size (default 500).")] int windowSize = 500,
+        [Description("Step between window starts (default windowSize/2).")] int? stepSize = null)
     {
         if (sequences is null)
             throw new ArgumentException("Sequences cannot be null", nameof(sequences));
+        if (stepSize is <= 0)
+            throw new ArgumentException("Step size must be positive", nameof(stepSize));
 
-        return new(SourceGa.FindSuspiciousRegions(sequences.Select(s => (s.Id, s.Sequence)), gcDeviation, dustThreshold, maxNFraction, windowSize)
+        return new(SourceGa.FindSuspiciousRegions(sequences.Select(s => (s.Id, s.Sequence)), gcDeviation, dustThreshold, maxNFraction, windowSize, stepSize)
             .Select(r => new SuspiciousRegion(r.SequenceId, r.Start, r.End, r.Reason, r.MaxGcDeviation, r.MaxNFraction, r.MaxDustScore))
             .ToList());
     }
@@ -715,6 +756,65 @@ public class ChromosomeTools
             throw new ArgumentException("E-value cut-off must be positive", nameof(maxEValue));
 
         return new(SourceGa.FindMarkerHits(markerSequence, assembly.Select(s => (s.Id, s.Sequence)), seedWordSize, maxEValue));
+    }
+
+    [McpServerTool(Name = "find_protein_marker_hits", Title = "Assembly — Protein marker hits (tblastn-like translated search)", ReadOnly = true)]
+    [Description("Lists the local alignments of one protein marker to the six-frame translation of an assembly (tblastn): BLAST+ neighbourhood-word seeding (word 3, BLOSUM62 threshold T 13, two-hit window 40), BLOSUM62 affine-gap (11 + k) local alignment per triggered diagonal cluster, NCBI BLOSUM62 11/1 Karlin-Altschul bit score and E-value (n = total assembly length / 3, N = sequences). Hits have 0-based inclusive forward-strand nucleotide coordinates, 0-based marker (residue) coordinates, identity and aligned fraction of the marker; the strand is - for frames -1..-3. maxEValue (default 1e-3, BUSCO tblastn) discards larger E-values.")]
+    public static MarkerHitsResult FindProteinMarkerHits(
+        [Description("Marker protein sequence (amino-acid letters, non-empty).")] string markerSequence,
+        [Description("Assembled nucleotide sequences (id, sequence).")] IReadOnlyList<NamedSequence> assembly,
+        [Description("Neighbourhood word score threshold T (BLAST+ tblastn default 13); at least 1.")] int neighborhoodThreshold = SourceGa.ProteinNeighborhoodThreshold,
+        [Description("Two-hit window in residues (BLAST+ default 40); 0 = one-hit seeding.")] int twoHitWindow = SourceGa.ProteinTwoHitWindow,
+        [Description("E-value cut-off (> 0; default 1e-3 as BUSCO tblastn; BLAST+ default 10). Omit the cut-off with a very large value.")] double maxEValue = SourceGa.DefaultProteinMaxEValue)
+    {
+        if (markerSequence is null)
+            throw new ArgumentException("Marker sequence cannot be null", nameof(markerSequence));
+        if (assembly is null)
+            throw new ArgumentException("Assembly cannot be null", nameof(assembly));
+        if (neighborhoodThreshold < 1)
+            throw new ArgumentException("Neighborhood threshold must be at least 1", nameof(neighborhoodThreshold));
+        if (twoHitWindow < 0)
+            throw new ArgumentException("Two-hit window must be non-negative", nameof(twoHitWindow));
+        if (!(maxEValue > 0))
+            throw new ArgumentException("E-value cut-off must be positive", nameof(maxEValue));
+
+        return new(SourceGa.FindProteinMarkerHits(markerSequence, assembly.Select(s => (s.Id, s.Sequence)),
+            neighborhoodThreshold, twoHitWindow, maxEValue));
+    }
+
+    [McpServerTool(Name = "assess_protein_completeness", Title = "Assembly — BUSCO-like completeness with protein markers (translated search)", ReadOnly = true)]
+    [Description("Assess assembly completeness with protein marker genes searched in the six-frame translation of the assembly (tblastn-style: neighbourhood-word two-hit seeding, BLOSUM62 11/1 local alignment, Karlin-Altschul E-value cut-off default 1e-3 as BUSCO tblastn) and classify each marker with the compleasm rules (identity 0.4 protein default) into complete single-copy / duplicated / fragmented / missing; BUSCO percentages and C:S:D:F:M notation.")]
+    public static SourceGa.CompletenessResult AssessProteinCompleteness(
+        [Description("Assembled nucleotide sequences (id, sequence).")] IReadOnlyList<NamedSequence> assembly,
+        [Description("Marker proteins (geneId, amino-acid sequence).")] IReadOnlyList<NamedSequence> markerProteins,
+        [Description("Identity threshold in [0, 1] (compleasm min_identity; protein default 0.4).")] double identityThreshold = SourceGa.DefaultProteinIdentityThreshold,
+        [Description("Aligned-fraction threshold for a complete hit in [0, 1] (compleasm min_complete; default 0.9).")] double coverageThreshold = 0.9,
+        [Description("Aligned fraction that makes a hit valid regardless of identity, in [0, 1] (compleasm min_length_percent; default 0.6).")] double minLengthFraction = SourceGa.DefaultMarkerMinLengthFraction,
+        [Description("Neighbourhood word score threshold T (default 13); at least 1.")] int neighborhoodThreshold = SourceGa.ProteinNeighborhoodThreshold,
+        [Description("Two-hit window in residues (default 40); 0 = one-hit.")] int twoHitWindow = SourceGa.ProteinTwoHitWindow,
+        [Description("E-value cut-off (> 0; default 1e-3).")] double maxEValue = SourceGa.DefaultProteinMaxEValue)
+    {
+        if (assembly is null)
+            throw new ArgumentException("Assembly cannot be null", nameof(assembly));
+        if (markerProteins is null)
+            throw new ArgumentException("Marker proteins cannot be null", nameof(markerProteins));
+        if (identityThreshold is < 0 or > 1 || double.IsNaN(identityThreshold))
+            throw new ArgumentException("Identity threshold must be in [0, 1]", nameof(identityThreshold));
+        if (coverageThreshold is < 0 or > 1 || double.IsNaN(coverageThreshold))
+            throw new ArgumentException("Coverage threshold must be in [0, 1]", nameof(coverageThreshold));
+        if (minLengthFraction is < 0 or > 1 || double.IsNaN(minLengthFraction))
+            throw new ArgumentException("Minimum length fraction must be in [0, 1]", nameof(minLengthFraction));
+        if (neighborhoodThreshold < 1)
+            throw new ArgumentException("Neighborhood threshold must be at least 1", nameof(neighborhoodThreshold));
+        if (twoHitWindow < 0)
+            throw new ArgumentException("Two-hit window must be non-negative", nameof(twoHitWindow));
+        if (!(maxEValue > 0))
+            throw new ArgumentException("E-value cut-off must be positive", nameof(maxEValue));
+
+        return SourceGa.AssessProteinCompleteness(
+            assembly.Select(s => (s.Id, s.Sequence)),
+            markerProteins.Select(s => (s.Id, s.Sequence)),
+            identityThreshold, coverageThreshold, minLengthFraction, neighborhoodThreshold, twoHitWindow, maxEValue);
     }
 
     [McpServerTool(Name = "window_masker_thresholds", Title = "Assembly — WindowMasker count-database thresholds", ReadOnly = true)]

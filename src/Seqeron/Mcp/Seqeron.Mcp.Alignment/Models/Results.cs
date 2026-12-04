@@ -180,6 +180,12 @@ public record TrimmedReadsResult(string[] Trimmed, string[] Qualities, int Phred
 /// <summary>Error-corrected reads result.</summary>
 public record CorrectedReadsResult(string[] Corrected);
 
+/// <summary>One read returned by Quake q-mer correction.</summary>
+public record QuakeReadResult(int Index, string Sequence, string Quality, string Status);
+
+/// <summary>Quake q-mer error-correction result.</summary>
+public record QuakeCorrectionResult(QuakeReadResult[] Reads, double Cutoff, int TrustedKmers);
+
 /// <summary>Half-open interval [Start, Stop) of the bases kept by the cutadapt quality trim ((0, 0) when nothing survives).</summary>
 public record QualityTrimIndexResult(int Start, int Stop);
 

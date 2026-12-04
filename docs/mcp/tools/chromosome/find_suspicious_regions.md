@@ -19,7 +19,7 @@ defines "suspicious" GC or N content, so the cut-offs are parameters and no comp
 criteria, merged into inclusive 0-based regions (union of the flagged windows/intervals; overlapping or adjacent
 ones are joined; reasons are listed in the fixed order `High N content; GC deviation; Low complexity`):
 
-- **High N content** — a window (default 500, step windowSize/2) whose N fraction exceeds `maxNFraction`.
+- **High N content** — a window (default 500, step `stepSize`, default windowSize/2) whose N fraction exceeds `maxNFraction`.
 - **GC deviation** — a window whose GC fraction differs from the pooled assembly GC, Σ(G+C)/Σ(A+C+G+T), by more than
   `gcDeviation`. A truncated trailing window already covered by the previous window and a window without any
   A/C/G/T base are not tested.
@@ -31,7 +31,7 @@ Each region reports the measured value of every criterion that fired: `maxGcDevi
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.cs#L3091](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3091)
+- Source: [GenomeAssemblyAnalyzer.cs#L3093](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3093)
 
 ## Input Schema
 
@@ -42,6 +42,7 @@ Each region reports the measured value of every criterion that fired: `maxGcDevi
 | `dustThreshold` | number | No | DUST score threshold (default 2.0 = dustmasker level 20). |
 | `maxNFraction` | number | No | Maximum N fraction per window (default 0.1). |
 | `windowSize` | integer | No | GC/N window size (default 500). |
+| `stepSize` | integer | No | Step between window starts (default windowSize/2). |
 
 ## Output Schema
 
@@ -61,5 +62,5 @@ A 600-bp poly-A sequence → one region `[0, 599]`, reason `Low complexity`, `ma
 
 ## References
 
-- [GenomeAssemblyAnalyzer.FindSuspiciousRegions](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3091)
+- [GenomeAssemblyAnalyzer.FindSuspiciousRegions](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3093)
 - [local_quality](local_quality.md)

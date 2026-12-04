@@ -1,0 +1,300 @@
+namespace Seqeron.Genomics.Chromosome;
+
+// Translated protein marker search (tblastn-style; A11-2 of the B10 audit): protein markers against the six-frame
+// translation of the assembly with the BLAST+ neighbourhood-word two-hit seeding, BLOSUM62 affine local alignment
+// (ProteinAligner) and Karlin-Altschul statistics (BlastStatistics.GetBlosum62GappedParameters), classified with the
+// compleasm rules shared with the nucleotide marker search.
+public static partial class GenomeAssemblyAnalyzer
+{
+    /// <summary>BLAST+ <c>tblastn</c> word size (protein words are 3 residues).</summary>
+    public const int ProteinSeedWordSize = 3;
+
+    /// <summary>BLAST+ tblastn neighbourhood word score threshold T (<c>-threshold</c>, default 13 for BLOSUM62).</summary>
+    public const int ProteinNeighborhoodThreshold = 13;
+
+    /// <summary>BLAST+ tblastn two-hit window A (<c>-window_size</c>, default 40).</summary>
+    public const int ProteinTwoHitWindow = 40;
+
+    /// <summary>
+    /// Default E-value cut-off of the protein marker search: 1e-3, BUSCO's <c>tblastn -evalue</c> (BUSCO 5
+    /// <c>tblastn.py</c>); the BLAST+ default is 10. Without a cut-off, chance alignments with identity above
+    /// compleasm's 0.4 would classify absent markers as Fragmented.
+    /// </summary>
+    public const double DefaultProteinMaxEValue = 1e-3;
+
+    /// <summary>compleasm <c>--min_identity</c> default for protein markers (0.4).</summary>
+    public const double DefaultProteinIdentityThreshold = 0.4;
+
+    /// <summary>
+    /// Assesses assembly completeness with protein marker genes searched by translated alignment
+    /// (tblastn-style): every marker is classified Complete single-copy, Complete duplicated, Fragmented or Missing.
+    /// </summary>
+    /// <remarks>
+    /// Hits come from <see cref="FindProteinMarkerHits"/>; classification, thresholds and percentages are those of
+    /// <see cref="AssessCompleteness"/> (compleasm <c>record_1st_gene_label</c>, BUSCO percentages) with compleasm's
+    /// protein default identity 0.4. Frame-shifts and introns are not modelled (one ungapped-by-intron alignment per
+    /// diagonal cluster; spliced alignment is a separate item).
+    /// </remarks>
+    /// <param name="assembly">Assembly sequences (id, nucleotide sequence).</param>
+    /// <param name="proteinMarkers">Marker proteins (id, amino-acid sequence).</param>
+    /// <param name="identityThreshold">compleasm <c>min_identity</c> in [0, 1] (default 0.4).</param>
+    /// <param name="coverageThreshold">compleasm <c>min_complete</c> in [0, 1] (default 0.9).</param>
+    /// <param name="minLengthFraction">compleasm <c>min_length_percent</c> in [0, 1] (default 0.6).</param>
+    /// <param name="neighborhoodThreshold">BLAST word score threshold T (default 13), at least 1.</param>
+    /// <param name="twoHitWindow">Two-hit window A in residues (default 40); 0 = one-hit seeding.</param>
+    /// <param name="maxEValue">E-value cut-off (&gt; 0, default <see cref="DefaultProteinMaxEValue"/>); null = no filter.</param>
+    public static CompletenessResult AssessProteinCompleteness(
+        IEnumerable<(string Id, string Sequence)> assembly,
+        IEnumerable<(string GeneId, string Sequence)> proteinMarkers,
+        double identityThreshold = DefaultProteinIdentityThreshold,
+        double coverageThreshold = 0.9,
+        double minLengthFraction = DefaultMarkerMinLengthFraction,
+        int neighborhoodThreshold = ProteinNeighborhoodThreshold,
+        int twoHitWindow = ProteinTwoHitWindow,
+        double? maxEValue = DefaultProteinMaxEValue)
+    {
+        ArgumentNullException.ThrowIfNull(assembly);
+        ArgumentNullException.ThrowIfNull(proteinMarkers);
+        ValidateFraction(identityThreshold, nameof(identityThreshold));
+        ValidateFraction(coverageThreshold, nameof(coverageThreshold));
+        ValidateFraction(minLengthFraction, nameof(minLengthFraction));
+        ValidateProteinSearchOptions(neighborhoodThreshold, twoHitWindow, maxEValue);
+
+        var assemblySeqs = MaterializeAssembly(assembly, nameof(assembly));
+        var markers = proteinMarkers.Select(g => RequireProteinMarker(g.GeneId, g.Sequence, nameof(proteinMarkers))).ToList();
+        if (markers.Count == 0)
+            return new CompletenessResult(0, 0, 0, 0, 0, 0, 0, 0);
+
+        var frames = TranslateAssembly(assemblySeqs);
+        long totalNucleotides = assemblySeqs.Sum(s => (long)s.Sequence.Length);
+        int single = 0, duplicated = 0, fragmented = 0, missing = 0;
+        foreach (string marker in markers)
+        {
+            var hits = FindProteinHitsCore(marker, assemblySeqs, frames, totalNucleotides, neighborhoodThreshold, twoHitWindow, maxEValue);
+            switch (ClassifyMarker(hits, identityThreshold, coverageThreshold, minLengthFraction))
+            {
+                case MarkerClass.Single: single++; break;
+                case MarkerClass.Duplicated: duplicated++; break;
+                case MarkerClass.Fragmented: fragmented++; break;
+                default: missing++; break;
+            }
+        }
+
+        int n = markers.Count;
+        int complete = single + duplicated;
+        return new CompletenessResult(n, complete, single, duplicated, fragmented, missing,
+            complete / (double)n * 100, duplicated / (double)n * 100);
+    }
+
+    /// <summary>
+    /// Finds the local protein alignments of one marker to the six-frame translation of the assembly (tblastn).
+    /// </summary>
+    /// <remarks>
+    /// <para><b>Seeding</b> (BLAST+ tblastn): every marker 3-mer's neighbourhood (all 20³ words with BLOSUM62 score ≥
+    /// <paramref name="neighborhoodThreshold"/>) is looked up in each translated frame; a pair of non-overlapping word hits
+    /// on one diagonal within <paramref name="twoHitWindow"/> residues triggers the diagonal (two-hit method; 0 = one-hit).
+    /// Triggered diagonals are clustered (split where they differ by more than half the marker length) and each cluster is
+    /// aligned with <see cref="ProteinAligner.LocalAlignAffine"/> (BLOSUM62, gap 11 + k·1) against its frame window.</para>
+    /// <para><b>Statistics</b>: bit score from BLOSUM62 11/1 (λ 0.267, K 0.041); E-value by Spouge's finite-size correction
+    /// as BLAST+ 2.x reports gapped protein hits (<see cref="BlastStatistics.SpougeEValue"/>): m = marker length, n = length of
+    /// the translated frame, scaled to the database by (total assembly length / 3) / n (BLAST <c>BLAST_SpougeStoE</c>,
+    /// <c>Blast_HSPListGetEvalues</c>). No composition-based statistics and no HSP sum statistics.</para>
+    /// <para><b>Coordinates</b>: <c>Start</c>/<c>End</c> are 0-based inclusive nucleotide positions on the forward strand
+    /// (the codons of the aligned residues), <c>Strand</c> '+' for frames +1..+3 and '-' for −1..−3;
+    /// <c>MarkerStart</c>/<c>MarkerEnd</c> are 0-based protein positions.</para>
+    /// </remarks>
+    /// <returns>Hits ordered by strand ('+' first), sequence order, then start.</returns>
+    public static IReadOnlyList<MarkerHit> FindProteinMarkerHits(
+        string proteinMarker,
+        IEnumerable<(string Id, string Sequence)> assembly,
+        int neighborhoodThreshold = ProteinNeighborhoodThreshold,
+        int twoHitWindow = ProteinTwoHitWindow,
+        double? maxEValue = DefaultProteinMaxEValue)
+    {
+        ArgumentNullException.ThrowIfNull(proteinMarker);
+        ArgumentNullException.ThrowIfNull(assembly);
+        ValidateProteinSearchOptions(neighborhoodThreshold, twoHitWindow, maxEValue);
+        string marker = RequireProteinMarker("marker", proteinMarker, nameof(proteinMarker));
+        var seqs = MaterializeAssembly(assembly, nameof(assembly));
+        return FindProteinHitsCore(marker, seqs, TranslateAssembly(seqs), seqs.Sum(s => (long)s.Sequence.Length),
+            neighborhoodThreshold, twoHitWindow, maxEValue);
+    }
+
+    private static void ValidateProteinSearchOptions(int neighborhoodThreshold, int twoHitWindow, double? maxEValue)
+    {
+        if (neighborhoodThreshold < 1)
+            throw new ArgumentOutOfRangeException(nameof(neighborhoodThreshold), neighborhoodThreshold, "The word score threshold must be at least 1.");
+        if (twoHitWindow < 0)
+            throw new ArgumentOutOfRangeException(nameof(twoHitWindow), twoHitWindow, "The two-hit window must be non-negative (0 = one-hit).");
+        if (maxEValue is { } e && !(e > 0))
+            throw new ArgumentOutOfRangeException(nameof(maxEValue), maxEValue, "The E-value cut-off must be positive.");
+    }
+
+    private static string RequireProteinMarker(string id, string? sequence, string paramName)
+    {
+        string marker = RequireMarker(id, sequence, paramName);
+        foreach (char c in marker)
+        {
+            if (c is < 'A' or > 'Z')
+                throw new ArgumentException($"Marker '{id}' contains '{c}', which is not an amino-acid letter.", paramName);
+        }
+        return marker;
+    }
+
+    private static List<(int Frame, string Protein)[]> TranslateAssembly(List<(string Id, string Sequence)> assembly)
+    {
+        var result = new List<(int Frame, string Protein)[]>(assembly.Count);
+        foreach (var (_, sequence) in assembly)
+        {
+            var frames = Translator.TranslateSixFrames(sequence);
+            result.Add([.. frames.OrderByDescending(f => f.Key).Select(f => (f.Key, f.Value.Sequence))]);
+        }
+        return result;
+    }
+
+    private const int ProteinAlphabet = 20; // ARNDCQEGHILKMFPSTWYV
+
+    private static int ProteinCode(char c)
+    {
+        int i = ProteinAligner.Labels.IndexOf(c);
+        return i is >= 0 and < ProteinAlphabet ? i : -1;
+    }
+
+    private static List<int>?[] BuildNeighborhoodIndex(string marker, int threshold)
+    {
+        var index = new List<int>?[ProteinAlphabet * ProteinAlphabet * ProteinAlphabet];
+        for (int i = 0; i + ProteinSeedWordSize <= marker.Length; i++)
+        {
+            int a = ProteinCode(marker[i]), b = ProteinCode(marker[i + 1]), c = ProteinCode(marker[i + 2]);
+            if (a < 0 || b < 0 || c < 0)
+                continue; // words with B/Z/X/U/O... are not seeded (BLAST masks X)
+            for (int x = 0; x < ProteinAlphabet; x++)
+            {
+                int sx = ProteinAligner.Score(marker[i], ProteinAligner.Labels[x]);
+                for (int y = 0; y < ProteinAlphabet; y++)
+                {
+                    int sxy = sx + ProteinAligner.Score(marker[i + 1], ProteinAligner.Labels[y]);
+                    for (int z = 0; z < ProteinAlphabet; z++)
+                    {
+                        if (sxy + ProteinAligner.Score(marker[i + 2], ProteinAligner.Labels[z]) >= threshold)
+                        {
+                            int code = (x * ProteinAlphabet + y) * ProteinAlphabet + z;
+                            (index[code] ??= []).Add(i);
+                        }
+                    }
+                }
+            }
+        }
+        return index;
+    }
+
+    private static List<MarkerHit> FindProteinHitsCore(
+        string marker,
+        List<(string Id, string Sequence)> assembly,
+        List<(int Frame, string Protein)[]> translated,
+        long totalNucleotides,
+        int threshold,
+        int window,
+        double? maxEValue)
+    {
+        int m = marker.Length;
+        var index = BuildNeighborhoodIndex(marker, threshold);
+        var stats = BlastStatistics.GetBlosum62GappedParameters(ProteinAligner.DefaultGapOpen, ProteinAligner.DefaultGapExtend);
+        var spouge = BlastStatistics.GetBlosum62SpougeParameters(ProteinAligner.DefaultGapOpen, ProteinAligner.DefaultGapExtend);
+        long dbLength = Math.Max(totalNucleotides / 3, 1);
+
+        var found = new List<(int SeqIndex, int Frame, MarkerHit Hit)>();
+        var seen = new HashSet<(int, int, int, int, int, int)>();
+        for (int s = 0; s < assembly.Count; s++)
+        {
+            int nucLength = assembly[s].Sequence.Length;
+            foreach (var (frame, protein) in translated[s])
+            {
+                if (protein.Length < ProteinSeedWordSize)
+                    continue;
+                var triggers = CollectProteinTriggers(protein, index, m, window);
+                if (triggers.Count == 0)
+                    continue;
+                triggers.Sort();
+                int clusterStart = 0;
+                for (int t = 1; t <= triggers.Count; t++)
+                {
+                    if (t < triggers.Count && triggers[t] - triggers[t - 1] <= Math.Max(m / 2, 1))
+                        continue;
+                    int dMin = triggers[clusterStart], dMax = triggers[t - 1];
+                    clusterStart = t;
+                    int pad = 20 + m / 4;
+                    int from = Math.Max(0, dMin - pad);
+                    int to = Math.Min(protein.Length, dMax + m + pad);
+                    if (to - from < 1)
+                        continue;
+                    var aln = ProteinAligner.LocalAlignAffine(marker, protein.Substring(from, to - from));
+                    if (aln.Score <= 0 || aln.QueryStart < 0)
+                        continue;
+                    double eValue = BlastStatistics.SpougeEValue(aln.Score, spouge, m, protein.Length, dbLength);
+                    if (maxEValue is { } cutoff && eValue > cutoff)
+                        continue;
+                    int sStart = from + aln.SubjectStart, sEnd = from + aln.SubjectEnd;
+                    int offset = Math.Abs(frame) - 1;
+                    int nucStart, nucEnd;
+                    if (frame > 0)
+                    {
+                        nucStart = offset + 3 * sStart;
+                        nucEnd = offset + 3 * (sEnd + 1) - 1;
+                    }
+                    else
+                    {
+                        nucStart = nucLength - 1 - (offset + 3 * (sEnd + 1) - 1);
+                        nucEnd = nucLength - 1 - (offset + 3 * sStart);
+                    }
+                    if (!seen.Add((s, frame, nucStart, nucEnd, aln.QueryStart, aln.QueryEnd)))
+                        continue;
+                    found.Add((s, frame, new MarkerHit(
+                        assembly[s].Id, frame > 0 ? '+' : '-', nucStart, nucEnd, aln.QueryStart, aln.QueryEnd,
+                        aln.Identity, (aln.QueryEnd - aln.QueryStart + 1) / (double)m,
+                        BlastStatistics.BitScore(aln.Score, stats), eValue)));
+                }
+            }
+        }
+        return [.. found
+            .OrderBy(f => f.Hit.Strand == '+' ? 0 : 1)
+            .ThenBy(f => f.SeqIndex)
+            .ThenBy(f => f.Hit.Start)
+            .Select(f => f.Hit)];
+    }
+
+    // BLAST two-hit seeding: word hits (neighbourhood words) per diagonal; a hit that does not overlap the previous hit of
+    // its diagonal and lies within `window` of it triggers the diagonal (window 0 = every word hit triggers).
+    private static List<int> CollectProteinTriggers(string protein, List<int>?[] index, int m, int window)
+    {
+        var triggers = new List<int>();
+        var last = new int[protein.Length + m];
+        Array.Fill(last, int.MinValue);
+        for (int j = 0; j + ProteinSeedWordSize <= protein.Length; j++)
+        {
+            int a = ProteinCode(protein[j]), b = ProteinCode(protein[j + 1]), c = ProteinCode(protein[j + 2]);
+            if (a < 0 || b < 0 || c < 0)
+                continue;
+            var positions = index[(a * ProteinAlphabet + b) * ProteinAlphabet + c];
+            if (positions is null)
+                continue;
+            foreach (int i in positions)
+            {
+                int diagonal = j - i; // subject position of marker residue 0
+                int slot = diagonal + m;
+                int previous = last[slot];
+                if (window == 0)
+                {
+                    triggers.Add(diagonal);
+                    continue;
+                }
+                if (previous != int.MinValue && j - previous < ProteinSeedWordSize)
+                    continue; // overlapping hit: keep the earlier one
+                if (previous != int.MinValue && j - previous <= window)
+                    triggers.Add(diagonal);
+                last[slot] = j;
+            }
+        }
+        return triggers;
+    }
+}

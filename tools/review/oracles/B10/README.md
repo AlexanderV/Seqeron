@@ -19,6 +19,8 @@ Run with `python3 -I <file>`.
 | `gap_estimator_oracle.py` | ASSEMBLY-SCAFFOLD-001 (R1-WP11) | Huson 2002 §2.1-2.2 mate-edge bundling; GapEst ML (scipy quad+brentq) and BESST/mathstats `param_est.py` transcription |
 | `gapped_overlap_oracle.py` (+ `gapped_overlap_harness.cs.txt`) | OLC / MERGE / SCAFFOLD (R1-WP18) | EMBOSS `embAlignPathCalc`/`embAlignWalkNWMatrix`/`merger_Merge` port (EDNAFULL 50/5); ABySS `alignOverlap`/`Backtrack`/`createConsensus` + `mergeContigs` join port; Biopython 1.88 `PairwiseAligner` ends-free scores. `gen <seed> <n> <prefix>` / `sgen` (scaffold) write cases + expected, the harness (console project referencing Seqeron.Genomics.Alignment, as `wp8_harness`) writes `got`, `compare <prefix>` prints the counts |
 
+| `quake_oracle.py` | ASSEMBLY-CORRECT-001 (R1-WP21b, A9-6) | Quake `count-qmers.cpp` CountMers; `cov_model_qmer.r` (est.cov, mixture likelihood, R `optim` BFGS = `vmmin` transcription checked on Rosenbrock vs R's documented result, `cutoff` grid); `correct.cpp`/`Read.cpp`/`edit.cpp` (error regions, `correct_cc`, learned error model, trim, output tags), numpy float32 for C++ `float`. `gen <seed> <n> <out>` / `modelgen <seed> <n> <out>` write the embedded jsonl rows (`TestData/Assembly/quake_*_oracle.jsonl`); `selfcheck` runs the vmmin check |
+
 The DBG (Rosalind BA3M) and consensus (Biopython 1.85 `dumb_consensus`) oracles are embedded in their Evidence files;
 the STATS oracle is QUAST `quast_libs/N50.py`, imported unchanged; the TRIM oracle is pip `cutadapt==5.2`
 `cutadapt.qualtrim.quality_trim_index`.

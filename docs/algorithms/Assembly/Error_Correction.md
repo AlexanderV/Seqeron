@@ -132,8 +132,16 @@ The spectrum is computed once from the original reads and held fixed (as Musket)
 
 **Not implemented:**
 
-- Quality-weighted (q-mer) counting; **users should rely on:** no current alternative in-repo [2].
-- Quality-aware correction (Quake q-mers, mixture-model cut-off, likelihood-ordered candidate search) — audit A9-6, remaining.
+- Quake's per-AT-content cut-off (`quake.py --gc`) and its integer-count mode (`--int`); **users should rely on:** the single global cut-off (explicit or modelled) of `ErrorCorrectReadsQuake`.
+
+
+**Quake q-mer corrector (opt-in, `SequenceAssembler.ErrorCorrectReadsQuake`, audit A9-6, R1-WP21b)** — separate method; the Musket path above is unchanged. Source: Kelley, Schatz & Salzberg 2010 [2] and the Quake code (`count-qmers.cpp`, `cov_model_qmer.r`, `correct.cpp`, `Read.cpp`, `edit.cpp`) ported function by function:
+
+- *q-mer counts* (`CountQmers`): a k-mer occurrence counts the product over its k bases of `max(0.25, 1 − 10^(−Q/10))`; canonical keys; occurrences with an N or weight ≤ 1e-4 are skipped; counts rounded to six decimals (Quake's `%f` counts file).
+- *Cut-off* (`EstimateQuakeCutoff`): explicit (`QuakeOptions.Cutoff`, Quake `-c`) or the Quake mixture model: error component gamma(shape.e, scale.e) discretised to integer bins with weight p.e, true q-mers with zeta(zp.copy) copy number c ≤ 30 and Normal(c·u.v, c·var.v); the six parameters are fitted by R `optim(method = "BFGS")` — a port of R's `vmmin` with the finite-difference gradient (reproduces R's documented Rosenbrock result, Evidence), start (2, .9, .8, .5, c0, 3c0), c0 = `est.cov`; the cut-off is the count on a .01 grid in [argmax gamma density, 25] whose error/true ratio is closest to `Ratio` (200). The numerical optimiser is therefore implemented, not left out; the only deviation is that `random.sample` of 30000 counts is replaced by a deterministic evenly spaced subsample.
+- *Correction*: per read BWA 3' trim (`-t 3`); untrusted k-mers → overlapping components; per component the chopped error region (adjacent trusted k-mers remove bases), else the whole region; substitutions are enumerated best-first by likelihood ∏ (1 − p_q)·P(obs | actual, q)·P(actual) / (p_q·P(obs)) with the learned quality-dependent error model (strict first pass, Gaussian kernel σ = 2 over quality), `float` likelihood arithmetic as the C++; the most likely set that makes all affected k-mers trusted is accepted unless another within ratio .1 exists (ambiguous → trim before the region); thresholds .000001 / .001 / .05 by the number of low-quality (< .99) bases in the region (`correct_cc`); reads shorter than `MinReadLength` (`-l 30`) are removed (`KeepUncorrected` = `-u`). Corrected bases get Phred 2.
+- *Deviations (all documented in the XML remarks)*: counts from the `count-qmers` algorithm not Jellyfish; one in-order learning pass (Quake's OpenMP chunk schedule is thread dependent); a nucleotide never seen as a correction target keeps 1/3 (Quake divides 0/0); FIFO tie order in the likelihood queue (libstdc++ heap order unspecified); no 200 bp read limit (Quake's `bitset`); reads limited to ACGTN and Phred < 60 (Quake `max_qual`).
+- Oracle: `tools/review/oracles/B10/quake_oracle.py` (Python transcription, numpy float32); 40 correction cases and 3 model fits embedded as jsonl; nothing of Quake was compiled or run.
 
 ### 5.4 Deviations and Assumptions
 
@@ -164,7 +172,7 @@ The spectrum is computed once from the original reads and held fixed (as Musket)
 
 ### 6.2 Limitations
 
-Corrects substitutions only; indel errors are unsupported and may degrade nearby correction (ASM-01). Stage 1 assumes ≤1 error per k-mer (ASM-02); stages 2–3 (opt-in) handle up to `MaxErrorsPerKmer`. Effectiveness depends on a cut-off that genuinely separates genomic from error k-mers; at low coverage or in repeats the cut-off mislabels k-mers (ASM-03). It is a greedy heuristic, not an optimal maximum-likelihood corrector (Quake's quality-aware likelihood search is not implemented).
+Corrects substitutions only; indel errors are unsupported and may degrade nearby correction (ASM-01). Stage 1 assumes ≤1 error per k-mer (ASM-02); stages 2–3 (opt-in) handle up to `MaxErrorsPerKmer`. Effectiveness depends on a cut-off that genuinely separates genomic from error k-mers; at low coverage or in repeats the cut-off mislabels k-mers (ASM-03). It is a greedy heuristic, not an optimal maximum-likelihood corrector (Quake's quality-aware likelihood search is the opt-in `ErrorCorrectReadsQuake`).
 
 ## 7. Examples and Related Material
 

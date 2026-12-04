@@ -124,6 +124,133 @@ public static class BlastStatistics
             + $"gap existence {-scoring.GapOpen}, gap extension {-scoring.GapExtend}.", nameof(scoring));
     }
 
+    // blast_stat.c `blosum62_values` (columns: gap existence, gap extension, decline_align, lambda, K, H, alpha, beta, ...);
+    // the first row (INT2_MAX gaps) is the ungapped system and is not listed here.
+    private static readonly Parameters[] Blosum62Table =
+    [
+        new(0, 0, 11, 2, 0.297, 0.082, 0.27, 1.1, -10, false),
+        new(0, 0, 10, 2, 0.291, 0.075, 0.23, 1.3, -15, false),
+        new(0, 0, 9, 2, 0.279, 0.058, 0.19, 1.5, -19, false),
+        new(0, 0, 8, 2, 0.264, 0.045, 0.15, 1.8, -26, false),
+        new(0, 0, 7, 2, 0.239, 0.027, 0.10, 2.5, -46, false),
+        new(0, 0, 6, 2, 0.201, 0.012, 0.061, 3.3, -58, false),
+        new(0, 0, 13, 1, 0.292, 0.071, 0.23, 1.2, -11, false),
+        new(0, 0, 12, 1, 0.283, 0.059, 0.19, 1.5, -19, false),
+        new(0, 0, 11, 1, 0.267, 0.041, 0.14, 1.9, -30, false),
+        new(0, 0, 10, 1, 0.243, 0.024, 0.10, 2.5, -44, false),
+        new(0, 0, 9, 1, 0.206, 0.010, 0.052, 4.0, -87, false),
+    ];
+
+    /// <summary>Ungapped BLOSUM62 system (first row of <c>blosum62_values</c>): λ 0.3176, K 0.134, H 0.4012, α 0.7916, β −3.2.</summary>
+    public static readonly Parameters Blosum62Ungapped = new(0, 0, int.MaxValue, int.MaxValue, 0.3176, 0.134, 0.4012, 0.7916, -3.2, false);
+
+    /// <summary>
+    /// Looks up the NCBI gapped Karlin-Altschul parameters of the BLOSUM62 protein scoring system
+    /// (blast_stat.c <c>blosum62_values</c>); <c>Reward</c>/<c>Penalty</c> are 0 (matrix scoring).
+    /// BLAST+ default 11/1: λ 0.267, K 0.041, H 0.14, α 1.9, β −30.
+    /// </summary>
+    /// <param name="gapOpen">Gap existence cost (positive, BLAST sign).</param>
+    /// <param name="gapExtend">Gap extension cost per gap position (positive).</param>
+    /// <exception cref="ArgumentException">The gap combination is not in the NCBI BLOSUM62 table.</exception>
+    public static Parameters GetBlosum62GappedParameters(int gapOpen = 11, int gapExtend = 1)
+    {
+        foreach (var row in Blosum62Table)
+        {
+            if (row.GapOpen == gapOpen && row.GapExtend == gapExtend)
+                return row;
+        }
+        throw new ArgumentException(
+            $"No NCBI BLOSUM62 Karlin-Altschul parameters for gap existence {gapOpen}, gap extension {gapExtend}.", nameof(gapOpen));
+    }
+
+    // blast_stat.c blosum62_values columns 9 (alpha_v) and 10 (sigma) of the same rows (Spouge finite-size correction).
+    private static readonly (int Open, int Extend, double AlphaV, double Sigma)[] Blosum62Fsc =
+    [
+        (11, 2, 12.6738, 12.7576), (10, 2, 16.474, 16.6026), (9, 2, 22.7519, 22.95), (8, 2, 35.4838, 35.8213),
+        (7, 2, 61.2383, 61.886), (6, 2, 140.417, 141.882), (13, 1, 19.5063, 19.8931), (12, 1, 27.8562, 28.4699),
+        (11, 1, 42.6028, 43.6362), (10, 1, 83.1787, 85.0656), (9, 1, 210.333, 214.842),
+    ];
+
+    /// <summary>
+    /// Spouge finite-size-correction parameters of a gapped BLOSUM62 system (<c>Blast_GumbelBlkLoadFromTables</c>):
+    /// a = α, b = 2G(α_un − α), α_v, β_v = 2G(α_v,un − α_v), σ, τ = 2G(α_v,un − σ) with G = gap existence + extension
+    /// and the ungapped row α_un = 0.7916, α_v,un = 4.96466.
+    /// </summary>
+    public readonly record struct SpougeParameters(
+        double Lambda, double K, double A, double B, double AlphaV, double BetaV, double Sigma, double Tau);
+
+    /// <summary>Looks up <see cref="SpougeParameters"/> of the BLOSUM62 system (e.g. 11/1: a 1.9, b −2·12·1.1084, α_v 42.6028, σ 43.6362).</summary>
+    /// <exception cref="ArgumentException">The gap combination is not in the NCBI table.</exception>
+    public static SpougeParameters GetBlosum62SpougeParameters(int gapOpen = 11, int gapExtend = 1)
+    {
+        var p = GetBlosum62GappedParameters(gapOpen, gapExtend);
+        foreach (var row in Blosum62Fsc)
+        {
+            if (row.Open != gapOpen || row.Extend != gapExtend)
+                continue;
+            const double aUn = 0.7916, alphaVUn = 4.964660;
+            double g = gapOpen + gapExtend;
+            return new SpougeParameters(p.Lambda, p.K, p.Alpha, 2.0 * g * (aUn - p.Alpha),
+                row.AlphaV, 2.0 * g * (alphaVUn - row.AlphaV), row.Sigma, 2.0 * g * (alphaVUn - row.Sigma));
+        }
+        throw new ArgumentException("No Spouge parameters for this gap combination.", nameof(gapOpen));
+    }
+
+    /// <summary>
+    /// E-value of a gapped protein alignment as BLAST+ 2.x reports it when Gumbel parameters exist
+    /// (<c>BLAST_SpougeStoE</c>, Spouge's finite-size correction: E = area·K·e^(−λy) scaled from the pair
+    /// (query length m, subject length n) to the whole database by <c>db_length/n</c>); for translated subjects
+    /// <paramref name="databaseLength"/> is the nucleotide total / 3 and n the length of the translated frame.
+    /// </summary>
+    public static double SpougeEValue(int score, SpougeParameters p, long queryLength, long subjectLength, long databaseLength)
+    {
+        double dbScale = databaseLength > 0 ? databaseLength / (double)subjectLength : 1.0;
+        const double invSqrt2Pi = 0.39894228040143267793994605993438;
+        double mLiY = queryLength - (p.A * score + p.B);
+        double viY = Math.Max(2.0 * p.AlphaV / p.Lambda, p.AlphaV * score + p.BetaV);
+        double sqrtVi = Math.Sqrt(viY);
+        double mF = mLiY / sqrtVi;
+        double pmF = ErfC(-mF / Math.Sqrt(2.0)) / 2.0;
+        double p1 = mLiY * pmF + sqrtVi * invSqrt2Pi * Math.Exp(-0.5 * mF * mF);
+
+        double nLjY = subjectLength - (p.A * score + p.B);
+        double vjY = Math.Max(2.0 * p.AlphaV / p.Lambda, p.AlphaV * score + p.BetaV);
+        double sqrtVj = Math.Sqrt(vjY);
+        double nF = nLjY / sqrtVj;
+        double pnF = ErfC(-nF / Math.Sqrt(2.0)) / 2.0;
+        double p2 = nLjY * pnF + sqrtVj * invSqrt2Pi * Math.Exp(-0.5 * nF * nF);
+
+        double cY = Math.Max(2.0 * p.Sigma / p.Lambda, p.Sigma * score + p.Tau);
+        double area = p1 * p2 + cY * pmF * pnF;
+        return area * p.K * Math.Exp(-p.Lambda * score) * dbScale;
+    }
+
+    // Complementary error function to double precision: Maclaurin series for |x| <= 2.5, Lentz continued fraction beyond.
+    private static double ErfC(double x)
+    {
+        if (x < 0)
+            return 2.0 - ErfC(-x);
+        if (x <= 2.5)
+        {
+            double term = x, sum = x, x2 = x * x;
+            for (int n = 1; n < 200; n++)
+            {
+                term *= -x2 / n;
+                double add = term / (2 * n + 1);
+                sum += add;
+                if (Math.Abs(add) < 1e-18 * Math.Abs(sum))
+                    break;
+            }
+            return 1.0 - 2.0 / Math.Sqrt(Math.PI) * sum;
+        }
+        // erfc(x) = exp(-x²)/(x·√π) · 1/(1 + 1/(2x²)/(1 + 2/(2x²)/(1 + ...))) via the standard CF
+        // erfc(x) = exp(-x²)/√π · 1/(x + (1/2)/(x + 1/(x + (3/2)/(x + 2/(x + ...)))))
+        double f = x;
+        for (int k = 60; k >= 1; k--)
+            f = x + (k / 2.0) / f;
+        return Math.Exp(-x * x) / (Math.Sqrt(Math.PI) * f);
+    }
+
     /// <summary>Bit score (λ·S − ln K) / ln 2 of a raw alignment score (uses the raw, unrounded score).</summary>
     public static double BitScore(double rawScore, Parameters p)
         => (p.Lambda * rawScore - Math.Log(p.K)) / Math.Log(2);
