@@ -149,20 +149,19 @@ public unsafe class SesaWidth5HeaderTests
     }
 
     [Test]
-    public void ASectionOfKind14Or15_IsAFeatureOf11_ThatThisReaderIgnores()
+    public void ASectionOfKind15_IsAFeatureOf11_ThatThisReaderIgnores_AndKind14IsTheDocMapThatItReads()
     {
-        // DOCMAP (14) and CHILD_ESC (15) are defined by 1.1: an optional section of either kind justifies version 1.1 and is ignored (a 1.0 container may carry an unknown optional kind as well)
+        // CHILD_ESC (15) is defined by 1.1: an optional section of that kind justifies version 1.1 and is ignored (a 1.0 container may carry an unknown optional kind as well); DOCMAP (14, S2.11) is read: a payload that is none is damage
         using var dir = new TempDir();
-        foreach (int kind in new[] { 14, 15 })
-        {
-            byte[] withKind = Image4("mississippi");
-            Patch(withKind, (i, o) => SetEntry(i, o, SesaFormat.KindBuildInfo, FieldKind, kind, 4));
-            using (SesaFile minor0 = OpenFile(dir, withKind, EsaValidationLevel.Sections)) Assert.That(minor0.Header.PosWidth, Is.EqualTo(4), $"kind {kind}, version 1.0: an unknown optional kind is ignored");
-            byte[] minor1 = (byte[])withKind.Clone();
-            Patch(minor1, (i, _) => BinaryPrimitives.WriteUInt16LittleEndian(i.AsSpan(10), 1));
-            using SesaFile file = OpenFile(dir, minor1, EsaValidationLevel.Sections);
-            Assert.That(file.Header.PosWidth, Is.EqualTo(4), $"kind {kind}, version 1.1");
-        }
+        byte[] withKind = Image4("mississippi");
+        Patch(withKind, (i, o) => SetEntry(i, o, SesaFormat.KindBuildInfo, FieldKind, 15, 4));
+        using (SesaFile minor0 = OpenFile(dir, withKind, EsaValidationLevel.Sections)) Assert.That(minor0.Header.PosWidth, Is.EqualTo(4), "kind 15, version 1.0: an unknown optional kind is ignored");
+        byte[] minor1 = (byte[])withKind.Clone();
+        Patch(minor1, (i, _) => BinaryPrimitives.WriteUInt16LittleEndian(i.AsSpan(10), 1));
+        using (SesaFile file = OpenFile(dir, minor1, EsaValidationLevel.Sections)) Assert.That(file.Header.PosWidth, Is.EqualTo(4), "kind 15, version 1.1");
+        byte[] docMap = Image4("mississippi");
+        Patch(docMap, (i, o) => SetEntry(i, o, SesaFormat.KindBuildInfo, FieldKind, 14, 4));
+        Assert.That(Refusal<InvalidDataException>(docMap, EsaValidationLevel.Sections), Does.Contain("DOCMAP"), "kind 14 is the DOCMAP: the entry of the build information is not one");
         byte[] kind13 = Image4("mississippi");
         Patch(kind13, (i, _) => BinaryPrimitives.WriteUInt16LittleEndian(i.AsSpan(10), 1));
         Assert.That(Refusal<InvalidDataException>(kind13), Does.Contain("no feature"), "the sections of 1.0 are no feature");

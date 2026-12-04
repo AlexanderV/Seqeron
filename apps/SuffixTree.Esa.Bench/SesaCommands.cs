@@ -87,7 +87,10 @@ internal static class SesaCommands
         }
     }
 
-    private sealed record Config(string Input, string Work, string Label, int Threads, long ScaleN, bool Psi, bool Fsync, bool Sparse, bool Cold, bool Keep, string Device, string? RowsFile, int Pairs, bool MeasureRss, bool Lean, string? FillAt, bool Rmq = false, int? LcpTupleBytes = null);
+    private sealed record Config(string Input, string Work, string Label, int Threads, long ScaleN, bool Psi, bool Fsync, bool Sparse, bool Cold, bool Keep, string Device, string? RowsFile, int Pairs, bool MeasureRss, bool Lean, string? FillAt, bool Rmq = false, int? LcpTupleBytes = null, IngestConfig? Ingest = null);
+
+    /// <summary>Work package S2.11: how the input is read. <c>Format</c> is <c>text</c> (a file of bytes, today's path: the default) or <c>fasta</c>; <c>Stream</c> reads the input through a <see cref="FileStream"/> as a stream (in pieces of <c>Chunk</c> bytes when it is positive).</summary>
+    private sealed record IngestConfig(string Format, FastaOptions Fasta, bool Stream, int Chunk);
 
     internal static void Run(string[] args)
     {
@@ -106,7 +109,7 @@ internal static class SesaCommands
             HandoffCommands.Run(args[1..]);
             return;
         }
-        if (args.Length == 0 || args[0] is not ("build" or "ab")) throw new ArgumentException("usage: sesa build|ab --input <text file> --work <directory> [options] | sesa tail --work <directory> --mb <n> [options] | sesa resume ... | sesa handoff env|open|queries ...");
+        if (args.Length == 0 || args[0] is not ("build" or "ab")) throw new ArgumentException("usage: sesa build|ab --input <text file or FASTA> --work <directory> [--format text|fasta] [--no-record-table] [--n-policy keep|reject] [--no-case-fold] [--records concatenate|first] [--stream true [--chunk <bytes>]] [options] | sesa tail --work <directory> --mb <n> [options] | sesa resume ... | sesa handoff env|open|queries ...");
         string mode = args[0];
         string? input = null, work = null, label = null, rows = null, fillAt = null;
         string device = "vda";
@@ -114,8 +117,21 @@ internal static class SesaCommands
         long scaleN = 0;
         bool psi = true, fsync = true, sparse = false, cold = false, keep = false, rss = true, lean = false, rmq = false;
         int? lcpTupleBytes = null;
-        for (int i = 1; i < args.Length; i += 2)
+        string format = "text";
+        bool recordTable = true, caseFold = true, stream = false;
+        int chunk = 0;
+        FastaNPolicy nPolicy = FastaNPolicy.Keep;
+        FastaRecords records = FastaRecords.Concatenate;
+        int i = 1;
+        while (i < args.Length)
         {
+            if (args[i] is "--no-record-table" or "--no-case-fold") // work package S2.11: flags without a value
+            {
+                if (args[i] == "--no-record-table") recordTable = false;
+                else caseFold = false;
+                i++;
+                continue;
+            }
             string value = i + 1 < args.Length ? args[i + 1] : throw new ArgumentException($"option {args[i]} needs a value");
             switch (args[i])
             {
@@ -136,13 +152,20 @@ internal static class SesaCommands
                 case "--rss": rss = bool.Parse(value); break;
                 case "--lean": lean = bool.Parse(value); break;
                 case "--fill-at": fillAt = value; break;
+                case "--format": format = value is "text" or "fasta" ? value : throw new ArgumentException($"--format is text or fasta, not '{value}'"); break;
+                case "--n-policy": nPolicy = value switch { "keep" => FastaNPolicy.Keep, "reject" => FastaNPolicy.Reject, _ => throw new ArgumentException($"--n-policy is keep or reject, not '{value}'") }; break;
+                case "--records": records = value switch { "concatenate" => FastaRecords.Concatenate, "first" => FastaRecords.First, _ => throw new ArgumentException($"--records is concatenate or first, not '{value}'") }; break;
+                case "--stream": stream = bool.Parse(value); break;
+                case "--chunk": chunk = int.Parse(value, Inv); break;
                 case "--lcp-tuple-bytes": lcpTupleBytes = int.Parse(value, Inv); break; // S2.14: the write buffer of a chunk of PH4 (default 32 KB); with --scale-n 3000000000 and a buffer of 32 KB x n / 3x10^9 the flushes of a text of 3x10^9 symbols are modelled at n symbols
                 default: throw new ArgumentException($"unknown option '{args[i]}'");
             }
+            i += 2;
         }
         if (input is null || work is null) throw new ArgumentException("--input and --work are required");
         Directory.CreateDirectory(work);
-        var c = new Config(Path.GetFullPath(input), Path.GetFullPath(work), label ?? Path.GetFileNameWithoutExtension(input), threads, scaleN, psi, fsync, sparse, cold, keep, device, rows, pairs, rss, lean, fillAt, rmq, lcpTupleBytes);
+        var ingest = new IngestConfig(format, new FastaOptions { CaseFold = caseFold, NPolicy = nPolicy, Records = records, RecordTable = recordTable }, stream, chunk);
+        var c = new Config(Path.GetFullPath(input), Path.GetFullPath(work), label ?? Path.GetFileNameWithoutExtension(input), threads, scaleN, psi, fsync, sparse, cold, keep, device, rows, pairs, rss, lean, fillAt, rmq, lcpTupleBytes, ingest);
         if (mode == "build") Build(c);
         else Ab(c);
     }
@@ -326,6 +349,7 @@ internal static class SesaCommands
             ChildArenaCapBytes = c.Lean ? 24L << 20 : new SesaBuildOptions().ChildArenaCapBytes,
             SaTuning = c.Lean ? new SaBuildTuning { SpillBytes = 16 << 10 } : new SaBuildTuning(),
             LcpTuning = c.Lean ? new LcpChildTuning { LcpTupleBytes = 8 << 10, LcpWorkers = 2 } : new LcpChildTuning { LcpTupleBytes = c.LcpTupleBytes },
+            WorkDirectory = c.Work,
             Counters = counters,
             Files = source is null ? null : new MappedFileOptions { Source = source },
             Hook = c.FillAt is null ? null : point =>
@@ -336,7 +360,32 @@ internal static class SesaCommands
         ProcIoSnapshot? p0 = ProcIoSnapshot.TryRead();
         (long r0, long w0) = Sectors(c.Device);
         long t0 = Stopwatch.GetTimestamp();
-        SesaBuildResult r = SesaBuilder.Build(c.Input, target, options);
+        SesaBuildResult r;
+        FileStream? file = null;
+        try
+        {
+            IngestConfig ingest = c.Ingest ?? new IngestConfig("text", new FastaOptions(), false, 0);
+            if (ingest.Format == "text" && !ingest.Stream) r = SesaBuilder.Build(c.Input, target, options);
+            else
+            {
+                IIndexInput input;
+                if (ingest.Stream)
+                {
+                    file = new FileStream(c.Input, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, FileOptions.SequentialScan);
+                    Stream stream = ingest.Chunk > 0 ? new LimitedReadStream(file, ingest.Chunk) : file;
+                    input = ingest.Format == "fasta" ? IIndexInput.FromStream(stream, ingest.Fasta) : IIndexInput.FromStream(stream);
+                }
+                else
+                {
+                    input = IIndexInput.FromFasta(c.Input, ingest.Fasta);
+                }
+                r = SesaBuilder.Build(input, target, options);
+            }
+        }
+        finally
+        {
+            file?.Dispose();
+        }
         double wall = Seconds(t0);
         ProcIoSnapshot? p1 = ProcIoSnapshot.TryRead();
         (long r1, long w1) = Sectors(c.Device);
@@ -363,6 +412,9 @@ internal static class SesaCommands
         Row("psi_s", r.Seconds.Psi, "s");
         Row("crc_s", r.Seconds.Crc, "s");
         Row("seal_s", r.Seconds.Seal, "s");
+        Row("ph0_fraction", (r.Seconds.Scan + r.Seconds.Pack) / r.Seconds.Total, "scan + pack / total", "the gate of S2.11: PH0 is at most 5 % of the build");
+        RowL("docmap_records", r.DocMapRecords, "records", $"the record table (DOCMAP): {r.DocMapBytes} bytes");
+        RowL("spool_bytes", r.SpoolBytes, "bytes", "the spool of a stream input");
         RowL("n", r.N, "symbols", $"sigma {r.Sigma}, {r.Bits} bits");
         RowL("file_size", r.FileSize, "bytes", $"LCP {r.LcpKind}, {r.OverflowCount} overflow pairs");
         RowL("grown_bytes", r.GrownBytes, "bytes", $"growth {(r.GrowthReservation?.ToString() ?? "none")}, creation {r.Reservation}");
@@ -460,5 +512,38 @@ internal static class SesaCommands
         File.Delete(target);
         File.Delete(target + ".tmp");
         if (Directory.Exists(target + ".tmp.d")) Directory.Delete(target + ".tmp.d", true);
+        if (Directory.Exists(target + ".tmp.in")) Directory.Delete(target + ".tmp.in", true);
+    }
+
+    /// <summary>A stream that gives at most <c>chunk</c> bytes in a read (<c>sesa build --stream true --chunk n</c>: a pipe, a socket, a decompressor give what they have).</summary>
+    private sealed class LimitedReadStream(Stream inner, int chunk) : Stream
+    {
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, Math.Min(chunk, count));
+
+        public override int Read(Span<byte> buffer) => inner.Read(buffer[..Math.Min(chunk, buffer.Length)]);
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

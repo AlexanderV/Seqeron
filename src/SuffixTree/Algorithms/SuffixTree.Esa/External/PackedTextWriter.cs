@@ -158,7 +158,7 @@ internal static class PackedTextWriter
         return info;
     }
 
-    private static void CheckOptions(PackedTextWriterOptions o)
+    internal static void CheckOptions(PackedTextWriterOptions o)
     {
         if (o.BlockSymbols < BlockMultiple || o.BlockSymbols % BlockMultiple != 0) throw new ArgumentOutOfRangeException(nameof(o), o.BlockSymbols, "a block holds a positive multiple of 8 symbols, so that every packed block ends on a byte boundary");
         ArgumentOutOfRangeException.ThrowIfLessThan(o.MinBits, PackedTextFormat.MinBits);

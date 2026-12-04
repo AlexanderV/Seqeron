@@ -110,10 +110,12 @@ public sealed class DocMapTableTests
         using var dir = new TempDir();
         using var table = new DocMapTable(dir.Sub("t"));
         table.Add(B("a"), 0);
+        Assert.DoesNotThrow(() => table.Add(B("last position of a container of 4-byte positions"), IndexLimits.MaxContainer4), "the largest position that the builder writes is accepted");
         Assert.Throws<NotSupportedException>(() => table.Add(B("b"), IndexLimits.MaxContainer4 + 1), "the builder writes 4-byte positions");
-        table.Complete(5);
+        Assert.Throws<InvalidOperationException>(() => table.Complete(IndexLimits.MaxContainer4 - 1), "a start past the end of the text");
+        table.Complete(IndexLimits.MaxContainer4);
         Assert.Throws<InvalidOperationException>(() => table.Add(B("c"), 5), "the table is closed");
-        Assert.Throws<InvalidOperationException>(() => table.Complete(5));
+        Assert.Throws<InvalidOperationException>(() => table.Complete(IndexLimits.MaxContainer4));
     }
 
     [Test]
@@ -129,7 +131,7 @@ public sealed class DocMapTableTests
         for (int i = 10; i < 1_000_000; i++) table.Add(name, i);
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         Assert.That(table.HeldBytes, Is.EqualTo(held10), "the buffers are the same after a million records as after ten");
-        Assert.That(table.HeldBytes, Is.LessThanOrEqualTo(4L * DocMapTable.DefaultBufferBytes), "three write buffers and a read buffer");
+        Assert.That(table.HeldBytes, Is.EqualTo(4L * DocMapTable.DefaultBufferBytes), "three write buffers and a read buffer, of the default size");
         Assert.That(allocated, Is.LessThan(32 * 1024), "no object for a record, whatever the number");
         Assert.That(table.Count, Is.EqualTo(1_000_000));
         long names = 1_000_000L * name.Length;

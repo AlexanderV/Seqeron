@@ -108,12 +108,12 @@ public sealed unsafe class DocMapSectionTests
     [Test]
     public void TheLayoutAtWidth5_IsReadByTheReader_ThreeBytesOfPaddingEndThePayload()
     {
-        var records = new List<FastaRecord> { new(B("a"), 0, 3), new(B(""), 3, 0), new(Encoding.UTF8.GetBytes("éè"), 3, 4_000_000_000L), new(B("last"), 4_000_000_003L, 7) };
-        long textLength = 4_000_000_010L;
+        var records = new List<FastaRecord> { new(B("a"), 0, 3), new(B(""), 3, 0), new(Encoding.UTF8.GetBytes("éè"), 3, 5_000_000_000L), new(B("last"), 5_000_000_003L, 7) };
+        long textLength = 5_000_000_010L;
         byte[] payload = DocMapOracle.Encode(records, 5);
-        Assert.That(payload, Has.Length.EqualTo(5 * 9 + 8 + 3), "five bytes a number, three bytes of padding");
+        Assert.That(payload, Has.Length.EqualTo((5 * 9) + 9 + 3), "nine numbers of five bytes, nine bytes of names, three bytes of padding");
         Assert.That(payload.AsSpan(payload.Length - 3).ToArray(), Is.EqualTo(new byte[3]));
-        var entry = new SesaSection(SesaFormat.KindDocMap, SesaFormat.FlagHasCrc, 4096, payload.Length, records.Count, 5, 1, 8, 0, 0);
+        var entry = new SesaSection(SesaFormat.KindDocMap, SesaFormat.FlagHasCrc, 4096, payload.Length, records.Count, 5, 1, 9, 0, 0);
         fixed (byte* p = payload)
         {
             DocMapReader reader = DocMapReader.Create(p, entry, textLength, 5);
@@ -205,22 +205,22 @@ public sealed unsafe class DocMapSectionTests
         try
         {
             using SesaFile file = SesaFile.Open(path, new EsaOpenOptions { Validation = level, WorkDirectory = dir.Path });
-            if (DocMapReader.Open(file) is { } reader)
+            try
             {
-                // the accessors never fail with anything but InvalidDataException, whatever the table says
-                for (long i = 0; i < Math.Min(reader.Count, 64); i++)
+                if (DocMapReader.Open(file) is { } reader)
                 {
-                    try
+                    // the accessors never fail with anything but InvalidDataException, whatever the table says
+                    for (long i = 0; i < Math.Min(reader.Count, 64); i++)
                     {
                         _ = reader.Name(i);
                         _ = reader.Start(i);
                         _ = reader.Length(i);
                     }
-                    catch (InvalidDataException)
-                    {
-                        // a damaged table that this level did not see: refused when read
-                    }
                 }
+            }
+            catch (InvalidDataException)
+            {
+                // a damaged table that this level did not see: it is refused when it is read
             }
             return "ok";
         }
@@ -303,6 +303,8 @@ public sealed unsafe class DocMapSectionTests
         yield return new TestCaseData("FLAGS: no CRC (and a CRC field that is not zero)", 4, 4, "set", 0L, 0);
         yield return new TestCaseData("FLAGS: REQUIRED", 4, 4, "set", 3L, 0);
         yield return new TestCaseData("KIND 11 (BUILD_INFO twice)", 0, 4, "set", 11L, 0);
+        yield return new TestCaseData("a second DOCMAP (the BUILD_INFO entry made kind 14)", -1, 4, "set", 14L, 1);
+        yield return new TestCaseData("FLAGS: no CRC and a CRC field that is zero", -2, 4, "set", 0L, 1);
         yield return new TestCaseData("OFFSET moved up by 64", 8, 8, "add", 64L, 2);
     }
 
@@ -326,6 +328,27 @@ public sealed unsafe class DocMapSectionTests
         byte[] clean = Container("c");
         OracleSection doc = SesaOracle.FromBytes(clean).Get(14);
         byte[] image = (byte[])clean.Clone();
+        if (field == -1)
+        {
+            // the entry of BUILD_INFO becomes a second DOCMAP: two sections of kind 14 (the Header level knows no duplicate of a kind above 13)
+            OracleSection info = SesaOracle.FromBytes(clean).Get(11);
+            BinaryPrimitives.WriteInt32LittleEndian(image.AsSpan(128 + (64 * info.Index)), 14);
+            SesaTestFile.ResealHeader(image);
+            Assert.That(Open(image, EsaValidationLevel.Header), Is.EqualTo("ok"), name);
+            Assert.That(Open(image, EsaValidationLevel.Sections), Does.StartWith("InvalidDataException").And.Contain("twice"), name);
+            Assert.That(Open(image, EsaValidationLevel.Structure), Does.StartWith("InvalidDataException"), name);
+            return;
+        }
+        if (field == -2)
+        {
+            // no CRC flag and a zero CRC field: nothing for the Header level to object to; the entry of a record table must have its CRC
+            BinaryPrimitives.WriteInt32LittleEndian(image.AsSpan(128 + (64 * doc.Index) + 4), 0);
+            BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(128 + (64 * doc.Index) + 56), 0);
+            SesaTestFile.ResealHeader(image);
+            Assert.That(Open(image, EsaValidationLevel.Header), Is.EqualTo("ok"), name);
+            Assert.That(Open(image, EsaValidationLevel.Sections), Does.StartWith("InvalidDataException").And.Contain("CRC"), name);
+            return;
+        }
         long v = op == "add" ? Field(doc, field) + number : number;
         Span<byte> at = image.AsSpan(128 + (64 * doc.Index) + field, bytes);
         if (bytes == 8) BinaryPrimitives.WriteInt64LittleEndian(at, v);

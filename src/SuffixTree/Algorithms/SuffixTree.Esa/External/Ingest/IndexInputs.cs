@@ -1,4 +1,3 @@
-#pragma warning disable S2325, S3881, S1694, S3453 // work package S2.11: the stubs of the first commit; removed with the implementation
 namespace SuffixTree.Esa.External;
 
 /// <summary>What an input needs to know about the build that reads it.</summary>
@@ -28,14 +27,49 @@ internal abstract class PackedSource : IDisposable
     /// <summary>False for an input that cannot be read again after a failure (a stream): a resumable build refuses it.</summary>
     internal virtual bool Rereadable => true;
 
-    /// <summary>The text is packed: what only the passes needed (the spool) is not needed any more and is deleted.</summary>
+    /// <summary>The text is packed and the record table is written: what only the passes needed (the spool, the scratch of the table) is not needed any more and is deleted.</summary>
     internal virtual void ReleaseInput()
     {
     }
 
     /// <summary>Removes everything the input made on disk.</summary>
-    public virtual void Dispose()
+    public void Dispose()
     {
+        Dispose(true);
+        GC.SuppressFinalize(this);
+    }
+
+    /// <summary>Releases what the input made on disk (the spool, the scratch of the record table, the directory of the ingest).</summary>
+    /// <param name="disposing">True when called by <see cref="Dispose()"/>.</param>
+    protected virtual void Dispose(bool disposing)
+    {
+        if (!disposing) return;
+        ReleaseInput();
+        RemoveDirectory();
+    }
+
+    /// <summary>Removes the directory of the ingest, if the input made one.</summary>
+    protected virtual void RemoveDirectory()
+    {
+    }
+
+    /// <summary>A directory of the ingest that an earlier build left behind (it was killed) is not this build's: it is removed before it is made again.</summary>
+    protected static void ClearStale(string directory)
+    {
+        if (Directory.Exists(directory)) Directory.Delete(directory, true);
+    }
+
+    /// <summary>Deletes a directory of the ingest and what is in it; a failure is the build's to report, not this cleanup's.</summary>
+    protected static void DeleteDirectoryQuietly(string directory)
+    {
+        try
+        {
+            if (Directory.Exists(directory)) Directory.Delete(directory, true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // what is left is reported by the files that are left
+        }
     }
 }
 
@@ -47,11 +81,245 @@ internal sealed class TextFileSource(string path) : PackedSource
     internal override void Pack(PackedTextInfo info, MappedWindowWriter target, PackedTextWriterOptions options) => PackedTextWriter.Pack(path, info, target, options);
 }
 
+/// <summary>The sink of pass 1 over FASTA: the letters go to the statistics, the records to the table.</summary>
+internal sealed class ScanSink(LetterStats stats, DocMapTable? table) : IFastaSink
+{
+    public void Letters(ReadOnlySpan<byte> letters) => stats.Add(letters);
+
+    public void Record(ReadOnlySpan<byte> name, long start) => table?.Add(name, start);
+}
+
+/// <summary>The sink of pass 2 over FASTA: the letters are packed; the records are not looked at (pass 1 made the table).</summary>
+internal sealed class PackSink(BlockPacker packer) : IFastaSink
+{
+    public void Letters(ReadOnlySpan<byte> letters) => packer.Add(letters);
+
+    public void Record(ReadOnlySpan<byte> name, long start)
+    {
+    }
+}
+
+/// <summary>A FASTA file: two passes over it through the reader, no copy of it on disk.</summary>
+internal sealed class FastaFileSource(string path, FastaOptions fasta, IngestContext context) : PackedSource
+{
+    private DocMapTable? _table;
+
+    internal override DocMapTable? Table => _table;
+
+    internal override PackedTextInfo Scan(PackedTextWriterOptions options)
+    {
+        PackedTextWriter.CheckOptions(options);
+        using var input = new CountedFile(path, FileMode.Open, FileAccess.Read, options.Counters);
+        long length = input.Length;
+        using var stats = new LetterStats(options.MaxSymbols);
+        _table?.Dispose();
+        _table = null;
+        DocMapTable? table = null;
+        try
+        {
+            if (fasta.RecordTable)
+            {
+                ClearStale(context.Directory);
+                table = new DocMapTable(context.Directory, options.Counters ?? context.Counters);
+            }
+            var reader = new FastaReader(fasta, new ScanSink(stats, table));
+            var block = new byte[options.BlockSymbols];
+            for (long at = 0; at < length;)
+            {
+                int take = (int)Math.Min(block.Length, length - at);
+                input.ReadExactAt(block.AsSpan(0, take), at);
+                at += take;
+                if (!reader.Feed(block.AsSpan(0, take))) break;
+            }
+            reader.Finish();
+            PackedTextInfo info = stats.Info(options.MinBits);
+            if (table is not null && reader.Records > 0)
+            {
+                table.Complete(info.N);
+                _table = table;
+                table = null;
+            }
+            return info;
+        }
+        finally
+        {
+            table?.Dispose();
+        }
+    }
+
+    internal override void Pack(PackedTextInfo info, MappedWindowWriter target, PackedTextWriterOptions options)
+    {
+        PackedTextWriter.CheckOptions(options);
+        var packer = new BlockPacker(info, target, options.BlockSymbols);
+        using var input = new CountedFile(path, FileMode.Open, FileAccess.Read, options.Counters);
+        long length = input.Length;
+        var reader = new FastaReader(fasta, new PackSink(packer), collectNames: false);
+        var block = new byte[options.BlockSymbols];
+        for (long at = 0; at < length;)
+        {
+            int take = (int)Math.Min(block.Length, length - at);
+            input.ReadExactAt(block.AsSpan(0, take), at);
+            at += take;
+            if (!reader.Feed(block.AsSpan(0, take))) break;
+        }
+        reader.Finish();
+        if (reader.Letters != info.N) throw new InvalidOperationException($"the input has {reader.Letters} letters, {info.N} were scanned: the input changed between the two passes");
+        packer.Complete();
+    }
+
+    internal override void ReleaseInput()
+    {
+        _table?.Dispose();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) _table?.Dispose();
+        base.Dispose(disposing);
+    }
+
+    protected override void RemoveDirectory() => DeleteDirectoryQuietly(context.Directory);
+}
+
+/// <summary>
+/// A stream: it is read once, into a clean byte file in the work directory (the spool: the cleaned letters of a FASTA, the bytes of a plain stream), which pass 2 then reads as a text file. The spool is on the account of the scratch ledger and is deleted as soon as the text is
+/// packed, and at the latest when the build ends, whatever way it ends.
+/// </summary>
+internal sealed class StreamSource(Stream stream, FastaOptions? fasta, IngestContext context) : PackedSource
+{
+    private string? _spoolPath;
+    private long _spoolBytes;
+    private IoCounters? _counters;
+    private DocMapTable? _table;
+    private bool _spoolReleased;
+
+    internal override DocMapTable? Table => _table;
+
+    internal override bool Rereadable => false;
+
+    internal override long SpoolBytes => _spoolBytes;
+
+    internal override PackedTextInfo Scan(PackedTextWriterOptions options)
+    {
+        PackedTextWriter.CheckOptions(options);
+        ClearStale(context.Directory);
+        Directory.CreateDirectory(context.Directory);
+        _counters = options.Counters ?? context.Counters;
+        _spoolPath = Path.Combine(context.Directory, "spool.bin");
+        using var stats = new LetterStats(options.MaxSymbols);
+        DocMapTable? table = null;
+        try
+        {
+            if (fasta is { RecordTable: true }) table = new DocMapTable(context.Directory, _counters);
+            using var spool = new CountedFile(_spoolPath, FileMode.CreateNew, FileAccess.ReadWrite, options.Counters);
+            var sink = new SpoolSink(this, stats, table, spool);
+            var block = new byte[options.BlockSymbols];
+            long records = 0;
+            if (fasta is null)
+            {
+                for (int got = stream.ReadAtLeast(block, block.Length, throwOnEndOfStream: false); got > 0; got = stream.ReadAtLeast(block, block.Length, throwOnEndOfStream: false)) sink.Letters(block.AsSpan(0, got));
+            }
+            else
+            {
+                var reader = new FastaReader(fasta, sink);
+                for (int got = stream.ReadAtLeast(block, block.Length, throwOnEndOfStream: false); got > 0; got = stream.ReadAtLeast(block, block.Length, throwOnEndOfStream: false))
+                {
+                    if (!reader.Feed(block.AsSpan(0, got))) break;
+                }
+                reader.Finish();
+                records = reader.Records;
+            }
+            PackedTextInfo info = stats.Info(options.MinBits);
+            if (table is not null && records > 0)
+            {
+                table.Complete(info.N);
+                _table = table;
+                table = null;
+            }
+            return info;
+        }
+        finally
+        {
+            table?.Dispose();
+        }
+    }
+
+    internal override void Pack(PackedTextInfo info, MappedWindowWriter target, PackedTextWriterOptions options)
+    {
+        if (_spoolPath is null || _spoolReleased) throw new InvalidOperationException("the stream was not read: there is no spool to pack");
+        PackedTextWriter.Pack(_spoolPath, info, target, options);
+    }
+
+    internal override void ReleaseInput()
+    {
+        _table?.Dispose();
+        if (_spoolReleased) return;
+        _spoolReleased = true;
+        if (_spoolPath is null) return;
+        try
+        {
+            File.Delete(_spoolPath);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // the account is settled whatever happened to the file; the directory is removed with what is in it
+        }
+        _counters?.RemoveScratch(_spoolBytes);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) _table?.Dispose();
+        base.Dispose(disposing);
+    }
+
+    protected override void RemoveDirectory() => DeleteDirectoryQuietly(context.Directory);
+
+    /// <summary>Writes the letters to the spool (and the account) as well as to the statistics and the table.</summary>
+    private sealed class SpoolSink(StreamSource owner, LetterStats stats, DocMapTable? table, CountedFile spool) : IFastaSink
+    {
+        public void Letters(ReadOnlySpan<byte> letters)
+        {
+            stats.Add(letters);
+            spool.WriteAt(letters, owner._spoolBytes);
+            owner._spoolBytes += letters.Length;
+            owner._counters?.AddScratch(letters.Length);
+        }
+
+        public void Record(ReadOnlySpan<byte> name, long start) => table?.Add(name, start);
+    }
+}
+
+/// <summary>Text in memory: read twice, in place, like a text file; nothing is made on disk.</summary>
+internal sealed class MemorySource(ReadOnlyMemory<byte> bytes) : PackedSource
+{
+    internal override PackedTextInfo Scan(PackedTextWriterOptions options)
+    {
+        PackedTextWriter.CheckOptions(options);
+        if (bytes.Length > options.MaxSymbols) throw new NotSupportedException(IndexLimits.BuilderTooLong(bytes.Length, options.MaxSymbols));
+        using var stats = new LetterStats(options.MaxSymbols);
+        for (int at = 0; at < bytes.Length; at += options.BlockSymbols) stats.Add(bytes.Span.Slice(at, Math.Min(options.BlockSymbols, bytes.Length - at)));
+        return stats.Info(options.MinBits);
+    }
+
+    internal override void Pack(PackedTextInfo info, MappedWindowWriter target, PackedTextWriterOptions options)
+    {
+        PackedTextWriter.CheckOptions(options);
+        var packer = new BlockPacker(info, target, options.BlockSymbols);
+        if (bytes.Length != info.N) throw new InvalidOperationException($"the input has {bytes.Length} bytes, {info.N} were scanned: the input changed between the two passes");
+        for (int at = 0; at < bytes.Length; at += options.BlockSymbols) packer.Add(bytes.Span.Slice(at, Math.Min(options.BlockSymbols, bytes.Length - at)));
+        packer.Complete();
+    }
+}
+
 /// <summary>The implementation of <see cref="IIndexInput"/>: the builder accepts no other.</summary>
 internal abstract class IndexInputBase : IIndexInput
 {
     /// <inheritdoc/>
     public abstract string Description { get; }
+
+    /// <inheritdoc/>
+    public override string ToString() => Description;
 
     /// <summary>The input as a source of PH0. Does no I/O; refuses an input that the build cannot read (a stream without a work directory).</summary>
     /// <exception cref="ArgumentException">The input cannot be read by this build.</exception>
@@ -77,7 +345,7 @@ internal sealed class FastaFileInput(string path, FastaOptions options) : IndexI
 
     public override string Description => $"FASTA file {path}";
 
-    internal override PackedSource Open(IngestContext context) => throw new NotImplementedException();
+    internal override PackedSource Open(IngestContext context) => new FastaFileSource(path, options, context);
 }
 
 /// <summary><see cref="IIndexInput.FromStream(Stream)"/> and <see cref="IIndexInput.FromStream(Stream, FastaOptions)"/>: <paramref name="options"/> is null for plain text.</summary>
@@ -89,7 +357,11 @@ internal sealed class StreamInput(Stream stream, FastaOptions? options) : IndexI
 
     public override string Description => options is null ? "stream of plain text" : "stream of FASTA";
 
-    internal override PackedSource Open(IngestContext context) => throw new NotImplementedException();
+    internal override PackedSource Open(IngestContext context)
+    {
+        if (!context.HasWorkDirectory) throw new ArgumentException("a stream input needs a work directory (SesaBuildOptions.WorkDirectory): a stream cannot be read twice, so it is read once into a clean file there, which is deleted when the build ends");
+        return new StreamSource(stream, options, context);
+    }
 }
 
 /// <summary><see cref="IIndexInput.FromMemory"/>.</summary>
@@ -99,5 +371,5 @@ internal sealed class MemoryInput(ReadOnlyMemory<byte> bytes) : IndexInputBase
 
     public override string Description => $"{bytes.Length} bytes in memory";
 
-    internal override PackedSource Open(IngestContext context) => throw new NotImplementedException();
+    internal override PackedSource Open(IngestContext context) => new MemorySource(bytes);
 }
