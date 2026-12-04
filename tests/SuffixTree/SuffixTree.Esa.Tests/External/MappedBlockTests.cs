@@ -116,6 +116,17 @@ public class MappedBlockTests
     }
 
     [Test]
+    public void AnElementSizeThatDoesNotDivideTheFloor_StillGivesAtLeastTheFloor()
+    {
+        // the tuples of PH4 are 12 bytes: the floor of a test policy that is not a multiple of 12 is rounded up to a whole element, never down
+        var budget = new ArenaBudget(long.MaxValue, new BlockBacking(MappedFloorBytes: 1 << 20, MappedFromPayloadBytes: 1 << 10));
+        using var arena = new BudgetedArena(budget);
+        arena.Allocate<PhiTuple>(1000, zero: false, "tuples"); // 12,000 bytes
+        Assert.That(budget.MappedBlocksLive, Is.EqualTo(1));
+        Assert.That(budget.PhysicalLiveBytes, Is.EqualTo(1_048_584), "87,382 elements of 12 bytes: the smallest whole number of elements that is at least 1 MiB");
+    }
+
+    [Test]
     public void TheCap_IsChargedThePayloadOnly_AndARefusedBlockIsNeverAllocated()
     {
         var budget = new ArenaBudget(3L << 20);
@@ -167,6 +178,10 @@ public class MappedBlockTests
         Assert.That(budget.MappedBlocksEver, Is.EqualTo(2), "the history stays");
         Assert.That(budget.PhysicalPeakBytes, Is.EqualTo(peak));
         Assert.That(budget.PhysicalEverBytes, Is.EqualTo(1000 + (2 * Floor) + 100));
+        arena.Allocate<byte>(1 << 20, zero: false, "m3"); // one block again: the live backing is lower than it was, and the peak stays where it was
+        Assert.That(budget.PhysicalPeakBytes, Is.EqualTo(peak));
+        Assert.That(budget.PhysicalLiveBytes, Is.EqualTo(1000 + Floor));
+        Assert.That(budget.MappedBlocksEver, Is.EqualTo(3));
     }
 
     [Test]
@@ -216,6 +231,20 @@ public class MappedBlockTests
             b[Length] = 0x13579BDF; // the checked build throws here, the release build writes into the canary
             arena.VerifyCanaries();
         });
+    }
+
+    [Test]
+    public void APaddedBlock_IsBoundedByItsPayload_InTheCheckedBuild()
+    {
+        // the view of a padded block is its payload, not its backing: the checked build throws one element behind it; the release build is a bare pointer and the write lands in the backing (nothing else is there)
+        var budget = new ArenaBudget(long.MaxValue);
+        using var arena = new BudgetedArena(budget);
+        const int Length = 1 << 20;
+        Buf<byte> b = arena.Allocate<byte>(Length, zero: true, "padded");
+        Assert.That(budget.MappedBlocksLive, Is.EqualTo(1));
+        b[Length - 1] = 1;
+        if (EsaBuild.BoundsChecked) Assert.Throws<EsaMemoryViolationException>(() => b[Length] = 1);
+        else Assert.DoesNotThrow(() => b[Length] = 1);
     }
 
     [Test]
