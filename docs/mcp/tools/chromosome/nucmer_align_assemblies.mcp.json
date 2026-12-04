@@ -1,0 +1,238 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "nucmer_align_assemblies",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "GenomeAssemblyAnalyzer.NucmerAlign",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.AnchorExtension.cs#L145",
+  "description": "MUMmer 4 nucmer alignment of assembly 2 (query) against assembly 1 (reference): MUM anchors, mgaps clusters and postnuc anchor extension producing delta alignment records with real identity, similarity, error counts and delta-encoded indels.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "assembly1": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "sequence"
+          ]
+        }
+      },
+      "assembly2": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "sequence"
+          ]
+        }
+      },
+      "minMatch": {
+        "type": "integer",
+        "default": 20,
+        "exclusiveMinimum": 0
+      },
+      "minCluster": {
+        "type": "integer",
+        "default": 65,
+        "exclusiveMinimum": 0
+      },
+      "maxGap": {
+        "type": "integer",
+        "default": 90,
+        "minimum": 0
+      },
+      "diagonalFactor": {
+        "type": "number",
+        "default": 0.12,
+        "minimum": 0
+      },
+      "diagonalDifference": {
+        "type": "integer",
+        "default": 5,
+        "minimum": 0
+      },
+      "breakLength": {
+        "type": "integer",
+        "default": 200,
+        "minimum": 1,
+        "maximum": 10000
+      },
+      "extend": {
+        "type": "boolean",
+        "default": true
+      },
+      "optimize": {
+        "type": "boolean",
+        "default": true
+      },
+      "simplify": {
+        "type": "boolean",
+        "default": true
+      },
+      "minAlignment": {
+        "type": "integer",
+        "default": 0,
+        "minimum": 0
+      },
+      "banded": {
+        "type": "boolean",
+        "default": false
+      },
+      "uniqueInBoth": {
+        "type": "boolean",
+        "default": false
+      }
+    },
+    "required": [
+      "assembly1",
+      "assembly2"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "reference": {
+              "type": "string"
+            },
+            "query": {
+              "type": "string"
+            },
+            "referenceLength": {
+              "type": "integer"
+            },
+            "queryLength": {
+              "type": "integer"
+            },
+            "referenceStart": {
+              "type": "integer"
+            },
+            "referenceEnd": {
+              "type": "integer"
+            },
+            "queryStart": {
+              "type": "integer"
+            },
+            "queryEnd": {
+              "type": "integer"
+            },
+            "errors": {
+              "type": "integer"
+            },
+            "similarityErrors": {
+              "type": "integer"
+            },
+            "nonAlphas": {
+              "type": "integer"
+            },
+            "delta": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            },
+            "isReverse": {
+              "type": "boolean"
+            },
+            "alignmentLength": {
+              "type": "integer"
+            },
+            "identity": {
+              "type": "number"
+            },
+            "similarity": {
+              "type": "number"
+            }
+          }
+        }
+      }
+    },
+    "required": [
+      "items"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Assembly 1 cannot be null"
+    },
+    {
+      "code": 1002,
+      "message": "Assembly 2 cannot be null"
+    },
+    {
+      "code": 1003,
+      "message": "minMatch and minCluster must be positive"
+    },
+    {
+      "code": 1004,
+      "message": "maxGap, diagonalDifference and minAlignment must be non-negative"
+    },
+    {
+      "code": 1005,
+      "message": "Diagonal factor must be non-negative"
+    },
+    {
+      "code": 1006,
+      "message": "Break length must be between 1 and 10000"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Planted substitution",
+      "input": {
+        "assembly1": [
+          {
+            "id": "r",
+            "sequence": "…(600 bp)"
+          }
+        ],
+        "assembly2": [
+          {
+            "id": "q",
+            "sequence": "…(same, base 300 substituted)"
+          }
+        ]
+      },
+      "output": {
+        "items": [
+          {
+            "reference": "r",
+            "query": "q",
+            "referenceStart": 1,
+            "referenceEnd": 600,
+            "queryStart": 1,
+            "queryEnd": 600,
+            "errors": 1,
+            "delta": [],
+            "identity": 99.8333
+          }
+        ]
+      }
+    }
+  ]
+}

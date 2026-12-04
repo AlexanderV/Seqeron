@@ -116,3 +116,17 @@ Current `[Test]`/`[TestCase]`/`[Property]` methods of the test classes that exer
 | Q6 | end-to-end nucmer blocks → relocation / inversion | 1 class each | `EndToEnd_NucmerBlocks_…`, `EndToEnd_InvertedBlock_…` |
 | Q7 | validation, empty assembly, fuzz invariants | throws / zeros / invariants | `Validation_BadInputs_Throw`, `EmptyAssembly_ReportsZeros`, `AssemblyQuastMisassemblyFuzzTests` |
 | Q8 | MCP wrapper | delegates | Mcp.Chromosome `EvaluateAssemblyReferenceTests` (3) |
+
+## R1-WP24 addendum (2026-12-04): nucmer anchor extension and delta-filter (A13-3, A13-4)
+
+Methods: `GenomeAssemblyAnalyzer.NucmerAlign`, `DeltaFilter` (`GenomeAssemblyAnalyzer.AnchorExtension.cs`), `FindReferenceAlignments` / `AnalyzeAssemblyAgainstReference` (`extend`). MCP: `nucmer_align_assemblies`, `delta_filter_alignments`, `evaluate_assembly_reference` (`extend`). Oracle: `tools/review/oracles/B10/nucmer_extend_oracle.py` (rows `TestData/Assembly/nucmer_extend_oracle.jsonl`, `delta_filter_oracle.jsonl`).
+
+| ID | Test Case | Expected | Test |
+|----|-----------|----------|------|
+| X1 | 14 planted single-cluster cases | coordinates, errors, similarity errors, delta, total equal oracle | `NucmerAlign_OracleRows_MatchTranscribedExtension` |
+| X2 | identical / single substitution / 3-bp deletion / RC query | identity 100; 1 error, identity 599/600; 3 positive deltas; reverse `(1,400,400,1)` | `NucmerAlign_IdenticalSequences_…`, `…_SingleSubstitutionBetweenAnchors_…`, `…_DeletionInQuery_…`, `…_ReverseComplementQuery_…` |
+| X3 | extension vs `--noextend`, invalid options, fuzz (independent recount of errors/end from delta) | extension covers more; throws; recount equals | `…_ExtensionReachesPastMums_…`, `…_InvalidOptions_Throw`, `…_Fuzz_RecountedErrorsMatchReported_AndBoundsHold` |
+| X4 | 24 delta-filter cases (-i -l -u -q -r, -o, -e; libc `rand()`) | kept alignments and order equal oracle | `DeltaFilter_OracleRows_MatchTranscribedFilter` |
+| X5 | -i/-l, -q, -m, -g, -u, invalid options | hand-derived keeps | `DeltaFilter_MinIdentityAndLength_AreFilters`, `…_QueryLis_…`, `…_GlobalLis_DropsTranslocatedAlignment`, `…_Unique_…`, `…_InvalidOptions_Throw` |
+| X6 | QUAST wiring | `extend: true` identity < 100 and `MinIdentity` effective; default unchanged (100) | `FindReferenceAlignments_Extend_CarriesRealIdentity_DefaultKeeps100`, `AnalyzeAssemblyAgainstReference_Extend_MinIdentityRejectsLowIdentityBlocks` |
+| X7 | MCP wrappers | delegate, validate, registration list | Mcp.Chromosome `NucmerAlignAssembliesTests` (4), `ToolRegistrationContractTests` |

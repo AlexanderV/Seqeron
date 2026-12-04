@@ -163,7 +163,7 @@ overlap collapse when the −d bases agree [1][6]; 100-character unknown gap oth
 **Not implemented (documented):**
 
 - `Scaffold` itself takes already-bundled contig-level links; the SSPACE read-pair counting, `-k` / `-a` / `-z` filters and
-  layout [7] are the separate step `BuildScaffoldLinks` (§5.7). Huson's biconnected-component pruning of the
+  layout [7] are the separate step `BuildScaffoldLinks` (§5.7), fed from unaligned pairs by `BuildScaffoldLinksFromPairs` (§5.7.1). Huson's biconnected-component pruning of the
   transitive-reduction search (§2.3) is not used: it only prunes paths that cannot close a cycle with the reduced edge, so it
   does not change the result. Huson §6 "additional combinatorial constraints" (placement of the active contig using a third
   path, Fig. 4) are not implemented: the placement is fully determined by the guiding edge's distance.
@@ -245,6 +245,18 @@ only matters when A → Y and Y → A links coexist); a zero `space` in `estimat
 SSPACE maps reads itself (Bowtie) and only the two contig ends within insert + 200 bases, which the explicit placement and the `d ≥ min_allowed`
 rule make equivalent; contig extension (`-x`), multiple libraries and iterative library rounds are not part of the link builder.
 Oracle: `tools/review/oracles/B10/sspace_links_oracle.py` (line-by-line transcription; 20 000/20 000 random and genome-simulated cases identical).
+
+### 5.7.1 Read pairs to links end to end (R1-WP27b, A2-6a)
+
+`BuildScaffoldLinksFromPairs(contigs, pairs, insertMean, insertSd, ..., placement = null, uniqueOnly = true)` places both mates of every
+`(read1, read2)` pair on the contigs with the Bowtie 2 placement model of `AlignRead` (end-to-end defaults, see Coverage_Calculation.md) and
+passes the `ReadPairPlacement`s to `BuildScaffoldLinks` (all its parameters keep their meaning). SSPACE-Basic v2.0 maps each library with
+`bowtie -v $gaps -m 1 ... -f` and pairs only reads whose two mates both have an output line (`SSPACE_Basic.pl`, `readBowtieOneThread`);
+`-m 1` suppresses reads with more than one valid alignment, so a mate is used only when exactly one contig carries a valid alignment and
+that alignment has no second-best alignment (`uniqueOnly`; false = best score, ties to the lower contig). `PlaceReadPairs` exposes the
+placement step (reference footprint `Position..ReferenceEnd`, mate bases on the contig's forward strand for the duplicate-pair filter).
+Deviation: the mapper is the repository's Bowtie 2 score model, not Bowtie 1 `-v`; for a zero-edit `ScoreMin` it is the same set of
+alignments. Oracle `tools/review/oracles/B10/readpairs_oracle.py` (brute-force Hamming placement + `-m 1` + the SSPACE transcription): 34/34 cases identical.
 
 ### 5.4 Deviations and Assumptions
 

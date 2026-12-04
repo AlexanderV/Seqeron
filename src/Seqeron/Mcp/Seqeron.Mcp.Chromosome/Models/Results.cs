@@ -148,6 +148,9 @@ public record SyntenicBlockItem(
 
 public record SyntenicBlocksResult(IReadOnlyList<SyntenicBlockItem> Items);
 
+// ===== WP24 (A13-3/A13-4): nucmer anchor extension + delta-filter =====
+public record NucmerAlignmentsResult(IReadOnlyList<Seqeron.Genomics.Chromosome.GenomeAssemblyAnalyzer.NucmerAlignment> Items);
+
 public record LocalQualityWindow(
     string SequenceId,
     int Position,

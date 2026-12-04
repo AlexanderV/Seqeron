@@ -778,6 +778,55 @@ public class AlignmentTools
             new ContigLinkInput(l.Contig1, l.Contig2, l.GapSize, l.Contig1Reversed, l.Contig2Reversed, l.Weight, l.StdDev)).ToArray());
     }
 
+    [McpServerTool(Name = "build_scaffold_links_from_pairs", Title = "Assembly — Scaffold Links from Unaligned Read Pairs", ReadOnly = true)]
+    [Description("End-to-end SSPACE-Basic scaffolding links from unaligned read pairs: both mates of every pair are placed on the contigs with the Bowtie 2 end-to-end score model (as calculate_coverage placementMode 'end-to-end': --mp 6,2, --rdg/--rfg 5,3, --score-min L,-0.6,-0.6) and, as SSPACE's `bowtie -m 1`, only uniquely placed mates are used (a mate with a valid alignment on more than one contig, or with a second-best alignment on its contig, is dropped; uniqueOnly = false takes the best-scoring alignment, ties to the lower contig) and a pair needs both mates placed. The placements (reference footprint of each alignment; mate bases on the contig's forward strand for SSPACE's duplicate-pair filter) feed build_scaffold_links, so counting, -k / -a / -z filters, layout and options are those of build_scaffold_links; the result feeds scaffold_contigs.")]
+    public static ScaffoldLinksResult BuildScaffoldLinksFromPairs(
+        [Description("Contig sequences (non-empty).")] string[] contigs,
+        [Description("Read pairs {read1, read2} in the library's sequenced orientation.")] ReadPairDto[] pairs,
+        [Description("Library insert size (SSPACE insert_size, > 0).")] double insertMean,
+        [Description("Insert size standard deviation (>= 0; > 0 unless insertSizeError is given and the optional outputs are off).")] double insertStdDev,
+        [Description("SSPACE -k: minimum number of links (>= 1, default 5).")] int minLinks = 5,
+        [Description("SSPACE -a: maximum link ratio in [0, 1] (default 0.7).")] double maxLinkRatio = 0.7,
+        [Description("Library orientation FR (default), RF, FF or RR (mate 1 then mate 2).")] string orientation = "FR",
+        [Description("SSPACE -z: contigs shorter than this are not scaffolded (default 0).")] int minContigLength = 0,
+        [Description("SSPACE insert size error fraction (default insertStdDev/insertMean).")] double? insertSizeError = null,
+        [Description("Use the GapEst maximum-likelihood gap instead of the truncated mean distance (default false).")] bool maximumLikelihoodGaps = false,
+        [Description("Report stdDev = insertStdDev/sqrt(links) on each link (default false = 0).")] bool reportStdDev = false,
+        [Description("Bowtie -m 1: use only uniquely placed mates (default true).")] bool uniqueOnly = true)
+    {
+        if (contigs is null)
+            throw new ArgumentException("Contigs cannot be null", nameof(contigs));
+        if (pairs is null)
+            throw new ArgumentException("Pairs cannot be null", nameof(pairs));
+        if (!Enum.TryParse<global::Seqeron.Genomics.Alignment.SequenceAssembler.LibraryOrientation>(orientation, ignoreCase: true, out var ori)
+            || !Enum.IsDefined(ori) || orientation.Length != 2)
+            throw new ArgumentException("orientation must be one of FR, RF, FF, RR.", nameof(orientation));
+
+        var links = global::Seqeron.Genomics.Alignment.SequenceAssembler.BuildScaffoldLinksFromPairs(
+            contigs, pairs.Select(p => (p.Read1, p.Read2)).ToList(), insertMean, insertStdDev, minLinks, maxLinkRatio, ori,
+            minContigLength, insertSizeError, maximumLikelihoodGaps, reportStdDev, null, uniqueOnly);
+        return new ScaffoldLinksResult(links.Select(l =>
+            new ContigLinkInput(l.Contig1, l.Contig2, l.GapSize, l.Contig1Reversed, l.Contig2Reversed, l.Weight, l.StdDev)).ToArray());
+    }
+
+    [McpServerTool(Name = "assemble_de_bruijn_multik", Title = "Assembly — Iterative Multi-k de Bruijn (IDBA-UD)", ReadOnly = true)]
+    [Description("Iterative multi-k de Bruijn assembly after IDBA-UD (Peng et al. 2012): the first k is the ordinary assemble_de_bruijn assembly (its tip/bubble/coverage cleaning applies to that iteration only); for each further k the k-mer set is the k-mers of the previous contigs plus the read k-mers whose contained k'-mers are all k'-mers of the first/last min(k,|contig|) bases of a previous contig (IDBA IterateHashGraph/InsertIterativeKmers), kept when seen at least minSupport times; contigs are the maximal non-branching paths of that set, so previous contigs are extended and joined through the reads. Not modelled: read correction, local assembly, read-adjacency edges, later-iteration cleaning, scaffolding.")]
+    public static AssemblyResultDto AssembleDeBruijnMultiK(
+        [Description("Input sequence reads (non-ACGT read as A, as assemble_de_bruijn).")] string[] reads,
+        [Description("Strictly increasing k sizes (each >= 2), e.g. [21, 41, 61].")] int[] kSizes,
+        [Description("Minimum contig length of the result (bp, default 100); intermediate contigs are not filtered.")] int minContigLength = 100,
+        [Description("IDBA --min_support: minimum number of read occurrences of an iterative k-mer (>= 1, default 1).")] int minSupport = 1,
+        [Description("Double-stranded model (default true).")] bool includeReverseComplement = true,
+        [Description("Tip clipping of the first iteration (default true).")] bool clipTips = true,
+        [Description("Bubble removal of the first iteration (default true).")] bool removeBubbles = true,
+        [Description("Coverage cut-off of the first iteration (Velvet -cov_cutoff; 0 = off).")] double coverageCutoff = 0)
+    {
+        if (kSizes is null)
+            throw new ArgumentException("kSizes cannot be null", nameof(kSizes));
+        return ToAssemblyDto(global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnMultiK(
+            reads ?? Array.Empty<string>(), kSizes, minContigLength, minSupport, includeReverseComplement, clipTips, removeBubbles, coverageCutoff));
+    }
+
     [McpServerTool(Name = "calculate_coverage", Title = "Assembly — Per-Base Coverage Depth", ReadOnly = true)]
     [Description("Aligns each read to the reference and returns per-base coverage depth (samtools depth semantics) as an integer array of length reference.Length (one primary alignment per read, both strands by default as Bowtie 2/BWA; includeReverseComplement=false = forward only). placementMode 'ungapped' (default): end-to-end without gaps at the minimum-Hamming position (placed when ≥ minOverlap bases match). placementMode 'end-to-end' or 'local': Bowtie 2 gapped placement (exhaustive DP within pigeonhole seed windows): read gaps = deletions and reference gaps = insertions with affine cost open + n·extend (--rdg 5,3 / --rfg 5,3), quality-aware mismatch (--mp 6,2), --np 1, N ceiling 0.15·L, no gap within gapBarrier (--gbar 4) positions of a read end, valid iff score ≥ scoreMin (--score-min, default L,-0.6,-0.6 end-to-end, G,20,8 local); local mode soft-clips (--ma 2). Only aligned (M) columns count towards depth; deletion columns only with includeDeletions (samtools depth -J). Optional: skip reads whose best score is reached at more than one locus; minMapq = samtools depth -Q on the Bowtie 2 BowtieMapq2 mapping quality (best/second-best scores; constant Q40 when no qualities); qualities + minBaseQuality = samtools depth -q (bases with Phred quality < q are not counted).")]
     public static CoverageResult CalculateCoverage(

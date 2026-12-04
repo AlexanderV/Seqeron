@@ -41,8 +41,14 @@ def place(contigs, read):
                         if mm > MAXMM:
                             break
                 if mm <= MAXMM:
-                    hits.append((ci, s, rev))
+                    hits.append((ci, s, rev, mm))
     return hits
+
+
+def best(hits):
+    """uniqueOnly = false: best score (fewest substitutions), then lowest contig, then leftmost, forward strand first."""
+    h = min(hits, key=lambda x: (x[3], x[0], x[1], x[2]))
+    return h[:3]
 
 
 def to_links(chains):
@@ -109,7 +115,7 @@ def expected(c):
         else:
             if not h1 or not h2:
                 continue
-        (c1, s1, v1), (c2, s2, v2) = h1[0], h2[0]
+        (c1, s1, v1), (c2, s2, v2) = (h1[0][:3], h2[0][:3]) if c['unique'] else (best(h1), best(h2))
         b1, b2 = (rc(r1) if v1 else r1), (rc(r2) if v2 else r2)
         placements.append((c1, s1, len(r1), v1, c2, s2, len(r2), v2, b1, b2))
     # SSPACE duplicate filter: seq1:seq2 or its Perl reverseComplement already counted
@@ -135,6 +141,8 @@ if __name__ == '__main__':
     with open(out, 'w') as f:
         for _ in range(n):
             c = gen_case(rng)
+            if min(len(x) for x in c['contigs']) < 20:
+                continue                         # degenerate cut
             links, npl = expected(c)
             nonempty += bool(links)
             c['exp'] = links

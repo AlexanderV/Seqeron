@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.FindSuspiciousRegions",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3093",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3119",
   "description": "Sequence-only screen: N-rich windows, GC-outlier windows and SDUST low-complexity intervals; reports measured values, no composite score.",
   "inputSchema": {
     "type": "object",

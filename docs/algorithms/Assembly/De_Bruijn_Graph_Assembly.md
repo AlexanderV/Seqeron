@@ -246,8 +246,24 @@ Tip clipping (default, `clipTips`) and the coverage cut-off (`coverageCutoff`,
 **Not implemented inside the assembler:** read error correction (a separate pre-processing step, `ErrorCorrectReads`, ASSEMBLY-CORRECT-001; tip clipping, the coverage cut-off and Tour Bus bubble removal above are implemented),
 Velvet's node-splitting remap of unequal-length bubble branches and the fold of palindromic bubbles
 (Deviations 9-10), and repeat resolution with
-paired-end or long reads; **users should rely on:** production assemblers (SPAdes, Velvet)
-for real sequencing data.
+paired-end or long reads (Velvet Pebble/Rock Band, `pebble.c`/`roadmap.c`: **not implemented**; the paired-end information is used
+for scaffolding instead, `BuildScaffoldLinksFromPairs`, Scaffolding.md §5.7.1); **users should rely on:** production assemblers (SPAdes, Velvet)
+for real sequencing data. Iterating over several k is implemented as `AssembleDeBruijnMultiK` (§5.3.1).
+
+### 5.3.1 Iterative multi-k assembly (R1-WP27b, A2-6b)
+
+`AssembleDeBruijnMultiK(reads, kSizes, minContigLength = 100, minSupport = 1, includeReverseComplement = true, clipTips, removeBubbles, coverageCutoff)`
+follows IDBA-UD (Peng, Leung, Yiu & Chin 2012, Bioinformatics 28:1420; `idba_ud.cpp` main loop, `assembly_utility.cpp`
+`IterateHashGraph` / `InsertIterativeKmers`, read as text). The first size is `AssembleDeBruijn` (its cleaning options apply to this iteration
+only). For every further size k (previous k', d = k - k') the k-mer set is: (1) the k'-mers of the first and last `min(k, |c|)` bases
+of every previous contig c ("end k'-mers"); (2) read k-mers all of whose d + 1 contained k'-mers are end k'-mers, counted per occurrence
+and kept when the count is >= `minSupport` (`RefreshVertices(min_support)`); (3) every k-mer of every previous contig, uncounted
+(`InsertUncountKmers`). The contigs of the iteration are the maximal non-branching paths of that set; the contigs of the last size are
+returned (filtered by `minContigLength`). Oracle `tools/review/oracles/B10/multik_oracle.py` (independent node-centric transcription):
+60/60 random cases identical (59 differ from the first-k assembly). **Not modelled (need data outside the k-mer set):** IDBA's read alignment and
+read correction (`CorrectReads`), local assembly with paired reads, read-adjacency edges of the hash graph (an edge is every distinct
+k-mer here), coverage-based cleaning of later iterations, scaffolding. SPAdes' iteration (previous-k edges fed as long reads) is a different
+rule and is not what is computed.
 
 ### 5.4 Deviations and Assumptions
 

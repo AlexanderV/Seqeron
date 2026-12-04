@@ -2,10 +2,10 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "toolName": "evaluate_assembly_reference",
   "serverName": "Chromosome",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.AnalyzeReferenceAlignments",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L177",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L202",
   "description": "QUAST reference-based evaluation: relocation/translocation/inversion/local misassemblies, NA50/NGA50/LA50/LGA50, genome fraction, duplication ratio.",
   "inputSchema": {
     "type": "object",
@@ -109,6 +109,10 @@
         "default": true
       },
       "strictNA": {
+        "type": "boolean",
+        "default": false
+      },
+      "extend": {
         "type": "boolean",
         "default": false
       }

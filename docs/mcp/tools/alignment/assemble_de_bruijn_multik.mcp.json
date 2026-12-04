@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "assemble_de_bruijn_multik",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.AssembleDeBruijnMultiK",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.MultiK.cs#L40",
+  "description": "Iterative multi-k de Bruijn assembly after IDBA-UD: previous-k contigs extended through iterative read k-mers at the next k; returns the contigs of the last k.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "type": "array",
+        "description": "Input reads."
+      },
+      "kSizes": {
+        "type": "array",
+        "description": "Strictly increasing k sizes (each >= 2)."
+      },
+      "minContigLength": {
+        "type": "integer",
+        "description": "Result contig length filter (default 100)."
+      },
+      "minSupport": {
+        "type": "integer",
+        "description": "IDBA --min_support (default 1)."
+      },
+      "includeReverseComplement": {
+        "type": "boolean",
+        "description": "Double-stranded model (default true)."
+      },
+      "clipTips": {
+        "type": "boolean",
+        "description": "Tip clipping of the first iteration (default true)."
+      },
+      "removeBubbles": {
+        "type": "boolean",
+        "description": "Bubble removal of the first iteration (default true)."
+      },
+      "coverageCutoff": {
+        "type": "number",
+        "description": "Coverage cut-off of the first iteration (0 = off)."
+      }
+    },
+    "required": [
+      "reads",
+      "kSizes"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "contigs": {
+        "type": "array",
+        "description": "Contigs of the last k."
+      },
+      "totalReads": {
+        "type": "integer",
+        "description": "Input reads."
+      },
+      "assembledReads": {
+        "type": "integer",
+        "description": "Reads with a k-mer in a contig."
+      },
+      "n50": {
+        "type": "number",
+        "description": "N50."
+      },
+      "longestContig": {
+        "type": "integer",
+        "description": "Longest contig."
+      },
+      "totalLength": {
+        "type": "integer",
+        "description": "Total contig length."
+      }
+    },
+    "required": [
+      "contigs"
+    ]
+  },
+  "errors": [
+    {
+      "message": "ArgumentException: kSizes is null"
+    },
+    {
+      "message": "ArgumentOutOfRangeException: no k size, a size < 2, sizes not strictly increasing, minSupport < 1, minContigLength < 0"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two-step k series",
+      "input": {
+        "reads": [
+          "ACGTTGCAAGCTTGCATGCA",
+          "TGCATGCAGGCTAAGCTTAC"
+        ],
+        "kSizes": [
+          7,
+          11
+        ],
+        "minContigLength": 0
+      }
+    }
+  ]
+}

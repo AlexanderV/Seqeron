@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.FilterByLength",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3199",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3225",
   "description": "Keeps, in input order, the sequences with minLength <= length <= maxLength (both bounds inclusive, as QUAST --min-contig and seqkit seq -m/-M); length counts every character, N included. A minimum above the maximum yields nothing.",
   "inputSchema": {
     "type": "object",

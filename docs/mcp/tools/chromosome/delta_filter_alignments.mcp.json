@@ -1,0 +1,253 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "delta_filter_alignments",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "GenomeAssemblyAnalyzer.DeltaFilter",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.AnchorExtension.cs#L1111",
+  "description": "MUMmer delta-filter on nucmer alignment records: -i identity, -l length, -u uniqueness, -q/-r/-g LIS, -m many-to-many, -1 one-to-one, -o maximum overlap, -e epsilon.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "alignments": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "reference": {
+              "type": "string"
+            },
+            "query": {
+              "type": "string"
+            },
+            "referenceLength": {
+              "type": "integer"
+            },
+            "queryLength": {
+              "type": "integer"
+            },
+            "referenceStart": {
+              "type": "integer"
+            },
+            "referenceEnd": {
+              "type": "integer"
+            },
+            "queryStart": {
+              "type": "integer"
+            },
+            "queryEnd": {
+              "type": "integer"
+            },
+            "errors": {
+              "type": "integer"
+            },
+            "similarityErrors": {
+              "type": "integer"
+            },
+            "nonAlphas": {
+              "type": "integer"
+            },
+            "delta": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            }
+          },
+          "required": [
+            "reference",
+            "query",
+            "referenceLength",
+            "queryLength",
+            "referenceStart",
+            "referenceEnd",
+            "queryStart",
+            "queryEnd",
+            "errors",
+            "similarityErrors",
+            "nonAlphas",
+            "delta"
+          ]
+        }
+      },
+      "minIdentity": {
+        "type": "number",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 100
+      },
+      "minLength": {
+        "type": "integer",
+        "default": 0,
+        "minimum": 0
+      },
+      "minUnique": {
+        "type": "number",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 100
+      },
+      "queryLis": {
+        "type": "boolean",
+        "default": false
+      },
+      "referenceLis": {
+        "type": "boolean",
+        "default": false
+      },
+      "globalLis": {
+        "type": "boolean",
+        "default": false
+      },
+      "manyToMany": {
+        "type": "boolean",
+        "default": false
+      },
+      "oneToOne": {
+        "type": "boolean",
+        "default": false
+      },
+      "maxOverlap": {
+        "type": "number",
+        "default": 100.0,
+        "minimum": 0,
+        "maximum": 100
+      },
+      "epsilon": {
+        "type": "number",
+        "default": -1.0
+      }
+    },
+    "required": [
+      "alignments"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "reference": {
+              "type": "string"
+            },
+            "query": {
+              "type": "string"
+            },
+            "referenceLength": {
+              "type": "integer"
+            },
+            "queryLength": {
+              "type": "integer"
+            },
+            "referenceStart": {
+              "type": "integer"
+            },
+            "referenceEnd": {
+              "type": "integer"
+            },
+            "queryStart": {
+              "type": "integer"
+            },
+            "queryEnd": {
+              "type": "integer"
+            },
+            "errors": {
+              "type": "integer"
+            },
+            "similarityErrors": {
+              "type": "integer"
+            },
+            "nonAlphas": {
+              "type": "integer"
+            },
+            "delta": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            },
+            "isReverse": {
+              "type": "boolean"
+            },
+            "alignmentLength": {
+              "type": "integer"
+            },
+            "identity": {
+              "type": "number"
+            },
+            "similarity": {
+              "type": "number"
+            }
+          }
+        }
+      }
+    },
+    "required": [
+      "items"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Alignments cannot be null"
+    },
+    {
+      "code": 1002,
+      "message": "Minimum identity must be within [0, 100]"
+    },
+    {
+      "code": 1003,
+      "message": "Minimum length must be non-negative"
+    },
+    {
+      "code": 1004,
+      "message": "Minimum uniqueness must be within [0, 100]"
+    },
+    {
+      "code": 1005,
+      "message": "Maximum overlap must be within [0, 100]"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Identity filter",
+      "input": {
+        "alignments": [
+          {
+            "reference": "r",
+            "query": "q",
+            "referenceLength": 1000,
+            "queryLength": 1000,
+            "referenceStart": 1,
+            "referenceEnd": 200,
+            "queryStart": 1,
+            "queryEnd": 200,
+            "errors": 2,
+            "similarityErrors": 2,
+            "nonAlphas": 0,
+            "delta": []
+          }
+        ],
+        "minIdentity": 95
+      },
+      "output": {
+        "items": [
+          {
+            "reference": "r",
+            "query": "q",
+            "referenceStart": 1,
+            "referenceEnd": 200,
+            "queryStart": 1,
+            "queryEnd": 200,
+            "errors": 2,
+            "identity": 99.0
+          }
+        ]
+      }
+    }
+  ]
+}

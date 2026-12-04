@@ -9,7 +9,7 @@ QUAST reference-based assembly evaluation: misassembly classes, NA50/NGA50, geno
 | **Server** | Chromosome |
 | **Tool Name** | `evaluate_assembly_reference` |
 | **Method ID** | `GenomeAssemblyAnalyzer.AnalyzeReferenceAlignments` |
-| **Version** | 1.0.0 |
+| **Version** | 1.1.0 |
 | **Stability** | Stable |
 
 ## Description
@@ -18,7 +18,7 @@ Port of ablab/quast `analyze_contigs.py` / `analyze_misassemblies.py` / `best_se
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L177](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L177)
+- Source: [GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L202](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L202)
 
 ## Input Schema
 
@@ -34,6 +34,7 @@ Port of ablab/quast `analyze_contigs.py` / `analyze_misassemblies.py` / `best_se
 | `minIdentity` | number | No | QUAST `--min-identity` percent (default 95). |
 | `circularReference` | boolean | No | Circular references (QUAST prokaryote default true). |
 | `strictNA` | boolean | No | QUAST `--strict-NA`. |
+| `extend` | boolean | No | Use the full nucmer pipeline with anchor extension (`nucmer_align_assemblies`) so every alignment carries its real identity and `minIdentity` is effective (default false = MUM-cluster blocks, identity 100). Ignored when `alignments` are supplied. |
 
 ## Output Schema
 
