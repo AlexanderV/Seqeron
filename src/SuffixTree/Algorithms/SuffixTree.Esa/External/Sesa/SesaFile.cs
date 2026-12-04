@@ -247,6 +247,13 @@ internal sealed unsafe class SesaFile : IDisposable
         if (RmqEntry() is { } rmq) CheckRmqEntry(rmq);
     }
 
+    /// <summary>
+    /// The DOCMAP entry of the section table checked as <see cref="DocMapReader"/> checks it (work package S2.11): a section of kind 14 must be there once, optional, with a CRC, and its count, element width, codec, parameters and length must describe a record table of this container.
+    /// The Sections level calls it, as it calls <see cref="CheckRmqEntry()"/>; the Header level does not look at the entry, and the Structure level also checks the table (<see cref="DocMapReader.Verify"/>). A container without the section passes.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The entry does not describe a record table of this container, or there are two.</exception>
+    internal void CheckDocMapEntry() => _ = DocMapReader.Open(this);
+
     private SesaSection? RmqEntry()
     {
         SesaSection? rmq = null;

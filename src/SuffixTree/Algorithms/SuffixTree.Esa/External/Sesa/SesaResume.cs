@@ -25,6 +25,7 @@ internal sealed class SesaResumeRun
     private readonly ChildCodec _codec;
     private readonly IoCounters _counters;
     private readonly DifferenceCover? _cover;
+    private readonly long _docMapCrc;
     private readonly List<SesaCheckpointRow> _rows = [];
     private SesaResumeState _state;
     private List<SesaStageRecord> _skipped = [];
@@ -37,7 +38,7 @@ internal sealed class SesaResumeRun
     private ClearResult _cleared;
     private double _clearSeconds;
 
-    private SesaResumeRun(SesaBuildOptions options, string tmp, string scratch, PackedTextInfo info, SesaPlan plan, ChildCodec codec, IoCounters counters, DifferenceCover? cover)
+    private SesaResumeRun(SesaBuildOptions options, string tmp, string scratch, PackedTextInfo info, SesaPlan plan, ChildCodec codec, IoCounters counters, DifferenceCover? cover, long docMapCrc)
     {
         _options = options;
         _tmp = tmp;
@@ -48,6 +49,7 @@ internal sealed class SesaResumeRun
         _codec = codec;
         _counters = counters;
         _cover = cover;
+        _docMapCrc = docMapCrc;
         _state = new SesaResumeState
         {
             N = info.N,
@@ -134,7 +136,7 @@ internal sealed class SesaResumeRun
     // ------------------------------------------------------------------ reading and verifying an earlier run
 
     /// <summary>Reads and verifies the state of an earlier run of this build; never throws because of what it finds (any damage is a reason to start clean or to redo a stage).</summary>
-    internal static SesaResumeRun Load(SesaBuildOptions options, string tmp, string scratch, PackedTextInfo info, SesaPlan plan, ChildCodec codec, IoCounters counters)
+    internal static SesaResumeRun Load(SesaBuildOptions options, string tmp, string scratch, PackedTextInfo info, SesaPlan plan, ChildCodec codec, IoCounters counters, long docMapCrc = 0)
     {
         DifferenceCover? cover = null;
         try
@@ -145,7 +147,7 @@ internal sealed class SesaResumeRun
         {
             // the build reports it when it makes the cover; a state of the ranks is then simply not reusable
         }
-        var run = new SesaResumeRun(options, tmp, scratch, info, plan, codec, counters, cover);
+        var run = new SesaResumeRun(options, tmp, scratch, info, plan, codec, counters, cover, docMapCrc);
         long t0 = Stopwatch.GetTimestamp();
         run.Verify();
         run.VerifySeconds = (Stopwatch.GetTimestamp() - t0) / (double)Stopwatch.Frequency;
@@ -250,6 +252,12 @@ internal sealed class SesaResumeRun
                 list.Add(new SesaFileCheck("text", true, _plan.TextOffset, _plan.TextLength, 0));
                 list.Add(new SesaFileCheck("alphabet", true, _plan.AlphabetOffset, _plan.AlphabetLength, 0));
                 list.Add(new SesaFileCheck("counts", true, _plan.CountsOffset, _plan.CountsLength, 0));
+                if (_plan.DocMapLength > 0)
+                {
+                    // the record table is part of the stage that wrote it, and it is the table of this input: its CRC-32C (of the payload that this run's scan made) is in the record
+                    if (!st.Values.TryGetValue("docmap_crc", out long recorded) || recorded != _docMapCrc) { why = "the record table of the input is not the table that the stage wrote"; break; }
+                    list.Add(new SesaFileCheck("docmap", true, _plan.DocMapOffset, _plan.DocMapLength, 0));
+                }
                 break;
             case SesaStages.Ranks:
                 if (_cover is null) { why = "the difference cover of this run cannot be made"; break; }
@@ -393,8 +401,17 @@ internal sealed class SesaResumeRun
     // ------------------------------------------------------------------ recording a stage
 
     /// <summary>The PH0 stage: the container is complete up to TEXT, ALPHABET and COUNTS.</summary>
-    internal void CommitPacked(MappedOutputFile container) => Commit(SesaStages.Packed, container,
-        [("text", true, _plan.TextOffset, _plan.TextLength), ("alphabet", true, _plan.AlphabetOffset, _plan.AlphabetLength), ("counts", true, _plan.CountsOffset, _plan.CountsLength)], new Dictionary<string, long>());
+    internal void CommitPacked(MappedOutputFile container)
+    {
+        var outputs = new List<(string, bool, long, long)> { ("text", true, _plan.TextOffset, _plan.TextLength), ("alphabet", true, _plan.AlphabetOffset, _plan.AlphabetLength), ("counts", true, _plan.CountsOffset, _plan.CountsLength) };
+        var values = new Dictionary<string, long>();
+        if (_plan.DocMapLength > 0)
+        {
+            outputs.Add(("docmap", true, _plan.DocMapOffset, _plan.DocMapLength));
+            values["docmap_crc"] = _docMapCrc;
+        }
+        Commit(SesaStages.Packed, container, outputs, values);
+    }
 
     /// <summary>The PH1 stage: the rank file of the difference-cover sample.</summary>
     internal void CommitRanks(DifferenceCover cover)

@@ -94,7 +94,7 @@ internal static class SesaLayout
     internal static SesaPlan Plan(PackedTextInfo info, bool psi, bool rmq = false, long docMapLength = 0)
     {
         ArgumentNullException.ThrowIfNull(info);
-        _ = docMapLength; // STUB (work package S2.11): the record table is not placed yet
+        ArgumentOutOfRangeException.ThrowIfNegative(docMapLength);
         long n = info.N;
         long rows = n + 1;
         long textLength = info.TotalBytes;
@@ -104,7 +104,8 @@ internal static class SesaLayout
         long textOffset = SesaFormat.AlignedOffset(SesaFormat.PageBytes, textLength);
         long alphabetOffset = SesaFormat.AlignedOffset(textOffset + textLength, alphabetLength);
         long countsOffset = SesaFormat.AlignedOffset(alphabetOffset + alphabetLength, countsLength);
-        long saOffset = SesaFormat.AlignedOffset(countsOffset + countsLength, arrayLength);
+        long docMapOffset = docMapLength > 0 ? SesaFormat.AlignedOffset(countsOffset + countsLength, docMapLength) : 0; // the record table (work package S2.11) is behind COUNTS: the stage that writes the text writes it, and a build without it is laid out as before
+        long saOffset = SesaFormat.AlignedOffset(docMapLength > 0 ? docMapOffset + docMapLength : countsOffset + countsLength, arrayLength);
         long childOffset = SesaFormat.AlignedOffset(saOffset + arrayLength, arrayLength);
         long end = childOffset + arrayLength;
         long psiOffset = 0;
@@ -128,6 +129,8 @@ internal static class SesaLayout
             AlphabetLength = alphabetLength,
             CountsOffset = countsOffset,
             CountsLength = countsLength,
+            DocMapOffset = docMapOffset,
+            DocMapLength = docMapLength,
             SaOffset = saOffset,
             SaLength = arrayLength,
             ChildOffset = childOffset,

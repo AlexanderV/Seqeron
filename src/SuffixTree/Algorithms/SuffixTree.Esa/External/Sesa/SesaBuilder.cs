@@ -340,16 +340,20 @@ internal static class SesaBuilder
     }
 
     /// <summary>
-    /// Builds the container of an input of <see cref="IIndexInput"/> (work package S2.11) at <paramref name="targetPath"/>. <paramref name="options"/> is required, so that <c>Build(null, target)</c> stays the call of the text-file overload below. STUB.
+    /// Builds the container of an input of <see cref="IIndexInput"/> (work package S2.11) at <paramref name="targetPath"/>: a FASTA file (the text is its letters, the container gets a record table unless <see cref="FastaOptions.RecordTable"/> is false), a stream (read once into a spool in
+    /// <see cref="SesaBuildOptions.WorkDirectory"/>), memory, or a text file (as <see cref="Build(string, string, SesaBuildOptions?)"/>). The packed text, the alphabet and the counts are those that the text path makes of the cleaned text; with the record table the container is the container
+    /// of the cleaned text plus the DOCMAP section (ADR-005 section 7.2). <paramref name="options"/> is required, so that <c>Build(null, target)</c> stays the call of the text-file overload.
     /// </summary>
     /// <exception cref="ArgumentException">The input is not one of the factories of <see cref="IIndexInput"/>, or a stream input without <see cref="SesaBuildOptions.WorkDirectory"/>, or a stream input with <see cref="SesaBuildOptions.Resume"/>.</exception>
     /// <exception cref="InvalidDataException">A FASTA input breaks the grammar (<see cref="FastaFailure"/>).</exception>
+    /// <exception cref="InvalidOperationException">The input changed between the two passes.</exception>
     internal static SesaBuildResult Build(IIndexInput input, string targetPath, SesaBuildOptions options)
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(targetPath);
         ArgumentNullException.ThrowIfNull(options);
-        throw new NotImplementedException();
+        if (input is not IndexInputBase impl) throw new ArgumentException("the input is not one that IIndexInput.FromTextFile, FromFasta, FromStream or FromMemory made: the builder reads the inputs of those factories and no other", nameof(input));
+        return BuildFrom(impl, targetPath, options);
     }
 
     /// <summary>Builds the container of the text in the file <paramref name="inputPath"/> (one byte per code unit) at <paramref name="targetPath"/>.</summary>
@@ -361,7 +365,11 @@ internal static class SesaBuilder
     {
         ArgumentNullException.ThrowIfNull(inputPath);
         ArgumentNullException.ThrowIfNull(targetPath);
-        options ??= new SesaBuildOptions();
+        return BuildFrom(new TextFileInput(inputPath), targetPath, options ?? new SesaBuildOptions());
+    }
+
+    private static SesaBuildResult BuildFrom(IndexInputBase input, string targetPath, SesaBuildOptions options)
+    {
         ArgumentOutOfRangeException.ThrowIfLessThan(options.Threads, 1);
         ArgumentOutOfRangeException.ThrowIfNegative(options.ArenaCapBytes);
         ArgumentOutOfRangeException.ThrowIfNegative(options.ChildArenaCapBytes);
@@ -373,8 +381,12 @@ internal static class SesaBuilder
         if (!Directory.Exists(directory)) throw new DirectoryNotFoundException($"the directory of {targetPath} does not exist");
         string tmp = target + ".tmp";
         string scratch = tmp + ".d";
-        using SesaBuildLock? gate = options.Resume ? SesaBuildLock.Acquire(target + ".lock") : null; // held until the build ends, whatever way
         IoCounters counters = options.Counters ?? new IoCounters();
+        // the input as PH0 reads it (work package S2.11): no I/O yet; a stream without a work directory, or with Resume, is refused here, before the lock, before any hook point and before anything is made
+        string ingestDirectory = Path.Combine(string.IsNullOrEmpty(options.WorkDirectory) ? directory : Path.GetFullPath(options.WorkDirectory), Path.GetFileName(target) + ".tmp.in");
+        using PackedSource ingest = input.Open(new IngestContext(ingestDirectory, !string.IsNullOrEmpty(options.WorkDirectory), counters)); // removes the spool and the scratch of the record table, whatever way the build ends
+        if (options.Resume && !ingest.Rereadable) throw new ArgumentException($"{input.Description} cannot be built with Resume: a stream cannot be read again after a failure, so there is nothing to resume from (build from a file)", nameof(options));
+        using SesaBuildLock? gate = options.Resume ? SesaBuildLock.Acquire(target + ".lock") : null; // held until the build ends, whatever way
         IReservationSource source = options.Files?.Source ?? SystemReservationSource.Instance;
         long tStart = Stopwatch.GetTimestamp();
         using var whole = options.MeasureRss ? new RssSampler(new RssReader(options.ProcSource), 10) : null;
@@ -386,15 +398,18 @@ internal static class SesaBuilder
         using var ph0 = new PhaseRss(options);
         long t = Stopwatch.GetTimestamp();
         var textOptions = new PackedTextWriterOptions { BlockSymbols = options.TextBlockSymbols, WindowBytes = options.TextWindowBytes, Counters = counters, File = options.Files, Fsync = false };
-        PackedTextInfo info = PackedTextWriter.Scan(inputPath, textOptions);
+        PackedTextInfo info = ingest.Scan(textOptions);
         double secScan = Elapsed(t);
         long n = info.N;
+        DocMapTable? table = ingest.Table; // the record table of a FASTA input (null for every other input and for a FASTA without a record)
+        long docMapRecords = table?.Count ?? 0, docMapNames = table?.NamesBytes ?? 0, docMapLength = table?.PayloadLength ?? 0;
+        uint docMapCrc = table?.Crc ?? 0;
         Hook(SesaHooks.Scanned);
         options.BetweenPasses?.Invoke();
         ChildCodec childCodec = ChildCodecFor(n, options.ChildCodec);
         if (options.IncludeRmq && options.Resume) throw new ArgumentException("the RMQ section is not written by a resumable build (the stage records know nothing of it)", nameof(options));
-        SesaPlan plan = SesaLayout.Plan(info, options.IncludePsi, options.IncludeRmq);
-        SesaResumeRun? run = options.Resume ? SesaResumeRun.Load(options, tmp, scratch, info, plan, childCodec, counters) : null;
+        SesaPlan plan = SesaLayout.Plan(info, options.IncludePsi, options.IncludeRmq, docMapLength);
+        SesaResumeRun? run = options.Resume ? SesaResumeRun.Load(options, tmp, scratch, info, plan, childCodec, counters, docMapCrc) : null;
         bool resumed = run?.Accepted == true;
         long need = plan.ReservedLength + (ScratchBytesPerChar * n);
         if (resumed) need = ResumeNeedBytes(n, options.IncludePsi, run!.Skipped, run.ExistingScratchBytes);
@@ -438,13 +453,19 @@ internal static class SesaBuilder
             bool packedKept = run?.Has(SesaStages.Packed) == true;
             if (!packedKept)
             {
-                using (MappedWindowWriter w = container.CreateWriter(plan.TextOffset, plan.TextLength, options.TextWindowBytes, counters)) PackedTextWriter.Pack(inputPath, info, w, textOptions);
+                using (MappedWindowWriter w = container.CreateWriter(plan.TextOffset, plan.TextLength, options.TextWindowBytes, counters)) ingest.Pack(info, w, textOptions);
                 WriteSection(container, plan.AlphabetOffset, [.. info.Letters.Select(l => (ushort)l)], options.TextWindowBytes, counters);
                 WriteSection(container, plan.CountsOffset, [.. info.Counts.Select(c => (ulong)c)], options.TextWindowBytes, counters);
+                if (table is not null)
+                {
+                    using MappedWindowWriter w = container.CreateWriter(plan.DocMapOffset, plan.DocMapLength, options.TextWindowBytes, counters);
+                    table.Stream(w.Append); // the record table streams from its scratch files into its section
+                }
             }
             double secPack = Elapsed(t);
             if (run is not null && !packedKept) run.CommitPacked(container);
             double? rssPh0 = ph0.Stop();
+            ingest.ReleaseInput(); // the spool of a stream and the scratch of the record table are not needed any more: PH1 to PH6 do not hold them
             Hook(SesaHooks.Packed);
             text = MappedTextReader.OpenRegion(tmp, plan.TextOffset, plan.TextLength, n, info.Bits);
 
@@ -577,7 +598,7 @@ internal static class SesaBuilder
             Hook(SesaHooks.Checksummed);
 
             t = Stopwatch.GetTimestamp();
-            SesaSection[] sections = BuildSections(plan, placed, info, primaryRow, buildInfo, infoBytes.Length, sums.Select(s => s.Crc).ToArray(), ranges, childCodec);
+            SesaSection[] sections = BuildSections(plan, placed, info, primaryRow, buildInfo, infoBytes.Length, sums.Select(s => s.Crc).ToArray(), ranges, childCodec, docMapRecords, docMapNames);
             var header = new SesaHeader
             {
                 TextLength = n,
@@ -657,6 +678,9 @@ internal static class SesaBuilder
                 GrownBytes = grown,
                 CrcRows = sums.Select(s => s.Row).ToArray(),
                 Resume = run?.Report(),
+                DocMapRecords = docMapRecords,
+                DocMapBytes = docMapLength,
+                SpoolBytes = ingest.SpoolBytes,
             };
         }
         finally
@@ -807,9 +831,10 @@ internal static class SesaBuilder
             (SesaFormat.KindText, plan.TextOffset, plan.TextLength),
             (SesaFormat.KindAlphabet, plan.AlphabetOffset, plan.AlphabetLength),
             (SesaFormat.KindCounts, plan.CountsOffset, plan.CountsLength),
-            (SesaFormat.KindSa, plan.SaOffset, plan.SaLength),
-            (SesaFormat.KindChild, plan.ChildOffset, plan.ChildLength),
         };
+        if (plan.DocMapLength > 0) list.Add((SesaFormat.KindDocMap, plan.DocMapOffset, plan.DocMapLength));
+        list.Add((SesaFormat.KindSa, plan.SaOffset, plan.SaLength));
+        list.Add((SesaFormat.KindChild, plan.ChildOffset, plan.ChildLength));
         if (plan.Psi) list.Add((SesaFormat.KindPsi, plan.PsiOffset, plan.PsiLength));
         list.Add((SesaFormat.KindBuildInfo, plan.BuildInfoOffset, infoLength));
         list.Add((SesaFormat.KindLcp, plan.LcpOffset, tail.LcpLength));
@@ -818,7 +843,7 @@ internal static class SesaBuilder
         return [.. list];
     }
 
-    private static SesaSection[] BuildSections(SesaPlan plan, SesaTail tail, PackedTextInfo info, long primaryRow, string buildInfo, int infoLength, uint[] crcs, (int Kind, long Offset, long Length)[] ranges, ChildCodec childCodec)
+    private static SesaSection[] BuildSections(SesaPlan plan, SesaTail tail, PackedTextInfo info, long primaryRow, string buildInfo, int infoLength, uint[] crcs, (int Kind, long Offset, long Length)[] ranges, ChildCodec childCodec, long docMapRecords, long docMapNames)
     {
         long rows = plan.N + 1;
         const int required = SesaFormat.FlagRequired | SesaFormat.FlagHasCrc;
@@ -832,6 +857,7 @@ internal static class SesaBuilder
                 SesaFormat.KindText => new SesaSection(kind, required, offset, length, plan.N, 0, PackedTextFormat.CodecId, info.Bits, 0, crcs[i]),
                 SesaFormat.KindAlphabet => new SesaSection(kind, required, offset, length, info.Sigma, 2, 1, 0, 0, crcs[i]),
                 SesaFormat.KindCounts => new SesaSection(kind, optional, offset, length, info.Sigma, 8, 1, 0, 0, crcs[i]),
+                SesaFormat.KindDocMap => new SesaSection(kind, optional, offset, length, docMapRecords, 4, 1, docMapNames, 0, crcs[i]),
                 SesaFormat.KindSa => new SesaSection(kind, required, offset, length, rows, 4, 1, 0, 0, crcs[i]),
                 SesaFormat.KindChild => new SesaSection(kind, required, offset, length, rows, 4, childCodec == ChildCodec.Tagged ? SesaFormat.ChildCodecTagged : SesaFormat.ChildCodecPacked, 0, 0, crcs[i]),
                 SesaFormat.KindPsi => new SesaSection(kind, optional, offset, length, rows, 4, 1, primaryRow, 0, crcs[i]),
