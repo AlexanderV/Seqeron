@@ -647,6 +647,84 @@ public class ChromosomeTools
             .ToList());
     }
 
+    // ===== WP24 (A13-3 / A13-4): nucmer anchor extension and delta-filter =====
+
+    [McpServerTool(Name = "nucmer_align_assemblies", Title = "Assembly — nucmer alignments (anchor extension, delta records)", ReadOnly = true)]
+    [Description("MUMmer 4 nucmer alignment of assembly 2 (query) against assembly 1 (reference): MUM anchors, mgaps clusters, then postnuc anchor extension (anti-diagonal affine-gap aligner, match +3 / mismatch -7 / gap open -10 / extend -7, break length -b 200) producing delta alignment records with real block identity, similarity, error counts and delta-encoded indels. Coordinates 1-based inclusive; queryStart > queryEnd = reverse strand. Defaults of nucmer: -l 20, -c 65, -g 90, -d 0.12, -D 5, -b 200, extension on.")]
+    public static NucmerAlignmentsResult NucmerAlignAssemblies(
+        [Description("Assembly 1 sequences (reference).")] IReadOnlyList<NamedSequence> assembly1,
+        [Description("Assembly 2 sequences (query).")] IReadOnlyList<NamedSequence> assembly2,
+        [Description("Minimum exact match length (nucmer -l; default 20).")] int minMatch = 20,
+        [Description("Minimum cluster length (nucmer -c; default 65).")] int minCluster = 65,
+        [Description("Maximum gap between clustered anchors (nucmer -g; default 90).")] int maxGap = 90,
+        [Description("Diagonal separation factor (nucmer -d; default 0.12).")] double diagonalFactor = 0.12,
+        [Description("Fixed diagonal difference (nucmer -D; default 5).")] int diagonalDifference = 5,
+        [Description("Extension break length (nucmer -b; 1..10000, default 200).")] int breakLength = 200,
+        [Description("Extend alignments off the clusters (false = nucmer --noextend).")] bool extend = true,
+        [Description("Optimise alignment ends (false = nucmer --nooptimize: extensions reaching a sequence end stop there).")] bool optimize = true,
+        [Description("Remove shadowed clusters (false = nucmer --nosimplify).")] bool simplify = true,
+        [Description("Minimum alignment length after extension (nucmer -L; default 0).")] int minAlignment = 0,
+        [Description("Banded dynamic programming (nucmer --banded).")] bool banded = false,
+        [Description("Anchors unique in both sequences (nucmer --mum) instead of the reference only (--mumreference, default).")] bool uniqueInBoth = false)
+    {
+        if (assembly1 is null)
+            throw new ArgumentException("Assembly 1 cannot be null", nameof(assembly1));
+        if (assembly2 is null)
+            throw new ArgumentException("Assembly 2 cannot be null", nameof(assembly2));
+        if (minMatch <= 0 || minCluster <= 0)
+            throw new ArgumentException("minMatch and minCluster must be positive");
+        if (maxGap < 0 || diagonalDifference < 0 || minAlignment < 0)
+            throw new ArgumentException("maxGap, diagonalDifference and minAlignment must be non-negative");
+        if (!(diagonalFactor >= 0))
+            throw new ArgumentException("Diagonal factor must be non-negative", nameof(diagonalFactor));
+        if (breakLength < 1 || breakLength > 10000)
+            throw new ArgumentException("Break length must be between 1 and 10000", nameof(breakLength));
+
+        return new(SourceGa.NucmerAlign(
+            assembly1.Select(s => (s.Id, s.Sequence)),
+            assembly2.Select(s => (s.Id, s.Sequence)),
+            new SourceGa.NucmerOptions
+            {
+                MinMatch = minMatch, MinCluster = minCluster, MaxGap = maxGap, DiagonalFactor = diagonalFactor,
+                DiagonalDifference = diagonalDifference, BreakLength = breakLength, Extend = extend, Optimize = optimize,
+                Simplify = simplify, MinAlignment = minAlignment, Banded = banded, UniqueInBoth = uniqueInBoth,
+            }));
+    }
+
+    [McpServerTool(Name = "delta_filter_alignments", Title = "Assembly — delta-filter (MUMmer alignment filtering)", ReadOnly = true)]
+    [Description("MUMmer delta-filter on nucmer alignment records (as returned by nucmer_align_assemblies): -i minimum identity, -l minimum length, -u minimum uniqueness, then -q query LIS / -r reference LIS / -g global LIS / -m many-to-many / -1 one-to-one (order of operations -i -l -u -q -r -g -m -1), -o maximum overlap, -e epsilon. LIS scores are length x identity^2; with epsilon < 0 one of several equally good repeats is picked with the glibc rand() sequence of srand(1), as delta-filter does.")]
+    public static NucmerAlignmentsResult DeltaFilterAlignments(
+        [Description("Alignments {reference, query, referenceLength, queryLength, referenceStart, referenceEnd, queryStart, queryEnd, errors, similarityErrors, nonAlphas, delta}.")] IReadOnlyList<SourceGa.NucmerAlignment> alignments,
+        [Description("Minimum identity percent (-i; default 0 = off).")] double minIdentity = 0,
+        [Description("Minimum alignment length (-l; default 0 = off).")] int minLength = 0,
+        [Description("Minimum uniqueness percent (-u; default 0 = off).")] double minUnique = 0,
+        [Description("Query-based LIS (-q).")] bool queryLis = false,
+        [Description("Reference-based LIS (-r).")] bool referenceLis = false,
+        [Description("Global LIS, no rearrangements (-g).")] bool globalLis = false,
+        [Description("Many-to-many = union of -r and -q (-m).")] bool manyToMany = false,
+        [Description("One-to-one = intersection of -r and -q (-1).")] bool oneToOne = false,
+        [Description("Maximum overlap percent for -q/-r (-o; default 100).")] double maxOverlap = 100.0,
+        [Description("Epsilon percent: keep repeats within this percent of the best (-e; default -1 = pick one).")] double epsilon = -1.0)
+    {
+        if (alignments is null)
+            throw new ArgumentException("Alignments cannot be null", nameof(alignments));
+        if (minIdentity < 0 || minIdentity > 100)
+            throw new ArgumentException("Minimum identity must be within [0, 100]", nameof(minIdentity));
+        if (minLength < 0)
+            throw new ArgumentException("Minimum length must be non-negative", nameof(minLength));
+        if (minUnique < 0 || minUnique > 100)
+            throw new ArgumentException("Minimum uniqueness must be within [0, 100]", nameof(minUnique));
+        if (maxOverlap < 0 || maxOverlap > 100)
+            throw new ArgumentException("Maximum overlap must be within [0, 100]", nameof(maxOverlap));
+
+        return new(SourceGa.DeltaFilter(alignments, new SourceGa.DeltaFilterOptions
+        {
+            MinIdentity = minIdentity, MinLength = minLength, MinUnique = minUnique, QueryLis = queryLis,
+            ReferenceLis = referenceLis, GlobalLis = globalLis, ManyToMany = manyToMany, OneToOne = oneToOne,
+            MaxOverlap = maxOverlap, Epsilon = epsilon,
+        }));
+    }
+
     [McpServerTool(Name = "evaluate_assembly_reference", Title = "Assembly — QUAST reference evaluation (misassemblies, NA50/NGA50)", ReadOnly = true)]
     [Description("QUAST reference-based evaluation of an assembly: extensive misassemblies (relocation, translocation, inversion), local misassemblies, scaffold-gap errors, aligned blocks with NA50/NGA50/LA50/LGA50, genome fraction and duplication ratio. Alignments are the nucmer-model MUM-cluster blocks (assembly vs reference, identity 100) unless supplied as QUAST coords (1-based; contigStart > contigEnd = reverse strand). Defaults of quast_libs/qconfig.py: extensive 1000, local 200, scaffold gap 10000, min alignment 65, min identity 95, circular reference.")]
     public static SourceGa.ReferenceMisassemblyReport EvaluateAssemblyReference(
@@ -659,7 +737,8 @@ public class ChromosomeTools
         [Description("QUAST --min-alignment (default 65).")] int minAlignment = 65,
         [Description("QUAST --min-identity in percent (default 95).")] double minIdentity = 95.0,
         [Description("Treat references as circular (QUAST prokaryote default true).")] bool circularReference = true,
-        [Description("QUAST --strict-NA: local misassemblies also break aligned blocks.")] bool strictNA = false)
+        [Description("QUAST --strict-NA: local misassemblies also break aligned blocks.")] bool strictNA = false,
+        [Description("Use the full nucmer pipeline with anchor extension for the alignments (real block identity, so minIdentity is effective); default false = MUM-cluster blocks with identity 100. Ignored when alignments are supplied.")] bool extend = false)
     {
         if (reference is null)
             throw new ArgumentException("Reference cannot be null", nameof(reference));
@@ -681,7 +760,7 @@ public class ChromosomeTools
         var refs = reference.Select(s => (s.Id, s.Sequence)).ToList();
         var asm = assembly.Select(s => (s.Id, s.Sequence)).ToList();
         return alignments is null
-            ? SourceGa.AnalyzeAssemblyAgainstReference(refs, asm, options)
+            ? SourceGa.AnalyzeAssemblyAgainstReference(refs, asm, options, extend)
             : SourceGa.AnalyzeReferenceAlignments(refs, asm, alignments, options);
     }
 

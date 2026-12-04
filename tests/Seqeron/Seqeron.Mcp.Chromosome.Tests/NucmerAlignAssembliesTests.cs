@@ -1,0 +1,71 @@
+using NUnit.Framework;
+using Seqeron.Genomics.Chromosome;
+using Seqeron.Mcp.Chromosome.Models;
+using Seqeron.Mcp.Chromosome.Tools;
+
+namespace Seqeron.Mcp.Chromosome.Tests;
+
+/// <summary>
+/// R1-WP24 (A13-3 / A13-4): <c>nucmer_align_assemblies</c>, <c>delta_filter_alignments</c> and the <c>extend</c>
+/// switch of <c>evaluate_assembly_reference</c> delegate to GenomeAssemblyAnalyzer.NucmerAlign / DeltaFilter /
+/// AnalyzeAssemblyAgainstReference (oracle tools/review/oracles/B10/nucmer_extend_oracle.py).
+/// </summary>
+[TestFixture]
+public class NucmerAlignAssembliesTests
+{
+    private static string Random(int seed, int n)
+    {
+        var rng = new Random(seed);
+        return new(Enumerable.Range(0, n).Select(_ => "ACGT"[rng.Next(4)]).ToArray());
+    }
+
+    [Test]
+    public void NucmerAlign_SingleSubstitution_ReportsRealIdentity()
+    {
+        string r = Random(2, 600);
+        string q = r[..299] + (r[299] == 'A' ? 'C' : 'A') + r[300..];
+        var res = ChromosomeTools.NucmerAlignAssemblies([new("r", r)], [new("q", q)]);
+        Assert.That(res.Items, Has.Count.EqualTo(1));
+        Assert.That(res.Items[0].Errors, Is.EqualTo(1));
+        Assert.That(res.Items[0].Identity, Is.EqualTo(599 / 600.0 * 100.0).Within(1e-4));
+        var direct = GenomeAssemblyAnalyzer.NucmerAlign([("r", r)], [("q", q)]);
+        Assert.That(res.Items, Is.EqualTo(direct));
+    }
+
+    [Test]
+    public void NucmerAlign_InvalidArguments_Throw()
+    {
+        var s = new List<NamedSequence> { new("a", "ACGT") };
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.NucmerAlignAssemblies(null!, s));
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.NucmerAlignAssemblies(s, null!));
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.NucmerAlignAssemblies(s, s, breakLength: 0));
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.NucmerAlignAssemblies(s, s, minCluster: 0));
+    }
+
+    [Test]
+    public void DeltaFilter_MinIdentity_DelegatesAndValidates()
+    {
+        var hi = new GenomeAssemblyAnalyzer.NucmerAlignment("r", "q", 1000, 1000, 1, 200, 1, 200, 2, 2, 0, []);
+        var lo = new GenomeAssemblyAnalyzer.NucmerAlignment("r", "q", 1000, 1000, 301, 500, 301, 500, 40, 40, 0, []);
+        var res = ChromosomeTools.DeltaFilterAlignments([hi, lo], minIdentity: 95);
+        Assert.That(res.Items, Is.EqualTo(new[] { hi }));
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.DeltaFilterAlignments(null!));
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.DeltaFilterAlignments([hi], minIdentity: 101));
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.DeltaFilterAlignments([hi], maxOverlap: -1));
+    }
+
+    [Test]
+    public void EvaluateAssemblyReference_Extend_MakesMinIdentityEffective()
+    {
+        string r = Random(10, 2000);
+        var chars = r.ToCharArray();
+        for (int i = 40; i < chars.Length - 12; i += 52)
+            foreach (int off in new[] { 0, 4, 8 })
+                chars[i + off] = chars[i + off] == 'G' ? 'T' : 'G';
+        var reference = new List<NamedSequence> { new("r", r) };
+        var assembly = new List<NamedSequence> { new("c", new string(chars)) };
+        var strict = ChromosomeTools.EvaluateAssemblyReference(reference, assembly, minIdentity: 95, extend: true);
+        var lenient = ChromosomeTools.EvaluateAssemblyReference(reference, assembly, minIdentity: 80, extend: true);
+        Assert.That(strict.GenomeFraction, Is.LessThan(lenient.GenomeFraction));
+    }
+}

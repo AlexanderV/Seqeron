@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "build_scaffold_links_from_pairs",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.BuildScaffoldLinksFromPairs",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.ReadPairs.cs#L105",
+  "description": "End-to-end SSPACE-Basic scaffolding links from unaligned read pairs: mates placed with the Bowtie 2 end-to-end model (unique placement as bowtie -m 1), then build_scaffold_links; output feeds scaffold_contigs.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "contigs": {
+        "type": "array",
+        "description": "Contig sequences (non-empty)."
+      },
+      "pairs": {
+        "type": "array",
+        "description": "Read pairs {read1, read2} as sequenced."
+      },
+      "insertMean": {
+        "type": "number",
+        "description": "Library insert size (> 0)."
+      },
+      "insertStdDev": {
+        "type": "number",
+        "description": "Insert size standard deviation (>= 0)."
+      },
+      "minLinks": {
+        "type": "integer",
+        "description": "SSPACE -k (default 5)."
+      },
+      "maxLinkRatio": {
+        "type": "number",
+        "description": "SSPACE -a in [0, 1] (default 0.7)."
+      },
+      "orientation": {
+        "type": "string",
+        "description": "FR (default), RF, FF or RR."
+      },
+      "minContigLength": {
+        "type": "integer",
+        "description": "SSPACE -z (default 0)."
+      },
+      "insertSizeError": {
+        "type": "number",
+        "description": "Pairs with distance below -error*insert are rejected (default insertStdDev/insertMean)."
+      },
+      "maximumLikelihoodGaps": {
+        "type": "boolean",
+        "description": "GapEst ML gap instead of the truncated mean distance (default false)."
+      },
+      "reportStdDev": {
+        "type": "boolean",
+        "description": "stdDev = insertStdDev/sqrt(links) per link (default false)."
+      },
+      "uniqueOnly": {
+        "type": "boolean",
+        "description": "Bowtie -m 1: only uniquely placed mates (default true)."
+      }
+    },
+    "required": [
+      "contigs",
+      "pairs",
+      "insertMean",
+      "insertStdDev"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "links": {
+        "type": "array",
+        "description": "Links {contig1, contig2, gapSize, contig1Reversed, contig2Reversed, weight, stdDev} of the SSPACE chains; input format of scaffold_contigs."
+      }
+    },
+    "required": [
+      "links"
+    ]
+  },
+  "errors": [
+    {
+      "message": "ArgumentException: contigs or pairs is null, or orientation not FR/RF/FF/RR"
+    },
+    {
+      "message": "ArgumentException: a contig is empty or a pair has a null mate"
+    },
+    {
+      "message": "ArgumentOutOfRangeException: insertMean <= 0, insertStdDev < 0, minLinks < 1, maxLinkRatio outside [0, 1]"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Placeholder shape",
+      "input": {
+        "contigs": [
+          "<contig 0 (300 bp)>",
+          "<contig 1 (300 bp)>"
+        ],
+        "pairs": [
+          {
+            "read1": "<40 bp from the end of contig 0>",
+            "read2": "<reverse complement of 40 bp in contig 1>"
+          }
+        ],
+        "insertMean": 250,
+        "insertStdDev": 25,
+        "minLinks": 1
+      }
+    }
+  ]
+}

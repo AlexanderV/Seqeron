@@ -18,10 +18,12 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
     {
         "alignment_statistics",
         "assemble_de_bruijn",
+        "assemble_de_bruijn_multik",
         "assemble_olc",
         "assemble_string_graph",
         "assembly_stats",
         "build_scaffold_links",
+        "build_scaffold_links_from_pairs",
         "bundle_mate_edges",
         "calculate_coverage",
         "compute_consensus",

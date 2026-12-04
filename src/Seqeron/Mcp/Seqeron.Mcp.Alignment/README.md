@@ -2,7 +2,7 @@
 
 MCP server — **Pairwise and multiple sequence alignment, overlap/assembly and approximate matching.**
 
-Exposes **44 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **47 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/alignment/`](../../../../docs/mcp/tools/alignment). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,12 +15,13 @@ dotnet run --project Seqeron.Mcp.Alignment
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Alignment"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (44)
+## Tools (47)
 
 | Tool | Description |
 |------|-------------|
 | `alignment_statistics` | Computes match / mismatch / gap counts and percent identity, similarity, and gap percent for a previously produced pairwise alignment. |
 | `assemble_de_bruijn` | Assembles input reads using a de Bruijn graph: shreds reads into k-mers, builds the (k-1)-mer node graph, traces non-branching paths into… |
+| `assemble_de_bruijn_multik` | Iterative multi-k de Bruijn assembly after IDBA-UD (contigs of the previous k extended through iterative read k-mers). |
 | `assemble_olc` | Assembles input reads into contigs using the overlap–layout–consensus approach: detects pairwise suffix–prefix overlaps above thresholds,… |
 | `assemble_string_graph` | Assembles reads with a string graph (Myers 2005; SGA): containment removal, dovetail overlap graph, Myers transitive reduction (fuzz), optional tip and simple-bubble removal, unitig layout with majority-vote consensus; double-stranded by default. |
 | `assembly_stats` | Computes assembly statistics (N50, longest contig, total length, assembled-reads accounting) for a precomputed list of contigs. |
@@ -51,6 +52,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `scaffold_contigs` | Builds scaffolds by joining contigs using paired-end link records, inserting gapCharacter between linked contigs to span the indicated ga… |
 | `estimate_gap_size` | Maximum-likelihood gap size between two contigs from spanning mate pairs (GapEst, Sahlin et al. 2012), corrected for truncation by the contig ends. |
 | `build_scaffold_links` | Scaffolding links from aligned read pairs with SSPACE-Basic's counting, `-k` / `-a` / `-z` filters and layout (Boetzer et al. 2011); output feeds `scaffold_contigs`. |
+| `build_scaffold_links_from_pairs` | End-to-end SSPACE links from unaligned read pairs: mates placed with the Bowtie 2 end-to-end model (unique, as `bowtie -m 1`), then `build_scaffold_links`. |
 | `bundle_mate_edges` | Bundles mate-edges between the same two contig ends (Huson, Reinert & Myers 2002 section 2.2): inverse-variance mean length, sigma and weight. |
 | `semi_global_align` | Performs semi-global (fitting / glocal) pairwise alignment with free end gaps in sequence2; |
 | `sequence_identity` | Computes percent-identity (fraction in [0,1]) between two equal-length sequences via case-insensitive position-by-position comparison. |

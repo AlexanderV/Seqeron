@@ -5,7 +5,7 @@
 | Algorithm Group | Assembly |
 | Test Unit ID | ASSEMBLY-COMPARE-001 |
 | Related Projects | Seqeron.Genomics.Chromosome (uses `KmerAnalyzer`, the suffix-tree MUM finder) |
-| Implementation Status | `CompareAssemblies`: Production. `FindSyntenicBlocks`: nucmer front end only (anchors + clustering, no extension) |
+| Implementation Status | `CompareAssemblies`: Production. `FindSyntenicBlocks`: nucmer front end (anchors + clustering); `NucmerAlign` + `DeltaFilter`: nucmer anchor extension and delta-filter (section 6.4) |
 | Last Reviewed | 2026-12-03 |
 
 ## 1. Overview
@@ -13,7 +13,7 @@
 Two complementary comparisons of a reference and a query assembly:
 
 - `CompareAssemblies`: alignment-free whole-assembly similarity from exact, strand-collapsed k-mer sets (Mash / sourmash model): Jaccard index, Mash distance, containment [1][2].
-- `FindSyntenicBlocks`: collinear blocks as MUMmer's `nucmer` finds them before extension: maximal unique matches (MUMs) are anchors, clustered by the `mgaps` algorithm [3][4].
+- `FindSyntenicBlocks`: collinear blocks as MUMmer's `nucmer` finds them before extension (extension: `NucmerAlign`, section 6.4): maximal unique matches (MUMs) are anchors, clustered by the `mgaps` algorithm [3][4].
 
 ## 2. Scientific / Formal Basis
 
@@ -57,7 +57,7 @@ Assembly 1 is the reference, assembly 2 the query. nucmer indexes all reference 
 
 ## 5. Implementation Notes
 
-**Location:** [GenomeAssemblyAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs), region "Assembly Comparison" (`MgapsClusterer` is the literal `mgaps` port). MCP: `compare_assemblies`, `find_syntenic_blocks_assemblies`.
+**Location:** [GenomeAssemblyAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs), region "Assembly Comparison" (`MgapsClusterer` is the literal `mgaps` port). MCP: `compare_assemblies`, `find_syntenic_blocks_assemblies`, `nucmer_align_assemblies`, `delta_filter_alignments`, `evaluate_assembly_reference` (`extend`). Extension and delta-filter: `GenomeAssemblyAnalyzer.AnchorExtension.cs`.
 
 **Not a duplicate of gene-order synteny.** `ComparativeGenomics.FindSyntenicBlocks` (MCScanX on orthologous gene pairs) takes gene orders; this method takes raw sequence and exact unique anchors.
 
@@ -76,10 +76,9 @@ Assembly 1 is the reference, assembly 2 the query. nucmer indexes all reference 
 | Chain crossing a reference-record boundary | two blocks, one per record (each run kept even if shorter than `-c`) |
 
 **Limitations (not implemented).**
-- **No anchor extension and no delta alignments.** nucmer extends matches with Smith-Waterman between anchors and writes a delta file; here blocks are the mgaps clusters only, so block ends are first/last anchor ends, not alignment ends.
 - **No dnadiff statistics.** Aligned bases, AvgIdentity, breakpoints, relocations, translocations and inversion counts are computed by `dnadiff` from the delta alignments and are not produced; `CompareAssemblies` reports only k-mer set measures (no identity percentage).
-- **QUAST reference evaluation is implemented on MUM-cluster blocks, not on extended alignments.** `AnalyzeAssemblyAgainstReference` / `AnalyzeReferenceAlignments` (section 6.3) port QUAST's misassembly classes, NA50/NGA50/LA50/LGA50, genome fraction and duplication ratio; the blocks of `FindReferenceAlignments` carry no percent identity (default 100) and no CIGAR (no per-base mismatch/indel counts), and `--ambiguity-usage none/all`, SV BED, `--large`, fragmented/combined-reference modes and the > 100-alignment speed-up heuristic are not ported.
-- Pairwise only; no multiple-genome (`promer`, protein-level) comparison; `uniqueInBoth` and the strand handling are the only match-type options (no `--maxmatch`, `--forward`/`--reverse` switches).
+- **QUAST reference evaluation: no CIGAR counts and part of the options.** `AnalyzeAssemblyAgainstReference(…, extend: true)` / `FindReferenceAlignments(…, extend: true)` use the extended nucmer alignments with real block identity (section 6.4); the default (`extend: false`) keeps MUM-cluster blocks with identity 100. Per-base mismatch/indel counts from a CIGAR, `--ambiguity-usage none/all`, SV BED, `--large`, fragmented/combined-reference modes and the > 100-alignment speed-up heuristic are not ported.
+- Pairwise only; no multiple-genome (`promer`, protein-level) comparison; `uniqueInBoth` and the strand handling are the only match-type options (no `--maxmatch`, `--forward`/`--reverse` switches; `promer` not ported).
 - The Mash distance is the exact-set value: it is not Mash's sketch estimate and its mutation-rate interpretation holds only for similar genomes of comparable size.
 
 ### 6.3 QUAST reference-based evaluation (R1-WP26, A14-1)
@@ -91,6 +90,16 @@ Assembly 1 is the reference, assembly 2 the query. nucmer indexes all reference 
 - Contigs are cut into **aligned blocks** at extensive misassemblies (and at local ones with `StrictNA`); **NA50/LA50** = N50/L50 of the blocks against the total assembly length, **NGA50/LGA50** against the total reference length (`N50.py NG50_and_LG50`, 0 where QUAST returns `None`). **Genome fraction** = reference bases covered by the used alignments (N excluded) / reference length without N; **duplication ratio** = (aligned assembly bases + misassembly internal overlap + ambiguous extra bases) / covered reference bases.
 - Verified against `tools/review/oracles/B10/quast_misassembly_oracle.py` (independent Python port): 220 random cases all equal, plus hand-derivable cases.
 
+### 6.4 nucmer anchor extension and delta-filter (R1-WP24, A13-3 / A13-4)
+
+`GenomeAssemblyAnalyzer.NucmerAlign(reference, assembly, NucmerOptions?)` runs the whole nucmer pipeline: MUM anchors and mgaps clusters (section above), then the `postnuc` extension (`merge_syntenys::extendClusters`) and returns `NucmerAlignment` delta records: 1-based `ReferenceStart/End`, `QueryStart/End` (`QueryStart > QueryEnd` = reverse strand), `Errors`, `SimilarityErrors`, `NonAlphas`, the delta-encoded indels, and `Identity` = (total − Errors)/total · 100 with total = |eR − sR| + 1 + number of negative deltas (`DeltaAlignment_t::read`).
+
+- **Extension** (literal port of `postnuc.cc` / `sw_align.cc`): consecutive matches of a cluster are joined by `alignTarget`; each cluster end is extended towards the closest/best following (backward: preceding) cluster of the same strand (`getForwardTargetCluster`, `getReverseTargetAlignment`: reachable when `greater < breakLen` or `lesser·3 + (greater − lesser)·(−7) ≥ 0`) or, if none, as far as the score allows to the sequence end (`OPTIMAL`; `--nooptimize` = `SEQEND`); reaching the neighbour fuses the alignments; shadowed clusters are dropped (`--nosimplify` keeps them); 10 000-base cap per step. The aligner is MUMmer's anti-diagonal affine-gap engine (match +3, mismatch −7, gap open −10, extend −7, nodes further than 3·`-b` below the best are trimmed, search ends after `-b` = 200 diagonals without improvement; `--banded` = hard band), not a full Smith-Waterman, so results equal nucmer's. `parseDelta` derives the error counts.
+- **delta-filter** (`DeltaFilter(alignments, DeltaFilterOptions)`): `-i` identity, `-l` length (streamed on the float identity, as `FilterDelta`), `-u` uniqueness, `-q` / `-r` / `-g` LIS, `-m` many-to-many, `-1` one-to-one, `-o` maximum overlap, `-e` epsilon; order of operations `-i -l -u -q -r -g -m -1`. LIS scores are `(len − overlap)·identity²`, ties by alignment distance; with epsilon < 0 the equally good set member is picked with glibc `rand()` after `srand(1)` (reproduced), output order as `outputDelta` (queries in ordinal order). `std::sort` instability for fully equal keys is replaced by input order.
+- **QUAST wiring.** `FindReferenceAlignments(…, extend: true[, nucmer, deltaFilter])` and `AnalyzeAssemblyAgainstReference(…, extend: true[, deltaFilter])` feed the extended alignments with real identity to the QUAST analysis, so `--min-identity` is effective. Defaults unchanged.
+- **Differences from the nucmer binary.** Non-ACGT symbols never seed anchors (nucmer 4 randomises reference `n`); no `--maxmatch` anchors, no `-f/-r` strand switches, no SAM output; the reference N→random replacement does not take place in the extension either (the original letters are aligned).
+- **Verification.** Oracle `tools/review/oracles/B10/nucmer_extend_oracle.py` (independent transcription of `sw_align.cc`, `postnuc.cc`, `delta.cc`, `delta-filter.cc`): 14 planted single-cluster extension cases (coordinates, errors, similarity errors, delta, total) and 24 delta-filter cases (libc `rand()` through ctypes) equal the C# results; the aligner path scores equal Biopython `PairwiseAligner` (global, 3/−7, open −10, extend −7) on 200 random pairs. The nucmer / delta-filter binaries were not built (campaign rule).
+
 ## 7. Examples and Related Material
 
 ```csharp
@@ -99,7 +108,7 @@ var cmp = GenomeAssemblyAnalyzer.CompareAssemblies(asmA, asmB, "A", "B", kmerSiz
 var blocks = GenomeAssemblyAnalyzer.FindSyntenicBlocks(asmA, asmB); // nucmer defaults -c 65 -l 20 -g 90
 ```
 
-- Tests: [GenomeAssemblyAnalyzer_AssemblyCompare_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Chromosome/GenomeAssemblyAnalyzer_AssemblyCompare_Tests.cs); MCP `CompareAssembliesTests`, `FindSyntenicBlocksAssembliesTests`.
+- Tests: [GenomeAssemblyAnalyzer_NucmerExtension_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Chromosome/GenomeAssemblyAnalyzer_NucmerExtension_Tests.cs); [GenomeAssemblyAnalyzer_AssemblyCompare_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Chromosome/GenomeAssemblyAnalyzer_AssemblyCompare_Tests.cs); MCP `CompareAssembliesTests`, `FindSyntenicBlocksAssembliesTests`.
 - Evidence: [ASSEMBLY-COMPARE-001-Evidence.md](../../../docs/Evidence/ASSEMBLY-COMPARE-001-Evidence.md); TestSpec: [ASSEMBLY-COMPARE-001.md](../../../tests/TestSpecs/ASSEMBLY-COMPARE-001.md).
 
 ## 8. References

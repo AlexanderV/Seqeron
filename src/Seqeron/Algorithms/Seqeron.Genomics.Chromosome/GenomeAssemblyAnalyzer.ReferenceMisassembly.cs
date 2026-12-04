@@ -110,18 +110,38 @@ public static partial class GenomeAssemblyAnalyzer
     /// 0-based inclusive blocks become 1-based; a block matching the reverse strand gets
     /// <c>ContigStart &gt; ContigEnd</c>. MUM-cluster blocks carry no extension and therefore no percent identity;
     /// they get <paramref name="identity"/> (default 100, i.e. they pass <c>--min-identity</c>).
+    /// With <paramref name="extend"/> = true the full nucmer pipeline is run instead
+    /// (<see cref="NucmerAlign"/>: MUM clusters + anchor extension), and every alignment carries its REAL percent
+    /// identity (<see cref="NucmerAlignment.Identity"/>); <paramref name="identity"/> is then ignored.
+    /// <paramref name="nucmer"/> (anchor and extension parameters; <c>MinMatch</c>/<c>MinCluster</c> default to
+    /// <paramref name="kmerSize"/>/<paramref name="minBlockSize"/> when it is null) and
+    /// <paramref name="deltaFilter"/> (e.g. <c>-q</c>/<c>-1</c> before QUAST) are only used with
+    /// <paramref name="extend"/>.
     /// </remarks>
     public static IReadOnlyList<ReferenceAlignment> FindReferenceAlignments(
         IEnumerable<(string Id, string Sequence)> reference,
         IEnumerable<(string Id, string Sequence)> assembly,
         int minBlockSize = NucmerMinCluster,
         int kmerSize = NucmerMinMatch,
-        double identity = 100.0)
+        double identity = 100.0,
+        bool extend = false,
+        NucmerOptions? nucmer = null,
+        DeltaFilterOptions? deltaFilter = null)
     {
         ArgumentNullException.ThrowIfNull(reference);
         ArgumentNullException.ThrowIfNull(assembly);
         if (!(identity > 0 && identity <= 100))
             throw new ArgumentOutOfRangeException(nameof(identity), identity, "Must be in (0, 100].");
+        if (extend)
+        {
+            IReadOnlyList<NucmerAlignment> aligned = NucmerAlign(reference, assembly,
+                nucmer ?? new NucmerOptions { MinCluster = minBlockSize, MinMatch = kmerSize });
+            if (deltaFilter != null)
+                aligned = DeltaFilter(aligned, deltaFilter);
+            return aligned.Select(a => new ReferenceAlignment(a.Reference, a.Query, a.ReferenceStart, a.ReferenceEnd,
+                a.QueryStart, a.QueryEnd, a.Identity)).ToList();
+        }
+
         var list = new List<ReferenceAlignment>();
         foreach (var b in FindSyntenicBlocks(reference, assembly, minBlockSize, kmerSize))
         {
@@ -133,18 +153,23 @@ public static partial class GenomeAssemblyAnalyzer
 
     /// <summary>
     /// QUAST evaluation of an assembly against a reference using nucmer-model blocks as alignments
-    /// (<see cref="FindReferenceAlignments"/> + <see cref="AnalyzeReferenceAlignments"/>).
+    /// (<see cref="FindReferenceAlignments"/> + <see cref="AnalyzeReferenceAlignments"/>). <paramref name="extend"/> =
+    /// true uses nucmer anchor extension (real block identity, so <c>MinIdentity</c> is effective) and optionally
+    /// <paramref name="deltaFilter"/>; the default keeps MUM-cluster blocks with identity 100.
     /// </summary>
     public static ReferenceMisassemblyReport AnalyzeAssemblyAgainstReference(
         IEnumerable<(string Id, string Sequence)> reference,
         IEnumerable<(string Id, string Sequence)> assembly,
-        QuastOptions? options = null)
+        QuastOptions? options = null,
+        bool extend = false,
+        DeltaFilterOptions? deltaFilter = null)
     {
         ArgumentNullException.ThrowIfNull(reference);
         ArgumentNullException.ThrowIfNull(assembly);
         var refList = reference.ToList();
         var asmList = assembly.ToList();
-        return AnalyzeReferenceAlignments(refList, asmList, FindReferenceAlignments(refList, asmList), options);
+        return AnalyzeReferenceAlignments(refList, asmList,
+            FindReferenceAlignments(refList, asmList, extend: extend, deltaFilter: deltaFilter), options);
     }
 
     /// <summary>

@@ -24,3 +24,6 @@ Run with `python3 -I <file>`.
 The DBG (Rosalind BA3M) and consensus (Biopython 1.85 `dumb_consensus`) oracles are embedded in their Evidence files;
 the STATS oracle is QUAST `quast_libs/N50.py`, imported unchanged; the TRIM oracle is pip `cutadapt==5.2`
 `cutadapt.qualtrim.quality_trim_index`.
+
+| `readpairs_oracle.py` | ASSEMBLY-SCAFFOLD-001 (R1-WP27b, A2-6a) | SSPACE-Basic `bowtie -v -m 1` unique placement (brute-force Hamming, <= 4 substitutions = Bowtie 2 default at L = 40) + duplicate-pair filter + `sspace_links_oracle.run`; `gen <seed> <n> <out.jsonl>` writes `TestData/Assembly/readpairs_links_oracle.jsonl` (run without -I) |
+| `multik_oracle.py` | ASSEMBLY-DBG-001 (R1-WP27b, A2-6b) | IDBA-UD `IterateHashGraph`/`InsertIterativeKmers` k-mer-set iteration, node-centric unitigs; `gen <seed> <n> <out.jsonl>` writes `TestData/Assembly/multik_dbg_oracle.jsonl` |

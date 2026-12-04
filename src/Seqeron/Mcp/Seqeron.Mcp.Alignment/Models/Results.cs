@@ -165,6 +165,9 @@ public record ReadPairPlacementDto(
     int Contig2, int Start2, int Length2, bool Reverse2,
     string? Read1 = null, string? Read2 = null);
 
+/// <summary>One read pair (mate 1, mate 2) as sequenced.</summary>
+public record ReadPairDto(string Read1, string Read2);
+
 /// <summary>SSPACE-style scaffolding links built from read pairs; feed them to <c>scaffold_contigs</c>.</summary>
 public record ScaffoldLinksResult(ContigLinkInput[] Links);
 

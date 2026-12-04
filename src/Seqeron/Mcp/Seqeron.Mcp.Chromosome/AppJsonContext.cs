@@ -48,6 +48,9 @@ namespace Seqeron.Mcp.Chromosome;
 [JsonSerializable(typeof(GenomeAssemblyAnalyzer.CompletenessResult))]
 [JsonSerializable(typeof(GenomeAssemblyAnalyzer.AssemblyComparison))]
 [JsonSerializable(typeof(GenomeAssemblyAnalyzer.ReferenceAlignment))]
+[JsonSerializable(typeof(GenomeAssemblyAnalyzer.NucmerAlignment))]
+[JsonSerializable(typeof(IReadOnlyList<GenomeAssemblyAnalyzer.NucmerAlignment>))]
+[JsonSerializable(typeof(NucmerAlignmentsResult))]
 [JsonSerializable(typeof(IReadOnlyList<GenomeAssemblyAnalyzer.ReferenceAlignment>))]
 [JsonSerializable(typeof(GenomeAssemblyAnalyzer.ReferenceMisassemblyReport))]
 
