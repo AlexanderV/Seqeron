@@ -52,9 +52,13 @@ def main(outfile, run_dir):
             k = text.find('******************ERROR')
             x['stop'] = re.sub(r'/tmp/\S+', '<p>', text[k:] if k >= 0 else text[-2000:])
         lines.append('\t'.join([r['idx'], r['flags'], r['seqs'], r['rows'], json.dumps(x, separators=(',', ':'))]))
-    prov = ['# Seqeron review B09 WP96 / F387: Docker package A2-12b-s7-dali-shim (Ubuntu 24.04 linux/amd64 on the user\'s machine): the REAL DaliLite 3.3 behind the shim dali_shim.py (the Query / Sbjct lines of its own index.html on the standard output),',
+    prov = ['# Seqeron review B09 WP96 / F387 (converted by WP98 / F389): Docker package A2-12b-s7-dali-shim (Ubuntu 24.04 linux/amd64 on the user\'s machine): the REAL DaliLite 3.3 behind the shim dali_shim.py (the Query / Sbjct lines of its own index.html on the standard output),',
             '# driven by t_coffee 13.41.0.28bdc39 on the 60 `dali_pair` sets (same seeds as section s4f of tcoffee_sap_dali_runs_oracle.tsv.gz); every set was run twice, %d of %d sets are equal in both runs (recorded), %d differ (idx %s).' % (len(rows), len(rows) + len(nondet), len(nondet), ' '.join(n['idx'] for n in nondet) or '-')]
-    prov += ['# ENV: ' + l for l in env if l.startswith(('t_coffee', 'DaliLite tarball', 'shim'))]
+    prov += ['# ENV: ' + l for l in env if l.startswith(('t_coffee', 'DaliLite tarball', 'shim', 'first DaliLite'))]
+    smoke = f'{run_dir}/out/smoke/summary.txt'                                                                                              # the two real structures of the DaliLite tarball through the shim (about 300 residues: several chunks and alignments)
+    if os.path.exists(smoke): prov.append('# ' + open(smoke).read().strip().split('\n')[0])
+    merge = f'{run_dir}/out/merge.log'
+    if os.path.exists(merge): prov.append('# ' + [l for l in open(merge).read().split('\n') if l.startswith('MERGE:')][0])
     prov += ['# columns: idx flags seqs rows extra   (see scripts/alignment/convert_tcoffee_dali_shim_returned.py)']
     data = ('\n'.join(prov) + '\n' + '\n'.join(lines) + '\n').encode()
     with open(outfile, 'wb') as raw, gzip.GzipFile(fileobj=raw, mode='wb', compresslevel=9, mtime=0, filename='') as f:

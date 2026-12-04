@@ -65,6 +65,8 @@
     <!-- T-Coffee score_ascii evaluation (B09 A2-27d, F237): runs of the installed t_coffee 13.41; scripts/alignment/generate_tcoffee_score_oracle.py. -->
     <EmbeddedResource Include="TestData\Alignment\tcoffee_score_oracle.tsv" />
     <EmbeddedResource Include="TestData\Alignment\tcoffee_sap_dali_runs_oracle.tsv.gz" />
+    <!-- B09 WP98 (F389): the REAL DaliLite 3.3 behind the owner-approved shim (Query / Sbjct lines of its index.html on stdout) driven by the real t_coffee 13.41 on the 60 dali_pair sets; scripts/alignment/convert_tcoffee_dali_shim_returned.py. -->
+    <EmbeddedResource Include="TestData\Alignment\tcoffee_dali_shim_oracle.tsv.gz" />
   </ItemGroup>
 
   <ItemGroup>

@@ -302,6 +302,7 @@ public static partial class TCoffeeAligner
             case TCoffeePairMethod.TMalignPair:
             case TCoffeePairMethod.MustangPair:
             case TCoffeePairMethod.SapPair:
+            case TCoffeePairMethod.DaliPair:
                 rows.Add(structureRows!.Value);
                 break;
 
@@ -559,7 +560,7 @@ public sealed partial record TCoffeeProgramOptions
     /// order the program calls the aligner (names sorted unless <see cref="InOrderInput"/>; first = the sequence that comes first), the standard output of <c>TMalign pdb1 pdb2</c> (its last four lines are what matters,
     /// see <see cref="TCoffeeAligner.TCoffeeTMalignAlignment"/>) or the content of the <c>results.afasta</c> of <c>mustang -i pdb1 pdb2 -F fasta</c> (<see cref="TCoffeeAligner.TCoffeeMustangAlignment"/>). A missing pair = the aligner failed.
     /// An entry for <see cref="TCoffeePairMethod.DaliPair"/> (even an empty dictionary) says that a <c>DaliLite</c> command exists (DaliLite v3.3: <c>DaliLite -pairwise pdb1.pdb pdb2.pdb</c>): its values are the standard output of that call
-    /// (<see cref="TCoffeeAligner.TCoffeeDaliLiteAlignment"/>); a pair without value, or whose output has no <c>Query</c> / <c>Sbjct</c> lines, adds no library entry; without an entry the program stops at the first pair of two usable structures.
+    /// (<see cref="TCoffeeAligner.TCoffeeDaliLiteAlignment"/>); a pair without value, or whose output has no <c>Query</c> / <c>Sbjct</c> lines, adds no library entry; without an entry the program stops at the first pair of two usable structures; a pair whose output has the rows adds the entries of that alignment (verified with the shim output of the real DaliLite 3.3, 48 alignments).
     /// An entry for <see cref="TCoffeePairMethod.SapPair"/> (even an empty dictionary) says that SAP 1.1.3 is installed: its values are the files <c>&lt;template1&gt;_&lt;template2&gt;.sap_results</c> of the program's cache
     /// (the raw output of <c>sap file1 file2</c>, see <see cref="TCoffeeAligner.TCoffeeSapAlignedResidues"/>), and <c>sap_pair</c> is then the glue of util_dp_drivers.c instead of the TM-align replacement; without an entry the program
     /// switches to TM-align (the installed program).

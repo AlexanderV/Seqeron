@@ -202,7 +202,8 @@ public enum TCoffeePairMethod
     /// Without a <c>DaliLite</c> command (the installed program; DaliLite v5 has none) the program stops ("ERROR: UNSPECIFIED UNSPECIFIED", exit status 1) at the first pair of two sequences that both carry a usable
     /// structure (<see cref="TCoffeeProgramOptions.StructureTemplates"/>) and raises <see cref="TCoffeeAbortedException"/> (300 sets of the user-run oracle); pairs without two structures are aligned by <c>proba_pair</c> as for every structure method.
     /// With a <c>DaliLite</c> command (an entry of <see cref="TCoffeeProgramOptions.StructureAlignerOutputs"/> for this method: its standard output per pair, see <see cref="TCoffeeAligner.TCoffeeDaliLiteAlignment"/>) a pair whose output has no <c>Query</c> / <c>Sbjct</c> lines adds no entry
-    /// (the real DaliLite 3.3 on CA-only structures: 120 sets).
+    /// (the real DaliLite 3.3 on CA-only structures: 120 sets). A pair whose output has the rows gives the library entries of that alignment (<c>aln2constraint_list_generic</c>, as every pair aligner) and the final alignment follows;
+    /// the real DaliLite 3.3 never prints the rows to its standard output, so this path is verified with the standard output of the shim of the package <c>A2-12b-s7-dali-shim</c> (the program's own <c>index.html</c> block lines appended; 60 sets, 48 alignments, 12 stops).
     /// </summary>
     DaliPair = 22,
 

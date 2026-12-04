@@ -19,7 +19,7 @@ namespace Seqeron.Genomics.Tests;
 [TestFixture]
 public class SequenceAligner_TCoffeeSapDaliRuns_Tests
 {
-    private sealed record Row(string Run, string Section, int Index, string Flags, string[] Seqs, string Rows, JsonElement Extra)
+    internal sealed record Row(string Run, string Section, int Index, string Flags, string[] Seqs, string Rows, JsonElement Extra)
     {
         public bool Failed => Rows.StartsWith("FAIL:", StringComparison.Ordinal);
         public string?[] Pdb => Extra.GetProperty("pdb").EnumerateArray().Select(e => e.GetString() is { Length: > 0 } s ? s : null).ToArray();
@@ -44,7 +44,7 @@ public class SequenceAligner_TCoffeeSapDaliRuns_Tests
         return list;
     });
 
-    private static IEnumerable<Row> Section(string section) => All.Value.Where(r => r.Section == section);
+    internal static IEnumerable<Row> Section(string section) => All.Value.Where(r => r.Section == section);
 
     private static Dictionary<(int, int), string> SapFiles(Row r)
     {
@@ -59,7 +59,7 @@ public class SequenceAligner_TCoffeeSapDaliRuns_Tests
         return map;
     }
 
-    private static TCoffeeProgramOptions Options(Row r, TCoffeePairMethod? installed, IReadOnlyDictionary<(int First, int Second), string> outputs)
+    internal static TCoffeeProgramOptions Options(Row r, TCoffeePairMethod? installed, IReadOnlyDictionary<(int First, int Second), string> outputs)
     {
         var map = new Dictionary<TCoffeePairMethod, IReadOnlyDictionary<(int First, int Second), string>>();
         if (installed is { } m) map[m] = outputs;
@@ -78,9 +78,9 @@ public class SequenceAligner_TCoffeeSapDaliRuns_Tests
         return TCoffeeProgramOptions.FromCommandLine(r.Flags) with { StructureTemplates = r.Pdb, StructureAlignerOutputs = map.Count > 0 ? map : null };
     }
 
-    private static string Run(Row r, TCoffeeProgramOptions o) => string.Join('|', TCoffeeAligner.MultipleAlignTCoffeeProgram(r.Seqs, o).AlignedSequences);
+    internal static string Run(Row r, TCoffeeProgramOptions o) => string.Join('|', TCoffeeAligner.MultipleAlignTCoffeeProgram(r.Seqs, o).AlignedSequences);
 
-    private static string Describe(Row r) => $"run {r.Run} {r.Section} #{r.Index} '{r.Flags}' {string.Join('|', r.Seqs)}";
+    internal static string Describe(Row r) => $"run {r.Run} {r.Section} #{r.Index} '{r.Flags}' {string.Join('|', r.Seqs)}";
 
     // ---- s1: the real SAP -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
@@ -354,7 +354,7 @@ public class SequenceAligner_TCoffeeSapDaliRuns_Tests
         .Select(c => new DaliCall(c.GetProperty("args").GetString()!, c.GetProperty("rc").GetInt32(), c.GetProperty("out").GetString()!, c.GetProperty("err").GetString()!, c.GetProperty("saved").GetString()!)).ToList();
 
     /// <summary>The usable pairs (x &lt; y) in the order of the pair jobs of the program (one worker): the k-th logged call of DaliLite is the job of the k-th pair.</summary>
-    private static List<(int X, int Y)> UsablePairList(Row r)
+    internal static List<(int X, int Y)> UsablePairList(Row r)
     {
         var pdb = r.Pdb;
         var usable = Enumerable.Range(0, r.Seqs.Length).Select(i => pdb[i] is { } p && TCoffeeAligner.TcPdbTemplateUsable(r.Seqs[i], p)).ToArray();
