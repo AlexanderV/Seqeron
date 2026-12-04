@@ -8,6 +8,7 @@
 |------|--------|-----------|-----|
 | `analyze_centromere` | Chromosome | `ChromosomeAnalyzer.AnalyzeCentromere` | [doc](../../../../docs/mcp/tools/chromosome/analyze_centromere.md) |
 | `analyze_karyotype` | Chromosome | `ChromosomeAnalyzer.AnalyzeKaryotype` | [doc](../../../../docs/mcp/tools/chromosome/analyze_karyotype.md) |
+| `analyze_reference_alignments` | Chromosome | `GenomeAssemblyAnalyzer.AnalyzeReferenceAlignments` | [doc](../../../../docs/mcp/tools/chromosome/analyze_reference_alignments.md) |
 | `analyze_scaffolds` | Chromosome | `GenomeAssemblyAnalyzer.AnalyzeScaffolds` | [doc](../../../../docs/mcp/tools/chromosome/analyze_scaffolds.md) |
 | `analyze_telomeres` | Chromosome | `ChromosomeAnalyzer.AnalyzeTelomeres` | [doc](../../../../docs/mcp/tools/chromosome/analyze_telomeres.md) |
 | `arm_ratio` | Chromosome | `ChromosomeAnalyzer.CalculateArmRatio` | [doc](../../../../docs/mcp/tools/chromosome/arm_ratio.md) |

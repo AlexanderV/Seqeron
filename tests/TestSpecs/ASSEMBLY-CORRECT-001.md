@@ -266,3 +266,7 @@ New opt-in API `SequenceAssembler.ErrorCorrectReadsQuake(reads, qualities, k, Qu
 ## R2-WP2 addendum (2026-12-04)
 
 Duplication sweep F270-F274: new tests are listed in the R2-WP2 addendum of `ASSEMBLY-DBG-001.md`; existing expectations unchanged.
+
+## R2-WP6 tests (2026-12-04)
+
+A19-26 MCP `count_qmers` / `estimate_quake_cutoff` (`QuakeQmerToolsTests`, Mcp.Alignment.Tests): `CountQmers_Binding_WeightsByQuality` (ACGT, k = 2, Q40: AC 1.9996, CG 0.9998), `CountQmers_InvalidArguments_SurfaceLibraryExceptions`, `EstimateQuakeCutoff_Binding_MatchesLibraryModel`, `EstimateQuakeCutoff_InvalidArguments_SurfaceLibraryExceptions`.

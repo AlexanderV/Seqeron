@@ -18,7 +18,7 @@
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3626](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3626)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3657](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3657)
 - Algorithm: [Quality Trimming](../../../algorithms/Assembly/Quality_Trimming.md)
 
 ## Input Schema

@@ -37,6 +37,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "estimate_telomere_length_from_ts_ratio",
         "extract_contigs",
         "filter_by_length",
+        "analyze_reference_alignments",
         "find_gaps",
         "find_heterochromatin_regions",
         "find_marker_hits",

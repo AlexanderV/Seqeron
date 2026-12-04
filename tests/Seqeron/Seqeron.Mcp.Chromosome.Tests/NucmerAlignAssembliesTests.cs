@@ -36,10 +36,10 @@ public class NucmerAlignAssembliesTests
     public void NucmerAlign_InvalidArguments_Throw()
     {
         var s = new List<NamedSequence> { new("a", "ACGT") };
-        Assert.Throws<ArgumentException>(() => ChromosomeTools.NucmerAlignAssemblies(null!, s));
-        Assert.Throws<ArgumentException>(() => ChromosomeTools.NucmerAlignAssemblies(s, null!));
-        Assert.Throws<ArgumentException>(() => ChromosomeTools.NucmerAlignAssemblies(s, s, breakLength: 0));
-        Assert.Throws<ArgumentException>(() => ChromosomeTools.NucmerAlignAssemblies(s, s, minCluster: 0));
+        Assert.Throws<ArgumentNullException>(() => ChromosomeTools.NucmerAlignAssemblies(null!, s));
+        Assert.Throws<ArgumentNullException>(() => ChromosomeTools.NucmerAlignAssemblies(s, null!));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeTools.NucmerAlignAssemblies(s, s, breakLength: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeTools.NucmerAlignAssemblies(s, s, minCluster: 0));
     }
 
     [Test]

@@ -1954,7 +1954,9 @@ public static partial class SequenceAssembler
     /// observations by the contig ends (biased towards short gaps).</param>
     /// <param name="Observations">Number of spanning pairs.</param>
     /// <param name="UsedMaximumLikelihood">False when a contig is not longer than 2σ, where GapEst's model is not used.</param>
-    public readonly record struct GapEstimate(double Gap, double NaiveGap, int Observations, bool UsedMaximumLikelihood);
+    /// <param name="StdDevGivenGap">BESST <c>stddev_given_d</c> at the estimated gap (<see cref="GapObservationStdDev"/>): the standard
+    /// deviation of the observed distances o expected under the model; NaN when <paramref name="UsedMaximumLikelihood"/> is false.</param>
+    public readonly record struct GapEstimate(double Gap, double NaiveGap, int Observations, bool UsedMaximumLikelihood, double StdDevGivenGap = double.NaN);
 
     /// <summary>
     /// Mate-edge length of one mate pair (Huson, Reinert &amp; Myers 2002, J. ACM 49:603, §2.1, Fig. 2):
@@ -2052,8 +2054,10 @@ public static partial class SequenceAssembler
     /// bound cannot be spanned); a root outside the bracket yields the bracket end. The bisection runs to 1e-9 bp (BESST stops at 0.1).
     /// As in BESST, the model is used only when both contigs are longer than 2σ; otherwise the naive estimate is returned
     /// (<see cref="GapEstimate.UsedMaximumLikelihood"/> false).</para>
-    /// <para>The estimate depends on the observations only through their mean. GapEst's variance of the estimate and the
-    /// log-normal insert-size variant of BESST are not implemented.</para>
+    /// <para>The estimate depends on the observations only through their mean. <see cref="GapEstimate.StdDevGivenGap"/> is BESST's
+    /// <c>stddev_given_d</c> at the estimate (<see cref="GapObservationStdDev"/>); the library parameters can be estimated from mapped
+    /// pairs with <see cref="EstimateInsertSize(IEnumerable{int}, IReadOnlyList{int}?, int, int)"/>. BESST's log-normal gap
+    /// estimator (<c>log_normal_param_est.GapEstimator</c>) is not implemented.</para>
     /// </remarks>
     /// <param name="insertMean">Library mean μ of the outer insert size.</param>
     /// <param name="insertStdDev">Library standard deviation σ &gt; 0.</param>
@@ -2102,7 +2106,9 @@ public static partial class SequenceAssembler
                 lower = d;
         }
 
-        return new GapEstimate((upper + lower) / 2.0, naive, observedDistances.Count, true);
+        double gapMl = (upper + lower) / 2.0;
+        return new GapEstimate(gapMl, naive, observedDistances.Count, true,
+            GapObservationStdDev(insertMean, insertStdDev, readLength, contig1Length, contig2Length, gapMl));
     }
 
     /// <summary>d + σ²·G′(d)/G(d) of <see cref="EstimateGapSize"/> (the expected naive gap given gap d).</summary>
@@ -2200,6 +2206,8 @@ public static partial class SequenceAssembler
     /// of the two −d-base windows (<see cref="OverlapAlignment"/> suffix/prefix, match 5 / mismatch −4 / gap −12/−4): if
     /// <c>matches ≥ minAlignedOverlap</c> and <c>matches/columns ≥ minAlignedIdentity</c> the tail is cut at the alignment start and
     /// replaced by the column consensus (mismatch = IUPAC union, gap column lower case), then the rest of the next contig follows.
+    /// Before each of these attempts fails for good ABySS chomps one trailing lower-case <c>n</c> of the placed tail and retries
+    /// the exact collapse (<paramref name="chompTrailingN"/>, default true; the chomped characters stay removed, as in ABySS).
     /// Failing that (no such overlap, overlap longer than a contig, or a zero estimate) the gap is of
     /// unknown size and <paramref name="unknownGapLength"/> gap characters are emitted (default
     /// <see cref="DefaultUnknownGapLength"/> = 100, NCBI AGP v2.1; ABySS and SSPACE emit a single
@@ -2215,6 +2223,7 @@ public static partial class SequenceAssembler
     /// <param name="alignOverlaps">Try the ABySS gapped overlap alignment for a negative gap whose overlap does not agree exactly (default true).</param>
     /// <param name="minAlignedOverlap">Minimum matching columns of that alignment (ABySS <c>minOverlap</c>, default 20).</param>
     /// <param name="minAlignedIdentity">Minimum matches/columns of that alignment (ABySS <c>minIdentity</c>, default 0.9).</param>
+    /// <param name="chompTrailingN">ABySS <c>MergeContigs</c>: when the exact collapse of a negative gap fails and the placed tail ends in a lower-case <c>n</c>, remove that character and retry (default true).</param>
     /// <param name="combinatorialConstraints">Apply Huson et al. §6 combinatorial constraints (mate-edges to the target path or through a third path) to place the active path within the 3σ window of a σ-carrying guiding edge (default false).</param>
     /// <returns>The scaffolds, one string per scaffold, ordered by their lowest contig index.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="contigs"/> or <paramref name="links"/> is null.</exception>
@@ -2229,7 +2238,8 @@ public static partial class SequenceAssembler
         bool alignOverlaps = true,
         int minAlignedOverlap = DefaultMinAlignedOverlap,
         double minAlignedIdentity = DefaultMinAlignedIdentity,
-        bool combinatorialConstraints = false)
+        bool combinatorialConstraints = false,
+        bool chompTrailingN = true)
     {
         ArgumentNullException.ThrowIfNull(contigs);
         ArgumentNullException.ThrowIfNull(links);
@@ -2319,7 +2329,7 @@ public static partial class SequenceAssembler
 
             foreach (var p in path) placed[p.Contig] = true;
             scaffolds.Add(SpellScaffold(path, contigs, joinGap, gapCharacter, unknownGapLength,
-                alignOverlaps ? (minAlignedOverlap, minAlignedIdentity) : null));
+                alignOverlaps ? (minAlignedOverlap, minAlignedIdentity) : null, chompTrailingN));
         }
 
         return scaffolds;
@@ -2654,7 +2664,7 @@ public static partial class SequenceAssembler
     /// </summary>
     private static string SpellScaffold(
         List<PlacedContig> path, IReadOnlyList<string> contigs, int[] joinGap, char gapCharacter, int unknownGapLength,
-        (int MinOverlap, double MinIdentity)? alignedOverlap)
+        (int MinOverlap, double MinIdentity)? alignedOverlap, bool chompTrailingN = true)
     {
         var sb = new StringBuilder();
         int sinceGap = 0;                              // bases placed after the last gap run
@@ -2677,16 +2687,12 @@ public static partial class SequenceAssembler
                 sb.Append(seq);
                 sinceGap = seq.Length;
             }
-            else if (gap < 0 && -(long)gap <= Math.Min(sinceGap, seq.Length)
-                     && OverlapAgrees(sb, seq, -gap))
+            else if (gap < 0 && -(long)gap <= seq.Length
+                     && TryCollapseExactOverlap(sb, seq, -gap, ref sinceGap, chompTrailingN))
             {
-                int overlap = -gap;
-                string tail = sb.ToString(sb.Length - overlap, overlap);
-                sb.Length -= overlap;
-                sb.Append(MergeContigs(tail, seq, overlap, resolveOverlapConflicts: true));
-                sinceGap += seq.Length - overlap;
+                // collapsed (ABySS MergeContigs createConsensus, retried after chomping trailing 'n' of the placed tail)
             }
-            else if (gap < 0 && alignedOverlap is { } thr && -(long)gap <= Math.Min(sinceGap, seq.Length)
+            else if (gap < 0 && alignedOverlap is { } thr && -(long)gap <= Math.Min(sinceGap, Math.Min(sb.Length, seq.Length))
                      && GappedOverlapOf(0, 1, sb.ToString(sb.Length + gap, -gap), seq.Substring(0, -gap),
                          thr.MinOverlap, thr.MinIdentity, null) is { } go)
             {
@@ -2710,6 +2716,31 @@ public static partial class SequenceAssembler
         }
 
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// ABySS <c>mergeContigs</c> first loop (<c>do { ao = tail(seq, overlap); o = createConsensus(ao, bo); if (!o.empty()) merge; } while (chomp(seq, 'n'))</c>):
+    /// try the exact-agreement collapse; if the −d windows disagree and the placed sequence ends in a lower-case <c>n</c>,
+    /// remove that one character (permanently, as the source does) and try again. Returns true when the overlap was collapsed.
+    /// </summary>
+    private static bool TryCollapseExactOverlap(StringBuilder sb, string seq, int overlap, ref int sinceGap, bool chompTrailingN)
+    {
+        while (true)
+        {
+            if (overlap <= Math.Min(sinceGap, sb.Length) && OverlapAgrees(sb, seq, overlap))
+            {
+                string tail = sb.ToString(sb.Length - overlap, overlap);
+                sb.Length -= overlap;
+                sb.Append(MergeContigs(tail, seq, overlap, resolveOverlapConflicts: true));
+                sinceGap += seq.Length - overlap;
+                return true;
+            }
+
+            if (!chompTrailingN || sb.Length == 0 || sb[^1] != 'n')
+                return false;
+            sb.Length--;
+            if (sinceGap > 0) sinceGap--;
+        }
     }
 
     /// <summary>ABySS createConsensus agreement: equal ignoring case, or either base is N.</summary>

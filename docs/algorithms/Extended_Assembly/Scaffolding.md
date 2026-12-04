@@ -168,8 +168,9 @@ overlap collapse when the −d bases agree [1][6]; 100-character unknown gap oth
   does not change the result. Huson §6 "additional combinatorial constraints" are the opt-in `combinatorialConstraints` (§5.6.1); without it the placement is fully determined by the guiding edge's distance.
 - Velvet Pebble read-pair repeat resolution on the de Bruijn graph (as opposed to contig-level scaffolding) is the separate opt-in `ResolveRepeatsWithReadPairs`, De_Bruijn_Graph_Assembly.md §5.3.2 (R1-WP31); its gap "jumps" (`-scaffolding`) are not modelled.
 - (Implemented since R1-WP18, A5-4b, §5.9: ABySS's fallback gapped overlap alignment and IUPAC union consensus.)
-- Gap-distance estimation is a separate step (§5.5); `Scaffold` takes the finished `gapSize`. Not implemented: GapEst's
-  variance of the estimate, BESST's log-normal insert-size variant, EM estimators.
+- Gap-distance estimation is a separate step (§5.5); `Scaffold` takes the finished `gapSize`. GapEst's `stddev_given_d` and BESST's
+  library insert-size estimator are in §5.5.1 (R2-WP7). Not implemented: BESST's log-normal gap estimator
+  (`log_normal_param_est.GapEstimator`, the consumer of the log-normal library parameters), EM estimators.
 
 ### 5.6.1 Combinatorial constraints (R2-WP4, A19-15)
 
@@ -214,6 +215,19 @@ off the behaviour is exactly that of §4 (end-to-end joins only; a link hitting 
   `N(o + d; μ, σ) w(o) / G(d)` (w = number of (o1, o2) positions with that sum, piecewise linear), ML condition
   `μ − mean(o) = d + σ² G′(d)/G(d)` solved by bisection in GapEst's bracket; naive gap `μ − mean(o)` when a contig ≤ 2σ.
   MCP `estimate_gap_size`, `bundle_mate_edges`.
+
+#### 5.5.1 `stddev_given_d` and BESST insert-size estimation (R2-WP7, A19-16 a/b)
+- `EstimateGapSize(...).StdDevGivenGap` = `SequenceAssembler.GapObservationStdDev(μ, σ, r, c1, c2, d)` at the ML gap: BESST `stddev_given_d`
+  (mathstats `param_est.py`; Sahlin et al. 2014 supplement, `var = b/g − (a/g)²`): the standard deviation of the observed distance o under
+  `N(o + d; μ, σ) w(o) / G(d)`. The three linear pieces of w are integrated on `[d+2r−1, min(c_min+d+r, μ+5σ)]`, `[…, min(c_max+d+r, μ+5σ)]`,
+  `[…, min(c_min+c_max+d+1, μ+5σ)]` (BESST's 5σ clamp); returns 0 for a negative / NaN variance as BESST. Evaluated with centred closed-form truncated-normal
+  moments (the source's un-centred antiderivatives overflow or cancel for small σ/μ — 22 of the 240 oracle cases — and are not reproduced there).
+- `SequenceAssembler.EstimateInsertSize(inserts, contigLengths?, minObservations = 1000)` = BESST `libmetrics.get_metrics` / `getdistr`:
+  (1) tail trimming — repeat { drop x ≥ mean + k·s or ≤ mean − k·s, `k = 1.5·MaxObsDistr(n, 0.95)` (A&S 26.2.23 quantile), re-estimate } until stable;
+  (2) per-size weights `1/max(S_i − (i−1)·N_i, 10000)` (contig-length bias, ≤ 1000 longest contigs; source quirks kept: table shift by one, stale contig length in the
+  inner loop) → adjusted mean / population sd / skewness / median / windowed mode (median of the fullest-window centres for window sizes 1, 6, …, 101);
+  (3) log-normal when skewness > 0.5 and `ln(median) > ln(mode)`: `μ = ln(median)`, `σ = √(ln(median) − ln(mode))`. Without `contigLengths` the weights are 1.
+  MCP `estimate_insert_size`; `estimate_gap_size` returns `stdDevGivenGap`.
 
 ### 5.7 SSPACE read-pair links (R1-WP16, A5-2)
 
@@ -344,5 +358,7 @@ Oracle: Python port of `alignOverlap`/`Backtrack`/`createConsensus` + the join r
 two-contig joins (negative gaps 18-47 with substitutions/indels in the overlap, gap estimate off by up to ±2); in the other 41 the
 ABySS port ends at an alignment of lower score than the exact Gotoh optimum (ABySS's heuristic pointer-based gap extension), so the
 two merge different alignments. Over 6000 random read pairs the exact score is ≥ the ABySS-port score in 100 % (equal in 94.6 %,
-strictly better in 323). Not implemented: ABySS's retry after chomping trailing `n` characters of the placed tail (the
-`sinceGap` window already excludes gap runs), ambiguity codes beyond the 15 IUPAC DNA codes.
+strictly better in 323). Implemented since R2-WP7 (A19-16 c): ABySS's retry after chomping trailing lower-case `n` of the placed tail
+(`do { ao = tail(seq); o = createConsensus(ao, bo); if (o) merge } while (chomp(seq, 'n'))`; the chomped characters stay removed;
+`Scaffold(..., chompTrailingN = true)`, MCP `scaffold_contigs.chompTrailingN`; oracle `scaffold_chomp_oracle.py`, 240 cases). Not implemented:
+ambiguity codes beyond the 15 IUPAC DNA codes.

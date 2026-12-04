@@ -128,7 +128,7 @@ All four N-run scanners (and `CalculateStatistics` gap fields) share one private
 | # | Item | Source behaviour | Seqeron behaviour |
 |---|------|------------------|-------------------|
 | 1 | IUPAC codes | QUAST → N; seqtk → gap | Bases (AGP; consistent with ASSEMBLY-STATS-001) |
-| 2 | GapType | AGP 7b = evidence type | heuristic, unsourced opt-in length class (Short < 10, Medium < 100, Long < 1000, Scaffold) with cut-offs as `GapLengthBins` parameters (defaults unchanged); not an AGP type (R1-WP27a, A10-1). Tests: `FindGaps_LengthBins_CustomCutoffs_ReclassifyAndDefaultsUnchanged`, `FindGaps_InvalidLengthBins_Throw`, `IsAgpUnknownSizeLength_OnlyExactly100` |
+| 2 | GapType (removed) | AGP 7b = evidence type | the unsourced Short/Medium/Long/Scaffold bins and `GapLengthBins` were removed (R2-WP6, A19-21) and replaced by `GapInfo.AgpComponentType` (AGP v2.1 column 5: `U` = length exactly 100, `N` otherwise); AGP 7b/8b stay not derivable. Tests: `FindGaps_AgpComponentType_UOnlyForLength100`, `AnalyzeGapDistribution_AgpComponentTypeCounts`, `IsAgpUnknownSizeLength_OnlyExactly100` |
 | 3 | Contig naming | QUAST numbers dropped pieces too | resolved (A10-2): ExtractContigs numbers every piece, as AnalyzeScaffolds |
 | 4 | FindGaps default | NCBI 10, seqtk 50 | 1 (every N-run; = CalculateStatistics); 10 via `DefaultScaffoldGapMinLength` |
 | 5 | Coordinates | AGP 1-based inclusive; BED half-open | 0-based, inclusive End (documented conversions) |

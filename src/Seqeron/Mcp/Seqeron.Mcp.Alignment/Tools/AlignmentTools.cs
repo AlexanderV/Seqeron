@@ -701,7 +701,8 @@ public class AlignmentTools
         [Description("For a negative gap whose overlap does not agree exactly, try the ABySS gapped overlap alignment before emitting the unknown-size gap (default true).")] bool alignOverlaps = true,
         [Description("Minimum matching columns of the gapped overlap alignment (ABySS minOverlap, default 20).")] int minAlignedOverlap = 20,
         [Description("Minimum identity matches/columns of the gapped overlap alignment (ABySS minIdentity, default 0.9).")] double minAlignedIdentity = 0.9,
-        [Description("Huson et al. 2002 §6 combinatorial constraints (default false): when a link with stdDev > 0 guides the merge of two paths, the placement of the active path is chosen within the 3σ window of the guide's distance so that unselected mate-edges to the target path (active contig before/after contig X, Fig. 4 a-b) and mate-edge pairs through a third path (Fig. 4 c-d; orientation parity checked) are satisfied; the guide's exact distance wins ties and when there is no constraint.")] bool combinatorialConstraints = false)
+        [Description("Huson et al. 2002 §6 combinatorial constraints (default false): when a link with stdDev > 0 guides the merge of two paths, the placement of the active path is chosen within the 3σ window of the guide's distance so that unselected mate-edges to the target path (active contig before/after contig X, Fig. 4 a-b) and mate-edge pairs through a third path (Fig. 4 c-d; orientation parity checked) are satisfied; the guide's exact distance wins ties and when there is no constraint.")] bool combinatorialConstraints = false,
+        [Description("ABySS MergeContigs: when the exact collapse of a negative gap fails and the placed tail ends in a lower-case n, remove that character and retry (default true).")] bool chompTrailingN = true)
     {
         if (unknownGapLength < 1)
             throw new ArgumentOutOfRangeException(nameof(unknownGapLength), unknownGapLength, "unknownGapLength must be >= 1.");
@@ -720,7 +721,7 @@ public class AlignmentTools
 
         var scaffolds = global::Seqeron.Genomics.Alignment.SequenceAssembler.Scaffold(
             contigs, srcLinks, gapCharacter[0], unknownGapLength, transitiveReduction,
-            alignOverlaps, minAlignedOverlap, minAlignedIdentity, combinatorialConstraints);
+            alignOverlaps, minAlignedOverlap, minAlignedIdentity, combinatorialConstraints, chompTrailingN);
 
         var arr = new string[scaffolds.Count];
         for (int i = 0; i < scaffolds.Count; i++)
@@ -729,7 +730,7 @@ public class AlignmentTools
     }
 
     [McpServerTool(Name = "estimate_gap_size", Title = "Assembly — Estimate Scaffold Gap Size (GapEst ML)", ReadOnly = true)]
-    [Description("Maximum-likelihood gap size between two contigs from the mate pairs that span it (GapEst, Sahlin, Street, Lundeberg & Arvestad 2012): corrects the naive estimate mean insert - mean(o) for the truncation of the observed distances by the contig ends. Each observation o = distance from the outer end of read 1 to the end of contig 1 facing the gap + the same for read 2 (reads included). Root of mean insert - mean(o) = d + sigma^2 G'(d)/G(d) found by bisection in GapEst's bracket; negative = overlap. When a contig is not longer than 2 sigma (as BESST) the naive gap is returned (usedMaximumLikelihood false). The estimate depends on the observations only through their mean.")]
+    [Description("Maximum-likelihood gap size between two contigs from the mate pairs that span it (GapEst, Sahlin, Street, Lundeberg & Arvestad 2012): corrects the naive estimate mean insert - mean(o) for the truncation of the observed distances by the contig ends. Each observation o = distance from the outer end of read 1 to the end of contig 1 facing the gap + the same for read 2 (reads included). Root of mean insert - mean(o) = d + sigma^2 G'(d)/G(d) found by bisection in GapEst's bracket; negative = overlap. When a contig is not longer than 2 sigma (as BESST) the naive gap is returned (usedMaximumLikelihood false). The estimate depends on the observations only through their mean; stdDevGivenGap is BESST's stddev_given_d at the estimate (the standard deviation of the observed distances expected under the model, closed-form truncated-normal moments; absent when the naive gap is returned).")]
     public static GapEstimateResult EstimateGapSize(
         [Description("Library mean outer insert size (> 0).")] double insertMean,
         [Description("Library insert size standard deviation (> 0).")] double insertStdDev,
@@ -743,7 +744,23 @@ public class AlignmentTools
 
         var e = global::Seqeron.Genomics.Alignment.SequenceAssembler.EstimateGapSize(
             insertMean, insertStdDev, readLength, contig1Length, contig2Length, observedDistances);
-        return new GapEstimateResult(e.Gap, e.NaiveGap, e.Observations, e.UsedMaximumLikelihood);
+        return new GapEstimateResult(e.Gap, e.NaiveGap, e.Observations, e.UsedMaximumLikelihood,
+            double.IsNaN(e.StdDevGivenGap) ? null : e.StdDevGivenGap);
+    }
+
+    [McpServerTool(Name = "estimate_insert_size", Title = "Assembly — Estimate Library Insert Size (BESST)", ReadOnly = true)]
+    [Description("Library insert-size mean/stddev from the template lengths of mapped pairs as BESST 2.2.8 does (libmetrics.get_metrics/getdistr): (1) tail trimming: repeat { drop observations farther than 1.5*MaxObsDistr(n, 0.95) standard deviations from the mean (normal quantile, Abramowitz & Stegun 26.2.23) and recompute } until none is dropped; (2) contig-length bias adjustment: each insert size i is weighted 1/max(S_i - (i-1)*N_i, 10000) with N_i, S_i = number and total length of the (<= 1000 longest) contigs not shorter than i (weights constant without contigLengths); mean, population stddev, skewness, median and the windowed mode of the weighted histogram; (3) log-normal decision: skewness > 0.5 and ln(median) > ln(mode) gives logNormalMu = ln(median), logNormalSigma = sqrt(ln(median) - ln(mode)). Insert = |tlen| for FR libraries, |tlen| + 2*read length for RF (the caller's job).")]
+    public static InsertSizeResult EstimateInsertSize(
+        [Description("Insert sizes (>= 0) of the uniquely, properly mapped pairs.")] int[] observedInserts,
+        [Description("Lengths of the assembly's contigs (the 1000 longest are used) for the bias weights; omit for constant weights.")] int[]? contigLengths = null,
+        [Description("Minimum number of observations (>= 3); BESST requires more than 1000 (default 1000).")] int minObservations = 1000)
+    {
+        if (observedInserts is null)
+            throw new ArgumentException("Observed inserts cannot be null", nameof(observedInserts));
+
+        var e = global::Seqeron.Genomics.Alignment.SequenceAssembler.EstimateInsertSize(observedInserts, contigLengths, minObservations);
+        return new InsertSizeResult(e.Mean, e.StdDev, e.Skewness, e.UnadjustedMean, e.UnadjustedStdDev, e.UnadjustedSkewness,
+            e.Median, e.Mode, e.LogNormal, e.LogNormalMu, e.LogNormalSigma, e.Observations, e.Retained);
     }
 
     [McpServerTool(Name = "bundle_mate_edges", Title = "Assembly — Bundle Mate-Edges (Huson et al. 2002)", ReadOnly = true)]
@@ -868,7 +885,8 @@ public class AlignmentTools
             reads.AddRange(extraReads);
         var contigs = global::Seqeron.Genomics.Alignment.SequenceAssembler.ResolveRepeatsWithReadPairs(
             reads, idx, k, insertLength, insertStdDev, expectedCoverage, minPairCount, pairedExpFraction, minContigLength);
-        return new RepeatResolutionResult(contigs.ToArray(), contigs.Count, contigs.Count == 0 ? 0 : contigs.Max(c => c.Length), contigs.Sum(c => c.Length));
+        var stats = global::Seqeron.Genomics.Alignment.SequenceAssembler.CalculateStats(contigs, 0);
+        return new RepeatResolutionResult(contigs.ToArray(), contigs.Count, stats.LongestContig, stats.TotalLength);
     }
 
     [McpServerTool(Name = "calculate_coverage", Title = "Assembly — Per-Base Coverage Depth", ReadOnly = true)]
@@ -1094,6 +1112,31 @@ public class AlignmentTools
         return new QuakeCorrectionResult(
             result.Reads.Select(r => new QuakeReadResult(r.Index, r.Sequence, r.Quality, r.Status.ToString())).ToArray(),
             result.Cutoff, result.TrustedKmers);
+    }
+
+    [McpServerTool(Name = "count_qmers", Title = "Reads — Quake q-mer Counts (count-qmers)", ReadOnly = true)]
+    [Description("Quality-weighted q-mer counts of Quake (Kelley, Schatz & Salzberg 2010; github.com/davek44/Quake count-qmers.cpp CountMers): every k-mer occurrence adds the product over its k bases of max(0.25, 1 - 10^(-Q/10)) (a perfect-quality occurrence counts 1); occurrences containing a non-ACGT base or with weight <= 1e-4 are skipped; a k-mer and its reverse complement share the lexicographically smaller key; counts are rounded to six decimals (Quake %f output). Returns the canonical k-mers ordered by k-mer.")]
+    public static QmerCountsResult CountQmers(
+        [Description("Reads (ACGTN, any case).")] string[] reads,
+        [Description("FASTQ quality strings, one per read, same length as the read.")] string[] qualities,
+        [Description("q-mer length (>= 1).")] int kmerSize,
+        [Description("ASCII offset of the qualities: 33 (Sanger/Illumina 1.8+) or 64; any value in [33, 126].")] int phredOffset = 33)
+    {
+        var counts = global::Seqeron.Genomics.Alignment.SequenceAssembler.CountQmers(
+            reads ?? Array.Empty<string>(), qualities ?? Array.Empty<string>(), kmerSize, phredOffset);
+        var items = counts.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => new QmerCountItem(kv.Key, kv.Value)).ToArray();
+        return new QmerCountsResult(items, items.Length);
+    }
+
+    [McpServerTool(Name = "estimate_quake_cutoff", Title = "Reads — Quake Coverage Model Cut-off (cov_model_qmer.r)", ReadOnly = true)]
+    [Description("Quake's trusted / untrusted q-mer count cut-off (cov_model_qmer.r): the counts are modelled as a mixture of an error component, gamma(shape.e, scale.e) discretised on integer bins with weight p.e, and true q-mers with a zeta(zp.copy) copy number c in 1..30 and count ~ Normal(c*u.v, c*var.v); the six parameters are fitted by R optim BFGS (a port of vmmin) and the cut-off is the count in [argmax gamma density, 25] on a 0.01 grid whose error/true likelihood ratio is closest to the goal ratio. Large inputs are subsampled deterministically (evenly spaced) instead of random.sample. Fails (InvalidOperationException) when no reliable true-coverage peak exists.")]
+    public static QuakeCutoffResult EstimateQuakeCutoff(
+        [Description("Q-mer counts (e.g. from count_qmers); at least a few hundred values for a meaningful fit.")] double[] counts,
+        [Description("Likelihood ratio goal of the cut-off (quake.py --ratio, default 200).")] int ratio = 200,
+        [Description("Maximum number of counts used (cov_model.py samples 30000).")] int sampleSize = 30000)
+    {
+        var m = global::Seqeron.Genomics.Alignment.SequenceAssembler.EstimateQuakeCutoff(counts, ratio, sampleSize);
+        return new QuakeCutoffResult(m.Cutoff, m.ZetaP, m.ErrorProbability, m.ErrorShape, m.ErrorScale, m.Mean, m.Variance, m.NegativeLogLikelihood);
     }
 
     [McpServerTool(Name = "quality_trim_index", Title = "Reads — Quality Trim Interval (cutadapt quality_trim_index)", ReadOnly = true)]

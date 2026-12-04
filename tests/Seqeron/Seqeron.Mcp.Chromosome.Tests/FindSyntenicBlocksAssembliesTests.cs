@@ -26,12 +26,12 @@ public class FindSyntenicBlocksAssembliesTests
     {
         var a = new List<NamedSequence> { new("s1", Rand(7, 5000)) };
         Assert.DoesNotThrow(() => ChromosomeTools.FindSyntenicBlocksAssemblies(a, a));
-        Assert.Throws<ArgumentException>(() => ChromosomeTools.FindSyntenicBlocksAssemblies(null!, a));
-        Assert.Throws<ArgumentException>(() => ChromosomeTools.FindSyntenicBlocksAssemblies(a, null!));
-        Assert.Throws<ArgumentException>(() => ChromosomeTools.FindSyntenicBlocksAssemblies(a, a, minBlockSize: 0));
-        Assert.Throws<ArgumentException>(() => ChromosomeTools.FindSyntenicBlocksAssemblies(a, a, kmerSize: 0));
-        Assert.Throws<ArgumentException>(() => ChromosomeTools.FindSyntenicBlocksAssemblies(a, a, maxGap: -1));
-        Assert.Throws<ArgumentException>(() => ChromosomeTools.FindSyntenicBlocksAssemblies(a, a, diagonalDifference: -1));
+        Assert.Throws<ArgumentNullException>(() => ChromosomeTools.FindSyntenicBlocksAssemblies(null!, a));
+        Assert.Throws<ArgumentNullException>(() => ChromosomeTools.FindSyntenicBlocksAssemblies(a, null!));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeTools.FindSyntenicBlocksAssemblies(a, a, minBlockSize: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeTools.FindSyntenicBlocksAssemblies(a, a, kmerSize: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeTools.FindSyntenicBlocksAssemblies(a, a, maxGap: -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeTools.FindSyntenicBlocksAssemblies(a, a, diagonalDifference: -1));
     }
 
     [Test]

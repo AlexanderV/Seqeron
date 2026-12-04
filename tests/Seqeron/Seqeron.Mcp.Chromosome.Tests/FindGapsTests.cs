@@ -35,7 +35,7 @@ public class FindGapsTests
             Assert.That(g.Start, Is.EqualTo(3));
             Assert.That(g.End, Is.EqualTo(7));
             Assert.That(g.Length, Is.EqualTo(5));
-            Assert.That(g.GapType, Is.EqualTo("Short"));
+            Assert.That(g.AgpComponentType, Is.EqualTo("N"));
         });
     }
 

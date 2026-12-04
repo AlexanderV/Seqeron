@@ -73,7 +73,7 @@ public record GapDistributionResult(
     double MeanLength,
     double MedianLength,
     int MaxLength,
-    IReadOnlyDictionary<string, int> TypeCounts);
+    IReadOnlyDictionary<string, int> AgpComponentTypeCounts);
 
 /// <summary>
 /// Contig entry inside a scaffold (replaces value-tuple in source ScaffoldStructure).
@@ -183,7 +183,7 @@ public record GenomeScopeFitResult(
     int Ploidy, int K, double Repetitiveness, IReadOnlyList<double> Heterozygosities, double Heterozygosity,
     double KmerCoverage, double KmerCoverageStdErr, double Bias, double ModelLength, double GenomeSize,
     double RepeatLength, double UniqueLength, double RepeatFraction, double ErrorRate, double ErrorKmers,
-    double TotalKmers, double Deviance, int Round);
+    double TotalKmers, double Deviance, int Round, int Topology = 0);
 
 // ---- Spliced protein-to-genome alignment (B10 R1-WP23, A11-3b) ----
 public record SplicedProteinHitsResult(IReadOnlyList<SourceGa.SplicedProteinHit> Items);

@@ -39,32 +39,17 @@ public static partial class GenomeAssemblyAnalyzer
         long CumulativeLength);
 
     /// <summary>
-    /// Gap information in assembly. <c>GapType</c> is the opt-in, <b>heuristic, unsourced</b> Seqeron length class
-    /// (see <see cref="GapLengthBins"/>); it is not an AGP v2.1 column 7b gap type.
+    /// Gap information in assembly. <c>AgpComponentType</c> is the AGP v2.1 column-5 component type that can be
+    /// derived from a FASTA: <c>"U"</c> (gap of unknown size, whose length is exactly 100, column 6b) when the run
+    /// length equals <see cref="GenomeAssemblyAnalyzer.AgpUnknownGapLength"/>, otherwise <c>"N"</c> (gap of
+    /// specified size). The AGP 7b gap type and 8b linkage evidence are not derivable from a sequence.
     /// </summary>
     public readonly record struct GapInfo(
         string SequenceId,
         int Start,
         int End,
         int Length,
-        string GapType);
-
-    /// <summary>
-    /// Upper bounds of the Seqeron gap length classes <c>Short</c> (&lt; <see cref="ShortBelow"/>),
-    /// <c>Medium</c> (&lt; <see cref="MediumBelow"/>), <c>Long</c> (&lt; <see cref="LongBelow"/>) and
-    /// <c>Scaffold</c> (otherwise). <b>Heuristic, unsourced convenience classification</b>: neither the AGP v2.1
-    /// specification, NCBI, UCSC nor QUAST define gap length bins (AGP only knows gap types in column 7b and, for
-    /// column 5, N = specified size / U = unknown size with length exactly 100); the defaults (10/100/1000) are kept
-    /// for backward compatibility and are parameters so a caller can supply their own cut-offs.
-    /// </summary>
-    /// <param name="ShortBelow">Gaps shorter than this are "Short" (default 10).</param>
-    /// <param name="MediumBelow">Gaps shorter than this are "Medium" (default 100).</param>
-    /// <param name="LongBelow">Gaps shorter than this are "Long", longer ones "Scaffold" (default 1000).</param>
-    public readonly record struct GapLengthBins(int ShortBelow = 10, int MediumBelow = 100, int LongBelow = 1000)
-    {
-        /// <summary>The backward-compatible defaults 10 / 100 / 1000.</summary>
-        public static GapLengthBins Default => new(10, 100, 1000);
-    }
+        string AgpComponentType);
 
     /// <summary>
     /// WindowMasker count-database parameters (the <c>t_low</c>, <c>t_extend</c>, <c>t_threshold</c>, <c>t_high</c>
@@ -722,33 +707,28 @@ public static partial class GenomeAssemblyAnalyzer
     /// codes are bases (AGP v2.1, NCBI gapped format). With the default 1 the gaps are
     /// exactly those counted by <see cref="CalculateStatistics"/> (same <paramref name="nonAcgtAsGap"/>); pass
     /// <see cref="DefaultScaffoldGapMinLength"/> (10) for the NCBI assembly-gap convention.
-    /// <see cref="GapInfo.GapType"/> is a <b>heuristic, unsourced</b> Seqeron length class (default &lt; 10 "Short",
-    /// &lt; 100 "Medium", &lt; 1000 "Long", else "Scaffold"; no AGP/NCBI/UCSC/QUAST source defines length bins) with
-    /// cut-offs given by <paramref name="lengthBins"/>; it is <b>not</b> the AGP column 7b gap type, which records
-    /// linkage evidence that a sequence does not carry.
+    /// <see cref="GapInfo.AgpComponentType"/> is the AGP v2.1 column-5 kind: <c>U</c> (unknown size, column 6b
+    /// requires length exactly 100) for a run of length 100, <c>N</c> (specified size) otherwise; the AGP column 7b
+    /// gap type and 8b linkage evidence record information that a sequence does not carry and are not derived.
     /// </remarks>
     /// <param name="sequences">Assembled sequences.</param>
     /// <param name="minGapLength">Minimum gap length (≥ 1).</param>
     /// <param name="nonAcgtAsGap">true (default): every non-ACGT symbol is a gap symbol (QUAST); false: N/n only.</param>
-    /// <param name="lengthBins">Cut-offs of the heuristic <see cref="GapInfo.GapType"/> classes (default 10/100/1000).</param>
     /// <exception cref="ArgumentNullException"><paramref name="sequences"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="minGapLength"/> &lt; 1.</exception>
     /// <exception cref="ArgumentException">A sequence is null (raised during enumeration).</exception>
     public static IEnumerable<GapInfo> FindGaps(
         IEnumerable<(string Id, string Sequence)> sequences,
         int minGapLength = 1,
-        bool nonAcgtAsGap = true,
-        GapLengthBins? lengthBins = null)
+        bool nonAcgtAsGap = true)
     {
         ArgumentNullException.ThrowIfNull(sequences);
         ValidateMinGapLength(minGapLength);
-        var bins = lengthBins ?? GapLengthBins.Default;
-        ValidateBins(bins);
-        return FindGapsIterator(sequences, minGapLength, nonAcgtAsGap, bins);
+        return FindGapsIterator(sequences, minGapLength, nonAcgtAsGap);
     }
 
     private static IEnumerable<GapInfo> FindGapsIterator(
-        IEnumerable<(string Id, string Sequence)> sequences, int minGapLength, bool nonAcgtAsGap, GapLengthBins bins)
+        IEnumerable<(string Id, string Sequence)> sequences, int minGapLength, bool nonAcgtAsGap)
     {
         foreach (var entry in sequences)
         {
@@ -756,28 +736,16 @@ public static partial class GenomeAssemblyAnalyzer
             foreach (var (start, length) in EnumerateGapRuns(sequence, nonAcgtAsGap))
             {
                 if (length >= minGapLength)
-                    yield return new GapInfo(entry.Id, start, start + length - 1, length, ClassifyGap(length, bins));
+                    yield return new GapInfo(entry.Id, start, start + length - 1, length, AgpComponentTypeOf(length));
             }
         }
     }
 
     /// <summary>
-    /// Classifies gap by length (heuristic, unsourced Seqeron bins, see <see cref="GapLengthBins"/>; not an AGP gap type).
+    /// AGP v2.1 column-5 component type derivable from a gap length: <c>U</c> for exactly 100 (unknown size, 6b),
+    /// <c>N</c> (specified size) otherwise.
     /// </summary>
-    private static void ValidateBins(GapLengthBins lengthBins)
-    {
-        if (lengthBins.ShortBelow < 1 || lengthBins.MediumBelow <= lengthBins.ShortBelow || lengthBins.LongBelow <= lengthBins.MediumBelow)
-            throw new ArgumentOutOfRangeException(nameof(lengthBins), lengthBins,
-                "Gap length bins must satisfy 1 <= ShortBelow < MediumBelow < LongBelow.");
-    }
-
-    private static string ClassifyGap(int length, GapLengthBins bins)
-    {
-        if (length < bins.ShortBelow) return "Short";
-        if (length < bins.MediumBelow) return "Medium";
-        if (length < bins.LongBelow) return "Long";
-        return "Scaffold";
-    }
+    public static string AgpComponentTypeOf(int length) => IsAgpUnknownSizeLength(length) ? "U" : "N";
 
     /// <summary>
     /// AGP v2.1 length of a gap of unknown size (component type <c>U</c>): exactly 100
@@ -786,9 +754,10 @@ public static partial class GenomeAssemblyAnalyzer
     public const int AgpUnknownGapLength = 100;
 
     /// <summary>
-    /// True when a gap of this length <i>can</i> be an AGP v2.1 unknown-size gap (column 5 = <c>U</c>, which
-    /// requires length 100). Necessary, not sufficient: an <c>N</c> (specified-size) gap may also be 100 long, and the
-    /// AGP 7b gap type / 8b linkage evidence cannot be derived from a FASTA (BLOCKED B-1).
+    /// True when a gap of this length is read as an AGP v2.1 unknown-size gap (column 5 = <c>U</c>, which
+    /// requires length 100). A specified-size <c>N</c> gap of exactly 100 is indistinguishable in a FASTA and is
+    /// reported as <c>U</c> (the GenBank/EMBL/DDBJ convention for a 100-N run); the AGP 7b gap type / 8b linkage
+    /// evidence cannot be derived from a FASTA (BLOCKED B-1).
     /// </summary>
     public static bool IsAgpUnknownSizeLength(int length) => length == AgpUnknownGapLength;
 
@@ -798,11 +767,12 @@ public static partial class GenomeAssemblyAnalyzer
     /// <remarks>
     /// Count, arithmetic mean, sample median (mean of the two central values for an even count, numpy
     /// <c>median</c> / <see cref="StatisticsHelper.Median"/>, as <see cref="CalculateStatistics"/>
-    /// MedianLength), maximum gap length and the number of gaps per <see cref="GapInfo.GapType"/>.
+    /// MedianLength), maximum gap length and the number of gaps per AGP component type (<c>"N"</c> specified size,
+    /// <c>"U"</c> unknown size; see <see cref="GapInfo.AgpComponentType"/>; only types present are keys).
     /// An empty list returns all zeros and an empty map.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="gaps"/> is null.</exception>
-    public static (int Count, double MeanLength, double MedianLength, int MaxLength, IReadOnlyDictionary<string, int> TypeCounts)
+    public static (int Count, double MeanLength, double MedianLength, int MaxLength, IReadOnlyDictionary<string, int> AgpComponentTypeCounts)
         AnalyzeGapDistribution(IEnumerable<GapInfo> gaps)
     {
         ArgumentNullException.ThrowIfNull(gaps);
@@ -812,7 +782,7 @@ public static partial class GenomeAssemblyAnalyzer
             return (0, 0, 0, 0, new Dictionary<string, int>());
 
         var lengths = gapList.Select(g => (double)g.Length).ToArray();
-        var typeCounts = gapList.GroupBy(g => g.GapType)
+        var typeCounts = gapList.GroupBy(g => g.AgpComponentType)
                                 .ToDictionary(g => g.Key, g => g.Count());
 
         return (
@@ -843,25 +813,21 @@ public static partial class GenomeAssemblyAnalyzer
     /// <param name="scaffolds">Scaffolds.</param>
     /// <param name="minGapLength">Minimum gap-run length that splits contigs (≥ 1).</param>
     /// <param name="nonAcgtAsGap">true (default): every non-ACGT symbol is a gap symbol (QUAST); false: N/n only.</param>
-    /// <param name="lengthBins">Cut-offs of the heuristic <see cref="GapInfo.GapType"/> classes (default 10/100/1000).</param>
     /// <exception cref="ArgumentNullException"><paramref name="scaffolds"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="minGapLength"/> &lt; 1 or invalid bins.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="minGapLength"/> &lt; 1.</exception>
     /// <exception cref="ArgumentException">A sequence is null (raised during enumeration).</exception>
     public static IEnumerable<ScaffoldStructure> AnalyzeScaffolds(
         IEnumerable<(string Id, string Sequence)> scaffolds,
         int minGapLength = DefaultScaffoldGapMinLength,
-        bool nonAcgtAsGap = true,
-        GapLengthBins? lengthBins = null)
+        bool nonAcgtAsGap = true)
     {
         ArgumentNullException.ThrowIfNull(scaffolds);
         ValidateMinGapLength(minGapLength);
-        var bins = lengthBins ?? GapLengthBins.Default;
-        ValidateBins(bins);
-        return AnalyzeScaffoldsIterator(scaffolds, minGapLength, nonAcgtAsGap, bins);
+        return AnalyzeScaffoldsIterator(scaffolds, minGapLength, nonAcgtAsGap);
     }
 
     private static IEnumerable<ScaffoldStructure> AnalyzeScaffoldsIterator(
-        IEnumerable<(string Id, string Sequence)> scaffolds, int minGapLength, bool nonAcgtAsGap, GapLengthBins bins)
+        IEnumerable<(string Id, string Sequence)> scaffolds, int minGapLength, bool nonAcgtAsGap)
     {
         foreach (var entry in scaffolds)
         {
@@ -874,7 +840,7 @@ public static partial class GenomeAssemblyAnalyzer
                 contigs.Add(($"{id}_contig{c + 1}", pieces[c].Start, pieces[c].End - 1));
 
             var gaps = runs
-                .Select(r => new GapInfo(id, r.Start, r.Start + r.Length - 1, r.Length, ClassifyGap(r.Length, bins)))
+                .Select(r => new GapInfo(id, r.Start, r.Start + r.Length - 1, r.Length, AgpComponentTypeOf(r.Length)))
                 .ToList();
 
             yield return new ScaffoldStructure(

@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Alignment
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Alignment"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (48)
+## Tools (51)
 
 | Tool | Description |
 |------|-------------|
@@ -33,6 +33,8 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `edit_alignment` | Optimal global unit-cost (Levenshtein) alignment of query against target in edlib's convention: operations '=' match, 'X' mismatch, 'I' que… |
 | `error_correct_reads` | Corrects substitution errors with the Musket k-mer spectrum corrector (Liu, Schmidt & Maskell 2013). k-mers with multiplicity >= minKmerFrequ… |
 | `error_correct_reads_quake` | Quality-aware q-mer error correction of Quake (Kelley, Schatz & Salzberg 2010): quality-weighted q-mer counts, cut-off from the Quake coverage model or an explicit value, likelihood-ordered substitution search with a learned error model, BWA 3' trim, minimum read length. |
+| `count_qmers` | Quake quality-weighted q-mer counts (count-qmers.cpp): product of `max(0.25, 1 − 10^(−Q/10))` over the k bases, canonical k-mers, N / weight ≤ 1e-4 skipped. |
+| `estimate_quake_cutoff` | Quake coverage-model cut-off (cov_model_qmer.r): error-gamma + zeta-copy-number Normal mixture fitted by R-compatible BFGS; cut-off at the likelihood-ratio goal. |
 | `find_all_overlaps` | Computes all suffix-of-i / prefix-of-j overlaps between read pairs above minOverlap length and minIdentity ratio. |
 | `find_best_match` | Returns the single best (minimum-Hamming-distance) fixed-length window of pattern inside sequence. |
 | `find_edit_end_positions` | Sellers (1980) k-differences search: reports every 0-based end position j in sequence at which some substring ending at j is within maxEdit… |
@@ -52,6 +54,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `quality_trim_reads` | Trims the 3' end of quality-encoded reads with the BWA/cutadapt running-sum rule (single cutoff = cutadapt `-q C`; the 5' end only when `cutoffFront` is given); optional `--nextseq-trim` / `--poly-a`; returns trimmed qualities; encoding auto-detected (IO `DetectEncoding`) when `phredOffset` is omitted. |
 | `scaffold_contigs` | Builds scaffolds by joining contigs using paired-end link records, inserting gapCharacter between linked contigs to span the indicated ga… |
 | `estimate_gap_size` | Maximum-likelihood gap size between two contigs from spanning mate pairs (GapEst, Sahlin et al. 2012), corrected for truncation by the contig ends. |
+| `estimate_insert_size` | Library insert-size mean/stddev from mapped-pair template lengths as BESST does: tail trimming (1.5 x MaxObsDistr), contig-length bias weights, skewness/median/mode and the log-normal decision (Sahlin et al. 2012/2014; BESST 2.2.8 libmetrics). |
 | `build_scaffold_links` | Scaffolding links from aligned read pairs with SSPACE-Basic's counting, `-k` / `-a` / `-z` filters and layout (Boetzer et al. 2011); output feeds `scaffold_contigs`. |
 | `build_scaffold_links_from_pairs` | End-to-end SSPACE links from unaligned read pairs: mates placed with the Bowtie 2 end-to-end model (unique, as `bowtie -m 1`), then `build_scaffold_links`. |
 | `bundle_mate_edges` | Bundles mate-edges between the same two contig ends (Huson, Reinert & Myers 2002 section 2.2): inverse-variance mean length, sigma and weight. |

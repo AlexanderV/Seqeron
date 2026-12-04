@@ -82,6 +82,6 @@ public class GeneticCodeToolsTests
             Assert.That(all.AmbiguousExtraBases, Is.EqualTo(1000));
         });
         Assert.Throws<ArgumentException>(() => ChromosomeTools.EvaluateAssemblyReference(reference, assembly, al, ambiguityUsage: "some"));
-        Assert.Throws<ArgumentException>(() => ChromosomeTools.EvaluateAssemblyReference(reference, assembly, al, ambiguityScore: 1.5));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeTools.EvaluateAssemblyReference(reference, assembly, al, ambiguityScore: 1.5));
     }
 }

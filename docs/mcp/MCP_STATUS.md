@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 516 | 516 |
-| Schema+Binding tests | 516 | 516 |
-| Docs (.md + .mcp.json) | 516 | 516 |
+| Gold-standard binding | 520 | 520 |
+| Schema+Binding tests | 520 | 520 |
+| Docs (.md + .mcp.json) | 520 | 520 |
 
 ## Per-server summary
 
@@ -20,10 +20,10 @@
 | Core | SuffixTree.Mcp.Core | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 | Sequence | Seqeron.Mcp.Sequence | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
 | Parsers | Seqeron.Mcp.Parsers | 41 | 41/41 | 41/41 | 41/41 | ✅ done |
-| Alignment | Seqeron.Mcp.Alignment | 48 | 48/48 | 48/48 | 48/48 | ✅ done |
+| Alignment | Seqeron.Mcp.Alignment | 51 | 51/51 | 51/51 | 51/51 | ✅ done |
 | Analysis | Seqeron.Mcp.Analysis | 127 | 127/127 | 127/127 | 127/127 | ✅ done |
 | Annotation | Seqeron.Mcp.Annotation | 130 | 130/130 | 130/130 | 130/130 | ✅ done |
-| Chromosome | Seqeron.Mcp.Chromosome | 36 | 36/36 | 36/36 | 36/36 | ✅ done |
+| Chromosome | Seqeron.Mcp.Chromosome | 37 | 37/37 | 37/37 | 37/37 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 19 | 19/19 | 19/19 | 19/19 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 56 | 56/56 | 56/56 | 56/56 | ✅ done |
 | Phylogenetics | Seqeron.Mcp.Phylogenetics | 13 | 13/13 | 13/13 | 13/13 | ✅ done |
@@ -140,7 +140,7 @@
 | 40 | `vcf_variant_length` | ☑ | ☑ | ☑ |
 | 41 | `vcf_write` | ☑ | ☑ | ☑ |
 
-### Alignment (Seqeron.Mcp.Alignment) — 48 tools
+### Alignment (Seqeron.Mcp.Alignment) — 51 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -163,35 +163,38 @@
 | 17 | `error_correct_reads` | ☑ | ☑ | ☑ |
 | 18 | `error_correct_reads_quake` | ☑ | ☑ | ☑ |
 | 19 | `estimate_gap_size` | ☑ | ☑ | ☑ |
-| 20 | `estimate_kmer_cutoff` | ☑ | ☑ | ☑ |
-| 21 | `find_all_overlaps` | ☑ | ☑ | ☑ |
-| 22 | `find_all_overlaps_gapped` | ☑ | ☑ | ☑ |
-| 23 | `find_best_match` | ☑ | ☑ | ☑ |
-| 24 | `find_edit_end_positions` | ☑ | ☑ | ☑ |
-| 25 | `find_maximal_non_branching_paths` | ☑ | ☑ | ☑ |
-| 26 | `find_overlap` | ☑ | ☑ | ☑ |
-| 27 | `find_overlap_gapped` | ☑ | ☑ | ☑ |
-| 28 | `find_with_edits` | ☑ | ☑ | ☑ |
-| 29 | `find_with_mismatches` | ☑ | ☑ | ☑ |
-| 30 | `format_alignment` | ☑ | ☑ | ☑ |
-| 31 | `frequent_kmers_with_mismatches` | ☑ | ☑ | ☑ |
-| 32 | `frequent_kmers_with_mismatches_and_revcomp` | ☑ | ☑ | ☑ |
-| 33 | `global_align` | ☑ | ☑ | ☑ |
-| 34 | `kmer_multiplicity_histogram` | ☑ | ☑ | ☑ |
-| 35 | `local_align` | ☑ | ☑ | ☑ |
-| 36 | `mate_edge_length` | ☑ | ☑ | ☑ |
-| 37 | `merge_contigs` | ☑ | ☑ | ☑ |
-| 38 | `merge_sequences` | ☑ | ☑ | ☑ |
-| 39 | `multiple_align` | ☑ | ☑ | ☑ |
-| 40 | `nextseq_trim_index` | ☑ | ☑ | ☑ |
-| 41 | `poly_a_trim_index` | ☑ | ☑ | ☑ |
-| 42 | `quality_trim_index` | ☑ | ☑ | ☑ |
-| 43 | `quality_trim_reads` | ☑ | ☑ | ☑ |
-| 44 | `resolve_repeats_with_read_pairs` | ☑ | ☑ | ☑ |
-| 45 | `scaffold_contigs` | ☑ | ☑ | ☑ |
-| 46 | `semi_global_align` | ☑ | ☑ | ☑ |
-| 47 | `sequence_identity` | ☑ | ☑ | ☑ |
-| 48 | `transitive_reduce_links` | ☑ | ☑ | ☑ |
+| 20 | `estimate_insert_size` | ☑ | ☑ | ☑ |
+| 21 | `estimate_kmer_cutoff` | ☑ | ☑ | ☑ |
+| 22 | `find_all_overlaps` | ☑ | ☑ | ☑ |
+| 23 | `find_all_overlaps_gapped` | ☑ | ☑ | ☑ |
+| 24 | `find_best_match` | ☑ | ☑ | ☑ |
+| 25 | `find_edit_end_positions` | ☑ | ☑ | ☑ |
+| 26 | `find_maximal_non_branching_paths` | ☑ | ☑ | ☑ |
+| 27 | `find_overlap` | ☑ | ☑ | ☑ |
+| 28 | `find_overlap_gapped` | ☑ | ☑ | ☑ |
+| 29 | `find_with_edits` | ☑ | ☑ | ☑ |
+| 30 | `find_with_mismatches` | ☑ | ☑ | ☑ |
+| 31 | `format_alignment` | ☑ | ☑ | ☑ |
+| 32 | `frequent_kmers_with_mismatches` | ☑ | ☑ | ☑ |
+| 33 | `frequent_kmers_with_mismatches_and_revcomp` | ☑ | ☑ | ☑ |
+| 34 | `global_align` | ☑ | ☑ | ☑ |
+| 35 | `kmer_multiplicity_histogram` | ☑ | ☑ | ☑ |
+| 36 | `local_align` | ☑ | ☑ | ☑ |
+| 37 | `mate_edge_length` | ☑ | ☑ | ☑ |
+| 38 | `merge_contigs` | ☑ | ☑ | ☑ |
+| 39 | `merge_sequences` | ☑ | ☑ | ☑ |
+| 40 | `multiple_align` | ☑ | ☑ | ☑ |
+| 41 | `nextseq_trim_index` | ☑ | ☑ | ☑ |
+| 42 | `poly_a_trim_index` | ☑ | ☑ | ☑ |
+| 43 | `quality_trim_index` | ☑ | ☑ | ☑ |
+| 44 | `quality_trim_reads` | ☑ | ☑ | ☑ |
+| 45 | `resolve_repeats_with_read_pairs` | ☑ | ☑ | ☑ |
+| 46 | `scaffold_contigs` | ☑ | ☑ | ☑ |
+| 47 | `semi_global_align` | ☑ | ☑ | ☑ |
+| 48 | `sequence_identity` | ☑ | ☑ | ☑ |
+| 49 | `transitive_reduce_links` | ☑ | ☑ | ☑ |
+| 50 | `count_qmers` | ☑ | ☑ | ☑ |
+| 51 | `estimate_quake_cutoff` | ☑ | ☑ | ☑ |
 
 ### Analysis (Seqeron.Mcp.Analysis) — 127 tools
 
@@ -459,7 +462,7 @@
 | 129 | `variant_statistics` | ☑ | ☑ | ☑ |
 | 130 | `variants_to_vcf` | ☑ | ☑ | ☑ |
 
-### Chromosome (Seqeron.Mcp.Chromosome) — 36 tools
+### Chromosome (Seqeron.Mcp.Chromosome) — 37 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -499,6 +502,7 @@
 | 34 | `repeat_content` | ☑ | ☑ | ☑ |
 | 35 | `sort_by_length` | ☑ | ☑ | ☑ |
 | 36 | `window_masker_thresholds` | ☑ | ☑ | ☑ |
+| 37 | `analyze_reference_alignments` | ☑ | ☑ | ☑ |
 
 ### Metagenomics (Seqeron.Mcp.Metagenomics) — 19 tools
 

@@ -28,6 +28,16 @@ public class EstimateGapSizeTests
         Assert.That(r.Observations, Is.EqualTo(2));
         Assert.That(r.NaiveGap, Is.EqualTo(200 - 284.89).Within(1e-9));
         Assert.That(r.Gap, Is.EqualTo(-72.789086).Within(1e-3));
+        // BESST stddev_given_d at the estimate (besst_estimators_oracle.py: quad 27.57955516385, literal transcription 27.57955516386)
+        Assert.That(r.StdDevGivenGap, Is.EqualTo(27.5795551638).Within(1e-4));
+    }
+
+    [Test]
+    public void EstimateGapSize_NaiveFallback_HasNoStdDev()
+    {
+        var r = AlignmentTools.EstimateGapSize(300, 100, 50, 150, 5000, new[] { 250.0 });
+        Assert.That(r.UsedMaximumLikelihood, Is.False);
+        Assert.That(r.StdDevGivenGap, Is.Null);
     }
 
     [Test]

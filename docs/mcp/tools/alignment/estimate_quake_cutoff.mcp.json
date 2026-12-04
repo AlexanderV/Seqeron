@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "estimate_quake_cutoff",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.EstimateQuakeCutoff",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Quake.cs#L182",
+  "description": "Quake's trusted / untrusted q-mer count cut-off (cov_model_qmer.r): the counts are modelled as a mixture of an error component, gamma(shape.e, scale.e) discretised on integer bins with weight p.e, and true q-mers with a zeta(zp.copy) copy number c in 1..30 and count ~ Normal(c*u.v, c*var.v); the six parameters are fitted by R optim BFGS (a port of vmmin) and the cut-off is the count in [argmax gamma density, 25] on a 0.01 grid whose error/true likelihood ratio is closest to the goal ratio. Large inputs are subsampled deterministically (evenly spaced) instead of random.sample. Fails (InvalidOperationException) when no reliable true-coverage peak exists.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "counts": {
+        "type": "array",
+        "description": "Q-mer counts (e.g. from count_qmers); at least a few hundred values for a meaningful fit."
+      },
+      "ratio": {
+        "type": "integer",
+        "description": "Likelihood ratio goal of the cut-off (quake.py --ratio).",
+        "default": 200
+      },
+      "sampleSize": {
+        "type": "integer",
+        "description": "Maximum number of counts used (cov_model.py samples 30000).",
+        "default": 30000
+      }
+    },
+    "required": [
+      "counts"
+    ]
+  }
+}

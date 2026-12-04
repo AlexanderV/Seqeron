@@ -33,6 +33,19 @@ public class ScaffoldContigsTests
     }
 
     [Test]
+    public void ScaffoldContigs_ChompTrailingN_RetriesTheOverlapLikeAbyss()
+    {
+        // ABySS MergeContigs (scaffold_chomp_oracle.py hand case): tail CCGGGGnn vs CCCCGGGG disagrees; chomping the two trailing
+        // lower-case n makes the 8-base overlap agree -> AAAACCCCGGGGTTTT; chompTrailingN = false keeps the 100-N unknown gap.
+        var contigs = new[] { "AAAACCCCGGGGnn", "CCCCGGGGTTTT" };
+        var links = new[] { new ContigLinkInput(0, 1, -8) };
+
+        Assert.That(AlignmentTools.ScaffoldContigs(contigs, links).Scaffolds[0], Is.EqualTo("AAAACCCCGGGGTTTT"));
+        Assert.That(AlignmentTools.ScaffoldContigs(contigs, links, chompTrailingN: false).Scaffolds[0],
+            Is.EqualTo("AAAACCCCGGGGnn" + new string('N', 100) + "CCCCGGGGTTTT"));
+    }
+
+    [Test]
     public void ScaffoldContigs_OrientationWeightAndOverlap_DelegateToGreedyScaffolder()
     {
         // Heavier 0→2 link wins over 0→1 (Huson et al. 2002 greedy); contig 2 reverse-complemented.

@@ -19,13 +19,16 @@
 | `bundle_mate_edges` | Alignment | `SequenceAssembler.BundleMateEdges` | [doc](../../../../docs/mcp/tools/alignment/bundle_mate_edges.md) |
 | `calculate_coverage` | Alignment | `SequenceAssembler.CalculateCoverage` | [doc](../../../../docs/mcp/tools/alignment/calculate_coverage.md) |
 | `compute_consensus` | Alignment | `SequenceAssembler.ComputeConsensus` | [doc](../../../../docs/mcp/tools/alignment/compute_consensus.md) |
+| `count_qmers` | Alignment | `SequenceAssembler.CountQmers` | [doc](../../../../docs/mcp/tools/alignment/count_qmers.md) |
 | `damerau_alignment` | Alignment | `ApproximateMatcher.GetDamerauLevenshteinAlignment` | [doc](../../../../docs/mcp/tools/alignment/damerau_alignment.md) |
 | `damerau_levenshtein_distance` | Alignment | `ApproximateMatcher.DamerauLevenshteinDistance` | [doc](../../../../docs/mcp/tools/alignment/damerau_levenshtein_distance.md) |
 | `edit_alignment` | Alignment | `ApproximateMatcher.GetEditAlignment` | [doc](../../../../docs/mcp/tools/alignment/edit_alignment.md) |
 | `error_correct_reads` | Alignment | `SequenceAssembler.ErrorCorrectReads` | [doc](../../../../docs/mcp/tools/alignment/error_correct_reads.md) |
 | `error_correct_reads_quake` | Alignment | `SequenceAssembler.ErrorCorrectReadsQuake` | [doc](../../../../docs/mcp/tools/alignment/error_correct_reads_quake.md) |
 | `estimate_gap_size` | Alignment | `SequenceAssembler.EstimateGapSize` | [doc](../../../../docs/mcp/tools/alignment/estimate_gap_size.md) |
+| `estimate_insert_size` | Alignment | `SequenceAssembler.EstimateInsertSize` | [doc](../../../../docs/mcp/tools/alignment/estimate_insert_size.md) |
 | `estimate_kmer_cutoff` | Alignment | `SequenceAssembler.EstimateKmerCutoff` | [doc](../../../../docs/mcp/tools/alignment/estimate_kmer_cutoff.md) |
+| `estimate_quake_cutoff` | Alignment | `SequenceAssembler.EstimateQuakeCutoff` | [doc](../../../../docs/mcp/tools/alignment/estimate_quake_cutoff.md) |
 | `find_all_overlaps` | Alignment | `SequenceAssembler.FindAllOverlaps` | [doc](../../../../docs/mcp/tools/alignment/find_all_overlaps.md) |
 | `find_all_overlaps_gapped` | Alignment | `SequenceAssembler.FindAllOverlapsGapped` | [doc](../../../../docs/mcp/tools/alignment/find_all_overlaps_gapped.md) |
 | `find_best_match` | Alignment | `ApproximateMatcher.FindBestMatch` | [doc](../../../../docs/mcp/tools/alignment/find_best_match.md) |

@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.AnalyzeGapDistribution",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L806",
-  "description": "Summarize a list of gaps: count, mean, sample median (mean of the two central values for an even count), max length, and counts by gap-length type.",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L776",
+  "description": "Summarize a list of gaps: count, mean, sample median (mean of the two central values for an even count), max length, and counts by AGP component type (N/U).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -21,14 +21,14 @@
       "meanLength": { "type": "number" },
       "medianLength": { "type": "number" },
       "maxLength": { "type": "integer" },
-      "typeCounts": { "type": "object", "additionalProperties": { "type": "integer" } }
+      "agpComponentTypeCounts": { "type": "object", "additionalProperties": { "type": "integer" } }
     },
-    "required": ["count", "meanLength", "medianLength", "maxLength", "typeCounts"]
+    "required": ["count", "meanLength", "medianLength", "maxLength", "agpComponentTypeCounts"]
   },
   "errors": [
     { "code": 1001, "message": "Gaps cannot be null" }
   ],
   "examples": [
-    { "name": "Two gaps", "input": { "gaps": "[{len 5, Short}, {len 100, Long}]" }, "output": { "count": 2, "meanLength": 52.5, "medianLength": 52.5, "maxLength": 100, "typeCounts": { "Short": 1, "Long": 1 } } }
+    { "name": "Two gaps", "input": { "gaps": "[{len 5, N}, {len 100, U}]" }, "output": { "count": 2, "meanLength": 52.5, "medianLength": 52.5, "maxLength": 100, "agpComponentTypeCounts": { "Short": 1, "Long": 1 } } }
   ]
 }

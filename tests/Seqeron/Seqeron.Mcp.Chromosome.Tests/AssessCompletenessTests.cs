@@ -20,14 +20,14 @@ public class AssessCompletenessTests
         var asm = new List<NamedSequence> { new("scaf", Rep("ACGTTGCA", 50)) };
         var markers = new List<NamedSequence> { new("m1", Rep("ACGTTGCA", 50)) };
         Assert.DoesNotThrow(() => ChromosomeTools.AssessCompleteness(asm, markers));
-        Assert.Throws<ArgumentException>(() => ChromosomeTools.AssessCompleteness(null!, markers));
-        Assert.Throws<ArgumentException>(() => ChromosomeTools.AssessCompleteness(asm, null!));
-        Assert.Throws<ArgumentException>(() => ChromosomeTools.AssessCompleteness(asm, markers, identityThreshold: 1.5));
-        Assert.Throws<ArgumentException>(() => ChromosomeTools.AssessCompleteness(asm, markers, coverageThreshold: -0.1));
-        Assert.Throws<ArgumentException>(() => ChromosomeTools.AssessCompleteness(asm, markers, minLengthFraction: 2));
+        Assert.Throws<ArgumentNullException>(() => ChromosomeTools.AssessCompleteness(null!, markers));
+        Assert.Throws<ArgumentNullException>(() => ChromosomeTools.AssessCompleteness(asm, null!));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeTools.AssessCompleteness(asm, markers, identityThreshold: 1.5));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeTools.AssessCompleteness(asm, markers, coverageThreshold: -0.1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeTools.AssessCompleteness(asm, markers, minLengthFraction: 2));
         Assert.Throws<ArgumentException>(() => ChromosomeTools.AssessCompleteness(asm, new List<NamedSequence> { new("m", "") }));
-        Assert.Throws<ArgumentException>(() => ChromosomeTools.AssessCompleteness(asm, markers, seedWordSize: 3));
-        Assert.Throws<ArgumentException>(() => ChromosomeTools.AssessCompleteness(asm, markers, maxEValue: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeTools.AssessCompleteness(asm, markers, seedWordSize: 3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeTools.AssessCompleteness(asm, markers, maxEValue: 0));
     }
 
     [Test]

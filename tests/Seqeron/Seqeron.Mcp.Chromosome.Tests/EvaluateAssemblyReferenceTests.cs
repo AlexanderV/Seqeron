@@ -47,9 +47,9 @@ public class EvaluateAssemblyReferenceTests
     public void EvaluateAssemblyReference_InvalidArguments_Throw()
     {
         var seqs = new List<NamedSequence> { new("a", "ACGT") };
-        Assert.Throws<ArgumentException>(() => ChromosomeTools.EvaluateAssemblyReference(null!, seqs));
-        Assert.Throws<ArgumentException>(() => ChromosomeTools.EvaluateAssemblyReference(seqs, null!));
-        Assert.Throws<ArgumentException>(() => ChromosomeTools.EvaluateAssemblyReference(seqs, seqs, localMisassemblySize: -1));
+        Assert.Throws<ArgumentNullException>(() => ChromosomeTools.EvaluateAssemblyReference(null!, seqs));
+        Assert.Throws<ArgumentNullException>(() => ChromosomeTools.EvaluateAssemblyReference(seqs, null!));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeTools.EvaluateAssemblyReference(seqs, seqs, localMisassemblySize: -1));
     }
 
     [Test]

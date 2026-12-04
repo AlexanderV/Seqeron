@@ -18,7 +18,7 @@ Order and orient contigs into scaffolds from paired-end links with the greedy pa
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2223](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2223)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2232](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2232)
 
 ## Input Schema
 
@@ -33,6 +33,7 @@ Order and orient contigs into scaffolds from paired-end links with the greedy pa
 | `minAlignedOverlap` | integer | No | Minimum matching columns of the gapped overlap alignment (ABySS `minOverlap`). (default: 20) |
 | `minAlignedIdentity` | number | No | Minimum identity matches/columns of the gapped overlap alignment (ABySS `minIdentity`). (default: 0.9) |
 | `combinatorialConstraints` | boolean | No | Huson et al. 2002 §6 combinatorial constraints (default false): when a link with stdDev > 0 guides the merge of two paths, the placement of the active path is chosen within the 3σ window of the guide's distance so that unselected mate-edges to the target path (active contig before/after contig X, Fig. 4 a-b) and mate-edge pairs through a third path (Fig. 4 c-d; orientation parity checked) are satisfied; the guide's exact distance wins ties and when there is no constraint. |
+| `chompTrailingN` | boolean | No | ABySS MergeContigs: when the exact collapse of a negative gap fails and the placed tail ends in a lower-case n, remove that character and retry (default true). |
 
 ## Output Schema
 
@@ -165,5 +166,5 @@ Link 0 -> 1 with gapSize 3 places contig[1] after contig[0] separated by three `
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2223](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2223)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2232](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2232)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

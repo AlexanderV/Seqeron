@@ -34,6 +34,22 @@ public class GenomeScopeToolsTests
     }
 
     [Test]
+    public void FitGenomeScopeModel_Topology_DelegatesAndIsReported()
+    {
+        // ploidy 2 topology 1 is the same model as topology 0 (predict2_0 calls predict2_1): identical fit, topology echoed.
+        var t0 = ChromosomeTools.FitGenomeScopeModel(Histogram(), 21);
+        var t1 = ChromosomeTools.FitGenomeScopeModel(Histogram(), 21, topology: 1);
+        Assert.Multiple(() =>
+        {
+            Assert.That(t0.Topology, Is.EqualTo(0));
+            Assert.That(t1.Topology, Is.EqualTo(1));
+            Assert.That(t1.KmerCoverage, Is.EqualTo(t0.KmerCoverage).Within(1e-9));
+            Assert.That(t1.GenomeSize, Is.EqualTo(t0.GenomeSize).Within(1e-6));
+        });
+        Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeTools.FitGenomeScopeModel(Histogram(), 21, topology: 2));
+    }
+
+    [Test]
     public void FitGenomeScopeModel_InvalidArguments_Throw()
     {
         Assert.Throws<ArgumentException>(() => ChromosomeTools.FitGenomeScopeModel(null!, 21));

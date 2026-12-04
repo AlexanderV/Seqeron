@@ -82,6 +82,8 @@ Assembly 1 is the reference, assembly 2 the query. nucmer indexes all reference 
 
 ### 6.3 QUAST reference-based evaluation (R1-WP26, A14-1)
 
+MCP: `evaluate_assembly_reference` (computes or accepts alignments) and, for caller-supplied alignments only, `analyze_reference_alignments` (R2-WP6, A19-26).
+
 `GenomeAssemblyAnalyzer.AnalyzeReferenceAlignments(reference, assembly, alignments, QuastOptions?)` (and `AnalyzeAssemblyAgainstReference`, which takes the alignments from `FindReferenceAlignments` = `FindSyntenicBlocks` converted to QUAST coords) is a port of ablab/quast `analyze_contigs.py`, `analyze_misassemblies.py`, `best_set_selection.py`, `contigs_analyzer.py`, `save_results.py`, `aligned_stats.py`, `N50.py`.
 
 - Alignments shorter than `--min-alignment` (65) or below `--min-identity` (95) are dropped. A contig whose best alignment covers > 99 % (or all but < 10 bases) uses it alone; otherwise the best *set* of alignments is selected by QUAST's dynamic programme (score = length × identity/100 minus extensive 250-capped / local 25-capped / scaffold 5 penalties and overlap penalty, then the `heapq` search of sets within `--ambiguity-score` 0.99). Ambiguous contigs (several equally good alignments or sets): `--ambiguity-usage none` skips them (best-set case: `AmbiguousExtraBases` −= contig length − uncovered), `one` uses the best alignment/set, `all` also adds the other alignments to the reference coverage and counts their bases as `AmbiguousExtraBases` (duplication ratio = (aligned + internal overlap + extra) / covered reference).
