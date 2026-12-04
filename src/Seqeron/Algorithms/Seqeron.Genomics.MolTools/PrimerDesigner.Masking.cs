@@ -214,8 +214,9 @@ public static partial class PrimerDesigner
             var (scoreFwd, scoreRev) = lists.Scores(wordFwd, wordRev, MaskWordLength2);
             if (failureRate != 0 && scoreFwd > failureRate)
             {
+                // after one turn of the ring every further step meets a base that is marked already: the walk is at most the buffer
                 int masked = 0, i = Back(_wi);
-                while (masked < m5p)
+                while (masked < Math.Min(m5p, MaskBufferSize))
                 {
                     if (!_maskFwd[i]) _maskFwd[i] = true;
                     masked++;
@@ -226,7 +227,7 @@ public static partial class PrimerDesigner
             if (failureRate != 0 && scoreRev > failureRate)
             {
                 int masked = 0, i = Back(_ei);
-                while (masked < m5p + m3p)
+                while (masked < (int)Math.Min((long)m5p + m3p, MaskBufferSize)) // (a long sum: int.MaxValue + 5 wrapped to a negative count and masked nothing)
                 {
                     if (!_maskRev[i]) _maskRev[i] = true;
                     masked++;
