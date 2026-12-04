@@ -280,3 +280,25 @@ Tests (`Unit/Alignment/SequenceAssembler_ReadPairLinks_Tests`): `BuildScaffoldLi
 ## R1-WP31 addendum
 
 Read-pair repeat resolution on the de Bruijn graph (Velvet Pebble) is specified in ASSEMBLY-DBG-001 (`ResolveRepeatsWithReadPairs`); the contig-level SSPACE scaffolding of this unit is unchanged. Gap jumps of Velvet `-scaffolding` are not modelled.
+
+## R2-WP4 addendum (2026-12-04): Huson §6 combinatorial constraints (A19-15, F291)
+
+`SequenceAssembler.Scaffold(..., combinatorialConstraints: true)` (opt-in); MCP `scaffold_contigs` option `combinatorialConstraints`. Evidence: R2-WP4 addendum.
+Tests (`Unit/Alignment/SequenceAssembler_ScaffoldConstraints_Tests`): `CombinatorialConstraints_MatchIndependentOracle_400Cases` (400 random link graphs, 61 change the result), `WithoutTheOption_PlacementIsTheExactGuideDistance_MatchesOracleBaseline`, `DirectConstraint_MovesActiveContigToTheSideTheMateEdgeSays`, `NoConstraintLinks_NoBehaviourChange`.
+
+## R2-WP7 addendum (2026-12-04): BESST stddev_given_d, insert-size estimator, ABySS chomp-`n` retry (A19-16, F320-F322)
+
+`SequenceAssembler.GapObservationStdDev`, `GapEstimate.StdDevGivenGap`, `SequenceAssembler.EstimateInsertSize` (`InsertSizeEstimate`), `Scaffold(..., chompTrailingN: true)`;
+MCP `estimate_insert_size` (new), `estimate_gap_size.stdDevGivenGap`, `scaffold_contigs.chompTrailingN`. Evidence: R2-WP7 addendum.
+Tests (`Unit/Alignment/SequenceAssembler_BesstEstimators_Tests`, 7): `GapObservationStdDev_MatchesBesstAndQuadrature_240Cases`, `GapObservationStdDev_LongContigs_HandComputed`, `GapObservationStdDev_InvalidArguments_Throw`, `EstimateGapSize_ReportsStdDevGivenTheEstimatedGap`, `EstimateInsertSize_MatchesBesstLibmetrics_220Cases`, `EstimateInsertSize_TailTrimming_RemovesTheFarOutliers_HandComputed`, `EstimateInsertSize_InvalidArguments_Throw`;
+(`Unit/Alignment/SequenceAssembler_ScaffoldChomp_Tests`, 3): `Scaffold_ChompTrailingN_MatchesAbyssMergeContigsPort_240Cases`, `Scaffold_TailEndingInLowerCaseN_IsChompedUntilTheOverlapAgrees_HandComputed`, `Scaffold_UpperCaseTrailingN_IsNotChomped_ButMatchesAsWildcard`;
+fuzz (`Fuzzing/AssemblyBesstEstimatorsFuzzTests`, 2): `GapObservationStdDev_RandomValidInputs_...`, `EstimateInsertSize_RandomSamples_AreDeterministicAndConsistent`;
+MCP (`Seqeron.Mcp.Alignment.Tests`): `EstimateGapSizeTests` (+1 stdDev binding, +1 naive fallback), `EstimateInsertSizeTests` (2), `ScaffoldContigsTests.ScaffoldContigs_ChompTrailingN_...`; `ToolRegistrationContractTests` lists `estimate_insert_size`.
+Decisions: BESST's log-normal *gap* estimator (`log_normal_param_est.GapEstimator`) is the consumer of the log-normal library parameters and stays out of scope (reported as remaining); only lower-case `n` is chomped (ABySS `chomp(seq, 'n')`).
+
+## R2-WP8 addendum (2026-12-04): BESST log-normal gap estimator (A19-16 remainder, F330)
+
+`SequenceAssembler.EstimateGapSizeLogNormal` (+ `InsertSizeEstimate` overload, `LogNormalGapMethod`); MCP `estimate_gap_size` options `logNormalMu`, `logNormalSigma`, `logNormalMethod`, `logNormalStepSize`. Evidence: R2-WP8 addendum.
+Tests (`Unit/Alignment/SequenceAssembler_BesstLogNormal_Tests`, 6): `EstimateGapSizeLogNormal_MatchesBesstSource_320Cases`, `..._HandComputed_LongContigs`, `..._LowerBoundAboveUpperBound_ReturnsLowerBound`, `..._ConsumesInsertSizeEstimate`, `..._DoesNotMutateInputAndIgnoresOrder`, `..._InvalidArguments_Throw`;
+fuzz (`Fuzzing/AssemblyBesstLogNormalFuzzTests`, 1): `EstimateGapSizeLogNormal_RandomInputs_AreDeterministicAndFiniteOrDocumentedFailure`;
+MCP (`Seqeron.Mcp.Alignment.Tests/EstimateGapSizeTests`, +2): `EstimateGapSize_LogNormal_DelegatesToBesstLogNormalEstimator`, `EstimateGapSize_LogNormal_InvalidArguments_Throw`.

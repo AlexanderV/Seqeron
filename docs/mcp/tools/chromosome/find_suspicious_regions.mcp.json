@@ -5,16 +5,16 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.FindSuspiciousRegions",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3128",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3111",
   "description": "Sequence-only screen: N-rich windows, GC-outlier windows and SDUST low-complexity intervals; reports measured values, no composite score.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "sequences": { "type": "array", "items": { "type": "object", "properties": { "id": { "type": "string" }, "sequence": { "type": "string" } }, "required": ["id", "sequence"] } },
-      "gcDeviation": { "type": "number", "default": 0.15, "description": "Allowed |window GC - pooled GC| as a fraction." },
+      "gcDeviation": { "type": "number", "default": 0.15, "description": "Allowed |window GC - pooled GC| as a fraction (unsourced convenience default; caller parameter)." },
       "dustThreshold": { "type": "number", "default": 2.0, "description": "DUST score threshold (2.0 = dustmasker level 20)." },
-      "maxNFraction": { "type": "number", "default": 0.1, "description": "Maximum N fraction per window." },
-      "windowSize": { "type": "integer", "default": 500, "exclusiveMinimum": 0, "description": "GC/N window size." },
+      "maxNFraction": { "type": "number", "default": 0.1, "description": "Maximum N fraction per window (unsourced convenience default; caller parameter)." },
+      "windowSize": { "type": "integer", "default": 500, "exclusiveMinimum": 0, "description": "GC/N window size (unsourced convenience default)." },
       "stepSize": { "type": "integer", "exclusiveMinimum": 0, "description": "Step between window starts (default windowSize/2)." }
     },
     "required": ["sequences"]

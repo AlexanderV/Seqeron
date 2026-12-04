@@ -17,6 +17,15 @@ public class QualityTrimReadsTests
             new[] { new QualityReadInput("ACGT", "II") }, 20, 1, phredOffset: 33));
     }
 
+    // R3-WP2 (A20-9): defaults are cutadapt's (-q off, -m none).
+    [Test]
+    public void QualityTrimReads_Defaults_AreCutadaptsOff()
+    {
+        var r = AlignmentTools.QualityTrimReads(new[] { new QualityReadInput("ACGTACGTAC", "KI;<)(,%#$"), new QualityReadInput("A", "!") });
+        Assert.That(r.Trimmed, Is.EqualTo(new[] { "ACGTACGTAC", "A" }));
+        Assert.That(AlignmentTools.QualityTrimReads(new[] { new QualityReadInput("ACGTACGTAC", "KI;<)(,%#$") }, minQuality: 10).Trimmed, Is.EqualTo(new[] { "ACGT" }));
+    }
+
     [Test]
     public void QualityTrimReads_Binding_InvokesSuccessfully()
     {

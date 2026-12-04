@@ -69,7 +69,7 @@ Let the contig lengths be `L₁ ≥ L₂ ≥ … ≥ Lₙ` (sorted descending) a
 | `CalculateAuN` | `double` | auN = Σl²/Σl, accumulated exactly (128-bit Σl², 64-bit Σl; oracle QUAST `au_metric` incl. Σl² > 2^53), divided once |
 | `CalculateAuN(lengths, genomeSize)` | `double` | auNG = Σl²/G (Li 2020; QUAST `au_metric(numlist, reference_length)`), same exact arithmetic; G ≤ 0 → `ArgumentOutOfRangeException`; MCP `au_n` with `genomeSize` |
 | `CalculateNxCurve` | `IEnumerable<NxStatistics>` | Nx/Lx per threshold, ascending (default 10, 20, …, 90; duplicates kept); eager validation |
-| `GapInfo` | record struct | `SequenceId, Start, End, Length, GapType` (0-based inclusive) |
+| `GapInfo` | record struct | `SequenceId, Start, End, Length, AgpComponentType` (0-based inclusive) |
 
 ### 3.3 Preconditions and Validation
 

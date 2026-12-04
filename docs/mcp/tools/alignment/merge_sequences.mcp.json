@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.MergeSequences",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.GappedOverlap.cs#L132",
-  "description": "Merges two overlapping sequences like EMBOSS merger: the overlap is found by an end-gaps-free global alignment (EDNAFULL matrix, gap open penalty 50, gap extend penalty 5, a gap of n columns costs open + (n-1)*extend; overlaps may be suffix/prefix, prefix/suffix or containment and may contain indels), then the merged sequence is walked column by column: agreeing bases are kept, an N takes the other base, a mismatch or gap column takes the base of the sequence with the higher local base-quality window (windows 5, 10, 20; ties keep sequence1), and the longer unaligned flank is copied. Unlike merge_contigs the overlap length is not supplied.",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.GappedOverlap.cs#L133",
+  "description": "Merges two overlapping sequences like EMBOSS merger: the overlap is found by an end-gaps-free global alignment (substitution matrix EDNAFULL by default - or EDNAMAT / EDNASIMPLE, the EMBOSS -datafile choices - gap open penalty 50, gap extend penalty 5, a gap of n columns costs open + (n-1)*extend; overlaps may be suffix/prefix, prefix/suffix or containment and may contain indels), then the merged sequence is walked column by column: agreeing bases are kept, an N takes the other base, a mismatch or gap column takes the base of the sequence with the higher local base-quality window (windows 5, 10, 20; ties keep sequence1), and the longer unaligned flank is copied. Unlike merge_contigs the overlap length is not supplied.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -29,6 +29,10 @@
         "description": "Gap-extension penalty (positive, EMBOSS -gapextend).",
         "default": 5,
         "minimum": 0
+      },
+      "matrix": {
+        "type": "string",
+        "description": "Substitution matrix of the alignment (EMBOSS merger -datafile): EDNAFULL (default, IUPAC-aware NUC.4.4), EDNAMAT (+5 identical / -4) or EDNASIMPLE (+1 / -1); T = U in all."
       }
     },
     "required": [

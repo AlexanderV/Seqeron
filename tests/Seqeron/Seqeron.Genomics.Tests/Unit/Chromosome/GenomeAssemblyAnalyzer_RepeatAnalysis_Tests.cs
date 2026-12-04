@@ -102,6 +102,22 @@ public class GenomeAssemblyAnalyzer_RepeatAnalysis_Tests
     }
 
     [Test]
+    public void FindRepetitiveRegions_DefaultWindow_IsUnitSpanPlus4()
+    {
+        // A20-7: NCBI seq_masker.cpp:119 `if( window_size == 0 ) window_size = ustat->UnitSize() + 4;`
+        // (k = 6 -> 10 bases; contiguous k = 15 -> 19; discontiguous pattern 1101 (span 4) -> 8).
+        var seqs = new[] { ("s", Rep("CAG", 200) + "TTGACCATGGTCAAGT" + Rep("CAG", 120)) };
+        Assert.That(WindowMaskerDefaultWindowExtra, Is.EqualTo(4));
+        Assert.That(FindRepetitiveRegions(seqs, 6).ToList(), Is.EqualTo(FindRepetitiveRegions(seqs, 6, 3, 10).ToList()));
+        Assert.That(FindRepetitiveRegions(seqs, 6).ToList(), Is.Not.EqualTo(FindRepetitiveRegions(seqs, 6, 3, 100).ToList()));
+        Assert.That(FindRepetitiveRegions(seqs).ToList(), Is.EqualTo(FindRepetitiveRegions(seqs, 15, 3, 19).ToList()));
+        var pat = new WindowMaskerOptions { Pattern = "1101" };
+        Assert.That(FindRepetitiveRegions(seqs, options: pat).ToList(), Is.EqualTo(FindRepetitiveRegions(seqs, 15, 3, 8, options: pat).ToList()));
+        // a window shorter than the unit span is still rejected
+        Assert.Throws<ArgumentOutOfRangeException>(() => FindRepetitiveRegions(seqs, 6, 3, 5));
+    }
+
+    [Test]
     public void FindRepetitiveRegions_InvalidArguments_ThrowEagerly()
     {
         var seqs = new[] { ("s", "ACGT") };
@@ -292,10 +308,42 @@ public class GenomeAssemblyAnalyzer_RepeatAnalysis_Tests
             .Select(r => ("s", r.Start, r.Start + r.SpanLength - 1, r.Consensus, r.CopyNumber, r.PercentMatches / 100.0))
             .ToList();
 
-        var got = FindTandemRepeats(new[] { ("s", seq) }).ToList();
+        var got = FindTandemRepeats(new[] { ("s", seq) }, 2, 50, 3).ToList();
 
         Assert.That(got, Is.Not.Empty);
         Assert.That(got, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void FindTandemRepeats_DefaultsAreTrf_Period1To500_NoCopyFilter()
+    {
+        // A20-6: TRF 4.10 has no built-in defaults (trf.c usage lines 36-45; MaxPeriod 1..2000, lines 254-257); the README
+        // (line 213) recommends "2 7 7 80 10 50 500", and TRF reports every alignment scoring >= Minscore (copies down to ~1.9),
+        // so the defaults are period 1..500, Minscore 50 and no copy-number filter = RepeatFinder's TRF output, row for row.
+        string seq = "GATTACAGATTACA" + Rep("ACGTTGA", 14) + "TTGCAGGCATC" + Rep("A", 40) + "GCTAGCTTGACCAGTTGCA";
+        var trf = new TandemRepeatsFinderParameters { MaxPeriod = 500, MinScore = 50 };
+        var expected = RepeatFinder.FindApproximateTandemRepeats(seq, trf, 1)
+            .Select(r => ("s", r.Start, r.Start + r.SpanLength - 1, r.Consensus, r.CopyNumber, r.PercentMatches / 100.0))
+            .ToList();
+
+        var byDefault = FindTandemRepeats(new[] { ("s", seq) }).ToList();
+
+        Assert.That(byDefault, Is.EqualTo(expected));
+        Assert.That(byDefault.Any(r => r.Unit.Length == 1), Is.True, "mononucleotide period 1 is reported (default minUnitLength 1)");
+        Assert.That(byDefault, Is.EqualTo(FindTandemRepeats(new[] { ("s", seq) }, 1, 500, 0, 50)));
+        // the old defaults (period 2..50, >= 3 copies) are an explicit, narrower mode
+        Assert.That(FindTandemRepeats(new[] { ("s", seq) }, 2, 50, 3).All(r => r.Unit.Length >= 2 && r.Copies >= 3), Is.True);
+    }
+
+    [Test]
+    public void FindTandemRepeats_DefaultMaxPeriod500_ReportsLongUnit()
+    {
+        // A 120-bp unit repeated 4 times: only found when the period bound reaches 120 (old default 50 could not).
+        var rnd = new Random(77);
+        string unit = new(Enumerable.Range(0, 120).Select(_ => "ACGT"[rnd.Next(4)]).ToArray());
+        var seqs = new[] { ("s", string.Concat(Enumerable.Repeat(unit, 4))) };
+        Assert.That(FindTandemRepeats(seqs).Any(r => r.Unit.Length == 120), Is.True);
+        Assert.That(FindTandemRepeats(seqs, 2, 50, 0).Any(r => r.Unit.Length == 120), Is.False);
     }
 
     [Test]

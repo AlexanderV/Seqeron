@@ -35,7 +35,7 @@ Assemble reads with a string graph (Myers 2005; SGA): containment removal, dovet
 | `gapOpen` | number | No | allowIndels only: score of the first gap column, <= 0 (default -12). |
 | `gapExtend` | number | No | allowIndels only: score of each further gap column, <= 0 (default -4). |
 | `fuzz` | integer | No | Fuzz of Myers' transitive reduction (SGA FUZZ = 10), >= 0. (default: 10) |
-| `minTipLength` | integer | No | Remove dead-end unitigs shorter than this many bases (SGA assemble -l, SGA default 300); 0 = no tip removal. (default: 0) |
+| `minTipLength` | integer | No | Remove dead-end unitigs shorter than this many bases (SGA assemble -l, SGA default 300); 0 = no tip removal. (default: 300) |
 | `tipRounds` | integer | No | Maximum tip-removal rounds (SGA -x). (default: 10) |
 | `bubbleRounds` | integer | No | Bubble-removal rounds (SGA -b); 0 = keep every bubble. (default: 3) |
 | `maxBubbleDivergence` | number | No | Maximum fraction of differing alignment columns between a removed bubble branch and the kept one (SGA -d). (default: 0.05) |

@@ -28,6 +28,16 @@ public class EstimateGapSizeTests
         Assert.That(r.Observations, Is.EqualTo(2));
         Assert.That(r.NaiveGap, Is.EqualTo(200 - 284.89).Within(1e-9));
         Assert.That(r.Gap, Is.EqualTo(-72.789086).Within(1e-3));
+        // BESST stddev_given_d at the estimate (besst_estimators_oracle.py: quad 27.57955516385, literal transcription 27.57955516386)
+        Assert.That(r.StdDevGivenGap, Is.EqualTo(27.5795551638).Within(1e-4));
+    }
+
+    [Test]
+    public void EstimateGapSize_NaiveFallback_HasNoStdDev()
+    {
+        var r = AlignmentTools.EstimateGapSize(300, 100, 50, 150, 5000, new[] { 250.0 });
+        Assert.That(r.UsedMaximumLikelihood, Is.False);
+        Assert.That(r.StdDevGivenGap, Is.Null);
     }
 
     [Test]
@@ -44,5 +54,29 @@ public class EstimateGapSizeTests
         Assert.That(r.Bundles[1], Is.EqualTo(new MateEdgeDto(200, 10, 1)));
         Assert.Throws<ArgumentException>(() => AlignmentTools.BundleMateEdges(null!));
         Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.BundleMateEdges(new[] { new MateEdgeDto(1, 0) }));
+    }
+
+    [Test]
+    public void EstimateGapSize_LogNormal_DelegatesToBesstLogNormalEstimator()
+    {
+        // R2-WP8. Oracle (besst_lognormal_oracle.py, literal transcription of mathstats log_normal_param_est.GapEstimator): mu = ln 1000, sigma 0.2,
+        // r 100, contigs 1e5, observations 700..900 step 50 -> NR 238.72506404986152, linear 229.69511117447522.
+        var obs = new[] { 700.0, 750, 800, 850, 900 };
+        var nr = AlignmentTools.EstimateGapSize(1, 1, 100, 100_000, 100_000, obs, Math.Log(1000), 0.2);
+        var lin = AlignmentTools.EstimateGapSize(1, 1, 100, 100_000, 100_000, obs, Math.Log(1000), 0.2, "linear");
+        Assert.That(nr.Gap, Is.EqualTo(238.72506404986152).Within(1e-4));
+        Assert.That(lin.Gap, Is.EqualTo(229.69511117447522).Within(1e-4));
+        Assert.That(nr.NaiveGap, Is.EqualTo(Math.Exp(Math.Log(1000) + 0.02) - 800).Within(1e-9));
+        Assert.That(nr.StdDevGivenGap, Is.Null);
+        Assert.That(nr.UsedMaximumLikelihood, Is.True);
+    }
+
+    [Test]
+    public void EstimateGapSize_LogNormal_InvalidArguments_Throw()
+    {
+        var obs = new[] { 800.0 };
+        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateGapSize(500, 50, 100, 1000, 1000, obs, 6.9, null));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.EstimateGapSize(500, 50, 100, 1000, 1000, obs, 6.9, 0.2, "bisection"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.EstimateGapSize(500, 50, 100, 1000, 1000, obs, 6.9, 0));
     }
 }

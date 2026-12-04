@@ -18,9 +18,9 @@ public class CompareAssembliesTests
     {
         var a = new List<NamedSequence> { new("s", Rep("ACGT", 30)) };
         Assert.DoesNotThrow(() => ChromosomeTools.CompareAssemblies(a, a));
-        Assert.Throws<ArgumentException>(() => ChromosomeTools.CompareAssemblies(null!, a));
-        Assert.Throws<ArgumentException>(() => ChromosomeTools.CompareAssemblies(a, null!));
-        Assert.Throws<ArgumentException>(() => ChromosomeTools.CompareAssemblies(a, a, kmerSize: 0));
+        Assert.Throws<ArgumentNullException>(() => ChromosomeTools.CompareAssemblies(null!, a));
+        Assert.Throws<ArgumentNullException>(() => ChromosomeTools.CompareAssemblies(a, null!));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeTools.CompareAssemblies(a, a, kmerSize: 0));
     }
 
     [Test]

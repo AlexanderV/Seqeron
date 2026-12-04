@@ -60,7 +60,7 @@ public class AnalyzeScaffoldsTests
             Assert.That(s.Gaps[0].Start, Is.EqualTo(5));
             Assert.That(s.Gaps[0].End, Is.EqualTo(14));
             Assert.That(s.Gaps[0].Length, Is.EqualTo(10));
-            Assert.That(s.Gaps[0].GapType, Is.EqualTo("Medium"));
+            Assert.That(s.Gaps[0].AgpComponentType, Is.EqualTo("N"));
         });
     }
 

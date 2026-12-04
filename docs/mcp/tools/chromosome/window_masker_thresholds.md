@@ -18,7 +18,7 @@ NCBI WindowMasker thresholds T_low / T_extend / T_threshold / T_high from percen
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.cs#L1612](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1612)
+- Source: [GenomeAssemblyAnalyzer.cs#L1588](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1588)
 - Algorithm: [Assembly Repeat Analysis](../../../algorithms/Assembly/Assembly_Repeat_Analysis.md)
 
 ## Input Schema

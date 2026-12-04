@@ -37,6 +37,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "estimate_telomere_length_from_ts_ratio",
         "extract_contigs",
         "filter_by_length",
+        "analyze_reference_alignments",
         "find_gaps",
         "find_heterochromatin_regions",
         "find_marker_hits",
@@ -60,5 +61,11 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "repeat_content",
         "sort_by_length",
         "window_masker_thresholds",
+        "align_protein_to_window",
+        "classify_profile_domain_rows",
+        "find_orf_segments",
+        "format_delta",
+        "format_agp",
+        "genomescope_mixture_coefficients",
     };
 }

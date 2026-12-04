@@ -6,13 +6,14 @@ namespace Seqeron.Mcp.Alignment.Tests;
 [TestFixture]
 public class AssembleStringGraphTests
 {
+    // R3-WP2 (A20-2): minTipLength defaults to SGA's 300; these toy reads are far below that scale, so the tests select 0 (= off) explicitly.
     // Same genome / read as AssembleOlc A1-1: the string graph joins the opposite-strand read by default.
     [Test]
     public void AssembleStringGraph_DefaultIsDoubleStranded_AndDelegatesToTheCore()
     {
         var reads = new[] { "ATGGCGTGCA", "TCGGAACTTGCA" };
-        var both = AlignmentTools.AssembleStringGraph(reads, 4, 1.0, 1);
-        var single = AlignmentTools.AssembleStringGraph(reads, 4, 1.0, 1, includeReverseComplement: false);
+        var both = AlignmentTools.AssembleStringGraph(reads, 4, 1.0, 1, minTipLength: 0);
+        var single = AlignmentTools.AssembleStringGraph(reads, 4, 1.0, 1, includeReverseComplement: false, minTipLength: 0);
         Assert.Multiple(() =>
         {
             Assert.That(both.Contigs, Is.EqualTo(new[] { "ATGGCGTGCAAGTTCCGA" }));
@@ -28,7 +29,7 @@ public class AssembleStringGraphTests
         // 6 reads of 10 at step 2 from a 20-mer: edges beyond the next read are transitive.
         string g = "ACGTTGCAAGGCTCAGTACC";
         var reads = Enumerable.Range(0, 6).Select(i => g.Substring(i * 2, 10)).ToArray();
-        var r = AlignmentTools.AssembleStringGraph(reads, 4, 1.0, 1, includeReverseComplement: false);
+        var r = AlignmentTools.AssembleStringGraph(reads, 4, 1.0, 1, includeReverseComplement: false, minTipLength: 0);
         Assert.Multiple(() =>
         {
             Assert.That(r.Contigs, Is.EqualTo(new[] { g }));
@@ -56,8 +57,8 @@ public class AssembleStringGraphTests
     {
         string g = "ACGTTGCAAGGCTCAGTACC";
         var reads = Enumerable.Range(0, 6).Select(i => g.Substring(i * 2, 10)).ToArray();
-        var plain = AlignmentTools.AssembleStringGraph(reads, 4, 1.0, 1, includeReverseComplement: false);
-        var explicitDefaults = AlignmentTools.AssembleStringGraph(reads, 4, 1.0, 1, includeReverseComplement: false,
+        var plain = AlignmentTools.AssembleStringGraph(reads, 4, 1.0, 1, includeReverseComplement: false, minTipLength: 0);
+        var explicitDefaults = AlignmentTools.AssembleStringGraph(reads, 4, 1.0, 1, includeReverseComplement: false, minTipLength: 0,
             cumulativeIndelLength: true, maxBubbleWalks: 10, maxBubbleDistance: 5000, smallRepeatResolveLength: 0, maxEdges: 128);
         Assert.Multiple(() =>
         {

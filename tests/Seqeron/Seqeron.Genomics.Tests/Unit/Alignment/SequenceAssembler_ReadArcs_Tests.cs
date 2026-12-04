@@ -53,8 +53,8 @@ public class SequenceAssembler_ReadArcs_Tests
         // Two reads of exactly k = 4 bases that overlap by k-1 = 3: no read spans the (k+1)-mer ACGTT.
         var reads = new[] { "ACGT", "CGTT" };
         var p = new AssemblyParameters(KmerSize: 4, MinContigLength: 1);
-        Assert.That(AssembleDeBruijn(reads, p, false, clipTips: false, removeBubbles: false).Contigs, Is.EqualTo(new[] { "ACGTT" }));
-        var velvet = AssembleDeBruijn(reads, p, false, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: true).Contigs;
+        Assert.That(AssembleDeBruijn(reads, p, false, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: false).Contigs, Is.EqualTo(new[] { "ACGTT" }));
+        var velvet = AssembleDeBruijn(reads, p, false, clipTips: false, removeBubbles: false).Contigs;
         Assert.That(velvet.OrderBy(s => s, StringComparer.Ordinal), Is.EqualTo(new[] { "ACGT", "CGTT" }));
     }
 
@@ -96,8 +96,8 @@ public class SequenceAssembler_ReadArcs_Tests
             var p = new AssemblyParameters(KmerSize: k, MinContigLength: 1);
             foreach (bool dbl in new[] { true, false })
             {
-                var a = AssembleDeBruijn(reads, p, dbl, coverageCutoff: t % 2);
-                var b = AssembleDeBruijn(reads, p, dbl, coverageCutoff: t % 2, arcsFromReadAdjacencyOnly: true);
+                var a = AssembleDeBruijn(reads, p, dbl, coverageCutoff: t % 2, arcsFromReadAdjacencyOnly: false);
+                var b = AssembleDeBruijn(reads, p, dbl, coverageCutoff: t % 2);
                 Assert.That(b.Contigs.OrderBy(s => s, StringComparer.Ordinal), Is.EqualTo(a.Contigs.OrderBy(s => s, StringComparer.Ordinal)));
             }
         }
@@ -110,7 +110,12 @@ public class SequenceAssembler_ReadArcs_Tests
         var rng = new Random(11);
         for (int t = 0; t < 30; t++)
         {
-            string g = string.Concat(Enumerable.Range(0, 200).Select(_ => "ACGT"[rng.Next(4)]));
+            string g;
+            do
+            {
+                g = string.Concat(Enumerable.Range(0, 200).Select(_ => "ACGT"[rng.Next(4)]));
+            }
+            while (!DistinctOnBothStrands(g, 12)); // no palindromic k-mer (even k) that would join the two strands
             var reads = Enumerable.Range(0, 60).Select(_ => g.Substring(rng.Next(0, 160), 40)).ToList();
             string rcg = new(g.Reverse().Select(c => "TGCA"["ACGT".IndexOf(c)]).ToArray());
             var res = Run(reads, 12, true, 0, arcs: true, clean: true); // even k: no self-complementary (k-1)-mer, so no hairpin joins the strands
@@ -120,12 +125,29 @@ public class SequenceAssembler_ReadArcs_Tests
         }
     }
 
+    // R3-WP2 (A20-1): the default is Velvet's read-consecutive arcs (connectPreNodes); the textbook k-mer-composition graph
+    // is the explicit arcsFromReadAdjacencyOnly: false mode / AssembleDeBruijnFromKmerComposition.
+    // Oracle: dbg_read_arcs_oracle.py (ReadArcs_MatchIndependentVelvetOracle_400Cases runs the default); reference arcs
+    // for reads ACGT, CGTT (k=4): Velvet gives {ACGT, CGTT} (no read spans ACGTT), the Rosalind BA3M graph gives ACGTT.
     [Test]
-    public void ReadArcs_DefaultStaysOverlapGraph()
+    public void ReadArcs_IsTheDefault_AndTheKmerCompositionModeGivesTheTextbookGraph()
     {
         var reads = new[] { "ACGT", "CGTT" };
         var p = new AssemblyParameters(KmerSize: 4, MinContigLength: 1);
-        Assert.That(AssembleDeBruijn(reads, p, false, clipTips: false, removeBubbles: false).Contigs,
-            Is.EqualTo(AssembleDeBruijn(reads, p, false, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: false).Contigs));
+        var byDefault = AssembleDeBruijn(reads, p, false, clipTips: false, removeBubbles: false).Contigs;
+        Assert.That(byDefault, Is.EqualTo(AssembleDeBruijn(reads, p, false, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: true).Contigs));
+        Assert.That(byDefault.OrderBy(s => s, StringComparer.Ordinal), Is.EqualTo(new[] { "ACGT", "CGTT" }));
+        Assert.That(AssembleDeBruijnFromKmerComposition(reads, p).Contigs, Is.EqualTo(new[] { "ACGTT" }));
+        Assert.That(AssembleDeBruijn(reads, p, false, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: false).Contigs, Is.EqualTo(new[] { "ACGTT" }));
+    }
+
+    [Test]
+    public void KmerComposition_RosalindBA3M_Example()
+    {
+        // Rosalind BA3K/BA3M sample 3-mer composition (reads of length k; the library works on distinct k-mers, so the duplicate ATG of the Rosalind listing is one edge) -> contigs.
+        var kmers = new[] { "ATG", "TGT", "TGG", "CAT", "GGA", "GAT", "AGA" };
+        var p = new AssemblyParameters(KmerSize: 3, MinContigLength: 1);
+        var got = AssembleDeBruijnFromKmerComposition(kmers, p).Contigs.OrderBy(s => s, StringComparer.Ordinal).ToList();
+        Assert.That(got, Is.EqualTo(new[] { "AGA", "ATG", "CAT", "GAT", "TGGA", "TGT" }));
     }
 }

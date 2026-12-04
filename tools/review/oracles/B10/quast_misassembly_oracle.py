@@ -469,7 +469,9 @@ def gen_amb(seed, n):
     """B10 R2-WP5 (A19-18): cases for --ambiguity-usage none/one/all, --ambiguity-score and the > 100-alignment
     speed-up (PSA solid alignments + skipped ambiguity check)."""
     rnd = random.Random(seed); cases = []
-    for k in range(n):
+    k = -1
+    while len(cases) < n:
+        k += 1
         kind = ['top', 'sets', 'heavy', 'heavy'][k % 4]
         nref = rnd.choice([1, 2, 3]); rl = {'r%d' % i: rnd.randint(30000 if kind == 'heavy' else 6000, 60000 if kind == 'heavy' else 15000) for i in range(nref)}
         ref_ns = {}
@@ -518,6 +520,7 @@ def gen_amb(seed, n):
                   ambiguity_usage=['none', 'one', 'all'][(k // 4) % 3 if rnd.random() < 0.8 else rnd.randint(0, 2)],
                   ambiguity_score=rnd.choice([0.99, 0.99, 0.9, 0.95]))
         exp = analyze(rl, {k2: set(v) for k2, v in ref_ns.items()}, contigs, aligns, **kw)
+        if any(x < 0 for x in exp['aligned_lengths']): continue   # QUAST can emit negative block lengths for pathological overlaps; the C# Nx helper rejects them
         cases.append(dict(kind=kind, refs=rl, ref_ns=ref_ns, contigs=[[n_, len(sq), r] for (n_, sq), r in zip(contigs, cruns)], aligns=aligns, opts=kw, expected=exp))
     return cases
 

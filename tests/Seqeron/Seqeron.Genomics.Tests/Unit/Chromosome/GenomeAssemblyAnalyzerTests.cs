@@ -15,9 +15,9 @@ public class GenomeAssemblyAnalyzerTests
     {
         var gaps = new List<GenomeAssemblyAnalyzer.GapInfo>
         {
-            new("s1", 0, 9, 10, "Short"),
-            new("s1", 100, 199, 100, "Medium"),
-            new("s2", 0, 999, 1000, "Long")
+            new("s1", 0, 9, 10, "N"),
+            new("s1", 100, 199, 100, "U"),
+            new("s2", 0, 999, 1000, "N")
         };
 
         var (count, mean, median, max, types) = GenomeAssemblyAnalyzer.AnalyzeGapDistribution(gaps);
@@ -25,9 +25,8 @@ public class GenomeAssemblyAnalyzerTests
         Assert.That(count, Is.EqualTo(3));
         Assert.That(mean, Is.EqualTo(370).Within(1));
         Assert.That(max, Is.EqualTo(1000));
-        Assert.That(types["Short"], Is.EqualTo(1));
-        Assert.That(types["Medium"], Is.EqualTo(1));
-        Assert.That(types["Long"], Is.EqualTo(1));
+        Assert.That(types["N"], Is.EqualTo(2));
+        Assert.That(types["U"], Is.EqualTo(1));
     }
 
     #endregion

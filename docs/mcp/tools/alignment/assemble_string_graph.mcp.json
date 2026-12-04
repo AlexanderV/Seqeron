@@ -63,7 +63,7 @@
       "minTipLength": {
         "type": "integer",
         "description": "Remove dead-end unitigs shorter than this many bases (SGA assemble -l, SGA default 300); 0 = no tip removal.",
-        "default": 0
+        "default": 300
       },
       "tipRounds": {
         "type": "integer",

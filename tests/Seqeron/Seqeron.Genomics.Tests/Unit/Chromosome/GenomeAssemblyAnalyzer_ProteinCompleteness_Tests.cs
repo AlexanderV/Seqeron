@@ -66,7 +66,7 @@ public class GenomeAssemblyAnalyzer_ProteinCompleteness_Tests
         int n = 0;
         foreach (var c in Cases())
         {
-            var hits = FindProteinMarkerHits(c.Marker, c.Contigs, maxEValue: 10);
+            var hits = FindProteinMarkerHits(c.Marker, c.Contigs, maxEValue: 10, sumStatistics: false);
             Assert.That(hits, Is.Not.Empty, $"case {n}");
             var top = hits.OrderByDescending(h => h.BitScore).First();
             var b = c.Best;

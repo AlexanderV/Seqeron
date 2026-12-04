@@ -14,11 +14,11 @@ QUAST reference-based assembly evaluation: misassembly classes, NA50/NGA50, geno
 
 ## Description
 
-Port of ablab/quast `analyze_contigs.py` / `analyze_misassemblies.py` / `best_set_selection.py` / `aligned_stats.py`. Alignments are the nucmer-model MUM-cluster blocks of the assembly against the reference (identity 100, `GenomeAssemblyAnalyzer.FindReferenceAlignments`) unless `alignments` are supplied in QUAST coordinates (1-based; `contigStart > contigEnd` = reverse strand). Consecutive alignments of a contig are classified: translocation (different reference sequences), relocation (|inconsistency| > `extensiveMisassemblySize`), inversion (different strands), local misassembly, or a scaffold-gap size error (>= 10 N, |inconsistency| <= `scaffoldGapMaxSize`; not a misassembly). Aligned blocks (contigs cut at extensive misassemblies) give NA50/LA50 (against the assembly length) and NGA50/LGA50 (against the reference length); 0 = not reached (QUAST `None`). Defaults are `quast_libs/qconfig.py`.
+Port of ablab/quast `analyze_contigs.py` / `analyze_misassemblies.py` / `best_set_selection.py` / `aligned_stats.py`. Alignments are those of the nucmer pipeline of the assembly against the reference including anchor extension, as QUAST always runs it (real block identity, `GenomeAssemblyAnalyzer.FindReferenceAlignments`; `extend: false` = explicit no-extension mode with MUM-cluster blocks of identity 100) unless `alignments` are supplied in QUAST coordinates (1-based; `contigStart > contigEnd` = reverse strand). Consecutive alignments of a contig are classified: translocation (different reference sequences), relocation (|inconsistency| > `extensiveMisassemblySize`), inversion (different strands), local misassembly, or a scaffold-gap size error (>= 10 N, |inconsistency| <= `scaffoldGapMaxSize`; not a misassembly). Aligned blocks (contigs cut at extensive misassemblies) give NA50/LA50 (against the assembly length) and NGA50/LGA50 (against the reference length); 0 = not reached (QUAST `None`). Defaults are `quast_libs/qconfig.py`.
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L224](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L224)
+- Source: [GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L226](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L226)
 
 ## Input Schema
 
@@ -34,7 +34,7 @@ Port of ablab/quast `analyze_contigs.py` / `analyze_misassemblies.py` / `best_se
 | `minIdentity` | number | No | QUAST `--min-identity` percent (default 95). |
 | `circularReference` | boolean | No | Circular references (QUAST prokaryote default true). |
 | `strictNA` | boolean | No | QUAST `--strict-NA`. |
-| `extend` | boolean | No | Use the full nucmer pipeline with anchor extension (`nucmer_align_assemblies`) so every alignment carries its real identity and `minIdentity` is effective (default false = MUM-cluster blocks, identity 100). Ignored when `alignments` are supplied. |
+| `extend` | boolean | No | Use the full nucmer pipeline with anchor extension (`nucmer_align_assemblies`) so every alignment carries its real identity and `minIdentity` is effective (default true, as QUAST <= 4.x runs nucmer with extension (QUAST >= 5 uses minimap2; both give real identity); false = `nucmer --noextend` mode, MUM-cluster blocks with identity 100). Ignored when `alignments` are supplied. |
 | `ambiguityUsage` | string | No | QUAST --ambiguity-usage none|one|all (default one): contigs with several equally good alignments/sets are skipped (none), use only the best one/set (one) or all of them with the extra aligned bases counted (all). Above 100 alignments per contig QUAST skips the ambiguity check unless all. |
 | `ambiguityScore` | number | No | QUAST --ambiguity-score in [0, 1] (default 0.99): alignments scoring at least this fraction of the best are equally good. |
 

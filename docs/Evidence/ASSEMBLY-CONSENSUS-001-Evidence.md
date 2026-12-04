@@ -209,3 +209,8 @@ threshold ∈ {0, 0.3, 0.5, 0.6, 0.7, 0.75, 1.0}; require_multiple random). C#
 
 Sources opened: `docs/Evidence/ASSEMBLY-CONSENSUS-001-Evidence.md` (Biopython 1.85 `dumb_consensus`, EMBOSS `cons`/`merger`, ABySS `createConsensus` already cited), B01 F21 / B02 `Infrastructure/SequenceCase.ToUpperAscii` XML remarks (U+017F must stay invalid; EMBOSS pepstats skips it). Reference numbers: the expected values in `SequenceAssembler_AsciiFold_Tests` are hand-derived from those rules (quality 2/11 vs 3/11 for the merger case; 2/3 vs threshold 0.7 for the consensus case); the refactor itself was checked by a differential test (old vs new, 20,000 random alignments for `GenerateDumbConsensus`; bit-identical outputs).
 
+
+
+## R3-WP2 addendum — F344 (A20-8) — `ComputeConsensus` default threshold 0.5 -> 0.7
+
+Biopython 1.85 `Bio/Align/AlignInfo.py` line 39: `def dumb_consensus(self, threshold=0.7, ambiguous="X", require_multiple=False)` (source opened; function not run). Callers: OLC layout consensus (`SequenceAssembler.cs` ungapped layout, `SequenceAssembler.GappedOverlap.cs` `GappedLayoutConsensus`) pass 0.5 explicitly (`OlcConsensusThreshold`, EMBOSS majority); `MotifFinder.AlignmentConsensus.cs:464` (B05 `GenerateDumbConsensus`) already passes `threshold` explicitly; MCP `compute_consensus` default 0.7. No other callers.

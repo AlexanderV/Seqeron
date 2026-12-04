@@ -101,7 +101,7 @@ public class SequenceAssembler_ErrorCorrectReads_Tests
 
         // Act
         IReadOnlyList<string> result =
-            SequenceAssembler.ErrorCorrectReads(reads, kmerSize: 4, minKmerFrequency: 2);
+            SequenceAssembler.ErrorCorrectReads(reads, 4, 2, SequenceAssembler.ErrorCorrectionOptions.TwoSided); // stage 1 only (the default Musket preset adds stages 2-3)
 
         // Assert
         Assert.That(result[3], Is.EqualTo(twoErrorRead),
@@ -445,7 +445,7 @@ public class SequenceAssembler_ErrorCorrectReads_Tests
         {
             "Musket" => SequenceAssembler.ErrorCorrectReads(reads, 5, 2, SequenceAssembler.ErrorCorrectionOptions.Musket),
             "Forward" => SequenceAssembler.ErrorCorrectReads(reads, 5, 2, SequenceAssembler.ErrorCorrectionOptions.TwoSidedForwardStrand),
-            _ => SequenceAssembler.ErrorCorrectReads(reads, 5, 2),
+            _ => SequenceAssembler.ErrorCorrectReads(reads, 5, 2, SequenceAssembler.ErrorCorrectionOptions.TwoSided), // "Default" rows = stage-1 corpus (the default is the Musket preset since R3-WP2)
         };
 
         Assert.That(result, Is.EqualTo(expected.Split(',')));
@@ -592,4 +592,22 @@ public class SequenceAssembler_ErrorCorrectReads_Tests
     }
 
     #endregion
+
+    // R3-WP2 (A20-3): ErrorCorrectReads(reads, k, cutoff) runs the Musket 1.1 defaults (all three stages, -maxiter 2, -maxerr 4;
+    // option.cpp / main.cpp), identical to the explicit Musket preset; stage 1 only is ErrorCorrectionOptions.TwoSided.
+    // Oracle: the "Musket" rows of ErrorCorrectReads_MatchesMusketTranscriptionOracle (musket_oracle.py) already pin the preset.
+    [Test]
+    public void ErrorCorrectReads_Default_IsTheMusketPreset_TwoSidedStaysExplicit()
+    {
+        var reads = new List<string> { "AAAAAAAA", "AAAAAAAA", "AAAAAAAA", "AACCAAAA", "AAAAAAAT" };
+        Assert.Multiple(() =>
+        {
+            Assert.That(SequenceAssembler.ErrorCorrectReads(reads, 4, 2),
+                Is.EqualTo(SequenceAssembler.ErrorCorrectReads(reads, 4, 2, SequenceAssembler.ErrorCorrectionOptions.Musket)));
+            Assert.That(SequenceAssembler.ErrorCorrectReads(reads, 4, 2, SequenceAssembler.ErrorCorrectionOptions.TwoSided)[3], Is.EqualTo("AACCAAAA"),
+                "stage 1 leaves the two-error read unchanged");
+            Assert.That(SequenceAssembler.ErrorCorrectReads(reads, 4, 2)[3], Is.EqualTo(
+                SequenceAssembler.ErrorCorrectReads(reads, 4, 2, SequenceAssembler.ErrorCorrectionOptions.Musket)[3]));
+        });
+    }
 }

@@ -143,7 +143,11 @@ public record MergedContigResult(string Merged);
 public record ScaffoldsResult(string[] Scaffolds);
 
 /// <summary>Gap-size estimate (GapEst maximum likelihood, Sahlin et al. 2012) with the naive truncation-ignoring estimate.</summary>
-public record GapEstimateResult(double Gap, double NaiveGap, int Observations, bool UsedMaximumLikelihood);
+public record GapEstimateResult(double Gap, double NaiveGap, int Observations, bool UsedMaximumLikelihood, double? StdDevGivenGap = null);
+
+public record InsertSizeResult(
+    double Mean, double StdDev, double Skewness, double UnadjustedMean, double UnadjustedStdDev, double UnadjustedSkewness,
+    double Median, double Mode, bool LogNormal, double LogNormalMu, double LogNormalSigma, int Observations, int Retained);
 
 /// <summary>Mate-edge: estimated distance, its standard deviation and the supporting mate-pair weight.</summary>
 public record MateEdgeDto(double Length, double StdDev, int Weight = 1);
@@ -175,7 +179,7 @@ public record ReadPairDto(string Read1, string Read2);
 public record ScaffoldLinksResult(ContigLinkInput[] Links);
 
 /// <summary>Contigs after Velvet Pebble read-pair repeat resolution (strand-canonical, longest first).</summary>
-public record RepeatResolutionResult(string[] Contigs, int ContigCount, int LongestContig, int TotalLength);
+public record RepeatResolutionResult(string[] Contigs, int ContigCount, int LongestContig, long TotalLength);
 
 /// <summary>Per-base coverage depth array.</summary>
 public record CoverageResult(int[] Coverage);
@@ -194,6 +198,17 @@ public record QuakeReadResult(int Index, string Sequence, string Quality, string
 
 /// <summary>Quake q-mer error-correction result.</summary>
 public record QuakeCorrectionResult(QuakeReadResult[] Reads, double Cutoff, int TrustedKmers);
+
+/// <summary>One canonical q-mer and its quality-weighted count.</summary>
+public record QmerCountItem(string Kmer, double Count);
+
+/// <summary>Quake q-mer counts (canonical k-mer, weighted count), ordered by k-mer.</summary>
+public record QmerCountsResult(QmerCountItem[] Items, int Distinct);
+
+/// <summary>Fitted Quake coverage model (cov_model_qmer.r) and the trusted / untrusted cut-off.</summary>
+public record QuakeCutoffResult(
+    double Cutoff, double ZetaP, double ErrorProbability, double ErrorShape, double ErrorScale,
+    double Mean, double Variance, double NegativeLogLikelihood);
 
 /// <summary>Half-open interval [Start, Stop) of the bases kept by the cutadapt quality trim ((0, 0) when nothing survives).</summary>
 public record QualityTrimIndexResult(int Start, int Stop);
@@ -221,6 +236,30 @@ public record MateEdgeLengthResult(double Length);
 
 /// <summary>Bowtie 2 MAPQ (0..42) and the minimum valid end-to-end score L,-0.6,-0.6 of the read length.</summary>
 public record BowtieMapqResult(int Mapq, int MinScore);
+
+/// <summary>Bowtie 2 minimum valid alignment score (<c>--score-min</c> evaluated at the read length, truncated toward zero).</summary>
+public record BowtieMinScoreResult(int MinScore);
+
+/// <summary>Primary alignment of one read (<c>align_read</c>); <c>Aligned = false</c> when no alignment reaches the minimum score.</summary>
+public record AlignReadResult(
+    bool Aligned, int Position, int ReferenceEnd, bool Reverse, string? Cigar, int Score, int? SecondBestScore, int Mapq, int Matches);
+
+/// <summary>Read pairs with both mates placed on the contigs (reference footprint, mate bases on the contig's forward strand).</summary>
+public record ReadPairPlacementsResult(ReadPairPlacementDto[] Placements);
+
+/// <summary>Dovetail edge of a string graph: a suffix of <c>From</c> overlaps a prefix of <c>To</c>; <c>Overhang</c> = bases of <c>To</c> beyond the overlap.</summary>
+public record StringGraphEdgeDto(int From, int To, int Overhang, int Overlap);
+
+/// <summary>String-graph edges.</summary>
+public record StringGraphEdgesResult(StringGraphEdgeDto[] Edges);
+
+/// <summary>Outcome of the SGA graph clean-up (<c>clean_string_graph</c>).</summary>
+public record StringGraphCleanupDto(
+    bool[] RemovedReads, StringGraphEdgeDto[] Edges, int SuperRepeatReads, int TipReads, int SmallRepeatEdges,
+    int Bubbles, int ComplexBubbles, int BubbleReads);
+
+/// <summary>BESST <c>stddev_given_d</c>.</summary>
+public record GapObservationStdDevResult(double StdDev);
 
 // ================================
 // Input DTOs

@@ -17,12 +17,14 @@ import genomescope_models as GM
 NUM_ROUNDS, START_SHIFT, TYPICAL_ERROR, MAX_ITER = 4, 5, 15, 200
 SCORE_CLOSE = 0.20
 P_TO_NUM_R = [0, 1, 2, 4, 6, 10]
+P_TO_NUM_R_TOP = [0, 1, 2, 3, 4, 5]   # nls_peak.R: topologies >= 1
+def num_r(p, top): return P_TO_NUM_R[p - 1] if top == 0 else P_TO_NUM_R_TOP[p - 1]
 
 def dnbinom(x, size, mu):
     return nbinom.pmf(x, size, size / (size + mu))
 
-def mixture(p, unique, r, k, d, kmercov, bias, x):
-    a = GM.ALPHAS[(p, unique)](r, k, d)
+def mixture(p, unique, r, k, d, kmercov, bias, x, top=0):
+    a = GM.ALPHAS[(p, top, unique)](r, k, d)
     out = np.zeros(len(x))
     if a is None:
         return out
@@ -30,13 +32,13 @@ def mixture(p, unique, r, k, d, kmercov, bias, x):
         out += aj * dnbinom(x, kmercov * j / bias, kmercov * j)
     return out
 
-def model(p, par, k, x):  # par = [d, r..., kmercov, bias, length]
-    nr = P_TO_NUM_R[p - 1]
+def model(p, par, k, x, top=0):  # par = [d, r..., kmercov, bias, length]
+    nr = num_r(p, top)
     d, r, kmercov, bias, length = par[0], par[1:1 + nr], par[1 + nr], par[2 + nr], par[3 + nr]
-    return x * length * mixture(p, False, r, k, d, kmercov, bias, x)
+    return x * length * mixture(p, False, r, k, d, kmercov, bias, x, top)
 
-def fit_one(p, x, y, k, kmercov0, length0):
-    nr = P_TO_NUM_R[p - 1]
+def fit_one(p, x, y, k, kmercov0, length0, top=0):
+    nr = num_r(p, top)
     x = x[:2000]; y = y[:2000]
     yt = x * y
     lo = np.array([0.0] + [1e-5] * nr + [0.0, 0.0, 0.0])
@@ -47,7 +49,7 @@ def fit_one(p, x, y, k, kmercov0, length0):
     for ri in inits:
         p0 = np.array([0.10] + ri + [kmercov0, 0.5, length0 / p])
         def res(q):
-            v = model(p, q, k, x) - yt
+            v = model(p, q, k, x, top) - yt
             return np.where(np.isfinite(v), v, 1e30)
         try:
             sol = least_squares(res, np.clip(p0, lo + 1e-12, hi), bounds=(lo, hi), method='trf', xtol=1e-14, ftol=1e-14,
@@ -65,13 +67,13 @@ def fit_one(p, x, y, k, kmercov0, length0):
         se = np.sqrt(np.diag(cov))
     except Exception:
         se = np.full(npar, np.nan)
-    return dict(par=best.x, se=se, dev=bestdev, p=p, nr=nr)
+    return dict(par=best.x, se=se, dev=bestdev, p=p, nr=nr, top=top)
 
 def mm(v, se): return max(0.0, v - 2 * se)
 
 def score(m, xo, yo, k):
     p, nr = m['p'], m['nr']
-    pred = model(p, m['par'], k, xo)
+    pred = model(p, m['par'], k, xo, m['top'])
     yt = xo * yo
     kc = m['par'][1 + nr]; kcse = m['se'][1 + nr]
     kcf = max(1, math.floor(mm(kc, kcse)))
@@ -101,20 +103,23 @@ def eval_model(xo, yo, k, m0, m1):
         return m0
     return m1
 
-def estimate_peak(xo, yo, x, y, k, p):
+def estimate_peak(xo, yo, x, y, k, p, topology=0):
     nk = float(np.sum(x * y))
     yt = x * y
     est1 = x[np.where(yt == yt.max())[0][0]]
     m00 = None
     for i in range(1, p + 1):
         est2 = est1 / i
-        m1 = fit_one(p, x, y, k, est2, nk / est2)
-        m0 = eval_model(xo, yo, k, None, m1)
+        m0 = None
+        for top in (range(1, TOPS[p - 1] + 1) if topology == -1 else [topology]):
+            m0 = eval_model(xo, yo, k, m0, fit_one(p, x, y, k, est2, nk / est2, top))
         if i < p:
             m00 = eval_model(xo, yo, k, m00, m0)
     return eval_model(xo, yo, k, m00, m0)
 
-def run(hist, k, p, max_kmercov=-1):
+TOPS = [1, 1, 1, 2, 5, 16]
+
+def run(hist, k, p, max_kmercov=-1, topology=0):
     h = np.array(hist, dtype=float)
     prof = h[:-1]                       # drop overflow bin
     kt = prof[:, 0] * prof[:, 1]
@@ -127,7 +132,7 @@ def run(hist, k, p, max_kmercov=-1):
     for rnd in range(NUM_ROUNDS):
         xo, yo = h[:maxidx, 0], h[:maxidx, 1]
         x, y = xo[start - 1:maxidx], yo[start - 1:maxidx]
-        mp = estimate_peak(xo, yo, x, y, k, p)
+        mp = estimate_peak(xo, yo, x, y, k, p, topology)
         if mp is not None:
             if best is None:
                 best = mp
@@ -149,7 +154,7 @@ def report(m, x, y, k):
     p, nr = m['p'], m['nr']
     par, se = m['par'], m['se']
     d, r, kc, bias, length = par[0], par[1:1 + nr], par[1 + nr], par[2 + nr], par[3 + nr]
-    pred = model(p, par, k, x)
+    pred = model(p, par, k, x, m['top'])
     yt = x * y
     kcov_lo = mm(kc, se[1 + nr])
     cut = max(1, math.floor(kcov_lo))
@@ -167,22 +172,22 @@ def report(m, x, y, k):
     total = float(np.sum(x * y))
     erate = 1 - (1 - terr / total) ** (1 / k)
     tlen = (total - terr) / (p * kc)
-    ucurve = length * mixture(p, True, r, k, d, kc, bias, x)
+    ucurve = length * mixture(p, True, r, k, d, kc, bias, x, m['top'])
     ukm = float(np.sum(x * ucurve))
     rkm = max(0.0, total - ukm - terr)
     rlen = rkm / (p * kc)
     ulen = tlen if rkm == 0 else ukm / (p * kc)
     return dict(d=float(d), hets=[float(v) for v in r], het=float(np.sum(r)) if p > 1 else 0.0, kmercov=float(kc),
                 bias=float(bias), length=float(length), genome_size=float(tlen), repeat_len=float(rlen), unique_len=float(ulen),
-                error_rate=float(erate), deviance=float(m['dev']), kmercov_se=float(se[1 + nr]))
+                error_rate=float(erate), deviance=float(m['dev']), kmercov_se=float(se[1 + nr]), topology=int(m['top']))
 
-def simulate(p, k, L, hets, d, kc, bias, err_kmers, xmax, seed, topo0=True):
+def simulate(p, k, L, hets, d, kc, bias, err_kmers, xmax, seed, top=0):
     rng = np.random.default_rng(seed)
     x = np.arange(1, xmax + 1, dtype=float)
-    nr = P_TO_NUM_R[p - 1]
+    nr = num_r(p, top)
     par = np.array([d] + list(hets) + [kc, bias, L])
     # expected counts y = L * mixture
-    exp = L * mixture(p, False, par[1:1 + nr], k, d, kc, bias, x)
+    exp = L * mixture(p, False, par[1:1 + nr], k, d, kc, bias, x, top)
     errc = err_kmers * 0.25 * np.exp(-0.9 * (x - 1))   # sequencing-error k-mers decaying with coverage
     y = rng.poisson(exp + errc)
     overflow = int(rng.poisson(10))
@@ -198,7 +203,30 @@ CASES = [
     dict(name='tetraploid', p=4, k=21, L=8.0e5, hets=[0.003, 0.002, 0.004, 0.003], d=0.05, kc=15.0, bias=0.4, err=8.0e5, xmax=300, seed=6),
 ]
 
+TOPO_CASES = [
+    dict(name='p2-top1', p=2, top=1, k=21, L=2.0e6, hets=[0.006], d=0.05, kc=30.0, bias=0.7, err=1.5e6, xmax=200, seed=11),
+    dict(name='p3-top1', p=3, top=1, k=21, L=1.2e6, hets=[0.004, 0.006], d=0.05, kc=20.0, bias=0.5, err=1.0e6, xmax=300, seed=12),
+    dict(name='p4-top1', p=4, top=1, k=21, L=8.0e5, hets=[0.004, 0.006, 0.008], d=0.05, kc=15.0, bias=0.4, err=8.0e5, xmax=300, seed=13),
+    dict(name='p4-top2', p=4, top=2, k=21, L=8.0e5, hets=[0.005, 0.004, 0.007], d=0.05, kc=15.0, bias=0.4, err=8.0e5, xmax=300, seed=14),
+    dict(name='p5-top1', p=5, top=1, k=21, L=6.0e5, hets=[0.004, 0.005, 0.006, 0.008], d=0.04, kc=12.0, bias=0.4, err=6.0e5, xmax=300, seed=15),
+    dict(name='p5-top3', p=5, top=3, k=21, L=6.0e5, hets=[0.005, 0.004, 0.006, 0.007], d=0.04, kc=12.0, bias=0.4, err=6.0e5, xmax=300, seed=16),
+    dict(name='p6-top1', p=6, top=1, k=21, L=5.0e5, hets=[0.004, 0.005, 0.006, 0.007, 0.008], d=0.04, kc=10.0, bias=0.4, err=5.0e5, xmax=300, seed=17),
+    dict(name='p4-top1-all', p=4, top=-1, true_top=1, k=21, L=8.0e5, hets=[0.004, 0.006, 0.008], d=0.05, kc=15.0, bias=0.4, err=8.0e5, xmax=300, seed=18),
+]
+
 if __name__ == '__main__':
+    if len(sys.argv) > 2 and sys.argv[2] == 'topology':
+        with open(sys.argv[1], 'w') as f:
+            for c in TOPO_CASES:
+                gen_top = c.get('true_top', c['top'])
+                hist = simulate(c['p'], c['k'], c['L'], c['hets'], c['d'], c['kc'], c['bias'], c['err'], c['xmax'], c['seed'], gen_top)
+                res = run(hist, c['k'], c['p'], topology=c['top'])
+                rec = dict(name=c['name'], ploidy=c['p'], topology=c['top'], k=c['k'],
+                           planted=dict(length=c['L'], hets=c['hets'], d=c['d'], kmercov=c['kc'], bias=c['bias'], topology=gen_top),
+                           hist=hist, expected=res)
+                f.write(json.dumps(rec) + '\n'); f.flush()
+                print(c['name'], None if res is None else {a: (round(b, 5) if not isinstance(b, list) else [round(t, 5) for t in b]) for a, b in res.items()})
+        sys.exit(0)
     out = sys.argv[1] if len(sys.argv) > 1 else 'genomescope_fit_oracle.jsonl'
     with open(out, 'w') as f:
         for c in CASES:

@@ -5,7 +5,7 @@
   "version": "1.1.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.AnalyzeReferenceAlignments",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L224",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L226",
   "description": "QUAST reference-based evaluation: relocation/translocation/inversion/local misassemblies, NA50/NGA50/LA50/LGA50, genome fraction, duplication ratio.",
   "inputSchema": {
     "type": "object",
@@ -114,7 +114,7 @@
       },
       "extend": {
         "type": "boolean",
-        "default": false
+        "default": true
       },
       "ambiguityUsage": {
         "type": "string",

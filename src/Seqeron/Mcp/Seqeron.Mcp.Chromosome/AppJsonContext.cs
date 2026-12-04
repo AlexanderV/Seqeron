@@ -96,6 +96,12 @@ namespace Seqeron.Mcp.Chromosome;
 [JsonSerializable(typeof(SuspiciousRegion))]
 [JsonSerializable(typeof(SuspiciousRegionsResult))]
 [JsonSerializable(typeof(LengthDistributionResult))]
+[JsonSerializable(typeof(DeltaTextResult))]
+[JsonSerializable(typeof(AgpTextResult))]
+[JsonSerializable(typeof(OrfSegmentsResult))]
+[JsonSerializable(typeof(SplicedWindowResult))]
+[JsonSerializable(typeof(ProfileClassificationResult))]
+[JsonSerializable(typeof(MixtureCoefficientsResult))]
 public partial class AppJsonContext : JsonSerializerContext
 {
 }

@@ -11,6 +11,21 @@ public class SequenceAssembler_QualityTrimReads_Tests
 {
     #region QualityTrimReads
 
+    // R3-WP2 (A20-9): cutadapt defaults — `-q` (quality-cutoff, cli.py `default=None`) is off and `-m` (minimum-length,
+    // `default=None`) keeps every read; the former 20 / 50 were unsourced. Hand-derived: with no cutoff nothing is trimmed and
+    // nothing dropped (even an empty or 1-base read); the worked example read is cut to 4 bases only when the cutoff is given.
+    [Test]
+    public void QualityTrimReads_Defaults_AreCutadaptsOff_NoCutoffAndNoMinimumLength()
+    {
+        var reads = new List<(string, string)> { ("ACGTACGTAC", ExampleQuality), ("A", "!") };
+        Assert.Multiple(() =>
+        {
+            Assert.That(SequenceAssembler.QualityTrimReads(reads), Is.EqualTo(new[] { "ACGTACGTAC", "A" }));
+            Assert.That(SequenceAssembler.QualityTrimReads(reads, minQuality: 10), Is.EqualTo(new[] { "ACGT", "" }));
+            Assert.That(SequenceAssembler.QualityTrimReads(reads, minQuality: 10, minLength: 50), Is.Empty, "the former 20/50 style filter stays explicit");
+        });
+    }
+
     // Phred+33 (Cock et al. 2010): char = Phred + 33.
     // Cutadapt worked example qualities 42,40,26,27,8,7,11,4,2,3 -> "KI;<)(,%#$".
     private const string ExampleQuality = "KI;<)(,%#$";

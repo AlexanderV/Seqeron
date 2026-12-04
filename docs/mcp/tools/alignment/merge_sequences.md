@@ -1,6 +1,6 @@
 # merge_sequences
 
-Merges two overlapping sequences like EMBOSS merger: the overlap is found by an end-gaps-free global alignment (EDNAFULL matrix, gap open penalty 50, gap extend penalty 5, a gap of n columns costs open + (n-1)*extend; overlaps may be suffix/prefix, prefix/suffix or containment and may contain indels), then the merged sequence is walked column by column: agreeing bases are kept, an N takes the other base, a mismatch or gap column takes the base of the sequence with the higher local base-quality window (windows 5, 10, 20; ties keep sequence1), and the longer unaligned flank is copied. Unlike merge_contigs the overlap length is not supplied.
+Merges two overlapping sequences like EMBOSS merger: the overlap is found by an end-gaps-free global alignment (substitution matrix EDNAFULL by default - or EDNAMAT / EDNASIMPLE, the EMBOSS -datafile choices - gap open penalty 50, gap extend penalty 5, a gap of n columns costs open + (n-1)*extend; overlaps may be suffix/prefix, prefix/suffix or containment and may contain indels), then the merged sequence is walked column by column: agreeing bases are kept, an N takes the other base, a mismatch or gap column takes the base of the sequence with the higher local base-quality window (windows 5, 10, 20; ties keep sequence1), and the longer unaligned flank is copied. Unlike merge_contigs the overlap length is not supplied.
 
 ## Overview
 
@@ -14,11 +14,11 @@ Merges two overlapping sequences like EMBOSS merger: the overlap is found by an 
 
 ## Description
 
-Merges two overlapping sequences like EMBOSS merger: the overlap is found by an end-gaps-free global alignment (EDNAFULL matrix, gap open penalty 50, gap extend penalty 5, a gap of n columns costs open + (n-1)*extend; overlaps may be suffix/prefix, prefix/suffix or containment and may contain indels), then the merged sequence is walked column by column: agreeing bases are kept, an N takes the other base, a mismatch or gap column takes the base of the sequence with the higher local base-quality window (windows 5, 10, 20; ties keep sequence1), and the longer unaligned flank is copied. Unlike merge_contigs the overlap length is not supplied.
+Merges two overlapping sequences like EMBOSS merger: the overlap is found by an end-gaps-free global alignment (substitution matrix EDNAFULL by default - or EDNAMAT / EDNASIMPLE, the EMBOSS -datafile choices - gap open penalty 50, gap extend penalty 5, a gap of n columns costs open + (n-1)*extend; overlaps may be suffix/prefix, prefix/suffix or containment and may contain indels), then the merged sequence is walked column by column: agreeing bases are kept, an N takes the other base, a mismatch or gap column takes the base of the sequence with the higher local base-quality window (windows 5, 10, 20; ties keep sequence1), and the longer unaligned flank is copied. Unlike merge_contigs the overlap length is not supplied.
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.GappedOverlap.cs#L132](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.GappedOverlap.cs#L132)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.GappedOverlap.cs#L133](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.GappedOverlap.cs#L133)
 
 ## Input Schema
 
@@ -28,6 +28,7 @@ Merges two overlapping sequences like EMBOSS merger: the overlap is found by an 
 | `sequence2` | string | Yes | Second sequence. |
 | `gapOpen` | number | No | Gap-opening penalty (positive, EMBOSS -gapopen). (default: 50) |
 | `gapExtend` | number | No | Gap-extension penalty (positive, EMBOSS -gapextend). (default: 5) |
+| `matrix` | string | No | Substitution matrix of the alignment (EMBOSS merger -datafile): EDNAFULL (default, IUPAC-aware NUC.4.4), EDNAMAT (+5 identical / -4) or EDNASIMPLE (+1 / -1); T = U in all. (default: "EDNAFULL") |
 
 ## Output Schema
 
@@ -91,5 +92,5 @@ Example 1: EDNAFULL alignment CCCCGGGG / CCCCGTGG (score 31); at the mismatch co
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.GappedOverlap.cs#L132](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.GappedOverlap.cs#L132)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.GappedOverlap.cs#L133](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.GappedOverlap.cs#L133)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

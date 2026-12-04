@@ -31,8 +31,11 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "damerau_alignment",
         "edit_alignment",
         "error_correct_reads",
+        "count_qmers",
         "error_correct_reads_quake",
+        "estimate_quake_cutoff",
         "estimate_gap_size",
+        "estimate_insert_size",
         "find_all_overlaps",
         "find_all_overlaps_gapped",
         "find_best_match",
@@ -64,5 +67,11 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "poly_a_trim_index",
         "quality_trim_index",
         "transitive_reduce_links",
+        "align_read",
+        "bowtie_min_score",
+        "clean_string_graph",
+        "gap_observation_std_dev",
+        "place_read_pairs",
+        "transitive_reduce_string_graph",
     };
 }

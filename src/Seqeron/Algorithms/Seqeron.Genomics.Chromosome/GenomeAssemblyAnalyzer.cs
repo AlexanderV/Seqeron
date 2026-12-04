@@ -39,32 +39,17 @@ public static partial class GenomeAssemblyAnalyzer
         long CumulativeLength);
 
     /// <summary>
-    /// Gap information in assembly. <c>GapType</c> is the opt-in, <b>heuristic, unsourced</b> Seqeron length class
-    /// (see <see cref="GapLengthBins"/>); it is not an AGP v2.1 column 7b gap type.
+    /// Gap information in assembly. <c>AgpComponentType</c> is the AGP v2.1 column-5 component type that can be
+    /// derived from a FASTA: <c>"U"</c> (gap of unknown size, whose length is exactly 100, column 6b) when the run
+    /// length equals <see cref="GenomeAssemblyAnalyzer.AgpUnknownGapLength"/>, otherwise <c>"N"</c> (gap of
+    /// specified size). The AGP 7b gap type and 8b linkage evidence are not derivable from a sequence.
     /// </summary>
     public readonly record struct GapInfo(
         string SequenceId,
         int Start,
         int End,
         int Length,
-        string GapType);
-
-    /// <summary>
-    /// Upper bounds of the Seqeron gap length classes <c>Short</c> (&lt; <see cref="ShortBelow"/>),
-    /// <c>Medium</c> (&lt; <see cref="MediumBelow"/>), <c>Long</c> (&lt; <see cref="LongBelow"/>) and
-    /// <c>Scaffold</c> (otherwise). <b>Heuristic, unsourced convenience classification</b>: neither the AGP v2.1
-    /// specification, NCBI, UCSC nor QUAST define gap length bins (AGP only knows gap types in column 7b and, for
-    /// column 5, N = specified size / U = unknown size with length exactly 100); the defaults (10/100/1000) are kept
-    /// for backward compatibility and are parameters so a caller can supply their own cut-offs.
-    /// </summary>
-    /// <param name="ShortBelow">Gaps shorter than this are "Short" (default 10).</param>
-    /// <param name="MediumBelow">Gaps shorter than this are "Medium" (default 100).</param>
-    /// <param name="LongBelow">Gaps shorter than this are "Long", longer ones "Scaffold" (default 1000).</param>
-    public readonly record struct GapLengthBins(int ShortBelow = 10, int MediumBelow = 100, int LongBelow = 1000)
-    {
-        /// <summary>The backward-compatible defaults 10 / 100 / 1000.</summary>
-        public static GapLengthBins Default => new(10, 100, 1000);
-    }
+        string AgpComponentType);
 
     /// <summary>
     /// WindowMasker count-database parameters (the <c>t_low</c>, <c>t_extend</c>, <c>t_threshold</c>, <c>t_high</c>
@@ -263,7 +248,9 @@ public static partial class GenomeAssemblyAnalyzer
     /// <param name="Coverage">Aligned marker span / marker length = (MarkerEnd − MarkerStart + 1) / length
     /// (compleasm <c>Protein_mapped_rate = (Protein_End − Protein_Start) / Protein_length</c>), in (0, 1].</param>
     /// <param name="BitScore">BLAST bit score (λS − ln K)/ln 2 of the alignment (<see cref="BlastStatistics"/>); NaN when not computed.</param>
-    /// <param name="EValue">Karlin-Altschul E-value of the alignment against the whole assembly; NaN when not computed.</param>
+    /// <param name="EValue">Karlin-Altschul E-value of the alignment against the whole assembly; NaN when not computed.
+    /// For protein hits with HSP sum statistics it is the E-value of the whole linked HSP set.</param>
+    /// <param name="LinkedHsps">Number of HSPs in the sum-statistics set this hit belongs to (1 = not linked).</param>
     public readonly record struct MarkerHit(
         string SequenceId,
         char Strand,
@@ -274,7 +261,8 @@ public static partial class GenomeAssemblyAnalyzer
         double Identity,
         double Coverage,
         double BitScore = double.NaN,
-        double EValue = double.NaN);
+        double EValue = double.NaN,
+        int LinkedHsps = 1);
 
     /// <summary>
     /// k-mer spectrum evaluation of a read set (error rate, genome size) and, when an assembly is
@@ -634,6 +622,9 @@ public static partial class GenomeAssemblyAnalyzer
     /// </summary>
     public const int DefaultScaffoldGapMinLength = 10;
 
+    /// <summary>WindowMaster default window = unit size + this (<c>seq_masker.cpp:119</c>: <c>UnitSize() + 4</c>).</summary>
+    public const int WindowMaskerDefaultWindowExtra = 4;
+
     /// <summary>
     /// True for a gap symbol: <c>N</c>/<c>n</c> and, when <paramref name="nonAcgtAsGap"/>, every other
     /// symbol that is not A/C/G/T (either case). QUAST <c>qutils.correct_seq</c> upper-cases the sequence,
@@ -722,33 +713,28 @@ public static partial class GenomeAssemblyAnalyzer
     /// codes are bases (AGP v2.1, NCBI gapped format). With the default 1 the gaps are
     /// exactly those counted by <see cref="CalculateStatistics"/> (same <paramref name="nonAcgtAsGap"/>); pass
     /// <see cref="DefaultScaffoldGapMinLength"/> (10) for the NCBI assembly-gap convention.
-    /// <see cref="GapInfo.GapType"/> is a <b>heuristic, unsourced</b> Seqeron length class (default &lt; 10 "Short",
-    /// &lt; 100 "Medium", &lt; 1000 "Long", else "Scaffold"; no AGP/NCBI/UCSC/QUAST source defines length bins) with
-    /// cut-offs given by <paramref name="lengthBins"/>; it is <b>not</b> the AGP column 7b gap type, which records
-    /// linkage evidence that a sequence does not carry.
+    /// <see cref="GapInfo.AgpComponentType"/> is the AGP v2.1 column-5 kind: <c>U</c> (unknown size, column 6b
+    /// requires length exactly 100) for a run of length 100, <c>N</c> (specified size) otherwise; the AGP column 7b
+    /// gap type and 8b linkage evidence record information that a sequence does not carry and are not derived.
     /// </remarks>
     /// <param name="sequences">Assembled sequences.</param>
     /// <param name="minGapLength">Minimum gap length (≥ 1).</param>
     /// <param name="nonAcgtAsGap">true (default): every non-ACGT symbol is a gap symbol (QUAST); false: N/n only.</param>
-    /// <param name="lengthBins">Cut-offs of the heuristic <see cref="GapInfo.GapType"/> classes (default 10/100/1000).</param>
     /// <exception cref="ArgumentNullException"><paramref name="sequences"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="minGapLength"/> &lt; 1.</exception>
     /// <exception cref="ArgumentException">A sequence is null (raised during enumeration).</exception>
     public static IEnumerable<GapInfo> FindGaps(
         IEnumerable<(string Id, string Sequence)> sequences,
         int minGapLength = 1,
-        bool nonAcgtAsGap = true,
-        GapLengthBins? lengthBins = null)
+        bool nonAcgtAsGap = true)
     {
         ArgumentNullException.ThrowIfNull(sequences);
         ValidateMinGapLength(minGapLength);
-        var bins = lengthBins ?? GapLengthBins.Default;
-        ValidateBins(bins);
-        return FindGapsIterator(sequences, minGapLength, nonAcgtAsGap, bins);
+        return FindGapsIterator(sequences, minGapLength, nonAcgtAsGap);
     }
 
     private static IEnumerable<GapInfo> FindGapsIterator(
-        IEnumerable<(string Id, string Sequence)> sequences, int minGapLength, bool nonAcgtAsGap, GapLengthBins bins)
+        IEnumerable<(string Id, string Sequence)> sequences, int minGapLength, bool nonAcgtAsGap)
     {
         foreach (var entry in sequences)
         {
@@ -756,28 +742,16 @@ public static partial class GenomeAssemblyAnalyzer
             foreach (var (start, length) in EnumerateGapRuns(sequence, nonAcgtAsGap))
             {
                 if (length >= minGapLength)
-                    yield return new GapInfo(entry.Id, start, start + length - 1, length, ClassifyGap(length, bins));
+                    yield return new GapInfo(entry.Id, start, start + length - 1, length, AgpComponentTypeOf(length));
             }
         }
     }
 
     /// <summary>
-    /// Classifies gap by length (heuristic, unsourced Seqeron bins, see <see cref="GapLengthBins"/>; not an AGP gap type).
+    /// AGP v2.1 column-5 component type derivable from a gap length: <c>U</c> for exactly 100 (unknown size, 6b),
+    /// <c>N</c> (specified size) otherwise.
     /// </summary>
-    private static void ValidateBins(GapLengthBins lengthBins)
-    {
-        if (lengthBins.ShortBelow < 1 || lengthBins.MediumBelow <= lengthBins.ShortBelow || lengthBins.LongBelow <= lengthBins.MediumBelow)
-            throw new ArgumentOutOfRangeException(nameof(lengthBins), lengthBins,
-                "Gap length bins must satisfy 1 <= ShortBelow < MediumBelow < LongBelow.");
-    }
-
-    private static string ClassifyGap(int length, GapLengthBins bins)
-    {
-        if (length < bins.ShortBelow) return "Short";
-        if (length < bins.MediumBelow) return "Medium";
-        if (length < bins.LongBelow) return "Long";
-        return "Scaffold";
-    }
+    public static string AgpComponentTypeOf(int length) => IsAgpUnknownSizeLength(length) ? "U" : "N";
 
     /// <summary>
     /// AGP v2.1 length of a gap of unknown size (component type <c>U</c>): exactly 100
@@ -786,9 +760,10 @@ public static partial class GenomeAssemblyAnalyzer
     public const int AgpUnknownGapLength = 100;
 
     /// <summary>
-    /// True when a gap of this length <i>can</i> be an AGP v2.1 unknown-size gap (column 5 = <c>U</c>, which
-    /// requires length 100). Necessary, not sufficient: an <c>N</c> (specified-size) gap may also be 100 long, and the
-    /// AGP 7b gap type / 8b linkage evidence cannot be derived from a FASTA (BLOCKED B-1).
+    /// True when a gap of this length is read as an AGP v2.1 unknown-size gap (column 5 = <c>U</c>, which
+    /// requires length 100). A specified-size <c>N</c> gap of exactly 100 is indistinguishable in a FASTA and is
+    /// reported as <c>U</c> (the GenBank/EMBL/DDBJ convention for a 100-N run); the AGP 7b gap type / 8b linkage
+    /// evidence cannot be derived from a FASTA (BLOCKED B-1).
     /// </summary>
     public static bool IsAgpUnknownSizeLength(int length) => length == AgpUnknownGapLength;
 
@@ -798,11 +773,12 @@ public static partial class GenomeAssemblyAnalyzer
     /// <remarks>
     /// Count, arithmetic mean, sample median (mean of the two central values for an even count, numpy
     /// <c>median</c> / <see cref="StatisticsHelper.Median"/>, as <see cref="CalculateStatistics"/>
-    /// MedianLength), maximum gap length and the number of gaps per <see cref="GapInfo.GapType"/>.
+    /// MedianLength), maximum gap length and the number of gaps per AGP component type (<c>"N"</c> specified size,
+    /// <c>"U"</c> unknown size; see <see cref="GapInfo.AgpComponentType"/>; only types present are keys).
     /// An empty list returns all zeros and an empty map.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="gaps"/> is null.</exception>
-    public static (int Count, double MeanLength, double MedianLength, int MaxLength, IReadOnlyDictionary<string, int> TypeCounts)
+    public static (int Count, double MeanLength, double MedianLength, int MaxLength, IReadOnlyDictionary<string, int> AgpComponentTypeCounts)
         AnalyzeGapDistribution(IEnumerable<GapInfo> gaps)
     {
         ArgumentNullException.ThrowIfNull(gaps);
@@ -812,7 +788,7 @@ public static partial class GenomeAssemblyAnalyzer
             return (0, 0, 0, 0, new Dictionary<string, int>());
 
         var lengths = gapList.Select(g => (double)g.Length).ToArray();
-        var typeCounts = gapList.GroupBy(g => g.GapType)
+        var typeCounts = gapList.GroupBy(g => g.AgpComponentType)
                                 .ToDictionary(g => g.Key, g => g.Count());
 
         return (
@@ -843,25 +819,21 @@ public static partial class GenomeAssemblyAnalyzer
     /// <param name="scaffolds">Scaffolds.</param>
     /// <param name="minGapLength">Minimum gap-run length that splits contigs (≥ 1).</param>
     /// <param name="nonAcgtAsGap">true (default): every non-ACGT symbol is a gap symbol (QUAST); false: N/n only.</param>
-    /// <param name="lengthBins">Cut-offs of the heuristic <see cref="GapInfo.GapType"/> classes (default 10/100/1000).</param>
     /// <exception cref="ArgumentNullException"><paramref name="scaffolds"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="minGapLength"/> &lt; 1 or invalid bins.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="minGapLength"/> &lt; 1.</exception>
     /// <exception cref="ArgumentException">A sequence is null (raised during enumeration).</exception>
     public static IEnumerable<ScaffoldStructure> AnalyzeScaffolds(
         IEnumerable<(string Id, string Sequence)> scaffolds,
         int minGapLength = DefaultScaffoldGapMinLength,
-        bool nonAcgtAsGap = true,
-        GapLengthBins? lengthBins = null)
+        bool nonAcgtAsGap = true)
     {
         ArgumentNullException.ThrowIfNull(scaffolds);
         ValidateMinGapLength(minGapLength);
-        var bins = lengthBins ?? GapLengthBins.Default;
-        ValidateBins(bins);
-        return AnalyzeScaffoldsIterator(scaffolds, minGapLength, nonAcgtAsGap, bins);
+        return AnalyzeScaffoldsIterator(scaffolds, minGapLength, nonAcgtAsGap);
     }
 
     private static IEnumerable<ScaffoldStructure> AnalyzeScaffoldsIterator(
-        IEnumerable<(string Id, string Sequence)> scaffolds, int minGapLength, bool nonAcgtAsGap, GapLengthBins bins)
+        IEnumerable<(string Id, string Sequence)> scaffolds, int minGapLength, bool nonAcgtAsGap)
     {
         foreach (var entry in scaffolds)
         {
@@ -874,7 +846,7 @@ public static partial class GenomeAssemblyAnalyzer
                 contigs.Add(($"{id}_contig{c + 1}", pieces[c].Start, pieces[c].End - 1));
 
             var gaps = runs
-                .Select(r => new GapInfo(id, r.Start, r.Start + r.Length - 1, r.Length, ClassifyGap(r.Length, bins)))
+                .Select(r => new GapInfo(id, r.Start, r.Start + r.Length - 1, r.Length, AgpComponentTypeOf(r.Length)))
                 .ToList();
 
             yield return new ScaffoldStructure(
@@ -1511,7 +1483,7 @@ public static partial class GenomeAssemblyAnalyzer
     /// WindowMasker) a unit and its reverse complement share one count: count(u) = F(u) + F(rc(u)), which is
     /// WindowMasker's canonical counting (a self-complementary unit counts its forward occurrences twice, as
     /// <c>win_mask_gen_counts.cpp</c> increments both <c>unit</c> and <c>runit</c> when they are equal).</para>
-    /// <para><b>Scoring.</b> A window of <paramref name="windowSize"/> bases (step 1; only all-ACGT windows) has
+    /// <para><b>Scoring.</b> A window of <paramref name="windowSize"/> bases (default unit span + 4) (step 1; only all-ACGT windows) has
     /// W − k + 1 units; its score is the integer mean of their unit scores (<c>CSeqMaskerScoreMean</c>: <c>sum / num</c>).
     /// A unit's score is its count; with <paramref name="options"/> T_low / T_high given it is the count-database
     /// score of <c>CSeqMaskerIstatAscii::at</c>: count 0 or &lt; T_low → use_min_count ((T_low+1)/2), count &gt; T_high →
@@ -1552,7 +1524,10 @@ public static partial class GenomeAssemblyAnalyzer
     /// <param name="kmerSize">Unit size k (≥ 1; default 15); ignored with <see cref="WindowMaskerOptions.Pattern"/>.</param>
     /// <param name="minCopies">T_threshold: window score that triggers masking (≥ 1; default 3). Ignored when
     /// <see cref="WindowMaskerOptions.ThresholdPercentile"/> is given.</param>
-    /// <param name="windowSize">Window length in bases (≥ k; default 100).</param>
+    /// <param name="windowSize">Window length in bases (≥ the unit span); <c>null</c> (default) = unit span + 4, the
+    /// WindowMasker default: <c>CSeqMasker</c> constructor, <c>seq_masker.cpp:119</c>
+    /// <c>if( window_size == 0 ) window_size = ustat-&gt;UnitSize() + 4;</c> (k + 4 = 19 for the default k = 15; the pattern
+    /// span + 4 for a discontiguous unit).</param>
     /// <param name="bothStrands">Count units on both strands (WindowMasker default).</param>
     /// <param name="extendCopies">T_extend (1..T_threshold); null = T_threshold. Ignored when
     /// <see cref="WindowMaskerOptions.ExtendPercentile"/> is given.</param>
@@ -1567,7 +1542,7 @@ public static partial class GenomeAssemblyAnalyzer
         IEnumerable<(string Id, string Sequence)> sequences,
         int kmerSize = 15,
         int minCopies = 3,
-        int windowSize = 100,
+        int? windowSize = null,
         bool bothStrands = true,
         int? extendCopies = null,
         WindowMaskerOptions? options = null)
@@ -1578,7 +1553,8 @@ public static partial class GenomeAssemblyAnalyzer
             ArgumentOutOfRangeException.ThrowIfLessThan(kmerSize, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(minCopies, 1);
         int span = shape?.Span ?? kmerSize;
-        ArgumentOutOfRangeException.ThrowIfLessThan(windowSize, span);
+        int window = windowSize ?? span + WindowMaskerDefaultWindowExtra;
+        ArgumentOutOfRangeException.ThrowIfLessThan(window, span);
         int textend = extendCopies ?? minCopies;
         ArgumentOutOfRangeException.ThrowIfLessThan(textend, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(textend, minCopies);
@@ -1593,7 +1569,7 @@ public static partial class GenomeAssemblyAnalyzer
             scoring = scoring with { Merge = options, AmbiguousUnitScore = scoring.Score(model.MinCount()) };
         }
 
-        return FindRepetitiveRegionsCore(seqs, windowSize, model, scoring);
+        return FindRepetitiveRegionsCore(seqs, window, model, scoring);
     }
 
     /// <summary>
@@ -2366,10 +2342,13 @@ public static partial class GenomeAssemblyAnalyzer
     /// <see cref="TandemRepeatsFinderParameters.MinScore"/> replace <paramref name="maxUnitLength"/> and
     /// <paramref name="minScore"/> — and it is validated as TRF does (Match, Mismatch, Delta ≥ 1; PM 80 or 75;
     /// PI 1..100; Minscore ≥ 1; MaxPeriod 1..2000). Without it TRF's recommended set is used with this method's
-    /// <c>maxUnitLength</c> (default 50, narrower than TRF's 500) and <c>minScore</c>.</para>
-    /// <para><b>minCopies is a Seqeron filter</b>, not a TRF parameter: TRF itself reports any alignment that scores
-    /// ≥ Minscore (copy numbers down to about 1.9). The default 3 drops shorter arrays; <c>minCopies</c> 0 (or 1,
-    /// which no TRF repeat falls below) applies no extra filter and returns TRF's own output.</para>
+    /// <c>maxUnitLength</c> (default 500 = the MaxPeriod of the recommended <c>2 7 7 80 10 50 500</c>) and <c>minScore</c>.</para>
+    /// <para><b>Defaults are TRF's.</b> TRF 4.10 has no built-in defaults for its positional parameters
+    /// (<c>trf.c</c> usage text and argument parsing, lines 36–45 / 254–257: MaxPeriod must be 1..2000); the README
+    /// (line 213) recommends <c>trf yoursequence.txt 2 7 7 80 10 50 500</c>, and TRF finds periods from 1.
+    /// Hence <c>minUnitLength</c> 1, <c>maxUnitLength</c> 500, Minscore 50. <b>minCopies is a Seqeron filter</b>, not a TRF
+    /// parameter: TRF itself reports any alignment that scores ≥ Minscore (copy numbers down to about 1.9), so the default
+    /// 0 (or 1, which no TRF repeat falls below) returns TRF's own output; a larger value (e.g. 3) is an opt-in filter.</para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="sequences"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A bound is out of range (period 1..2000, copies ≥ 0, score ≥ 1) or
@@ -2377,9 +2356,9 @@ public static partial class GenomeAssemblyAnalyzer
     public static IEnumerable<(string SequenceId, int Start, int End, string Unit, double Copies, double Purity)>
         FindTandemRepeats(
             IEnumerable<(string Id, string Sequence)> sequences,
-            int minUnitLength = 2,
-            int maxUnitLength = 50,
-            int minCopies = 3,
+            int minUnitLength = 1,
+            int maxUnitLength = 500,
+            int minCopies = 0,
             int minScore = RepeatFinder.DefaultApproximateMinScore,
             TandemRepeatsFinderParameters? trfParameters = null)
     {
@@ -2679,7 +2658,7 @@ public static partial class GenomeAssemblyAnalyzer
         IEnumerable<(string Id, string Sequence)> assembly1,
         List<(string Id, string Forward)> queries,
         int minBlockSize, int minMatch, int maxGap, double diagonalFactor, int diagonalDifference,
-        global::SuffixTree.MumUniqueness uniqueness)
+        global::SuffixTree.MumUniqueness uniqueness, bool forwardOnly = false, bool reverseOnly = false)
     {
         var clusterer = new MgapsClusterer(diagonalDifference, maxGap, minBlockSize, diagonalFactor);
 
@@ -2713,6 +2692,9 @@ public static partial class GenomeAssemblyAnalyzer
         {
             for (int strand = 0; strand < 2; strand++)
             {
+                // nucmer -f / -r (nucmer.cc: options.orientation & FORWARD / REVERSE): only that strand of the query is searched.
+                if ((strand == 1 && forwardOnly) || (strand == 0 && reverseOnly))
+                    continue;
                 string query = strand == 0 ? queries[q].Forward : reverse[q];
                 var mums = tree.FindMaximalUniqueMatches(query, minMatch, uniqueness);
                 if (mums.Count == 0)
@@ -3096,7 +3078,8 @@ public static partial class GenomeAssemblyAnalyzer
     /// <summary>
     /// Sequence-only screen for regions of an assembly that look anomalous. It is <b>not</b> a misassembly
     /// caller: QUAST/GAGE misassemblies need an alignment to a reference, and no published threshold defines
-    /// "suspicious" for GC or N content, so the cut-offs are caller-set parameters and no composite score is
+    /// "suspicious" for GC or N content, so the cut-offs are caller-set parameters (0.15 / 0.1 / 500 are unsourced convenience defaults, not a published
+    /// rule; only the DUST level 2.0 = dustmasker <c>-level 20</c> is sourced) and no composite score is
     /// reported — each region carries the measured values of the criteria that fired.
     /// </summary>
     /// <remarks>

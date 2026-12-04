@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Chromosome
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Chromosome"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (36)
+## Tools (37)
 
 | Tool | Description |
 |------|-------------|
@@ -37,6 +37,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `estimate_telomere_length_from_ts_ratio` | Estimate telomere length in bp from a qPCR Telomere/Single-copy gene (T/S) ratio against a reference. |
 | `extract_contigs` | Extract contigs from scaffolds (QUAST split_by_ns): cut at N-runs ≥ minGapLength (default 10), keep contigs ≥ minContigLength. |
 | `find_gaps` | Find gaps (N-runs) in assembled sequences; |
+| `analyze_reference_alignments` | QUAST reference analysis of caller-supplied alignments (misassemblies, NA50/NGA50, genome fraction, duplication ratio). |
 | `find_heterochromatin_regions` | Identify heterochromatin regions by k-mer repeat content; |
 | `find_repetitive_regions` | Identify repetitive regions across assembled sequences using k-mer copy-number frequency. |
 | `find_suspicious_regions` | Sequence-only screen: N-rich windows, GC-outlier windows and SDUST low-complexity intervals (measured values, no composite score). |
@@ -54,4 +55,10 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `filter_by_length` | Keep sequences with minLength <= length <= maxLength (inclusive, QUAST --min-contig / seqkit seq -m/-M), input order. |
 | `find_marker_hits` | Both-strand local alignments of one nucleotide marker gene to an assembly (BLAST scoring, identity, coverage, bit score, E-value). |
 | `sort_by_length` | Stable sort of sequences by length (descending by default). |
+| `align_protein_to_window` | Local spliced alignment of one protein to one nucleotide window with the miniprot scoring model. |
+| `classify_profile_domain_rows` | BUSCO `hmmer.py` classification (odb10) of per-profile hmmsearch domain tables: Single / Duplicated / Fragmented / Missing. |
+| `find_orf_segments` | Stop-delimited ORF segments of the six-frame translation with 1-based coordinates and BUSCO target names. |
+| `format_agp` | NCBI AGP v2.1 text from scaffolds (W components, N/U gaps) with caller-supplied gap type, linkage and linkage evidence. |
+| `format_delta` | MUMmer delta file text of nucmer alignment records. |
+| `genomescope_mixture_coefficients` | GenomeScope 2.0 mixture coefficients alpha_j of the k-mer spectrum model for a ploidy, topology and rates. |
 | `window_masker_thresholds` | NCBI WindowMasker T_low / T_extend / T_threshold / T_high from percentiles of the pooled unit-count distribution. |

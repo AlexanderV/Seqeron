@@ -290,9 +290,10 @@ public class SequenceAssembler_CalculateCoverage_Tests
         const string reference = "CCCCAGGTCTTTT";
         Assert.Multiple(() =>
         {
-            Assert.That(SequenceAssembler.CalculateCoverage(reference, new[] { "AGCTCT" }, 5),
+            var ungapped = SequenceAssembler.ReadPlacementOptions.Ungapped;
+            Assert.That(SequenceAssembler.CalculateCoverage(reference, new[] { "AGCTCT" }, 5, true, placement: ungapped),
                 Is.EqualTo(new[] { 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0 }), "5 of 6 match at [4,10)");
-            Assert.That(SequenceAssembler.CalculateCoverage(reference, new[] { "AGCTCT" }, 6),
+            Assert.That(SequenceAssembler.CalculateCoverage(reference, new[] { "AGCTCT" }, 6, true, placement: ungapped),
                 Is.EqualTo(new int[13]), "6 matches required");
         });
     }
@@ -320,4 +321,26 @@ public class SequenceAssembler_CalculateCoverage_Tests
     }
 
     #endregion
+
+    // R3-WP2 (A20-5): the default placement is Bowtie 2's gapped end-to-end model (--rdg 5,3 --rfg 5,3, --score-min L,-0.6,-0.6),
+    // as PlaceReadPairs; ReadPlacementOptions.Ungapped is the explicit Hamming placement. Hand-derived reference: a 31-base read
+    // with one deleted reference base costs 5 + 3 = 8 <= 19 (score floor -0.6 - 0.6*31 = -19.2 -> -19) so Bowtie 2 aligns it
+    // gapped, 31 M columns; with 1 mismatch (-6 at Q40) a 6-base read violates the floor (-0.6-0.6*6 = -4.2 -> -4).
+    [Test]
+    public void CalculateCoverage_DefaultPlacement_IsBowtie2GappedEndToEnd_UngappedStaysExplicit()
+    {
+        const string reference = "GATTACAGGCTCATGCCAGTTACGGATCCTAGCATGCAAGGTCCATTGACGTTAGC";
+        string read = reference[10..25] + reference[26..42]; // reference base 25 (A, not in a homopolymer) deleted from the read
+        int[] byDefault = SequenceAssembler.CalculateCoverage(reference, new[] { read }, 20, false);
+        int[] gapped = SequenceAssembler.CalculateCoverage(reference, new[] { read }, 20, false, placement: SequenceAssembler.ReadPlacementOptions.EndToEnd);
+        int[] ungapped = SequenceAssembler.CalculateCoverage(reference, new[] { read }, 20, false, placement: SequenceAssembler.ReadPlacementOptions.Ungapped);
+        Assert.Multiple(() =>
+        {
+            Assert.That(byDefault, Is.EqualTo(gapped));
+            Assert.That(byDefault.Sum(), Is.EqualTo(31), "31 M columns, the deleted reference column is not counted");
+            Assert.That(byDefault[25], Is.EqualTo(0));
+            Assert.That(ungapped, Is.Not.EqualTo(byDefault), "the explicit ungapped model cannot place the indel read with >= 20 matches");
+            Assert.That(SequenceAssembler.CalculateCoverage(reference, new[] { read }, 20), Is.EqualTo(byDefault), "three-argument overload uses the default too");
+        });
+    }
 }

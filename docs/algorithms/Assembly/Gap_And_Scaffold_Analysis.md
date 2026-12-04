@@ -46,20 +46,20 @@ A scaffold is a sequence in which contigs are joined by runs of `N` (gaps). This
 
 | Method | Result |
 |--------|--------|
-| `FindGaps` | `GapInfo(SequenceId, Start, End, Length, GapType)` per run |
-| `AnalyzeGapDistribution` | `(Count, MeanLength, MedianLength, MaxLength, TypeCounts)`; empty input → zeros and an empty map |
+| `FindGaps` | `GapInfo(SequenceId, Start, End, Length, AgpComponentType)` per run |
+| `AnalyzeGapDistribution` | `(Count, MeanLength, MedianLength, MaxLength, AgpComponentTypeCounts)`; empty input → zeros and an empty map |
 | `AnalyzeScaffolds` | `ScaffoldStructure(id, contigs, gaps, totalLength, contigLength, gapLength)`; contigs and gaps are 0-based inclusive |
 | `ExtractContigs` | `(Id, Sequence)` slices of the input (case and short-run symbols preserved; QUAST would upper-case them) |
 | `FilterByLength` / `SortByLength` | `minLength ≤ length ≤ maxLength` (both inclusive, N counts) / by length |
 
-`GapType` is an opt-in **heuristic, unsourced** Seqeron length class (`< 10` Short, `< 100` Medium, `< 1000` Long, else Scaffold), not the AGP column 7b gap type [1]. No AGP v2.1 / NCBI / UCSC / QUAST text defines gap length bins (QUAST reports only gap counts); the cut-offs are the parameters of `GapLengthBins(ShortBelow, MediumBelow, LongBelow)` (optional `lengthBins` argument of `FindGaps` / `AnalyzeScaffolds`, defaults 10/100/1000 unchanged, validated `1 ≤ short < medium < long`). The only length rule AGP defines is column 5/6b: a gap of unknown size (`U`) has length exactly 100; `IsAgpUnknownSizeLength(length)` (= `length == AgpUnknownGapLength`) is therefore a necessary, not sufficient, condition (an `N` gap may also be 100 long); scaffold/contig/centromere/… (7b) and linkage (8b) remain not derivable from FASTA (B-1).
+`AgpComponentType` is the AGP v2.1 column-5 component type [1] derivable from a FASTA: `"U"` (gap of unknown size) when the run length is exactly 100 (column 6b: "A length of 100 must be used for all U type gaps"; `IsAgpUnknownSizeLength(length)` = `length == AgpUnknownGapLength`, `AgpComponentTypeOf(length)`), otherwise `"N"` (gap of specified size). A specified-size 100-N gap cannot be told apart from a U gap in a FASTA and is reported as `U` (the GenBank/EMBL/DDBJ 100-N convention). The earlier Seqeron `Short/Medium/Long/Scaffold` length bins had no source (no AGP / NCBI / UCSC / QUAST text defines gap length bins) and were removed (R2-WP6, A19-21); AGP 7b gap type (scaffold/contig/centromere/…) and 8b linkage remain not derivable from a FASTA (B-1).
 
 ## 4. Algorithm
 
 1. One private scanner (`EnumerateGapRuns`) yields the maximal gap runs of a sequence; `FindGaps`, `AnalyzeScaffolds` and `ExtractContigs` all use it (`SplitAtGaps` for the split), so the three methods cannot disagree.
-2. `FindGaps` reports runs with length ≥ `minGapLength` and classifies them.
+2. `FindGaps` reports runs with length ≥ `minGapLength` with their AGP component type.
 3. `SplitAtGaps` cuts at runs ≥ `minGapLength`, emitting `[cur, runStart)` pieces and `cur = runEnd`; the last piece is emitted if non-empty.
-4. `AnalyzeGapDistribution`: count, mean, `StatisticsHelper.Median`, maximum, group counts by `GapType`.
+4. `AnalyzeGapDistribution`: count, mean, `StatisticsHelper.Median`, maximum, group counts by `AgpComponentType`.
 
 **Complexity.** `FindGaps` / `AnalyzeScaffolds` / `ExtractContigs`: O(m) time over m total bases (one pass), O(g + c) space for g gaps and c contigs. `AnalyzeGapDistribution`: O(g log g) (median).
 
@@ -82,7 +82,7 @@ A scaffold is a sequence in which contigs are joined by runs of `N` (gaps). This
 | 300 A + 9 N + 300 C, `ExtractContigs` default | one 609-bp contig; with 10 N two 300-bp contigs |
 | Lower-case `n`, IUPAC `R`/`Y` | gap symbols with the default flag |
 
-**Limitations.** (1) The sequence carries no linkage evidence, so the AGP 7b gap type (scaffold / contig / centromere / short_arm / heterochromatin / telomere / repeat …) and AGP 8b evidence are **not implemented**; `GapType` is a length class only. (2) Gaps are inferred from N symbols alone: no AGP file reading or writing, no `-gaps-min`/`-gaps-unknown` (100 N for unknown-length) submission logic. (3) The `seqtk cutN` scored model (tolerating isolated non-N bases) is not adopted. (4) QUAST's rejection of non-ACGTN symbols (skipping the file) is not reproduced.
+**Limitations.** (1) The sequence carries no linkage evidence, so the AGP 7b gap type and 8b/9b linkage cannot be derived from it (they are caller parameters of `FormatAgp`); `AgpComponentType` is only the column-5 N/U kind. (2) Gaps are inferred from N symbols alone: no AGP file reading (the AGP v2.1 **writer** `FormatAgp` / MCP `format_agp` takes 7b gap type, 8b linkage and 9b evidence as required caller parameters — the specification defines no defaults — and validates the spec's gap-type x linkage table; oracle `agp_oracle.py`, example lines of the NCBI pages in `GenomeAssemblyAnalyzer_Agp_Tests`), no `-gaps-min`/`-gaps-unknown` (100 N for unknown-length) submission logic. (3) The `seqtk cutN` scored model (tolerating isolated non-N bases) is not adopted. (4) QUAST's rejection of non-ACGTN symbols (skipping the file) is not reproduced.
 
 ## 7. Examples and Related Material
 

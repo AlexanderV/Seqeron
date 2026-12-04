@@ -1,6 +1,6 @@
 # fit_genomescope_model
 
-Fit the GenomeScope 2.0 negative-binomial mixture (ploidy 1-6, topology 0, bounded Levenberg-Marquardt in place of nlsLM) to a k-mer count histogram and report haploid genome size, heterozygosity (sum of the het rates), repeat length and fraction, unique length, per-base sequencing error rate, k-mer coverage, over-dispersion and model amplitude. The last histogram row is dropped as the overflow bin (as genomescope.R) unless dropOverflowBin = false. Fails when no model converges.
+Fit the GenomeScope 2.0 negative-binomial mixture (ploidy 1-6, topology 0 or any model of -t (1 for ploidy 1-3, 1-2 for 4, 1-5 for 5, 1-16 for 6, -1 = fit all and keep the best), bounded Levenberg-Marquardt in place of nlsLM) to a k-mer count histogram and report haploid genome size, heterozygosity (sum of the het rates), repeat length and fraction, unique length, per-base sequencing error rate, k-mer coverage, over-dispersion and model amplitude. The last histogram row is dropped as the overflow bin (as genomescope.R) unless dropOverflowBin = false. Fails when no model converges.
 
 ## Overview
 
@@ -14,11 +14,11 @@ Fit the GenomeScope 2.0 negative-binomial mixture (ploidy 1-6, topology 0, bound
 
 ## Description
 
-Fit the GenomeScope 2.0 negative-binomial mixture (ploidy 1-6, topology 0, bounded Levenberg-Marquardt in place of nlsLM) to a k-mer count histogram and report haploid genome size, heterozygosity (sum of the het rates), repeat length and fraction, unique length, per-base sequencing error rate, k-mer coverage, over-dispersion and model amplitude. The last histogram row is dropped as the overflow bin (as genomescope.R) unless dropOverflowBin = false. Fails when no model converges.
+Fit the GenomeScope 2.0 negative-binomial mixture (ploidy 1-6, topology 0 or any model of -t (1 for ploidy 1-3, 1-2 for 4, 1-5 for 5, 1-16 for 6, -1 = fit all and keep the best), bounded Levenberg-Marquardt in place of nlsLM) to a k-mer count histogram and report haploid genome size, heterozygosity (sum of the het rates), repeat length and fraction, unique length, per-base sequencing error rate, k-mer coverage, over-dispersion and model amplitude. The last histogram row is dropped as the overflow bin (as genomescope.R) unless dropOverflowBin = false. Fails when no model converges.
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.GenomeScopeFit.cs#L80](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.GenomeScopeFit.cs#L80)
+- Source: [GenomeAssemblyAnalyzer.GenomeScopeFit.cs#L90](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.GenomeScopeFit.cs#L90)
 - Algorithm: [Assembly Completeness](../../../algorithms/Assembly/Assembly_Completeness.md)
 
 ## Input Schema
@@ -31,6 +31,8 @@ Fit the GenomeScope 2.0 negative-binomial mixture (ploidy 1-6, topology 0, bound
 | `maxKmerCoverage` | integer | No | Ignore k-mers above this coverage; -1 = no limit (GenomeScope --max_kmercov). |
 | `initialKmerCoverage` | number | No | Initial k-mer coverage; -1 = detect (GenomeScope --kmercov). |
 | `dropOverflowBin` | boolean | No | Drop the last histogram row (overflow bin), as genomescope.R (default true). |
+| `topology` | integer | No | GenomeScope -t topology: 0 (default), 1..max of the ploidy (ploidy 1-3: 1; 4: 2; 5: 5; 6: 16) or -1 to fit all topologies of the ploidy and keep the best. |
+| `optimizer` | string | No | `boundedLm` (default; the library's bounded Levenberg-Marquardt) or `minpack` (MINPACK lmdif as R's nlsLM: clamped bounds, forward-difference Jacobian, factor 0.1, maxiter 200). |
 
 ## Output Schema
 
@@ -54,6 +56,7 @@ Fit the GenomeScope 2.0 negative-binomial mixture (ploidy 1-6, topology 0, bound
 | `totalKmers` | number | |
 | `deviance` | number | |
 | `round` | integer | |
+| `topology` | integer | Topology of the fitted model. |
 
 ## Errors
 

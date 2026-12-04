@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.ComputeConsensus",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3288",
-  "description": "Build a consensus from pre-aligned reads ('-'/'.' skipped; 'N' is a residue and is counted) by column-wise plurality (Biopython dumb_consensus rule; default threshold 0.5, ambiguous 'N', case-insensitive). Ties and sub-threshold columns emit the ambiguous symbol.",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3391",
+  "description": "Build a consensus from pre-aligned reads ('-'/'.' skipped; 'N' is a residue and is counted) by column-wise plurality (Biopython dumb_consensus rule; default threshold 0.7 (Biopython), ambiguous 'N', case-insensitive). Ties and sub-threshold columns emit the ambiguous symbol.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -16,8 +16,8 @@
       },
       "threshold": {
         "type": "number",
-        "description": "Fraction of non-gap residues the most common residue must exceed or equal (Biopython dumb_consensus threshold). Default 0.5; NaN rejected.",
-        "default": 0.5
+        "description": "Fraction of non-gap residues the most common residue must exceed or equal (Biopython dumb_consensus threshold). Default 0.7 (Biopython dumb_consensus default); 0.5 = simple majority; NaN rejected.",
+        "default": 0.7
       },
       "ambiguous": {
         "type": "string",

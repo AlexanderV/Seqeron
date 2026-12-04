@@ -85,7 +85,7 @@ public class AssemblyDeBruijnFuzzTests
     // SequenceAssembler_AssembleDeBruijn_Tests (#region Double-stranded default).
     private static SequenceAssembler.AssemblyResult SingleStrand(
         IReadOnlyList<string> reads, SequenceAssembler.AssemblyParameters? parameters)
-        => SequenceAssembler.AssembleDeBruijn(reads, parameters, includeReverseComplement: false, clipTips: false, removeBubbles: false);
+        => SequenceAssembler.AssembleDeBruijn(reads, parameters, includeReverseComplement: false, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: false); // BA3M k-mer-composition model
 
     /// <summary>A fuzzed read of the given length over the DNA alphabet.</summary>
     private static string RandomRead(Random rng, int length)

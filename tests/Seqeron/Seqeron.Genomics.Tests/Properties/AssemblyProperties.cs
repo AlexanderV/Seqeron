@@ -75,14 +75,14 @@ public class AssemblyProperties
 
     /// <summary>
     /// INV-3 (P, majority rule): when one base occupies a strict majority of a column (count &gt; half
-    /// the non-gap residues), the default-threshold (0.5) consensus must emit exactly that base.
+    /// the non-gap residues), the threshold-0.5 consensus must emit exactly that base.
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property Consensus_StrictMajorityColumn_EmitsMajorityBase()
     {
         return Prop.ForAll(AlignedReadsArbitrary(), reads =>
         {
-            string consensus = SequenceAssembler.ComputeConsensus(reads);
+            string consensus = SequenceAssembler.ComputeConsensus(reads, 0.5);
             for (int pos = 0; pos < consensus.Length; pos++)
             {
                 var column = reads.Where(r => pos < r.Length).Select(r => char.ToUpperInvariant(r[pos])).ToList();

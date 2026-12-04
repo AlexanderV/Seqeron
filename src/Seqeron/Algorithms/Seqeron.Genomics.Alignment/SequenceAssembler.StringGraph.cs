@@ -23,9 +23,9 @@ public static partial class SequenceAssembler
 
         /// <summary>
         /// Terminal-branch removal (SGA <c>assemble -l</c>): a unitig with no edge at one end shorter than this many bases
-        /// is removed. 0 (default) disables tip removal (SGA's default 300 would also remove short genome ends).
+        /// is removed. Default 300 = SGA's default (<c>assemble.cpp</c>:73 <c>trimLengthThreshold = 300</c>); 0 disables tip removal.
         /// </summary>
-        public int MinTipLength { get; init; }
+        public int MinTipLength { get; init; } = 300;
 
         /// <summary>Maximum tip-removal rounds (SGA <c>-x</c>, default 10).</summary>
         public int TipRounds { get; init; } = 10;

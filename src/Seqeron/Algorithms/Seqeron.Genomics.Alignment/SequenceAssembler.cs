@@ -210,13 +210,15 @@ public static partial class SequenceAssembler
     /// counts reads by their forward k-mers. An odd k guarantees no k-mer is its own reverse complement
     /// (Velvet requires odd k); an even k is accepted. Non-ACGT symbols are replaced by A (see the
     /// shorter overload).
-    /// <para><b>Arcs.</b> By default the graph's arcs are all (k-1)-overlaps of its k-mers (the textbook de Bruijn
-    /// graph of the k-mer set). With <paramref name="arcsFromReadAdjacencyOnly"/> = true the arcs are Velvet's
-    /// read-consecutive arcs: two k-mers are joined only when they are consecutive k-mers of one read (a (k+1)-mer of
+    /// <para><b>Arcs.</b> By default (<paramref name="arcsFromReadAdjacencyOnly"/> = true) the arcs are Velvet's
+    /// read-consecutive arcs, as in the reference assembler (<c>connectPreNodes</c> always joins only read-consecutive
+    /// k-mers): two k-mers are joined only when they are consecutive k-mers of one read (a (k+1)-mer of
     /// a read; <c>preGraphConstruction.c</c> <c>connectPreNodes</c> → <c>createPreArc_pg</c>), so a (k-1)-overlap that no
     /// read spans is no arc — reads that overlap by only k-1 bases (or reads of exactly k bases) are not joined. Tip
     /// clipping, Tour Bus and the coverage cut-off then run on that arc set (every arc query of the unitig graph is
-    /// restricted to it).</para>
+    /// restricted to it). With <paramref name="arcsFromReadAdjacencyOnly"/> = false the arcs are all (k-1)-overlaps of the
+    /// k-mer set (the textbook de Bruijn graph of a k-mer composition, Rosalind BA3K/BA3M, Compeau &amp; Pevzner) — also
+    /// available as <see cref="AssembleDeBruijnFromKmerComposition"/>.</para>
     /// </summary>
     /// <remarks>Reference: Zerbino &amp; Birney (2008), Genome Res 18:821, "Construction" and "Structure" (twin nodes).</remarks>
     /// <exception cref="ArgumentOutOfRangeException"><see cref="AssemblyParameters.KmerSize"/> &lt; 2.</exception>
@@ -232,7 +234,7 @@ public static partial class SequenceAssembler
         int maxBubbleLength = 100,
         double maxBubbleDivergence = 0.2,
         int maxBubbleGaps = 3,
-        bool arcsFromReadAdjacencyOnly = false)
+        bool arcsFromReadAdjacencyOnly = true)
     {
         // NB: `new AssemblyParameters()` on a record struct is zero-initialisation (KmerSize 0,
         // MinContigLength 0), NOT the declared defaults — use DefaultParameters.
@@ -313,6 +315,23 @@ public static partial class SequenceAssembler
         // reverse complement) lies in a reported contig — Velvet usedReads (graphStats.c).
         return CalculateStats(contigs, reads.Count, CountReadsInContigs(folded, contigs, k, includeReverseComplement));
     }
+
+    /// <summary>
+    /// De Bruijn graph of a <b>k-mer composition</b> (Rosalind BA3K/BA3M; Compeau &amp; Pevzner ch. 3): the reads are
+    /// the k-mers of the genome (e.g. reads of length k), and the graph's arcs are all (k-1)-overlaps of the k-mer set,
+    /// not only those spanned by one read. Delegates to
+    /// <see cref="AssembleDeBruijn(IReadOnlyList{string}, AssemblyParameters?, bool, bool, int, double, bool, bool, int, double, int, bool)"/>
+    /// with <c>arcsFromReadAdjacencyOnly: false</c> (the read-assembly default is Velvet's read-consecutive arcs,
+    /// where reads of exactly k bases have no arcs). Single strand and no graph cleaning by default (the textbook model).
+    /// </summary>
+    public static AssemblyResult AssembleDeBruijnFromKmerComposition(
+        IReadOnlyList<string> kmers,
+        AssemblyParameters? parameters = null,
+        bool includeReverseComplement = false,
+        bool clipTips = false,
+        bool removeBubbles = false)
+        => AssembleDeBruijn(kmers, parameters, includeReverseComplement, clipTips, 0, 0, false, removeBubbles,
+            arcsFromReadAdjacencyOnly: false);
 
     /// <summary>The k-mer de Bruijn graph: one edge (k-1)-prefix → (k-1)-suffix per distinct k-mer, in ordinal order.</summary>
     private static Dictionary<string, List<string>> BuildKmerGraph(IEnumerable<string> kmers)
@@ -811,7 +830,7 @@ public static partial class SequenceAssembler
         else
             // Ungapped layout: pad each read with gap symbols to its column offset and take the
             // column-wise majority vote (Biopython dumb_consensus rule; ties -> 'N', upper-cased).
-            contig = ComputeConsensus(rows.Select(r => new string(GapDash, r.offset) + r.read).ToList());
+            contig = ComputeConsensus(rows.Select(r => new string(GapDash, r.offset) + r.read).ToList(), OlcConsensusThreshold);
 
         return (contig, rows.Count);
     }
@@ -1954,7 +1973,9 @@ public static partial class SequenceAssembler
     /// observations by the contig ends (biased towards short gaps).</param>
     /// <param name="Observations">Number of spanning pairs.</param>
     /// <param name="UsedMaximumLikelihood">False when a contig is not longer than 2σ, where GapEst's model is not used.</param>
-    public readonly record struct GapEstimate(double Gap, double NaiveGap, int Observations, bool UsedMaximumLikelihood);
+    /// <param name="StdDevGivenGap">BESST <c>stddev_given_d</c> at the estimated gap (<see cref="GapObservationStdDev"/>): the standard
+    /// deviation of the observed distances o expected under the model; NaN when <paramref name="UsedMaximumLikelihood"/> is false.</param>
+    public readonly record struct GapEstimate(double Gap, double NaiveGap, int Observations, bool UsedMaximumLikelihood, double StdDevGivenGap = double.NaN);
 
     /// <summary>
     /// Mate-edge length of one mate pair (Huson, Reinert &amp; Myers 2002, J. ACM 49:603, §2.1, Fig. 2):
@@ -2052,8 +2073,10 @@ public static partial class SequenceAssembler
     /// bound cannot be spanned); a root outside the bracket yields the bracket end. The bisection runs to 1e-9 bp (BESST stops at 0.1).
     /// As in BESST, the model is used only when both contigs are longer than 2σ; otherwise the naive estimate is returned
     /// (<see cref="GapEstimate.UsedMaximumLikelihood"/> false).</para>
-    /// <para>The estimate depends on the observations only through their mean. GapEst's variance of the estimate and the
-    /// log-normal insert-size variant of BESST are not implemented.</para>
+    /// <para>The estimate depends on the observations only through their mean. <see cref="GapEstimate.StdDevGivenGap"/> is BESST's
+    /// <c>stddev_given_d</c> at the estimate (<see cref="GapObservationStdDev"/>); the library parameters can be estimated from mapped
+    /// pairs with <see cref="EstimateInsertSize(IEnumerable{int}, IReadOnlyList{int}?, int, int)"/>. For log-normal libraries use
+    /// <see cref="EstimateGapSizeLogNormal(double, double, int, int, int, IReadOnlyList{double}, LogNormalGapMethod, double)"/> (BESST's <c>log_normal_param_est.GapEstimator</c>).</para>
     /// </remarks>
     /// <param name="insertMean">Library mean μ of the outer insert size.</param>
     /// <param name="insertStdDev">Library standard deviation σ &gt; 0.</param>
@@ -2102,7 +2125,9 @@ public static partial class SequenceAssembler
                 lower = d;
         }
 
-        return new GapEstimate((upper + lower) / 2.0, naive, observedDistances.Count, true);
+        double gapMl = (upper + lower) / 2.0;
+        return new GapEstimate(gapMl, naive, observedDistances.Count, true,
+            GapObservationStdDev(insertMean, insertStdDev, readLength, contig1Length, contig2Length, gapMl));
     }
 
     /// <summary>d + σ²·G′(d)/G(d) of <see cref="EstimateGapSize"/> (the expected naive gap given gap d).</summary>
@@ -2111,7 +2136,7 @@ public static partial class SequenceAssembler
         double cMin = Math.Min(c1, c2), cMax = Math.Max(c1, c2);
         double a = 2.0 * r - 1, b = cMin + r, c = cMax + r, e = cMin + cMax + 1;
         double Cdf(double x) => StatisticsHelper.NormalCDFAccurate((x - mu) / sigma);
-        double Pdf(double x) => Math.Exp(-0.5 * ((x - mu) / sigma) * ((x - mu) / sigma)) / (sigma * Math.Sqrt(2 * Math.PI));
+        double Pdf(double x) => StatisticsHelper.NormalPDF(x, mu, sigma);
         // ∫_x0^x1 (x − k) N(x; μ, σ) dx
         double Moment(double x0, double x1, double k) => (mu - k) * (Cdf(x1) - Cdf(x0)) + sigma * sigma * (Pdf(x0) - Pdf(x1));
 
@@ -2200,6 +2225,8 @@ public static partial class SequenceAssembler
     /// of the two −d-base windows (<see cref="OverlapAlignment"/> suffix/prefix, match 5 / mismatch −4 / gap −12/−4): if
     /// <c>matches ≥ minAlignedOverlap</c> and <c>matches/columns ≥ minAlignedIdentity</c> the tail is cut at the alignment start and
     /// replaced by the column consensus (mismatch = IUPAC union, gap column lower case), then the rest of the next contig follows.
+    /// Before each of these attempts fails for good ABySS chomps one trailing lower-case <c>n</c> of the placed tail and retries
+    /// the exact collapse (<paramref name="chompTrailingN"/>, default true; the chomped characters stay removed, as in ABySS).
     /// Failing that (no such overlap, overlap longer than a contig, or a zero estimate) the gap is of
     /// unknown size and <paramref name="unknownGapLength"/> gap characters are emitted (default
     /// <see cref="DefaultUnknownGapLength"/> = 100, NCBI AGP v2.1; ABySS and SSPACE emit a single
@@ -2215,6 +2242,8 @@ public static partial class SequenceAssembler
     /// <param name="alignOverlaps">Try the ABySS gapped overlap alignment for a negative gap whose overlap does not agree exactly (default true).</param>
     /// <param name="minAlignedOverlap">Minimum matching columns of that alignment (ABySS <c>minOverlap</c>, default 20).</param>
     /// <param name="minAlignedIdentity">Minimum matches/columns of that alignment (ABySS <c>minIdentity</c>, default 0.9).</param>
+    /// <param name="chompTrailingN">ABySS <c>MergeContigs</c>: when the exact collapse of a negative gap fails and the placed tail ends in a lower-case <c>n</c>, remove that character and retry (default true).</param>
+    /// <param name="combinatorialConstraints">Apply Huson et al. §6 combinatorial constraints (mate-edges to the target path or through a third path) to place the active path within the 3σ window of a σ-carrying guiding edge (default false).</param>
     /// <returns>The scaffolds, one string per scaffold, ordered by their lowest contig index.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="contigs"/> or <paramref name="links"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A link has <see cref="ScaffoldLink.StdDev"/> negative or not finite, <see cref="ScaffoldLink.Weight"/> &lt; 1 or a contig index outside [0, contigs.Count), or <paramref name="unknownGapLength"/> &lt; 1.</exception>
@@ -2227,7 +2256,9 @@ public static partial class SequenceAssembler
         bool transitiveReduction = false,
         bool alignOverlaps = true,
         int minAlignedOverlap = DefaultMinAlignedOverlap,
-        double minAlignedIdentity = DefaultMinAlignedIdentity)
+        double minAlignedIdentity = DefaultMinAlignedIdentity,
+        bool combinatorialConstraints = false,
+        bool chompTrailingN = true)
     {
         ArgumentNullException.ThrowIfNull(contigs);
         ArgumentNullException.ThrowIfNull(links);
@@ -2273,6 +2304,8 @@ public static partial class SequenceAssembler
             return x;
         }
 
+        var constraints = combinatorialConstraints ? new CombinatorialConstraints(links, Find, partner, joinGap) : null;
+
         // Huson et al. Algorithm 5.1: mate-edges in descending weight; stable on input order.
         var order = Enumerable.Range(0, links.Count)
             .OrderByDescending(i => links[i].Weight)
@@ -2286,7 +2319,7 @@ public static partial class SequenceAssembler
             if (link.StdDev > 0)
             {
                 // Algorithm 5.1/5.2: a σ-carrying edge may also hit a path interior — interleave the paths.
-                if (r1 != r2 && TryMergePaths(link, contigs, sigmaLinks, partner, joinGap))
+                if (r1 != r2 && TryMergePaths(link, contigs, sigmaLinks, partner, joinGap, constraints))
                     parent[r1] = r2;
                 continue;
             }
@@ -2315,7 +2348,7 @@ public static partial class SequenceAssembler
 
             foreach (var p in path) placed[p.Contig] = true;
             scaffolds.Add(SpellScaffold(path, contigs, joinGap, gapCharacter, unknownGapLength,
-                alignOverlaps ? (minAlignedOverlap, minAlignedIdentity) : null));
+                alignOverlaps ? (minAlignedOverlap, minAlignedIdentity) : null, chompTrailingN));
         }
 
         return scaffolds;
@@ -2388,6 +2421,62 @@ public static partial class SequenceAssembler
     }
 
     /// <summary>
+    /// P1 shifted by <paramref name="shift"/> zippered into P2 by position; null when a path's own order changes or two
+    /// contigs of different paths overlap other than as an adjacent, sequence-confirmed overlap (or the guided pair itself).
+    /// </summary>
+    private static List<(LayoutEntry E, int Source)>? BuildMergedLayout(
+        List<LayoutEntry> l1, List<LayoutEntry> l2, long shift, ScaffoldLink guide, IReadOnlyList<string> contigs, bool strict = false)
+    {
+        var merged = new List<(LayoutEntry E, int Source)>(l1.Count + l2.Count);
+        foreach (var e in l1) merged.Add((e with { Pos = e.Pos + shift }, 1));
+        foreach (var e in l2) merged.Add((e, 2));
+        merged = merged.OrderBy(m => m.E.Pos).ThenBy(m => m.Source).ToList();
+
+        // each path keeps its own order
+        foreach (int src in new[] { 1, 2 })
+        {
+            var expected = (src == 1 ? l1 : l2).Select(e => e.Contig);
+            if (!merged.Where(m => m.Source == src).Select(m => m.E.Contig).SequenceEqual(expected)) return null;
+        }
+
+        // strict (a placement moved off the guide's exact distance by §6): the contig must fit into a gap of the other path
+        if (strict)
+        {
+            for (int i = 0; i + 1 < merged.Count; i++)
+            {
+                if (merged[i].Source != merged[i + 1].Source
+                    && merged[i + 1].E.Pos - (merged[i].E.Pos + contigs[merged[i].E.Contig].Length) < 1)
+                    return null;
+            }
+        }
+
+        // contigs of different paths may only overlap as adjacent, sequence-confirmed overlaps (or the guided pair itself)
+        for (int i = 0; i < merged.Count; i++)
+        {
+            long endI = merged[i].E.Pos + contigs[merged[i].E.Contig].Length;
+            for (int j = i + 1; j < merged.Count && merged[j].E.Pos < endI; j++)
+            {
+                if (merged[i].Source == merged[j].Source) continue;
+                bool guided = merged[i].E.Contig == guide.Contig1 && merged[j].E.Contig == guide.Contig2;
+                if (guided) continue;
+                if (j != i + 1) return null;
+                long overlap = endI - merged[j].E.Pos;
+                string x = OrientedContig(contigs, merged[i].E), y = OrientedContig(contigs, merged[j].E);
+                if (overlap > Math.Min(x.Length, y.Length)) return null;
+                for (int k = 0; k < overlap; k++)
+                {
+                    char p = SequenceCase.ToUpperAscii(x[x.Length - (int)overlap + k]);
+                    char q = SequenceCase.ToUpperAscii(y[k]);
+                    if (p != q && p != 'N' && q != 'N') return null;
+                }
+            }
+        }
+
+
+        return merged;
+    }
+
+    /// <summary>
     /// Algorithm 5.2 guided by <paramref name="guide"/> (Contig1 on path P1, Contig2 on path P2): P1 is
     /// placed in P2's coordinates so the guide's distance holds exactly, which interleaves ("zippers") the
     /// contigs of both paths by position. Fails when the guide implies a longer overlap than either contig, when a contig of P1 overlaps a contig of P2 other than as a
@@ -2396,7 +2485,8 @@ public static partial class SequenceAssembler
     /// the merged path (the inferred edges: the gaps between its consecutive contigs).
     /// </summary>
     private static bool TryMergePaths(
-        ScaffoldLink guide, IReadOnlyList<string> contigs, ScaffoldLink[] sigmaLinks, int[] partner, int[] joinGap)
+        ScaffoldLink guide, IReadOnlyList<string> contigs, ScaffoldLink[] sigmaLinks, int[] partner, int[] joinGap,
+        CombinatorialConstraints? constraints = null)
     {
         // a distance implying more overlap than either contig is long cannot be laid out
         if (guide.GapSize < 0
@@ -2410,41 +2500,22 @@ public static partial class SequenceAssembler
 
         long aEnd = l1.First(e => e.Contig == guide.Contig1).Pos + contigs[guide.Contig1].Length;
         long bStart = l2.First(e => e.Contig == guide.Contig2).Pos;
-        long shift = bStart - guide.GapSize - aEnd;
+        long exactShift = bStart - guide.GapSize - aEnd;
 
-        var merged = new List<(LayoutEntry E, int Source)>(l1.Count + l2.Count);
-        foreach (var e in l1) merged.Add((e with { Pos = e.Pos + shift }, 1));
-        foreach (var e in l2) merged.Add((e, 2));
-        merged = merged.OrderBy(m => m.E.Pos).ThenBy(m => m.Source).ToList();
+        // Huson §6 (opt-in): the guide's distance only fixes the placement of P1 up to 3σ; the combinatorial constraints
+        // (mate-edges to P2's contigs, or through a third path) choose among the placements within that window.
+        var shifts = new List<long> { exactShift };
+        if (constraints != null && guide.StdDev > 0)
+            shifts = constraints.CandidateShifts(l1, l2, guide, contigs, exactShift);
 
-        // each path keeps its own order
-        foreach (int src in new[] { 1, 2 })
+        List<(LayoutEntry E, int Source)>? merged = null;
+        foreach (long shift in shifts)
         {
-            var expected = (src == 1 ? l1 : l2).Select(e => e.Contig);
-            if (!merged.Where(m => m.Source == src).Select(m => m.E.Contig).SequenceEqual(expected)) return false;
+            merged = BuildMergedLayout(l1, l2, shift, guide, contigs, strict: shift != exactShift);
+            if (merged != null) break;
         }
 
-        // contigs of different paths may only overlap as adjacent, sequence-confirmed overlaps (or the guided pair itself)
-        for (int i = 0; i < merged.Count; i++)
-        {
-            long endI = merged[i].E.Pos + contigs[merged[i].E.Contig].Length;
-            for (int j = i + 1; j < merged.Count && merged[j].E.Pos < endI; j++)
-            {
-                if (merged[i].Source == merged[j].Source) continue;
-                bool guided = merged[i].E.Contig == guide.Contig1 && merged[j].E.Contig == guide.Contig2;
-                if (guided) continue;
-                if (j != i + 1) return false;
-                long overlap = endI - merged[j].E.Pos;
-                string x = OrientedContig(contigs, merged[i].E), y = OrientedContig(contigs, merged[j].E);
-                if (overlap > Math.Min(x.Length, y.Length)) return false;
-                for (int k = 0; k < overlap; k++)
-                {
-                    char p = SequenceCase.ToUpperAscii(x[x.Length - (int)overlap + k]);
-                    char q = SequenceCase.ToUpperAscii(y[k]);
-                    if (p != q && p != 'N' && q != 'N') return false;
-                }
-            }
-        }
+        if (merged == null) return false;
 
         var layout = merged.Select(m => m.E).ToList();
         var (h1, u1) = HappyUnhappy(l1, contigs, sigmaLinks);
@@ -2612,7 +2683,7 @@ public static partial class SequenceAssembler
     /// </summary>
     private static string SpellScaffold(
         List<PlacedContig> path, IReadOnlyList<string> contigs, int[] joinGap, char gapCharacter, int unknownGapLength,
-        (int MinOverlap, double MinIdentity)? alignedOverlap)
+        (int MinOverlap, double MinIdentity)? alignedOverlap, bool chompTrailingN = true)
     {
         var sb = new StringBuilder();
         int sinceGap = 0;                              // bases placed after the last gap run
@@ -2635,16 +2706,12 @@ public static partial class SequenceAssembler
                 sb.Append(seq);
                 sinceGap = seq.Length;
             }
-            else if (gap < 0 && -(long)gap <= Math.Min(sinceGap, seq.Length)
-                     && OverlapAgrees(sb, seq, -gap))
+            else if (gap < 0 && -(long)gap <= seq.Length
+                     && TryCollapseExactOverlap(sb, seq, -gap, ref sinceGap, chompTrailingN))
             {
-                int overlap = -gap;
-                string tail = sb.ToString(sb.Length - overlap, overlap);
-                sb.Length -= overlap;
-                sb.Append(MergeContigs(tail, seq, overlap, resolveOverlapConflicts: true));
-                sinceGap += seq.Length - overlap;
+                // collapsed (ABySS MergeContigs createConsensus, retried after chomping trailing 'n' of the placed tail)
             }
-            else if (gap < 0 && alignedOverlap is { } thr && -(long)gap <= Math.Min(sinceGap, seq.Length)
+            else if (gap < 0 && alignedOverlap is { } thr && -(long)gap <= Math.Min(sinceGap, Math.Min(sb.Length, seq.Length))
                      && GappedOverlapOf(0, 1, sb.ToString(sb.Length + gap, -gap), seq.Substring(0, -gap),
                          thr.MinOverlap, thr.MinIdentity, null) is { } go)
             {
@@ -2668,6 +2735,31 @@ public static partial class SequenceAssembler
         }
 
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// ABySS <c>mergeContigs</c> first loop (<c>do { ao = tail(seq, overlap); o = createConsensus(ao, bo); if (!o.empty()) merge; } while (chomp(seq, 'n'))</c>):
+    /// try the exact-agreement collapse; if the −d windows disagree and the placed sequence ends in a lower-case <c>n</c>,
+    /// remove that one character (permanently, as the source does) and try again. Returns true when the overlap was collapsed.
+    /// </summary>
+    private static bool TryCollapseExactOverlap(StringBuilder sb, string seq, int overlap, ref int sinceGap, bool chompTrailingN)
+    {
+        while (true)
+        {
+            if (overlap <= Math.Min(sinceGap, sb.Length) && OverlapAgrees(sb, seq, overlap))
+            {
+                string tail = sb.ToString(sb.Length - overlap, overlap);
+                sb.Length -= overlap;
+                sb.Append(MergeContigs(tail, seq, overlap, resolveOverlapConflicts: true));
+                sinceGap += seq.Length - overlap;
+                return true;
+            }
+
+            if (!chompTrailingN || sb.Length == 0 || sb[^1] != 'n')
+                return false;
+            sb.Length--;
+            if (sinceGap > 0) sinceGap--;
+        }
     }
 
     /// <summary>ABySS createConsensus agreement: equal ignoring case, or either base is N.</summary>
@@ -2699,7 +2791,8 @@ public static partial class SequenceAssembler
     /// strands as Bowtie 2 and BWA do by default (<c>--nofw/--norc</c> disable one strand).
     /// Equivalent to
     /// <see cref="CalculateCoverage(string, IReadOnlyList{string}, int, bool, bool, int, IReadOnlyList{string}?, int, int, ReadPlacementOptions?)"/> with
-    /// <c>includeReverseComplement: true, excludeMultiMapped: false</c>; pass
+    /// <c>includeReverseComplement: true, excludeMultiMapped: false</c> and the default gapped end-to-end placement
+    /// (Bowtie 2 defaults; <see cref="ReadPlacementOptions.Ungapped"/> via the long overload restores Hamming placement); pass
     /// <c>includeReverseComplement: false</c> to the five-argument overload for the forward strand only.
     /// </summary>
     /// <param name="reference">Reference sequence; depth is reported per position.</param>
@@ -2715,8 +2808,10 @@ public static partial class SequenceAssembler
     /// <summary>
     /// Calculates per-base sequencing coverage (read depth) along the reference.
     /// <para>
-    /// <b>Placement.</b> Each read is aligned ungapped and end-to-end (the whole read must lie
-    /// inside the reference, no soft clipping — Bowtie 2's default <c>--end-to-end</c> mode) at
+    /// <b>Placement.</b> By default (<paramref name="placement"/> = null) each read is aligned with Bowtie 2's default gapped
+    /// end-to-end model (<see cref="ReadPlacementOptions.EndToEnd"/>: <c>--rdg 5,3 --rfg 5,3 --mp 6,2 --score-min L,-0.6,-0.6</c>,
+    /// the same model as <see cref="PlaceReadPairs"/>): the whole read must lie inside the reference, indels are allowed and the
+    /// depth is counted over the aligned M columns. With <see cref="ReadPlacementOptions.Ungapped"/> each read is instead aligned ungapped and end-to-end at
     /// the window of minimum Hamming distance, found by the canonical
     /// <see cref="ApproximateMatcher.FindBestMatch(string, string)"/> (case-insensitive, leftmost on
     /// ties). With <paramref name="includeReverseComplement"/> the reverse complement of the read
@@ -2745,7 +2840,7 @@ public static partial class SequenceAssembler
     /// reverse-palindromic read matching both strands at the same position is one locus.
     /// </para>
     /// <para>
-    /// <b>Mapping quality (<c>samtools depth -Q</c>).</b> With <paramref name="minMapq"/> &gt; 0 the placement
+    /// <b>Mapping quality (<c>samtools depth -Q</c>).</b> (Ungapped placement only; the default gapped model computes the MAPQ from its own second-best alignment.) With <paramref name="minMapq"/> &gt; 0 the placement
     /// and the MAPQ follow Bowtie 2's end-to-end model (see <see cref="BowtieMapq2"/>): the best placement is the
     /// highest-scoring valid ungapped alignment (forward strand first, leftmost on ties; score = −Σ mismatch penalties,
     /// penalty = 2 + ⌊4·min(Q, 40)/40⌋ with the base Phred quality Q from <paramref name="qualities"/> or the constant
@@ -2770,6 +2865,8 @@ public static partial class SequenceAssembler
     /// <param name="qualities">Optional per-read FASTQ quality strings (same count and lengths as <paramref name="reads"/>).</param>
     /// <param name="minBaseQuality">Minimum Phred base quality of a counted base (samtools depth <c>-q</c>); 0 = no filter. Requires <paramref name="qualities"/>.</param>
     /// <param name="phredOffset">ASCII offset of <paramref name="qualities"/>: 33 (Sanger/Illumina 1.8+) or 64; any value in [33, 126].</param>
+    /// <param name="placement">Placement model; <c>null</c> (default) = <see cref="ReadPlacementOptions.EndToEnd"/> (Bowtie 2 gapped end-to-end defaults);
+    /// <see cref="ReadPlacementOptions.Ungapped"/> = ungapped Hamming placement; <see cref="ReadPlacementOptions.Local"/> = Bowtie 2 <c>--local</c>.</param>
     /// <returns>
     /// An array of length <c>reference.Length</c> whose i-th element is the number of placed reads
     /// covering reference position i. Reads that fail to place contribute nothing.
@@ -2821,7 +2918,10 @@ public static partial class SequenceAssembler
         if (qualities is not null && qualities.Count != reads.Count)
             throw new ArgumentException(
                 $"qualities ({qualities.Count}) must have one string per read ({reads.Count}).", nameof(qualities));
-        placement?.Validate();
+        placement?.Validate(allowUngapped: true);
+        // Default placement: Bowtie 2 gapped end-to-end (--rdg 5,3 --rfg 5,3), as PlaceReadPairs; Ungapped = explicit Hamming placement.
+        placement ??= ReadPlacementOptions.EndToEnd;
+        if (placement.Mode == PlacementMode.Ungapped) placement = null;
 
         // Difference array: a run [a, b) adds one to depth[a..b); the prefix sum below is the per-base depth.
         var delta = new int[reference.Length + 1];
@@ -3205,11 +3305,14 @@ public static partial class SequenceAssembler
 
     private static bool IsUnambiguousBase(char c) => c is 'A' or 'C' or 'G' or 'T';
 
-    // Default plurality cut-off for emitting a committed residue. EMBOSS `cons` defines the
-    // default plurality as a simple majority (half the total weight); we use 0.5 so the default
-    // is a true majority vote. Biopython's `dumb_consensus` documented default (0.7) is reachable
-    // by passing threshold: 0.7. Source: EMBOSS cons (plurality cut-off); Biopython dumb_consensus.
-    private const double DefaultConsensusThreshold = 0.5;
+    // Default plurality cut-off of ComputeConsensus: Biopython's dumb_consensus default threshold = 0.7
+    // (Bio/Align/AlignInfo.py, `def dumb_consensus(self, threshold=0.7, ambiguous="X", require_multiple=False)`).
+    // EMBOSS cons' plurality default is a simple majority; the OLC layout consensus keeps that explicit
+    // majority vote (OlcConsensusThreshold) — it is the assembler's own choice, not the dumb_consensus default.
+    private const double DefaultConsensusThreshold = 0.7;
+
+    // Simple-majority threshold used by the OLC contig consensus (see AssembleOLC / GappedLayoutConsensus).
+    private const double OlcConsensusThreshold = 0.5;
 
     // Default "no consensus" symbol. Biopython's dumb_consensus default is 'X' (protein); EMBOSS
     // cons writes 'N' for a nucleotide alignment (embConsCalc / ajSeqsetIsNuc), the IUPAC
@@ -3231,7 +3334,7 @@ public static partial class SequenceAssembler
     /// <param name="alignedReads">Pre-aligned reads (equal columns; ragged lengths allowed).</param>
     /// <param name="threshold">
     /// Minimum frequency (max count / non-gap count in the column) required to commit a residue.
-    /// Default 0.5 (simple majority); pass 0.7 to reproduce Biopython's documented default.
+    /// Default 0.7 = Biopython's <c>dumb_consensus</c> default; pass 0.5 for a simple majority (EMBOSS cons plurality; the OLC layout consensus).
     /// </param>
     /// <param name="ambiguous">Symbol emitted when a column has no committed residue.</param>
     /// <returns>The consensus string, length equal to the longest read.</returns>
@@ -3386,16 +3489,18 @@ public static partial class SequenceAssembler
     /// (<c>bwaMinLength: <see cref="BwaMinReadLength"/></c>).</para>
     /// </remarks>
     /// <param name="reads">Reads as (sequence, Phred+33 quality string) pairs; the two strings must be equal length per read.</param>
-    /// <param name="minQuality">Quality cutoff subtracted from each Phred score at the 3' end. Values &lt; 1 disable trimming.</param>
-    /// <param name="minLength">Reads whose trimmed length is below this are dropped (cutadapt <c>-m</c>).</param>
+    /// <param name="minQuality">Quality cutoff subtracted from each Phred score at the 3' end. Values &lt; 1 disable trimming;
+    /// default 0 = off, as cutadapt's <c>-q</c> (<c>cli.py</c>: <c>"-q", "--quality-cutoff", default=None</c>) — the former 20 was unsourced.</param>
+    /// <param name="minLength">Reads whose trimmed length is below this are dropped (cutadapt <c>-m</c>, default none = 0:
+    /// <c>"-m", "--minimum-length", default=None</c>; the former 50 was unsourced).</param>
     /// <returns>The surviving trimmed sequences, in input order.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="reads"/> or a read's sequence/quality is null.</exception>
     /// <exception cref="ArgumentException">Thrown when a quality string's length differs from its sequence, or a quality
     /// character is outside the Phred+33 range ['!', '~'].</exception>
     public static IReadOnlyList<string> QualityTrimReads(
         IReadOnlyList<(string sequence, string quality)> reads,
-        int minQuality = 20,
-        int minLength = 50)
+        int minQuality = 0,
+        int minLength = 0)
         => QualityTrimReads(reads, 0, minQuality, minLength, PhredAsciiOffset);
 
     /// <summary>
@@ -3857,7 +3962,8 @@ public static partial class SequenceAssembler
         public static ErrorCorrectionOptions MusketExact { get; } = new() { VerbatimMusket11 = true };
 
         /// <summary>
-        /// The behaviour of the three-argument <see cref="ErrorCorrectReads(IReadOnlyList{string}, int, int)"/>:
+        /// The pre-R3 behaviour of the three-argument <see cref="ErrorCorrectReads(IReadOnlyList{string}, int, int)"/>
+        /// (now the <see cref="Musket"/> preset, as Musket runs all three stages by default; explicit opt-out):
         /// Musket stage 1 (two-sided conservative correction) only, iterated until no further unique
         /// correction exists, over a canonical (both-strand) spectrum as in Musket.
         /// </summary>
@@ -3882,12 +3988,12 @@ public static partial class SequenceAssembler
     }
 
     /// <summary>
-    /// Corrects substitution errors in reads with the conservative two-sided k-mer spectrum rule of
-    /// Musket (stage 1), over a canonical (both-strand) k-mer spectrum as Musket counts it, iterating
-    /// until no further unique correction exists. Equivalent to
+    /// Corrects substitution errors in reads with the Musket 1.1 corrector at its command-line defaults (all three
+    /// stages — two-sided, one-sided aggressive, voting — over a canonical k-mer spectrum, <c>-maxiter 2 -maxerr 4</c>;
+    /// <c>musket-1.1/option.cpp</c>, <c>main.cpp</c>). Equivalent to
     /// <see cref="ErrorCorrectReads(IReadOnlyList{string}, int, int, ErrorCorrectionOptions)"/> with
-    /// <see cref="ErrorCorrectionOptions.TwoSided"/>; use
-    /// <see cref="ErrorCorrectionOptions.TwoSidedForwardStrand"/> for the forward-strand-only spectrum.
+    /// <see cref="ErrorCorrectionOptions.Musket"/>; pass <see cref="ErrorCorrectionOptions.TwoSided"/> (stage 1 only, iterated
+    /// to a fixpoint) or <see cref="ErrorCorrectionOptions.TwoSidedForwardStrand"/> for the earlier conservative behaviour.
     /// </summary>
     /// <remarks>
     /// A k-mer is trusted (solid) when its multiplicity is ≥ <paramref name="minKmerFrequency"/>; a base
@@ -3896,9 +4002,7 @@ public static partial class SequenceAssembler
     /// the leftmost and the rightmost k-mer covering i trusted, applies that single substitution; a
     /// position with zero or several such bases is left unchanged ("ambiguity"). Liu, Schmidt &amp;
     /// Maskell (2013), Musket, Bioinformatics 29(3):308-315, "two-sided correction"; code:
-    /// musket-1.1/paracorrect.cpp <c>paraCorrectCoreTwoSides</c>. Use the four-argument overload with
-    /// <see cref="ErrorCorrectionOptions.Musket"/> for the complete Musket corrector (canonical k-mers,
-    /// aggressive one-sided stage, voting stage).
+    /// musket-1.1/paracorrect.cpp <c>paraCorrectCoreTwoSides</c> (stage 1; stages 2 and 3 follow in the default preset).
     /// </remarks>
     /// <param name="reads">Reads to correct (case-insensitive, ASCII upper-cased).</param>
     /// <param name="kmerSize">k-mer length k (≥ 1). Reads shorter than k are returned upper-cased, unchanged.</param>
@@ -3913,7 +4017,7 @@ public static partial class SequenceAssembler
         IReadOnlyList<string> reads,
         int kmerSize = DefaultErrorCorrectKmerSize,
         int? minKmerFrequency = null) =>
-        ErrorCorrectReads(reads, kmerSize, minKmerFrequency, ErrorCorrectionOptions.TwoSided);
+        ErrorCorrectReads(reads, kmerSize, minKmerFrequency, ErrorCorrectionOptions.Musket);
 
     /// <summary>
     /// Corrects substitution errors in reads with the Musket multistage k-mer spectrum corrector

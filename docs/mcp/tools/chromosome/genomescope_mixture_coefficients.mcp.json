@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "genomescope_mixture_coefficients",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "GenomeAssemblyAnalyzer.GenomeScopeMixtureCoefficients",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.GenomeScopeFit.cs#L254",
+  "description": "The mixture coefficients alpha_1..alpha_n of the GenomeScope 2.0 k-mer spectrum model (model_functions.R predict{p}_{t}, or the _unique variant for the single-copy part): the probability weights of a k-mer occurring j times for ploidy p (1..6), topology t (0..max of the ploidy: ploidy 1-3: 1; 4: 2; 5: 5; 6: 16), heterozygosity rates r1..rn (n = 0, 1, 2, 4, 6, 10 for topology 0 and p - 1 for topologies >= 1), k-mer length k and repetitiveness d in [0, 1]. They satisfy sum_j j * alpha_j = p * (1 + d) for the full model and p * (1 - d) for the unique part. isZeroModel = true (empty coefficients) when the model is 0 (rates sum above 1 or d > 1).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "ploidy": {
+        "type": "integer",
+        "description": "Ploidy 1..6."
+      },
+      "topology": {
+        "type": "integer",
+        "description": "Topology 0..max of the ploidy (0 = the base model of the ploidy)."
+      },
+      "rates": {
+        "type": "array",
+        "description": "Heterozygosity rates r1..rn."
+      },
+      "k": {
+        "type": "integer",
+        "description": "k-mer length (>= 1)."
+      },
+      "repetitiveness": {
+        "type": "number",
+        "description": "Repetitiveness d in [0, 1]."
+      },
+      "uniquePart": {
+        "type": "boolean",
+        "description": "The _unique variant (single-copy part of the model). (default: false)"
+      }
+    },
+    "required": [
+      "ploidy",
+      "topology",
+      "rates",
+      "k",
+      "repetitiveness"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "isZeroModel": {
+        "type": "boolean"
+      },
+      "coefficients": {
+        "type": "array"
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "Invalid argument (null input, out-of-range value or invalid combination); the message names the parameter"
+    }
+  ],
+  "examples": []
+}

@@ -18,14 +18,14 @@ Build a consensus from pre-aligned reads of equal length with Biopython `dumb_co
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3288](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3288)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3391](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3391)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `alignedReads` | array<string> | Yes | Pre-aligned reads of identical length. |
-| `threshold` | number | No | Required fraction of the column's non-gap residues (default 0.5; Biopython default 0.7). NaN rejected. |
+| `threshold` | number | No | Required fraction of the column's non-gap residues (default 0.7 = Biopython `dumb_consensus`; 0.5 = simple majority). NaN rejected. |
 | `ambiguous` | string | No | One character for columns without consensus (default `N`; Biopython default `X`). |
 | `requireMultiple` | boolean | No | A column with a single non-gap residue gives the ambiguous symbol (default false). |
 | `ignoreCase` | boolean | No | Upper-case residues before counting (default true); false compares exactly as Biopython. |
@@ -98,5 +98,5 @@ For columns `A`,`C`,`G`,`{T,T,A}`, the fourth column has T at 2/3 (>= 0.5) so th
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3288](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3288)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3391](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3391)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

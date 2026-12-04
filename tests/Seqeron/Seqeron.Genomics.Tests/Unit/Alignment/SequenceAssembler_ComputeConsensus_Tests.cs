@@ -226,9 +226,26 @@ public class SequenceAssembler_ComputeConsensus_Tests
     [Test]
     public void ComputeConsensus_NResidue_IsCountedNotSkipped()
     {
-        string consensus = SequenceAssembler.ComputeConsensus(new[] { "N", "N", "A" }, ambiguous: 'X');
+        string consensus = SequenceAssembler.ComputeConsensus(new[] { "N", "N", "A" }, threshold: 0.5, ambiguous: 'X');
 
         Assert.That(consensus, Is.EqualTo("N"), "Biopython 1.85: N holds 2/3 ≥ 0.5 of the column.");
+    }
+
+    // R3-WP2 (A20-8): the default threshold is Biopython's dumb_consensus default 0.7
+    // (Bio/Align/AlignInfo.py, biopython 1.85 line 39: `def dumb_consensus(self, threshold=0.7, ambiguous="X", require_multiple=False)`).
+    // Hand-derived against that rule: a 2/3 = 0.667 column is below 0.7 (ambiguous), a 3/4 = 0.75 column is committed.
+    [Test]
+    public void ComputeConsensus_DefaultThreshold_IsBiopythonDumbConsensus07()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(SequenceAssembler.ComputeConsensus(new[] { "ACGT", "ACGT", "TCGT" }), Is.EqualTo("NCGT"), "col0 A = 2/3 < 0.7");
+            Assert.That(SequenceAssembler.ComputeConsensus(new[] { "ACGT", "ACGT", "ACGT", "TCGT" }), Is.EqualTo("ACGT"), "col0 A = 3/4 >= 0.7");
+            Assert.That(SequenceAssembler.ComputeConsensus(new[] { "ACGT", "ACGT", "TCGT" }),
+                Is.EqualTo(SequenceAssembler.ComputeConsensus(new[] { "ACGT", "ACGT", "TCGT" }, 0.7)));
+            // the previous default (simple majority) stays reachable explicitly
+            Assert.That(SequenceAssembler.ComputeConsensus(new[] { "ACGT", "ACGT", "TCGT" }, 0.5), Is.EqualTo("ACGT"));
+        });
     }
 
     // F25 — validation.

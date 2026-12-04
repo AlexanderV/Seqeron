@@ -525,7 +525,7 @@ public static partial class GenomeAssemblyAnalyzer
         ValidateProteinSearchOptions(neighborhoodThreshold, twoHitWindow, seedMaxEValue);
         int m = marker.Length;
         var seeds = FindProteinHitsCore(marker, assembly, TranslateAssembly(assembly, geneticCode), assembly.Sum(s => (long)s.Sequence.Length),
-            neighborhoodThreshold, twoHitWindow, seedMaxEValue);
+            neighborhoodThreshold, twoHitWindow, seedMaxEValue, sumStatistics: false);
         var result = new List<SplicedProteinHit>();
         var seen = new HashSet<(string, char, int, int)>();
         for (int s = 0; s < assembly.Count; s++)

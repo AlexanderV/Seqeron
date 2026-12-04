@@ -236,18 +236,18 @@ public class GenomeAssemblyAnalyzer_QuastMisassembly_Tests
     }
 
     [Test]
-    public void EndToEnd_NucmerBlocks_RelocatedContigIsDetected()
+    public void EndToEnd_NucmerBlocks_NoExtendMode_RelocatedContigIsDetected()
     {
         string reference = Random(11, 6000);
         string contig = reference[..1000] + reference[3500..4500];
         var reference1 = new[] { ("ref", reference) };
         var asm = new[] { ("ctg", contig) };
-        var alignments = FindReferenceAlignments(reference1, asm);
+        var alignments = FindReferenceAlignments(reference1, asm, extend: false);
         Assert.That(alignments, Has.Count.EqualTo(2));
         Assert.That(alignments[0], Is.EqualTo(new ReferenceAlignment("ref", "ctg", 1, 1000, 1, 1000, 100.0)));
         Assert.That(alignments[1], Is.EqualTo(new ReferenceAlignment("ref", "ctg", 3501, 4500, 1001, 2000, 100.0)));
 
-        var r = AnalyzeAssemblyAgainstReference(reference1, asm, Linear);
+        var r = AnalyzeAssemblyAgainstReference(reference1, asm, Linear, extend: false);
         Assert.That((r.Relocations, r.MisassembledContigs, r.AlignedReferenceBases), Is.EqualTo((1, 1, 2000L)));
         Assert.That((r.NA50, r.NGA50), Is.EqualTo((1000, 0)));
     }
@@ -258,14 +258,14 @@ public class GenomeAssemblyAnalyzer_QuastMisassembly_Tests
         string reference = Random(12, 6000);
         string rc = string.Concat(reference[1000..2000].Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' }));
         string contig = reference[..1000] + rc;
-        var alignments = FindReferenceAlignments(new[] { ("ref", reference) }, new[] { ("ctg", contig) });
+        var alignments = FindReferenceAlignments(new[] { ("ref", reference) }, new[] { ("ctg", contig) }, extend: false);
         // The MUM may extend a few bases over the junction by chance, so check the geometry, not exact ends.
         var inv = alignments[1];
         Assert.That(inv.ContigStart, Is.GreaterThan(inv.ContigEnd), "reverse strand: contig start > end");
         Assert.That(inv.ReferenceStart, Is.InRange(995, 1001));
         Assert.That(inv.ReferenceEnd, Is.InRange(2000, 2006));
         Assert.That(inv.ContigStart, Is.InRange(2000, 2006));
-        var r = AnalyzeAssemblyAgainstReference(new[] { ("ref", reference) }, new[] { ("ctg", contig) }, Linear);
+        var r = AnalyzeAssemblyAgainstReference(new[] { ("ref", reference) }, new[] { ("ctg", contig) }, Linear, extend: false);
         Assert.That((r.Inversions, r.Relocations, r.Translocations), Is.EqualTo((1, 0, 0)));
     }
 

@@ -120,7 +120,7 @@ public class GenomeAssemblyAnalyzer_Gaps_Tests
     {
         var empty = AnalyzeGapDistribution(Array.Empty<GapInfo>());
         Assert.That((empty.Count, empty.MeanLength, empty.MedianLength, empty.MaxLength), Is.EqualTo((0, 0.0, 0.0, 0)));
-        Assert.That(empty.TypeCounts, Is.Empty);
+        Assert.That(empty.AgpComponentTypeCounts, Is.Empty);
         Assert.Throws<ArgumentNullException>(() => AnalyzeGapDistribution(null!));
     }
 
@@ -269,33 +269,30 @@ public class GenomeAssemblyAnalyzer_Gaps_Tests
 
     #endregion
 
-    #region GapLengthBins (heuristic, unsourced GapType classes; AGP U-gap length)
+    #region AGP component type (N specified size / U unknown size = length 100; AGP v2.1 columns 5 and 6b)
 
-    // The GapType classes are a Seqeron heuristic (no AGP/NCBI/UCSC/QUAST source defines length bins); the
-    // cut-offs are parameters and the 10/100/1000 defaults are unchanged.
-    [Test]
-    public void FindGaps_LengthBins_CustomCutoffs_ReclassifyAndDefaultsUnchanged()
+    // NCBI AGP v2.1: column 5 "N" gap of specified size, "U" gap of unknown size; column 6b "A length of 100 must be
+    // used for all U type gaps". The former Short/Medium/Long/Scaffold length bins were unsourced and are removed.
+    [TestCase(1, "N")]
+    [TestCase(10, "N")]
+    [TestCase(99, "N")]
+    [TestCase(100, "U")]
+    [TestCase(101, "N")]
+    [TestCase(1000, "N")]
+    public void FindGaps_AgpComponentType_UOnlyForLength100(int len, string expected)
     {
-        var seqs = new[] { ("s", "A" + Rep('N', 5) + "A" + Rep('N', 20) + "A" + Rep('N', 60) + "A") };
-        Assert.That(FindGaps(seqs).Select(g => g.GapType), Is.EqualTo(new[] { "Short", "Medium", "Medium" }));
-        Assert.That(FindGaps(seqs, 1, true, new GapLengthBins(6, 21, 61)).Select(g => g.GapType),
-            Is.EqualTo(new[] { "Short", "Medium", "Long" }));
-        Assert.That(FindGaps(seqs, 1, true, new GapLengthBins(5, 20, 60)).Select(g => g.GapType),
-            Is.EqualTo(new[] { "Medium", "Long", "Scaffold" }));
-        Assert.That(FindGaps(seqs, 1, true, GapLengthBins.Default).Select(g => g.GapType),
-            Is.EqualTo(FindGaps(seqs).Select(g => g.GapType)));
-        Assert.That(AnalyzeScaffolds(seqs, 1, true, new GapLengthBins(6, 21, 61)).Single().Gaps.Select(g => g.GapType),
-            Is.EqualTo(FindGaps(seqs, 1, true, new GapLengthBins(6, 21, 61)).Select(g => g.GapType)));
+        var seqs = new[] { ("s", "A" + Rep('N', len) + "A") };
+        Assert.That(FindGaps(seqs).Single().AgpComponentType, Is.EqualTo(expected));
+        Assert.That(AnalyzeScaffolds(seqs, 1).Single().Gaps.Single().AgpComponentType, Is.EqualTo(expected));
+        Assert.That(AgpComponentTypeOf(len), Is.EqualTo(expected));
     }
 
-    [TestCase(0, 10, 100)]
-    [TestCase(10, 10, 100)]
-    [TestCase(5, 50, 50)]
-    [TestCase(5, 4, 100)]
-    public void FindGaps_InvalidLengthBins_Throw(int s, int m, int l)
+    [Test]
+    public void AnalyzeGapDistribution_AgpComponentTypeCounts()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => FindGaps(new[] { ("s", "A") }, 1, true, new GapLengthBins(s, m, l)));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AnalyzeScaffolds(new[] { ("s", "A") }, 1, true, new GapLengthBins(s, m, l)));
+        var seqs = new[] { ("s", "A" + Rep('N', 5) + "A" + Rep('N', 100) + "A" + Rep('N', 100) + "A" + Rep('N', 7) + "A") };
+        var d = AnalyzeGapDistribution(FindGaps(seqs));
+        Assert.That(d.AgpComponentTypeCounts, Is.EqualTo(new Dictionary<string, int> { ["N"] = 2, ["U"] = 2 }));
     }
 
     // NCBI AGP v2.1 spec, column 6b: "A length of 100 must be used for all U type gaps" (unknown size).

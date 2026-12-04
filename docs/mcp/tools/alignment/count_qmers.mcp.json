@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "count_qmers",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.CountQmers",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Quake.cs#L124",
+  "description": "Quality-weighted q-mer counts of Quake (Kelley, Schatz & Salzberg 2010; count-qmers.cpp CountMers): every k-mer occurrence adds the product over its k bases of max(0.25, 1 - 10^(-Q/10)) (a perfect-quality occurrence counts 1); occurrences containing a non-ACGT base or with weight <= 1e-4 are skipped; a k-mer and its reverse complement share the lexicographically smaller key; counts are rounded to six decimals (Quake %f output). Returns the canonical k-mers ordered by k-mer.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "type": "array",
+        "description": "Reads (ACGTN, any case)."
+      },
+      "qualities": {
+        "type": "array",
+        "description": "FASTQ quality strings, one per read, same length as the read."
+      },
+      "kmerSize": {
+        "type": "integer",
+        "description": "q-mer length (>= 1)."
+      },
+      "phredOffset": {
+        "type": "integer",
+        "description": "ASCII offset of the qualities: 33 or 64; any value in [33, 126].",
+        "default": 33
+      }
+    },
+    "required": [
+      "reads",
+      "qualities",
+      "kmerSize"
+    ]
+  }
+}

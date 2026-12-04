@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.QualityTrimReads",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3425",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3530",
   "description": "Trim low-quality read ends with the BWA/cutadapt running-sum algorithm (cutadapt quality_trim_index), with optional separate 5'/3' cutoffs and Phred+33/Phred+64 decoding (auto-detected when phredOffset is omitted), cutadapt --nextseq-trim and --poly-a, trimmed qualities returned, dropping reads shorter than minLength after trimming.",
   "inputSchema": {
     "type": "object",
@@ -16,13 +16,13 @@
       },
       "minQuality": {
         "type": "integer",
-        "description": "Quality cutoff subtracted from each Phred score at the 3' end (values < 1 disable trimming); the 5' end uses cutoffFront.",
-        "default": 20
+        "description": "Quality cutoff subtracted from each Phred score at the 3' end (values < 1 disable trimming; default 0 = off, as cutadapt -q); the 5' end uses cutoffFront.",
+        "default": 0
       },
       "minLength": {
         "type": "integer",
-        "description": "Minimum length after trimming for a read to be kept.",
-        "default": 50
+        "description": "Minimum length after trimming for a read to be kept (cutadapt -m; default 0 = keep all).",
+        "default": 0
       },
       "cutoffFront": {
         "type": "integer",

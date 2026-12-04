@@ -1,6 +1,6 @@
 # calculate_coverage
 
-Align each read to the reference and return per-base coverage depth (samtools depth semantics) as an integer array of length reference.Length (one primary alignment per read; both strands by default as Bowtie 2/BWA). placementMode 'ungapped' (default): end-to-end without gaps at the minimum-Hamming position (placed when >= minOverlap bases match). placementMode 'end-to-end' or 'local': Bowtie 2 gapped placement (exhaustive affine-gap DP within pigeonhole seed windows; read gaps = deletions, reference gaps = insertions, --rdg 5,3 --rfg 5,3, --mp 6,2, --np 1, --n-ceil 0.15, --gbar 4, --score-min; local mode soft-clips, --ma 2); only aligned (M) columns count, deletion columns only with includeDeletions (samtools depth -J). Optionally skip multi-mapped reads, filter by Bowtie 2 mapping quality (`minMapq`, samtools depth -Q) and by base quality (`qualities` + `minBaseQuality`, samtools depth -q).
+Align each read to the reference and return per-base coverage depth (samtools depth semantics) as an integer array of length reference.Length (one primary alignment per read; both strands by default as Bowtie 2/BWA). placementMode 'end-to-end' (default) or 'local': Bowtie 2 gapped placement (exhaustive affine-gap DP within pigeonhole seed windows; read gaps = deletions, reference gaps = insertions, --rdg 5,3 --rfg 5,3, --mp 6,2, --np 1, --n-ceil 0.15, --gbar 4, --score-min; local mode soft-clips, --ma 2); only aligned (M) columns count, deletion columns only with includeDeletions (samtools depth -J). placementMode 'ungapped' is the explicit opt-out: end-to-end without gaps at the minimum-Hamming position (placed when >= minOverlap bases match). Optionally skip multi-mapped reads, filter by Bowtie 2 mapping quality (`minMapq`, samtools depth -Q) and by base quality (`qualities` + `minBaseQuality`, samtools depth -q).
 
 ## Overview
 
@@ -14,11 +14,11 @@ Align each read to the reference and return per-base coverage depth (samtools de
 
 ## Description
 
-Align each read to the reference and return per-base coverage depth (samtools depth semantics) as an integer array of length reference.Length (one primary alignment per read; both strands by default as Bowtie 2/BWA). placementMode 'ungapped' (default): end-to-end without gaps at the minimum-Hamming position (placed when >= minOverlap bases match). placementMode 'end-to-end' or 'local': Bowtie 2 gapped placement (exhaustive affine-gap DP within pigeonhole seed windows; read gaps = deletions, reference gaps = insertions, --rdg 5,3 --rfg 5,3, --mp 6,2, --np 1, --n-ceil 0.15, --gbar 4, --score-min; local mode soft-clips, --ma 2); only aligned (M) columns count, deletion columns only with includeDeletions (samtools depth -J). Optionally skip multi-mapped reads, filter by Bowtie 2 mapping quality (`minMapq`, samtools depth -Q) and by base quality (`qualities` + `minBaseQuality`, samtools depth -q).
+Align each read to the reference and return per-base coverage depth (samtools depth semantics) as an integer array of length reference.Length (one primary alignment per read; both strands by default as Bowtie 2/BWA). placementMode 'end-to-end' (default) or 'local': Bowtie 2 gapped placement (exhaustive affine-gap DP within pigeonhole seed windows; read gaps = deletions, reference gaps = insertions, --rdg 5,3 --rfg 5,3, --mp 6,2, --np 1, --n-ceil 0.15, --gbar 4, --score-min; local mode soft-clips, --ma 2); only aligned (M) columns count, deletion columns only with includeDeletions (samtools depth -J). placementMode 'ungapped' is the explicit opt-out: end-to-end without gaps at the minimum-Hamming position (placed when >= minOverlap bases match). Optionally skip multi-mapped reads, filter by Bowtie 2 mapping quality (`minMapq`, samtools depth -Q) and by base quality (`qualities` + `minBaseQuality`, samtools depth -q).
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2780](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2780)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2877](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2877)
 
 ## Input Schema
 
@@ -33,7 +33,7 @@ Align each read to the reference and return per-base coverage depth (samtools de
 | `qualities` | array<string> | No | Per-read FASTQ quality strings (same count/lengths as `reads`), decoded by the Core `QualitySequence`; set the mismatch penalty for `minMapq` and feed `minBaseQuality`. |
 | `minBaseQuality` | integer | No | Minimum Phred base quality of a counted base = `samtools depth -q` (bases with quality < q skipped; reverse-strand reads use the reversed quality string); 0 = no filter; requires `qualities`. (default: 0) |
 | `phredOffset` | integer | No | ASCII offset of `qualities`: 33 (default) or 64; any value in [33, 126]. (default: 33) |
-| `placementMode` | string | No | `ungapped` (default, end-to-end without gaps at the min-Hamming position), `end-to-end` (Bowtie 2 `--end-to-end` with read/reference gaps) or `local` (Bowtie 2 `--local`, soft clipping). |
+| `placementMode` | string | No | `end-to-end` (default; Bowtie 2 `--end-to-end` with read/reference gaps, `--rdg 5,3 --rfg 5,3`), `ungapped` (explicit opt-out: end-to-end without gaps at the min-Hamming position) or `local` (Bowtie 2 `--local`, soft clipping). |
 | `readGapOpen`, `readGapExtend` | integer | No | Gapped modes: `--rdg 5,3`; a read gap (deletion, CIGAR D) of n columns costs open + n·extend. (default: 5, 3) |
 | `refGapOpen`, `refGapExtend` | integer | No | Gapped modes: `--rfg 5,3`; a reference gap (insertion, CIGAR I) of n columns costs open + n·extend. (default: 5, 3) |
 | `maxMismatchPenalty`, `minMismatchPenalty` | integer | No | Gapped modes: `--mp 6,2`; mismatch penalty 2 + ⌊4·min(Q,40)/40⌋ (constant Q40 without `qualities`). (default: 6, 2) |
@@ -164,5 +164,5 @@ Read `ACGTA` matches at positions 0 and 4 and is counted once at the leftmost (0
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2780](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2780)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2877](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2877)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

@@ -18,12 +18,17 @@ public static partial class GenomeAssemblyAnalyzer
 
     private const double GenomeScopeScoreClose = 0.20;
     private static readonly int[] GenomeScopeRateCounts = { 0, 1, 2, 4, 6, 10 };
+    private static readonly int[] GenomeScopeRateCountsTopology = { 0, 1, 2, 3, 4, 5 };
+
+    /// <summary><c>nls_peak.R</c> <c>p_to_num_r</c>: number of heterozygosity rates of ploidy p (topology 0: 0, 1, 2, 4, 6, 10; topologies ≥ 1: 0..5).</summary>
+    private static int GenomeScopeRateCount(int p, int topology)
+        => topology == 0 ? GenomeScopeRateCounts[p - 1] : GenomeScopeRateCountsTopology[p - 1];
 
     /// <summary>Result of the GenomeScope 2.0 model fit of a k-mer histogram.</summary>
     /// <param name="Ploidy">Ploidy p of the fitted model.</param>
     /// <param name="K">k-mer length.</param>
     /// <param name="Repetitiveness">Model parameter d (fraction of k-mers that are duplicated copies; GenomeScope <c>amd</c>).</param>
-    /// <param name="Heterozygosities">Nucleotide heterozygosity rates r1..rn of the topology-0 model (GenomeScope <c>ahets</c>); empty for p = 1.</param>
+    /// <param name="Heterozygosities">Nucleotide heterozygosity rates r1..rn of the model topology (GenomeScope <c>ahets</c>; for ploidy 4 topology 0: aaab, aabb, aabc, abcd — the class names of <c>report_results.R</c> per topology); empty for p = 1.</param>
     /// <param name="Heterozygosity">Sum of the heterozygosity rates (GenomeScope <c>ahet</c>).</param>
     /// <param name="KmerCoverage">Average k-mer coverage of one haplotype (<c>akcov</c>).</param>
     /// <param name="KmerCoverageStdErr">Asymptotic standard error of <see cref="KmerCoverage"/>.</param>
@@ -37,11 +42,12 @@ public static partial class GenomeAssemblyAnalyzer
     /// <param name="TotalKmers">Total k-mers T = Σ x·y.</param>
     /// <param name="Deviance">Residual sum of squares of the fit.</param>
     /// <param name="Round">Optimization round (0-based) that produced the model.</param>
+    /// <param name="Topology">Model topology of the fit (the chosen one when <c>topology = -1</c> was requested).</param>
     public sealed record GenomeScopeEstimate(
         int Ploidy, int K, double Repetitiveness, IReadOnlyList<double> Heterozygosities, double Heterozygosity,
         double KmerCoverage, double KmerCoverageStdErr, double Bias, double ModelLength, double GenomeSize,
         double RepeatLength, double UniqueLength, double ErrorRate, double ErrorKmers, double TotalKmers,
-        double Deviance, int Round);
+        double Deviance, int Round, int Topology = 0);
 
     /// <summary>
     /// Fits the GenomeScope 2.0 negative-binomial mixture to a k-mer count histogram and reports genome size,
@@ -49,10 +55,11 @@ public static partial class GenomeAssemblyAnalyzer
     /// converges (GenomeScope's "Failed to converge").
     /// </summary>
     /// <remarks>
-    /// <para><b>Model</b> (<c>model_functions.R</c>, topology 0): the histogram of a ploidy-p genome is
+    /// <para><b>Model</b> (<c>model_functions.R</c>, topology <paramref name="topology"/>, default 0): the histogram of a ploidy-p genome is
     /// y(x) = length · Σ_j α_j(r, d, k) · NB(x; size = j·kmercov/bias, mean = j·kmercov), with α_j the combinatorial
     /// probabilities of a k-mer occurring j times (unique and duplicated copies d, heterozygosity classes r1..rn:
-    /// 1, 2, 4, 6, 10 rates for p = 1..6 with the topology-0 genotype classes). The fit target is
+    /// 1, 2, 4, 6, 10 rates for p = 1..6 with the topology-0 genotype classes; the topologies 1..2 (p = 4), 1..5 (p = 5) and 1..16 (p = 6)
+    /// are the restricted genotype-class models of GenomeScope's <c>-t</c> option with 3, 4, 5 rates, e.g. p = 4 topology 1 = AAAA → AAAB → AABC → ABCD). The fit target is
     /// x·y (<c>transform_exp</c> = 1), bounds d ∈ [0,1], r ∈ [1e-5,1], kmercov, bias, length ≥ 0, the six start
     /// vectors of <c>nls_peak</c> (r = 0.001·1, 0.001·(1..n), 0.001·(n..1), 0.01·…), d₀ = 0.1, bias₀ = 0.5; the
     /// peak-multiple initial coverages x_max/i (i = 1..p), <c>eval_model</c> / <c>score_model</c> model choice,
@@ -64,8 +71,9 @@ public static partial class GenomeAssemblyAnalyzer
     /// squares; it is not a port of MINPACK's trust-region <c>lmpar</c>, so iteration paths and stopping tolerances
     /// differ and results agree with a bounded trust-region least squares (scipy) to the optimiser tolerance, not bit for
     /// bit. Standard errors (only used for the lower 2-σ coverage that sets the error cut-off) are σ²(JᵀJ)⁻¹ at the
-    /// solution as <c>summary.nls</c>; a non-finite SE is treated as 0. Supported: ploidy 1–6 with topology 0
-    /// (<c>-t 0</c>, GenomeScope's default); topologies ≥ 1, <c>transform_exp</c> ≠ 1 and the testing/plot output are not ported.
+    /// solution as <c>summary.nls</c>; a non-finite SE is treated as 0. Supported: ploidy 1–6 with every topology of
+    /// <c>model_functions.R</c> (<c>-t 0</c>, the default, up to 1/1/1/2/5/16 for p = 1..6, and <c>-t -1</c> = fit all topologies of the ploidy and
+    /// keep the better by <c>eval_model</c>); <c>transform_exp</c> ≠ 1 and the testing/plot output are not ported.
     /// A histogram row at coverage 0 is ignored.</para>
     /// </remarks>
     /// <param name="histogram">k-mer count histogram: (coverage, number of distinct k-mers); ascending coverage from 1.</param>
@@ -74,22 +82,29 @@ public static partial class GenomeAssemblyAnalyzer
     /// <param name="maxKmerCoverage">k-mers with higher coverage are ignored by the model; −1 = no limit (GenomeScope <c>-m</c>).</param>
     /// <param name="initialKmerCoverage">Start value of the k-mer coverage; −1 = detect (GenomeScope <c>-l</c>).</param>
     /// <param name="dropOverflowBin">GenomeScope drops the last histogram row (the overflow bin of <c>jellyfish histo</c>); default true.</param>
+    /// <param name="topology">GenomeScope <c>-t</c>: 0 (default), 1..max of the ploidy (see remarks), or -1 to try all topologies 1..max.</param>
+    /// <param name="optimizer"><see cref="GenomeScopeOptimizer.BoundedLevenbergMarquardt"/> (default, keeps the oracle-locked results) or <see cref="GenomeScopeOptimizer.Minpack"/> (port of what GenomeScope runs: <c>nlsLM</c> = MINPACK <c>lmdif</c> with clamped bounds, <c>factor = 0.1</c>, <c>maxiter = 200</c>, forward-difference Jacobian; standard errors from R's <c>numericDeriv</c> gradient).</param>
     /// <exception cref="ArgumentNullException"><paramref name="histogram"/> is null.</exception>
     /// <exception cref="ArgumentException">Histogram too short (fewer than 20 usable bins), unordered, negative frequencies, or no k-mers.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Invalid <paramref name="k"/>, <paramref name="ploidy"/> or options.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Invalid <paramref name="k"/>, <paramref name="ploidy"/>, <paramref name="topology"/> or options.</exception>
     public static GenomeScopeEstimate? FitGenomeScopeModel(
         IEnumerable<(int Coverage, long Frequency)> histogram,
         int k,
         int ploidy = 2,
         int maxKmerCoverage = -1,
         double initialKmerCoverage = -1,
-        bool dropOverflowBin = true)
+        bool dropOverflowBin = true,
+        int topology = 0,
+        GenomeScopeOptimizer optimizer = GenomeScopeOptimizer.BoundedLevenbergMarquardt)
     {
         ArgumentNullException.ThrowIfNull(histogram);
         if (k < 1)
             throw new ArgumentOutOfRangeException(nameof(k), k, "k must be at least 1.");
         if (ploidy < 1 || ploidy > 6)
             throw new ArgumentOutOfRangeException(nameof(ploidy), ploidy, "Ploidy must be between 1 and 6.");
+        if (topology < -1 || topology > GenomeScopeMaxTopology[ploidy - 1])
+            throw new ArgumentOutOfRangeException(nameof(topology), topology,
+                $"Topology must be -1 (try all) or 0..{GenomeScopeMaxTopology[ploidy - 1]} for ploidy {ploidy} (GenomeScope p_to_num_topologies).");
         if (maxKmerCoverage < -1 || maxKmerCoverage == 0)
             throw new ArgumentOutOfRangeException(nameof(maxKmerCoverage), maxKmerCoverage, "Use -1 (no limit) or a positive coverage.");
         if (!(initialKmerCoverage == -1 || initialKmerCoverage > 0))
@@ -150,11 +165,11 @@ public static partial class GenomeAssemblyAnalyzer
         int bestRound = 0;
         for (int round = 0; round < GenomeScopeRounds; round++, start += GenomeScopeStartShift)
         {
-            if (maxIndex - start + 1 < 8 + GenomeScopeRateCounts[ploidy - 1])
+            if (maxIndex - start + 1 < 8 + GenomeScopeRateCount(ploidy, topology == 0 ? 0 : 1))
                 break;
             double[] xo = x[..maxIndex], yo = y[..maxIndex];
             double[] xf = x[(start - 1)..maxIndex], yf = y[(start - 1)..maxIndex];
-            GsModel? model = EstimateGenomeScopePeak(xo, yo, xf, yf, k, ploidy, initialKmerCoverage);
+            GsModel? model = EstimateGenomeScopePeak(xo, yo, xf, yf, k, ploidy, topology, initialKmerCoverage, optimizer);
             if (model is null)
                 continue;
             if (best is null)
@@ -185,6 +200,7 @@ public static partial class GenomeAssemblyAnalyzer
     private sealed class GsModel
     {
         public int P;
+        public int Top;
         public int Nr;
         public double[] Par = Array.Empty<double>();   // d, r1..rn, kmercov, bias, length
         public double[] Se = Array.Empty<double>();
@@ -193,7 +209,7 @@ public static partial class GenomeAssemblyAnalyzer
         public double Kmercov => Par[1 + Nr];
     }
 
-    private static GsModel? EstimateGenomeScopePeak(double[] xo, double[] yo, double[] x, double[] y, int k, int p, double userKmercov)
+    private static GsModel? EstimateGenomeScopePeak(double[] xo, double[] yo, double[] x, double[] y, int k, int p, int topology, double userKmercov, GenomeScopeOptimizer optimizer)
     {
         double numKmers = 0;
         for (int i = 0; i < x.Length; i++) numKmers += x[i] * y[i];
@@ -213,12 +229,41 @@ public static partial class GenomeAssemblyAnalyzer
         for (int i = 1; i <= peakChoices; i++)
         {
             double est2 = est1 / i;
-            GsModel? m1 = FitGenomeScopeOnce(p, x, y, k, est2, numKmers / est2);
-            m0 = EvalGenomeScopeModel(xo, yo, k, null, m1);
+            // estimate_genome_peak.R: topology -1 tries topologies 1..p_to_num_topologies[p] and keeps the better model (eval_model)
+            m0 = null;
+            foreach (int top in topology == -1 ? Enumerable.Range(1, GenomeScopeMaxTopology[p - 1]) : new[] { topology })
+                m0 = EvalGenomeScopeModel(xo, yo, k, m0, FitGenomeScopeOnce(p, top, x, y, k, est2, numKmers / est2, optimizer));
             if (i < peakChoices)
                 m00 = EvalGenomeScopeModel(xo, yo, k, m00, m0);
         }
         return EvalGenomeScopeModel(xo, yo, k, m00, m0);
+    }
+
+    /// <summary>
+    /// The mixture coefficients α<sub>1..n</sub> of the GenomeScope 2.0 model (<c>model_functions.R</c> <c>predict{p}_{t}</c>, or <c>_unique</c> for the
+    /// single-copy part): the probability weights of a k-mer occurring j times (one per multiplicity j = 1..n; n = 2, 4, 6, 8, 10, 12 … as the model tables define).
+    /// They satisfy Σ<sub>j</sub> j·α<sub>j</sub> = p·(1 + d) for the full model and p·(1 − d) for the unique part. Returns null when the model is 0
+    /// (rates sum above 1 or d &gt; 1).
+    /// </summary>
+    /// <param name="ploidy">1..6.</param>
+    /// <param name="topology">0..max of the ploidy (ploidy 1-3: 1; 4: 2; 5: 5; 6: 16).</param>
+    /// <param name="rates">Heterozygosity rates r1..rn (n = 0, 1, 2, 4, 6, 10 for topology 0 and p − 1 for topologies ≥ 1).</param>
+    /// <param name="k">k-mer length.</param>
+    /// <param name="repetitiveness">d in [0, 1].</param>
+    /// <param name="uniquePart">The <c>_unique</c> variant.</param>
+    public static IReadOnlyList<double>? GenomeScopeMixtureCoefficients(int ploidy, int topology, IReadOnlyList<double> rates, int k, double repetitiveness, bool uniquePart = false)
+    {
+        ArgumentNullException.ThrowIfNull(rates);
+        if (ploidy < 1 || ploidy > 6)
+            throw new ArgumentOutOfRangeException(nameof(ploidy), ploidy, "Ploidy must be between 1 and 6.");
+        if (topology < 0 || topology > GenomeScopeMaxTopology[ploidy - 1])
+            throw new ArgumentOutOfRangeException(nameof(topology), topology, $"Topology must be 0..{GenomeScopeMaxTopology[ploidy - 1]} for ploidy {ploidy}.");
+        if (k < 1)
+            throw new ArgumentOutOfRangeException(nameof(k), k, "k must be at least 1.");
+        int nr = GenomeScopeRateCount(ploidy, topology);
+        if (rates.Count != nr)
+            throw new ArgumentException($"Ploidy {ploidy} topology {topology} takes {nr} rates (got {rates.Count}).", nameof(rates));
+        return GenomeScopeAlphas(ploidy, topology, rates.ToArray(), k, repetitiveness, uniquePart);
     }
 
     /// <summary>R/eval_model.R: choose between two fitted models.</summary>
@@ -255,7 +300,7 @@ public static partial class GenomeAssemblyAnalyzer
     /// <summary>R/score_model.R <c>all[[1]]</c>: residual sum of squares after the first error-free bin.</summary>
     private static double ScoreGenomeScope(double[] xo, double[] yo, int k, GsModel m)
     {
-        double[] pred = GenomeScopeCurve(m.P, m.Par, k, xo, unique: false);
+        double[] pred = GenomeScopeCurve(m.P, m.Top, m.Par, k, xo, unique: false);
         double kcovFloor = Math.Max(1, Math.Floor(GenomeScopeKcovLower(m)));
         int ind = GenomeScopeErrorIndex(xo, kcovFloor);
         int firstZero = -1;
@@ -276,7 +321,7 @@ public static partial class GenomeAssemblyAnalyzer
         int p = m.P, nr = m.Nr;
         double d = m.Par[0], kc = m.Kmercov, bias = m.Par[2 + nr], length = m.Par[3 + nr];
         double[] r = m.Par[1..(1 + nr)];
-        double[] pred = GenomeScopeCurve(p, m.Par, k, x, unique: false);
+        double[] pred = GenomeScopeCurve(p, m.Top, m.Par, k, x, unique: false);
         int cutoffIndex = GenomeScopeErrorIndex(x, Math.Max(1, Math.Floor(GenomeScopeKcovLower(m))));
         var errorKmers = new double[cutoffIndex];
         for (int i = 0; i < cutoffIndex; i++)
@@ -299,23 +344,23 @@ public static partial class GenomeAssemblyAnalyzer
         double errorRate = 1 - Math.Pow(1 - totalError / total, 1.0 / k);
         double genomeSize = (total - totalError) / (p * kc);
 
-        double[] uniqueCurve = GenomeScopeCurve(p, m.Par, k, x, unique: true);
+        double[] uniqueCurve = GenomeScopeCurve(p, m.Top, m.Par, k, x, unique: true);
         double uniqueKmers = 0;
         for (int i = 0; i < x.Length; i++) uniqueKmers += x[i] * (uniqueCurve[i] / x[i]); // curve is x·length·mixture
         double repeatKmers = Math.Max(0, total - uniqueKmers - totalError);
         double repeatLength = repeatKmers / (p * kc);
         double uniqueLength = repeatKmers == 0 ? genomeSize : uniqueKmers / (p * kc);
         return new GenomeScopeEstimate(p, k, d, r, m.Het, kc, double.IsFinite(m.Se[1 + nr]) ? m.Se[1 + nr] : 0.0, bias,
-            length, genomeSize, repeatLength, uniqueLength, errorRate, totalError, total, m.Deviance, round);
+            length, genomeSize, repeatLength, uniqueLength, errorRate, totalError, total, m.Deviance, round, m.Top);
     }
 
     /// <summary>x^1 · length · mixture(x) (the fitted curve of the x·y transformed histogram), unique part optionally.</summary>
-    private static double[] GenomeScopeCurve(int p, double[] par, int k, double[] x, bool unique)
+    private static double[] GenomeScopeCurve(int p, int top, double[] par, int k, double[] x, bool unique)
     {
-        int nr = GenomeScopeRateCounts[p - 1];
+        int nr = GenomeScopeRateCount(p, top);
         double d = par[0], kc = par[1 + nr], bias = par[2 + nr], length = par[3 + nr];
         var result = new double[x.Length];
-        double[]? alphas = GenomeScopeAlphas(p, par.AsSpan(1, nr), k, d, unique);
+        double[]? alphas = GenomeScopeAlphas(p, top, par.AsSpan(1, nr), k, d, unique);
         if (alphas is null)
             return result;
         if (!(kc > 0) || !(bias > 0))
@@ -323,21 +368,14 @@ public static partial class GenomeAssemblyAnalyzer
             Array.Fill(result, double.NaN);
             return result;
         }
-        double lb = Math.Log(bias), l1p = Math.Log(1 + bias);
-        var lgX1 = new double[x.Length];
-        for (int i = 0; i < x.Length; i++) lgX1[i] = StatisticsHelper.LogGamma(x[i] + 1);
+        double prob = 1 / (1 + bias); // dnbinom(x, size, prob): R's nlsLM model uses size = kc·j/bias, prob = 1/(1 + bias)
         for (int j = 1; j <= alphas.Length; j++)
         {
             double size = kc * j / bias;
-            double lgSize = StatisticsHelper.LogGamma(size);
-            double c = -lgSize - size * l1p;
             double a = alphas[j - 1];
             if (a == 0) continue;
             for (int i = 0; i < x.Length; i++)
-            {
-                double logPmf = StatisticsHelper.LogGamma(x[i] + size) - lgX1[i] + c + x[i] * (lb - l1p);
-                result[i] += a * Math.Exp(logPmf);
-            }
+                result[i] += a * Math.Exp(StatisticsHelper.NegativeBinomialLogPmf(x[i], size, prob));
         }
         for (int i = 0; i < x.Length; i++)
             result[i] *= x[i] * length;
@@ -345,9 +383,9 @@ public static partial class GenomeAssemblyAnalyzer
     }
 
     /// <summary>R/nls_peak.R: six start vectors, bounded least squares of x·y ~ x·length·mixture.</summary>
-    private static GsModel? FitGenomeScopeOnce(int p, double[] xAll, double[] yAll, int k, double kmercov0, double length0)
+    private static GsModel? FitGenomeScopeOnce(int p, int top, double[] xAll, double[] yAll, int k, double kmercov0, double length0, GenomeScopeOptimizer optimizer)
     {
-        int nr = GenomeScopeRateCounts[p - 1];
+        int nr = GenomeScopeRateCount(p, top);
         int n = Math.Min(2000, xAll.Length);
         double[] x = xAll[..n];
         var target = new double[n];
@@ -384,7 +422,7 @@ public static partial class GenomeAssemblyAnalyzer
 
             double[]? Residual(double[] q)
             {
-                double[] c = GenomeScopeCurve(p, q, k, x, unique: false);
+                double[] c = GenomeScopeCurve(p, top, q, k, x, unique: false);
                 var res = new double[n];
                 for (int i = 0; i < n; i++)
                 {
@@ -392,6 +430,14 @@ public static partial class GenomeAssemblyAnalyzer
                     if (!double.IsFinite(res[i])) return null;
                 }
                 return res;
+            }
+
+            if (optimizer == GenomeScopeOptimizer.Minpack)
+            {
+                var mp = FitGenomeScopeMinpack(p, top, x, target, k, q0, lo, hi, nr);
+                if (mp is not null && (best is null || mp.Deviance < best.Deviance))
+                    best = mp;
+                continue;
             }
 
             var fit = LevenbergMarquardt(Residual, q0, lo, hi, out double cost, out double[,]? jac);
@@ -402,11 +448,60 @@ public static partial class GenomeAssemblyAnalyzer
                 continue;
             best = new GsModel
             {
-                P = p, Nr = nr, Par = fit, Deviance = deviance,
+                P = p, Top = top, Nr = nr, Par = fit, Deviance = deviance,
                 Se = GenomeScopeStdErr(jac, deviance, n, np),
             };
         }
         return best;
+    }
+
+    /// <summary>
+    /// nls_peak.R with <c>nlsLM</c> literally: residual = x·y − x·length·mixture (lhs − rhs), MINPACK lmdif with the clamped-bounds driver
+    /// (<see cref="MinpackLeastSquares"/>), control <c>factor = 0.1</c>, <c>maxiter = 200</c> (genomescope.R MAX_ITERATIONS), defaults otherwise;
+    /// then <c>summary.nls</c> on an nlsModel built at the solution: deviance = Σ(lhs − rhs)², gradient by <c>numericDeriv</c>
+    /// (forward difference, δ = √ε·|x<sub>j</sub>|, no clamping). A singular gradient makes <c>nlsModel</c> stop (try-error) → the start is skipped.
+    /// </summary>
+    private static GsModel? FitGenomeScopeMinpack(int p, int top, double[] x, double[] target, int k, double[] q0, double[] lo, double[] hi, int nr)
+    {
+        int n = x.Length, np = q0.Length;
+        double[] Residual(double[] q)
+        {
+            double[] c = GenomeScopeCurve(p, top, q, k, x, unique: false);
+            var res = new double[n];
+            for (int i = 0; i < n; i++) res[i] = target[i] - c[i];
+            return res;
+        }
+
+        try
+        {
+            var fit = MinpackLeastSquares(Residual, q0, lo, hi, new MinpackControl(Factor: 0.1, MaxIter: 200));
+            double[] par = fit.X;
+            double[] r0 = Residual(par);
+            double rss = r0.Sum(v => v * v);
+            if (!double.IsFinite(rss) || par.Any(v => !double.IsFinite(v)))
+                return null;
+            const double eps = 1.4901161193847656e-8; // √DBL_EPSILON, numericDeriv
+            var jac = new double[n, np];
+            for (int j = 0; j < np; j++)
+            {
+                double xx = Math.Abs(par[j]), delta = xx == 0 ? eps : xx * eps;
+                var pj = WithValue(par, j, par[j] + delta);
+                var rj = Residual(pj);
+                for (int i = 0; i < n; i++)
+                    jac[i, j] = -(rj[i] - r0[i]) / delta; // gradient of the model = −d(residual)
+            }
+
+            foreach (double v in jac)
+                if (!double.IsFinite(v)) return null;
+            var se = GenomeScopeStdErr(jac, rss, n, np);
+            if (se.Any(v => !double.IsFinite(v)))
+                return null;
+            return new GsModel { P = p, Top = top, Nr = nr, Par = par, Deviance = rss, Se = se };
+        }
+        catch (Exception ex) when (ex is ArgumentException or ArithmeticException or InvalidOperationException)
+        {
+            return null; // R: try(..., silent = TRUE)
+        }
     }
 
     private static double[] GenomeScopeStdErr(double[,] jac, double rss, int m, int n)

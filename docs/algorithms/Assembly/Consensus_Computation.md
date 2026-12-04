@@ -56,7 +56,7 @@ So a residue `x` is committed iff it is the **unique** maximum-count residue **a
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
 | `alignedReads` | `IReadOnlyList<string>` | required | Pre-aligned reads (columns must correspond); ragged lengths allowed | Not null |
-| `threshold` | `double` | `0.5` | Minimum column frequency (max count / non-gap count) to commit a residue | Not NaN; any other value accepted as in Biopython (≤ 0 commits every unique maximum, > 1 commits nothing); pass 0.7 to reproduce Biopython default |
+| `threshold` | `double` | `0.7` (Biopython `dumb_consensus` default; 0.5 = simple majority, as the OLC layout passes explicitly) | Minimum column frequency (max count / non-gap count) to commit a residue | Not NaN; any other value accepted as in Biopython (≤ 0 commits every unique maximum, > 1 commits nothing); pass 0.7 to reproduce Biopython default |
 | `ambiguous` | `char` | `'N'` | Symbol emitted when a column has no committed residue | Any char |
 | `requireMultiple` | `bool` | `false` | Biopython `require_multiple`: a column with exactly one non-gap residue emits `ambiguous` | 5-arg overload only |
 | `ignoreCase` | `bool` | `true` | Upper-case residues before tallying (EMBOSS reader); `false` compares exactly as Biopython | 5-arg overload only |
@@ -86,7 +86,7 @@ So a residue `x` is committed iff it is the **unique** maximum-count residue **a
 
 - Gap set: `{ '-', '.' }` excluded from tally [1].
 - Commit predicate: `uniqueMax ∧ numAtoms>0 ∧ (maxSize/numAtoms ≥ threshold)` [1].
-- Defaults: `threshold = 0.5` (EMBOSS simple-majority plurality [2]); `ambiguous = 'N'` (IUPAC any-base [3]). Biopython's documented defaults (`0.7`, `'X'`) are reachable via parameters [1].
+- Defaults: `threshold = 0.7` (Biopython `dumb_consensus`, `AlignInfo.py` line 39, R3-WP2 A20-8); `ambiguous = 'N'` (IUPAC any-base [3]; Biopython's `'X'` is reachable). The EMBOSS simple-majority plurality [2] is `threshold: 0.5`, which the OLC / gapped layout consensus passes explicitly.
 
 ### 4.3 Complexity
 
@@ -122,7 +122,7 @@ Single linear pass per column tallying into a `Dictionary<char,int>`. The maximu
 
 **Intentionally simplified:**
 
-- Default `threshold = 0.5` instead of Biopython's documented `0.7`; **consequence:** the default behaves as a simple-majority vote; callers reproduce Biopython exactly with `threshold: 0.7`.
+- (Resolved R3-WP2, A20-8: the default is now Biopython's `0.7`; callers wanting a simple-majority vote pass `threshold: 0.5`.)
 - Default ambiguous symbol `'N'` (DNA IUPAC) instead of Biopython's `'X'`; **consequence:** DNA-appropriate output by default; callers pass `ambiguous: 'X'` for protein alignments.
 
 **Not implemented:**
@@ -134,7 +134,7 @@ Single linear pass per column tallying into a `Dictionary<char,int>`. The maximu
 
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
-| 1 | Default threshold 0.5 vs Biopython 0.7 | Assumption | Default vote strictness; all values reachable | accepted | ASM/parameter; M9 verifies 0.7 |
+| 1 | Default threshold = Biopython 0.7 (flipped from 0.5 in R3-WP2) | Resolved | OLC passes 0.5 explicitly; `MotifFinder.GenerateDumbConsensus` passes its own `threshold` | resolved | test `ComputeConsensus_DefaultThreshold_IsBiopythonDumbConsensus07` |
 | 2 | Default ambiguous 'N' vs 'X' | Assumption | Emitted symbol for no-consensus columns | accepted | EMBOSS `cons` nucleotide no-consensus symbol; configurable |
 | 3 | Default case folding vs Biopython exact comparison | Deviation (sourced) | `a`/`A` vote together, output upper-case | accepted | EMBOSS reader upper-cases; `ignoreCase: false` = Biopython |
 

@@ -15,7 +15,7 @@ Sequence-only screen for anomalous assembly regions (not a misassembly caller).
 ## Description
 
 A composition screen — QUAST/GAGE misassemblies need an alignment to a reference, and no published threshold
-defines "suspicious" GC or N content, so the cut-offs are parameters and no composite score is reported. Three
+defines "suspicious" GC or N content, so the cut-offs are caller parameters (0.15 / 0.1 / 500 are unsourced convenience defaults, not a published rule; only the DUST level 2.0 = dustmasker `-level 20` is sourced) and no composite score is reported. Three
 criteria, merged into inclusive 0-based regions (union of the flagged windows/intervals; overlapping or adjacent
 ones are joined; reasons are listed in the fixed order `High N content; GC deviation; Low complexity`):
 
@@ -31,17 +31,17 @@ Each region reports the measured value of every criterion that fired: `maxGcDevi
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.cs#L3128](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3128)
+- Source: [GenomeAssemblyAnalyzer.cs#L3111](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3111)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `sequences` | array | Yes | Sequences `{ id, sequence }`. |
-| `gcDeviation` | number | No | Allowed \|window GC − pooled GC\| as a fraction (default 0.15). |
+| `gcDeviation` | number | No | Allowed \|window GC − pooled GC\| as a fraction (default 0.15 — unsourced convenience default, caller parameter). |
 | `dustThreshold` | number | No | DUST score threshold (default 2.0 = dustmasker level 20). |
-| `maxNFraction` | number | No | Maximum N fraction per window (default 0.1). |
-| `windowSize` | integer | No | GC/N window size (default 500). |
+| `maxNFraction` | number | No | Maximum N fraction per window (default 0.1 — unsourced convenience default, caller parameter). |
+| `windowSize` | integer | No | GC/N window size (default 500 — unsourced convenience default). |
 | `stepSize` | integer | No | Step between window starts (default windowSize/2). |
 
 ## Output Schema
@@ -62,5 +62,5 @@ A 600-bp poly-A sequence → one region `[0, 599]`, reason `Low complexity`, `ma
 
 ## References
 
-- [GenomeAssemblyAnalyzer.FindSuspiciousRegions](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3128)
+- [GenomeAssemblyAnalyzer.FindSuspiciousRegions](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3111)
 - [local_quality](local_quality.md)

@@ -39,17 +39,31 @@ public class EvaluateAssemblyReferenceTests
         string reference = new(Enumerable.Range(0, 6000).Select(_ => "ACGT"[rng.Next(4)]).ToArray());
         string contig = reference[..1000] + reference[3500..4500];
         var r = ChromosomeTools.EvaluateAssemblyReference(
-            new List<NamedSequence> { new("ref", reference) }, new List<NamedSequence> { new("ctg", contig) }, circularReference: false);
+            new List<NamedSequence> { new("ref", reference) }, new List<NamedSequence> { new("ctg", contig) }, circularReference: false, extend: false);
         Assert.That((r.Relocations, r.AlignedReferenceBases, r.NA50), Is.EqualTo((1, 2000L, 1000)));
+    }
+
+    [Test]
+    public void EvaluateAssemblyReference_DefaultExtend_EqualsLibraryNucmerWithExtension()
+    {
+        var rng = new Random(11);
+        string reference = new(Enumerable.Range(0, 6000).Select(_ => "ACGT"[rng.Next(4)]).ToArray());
+        string contig = reference[..1000] + reference[3500..4500];
+        var got = ChromosomeTools.EvaluateAssemblyReference(
+            new List<NamedSequence> { new("ref", reference) }, new List<NamedSequence> { new("ctg", contig) }, circularReference: false);
+        var expected = Seqeron.Genomics.Chromosome.GenomeAssemblyAnalyzer.AnalyzeAssemblyAgainstReference(
+            new[] { ("ref", reference) }, new[] { ("ctg", contig) },
+            new Seqeron.Genomics.Chromosome.GenomeAssemblyAnalyzer.QuastOptions { CircularReference = false }, extend: true);
+        Assert.That((got.Relocations, got.AlignedReferenceBases, got.NA50), Is.EqualTo((expected.Relocations, expected.AlignedReferenceBases, expected.NA50)));
     }
 
     [Test]
     public void EvaluateAssemblyReference_InvalidArguments_Throw()
     {
         var seqs = new List<NamedSequence> { new("a", "ACGT") };
-        Assert.Throws<ArgumentException>(() => ChromosomeTools.EvaluateAssemblyReference(null!, seqs));
-        Assert.Throws<ArgumentException>(() => ChromosomeTools.EvaluateAssemblyReference(seqs, null!));
-        Assert.Throws<ArgumentException>(() => ChromosomeTools.EvaluateAssemblyReference(seqs, seqs, localMisassemblySize: -1));
+        Assert.Throws<ArgumentNullException>(() => ChromosomeTools.EvaluateAssemblyReference(null!, seqs));
+        Assert.Throws<ArgumentNullException>(() => ChromosomeTools.EvaluateAssemblyReference(seqs, null!));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeTools.EvaluateAssemblyReference(seqs, seqs, localMisassemblySize: -1));
     }
 
     [Test]

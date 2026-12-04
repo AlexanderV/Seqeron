@@ -73,7 +73,7 @@ public record GapDistributionResult(
     double MeanLength,
     double MedianLength,
     int MaxLength,
-    IReadOnlyDictionary<string, int> TypeCounts);
+    IReadOnlyDictionary<string, int> AgpComponentTypeCounts);
 
 /// <summary>
 /// Contig entry inside a scaffold (replaces value-tuple in source ScaffoldStructure).
@@ -183,7 +183,36 @@ public record GenomeScopeFitResult(
     int Ploidy, int K, double Repetitiveness, IReadOnlyList<double> Heterozygosities, double Heterozygosity,
     double KmerCoverage, double KmerCoverageStdErr, double Bias, double ModelLength, double GenomeSize,
     double RepeatLength, double UniqueLength, double RepeatFraction, double ErrorRate, double ErrorKmers,
-    double TotalKmers, double Deviance, int Round);
+    double TotalKmers, double Deviance, int Round, int Topology = 0);
 
 // ---- Spliced protein-to-genome alignment (B10 R1-WP23, A11-3b) ----
 public record SplicedProteinHitsResult(IReadOnlyList<SourceGa.SplicedProteinHit> Items);
+
+// ---- R3-WP4b (A20-19): tools for public APIs without one ----
+public record DeltaTextResult(string Delta);
+
+public record OrfSegmentItem(string ContigId, int Start, int End, string Strand, int Frame, string Protein, string TargetName);
+
+public record OrfSegmentsResult(IReadOnlyList<OrfSegmentItem> Items);
+
+public record WindowExon(int NucStart, int NucEnd, int ResidueStart, int ResidueEnd);
+
+public record WindowIntron(int Start, int End);
+
+public record SplicedWindowResult(
+    bool Aligned, int Score, int NucStart, int NucEnd, int ResidueStart, int ResidueEnd, int Identities, int Frameshifts,
+    IReadOnlyList<WindowExon> Exons, IReadOnlyList<WindowIntron> Introns);
+
+public record HmmerDomainRowInput(
+    string TargetName, int TargetLength, int QueryLength, double SequenceScore, int HmmFrom, int HmmTo, int EnvFrom, int EnvTo);
+
+public record ProfileDomainRowsInput(
+    string Id, double ScoreCutoff, double MeanLength, double Sigma, IReadOnlyList<HmmerDomainRowInput> Rows);
+
+public record ProfileCallItem(string ProfileId, string Class, IReadOnlyList<string> GeneIds, double? BestScore);
+
+public record ProfileClassificationResult(SourceGa.CompletenessResult Summary, IReadOnlyList<ProfileCallItem> Calls);
+
+public record MixtureCoefficientsResult(bool IsZeroModel, IReadOnlyList<double> Coefficients);
+
+public record AgpTextResult(string Agp, int Objects);

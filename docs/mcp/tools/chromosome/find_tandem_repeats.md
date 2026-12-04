@@ -15,28 +15,28 @@ Find approximate tandem repeats with Tandem Repeats Finder (Benson 1999).
 ## Description
 
 Runs the Tandem Repeats Finder model (`RepeatFinder.FindApproximateTandemRepeats`; TRF command line
-`trf file Match Mismatch Delta PM PI Minscore MaxPeriod`, defaults here `2 7 7 80 10 50 <maxUnitLength=50>` (TRF's own
-MaxPeriod default is 500); wraparound alignment, consensus, TRF statistics). Reported per repeat: `unit` =
+`trf file Match Mismatch Delta PM PI Minscore MaxPeriod`, defaults here `2 7 7 80 10 50 <maxUnitLength=500>` (TRF 4.10 has no built-in defaults — `trf.c` usage/argument parsing
+lines 36–45, 254–257, MaxPeriod 1..2000; the README, line 213, recommends `2 7 7 80 10 50 500`); wraparound alignment, consensus, TRF statistics). Reported per repeat: `unit` =
 TRF consensus pattern, `copies` = TRF copy number (aligned consensus columns / consensus size, so
 fractional), `purity` = TRF "percent matches between adjacent copies" as a fraction. A repeat is kept when
 its alignment score ≥ `minScore` (TRF Minscore, default 50), its period lies in
 `minUnitLength`–`maxUnitLength` (TRF MaxPeriod ≤ 2000) and `copies` ≥ `minCopies`. **`minCopies` is a Seqeron
 filter, not a TRF parameter**: TRF reports every alignment scoring ≥ Minscore (copy numbers down to about 1.9); the
-default 3 drops shorter arrays, and `minCopies` 0 or 1 applies no extra filter (TRF's own output). Non-ACGT symbols never
+default 0 (like 1) applies no filter and returns TRF's own output; a larger value (e.g. 3) is an opt-in filter. Non-ACGT symbols never
 match. `start`/`end` are 0-based inclusive.
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.cs#L2378](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L2378)
+- Source: [GenomeAssemblyAnalyzer.cs#L2357](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L2357)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `sequences` | array | Yes | Sequences `{ id, sequence }`. |
-| `minUnitLength` | integer | No | Minimum unit length (default 2, > 0). |
-| `maxUnitLength` | integer | No | TRF MaxPeriod: maximum unit length (default 50, ≥ min, ≤ 2000). |
-| `minCopies` | integer | No | Seqeron filter on top of TRF (default 3, ≥ 0; 0 or 1 = TRF's own output). |
+| `minUnitLength` | integer | No | Minimum unit length (default 1 — TRF finds periods from 1; > 0). |
+| `maxUnitLength` | integer | No | TRF MaxPeriod: maximum unit length (default 500, ≥ min, ≤ 2000). |
+| `minCopies` | integer | No | opt-in Seqeron filter on top of TRF (default 0, ≥ 0; 0 or 1 = TRF's own output). |
 | `minScore` | integer | No | TRF Minscore (default 50, > 0). |
 | `match` | integer | No | TRF Match weight (default 2, > 0). |
 | `mismatch` | integer | No | TRF Mismatch penalty, positive (default 7). |
@@ -69,4 +69,4 @@ match. `start`/`end` are 0-based inclusive.
 ## References
 
 - Benson G. (1999) Tandem repeats finder, Nucleic Acids Res 27:573–580; TRF 4.10.0 README.
-- [GenomeAssemblyAnalyzer.FindTandemRepeats](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L2378)
+- [GenomeAssemblyAnalyzer.FindTandemRepeats](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L2357)

@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.CalculateCoverage",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2780",
-  "description": "Align each read to the reference and return per-base coverage depth (samtools depth semantics) as an integer array of length reference.Length (one primary alignment per read; both strands by default as Bowtie 2/BWA). placementMode 'ungapped' (default): end-to-end without gaps at the minimum-Hamming position (placed when >= minOverlap bases match). placementMode 'end-to-end' or 'local': Bowtie 2 gapped placement (exhaustive affine-gap DP within pigeonhole seed windows; read gaps = deletions, reference gaps = insertions, --rdg 5,3 --rfg 5,3, --mp 6,2, --np 1, --n-ceil 0.15, --gbar 4, --score-min; local mode soft-clips, --ma 2); only aligned (M) columns count, deletion columns only with includeDeletions (samtools depth -J). Optionally skip multi-mapped reads, filter by Bowtie 2 mapping quality (minMapq, samtools depth -Q) and by base quality (qualities + minBaseQuality, samtools depth -q).",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2877",
+  "description": "Align each read to the reference and return per-base coverage depth (samtools depth semantics) as an integer array of length reference.Length (one primary alignment per read; both strands by default as Bowtie 2/BWA). placementMode 'end-to-end' (default) or 'local': Bowtie 2 gapped placement (exhaustive affine-gap DP within pigeonhole seed windows; read gaps = deletions, reference gaps = insertions, --rdg 5,3 --rfg 5,3, --mp 6,2, --np 1, --n-ceil 0.15, --gbar 4, --score-min; local mode soft-clips, --ma 2); only aligned (M) columns count, deletion columns only with includeDeletions (samtools depth -J). placementMode 'ungapped' is the explicit opt-out: end-to-end without gaps at the minimum-Hamming position (placed when >= minOverlap bases match). Optionally skip multi-mapped reads, filter by Bowtie 2 mapping quality (minMapq, samtools depth -Q) and by base quality (qualities + minBaseQuality, samtools depth -q).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -63,11 +63,11 @@
       },
       "placementMode": {
         "type": "string",
-        "description": "Placement model: 'ungapped' (default, end-to-end without gaps), 'end-to-end' (Bowtie 2 --end-to-end with read/reference gaps) or 'local' (Bowtie 2 --local, soft clipping).",
-        "default": "ungapped",
+        "description": "Placement model: 'end-to-end' (default; Bowtie 2 --end-to-end with read/reference gaps, --rdg 5,3 --rfg 5,3), 'ungapped' (explicit opt-out: end-to-end without gaps at the min-Hamming position) or 'local' (Bowtie 2 --local, soft clipping).",
+        "default": "end-to-end",
         "enum": [
-          "ungapped",
           "end-to-end",
+          "ungapped",
           "local"
         ]
       },

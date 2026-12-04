@@ -92,6 +92,10 @@ public static partial class GenomeAssemblyAnalyzer
         public int MinAlignment { get; init; }
         /// <summary><c>--mum</c>: anchors unique in both sequences instead of unique in the reference (<c>--mumreference</c>).</summary>
         public bool UniqueInBoth { get; init; }
+        /// <summary><c>-f</c> / <c>--forward</c>: use only the forward strand of the query sequences (no reverse-complement anchors). Conflicts with <see cref="ReverseOnly"/>.</summary>
+        public bool ForwardOnly { get; init; }
+        /// <summary><c>-r</c> / <c>--reverse</c>: use only the reverse complement of the query sequences. Conflicts with <see cref="ForwardOnly"/>.</summary>
+        public bool ReverseOnly { get; init; }
     }
 
     /// <summary><c>delta-filter</c> options (<c>-i -l -u -q -r -g -m -1 -o -e</c>).</summary>
@@ -139,7 +143,7 @@ public static partial class GenomeAssemblyAnalyzer
     /// MUMmer (hopeless nodes are trimmed), not a full Smith–Waterman, so alignments equal those of nucmer.</para>
     /// <para>Differences from the nucmer binary (documented): non-ACGT symbols never seed anchors (as in
     /// <see cref="FindSyntenicBlocks"/>; nucmer 4 replaces reference <c>N</c> by random bases), <c>--maxmatch</c>
-    /// anchors and the <c>-f</c>/<c>-r</c> strand switches are not offered, alignment length is capped like
+    /// anchors are not offered (<c>-f</c>/<c>-r</c> are <see cref="NucmerOptions.ForwardOnly"/>/<see cref="NucmerOptions.ReverseOnly"/>), alignment length is capped like
     /// MUMmer by 10000 per extension step.</para>
     /// </remarks>
     public static IReadOnlyList<NucmerAlignment> NucmerAlign(
@@ -157,6 +161,8 @@ public static partial class GenomeAssemblyAnalyzer
         ArgumentOutOfRangeException.ThrowIfNegative(o.MinAlignment);
         if (!(o.DiagonalFactor >= 0))
             throw new ArgumentOutOfRangeException(nameof(options), o.DiagonalFactor, "DiagonalFactor must be non-negative.");
+        if (o.ForwardOnly && o.ReverseOnly)
+            throw new ArgumentException("ForwardOnly and ReverseOnly conflict (nucmer: -r conflicts with -f).", nameof(options));
         if (o.BreakLength < 1 || o.BreakLength > SwAligner.MaxAlignmentLength)
             throw new ArgumentOutOfRangeException(nameof(options), o.BreakLength, "BreakLength must be 1..10000.");
 
@@ -165,7 +171,7 @@ public static partial class GenomeAssemblyAnalyzer
         var queries = queryList.Select(q => (q.Id, Forward: NormalizeForMatching(q.Sequence, '$'))).ToList();
         var uniqueness = o.UniqueInBoth ? global::SuffixTree.MumUniqueness.Both : global::SuffixTree.MumUniqueness.Reference;
         var (refIds, clusters) = FindNucmerClusters(refList, queries, o.MinCluster, o.MinMatch, o.MaxGap,
-            o.DiagonalFactor, o.DiagonalDifference, uniqueness);
+            o.DiagonalFactor, o.DiagonalDifference, uniqueness, o.ForwardOnly, o.ReverseOnly);
 
         var refSeqs = refList.Select(r => PostnucSeq.From(r.Sequence)).ToList();
         var result = new List<NucmerAlignment>();
@@ -621,8 +627,8 @@ public static partial class GenomeAssemblyAnalyzer
                         c2 = SwAligner.StopChar;
                         nonAlphas++;
                     }
-                    c1 = SwAligner.ToUpper(c1);
-                    c2 = SwAligner.ToUpper(c2);
+                    c1 = SequenceCase.ToUpperAscii(c1);
+                    c2 = SequenceCase.ToUpperAscii(c2);
                     if (1 > SwAligner.MatchScore(c1, c2))
                         simErrors++;
                     if (c1 != c2)
@@ -706,7 +712,6 @@ public static partial class GenomeAssemblyAnalyzer
         }
 
         public static bool IsAlpha(char c) => (c | 0x20) is >= 'a' and <= 'z';
-        public static char ToUpper(char c) => c is >= 'a' and <= 'z' ? (char)(c - 32) : c;
 
         /// <summary>sw_alignscore.hh NUCLEOTIDE matrix: +3 on the A/C/G/T diagonal, −7 elsewhere.</summary>
         public static int MatchScore(char upperA, char upperB)
@@ -747,7 +752,7 @@ public static partial class GenomeAssemblyAnalyzer
                 ac = StopChar;
             if (!IsAlpha(bc))
                 bc = StopChar;
-            return MatchScore(ToUpper(ac), ToUpper(bc));
+            return MatchScore(SequenceCase.ToUpperAscii(ac), SequenceCase.ToUpperAscii(bc));
         }
 
         /// <summary>alignSearch (delta == null, search bit set) / alignTarget (delta given, forward align).</summary>

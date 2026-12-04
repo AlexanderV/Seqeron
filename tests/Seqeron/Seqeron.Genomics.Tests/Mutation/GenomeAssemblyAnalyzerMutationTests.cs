@@ -58,7 +58,7 @@ public class GenomeAssemblyAnalyzerMutationTests
     #region Gaps
 
     [Test]
-    public void FindGaps_LocatesNRunsAndClassifiesByLength()
+    public void FindGaps_LocatesNRunsAndClassifiesByAgpComponentType()
     {
         var gaps = FindGaps(new[] { ("s1", "AAANNNAAA") }).ToList();
         Assert.That(gaps, Has.Count.EqualTo(1));
@@ -66,12 +66,12 @@ public class GenomeAssemblyAnalyzerMutationTests
         Assert.That(gaps[0].Start, Is.EqualTo(3));
         Assert.That(gaps[0].End, Is.EqualTo(5));
         Assert.That(gaps[0].Length, Is.EqualTo(3));
-        Assert.That(gaps[0].GapType, Is.EqualTo("Short")); // <10
+        Assert.That(gaps[0].AgpComponentType, Is.EqualTo("N"));
 
-        // Length-class boundaries: 10→Medium, 100→Long, 1000→Scaffold.
-        Assert.That(FindGaps(new[] { ("s", "A" + new string('N', 10) + "A") }).Single().GapType, Is.EqualTo("Medium"));
-        Assert.That(FindGaps(new[] { ("s", "A" + new string('N', 100) + "A") }).Single().GapType, Is.EqualTo("Long"));
-        Assert.That(FindGaps(new[] { ("s", "A" + new string('N', 1000) + "A") }).Single().GapType, Is.EqualTo("Scaffold"));
+        // AGP v2.1 column 5/6b: only length exactly 100 is a U (unknown-size) gap.
+        Assert.That(FindGaps(new[] { ("s", "A" + new string('N', 99) + "A") }).Single().AgpComponentType, Is.EqualTo("N"));
+        Assert.That(FindGaps(new[] { ("s", "A" + new string('N', 100) + "A") }).Single().AgpComponentType, Is.EqualTo("U"));
+        Assert.That(FindGaps(new[] { ("s", "A" + new string('N', 101) + "A") }).Single().AgpComponentType, Is.EqualTo("N"));
     }
 
     [Test]
@@ -90,7 +90,7 @@ public class GenomeAssemblyAnalyzerMutationTests
         Assert.That(dist.MeanLength, Is.EqualTo(3.0).Within(Tol));
         Assert.That(dist.MedianLength, Is.EqualTo(3.0).Within(Tol)); // sample median (numpy.median([2, 4]) = 3.0)
         Assert.That(dist.MaxLength, Is.EqualTo(4));
-        Assert.That(dist.TypeCounts["Short"], Is.EqualTo(2));
+        Assert.That(dist.AgpComponentTypeCounts["N"], Is.EqualTo(2));
     }
 
     #endregion

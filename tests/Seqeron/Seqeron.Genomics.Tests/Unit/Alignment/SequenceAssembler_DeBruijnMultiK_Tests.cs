@@ -62,7 +62,7 @@ public class SequenceAssembler_DeBruijnMultiK_Tests
         string g = "ATGCGTACGTTAGCCGATAGGCTAACGTTGCAATCGGATCCATGGCAT";
         var reads = new[] { g[..30], g[10..40], g[18..] };
         var multi = AssembleDeBruijnMultiK(reads, [9], 0);
-        var plain = AssembleDeBruijn(reads, new AssemblyParameters(KmerSize: 9, MinContigLength: 0));
+        var plain = AssembleDeBruijn(reads, new AssemblyParameters(KmerSize: 9, MinContigLength: 0), true, arcsFromReadAdjacencyOnly: false);
         Assert.That(multi.Contigs, Is.EqualTo(plain.Contigs));
         Assert.That((multi.TotalReads, multi.AssembledReads, multi.N50, multi.LongestContig, multi.TotalLength),
             Is.EqualTo((plain.TotalReads, plain.AssembledReads, plain.N50, plain.LongestContig, plain.TotalLength)));

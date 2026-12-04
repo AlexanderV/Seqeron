@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "analyze_reference_alignments",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "GenomeAssemblyAnalyzer.AnalyzeReferenceAlignments",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L226",
+  "description": "QUAST reference-based analysis (ca_utils/analyze_contigs.py, analyze_misassemblies.py, best_set_selection.py) of caller-supplied alignments of an assembly to a reference, e.g. from nucmer/minimap2: alignment filtering (--min-alignment, --min-identity), best-set selection, misassembly classification (relocation, translocation, inversion, local, scaffold gap), aligned blocks, NA50/NGA50/LA50/LGA50, genome fraction and duplication ratio. Alignment coordinates are QUAST coords (1-based inclusive; contigStart > contigEnd = reverse strand; identity in (0, 100]). Unlike evaluate_assembly_reference no alignment is computed here.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reference": {
+        "type": "array",
+        "description": "Reference sequences (id, sequence)."
+      },
+      "assembly": {
+        "type": "array",
+        "description": "Assembly contigs/scaffolds (id, sequence)."
+      },
+      "alignments": {
+        "type": "array",
+        "description": "Alignments {reference, contig, referenceStart, referenceEnd, contigStart, contigEnd, identity}."
+      },
+      "extensiveMisassemblySize": {
+        "type": "integer",
+        "description": "QUAST --extensive-mis-size.",
+        "default": 1000
+      },
+      "localMisassemblySize": {
+        "type": "integer",
+        "description": "QUAST --local-mis-size.",
+        "default": 200
+      },
+      "scaffoldGapMaxSize": {
+        "type": "integer",
+        "description": "QUAST --scaffold-gap-max-size.",
+        "default": 10000
+      },
+      "minAlignment": {
+        "type": "integer",
+        "description": "QUAST --min-alignment.",
+        "default": 65
+      },
+      "minIdentity": {
+        "type": "number",
+        "description": "QUAST --min-identity in percent.",
+        "default": 95.0
+      },
+      "circularReference": {
+        "type": "boolean",
+        "description": "Treat references as circular (QUAST prokaryote default).",
+        "default": true
+      },
+      "strictNA": {
+        "type": "boolean",
+        "description": "QUAST --strict-NA: local misassemblies also break aligned blocks.",
+        "default": false
+      },
+      "ambiguityUsage": {
+        "type": "string",
+        "description": "QUAST --ambiguity-usage none|one|all.",
+        "default": "one"
+      },
+      "ambiguityScore": {
+        "type": "number",
+        "description": "QUAST --ambiguity-score in [0, 1].",
+        "default": 0.99
+      }
+    },
+    "required": [
+      "reference",
+      "assembly",
+      "alignments"
+    ]
+  }
+}

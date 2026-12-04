@@ -73,7 +73,8 @@ public static partial class SequenceAssembler
             foreach (var (a, b) in pairs) { _mate[a] = b; _mate[b] = a; }
 
             var all = new List<string>(reads);
-            var unitigs = AssembleDeBruijn(all, new AssemblyParameters(KmerSize: k, MinContigLength: 0), true, false, 0, 0, false, false)
+            var unitigs = AssembleDeBruijn(all, new AssemblyParameters(KmerSize: k, MinContigLength: 0), true, false, 0, 0, false, false,
+                    arcsFromReadAdjacencyOnly: false)
                 .Contigs.Select(c => CanonicalKmer(c))
                 .Distinct(StringComparer.Ordinal).OrderBy(c => c, StringComparer.Ordinal).ToList();
             var counts = new Dictionary<string, int>(StringComparer.Ordinal);

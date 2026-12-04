@@ -25,6 +25,19 @@ public class FindRepetitiveRegionsTests
     }
 
     [Test]
+    public void FindRepetitiveRegions_DefaultWindow_IsUnitSpanPlus4()
+    {
+        // A20-7: omitted windowSize = unit span + 4 (NCBI seq_masker.cpp:119), same as the library.
+        string seq = string.Concat(Enumerable.Repeat("CAG", 200)) + "TTGACCATGGTCAAGT" + string.Concat(Enumerable.Repeat("CAG", 120));
+        var seqs = new List<NamedSequence> { new("s", seq) };
+        var expected = Seqeron.Genomics.Chromosome.GenomeAssemblyAnalyzer.FindRepetitiveRegions(new[] { ("s", seq) }, 6, 3, 10)
+            .Select(r => (r.SequenceId, r.Start, r.End, r.Copies)).ToList();
+        var got = ChromosomeTools.FindRepetitiveRegions(seqs, kmerSize: 6).Items.Select(r => (r.SequenceId, r.Start, r.End, r.Copies)).ToList();
+        Assert.That(expected, Is.Not.Empty);
+        Assert.That(got, Is.EqualTo(expected));
+    }
+
+    [Test]
     public void FindRepetitiveRegions_Binding_InvokesSuccessfully()
     {
         // "ACGTACGT" x 100 = 800 bp: one WindowMasker region [0, 799]. ACGTACGT is its own reverse complement and
