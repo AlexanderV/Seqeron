@@ -13,6 +13,8 @@ public class SpanLintTests
     /// </summary>
     internal static readonly (string File, string Call, string Length, int Count, string Reason)[] AllowList =
     [
+        ("External/Sesa/DocMapReader.cs", "new ReadOnlySpan<byte>", "(int)(to - from)", 1,
+            "DocMapReader.NameBytes (S2.11): the line above refuses a name whose offsets are out of order or outside the name area, and a name of more than FastaReader.MaxNameBytes = 2^20 bytes, with InvalidDataException, so the cast cannot wrap; a table of any size is read name by name"),
         ("External/Sesa/SesaFile.cs", "new ReadOnlySpan<byte>", "(int)section.Length", 1,
             "SesaFile.Payload: the line above refuses a section of more than int.MaxValue bytes with NotSupportedException (a caller reads such a section in blocks through Data), so the cast cannot wrap"),
         ("External/Sesa/SesaVerifier.cs", "new ReadOnlySpan<byte>", "(int)take", 1,
