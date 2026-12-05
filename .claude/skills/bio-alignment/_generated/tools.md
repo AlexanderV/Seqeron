@@ -63,6 +63,7 @@
 | `nextseq_trim_index` | Alignment | `SequenceAssembler.NextSeqTrimIndex` | [doc](../../../../docs/mcp/tools/alignment/nextseq_trim_index.md) |
 | `place_read_pairs` | Alignment | `SequenceAssembler.PlaceReadPairs` | [doc](../../../../docs/mcp/tools/alignment/place_read_pairs.md) |
 | `poly_a_trim_index` | Alignment | `SequenceAssembler.PolyATrimIndex` | [doc](../../../../docs/mcp/tools/alignment/poly_a_trim_index.md) |
+| `process_sga_asqg` | Alignment | `SequenceAssembler.ProcessSgaAsqg` | [doc](../../../../docs/mcp/tools/alignment/process_sga_asqg.md) |
 | `process_sga_string_graph` | Alignment | `SequenceAssembler.ProcessSgaStringGraph` | [doc](../../../../docs/mcp/tools/alignment/process_sga_string_graph.md) |
 | `protein_local_align` | Alignment | `ProteinAligner.LocalAlignAffine` | [doc](../../../../docs/mcp/tools/alignment/protein_local_align.md) |
 | `quality_trim_index` | Alignment | `SequenceAssembler.QualityTrimIndex` | [doc](../../../../docs/mcp/tools/alignment/quality_trim_index.md) |

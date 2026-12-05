@@ -48,6 +48,8 @@ Aligns one protein marker to an assembly with splicing (miniprot model): tblastn
 | `miniprotEndBonus` | integer | No | miniprot -B: bonus for an extension that reaches the protein end (default 5; miniprot search only). |
 | `miniprotSpliceModel` | integer | No | miniprot -j: splice-signal model, 0 none, 1 generic (default), 2 mammal (miniprot search only). |
 | `spliceScores` | array<object> | No | miniprot --spsc: external splice-site scores (contig, 0-based position, strand '+'/'-', type 'D'/'A', score); null = none (miniprot search only). |
+| `miniprotNoSplicing` | boolean | No | miniprot -S: no splicing (non-spliced chaining, no pre-chaining; -G 1000 -e 1000 -J 10000 --J2 10000). A miniprotMaxIntron other than 200000 and an explicit miniprotIntronOpen / miniprotIntronOpenEnd override it as options after -S do (miniprot search only). (default: false) |
+| `miniprotDebugAlignFilterOff` | boolean | No | miniprot --dbg-aflt: debugging flag of mp_align, no seed filter and one global DP over the whole region instead of patching the gaps between anchors (miniprot search only). (default: false) |
 
 ## Output Schema
 

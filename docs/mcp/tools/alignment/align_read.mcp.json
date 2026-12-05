@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AlignRead",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.GappedPlacement.cs#L208",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.GappedPlacement.cs#L273",
   "description": "Places one read on a reference with the gapped Bowtie 2 model of calculate_coverage (exhaustive DP within pigeonhole seed windows): the primary alignment with its 0-based reference position and exclusive end, strand, SAM CIGAR (S local mode, M, I = reference gap, D = read gap; reference orientation), Bowtie 2 alignment score, the score of the best alignment sharing no cell with it (secondBestScore, absent when none), the BowtieMapq2 mapping quality and the number of matching columns. aligned = false when no alignment reaches the minimum score. placementMode 'end-to-end' (default) or 'local' (soft clipping, --ma 2); the quality string sets the quality-aware mismatch penalty (--mp 6,2). With heuristic = true the read is placed by the Bowtie 2 heuristic search instead (seed extension with the deterministic per-read RandomSource; secondBestScore is then the next alignment found, equal scores included).",
   "inputSchema": {
     "type": "object",
@@ -105,6 +105,14 @@
       "seedIntervalCoefficient": {
         "type": "number",
         "description": "-i S,1,C coefficient of the seed interval (heuristic; omit for the mode preset: 1.15 end-to-end, 0.75 local). (default: null)"
+      },
+      "nCeil": {
+        "type": "string",
+        "description": "--n-ceil function (Bowtie 2 forms): 'T,constant,coefficient' with T = C/L/S/G, or '0,0.15' / '3' (L is prepended when the first token is not a letter; unspecified parts default to constant 0, coefficient 0.15); the N ceiling of a read of length x is min(trunc(max(0, c + k*g(x))), x). Overrides nCeilFraction; omit for L,0,nCeilFraction."
+      },
+      "ignoreQuals": {
+        "type": "boolean",
+        "description": "--ignore-quals: every mismatch costs the maximum mismatch penalty whatever the base quality (default false). (default: false)"
       }
     },
     "required": [

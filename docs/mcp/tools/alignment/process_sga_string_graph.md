@@ -18,7 +18,7 @@ Loads an SGA string graph from ASQG records (vertices with sequences, overlaps w
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.StringGraphRemodel.cs#L82](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.StringGraphRemodel.cs#L82)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.StringGraphRemodel.cs#L85](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.StringGraphRemodel.cs#L85)
 - Algorithm: [String Graph Assembly](../../../algorithms/Assembly/String_Graph_Assembly.md)
 
 ## Input Schema

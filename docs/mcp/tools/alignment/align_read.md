@@ -18,7 +18,7 @@ Places one read on a reference with the gapped Bowtie 2 model of calculate_cover
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.GappedPlacement.cs#L208](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.GappedPlacement.cs#L208)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.GappedPlacement.cs#L273](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.GappedPlacement.cs#L273)
 - Algorithm: [Coverage Calculation](../../../algorithms/Assembly/Coverage_Calculation.md)
 
 ## Input Schema
@@ -49,6 +49,8 @@ Places one read on a reference with the gapped Bowtie 2 model of calculate_cover
 | `reseeds` | integer | No | -R re-seed rounds (heuristic; default 2). (default: 2) |
 | `globalSeed` | integer | No | --seed global random seed (heuristic; default 0). (default: 0) |
 | `seedIntervalCoefficient` | number | No | -i S,1,C coefficient of the seed interval (heuristic; omit for the mode preset: 1.15 end-to-end, 0.75 local). (default: null) |
+| `nCeil` | string | No | --n-ceil function (Bowtie 2 forms): 'T,constant,coefficient' with T = C/L/S/G, or '0,0.15' / '3' (L is prepended when the first token is not a letter; unspecified parts default to constant 0, coefficient 0.15); the N ceiling of a read of length x is min(trunc(max(0, c + k*g(x))), x). Overrides nCeilFraction; omit for L,0,nCeilFraction. |
+| `ignoreQuals` | boolean | No | --ignore-quals: every mismatch costs the maximum mismatch penalty whatever the base quality (default false). (default: false) |
 
 ## Output Schema
 

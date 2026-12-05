@@ -86,5 +86,6 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "string_graph_stats",
         "assemble_idba_ud",
         "process_sga_string_graph",
+        "process_sga_asqg",
     };
 }

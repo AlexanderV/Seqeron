@@ -624,6 +624,26 @@ public static partial class SequenceAssembler
             return lines;
         }
 
+        /// <summary>Like <see cref="Snapshot"/>, but the arcs of a node in the order of its arc list (the order Velvet's loops and heap see).</summary>
+        public List<string> SnapshotOrdered()
+        {
+            var lines = new List<string>();
+            for (int id = 1; id <= NodeCount; id++)
+            {
+                var node = _nodes[id];
+                if (node == null)
+                    continue;
+                lines.Add($"N {id} {node.Length} {node.Descriptor} {node.Twin.Descriptor} {node.Coverage}");
+                foreach (var n in new[] { node, node.Twin })
+                {
+                    for (var arc = n.FirstArc; arc != null; arc = arc.Next)
+                        lines.Add($"A {n.Id} {arc.Destination.Id} {arc.Multiplicity}");
+                }
+            }
+
+            return lines;
+        }
+
         private static IEnumerable<Arc> ArcsOrdered(Node node)
         {
             var list = new List<Arc>();

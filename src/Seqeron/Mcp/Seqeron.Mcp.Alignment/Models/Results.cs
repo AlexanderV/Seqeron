@@ -166,6 +166,9 @@ public record SgaVertexDto(string Id, bool Contained, SgaEdgeDto[] Edges);
 public record SgaGraphResultDto(
     SgaVertexDto[] Vertices, bool HasContainment, int ContainRounds, int IdenticalRemoved, int ContainedRemoved, int DuplicateEdgesRemoved);
 
+/// <summary><c>process_sga_asqg</c> result: the processed graph, its ASQG text (<c>Bigraph::writeASQG</c>) and the loader warnings.</summary>
+public record SgaAsqgRunDto(SgaGraphResultDto Graph, string Asqg, string[] Warnings);
+
 /// <summary>Pairwise read overlap.</summary>
 public record OverlapDto(
     int ReadIndex1,

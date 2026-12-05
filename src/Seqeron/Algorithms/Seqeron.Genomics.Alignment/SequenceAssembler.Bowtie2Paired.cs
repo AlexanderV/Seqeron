@@ -316,7 +316,7 @@ public static partial class SequenceAssembler
                     string oread = ofw ? ost.Read : ost.Rc;
                     int[] opens = ofw ? ost.PenFw : ost.PenRc;
                     results = NextAlignments(oread, opens, ctx.Upper, (int)rl, (int)rr + 1, o, ominscCur, ofw,
-                        (int)Math.Min(o.NCeilFraction * ordlen, ordlen), (int)(8 * ordlen + 8), (int)triml, (int)maxgap, (int)(refr - refl + 1 - maxgap - 1), () => ominscCur, ost.Rnd);
+                        o.NCeilFor((int)ordlen), (int)(8 * ordlen + 8), (int)triml, (int)maxgap, (int)(refr - refl + 1 - maxgap - 1), () => ominscCur, ost.Rnd);
                 }
             }
 
@@ -431,9 +431,9 @@ public static partial class SequenceAssembler
             var phred = quals[m] is null ? null : new QualitySequence(fwd, quals[m]!, PhredAsciiOffset).Qualities;
             var pen = new int[L];
             for (int i = 0; i < L; i++)
-                pen[i] = BowtieMismatchPenalty(phred is null ? BowtieConstantQuality : phred[i], options.MaxMismatchPenalty, options.MinMismatchPenalty);
+                pen[i] = BowtieMismatchPenalty(phred is null || options.IgnoreQualities ? BowtieConstantQuality : phred[i], options.MaxMismatchPenalty, options.MinMismatchPenalty);
             int minsc = options.MinScore(L);
-            int nCeil = (int)Math.Min(options.NCeilFraction * L, L);
+            int nCeil = options.NCeilFor(L);
             long perfect = options.PerfectScore(L);
             if (fwd.Count(c => !IsUnambiguousBase(c)) > nCeil || perfect < minsc) return null; // N filter and Scoring::scoreFilter
 

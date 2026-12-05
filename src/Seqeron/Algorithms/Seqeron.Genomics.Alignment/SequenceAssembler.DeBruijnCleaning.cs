@@ -42,7 +42,8 @@ public static partial class SequenceAssembler
         double maxBubbleDivergence = 0.2,
         int maxBubbleGaps = 3,
         HashSet<string>? readArcs = null,
-        bool explicitTourBus = false)
+        bool explicitTourBus = false,
+        IReadOnlyList<string>? readOrderReads = null)
     {
         var graph = new UnitigGraph(kmers, k, doubleStranded, kmerCounts, arcCounts, readArcs);
         if (clipTips)
@@ -58,7 +59,7 @@ public static partial class SequenceAssembler
                 HashSet<string>? merged;
                 try
                 {
-                    merged = ExplicitTourBusKmers(graph, k, maxBubbleLength, maxBubbleDivergence, maxBubbleGaps, kmerCounts);
+                    merged = ExplicitTourBusKmers(graph, k, maxBubbleLength, maxBubbleDivergence, maxBubbleGaps, kmerCounts, readOrderReads, clipTips, tipCutoff);
                 }
                 catch (InvalidOperationException)
                 {

@@ -60,6 +60,21 @@ public class AssembleDeBruijnTests
     }
 
     [Test]
+    public void AssembleDeBruijn_ReadOrderNodeNumbering_DelegatesAndAReadEndStretchIsKept()
+    {
+        // R7-WP2 (F710-F712): readOrderNodeNumbering (default true) runs the Tour Bus on Velvet's read-order graph; the k-mers seen once at the end of a
+        // read have no pre-node there but stay in the result (a lone read still assembles to itself); false = the unitig numbering.
+        const string read = "CCGTAATGCCTTTCCCTAACAGAG";
+        string reverse = new(read.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' }).ToArray());
+        foreach (bool readOrder in new[] { true, false })
+        {
+            var r = AlignmentTools.AssembleDeBruijn(new[] { read }, 7, 1, clipTips: false, readOrderNodeNumbering: readOrder);
+            Assert.That(r.Contigs, Has.Length.EqualTo(1));
+            Assert.That(r.Contigs[0], Is.AnyOf(read, reverse));
+        }
+    }
+
+    [Test]
     public void AssembleDeBruijn_Binding_InvokesSuccessfully()
     {
         // Overlapping reads share the 4-mers GGCG/GCGT, counted once: one non-branching path (single-strand model).
@@ -215,9 +230,13 @@ public class AssembleDeBruijnTests
         var tooShort = AlignmentTools.AssembleDeBruijn(reads, 7, 1, maxBubbleLength: 6);
         var strict = AlignmentTools.AssembleDeBruijn(reads, 7, 1, maxBubbleDivergence: 0.14);
         var noGaps = AlignmentTools.AssembleDeBruijn(reads, 7, 1, maxBubbleGaps: 0);
+        // R7-WP2 (F710-F713): with Velvet's read-order node ids the oracle (velvet_numbering_oracle.py: pre-graph numbering + Tour Bus) starts the walk on the other strand
+        // of this bubble (0 merges, the raw 4 contigs); the unitig numbering (ordinal spelling) started upstream and merged it.
+        var unitigNumbering = AlignmentTools.AssembleDeBruijn(reads, 7, 1, readOrderNodeNumbering: false);
         Assert.Multiple(() =>
         {
-            Assert.That(byDefault.Contigs, Is.EqualTo(new[] { "AAGCACCCTCTCCTCGGACTCAGGGGCCGGGGTTGGAGTGAGCAGTGTAGACTGTGATCC" }));
+            Assert.That(byDefault.Contigs, Has.Length.EqualTo(4));
+            Assert.That(unitigNumbering.Contigs, Is.EqualTo(new[] { "AAGCACCCTCTCCTCGGACTCAGGGGCCGGGGTTGGAGTGAGCAGTGTAGACTGTGATCC" }));
             Assert.That(byDefault.TotalReads, Is.EqualTo(32));
             Assert.That(off.Contigs, Has.Length.EqualTo(4));
             Assert.That(tooShort.Contigs, Is.EqualTo(off.Contigs));

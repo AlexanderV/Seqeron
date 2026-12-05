@@ -133,6 +133,8 @@ Returns the exact per-base depth array; average depth and breadth are left to th
 
 **Implemented (R1-WP6):** graded MAPQ (`BowtieMapq2`, `minMapq` = `samtools depth -Q`, verified against the verbatim `unique.h` harness and pysam) and base-quality filtering (`qualities` + `minBaseQuality` = `samtools depth -q`).
 
+**`--n-ceil` forms and `--ignore-quals` (R7-WP3, F724-F726).** `ReadPlacementOptions.NCeil` (`BowtieFunction.ParseNCeil`) is the `SimpleFunc` of `--n-ceil`: type C/L/S/G (names Constant/Linear/Sqrt/Log), one to three tokens (`bt2_search.cpp` ARG_N_CEIL prepends `L` when the first token does not start with a letter; `PARSE_FUNC` keeps the defaults constant 0, coefficient 0.15 for unspecified parts), value `(int) max(0, c + k·g(x))` (`simple_func.h`, minimum 0 of `nCeil.init`), then `min(nceil, rdlen)` (`bt2_search.cpp`); used by the exhaustive, heuristic and paired searches through `NCeilFor`. `ReadPlacementOptions.IgnoreQualities` is `--ignore-quals`: `penMmcType = COST_MODEL_CONSTANT` makes every mismatch cost `--mp` maximum (`scoring.h` `initPens`), the qualities still seed the read's random generator (`genRandSeed` runs at read parse time). MCP `align_read` `nCeil`, `ignoreQuals`. Oracle `bowtie2_heuristic_oracle.py gen_nceil`: 150 reads with 0-9 N columns, 16 function forms, 60 `--ignore-quals` cases, 44 aligned: equal. The oracle's default `n_ceil` was the stale `bt2_search.cpp` static (2 + 0.1·L, overwritten by `parseString`); corrected to 0 + 0.15·L (the frozen cases are unchanged).
+
 **Not implemented:**
 
 - Duplicate/secondary/QC-fail flags (`samtools depth` default read filters), paired-end MAPQ; **users should rely on:** dedicated aligners/`samtools depth` for production BAM-derived depth.
