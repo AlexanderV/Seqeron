@@ -18,7 +18,7 @@ Parses the text of a BUSCO odb10 lengths_cutoff file ('busco_id ? sd length' per
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L79](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L79)
+- Source: [Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L104](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L104)
 - Algorithm: [Assembly Completeness](../../../algorithms/Assembly/Assembly_Completeness.md)
 
 ## Input Schema
@@ -26,6 +26,7 @@ Parses the text of a BUSCO odb10 lengths_cutoff file ('busco_id ? sd length' per
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `text` | string | Yes | File content. |
+| `datasetVersion` | string | No | 'odb10' (default: columns id ? sd length) or 'odb12.2' (columns id median scaled_MAD; meanLength = median, sigma = scaled MAD, no 0 -> 1 replacement). (default: odb10) |
 
 ## Output Schema
 

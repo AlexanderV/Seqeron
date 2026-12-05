@@ -276,3 +276,10 @@ Default flip: the tests that locked `-comp_based_stats 0` behaviour (`GenomeAsse
 ## R4-WP10 tests (2026-12-05): miniprot chaining (F575)
 
 `GenomeAssemblyAnalyzer_MiniprotChain_R4WP10_Tests`: `ChainMiniprotAnchors_MatchesOracle_OnAllCases` (140 simulated anchor sets, oracle `miniprot_chain_oracle.py` = independent transcription of `chain.c`; chain scores, counts and anchors), `ChainMiniprotAnchors_ColinearAnchors_FormOneChain_AndValidatesInput`.
+
+## R4-WP11b addendum (A21-37, F590, F591): HMMER filter cascade, BUSCO odb12 / odb12.2 rules
+- `Plan7ProfileHmm_HmmerFilters_Tests`: `Scores_MatchNumpyOracle_150Cases` (MSV, local Viterbi, Forward, filter-HMM nats), `Cascade_MatchesNumpyOracle_StageAndPValues` (stage, pass flag, P-values; all five outcomes exercised), `SearchSequence_WithFilters_ReturnsNullWhenAFilterFails_AndSameHitOtherwise`, `Defaults_AreHmmsearchDefaults_AndMaxDisablesEverything`, `EmptySequence_PassesAndScoresNegativeInfinity`, `ViterbiNeverExceedsForward_MsvNeverExceedsViterbiPlusGapless` (Viterbi <= Forward). Oracle `plan7_filters_oracle.py`.
+- `GenomeAssemblyAnalyzer_ProfileCompletenessOdb12_Tests`: `ClassifyProfileDomainRows_Odb12Rules_MatchTranscription_180Scenarios` (oracle `busco_odb12_oracle.py`), `Odb12_Legacy_CompleteIffMatchedLengthAtLeast80PercentOfProfile_NoVeryLarge`, `Odb12_2_UsesTargetLength_WithMarginMinAndUpperBound`, `ParseBuscoLengthCutoffsOdb12_2_MedianAndScaledMad_NoZeroReplacement`, `AssessProfileCompleteness_TextOverload_Odb12Versions`, `AssessProfileCompleteness_Filters_MaxIsASupersetOfDefaultCascade`.
+- Fuzz: `AssemblyR4Wp11bFuzzTests.HmmerFilters_RandomProteins_ScoresFiniteOrderedAndCascadeMonotone`, `BuscoDatasetVersions_RandomRows_CountsAlwaysPartitionTheProfiles`.
+- MCP: `assess_profile_completeness` (`datasetVersion`, `hmmerFilters`, `f1`, `f2`, `f3`, `biasFilter`), `classify_profile_domain_rows` and `parse_busco_length_cutoffs` (`datasetVersion`).
+Evidence: `docs/Evidence/ASSEMBLY-COMPLETE-001-Evidence.md` (R4-WP11b).

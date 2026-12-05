@@ -58,4 +58,31 @@ public class ReadPairsMultiKTests
         Assert.Throws<ArgumentException>(() => AlignmentTools.AssembleDeBruijnMultiK(reads, null!));
         Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleDeBruijnMultiK(reads, [19, 11]));
     }
+
+    [Test]
+    public void AssembleDeBruijnMultiK_IdbaOptions_DelegateToCore()
+    {
+        // R4-WP9a: hash-graph edges, read correction and the first-iteration hash graph are options of the core call
+        var rng = new Random(19);
+        string g = Rand(rng, 300);
+        var reads = new List<string>();
+        for (int s = 0; s + 60 <= g.Length; s += 2)
+        {
+            var c = g.Substring(s, 60).ToCharArray();
+            if (s == 100) c[30] = c[30] == 'A' ? 'C' : 'A';
+            reads.Add(new string(c));
+        }
+
+        foreach (var (edges, correct, first) in new[] { (true, true, false), (false, false, false), (true, false, true), (false, true, true) })
+        {
+            var r = AlignmentTools.AssembleDeBruijnMultiK(reads.ToArray(), [13, 21], minContigLength: 30, clipTips: false, removeBubbles: false,
+                readAdjacencyEdges: edges, correctReads: correct, similar: 0.9, maxMismatch: 2, seedKmerSize: 20, firstIterationHashGraph: first, minCount: 2);
+            var expected = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnMultiK(reads, [13, 21], 30, 1, true, false, false, 0,
+                edges, correct, new global::Seqeron.Genomics.Alignment.IdbaCorrectionOptions(0.9, 2, 20), first, 2);
+            Assert.That(r.Contigs, Is.EqualTo(expected.Contigs), $"edges={edges} correct={correct} first={first}");
+        }
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleDeBruijnMultiK(reads.ToArray(), [13, 21], minCount: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleDeBruijnMultiK(reads.ToArray(), [13, 21], similar: 0));
+    }
 }

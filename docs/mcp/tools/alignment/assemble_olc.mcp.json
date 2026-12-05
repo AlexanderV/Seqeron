@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AssembleOLC",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L197",
-  "description": "Assemble reads with the overlap-layout-consensus approach: detect pairwise suffix-prefix overlaps above thresholds, build the overlap graph, greedily lay out contigs, and report N50 / longest / total length. With allowIndels = true overlaps are gapped (affine-gap overlap alignment, ABySS alignOverlap) and the layout consensus is taken over a gapped multiple alignment; all pairs are aligned (O(N^2 L^2)).",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L214",
+  "description": "Assemble reads with the overlap-layout-consensus approach: detect pairwise suffix-prefix overlaps above thresholds, build the overlap graph, greedily lay out contigs, and report N50 / longest / total length. With allowIndels = true overlaps are gapped (affine-gap overlap alignment, ABySS alignOverlap) and the layout consensus is taken over a gapped multiple alignment; all pairs are aligned (O(N^2 L^2)). Opt-in pruneTips removes error-induced dead-end branches before the layout (SGA SGTrimVisitor rule on the transitively reduced overlap graph: units with no edge at one end shorter than minTipLength, default 300, up to tipRounds rounds); off by default (greedy_scs has no pruning).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -59,6 +59,18 @@
       "gapExtend": {
         "type": "number",
         "description": "allowIndels only: Score of each further gap column, <= 0 (default -4, ABySS)."
+      },
+      "pruneTips": {
+        "type": "boolean",
+        "description": "Opt-in terminal-branch (tip) pruning before the greedy layout (Langmead OLC notes p.26; rule = SGA SGTrimVisitor on the transitively reduced overlap graph, Myers 2005). Default false: the OLC reference (greedy_scs) has no pruning."
+      },
+      "minTipLength": {
+        "type": "integer",
+        "description": "pruneTips only: a unit with a dead end shorter than this many bases is removed (SGA assemble -l, default 300)."
+      },
+      "tipRounds": {
+        "type": "integer",
+        "description": "pruneTips only: maximum tip-removal rounds (SGA assemble -x, default 10)."
       }
     },
     "required": [

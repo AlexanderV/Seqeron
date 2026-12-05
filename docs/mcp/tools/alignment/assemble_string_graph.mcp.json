@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AssembleStringGraph",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L296",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L288",
   "description": "Assemble reads with a string graph (Myers 2005; SGA): containment removal, dovetail overlap graph, Myers transitive edge reduction (fuzz), SGA assemble clean-up (edge cap / super repeats, tip removal (default 300), optional small-repeat resolution, breadth-first simple and complex bubble smoothing), unitig layout with majority-vote consensus; double-stranded by default.",
   "inputSchema": {
     "type": "object",

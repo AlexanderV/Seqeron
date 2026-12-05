@@ -169,7 +169,7 @@ overlap collapse when the −d bases agree [1][6]; 100-character unknown gap oth
 - Velvet Pebble read-pair repeat resolution on the de Bruijn graph (as opposed to contig-level scaffolding) is the separate opt-in `ResolveRepeatsWithReadPairs`, De_Bruijn_Graph_Assembly.md §5.3.2 (R1-WP31); its `-scaffolding` gap jumps (N runs of `max(distance - L/2 - L'/2, 10)`, F561), single-read connections (F560) and second / mate-pair (shadow) libraries with the circularised-library orientation (F562) are modelled (§5.3.2); `correctGraphLocally` and Velvet's incremental local-scaffold recentering are not. Long-read repeat resolution (Velvet Rock Band) is the separate opt-in `ResolveRepeatsWithLongReads`, De_Bruijn_Graph_Assembly.md §5.3.3 (R4-WP7a).
 - (Implemented since R1-WP18, A5-4b, §5.9: ABySS's fallback gapped overlap alignment and IUPAC union consensus.)
 - Gap-distance estimation is a separate step (§5.5); `Scaffold` takes the finished `gapSize`. GapEst's `stddev_given_d` and BESST's
-  library insert-size estimator are in §5.5.1 (R2-WP7); BESST's log-normal gap estimator (`log_normal_param_est.GapEstimator`, the consumer of the log-normal library parameters) is §5.5.2 (R2-WP8). Not implemented: EM estimators.
+  library insert-size estimator are in §5.5.1 (R2-WP7); BESST's log-normal gap estimator (`log_normal_param_est.GapEstimator`, the consumer of the log-normal library parameters) is §5.5.2 (R2-WP8). (An earlier "Not implemented: EM estimators" sentence was removed in R4-WP11b, A21-44: neither GapEst nor BESST uses an EM estimator, see the Evidence file.)
 
 ### 5.6.1 Combinatorial constraints (R2-WP4, A19-15)
 

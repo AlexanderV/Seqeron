@@ -18,7 +18,7 @@ Assemble reads with a string graph (Myers 2005; SGA): containment removal, dovet
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L296](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L296)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L288](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L288)
 
 ## Input Schema
 
@@ -125,5 +125,5 @@ Assemble reads with a string graph (Myers 2005; SGA): containment removal, dovet
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L296](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L296)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L288](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L288)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

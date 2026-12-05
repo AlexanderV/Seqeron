@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.ParseBuscoLengthCutoffs",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L79",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L104",
   "description": "Parses the text of a BUSCO odb10 lengths_cutoff file ('busco_id ? sd length' per line): column 3 is the standard deviation (0 becomes 1, BUSCO _load_length) and column 4 the mean length. Input of assess_profile_completeness (which takes the same text).",
   "inputSchema": {
     "type": "object",
@@ -13,6 +13,10 @@
       "text": {
         "type": "string",
         "description": "File content."
+      },
+      "datasetVersion": {
+        "type": "string",
+        "description": "'odb10' (default: columns id ? sd length) or 'odb12.2' (columns id median scaled_MAD; meanLength = median, sigma = scaled MAD, no 0 -> 1 replacement)."
       }
     },
     "required": [

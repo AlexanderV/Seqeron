@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.ClassifyProfileDomainRows",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L243",
-  "description": "BUSCO hmmer.py classification (odb10 length rule) of per-profile hmmsearch domain tables, the second half of assess_profile_completeness for rows from any hmmsearch run: per profile the rows (domtblout fields target name, target length, query length, sequence score, hmm from/to, env from/to) are filtered by score >= scoreCutoff and the matched HMM length against meanLength +/- 2 sigma (complete / very large / fragment), overlapping genes are resolved, duplicates removed and matches below 0.85 x best score dropped; each profile ends Single, Duplicated, Fragmented or Missing. proteinsMode = BUSCO 'proteins' mode (gene id = target name, no overlap check); otherwise genome mode (target names |contig:start-end|strand). Returns the BUSCO summary (C/S/D/F/M and percentages) and the per-profile calls.",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L297",
+  "description": "BUSCO hmmer.py classification (length rule of datasetVersion: odb10 default, odb12, odb12.2) of per-profile hmmsearch domain tables, the second half of assess_profile_completeness for rows from any hmmsearch run: per profile the rows (domtblout fields target name, target length, query length, sequence score, hmm from/to, env from/to) are filtered by score >= scoreCutoff and the matched HMM length against meanLength +/- 2 sigma (complete / very large / fragment), overlapping genes are resolved, duplicates removed and matches below 0.85 x best score dropped; each profile ends Single, Duplicated, Fragmented or Missing. proteinsMode = BUSCO 'proteins' mode (gene id = target name, no overlap check); otherwise genome mode (target names |contig:start-end|strand). Returns the BUSCO summary (C/S/D/F/M and percentages) and the per-profile calls.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -17,6 +17,10 @@
       "proteinsMode": {
         "type": "boolean",
         "description": "BUSCO 'proteins' mode (default false = genome mode). (default: false)"
+      },
+      "datasetVersion": {
+        "type": "string",
+        "description": "BUSCO 6.1.0 length rule: 'odb10' (default), 'odb12' (matched HMM length >= 0.8 x queryLength; meanLength / sigma unused) or 'odb12.2' (meanLength = median, sigma = scaled MAD, window on targetLength)."
       }
     },
     "required": [

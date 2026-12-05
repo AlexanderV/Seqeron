@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AssembleDeBruijnMultiK",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.MultiK.cs#L43",
-  "description": "Iterative multi-k de Bruijn assembly after IDBA-UD: previous-k contigs extended through iterative read k-mers at the next k; returns the contigs of the last k.",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.MultiK.cs#L56",
+  "description": "Iterative multi-k de Bruijn assembly after IDBA-UD: read-adjacency hash-graph edges, read alignment/correction between iterations, previous-k contigs extended through iterative read k-mers at the next k; returns the contigs of the last k.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -42,6 +42,41 @@
       "coverageCutoff": {
         "type": "number",
         "description": "Coverage cut-off of the first iteration (0 = off)."
+      },
+      "readAdjacencyEdges": {
+        "type": "boolean",
+        "description": "Hash-graph edges of the later iterations are read/contig adjacencies (default true, IDBA); false = every (k-1)-overlap.",
+        "default": true
+      },
+      "correctReads": {
+        "type": "boolean",
+        "description": "Align and correct the reads between the iterations (default true, IDBA; false = --no_correct).",
+        "default": true
+      },
+      "similar": {
+        "type": "number",
+        "description": "IDBA --similar (default 0.95, in (0, 1]).",
+        "default": 0.95
+      },
+      "maxMismatch": {
+        "type": "integer",
+        "description": "IDBA --max_mismatch (default 3).",
+        "default": 3
+      },
+      "seedKmerSize": {
+        "type": "integer",
+        "description": "IDBA --seed_kmer (default 30; shorter reads never align).",
+        "default": 30
+      },
+      "firstIterationHashGraph": {
+        "type": "boolean",
+        "description": "First iteration by IDBA BuildHashGraph instead of assemble_de_bruijn (default false).",
+        "default": false
+      },
+      "minCount": {
+        "type": "integer",
+        "description": "IDBA --min_count of the first-iteration hash graph (default 2, >= 1).",
+        "default": 2
       }
     },
     "required": [

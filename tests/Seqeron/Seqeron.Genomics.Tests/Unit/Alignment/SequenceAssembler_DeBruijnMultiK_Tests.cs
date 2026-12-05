@@ -2,7 +2,7 @@
 // Evidence: docs/Evidence/ASSEMBLY-DBG-001-Evidence.md (R1-WP27b addendum); TestSpec: tests/TestSpecs/ASSEMBLY-DBG-001.md
 // Source: Peng, Leung, Yiu & Chin 2012 Bioinformatics 28:1420 (IDBA-UD); idba_ud.cpp main loop and assembly_utility.cpp
 //         IterateHashGraph / InsertIterativeKmers (loneknightpy/idba, read as text).
-// Oracle: tools/review/oracles/B10/multik_oracle.py (node-centric k-mer-set transcription), 60 random cases embedded as
+// Oracle: tools/review/oracles/B10/multik_oracle.py (node-centric k-mer-set transcription of the implicit-edge model, `readAdjacencyEdges: false, correctReads: false`; IDBA's hash-graph edges and CorrectReads: SequenceAssembler_IdbaHashGraph_Tests), 60 random cases embedded as
 //         TestData/Assembly/multik_dbg_oracle.jsonl (59 of them differ from the first-k assembly).
 
 using System.Reflection;
@@ -44,11 +44,11 @@ public class SequenceAssembler_DeBruijnMultiK_Tests
             var ks = c.GetProperty("ks").EnumerateArray().Select(x => x.GetInt32()).ToList();
             bool dbl = c.GetProperty("double").GetBoolean();
             var got = AssembleDeBruijnMultiK(reads, ks, c.GetProperty("minLen").GetInt32(), c.GetProperty("minSupport").GetInt32(),
-                dbl, clipTips: false, removeBubbles: false);
+                dbl, clipTips: false, removeBubbles: false, readAdjacencyEdges: false, correctReads: false);
             var expected = c.GetProperty("exp").EnumerateArray().Select(x => x.GetString()!).ToArray();
             Assert.That(Canonical(got.Contigs, dbl), Is.EqualTo(expected), $"case {cases}");
             cases++;
-            var single = AssembleDeBruijnMultiK(reads, ks.Take(1).ToList(), c.GetProperty("minLen").GetInt32(), 1, dbl, false, false);
+            var single = AssembleDeBruijnMultiK(reads, ks.Take(1).ToList(), c.GetProperty("minLen").GetInt32(), 1, dbl, false, false, readAdjacencyEdges: false, correctReads: false);
             if (!Canonical(single.Contigs, dbl).SequenceEqual(expected)) extended++;
         }
 
