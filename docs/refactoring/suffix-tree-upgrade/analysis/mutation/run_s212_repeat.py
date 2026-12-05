@@ -33,13 +33,11 @@ ids = []
 for l in open(IDS):
     if l.strip():
         parts = l.split()
-        ids.append(parts[0])
-        if len(parts) > 1:
-            killer[parts[0]] = parts[1]  # a line 'id test': the test to run, when the test of the joined file is not the one that kills in the final tests
+        ids.append((parts[0], parts[1] if len(parts) > 1 else None))  # a line 'id test': the test to run, when the test of the joined file is not the one that kills in the final tests
 rows = []
 originals = {}
 try:
-    for i in ids:
+    for i, override in ids:
         m = mutants[i]
         path = os.path.join(ROOT, m['file'])
         if path not in originals:
@@ -53,7 +51,7 @@ try:
             if hung or re.search(r'error (CS|IDE|CA|S)\d+', txt) or 'Build FAILED' in txt:
                 rows.append((i, '?', 'BUILD-ERROR'))
             else:
-                test = killer.get(i)
+                test = override or killer.get(i)
                 filt = f'FullyQualifiedName~{test}' if test else m['filter']
                 failed = 0
                 for _ in range(3):
