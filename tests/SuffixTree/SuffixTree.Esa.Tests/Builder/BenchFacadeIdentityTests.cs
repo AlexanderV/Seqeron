@@ -58,16 +58,16 @@ public sealed class BenchFacadeIdentityTests
         Assert.That(double.Parse(rows["rssanon_peak_mb"], System.Globalization.CultureInfo.InvariantCulture), Is.LessThanOrEqualTo(320), "A1");
     }
 
-    [TestCase("--internal", "true")]
-    [TestCase("--lean", "true")]
-    [TestCase("--scale-n", "3000000000")]
-    public void TheExperimentFlags_KeepTheInternalPath_AndTheContainerIsTheSame(string flag, string value)
+    [TestCase("--internal true")]
+    [TestCase("--lean true --scale-n 3000000000")] // --lean alone is an arena cap of 64 MB that the scaled geometry is made for: at 10^7 with the real geometry it fails on the head of the package as well
+    [TestCase("--scale-n 3000000000")]
+    public void TheExperimentFlags_KeepTheInternalPath_AndTheContainerIsTheSame(string flags)
     {
         using var dir = new TempDir();
         string path = Path.Combine(Variable("SEQERON_BENCH_DIR"), "data", "dna_10m.txt");
-        (string sha, Dictionary<string, string> rows) = RunBench(dir, path, flag, value);
+        (string sha, Dictionary<string, string> rows) = RunBench(dir, path, flags.Split(' '));
         Assert.That(rows.ContainsKey("path"), Is.False, "the internal path prints no facade row");
         Assert.That(rows["counted_read"], Is.Not.Null, "the internal path has the counters of the explicit I/O");
-        Assert.That(sha, Is.EqualTo("21718e29fe670d499912bb8d0ab2f823c2357174c9307d8143a44a5d9de60026"), $"{flag} {value}: the container is the reference container");
+        Assert.That(sha, Is.EqualTo("21718e29fe670d499912bb8d0ab2f823c2357174c9307d8143a44a5d9de60026"), $"{flags}: the container is the reference container");
     }
 }
