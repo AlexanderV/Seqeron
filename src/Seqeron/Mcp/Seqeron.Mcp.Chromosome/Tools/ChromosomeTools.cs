@@ -1249,7 +1249,9 @@ public class ChromosomeTools
         [Description("miniprot --xdrop: X-drop of the 5'/3' extensions (default 100; miniprot search only).")] int miniprotXDrop = 100,
         [Description("miniprot -B: bonus for an extension that reaches the protein end (default 5; miniprot search only).")] int miniprotEndBonus = 5,
         [Description("miniprot -j: splice-signal model, 0 none, 1 generic (default), 2 mammal (miniprot search only).")] int miniprotSpliceModel = 1,
-        [Description("miniprot --spsc: external splice-site scores (contig, 0-based position, strand '+'/'-', type 'D'/'A', score); null = none (miniprot search only).")] IReadOnlyList<SpliceSiteScore>? spliceScores = null)
+        [Description("miniprot --spsc: external splice-site scores (contig, 0-based position, strand '+'/'-', type 'D'/'A', score); null = none (miniprot search only).")] IReadOnlyList<SpliceSiteScore>? spliceScores = null,
+        [Description("miniprot -S: no splicing (non-spliced chaining, no pre-chaining; -G 1000 -e 1000 -J 10000 --J2 10000). A miniprotMaxIntron other than 200000 and an explicit miniprotIntronOpen / miniprotIntronOpenEnd override it as options after -S do (miniprot search only).")] bool miniprotNoSplicing = false,
+        [Description("miniprot --dbg-aflt: debugging flag of mp_align, no seed filter and one global DP over the whole region instead of patching the gaps between anchors (miniprot search only).")] bool miniprotDebugAlignFilterOff = false)
     {
         if (markerSequence is null)
             throw new ArgumentException("Marker sequence cannot be null", nameof(markerSequence));
@@ -1270,11 +1272,13 @@ public class ChromosomeTools
         return new(SourceGa.FindSplicedProteinHits(markerSequence, assembly.Select(s => (s.Id, s.Sequence)), minIntron, maxIntron, seedMaxEValue,
             geneticCode: code, search: mode,
             miniprotIndex: new SourceGa.MiniprotIndexOptions { Kmer = miniprotKmer, ModBit = miniprotModBit, BlockBits = miniprotBlockBits, MinAaLength = miniprotMinOrfLength, GeneticCode = code },
-            miniprotMap: new SourceGa.MiniprotMapOptions
+            miniprotMap: (miniprotNoSplicing ? SourceGa.MiniprotMapOptions.NoSplicing() : new SourceGa.MiniprotMapOptions()) with
             {
-                MaxIntron = miniprotMaxIntron, Kmer2 = miniprotKmer2, OutSimilarity = (float)miniprotOutSimilarity,
-                GapOpen = miniprotGapOpen, GapExtend = miniprotGapExtend, IntronOpen = miniprotIntronOpen ?? 29, IntronOpenEnd = miniprotIntronOpenEnd ?? 19,
-                KeepIntronOpen = miniprotIntronOpen is not null || miniprotIntronOpenEnd is not null, FrameShift = miniprotFrameshift, XDrop = miniprotXDrop,
+                MaxIntron = miniprotNoSplicing && miniprotMaxIntron == 200000 ? 1000 : miniprotMaxIntron, Kmer2 = miniprotKmer2, OutSimilarity = (float)miniprotOutSimilarity,
+                GapOpen = miniprotGapOpen, GapExtend = miniprotGapExtend,
+                IntronOpen = miniprotIntronOpen ?? (miniprotNoSplicing ? 10000 : 29), IntronOpenEnd = miniprotIntronOpenEnd ?? (miniprotNoSplicing ? 10000 : 19),
+                KeepIntronOpen = miniprotNoSplicing || miniprotIntronOpen is not null || miniprotIntronOpenEnd is not null, FrameShift = miniprotFrameshift, XDrop = miniprotXDrop,
+                DebugAlignFilterOff = miniprotDebugAlignFilterOff,
                 EndBonus = miniprotEndBonus, SpliceModel = miniprotSpliceModel,
                 SpliceScores = spliceScores?.Select(x => new SourceGa.MiniprotSpliceScore(x.Contig, x.Position, string.IsNullOrEmpty(x.Strand) ? '+' : x.Strand[0],
                     string.IsNullOrEmpty(x.Type) ? 'D' : char.ToUpperInvariant(x.Type[0]), x.Score)).ToList(),
@@ -1631,6 +1635,91 @@ public class ChromosomeTools
         if (maskLength < 0)
             throw new ArgumentException("Mask length must be non-negative", nameof(maskLength));
         return new(SourceGa.FormatPromerPrepro(sequences.Select(s => (s.Id, s.Sequence)).ToList(), isReference, maskLength, fileName ?? "reference"));
+    }
+
+    // ===== R7-WP3: MUMmer show-coords / show-aligns =====
+
+    [McpServerTool(Name = "show_coords", Title = "Assembly — show-coords of a nucmer/promer delta file", ReadOnly = true)]
+    [Description("MUMmer 4.0.1 show-coords of a delta file text (the output of nucmer_align_assemblies / promer_align_assemblies through format_delta / the delta field): the human-readable coordinate list with [S1] [E1] | [S2] [E2] | [LEN 1] [LEN 2] | [% IDY] (promer: [% SIM] [% STP]) columns and, per switch, -b brief (merges overlapping alignments regardless of strand, no identity columns), -B btab, -c coverage, -d frame columns (always for promer), -H no header, -I minimum identity, -k knock out PROmer alignments overlapping another frame by > 50 % (promer only), -l sequence lengths, -L minimum alignment length, -o overlap tags [IDENTITY] [CONTAINED] [CONTAINS] [BEGIN] [END], -q / -r sort by query / reference, -g / -G longest ascending subset (deprecated; ties use the glibc rand() with randomSeed), -T tab-delimited, -w overlap warnings. Identity is capped at 99.99 unless exactly 100, printed with %.2f. Promer rows show the delta (nucleotide) coordinates exactly as 4.0.1 does, because its translation to amino-acid positions is computed in locals only; aminoAcidCoordinates = true prints the amino-acid positions (extension). Returns the stdout text, the printed rows (frames +1..+3 / -1..-3, tags) and the stderr warnings of conflicting switches.")]
+    public static ShowCoordsToolResult ShowCoords(
+        [Description("Delta file text: 'refPath queryPath', 'NUCMER' or 'PROMER', then '>ref query lenR lenQ' records with alignments (sR eR sQ eQ errors simErrors nonAlphas, delta values, closing 0).")] string deltaText,
+        [Description("-b: merge overlapping alignments regardless of match direction or frame; no identity information.")] bool brief = false,
+        [Description("-B: btab output (other display switches ignored).")] bool btab = false,
+        [Description("-c: coverage columns.")] bool coverage = false,
+        [Description("-d: frame columns (promer always).")] bool direction = false,
+        [Description("-H: omit the header.")] bool noHeader = false,
+        [Description("-I: minimum percent identity to display, 0..100.")] double minIdentity = 0,
+        [Description("-k: knock out overlapping alignments of another frame (promer only).")] bool knockout = false,
+        [Description("-l: sequence length columns.")] bool sequenceLengths = false,
+        [Description("-L: minimum alignment length on both sequences.")] long minLength = 0,
+        [Description("-o: annotate maximal alignments (overlaps of reference and query ends).")] bool annotateOverlaps = false,
+        [Description("-q: sort by query id and coordinates.")] bool sortByQuery = false,
+        [Description("-r: sort by reference id and coordinates.")] bool sortByReference = false,
+        [Description("-g: longest-ascending-subset filter (requires -r or -q, else -r is used).")] bool las = false,
+        [Description("-G: weighted longest-ascending-subset filter (implies -g).")] bool weightedLas = false,
+        [Description("-T: tab-delimited output.")] bool tabular = false,
+        [Description("-w: overlap warnings (hidden option; ignored when annotateOverlaps).")] bool showWarnings = false,
+        [Description("Date text of the btab lines (MUMmer prints today as '%b %d %Y'); default today.")] string? btabDate = null,
+        [Description("Seed of the C rand() that breaks ties of -g / -G (default 1).")] uint randomSeed = 1,
+        [Description("Print promer coordinates in amino acids ((s+2)/3, e/3 of the forward-strand coordinates); not what 4.0.1 prints.")] bool aminoAcidCoordinates = false)
+    {
+        if (string.IsNullOrWhiteSpace(deltaText))
+            throw new ArgumentException("Delta text cannot be empty", nameof(deltaText));
+        SourceGa.ShowCoordsResult r;
+        try
+        {
+            r = SourceGa.ShowCoords(deltaText, new SourceGa.ShowCoordsOptions
+            {
+                Brief = brief, Btab = btab, Coverage = coverage, Direction = direction, NoHeader = noHeader, MinIdentity = minIdentity, Knockout = knockout,
+                SequenceLengths = sequenceLengths, MinLength = minLength, AnnotateOverlaps = annotateOverlaps, SortByQuery = sortByQuery,
+                SortByReference = sortByReference, Las = las, WeightedLas = weightedLas, Tabular = tabular, ShowWarnings = showWarnings,
+                BtabDate = btabDate, RandomSeed = randomSeed, AminoAcidCoordinates = aminoAcidCoordinates,
+            });
+        }
+        catch (Exception e) when (e is FormatException or InvalidDataException)
+        {
+            throw new ArgumentException(e.Message, nameof(deltaText), e);
+        }
+
+        return new(r.Text, r.Rows.Select(x => new ShowCoordsRowItem(x.ReferenceStart, x.ReferenceEnd, x.QueryStart, x.QueryEnd, x.ReferenceSpan, x.QuerySpan,
+            x.Identity, x.Similarity, x.Stop, x.ReferenceLength, x.QueryLength, x.ReferenceCoverage, x.QueryCoverage, x.ReferenceFrame, x.QueryFrame,
+            x.Reference, x.Query, x.Tags)).ToList(), r.Warnings);
+    }
+
+    [McpServerTool(Name = "show_aligns", Title = "Assembly — show-aligns of a nucmer/promer delta file", ReadOnly = true)]
+    [Description("MUMmer 4.0.1 show-aligns: the pairwise alignments of one (reference id, query id) record of a delta file as text. Each alignment prints '-- BEGIN alignment [ +1 sR - eR | +1 sQ - eQ ]' (frames +1..+3 / -1..-3), then blocks of the reference line, the query line and the mark line under them with a position prefix and position markers every markerWidth columns. Nucmer: '^' marks a mismatch or an indel ('.' is the gap symbol); promer: the amino acid of the frame is repeated where both agree, '+' marks a similar pair (matrix score > 0 in BLOSUM45/62/80 by matrixType), amino-acid sequences are the six-frame translation (esttrans table). Sequences are lower-cased FASTA records (id = header up to the first space or tab). screenWidth defaults to 60 (non-terminal stdout), must exceed 12; sortByReference / sortByQuery order the alignments by the delta start coordinate; colorize emits ANSI colours for nucleotide bases.")]
+    public static ShowAlignsToolResult ShowAligns(
+        [Description("Delta file text (NUCMER or PROMER).")] string deltaText,
+        [Description("Reference sequence id of the delta record.")] string referenceId,
+        [Description("Query sequence id of the delta record.")] string queryId,
+        [Description("Reference sequences (id, DNA).")] IReadOnlyList<NamedSequence> reference,
+        [Description("Query sequences (id, DNA).")] IReadOnlyList<NamedSequence> query,
+        [Description("-q: sort alignments by the query start coordinate.")] bool sortByQuery = false,
+        [Description("-r: sort alignments by the reference start coordinate.")] bool sortByReference = false,
+        [Description("-w: screen width (> 12; default 60).")] int? screenWidth = null,
+        [Description("-m: space between markers (default 10, 0 disables).")] int markerWidth = 10,
+        [Description("-c: colour bases with ANSI escape codes.")] bool colorize = false,
+        [Description("-x: scoring matrix of the promer similarity marks: 1 BLOSUM45, 2 BLOSUM62 (default), 3 BLOSUM80.")] int matrixType = 2)
+    {
+        if (string.IsNullOrWhiteSpace(deltaText))
+            throw new ArgumentException("Delta text cannot be empty", nameof(deltaText));
+        if (reference is null)
+            throw new ArgumentException("Reference cannot be null", nameof(reference));
+        if (query is null)
+            throw new ArgumentException("Query cannot be null", nameof(query));
+        try
+        {
+            var r = SourceGa.ShowAligns(deltaText, referenceId, queryId, reference.Select(s => (s.Id, s.Sequence)).ToList(), query.Select(s => (s.Id, s.Sequence)).ToList(),
+                new SourceGa.ShowAlignsOptions
+                {
+                    SortByQuery = sortByQuery, SortByReference = sortByReference, ScreenWidth = screenWidth, MarkerWidth = markerWidth, Colorize = colorize, MatrixType = matrixType,
+                });
+            return new(r.Text, r.Warnings);
+        }
+        catch (Exception e) when (e is FormatException or InvalidDataException)
+        {
+            throw new ArgumentException(e.Message, nameof(deltaText), e);
+        }
     }
 
     [McpServerTool(Name = "find_orf_segments", Title = "Assembly — Stop-delimited ORF segments (six-frame translation)", ReadOnly = true)]

@@ -23,7 +23,7 @@
 | Alignment | Seqeron.Mcp.Alignment | 69 | 69/69 | 69/69 | 69/69 | ✅ done |
 | Analysis | Seqeron.Mcp.Analysis | 127 | 127/127 | 127/127 | 127/127 | ✅ done |
 | Annotation | Seqeron.Mcp.Annotation | 130 | 130/130 | 130/130 | 130/130 | ✅ done |
-| Chromosome | Seqeron.Mcp.Chromosome | 54 | 54/54 | 54/54 | 54/54 | ✅ done |
+| Chromosome | Seqeron.Mcp.Chromosome | 56 | 56/56 | 56/56 | 56/56 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 19 | 19/19 | 19/19 | 19/19 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 56 | 56/56 | 56/56 | 56/56 | ✅ done |
 | Phylogenetics | Seqeron.Mcp.Phylogenetics | 13 | 13/13 | 13/13 | 13/13 | ✅ done |
@@ -480,7 +480,7 @@
 | 129 | `variant_statistics` | ☑ | ☑ | ☑ |
 | 130 | `variants_to_vcf` | ☑ | ☑ | ☑ |
 
-### Chromosome (Seqeron.Mcp.Chromosome) — 54 tools
+### Chromosome (Seqeron.Mcp.Chromosome) — 56 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -538,6 +538,8 @@
 | 52 | `promer_clusters_assemblies` | ☑ | ☑ | ☑ |
 | 53 | `promer_anchors_assemblies` | ☑ | ☑ | ☑ |
 | 54 | `promer_prepro` | ☑ | ☑ | ☑ |
+| 55 | `show_coords` | ☑ | ☑ | ☑ |
+| 56 | `show_aligns` | ☑ | ☑ | ☑ |
 
 ### Metagenomics (Seqeron.Mcp.Metagenomics) — 19 tools
 

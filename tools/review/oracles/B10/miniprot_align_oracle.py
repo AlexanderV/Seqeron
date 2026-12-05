@@ -414,9 +414,14 @@ def sub(x, off):
 def mp_align(P, nt_strand, protein, vid, vs, ve, qs, qe, anchors, extl0, extr0, ss_full):
     """nt_strand: nt4 codes of the whole strand vid; anchors: [(target_rel_vs, query)]. Returns dict or None."""
     L = len(protein); cnt = len(anchors)
-    flags = mp_filter_seed([list(a) for a in anchors], 6, 3, P["kmer2"], P["kmer2"] + 1)
-    if True not in flags: return None
-    i0 = flags.index(True)
+    more_dp = P.get("more_dp", False)  # --dbg-aflt: MP_DBG_MORE_DP skips mp_filter_seed (align.c line 248) and aligns the whole region (line 303)
+    if not more_dp:
+        flags = mp_filter_seed([list(a) for a in anchors], 6, 3, P["kmer2"], P["kmer2"] + 1)
+        if True not in flags: return None
+        i0 = flags.index(True)
+    else:
+        flags = None
+        i0 = 0
     extl = extr = P["max_ext"]
     if qs >= 10: extl = P["max_intron"] // 2
     if L - qe >= 10: extr = P["max_intron"] // 2
@@ -440,13 +445,17 @@ def mp_align(P, nt_strand, protein, vid, vs, ve, qs, qe, anchors, extl0, extr0, 
         if r2["aa_len"] == as1: nt_len, aa_len = r2["nt_len"], r2["aa_len"]
     vs = vs1 - nt_len; qs = as1 - aa_len
     ne0 = vs - vs0; ae0 = qs
-    for i in range(i0, cnt):
-        if not flags[i]: continue
-        ne1 = anchors[i][0] + 1; ae1 = anchors[i][1] + 1
-        off = ne0 + vs0 - as_
-        score += align_seq(P, ne1 - ne0, nt[off:], ae1 - ae0, protein[ae0:], sub(ss, off), cigar)
-        ne0, ae0 = ne1, ae1
-    ve = ne0 + vs0; qe = ae0
+    if more_dp:
+        off = vs - as_
+        score += align_seq(P, ve - vs, nt[off:], qe - ae0, protein[ae0:], sub(ss, off), cigar)
+    else:
+        for i in range(i0, cnt):
+            if not flags[i]: continue
+            ne1 = anchors[i][0] + 1; ae1 = anchors[i][1] + 1
+            off = ne0 + vs0 - as_
+            score += align_seq(P, ne1 - ne0, nt[off:], ae1 - ae0, protein[ae0:], sub(ss, off), cigar)
+            ne0, ae0 = ne1, ae1
+        ve = ne0 + vs0; qe = ae0
     if qe < L and ve < ae:
         o = P["opt"].copy(); o.flag |= 4
         off = ve - as_
@@ -658,7 +667,7 @@ def build_P(o, spsc_on):
         io += 10; io_end += 10
     opt = Opt(go=o["go"], ge=o["ge"], io=io, fs=o["fs"], xdrop=o["xdrop"], end_bonus=o["end_bonus"], ie_coef=f32(o["ie_coef"]), sp=sp, sc=set_stop_sc(MAT0, o["fs"]))
     return dict(opt=opt, mat=opt.sc, codon=CODON, kmer2=o["kmer2"], max_ext=o["max_ext"], max_intron=o["max_intron"], io=io, io_end=io_end,
-                go=o["go"], ge=o["ge"], fs=o["fs"]), io, io_end
+                go=o["go"], ge=o["ge"], fs=o["fs"], more_dp=o.get("more_dp", False)), io, io_end
 
 
 def run_align_case(c):
@@ -764,5 +773,6 @@ if __name__ == "__main__":
                 else:
                     c = gen_align_case(rng, k)
                     if c is None: continue
+                    if kind == "align_aflt": c["opts"]["more_dp"] = True  # R7-WP3: --dbg-aflt
                     e = run_align_case(c)
                 f.write(json.dumps({"case": c, "expected": e}) + "\n"); k += 1

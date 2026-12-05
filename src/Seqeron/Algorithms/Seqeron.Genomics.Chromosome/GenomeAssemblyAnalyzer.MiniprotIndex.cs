@@ -450,6 +450,21 @@ public static partial class GenomeAssemblyAnalyzer
         /// <summary><c>-J</c> / <c>--J2</c> given explicitly: <c>mp_set_spsc</c>'s <c>keep_io</c> (no +10 with <see cref="SpliceScores"/>).</summary>
         public bool KeepIntronOpen { get; init; }
 
+        /// <summary>
+        /// <c>--dbg-aflt</c> (<c>MP_DBG_MORE_DP</c>, a debugging flag of <c>mp_align</c>): no <c>mp_filter_seed</c>; after the 5' extension (from the first anchor) the whole
+        /// region up to its original end is aligned with one global DP instead of patching the gaps between the kept anchors, then the 3' extension runs from the region end.
+        /// </summary>
+        public bool DebugAlignFilterOff { get; init; }
+
+        /// <summary>
+        /// <c>-S</c> of <c>main.c</c>: <c>flag |= MP_F_NO_SPLICE, bw = max_intron = max_ext = 1000, io = io_end = 10000</c> (non-spliced chaining, no block pre-chaining).
+        /// Like the command line, options given later win: <c>MiniprotMapOptions.NoSplicing() with { MaxIntron = 5000 }</c> is <c>-S -G 5000</c>.
+        /// </summary>
+        /// <param name="baseOptions">Options to start from (default: defaults); the five <c>-S</c> values are overwritten.</param>
+        /// <returns>The options after <c>-S</c>.</returns>
+        public static MiniprotMapOptions NoSplicing(MiniprotMapOptions? baseOptions = null)
+            => (baseOptions ?? new MiniprotMapOptions()) with { Spliced = false, MaxIntron = 1000, MaxExtension = 1000, IntronOpen = 10000, IntronOpenEnd = 10000, KeepIntronOpen = true };
+
         internal void Validate()
         {
             if (MaxOccurrence < 1 || MaxGap < 0 || MaxIntron < 1 || MaxExtension < 0 || MaxAllVersusAll < 0 || BestN < 0 || OutCount < 0)
@@ -927,7 +942,7 @@ public static partial class GenomeAssemblyAnalyzer
         for (int i = 0; i < reg.Count; i++)
         {
             var r = reg[i];
-            if (!MiniprotFilterSeeds(r.Anchors!, 6, 3, o.Kmer2, o.Kmer2 + 1)) { windows.Add(new MiniprotWindow(false, r.Vid, 0, 0)); continue; }
+            if (!o.DebugAlignFilterOff && !MiniprotFilterSeeds(r.Anchors!, 6, 3, o.Kmer2, o.Kmer2 + 1)) { windows.Add(new MiniprotWindow(false, r.Vid, 0, 0)); continue; }
             long extl = o.MaxExtension, extr = o.MaxExtension;
             if (r.QueryStart >= 10) extl = o.MaxIntron / 2;
             if (ql - r.QueryEnd >= 10) extr = o.MaxIntron / 2;

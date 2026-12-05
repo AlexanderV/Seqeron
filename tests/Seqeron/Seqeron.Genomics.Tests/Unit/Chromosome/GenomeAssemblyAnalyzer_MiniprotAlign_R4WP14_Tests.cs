@@ -88,10 +88,16 @@ public class GenomeAssemblyAnalyzer_MiniprotAlign_R4WP14_Tests
     }
 
     [Test]
-    public void MiniprotAlignRegion_MatchesOracle_OnAllCases()
+    public void MiniprotAlignRegion_MatchesOracle_OnAllCases() => CheckAlignOracle("miniprot_align_oracle.jsonl", false);
+
+    /// <summary>R7-WP3 (F727): <c>--dbg-aflt</c> (<c>MP_DBG_MORE_DP</c>: no seed filter, one global DP over the region) against the same oracle with <c>more_dp</c>; 140 cases.</summary>
+    [Test]
+    public void MiniprotAlignRegion_DbgAflt_MatchesOracle_OnAllCases() => CheckAlignOracle("miniprot_aflt_oracle.jsonl", true);
+
+    private static void CheckAlignOracle(string file, bool moreDp)
     {
         int n = 0, ok = 0, none = 0, asserts = 0, spliced = 0, rev = 0, fs = 0, spsc = 0;
-        foreach (var r in Cases("miniprot_align_oracle.jsonl"))
+        foreach (var r in Cases(file))
         {
             var c = r.GetProperty("case");
             var e = r.GetProperty("expected");
@@ -113,7 +119,7 @@ public class GenomeAssemblyAnalyzer_MiniprotAlign_R4WP14_Tests
                 IntronOpenEnd = o.GetProperty("io_end").GetInt32(), GapOpen = o.GetProperty("go").GetInt32(), GapExtend = o.GetProperty("ge").GetInt32(),
                 FrameShift = o.GetProperty("fs").GetInt32(), XDrop = o.GetProperty("xdrop").GetInt32(), EndBonus = o.GetProperty("end_bonus").GetInt32(),
                 IntronExtensionCoefficient = (float)o.GetProperty("ie_coef").GetDouble(), SpliceModel = o.GetProperty("sp_model").GetInt32(),
-                Kmer2 = o.GetProperty("kmer2").GetInt32(), SpliceScores = sps,
+                Kmer2 = o.GetProperty("kmer2").GetInt32(), SpliceScores = sps, DebugAlignFilterOff = moreDp,
             };
             var settings = MiniprotAlignSettings.Create(mi, mo);
             var protein = Bytes(c.GetProperty("protein"));
@@ -170,6 +176,19 @@ public class GenomeAssemblyAnalyzer_MiniprotAlign_R4WP14_Tests
         Assert.That(fs, Is.GreaterThan(5));
         Assert.That(spsc, Is.GreaterThan(15));
         Assert.That(none + asserts, Is.LessThan(n / 3));
+        if (moreDp) Assert.That(none, Is.Zero, "--dbg-aflt never filters every seed");
+    }
+
+    /// <summary>R7-WP3 (F727): <c>-S</c> of main.c: <c>flag |= MP_F_NO_SPLICE, bw = max_intron = max_ext = 1000, io = io_end = 10000</c>; later options win.</summary>
+    [Test]
+    public void MiniprotMapOptions_NoSplicing_AppliesTheValuesOfDashS()
+    {
+        var o = MiniprotMapOptions.NoSplicing();
+        Assert.That((o.Spliced, o.MaxIntron, o.MaxExtension, o.IntronOpen, o.IntronOpenEnd), Is.EqualTo((false, 1000, 1000, 10000, 10000)));
+        Assert.That(o.KeepIntronOpen, Is.True);
+        Assert.That(MiniprotMapOptions.NoSplicing(new MiniprotMapOptions { Kmer2 = 4, MinChainCount = 5 }) with { MaxIntron = 5000 },
+            Is.EqualTo(o with { Kmer2 = 4, MinChainCount = 5, MaxIntron = 5000 }));
+        Assert.That(new MiniprotMapOptions().Spliced, Is.True);
     }
 
     [Test]
