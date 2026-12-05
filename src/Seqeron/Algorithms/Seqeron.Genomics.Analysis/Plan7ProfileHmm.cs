@@ -1745,7 +1745,7 @@ public sealed partial class Plan7ProfileHmm
 
     private static int ResidueOf(char c)
     {
-        char u = char.ToUpperInvariant(c);
+        char u = SequenceCase.ToUpperAscii(c);
         if (u is < 'A' or > 'Z') return -1;
         return ResidueIndex[u - 'A'];
     }

@@ -302,3 +302,7 @@ Decisions: BESST's log-normal *gap* estimator (`log_normal_param_est.GapEstimato
 Tests (`Unit/Alignment/SequenceAssembler_BesstLogNormal_Tests`, 6): `EstimateGapSizeLogNormal_MatchesBesstSource_320Cases`, `..._HandComputed_LongContigs`, `..._LowerBoundAboveUpperBound_ReturnsLowerBound`, `..._ConsumesInsertSizeEstimate`, `..._DoesNotMutateInputAndIgnoresOrder`, `..._InvalidArguments_Throw`;
 fuzz (`Fuzzing/AssemblyBesstLogNormalFuzzTests`, 1): `EstimateGapSizeLogNormal_RandomInputs_AreDeterministicAndFiniteOrDocumentedFailure`;
 MCP (`Seqeron.Mcp.Alignment.Tests/EstimateGapSizeTests`, +2): `EstimateGapSize_LogNormal_DelegatesToBesstLogNormalEstimator`, `EstimateGapSize_LogNormal_InvalidArguments_Throw`.
+
+
+## R4-WP3 addendum (F490): `StatisticsHelper.ErfFdlibm`
+`StatisticsHelper_ErfFdlibm_Tests`: `ErfFdlibm_MatchesCPythonMathErf` (25 values), `ErfFdlibm_SpecialValues`, `ErfFdlibm_AgreesWithErfAccurate_WhileA_AndS_Erf_IsOnly1e7`. The `~Besst` bit-parity tests are the regression lock.

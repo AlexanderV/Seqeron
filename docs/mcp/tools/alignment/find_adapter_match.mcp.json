@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "find_adapter_match",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.FindAdapterMatch",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AdapterTrimming.cs#L306",
+  "description": "Finds the best-matching adapter in one read without trimming (cutadapt MultipleAdapters.match_to): highest score, then fewest errors, then the first adapter; the match carries the adapter index, read/adapter coordinates, score and errors. Adapter notation, error rate (-e 0.1), minimum overlap (-O 3), indels and wildcards as in trim_adapters; null match = no adapter fits.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "read": {
+        "type": "string",
+        "description": "The read sequence."
+      },
+      "adapters": {
+        "type": "array",
+        "description": "Adapters {sequence, type (back|front|anywhere|noninternal_back|noninternal_front|anchored_back|anchored_front, default back), errorRate?, minOverlap?, rightmost?}.",
+        "items": {
+          "type": "object"
+        }
+      },
+      "errorRate": {
+        "type": "number",
+        "description": "Maximum error rate (cutadapt -e, default 0.1).",
+        "default": 0.1
+      },
+      "minOverlap": {
+        "type": "integer",
+        "description": "Minimum overlap between read and adapter (cutadapt -O, default 3, >= 1).",
+        "default": 3
+      },
+      "indels": {
+        "type": "boolean",
+        "description": "Allow insertions and deletions (default true).",
+        "default": true
+      },
+      "adapterWildcards": {
+        "type": "boolean",
+        "description": "Interpret IUPAC codes in the adapters (default true).",
+        "default": true
+      },
+      "readWildcards": {
+        "type": "boolean",
+        "description": "Interpret IUPAC codes in the reads (default false).",
+        "default": false
+      },
+      "cutadaptAdapters": {
+        "type": "array",
+        "description": "cutadapt option strings '-a SPEC', '-g SPEC' or '-b SPEC' as in trim_adapters; appended after 'adapters'.",
+        "items": {
+          "type": "string"
+        }
+      },
+      "adapterFiles": {
+        "type": "array",
+        "description": "FASTA texts for the 'file:' notation: {path, content}.",
+        "items": {
+          "type": "object"
+        }
+      }
+    },
+    "required": [
+      "read",
+      "adapters"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "match": {
+        "type": "object",
+        "description": "The best adapter match (adapterIndex, type, removed5Prime, readStart, readStop, adapterStart, adapterStop, score, errors, parts?) or null when no adapter fits."
+      }
+    },
+    "required": []
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "read is null"
+    },
+    {
+      "code": 4001,
+      "message": "adapters is null"
+    },
+    {
+      "code": 4002,
+      "message": "unknown adapter type, malformed cutadapt notation, empty or non-IUPAC adapter, minOverlap < 1 or errorRate < 0"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Full adapter occurrence",
+      "input": {
+        "read": "ACGTACGTAGATCGGAAGAGC",
+        "adapters": [
+          {
+            "sequence": "AGATCGGAAGAGC"
+          }
+        ]
+      },
+      "output": "match: adapterIndex 0, readStart 8, readStop 21, errors 0 (cutadapt semi-global alignment)."
+    },
+    {
+      "name": "No match",
+      "input": {
+        "read": "CCCCCCCCCC",
+        "adapters": [
+          {
+            "sequence": "AGATCGGAAGAGC"
+          }
+        ]
+      },
+      "output": "match: null"
+    }
+  ]
+}

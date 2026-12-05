@@ -1,0 +1,163 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "windowmasker_counts",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "GenomeAssemblyAnalyzer.GenerateWindowMaskerCounts",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.WindowMaskerCounts.cs#L389",
+  "description": "NCBI WindowMasker unit-counts database of a genome (windowmasker -mk_counts): counts every canonical unit (both strands pooled; windows with non-ACGT bases skipped), derives t_low / t_extend / t_threshold / t_high from the distribution percentiles (-th 90,99,99.5,99.8) and writes the file in -sformat ascii (text), oascii (text hash table, -smem), binary or obinary (base64 of the bytes). Output is byte-identical to the BLAST+ 2.12.0 windowmasker (14 corpora x 4 formats, units 4-11, -unit/-genome_size/-t_low/-t_high/-smem/-meta/-checkdup variants). Feed ascii/oascii text to find_repetitive_regions(countsText) (windowmasker -ustat) to mask other sequences with the genome's counts. -checkdup (log-only warnings in the toolkit) and -mem do not change the counts. The toolkit has no discontiguous-pattern counts (no -pattern option).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequences": {
+        "type": "array",
+        "description": "The genome (id, sequence).",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "sequence"
+          ]
+        }
+      },
+      "unitSize": {
+        "type": "integer",
+        "description": "Unit size 1..16 (-unit). Default null/0 = from the genome size: the largest k <= 15 with genomeSize / 4^k >= 5, plus one."
+      },
+      "genomeSize": {
+        "type": "integer",
+        "description": "Genome size for the unit-size rule (-genome_size); default null = total length of the sequences."
+      },
+      "lowCount": {
+        "type": "integer",
+        "description": "-t_low: store only units counted at least this often (0/null = derive from the 90th percentile in a second pass)."
+      },
+      "highCount": {
+        "type": "integer",
+        "description": "-t_high: cap of the stored counts (0/null = derive from the 99.8th percentile). With lowCount also given a single pass is made."
+      },
+      "format": {
+        "type": "string",
+        "description": "Output format -sformat: ascii (default), oascii, binary, obinary.",
+        "default": "ascii"
+      },
+      "smemMb": {
+        "type": "integer",
+        "description": "-smem for oascii/obinary: target size in MB of the hash table (default 512).",
+        "default": 512
+      },
+      "metadata": {
+        "type": "string",
+        "description": "-meta: note written as the ##note: header line."
+      },
+      "lowPercentile": {
+        "type": "number",
+        "description": "Percentile of t_low (default 90).",
+        "default": 90.0
+      },
+      "extendPercentile": {
+        "type": "number",
+        "description": "Percentile of t_extend (default 99).",
+        "default": 99.0
+      },
+      "thresholdPercentile": {
+        "type": "number",
+        "description": "Percentile of t_threshold (default 99.5).",
+        "default": 99.5
+      },
+      "highPercentile": {
+        "type": "number",
+        "description": "Percentile of t_high (default 99.8).",
+        "default": 99.8
+      }
+    },
+    "required": [
+      "sequences"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "format": {
+        "type": "string"
+      },
+      "unitSize": {
+        "type": "integer"
+      },
+      "tLow": {
+        "type": "integer"
+      },
+      "tExtend": {
+        "type": "integer"
+      },
+      "tThreshold": {
+        "type": "integer"
+      },
+      "tHigh": {
+        "type": "integer"
+      },
+      "unitCount": {
+        "type": "integer"
+      },
+      "text": {
+        "type": "string"
+      },
+      "base64": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "format",
+      "unitSize",
+      "tLow",
+      "tExtend",
+      "tThreshold",
+      "tHigh",
+      "unitCount"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequences cannot be null"
+    },
+    {
+      "code": 1002,
+      "message": "Unit size must be 1..16 / empty genome / no countable unit / format must be ascii, binary, oascii or obinary"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Hand case AACGTTAACGTTGGCC, unit 3",
+      "input": {
+        "sequences": [
+          {
+            "id": "a",
+            "sequence": "AACGTTAACGTTGGCC"
+          }
+        ],
+        "unitSize": 3
+      },
+      "output": {
+        "format": "ascii",
+        "unitSize": 3,
+        "tLow": 4,
+        "tExtend": 4,
+        "tThreshold": 4,
+        "tHigh": 4,
+        "unitCount": 2,
+        "text": "##windowmasker-statistics-format-version:ascii 1.0.0\\n##windowmasker-statistics-algorithm-version:1.0.0\\n##parameters:unit=3 t_low=4 t_high=4\\n3\\n1 4\\n6 4\\n\\n# 12 ecodes\\n# 1\\t8\\t66.6667\\n… (500 distribution lines)\\n\\n# 90%% threshold at 4\\n…\\n>t_low 4\\n>t_extend 4\\n>t_threshold 4\\n>t_high 4\\n\\n",
+        "base64": null
+      }
+    }
+  ]
+}

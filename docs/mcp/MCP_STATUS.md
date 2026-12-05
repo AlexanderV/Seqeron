@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 521 | 521 |
-| Schema+Binding tests | 521 | 521 |
-| Docs (.md + .mcp.json) | 521 | 521 |
+| Gold-standard binding | 531 | 531 |
+| Schema+Binding tests | 531 | 531 |
+| Docs (.md + .mcp.json) | 531 | 531 |
 
 ## Per-server summary
 
@@ -20,10 +20,10 @@
 | Core | SuffixTree.Mcp.Core | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 | Sequence | Seqeron.Mcp.Sequence | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
 | Parsers | Seqeron.Mcp.Parsers | 41 | 41/41 | 41/41 | 41/41 | ✅ done |
-| Alignment | Seqeron.Mcp.Alignment | 58 | 58/58 | 58/58 | 58/58 | ✅ done |
+| Alignment | Seqeron.Mcp.Alignment | 62 | 62/62 | 62/62 | 62/62 | ✅ done |
 | Analysis | Seqeron.Mcp.Analysis | 127 | 127/127 | 127/127 | 127/127 | ✅ done |
 | Annotation | Seqeron.Mcp.Annotation | 130 | 130/130 | 130/130 | 130/130 | ✅ done |
-| Chromosome | Seqeron.Mcp.Chromosome | 43 | 43/43 | 43/43 | 43/43 | ✅ done |
+| Chromosome | Seqeron.Mcp.Chromosome | 49 | 49/49 | 49/49 | 49/49 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 19 | 19/19 | 19/19 | 19/19 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 56 | 56/56 | 56/56 | 56/56 | ✅ done |
 | Phylogenetics | Seqeron.Mcp.Phylogenetics | 13 | 13/13 | 13/13 | 13/13 | ✅ done |
@@ -140,7 +140,7 @@
 | 40 | `vcf_variant_length` | ☑ | ☑ | ☑ |
 | 41 | `vcf_write` | ☑ | ☑ | ☑ |
 
-### Alignment (Seqeron.Mcp.Alignment) — 58 tools
+### Alignment (Seqeron.Mcp.Alignment) — 62 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -202,6 +202,10 @@
 | 56 | `place_read_pairs` | ☑ | ☑ | ☑ |
 | 57 | `transitive_reduce_string_graph` | ☑ | ☑ | ☑ |
 | 58 | `trim_adapters` | ☑ | ☑ | ☑ |
+| 59 | `find_adapter_match` | ☑ | ☑ | ☑ |
+| 60 | `protein_local_align` | ☑ | ☑ | ☑ |
+| 61 | `blast_evalue` | ☑ | ☑ | ☑ |
+| 62 | `blast_karlin_p_to_e` | ☑ | ☑ | ☑ |
 
 ### Analysis (Seqeron.Mcp.Analysis) — 127 tools
 
@@ -469,7 +473,7 @@
 | 129 | `variant_statistics` | ☑ | ☑ | ☑ |
 | 130 | `variants_to_vcf` | ☑ | ☑ | ☑ |
 
-### Chromosome (Seqeron.Mcp.Chromosome) — 43 tools
+### Chromosome (Seqeron.Mcp.Chromosome) — 49 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -516,6 +520,12 @@
 | 41 | `format_delta` | ☑ | ☑ | ☑ |
 | 42 | `genomescope_mixture_coefficients` | ☑ | ☑ | ☑ |
 | 37 | `analyze_reference_alignments` | ☑ | ☑ | ☑ |
+| 44 | `find_reference_alignments` | ☑ | ☑ | ☑ |
+| 45 | `parse_busco_score_cutoffs` | ☑ | ☑ | ☑ |
+| 46 | `parse_busco_length_cutoffs` | ☑ | ☑ | ☑ |
+| 47 | `agp_component_type_of` | ☑ | ☑ | ☑ |
+| 48 | `windowmasker_counts` | ☑ | ☑ | ☑ |
+| 49 | `convert_windowmasker_counts` | ☑ | ☑ | ☑ |
 
 ### Metagenomics (Seqeron.Mcp.Metagenomics) — 19 tools
 

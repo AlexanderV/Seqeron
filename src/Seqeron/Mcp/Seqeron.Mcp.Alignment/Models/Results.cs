@@ -299,3 +299,13 @@ public record ContigLinkInput(
 
 /// <summary>Read with sequence and matching Phred+33 quality string.</summary>
 public record QualityReadInput(string Sequence, string Quality);
+
+public record FindAdapterMatchResult(AdapterMatchDto? Match);
+
+public record ProteinLocalAlignResult(int Score, int QueryStart, int QueryEnd, int SubjectStart, int SubjectEnd,
+    int Identities, int Positives, int Columns, double Identity);
+
+public record BlastEvalueResult(double Lambda, double K, double H, double Alpha, double Beta,
+    double BitScore, int LengthAdjustment, double EValue, double? SpougeEValue);
+
+public record KarlinPToEResult(double EValue);

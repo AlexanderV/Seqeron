@@ -1541,6 +1541,10 @@ public static partial class GenomeAssemblyAnalyzer
     /// <param name="bothStrands">Count units on both strands (WindowMasker default).</param>
     /// <param name="extendCopies">T_extend (1..T_threshold); null = T_threshold. Ignored when
     /// <see cref="WindowMaskerOptions.ExtendPercentile"/> is given.</param>
+    /// <param name="counts">A precomputed unit-counts database (<see cref="GenerateWindowMaskerCounts"/> /
+    /// <see cref="ParseWindowMaskerCounts(string)"/>; <c>windowmasker -ustat</c>): the sequences are masked with the table's
+    /// unit counts instead of their own; <c>kmerSize</c>/<c>bothStrands</c> are ignored (the unit size is the table's, counts
+    /// pool both strands), thresholds default to the table's <c>t_threshold</c>/<c>t_extend</c>, percentile options are rejected.</param>
     /// <param name="options">Percentile thresholds and T_low / T_high cut-offs. <c>null</c> = <see cref="WindowMaskerOptions.NcbiDefaults"/>
     /// unless a count threshold is given (count mode: raw counts, no T_low / T_high). Options that set no threshold
     /// (only merge pass / pattern) are completed with the NCBI percentile set; options that set any threshold keep the
@@ -1558,9 +1562,12 @@ public static partial class GenomeAssemblyAnalyzer
         int? windowSize = null,
         bool bothStrands = true,
         int? extendCopies = null,
-        WindowMaskerOptions? options = null)
+        WindowMaskerOptions? options = null,
+        WindowMaskerCounts? counts = null)
     {
         ArgumentNullException.ThrowIfNull(sequences);
+        if (counts is not null)
+            return FindRepetitiveRegionsFromCounts(sequences, counts, minCopies, windowSize, extendCopies, options);
         // Count mode (fixed T_threshold / T_extend) is explicit: minCopies or extendCopies given. Otherwise the
         // thresholds are the windowmasker default percentiles (win_mask_config.cpp -th 90,99,99.5,99.8).
         bool countMode = minCopies is not null || extendCopies is not null;
@@ -1900,8 +1907,12 @@ public static partial class GenomeAssemblyAnalyzer
 
             var mask = new List<(int Start, int End)>();
             int start = 0, end = 0, cend = 0;
+            // obinary counts with a cache bit array: CSeqMaskerCacheBoost (see CacheBoostAdvance).
+            bool[]? cacheBits = model.CacheBits?.Invoke(seq);
+            int lastChecked = 0, skipTo = 0;
             for (int s = 0; s + windowSize <= n; s++)
             {
+                if (s < skipTo) continue;
                 // A window is usable only if all of its units are valid (all W bases are A/C/G/T).
                 if (bad[s + numUnits] - bad[s] != 0) continue;
 
@@ -1914,6 +1925,13 @@ public static partial class GenomeAssemblyAnalyzer
                     {
                         mask.Add((start, end));
                         start = end = cend = 0;
+                    }
+
+                    if (cacheBits is not null)
+                    {
+                        int next = CacheBoostAdvance(s, n, windowSize, numUnits, bad, cacheBits, ref lastChecked);
+                        if (next < 0) break;
+                        skipTo = next;
                     }
                 }
                 else if (score < cutoff)
@@ -1958,6 +1976,37 @@ public static partial class GenomeAssemblyAnalyzer
 
             foreach (var (a, b) in mask)
                 yield return (id, a, b, MaxUnit(unit, a, b, k));
+        }
+    }
+
+    /// <summary>
+    /// <c>CSeqMaskerCacheBoost::Check</c> (<c>seq_masker_cache_boost.cpp</c>): after a window scored below T_extend, the
+    /// following windows are skipped while all their units have a zero cache bit (the unit's stored count is below the
+    /// file's t_extend) — the first window is fully checked, later contiguous ones only by their newest unit. Returns the
+    /// start of the first window to be scored, or -1 when the data end is reached.
+    /// </summary>
+    private static int CacheBoostAdvance(int s, int n, int windowSize, int numUnits, int[] bad, bool[] bits, ref int lastChecked)
+    {
+        int cur = s;
+        while (true)
+        {
+            int ecur = cur + windowSize - 1;
+            if (lastChecked + 1 != ecur)
+            {
+                bool any = false;
+                for (int i = 0; i < numUnits && !any; i++) any = bits[cur + i];
+                if (any) return cur;
+            }
+            else if (bits[cur + numUnits - 1])
+            {
+                return cur;
+            }
+
+            lastChecked = ecur;
+            int next = cur + 1;
+            while (next + windowSize <= n && bad[next + numUnits] - bad[next] != 0) next++;
+            if (next + windowSize > n) return -1;
+            cur = next;
         }
     }
 
@@ -2043,7 +2092,8 @@ public static partial class GenomeAssemblyAnalyzer
     /// </summary>
     private sealed record UnitModel(
         int Span, bool Patterned, bool HasUnits,
-        Func<string, int[]> Scores, Func<Dictionary<int, long>> Histogram, Func<int> MinCount);
+        Func<string, int[]> Scores, Func<Dictionary<int, long>> Histogram, Func<int> MinCount,
+        Func<string, bool[]>? CacheBits = null);
 
     private static UnitShape? ParsePattern(string? pattern)
     {

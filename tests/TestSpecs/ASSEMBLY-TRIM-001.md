@@ -232,3 +232,7 @@ Class `SequenceAssembler_AdapterTrimming_Tests` (Unit/Alignment): `TrimAdapters_
 ## R3-WP9 addendum (2026-12-04): linked adapters, `--revcomp`, `--action`, adapter notation / FASTA lists (F441-F443)
 
 Class `SequenceAssembler_AdapterTrimmingLinked_Tests` (Unit/Alignment): `TrimAdapters_MatchesCutadaptOracle_On520NotationActionRevcompCases` (520 oracle rows end to end), `LinkedAdapter_GuideExample_AnchoredFiveRequired_ThreePrimeOptional` (locked guide values), `LinkedAdapter_RequiredFlags_DashA_DashG_AndOverrides`, `LinkedAdapter_HalfAndNoMatchRules`, `Actions_RetainMaskLowercaseCropNone_OnThreePrimeAdapter`, `Actions_LinkedAdapter_RetainKeepsBothAdapters_MaskMarksOutside`, `Actions_RetainAndCrop_RejectTimesAboveOne_NoneReportsAllRounds` (regression: `none` searches all rounds), `Revcomp_ChoosesBetterOrientation_IupacAwareCaseKept`, `Parser_NameParametersBracesAndEllipsis`, `FastaList_NamesParametersAndAnchoring`, `FindAdapterMatch_Linked_ReturnsLinkedMatchWithRetainedInterval`. MCP (`TrimAdaptersToolTests`): `TrimAdapters_LinkedAdapter_GuideExample_ViaCutadaptNotation`, `TrimAdapters_ActionsRevcompAndFastaFile`, extended `TrimAdapters_Validation`.
+
+
+## R4-WP3 addendum (F492, F493)
+`SequenceAssembler_NonAsciiFold_R4WP3_Tests`: `SequenceCase_ToLowerAsciiString_FoldsAsciiOnly`, `AdapterSequence_LongS_IsNotIupacS`, `LowercaseAction_AsciiOnly`. MCP (`AssemblyR4Wp3ToolsTests`, Alignment): `FindAdapterMatch_Binding_FullOccurrence`, `FindAdapterMatch_Binding_NoAdapter_IsNull_AndCutadaptNotation`.

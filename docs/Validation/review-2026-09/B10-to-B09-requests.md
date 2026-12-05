@@ -5,7 +5,7 @@ Source: `docs/Validation/review-2026-09/B10.md` "Cross-batch dedup requests" and
 (HEAD at the time of writing: see `git log`). Apply under the normal B09 rules (sourced, oracle-checked, tests, targeted tier) and answer with a
 "Post-completion"/B09.md line so B10 can drop the matching Leftovers entry.
 
-1. **ASCII folds (defect, 5 sites).** `Alignment/SequenceAligner.cs` ~86, 115, 298, 564, 718 call `ToUpperInvariant` on sequence characters:
+1. **ASCII folds (defect, 12 call sites, updated 2026-12-05).** `Alignment/SequenceAligner.cs` lines 86, 87, 115, 116, 298, 299, 564, 565, 718, 719, 821, 822 call `ToUpperInvariant` on sequence characters:
    `'ſ'` (U+017F) upper-cases to `S` and matches IUPAC/DNA `S`; the Kelvin sign U+212A lower-cases to `k`. Replace by `SequenceCase.ToUpperAscii`
    (and the additive `SequenceCase.ToLowerAscii`, both in `Core`). B10 did the same at all its sites (R2-WP2, F273) with one test per site
    (`SequenceAssembler_NonAsciiFold_R2WP2_Tests`, pattern to copy).

@@ -163,3 +163,7 @@ A20-4 (`extend` default true): `GenomeAssemblyAnalyzer_NucmerExtension_Tests.Fin
 
 ## R3-WP4b addendum (A20-15a, F381): nucmer -f / -r
 `NucmerOptions.ForwardOnly` / `ReverseOnly` (MCP `forwardOnly` / `reverseOnly`). Tests: `NucmerAlign_ForwardOnly_ReverseOnly_MatchTheStrandOracle` (12 rows of `nucmer_strand_oracle.py`: -f = forward record, -r = reverse record of the single-cluster extension transcription), `NucmerAlign_DefaultStrands_ReportBothStrandsOfTheQuery`, `NucmerAlign_ForwardAndReverseConflict_Throws`; MCP `NucmerAlign_ForwardOnlyReverseOnly_RestrictTheQueryStrand`.
+
+
+## R4-WP3 addendum (F491, F493)
+`GenomeAssemblyAnalyzer_NonAsciiFold_R4WP3_Tests`: `IupacComplementLower_AllBmpCharacters_EqualTheLiteralTigrincTable`, `IupacComplementLower_UStaysU_NStaysN_NonAsciiUnchanged`. MCP Chromosome: `FindReferenceAlignments_Binding_SubstringAlignsWithQuastCoordinates`, `FindReferenceAlignments_Binding_ReverseStrandAndNoExtend`.

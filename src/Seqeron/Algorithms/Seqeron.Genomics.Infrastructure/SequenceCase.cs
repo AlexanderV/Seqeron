@@ -40,6 +40,23 @@ public static class SequenceCase
     }
 
     /// <summary>
+    /// String form of <see cref="ToLowerAscii(char)"/>: lower-cases ASCII letters only (Kelvin sign U+212A is not k) and returns
+    /// <paramref name="s"/> itself when it has no ASCII upper-case letter. Length-preserving.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="s"/> is null.</exception>
+    public static string ToLowerAscii(string s)
+    {
+        ArgumentNullException.ThrowIfNull(s);
+        if (s.AsSpan().IndexOfAnyInRange('A', 'Z') < 0)
+            return s;
+        return string.Create(s.Length, s, static (dest, src) =>
+        {
+            for (int i = 0; i < src.Length; i++)
+                dest[i] = ToLowerAscii(src[i]);
+        });
+    }
+
+    /// <summary>
     /// Span form of <see cref="ToUpperAscii(char)"/>: writes the ASCII-upper-cased
     /// <paramref name="source"/> into <paramref name="destination"/> without allocating.
     /// </summary>

@@ -505,12 +505,13 @@ public static partial class GenomeAssemblyAnalyzer
     /// <c>postnuc</c> <c>Reverse_Complement</c>: with ASCII folding the two literal ports' default branches
     /// (<c>other</c> after lower-casing; <c>A-Z</c> lower-cased else unchanged) coincide. U+212A (Kelvin sign) is not k.
     /// </summary>
-    private static char IupacComplementLower(char c) => SequenceCase.ToLowerAscii(c) switch
+    private static char IupacComplementLower(char c)
     {
-        'a' => 't', 'c' => 'g', 'g' => 'c', 't' => 'a', 'r' => 'y', 'y' => 'r', 's' => 's', 'w' => 'w',
-        'm' => 'k', 'k' => 'm', 'b' => 'v', 'd' => 'h', 'h' => 'd', 'v' => 'b',
-        var other => other,
-    };
+        char lower = SequenceCase.ToLowerAscii(c);
+        // tigrinc.cc has no 'u': it stays 'u' (the canonical GetComplementBase maps U -> A). Canonical IUPAC table otherwise
+        // (SequenceExtensions.GetComplementBase, non-IUPAC symbols unchanged), folded back to lower case.
+        return lower == 'u' ? lower : SequenceCase.ToLowerAscii(SequenceExtensions.GetComplementBase(lower));
+    }
 
     /// <summary>Read_String normalisation: lower case, anything but a letter or '*' becomes 'x'. Index 0 is a sentinel.</summary>
     private static char[] DnadiffLoad(string s, bool reverse)

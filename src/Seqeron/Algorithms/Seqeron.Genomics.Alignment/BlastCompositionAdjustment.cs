@@ -100,7 +100,7 @@ public static class BlastCompositionAdjustment
     /// <summary>NCBIstdaa code of a <see cref="ProteinAligner.Labels"/> letter (unknown letters = X).</summary>
     public static int FromLabel(char c)
     {
-        int k = StdAaLetters.IndexOf(char.ToUpperInvariant(c));
+        int k = StdAaLetters.IndexOf(SequenceCase.ToUpperAscii(c));
         return k < 0 ? XChar : k;
     }
 

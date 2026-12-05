@@ -45,6 +45,7 @@
     <!-- ASSEMBLY-TRIM-001 (B10 R3-WP5): cutadapt adapter-trimming oracle rows (tools/review/oracles/B10/adapter_trim_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\cbs_matrix_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\seg_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\windowmasker_counts_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\tblastn_cbs_oracle_unbiased.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\adapter_trim_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\adapter_trim_oracle_r3wp9.jsonl" />

@@ -1210,6 +1210,29 @@ public class AlignmentTools
         return new TrimIndexResult(global::Seqeron.Genomics.Alignment.SequenceAssembler.PolyATrimIndex(sequence, revcomp));
     }
 
+    [McpServerTool(Name = "find_adapter_match", Title = "Reads — Best Adapter Match in One Read (cutadapt)", ReadOnly = true)]
+    [Description("Finds the best-matching adapter in one read without trimming (cutadapt MultipleAdapters.match_to): highest score, then fewest errors, then the first adapter; the match carries the adapter index, read/adapter coordinates, score and errors. Adapter notation, error rate (-e 0.1), minimum overlap (-O 3), indels and wildcards as in trim_adapters; null match = no adapter fits.")]
+    public static FindAdapterMatchResult FindAdapterMatch(
+        [Description("The read sequence.")] string read,
+        [Description("Adapters {sequence, type (back|front|anywhere|noninternal_back|noninternal_front|anchored_back|anchored_front, default back), errorRate?, minOverlap?, rightmost?}.")] AdapterInput[] adapters,
+        [Description("Maximum error rate (cutadapt -e, default 0.1).")] double errorRate = 0.1,
+        [Description("Minimum overlap between read and adapter (cutadapt -O, default 3, >= 1).")] int minOverlap = 3,
+        [Description("Allow insertions and deletions (default true).")] bool indels = true,
+        [Description("Interpret IUPAC codes in the adapters (default true).")] bool adapterWildcards = true,
+        [Description("Interpret IUPAC codes in the reads (default false).")] bool readWildcards = false,
+        [Description("cutadapt option strings '-a SPEC', '-g SPEC' or '-b SPEC' as in trim_adapters; appended after 'adapters'.")] string[]? cutadaptAdapters = null,
+        [Description("FASTA texts for the 'file:' notation: {path, content}.")] AdapterFileInput[]? adapterFiles = null)
+    {
+        if (read is null)
+            throw new ArgumentException("Read cannot be null", nameof(read));
+        if (adapters is null)
+            throw new ArgumentException("Adapters cannot be null", nameof(adapters));
+        var specs = BuildAdapterSpecs(adapters, cutadaptAdapters, adapterFiles);
+        var m = global::Seqeron.Genomics.Alignment.SequenceAssembler.FindAdapterMatch(
+            read, specs, errorRate, minOverlap, indels, adapterWildcards, readWildcards);
+        return new FindAdapterMatchResult(m is { } mm ? ToMatchDto(mm) : null);
+    }
+
     [McpServerTool(Name = "trim_adapters", Title = "Reads — Adapter Trimming (cutadapt -a/-g/-b)", ReadOnly = true)]
     [Description("cutadapt adapter removal (src/cutadapt _align.pyx Aligner.locate, adapters.py, modifiers.py AdapterCutter): every adapter is aligned semi-globally to the read (mismatches + indels, IUPAC N/R/Y... in the adapter, partial occurrences of >= minOverlap adapter bases at the allowed end, error rate = errors / aligned adapter length <= errorRate), the best adapter (highest score, then fewest errors, then first) is removed, up to 'times' rounds. Types: back (-a: adapter + following sequence removed), front (-g: adapter + preceding), anywhere (-b), noninternal_back (-a ADAPTERX), noninternal_front (-g XADAPTER), anchored_back (-a ADAPTER$), anchored_front (-g ^ADAPTER). Defaults -e 0.1, -O 3, --times 1. Also: cutadapt notation strings (cutadaptAdapters, e.g. '-a ^FIRST...SECOND;optional', '-g name=ACGT;e=0.2;noindels', '-a file:adapters.fasta' resolved against adapterFiles) incl. linked adapters, revcomp (--revcomp: search the reverse complement too, higher total score wins), action trim|retain|mask|lowercase|crop|none. Not part of the adapter cutter (separate cutadapt filters): --discard-trimmed/--discard-untrimmed (= keep reads whose Matches is empty/non-empty), -m/-M, --max-n, demultiplexing, paired-end.")]
     public static TrimAdaptersResult TrimAdapters(
@@ -1230,6 +1253,27 @@ public class AlignmentTools
             throw new ArgumentException("Reads cannot be null", nameof(reads));
         if (adapters is null)
             throw new ArgumentException("Adapters cannot be null", nameof(adapters));
+        var specs = BuildAdapterSpecs(adapters, cutadaptAdapters, adapterFiles);
+
+        var act = action?.Trim().ToLowerInvariant() switch
+        {
+            null or "" or "trim" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterAction.Trim,
+            "none" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterAction.None,
+            "retain" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterAction.Retain,
+            "mask" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterAction.Mask,
+            "lowercase" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterAction.Lowercase,
+            "crop" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterAction.Crop,
+            _ => throw new ArgumentException("action must be 'trim', 'retain', 'mask', 'lowercase', 'crop' or 'none'.", nameof(action)),
+        };
+        var trimmed = global::Seqeron.Genomics.Alignment.SequenceAssembler.TrimAdapters(
+            reads, specs, errorRate, minOverlap, times, indels, adapterWildcards, readWildcards, act, revcomp);
+        var dtos = trimmed.Select(t => new AdapterTrimmedReadDto(t.Sequence, t.Matches.Select(ToMatchDto).ToArray(), t.ReverseComplemented)).ToArray();
+        return new TrimAdaptersResult(dtos, dtos.Count(d => d.Matches.Length > 0), dtos.Count(d => d.ReverseComplemented));
+    }
+
+    private static List<global::Seqeron.Genomics.Alignment.SequenceAssembler.IAdapterSpec> BuildAdapterSpecs(
+        AdapterInput[] adapters, string[]? cutadaptAdapters, AdapterFileInput[]? adapterFiles)
+    {
         var specs = new List<global::Seqeron.Genomics.Alignment.SequenceAssembler.IAdapterSpec>(adapters.Length);
         foreach (var a in adapters)
         {
@@ -1271,21 +1315,7 @@ public class AlignmentTools
                     path => files.TryGetValue(path, out var text) ? text : throw new ArgumentException($"adapter file '{path}' not given in adapterFiles.")));
             }
         }
-
-        var act = action?.Trim().ToLowerInvariant() switch
-        {
-            null or "" or "trim" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterAction.Trim,
-            "none" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterAction.None,
-            "retain" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterAction.Retain,
-            "mask" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterAction.Mask,
-            "lowercase" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterAction.Lowercase,
-            "crop" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterAction.Crop,
-            _ => throw new ArgumentException("action must be 'trim', 'retain', 'mask', 'lowercase', 'crop' or 'none'.", nameof(action)),
-        };
-        var trimmed = global::Seqeron.Genomics.Alignment.SequenceAssembler.TrimAdapters(
-            reads, specs, errorRate, minOverlap, times, indels, adapterWildcards, readWildcards, act, revcomp);
-        var dtos = trimmed.Select(t => new AdapterTrimmedReadDto(t.Sequence, t.Matches.Select(ToMatchDto).ToArray(), t.ReverseComplemented)).ToArray();
-        return new TrimAdaptersResult(dtos, dtos.Count(d => d.Matches.Length > 0), dtos.Count(d => d.ReverseComplemented));
+        return specs;
     }
 
     private static AdapterMatchDto ToMatchDto(global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterMatch m)
@@ -1371,6 +1401,54 @@ public class AlignmentTools
             : global::Seqeron.Genomics.Alignment.SequenceAssembler.EstimateKmerCutoff(kmerHistogram!);
         return new KmerCutoffResult(cutoff);
     }
+
+    [McpServerTool(Name = "protein_local_align", Title = "Protein — Local Alignment with Affine Gaps (BLOSUM62 Smith-Waterman-Gotoh)", ReadOnly = true)]
+    [Description("Exhaustive local protein alignment (Smith-Waterman-Gotoh) with the NCBI BLOSUM62 matrix and BLAST's affine gap model (a gap of k residues costs gapOpen + k*gapExtend; BLAST existence 11 / extension 1 = 12 for one residue). Returns the best local alignment: raw score, 0-based inclusive coordinates in query and subject, identities, positives and alignment columns.")]
+    public static ProteinLocalAlignResult ProteinLocalAlign(
+        [Description("Query protein (amino-acid letters).")] string query,
+        [Description("Subject protein.")] string subject,
+        [Description("Gap existence cost (default 11, BLAST+ BLOSUM62).")] int gapOpen = global::Seqeron.Genomics.Alignment.ProteinAligner.DefaultGapOpen,
+        [Description("Gap extension cost per gap residue (default 1).")] int gapExtend = global::Seqeron.Genomics.Alignment.ProteinAligner.DefaultGapExtend)
+    {
+        if (query is null)
+            throw new ArgumentException("Query cannot be null", nameof(query));
+        if (subject is null)
+            throw new ArgumentException("Subject cannot be null", nameof(subject));
+        var a = global::Seqeron.Genomics.Alignment.ProteinAligner.LocalAlignAffine(query, subject, gapOpen, gapExtend);
+        return new ProteinLocalAlignResult(a.Score, a.QueryStart, a.QueryEnd, a.SubjectStart, a.SubjectEnd, a.Identities, a.Positives, a.Columns, a.Identity);
+    }
+
+    [McpServerTool(Name = "blast_evalue", Title = "BLAST — Protein Bit Score and E-value (BLOSUM62 Karlin-Altschul / Spouge)", ReadOnly = true)]
+    [Description("NCBI BLAST statistics of a gapped BLOSUM62 protein alignment score (blast_stat.c): the tabulated Karlin-Altschul parameters lambda, K, H, alpha, beta for the gap costs (BLAST+ default 11/1: 0.267, 0.041, 0.14, 1.9, -30), the bit score (lambda*S - ln K)/ln 2, the BLAST length adjustment and the E-value K*m'*n'*exp(-lambda*S) with effective lengths m' = m - l, n' = max(n - N*l, 1). With subjectLength also the BLAST+ 2.x Spouge finite-size-corrected E-value (BLAST_SpougeStoE) scaled to the database by databaseLength/subjectLength (translated subjects: databaseLength = nucleotides / 3, subjectLength = translated frame length). Gap costs outside the NCBI table are rejected.")]
+    public static BlastEvalueResult BlastEvalue(
+        [Description("Raw alignment score S.")] double rawScore,
+        [Description("Query length m in residues (>= 1).")] long queryLength,
+        [Description("Total database length n in residues (>= 1).")] long databaseLength,
+        [Description("Number of database sequences N (>= 1, default 1).")] long databaseSequences = 1,
+        [Description("Length of the subject (translated frame) for the Spouge E-value; omitted = no Spouge E-value.")] long? subjectLength = null,
+        [Description("Gap existence cost (default 11).")] int gapOpen = 11,
+        [Description("Gap extension cost (default 1).")] int gapExtend = 1)
+    {
+        var p = global::Seqeron.Genomics.Alignment.BlastStatistics.GetBlosum62GappedParameters(gapOpen, gapExtend);
+        double e = global::Seqeron.Genomics.Alignment.BlastStatistics.EValue(rawScore, p, queryLength, databaseLength, databaseSequences);
+        int ell = global::Seqeron.Genomics.Alignment.BlastStatistics.ComputeLengthAdjustment(p, queryLength, databaseLength, databaseSequences);
+        double? spouge = null;
+        if (subjectLength is { } n)
+        {
+            if (n < 1)
+                throw new ArgumentOutOfRangeException(nameof(subjectLength), "Subject length must be at least 1.");
+            spouge = global::Seqeron.Genomics.Alignment.BlastStatistics.SpougeEValue(
+                rawScore, global::Seqeron.Genomics.Alignment.BlastStatistics.GetBlosum62SpougeParameters(gapOpen, gapExtend), queryLength, n, databaseLength);
+        }
+        return new BlastEvalueResult(p.Lambda, p.K, p.H, p.Alpha, p.Beta,
+            global::Seqeron.Genomics.Alignment.BlastStatistics.BitScore(rawScore, p), ell, e, spouge);
+    }
+
+    [McpServerTool(Name = "blast_karlin_p_to_e", Title = "BLAST — P-value to E-value (BLAST_KarlinPtoE)", ReadOnly = true)]
+    [Description("BLAST_KarlinPtoE (ncbi_math / blast_stat.c): E = -ln(1 - p), computed with the BLAST_Log1p series so tiny p keep their precision (p = 1 gives INT4_MAX = 2147483647; p outside [0, 1] gives INT4_MIN = -2147483648, as BLAST). The sum-statistics conversion of blast_sum_statistics.")]
+    public static KarlinPToEResult BlastKarlinPToE(
+        [Description("P-value in [0, 1].")] double p)
+        => new(global::Seqeron.Genomics.Alignment.BlastSumStatistics.KarlinPtoE(p));
 
     [McpServerTool(Name = "mate_edge_length", Title = "Assembly — Mate-Edge Length (Huson et al. 2002)", ReadOnly = true)]
     [Description("Length of the mate-edge of one mate pair (Huson, Reinert & Myers 2002, section 2.2): l(e) = m - (l(B) - p1(f)) - p1(g), where m is the library mean insert, l(B) the length of the contig holding the first mate f, p1(f) its position in that contig and p1(g) the position of the second mate g in the next contig (positions 1-based, 1..length). The per-pair input of bundle_mate_edges.")]

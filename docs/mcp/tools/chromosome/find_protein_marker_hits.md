@@ -18,7 +18,7 @@ Lists the local alignments of one protein marker to the six-frame translation of
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.ProteinMarkers.cs#L144](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProteinMarkers.cs#L144)
+- Source: [GenomeAssemblyAnalyzer.ProteinMarkers.cs#L148](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProteinMarkers.cs#L148)
 - Algorithm: [Assembly Completeness](../../../algorithms/Assembly/Assembly_Completeness.md)
 
 ## Input Schema

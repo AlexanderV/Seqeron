@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "protein_local_align",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "ProteinAligner.LocalAlignAffine",
+  "docRef": "Seqeron.Genomics.Alignment/ProteinAligner.cs#L90",
+  "description": "Exhaustive local protein alignment (Smith-Waterman-Gotoh) with the NCBI BLOSUM62 matrix and BLAST's affine gap model (a gap of k residues costs gapOpen + k*gapExtend; BLAST existence 11 / extension 1 = 12 for one residue). Returns the best local alignment: raw score, 0-based inclusive coordinates in query and subject, identities, positives and alignment columns.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "query": {
+        "type": "string",
+        "description": "Query protein (amino-acid letters)."
+      },
+      "subject": {
+        "type": "string",
+        "description": "Subject protein."
+      },
+      "gapOpen": {
+        "type": "integer",
+        "description": "Gap existence cost (default 11, BLAST+ BLOSUM62).",
+        "default": 11
+      },
+      "gapExtend": {
+        "type": "integer",
+        "description": "Gap extension cost per gap residue (default 1).",
+        "default": 1
+      }
+    },
+    "required": [
+      "query",
+      "subject"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "score": {
+        "type": "integer",
+        "description": "Raw alignment score."
+      },
+      "queryStart": {
+        "type": "integer",
+        "description": "0-based start in the query."
+      },
+      "queryEnd": {
+        "type": "integer",
+        "description": "0-based inclusive end in the query."
+      },
+      "subjectStart": {
+        "type": "integer",
+        "description": "0-based start in the subject."
+      },
+      "subjectEnd": {
+        "type": "integer",
+        "description": "0-based inclusive end in the subject."
+      },
+      "identities": {
+        "type": "integer",
+        "description": "Identical aligned residue pairs."
+      },
+      "positives": {
+        "type": "integer",
+        "description": "Aligned pairs with a positive BLOSUM62 score."
+      },
+      "columns": {
+        "type": "integer",
+        "description": "Alignment columns including gap columns."
+      },
+      "identity": {
+        "type": "number",
+        "description": "identities / columns."
+      }
+    },
+    "required": [
+      "score",
+      "queryStart",
+      "queryEnd",
+      "subjectStart",
+      "subjectEnd",
+      "identities",
+      "positives",
+      "columns",
+      "identity"
+    ]
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "query or subject is null"
+    },
+    {
+      "code": 4002,
+      "message": "a gap cost is negative"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Self alignment of tryptophans",
+      "input": {
+        "query": "WWWW",
+        "subject": "WWWW"
+      },
+      "output": "score 44 (4 x BLOSUM62 W/W = 11), queryStart 0, queryEnd 3, subjectStart 0, subjectEnd 3, identities 4, positives 4, columns 4, identity 1.0"
+    }
+  ]
+}

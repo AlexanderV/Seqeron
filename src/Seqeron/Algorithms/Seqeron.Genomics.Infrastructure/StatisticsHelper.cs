@@ -1933,6 +1933,115 @@ namespace Seqeron.Genomics.Infrastructure
         }
 
         private static bool? Not(bool? a) => a.HasValue ? !a.Value : null;
+
+        private const double Fd_erx = 8.45062911510467529297e-01;
+        private const double Fd_efx = 1.28379167095512586316e-01;
+        private const double Fd_efx8 = 1.02703333676410069053e+00;
+        private const double Fd_pp0 = 1.28379167095512558561e-01;
+        private const double Fd_pp1 = -3.25042107247001499370e-01;
+        private const double Fd_pp2 = -2.84817495755985104766e-02;
+        private const double Fd_pp3 = -5.77027029648944159157e-03;
+        private const double Fd_pp4 = -2.37630166566501626084e-05;
+        private const double Fd_qq1 = 3.97917223959155352819e-01;
+        private const double Fd_qq2 = 6.50222499887672944485e-02;
+        private const double Fd_qq3 = 5.08130628187576562776e-03;
+        private const double Fd_qq4 = 1.32494738004321644526e-04;
+        private const double Fd_qq5 = -3.96022827877536812320e-06;
+        private const double Fd_pa0 = -2.36211856075265944077e-03;
+        private const double Fd_pa1 = 4.14856118683748331666e-01;
+        private const double Fd_pa2 = -3.72207876035701323847e-01;
+        private const double Fd_pa3 = 3.18346619901161753674e-01;
+        private const double Fd_pa4 = -1.10894694282396677476e-01;
+        private const double Fd_pa5 = 3.54783043256182359371e-02;
+        private const double Fd_pa6 = -2.16637559486879084300e-03;
+        private const double Fd_qa1 = 1.06420880400844228286e-01;
+        private const double Fd_qa2 = 5.40397917702171048937e-01;
+        private const double Fd_qa3 = 7.18286544141962662868e-02;
+        private const double Fd_qa4 = 1.26171219808761642112e-01;
+        private const double Fd_qa5 = 1.36370839120290507362e-02;
+        private const double Fd_qa6 = 1.19844998467991074170e-02;
+        private const double Fd_ra0 = -9.86494403484714822705e-03;
+        private const double Fd_ra1 = -6.93858572707181764372e-01;
+        private const double Fd_ra2 = -1.05586262253232909814e+01;
+        private const double Fd_ra3 = -6.23753324503260060396e+01;
+        private const double Fd_ra4 = -1.62396669462573470355e+02;
+        private const double Fd_ra5 = -1.84605092906711035994e+02;
+        private const double Fd_ra6 = -8.12874355063065934246e+01;
+        private const double Fd_ra7 = -9.81432934416914548592e+00;
+        private const double Fd_sa1 = 1.96512716674392571292e+01;
+        private const double Fd_sa2 = 1.37657754143519042600e+02;
+        private const double Fd_sa3 = 4.34565877475229228821e+02;
+        private const double Fd_sa4 = 6.45387271733267880336e+02;
+        private const double Fd_sa5 = 4.29008140027567833386e+02;
+        private const double Fd_sa6 = 1.08635005541779435134e+02;
+        private const double Fd_sa7 = 6.57024977031928170135e+00;
+        private const double Fd_sa8 = -6.04244152148580987438e-02;
+        private const double Fd_rb0 = -9.86494292470009928597e-03;
+        private const double Fd_rb1 = -7.99283237680523006574e-01;
+        private const double Fd_rb2 = -1.77579549177547519889e+01;
+        private const double Fd_rb3 = -1.60636384855821916062e+02;
+        private const double Fd_rb4 = -6.37566443368389627722e+02;
+        private const double Fd_rb5 = -1.02509513161107724954e+03;
+        private const double Fd_rb6 = -4.83519191608651397019e+02;
+        private const double Fd_sb1 = 3.03380607434824582924e+01;
+        private const double Fd_sb2 = 3.25792512996573918826e+02;
+        private const double Fd_sb3 = 1.53672958608443695994e+03;
+        private const double Fd_sb4 = 3.19985821950859553908e+03;
+        private const double Fd_sb5 = 2.55305040643316442583e+03;
+        private const double Fd_sb6 = 4.74528541206955367215e+02;
+        private const double Fd_sb7 = -2.24409524465858183362e+01;
+
+        /// <summary>
+        /// Error function rounded like the C library's <c>erf</c> (Sun fdlibm <c>s_erf.c</c>, the code behind CPython's <c>math.erf</c> / glibc;
+        /// transcribed from the Go port of the same file). Unlike <see cref="Erf"/> (A&amp;S 7.1.26, 1.5e-7) and <see cref="ErfAccurate"/>
+        /// it reproduces <c>math.erf</c> bit for bit (except last-bit differences of <c>exp</c>); used where a derivative-based root search
+        /// differences values that equal 1 up to 1e-16 (BESST log-normal gap estimator). Moved from Alignment/FdlibmErf.cs (A21-15).
+        /// </summary>
+        public static double ErfFdlibm(double x)
+        {
+            const double veryTiny = 2.848094538889218e-306, small = 1.0 / (1 << 28);
+            if (double.IsNaN(x)) return double.NaN;
+            if (double.IsPositiveInfinity(x)) return 1;
+            if (double.IsNegativeInfinity(x)) return -1;
+            bool sign = false;
+            if (x < 0) { x = -x; sign = true; }
+            if (x < 0.84375)
+            {
+                double temp;
+                if (x < small)
+                    temp = x < veryTiny ? 0.125 * (8.0 * x + Fd_efx8 * x) : x + Fd_efx * x;
+                else
+                {
+                    double z = x * x;
+                    double r = Fd_pp0 + z * (Fd_pp1 + z * (Fd_pp2 + z * (Fd_pp3 + z * Fd_pp4)));
+                    double s = 1 + z * (Fd_qq1 + z * (Fd_qq2 + z * (Fd_qq3 + z * (Fd_qq4 + z * Fd_qq5))));
+                    temp = x + x * (r / s);
+                }
+                return sign ? -temp : temp;
+            }
+            if (x < 1.25)
+            {
+                double s = x - 1;
+                double p = Fd_pa0 + s * (Fd_pa1 + s * (Fd_pa2 + s * (Fd_pa3 + s * (Fd_pa4 + s * (Fd_pa5 + s * Fd_pa6)))));
+                double q = 1 + s * (Fd_qa1 + s * (Fd_qa2 + s * (Fd_qa3 + s * (Fd_qa4 + s * (Fd_qa5 + s * Fd_qa6)))));
+                return sign ? -Fd_erx - p / q : Fd_erx + p / q;
+            }
+            if (x >= 6) return sign ? -1 : 1;
+            double t = 1 / (x * x), rr, ss;
+            if (x < 1 / 0.35)
+            {
+                rr = Fd_ra0 + t * (Fd_ra1 + t * (Fd_ra2 + t * (Fd_ra3 + t * (Fd_ra4 + t * (Fd_ra5 + t * (Fd_ra6 + t * Fd_ra7))))));
+                ss = 1 + t * (Fd_sa1 + t * (Fd_sa2 + t * (Fd_sa3 + t * (Fd_sa4 + t * (Fd_sa5 + t * (Fd_sa6 + t * (Fd_sa7 + t * Fd_sa8)))))));
+            }
+            else
+            {
+                rr = Fd_rb0 + t * (Fd_rb1 + t * (Fd_rb2 + t * (Fd_rb3 + t * (Fd_rb4 + t * (Fd_rb5 + t * Fd_rb6)))));
+                ss = 1 + t * (Fd_sb1 + t * (Fd_sb2 + t * (Fd_sb3 + t * (Fd_sb4 + t * (Fd_sb5 + t * (Fd_sb6 + t * Fd_sb7))))));
+            }
+            double zz = BitConverter.Int64BitsToDouble(BitConverter.DoubleToInt64Bits(x) & unchecked((long)0xffffffff00000000UL));
+            double e = Math.Exp(-zz * zz - 0.5625) * Math.Exp((zz - x) * (zz + x) + rr / ss);
+            return sign ? e / x - 1 : 1 - e / x;
+        }
     }
 
     /// <summary>

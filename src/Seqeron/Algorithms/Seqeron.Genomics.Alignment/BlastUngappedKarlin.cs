@@ -50,7 +50,7 @@ public static class BlastUngappedKarlin
         double total = 0;
         foreach (char ch in query)
         {
-            int i = ProteinAligner.Labels.IndexOf(char.ToUpperInvariant(ch));
+            int i = ProteinAligner.Labels.IndexOf(SequenceCase.ToUpperAscii(ch));
             if (i is >= 0 and < 20) { comp[i]++; total++; }
         }
         if (total == 0) return Standard;
@@ -90,13 +90,8 @@ public static class BlastUngappedKarlin
         return k < 0 ? Standard : new Block(lambda, k, h);
     }
 
-    internal static int Gcd(int a, int b)
-    {
-        if (b < 0) b = -b;
-        if (a < 0) a = -a;
-        while (b != 0) { int c = a % b; a = b; b = c; }
-        return a;
-    }
+    /// <summary>Greatest common divisor (non-negative; Gcd(0, 0) = 0) via the BCL <see cref="System.Numerics.BigInteger.GreatestCommonDivisor"/>.</summary>
+    internal static int Gcd(int a, int b) => (int)System.Numerics.BigInteger.GreatestCommonDivisor(a, b);
 
     internal static double LambdaNR(Func<int, double> probs, int low, int high, double lambda0 = 0.5)
     {

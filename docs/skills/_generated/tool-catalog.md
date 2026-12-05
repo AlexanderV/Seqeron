@@ -4,7 +4,7 @@
 
 <!-- BEGIN generated: do not edit by hand -->
 
-## Alignment (58 tools)
+## Alignment (62 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -15,6 +15,8 @@
 | `assemble_olc` | `SequenceAssembler.AssembleOLC` | [doc](../../mcp/tools/alignment/assemble_olc.md) |
 | `assemble_string_graph` | `SequenceAssembler.AssembleStringGraph` | [doc](../../mcp/tools/alignment/assemble_string_graph.md) |
 | `assembly_stats` | `SequenceAssembler.CalculateStats` | [doc](../../mcp/tools/alignment/assembly_stats.md) |
+| `blast_evalue` | `BlastStatistics.SpougeEValue` | [doc](../../mcp/tools/alignment/blast_evalue.md) |
+| `blast_karlin_p_to_e` | `BlastSumStatistics.KarlinPtoE` | [doc](../../mcp/tools/alignment/blast_karlin_p_to_e.md) |
 | `bowtie_mapq2` | `SequenceAssembler.BowtieMapq2` | [doc](../../mcp/tools/alignment/bowtie_mapq2.md) |
 | `bowtie_min_score` | `SequenceAssembler.BowtieMinScore` | [doc](../../mcp/tools/alignment/bowtie_min_score.md) |
 | `build_de_bruijn_graph` | `SequenceAssembler.BuildDeBruijnGraph` | [doc](../../mcp/tools/alignment/build_de_bruijn_graph.md) |
@@ -34,6 +36,7 @@
 | `estimate_insert_size` | `SequenceAssembler.EstimateInsertSize` | [doc](../../mcp/tools/alignment/estimate_insert_size.md) |
 | `estimate_kmer_cutoff` | `SequenceAssembler.EstimateKmerCutoff` | [doc](../../mcp/tools/alignment/estimate_kmer_cutoff.md) |
 | `estimate_quake_cutoff` | `SequenceAssembler.EstimateQuakeCutoff` | [doc](../../mcp/tools/alignment/estimate_quake_cutoff.md) |
+| `find_adapter_match` | `SequenceAssembler.FindAdapterMatch` | [doc](../../mcp/tools/alignment/find_adapter_match.md) |
 | `find_all_overlaps` | `SequenceAssembler.FindAllOverlaps` | [doc](../../mcp/tools/alignment/find_all_overlaps.md) |
 | `find_all_overlaps_gapped` | `SequenceAssembler.FindAllOverlapsGapped` | [doc](../../mcp/tools/alignment/find_all_overlaps_gapped.md) |
 | `find_best_match` | `ApproximateMatcher.FindBestMatch` | [doc](../../mcp/tools/alignment/find_best_match.md) |
@@ -57,6 +60,7 @@
 | `nextseq_trim_index` | `SequenceAssembler.NextSeqTrimIndex` | [doc](../../mcp/tools/alignment/nextseq_trim_index.md) |
 | `place_read_pairs` | `SequenceAssembler.PlaceReadPairs` | [doc](../../mcp/tools/alignment/place_read_pairs.md) |
 | `poly_a_trim_index` | `SequenceAssembler.PolyATrimIndex` | [doc](../../mcp/tools/alignment/poly_a_trim_index.md) |
+| `protein_local_align` | `ProteinAligner.LocalAlignAffine` | [doc](../../mcp/tools/alignment/protein_local_align.md) |
 | `quality_trim_index` | `SequenceAssembler.QualityTrimIndex` | [doc](../../mcp/tools/alignment/quality_trim_index.md) |
 | `quality_trim_reads` | `SequenceAssembler.QualityTrimReads` | [doc](../../mcp/tools/alignment/quality_trim_reads.md) |
 | `resolve_repeats_with_read_pairs` | `SequenceAssembler.ResolveRepeatsWithReadPairs` | [doc](../../mcp/tools/alignment/resolve_repeats_with_read_pairs.md) |
@@ -340,10 +344,11 @@
 | `variant_statistics` | `VariantCaller.CalculateStatistics` | [doc](../../mcp/tools/annotation/variant_statistics.md) |
 | `variants_to_vcf` | `VariantCaller.ToVcfLines` | [doc](../../mcp/tools/annotation/variants_to_vcf.md) |
 
-## Chromosome (54 tools)
+## Chromosome (60 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
+| `agp_component_type_of` | `GenomeAssemblyAnalyzer.AgpComponentTypeOf` | [doc](../../mcp/tools/chromosome/agp_component_type_of.md) |
 | `align_protein_to_window` | `GenomeAssemblyAnalyzer.AlignProteinToWindow` | [doc](../../mcp/tools/chromosome/align_protein_to_window.md) |
 | `analyze_centromere` | `ChromosomeAnalyzer.AnalyzeCentromere` | [doc](../../mcp/tools/chromosome/analyze_centromere.md) |
 | `analyze_karyotype` | `ChromosomeAnalyzer.AnalyzeKaryotype` | [doc](../../mcp/tools/chromosome/analyze_karyotype.md) |
@@ -361,6 +366,7 @@
 | `classify_profile_domain_rows` | `GenomeAssemblyAnalyzer.ClassifyProfileDomainRows` | [doc](../../mcp/tools/chromosome/classify_profile_domain_rows.md) |
 | `compare_assemblies` | `GenomeAssemblyAnalyzer.CompareAssemblies` | [doc](../../mcp/tools/chromosome/compare_assemblies.md) |
 | `compare_assemblies_minhash` | `GenomeAssemblyAnalyzer.CompareAssembliesMinHash` | [doc](../../mcp/tools/chromosome/compare_assemblies_minhash.md) |
+| `convert_windowmasker_counts` | `GenomeAssemblyAnalyzer.ConvertWindowMaskerCounts` | [doc](../../mcp/tools/chromosome/convert_windowmasker_counts.md) |
 | `delta_filter_alignments` | `GenomeAssemblyAnalyzer.DeltaFilter` | [doc](../../mcp/tools/chromosome/delta_filter_alignments.md) |
 | `detect_aneuploidy` | `ChromosomeAnalyzer.DetectAneuploidy` | [doc](../../mcp/tools/chromosome/detect_aneuploidy.md) |
 | `detect_ploidy` | `ChromosomeAnalyzer.DetectPloidy` | [doc](../../mcp/tools/chromosome/detect_ploidy.md) |
@@ -377,6 +383,7 @@
 | `find_marker_hits` | `GenomeAssemblyAnalyzer.FindMarkerHits` | [doc](../../mcp/tools/chromosome/find_marker_hits.md) |
 | `find_orf_segments` | `GenomeAssemblyAnalyzer.FindOrfSegments` | [doc](../../mcp/tools/chromosome/find_orf_segments.md) |
 | `find_protein_marker_hits` | `GenomeAssemblyAnalyzer.FindProteinMarkerHits` | [doc](../../mcp/tools/chromosome/find_protein_marker_hits.md) |
+| `find_reference_alignments` | `GenomeAssemblyAnalyzer.FindReferenceAlignments` | [doc](../../mcp/tools/chromosome/find_reference_alignments.md) |
 | `find_repetitive_regions` | `GenomeAssemblyAnalyzer.FindRepetitiveRegions` | [doc](../../mcp/tools/chromosome/find_repetitive_regions.md) |
 | `find_spliced_protein_hits` | `GenomeAssemblyAnalyzer.FindSplicedProteinHits` | [doc](../../mcp/tools/chromosome/find_spliced_protein_hits.md) |
 | `find_suspicious_regions` | `GenomeAssemblyAnalyzer.FindSuspiciousRegions` | [doc](../../mcp/tools/chromosome/find_suspicious_regions.md) |
@@ -394,10 +401,13 @@
 | `nucmer_align_assemblies` | `GenomeAssemblyAnalyzer.NucmerAlign` | [doc](../../mcp/tools/chromosome/nucmer_align_assemblies.md) |
 | `nx_curve` | `GenomeAssemblyAnalyzer.CalculateNxCurve` | [doc](../../mcp/tools/chromosome/nx_curve.md) |
 | `nx_statistics` | `GenomeAssemblyAnalyzer.CalculateNx` | [doc](../../mcp/tools/chromosome/nx_statistics.md) |
+| `parse_busco_length_cutoffs` | `GenomeAssemblyAnalyzer.ParseBuscoLengthCutoffs` | [doc](../../mcp/tools/chromosome/parse_busco_length_cutoffs.md) |
+| `parse_busco_score_cutoffs` | `GenomeAssemblyAnalyzer.ParseBuscoScoreCutoffs` | [doc](../../mcp/tools/chromosome/parse_busco_score_cutoffs.md) |
 | `predict_g_bands` | `ChromosomeAnalyzer.PredictGBands` | [doc](../../mcp/tools/chromosome/predict_g_bands.md) |
 | `repeat_content` | `GenomeAssemblyAnalyzer.CalculateRepeatContent` | [doc](../../mcp/tools/chromosome/repeat_content.md) |
 | `sort_by_length` | `GenomeAssemblyAnalyzer.SortByLength` | [doc](../../mcp/tools/chromosome/sort_by_length.md) |
 | `window_masker_thresholds` | `GenomeAssemblyAnalyzer.ComputeWindowMaskerThresholds` | [doc](../../mcp/tools/chromosome/window_masker_thresholds.md) |
+| `windowmasker_counts` | `GenomeAssemblyAnalyzer.GenerateWindowMaskerCounts` | [doc](../../mcp/tools/chromosome/windowmasker_counts.md) |
 
 ## Core (18 tools)
 

@@ -152,3 +152,7 @@ New public constant `GenomeAssemblyAnalyzer.DefaultMinContigLength` = 500; MCP `
 ## R4-WP2 addendum (2026-12-05): MCP `evaluate_assembly_reference` / `analyze_reference_alignments` expose three more QUAST thresholds (F483)
 
 `unalignedPartSize` (500), `unalignedMisassemblyThreshold` (0.5), `nsBreakThreshold` (10) forward to `QuastOptions` (same sources: `qconfig.py` 4.6.3 line 75 / master 85-86, 235). Tests (`QuastThresholdForwardingTests`): each non-default value reproduces the library report with the same `QuastOptions` and differs from the default report (1000 unaligned bases at part size 1500 -> 0 partially unaligned contigs instead of 1; 1000/3000 aligned relocation at threshold 0.3 vs 0.5; a 20-N gap is a scaffold gap at the default 10 and a plain relocation at 30), for both tools.
+
+## R4-WP3 addendum (2026-12-05): `agp_component_type_of` (A21-21, F493)
+
+MCP tool over `AgpComponentTypeOf`: AGP v2.1 column 5 `U` for exactly 100 (unknown size, column 6b of the NCBI AGP specification), `N` otherwise (tests 10, 99, 100, 101).

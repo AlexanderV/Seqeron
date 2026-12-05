@@ -13,6 +13,8 @@
 | `assemble_olc` | Alignment | `SequenceAssembler.AssembleOLC` | [doc](../../../../docs/mcp/tools/alignment/assemble_olc.md) |
 | `assemble_string_graph` | Alignment | `SequenceAssembler.AssembleStringGraph` | [doc](../../../../docs/mcp/tools/alignment/assemble_string_graph.md) |
 | `assembly_stats` | Alignment | `SequenceAssembler.CalculateStats` | [doc](../../../../docs/mcp/tools/alignment/assembly_stats.md) |
+| `blast_evalue` | Alignment | `BlastStatistics.SpougeEValue` | [doc](../../../../docs/mcp/tools/alignment/blast_evalue.md) |
+| `blast_karlin_p_to_e` | Alignment | `BlastSumStatistics.KarlinPtoE` | [doc](../../../../docs/mcp/tools/alignment/blast_karlin_p_to_e.md) |
 | `bowtie_mapq2` | Alignment | `SequenceAssembler.BowtieMapq2` | [doc](../../../../docs/mcp/tools/alignment/bowtie_mapq2.md) |
 | `bowtie_min_score` | Alignment | `SequenceAssembler.BowtieMinScore` | [doc](../../../../docs/mcp/tools/alignment/bowtie_min_score.md) |
 | `build_de_bruijn_graph` | Alignment | `SequenceAssembler.BuildDeBruijnGraph` | [doc](../../../../docs/mcp/tools/alignment/build_de_bruijn_graph.md) |
@@ -32,6 +34,7 @@
 | `estimate_insert_size` | Alignment | `SequenceAssembler.EstimateInsertSize` | [doc](../../../../docs/mcp/tools/alignment/estimate_insert_size.md) |
 | `estimate_kmer_cutoff` | Alignment | `SequenceAssembler.EstimateKmerCutoff` | [doc](../../../../docs/mcp/tools/alignment/estimate_kmer_cutoff.md) |
 | `estimate_quake_cutoff` | Alignment | `SequenceAssembler.EstimateQuakeCutoff` | [doc](../../../../docs/mcp/tools/alignment/estimate_quake_cutoff.md) |
+| `find_adapter_match` | Alignment | `SequenceAssembler.FindAdapterMatch` | [doc](../../../../docs/mcp/tools/alignment/find_adapter_match.md) |
 | `find_all_overlaps` | Alignment | `SequenceAssembler.FindAllOverlaps` | [doc](../../../../docs/mcp/tools/alignment/find_all_overlaps.md) |
 | `find_all_overlaps_gapped` | Alignment | `SequenceAssembler.FindAllOverlapsGapped` | [doc](../../../../docs/mcp/tools/alignment/find_all_overlaps_gapped.md) |
 | `find_best_match` | Alignment | `ApproximateMatcher.FindBestMatch` | [doc](../../../../docs/mcp/tools/alignment/find_best_match.md) |
@@ -55,6 +58,7 @@
 | `nextseq_trim_index` | Alignment | `SequenceAssembler.NextSeqTrimIndex` | [doc](../../../../docs/mcp/tools/alignment/nextseq_trim_index.md) |
 | `place_read_pairs` | Alignment | `SequenceAssembler.PlaceReadPairs` | [doc](../../../../docs/mcp/tools/alignment/place_read_pairs.md) |
 | `poly_a_trim_index` | Alignment | `SequenceAssembler.PolyATrimIndex` | [doc](../../../../docs/mcp/tools/alignment/poly_a_trim_index.md) |
+| `protein_local_align` | Alignment | `ProteinAligner.LocalAlignAffine` | [doc](../../../../docs/mcp/tools/alignment/protein_local_align.md) |
 | `quality_trim_index` | Alignment | `SequenceAssembler.QualityTrimIndex` | [doc](../../../../docs/mcp/tools/alignment/quality_trim_index.md) |
 | `quality_trim_reads` | Alignment | `SequenceAssembler.QualityTrimReads` | [doc](../../../../docs/mcp/tools/alignment/quality_trim_reads.md) |
 | `resolve_repeats_with_read_pairs` | Alignment | `SequenceAssembler.ResolveRepeatsWithReadPairs` | [doc](../../../../docs/mcp/tools/alignment/resolve_repeats_with_read_pairs.md) |

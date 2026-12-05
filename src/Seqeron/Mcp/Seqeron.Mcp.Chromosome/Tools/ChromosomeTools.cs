@@ -459,7 +459,9 @@ public class ChromosomeTools
         [Description("Merge pass abs_merge_cutoff_dist (default 8): intervals this close are merged unconditionally.")] int absMergeCutoffDistance = 8,
         [Description("Merge pass mean_merge_cutoff_dist (default 50): intervals farther apart are never merged by score.")] int meanMergeCutoffDistance = 50,
         [Description("Merge pass merge_unit_step (default 1, 1..255).")] int mergeUnitStep = 1,
-        [Description("Discontiguous unit mask, e.g. '1101' (1 = base used, 0 = skipped; NCBI CSeqMaskerWindowPattern with inverted bits): unit size = number of 1s, window unit span = mask length; kmerSize is then ignored (default none = contiguous k-mers). With the merge pass and mergeUnitStep > 1 an interval near the sequence end can make the toolkit's pattern window loop forever: this is reported as an error.")] string? pattern = null)
+        [Description("Discontiguous unit mask, e.g. '1101' (1 = base used, 0 = skipped; NCBI CSeqMaskerWindowPattern with inverted bits): unit size = number of 1s, window unit span = mask length; kmerSize is then ignored (default none = contiguous k-mers). With the merge pass and mergeUnitStep > 1 an interval near the sequence end can make the toolkit's pattern window loop forever: this is reported as an error.")] string? pattern = null,
+        [Description("windowmasker -ustat: a precomputed unit-counts file as text (ascii or oascii format, e.g. from windowmasker_counts or the real windowmasker -mk_counts). The sequences are masked with the table's counts instead of their own: kmerSize/bothStrands are ignored (unit size from the table), T_threshold/T_extend/T_low/T_high default to the table's header (-t_thres/-t_extend = minCopies/extendCopies, -t_high = highCount, -t_low = lowCount drops ascii units below it, -set_t_low/-set_t_high = useMinCount/useMaxCount); percentile options are rejected. Default null = count the input itself.")] string? countsText = null,
+        [Description("Like countsText for any format as base64 of the file bytes (binary / obinary included); exclusive with countsText.")] string? countsBase64 = null)
     {
         if (sequences is null)
             throw new ArgumentException("Sequences cannot be null", nameof(sequences));
@@ -470,6 +472,7 @@ public class ChromosomeTools
         if (windowSize <= 0)
             throw new ArgumentException("Window size must be positive", nameof(windowSize));
 
+        var counts = ParseCountsInput(countsText, countsBase64);
         bool anyOption = thresholdPercentile is not null || extendPercentile is not null || lowCount is not null
             || lowPercentile is not null || highCount is not null || highPercentile is not null
             || useMinCount is not null || useMaxCount is not null || mergePass || pattern is not null;
@@ -494,7 +497,7 @@ public class ChromosomeTools
             : null;
 
         return new(SourceGa.FindRepetitiveRegions(
-                sequences.Select(s => (s.Id, s.Sequence)), kmerSize, minCopies, windowSize, bothStrands, extendCopies, options)
+                sequences.Select(s => (s.Id, s.Sequence)), kmerSize, minCopies, windowSize, bothStrands, extendCopies, options, counts)
             .Select(r => new RepetitiveRegion(r.SequenceId, r.Start, r.End, r.Copies))
             .ToList());
     }
@@ -800,6 +803,47 @@ public class ChromosomeTools
         return SourceGa.AnalyzeReferenceAlignments(
             reference.Select(s => (s.Id, s.Sequence)).ToList(), assembly.Select(s => (s.Id, s.Sequence)).ToList(), alignments, options);
     }
+
+    [McpServerTool(Name = "find_reference_alignments", Title = "Assembly — nucmer alignments to a reference (QUAST coordinates)", ReadOnly = true)]
+    [Description("Alignments of an assembly to a reference in QUAST coordinates (1-based inclusive; contigStart > contigEnd = reverse strand), the first half of evaluate_assembly_reference. Default (extend = true): the full nucmer pipeline (MUM clusters of >= minBlockSize with anchor extension, quast_4.6.3 align_contigs.py:75-89), every alignment carries its real percent identity; extend = false = nucmer --noextend MUM-cluster blocks, which get the 'identity' value (default 100). Feed the result to analyze_reference_alignments.")]
+    public static ReferenceAlignmentsResult FindReferenceAlignments(
+        [Description("Reference sequences.")] IReadOnlyList<NamedSequence> reference,
+        [Description("Assembly contigs/scaffolds.")] IReadOnlyList<NamedSequence> assembly,
+        [Description("Minimum alignment-cluster length (nucmer --mincluster, default 65).")] int minBlockSize = 65,
+        [Description("Minimum exact-match (MUM) length (nucmer --minmatch, default 20).")] int kmerSize = 20,
+        [Description("Identity in (0, 100] assigned to MUM-cluster blocks when extend = false (default 100); ignored with extend = true.")] double identity = 100.0,
+        [Description("Use the nucmer anchor extension (real identity; default true).")] bool extend = true)
+    {
+        ArgumentNullException.ThrowIfNull(reference);
+        ArgumentNullException.ThrowIfNull(assembly);
+        return new(SourceGa.FindReferenceAlignments(
+            reference.Select(s => (s.Id, s.Sequence)).ToList(), assembly.Select(s => (s.Id, s.Sequence)).ToList(),
+            minBlockSize, kmerSize, identity, extend).ToList());
+    }
+
+    [McpServerTool(Name = "parse_busco_score_cutoffs", Title = "Assembly — parse a BUSCO scores_cutoff file", ReadOnly = true)]
+    [Description("Parses the text of a BUSCO scores_cutoff file (one 'busco_id score' pair per line, blank lines skipped; a later line for the same id wins). Input of assess_profile_completeness (which takes the same text).")]
+    public static BuscoScoreCutoffsResult ParseBuscoScoreCutoffs(
+        [Description("File content.")] string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return new(SourceGa.ParseBuscoScoreCutoffs(text).Select(kv => new BuscoScoreCutoff(kv.Key, kv.Value)).ToList());
+    }
+
+    [McpServerTool(Name = "parse_busco_length_cutoffs", Title = "Assembly — parse a BUSCO odb10 lengths_cutoff file", ReadOnly = true)]
+    [Description("Parses the text of a BUSCO odb10 lengths_cutoff file ('busco_id ? sd length' per line): column 3 is the standard deviation (0 becomes 1, BUSCO _load_length) and column 4 the mean length. Input of assess_profile_completeness (which takes the same text).")]
+    public static BuscoLengthCutoffsResult ParseBuscoLengthCutoffs(
+        [Description("File content.")] string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return new(SourceGa.ParseBuscoLengthCutoffs(text).Select(kv => new BuscoLengthCutoff(kv.Key, kv.Value.MeanLength, kv.Value.Sigma)).ToList());
+    }
+
+    [McpServerTool(Name = "agp_component_type_of", Title = "Assembly — AGP gap component type of a gap length", ReadOnly = true)]
+    [Description("AGP v2.1 column-5 component type of a gap of the given length: 'U' (gap of unknown size) for exactly 100 (NCBI AGP specification, column 6b), 'N' (specified size) otherwise.")]
+    public static AgpComponentTypeResult AgpComponentTypeOf(
+        [Description("Gap length in bases.")] int length)
+        => new(SourceGa.AgpComponentTypeOf(length), SourceGa.IsAgpUnknownSizeLength(length));
 
     private static SourceGa.QuastOptions BuildQuastOptions(
         int extensiveMisassemblySize, int localMisassemblySize, int scaffoldGapMaxSize, int minAlignment, double minIdentity,
@@ -1120,6 +1164,87 @@ public class ChromosomeTools
             assembly.Select(s => (s.Id, s.Sequence)),
             markerProteins.Select(s => (s.Id, s.Sequence)),
             identityThreshold, coverageThreshold, minLengthFraction, minIntron, maxIntron, seedMaxEValue, ResolveGeneticCode(geneticCode));
+    }
+
+    private static SourceGa.WindowMaskerCounts? ParseCountsInput(string? text, string? base64)
+    {
+        if (text is not null && base64 is not null)
+            throw new ArgumentException("Give countsText or countsBase64, not both.");
+        try
+        {
+            if (text is not null) return SourceGa.ParseWindowMaskerCounts(text);
+            if (base64 is not null) return SourceGa.ParseWindowMaskerCounts(Convert.FromBase64String(base64));
+        }
+        catch (Exception e) when (e is FormatException or InvalidDataException)
+        {
+            throw new ArgumentException("Invalid WindowMasker counts file: " + e.Message);
+        }
+
+        return null;
+    }
+
+    private static WindowMaskerCountsResult CountsResult(SourceGa.WindowMaskerCounts c, string format, int smemMb)
+    {
+        var fmt = format.ToLowerInvariant() switch
+        {
+            "ascii" => SourceGa.WindowMaskerCountsFormat.Ascii,
+            "binary" => SourceGa.WindowMaskerCountsFormat.Binary,
+            "oascii" => SourceGa.WindowMaskerCountsFormat.OAscii,
+            "obinary" => SourceGa.WindowMaskerCountsFormat.OBinary,
+            _ => throw new ArgumentException("format must be ascii, binary, oascii or obinary", nameof(format)),
+        };
+        if (smemMb < 1)
+            throw new ArgumentException("smem must be >= 1", nameof(smemMb));
+        bool text = fmt is SourceGa.WindowMaskerCountsFormat.Ascii or SourceGa.WindowMaskerCountsFormat.OAscii;
+        var bytes = c.ToBytes(fmt, smemMb);
+        return new WindowMaskerCountsResult(format.ToLowerInvariant(), c.UnitSize, c.TLow, c.TExtend, c.TThreshold, c.THigh, c.UnitCount,
+            text ? System.Text.Encoding.ASCII.GetString(bytes) : null, text ? null : Convert.ToBase64String(bytes));
+    }
+
+    [McpServerTool(Name = "windowmasker_counts", Title = "Assembly — WindowMasker unit counts (mk_counts)", ReadOnly = true)]
+    [Description("NCBI WindowMasker unit-counts database of a genome (windowmasker -mk_counts): counts every canonical unit (both strands pooled; windows with non-ACGT bases skipped), derives t_low / t_extend / t_threshold / t_high from the distribution percentiles (-th 90,99,99.5,99.8) and writes the file in -sformat ascii (text), oascii (text hash table, -smem), binary or obinary (base64 of the bytes). Output is byte-identical to the BLAST+ 2.12.0 windowmasker. Feed ascii/oascii text to find_repetitive_regions(countsText) (windowmasker -ustat) to mask other sequences with the genome's counts. -checkdup (log-only warnings in the toolkit) and -mem do not change the counts. The toolkit has no discontiguous-pattern counts.")]
+    public static WindowMaskerCountsResult WindowMaskerCounts(
+        [Description("The genome (id, sequence).")] IReadOnlyList<NamedSequence> sequences,
+        [Description("Unit size 1..16 (-unit). Default null/0 = from the genome size: the largest k <= 15 with genomeSize / 4^k >= 5, plus one.")] int? unitSize = null,
+        [Description("Genome size for the unit-size rule (-genome_size); default null = total length of the sequences.")] long? genomeSize = null,
+        [Description("-t_low: store only units counted at least this often (0/null = derive from the 90th percentile in a second pass).")] int? lowCount = null,
+        [Description("-t_high: cap of the stored counts (0/null = derive from the 99.8th percentile). With lowCount also given a single pass is made.")] int? highCount = null,
+        [Description("Output format -sformat: ascii (default), oascii, binary, obinary.")] string format = "ascii",
+        [Description("-smem for oascii/obinary: target size in MB of the hash table (default 512).")] int smemMb = 512,
+        [Description("-meta: note written as the ##note: header line.")] string? metadata = null,
+        [Description("Percentile of t_low (default 90).")] double lowPercentile = 90.0,
+        [Description("Percentile of t_extend (default 99).")] double extendPercentile = 99.0,
+        [Description("Percentile of t_threshold (default 99.5).")] double thresholdPercentile = 99.5,
+        [Description("Percentile of t_high (default 99.8).")] double highPercentile = 99.8)
+    {
+        if (sequences is null)
+            throw new ArgumentException("Sequences cannot be null", nameof(sequences));
+        SourceGa.WindowMaskerCounts counts;
+        try
+        {
+            counts = SourceGa.GenerateWindowMaskerCounts(sequences.Select(s => (s.Id, s.Sequence)), unitSize, genomeSize, lowCount, highCount,
+                [lowPercentile, extendPercentile, thresholdPercentile, highPercentile], metadata);
+        }
+        catch (ArgumentOutOfRangeException e)
+        {
+            throw new ArgumentException(e.Message, e.ParamName);
+        }
+
+        return CountsResult(counts, format, smemMb);
+    }
+
+    [McpServerTool(Name = "convert_windowmasker_counts", Title = "Assembly — Convert WindowMasker counts (convert)", ReadOnly = true)]
+    [Description("windowmasker -convert: reads a WindowMasker unit-counts file (ascii or oascii text, or any format as base64) and rewrites it in another -sformat (ascii, oascii with -smem, binary, obinary base64) with the same units, counts and t_low / t_extend / t_threshold / t_high; the note of the input is kept unless metadata is given and the ascii statistics comments are not carried over. Byte-identical to the BLAST+ 2.12.0 windowmasker -convert (the converter always writes the obinary cache bit array).")]
+    public static WindowMaskerCountsResult ConvertWindowMaskerCounts(
+        [Description("Counts file as text (ascii or oascii).")] string? countsText = null,
+        [Description("Counts file as base64 of its bytes (any format); exclusive with countsText.")] string? countsBase64 = null,
+        [Description("Output format -sformat: ascii (default), oascii, binary, obinary.")] string format = "ascii",
+        [Description("-smem for oascii/obinary (default 512).")] int smemMb = 512,
+        [Description("-meta replacing the input's note.")] string? metadata = null)
+    {
+        var counts = ParseCountsInput(countsText, countsBase64)
+            ?? throw new ArgumentException("countsText or countsBase64 is required.");
+        return CountsResult(SourceGa.ConvertWindowMaskerCounts(counts, metadata), format, smemMb);
     }
 
     [McpServerTool(Name = "window_masker_thresholds", Title = "Assembly — WindowMasker count-database thresholds", ReadOnly = true)]

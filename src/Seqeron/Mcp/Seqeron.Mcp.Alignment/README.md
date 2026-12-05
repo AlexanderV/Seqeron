@@ -69,6 +69,10 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `nextseq_trim_index` | 3' stop index of cutadapt --nextseq-trim (two-colour dark-cycle G bases count as low quality). |
 | `poly_a_trim_index` | Cut index of the cutadapt --poly-a trimmer (poly-A tail, or poly-T head with revcomp). |
 | `trim_adapters` | cutadapt adapter removal: 3' (-a), 5' (-g), 5'/3' (-b), non-internal and anchored adapters, error-tolerant semi-global alignment with IUPAC adapters, best adapter per round, `--times`. |
+| `find_adapter_match` | Best adapter match in one read without trimming (cutadapt `MultipleAdapters.match_to`; same adapter notation as `trim_adapters`). |
+| `protein_local_align` | Exhaustive local protein alignment (Smith-Waterman-Gotoh, NCBI BLOSUM62, affine gaps 11 + k). |
+| `blast_evalue` | BLOSUM62 Karlin-Altschul parameters, bit score, length adjustment, E-value and Spouge finite-size E-value of a raw protein alignment score. |
+| `blast_karlin_p_to_e` | `BLAST_KarlinPtoE`: E = -ln(1 - p) with the BLAST_Log1p series. |
 | `quality_trim_index` | Cut interval [start, stop) of the cutadapt/BWA running-sum quality trim of one read from its Phred scores. |
 | `align_read` | Places one read on a reference with the gapped Bowtie 2 model: position, CIGAR, score, second-best score and MAPQ. |
 | `bowtie_min_score` | Bowtie 2 minimum valid score: `--score-min` function (default L,-0.6,-0.6) at the read length, truncated toward zero. |
