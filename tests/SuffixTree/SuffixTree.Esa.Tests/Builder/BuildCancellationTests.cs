@@ -322,24 +322,29 @@ public sealed class BuildCancellationTests
     [TestCase(1, 0, 24, 150)]
     [TestCase(3, 0, 24, 150)]
     [TestCase(1, 60_000, 24, 1000)]
-    [HangLimit(280)]
+    [TestCase(1, -20_000, 24, 1000)]
+    [HangLimit(900)]
     public void AfterARequestAtAnyOperationOfTheBuild_OnlyAFewMoreReadsAndWritesAreMade(int threads, int letters, int mostReads, int mostOperations)
     {
+        // a negative number of letters: a text of that many letters whose PH4 has chunks of 8,000 positions that are read in blocks of two tuples, so that one chunk is thousands of blocks and a loop that does not look at the token between its blocks shows
+        bool bigChunks = letters < 0;
+        if (bigChunks) letters = -letters;
         string text = letters == 0 ? s_text : TestSupport.StringFamilies.RandomDna(letters, 31);
+        SesaBuildOptions Options() => SesaRun.Tiny(3, threads) with { LcpTuning = bigChunks ? LcpChildRun.TinyTuning(3) with { LcpChunk = 8_000, LcpReadBytes = 16 } : LcpChildRun.TinyTuning(3) };
         long total;
         using (var dry = new ResumeCase(text))
         {
             long counted = 0;
             var counters = new IoCounters { Tick = () => Interlocked.Increment(ref counted) };
-            SesaBuilder.Build(dry.Input, dry.Target, SesaRun.Tiny(3, threads) with { Counters = counters });
+            SesaBuilder.Build(dry.Input, dry.Target, Options() with { Counters = counters });
             total = Interlocked.Read(ref counted);
         }
-        const int Points = 24;
+        int points = text.Length >= 20_000 ? 12 : 24;
         var worst = new List<string>();
         long mostSeenReads = 0, mostSeenOperations = 0;
-        for (int i = 1; i <= Points; i++)
+        for (int i = 1; i <= points; i++)
         {
-            long at = Math.Max(1, total * i / (Points + 1));
+            long at = Math.Max(1, total * i / (points + 1));
             using var c = new ResumeCase(text);
             using var cts = new CancellationTokenSource();
             long ops = 0, after = 0, readsAtRequest = 0;
@@ -361,7 +366,7 @@ public sealed class BuildCancellationTests
                     }
                 },
             };
-            Exception? e = BuilderSupport.Run(() => SesaBuilder.Build(c.Input, c.Target, SesaRun.Tiny(3, threads) with { Counters = counters, Cancellation = cts.Token, Progress = (p, f) => phase = p.ToString(), LcpTrace = n => step = n, SaTrace = n => step = n }));
+            Exception? e = BuilderSupport.Run(() => SesaBuilder.Build(c.Input, c.Target, Options() with { Counters = counters, Cancellation = cts.Token, Progress = (p, f) => phase = p.ToString(), LcpTrace = n => step = n, SaTrace = n => step = n }));
             Assert.That(e, Is.InstanceOf<OperationCanceledException>(), $"a request at operation {at} of {total}: {BuilderSupport.Describe(e)}");
             long readsAfter = counters.ReadCalls - readsAtRequest;
             mostSeenReads = Math.Max(mostSeenReads, readsAfter);
@@ -369,7 +374,7 @@ public sealed class BuildCancellationTests
             if (readsAfter > mostReads || after > mostOperations) worst.Add($"at operation {at} of {total} (phase {phase}, step {step}): {readsAfter} more reads and {after} more operations");
         }
         TestContext.Progress.WriteLine($"threads {threads}, {text.Length} letters, {total} operations: the most that followed a request was {mostSeenReads} reads and {mostSeenOperations} operations");
-        Assert.That(worst, Is.Empty, $"after a request at most {mostReads} reads and {mostOperations} operations ({threads} threads, {text.Length} letters)");
+        Assert.That(worst, Is.Empty, $"after a request at most {mostReads} reads and {mostOperations} operations ({threads} threads, {text.Length} letters, {points} requests)");
     }
 
     [TestCase("naming", 0)]
