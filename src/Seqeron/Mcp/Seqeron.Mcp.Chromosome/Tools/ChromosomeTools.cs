@@ -899,7 +899,7 @@ public class ChromosomeTools
     private static SourceGa.ProteinExtension ResolveProteinExtension(string? extension)
     {
         if (string.IsNullOrWhiteSpace(extension))
-            return SourceGa.ProteinExtension.Exhaustive;
+            return SourceGa.ProteinExtension.BlastXDrop;
         if (Enum.TryParse<SourceGa.ProteinExtension>(extension.Trim(), ignoreCase: true, out var mode)
             && Enum.IsDefined(mode))
             return mode;
@@ -907,7 +907,7 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "find_protein_marker_hits", Title = "Assembly — Protein marker hits (tblastn-like translated search)", ReadOnly = true)]
-    [Description("Lists the local alignments of one protein marker to the six-frame translation of an assembly (tblastn): BLAST+ neighbourhood-word seeding (word 3, BLOSUM62 threshold T 13, two-hit window 40), BLOSUM62 affine-gap (11 + k) local alignment per triggered diagonal cluster, NCBI BLOSUM62 11/1 Karlin-Altschul bit score and E-value (n = total assembly length / 3, N = sequences; with sumStatistics (default true, tblastn -sum_stats) the BLAST_LinkHsps sum-statistics E-value: n = floor(frameLength/3), divided by the gap-decay factor 0.9, and HSPs on one strand of a sequence are linked into a sum E-value). Hits have 0-based inclusive forward-strand nucleotide coordinates, 0-based marker (residue) coordinates, identity and aligned fraction of the marker; the strand is - for frames -1..-3. maxEValue (default 1e-3, BUSCO tblastn) discards larger E-values.")]
+    [Description("Lists the local alignments of one protein marker to the six-frame translation of an assembly (tblastn): BLAST+ neighbourhood-word seeding (word 3, BLOSUM62 threshold T 13, two-hit window 40), HSP extension by the NCBI BLAST+ protein pipeline (two-hit ungapped X-drop, preliminary gapped X-drop 15 bits, traceback X-drop 25 bits, interval-tree containment; extension = exhaustive selects one BLOSUM62 affine-gap (11 + k) Smith-Waterman per triggered diagonal cluster), NCBI BLOSUM62 11/1 Karlin-Altschul bit score and E-value (n = total assembly length / 3, N = sequences; with sumStatistics (default true, tblastn -sum_stats) the BLAST_LinkHsps sum-statistics E-value: n = floor(frameLength/3), divided by the gap-decay factor 0.9, and HSPs on one strand of a sequence are linked into a sum E-value). Hits have 0-based inclusive forward-strand nucleotide coordinates, 0-based marker (residue) coordinates, identity and aligned fraction of the marker; the strand is - for frames -1..-3. maxEValue (default 1e-3, BUSCO tblastn) discards larger E-values.")]
     public static MarkerHitsResult FindProteinMarkerHits(
         [Description("Marker protein sequence (amino-acid letters, non-empty).")] string markerSequence,
         [Description("Assembled nucleotide sequences (id, sequence).")] IReadOnlyList<NamedSequence> assembly,
@@ -916,7 +916,7 @@ public class ChromosomeTools
         [Description("E-value cut-off (> 0; default 1e-3 as BUSCO tblastn; BLAST+ default 10). Omit the cut-off with a very large value.")] double maxEValue = SourceGa.DefaultProteinMaxEValue,
         [Description("NCBI genetic code (translation table) number of the six-frame translation, default 1 = Standard; e.g. 4 Mycoplasma (TGA = W), 11 bacterial, 2 vertebrate mitochondrial; tblastn -db_gencode. Unknown number = ArgumentOutOfRange.")] int geneticCode = 1,
         [Description("tblastn -sum_stats (default true, as tblastn 2.12 and later): E-values use BLAST_LinkHsps sum statistics, so even a single HSP is evaluated with n = floor(frameLength/3) and the gap-decay divisor 0.9 (E ≈ Spouge(raw, m, n)/0.9); false = the plain per-HSP Spouge E-value without HSP linking (pre-F370 behaviour).")] bool sumStatistics = true,
-        [Description("HSP extension engine: \"exhaustive\" (default; cluster-wise Smith-Waterman-Gotoh, any T/window) or \"blastXDrop\" (the NCBI BLAST+ pipeline: two-hit ungapped X-drop ceil(7 ln2/lambda_u) from the marker's own composition (16 for a standard composition), preliminary gapped X-drop 38 with its E-value reaping, traceback X-drop 64, common-endpoint purge, containment; reproduces tblastn HSP lists, weak HSPs included; falls back to exhaustive for twoHitWindow 0). Case-insensitive.")] string extension = "exhaustive")
+        [Description("HSP extension engine: \"blastXDrop\" (default; the NCBI BLAST+ pipeline: two-hit ungapped X-drop ceil(7 ln2/lambda_u) from the marker's own composition (16 for a standard composition), preliminary gapped X-drop 38 with its E-value reaping, traceback X-drop 64, common-endpoint purge, containment; reproduces tblastn -comp_based_stats 0 HSP lists, weak HSPs included: identical full lists in 150/150, 130/130 and 109/110 corpus cases; falls back to exhaustive for twoHitWindow 0) or \"exhaustive\" (cluster-wise Smith-Waterman-Gotoh, any T/window). Case-insensitive.")] string extension = "blastXDrop")
     {
         if (markerSequence is null)
             throw new ArgumentException("Marker sequence cannot be null", nameof(markerSequence));
@@ -946,7 +946,7 @@ public class ChromosomeTools
         [Description("E-value cut-off (> 0; default 1e-3).")] double maxEValue = SourceGa.DefaultProteinMaxEValue,
         [Description("NCBI genetic code (translation table) number of the six-frame translation, default 1 = Standard; e.g. 4 Mycoplasma (TGA = W), 11 bacterial, 2 vertebrate mitochondrial; tblastn -db_gencode. Unknown number = ArgumentOutOfRange.")] int geneticCode = 1,
         [Description("tblastn -sum_stats (default true, as tblastn 2.12 and later): E-values use BLAST_LinkHsps sum statistics, so even a single HSP is evaluated with n = floor(frameLength/3) and the gap-decay divisor 0.9 (E ≈ Spouge(raw, m, n)/0.9); false = the plain per-HSP Spouge E-value without HSP linking (pre-F370 behaviour).")] bool sumStatistics = true,
-        [Description("HSP extension engine: \"exhaustive\" (default; cluster-wise Smith-Waterman-Gotoh, any T/window) or \"blastXDrop\" (the NCBI BLAST+ pipeline: two-hit ungapped X-drop ceil(7 ln2/lambda_u) from the marker's own composition (16 for a standard composition), preliminary gapped X-drop 38 with its E-value reaping, traceback X-drop 64, common-endpoint purge, containment; reproduces tblastn HSP lists, weak HSPs included; falls back to exhaustive for twoHitWindow 0). Case-insensitive.")] string extension = "exhaustive")
+        [Description("HSP extension engine: \"blastXDrop\" (default; the NCBI BLAST+ pipeline: two-hit ungapped X-drop ceil(7 ln2/lambda_u) from the marker's own composition (16 for a standard composition), preliminary gapped X-drop 38 with its E-value reaping, traceback X-drop 64, common-endpoint purge, containment; reproduces tblastn -comp_based_stats 0 HSP lists, weak HSPs included: identical full lists in 150/150, 130/130 and 109/110 corpus cases; falls back to exhaustive for twoHitWindow 0) or \"exhaustive\" (cluster-wise Smith-Waterman-Gotoh, any T/window). Case-insensitive.")] string extension = "blastXDrop")
     {
         if (assembly is null)
             throw new ArgumentException("Assembly cannot be null", nameof(assembly));

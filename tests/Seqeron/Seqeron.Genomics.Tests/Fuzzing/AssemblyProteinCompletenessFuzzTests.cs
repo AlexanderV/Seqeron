@@ -117,7 +117,7 @@ public class AssemblyProteinCompletenessFuzzTests
             bool reverse = rng.Next(2) == 1;
             string left = RandomDna(rng, rng.Next(20, 300)), right = RandomDna(rng, rng.Next(20, 300));
             string insert = reverse ? DnaSequence.GetReverseComplementString(coding) : coding;
-            var hits = GenomeAssemblyAnalyzer.FindProteinMarkerHits(marker, [("c1", left + insert + right)]);
+            var hits = GenomeAssemblyAnalyzer.FindProteinMarkerHits(marker, [("c1", left + insert + right)], extension: GenomeAssemblyAnalyzer.ProteinExtension.Exhaustive);
             var top = hits.OrderByDescending(h => h.BitScore).First();
             Assert.Multiple(() =>
             {
@@ -141,7 +141,7 @@ public class AssemblyProteinCompletenessFuzzTests
                 ("c1", RandomDna(rng, 100) + BackTranslate(rng, single) + RandomDna(rng, 100) + BackTranslate(rng, dup) + RandomDna(rng, 100)),
                 ("c2", RandomDna(rng, 100) + DnaSequence.GetReverseComplementString(BackTranslate(rng, dup)) + RandomDna(rng, 100)),
             };
-            var r = GenomeAssemblyAnalyzer.AssessProteinCompleteness(assembly, [("s", single), ("d", dup), ("a", absent)]);
+            var r = GenomeAssemblyAnalyzer.AssessProteinCompleteness(assembly, [("s", single), ("d", dup), ("a", absent)], extension: GenomeAssemblyAnalyzer.ProteinExtension.Exhaustive);
             Assert.That((r.CompleteSingleCopy, r.CompleteDuplicated, r.Fragmented, r.Missing), Is.EqualTo((1, 1, 0, 1)), $"iter {iter}");
         }
     }

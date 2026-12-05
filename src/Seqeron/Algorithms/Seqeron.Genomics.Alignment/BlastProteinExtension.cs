@@ -72,14 +72,18 @@ public static class BlastProteinExtension
         double ln2 = Math.Log(2);
         int gapTrigger = (int)((GapTriggerBits * ln2 + u.LogK) / u.Lambda);
         int xInit = (int)Math.Ceiling(UngappedXDropBits * ln2 / u.Lambda);
-        long n = Math.Max(minSubjectLength, 1);
-        // tblastn 2.12.0 keeps a hit whose score is at least the smallest score that is significant at E (E(S) <= E), i.e. one above
-        // the largest non-significant score returned by the master text of BLAST_SpougeEtoS (empirical: offsets 0/1/2 give
-        // 138/145/117 identical lists on the 150-case corpus; HSPs of the largest non-significant score are not reported).
-        int cutoffMax = SpougeEtoS(expect, spouge, gapped.Lambda, queryLength, n, dbLength) + 1;
+        // BlastHitSavingParametersUpdate: BLAST_SpougeEtoS(e, kbp, gbp, query_length, avg_subject_length) returns the largest score whose
+        // E-value still exceeds e and is used unchanged as the cut-off. In the installed tblastn 2.12.0 the subject length handed to it is the
+        // constant 3 (not the minimum subject length): E_c(S) = Spouge(S + 1; m, n = 3, db = total / 3) reproduces the score at which a weak
+        // HSP appears as -evalue is raised (thresholds of ~80 HSPs over 14 databases of 1-3 contigs, 12-1800 nt, m 30-300: fit error at the
+        // 5e-4 resolution of the bisection; shifts of the score by 0 and of n by +-1 are rejected by 3-5 orders of magnitude).
+        const int CutoffSubjectLength = 3;
+        long n = CutoffSubjectLength;
+        int cutoffMax = SpougeEtoS(expect, spouge, gapped.Lambda, queryLength, n, dbLength);
         int cutoff = cutoffMax;
         if (sumStatistics)
         {
+            // BLAST_Cutoffs with searchsp = MIN(avg_qlen, avg_subject_length) * avg_subject_length
             double searchSpace = (double)Math.Min(queryLength, n) * n;
             double e = 1.0 * BlastSumStatistics.GapDecayDivisor(BlastSumStatistics.GapDecayRateGapped, 1);
             int es = (int)Math.Ceiling(Math.Log(gapped.K * searchSpace / e) / gapped.Lambda);
@@ -419,10 +423,11 @@ public static class BlastProteinExtension
         byte[] q = Codes(query), s = Codes(subject);
         var init = TwoHitScan(q, s, wordHits, window, p.UngappedXDrop, p.UngappedCutoff);
         var list = new List<Hsp>();
+        var tree = new HspTree();
         foreach (var ih in init)
         {
             // BlastIntervalTreeContainsHSP on the ungapped extent, ungapped score.
-            if (ContainedInAny(list, ih.QStart, ih.QStart + ih.Length, ih.SStart, ih.SStart + ih.Length, ih.Score, frame))
+            if (tree.Contains(ih.QStart, ih.QStart + ih.Length, ih.SStart, ih.SStart + ih.Length, ih.Score, frame))
                 continue;
             int qOff = StartForGappedAlignment(q, s, ih.QStart, ih.Length, ih.SStart, ih.Length);
             int sOff = ih.SHit + (qOff - ih.QHit);
@@ -430,22 +435,70 @@ public static class BlastProteinExtension
             if (h.Score < p.GappedCutoff) continue;
             h.QSeed = qOff; h.SSeed = sOff; h.Frame = frame; h.Subject = s;
             list.Add(h);
+            tree.Add(h);
         }
         PurgeCommonEndpoints(list);
         return list;
     }
 
-    private static bool ContainedInAny(List<Hsp> tree, int qs, int qe, int ss, int se, int score, int frame)
+    /// <summary>
+    /// The HSP interval tree of <c>blast_itree.c</c> with its set semantics: <see cref="Contains"/> is
+    /// <c>BlastIntervalTreeContainsHSP</c> (<c>s_HSPIsContained</c>), <see cref="Add"/> is <c>BlastIntervalTreeAddHSP</c> with
+    /// <c>eQueryAndSubject</c> including <c>s_IntervalTreeHasHSPEndpoint</c>: an HSP that shares its start or end point
+    /// (query and subject offset) with a better HSP of the tree (higher score; equal score: shorter in query, then in subject;
+    /// identical: the one already there) is not added, and a worse HSP of the tree with a common endpoint is removed from the tree
+    /// (but not from the HSP list, which keeps every saved HSP).
+    /// </summary>
+    private sealed class HspTree
     {
-        foreach (var t in tree)
+        private readonly List<Hsp> items = [];
+
+        public bool Contains(int qs, int qe, int ss, int se, int score, int frame)
         {
-            if (Math.Sign(frame) != Math.Sign(t.Frame)) continue;
-            if (score <= t.Score
-                && t.QStart <= qs && t.QEnd >= qs && t.SStart <= ss && t.SEnd >= ss
-                && t.QStart <= qe && t.QEnd >= qe && t.SStart <= se && t.SEnd >= se)
-                return true;
+            foreach (var t in items)
+            {
+                if (Math.Sign(frame) != Math.Sign(t.Frame)) continue;
+                if (score <= t.Score
+                    && t.QStart <= qs && t.QEnd >= qs && t.SStart <= ss && t.SEnd >= ss
+                    && t.QStart <= qe && t.QEnd >= qe && t.SStart <= se && t.SEnd >= se)
+                    return true;
+            }
+            return false;
         }
-        return false;
+
+        public void Reset() => items.Clear();
+
+        public void Add(Hsp h)
+        {
+            if (HasEndpoint(h, left: true) || HasEndpoint(h, left: false))
+                return;
+            items.Add(h);
+        }
+
+        private bool HasEndpoint(Hsp h, bool left)
+        {
+            for (int i = 0; i < items.Count; i++)
+            {
+                var t = items[i];
+                if (Math.Sign(h.Frame) != Math.Sign(t.Frame)) continue;
+                bool match = left ? h.QStart == t.QStart && h.SStart == t.SStart : h.QEnd == t.QEnd && h.SEnd == t.SEnd;
+                if (!match) continue;
+                if (BetterThan(t, h)) return true;
+                items.RemoveAt(i);
+                return false;
+            }
+            return false;
+        }
+
+        // s_HSPsHaveCommonEndpoint: higher score wins, then the shorter query extent, then the shorter subject extent; a tie keeps the tree HSP.
+        private static bool BetterThan(Hsp tree, Hsp input)
+        {
+            if (input.Score != tree.Score) return tree.Score > input.Score;
+            int iq = input.QEnd - input.QStart, tq = tree.QEnd - tree.QStart;
+            if (iq != tq) return tq < iq;
+            int isl = input.SEnd - input.SStart, tsl = tree.SEnd - tree.SStart;
+            return tsl <= isl;
+        }
     }
 
     private static Hsp GappedAlign(byte[] q, byte[] s, int qOff, int sOff, int xdrop, bool traceback)
@@ -541,8 +594,10 @@ public static class BlastProteinExtension
             if (c != 0) return c;
             c = y.Score.CompareTo(x.Score);
             if (c != 0) return c;
-            c = x.QEnd.CompareTo(y.QEnd);
-            return c != 0 ? c : x.SEnd.CompareTo(y.SEnd);
+            // s_QueryOffsetCompareHSPs tie breakers: decreasing score, then DECREASING query end, then decreasing subject end (the comment
+            // of the C text says "increasing size", but `h1->query.end < h2->query.end` returns 1: the longer HSP comes first and is kept).
+            c = y.QEnd.CompareTo(x.QEnd);
+            return c != 0 ? c : y.SEnd.CompareTo(x.SEnd);
         });
         for (int i = 0; i < list.Count; i++)
             while (i + 1 < list.Count && list[i].QStart == list[i + 1].QStart && list[i].SStart == list[i + 1].SStart && list[i].Frame == list[i + 1].Frame)
@@ -587,13 +642,15 @@ public static class BlastProteinExtension
         var ordered = preliminary.ToList();
         ordered.Sort(CompareByScore);
         var done = new List<Hsp>();
+        var tree = new HspTree();
         foreach (var hsp in ordered)
         {
-            if (ContainedInAny(done, hsp.QStart, hsp.QEnd, hsp.SStart, hsp.SEnd, hsp.Score, hsp.Frame))
+            if (tree.Contains(hsp.QStart, hsp.QEnd, hsp.SStart, hsp.SEnd, hsp.Score, hsp.Frame))
                 continue;
             var t = GappedAlign(q, hsp.Subject, hsp.QSeed, hsp.SSeed, p.FinalXDrop, traceback: true);
             t.QSeed = hsp.QSeed; t.SSeed = hsp.SSeed; t.Frame = hsp.Frame; t.Subject = hsp.Subject;
             done.Add(t);
+            tree.Add(t);
         }
         PurgeCommonEndpoints(done);
         // Blast_HSPReevaluateWithAmbiguitiesGapped runs only for index >= extra_start (the HSPs cut by a non-purging
@@ -601,11 +658,13 @@ public static class BlastProteinExtension
         var kept = new List<Hsp>(done);
         kept.Sort(CompareByScore);
         var final = new List<Hsp>();
+        tree.Reset();
         foreach (var h in kept)
         {
-            if (ContainedInAny(final, h.QStart, h.QEnd, h.SStart, h.SEnd, h.Score, h.Frame))
+            if (tree.Contains(h.QStart, h.QEnd, h.SStart, h.SEnd, h.Score, h.Frame))
                 continue;
             final.Add(h);
+            tree.Add(h);
         }
         foreach (var h in final) Tally(h, q);
         return final;

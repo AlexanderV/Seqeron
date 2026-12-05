@@ -122,13 +122,33 @@ public class SplicedStopAndSumStatisticsToolsTests
         double eSum = ChromosomeTools.FindProteinMarkerHits(Protein, asm, sumStatistics: true).Items.Single().EValue;
         double cutoff = Math.Sqrt(ePlain * eSum); // between the two statistics
         var markers = new List<NamedSequence> { new("m", Protein) };
-        var withSum = ChromosomeTools.AssessProteinCompleteness(asm, markers, maxEValue: cutoff);
-        var plain = ChromosomeTools.AssessProteinCompleteness(asm, markers, maxEValue: cutoff, sumStatistics: false);
+        // the exhaustive engine filters the final E-values only; the default X-drop engine additionally reaps preliminary E-values with
+        // n = nucleotide length / 3 (next test), so this option test pins the engine
+        var withSum = ChromosomeTools.AssessProteinCompleteness(asm, markers, maxEValue: cutoff, extension: "exhaustive");
+        var plain = ChromosomeTools.AssessProteinCompleteness(asm, markers, maxEValue: cutoff, sumStatistics: false, extension: "exhaustive");
         Assert.Multiple(() =>
         {
             Assert.That(withSum.Complete, Is.EqualTo(1), "default sumStatistics = true keeps the hit");
             Assert.That(plain.Complete, Is.EqualTo(0), "sumStatistics = false: the plain E-value exceeds the cut-off");
             Assert.That(plain.Missing, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void AssessProteinCompleteness_DefaultXDropEngine_ReapsPreliminaryEValuesLikeTblastn()
+    {
+        // tblastn 2.12.0 on this planted exact copy (query = Protein, subject = "ACGTTGCA" + back-translation + "TTGACCAG", -comp_based_stats 0 -seg no):
+        // final E 2.27e-68 with sum statistics and 1.11e-67 without; -evalue 1e-66 reports the HSP in both modes, -evalue 5e-68 and 1.1e-67
+        // report nothing: the preliminary E-value (Spouge with n = nucleotide length / 3 and the gap-decay divisor) exceeds them.
+        var asm = Asm();
+        var markers = new List<NamedSequence> { new("m", Protein) };
+        Assert.Multiple(() =>
+        {
+            foreach (bool sum in new[] { true, false })
+            {
+                Assert.That(ChromosomeTools.AssessProteinCompleteness(asm, markers, maxEValue: 1e-66, sumStatistics: sum).Complete, Is.EqualTo(1), $"sum {sum}, 1e-66");
+                Assert.That(ChromosomeTools.AssessProteinCompleteness(asm, markers, maxEValue: 5e-68, sumStatistics: sum).Complete, Is.EqualTo(0), $"sum {sum}, 5e-68");
+            }
         });
     }
 
@@ -140,12 +160,15 @@ public class SplicedStopAndSumStatisticsToolsTests
         var viaMcp = ChromosomeTools.FindProteinMarkerHits(Protein, asm, extension: "BlastXDrop").Items;
         var lower = ChromosomeTools.FindProteinMarkerHits(Protein, asm, extension: "blastxdrop").Items;
         var byDefault = ChromosomeTools.FindProteinMarkerHits(Protein, asm).Items;
-        var exhaustive = SourceGa.FindProteinMarkerHits(Protein, asm.Select(s => (s.Id, s.Sequence)));
+        var exhaustiveLib = SourceGa.FindProteinMarkerHits(Protein, asm.Select(s => (s.Id, s.Sequence)), extension: SourceGa.ProteinExtension.Exhaustive);
+        var exhaustiveMcp = ChromosomeTools.FindProteinMarkerHits(Protein, asm, extension: "exhaustive").Items;
         Assert.Multiple(() =>
         {
             Assert.That(viaMcp, Is.EqualTo(lib));
             Assert.That(lower, Is.EqualTo(lib));
-            Assert.That(byDefault, Is.EqualTo(exhaustive), "default stays the exhaustive extension");
+            Assert.That(byDefault, Is.EqualTo(lib), "R3-WP11 (F460): the default extension is the BLAST+ X-drop pipeline");
+            Assert.That(SourceGa.FindProteinMarkerHits(Protein, asm.Select(s => (s.Id, s.Sequence))), Is.EqualTo(lib), "library default = BlastXDrop");
+            Assert.That(exhaustiveMcp, Is.EqualTo(exhaustiveLib), "exhaustive stays available explicitly");
             Assert.Throws<ArgumentException>(() => ChromosomeTools.FindProteinMarkerHits(Protein, asm, extension: "nonsense"));
             Assert.Throws<ArgumentException>(() => ChromosomeTools.AssessProteinCompleteness(asm, [new("m", Protein)], extension: "42"));
         });

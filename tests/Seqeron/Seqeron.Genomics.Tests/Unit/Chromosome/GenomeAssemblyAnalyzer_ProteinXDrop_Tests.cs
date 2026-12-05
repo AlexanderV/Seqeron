@@ -152,15 +152,22 @@ public class GenomeAssemblyAnalyzer_ProteinXDrop_Tests
     }
 
     [Test]
-    public void ExhaustiveStaysTheDefaultExtensionMode()
+    public void BlastXDropIsTheDefaultExtensionMode_ExhaustiveStaysExplicit()
     {
-        var cases = LoadCases(OldCorpus).Take(5);
+        // R3-WP11 (F460): campaign rule - the default is the mode that reproduces the reference tool; tblastn -comp_based_stats 0
+        // lists are identical in 150/150, 130/130 and 105/110 corpus cases (GenomeAssemblyAnalyzer_ProteinXDrop_Cutoff_Tests).
+        var cases = LoadCases(OldCorpus).Take(5).ToList();
         foreach (var c in cases)
         {
             var implicitMode = FindProteinMarkerHits(c.Marker, c.Contigs, maxEValue: 10);
-            var explicitMode = FindProteinMarkerHits(c.Marker, c.Contigs, maxEValue: 10, extension: ProteinExtension.Exhaustive);
-            Assert.That(implicitMode, Is.EqualTo(explicitMode));
+            var xdrop = FindProteinMarkerHits(c.Marker, c.Contigs, maxEValue: 10, extension: ProteinExtension.BlastXDrop);
+            Assert.That(implicitMode, Is.EqualTo(xdrop));
+            Assert.That(AssessProteinCompleteness(c.Contigs, [("g", c.Marker)]),
+                Is.EqualTo(AssessProteinCompleteness(c.Contigs, [("g", c.Marker)], extension: ProteinExtension.BlastXDrop)));
         }
+        Assert.That(cases.Any(c => !FindProteinMarkerHits(c.Marker, c.Contigs, maxEValue: 10, extension: ProteinExtension.Exhaustive)
+            .SequenceEqual(FindProteinMarkerHits(c.Marker, c.Contigs, maxEValue: 10))), Is.True,
+            "the exhaustive engine stays available explicitly and differs from the X-drop pipeline on some of these cases");
     }
 
     [Test]

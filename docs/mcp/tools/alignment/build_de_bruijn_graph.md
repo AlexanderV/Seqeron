@@ -18,7 +18,7 @@ The textbook de Bruijn graph of the reads (Compeau & Pevzner; Langmead): one edg
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L986](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L986)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L991](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L991)
 - Algorithm: [De Bruijn Graph Assembly](../../../algorithms/Assembly/De_Bruijn_Graph_Assembly.md)
 
 ## Input Schema

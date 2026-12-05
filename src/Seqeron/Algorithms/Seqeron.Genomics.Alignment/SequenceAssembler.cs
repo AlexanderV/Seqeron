@@ -418,7 +418,7 @@ public static partial class SequenceAssembler
     internal static List<Overlap> FindAllOverlapsCore(
         IReadOnlyList<string> reads, int minOverlap, double minIdentity,
         CancellationToken cancellationToken, IProgress<double>? progress,
-        bool useSeedFilter = true)
+        bool useSeedFilter = true, bool useSuffixArray = true)
     {
         int n = reads.Count;
         var overlaps = new List<Overlap>();
@@ -436,6 +436,11 @@ public static partial class SequenceAssembler
         }
 
         int seed = useSeedFilter ? PigeonholeSeedLength(reads, minOverlap, minIdentity) : 0;
+
+        // Approximate overlaps (identity < 1), R3-WP10: per-length pigeonhole seeds on the generalized suffix array
+        // (useSuffixArray: false keeps the single global-seed k-mer index below as the reference). Same edges, same order.
+        if (seed >= 1 && useSuffixArray && n > 1)
+            return FindAllOverlapsApproximate(reads, minOverlap, minIdentity, cancellationToken, progress);
 
         if (seed < 1)
         {

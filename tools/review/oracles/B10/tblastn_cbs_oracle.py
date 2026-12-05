@@ -3,7 +3,7 @@
 Biased marker/subject composition (a few residues carry 40-70 % of the sequence, or low-complexity runs), planted homologs with
 substitutions drawn from the same biased distribution, decoy contigs back-translated from unrelated proteins of the same bias,
 1-3 contigs, either strand.  Every case is run with real BLAST+ tblastn `-seg no -evalue 10 -comp_based_stats {0,1,2,3}`
-(keys cbs0..cbs3; cbs2 is the tblastn default) and records every HSP
+(keys cbs0..cbs3; cbs2 is the tblastn default; cbs0_nosum = cbs0 with -sum_stats false, added in R3-WP11) and records every HSP
 (sseqid qstart qend sstart send score bitscore evalue nident length).
 Usage: tblastn_cbs_oracle.py OUT.jsonl SEED N   (needs blast+ on PATH and Biopython)."""
 import json, random, subprocess, sys, tempfile, os
@@ -85,6 +85,8 @@ def main():
         while len(cases) < n:
             kind, marker, contigs = make_case(rng)
             res = {f"cbs{c}": run(marker, contigs, d, ["-comp_based_stats", str(c)]) for c in range(4)}
+            # R3-WP11: the same -comp_based_stats 0 run with HSP sum statistics off (tblastn -sum_stats false) next to cbs0 (sum statistics on)
+            res["cbs0_nosum"] = run(marker, contigs, d, ["-comp_based_stats", "0", "-sum_stats", "false"])
             if not any(res.values()):
                 continue
             cases.append(dict(kind=kind, marker=marker, contigs=contigs, **res))

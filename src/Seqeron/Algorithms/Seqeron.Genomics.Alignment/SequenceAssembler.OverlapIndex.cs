@@ -426,4 +426,98 @@ public static partial class SequenceAssembler
 
         return result;
     }
+
+    /// <summary>
+    /// Approximate (identity &lt; 1) all-pairs suffix-prefix overlaps with a per-length pigeonhole seed on the generalized suffix array
+    /// (R3-WP10). An overlap of length L with identity ≥ <paramref name="minIdentity"/> has at most h_L = <see cref="MaxAllowedMismatches"/>(L)
+    /// mismatches (the same double expression as the verification), so cutting the prefix of read j into h_L + 1 disjoint segments of
+    /// seg_L = ⌊L/(h_L + 1)⌋ bases leaves one segment that equals the aligned bases of read i EXACTLY. That segment sits at offset
+    /// s = t·seg_L in read j and, because the overlap is a suffix of read i, at offset |Sᵢ| − L + s in read i. Each distinct
+    /// (segment length, offset) of read j is looked up once (the occurrences do not depend on L); an occurrence (i, q) implies the
+    /// single overlap length L = |Sᵢ| − q + s, which is kept only when seg_L, h_L and the multiple-of-seg condition accept that segment —
+    /// the occurrence "lines up with the end of read i". Survivors are verified with the unchanged identity test, the longest L per
+    /// (i, j) wins, and the edges are returned in the scan's order (i ascending, j ascending). Requires seg_L ≥ 1 for every L
+    /// (<see cref="PigeonholeSeedLength"/> ≥ 1); otherwise the caller scans.
+    /// </summary>
+    internal static List<Overlap> FindAllOverlapsApproximate(
+        IReadOnlyList<string> reads, int minOverlap, double minIdentity,
+        CancellationToken cancellationToken, IProgress<double>? progress)
+    {
+        int n = reads.Count;
+        var overlaps = new List<Overlap>();
+        int maxLen = 0;
+        for (int r = 0; r < n; r++)
+            maxLen = Math.Max(maxLen, reads[r].Length);
+        if (maxLen < minOverlap)
+            return overlaps;
+
+        var seg = new int[maxLen + 1];
+        var hOf = new int[maxLen + 1];
+        for (int length = minOverlap; length <= maxLen; length++)
+        {
+            hOf[length] = MaxAllowedMismatches(length, minIdentity);
+            seg[length] = length / (hOf[length] + 1);
+        }
+
+        var upper = new string[n];
+        for (int r = 0; r < n; r++)
+            upper[r] = SequenceCase.ToUpperAscii(reads[r]);
+        var index = new ReadSuffixArray(upper);
+
+        // distinct segment lengths in use
+        var segLengths = new SortedSet<int>();
+        for (int length = minOverlap; length <= maxLen; length++)
+            segLengths.Add(seg[length]);
+
+        var found = new List<(int I, int J, int Length)>();
+        var seen = new HashSet<long>();
+        var candidates = new List<(int i, int length)>();
+        for (int j = 0; j < n; j++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            progress?.Report((double)j / n);
+            string uj = upper[j];
+            int lenj = uj.Length;
+            if (lenj < minOverlap)
+                continue;
+            seen.Clear();
+            candidates.Clear();
+            foreach (int sl in segLengths)
+            {
+                for (int s = 0; s + sl <= lenj; s += sl)
+                {
+                    foreach (var (i, q) in index.Occurrences(uj.Substring(s, sl)))
+                    {
+                        if (i == j)
+                            continue;
+                        int length = upper[i].Length - q + s; // overlap length implied by the occurrence lining up with the end of read i
+                        if (length < minOverlap || length > lenj || length > upper[i].Length)
+                            continue;
+                        if (seg[length] != sl || s / sl > hOf[length])
+                            continue;
+                        if (seen.Add(((long)i << 32) | (uint)length))
+                            candidates.Add((i, length));
+                    }
+                }
+            }
+
+            candidates.Sort(static (x, y) => x.i != y.i ? x.i.CompareTo(y.i) : y.length.CompareTo(x.length));
+            int lastI = -1;
+            foreach (var (i, length) in candidates)
+            {
+                if (i == lastI)
+                    continue;
+                if (WindowIdentity(reads[i].AsSpan(reads[i].Length - length), reads[j].AsSpan(0, length)) >= minIdentity)
+                {
+                    found.Add((i, j, length));
+                    lastI = i;
+                }
+            }
+        }
+
+        found.Sort(static (a, b) => a.I != b.I ? a.I.CompareTo(b.I) : a.J.CompareTo(b.J));
+        foreach (var (i, j, length) in found)
+            overlaps.Add(new Overlap(i, j, length, reads[i].Length - length, 0));
+        return overlaps;
+    }
 }
