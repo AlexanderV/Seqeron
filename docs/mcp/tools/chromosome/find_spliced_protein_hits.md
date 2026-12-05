@@ -18,7 +18,7 @@ Aligns one protein marker to an assembly with splicing (miniprot model): tblastn
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L489](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L489)
+- Source: [GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L494](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L494)
 - Algorithm: [Assembly Completeness](../../../algorithms/Assembly/Assembly_Completeness.md)
 
 ## Input Schema
@@ -31,12 +31,24 @@ Aligns one protein marker to an assembly with splicing (miniprot model): tblastn
 | `maxIntron` | integer | No | Maximum intron length for window sizing (default 10000; at least minIntron). |
 | `seedMaxEValue` | number | No | E-value cut-off of the seed hits (> 0; default 1e-3). |
 | `geneticCode` | integer | No | NCBI genetic code (translation table) number of the spliced codon scoring and seed translation, default 1 = Standard; e.g. 4 Mycoplasma (TGA = W), 11 bacterial, 2 vertebrate mitochondrial; tblastn -db_gencode. Unknown number = ArgumentOutOfRange. |
+| `search` | string | No | Search layer: 'seeds' (default; tblastn-style seeds) or 'miniprot' (miniprot's own sketch index, anchor chaining, region refinement and alignment window; seedMaxEValue and maxIntron are then unused, miniprotMaxIntron applies). |
+| `miniprotKmer` | integer | No | miniprot -k: k-mer size of the index (default 6; miniprot search only). |
+| `miniprotModBit` | integer | No | miniprot -M: modimizer bits, sample rate 1/2^M (default 1; miniprot search only). |
+| `miniprotBlockBits` | integer | No | miniprot -b: bits per block (default 8; miniprot search only). |
+| `miniprotMinOrfLength` | integer | No | miniprot -L: minimum ORF length to index, in codons (default 30; miniprot search only). |
+| `miniprotMaxIntron` | integer | No | miniprot -G: maximum intron size (default 200000; miniprot search only). |
+| `miniprotKmer2` | integer | No | miniprot -l: k-mer size of the refinement round (default 5; miniprot search only). |
+| `miniprotOutSimilarity` | number | No | miniprot --outs: output hits must score at least this fraction of the best (default 0.99; miniprot search only). |
 
 ## Output Schema
 
 | Field | Type | Description |
 |-------|------|-------------|
 | `items` | array<object> | Per locus: `hit`, `score`, `exons`, `introns`, `frameshifts` and the miniprot stop accounting `stopCodons` (n_stop), `distStop` (dist_stop, -1 none), `terminalStop` (stop_codon feature or null), `exonStopCodons` (per exon n_stop). |
+
+## miniprot search layer (R4-WP10b)
+
+`search = miniprot` replaces the tblastn seeding by miniprot's search layer (`mp_idx_build` sketch index, `mp_map` anchors, pre-chain and chain, regions, `mp_refine_reg`, the `mp_align` window) and applies miniprot's hit selection (`-p`, `-N`, `--outs`, `--outc`) to the alignment scores; hits are returned by decreasing score. See `map_miniprot_protein` for the intermediate stages and the algorithm document section 6.5 for the verification (oracle `miniprot_index_oracle.py`, 150 map cases + 120 selection sets).
 
 ## Stop accounting (R3-WP6b)
 
@@ -51,6 +63,7 @@ Ported from lh3/miniprot `align.c` (`mp_extra_cal`: `n_stop` counts in-frame sto
 | 1003 | Minimum intron length must be at least 4 |
 | 1004 | Maximum intron length cannot be below the minimum |
 | 1005 | Seed E-value cut-off must be positive |
+| 1006 | Search must be 'seeds' or 'miniprot' |
 
 ## Examples
 

@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "promer_prepro",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "GenomeAssemblyAnalyzer.FormatPromerPrepro",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.PromerPrepro.cs#L189",
+  "description": "Stage 1 of MUMmer 4 promer (prepro -r / -q): every record translated in all six frames (translate.cc esttrans algorithm, IUPAC-aware codon table) and masked: a terminator (X for the reference, O for a query) is appended, in a query every X becomes O, every stop becomes J and a stretch of at most maskLength residues between two stops is overwritten by the mask character. A reference gets one header '>allcontigs <fileName>' and all frames concatenated; a query gets a '>id.frame' record per frame; sequence lines hold 60 characters.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequences": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "sequence"
+          ]
+        },
+        "description": "Sequences (id, DNA)."
+      },
+      "isReference": {
+        "type": "boolean",
+        "description": "true = reference mode (prepro -r), false = query mode (prepro -q).",
+        "default": true
+      },
+      "maskLength": {
+        "type": "integer",
+        "description": "Maximum bookend masking length in amino acids (promer -m; default 8).",
+        "default": 8
+      },
+      "fileName": {
+        "type": "string",
+        "description": "File name written in the reference header (default reference).",
+        "default": "reference"
+      }
+    },
+    "required": [
+      "sequences"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "text": {
+        "type": "string"
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "Mask length must be non-negative; null input"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Query mode",
+      "input": {
+        "sequences": [
+          {
+            "id": "s",
+            "sequence": "ATGGCCAAATAA"
+          }
+        ],
+        "isReference": false,
+        "maskLength": 0
+      },
+      "output": {
+        "text": ">s.1\\nMAKJO\\n…"
+      }
+    }
+  ]
+}

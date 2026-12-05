@@ -188,8 +188,25 @@ public record GenomeScopeFitResult(
 // ---- Spliced protein-to-genome alignment (B10 R1-WP23, A11-3b) ----
 public record SplicedProteinHitsResult(IReadOnlyList<SourceGa.SplicedProteinHit> Items);
 
+/// <summary>One region of <c>map_miniprot_protein</c>; contig coordinates are forward, 0-based, end exclusive.</summary>
+public record MiniprotRegionItem(string SequenceId, char Strand, long Start, long End, int ProteinStart, int ProteinEnd, int ChainScore,
+    int UngappedChainScore, int AnchorCount, int Parent, int SubCount, bool WindowAligned, long WindowStart, long WindowEnd);
+
+/// <summary>Result of <c>map_miniprot_protein</c>.</summary>
+public record MiniprotMappingResult(long BlockCount, long KmerBlockPairs, int QuerySketchSize, int MaxOccurrence, int AnchorCount, int PreChainedAnchorCount,
+    int ChainCount, IReadOnlyList<MiniprotRegionItem> Regions);
+
 // ---- R3-WP4b (A20-19): tools for public APIs without one ----
 public record DeltaTextResult(string Delta);
+
+// ===== R4-WP11c: promer (protein MUMmer) =====
+public record PromerAlignmentsResult(IReadOnlyList<Seqeron.Genomics.Chromosome.GenomeAssemblyAnalyzer.PromerAlignment> Items, string Delta);
+
+public record PromerClustersResult(IReadOnlyList<Seqeron.Genomics.Chromosome.GenomeAssemblyAnalyzer.PromerCluster> Items, string ClusterText);
+
+public record PromerAnchorsResult(IReadOnlyList<Seqeron.Genomics.Chromosome.GenomeAssemblyAnalyzer.PromerAnchor> Items);
+
+public record PromerPreproResult(string Text);
 
 public record OrfSegmentItem(string ContigId, int Start, int End, string Strand, int Frame, string Protein, string TargetName);
 

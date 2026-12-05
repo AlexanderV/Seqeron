@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.FindSplicedProteinHits",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L489",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L494",
   "description": "Aligns one protein marker to an assembly with splicing (miniprot model): tblastn-style seed hits (E-value <= seedMaxEValue) define genomic windows on either strand; the window is aligned by a local spliced dynamic programme with BLOSUM62 matches, affine protein gaps (11 + k), codon deletions, frameshifts (23) and introns in phase 0, 1 and 2 (intron open 29 + donor/acceptor penalties by signal: GT..AG 0, GT weak context 8, GC donor 15, AT..AC 21, other 30). Returns per locus the exon list (0-based inclusive contig coordinates and marker residue ranges), the intron signals (e.g. GT-AG), score, identity and marker coverage, and the miniprot stop accounting: stopCodons (n_stop, in-frame stop codons in match columns, deleted codons and joined codons of split residues; > 0 = frame-disrupted / pseudogene-like), exonStopCodons (per exon), distStop (dist_stop: nucleotides from the alignment end to the nearest in-frame stop downstream within the window, -1 none) and terminalStop (the stop_codon feature: the 3 nt after the last exon, present when the alignment reaches the marker end and the next codon is a stop, else null). compleasm ignores stops, so they do not change the completeness classification.",
   "inputSchema": {
     "type": "object",
@@ -48,6 +48,38 @@
       "geneticCode": {
         "type": "integer",
         "description": "NCBI genetic code (translation table) number of the spliced codon scoring and seed translation, default 1 = Standard; e.g. 4 Mycoplasma (TGA = W), 11 bacterial, 2 vertebrate mitochondrial; tblastn -db_gencode. Unknown number = ArgumentOutOfRange."
+      },
+      "search": {
+        "type": "string",
+        "description": "Search layer: 'seeds' (default; tblastn-style seeds) or 'miniprot' (miniprot's own sketch index, anchor chaining, region refinement and alignment window; seedMaxEValue and maxIntron are then unused, miniprotMaxIntron applies)."
+      },
+      "miniprotKmer": {
+        "type": "integer",
+        "description": "miniprot -k: k-mer size of the index (default 6; miniprot search only)."
+      },
+      "miniprotModBit": {
+        "type": "integer",
+        "description": "miniprot -M: modimizer bits, sample rate 1/2^M (default 1; miniprot search only)."
+      },
+      "miniprotBlockBits": {
+        "type": "integer",
+        "description": "miniprot -b: bits per block (default 8; miniprot search only)."
+      },
+      "miniprotMinOrfLength": {
+        "type": "integer",
+        "description": "miniprot -L: minimum ORF length to index, in codons (default 30; miniprot search only)."
+      },
+      "miniprotMaxIntron": {
+        "type": "integer",
+        "description": "miniprot -G: maximum intron size (default 200000; miniprot search only)."
+      },
+      "miniprotKmer2": {
+        "type": "integer",
+        "description": "miniprot -l: k-mer size of the refinement round (default 5; miniprot search only)."
+      },
+      "miniprotOutSimilarity": {
+        "type": "number",
+        "description": "miniprot --outs: output hits must score at least this fraction of the best (default 0.99; miniprot search only)."
       }
     },
     "required": [
@@ -130,6 +162,10 @@
     {
       "code": 1005,
       "message": "Seed E-value cut-off must be positive"
+    },
+    {
+      "code": 1006,
+      "message": "Search must be 'seeds' or 'miniprot'"
     }
   ],
   "examples": [
