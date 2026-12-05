@@ -460,8 +460,10 @@ public class SequenceAssembler_AssembleOLC_Tests
 
         Assert.Multiple(() =>
         {
-            Assert.That(SequenceAssembler.DefaultParameters,
-                Is.EqualTo(new SequenceAssembler.AssemblyParameters(20, 0.9, 31, 100)));
+            // R4-WP2: DefaultParameters is "every member null = the assembler's own default"; OLC has no reference
+            // value (Langmead greedy_scs has no minimum), so it keeps the documented convenience 20 / 0.9 / 100.
+            Assert.That(SequenceAssembler.DefaultParameters, Is.EqualTo(new SequenceAssembler.AssemblyParameters()));
+            Assert.That(SequenceAssembler.DefaultParameters.ResolveOlc(), Is.EqualTo((20, 0.9, 100)));
             Assert.That(result.Contigs.OrderBy(c => c, StringComparer.Ordinal), Is.EqualTo(new[] { a, b }),
                 "A 10-base overlap is below the default MinOverlap 20: no merge.");
         });

@@ -52,7 +52,7 @@ Oracle: tools/review/oracles/B10/string_graph_oracle.py (data TestData/StringGra
 
 ## 3. Assumptions
 - Edge-length ties in the reduction are ordered by target node (SGA leaves them unspecified); the oracle uses the same order.
-- Tip removal is opt-in; SGA default 300 not adopted (would remove short genome ends). Transitive reduction stays on by default.
+- Tip removal follows SGA's default 300 since F341 (`MinTipLength` 0 = off; toy genome tests pass 0 because 300 would remove short genome ends; this replaces the earlier opt-in choice). Transitive reduction stays on by default.
 - SGA behaviours made default in R2-WP3: BFS complex-bubble search, cumulative `gapLength` indel limit, `--max-edges` 128; small-repeat resolution stays off (SGA `-r` default: not performed).
 - Vertex visit order = read order and bubble-branch order = search-tree creation order (SGA: undefined); the oracle uses the same.
 - Evidence added in R2-WP3: SGA `GraphSearchTree.h`, `SGSearch.cpp`, `SGVisitors.cpp`, `SGAlgorithms.cpp`, `SGUtil.cpp`, `assemble.cpp`, `Bigraph/*` (read 2026-12-04) | 2 | https://github.com/jts/sga |
@@ -61,3 +61,7 @@ Oracle: tools/review/oracles/B10/string_graph_oracle.py (data TestData/StringGra
 ## R3-WP2 addendum — F341 (A20-2) — `StringGraphOptions.MinTipLength` default 0 -> 300
 
 Tests: SequenceAssembler_StringGraph_Tests.StringGraph_MinTipLength_DefaultIs300_AsSgaAssemble_AndZeroIsOff; MCP minTipLength default 300.
+
+## R4-WP2 addendum (2026-12-05)
+
+Default `MinContigLength` per assembler (F482): see ASSEMBLY-OLC-001.md R4-WP2 addendum; tests `SequenceAssembler_ReferenceDefaults_Tests`, MCP `AssemblyReferenceDefaultsTests`.

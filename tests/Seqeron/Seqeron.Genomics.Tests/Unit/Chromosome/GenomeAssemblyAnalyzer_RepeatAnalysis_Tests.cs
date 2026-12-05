@@ -108,13 +108,53 @@ public class GenomeAssemblyAnalyzer_RepeatAnalysis_Tests
         // (k = 6 -> 10 bases; contiguous k = 15 -> 19; discontiguous pattern 1101 (span 4) -> 8).
         var seqs = new[] { ("s", Rep("CAG", 200) + "TTGACCATGGTCAAGT" + Rep("CAG", 120)) };
         Assert.That(WindowMaskerDefaultWindowExtra, Is.EqualTo(4));
-        Assert.That(FindRepetitiveRegions(seqs, 6).ToList(), Is.EqualTo(FindRepetitiveRegions(seqs, 6, 3, 10).ToList()));
-        Assert.That(FindRepetitiveRegions(seqs, 6).ToList(), Is.Not.EqualTo(FindRepetitiveRegions(seqs, 6, 3, 100).ToList()));
-        Assert.That(FindRepetitiveRegions(seqs).ToList(), Is.EqualTo(FindRepetitiveRegions(seqs, 15, 3, 19).ToList()));
+        Assert.That(FindRepetitiveRegions(seqs, 6, 3).ToList(), Is.EqualTo(FindRepetitiveRegions(seqs, 6, 3, 10).ToList()));
+        Assert.That(FindRepetitiveRegions(seqs, 6, 3).ToList(), Is.Not.EqualTo(FindRepetitiveRegions(seqs, 6, 3, 100).ToList()));
+        Assert.That(FindRepetitiveRegions(seqs, minCopies: 3).ToList(), Is.EqualTo(FindRepetitiveRegions(seqs, 15, 3, 19).ToList()));
         var pat = new WindowMaskerOptions { Pattern = "1101" };
-        Assert.That(FindRepetitiveRegions(seqs, options: pat).ToList(), Is.EqualTo(FindRepetitiveRegions(seqs, 15, 3, 8, options: pat).ToList()));
+        Assert.That(FindRepetitiveRegions(seqs, minCopies: 3, options: pat).ToList(), Is.EqualTo(FindRepetitiveRegions(seqs, 15, 3, 8, options: pat).ToList()));
         // a window shorter than the unit span is still rejected
         Assert.Throws<ArgumentOutOfRangeException>(() => FindRepetitiveRegions(seqs, 6, 3, 5));
+    }
+
+    private static (string, string)[] WindowMaskerCorpus()
+    {
+        // 12 random 500-base sequences sharing two mutated 80-base repeat families (deterministic).
+        var rng = new Random(20261205);
+        string Rnd(int n) => new string(Enumerable.Range(0, n).Select(_ => "ACGT"[rng.Next(4)]).ToArray());
+        var fams = new[] { Rnd(80), Rnd(80) };
+        string Mut(string f) => new string(f.Select(c => rng.NextDouble() < 0.04 ? "ACGT"[rng.Next(4)] : c).ToArray());
+        return Enumerable.Range(0, 12).Select(i => ($"s{i}", Rnd(150) + Mut(fams[i % 2]) + Rnd(120) + Mut(fams[(i + 1) % 2]) + Rnd(150))).ToArray();
+    }
+
+    [Test]
+    public void FindRepetitiveRegions_DefaultThresholds_AreWindowMaskerPercentileSet()
+    {
+        // A21-11: null minCopies / options = WindowMaskerOptions.NcbiDefaults (-th 90,99,99.5,99.8, win_mask_config.cpp);
+        // the count mode (minCopies / extendCopies given) is the explicit former behaviour (T_threshold 3, raw counts).
+        var seqs = WindowMaskerCorpus();
+        var byDefault = FindRepetitiveRegions(seqs, 8).ToList();
+        var explicitNcbi = FindRepetitiveRegions(seqs, 8, options: WindowMaskerOptions.NcbiDefaults).ToList();
+        var countMode = FindRepetitiveRegions(seqs, 8, minCopies: 3).ToList();
+        var thresholds = ComputeWindowMaskerThresholds(seqs, 8);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(byDefault, Is.EqualTo(explicitNcbi));
+            Assert.That(byDefault, Is.Not.Empty);
+            Assert.That(byDefault, Is.Not.EqualTo(countMode), "the percentile set is not the unsourced count 3");
+            // the percentile thresholds drive the call: the same call with those counts and T_low / T_high is identical
+            Assert.That(FindRepetitiveRegions(seqs, 8, thresholds.TThreshold, null, true, thresholds.TExtend,
+                new WindowMaskerOptions { TLow = thresholds.TLow, THigh = thresholds.THigh }).ToList(), Is.EqualTo(byDefault));
+            // extendCopies alone also selects count mode (T_threshold falls back to 3)
+            Assert.That(FindRepetitiveRegions(seqs, 8, extendCopies: 2).ToList(), Is.EqualTo(FindRepetitiveRegions(seqs, 8, 3, null, true, 2).ToList()));
+            // options that set no threshold (merge pass only) are completed with the NCBI percentile set
+            Assert.That(FindRepetitiveRegions(seqs, 8, options: new WindowMaskerOptions { MergePass = true }).ToList(),
+                Is.EqualTo(FindRepetitiveRegions(seqs, 8, options: WindowMaskerOptions.NcbiDefaults with { MergePass = true }).ToList()));
+            // options that shape a threshold keep the rest unset: T_threshold = the count 3
+            Assert.That(FindRepetitiveRegions(seqs, 8, options: new WindowMaskerOptions { TLow = 2 }).ToList(),
+                Is.EqualTo(FindRepetitiveRegions(seqs, 8, 3, options: new WindowMaskerOptions { TLow = 2 }).ToList()));
+        });
     }
 
     [Test]

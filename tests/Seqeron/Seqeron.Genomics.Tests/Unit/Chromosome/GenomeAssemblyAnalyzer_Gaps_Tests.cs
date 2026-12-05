@@ -171,21 +171,38 @@ public class GenomeAssemblyAnalyzer_Gaps_Tests
     #region ExtractContigs
 
     [Test]
+    public void ExtractContigs_DefaultMinContigLength_IsQuastMinContig500()
+    {
+        // QUAST qconfig.min_contig = 500 (tag quast_4.6.3; master DEFAULT_MIN_CONTIG = 500): split_by_ns keeps a piece
+        // when its length >= min_contig. Boundary: 499 dropped, 500 kept; numbering still counts the dropped piece.
+        Assert.That(DefaultMinContigLength, Is.EqualTo(500));
+        string scaffold = Rep('A', 499) + Rep('N', 10) + Rep('C', 500) + Rep('N', 10) + Rep('G', 501);
+        var contigs = ExtractContigs(new[] { ("s", scaffold) }).ToList();
+        Assert.That(contigs, Is.EqualTo(new[] { ("s_contig2", Rep('C', 500)), ("s_contig3", Rep('G', 501)) }));
+
+        // The pre-R4 default 200 stays reachable explicitly.
+        Assert.That(ExtractContigs(new[] { ("s", scaffold) }, 200).Select(c => c.Id),
+            Is.EqualTo(new[] { "s_contig1", "s_contig2", "s_contig3" }));
+        Assert.That(ExtractContigs(new[] { ("s", Rep('A', 300)) }).ToList(), Is.Empty);
+        Assert.That(ExtractContigs(new[] { ("s", Rep('A', 300)) }, 200).Count(), Is.EqualTo(1));
+    }
+
+    [Test]
     public void ExtractContigs_DefaultBreaksOnlyAtTenOrMoreNs()
     {
         // QUAST broken scaffolds (Ns_break_threshold = 10) / NCBI assembly-gap convention.
-        string nine = Rep('A', 300) + Rep('N', 9) + Rep('C', 300);
-        string ten = Rep('A', 300) + Rep('N', 10) + Rep('C', 300);
+        string nine = Rep('A', 500) + Rep('N', 9) + Rep('C', 500);
+        string ten = Rep('A', 500) + Rep('N', 10) + Rep('C', 500);
 
         var fromNine = ExtractContigs(new[] { ("s", nine) }).ToList();
         Assert.That(fromNine, Is.EqualTo(new[] { ("s_contig1", nine) }));
 
         var fromTen = ExtractContigs(new[] { ("s", ten) }).ToList();
-        Assert.That(fromTen, Is.EqualTo(new[] { ("s_contig1", Rep('A', 300)), ("s_contig2", Rep('C', 300)) }));
+        Assert.That(fromTen, Is.EqualTo(new[] { ("s_contig1", Rep('A', 500)), ("s_contig2", Rep('C', 500)) }));
 
         // minGapLength 1 restores a cut at every N.
-        Assert.That(ExtractContigs(new[] { ("s", nine) }, 200, minGapLength: 1).Select(c => c.Sequence.Length),
-            Is.EqualTo(new[] { 300, 300 }));
+        Assert.That(ExtractContigs(new[] { ("s", nine) }, minGapLength: 1).Select(c => c.Sequence.Length),
+            Is.EqualTo(new[] { 500, 500 }));
     }
 
     [Test]

@@ -260,3 +260,11 @@ Class `SequenceAssembler_ApproximateContainment_Tests` (Unit/Alignment): `Remove
 ## R3-WP10 addendum (2026-12-05): approximate-identity overlaps on the suffix array (F450)
 
 Class `SequenceAssembler_ApproximateOverlap_Tests` (Unit/Alignment): `FindAllOverlaps_ApproximateIdentity_EqualsReferencePaths_On2700RandomReadSets` (identities 0.8/0.9/0.95, minOverlap 5-40; equal to the old global-seed prefilter and to the all-pairs scan), `FindAllOverlaps_BothStrandModels_ReverseComplementReadsAdded_EqualsReferencePaths` (200 sets x {reads, reads + reverse complements}), `FindAllOverlaps_PublicApi_ApproximateOverlap_FindsKnownEdgeWithMismatch`, `FindAllOverlaps_Approximate_4400Reads_Speed`.
+
+## R4-WP2 addendum (2026-12-05): flipped defaults (F480-F483)
+
+- F480 `FindRepetitiveRegions` default thresholds = `WindowMaskerOptions.NcbiDefaults`: `FindRepetitiveRegions_DefaultThresholds_AreWindowMaskerPercentileSet` (Unit/Chromosome `GenomeAssemblyAnalyzer_RepeatAnalysis_Tests`), MCP `FindRepetitiveRegions_DefaultThresholds_AreWindowMaskerPercentileSet`; `FindRepetitiveRegions_DefaultWindow_IsUnitSpanPlus4` now passes `minCopies: 3` explicitly.
+- F481 `ExtractContigs` default `minContigLength` 500 (QUAST `--min-contig`): `ExtractContigs_DefaultMinContigLength_IsQuastMinContig500`; MCP `ExtractContigs_DefaultMinContigLength_IsQuast500`.
+- F482 per-assembler `AssemblyParameters` defaults: class `SequenceAssembler_ReferenceDefaults_Tests` (`ResolveOlc_KeepsDocumentedConveniences_AndExplicitValuesWin`, `ResolveStringGraph_IsSgaOverlapDefaults_45_Exact_NoContigFilter`, `ResolveDeBruijn_MinContigLength_IsVelvetTwoKMinusOne` x3, `AssembleDeBruijn_DefaultMinContigLength_FollowsK`, `AssembleStringGraph_Defaults_AreSgaOverlap45Exact_NoContigFilter`, `AssembleOlc_Defaults_Unchanged_NoReferenceValueExists`, `AssembleDeBruijnMultiK_DefaultMinContigLength_IsIdba200`); MCP `AssemblyReferenceDefaultsTests`; `AssembleOLC_NoParameters_UsesDocumentedDefaults` and `AssembleDeBruijn_NullParameters_UseDocumentedDefaults` updated.
+- F483 MCP QUAST thresholds: `QuastThresholdForwardingTests` (`UnalignedPartSize_Forwarded_AndDefaultIs500`, `UnalignedMisassemblyThreshold_Forwarded_AndDefaultIsHalf`, `NsBreakThreshold_Forwarded_AndDefaultIs10`).
+Evidence: see each unit's Evidence file (R4-WP2 addendum).

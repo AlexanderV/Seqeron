@@ -19,7 +19,7 @@ median (`numpy.median`: mean of the two central values for an even count). An em
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.cs#L782](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L782)
+- Source: [GenomeAssemblyAnalyzer.cs#L789](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L789)
 
 ## Input Schema
 
@@ -49,5 +49,5 @@ Gaps of length 5 (`N`) and 100 (`U`) → `count 2, mean 52.5, median 52.5, max 1
 
 ## References
 
-- [GenomeAssemblyAnalyzer.AnalyzeGapDistribution](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L782)
+- [GenomeAssemblyAnalyzer.AnalyzeGapDistribution](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L789)
 - [find_gaps](find_gaps.md)

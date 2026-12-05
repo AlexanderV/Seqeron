@@ -65,7 +65,7 @@ public class GenomeAssemblyAnalyzer_ProteinXDrop_Tests
         foreach (var c in cases)
         {
             var expected = sumStats ? c.On : c.Off;
-            var hits = FindProteinMarkerHits(c.Marker, c.Contigs, maxEValue: 10, sumStatistics: sumStats, extension: ProteinExtension.BlastXDrop);
+            var hits = FindProteinMarkerHits(c.Marker, c.Contigs, maxEValue: 10, sumStatistics: sumStats, extension: ProteinExtension.BlastXDrop, compositionBasedStatistics: CompositionBasedStatistics.None);
             if (expected.Length == hits.Count && expected.All(o => hits.Any(x => Same(o, x)))) identical++;
             foreach (var o in expected.Where(h => h.Score >= Strong))
             {
@@ -110,7 +110,7 @@ public class GenomeAssemblyAnalyzer_ProteinXDrop_Tests
         {
             bool Ident(IReadOnlyList<MarkerHit> hits) => c.On.Length == hits.Count && c.On.All(o => hits.Any(x => Same(o, x)));
             if (Ident(FindProteinMarkerHits(c.Marker, c.Contigs, maxEValue: 10, extension: ProteinExtension.Exhaustive))) exhaustiveOk++;
-            if (Ident(FindProteinMarkerHits(c.Marker, c.Contigs, maxEValue: 10, extension: ProteinExtension.BlastXDrop))) xdropOk++;
+            if (Ident(FindProteinMarkerHits(c.Marker, c.Contigs, maxEValue: 10, extension: ProteinExtension.BlastXDrop, compositionBasedStatistics: CompositionBasedStatistics.None))) xdropOk++;
         }
         TestContext.Out.WriteLine($"identical lists: exhaustive {exhaustiveOk}/150, X-drop {xdropOk}/150");
         Assert.That(xdropOk, Is.GreaterThan(exhaustiveOk));
@@ -143,7 +143,7 @@ public class GenomeAssemblyAnalyzer_ProteinXDrop_Tests
     {
         string marker = "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAPILSRVGDGTQDNLSGAEKAVQVKVKALPDAQFEVVHSLAKWKRQTLGQHDFSAGEGLYTHMKALRPDEDRLSPLHSVYVDQWDWERVMGDGERQFSTLKSTVEAIWAGIKATEAAVSEEFGLAPFLPDQIHFVHSQELLSRYPDLDAKGRERAIAKDLGAVFLVGIGGKLSDGHRHDVRAPDYDDWSTPSELGHAGLNGDILVWNPVLEDAFELSSMGIRVDADTLKHQLALTGDEDRLELEWHQALLRGEMPQTIGGGIGQSRLTMLLLQLPHIGQVQAGVWPAAVRESVAGLL";
         string dna = string.Concat(marker.Select(a => a switch { 'M' => "ATG", 'K' => "AAA", 'T' => "ACC", 'A' => "GCC", 'Y' => "TAC", 'I' => "ATC", 'Q' => "CAG", 'R' => "CGC", 'S' => "AGC", 'F' => "TTC", 'V' => "GTG", 'H' => "CAC", 'L' => "CTG", 'E' => "GAA", 'G' => "GGC", 'P' => "CCG", 'D' => "GAC", 'N' => "AAC", 'W' => "TGG", 'C' => "TGC", _ => "NNN" }));
-        var hits = FindProteinMarkerHits(marker, [("c", "ACGTTGCA" + dna + "TTGACCAG")], extension: ProteinExtension.BlastXDrop);
+        var hits = FindProteinMarkerHits(marker, [("c", "ACGTTGCA" + dna + "TTGACCAG")], extension: ProteinExtension.BlastXDrop, compositionBasedStatistics: CompositionBasedStatistics.None);
         var top = hits.OrderByDescending(h => h.BitScore).First();
         int self = marker.Sum(a => ProteinAligner.Score(a, a));
         Assert.That(RawScore(top), Is.EqualTo(self));
@@ -174,7 +174,7 @@ public class GenomeAssemblyAnalyzer_ProteinXDrop_Tests
     public void AssessProteinCompleteness_AcceptsTheXDropMode()
     {
         var c = LoadCases(NewCorpus)[0];
-        var result = AssessProteinCompleteness(c.Contigs, [("g", c.Marker)], extension: ProteinExtension.BlastXDrop);
+        var result = AssessProteinCompleteness(c.Contigs, [("g", c.Marker)], extension: ProteinExtension.BlastXDrop, compositionBasedStatistics: CompositionBasedStatistics.None);
         Assert.That(result.TotalGenes, Is.EqualTo(1));
         Assert.That(result.Complete + result.Fragmented + result.Missing, Is.EqualTo(1));
     }

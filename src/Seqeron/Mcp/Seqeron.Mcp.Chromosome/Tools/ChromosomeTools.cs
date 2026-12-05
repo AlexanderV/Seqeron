@@ -360,7 +360,7 @@ public class ChromosomeTools
     [Description("Extract contigs from scaffolds (QUAST broken scaffolds: split_by_ns + --min-contig): cut at N-runs of length >= minGapLength (default 10; 1 cuts at every N), shorter N-runs stay inside contigs; keep contigs of length >= minContigLength. nonAcgtAsGap (default true, QUAST correct_seq): every non-ACGT symbol counts as N; false = N/n only.")]
     public static NamedSequencesResult ExtractContigs(
         [Description("Scaffolds (id, sequence).")] IReadOnlyList<NamedSequence> scaffolds,
-        [Description("Minimum contig length (default 200; 0 keeps every piece).")] int minContigLength = 200,
+        [Description("Minimum contig length (default 500 = QUAST --min-contig; 0 keeps every piece).")] int minContigLength = SourceGa.DefaultMinContigLength,
         [Description("Minimum N-run length that splits contigs (default 10).")] int minGapLength = SourceGa.DefaultScaffoldGapMinLength,
         [Description("QUAST correct_seq: treat every non-ACGT symbol as N (gap). Default true; false = only N/n.")] bool nonAcgtAsGap = true)
     {
@@ -438,14 +438,14 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "find_repetitive_regions", Title = "Assembly — Find repetitive regions", ReadOnly = true)]
-    [Description("Identify repetitive regions with the NCBI WindowMasker k-mer-count model: window score = mean count of the window's k-mers (pooled over all sequences, both strands by default; windows with non-ACGT bases are skipped); score >= minCopies triggers masking, score < extendCopies closes a region. Optional WindowMasker percentile thresholds (T_threshold/T_extend/T_low/T_high from the pooled count distribution), T_low/T_high unit-score cut-offs, the interval merge pass and discontiguous (spaced) units via a 1/0 pattern.")]
+    [Description("Identify repetitive regions with the NCBI WindowMasker k-mer-count model: window score = mean count of the window's k-mers (pooled over all sequences, both strands by default; windows with non-ACGT bases are skipped); default thresholds = the WindowMasker percentile set -th 90,99,99.5,99.8 of the input count distribution (T_low/T_extend/T_threshold/T_high); explicit count mode (minCopies/extendCopies): score >= minCopies triggers masking, score < extendCopies closes a region. Optional WindowMasker percentile thresholds (T_threshold/T_extend/T_low/T_high from the pooled count distribution), T_low/T_high unit-score cut-offs, the interval merge pass and discontiguous (spaced) units via a 1/0 pattern.")]
     public static RepetitiveRegionsResult FindRepetitiveRegions(
         [Description("Sequences (id, sequence).")] IReadOnlyList<NamedSequence> sequences,
         [Description("K-mer size (default 15).")] int kmerSize = 15,
-        [Description("Minimum k-mer copies (default 3).")] int minCopies = 3,
+        [Description("T_threshold as a count (>= 1): explicit fixed-count mode. Default null = the WindowMasker default percentile set -th 90,99,99.5,99.8 (win_mask_config.cpp) of the input's own count distribution (T_low/T_extend/T_threshold/T_high); a count (minCopies or extendCopies) switches to raw counts without T_low/T_high.")] int? minCopies = null,
         [Description("Window size in bases (>= unit span). Default null = unit span + 4 (NCBI seq_masker.cpp:119 window_size = UnitSize() + 4; 19 for k = 15; pattern length + 4 with a pattern).")] int? windowSize = null,
         [Description("Count k-mers on both strands (WindowMasker default true).")] bool bothStrands = true,
-        [Description("T_extend: window score below which a region closes (1..minCopies; default = minCopies).")] int? extendCopies = null,
+        [Description("T_extend as a count: window score below which a region closes (1..minCopies; default = minCopies in count mode). Giving it selects count mode.")] int? extendCopies = null,
         [Description("T_threshold as a percentile (0,100] of the pooled unit-count distribution (WindowMasker -t_thres_pct, default 99.5); replaces minCopies.")] double? thresholdPercentile = null,
         [Description("T_extend as a percentile (0,100] (WindowMasker -t_extend_pct, default 99); replaces extendCopies.")] double? extendPercentile = null,
         [Description("T_low count: a unit counted 0 or fewer times than this scores useMinCount (default (T_low+1)/2).")] int? lowCount = null,
@@ -742,7 +742,7 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "evaluate_assembly_reference", Title = "Assembly — QUAST reference evaluation (misassemblies, NA50/NGA50)", ReadOnly = true)]
-    [Description("QUAST reference-based evaluation of an assembly: extensive misassemblies (relocation, translocation, inversion), local misassemblies, scaffold-gap errors, aligned blocks with NA50/NGA50/LA50/LGA50, genome fraction and duplication ratio. Alignments are computed with the nucmer pipeline incl. anchor extension (real block identity; extend=false = MUM-cluster blocks with identity 100) unless supplied as QUAST coords (1-based; contigStart > contigEnd = reverse strand). Defaults of quast_libs/qconfig.py: extensive 1000, local 200, scaffold gap 10000, min alignment 65, min identity 95, circular reference, ambiguity usage one, ambiguity score 0.99.")]
+    [Description("QUAST reference-based evaluation of an assembly: extensive misassemblies (relocation, translocation, inversion), local misassemblies, scaffold-gap errors, aligned blocks with NA50/NGA50/LA50/LGA50, genome fraction and duplication ratio. Alignments are computed with the nucmer pipeline incl. anchor extension (real block identity; extend=false = MUM-cluster blocks with identity 100) unless supplied as QUAST coords (1-based; contigStart > contigEnd = reverse strand). Defaults of quast_libs/qconfig.py: extensive 1000, local 200, scaffold gap 10000, min alignment 65, min identity 95, circular reference, ambiguity usage one, ambiguity score 0.99, unaligned part size 500, unaligned misassembly threshold 0.5, Ns break threshold 10.")]
     public static SourceGa.ReferenceMisassemblyReport EvaluateAssemblyReference(
         [Description("Reference sequences.")] IReadOnlyList<NamedSequence> reference,
         [Description("Assembly contigs/scaffolds.")] IReadOnlyList<NamedSequence> assembly,
@@ -754,6 +754,9 @@ public class ChromosomeTools
         [Description("QUAST --min-identity in percent (default 95).")] double minIdentity = 95.0,
         [Description("Treat references as circular (QUAST prokaryote default true).")] bool circularReference = true,
         [Description("QUAST --strict-NA: local misassemblies also break aligned blocks.")] bool strictNA = false,
+        [Description("QUAST --unaligned-part-size (qconfig.unaligned_part_size, default 500): a contig with an unaligned (non-N) part of at least this length is partially unaligned.")] int unalignedPartSize = 500,
+        [Description("QUAST unaligned_mis_threshold (qconfig, default 0.5): a misassembled contig aligned below this fraction counts as unaligned, not misassembled; in [0, 1].")] double unalignedMisassemblyThreshold = 0.5,
+        [Description("QUAST Ns_break_threshold (qconfig, default 10): an N run of at least this length is a scaffold gap.")] int nsBreakThreshold = 10,
         [Description("Use the full nucmer pipeline with anchor extension for the alignments (real block identity, so minIdentity is effective); default true (QUAST <= 4.x runs nucmer with extension, QUAST >= 5 uses minimap2: both give real identity); false = nucmer --noextend mode, MUM-cluster blocks with identity 100. Ignored when alignments are supplied.")] bool extend = true,
         [Description("QUAST --ambiguity-usage none|one|all (default one): contigs with several equally good alignments/sets are skipped (none), use only the best one/set (one) or all of them with the extra aligned bases counted (all). Above 100 alignments per contig QUAST skips the ambiguity check unless all.")] string ambiguityUsage = "one",
         [Description("QUAST --ambiguity-score in [0, 1] (default 0.99): alignments scoring at least this fraction of the best are equally good.")] double ambiguityScore = 0.99)
@@ -762,7 +765,7 @@ public class ChromosomeTools
         ArgumentNullException.ThrowIfNull(reference);
         ArgumentNullException.ThrowIfNull(assembly);
         var options = BuildQuastOptions(extensiveMisassemblySize, localMisassemblySize, scaffoldGapMaxSize, minAlignment, minIdentity,
-            circularReference, strictNA, ambiguityUsage, ambiguityScore);
+            circularReference, strictNA, ambiguityUsage, ambiguityScore, unalignedPartSize, unalignedMisassemblyThreshold, nsBreakThreshold);
         var refs = reference.Select(s => (s.Id, s.Sequence)).ToList();
         var asm = assembly.Select(s => (s.Id, s.Sequence)).ToList();
         return alignments is null
@@ -783,6 +786,9 @@ public class ChromosomeTools
         [Description("QUAST --min-identity in percent (default 95).")] double minIdentity = 95.0,
         [Description("Treat references as circular (QUAST prokaryote default true).")] bool circularReference = true,
         [Description("QUAST --strict-NA: local misassemblies also break aligned blocks.")] bool strictNA = false,
+        [Description("QUAST --unaligned-part-size (qconfig.unaligned_part_size, default 500): a contig with an unaligned (non-N) part of at least this length is partially unaligned.")] int unalignedPartSize = 500,
+        [Description("QUAST unaligned_mis_threshold (qconfig, default 0.5): a misassembled contig aligned below this fraction counts as unaligned, not misassembled; in [0, 1].")] double unalignedMisassemblyThreshold = 0.5,
+        [Description("QUAST Ns_break_threshold (qconfig, default 10): an N run of at least this length is a scaffold gap.")] int nsBreakThreshold = 10,
         [Description("QUAST --ambiguity-usage none|one|all (default one).")] string ambiguityUsage = "one",
         [Description("QUAST --ambiguity-score in [0, 1] (default 0.99).")] double ambiguityScore = 0.99)
     {
@@ -790,14 +796,15 @@ public class ChromosomeTools
         ArgumentNullException.ThrowIfNull(assembly);
         ArgumentNullException.ThrowIfNull(alignments);
         var options = BuildQuastOptions(extensiveMisassemblySize, localMisassemblySize, scaffoldGapMaxSize, minAlignment, minIdentity,
-            circularReference, strictNA, ambiguityUsage, ambiguityScore);
+            circularReference, strictNA, ambiguityUsage, ambiguityScore, unalignedPartSize, unalignedMisassemblyThreshold, nsBreakThreshold);
         return SourceGa.AnalyzeReferenceAlignments(
             reference.Select(s => (s.Id, s.Sequence)).ToList(), assembly.Select(s => (s.Id, s.Sequence)).ToList(), alignments, options);
     }
 
     private static SourceGa.QuastOptions BuildQuastOptions(
         int extensiveMisassemblySize, int localMisassemblySize, int scaffoldGapMaxSize, int minAlignment, double minIdentity,
-        bool circularReference, bool strictNA, string ambiguityUsage, double ambiguityScore)
+        bool circularReference, bool strictNA, string ambiguityUsage, double ambiguityScore,
+        int unalignedPartSize = 500, double unalignedMisassemblyThreshold = 0.5, int nsBreakThreshold = 10)
     {
         if (!Enum.TryParse<SourceGa.QuastAmbiguityUsage>(ambiguityUsage, ignoreCase: true, out var usage) || !Enum.IsDefined(usage))
             throw new ArgumentException("Ambiguity usage must be none, one or all", nameof(ambiguityUsage));
@@ -812,6 +819,9 @@ public class ChromosomeTools
             StrictNA = strictNA,
             AmbiguityUsage = usage,
             AmbiguityScore = ambiguityScore,
+            UnalignedPartSize = unalignedPartSize,
+            UnalignedMisassemblyThreshold = unalignedMisassemblyThreshold,
+            NsBreakThreshold = nsBreakThreshold,
         };
     }
 
@@ -906,6 +916,18 @@ public class ChromosomeTools
         throw new ArgumentException($"Unknown extension '{extension}'. Supported: {string.Join(", ", Enum.GetNames<SourceGa.ProteinExtension>())}.", nameof(extension));
     }
 
+    private static SourceGa.CompositionBasedStatistics? ResolveCompositionBasedStatistics(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return null;
+        string v = value.Trim();
+        if (v.Length == 1 && v[0] is >= '0' and <= '3')
+            return (SourceGa.CompositionBasedStatistics)(v[0] - '0');
+        if (Enum.TryParse<SourceGa.CompositionBasedStatistics>(v, ignoreCase: true, out var mode) && Enum.IsDefined(mode))
+            return mode;
+        throw new ArgumentException($"Unknown compositionBasedStatistics '{value}'. Supported: none, mode1, mode2, mode3 (or 0-3).", nameof(value));
+    }
+
     [McpServerTool(Name = "find_protein_marker_hits", Title = "Assembly — Protein marker hits (tblastn-like translated search)", ReadOnly = true)]
     [Description("Lists the local alignments of one protein marker to the six-frame translation of an assembly (tblastn): BLAST+ neighbourhood-word seeding (word 3, BLOSUM62 threshold T 13, two-hit window 40), HSP extension by the NCBI BLAST+ protein pipeline (two-hit ungapped X-drop, preliminary gapped X-drop 15 bits, traceback X-drop 25 bits, interval-tree containment; extension = exhaustive selects one BLOSUM62 affine-gap (11 + k) Smith-Waterman per triggered diagonal cluster), NCBI BLOSUM62 11/1 Karlin-Altschul bit score and E-value (n = total assembly length / 3, N = sequences; with sumStatistics (default true, tblastn -sum_stats) the BLAST_LinkHsps sum-statistics E-value: n = floor(frameLength/3), divided by the gap-decay factor 0.9, and HSPs on one strand of a sequence are linked into a sum E-value). Hits have 0-based inclusive forward-strand nucleotide coordinates, 0-based marker (residue) coordinates, identity and aligned fraction of the marker; the strand is - for frames -1..-3. maxEValue (default 1e-3, BUSCO tblastn) discards larger E-values.")]
     public static MarkerHitsResult FindProteinMarkerHits(
@@ -916,7 +938,8 @@ public class ChromosomeTools
         [Description("E-value cut-off (> 0; default 1e-3 as BUSCO tblastn; BLAST+ default 10). Omit the cut-off with a very large value.")] double maxEValue = SourceGa.DefaultProteinMaxEValue,
         [Description("NCBI genetic code (translation table) number of the six-frame translation, default 1 = Standard; e.g. 4 Mycoplasma (TGA = W), 11 bacterial, 2 vertebrate mitochondrial; tblastn -db_gencode. Unknown number = ArgumentOutOfRange.")] int geneticCode = 1,
         [Description("tblastn -sum_stats (default true, as tblastn 2.12 and later): E-values use BLAST_LinkHsps sum statistics, so even a single HSP is evaluated with n = floor(frameLength/3) and the gap-decay divisor 0.9 (E ≈ Spouge(raw, m, n)/0.9); false = the plain per-HSP Spouge E-value without HSP linking (pre-F370 behaviour).")] bool sumStatistics = true,
-        [Description("HSP extension engine: \"blastXDrop\" (default; the NCBI BLAST+ pipeline: two-hit ungapped X-drop ceil(7 ln2/lambda_u) from the marker's own composition (16 for a standard composition), preliminary gapped X-drop 38 with its E-value reaping, traceback X-drop 64, common-endpoint purge, containment; reproduces tblastn -comp_based_stats 0 HSP lists, weak HSPs included: identical full lists in 150/150, 130/130 and 109/110 corpus cases; falls back to exhaustive for twoHitWindow 0) or \"exhaustive\" (cluster-wise Smith-Waterman-Gotoh, any T/window). Case-insensitive.")] string extension = "blastXDrop")
+        [Description("HSP extension engine: \"blastXDrop\" (default; the NCBI BLAST+ pipeline: two-hit ungapped X-drop ceil(7 ln2/lambda_u) from the marker's own composition (16 for a standard composition), preliminary gapped X-drop 38 with its E-value reaping, traceback X-drop 64, common-endpoint purge, containment; reproduces tblastn -comp_based_stats 0 HSP lists, weak HSPs included: identical full lists in 150/150, 130/130 and 109/110 corpus cases; falls back to exhaustive for twoHitWindow 0) or \"exhaustive\" (cluster-wise Smith-Waterman-Gotoh, any T/window). Case-insensitive.")] string extension = "blastXDrop",
+        [Description("tblastn -comp_based_stats: \"none\" (0, plain BLOSUM62), \"mode1\" (1, composition-based statistics: the matrix is rescaled to the lambda of the pair composition), \"mode2\" (2, conditional compositional score matrix adjustment; default, as tblastn, with the blastXDrop extension) or \"mode3\" (3, unconditional adjustment); case-insensitive, also 0-3. Modes 1-3 realign every HSP from its gapped start with the adjusted matrix (x32 scaled integers, SEG-filtered subject window, kappa realignment), modes 2/3 use 5 x the E-value for the preliminary cut-off; reproduce the tblastn 2.12 HSP lists, scores and E-values of 110 composition-biased and 160 unbiased/near-identical cases. Omitted = mode2 with extension blastXDrop, none with exhaustive; an explicit mode1-3 needs blastXDrop.")] string? compositionBasedStatistics = null)
     {
         if (markerSequence is null)
             throw new ArgumentException("Marker sequence cannot be null", nameof(markerSequence));
@@ -930,7 +953,8 @@ public class ChromosomeTools
             throw new ArgumentException("E-value cut-off must be positive", nameof(maxEValue));
 
         return new(SourceGa.FindProteinMarkerHits(markerSequence, assembly.Select(s => (s.Id, s.Sequence)),
-            neighborhoodThreshold, twoHitWindow, maxEValue, ResolveGeneticCode(geneticCode), sumStatistics, ResolveProteinExtension(extension)));
+            neighborhoodThreshold, twoHitWindow, maxEValue, ResolveGeneticCode(geneticCode), sumStatistics, ResolveProteinExtension(extension),
+            ResolveCompositionBasedStatistics(compositionBasedStatistics)));
     }
 
     [McpServerTool(Name = "assess_protein_completeness", Title = "Assembly — BUSCO-like completeness with protein markers (translated search)", ReadOnly = true)]
@@ -946,7 +970,8 @@ public class ChromosomeTools
         [Description("E-value cut-off (> 0; default 1e-3).")] double maxEValue = SourceGa.DefaultProteinMaxEValue,
         [Description("NCBI genetic code (translation table) number of the six-frame translation, default 1 = Standard; e.g. 4 Mycoplasma (TGA = W), 11 bacterial, 2 vertebrate mitochondrial; tblastn -db_gencode. Unknown number = ArgumentOutOfRange.")] int geneticCode = 1,
         [Description("tblastn -sum_stats (default true, as tblastn 2.12 and later): E-values use BLAST_LinkHsps sum statistics, so even a single HSP is evaluated with n = floor(frameLength/3) and the gap-decay divisor 0.9 (E ≈ Spouge(raw, m, n)/0.9); false = the plain per-HSP Spouge E-value without HSP linking (pre-F370 behaviour).")] bool sumStatistics = true,
-        [Description("HSP extension engine: \"blastXDrop\" (default; the NCBI BLAST+ pipeline: two-hit ungapped X-drop ceil(7 ln2/lambda_u) from the marker's own composition (16 for a standard composition), preliminary gapped X-drop 38 with its E-value reaping, traceback X-drop 64, common-endpoint purge, containment; reproduces tblastn -comp_based_stats 0 HSP lists, weak HSPs included: identical full lists in 150/150, 130/130 and 109/110 corpus cases; falls back to exhaustive for twoHitWindow 0) or \"exhaustive\" (cluster-wise Smith-Waterman-Gotoh, any T/window). Case-insensitive.")] string extension = "blastXDrop")
+        [Description("HSP extension engine: \"blastXDrop\" (default; the NCBI BLAST+ pipeline: two-hit ungapped X-drop ceil(7 ln2/lambda_u) from the marker's own composition (16 for a standard composition), preliminary gapped X-drop 38 with its E-value reaping, traceback X-drop 64, common-endpoint purge, containment; reproduces tblastn -comp_based_stats 0 HSP lists, weak HSPs included: identical full lists in 150/150, 130/130 and 109/110 corpus cases; falls back to exhaustive for twoHitWindow 0) or \"exhaustive\" (cluster-wise Smith-Waterman-Gotoh, any T/window). Case-insensitive.")] string extension = "blastXDrop",
+        [Description("tblastn -comp_based_stats: \"none\" (0, plain BLOSUM62), \"mode1\" (1, composition-based statistics: the matrix is rescaled to the lambda of the pair composition), \"mode2\" (2, conditional compositional score matrix adjustment; default, as tblastn, with the blastXDrop extension) or \"mode3\" (3, unconditional adjustment); case-insensitive, also 0-3. Modes 1-3 realign every HSP from its gapped start with the adjusted matrix (x32 scaled integers, SEG-filtered subject window, kappa realignment), modes 2/3 use 5 x the E-value for the preliminary cut-off; reproduce the tblastn 2.12 HSP lists, scores and E-values of 110 composition-biased and 160 unbiased/near-identical cases. Omitted = mode2 with extension blastXDrop, none with exhaustive; an explicit mode1-3 needs blastXDrop.")] string? compositionBasedStatistics = null)
     {
         if (assembly is null)
             throw new ArgumentException("Assembly cannot be null", nameof(assembly));
@@ -969,7 +994,7 @@ public class ChromosomeTools
             assembly.Select(s => (s.Id, s.Sequence)),
             markerProteins.Select(s => (s.Id, s.Sequence)),
             identityThreshold, coverageThreshold, minLengthFraction, neighborhoodThreshold, twoHitWindow, maxEValue, ResolveGeneticCode(geneticCode), sumStatistics,
-            ResolveProteinExtension(extension));
+            ResolveProteinExtension(extension), ResolveCompositionBasedStatistics(compositionBasedStatistics));
     }
 
     // ---- Profile-HMM (BUSCO-style) completeness (B10 R1-WP22b, A11-1) ----

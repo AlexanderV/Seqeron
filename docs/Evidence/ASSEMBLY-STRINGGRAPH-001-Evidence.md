@@ -17,8 +17,8 @@
   to the canonical genome in 300/300, `AssembledReads` = read count.
 - Hand values: A→B 5, B→C 5, A→C 10, fuzz 0: A→C removed (5 + 5 ≤ 10); A→B 5, A→C 8, B→D 3, B→C 12: nothing removed (5 + 12 > 8, C not shortest edge of B).
 
-## Deviations recorded (R1-WP19; superseded by the R2-WP3 section below except tip removal and tie order)
-Tip removal opt-in (SGA default 300 deletes short genome ends); only simple (unbranched-chain) bubbles recognised instead of SGA's BFS search tree; SGA's cumulative `gapLength` used as the longest-indel
+## Deviations recorded (R1-WP19; superseded by the R2-WP3 section below except tie order; tip removal is superseded by F341: default 300)
+Tip removal opt-in (superseded by F341: default 300 as SGA); only simple (unbranched-chain) bubbles recognised instead of SGA's BFS search tree; SGA's cumulative `gapLength` used as the longest-indel
 measure is replaced by the longest single indel run; tie order of equal-length edges fixed by target node. No SGA binary was built or run (not attempted: the oracle is a source transcription).
 
 
@@ -62,9 +62,26 @@ C# `CleanStringGraph` equals the oracle in **600/600** (removed reads, remaining
 ### Remaining deviations
 Vertex visit order = read order (SGA: hash-map order, undefined); the order of branches of a bubble = creation order in the search tree (SGA: `std::set` of heap pointers, undefined; only affects ties in coverage);
 walk strings are spelled in the oriented frame (SGA reverses antisense walk strings; equal alignment up to equal-score tie-breaking); single-strand mode (`includeReverseComplement = false`) is a directed
-variant of the bigraph; tip removal stays opt-in (default `MinTipLength` 0; SGA 300 deletes short genome ends); `--transitive-reduction` is SGA-off by default but kept on here (Seqeron's overlap step does not output an irreducible graph).
+variant of the bigraph; tip removal was opt-in here (superseded by F341: default `MinTipLength` 300 as SGA); `--transitive-reduction` is SGA-off by default but kept on here (Seqeron's overlap step does not output an irreducible graph).
 
 
 ## R3-WP2 addendum — F341 (A20-2) — `StringGraphOptions.MinTipLength` default 0 -> 300
 
 SGA `src/SGA/assemble.cpp:73` `static size_t trimLengthThreshold = 300;` (opened, line 137 `SGTrimVisitor trimVisit(opt::trimLengthThreshold)`, option `-l`). 0 = tip removal off. The cleanup oracle corpus `string_graph_cleanup_oracle.jsonl` passes explicit options (`mintip`), unaffected; toy-genome tests select `MinTipLength = 0`.
+
+## R4-WP1 addendum — A21-10: literature check of the SGA-source-derived claims (F150-F152, F280-F284)
+Fetched as text with the neutral User-Agent `Seqeron-review/1.0`; nothing was executed.
+
+| Paper | Result |
+|---|---|
+| Simpson & Durbin 2010, *Efficient construction of an assembly string graph using the FM-index*, Bioinformatics 26:i367 (PMC2881401) | **Opened in full** (Europe PMC `fullTextXML`, 89 kB JATS; sections 1 Introduction, 2 Background incl. 2.3 *Overlap and string graphs*, 3 Methods incl. 3.3 *Detecting irreducible overlaps*, 4 Results, 5 Discussion). |
+| Simpson & Durbin 2012, *Efficient de novo assembly of large genomes using compressed data structures*, Genome Res 22:549 (PMC3290790) | **Not opened (body).** Europe PMC `fullTextXML` -> HTTP 500; `pmc.ncbi.nlm.nih.gov` / `ncbi.nlm.nih.gov/pmc` -> bot challenge page; `europepmc.org` PDF render -> bot challenge; E-utilities `efetch db=pmc` -> front matter and abstract only (no `<body>`). Only the abstract was read. |
+| Myers 2005, *The fragment assembly string graph*, Bioinformatics 21 Suppl 2:ii79 | **Not opened.** Europe PMC lists it as not in PMC (`inPMC: N`, `isOpenAccess: N`); the Semantic Scholar open-access link (`academic.oup.com/.../bti1114.pdf`) returns a bot challenge (HTTP 403). No challenge was bypassed. |
+
+Verified against the 2010 paper (section in brackets): (1) the string graph is built from the pairwise overlaps by removing transitive edges, and reads that are substrings of other reads are excluded first ("the algorithm assumes no strict substrings", 3.3) - matches `AssembleStringGraph` (containment removal, then dovetail overlap graph, then reduction); (2) irreducible edges are the ones kept after transitive reduction (2.3, 3.3), the edge types B/E of the bigraph correspond to our oriented nodes (2r / 2r+1); (3) the `sga assemble` stage "builds the string graph, performs transitive reduction if necessary, then compacts unambiguous paths and writes contigs" (4 Results) - matches §6.2 (transitive reduction is a separate step, SGA `--transitive-reduction` off because `sga overlap` writes an irreducible graph; unbranched paths become unitigs). No discrepancy found in these points.
+
+NOT verifiable from the opened text, still resting on the SGA source transcriptions already in this Evidence: Myers Algorithm 1 and the fuzz constant (10), the tip threshold 300 / rounds 10, bubble walk limits (10 walks, 5000 distance), the cumulative-gap-length rule, `--max-edges` 128 and small-repeat resolution (the 2010 paper does not contain them: no occurrence of "tip", "bubble", "fuzz" or "variation" in its text). These are recorded as unverified against the papers, not as discrepancies; the 2012 body and Myers 2005 remain to be opened from a host that serves them without a challenge (or by the hand-off container).
+
+## R4-WP2 addendum (2026-12-05): string-graph `AssemblyParameters` defaults = SGA `overlap -m 45 -e 0` (F482)
+
+`AssembleStringGraph` with null `MinOverlap` / `MinIdentity` / `MinContigLength` now resolves to 45 / 1.0 / 0 (SGA `overlap.cpp:64-65,94-95`, `SGACommon.h:31`; `assemble.cpp` has no contig-length filter). Sources and reference numbers: see ASSEMBLY-OLC-001-Evidence.md (R4-WP2 addendum). With `allowIndels` the identity must be lowered explicitly (an exact-identity gapped overlap has no gaps). The old 20 / 0.9 / 100 stay available as explicit values; MCP `assemble_string_graph` forwards omitted values.

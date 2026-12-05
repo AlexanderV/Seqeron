@@ -68,7 +68,7 @@ both strands reconstruct the canonical genome as exactly one contig. The clean-u
 
 | Parameter | Default | Meaning |
 |---|---|---|
-| `MinOverlap`, `MinIdentity` (AssemblyParameters) | 20, 0.9 | overlap and containment thresholds (as `AssembleOLC`) |
+| `MinOverlap`, `MinIdentity`, `MinContigLength` (AssemblyParameters; `null` = the string-graph default) | 45, 1.0, 0 | SGA `overlap -m` (`DEFAULT_MIN_OVERLAP 45`, `SGACommon.h:31`), `-e` 0 = exact (`overlap.cpp:64,94`); `sga assemble` has no contig-length filter. Overlap and containment thresholds. The former 20 / 0.9 / 100 stay available as explicit values |
 | `MinContigLength` | 100 | contigs shorter than this are dropped |
 | `includeReverseComplement` | true | bidirected graph over both strands |
 | `allowIndels` | false | gapped overlaps (ABySS scoring) and gapped layout consensus |
@@ -88,12 +88,12 @@ Overlaps come from the existing all-pairs/seed-filtered detection (one longest o
 end unitigs (no read-pair resolution). The edge cap is applied to the reduced overlap graph in overlap-list order (SGA applies it to the ASQG file of `sga overlap`, which is already irreducible).
 
 ### 6.2 Deviations from SGA
-- Tip removal is opt-in (default 0): SGA's default 300 bases would also delete short genome-end unitigs. Transitive reduction is on by default (SGA: `--transitive-reduction`, off, because `sga overlap` already writes an irreducible graph).
+- Tip removal follows SGA's default (`MinTipLength` = 300, `assemble.cpp` `trimLengthThreshold`; F341); 0 switches it off (SGA's 300 can also delete short genome-end unitigs, so toy genomes pass 0). Transitive reduction is on by default (SGA: `--transitive-reduction`, off, because `sga overlap` already writes an irreducible graph).
 - Vertices are visited in read order (SGA: hash-map order, undefined); the branches of a bubble are ordered by creation in the search tree (SGA: by heap address, undefined; only matters for coverage ties).
 - Walk strings are spelled in the oriented frame (SGA reverses the strings of antisense walks); the alignments are the same up to equal-score tie-breaking of the global aligner.
 - `includeReverseComplement = false` is a directed variant of SGA's bigraph.
 - Ties between equal-length edges are broken by target node (SGA's sort leaves them unspecified).
-- Myers 2005 itself was **not opened** (publisher pages blocked); the transitive reduction is taken from SGA's source, which cites it.
+- Myers 2005 itself is **still not opened** (R4-WP1: academic.oup.com / PDF answer with a bot challenge, the article is not in PMC/Europe PMC; no author-hosted copy found); the transitive reduction (Algorithm 1, fuzz) is taken from SGA's source, which cites it. Simpson & Durbin 2012 (PMC3290790) could not be opened either (Europe PMC full-text REST answers HTTP 500, PMC pages a bot challenge, E-utilities return front matter only), so the `assemble` clean-up thresholds (tip 300, bubble limits, `--max-edges`, small-repeat resolution) rest on the SGA source alone. Simpson & Durbin 2010 (PMC2881401) was opened in full and is consistent with the string-graph model used here (see ASSEMBLY-STRINGGRAPH-001-Evidence, R4-WP1 section).
 
 ## References
 

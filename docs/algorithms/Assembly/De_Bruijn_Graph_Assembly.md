@@ -121,9 +121,9 @@ contains such a symbol is the k-mer with an A in that position, the contigs are 
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
 | `reads` | `IReadOnlyList<string>` | required | input reads | null/empty → empty result; null reads and reads of length < k skipped |
-| `parameters` | `AssemblyParameters?` | `DefaultParameters` | null → k = 31, MinContigLength 100 | `new AssemblyParameters()` zero-initialises the struct — pass null or `DefaultParameters` |
+| `parameters` | `AssemblyParameters?` | `DefaultParameters` (all members null) | null / null member → k = 31 (Seqeron convenience: `velveth` has no default) and MinContigLength 2k − 1 (Velvet) | `AssemblyParameters` members are nullable since R4-WP2: `new AssemblyParameters()` is the all-default value; each assembler resolves its own default (`ResolveDeBruijn()`) |
 | `parameters.KmerSize` (k) | `int` | 31 | k-mer length | ≥ 2, else `ArgumentOutOfRangeException` (checked before the reads) |
-| `parameters.MinContigLength` | `int` | 100 | minimum emitted contig length | contigs shorter than this are discarded |
+| `parameters.MinContigLength` | `int?` | null = 2k − 1 | minimum emitted contig length: Velvet `velvetg -min_contig_lgth` default (`run2.c:580-583`: nodes of at least k k-mers = 2k − 1 bases; help text says 2k; `graphStats.c:983`). The former 100 stays available explicitly | contigs shorter than this are discarded |
 | `includeReverseComplement` | `bool` | **true** (both overloads of the 2-argument form; MCP default true) | add the reverse complement of every k-mer (Velvet); false = forward strand only (BA3M) | odd k recommended (no k-mer is its own reverse complement) |
 | `clipTips` | `bool` | **true** | Velvet tip clipping (`clipTips_pg` + `clipTipsHard`, `run2.c` runs it unless `-conserve_long`); false = unclipped textbook unitigs | `false` is the BA3K/BA3M opt-out |
 | `arcsFromReadAdjacencyOnly` | `bool` | **true** (R3-WP2, A20-1; MCP default true) | Velvet read-consecutive arcs (`connectPreNodes`: arcs only between consecutive k-mers of one read); false = every (k-1)-overlap of the k-mer set (textbook k-mer-composition graph, Rosalind BA3K/BA3M; also `AssembleDeBruijnFromKmerComposition`) | reads of exactly k bases have no arcs by default |

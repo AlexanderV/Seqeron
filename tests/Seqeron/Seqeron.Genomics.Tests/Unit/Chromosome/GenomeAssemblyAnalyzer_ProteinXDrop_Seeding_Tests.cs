@@ -55,16 +55,16 @@ public class GenomeAssemblyAnalyzer_ProteinXDrop_Seeding_Tests
     [Test]
     public void ExactQueryWords_BelowThreshold_AreInTheLookupTable_AsInTblastn()
     {
-        var on = FindProteinMarkerHits(LowSelfScoreMarker, [("c0", LowSelfScoreContig)], maxEValue: 10, extension: ProteinExtension.BlastXDrop);
+        var on = FindProteinMarkerHits(LowSelfScoreMarker, [("c0", LowSelfScoreContig)], maxEValue: 10, extension: ProteinExtension.BlastXDrop, compositionBasedStatistics: CompositionBasedStatistics.None);
         AssertIdentical(LowSelfScoreOn, on);
-        var off = FindProteinMarkerHits(LowSelfScoreMarker, [("c0", LowSelfScoreContig)], maxEValue: 10, sumStatistics: false, extension: ProteinExtension.BlastXDrop);
+        var off = FindProteinMarkerHits(LowSelfScoreMarker, [("c0", LowSelfScoreContig)], maxEValue: 10, sumStatistics: false, extension: ProteinExtension.BlastXDrop, compositionBasedStatistics: CompositionBasedStatistics.None);
         AssertIdentical(LowSelfScoreOn, off, LowSelfScoreOffE);
     }
 
     [Test]
     public void ExactQueryWords_BelowThreshold_SeedTheExhaustiveSearchToo()
     {
-        var hits = FindProteinMarkerHits(LowSelfScoreMarker, [("c0", LowSelfScoreContig)], maxEValue: 10);
+        var hits = FindProteinMarkerHits(LowSelfScoreMarker, [("c0", LowSelfScoreContig)], maxEValue: 10, compositionBasedStatistics: CompositionBasedStatistics.None);
         var best = hits.OrderByDescending(h => h.BitScore).First();
         Assert.That((best.MarkerStart, best.MarkerEnd, best.Strand), Is.EqualTo((0, 47, '+')));
     }
@@ -72,7 +72,7 @@ public class GenomeAssemblyAnalyzer_ProteinXDrop_Seeding_Tests
     [Test]
     public void StopCodonsInTheSubject_AreNeighbouringWords_AsInTblastn()
     {
-        var hits = FindProteinMarkerHits(StopMarker, [("c0", StopContig)], maxEValue: 10, extension: ProteinExtension.BlastXDrop);
+        var hits = FindProteinMarkerHits(StopMarker, [("c0", StopContig)], maxEValue: 10, extension: ProteinExtension.BlastXDrop, compositionBasedStatistics: CompositionBasedStatistics.None);
         AssertIdentical(StopOn, hits);
     }
 
@@ -162,7 +162,7 @@ public class GenomeAssemblyAnalyzer_ProteinXDrop_Seeding_Tests
         int identical = 0, strongOk = 0, strongTotal = 0;
         foreach (var (marker, contigs, expected) in LoadCbs0())
         {
-            var hits = FindProteinMarkerHits(marker, contigs, maxEValue: 10, extension: ProteinExtension.BlastXDrop);
+            var hits = FindProteinMarkerHits(marker, contigs, maxEValue: 10, extension: ProteinExtension.BlastXDrop, compositionBasedStatistics: CompositionBasedStatistics.None);
             if (expected.Length == hits.Count && expected.All(o => hits.Any(x => Same(o, x)))) identical++;
             foreach (var o in expected.Where(e => e.Score >= 80))
             {

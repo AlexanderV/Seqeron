@@ -432,13 +432,17 @@ public class SequenceAssembler_AssembleDeBruijn_Tests
         const string genome =
             "CGCGAGAGCCAACGTTAAGTCTGCCAACATTTTTCATCCTATCGCAAGTCGACTAGTAGTGTTCGATAGCCCTTTCCTAGTTGCGCCACGGCGAACAGCTGGGACGCACGGCGTATTTTC";
 
+        // R4-WP2 (A21-13): the default minimum contig length is Velvet's 2k - 1 = 61 at the default k = 31
+        // (run2.c:580-583, graphStats.c:983), no longer the unsourced 100.
         var assembled = DbgOverlap(new[] { genome[..80], genome[50..] });
-        var tooShort = DbgOverlap(new[] { genome[..99] });
+        var tooShort = Unclipped(new[] { genome[..60] });             // tip clipping off: a lone short unitig is otherwise clipped
+        var justLongEnough = Unclipped(new[] { genome[..61] });
 
         Assert.Multiple(() =>
         {
             Assert.That(assembled.Contigs, Is.EqualTo(new[] { genome }));
-            Assert.That(tooShort.Contigs, Is.Empty, "a 99-bp contig is below the default MinContigLength 100");
+            Assert.That(tooShort.Contigs, Is.Empty, "a 60-bp contig is below the default MinContigLength 2k - 1 = 61");
+            Assert.That(justLongEnough.Contigs.Select(c => c.Length), Is.EqualTo(new[] { 61 }), "the double-stranded model reports the smaller strand of the pair");
         });
     }
 

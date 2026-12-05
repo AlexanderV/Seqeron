@@ -53,7 +53,7 @@ public class GenomeAssemblyAnalyzer_ProteinXDrop_Cutoff_Tests
     private static bool Identical(Case c, string key, bool sumStatistics)
     {
         var expected = c.Lists[key];
-        var hits = FindProteinMarkerHits(c.Marker, c.Contigs, maxEValue: 10, sumStatistics: sumStatistics, extension: ProteinExtension.BlastXDrop);
+        var hits = FindProteinMarkerHits(c.Marker, c.Contigs, maxEValue: 10, sumStatistics: sumStatistics, extension: ProteinExtension.BlastXDrop, compositionBasedStatistics: CompositionBasedStatistics.None);
         return expected.Length == hits.Count && expected.All(o => hits.Any(x => Same(o, x)));
     }
 
@@ -176,7 +176,7 @@ public class GenomeAssemblyAnalyzer_ProteinXDrop_Cutoff_Tests
     {
         var c = LoadCases("tblastn_sumstats_oracle.jsonl")[index];
         bool Present(double evalue) => FindProteinMarkerHits(c.Marker, c.Contigs, maxEValue: evalue, sumStatistics: sumStatistics,
-            extension: ProteinExtension.BlastXDrop).Any(h => h.MarkerStart + 1 == qStart);
+            extension: ProteinExtension.BlastXDrop, compositionBasedStatistics: CompositionBasedStatistics.None).Any(h => h.MarkerStart + 1 == qStart);
         Assert.Multiple(() =>
         {
             Assert.That(Present(threshold * 0.99), Is.False, "below the tblastn threshold the HSP is not extended (cut-off score)");

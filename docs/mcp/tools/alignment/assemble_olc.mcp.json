@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AssembleOLC",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L123",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L197",
   "description": "Assemble reads with the overlap-layout-consensus approach: detect pairwise suffix-prefix overlaps above thresholds, build the overlap graph, greedily lay out contigs, and report N50 / longest / total length. With allowIndels = true overlaps are gapped (affine-gap overlap alignment, ABySS alignOverlap) and the layout consensus is taken over a gapped multiple alignment; all pairs are aligned (O(N^2 L^2)).",
   "inputSchema": {
     "type": "object",

@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AssembleStringGraph",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L295",
-  "description": "Assemble reads with a string graph (Myers 2005; SGA): containment removal, dovetail overlap graph, Myers transitive edge reduction (fuzz), SGA assemble clean-up (edge cap / super repeats, optional tip removal, optional small-repeat resolution, breadth-first simple and complex bubble smoothing), unitig layout with majority-vote consensus; double-stranded by default.",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L296",
+  "description": "Assemble reads with a string graph (Myers 2005; SGA): containment removal, dovetail overlap graph, Myers transitive edge reduction (fuzz), SGA assemble clean-up (edge cap / super repeats, tip removal (default 300), optional small-repeat resolution, breadth-first simple and complex bubble smoothing), unitig layout with majority-vote consensus; double-stranded by default.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -16,18 +16,15 @@
       },
       "minOverlap": {
         "type": "integer",
-        "description": "Minimum overlap length to accept (bp).",
-        "default": 20
+        "description": "Minimum overlap length to accept (bp). Default (omitted) 45 = SGA overlap -m (DEFAULT_MIN_OVERLAP)."
       },
       "minIdentity": {
         "type": "number",
-        "description": "Minimum identity ratio for an overlap (and containment) (0.0-1.0).",
-        "default": 0.9
+        "description": "Minimum identity ratio for an overlap (and containment) (0.0-1.0). Default (omitted) 1.0 = SGA overlap -e 0 (exact); lower it for approximate overlaps."
       },
       "minContigLength": {
         "type": "integer",
-        "description": "Minimum contig length to keep (bp).",
-        "default": 100
+        "description": "Minimum contig length to keep (bp). Default (omitted) 0: sga assemble exports every unitig."
       },
       "includeReverseComplement": {
         "type": "boolean",

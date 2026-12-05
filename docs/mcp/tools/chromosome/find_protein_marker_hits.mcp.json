@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.FindProteinMarkerHits",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProteinMarkers.cs#L125",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProteinMarkers.cs#L144",
   "description": "Lists the local alignments of one protein marker to the six-frame translation of an assembly (tblastn): BLAST+ neighbourhood-word seeding (word 3, BLOSUM62 threshold T 13, two-hit window 40), HSP extension by the NCBI BLAST+ protein pipeline (two-hit ungapped X-drop, preliminary gapped X-drop 15 bits, traceback X-drop 25 bits, interval-tree containment; extension = exhaustive selects one BLOSUM62 affine-gap (11 + k) Smith-Waterman per triggered diagonal cluster), NCBI BLOSUM62 11/1 Karlin-Altschul bit score and E-value (n = total assembly length / 3, N = sequences; with sumStatistics (default true, tblastn -sum_stats) the BLAST_LinkHsps sum-statistics E-value: n = floor(frameLength/3), divided by the gap-decay factor 0.9, and HSPs on one strand of a sequence are linked into a sum E-value). Hits have 0-based inclusive forward-strand nucleotide coordinates, 0-based marker (residue) coordinates, identity and aligned fraction of the marker; the strand is - for frames -1..-3. maxEValue (default 1e-3, BUSCO tblastn) discards larger E-values.",
   "inputSchema": {
     "type": "object",
@@ -59,6 +59,10 @@
       "extension": {
         "type": "string",
         "description": "HSP extension engine: \"blastXDrop\" (default; the NCBI BLAST+ pipeline: two-hit ungapped X-drop ceil(7 ln2/lambda_u) from the marker's own composition (16 for a standard composition), preliminary gapped X-drop 38 with its E-value reaping, traceback X-drop 64, common-endpoint purge, containment; reproduces tblastn -comp_based_stats 0 HSP lists, weak HSPs included: identical full lists in 150/150, 130/130 and 109/110 corpus cases; falls back to exhaustive for twoHitWindow 0) or \"exhaustive\" (cluster-wise Smith-Waterman-Gotoh, any T/window). Case-insensitive."
+      },
+      "compositionBasedStatistics": {
+        "type": "string",
+        "description": "tblastn -comp_based_stats: \"none\" (0, plain BLOSUM62), \"mode1\" (1, composition-based statistics: the matrix is rescaled to the lambda of the pair composition), \"mode2\" (2, conditional compositional score matrix adjustment; default, as tblastn, with the blastXDrop extension) or \"mode3\" (3, unconditional adjustment); case-insensitive, also 0-3. Modes 1-3 realign every HSP from its gapped start with the adjusted matrix (x32 scaled integers, SEG-filtered subject window, kappa realignment), modes 2/3 use 5 x the E-value for the preliminary cut-off; reproduce the tblastn 2.12 HSP lists, scores and E-values of 110 composition-biased and 160 unbiased/near-identical cases at -evalue 10, 1 and 0.001. Omitted = mode2 with extension blastXDrop, none with exhaustive; an explicit mode1-3 needs blastXDrop."
       }
     },
     "required": [

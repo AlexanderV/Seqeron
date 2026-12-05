@@ -112,6 +112,21 @@
         "type": "boolean",
         "default": false
       },
+      "unalignedPartSize": {
+        "type": "integer",
+        "description": "QUAST --unaligned-part-size (qconfig.unaligned_part_size): a contig with an unaligned non-N part of at least this length is partially unaligned.",
+        "default": 500
+      },
+      "unalignedMisassemblyThreshold": {
+        "type": "number",
+        "description": "QUAST unaligned_mis_threshold (qconfig): a misassembled contig aligned below this fraction counts as unaligned, not misassembled; in [0, 1].",
+        "default": 0.5
+      },
+      "nsBreakThreshold": {
+        "type": "integer",
+        "description": "QUAST Ns_break_threshold (qconfig): an N run of at least this length is a scaffold gap.",
+        "default": 10
+      },
       "extend": {
         "type": "boolean",
         "default": true

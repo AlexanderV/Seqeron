@@ -49,7 +49,8 @@ public class AssemblyProteinCompletenessFuzzTests
             string left = RandomDna(rng, rng.Next(20, 300)), right = RandomDna(rng, rng.Next(20, 300));
             string insert = reverse ? DnaSequence.GetReverseComplementString(coding) : coding;
             var hits = GenomeAssemblyAnalyzer.FindProteinMarkerHits(marker, [("c1", left + insert + right)], maxEValue: 10,
-                extension: GenomeAssemblyAnalyzer.ProteinExtension.BlastXDrop);
+                extension: GenomeAssemblyAnalyzer.ProteinExtension.BlastXDrop,
+                compositionBasedStatistics: GenomeAssemblyAnalyzer.CompositionBasedStatistics.None);
             var top = hits.OrderByDescending(h => h.BitScore).First();
             Assert.Multiple(() =>
             {
@@ -76,7 +77,8 @@ public class AssemblyProteinCompletenessFuzzTests
             string left = RandomDna(rng, rng.Next(20, 200)), right = RandomDna(rng, rng.Next(20, 200));
             string insert = reverse ? DnaSequence.GetReverseComplementString(coding) : coding;
             var hits = GenomeAssemblyAnalyzer.FindProteinMarkerHits(marker, [("c1", left + insert + right)], maxEValue: 10,
-                extension: GenomeAssemblyAnalyzer.ProteinExtension.BlastXDrop);
+                extension: GenomeAssemblyAnalyzer.ProteinExtension.BlastXDrop,
+                compositionBasedStatistics: GenomeAssemblyAnalyzer.CompositionBasedStatistics.None);
             var top = hits.OrderByDescending(h => h.BitScore).FirstOrDefault();
             Assert.That(top.SequenceId, Is.Not.Null, $"iter {iter}: planted copy of {marker} not found");
             Assert.Multiple(() =>
@@ -159,7 +161,8 @@ public class AssemblyProteinCompletenessFuzzTests
             string insert = reverse ? DnaSequence.GetReverseComplementString(coding) : coding;
             string contig = left + insert + right;
             var hits = GenomeAssemblyAnalyzer.FindProteinMarkerHits(marker, [("c1", contig)], maxEValue: 10,
-                extension: GenomeAssemblyAnalyzer.ProteinExtension.BlastXDrop);
+                extension: GenomeAssemblyAnalyzer.ProteinExtension.BlastXDrop,
+                compositionBasedStatistics: GenomeAssemblyAnalyzer.CompositionBasedStatistics.None);
             var top = hits.OrderByDescending(h => h.BitScore).First();
             Assert.Multiple(() =>
             {

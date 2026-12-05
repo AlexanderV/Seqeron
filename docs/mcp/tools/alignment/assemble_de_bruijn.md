@@ -18,7 +18,7 @@ Assemble reads using a de Bruijn graph: shred reads into their distinct k-mers (
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L225](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L225)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L298](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L298)
 
 ## Input Schema
 
@@ -26,7 +26,7 @@ Assemble reads using a de Bruijn graph: shred reads into their distinct k-mers (
 |-----------|------|----------|-------------|
 | `reads` | array<string> | Yes | Input sequence reads. |
 | `kmerSize` | integer | No | K-mer size used to build the de Bruijn graph (>= 2; odd recommended with includeReverseComplement). (default: 31) |
-| `minContigLength` | integer | No | Minimum contig length to keep (bp). (default: 100) |
+| `minContigLength` | integer | No | Minimum contig length to keep (bp). Omitted = 2k - 1, Velvet `velvetg` `-min_contig_lgth` default (`run2.c:580-583`, `graphStats.c:983`: nodes of at least k k-mers; the help text says 2k). The former 100 stays available explicitly. k itself (31) is a Seqeron convenience: `velveth` has no default. |
 | `includeReverseComplement` | boolean | No | Treat reads as double-stranded DNA: add each k-mer's reverse complement (Velvet; default true). False = forward strand only (Rosalind BA3M single-strand model). (default: true) |
 | `clipTips` | boolean | No | Velvet tip clipping (clipTips_pg + clipTipsHard; default true). False keeps every unitig (textbook contigs). (default: true) |
 | `minTipLength` | integer | No | Tip length cut-off in k-mers; 0 = Velvet's 2 * kmerSize. A dead-end chain shorter than this is a tip. (default: 0) |
@@ -160,7 +160,7 @@ double-stranded graph, reads `GATTACAGGT` and `TAAGGACCTG` (k = 5) join into `GA
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L225](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L225)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L298](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L298)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)
 
 ### Example 1g: Read-consecutive arcs (Velvet)

@@ -21,7 +21,7 @@ containing any non-ACGT symbol is not counted and a window containing one is ski
 `windowSize` bases (default unit span + 4; step 1) scores the integer mean of its unit counts; score ≥ `minCopies`
 (T_threshold) starts or extends a region, score < `extendCopies` (T_extend, default `minCopies`) closes
 it. Regions are 0-based inclusive; `copies` is the largest unit count inside the region.
-By default T_threshold/T_extend are the counts `minCopies`/`extendCopies`. Opt-in (all parameters below): WindowMasker's
+By default (no `minCopies`/`extendCopies`) T_low/T_extend/T_threshold/T_high are the WindowMasker percentile set 90/99/99.5/99.8 of the pooled unit-count distribution; with `minCopies`/`extendCopies` T_threshold/T_extend are those raw counts (explicit count mode, the former default 3). Opt-in (all parameters below): WindowMasker's
 percentile derivation (`win_mask_gen_counts.cpp`) — the distribution of counts over the distinct units of both strands
 (a non-palindromic unit and its reverse complement are two entries, a palindrome one; counts ≥ 500 share the last bin)
 gives each threshold as the smallest count whose cumulative percentage reaches the requested percentile
@@ -33,7 +33,7 @@ cut-offs active `copies` is the largest unit *score*. The optional merge pass (`
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.cs#L1541](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1541)
+- Source: [GenomeAssemblyAnalyzer.cs#L1554](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1554)
 
 ## Input Schema
 
@@ -41,10 +41,10 @@ cut-offs active `copies` is the largest unit *score*. The optional merge pass (`
 |-----------|------|----------|-------------|
 | `sequences` | array | Yes | Sequences `{ id, sequence }`. |
 | `kmerSize` | integer | No | K-mer size (default 15, > 0; ignored when `pattern` is given). |
-| `minCopies` | integer | No | Minimum k-mer copies (default 3, > 0). |
+| `minCopies` | integer | No | T_threshold as a count (> 0): explicit fixed-count mode. Omitted (default) = WindowMasker's default percentile set `-th 90,99,99.5,99.8` (T_low/T_extend/T_threshold/T_high of the input's own count distribution; verified against the installed `windowmasker`, 336/336 intervals identical on 5 corpora x 40 sequences). `minCopies` or `extendCopies` selects raw counts without T_low/T_high. |
 | `windowSize` | integer | No | Window length in bases, ≥ the unit span. Default (omitted) = unit span + 4, the WindowMasker default (`seq_masker.cpp:119`: `window_size = UnitSize() + 4`; 19 for `kmerSize` 15, pattern length + 4 with a `pattern`). |
 | `bothStrands` | boolean | No | Count units on both strands (default true, WindowMasker). |
-| `extendCopies` | integer | No | T_extend, 1..`minCopies` (default = `minCopies`). |
+| `extendCopies` | integer | No | T_extend as a count, 1..`minCopies` (default = `minCopies` in count mode); giving it selects count mode. |
 | `thresholdPercentile` | number | No | T_threshold as a percentile (0, 100] of the pooled unit-count distribution; replaces `minCopies`. |
 | `extendPercentile` | number | No | T_extend as a percentile (0, 100]; replaces `extendCopies`. |
 | `lowCount` / `lowPercentile` | integer / number | No | T_low (mutually exclusive); activates the T_low score cut-off. |
@@ -96,4 +96,4 @@ Given percentiles must be ordered low ≤ extend ≤ threshold ≤ high; a deriv
 ## References
 
 - Morgulis A. et al. (2006) WindowMasker, Bioinformatics 22:134–141; NCBI C++ Toolkit `src/algo/winmask` (`win_mask_gen_counts.cpp`, `seq_masker_istat_ascii.cpp`, `win_mask_config.cpp`).
-- [GenomeAssemblyAnalyzer.FindRepetitiveRegions](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1541)
+- [GenomeAssemblyAnalyzer.FindRepetitiveRegions](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1554)

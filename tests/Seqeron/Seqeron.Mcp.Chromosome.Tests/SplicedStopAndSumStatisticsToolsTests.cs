@@ -118,8 +118,8 @@ public class SplicedStopAndSumStatisticsToolsTests
     public void AssessProteinCompleteness_SumStatisticsOption_IsForwarded()
     {
         var asm = Asm();
-        double ePlain = ChromosomeTools.FindProteinMarkerHits(Protein, asm, sumStatistics: false).Items.Single().EValue;
-        double eSum = ChromosomeTools.FindProteinMarkerHits(Protein, asm, sumStatistics: true).Items.Single().EValue;
+        double ePlain = ChromosomeTools.FindProteinMarkerHits(Protein, asm, sumStatistics: false, extension: "exhaustive").Items.Single().EValue;
+        double eSum = ChromosomeTools.FindProteinMarkerHits(Protein, asm, sumStatistics: true, extension: "exhaustive").Items.Single().EValue;
         double cutoff = Math.Sqrt(ePlain * eSum); // between the two statistics
         var markers = new List<NamedSequence> { new("m", Protein) };
         // the exhaustive engine filters the final E-values only; the default X-drop engine additionally reaps preliminary E-values with
@@ -146,8 +146,8 @@ public class SplicedStopAndSumStatisticsToolsTests
         {
             foreach (bool sum in new[] { true, false })
             {
-                Assert.That(ChromosomeTools.AssessProteinCompleteness(asm, markers, maxEValue: 1e-66, sumStatistics: sum).Complete, Is.EqualTo(1), $"sum {sum}, 1e-66");
-                Assert.That(ChromosomeTools.AssessProteinCompleteness(asm, markers, maxEValue: 5e-68, sumStatistics: sum).Complete, Is.EqualTo(0), $"sum {sum}, 5e-68");
+                Assert.That(ChromosomeTools.AssessProteinCompleteness(asm, markers, maxEValue: 1e-66, sumStatistics: sum, compositionBasedStatistics: "none").Complete, Is.EqualTo(1), $"sum {sum}, 1e-66");
+                Assert.That(ChromosomeTools.AssessProteinCompleteness(asm, markers, maxEValue: 5e-68, sumStatistics: sum, compositionBasedStatistics: "none").Complete, Is.EqualTo(0), $"sum {sum}, 5e-68");
             }
         });
     }
