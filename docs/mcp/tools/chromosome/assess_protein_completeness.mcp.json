@@ -88,7 +88,7 @@
       },
       "extension": {
         "type": "string",
-        "description": "HSP extension engine: \"exhaustive\" (default; cluster-wise Smith-Waterman-Gotoh, any T/window) or \"blastXDrop\" (the NCBI BLAST+ pipeline: two-hit ungapped X-drop 16, preliminary gapped X-drop 38 with its E-value reaping, traceback X-drop 64, common-endpoint purge, containment; reproduces tblastn HSP lists, weak HSPs included; falls back to exhaustive for twoHitWindow 0). Case-insensitive."
+        "description": "HSP extension engine: \"exhaustive\" (default; cluster-wise Smith-Waterman-Gotoh, any T/window) or \"blastXDrop\" (the NCBI BLAST+ pipeline: two-hit ungapped X-drop ceil(7 ln2/lambda_u) from the marker's own composition (16 for a standard composition), preliminary gapped X-drop 38 with its E-value reaping, traceback X-drop 64, common-endpoint purge, containment; reproduces tblastn HSP lists, weak HSPs included; falls back to exhaustive for twoHitWindow 0). Case-insensitive."
       }
     },
     "required": [

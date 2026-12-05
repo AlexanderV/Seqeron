@@ -377,7 +377,7 @@
 | estimate_quake_cutoff | Alignment | SequenceAssembler.EstimateQuakeCutoff | Alignment/SequenceAssembler.Quake.cs#L182 | 0/0 | – | – | Build-Ready |
 | count_qmers | Alignment | SequenceAssembler.CountQmers | Alignment/SequenceAssembler.Quake.cs#L124 | 0/0 | – | – | Build-Ready |
 | estimate_kmer_cutoff | Alignment | SequenceAssembler.EstimateKmerCutoff | Alignment/SequenceAssembler.cs#L4166 | 0/0 | – | – | Build-Ready |
-| find_all_overlaps | Alignment | SequenceAssembler.FindAllOverlaps | Alignment/SequenceAssembler.cs#L372 | 0/0 | – | – | Build-Ready |
+| find_all_overlaps | Alignment | SequenceAssembler.FindAllOverlaps | Alignment/SequenceAssembler.cs#L374 | 0/0 | – | – | Build-Ready |
 | find_best_match | Alignment | ApproximateMatcher.FindBestMatch | Alignment/ApproximateMatcher.cs#L239 | 0/0 | – | – | Build-Ready |
 | find_edit_end_positions | Alignment | ApproximateMatcher.FindEditEndPositions | Alignment/ApproximateMatcher.cs#L209 | 2/2 | ✓ | ✓ | Ready |
 | find_maximal_non_branching_paths | Alignment | SequenceAssembler.FindMaximalNonBranchingPaths | Alignment/SequenceAssembler.cs#L1039 | 0/0 | – | – | Build-Ready |
@@ -395,7 +395,7 @@
 | multiple_align | Alignment | SequenceAligner.MultipleAlign | Alignment/SequenceAligner.cs#L644 | 0/0 | – | – | Build-Ready |
 | nextseq_trim_index | Alignment | SequenceAssembler.NextSeqTrimIndex | Alignment/SequenceAssembler.cs#L3710 | 0/0 | – | – | Build-Ready |
 | poly_a_trim_index | Alignment | SequenceAssembler.PolyATrimIndex | Alignment/SequenceAssembler.cs#L3756 | 0/0 | – | – | Build-Ready |
-| trim_adapters | Alignment | SequenceAssembler.TrimAdapters | Alignment/SequenceAssembler.AdapterTrimming.cs#L162 | 0/0 | – | – | Build-Ready |
+| trim_adapters | Alignment | SequenceAssembler.TrimAdapters | Alignment/SequenceAssembler.AdapterTrimming.cs#L206 | 0/0 | – | – | Build-Ready |
 | quality_trim_index | Alignment | SequenceAssembler.QualityTrimIndex | Alignment/SequenceAssembler.cs#L3601 | 0/0 | – | – | Build-Ready |
 | quality_trim_reads | Alignment | SequenceAssembler.QualityTrimReads | Alignment/SequenceAssembler.cs#L3551 | 0/0 | – | – | Build-Ready |
 | scaffold_contigs | Alignment | SequenceAssembler.Scaffold | Alignment/SequenceAssembler.cs#L2272 | 0/0 | – | – | Build-Ready |

@@ -18,6 +18,8 @@ namespace Seqeron.Mcp.Alignment;
 [JsonSerializable(typeof(QualityReadInput[]))]
 [JsonSerializable(typeof(AdapterInput))]
 [JsonSerializable(typeof(AdapterInput[]))]
+[JsonSerializable(typeof(AdapterFileInput))]
+[JsonSerializable(typeof(AdapterFileInput[]))]
 // SequenceAligner outputs
 [JsonSerializable(typeof(AlignmentResultDto))]
 [JsonSerializable(typeof(AlignmentStatisticsDto))]

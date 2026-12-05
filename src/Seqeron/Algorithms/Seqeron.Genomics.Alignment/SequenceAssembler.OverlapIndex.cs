@@ -9,7 +9,8 @@ namespace Seqeron.Genomics.Alignment;
 // Substring (containment) queries are pattern searches by binary search on the suffix array (Manber & Myers 1993).
 //
 // The result is, row for row, that of the all-pairs FindOverlap / FindContainer scan when the minimum identity is 1.0
-// (exact overlaps); the approximate-identity path keeps the pigeonhole seed filter of FindAllOverlapsCore.
+// (exact overlaps); the approximate-identity overlaps keep the pigeonhole seed filter of FindAllOverlapsCore, and (R3-WP9) the
+// approximate containment uses the same pigeonhole argument on this suffix array (FindContainersApproximate).
 public static partial class SequenceAssembler
 {
     /// <summary>
@@ -280,12 +281,7 @@ public static partial class SequenceAssembler
         IReadOnlyList<string> reads, string[]? reverse, int minOverlap)
     {
         int n = reads.Count;
-        var all = new List<string>(reverse is null ? n : 2 * n);
-        for (int i = 0; i < n; i++)
-            all.Add(SequenceCase.ToUpperAscii(reads[i]));
-        if (reverse is not null)
-            for (int i = 0; i < n; i++)
-                all.Add(SequenceCase.ToUpperAscii(reverse[i]));
+        var all = FoldedStrands(reads, reverse);
         var index = new ReadSuffixArray(all);
 
         var result = new (int, int, bool)?[n];
@@ -319,6 +315,113 @@ public static partial class SequenceAssembler
             }
 
             result[j] = forward != int.MaxValue ? (bestHost, forward, false) : (bestHost, back, true);
+        }
+
+        return result;
+    }
+
+    // Upper-cased forward reads followed by their reverse complements (when given): text e < n is read e, text e >= n is the reverse complement of read e - n.
+    private static List<string> FoldedStrands(IReadOnlyList<string> reads, string[]? reverse)
+    {
+        int n = reads.Count;
+        var all = new List<string>(reverse is null ? n : 2 * n);
+        for (int i = 0; i < n; i++)
+            all.Add(SequenceCase.ToUpperAscii(reads[i]));
+        if (reverse is not null)
+            for (int i = 0; i < n; i++)
+                all.Add(SequenceCase.ToUpperAscii(reverse[i]));
+        return all;
+    }
+
+    /// <summary>
+    /// Largest number h of mismatches that a window of <paramref name="length"/> bases may have and still reach
+    /// <paramref name="minIdentity"/>: h = max{h : (length − h)/length ≥ minIdentity}, evaluated with the same double expression
+    /// as <c>WindowIdentity</c> so that the pigeonhole bound below is exact, not approximate.
+    /// </summary>
+    private static int MaxAllowedMismatches(int length, double minIdentity)
+    {
+        int h = Math.Min(length, (int)Math.Floor(length * (1.0 - minIdentity)) + 2);
+        while (h > 0 && (double)(length - h) / length < minIdentity)
+            h--;
+        return h;
+    }
+
+    /// <summary>
+    /// Approximate (identity &lt; 1) <see cref="FindContainer"/> for every read at once with an exact-seed filter that cannot lose a window
+    /// (pigeonhole, the idea already used for the overlaps in <see cref="FindAllOverlapsCore"/>): a read of m bases that occurs in a host
+    /// window with identity ≥ <paramref name="minIdentity"/> has at most h = <see cref="MaxAllowedMismatches"/>(m) mismatches there, so
+    /// cutting the read into h + 1 disjoint segments of ⌊m/(h+1)⌋ bases leaves at least one segment that matches its window position
+    /// EXACTLY. Every segment is looked up in the generalized suffix array of all reads (and reverse complements); each hit implies one
+    /// candidate window (host, strand, start), which is verified with the original identity test. All qualifying windows are therefore
+    /// verified, and the container, strand and offset are chosen by the rules of <see cref="FindContainer"/> (longest dominating host,
+    /// lowest index on ties; best identity, forward strand and leftmost start on ties), so the result equals the O(k²·n) window scan
+    /// read for read. A read for which no seed is guaranteed (⌊m/(h+1)⌋ &lt; 1, e.g. minIdentity ≈ 0) uses the scan.
+    /// </summary>
+    internal static (int Container, int Offset, bool Reversed)?[] FindContainersApproximate(
+        IReadOnlyList<string> reads, string[]? reverse, int minOverlap, double minIdentity,
+        CancellationToken cancellationToken = default)
+    {
+        int n = reads.Count;
+        var all = FoldedStrands(reads, reverse);
+        var index = new ReadSuffixArray(all);
+        var result = new (int, int, bool)?[n];
+        var seen = new HashSet<long>();
+        for (int j = 0; j < n; j++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string read = reads[j];
+            int m = read.Length;
+            if (m < minOverlap)
+                continue;
+            int h = MaxAllowedMismatches(m, minIdentity);
+            int seg = m / (h + 1);
+            if (seg < 1)
+            {
+                result[j] = FindContainer(reads, reverse, j, minOverlap, minIdentity);
+                continue;
+            }
+
+            seen.Clear();
+            int bestHost = -1, bestStrand = 0, bestPos = -1;
+            double bestId = -1;
+            for (int t = 0; t <= h; t++)
+            {
+                int s = t * seg;
+                foreach (var (entry, offset) in index.Occurrences(all[j].Substring(s, seg)))
+                {
+                    int host = entry % n;
+                    if (host == j)
+                        continue;
+                    int hostLen = reads[host].Length;
+                    if (!(hostLen > m || (hostLen == m && host < j)))
+                        continue;
+                    int strand = entry / n;
+                    string window = strand == 0 ? reads[host] : reverse![host];
+                    int p = offset - s;
+                    if (p < 0 || p + m > window.Length || !seen.Add(((long)entry << 32) | (uint)p))
+                        continue;
+                    double id = WindowIdentity(window.AsSpan(p, m), read);
+                    if (id < minIdentity)
+                        continue;
+                    if (bestHost >= 0 && host != bestHost)
+                    {
+                        int curLen = reads[bestHost].Length;
+                        if (hostLen < curLen || (hostLen == curLen && host > bestHost))
+                            continue; // FindContainer keeps the longest host, lowest index on ties
+                        bestHost = -1;
+                    }
+
+                    bool better = bestHost < 0 || id > bestId
+                        || (id == bestId && (strand < bestStrand || (strand == bestStrand && p < bestPos)));
+                    if (better)
+                    {
+                        bestHost = host; bestStrand = strand; bestPos = p; bestId = id;
+                    }
+                }
+            }
+
+            if (bestHost >= 0)
+                result[j] = (bestHost, bestPos, bestStrand == 1);
         }
 
         return result;

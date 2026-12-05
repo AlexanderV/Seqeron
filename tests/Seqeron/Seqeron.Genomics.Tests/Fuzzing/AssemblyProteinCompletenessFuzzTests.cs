@@ -62,6 +62,51 @@ public class AssemblyProteinCompletenessFuzzTests
     }
 
     [Test]
+    public void FindProteinMarkerHits_BlastXDrop_PlantedCopiesOfLowSelfScoreMarkers_AreFoundThroughTheExactWordRule()
+    {
+        // markers over {A, S, G, T}: most 3-mers have a BLOSUM62 self-score below T = 13, so only the exact-word entries of the
+        // lookup table (blast_aalookup.c s_AddWordHits) can seed the copy (F430)
+        var rng = new Random(20261205);
+        const string Small = "ASGT";
+        for (int iter = 0; iter < 25; iter++)
+        {
+            string marker = new(Enumerable.Range(0, rng.Next(40, 90)).Select(_ => Small[rng.Next(Small.Length)]).ToArray());
+            string coding = BackTranslate(rng, marker);
+            bool reverse = rng.Next(2) == 1;
+            string left = RandomDna(rng, rng.Next(20, 200)), right = RandomDna(rng, rng.Next(20, 200));
+            string insert = reverse ? DnaSequence.GetReverseComplementString(coding) : coding;
+            var hits = GenomeAssemblyAnalyzer.FindProteinMarkerHits(marker, [("c1", left + insert + right)], maxEValue: 10,
+                extension: GenomeAssemblyAnalyzer.ProteinExtension.BlastXDrop);
+            var top = hits.OrderByDescending(h => h.BitScore).FirstOrDefault();
+            Assert.That(top.SequenceId, Is.Not.Null, $"iter {iter}: planted copy of {marker} not found");
+            Assert.Multiple(() =>
+            {
+                Assert.That(top.Strand, Is.EqualTo(reverse ? '-' : '+'), $"iter {iter}");
+                Assert.That((top.Start, top.End), Is.EqualTo((left.Length, left.Length + coding.Length - 1)), $"iter {iter}");
+                Assert.That(top.Identity, Is.EqualTo(1.0), $"iter {iter}");
+            });
+        }
+    }
+
+    [Test]
+    public void BlastUngappedKarlin_RandomQueries_SatisfyTheLambdaEquation_AndTheDefinitionsOfHAndK()
+    {
+        // lambda solves sum_s p_s exp(lambda s) = 1 for the score distribution of (query residue, Robinson-Robinson residue);
+        // 0 < K < 1, H > 0 (blast_stat.c Blast_KarlinBlkUngappedCalc; independent scipy check in the oracle script)
+        var rng = new Random(20261206);
+        for (int iter = 0; iter < 60; iter++)
+        {
+            int distinct = rng.Next(2, 21);
+            string alphabet = new(Aa.OrderBy(_ => rng.Next()).Take(distinct).ToArray());
+            string query = new(Enumerable.Range(0, rng.Next(30, 400)).Select(_ => alphabet[rng.Next(alphabet.Length)]).ToArray());
+            var b = Seqeron.Genomics.Alignment.BlastUngappedKarlin.Compute(query);
+            Assert.That(b.Lambda, Is.GreaterThan(0.15).And.LessThan(1.0), $"iter {iter}: {query}");
+            Assert.That(b.K, Is.GreaterThan(0).And.LessThan(1), $"iter {iter}");
+            Assert.That(b.H, Is.GreaterThan(0), $"iter {iter}");
+        }
+    }
+
+    [Test]
     public void FindProteinMarkerHits_PlantedExactCopies_AreFoundWithExactGeometry()
     {
         var rng = new Random(20260604);

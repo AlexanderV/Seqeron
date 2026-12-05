@@ -529,9 +529,7 @@ public static partial class SequenceAssembler
         int seed = int.MaxValue;
         for (int length = minOverlap; length <= maxLen; length++)
         {
-            int h = Math.Min(length, (int)Math.Floor(length * (1.0 - minIdentity)) + 2);
-            while (h > 0 && (double)(length - h) / length < minIdentity) h--;
-            seed = Math.Min(seed, length / (h + 1));
+            seed = Math.Min(seed, length / (MaxAllowedMismatches(length, minIdentity) + 1));
             if (seed < 1) return 0;
         }
 
@@ -693,10 +691,10 @@ public static partial class SequenceAssembler
             // exact containment: substring search in the generalized suffix array (OverlapIndex), same container/offset as the scan
             containedIn = FindContainersExact(reads, reverse, param.MinOverlap);
         }
-        else
+        else if (n > 1)
         {
-            for (int j = 0; j < n; j++)
-                containedIn[j] = FindContainer(reads, reverse, j, param.MinOverlap, param.MinIdentity);
+            // approximate containment: exact-seed (pigeonhole) candidate windows from the generalized suffix array, verified by the window identity
+            containedIn = FindContainersApproximate(reads, reverse, param.MinOverlap, param.MinIdentity);
         }
 
         var nodeIndex = new List<int>(); // non-contained reads

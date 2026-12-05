@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.TrimAdapters",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AdapterTrimming.cs#L162",
-  "description": "cutadapt adapter removal (src/cutadapt _align.pyx Aligner.locate, adapters.py, modifiers.py AdapterCutter): every adapter is aligned semi-globally to the read (mismatches + indels, IUPAC N/R/Y... in the adapter, partial occurrences of >= minOverlap adapter bases at the allowed end, error rate = errors / aligned adapter length <= errorRate), the best adapter (highest score, then fewest errors, then first) is removed, up to 'times' rounds. Types: back (-a: adapter + following sequence removed), front (-g: adapter + preceding), anywhere (-b), noninternal_back (-a ADAPTERX), noninternal_front (-g XADAPTER), anchored_back (-a ADAPTER$), anchored_front (-g ^ADAPTER). Defaults -e 0.1, -O 3, --times 1. Not implemented: linked adapters, --revcomp, --action retain/mask/lowercase/crop.",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AdapterTrimming.cs#L206",
+  "description": "cutadapt adapter removal (src/cutadapt _align.pyx Aligner.locate, adapters.py, modifiers.py AdapterCutter): every adapter is aligned semi-globally to the read (mismatches + indels, IUPAC N/R/Y... in the adapter, partial occurrences of >= minOverlap adapter bases at the allowed end, error rate = errors / aligned adapter length <= errorRate), the best adapter (highest score, then fewest errors, then first) is removed, up to 'times' rounds. Types: back (-a: adapter + following sequence removed), front (-g: adapter + preceding), anywhere (-b), noninternal_back (-a ADAPTERX), noninternal_front (-g XADAPTER), anchored_back (-a ADAPTER$), anchored_front (-g ^ADAPTER). Defaults -e 0.1, -O 3, --times 1. Also: cutadapt notation strings (cutadaptAdapters, e.g. '-a ^FIRST...SECOND;optional', '-g name=ACGT;e=0.2;noindels', '-a file:adapters.fasta' resolved against adapterFiles) incl. linked adapters, revcomp (--revcomp: search the reverse complement too, higher total score wins), action trim|retain|mask|lowercase|crop|none. Not part of the adapter cutter (separate cutadapt filters): --discard-trimmed/--discard-untrimmed (= keep reads whose Matches is empty/non-empty), -m/-M, --max-n, demultiplexing, paired-end.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -49,6 +49,25 @@
               "type": "boolean",
               "description": "Prefer the rightmost occurrence (regular front/back adapters only).",
               "default": false
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Adapter name (informational)."
+            },
+            "indels": {
+              "type": [
+                "boolean",
+                "null"
+              ],
+              "description": "Per-adapter indels / noindels; null = global indels."
+            },
+            "anywhere": {
+              "type": "boolean",
+              "description": "cutadapt ;anywhere: regular 5'/3' adapter may also match partially at the other end.",
+              "default": false
             }
           },
           "required": [
@@ -89,8 +108,45 @@
       },
       "action": {
         "type": "string",
-        "description": "'trim' (default, remove the adapter) or 'none' (only report matches).",
+        "description": "cutadapt --action: 'trim' (default), 'retain', 'mask', 'lowercase', 'crop' or 'none'. retain/crop need times = 1; crop does not work with linked adapters.",
         "default": "trim"
+      },
+      "cutadaptAdapters": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "string"
+        },
+        "description": "cutadapt option strings '-a SPEC' / '-g SPEC' / '-b SPEC' (name=, ;parameters, ADAPTER1...ADAPTER2 linked, X{n}, file:NAME, ^file:NAME, file$:NAME)."
+      },
+      "adapterFiles": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "content": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "content"
+          ]
+        },
+        "description": "FASTA texts for the file: notation; path = the NAME after 'file:'."
+      },
+      "revcomp": {
+        "type": "boolean",
+        "description": "cutadapt --revcomp: also search the reverse complement; the higher total score wins.",
+        "default": false
       }
     },
     "required": [
@@ -140,6 +196,16 @@
                   },
                   "errors": {
                     "type": "integer"
+                  },
+                  "parts": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "object"
+                    },
+                    "description": "Linked adapters: the 5' and/or 3' match."
                   }
                 },
                 "required": [
@@ -154,6 +220,9 @@
                   "errors"
                 ]
               }
+            },
+            "reverseComplemented": {
+              "type": "boolean"
             }
           },
           "required": [
@@ -165,6 +234,10 @@
       "readsWithAdapter": {
         "type": "integer",
         "description": "Number of reads in which at least one adapter was found."
+      },
+      "reverseComplementedReads": {
+        "type": "integer",
+        "description": "Reads for which the reverse complement was used."
       }
     },
     "required": [
@@ -183,7 +256,7 @@
     },
     {
       "code": 4002,
-      "message": "unknown adapter type / action, empty or non-IUPAC adapter, minOverlap < 1, times < 1 or errorRate < 0"
+      "message": "unknown adapter type / action, malformed cutadapt notation, retain/crop with times > 1 or crop with a linked match, empty or non-IUPAC adapter, minOverlap < 1, times < 1 or errorRate < 0"
     }
   ],
   "examples": [

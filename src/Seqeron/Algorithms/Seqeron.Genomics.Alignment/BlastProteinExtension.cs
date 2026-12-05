@@ -60,17 +60,23 @@ public static class BlastProteinExtension
     /// <summary>
     /// <c>BlastInitialWordParametersNew/Update</c> and <c>BlastHitSavingParametersNew</c> for tblastn BLOSUM62 11/1:
     /// gap trigger (Int4)((22·ln2 + ln K)/λ) = 41, cut-off from <c>BLAST_SpougeEtoS</c> at the smallest subject length,
-    /// lowered by <c>BLAST_Cutoffs</c> (E 1, gap decay 0.1) when sum statistics are on.
+    /// lowered by <c>BLAST_Cutoffs</c> (E 1, gap decay 0.1) when sum statistics are on. The ungapped λ, K are the
+    /// query-specific block of <see cref="BlastUngappedKarlin.Compute"/> (<paramref name="ungapped"/>; null = the standard 0.3176/0.134).
     /// </summary>
-    public static Parameters ComputeParameters(int queryLength, long minSubjectLength, long dbLength, double expect, bool sumStatistics)
+    public static Parameters ComputeParameters(int queryLength, long minSubjectLength, long dbLength, double expect, bool sumStatistics,
+        BlastUngappedKarlin.Block? ungapped = null)
     {
+        var u = ungapped ?? new BlastUngappedKarlin.Block(UngappedLambda, UngappedK, 0.401);
         var gapped = BlastStatistics.GetBlosum62GappedParameters(ProteinAligner.DefaultGapOpen, ProteinAligner.DefaultGapExtend);
         var spouge = BlastStatistics.GetBlosum62SpougeParameters(ProteinAligner.DefaultGapOpen, ProteinAligner.DefaultGapExtend);
         double ln2 = Math.Log(2);
-        int gapTrigger = (int)((GapTriggerBits * ln2 + Math.Log(UngappedK)) / UngappedLambda);
-        int xInit = (int)Math.Ceiling(UngappedXDropBits * ln2 / UngappedLambda);
+        int gapTrigger = (int)((GapTriggerBits * ln2 + u.LogK) / u.Lambda);
+        int xInit = (int)Math.Ceiling(UngappedXDropBits * ln2 / u.Lambda);
         long n = Math.Max(minSubjectLength, 1);
-        int cutoffMax = SpougeEtoS(expect, spouge, gapped.Lambda, queryLength, n, dbLength);
+        // tblastn 2.12.0 keeps a hit whose score is at least the smallest score that is significant at E (E(S) <= E), i.e. one above
+        // the largest non-significant score returned by the master text of BLAST_SpougeEtoS (empirical: offsets 0/1/2 give
+        // 138/145/117 identical lists on the 150-case corpus; HSPs of the largest non-significant score are not reported).
+        int cutoffMax = SpougeEtoS(expect, spouge, gapped.Lambda, queryLength, n, dbLength) + 1;
         int cutoff = cutoffMax;
         if (sumStatistics)
         {

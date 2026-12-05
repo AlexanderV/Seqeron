@@ -78,8 +78,8 @@ public class GenomeAssemblyAnalyzer_ProteinXDrop_Tests
         return (identical, cases.Count, ok, total, extra);
     }
 
-    [TestCase(OldCorpus, 130)]
-    [TestCase(NewCorpus, 108)]
+    [TestCase(OldCorpus, 143)]
+    [TestCase(NewCorpus, 123)]
     public void SumStatisticsOn_StrongHsps_AreIdenticalToTblastn_AndHspListsMostlyIdentical(string corpus, int minIdenticalLists)
     {
         var (identical, total, ok, strongTotal, extra) = Compare(corpus, sumStats: true);
@@ -180,8 +180,8 @@ public class GenomeAssemblyAnalyzer_ProteinXDrop_Tests
         // of the new corpus all had final E 8.4-9.99 (just under the cut-off at the traceback's smaller n).
         var (idOld, totalOld, _, _, _) = Compare(OldCorpus, sumStats: true);
         var (idNew, totalNew, _, _, _) = Compare(NewCorpus, sumStats: true);
-        Assert.That(idOld, Is.GreaterThanOrEqualTo(134), $"old corpus {idOld}/{totalOld}");
-        Assert.That(idNew, Is.GreaterThanOrEqualTo(113), $"new corpus {idNew}/{totalNew}");
+        Assert.That(idOld, Is.GreaterThanOrEqualTo(143), $"old corpus {idOld}/{totalOld}");
+        Assert.That(idNew, Is.GreaterThanOrEqualTo(123), $"new corpus {idNew}/{totalNew}");
     }
 
     [Test]

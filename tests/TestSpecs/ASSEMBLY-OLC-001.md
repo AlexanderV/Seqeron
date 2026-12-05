@@ -251,3 +251,8 @@ Current `[Test]`/`[TestCase]`/`[Property]` methods of the test classes that exer
 ## R3-WP5 addendum (2026-12-04): generalized suffix array (F421)
 
 Class `SequenceAssembler_OverlapIndex_Tests` (Unit/Alignment): `FindAllOverlaps_ExactIdentity_EqualsAllPairsScan_On2500RandomReadSets`, `RemoveContainedReads_ExactIdentity_EqualsFindContainerScan_On2500RandomReadSets_BothStrandModels`, `FindAllOverlaps_ExactIdentity_HandCheckedExample_LongestSuffixPrefixPerPair`, `FindAllOverlaps_ExactIdentity_ReadContainedAsSuffix_IsReportedWithItsFullLength_AndCaseIsFolded`, `ExactPath_ScalesNearLinearly_AndAgreesWithTheScanOnAGenomeSample`.
+
+
+## R3-WP9 addendum (2026-12-04): approximate containment on the suffix array (F440)
+
+Class `SequenceAssembler_ApproximateContainment_Tests` (Unit/Alignment): `RemoveContainedReads_ApproximateIdentity_EqualsFindContainerScan_On2400RandomReadSets_BothStrandModels` (identities 0.8/0.9/0.95), `FindContainersApproximate_Directly_EqualsFindContainerScan_On1200RandomReadSets_MoreIdentities`, `MaxAllowedMismatches_IsTheLargestHWithIdentityAtLeastMinIdentity`, `ApproximateContainment_HandCheckedExample_SubstitutionWindowAndReverseStrand`, `DefaultIdentity_4000Reads_SeedFilterVersusWindowScan_Speed`.

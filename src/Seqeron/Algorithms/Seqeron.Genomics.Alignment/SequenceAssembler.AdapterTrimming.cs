@@ -28,6 +28,8 @@ public static partial class SequenceAssembler
         AnchoredBack,
         /// <summary>Anchored 5' adapter (<c>-g ^ADAPTER</c>): the full adapter must be a prefix of the read (indels may shift it).</summary>
         AnchoredFront,
+        /// <summary>Reported only for the match of a <see cref="LinkedAdapterSpec"/> (a 5' and a 3' adapter that belong together); never a valid <see cref="AdapterSpec.Type"/>.</summary>
+        Linked,
     }
 
     /// <summary>
@@ -39,8 +41,12 @@ public static partial class SequenceAssembler
     /// <param name="ErrorRate">Per-adapter maximum error rate (&lt; 1) or number of errors (≥ 1, cutadapt <c>-e 2.5</c>); <c>null</c> = global value.</param>
     /// <param name="MinOverlap">Per-adapter minimum overlap; <c>null</c> = global value. Not allowed for anchored adapters (cutadapt <c>parser.py</c>).</param>
     /// <param name="Rightmost">Prefer the rightmost occurrence (cutadapt <c>;rightmost</c>, only for regular 5'/3' adapters).</param>
+    /// <param name="Name">Adapter name (FASTA identifier or <c>name=ADAPTER</c>); informational only.</param>
+    /// <param name="Indels">Per-adapter <c>indels</c>/<c>noindels</c> parameter; <c>null</c> = global value.</param>
+    /// <param name="Anywhere">cutadapt <c>;anywhere</c> parameter: a regular 5'/3' adapter may also match partially at the other end (the removal side stays that of its type).</param>
     public sealed record AdapterSpec(string Sequence, AdapterType Type = AdapterType.Back,
-        double? ErrorRate = null, int? MinOverlap = null, bool Rightmost = false)
+        double? ErrorRate = null, int? MinOverlap = null, bool Rightmost = false,
+        string? Name = null, bool? Indels = null, bool Anywhere = false) : IAdapterSpec
     {
         /// <summary>
         /// Parses cutadapt adapter notation: for a 3' adapter <c>ADAPTER</c>, <c>ADAPTERX</c> (non-internal) or <c>ADAPTER$</c>
@@ -110,22 +116,56 @@ public static partial class SequenceAssembler
     /// <param name="AdapterStop">Adapter end (exclusive) of the aligned part.</param>
     /// <param name="Score">Alignment score.</param>
     /// <param name="Errors">Mismatches + indels in the alignment.</param>
+    /// <param name="Parts">Only for <see cref="AdapterType.Linked"/> (cutadapt <c>LinkedMatch</c>): the 5' match (when found) and the 3' match (when found), each with
+    /// coordinates in the sequence it was searched in (the 3' adapter is searched in the read after the 5' adapter was removed); then <c>ReadStart/ReadStop</c>
+    /// is cutadapt's <c>retained_adapter_interval</c> (5' match start .. end of the 3' match, in the searched read), <c>AdapterStart = 0</c>, <c>AdapterStop</c> the
+    /// aligned adapter bases of both adapters and <c>Score</c>/<c>Errors</c> the sums. <c>null</c> for single adapters.</param>
     public readonly record struct AdapterMatch(int AdapterIndex, AdapterType Type, bool Removed5Prime,
-        int ReadStart, int ReadStop, int AdapterStart, int AdapterStop, int Score, int Errors);
+        int ReadStart, int ReadStop, int AdapterStart, int AdapterStop, int Score, int Errors,
+        IReadOnlyList<AdapterMatch>? Parts = null);
 
     /// <summary>Result of <see cref="TrimAdapters"/> for one read.</summary>
-    /// <param name="Sequence">Read after adapter removal (input letter case kept; possibly empty).</param>
+    /// <param name="Sequence">Read after the <see cref="AdapterAction"/> (input letter case kept except for <see cref="AdapterAction.Lowercase"/>; possibly empty).
+    /// With <see cref="ReverseComplemented"/> it is derived from the reverse-complemented read.</param>
     /// <param name="Matches">Matches of the rounds that found an adapter (at most <c>times</c>), in order.</param>
-    public sealed record AdapterTrimmedRead(string Sequence, IReadOnlyList<AdapterMatch> Matches);
+    /// <param name="ReverseComplemented"><c>true</c> when <c>--revcomp</c> found the better match on the reverse-complemented read and <paramref name="Sequence"/> derives from it.</param>
+    public sealed record AdapterTrimmedRead(string Sequence, IReadOnlyList<AdapterMatch> Matches, bool ReverseComplemented = false);
 
-    /// <summary>cutadapt <c>--action</c> subset: <c>trim</c> (default) removes, <c>none</c> only reports the matches.</summary>
+    /// <summary>cutadapt <c>--action</c> (<c>modifiers.py</c> <c>AdapterCutter</c>): what is done with a read in which an adapter was found.</summary>
     public enum AdapterAction
     {
         /// <summary>Remove the adapter and the sequence on the adapter's side (cutadapt default).</summary>
         Trim,
-        /// <summary>Leave the reads unchanged, only report matches (<c>--action=none</c>).</summary>
+        /// <summary>Leave the reads unchanged, only report matches (<c>--action=none</c>); all <c>times</c> rounds are still searched on the progressively trimmed copy, as cutadapt does.</summary>
         None,
+        /// <summary>Like <see cref="Trim"/> but keep the adapter itself (linked adapters: both adapters); not combinable with <c>times</c> &gt; 1.</summary>
+        Retain,
+        /// <summary>Replace the part that <see cref="Trim"/> would remove by <c>N</c>.</summary>
+        Mask,
+        /// <summary>Lower-case the part that <see cref="Trim"/> would remove, upper-case the rest (the whole read is upper-cased first, also when nothing matches).</summary>
+        Lowercase,
+        /// <summary>Keep only the aligned read part of the adapter match (cutadapt 4.9 <c>crop</c>); not combinable with <c>times</c> &gt; 1 or linked adapters.</summary>
+        Crop,
     }
+
+    /// <summary>An adapter specification accepted by <see cref="TrimAdapters"/>: <see cref="AdapterSpec"/> or <see cref="LinkedAdapterSpec"/>.</summary>
+    public interface IAdapterSpec
+    {
+        /// <summary>Adapter name, or <c>null</c>.</summary>
+        string? Name { get; }
+    }
+
+    /// <summary>
+    /// Linked adapter (cutadapt <c>LinkedAdapter</c>, <c>-a A...B</c> / <c>-g A...B</c>): a 5' adapter followed by a 3' adapter that is searched in the
+    /// read after the 5' adapter was removed. A required adapter that is not found rejects the whole match (read untouched); the match also fails when
+    /// the 5' adapter is missing and the 3' adapter is missing.
+    /// </summary>
+    /// <param name="Front">5' adapter (type Front, NonInternalFront or AnchoredFront).</param>
+    /// <param name="Back">3' adapter (type Back, NonInternalBack or AnchoredBack).</param>
+    /// <param name="FrontRequired">The 5' adapter must be found (<c>-g</c>, anchored/non-internal, <c>;required</c>).</param>
+    /// <param name="BackRequired">The 3' adapter must be found.</param>
+    /// <param name="Name">Name (FASTA identifier or <c>name=</c> of the 5' part).</param>
+    public sealed record LinkedAdapterSpec(AdapterSpec Front, AdapterSpec Back, bool FrontRequired, bool BackRequired, string? Name = null) : IAdapterSpec;
 
     /// <summary>
     /// Removes adapters from reads exactly as cutadapt does: every adapter is aligned semi-globally to the read
@@ -143,72 +183,129 @@ public static partial class SequenceAssembler
     /// <paramref name="readWildcards"/>. With <paramref name="adapterWildcards"/> = false (cutadapt <c>-N</c>) bases are compared as
     /// upper-cased ASCII characters. Without <paramref name="indels"/> (<c>--no-indels</c>) the alignment is gap-free.</para>
     /// <para>cutadapt's pre-filters (k-mer heuristic, adapter index for many anchored adapters) only skip impossible alignments and are
-    /// not ported; the result is that of the plain aligner. Not implemented: linked adapters (<c>-a A...B</c>), <c>--revcomp</c>,
-    /// <c>--action</c> retain/mask/lowercase/crop, paired-end options (see <c>Quality_Trimming.md</c>).</para>
+    /// not ported; the result is that of the plain aligner. Linked adapters (<see cref="LinkedAdapterSpec"/>, <c>-a A...B</c>), <c>--revcomp</c>
+    /// (<paramref name="reverseComplement"/>), <c>--action</c> trim/retain/mask/lowercase/crop/none and cutadapt's adapter notation incl.
+    /// <c>file:</c> lists (<see cref="ParseAdapters"/>) are supported. Not part of the adapter cutter and therefore not implemented here:
+    /// the read filters <c>--discard-trimmed</c>/<c>--discard-untrimmed</c> (<c>predicates.py</c> <c>IsTrimmed</c>/<c>IsUntrimmed</c> = "has a match"; use
+    /// <see cref="AdapterTrimmedRead.Matches"/>), length/N filters, demultiplexing and paired-end options (see <c>Quality_Trimming.md</c>).</para>
     /// </remarks>
     /// <param name="reads">Read sequences.</param>
-    /// <param name="adapters">Adapters; only the best match per round is removed.</param>
+    /// <param name="adapters">Adapters (<see cref="AdapterSpec"/> or <see cref="LinkedAdapterSpec"/>); only the best match per round is removed.</param>
     /// <param name="errorRate">Global maximum error rate (cutadapt <c>-e</c>, default 0.1); a value ≥ 1 is a number of errors, converted per adapter to a rate by the number of non-N adapter bases.</param>
     /// <param name="minOverlap">Global minimum overlap (cutadapt <c>-O</c>, default 3, at least 1); ignored for anchored adapters.</param>
     /// <param name="times">Maximum rounds per read (cutadapt <c>--times</c>, default 1).</param>
     /// <param name="indels">Allow insertions/deletions (cutadapt default; <c>false</c> = <c>--no-indels</c>).</param>
     /// <param name="adapterWildcards">Interpret IUPAC codes in the adapters (default; <c>false</c> = <c>-N</c>).</param>
     /// <param name="readWildcards">Interpret IUPAC codes in the reads (<c>--match-read-wildcards</c>).</param>
-    /// <param name="action">What to do with a found adapter.</param>
+    /// <param name="action">What to do with a found adapter (cutadapt <c>--action</c>).</param>
+    /// <param name="reverseComplement">Search both the read and its reverse complement (cutadapt <c>--revcomp</c>); when the reverse complement gives the higher total match score it is trimmed and returned.</param>
     /// <returns>One result per read, in input order (empty reads are kept, as cutadapt does without <c>-m</c>).</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="reads"/> or <paramref name="adapters"/> is null.</exception>
-    /// <exception cref="ArgumentException">Thrown on an empty adapter, a non-IUPAC adapter character (when wildcards are on), an all-<c>N</c> adapter, a non-ASCII read, or a per-adapter minimum overlap on an anchored adapter.</exception>
+    /// <exception cref="ArgumentException">Thrown on <see cref="AdapterAction.Retain"/>/<see cref="AdapterAction.Crop"/> with <paramref name="times"/> &gt; 1, <see cref="AdapterAction.Crop"/> when a linked adapter matches, an empty adapter, a non-IUPAC adapter character (when wildcards are on), an all-<c>N</c> adapter, a non-ASCII read, or a per-adapter minimum overlap on an anchored adapter.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="errorRate"/> &lt; 0, <paramref name="minOverlap"/> &lt; 1 or <paramref name="times"/> &lt; 1.</exception>
     public static IReadOnlyList<AdapterTrimmedRead> TrimAdapters(
         IReadOnlyList<string> reads,
-        IReadOnlyList<AdapterSpec> adapters,
+        IReadOnlyList<IAdapterSpec> adapters,
         double errorRate = 0.1,
         int minOverlap = 3,
         int times = 1,
         bool indels = true,
         bool adapterWildcards = true,
         bool readWildcards = false,
-        AdapterAction action = AdapterAction.Trim)
+        AdapterAction action = AdapterAction.Trim,
+        bool reverseComplement = false)
     {
         ArgumentNullException.ThrowIfNull(reads);
         ArgumentNullException.ThrowIfNull(adapters);
         ArgumentOutOfRangeException.ThrowIfLessThan(times, 1);
         var compiled = CompileAdapters(adapters, errorRate, minOverlap, indels, adapterWildcards, readWildcards);
+        // cutadapt modifiers.py AdapterCutter.__init__ / adapters.py LinkedMatch (no rstart for crop)
+        if (action is AdapterAction.Retain or AdapterAction.Crop && times > 1)
+            throw new ArgumentException("'retain' and 'crop' cannot be combined with times > 1");
 
         var result = new List<AdapterTrimmedRead>(reads.Count);
         foreach (var read in reads)
         {
             ArgumentNullException.ThrowIfNull(read);
-            string current = read;
-            List<AdapterMatch>? matches = null;
-            for (int round = 0; round < times; round++)
+            var forward = RunRounds(compiled, read, times, action);
+            if (!reverseComplement)
             {
-                var match = BestAdapterMatch(compiled, current);
-                if (match is null)
-                    break;
-                (matches ??= new List<AdapterMatch>()).Add(match.Value);
-                if (action == AdapterAction.None)
-                    break;
-                current = match.Value.Removed5Prime
-                    ? current.Substring(match.Value.ReadStop)
-                    : current.Substring(0, match.Value.ReadStart);
+                result.Add(new AdapterTrimmedRead(forward.Sequence, forward.Matches));
+                continue;
             }
 
-            result.Add(new AdapterTrimmedRead(action == AdapterAction.None ? read : current,
-                (IReadOnlyList<AdapterMatch>?)matches ?? Array.Empty<AdapterMatch>()));
+            // modifiers.py ReverseComplementer: independent search on both orientations, the higher total score wins (ties: original)
+            var reverse = RunRounds(compiled, ReverseComplementKeepCase(read), times, action);
+            bool useReverse = reverse.Matches.Sum(m => m.Score) > forward.Matches.Sum(m => m.Score);
+            var chosen = useReverse ? reverse : forward;
+            result.Add(new AdapterTrimmedRead(chosen.Sequence, chosen.Matches, useReverse));
         }
 
         return result;
     }
 
+    // dnaio SequenceRecord.reverse_complement (_conversions.h NUCLEOTIDE_COMPLEMENTS): IUPAC-aware, U -> A, letter case kept.
+    // The complement itself is the canonical Core helper (which upper-cases), only the case is restored.
+    private static string ReverseComplementKeepCase(string read)
+    {
+        var buffer = new char[read.Length];
+        for (int i = 0; i < read.Length; i++)
+        {
+            char c = read[read.Length - 1 - i];
+            char comp = Seqeron.Genomics.Core.SequenceExtensions.GetComplementBase(c);
+            buffer[i] = char.IsAsciiLetterLower(c) ? char.ToLowerInvariant(comp) : comp;
+        }
+
+        return new string(buffer);
+    }
+
+    // modifiers.py AdapterCutter.match_and_trim
+    private static (string Sequence, List<AdapterMatch> Matches) RunRounds(ICompiledAdapter[] adapters, string read, int times, AdapterAction action)
+    {
+        if (action == AdapterAction.Lowercase)
+            read = read.ToUpperInvariant();
+        string current = read;
+        var matches = new List<AdapterMatch>();
+        RoundMatch last = default;
+        int start = 0, lastLength = 0;
+        for (int round = 0; round < times; round++)
+        {
+            var match = BestRound(adapters, current);
+            if (match is null)
+                break;
+            last = match.Value;
+            matches.Add(last.Match);
+            // adapters.py remainder(): starts add up, the length is that of the last round
+            start += last.RemStart;
+            lastLength = last.RemStop - last.RemStart;
+            current = current[last.RemStart..last.RemStop];
+        }
+
+        if (matches.Count == 0)
+            return (read, matches);
+        int stop = start + lastLength;
+        string sequence = action switch
+        {
+            AdapterAction.Trim => current,
+            AdapterAction.Retain => read.Substring(last.RetStart, last.RetStop - last.RetStart),
+            AdapterAction.Mask => new StringBuilder().Append('N', start).Append(read, start, stop - start).Append('N', read.Length - stop).ToString(),
+            AdapterAction.Lowercase => new StringBuilder().Append(read[..start].ToLowerInvariant()).Append(read[start..stop].ToUpperInvariant()).Append(read[stop..].ToLowerInvariant()).ToString(),
+            AdapterAction.Crop when last.Match.Type == AdapterType.Linked
+                => throw new ArgumentException("Linked adapters do not work in combination with the 'crop' action (cutadapt: LinkedMatch has no rstart)"),
+            AdapterAction.Crop => read.Substring(last.Match.ReadStart, last.Match.ReadStop - last.Match.ReadStart),
+            _ => read,
+        };
+        return (sequence, matches);
+    }
+
     /// <summary>
     /// Finds the best-matching adapter in one read without trimming (cutadapt <c>MultipleAdapters.match_to</c>): highest score,
-    /// then fewest errors, then the first adapter. Parameters as <see cref="TrimAdapters"/>.
+    /// then fewest errors, then the first adapter. Parameters as <see cref="TrimAdapters(IReadOnlyList{string}, IReadOnlyList{IAdapterSpec}, double, int, int, bool, bool, bool, AdapterAction, bool)"/>.
     /// </summary>
     /// <returns>The match, or <c>null</c> when no adapter fits the minimum overlap and error-rate constraints.</returns>
     public static AdapterMatch? FindAdapterMatch(
         string read,
-        IReadOnlyList<AdapterSpec> adapters,
+        IReadOnlyList<IAdapterSpec> adapters,
         double errorRate = 0.1,
         int minOverlap = 3,
         bool indels = true,
@@ -217,26 +314,26 @@ public static partial class SequenceAssembler
     {
         ArgumentNullException.ThrowIfNull(read);
         ArgumentNullException.ThrowIfNull(adapters);
-        return BestAdapterMatch(CompileAdapters(adapters, errorRate, minOverlap, indels, adapterWildcards, readWildcards), read);
+        return BestRound(CompileAdapters(adapters, errorRate, minOverlap, indels, adapterWildcards, readWildcards), read)?.Match;
     }
 
-    private static AdapterMatch? BestAdapterMatch(CompiledAdapter[] adapters, string read)
+    private static RoundMatch? BestRound(ICompiledAdapter[] adapters, string read)
     {
-        AdapterMatch? best = null;
+        RoundMatch? best = null;
         for (int i = 0; i < adapters.Length; i++)
         {
-            var match = adapters[i].MatchTo(read, i);
+            var match = adapters[i].MatchRound(read, i);
             if (match is null)
                 continue;
-            if (best is null || match.Value.Score > best.Value.Score
-                || (match.Value.Score == best.Value.Score && match.Value.Errors < best.Value.Errors))
+            if (best is null || match.Value.Match.Score > best.Value.Match.Score
+                || (match.Value.Match.Score == best.Value.Match.Score && match.Value.Match.Errors < best.Value.Match.Errors))
                 best = match;
         }
 
         return best;
     }
 
-    private static CompiledAdapter[] CompileAdapters(IReadOnlyList<AdapterSpec> adapters, double errorRate, int minOverlap,
+    private static ICompiledAdapter[] CompileAdapters(IReadOnlyList<IAdapterSpec> adapters, double errorRate, int minOverlap,
         bool indels, bool adapterWildcards, bool readWildcards)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(errorRate);
@@ -244,21 +341,83 @@ public static partial class SequenceAssembler
             throw new ArgumentOutOfRangeException(nameof(errorRate), "NaN");
         // cutadapt cli.py: "The overlap must be at least 1."
         ArgumentOutOfRangeException.ThrowIfLessThan(minOverlap, 1);
-        var compiled = new CompiledAdapter[adapters.Count];
-        for (int i = 0; i < compiled.Length; i++)
+        CompiledAdapter Single(AdapterSpec spec)
         {
-            var spec = adapters[i] ?? throw new ArgumentNullException(nameof(adapters), "adapter is null");
             bool anchored = spec.Type is AdapterType.AnchoredBack or AdapterType.AnchoredFront;
+            if (spec.Type == AdapterType.Linked)
+                throw new ArgumentException("AdapterType.Linked is only a match type; use LinkedAdapterSpec.");
             if (anchored && spec.MinOverlap.HasValue)
-                throw new ArgumentException("A minimum overlap cannot be set for an anchored adapter.", nameof(adapters));
+                throw new ArgumentException("A minimum overlap cannot be set for an anchored adapter.");
             if (spec.Rightmost && spec.Type is not (AdapterType.Back or AdapterType.Front))
-                throw new ArgumentException("'rightmost' only allowed with regular 5' and 3' adapters", nameof(adapters));
+                throw new ArgumentException("'rightmost' only allowed with regular 5' and 3' adapters");
             double e = spec.ErrorRate ?? errorRate;
             ArgumentOutOfRangeException.ThrowIfNegative(e);
-            compiled[i] = new CompiledAdapter(spec, e, spec.MinOverlap ?? minOverlap, indels, adapterWildcards, readWildcards);
+            return new CompiledAdapter(spec, e, spec.MinOverlap ?? minOverlap, spec.Indels ?? indels, adapterWildcards, readWildcards);
+        }
+
+        CompiledLinked CompileLinked(LinkedAdapterSpec linked)
+        {
+            if (linked.Front is null || linked.Back is null)
+                throw new ArgumentException("linked adapter part is null");
+            if (linked.Front.Type is not (AdapterType.Front or AdapterType.NonInternalFront or AdapterType.AnchoredFront)
+                || linked.Back.Type is not (AdapterType.Back or AdapterType.NonInternalBack or AdapterType.AnchoredBack))
+                throw new ArgumentException("A linked adapter needs a 5' adapter (Front, NonInternalFront, AnchoredFront) followed by a 3' adapter (Back, NonInternalBack, AnchoredBack).");
+            return new CompiledLinked(Single(linked.Front), Single(linked.Back), linked.FrontRequired, linked.BackRequired);
+        }
+
+        var compiled = new ICompiledAdapter[adapters.Count];
+        for (int i = 0; i < compiled.Length; i++)
+        {
+            compiled[i] = adapters[i] switch
+            {
+                AdapterSpec single => Single(single),
+                LinkedAdapterSpec linked => CompileLinked(linked),
+                null => throw new ArgumentNullException(nameof(adapters), "adapter is null"),
+                _ => throw new ArgumentException("Unknown adapter specification type.", nameof(adapters)),
+            };
         }
 
         return compiled;
+    }
+
+    /// <summary>A match with the part of the searched read it leaves (<c>remainder_interval</c>) and the span <c>--action=retain</c> keeps (<c>retained_adapter_interval</c>).</summary>
+    private readonly record struct RoundMatch(AdapterMatch Match, int RemStart, int RemStop, int RetStart, int RetStop);
+
+    private interface ICompiledAdapter
+    {
+        RoundMatch? MatchRound(string read, int index);
+    }
+
+    // adapters.py LinkedAdapter.match_to / LinkedMatch
+    private sealed class CompiledLinked : ICompiledAdapter
+    {
+        private readonly CompiledAdapter _front, _back;
+        private readonly bool _frontRequired, _backRequired;
+
+        public CompiledLinked(CompiledAdapter front, CompiledAdapter back, bool frontRequired, bool backRequired)
+        {
+            _front = front; _back = back; _frontRequired = frontRequired; _backRequired = backRequired;
+        }
+
+        public RoundMatch? MatchRound(string read, int index)
+        {
+            var fm = _front.MatchTo(read, index);
+            if (_frontRequired && fm is null)
+                return null;
+            int offset = fm?.ReadStop ?? 0;
+            string rest = fm is null ? read : read.Substring(offset);
+            var bm = _back.MatchTo(rest, index);
+            if (bm is null && (_backRequired || fm is null))
+                return null;
+            var parts = new List<AdapterMatch>(2);
+            int score = 0, errors = 0, aligned = 0;
+            if (fm is { } f) { parts.Add(f); score += f.Score; errors += f.Errors; aligned += f.AdapterStop - f.AdapterStart; }
+            if (bm is { } b) { parts.Add(b); score += b.Score; errors += b.Errors; aligned += b.AdapterStop - b.AdapterStart; }
+            int retStart = fm?.ReadStart ?? 0;
+            int retStop = bm is { } bb ? bb.ReadStop + offset : read.Length;
+            var match = new AdapterMatch(index, AdapterType.Linked, false, retStart, retStop, 0, aligned, score, errors, parts);
+            return new RoundMatch(match, offset, bm is { } b2 ? offset + b2.ReadStart : read.Length, retStart, retStop);
+        }
     }
 
     // ---- cutadapt _match_tables.py -------------------------------------------------------------------------------
@@ -323,7 +482,7 @@ public static partial class SequenceAssembler
     }
 
     // ---- cutadapt adapters.py (SingleAdapter and subclasses) ----------------------------------------------------
-    private sealed class CompiledAdapter
+    private sealed class CompiledAdapter : ICompiledAdapter
     {
         private const int RefStart = 1, QueryStart = 2, RefEnd = 4, QueryStop = 8;
         private readonly AdapterSpec _spec;
@@ -357,8 +516,8 @@ public static partial class SequenceAssembler
             // cutadapt adapters.py `Where`
             _flags = spec.Type switch
             {
-                AdapterType.Back => QueryStart | QueryStop | RefEnd,
-                AdapterType.Front => QueryStart | QueryStop | RefStart,
+                AdapterType.Back => spec.Anywhere ? 15 : QueryStart | QueryStop | RefEnd,
+                AdapterType.Front => spec.Anywhere ? 15 : QueryStart | QueryStop | RefStart,
                 AdapterType.Anywhere => 15,
                 AdapterType.NonInternalBack => QueryStart | RefEnd,
                 AdapterType.NonInternalFront => RefStart | QueryStop,
@@ -371,6 +530,17 @@ public static partial class SequenceAssembler
                 throw new ArgumentException("Cannot have only N wildcards in the sequence");
         }
 
+        public RoundMatch? MatchRound(string read, int index)
+        {
+            var m = MatchTo(read, index);
+            if (m is null)
+                return null;
+            var v = m.Value;
+            if (v.Removed5Prime)
+                return new RoundMatch(v, v.ReadStop, read.Length, v.ReadStart, read.Length);
+            return new RoundMatch(v, 0, v.ReadStart, 0, v.ReadStop);
+        }
+
         public AdapterMatch? MatchTo(string read, int index)
         {
             (int, int, int, int, int, int)? alignment;
@@ -379,8 +549,8 @@ public static partial class SequenceAssembler
             {
                 // RightmostFront/BackAdapter: reversed adapter and read with the opposite end flags
                 string rev = Reverse(read);
-                var a = LocateAligned(Reverse(_sequence), rev, _spec.Type == AdapterType.Front
-                    ? QueryStart | QueryStop | RefEnd : QueryStart | QueryStop | RefStart);
+                int reversedFlags = _spec.Type == AdapterType.Front ? QueryStart | QueryStop | RefEnd : QueryStart | QueryStop | RefStart;
+                var a = LocateAligned(Reverse(_sequence), rev, _spec.Anywhere ? 15 : reversedFlags);
                 if (a is null)
                     return null;
                 var (rs, re, qs, qe, sc, er) = a.Value;

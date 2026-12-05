@@ -44,6 +44,7 @@
     <EmbeddedResource Include="TestData\Assembly\quake_model_oracle.jsonl" />
     <!-- ASSEMBLY-TRIM-001 (B10 R3-WP5): cutadapt adapter-trimming oracle rows (tools/review/oracles/B10/adapter_trim_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\adapter_trim_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\adapter_trim_oracle_r3wp9.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\readpairs_links_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\multik_dbg_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\pebble_oracle.jsonl" />

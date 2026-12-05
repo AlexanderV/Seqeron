@@ -217,16 +217,21 @@ public record QualityTrimIndexResult(int Start, int Stop);
 public record TrimIndexResult(int Index);
 
 /// <summary>One adapter of <c>trim_adapters</c>: sequence, placement type and optional per-adapter overrides.</summary>
-public record AdapterInput(string Sequence, string Type = "back", double? ErrorRate = null, int? MinOverlap = null, bool Rightmost = false);
+public record AdapterInput(string Sequence, string Type = "back", double? ErrorRate = null, int? MinOverlap = null, bool Rightmost = false,
+    string? Name = null, bool? Indels = null, bool Anywhere = false);
+
+/// <summary>FASTA text for the cutadapt <c>file:</c> notation of <c>trim_adapters</c>: <c>Path</c> is the name written after <c>file:</c>.</summary>
+public record AdapterFileInput(string Path, string Content);
 
 /// <summary>One adapter match (cutadapt SingleMatch): aligned read interval [ReadStart, ReadStop), adapter interval [AdapterStart, AdapterStop), score, errors.</summary>
-public record AdapterMatchDto(int AdapterIndex, string Type, bool Removed5Prime, int ReadStart, int ReadStop, int AdapterStart, int AdapterStop, int Score, int Errors);
+public record AdapterMatchDto(int AdapterIndex, string Type, bool Removed5Prime, int ReadStart, int ReadStop, int AdapterStart, int AdapterStop, int Score, int Errors,
+    AdapterMatchDto[]? Parts = null);
 
 /// <summary>A read after adapter removal with the matches of the rounds that found an adapter.</summary>
-public record AdapterTrimmedReadDto(string Sequence, AdapterMatchDto[] Matches);
+public record AdapterTrimmedReadDto(string Sequence, AdapterMatchDto[] Matches, bool ReverseComplemented = false);
 
 /// <summary>Result of <c>trim_adapters</c>: one entry per input read plus the number of reads with at least one match.</summary>
-public record TrimAdaptersResult(AdapterTrimmedReadDto[] Reads, int ReadsWithAdapter);
+public record TrimAdaptersResult(AdapterTrimmedReadDto[] Reads, int ReadsWithAdapter, int ReverseComplementedReads = 0);
 
 /// <summary>A node of a de Bruijn graph with its successors (out-adjacency list entry; repeated successors = multiedges).</summary>
 public record DeBruijnNodeDto(string Node, string[] Successors);

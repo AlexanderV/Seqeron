@@ -56,8 +56,50 @@ public class TrimAdaptersToolTests
         Assert.Throws<ArgumentException>(() => AlignmentTools.TrimAdapters(null!, ok));
         Assert.Throws<ArgumentException>(() => AlignmentTools.TrimAdapters(new[] { "ACGT" }, null!));
         Assert.Throws<ArgumentException>(() => AlignmentTools.TrimAdapters(new[] { "ACGT" }, new[] { new AdapterInput("ACGT", "sideways") }));
-        Assert.Throws<ArgumentException>(() => AlignmentTools.TrimAdapters(new[] { "ACGT" }, ok, action: "mask"));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.TrimAdapters(new[] { "ACGT" }, ok, action: "bogus"));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.TrimAdapters(new[] { "ACGT" }, ok, times: 2, action: "retain"));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.TrimAdapters(new[] { "ACGT" }, ok, cutadaptAdapters: new[] { "ACGT" }));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.TrimAdapters(new[] { "ACGT" }, ok, cutadaptAdapters: new[] { "-a file:missing.fa" }));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.TrimAdapters(new[] { "ACGT" }, ok, cutadaptAdapters: new[] { "-b AAAA...CCCC" }));
         Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.TrimAdapters(new[] { "ACGT" }, ok, minOverlap: 0));
         Assert.That(AlignmentTools.TrimAdapters(Array.Empty<string>(), ok).Reads, Is.Empty);
+    }
+
+    [Test]
+    public void TrimAdapters_LinkedAdapter_GuideExample_ViaCutadaptNotation()
+    {
+        // doc/guide.rst linked example (the guide's literal FIRST contains an I, which cutadapt turns into N; FARST is used)
+        var r = AlignmentTools.TrimAdapters(new[] { "FARSTmysequenceSECONDextrabases", "FARSTmysequenceSEC", "FARSTmyseque", "anotherreadSECOND" },
+            Array.Empty<AdapterInput>(), adapterWildcards: false, cutadaptAdapters: new[] { "-a ^FARST...SECOND" });
+        Assert.That(r.Reads.Select(x => x.Sequence), Is.EqualTo(new[] { "mysequence", "mysequence", "myseque", "anotherreadSECOND" }));
+        Assert.That(r.ReadsWithAdapter, Is.EqualTo(3));
+        var first = r.Reads[0].Matches.Single();
+        Assert.That(first.Type, Is.EqualTo("Linked"));
+        Assert.That(first.Parts!.Select(p => p.Type), Is.EqualTo(new[] { "AnchoredFront", "Back" }));
+    }
+
+    [Test]
+    public void TrimAdapters_ActionsRevcompAndFastaFile()
+    {
+        const string read = "mysequenceADAPTERsomething";
+        string Run(string action) => AlignmentTools.TrimAdapters(new[] { read }, new[] { new AdapterInput("ADAPTER") }, adapterWildcards: false, action: action).Reads[0].Sequence;
+        Assert.Multiple(() =>
+        {
+            Assert.That(Run("retain"), Is.EqualTo("mysequenceADAPTER"));
+            Assert.That(Run("mask"), Is.EqualTo("mysequence" + new string('N', 16)));
+            Assert.That(Run("lowercase"), Is.EqualTo("MYSEQUENCEadaptersomething"));
+            Assert.That(Run("crop"), Is.EqualTo("ADAPTER"));
+            Assert.That(Run("none"), Is.EqualTo(read));
+        });
+        // --revcomp: the adapter occurs reverse-complemented
+        var rc = AlignmentTools.TrimAdapters(new[] { "AAAATTTTGGGGGGATCCATG" }, new[] { new AdapterInput("CCCCAAAATTTT") }, revcomp: true);
+        Assert.That(rc.Reads[0].Sequence, Is.EqualTo("CATGGATCC"));
+        Assert.That(rc.Reads[0].ReverseComplemented, Is.True);
+        Assert.That(rc.ReverseComplementedReads, Is.EqualTo(1));
+        // file: notation resolved against the supplied FASTA text; the best adapter (here the second record) is trimmed
+        var f = AlignmentTools.TrimAdapters(new[] { "GGGGCCCCCCCCCCTTT" }, Array.Empty<AdapterInput>(),
+            cutadaptAdapters: new[] { "-a file:ad.fa" }, adapterFiles: new[] { new AdapterFileInput("ad.fa", ">a\nAAAAAAAAAA\n>b\nCCCCCCCCCC\n") });
+        Assert.That(f.Reads[0].Sequence, Is.EqualTo("GGGG"));
+        Assert.That(f.Reads[0].Matches.Single().AdapterIndex, Is.EqualTo(1));
     }
 }

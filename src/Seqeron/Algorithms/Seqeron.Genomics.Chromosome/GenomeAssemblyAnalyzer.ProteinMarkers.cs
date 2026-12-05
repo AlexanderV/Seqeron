@@ -173,7 +173,18 @@ public static partial class GenomeAssemblyAnalyzer
         return result;
     }
 
-    private const int ProteinAlphabet = 20; // ARNDCQEGHILKMFPSTWYV
+    private const int ProteinAlphabet = 20; // ARNDCQEGHILKMFPSTWYV: the letters of a marker word
+
+    // BLAST+ neighbouring words (blast_aalookup.c s_AddWordHitsCore) run over the whole subject alphabet, so a translated word
+    // with a stop ('*') or an ambiguous residue (X from an N codon) is a hit when its matrix score reaches T
+    // (e.g. query WWW against W-W-'*': 11 + 11 - 4 = 18 >= 13). Subject letters: ARNDCQEGHILKMFPSTWYVBZX*.
+    private const int SubjectAlphabet = 24;
+
+    private static int SubjectCode(char c)
+    {
+        int i = ProteinAligner.Labels.IndexOf(c);
+        return i is >= 0 and < SubjectAlphabet ? i : -1;
+    }
 
     private static int ProteinCode(char c)
     {
@@ -183,23 +194,28 @@ public static partial class GenomeAssemblyAnalyzer
 
     private static List<int>?[] BuildNeighborhoodIndex(string marker, int threshold)
     {
-        var index = new List<int>?[ProteinAlphabet * ProteinAlphabet * ProteinAlphabet];
+        var index = new List<int>?[SubjectAlphabet * SubjectAlphabet * SubjectAlphabet];
         for (int i = 0; i + ProteinSeedWordSize <= marker.Length; i++)
         {
             int a = ProteinCode(marker[i]), b = ProteinCode(marker[i + 1]), c = ProteinCode(marker[i + 2]);
             if (a < 0 || b < 0 || c < 0)
                 continue; // words with B/Z/X/U/O... are not seeded (BLAST masks X)
-            for (int x = 0; x < ProteinAlphabet; x++)
+            // blast_aalookup.c s_AddWordHits: a query word whose self-score is below T is not a neighbour of itself, but its exact
+            // matches are always added to the lookup table ("all of these exact matches must be explicitly added").
+            if (ProteinAligner.Score(marker[i], marker[i]) + ProteinAligner.Score(marker[i + 1], marker[i + 1])
+                + ProteinAligner.Score(marker[i + 2], marker[i + 2]) < threshold)
+                (index[(a * SubjectAlphabet + b) * SubjectAlphabet + c] ??= []).Add(i);
+            for (int x = 0; x < SubjectAlphabet; x++)
             {
                 int sx = ProteinAligner.Score(marker[i], ProteinAligner.Labels[x]);
-                for (int y = 0; y < ProteinAlphabet; y++)
+                for (int y = 0; y < SubjectAlphabet; y++)
                 {
                     int sxy = sx + ProteinAligner.Score(marker[i + 1], ProteinAligner.Labels[y]);
-                    for (int z = 0; z < ProteinAlphabet; z++)
+                    for (int z = 0; z < SubjectAlphabet; z++)
                     {
                         if (sxy + ProteinAligner.Score(marker[i + 2], ProteinAligner.Labels[z]) >= threshold)
                         {
-                            int code = (x * ProteinAlphabet + y) * ProteinAlphabet + z;
+                            int code = (x * SubjectAlphabet + y) * SubjectAlphabet + z;
                             (index[code] ??= []).Add(i);
                         }
                     }
@@ -242,7 +258,7 @@ public static partial class GenomeAssemblyAnalyzer
         if (blast)
         {
             long minSubjectAa = Math.Max(assembly.Min(a => (long)a.Sequence.Length) / 3, 1);
-            blastParams = BlastProteinExtension.ComputeParameters(m, minSubjectAa, dbLength, candidateCutoff, sumStatistics);
+            blastParams = BlastProteinExtension.ComputeParameters(m, minSubjectAa, dbLength, candidateCutoff, sumStatistics, BlastUngappedKarlin.Compute(marker));
         }
 
         for (int s = 0; s < assembly.Count; s++)
@@ -439,10 +455,10 @@ public static partial class GenomeAssemblyAnalyzer
     {
         for (int j = 0; j + ProteinSeedWordSize <= protein.Length; j++)
         {
-            int a = ProteinCode(protein[j]), b = ProteinCode(protein[j + 1]), c = ProteinCode(protein[j + 2]);
+            int a = SubjectCode(protein[j]), b = SubjectCode(protein[j + 1]), c = SubjectCode(protein[j + 2]);
             if (a < 0 || b < 0 || c < 0)
                 continue;
-            var positions = index[(a * ProteinAlphabet + b) * ProteinAlphabet + c];
+            var positions = index[(a * SubjectAlphabet + b) * SubjectAlphabet + c];
             if (positions is null)
                 continue;
             foreach (int i in positions)
@@ -459,10 +475,10 @@ public static partial class GenomeAssemblyAnalyzer
         Array.Fill(last, int.MinValue);
         for (int j = 0; j + ProteinSeedWordSize <= protein.Length; j++)
         {
-            int a = ProteinCode(protein[j]), b = ProteinCode(protein[j + 1]), c = ProteinCode(protein[j + 2]);
+            int a = SubjectCode(protein[j]), b = SubjectCode(protein[j + 1]), c = SubjectCode(protein[j + 2]);
             if (a < 0 || b < 0 || c < 0)
                 continue;
-            var positions = index[(a * ProteinAlphabet + b) * ProteinAlphabet + c];
+            var positions = index[(a * SubjectAlphabet + b) * SubjectAlphabet + c];
             if (positions is null)
                 continue;
             foreach (int i in positions)
