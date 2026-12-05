@@ -1252,7 +1252,7 @@ def sim_case(rng, big=False, extras=False, hec=False):
         opt['finalBr'] = rng.random() < 0.4
         opt['subspeciesBr'] = rng.random() < 0.3
         opt['lcer'] = rng.random() < 0.4
-        opt['lcerThreshold'] = rng.choice([0.5, 1.0, 2.0, 4.0])
+        opt['lcerThreshold'] = rng.choice([0.5, 2.0, 8.0, 20.0, 50.0])
         opt['parallel'] = rng.random() < 0.7
         opt['smallBuf'] = rng.choice([1, 3, 1000])
         return genome, reads, ks, ecb, mean, careful, opt

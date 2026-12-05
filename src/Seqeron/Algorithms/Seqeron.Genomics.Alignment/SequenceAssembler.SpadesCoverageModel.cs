@@ -90,6 +90,7 @@ public static partial class SequenceAssembler
     private sealed class SpadesKmerModel
     {
         private const int MaxCopy = 10;
+        private const int MaxEmIterations = 100;
         public bool Converged;
         public ulong ErrorThreshold, LowThreshold, GenomeSize;
         public double MeanCoverage, SdCoverage;
@@ -545,6 +546,8 @@ public static partial class SequenceAssembler
             int it = 1;
             while (Math.Abs(prevErrProb - errorProb) > errProbThr)
             {
+                // the reference loop has no bound; a histogram on which the EM would never settle (SPAdes would not terminate) is reported as "not fitted"
+                if (it > MaxEmIterations) return null;
                 double[] z = EStep(x, errorProb, good.Length);
                 prevErrProb = errorProb;
                 errorProb = 0;
