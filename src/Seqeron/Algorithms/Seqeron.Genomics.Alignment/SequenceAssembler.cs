@@ -99,6 +99,15 @@ public static partial class SequenceAssembler
     /// <summary>OLC minimum contig length default 100 (Seqeron convenience; no reference value).</summary>
     public const int OlcDefaultMinContigLength = 100;
 
+    /// <summary>
+    /// Tip length of the opt-in OLC terminal-branch pruning: SGA <c>assemble</c> <c>trimLengthThreshold = 300</c> (<c>assemble.cpp</c>:73,
+    /// option <c>-l</c>). The OLC reference (Langmead <c>greedy_scs</c>, notes p.26) names no length; pruning itself is off by default.
+    /// </summary>
+    public const int OlcDefaultTipLength = 300;
+
+    /// <summary>Maximum tip-removal rounds of the OLC pruning: SGA <c>assemble -x</c> default 10 (<c>assemble.cpp</c>).</summary>
+    public const int OlcDefaultTipRounds = 10;
+
     /// <summary>String-graph minimum overlap default 45: <c>sga overlap -m</c> (<c>DEFAULT_MIN_OVERLAP</c>, <c>SGACommon.h:31</c>).</summary>
     public const int StringGraphDefaultMinOverlap = 45;
 
@@ -193,17 +202,33 @@ public static partial class SequenceAssembler
     /// pairwise alignments of consecutive reads (see <c>GappedLayoutConsensus</c>; columns in which gaps outnumber bases are dropped).
     /// Containment detection stays ungapped (a read is contained when a Hamming window of its container matches).
     /// All pairs are aligned, O(N²·L²).
+    /// <para><b>Tip pruning</b> (<paramref name="pruneTips"/>, opt-in, default off): Langmead's OLC notes (p.26) say that error-induced
+    /// dead-end branches of the overlap graph should be pruned but give no length, and <c>greedy_scs</c> has no such step, so the default
+    /// stays off. With true, before the greedy layout the overlap graph is transitively reduced (Myers 2005 Algorithm 1, fuzz 10), its
+    /// unbranched chains are compacted and every unit with no edge at one end whose spelled length is below
+    /// <paramref name="minTipLength"/> (SGA <c>SGTrimVisitor</c>, <c>assemble -l</c> = <see cref="OlcDefaultTipLength"/> 300) is removed,
+    /// for up to <paramref name="tipRounds"/> rounds (<c>-x</c> = <see cref="OlcDefaultTipRounds"/> 10). The reads of a removed unit, and the reads
+    /// contained in them, take no part in the layout and are not counted as assembled. Note that SGA's rule also removes a short chain at a
+    /// true read-set end that is cut off by a branch.</para>
     /// </summary>
     public static AssemblyResult AssembleOLC(
         IReadOnlyList<string> reads,
         AssemblyParameters? parameters,
         bool includeReverseComplement,
         bool allowIndels,
-        OverlapAlignment.Scoring? scoring = null)
+        OverlapAlignment.Scoring? scoring = null,
+        bool pruneTips = false,
+        int minTipLength = OlcDefaultTipLength,
+        int tipRounds = OlcDefaultTipRounds)
     {
         var (minOverlap, minIdentity, minContigLength) = (parameters ?? DefaultParameters).ResolveOlc();
         var param = new ResolvedOverlapParameters(minOverlap, minIdentity);
         ValidateOverlapThresholds(param.MinOverlap, param.MinIdentity);
+        if (pruneTips)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(minTipLength, 1);
+            ArgumentOutOfRangeException.ThrowIfLessThan(tipRounds, 1);
+        }
 
         // A null read set is treated like an empty one (as AssembleDeBruijn); a null read is invalid.
         if (reads == null || reads.Count == 0)
@@ -211,8 +236,10 @@ public static partial class SequenceAssembler
         RequireNoNullReads(reads, nameof(reads));
 
         // Overlap + Layout + Consensus (greedy layout over the substring-free read set).
-        // Every read is placed in exactly one layout (as a path member or a contained read).
-        var layouts = BuildContigsFromOverlaps(reads, param, includeReverseComplement, allowIndels, scoring);
+        // Every read is placed in exactly one layout (as a path member or a contained read); with pruneTips the reads of
+        // error-induced dead-end branches (and the reads contained in them) are in none.
+        var layouts = BuildContigsFromOverlaps(reads, param, includeReverseComplement, allowIndels, scoring,
+            pruneTips ? (minTipLength, tipRounds) : null);
 
         // Filter by minimum length; a read is assembled when its contig is reported
         // (Velvet usedReads: reads on nodes of at least the minimum contig length).
@@ -950,7 +977,8 @@ public static partial class SequenceAssembler
         ResolvedOverlapParameters param,
         bool bothStrands,
         bool gapped = false,
-        OverlapAlignment.Scoring? scoring = null)
+        OverlapAlignment.Scoring? scoring = null,
+        (int MinTipLength, int Rounds)? tips = null)
     {
         int strands = bothStrands ? 2 : 1;
         string[]? reverse = bothStrands ? reads.Select(ReverseComplement).ToArray() : null;
@@ -970,6 +998,17 @@ public static partial class SequenceAssembler
 
         // --- Overlap graph over oriented reads (shared with the string graph).
         var (found, alignments) = FindOrientedOverlaps(oriented, strands, param, gapped, scoring);
+
+        // --- Optional terminal-branch pruning (SGA SGTrimVisitor on the transitively reduced graph): a pruned read
+        // keeps no edge and is placed in no layout; reads contained in it are dropped with it.
+        var pruned = new bool[m];
+        if (tips is { } tip)
+        {
+            var found1 = found.ToList();
+            pruned = PruneOverlapTips(oriented, strands, found1, alignments, tip.MinTipLength, tip.Rounds);
+            found = found1.Where(o => !pruned[o.ReadIndex1 / strands] && !pruned[o.ReadIndex2 / strands]);
+        }
+
         var edges = found
             .OrderByDescending(o => o.OverlapLength)
             .ThenBy(o => o.ReadIndex1)
@@ -1026,7 +1065,7 @@ public static partial class SequenceAssembler
         var contigs = new List<(string Contig, int ReadCount)>();
         for (int start = 0; start < total; start++)
         {
-            if (hasPredecessor[start] || visited[start / strands]) continue;
+            if (hasPredecessor[start] || visited[start / strands] || pruned[start / strands]) continue;
 
             var path = new List<int>();
             for (int cur = start; cur != -1; cur = successor[cur])

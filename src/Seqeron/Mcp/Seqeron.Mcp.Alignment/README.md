@@ -21,7 +21,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 |------|-------------|
 | `alignment_statistics` | Computes match / mismatch / gap counts and percent identity, similarity, and gap percent for a previously produced pairwise alignment. |
 | `assemble_de_bruijn` | Assembles input reads using a de Bruijn graph: shreds reads into k-mers, builds the (k-1)-mer node graph, traces non-branching paths into… |
-| `assemble_de_bruijn_multik` | Iterative multi-k de Bruijn assembly after IDBA-UD (contigs of the previous k extended through iterative read k-mers). |
+| `assemble_de_bruijn_multik` | Iterative multi-k de Bruijn assembly after IDBA-UD (read-adjacency hash-graph edges, read alignment/correction between iterations, contigs of the previous k extended through iterative read k-mers). |
 | `resolve_repeats_with_read_pairs` | Velvet Pebble read-pair repeat resolution on the de Bruijn graph (unique unitigs joined through repeats; single-read connections, `-scaffolding` N jumps, two libraries incl. mate-pair/same-strand orientation, optional pre-cleaning). |
 | `resolve_repeats_with_long_reads` | Velvet Rock Band long-read repeat resolution (`readCoherentGraph`: long reads tracked along unitigs, unique nodes joined through repeats; `-long_cov_cutoff`, optional pre-cleaning). |
 | `assemble_olc` | Assembles input reads into contigs using the overlap–layout–consensus approach: detects pairwise suffix–prefix overlaps above thresholds,… |

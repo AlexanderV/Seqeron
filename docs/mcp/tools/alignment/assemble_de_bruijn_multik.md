@@ -14,11 +14,11 @@ Iterative multi-k de Bruijn assembly after IDBA-UD (Peng, Leung, Yiu & Chin 2012
 
 ## Description
 
-The first k is the ordinary `assemble_de_bruijn` assembly (its cleaning options apply to that iteration only). For each further k (previous k', d = k - k') the k-mer set is the k-mers of the previous contigs plus the read k-mers whose d + 1 contained k'-mers are all k'-mers of the first/last `min(k, |contig|)` bases of a previous contig (IDBA `IterateHashGraph` / `InsertIterativeKmers`), kept when seen at least `minSupport` times; contigs are the maximal non-branching paths of that set. The contigs of the last k are returned. Not modelled: read correction, local assembly, read-adjacency edges, cleaning of later iterations, scaffolding.
+The first k is the ordinary `assemble_de_bruijn` assembly (its cleaning options apply to that iteration only), or with `firstIterationHashGraph` IDBA's `BuildHashGraph` (k-mers seen at least `minCount` times, `InsertInternalKmers`, read-adjacency edges, unitigs). After every iteration but the last the reads are aligned to the contigs (`HashAligner`: seed k-mers of the contigs of at least `minContigLength` bases at every second position, a read needs one placement with `(int)(length * similar)` matches) and corrected (`CorrectReads`: a contig position is confirmed when the top read vote exceeds four times the second, is at least 4 and a read covers it at least `readLength / 3` bases from its ends; a read with at most `maxMismatch` differences and all bases confirmed is replaced by the contig) unless `correctReads` is false (`--no_correct`). For each further k (previous k', d = k - k') the k-mer set is the k-mers of the previous contigs plus the read k-mers whose d + 1 contained k'-mers are all k'-mers of the first/last `min(k, |contig|)` bases of a re-assembled previous contig (IDBA `IterateHashGraph` / `InsertIterativeKmers`), kept when seen at least `minSupport` times; with `readAdjacencyEdges` (default, as IDBA's `HashGraph`) the edges are the (k+1)-mers of the reads and of the previous contigs whose k-mers are vertices (`InsertExistKmers` + `RefreshEdges`), otherwise every (k-1)-overlap; contigs are the unitigs. The contigs of the last k are returned. Read-adjacency edges and correction need the double-stranded model (`includeReverseComplement: false` uses the earlier k-mer-set rule). Not modelled: the contig-graph cleaning of each iteration (`RemoveDeadEnd`, `RemoveBubble`, `MergeSimilarPath`, local-coverage), `LocalAssembler` with paired reads, pre-correction, scaffolding.
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.MultiK.cs#L43](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.MultiK.cs#L43)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.MultiK.cs#L56](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.MultiK.cs#L56)
 - Algorithm: [De Bruijn Graph Assembly](../../../algorithms/Assembly/De_Bruijn_Graph_Assembly.md) (section 5.3.1)
 
 ## Input Schema
@@ -33,6 +33,13 @@ The first k is the ordinary `assemble_de_bruijn` assembly (its cleaning options 
 | `clipTips` | boolean | No | Tip clipping of the first iteration (default true). |
 | `removeBubbles` | boolean | No | Bubble removal of the first iteration (default true). |
 | `coverageCutoff` | number | No | Coverage cut-off of the first iteration (0 = off). |
+| `readAdjacencyEdges` | boolean | No | Hash-graph edges of the later iterations are read/contig adjacencies (default true, IDBA); false = every (k-1)-overlap. |
+| `correctReads` | boolean | No | Align and correct the reads between the iterations (default true, IDBA; false = `--no_correct`). |
+| `similar` | number | No | IDBA `--similar` (default 0.95, in (0, 1]). |
+| `maxMismatch` | integer | No | IDBA `--max_mismatch` (default 3). |
+| `seedKmerSize` | integer | No | IDBA `--seed_kmer` (default 30; shorter reads never align). |
+| `firstIterationHashGraph` | boolean | No | First iteration by IDBA `BuildHashGraph` instead of `assemble_de_bruijn` (default false: IDBA's contig-graph cleaning that follows is not modelled). |
+| `minCount` | integer | No | IDBA `--min_count` of the first-iteration hash graph (default 2, >= 1). |
 
 ## Output Schema
 
@@ -43,7 +50,7 @@ Same as `assemble_de_bruijn`: `contigs`, `totalReads`, `assembledReads`, `n50`, 
 | Code | Message |
 |------|---------|
 | — | ArgumentException: kSizes is null |
-| — | ArgumentOutOfRangeException: no k size, a size < 2, sizes not strictly increasing, minSupport < 1, minContigLength < 0 |
+| — | ArgumentOutOfRangeException: no k size, a size < 2, sizes not strictly increasing, minSupport < 1, minContigLength < 0, minCount < 1, similar outside (0, 1], maxMismatch < 0, seedKmerSize < 1 |
 
 ## Examples
 

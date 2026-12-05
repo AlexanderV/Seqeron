@@ -48,4 +48,29 @@ public class ProfileCompletenessToolsTests
         Assert.Throws<ArgumentException>(() => ChromosomeTools.AssessProfileCompleteness(a, p, "x 1", null!));
         Assert.Throws<ArgumentException>(() => ChromosomeTools.AssessProfileCompleteness(a, p, "x 1", "x 0 1 1", 0));
     }
+
+    [Test]
+    public void AssessProfileCompleteness_Odb12Versions_AndFilterOptions_Bind()
+    {
+        string gene = "TAATTAGTAATTAATTA" + BackTranslate("VALYDYEAEESDELSFKKGDVIIVLEKSEDGWWKGRLKDGGKEGLIPS") + "TAATTAGTAATTAATTA";
+        var profiles = new List<NamedSequence> { new("SH3_1", Sh3()) };
+        var asm = new List<NamedSequence> { new("c", "GGGGGGGGGG" + gene + "GGGGGGGGGG") };
+        var legacy = ChromosomeTools.AssessProfileCompleteness(asm, profiles, "SH3_1 15\n", "", datasetVersion: "odb12");
+        Assert.That(legacy.TotalGenes, Is.EqualTo(1));
+        var v2 = ChromosomeTools.AssessProfileCompleteness(asm, profiles, "SH3_1 15\n", "SH3_1 48 4\n", datasetVersion: "odb12.2");
+        Assert.That(v2.TotalGenes, Is.EqualTo(1));
+        var max = ChromosomeTools.AssessProfileCompleteness(asm, profiles, "SH3_1 15\n", "SH3_1 0.1 4 48\n", hmmerFilters: false);
+        Assert.That((max.TotalGenes, max.CompleteSingleCopy), Is.EqualTo((1, 1)));
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.AssessProfileCompleteness(asm, profiles, "SH3_1 15\n", "x", datasetVersion: "odb99"));
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.AssessProfileCompleteness(asm, profiles, "SH3_1 15\n", "SH3_1 0.1 4 48\n", f1: -1));
+    }
+
+    [Test]
+    public void ParseBuscoLengthCutoffs_Odb12_2_ReturnsMedianAndScaledMad()
+    {
+        var r = ChromosomeTools.ParseBuscoLengthCutoffs("1at1 250.5 12.3\n2at1 100 0\n", "odb12.2");
+        Assert.That(r.Items.Select(c => (c.Id, c.MeanLength, c.Sigma)), Is.EqualTo(new[] { ("1at1", 250.5, 12.3), ("2at1", 100.0, 0.0) }));
+        var odb10 = ChromosomeTools.ParseBuscoLengthCutoffs("1at1 0.2 0 300.5\n");
+        Assert.That(odb10.Items.Single().Sigma, Is.EqualTo(1.0));
+    }
 }

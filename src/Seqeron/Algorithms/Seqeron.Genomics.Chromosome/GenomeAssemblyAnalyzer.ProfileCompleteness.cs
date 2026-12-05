@@ -7,7 +7,7 @@ namespace Seqeron.Genomics.Chromosome;
 // Profile-HMM completeness (BUSCO-style; A11-1 of the B10 audit): BUSCO profile HMMs searched with Plan7ProfileHmm
 // (hmmsearch-parity per-sequence score and domain table with HMM coordinates) against the ORF segments of the six-frame
 // translation of the assembly; the domain table is classified by a line-by-line port of BUSCO's busco_tools/hmmer.py
-// (parse_hmmer_output, sum_hmm_len, _sort_matches [odb10], _remove_duplicates, _remove_low_scoring_matches,
+// (parse_hmmer_output, sum_hmm_len, _sort_matches [odb10 / odb12 / odb12.2, BUSCO 6.1.0], _remove_duplicates, _remove_low_scoring_matches,
 // consolidate_busco_lists).
 //
 // Route difference (documented): BUSCO genome mode runs hmmsearch on Augustus-predicted proteins and compleasm uses
@@ -19,13 +19,38 @@ public static partial class GenomeAssemblyAnalyzer
     /// <summary>hmmsearch default sequence E-value reporting threshold (<c>-E 10</c>).</summary>
     public const double ProfileReportEValue = 10.0;
 
-    /// <summary>hmmsearch default Forward-filter P-value threshold (<c>--F3 1e-5</c>).</summary>
+    /// <summary>hmmsearch default Forward-filter P-value threshold (<c>--F3 1e-5</c>); the default of <see cref="Plan7ProfileHmm.Plan7SearchOptions.F3"/>.</summary>
     public const double ProfileForwardFilterP = 1e-5;
 
-    /// <summary>BUSCO cut-offs of one profile (odb10): <c>scores_cutoff</c> score; <c>lengths_cutoff</c> mean and sd.</summary>
+    /// <summary>
+    /// BUSCO dataset generation, which selects the length rule of <c>hmmer.py</c> <c>_sort_matches</c> (BUSCO 6.1.0, <c>datasets_version</c>).
+    /// </summary>
+    public enum BuscoDatasetVersion
+    {
+        /// <summary>odb10: <c>zeta = (mean − matched HMM length) / sd</c>; −2 ≤ zeta ≤ 2 complete, zeta &lt; −2 very large, else fragment.</summary>
+        Odb10,
+
+        /// <summary>
+        /// Legacy odb12 (no <c>lengths_cutoff</c> file, <c>hmmer.py</c> final <c>else</c>): complete when the matched HMM length ≥ 0.8 × profile length,
+        /// else fragment; there is no very-large class.
+        /// </summary>
+        Odb12,
+
+        /// <summary>
+        /// odb12.2 and later (<c>lengths_cutoff</c> = id, median length, scaled MAD): the <b>target</b> length <c>tlen</c> is compared with
+        /// <c>lower = min(0.9·median, median − min(25, 2·smad), 0.8·profile length)</c> and <c>upper = 1.5·median</c>: complete inside, very large
+        /// above, fragment below.
+        /// </summary>
+        Odb12_2,
+    }
+
+    /// <summary>
+    /// BUSCO cut-offs of one profile: <c>scores_cutoff</c> score; <c>lengths_cutoff</c> mean and sd (odb10) or median and scaled MAD (odb12.2,
+    /// kept in <paramref name="MeanLength"/> / <paramref name="Sigma"/>; unused by legacy odb12).
+    /// </summary>
     /// <param name="ScoreCutoff">Minimum hmmsearch sequence bit score (scores_cutoff column 2).</param>
-    /// <param name="MeanLength">Mean BUSCO protein length (lengths_cutoff column 4).</param>
-    /// <param name="Sigma">Standard deviation of the length (lengths_cutoff column 3; 0 becomes 1 as in BUSCO).</param>
+    /// <param name="MeanLength">Mean BUSCO protein length (odb10 lengths_cutoff column 4) or the median length (odb12.2 column 2).</param>
+    /// <param name="Sigma">Standard deviation of the length (odb10 column 3; 0 becomes 1 as in BUSCO) or the scaled MAD (odb12.2 column 3, kept as is).</param>
     public readonly record struct BuscoProfileCutoff(double ScoreCutoff, double MeanLength, double Sigma);
 
     /// <summary>One <c>hmmsearch --domtblout</c> domain row, the fields BUSCO's parser uses.</summary>
@@ -92,30 +117,58 @@ public static partial class GenomeAssemblyAnalyzer
     }
 
     /// <summary>
+    /// Parses a BUSCO odb12.2 <c>lengths_cutoff</c> file: <c>id median scaled_MAD</c> (<c>hmmer.py</c> <c>_load_length</c>, non-odb10 branch:
+    /// <c>line[1]</c> = median, <c>line[2]</c> = scaled MAD; no 0 → 1 replacement). The tuple order matches <see cref="ParseBuscoLengthCutoffs"/>
+    /// (length, sigma).
+    /// </summary>
+    public static IReadOnlyDictionary<string, (double MeanLength, double Sigma)> ParseBuscoLengthCutoffsOdb12_2(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var d = new Dictionary<string, (double, double)>(StringComparer.Ordinal);
+        foreach (var line in text.Split('\n'))
+        {
+            var f = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            if (f.Length == 0) continue;
+            if (f.Length < 3) throw new FormatException($"lengths_cutoff line '{line.Trim()}' has fewer than 3 columns.");
+            d[f[0]] = (double.Parse(f[1], CultureInfo.InvariantCulture), double.Parse(f[2], CultureInfo.InvariantCulture));
+        }
+        return d;
+    }
+
+    /// <summary>
     /// BUSCO-style completeness with profile HMMs given as HMMER3 text (<c>.hmm</c>) and the BUSCO cut-off files.
     /// </summary>
     /// <param name="assembly">Assembly sequences (id, nucleotides).</param>
     /// <param name="profileHmmTexts">Profiles (id = BUSCO id = .hmm file name stem, HMMER3 text of one model).</param>
     /// <param name="scoresCutoffText">BUSCO <c>scores_cutoff</c> content.</param>
-    /// <param name="lengthsCutoffText">BUSCO odb10 <c>lengths_cutoff</c> content.</param>
+    /// <param name="lengthsCutoffText">BUSCO <c>lengths_cutoff</c> content (odb10: id, ?, sd, mean; odb12.2: id, median, scaled MAD; may be null for legacy <see cref="BuscoDatasetVersion.Odb12"/>, which has no such file).</param>
     /// <param name="minOrfLength">Shortest ORF segment (residues) searched (default 1 = all segments).</param>
     /// <param name="geneticCode">Genetic code of the six-frame translation (default Standard; BUSCO translates with the code of the clade).</param>
+    /// <param name="datasetVersion">BUSCO length rule (default <see cref="BuscoDatasetVersion.Odb10"/>, the behaviour before odb12 support).</param>
+    /// <param name="filters">hmmsearch filter cascade (default null = <c>hmmsearch</c> defaults: MSV, bias, Viterbi, Forward filters on; <see cref="Plan7ProfileHmm.Plan7SearchOptions.Max"/> = <c>--max</c>).</param>
     public static CompletenessResult AssessProfileCompleteness(
         IEnumerable<(string Id, string Sequence)> assembly,
         IEnumerable<(string Id, string HmmText)> profileHmmTexts,
-        string scoresCutoffText, string lengthsCutoffText, int minOrfLength = 1, GeneticCode? geneticCode = null)
+        string scoresCutoffText, string? lengthsCutoffText, int minOrfLength = 1, GeneticCode? geneticCode = null,
+        BuscoDatasetVersion datasetVersion = BuscoDatasetVersion.Odb10, Plan7ProfileHmm.Plan7SearchOptions? filters = null)
     {
         ArgumentNullException.ThrowIfNull(profileHmmTexts);
         var scores = ParseBuscoScoreCutoffs(scoresCutoffText);
-        var lengths = ParseBuscoLengthCutoffs(lengthsCutoffText);
+        IReadOnlyDictionary<string, (double MeanLength, double Sigma)>? lengths = datasetVersion switch
+        {
+            BuscoDatasetVersion.Odb12 => null,
+            BuscoDatasetVersion.Odb12_2 => ParseBuscoLengthCutoffsOdb12_2(lengthsCutoffText ?? throw new ArgumentNullException(nameof(lengthsCutoffText))),
+            _ => ParseBuscoLengthCutoffs(lengthsCutoffText ?? throw new ArgumentNullException(nameof(lengthsCutoffText))),
+        };
         var profiles = new List<BuscoProfile>();
         foreach (var (id, text) in profileHmmTexts)
         {
             if (!scores.TryGetValue(id, out double sc)) throw new ArgumentException($"No scores_cutoff entry for profile '{id}'.", nameof(scoresCutoffText));
-            if (!lengths.TryGetValue(id, out var len)) throw new ArgumentException($"No lengths_cutoff entry for profile '{id}'.", nameof(lengthsCutoffText));
+            (double MeanLength, double Sigma) len = (0.0, 1.0);
+            if (lengths is not null && !lengths.TryGetValue(id, out len)) throw new ArgumentException($"No lengths_cutoff entry for profile '{id}'.", nameof(lengthsCutoffText));
             profiles.Add(new BuscoProfile(id, Plan7ProfileHmm.Parse(text), new BuscoProfileCutoff(sc, len.MeanLength, len.Sigma)));
         }
-        return AssessProfileCompleteness(assembly, profiles, minOrfLength, geneticCode).Summary;
+        return AssessProfileCompleteness(assembly, profiles, minOrfLength, geneticCode, datasetVersion, filters).Summary;
     }
 
     /// <summary>
@@ -123,14 +176,15 @@ public static partial class GenomeAssemblyAnalyzer
     /// six-frame translation; classification follows BUSCO <c>hmmer.py</c>.
     /// </summary>
     /// <remarks>
-    /// Search (hmmsearch parity): Forward filter P ≤ <see cref="ProfileForwardFilterP"/> on the uncorrected score (no MSV /
-    /// Viterbi / bias filters: a superset of what hmmsearch passes; needs a calibrated profile, otherwise all segments are
-    /// scored), then <see cref="Plan7ProfileHmm.SearchSequence"/>; sequences are reported when E = P·Z ≤
+    /// Search (hmmsearch parity): the filter cascade of <c>p7_Pipeline</c> (<see cref="Plan7ProfileHmm.RunHmmerFilters"/>: MSV P ≤ F1 0.02,
+    /// bias filter, Viterbi P ≤ F2 1e-3, Forward P ≤ F3 1e-5; <paramref name="filters"/> = null is the <c>hmmsearch</c> default, <c>Max</c> = <c>--max</c>;
+    /// needs a calibrated profile, otherwise all segments are scored), then <see cref="Plan7ProfileHmm.SearchSequence(string)"/>; sequences are reported when E = P·Z ≤
     /// <see cref="ProfileReportEValue"/> (Z = number of searched segments), domains when i-Evalue·domZ ≤ 10 (domZ = number of
     /// reported sequences). Complete / Duplicated / Fragmented / Missing counts as in BUSCO <c>consolidate_busco_lists</c>.
     /// </remarks>
     public static ProfileCompletenessReport AssessProfileCompleteness(
-        IEnumerable<(string Id, string Sequence)> assembly, IReadOnlyList<BuscoProfile> profiles, int minOrfLength = 1, GeneticCode? geneticCode = null)
+        IEnumerable<(string Id, string Sequence)> assembly, IReadOnlyList<BuscoProfile> profiles, int minOrfLength = 1, GeneticCode? geneticCode = null,
+        BuscoDatasetVersion datasetVersion = BuscoDatasetVersion.Odb10, Plan7ProfileHmm.Plan7SearchOptions? filters = null)
     {
         ArgumentNullException.ThrowIfNull(assembly);
         ArgumentNullException.ThrowIfNull(profiles);
@@ -141,7 +195,7 @@ public static partial class GenomeAssemblyAnalyzer
         if (profiles.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count() != profiles.Count)
             throw new ArgumentException("Profile ids must be unique.", nameof(profiles));
         foreach (var p in profiles)
-            if (!(p.Cutoff.Sigma > 0)) throw new ArgumentException($"Profile '{p.Id}' needs a positive length sigma.", nameof(profiles));
+            if (datasetVersion == BuscoDatasetVersion.Odb10 && !(p.Cutoff.Sigma > 0)) throw new ArgumentException($"Profile '{p.Id}' needs a positive length sigma.", nameof(profiles));
 
         var segments = FindOrfSegments(seqs, minOrfLength, geneticCode);
         var cutoffs = new Dictionary<string, BuscoProfileCutoff>(StringComparer.Ordinal);
@@ -149,9 +203,9 @@ public static partial class GenomeAssemblyAnalyzer
         foreach (var p in profiles)
         {
             cutoffs[p.Id] = p.Cutoff;
-            perProfile.Add((p.Id, SearchProfileSegments(p.Profile, segments)));
+            perProfile.Add((p.Id, SearchProfileSegments(p.Profile, segments, filters)));
         }
-        return ClassifyProfileDomainRows(perProfile, cutoffs, profiles.Select(p => p.Id).ToList(), proteinsMode: false);
+        return ClassifyProfileDomainRows(perProfile, cutoffs, profiles.Select(p => p.Id).ToList(), proteinsMode: false, datasetVersion);
     }
 
     /// <summary>A stop-delimited ORF segment of the six-frame translation.</summary>
@@ -205,15 +259,14 @@ public static partial class GenomeAssemblyAnalyzer
     }
 
     // hmmsearch of one profile against the ORF segments → domtblout-like rows (reported sequences, reported domains).
-    private static IReadOnlyList<HmmerDomainRow> SearchProfileSegments(Plan7ProfileHmm profile, IReadOnlyList<OrfSegment> segments)
+    private static IReadOnlyList<HmmerDomainRow> SearchProfileSegments(
+        Plan7ProfileHmm profile, IReadOnlyList<OrfSegment> segments, Plan7ProfileHmm.Plan7SearchOptions? filters)
     {
         double z = segments.Count;
         var hits = new List<(OrfSegment Seg, Plan7ProfileHmm.SequenceHit Hit)>();
         foreach (var seg in segments)
         {
-            if (profile.Statistics is not null &&
-                profile.ForwardPValue(profile.LocalForwardBitScore(seg.Protein)) > ProfileForwardFilterP)
-                continue;
+            if (!profile.RunHmmerFilters(seg.Protein, filters).Passed) continue;
             var hit = profile.SearchSequence(seg.Protein);
             if (hit is null) continue;
             if (profile.Statistics is not null && hit.PValue * z > ProfileReportEValue) continue;
@@ -234,15 +287,17 @@ public static partial class GenomeAssemblyAnalyzer
     }
 
     /// <summary>
-    /// BUSCO <c>hmmer.py</c> classification of per-profile domain tables (port; odb10 length rule).
+    /// BUSCO <c>hmmer.py</c> classification of per-profile domain tables (port; length rule of <paramref name="datasetVersion"/>).
     /// </summary>
     /// <param name="perProfileRows">For each profile id (in BUSCO's sorted-file order) its domain rows.</param>
     /// <param name="cutoffs">Score / length cut-offs per profile id.</param>
     /// <param name="allProfileIds">All profile ids (Missing = not Complete / Fragmented).</param>
     /// <param name="proteinsMode">True = BUSCO "proteins" mode (gene id = target name, no overlap check).</param>
+    /// <param name="datasetVersion">Length rule (default odb10, as before).</param>
     public static ProfileCompletenessReport ClassifyProfileDomainRows(
         IReadOnlyList<(string Id, IReadOnlyList<HmmerDomainRow> Rows)> perProfileRows,
-        IReadOnlyDictionary<string, BuscoProfileCutoff> cutoffs, IReadOnlyList<string> allProfileIds, bool proteinsMode)
+        IReadOnlyDictionary<string, BuscoProfileCutoff> cutoffs, IReadOnlyList<string> allProfileIds, bool proteinsMode,
+        BuscoDatasetVersion datasetVersion = BuscoDatasetVersion.Odb10)
     {
         ArgumentNullException.ThrowIfNull(perProfileRows);
         ArgumentNullException.ThrowIfNull(cutoffs);
@@ -251,7 +306,7 @@ public static partial class GenomeAssemblyAnalyzer
         foreach (var (id, rows) in perProfileRows)
         {
             var cut = cutoffs[id];
-            st.Add(id, SortMatches(ParseHmmerRows(rows, cut, proteinsMode), cut));
+            st.Add(id, SortMatches(ParseHmmerRows(rows, cut, proteinsMode), cut, datasetVersion));
         }
         st.RemoveDuplicates();
         BuscoState.RemoveLowScoring(st.Complete, st.MatchedComplete);
@@ -400,8 +455,11 @@ public static partial class GenomeAssemblyAnalyzer
         OrderedDictionary<string, List<string>> MatchedComplete, OrderedDictionary<string, List<string>> MatchedVeryLarge,
         OrderedDictionary<string, List<string>> MatchedFragment);
 
-    // _sort_matches, odb10 branch: zeta = (mean - size) / sigma; -2 <= zeta <= 2 complete, zeta < -2 very large, else fragment.
-    private static SortedMatches SortMatches(OrderedDictionary<string, List<BuscoMatch>> records, BuscoProfileCutoff cut)
+    // _sort_matches (BUSCO 6.1.0). odb10: zeta = (mean - size) / sigma; -2 <= zeta <= 2 complete, zeta < -2 very large, else fragment.
+    // odb12.2 (lengths_cutoff present): size = tlen; lower = min(0.9 med, med - min(25, 2 smad), 0.8 profile length), upper = 1.5 med.
+    // legacy odb12 (no lengths_cutoff): complete iff matched HMM length >= 0.8 profile length, else fragment.
+    private static SortedMatches SortMatches(
+        OrderedDictionary<string, List<BuscoMatch>> records, BuscoProfileCutoff cut, BuscoDatasetVersion version)
     {
         var s = new SortedMatches([], [], [], [], [], []);
         foreach (var (geneId, record) in records)
@@ -410,11 +468,36 @@ public static partial class GenomeAssemblyAnalyzer
             {
                 var sub = record.First(r => r.OrigGeneId == orig);
                 double size = sub.MatchedLength;
-                double zeta = (cut.MeanLength - size) / cut.Sigma;
                 OrderedDictionary<string, List<BuscoMatch>> type;
                 OrderedDictionary<string, List<string>> mtype;
-                if (zeta >= -2 && zeta <= 2) { type = s.Complete; mtype = s.MatchedComplete; }
-                else if (zeta < -2) { type = s.VeryLarge; mtype = s.MatchedVeryLarge; }
+                bool complete, veryLarge;
+                switch (version)
+                {
+                    case BuscoDatasetVersion.Odb12_2:
+                    {
+                        size = sub.TargetLength; // hmmer.py: size = subrecord[0]["tlen"] (also the reported length)
+                        double margin = Math.Min(25.0, 2 * cut.Sigma);
+                        double lower = Math.Min(Math.Min(0.9 * cut.MeanLength, cut.MeanLength - margin), 0.8 * sub.ProfileLength);
+                        double upper = 1.5 * cut.MeanLength;
+                        complete = lower <= size && size <= upper;
+                        veryLarge = size > upper;
+                        break;
+                    }
+                    case BuscoDatasetVersion.Odb12:
+                        complete = size >= 0.8 * sub.ProfileLength;
+                        veryLarge = false;
+                        break;
+                    default:
+                    {
+                        double zeta = (cut.MeanLength - size) / cut.Sigma;
+                        complete = zeta >= -2 && zeta <= 2;
+                        veryLarge = zeta < -2;
+                        break;
+                    }
+                }
+
+                if (complete) { type = s.Complete; mtype = s.MatchedComplete; }
+                else if (veryLarge) { type = s.VeryLarge; mtype = s.MatchedVeryLarge; }
                 else { type = s.Fragment; mtype = s.MatchedFragment; }
                 if (!type.TryGetValue(geneId, out var l)) type[geneId] = l = [];
                 l.Add(new BuscoMatch { BitScore = sub.Score, Length = size, OrigGeneId = orig });

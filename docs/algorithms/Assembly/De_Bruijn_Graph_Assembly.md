@@ -268,17 +268,23 @@ for real sequencing data. Iterating over several k is implemented as `AssembleDe
 
 ### 5.3.1 Iterative multi-k assembly (R1-WP27b, A2-6b)
 
-`AssembleDeBruijnMultiK(reads, kSizes, minContigLength = 100, minSupport = 1, includeReverseComplement = true, clipTips, removeBubbles, coverageCutoff)`
-follows IDBA-UD (Peng, Leung, Yiu & Chin 2012, Bioinformatics 28:1420; `idba_ud.cpp` main loop, `assembly_utility.cpp`
-`IterateHashGraph` / `InsertIterativeKmers`, read as text). The first size is `AssembleDeBruijn` (its cleaning options apply to this iteration
-only). For every further size k (previous k', d = k - k') the k-mer set is: (1) the k'-mers of the first and last `min(k, |c|)` bases
-of every previous contig c ("end k'-mers"); (2) read k-mers all of whose d + 1 contained k'-mers are end k'-mers, counted per occurrence
+`AssembleDeBruijnMultiK(reads, kSizes, minContigLength = 200, minSupport = 1, includeReverseComplement = true, clipTips, removeBubbles, coverageCutoff, readAdjacencyEdges = true, correctReads = true, correctionOptions = null, firstIterationHashGraph = false, minCount = 2)`
+follows IDBA-UD (Peng, Leung, Yiu & Chin 2012, Bioinformatics 28:1420; loneknightpy/idba `idba_ud.cpp` main loop, `assembly_utility.cpp`
+`IterateHashGraph` / `InsertIterativeKmers` / `InsertExistKmers` / `AlignReads` / `CorrectReads`, `graph/hash_graph.cpp`, `misc/hash_aligner.cpp`, read as text). The first size is `AssembleDeBruijn` (its cleaning options apply to this iteration
+only) or, with `firstIterationHashGraph`, `BuildHashGraph` (R4-WP9a, F580): k-mers with >= `minCount` occurrences, `RefreshEdges`, `InsertInternalKmers` (the low-count k-mers of a read between two present k-mers that
+have no real edge across the gap, and past a dead-end first/last present k-mer, are inserted; single thread = read order), `RestoreAndMergeEdges`, unitigs.
+**Read correction (F581):** after every iteration but the last `CorrectReadsIdba` aligns the reads (`HashAligner`: seed k-mers `--seed_kmer 30` of the contigs of at least `--min_contig` bases at every second forward position, all read k-mers looked up on both strands,
+one placement fully inside a contig with `(int)(|read| * --similar 0.95)` matches, a second accepted placement discards the read) and corrects: a contig position is confirmed when the top read vote is more than four times the second and >= 4 and a read covers it at least `floor(median read length / 3)` bases
+from both its ends; the contig base becomes the winner; a read whose bases are all confirmed and which differs from the corrected contig in at most `--max_mismatch 3` bases is replaced by the contig segment. For every further size k (previous k', d = k - k') the k-mer set is: (1) the k'-mers of the first and last `min(k, |c|)` bases
+of every (re-assembled: `InsertUncountKmers` + `AddAllEdges` + `Assemble`) previous contig c ("end k'-mers"); (2) read k-mers all of whose d + 1 contained k'-mers are end k'-mers, counted per occurrence
 and kept when the count is >= `minSupport` (`RefreshVertices(min_support)`); (3) every k-mer of every previous contig, uncounted
-(`InsertUncountKmers`). The contigs of the iteration are the maximal non-branching paths of that set; the contigs of the last size are
-returned (filtered by `minContigLength`). Oracle `tools/review/oracles/B10/multik_oracle.py` (independent node-centric transcription):
-60/60 random cases identical (59 differ from the first-k assembly). **Not modelled (need data outside the k-mer set):** IDBA's read alignment and
-read correction (`CorrectReads`), local assembly with paired reads, read-adjacency edges of the hash graph (an edge is every distinct
-k-mer here), coverage-based cleaning of later iterations, scaffolding. SPAdes' iteration (previous-k edges fed as long reads) is a different
+(`InsertUncountKmers`). **Edges (F580):** IDBA's hash graph stores in/out edge bits per k-mer set by `InsertExistKmers` / `InsertIterativeKmers` / `InsertUncountKmers` from the base before and after each occurrence in a read or contig and removes edges to missing k-mers (`RefreshEdges`);
+an edge is therefore a (k+1)-mer of a read or of a previous contig whose two k-mers are vertices (the Velvet read-arc model), not every (k-1)-overlap (`readAdjacencyEdges: false` = the earlier implicit model). The contigs of the iteration are the unitigs (`GetNextVertexAdaptor`: out-degree 1, next in-degree 1; palindromic k-mers are never chained); the contigs of the last size are
+returned (filtered by `minContigLength`). Oracles: `tools/review/oracles/B10/multik_oracle.py` (implicit-edge model, `readAdjacencyEdges: false, correctReads: false`; 60/60 random cases identical, 59 differ from the first-k assembly) and `idba_oracle.py` (R4-WP9a, independent transcription of the C++ vertex table with 4+4-bit
+edge masks, strand adaptors, `InsertInternalKmers` and the seed-index `HashAligner`; 150 simulated genomes with a repeat, errors on both strands and uneven coverage, 113 with correction, 51 with the hash-graph first iteration: C# identical in 150/150).
+**Defaults:** `readAdjacencyEdges` and `correctReads` follow idba_ud (the oracle shows the earlier defaults give different contigs); both need the double-stranded model, with `includeReverseComplement: false` the single-strand k-mer-set rule is used. `firstIterationHashGraph` stays off because IDBA's first iteration also runs the contig-graph cleaning that is not ported.
+**Not modelled:** the `ContigGraph` stages of every iteration (`RemoveDeadEnd`, `RemoveBubble`, `MergeSimilarPath`, `RemoveLocalLowCoverage`, `IterateLocalCoverage`; `idba_ud.cpp::Assemble`), `LocalAssembler` (its local assembly runs `ContigGraph::RemoveBubble`/`IterateCoverage` per contig end; only the insert-size estimate `EstimateDistance` is ported, `EstimateIdbaInsertDistance`, F583, oracle `idba_oracle.py genpairs` 130/130), the multi-contig `graph-k.fa` seed set of `Iterate`
+(only the current contigs are inserted), pre-correction, scaffolding. Even k: a palindromic k-mer forms its own contig as in IDBA, an isolated cycle is spelled from its smallest k-mer (the reference's rotation is implementation-defined). SPAdes' iteration (previous-k edges fed as long reads) is a different
 rule and is not what is computed.
 
 ### 5.3.2 Read-pair repeat resolution - Velvet Pebble (R1-WP31, A2-6c; R4-WP7b/c/d, F560-F562)

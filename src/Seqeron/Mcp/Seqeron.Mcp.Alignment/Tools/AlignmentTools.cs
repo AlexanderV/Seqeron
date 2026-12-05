@@ -426,7 +426,7 @@ public class AlignmentTools
     private const int SourceIdbaMinContigLength = global::Seqeron.Genomics.Alignment.SequenceAssembler.IdbaDefaultMinContigLength;
 
     [McpServerTool(Name = "assemble_olc", Title = "Assembly — Overlap-Layout-Consensus", ReadOnly = true)]
-    [Description("Assembles input reads into contigs using the overlap–layout–consensus approach: detects pairwise suffix–prefix overlaps above thresholds (seed-prefiltered, output identical to the all-pairs scan), builds the overlap graph, lays out contigs (GREEDY, Blum et al. 1994), takes the per-column majority consensus, and reports N50 / longest / total length. Single-strand shortest-common-superstring model by default; set includeReverseComplement = true for double-stranded reads (Myers 2005 bidirected string graph: both orientations of every read are nodes, an edge is consumed with its twin, each contig/reverse-complement pair is reported once). Overlaps are ungapped (Hamming) by default; allowIndels = true builds the overlap graph from affine-gap suffix/prefix overlap alignments (ABySS alignOverlap scoring: match 5, mismatch -4, gap open -12, gap extend -4; an overlap needs matches >= minOverlap and matches/columns >= minIdentity, edges are taken by descending matches) and takes the consensus of a multiple alignment glued from the pairwise alignments of consecutive reads (all pairs are aligned, O(N^2 L^2)).")]
+    [Description("Assembles input reads into contigs using the overlap–layout–consensus approach: detects pairwise suffix–prefix overlaps above thresholds (seed-prefiltered, output identical to the all-pairs scan), builds the overlap graph, lays out contigs (GREEDY, Blum et al. 1994), takes the per-column majority consensus, and reports N50 / longest / total length. Single-strand shortest-common-superstring model by default; set includeReverseComplement = true for double-stranded reads (Myers 2005 bidirected string graph: both orientations of every read are nodes, an edge is consumed with its twin, each contig/reverse-complement pair is reported once). Overlaps are ungapped (Hamming) by default; allowIndels = true builds the overlap graph from affine-gap suffix/prefix overlap alignments (ABySS alignOverlap scoring: match 5, mismatch -4, gap open -12, gap extend -4; an overlap needs matches >= minOverlap and matches/columns >= minIdentity, edges are taken by descending matches) and takes the consensus of a multiple alignment glued from the pairwise alignments of consecutive reads (all pairs are aligned, O(N^2 L^2)). Opt-in pruneTips removes error-induced dead-end branches before the layout (SGA SGTrimVisitor rule on the transitively reduced overlap graph: units with no edge at one end shorter than minTipLength, default 300, up to tipRounds rounds); off by default (greedy_scs has no pruning).")]
     public static AssemblyResultDto AssembleOlc(
         [Description("Input sequence reads.")] string[] reads,
         [Description("Minimum overlap length to accept (bp). Default 20: a Seqeron convenience (= ABySS MergeContigs minOverlap); the OLC reference (GREEDY, Langmead greedy_scs) has no minimum.")] int minOverlap = SourceOlcMinOverlap,
@@ -438,7 +438,10 @@ public class AlignmentTools
         [Description("allowIndels only: score of a compatible column (default 5, ABySS).")] double? matchScore = null,
         [Description("allowIndels only: score of an incompatible column (default -4, ABySS).")] double? mismatchScore = null,
         [Description("allowIndels only: score of the first column of a gap, <= 0 (default -12, ABySS).")] double? gapOpen = null,
-        [Description("allowIndels only: score of each further gap column, <= 0 (default -4, ABySS).")] double? gapExtend = null)
+        [Description("allowIndels only: score of each further gap column, <= 0 (default -4, ABySS).")] double? gapExtend = null,
+        [Description("Opt-in terminal-branch (tip) pruning before the greedy layout (Langmead OLC notes p.26: error-induced dead-end branches should be pruned; precise rule = SGA SGTrimVisitor on the transitively reduced overlap graph, Myers 2005). Default false: the OLC reference (greedy_scs) has no pruning.")] bool pruneTips = false,
+        [Description("pruneTips only: a unit with a dead end shorter than this many bases is removed (SGA assemble -l, default 300).")] int minTipLength = global::Seqeron.Genomics.Alignment.SequenceAssembler.OlcDefaultTipLength,
+        [Description("pruneTips only: maximum tip-removal rounds (SGA assemble -x, default 10).")] int tipRounds = global::Seqeron.Genomics.Alignment.SequenceAssembler.OlcDefaultTipRounds)
     {
         var scoring = BuildOverlapScoring(matchScore, mismatchScore, gapOpen, gapExtend);
         if (scoring is not null && !allowIndels)
@@ -446,7 +449,7 @@ public class AlignmentTools
         var p = new global::Seqeron.Genomics.Alignment.SequenceAssembler.AssemblyParameters(
             minOverlap, minIdentity, kmerSize, minContigLength);
         var r = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleOLC(
-            reads ?? Array.Empty<string>(), p, includeReverseComplement, allowIndels, scoring);
+            reads ?? Array.Empty<string>(), p, includeReverseComplement, allowIndels, scoring, pruneTips, minTipLength, tipRounds);
         return ToAssemblyDto(r);
     }
 
@@ -866,7 +869,7 @@ public class AlignmentTools
     }
 
     [McpServerTool(Name = "assemble_de_bruijn_multik", Title = "Assembly — Iterative Multi-k de Bruijn (IDBA-UD)", ReadOnly = true)]
-    [Description("Iterative multi-k de Bruijn assembly after IDBA-UD (Peng et al. 2012): the first k is the ordinary assemble_de_bruijn assembly (its tip/bubble/coverage cleaning applies to that iteration only); for each further k the k-mer set is the k-mers of the previous contigs plus the read k-mers whose contained k'-mers are all k'-mers of the first/last min(k,|contig|) bases of a previous contig (IDBA IterateHashGraph/InsertIterativeKmers), kept when seen at least minSupport times; contigs are the maximal non-branching paths of that set, so previous contigs are extended and joined through the reads. Not modelled: read correction, local assembly, read-adjacency edges, later-iteration cleaning, scaffolding.")]
+    [Description("Iterative multi-k de Bruijn assembly after IDBA-UD (Peng et al. 2012; loneknightpy/idba idba_ud.cpp, assembly_utility.cpp, hash_graph.cpp, hash_aligner.cpp): the first k is the ordinary assemble_de_bruijn assembly (its tip/bubble/coverage cleaning applies to that iteration only; firstIterationHashGraph = IDBA BuildHashGraph: k-mers seen >= minCount times + InsertInternalKmers + read edges); after every iteration but the last the reads are aligned to the contigs (HashAligner: seed k-mers of the contigs of >= minContigLength at every 2nd position, unique placement with (int)(len*similar) matches) and corrected (CorrectReads: contig positions confirmed by the read votes (top > 4x second, >= 4, covered >= readLength/3 from the read ends), reads with <= maxMismatch differences and all bases confirmed are replaced by the contig) unless correctReads = false (--no_correct); for each further k the k-mer set is the k-mers of the previous contigs plus the read k-mers whose contained k'-mers are all k'-mers of the first/last min(k,|contig|) bases of a (re-assembled) previous contig (IDBA IterateHashGraph/InsertIterativeKmers), kept when seen at least minSupport times; the edges are the read/contig adjacencies ((k+1)-mers whose k-mers are vertices, IDBA InsertExistKmers + RefreshEdges; readAdjacencyEdges = false = every (k-1)-overlap) and the contigs are the unitigs, so previous contigs are extended and joined through the reads. Read adjacency edges and correction need the double-stranded model. Not modelled: the contig-graph cleaning of each iteration (RemoveDeadEnd, RemoveBubble, MergeSimilarPath, local-coverage), LocalAssembler with paired reads, pre-correction, scaffolding.")]
     public static AssemblyResultDto AssembleDeBruijnMultiK(
         [Description("Input sequence reads (non-ACGT read as A, as assemble_de_bruijn).")] string[] reads,
         [Description("Strictly increasing k sizes (each >= 2), e.g. [21, 41, 61].")] int[] kSizes,
@@ -875,12 +878,21 @@ public class AlignmentTools
         [Description("Double-stranded model (default true).")] bool includeReverseComplement = true,
         [Description("Tip clipping of the first iteration (default true).")] bool clipTips = true,
         [Description("Bubble removal of the first iteration (default true).")] bool removeBubbles = true,
-        [Description("Coverage cut-off of the first iteration (Velvet -cov_cutoff; 0 = off).")] double coverageCutoff = 0)
+        [Description("Coverage cut-off of the first iteration (Velvet -cov_cutoff; 0 = off).")] double coverageCutoff = 0,
+        [Description("Hash-graph edges of the later iterations are the read/contig adjacencies (IDBA HashGraph, default true); false = every (k-1)-overlap of the k-mer set.")] bool readAdjacencyEdges = true,
+        [Description("Align the reads to the contigs and correct them between the iterations (IDBA default true; false = --no_correct).")] bool correctReads = true,
+        [Description("IDBA --similar: a read aligns with at least (int)(length*similar) matches (default 0.95, in (0, 1]).")] double similar = 0.95,
+        [Description("IDBA --max_mismatch: a read is corrected only with at most this many differences from the contig (default 3).")] int maxMismatch = 3,
+        [Description("IDBA --seed_kmer: seed k-mer size of the read aligner (default 30; reads shorter never align).")] int seedKmerSize = 30,
+        [Description("First iteration by IDBA BuildHashGraph (k-mers seen >= minCount times + internal k-mers + read edges) instead of assemble_de_bruijn (default false).")] bool firstIterationHashGraph = false,
+        [Description("IDBA --min_count of the first-iteration hash graph (default 2, >= 1).")] int minCount = 2)
     {
         if (kSizes is null)
             throw new ArgumentException("kSizes cannot be null", nameof(kSizes));
         return ToAssemblyDto(global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnMultiK(
-            reads ?? Array.Empty<string>(), kSizes, minContigLength, minSupport, includeReverseComplement, clipTips, removeBubbles, coverageCutoff));
+            reads ?? Array.Empty<string>(), kSizes, minContigLength, minSupport, includeReverseComplement, clipTips, removeBubbles, coverageCutoff,
+            readAdjacencyEdges, correctReads, new global::Seqeron.Genomics.Alignment.IdbaCorrectionOptions(similar, maxMismatch, seedKmerSize),
+            firstIterationHashGraph, minCount));
     }
 
     [McpServerTool(Name = "resolve_repeats_with_read_pairs", Title = "Assembly — Read-Pair Repeat Resolution (Velvet Pebble)", ReadOnly = true)]

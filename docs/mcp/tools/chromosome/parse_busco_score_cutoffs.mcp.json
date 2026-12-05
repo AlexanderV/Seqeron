@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.ParseBuscoScoreCutoffs",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L61",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L86",
   "description": "Parses the text of a BUSCO scores_cutoff file (one 'busco_id score' pair per line, blank lines skipped; a later line for the same id wins). Input of assess_profile_completeness (which takes the same text).",
   "inputSchema": {
     "type": "object",

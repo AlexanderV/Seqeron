@@ -268,3 +268,9 @@ Class `SequenceAssembler_ApproximateOverlap_Tests` (Unit/Alignment): `FindAllOve
 - F482 per-assembler `AssemblyParameters` defaults: class `SequenceAssembler_ReferenceDefaults_Tests` (`ResolveOlc_KeepsDocumentedConveniences_AndExplicitValuesWin`, `ResolveStringGraph_IsSgaOverlapDefaults_45_Exact_NoContigFilter`, `ResolveDeBruijn_MinContigLength_IsVelvetTwoKMinusOne` x3, `AssembleDeBruijn_DefaultMinContigLength_FollowsK`, `AssembleStringGraph_Defaults_AreSgaOverlap45Exact_NoContigFilter`, `AssembleOlc_Defaults_Unchanged_NoReferenceValueExists`, `AssembleDeBruijnMultiK_DefaultMinContigLength_IsIdba200`); MCP `AssemblyReferenceDefaultsTests`; `AssembleOLC_NoParameters_UsesDocumentedDefaults` and `AssembleDeBruijn_NullParameters_UseDocumentedDefaults` updated.
 - F483 MCP QUAST thresholds: `QuastThresholdForwardingTests` (`UnalignedPartSize_Forwarded_AndDefaultIs500`, `UnalignedMisassemblyThreshold_Forwarded_AndDefaultIsHalf`, `NsBreakThreshold_Forwarded_AndDefaultIs10`).
 Evidence: see each unit's Evidence file (R4-WP2 addendum).
+
+## R4-WP11b addendum (A21-42, F592): opt-in OLC tip pruning
+- `SequenceAssembler_OlcTipPruning_Tests`: `AssembleOLC_PruneTips_MatchesPythonOracle_160Cases` (oracle `olc_tip_oracle.py`; pruned contigs + assembled reads, default run = unpruned oracle), `AssembleOLC_PruneTips_OffByDefault_NoPruningOfShortDeadEnds`, `AssembleOLC_PruneTips_InvalidLength_Throws`, `AssembleOLC_PruneTips_DefaultsAreSgaValues` (300 / 10), `AssembleOLC_PruneTips_EmptyAndSingleRead`.
+- Fuzz: `AssemblyR4Wp11bFuzzTests.AssembleOlcPruneTips_RandomReads_NeverThrows_Deterministic_AssembledReadsNotAboveInput` (400 random read sets, both strand models).
+- MCP: `assemble_olc` options `pruneTips`, `minTipLength`, `tipRounds` (`AlignmentToolsTests` / assemble_olc tip tests, see the MCP test list).
+Evidence: `docs/Evidence/ASSEMBLY-OLC-001-Evidence.md` (R4-WP11b).

@@ -914,10 +914,13 @@ public class ChromosomeTools
     [McpServerTool(Name = "parse_busco_length_cutoffs", Title = "Assembly — parse a BUSCO odb10 lengths_cutoff file", ReadOnly = true)]
     [Description("Parses the text of a BUSCO odb10 lengths_cutoff file ('busco_id ? sd length' per line): column 3 is the standard deviation (0 becomes 1, BUSCO _load_length) and column 4 the mean length. Input of assess_profile_completeness (which takes the same text).")]
     public static BuscoLengthCutoffsResult ParseBuscoLengthCutoffs(
-        [Description("File content.")] string text)
+        [Description("File content.")] string text,
+        [Description("'odb10' (default: columns id ? sd length) or 'odb12.2' (columns id median scaled_MAD; meanLength = median, sigma = scaled MAD, no 0 -> 1 replacement).")] string datasetVersion = "odb10")
     {
         ArgumentNullException.ThrowIfNull(text);
-        return new(SourceGa.ParseBuscoLengthCutoffs(text).Select(kv => new BuscoLengthCutoff(kv.Key, kv.Value.MeanLength, kv.Value.Sigma)).ToList());
+        var parsed = ResolveBuscoVersion(datasetVersion) == SourceGa.BuscoDatasetVersion.Odb12_2
+            ? SourceGa.ParseBuscoLengthCutoffsOdb12_2(text) : SourceGa.ParseBuscoLengthCutoffs(text);
+        return new(parsed.Select(kv => new BuscoLengthCutoff(kv.Key, kv.Value.MeanLength, kv.Value.Sigma)).ToList());
     }
 
     [McpServerTool(Name = "agp_component_type_of", Title = "Assembly — AGP gap component type of a gap length", ReadOnly = true)]
@@ -1137,14 +1140,20 @@ public class ChromosomeTools
 
     // ---- Profile-HMM (BUSCO-style) completeness (B10 R1-WP22b, A11-1) ----
     [McpServerTool(Name = "assess_profile_completeness", Title = "Assembly — BUSCO-style completeness with profile HMMs", ReadOnly = true)]
-    [Description("Assess assembly completeness with BUSCO profile HMMs (HMMER3 text, one model per entry; the id is the BUSCO id): every profile is searched with the Plan7 hmmsearch-parity pipeline (Forward filter, null2-corrected sequence score, domain envelopes with HMM coordinates from the optimal-accuracy alignment) against the stop-delimited ORF segments of the six-frame translation of the assembly (BUSCO genome mode runs hmmsearch on Augustus proteins instead), and classified by a port of BUSCO hmmer.py with the odb10 rules (score >= scores_cutoff, matched HMM length vs mean +/- 2 sigma of lengths_cutoff: complete / very large / fragment, duplicate removal, 0.85 x best-score filter): single-copy, duplicated, fragmented, missing; BUSCO percentages and C:S:D:F:M notation.")]
+    [Description("Assess assembly completeness with BUSCO profile HMMs (HMMER3 text, one model per entry; the id is the BUSCO id): every profile is searched with the Plan7 hmmsearch-parity pipeline (the hmmsearch filter cascade MSV / bias filter / Viterbi / Forward with the F1 0.02, F2 1e-3, F3 1e-5 defaults, null2-corrected sequence score, domain envelopes with HMM coordinates from the optimal-accuracy alignment) against the stop-delimited ORF segments of the six-frame translation of the assembly (BUSCO genome mode runs hmmsearch on Augustus proteins instead), and classified by a port of BUSCO 6.1.0 hmmer.py with the length rule of datasetVersion (odb10 default: score >= scores_cutoff, matched HMM length vs mean +/- 2 sigma of lengths_cutoff: complete / very large / fragment; odb12: matched length >= 0.8 x profile length; odb12.2: target length window from the median and scaled MAD; then duplicate removal, 0.85 x best-score filter): single-copy, duplicated, fragmented, missing; BUSCO percentages and C:S:D:F:M notation.")]
     public static SourceGa.CompletenessResult AssessProfileCompleteness(
         [Description("Assembled nucleotide sequences (id, sequence).")] IReadOnlyList<NamedSequence> assembly,
         [Description("Profile HMMs: id = BUSCO id, sequence = HMMER3 text of the model.")] IReadOnlyList<NamedSequence> profiles,
         [Description("BUSCO scores_cutoff file content: one 'id score' per line.")] string scoresCutoff,
-        [Description("BUSCO odb10 lengths_cutoff file content: 'id ? sd length' per line.")] string lengthsCutoff,
+        [Description("BUSCO lengths_cutoff file content: odb10 'id ? sd length', odb12.2 'id median scaled_MAD' per line; ignored (may be empty) for datasetVersion odb12.")] string lengthsCutoff,
         [Description("Shortest ORF segment searched in residues (default 1 = all).")] int minOrfLength = 1,
-        [Description("NCBI genetic code (translation table) number of the six-frame translation, default 1 = Standard; e.g. 4 Mycoplasma (TGA = W), 11 bacterial, 2 vertebrate mitochondrial; tblastn -db_gencode. Unknown number = ArgumentOutOfRange.")] int geneticCode = 1)
+        [Description("NCBI genetic code (translation table) number of the six-frame translation, default 1 = Standard; e.g. 4 Mycoplasma (TGA = W), 11 bacterial, 2 vertebrate mitochondrial; tblastn -db_gencode. Unknown number = ArgumentOutOfRange.")] int geneticCode = 1,
+        [Description("BUSCO 6.1.0 length rule: 'odb10' (default; zeta of the matched HMM length), 'odb12' (legacy, no lengths_cutoff: complete iff matched HMM length >= 0.8 x profile length) or 'odb12.2' (target length within [min(0.9 med, med - min(25, 2 smad), 0.8 profile length), 1.5 med]).")] string datasetVersion = "odb10",
+        [Description("Apply the hmmsearch filter cascade (MSV, bias filter, Viterbi, Forward; default true = hmmsearch default; false = --max).")] bool hmmerFilters = true,
+        [Description("hmmsearch --F1: MSV stage P-value threshold (default 0.02).")] double f1 = 0.02,
+        [Description("hmmsearch --F2: Viterbi stage P-value threshold (default 0.001).")] double f2 = 1e-3,
+        [Description("hmmsearch --F3: Forward stage P-value threshold (default 1e-5).")] double f3 = 1e-5,
+        [Description("Use the biased-composition filter HMM (default true; false = hmmsearch --nobias).")] bool biasFilter = true)
     {
         if (assembly is null)
             throw new ArgumentException("Assembly cannot be null", nameof(assembly));
@@ -1152,16 +1161,28 @@ public class ChromosomeTools
             throw new ArgumentException("Profiles cannot be null", nameof(profiles));
         if (scoresCutoff is null)
             throw new ArgumentException("Scores cutoff cannot be null", nameof(scoresCutoff));
-        if (lengthsCutoff is null)
+        var version = ResolveBuscoVersion(datasetVersion);
+        if (lengthsCutoff is null && version != SourceGa.BuscoDatasetVersion.Odb12)
             throw new ArgumentException("Lengths cutoff cannot be null", nameof(lengthsCutoff));
         if (minOrfLength < 1)
             throw new ArgumentException("Minimum ORF length must be at least 1", nameof(minOrfLength));
+        if (!(f1 >= 0 && f2 >= 0 && f3 >= 0))
+            throw new ArgumentException("F1, F2 and F3 must be non-negative", nameof(f1));
 
         return SourceGa.AssessProfileCompleteness(
             assembly.Select(s => (s.Id, s.Sequence)),
             profiles.Select(s => (s.Id, s.Sequence)),
-            scoresCutoff, lengthsCutoff, minOrfLength, ResolveGeneticCode(geneticCode));
+            scoresCutoff, lengthsCutoff, minOrfLength, ResolveGeneticCode(geneticCode), version,
+            new Seqeron.Genomics.Analysis.Plan7ProfileHmm.Plan7SearchOptions(hmmerFilters, f1, f2, f3, biasFilter));
     }
+
+    private static SourceGa.BuscoDatasetVersion ResolveBuscoVersion(string? name) => (name ?? "odb10").Trim().ToLowerInvariant() switch
+    {
+        "odb10" => SourceGa.BuscoDatasetVersion.Odb10,
+        "odb12" => SourceGa.BuscoDatasetVersion.Odb12,
+        "odb12.2" or "odb12_2" => SourceGa.BuscoDatasetVersion.Odb12_2,
+        _ => throw new ArgumentException("datasetVersion must be 'odb10', 'odb12' or 'odb12.2'", nameof(name)),
+    };
 
     // ---- GenomeScope 2.0 k-mer spectrum fit (B10 R1-WP23, A11-4) ----
     [McpServerTool(Name = "fit_genomescope_model", Title = "Assembly — GenomeScope 2.0 k-mer spectrum model fit", ReadOnly = true)]
@@ -1469,10 +1490,11 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "classify_profile_domain_rows", Title = "Assembly — BUSCO hmmer.py classification of domain tables", ReadOnly = true)]
-    [Description("BUSCO hmmer.py classification (odb10 length rule) of per-profile hmmsearch domain tables, the second half of assess_profile_completeness for rows from any hmmsearch run: per profile the rows (domtblout fields target name, target length, query length, sequence score, hmm from/to, env from/to) are filtered by score >= scoreCutoff and the matched HMM length against meanLength +/- 2 sigma (complete / very large / fragment), overlapping genes are resolved, duplicates removed and matches below 0.85 x best score dropped; each profile ends Single, Duplicated, Fragmented or Missing. proteinsMode = BUSCO 'proteins' mode (gene id = target name, no overlap check); otherwise genome mode (target names |contig:start-end|strand). Returns the BUSCO summary (C/S/D/F/M and percentages) and the per-profile calls.")]
+    [Description("BUSCO hmmer.py classification (length rule of datasetVersion: odb10 default, odb12, odb12.2) of per-profile hmmsearch domain tables, the second half of assess_profile_completeness for rows from any hmmsearch run: per profile the rows (domtblout fields target name, target length, query length, sequence score, hmm from/to, env from/to) are filtered by score >= scoreCutoff and the matched HMM length against meanLength +/- 2 sigma (complete / very large / fragment), overlapping genes are resolved, duplicates removed and matches below 0.85 x best score dropped; each profile ends Single, Duplicated, Fragmented or Missing. proteinsMode = BUSCO 'proteins' mode (gene id = target name, no overlap check); otherwise genome mode (target names |contig:start-end|strand). Returns the BUSCO summary (C/S/D/F/M and percentages) and the per-profile calls.")]
     public static ProfileClassificationResult ClassifyProfileDomainRows(
         [Description("Profiles in BUSCO's sorted-file order: {id, scoreCutoff, meanLength, sigma (0 becomes 1), rows: [{targetName, targetLength, queryLength, sequenceScore, hmmFrom, hmmTo, envFrom, envTo}]}.")] IReadOnlyList<ProfileDomainRowsInput> profiles,
-        [Description("BUSCO 'proteins' mode (default false = genome mode).")] bool proteinsMode = false)
+        [Description("BUSCO 'proteins' mode (default false = genome mode).")] bool proteinsMode = false,
+        [Description("BUSCO 6.1.0 length rule: 'odb10' (default), 'odb12' (matched HMM length >= 0.8 x queryLength; meanLength / sigma unused) or 'odb12.2' (meanLength = median, sigma = scaled MAD, window on targetLength).")] string datasetVersion = "odb10")
     {
         if (profiles is null)
             throw new ArgumentException("Profiles cannot be null", nameof(profiles));
@@ -1484,7 +1506,7 @@ public class ChromosomeTools
         var rows = profiles.Select(p => (p.Id, (IReadOnlyList<SourceGa.HmmerDomainRow>)p.Rows
             .Select(r => new SourceGa.HmmerDomainRow(r.TargetName, r.TargetLength, r.QueryLength, r.SequenceScore, r.HmmFrom, r.HmmTo, r.EnvFrom, r.EnvTo))
             .ToList())).ToList();
-        var report = SourceGa.ClassifyProfileDomainRows(rows, cutoffs, profiles.Select(p => p.Id).ToList(), proteinsMode);
+        var report = SourceGa.ClassifyProfileDomainRows(rows, cutoffs, profiles.Select(p => p.Id).ToList(), proteinsMode, ResolveBuscoVersion(datasetVersion));
         return new ProfileClassificationResult(report.Summary,
             report.Calls.Select(c => new ProfileCallItem(c.ProfileId, c.Class.ToString(), c.GeneIds.ToList(), double.IsNaN(c.BestScore) ? null : c.BestScore)).ToList());
     }

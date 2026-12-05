@@ -18,7 +18,7 @@ Assemble reads with the overlap-layout-consensus approach: detect pairwise suffi
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L197](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L197)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L214](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L214)
 
 ## Input Schema
 
@@ -35,6 +35,9 @@ Assemble reads with the overlap-layout-consensus approach: detect pairwise suffi
 | `mismatchScore` | number | No | allowIndels only: Score of an incompatible column (default -4, ABySS). |
 | `gapOpen` | number | No | allowIndels only: Score of the first column of a gap, <= 0 (default -12, ABySS). |
 | `gapExtend` | number | No | allowIndels only: Score of each further gap column, <= 0 (default -4, ABySS). |
+| `pruneTips` | boolean | No | Opt-in terminal-branch (tip) pruning before the greedy layout (Langmead OLC notes p.26; rule = SGA SGTrimVisitor on the transitively reduced overlap graph, Myers 2005). Default false: the OLC reference (greedy_scs) has no pruning. |
+| `minTipLength` | integer | No | pruneTips only: a unit with a dead end shorter than this many bases is removed (SGA assemble -l, default 300). |
+| `tipRounds` | integer | No | pruneTips only: maximum tip-removal rounds (SGA assemble -x, default 10). |
 
 ## Output Schema
 
@@ -123,5 +126,5 @@ Reads `AAAAACCCCC` and `CCCCCGGGGG` share a 5-bp `CCCCC` suffix/prefix overlap, 
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L197](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L197)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L214](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L214)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

@@ -227,15 +227,7 @@ public static partial class SequenceAssembler
 
         // (2) Overlap graph: dovetail edges with overhang lengths.
         var (found, alignments) = FindOrientedOverlaps(oriented, strands, param, allowIndels, scoring);
-        var edges = new List<StringGraphEdge>();
-        foreach (var o in found)
-        {
-            int to = o.ReadIndex2;
-            int overlapTo = alignments is null ? o.OverlapLength : alignments[(o.ReadIndex1, to)].Length2;
-            int overhang = oriented[to].Length - overlapTo;
-            if (overhang < 1) continue; // the target would lie inside the source: a containment
-            edges.Add(new StringGraphEdge(o.ReadIndex1, to, overhang, oriented[o.ReadIndex1].Length - o.Position1));
-        }
+        var edges = DovetailEdges(found, oriented, alignments);
 
         int total = m * strands;
         int overlapEdges = edges.Count;
