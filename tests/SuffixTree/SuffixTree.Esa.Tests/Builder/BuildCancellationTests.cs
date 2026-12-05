@@ -549,6 +549,43 @@ public sealed class BuildCancellationTests
     }
 
     [Test]
+    public void ARequestMadeBetweenThePassesOfPh0_StopsTheBuildBeforeTheContainerIsCreated()
+    {
+        using var c = new ResumeCase(s_text);
+        using var cts = new CancellationTokenSource();
+        var source = new CreationSpy();
+        var points = new List<string>();
+        SesaBuildOptions options = SesaRun.Tiny(2, 2) with
+        {
+            Cancellation = cts.Token,
+            Files = new MappedFileOptions { Source = source },
+            Hook = points.Add,
+            BetweenPasses = cts.Cancel, // the pass that counted the letters is done; the next thing that the build does is to create the container
+        };
+        Assert.Throws<OperationCanceledException>(() => SesaBuilder.Build(c.Input, c.Target, options));
+        Assert.That(source.Created, Is.False, "the temporary container was not created (the beginning of the phase looked at the token before it did anything)");
+        Assert.That(points, Is.EqualTo(new[] { SesaHooks.Start, SesaHooks.Scanned }));
+        BuilderSupport.AssertNothingLeft("between the passes", c);
+    }
+
+    [Test]
+    public void TheSampleRanksOfPh1_ReportNothingAndReadNothing_WhenTheTokenIsCancelledBeforeThem()
+    {
+        using var dir = new TempDir();
+        SaCase c = SaCase.Of(s_text);
+        string textPath = SaRun.WriteText(dir, c, "-cancel");
+        using MappedTextReader reader = MappedTextReader.Open(textPath, c.N, c.Bits);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        string scratch = dir.Sub("scratch");
+        var reports = new List<(EsaBuildPhase, double)>();
+        SaBuildOptions options = SaTiny.Build(scratch, 1, 2) with { Cancellation = cts.Token, Progress = (p, f) => reports.Add((p, f)) };
+        Assert.Throws<OperationCanceledException>(() => SaBuilder.Build(reader, dir.File("o.sa"), options));
+        Assert.That(reports, Is.Empty, "no report of a phase that does not begin");
+        Assert.That(Directory.Exists(scratch), Is.False, "the scratch directory is removed");
+    }
+
+    [Test]
     public void ARequestThatComesAfterThePublication_CannotBeMade_ByAnythingThatTheBuildCalls_SoTheBuildReturnsItsResult()
     {
         // the last report is the last call that leaves the builder; after the rename the build only removes its scratch and returns: a token that is cancelled by a thread that is not the build's, at any moment, gives a cancel or a complete container (the fuzz test above)
@@ -585,6 +622,22 @@ public sealed class BuildCancellationTests
         ArgumentException? e = Assert.Throws<ArgumentException>(() => SesaBuilder.Build(c.Input, c.Target, SesaRun.Tiny(2, 2) with { Resume = true, IncludeRmq = true }));
         Assert.That(e!.ParamName, Is.EqualTo("options"));
         Assert.That(BuilderSupport.Snapshot(c.OutDir), Is.EqualTo(before));
+    }
+
+    /// <summary>The reservation source of the system that notes that a file was created through it (the temporary container of a build is).</summary>
+    private sealed class CreationSpy : IReservationSource
+    {
+        internal volatile bool Created;
+
+        public bool CanPreallocate => true;
+
+        public FileStream CreatePreallocated(string path, long length)
+        {
+            Created = true;
+            return SystemReservationSource.Instance.CreatePreallocated(path, length);
+        }
+
+        public long AvailableFreeBytes(string directory) => SystemReservationSource.Instance.AvailableFreeBytes(directory);
     }
 
     private sealed class CancellingStream(byte[] bytes, Action onRead) : MemoryStream(bytes)
