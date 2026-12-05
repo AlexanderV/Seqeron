@@ -244,6 +244,26 @@
         "type": "number",
         "description": "red.unconditional_diff_mult (default 0 = off; otherwise > 1).",
         "default": 0.0
+      },
+      "complexTipClipper": {
+        "type": "boolean",
+        "description": "complex_tc.enabled (default false): ComplexTipClipper (components dominated by a source vertex, DominatedSetFinder) in the post simplification.",
+        "default": false
+      },
+      "complexTipMaxRelativeCoverage": {
+        "type": "number",
+        "description": "complex_tc.max_relative_coverage (default -1 = no relative coverage test).",
+        "default": -1.0
+      },
+      "complexTipMaxEdgeLength": {
+        "type": "integer",
+        "description": "complex_tc.max_edge_len (default 100).",
+        "default": 100
+      },
+      "complexTipCondition": {
+        "type": "string",
+        "description": "complex_tc.condition (default '{ tc_lb 3.5 }'): only the largest length bound of the parsed condition (longest tip path) is used.",
+        "default": "{ tc_lb 3.5 }"
       }
     },
     "required": [

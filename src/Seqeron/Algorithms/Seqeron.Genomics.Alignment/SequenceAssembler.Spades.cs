@@ -109,6 +109,18 @@ public sealed record SpadesSimplificationOptions
 
     /// <summary><c>red.unconditional_diff_mult</c> (default 0 = off; otherwise &gt; 1): the same test without the neighbourhood size condition.</summary>
     public double RelativeEdgeDisconnectorUnconditionalMultiplier { get; init; }
+
+    /// <summary><c>complex_tc.enabled</c> (default <c>false</c>): <c>ComplexTipClipper</c> (components dominated by a source vertex) in the post simplification.</summary>
+    public bool ComplexTipClipper { get; init; }
+
+    /// <summary><c>complex_tc.max_relative_coverage</c> (default -1 = no relative coverage test).</summary>
+    public double ComplexTipMaxRelativeCoverage { get; init; } = -1.0;
+
+    /// <summary><c>complex_tc.max_edge_len</c> (default 100).</summary>
+    public int ComplexTipMaxEdgeLength { get; init; } = 100;
+
+    /// <summary><c>complex_tc.condition</c> (default <c>"{ tc_lb 3.5 }"</c>): only its largest length bound (longest allowed path of the tip) is used.</summary>
+    public string ComplexTipCondition { get; init; } = "{ tc_lb 3.5 }";
 }
 
 public static partial class SequenceAssembler
@@ -198,6 +210,8 @@ public static partial class SequenceAssembler
         if (options.EarlyTipLengthBound.HasValue) ArgumentOutOfRangeException.ThrowIfNegative(options.EarlyTipLengthBound.Value);
         ArgumentNullException.ThrowIfNull(options.FinalTipClipperCondition);
         ArgumentNullException.ThrowIfNull(options.DeadEndCondition);
+        ArgumentNullException.ThrowIfNull(options.ComplexTipCondition);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.ComplexTipMaxEdgeLength);
         ArgumentOutOfRangeException.ThrowIfNegative(options.RelativeEdgeDisconnectorEdgeSum);
         ArgumentOutOfRangeException.ThrowIfNegative(options.RelativeEdgeDisconnectorUnconditionalMultiplier);
         if (options.RelativeEdgeDisconnector)
@@ -1588,6 +1602,13 @@ public static partial class SequenceAssembler
             var topology = mainIteration ? cfg.Options.Topology : null;
             var ttc = topology == null ? null : Track(NewTopologyTipClipper(topology, rl));
             var red = cfg.Options.RelativeEdgeDisconnector ? Track(NewRelativeDisconnector(cfg.Options)) : null;
+            ComplexTipClipperAlgo? ctc = null;
+            if (cfg.Options.ComplexTipClipper)
+            {
+                var (_, _, maxLengthBound) = ParseCondition(cfg.Options.ComplexTipCondition, rl, ecBound);
+                ctc = new ComplexTipClipperAlgo(this, cfg.Options.ComplexTipMaxRelativeCoverage, cfg.Options.ComplexTipMaxEdgeLength, maxLengthBound);
+            }
+
             var tc2 = Track(new TipClipper(this, (SpadesMaxTipLength(rl, k, 3.5), 1000000.0, 2.0), (SpadesMaxTipLength(rl, k, 10.0), ecBound, null)));
             var finalTc = NewStringTipClipper(cfg.Options.FinalTipClipperCondition, rl, ecBound);
             var br2 = Track(NewBulgeRemover(cfg));
@@ -1607,7 +1628,7 @@ public static partial class SequenceAssembler
                     topologyTriggered += ttc!.Run(primary, progress);
                 }
 
-                return topologyTriggered + (rcec?.Run(primary, progress) ?? 0) + (red?.Run(primary, progress) ?? 0) + tc2.Run(primary, progress) + (finalTc?.Invoke(primary, progress) ?? 0) + br2.Run(primary, progress)
+                return topologyTriggered + (rcec?.Run(primary, progress) ?? 0) + (red?.Run(primary, progress) ?? 0) + (ctc?.Run(primary, progress) ?? 0) + tc2.Run(primary, progress) + (finalTc?.Invoke(primary, progress) ?? 0) + br2.Run(primary, progress)
                 + (finalBr?.Run(primary, progress) ?? 0) + (subspeciesBr?.Run(primary, progress) ?? 0) + (lcer?.Run(primary, progress) ?? 0);
             }
 
