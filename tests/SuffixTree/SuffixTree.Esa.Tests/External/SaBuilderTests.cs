@@ -9,6 +9,7 @@ namespace SuffixTree.Esa.Tests.External;
 /// capacities, the failure modes, the counters, the verdict of the RssAnon gate and the platform without <c>/proc</c> or <c>fallocate</c>.
 /// </summary>
 [TestFixture]
+[HangLimit(30)]
 public class SaBuilderTests
 {
     private TempDir _dir = null!;
@@ -24,6 +25,7 @@ public class SaBuilderTests
     private SaBuildOptions Tiny(int v, int threads = 1) => SaTiny.Build(Scratch, v, threads);
 
     [Test]
+    [HangLimit(40)]
     public void SmallTexts_AreTheSuffixArray_WithRotatingTinyParameters()
     {
         int v = 0;
@@ -55,6 +57,7 @@ public class SaBuilderTests
     }
 
     [Test]
+    [HangLimit(60)]
     public void Families_AtEveryTinyVariant_AreTheSuffixArray()
     {
         int v = 0;
@@ -72,6 +75,7 @@ public class SaBuilderTests
     }
 
     [Test]
+    [HangLimit(80)]
     public void Families_WithTheDefaultParameters_AndWithTheScaledGeometry_AreTheSuffixArray()
     {
         foreach ((string name, string text) in SaRun.Families(40_000))
@@ -90,6 +94,7 @@ public class SaBuilderTests
     }
 
     [Test]
+    [HangLimit(450)]
     public void TheOutput_IsIdenticalForEveryThreadCount_BucketCapacity_AndSeed()
     {
         foreach ((string name, string text) in SaRun.Families(3_000).Where(f => f.Name is "a^n" or "fibonacci" or "tandem" or "random-dna" or "genome-like" or "n-runs"))
@@ -604,6 +609,7 @@ public class SaBuilderTests
 
 /// <summary>The scale-down rule of ADR-004 (E3, E3b, E6) for PH1 and PH2 / PH3.</summary>
 [TestFixture]
+[HangLimit(30)]
 public class SaBuildRulesTests
 {
     private static SaBuildOptions Options(long scale = 0, long rule = 0, SaBuildTuning? tuning = null, int threads = 4) => new() { ScratchDir = "s", ScaleN = scale, RuleN = rule, Tuning = tuning ?? new SaBuildTuning(), Threads = threads };
@@ -713,6 +719,7 @@ public class SaBuildRulesTests
 
 /// <summary>The target of the DIST primitive can be created through the reservation of <see cref="MappedOutputFile"/> (a change of work package 1b.7d to 1b.7a: PH1's rank file is one of its targets).</summary>
 [TestFixture]
+[HangLimit(30)]
 public class DistTargetCreationTests
 {
     private TempDir _dir = null!;

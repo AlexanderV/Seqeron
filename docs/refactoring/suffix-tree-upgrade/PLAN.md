@@ -6,6 +6,20 @@ there; the original stage text was not found in the repository or its history, s
 competitor analysis and their numbering is new.
 (The earlier `suffix-tree-controlled-refactoring-plan.md` is an unrelated, finished internal refactoring.)
 
+**Status (2026-11-23).** S0, S1a and S1b are done and measured (an enhanced-suffix-array backend `SuffixTree.Esa`, an external-memory builder, the persistent container SESA with a memory-mapped reader, a concurrent reader protocol, a hand-off package for the owner's machine;
+records `PROGRESS-S0.md`, `PROGRESS-S1.md`, `adr/ADR-001` to `ADR-004`; the independent review of S1 is `analysis/review/1b10_review.md`, the user documentation is `src/SuffixTree/Algorithms/SuffixTree.Esa/README.md`). The paragraph above is the status of 2026-11-03 and is kept as written;
+the stages, the projection, the gates and the estimates below are unchanged. The gate of section S1 on 10 Mbp random DNA (1 thread, Release, five fresh processes, `adr/ADR-004` section 5a "1b.9", rows `analysis/bench/results_1b9_*`):
+- build SA + LCP + child table **1.138 s** [1.118-1.174] against <= 3.3 s (the public `CreateEsa` 0.841 s; the container at 10^8 symbols in 17.9 s on four threads, RssAnon 253 MB against the 320 MB gate): met;
+- size **10.00 B/char** in memory, 9.25 (core) / 13.25 (with Psi) B/char in the container, against <= 16; peak RSS of the in-memory build 15.4 B/char (<= 24): met;
+- count of 20-mers **647,176 /s** against >= 450k (3,098,222 /s at four threads): met;
+- locate of 1,000 8-mers **990,228 patterns/s** against >= 250k: met;
+- **not met as written, two gates:** the file-backed tree on a 20-letter text counts at 0.934 of the in-memory tree at four threads (locate 0.967; the gate is 0.97; DNA 1.02-1.03), and the first `Open` of a container in a fresh process takes 15.2 ms [13.1-15.4] against 10 ms (8.5 ms [7.4-8.6] with ReadyToRun; 13 us warm);
+
+Not delivered or not measured: a public entry that builds a container (the builder is `internal`), arm64, macOS, Windows and 3x10^9 symbols (the owner's run is pending).
+
+The Seqeron column of the matrix was re-scored on 2026-11-23 (1b.11, `analysis/review/1b11_rescore.md`): property mean **2.20** (rank 4 of 13; 1.80 and rank 9 on 2026-11-03; 2.28 as first re-scored, lowered after the review of 1b.10: C14 3 -> 2, C15 2 -> 1), function coverage **72.8 %** (**56.8 %** on the tree layer; 55.6 % and 39.5 % before); the review of 1b.10 found one blocker in the navigation members (R01), fixed in work package 1b.12 on 2026-11-23 (`08c904cd`; `analysis/review/1b10_review.md` section 9).
+**S2-S8 are approved by the owner (S2 on 2026-11-24, S3-S8 the same day; S7 included).** Order: S2 first, then S3, S4, S5, S6, S8, S7 (section 3). Record: `PROGRESS-S1.md`, "Owner decisions 2026-11-19", item (5); the work packages of S2 are in `PROGRESS-S2.md`.
+
 Evidence: [COMPETITOR_MATRIX.md](COMPETITOR_MATRIX.md) (13 tools x 24 properties and x 81 functions, sourced per cell),
 [BENCHMARK.md](BENCHMARK.md) (measurements on one machine), `analysis/` (data, scripts, hand-off package).
 
@@ -178,6 +192,8 @@ So "on average better than all" holds with the core set (+0.32 and +41 pp); the 
 Scripts: `analysis/bench/handoff_package.tar.gz`; results must not be merged into `bench.tsv` without a different host tag.
 
 ## 7. Decisions needed from the owner
+
+**Update 2026-11-24:** the owner approved S2 and then S3-S8 (S7 included; "S2 схвалюю", "і s3-s8 апруваю"). The defaults of the 2026-11-19 paragraph below apply (additive `long` overloads, hand-off runs as packages for the owner's machine, S7 in scope); the width of stored positions is decided by measurement at the start of S2. The statement "S2-S8 are not approved" below is the state of 2026-11-19.
 
 **Update 2026-11-19:** the owner approved S0 and S1 (S1b: yes on 2026-11-09) and asked to continue through the end of S1b without stopping; **before S2 the approval is manual again (the owner's correction of the same day): S2-S8 are not approved.** PROGRESS-S1.md 'Owner decisions 2026-11-19' lists recommended defaults for items 2-4 below (additive `long` overloads, hand-off runs as a package for the owner's Mac, S7 in scope); they apply when S2 is approved. The status line at the top of this file is the state of 2026-11-03.
 

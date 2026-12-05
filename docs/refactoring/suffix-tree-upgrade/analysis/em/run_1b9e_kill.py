@@ -156,12 +156,16 @@ def main():
     ap.add_argument("--psi", default="true")
     ap.add_argument("--lock-check", default="no")
     ap.add_argument("--fsync", default="true")
+    ap.add_argument("--vary-threads", default="yes", help="yes: the resumes run with 1, 2 or the full number of threads at random, so that the bytes of a resume at another thread count are compared (determinism); no: every run has --threads, for the seconds of a resume")
     ap.add_argument("--sync-before-resume", default="no", help="yes: the dirty pages that the killed process left are written to the device (sync) before the resume starts, so that the seconds of the resume are not those of a disk that is still busy with the killed run")
     a = ap.parse_args()
     rnd = random.Random(a.seed)
     os.makedirs(a.work, exist_ok=True)
     n = os.path.getsize(a.input)
     target = os.path.join(a.work, "out.sesa")
+
+    def pick_threads():
+        return rnd.choice([1, 2, a.threads]) if a.vary_threads == "yes" else a.threads
 
     def args(resume, threads=None, extra=()):
         return ["--input", a.input, "--work", a.work, "--resume", resume, "--threads", str(threads or a.threads), "--psi", a.psi, "--fsync", a.fsync, "--markers", "true", "--hash", "true", "--keep", "true", "--label", a.kind] + list(extra)
@@ -179,6 +183,8 @@ def main():
         assert ref_hash in (None, rrows["sha256"]), "two uninterrupted builds differ"
         ref_hash = rrows["sha256"]
         totals.append(float(rrows["total_s"]))
+        with open(a.rows + ".reference", "a") as side:  # every row of the uninterrupted builds (phases, counters, the split of PH2 / PH3), for the tables
+            side.write("\n".join(l for l in ref.lines if l.startswith("R\t")) + "\n")
         assert entries(a.work) == ["out.sesa"], entries(a.work)
     ref_total = sorted(totals)[1]
     clean(a.work)
@@ -212,7 +218,7 @@ def main():
         extra = ""
         if chain and rnd.random() < chain:
             # the resume is itself killed once, at a random moment of its own run
-            mid = Run(a.bench, args("true", rnd.choice([1, 2, a.threads])))
+            mid = Run(a.bench, args("true", pick_threads()))
             t = rnd.uniform(0.0, 0.8 * end)
             if mid.wait_mark("start", 60):
                 time.sleep(t)
@@ -224,7 +230,7 @@ def main():
         if a.sync_before_resume == "yes":
             os.sync()
             time.sleep(0.3)
-        fin = Run(a.bench, args("true", rnd.choice([1, 2, a.threads])))
+        fin = Run(a.bench, args("true", pick_threads()))
         rc = fin.finish()
         fr = fin.rows()
         h = fr.get("sha256", "")
@@ -232,7 +238,8 @@ def main():
         leftover_ok = entries(a.work) == ["out.sesa"]
         skipped = fr.get("skipped", "")
         total = float(fr["total_s"]) if "total_s" in fr else None
-        log(mode, aimed, last, killed, target_state, skipped, total, hash_equal, leftover_ok, kid, extra)
+        rss = fr.get("rssanon_peak_mb")
+        log(mode, aimed, last, killed, target_state, skipped, total, hash_equal, leftover_ok, kid, (extra + " " if extra else "") + (f"rssanon_mb={float(rss):.1f}" if rss else ""))
         status = "ok" if hash_equal and leftover_ok else "FAILED"
         print(f"{status} {a.kind} {kid} {mode} aimed {aimed} last {last} phase {phase_of(last)} killed {int(killed)} target {target_state} skipped [{skipped}] resume {total if total is None else round(total, 2)} s {extra}", flush=True)
         if not (hash_equal and leftover_ok):

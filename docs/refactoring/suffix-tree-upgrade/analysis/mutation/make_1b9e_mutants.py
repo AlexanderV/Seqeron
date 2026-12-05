@@ -7,7 +7,7 @@ import json, os
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, '../../../../..'))
 E = 'src/SuffixTree/Algorithms/SuffixTree.Esa/External/'
-NEW = 'FullyQualifiedName~SesaResume1b9eTests|FullyQualifiedName~SesaResumeFormatTests'
+NEW = 'FullyQualifiedName~SesaResume1b9eTests|FullyQualifiedName~SesaResumeFormatTests|FullyQualifiedName~SaCheckpoint1b9eTests'
 ST, RS, LK, MO, SB, SA = 'Sesa/SesaResumeState.cs', 'Sesa/SesaResume.cs', 'Sesa/SesaBuildLock.cs', 'MappedOutputFile.cs', 'Sesa/SesaBuilder.cs', 'Sa/SaBuilder.cs'
 M = [
     # file, id, description, old, new
@@ -74,8 +74,7 @@ M = [
     (MO, 'O02', 'a file is cut one byte short', 'if (RandomAccess.GetLength(handle) > cut) RandomAccess.SetLength(handle, cut);', 'if (RandomAccess.GetLength(handle) > cut) RandomAccess.SetLength(handle, cut - 1);'),
     (MO, 'O03', 'a shorter file is extended to the cut', 'if (RandomAccess.GetLength(handle) > cut) RandomAccess.SetLength(handle, cut);', 'RandomAccess.SetLength(handle, cut);'),
     (MO, 'O04', 'the reopened file says Preallocated', 'return new MappedOutputFile(path, length, ReservationOutcome.Reopened, map);', 'return new MappedOutputFile(path, length, ReservationOutcome.Preallocated, map);'),
-    (MO, 'O05', 'a file that is gone is created empty', 'if (length == 0 && !File.Exists(path)) throw new FileNotFoundException("the file of the interrupted build is gone", path);', ''),
-    (MO, 'O06', 'the length of the object is the cut', 'long length = new FileInfo(path).Length;\n        if (length == 0', 'long length = truncateTo ?? new FileInfo(path).Length;\n        if (length == 0'),
+    (MO, 'O06', 'the length of the object is the cut', 'long length = new FileInfo(path).Length; // a file that is gone', 'long length = truncateTo ?? new FileInfo(path).Length; // a file that is gone'),
     (MO, 'O07', 'a negative cut is accepted', 'ArgumentOutOfRangeException.ThrowIfNegative(cut);\n            using var handle', 'using var handle'),
     # ---- the recording and the verification of the stages
     (RS, 'V01', 'a state of another writer is accepted', 'if (s.Writer != SesaResumeFormat.WriterId) return "the state was written by another writer";', ''),
@@ -144,10 +143,10 @@ M = [
     (RS, 'V61', 'a missing scratch file is accepted', 'if (!fi.Exists) return $"the scratch file {c.Role} is gone";', ''),
     (RS, 'V62', 'a scratch file of another length is accepted', 'if (fi.Length != c.Length) return $"the scratch file {c.Role} has {fi.Length} bytes, the stage wrote {c.Length}";', ''),
     (RS, 'V63', 'the CRC of a scratch file is not compared', 'if (SesaChecksums.Compute(path, [(0, 0, c.Length)])[0].Crc != c.Crc) return', 'if (false) return'),
-    (RS, 'V64', 'a read error is not a failed stage', 'catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or KeyNotFoundException)', 'catch (Exception e) when (e is UnauthorizedAccessException)'),
+    (RS, 'V64', 'a read error is not a failed stage', 'catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or KeyNotFoundException or ArgumentException)', 'catch (Exception e) when (e is UnauthorizedAccessException)'),
     (RS, 'V65', 'a kept file is deleted', 'if (relative == SesaResumeFormat.FileName) return true;', ''),
     (RS, 'V66', 'a file of a kept stage is deleted', 'return _skipped.Any(s => s.Checks.Any(c => !c.InContainer && c.Role == relative));', 'return false;'),
-    (RS, 'V67', 'a directory that holds a kept file is deleted', 'if (!holdsKept) Directory.Delete(dir, true);', 'Directory.Delete(dir, true);'),
+    (RS, 'V67', 'a directory that holds a kept file is deleted', 'if (!holdsKept) Directory.Delete(dir, true);', 'if (true) Directory.Delete(dir, true);'),
     (RS, 'V68', 'the foreign files of a kept directory are left', 'if (!IsKept(file)) File.Delete(file);\n                }\n            }', 'if (false) File.Delete(file);\n                }\n            }'),
     (RS, 'V69', 'the foreign files of the scratch are left', '        foreach (string file in Directory.EnumerateFiles(_scratch).ToArray())\n        {\n            if (!IsKept(file)) File.Delete(file);', '        foreach (string file in Directory.EnumerateFiles(_scratch).ToArray())\n        {\n            if (false) File.Delete(file);'),
     (RS, 'V70', 'the state is not rewritten when stages are cut', 'if (_kept < _onDiskStages)', 'if (_kept < 0)'),
