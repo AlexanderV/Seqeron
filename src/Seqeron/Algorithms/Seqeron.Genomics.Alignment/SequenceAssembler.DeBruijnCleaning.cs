@@ -41,7 +41,8 @@ public static partial class SequenceAssembler
         int maxBubbleLength = 100,
         double maxBubbleDivergence = 0.2,
         int maxBubbleGaps = 3,
-        HashSet<string>? readArcs = null)
+        HashSet<string>? readArcs = null,
+        bool explicitTourBus = false)
     {
         var graph = new UnitigGraph(kmers, k, doubleStranded, kmerCounts, arcCounts, readArcs);
         if (clipTips)
@@ -51,7 +52,14 @@ public static partial class SequenceAssembler
         {
             // Velvet correctGraph (Tour Bus), then the clipTipsHard that ends it.
             graph = Rebuild(graph);
-            if (graph.RemoveBubbles(maxBubbleLength, maxBubbleDivergence, maxBubbleGaps))
+            if (explicitTourBus && doubleStranded)
+            {
+                // Velvet's explicit node / arc Tour Bus (VelvetCorrectedGraph); the single-strand model has no twin nodes.
+                var merged = ExplicitTourBusKmers(graph, k, maxBubbleLength, maxBubbleDivergence, maxBubbleGaps, kmerCounts);
+                if (merged != null)
+                    graph = new UnitigGraph(merged, k, doubleStranded, kmerCounts, arcCounts, readArcs);
+            }
+            else if (graph.RemoveBubbles(maxBubbleLength, maxBubbleDivergence, maxBubbleGaps))
                 graph = Rebuild(graph);
         }
 

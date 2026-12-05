@@ -31,6 +31,35 @@ public class AssembleDeBruijnTests
     }
 
     [Test]
+    public void AssembleDeBruijn_ExplicitTourBus_DelegatesVelvetExplicitNodeArcGraph()
+    {
+        // R4-WP8b: Velvet's extractSequence does not compare the join node: a 7-character branch with one mismatch has divergence 1/7 = 0.1429,
+        // so maxBubbleDivergence 0.14 keeps the bubble (4 contigs) and 0.15 merges it; the earlier unitig model (explicitTourBus: false) also compared
+        // the 24-character join node (divergence 1/31) and merged both.
+        const string genome = "GGATCACAGTCTACACTGCTCACTCCAACCCCGGCCCCTGAGTCCGAGGAGAGGGTGCTT";
+        var variant = genome.ToCharArray();
+        variant[30] = 'A';
+        var reads = new List<string>();
+        for (int copy = 0; copy < 3; copy++)
+            for (int start = 0; start + 24 <= genome.Length; start += 3)
+                reads.Add(genome.Substring(start, 24));
+        string v = new(variant);
+        for (int start = 0; start + 24 <= v.Length; start += 3)
+            reads.Add(v.Substring(start, 24));
+        var r = reads.ToArray();
+
+        var kept = AlignmentTools.AssembleDeBruijn(r, 7, 1, clipTips: false, maxBubbleDivergence: 0.14, arcsFromReadAdjacencyOnly: false);
+        var merged = AlignmentTools.AssembleDeBruijn(r, 7, 1, clipTips: false, maxBubbleDivergence: 0.15, arcsFromReadAdjacencyOnly: false);
+        var unitig = AlignmentTools.AssembleDeBruijn(r, 7, 1, clipTips: false, maxBubbleDivergence: 0.14, arcsFromReadAdjacencyOnly: false, explicitTourBus: false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(kept.Contigs, Has.Length.EqualTo(4));
+            Assert.That(merged.Contigs, Has.Length.EqualTo(1));
+            Assert.That(unitig.Contigs, Has.Length.EqualTo(1));
+        });
+    }
+
+    [Test]
     public void AssembleDeBruijn_Binding_InvokesSuccessfully()
     {
         // Overlapping reads share the 4-mers GGCG/GCGT, counted once: one non-branching path (single-strand model).

@@ -57,7 +57,7 @@ public static partial class SequenceAssembler
     /// <param name="minContigLength">Contigs shorter than this are dropped (default 0 = all nodes).</param>
     /// <param name="singleReadConnections">Velvet always projects single-read (direct) connections; <c>false</c> = the earlier pairs-only behaviour.</param>
     /// <param name="scaffolding">Velvet <c>-scaffolding</c> (default yes): gap jumps; <c>false</c> = the earlier behaviour without N gaps.</param>
-    /// <param name="cleanGraph">Run Velvet's graph cleaning before Pebble (<c>run2.c</c>: tip clipping, <c>correctGraph</c> = Tour Bus, <c>clipTipsHard</c>; the same functions as <see cref="AssembleDeBruijn(IReadOnlyList{string}, AssemblyParameters?, bool, bool, int, double, bool, bool, int, double, int, bool)"/>); default false = the raw unitig graph of the earlier port.</param>
+    /// <param name="cleanGraph">Run Velvet's graph cleaning before Pebble (<c>run2.c</c>: tip clipping, <c>correctGraph</c> = Tour Bus, <c>clipTipsHard</c>; the same functions as <see cref="AssembleDeBruijn(IReadOnlyList{string}, AssemblyParameters?, bool, bool, int, double, bool, bool, int, double, int, bool, bool)"/>); default false = the raw unitig graph of the earlier port.</param>
     /// <param name="coverageCutoff">Velvet <c>-cov_cutoff</c> (<c>removeLowCoverageNodesAndDenounceDubiousReads</c>; 0 = off). Reads on removed nodes simply no longer map (Velvet marks them dubious and detaches their pairs).</param>
     /// <returns>Contigs (strand-canonical, longest first).</returns>
     public static IReadOnlyList<string> ResolveRepeatsWithReadPairs(

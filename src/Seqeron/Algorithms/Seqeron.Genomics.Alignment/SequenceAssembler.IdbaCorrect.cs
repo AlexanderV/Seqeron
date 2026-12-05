@@ -27,7 +27,7 @@ public sealed record IdbaCorrectionResult(
 
 public static partial class SequenceAssembler
 {
-    private readonly record struct IdbaAlignment(int ContigId, bool IsReverse, int RefFrom, int RefTo, int ContigLength);
+    private readonly record struct IdbaAlignment(int ContigId, bool IsReverse, int RefFrom, int RefTo, int ContigLength, int MatchLength);
 
     /// <summary>
     /// IDBA-UD <c>AlignReads</c> + <c>CorrectReads</c> (<c>idba_ud.cpp</c>, <c>assembly_utility.cpp</c>, <c>misc/hash_aligner.cpp</c>, opened as text).
@@ -59,7 +59,12 @@ public static partial class SequenceAssembler
         if (fr.Length == 0 || fc.Length == 0)
             return new IdbaCorrectionResult(fr, fc, 0, 0, 0, 0);
 
-        var alignments = AlignReadsIdba(fr, fc, minContigLength, options);
+        return CorrectReadsIdbaCore(fr, fc, AlignReadsIdba(fr, fc, minContigLength, options), options);
+    }
+
+    /// <summary><c>CorrectReads</c> on reads already aligned by <see cref="AlignReadsIdba"/> (the alignment file idba_ud also feeds to <c>EstimateDistance</c> and the <c>LocalAssembler</c>).</summary>
+    private static IdbaCorrectionResult CorrectReadsIdbaCore(string[] fr, string[] fc, IdbaAlignment?[] alignments, IdbaCorrectionOptions options)
+    {
         int aligned = alignments.Count(a => a != null);
 
         // idba_ud read_length = AssemblyInfo::read_length(): Histgram::median() = the element at sorted index size/2.
@@ -240,7 +245,7 @@ public static partial class SequenceAssembler
                     continue;
                 if (found != null)
                     return null; // max_records = 1: a second accepted placement discards the read
-                found = new IdbaAlignment(id, reverse, from, to, n);
+                found = new IdbaAlignment(id, reverse, from, to, n, match);
             }
         }
 

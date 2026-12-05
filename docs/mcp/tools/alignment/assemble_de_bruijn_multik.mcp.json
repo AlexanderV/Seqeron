@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AssembleDeBruijnMultiK",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.MultiK.cs#L56",
-  "description": "Iterative multi-k de Bruijn assembly after IDBA-UD: read-adjacency hash-graph edges, read alignment/correction between iterations, previous-k contigs extended through iterative read k-mers at the next k; returns the contigs of the last k.",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.MultiK.cs#L60",
+  "description": "Iterative multi-k de Bruijn assembly after IDBA-UD: read-adjacency hash-graph edges, read alignment/correction between iterations, previous-k contigs extended through iterative read k-mers at the next k; returns the contigs of the last k; with idbaContigGraph also the IDBA-UD ContigGraph cleaning and paired-read LocalAssembler.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -77,6 +77,30 @@
         "type": "integer",
         "description": "IDBA --min_count of the first-iteration hash graph (default 2, >= 1).",
         "default": 2
+      },
+      "idbaContigGraph": {
+        "type": "boolean",
+        "description": "Run the IDBA-UD ContigGraph stages (RemoveDeadEnd, RemoveBubble, MergeSimilarPath, RemoveLocalLowCoverage, IterateLocalCoverage) and the LocalAssembler (default false; reads must be consecutive mates; needs includeReverseComplement)."
+      },
+      "idbaBubble": {
+        "type": "boolean",
+        "description": "Contig graph bubble removal + MergeSimilarPath (false = IDBA --no_bubble; default true)."
+      },
+      "idbaCoverage": {
+        "type": "boolean",
+        "description": "Contig graph local low-coverage removal (false = IDBA --no_coverage; default true)."
+      },
+      "idbaLocalAssembly": {
+        "type": "boolean",
+        "description": "Local assembly of the mates of reads aligned near contig ends (false = IDBA --no_local; default true)."
+      },
+      "idbaInnerMinK": {
+        "type": "integer",
+        "description": "IDBA --inner_mink, first k of the local assembler (default 10, >= 2)."
+      },
+      "idbaInnerStep": {
+        "type": "integer",
+        "description": "IDBA --inner_step, k step of the local assembler (default 5, >= 1)."
       }
     },
     "required": [

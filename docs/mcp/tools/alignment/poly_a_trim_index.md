@@ -18,7 +18,7 @@ Cut index of the cutadapt --poly-a trimmer (poly_a_trim_index): the poly-A tail 
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3981](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3981)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3982](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3982)
 - Algorithm: [Quality Trimming](../../../algorithms/Assembly/Quality_Trimming.md)
 
 ## Input Schema

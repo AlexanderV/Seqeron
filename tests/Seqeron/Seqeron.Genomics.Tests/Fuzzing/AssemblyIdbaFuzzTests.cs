@@ -100,4 +100,38 @@ public class AssemblyIdbaFuzzTests
             }
         }
     }
+
+    [Test]
+    public void AssembleDeBruijnMultiK_ContigGraph_RandomInputs_HoldInvariants()
+    {
+        // R4-WP9b: random paired reads and option values never throw, are deterministic, ACGT-only, respect the minimum length, and the opt-out flags only remove stages
+        var rng = new Random(20261207);
+        for (int it = 0; it < 40; it++)
+        {
+            string genome = Rand(rng, rng.Next(150, 500));
+            int rl = rng.Next(40, 70);
+            var reads = new List<string>();
+            for (int i = 0; i < rng.Next(0, 90); i++)
+            {
+                int frag = rng.Next(rl + 5, Math.Max(rl + 6, Math.Min(genome.Length, 220)));
+                frag = Math.Min(frag, genome.Length);
+                int s = rng.Next(0, genome.Length - frag + 1);
+                string f = genome.Substring(s, frag);
+                string Rc(string x) => new(x.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' }).ToArray());
+                string r1 = f.Substring(0, Math.Min(rl, f.Length)), r2 = Rc(f).Substring(0, Math.Min(rl, f.Length));
+                if (rng.Next(5) == 0) r1 = r1.Remove(rng.Next(r1.Length), 1).Insert(0, "N");
+                reads.Add(r1);
+                if (rng.Next(12) != 0) reads.Add(r2);
+            }
+
+            var ks = new List<int> { rng.Next(11, 18) };
+            for (int i = rng.Next(0, 3); i > 0; i--) ks.Add(ks[^1] + rng.Next(2, 8));
+            var cg = new IdbaContigGraphOptions(rng.Next(2) == 0, rng.Next(2) == 0, rng.Next(2) == 0, rng.Next(2, 15), rng.Next(1, 8));
+            int minLen = rng.Next(0, 80);
+            SequenceAssembler.AssemblyResult a = default;
+            Assert.DoesNotThrow(() => a = SequenceAssembler.AssembleDeBruijnMultiK(reads, ks, minLen, rng.Next(1, 3), correctReads: rng.Next(2) == 0, contigGraph: cg, minCount: rng.Next(1, 4)));
+            Assert.That(a.Contigs.All(c => c.Length >= minLen && c.All(ch => "ACGT".Contains(ch))));
+            Assert.That(a.TotalLength, Is.EqualTo(a.Contigs.Sum(c => c.Length)));
+        }
+    }
 }

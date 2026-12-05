@@ -1,0 +1,190 @@
+namespace Seqeron.Genomics.Alignment;
+
+public static partial class SequenceAssembler
+{
+    private sealed partial class UnitigGraph
+    {
+        /// <summary>
+        /// The unitig graph as Velvet's explicit graph (<see cref="VelvetGraph"/>): node pair j = the j-th pair in the ordinal order of the spelled unitigs
+        /// (+j = the pair's smaller spelling; Velvet numbers a pair once in read order, which is not reproducible), descriptor = the last nucleotide of every
+        /// k-mer, coverage = the unitig's k-mer coverage, arcs = the live arcs with their (k+1)-mer multiplicity (a hairpin arc is one arc that is its own twin).
+        /// Needs twins (double-stranded model).
+        /// </summary>
+        internal VelvetGraph ToVelvetGraph()
+        {
+            if (!_doubleStranded)
+                throw new InvalidOperationException("The explicit Velvet graph needs twin nodes (double-stranded model).");
+            int n = _removed.Length;
+            var vid = new int[n];
+            int pairs = 0;
+            for (int i = 0; i < n; i++)
+            {
+                if (_removed[i] || _twin[i] < i)
+                    continue;
+                vid[i] = ++pairs;
+                vid[_twin[i]] = -pairs;
+            }
+
+            var graph = new VelvetGraph(pairs, _k);
+            var nodeOf = new VelvetGraph.Node?[n];
+            for (int i = 0; i < n; i++)
+            {
+                if (_removed[i] || vid[i] <= 0)
+                    continue;
+                int t = _twin[i];
+                var node = graph.AddNodePair(vid[i], _spelled[i][(_k - 1)..], _spelled[t][(_k - 1)..], _coverage[i]);
+                nodeOf[i] = node;
+                nodeOf[t] = node.Twin;
+            }
+
+            // Arcs in a fixed order (pair 1: +1, -1; pair 2: ...; destinations by signed id), which fixes the order of Velvet's arc lists.
+            var order = Enumerable.Range(0, n).Where(i => !_removed[i]).OrderBy(i => Math.Abs(vid[i])).ThenBy(i => vid[i] < 0 ? 1 : 0);
+            foreach (int i in order)
+            {
+                foreach (int d in Arcs(i, true).OrderBy(d => vid[d]))
+                    graph.CreateArcWithMultiplicity(nodeOf[i]!, nodeOf[d]!, ArcMultiplicity(i, d));
+            }
+
+            return graph;
+        }
+    }
+
+    /// <summary>
+    /// Explicit Velvet Tour Bus on a k-mer set (the cleaning stage between the two tip stages, as <see cref="UnitigGraph.RemoveBubbles"/>): the unitig graph
+    /// becomes Velvet's node / arc graph, <c>correctGraph</c>'s Tour Bus runs on it (<see cref="VelvetCorrectedGraph"/>), the chains of simple nodes are
+    /// concatenated and the k-mers of the surviving node spellings are returned; the node coverage that the merges moved (virtual coverage of the
+    /// merged slow nodes) is added to the k-mer counts of the node's first k-mer. Null = no bubble was merged (the input k-mer set stands).
+    /// </summary>
+    private static HashSet<string>? ExplicitTourBusKmers(
+        UnitigGraph graph, int k, int maxBubbleLength, double maxBubbleDivergence, int maxBubbleGaps, Dictionary<string, int> kmerCounts)
+    {
+        var velvet = graph.ToVelvetGraph();
+        var tourBus = new VelvetCorrectedGraph(velvet, maxBubbleLength, maxBubbleDivergence, maxBubbleGaps);
+        tourBus.RunTourBus();
+        if (tourBus.Merges == 0)
+            return null;
+        velvet.ConcatenateGraph();
+
+        var result = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (node, kmers) in velvet.SpellKmers())
+        {
+            foreach (string kmer in kmers)
+            {
+                result.Add(kmer);
+                result.Add(ReverseComplement(kmer));
+            }
+
+            if (kmers.Count == 0)
+                continue;
+            long current = 0;
+            foreach (string kmer in kmers)
+            {
+                long c = kmerCounts.GetValueOrDefault(kmer);
+                string rc = ReverseComplement(kmer);
+                if (rc != kmer)
+                    c += kmerCounts.GetValueOrDefault(rc);
+                current += c;
+            }
+
+            long diff = node.Coverage - current;
+            if (diff != 0)
+                kmerCounts[kmers[0]] = (int)(kmerCounts.GetValueOrDefault(kmers[0]) + diff);
+        }
+
+        return result;
+    }
+
+    /// <summary>The graph states of <see cref="RunExplicitTourBus"/>: after the Tour Bus loop, after <c>concatenateGraph</c>, after <c>clipTipsHard</c>, and the exported k-mers.</summary>
+    internal sealed record ExplicitTourBusRun(
+        int Merges, IReadOnlyList<string> TourBus, IReadOnlyList<string> Concatenated, IReadOnlyList<string> Clipped, IReadOnlySet<string> Kmers,
+        IReadOnlyDictionary<string, int> Stats, IReadOnlyList<string> Trace);
+
+    /// <summary>
+    /// Runs Velvet's <c>correctGraph</c> on the explicit graph of a read set (double-stranded, textbook (k-1)-overlap arcs, as the oracle):
+    /// k-mer set and counts, <c>clipTips_pg</c> when <paramref name="clipTips"/>, the unitig graph, then <see cref="VelvetCorrectedGraph"/>.
+    /// </summary>
+    internal static ExplicitTourBusRun RunExplicitTourBus(
+        IReadOnlyList<string> reads, int k, bool clipTips, int maxBubbleLength = 100, double maxBubbleDivergence = 0.2, int maxBubbleGaps = 3)
+    {
+        var velvet = BuildExplicitGraph(reads, k, clipTips);
+        var tourBus = new VelvetCorrectedGraph(velvet, maxBubbleLength, maxBubbleDivergence, maxBubbleGaps);
+        tourBus.RunTourBus();
+        var afterTourBus = velvet.Snapshot();
+        velvet.ConcatenateGraph();
+        var afterConcatenate = velvet.Snapshot();
+        var exported = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (_, nodeKmers) in velvet.SpellKmers())
+        {
+            foreach (string kmer in nodeKmers)
+            {
+                exported.Add(kmer);
+                exported.Add(ReverseComplement(kmer));
+            }
+        }
+
+        tourBus.ClipTipsHard();
+        return new ExplicitTourBusRun(tourBus.Merges, afterTourBus, afterConcatenate, velvet.Snapshot(), exported, tourBus.Stats, tourBus.Trace);
+    }
+
+    /// <summary>The explicit graph of a read set (double-stranded, textbook (k-1)-overlap arcs): k-mer set and counts, <c>clipTips_pg</c> when asked, unitig graph, <see cref="UnitigGraph.ToVelvetGraph"/>.</summary>
+    private static VelvetGraph BuildExplicitGraph(IReadOnlyList<string> reads, int k, bool clipTips)
+    {
+        var kmers = new HashSet<string>(StringComparer.Ordinal);
+        var kmerCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+        var arcCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (string raw in reads)
+        {
+            string read = FoldToAcgt(raw);
+            if (read.Length < k)
+                continue;
+            foreach (KeyValuePair<string, int> entry in read.AsSpan().CountKmersSpan(k))
+            {
+                kmers.Add(entry.Key);
+                kmers.Add(ReverseComplement(entry.Key));
+                kmerCounts[entry.Key] = kmerCounts.GetValueOrDefault(entry.Key) + entry.Value;
+            }
+
+            if (read.Length > k)
+            {
+                foreach (KeyValuePair<string, int> entry in read.AsSpan().CountKmersSpan(k + 1))
+                    arcCounts[entry.Key] = arcCounts.GetValueOrDefault(entry.Key) + entry.Value;
+            }
+        }
+
+        var graph = new UnitigGraph(kmers, k, true, kmerCounts, arcCounts);
+        if (clipTips)
+            graph.ClipTipsMultiplicity(2 * k);
+        graph = new UnitigGraph(graph.RemainingKmers(), k, true, kmerCounts, arcCounts);
+
+        return graph.ToVelvetGraph();
+    }
+
+    /// <summary>
+    /// Runs <see cref="VelvetLocalCorrection"/> (<c>correctGraphLocally</c>) on the explicit graph of a read set: the nodes of <paramref name="markedIds"/> get status 1
+    /// (the caller's marked area, in list order), <paramref name="uniqueIds"/> are unique pairs; returns the final status of every node and the graph snapshot.
+    /// </summary>
+    internal static (IReadOnlyList<(int Id, int Status)> Statuses, IReadOnlyList<string> Snapshot) RunExplicitLocalCorrection(
+        IReadOnlyList<string> reads, int k, bool clipTips, int startId, IReadOnlyList<int> markedIds, IReadOnlyList<int> uniqueIds,
+        int maxReadLength = 100, double maxDivergence = 0.2, int maxGaps = 3)
+    {
+        var graph = BuildExplicitGraph(reads, k, clipTips);
+        foreach (int id in uniqueIds)
+        {
+            graph.GetNode(id)!.Unique = true;
+            graph.GetNode(id)!.Twin.Unique = true;
+        }
+
+        var marked = markedIds.Select(id => graph.GetNode(id)!).ToList();
+        foreach (var node in marked)
+            node.Status = 1;
+        new VelvetLocalCorrection(graph, maxReadLength, maxDivergence, maxGaps).CorrectGraphLocally(graph.GetNode(startId)!, marked);
+        var statuses = new List<(int, int)>();
+        foreach (var node in graph.LiveNodes())
+        {
+            statuses.Add((node.Id, node.Status));
+            statuses.Add((node.Twin.Id, node.Twin.Status));
+        }
+
+        return (statuses, graph.Snapshot());
+    }
+}

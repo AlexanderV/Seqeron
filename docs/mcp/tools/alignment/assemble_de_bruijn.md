@@ -31,12 +31,13 @@ Assemble reads using a de Bruijn graph: shred reads into their distinct k-mers (
 | `clipTips` | boolean | No | Velvet tip clipping (clipTips_pg + clipTipsHard; default true). False keeps every unitig (textbook contigs). (default: true) |
 | `minTipLength` | integer | No | Tip length cut-off in k-mers; 0 = Velvet's 2 * kmerSize. A dead-end chain shorter than this is a tip. (default: 0) |
 | `coverageCutoff` | number | No | Velvet -cov_cutoff: remove unitigs whose integer quotient (total k-mer coverage / length in k-mers) is below this value; 0 = off. (default: 0) |
-| `autoCoverageCutoff` | boolean | No | Velvet -cov_cutoff auto: cut-off = length-weighted median unitig coverage / 2 (used only when coverageCutoff is 0). (default: false) |
+| `autoCoverageCutoff` | boolean | No | Velvet -cov_cutoff auto: cut-off = length-weighted median unitig coverage / 2 (used only when coverageCutoff is 0). (default: true) |
 | `removeBubbles` | boolean | No | Velvet Tour Bus bubble removal (correctGraph; default true - velvetg always runs it). False keeps every bubble branch. (default: true) |
 | `maxBubbleLength` | integer | No | Velvet -max_branch_length: longest bubble branch (sum of the node lengths after the divergence node, in k-mers = bp), default 100; the Dijkstra walk gives up after 2x this many nodes. (default: 100) |
 | `maxBubbleDivergence` | number | No | Velvet -max_divergence: maximum divergence 1 - LCS/length between the two branches of a bubble, in [0, 1], default 0.2. (default: 0.2) |
 | `maxBubbleGaps` | integer | No | Velvet -max_gap_count: the two branches must share at least (longer length - this) characters in their longest common subsequence, default 3. (default: 3) |
 | `arcsFromReadAdjacencyOnly` | boolean | No | Velvet read-consecutive arcs (preGraphConstruction.c connectPreNodes): two k-mers are joined only when consecutive in a read (a (k+1)-mer of a read); a (k-1)-overlap that no read spans is no arc, so reads overlapping by only k-1 bases (or reads of exactly k bases) are not joined. Tip clipping, bubble removal and the coverage cut-off run on that arc set. Default true (as Velvet); false = every (k-1)-overlap of the k-mer set is an arc (textbook k-mer-composition de Bruijn graph, Rosalind BA3M). (default: true) |
+| `explicitTourBus` | boolean | No | Velvet's explicit node / arc Tour Bus (correctedGraph.c run on an explicit node / arc / passage-marker graph, graph.c + passageMarker.c + concatenatedGraph.c): arc moves of remapBackOfNodeArcsOntoNeighbour, the Dijkstra identity swap of remapBackOfNodeTimesOntoNeighbour, remapEmptyPathOntoMiddlePath, concatenateTodoLists ticket merging, the foldSymmetricalNode arc re-pointing and hairpin arc, and Velvet's extractSequence (the join node is not compared). Default true (as Velvet); false = the earlier unitig-graph model of the bubble removal (which also compared the join node and did not move arcs). Needs includeReverseComplement (twin nodes): the single-strand model always uses the unitig-graph model. Only used when removeBubbles is true. (default: true) |
 
 ## Output Schema
 
@@ -120,8 +121,9 @@ A 60-nt genome (`GGATCACAGTCTACACTGCTCACTCCAACCCCGGCCCCTGAGTCCGAGGAGAGGGTGCTT`) 
 copy of a variant with C to A at index 30, k = 7: the variant is a bubble whose branch has multiplicity 3 against 9, so
 the default assembly (`removeBubbles` true) is the single genome contig (reported as the smaller strand,
 `AAGCACCCTCTCCTCGGACTCAGGGGCCGGGGTTGGAGTGAGCAGTGTAGACTGTGATCC`), while `removeBubbles: false` leaves the flanks and
-the two 13-nt branches (4 contigs). The compared paths are 7 + 24 = 31 bp (branch plus destination unitig) sharing
-30 characters: `maxBubbleLength` below 31, `maxBubbleDivergence` below 1/31 or `maxBubbleGaps` 0 keep the bubble.
+the two 13-nt branches (4 contigs). The compared paths are the two 7-character branches (Velvet's `extractSequence` stops before the join node) sharing
+6 characters: `maxBubbleLength` below 7, `maxBubbleDivergence` below 1/7 (0.14 keeps the bubble, 0.15 merges it) or `maxBubbleGaps` 0 keep the bubble.
+`explicitTourBus: false` (the earlier unitig-graph model) compared the 24-character join node as well (31 characters, 30 shared) and merged at any divergence of at least 1/31.
 As in Velvet, the walk starts at the nodes of highest outgoing arc multiplicity and a bubble is only found when the walk
 reaches it before its destination has been visited, so ties in multiplicity can leave a bubble in place.
 
