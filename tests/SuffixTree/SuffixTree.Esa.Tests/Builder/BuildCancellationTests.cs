@@ -639,6 +639,31 @@ public sealed class BuildCancellationTests
     }
 
     [Test]
+    public void ARequestAtTheStartOfB2OfPh4_IsHonouredBeforeTheFirstChunkIsOpened_NothingIsReadAfterIt()
+    {
+        using var c = new ResumeCase(s_text);
+        using var cts = new CancellationTokenSource();
+        var counters = new IoCounters();
+        long readsAtRequest = -1, writesAtRequest = -1;
+        SesaBuildOptions options = SesaRun.Tiny(3, 1) with
+        {
+            Counters = counters,
+            Cancellation = cts.Token,
+            LcpTrace = step =>
+            {
+                if (step != "b2") return;
+                readsAtRequest = counters.ReadCalls;
+                writesAtRequest = counters.WriteCalls;
+                cts.Cancel();
+            },
+        };
+        Assert.Throws<OperationCanceledException>(() => SesaBuilder.Build(c.Input, c.Target, options));
+        Assert.That(readsAtRequest, Is.GreaterThanOrEqualTo(0), "B2 was reached");
+        Assert.That((counters.ReadCalls, counters.WriteCalls), Is.EqualTo((readsAtRequest, writesAtRequest)), "the worker looked at the token before it took its first chunk: not a block was read and not a byte was written after the request");
+        BuilderSupport.AssertNothingLeft("b2", c);
+    }
+
+    [Test]
     public void ARequestThatComesAfterThePublication_CannotBeMade_ByAnythingThatTheBuildCalls_SoTheBuildReturnsItsResult()
     {
         // the last report is the last call that leaves the builder; after the rename the build only removes its scratch and returns: a token that is cancelled by a thread that is not the build's, at any moment, gives a cancel or a complete container (the fuzz test above)
