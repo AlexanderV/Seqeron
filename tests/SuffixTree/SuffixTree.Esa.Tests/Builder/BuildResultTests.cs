@@ -117,6 +117,35 @@ public sealed class BuildResultTests
         Assert.That(new FileInfo(c.Target).Length, Is.EqualTo(r.ContainerBytes));
     }
 
+    [Test]
+    public void TheExamplesOfTheReadmeSection_RunAsTheyAreWritten()
+    {
+        // the calls of the section "Building a container" of the README, with the files of a temporary directory
+        using var dir = new TempDir();
+        string text = dir.File("genome.txt"), fa = dir.File("genome.fa"), gzPath = dir.File("genome.fa.gz"), sesa = dir.File("genome.sesa"), scratch = dir.Sub("scratch");
+        Directory.CreateDirectory(scratch);
+        File.WriteAllBytes(text, System.Text.Encoding.Latin1.GetBytes(s_text));
+        File.WriteAllText(fa, ">r1\n" + s_text + "\n");
+        using (var gzOut = new System.IO.Compression.GZipStream(File.Create(gzPath), System.IO.Compression.CompressionLevel.Fastest)) gzOut.Write(File.ReadAllBytes(fa));
+
+        EsaBuildResult r = EsaIndexBuilder.Build(IIndexInput.FromTextFile(text), sesa);
+        Assert.That($"{r.TextLength} letters, {r.ContainerBytes} bytes, {r.Seconds.Total:F1} s, RssAnon {r.RssAnonPeakMb:F0} MB", Does.StartWith($"{s_text.Length} letters"));
+        EsaIndexBuilder.Build(IIndexInput.FromFasta(fa, new FastaOptions { NPolicy = FastaNPolicy.Keep }), sesa);
+        using (var gz = new System.IO.Compression.GZipStream(File.OpenRead(gzPath), System.IO.Compression.CompressionMode.Decompress))
+        {
+            EsaIndexBuilder.Build(IIndexInput.FromStream(gz, new FastaOptions()), sesa, new EsaBuildOptions { ScratchDirectory = scratch });
+        }
+        Assert.That(Directory.GetFileSystemEntries(scratch), Is.Empty);
+        using var cts = new CancellationTokenSource(TimeSpan.FromHours(2));
+        var lines = new List<string>();
+        var progress = new Progress<EsaBuildProgress>(p => lines.Add($"{p.Phase} {p.Fraction:P0} {p.Elapsed.TotalSeconds:F0} s"));
+        EsaIndexBuilder.Build(IIndexInput.FromTextFile(text), sesa, new EsaBuildOptions { Threads = 8 }, progress, cts.Token);
+        var resumable = new EsaBuildOptions { Resume = true };
+        EsaIndexBuilder.Build(IIndexInput.FromTextFile(text), sesa, resumable);
+        Assert.That(BuilderSupport.ReadAll(sesa), Is.EqualTo(BuilderSupport.Reference(s_text)), "the container of the last call of the example");
+        Assert.That(BuilderSupport.Names(dir.Path), Is.EqualTo(new[] { "genome.fa", "genome.fa.gz", "genome.sesa", "genome.txt", "scratch" }), "nothing but the container was made");
+    }
+
     // ------------------------------------------------------------------ (i) the surface
 
     private static readonly Type[] s_newTypes = [typeof(EsaIndexBuilder), typeof(EsaBuildOptions), typeof(EsaChildCodec), typeof(EsaBuildResult), typeof(EsaBuildSeconds), typeof(EsaBuildPhase), typeof(EsaBuildProgress)];

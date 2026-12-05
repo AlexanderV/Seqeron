@@ -1,0 +1,25 @@
+== results_s212_arms_build_1e8.tsv: 7 rounds, arms ['H', 'Hn', 'N', 'NI']
+-- total_s
+   H      median     22.093  [22.024 - 22.954]  n=7
+   Hn     median     22.350  [21.503 - 23.497]  n=7
+   N      median     21.776  [21.319 - 23.642]  n=7
+   NI     median     21.822  [21.086 - 22.646]  n=7
+   Hn     / H: ratio of the medians 1.0116   median of the per-round ratios 1.0116  [0.9443 - 1.0637]
+   N      / H: ratio of the medians 0.9856   median of the per-round ratios 0.9813  [0.9363 - 1.0701]
+   NI     / H: ratio of the medians 0.9877   median of the per-round ratios 0.9737  [0.9507 - 1.0252]
+-- wall_s
+   H      median     22.105  [22.031 - 22.960]  n=7
+   Hn     median     22.356  [21.510 - 23.504]  n=7
+   N      median     21.790  [21.338 - 23.656]  n=7
+   NI     median     21.831  [21.095 - 22.655]  n=7
+   Hn     / H: ratio of the medians 1.0114   median of the per-round ratios 1.0114  [0.9441 - 1.0637]
+   N      / H: ratio of the medians 0.9858   median of the per-round ratios 0.9817  [0.9366 - 1.0702]
+   NI     / H: ratio of the medians 0.9876   median of the per-round ratios 0.9738  [0.9509 - 1.0253]
+-- rssanon_peak_mb
+   H      median    153.489  [153.199 - 153.960]  n=7
+   Hn     median    153.444  [152.982 - 154.092]  n=7
+   N      median    152.887  [152.515 - 154.472]  n=7
+   NI     median    152.859  [152.338 - 153.891]  n=7
+   Hn     / H: ratio of the medians 0.9997   median of the per-round ratios 0.9997  [0.9958 - 1.0035]
+   N      / H: ratio of the medians 0.9961   median of the per-round ratios 0.9960  [0.9930 - 1.0064]
+   NI     / H: ratio of the medians 0.9959   median of the per-round ratios 0.9978  [0.9907 - 1.0026]

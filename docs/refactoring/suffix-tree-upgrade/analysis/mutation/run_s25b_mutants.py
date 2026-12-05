@@ -5,8 +5,8 @@
    unjudged); a survivor of stage 2 runs stage 3, the Large tests over the generated sections and the sparse shells; a survivor of all three is reported as `survived` and is a gap to close or an equivalent mutant to argue. A watchdog in stage 2
    or 3 is reported as `inconclusive (watchdog, stage N)`, never as a kill. Analyzers are off for the mutant builds. The source file is restored after every mutant (and at the end, also on an exception). Run it in a separate git worktree, never in the working checkout.
    usage: run_s25b_mutants.py <worktree> <listed.json> <result.tsv> [<start>:<end> slice] ; environment: MUTANT_BUILD_FLAGS (extra flags of the build, S2.5c), MUTANT_IDS (a file with one id per line: only these ids run), MUTANT_BUILD_LIMIT (s, default 400), MUTANT_TEST_LIMIT (stage 1, s, default 300),
-   MUTANT_STAGE2_LIMIT (s, default 1500), MUTANT_LARGE_LIMIT (s, default 900); paths are repo-relative in the list"""
-import json, os, re, signal, subprocess, sys
+   MUTANT_STAGE2_LIMIT (s, default 1500), MUTANT_LARGE_LIMIT (s, default 900), MUTANT_FAILFAST (S2.12: 1 stops a test run at the first failing test, its name is the verdict: a mutant that the first stage kills does not wait for the long tests of the class; default off); paths are repo-relative in the list"""
+import json, os, re, signal, subprocess, sys, threading
 
 
 def printable(s):
@@ -42,8 +42,37 @@ FLAGS = ['-p:RunAnalyzers=false', '-p:EnforceCodeStyleInBuild=false', '-p:TreatW
 originals = {}
 
 
-def sh(args, limit):
+FAILFAST = os.environ.get('MUTANT_FAILFAST') == '1'
+FAILED_LINE = re.compile(r'^\s+Failed \S')
+
+
+def sh(args, limit, failfast=False):
     p = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env, start_new_session=True)
+    if failfast:
+        lines = []
+        stopped = threading.Event()
+
+        def pump():
+            for line in p.stdout:
+                lines.append(line)
+                if FAILED_LINE.match(line) and not stopped.is_set():
+                    stopped.set()
+                    try:
+                        os.killpg(p.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+
+        reader = threading.Thread(target=pump, daemon=True)
+        reader.start()
+        try:
+            p.wait(timeout=limit)
+            hung = False
+        except subprocess.TimeoutExpired:
+            os.killpg(p.pid, signal.SIGKILL)
+            p.wait()
+            hung = True
+        reader.join(30)
+        return ''.join(lines), hung and not stopped.is_set()
     try:
         txt, _ = p.communicate(timeout=limit)
         return txt, False
@@ -70,8 +99,8 @@ def verdict(txt, hung, what):
     if 'Test host process crashed' in txt or 'test run was aborted' in txt:
         mm = re.search(r'(System\.\w+Exception|Fatal error[^\n]*)', txt)
         return 'killed(host crash: %s, %s)' % (mm.group(1) if mm else '?', what)
-    if 'Failed!' in txt:
-        failed = re.findall(r'^\s+Failed (\S+)', txt, re.M)
+    failed = re.findall(r'^\s+Failed (\S+)', txt, re.M)
+    if 'Failed!' in txt or failed:
         return 'killed(%s: %d failed, first %s)' % (what, len(failed), printable(failed[0]) if failed else '?')
     if 'Passed!' in txt:
         return 'survived'
@@ -79,7 +108,7 @@ def verdict(txt, hung, what):
 
 
 def unit(filt, limit, what):
-    txt, hung = sh(['dotnet', 'test', PROJ, '-c', 'Release', '--nologo', '--no-build'] + (['--filter', filt] if filt else []), limit)
+    txt, hung = sh(['dotnet', 'test', PROJ, '-c', 'Release', '--nologo', '--no-build'] + (['--filter', filt] if filt else []), limit, FAILFAST)
     return verdict(txt, hung, what)
 
 
