@@ -22,11 +22,13 @@ F_HEADER = '(' + LT + 'TheHeaderAndTheMagic|' + LT + 'AFileThatMatches|' + T + '
 # stage 2: the whole of the package and the tests of the builder that it shares code with; stage 3 is the same set as stage 2 of S2.11 for the builder classes
 STAGE2 = '(' + T + 'Builder.|' + T + 'External.SesaFailureTests|' + T + 'External.SesaResume1b9eTests|' + T + 'External.SesaResume1b9e1Tests|' + T + 'External.SesaBuilderTests|' + T + 'External.CountersTests|' + T + 'External.MappedOutputFileTests|' + T + 'Ingest.)&FullyQualifiedName!~Builder.BuildLockChildTests'
 STAGE3 = '(' + T + 'External.PackedTextWriterTests|' + T + 'External.SesaLayoutTests|' + T + 'External.FilesTests|' + T + 'External.FullDisk1b9dTests|' + T + 'External.Reservation1b9dTests|' + T + 'External.SesaVerifierTests|' + T + 'External.SesaGapTests|' + T + 'External.SesaGap1b9bTests|' + T + 'External.SesaGap1b9cTests)'
+# a check of the token matters to the tests that cancel: the classes of the cancellation, of the progress and of the facade (a test that never cancels cannot tell a check that was removed); the other classes of the package are stage 2 for the mutants of the lock and the handle
+STAGE2_CANCEL = '(' + T + 'Builder.BuildCancellationTests|' + T + 'Builder.BuildProgressTests|' + T + 'Builder.FacadeFamiliesTests|' + T + 'Builder.BuildResultTests|' + T + 'Builder.BuildOptionsValidationTests)'
 M = []
 
 
 def m(id_, desc, file, old, new, filt):
-    M.append({'id': 's212_' + id_, 'desc': desc, 'file': S + file, 'old': old, 'new': new, 'filter': filt, 'stage2': STAGE2, 'stage3': STAGE3})
+    M.append({'id': 's212_' + id_, 'desc': desc, 'file': S + file, 'old': old, 'new': new, 'filter': filt, 'stage2': STAGE2_CANCEL if id_[0] in 'CXP' else STAGE2, 'stage3': STAGE3})
 
 
 # ---------------------------------------------------------------- the facade: validation
