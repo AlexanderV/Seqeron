@@ -676,7 +676,7 @@ public class AssemblyDeBruijnFuzzTests
     public void AssembleDeBruijn_PlantedBubbles_RemovalRecoversTheErrorFreeGenome()
     {
         var rng = new Random(143_009);
-        int recovered = 0, explicitRecovered = 0;
+        int recovered = 0, explicitRecovered = 0, readOrderRecovered = 0;
         for (int trial = 0; trial < 300; trial++)
         {
             int k = new[] { 9, 11, 13 }[rng.Next(3)];
@@ -736,7 +736,15 @@ public class AssemblyDeBruijnFuzzTests
             // the bubble is entered from the downstream side, whose join node is already visited: it stays (exactly the four unmerged contigs, never anything else).
             var legacy = SequenceAssembler.AssembleDeBruijn(reads, prm, true, true, 0, 0, false, true, 100, 0.3, 3, true, false);
             legacy.Contigs.Should().Equal(new[] { expected }, "the lower-multiplicity variant branch is merged into the genome (unitig model); trial " + trial);
-            var removed = SequenceAssembler.AssembleDeBruijn(reads, prm, true, true, 0, 0, false, true, 100, 0.3, 3, true, true);
+            // R7-WP2: Velvet's own node numbering (read order, F710) vs the unitig numbering (ordinal spelling) of F545
+            var removed = SequenceAssembler.AssembleDeBruijn(reads, prm, true, true, 0, 0, false, true, 100, 0.3, 3, true, true, readOrderNodeNumbering: false);
+            var readOrder = SequenceAssembler.AssembleDeBruijn(reads, prm, true, true, 0, 0, false, true, 100, 0.3, 3, true, true, readOrderNodeNumbering: true);
+            if (readOrder.Contigs.SequenceEqual(new[] { expected }))
+                readOrderRecovered++;
+            else
+                readOrder.Contigs.OrderBy(c => c, StringComparer.Ordinal).Should().Equal(
+                    SequenceAssembler.AssembleDeBruijn(reads, prm, true, clipTips: false, removeBubbles: false).Contigs.OrderBy(c => c, StringComparer.Ordinal),
+                    "an unmerged bubble stays exactly as the raw graph (read-order numbering); trial " + trial);
             if (removed.Contigs.SequenceEqual(new[] { expected }))
                 explicitRecovered++;
             else
@@ -749,7 +757,9 @@ public class AssemblyDeBruijnFuzzTests
         }
 
         recovered.Should().BeGreaterThan(100, "enough repeat-free genomes were generated to make the property meaningful");
-        explicitRecovered.Should().BeGreaterThan(80, "about half of the bubbles are entered from upstream (123 of 240 for this seed)");
+        TestContext.Out.WriteLine($"PlantedBubbles: trials {recovered}, unitig numbering recovered {explicitRecovered}, read-order numbering recovered {readOrderRecovered}");
+        explicitRecovered.Should().BeGreaterThan(80, "about half of the bubbles are entered from upstream (123 of 240 for this seed, unitig numbering)");
+        readOrderRecovered.Should().BeGreaterThan(200, "with Velvet's read-order numbering the Tour Bus starts upstream of the bubble in every trial (240 of 240 for this seed; the unitig numbering 123)");
     }
 
     // Tour Bus never invents sequence: on random reads (both strand models, any k, tip clipping on/off, cut-off) the k-mers of
@@ -882,12 +892,17 @@ public class AssemblyDeBruijnFuzzTests
             double divergence = rng.Next(2) == 0 ? 0.2 : 0.5;
             var run = SequenceAssembler.AssembleDeBruijn(reads, prm, true, clip, 0, cutoff, false, true, 100, divergence, 3, arcs, true);
             var shuffled = reads.OrderBy(_ => rng.Next()).ToList();
-            var again = SequenceAssembler.AssembleDeBruijn(shuffled, prm, true, clip, 0, cutoff, false, true, 100, divergence, 3, arcs, true);
             var allowed = new HashSet<string>(KmersOf(raw.Contigs, k), StringComparer.Ordinal);
             allowed.UnionWith(allowed.ToList().Select(ReverseComplementOf));
-            KmersOf(run.Contigs, k).Should().OnlyContain(x => allowed.Contains(x), "the explicit Tour Bus never invents k-mers");
+            KmersOf(run.Contigs, k).Should().OnlyContain(x => allowed.Contains(x), "the explicit Tour Bus never invents k-mers (read-order numbering, F710)");
             run.Contigs.Should().OnlyContain(c => c.Length >= k - 1);
-            again.Contigs.OrderBy(c => c, StringComparer.Ordinal).Should().Equal(run.Contigs.OrderBy(c => c, StringComparer.Ordinal), "nodes are numbered by spelling, not by read order");
+            // R7-WP2: Velvet's node ids follow the read order, so the Tour Bus order (and the strand that starts it) depends on it, as in Velvet; only the
+            // unitig numbering (nodes numbered by spelling, readOrderNodeNumbering: false) is independent of the order of the reads.
+            var unitig = SequenceAssembler.AssembleDeBruijn(reads, prm, true, clip, 0, cutoff, false, true, 100, divergence, 3, arcs, true, false);
+            var unitigAgain = SequenceAssembler.AssembleDeBruijn(shuffled, prm, true, clip, 0, cutoff, false, true, 100, divergence, 3, arcs, true, false);
+            unitigAgain.Contigs.OrderBy(c => c, StringComparer.Ordinal).Should().Equal(unitig.Contigs.OrderBy(c => c, StringComparer.Ordinal), "nodes are numbered by spelling, not by read order");
+            var shuffledRun = SequenceAssembler.AssembleDeBruijn(shuffled, prm, true, clip, 0, cutoff, false, true, 100, divergence, 3, arcs, true);
+            KmersOf(shuffledRun.Contigs, k).Should().OnlyContain(x => allowed.Contains(x), "the explicit Tour Bus never invents k-mers (shuffled read order)");
         }
     }
 

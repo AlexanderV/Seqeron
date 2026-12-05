@@ -319,6 +319,10 @@ public static partial class SequenceAssembler
     /// restricted to it). With <paramref name="arcsFromReadAdjacencyOnly"/> = false the arcs are all (k-1)-overlaps of the
     /// k-mer set (the textbook de Bruijn graph of a k-mer composition, Rosalind BA3K/BA3M, Compeau &amp; Pevzner) — also
     /// available as <see cref="AssembleDeBruijnFromKmerComposition"/>.</para>
+    /// <para><b>Node numbering.</b> With <paramref name="readOrderNodeNumbering"/> = true (default; double-stranded read arcs, explicit Tour Bus) the Tour Bus
+    /// runs on Velvet's own graph of the reads (<c>velveth</c> roadmaps, <c>preGraphConstruction.c</c>, <c>concatenatedPreGraph.c</c>,
+    /// <c>graphReConstruction.c</c>): node ids and arc-list order are those of the read order, which decide the heap tie order and the starting
+    /// strand. false = the unitig graph (node pair j = j-th spelling in ordinal order).</para>
     /// </summary>
     /// <remarks>Reference: Zerbino &amp; Birney (2008), Genome Res 18:821, "Construction" and "Structure" (twin nodes).</remarks>
     /// <exception cref="ArgumentOutOfRangeException"><see cref="AssemblyParameters.KmerSize"/> &lt; 2.</exception>
@@ -335,7 +339,8 @@ public static partial class SequenceAssembler
         double maxBubbleDivergence = 0.2,
         int maxBubbleGaps = 3,
         bool arcsFromReadAdjacencyOnly = true,
-        bool explicitTourBus = true)
+        bool explicitTourBus = true,
+        bool readOrderNodeNumbering = true)
     {
         var (k, minContigLength) = (parameters ?? DefaultParameters).ResolveDeBruijn();
         ValidateDeBruijnK(k);
@@ -394,7 +399,8 @@ public static partial class SequenceAssembler
             kmers = CleanDeBruijnKmers(
                 kmers, k, includeReverseComplement, kmerCounts, arcCounts,
                 clipTips, minTipLength > 0 ? minTipLength : 2 * k, coverageCutoff, autoCoverageCutoff,
-                removeBubbles, maxBubbleLength, maxBubbleDivergence, maxBubbleGaps, readArcs, explicitTourBus);
+                removeBubbles, maxBubbleLength, maxBubbleDivergence, maxBubbleGaps, readArcs, explicitTourBus,
+                readOrderNodeNumbering && readArcs != null && includeReverseComplement ? folded.Where(r => r != null).Select(r => r!).ToList() : null);
         }
 
         // (2) One edge per distinct k-mer; nodes and edges in ordinal order for determinism.
@@ -418,7 +424,7 @@ public static partial class SequenceAssembler
     /// De Bruijn graph of a <b>k-mer composition</b> (Rosalind BA3K/BA3M; Compeau &amp; Pevzner ch. 3): the reads are
     /// the k-mers of the genome (e.g. reads of length k), and the graph's arcs are all (k-1)-overlaps of the k-mer set,
     /// not only those spanned by one read. Delegates to
-    /// <see cref="AssembleDeBruijn(IReadOnlyList{string}, AssemblyParameters?, bool, bool, int, double, bool, bool, int, double, int, bool, bool)"/>
+    /// <see cref="AssembleDeBruijn(IReadOnlyList{string}, AssemblyParameters?, bool, bool, int, double, bool, bool, int, double, int, bool, bool, bool)"/>
     /// with <c>arcsFromReadAdjacencyOnly: false</c> (the read-assembly default is Velvet's read-consecutive arcs,
     /// where reads of exactly k bases have no arcs). Single strand and no graph cleaning by default (the textbook model).
     /// </summary>

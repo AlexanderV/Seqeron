@@ -11,7 +11,7 @@ public static partial class SequenceAssembler
     /// Iterative multi-k de Bruijn graph assembly after IDBA-UD (Peng, Leung, Yiu &amp; Chin 2012, Bioinformatics 28:1420;
     /// <c>idba_ud.cpp</c> main loop, <c>assembly_utility.cpp</c> <c>IterateHashGraph</c>/<c>InsertIterativeKmers</c>/<c>InsertExistKmers</c>/<c>CorrectReads</c>,
     /// <c>graph/hash_graph.cpp</c>, <c>misc/hash_aligner.cpp</c>, opened as text). The first size <c>k₁</c> is the ordinary assembly of
-    /// <see cref="AssembleDeBruijn(IReadOnlyList{string}, AssemblyParameters?, bool, bool, int, double, bool, bool, int, double, int, bool, bool)"/>
+    /// <see cref="AssembleDeBruijn(IReadOnlyList{string}, AssemblyParameters?, bool, bool, int, double, bool, bool, int, double, int, bool, bool, bool)"/>
     /// (its graph cleaning options apply to this iteration only) or, with <paramref name="firstIterationHashGraph"/>, IDBA's
     /// <c>BuildHashGraph</c>. After every iteration but the last the reads are aligned to the contigs and corrected
     /// (<paramref name="correctReads"/>, <see cref="CorrectReadsIdba"/>). For every further size <c>k</c> (previous size <c>k′</c>,
