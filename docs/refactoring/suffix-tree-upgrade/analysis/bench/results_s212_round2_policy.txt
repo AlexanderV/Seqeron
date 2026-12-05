@@ -1,0 +1,12 @@
+The package-end policy of work package S2.12, round 2 (run_package_end_policy.sh, stages python workflow build default fuzz checked, one chain on an idle machine, the head 4eaa94ac whose code is that of the fix fadd05d4; the commits after the fix are the audit files and a merge of the remote's B10 commits, none touches suffix-tree code), then the projects that the policy does not cover; every number is from the log of the run.
+python  (analysis/ci, unittest discover): Ran 63 tests, OK
+workflow (check_deep_workflow.py): all checks hold
+build   (Release build of the Esa tests and the projects they reference): 0 Warning(s), 0 Error(s)
+default (SuffixTree.Esa.Tests): Failed:     0, Passed: 14773, Skipped:    39, Total: 14812, Duration: 35 m 58 s; the skips of the run are exactly the skips of the list: holds (39 skipped, 1251 explicit not selected); the 14,758 passed of round 1 plus the 15 cases of BuildLockIngestTests
+fuzz (Category=Fuzz): Failed:     0, Passed:    41, Skipped:     0, Total:    41, Duration: 15 m 51 s
+checked (build -p:EsaBounds=true, ESA_EXPECT_BOUNDS=true): build 0 Warning(s), 0 Error(s); Failed:     0, Passed: 14792, Skipped:    20, Total: 14812, Duration: 35 m 41 s; the skips of the run are exactly the skips of the list: holds (20 skipped, 1251 explicit not selected)
+SuffixTree.Tests: Failed:     0, Passed:   494, Skipped:     0, Total:   494, Duration: 1 s
+SuffixTree.Mcp.Core.Tests: Failed:     0, Passed:   137, Skipped:     0, Total:   137, Duration: 174 ms
+apps/SuffixTree.Esa.Bench and apps/SuffixTree.EmProto: Release build, 0 Warning(s), 0 Error(s)
+Vectors (the explicit tests of the reference containers through the Bench of the fix): Failed:     0, Passed:    14, Skipped:     0, Total:    14, Duration: 1 m 33 s
+Not run in round 2 (the code touched is the order of the statements of SesaBuilder.BuildFrom and the ingest classes of IndexInputs.cs; no kernel, no format, nothing that these sets test is changed): Large, the harness, EmProto tests, Exhaustive, Persistent. Their results of round 1 are in results_s212_policy.txt.

@@ -1,0 +1,13 @@
+# S2.12 round 2: the two probes of the orchestrator's verification (copies of probe1 and probe2, built in Release against the head of the fix fadd05d4, run after the chain on an idle machine; the originals were not touched). probe1: a stream with a scratch directory, the first build held inside pass 1 after 1 MB, a second build of the same target refused. probe2: a FASTA file of 6 x 10^7 letters with a record table, the second build of the same target refused while the first runs. On 35d6e59e (the orchestrator's finding) the spool of probe1 and the ingest directory of probe2 were gone after the refusal; here they are as they were and the first build completes.
+## probe1 r1
+scratch before the second build: t.sesa.tmp.in.lock, t.sesa.tmp.in, spool.bin
+second build refused: IOException: another build holds the lock /tmp/stbench/s212/probes/r1/t.sesa.lock of the target /tmp/stbench/s212/probes/r1
+scratch after the second build:  t.sesa.tmp.in.lock, t.sesa.tmp.in, spool.bin
+first build: OK n=4000000
+rc=0
+## probe2 r2 in_6e7.fa
+ingest dir seen after 25 ms: True; files: docmap-names.bin, docmap-offsets.bin, docmap-starts.bin
+second build refused: IOException: another build holds the lock /tmp/stbench/s212/probes/r2/t.sesa.lock of the target /tmp/stbench/s212
+ingest dir after the second build: True
+first build: OK n=60000000 records=3
+rc=0
