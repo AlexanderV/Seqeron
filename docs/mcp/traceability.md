@@ -497,6 +497,10 @@
 | find_orf_segments | Chromosome | GenomeAssemblyAnalyzer.FindOrfSegments | GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L231 | 0/0 | – | – | Build-Ready |
 | format_agp | Chromosome | GenomeAssemblyAnalyzer.FormatAgp | GenomeAssemblyAnalyzer.Agp.cs#L53 | 0/0 | – | – | Build-Ready |
 | format_delta | Chromosome | GenomeAssemblyAnalyzer.FormatDelta | GenomeAssemblyAnalyzer.Dnadiff.cs#L446 | 0/0 | – | – | Build-Ready |
+| promer_align_assemblies | Chromosome | GenomeAssemblyAnalyzer.PromerAlign | GenomeAssemblyAnalyzer.Promer.cs#L169 | 0/0 | – | – | Build-Ready |
+| promer_clusters_assemblies | Chromosome | GenomeAssemblyAnalyzer.FindPromerClusters | GenomeAssemblyAnalyzer.Promer.cs#L139 | 0/0 | – | – | Build-Ready |
+| promer_anchors_assemblies | Chromosome | GenomeAssemblyAnalyzer.FindPromerAnchors | GenomeAssemblyAnalyzer.Promer.cs#L117 | 0/0 | – | – | Build-Ready |
+| promer_prepro | Chromosome | GenomeAssemblyAnalyzer.FormatPromerPrepro | GenomeAssemblyAnalyzer.PromerPrepro.cs#L189 | 0/0 | – | – | Build-Ready |
 | genomescope_mixture_coefficients | Chromosome | GenomeAssemblyAnalyzer.GenomeScopeMixtureCoefficients | GenomeAssemblyAnalyzer.GenomeScopeFit.cs#L264 | 0/0 | – | – | Build-Ready |
 | window_masker_thresholds | Chromosome | GenomeAssemblyAnalyzer.ComputeWindowMaskerThresholds | GenomeAssemblyAnalyzer.cs#L1640 | 0/0 | – | – | Build-Ready |
 | windowmasker_counts | Chromosome | GenomeAssemblyAnalyzer.GenerateWindowMaskerCounts | GenomeAssemblyAnalyzer.WindowMaskerCounts.cs#L389 | 0/0 | – | – | Build-Ready |

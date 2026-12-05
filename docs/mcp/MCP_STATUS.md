@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 535 | 535 |
-| Schema+Binding tests | 535 | 535 |
-| Docs (.md + .mcp.json) | 535 | 535 |
+| Gold-standard binding | 539 | 539 |
+| Schema+Binding tests | 539 | 539 |
+| Docs (.md + .mcp.json) | 539 | 539 |
 
 ## Per-server summary
 
@@ -23,7 +23,7 @@
 | Alignment | Seqeron.Mcp.Alignment | 66 | 66/66 | 66/66 | 66/66 | ✅ done |
 | Analysis | Seqeron.Mcp.Analysis | 127 | 127/127 | 127/127 | 127/127 | ✅ done |
 | Annotation | Seqeron.Mcp.Annotation | 130 | 130/130 | 130/130 | 130/130 | ✅ done |
-| Chromosome | Seqeron.Mcp.Chromosome | 50 | 50/50 | 50/50 | 50/50 | ✅ done |
+| Chromosome | Seqeron.Mcp.Chromosome | 54 | 54/54 | 54/54 | 54/54 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 19 | 19/19 | 19/19 | 19/19 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 56 | 56/56 | 56/56 | 56/56 | ✅ done |
 | Phylogenetics | Seqeron.Mcp.Phylogenetics | 13 | 13/13 | 13/13 | 13/13 | ✅ done |
@@ -477,7 +477,7 @@
 | 129 | `variant_statistics` | ☑ | ☑ | ☑ |
 | 130 | `variants_to_vcf` | ☑ | ☑ | ☑ |
 
-### Chromosome (Seqeron.Mcp.Chromosome) — 50 tools
+### Chromosome (Seqeron.Mcp.Chromosome) — 54 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -531,6 +531,10 @@
 | 48 | `windowmasker_counts` | ☑ | ☑ | ☑ |
 | 49 | `convert_windowmasker_counts` | ☑ | ☑ | ☑ |
 | 50 | `show_snps_assemblies` | ☑ | ☑ | ☑ |
+| 51 | `promer_align_assemblies` | ☑ | ☑ | ☑ |
+| 52 | `promer_clusters_assemblies` | ☑ | ☑ | ☑ |
+| 53 | `promer_anchors_assemblies` | ☑ | ☑ | ☑ |
+| 54 | `promer_prepro` | ☑ | ☑ | ☑ |
 
 ### Metagenomics (Seqeron.Mcp.Metagenomics) — 19 tools
 

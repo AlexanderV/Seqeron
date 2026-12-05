@@ -1,0 +1,226 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "promer_align_assemblies",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "GenomeAssemblyAnalyzer.PromerAlign",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Promer.cs#L169",
+  "description": "MUMmer 4 promer alignment of assembly 2 (query) against assembly 1 (reference) in amino-acid space: both DNA inputs are translated in all six frames and masked (prepro), anchors come from the protein mummer match finder (-mumreference by default, -l 6 amino acids), clustered by mgaps (-l 20 -s 30 -f .11, fixed diagonal difference 5), then extended by postpro with a BLOSUM matrix (-x 1 BLOSUM45, 2 BLOSUM62, 3 BLOSUM80; gap open -10, extend -1; break length -b 60 amino acids). Returns the PROMER delta records and the delta file text. Coordinates are DNA, 1-based inclusive; start > end marks a reverse-strand frame of either sequence; delta values count amino acids (1 step = 3 nucleotides); referenceFrame/queryFrame are +1..+3 / -1..-3 as show-coords recovers them. Defaults of promer: -l 6, -c 20, -g 30, -d .11, -b 60, -x 2, -m 8, extension and optimisation on. maxMatch = --maxmatch, uniqueInBoth = --mum (they conflict).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "assembly1": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "sequence"
+          ]
+        },
+        "description": "Assembly 1 sequences (reference)."
+      },
+      "assembly2": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "sequence"
+          ]
+        },
+        "description": "Assembly 2 sequences (query)."
+      },
+      "minMatch": {
+        "type": "integer",
+        "description": "Minimum length of a single match in amino acids (promer -l; default 6; at least 2).",
+        "default": 6
+      },
+      "minCluster": {
+        "type": "integer",
+        "description": "Minimum cluster length in amino acids (promer -c; default 20).",
+        "default": 20
+      },
+      "maxGap": {
+        "type": "integer",
+        "description": "Maximum gap between adjacent matches of a cluster in amino acids (promer -g; default 30).",
+        "default": 30
+      },
+      "diagonalFactor": {
+        "type": "number",
+        "description": "Diagonal difference separation factor (promer -d; default 0.11).",
+        "default": 0.11
+      },
+      "breakLength": {
+        "type": "integer",
+        "description": "Extension break length in amino acids (promer -b; 1..10000, default 60).",
+        "default": 60
+      },
+      "matrix": {
+        "type": "integer",
+        "description": "Alignment matrix: 1 BLOSUM45, 2 BLOSUM62 (default), 3 BLOSUM80 (promer -x; MUMmer's own BLOSUM80 table).",
+        "default": 2
+      },
+      "maskLength": {
+        "type": "integer",
+        "description": "Maximum bookend masking length in amino acids (promer -m; default 8).",
+        "default": 8
+      },
+      "uniqueInBoth": {
+        "type": "boolean",
+        "description": "Anchors unique in both the reference and the query frame (promer --mum) instead of the reference only (--mumreference, default).",
+        "default": false
+      },
+      "maxMatch": {
+        "type": "boolean",
+        "description": "All maximal exact matches regardless of uniqueness (promer --maxmatch); conflicts with uniqueInBoth.",
+        "default": false
+      },
+      "extend": {
+        "type": "boolean",
+        "description": "Extend alignments off the clusters (false = promer --noextend).",
+        "default": true
+      },
+      "optimize": {
+        "type": "boolean",
+        "description": "Optimise alignment ends (false = promer --nooptimize).",
+        "default": true
+      },
+      "referencePath": {
+        "type": "string",
+        "description": "Reference path written on line 1 of the delta text (default reference.fa).",
+        "default": "reference.fa"
+      },
+      "queryPath": {
+        "type": "string",
+        "description": "Query path written on line 1 of the delta text (default query.fa).",
+        "default": "query.fa"
+      }
+    },
+    "required": [
+      "assembly1",
+      "assembly2"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "reference": {
+              "type": "string"
+            },
+            "query": {
+              "type": "string"
+            },
+            "referenceLength": {
+              "type": "integer"
+            },
+            "queryLength": {
+              "type": "integer"
+            },
+            "referenceStart": {
+              "type": "integer"
+            },
+            "referenceEnd": {
+              "type": "integer"
+            },
+            "queryStart": {
+              "type": "integer"
+            },
+            "queryEnd": {
+              "type": "integer"
+            },
+            "errors": {
+              "type": "integer"
+            },
+            "similarityErrors": {
+              "type": "integer"
+            },
+            "nonAlphas": {
+              "type": "integer"
+            },
+            "delta": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            },
+            "referenceFrame": {
+              "type": "integer"
+            },
+            "queryFrame": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "delta": {
+        "type": "string"
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "Invalid argument (null input, out-of-range value, duplicate or empty record id, or an invalid option combination such as maxMatch with uniqueInBoth); the message names the parameter"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Identical protein-coding sequence",
+      "input": {
+        "assembly1": [
+          {
+            "id": "r",
+            "sequence": "ATGGCTAAAGAACTGCGTAACGTTGACCAGTTCATCGGTCACTGGAAAGGCGATTACCGTAAAGAACTGTTCCACTAC"
+          }
+        ],
+        "assembly2": [
+          {
+            "id": "q",
+            "sequence": "ATGGCTAAAGAACTGCGTAACGTTGACCAGTTCATCGGTCACTGGAAAGGCGATTACCGTAAAGAACTGTTCCACTAC"
+          }
+        ]
+      },
+      "output": {
+        "items": [
+          {
+            "reference": "r",
+            "query": "q",
+            "referenceStart": 1,
+            "referenceEnd": 78,
+            "queryStart": 1,
+            "queryEnd": 78,
+            "errors": 0,
+            "delta": [],
+            "referenceFrame": 1,
+            "queryFrame": 1
+          },
+          "…(frames +2 and -1 of the same sequence)"
+        ],
+        "delta": "reference.fa query.fa\\nPROMER\\n>r q 78 78\\n1 78 1 78 0 0 0\\n0\\n…"
+      }
+    }
+  ]
+}

@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "promer_anchors_assemblies",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "GenomeAssemblyAnalyzer.FindPromerAnchors",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Promer.cs#L117",
+  "description": "The protein mummer run of MUMmer 4 promer: maximal exact matches of at least minMatch amino acids between the masked six-frame translation of assembly 1 (reference, all frames of all records concatenated; 1-based start in that text) and every frame of assembly 2 (query, frame 1..6, 4..6 = reverse strand; 1-based start in the masked frame). Match types: unique in the reference (--mumreference, default), unique in both (--mum) or all maximal matches (--maxmatch).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "assembly1": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "sequence"
+          ]
+        },
+        "description": "Assembly 1 sequences (reference)."
+      },
+      "assembly2": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "sequence"
+          ]
+        },
+        "description": "Assembly 2 sequences (query)."
+      },
+      "minMatch": {
+        "type": "integer",
+        "description": "Minimum length of a single match in amino acids (promer -l; default 6; at least 2).",
+        "default": 6
+      },
+      "maskLength": {
+        "type": "integer",
+        "description": "Maximum bookend masking length in amino acids (promer -m; default 8).",
+        "default": 8
+      },
+      "uniqueInBoth": {
+        "type": "boolean",
+        "description": "Anchors unique in both the reference and the query frame (promer --mum).",
+        "default": false
+      },
+      "maxMatch": {
+        "type": "boolean",
+        "description": "All maximal exact matches regardless of uniqueness (promer --maxmatch); conflicts with uniqueInBoth.",
+        "default": false
+      }
+    },
+    "required": [
+      "assembly1",
+      "assembly2"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string"
+            },
+            "queryFrame": {
+              "type": "integer"
+            },
+            "referenceStart": {
+              "type": "integer"
+            },
+            "queryStart": {
+              "type": "integer"
+            },
+            "length": {
+              "type": "integer"
+            }
+          }
+        }
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "Invalid argument (null input, out-of-range value, duplicate or empty record id, or an invalid option combination such as maxMatch with uniqueInBoth); the message names the parameter"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Identical protein-coding sequence",
+      "input": {
+        "assembly1": [
+          {
+            "id": "r",
+            "sequence": "ATGGCTAAAGAACTGCGTAACGTTGACCAGTTCATCGGTCACTGGAAAGGCGATTACCGTAAAGAACTGTTCCACTAC"
+          }
+        ],
+        "assembly2": [
+          {
+            "id": "q",
+            "sequence": "ATGGCTAAAGAACTGCGTAACGTTGACCAGTTCATCGGTCACTGGAAAGGCGATTACCGTAAAGAACTGTTCCACTAC"
+          }
+        ]
+      },
+      "output": {
+        "items": [
+          {
+            "query": "q",
+            "queryFrame": 1,
+            "referenceStart": 1,
+            "queryStart": 1,
+            "length": 26
+          },
+          "…"
+        ]
+      }
+    }
+  ]
+}

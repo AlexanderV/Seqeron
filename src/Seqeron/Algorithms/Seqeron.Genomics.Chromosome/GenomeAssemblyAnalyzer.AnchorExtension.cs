@@ -1055,14 +1055,29 @@ public static partial class GenomeAssemblyAnalyzer
 
         private readonly int _breakLen;
         private readonly int _banding;
+        private readonly int _matrixType;
 
         public int BreakLength => _breakLen;
 
-        public SwAligner(int breakLen, int banding)
+        /// <summary><paramref name="matrixType"/> as <c>sw_align::aligner</c>: 0 nucleotide (default, nucmer), 1 BLOSUM45, 2 BLOSUM62, 3 BLOSUM80 (promer <c>-x</c>).</summary>
+        public SwAligner(int breakLen, int banding, int matrixType = 0)
         {
+            if (matrixType is < 0 or > 3)
+                throw new ArgumentOutOfRangeException(nameof(matrixType), matrixType, "Matrix type must be between 0 and 3 included.");
             _breakLen = breakLen;
             _banding = banding;
+            _matrixType = matrixType;
         }
+
+        /// <summary><c>aligner::good_score()</c> (<c>GOOD_SCORE[matrix]</c>).</summary>
+        public int Good => _matrixType == 0 ? GoodScore : PromerGoodScore[_matrixType];
+
+        /// <summary><c>aligner::cont_gap_score()</c> (<c>CONT_GAP_SCORE[matrix]</c>).</summary>
+        public int ContGap => _matrixType == 0 ? ContGapScore : PromerContGapScore[_matrixType];
+
+        /// <summary><c>aligner::match_score(i, j)</c> for two upper-case letters (non-alphabetic symbols must already be <see cref="StopChar"/>).</summary>
+        public int Score(char upperA, char upperB)
+            => _matrixType == 0 ? MatchScore(upperA, upperB) : PromerMatrices[_matrixType][(upperA - 'A') * 26 + (upperB - 'A')];
 
         public static bool IsAlpha(char c) => (c | 0x20) is >= 'a' and <= 'z';
 
@@ -1087,7 +1102,7 @@ public static partial class GenomeAssemblyAnalyzer
             return (mat, Match);
         }
 
-        private static long ScoreMatch(long dct, long cdi, char[] a0, long aBase, char[] b0, long bBase, long n, uint mo)
+        private long ScoreMatch(long dct, long cdi, char[] a0, long aBase, char[] b0, long bBase, long n, uint mo)
         {
             int dir = (mo & DirectionBit) != 0 ? 1 : -1;
             char ac, bc;
@@ -1105,7 +1120,7 @@ public static partial class GenomeAssemblyAnalyzer
                 ac = StopChar;
             if (!IsAlpha(bc))
                 bc = StopChar;
-            return MatchScore(SequenceCase.ToUpperAscii(ac), SequenceCase.ToUpperAscii(bc));
+            return Score(SequenceCase.ToUpperAscii(ac), SequenceCase.ToUpperAscii(bc));
         }
 
         /// <summary>alignSearch (delta == null, search bit set) / alignTarget (delta given, forward align).</summary>
@@ -1115,7 +1130,7 @@ public static partial class GenomeAssemblyAnalyzer
             const long minScore = long.MinValue;
             long highScore = minScore;
             long xhighScore = minScore;
-            long maxDiff = (long)GoodScore * _breakLen;
+            long maxDiff = (long)Good * _breakLen;
 
             long dct;
             long dl = 2, lbound = 0, rbound = 0;
@@ -1208,7 +1223,7 @@ public static partial class GenomeAssemblyAnalyzer
                     {
                         var p = prevD.I[pdi];
                         var (v, u) = ScoreEdit(
-                            unchecked(p.V[Delete] + (p.U[Delete] == None ? 0 : ContGapScore)),
+                            unchecked(p.V[Delete] + (p.U[Delete] == None ? 0 : ContGap)),
                             unchecked(p.V[Insert] + (p.U[Insert] == None ? 0 : OpenGapScore)),
                             unchecked(p.V[Match] + (p.U[Match] == None ? 0 : OpenGapScore)));
                         cur.V[Delete] = v;
@@ -1227,7 +1242,7 @@ public static partial class GenomeAssemblyAnalyzer
                         var p = prevD.I[pdi];
                         var (v, u) = ScoreEdit(
                             unchecked(p.V[Delete] + (p.U[Delete] == None ? 0 : OpenGapScore)),
-                            unchecked(p.V[Insert] + (p.U[Insert] == None ? 0 : ContGapScore)),
+                            unchecked(p.V[Insert] + (p.U[Insert] == None ? 0 : ContGap)),
                             unchecked(p.V[Match] + (p.U[Match] == None ? 0 : OpenGapScore)));
                         cur.V[Insert] = v;
                         cur.U[Insert] = u;

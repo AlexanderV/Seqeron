@@ -349,7 +349,7 @@
 | `variant_statistics` | `VariantCaller.CalculateStatistics` | [doc](../../mcp/tools/annotation/variant_statistics.md) |
 | `variants_to_vcf` | `VariantCaller.ToVcfLines` | [doc](../../mcp/tools/annotation/variants_to_vcf.md) |
 
-## Chromosome (61 tools)
+## Chromosome (66 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -403,12 +403,17 @@
 | `identify_whole_chromosome_aneuploidy` | `ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy` | [doc](../../mcp/tools/chromosome/identify_whole_chromosome_aneuploidy.md) |
 | `length_distribution` | `GenomeAssemblyAnalyzer.CalculateLengthDistribution` | [doc](../../mcp/tools/chromosome/length_distribution.md) |
 | `local_quality` | `GenomeAssemblyAnalyzer.CalculateLocalQuality` | [doc](../../mcp/tools/chromosome/local_quality.md) |
+| `map_miniprot_protein` | `GenomeAssemblyAnalyzer.MapMiniprotProtein` | [doc](../../mcp/tools/chromosome/map_miniprot_protein.md) |
 | `nucmer_align_assemblies` | `GenomeAssemblyAnalyzer.NucmerAlign` | [doc](../../mcp/tools/chromosome/nucmer_align_assemblies.md) |
 | `nx_curve` | `GenomeAssemblyAnalyzer.CalculateNxCurve` | [doc](../../mcp/tools/chromosome/nx_curve.md) |
 | `nx_statistics` | `GenomeAssemblyAnalyzer.CalculateNx` | [doc](../../mcp/tools/chromosome/nx_statistics.md) |
 | `parse_busco_length_cutoffs` | `GenomeAssemblyAnalyzer.ParseBuscoLengthCutoffs` | [doc](../../mcp/tools/chromosome/parse_busco_length_cutoffs.md) |
 | `parse_busco_score_cutoffs` | `GenomeAssemblyAnalyzer.ParseBuscoScoreCutoffs` | [doc](../../mcp/tools/chromosome/parse_busco_score_cutoffs.md) |
 | `predict_g_bands` | `ChromosomeAnalyzer.PredictGBands` | [doc](../../mcp/tools/chromosome/predict_g_bands.md) |
+| `promer_align_assemblies` | `GenomeAssemblyAnalyzer.PromerAlign` | [doc](../../mcp/tools/chromosome/promer_align_assemblies.md) |
+| `promer_anchors_assemblies` | `GenomeAssemblyAnalyzer.FindPromerAnchors` | [doc](../../mcp/tools/chromosome/promer_anchors_assemblies.md) |
+| `promer_clusters_assemblies` | `GenomeAssemblyAnalyzer.FindPromerClusters` | [doc](../../mcp/tools/chromosome/promer_clusters_assemblies.md) |
+| `promer_prepro` | `GenomeAssemblyAnalyzer.FormatPromerPrepro` | [doc](../../mcp/tools/chromosome/promer_prepro.md) |
 | `repeat_content` | `GenomeAssemblyAnalyzer.CalculateRepeatContent` | [doc](../../mcp/tools/chromosome/repeat_content.md) |
 | `show_snps_assemblies` | `GenomeAssemblyAnalyzer.ShowSnps` | [doc](../../mcp/tools/chromosome/show_snps_assemblies.md) |
 | `sort_by_length` | `GenomeAssemblyAnalyzer.SortByLength` | [doc](../../mcp/tools/chromosome/sort_by_length.md) |

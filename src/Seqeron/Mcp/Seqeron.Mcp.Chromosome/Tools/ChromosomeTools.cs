@@ -1232,7 +1232,15 @@ public class ChromosomeTools
         [Description("Minimum intron length (default 30; at least 4).")] int minIntron = SourceGa.DefaultSplicedMinIntron,
         [Description("Maximum intron length for window sizing (default 10000; at least minIntron).")] int maxIntron = SourceGa.DefaultSplicedMaxIntron,
         [Description("E-value cut-off of the seed hits (> 0; default 1e-3).")] double seedMaxEValue = SourceGa.DefaultProteinMaxEValue,
-        [Description("NCBI genetic code (translation table) number of the spliced codon scoring and seed translation, default 1 = Standard; e.g. 4 Mycoplasma (TGA = W), 11 bacterial, 2 vertebrate mitochondrial; tblastn -db_gencode. Unknown number = ArgumentOutOfRange.")] int geneticCode = 1)
+        [Description("NCBI genetic code (translation table) number of the spliced codon scoring and seed translation, default 1 = Standard; e.g. 4 Mycoplasma (TGA = W), 11 bacterial, 2 vertebrate mitochondrial; tblastn -db_gencode. Unknown number = ArgumentOutOfRange.")] int geneticCode = 1,
+        [Description("Search layer: 'seeds' (default; tblastn-style seeds) or 'miniprot' (miniprot's own sketch index, anchor chaining, region refinement and alignment window; seedMaxEValue and maxIntron are then unused, miniprotMaxIntron applies).")] string search = "seeds",
+        [Description("miniprot -k: k-mer size of the index (default 6; miniprot search only).")] int miniprotKmer = 6,
+        [Description("miniprot -M: modimizer bits, sample rate 1/2^M (default 1; miniprot search only).")] int miniprotModBit = 1,
+        [Description("miniprot -b: bits per block (default 8; miniprot search only).")] int miniprotBlockBits = 8,
+        [Description("miniprot -L: minimum ORF length to index, in codons (default 30; miniprot search only).")] int miniprotMinOrfLength = 30,
+        [Description("miniprot -G: maximum intron size (default 200000; miniprot search only).")] int miniprotMaxIntron = 200000,
+        [Description("miniprot -l: k-mer size of the refinement round (default 5; miniprot search only).")] int miniprotKmer2 = 5,
+        [Description("miniprot --outs: output hits must score at least this fraction of the best (default 0.99; miniprot search only).")] double miniprotOutSimilarity = 0.99)
     {
         if (markerSequence is null)
             throw new ArgumentException("Marker sequence cannot be null", nameof(markerSequence));
@@ -1245,8 +1253,71 @@ public class ChromosomeTools
         if (!(seedMaxEValue > 0))
             throw new ArgumentException("Seed E-value cut-off must be positive", nameof(seedMaxEValue));
 
-        return new(SourceGa.FindSplicedProteinHits(markerSequence, assembly.Select(s => (s.Id, s.Sequence)),
-            minIntron, maxIntron, seedMaxEValue, geneticCode: ResolveGeneticCode(geneticCode)));
+        var mode = ResolveSplicedSearch(search);
+        var code = ResolveGeneticCode(geneticCode);
+        if (mode == SourceGa.SplicedSearch.Seeds)
+            return new(SourceGa.FindSplicedProteinHits(markerSequence, assembly.Select(s => (s.Id, s.Sequence)),
+                minIntron, maxIntron, seedMaxEValue, geneticCode: code));
+        return new(SourceGa.FindSplicedProteinHits(markerSequence, assembly.Select(s => (s.Id, s.Sequence)), minIntron, maxIntron, seedMaxEValue,
+            geneticCode: code, search: mode,
+            miniprotIndex: new SourceGa.MiniprotIndexOptions { Kmer = miniprotKmer, ModBit = miniprotModBit, BlockBits = miniprotBlockBits, MinAaLength = miniprotMinOrfLength, GeneticCode = code },
+            miniprotMap: new SourceGa.MiniprotMapOptions { MaxIntron = miniprotMaxIntron, Kmer2 = miniprotKmer2, OutSimilarity = (float)miniprotOutSimilarity }));
+    }
+
+    private static SourceGa.SplicedSearch ResolveSplicedSearch(string? search) => (search ?? "seeds").Trim().ToLowerInvariant() switch
+    {
+        "seeds" => SourceGa.SplicedSearch.Seeds,
+        "miniprot" => SourceGa.SplicedSearch.Miniprot,
+        _ => throw new ArgumentException("Search must be 'seeds' or 'miniprot'", nameof(search)),
+    };
+
+    // ---- miniprot search layer (B10 R4-WP10b) ----
+    [McpServerTool(Name = "map_miniprot_protein", Title = "Assembly — miniprot index, seeds, chains, regions and alignment windows", ReadOnly = true)]
+    [Description("miniprot's search layer for one protein (lh3/miniprot mp_idx_build / mp_map up to mp_align): the assembly is sketched by clean ORFs (stop-free stretches of at least minOrfLength codons per frame, reduced 13-letter alphabet, k-mer k, hash, modimizer sample 1/2^M) into blocks of 2^blockBits nt on both strands; the protein's sampled k-mers are looked up with the box-plot occurrence cut-off, chained at block level (pre-chain) and base level (mp_chain), turned into regions (mp_reg_gen_from_block, mp_set_parent, mp_select_sub -p/-N), refined (re-sketch of the genomic stretch at k = kmer2 and re-chaining) and given the extension window that mp_align aligns. Returns the index size, the query sketch size, the occurrence cut-off, anchor and chain counts and the regions (contig, strand, 0-based half-open contig span, protein span, chain score, anchors, primary/secondary parent) with their alignment windows. Use find_spliced_protein_hits with search = miniprot for the full alignment.")]
+    public static MiniprotMappingResult MapMiniprotProtein(
+        [Description("Protein sequence (amino-acid letters, non-empty).")] string protein,
+        [Description("Assembled nucleotide sequences (id, sequence).")] IReadOnlyList<NamedSequence> assembly,
+        [Description("k-mer size of the index, -k (default 6, 1..7).")] int kmer = 6,
+        [Description("Modimizer bits, -M: sample rate 1/2^M (default 1).")] int modBit = 1,
+        [Description("Bits per block, -b (default 8).")] int blockBits = 8,
+        [Description("Minimum ORF length to index in codons, -L (default 30).")] int minOrfLength = 30,
+        [Description("Maximum intron size, -G (default 200000).")] int maxIntron = 200000,
+        [Description("k-mer size of the refinement round, -l (default 5).")] int kmer2 = 5,
+        [Description("Spliced chaining (default true; false = --no-splice).")] bool spliced = true,
+        [Description("Block-level pre-chaining (default true; false = --no-pre-chain).")] bool preChain = true,
+        [Description("NCBI genetic code (translation table) number, default 1 = Standard (miniprot -T).")] int geneticCode = 1)
+    {
+        if (protein is null)
+            throw new ArgumentException("Protein cannot be null", nameof(protein));
+        if (string.IsNullOrWhiteSpace(protein))
+            throw new ArgumentException("Protein cannot be empty", nameof(protein));
+        if (assembly is null)
+            throw new ArgumentException("Assembly cannot be null", nameof(assembly));
+        var code = ResolveGeneticCode(geneticCode);
+        var mi = SourceGa.BuildMiniprotIndex(assembly.Select(s => (s.Id, s.Sequence)),
+            new SourceGa.MiniprotIndexOptions { Kmer = kmer, ModBit = modBit, BlockBits = blockBits, MinAaLength = minOrfLength, GeneticCode = code });
+        var map = SourceGa.MapMiniprotProtein(mi, protein.Trim().ToUpperInvariant(),
+            new SourceGa.MiniprotMapOptions { MaxIntron = maxIntron, Kmer2 = kmer2, Spliced = spliced, PreChain = preChain });
+        var regions = new List<MiniprotRegionItem>();
+        for (int i = 0; i < map.Regions.Count; i++)
+        {
+            var r = map.Regions[i];
+            var w = map.Windows[i];
+            int contig = r.Vid >> 1;
+            bool rev = (r.Vid & 1) != 0;
+            int len = mi.ContigLength(contig);
+            long wStart = 0, wEnd = 0;
+            if (w.Aligned)
+            {
+                wStart = rev ? len - w.End : w.Start;
+                wEnd = rev ? len - w.Start : w.End;
+            }
+            regions.Add(new MiniprotRegionItem(mi.ContigId(contig), rev ? '-' : '+',
+                rev ? len - r.TargetEnd : r.TargetStart, rev ? len - r.TargetStart : r.TargetEnd, r.QueryStart, r.QueryEnd, r.ChainScore,
+                r.UngappedChainScore, r.Count, r.Parent, r.SubCount,
+                w.Aligned, wStart, wEnd));
+        }
+        return new(mi.BlockCount, mi.PairCount, map.Sketch.Count, map.MaxOccurrence, map.Anchors.Count, map.PreChained.Count, map.Chains.Count, regions);
     }
 
     [McpServerTool(Name = "assess_spliced_protein_completeness", Title = "Assembly — BUSCO-like completeness with spliced protein alignment (miniprot model)", ReadOnly = true)]
@@ -1451,6 +1522,98 @@ public class ChromosomeTools
         if (alignments is null)
             throw new ArgumentException("Alignments cannot be null", nameof(alignments));
         return new(SourceGa.FormatDelta(alignments, referencePath, queryPath));
+    }
+
+    // ===== R4-WP11c (A21-39): promer (protein MUMmer) =====
+
+    private static SourceGa.PromerOptions PromerOptionsOf(int minMatch, int minCluster, int maxGap, double diagonalFactor, int breakLength, int matrix,
+        int maskLength, bool uniqueInBoth, bool maxMatch, bool extend, bool optimize)
+    {
+        if (maxMatch && uniqueInBoth)
+            throw new ArgumentException("maxMatch and uniqueInBoth conflict (promer: multiple matching algorithms selected)", nameof(maxMatch));
+        return new SourceGa.PromerOptions
+        {
+            MinMatch = minMatch, MinCluster = minCluster, MaxGap = maxGap, DiagonalFactor = diagonalFactor, BreakLength = breakLength,
+            Matrix = matrix, MaskLength = maskLength, UniqueInBoth = uniqueInBoth, MaxMatch = maxMatch, Extend = extend, Optimize = optimize,
+        };
+    }
+
+    [McpServerTool(Name = "promer_align_assemblies", Title = "Assembly — promer alignments (six-frame protein MUMmer, PROMER delta)", ReadOnly = true)]
+    [Description("MUMmer 4 promer alignment of assembly 2 (query) against assembly 1 (reference) in amino-acid space: both DNA inputs are translated in all six frames and masked (prepro), anchors come from the protein mummer match finder (-mumreference by default, -l 6 amino acids), clustered by mgaps (-l 20 -s 30 -f .11, fixed diagonal difference 5), then extended by postpro with a BLOSUM matrix (-x 1 BLOSUM45, 2 BLOSUM62, 3 BLOSUM80; gap open -10, extend -1; break length -b 60 amino acids). Returns the PROMER delta records and the delta file text. Coordinates are DNA, 1-based inclusive; start > end marks a reverse-strand frame of either sequence; delta values count amino acids (1 step = 3 nucleotides); referenceFrame/queryFrame are +1..+3 / -1..-3 as show-coords recovers them. Defaults of promer: -l 6, -c 20, -g 30, -d .11, -b 60, -x 2, -m 8, extension and optimisation on. maxMatch = --maxmatch, uniqueInBoth = --mum (they conflict).")]
+    public static PromerAlignmentsResult PromerAlignAssemblies(
+        [Description("Assembly 1 sequences (reference).")] IReadOnlyList<NamedSequence> assembly1,
+        [Description("Assembly 2 sequences (query).")] IReadOnlyList<NamedSequence> assembly2,
+        [Description("Minimum length of a single match in amino acids (promer -l; default 6; at least 2).")] int minMatch = 6,
+        [Description("Minimum cluster length in amino acids (promer -c; default 20).")] int minCluster = 20,
+        [Description("Maximum gap between adjacent matches of a cluster in amino acids (promer -g; default 30).")] int maxGap = 30,
+        [Description("Diagonal difference separation factor (promer -d; default 0.11).")] double diagonalFactor = 0.11,
+        [Description("Extension break length in amino acids (promer -b; 1..10000, default 60).")] int breakLength = 60,
+        [Description("Alignment matrix: 1 BLOSUM45, 2 BLOSUM62 (default), 3 BLOSUM80 (promer -x; MUMmer's own BLOSUM80 table).")] int matrix = 2,
+        [Description("Maximum bookend masking length in amino acids (promer -m; default 8).")] int maskLength = 8,
+        [Description("Anchors unique in both the reference and the query frame (promer --mum) instead of the reference only (--mumreference, default).")] bool uniqueInBoth = false,
+        [Description("All maximal exact matches regardless of uniqueness (promer --maxmatch); conflicts with uniqueInBoth.")] bool maxMatch = false,
+        [Description("Extend alignments off the clusters (false = promer --noextend).")] bool extend = true,
+        [Description("Optimise alignment ends (false = promer --nooptimize).")] bool optimize = true,
+        [Description("Reference path written on line 1 of the delta text (default reference.fa).")] string referencePath = "reference.fa",
+        [Description("Query path written on line 1 of the delta text (default query.fa).")] string queryPath = "query.fa")
+    {
+        ArgumentNullException.ThrowIfNull(assembly1);
+        ArgumentNullException.ThrowIfNull(assembly2);
+        var opts = PromerOptionsOf(minMatch, minCluster, maxGap, diagonalFactor, breakLength, matrix, maskLength, uniqueInBoth, maxMatch, extend, optimize);
+        var items = SourceGa.PromerAlign(assembly1.Select(s => (s.Id, s.Sequence)).ToList(), assembly2.Select(s => (s.Id, s.Sequence)).ToList(), opts);
+        return new(items, SourceGa.FormatPromerDelta(items, referencePath, queryPath));
+    }
+
+    [McpServerTool(Name = "promer_clusters_assemblies", Title = "Assembly — promer match clusters (mgaps in amino-acid space, .cluster file)", ReadOnly = true)]
+    [Description("The cluster half of MUMmer 4 promer (promer --nodelta, postpro -d): the mgaps clusters of protein matches between the six-frame translations of assembly 2 (query) and assembly 1 (reference), split per reference record and frame pair and sorted by first reference start, as the .cluster file lists them. Items give the amino-acid matches (1-based starts in the frame translation); clusterText is the .cluster file text (DNA starts, lengths x 3, gaps). Frames are +1..+3 / -1..-3. Same options and defaults as promer_align_assemblies.")]
+    public static PromerClustersResult PromerClustersAssemblies(
+        [Description("Assembly 1 sequences (reference).")] IReadOnlyList<NamedSequence> assembly1,
+        [Description("Assembly 2 sequences (query).")] IReadOnlyList<NamedSequence> assembly2,
+        [Description("Minimum length of a single match in amino acids (promer -l; default 6; at least 2).")] int minMatch = 6,
+        [Description("Minimum cluster length in amino acids (promer -c; default 20).")] int minCluster = 20,
+        [Description("Maximum gap between adjacent matches of a cluster in amino acids (promer -g; default 30).")] int maxGap = 30,
+        [Description("Diagonal difference separation factor (promer -d; default 0.11).")] double diagonalFactor = 0.11,
+        [Description("Maximum bookend masking length in amino acids (promer -m; default 8).")] int maskLength = 8,
+        [Description("Anchors unique in both the reference and the query frame (promer --mum).")] bool uniqueInBoth = false,
+        [Description("All maximal exact matches regardless of uniqueness (promer --maxmatch); conflicts with uniqueInBoth.")] bool maxMatch = false,
+        [Description("Reference path written on line 1 of the cluster text (default reference.fa).")] string referencePath = "reference.fa",
+        [Description("Query path written on line 1 of the cluster text (default query.fa).")] string queryPath = "query.fa")
+    {
+        ArgumentNullException.ThrowIfNull(assembly1);
+        ArgumentNullException.ThrowIfNull(assembly2);
+        var opts = PromerOptionsOf(minMatch, minCluster, maxGap, diagonalFactor, 60, 2, maskLength, uniqueInBoth, maxMatch, true, true);
+        var items = SourceGa.FindPromerClusters(assembly1.Select(s => (s.Id, s.Sequence)).ToList(), assembly2.Select(s => (s.Id, s.Sequence)).ToList(), opts);
+        return new(items, SourceGa.FormatPromerClusters(items, referencePath, queryPath));
+    }
+
+    [McpServerTool(Name = "promer_anchors_assemblies", Title = "Assembly — promer protein match finder (mummer over six-frame translations)", ReadOnly = true)]
+    [Description("The protein mummer run of MUMmer 4 promer: maximal exact matches of at least minMatch amino acids between the masked six-frame translation of assembly 1 (reference, all frames of all records concatenated; 1-based start in that text) and every frame of assembly 2 (query, frame 1..6, 4..6 = reverse strand; 1-based start in the masked frame). Match types: unique in the reference (--mumreference, default), unique in both (--mum) or all maximal matches (--maxmatch).")]
+    public static PromerAnchorsResult PromerAnchorsAssemblies(
+        [Description("Assembly 1 sequences (reference).")] IReadOnlyList<NamedSequence> assembly1,
+        [Description("Assembly 2 sequences (query).")] IReadOnlyList<NamedSequence> assembly2,
+        [Description("Minimum length of a single match in amino acids (promer -l; default 6; at least 2).")] int minMatch = 6,
+        [Description("Maximum bookend masking length in amino acids (promer -m; default 8).")] int maskLength = 8,
+        [Description("Anchors unique in both the reference and the query frame (promer --mum).")] bool uniqueInBoth = false,
+        [Description("All maximal exact matches regardless of uniqueness (promer --maxmatch); conflicts with uniqueInBoth.")] bool maxMatch = false)
+    {
+        ArgumentNullException.ThrowIfNull(assembly1);
+        ArgumentNullException.ThrowIfNull(assembly2);
+        var opts = PromerOptionsOf(minMatch, 20, 30, 0.11, 60, 2, maskLength, uniqueInBoth, maxMatch, true, true);
+        return new(SourceGa.FindPromerAnchors(assembly1.Select(s => (s.Id, s.Sequence)).ToList(), assembly2.Select(s => (s.Id, s.Sequence)).ToList(), opts));
+    }
+
+    [McpServerTool(Name = "promer_prepro", Title = "Assembly — promer prepro (six-frame translation and bookend masking)", ReadOnly = true)]
+    [Description("Stage 1 of MUMmer 4 promer (prepro -r / -q): every record translated in all six frames (translate.cc esttrans algorithm, IUPAC-aware codon table) and masked: a terminator (X for the reference, O for a query) is appended, in a query every X becomes O, every stop becomes J and a stretch of at most maskLength residues between two stops is overwritten by the mask character. A reference gets one header '>allcontigs <fileName>' and all frames concatenated; a query gets a '>id.frame' record per frame; sequence lines hold 60 characters.")]
+    public static PromerPreproResult PromerPrepro(
+        [Description("Sequences (id, DNA).")] IReadOnlyList<NamedSequence> sequences,
+        [Description("true = reference mode (prepro -r), false = query mode (prepro -q).")] bool isReference = true,
+        [Description("Maximum bookend masking length in amino acids (promer -m; default 8).")] int maskLength = 8,
+        [Description("File name written in the reference header (default reference).")] string fileName = "reference")
+    {
+        ArgumentNullException.ThrowIfNull(sequences);
+        if (maskLength < 0)
+            throw new ArgumentException("Mask length must be non-negative", nameof(maskLength));
+        return new(SourceGa.FormatPromerPrepro(sequences.Select(s => (s.Id, s.Sequence)).ToList(), isReference, maskLength, fileName ?? "reference"));
     }
 
     [McpServerTool(Name = "find_orf_segments", Title = "Assembly — Stop-delimited ORF segments (six-frame translation)", ReadOnly = true)]

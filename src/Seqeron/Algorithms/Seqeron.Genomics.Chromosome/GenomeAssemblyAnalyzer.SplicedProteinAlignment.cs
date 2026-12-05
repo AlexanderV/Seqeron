@@ -485,7 +485,12 @@ public static partial class GenomeAssemblyAnalyzer
     /// <param name="twoHitWindow">tblastn two-hit window of the seeding (default 40).</param>
     /// <param name="geneticCode">Genetic code of the seed translation and of the spliced codon scoring (default Standard = NCBI table 1;
     /// tblastn <c>-db_gencode</c>). Stops and sense codons follow the chosen table; the donor/acceptor model is unchanged.</param>
-    /// <returns>Hits ordered by contig order, strand and start.</returns>
+    /// <param name="search">Search layer: <see cref="SplicedSearch.Seeds"/> (default, tblastn-style seeds and the clustering above) or
+    /// <see cref="SplicedSearch.Miniprot"/> (miniprot's own search layer, see <see cref="FindMiniprotSplicedHits"/>; <paramref name="seedMaxEValue"/>,
+    /// <paramref name="maxIntron"/>, <paramref name="neighborhoodThreshold"/> and <paramref name="twoHitWindow"/> are then unused: <see cref="MiniprotMapOptions.MaxIntron"/> applies).</param>
+    /// <param name="miniprotIndex">Index options of the miniprot search layer (default miniprot's <c>-k 6 -M 1 -L 30 -b 8</c>).</param>
+    /// <param name="miniprotMap">Mapping options of the miniprot search layer (default miniprot's defaults).</param>
+    /// <returns>Hits ordered by contig order, strand and start (miniprot search: by decreasing alignment score).</returns>
     public static IReadOnlyList<SplicedProteinHit> FindSplicedProteinHits(
         string proteinMarker,
         IEnumerable<(string Id, string Sequence)> assembly,
@@ -494,13 +499,18 @@ public static partial class GenomeAssemblyAnalyzer
         double seedMaxEValue = DefaultProteinMaxEValue,
         int neighborhoodThreshold = ProteinNeighborhoodThreshold,
         int twoHitWindow = ProteinTwoHitWindow,
-        GeneticCode? geneticCode = null)
+        GeneticCode? geneticCode = null,
+        SplicedSearch search = SplicedSearch.Seeds,
+        MiniprotIndexOptions? miniprotIndex = null,
+        MiniprotMapOptions? miniprotMap = null)
     {
         ArgumentNullException.ThrowIfNull(proteinMarker);
         ArgumentNullException.ThrowIfNull(assembly);
         ValidateSplicedOptions(minIntron, maxIntron);
         string marker = RequireProteinMarker("marker", proteinMarker, nameof(proteinMarker));
         var seqs = MaterializeAssembly(assembly, nameof(assembly));
+        if (search == SplicedSearch.Miniprot)
+            return FindMiniprotSplicedHits(marker, seqs, minIntron, geneticCode, miniprotIndex, miniprotMap);
         return FindSplicedHitsCore(marker, seqs, minIntron, maxIntron, seedMaxEValue, neighborhoodThreshold, twoHitWindow, geneticCode);
     }
 
@@ -551,6 +561,135 @@ public static partial class GenomeAssemblyAnalyzer
             complete / (double)n * 100, duplicated / (double)n * 100);
     }
 
+    /// <summary>Search layer of <see cref="FindSplicedProteinHits"/>.</summary>
+    public enum SplicedSearch
+    {
+        /// <summary>tblastn-style seed hits clustered into loci (the A11-3b model).</summary>
+        Seeds,
+
+        /// <summary>miniprot's search layer: sketch index, anchor chaining, region refinement and alignment window (<see cref="FindMiniprotSplicedHits"/>).</summary>
+        Miniprot,
+    }
+
+    /// <summary>Aligns the marker to the contig window [ws, we] (forward coordinates, inclusive) on one strand; null when nothing aligns or the locus was already reported.</summary>
+    private static SplicedProteinHit? AlignSplicedLocus(
+        string marker, string id, string contig, char strand, int ws, int we, int minIntron, GeneticCode? geneticCode,
+        HashSet<(string, char, int, int)> seen)
+    {
+        int m = marker.Length;
+        string window = contig.Substring(ws, we - ws + 1);
+        string coding = strand == '+' ? window : DnaSequence.GetReverseComplementString(window);
+        var aln = AlignProteinToWindow(marker, coding, minIntron, geneticCode);
+        if (aln is null)
+            return null;
+        int Map(int p) => strand == '+' ? ws + p : we - p;
+        var exons = aln.Exons.Select(e => strand == '+'
+            ? new SplicedExon(Map(e.NucStart), Map(e.NucEnd), e.ResStart, e.ResEnd)
+            : new SplicedExon(Map(e.NucEnd), Map(e.NucStart), e.ResStart, e.ResEnd)).ToList();
+        var introns = aln.Introns.Select(i => $"{coding.Substring(i.Start, 2)}-{coding.Substring(i.End - 1, 2)}").ToList();
+        int start = exons.Min(e => e.Start), end = exons.Max(e => e.End);
+        if (!seen.Add((id, strand, start, end)))
+            return null;
+        int aligned = aln.ResidueEnd - aln.ResidueStart + 1;
+        var hit = new MarkerHit(id, strand, start, end, aln.ResidueStart, aln.ResidueEnd,
+            Math.Min(1.0, aln.Identities / (double)aligned), aligned / (double)m);
+        SplicedExon? stop = null;
+        if (aln.HasTerminalStop)
+            stop = strand == '+'
+                ? new SplicedExon(Map(aln.NucEnd + 1), Map(aln.NucEnd + 3), aln.ResidueEnd + 1, aln.ResidueEnd + 1)
+                : new SplicedExon(Map(aln.NucEnd + 3), Map(aln.NucEnd + 1), aln.ResidueEnd + 1, aln.ResidueEnd + 1);
+        return new SplicedProteinHit(hit, aln.Score, exons, introns, aln.Frameshifts,
+            aln.StopCodons, aln.DistStop, stop, aln.ExonStopCodons);
+    }
+
+    /// <summary>
+    /// Spliced alignments of a protein marker found with miniprot's search layer (Li 2023; <c>mp_map</c> of the lh3/miniprot sources, see
+    /// <see cref="MapMiniprotProtein"/>): the assembly is indexed with the reduced-alphabet ORF sketch, the marker's sampled k-mers are looked up,
+    /// the anchors are chained at block and base level, regions are generated, refined and selected, and the window of every surviving
+    /// region (<c>mp_align</c>'s extension bounds) is aligned with the spliced model of <see cref="AlignProteinToWindow"/>. The alignment
+    /// scores then drive miniprot's own hit selection: <c>mp_sort_reg</c>, <c>mp_set_parent</c>, <c>mp_select_sub</c> (<c>-p</c>, <c>-N</c>),
+    /// <c>mp_select_multi_exon</c> and the output filters <c>--outs</c> / <c>--outc</c> / <c>--outn</c>. Hits are returned in that rank order.
+    /// </summary>
+    /// <remarks>
+    /// miniprot aligns anchor gaps with a global DP and extends the ends with X-drop (<c>ns_global_gs16b</c>); here every window is aligned with the local spliced DP of
+    /// <see cref="AlignProteinToWindow"/>, and a window larger than <see cref="SplicedMaxWindowCells"/> cells is shrunk symmetrically around the region (a region that
+    /// alone exceeds the bound is skipped). Markers need at least one clean ORF of <see cref="MiniprotIndexOptions.MinAaLength"/> codons and three chained k-mers, so very short
+    /// toy genes are not found (as in miniprot).
+    /// </remarks>
+    public static IReadOnlyList<SplicedProteinHit> FindMiniprotSplicedHits(
+        string proteinMarker,
+        IEnumerable<(string Id, string Sequence)> assembly,
+        int minIntron = DefaultSplicedMinIntron,
+        GeneticCode? geneticCode = null,
+        MiniprotIndexOptions? indexOptions = null,
+        MiniprotMapOptions? mapOptions = null)
+    {
+        ArgumentNullException.ThrowIfNull(proteinMarker);
+        ArgumentNullException.ThrowIfNull(assembly);
+        ValidateSplicedOptions(minIntron, Math.Max(minIntron, DefaultSplicedMaxIntron));
+        string marker = RequireProteinMarker("marker", proteinMarker, nameof(proteinMarker));
+        return FindMiniprotSplicedHits(marker, MaterializeAssembly(assembly, nameof(assembly)), minIntron, geneticCode, indexOptions, mapOptions);
+    }
+
+    private static List<SplicedProteinHit> FindMiniprotSplicedHits(
+        string marker, List<(string Id, string Sequence)> assembly, int minIntron, GeneticCode? geneticCode,
+        MiniprotIndexOptions? indexOptions, MiniprotMapOptions? mapOptions)
+    {
+        var io = indexOptions ?? new MiniprotIndexOptions();
+        if (io.GeneticCode is null && geneticCode is not null) io = io with { GeneticCode = geneticCode };
+        var mo = mapOptions ?? new MiniprotMapOptions();
+        var mi = BuildMiniprotIndex(assembly, io);
+        var mapping = MapMiniprotProtein(mi, marker, mo);
+        int m = marker.Length;
+        long maxLen = SplicedMaxWindowCells / m;
+        var seen = new HashSet<(string, char, int, int)>();
+        var aligned = new List<MiniprotRegion>();
+        for (int i = 0; i < mapping.Regions.Count; i++)
+        {
+            var region = mapping.Regions[i];
+            var win = mapping.Windows[i];
+            if (!win.Aligned) continue;
+            long ws = win.Start, we = win.End;
+            if (region.TargetEnd - region.TargetStart > maxLen) continue;
+            if (we - ws > maxLen)
+            {
+                long extra = (maxLen - (region.TargetEnd - region.TargetStart)) / 2;
+                ws = Math.Max(ws, region.TargetStart - extra);
+                we = Math.Min(we, region.TargetEnd + extra);
+            }
+            int contig = region.Vid >> 1;
+            bool rev = (region.Vid & 1) != 0;
+            int len = mi.ContigLength(contig);
+            int fws = (int)(rev ? len - we : ws), fwe = (int)(rev ? len - ws : we) - 1;
+            var hit = AlignSplicedLocus(marker, mi.ContigId(contig), assembly[contig].Sequence, rev ? '-' : '+', fws, fwe, minIntron, geneticCode, seen);
+            if (hit is null) continue;
+            int hs = hit.Hit.Start, he = hit.Hit.End;
+            aligned.Add(new MiniprotRegion
+            {
+                Vid = region.Vid, Count = region.Count, ChainScore = region.ChainScore, UngappedChainScore = region.UngappedChainScore,
+                QueryStart = hit.Hit.MarkerStart, QueryEnd = hit.Hit.MarkerEnd + 1,
+                TargetStart = rev ? len - (he + 1) : hs, TargetEnd = rev ? len - hs : he + 1,
+                AlignmentScore = hit.Score, ExonCount = hit.Exons.Count, Tag = hit,
+            });
+        }
+
+        var reg = SortMiniprotRegions(aligned);
+        SetMiniprotParents(reg, mo.MaskLevel, mo.MaskLength, mi.Options.Kmer);
+        SelectMiniprotSecondary(reg, mo.PrimaryRatio, mi.Options.Kmer * 2, mo.BestN);
+        PreferMiniprotMultiExon(reg, mo.IntronOpen);
+        var result = new List<SplicedProteinHit>();
+        if (reg.Count == 0) return result;
+        int best = reg[0].Score;
+        for (int j = 0; j < reg.Count && j < mo.OutCount; j++)
+        {
+            var r = reg[j];
+            if (r.Score <= 0 || r.Score < (double)best * mo.OutSimilarity) continue;
+            if (r.QueryEnd - r.QueryStart < (double)m * mo.OutCoverage) continue;
+            result.Add((SplicedProteinHit)r.Tag!);
+        }
+        return result;
+    }
+
     private static void ValidateSplicedOptions(int minIntron, int maxIntron)
     {
         if (minIntron < 4)
@@ -596,29 +735,9 @@ public static partial class GenomeAssemblyAnalyzer
                         continue;
                     pad = (int)Math.Min(pad, (maxLen - span) / 2);
                     int ws = Math.Max(0, from - pad), we = Math.Min(contig.Length - 1, to + pad);
-                    string window = contig.Substring(ws, we - ws + 1);
-                    string coding = strand == '+' ? window : DnaSequence.GetReverseComplementString(window);
-                    var aln = AlignProteinToWindow(marker, coding, minIntron, geneticCode);
-                    if (aln is null)
-                        continue;
-                    int Map(int p) => strand == '+' ? ws + p : we - p;
-                    var exons = aln.Exons.Select(e => strand == '+'
-                        ? new SplicedExon(Map(e.NucStart), Map(e.NucEnd), e.ResStart, e.ResEnd)
-                        : new SplicedExon(Map(e.NucEnd), Map(e.NucStart), e.ResStart, e.ResEnd)).ToList();
-                    var introns = aln.Introns.Select(i => $"{coding.Substring(i.Start, 2)}-{coding.Substring(i.End - 1, 2)}").ToList();
-                    int start = exons.Min(e => e.Start), end = exons.Max(e => e.End);
-                    if (!seen.Add((id, strand, start, end)))
-                        continue;
-                    int aligned = aln.ResidueEnd - aln.ResidueStart + 1;
-                    var hit = new MarkerHit(id, strand, start, end, aln.ResidueStart, aln.ResidueEnd,
-                        Math.Min(1.0, aln.Identities / (double)aligned), aligned / (double)m);
-                    SplicedExon? stop = null;
-                    if (aln.HasTerminalStop)
-                        stop = strand == '+'
-                            ? new SplicedExon(Map(aln.NucEnd + 1), Map(aln.NucEnd + 3), aln.ResidueEnd + 1, aln.ResidueEnd + 1)
-                            : new SplicedExon(Map(aln.NucEnd + 3), Map(aln.NucEnd + 1), aln.ResidueEnd + 1, aln.ResidueEnd + 1);
-                    result.Add(new SplicedProteinHit(hit, aln.Score, exons, introns, aln.Frameshifts,
-                        aln.StopCodons, aln.DistStop, stop, aln.ExonStopCodons));
+                    var located = AlignSplicedLocus(marker, id, contig, strand, ws, we, minIntron, geneticCode, seen);
+                    if (located is not null)
+                        result.Add(located);
                 }
             }
         }
