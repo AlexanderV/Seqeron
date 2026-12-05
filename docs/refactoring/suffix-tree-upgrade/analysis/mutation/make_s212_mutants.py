@@ -65,7 +65,7 @@ m('D05', 'IncludePsi is not passed on', F, 'IncludePsi = options.IncludePsi,', '
 m('D06', 'IncludeRmq is not passed on', F, 'IncludeRmq = options.IncludeRmq,', 'IncludeRmq = false,', F_FACADE)
 m('D07', 'ChildCodec is not passed on', F, 'ChildCodec = options.ChildCodec is { } codec ? (ChildCodec)(int)codec : null,', 'ChildCodec = null,', '(' + T + 'Builder.FacadeFamiliesTests|' + T + 'Builder.BuildResultTests)')
 m('D08', 'the token is not passed on', F, 'Cancellation = cancellation,', 'Cancellation = default,', F_CANCEL)
-m('D09', 'the callback is not passed on', F, 'Progress = progress is null ? null : new ProgressSink', 'Progress = null ?? (progress is null ? null : null as Action<EsaBuildPhase, double>); _ = progress is null ? null : new ProgressSink', F_FACADE)
+m('D09', 'the callback is not passed on', F, 'Progress = progress is null ? null : new ProgressSink', 'Progress = true ? null : new ProgressSink', F_FACADE)
 m('D10', 'the experiment is not applied', F, 'if (seam?.Experiment is { } experiment) mapped = experiment(mapped);', '', '(' + T + 'Builder.FacadeFamiliesTests)')
 m('R01', 'the result says the length of the text is the size of the container', F, '            r.N,\n            r.Sigma,', '            r.FileSize,\n            r.Sigma,', F_FACADE)
 m('R02', 'the result has no alphabet size', F, '            r.Sigma,\n            r.FileSize,', '            0,\n            r.FileSize,', F_FACADE)

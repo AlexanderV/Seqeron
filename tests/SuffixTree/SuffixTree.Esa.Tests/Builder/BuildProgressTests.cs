@@ -179,6 +179,21 @@ public sealed class BuildProgressTests
     }
 
     [Test]
+    public void TheElapsedTimeOfAReport_IsTheTimeSinceTheCallOfBuild()
+    {
+        using var c = new ResumeCase(s_text);
+        var progress = new RecordingProgress();
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        // the build is held for a quarter of a second after its text is packed: the reports after that point carry at least that much, none carries more than the call took
+        EsaIndexBuilder.BuildWith(IIndexInput.FromTextFile(c.Input), c.Target, BuilderSupport.Quick(), progress, new EsaBuildSeam { Experiment = o => o with { Hook = name => { if (name == SesaHooks.Packed) BuilderSupport.Pause(250); } } }, CancellationToken.None);
+        TimeSpan call = System.Diagnostics.Stopwatch.GetElapsedTime(t0);
+        IReadOnlyList<EsaBuildProgress> reports = progress.Reports;
+        Assert.That(reports[0].Elapsed, Is.LessThan(TimeSpan.FromMilliseconds(250)), "the first report is made soon after the call");
+        Assert.That(reports[^1].Elapsed, Is.GreaterThanOrEqualTo(TimeSpan.FromMilliseconds(250)), "the last report carries the time that the build was held");
+        Assert.That(reports.Max(r => r.Elapsed), Is.LessThanOrEqualTo(call), "no report carries more than the call took");
+    }
+
+    [Test]
     public void ANullCallback_PassesNothingDown_ANonNullOne_PassesAReporter()
     {
         using var c = new ResumeCase(s_text);
