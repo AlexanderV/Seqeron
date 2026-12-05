@@ -322,7 +322,7 @@ public sealed class BuildCancellationTests
     [TestCase(1, 0, 24, 150)]
     [TestCase(3, 0, 24, 150)]
     [TestCase(1, 60_000, 24, 1000)]
-    [TestCase(1, -20_000, 24, 1000)]
+    [TestCase(1, -20_000, 24, 100)]
     [HangLimit(900)]
     public void AfterARequestAtAnyOperationOfTheBuild_OnlyAFewMoreReadsAndWritesAreMade(int threads, int letters, int mostReads, int mostOperations)
     {
@@ -339,7 +339,7 @@ public sealed class BuildCancellationTests
             SesaBuilder.Build(dry.Input, dry.Target, Options() with { Counters = counters });
             total = Interlocked.Read(ref counted);
         }
-        int points = text.Length >= 20_000 ? 12 : 24;
+        int points = text.Length >= 40_000 ? 12 : 24;
         var worst = new List<string>();
         long mostSeenReads = 0, mostSeenOperations = 0;
         for (int i = 1; i <= points; i++)
