@@ -28,6 +28,9 @@ internal sealed class PackedTextWriterOptions
 
     /// <summary>Called between the two passes (tests change the input there).</summary>
     internal Action? BetweenPasses { get; init; }
+
+    /// <summary>The caller's token, looked at before every block of both passes (the stub of the first commit does not look at it).</summary>
+    internal CancellationToken Cancellation { get; init; }
 }
 
 /// <summary>

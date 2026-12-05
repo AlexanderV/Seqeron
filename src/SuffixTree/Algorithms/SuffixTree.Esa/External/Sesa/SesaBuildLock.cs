@@ -21,9 +21,10 @@ internal sealed class SesaBuildLock : IDisposable
 
     /// <summary>Takes the lock.</summary>
     /// <exception cref="IOException">Another build of the target holds it (or the file cannot be created).</exception>
-    internal static SesaBuildLock Acquire(string path)
+    internal static SesaBuildLock Acquire(string path, string? target = null)
     {
         ArgumentNullException.ThrowIfNull(path);
+        _ = target;
         try
         {
             var stream = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1);

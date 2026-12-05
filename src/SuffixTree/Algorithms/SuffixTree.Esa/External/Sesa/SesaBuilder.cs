@@ -146,6 +146,12 @@ internal sealed record SesaBuildOptions
 
     /// <summary>Test hook passed to PH4 (<see cref="LcpChildOptions.Trace"/>).</summary>
     internal Action<string>? LcpTrace { get; init; }
+
+    /// <summary>The caller's token (work package S2.12; the stub of the first commit does not look at it).</summary>
+    internal CancellationToken Cancellation { get; init; }
+
+    /// <summary>Called with the phase and the fraction of it that is done, on the calling thread (work package S2.12; the stub of the first commit never calls it).</summary>
+    internal Action<EsaBuildPhase, double>? Progress { get; init; }
 }
 
 /// <summary>Wall seconds of the phases of one build.</summary>
