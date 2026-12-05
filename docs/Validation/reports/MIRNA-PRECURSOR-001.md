@@ -1,6 +1,26 @@
 # Validation Report: MIRNA-PRECURSOR-001 — Pre-miRNA Hairpin Detection
 
 - **Validated:** 2026-06-24   **Area:** MiRNA
+- **Re-reviewed:** 2026-11-25 (campaign 2026-09, batch B13) — Stage A PASS-WITH-NOTES, Stage B FAIL→FIXED (F8–F10, see below and `docs/Validation/review-2026-09/B13.md`).
+
+> **2026-11-25 B13 review (F40).** `FindPreMiRnaHairpins` is now MFE-fold based by default: every window is folded with the canonical MFE engine and accepted by the Ambros ≥ 16 bp / Bartel loop 3–25 / Zhang MFEI ≥ 0.85 criteria of `AssessHairpinByMfe` (the `FindPreMiRnaHairpinsByMfe` scan, now parallelised over window starts with ordered output), then mapped onto the unchanged `PreMiRna` record: Structure/FreeEnergy = MFE fold, mature = 22 nt from the 5′ base of the outermost pair, star = Dicer 2-nt-3′-overhang partner (miRDeep2 `find_star`, same code as `PredictDroshaDicerCleavage`; no basal-junction knowledge ⇒ no Drosha ruler). The previous consecutive-pairing screen is the opt-in `useConsecutiveScreen: true` (signature backward compatible: `…, matureLength = 22, bool useConsecutiveScreen = false, double minMfei = 0.85`). ViennaRNA 2.8 `RNA.fold` on the 5 miRBase pri-miRNA hairpins of `RealPriMiRnas`: hsa-mir-21 and let-7a-1 (and mir-16-1, mir-155, mir-30a) are detected by default — all 554 accepted windows have the Vienna dot-bracket, |ΔG° − Vienna| ≤ 0.53 (mir-21 [1,71] −35.17/−34.70; let-7a-1 [0,79] −34.31/−34.20). Cost: ≈ 20 ms per window; use the screen for very long sequences. Tests: the screen-semantics tests of Unit/Properties/Metamorphic/Fuzz/Combinatorial now pass `useConsecutiveScreen: true`; new F40 tests lock the default (Vienna structure/energy, find_star star, screen option). Earlier text below that calls the heuristic "the default" describes the screen mode.
+
+> **2026-11-25 B13 review.** (F8) The heuristic's `FreeEnergy` was an inline Turner sum (stacks + initiation +
+> terminal mismatch + AU/GU on outer/closing pair) without the NNDB special hairpin loops, UU/GA and GG
+> first-mismatch bonuses, special GU closure, all-C penalty and GGUC special stack, duplicating
+> `RnaSecondaryStructure`. It is now the canonical stem-loop energy (`FindStemLoops` with the loop fixed →
+> `CalculateStemEnergy` + `CalculateHairpinLoopEnergy`), and the dot-bracket comes from the canonical
+> renderer. GA-first-mismatch hairpin (57 nt): −44.80 (NNDB; ViennaRNA 2.8 −44.70) vs −43.90 before; UUCG-tetraloop hairpin −37.66 (Vienna −37.60). (F9) The stem
+> was truncated at an unsourced `min(n/2 − 5, 35)`, so every reported loop was ≥ 10 nt (ValidHairpin57
+> reported 23 bp/11 nt, −43.50, although bases 23–24 pair with 32–33; the real consecutive stem is 27 bp/3 nt,
+> −48.48 = engine MFE, Vienna −48.40) and perfect stems > 35 bp were rejected as a > 25-nt "loop". The stem
+> now extends while the mirrored bases pair, down to the NNDB 3-nt minimum loop. (F10) A hard-coded
+> `n < 55` rejection silently overrode `minHairpinLength`; `matureLength ≤ 0` / negative lengths crashed
+> lazily. The caller's window is now the only length gate, with eager `ArgumentOutOfRangeException`
+> validation (also `FindPreMiRnaHairpinsByMfe`). MFEI's GC% now uses the canonical
+> `CalculateGcFractionFast` (non-nucleotide symbols excluded). Sources opened: NNDB Turner 2004 hairpin page +
+> parameter files; ViennaRNA 2.8 `eval_structure`/`fold` (33-window cross-check, max |Δ| 0.24 kcal/mol from
+> Vienna's 0.1-kcal tables).
 - **Updated:** 2026-06-24 — added opt-in MFE-structure-based detection (reuses the RNA-STRUCT-001 Zuker–Stiegler folder); Status reset to ☐ for re-validation.
 - **Updated:** 2026-06-25 — added opt-in **trained** structure/sequence-feature natural-vs-background classifier (`ClassifyPreMiRna`); miRBase positives vs di-shuffled negatives; held-out AUC = 1.0; no GPL miRDeep2 code. Status stays ☐.
 - **Canonical method(s):** `MiRnaAnalyzer.FindPreMiRnaHairpins(sequence, minHairpinLength=55, maxHairpinLength=120, matureLength=22)` (default heuristic); internal helper `AnalyzeHairpin`; energy via `CalculateHairpinEnergy`. **New opt-in:** `FindPreMiRnaHairpinsByMfe`, `AssessHairpinByMfe`, `CalculateMfeIndex` — fold the candidate with `RnaSecondaryStructure.CalculateMfeStructure` (RNA-STRUCT-001) and derive hairpin features (single terminal loop, paired-stem count, ΔG°, AMFE, MFEI) from the real MFE structure.
@@ -57,7 +77,7 @@
 > (3p) coordinates, and the 2-nt overhangs. **Cross-checked** against miRBase hsa-miR-21-5p
 > (MIMAT0000076): with an 11-nt lower stem prepended so the +11 ruler lands at the annotated 5p start,
 > the predicted mature equals `UAGCUUAUCAGACUGAUGUUGA` exactly (DD4). Defaults and existing methods are
-> unchanged. New tests DD1–DD10 in `MiRnaAnalyzer_PreMiRna_Tests.cs`. **Honest residual (data-blocked):**
+> unchanged. New tests DD1–DD10 in `MiRnaAnalyzer_PreMiRna_Tests.cs`. **Residual at that time (superseded by F42 Triplet-SVM / ClassifyPreMiRna; MiPred open, WP-R2-1):**
 > a competitive **trained** natural-vs-background precursor classifier (miRDeep2-style fitted
 > probabilistic model) — requires a trained model and labelled data. Status remains ☐ (registry
 > unchanged; not previously ☑).

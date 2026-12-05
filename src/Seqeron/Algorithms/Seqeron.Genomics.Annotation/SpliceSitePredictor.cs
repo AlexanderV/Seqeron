@@ -53,8 +53,73 @@ public static class SpliceSitePredictor
         Donor,      // 5' splice site (GT/GU)
         Acceptor,   // 3' splice site (AG)
         Branch,     // Branch point (A)
-        U12Donor,   // Minor spliceosome donor (AT/AU)
-        U12Acceptor // Minor spliceosome acceptor (AC)
+        U12Donor,   // Minor spliceosome donor (/RTATCCTY: AT-AC or GT-AG U12 introns)
+        U12Acceptor // Minor spliceosome acceptor (AC or AG terminus; U12 branch site UUCCUUAAC)
+    }
+
+    /// <summary>
+    /// Scoring model for <see cref="FindDonorSites(string, double, bool, DonorScoringModel, ShapiroSenapathyCategory)"/>.
+    /// </summary>
+    public enum DonorScoringModel
+    {
+        /// <summary>Shapiro &amp; Senapathy (1987) consensus-value score on positions -2..+6,
+        /// reported in [0, 1] (the published 0-100 score divided by 100). Default.</summary>
+        ShapiroSenapathy,
+
+        /// <summary>Yeo &amp; Burge (2004) MaxEntScan <c>score5ss</c> in bits on the 9-nt window
+        /// -3..+6 (<see cref="ScoreDonorMaxEnt"/>); <c>minScore</c> is then a threshold in bits.</summary>
+        MaxEntScan
+    }
+
+    /// <summary>
+    /// Scoring model for <see cref="FindAcceptorSites(string, double, bool, AcceptorScoringModel, ShapiroSenapathyCategory)"/>.
+    /// </summary>
+    public enum AcceptorScoringModel
+    {
+        /// <summary>Shapiro &amp; Senapathy (1987) 3' splice-site score on positions -14..+1
+        /// (pyrimidine region best 8 of 10 + CAGG), reported in [0, 1] (published 0-100 / 100). Default.</summary>
+        ShapiroSenapathy,
+
+        /// <summary>Yeo &amp; Burge (2004) MaxEntScan <c>score3ss</c> in bits on the 23-nt window
+        /// -20..+3 (<see cref="ScoreAcceptorMaxEnt"/>); <c>minScore</c> is then a threshold in bits.</summary>
+        MaxEntScan
+    }
+
+    /// <summary>
+    /// Branch-point consensus model for <see cref="FindBranchPoints(string, int, int, double, BranchPointModel)"/>.
+    /// </summary>
+    public enum BranchPointModel
+    {
+        /// <summary>Human <c>yUnAy</c> (Gao et al. 2008), conservation-weighted. Default.</summary>
+        HumanYUnAy,
+
+        /// <summary><i>S. cerevisiae</i> <c>UACUAAC</c> (Langford &amp; Gallwitz 1983), match fraction.</summary>
+        YeastUACUAAC
+    }
+
+    /// <summary>
+    /// GENBANK category subtable of Shapiro &amp; Senapathy (1987) Table 1 used for the
+    /// donor (5' splice site) and acceptor (3' splice site) percentages. The paper scores a sequence with the subtable of
+    /// its organism; <see cref="Primate"/> is the default (human sequences).
+    /// </summary>
+    public enum ShapiroSenapathyCategory
+    {
+        /// <summary>Primate (542 5' ss, 542 3' ss).</summary>
+        Primate,
+        /// <summary>All seven GENBANK categories pooled (1446 5' ss, 1432 3' ss).</summary>
+        Total,
+        /// <summary>Rodent (393 5' ss, 378 3' ss).</summary>
+        Rodent,
+        /// <summary>Other mammals (65 5' ss, 67 3' ss).</summary>
+        OtherMammal,
+        /// <summary>Other vertebrates (209 5' ss, 202 3' ss).</summary>
+        OtherVertebrate,
+        /// <summary>Invertebrates (80 5' ss, 86 3' ss).</summary>
+        Invertebrate,
+        /// <summary>Plants (111 5' ss, 110 3' ss).</summary>
+        Plant,
+        /// <summary>Viruses (46 5' ss, 47 3' ss).</summary>
+        Viral
     }
 
     /// <summary>
@@ -117,37 +182,167 @@ public static class SpliceSitePredictor
 
     #region Position Weight Matrices
 
-    // Donor site IUPAC consensus: MAG|GURAGU (M=A/C, R=A/G)
-    // Positions -3 to +5 relative to exon-intron boundary (9 positions total).
-    // Binary weights: 1.0 = matches consensus nucleotide(s), 0.0 = no match.
-    // Sources: Shapiro & Senapathy (1987) NAR 15:7155; Mount (1982) NAR 10:459;
-    //          Burge et al. (1999) The RNA World, CSHL Press.
-    private static readonly Dictionary<int, Dictionary<char, double>> DonorPwm = new()
-    {
-        { -3, new Dictionary<char, double> { {'A', 1.0}, {'C', 1.0}, {'G', 0.0}, {'U', 0.0} } }, // M (A or C)
-        { -2, new Dictionary<char, double> { {'A', 1.0}, {'C', 0.0}, {'G', 0.0}, {'U', 0.0} } }, // A
-        { -1, new Dictionary<char, double> { {'A', 0.0}, {'C', 0.0}, {'G', 1.0}, {'U', 0.0} } }, // G
-        { 0,  new Dictionary<char, double> { {'A', 0.0}, {'C', 0.0}, {'G', 1.0}, {'U', 0.0} } }, // G (invariant)
-        { 1,  new Dictionary<char, double> { {'A', 0.0}, {'C', 0.0}, {'G', 0.0}, {'U', 1.0} } }, // U (invariant)
-        { 2,  new Dictionary<char, double> { {'A', 1.0}, {'C', 0.0}, {'G', 1.0}, {'U', 0.0} } }, // R (A or G)
-        { 3,  new Dictionary<char, double> { {'A', 1.0}, {'C', 0.0}, {'G', 0.0}, {'U', 0.0} } }, // A
-        { 4,  new Dictionary<char, double> { {'A', 0.0}, {'C', 0.0}, {'G', 1.0}, {'U', 0.0} } }, // G
-        { 5,  new Dictionary<char, double> { {'A', 0.0}, {'C', 0.0}, {'G', 0.0}, {'U', 1.0} } }  // U
-    };
+    // --- Shapiro & Senapathy (1987) 5' splice-site (donor) score ---
+    // Source: Shapiro MB, Senapathy P (1987) "RNA splice junctions of different classes of
+    // eukaryotes: sequence statistics and functional implications in gene expression."
+    // Nucleic Acids Res 15(17):7155-7174 (DOI 10.1093/nar/15.17.7155).
+    // Table 1 (p. 7159): percentage of each nucleotide at 5' ss positions -3..+6 (exon -3..-1,
+    // intron +1..+6; +1/+2 = the GT), one subtable per GENBANK category. Rows below are
+    // -3,-2,-1,+1,+2,+3,+4,+5,+6; columns A, C, G, T(=U). Transcribed from the scanned paper.
+    // Methods (p. 7157-7158): every subsequence of length 8 (positions -2..+6) is scored as
+    //   score = 100 (t - mint) / (maxt - mint)
+    // where t is the sum of the percentages of the observed nucleotides and mint / maxt are
+    // the sums of the lowest / highest percentages of the eight positions (worked example,
+    // primate AAGTGAGT: t = 509, mint = 47, maxt = 595, score 84.3). Position -3 is tabulated
+    // but not part of the scored subsequence. This library reports score / 100 in [0, 1].
+    private static readonly IReadOnlyDictionary<ShapiroSenapathyCategory, int[,]> ShapiroSenapathyDonorTables =
+        new Dictionary<ShapiroSenapathyCategory, int[,]>
+        {
+            [ShapiroSenapathyCategory.Total] = new int[,]
+            {
+                { 36, 36, 18, 11 }, { 56, 13, 14, 17 }, { 11, 3, 78, 8 }, { 0, 0, 100, 0 }, { 0, 0, 0, 100 },
+                { 60, 3, 35, 3 }, { 69, 9, 12, 11 }, { 7, 6, 82, 5 }, { 14, 14, 19, 53 },
+            },
+            [ShapiroSenapathyCategory.Primate] = new int[,]
+            {
+                { 32, 37, 19, 12 }, { 58, 13, 15, 15 }, { 10, 4, 78, 8 }, { 0, 0, 100, 0 }, { 0, 0, 0, 100 },
+                { 57, 2, 39, 2 }, { 71, 8, 12, 9 }, { 5, 6, 84, 5 }, { 16, 15, 22, 47 },
+            },
+            [ShapiroSenapathyCategory.Rodent] = new int[,]
+            {
+                { 38, 35, 16, 11 }, { 56, 14, 14, 16 }, { 11, 3, 79, 7 }, { 0, 0, 100, 0 }, { 0, 0, 0, 100 },
+                { 55, 4, 37, 4 }, { 73, 7, 11, 8 }, { 7, 6, 82, 5 }, { 14, 14, 19, 54 },
+            },
+            [ShapiroSenapathyCategory.OtherMammal] = new int[,]
+            {
+                { 38, 43, 11, 8 }, { 52, 8, 22, 18 }, { 8, 0, 86, 6 }, { 0, 0, 100, 0 }, { 0, 0, 0, 100 },
+                { 42, 0, 52, 6 }, { 65, 5, 22, 9 }, { 6, 5, 89, 0 }, { 13, 19, 13, 56 },
+            },
+            [ShapiroSenapathyCategory.OtherVertebrate] = new int[,]
+            {
+                { 35, 36, 19, 11 }, { 57, 12, 15, 15 }, { 11, 3, 77, 9 }, { 0, 0, 100, 0 }, { 0, 0, 0, 100 },
+                { 68, 1, 29, 2 }, { 71, 8, 11, 11 }, { 10, 6, 79, 5 }, { 11, 14, 26, 50 },
+            },
+            [ShapiroSenapathyCategory.Invertebrate] = new int[,]
+            {
+                { 38, 28, 25, 10 }, { 63, 13, 10, 15 }, { 8, 5, 80, 8 }, { 0, 0, 100, 0 }, { 0, 0, 0, 100 },
+                { 75, 0, 21, 4 }, { 76, 11, 7, 6 }, { 7, 4, 82, 7 }, { 17, 13, 4, 66 },
+            },
+            [ShapiroSenapathyCategory.Plant] = new int[,]
+            {
+                { 41, 34, 17, 8 }, { 47, 13, 10, 31 }, { 9, 4, 77, 10 }, { 0, 0, 100, 0 }, { 0, 0, 0, 100 },
+                { 64, 7, 19, 10 }, { 35, 19, 10, 36 }, { 10, 6, 72, 12 }, { 10, 17, 8, 64 },
+            },
+            [ShapiroSenapathyCategory.Viral] = new int[,]
+            {
+                { 35, 28, 22, 15 }, { 54, 26, 9, 11 }, { 35, 7, 54, 4 }, { 0, 0, 100, 0 }, { 0, 0, 0, 100 },
+                { 83, 0, 17, 0 }, { 70, 11, 15, 4 }, { 15, 2, 74, 9 }, { 11, 9, 13, 67 },
+            },
+        };
 
-    // Consensus acceptor site: (Y)nNCAG|G
-    // Position -15 to +1 relative to splice site
-    private static readonly Dictionary<int, Dictionary<char, double>> AcceptorPwm = new()
-    {
-        { -15, new Dictionary<char, double> { {'A', 0.10}, {'C', 0.30}, {'G', 0.10}, {'U', 0.50} } },
-        { -10, new Dictionary<char, double> { {'A', 0.10}, {'C', 0.30}, {'G', 0.10}, {'U', 0.50} } },
-        { -5,  new Dictionary<char, double> { {'A', 0.10}, {'C', 0.40}, {'G', 0.10}, {'U', 0.40} } },
-        { -4,  new Dictionary<char, double> { {'A', 0.05}, {'C', 0.40}, {'G', 0.05}, {'U', 0.50} } },
-        { -3,  new Dictionary<char, double> { {'A', 0.05}, {'C', 0.70}, {'G', 0.05}, {'U', 0.20} } },
-        { -2,  new Dictionary<char, double> { {'A', 1.00}, {'C', 0.00}, {'G', 0.00}, {'U', 0.00} } }, // A
-        { -1,  new Dictionary<char, double> { {'A', 0.00}, {'C', 0.00}, {'G', 1.00}, {'U', 0.00} } }, // G
-        { 0,   new Dictionary<char, double> { {'A', 0.20}, {'C', 0.15}, {'G', 0.50}, {'U', 0.15} } }
-    };
+    // Table rows used by the S&S 5' score: positions -2..+6 (rows 1..8; row 0 = -3 unused).
+    private const int ShapiroSenapathyFirstScoredRow = 1;
+    private const int ShapiroSenapathyRowCount = 9;
+    // Offset of the scored subsequence start (-2) relative to the G of GT (+1).
+    private const int ShapiroSenapathyUpstream = 2;
+    // Offset of the last scored nucleotide (+6) relative to the G of GT (+1).
+    private const int ShapiroSenapathyDownstream = 5;
+
+    // U12-type 5' splice-site consensus /RTATCCTY at intron positions +1..+8 (R = A/G, Y = C/T):
+    // Sharp PA, Burge CB (1997) Cell 91:875-879; Burge CB, Tuschl T, Sharp PA (1999) The RNA
+    // World 2nd ed., CSHL Press; Hall SL, Padgett RA (1994) J Mol Biol 239:357 (ATATCCTT, AT-AC);
+    // AT-AC and GT-AG termini both occur in U12-type introns (Dietrich, Incorvaia & Padgett 1997
+    // Mol Cell 1:151). Stored in RNA alphabet; each entry lists the nucleotides that match.
+    private static readonly string[] U12DonorConsensus = { "AG", "U", "A", "U", "C", "C", "U", "CU" };
+
+    // --- Shapiro & Senapathy (1987) 3' splice-site (acceptor) score ---
+    // Source: Shapiro & Senapathy (1987) NAR 15:7155, Table 1 (p. 7159): percentage of each
+    // nucleotide at 3' ss positions -14..+1 (intron -14..-1, -2/-1 = the AG; +1 = first exon
+    // nucleotide), one subtable per GENBANK category. Rows below are -14..-1,+1; columns
+    // A, C, G, T(=U). Transcribed from the scanned paper.
+    // Methods (p. 7158): left of the NCAGG consensus the 10 pyrimidine locations (-14..-5) are
+    // scored by the best 8 of 10 percentages; the CAGG part (-3,-2,-1,+1) by its 4 percentages;
+    //   score = 100 ((t1 - l1)/(h1 - l1) + (t2 - l2)/(h2 - l2)) / 2
+    // with t1 = sum of the best 8 of the 10 observed percentages at -14..-5, l1 (h1) = sum of the
+    // lowest (highest) 8 of the 10 per-position minima (maxima), t2 / l2 / h2 = observed / minimum
+    // / maximum percentages summed over -3,-2,-1,+1; position -4 (N) is not scored. "Any sequence
+    // containing an AG in those 10 locations [is] eliminated from consideration." Reproduces the
+    // published 3' ss scores of Table 5 (40/41 at 1 dp). This library reports score / 100.
+    private static readonly IReadOnlyDictionary<ShapiroSenapathyCategory, int[,]> ShapiroSenapathyAcceptorTables =
+        new Dictionary<ShapiroSenapathyCategory, int[,]>
+        {
+            [ShapiroSenapathyCategory.Total] = new int[,]
+            {
+                { 11, 30, 13, 46 }, { 12, 32, 12, 44 }, { 9, 27, 11, 53 }, { 8, 29, 11, 51 }, { 11, 30, 10, 49 },
+                { 11, 32, 11, 46 }, { 10, 38, 9, 44 }, { 10, 38, 8, 44 }, { 8, 38, 7, 47 }, { 8, 35, 7, 49 },
+                { 25, 27, 24, 24 }, { 4, 72, 1, 23 }, { 100, 0, 0, 0 }, { 0, 0, 100, 0 }, { 26, 14, 50, 9 },
+            },
+            [ShapiroSenapathyCategory.Primate] = new int[,]
+            {
+                { 9, 31, 15, 45 }, { 9, 33, 13, 45 }, { 7, 31, 11, 51 }, { 7, 35, 7, 51 }, { 10, 35, 7, 47 },
+                { 10, 35, 11, 44 }, { 7, 43, 7, 42 }, { 9, 41, 8, 42 }, { 6, 39, 6, 48 }, { 6, 40, 8, 46 },
+                { 23, 29, 23, 24 }, { 3, 74, 1, 22 }, { 100, 0, 0, 0 }, { 0, 0, 100, 0 }, { 28, 13, 49, 10 },
+            },
+            [ShapiroSenapathyCategory.Rodent] = new int[,]
+            {
+                { 9, 35, 10, 46 }, { 11, 36, 11, 42 }, { 5, 29, 10, 56 }, { 6, 28, 15, 51 }, { 7, 32, 10, 51 },
+                { 9, 32, 11, 48 }, { 7, 40, 6, 47 }, { 6, 41, 6, 47 }, { 9, 43, 7, 42 }, { 9, 39, 6, 46 },
+                { 28, 30, 16, 26 }, { 4, 73, 0, 23 }, { 100, 0, 0, 0 }, { 0, 0, 100, 0 }, { 28, 14, 49, 9 },
+            },
+            [ShapiroSenapathyCategory.OtherMammal] = new int[,]
+            {
+                { 8, 29, 3, 60 }, { 5, 40, 14, 41 }, { 5, 29, 11, 56 }, { 0, 27, 10, 63 }, { 10, 43, 6, 40 },
+                { 9, 18, 9, 64 }, { 3, 45, 12, 40 }, { 1, 51, 4, 43 }, { 10, 51, 4, 34 }, { 7, 52, 7, 33 },
+                { 33, 25, 19, 22 }, { 0, 79, 0, 21 }, { 100, 0, 0, 0 }, { 0, 0, 100, 0 }, { 13, 30, 51, 6 },
+            },
+            [ShapiroSenapathyCategory.OtherVertebrate] = new int[,]
+            {
+                { 9, 35, 13, 43 }, { 10, 33, 10, 47 }, { 8, 24, 10, 59 }, { 8, 29, 9, 53 }, { 9, 28, 10, 53 },
+                { 5, 35, 13, 47 }, { 8, 39, 10, 43 }, { 10, 41, 7, 43 }, { 5, 39, 6, 50 }, { 7, 27, 8, 59 },
+                { 21, 27, 36, 17 }, { 5, 74, 0, 22 }, { 100, 0, 0, 0 }, { 0, 0, 100, 0 }, { 21, 17, 53, 8 },
+            },
+            [ShapiroSenapathyCategory.Invertebrate] = new int[,]
+            {
+                { 25, 14, 19, 42 }, { 25, 21, 12, 42 }, { 24, 13, 13, 49 }, { 19, 21, 19, 41 }, { 16, 18, 11, 55 },
+                { 26, 41, 7, 26 }, { 24, 17, 12, 47 }, { 22, 33, 3, 42 }, { 12, 25, 0, 63 }, { 8, 20, 3, 70 },
+                { 16, 16, 26, 42 }, { 1, 76, 0, 22 }, { 100, 0, 0, 0 }, { 0, 0, 100, 0 }, { 38, 9, 41, 12 },
+            },
+            [ShapiroSenapathyCategory.Plant] = new int[,]
+            {
+                { 21, 17, 12, 50 }, { 21, 15, 15, 49 }, { 21, 22, 12, 45 }, { 18, 19, 13, 50 }, { 21, 15, 25, 40 },
+                { 20, 21, 15, 44 }, { 27, 15, 15, 44 }, { 17, 11, 25, 47 }, { 14, 21, 18, 47 }, { 14, 19, 11, 56 },
+                { 27, 14, 35, 24 }, { 4, 62, 0, 35 }, { 100, 0, 0, 0 }, { 0, 0, 100, 0 }, { 21, 14, 57, 8 },
+            },
+            [ShapiroSenapathyCategory.Viral] = new int[,]
+            {
+                { 2, 26, 30, 41 }, { 17, 30, 15, 38 }, { 21, 28, 15, 36 }, { 15, 15, 15, 55 }, { 21, 17, 13, 49 },
+                { 19, 17, 2, 62 }, { 15, 26, 11, 49 }, { 17, 26, 9, 49 }, { 6, 32, 6, 55 }, { 11, 34, 4, 51 },
+                { 38, 26, 26, 11 }, { 11, 60, 6, 23 }, { 100, 0, 0, 0 }, { 0, 0, 100, 0 }, { 15, 4, 66, 15 },
+            },
+        };
+
+    // S&S 3' ss layout: 15 rows -14..-1,+1; rows 0..9 = pyrimidine region -14..-5 (best 8 of 10),
+    // row 10 = -4 (N, unscored), rows 11..14 = C,A,G (-3..-1) and +1.
+    private const int ShapiroSenapathyAcceptorPyrimidineRows = 10;
+    private const int ShapiroSenapathyAcceptorPyrimidineBest = 8;
+    private const int ShapiroSenapathyAcceptorCaggFirstRow = 11;
+    private const int ShapiroSenapathyAcceptorRowCount = 15;
+    // Offset of the A of AG (-2) from the first scored nucleotide (-14).
+    private const int ShapiroSenapathyAcceptorUpstream = 12;
+
+    // --- U12-type 3' splice site: branch-site recognition ---
+    // U12-type introns lack a polypyrimidine tract; their 3' ss is recognised through the highly
+    // conserved branch site, which lies close to the 3' end (Turunen et al. 2013 WIREs RNA 4:61,
+    // optimum 11-13 nt; Dietrich et al. 2001 RNA 7:1845). Consensus UUCCUUAAC with the branch
+    // adenosine at the second A (Brock, Dietrich & Padgett 2008 RNA 14:2430: NOL1 intron F, fully
+    // consensus branch site -UUCCUUAAC-, branch A90). Branch-site-to-acceptor distance window
+    // 8-21 nt: Levine & Durbin 2001 NAR 29:4006 (human genome U12 scan). AT-AC (AC terminus) and
+    // GT-AG (AG terminus) U12 introns (Dietrich, Incorvaia & Padgett 1997 Mol Cell 1:151).
+    // Stored in RNA alphabet; branch A at index 7.
+    private const string U12BranchSiteConsensus = "UUCCUUAAC";
+    private const int U12BranchSiteBranchIndex = 7;
+    private const int U12BranchToAcceptorMinDistance = 8;
+    private const int U12BranchToAcceptorMaxDistance = 21;
 
     // --- Human branch-point consensus (Gao et al. 2008) ---
     // Consensus BPS = yUnAy at motif positions -3..+1, with the branch-point
@@ -176,111 +371,279 @@ public static class SpliceSitePredictor
     private const int BranchPointPptMinSpan = 4;  // nt downstream of branch point
     private const int BranchPointPptMaxSpan = 24; // nt downstream of branch point
 
-    // Branch point consensus: YNYURAC (Y=C/U, R=A/G, N=any)
-    // Typically 18-40 nt upstream of 3' splice site
-    private static readonly Dictionary<int, Dictionary<char, double>> BranchPointPwm = new()
-    {
-        { 0, new Dictionary<char, double> { {'A', 0.10}, {'C', 0.40}, {'G', 0.10}, {'U', 0.40} } },
-        { 1, new Dictionary<char, double> { {'A', 0.25}, {'C', 0.25}, {'G', 0.25}, {'U', 0.25} } },
-        { 2, new Dictionary<char, double> { {'A', 0.10}, {'C', 0.40}, {'G', 0.10}, {'U', 0.40} } },
-        { 3, new Dictionary<char, double> { {'A', 0.05}, {'C', 0.05}, {'G', 0.05}, {'U', 0.85} } },
-        { 4, new Dictionary<char, double> { {'A', 0.60}, {'C', 0.05}, {'G', 0.30}, {'U', 0.05} } },
-        { 5, new Dictionary<char, double> { {'A', 0.95}, {'C', 0.02}, {'G', 0.02}, {'U', 0.01} } }, // Branch A
-        { 6, new Dictionary<char, double> { {'A', 0.10}, {'C', 0.60}, {'G', 0.10}, {'U', 0.20} } }
-    };
+    // Yeast (S. cerevisiae) branch-point sequence UACUAAC, strictly conserved, branch A = the
+    // last A (index 5) (Langford & Gallwitz 1983 Cell 33:519; Gao et al. 2008 Introduction).
+    private const string YeastBranchPointConsensus = "UACUAAC";
+    private const int YeastBranchPointBranchIndex = 5;
+
+    // Human yUnAy motif (positions -3..+1): length and index of the branch A.
+    private const int HumanBranchPointMotifLength = 5;
+    private const int HumanBranchPointBranchIndex = 3;
 
     #endregion
 
     #region Splice Site Prediction
 
     /// <summary>
-    /// Finds all potential donor (5') splice sites in a sequence.
+    /// Finds all potential donor (5') splice sites in a sequence, scored with the
+    /// Shapiro &amp; Senapathy (1987) primate 5' splice-site table.
     /// </summary>
+    /// <remarks>
+    /// Equivalent to <see cref="FindDonorSites(string, double, bool, DonorScoringModel, ShapiroSenapathyCategory)"/>
+    /// with <see cref="DonorScoringModel.ShapiroSenapathy"/> and <see cref="ShapiroSenapathyCategory.Primate"/>.
+    /// </remarks>
     public static IEnumerable<SpliceSite> FindDonorSites(
         string sequence,
         double minScore = 0.5,
-        bool includeNonCanonical = false)
+        bool includeNonCanonical = false) =>
+        FindDonorSites(sequence, minScore, includeNonCanonical,
+            DonorScoringModel.ShapiroSenapathy, ShapiroSenapathyCategory.Primate);
+
+    /// <summary>
+    /// Finds all potential donor (5') splice sites in a sequence.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The input is upper-cased and read as RNA (T = U). A candidate is a <c>GU</c> (and, when
+    /// <paramref name="includeNonCanonical"/> is true, a <c>GC</c>) dinucleotide; its
+    /// <see cref="SpliceSite.Position"/> is the 0-based index of the <c>G</c>, i.e. the first
+    /// intron nucleotide (+1); the exon-intron boundary lies immediately before it.
+    /// <see cref="SpliceSite.Motif"/> is the -3..+6 context (3 exon + 6 intron nt, truncated at
+    /// the sequence ends).
+    /// </para>
+    /// <para>
+    /// <b><see cref="DonorScoringModel.ShapiroSenapathy"/> (default):</b> the Shapiro &amp;
+    /// Senapathy (1987) score of the 8-nt subsequence -2..+6,
+    /// <c>(t - mint) / (maxt - mint)</c> with <c>t</c> the sum of the Table 1 percentages of the
+    /// observed nucleotides (subtable <paramref name="category"/>), i.e. the published 0-100
+    /// score / 100 (e.g. primate <c>AAGTGAGT</c> → 0.843). A candidate whose -2..+6 window runs
+    /// off the sequence or contains a non-A/C/G/T/U character is not scored (no site).
+    /// <see cref="SpliceSite.Confidence"/> = clamp((score - 0.5) / 0.5, 0, 1).
+    /// </para>
+    /// <para>
+    /// <b><see cref="DonorScoringModel.MaxEntScan"/>:</b> the Yeo &amp; Burge (2004) MaxEntScan
+    /// <c>score5ss</c> (<see cref="ScoreDonorMaxEnt"/>) of the 9-nt window -3..+6, in bits;
+    /// <paramref name="minScore"/> is a threshold in bits. A window that runs off the sequence
+    /// or contains a non-A/C/G/T/U character is skipped. <see cref="SpliceSite.Confidence"/> =
+    /// 2^s / (1 + 2^s), the posterior probability of a true site at prior odds 1 (score5 is the
+    /// log2 likelihood ratio site/background).
+    /// </para>
+    /// <para>
+    /// <b>U12-type donors</b> (<paramref name="includeNonCanonical"/>, Shapiro-Senapathy model
+    /// only): every <c>AU</c> or <c>GU</c> start is also scored against the U12 5' splice-site
+    /// consensus <c>/RUAUCCUY</c> (+1..+8; Sharp &amp; Burge 1997, Burge et al. 1999) as the
+    /// fraction of matching positions, and reported as <see cref="SpliceSiteType.U12Donor"/>
+    /// when the score reaches <paramref name="minScore"/>. A <c>GU</c> site can therefore be
+    /// reported both as a U2 <see cref="SpliceSiteType.Donor"/> and as a U12 candidate.
+    /// </para>
+    /// </remarks>
+    /// <param name="sequence">DNA or RNA sequence (case-insensitive); null/empty yields no sites.</param>
+    /// <param name="minScore">Minimum score to report a site (model units).</param>
+    /// <param name="includeNonCanonical">Also report GC donors and U12-type donors.</param>
+    /// <param name="model">Scoring model for U2-type (GU/GC) donors.</param>
+    /// <param name="category">Shapiro &amp; Senapathy (1987) Table 1 subtable (ignored by MaxEntScan).</param>
+    public static IEnumerable<SpliceSite> FindDonorSites(
+        string sequence,
+        double minScore,
+        bool includeNonCanonical,
+        DonorScoringModel model,
+        ShapiroSenapathyCategory category = ShapiroSenapathyCategory.Primate)
     {
-        if (string.IsNullOrEmpty(sequence) || sequence.Length < 6)
+        if (!Enum.IsDefined(model))
+            throw new ArgumentOutOfRangeException(nameof(model), model, "Unknown donor scoring model.");
+        if (!ShapiroSenapathyDonorTables.ContainsKey(category))
+            throw new ArgumentOutOfRangeException(nameof(category), category, "Unknown Shapiro & Senapathy category.");
+
+        return FindDonorSitesIterator(sequence, minScore, includeNonCanonical, model, category);
+    }
+
+    private static IEnumerable<SpliceSite> FindDonorSitesIterator(
+        string sequence,
+        double minScore,
+        bool includeNonCanonical,
+        DonorScoringModel model,
+        ShapiroSenapathyCategory category)
+    {
+        if (string.IsNullOrEmpty(sequence))
             yield break;
 
         string upper = sequence.ToUpperInvariant().Replace('T', 'U');
 
-        for (int i = 0; i <= upper.Length - 6; i++)
+        for (int i = 0; i + 1 < upper.Length; i++)
         {
-            // Canonical GU, or (opt-in) non-canonical GC — same donor scoring; GC naturally
-            // scores lower because position +1 mismatches the U consensus.
-            if (upper[i] == 'G' && (upper[i + 1] == 'U' || (includeNonCanonical && upper[i + 1] == 'C')))
+            char first = upper[i];
+            char second = upper[i + 1];
+
+            // U2-type candidate: canonical GU, or (opt-in) non-canonical GC.
+            if (first == 'G' && (second == 'U' || (includeNonCanonical && second == 'C')))
             {
-                double score = ScoreDonorSite(upper, i);
-                if (score >= minScore)
+                double? score = model == DonorScoringModel.MaxEntScan
+                    ? ScoreDonorSiteMaxEnt(upper, i)
+                    : ScoreDonorSiteShapiroSenapathy(upper, i, category);
+
+                if (score is double s && s >= minScore)
                 {
+                    double confidence = model == DonorScoringModel.MaxEntScan
+                        ? 1.0 / (1.0 + Math.Pow(2.0, -s))
+                        : CalculateConfidence(s, 0.5, 1.0);
+
                     yield return new SpliceSite(
                         Position: i,
                         Type: SpliceSiteType.Donor,
                         Motif: GetMotifContext(upper, i, 3, 6),
-                        Score: score,
-                        Confidence: CalculateConfidence(score, 0.5, 1.0));
+                        Score: s,
+                        Confidence: confidence);
                 }
             }
-            // U12 spliceosome AT/AU
-            else if (includeNonCanonical && upper[i] == 'A' && (upper[i + 1] == 'U' || upper[i + 1] == 'T'))
+
+            // U12-type candidate: /RU (AU or GU) start, scored against /RUAUCCUY.
+            if (includeNonCanonical && model == DonorScoringModel.ShapiroSenapathy &&
+                (first == 'A' || first == 'G') && second == 'U')
             {
-                double score = ScoreU12DonorSite(upper, i);
-                if (score >= minScore)
+                double? score = ScoreU12DonorSite(upper, i);
+                if (score is double s && s >= minScore)
                 {
                     yield return new SpliceSite(
                         Position: i,
                         Type: SpliceSiteType.U12Donor,
-                        Motif: GetMotifContext(upper, i, 3, 6),
-                        Score: score,
-                        Confidence: CalculateConfidence(score, 0.5, 1.0));
+                        Motif: GetMotifContext(upper, i, 3, 8),
+                        Score: s,
+                        Confidence: CalculateConfidence(s, 0.5, 1.0));
                 }
             }
         }
     }
 
     /// <summary>
-    /// Finds all potential acceptor (3') splice sites in a sequence.
+    /// Finds all potential acceptor (3') splice sites in a sequence, scored with the
+    /// Shapiro &amp; Senapathy (1987) primate 3' splice-site table.
     /// </summary>
+    /// <remarks>
+    /// Equivalent to <see cref="FindAcceptorSites(string, double, bool, AcceptorScoringModel, ShapiroSenapathyCategory)"/>
+    /// with <see cref="AcceptorScoringModel.ShapiroSenapathy"/> and <see cref="ShapiroSenapathyCategory.Primate"/>.
+    /// </remarks>
     public static IEnumerable<SpliceSite> FindAcceptorSites(
         string sequence,
         double minScore = 0.5,
-        bool includeNonCanonical = false)
+        bool includeNonCanonical = false) =>
+        FindAcceptorSites(sequence, minScore, includeNonCanonical,
+            AcceptorScoringModel.ShapiroSenapathy, ShapiroSenapathyCategory.Primate);
+
+    /// <summary>
+    /// Finds all potential acceptor (3') splice sites in a sequence.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The input is upper-cased and read as RNA (T = U). A candidate is an <c>AG</c> dinucleotide
+    /// (intron positions -2/-1); its <see cref="SpliceSite.Position"/> is the 0-based index of the
+    /// <c>G</c>, i.e. the last intron nucleotide; the intron-exon boundary lies immediately after it.
+    /// <see cref="SpliceSite.Motif"/> is the -20..+3 context (20 intron + 3 exon nt, the MaxEntScan
+    /// score3 window, truncated at the sequence ends).
+    /// </para>
+    /// <para>
+    /// <b><see cref="AcceptorScoringModel.ShapiroSenapathy"/> (default):</b> the Shapiro &amp;
+    /// Senapathy (1987) 3' ss score of the 15-nt subsequence -14..+1 (Table 1 subtable
+    /// <paramref name="category"/>): <c>((t1 - l1)/(h1 - l1) + (t2 - l2)/(h2 - l2)) / 2</c>, where
+    /// the pyrimidine region -14..-5 is scored by the best 8 of its 10 percentages and the
+    /// <c>CAGG</c> part by the percentages at -3, -2, -1, +1 (position -4 unscored); i.e. the
+    /// published 0-100 score / 100 (e.g. primate <c>TTATTCTACTCCAG|G</c> → 0.958). A candidate with
+    /// an <c>AG</c> inside -14..-5 is eliminated (as in the paper), and one whose -14..+1 window runs
+    /// off the sequence or contains a non-A/C/G/T/U character is not scored (no site).
+    /// <see cref="SpliceSite.Confidence"/> = clamp((score - 0.5) / 0.5, 0, 1).
+    /// </para>
+    /// <para>
+    /// <b><see cref="AcceptorScoringModel.MaxEntScan"/>:</b> the Yeo &amp; Burge (2004) MaxEntScan
+    /// <c>score3ss</c> (<see cref="ScoreAcceptorMaxEnt"/>) of the 23-nt window -20..+3, in bits;
+    /// <paramref name="minScore"/> is a threshold in bits. A window that runs off the sequence or
+    /// contains a non-A/C/G/T/U character is skipped. <see cref="SpliceSite.Confidence"/> =
+    /// 2^s / (1 + 2^s).
+    /// </para>
+    /// <para>
+    /// <b>U12-type acceptors</b> (<paramref name="includeNonCanonical"/>, Shapiro-Senapathy model
+    /// only): U12-type introns have no polypyrimidine tract and are recognised through their branch
+    /// site. Every <c>AC</c> (AT-AC) or <c>AG</c> (GT-AG U12) terminus is scored as the best
+    /// fraction of matching positions to the U12 branch-site consensus <c>UUCCUUAAC</c> (branch A
+    /// = second A; Brock et al. 2008) over all placements whose branch A lies 8-21 nt upstream of
+    /// the last intron nucleotide (Levine &amp; Durbin 2001), and reported as
+    /// <see cref="SpliceSiteType.U12Acceptor"/> when it reaches <paramref name="minScore"/>.
+    /// Placements running off the sequence or containing a non-A/C/G/T/U character are skipped.
+    /// An <c>AG</c> can therefore be reported both as a U2 <see cref="SpliceSiteType.Acceptor"/> and
+    /// as a U12 candidate.
+    /// </para>
+    /// </remarks>
+    /// <param name="sequence">DNA or RNA sequence (case-insensitive); null/empty yields no sites.</param>
+    /// <param name="minScore">Minimum score to report a site (model units).</param>
+    /// <param name="includeNonCanonical">Also report U12-type (AC or AG) acceptors.</param>
+    /// <param name="model">Scoring model for U2-type (AG) acceptors.</param>
+    /// <param name="category">Shapiro &amp; Senapathy (1987) Table 1 subtable (ignored by MaxEntScan).</param>
+    public static IEnumerable<SpliceSite> FindAcceptorSites(
+        string sequence,
+        double minScore,
+        bool includeNonCanonical,
+        AcceptorScoringModel model,
+        ShapiroSenapathyCategory category = ShapiroSenapathyCategory.Primate)
     {
-        if (string.IsNullOrEmpty(sequence) || sequence.Length < 20)
+        if (!Enum.IsDefined(model))
+            throw new ArgumentOutOfRangeException(nameof(model), model, "Unknown acceptor scoring model.");
+        if (!ShapiroSenapathyAcceptorTables.ContainsKey(category))
+            throw new ArgumentOutOfRangeException(nameof(category), category, "Unknown Shapiro & Senapathy category.");
+
+        return FindAcceptorSitesIterator(sequence, minScore, includeNonCanonical, model, category);
+    }
+
+    private static IEnumerable<SpliceSite> FindAcceptorSitesIterator(
+        string sequence,
+        double minScore,
+        bool includeNonCanonical,
+        AcceptorScoringModel model,
+        ShapiroSenapathyCategory category)
+    {
+        if (string.IsNullOrEmpty(sequence))
             yield break;
 
         string upper = sequence.ToUpperInvariant().Replace('T', 'U');
 
-        for (int i = 15; i < upper.Length - 1; i++)
+        for (int i = 0; i + 1 < upper.Length; i++)
         {
-            // Check for canonical AG
-            if (upper[i] == 'A' && upper[i + 1] == 'G')
+            if (upper[i] != 'A')
+                continue;
+            char second = upper[i + 1];
+
+            // U2-type candidate: AG (A at -2, G at -1).
+            if (second == 'G')
             {
-                double score = ScoreAcceptorSite(upper, i);
-                if (score >= minScore)
+                double? score = model == AcceptorScoringModel.MaxEntScan
+                    ? ScoreAcceptorSiteMaxEnt(upper, i)
+                    : ScoreAcceptorSiteShapiroSenapathy(upper, i, category);
+
+                if (score is double s && s >= minScore)
                 {
+                    double confidence = model == AcceptorScoringModel.MaxEntScan
+                        ? 1.0 / (1.0 + Math.Pow(2.0, -s))
+                        : CalculateConfidence(s, 0.5, 1.0);
+
                     yield return new SpliceSite(
-                        Position: i + 1, // Position of G in AG (last intron nucleotide)
+                        Position: i + 1, // G of AG (last intron nucleotide)
                         Type: SpliceSiteType.Acceptor,
-                        Motif: GetMotifContext(upper, i, 15, 2),
-                        Score: score,
-                        Confidence: CalculateConfidence(score, 0.5, 1.0));
+                        Motif: GetMotifContext(upper, i, 18, 5),
+                        Score: s,
+                        Confidence: confidence);
                 }
             }
-            // U12 spliceosome AC
-            else if (includeNonCanonical && upper[i] == 'A' && upper[i + 1] == 'C')
+
+            // U12-type candidate: AC (AT-AC) or AG (GT-AG) terminus, scored by its branch site.
+            if (includeNonCanonical && model == AcceptorScoringModel.ShapiroSenapathy &&
+                (second == 'C' || second == 'G'))
             {
-                double score = ScoreU12AcceptorSite(upper, i);
-                if (score >= minScore)
+                double? score = ScoreU12AcceptorSite(upper, i + 1);
+                if (score is double s && s >= minScore)
                 {
                     yield return new SpliceSite(
                         Position: i + 1,
                         Type: SpliceSiteType.U12Acceptor,
-                        Motif: GetMotifContext(upper, i, 15, 2),
-                        Score: score,
-                        Confidence: CalculateConfidence(score, 0.5, 1.0));
+                        Motif: GetMotifContext(upper, i, 18, 5),
+                        Score: s,
+                        Confidence: CalculateConfidence(s, 0.5, 1.0));
                 }
             }
         }
@@ -289,8 +652,8 @@ public static class SpliceSitePredictor
     /// <summary>
     /// Detects the explicit branch point upstream of a 3' acceptor AG using the human
     /// <c>yUnAy</c> branch-point consensus (Gao et al. 2008). This is an opt-in,
-    /// additive analysis; the default <see cref="FindAcceptorSites"/> scoring
-    /// (PWM consensus + polypyrimidine-tract fraction) is unchanged.
+    /// additive analysis; the <see cref="FindAcceptorSites(string, double, bool)"/> score
+    /// (Shapiro &amp; Senapathy 1987) has no branch-point term.
     /// </summary>
     /// <remarks>
     /// The branch-point adenosine sits at motif position 0 of the consensus
@@ -299,13 +662,16 @@ public static class SpliceSitePredictor
     /// (default 18-40) nt window upstream of the AG, bracketing the -34..-21 core
     /// reported by Gao et al. (2008). Each candidate is scored by a conservation-weighted
     /// fraction over the four informative positions (-3 pyrimidine, -2 U, 0 A, +1
-    /// pyrimidine); position -1 is uninformative ('n'). The polypyrimidine-tract fraction
-    /// between the branch point and the AG is reported alongside the best candidate.
+    /// pyrimidine); position -1 is uninformative ('n'). A placement whose 5-nt motif contains a
+    /// non-A/C/G/T/U character is not scored. On ties the candidate nearest the AG wins (Gao et al.
+    /// 2008: downstream branch sites are used more often). The pyrimidine fraction of the
+    /// polypyrimidine tract (branch point +4..+24, Gao et al. 2008, ending before the AG) is
+    /// reported alongside the best candidate.
     /// </remarks>
     /// <param name="sequence">The pre-mRNA / intron sequence (DNA or RNA; case-insensitive).</param>
     /// <param name="acceptorAgPosition">0-based index of the terminal <c>G</c> of the 3'
     /// acceptor AG (i.e. the <see cref="SpliceSite.Position"/> reported by
-    /// <see cref="FindAcceptorSites"/>).</param>
+    /// <see cref="FindAcceptorSites(string, double, bool)"/>).</param>
     /// <param name="minScore">Minimum conservation-weighted score in [0, 1] for a
     /// candidate to count as found. Defaults to 0.5.</param>
     /// <returns>The best branch-point candidate in the upstream window, or a
@@ -337,7 +703,8 @@ public static class SpliceSitePredictor
         {
             int branchA = agEnd - distance;
             // Need motif positions -3..+1 → indices [branchA-3, branchA+1] in bounds.
-            if (branchA - 3 < 0 || branchA + 1 >= upper.Length)
+            if (branchA - 3 < 0 || branchA + 1 >= upper.Length ||
+                !IsAcgu(upper, branchA - 3, HumanBranchPointMotifLength))
                 continue;
 
             double score = ScoreBranchPointConsensus(upper, branchA);
@@ -360,29 +727,90 @@ public static class SpliceSitePredictor
     }
 
     /// <summary>
-    /// Finds branch point sites in a sequence.
+    /// Finds branch-point candidates in a sequence with the human <c>yUnAy</c> consensus
+    /// (Gao et al. 2008).
     /// </summary>
+    /// <remarks>
+    /// Equivalent to <see cref="FindBranchPoints(string, int, int, double, BranchPointModel)"/> with
+    /// <see cref="BranchPointModel.HumanYUnAy"/>.
+    /// </remarks>
     public static IEnumerable<SpliceSite> FindBranchPoints(
         string sequence,
         int searchStart = 0,
         int searchEnd = -1,
-        double minScore = 0.5)
+        double minScore = 0.5) =>
+        FindBranchPoints(sequence, searchStart, searchEnd, minScore, BranchPointModel.HumanYUnAy);
+
+    /// <summary>
+    /// Finds branch-point candidates in a sequence.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Every motif placement whose first nucleotide index lies in
+    /// [<paramref name="searchStart"/>, <paramref name="searchEnd"/>] (inclusive; -1 = to the end)
+    /// and which fits inside the sequence is scored; placements containing a non-A/C/G/T/U
+    /// character are skipped. <see cref="SpliceSite.Position"/> is the 0-based index of the branch
+    /// adenosine position, <see cref="SpliceSite.Motif"/> the scored motif (RNA alphabet).
+    /// </para>
+    /// <para>
+    /// <b><see cref="BranchPointModel.HumanYUnAy"/> (default):</b> 5-nt motif <c>yUnAy</c>
+    /// (-3..+1, branch A at 0), scored as the conservation-weighted match fraction of Gao et al.
+    /// (2008) Table 4 (y@-3 0.790, U@-2 0.746, A@0 0.923, y@+1 0.751; -1 uninformative); 1.0 for a
+    /// perfect <c>yUnAy</c>.
+    /// </para>
+    /// <para>
+    /// <b><see cref="BranchPointModel.YeastUACUAAC"/>:</b> 7-nt motif, fraction of positions matching
+    /// the strictly conserved <i>S. cerevisiae</i> branch-point sequence <c>UACUAAC</c> (branch A =
+    /// sixth nucleotide; Langford &amp; Gallwitz 1983).
+    /// </para>
+    /// <see cref="SpliceSite.Confidence"/> = clamp((score - 0.5) / 0.5, 0, 1).
+    /// </remarks>
+    public static IEnumerable<SpliceSite> FindBranchPoints(
+        string sequence,
+        int searchStart,
+        int searchEnd,
+        double minScore,
+        BranchPointModel model)
     {
-        if (string.IsNullOrEmpty(sequence) || sequence.Length < 7)
+        if (!Enum.IsDefined(model))
+            throw new ArgumentOutOfRangeException(nameof(model), model, "Unknown branch-point model.");
+
+        return FindBranchPointsIterator(sequence, searchStart, searchEnd, minScore, model);
+    }
+
+    private static IEnumerable<SpliceSite> FindBranchPointsIterator(
+        string sequence,
+        int searchStart,
+        int searchEnd,
+        double minScore,
+        BranchPointModel model)
+    {
+        if (string.IsNullOrEmpty(sequence))
             yield break;
 
+        bool yeast = model == BranchPointModel.YeastUACUAAC;
+        int motifLength = yeast ? YeastBranchPointConsensus.Length : HumanBranchPointMotifLength;
+        int branchIndex = yeast ? YeastBranchPointBranchIndex : HumanBranchPointBranchIndex;
+
         string upper = sequence.ToUpperInvariant().Replace('T', 'U');
-        int end = searchEnd < 0 ? upper.Length - 7 : Math.Min(searchEnd, upper.Length - 7);
+        int lastStart = upper.Length - motifLength;
+        int end = searchEnd < 0 ? lastStart : Math.Min(searchEnd, lastStart);
 
         for (int i = Math.Max(0, searchStart); i <= end; i++)
         {
-            double score = ScoreBranchPoint(upper, i);
+            if (!IsAcgu(upper, i, motifLength))
+                continue;
+
+            double score = yeast
+                ? ConsensusMatchFraction(upper, i, YeastBranchPointConsensus)
+                : ScoreBranchPointConsensus(upper, i + branchIndex);
+
             if (score >= minScore)
             {
                 yield return new SpliceSite(
-                    Position: i + 5, // Position of branch A
+                    Position: i + branchIndex,
                     Type: SpliceSiteType.Branch,
-                    Motif: upper.Substring(i, 7),
+                    Motif: upper.Substring(i, motifLength),
                     Score: score,
                     Confidence: CalculateConfidence(score, 0.5, 1.0));
             }
@@ -393,60 +821,173 @@ public static class SpliceSitePredictor
 
     #region Scoring Functions
 
-    private static double ScoreDonorSite(string sequence, int position)
+    /// <summary>
+    /// Shapiro &amp; Senapathy (1987) 5' splice-site score in [0, 1] of the 8-nt subsequence
+    /// -2..+6 around the donor whose +1 nucleotide is at <paramref name="position"/>;
+    /// null when the subsequence runs off the sequence or contains a non-A/C/G/U character.
+    /// <paramref name="sequence"/> must be upper-case RNA.
+    /// </summary>
+    private static double? ScoreDonorSiteShapiroSenapathy(
+        string sequence, int position, ShapiroSenapathyCategory category)
     {
-        double score = 0;
-        int count = 0;
+        int start = position - ShapiroSenapathyUpstream;
+        int end = position + ShapiroSenapathyDownstream;
+        if (start < 0 || end >= sequence.Length)
+            return null;
 
-        foreach (var (offset, weights) in DonorPwm)
+        int[,] table = ShapiroSenapathyDonorTables[category];
+        int t = 0, minT = 0, maxT = 0;
+        for (int row = ShapiroSenapathyFirstScoredRow; row < ShapiroSenapathyRowCount; row++)
         {
-            int pos = position + offset;
-            if (pos >= 0 && pos < sequence.Length)
+            int column = NucleotideColumn(sequence[start + row - ShapiroSenapathyFirstScoredRow]);
+            if (column < 0)
+                return null;
+
+            t += table[row, column];
+            int lo = int.MaxValue, hi = int.MinValue;
+            for (int c = 0; c < 4; c++)
             {
-                char b = sequence[pos];
-                if (weights.TryGetValue(b, out double weight))
-                {
-                    score += weight;
-                    count++;
-                }
+                lo = Math.Min(lo, table[row, c]);
+                hi = Math.Max(hi, table[row, c]);
             }
+            minT += lo;
+            maxT += hi;
         }
 
-        return count > 0 ? score / count : 0;
+        return (double)(t - minT) / (maxT - minT);
     }
 
-    private static double ScoreAcceptorSite(string sequence, int position)
+    /// <summary>
+    /// MaxEntScan score5 (bits) of the 9-nt window -3..+6 around the donor whose +1 nucleotide
+    /// is at <paramref name="position"/>; null when the window runs off the sequence or
+    /// contains a non-A/C/G/U character. <paramref name="sequence"/> must be upper-case RNA.
+    /// </summary>
+    private static double? ScoreDonorSiteMaxEnt(string sequence, int position)
     {
-        double score = 0;
-        int count = 0;
+        int start = position - MaxEntDonorGtStart;
+        if (start < 0 || start + MaxEntDonorWindowLength > sequence.Length)
+            return null;
 
-        // Score polypyrimidine tract
-        int pptScore = 0;
-        for (int i = position - 15; i < position - 3; i++)
+        for (int k = start; k < start + MaxEntDonorWindowLength; k++)
         {
-            if (i >= 0 && i < sequence.Length && (sequence[i] == 'C' || sequence[i] == 'U'))
-                pptScore++;
+            if (NucleotideColumn(sequence[k]) < 0)
+                return null;
         }
 
-        score += pptScore / 12.0 * 2; // PPT contribution
+        return ScoreDonorMaxEnt(sequence.Substring(start, MaxEntDonorWindowLength));
+    }
 
-        // Score AG and context — PWM offsets are relative to splice site (position + 2)
-        foreach (var (offset, weights) in AcceptorPwm)
+    /// <summary>Column of an upper-case RNA/DNA nucleotide in an A,C,G,T(U) table; -1 otherwise.</summary>
+    private static int NucleotideColumn(char c) => c switch
+    {
+        'A' => 0,
+        'C' => 1,
+        'G' => 2,
+        'U' or 'T' => 3,
+        _ => -1
+    };
+
+    /// <summary>
+    /// Shapiro &amp; Senapathy (1987) 3' splice-site score in [0, 1] of the 15-nt subsequence
+    /// -14..+1 around the acceptor whose A of AG (-2) is at <paramref name="agIndex"/>; null when the
+    /// subsequence runs off the sequence, contains a non-A/C/G/U character, or has an AG inside the
+    /// pyrimidine region -14..-5 (eliminated in the paper). <paramref name="sequence"/> must be
+    /// upper-case RNA.
+    /// </summary>
+    private static double? ScoreAcceptorSiteShapiroSenapathy(
+        string sequence, int agIndex, ShapiroSenapathyCategory category)
+    {
+        int start = agIndex - ShapiroSenapathyAcceptorUpstream;
+        if (start < 0 || start + ShapiroSenapathyAcceptorRowCount > sequence.Length ||
+            !IsAcgu(sequence, start, ShapiroSenapathyAcceptorRowCount))
+            return null;
+
+        for (int k = start; k < start + ShapiroSenapathyAcceptorPyrimidineRows - 1; k++)
         {
-            int pos = position + 2 + offset;
-            if (pos >= 0 && pos < sequence.Length)
-            {
-                char b = sequence[pos];
-                if (weights.TryGetValue(b, out double weight))
-                {
-                    score += Math.Log2(weight / 0.25 + 0.01);
-                    count++;
-                }
-            }
+            if (sequence[k] == 'A' && sequence[k + 1] == 'G')
+                return null;
         }
 
-        double normalized = (score / (count + 1) + 2) / 4;
-        return Math.Max(0, Math.Min(1, normalized));
+        int[,] table = ShapiroSenapathyAcceptorTables[category];
+
+        // Pyrimidine region: best 8 of the 10 observed percentages; bounds from the 8 lowest
+        // per-position minima / 8 highest per-position maxima.
+        var observed = new int[ShapiroSenapathyAcceptorPyrimidineRows];
+        var minima = new int[ShapiroSenapathyAcceptorPyrimidineRows];
+        var maxima = new int[ShapiroSenapathyAcceptorPyrimidineRows];
+        for (int row = 0; row < ShapiroSenapathyAcceptorPyrimidineRows; row++)
+        {
+            observed[row] = table[row, NucleotideColumn(sequence[start + row])];
+            (minima[row], maxima[row]) = RowRange(table, row);
+        }
+
+        int t1 = observed.OrderByDescending(v => v).Take(ShapiroSenapathyAcceptorPyrimidineBest).Sum();
+        int l1 = minima.OrderBy(v => v).Take(ShapiroSenapathyAcceptorPyrimidineBest).Sum();
+        int h1 = maxima.OrderByDescending(v => v).Take(ShapiroSenapathyAcceptorPyrimidineBest).Sum();
+
+        // CAGG part: -3, -2, -1, +1.
+        int t2 = 0, l2 = 0, h2 = 0;
+        for (int row = ShapiroSenapathyAcceptorCaggFirstRow; row < ShapiroSenapathyAcceptorRowCount; row++)
+        {
+            t2 += table[row, NucleotideColumn(sequence[start + row])];
+            var (lo, hi) = RowRange(table, row);
+            l2 += lo;
+            h2 += hi;
+        }
+
+        return ((double)(t1 - l1) / (h1 - l1) + (double)(t2 - l2) / (h2 - l2)) / 2;
+    }
+
+    /// <summary>Lowest and highest percentage of a Shapiro &amp; Senapathy table row.</summary>
+    private static (int Min, int Max) RowRange(int[,] table, int row)
+    {
+        int lo = int.MaxValue, hi = int.MinValue;
+        for (int c = 0; c < 4; c++)
+        {
+            lo = Math.Min(lo, table[row, c]);
+            hi = Math.Max(hi, table[row, c]);
+        }
+        return (lo, hi);
+    }
+
+    /// <summary>
+    /// MaxEntScan score3 (bits) of the 23-nt window -20..+3 around the acceptor whose A of AG is at
+    /// <paramref name="agIndex"/>; null when the window runs off the sequence or contains a
+    /// non-A/C/G/U character. <paramref name="sequence"/> must be upper-case RNA.
+    /// </summary>
+    private static double? ScoreAcceptorSiteMaxEnt(string sequence, int agIndex)
+    {
+        int start = agIndex - MaxEntAcceptorAgStart;
+        if (start < 0 || start + MaxEntAcceptorWindowLength > sequence.Length ||
+            !IsAcgu(sequence, start, MaxEntAcceptorWindowLength))
+            return null;
+
+        return ScoreAcceptorMaxEnt(sequence.Substring(start, MaxEntAcceptorWindowLength));
+    }
+
+    /// <summary>True when <paramref name="length"/> characters from <paramref name="start"/> are
+    /// all A/C/G/T/U (upper case).</summary>
+    private static bool IsAcgu(string sequence, int start, int length)
+    {
+        for (int k = start; k < start + length; k++)
+        {
+            if (NucleotideColumn(sequence[k]) < 0)
+                return false;
+        }
+        return true;
+    }
+
+    /// <summary>Fraction of positions of <paramref name="consensus"/> matched at
+    /// <paramref name="start"/> (caller guarantees bounds).</summary>
+    private static double ConsensusMatchFraction(string sequence, int start, string consensus)
+    {
+        int matches = 0;
+        for (int k = 0; k < consensus.Length; k++)
+        {
+            if (sequence[start + k] == consensus[k])
+                matches++;
+        }
+        return (double)matches / consensus.Length;
     }
 
     /// <summary>
@@ -507,170 +1048,266 @@ public static class SpliceSitePredictor
         return total > 0 ? (double)count / total : 0;
     }
 
-    private static double ScoreBranchPoint(string sequence, int position)
+    /// <summary>
+    /// Fraction of the 8 intron positions +1..+8 matching the U12-type 5' splice-site
+    /// consensus /RUAUCCUY (Sharp &amp; Burge 1997); null when the 8-nt window runs off the
+    /// sequence. <paramref name="sequence"/> must be upper-case RNA.
+    /// </summary>
+    private static double? ScoreU12DonorSite(string sequence, int position)
     {
-        double score = 0;
-        int count = 0;
-
-        foreach (var (offset, weights) in BranchPointPwm)
-        {
-            int pos = position + offset;
-            if (pos >= 0 && pos < sequence.Length)
-            {
-                char b = sequence[pos];
-                if (weights.TryGetValue(b, out double weight))
-                {
-                    score += Math.Log2(weight / 0.25 + 0.01);
-                    count++;
-                }
-            }
-        }
-
-        double normalized = (score / count + 2) / 4;
-        return Math.Max(0, Math.Min(1, normalized));
-    }
-
-    private static double ScoreU12DonorSite(string sequence, int position)
-    {
-        // Simplified U12 scoring - /ATATCC/ consensus
-        string motif = position + 6 <= sequence.Length
-            ? sequence.Substring(position, 6)
-            : "";
+        if (position < 0 || position + U12DonorConsensus.Length > sequence.Length)
+            return null;
 
         int matches = 0;
-        string consensus = "AUAUCC";
-        for (int i = 0; i < Math.Min(motif.Length, consensus.Length); i++)
+        for (int k = 0; k < U12DonorConsensus.Length; k++)
         {
-            if (motif[i] == consensus[i])
+            if (U12DonorConsensus[k].Contains(sequence[position + k]))
                 matches++;
         }
 
-        return matches / 6.0;
+        return (double)matches / U12DonorConsensus.Length;
     }
 
-    private static double ScoreU12AcceptorSite(string sequence, int position)
+    /// <summary>
+    /// U12-type acceptor score: best fraction of positions matching the U12 branch-site consensus
+    /// <c>UUCCUUAAC</c> over the placements whose branch A lies
+    /// <see cref="U12BranchToAcceptorMinDistance"/>..<see cref="U12BranchToAcceptorMaxDistance"/> nt
+    /// upstream of <paramref name="lastIntronIndex"/> (the terminal C/G of the intron); placements
+    /// off the sequence or with a non-A/C/G/U character are skipped; null when none is scorable.
+    /// </summary>
+    private static double? ScoreU12AcceptorSite(string sequence, int lastIntronIndex)
     {
-        // U12-type 3' splice site consensus: YCCAC (Hall & Padgett 1994, Jackson 1991)
-        // position = index of A in the AC dinucleotide
-        // Expected upstream: sequence[pos-3]=Y, sequence[pos-2]=C, sequence[pos-1]=C
-        if (position < 3 || position + 1 >= sequence.Length)
-            return 0;
-
-        if (sequence[position] != 'A' || sequence[position + 1] != 'C')
-            return 0;
-
-        double score = 0;
-
-        // YCCAC consensus: check C at position-1 (second C of YCC)
-        if (sequence[position - 1] == 'C')
-            score += 1.0;
-
-        // YCCAC consensus: check C at position-2 (first C of YCC)
-        if (position - 2 >= 0 && sequence[position - 2] == 'C')
-            score += 1.0;
-
-        // YCCAC consensus: check Y (pyrimidine) at position-3
-        if (position - 3 >= 0 && (sequence[position - 3] == 'C' || sequence[position - 3] == 'U'))
-            score += 0.5;
-
-        // Polypyrimidine tract upstream
-        int pptCount = 0;
-        int pptTotal = 0;
-        for (int i = position - 15; i < position - 3; i++)
+        double? best = null;
+        for (int d = U12BranchToAcceptorMinDistance; d <= U12BranchToAcceptorMaxDistance; d++)
         {
-            if (i >= 0 && i < sequence.Length)
-            {
-                pptTotal++;
-                if (sequence[i] == 'C' || sequence[i] == 'U')
-                    pptCount++;
-            }
+            int start = lastIntronIndex - d - U12BranchSiteBranchIndex;
+            if (start < 0 || start + U12BranchSiteConsensus.Length > sequence.Length ||
+                !IsAcgu(sequence, start, U12BranchSiteConsensus.Length))
+                continue;
+
+            double score = ConsensusMatchFraction(sequence, start, U12BranchSiteConsensus);
+            if (best is null || score > best)
+                best = score;
         }
-
-        double pptFraction = pptTotal > 0 ? (double)pptCount / pptTotal : 0;
-        score += pptFraction;
-
-        // Max possible: 1.0 (C at -1) + 1.0 (C at -2) + 0.5 (Y at -3) + 1.0 (PPT) = 3.5
-        double normalized = score / 3.5;
-        return Math.Max(0, Math.Min(1, normalized));
+        return best;
     }
 
     #endregion
 
     #region Intron Prediction
 
+    // Default threshold of the U12 site scores (fraction of consensus positions matched) above which a
+    // GU..AG / AU..AC pair is typed U12 rather than U2. U12-type introns are ~0.5% of introns (Burge,
+    // Tuschl & Sharp 1999) and are recognised by BOTH the /RTATCCTY 5' splice site and the UUCCUUAAC
+    // branch site (Sharp & Burge 1997; Dietrich, Incorvaia & Padgett 1997). A fraction-of-consensus
+    // score has no published decision cut-off (Levine & Durbin 2001 use trained PWMs), so 0.75 (6 of 8
+    // 5'ss positions, 7 of 9 branch-site positions) is a tunable default (see the overload).
+    private const double DefaultU12MinSiteScore = 0.75;
+
+    // Smallest possible intron: GU + AG with no overlap.
+    private const int MinPossibleIntronLength = 4;
+
     /// <summary>
     /// Predicts introns by pairing donor and acceptor sites.
     /// </summary>
+    /// <remarks>
+    /// Equivalent to <see cref="PredictIntrons(string, int, int, double, double)"/> with the default U12
+    /// site-score threshold of 0.75.
+    /// </remarks>
     public static IEnumerable<Intron> PredictIntrons(
         string sequence,
         int minIntronLength = 60,
         int maxIntronLength = 100000,
-        double minScore = 0.5)
+        double minScore = 0.5) =>
+        PredictIntrons(sequence, minIntronLength, maxIntronLength, minScore, DefaultU12MinSiteScore);
+
+    /// <summary>
+    /// Predicts introns by pairing donor (5') and acceptor (3') splice sites.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Coordinates.</b> 0-based, inclusive on both ends, in the input sequence (T = U):
+    /// <see cref="Intron.Start"/> is the first intron nucleotide (the G/A of the donor dinucleotide, +1),
+    /// <see cref="Intron.End"/> the last (the G/C of the acceptor AG/AC), <c>Length = End - Start + 1</c>,
+    /// <c>Sequence</c> = the intron (RNA alphabet). One intron is reported per (Start, End) pair, ordered
+    /// by Start then End.
+    /// </para>
+    /// <para>
+    /// <b>Pairing rule.</b> Every donor site is paired with every downstream acceptor site whose
+    /// intron length lies in [<paramref name="minIntronLength"/>, <paramref name="maxIntronLength"/>]
+    /// (and is at least 4 nt, GU + AG). The GT-AG rule (Breathnach &amp; Chambon 1981): U2-type introns
+    /// pair a <c>GU</c> donor (<see cref="IntronType.U2"/>) or a <c>GC</c> donor
+    /// (<see cref="IntronType.GcAg"/>) with an <c>AG</c> acceptor (Burge, Tuschl &amp; Sharp 1999).
+    /// An intron is typed <see cref="IntronType.U12"/> only when BOTH the U12 donor
+    /// (<see cref="SpliceSiteType.U12Donor"/>, /RUAUCCUY) and the U12 acceptor
+    /// (<see cref="SpliceSiteType.U12Acceptor"/>, UUCCUUAAC branch site 8-21 nt upstream of the 3' ss)
+    /// score at least <paramref name="u12MinSiteScore"/> (and at least <paramref name="minScore"/>) with
+    /// a compatible terminus (AU-AC or GU-AG; Dietrich et al. 1997); a U12 call takes precedence over
+    /// U2 for the same Start/End, otherwise the pair is U2 / GC-AG.
+    /// </para>
+    /// <para>
+    /// <b>Score</b> (a fixed term set per type, no published combined score exists): U2 and GC-AG
+    /// introns: <c>(donor + acceptor + branchPoint) / 3</c> with the branch-point term the
+    /// <see cref="FindAcceptorBranchPoint"/> (Gao et al. 2008 <c>yUnAy</c>) score of the best branch
+    /// point inside the intron, 0 when none is found, so a branch point can only raise the score;
+    /// U12 introns: <c>(U12 donor + U12 acceptor) / 2</c> (the U12 acceptor score is the branch-site
+    /// score), <see cref="Intron.BranchPoint"/> null. Only introns with score at least
+    /// <paramref name="minScore"/> are returned.
+    /// </para>
+    /// </remarks>
+    /// <param name="u12MinSiteScore">Minimum U12 donor and U12 branch-site score (0-1) for a U12 call.</param>
+    public static IEnumerable<Intron> PredictIntrons(
+        string sequence,
+        int minIntronLength,
+        int maxIntronLength,
+        double minScore,
+        double u12MinSiteScore)
     {
         if (string.IsNullOrEmpty(sequence))
-            yield break;
+            return Enumerable.Empty<Intron>();
 
-        string upper = sequence.ToUpperInvariant().Replace('T', 'U');
-
-        var donors = FindDonorSites(upper, minScore * 0.8, true).ToList();
-        var acceptors = FindAcceptorSites(upper, minScore * 0.8, true).ToList();
-
-        foreach (var donor in donors)
-        {
-            foreach (var acceptor in acceptors)
-            {
-                int intronLength = acceptor.Position - donor.Position + 1;
-                if (intronLength < minIntronLength || intronLength > maxIntronLength)
-                    continue;
-
-                // Determine intron type
-                var type = DetermineIntronType(donor, acceptor);
-
-                // Find branch point
-                int searchStart = Math.Max(0, acceptor.Position - 50);
-                int searchEnd = acceptor.Position - 18;
-                var branchPoints = FindBranchPoints(upper, searchStart, searchEnd, 0.4).ToList();
-                var bestBranch = branchPoints.OrderByDescending(b => b.Score).FirstOrDefault();
-
-                double combinedScore = bestBranch.Score > 0
-                    ? (donor.Score + acceptor.Score + bestBranch.Score) / 3
-                    : (donor.Score + acceptor.Score) / 2;
-
-                if (combinedScore >= minScore)
-                {
-                    yield return new Intron(
-                        Start: donor.Position,
-                        End: acceptor.Position,
-                        Length: intronLength,
-                        DonorSite: donor,
-                        AcceptorSite: acceptor,
-                        BranchPoint: bestBranch.Score > 0 ? bestBranch : null,
-                        Sequence: upper.Substring(donor.Position, intronLength),
-                        Type: type,
-                        Score: combinedScore);
-                }
-            }
-        }
+        var scan = ScanIntrons(sequence.ToUpperInvariant().Replace('T', 'U'),
+            minIntronLength, maxIntronLength, minScore, u12MinSiteScore);
+        return scan.Candidates.Select(scan.Materialize);
     }
 
-    private static IntronType DetermineIntronType(SpliceSite donor, SpliceSite acceptor)
-    {
-        if (donor.Type == SpliceSiteType.U12Donor || acceptor.Type == SpliceSiteType.U12Acceptor)
-            return IntronType.U12;
+    // Compact candidate (no sequence / site objects) so that gene-scale inputs with millions of
+    // donor-acceptor pairs stay in memory; Materialize builds the public Intron lazily.
+    private readonly record struct IntronCandidate(
+        int Start, int End, IntronType Type, double Score, int BranchPosition, double BranchScore);
 
-        string donorMotif = donor.Motif.ToUpperInvariant();
-        // Motif = GetMotifContext(seq, pos, 3, 6): donor dinucleotide at offset min(3, pos)
-        int offset = Math.Min(3, donor.Position);
-        if (donorMotif.Length >= offset + 2)
+    private sealed class IntronScan(
+        string upper,
+        Dictionary<int, SpliceSite> donors,
+        Dictionary<int, SpliceSite> acceptors,
+        List<IntronCandidate> candidates)
+    {
+        public string Upper { get; } = upper;
+        public List<IntronCandidate> Candidates { get; } = candidates;
+
+        public Intron Materialize(IntronCandidate c)
         {
-            string dinuc = donorMotif.Substring(offset, 2);
-            if (dinuc == "GC")
-                return IntronType.GcAg;
-            if (dinuc == "GU" || dinuc == "GT")
-                return IntronType.U2;
+            SpliceSite? branch = null;
+            if (c.BranchPosition >= 0)
+            {
+                branch = new SpliceSite(
+                    c.BranchPosition, SpliceSiteType.Branch, Upper.Substring(c.BranchPosition - 3, 5),
+                    c.BranchScore, CalculateConfidence(c.BranchScore, 0.5, 1.0));
+            }
+
+            int length = c.End - c.Start + 1;
+            return new Intron(c.Start, c.End, length, donors[Key(c.Start, c.Type)], acceptors[Key(c.End, c.Type)],
+                branch, Upper.Substring(c.Start, length), c.Type, c.Score);
         }
 
-        return IntronType.Unknown;
+        // U12 and U2/GC-AG sites at one position are stored under distinct keys.
+        public static int Key(int position, IntronType type) => type == IntronType.U12 ? -1 - position : position;
+    }
+
+    private static IntronScan ScanIntrons(
+        string upper, int minIntronLength, int maxIntronLength, double minScore, double u12MinSiteScore)
+    {
+        // The combined score is a mean of at most three terms in [0, 1]; a site can only take part in an
+        // intron reaching minScore if its own score is at least 3 * minScore - 2 (the other two at 1).
+        double siteFloor = Math.Max(0.0, 3.0 * minScore - 2.0);
+        double u12Floor = Math.Max(minScore, u12MinSiteScore);
+
+        var donorSites = new Dictionary<int, SpliceSite>();
+        var acceptorSites = new Dictionary<int, SpliceSite>();
+        var donorU2 = new List<int>();
+        var donorU12 = new List<int>();
+        foreach (var d in FindDonorSites(upper, 0.0, true))
+        {
+            if (d.Type == SpliceSiteType.Donor && d.Score >= siteFloor)
+            {
+                donorSites[IntronScan.Key(d.Position, IntronType.U2)] = d;
+                donorU2.Add(d.Position);
+            }
+            else if (d.Type == SpliceSiteType.U12Donor && d.Score >= u12Floor)
+            {
+                donorSites[IntronScan.Key(d.Position, IntronType.U12)] = d;
+                donorU12.Add(d.Position);
+            }
+        }
+
+        var acceptorU2 = new List<int>();
+        var acceptorU12 = new List<int>();
+        foreach (var a in FindAcceptorSites(upper, 0.0, true))
+        {
+            if (a.Type == SpliceSiteType.Acceptor && a.Score >= siteFloor)
+            {
+                acceptorSites[IntronScan.Key(a.Position, IntronType.U2)] = a;
+                acceptorU2.Add(a.Position);
+            }
+            else if (a.Type == SpliceSiteType.U12Acceptor && a.Score >= u12Floor)
+            {
+                acceptorSites[IntronScan.Key(a.Position, IntronType.U12)] = a;
+                acceptorU12.Add(a.Position);
+            }
+        }
+
+        var candidates = new List<IntronCandidate>();
+        var u12Done = new HashSet<long>();
+
+        // U12 first: takes precedence over U2 for the same (Start, End).
+        foreach (int dPos in donorU12)
+        {
+            foreach (int aPos in AcceptorsInRange(acceptorU12, dPos, minIntronLength, maxIntronLength))
+            {
+                bool compatible = (upper[dPos] == 'A' && upper[aPos] == 'C') ||
+                                  (upper[dPos] == 'G' && upper[aPos] == 'G');
+                if (!compatible)
+                    continue;
+                double score = (donorSites[IntronScan.Key(dPos, IntronType.U12)].Score +
+                                acceptorSites[IntronScan.Key(aPos, IntronType.U12)].Score) / 2;
+                if (score < minScore)
+                    continue;
+                candidates.Add(new IntronCandidate(dPos, aPos, IntronType.U12, score, -1, 0));
+                u12Done.Add(((long)dPos << 32) | (uint)aPos);
+            }
+        }
+
+        foreach (int dPos in donorU2)
+        {
+            foreach (int aPos in AcceptorsInRange(acceptorU2, dPos, minIntronLength, maxIntronLength))
+            {
+                if (u12Done.Contains(((long)dPos << 32) | (uint)aPos))
+                    continue;
+
+                var (bpPos, bpScore) = FindIntronBranchPoint(upper, dPos + 2, aPos);
+                double score = (donorSites[IntronScan.Key(dPos, IntronType.U2)].Score +
+                                acceptorSites[IntronScan.Key(aPos, IntronType.U2)].Score + bpScore) / 3;
+                if (score < minScore)
+                    continue;
+                var type = upper[dPos + 1] == 'C' ? IntronType.GcAg : IntronType.U2;
+                candidates.Add(new IntronCandidate(dPos, aPos, type, score, bpPos, bpScore));
+            }
+        }
+
+        candidates.Sort((x, y) => x.Start != y.Start ? x.Start.CompareTo(y.Start) : x.End.CompareTo(y.End));
+        return new IntronScan(upper, donorSites, acceptorSites, candidates);
+    }
+
+    // Acceptor positions (sorted ascending) giving an intron of the allowed length for the donor.
+    private static IEnumerable<int> AcceptorsInRange(List<int> sortedAcceptors, int donor, int minLength, int maxLength)
+    {
+        int lowest = donor + Math.Max(MinPossibleIntronLength, minLength) - 1;
+        int highest = (int)Math.Min((long)donor + maxLength - 1, int.MaxValue);
+        int idx = sortedAcceptors.BinarySearch(lowest);
+        if (idx < 0) idx = ~idx;
+        for (; idx < sortedAcceptors.Count && sortedAcceptors[idx] <= highest; idx++)
+            yield return sortedAcceptors[idx];
+    }
+
+    // Best yUnAy branch point (Gao et al. 2008, canonical FindAcceptorBranchPoint) inside the intron body
+    // [bodyStart, acceptorEnd]. Only the last 45 nt before the AG can hold a candidate (window 18-40 nt
+    // + motif), so only that tail is passed. Returns (-1, 0) when none is found.
+    private static (int Position, double Score) FindIntronBranchPoint(string upper, int bodyStart, int acceptorEnd)
+    {
+        int tailStart = Math.Max(bodyStart, acceptorEnd - 44);
+        string tail = upper.Substring(tailStart, acceptorEnd - tailStart + 1);
+        var bp = FindAcceptorBranchPoint(tail, tail.Length - 1);
+        return bp.Found ? (tailStart + bp.BranchPointPosition, bp.Score) : (-1, 0);
     }
 
     #endregion
@@ -680,6 +1317,23 @@ public static class SpliceSitePredictor
     /// <summary>
     /// Predicts exon/intron structure of a gene.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Splice-motif model (not coding-aware): introns come from <see cref="PredictIntrons(string, int, int, double)"/>
+    /// (maximum intron length 100 000), are selected greedily by descending score (ties: lower Start)
+    /// and must not overlap; an intron is also rejected when it would leave an exon (between two
+    /// selected introns or at either end of the sequence) shorter than <paramref name="minExonLength"/>
+    /// (at least 1), so the exons and introns always tile the whole sequence and the spliced sequence is
+    /// the input with exactly the selected introns removed (Gilbert 1978).
+    /// </para>
+    /// <para>
+    /// Coordinates are 0-based inclusive (<see cref="Exon.Start"/>..<see cref="Exon.End"/>).
+    /// <see cref="Exon.Phase"/> is the Ensembl-style start phase: the cumulative length of the preceding
+    /// exons modulo 3 (0 for the first exon, i.e. the sequence is assumed to start at the first coding
+    /// nucleotide). <see cref="GeneStructure.OverallScore"/> is the mean of the selected introns'
+    /// scores, 0 when there is none.
+    /// </para>
+    /// </remarks>
     public static GeneStructure PredictGeneStructure(
         string sequence,
         int minExonLength = 30,
@@ -697,22 +1351,10 @@ public static class SpliceSitePredictor
 
         string upper = sequence.ToUpperInvariant().Replace('T', 'U');
 
-        // Get all introns
-        var introns = PredictIntrons(upper, minIntronLength, 100000, minScore)
-            .OrderByDescending(i => i.Score)
-            .ToList();
-
-        // Select non-overlapping introns greedily
-        var selectedIntrons = SelectNonOverlappingIntrons(introns);
-
-        // Derive exons from intron positions
-        var exons = DeriveExons(upper, selectedIntrons, minExonLength);
-
-        // Generate spliced sequence from the SAME exon set that DeriveExons reports,
-        // so that splicedSequence == concat(reportedExons) by construction and the
-        // coverage invariants stay internally consistent (INV-3 / INV-4). Sub-threshold
-        // inter-intron regions filtered by minExonLength are excluded from BOTH the exon
-        // list AND the spliced product, preserving the documented filtering semantics.
+        var scan = ScanIntrons(upper, minIntronLength, 100000, minScore, DefaultU12MinSiteScore);
+        var selectedIntrons = SelectNonOverlappingIntrons(scan.Candidates, upper.Length, Math.Max(1, minExonLength))
+            .Select(scan.Materialize).ToList();
+        var exons = DeriveExons(upper, selectedIntrons);
         string splicedSequence = GenerateSplicedSequence(exons);
 
         double overallScore = selectedIntrons.Count > 0
@@ -726,100 +1368,62 @@ public static class SpliceSitePredictor
             OverallScore: overallScore);
     }
 
-    private static List<Intron> SelectNonOverlappingIntrons(List<Intron> introns)
+    // Greedy selection by descending score (stable: ties keep the Start/End order of the candidates).
+    private static List<IntronCandidate> SelectNonOverlappingIntrons(
+        List<IntronCandidate> candidates, int sequenceLength, int minExonLength)
     {
-        var selected = new List<Intron>();
-        var used = new HashSet<int>();
+        var selected = new List<IntronCandidate>();
 
-        foreach (var intron in introns)
+        foreach (var intron in candidates.OrderByDescending(i => i.Score))
         {
-            bool overlaps = false;
-            for (int pos = intron.Start; pos <= intron.End; pos++)
+            // Flanking exons: at least minExonLength before the first and after the last intron.
+            bool ok = intron.Start >= minExonLength && sequenceLength - 1 - intron.End >= minExonLength;
+            foreach (var s in selected)
             {
-                if (used.Contains(pos))
-                {
-                    overlaps = true;
-                    break;
-                }
+                if (!ok) break;
+                if (s.End < intron.Start)
+                    ok = intron.Start - s.End - 1 >= minExonLength;
+                else if (intron.End < s.Start)
+                    ok = s.Start - intron.End - 1 >= minExonLength;
+                else
+                    ok = false; // overlap
             }
 
-            if (!overlaps)
-            {
+            if (ok)
                 selected.Add(intron);
-                for (int pos = intron.Start; pos <= intron.End; pos++)
-                    used.Add(pos);
-            }
         }
 
         return selected.OrderBy(i => i.Start).ToList();
     }
 
-    private static List<Exon> DeriveExons(string sequence, List<Intron> introns, int minExonLength)
+    private static List<Exon> DeriveExons(string sequence, List<Intron> introns)
     {
         var exons = new List<Exon>();
-
-        if (introns.Count == 0)
-        {
-            // Single exon gene
-            exons.Add(new Exon(
-                Start: 0,
-                End: sequence.Length - 1,
-                Length: sequence.Length,
-                Type: ExonType.Single,
-                Phase: 0,
-                Sequence: sequence));
-            return exons;
-        }
-
         int currentPos = 0;
+        int cumulative = 0;
 
-        for (int i = 0; i < introns.Count; i++)
+        for (int i = 0; i <= introns.Count; i++)
         {
-            var intron = introns[i];
-            int exonEnd = intron.Start - 1;
+            int exonEnd = i < introns.Count ? introns[i].Start - 1 : sequence.Length - 1;
+            int length = exonEnd - currentPos + 1;
+            ExonType type = ExonType.Internal;
+            if (introns.Count == 0) type = ExonType.Single;
+            else if (i == 0) type = ExonType.Initial;
+            else if (i == introns.Count) type = ExonType.Terminal;
 
-            if (exonEnd - currentPos + 1 >= minExonLength)
-            {
-                var exonType = i == 0 ? ExonType.Initial : ExonType.Internal;
-                exons.Add(new Exon(
-                    Start: currentPos,
-                    End: exonEnd,
-                    Length: exonEnd - currentPos + 1,
-                    Type: exonType,
-                    Phase: CalculatePhase(exons),
-                    Sequence: sequence.Substring(currentPos, exonEnd - currentPos + 1)));
-            }
-
-            currentPos = intron.End + 1;
-        }
-
-        // Terminal exon
-        if (sequence.Length - currentPos >= minExonLength)
-        {
-            exons.Add(new Exon(
-                Start: currentPos,
-                End: sequence.Length - 1,
-                Length: sequence.Length - currentPos,
-                Type: ExonType.Terminal,
-                Phase: CalculatePhase(exons),
-                Sequence: sequence.Substring(currentPos)));
+            exons.Add(new Exon(currentPos, exonEnd, length, type, cumulative % 3,
+                sequence.Substring(currentPos, length)));
+            cumulative += length;
+            if (i < introns.Count)
+                currentPos = introns[i].End + 1;
         }
 
         return exons;
     }
 
-    private static int CalculatePhase(List<Exon> previousExons)
-    {
-        int totalLength = previousExons.Sum(e => e.Length);
-        return totalLength % 3;
-    }
-
     /// <summary>
-    /// Builds the spliced (mature mRNA) sequence by concatenating the exon
-    /// sequences exactly as reported by <see cref="DeriveExons"/>. Using the same
-    /// exon set guarantees splicedSequence == concat(reportedExons) (INV-4) and
-    /// keeps coverage internally consistent with the reported exons (INV-3),
-    /// including sub-threshold inter-intron regions that DeriveExons drops.
+    /// Builds the spliced (mature mRNA) sequence by concatenating the exon sequences, i.e. the input
+    /// with exactly the selected introns removed.
     /// </summary>
     private static string GenerateSplicedSequence(List<Exon> exons)
     {
@@ -838,60 +1442,219 @@ public static class SpliceSitePredictor
     #region Alternative Splicing
 
     /// <summary>
-    /// Detects potential alternative splicing patterns.
+    /// Detects candidate alternative splicing events from the candidate introns of a sequence.
     /// </summary>
+    /// <remarks>
+    /// Equivalent to <see cref="DetectAlternativeSplicing(string, double, int, int, int)"/> with minimum
+    /// intron length 60, maximum 100 000 and minimum exon length 30 (see there for the event definitions).
+    /// </remarks>
     public static IEnumerable<(string Type, int Position, string Description)> DetectAlternativeSplicing(
         string sequence,
-        double minScore = 0.4)
+        double minScore = 0.4) =>
+        DetectAlternativeSplicing(sequence, minScore, 60, 100000, 30);
+
+    /// <summary>
+    /// Detects candidate alternative splicing events of a sequence relative to its reference gene
+    /// structure, with the event definitions of SUPPA / rMATS (Wang et al. 2008 Nature 456:470;
+    /// Shen et al. 2014 PNAS 111:E5593; Alamancos et al. 2015 RNA 21:1521).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Reference isoform R = the introns selected by <see cref="PredictGeneStructure"/> logic (greedy,
+    /// non-overlapping, exons of at least <paramref name="minExonLength"/> nt) from the candidate
+    /// introns C = <see cref="PredictIntrons(string, int, int, double)"/> (combined score at least
+    /// <paramref name="minScore"/>, length within the given bounds). An event is an alternative isoform
+    /// built from C that differs from R in exactly one local feature. All positions are 0-based;
+    /// introns are inclusive [donor G/A .. acceptor G/C], exons the inclusive stretches between introns.
+    /// Events are sorted by Position, then Type:
+    /// <list type="bullet">
+    /// <item><c>ExonSkipping</c> (SE): for two consecutive reference introns (d1,a2),(d2,a3), the intron
+    /// (d1,a3) is in C (skipping exon [a2+1,d2-1]); or, for a reference intron (d1,a3), introns
+    /// (d1,a2),(d2,a3) are in C with an included exon [a2+1,d2-1] of at least
+    /// <paramref name="minExonLength"/> nt. Position = d1.</item>
+    /// <item><c>Alt5SS</c> (A5SS): a reference intron (d,a) and C contains (d',a) with d' different.
+    /// Position = the smallest donor of the group.</item>
+    /// <item><c>Alt3SS</c> (A3SS): a reference intron (d,a) and C contains (d,a') with a' different.
+    /// Position = d.</item>
+    /// <item><c>MutuallyExclusiveExons</c> (MXE): for two consecutive reference introns (d1,a2),(d2,a4),
+    /// C contains (d1,a3) and (d3,a4) (a3 different from a2) whose exon [a3+1,d3-1] (at least
+    /// <paramref name="minExonLength"/> nt) does not overlap the reference exon [a2+1,d2-1]: either
+    /// the first or the second exon is included, never both. Position = d1.</item>
+    /// </list>
+    /// Intron retention (RI) is a property of a transcript pair and is reported by
+    /// <see cref="FindRetainedIntronCandidates(string, double)"/>.
+    /// </remarks>
+    public static IEnumerable<(string Type, int Position, string Description)> DetectAlternativeSplicing(
+        string sequence,
+        double minScore,
+        int minIntronLength,
+        int maxIntronLength,
+        int minExonLength)
     {
         if (string.IsNullOrEmpty(sequence))
-            yield break;
+            return Enumerable.Empty<(string, int, string)>();
 
-        var donors = FindDonorSites(sequence, minScore).ToList();
-        var acceptors = FindAcceptorSites(sequence, minScore).ToList();
+        string upper = sequence.ToUpperInvariant().Replace('T', 'U');
+        int minExon = Math.Max(1, minExonLength);
+        var scan = ScanIntrons(upper, minIntronLength, maxIntronLength, minScore, DefaultU12MinSiteScore);
+        var candidates = scan.Candidates;
+        var reference = SelectNonOverlappingIntrons(candidates, upper.Length, minExon);
 
-        // Exon skipping: multiple introns with shared boundaries
-        for (int i = 0; i < donors.Count; i++)
+        var byDonor = candidates.GroupBy(i => i.Start).ToDictionary(g => g.Key, g => g.OrderBy(i => i.End).ToList());
+        var byAcceptor = candidates.GroupBy(i => i.End).ToDictionary(g => g.Key, g => g.OrderBy(i => i.Start).ToList());
+        var events = new List<(string Type, int Position, string Description)>();
+
+        foreach (var r in reference)
         {
-            int validAcceptors = acceptors.Count(a => a.Position > donors[i].Position + 60);
-            if (validAcceptors > 1)
-            {
-                yield return ("ExonSkipping", donors[i].Position,
-                    $"Potential exon skipping from donor at {donors[i].Position}");
-            }
+            // A5SS / A3SS: alternative donors for the reference acceptor, alternative acceptors for its donor.
+            var donors = byAcceptor[r.End].Select(i => i.Start).Distinct().OrderBy(p => p).ToList();
+            if (donors.Count > 1)
+                events.Add(("Alt5SS", donors[0],
+                    $"Alternative 5' splice sites at positions {string.Join(", ", donors)} share acceptor {r.End}"));
+            var acceptors = byDonor[r.Start].Select(i => i.End).Distinct().OrderBy(p => p).ToList();
+            if (acceptors.Count > 1)
+                events.Add(("Alt3SS", r.Start,
+                    $"Alternative 3' splice sites at positions {string.Join(", ", acceptors)} share donor {r.Start}"));
+
+            // SE (inclusion alternative): R skips an exon that two candidate introns include.
+            foreach (var i1 in byDonor[r.Start])
+                foreach (var i2 in byAcceptor[r.End])
+                    if (i1.End < i2.Start && i2.Start - i1.End - 1 >= minExon)
+                        events.Add(("ExonSkipping", r.Start,
+                            $"Exon [{i1.End + 1}..{i2.Start - 1}] skipped by intron {r.Start}..{r.End}; " +
+                            $"included via introns {i1.Start}..{i1.End} and {i2.Start}..{i2.End}"));
         }
 
-        // Alternative 5' splice sites (multiple donors before same acceptor)
-        var donorGroups = donors.GroupBy(d => d.Position / 50).Where(g => g.Count() > 1);
-        foreach (var group in donorGroups)
+        for (int k = 0; k + 1 < reference.Count; k++)
         {
-            yield return ("Alt5SS", group.First().Position,
-                $"Alternative 5' splice sites at positions {string.Join(", ", group.Select(d => d.Position))}");
+            var i1 = reference[k];
+            var i2 = reference[k + 1];
+
+            // SE (skipping alternative): a candidate intron spans the reference exon between i1 and i2.
+            if (byDonor[i1.Start].Any(i => i.End == i2.End))
+                events.Add(("ExonSkipping", i1.Start,
+                    $"Exon [{i1.End + 1}..{i2.Start - 1}] skipped by intron {i1.Start}..{i2.End}; " +
+                    $"included via introns {i1.Start}..{i1.End} and {i2.Start}..{i2.End}"));
+
+            // MXE: an alternative exon (a3,d3) between d1 and a4 that does not overlap the reference exon.
+            foreach (var j in byDonor[i1.Start])
+                foreach (var l in byAcceptor[i2.End])
+                {
+                    if (j.End == i1.End || l.Start <= j.End || l.Start - j.End - 1 < minExon)
+                        continue;
+                    bool disjoint = l.Start - 1 < i1.End + 1 || i2.Start - 1 < j.End + 1;
+                    if (disjoint)
+                        events.Add(("MutuallyExclusiveExons", i1.Start,
+                            $"Exons [{i1.End + 1}..{i2.Start - 1}] and [{j.End + 1}..{l.Start - 1}] are mutually " +
+                            $"exclusive between donor {i1.Start} and acceptor {i2.End}"));
+                }
         }
 
-        // Alternative 3' splice sites (multiple acceptors after same donor)
-        var acceptorGroups = acceptors.GroupBy(a => a.Position / 50).Where(g => g.Count() > 1);
-        foreach (var group in acceptorGroups)
-        {
-            yield return ("Alt3SS", group.First().Position,
-                $"Alternative 3' splice sites at positions {string.Join(", ", group.Select(a => a.Position))}");
-        }
+        return events.OrderBy(e => e.Position).ThenBy(e => e.Type, StringComparer.Ordinal)
+            .ThenBy(e => e.Description, StringComparer.Ordinal).ToList();
     }
 
     /// <summary>
-    /// Finds retained intron candidates (introns that might be retained in some transcripts).
+    /// Sequence-level criteria for <see cref="FindRetainedIntronCandidates(string, RetainedIntronCriteria, double)"/>.
     /// </summary>
+    /// <remarks>
+    /// Braunschweig et al. 2014 (Genome Res 24:1774, PMC4216919) report that retained introns are, relative to
+    /// constitutively spliced introns, "on average shorter, more C/G rich, and associated with weaker splice
+    /// sites" (one-sided Mann-Whitney, all P &lt; 0.001; logistic "IR code" ROC AUC 0.79). The paper gives
+    /// directions only, no absolute cut-offs, so <see cref="MaxIntronLength"/>, <see cref="MaxIntronScore"/>
+    /// and <see cref="MinGcFraction"/> have NO default (null = criterion not applied). The reading-frame
+    /// criterion rests on Jacob &amp; Smith 2017 (Nat Rev Genet 18:437): a retained intron that keeps the ORF
+    /// open (no in-frame stop, length a multiple of 3) does not trigger nonsense-mediated decay.
+    /// </remarks>
+    /// <param name="MinIntronLength">Smallest intron considered (default 60, the <see cref="PredictIntrons(string,int,int,double)"/> default).</param>
+    /// <param name="MaxIntronLength">Longest intron considered; null = <c>100000</c> (the <see cref="PredictIntrons(string,int,int,double)"/> default).</param>
+    /// <param name="MaxIntronScore">Report only introns whose combined score is below this value (weak sites); null = off.</param>
+    /// <param name="MinGcFraction">Report only introns with at least this G+C fraction (0-1); null = off.</param>
+    /// <param name="RequireOpenReadingFrame">Require that, in at least one of the three phases of the surrounding frame,
+    /// no codon overlapping the intron is a stop codon (<see cref="Seqeron.Genomics.Core.GeneticCode.Standard"/>).</param>
+    /// <param name="RequireLengthMultipleOf3">Require intron length divisible by 3 (downstream frame preserved).</param>
+    public sealed record RetainedIntronCriteria(
+        int MinIntronLength = 60,
+        int? MaxIntronLength = null,
+        double? MaxIntronScore = null,
+        double? MinGcFraction = null,
+        bool RequireOpenReadingFrame = true,
+        bool RequireLengthMultipleOf3 = true);
+
+    /// <summary>
+    /// Finds retained-intron candidates with the default <see cref="RetainedIntronCriteria"/>
+    /// (open reading frame, length multiple of 3; no numeric cut-off).
+    /// </summary>
+    public static IEnumerable<Intron> FindRetainedIntronCandidates(string sequence, double minScore = 0.5) =>
+        FindRetainedIntronCandidates(sequence, new RetainedIntronCriteria(), minScore);
+
+    /// <summary>
+    /// Finds retained-intron candidates: predicted introns (<see cref="PredictIntrons(string,int,int,double)"/>)
+    /// that satisfy the sequence-level features of retained introns.
+    /// </summary>
+    /// <remarks>
+    /// Retention itself is defined by intron-body read coverage (PIR; Braunschweig 2014) and cannot be
+    /// established from sequence alone. Criteria (each optional, see <see cref="RetainedIntronCriteria"/>):
+    /// length, weak splice sites (combined intron score), high GC (Braunschweig 2014), and the open-frame
+    /// test (Jacob &amp; Smith 2017): the intron starts at phase p (0-2 exonic nt already in the codon); the
+    /// codons of the grid starting at <c>Start - p</c> that overlap the intron (flanking exon nt taken from
+    /// <paramref name="sequence"/>, complete codons only) must contain no stop codon; the candidate passes
+    /// when some phase satisfies it. T = U, case-insensitive.
+    /// </remarks>
     public static IEnumerable<Intron> FindRetainedIntronCandidates(
         string sequence,
+        RetainedIntronCriteria criteria,
         double minScore = 0.5)
     {
-        var introns = PredictIntrons(sequence, 60, 500, minScore).ToList();
+        if (string.IsNullOrEmpty(sequence))
+            return Enumerable.Empty<Intron>();
 
-        // Short introns with moderate scores are candidates for retention
-        foreach (var intron in introns.Where(i => i.Length < 500 && i.Score < 0.8))
+        string upper = sequence.ToUpperInvariant().Replace('T', 'U');
+        int maxLen = criteria.MaxIntronLength ?? 100000;
+        var result = new List<Intron>();
+        foreach (var intron in PredictIntrons(upper, criteria.MinIntronLength, maxLen, minScore))
         {
-            yield return intron;
+            if (criteria.MaxIntronScore is double maxScore && !(intron.Score < maxScore))
+                continue;
+            if (criteria.MinGcFraction is double minGc && GcFraction(intron.Sequence) < minGc)
+                continue;
+            if (criteria.RequireLengthMultipleOf3 && intron.Length % 3 != 0)
+                continue;
+            if (criteria.RequireOpenReadingFrame && !HasOpenFrame(upper, intron.Start, intron.End))
+                continue;
+            result.Add(intron);
         }
+        return result;
+    }
+
+    private static double GcFraction(string s)
+    {
+        int gc = 0;
+        foreach (char c in s)
+            if (c == 'G' || c == 'C')
+                gc++;
+        return s.Length == 0 ? 0 : (double)gc / s.Length;
+    }
+
+    private static bool HasOpenFrame(string upper, int start, int end)
+    {
+        for (int phase = 0; phase < 3; phase++)
+        {
+            int codonStart = start - phase;
+            if (codonStart < 0)
+                continue;
+            bool open = true;
+            for (int k = codonStart; k <= end && open; k += 3)
+            {
+                if (k + 3 > upper.Length)
+                    break;
+                if (Seqeron.Genomics.Core.GeneticCode.Standard.IsStopCodon(upper.Substring(k, 3)))
+                    open = false;
+            }
+            if (open)
+                return true;
+        }
+        return false;
     }
 
     #endregion
@@ -911,61 +1674,75 @@ public static class SpliceSitePredictor
     }
 
     /// <summary>
-    /// Calculates MaxEntScan-like score for splice sites.
+    /// Calculates a splice-site score for a motif of the given type.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Donor:</b> the Yeo &amp; Burge (2004) MaxEntScan <c>score5ss</c> maximum-entropy score in bits,
+    /// computed by <see cref="ScoreDonorMaxEnt"/> (the motif must be the 9-nt window: 3 exonic + 6
+    /// intronic nt, GT at 1-based positions 4-5; e.g. <c>CAGGTAAGT</c> → 10.86, as printed by
+    /// MaxEntScan <c>score5.pl</c>).
+    /// </para>
+    /// <para>
+    /// <b>Acceptor:</b> the Yeo &amp; Burge (2004) MaxEntScan <c>score3ss</c> maximum-entropy score in bits,
+    /// computed by <see cref="ScoreAcceptorMaxEnt"/> (the motif must be the 23-nt window: 20 intronic +
+    /// 3 exonic nt, AG at 1-based positions 19-20; e.g. <c>TTCCAAACGAACTTTTGTAGGGA</c> → 2.89, as
+    /// printed by MaxEntScan <c>score3.pl</c>).
+    /// </para>
+    /// <para>
+    /// Any other <paramref name="type"/> returns 0; an empty motif returns 0.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">Donor motif not exactly 9 nt, acceptor motif not exactly 23 nt,
+    /// or a motif containing a non-A/C/G/T(/U) character (MaxEntScan cannot score it).</exception>
     public static double CalculateMaxEntScore(string motif, SpliceSiteType type)
     {
         if (string.IsNullOrEmpty(motif))
             return 0;
 
-        string upper = motif.ToUpperInvariant().Replace('T', 'U');
-
+        // Donor: the real MaxEntScan score5 model (Yeo & Burge 2004; score5.pl / me2x5).
         if (type == SpliceSiteType.Donor)
-        {
-            // Score 9-mer around GT
-            double score = 0;
-            for (int i = 0; i < upper.Length && i < 9; i++)
-            {
-                int offset = i - 3;
-                if (DonorPwm.TryGetValue(offset, out var weights) && weights.TryGetValue(upper[i], out double w))
-                    score += Math.Log2(w + 0.01);
-            }
-            return score;
-        }
-        else if (type == SpliceSiteType.Acceptor)
-        {
-            double score = 0;
-            for (int i = 0; i < upper.Length; i++)
-            {
-                int offset = i - 15;
-                if (AcceptorPwm.TryGetValue(offset, out var weights) && weights.TryGetValue(upper[i], out double w))
-                    score += Math.Log2(w + 0.01);
-            }
-            return score;
-        }
+            return ScoreDonorMaxEnt(motif);
+
+        // Acceptor: the real MaxEntScan score3 model (Yeo & Burge 2004; score3.pl / me2x3acc1-9).
+        if (type == SpliceSiteType.Acceptor)
+            return ScoreAcceptorMaxEnt(motif);
 
         return 0;
     }
 
     /// <summary>
-    /// Checks if a sequence position is within a coding region (simple heuristic).
+    /// Checks whether a sequence position lies in an open reading frame that starts at an upstream AUG.
     /// </summary>
+    /// <remarks>
+    /// <paramref name="frame"/> is the position of the queried nucleotide inside its codon (0 = first
+    /// base): the codon containing <paramref name="position"/> starts at <c>position - frame</c>. The
+    /// position is coding when walking upstream from that codon in steps of 3 (no upstream window limit)
+    /// an <c>AUG</c> is met before any in-frame stop codon (stop codons per
+    /// <see cref="GeneticCode.Standard"/>); the codon containing the position may itself be the AUG or
+    /// the terminating stop codon (the CDS includes both, GFF3 / INSDC convention). Not coding-potential
+    /// aware beyond that (no Kozak / hexamer evidence). T = U, case-insensitive; an out-of-range
+    /// position or an empty sequence returns false.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="frame"/> is not 0, 1 or 2.</exception>
     public static bool IsWithinCodingRegion(string sequence, int position, int frame = 0)
     {
-        if (position < 0 || position >= sequence.Length)
+        if (frame < 0 || frame > 2)
+            throw new ArgumentOutOfRangeException(nameof(frame), frame, "Frame must be 0, 1 or 2.");
+        if (string.IsNullOrEmpty(sequence) || position < 0 || position >= sequence.Length)
             return false;
 
         string upper = sequence.ToUpperInvariant().Replace('T', 'U');
 
-        // Look for start codon upstream
-        int searchStart = Math.Max(0, position - 300);
-        for (int i = searchStart; i <= position - 3; i++)
+        for (int k = position - frame; k >= 0; k -= 3)
         {
-            if (upper.Substring(i, 3) == "AUG")
-            {
-                // Check if position is in frame
-                return (position - i) % 3 == frame;
-            }
+            if (k + 3 > upper.Length)
+                continue; // incomplete trailing codon of the queried position
+            string codon = upper.Substring(k, 3);
+            if (codon == "AUG")
+                return true;
+            if (k < position - frame && Seqeron.Genomics.Core.GeneticCode.Standard.IsStopCodon(codon))
+                return false;
         }
 
         return false;
@@ -1125,9 +1902,9 @@ public static class SpliceSitePredictor
     /// </summary>
     /// <remarks>
     /// <para>
-    /// This is an opt-in alternative to the default <see cref="FindAcceptorSites"/> PWM +
-    /// polypyrimidine-tract scorer; the existing PWM/branch-point scorers and their defaults
-    /// are unchanged. The returned value is the log<sub>2</sub> ratio of the maximum-entropy
+    /// Also used by <see cref="FindAcceptorSites(string, double, bool, AcceptorScoringModel, ShapiroSenapathyCategory)"/>
+    /// with <see cref="AcceptorScoringModel.MaxEntScan"/> (default there: Shapiro &amp; Senapathy 1987).
+    /// The returned value is the log<sub>2</sub> ratio of the maximum-entropy
     /// probability of the window to its background probability — higher means a stronger 3'
     /// splice site (the canonical documented example scores 2.89 bits).
     /// </para>
@@ -1186,15 +1963,17 @@ public static class SpliceSitePredictor
             restScore /= tables[matrixIndex][hash];
         }
 
-        return Math.Log2(consScore * restScore);
+        // score3.pl / maxentpy compute log2 as ln(x)/ln(2); use the same expression so the
+        // result is the reference double (Math.Log2 differs by up to ~1e-14 on some inputs).
+        return Math.Log(consScore * restScore) / Math.Log(2.0);
     }
 
-    private static char NormalizeNucleotide(char c) => c switch
+    private static char NormalizeNucleotide(char c, string model = "score3") => c switch
     {
         'A' or 'C' or 'G' or 'T' => c,
         'U' => 'T',
         _ => throw new ArgumentException(
-            $"MaxEntScan score3 requires an A/C/G/T(/U) sequence; found '{c}'.")
+            $"MaxEntScan {model} requires an A/C/G/T(/U) sequence; found '{c}'.")
     };
 
     #endregion
@@ -1297,8 +2076,8 @@ public static class SpliceSitePredictor
     /// </summary>
     /// <remarks>
     /// <para>
-    /// This is an opt-in alternative to the default <see cref="FindDonorSites"/> PWM /
-    /// consensus scorer; the existing PWM scorers and their defaults are unchanged. The
+    /// This is the window scorer behind <see cref="DonorScoringModel.MaxEntScan"/> in
+    /// <c>FindDonorSites</c> (whose default is the Shapiro &amp; Senapathy 1987 score). The
     /// returned value is the log<sub>2</sub> ratio of the maximum-entropy probability of the
     /// window to its background probability — higher means a stronger 5' splice site (the
     /// canonical documented example <c>cagGTAAGT</c> scores 10.86 bits).
@@ -1329,8 +2108,8 @@ public static class SpliceSitePredictor
         string upper = window.ToUpperInvariant();
 
         // --- Consensus GT dinucleotide term: P_cons(G)*P_cons(T) / (P_bgd(G)*P_bgd(T)) ---
-        char gt1 = NormalizeNucleotide(upper[MaxEntDonorGtStart]);
-        char gt2 = NormalizeNucleotide(upper[MaxEntDonorGtStart + 1]);
+        char gt1 = NormalizeNucleotide(upper[MaxEntDonorGtStart], "score5");
+        char gt2 = NormalizeNucleotide(upper[MaxEntDonorGtStart + 1], "score5");
 
         double consScore =
             MaxEntDonorConsensusGt1[gt1] * MaxEntDonorConsensusGt2[gt2] /
@@ -1340,13 +2119,15 @@ public static class SpliceSitePredictor
         // rest = window[0..3) + window[5..9)  -> 3 + 4 = 7 nt; normalise U->T for the key.
         Span<char> rest = stackalloc char[MaxEntDonorWindowLength - 2];
         for (int i = 0; i < MaxEntDonorGtStart; i++)
-            rest[i] = NormalizeNucleotide(upper[i]);
+            rest[i] = NormalizeNucleotide(upper[i], "score5");
         for (int i = MaxEntDonorGtStart + 2; i < MaxEntDonorWindowLength; i++)
-            rest[i - 2] = NormalizeNucleotide(upper[i]);
+            rest[i - 2] = NormalizeNucleotide(upper[i], "score5");
 
         double restScore = MaxEntScore5Table[new string(rest)];
 
-        return Math.Log2(consScore * restScore);
+        // score5.pl / maxentpy compute log2 as ln(x)/ln(2); use the same expression so the
+        // result is the reference double (Math.Log2 differs by up to ~1e-14 on some inputs).
+        return Math.Log(consScore * restScore) / Math.Log(2.0);
     }
 
     #endregion

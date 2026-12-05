@@ -66,16 +66,22 @@ public class MiRnaCombinatorialTests
         sites.Should().Contain(s => s.Type == expectedType, "the planted canonical site is classified correctly");
         var found = sites.First(s => s.Type == expectedType);
 
+        bool fitted = seedType != SeedType.Site6mer;   // TargetScan 5.0 (Grimson 2007) has no 6mer coefficients
         if (scoring == MiRnaScoring.SeedMatch)
         {
-            found.Score.Should().BeGreaterThan(0, "a canonical seed match scores positively");
+            if (fitted)
+                found.Score.Should().BeGreaterThan(0, "an 8mer / 7mer-m8 in an AU-rich 3'UTR is predicted repressed (negative context score)");
+            else
+                found.Score.Should().Be(0, "a 6mer has no fitted TargetScan 5.0 score");
             found.SeedMatchLength.Should().Be(expectedLen);
         }
         else
         {
-            var ctx = MiRnaAnalyzer.AnalyzeTargetContext(utr, found.Start, found.End);
+            var ctx = MiRnaAnalyzer.AnalyzeTargetContext(utr, found.Start, found.End, siteType: expectedType);
             ctx.AuContent.Should().BeInRange(0.0, 1.0);
-            ctx.ContextScore.Should().BeInRange(0.0, 1.0);
+            // UTR-context part of the Grimson (2007) score (local AU + position), log2 units: negative = repressed.
+            if (fitted) ctx.ContextScore.Should().BeInRange(-1.0, 0.0);
+            else ctx.ContextScore.Should().Be(0.0);
         }
     }
 
@@ -115,14 +121,15 @@ public class MiRnaCombinatorialTests
     // Spec: tests/TestSpecs/MIRNA-PRECURSOR-001.md (canonical FindPreMiRnaHairpins).
     // Dimensions: precLen(3) × minStem(3) × maxLoop(3). Grid 3×3×3 = 27.
     //
-    // Model (Bartel 2004): a pre-miRNA is a ≥55-nt hairpin with a long (~≥18 bp) stem and a small
+    // Model (Bartel 2004): a pre-miRNA is a hairpin with a long (~≥18 bp) stem and a small
     // (3–25 nt) terminal loop. The stem/loop thresholds are FIXED internal constants here, so the
     // minStem/maxLoop axes vary the PLANTED hairpin's stem/loop against them; precLen is the
-    // search length window (min/maxHairpinLength).
+    // search length window (min/maxHairpinLength) — the ONLY length gate (B13 F10: the former
+    // hard-coded 55-nt floor that overrode minHairpinLength was removed).
     //
     // The combinatorial point: planted stem length, loop size and the length window jointly
     // determine detection — a hairpin is found exactly when stem ≥ 18, loop ∈ [3,25], and its
-    // length is ≥ 55 and within the search window.
+    // length is within the search window.
     // ═══════════════════════════════════════════════════════════════════════
 
     private static readonly int[] StemValues = { 16, 25, 32 };
@@ -143,9 +150,9 @@ public class MiRnaCombinatorialTests
         int innerLen = 2 * stem + loop;
         string seq = new string('U', 10) + hairpin + new string('U', 10);
 
-        var found = MiRnaAnalyzer.FindPreMiRnaHairpins(seq, minH, maxH, matureLength: 22).ToList();
+        var found = MiRnaAnalyzer.FindPreMiRnaHairpins(seq, minH, maxH, matureLength: 22, useConsecutiveScreen: true).ToList();
 
-        bool expected = stem >= 18 && loop is >= 3 and <= 25 && innerLen >= 55 && innerLen >= minH && innerLen <= maxH;
+        bool expected = stem >= 18 && loop is >= 3 and <= 25 && innerLen >= minH && innerLen <= maxH;
         found.Any(p => p.Sequence == hairpin)
             .Should().Be(expected, "the planted hairpin is found iff stem/loop/length all qualify");
 
@@ -159,22 +166,23 @@ public class MiRnaCombinatorialTests
 
     /// <summary>
     /// Interaction witness: each requirement independently rejects a hairpin — a short stem, an
-    /// oversized loop, or a length below 55 nt all prevent detection.
+    /// oversized loop, or a length below the caller's minHairpinLength all prevent detection.
     /// </summary>
     [Test]
     public void MiRnaPrecursor_EachRequirement_GatesDetection()
     {
-        bool Found(int stem, int loop)
+        bool Found(int stem, int loop, int minH = 40)
         {
             string hp = new string('G', stem) + new string('A', loop) + new string('C', stem);
-            return MiRnaAnalyzer.FindPreMiRnaHairpins(new string('U', 10) + hp + new string('U', 10), 40, 200, 22)
+            return MiRnaAnalyzer.FindPreMiRnaHairpins(new string('U', 10) + hp + new string('U', 10), minH, 200, 22, useConsecutiveScreen: true)
                 .Any(p => p.Sequence == hp);
         }
 
         Found(25, 6).Should().BeTrue("a 25-bp stem, 6-nt loop, 56-nt hairpin qualifies");
         Found(16, 6).Should().BeFalse("stem < 18 bp is rejected");
         Found(25, 30).Should().BeFalse("loop > 25 nt is rejected");
-        Found(20, 6).Should().BeFalse("a 46-nt hairpin is below the 55-nt floor");
+        Found(20, 6, minH: 55).Should().BeFalse("a 46-nt hairpin is below minHairpinLength = 55");
+        Found(20, 6, minH: 40).Should().BeTrue("the same 46-nt hairpin qualifies when minHairpinLength = 40");
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -292,13 +300,13 @@ public class MiRnaCombinatorialTests
     //
     // Sources: Friedman et al. (2009) Genome Res 19:92; TargetScan targetscan_70_BL_PCT.pl.
     //
-    // Model: PCT(Bls) = B0 + B1/(1 + e^(−B2·Bls + B3)), truncated at 0 — the published logistic mapping
+    // Model: PCT(Bls) = B0 + B1/(1 + e^(−B2·Bls + B3)), 4 dp, truncated at 0 — the published logistic mapping
     //   from branch length to probability of conserved targeting, parameterised per seed type.
     //
     // Dimensions: seedType(3) × branchLength(3). Grid 3×3 = 9 (exhaustive).
     //
     // The combinatorial point: each (seedType parameter set × branch length) cell reproduces the closed
-    // form exactly, stays within [0, B0+B1], and PCT rises monotonically with branch length (B2 > 0).
+    // form to 4 dp, stays within [0, B0+B1], and PCT rises monotonically with branch length (B2 > 0).
     // ═══════════════════════════════════════════════════════════════════════
 
     private static MiRnaAnalyzer.PctSigmoidParameters PctParamsFor(int seedIdx) => seedIdx switch
@@ -317,7 +325,8 @@ public class MiRnaCombinatorialTests
         double pct = MiRnaAnalyzer.PctFromBranchLength(branchLength, p);
 
         double expected = Math.Max(0.0, p.B0 + p.B1 / (1.0 + Math.Exp(-p.B2 * branchLength + p.B3)));
-        pct.Should().BeApproximately(expected, 1e-12, "PCT = B0 + B1/(1 + e^(−B2·Bls + B3)), truncated at 0");
+        // calculatePCTthisBL prints sprintf("%.4f") (B13 MIRNA-PCT-001 F20, perl 5.38 run).
+        pct.Should().BeApproximately(expected, 0.5e-4 + 1e-12, "PCT = B0 + B1/(1 + e^(−B2·Bls + B3)), 4 dp, truncated at 0");
         pct.Should().BeInRange(0.0, p.B0 + p.B1, "PCT lies within the logistic's range");
 
         if (branchLength > 0.5)
@@ -381,43 +390,43 @@ public class MiRnaCombinatorialTests
     // Spec: tests/TestSpecs/MIRNA-CLEAVAGE-001.md (MiRnaAnalyzer.PredictDroshaDicerCleavage). ADVANCED §10.
     //
     // Sources: Han et al. (2006) Cell 125:887 (Drosha ~11 bp basal-junction ruler); Park et al. (2011)
-    //   Nature 475:201 (Dicer 5' counting rule, ~22 nt mature).
+    //   Nature 475:201 (Dicer 5' counting rule, ~22 nt); miRDeep2 find_star (2-nt 3' overhang partner rule).
     //
-    // Model: with basal junction j the Drosha 5' cut is at j+11 and the mature 5p product is exactly the
-    //   22-nt window pri[j+11 .. j+33) — an integer measuring rule independent of the stem/loop content.
+    // Model: a perfect hairpin = 5-nt flank, S G·C pairs, L-nt loop, 10-nt flank, structure supplied,
+    //   junction 5. Pair k = (5+k, 4+2S+L−k). Drosha 5' cut = 5' base of pair 11 = 16; Drosha 3' cut =
+    //   partner(16)+2 = 2S+L−5; 5p = [16, 37]; 3p start = partner(37−2) = 2S+L−26 ⇒ 3p = 22 nt.
     //
-    // Dimensions: stemLen(3) × loopLen(2) × strand(2). Grid 3×2×2 = 12 (exhaustive).
-    //
-    // The combinatorial point: across stem and loop sizes the integer rulers place the 5p mature at
-    // j+11 with length 22 nt equal to the precursor substring; the strand axis checks the 5p mature vs
-    // the 3p star product. The placement is content-independent — it holds in every cell.
+    // Dimensions: stemLen(3) × loopLen(2) × arm(2). Grid 3×2×2 = 12 (exhaustive).
     // ═══════════════════════════════════════════════════════════════════════
 
-    private static string CleavagePriSeq(int stemLen, int loopLen) =>
-        new string('C', 11) + ContextFlank(stemLen, "ACGU") + new string('A', loopLen) + new string('G', stemLen) + "UU";
+    private static (string Pri, string Fold) CleavageHairpin(int stemLen, int loopLen) =>
+        (new string('A', 5) + new string('G', stemLen) + new string('A', loopLen) + new string('C', stemLen) + new string('A', 10),
+         new string('.', 5) + new string('(', stemLen) + new string('.', loopLen) + new string(')', stemLen) + new string('.', 10));
 
     public enum CleavageArm { Mature5p, Star3p }
 
     [Test, Combinatorial]
     public void MiRnaCleavage_IntegerRulers_AcrossStemLoopAndArm(
-        [Values(14, 18, 22)] int stemLen,
+        [Values(32, 35, 40)] int stemLen,
         [Values(6, 10)] int loopLen,
         [Values(CleavageArm.Mature5p, CleavageArm.Star3p)] CleavageArm arm)
     {
-        string pri = CleavagePriSeq(stemLen, loopLen);
-        var cut = MiRnaAnalyzer.PredictDroshaDicerCleavage(pri, basalJunction: 0);
-        cut.Should().NotBeNull("a sufficiently long pri-miRNA admits the cleavage rulers");
+        var (pri, fold) = CleavageHairpin(stemLen, loopLen);
+        var cut = MiRnaAnalyzer.PredictDroshaDicerCleavage(pri, 5, fold);
+        cut.Should().NotBeNull("a ≥ 32-bp stem admits both products");
 
-        cut!.Value.DroshaCut5Prime.Should().Be(11, "Drosha cuts ~11 bp from the basal junction (Han 2006)");
-        cut.Value.MatureStart.Should().Be(11, "the 5p mature starts at the Drosha 5' cut");
-        cut.Value.MatureSequence.Length.Should().Be(22, "the Dicer 5' counting rule fixes the mature at 22 nt (Park 2011)");
-        (cut.Value.MatureEnd - cut.Value.MatureStart + 1).Should().Be(22, "the inclusive mature span is 22 nt");
-        cut.Value.MatureSequence.Should().Be(pri.Substring(11, 22), "the mature is exactly the measured precursor window");
-
-        if (arm == CleavageArm.Star3p)
+        if (arm == CleavageArm.Mature5p)
         {
-            cut.Value.StarSequence.Should().NotBeNullOrEmpty("the 3p star product is reported");
-            cut.Value.StarStart.Should().BeGreaterThan(cut.Value.MatureStart, "the 3p star lies 3' of the 5p mature");
+            cut!.Value.DroshaCut5Prime.Should().Be(16, "11 bp above junction 5 (Han 2006)");
+            (cut.Value.MatureStart, cut.Value.MatureEnd).Should().Be((16, 37), "22-nt 5p (Park 2011)");
+            cut.Value.MatureSequence.Should().Be(pri.Substring(16, 22), "the 5p may run into the loop (S = 32: 21 G + 1 loop A)");
+        }
+        else
+        {
+            int e3 = 2 * stemLen + loopLen - 5;
+            cut!.Value.DroshaCut3Prime.Should().Be(e3, "partner(16) + 2");
+            (cut.Value.StarStart, cut.Value.StarEnd).Should().Be((e3 - 21, e3), "partner(35) .. partner(16)+2");
+            cut.Value.StarSequence.Should().Be(new string('C', 22), "the 3p product lies on the 3' arm");
         }
     }
 }

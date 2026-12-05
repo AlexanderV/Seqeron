@@ -5,12 +5,12 @@
 | Algorithm Group | MiRNA |
 | Test Unit ID | MIRNA-PRECURSOR-001 |
 | Related Projects | Seqeron.Genomics.Annotation |
-| Implementation Status | Simplified (default heuristic) + Production (opt-in MFE fold + opt-in trained classifier) |
-| Last Reviewed | 2026-06-25 |
+| Implementation Status | Production (default MFE fold, F40) + opt-in consecutive-pairing screen + opt-in trained classifier |
+| Last Reviewed | 2026-11-25 (B13 review: F8–F10, F40) |
 
 ## 1. Overview
 
-Pre-miRNA detection scans RNA sequence windows for stem-loop candidates that satisfy basic precursor-miRNA length, stem, and loop constraints [1][2][4]. The repository implements this in `MiRnaAnalyzer.FindPreMiRnaHairpins` by enumerating candidate windows, requiring uninterrupted complementary pairing from both ends inward, extracting a 5' mature strand and 3' star strand, and assigning a Turner-parameter-based hairpin free energy. The search is deterministic and exhaustive within the caller's length bounds, but it is intentionally stricter than real pre-miRNA structure because internal bulges, asymmetric loops, and arm switching are not modeled. This makes the implementation suitable for exact educational hairpin screening rather than production-grade precursor discovery on natural miRBase sequences [1][4][5].
+Pre-miRNA detection scans RNA sequence windows for stem-loop candidates that satisfy basic precursor-miRNA length, stem, and loop constraints [1][2][4]. The repository implements this in `MiRnaAnalyzer.FindPreMiRnaHairpins` by enumerating candidate windows, requiring uninterrupted complementary pairing from both ends inward, extracting a 5' mature strand and 3' star strand, and assigning the Turner 2004 free energy of the reported stem-loop computed by the canonical `RnaSecondaryStructure` loop model. The search is deterministic and exhaustive within the caller's length bounds, but it is intentionally stricter than real pre-miRNA structure because internal bulges, asymmetric loops, and arm switching are not modeled. This makes the implementation suitable for exact educational hairpin screening rather than production-grade precursor discovery on natural miRBase sequences [1][4][5].
 
 ## 2. Scientific / Formal Basis
 
@@ -26,29 +26,37 @@ $$
 S = \text{5' stem} + \text{loop} + \text{3' stem}
 $$
 
-with uninterrupted pairing between mirrored positions from the two ends inward under the pairing set:
+with uninterrupted pairing between mirrored positions from the two ends inward (extended as far as the bases pair, but never closing a loop shorter than the 3-nt NNDB minimum) under the pairing set:
 
 $$
 \{A\!-\!U,\; U\!-\!A,\; G\!-\!C,\; C\!-\!G,\; G\!-\!U,\; U\!-\!G\}
 $$
 
-The current acceptance criteria are:
+The acceptance criteria of the opt-in screen (`useConsecutiveScreen: true`) are **operational screen parameters, not a published criterion** (Krol et al. 2004 states no 18-bp threshold; the 18 bp is a conservative subset of the Ambros 2003 ≥ 16 bp criterion that the default MFE mode applies; the 3-nt lower loop bound is the NNDB minimum, the 25-nt upper bound is the MFE-mode loop limit):
 
 - stem length $\ge 18$ bp,
 - loop length $= n - 2 \times \text{stem length}$ with $3 \le \text{loop length} \le 25$,
 - candidate length constrained by the caller, defaulting to 55-120 nt.
 
-Hairpin energy is then estimated with Turner-style nearest-neighbor terms:
+The free energy is that of the reported structure under the full Turner 2004 model [3], computed by the
+canonical stem-loop evaluator (`RnaSecondaryStructure.FindStemLoops` with the loop fixed →
+`CalculateStemEnergy` + `CalculateHairpinLoopEnergy`):
 
 $$
-\Delta G = \sum \Delta G_{\text{stack}} + \Delta G_{\text{loop}} + \Delta G_{\text{terminal mismatch}} + 0.45 \times n_{\text{terminal AU/GU}}
+\Delta G = \sum \Delta G_{\text{stack}} + 0.45 \times n_{\text{AU/GU helix ends}} + \Delta G_{\text{hairpin}}
 $$
 
-using the repository's Turner 2004 lookup tables [3].
+where $\Delta G_{\text{hairpin}}$ is the NNDB hairpin-loop term: the experimental total for special
+tri/tetra/hexaloops, otherwise initiation(n) + terminal mismatch + UU/GA and GG first-mismatch bonuses +
+special GU closure + all-C penalty (triloops: initiation + all-C penalty only). The AU/GU end penalty is
+applied to both helix ends, including the pair closing the loop (NNDB 2004 hairpin example 5.3). For a
+perfect hairpin this structure is the MFE structure and the energy equals
+`RnaSecondaryStructure.CalculateMinimumFreeEnergy`.
 
-#### 2.2.1 Opt-in MFE-structure-based assessment (default unchanged)
+#### 2.2.1 MFE-structure-based detection (the default since F40)
 
-`AssessHairpinByMfe` / `FindPreMiRnaHairpinsByMfe` replace the consecutive-pairing scan with the
+`FindPreMiRnaHairpins` (default, `useConsecutiveScreen = false`) is `FindPreMiRnaHairpinsByMfe` with each accepted
+window mapped onto the `PreMiRna` record (below); `AssessHairpinByMfe` / `FindPreMiRnaHairpinsByMfe` replace the consecutive-pairing scan with the
 **real** minimum-free-energy secondary structure produced by the validated Zuker–Stiegler folder
 (`RnaSecondaryStructure.CalculateMfeStructure`, RNA-STRUCT-001, Turner 2004 NN model) [3][6]. The
 candidate is folded once; its hairpin features are read from the ACTUAL MFE dot-bracket:
@@ -71,40 +79,66 @@ heuristic rejects. $\Delta G^\circ$ is taken from the engine's `CalculateMinimum
 verbatim; MFEI uses $|\Delta G^\circ|$ so the published "MFEI > 0.85" threshold applies to the
 folder's negative $\Delta G^\circ$.
 
+**Mapping onto `PreMiRna` (default mode).** `Structure` / `FreeEnergy` are the canonical MFE dot-bracket and
+$\Delta G^\circ$ of the window. A window carries no basal-junction knowledge, so the Drosha ruler of
+`PredictDroshaDicerCleavage` cannot be applied; the window is read as the Drosha product (the pre-miRNA):
+the **mature** (5p) product starts at the 5′ base of the outermost pair of the MFE stem and is
+`matureLength` (22) nt long (Dicer 5′ counting, Park et al. 2011), capped at the 5′ arm; the **star** is the
+opposite-arm product of the Dicer 2-nt-3′-overhang rule — the same miRDeep2 `find_star` code as
+`PredictDroshaDicerCleavage` (Friedländer et al. 2008): start = partner(mature end − 2 − off) − off, end =
+partner(mature start) + 2, clipped to the window. These are arm-dominant stem ends, not an annotated
+guide/passenger call; for processing-accurate coordinates of a known pri-miRNA use `PredictDroshaDicerCleavage`
+with the junction. Oracle (ViennaRNA 2.8 `RNA.fold`, 5 miRBase pri-miRNA hairpins, all 554 accepted windows):
+identical dot-bracket in every window, |ΔG° − Vienna| ≤ 0.53 kcal/mol (best windows: mir-21 −35.17/−34.70,
+let-7a-1 −34.31/−34.20, mir-16-1 −37.05/−37.00, mir-155 −29.76/−29.50, mir-30a −37.37/−37.20).
+**Cost:** every window is folded (≈ 20 ms for 55–120 nt, O(#windows · W³)); the scan is parallelised over window
+starts with deterministic ordered output. `useConsecutiveScreen: true` restores the fast screen.
+
 #### 2.2.2 Opt-in Drosha/Dicer cleavage-site prediction (default unchanged)
 
-`PredictDroshaDicerCleavage(sequence, basalJunction)` predicts the excision coordinates of a
-pri-/pre-miRNA hairpin from the PUBLISHED measuring ("ruler") rules — it does **not** use a trained
+`PredictDroshaDicerCleavage(sequence, basalJunction[, dotBracket, dicerRule])` predicts the excision
+coordinates of a pri-miRNA hairpin by applying the PUBLISHED measuring rules to its folded stem (the
+caller's structure, e.g. RNAfold output, or the canonical MFE fold) — it does **not** use a trained
 classifier:
 
 - **Drosha (basal-junction ruler):** Drosha cleaves $\sim 11$ bp ($\approx$ one helical turn) from the
-  basal ssRNA–dsRNA junction [9]. The 5' cut is the 5' end of the 5p mature:
-  $\text{DroshaCut5'} = \text{basalJunction} + 11$.
-- **Dicer (5'-counting ruler):** Dicer cleaves $\sim 22$ nt from the Drosha-generated 5' end (the 5'
-  counting rule) [10], fixing the mature length at $22$ nt:
-  $\text{mature} = [\text{DroshaCut5'},\ \text{DroshaCut5'} + 21]$.
-- **2-nt 3' overhang:** each RNase III cut (Drosha, Dicer) leaves a 2-nt 3' overhang [9][11]; the 3p
-  (miRNA\*) span is the same $\sim 22$ nt with its Drosha-generated 3' end 2 nt 3' of the 5p mature end.
-- **CNNC motif (optional confidence):** a C-N-N-C 16–18 nt 3' of the Drosha cut [12] sets
-  `HasCnncMotif`; it is reported, not required.
+  basal ssRNA–dsRNA junction [9] ("an 11 bp basal stem was preferred" for all four pri-miRNAs selected in [12]). The count is in **base pairs** of the unbranched
+  stem starting at the junction pair (bulged nucleotides are skipped): the 5' end of the pre-miRNA is the
+  5' base of the 12th pair, its 3' end is that base's partner $+2$ (2-nt 3' overhang [9][11]).
+- **Dicer:** 5' counting (default) — the 5p product is $22$ nt from the Drosha 5' end [10]; 3' counting —
+  the 3p product is $22$ nt from the Drosha 3' end [10]. The opposite product end follows the 2-nt
+  3'-overhang pairing rule of miRDeep2 `find_star` [17] (start = partner(end − 2), compensated for bulged
+  anchors; end = partner(start) + 2) — the same rule Auyeung et al. used to infer Microprocessor sites
+  from RNAfold structures [12].
+- **Motifs (confidence flags, not required) [12]:** positions are numbered from the Drosha sites
+  (negative = upstream of the 5p cut, positive = downstream of the 3p cut). `HasBasalUgMotif` = U at −14
+  and G at −13; `HasCnncMotif` = a C-N-N-C starting at +16..+18. The apical UGU/GUG motif is not flagged:
+  the paper gives only "enrichment in this region of the loop" (window in Fig. S7F; P22–P24 in Fig. 7A vs
+  UGUG at P24–P27 for mir-30a, which RNAfold pairs in the apical stem), so there is no reproducible rule.
+- Gu et al. 2012 "loop counting" is a precision condition (Dicer cuts accurately when the cut is 2 nt from
+  a loop/bulge), not a rule that places a cut; it is not a counting option.
 
-Cross-checked against miRBase hsa-miR-21-5p (MIMAT0000076, `UAGCUUAUCAGACUGAUGUUGA`): feeding a
-pri-miRNA whose 11-bp lower stem places the $+11$ Drosha cut at the annotated 5p start reproduces the
-miRBase mature exactly.
+Cross-check (miRBase hairpins + hg38 flanks from UCSC, RNAfold 2.8 structure, junction = the pair 11 bp
+below the annotated 5p start; offsets predicted − annotated, 5p start/end | 3p start/end, 5' counting):
+hsa-mir-21 0/−2 | +1/−1; hsa-let-7a-1 +1/0 | −1/0; hsa-mir-16-1 0/0 | 0/+1; hsa-mir-30a 0/0 | +2/0;
+hsa-mir-155 0/−2 | +2/0. miRBase ends are read-defined (several 5p entries are 23–24-nt isoforms). The
+11-bp ruler itself: the lower stem of the folded pri-miRNA (from the annotated 5p start down to the first
+long single-stranded segment) is 8–13 bp, i.e. ~11 bp as published. The basal UG and CNNC flags are set
+for mir-16-1 and mir-30a, the two of these five that Auyeung et al. name as CNNC examples.
 
 ### 2.3 Modeling Assumptions
 
 | ID | Assumption | Consequence if Violated |
 |----|------------|--------------------------|
-| ASM-01 | Candidate stems are approximated by uninterrupted end-to-end pairing with no internal bulges or mismatches. | Natural pre-miRNAs with internal loops or asymmetric bulges can be missed even if they are biologically valid. |
-| ASM-02 | Turner nearest-neighbor parameters are used as a stability proxy for the accepted hairpin topology. | Energies are meaningful only to the extent that the simplified topology resembles a real RNA hairpin at standard conditions [3]. |
-| ASM-03 | The mature product is extracted from the 5' arm and the star sequence from the mirrored 3' arm. | Valid precursors whose dominant mature product comes from the opposite arm are represented asymmetrically. |
+| ASM-01 | (Screen mode only, `useConsecutiveScreen: true`.) Candidate stems are approximated by uninterrupted end-to-end pairing with no internal bulges or mismatches. The default mode does not make this assumption (MFE fold, F40). | Natural pre-miRNAs with internal loops or asymmetric bulges (e.g. hsa-mir-21, hsa-let-7a-1) are missed by the screen. |
+| ASM-02 | (Screen mode.) The reported energy is the full Turner 2004 energy of the reported (consecutive-stem) structure, not the MFE of the window; the default mode reports the MFE. | For windows whose MFE fold differs (bulges, internal loops), the energy is that of the consecutive stem; use the opt-in MFE path for the optimal fold. |
+| ASM-03 | The mature product is extracted from the 5' arm (default mode: from the outermost pair, 22 nt, star by the 2-nt-overhang find_star rule; screen mode: first/last `matureLength` nt of the window, blunt). | Valid precursors whose dominant mature product comes from the opposite arm are represented asymmetrically. |
 
 ### 2.4 Properties and Invariants
 
 | ID | Invariant | Holds because |
 |----|-----------|---------------|
-| INV-01 | Every reported precursor has a balanced dot-bracket structure string of the same length as `Sequence`. | `AnalyzeHairpin` fills the first `stemLength` positions with `(`, the last `stemLength` with `)`, and the loop with `.`. |
+| INV-01 | Every reported precursor has a balanced dot-bracket structure string of the same length as `Sequence`. | The structure is the canonical rendering of the stem-loop (first `stemLength` positions `(`, loop `.`, last `stemLength` `)`). |
 | INV-02 | Every reported precursor has stem length `>= 18`. | Candidates with shorter uninterrupted stems are rejected before record creation. |
 | INV-03 | Every reported precursor has loop length between `3` and `25` nt. | `AnalyzeHairpin` explicitly rejects loops outside that range. |
 | INV-04 | `Start` and `End` are zero-based inclusive coordinates in the scanned input sequence. | `FindPreMiRnaHairpins` constructs `End = Start + length - 1`. |
@@ -117,9 +151,9 @@ miRBase mature exactly.
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
 | `sequence` | `string` | required | RNA or DNA sequence to scan for precursor candidates. | `null`, empty, or shorter-than-`minHairpinLength` input yields no results; `T` is normalized to `U`. |
-| `minHairpinLength` | `int` | `55` | Minimum candidate window length considered during scanning. | Not explicitly validated; values larger than the input length produce no results. |
-| `maxHairpinLength` | `int` | `120` | Maximum candidate window length considered during scanning. | Not explicitly validated; values below `minHairpinLength` make the inner scan empty. |
-| `matureLength` | `int` | `22` | Maximum length extracted for mature and star strands. | Expected to be positive; explicit validation is not performed. |
+| `minHairpinLength` | `int` | `55` | Minimum candidate window length considered during scanning (the only length floor). | Must be ≥ 1 (else `ArgumentOutOfRangeException`, thrown eagerly); values larger than the input length produce no results. |
+| `maxHairpinLength` | `int` | `120` | Maximum candidate window length considered during scanning. | Values below `minHairpinLength` make the scan empty. |
+| `matureLength` | `int` | `22` | Maximum length extracted for mature and star strands. | Must be ≥ 1 (else `ArgumentOutOfRangeException`, thrown eagerly). |
 
 ### 3.2 Output / Return Value
 
@@ -131,11 +165,11 @@ miRBase mature exactly.
 | `MatureSequence` | `string` | Extracted mature strand from the 5' arm. |
 | `StarSequence` | `string` | Extracted star strand from the mirrored 3' arm. |
 | `Structure` | `string` | Dot-bracket representation with contiguous stem parentheses and loop dots. |
-| `FreeEnergy` | `double` | Turner-table-based heuristic energy for the accepted hairpin topology. |
+| `FreeEnergy` | `double` | Turner 2004 ΔG° (kcal/mol) of `Structure`, from the canonical `RnaSecondaryStructure` stem-loop evaluator. |
 
 ### 3.3 Preconditions and Validation
 
-`FindPreMiRnaHairpins` is non-throwing for `null`, empty, or too-short input: those cases simply yield no candidates. Input is normalized to uppercase RNA by replacing `T` with `U`. Candidate windows are rejected if they are shorter than 55 nt inside `AnalyzeHairpin`, if uninterrupted complementary pairing from the ends inward yields a stem shorter than 18 bp, or if the resulting loop falls outside 3-25 nt. Coordinates are zero-based and inclusive. Length parameters are not explicitly validated beyond their effect on the scan loops.
+`FindPreMiRnaHairpins` is non-throwing for `null`, empty, or too-short input: those cases simply yield no candidates. `minHairpinLength < 1` or `matureLength < 1` throws `ArgumentOutOfRangeException` at call time (eager validation). Input is normalized to uppercase RNA by replacing `T` with `U`. Candidate windows are rejected if uninterrupted complementary pairing from the ends inward yields a stem shorter than 18 bp, or if the resulting loop exceeds 25 nt (the stem never closes a loop below 3 nt). The window length is bounded only by the caller's `minHairpinLength`/`maxHairpinLength` (the former hard-coded 55-nt floor was removed). Coordinates are zero-based and inclusive. `FindPreMiRnaHairpinsByMfe` validates `minHairpinLength ≥ 1` the same way.
 
 ## 4. Algorithm
 
@@ -143,20 +177,21 @@ miRBase mature exactly.
 
 1. Normalize the input to uppercase RNA.
 2. Slide a start position across the sequence and enumerate every candidate window whose length is between `minHairpinLength` and `maxHairpinLength`.
-3. For each candidate window, count uninterrupted complementary base pairs from the two ends inward, allowing Watson-Crick and G:U wobble pairs.
-4. Reject the candidate unless the resulting uninterrupted stem is at least 18 bp and the remaining loop is between 3 and 25 nt.
+3. For each candidate window, count uninterrupted complementary base pairs from the two ends inward (Watson-Crick and G:U wobble, `RnaSecondaryStructure.CanPair`), stopping at the first non-pair or when one more pair would leave a loop shorter than 3 nt.
+4. Reject the candidate unless the resulting uninterrupted stem is at least 18 bp and the remaining loop is at most 25 nt.
 5. Extract the mature strand from the 5' arm and the star strand from the mirrored 3' arm.
-6. Build a dot-bracket structure and compute free energy from the Turner lookup tables.
+6. Obtain the dot-bracket and the Turner 2004 energy from the canonical stem-loop (`RnaSecondaryStructure.FindStemLoops` with the loop fixed).
 7. Emit a `PreMiRna` record with genomic coordinates relative to the scanned input sequence.
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
-Hairpin stability uses repository-resident Turner 2004 tables for:
-
-- nearest-neighbor stacking energies,
-- hairpin loop initiation energies,
-- terminal mismatch energies,
-- a fixed `0.45 kcal/mol` AU/GU terminal penalty.
+Hairpin stability is delegated to the canonical Turner 2004 evaluator in `RnaSecondaryStructure`
+(RNA-STRUCT-001): stacking (incl. the GGUC/CUGG special stack), 0.45 kcal/mol AU/GU penalty per helix end,
+and the full hairpin-loop term (special loops, terminal mismatch, first-mismatch bonuses, special GU
+closure, all-C penalty). Reference cross-check (B13 F8): ViennaRNA 2.8 `eval_structure` agrees to
+≤ 0.24 kcal/mol on the test fixtures — the residual is ViennaRNA's 0.1-kcal-rounded parameter set
+(stacks, TerminalAU = 0.50) — and the hairpin-loop terms are identical (e.g. UUCG tetraloop closed by
+C-G: 3.70 in both).
 
 The pairing test accepts both Watson-Crick and G:U wobble pairs, but the uninterrupted stem count stops at the first non-pairing mirrored position.
 
@@ -172,20 +207,23 @@ The pairing test accepts both Watson-Crick and G:U wobble pairs, but the uninter
 
 **Implementation location:** [MiRnaAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs)
 
-- `MiRnaAnalyzer.FindPreMiRnaHairpins(string, int, int, int)`: Public precursor scan over all candidate windows (default consecutive-pairing heuristic).
-- `MiRnaAnalyzer.AnalyzeHairpin(string, int)`: Private validator that checks stem continuity, loop size, arm extraction, and structure generation.
+- `MiRnaAnalyzer.FindPreMiRnaHairpins(string, int, int, int, bool useConsecutiveScreen = false, double minMfei = 0.85)`: Public precursor scan over all candidate windows (default MFE fold via `FindPreMiRnaHairpinsByMfe` + `ToPreMiRna`; `useConsecutiveScreen: true` = consecutive-pairing screen).
+- `MiRnaAnalyzer.AnalyzeHairpin(string, int)`: Private validator of the screen mode that checks stem continuity, loop size, arm extraction, and structure generation.
 - `MiRnaAnalyzer.FindPreMiRnaHairpinsByMfe(string, int, int, double, int)`: Opt-in precursor scan that folds each candidate window with the RNA-STRUCT-001 MFE engine.
 - `MiRnaAnalyzer.AssessHairpinByMfe(string, double, int)`: Opt-in single-candidate assessment from the real MFE structure (single hairpin + stem≥16 + loop 3–25 + MFEI≥0.85).
 - `MiRnaAnalyzer.CalculateMfeIndex(double, int, double)`: MFEI = AMFE/(G+C)%, AMFE = 100·|ΔG°|/length (Zhang 2006).
-- `MiRnaAnalyzer.PredictDroshaDicerCleavage(string, int)`: Opt-in cleavage-site prediction — Drosha cut (~11 bp from the basal junction), Dicer cut / 22-nt mature length, mature (5p) + star (3p) spans, 2-nt 3' overhang, optional CNNC flag (Han 2006 / Park 2011 / Auyeung 2013).
-- `MiRnaAnalyzer.ExtractPreMiRnaFeatures(string, int)`: Opt-in extraction of the published structure/sequence features (MFE, AMFE, MFEI, GC, %paired, stem bp, loop, length) from the real MFE structure (RNA-STRUCT-001).
-- `MiRnaAnalyzer.ClassifyPreMiRna(string, double, int)`: Opt-in **trained** logistic-regression natural-vs-background classifier; returns the features, P(natural), and the boolean call.
+- `MiRnaAnalyzer.PredictDroshaDicerCleavage(string, int[, string?, DicerCountingRule])`: Opt-in cleavage-site prediction on the folded stem — Drosha cut (11 bp from the basal junction), Dicer cut (22 nt, 5' or 3' counting), 5p + 3p products on opposite arms with 2-nt 3' overhangs, basal UG and CNNC flags (Han 2006 / Park 2011 / miRDeep2 find_star / Auyeung 2013).
+- `MiRnaAnalyzer.ExtractPreMiRnaFeatures(string, int)`: Opt-in extraction of the published structure/sequence features (MFE, AMFE, MFEI, GC, %paired = 2·dP, dP = |bp|/L [16], stem bp, loop, length) from the real MFE structure (RNA-STRUCT-001).
+- `MiRnaAnalyzer.ClassifyPreMiRna(string, double, int)`: Opt-in **trained** logistic-regression natural-vs-background classifier (an **in-repo model, not a published classifier**); returns the features, P(natural), and the boolean call.
+- `MiRnaAnalyzer.ClassifyPreMiRnaTripletSvm(string, string?, int, int)`: Opt-in **published** classifier — Triplet-SVM (Xue et al. 2005, listed in ref. 13) with the authors' own trained libsvm RBF model (163 human pre-miRNAs vs 168 pseudo hairpins, 141 support vectors, γ = 16, ρ = 2.74269); ports the package's stem-loop retrieval (≥ 22 paired bases per arm) and 32 triplet-element coding, evaluated with the bundled support vectors (`MiRnaAnalyzer.TripletSvmModel.cs`, source URL + SHA-256 in its header). Reproduces the package's own 40-example run (37 positive/3 negative) and the Perl + libsvm output on Seqeron MFE folds; the only difference from the package is the folder (this library's MFE instead of RNAfold 1.x).
+- `MiRnaAnalyzer.ClassifyPreMiRnaMiPred(string, Random?, int, int)`: Opt-in **published** classifier — MiPred (Jiang et al. 2007 [18]) with the authors' own 1000-tree randomForest (163 human pre-miRNAs vs 168 pseudo hairpins, 34 features, OOB error 3.32 %). Port of `microRNAcheck_parallel.pl`: fold (canonical MFE), hairpin pre-judgement (`AssessMiPredHairpin`: MFE ≤ −15, ≥ 18 pairs, no multiloop, 51–137 nt), 34 features (`ComputeMiPredFeatures`: 32 triplet-element frequencies over the LENGTH, MFE, p-value of 999 dinucleotide shuffles via `CalculateRandfoldPValue`), forest vote (`MiPredVotes`, P-probability > 0.5 ⇒ real). Model data `MiRnaAnalyzer.MiPredModel.cs` (≈ 0.5 MB, source URL + SHA-256 in the header). Differences from the package: this library's fold (RNAfold 1.x there) and its seeded shuffle (randfold's triplet-swap with Perl `rand` there) — the p-value feature is statistical.
 - `MiRnaAnalyzer.ScorePreMiRnaFeatures(PreMiRnaFeatures)`: Opt-in evaluation of the bundled trained model on a feature vector.
-- `MiRnaAnalyzer.DinucleotideShuffle(string, Random)`: Altschul-Erickson (1985) dinucleotide-preserving shuffle — the background-set generator (Bonnet 2004 convention).
+- `MiRnaAnalyzer.DinucleotideShuffle(string, Random)`: Altschul-Erickson (1985) dinucleotide-preserving shuffle (uniform over all sequences with the same doublet counts and ends), last-exit arborescence drawn by Wilson's walk as in uShuffle (Jiang et al. 2008) [15]; draw-for-draw identical to `ushuffle.c` — the background-set generator (Bonnet 2004 / randfold `-d` convention).
+- `MiRnaAnalyzer.CalculateRandfoldPValue(string, int, Random, int)`: Opt-in randfold test (Bonnet 2004 [6]; `randfold.c` counting): P = (1 + #{shuffle ΔG° ≤ ΔG°})/(N + 1) over N dinucleotide shuffles.
 
 ### 5.2 Current Behavior
 
-The implementation searches candidates exhaustively rather than folding the full transcript once. Stem detection is based on uninterrupted end-to-end pairing, so the counter stops at the first mirrored mismatch and does not resume across bulges or internal loops. `MatureSequence` is always taken from the 5' arm beginning at the candidate start, and `StarSequence` is taken from the mirrored 3' arm of equal extracted length. Hairpin energy is not the older linear approximation described by the legacy document; it is computed from Turner 2004 stacking, loop, terminal mismatch, and AU/GU penalty tables stored directly in `MiRnaAnalyzer`. Although the loop-energy table contains extrapolation logic for loops larger than 30 nt, accepted precursors currently never reach that branch because `AnalyzeHairpin` rejects loops above 25 nt.
+By default (F40) every window is folded with the canonical MFE engine and accepted by the Ambros/Bartel/Zhang criteria (§2.2.1). In `useConsecutiveScreen: true` mode the implementation searches candidates exhaustively rather than folding. Stem detection is based on uninterrupted end-to-end pairing, so the counter stops at the first mirrored mismatch and does not resume across bulges or internal loops; it is not truncated otherwise (the former unsourced `min(n/2 − 5, 35)` cap, which forced every reported loop to ≥ 10 nt and rejected perfect stems > 35 bp, was removed in B13 F9). `MatureSequence` is always taken from the 5' arm beginning at the candidate start, and `StarSequence` is the mirrored 3' arm segment it base-pairs with (a blunt duplex label, not Dicer's 2-nt 3'-overhang product — see `PredictDroshaDicerCleavage` for processing coordinates). Structure and energy come from the canonical `RnaSecondaryStructure` stem-loop (B13 F8; previously an inline stacking + initiation + mismatch sum without special loops or first-mismatch bonuses).
 
 ### 5.3 Conformance to Theory / Spec
 
@@ -193,27 +231,31 @@ The implementation searches candidates exhaustively rather than folding the full
 
 - RNA hairpin validation using Watson-Crick and G:U wobble pairing [1][4].
 - Precursor-style constraints on hairpin length, stem length, and loop size [1][2][4].
-- Turner-style nearest-neighbor energy components from repository lookup tables [3].
+- Full Turner 2004 energy of the reported stem-loop via the canonical `RnaSecondaryStructure` evaluator [3].
 - **Opt-in:** real MFE-structure-based hairpin assessment that folds the candidate with the
   validated Zuker–Stiegler engine (RNA-STRUCT-001) [3][6] and applies the Ambros (2003) ≥16-bp
   stem [2], Bartel (2004) 3–25-nt loop [1], and Zhang (2006) MFEI ≥ 0.85 [7] criteria to the actual
   MFE structure — tolerant of internal bulges/loops and detecting natural miRBase precursors.
-- **Opt-in:** Drosha/Dicer cleavage-site prediction (`PredictDroshaDicerCleavage`) using the published
-  measuring rules verbatim — Drosha ~11 bp from the basal junction [9], Dicer ~22 nt 5'-counting [10],
-  the RNase III 2-nt 3' overhang [9][11], and the Auyeung (2013) CNNC confidence motif [12].
+- **Opt-in:** Drosha/Dicer cleavage-site prediction (`PredictDroshaDicerCleavage`) applying the published
+  measuring rules to the folded stem — Drosha 11 bp (pairs) from the basal junction [9][12], Dicer ~22 nt
+  5'- or 3'-counting [10], the RNase III 2-nt 3' overhang on the opposite arm [9][11][17], and the
+  Auyeung (2013) basal UG and CNNC confidence motifs [12].
 - **Opt-in:** a **trained** structure/sequence-feature natural-vs-background classifier
   (`ClassifyPreMiRna`). Logistic regression [13] over published features — MFE [6], AMFE/MFEI [7],
-  GC%, and %paired (base-pairing propensity) [8] — fit by batch gradient ascent on the log-likelihood,
-  with bundled coefficients. Positives: public-domain miRBase precursors [5]; negatives:
-  Altschul-Erickson (1985) dinucleotide-preserving shuffles [14] of the positives — the standard
-  pre-miRNA-classifier background convention [6][8]. Held-out accuracy = AUC = 1.0 on a fixed-seed
+  GC%, and %paired (= 2·dP, base-pairing propensity [16]) — ridge-penalised maximum likelihood (λ = 1e-3)
+  solved by Newton–Raphson/IRLS [13] (= scikit-learn `LogisticRegression(C = 1/(λ·45))`), with bundled
+  coefficients that the internal `TrainPreMiRnaClassifier` re-derives from the repository (a unit test
+  checks it). Positives: 13 public-domain miRBase precursors [5]; negatives: 4 Altschul-Erickson
+  dinucleotide shuffles [14][15] per positive (Random(20060101)) — the standard pre-miRNA-classifier
+  background convention [6][8]. Held-out (last 20 of 65): accuracy 0.90, AUC 0.984375. Default
+  threshold 0.5 = minimum-error cutoff under the training prior (1 : 4).
   70/30 split. **No GPL miRDeep2 code or weights are used** (its published method was consulted only).
 
-**Intentionally simplified:**
+**Intentionally simplified (opt-in `useConsecutiveScreen: true` screen only; the default is the MFE fold, F40, with the star from the 2-nt-overhang rule of `find_star`):**
 
-- Stem discovery requires uninterrupted end-pairing from the candidate ends inward; **consequence:** biologically valid precursors with internal bulges, asymmetric loops, or local mismatches are frequently missed.
-- Mature and star sequences are extracted symmetrically from fixed arm positions; **consequence:** arm switching, offset mature products, and heterogeneous isomiR processing are not represented.
-- Candidate discovery is exhaustive over fixed windows rather than full secondary-structure optimization; **consequence:** overlapping windows can generate multiple related candidates and the search remains purely heuristic.
+- The screen requires uninterrupted end-pairing from the candidate ends inward; **consequence:** precursors with internal bulges, asymmetric loops, or local mismatches are missed (the default MFE mode tolerates them).
+- The screen extracts mature and star symmetrically from fixed arm positions (blunt labels); **consequence:** arm switching, offset mature products and isomiR heterogeneity are not represented in screen mode.
+- The screen is exhaustive over fixed windows without secondary-structure optimisation, and its 18-bp / 3–25-nt thresholds are operational screen parameters, not a published criterion; **consequence:** overlapping windows can give related candidates.
 
 **Not implemented:**
 
@@ -231,7 +273,7 @@ The implementation searches candidates exhaustively rather than folding the full
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
 | 1 | Mature-strand extraction is fixed to the 5' arm. | Assumption | Precursors whose dominant mature product derives from the opposite arm are represented asymmetrically. | accepted | See ASM-03. |
-| 2 | Uninterrupted stem pairing is stricter than natural pre-miRNA structure. | Deviation | Real miRBase precursors with bulges or internal mismatches can be rejected. | accepted | See ASM-01. |
+| 2 | Uninterrupted stem pairing (screen mode only) is stricter than natural pre-miRNA structure. | Deviation | Real miRBase precursors with bulges are rejected by the screen; the default MFE mode detects them. | resolved by default (F40) | See ASM-01. |
 
 ## 6. Edge Cases and Limitations
 
@@ -248,10 +290,10 @@ The implementation searches candidates exhaustively rather than folding the full
 
 ### 6.2 Limitations
 
-The **default** `FindPreMiRnaHairpins` is deliberately stricter than natural pre-miRNA folding: it
+The opt-in screen mode of `FindPreMiRnaHairpins` (`useConsecutiveScreen: true`; the default before F40) is deliberately stricter than natural pre-miRNA folding: it
 does not tolerate internal bulges, asymmetric loops, pseudoknots, or arm ambiguity, and therefore
 can miss bona fide miRBase precursors that do not exhibit uninterrupted end-to-end pairing. The
-**opt-in** `FindPreMiRnaHairpinsByMfe` / `AssessHairpinByMfe` remove that bulge-intolerance by
+**default** MFE mode (`FindPreMiRnaHairpinsByMfe` / `AssessHairpinByMfe`) removes that bulge-intolerance by
 folding each candidate with the validated Zuker–Stiegler MFE engine and reading the hairpin from the
 real MFE structure (detecting e.g. hsa-mir-21 and hsa-let-7a-1). The opt-in
 `PredictDroshaDicerCleavage` adds Drosha/Dicer cleavage-site (mature/star excision-coordinate)
@@ -292,12 +334,13 @@ var detected = MiRnaAnalyzer.AssessHairpinByMfe(
 // detected.FreeEnergy == -35.13, detected.StemBasePairs == 32, detected.Mfei ≈ 1.0037
 
 // Opt-in: predict Drosha/Dicer cleavage coordinates from the published measuring rules.
-// Pri-miRNA = 11-nt lower stem + miR-21 stem region; junction at index 0.
+// pri-miR-21 = miRBase MI0000077 with 30 nt of hg38 flank each side; RNAfold 2.8 structure; junction 23.
 var cut = MiRnaAnalyzer.PredictDroshaDicerCleavage(
-    "CCCCCCCCCCC" + "UAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGAUGGGCUGU", 0)!.Value;
-// cut.DroshaCut5Prime == 11 (junction + 11 bp, Han 2006)
-// cut.MatureSequence == "UAGCUUAUCAGACUGAUGUUGA" (22 nt; == miRBase hsa-miR-21-5p)
-// cut.ThreePrimeOverhang == 2 (RNase III 2-nt 3' overhang)
+    "CAUCGUGACAUCUCCAUGGCUGUACCACCUUGUCGGGUAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGAUGGGCUGUCUGACAUUUUGGUAUCUUUCAUCUGACCAUCCAUAU", 23,
+    "..(((((.......)))))..((((((...((((((((((((((((.(((((.(((((.((((.((...))))))))))).)))))))))))))))))))))...)))))).....................")!.Value;
+// cut.DroshaCut5Prime == 37 (5' base of the 12th stem pair, Han 2006); cut.DroshaCut3Prime == 96 (partner 94 + 2)
+// cut.MatureSequence == "UAGCUUAUCAGACUGAUGUUGA" (22 nt, Park 2011; miRBase hsa-miR-21-5p)
+// cut.StarStart..StarEnd == 76..96 (3' arm; miRBase hsa-miR-21-3p = 75..97)
 
 // Opt-in: trained structure/sequence-feature natural-vs-background classifier.
 var call = MiRnaAnalyzer.ClassifyPreMiRna(
@@ -334,5 +377,9 @@ var bg = MiRnaAnalyzer.ClassifyPreMiRna(
 10. Park JE, Heo I, Tian Y, Simanshu DK, Chang H, Jee D, Patel DJ, Kim VN. 2011. Dicer recognizes the 5' end of RNA for efficient and accurate processing. Nature. 475(7355):201-205. doi:10.1038/nature10198. ("the cleavage site determined mainly by the distance (∼22 nucleotides) from the 5' end (5' counting rule).")
 11. Lee Y, Ahn C, Han J, Choi H, Kim J, Yim J, Lee J, Provost P, Rådmark O, Kim S, Kim VN. 2003. The nuclear RNase III Drosha initiates microRNA processing. Nature. 425(6956):415-419. doi:10.1038/nature01957. (RNase III staggered cleavage leaves a 2-nt 3' overhang.)
 12. Auyeung VC, Ulitsky I, McGeary SE, Bartel DP. 2013. Beyond secondary structure: primary-sequence determinants license pri-miRNA hairpins for processing. Cell. 152(4):844-858. doi:10.1016/j.cell.2013.01.031. (Basal UG, apical UGU(G), and CNNC motifs; CNNC positioned 16-18 nt from the Drosha cut.)
-13. Hastie T, Tibshirani R, Friedman J. 2009. The Elements of Statistical Learning, 2nd ed., §4.4.1 (logistic regression; sigmoid link; log-likelihood maximised by gradient ascent). doi:10.1007/978-0-387-84858-7. Also: Batuwita R, Palade V. 2009. microPred: effective classification of pre-miRNAs for human miRNA gene prediction. Bioinformatics. 25(8):989-995. doi:10.1093/bioinformatics/btp107 (MFE/MFEI + base-pair-composition / %paired structural feature family) and Xue C, Li F, He T, Liu GP, Li Y, Zhang X. 2005. Classification of real and pseudo microRNA precursors using local structure-sequence features and support vector machine. BMC Bioinformatics. 6:310. doi:10.1186/1471-2105-6-310.
+13. Hastie T, Tibshirani R, Friedman J. 2009. The Elements of Statistical Learning, 2nd ed., §4.4.1 (logistic regression; sigmoid link; log-likelihood maximised by Newton–Raphson / IRLS, eqs. 4.21–4.28). doi:10.1007/978-0-387-84858-7. Also: Batuwita R, Palade V. 2009. microPred: effective classification of pre-miRNAs for human miRNA gene prediction. Bioinformatics. 25(8):989-995. doi:10.1093/bioinformatics/btp107 (MFE/MFEI + base-pair-composition / %paired structural feature family) and Xue C, Li F, He T, Liu GP, Li Y, Zhang X. 2005. Classification of real and pseudo microRNA precursors using local structure-sequence features and support vector machine. BMC Bioinformatics. 6:310. doi:10.1186/1471-2105-6-310.
 14. Altschul SF, Erickson BW. 1985. Significance of nucleotide sequence alignments: a method for random sequence permutation that preserves dinucleotide and codon usage. Molecular Biology and Evolution. 2(6):526-538. (Eulerian-walk dinucleotide-preserving shuffle; implemented as the background-set generator. See also Jiang M, et al. 2008. uShuffle. BMC Bioinformatics. 9:192. doi:10.1186/1471-2105-9-192.)
+15. Jiang M, Anderson J, Gillespie J, Mayne M. 2008. uShuffle: a useful tool for shuffling biological sequences while preserving the k-let counts. BMC Bioinformatics. 9:192. (source `ushuffle.c` 1.1.2, `shuffle2`: Wilson random arborescence.)
+16. Ng KLS, Mishra SK. 2007. De novo SVM classification of precursor microRNAs from genomic pseudo hairpins using global and intrinsic folding measures. Bioinformatics. 23(11):1321-1330. (dP = |bp|/L, Schultes et al. 1999.)
+17. Friedländer MR, Chen W, Adamidi C, Maaskola J, Einspanier R, Knespel S, Rajewsky N. 2008. Discovering microRNAs from deep sequencing data using miRDeep. Nat Biotechnol. 26(4):407-415. doi:10.1038/nbt1394. (`find_star` in rajewsky-lab/mirdeep2 `src/miRDeep2_core_algorithm.pl`: star from mature via base-pair partners with a 2-nt 3' overhang.)
+18. Jiang P, Wu H, Wang W, Ma W, Sun X, Lu Z. 2007. MiPred: classification of real and pseudo microRNA precursors using random forest prediction model with combined features. Nucleic Acids Research. 35(Web Server issue):W339-W344. doi:10.1093/nar/gkm368. (Features: triplet structure-sequence composition + MFE + randomisation p-value; random forest; model and script from the package `progs/MiPred`.)

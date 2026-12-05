@@ -251,7 +251,7 @@ public class ChromosomeTools
     #region GenomeAssemblyAnalyzer tools
 
     [McpServerTool(Name = "assembly_statistics", Title = "Assembly — Statistics (N50, L50, GC, gaps)", ReadOnly = true)]
-    [Description("Compute comprehensive assembly statistics: total length, N50/L50/N90/L90, largest/smallest, mean/median, GC, and gap metrics.")]
+    [Description("Compute comprehensive assembly statistics: total length, N50/L50/N90/L90 (QUAST N50.py), largest/smallest, mean and sample median length, GC fraction = (G+C)/(A+C+G+T) with N/IUPAC codes excluded (QUAST GC_content), and gap (N-run) metrics.")]
     public static SourceGa.AssemblyStatistics AssemblyStatistics(
         [Description("Assembled sequences (id, sequence).")] IReadOnlyList<NamedSequence> sequences)
     {
@@ -262,7 +262,7 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "nx_statistics", Title = "Assembly — Nx/Lx (single threshold)", ReadOnly = true)]
-    [Description("Compute Nx and Lx for a single threshold given pre-sorted (descending) sequence lengths and total length.")]
+    [Description("Compute Nx and Lx for a single threshold given pre-sorted (descending) sequence lengths and total length (QUAST NG50_and_LG50). Passing a genome size as totalLength gives NGx/LGx; 0/0 when it is never reached. Unsorted or negative lengths are rejected.")]
     public static SourceGa.NxStatistics NxStatistics(
         [Description("Lengths sorted descending.")] IReadOnlyList<int> sortedLengths,
         [Description("Sum of all lengths.")] long totalLength,
@@ -302,7 +302,7 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "find_gaps", Title = "Assembly — Find gaps (N runs)", ReadOnly = true)]
-    [Description("Find gaps (N-runs) in assembled sequences; returns position, length and length-class type.")]
+    [Description("Find gaps (maximal N/n runs) in assembled sequences; returns 0-based start, inclusive end, length and a length class (Short <10, Medium <100, Long <1000, else Scaffold; not an AGP gap type). Default minGapLength 1 reports every N-run; 10 is the NCBI assembly-gap convention.")]
     public static GapsResult FindGaps(
         [Description("Assembled sequences (id, sequence).")] IReadOnlyList<NamedSequence> sequences,
         [Description("Minimum gap length (default 1).")] int minGapLength = 1)
@@ -316,7 +316,7 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "gap_distribution", Title = "Assembly — Gap distribution", ReadOnly = true)]
-    [Description("Summarize a list of gaps: count, mean/median/max length, and counts by gap-length type.")]
+    [Description("Summarize a list of gaps: count, mean, sample median (mean of the two central values for an even count), max length, and counts by gap-length type.")]
     public static GapDistributionResult GapDistribution(
         [Description("Gaps (typically from find_gaps).")] IReadOnlyList<SourceGa.GapInfo> gaps)
     {
@@ -328,10 +328,10 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "analyze_scaffolds", Title = "Assembly — Scaffold structure", ReadOnly = true)]
-    [Description("Decompose scaffolds into contigs and gaps; returns per-scaffold contig list, gap list, and length totals.")]
+    [Description("Decompose scaffolds into contigs and gaps (QUAST split_by_ns): the scaffold is cut at N-runs of length >= minGapLength (default 10, NCBI/QUAST); shorter N-runs stay inside contigs, so contigLength + gapLength = totalLength. Returns per-scaffold contig list, gap list, and length totals.")]
     public static ScaffoldStructuresResult AnalyzeScaffolds(
         [Description("Scaffolds (id, sequence).")] IReadOnlyList<NamedSequence> scaffolds,
-        [Description("Minimum gap length to split contigs (default 10).")] int minGapLength = 10)
+        [Description("Minimum N-run length that splits contigs (default 10).")] int minGapLength = SourceGa.DefaultScaffoldGapMinLength)
     {
         if (scaffolds is null)
             throw new ArgumentException("Scaffolds cannot be null", nameof(scaffolds));
@@ -350,68 +350,97 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "extract_contigs", Title = "Assembly — Extract contigs", ReadOnly = true)]
-    [Description("Extract contigs (gap-free runs) from scaffolds with a minimum length filter.")]
+    [Description("Extract contigs from scaffolds (QUAST broken scaffolds: split_by_ns + --min-contig): cut at N-runs of length >= minGapLength (default 10; 1 cuts at every N), shorter N-runs stay inside contigs; keep contigs of length >= minContigLength.")]
     public static NamedSequencesResult ExtractContigs(
         [Description("Scaffolds (id, sequence).")] IReadOnlyList<NamedSequence> scaffolds,
-        [Description("Minimum contig length (default 200).")] int minContigLength = 200)
+        [Description("Minimum contig length (default 200).")] int minContigLength = 200,
+        [Description("Minimum N-run length that splits contigs (default 10).")] int minGapLength = SourceGa.DefaultScaffoldGapMinLength)
     {
         if (scaffolds is null)
             throw new ArgumentException("Scaffolds cannot be null", nameof(scaffolds));
         if (minContigLength <= 0)
             throw new ArgumentException("Minimum contig length must be positive", nameof(minContigLength));
+        if (minGapLength <= 0)
+            throw new ArgumentException("Minimum gap length must be positive", nameof(minGapLength));
 
-        return new(SourceGa.ExtractContigs(scaffolds.Select(s => (s.Id, s.Sequence)), minContigLength)
+        return new(SourceGa.ExtractContigs(scaffolds.Select(s => (s.Id, s.Sequence)), minContigLength, minGapLength)
             .Select(c => new NamedSequence(c.Id, c.Sequence))
             .ToList());
     }
 
     [McpServerTool(Name = "assess_completeness", Title = "Assembly — BUSCO-like completeness", ReadOnly = true)]
-    [Description("Assess assembly completeness by aligning marker genes (BUSCO-like, k-mer based); reports complete/single/duplicated/fragmented/missing.")]
+    [Description("Assess assembly completeness with nucleotide marker genes (BUSCO-like): both-strand seeded local alignment (28-bp megablast seed, BLAST blastn scoring), compleasm classification into complete single-copy / duplicated / fragmented / missing; BUSCO percentages over n and C:S:D:F:M notation.")]
     public static SourceGa.CompletenessResult AssessCompleteness(
         [Description("Assembled sequences (id, sequence).")] IReadOnlyList<NamedSequence> assembly,
-        [Description("Marker genes (geneId, sequence).")] IReadOnlyList<NamedSequence> markerGenes,
-        [Description("Identity threshold (default 0.9).")] double identityThreshold = 0.9,
-        [Description("Coverage threshold (default 0.9).")] double coverageThreshold = 0.9)
+        [Description("Marker genes (geneId, nucleotide sequence).")] IReadOnlyList<NamedSequence> markerGenes,
+        [Description("Identity threshold in [0, 1] (compleasm min_identity; default 0.9).")] double identityThreshold = 0.9,
+        [Description("Aligned-fraction threshold for a complete hit in [0, 1] (compleasm min_complete; default 0.9).")] double coverageThreshold = 0.9,
+        [Description("Aligned fraction that makes a hit valid regardless of identity, in [0, 1] (compleasm min_length_percent; default 0.6).")] double minLengthFraction = SourceGa.DefaultMarkerMinLengthFraction)
     {
         if (assembly is null)
             throw new ArgumentException("Assembly cannot be null", nameof(assembly));
         if (markerGenes is null)
             throw new ArgumentException("Marker genes cannot be null", nameof(markerGenes));
-        if (identityThreshold is < 0 or > 1)
+        if (identityThreshold is < 0 or > 1 || double.IsNaN(identityThreshold))
             throw new ArgumentException("Identity threshold must be in [0, 1]", nameof(identityThreshold));
-        if (coverageThreshold is < 0 or > 1)
+        if (coverageThreshold is < 0 or > 1 || double.IsNaN(coverageThreshold))
             throw new ArgumentException("Coverage threshold must be in [0, 1]", nameof(coverageThreshold));
+        if (minLengthFraction is < 0 or > 1 || double.IsNaN(minLengthFraction))
+            throw new ArgumentException("Minimum length fraction must be in [0, 1]", nameof(minLengthFraction));
 
         return SourceGa.AssessCompleteness(
             assembly.Select(s => (s.Id, s.Sequence)),
             markerGenes.Select(s => (s.Id, s.Sequence)),
             identityThreshold,
-            coverageThreshold);
+            coverageThreshold,
+            minLengthFraction);
     }
 
-    [McpServerTool(Name = "estimate_completeness_from_kmers", Title = "Assembly — Completeness from k-mer spectrum", ReadOnly = true)]
-    [Description("Estimate genome completeness, error rate and genome size from a k-mer count spectrum.")]
+    [McpServerTool(Name = "estimate_completeness_from_kmers", Title = "Assembly — k-mer completeness, QV, error rate, genome size", ReadOnly = true)]
+    [Description("From a read k-mer count spectrum: Merqury solid threshold, GenomeScope read error rate 1-(1-E/T)^(1/k) and genome size (T-E)/peak; with an assembly also Merqury k-mer completeness and QV.")]
     public static KmerCompletenessResult EstimateCompletenessFromKmers(
-        [Description("K-mer spectrum (kmer, count).")] IReadOnlyList<KmerCount> kmerSpectrum,
-        [Description("Expected coverage (0 = auto-detect peak).")] int expectedCoverage = 0)
+        [Description("Read k-mer spectrum (kmer, count): each k-mer once, one length k, count >= 1; canonical when an assembly is given and canonical = true.")] IReadOnlyList<KmerCount> kmerSpectrum,
+        [Description("Expected (homozygous peak) coverage; 0 = detect the histogram peak above the solid threshold.")] int expectedCoverage = 0,
+        [Description("Optional assembly sequences (id, sequence) for Merqury completeness and QV.")] IReadOnlyList<NamedSequence>? assembly = null,
+        [Description("Count assembly k-mers canonically, as meryl (default true).")] bool canonical = true)
     {
         if (kmerSpectrum is null)
             throw new ArgumentException("K-mer spectrum cannot be null", nameof(kmerSpectrum));
         if (expectedCoverage < 0)
             throw new ArgumentException("Expected coverage cannot be negative", nameof(expectedCoverage));
 
-        var (completeness, errorRate, size) =
-            SourceGa.EstimateCompletenessFromKmers(kmerSpectrum.Select(k => (k.Kmer, k.Count)), expectedCoverage);
-        return new KmerCompletenessResult(completeness, errorRate, size);
+        var e = SourceGa.EstimateCompletenessFromKmers(
+            kmerSpectrum.Select(k => (k.Kmer, k.Count)),
+            assembly?.Select(s => (s.Id, s.Sequence)),
+            expectedCoverage,
+            canonical);
+        static double? Finite(double x) => double.IsFinite(x) ? x : null;
+        return new KmerCompletenessResult(
+            Finite(e.Completeness),
+            e.ErrorRate,
+            e.EstimatedGenomeSize,
+            e.K,
+            e.SolidThreshold,
+            e.PeakCoverage,
+            e.TotalKmers,
+            e.ErrorKmers,
+            e.SolidKmers,
+            assembly is null ? null : e.AssemblySolidKmers,
+            assembly is null ? null : e.AssemblyKmers,
+            assembly is null ? null : e.AssemblyOnlyKmers,
+            Finite(e.AssemblyErrorRate),
+            Finite(e.QualityValue));
     }
 
     [McpServerTool(Name = "find_repetitive_regions", Title = "Assembly — Find repetitive regions", ReadOnly = true)]
-    [Description("Identify repetitive regions across assembled sequences using k-mer copy-number frequency.")]
+    [Description("Identify repetitive regions with the NCBI WindowMasker k-mer-count model: window score = mean count of the window's k-mers (pooled over all sequences, both strands by default; windows with non-ACGT bases are skipped); score >= minCopies triggers masking, score < extendCopies closes a region.")]
     public static RepetitiveRegionsResult FindRepetitiveRegions(
         [Description("Sequences (id, sequence).")] IReadOnlyList<NamedSequence> sequences,
         [Description("K-mer size (default 15).")] int kmerSize = 15,
         [Description("Minimum k-mer copies (default 3).")] int minCopies = 3,
-        [Description("Window size (default 100).")] int windowSize = 100)
+        [Description("Window size in bases (default 100, >= kmerSize).")] int windowSize = 100,
+        [Description("Count k-mers on both strands (WindowMasker default true).")] bool bothStrands = true,
+        [Description("T_extend: window score below which a region closes (1..minCopies; default = minCopies).")] int? extendCopies = null)
     {
         if (sequences is null)
             throw new ArgumentException("Sequences cannot be null", nameof(sequences));
@@ -423,18 +452,19 @@ public class ChromosomeTools
             throw new ArgumentException("Window size must be positive", nameof(windowSize));
 
         return new(SourceGa.FindRepetitiveRegions(
-                sequences.Select(s => (s.Id, s.Sequence)), kmerSize, minCopies, windowSize)
+                sequences.Select(s => (s.Id, s.Sequence)), kmerSize, minCopies, windowSize, bothStrands, extendCopies)
             .Select(r => new RepetitiveRegion(r.SequenceId, r.Start, r.End, r.Copies))
             .ToList());
     }
 
     [McpServerTool(Name = "find_tandem_repeats", Title = "Assembly — Find tandem repeats", ReadOnly = true)]
-    [Description("Identify tandem repeats; returns repeat unit, copy number and purity per occurrence.")]
+    [Description("Find approximate tandem repeats with Tandem Repeats Finder (Benson 1999; match 2, mismatch 7, indel 7, PM 80, PI 10): TRF consensus pattern, copy number and fraction of matches between adjacent copies per repeat.")]
     public static TandemRepeatsResult FindTandemRepeats(
         [Description("Sequences (id, sequence).")] IReadOnlyList<NamedSequence> sequences,
         [Description("Minimum unit length (default 2).")] int minUnitLength = 2,
         [Description("Maximum unit length (default 50).")] int maxUnitLength = 50,
-        [Description("Minimum copies (default 3).")] int minCopies = 3)
+        [Description("Minimum copy number (default 3).")] int minCopies = 3,
+        [Description("TRF minimum alignment score (default 50).")] int minScore = 50)
     {
         if (sequences is null)
             throw new ArgumentException("Sequences cannot be null", nameof(sequences));
@@ -444,15 +474,17 @@ public class ChromosomeTools
             throw new ArgumentException("Maximum unit length must be >= minimum unit length", nameof(maxUnitLength));
         if (minCopies <= 0)
             throw new ArgumentException("Minimum copies must be positive", nameof(minCopies));
+        if (minScore <= 0)
+            throw new ArgumentException("Minimum score must be positive", nameof(minScore));
 
         return new(SourceGa.FindTandemRepeats(
-                sequences.Select(s => (s.Id, s.Sequence)), minUnitLength, maxUnitLength, minCopies)
+                sequences.Select(s => (s.Id, s.Sequence)), minUnitLength, maxUnitLength, minCopies, minScore)
             .Select(r => new TandemRepeat(r.SequenceId, r.Start, r.End, r.Unit, r.Copies, r.Purity))
             .ToList());
     }
 
     [McpServerTool(Name = "repeat_content", Title = "Assembly — Repeat content from annotations", ReadOnly = true)]
-    [Description("Compute total repeat length, repeat percentage and per-class lengths from repeat annotations.")]
+    [Description("Compute RepeatMasker-style repeat content from annotations: bases covered (each base counted once, overlaps not double counted), percentage of the genome and per-class lengths.")]
     public static RepeatContentResult RepeatContent(
         [Description("Repeat annotations.")] IReadOnlyList<SourceGa.RepeatAnnotation> repeats,
         [Description("Genome length in bp.")] long genomeLength)
@@ -467,7 +499,7 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "compare_assemblies", Title = "Assembly — Compare two assemblies", ReadOnly = true)]
-    [Description("Compare two assemblies by shared k-mer content; reports aligned fractions and an identity proxy.")]
+    [Description("Compare two assemblies by exact canonical k-mer sets (Mash model): shared/distinct k-mers, containment of each in the other, Jaccard index and Mash distance D = -ln(2J/(1+J))/k. Alignment-free: no aligned bases or breakpoints.")]
     public static SourceGa.AssemblyComparison CompareAssemblies(
         [Description("Assembly 1 sequences.")] IReadOnlyList<NamedSequence> assembly1,
         [Description("Assembly 2 sequences.")] IReadOnlyList<NamedSequence> assembly2,
@@ -489,12 +521,16 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "find_syntenic_blocks_assemblies", Title = "Assembly — Syntenic blocks (k-mer based)", ReadOnly = true)]
-    [Description("Find syntenic blocks between two assemblies via k-mer anchor clustering; flags inverted blocks.")]
+    [Description("Find syntenic blocks between two assemblies as nucmer does: maximal unique matches (MUMs, assembly 1 = reference) clustered by the MUMmer mgaps algorithm on both strands; flags inverted blocks. Coordinates 0-based inclusive.")]
     public static SyntenicBlocksResult FindSyntenicBlocksAssemblies(
         [Description("Assembly 1 sequences.")] IReadOnlyList<NamedSequence> assembly1,
         [Description("Assembly 2 sequences.")] IReadOnlyList<NamedSequence> assembly2,
-        [Description("Minimum block size (default 1000).")] int minBlockSize = 1000,
-        [Description("K-mer size (default 21).")] int kmerSize = 21)
+        [Description("Minimum summed anchor length of a block (nucmer -c; default 1000).")] int minBlockSize = 1000,
+        [Description("Minimum MUM length (nucmer -l; default 21).")] int kmerSize = 21,
+        [Description("Maximum gap between clustered anchors (nucmer -g; default 90).")] int maxGap = 90,
+        [Description("Diagonal separation factor (nucmer -d; default 0.12).")] double diagonalFactor = 0.12,
+        [Description("Fixed diagonal difference between clustered anchors (nucmer -D; default 5).")] int diagonalDifference = 5,
+        [Description("MUMs unique in both assemblies (nucmer --mum) instead of the reference only (--mumreference, default).")] bool uniqueInBoth = false)
     {
         if (assembly1 is null)
             throw new ArgumentException("Assembly 1 cannot be null", nameof(assembly1));
@@ -504,48 +540,59 @@ public class ChromosomeTools
             throw new ArgumentException("Minimum block size must be positive", nameof(minBlockSize));
         if (kmerSize <= 0)
             throw new ArgumentException("K-mer size must be positive", nameof(kmerSize));
+        if (maxGap < 0)
+            throw new ArgumentException("Maximum gap must be non-negative", nameof(maxGap));
+        if (diagonalDifference < 0)
+            throw new ArgumentException("Diagonal difference must be non-negative", nameof(diagonalDifference));
+        if (!(diagonalFactor >= 0))
+            throw new ArgumentException("Diagonal factor must be non-negative", nameof(diagonalFactor));
 
         return new(SourceGa.FindSyntenicBlocks(
                 assembly1.Select(s => (s.Id, s.Sequence)),
                 assembly2.Select(s => (s.Id, s.Sequence)),
-                minBlockSize, kmerSize)
+                minBlockSize, kmerSize, maxGap, diagonalFactor, diagonalDifference, uniqueInBoth)
             .Select(b => new SyntenicBlockItem(b.Seq1, b.Start1, b.End1, b.Seq2, b.Start2, b.End2, b.IsInverted))
             .ToList());
     }
 
     [McpServerTool(Name = "local_quality", Title = "Assembly — Local quality windows", ReadOnly = true)]
-    [Description("Compute per-window local quality metrics (GC content, N count, linguistic complexity).")]
+    [Description("Compute per-window local composition metrics (GC fraction, N count, linguistic complexity). Windows start at 0, step, 2*step, ...; the last window is truncated at the sequence end; position is the 0-based window start.")]
     public static LocalQualityResult LocalQuality(
         [Description("Sequences (id, sequence).")] IReadOnlyList<NamedSequence> sequences,
-        [Description("Window size (default 1000).")] int windowSize = 1000)
+        [Description("Window size (default 1000).")] int windowSize = 1000,
+        [Description("Step between window starts (default windowSize/2).")] int? stepSize = null)
     {
         if (sequences is null)
             throw new ArgumentException("Sequences cannot be null", nameof(sequences));
         if (windowSize <= 0)
             throw new ArgumentException("Window size must be positive", nameof(windowSize));
+        if (stepSize is <= 0)
+            throw new ArgumentException("Step size must be positive", nameof(stepSize));
 
-        return new(SourceGa.CalculateLocalQuality(sequences.Select(s => (s.Id, s.Sequence)), windowSize)
+        return new(SourceGa.CalculateLocalQuality(sequences.Select(s => (s.Id, s.Sequence)), windowSize, stepSize)
             .Select(q => new LocalQualityWindow(q.SequenceId, q.Position, q.WindowSize, q.GcContent, q.NCount, q.Complexity))
             .ToList());
     }
 
-    [McpServerTool(Name = "find_suspicious_regions", Title = "Assembly — Suspicious regions", ReadOnly = true)]
-    [Description("Flag potentially misassembled regions by GC deviation, low complexity, and high N content.")]
+    [McpServerTool(Name = "find_suspicious_regions", Title = "Assembly — Suspicious regions (sequence-only screen)", ReadOnly = true)]
+    [Description("Sequence-only screen (not a misassembly caller): regions with N-rich windows, windows whose GC deviates from the pooled assembly GC, or SDUST low-complexity intervals (Morgulis 2006). Reports the measured value of each criterion, no composite score.")]
     public static SuspiciousRegionsResult FindSuspiciousRegions(
         [Description("Sequences (id, sequence).")] IReadOnlyList<NamedSequence> sequences,
-        [Description("Allowed GC deviation from global GC (default 0.15).")] double gcDeviation = 0.15,
-        [Description("Minimum linguistic complexity (default 0.3).")] double minComplexity = 0.3)
+        [Description("Allowed |window GC - pooled GC| as a fraction (default 0.15).")] double gcDeviation = 0.15,
+        [Description("DUST score threshold (default 2.0 = dustmasker level 20).")] double dustThreshold = 2.0,
+        [Description("Maximum N fraction per window (default 0.1).")] double maxNFraction = 0.1,
+        [Description("GC/N window size (default 500).")] int windowSize = 500)
     {
         if (sequences is null)
             throw new ArgumentException("Sequences cannot be null", nameof(sequences));
 
-        return new(SourceGa.FindSuspiciousRegions(sequences.Select(s => (s.Id, s.Sequence)), gcDeviation, minComplexity)
-            .Select(r => new SuspiciousRegion(r.SequenceId, r.Start, r.End, r.Reason, r.Score))
+        return new(SourceGa.FindSuspiciousRegions(sequences.Select(s => (s.Id, s.Sequence)), gcDeviation, dustThreshold, maxNFraction, windowSize)
+            .Select(r => new SuspiciousRegion(r.SequenceId, r.Start, r.End, r.Reason, r.MaxGcDeviation, r.MaxNFraction, r.MaxDustScore))
             .ToList());
     }
 
     [McpServerTool(Name = "length_distribution", Title = "Assembly — Length distribution", ReadOnly = true)]
-    [Description("Bucket sequence lengths into bins (default: 100..1,000,000 powers).")]
+    [Description("Bucket sequence lengths into half-open bins [previous bound, bound) plus an overflow bucket (default bounds 100..1,000,000); bounds must be strictly increasing.")]
     public static LengthDistributionResult LengthDistribution(
         [Description("Sequence lengths.")] IReadOnlyList<int> lengths,
         [Description("Bin upper bounds (empty → defaults).")] int[]? bins = null)

@@ -348,7 +348,7 @@
 | frequent_kmers_with_mismatches_and_revcomp | Alignment | ApproximateMatcher.FindFrequentKmersWithMismatchesAndReverseComplements | Alignment/ApproximateMatcher.cs#L967 | 2/2 | ✓ | ✓ | Ready |
 | global_align | Alignment | SequenceAligner.GlobalAlign | Alignment/SequenceAligner.cs#L72 | 0/0 | – | – | Build-Ready |
 | local_align | Alignment | SequenceAligner.LocalAlign | Alignment/SequenceAligner.cs#L301 | 0/0 | – | – | Build-Ready |
-| merge_contigs | Alignment | SequenceAssembler.MergeContigs | Alignment/SequenceAssembler.cs#L450 | 0/0 | – | – | Build-Ready |
+| merge_contigs | Alignment | SequenceAssembler.MergeContigs | Alignment/SequenceAssembler.cs#L950 | 0/0 | – | – | Build-Ready |
 | multiple_align | Alignment | SequenceAligner.MultipleAlign | Alignment/SequenceAligner.cs#L644 | 0/0 | – | – | Build-Ready |
 | quality_trim_reads | Alignment | SequenceAssembler.QualityTrimReads | Alignment/SequenceAssembler.cs#L600 | 0/0 | – | – | Build-Ready |
 | scaffold_contigs | Alignment | SequenceAssembler.Scaffold | Alignment/SequenceAssembler.cs#L461 | 0/0 | – | – | Build-Ready |
@@ -397,7 +397,7 @@
 | analyze_telomeres | Chromosome | ChromosomeAnalyzer.AnalyzeTelomeres | ChromosomeAnalyzer.cs#L240 | 0/0 | – | – | Build-Ready |
 | arm_ratio | Chromosome | ChromosomeAnalyzer.CalculateArmRatio | ChromosomeAnalyzer.cs#L920 | 0/0 | – | – | Build-Ready |
 | assembly_statistics | Chromosome | GenomeAssemblyAnalyzer.CalculateStatistics | GenomeAssemblyAnalyzer.cs#L117 | 0/0 | – | – | Build-Ready |
-| assess_completeness | Chromosome | GenomeAssemblyAnalyzer.AssessCompleteness | GenomeAssemblyAnalyzer.cs#L442 | 0/0 | – | – | Build-Ready |
+| assess_completeness | Chromosome | GenomeAssemblyAnalyzer.AssessCompleteness | GenomeAssemblyAnalyzer.cs#L727 | 0/0 | – | – | Build-Ready |
 | au_n | Chromosome | GenomeAssemblyAnalyzer.CalculateAuN | GenomeAssemblyAnalyzer.cs#L254 | 0/0 | – | – | Build-Ready |
 | classify_chromosome_by_arm_ratio | Chromosome | ChromosomeAnalyzer.ClassifyChromosomeByArmRatio | ChromosomeAnalyzer.cs#L933 | 0/0 | – | – | Build-Ready |
 | compare_assemblies | Chromosome | GenomeAssemblyAnalyzer.CompareAssemblies | GenomeAssemblyAnalyzer.cs#L740 | 0/0 | – | – | Build-Ready |
@@ -405,7 +405,7 @@
 | detect_ploidy | Chromosome | ChromosomeAnalyzer.DetectPloidy | ChromosomeAnalyzer.cs#L211 | 0/0 | – | – | Build-Ready |
 | detect_rearrangements | Chromosome | ChromosomeAnalyzer.DetectRearrangements | ChromosomeAnalyzer.cs#L695 | 0/0 | – | – | Build-Ready |
 | estimate_cell_divisions_from_telomere_length | Chromosome | ChromosomeAnalyzer.EstimateCellDivisionsFromTelomereLength | ChromosomeAnalyzer.cs#L951 | 0/0 | – | – | Build-Ready |
-| estimate_completeness_from_kmers | Chromosome | GenomeAssemblyAnalyzer.EstimateCompletenessFromKmers | GenomeAssemblyAnalyzer.cs#L543 | 0/0 | – | – | Build-Ready |
+| estimate_completeness_from_kmers | Chromosome | GenomeAssemblyAnalyzer.EstimateCompletenessFromKmers | GenomeAssemblyAnalyzer.cs#L1033 | 0/0 | – | – | Build-Ready |
 | estimate_telomere_length_from_ts_ratio | Chromosome | ChromosomeAnalyzer.EstimateTelomereLengthFromTSRatio | ChromosomeAnalyzer.cs#L327 | 0/0 | – | – | Build-Ready |
 | extract_contigs | Chromosome | GenomeAssemblyAnalyzer.ExtractContigs | GenomeAssemblyAnalyzer.cs#L401 | 0/0 | – | – | Build-Ready |
 | find_gaps | Chromosome | GenomeAssemblyAnalyzer.FindGaps | GenomeAssemblyAnalyzer.cs#L273 | 0/0 | – | – | Build-Ready |

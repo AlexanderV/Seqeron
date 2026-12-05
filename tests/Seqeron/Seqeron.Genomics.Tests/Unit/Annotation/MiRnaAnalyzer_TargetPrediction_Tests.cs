@@ -34,16 +34,21 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
         // 8mer: full seedRC (CUACCUC) + trailing A → CUACCUCA
         // Evidence: Bartel (2009) — 8mer = positions 2-8 match + A opposite position 1
         // Layout on mRNA (5'→3'): [seedRC] [A] where seedRC = RC of miRNA pos 2-8
-        string mrna = "GGGGG" + Let7aSeedRC + "A" + "GGGGG";
+        // 40 nt flanks keep the site beyond TargetScan's 15-nt stop-codon guard (a closer site has no score).
+        string mrna = new string('A', 40) + Let7aSeedRC + "A" + new string('A', 40);
 
-        var sites = FindTargetSites(mrna, Let7a, minScore: 0.1).ToList();
+        var sites = FindTargetSites(mrna, Let7a, minScore: 0.0).ToList();
 
         Assert.Multiple(() =>
         {
             Assert.That(sites, Has.Count.EqualTo(1));
             Assert.That(sites[0].Type, Is.EqualTo(TargetSiteType.Seed8mer));
             Assert.That(sites[0].SeedMatchLength, Is.EqualTo(8));
-            Assert.That(sites[0].Score, Is.GreaterThanOrEqualTo(0.9));
+            // Score = −(TargetScan 5.0 context score) = 0.310 − AU − position − 3' pairing; the A/U-rich context
+            // makes this 8mer strongly predicted (> 0.5 log2 units); the signed score is exposed as ContextScore.
+            Assert.That(sites[0].ContextScore, Is.Not.Null);
+            Assert.That(sites[0].Score, Is.EqualTo(-sites[0].ContextScore!.Value).Within(1e-12));
+            Assert.That(sites[0].Score, Is.GreaterThan(0.5));
         });
     }
 
@@ -58,7 +63,7 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
         // Evidence: Bartel (2009) — 7mer-m8 = positions 2-8 match, no A at pos 1
         string mrna = "GGGGG" + Let7aSeedRC + "G" + "GGGGG";
 
-        var sites = FindTargetSites(mrna, Let7a, minScore: 0.1).ToList();
+        var sites = FindTargetSites(mrna, Let7a, minScore: 0.0).ToList();
 
         Assert.Multiple(() =>
         {
@@ -81,7 +86,7 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
         string sixmerCore = Let7aSeedRC[1..]; // UACCUC (RC of miRNA positions 2-7)
         string mrna = "GGGGG" + sixmerCore + "A" + "GGGGG";
 
-        var sites = FindTargetSites(mrna, Let7a, minScore: 0.1).ToList();
+        var sites = FindTargetSites(mrna, Let7a, minScore: 0.0).ToList();
 
         Assert.Multiple(() =>
         {
@@ -103,7 +108,7 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
         string sixmerCore = Let7aSeedRC[1..]; // UACCUC (RC of miRNA positions 2-7)
         string mrna = "GGGGG" + sixmerCore + "G" + "GGGGG";
 
-        var sites = FindTargetSites(mrna, Let7a, minScore: 0.01).ToList();
+        var sites = FindTargetSites(mrna, Let7a, minScore: 0.0).ToList();
 
         Assert.Multiple(() =>
         {
@@ -120,25 +125,25 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
     [Test]
     public void FindTargetSites_ScoreMonotonicity_8mer_GT_7merM8_GT_7merA1_GT_6mer()
     {
-        // Evidence: Grimson (2007) — efficacy hierarchy: 8mer > 7mer-m8 > 7mer-A1 > 6mer
-        // Grimson weights: 8mer=0.310, 7mer-m8=0.161, 7mer-A1=0.099
+        // Evidence: Grimson (2007) — efficacy hierarchy 8mer > 7mer-m8 > 7mer-A1 (site-type contributions
+        // -0.310 / -0.161 / -0.099, TargetScan 5.0) > 6mer (no fitted effect: Score 0).
+        // Identical 40-nt A flanks (AU-rich context, beyond the 15-nt guard): TargetScan 5.0 scores (hand-checked
+        // against the printed terms, e.g. 8mer −0.310 −0.275 (AU) −0.063 (position) + 0.0028 (3' pairing) = −0.6452).
         string sixmerCore = Let7aSeedRC[1..]; // UACCUC (RC of positions 2-7)
+        string flank = new string('A', 40);
 
-        string mrna8mer = "GGGGG" + Let7aSeedRC + "A" + "GGGGG";
-        string mrna7merM8 = "GGGGG" + Let7aSeedRC + "G" + "GGGGG";
-        string mrna7merA1 = "GGGGG" + sixmerCore + "A" + "GGGGG";
-        string mrna6mer = "GGGGG" + sixmerCore + "G" + "GGGGG";
-
-        double score8mer = FindTargetSites(mrna8mer, Let7a, 0.01).First().Score;
-        double score7merM8 = FindTargetSites(mrna7merM8, Let7a, 0.01).First().Score;
-        double score7merA1 = FindTargetSites(mrna7merA1, Let7a, 0.01).First().Score;
-        double score6mer = FindTargetSites(mrna6mer, Let7a, 0.01).First().Score;
+        double score8mer = FindTargetSites(flank + Let7aSeedRC + "A" + flank, Let7a, 0.0).First().Score;
+        double score7merM8 = FindTargetSites(flank + Let7aSeedRC + "G" + flank, Let7a, 0.0).First().Score;
+        double score7merA1 = FindTargetSites(flank + sixmerCore + "A" + flank, Let7a, 0.0).First().Score;
+        double score6mer = FindTargetSites(flank + sixmerCore + "G" + flank, Let7a, 0.0).First().Score;
 
         Assert.Multiple(() =>
         {
+            Assert.That(score8mer, Is.EqualTo(0.6452).Within(1e-9));
             Assert.That(score8mer, Is.GreaterThan(score7merM8), "8mer > 7mer-m8");
             Assert.That(score7merM8, Is.GreaterThan(score7merA1), "7mer-m8 > 7mer-A1");
             Assert.That(score7merA1, Is.GreaterThan(score6mer), "7mer-A1 > 6mer");
+            Assert.That(score6mer, Is.EqualTo(0.0), "no TargetScan 5.0 coefficients for a 6mer");
         });
     }
 
@@ -168,7 +173,7 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
     {
         // All G's — no seed RC present
         string mrna = new string('G', 30);
-        Assert.That(FindTargetSites(mrna, Let7a, 0.1).ToList(), Is.Empty);
+        Assert.That(FindTargetSites(mrna, Let7a, 0.0).ToList(), Is.Empty);
     }
 
     #endregion
@@ -183,7 +188,7 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
         string site = Let7aSeedRC + "G"; // 7mer-m8 site (full seedRC + non-A)
         string mrna = "GGG" + site + "GGG" + site + "GGG" + site + "GGG";
 
-        var sites = FindTargetSites(mrna, Let7a, minScore: 0.01).ToList();
+        var sites = FindTargetSites(mrna, Let7a, minScore: 0.0).ToList();
 
         Assert.Multiple(() =>
         {
@@ -220,17 +225,17 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
     [Test]
     public void FindTargetSites_HighMinScore_FiltersLowScoringSites()
     {
-        // 6mer (Grimson base score ~0.15) should be filtered with high threshold
+        // A 6mer has no TargetScan 5.0 coefficients (Score 0): kept at minScore 0, filtered by any positive threshold.
         string sixmerCore = Let7aSeedRC[1..]; // UACCUC (RC of positions 2-7)
         string mrna = "GGGGG" + sixmerCore + "G" + "GGGGG";
 
-        var withLowThreshold = FindTargetSites(mrna, Let7a, minScore: 0.01).ToList();
-        var withHighThreshold = FindTargetSites(mrna, Let7a, minScore: 0.99).ToList();
+        var withLowThreshold = FindTargetSites(mrna, Let7a, minScore: 0.0).ToList();
+        var withHighThreshold = FindTargetSites(mrna, Let7a, minScore: 0.01).ToList();
 
         Assert.Multiple(() =>
         {
             Assert.That(withLowThreshold, Is.Not.Empty, "Low threshold should find 6mer");
-            Assert.That(withHighThreshold, Is.Empty, "High threshold should filter 6mer");
+            Assert.That(withHighThreshold, Is.Empty, "A positive threshold should filter the unscored 6mer");
         });
     }
 
@@ -336,7 +341,7 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
     {
         string mrna = "GGGGG" + Let7aSeedRC + "A" + "GGGGG";
 
-        var sites = FindTargetSites(mrna, Let7a, minScore: 0.1).ToList();
+        var sites = FindTargetSites(mrna, Let7a, minScore: 0.0).ToList();
 
         Assert.Multiple(() =>
         {
@@ -356,8 +361,8 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
         string mrnaRna = "GGGGG" + Let7aSeedRC + "A" + "GGGGG";
         string mrnaDna = mrnaRna.Replace('U', 'T');
 
-        var sitesRna = FindTargetSites(mrnaRna, Let7a, minScore: 0.1).ToList();
-        var sitesDna = FindTargetSites(mrnaDna, Let7a, minScore: 0.1).ToList();
+        var sitesRna = FindTargetSites(mrnaRna, Let7a, minScore: 0.0).ToList();
+        var sitesDna = FindTargetSites(mrnaDna, Let7a, minScore: 0.0).ToList();
 
         Assert.Multiple(() =>
         {
@@ -379,7 +384,7 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
         string offset6 = Let7aSeedRC[..6]; // CUACCU (RC of miRNA positions 3-8)
         string mrna = "GGGGG" + offset6 + "G" + "GGGGG";
 
-        var sites = FindTargetSites(mrna, Let7a, minScore: 0.01).ToList();
+        var sites = FindTargetSites(mrna, Let7a, minScore: 0.0).ToList();
 
         Assert.Multiple(() =>
         {
@@ -398,7 +403,7 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
     {
         string mrna = "GGGGG" + Let7aSeedRC + "A" + "GGGGG";
 
-        var sites = FindTargetSites(mrna, Let7a, minScore: 0.1).ToList();
+        var sites = FindTargetSites(mrna, Let7a, minScore: 0.0).ToList();
 
         Assert.Multiple(() =>
         {
@@ -429,7 +434,7 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
         // mRNA contains CUACCUCA at positions 14-21 = 8mer site for let-7a
         string mrna = "AUGGCUAAAGCUUUCUACCUCAGCUUAACCC";
 
-        var sites = FindTargetSites(mrna, Let7a, minScore: 0.1).ToList();
+        var sites = FindTargetSites(mrna, Let7a, minScore: 0.0).ToList();
 
         Assert.Multiple(() =>
         {
@@ -444,7 +449,7 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
         // hsa-miR-21 seed RC = AUAAGCU; 8mer = AUAAGCUA
         string mrna = "GGGGG" + MiR21SeedRC + "A" + "GGGGG";
 
-        var sites = FindTargetSites(mrna, MiR21, minScore: 0.1).ToList();
+        var sites = FindTargetSites(mrna, MiR21, minScore: 0.0).ToList();
 
         Assert.Multiple(() =>
         {
@@ -469,11 +474,11 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
         // Verified independently against the FindTargetSites geometry (Lewis 2005 antiparallel RC).
         string core = Let7aSeedRC[1..]; // UACCUC
 
-        var s8mer = FindTargetSites("GGGGG" + Let7aSeedRC + "A" + "GGGGG", Let7a, 0.01).Single();
-        var s7m8 = FindTargetSites("GGGGG" + Let7aSeedRC + "G" + "GGGGG", Let7a, 0.01).Single();
-        var s7a1 = FindTargetSites("GGGGG" + core + "A" + "GGGGG", Let7a, 0.01).Single();
-        var s6mer = FindTargetSites("GGGGG" + core + "G" + "GGGGG", Let7a, 0.01).Single();
-        var sOff6 = FindTargetSites("GGGGG" + Let7aSeedRC[..6] + "G" + "GGGGG", Let7a, 0.01).Single();
+        var s8mer = FindTargetSites("GGGGG" + Let7aSeedRC + "A" + "GGGGG", Let7a, 0.0).Single();
+        var s7m8 = FindTargetSites("GGGGG" + Let7aSeedRC + "G" + "GGGGG", Let7a, 0.0).Single();
+        var s7a1 = FindTargetSites("GGGGG" + core + "A" + "GGGGG", Let7a, 0.0).Single();
+        var s6mer = FindTargetSites("GGGGG" + core + "G" + "GGGGG", Let7a, 0.0).Single();
+        var sOff6 = FindTargetSites("GGGGG" + Let7aSeedRC[..6] + "G" + "GGGGG", Let7a, 0.0).Single();
 
         Assert.Multiple(() =>
         {
@@ -626,7 +631,10 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
         //   Len_3UTR : log10(18)=1.255272505103 ; scaled=(…-2.392)/(3.637-2.392) ; coeff=0.310 ⇒ -0.2830405810586145
         //   Off6m    : pattern "CUACCU" (first 6 of revcomp of seed GAGGUAG) occurs 1× ; coeff(8mer)=-0.020 ⇒ -0.020
         //   Intercept(8mer)=-0.589 ; Local_AU=-0.254×((0-0.308)/(0.814-0.308))=+0.154608695652174 ; sRNA8G(8mer)=+0.015
-        //   ⇒ CS_partial = -0.7561913315126536
+        //   TA/SPS (B13 F33, bundled TA_SPS_by_seed_region.txt row GAGGUAG: SPS -9.250 (8mer/7mer-m8), -6.720, TA 3.393):
+        //   TA_3UTR = 0.222×((3.393-3.113)/(3.865-3.113)) = +0.08265957446808503
+        //   SPS     = 0.210×((-9.250+11.13)/(-5.52+11.13)) = +0.07037433155080215
+        //   ⇒ CS_partial = -0.7561913315126536 + TA + SPS = -0.6031574254937664
         string mrna = "GGGGG" + Let7aSeedRC + "A" + "GGGGG";
         var site = FindTargetSites(mrna, Let7a, minScore: 0.0).Single();
 
@@ -649,7 +657,11 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
                 "Len_3UTR = 0.310×((log10(18)-2.392)/(3.637-2.392))");
             Assert.That(ctx.Off6mContribution, Is.EqualTo(-0.020).Within(1e-9),
                 "Off6m = -0.020×1 (one offset-6mer 'CUACCU' in the UTR)");
-            Assert.That(ctx.ContextScorePartial, Is.EqualTo(-0.7561913315126536).Within(1e-9),
+            Assert.That(ctx.TaContribution, Is.EqualTo(0.08265957446808503).Within(1e-12),
+                "TA_3UTR from the bundled TargetScan row GAGGUAG (TA 3.393)");
+            Assert.That(ctx.SpsContribution, Is.EqualTo(0.07037433155080215).Within(1e-12),
+                "SPS from the bundled TargetScan row GAGGUAG (8mer column -9.250)");
+            Assert.That(ctx.ContextScorePartial, Is.EqualTo(-0.6031574254937664).Within(1e-9),
                 "8mer partial context++ = sum of realised contributions");
         });
     }
@@ -666,7 +678,9 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
         //   Intercept(7mer-m8)       = -0.224
         //   Local_AU = -0.177 × ((0 - 0.277)/(0.782 - 0.277)) = +0.097087128712871
         //   sRNA8G(7mer-m8)          = -0.008  ;  sRNA1=0, Site8=0 (7mer-m8)
-        //   ⇒ CS_partial            = -0.134912871287129
+        //   ⇒ CS_partial            = -0.134912871287129 (+ 3P, Min_dist, Len_3UTR, Off6m below)
+        //   TA_3UTR = 0.139×((3.393-3.067)/(3.887-3.067)) = +0.05526097560975605 ;
+        //   SPS = 0.135×((-9.250+11.13)/(-5.49+11.13)) = +0.04500000000000002 (bundled row GAGGUAG, B13 F33)
         string mrna = "GGGGG" + Let7aSeedRC + "GGGG";
         var site = FindTargetSites(mrna, Let7a, minScore: 0.0).Single();
 
@@ -688,8 +702,10 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
             Assert.That(ctx.Len3UtrContribution, Is.EqualTo(-0.15385698397262643).Within(1e-9),
                 "Len_3UTR(7mer-m8) = 0.154×((log10(16)-2.409)/(3.615-2.409))");
             Assert.That(ctx.Off6mContribution, Is.EqualTo(-0.011).Within(1e-9), "Off6m = -0.011×1");
-            Assert.That(ctx.ContextScorePartial, Is.EqualTo(-0.3087858306402126).Within(1e-9),
-                "7mer-m8 partial context++");
+            Assert.That(ctx.TaContribution, Is.EqualTo(0.05526097560975605).Within(1e-12), "TA_3UTR (bundled row)");
+            Assert.That(ctx.SpsContribution, Is.EqualTo(0.04500000000000002).Within(1e-12), "SPS (bundled row, 7mer-m8 column)");
+            Assert.That(ctx.ContextScorePartial, Is.EqualTo(-0.3087858306402126 + 0.05526097560975605 + 0.04500000000000002).Within(1e-9),
+                "7mer-m8 partial context++ (-0.2085248550304565)");
         });
     }
 
@@ -706,7 +722,9 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
         //   Local_AU = -0.075 × ((0 - 0.342)/(0.801 - 0.342)) = +0.055882352941176
         //   sRNA8G(7mer-A1)          = -0.017
         //   Site8G(7mer-A1)          = +0.015  ;  sRNA1=0 (nt1=U)
-        //   ⇒ CS_partial            = -0.141117647058824
+        //   ⇒ CS_partial            = -0.141117647058824 (+ 3P, Min_dist, Len_3UTR below)
+        //   TA_3UTR = 0.117×((3.393-3.145)/(3.887-3.145)) = +0.039105121293800504 ;
+        //   SPS = 0.095×((-6.720+8.41)/(-3.33+8.41)) = +0.03160433070866142 (bundled row GAGGUAG, 7mer-1a column, B13 F33)
         string mrna = "GGGGG" + "UACCUC" + "A" + "GGGG";
         var site = FindTargetSites(mrna, Let7a, minScore: 0.0).Single();
 
@@ -730,8 +748,10 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
                 "Len_3UTR(7mer-A1) = 0.129×((log10(16)-2.413)/(3.630-2.413))");
             Assert.That(ctx.Off6mContribution, Is.EqualTo(0.0).Within(1e-9),
                 "no 'CUACCU' offset-6mer in this UTR ⇒ Off6m=0");
-            Assert.That(ctx.ContextScorePartial, Is.EqualTo(-0.2673816755691017).Within(1e-9),
-                "7mer-A1 partial context++");
+            Assert.That(ctx.TaContribution, Is.EqualTo(0.039105121293800504).Within(1e-12), "TA_3UTR (bundled row)");
+            Assert.That(ctx.SpsContribution, Is.EqualTo(0.03160433070866142).Within(1e-12), "SPS (bundled row, 7mer-1a column)");
+            Assert.That(ctx.ContextScorePartial, Is.EqualTo(-0.2673816755691017 + 0.039105121293800504 + 0.03160433070866142).Within(1e-9),
+                "7mer-A1 partial context++ (-0.19667222356663977)");
         });
     }
 
@@ -745,10 +765,11 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
         // miR-21 seedRC AUAAGCU, 6mer core = UAAGCU. nt1=U (sRNA1=0), nt8=U (sRNA8=0).
         // Layout: GGGGC + UAAGCU + UGAGG → site Start=5,End=10; Site8 base = mrna[4]='C'.
         // Local-AU (6mer weights: up 1/(i+2), down 1/(i+1)): only downstream U(i0),A(i2) are A/U
-        //   fraction = (1 + 1/3) / (Σ up + Σ down) = 0.357142857142857
+        //   fraction = (1 + 1/3) / (Σ up + Σ down) = 0.357142857142857 → perl sprintf("%.3f") = 0.357
         // CS_partial = Intercept(6mer) + Local_AU + Site8C(6mer)
         //   Intercept(6mer)          = -0.079
-        //   Local_AU = -0.040 × ((0.357142857142857 - 0.295)/(0.772 - 0.295)) = -0.005211141060198
+        //   Local_AU = -0.040 × ((0.357 - 0.295)/(0.772 - 0.295)) = -0.005199161425577 (B13 F16;
+        //   unrounded fraction gave -0.005211141060198)
         //   Site8C(6mer)             = +0.015  ;  sRNA1=0, sRNA8=0
         //   ⇒ CS_partial            = -0.069211141060198
         string mrna = "GGGGC" + "UAAGCU" + "UGAGG";
@@ -760,8 +781,8 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
         {
             Assert.That(site.Type, Is.EqualTo(TargetSiteType.Seed6mer), "fixture must be a 6mer");
             Assert.That(ctx.Intercept, Is.EqualTo(-0.079).Within(1e-9), "6mer intercept");
-            Assert.That(ctx.LocalAuContribution, Is.EqualTo(-0.005211141060198).Within(1e-9),
-                "Local_AU with downstream A/U fraction 0.357142857142857, scaled ×(-0.040)");
+            Assert.That(ctx.LocalAuContribution, Is.EqualTo(-0.040 * (0.357 - 0.295) / (0.772 - 0.295)).Within(1e-12),
+                "Local_AU with downstream A/U fraction 0.357142857142857 → 0.357 (3 dp), scaled ×(-0.040)");
             Assert.That(ctx.SRna1Contribution, Is.EqualTo(0.0).Within(1e-9), "nt1=U");
             Assert.That(ctx.SRna8Contribution, Is.EqualTo(0.0).Within(1e-9), "nt8=U ⇒ sRNA8 not scored");
             Assert.That(ctx.Site8Contribution, Is.EqualTo(0.015).Within(1e-9),
@@ -774,8 +795,18 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
             Assert.That(ctx.Len3UtrContribution, Is.EqualTo(-0.04447703767941017).Within(1e-9),
                 "Len_3UTR(6mer) = 0.045×((log10(16)-2.405)/(3.620-2.405))");
             Assert.That(ctx.Off6mContribution, Is.EqualTo(0.0).Within(1e-9), "no miR-21 offset-6mer in this UTR");
-            Assert.That(ctx.ContextScorePartial, Is.EqualTo(-0.12128221179295548).Within(1e-9),
+            // Bundled TA_SPS_by_seed_region.txt row AGCUUAU (miR-21 nt 2-8; B13 F33): SPS 6mer column -4.850, TA 3.303.
+            // TA_3UTR = 0.058×((3.303-3.113)/(3.887-3.113)) = 0.01423772609819121;
+            // SPS = 0.035×((-4.850+8.57)/(-3.33+8.57)) = 0.024847328244274814.
+            Assert.That(ctx.TaContribution, Is.EqualTo(0.01423772609819121).Within(1e-12), "TA_3UTR (bundled row AGCUUAU)");
+            Assert.That(ctx.SpsContribution, Is.EqualTo(0.024847328244274814).Within(1e-12), "SPS (bundled row AGCUUAU, 6mer column)");
+            // -0.079 + Local_AU + 0.015 + 0.0096 - 0.017194033053347654 - 0.04447703767941017 + TA + SPS (+ SA 0: window does not fit)
+            Assert.That(ctx.ContextScorePartial,
+                Is.EqualTo(-0.079 - 0.040 * (0.357 - 0.295) / (0.772 - 0.295) + 0.015 + 0.0096
+                    - 0.017194033053347654 - 0.04447703767941017
+                    + 0.01423772609819121 + 0.024847328244274814).Within(1e-9),
                 "6mer partial context++");
+            Assert.That(ctx.ContextScore, Is.Null, "1-based utrStart 6 < 15 ⇒ TargetScan 'too_close' (no score)");
         });
     }
 
@@ -819,7 +850,7 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
 
         Assert.Throws<ArgumentException>(
             () => ScoreTargetSiteContextPlusPlus("AAAAAAAAAA", Let7a, offsetSite),
-            "Offset6mer / Supplementary / Centered have no fitted context++ model");
+            "Offset6mer / Centered have no fitted context++ model");
     }
 
     #endregion
@@ -830,9 +861,10 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
     public void ScoreTargetSiteContextPlusPlus_NoOptionalInputs_ReportsResidualFeatures()
     {
         // With no caller-supplied inputs on this SHORT layout, the residual is: SA (the 14-nt
-        // accessibility window does not fit — windowStart0 = Start+7-13 = -1 < 0), PCT (always
-        // blocked), and SPS, TA_3UTR, Len_ORF, ORF8m (data-blocked unless supplied). 3P_score,
-        // Min_dist, Len_3UTR and Off6m are now COMPUTED, so they must NOT appear as omitted.
+        // accessibility window does not fit — windowStart0 = Start+7-13 = -1 < 0), PCT (needs an
+        // alignment + tree), and Len_ORF, ORF8m (need the ORF). SPS and TA_3UTR come from the bundled
+        // TargetScan table (B13 F33) and 3P_score, Min_dist, Len_3UTR and Off6m are computed, so they
+        // must NOT appear as omitted.
         string mrna = "GGGGG" + Let7aSeedRC + "A" + "GGGGG";
         var site = FindTargetSites(mrna, Let7a, minScore: 0.0).Single();
 
@@ -844,8 +876,8 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
                 "SA residual here because the 14-nt window does not fit this short UTR");
             Assert.That(ctx.SaContribution, Is.EqualTo(0.0), "out-of-fit SA contributes 0");
             Assert.That(ctx.OmittedFeatures, Has.Some.Contains("PCT"), "PCT stays residual (needs alignment)");
-            Assert.That(ctx.OmittedFeatures, Has.Some.Contains("SPS"), "SPS omitted unless supplied");
-            Assert.That(ctx.OmittedFeatures, Has.Some.Contains("TA_3UTR"), "TA omitted unless supplied");
+            Assert.That(ctx.OmittedFeatures, Has.None.Contains("SPS"), "SPS from the bundled TargetScan table");
+            Assert.That(ctx.OmittedFeatures, Has.None.Contains("TA_3UTR"), "TA from the bundled TargetScan table");
             Assert.That(ctx.OmittedFeatures, Has.Some.Contains("Len_ORF"), "Len_ORF omitted unless supplied");
             Assert.That(ctx.OmittedFeatures, Has.Some.Contains("ORF8m"), "ORF8m omitted unless supplied");
             Assert.That(ctx.OmittedFeatures, Has.None.Contains("3P_score"),
@@ -1069,9 +1101,9 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
         });
     }
 
-    // CTX-PCT-003 — PCT(Bls) = B0 + B1/(1 + e^(−B2·Bls + B3)), truncated at 0
-    // (targetscan_70_BL_PCT.pl, calculatePCTthisBL). Hand-derived with the simple parameters
-    // (B0=0, B1=1, B2=1, B3=0):  PCT(3.0) = 1/(1+e^-3) = 0.952574126822433.
+    // CTX-PCT-003 — PCT(Bls) = B0 + B1/(1 + e^(−B2·Bls + B3)), sprintf("%.4f"), truncated at 0
+    // (targetscan_70_BL_PCT.pl, calculatePCTthisBL). Simple parameters (B0=0, B1=1, B2=1, B3=0):
+    // 1/(1+e^-3) = 0.952574… ⇒ 0.9526 (perl 5.38 run of targetscan_70_BL_PCT.pl prints 0.9526).
     [Test]
     public void PctFromBranchLength_SimpleSigmoid_MatchesHandDerivedValue()
     {
@@ -1079,18 +1111,18 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
 
         double pct = PctFromBranchLength(3.0, p);
 
-        Assert.That(pct, Is.EqualTo(0.952574126822433).Within(1e-12),
-            "PCT(3.0) = 0 + 1/(1+e^(−1·3+0)) per the published logistic relationship");
+        Assert.That(pct, Is.EqualTo(0.9526).Within(1e-12),
+            "PCT(3.0) = 0 + 1/(1+e^(−1·3+0)) rounded to 4 dp as calculatePCTthisBL prints it");
     }
 
     // CTX-PCT-004 — negative PCT values are truncated to 0 (perl: if ($pct < 0) { $pct = "0.0"; }).
     [Test]
     public void PctFromBranchLength_NegativeRaw_TruncatedToZero()
     {
-        // B0=-0.5, B1=0.3, B3=5 with Bls=0 ⇒ raw = -0.5 + 0.3/(1+e^5) ≈ -0.498 < 0 ⇒ 0.
+        // B0=-0.5, B1=0.3, B3=5 with Bls=1 ⇒ raw = -0.5 + 0.3/(1+e^4) ≈ -0.4945 < 0 ⇒ 0.
         var p = new PctSigmoidParameters(B0: -0.5, B1: 0.3, B2: 1.0, B3: 5.0);
 
-        double pct = PctFromBranchLength(0.0, p);
+        double pct = PctFromBranchLength(1.0, p);
 
         Assert.That(pct, Is.EqualTo(0.0),
             "a negative logistic output is truncated to 0 as in the TargetScan reference");
@@ -1098,9 +1130,10 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
 
     // CTX-PCT-005 — the PCT contribution = coeff(PCT) × (PCT − min)/(max − min) enters context++
     // and PCT leaves OmittedFeatures when a Conservation input is supplied. For an 8mer with the
-    // worked tree and {A,B} (Bls=3.0), sigmoid (0,1,1,0): PCT=0.952574126822433.
+    // worked tree and {A,B} (Bls=3.0), sigmoid (0,1,1,0): PCT=0.9526 (4 dp, as the BL_PCT perl prints
+    // and the context++ perl reads it).
     //   8mer PCT row (Agarwal_2015_parameters.txt): coeff -0.103, min 0, max 0.816.
-    //   contribution = -0.103 × (0.952574126822433 / 0.816) = -0.120239136106263.
+    //   contribution = -0.103 × (0.9526 / 0.816) = -0.12024240196078431.
     [Test]
     public void ScoreTargetSiteContextPlusPlus_ConservationSupplied_8mer_PctEntersScoreAndDropsResidual()
     {
@@ -1120,9 +1153,9 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
         {
             Assert.That(ctx.BranchLengthScore, Is.EqualTo(3.0).Within(1e-9),
                 "Bls({A,B}) on the worked tree = 3.0");
-            Assert.That(ctx.Pct, Is.EqualTo(0.952574126822433).Within(1e-12),
-                "PCT = 1/(1+e^-3) from the supplied sigmoid");
-            Assert.That(ctx.PctContribution, Is.EqualTo(-0.120239136106263).Within(1e-9),
+            Assert.That(ctx.Pct, Is.EqualTo(0.9526).Within(1e-12),
+                "PCT = 1/(1+e^-3) from the supplied sigmoid, 4 dp");
+            Assert.That(ctx.PctContribution, Is.EqualTo(-0.12024240196078431).Within(1e-12),
                 "PCT contribution = -0.103 × (PCT/0.816) with the verbatim 8mer PCT parameters");
             Assert.That(ctx.OmittedFeatures, Has.None.Contains("PCT"),
                 "supplied conservation ⇒ PCT no longer an honest residual");
@@ -1138,8 +1171,8 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
 
     // CTX-PCT-006 — per-site-type PCT parameters: a 7mer-m8 site with {A,C} (Bls=7.0) and the same
     // sigmoid uses the 7mer-m8 PCT row (coeff -0.048, min 0, max 0.364):
-    //   PCT(7.0) = 1/(1+e^-7) = 0.999088948805599
-    //   contribution = -0.048 × (0.999088948805599 / 0.364) = -0.131747993249090.
+    //   PCT(7.0) = 1/(1+e^-7) = 0.99909 ⇒ 0.9991 (perl run: 7.0000 / 0.9991)
+    //   contribution = -0.048 × (0.9991 / 0.364) = -0.13174945054945056.
     [Test]
     public void ScoreTargetSiteContextPlusPlus_Conservation_7merM8_UsesSiteTypePctParameters()
     {
@@ -1160,20 +1193,18 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
         Assert.Multiple(() =>
         {
             Assert.That(ctx.BranchLengthScore, Is.EqualTo(7.0).Within(1e-9), "Bls({A,C}) = 7.0");
-            Assert.That(ctx.Pct, Is.EqualTo(0.999088948805599).Within(1e-12), "PCT = 1/(1+e^-7)");
-            Assert.That(ctx.PctContribution, Is.EqualTo(-0.131747993249090).Within(1e-9),
+            Assert.That(ctx.Pct, Is.EqualTo(0.9991).Within(1e-12), "PCT = 1/(1+e^-7), 4 dp");
+            Assert.That(ctx.PctContribution, Is.EqualTo(-0.13174945054945056).Within(1e-12),
                 "7mer-m8 PCT contribution uses coeff -0.048, max 0.364");
         });
     }
 
     // CTX-PCT-007 — per-site-type PCT parameters for the remaining two site types (7mer-A1, 6mer).
-    // Same worked tree + {A,B} (Bls=3.0) + sigmoid (0,1,1,0) ⇒ PCT = 1/(1+e^-3) = 0.952574126822433.
+    // Same worked tree + {A,B} (Bls=3.0) + sigmoid (0,1,1,0) ⇒ PCT = 1/(1+e^-3) ⇒ 0.9526.
     //   7mer-A1 PCT row (Agarwal_2015_parameters.txt): coeff -0.048, min 0, max 0.449
-    //     contribution = -0.048 × (0.952574126822433 / 0.449) = -0.10183420509460311
-    //   6mer PCT row:                                  coeff  0.005, min 0, max 0.193
-    //     contribution =  0.005 × (0.952574126822433 / 0.193) =  0.024678086187109673
-    // These lock the 7mer-A1 and 6mer branches of PctContribution's site-type switch, which the
-    // 8mer/7mer-m8 cases above do not exercise.
+    //     contribution = -0.048 × (0.9526 / 0.449) = -0.1018369710467706
+    //   6mer: getPCT returns "0.0" for a 6mer (perl run: 6mer, BL 3.0000, PCT 0.0), so the 6mer PCT
+    //     row (coeff 0.005, min 0, max 0.193) scales 0 ⇒ contribution 0.
     [Test]
     public void ScoreTargetSiteContextPlusPlus_Conservation_7merA1_UsesSiteTypePctParameters()
     {
@@ -1189,14 +1220,14 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
         Assert.Multiple(() =>
         {
             Assert.That(ctx.BranchLengthScore, Is.EqualTo(3.0).Within(1e-9), "Bls({A,B}) = 3.0");
-            Assert.That(ctx.Pct, Is.EqualTo(0.952574126822433).Within(1e-12), "PCT = 1/(1+e^-3)");
-            Assert.That(ctx.PctContribution, Is.EqualTo(-0.10183420509460311).Within(1e-9),
+            Assert.That(ctx.Pct, Is.EqualTo(0.9526).Within(1e-12), "PCT = 1/(1+e^-3), 4 dp");
+            Assert.That(ctx.PctContribution, Is.EqualTo(-0.1018369710467706).Within(1e-12),
                 "7mer-A1 PCT contribution uses coeff -0.048, max 0.449");
         });
     }
 
     [Test]
-    public void ScoreTargetSiteContextPlusPlus_Conservation_6mer_UsesSiteTypePctParameters()
+    public void ScoreTargetSiteContextPlusPlus_Conservation_6mer_PctIsZeroAsInGetPct()
     {
         // miR-21 6mer core = UAAGCU (seedRC AUAAGCU[1..]); non-A flank, no upstream seedRC[0].
         string mrna = "GGGGC" + "UAAGCU" + "UGAGG";
@@ -1210,9 +1241,11 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
         Assert.Multiple(() =>
         {
             Assert.That(ctx.BranchLengthScore, Is.EqualTo(3.0).Within(1e-9), "Bls({A,B}) = 3.0");
-            Assert.That(ctx.Pct, Is.EqualTo(0.952574126822433).Within(1e-12), "PCT = 1/(1+e^-3)");
-            Assert.That(ctx.PctContribution, Is.EqualTo(0.024678086187109673).Within(1e-9),
-                "6mer PCT contribution uses coeff 0.005, max 0.193");
+            Assert.That(ctx.Pct, Is.EqualTo(0.0), "getPCT: 6mer ⇒ \"0.0\" whatever the sigmoid");
+            Assert.That(ctx.PctContribution, Is.EqualTo(0.0),
+                "6mer PCT contribution = 0.005 × (0 − 0)/0.193 = 0");
+            Assert.That(ctx.OmittedFeatures, Has.None.Contains("PCT"),
+                "conservation was supplied; PCT 0 is the TargetScan value, not a residual");
         });
     }
 
@@ -1224,6 +1257,8 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
     {
         var p = new PctSigmoidParameters(B0: 0.0, B1: 1.0, B2: 1.0, B3: 0.0);
 
+        // perl run (two-leaf trees): 0 → 0.0, 0.5 → 0.6225, 1 → 0.7311, 2 → 0.8808, 3 → 0.9526,
+        // 5 → 0.9933, 8 → 0.9997.
         double[] bls = { 0.0, 0.5, 1.0, 2.0, 3.0, 5.0, 8.0 };
         double[] pcts = bls.Select(b => PctFromBranchLength(b, p)).ToArray();
 
@@ -1232,39 +1267,38 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
             for (int i = 1; i < pcts.Length; i++)
                 Assert.That(pcts[i], Is.GreaterThan(pcts[i - 1]),
                     $"PCT(Bls={bls[i]}) must exceed PCT(Bls={bls[i - 1]}) for a B2>0 logistic");
-            // PCT(0) for (0,1,1,0) = 1/(1+e^0) = 0.5 exactly (the logistic floor at Bls=0, not truncated).
-            Assert.That(pcts[0], Is.EqualTo(0.5).Within(1e-12), "logistic floor PCT(Bls=0) = 0.5");
+            Assert.That(pcts, Is.EqualTo(new[] { 0.0, 0.6225, 0.7311, 0.8808, 0.9526, 0.9933, 0.9997 })
+                .Within(1e-12), "targetscan_70_BL_PCT.pl values (Bls 0 ⇒ getPCT \"0.0\")");
         });
     }
 
-    // CTX-PCT-009 — Bls=0 logistic floor with a non-trivial (untruncated) sigmoid: at Bls=0 the
-    // logistic reduces to B0 + B1/(1 + e^B3). With (B0=0.1, B1=0.8, B3=4.0) this is a small POSITIVE
-    // value (≈0.1144), i.e. it is the floor of the curve and is NOT truncated to 0.
+    // CTX-PCT-009 — Bls = 0 ⇒ PCT 0 (getPCT: elsif ($branchLength == 0) { $pct = "0.0"; }), even
+    // when the curve's value at 0 is positive: (0.1, 0.8, 2, 4) gives 0.1 + 0.8/(1+e^4) = 0.1144 at
+    // Bls 0, but the perl run prints PCT 0.0 for that family on a single-species site.
     [Test]
-    public void PctFromBranchLength_ZeroBls_ReturnsUntruncatedLogisticFloor()
+    public void PctFromBranchLength_ZeroBls_IsZeroAsInGetPct()
     {
         var p = new PctSigmoidParameters(B0: 0.1, B1: 0.8, B2: 2.0, B3: 4.0);
 
         double pct = PctFromBranchLength(0.0, p);
 
-        // 0.1 + 0.8/(1+e^4) = 0.11438896796967325 (> 0, so the truncation branch does not fire).
-        Assert.That(pct, Is.EqualTo(0.11438896796967325).Within(1e-12),
-            "PCT(Bls=0) = B0 + B1/(1+e^B3), the untruncated logistic floor");
+        Assert.That(pct, Is.EqualTo(0.0), "getPCT returns \"0.0\" for Bls = 0 without the sigmoid");
     }
 
     // CTX-PCT-010 — Cross-check against a REAL published parameter row (not a synthetic sigmoid):
     // the 8mer PCT_parameters.txt row for miRNA family "UCCCUUU" (miR-30 family), retrieved verbatim
     // from targetscan_70 PCT_parameters/8mer_PCT_parameters.txt this session:
     //   b0=-1.15890235160174  b1=1.61944269599563  b2=11.8180287443514  b3=36.260388031391
-    // Hand-computed PCT(Bls) = b0 + b1/(1+e^(−b2·Bls+b3)), truncated at 0:
+    // PCT(Bls) = b0 + b1/(1+e^(−b2·Bls+b3)), 4 dp, truncated at 0 (perl run of
+    // targetscan_70_BL_PCT.pl with this row: BL 3.0000 ⇒ 0.0, 4.0000 ⇒ 0.4605, 5.0000 ⇒ 0.4605):
     //   Bls=3.0 ⇒ raw < 0 ⇒ 0.0 (steep curve: this family needs high conservation before PCT rises)
-    //   Bls=4.0 ⇒ 0.460513612719198
-    //   Bls=5.0 ⇒ 0.46054034419686185
+    //   Bls=4.0 ⇒ 0.460513… ⇒ 0.4605
+    //   Bls=5.0 ⇒ 0.460540… ⇒ 0.4605
     // (independent Python reference: -1.15890235160174 + 1.61944269599563/(1+e^(-11.8180287443514·Bls+36.260388031391))).
     [Test]
     [TestCase(3.0, 0.0)]
-    [TestCase(4.0, 0.460513612719198)]
-    [TestCase(5.0, 0.46054034419686185)]
+    [TestCase(4.0, 0.4605)]
+    [TestCase(5.0, 0.4605)]
     public void PctFromBranchLength_PublishedMir30Family8mer_MatchesReferenceImplementation(
         double bls, double expectedPct)
     {
@@ -1488,8 +1522,9 @@ public class MiRnaAnalyzer_TargetPrediction_Tests
             Assert.That(site.TargetSequence, Is.EqualTo("GGGGGCUACCUCA"));
             // nt1 U:A, nt2–8 Watson–Crick, nt9 U:G wobble, nt10–12 A/G/G vs G unpaired, nt13 U:G.
             Assert.That(site.Alignment, Is.EqualTo("||||||||:   :"));
-            // Score = 1.0 (8mer) − 3 mismatches × 0.01.
-            Assert.That(site.Score, Is.EqualTo(0.97).Within(1e-12));
+            // Start 5 (1-based 6) < 15: TargetScan "too_close" — no context score, Score 0.
+            Assert.That(site.ContextScore, Is.Null);
+            Assert.That(site.Score, Is.EqualTo(0.0));
         });
     }
 

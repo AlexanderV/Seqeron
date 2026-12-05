@@ -221,8 +221,27 @@ No residual assumptions. All former assumptions have been resolved:
 8. Alberts B et al. (2002). Molecular Biology of the Cell, 4th ed. Garland Science.
 9. Padgett RA et al. (1986). Splicing of messenger RNA precursors. Annu Rev Biochem 55:1119-1150.
 
+
+## B11 Review (2026-11) — sources opened and oracle numbers
+
+Sources actually consulted: Ensembl REST (rest.ensembl.org, GRCh38; canonical transcripts ENST00000335295 HBB,
+ENST00000269305 TP53, ENST00000003084 CFTR exons 2-5, neutral User-Agent), the SUPPA/rMATS event definitions
+(Wang 2008; Shen 2014; Alamancos 2015 - from the published definitions, not re-fetched), Braunschweig 2014 (retained
+intron features), Gao 2008 / Levine & Durbin 2001 / Dietrich 1997 (already in the donor/acceptor evidence).
+
+- Independent Python oracle (pairing, types, Gao branch point, scores, ordering, greedy selection with exon tiling,
+  phase, SE/A5SS/A3SS/MXE events, IsWithinCodingRegion for every position x frame): 0 mismatches on 1,400 random
+  sequences (120-1,200 nt, GC 0.4-0.6, planted introns; ~540,000 candidate introns, ~3,300 selected, ~150,000 events,
+  ~110,000 coding positions). Donor/acceptor site lists are the canonical (separately validated) methods' output.
+- Ensembl recall (minIntron 30, minExon 30): HBB 2/2, TP53 10/10, CFTR exons 2-5 3/3 annotated introns are among the
+  PredictIntrons candidates (exact coordinates, all typed U2; true-intron score rank 2-4,500 of 3,011 / 602,245 /
+  1,293,492 candidates); the greedy PredictGeneStructure selection recovers 0/15 (it picks high-scoring false pairs):
+  splice-motif only, see the wiki gotcha.
+
 ---
 
 ## Change History
 
 - **2026-02-12**: Initial documentation.
+- **2026-11**: B11 review (F32-F38): typed U12 requires both U12 sites, canonical branch point, fixed-term score, exon tiling, SUPPA/rMATS events, ORF-based IsWithinCodingRegion.
+- **2026-11 (audit A10, B11 F43)**: `FindRetainedIntronCandidates` rewritten (see B11.md F43). Opened: Braunschweig et al. 2014 Genome Res 24:1774, PMC4216919 full text (retained introns "on average shorter, more C/G rich, and associated with weaker splice sites", all P < 0.001; IR code AUC 0.79; PIR = 100 x avg(E1I, IE2)/(E1E2 + avg(E1I, IE2)), intron-body window; no numeric length/GC/MaxEnt cut-offs printed, hence no defaults), Jacob & Smith 2017 Nat Rev Genet 18:437 (not opened; used for the ORF-open / NMD statement via the search summary only). Oracle: independent Python frame/GC/score/length filter over the C# `PredictIntrons` output vs C# on 300 random sequences (50,343 predicted introns, 269 with candidates, random criteria combinations): 0 mismatches. Ensembl REST canonical transcripts (HBB 2/2, TP53 9/10, CFTR 15/26 introns <= 4 kb, +-99 nt flanks): C# == oracle in all windows; 0 known (constitutive) introns flagged (their frames contain stops or length not a multiple of 3), as expected.

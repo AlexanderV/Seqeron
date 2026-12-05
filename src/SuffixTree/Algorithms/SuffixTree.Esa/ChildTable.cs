@@ -4,9 +4,10 @@ namespace SuffixTree.Esa;
 /// Header statistics of an ESA, produced by the child-table scan (formulas of ADR-001 section 4): <c>NodeCount = 1 + InternalCount + (Length + 1)</c> for
 /// <c>Length &gt; 0</c> (root, internal nodes with value &gt; 0, one leaf per suffix including the empty one) and 1 for the empty text, exactly as the Ukkonen tree
 /// reports; <c>LeafCount = MaxDepth = Length</c>. <c>LrsDepth</c> and <c>LrsRank</c> describe the deepest internal node (the longest repeated substring is
-/// <c>text[SA[LrsRank] .. +LrsDepth)</c>; on ties the interval that closes first). <c>StackPeak</c> is the peak height of the scan stack.
+/// <c>text[SA[LrsRank] .. +LrsDepth)</c>; on ties the interval that closes first). <c>StackPeak</c> is the peak height of the scan stack. Every number is 64-bit (work package S2.4): a text above 2^31 symbols has a depth, a count and a rank above <see cref="int.MaxValue"/>
+/// (the header of a container carries them as 64-bit numbers).
 /// </summary>
-internal readonly record struct EsaStatistics(int Length, long NodeCount, int InternalCount, int LeafCount, int MaxDepth, int LrsDepth, int LrsRank, int StackPeak);
+internal readonly record struct EsaStatistics(long Length, long NodeCount, long InternalCount, long LeafCount, long MaxDepth, long LrsDepth, long LrsRank, long StackPeak);
 
 /// <summary>Counts the intervals and finds the deepest one while the scan runs.</summary>
 internal struct StatisticsSink : IIntervalSink
@@ -119,6 +120,14 @@ internal sealed class ChildTable
         ChildLayoutKind.Packed => Packed.NextLIndex(k, rb),
         _ => Tagged.NextLIndex(k, rb),
     };
+
+    /// <summary>See <see cref="IChildTable.FirstLIndex"/> at 64-bit ranks (an index built in memory has 32-bit ranks: a rank above <see cref="int.MaxValue"/> is an <see cref="ArgumentOutOfRangeException"/>).</summary>
+    internal long FirstLIndex(long lb, long rb, bool lastChild) => IsMapped ? Mapped.FirstLIndex(lb, rb, lastChild) : FirstLIndex(Rank(lb, nameof(lb)), Rank(rb, nameof(rb)), lastChild);
+
+    /// <summary>See <see cref="IChildTable.NextLIndex"/> at 64-bit ranks.</summary>
+    internal long NextLIndex(long k, long rb) => IsMapped ? Mapped.NextLIndex(k, rb) : NextLIndex(Rank(k, nameof(k)), Rank(rb, nameof(rb)));
+
+    private static int Rank(long rank, string name) => (ulong)rank <= int.MaxValue ? (int)rank : throw new ArgumentOutOfRangeException(name, rank, "a table built in memory has 32-bit ranks");
 
     /// <summary>
     /// Builds the child table of the given layout by one scan over the LCP array and returns the header statistics of the same scan.

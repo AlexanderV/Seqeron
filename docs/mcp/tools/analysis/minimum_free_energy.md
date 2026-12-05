@@ -29,6 +29,7 @@ in kcal/mol; a sequence that cannot form any structure returns 0. Loops shorter 
 |-----------|------|----------|-------------|
 | `rnaSequence` | string | Yes | RNA sequence (min length 1) |
 | `minLoopSize` | integer | No | Minimum hairpin loop size (default 3; values < 3 clamped) |
+| `temperature` | number | No | Absolute temperature in Kelvin (default 310.15 = 37 °C); every Turner 2004 parameter is rescaled with its enthalpy, dG(T) = dH - (dH - dG37)*T/310.15 (ViennaRNA md.temperature); must be positive |
 
 ## Output Schema
 
@@ -83,10 +84,11 @@ Three GC pairs (stacking −6.52) plus a 3-nt hairpin initiation (+5.4) ⇒ −1
 
 ## Performance
 
-- **Time Complexity:** O(n³).
+- **Time Complexity:** O(n³) (multiloop split) + O(n²·30²) (interior loops ≤ 30 nt); ~0.8 s at n = 500, ~3.5 s at n = 1000 (Release).
 - **Space Complexity:** O(n²).
 
 ## See Also
 
-- [predict_rna_structure](predict_rna_structure.md) — full structure prediction
+- [rna_mfe_structure](rna_mfe_structure.md) — the MFE structure (dot-bracket + pairs) for this value
+- [predict_rna_structure](predict_rna_structure.md) — stem-loop assembly (not the MFE fold)
 - [find_stem_loops](find_stem_loops.md) — hairpin enumeration with energies

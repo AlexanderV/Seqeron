@@ -296,7 +296,8 @@ public class AssemblyCombinatorialTests
     {
         SequenceAssembler.MergeContigs("ACGTAC", "ACGGGG", 3).Should().Be("ACGTACGGG", "valid overlap 3 → c1 + c2[3:]");
         SequenceAssembler.MergeContigs("ACGTAC", "ACGGGG", 0).Should().Be("ACGTACACGGGG", "overlap 0 → concatenate");
-        SequenceAssembler.MergeContigs("ACG", "TTTTTT", 5).Should().Be("ACGTTTTTT", "overlap > shorter contig → concatenate");
+        ((Action)(() => SequenceAssembler.MergeContigs("ACG", "TTTTTT", 5))).Should()
+            .Throw<ArgumentOutOfRangeException>("overlap > shorter contig is not an overlap (F-MERGE-1)");
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -521,7 +522,7 @@ public class AssemblyCombinatorialTests
         char low = (char)(2 + 33), high = (char)(40 + 33);
         string quality = new string(low, 5) + new string(high, 10) + new string(low, 5);
 
-        var trimmed = SequenceAssembler.QualityTrimReads(new[] { (sequence, quality) }, minQuality: 20, minLength: 1);
+        var trimmed = SequenceAssembler.QualityTrimReads(new[] { (sequence, quality) }, cutoffFront: 20, cutoffBack: 20, minLength: 1);
 
         trimmed.Should().ContainSingle().Which.Should().Be(sequence.Substring(5, 10), "the low-quality ends are trimmed to the core");
     }

@@ -136,8 +136,8 @@ public class AssemblyProperties
 
     // ErrorCorrectReads is Musket/Quake two-sided k-mer-spectrum correction (Liu et al. 2013; Kelley
     // et al. 2010): a k-mer is trusted when its multiplicity ≥ cut-off; an untrusted position is
-    // changed to the unique base that makes all covering k-mers trusted. Corrections are single-base
-    // substitutions, so length and read count are preserved.
+    // changed to the unique base that makes its leftmost and rightmost covering k-mers trusted (Musket
+    // stage 1). Corrections are single-base substitutions, so length and read count are preserved.
 
     private static int Hamming(string a, string b)
     {
@@ -348,9 +348,9 @@ public class AssemblyProperties
 
     #region ASSEMBLY-DBG-001: P: reconstructs an unambiguous genome; M: larger k → ≤ branching; R: result fields consistent; D: deterministic
 
-    // AssembleDeBruijn decomposes reads into k-mers (edges of a (k-1)-mer graph) and spells one
-    // Eulerian walk per component (Compeau et al. 2011; Langmead DBG notes). Reconstruction is exact
-    // when the walk is unique — i.e. when no (k-1)-mer repeats. Larger k makes (k-1)-mers more
+    // AssembleDeBruijn decomposes reads into distinct k-mers (edges of a (k-1)-mer graph) and spells
+    // every maximal non-branching path (Compeau & Pevzner BA3K/BA3M; Velvet). Reconstruction is exact
+    // when no (k-1)-mer repeats (the graph is one simple path). Larger k makes (k-1)-mers more
     // specific, removing the repeat-induced branch nodes.
 
     private static SequenceAssembler.AssemblyResult Dbg(string[] reads, int k) =>
@@ -362,7 +362,7 @@ public class AssemblyProperties
 
     /// <summary>
     /// INV-1 (P): When a sequence has no repeated (k-1)-mer its de Bruijn graph is a simple path, so
-    /// the unique Eulerian walk reconstructs exactly that sequence as a single contig.
+    /// its single maximal non-branching path reconstructs exactly that sequence as a single contig.
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property Dbg_UnambiguousSequence_IsReconstructedExactly()
@@ -450,8 +450,8 @@ public class AssemblyProperties
     #region ASSEMBLY-MERGE-001: P: merged length ≥ longer contig; P: result is a superstring (overlap collapsed once); D: deterministic
 
     // MergeContigs collapses a known suffix/prefix overlap of length l so the shared region appears
-    // once: merged = contig1 + contig2[l:], length |c1|+|c2|−l (Langmead SCS notes). An invalid
-    // overlap (≤ 0 or > min length) falls back to plain concatenation.
+    // once: merged = contig1 + contig2[l:], length |c1|+|c2|−l (Langmead SCS notes). l = 0 is plain
+    // concatenation; l < 0 or l > min length is not an overlap and throws (F-MERGE-1).
 
     private static string RandDna(Random rng, int len)
     {
@@ -482,8 +482,8 @@ public class AssemblyProperties
         }).ToArbitrary();
 
     /// <summary>
-    /// INV-1 (P): The merged length is |c1|+|c2|−l for a valid overlap (else |c1|+|c2|), and is never
-    /// shorter than the longer input contig.
+    /// INV-1 (P): The merged length is |c1|+|c2|−l for a valid overlap 0 ≤ l ≤ min length (an
+    /// out-of-range l throws ArgumentOutOfRangeException), and is never shorter than the longer contig.
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property Merge_Length_IsCorrectAndAtLeastLongerContig()
@@ -491,9 +491,16 @@ public class AssemblyProperties
         return Prop.ForAll(MergeArbitrary(), t =>
         {
             var (c1, c2, l) = t;
+            bool validOverlap = l >= 0 && l <= Math.Min(c1.Length, c2.Length);
+            if (!validOverlap)
+            {
+                try { SequenceAssembler.MergeContigs(c1, c2, l); }
+                catch (ArgumentOutOfRangeException) { return true.Label("out-of-range overlap rejected"); }
+                return false.Label($"overlap {l} outside [0, min length] must throw");
+            }
+
             string merged = SequenceAssembler.MergeContigs(c1, c2, l);
-            bool validOverlap = l > 0 && l <= Math.Min(c1.Length, c2.Length);
-            int expected = validOverlap ? c1.Length + c2.Length - l : c1.Length + c2.Length;
+            int expected = c1.Length + c2.Length - l;
             return (merged.Length == expected && merged.Length >= Math.Max(c1.Length, c2.Length))
                 .Label($"merged length {merged.Length} ≠ expected {expected}");
         });
@@ -526,13 +533,14 @@ public class AssemblyProperties
         return Prop.ForAll(MergeArbitrary(), t =>
         {
             var (c1, c2, l) = t;
+            l = Math.Min(l, Math.Min(c1.Length, c2.Length)); // keep the overlap in range
             return (SequenceAssembler.MergeContigs(c1, c2, l) == SequenceAssembler.MergeContigs(c1, c2, l))
                 .Label("MergeContigs must be deterministic");
         });
     }
 
     /// <summary>
-    /// INV-4 (boundary): non-positive and over-long overlaps fall back to concatenation; the
+    /// INV-4 (boundary): overlap 0 concatenates, negative and over-long overlaps throw; the
     /// canonical Langmead trace BAA + AAB at overlap 2 collapses to BAAB.
     /// </summary>
     [Test]
@@ -543,8 +551,10 @@ public class AssemblyProperties
         {
             Assert.That(SequenceAssembler.MergeContigs("BAA", "AAB", 2), Is.EqualTo("BAAB"), "overlap collapsed once");
             Assert.That(SequenceAssembler.MergeContigs("ACGT", "TGCA", 0), Is.EqualTo("ACGTTGCA"), "no overlap → concat");
-            Assert.That(SequenceAssembler.MergeContigs("ACGT", "TGCA", -1), Is.EqualTo("ACGTTGCA"), "negative overlap → concat");
-            Assert.That(SequenceAssembler.MergeContigs("AC", "GT", 5), Is.EqualTo("ACGT"), "overlap > shorter contig → concat");
+            Assert.That(() => SequenceAssembler.MergeContigs("ACGT", "TGCA", -1),
+                NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>(), "negative overlap → rejected");
+            Assert.That(() => SequenceAssembler.MergeContigs("AC", "GT", 5),
+                NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>(), "overlap > shorter contig → rejected");
         });
     }
 
@@ -645,7 +655,7 @@ public class AssemblyProperties
     // gap characters (ABySS 2.0, Jackman et al. 2017). A non-positive gap estimate is emitted as the
     // GenBank unknown-gap length (100). Each contig is placed in at most one scaffold.
 
-    /// <summary>Generates 2..5 gap-free (ACGT) contigs and up to 4 random links over their indices.</summary>
+    /// <summary>Generates 2..5 gap-free (ACGT) contigs and up to 4 random links (distinct, in-range endpoints) over their indices.</summary>
     private static Arbitrary<(string[] contigs, (int, int, int)[] links)> ScaffoldArbitrary() =>
         Gen.Choose(0, int.MaxValue).Select(seed =>
         {
@@ -657,14 +667,20 @@ public class AssemblyProperties
             int m = rng.Next(5);
             var links = new (int, int, int)[m];
             for (int k = 0; k < m; k++)
-                links[k] = (rng.Next(n), rng.Next(n), rng.Next(-2, 150));
+            {
+                int c1 = rng.Next(n);
+                int c2 = (c1 + 1 + rng.Next(n - 1)) % n; // a self-link is invalid input (A5-6)
+                links[k] = (c1, c2, rng.Next(-2, 150));
+            }
             return (contigs, links);
         }).ToArbitrary();
 
     /// <summary>
-    /// INV-1 (P): Every contig is placed exactly once. Since contigs contain no gap character,
-    /// stripping gap characters from all scaffolds and summing lengths recovers the total contig
-    /// length — no contig is lost or duplicated.
+    /// INV-1 (P): Every contig is placed exactly once. Contigs contain no gap character, so the
+    /// non-gap characters of all scaffolds equal the total contig length minus the collapsed
+    /// overlaps; an overlap is collapsed only for a negative estimate d, by −d bases (Jackman et al.
+    /// 2017; ABySS MergeContigs), so total − Σ(−d over negative links) ≤ stripped ≤ total; every
+    /// contig still occurs verbatim (forward links, agreeing overlap) in some scaffold.
     /// </summary>
     [FsCheck.NUnit.Property]
     public Property Scaffold_PlacesEachContigExactlyOnce()
@@ -675,8 +691,10 @@ public class AssemblyProperties
             var scaffolds = SequenceAssembler.Scaffold(contigs, links);
             long stripped = scaffolds.Sum(s => s.Count(ch => ch != 'N'));
             long total = contigs.Sum(c => (long)c.Length);
-            return (stripped == total)
-                .Label($"contig content {stripped} ≠ total {total} (contig lost or duplicated)");
+            long maxCollapsed = links.Where(l => l.Item3 < 0).Sum(l => -(long)l.Item3);
+            bool verbatim = contigs.All(c => scaffolds.Any(s => s.Contains(c)));
+            return (stripped <= total && stripped >= total - maxCollapsed && verbatim)
+                .Label($"contig content {stripped} vs total {total} (collapse ≤ {maxCollapsed}); verbatim={verbatim}");
         });
     }
 
@@ -846,7 +864,7 @@ public class AssemblyProperties
 
     #region ASSEMBLY-TRIM-001: P: trimmed read is a substring no longer than the original; M: higher cutoff → shorter reads; D: deterministic
 
-    // QualityTrimReads applies the cutadapt/BWA running-sum trimming to both ends and drops reads
+    // QualityTrimReads applies the cutadapt/BWA running-sum trimming to the 3' end (single cutoff = cutadapt -q C) and drops reads
     // whose surviving window is shorter than minLength. A higher quality cutoff can only shrink the
     // kept window; a cutoff < 1 disables trimming.
 
