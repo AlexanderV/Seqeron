@@ -21,9 +21,18 @@ public sealed unsafe class DocMapReaderUnitTests
 
     private static List<FastaRecord> Table() => [new(B("alpha"), 0, 12), new(B(""), 12, 0), new(B("béta"), 12, 8), new(B("last"), 20, 4)];
 
-    private static DocMapReader Reader(byte[] payload, SesaSection entry, long textLength, int w = 4)
+    // the reader keeps a pointer into the payload: a `fixed` that ends at the return would let a collection move the array under it, so the reader gets a copy on the pinned object heap, which the fixture keeps alive until the test ends
+    private readonly List<byte[]> _pinned = [];
+
+    [TearDown]
+    public void ReleaseThePinnedPayloads() => _pinned.Clear();
+
+    private DocMapReader Reader(byte[] payload, SesaSection entry, long textLength, int w = 4)
     {
-        fixed (byte* p = payload) return DocMapReader.Create(p, entry, textLength, w);
+        byte[] pinned = GC.AllocateUninitializedArray<byte>(payload.Length, pinned: true);
+        payload.CopyTo(pinned, 0);
+        _pinned.Add(pinned);
+        fixed (byte* p = pinned) return DocMapReader.Create(p, entry, textLength, w);
     }
 
     // ------------------------------------------------------------------------------------------------ the entry, field by field
