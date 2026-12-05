@@ -366,12 +366,13 @@ public class SesaAuditTests
             },
         };
         SesaBuilder.Build(input, target, options);
+        ProcFds.AssertClosed("after the build: the handle that created the container, the lock and the scratch", [tmp, target, target + ".lock"], [scratch]);
         Assert.That((bwtDirAtPsi, bwtFileAtPsi), Is.EqualTo((false, false)), "the BWT scratch file and its directory are gone when PSI is done");
         Assert.That(ph4Files, Is.GreaterThan(0), "PH4 keeps its spools under ph4 (not ph5) while B3 starts");
         if (mappedAtInfo is not null) Assert.That(mappedAtInfo, Is.True, "the container is still mapped when BUILD_INFO is written (control of the probe)");
         Assert.That(mappedAtChecksums ?? false, Is.False, "the text reader is closed before the checksum pass maps the file again, and its view is gone when it ends");
         if (fdAtInfo is not null) Assert.That(fdAtInfo, Is.True, "the container is open when BUILD_INFO is written (control of the probe)");
-        Assert.That(fdAtChecksums ?? false, Is.False, "the container is closed (no descriptor of the file) when the checksum pass has run");
+        Assert.That(fdAtChecksums ?? true, Is.True, "the handle that created the container is still open when the checksum pass has run, on purpose (work package S2.12, R02: the header and the magic are written through it, so that the rename publishes the file that the build created); it is closed with the build (the next checks)");
     }
 
     [Test]

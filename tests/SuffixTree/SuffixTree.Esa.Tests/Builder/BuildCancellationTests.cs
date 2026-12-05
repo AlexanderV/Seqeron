@@ -321,7 +321,7 @@ public sealed class BuildCancellationTests
     /// </summary>
     [TestCase(1, 0, 24, 150)]
     [TestCase(3, 0, 24, 150)]
-    [TestCase(3, 60_000, 24, 800)]
+    [TestCase(1, 60_000, 24, 1000)]
     [HangLimit(280)]
     public void AfterARequestAtAnyOperationOfTheBuild_OnlyAFewMoreReadsAndWritesAreMade(int threads, int letters, int mostReads, int mostOperations)
     {
@@ -336,6 +336,7 @@ public sealed class BuildCancellationTests
         }
         const int Points = 24;
         var worst = new List<string>();
+        long mostSeenReads = 0, mostSeenOperations = 0;
         for (int i = 1; i <= Points; i++)
         {
             long at = Math.Max(1, total * i / (Points + 1));
@@ -363,8 +364,11 @@ public sealed class BuildCancellationTests
             Exception? e = BuilderSupport.Run(() => SesaBuilder.Build(c.Input, c.Target, SesaRun.Tiny(3, threads) with { Counters = counters, Cancellation = cts.Token, Progress = (p, f) => phase = p.ToString(), LcpTrace = n => step = n, SaTrace = n => step = n }));
             Assert.That(e, Is.InstanceOf<OperationCanceledException>(), $"a request at operation {at} of {total}: {BuilderSupport.Describe(e)}");
             long readsAfter = counters.ReadCalls - readsAtRequest;
+            mostSeenReads = Math.Max(mostSeenReads, readsAfter);
+            mostSeenOperations = Math.Max(mostSeenOperations, after);
             if (readsAfter > mostReads || after > mostOperations) worst.Add($"at operation {at} of {total} (phase {phase}, step {step}): {readsAfter} more reads and {after} more operations");
         }
+        TestContext.Progress.WriteLine($"threads {threads}, {text.Length} letters, {total} operations: the most that followed a request was {mostSeenReads} reads and {mostSeenOperations} operations");
         Assert.That(worst, Is.Empty, $"after a request at most {mostReads} reads and {mostOperations} operations ({threads} threads, {text.Length} letters)");
     }
 

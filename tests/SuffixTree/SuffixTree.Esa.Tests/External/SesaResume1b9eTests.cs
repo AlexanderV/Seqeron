@@ -185,8 +185,9 @@ public sealed class SesaResume1b9eTests
     // ------------------------------------------------------------------ the default does not change
 
     [Test]
-    public void TheDefaultBuild_WritesNoStateFile_TakesNoLock_AndFlushesTwice()
+    public void TheDefaultBuild_WritesNoStateFile_TakesTheLockForItsWholeRun_AndFlushesTwice()
     {
+        // work package S2.12, review row R02: the lock is taken by every build (this test pinned that a build without Resume takes none); the state file is still written by a resumable build only
         using var c = new ResumeCase(s_text);
         var counters = new IoCounters();
         var seen = new List<string>();
@@ -199,7 +200,7 @@ public sealed class SesaResume1b9eTests
             {
                 seen.Add(p);
                 Assert.That(File.Exists(c.State), Is.False, $"{p}: a state file");
-                Assert.That(File.Exists(c.Lock), Is.False, $"{p}: a lock file");
+                Assert.That(File.Exists(c.Lock), Is.True, $"{p}: the lock file of the build");
             },
         });
         Assert.That(seen, Is.EqualTo(HookNames));
