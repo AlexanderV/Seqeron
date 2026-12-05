@@ -621,6 +621,24 @@ public sealed class BuildCancellationTests
     }
 
     [Test]
+    public void TheSampleRanksOfPh1_BeginNoLevel_WhenTheTokenIsCancelledBeforeThem_NoTaskIsStartedAndNothingIsLeft()
+    {
+        using var dir = new TempDir();
+        SaCase c = SaCase.Of(TestSupport.StringFamilies.RandomDna(1500, 2) + new string('a', 500));
+        string textPath = SaRun.WriteText(dir, c);
+        using MappedTextReader reader = MappedTextReader.Open(textPath, c.N, c.Bits);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        string scratch = dir.Sub("scratch");
+        var steps = new List<string>();
+        ExtDcsOptions o = SaTiny.Dcs(scratch, 2, 2) with { Cancellation = cts.Token, Trace = steps.Add };
+        Assert.Throws<OperationCanceledException>(() => ExternalDcs.BuildRankFile(reader, DifferenceCover.Create(13), dir.File("r"), o));
+        Assert.That(steps, Is.Empty, "no task of a level was started: the level looked at the token first");
+        Assert.That(File.Exists(dir.File("r")), Is.False);
+        Assert.That(Directory.Exists(scratch), Is.False, "the scratch directory is removed (or was never made)");
+    }
+
+    [Test]
     public void ARequestThatComesAfterThePublication_CannotBeMade_ByAnythingThatTheBuildCalls_SoTheBuildReturnsItsResult()
     {
         // the last report is the last call that leaves the builder; after the rename the build only removes its scratch and returns: a token that is cancelled by a thread that is not the build's, at any moment, gives a cancel or a complete container (the fuzz test above)
