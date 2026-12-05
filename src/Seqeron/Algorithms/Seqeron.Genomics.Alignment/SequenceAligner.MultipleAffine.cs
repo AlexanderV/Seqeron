@@ -88,7 +88,7 @@ public static partial class SequenceAligner
             ArgumentNullException.ThrowIfNull(alignedRows[i]);
             if (alignedRows[i].Length != alignedRows[0].Length)
                 throw new ArgumentException("All aligned rows must have the same length.", nameof(alignedRows));
-            rows[i] = alignedRows[i].ToUpperInvariant();
+            rows[i] = SequenceCase.ToUpperAscii(alignedRows[i]);
         }
 
         var ps = PairScoring.Create(scoring, rows.Select(r => r.Replace("-", "")).ToArray());

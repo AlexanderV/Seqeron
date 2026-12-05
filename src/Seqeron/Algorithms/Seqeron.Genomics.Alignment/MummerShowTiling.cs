@@ -745,7 +745,7 @@ public static class MummerShowTiling
                 if (cp.SeqQ == null)
                     throw new FormatException("ERROR: Sequence \"" + cp.IdQ + "\" was not found in the query file.");
                 for (long i = start; i <= end; i++)
-                    Put(char.ToUpperInvariant((char)cp.SeqQ[i]));
+                    Put(SequenceCase.ToUpperAscii((char)cp.SeqQ[i]));
                 for (long i = 1; i <= gap; i++)
                     Put('N');
                 if (gap < 0 && end == cp.SeqLenQ)

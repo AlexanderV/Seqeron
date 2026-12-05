@@ -1,3 +1,4 @@
+using Seqeron.Genomics.Infrastructure;
 namespace Seqeron.Genomics.Alignment;
 
 // B09 A3-10: per-direction and per-end gap scores (Biopython PairwiseAligner's twelve {target,query}_{internal,left,right}_{open,extend}_gap_score properties) on the
@@ -163,8 +164,8 @@ public static partial class SequenceAligner
         ArgumentNullException.ThrowIfNull(sequence2);
         ArgumentNullException.ThrowIfNull(profile);
 
-        string a = sequence1.ToUpperInvariant();
-        string b = sequence2.ToUpperInvariant();
+        string a = SequenceCase.ToUpperAscii(sequence1);
+        string b = SequenceCase.ToUpperAscii(sequence2);
         PairScoring ps = matrix is not null
             ? PairScoring.Create(matrix, a, b, profile)
             : PairScoring.Create(scalar ?? SimpleDna, profile);

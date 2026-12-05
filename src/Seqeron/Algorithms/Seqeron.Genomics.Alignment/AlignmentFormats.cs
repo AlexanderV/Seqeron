@@ -118,9 +118,9 @@ public static partial class AlignmentFormats
             {
                 char c = r.Row[i];
                 if (state[i] == 'D')
-                    s.Append(char.ToUpperInvariant(c));
+                    s.Append(SequenceCase.ToUpperAscii(c));
                 else if (state[i] == 'I')
-                    s.Append(c == '-' ? '.' : char.ToLowerInvariant(c));
+                    s.Append(c == '-' ? '.' : SequenceCase.ToLowerAscii(c));
             }
 
             lines.Add(s.ToString());

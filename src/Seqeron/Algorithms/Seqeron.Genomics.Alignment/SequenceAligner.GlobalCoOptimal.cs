@@ -1,3 +1,4 @@
+using Seqeron.Genomics.Infrastructure;
 namespace Seqeron.Genomics.Alignment;
 
 // =====================================================================================================================
@@ -78,7 +79,7 @@ public static partial class SequenceAligner
     {
         ArgumentNullException.ThrowIfNull(sequence1);
         ArgumentNullException.ThrowIfNull(sequence2);
-        return GlobalCoOptimalCore(sequence1.ToUpperInvariant(), sequence2.ToUpperInvariant(), scoring ?? SimpleDna, affine: false, EndGaps.None, maxAlignments);
+        return GlobalCoOptimalCore(SequenceCase.ToUpperAscii(sequence1), SequenceCase.ToUpperAscii(sequence2), scoring ?? SimpleDna, affine: false, EndGaps.None, maxAlignments);
     }
 
     /// <summary>
@@ -104,7 +105,7 @@ public static partial class SequenceAligner
     {
         ArgumentNullException.ThrowIfNull(sequence1);
         ArgumentNullException.ThrowIfNull(sequence2);
-        return GlobalCoOptimalCore(sequence1.ToUpperInvariant(), sequence2.ToUpperInvariant(), scoring ?? SimpleDna, affine: true, EndGaps.None, maxAlignments);
+        return GlobalCoOptimalCore(SequenceCase.ToUpperAscii(sequence1), SequenceCase.ToUpperAscii(sequence2), scoring ?? SimpleDna, affine: true, EndGaps.None, maxAlignments);
     }
 
     /// <summary>All co-optimal global alignments with a substitution matrix and linear gap scores
@@ -180,7 +181,7 @@ public static partial class SequenceAligner
     {
         ArgumentNullException.ThrowIfNull(sequence1);
         ArgumentNullException.ThrowIfNull(sequence2);
-        return GlobalCoOptimalCore(sequence1.ToUpperInvariant(), sequence2.ToUpperInvariant(), scoring ?? SimpleDna, affine: false, endGaps, maxAlignments);
+        return GlobalCoOptimalCore(SequenceCase.ToUpperAscii(sequence1), SequenceCase.ToUpperAscii(sequence2), scoring ?? SimpleDna, affine: false, endGaps, maxAlignments);
     }
 
     /// <summary>All co-optimal ends-free alignments with <b>affine</b> gaps (GapOpen + k·GapExtend; first element =
@@ -201,7 +202,7 @@ public static partial class SequenceAligner
     {
         ArgumentNullException.ThrowIfNull(sequence1);
         ArgumentNullException.ThrowIfNull(sequence2);
-        return GlobalCoOptimalCore(sequence1.ToUpperInvariant(), sequence2.ToUpperInvariant(), scoring ?? SimpleDna, affine: true, endGaps, maxAlignments);
+        return GlobalCoOptimalCore(SequenceCase.ToUpperAscii(sequence1), SequenceCase.ToUpperAscii(sequence2), scoring ?? SimpleDna, affine: true, endGaps, maxAlignments);
     }
 
     /// <summary>All co-optimal ends-free alignments with a substitution matrix and linear gap scores.</summary>
@@ -257,8 +258,8 @@ public static partial class SequenceAligner
         ArgumentNullException.ThrowIfNull(sequence2);
         ArgumentNullException.ThrowIfNull(scoring);
 
-        string a = sequence1.ToUpperInvariant();
-        string b = sequence2.ToUpperInvariant();
+        string a = SequenceCase.ToUpperAscii(sequence1);
+        string b = SequenceCase.ToUpperAscii(sequence2);
         var ps = PairScoring.Create(scoring, a, b);
         var raw = GlobalCoOptimalCore(a, b, ps, affine, ends, maxAlignments);
         var list = new List<AlignmentResult>(raw.Count);

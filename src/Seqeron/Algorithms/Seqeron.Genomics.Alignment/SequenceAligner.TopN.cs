@@ -96,7 +96,7 @@ public static partial class SequenceAligner
     {
         ArgumentNullException.ThrowIfNull(sequence1);
         ArgumentNullException.ThrowIfNull(sequence2);
-        return LocalTopNCore(sequence1.ToUpperInvariant(), sequence2.ToUpperInvariant(), scoring ?? SimpleDna, affine: false, maxAlignments, minScore);
+        return LocalTopNCore(SequenceCase.ToUpperAscii(sequence1), SequenceCase.ToUpperAscii(sequence2), scoring ?? SimpleDna, affine: false, maxAlignments, minScore);
     }
 
     /// <summary>
@@ -122,7 +122,7 @@ public static partial class SequenceAligner
     {
         ArgumentNullException.ThrowIfNull(sequence1);
         ArgumentNullException.ThrowIfNull(sequence2);
-        return LocalTopNCore(sequence1.ToUpperInvariant(), sequence2.ToUpperInvariant(), scoring ?? SimpleDna, affine: true, maxAlignments, minScore);
+        return LocalTopNCore(SequenceCase.ToUpperAscii(sequence1), SequenceCase.ToUpperAscii(sequence2), scoring ?? SimpleDna, affine: true, maxAlignments, minScore);
     }
 
     /// <summary>Waterman-Eggert top-N with a substitution matrix and linear gap scores
@@ -211,7 +211,7 @@ public static partial class SequenceAligner
     {
         ArgumentNullException.ThrowIfNull(sequence1);
         ArgumentNullException.ThrowIfNull(sequence2);
-        return LocalCoOptimalCore(sequence1.ToUpperInvariant(), sequence2.ToUpperInvariant(), scoring ?? SimpleDna, affine: false, maxAlignments);
+        return LocalCoOptimalCore(SequenceCase.ToUpperAscii(sequence1), SequenceCase.ToUpperAscii(sequence2), scoring ?? SimpleDna, affine: false, maxAlignments);
     }
 
     /// <summary>All co-optimal local alignments under the <b>affine</b> gap model (GapOpen + k·GapExtend; Biopython
@@ -233,7 +233,7 @@ public static partial class SequenceAligner
     {
         ArgumentNullException.ThrowIfNull(sequence1);
         ArgumentNullException.ThrowIfNull(sequence2);
-        return LocalCoOptimalCore(sequence1.ToUpperInvariant(), sequence2.ToUpperInvariant(), scoring ?? SimpleDna, affine: true, maxAlignments);
+        return LocalCoOptimalCore(SequenceCase.ToUpperAscii(sequence1), SequenceCase.ToUpperAscii(sequence2), scoring ?? SimpleDna, affine: true, maxAlignments);
     }
 
     /// <summary>All co-optimal local alignments with a substitution matrix and linear gap scores
@@ -315,8 +315,8 @@ public static partial class SequenceAligner
         if (double.IsNaN(minScore))
             throw new ArgumentOutOfRangeException(nameof(minScore), "minScore must not be NaN.");
 
-        string a = sequence1.ToUpperInvariant();
-        string b = sequence2.ToUpperInvariant();
+        string a = SequenceCase.ToUpperAscii(sequence1);
+        string b = SequenceCase.ToUpperAscii(sequence2);
         var ps = PairScoring.Create(scoring, a, b, null);
 
         long minScaled = (long)Math.Ceiling((decimal)Math.Clamp(minScore, -1e12, 1e12) * ps.Scale);

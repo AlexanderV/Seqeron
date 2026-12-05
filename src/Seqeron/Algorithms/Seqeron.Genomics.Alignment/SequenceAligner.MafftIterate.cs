@@ -1,3 +1,4 @@
+using Seqeron.Genomics.Infrastructure;
 using System.Globalization;
 using System.Text;
 
@@ -167,7 +168,7 @@ public static partial class SequenceAligner
                     throw new MafftProgramFailureException("Not aligned!\n");
             if (g2.Dorp == 'd')
                 for (int i = 0; i < njob; i++)
-                    seq[i] = seq[i].ToLowerInvariant();
+                    seq[i] = SequenceCase.ToLowerAscii(seq[i]);
             g2.Constants(seq);
             if (new MafftRun(g2).CheckAlphabet(seq) is { } unknownLetter)
                 throw unknownLetter;
@@ -703,7 +704,7 @@ public static partial class SequenceAligner
                 G.Dorp = GuessNucleotideFromRows(rows) ? 'd' : 'p';
             if (G.Dorp == 'd')
                 for (int i = 0; i < njob; i++)
-                    seqG[i] = seqG[i].ToLowerInvariant();
+                    seqG[i] = SequenceCase.ToLowerAscii(seqG[i]);
             if (localhom != null)
                 Report("Loading 'hat3' ... done.\n");
             if (G.SpecificityConsideration != 0.0)
@@ -965,7 +966,7 @@ public static partial class SequenceAligner
                     if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')))
                         continue;
                     n++;
-                    char c = char.ToLowerInvariant(ch);
+                    char c = SequenceCase.ToLowerAscii(ch);
                     if (c is 'a' or 't' or 'g' or 'c' or 'u' or 'n')
                         a++;
                 }

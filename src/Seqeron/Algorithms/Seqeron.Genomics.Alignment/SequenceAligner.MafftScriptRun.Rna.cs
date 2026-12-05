@@ -1,4 +1,5 @@
 #pragma warning disable S3626, S3871, S1643, S2325, IDE0052, IDE0051, IDE0059, S127, S3358, S1066, S4487, S1144, CA1823, CS0414, CA1870, S1125, S3776, S107, S138, S1541, S1854
+using Seqeron.Genomics.Infrastructure;
 using System.Globalization;
 
 namespace Seqeron.Genomics.Alignment;
@@ -128,7 +129,7 @@ public static partial class SequenceAligner
                 {
                     if (c == '-')
                         continue;
-                    nogap.Append(char.ToLowerInvariant(c) switch { 'a' => 'A', 't' or 'u' => 'U', 'g' => 'G', 'c' => 'C', _ => 'N' });
+                    nogap.Append(SequenceCase.ToLowerAscii(c) switch { 'a' => 'A', 't' or 'u' => 'U', 'g' => 'G', 'c' => 'C', _ => 'N' });
                 }
                 string posteriors;
                 try

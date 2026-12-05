@@ -70,7 +70,7 @@ public static partial class AlignmentCoordinateFormats
 
         int? wildcard = null;
         if (options.Wildcard is not null)
-            wildcard = options.Mask == "upper" ? char.ToLowerInvariant(options.Wildcard[0]) : char.ToUpperInvariant(options.Wildcard[0]);
+            wildcard = options.Mask == "upper" ? SequenceCase.ToLowerAscii(options.Wildcard[0]) : SequenceCase.ToUpperAscii(options.Wildcard[0]);
         string? mask = options.Mask;
         long matches = 0, misMatches = 0, repMatches = 0, nCount = 0, qNumInsert = 0, qBaseInsert = 0, tNumInsert = 0, tBaseInsert = 0;
         var blockSizes = new List<long>();
@@ -119,8 +119,8 @@ public static partial class AlignmentCoordinateFormats
                     for (int i = 0; i < tSeq.Length && i < qSeq.Length; i++)
                     {
                         char c1 = tSeq[i];
-                        char u1 = mask == "lower" ? char.ToUpperInvariant(c1) : char.ToLowerInvariant(c1);
-                        char u2 = mask == "lower" ? char.ToUpperInvariant(qSeq[i]) : char.ToLowerInvariant(qSeq[i]);
+                        char u1 = mask == "lower" ? SequenceCase.ToUpperAscii(c1) : SequenceCase.ToLowerAscii(c1);
+                        char u2 = mask == "lower" ? SequenceCase.ToUpperAscii(qSeq[i]) : SequenceCase.ToLowerAscii(qSeq[i]);
                         if (wildcard is int w && (u1 == w || u2 == w))
                             nCount++;
                         else if (u1 == u2)
@@ -138,7 +138,7 @@ public static partial class AlignmentCoordinateFormats
                 {
                     for (int i = 0; i < tSeq.Length && i < qSeq.Length; i++)
                     {
-                        char u1 = char.ToUpperInvariant(tSeq[i]), u2 = char.ToUpperInvariant(qSeq[i]);
+                        char u1 = SequenceCase.ToUpperAscii(tSeq[i]), u2 = SequenceCase.ToUpperAscii(qSeq[i]);
                         if (wildcard is int w && (u1 == w || u2 == w))
                             nCount++;
                         else if (u1 == u2)

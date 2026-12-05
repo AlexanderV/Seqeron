@@ -1,3 +1,4 @@
+using Seqeron.Genomics.Infrastructure;
 using System.Globalization;
 using System.Text;
 
@@ -49,7 +50,7 @@ public static partial class SequenceAligner
             foreach (char c in s)
             {
                 if (c is >= 'a' and <= 'z' or >= 'A' and <= 'Z')
-                    sb.Append(lower ? char.ToLowerInvariant(c) : char.ToUpperInvariant(c));
+                    sb.Append(lower ? SequenceCase.ToLowerAscii(c) : SequenceCase.ToUpperAscii(c));
                 else if (c is '-' or '*')
                     sb.Append('-');
                 else if (c == '.')

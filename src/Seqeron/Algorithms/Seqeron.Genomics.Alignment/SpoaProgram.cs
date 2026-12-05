@@ -1,3 +1,4 @@
+using Seqeron.Genomics.Infrastructure;
 using System.IO.Compression;
 using System.Text;
 
@@ -422,7 +423,7 @@ public static class SpoaProgram
         var chars = data.ToCharArray();
         for (int i = 0; i < chars.Length; i++)
         {
-            switch (char.ToUpperInvariant(chars[i]))
+            switch (SequenceCase.ToUpperAscii(chars[i]))
             {
                 case 'A': chars[i] = 'T'; break;
                 case 'C': chars[i] = 'G'; break;

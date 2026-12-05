@@ -1,3 +1,4 @@
+using Seqeron.Genomics.Infrastructure;
 using System.Runtime.CompilerServices;
 using System.Text;
 
@@ -476,8 +477,8 @@ public static partial class SequenceAligner
         ArgumentNullException.ThrowIfNull(sequence2);
 
         return GlobalAlignCore(
-            sequence1.ToUpperInvariant(),
-            sequence2.ToUpperInvariant(),
+            SequenceCase.ToUpperAscii(sequence1),
+            SequenceCase.ToUpperAscii(sequence2),
             scoring ?? SimpleDna);
     }
 
@@ -506,8 +507,8 @@ public static partial class SequenceAligner
         ArgumentNullException.ThrowIfNull(sequence2);
 
         return GlobalAlignCore(
-            sequence1.ToUpperInvariant(),
-            sequence2.ToUpperInvariant(),
+            SequenceCase.ToUpperAscii(sequence1),
+            SequenceCase.ToUpperAscii(sequence2),
             scoring ?? SimpleDna,
             cancellationToken,
             progress);
@@ -755,8 +756,8 @@ public static partial class SequenceAligner
         ArgumentNullException.ThrowIfNull(sequence2);
 
         return GlobalAlignAffineCore(
-            sequence1.ToUpperInvariant(),
-            sequence2.ToUpperInvariant(),
+            SequenceCase.ToUpperAscii(sequence1),
+            SequenceCase.ToUpperAscii(sequence2),
             scoring ?? SimpleDna);
     }
 
@@ -1146,8 +1147,8 @@ public static partial class SequenceAligner
         ArgumentNullException.ThrowIfNull(sequence2);
 
         return LocalAlignCore(
-            sequence1.ToUpperInvariant(),
-            sequence2.ToUpperInvariant(),
+            SequenceCase.ToUpperAscii(sequence1),
+            SequenceCase.ToUpperAscii(sequence2),
             scoring ?? SimpleDna);
     }
 
@@ -1324,8 +1325,8 @@ public static partial class SequenceAligner
         ArgumentNullException.ThrowIfNull(sequence2);
 
         return AffineAlignCore(
-            sequence1.ToUpperInvariant(),
-            sequence2.ToUpperInvariant(),
+            SequenceCase.ToUpperAscii(sequence1),
+            SequenceCase.ToUpperAscii(sequence2),
             scoring ?? SimpleDna,
             AlignmentType.Local);
     }
@@ -1396,8 +1397,8 @@ public static partial class SequenceAligner
         ArgumentNullException.ThrowIfNull(sequence2);
 
         return LinearAlignCore(
-            sequence1.ToUpperInvariant(),
-            sequence2.ToUpperInvariant(),
+            SequenceCase.ToUpperAscii(sequence1),
+            SequenceCase.ToUpperAscii(sequence2),
             scoring ?? SimpleDna,
             EndGaps.Fitting);
     }
@@ -1455,8 +1456,8 @@ public static partial class SequenceAligner
         ArgumentNullException.ThrowIfNull(sequence2);
 
         return AffineAlignCore(
-            sequence1.ToUpperInvariant(),
-            sequence2.ToUpperInvariant(),
+            SequenceCase.ToUpperAscii(sequence1),
+            SequenceCase.ToUpperAscii(sequence2),
             scoring ?? SimpleDna,
             AlignmentType.SemiGlobal,
             EndGaps.Fitting);
@@ -1511,8 +1512,8 @@ public static partial class SequenceAligner
         ArgumentNullException.ThrowIfNull(sequence2);
 
         return LinearAlignCore(
-            sequence1.ToUpperInvariant(),
-            sequence2.ToUpperInvariant(),
+            SequenceCase.ToUpperAscii(sequence1),
+            SequenceCase.ToUpperAscii(sequence2),
             scoring ?? SimpleDna,
             endGaps);
     }
@@ -1554,8 +1555,8 @@ public static partial class SequenceAligner
         ArgumentNullException.ThrowIfNull(sequence2);
 
         return AffineAlignCore(
-            sequence1.ToUpperInvariant(),
-            sequence2.ToUpperInvariant(),
+            SequenceCase.ToUpperAscii(sequence1),
+            SequenceCase.ToUpperAscii(sequence2),
             scoring ?? SimpleDna,
             AlignmentType.SemiGlobal,
             endGaps);
@@ -1740,8 +1741,8 @@ public static partial class SequenceAligner
         ArgumentNullException.ThrowIfNull(sequence2);
         ArgumentNullException.ThrowIfNull(scoring);
 
-        string a = sequence1.ToUpperInvariant();
-        string b = sequence2.ToUpperInvariant();
+        string a = SequenceCase.ToUpperAscii(sequence1);
+        string b = SequenceCase.ToUpperAscii(sequence2);
         var ps = PairScoring.Create(scoring, a, b);
 
         EndGaps affineEnds = type == AlignmentType.SemiGlobal ? ends : EndGaps.None;
@@ -2007,8 +2008,8 @@ public static partial class SequenceAligner
                 continue;
             }
 
-            char u1 = char.ToUpperInvariant(c1);
-            char u2 = char.ToUpperInvariant(c2);
+            char u1 = SequenceCase.ToUpperAscii(c1);
+            char u2 = SequenceCase.ToUpperAscii(c2);
             bool similar = classify(u1, u2).Similar;
             if (u1 == u2) matches++; else mismatches++;
             if (similar) positives++;
@@ -2102,7 +2103,7 @@ public static partial class SequenceAligner
                     continue;
                 }
 
-                sb.Append(classify(char.ToUpperInvariant(c1), char.ToUpperInvariant(c2)).Mark);
+                sb.Append(classify(SequenceCase.ToUpperAscii(c1), SequenceCase.ToUpperAscii(c2)).Mark);
             }
             sb.Append('\n');
 
@@ -2257,7 +2258,7 @@ public static partial class SequenceAligner
         {
             if (s is null)
                 throw new ArgumentNullException(nameof(sequences), "A sequence is null.");
-            list.Add(s.ToUpperInvariant());
+            list.Add(SequenceCase.ToUpperAscii(s));
         }
 
         var rows = list.ToArray();

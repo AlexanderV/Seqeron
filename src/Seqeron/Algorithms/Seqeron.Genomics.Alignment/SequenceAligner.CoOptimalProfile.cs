@@ -11,7 +11,7 @@ public static partial class SequenceAligner
         ArgumentNullException.ThrowIfNull(sequence1);
         ArgumentNullException.ThrowIfNull(sequence2);
         ArgumentNullException.ThrowIfNull(profile);
-        string a = sequence1.ToUpperInvariant(), b = sequence2.ToUpperInvariant();
+        string a = SequenceCase.ToUpperAscii(sequence1), b = SequenceCase.ToUpperAscii(sequence2);
         PairScoring ps = matrix is not null ? PairScoring.Create(matrix, a, b, profile) : PairScoring.Create(scalar ?? SimpleDna, profile);
         IReadOnlyList<AlignmentResult> raw = local
             ? LocalCoOptimalCore(a, b, ps, affine, maxAlignments)

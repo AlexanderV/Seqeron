@@ -1,3 +1,4 @@
+using Seqeron.Genomics.Infrastructure;
 using System.Text;
 
 namespace Seqeron.Genomics.Alignment;
@@ -123,7 +124,7 @@ public static partial class Ksw2Aligner
         var r = new byte[sequence.Length];
         for (int i = 0; i < r.Length; i++)
         {
-            r[i] = char.ToUpperInvariant(sequence[i]) switch { 'A' => 0, 'C' => 1, 'G' => 2, 'T' => 3, _ => 4 };
+            r[i] = SequenceCase.ToUpperAscii(sequence[i]) switch { 'A' => 0, 'C' => 1, 'G' => 2, 'T' => 3, _ => 4 };
         }
 
         return r;

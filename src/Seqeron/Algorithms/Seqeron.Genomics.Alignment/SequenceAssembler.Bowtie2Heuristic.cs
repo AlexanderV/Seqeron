@@ -1,3 +1,4 @@
+using Seqeron.Genomics.Infrastructure;
 using Seqeron.Genomics.Core;
 
 namespace Seqeron.Genomics.Alignment;
@@ -174,7 +175,7 @@ public static partial class SequenceAssembler
             uint rseed = (globalSeed + 101u) * 59u * 61u * 67u * 71u * 73u * 79u * 83u;
             for (int i = 0; i < sequence.Length; i++)
             {
-                uint p = char.ToUpperInvariant(sequence[i]) switch { 'A' => 0u, 'C' => 1u, 'G' => 2u, 'T' => 3u, _ => 4u };
+                uint p = SequenceCase.ToUpperAscii(sequence[i]) switch { 'A' => 0u, 'C' => 1u, 'G' => 2u, 'T' => 3u, _ => 4u };
                 rseed ^= p << ((i & 15) << 1);
             }
 

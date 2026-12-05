@@ -242,7 +242,7 @@ public static partial class AlignmentOperations
                         symbol = '.';
                         if (matrix is not null && c1 != ' ' && c2 != ' ')
                         {
-                            if (!matrix.TryGetValue(char.ToUpperInvariant(c1), char.ToUpperInvariant(c2), out decimal value))
+                            if (!matrix.TryGetValue(SequenceCase.ToUpperAscii(c1), SequenceCase.ToUpperAscii(c2), out decimal value))
                                 throw Bad("index out of range: letter not in the substitution matrix");
                             if (value > 0)
                                 symbol = ':';
@@ -363,7 +363,7 @@ public static partial class AlignmentOperations
             else
             {
                 symbol = '.';
-                if (matrix is not null && c1 != ' ' && c2 != ' ' && matrix.TryGetValue(char.ToUpperInvariant(c1), char.ToUpperInvariant(c2), out decimal value) && value > 0)
+                if (matrix is not null && c1 != ' ' && c2 != ' ' && matrix.TryGetValue(SequenceCase.ToUpperAscii(c1), SequenceCase.ToUpperAscii(c2), out decimal value) && value > 0)
                     symbol = ':';
             }
 

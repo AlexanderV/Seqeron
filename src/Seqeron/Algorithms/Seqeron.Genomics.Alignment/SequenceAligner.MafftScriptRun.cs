@@ -1,4 +1,5 @@
 #pragma warning disable S3626, S3871, S1643, S2325, IDE0052, IDE0051, IDE0059, S127, S3358, S1066, S4487, S1144, CA1823, CS0414, CA1870, S1125, S3776, S107, S138, S1541, S1854
+using Seqeron.Genomics.Infrastructure;
 using System.Globalization;
 using System.Text;
 
@@ -345,7 +346,7 @@ public static partial class SequenceAligner
                 bool status = false;
                 foreach (char ch in t)
                 {
-                    if (char.ToUpperInvariant(ch) != char.ToUpperInvariant(unknown))
+                    if (SequenceCase.ToUpperAscii(ch) != SequenceCase.ToUpperAscii(unknown))
                     {
                         o.Append(ch);
                         status = false;

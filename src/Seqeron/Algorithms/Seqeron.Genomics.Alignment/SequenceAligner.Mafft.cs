@@ -557,7 +557,7 @@ public static partial class SequenceAligner
                     if (!IsAsciiLetter(ch))
                         continue;
                     n++;
-                    char c = char.ToLowerInvariant(ch);
+                    char c = SequenceCase.ToLowerAscii(ch);
                     if (c is 'a' or 't' or 'g' or 'c' or 'u' or 'n')
                         a++;
                 }
@@ -590,9 +590,9 @@ public static partial class SequenceAligner
                 if (ch >= 256)
                     throw new ArgumentException("MAFFT works on bytes; the sequence contains a character above U+00FF.", nameof(s));
                 if (nucleotide)
-                    sb.Append(usualN.Contains(ch) ? char.ToLowerInvariant(ch) : 'n');
+                    sb.Append(usualN.Contains(ch) ? SequenceCase.ToLowerAscii(ch) : 'n');
                 else
-                    sb.Append(usualP.Contains(ch) ? char.ToUpperInvariant(ch) : 'X');
+                    sb.Append(usualP.Contains(ch) ? SequenceCase.ToUpperAscii(ch) : 'X');
             }
             return sb.ToString();
         }
@@ -602,7 +602,7 @@ public static partial class SequenceAligner
         {
             string residues = NoGaps(LoadResidues(sequence, o.AnySymbol));
             if (!o.AnySymbol && !o.TextMode)
-                residues = GuessNucleotide(new[] { residues }, o) ? residues.ToLowerInvariant() : residues.ToUpperInvariant(); // --text keeps the letters as they are
+                residues = GuessNucleotide(new[] { residues }, o) ? SequenceCase.ToLowerAscii(residues) : SequenceCase.ToUpperAscii(residues); // --text keeps the letters as they are
             return new MultipleAlignmentResult(new[] { residues }, BuildConsensus(new List<string> { residues }, residues.Length, anySymbol: true), 0) { ExactTotalScore = 0 };
         }
 
@@ -699,10 +699,10 @@ public static partial class SequenceAligner
             if (!o.TextMode)
                 replaced = o.AnySymbol
                     ? originals.Select(s => ReplaceUnusual(s, nuc1)).ToArray()
-                    : originals.Select(s => nuc1 ? s.ToLowerInvariant() : s.ToUpperInvariant()).ToArray();
+                    : originals.Select(s => nuc1 ? SequenceCase.ToLowerAscii(s) : SequenceCase.ToUpperAscii(s)).ToArray();
             bool nuc = GuessNucleotide(replaced, o);
             if (!o.TextMode)
-                replaced = nuc ? replaced.Select(s => s.ToLowerInvariant()).ToArray() : replaced.Select(s => s.ToUpperInvariant()).ToArray();
+                replaced = nuc ? replaced.Select(s => SequenceCase.ToLowerAscii(s)).ToArray() : replaced.Select(s => SequenceCase.ToUpperAscii(s)).ToArray();
             var header = o.Names ?? Enumerable.Range(0, list.Count).Select(i => "seq" + (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray();
             if (header.Count != list.Count)
                 throw new ArgumentException("Names must have one entry per sequence.", nameof(o));
@@ -1223,7 +1223,7 @@ public static partial class SequenceAligner
             var aligned = rows.ToList();
             string consensus = BuildConsensus(aligned, aligned.Max(r => r.Length), anySymbol: true);
             var sp = nucleotide ? MatrixScoring.Emboss(SubstitutionMatrix.EdnaFull, 10, 0.5) : MatrixScoring.Emboss(SubstitutionMatrix.Blosum62, 10, 0.2);
-            string[] scored = rows.Select(r => r.ToUpperInvariant()).ToArray();
+            string[] scored = rows.Select(r => SequenceCase.ToUpperAscii(r)).ToArray();
             double exact;
             try
             {

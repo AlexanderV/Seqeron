@@ -1,4 +1,5 @@
 #pragma warning disable S3776, S1541, S138, S107, S1854, S1481, S3358, S4136, CA1822, S2325, IDE0059, S1144, S125, S127, S1075, S3376, S3871, S1643
+using Seqeron.Genomics.Infrastructure;
 using System.Globalization;
 using System.Text;
 
@@ -416,7 +417,7 @@ public static class MafftDashClient
             return [.. result];
         }
 
-        private static string ReplaceNonStandardResidues(string sequence) => sequence.ToUpperInvariant().Replace('U', 'X').Replace('J', 'X').Replace('O', 'X');
+        private static string ReplaceNonStandardResidues(string sequence) => SequenceCase.ToUpperAscii(sequence).Replace('U', 'X').Replace('J', 'X').Replace('O', 'X');
 
         private static List<Sequence> ParseFasta(string text)
         {

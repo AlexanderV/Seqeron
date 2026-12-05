@@ -45,14 +45,14 @@ public sealed partial class PairwiseAligner
     {
         var letters = new SortedSet<char>(a.Concat(b));
         if (Wildcard is { } w)
-            letters.Add(char.ToUpperInvariant(w));
+            letters.Add(SequenceCase.ToUpperAscii(w));
         string alphabet = new([.. letters]);
         var scores = new decimal[alphabet.Length, alphabet.Length];
         for (int i = 0; i < alphabet.Length; i++)
         {
             for (int j = 0; j < alphabet.Length; j++)
             {
-                bool wild = Wildcard is { } wc && (alphabet[i] == char.ToUpperInvariant(wc) || alphabet[j] == char.ToUpperInvariant(wc));
+                bool wild = Wildcard is { } wc && (alphabet[i] == SequenceCase.ToUpperAscii(wc) || alphabet[j] == SequenceCase.ToUpperAscii(wc));
                 double score = i == j ? MatchScore : MismatchScore;
                 scores[i, j] = wild ? 0m : (decimal)score;
             }
@@ -99,7 +99,7 @@ public sealed partial class PairwiseAligner
 
     private (double Score, AlignmentResult? Single, IReadOnlyList<AlignmentResult> All) RunDp(string a, string b, char strand, bool all)
     {
-        string ua = a.ToUpperInvariant(), ub = b.ToUpperInvariant();
+        string ua = SequenceCase.ToUpperAscii(a), ub = SequenceCase.ToUpperAscii(b);
         var profile = Profile(strand);
         bool local = Mode == PairwiseAlignerMode.Local;
         bool integers = SubstitutionMatrix is null && Wildcard is null && MatchScore == Math.Round(MatchScore) && MismatchScore == Math.Round(MismatchScore)
@@ -128,7 +128,7 @@ public sealed partial class PairwiseAligner
 
     private (double Score, List<(char A, char B)> Columns) RunFogsaaScored(string a, string b, char strand)
     {
-        string ua = a.ToUpperInvariant(), ub = b.ToUpperInvariant();
+        string ua = SequenceCase.ToUpperAscii(a), ub = SequenceCase.ToUpperAscii(b);
         if (SubstitutionMatrix is { } matrix)
         {
             double match = double.NegativeInfinity, mismatch = double.PositiveInfinity;
@@ -156,7 +156,7 @@ public sealed partial class PairwiseAligner
             return RunFogsaa(ua, ub, strand, (x, y) => (double)matrix.GetValue(x, y), match, mismatch);
         }
 
-        char? wildcard = Wildcard is { } w ? char.ToUpperInvariant(w) : null;
+        char? wildcard = Wildcard is { } w ? SequenceCase.ToUpperAscii(w) : null;
         double m = MatchScore, mm = MismatchScore;
         double Compare(char x, char y)
         {
@@ -180,11 +180,11 @@ public sealed partial class PairwiseAligner
         if (Mode == PairwiseAlignerMode.Fogsaa)
             return RunFogsaaScored(sequenceA, b, strand).Score;
         if (UsesWaterman)
-            return WsbScore(sequenceA.ToUpperInvariant(), b.ToUpperInvariant(), strand);
+            return WsbScore(SequenceCase.ToUpperAscii(sequenceA), SequenceCase.ToUpperAscii(b), strand);
         if (UsesSmithWaterman)
-            return SmithWatermanScore(sequenceA.ToUpperInvariant(), b.ToUpperInvariant());
+            return SmithWatermanScore(SequenceCase.ToUpperAscii(sequenceA), SequenceCase.ToUpperAscii(b));
         if (UsesGotohLocal)
-            return GotohLocalScore(sequenceA.ToUpperInvariant(), b.ToUpperInvariant());
+            return GotohLocalScore(SequenceCase.ToUpperAscii(sequenceA), SequenceCase.ToUpperAscii(b));
         return RunDp(sequenceA, b, strand, all: false).Score;
     }
 
@@ -209,7 +209,7 @@ public sealed partial class PairwiseAligner
         }
         else if (UsesWaterman || UsesGotohLocal)
         {
-            string wa = sequenceA.ToUpperInvariant(), wb = b.ToUpperInvariant();
+            string wa = SequenceCase.ToUpperAscii(sequenceA), wb = SequenceCase.ToUpperAscii(b);
             (double, List<AlignmentResult>) run;
             if (UsesWaterman)
                 run = WsbAlign(wa, wb, strand);
@@ -233,7 +233,7 @@ public sealed partial class PairwiseAligner
         }
 
         var alignments = new List<BioCoordAlignment>();
-        string ua = sequenceA.ToUpperInvariant(), ub = b.ToUpperInvariant();
+        string ua = SequenceCase.ToUpperAscii(sequenceA), ub = SequenceCase.ToUpperAscii(b);
         foreach (var r in results)
         {
             var bridged = r.ToBioCoordAlignment("target", ua, "query", ub);

@@ -1,3 +1,4 @@
+using Seqeron.Genomics.Infrastructure;
 using System.Globalization;
 using System.Text;
 
@@ -261,7 +262,7 @@ public static class MummerShowAligns
                 return ca == cb ? ' ' : '^';
             if (ca == cb)
                 return (char)ca;
-            return MummerPromerTables.FlatMatchScore(matrix, char.ToUpperInvariant((char)ca) - 'A', char.ToUpperInvariant((char)cb) - 'A') > 0 ? '+' : ' ';
+            return MummerPromerTables.FlatMatchScore(matrix, SequenceCase.ToUpperAscii((char)ca) - 'A', SequenceCase.ToUpperAscii((char)cb) - 'A') > 0 ? '+' : ' ';
         }
 
         static void Put(char[] dst, string s)

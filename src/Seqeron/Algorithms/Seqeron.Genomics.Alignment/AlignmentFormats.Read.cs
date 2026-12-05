@@ -167,7 +167,7 @@ public static partial class AlignmentFormats
             }
         }
 
-        var rows = PrintedRows([.. lines.Select(l => l.ToUpperInvariant().Replace('.', '-'))]);
+        var rows = PrintedRows([.. lines.Select(l => SequenceCase.ToUpperAscii(l).Replace('.', '-'))]);
         return [MakeAlignment(names, descriptions, rows, new JsonObject { ["state"] = state.ToString() })];
     }
 

@@ -1,3 +1,4 @@
+using Seqeron.Genomics.Infrastructure;
 using System.Text;
 
 namespace Seqeron.Genomics.Alignment;
@@ -773,7 +774,7 @@ public static partial class SequenceAligner
         ArgumentNullException.ThrowIfNull(sequence1);
         ArgumentNullException.ThrowIfNull(sequence2);
         return LinearSpaceAlign(
-            sequence1.ToUpperInvariant(), sequence2.ToUpperInvariant(), new PairScoring(scoring ?? SimpleDna),
+            SequenceCase.ToUpperAscii(sequence1), SequenceCase.ToUpperAscii(sequence2), new PairScoring(scoring ?? SimpleDna),
             affine, local, ends, baseCells, default);
     }
 

@@ -271,7 +271,7 @@ public static partial class SequenceAligner
                 if (char.IsWhiteSpace(c) || c == '-' || c == '.')
                     continue;
                 if (c is >= 'A' and <= 'Z' or >= 'a' and <= 'z')
-                    sb.Append(char.ToUpperInvariant(c));
+                    sb.Append(SequenceCase.ToUpperAscii(c));
                 else
                     throw new ArgumentException($"Invalid character '{c}' in a sequence (MUSCLE ignores it with a warning; only letters, '-', '.' and white space are accepted here).");
             }
@@ -322,13 +322,13 @@ public static partial class SequenceAligner
         private void SetLetter(char c, int letter, bool residue)
         {
             _charToLetterEx[c] = letter;
-            _charToLetterEx[char.ToLowerInvariant(c)] = letter;
+            _charToLetterEx[SequenceCase.ToLowerAscii(c)] = letter;
             _isResidue[c] = true;
-            _isResidue[char.ToLowerInvariant(c)] = true;
+            _isResidue[SequenceCase.ToLowerAscii(c)] = true;
             if (!residue)
             {
                 _isWildcard[c] = true;
-                _isWildcard[char.ToLowerInvariant(c)] = true;
+                _isWildcard[SequenceCase.ToLowerAscii(c)] = true;
             }
         }
 

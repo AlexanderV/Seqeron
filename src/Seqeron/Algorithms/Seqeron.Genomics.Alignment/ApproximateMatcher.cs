@@ -1,3 +1,4 @@
+using Seqeron.Genomics.Infrastructure;
 using System.Numerics;
 
 namespace Seqeron.Genomics.Alignment
@@ -82,7 +83,7 @@ namespace Seqeron.Genomics.Alignment
 
             if (!string.IsNullOrEmpty(pattern))
             {
-                string upper = pattern.ToUpperInvariant();
+                string upper = SequenceCase.ToUpperAscii(pattern);
                 for (int i = 0; i < upper.Length; i++)
                 {
                     if (!IupacHelper.IsNucleotideCode(upper[i]))
@@ -115,8 +116,8 @@ namespace Seqeron.Genomics.Alignment
             if (string.IsNullOrEmpty(sequence) || string.IsNullOrEmpty(pattern))
                 yield break;
 
-            var seq = sequence.ToUpperInvariant();
-            var pat = pattern.ToUpperInvariant();
+            var seq = SequenceCase.ToUpperAscii(sequence);
+            var pat = SequenceCase.ToUpperAscii(pattern);
 
             if (pat.Length > seq.Length)
                 yield break;
@@ -231,8 +232,8 @@ namespace Seqeron.Genomics.Alignment
             if (string.IsNullOrEmpty(sequence) || string.IsNullOrEmpty(pattern))
                 yield break;
 
-            var seq = sequence.ToUpperInvariant();
-            var pat = pattern.ToUpperInvariant();
+            var seq = SequenceCase.ToUpperAscii(sequence);
+            var pat = SequenceCase.ToUpperAscii(pattern);
             int m = pat.Length;
 
             // Window lengths considered: pattern ± maxEdits (no longer/shorter window can be
@@ -305,8 +306,8 @@ namespace Seqeron.Genomics.Alignment
             if (string.IsNullOrEmpty(sequence) || string.IsNullOrEmpty(pattern))
                 yield break;
 
-            var seq = sequence.ToUpperInvariant();
-            var pat = pattern.ToUpperInvariant();
+            var seq = SequenceCase.ToUpperAscii(sequence);
+            var pat = SequenceCase.ToUpperAscii(pattern);
 
             // Myers (1999) bit-parallel engine with the Sellers boundary (horizontal delta 0 in
             // row 0 ⇔ C[0, j] = 0); column scores are identical to the DP reference
@@ -331,8 +332,8 @@ namespace Seqeron.Genomics.Alignment
             if (string.IsNullOrEmpty(sequence) || string.IsNullOrEmpty(pattern))
                 yield break;
 
-            var seq = sequence.ToUpperInvariant();
-            var pat = pattern.ToUpperInvariant();
+            var seq = SequenceCase.ToUpperAscii(sequence);
+            var pat = SequenceCase.ToUpperAscii(pattern);
             int m = pat.Length;
 
             var prev = new int[m + 1];
@@ -378,8 +379,8 @@ namespace Seqeron.Genomics.Alignment
             if (string.IsNullOrEmpty(sequence) || string.IsNullOrEmpty(pattern))
                 yield break;
 
-            var seq = sequence.ToUpperInvariant();
-            var pat = pattern.ToUpperInvariant();
+            var seq = SequenceCase.ToUpperAscii(sequence);
+            var pat = SequenceCase.ToUpperAscii(pattern);
             int m = pat.Length;
 
             var prev = new long[m + 1];
@@ -1174,8 +1175,8 @@ namespace Seqeron.Genomics.Alignment
             if (string.IsNullOrEmpty(sequence) || string.IsNullOrEmpty(pattern))
                 return null;
 
-            var seq = sequence.ToUpperInvariant();
-            var pat = pattern.ToUpperInvariant();
+            var seq = SequenceCase.ToUpperAscii(sequence);
+            var pat = SequenceCase.ToUpperAscii(pattern);
 
             if (pat.Length > seq.Length)
                 return null;

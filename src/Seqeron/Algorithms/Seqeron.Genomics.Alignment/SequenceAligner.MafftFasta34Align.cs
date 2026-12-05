@@ -1,4 +1,5 @@
 #pragma warning disable S3776, S107, S1541, S138, S1854, S1121, S127, S3358, S1066, S3241
+using Seqeron.Genomics.Infrastructure;
 using System.Globalization;
 using System.Text;
 
@@ -1089,7 +1090,7 @@ public static partial class SequenceAligner
                     i0++;
                     seqc1[sp1] = aa1[i1 + 1] <= nsq ? sq[aa1[i1 + 1]] : (char)aa1[i1 + 1];
                     i1++;
-                    char u0 = char.ToUpperInvariant(seqc0[sp0]), u1 = char.ToUpperInvariant(seqc1[sp1]);
+                    char u0 = SequenceCase.ToUpperAscii(seqc0[sp0]), u1 = SequenceCase.ToUpperAscii(seqc1[sp1]);
                     if (u0 == u1)
                     {
                         aln.Nident++;

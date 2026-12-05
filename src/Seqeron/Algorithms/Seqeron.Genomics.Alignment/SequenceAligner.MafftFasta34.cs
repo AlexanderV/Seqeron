@@ -1,3 +1,4 @@
+using Seqeron.Genomics.Infrastructure;
 using System.Globalization;
 
 namespace Seqeron.Genomics.Alignment;
@@ -84,7 +85,7 @@ public static partial class SequenceAligner
             {
                 m.Ascii[AaOrder[i]] = i + 1;
                 if (AaOrder[i] is >= 'A' and <= 'Z')
-                    m.Ascii[char.ToLowerInvariant(AaOrder[i])] = i + 1;
+                    m.Ascii[SequenceCase.ToLowerAscii(AaOrder[i])] = i + 1;
             }
             m.Ascii['U'] = m.Ascii['u'] = 23;
             m.PamL = 1;
@@ -115,7 +116,7 @@ public static partial class SequenceAligner
             for (int i = 0; i < nt.Length; i++)
             {
                 m.Ascii[nt[i]] = i + 1;
-                m.Ascii[char.ToLowerInvariant(nt[i])] = i + 1;
+                m.Ascii[SequenceCase.ToLowerAscii(nt[i])] = i + 1;
             }
             m.Ascii['P'] = m.Ascii['p'] = 6;
             m.Ascii['Q'] = m.Ascii['q'] = 7;

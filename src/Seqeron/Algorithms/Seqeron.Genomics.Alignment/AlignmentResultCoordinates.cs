@@ -238,7 +238,7 @@ public static class AlignmentResultCoordinates
             else
             {
                 for (int k = 0; k < n; k++)
-                    Add(list, char.ToUpperInvariant(tRes[tIdx + k]) == char.ToUpperInvariant(qRes[qIdx + k]) ? '=' : 'X', 1);
+                    Add(list, SequenceCase.ToUpperAscii(tRes[tIdx + k]) == SequenceCase.ToUpperAscii(qRes[qIdx + k]) ? '=' : 'X', 1);
                 tIdx += n;
                 qIdx += n;
             }

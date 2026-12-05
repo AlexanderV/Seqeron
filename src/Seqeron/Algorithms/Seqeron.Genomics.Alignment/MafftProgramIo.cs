@@ -1,4 +1,5 @@
 #pragma warning disable IDE0052, IDE0051, IDE0059, S127, S3358, S1066, S4487, S1144, CA1823, CS0414, CA1870, S1125, S3776, S107, S138, S1541, S1854
+using Seqeron.Genomics.Infrastructure;
 using System.Globalization;
 using System.Text;
 
@@ -303,12 +304,12 @@ internal static class MafftProgramIo
             }
             if (j != nseq)
                 continue;
-            char first = char.ToUpperInvariant(seq[0][i]);
+            char first = SequenceCase.ToUpperAscii(seq[0][i]);
             int an = first < 256 ? g.AminoN[first] : -1;
             if (an >= nalpha || an < 0)
                 continue;
             for (j = 0; j < nseq; j++)
-                if (char.ToUpperInvariant(seq[j][i]) != first)
+                if (SequenceCase.ToUpperAscii(seq[j][i]) != first)
                     break;
             if (j == nseq)
             {
@@ -348,7 +349,7 @@ internal static class MafftProgramIo
         {
             int j;
             for (j = 0; j < seq.Length; j++)
-                if (grp.IndexOf(char.ToUpperInvariant(seq[j][i])) < 0)
+                if (grp.IndexOf(SequenceCase.ToUpperAscii(seq[j][i])) < 0)
                     break;
             if (j == seq.Length)
                 return true;

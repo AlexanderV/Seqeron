@@ -685,7 +685,7 @@ public static partial class AlignmentOperations
         {
             string? text = s.Length < 0 ? null : s.Slice(0, s.Length);
             if (text is not null)
-                defined.Add(text.ToUpperInvariant());
+                defined.Add(SequenceCase.ToUpperAscii(text));
         }
 
         if (defined.Count > 1)

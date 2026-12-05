@@ -465,7 +465,7 @@ public sealed partial class SubstitutionMatrix
         for (int i = 0; i < alphabet.Length; i++)
         {
             char c = alphabet[i];
-            if (c >= 128 || c != char.ToUpperInvariant(c) || _index[c] >= 0)
+            if (c >= 128 || c != SequenceCase.ToUpperAscii(c) || _index[c] >= 0)
                 throw new ArgumentException($"Alphabet symbol '{c}' is duplicated, lower-case or not ASCII.", nameof(alphabet));
             _index[c] = (sbyte)i;
         }
@@ -520,8 +520,8 @@ public sealed partial class SubstitutionMatrix
     {
         RequireInteger();
         score = 0;
-        a = char.ToUpperInvariant(a);
-        b = char.ToUpperInvariant(b);
+        a = SequenceCase.ToUpperAscii(a);
+        b = SequenceCase.ToUpperAscii(b);
         if (a >= 128 || b >= 128 || _index[a] < 0 || _index[b] < 0)
             return false;
         score = _scores[_index[a], _index[b]];
@@ -532,8 +532,8 @@ public sealed partial class SubstitutionMatrix
     public bool TryGetValue(char a, char b, out decimal value)
     {
         value = 0;
-        a = char.ToUpperInvariant(a);
-        b = char.ToUpperInvariant(b);
+        a = SequenceCase.ToUpperAscii(a);
+        b = SequenceCase.ToUpperAscii(b);
         if (a >= 128 || b >= 128 || _index[a] < 0 || _index[b] < 0)
             return false;
         value = (decimal)_scores[_index[a], _index[b]] / Denominator;
@@ -551,7 +551,7 @@ public sealed partial class SubstitutionMatrix
     /// <summary>True when <paramref name="symbol"/> (case-insensitive) is in <see cref="Alphabet"/>.</summary>
     public bool Contains(char symbol)
     {
-        symbol = char.ToUpperInvariant(symbol);
+        symbol = SequenceCase.ToUpperAscii(symbol);
         return symbol < 128 && _index[symbol] >= 0;
     }
 

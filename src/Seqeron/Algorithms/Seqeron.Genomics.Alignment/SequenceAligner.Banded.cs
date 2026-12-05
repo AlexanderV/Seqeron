@@ -267,7 +267,7 @@ public static partial class SequenceAligner
         ArgumentNullException.ThrowIfNull(sequence1);
         ArgumentNullException.ThrowIfNull(sequence2);
         ArgumentNullException.ThrowIfNull(options);
-        string a = sequence1.ToUpperInvariant(), b = sequence2.ToUpperInvariant();
+        string a = SequenceCase.ToUpperAscii(sequence1), b = SequenceCase.ToUpperAscii(sequence2);
         var ps = BandedScoring(options, a, b);
         return BandedFinish(BandedCore(a, b, ps, options.Type, options.EndGaps, options.DiagonalLow, options.DiagonalHigh, options.XDrop, out _), ps);
     }
@@ -338,7 +338,7 @@ public static partial class SequenceAligner
     {
         if (initialBandWidth < 1)
             throw new ArgumentOutOfRangeException(nameof(initialBandWidth), initialBandWidth, "The initial band width must be at least 1.");
-        string a = sequence1.ToUpperInvariant(), b = sequence2.ToUpperInvariant();
+        string a = SequenceCase.ToUpperAscii(sequence1), b = SequenceCase.ToUpperAscii(sequence2);
         int m = a.Length, n = b.Length, d = n - m;
         var options = new BandedAlignOptions { Affine = affine, Scoring = scalar, MatrixScoring = matrix };
         var ps = BandedScoring(options, a, b);

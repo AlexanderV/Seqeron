@@ -1,3 +1,4 @@
+using Seqeron.Genomics.Infrastructure;
 using System.Globalization;
 using System.Text;
 
@@ -83,7 +84,7 @@ public static partial class SequenceAligner
             _nogaplen = new int[njob];
             if (G.Dorp == 'd')
                 for (int i = 0; i < njob; i++)
-                    seq[i] = seq[i].ToLowerInvariant();
+                    seq[i] = SequenceCase.ToLowerAscii(seq[i]);
 
             Report(StackSizeText(njob));
             MafftSubalignments? merge = G.Subalignment ? ReadSubalignmentsTable(njob) : null;

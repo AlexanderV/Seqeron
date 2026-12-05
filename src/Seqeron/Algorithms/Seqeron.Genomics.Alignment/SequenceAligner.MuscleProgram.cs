@@ -513,7 +513,7 @@ public static partial class SequenceAligner
                 rows[i] = [];
             int colA = 0, colB = 0;
 
-            static char Unalign(char c) => c is '-' or '.' ? c : char.ToLowerInvariant(c);
+            static char Unalign(char c) => c is '-' or '.' ? c : SequenceCase.ToLowerAscii(c);
 
             void Terminals(int countA, int countB)
             {

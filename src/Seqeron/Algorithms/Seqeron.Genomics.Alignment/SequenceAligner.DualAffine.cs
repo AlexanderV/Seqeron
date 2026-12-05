@@ -48,8 +48,8 @@ public static partial class SequenceAligner
             throw new ArgumentException("The gap scores must be at most 0 (penalties).", nameof(sc));
         if (band < -1)
             throw new ArgumentOutOfRangeException(nameof(band), "band must be -1 (full) or at least 0.");
-        a = a.ToUpperInvariant();
-        b = b.ToUpperInvariant();
+        a = SequenceCase.ToUpperAscii(a);
+        b = SequenceCase.ToUpperAscii(b);
         int m = a.Length;
         int n = b.Length;
         if ((long)(m + 1) * (n + 1) > 25_000_000)

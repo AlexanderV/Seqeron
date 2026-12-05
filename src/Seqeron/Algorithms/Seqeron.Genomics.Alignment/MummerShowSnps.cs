@@ -1,3 +1,4 @@
+using Seqeron.Genomics.Infrastructure;
 using System.Globalization;
 using System.Text;
 
@@ -45,7 +46,7 @@ public static class MummerShowSnps
 
     private static bool Iupac(char xc, char yc)
     {
-        char x = char.ToLowerInvariant(xc), y = char.ToLowerInvariant(yc);
+        char x = SequenceCase.ToLowerAscii(xc), y = SequenceCase.ToLowerAscii(yc);
         if (x == 'n' || x == 'x' || y == 'n' || y == 'x')
             return true;
         string set = x switch
@@ -291,8 +292,8 @@ public static class MummerShowSnps
                         var snp = new MummerSnp { Edge = ei, Edgelet = li };
                         snp.PosR = Norm(rpos - 1, lenR, frameR, promer);
                         snp.PosQ = Norm(qpos - 1, lenQ, frameQ, promer);
-                        snp.CharR = char.ToUpperInvariant((char)rs[rpos - 1]);
-                        snp.CharQ = char.ToUpperInvariant((char)qs[qpos - 1]);
+                        snp.CharR = SequenceCase.ToUpperAscii((char)rs[rpos - 1]);
+                        snp.CharQ = SequenceCase.ToUpperAscii((char)qs[qpos - 1]);
                         var cr = new StringBuilder();
                         for (long rctx = rpos - o.Context - 1; rctx < rpos + o.Context; rctx++)
                         {
@@ -301,7 +302,7 @@ public static class MummerShowSnps
                             else if (rctx == rpos - 1)
                                 cr.Append(snp.CharR);
                             else
-                                cr.Append(char.ToUpperInvariant((char)rs[rctx]));
+                                cr.Append(SequenceCase.ToUpperAscii((char)rs[rctx]));
                         }
 
                         var cq = new StringBuilder();
@@ -312,7 +313,7 @@ public static class MummerShowSnps
                             else if (qctx == qpos - 1)
                                 cq.Append(snp.CharQ);
                             else
-                                cq.Append(char.ToUpperInvariant((char)qs[qctx]));
+                                cq.Append(SequenceCase.ToUpperAscii((char)qs[qctx]));
                         }
 
                         snp.ContextR = CString(cr);
@@ -344,16 +345,16 @@ public static class MummerShowSnps
                         var cr = new StringBuilder();
                         long rctx2, qctx2;
                         for (rctx2 = rpos - o.Context; rctx2 < rpos; rctx2++)
-                            cr.Append(rctx2 < 1 ? SeqEndChar : char.ToUpperInvariant((char)rs[rctx2]));
+                            cr.Append(rctx2 < 1 ? SeqEndChar : SequenceCase.ToUpperAscii((char)rs[rctx2]));
                         var cq = new StringBuilder();
                         for (qctx2 = qpos - o.Context; qctx2 < qpos; qctx2++)
-                            cq.Append(qctx2 < 1 ? SeqEndChar : char.ToUpperInvariant((char)qs[qctx2]));
+                            cq.Append(qctx2 < 1 ? SeqEndChar : SequenceCase.ToUpperAscii((char)qs[qctx2]));
 
                         if (sign > 0)
                         {
                             snp.PosR = Norm(rpos, lenR, frameR, promer);
                             snp.PosQ = frameQ > 0 ? Norm(qpos - 1, lenQ, frameQ, promer) : Norm(qpos, lenQ, frameQ, promer);
-                            snp.CharR = char.ToUpperInvariant((char)rs[rpos++]);
+                            snp.CharR = SequenceCase.ToUpperAscii((char)rs[rpos++]);
                             snp.CharQ = IndelChar;
                             remain -= i;
                             rctx2++;
@@ -363,17 +364,17 @@ public static class MummerShowSnps
                             snp.PosQ = Norm(qpos, lenQ, frameQ, promer);
                             snp.PosR = frameR > 0 ? Norm(rpos - 1, lenR, frameR, promer) : Norm(rpos, lenR, frameR, promer);
                             snp.CharR = IndelChar;
-                            snp.CharQ = char.ToUpperInvariant((char)qs[qpos++]);
+                            snp.CharQ = SequenceCase.ToUpperAscii((char)qs[qpos++]);
                             remain -= i - 1;
                             qctx2++;
                         }
 
                         cr.Append(snp.CharR);
                         for (; rctx2 < rpos + o.Context; rctx2++)
-                            cr.Append(rctx2 > alenR ? SeqEndChar : char.ToUpperInvariant((char)rs[rctx2]));
+                            cr.Append(rctx2 > alenR ? SeqEndChar : SequenceCase.ToUpperAscii((char)rs[rctx2]));
                         cq.Append(snp.CharQ);
                         for (; qctx2 < qpos + o.Context; qctx2++)
-                            cq.Append(qctx2 > alenQ ? SeqEndChar : char.ToUpperInvariant((char)qs[qctx2]));
+                            cq.Append(qctx2 > alenQ ? SeqEndChar : SequenceCase.ToUpperAscii((char)qs[qctx2]));
                         snp.ContextR = CString(cr);
                         snp.ContextQ = CString(cq);
                         li.Snps.Add(snp);

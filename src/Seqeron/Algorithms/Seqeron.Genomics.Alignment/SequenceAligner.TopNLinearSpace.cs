@@ -1,3 +1,4 @@
+using Seqeron.Genomics.Infrastructure;
 using System.Runtime.CompilerServices;
 
 namespace Seqeron.Genomics.Alignment;
@@ -137,8 +138,8 @@ public static partial class SequenceAligner
         if (double.IsNaN(minScore))
             throw new ArgumentOutOfRangeException(nameof(minScore), "minScore must not be NaN.");
 
-        string a = sequence1.ToUpperInvariant();
-        string b = sequence2.ToUpperInvariant();
+        string a = SequenceCase.ToUpperAscii(sequence1);
+        string b = SequenceCase.ToUpperAscii(sequence2);
         var ps = PairScoring.Create(scoring, a, b);
         long minScaled = (long)Math.Ceiling((decimal)Math.Clamp(minScore, -1e12, 1e12) * ps.Scale);
         var raw = LocalTopNLinearSpaceCore(a, b, ps, affine, maxAlignments, minScaled, Math.Max(1, maxFullMatrixCells));
@@ -173,7 +174,7 @@ public static partial class SequenceAligner
     {
         ArgumentNullException.ThrowIfNull(sequence1);
         ArgumentNullException.ThrowIfNull(sequence2);
-        return TopNLinearSpaceCore(sequence1.ToUpperInvariant(), sequence2.ToUpperInvariant(), scoring ?? SimpleDna, affine: false, maxAlignments, minScore, maxFullMatrixCells);
+        return TopNLinearSpaceCore(SequenceCase.ToUpperAscii(sequence1), SequenceCase.ToUpperAscii(sequence2), scoring ?? SimpleDna, affine: false, maxAlignments, minScore, maxFullMatrixCells);
     }
 
     /// <summary><see cref="LocalAlignTopNLinearSpace(string, string, ScoringMatrix?, int, int, long)"/> for DNA sequences.</summary>
@@ -224,7 +225,7 @@ public static partial class SequenceAligner
     {
         ArgumentNullException.ThrowIfNull(sequence1);
         ArgumentNullException.ThrowIfNull(sequence2);
-        return TopNLinearSpaceCore(sequence1.ToUpperInvariant(), sequence2.ToUpperInvariant(), scoring ?? SimpleDna, affine: true, maxAlignments, minScore, maxFullMatrixCells);
+        return TopNLinearSpaceCore(SequenceCase.ToUpperAscii(sequence1), SequenceCase.ToUpperAscii(sequence2), scoring ?? SimpleDna, affine: true, maxAlignments, minScore, maxFullMatrixCells);
     }
 
     /// <summary><see cref="LocalAlignAffineTopNLinearSpace(string, string, ScoringMatrix?, int, int, long)"/> for DNA sequences.</summary>

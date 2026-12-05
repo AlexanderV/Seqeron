@@ -1,4 +1,5 @@
 #pragma warning disable S3626, S3871, S1643, S2325, IDE0052, IDE0051, IDE0059, S127, S3358, S1066, S4487, S1144, CA1823, CS0414, CA1870, S1125, S3776, S107, S138, S1541, S1854
+using Seqeron.Genomics.Infrastructure;
 using System.Globalization;
 using System.Text;
 
@@ -29,7 +30,7 @@ public static partial class SequenceAligner
             var plain = recs.Select(r => MafftEngine.PlainResidues(r.Raw)).ToList();
             bool nuc = MafftEngine.GuessNucleotide(plain, new MafftOptions());
             g.Dorp = nuc ? 'd' : 'p';
-            var seq = plain.Select(x => nuc ? x.ToLowerInvariant() : x.ToUpperInvariant()).ToArray();
+            var seq = plain.Select(x => nuc ? SequenceCase.ToLowerAscii(x) : SequenceCase.ToUpperAscii(x)).ToArray();
             run._njob = njob;
             run._nlenmax = seq.Max(x => x.Length);
             g.Constants(seq);

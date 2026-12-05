@@ -1,3 +1,4 @@
+using Seqeron.Genomics.Infrastructure;
 using System.Globalization;
 using System.Text;
 
@@ -135,7 +136,7 @@ public static partial class SequenceAligner
                         if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')))
                             continue;
                         n++;
-                        char c = char.ToLowerInvariant(ch);
+                        char c = SequenceCase.ToLowerAscii(ch);
                         if (c is 'a' or 't' or 'g' or 'c' or 'u' or 'n')
                             a++;
                     }
@@ -166,7 +167,7 @@ public static partial class SequenceAligner
                 _spOrder[i] = -1;
             _spSeq = new string[njob];
             for (int i = 0; i < njob; i++)
-                _spSeq[i] = G.Dorp == 'd' ? input[i].ToLowerInvariant() : input[i];
+                _spSeq[i] = G.Dorp == 'd' ? SequenceCase.ToLowerAscii(input[i]) : input[i];
             if (G.FromAln)
             {
                 _spOriAln = new string[njob];

@@ -5,10 +5,11 @@ Same rule as `sync_moltools_docref.py` (whose `declarations` / `best` / `camel` 
 `docs/mcp/tools/{alignment,chromosome}/<tool>.mcp.json` is `<Project>/<File>.cs#L<n>` with n the line of the
 `public static` declaration of the method named by `methodId` (the overload whose parameter names overlap most with the
 tool's input properties); the .md `Source:` / `Algorithm source:` / `[Class.Method](...)` links and the tool's
-`docs/mcp/traceability.md` row carry the same anchor. Only tools whose methodId is a `SequenceAssembler.*` or
-`GenomeAssemblyAnalyzer.*` method are handled.
+`docs/mcp/traceability.md` row carry the same anchor. Only tools whose methodId is a method of one of the classes listed in
+`SERVERS` are handled (Alignment: `SequenceAssembler`, `SequenceAligner`, `ApproximateMatcher`; Chromosome: `GenomeAssemblyAnalyzer`).
 
-  python3 scripts/docs/sync_assembly_docref.py          # report drift, exit 1 when there is any
+  python3 scripts/docs/sync_assembly_docref.py          # report drift, exit 1 when there is any (same as --check)
+  python3 scripts/docs/sync_assembly_docref.py --check  # explicit form of the line above
   python3 scripts/docs/sync_assembly_docref.py --fix    # rewrite json, md and traceability.md
 
 After `--fix` run `python3 scripts/skills/gen-catalog.py` (the skills catalog reads the md link).
@@ -29,9 +30,9 @@ spec.loader.exec_module(mol)
 
 ALGO = os.path.join(ROOT, 'src', 'Seqeron', 'Algorithms')
 TRACE = os.path.join(ROOT, 'docs', 'mcp', 'traceability.md')
-SERVERS = {  # server dir -> (project, class prefix handled)
-    'alignment': ('Seqeron.Genomics.Alignment', 'SequenceAssembler'),
-    'chromosome': ('Seqeron.Genomics.Chromosome', 'GenomeAssemblyAnalyzer'),
+SERVERS = {  # server dir -> (project, classes whose methods are handled)
+    'alignment': ('Seqeron.Genomics.Alignment', ('SequenceAssembler', 'SequenceAligner', 'ApproximateMatcher')),
+    'chromosome': ('Seqeron.Genomics.Chromosome', ('GenomeAssemblyAnalyzer',)),
 }
 ANCHOR = re.compile(r'^(?P<project>[\w.]+)/(?P<file>[\w.]+\.cs)(?:#L(?P<line>\d+))?$')
 
@@ -39,17 +40,20 @@ ANCHOR = re.compile(r'^(?P<project>[\w.]+)/(?P<file>[\w.]+\.cs)(?:#L(?P<line>\d+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--fix', action='store_true')
+    ap.add_argument('--check', action='store_true', help='report drift only (the default)')
     args = ap.parse_args()
     trace = open(TRACE, encoding='utf-8').read()
     drift = 0
-    for server, (project, cls) in SERVERS.items():
+    for server, (project, classes) in SERVERS.items():
         src = os.path.join(ALGO, project)
         for jpath in sorted(glob.glob(os.path.join(ROOT, 'docs', 'mcp', 'tools', server, '*.mcp.json'))):
             text = open(jpath, encoding='utf-8').read()
             doc = json.loads(text)
-            if not doc['methodId'].startswith(cls + '.'):
+            cls = next((c for c in classes if doc['methodId'].startswith(c + '.')), None)
+            if cls is None:
                 continue
-            tool, method = doc['toolName'], doc['methodId'].split('.')[-1]
+            tool = doc['toolName']
+            method = re.split(r'[\s/(+,]', doc['methodId'].split('.')[-1])[0]  # first method of 'A / B' ids
             m = ANCHOR.match(doc['docRef'])
             if not m:
                 print(f'UNPARSABLE {tool}: {doc["docRef"]}')

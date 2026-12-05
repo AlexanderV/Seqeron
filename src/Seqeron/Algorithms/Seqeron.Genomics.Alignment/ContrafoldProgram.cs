@@ -1,4 +1,5 @@
 #pragma warning disable S3776, S107, S138, S1541, S1854, S3358, CA1814, S2368, S125, S1450, S2234
+using Seqeron.Genomics.Infrastructure;
 using System.Globalization;
 
 namespace Seqeron.Genomics.Alignment;
@@ -82,7 +83,7 @@ public static partial class ContrafoldProgram
             if (raw > 127)
                 throw new ArgumentException("Unexpected character '" + raw + "' in sequence.", nameof(sequence));
             bool upper = raw is >= 'A' and <= 'Z';
-            char c = char.ToLowerInvariant(raw);
+            char c = SequenceCase.ToLowerAscii(raw);
             switch (c)
             {
                 case '.': c = '-'; break;
@@ -95,7 +96,7 @@ public static partial class ContrafoldProgram
                         throw new ArgumentException("Unexpected character '" + c + "' in sequence.", nameof(sequence));
                     break;
             }
-            sb.Append(upper ? char.ToUpperInvariant(c) : c);
+            sb.Append(upper ? SequenceCase.ToUpperAscii(c) : c);
         }
         if (sb.Length == 0)
             throw new ArgumentException("Zero-length sequence read.", nameof(sequence));
@@ -310,7 +311,7 @@ public static partial class ContrafoldProgram
 
         private static string Symmetric(string prefix, string a, string b) => string.CompareOrdinal(prefix + a, prefix + b) < 0 ? prefix + a : prefix + b;
 
-        private static int SymbolOf(char c) => char.ToUpperInvariant(c) switch { 'A' => 0, 'C' => 1, 'G' => 2, 'U' => 3, _ => Alphabet };
+        private static int SymbolOf(char c) => SequenceCase.ToUpperAscii(c) switch { 'A' => 0, 'C' => 1, 'G' => 2, 'U' => 3, _ => Alphabet };
 
         private static bool IsComplementary(int a, int b) => (a, b) is (0, 3) or (3, 0) or (2, 3) or (3, 2) or (1, 2) or (2, 1);
 

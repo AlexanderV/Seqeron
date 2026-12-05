@@ -209,8 +209,8 @@ public static partial class SequenceAligner
         ArgumentNullException.ThrowIfNull(sequence2);
         ArgumentNullException.ThrowIfNull(gapScore);
 
-        string a = sequence1.ToUpperInvariant();
-        string b = sequence2.ToUpperInvariant();
+        string a = SequenceCase.ToUpperAscii(sequence1);
+        string b = SequenceCase.ToUpperAscii(sequence2);
         if (type != AlignmentType.SemiGlobal) ends = EndGaps.None;
         if (substitution.Matrix is { } matrix)
         {

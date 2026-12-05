@@ -65,7 +65,7 @@ public sealed partial class PairwiseAligner
     {
         if (SubstitutionMatrix is { } matrix)
             return (x, y) => (double)matrix.GetValue(x, y);
-        char? wildcard = Wildcard is { } w ? char.ToUpperInvariant(w) : null;
+        char? wildcard = Wildcard is { } w ? SequenceCase.ToUpperAscii(w) : null;
         double match = MatchScore, mismatch = MismatchScore;
         return (x, y) => wildcard is { } c && (x == c || y == c) ? 0 : x == y ? match : mismatch;
     }

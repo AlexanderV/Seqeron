@@ -26,7 +26,7 @@ public sealed partial class SubstitutionMatrix
                 throw new ArgumentException($"Matrix symbol '{symbol}' is not a single ASCII character (a codon matrix is CodonSubstitutionMatrix).", nameof(text));
         }
 
-        string alphabet = string.Concat(header).ToUpperInvariant();
+        string alphabet = SequenceCase.ToUpperAscii(string.Concat(header));
         int n = alphabet.Length;
         if (lines.Count - 1 != n)
             throw new ArgumentException($"The header lists {n} symbols but the text has {lines.Count - 1} rows.", nameof(text));
@@ -37,7 +37,7 @@ public sealed partial class SubstitutionMatrix
             var tokens = lines[r].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
             if (tokens[0].Length != 1)
                 throw new ArgumentException($"Row {r}: the first token '{tokens[0]}' is not a single symbol.", nameof(text));
-            int row = alphabet.IndexOf(char.ToUpperInvariant(tokens[0][0]), StringComparison.Ordinal);
+            int row = alphabet.IndexOf(SequenceCase.ToUpperAscii(tokens[0][0]), StringComparison.Ordinal);
             if (row < 0 || seen[row])
                 throw new ArgumentException($"Row {r}: symbol '{tokens[0]}' is not a (new) column symbol.", nameof(text));
             seen[row] = true;
@@ -149,5 +149,5 @@ public sealed partial class CodonSubstitutionMatrix
     public decimal GetValue(string codon1, string codon2) =>
         TryGetValue(codon1, codon2, out decimal v) ? v : throw new ArgumentException($"Codon pair '{codon1}','{codon2}' is not in matrix {Name}.");
 
-    public static string Normalize(string codon) => codon.ToUpperInvariant().Replace('U', 'T');
+    public static string Normalize(string codon) => SequenceCase.ToUpperAscii(codon).Replace('U', 'T');
 }

@@ -98,7 +98,7 @@ public sealed class CodonAligner
             int whole = n <= 0 ? 0 : 3 * (n / 3);
             var sb = new System.Text.StringBuilder(whole / 3);
             for (int k = f; k + 3 <= f + whole; k += 3)
-                sb.Append(TranslateCodon(nucleotides.Substring(k, 3).ToUpperInvariant()));
+                sb.Append(TranslateCodon(SequenceCase.ToUpperAscii(nucleotides.Substring(k, 3))));
             frames[f] = sb.ToString();
         }
 

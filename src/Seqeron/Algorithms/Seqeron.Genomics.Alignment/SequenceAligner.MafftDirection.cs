@@ -1,4 +1,5 @@
 #pragma warning disable S127, S3358, S1066, S3776, S107, S1854, IDE0059, S2325, S138, S1541
+using Seqeron.Genomics.Infrastructure;
 using System.Globalization;
 using System.Text;
 
@@ -174,7 +175,7 @@ public static partial class SequenceAligner
             }
 
             G.Dorp = 'd';
-            var seq = rows.Select(r => r.ToLowerInvariant()).ToArray();
+            var seq = rows.Select(r => SequenceCase.ToLowerAscii(r)).ToArray();
             G.Constants(seq);
             if (CheckAlphabet(seq, "Illegal") is { } unknown)
                 throw unknown;

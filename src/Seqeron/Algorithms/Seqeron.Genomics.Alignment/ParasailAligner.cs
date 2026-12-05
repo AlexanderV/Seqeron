@@ -92,7 +92,7 @@ public sealed class ParasailMatrix
         ArgumentNullException.ThrowIfNull(matrix);
         if (matrix.IsFractional)
             throw new ArgumentException($"The matrix {matrix.Name} has fractional scores; the parasail-style score API takes integer scores.", nameof(matrix));
-        string alphabet = matrix.Alphabet.ToUpperInvariant();
+        string alphabet = SequenceCase.ToUpperAscii(matrix.Alphabet);
         var scores = new int[alphabet.Length, alphabet.Length];
         for (int i = 0; i < alphabet.Length; i++)
             for (int j = 0; j < alphabet.Length; j++)
@@ -104,7 +104,7 @@ public sealed class ParasailMatrix
     public static ParasailMatrix Create(string alphabet, int match, int mismatch)
     {
         ArgumentException.ThrowIfNullOrEmpty(alphabet);
-        string a = new([.. alphabet.ToUpperInvariant().Distinct()]);
+        string a = new([.. SequenceCase.ToUpperAscii(alphabet).Distinct()]);
         var scores = new int[a.Length, a.Length];
         for (int i = 0; i < a.Length; i++)
             for (int j = 0; j < a.Length; j++)
@@ -117,7 +117,7 @@ public sealed class ParasailMatrix
 
     internal int Code(char c)
     {
-        char u = char.ToUpperInvariant(c);
+        char u = SequenceCase.ToUpperAscii(c);
         int index = u < 128 ? _index[u] : -1;
         return index >= 0 ? index : throw new ArgumentException($"The letter '{c}' is not in the alphabet '{Alphabet}' of the matrix {Name}.");
     }

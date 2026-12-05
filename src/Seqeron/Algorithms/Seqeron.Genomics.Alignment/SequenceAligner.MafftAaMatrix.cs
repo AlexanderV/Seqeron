@@ -1,3 +1,4 @@
+using Seqeron.Genomics.Infrastructure;
 using System.Globalization;
 using System.Text;
 
@@ -73,7 +74,7 @@ public static partial class SequenceAligner
             for (int p2 = 0; inorder[p2] != '\0'; p2++)
             {
                 if (inorder[p2] is >= 'a' and <= 'z' or >= 'A' and <= 'Z')
-                    inorder[p1++] = char.ToUpperInvariant(inorder[p2]);
+                    inorder[p1++] = SequenceCase.ToUpperAscii(inorder[p2]);
             }
             inorder[20] = '\0';
             string order = Cstr(inorder, 0);
