@@ -401,16 +401,20 @@ internal static class SesaBuilder
         string tmp = target + ".tmp";
         string scratch = tmp + ".d";
         IoCounters counters = options.Counters ?? new IoCounters();
-        // the input as PH0 reads it (work package S2.11): no I/O yet; a stream without a work directory, or with Resume, is refused here, before the lock, before any hook point and before anything is made
-        string ingestDirectory = Path.Combine(string.IsNullOrEmpty(options.WorkDirectory) ? directory : Path.GetFullPath(options.WorkDirectory), Path.GetFileName(target) + ".tmp.in");
-        using PackedSource ingest = input.Open(new IngestContext(ingestDirectory, !string.IsNullOrEmpty(options.WorkDirectory), counters)); // removes the spool and the scratch of the record table, whatever way the build ends
-        if (options.Resume && !ingest.Rereadable) throw new ArgumentException($"{input.Description} cannot be built with Resume: a stream cannot be read again after a failure, so there is nothing to resume from (build from a file)", nameof(options));
+        // what the input needs is asked before the first lock and before anything is made (work package S2.11): a stream without a work directory, or with Resume, is refused here, before any hook point; no I/O
+        bool hasWorkDirectory = !string.IsNullOrEmpty(options.WorkDirectory);
+        string ingestDirectory = Path.Combine(hasWorkDirectory ? Path.GetFullPath(options.WorkDirectory!) : directory, Path.GetFileName(target) + ".tmp.in");
+        input.CheckBuildable(hasWorkDirectory);
+        if (options.Resume && !input.Rereadable) throw new ArgumentException($"{input.Description} cannot be built with Resume: a stream cannot be read again after a failure, so there is nothing to resume from (build from a file)", nameof(options));
         // R02 (work package S2.12): the lock of the target is taken by EVERY build, before anything is created, deleted or written, and held until the build has removed what it made and, on success, renamed the container over the target. A build that finds it held is refused
         // here, with an IOException that names the target and the lock, having touched nothing of the other build. A scratch directory that the caller names is shared between builds of different targets; the name of the directory of the ingest in it is the file name of the target,
         // so two targets of one file name in two directories would use one: the second is refused, by the name of the scratch directory, as the second build of one target is
         using SesaBuildLock gate = SesaBuildLock.Acquire(target + ".lock", target);
-        if (!string.IsNullOrEmpty(options.WorkDirectory)) Directory.CreateDirectory(Path.GetFullPath(options.WorkDirectory)); // a work directory that does not exist is made, as the ingest always made it; the lock of the ingest directory lies in it
-        using SesaBuildLock? ingestGate = string.IsNullOrEmpty(options.WorkDirectory) ? null : SesaBuildLock.Acquire(ingestDirectory + ".lock", target, $"the scratch directory {Path.GetFullPath(options.WorkDirectory)} (the files of the ingest of a target called {Path.GetFileName(target)})");
+        if (hasWorkDirectory) Directory.CreateDirectory(Path.GetFullPath(options.WorkDirectory!)); // a work directory that does not exist is made, as the ingest always made it; the lock of the ingest directory lies in it
+        using SesaBuildLock? ingestGate = hasWorkDirectory ? SesaBuildLock.Acquire(ingestDirectory + ".lock", target, $"the scratch directory {Path.GetFullPath(options.WorkDirectory!)} (the files of the ingest of a target called {Path.GetFileName(target)})") : null;
+        // the ingest is made AFTER both locks are held and is declared after them, so that it is disposed of BEFORE they are given up (a `using` is disposed in the reverse order): its disposal deletes the spool and the record table in `<target>.tmp.in` (or in the
+        // work directory), a path that only the holder of the locks may delete. A build that a lock refuses has not made it, and what it would have cleaned up is the other build's
+        using PackedSource ingest = input.Open(new IngestContext(ingestDirectory, hasWorkDirectory, counters)); // removes the spool and the scratch of the record table, whatever way the build ends
         IReservationSource source = options.Files?.Source ?? SystemReservationSource.Instance;
         long tStart = Stopwatch.GetTimestamp();
         using var whole = options.MeasureRss ? new RssSampler(new RssReader(options.ProcSource), 10) : null;

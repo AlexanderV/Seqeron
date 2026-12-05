@@ -1,0 +1,21 @@
+The explicit Vectors tests of work package S2.12 (SEQERON_BENCH_DIR=/tmp/stbench ESA_BENCH_DLL=<the Bench of the final head> dotnet test ... --filter FullyQualifiedName~FacadeContainerHashTests|FullyQualifiedName~BenchFacadeIdentityTests): the five reference containers through the facade and through the Bench, the FASTA containers and the stream at 10^7, the experiment flags on the internal path
+  Passed SesaBuild_ThroughTheFacade_GivesTheReferenceContainer_AndSaysWhichPathItTook("dna_10m.txt","21718e29fe670d499912bb8d0ab2f823c2357174c9307d8143a44a5d9de60026") [2 s]
+  Passed SesaBuild_ThroughTheFacade_GivesTheReferenceContainer_AndSaysWhichPathItTook("rep_10m.txt","924545d61c412898f0bae579ff20e76798c459afe7317c1aae3a7b20523c9021") [3 s]
+  Passed SesaBuild_ThroughTheFacade_GivesTheReferenceContainer_AndSaysWhichPathItTook("prot_1m.txt","e48fc4ce430b7e0975d94e2e870cd8cfebc4b06b26c4345dac2c266e4b4491d5") [642 ms]
+  Passed SesaBuild_ThroughTheFacade_GivesTheReferenceContainer_AndSaysWhichPathItTook("dna_100m.txt","d6717e642c1b1a1e51118b1d3c91154f0f1a61fcac89eb150b728c52b719b916") [23 s]
+  Passed TheExperimentFlags_KeepTheInternalPath_AndTheContainerIsTheSame("--internal true") [2 s]
+  Passed TheExperimentFlags_KeepTheInternalPath_AndTheContainerIsTheSame("--lean true --scale-n 3000000000") [3 s]
+  Passed TheExperimentFlags_KeepTheInternalPath_AndTheContainerIsTheSame("--scale-n 3000000000") [3 s]
+  Passed TheContainerThroughTheFacade_IsTheReferenceContainer_ByteForByte("dna_10m.txt","21718e29fe670d499912bb8d0ab2f823c2357174c9307d8143a44a5d9de60026") [2 s]
+  Passed TheContainerThroughTheFacade_IsTheReferenceContainer_ByteForByte("rep_10m.txt","924545d61c412898f0bae579ff20e76798c459afe7317c1aae3a7b20523c9021") [2 s]
+  Passed TheContainerThroughTheFacade_IsTheReferenceContainer_ByteForByte("prot_1m.txt","e48fc4ce430b7e0975d94e2e870cd8cfebc4b06b26c4345dac2c266e4b4491d5") [275 ms]
+  Passed TheContainerThroughTheFacade_IsTheReferenceContainer_ByteForByte("dna_100m.txt","d6717e642c1b1a1e51118b1d3c91154f0f1a61fcac89eb150b728c52b719b916") [22 s]
+  Passed TheFastaContainerWithoutTheRecordTable_ThroughTheFacade_IsTheContainerOfTheCleanedText_AndAStreamBuildIsTheSame("dna_10m.fa60.fa","dna_10m.txt") [7 s]
+  Passed TheFastaContainerWithoutTheRecordTable_ThroughTheFacade_IsTheContainerOfTheCleanedText_AndAStreamBuildIsTheSame("dna_10m.lower.fa","dna_10m.txt") [6 s]
+  Passed TheFastaContainerWithoutTheRecordTable_ThroughTheFacade_IsTheContainerOfTheCleanedText_AndAStreamBuildIsTheSame("dna_10m.crlf.fa","dna_10m.txt") [6 s]
+Test Run Successful.
+Total tests: 14
+     Passed: 14
+ Total time: 1.5072 Minutes
+
+The first run had one red, TheExperimentFlags_KeepTheInternalPath_AndTheContainerIsTheSame(--lean true): --lean alone is an arena cap of 64 MB that fails on dna_10m on the Bench of the head of the package as well (ArenaBudgetExceededException 'leaf.keys'); the case is --lean true --scale-n 3000000000 now (the geometry that the flag is made for)
