@@ -375,6 +375,17 @@ public class Alignment_NonAsciiFold_WP97_Tests
         });
     }
 
+    // MummerShowSnps.cs:49 / 295-377, MummerShowTiling.cs:748, MummerShowAligns.cs:265 (show-snps, show-tiling, show-aligns: C tolower / toupper on bytes):
+    // the FASTA reader of the programs lower-cases and turns every letter outside ACGT into x (a non-ASCII letter included), so a Latin-1 or other
+    // non-ASCII letter never reaches those sites; the fold is ASCII-only there as in C and is pinned through the reader.
+    [Test]
+    public void MummerFastaReader_DropsNonAsciiLetters_BeforeTheFoldSites()
+    {
+        var records = NucmerPostnuc.ReadFasta(">R\nAC\u00E9G" + LongS + "T\u00C0a\n", out _);
+
+        Assert.That(records.Single().Sequence, Is.EqualTo("acxgxtxa"), "lower-cased, every non-ACGT letter (any non-ASCII one included) is the ambiguity letter x");
+    }
+
     // ---------------------------------------------------------------- MAFFT / MUSCLE / SPOA / CONTRAFOLD ports ----
 
     // MafftProgramIo.cs:307/312/352 SetMarkClustal / AllIn: the conservation mark of a column of 'ſ' is blank (old fold: '*' as for S).
