@@ -586,6 +586,32 @@ public sealed class BuildCancellationTests
     }
 
     [Test]
+    public void ThePassOfDistOverItsSource_StopsAtTheBlockAfterTheRequest_AndNotAtTheEndOfThePass()
+    {
+        using var dir = new TempDir();
+        string text = TestSupport.StringFamilies.RandomDna(20_000, 41);
+        uint[] sa = EsaIndex.Build(text, ChildLayoutKind.Tagged).SuffixArray.Select(x => (uint)x).ToArray();
+        File.WriteAllBytes(dir.File("sa.bin"), System.Runtime.InteropServices.MemoryMarshal.AsBytes(sa.AsSpan()).ToArray());
+        using var cts = new CancellationTokenSource();
+        long reads = 0, afterRequest = 0;
+        const long RequestAtRead = 5;
+        var counters = new IoCounters
+        {
+            Tick = () =>
+            {
+                long k = Interlocked.Increment(ref reads);
+                if (k == RequestAtRead) cts.Cancel();
+                else if (k > RequestAtRead) Interlocked.Increment(ref afterRequest);
+            },
+        };
+        // a block of the source is 100 entries: the pass reads 200 of them
+        var options = new DistOptions { ScratchDir = dir.Sub("scratch"), ChunkEntries = 5_000, IoBufferBytes = 4096, ReadBytes = 400, WindowBytes = 1 << 20, Counters = counters, Cancellation = cts.Token, Arena = ArenaOptions.Guarded(0xCD) };
+        Assert.Throws<OperationCanceledException>(() => Dist.BuildIsa(dir.File("sa.bin"), text.Length, dir.File("isa.bin"), options));
+        Assert.That(afterRequest, Is.LessThanOrEqualTo(2), "a block that was in flight, no more of the 195 that remain");
+        Assert.That(Directory.Exists(dir.File("scratch")) ? Directory.GetFileSystemEntries(dir.File("scratch")) : [], Is.Empty, "the chunk files are removed");
+    }
+
+    [Test]
     public void ARequestThatComesAfterThePublication_CannotBeMade_ByAnythingThatTheBuildCalls_SoTheBuildReturnsItsResult()
     {
         // the last report is the last call that leaves the builder; after the rename the build only removes its scratch and returns: a token that is cancelled by a thread that is not the build's, at any moment, gives a cancel or a complete container (the fuzz test above)
