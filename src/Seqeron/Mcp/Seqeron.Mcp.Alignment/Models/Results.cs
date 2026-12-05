@@ -261,6 +261,14 @@ public record BowtieMinScoreResult(int MinScore);
 public record AlignReadResult(
     bool Aligned, int Position, int ReferenceEnd, bool Reverse, string? Cigar, int Score, int? SecondBestScore, int Mapq, int Matches);
 
+/// <summary>One mate of <c>align_read_pair</c>: alignment, XS (best unchosen score), pair MAPQ, SAM TLEN and FLAG.</summary>
+public record AlignReadPairMateDto(
+    int Position, int ReferenceEnd, bool Reverse, string Cigar, int Score, int? SecondBestScore, int Mapq, int TemplateLength, int SamFlag);
+
+/// <summary>Result of <c>align_read_pair</c>: kind concordant / discordant / unpaired; <c>Aligned = false</c> when nothing aligns.</summary>
+public record AlignReadPairResult(
+    bool Aligned, string? Kind, AlignReadPairMateDto? Mate1, AlignReadPairMateDto? Mate2, int? PairScore, int? SecondBestPairScore);
+
 /// <summary>Read pairs with both mates placed on the contigs (reference footprint, mate bases on the contig's forward strand).</summary>
 public record ReadPairPlacementsResult(ReadPairPlacementDto[] Placements);
 

@@ -1,6 +1,6 @@
 # align_read
 
-Places one read on a reference with the gapped Bowtie 2 model of calculate_coverage (exhaustive DP within pigeonhole seed windows): the primary alignment with its 0-based reference position and exclusive end, strand, SAM CIGAR (S local mode, M, I = reference gap, D = read gap; reference orientation), Bowtie 2 alignment score, the score of the best alignment sharing no cell with it (secondBestScore, absent when none), the BowtieMapq2 mapping quality and the number of matching columns. aligned = false when no alignment reaches the minimum score. placementMode 'end-to-end' (default) or 'local' (soft clipping, --ma 2); the quality string sets the quality-aware mismatch penalty (--mp 6,2).
+Places one read on a reference with the gapped Bowtie 2 model of calculate_coverage (exhaustive DP within pigeonhole seed windows): the primary alignment with its 0-based reference position and exclusive end, strand, SAM CIGAR (S local mode, M, I = reference gap, D = read gap; reference orientation), Bowtie 2 alignment score, the score of the best alignment sharing no cell with it (secondBestScore, absent when none), the BowtieMapq2 mapping quality and the number of matching columns. aligned = false when no alignment reaches the minimum score. placementMode 'end-to-end' (default) or 'local' (soft clipping, --ma 2); the quality string sets the quality-aware mismatch penalty (--mp 6,2). With heuristic = true the read is placed by the Bowtie 2 heuristic search instead (seed extension with the deterministic per-read RandomSource; secondBestScore is then the next alignment found, equal scores included).
 
 ## Overview
 
@@ -14,11 +14,11 @@ Places one read on a reference with the gapped Bowtie 2 model of calculate_cover
 
 ## Description
 
-Places one read on a reference with the gapped Bowtie 2 model of calculate_coverage (exhaustive DP within pigeonhole seed windows): the primary alignment with its 0-based reference position and exclusive end, strand, SAM CIGAR (S local mode, M, I = reference gap, D = read gap; reference orientation), Bowtie 2 alignment score, the score of the best alignment sharing no cell with it (secondBestScore, absent when none), the BowtieMapq2 mapping quality and the number of matching columns. aligned = false when no alignment reaches the minimum score. placementMode 'end-to-end' (default) or 'local' (soft clipping, --ma 2); the quality string sets the quality-aware mismatch penalty (--mp 6,2).
+Places one read on a reference with the gapped Bowtie 2 model of calculate_coverage (exhaustive DP within pigeonhole seed windows): the primary alignment with its 0-based reference position and exclusive end, strand, SAM CIGAR (S local mode, M, I = reference gap, D = read gap; reference orientation), Bowtie 2 alignment score, the score of the best alignment sharing no cell with it (secondBestScore, absent when none), the BowtieMapq2 mapping quality and the number of matching columns. aligned = false when no alignment reaches the minimum score. placementMode 'end-to-end' (default) or 'local' (soft clipping, --ma 2); the quality string sets the quality-aware mismatch penalty (--mp 6,2). With heuristic = true the read is placed by the Bowtie 2 heuristic search instead (seed extension with the deterministic per-read RandomSource; secondBestScore is then the next alignment found, equal scores included).
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.GappedPlacement.cs#L195](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.GappedPlacement.cs#L195)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.GappedPlacement.cs#L208](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.GappedPlacement.cs#L208)
 - Algorithm: [Coverage Calculation](../../../algorithms/Assembly/Coverage_Calculation.md)
 
 ## Input Schema
@@ -42,6 +42,12 @@ Places one read on a reference with the gapped Bowtie 2 model of calculate_cover
 | `matchBonus` | integer | No | --ma match bonus (local only; default 2). Omit for the mode default. (default: null) |
 | `scoreMin` | string | No | --score-min function 'T,constant,coefficient', e.g. 'L,-0.6,-0.6' (end-to-end default) or 'G,20,8' (local default); omit for the mode default. (default: null) |
 | `nCeilFraction` | number | No | --n-ceil fraction of the read length (default 0.15). Omit for the default. (default: null) |
+| `heuristic` | boolean | No | Use the Bowtie 2 heuristic search (exact/1-mismatch end-to-end hits, -L/-i seeds, -D/-R extension, deterministic RandomSource, AlnSetSumm second best) instead of the exhaustive placement (default false; end-to-end only). (default: false) |
+| `readName` | string | No | Read name for the per-read random seed (genRandSeed, the part before '/'); heuristic only (default empty). (default: null) |
+| `seedLength` | integer | No | -L seed length 1..32 (heuristic; default 22). (default: 22) |
+| `failStreak` | integer | No | -D consecutive failed extensions before giving up (heuristic; default 15). (default: 15) |
+| `reseeds` | integer | No | -R re-seed rounds (heuristic; default 2). (default: 2) |
+| `globalSeed` | integer | No | --seed global random seed (heuristic; default 0). (default: 0) |
 
 ## Output Schema
 

@@ -405,7 +405,8 @@
 | scaffold_contigs | Alignment | SequenceAssembler.Scaffold | Alignment/SequenceAssembler.cs#L2354 | 0/0 | – | – | Build-Ready |
 | semi_global_align | Alignment | SequenceAligner.SemiGlobalAlign | Alignment/SequenceAligner.cs#L412 | 0/0 | – | – | Build-Ready |
 | sequence_identity | Alignment | SequenceAssembler.CalculateIdentity | Alignment/SequenceAssembler.cs#L659 | 0/0 | – | – | Build-Ready |
-| align_read | Alignment | SequenceAssembler.AlignRead | Alignment/SequenceAssembler.GappedPlacement.cs#L195 | 0/0 | – | – | Build-Ready |
+| align_read | Alignment | SequenceAssembler.AlignRead | Alignment/SequenceAssembler.GappedPlacement.cs#L208 | 0/0 | – | – | Build-Ready |
+| align_read_pair | Alignment | SequenceAssembler.AlignReadPair | Alignment/SequenceAssembler.Bowtie2Paired.cs | 0/0 | – | – | Build-Ready |
 | bowtie_min_score | Alignment | SequenceAssembler.BowtieMinScore | Alignment/SequenceAssembler.cs#L3243 | 0/0 | – | – | Build-Ready |
 | clean_string_graph | Alignment | SequenceAssembler.CleanStringGraph | Alignment/SequenceAssembler.StringGraphCleanup.cs#L37 | 0/0 | – | – | Build-Ready |
 | gap_observation_std_dev | Alignment | SequenceAssembler.GapObservationStdDev | Alignment/SequenceAssembler.BesstEstimators.cs#L26 | 0/0 | – | – | Build-Ready |

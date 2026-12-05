@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AlignRead",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.GappedPlacement.cs#L195",
-  "description": "Places one read on a reference with the gapped Bowtie 2 model of calculate_coverage (exhaustive DP within pigeonhole seed windows): the primary alignment with its 0-based reference position and exclusive end, strand, SAM CIGAR (S local mode, M, I = reference gap, D = read gap; reference orientation), Bowtie 2 alignment score, the score of the best alignment sharing no cell with it (secondBestScore, absent when none), the BowtieMapq2 mapping quality and the number of matching columns. aligned = false when no alignment reaches the minimum score. placementMode 'end-to-end' (default) or 'local' (soft clipping, --ma 2); the quality string sets the quality-aware mismatch penalty (--mp 6,2).",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.GappedPlacement.cs#L208",
+  "description": "Places one read on a reference with the gapped Bowtie 2 model of calculate_coverage (exhaustive DP within pigeonhole seed windows): the primary alignment with its 0-based reference position and exclusive end, strand, SAM CIGAR (S local mode, M, I = reference gap, D = read gap; reference orientation), Bowtie 2 alignment score, the score of the best alignment sharing no cell with it (secondBestScore, absent when none), the BowtieMapq2 mapping quality and the number of matching columns. aligned = false when no alignment reaches the minimum score. placementMode 'end-to-end' (default) or 'local' (soft clipping, --ma 2); the quality string sets the quality-aware mismatch penalty (--mp 6,2). With heuristic = true the read is placed by the Bowtie 2 heuristic search instead (seed extension with the deterministic per-read RandomSource; secondBestScore is then the next alignment found, equal scores included).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -77,6 +77,30 @@
       "nCeilFraction": {
         "type": "number",
         "description": "--n-ceil fraction of the read length (default 0.15). Omit for the default. (default: null)"
+      },
+      "heuristic": {
+        "type": "boolean",
+        "description": "Use the Bowtie 2 heuristic search (exact/1-mismatch end-to-end hits, -L/-i seeds, -D/-R extension, deterministic RandomSource, AlnSetSumm second best) instead of the exhaustive placement (default false; end-to-end only). (default: false)"
+      },
+      "readName": {
+        "type": "string",
+        "description": "Read name for the per-read random seed (genRandSeed, the part before '/'); heuristic only (default empty). (default: null)"
+      },
+      "seedLength": {
+        "type": "integer",
+        "description": "-L seed length 1..32 (heuristic; default 22). (default: 22)"
+      },
+      "failStreak": {
+        "type": "integer",
+        "description": "-D consecutive failed extensions before giving up (heuristic; default 15). (default: 15)"
+      },
+      "reseeds": {
+        "type": "integer",
+        "description": "-R re-seed rounds (heuristic; default 2). (default: 2)"
+      },
+      "globalSeed": {
+        "type": "integer",
+        "description": "--seed global random seed (heuristic; default 0). (default: 0)"
       }
     },
     "required": [

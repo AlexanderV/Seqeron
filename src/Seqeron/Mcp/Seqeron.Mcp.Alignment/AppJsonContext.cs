@@ -67,6 +67,8 @@ namespace Seqeron.Mcp.Alignment;
 [JsonSerializable(typeof(QuakeCutoffResult))]
 [JsonSerializable(typeof(BowtieMinScoreResult))]
 [JsonSerializable(typeof(AlignReadResult))]
+[JsonSerializable(typeof(AlignReadPairResult))]
+[JsonSerializable(typeof(AlignReadPairMateDto))]
 [JsonSerializable(typeof(ReadPairPlacementsResult))]
 [JsonSerializable(typeof(StringGraphEdgeDto))]
 [JsonSerializable(typeof(StringGraphEdgesResult))]

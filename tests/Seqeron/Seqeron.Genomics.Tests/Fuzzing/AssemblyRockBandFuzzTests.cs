@@ -27,4 +27,24 @@ public class AssemblyRockBandFuzzTests
                 Assert.That(c.Length, Is.LessThanOrEqualTo(3 * total));
         }
     }
+
+    [Test]
+    public void ResolveRepeatsWithLongReads_RandomCutoffsAndCleaning_AreDeterministicAndBounded()
+    {
+        var rng = new Random(20261207);
+        for (int it = 0; it < 40; it++)
+        {
+            var reads = Enumerable.Range(0, rng.Next(0, 20)).Select(_ => new string(Enumerable.Range(0, rng.Next(0, 60)).Select(_ => "ACGTN"[rng.Next(5)]).ToArray())).ToList();
+            var longs = Enumerable.Range(0, rng.Next(0, 10)).Select(_ => new string(Enumerable.Range(0, rng.Next(0, 120)).Select(_ => "ACGT"[rng.Next(4)]).ToArray())).ToList();
+            int k = rng.Next(3, 12) | 1;
+            double longCov = rng.Next(4) - 1, cov = rng.Next(3);
+            bool clean = rng.Next(2) == 0;
+            IReadOnlyList<string> got = null!;
+            Assert.DoesNotThrow(() => got = SequenceAssembler.ResolveRepeatsWithLongReads(reads, longs, k, 5, 2, 0, longCov, cov, clean));
+            Assert.That(got, Is.EqualTo(SequenceAssembler.ResolveRepeatsWithLongReads(reads, longs, k, 5, 2, 0, longCov, cov, clean)));
+            int total = reads.Sum(r => r.Length) + longs.Sum(r => r.Length);
+            foreach (string c in got)
+                Assert.That(c.Length, Is.LessThanOrEqualTo(total));
+        }
+    }
 }

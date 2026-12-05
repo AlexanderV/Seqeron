@@ -22,8 +22,8 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `alignment_statistics` | Computes match / mismatch / gap counts and percent identity, similarity, and gap percent for a previously produced pairwise alignment. |
 | `assemble_de_bruijn` | Assembles input reads using a de Bruijn graph: shreds reads into k-mers, builds the (k-1)-mer node graph, traces non-branching paths into… |
 | `assemble_de_bruijn_multik` | Iterative multi-k de Bruijn assembly after IDBA-UD (contigs of the previous k extended through iterative read k-mers). |
-| `resolve_repeats_with_read_pairs` | Velvet Pebble read-pair repeat resolution on the de Bruijn graph (unique unitigs joined through repeats). |
-| `resolve_repeats_with_long_reads` | Velvet Rock Band long-read repeat resolution (`readCoherentGraph`: long reads tracked along unitigs, unique nodes joined through repeats). |
+| `resolve_repeats_with_read_pairs` | Velvet Pebble read-pair repeat resolution on the de Bruijn graph (unique unitigs joined through repeats; single-read connections, `-scaffolding` N jumps, two libraries incl. mate-pair/same-strand orientation, optional pre-cleaning). |
+| `resolve_repeats_with_long_reads` | Velvet Rock Band long-read repeat resolution (`readCoherentGraph`: long reads tracked along unitigs, unique nodes joined through repeats; `-long_cov_cutoff`, optional pre-cleaning). |
 | `assemble_olc` | Assembles input reads into contigs using the overlap–layout–consensus approach: detects pairwise suffix–prefix overlaps above thresholds,… |
 | `assemble_string_graph` | Assembles reads with a string graph (Myers 2005; SGA): containment removal, dovetail overlap graph, Myers transitive reduction (fuzz), optional tip and simple-bubble removal, unitig layout with majority-vote consensus; double-stranded by default. |
 | `assembly_stats` | Computes assembly statistics (N50, longest contig, total length, assembled-reads accounting) for a precomputed list of contigs. |
@@ -75,7 +75,8 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `blast_evalue` | BLOSUM62 Karlin-Altschul parameters, bit score, length adjustment, E-value and Spouge finite-size E-value of a raw protein alignment score. |
 | `blast_karlin_p_to_e` | `BLAST_KarlinPtoE`: E = -ln(1 - p) with the BLAST_Log1p series. |
 | `quality_trim_index` | Cut interval [start, stop) of the cutadapt/BWA running-sum quality trim of one read from its Phred scores. |
-| `align_read` | Places one read on a reference with the gapped Bowtie 2 model: position, CIGAR, score, second-best score and MAPQ. |
+| `align_read` | Places one read on a reference with the gapped Bowtie 2 model: position, CIGAR, score, second-best score and MAPQ; `heuristic = true` selects the Bowtie 2 seed-extension search. |
+| `align_read_pair` | Aligns a read pair with the Bowtie 2 paired-end heuristic: mate rescue in the -I/-X window, concordant / discordant / unpaired selection, pair MAPQ, TLEN, SAM flags. |
 | `bowtie_min_score` | Bowtie 2 minimum valid score: `--score-min` function (default L,-0.6,-0.6) at the read length, truncated toward zero. |
 | `clean_string_graph` | SGA assemble graph clean-up on a reduced string graph: edge cap, tip trimming, small-repeat resolution, bubble smoothing. |
 | `gap_observation_std_dev` | BESST `stddev_given_d`: standard deviation of spanning-pair distances given the gap between two contigs. |

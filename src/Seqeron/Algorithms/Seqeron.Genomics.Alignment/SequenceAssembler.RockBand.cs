@@ -28,7 +28,7 @@ public static partial class SequenceAssembler
     /// <returns>Contigs (strand-canonical, longest first).</returns>
     public static IReadOnlyList<string> ResolveRepeatsWithLongReads(
         IReadOnlyList<string> reads, IReadOnlyList<string> longReads, int k, double expectedCoverage,
-        int longMultCutoff = 2, int minContigLength = 0)
+        int longMultCutoff = 2, int minContigLength = 0, double longCoverageCutoff = -1, double coverageCutoff = 0, bool cleanGraph = false)
     {
         ArgumentNullException.ThrowIfNull(reads);
         ArgumentNullException.ThrowIfNull(longReads);
@@ -36,10 +36,12 @@ public static partial class SequenceAssembler
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(expectedCoverage);
         ArgumentOutOfRangeException.ThrowIfNegative(longMultCutoff);
         ArgumentOutOfRangeException.ThrowIfNegative(minContigLength);
+        if (double.IsNaN(coverageCutoff) || coverageCutoff < 0 || double.IsNaN(longCoverageCutoff))
+            throw new ArgumentOutOfRangeException(nameof(coverageCutoff), coverageCutoff, "The coverage cut-offs must be numbers (-cov_cutoff >= 0; -long_cov_cutoff < 0 = off).");
 
         var shortFolded = reads.Select(r => r == null ? string.Empty : FoldToAcgt(r)).ToList();
         var longFolded = longReads.Select(r => r == null ? string.Empty : FoldToAcgt(r)).ToList();
-        return new RockBandGraph(shortFolded, longFolded, k, expectedCoverage, longMultCutoff).Run(minContigLength);
+        return new RockBandGraph(shortFolded, longFolded, k, expectedCoverage, longMultCutoff, longCoverageCutoff, coverageCutoff, cleanGraph).Run(minContigLength);
     }
 
     /// <summary>Velvet passage marker (<c>passageMarker.c</c>): a long read's stay in one node, paired with its twin on the reverse-complement chain.</summary>
@@ -68,12 +70,14 @@ public static partial class SequenceAssembler
         private readonly Dictionary<int, bool> _status = new();
         private RbMarker? _path;
 
-        public RockBandGraph(List<string> shortReads, List<string> longReads, int k, double expCov, int cutoff)
+        public RockBandGraph(List<string> shortReads, List<string> longReads, int k, double expCov, int cutoff, double longCovCutoff,
+            double covCutoff, bool cleanGraph)
         {
             _k = k; _cutoff = cutoff; _long = longReads;
             var all = new List<string>(shortReads);
             all.AddRange(longReads);
-            var built = BuildUnitigNodes(all, k, expCov);
+            var built = BuildUnitigNodes(all, k, expCov, cleanGraph, covCutoff);
+            if (longCovCutoff >= 0) built = RemoveLowLongCoverage(built, longReads, all, k, expCov, longCovCutoff);
             for (int i = 0; i < built.Count; i++)
             {
                 int id = i + 1;
@@ -81,6 +85,47 @@ public static partial class SequenceAssembler
                 _markers[id] = new List<RbMarker>(); _markers[-id] = new List<RbMarker>();
             }
             AnnotateLongReads();
+        }
+
+        /// <summary>
+        /// Velvet <c>removeLowLongCoverageNodesAndDenounceDubiousReads</c> (<c>graphStats.c</c>, <c>-long_cov_cutoff</c>): the long coverage of a node is the sum of its
+        /// passage-marker lengths = the occurrences of its k-mers in the long reads (both strands); a node whose <i>integer</i> quotient
+        /// (<c>Coordinate</c> division) long coverage / length is below the cut-off goes with its twin; the graph is re-concatenated
+        /// (<c>concatenateGraph</c>) and the test repeated on the merged nodes (second loop, <c>!terminalReferenceMarker</c> = true without reference reads);
+        /// a final <c>concatenateGraph</c> merges again. Total coverage and <c>isUniqueSolexa</c> are those of the merged nodes (<c>readCoherentGraph</c> runs afterwards).
+        /// </summary>
+        private static List<(string Seq, long Cov, bool Unique)> RemoveLowLongCoverage(List<(string Seq, long Cov, bool Unique)> built,
+            List<string> longReads, List<string> allReads, int k, double expCov, double cutoff)
+        {
+            var longCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (string r in longReads)
+                foreach (string s in new[] { r, ReverseComplement(r) })
+                    foreach (var (kmer, n) in s.AsSpan().CountKmersSpan(k))
+                        longCounts[kmer] = longCounts.GetValueOrDefault(kmer) + n;
+
+            long LongCoverage(string seq)
+            {
+                long c = 0;
+                for (int p = 0; p + k <= seq.Length; p++) c += longCounts.GetValueOrDefault(seq.Substring(p, k));
+                return c;
+            }
+
+            var nodes = new Dictionary<int, string>();
+            for (int i = 0; i < built.Count; i++) nodes[i + 1] = built[i].Seq;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                foreach (int id in nodes.Keys.ToList())
+                {
+                    string seq = nodes[id];
+                    long length = seq.Length - k + 1;
+                    if (LongCoverage(seq) / length < cutoff) nodes.Remove(id);
+                }
+
+                ConcatenateOneToOneChains(nodes, k);
+            }
+
+            return DescribeUnitigs(nodes.Values.Select(s => CanonicalKmer(s)).Distinct(StringComparer.Ordinal).OrderBy(s => s, StringComparer.Ordinal).ToList(),
+                allReads, k, expCov);
         }
 
         private string Seq(int i) => i > 0 ? _nodes[i] : ReverseComplement(_nodes[-i]);
@@ -159,7 +204,7 @@ public static partial class SequenceAssembler
                 int j = 0;
                 while (j < kmers)
                 {
-                    if (!index.TryGetValue(read.Substring(j, _k), out var at)) { previous = null; j++; continue; }
+                    if (!index.TryGetValue(read.Substring(j, _k), out var at)) { j++; continue; } // removed node: deleteNextPassageMarker splices the chain
                     int e = j + 1, pos = at.Pos;
                     while (e < kmers && index.TryGetValue(read.Substring(e, _k), out var nx) && nx.Node == at.Node && nx.Pos == pos + 1) { e++; pos++; }
                     var m = new RbMarker { Seq = ri + 1, Start = j, FinishOffset = Len(at.Node) - (pos + 1) };

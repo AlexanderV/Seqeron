@@ -14,7 +14,7 @@ Velvet Rock Band long-read repeat resolution on the de Bruijn graph (Zerbino and
 
 ## Description
 
-Nodes are the unitigs of the double-stranded k-mer graph of `shortReads` + `longReads`; unique nodes follow `isUniqueSolexa` (length > 50 k-mers, coverage against `expectedCoverage` = Velvet `-exp_cov`). Every long read is tracked along the nodes as a chain of passage markers (node, k-mer range, start/finish offsets, reverse-complement twin). `trimLongReadTips` removes the non-unique head and tail of every read path. From every unique node and its twin (`uniqueNodesConnect`) the reads leaving it (finish offset <= 2k) are followed to the first unique node they reach (start offset <= 2k); that node is the destination when at least `longMultCutoff` reads (`-long_mult_cutoff`, default 2) support it, it is the only such node, it is neither the node nor its twin, and the reverse direction from it is reciprocal; otherwise the node (or the destination) is demoted to non-unique. `bypass` absorbs the path of the first supporting read (repeat nodes contribute the read's own bases, the unique destination its sequence and coverage), `updateMembers` merges / advances / offsets the markers of the other reads, `admitGroupies` moves the destination's markers to the new node and the destination is destroyed; repeated to convergence, then 1-1 chains are concatenated. Not modelled: the pre-Rock-Band cleaning of `run2.c` (`-long_cov_cutoff`, `clipTipsHard`, `correctGraph`), reference reads, read-start annotations, Velvet's roadmap marker order and the consensus of the aligned long reads (a `TODO` in `readCoherentGraph.c`).
+Nodes are the unitigs of the double-stranded k-mer graph of `shortReads` + `longReads`; unique nodes follow `isUniqueSolexa` (length > 50 k-mers, coverage against `expectedCoverage` = Velvet `-exp_cov`). Every long read is tracked along the nodes as a chain of passage markers (node, k-mer range, start/finish offsets, reverse-complement twin). `trimLongReadTips` removes the non-unique head and tail of every read path. From every unique node and its twin (`uniqueNodesConnect`) the reads leaving it (finish offset <= 2k) are followed to the first unique node they reach (start offset <= 2k); that node is the destination when at least `longMultCutoff` reads (`-long_mult_cutoff`, default 2) support it, it is the only such node, it is neither the node nor its twin, and the reverse direction from it is reciprocal; otherwise the node (or the destination) is demoted to non-unique. `bypass` absorbs the path of the first supporting read (repeat nodes contribute the read's own bases, the unique destination its sequence and coverage), `updateMembers` merges / advances / offsets the markers of the other reads, `admitGroupies` moves the destination's markers to the new node and the destination is destroyed; repeated to convergence, then 1-1 chains are concatenated. `longCoverageCutoff` (`-long_cov_cutoff`) is `removeLowLongCoverageNodesAndDenounceDubiousReads` (nodes whose integer long coverage / length is below it are removed, the graph is re-concatenated, twice; the markers of the removed nodes are spliced out); `cleanGraph` / `coverageCutoff` run the pre-Rock-Band cleaning of `run2.c` (tip clipping, Tour Bus = `correctGraph`, `clipTipsHard`, `-cov_cutoff`; the DBG unit's functions). Not modelled: reference reads, read-start annotations, Velvet's roadmap marker order and the consensus of the aligned long reads (a `TODO` in `readCoherentGraph.c`).
 
 ## Core Documentation Reference
 
@@ -31,6 +31,9 @@ Nodes are the unitigs of the double-stranded k-mer graph of `shortReads` + `long
 | `shortReads` | array<string> | No | Short reads contributing to the graph and its coverage (`velveth -short`). |
 | `longMultCutoff` | integer | No | `-long_mult_cutoff` (default 2). |
 | `minContigLength` | integer | No | Contigs shorter than this are dropped (default 0). |
+| `longCoverageCutoff` | number | No | `-long_cov_cutoff`: nodes with long-read coverage / length (integer division) below it are removed first; negative = off (default). |
+| `coverageCutoff` | number | No | `-cov_cutoff` (0 = off). |
+| `cleanGraph` | boolean | No | Run tip clipping, Tour Bus and `clipTipsHard` before Rock Band (default false). |
 
 ## Output Schema
 
@@ -41,8 +44,8 @@ Nodes are the unitigs of the double-stranded k-mer graph of `shortReads` + `long
 | Code | Message |
 |------|---------|
 | - | ArgumentException: longReads is null |
-| - | ArgumentOutOfRangeException: k < 2, expectedCoverage <= 0, negative longMultCutoff / minContigLength |
+| - | ArgumentOutOfRangeException: k < 2, expectedCoverage <= 0, negative longMultCutoff / minContigLength / coverageCutoff, NaN longCoverageCutoff |
 
 ## Examples
 
-A genome `A-R-B-spacer-C-R-D` with a repeat R of 40-90 bp, error-free 50 bp short reads and 180-260 bp long reads spanning R, k = 15-21: the unitigs (A, B+spacer+C, D, R) become one contig through both copies of R plus the repeat unitig itself (test `ResolveRepeats_CorrectLongReadsSpanningRepeats_JoinGenomeThroughRepeat`; oracle `tools/review/oracles/B10/rockband_oracle.py`, 150 cases).
+A genome `A-R-B-spacer-C-R-D` with a repeat R of 40-90 bp, error-free 50 bp short reads and 180-260 bp long reads spanning R, k = 15-21: the unitigs (A, B+spacer+C, D, R) become one contig through both copies of R plus the repeat unitig itself (test `ResolveRepeats_CorrectLongReadsSpanningRepeats_JoinGenomeThroughRepeat`; oracle `tools/review/oracles/B10/rockband_oracle.py`, 150 cases; `longcov` mode 130 cases for `longCoverageCutoff`).
