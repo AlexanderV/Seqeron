@@ -1,0 +1,68 @@
+# the identity gates on the final head (the Bench of the final head, sesa build, four threads, PSI on): the text containers at 10^6, 10^7, 10^8, the FASTA variants under ruling 8 at 10^6 and 10^7 (first part), the 10^8 FASTA built after the file was made (second part: the first run did not find dna_100m.fa60.fa; the two FAIL lines of the first part are that and nothing else)
+#timing dna_1m text: wall 0.9 s, total 0.817957416, scan 0.210140856, pack 0.027231812, ph0 fraction 0.2902017432164219, rssanon_peak_mb 35.856384
+ok     dna_1m text: SHA-256 56b6c09b88908013c1d689937c18d62f9f82610cd9c0701b791bd9d4f68e1603 (no reference hash in the brief: the first build is the reference)
+#timing dna_1m fa60 no-record-table: wall 0.7 s, total 0.655464282, scan 0.039472017, pack 0.029794282, ph0 fraction 0.10567516934507808, rssanon_peak_mb 34.533376
+ok     dna_1m fa60 without the record table: SHA-256 equals the text container
+#timing dna_1m fa60 with the record table: wall 0.7 s, total 0.659171962, scan 0.033559348, pack 0.028083985, ph0 fraction 0.09351631524643035, rssanon_peak_mb 34.975744
+ok     dna_1m fa60 with the record table: ruling 8 (ruling8_compare.py: 38 checks)
+#timing dna_1m fa70 no-record-table: wall 0.8 s, total 0.689980196, scan 0.040636228, pack 0.03141501, ph0 fraction 0.10442508120914241, rssanon_peak_mb 34.889728
+ok     dna_1m fa70 without the record table: SHA-256 equals the text container
+#timing dna_1m fa70 with the record table: wall 0.7 s, total 0.671706697, scan 0.036444133, pack 0.03144608, ph0 fraction 0.10107121650448575, rssanon_peak_mb 35.209216
+ok     dna_1m fa70 with the record table: ruling 8 (ruling8_compare.py: 38 checks)
+#timing dna_1m fa80 no-record-table: wall 0.7 s, total 0.640910593, scan 0.052254271, pack 0.037817951, ph0 fraction 0.14053788934644745, rssanon_peak_mb 34.717696
+ok     dna_1m fa80 without the record table: SHA-256 equals the text container
+#timing dna_1m fa80 with the record table: wall 0.7 s, total 0.640137034, scan 0.030363137, pack 0.029116244, ph0 fraction 0.09291663790850133, rssanon_peak_mb 35.20512
+ok     dna_1m fa80 with the record table: ruling 8 (ruling8_compare.py: 38 checks)
+#timing dna_1m lower no-record-table: wall 0.7 s, total 0.677647211, scan 0.041873913, pack 0.030233463, ph0 fraction 0.10640843027095406, rssanon_peak_mb 34.664448
+ok     dna_1m lower without the record table: SHA-256 equals the text container
+#timing dna_1m lower with the record table: wall 0.9 s, total 0.783814297, scan 0.047800751, pack 0.03933691, ph0 fraction 0.1111713084764005, rssanon_peak_mb 34.983936
+ok     dna_1m lower with the record table: ruling 8 (ruling8_compare.py: 38 checks)
+#timing dna_1m crlf no-record-table: wall 0.7 s, total 0.65554576, scan 0.035786793, pack 0.027793872, ph0 fraction 0.0969889043291196, rssanon_peak_mb 34.750464
+ok     dna_1m crlf without the record table: SHA-256 equals the text container
+#timing dna_1m crlf with the record table: wall 0.7 s, total 0.678567285, scan 0.030992717, pack 0.026698504, ph0 fraction 0.08501916062752717, rssanon_peak_mb 34.988032
+ok     dna_1m crlf with the record table: ruling 8 (ruling8_compare.py: 38 checks)
+#timing dna_1m blank no-record-table: wall 0.7 s, total 0.623280982, scan 0.042412156, pack 0.028587499, ph0 fraction 0.11391275692734035, rssanon_peak_mb 34.69312
+ok     dna_1m blank without the record table: SHA-256 equals the text container
+#timing dna_1m blank with the record table: wall 0.8 s, total 0.696143037, scan 0.03495561, pack 0.029857129, ph0 fraction 0.0931026176449424, rssanon_peak_mb 35.18464
+ok     dna_1m blank with the record table: ruling 8 (ruling8_compare.py: 38 checks)
+#timing dna_10m text: wall 2.9 s, total 2.800315296, scan 0.053429068, pack 0.061795485, ph0 fraction 0.04114699268492658, rssanon_peak_mb 99.328
+ok     dna_10m text: SHA-256 21718e29fe670d499912bb8d0ab2f823c2357174c9307d8143a44a5d9de60026 equals the reference of the head's builder
+#timing dna_10m fa60 no-record-table: wall 3.2 s, total 3.145274764, scan 0.155125552, pack 0.188597409, ph0 fraction 0.10928233200296647, rssanon_peak_mb 100.51584
+ok     dna_10m fa60 without the record table: SHA-256 equals the text container
+#timing dna_10m fa60 with the record table: wall 3.4 s, total 3.293595212, scan 0.125267579, pack 0.154192977, ph0 fraction 0.08484969706714522, rssanon_peak_mb 100.749312
+ok     dna_10m fa60 with the record table: ruling 8 (ruling8_compare.py: 38 checks)
+#timing dna_10m fa60 stream in pieces of 4093 bytes: wall 2.9 s, total 2.787594586, scan 0.15086218, pack 0.069712505, ph0 fraction 0.07912724687721143, rssanon_peak_mb 99.61472
+ok     dna_10m fa60 through a stream in pieces of 4093 bytes: the container is that of the file (with the record table)
+#timing dna_10m lower no-record-table: wall 3.0 s, total 2.943890055, scan 0.189307249, pack 0.20215947, ph0 fraction 0.1329759983173013, rssanon_peak_mb 100.503552
+ok     dna_10m lower without the record table: SHA-256 equals the text container
+#timing dna_10m lower with the record table: wall 3.0 s, total 2.952570231, scan 0.105051543, pack 0.12910234, ph0 fraction 0.07930510188768478, rssanon_peak_mb 100.814848
+ok     dna_10m lower with the record table: ruling 8 (ruling8_compare.py: 38 checks)
+#timing dna_10m crlf no-record-table: wall 3.0 s, total 2.882032038, scan 0.139881, pack 0.148119133, ph0 fraction 0.0999295390206207, rssanon_peak_mb 100.61824
+ok     dna_10m crlf without the record table: SHA-256 equals the text container
+#timing dna_10m crlf with the record table: wall 3.1 s, total 3.07764875, scan 0.129846424, pack 0.168646639, ph0 fraction 0.09698737160957696, rssanon_peak_mb 100.798464
+ok     dna_10m crlf with the record table: ruling 8 (ruling8_compare.py: 38 checks)
+#timing rep_10m text: wall 4.6 s, total 4.500575572, scan 0.531621207, pack 0.076821102, ph0 fraction 0.13519211026815753, rssanon_peak_mb 99.418112
+ok     rep_10m text: SHA-256 924545d61c412898f0bae579ff20e76798c459afe7317c1aae3a7b20523c9021 equals the reference of the head's builder
+#timing rep_10m fa60 no-record-table: wall 4.1 s, total 4.041139593, scan 0.13239878, pack 0.119847985, ph0 fraction 0.062419710874857676, rssanon_peak_mb 100.462592
+ok     rep_10m fa60 without the record table: SHA-256 equals the text container
+#timing rep_10m fa60 with the record table: wall 4.0 s, total 3.946933295, scan 0.164439728, pack 0.149227783, ph0 fraction 0.07947119638362168, rssanon_peak_mb 100.98688
+ok     rep_10m fa60 with the record table: ruling 8 (ruling8_compare.py: 38 checks)
+#timing prot_1m text: wall 1.0 s, total 0.87139543, scan 0.24069454, pack 0.025223519, ph0 fraction 0.30516347670081306, rssanon_peak_mb 36.274176
+ok     prot_1m text: SHA-256 e48fc4ce430b7e0975d94e2e870cd8cfebc4b06b26c4345dac2c266e4b4491d5 equals the reference of the head's builder
+#timing dna_100m text: wall 26.0 s, total 25.971610192, scan 4.202046861, pack 0.419222474, ph0 fraction 0.17793541874517596, rssanon_peak_mb 152.69888
+ok     dna_100m text: SHA-256 d6717e642c1b1a1e51118b1d3c91154f0f1a61fcac89eb150b728c52b719b916 equals the reference of the head's builder
+FAIL  dna_100m fa60 no-record-table: the build failed (3): R	sesa	io_exception	the input file /tmp/stbench/data/dna_100m.fa60.fa does not exist	text	dna_100m fa60 no-record-table
+R	sesa	left_behind	0	entries	dna_100m fa60 no-record-table entries of the work directory besides the ballast
+
+FAIL  dna_100m fa60 with the record table: the build failed (3): R	sesa	io_exception	the input file /tmp/stbench/data/dna_100m.fa60.fa does not exist	text	dna_100m fa60 with the record table
+R	sesa	left_behind	0	entries	dna_100m fa60 with the record table entries of the work directory besides the ballast
+
+RESULT: FAIL: dna_100m fa60 no-record-table; dna_100m fa60 with the record table
+# ---- second part: dna_100m:fa60
+#timing dna_100m text: wall 23.4 s, total 23.192354791, scan 0.176112258, pack 0.526398637, ph0 fraction 0.030290623842673173, rssanon_peak_mb 154.161152
+ok     dna_100m text: SHA-256 d6717e642c1b1a1e51118b1d3c91154f0f1a61fcac89eb150b728c52b719b916 equals the reference of the head's builder
+#timing dna_100m fa60 no-record-table: wall 25.9 s, total 25.875864278, scan 0.302083588, pack 0.51763897, ph0 fraction 0.03167904071505503, rssanon_peak_mb 155.549696
+ok     dna_100m fa60 without the record table: SHA-256 equals the text container
+#timing dna_100m fa60 with the record table: wall 25.2 s, total 25.116076679, scan 0.368175201, pack 0.514093563, ph0 fraction 0.03512765051946511, rssanon_peak_mb 154.632192
+ok     dna_100m fa60 with the record table: ruling 8 (ruling8_compare.py: 38 checks)
+RESULT: PASS
