@@ -1,0 +1,32 @@
+[
+ {
+  "id": "R01",
+  "desc": "the symbol counts are not computed",
+  "old": "foreach (byte b in block.AsSpan(0, take)) counts[b]++;",
+  "new": "foreach (byte b in block.AsSpan(0, take)) { }"
+ },
+ {
+  "id": "R05",
+  "desc": "a block that is not a multiple of 8 is accepted",
+  "old": "blockSymbols % BlockMultiple != 0",
+  "new": "false"
+ },
+ {
+  "id": "R07",
+  "desc": "the second pass does not compare its counts with the first",
+  "old": "if (seen[s] != counts[letters[s]]) throw",
+  "new": "if (false) throw"
+ },
+ {
+  "id": "R11",
+  "desc": "the last partial byte of a block is truncated",
+  "old": "int bytes = (int)PackedText.DataBytes(take, bits);",
+  "new": "int bytes = (int)((long)take * bits / 8);"
+ },
+ {
+  "id": "R12",
+  "desc": "the packed file has no padding",
+  "old": "PackedText.TotalBytes(n, bits), windowBytes)",
+  "new": "PackedText.DataBytes(n, bits), windowBytes)"
+ }
+]

@@ -190,10 +190,13 @@ Capability matrix, now and planned (`N` native, `D` degraded, `-` unsupported):
 |---|---|---|---|
 | Count, ExtendRight, LazyLocate, TextAccess | N | N (locate via samples) | N |
 | ExtendLeft | **D** (interval positions `p-1` through ISA, min/max rank, O(width), needs the pack) | N | - |
-| Child, Parent, StringDepth | N | D | N |
+| Child, StringDepth | N | D | N |
+| Parent | **D** until the pack exists, then N (amended 2026-11-11, see below) | D | N |
 | SuffixLink | **D** until the pack exists, then N | D | N |
 | SuffixArrayAccess / InverseSuffixArrayAccess / LcpAccess | N / N (pack) / N | D / D / D | - |
 | Lcp(i,j), Lca | D without the RMQ helper, N with it | D | - |
+
+**Amendment 2026-11-11 (WP 1b.5).** `Parent` of the ESA is Degraded until the navigation pack exists, then Native: the child table of this layout stores the first l-indices and no up/down fields, so the parent borders come from `PrevLess` / `NextLess` on the LCP pyramid (pack). This row was `N` without a qualifier in the original table; the implementation (`EsaSuffixIndex`, commit `387c3951`) and its capability-matrix test follow the amended row, the capability test `CapabilityMatrix_EqualsAdr001Section6_OncePackExists` pins the states before and after the pack. `LcpAccess` stays Native without the pack (read through `CompactLcp`).
 
 ## 7. Relation to the existing interfaces
 
@@ -210,6 +213,17 @@ Capability matrix, now and planned (`N` native, `D` degraded, `-` unsupported):
 | `PrintTree`, `Traverse` | iterative lcp-interval walk (section 4) | |
 
 Results the contract itself leaves implementation-specific, so differential tests check properties instead of equality: the representative of `LongestRepeatedSubstring` on ties (`ISuffixTreeAnalysis.cs:13`); `PositionInText` of `LongestCommonSubstringInfo` (`:46-48`) and of `FindExactMatchAnchors` (`:77-84`, `SuffixTreeAlgorithms.cs:93-96`) (check: it is a valid occurrence and the match is maximal); order of `FindAllOccurrences`. Everything else (MEM, MUM, all-LCS lists, repeated pairs, LRS lists, counts, `NodeCount`, the `Traverse` event stream) must be identical.
+
+**Amendment 2026-11-11 (WP 1b.6, commits `7c25d64a`, `e9c83d09`; what was built differs from the sketch above in these points).**
+
+* **Names.** The class is `EsaSuffixTree` as sketched; the factory is `EsaSuffixTreeFactory` (`Create` / `CreateEsa`, a string or an `ITextSource`; a `StringTextSource` is used without a copy, any other source is read in 64 Ki chunks after the length guard). `ISuffixIndex.Text` is an explicit interface implementation, because `ISuffixTreeSearch.Text` has the same name. `LongestCommonSubstringInfo(ReadOnlySpan<char>)` is a member of the class.
+* **Table row `PrintTree`** (the last row of the table above says only "iterative lcp-interval walk"): the layout is that of the other backends, the suffix-link marks come from the navigation pack, so `PrintTree` builds the pack (not for the empty text). It prints the mark as a character, like v6 (the Ukkonen tree prints the symbol code); node lines equal Ukkonen's once the marks are stripped, and every mark is checked against the definition of the suffix link.
+* **Lifetime.** `Dispose` is idempotent and releases only what the instance holds (today: the pins of the navigation pack; it never builds the pack). After `Dispose` every member, getters included, throws `ObjectDisposedException` before any argument check. `Dispose` racing a call in flight is unsupported, as for v6. The mapped-file order of 1b.7 (pack, text view, sections, file handle) is an open point of that package.
+* **Length guards (sections 7 and 8 said "the facade throws `NotSupportedException`").** Two different guards exist. (a) The factory applies `SuffixTreeLimits` first and throws `ArgumentException` with parameter `text` for a text above 2^30 - 1 symbols, before any content is read, as the Ukkonen tree and v6 do ("exceptions equal to the other backends" wins over the sketch; the Ukkonen tree names the parameter `value`). (b) `EsaSuffixTree.EnsureTextLength` (internal, called by the constructor) throws `NotSupportedException` naming the long API for `n > int.MaxValue - 1`, and `CheckedNodeCount` does the same for a node count above `int`. A managed string has at most 2^30 - 33 symbols, so (b) cannot fire through the factory today; it is pinned by direct calls and a fake huge `ITextSource` and becomes reachable with the mapped texts of 1b.7 (a header value above the bound must pass through these two methods).
+* **`LongestRepeatedSubstring` is cached** (one string per instance, as Ukkonen and v6 do; the ported `LRS_IsCached_ReturnsSameInstanceOnSecondCall` found that the first version rebuilt it on every call).
+* **Missing static members.** There is no `TryBuild` and no shared `Empty`: both are static members of the Ukkonen class, not of `ISuffixTree`.
+* **Backend selection.** A selecting factory would have to reference all three backends, so it cannot live in `SuffixTree.Esa` and `SuffixTree.Core` cannot host it; the seam `SuffixTreeBackends` (ukkonen, persistent-heap, esa, esa-packed, esa-reference3) is in the `SuffixTree.Esa.Tests` project and the conformance factories `esa-facade` / `esa-facade-packed` are registered in `IndexEngineFactories.All`. Choosing a backend by text size or by file is the `SuffixIndexFactory` of 1b.7 / S2.
+* **Tie-dependent results** remain compared by property (above); the traceability of the re-run of the existing `ISuffixTree` assertions is `analysis/s1b/facade_traceability.tsv` (765 rows: 391 ported, 40 covered by a new test, 334 not backend-agnostic with a reason each).
 
 ## 8. Positions: `long` contract, `int` bridge
 

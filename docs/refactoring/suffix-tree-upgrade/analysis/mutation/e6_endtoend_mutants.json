@@ -1,0 +1,98 @@
+[
+ {
+  "id": "P01",
+  "desc": "the statistics file is written after the sync phase instead of before it",
+  "old": "            File.WriteAllText(files.Stats, StatsText(result));\n            if (o.SyncOutputs) Phase(o, phases, dirty, measure, PhaseSync, () => SyncAll(files));",
+  "new": "            if (o.SyncOutputs) Phase(o, phases, dirty, measure, PhaseSync, () => SyncAll(files));\n            File.WriteAllText(files.Stats, StatsText(result));"
+ },
+ {
+  "id": "P02",
+  "desc": "PH1 is given the bucket capacity of PH3",
+  "old": "BucketCapacity = p.DcsBucketCapacity,",
+  "new": "BucketCapacity = p.BucketCapacity,"
+ },
+ {
+  "id": "P06",
+  "desc": "PH4 is given the chunk slots of PH1 as its chunk",
+  "old": "ChunkPositions = p.LcpChunk,",
+  "new": "ChunkPositions = p.DcsChunkSlots,"
+ },
+ {
+  "id": "P07",
+  "desc": "the thread count is ignored by PH3",
+  "old": "Threads = o.Threads,\n                    Seed = 1,\n                    Oversample = p.Oversample,",
+  "new": "Threads = 1,\n                    Seed = 1,\n                    Oversample = p.Oversample,"
+ },
+ {
+  "id": "P09",
+  "desc": "the thread count is ignored by PH4",
+  "old": "ChunkPositions = p.LcpChunk,\n                    Threads = o.Threads,",
+  "new": "ChunkPositions = p.LcpChunk,\n                    Threads = 1,"
+ },
+ {
+  "id": "P12",
+  "desc": "the scratch directory is not deleted after a successful run",
+  "old": "        DeleteScratch(full);\n        r.ScratchDirectoryExists",
+  "new": "        r.ScratchDirectoryExists"
+ },
+ {
+  "id": "P13",
+  "desc": "a failing run leaves its scratch directory",
+  "old": "        catch\n        {\n            DeleteScratch(full);\n            throw;\n        }",
+  "new": "        catch\n        {\n            throw;\n        }"
+ },
+ {
+  "id": "P14",
+  "desc": "the rank file is not deleted after PH3",
+  "old": "                File.Delete(ranksPath); // the rank file has served its only consumer\n",
+  "new": ""
+ },
+ {
+  "id": "P15",
+  "desc": "the tracker is not told that the rank file is gone",
+  "old": "                ScratchTracker.Remove(rankBytes);\n",
+  "new": ""
+ },
+ {
+  "id": "P17",
+  "desc": "the suffix array file has n entries instead of n + 1",
+  "old": "new MappedSaSink(files.Sa, n + 1)",
+  "new": "new MappedSaSink(files.Sa, n)"
+ },
+ {
+  "id": "P23",
+  "desc": "PH5 is not attached to the hook of PH4",
+  "old": "files.Overflow, lcp, scan);",
+  "new": "files.Overflow, lcp, null);"
+ },
+ {
+  "id": "P24",
+  "desc": "the hook consumer is not called for the last chunk",
+  "old": "files.Overflow, lcp, scan);",
+  "new": "files.Overflow, lcp, new LastChunkDropper(scan, n));",
+  "also": [
+   [
+    "    internal static string StatsText(",
+    "    private sealed class LastChunkDropper(ILcpChunkConsumer inner, long n) : ILcpChunkConsumer\n    {\n        public void Consume(long firstRank, ReadOnlySpan<uint> lcp)\n        {\n            if (firstRank + lcp.Length <= n) inner.Consume(firstRank, lcp);\n        }\n    }\n\n    internal static string StatsText("
+   ]
+  ]
+ },
+ {
+  "id": "P25",
+  "desc": "off by one at the chunk boundary handed to PH5: every chunk loses its last value",
+  "old": "files.Overflow, lcp, scan);",
+  "new": "files.Overflow, lcp, new ShortChunk(scan));",
+  "also": [
+   [
+    "    internal static string StatsText(",
+    "    private sealed class ShortChunk(ILcpChunkConsumer inner) : ILcpChunkConsumer\n    {\n        public void Consume(long firstRank, ReadOnlySpan<uint> lcp) => inner.Consume(firstRank, lcp.Length > 1 ? lcp[..^1] : lcp);\n    }\n\n    internal static string StatsText("
+   ]
+  ]
+ },
+ {
+  "id": "P28",
+  "desc": "the scratch tracker is not reset at the start of a run",
+  "old": "        ScratchTracker.Reset();\n        var budgets",
+  "new": "        var budgets"
+ }
+]

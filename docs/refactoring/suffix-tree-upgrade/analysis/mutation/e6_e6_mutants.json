@@ -1,0 +1,38 @@
+[
+ {
+  "id": "C01",
+  "desc": "the default thread count is one",
+  "old": "Threads = o.Int(\"threads\", 4),",
+  "new": "Threads = o.Int(\"threads\", 1),"
+ },
+ {
+  "id": "C02",
+  "desc": "the sync is off by default and on with --no-sync",
+  "old": "SyncOutputs = !o.Flag(\"no-sync\"),",
+  "new": "SyncOutputs = o.Flag(\"no-sync\"),"
+ },
+ {
+  "id": "C09",
+  "desc": "the packed text is not compared with its reference",
+  "old": "        Compare(\"pk\", res.Files.Packed, o.Get(\"verify-pk\"));\n",
+  "new": ""
+ },
+ {
+  "id": "C12",
+  "desc": "LRS_RANK is not compared",
+  "old": "new[] { \"nodecount\", \"internal\", \"lrsdepth\", \"lrsrank\" }.All",
+  "new": "new[] { \"nodecount\", \"internal\", \"lrsdepth\" }.All"
+ },
+ {
+  "id": "C14",
+  "desc": "the exit code needs only one of the RssAnon cap and a clean run",
+  "old": "bool ok = res.RssAnonPeakMb <= o.Double(\"rss-cap-mb\", RssCapMb) && res.Clean;",
+  "new": "bool ok = res.RssAnonPeakMb <= o.Double(\"rss-cap-mb\", RssCapMb) || res.Clean;"
+ },
+ {
+  "id": "C18",
+  "desc": "the text file holds the dense codes instead of the letters",
+  "old": "File.WriteAllBytes(outPath, Gen.Families.ToAscii(text));",
+  "new": "File.WriteAllBytes(outPath, text.Symbols);"
+ }
+]
