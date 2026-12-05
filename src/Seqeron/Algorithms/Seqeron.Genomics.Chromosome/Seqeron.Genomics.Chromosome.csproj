@@ -23,6 +23,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Seqeron.Genomics.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Using Include="Seqeron.Genomics.Infrastructure" />
     <Using Include="Seqeron.Genomics.Core" />
     <Using Include="Seqeron.Genomics.Analysis" />

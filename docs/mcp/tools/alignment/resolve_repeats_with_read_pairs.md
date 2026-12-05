@@ -18,8 +18,8 @@ Nodes are the unitigs of the double-stranded k-mer graph of all reads; unique no
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L63](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L63)
-- Algorithm: [De Bruijn Graph Assembly](../../../algorithms/Assembly/De_Bruijn_Graph_Assembly.md) (section 5.3.2)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L64](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L64)
+- Algorithm: [De Bruijn Graph Assembly](../../../algorithms/Assembly/De_Bruijn_Graph_Assembly.md) (section 5.3.2; R4-WP13: read-start annotation, `-ins_length` estimation, `-exp_cov auto`, `correctGraphLocally`)
 
 ## Input Schema
 
@@ -27,9 +27,9 @@ Nodes are the unitigs of the double-stranded k-mer graph of all reads; unique no
 |-----------|------|----------|-------------|
 | `pairs` | array<object> | Yes | Read pairs `{read1, read2}` as sequenced (FR). |
 | `k` | integer | Yes | k-mer size (>= 2, odd recommended). |
-| `insertLength` | number | Yes | Fragment length > 0 (`-ins_length`). |
-| `insertStdDev` | number | Yes | Insert length standard deviation > 0. |
-| `expectedCoverage` | number | Yes | Expected k-mer coverage of unique regions > 0 (`-exp_cov`). |
+| `insertLength` | number | No | Fragment length > 0 (`-ins_length`); omitted = estimated per Pebble round from pairs whose reads lie on one node (`estimateLibraryInsertLength`). |
+| `insertStdDev` | number | No | Insert length standard deviation > 0; omitted = insert/10 for a given insert length, the estimated deviation for an estimated one. |
+| `expectedCoverage` | number | No | Expected k-mer coverage of unique regions > 0 (`-exp_cov`); omitted = `-exp_cov auto` (length-weighted median node coverage, `estimated_cov`). |
 | `minPairCount` | integer | No | `-min_pair_count` (default 5). |
 | `pairedExpFraction` | number | No | `-paired_exp_fraction` (default 0.1). |
 | `minContigLength` | integer | No | Contigs shorter than this are dropped (default 0). |
@@ -39,12 +39,13 @@ Nodes are the unitigs of the double-stranded k-mer graph of all reads; unique no
 | `matePair` | boolean | No | Library 1 is a mate-pair (shadow) library, `-shortMatePaired yes` (default false). |
 | `sameStrand` | boolean | No | Library 1 reads are same-strand (circularisation): the first read of each pair is reverse-complemented (default false = FR). |
 | `pairs2` | array<object> | No | Second library read pairs (`-shortPaired2`). |
-| `insertLength2` | number | No | Second library fragment length > 0 (`-ins_length2`), required with `pairs2`. |
-| `insertStdDev2` | number | No | Second library standard deviation > 0 (`-ins_length2_sd`), required with `pairs2`. |
+| `insertLength2` | number | No | Second library fragment length > 0 (`-ins_length2`); omitted = estimated. |
+| `insertStdDev2` | number | No | Second library standard deviation > 0 (`-ins_length2_sd`); omitted = insert/10 or the estimated deviation. |
 | `matePair2` | boolean | No | Second library is a mate-pair library (`-shortMatePaired2 yes`). |
 | `sameStrand2` | boolean | No | Second library reads are same-strand (circularisation). |
 | `cleanGraph` | boolean | No | Run tip clipping, Tour Bus and `clipTipsHard` before Pebble (default false). |
 | `coverageCutoff` | number | No | `-cov_cutoff` (0 = off). |
+| `localCorrection` | boolean | No | Run `correctGraphLocally` (local tip clipping / Tour Bus that handicap nodes of the marked area) before every Pebble step (default true = Velvet). |
 
 ## Output Schema
 
@@ -55,7 +56,7 @@ Nodes are the unitigs of the double-stranded k-mer graph of all reads; unique no
 | Code | Message |
 |------|---------|
 | - | ArgumentException: pairs is null |
-| - | ArgumentOutOfRangeException: k < 2, insertLength / insertStdDev / expectedCoverage <= 0, insertLength2 / insertStdDev2 <= 0 with pairs2, negative minPairCount / pairedExpFraction / minContigLength / coverageCutoff |
+| - | ArgumentOutOfRangeException: k < 2, a given insertLength / insertStdDev / expectedCoverage <= 0, a given insertLength2 / insertStdDev2 <= 0, negative minPairCount / pairedExpFraction / minContigLength / coverageCutoff |
 
 ## Examples
 

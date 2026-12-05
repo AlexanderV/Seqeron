@@ -285,7 +285,7 @@ public static partial class SequenceAssembler
             }
 
             int oreadGaps = MaxGapsFor(o, ominscCur);
-            var results = new List<GappedHit>();
+            IEnumerable<GappedHit> results = [];
             bool ofw = true;
             if (Pe.OtherMate(m == 0, fw, off, ordlen + oreadGaps, l1, l2, out bool oleft, out long oll, out long olr, out long orl, out long orr, out ofw))
             {
@@ -300,41 +300,30 @@ public static partial class SequenceAssembler
                 {
                     string oread = ofw ? ost.Read : ost.Rc;
                     int[] opens = ofw ? ost.PenFw : ost.PenRc;
-                    var forbidden = new HashSet<long>();
-                    int nCeil = (int)Math.Min(o.NCeilFraction * ordlen, ordlen);
-                    while (results.Count <= 8 * ordlen + 8)
-                    {
-                        int fmin = int.MaxValue, fmax = int.MinValue;
-                        foreach (long key in forbidden)
-                        {
-                            int rp = (int)(key & 0xFFFFFFFFL);
-                            fmin = Math.Min(fmin, rp); fmax = Math.Max(fmax, rp);
-                        }
-
-                        var win = new GappedWindow(oread, opens, ctx.Upper, (int)rl, (int)rr + 1, o, ominscCur, forbidden.Count == 0 ? null : forbidden, fmin, fmax);
-                        if (win.BestScore < ominscCur) break;
-                        var res = win.Traceback(!ofw);
-                        foreach (var (r, c) in res.Cells) forbidden.Add(CellKey(r, c));
-                        if (res.NColumns > nCeil) continue;
-                        results.Add(res);
-                    }
+                    results = NextAlignments(oread, opens, ctx.Upper, (int)rl, (int)rr + 1, o, ominscCur, ofw,
+                        (int)Math.Min(o.NCeilFraction * ordlen, ordlen), (int)(8 * ordlen + 8), (int)triml, (int)maxgap, (int)(refr - refl + 1 - maxgap - 1), () => ominscCur, ost.Rnd);
                 }
             }
 
-            var mates = new List<GappedHit>();
-            foreach (var res in results)
+            IEnumerable<GappedHit> MateStream()
             {
-                if (!Overlaps(ost.RedCells, res))
-                    foreach (var (r, c) in res.Cells) ost.RedCells.Add(CellKey(r, c));
-                mates.Add(res);
+                foreach (var res in results)
+                {
+                    if (!Overlaps(ost.RedCells, res))
+                        foreach (var (r, c) in res.Cells) ost.RedCells.Add(CellKey(r, c));
+                    yield return res;
+                }
             }
 
-            if (mates.Count == 0)
+            using var mateEnum = MateStream().GetEnumerator();
+            bool hasMate = mateEnum.MoveNext();
+            if (!hasMate)
                 return ReportAnchorUnpaired(m, aln, h) ? AnchorResult.Policy : AnchorResult.None;
 
             bool didAnchor = false;
-            foreach (var oa in mates)
+            for (bool more = hasMate; more; more = mateEnum.MoveNext())
             {
+                var oa = mateEnum.Current;
                 if (DoneConcordant(h))
                 {
                     if (!didAnchor)
@@ -474,7 +463,7 @@ public static partial class SequenceAssembler
         for (int m = 0; m < 2; m++)
         {
             if (done[m]) continue;
-            mm1s[m] = AllAcgt(sts[m].Read) ? OneMismatchHits(index, sts[m], true) : [];
+            mm1s[m] = OneMismatchHits(index, sts[m], true, options.NPenalty);
             foreach (var x in mm1s[m]!) nelt[m] += x.Hi - x.Lo;
         }
 

@@ -10,6 +10,9 @@ namespace Seqeron.Mcp.Chromosome.Models;
 /// </summary>
 public record NamedSequence(string Id, string Sequence);
 
+/// <summary>One external splice-site score of miniprot's <c>--spsc</c> file: contig name, 0-based position, strand, type D (donor) or A (acceptor), score.</summary>
+public record SpliceSiteScore(string Contig, long Position, string Strand, string Type, int Score);
+
 /// <summary>
 /// Chromosome descriptor used for karyotype analysis.
 /// </summary>

@@ -475,9 +475,10 @@ public static partial class SequenceAssembler
         }
 
         /// <summary>The state (M, E or F) whose score equals H at the cell; ties M, then E.</summary>
-        private char StateOf(int idx)
+        private char StateOf(int idx, bool bowtieTies = false)
         {
             if (_m[idx] == _h[idx]) return 'M';
+            if (bowtieTies) return _f[idx] == _h[idx] ? 'F' : 'E'; // reference gap (H-up open / F-up extend) before read gap
             return _e[idx] == _h[idx] ? 'E' : 'F';
         }
 
@@ -526,8 +527,122 @@ public static partial class SequenceAssembler
             }
         }
 
-        /// <summary>Traceback from the best cell (diagonal preferred to a read gap to a reference gap; extension before opening).</summary>
-        public GappedHit Traceback(bool reverse)
+        /// <summary>
+        /// <c>SwAligner::nextAlignment</c> (end-to-end, monotone) on this window as a lazy sequence; see <see cref="NextAlignments"/>. The window is filled once
+        /// (no excluded cells): candidates are the last-row cells with score &gt;= <paramref name="minsc"/>, sorted by <c>DpBtCandidate::operator&lt;</c> (score,
+        /// row, column all descending); a candidate whose start cell was passed by an earlier backtrace is skipped without a draw, any other draws
+        /// <c>reseed</c> from <paramref name="rnd"/> and walks ONE deterministic path (<c>backtraceNucleotidesEnd2EndSseU8</c>: diagonal, H-up open, F-up
+        /// extend, H-left open, E-left extend; open before extend inside the E and F states); every visited cell is marked reported-through at once and
+        /// reaching a marked cell fails the attempt (a popped branch cell is marked too, so the branch stack never helps); a path touching no core diagonal
+        /// (<paramref name="corel"/>..<paramref name="corer"/> of <c>col - row + triml</c>) or with more than <paramref name="nCeil"/> N columns is rejected.
+        /// </summary>
+        public IEnumerable<GappedHit> BowtieAlignments(bool reverse, int minsc, Func<int> minscNow, int nCeil, int cap, int triml, int corel, int corer, Bowtie2RandomSource rnd)
+        {
+            int gbar = _o.GapBarrier, rdgO = _o.ReadGapOpen + _o.ReadGapExtend, rdgE = _o.ReadGapExtend;
+            int rfgO = _o.RefGapOpen + _o.RefGapExtend, rfgE = _o.RefGapExtend, nPen = _o.NPenalty;
+            var cands = new List<(int Score, int Col)>();
+            for (int j = 1; j <= _w; j++)
+            {
+                int sc = _h[_l * _stride + j];
+                if (sc > Unreachable / 2 && sc >= minsc) cands.Add((sc, j));
+            }
+
+            cands.Sort((a, b) => a.Score != b.Score ? b.Score.CompareTo(a.Score) : b.Col.CompareTo(a.Col));
+            var reported = new HashSet<long>();
+            int n = 0;
+            foreach (var (sc, j0) in cands)
+            {
+                if (sc < minscNow()) continue;
+                if (reported.Contains((long)_l * _stride + j0)) continue;
+                unchecked
+                {
+                    uint reseed = rnd.NextU32() + 1;
+                    rnd.Init(minsc >= -254 ? reseed + 1 : reseed);
+                }
+
+                int i = _l, jj = j0;
+                char ct = 'H';
+                var ops = new List<char>();
+                var cells = new List<(int Row, int Col)>();
+                bool ok = true, core = false;
+                while (true)
+                {
+                    long key = (long)i * _stride + jj;
+                    if (!reported.Add(key)) { ok = false; break; }
+                    if (jj - i + triml >= corel && jj - i + triml <= corer) core = true;
+                    int r = i - 1, idx = i * _stride + jj;
+                    if (i == 1)
+                    {
+                        ops.Add('M'); cells.Add((r, _ws + jj - 1));
+                        break;
+                    }
+
+                    if (ct == 'E')
+                    {
+                        bool open = _h[idx - 1] > Unreachable / 2 && _h[idx - 1] - rdgO == _e[idx];
+                        ops.Add('D'); jj--; ct = open ? 'H' : 'E';
+                    }
+                    else if (ct == 'F')
+                    {
+                        bool open = _h[idx - _stride] > Unreachable / 2 && _h[idx - _stride] - rfgO == _f[idx];
+                        ops.Add('I'); i--; ct = open ? 'H' : 'F';
+                    }
+                    else
+                    {
+                        int cur = _h[idx], mask = 0;
+                        if (r >= gbar && r <= _l - 1 - gbar)
+                        {
+                            if (_h[idx - _stride] > Unreachable / 2 && cur == _h[idx - _stride] - rfgO) mask |= 1;
+                            if (_h[idx - 1] > Unreachable / 2 && cur == _h[idx - 1] - rdgO) mask |= 2;
+                            if (_f[idx - _stride] > Unreachable / 2 && cur == _f[idx - _stride] - rfgE) mask |= 4;
+                            if (_e[idx - 1] > Unreachable / 2 && cur == _e[idx - 1] - rdgE) mask |= 8;
+                        }
+
+                        int prev = _h[idx - _stride - 1];
+                        char rc = _read[r], fc = _ref[_ws + jj - 1];
+                        if (prev > Unreachable / 2 && cur == prev + SubstitutionScore(IsUnambiguousBase(rc), rc, fc, _pen[r], nPen)) mask |= 16;
+                        if ((mask & 16) != 0) { ops.Add('M'); cells.Add((r, _ws + jj - 1)); i--; jj--; }
+                        else if ((mask & 1) != 0) { ops.Add('I'); i--; }
+                        else if ((mask & 4) != 0) { ops.Add('I'); i--; ct = 'F'; }
+                        else if ((mask & 2) != 0) { ops.Add('D'); jj--; }
+                        else if ((mask & 8) != 0) { ops.Add('D'); jj--; ct = 'E'; }
+                        else { ok = false; break; }
+                    }
+                }
+
+                if (!ok || !core) continue;
+                var hit = new GappedHit { Reverse = reverse, Score = sc, RefEnd = _ws + j0 };
+                ops.Reverse(); cells.Reverse();
+                foreach (char op in ops)
+                {
+                    if (hit.Ops.Count > 0 && hit.Ops[^1].Op == op) hit.Ops[^1] = (op, hit.Ops[^1].Length + 1);
+                    else hit.Ops.Add((op, 1));
+                }
+
+                foreach (var (r, refPos) in cells)
+                {
+                    hit.Cells.Add((r, refPos));
+                    char rc = _read[r], fc = _ref[refPos];
+                    if (!IsUnambiguousBase(rc) || !IsUnambiguousBase(fc)) hit.NColumns++;
+                    else if (rc == fc) hit.Matches++;
+                }
+
+                if (hit.NColumns > nCeil) continue;
+                hit.ReadStart = cells[0].Row;
+                hit.RefStart = cells[0].Col;
+                n++;
+                yield return hit;
+                if (n > cap) yield break;
+            }
+        }
+
+        /// <summary>
+        /// Traceback from the best cell. Default tie rule: diagonal, then read gap, then reference gap; gap extension before opening. With
+        /// <paramref name="bowtieTies"/> the rule of <c>SwAligner::backtraceNucleotidesEnd2EndSseU8</c> (the random choice is compiled out there, <c>#if 1</c>):
+        /// diagonal, then reference gap (open from H above before extend of F), then read gap (open from H left before extend of E); inside a gap state the
+        /// opening is preferred to the extension.
+        /// </summary>
+        public GappedHit Traceback(bool reverse, bool bowtieTies = false)
         {
             var hit = new GappedHit { Reverse = reverse, Score = BestScore, RefEnd = _ws + BestCol };
             int i = BestRow, j = BestCol;
@@ -550,21 +665,26 @@ public static partial class SequenceAssembler
                     if (i == 1) break;
                     int prev = _h[idx - _stride - 1];
                     if (_local && prev <= 0) break; // the local alignment starts here
-                    state = StateOf(idx - _stride - 1);
+                    state = StateOf(idx - _stride - 1, bowtieTies);
                     i--; j--;
                 }
                 else if (state == 'E')
                 {
                     ops.Add('D');
                     int left = idx - 1;
-                    state = _e[left] > Unreachable / 2 && _e[idx] == _e[left] - rdgE ? 'E' : StateOf(left);
+                    if (bowtieTies)
+                        state = _h[left] > Unreachable / 2 && _h[left] - _o.ReadGapOpen - _o.ReadGapExtend == _e[idx] ? StateOf(left, true) : 'E';
+                    else
+                        state = _e[left] > Unreachable / 2 && _e[idx] == _e[left] - rdgE ? 'E' : StateOf(left);
                     j--;
                 }
                 else
                 {
                     ops.Add('I');
                     int up = idx - _stride;
-                    if (_f[up] > Unreachable / 2 && _f[idx] == _f[up] - rfgE) state = 'F';
+                    if (bowtieTies)
+                        state = _h[up] > Unreachable / 2 && _h[up] - _o.RefGapOpen - _o.RefGapExtend == _f[idx] ? StateOf(up, true) : 'F';
+                    else if (_f[up] > Unreachable / 2 && _f[idx] == _f[up] - rfgE) state = 'F';
                     else state = StateOf(up);
                     i--;
                 }

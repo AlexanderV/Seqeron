@@ -35,6 +35,15 @@ public static class BlastProteinExtension
     /// <summary>Default gap trigger in bits (22).</summary>
     public const double GapTriggerBits = 22;
 
+    /// <summary><c>BLAST_SEQSRC_MINLENGTH</c> (<c>blast_seqsrc.h</c>): the minimum sequence length a BLAST database without a stored minimum reports.</summary>
+    public const int BlastSeqSrcMinLength = 10;
+
+    /// <summary><c>CODON_LENGTH</c>.</summary>
+    public const int CodonLength = 3;
+
+    /// <summary>The subject length of the tblastn hit-saving cut-off: <c>BLAST_SEQSRC_MINLENGTH / CODON_LENGTH</c> = 3 (<c>BLAST_GapAlignSetUp</c>).</summary>
+    public const int CutoffSubjectLength = BlastSeqSrcMinLength / CodonLength;
+
     internal const byte OpSub = 0, OpDel = 1, OpIns = 2;
     private const int MinInt = int.MinValue / 2;
     private const byte Sub = 0, Del = 1, Ins = 2; // Del: subject residue against a gap; Ins: query residue against a gap
@@ -60,9 +69,10 @@ public static class BlastProteinExtension
 
     /// <summary>
     /// <c>BlastInitialWordParametersNew/Update</c> and <c>BlastHitSavingParametersNew</c> for tblastn BLOSUM62 11/1:
-    /// gap trigger (Int4)((22·ln2 + ln K)/λ) = 41, cut-off from <c>BLAST_SpougeEtoS</c> at the smallest subject length,
+    /// gap trigger (Int4)((22·ln2 + ln K)/λ) = 41, cut-off from <c>BLAST_SpougeEtoS</c> at the subject length <see cref="CutoffSubjectLength"/> (= 3, sourced: <c>BLAST_SEQSRC_MINLENGTH / CODON_LENGTH</c>),
     /// lowered by <c>BLAST_Cutoffs</c> (E 1, gap decay 0.1) when sum statistics are on. The ungapped λ, K are the
     /// query-specific block of <see cref="BlastUngappedKarlin.Compute"/> (<paramref name="ungapped"/>; null = the standard 0.3176/0.134).
+    /// <paramref name="minSubjectLength"/> is kept for compatibility and unused: a BLAST database search always uses <see cref="CutoffSubjectLength"/>.
     /// </summary>
     public static Parameters ComputeParameters(int queryLength, long minSubjectLength, long dbLength, double expect, bool sumStatistics,
         BlastUngappedKarlin.Block? ungapped = null, double cutoffStretch = 1.0)
@@ -74,11 +84,14 @@ public static class BlastProteinExtension
         int gapTrigger = (int)((GapTriggerBits * ln2 + u.LogK) / u.Lambda);
         int xInit = (int)Math.Ceiling(UngappedXDropBits * ln2 / u.Lambda);
         // BlastHitSavingParametersUpdate: BLAST_SpougeEtoS(e, kbp, gbp, query_length, avg_subject_length) returns the largest score whose
-        // E-value still exceeds e and is used unchanged as the cut-off. In the installed tblastn 2.12.0 the subject length handed to it is the
-        // constant 3 (not the minimum subject length): E_c(S) = Spouge(S + 1; m, n = 3, db = total / 3) reproduces the score at which a weak
-        // HSP appears as -evalue is raised (thresholds of ~80 HSPs over 14 databases of 1-3 contigs, 12-1800 nt, m 30-300: fit error at the
-        // 5e-4 resolution of the bisection; shifts of the score by 0 and of n by +-1 are rejected by 3-5 orders of magnitude).
-        const int CutoffSubjectLength = 3;
+        // E-value still exceeds e and is used unchanged as the cut-off. The subject length handed to it is the constant CutoffSubjectLength = 3
+        // (R4-WP13, F640: sourced). bsetup.c BLAST_GapAlignSetUp: min_subject_length = BlastSeqSrcGetMinSeqLen(seq_src), divided by CODON_LENGTH
+        // for a translated subject, is passed to BlastHitSavingParametersNew -> BlastHitSavingParametersUpdate(avg_subject_length). For a BLAST
+        // database s_SeqDbGetMinLength returns CSeqDBImpl::m_MinLength, which the constructor sets to BLAST_SEQSRC_MINLENGTH (= 10,
+        // blast_seqsrc.h) because a plain makeblastdb volume stores no minimum length (CSeqDBImpl::x_GetMinLength reads the alias file: 0):
+        // 10 / 3 = 3. It does not depend on the contigs. (-subject FASTA searches use s_MultiSeqGetMinLength = max(real minimum, 10) and the per-
+        // subject statistics of BLAST_OneSubjectUpdateParameters; they are not modelled: 7 of the 110 biased cases differ between -db and -subject.)
+        // Measured earlier: E_c(S) = Spouge(S + 1; m, n = 3, db = total / 3) reproduces the score at which a weak HSP appears as -evalue is raised.
         long n = CutoffSubjectLength;
         int cutoffMax = SpougeEtoS(cutoffStretch * expect, spouge, gapped.Lambda, queryLength, n, dbLength);
         int cutoff = cutoffMax;
@@ -598,7 +611,14 @@ public static class BlastProteinExtension
 
     // ---------------- list-level operations ----------------
 
-    /// <summary><c>Blast_HSPListPurgeHSPsWithCommonEndpoints</c> with <c>purge = TRUE</c> (protein programs): same start or same end → keep the first.</summary>
+    /// <summary>
+    /// <c>Blast_HSPListPurgeHSPsWithCommonEndpoints</c> with <c>purge = TRUE</c> (protein programs): same start or same end → keep the first.
+    /// <b>The subject frame is not compared</b> (R4-WP13, F640): the traceback list holds the HSPs of all six frames, and the installed tblastn 2.12.0
+    /// purges a weak HSP of one strand whose (query end, subject end) or (query start, subject start) frame offsets coincide numerically with those of a
+    /// better HSP of the other strand (140 planted cases of <c>tblastn_endpoint_oracle.py</c>: 36 lists differ when the frame is compared, 0 when it is
+    /// not; biased-corpus case 41). The master text of <c>blast_hits.c</c> that was opened compares <c>hsp-&gt;subject.frame</c> in this function, so that
+    /// comparison was added after 2.12.0; the engine follows the installed binary. The preliminary lists are per frame, so the omission only acts in the traceback.
+    /// </summary>
     private static void PurgeCommonEndpoints(List<Hsp> list)
     {
         if (list.Count == 0) return;
@@ -616,7 +636,7 @@ public static class BlastProteinExtension
             return c != 0 ? c : y.SEnd.CompareTo(x.SEnd);
         });
         for (int i = 0; i < list.Count; i++)
-            while (i + 1 < list.Count && list[i].QStart == list[i + 1].QStart && list[i].SStart == list[i + 1].SStart && list[i].Frame == list[i + 1].Frame)
+            while (i + 1 < list.Count && list[i].QStart == list[i + 1].QStart && list[i].SStart == list[i + 1].SStart)
                 list.RemoveAt(i + 1);
         list.Sort((x, y) =>
         {
@@ -630,7 +650,7 @@ public static class BlastProteinExtension
             return c != 0 ? c : y.SStart.CompareTo(x.SStart);
         });
         for (int i = 0; i < list.Count; i++)
-            while (i + 1 < list.Count && list[i].QEnd == list[i + 1].QEnd && list[i].SEnd == list[i + 1].SEnd && list[i].Frame == list[i + 1].Frame)
+            while (i + 1 < list.Count && list[i].QEnd == list[i + 1].QEnd && list[i].SEnd == list[i + 1].SEnd)
                 list.RemoveAt(i + 1);
     }
 

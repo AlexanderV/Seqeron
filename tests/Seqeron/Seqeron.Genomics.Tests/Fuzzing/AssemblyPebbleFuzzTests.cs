@@ -52,4 +52,31 @@ public class AssemblyPebbleFuzzTests
                 Assert.That(c.Count(ch => ch != 'N'), Is.LessThanOrEqualTo(total));
         }
     }
+
+    [Test]
+    public void ResolveRepeatsWithLibraries_EstimatedInsertAndAutoCoverage_NeverThrow_AndAreDeterministic()
+    {
+        // R4-WP13: libraries without an insert length (estimated each round), -exp_cov auto, correctGraphLocally on and off
+        var rng = new Random(20261207);
+        for (int it = 0; it < 40; it++)
+        {
+            var reads = Enumerable.Range(0, rng.Next(2, 30)).Select(_ => Rand(rng, rng.Next(0, 80))).ToList();
+            var libs = new List<PebbleLibrary>();
+            for (int l = 0; l < rng.Next(0, 3); l++)
+            {
+                var pairs = Enumerable.Range(0, rng.Next(0, 8)).Select(_ => rng.Next(reads.Count)).Select(a => (a, (a + 1 + rng.Next(reads.Count - 1)) % reads.Count)).ToList();
+                libs.Add(new PebbleLibrary(pairs, rng.Next(2) == 0 ? null : rng.Next(50, 600), rng.Next(2) == 0 ? null : rng.Next(5, 60), rng.Next(2) == 0));
+            }
+
+            int k = rng.Next(3, 12) | 1;
+            double? cov = rng.Next(2) == 0 ? null : 5;
+            bool local = rng.Next(2) == 0;
+            IReadOnlyList<string> got = null!;
+            Assert.DoesNotThrow(() => got = SequenceAssembler.ResolveRepeatsWithLibraries(reads, libs, k, cov, localCorrection: local));
+            Assert.That(got, Is.EqualTo(SequenceAssembler.ResolveRepeatsWithLibraries(reads, libs, k, cov, localCorrection: local)));
+            int total = reads.Sum(r => r.Length);
+            foreach (string c in got)
+                Assert.That(c.Count(ch => ch != 'N'), Is.LessThanOrEqualTo(total));
+        }
+    }
 }

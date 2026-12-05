@@ -18,11 +18,11 @@ public enum ReadPairOrientation
 /// (Velvet read category: <c>-shortPaired</c> / <c>-shortPaired2</c>, <c>-ins_length[2]</c>, <c>-ins_length[2]_sd</c>, <c>-shortMatePaired[2]</c>).
 /// </summary>
 /// <param name="Pairs">Index pairs into the read list (mate 1, mate 2).</param>
-/// <param name="InsertLength">Fragment length &gt; 0 (<c>-ins_length</c>).</param>
-/// <param name="InsertStdDev">Fragment length standard deviation &gt; 0 (<c>-ins_length_sd</c>; Velvet's default is insert/10).</param>
+/// <param name="InsertLength">Fragment length &gt; 0 (<c>-ins_length</c>); <c>null</c> = not given: Velvet then estimates it from the pairs whose two reads lie on one node (<c>estimateLibraryInsertLength</c> in <c>scaffold.c</c>, repeated at the start of every Pebble round on the current graph).</param>
+/// <param name="InsertStdDev">Fragment length standard deviation &gt; 0 (<c>-ins_length_sd</c>); <c>null</c> = Velvet's default insert/10 (integer division) for a given insert length, the estimated deviation for an estimated one.</param>
 /// <param name="MatePair">Velvet <c>-shortMatePaired yes</c> ("shadow" library): its pairs are projected in a separate pass after the paired-end connections and skipped where a clean, supported connection in the opposite orientation exists; the library joins the Pebble rounds from its own round on.</param>
 /// <param name="Orientation">Read orientation of the library (see <see cref="ReadPairOrientation"/>).</param>
-public sealed record PebbleLibrary(IReadOnlyList<(int Read1, int Read2)> Pairs, double InsertLength, double InsertStdDev,
+public sealed record PebbleLibrary(IReadOnlyList<(int Read1, int Read2)> Pairs, double? InsertLength, double? InsertStdDev,
     bool MatePair = false, ReadPairOrientation Orientation = ReadPairOrientation.ForwardReverse);
 
 public static partial class SequenceAssembler
@@ -51,7 +51,7 @@ public static partial class SequenceAssembler
     /// <param name="k">k-mer size (≥ 2; odd recommended so no k-mer is its own reverse complement).</param>
     /// <param name="insertLength">Fragment length &gt; 0.</param>
     /// <param name="insertStdDev">Fragment length standard deviation &gt; 0.</param>
-    /// <param name="expectedCoverage">Velvet <c>-exp_cov</c> (k-mer coverage of unique regions, &gt; 0).</param>
+    /// <param name="expectedCoverage">Velvet <c>-exp_cov</c> (k-mer coverage of unique regions, &gt; 0); <c>null</c> = <c>-exp_cov auto</c>: the length-weighted median node coverage of the unitig graph (<c>estimated_cov</c> in <c>graphStats.c</c>; taken before <c>-cov_cutoff</c>; with <paramref name="cleanGraph"/> after the full cleaning, Velvet takes it before <c>clipTipsHard</c>); a graph with a median of 0 skips Pebble as Velvet does.</param>
     /// <param name="minPairCount">Velvet <c>-min_pair_count</c> (default 5).</param>
     /// <param name="pairedExpFraction">Velvet <c>-paired_exp_fraction</c> (default 0.1).</param>
     /// <param name="minContigLength">Contigs shorter than this are dropped (default 0 = all nodes).</param>
@@ -59,11 +59,13 @@ public static partial class SequenceAssembler
     /// <param name="scaffolding">Velvet <c>-scaffolding</c> (default yes): gap jumps; <c>false</c> = the earlier behaviour without N gaps.</param>
     /// <param name="cleanGraph">Run Velvet's graph cleaning before Pebble (<c>run2.c</c>: tip clipping, <c>correctGraph</c> = Tour Bus, <c>clipTipsHard</c>; the same functions as <see cref="AssembleDeBruijn(IReadOnlyList{string}, AssemblyParameters?, bool, bool, int, double, bool, bool, int, double, int, bool, bool)"/>); default false = the raw unitig graph of the earlier port.</param>
     /// <param name="coverageCutoff">Velvet <c>-cov_cutoff</c> (<c>removeLowCoverageNodesAndDenounceDubiousReads</c>; 0 = off). Reads on removed nodes simply no longer map (Velvet marks them dubious and detaches their pairs).</param>
+    /// <param name="localCorrection">Velvet runs <c>correctGraphLocally</c> (<see cref="VelvetLocalCorrection"/>) at the start of every <c>expandLongNode</c> step; <c>false</c> = the earlier behaviour without it.</param>
     /// <returns>Contigs (strand-canonical, longest first).</returns>
     public static IReadOnlyList<string> ResolveRepeatsWithReadPairs(
         IReadOnlyList<string> reads, IReadOnlyList<(int Read1, int Read2)> pairs, int k, double insertLength,
-        double insertStdDev, double expectedCoverage, int minPairCount = 5, double pairedExpFraction = 0.1,
-        int minContigLength = 0, bool singleReadConnections = true, bool scaffolding = true, bool cleanGraph = false, double coverageCutoff = 0)
+        double insertStdDev, double? expectedCoverage, int minPairCount = 5, double pairedExpFraction = 0.1,
+        int minContigLength = 0, bool singleReadConnections = true, bool scaffolding = true, bool cleanGraph = false, double coverageCutoff = 0,
+        bool localCorrection = true)
     {
         ArgumentNullException.ThrowIfNull(reads);
         ArgumentNullException.ThrowIfNull(pairs);
@@ -71,7 +73,7 @@ public static partial class SequenceAssembler
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(insertLength);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(insertStdDev);
         return ResolveRepeatsWithLibraries(reads, [new PebbleLibrary(pairs, insertLength, insertStdDev)], k, expectedCoverage,
-            minPairCount, pairedExpFraction, minContigLength, singleReadConnections, scaffolding, cleanGraph, coverageCutoff);
+            minPairCount, pairedExpFraction, minContigLength, singleReadConnections, scaffolding, cleanGraph, coverageCutoff, localCorrection);
     }
 
     /// <summary>
@@ -79,16 +81,17 @@ public static partial class SequenceAssembler
     /// an empty library list runs the single-read connections alone (<c>-ins_length</c> unset: no paired expectation). See the pair overload for the algorithm.
     /// </summary>
     public static IReadOnlyList<string> ResolveRepeatsWithLibraries(
-        IReadOnlyList<string> reads, IReadOnlyList<PebbleLibrary> libraries, int k, double expectedCoverage,
+        IReadOnlyList<string> reads, IReadOnlyList<PebbleLibrary> libraries, int k, double? expectedCoverage,
         int minPairCount = 5, double pairedExpFraction = 0.1, int minContigLength = 0, bool singleReadConnections = true,
-        bool scaffolding = true, bool cleanGraph = false, double coverageCutoff = 0)
+        bool scaffolding = true, bool cleanGraph = false, double coverageCutoff = 0, bool localCorrection = true)
     {
         ArgumentNullException.ThrowIfNull(reads);
         ArgumentNullException.ThrowIfNull(libraries);
         if (double.IsNaN(coverageCutoff) || coverageCutoff < 0)
             throw new ArgumentOutOfRangeException(nameof(coverageCutoff), coverageCutoff, "The coverage cut-off must be a non-negative number (0 = off).");
         ValidateDeBruijnK(k);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(expectedCoverage);
+        if (expectedCoverage is { } ec)
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(ec);
         ArgumentOutOfRangeException.ThrowIfNegative(minPairCount);
         ArgumentOutOfRangeException.ThrowIfNegative(pairedExpFraction);
         ArgumentOutOfRangeException.ThrowIfNegative(minContigLength);
@@ -98,8 +101,14 @@ public static partial class SequenceAssembler
         {
             ArgumentNullException.ThrowIfNull(lib);
             ArgumentNullException.ThrowIfNull(lib.Pairs);
-            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(lib.InsertLength);
-            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(lib.InsertStdDev);
+            if (lib.InsertLength is { } il)
+            {
+                ArgumentOutOfRangeException.ThrowIfNegativeOrZero(il);
+                if (lib.InsertStdDev is null && (int)il / 10 < 1)
+                    throw new ArgumentOutOfRangeException(nameof(libraries), "The default standard deviation insert/10 needs an insert length of at least 10.");
+            }
+            if (lib.InsertStdDev is { } isd)
+                ArgumentOutOfRangeException.ThrowIfNegativeOrZero(isd);
             foreach (var (a, b) in lib.Pairs)
                 if (a < 0 || b < 0 || a >= reads.Count || b >= reads.Count || a == b)
                     throw new ArgumentOutOfRangeException(nameof(libraries), "Pair indices must address two different reads.");
@@ -110,8 +119,55 @@ public static partial class SequenceAssembler
             if (lib.Orientation == ReadPairOrientation.SameStrand)
                 foreach (var (a, _) in lib.Pairs)
                     folded[a] = ReverseComplement(folded[a]);
-        var state = new PebbleGraph(folded, libraries, k, expectedCoverage, minPairCount, pairedExpFraction, singleReadConnections, scaffolding, cleanGraph, coverageCutoff);
+        double cov;
+        if (expectedCoverage is { } given)
+            cov = given;
+        else
+        {
+            // -exp_cov auto (run2.c): estimated_cov on the graph; 0 / -1 = no expected coverage, Velvet then resolves nothing
+            cov = EstimateExpectedCoverage(BuildUnitigNodes(folded, k, 1.0, cleanGraph, 0), k);
+            if (cov <= 0)
+            {
+                var plain = BuildUnitigNodes(folded, k, 1.0, cleanGraph, coverageCutoff);
+                var chains = new Dictionary<int, string>();
+                for (int i = 0; i < plain.Count; i++)
+                    chains[i + 1] = plain[i].Seq;
+                ConcatenateOneToOneChains(chains, k);
+                return CanonicalContigs(chains, minContigLength);
+            }
+        }
+
+        var state = new PebbleGraph(folded, libraries, k, cov, minPairCount, pairedExpFraction, singleReadConnections, scaffolding, cleanGraph, coverageCutoff, localCorrection);
         return state.Run(minContigLength);
+    }
+
+    /// <summary>The short-read markers (<c>ShortReadMarker</c>: position and offset of the read's first k-mer on the node) of the unitig graph of <paramref name="reads"/> (test hook).</summary>
+    internal static List<(int Node, int Read, int Position, int Offset)> PebbleReadMarkers(IReadOnlyList<string> reads, int k)
+    {
+        ValidateDeBruijnK(k);
+        var folded = reads.Select(r => r == null ? string.Empty : FoldToAcgt(r)).ToList();
+        return new PebbleGraph(folded, [], k, 1.0, 5, 0.1, true, true, false, 0, false).AllMarkers();
+    }
+
+    /// <summary>
+    /// Velvet <c>estimated_cov</c> (<c>graphStats.c</c>, <c>-exp_cov auto</c>): the nodes (one per twin pair) sorted by coverage per k-mer
+    /// (<c>getTotalCoverage / getNodeLength</c>, double), the first whose cumulative length reaches <c>(Σ length) / 2</c> (integer division) gives the result; 0 for an empty graph.
+    /// </summary>
+    internal static double EstimateExpectedCoverage(IReadOnlyList<(string Seq, long Cov, bool Unique)> nodes, int k)
+    {
+        if (nodes.Count == 0)
+            return 0;
+        var items = nodes.Select(n => (Length: (long)(n.Seq.Length - k + 1), n.Cov)).OrderBy(n => (double)n.Cov / n.Length).ToList();
+        long half = items.Sum(n => n.Length) / 2;
+        long sum = 0;
+        foreach (var (length, cov) in items)
+        {
+            sum += length;
+            if (sum >= half)
+                return (double)cov / length;
+        }
+
+        return -1;
     }
 
     /// <summary>
@@ -172,6 +228,10 @@ public static partial class SequenceAssembler
         private readonly double[] _libVar;
         private readonly double[] _libSd;
         private readonly bool[] _libShadow;
+        private readonly bool[] _libAuto;
+        private readonly IReadOnlyList<PebbleLibrary> _libs;
+        private readonly bool _local;
+        private Dictionary<string, int>? _arcCounts;
         private readonly int _pairedLibs;
         private int _round; // Velvet PEBBLE_ROUND_NUM during the projection (incremented before testConnection)
         private readonly Dictionary<int, string> _nodes = new();
@@ -181,12 +241,14 @@ public static partial class SequenceAssembler
         private readonly Dictionary<int, int> _lib = new();
 
         public PebbleGraph(List<string> reads, IReadOnlyList<PebbleLibrary> libs, int k, double expCov, int minPair, double frac,
-            bool singleReads, bool jumps, bool cleanGraph, double coverageCutoff)
+            bool singleReads, bool jumps, bool cleanGraph, double coverageCutoff, bool localCorrection)
         {
-            _reads = reads; _k = k; _minPair = minPair; _frac = frac; _single = singleReads; _jumps = jumps;
-            _libIns = libs.Select(l => (int)l.InsertLength).ToArray();
-            _libSd = libs.Select(l => l.InsertStdDev).ToArray();
-            _libVar = libs.Select(l => l.InsertStdDev * l.InsertStdDev).ToArray();
+            _reads = reads; _k = k; _minPair = minPair; _frac = frac; _single = singleReads; _jumps = jumps; _local = localCorrection; _libs = libs;
+            // run2.c: an unset insert length stays -1 (estimated at every round start); a given one without deviation gets insert / 10 (Coordinate division)
+            _libAuto = libs.Select(l => l.InsertLength is null).ToArray();
+            _libIns = libs.Select(l => l.InsertLength is { } v ? (int)v : -1).ToArray();
+            _libSd = libs.Select(l => l.InsertLength is null ? -1.0 : l.InsertStdDev ?? (int)l.InsertLength.Value / 10).ToArray();
+            _libVar = _libSd.Select(x => x < 0 ? -1.0 : x * x).ToArray();
             _libShadow = libs.Select(l => l.MatePair).ToArray();
             _pairedLibs = libs.Count(l => l.Pairs.Count > 0);
             for (int li = 0; li < libs.Count; li++)
@@ -212,7 +274,32 @@ public static partial class SequenceAssembler
             return Ids().Where(j => Seq(j).StartsWith(tail, StringComparison.Ordinal)).ToList();
         }
 
+        /// <summary>
+        /// The read markers of a node (Velvet <c>ShortReadMarker</c> annotation, <c>graphReConstruction.c</c> <c>fillUpGraph</c>): one marker per (read, node) with the node
+        /// coordinate of the read's first k-mer on the node (<c>position</c>) and the index of that k-mer in the read (<c>offset</c>); a read that starts on the node has
+        /// (position, 0), a read that enters it has (0, j) — it is <b>not</b> blurred — and only a read that meets the node in two separate runs keeps one marker with
+        /// <c>position</c> −1 (<c>blurLastShortReadMarker</c>; the offset stays the first run's).
+        /// </summary>
         private List<(int Read, int Pos, int Off)> Occurrences(int i)
+        {
+            var raw = RawOccurrences(i);
+            var result = new List<(int Read, int Pos, int Off)>(raw.Count);
+            for (int x = 0; x < raw.Count;)
+            {
+                int y = x + 1;
+                while (y < raw.Count && raw[y].Read == raw[x].Read)
+                    y++;
+                if (y - x > 1)
+                    result.Add((raw[x].Read, -1, raw[x].Off));
+                else
+                    result.Add((raw[x].Read, Math.Max(raw[x].Pos, 0), raw[x].Off));
+                x = y;
+            }
+
+            return result;
+        }
+
+        private List<(int Read, int Pos, int Off)> RawOccurrences(int i)
         {
             string s = Seq(i);
             var o = new List<(int, int, int)>();
@@ -235,6 +322,146 @@ public static partial class SequenceAssembler
         }
 
         private static float F32(double x) => (float)x;
+
+        /// <summary>
+        /// <c>estimateMissingInsertLengths</c> (<c>scaffold.c</c>): for the libraries without an insert length, every pair (the read of the lower index, as Velvet's
+        /// <c>readPairs[readIndex] &lt; readIndex</c> skip) whose reads lie on one node as (X, −X) with both markers at a position &gt; 0 contributes
+        /// <c>nodeLength + k − 1 − (pos − offset) − (pos' − offset')</c> (first match in node order); the median of the sorted observations is the insert length and the
+        /// deviation is (long) sqrt of the mean squared distance to the median over observations in (0, 5·median), integer arithmetic, 1 for a zero variance
+        /// (<c>estimateLibraryInsertLength</c>; the deviation is stored as an integer by <c>setInsertLengths</c>). Returns the libraries that were estimated.
+        /// </summary>
+        private List<int> EstimateMissingInsertLengths()
+        {
+            var estimated = new List<int>();
+            if (!_libAuto.Any(x => x))
+                return estimated;
+            var ids = Ids();
+            var readNodes = new Dictionary<int, List<(int Node, int Pos, int Off)>>();
+            foreach (int i in ids)
+                foreach (var (r, p, o) in Occurrences(i))
+                {
+                    if (!readNodes.TryGetValue(r, out var l)) readNodes[r] = l = new();
+                    l.Add((i, p, o));
+                }
+
+            for (int li = 0; li < _libs.Count; li++)
+            {
+                if (!_libAuto[li])
+                    continue;
+                var obs = new List<long>();
+                foreach (var (a, b) in _libs[li].Pairs)
+                {
+                    int read = Math.Min(a, b), mate = Math.Max(a, b);
+                    if (!readNodes.TryGetValue(read, out var rl) || !readNodes.TryGetValue(mate, out var ml))
+                        continue;
+                    int x = 0, y = ml.Count - 1;
+                    while (x < rl.Count && y >= 0)
+                    {
+                        if (rl[x].Node == -ml[y].Node)
+                        {
+                            if (rl[x].Pos > 0 && ml[y].Pos > 0)
+                            {
+                                obs.Add(Len(rl[x].Node) + _k - 1 - (rl[x].Pos - rl[x].Off) - (ml[y].Pos - ml[y].Off));
+                                break;
+                            }
+
+                            x++;
+                            y--;
+                        }
+                        else if (rl[x].Node < -ml[y].Node)
+                            x++;
+                        else
+                            y--;
+                    }
+                }
+
+                if (obs.Count == 0)
+                    continue;
+                obs.Sort();
+                long median = obs[obs.Count / 2];
+                long variance = 0;
+                int counter = 0;
+                foreach (long v in obs)
+                    if (v > 0 && v < 5 * median)
+                    {
+                        variance += (v - median) * (v - median);
+                        counter++;
+                    }
+
+                if (counter > 0)
+                    variance /= counter;
+                else
+                {
+                    variance = 0;
+                    foreach (long v in obs)
+                        variance += (v - median) * (v - median);
+                    variance /= obs.Count;
+                }
+
+                if (variance == 0)
+                    variance = 1;
+                long sd = (long)Math.Sqrt(variance);
+                _libIns[li] = (int)median;
+                _libSd[li] = sd;
+                _libVar[li] = sd * sd;
+                estimated.Add(li);
+            }
+
+            return estimated;
+        }
+
+        /// <summary>
+        /// <c>correctGraphLocally(node)</c> (<c>expandLongNode</c> calls it before every <c>findOppositeNode</c>): the working nodes become a <see cref="VelvetGraph"/> snapshot
+        /// (descriptor = the sequence after its first k − 1 bases, coverage, unique flag; arcs = the (k − 1)-overlaps in ascending signed order with the multiplicity of the
+        /// (k + 1)-mer of the arc in the reads, both strands, at least 1), the marked statuses are set on it, <see cref="VelvetLocalCorrection"/> runs over the marked list
+        /// (newest first, as Velvet's linked list) and the resulting statuses (±10 for handicapped nodes) are copied back.
+        /// </summary>
+        private void CorrectLocally(int node, List<int> marked, Dictionary<int, int> status)
+        {
+            _arcCounts ??= CountArcKmers();
+            int maxId = _nodes.Keys.Max();
+            var graph = new VelvetGraph(maxId, _k);
+            var vn = new Dictionary<int, VelvetGraph.Node>();
+            foreach (int id in _nodes.Keys.OrderBy(x => x))
+            {
+                var pair = graph.AddNodePair(id, Seq(id)[(_k - 1)..], Seq(-id)[(_k - 1)..], _cov[id]);
+                pair.Unique = pair.Twin.Unique = _uniq.GetValueOrDefault(id);
+                vn[id] = pair;
+                vn[-id] = pair.Twin;
+            }
+
+            var ids = Ids();
+            foreach (int a in ids.OrderBy(Math.Abs).ThenBy(x => x < 0 ? 1 : 0))
+            {
+                string tail = Seq(a)[^_k..];
+                foreach (int b in Succs(a))
+                {
+                    string w = tail + Seq(b)[_k - 1];
+                    long m = _arcCounts.GetValueOrDefault(w) + _arcCounts.GetValueOrDefault(ReverseComplement(w));
+                    graph.CreateArcWithMultiplicity(vn[a], vn[b], Math.Max(1, m));
+                }
+            }
+
+            foreach (var (id, st) in status)
+                if (vn.TryGetValue(id, out var vnode))
+                    vnode.Status = st;
+            var list = new List<VelvetGraph.Node>(marked.Count);
+            for (int mi = marked.Count - 1; mi >= 0; mi--)
+                list.Add(vn[marked[mi]]);
+            new VelvetLocalCorrection(graph).CorrectGraphLocally(vn[node], list);
+            foreach (int id in marked)
+                status[id] = vn[id].Status;
+        }
+
+        private Dictionary<string, int> CountArcKmers()
+        {
+            var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (string r in _reads)
+                if (r.Length > _k)
+                    foreach (var (w, n) in r.AsSpan().CountKmersSpan(_k + 1))
+                        counts[w] = counts.GetValueOrDefault(w) + n;
+            return counts;
+        }
 
         private Dictionary<(int, int), Conn> BuildScaffold()
         {
@@ -290,13 +517,11 @@ public static partial class SequenceAssembler
                     if (_single && !doMate && readOcc[ridx].Count > 1)
                     {
                         long length = _reads[ridx].Length - _k + 1;
-                        long mp = pos < 0 ? -1 : pos, mo = pos < 0 ? -1 : off;
                         foreach (var (t, tp, to) in readOcc[ridx])
                         {
                             int target = -t;
                             if (target == -a || target == a) continue;
-                            long rp = tp < 0 ? -1 : tp, ro = tp < 0 ? -1 : to;
-                            foreach (var (f, d, dist, var) in ProjectSingleRead(a, Len(a), target, Len(target), mp, mo, length, rp, ro))
+                            foreach (var (f, d, dist, var) in ProjectSingleRead(a, Len(a), target, Len(target), pos, off, length, tp, to))
                                 Create(f, d, 1, 0, dist, var);
                         }
                     }
@@ -402,6 +627,8 @@ public static partial class SequenceAssembler
                     Integrate(-node, dest, c, min, false);
                 }
 
+                if (_local) CorrectLocally(node, marked, status);
+
                 int opp = 0; bool hasOpp = false; int dist0 = 0;
                 for (int mi = marked.Count - 1; mi >= 0; mi--)
                 {
@@ -466,12 +693,23 @@ public static partial class SequenceAssembler
             }
         }
 
+        /// <summary>Every read marker of the initial graph as (signed node id, read, position, offset), nodes ascending (test hook for the annotation oracle).</summary>
+        public List<(int Node, int Read, int Position, int Offset)> AllMarkers()
+        {
+            var result = new List<(int, int, int, int)>();
+            foreach (int i in Ids())
+                foreach (var (r, p, o) in Occurrences(i))
+                    result.Add((i, r, p, o));
+            return result;
+        }
+
         public IReadOnlyList<string> Run(int minContigLength)
         {
             // run2.c: pebbleRounds = 1 + pairedCategories(sequences); PEBBLE_ROUND_NUM counts the rounds
             for (int round = 0; round <= _pairedLibs; round++)
             {
                 _round = round;
+                var estimated = EstimateMissingInsertLengths();
                 bool modified = true;
                 while (modified)
                 {
@@ -482,6 +720,14 @@ public static partial class SequenceAssembler
                         modified |= Expand(i);
                         if (_nodes.ContainsKey(i)) modified |= Expand(-i);
                     }
+                }
+
+                // cleanScaffoldMemory: the estimated lengths are forgotten at the end of the round and measured again on the next graph
+                foreach (int li in estimated)
+                {
+                    _libIns[li] = -1;
+                    _libSd[li] = -1;
+                    _libVar[li] = -1;
                 }
             }
 

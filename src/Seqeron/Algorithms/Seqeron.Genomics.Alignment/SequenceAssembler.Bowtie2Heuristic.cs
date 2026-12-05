@@ -446,7 +446,7 @@ public static partial class SequenceAssembler
         // 1-mismatch end-to-end
         if (!done)
         {
-            var mm1 = acgt ? OneMismatchHits(index, st, bothStrands) : [];
+            var mm1 = OneMismatchHits(index, st, bothStrands, o.NPenalty);
             if (mm1.Count > 0)
             {
                 var ret = ExtendEndToEnd(index, st, o, h, ctx, [], mm1);
@@ -508,28 +508,48 @@ public static partial class SequenceAssembler
         return hit;
     }
 
-    private static List<(bool Fw, int Lo, int Hi, int Score)> OneMismatchHits(Bowtie2Index index, HeuristicRead st, bool bothStrands)
+    /// <summary>
+    /// <c>SeedAligner::oneMmSearch</c> (aligner_seed.cpp, 1-mismatch end-to-end hits, <c>rep1mm</c> only): the Hamming-1 neighbours of the read in the order of
+    /// <c>hits.add1mmEe</c>. Per strand (forward read, then reverse complement) the BWT is walked twice: the forward index right to left, where the near half
+    /// (the last <c>len/2</c> bases) must match exactly and the mismatch is in the far half, i.e. positions <c>ceil(len/2)-1 ... 0</c> in descending order;
+    /// then the mirror index left to right (near half = the first <c>ceil(len/2)</c> bases), positions <c>ceil(len/2) ... len-1</c> ascending. At a position the
+    /// substituted base runs A, C, G, T. A read with exactly one N has the N as its mismatch (an N in the near half skips the pass); more Ns give no hit.
+    /// The result feeds <c>sort1mmEe</c> (<c>std::stable_sort</c> by score, then the tie shuffle), so this order is the order of the shuffled ties.
+    /// </summary>
+    private static List<(bool Fw, int Lo, int Hi, int Score)> OneMismatchHits(Bowtie2Index index, HeuristicRead st, bool bothStrands, int nPenalty)
     {
         var res = new List<(bool, int, int, int)>();
+        int ns = st.Read.Count(c => !IsUnambiguousBase(c));
+        if (ns > 1) return res;
+        int half = (st.L + 1) / 2; // ceil(len / 2)
         for (int strand = 0; strand < (bothStrands ? 2 : 1); strand++)
         {
             bool fw = strand == 0;
             char[] q = (fw ? st.Read : st.Rc).ToCharArray();
             var pens = fw ? st.PenFw : st.PenRc;
-            for (int i = 0; i < st.L; i++)
+            for (int pass = 0; pass < 2; pass++)
             {
-                int sc = -pens[i];
-                if (sc < st.MinSc) continue;
-                char orig = q[i];
-                foreach (char b in "ACGT")
+                // pass 0: positions half-1 .. 0 (forward index, the near half is the last len/2 bases); pass 1: positions half .. len-1
+                if (pass == 0 && q.AsSpan(half).ToArray().Any(c => !IsUnambiguousBase(c))) continue;
+                if (pass == 1 && q.AsSpan(0, half).ToArray().Any(c => !IsUnambiguousBase(c))) continue;
+                for (int k = 0; k < (pass == 0 ? half : st.L - half); k++)
                 {
-                    if (b == orig) continue;
-                    q[i] = b;
-                    var (lo, hi) = index.Range(q);
-                    if (hi > lo) res.Add((fw, lo, hi, sc));
-                }
+                    int i = pass == 0 ? half - 1 - k : half + k;
+                    bool isN = !IsUnambiguousBase(q[i]);
+                    if (ns == 1 && !isN) continue; // the single N is the mismatch
+                    int sc = isN ? -nPenalty : -pens[i];
+                    if (sc < st.MinSc) continue;
+                    char orig = q[i];
+                    foreach (char b in "ACGT")
+                    {
+                        if (b == orig) continue;
+                        q[i] = b;
+                        var (lo, hi) = index.Range(q);
+                        if (hi > lo) res.Add((fw, lo, hi, sc));
+                    }
 
-                q[i] = orig;
+                    q[i] = orig;
+                }
             }
         }
 
@@ -922,31 +942,14 @@ public static partial class SequenceAssembler
                     st.Seen.Add((fw, refoff - maxgap, refoff + maxgap + 1));
                     string oriented = fw ? st.Read : st.Rc;
                     int[] pens = fw ? st.PenFw : st.PenRc;
-                    var forbidden = new HashSet<long>();
                     st.ExDps++;
                     if (st.Pair is not null) dpFail++;
-                    var results = new List<GappedHit>();
-                    int nCeil = (int)Math.Min(o.NCeilFraction * L, L);
-                    while (results.Count <= 8 * L + 8)
-                    {
-                        int fmin = int.MaxValue, fmax = int.MinValue;
-                        foreach (long key in forbidden)
-                        {
-                            int rp = (int)(key & 0xFFFFFFFFL);
-                            fmin = Math.Min(fmin, rp); fmax = Math.Max(fmax, rp);
-                        }
-
-                        var win = new GappedWindow(oriented, pens, ctx.Upper, (int)rl, (int)rr + 1, o, minsc, forbidden.Count == 0 ? null : forbidden, fmin, fmax);
-                        if (win.BestScore < minsc) break;
-                        var res = win.Traceback(!fw);
-                        foreach (var (r, c) in res.Cells) forbidden.Add(CellKey(r, c));
-                        if (res.NColumns > nCeil) continue;
-                        results.Add(res);
-                    }
-
+                    using var results = NextAlignments(oriented, pens, ctx.Upper, (int)rl, (int)rr + 1, o, minsc, fw,
+                        (int)Math.Min(o.NCeilFraction * L, L), 8 * L + 8, (int)triml, maxgap, 3 * maxgap, () => st.MinSc, rnd).GetEnumerator();
+                    bool any = results.MoveNext();
                     if (st.Pair is null)
                     {
-                        if (results.Count == 0)
+                        if (!any)
                         {
                             dpFail++;
                             if (dpFail >= st.FailStreak) return ExtendResult.SoftLimit;
@@ -955,11 +958,12 @@ public static partial class SequenceAssembler
 
                         dpFail = 0;
                     }
-                    else if (results.Count == 0) continue;
+                    else if (!any) continue;
 
                     bool foundConcordant = false;
-                    foreach (var res in results)
+                    for (bool has = any; has; has = results.MoveNext())
                     {
+                        var res = results.Current;
                         if (RedundantAln(st, res)) continue;
                         if (st.Pair is { } pair)
                         {
@@ -983,6 +987,21 @@ public static partial class SequenceAssembler
         }
 
         return ExtendResult.Exhausted;
+    }
+
+    /// <summary>
+    /// <c>SwAligner::nextAlignment</c> (end-to-end, monotone) as a lazy sequence over one framed rectangle: the window is filled once and
+    /// <see cref="GappedWindow.BowtieAlignments"/> walks the sorted candidates. Every backtrace attempt (also a failed or core-diagonal-rejected one) starts with
+    /// <c>uint32_t reseed = rnd.nextU32() + 1; rnd.init(reseed);</c> and, in a release build, ends with <c>rnd.init(reseed+1)</c> (8-bit SSE, used while
+    /// <c>minsc &gt;= -254</c>) or <c>rnd.init(reseed)</c> (16-bit), so the read's random stream afterwards depends on the number of attempts only.
+    /// </summary>
+    private static IEnumerable<GappedHit> NextAlignments(
+        string oriented, int[] pens, string reference, int ws, int we, ReadPlacementOptions o, int minsc, bool fw, int nCeil, int cap,
+        int triml, int corel, int corer, Func<int> minscNow, Bowtie2RandomSource rnd)
+    {
+        var win = new GappedWindow(oriented, pens, reference, ws, we, o, minsc, null, 0, 0);
+        foreach (var hit in win.BowtieAlignments(!fw, minsc, minscNow, nCeil, cap, triml, corel, corer, rnd))
+            yield return hit;
     }
 
     /// <summary><c>Scoring::maxReadGaps</c> (= <c>maxRefGaps</c> at match bonus 0) for the current minimum score.</summary>

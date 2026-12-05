@@ -61,7 +61,27 @@ public class ResolveRepeatsPebbleExtensionsToolsTests
         var all2 = reads.Concat(secondSame.SelectMany(p => new[] { p.Read1, p.Read2 })).ToList();
         var lib2 = new PebbleLibrary(Enumerable.Range(0, secondSame.Length).Select(i => (reads.Count + 2 * i, reads.Count + 2 * i + 1)).ToList(), 600, 40, true, ReadPairOrientation.SameStrand);
         Assert.That(r.Contigs, Is.EqualTo(SequenceAssembler.ResolveRepeatsWithLibraries(all2, [lib, lib2], 15, cov, singleReadConnections: false)));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.ResolveRepeatsWithReadPairs(all.ToArray(), 15, 280, 20, cov, pairs2: second));
+        // R4-WP13: a second library without an insert length is estimated (Velvet estimateLibraryInsertLength), not rejected; an explicit 0 still is
+        Assert.DoesNotThrow(() => AlignmentTools.ResolveRepeatsWithReadPairs(all.ToArray(), 15, 280, 20, cov, pairs2: second));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.ResolveRepeatsWithReadPairs(all.ToArray(), 15, 280, 20, cov, pairs2: second, insertLength2: 0));
+    }
+
+    [Test]
+    public void Binding_EstimatedInsertAutoCoverageAndLocalCorrection_DelegateToCore()
+    {
+        // R4-WP13: omitted insertLength / expectedCoverage = Velvet's estimateLibraryInsertLength / -exp_cov auto; localCorrection = correctGraphLocally
+        var rng = new Random(37);
+        string genome = Rand(rng, 260) + Rand(rng, 40) + Rand(rng, 260);
+        var (pairs, _) = Library(rng, genome, 160, 150, 8);
+        var reads = pairs.SelectMany(p => new[] { p.Read1, p.Read2 }).ToList();
+        var lib = new PebbleLibrary(Enumerable.Range(0, pairs.Length).Select(i => (2 * i, 2 * i + 1)).ToList(), null, null);
+
+        var auto = AlignmentTools.ResolveRepeatsWithReadPairs(pairs, 15);
+        Assert.That(auto.Contigs, Is.EqualTo(SequenceAssembler.ResolveRepeatsWithLibraries(reads, [lib], 15, null)));
+        var noLocal = AlignmentTools.ResolveRepeatsWithReadPairs(pairs, 15, localCorrection: false);
+        Assert.That(noLocal.Contigs, Is.EqualTo(SequenceAssembler.ResolveRepeatsWithLibraries(reads, [lib], 15, null, localCorrection: false)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.ResolveRepeatsWithReadPairs(pairs, 15, expectedCoverage: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.ResolveRepeatsWithReadPairs(pairs, 15, insertLength: -1));
     }
 
     [Test]

@@ -492,7 +492,7 @@
 | predict_g_bands | Chromosome | ChromosomeAnalyzer.PredictGBands | ChromosomeAnalyzer.cs#L528 | 0/0 | – | – | Build-Ready |
 | repeat_content | Chromosome | GenomeAssemblyAnalyzer.CalculateRepeatContent | GenomeAssemblyAnalyzer.cs#L2524 | 0/0 | – | – | Build-Ready |
 | sort_by_length | Chromosome | GenomeAssemblyAnalyzer.SortByLength | GenomeAssemblyAnalyzer.cs#L3334 | 0/0 | – | – | Build-Ready |
-| align_protein_to_window | Chromosome | GenomeAssemblyAnalyzer.AlignProteinToWindow | GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L100 | 0/0 | – | – | Build-Ready |
+| align_protein_to_window | Chromosome | GenomeAssemblyAnalyzer.AlignProteinToWindow | GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L101 | 0/0 | – | – | Build-Ready |
 | classify_profile_domain_rows | Chromosome | GenomeAssemblyAnalyzer.ClassifyProfileDomainRows | GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L297 | 0/0 | – | – | Build-Ready |
 | find_orf_segments | Chromosome | GenomeAssemblyAnalyzer.FindOrfSegments | GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L231 | 0/0 | – | – | Build-Ready |
 | format_agp | Chromosome | GenomeAssemblyAnalyzer.FormatAgp | GenomeAssemblyAnalyzer.Agp.cs#L53 | 0/0 | – | – | Build-Ready |

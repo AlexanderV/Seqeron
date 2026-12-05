@@ -113,12 +113,14 @@ public class GenomeAssemblyAnalyzer_ProteinXDrop_Cutoff_Tests
 
     // ---------------- corpora: identical full HSP lists ----------------
 
+    [TestCase("tblastn_endpoint_oracle.jsonl", "cbs0", true, 140)]
+    [TestCase("tblastn_endpoint_oracle.jsonl", "cbs0_nosum", false, 140)]
     [TestCase("tblastn_sumstats_oracle.jsonl", "sum_on", true, 150)]
     [TestCase("tblastn_sumstats_oracle.jsonl", "sum_off", false, 150)]
     [TestCase("tblastn_xdrop_oracle.jsonl", "sum_on", true, 130)]
     [TestCase("tblastn_xdrop_oracle.jsonl", "sum_off", false, 130)]
-    [TestCase("tblastn_cbs_oracle.jsonl", "cbs0", true, 109)]
-    [TestCase("tblastn_cbs_oracle.jsonl", "cbs0_nosum", false, 109)]
+    [TestCase("tblastn_cbs_oracle.jsonl", "cbs0", true, 110)]
+    [TestCase("tblastn_cbs_oracle.jsonl", "cbs0_nosum", false, 110)]
     public void BlastXDrop_ReproducesTheFullTblastnHspLists(string corpus, string key, bool sumStatistics, int minIdentical)
     {
         var cases = LoadCases(corpus);
@@ -126,6 +128,39 @@ public class GenomeAssemblyAnalyzer_ProteinXDrop_Cutoff_Tests
         TestContext.Out.WriteLine($"{corpus} {key}: identical full HSP lists {identical}/{cases.Count}");
         Assert.That(identical, Is.GreaterThanOrEqualTo(minIdentical));
         Assert.That(identical * 100.0 / cases.Count, Is.GreaterThanOrEqualTo(95.0), "the campaign threshold for flipping the default");
+    }
+
+    // ---------------- R4-WP13 (F640): the cut-off subject length is sourced; the traceback purge ignores the subject frame ----------------
+
+    [Test]
+    public void CutoffSubjectLength_IsBlastSeqSrcMinLengthOverCodonLength()
+    {
+        // bsetup.c BLAST_GapAlignSetUp: BlastSeqSrcGetMinSeqLen / CODON_LENGTH; CSeqDBImpl sets m_MinLength = BLAST_SEQSRC_MINLENGTH (10) for a database without a stored minimum
+        Assert.Multiple(() =>
+        {
+            Assert.That(BlastProteinExtension.BlastSeqSrcMinLength, Is.EqualTo(10));
+            Assert.That(BlastProteinExtension.CodonLength, Is.EqualTo(3));
+            Assert.That(BlastProteinExtension.CutoffSubjectLength, Is.EqualTo(3));
+        });
+        // the contigs do not matter: the minimum subject length argument is unused
+        var a = BlastProteinExtension.ComputeParameters(137, 12, 572, 10, sumStatistics: false);
+        var b = BlastProteinExtension.ComputeParameters(137, 5000, 572, 10, sumStatistics: false);
+        Assert.That(a, Is.EqualTo(b));
+    }
+
+    // biased corpus case 41 (F477 open item): the weak HSP q118-137 (raw 22) of frame -2 shares its end (query 137, subject aa 120) with the strong HSP q54-137 of frame +1; tblastn 2.12.0 purges it
+    // because Blast_HSPListPurgeHSPsWithCommonEndpoints does not compare the subject frame
+    [Test]
+    public void BiasedCase41_WeakHspSharingItsEndWithAnotherStrandsHsp_IsPurgedLikeTblastn()
+    {
+        var c = LoadCases("tblastn_cbs_oracle.jsonl")[41];
+        Assert.Multiple(() =>
+        {
+            Assert.That(Identical(c, "cbs0", sumStatistics: true), Is.True, "sum statistics on");
+            Assert.That(Identical(c, "cbs0_nosum", sumStatistics: false), Is.True, "sum statistics off");
+            var hits = FindProteinMarkerHits(c.Marker, c.Contigs, maxEValue: 1000, sumStatistics: false, extension: ProteinExtension.BlastXDrop, compositionBasedStatistics: CompositionBasedStatistics.None);
+            Assert.That(hits.Any(h => h.SequenceId == "c0" && h.MarkerStart + 1 == 118 && h.MarkerEnd + 1 == 137), Is.False, "also at -evalue 1000");
+        });
     }
 
     // ---------------- F461: the HSP tree ----------------

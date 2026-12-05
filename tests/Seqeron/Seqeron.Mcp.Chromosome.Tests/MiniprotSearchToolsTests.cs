@@ -72,4 +72,36 @@ public class MiniprotSearchToolsTests
         Assert.Throws<ArgumentException>(() => ChromosomeTools.MapMiniprotProtein(protein, null!));
         Assert.That(ChromosomeTools.FindSplicedProteinHits(protein, [new("chr", contig)]).Items, Is.Not.Null);
     }
+
+    [Test]
+    public void FindSplicedProteinHits_Binding_MiniprotKernelOptions_ReachTheAlignmentKernel()
+    {
+        var (protein, contig) = Planted();
+        var def = ChromosomeTools.FindSplicedProteinHits(protein, [new("chr", contig)], search: "miniprot", miniprotModBit: 0, miniprotMinOrfLength: 20,
+            miniprotMaxIntron: 3000, miniprotKmer2: 4).Items.Single();
+        // dp_max (substitutions minus gaps, no intron / splice terms) is reported next to the score (dp_score, with the intron open 29 + splice terms)
+        Assert.That(def.DpMax, Is.GreaterThan(def.Score));
+        // a larger intron-open penalty lowers the score of a spliced hit by the difference but keeps dp_max
+        var dearer = ChromosomeTools.FindSplicedProteinHits(protein, [new("chr", contig)], search: "miniprot", miniprotModBit: 0, miniprotMinOrfLength: 20,
+            miniprotMaxIntron: 3000, miniprotKmer2: 4, miniprotIntronOpen: 35).Items.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(dearer.Exons, Has.Count.EqualTo(2));
+            Assert.That(dearer.Score, Is.EqualTo(def.Score - 6));
+            Assert.That(dearer.DpMax, Is.EqualTo(def.DpMax));
+        });
+        // external splice scores (--spsc): positions without a score pay the null bonus (+7 on donor and acceptor) and the intron open rises by 10
+        // (mp_set_spsc), so a sparse track makes the intron dearer; scores at the planted donor (first intron base 699) and acceptor (first base after
+        // the intron, 773) keep the two-exon structure
+        var sparse = ChromosomeTools.FindSplicedProteinHits(protein, [new("chr", contig)], search: "miniprot", miniprotModBit: 0, miniprotMinOrfLength: 20,
+            miniprotMaxIntron: 3000, miniprotKmer2: 4, spliceScores: [new SpliceSiteScore("chr", 3, "+", "D", 2)]).Items.Single();
+        Assert.That(sparse.Exons, Has.Count.EqualTo(1), "an unscored intron costs 10 + 7 + 7 more than without a track");
+        var covered = ChromosomeTools.FindSplicedProteinHits(protein, [new("chr", contig)], search: "miniprot", miniprotModBit: 0, miniprotMinOrfLength: 20,
+            miniprotMaxIntron: 3000, miniprotKmer2: 4,
+            spliceScores: [new SpliceSiteScore("chr", 699, "+", "D", 8), new SpliceSiteScore("chr", 773, "+", "A", 8)]).Items.Single();
+        Assert.That(covered.Exons.Select(e => (e.Start, e.End)), Is.EqualTo(def.Exons.Select(e => (e.Start, e.End))));
+        Assert.That(covered.Introns, Is.EqualTo(def.Introns));
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.FindSplicedProteinHits(protein, [new("chr", contig)], search: "miniprot", miniprotFrameshift: 300));
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.FindSplicedProteinHits(protein, [new("chr", contig)], search: "miniprot", miniprotSpliceModel: 7));
+    }
 }
