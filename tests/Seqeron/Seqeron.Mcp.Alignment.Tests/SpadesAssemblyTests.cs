@@ -97,6 +97,67 @@ public class SpadesAssemblyTests
         Assert.Throws<ArgumentException>(() => AlignmentTools.AssembleDeBruijnSpades(arr, [13], finalTipClipperCondition: "{ nbr }"));
     }
 
+    // R7-WP1: four haplotypes of a 230 base genome (two SNP clusters); windows of 40 bases every 3 bases, alternately forward / reverse strand
+    private static readonly string[] CbrHaplotypes =
+    [
+        "AACAGGTTTTGTCTTATGCCCGCCAATAGGAAACACCCGCTAGGTAGAAGTGCTTCGCTCGTTTGAGTAATTCAGTCATTCGTCAGAATTCGAATCAATCTGATTGTCACAGAACGCAGCGATAGGAATGGTGTTATCACGCTGTGGATACGCGGCTTGGCTGCGCAGTGTACGAAACCTGACTAATGCCGGCGATCCGTTGAGCTCAGCTAGAGGTAGAGATAGGGACT",
+        "AACAGGTTTTGTCTTATGCCCGCCAATAGGAAACACCCGCTAGGTAGAAGTGCTTCGCTCGTTTGAGTAATTCAGTCATTCGTCAGAATTCGAATCAATCTGATTGTCTCAGAACGCAGCGATAGGAATGGTGTTATCACGCTGTGGATACGCGGCTTGGCTGCGCAGTGTACGAAACCTGACTAATGCCGGCGATCCGTTGAGCTCAGCTAGAGGTAGAGATAGGGACT",
+        "AACAGGTTTTGTCTTATGCCCGCCAATAGGAAACACCCGCTAGGTAGAAGTGCTTCGCTCGTTTGAGTAATTCAGTCATTCGTCAGAATTCGAATCAATCTGATTCTCACAGAACGCAGCGATAGGAATGGTGTTATCACGCTGTGGATACGCGGCTTGGCTGCGCAGTGTACGAAACCTGACTAATGCCGGCGATCCGTTGAGCTCAGCTAGAGGTAGAGATAGGGACT",
+        "AACAGGTTTTGTCTTATGCCCGCCAATAGGAAACACCCGCTAGGTAGAAGTGCTTCGCTCGTTTGAGTAATTCAGTCATTCGTCAGAATTCGAATCAATCTGATTCTCTCAGAACGCAGCGATAGGAATGGTGTTATCACGCTGTGGATACGCGGCTTGGCTGCGCAGTGTACGAAACCTGACTAATGCCGGCGATCCGTTGAGCTCAGCTAGAGGTAGAGATAGGGACT",
+    ];
+
+    private static string Revcomp(string s) => new(s.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' }).ToArray());
+
+    [Test]
+    public void AssembleDeBruijnSpades_Binding_PassesRccCbrAndMfecOptions()
+    {
+        var reads = new List<string>();
+        foreach (string h in CbrHaplotypes)
+            for (int i = 0; i + 40 <= h.Length; i += 3)
+                reads.Add((i / 3) % 2 == 0 ? h.Substring(i, 40) : Revcomp(h.Substring(i, 40)));
+        var arr = reads.ToArray();
+
+        // complex bulge remover: the tool defaults are the SPAdes defaults (off), enabled it gives the core result (one contig instead of ten)
+        var off = AlignmentTools.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, correctMismatches: false);
+        var coreOff = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, false, 0,
+            new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions { CorrectMismatches = false });
+        Assert.That(off.Contigs, Is.EqualTo(coreOff.Contigs));
+        Assert.That(off.Contigs, Has.Length.EqualTo(10));
+        var on = AlignmentTools.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, correctMismatches: false, complexBulgeRemover: true, cbrMaxRelativeLength: 5.0, cbrMaxLengthDifference: 5);
+        var coreOn = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, false, 0,
+            new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions { CorrectMismatches = false, ComplexBulgeRemover = true, ComplexBulgeMaxRelativeLength = 5.0, ComplexBulgeMaxLengthDifference = 5 });
+        Assert.That(on.Contigs, Is.EqualTo(coreOn.Contigs));
+        Assert.That(on.Contigs, Has.Length.EqualTo(1));
+        // a search length below one vertex distance leaves the graph alone
+        Assert.That(AlignmentTools.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, correctMismatches: false, complexBulgeRemover: true, cbrMaxRelativeLength: 0.5).Contigs, Is.EqualTo(off.Contigs));
+
+        // rcc and mfec: every parameter reaches the core
+        var core = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, false, 0,
+            new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions
+            {
+                CorrectMismatches = false,
+                RelativeCoverageComponentRemover = true,
+                RelativeCoverageComponentGap = 2.0,
+                RelativeCoverageComponentLengthCoefficient = 3.0,
+                RelativeCoverageComponentLengthWithTipsCoefficient = 4.0,
+                RelativeCoverageComponentMaxVertexCount = 50,
+                RelativeCoverageComponentMaxEcLengthCoefficient = 40,
+                RelativeCoverageComponentMaxCoverageCoefficient = -1.0,
+                Topology = new global::Seqeron.Genomics.Alignment.SpadesTopologyOptions
+                {
+                    MaxFlowEcRemover = true, MfecMaxEcLengthCoefficient = 20, MfecUniquenessLength = 120, MfecPlausibilityLength = 60,
+                },
+            });
+        var tool = AlignmentTools.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, correctMismatches: false, topologySimplification: true,
+            maxFlowEcRemover: true, mfecMaxEcLengthCoefficient: 20, mfecUniquenessLength: 120, mfecPlausibilityLength: 60,
+            relativeCoverageComponentRemover: true, rccCoverageGap: 2.0, rccMaxLengthCoefficient: 3.0, rccMaxLengthWithTipsCoefficient: 4.0,
+            rccMaxVertexCount: 50, rccMaxEcLengthCoefficient: 40, rccMaxCoverageCoefficient: -1.0);
+        Assert.That(tool.Contigs, Is.EqualTo(core.Contigs));
+        // the documented checks of the reference constructors are reported
+        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleDeBruijnSpades(arr, [15], topologySimplification: true, maxFlowEcRemover: true, mfecPlausibilityLength: 20));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleDeBruijnSpades(arr, [15], relativeCoverageComponentRemover: true, rccCoverageGap: 1.0));
+    }
+
     [Test]
     public void FitSpadesCoverageModel_Binding_DelegatesToCore()
     {

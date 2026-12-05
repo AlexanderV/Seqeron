@@ -146,11 +146,13 @@ public static partial class SequenceAssembler
     /// <param name="exactMode"><c>--exact</c>.</param>
     /// <param name="removeIdentical">Run <c>SGIdenticalRemoveVisitor</c> first (opt-in).</param>
     /// <param name="removeContained">Run <c>SGContainRemoveVisitor</c> rounds (default).</param>
+    /// <param name="resolveSmallRepeatLength"><c>--resolve-small</c> (default 0 = off).</param>
     /// <returns>The graph result, the written ASQG and the warnings.</returns>
-    public static SgaAsqgRun ProcessSgaAsqg(string asqg, int minOverlap = 0, int maxEdges = 128, bool exactMode = false, bool removeIdentical = false, bool removeContained = true)
+    public static SgaAsqgRun ProcessSgaAsqg(
+        string asqg, int minOverlap = 0, int maxEdges = 128, bool exactMode = false, bool removeIdentical = false, bool removeContained = true, int resolveSmallRepeatLength = 0)
     {
         var file = ParseAsqg(asqg, minOverlap, maxEdges, exactMode);
-        var run = RunSgaGraph(file.Vertices, file.Overlaps, file.Options, removeIdentical, removeContained);
+        var run = RunSgaGraph(file.Vertices, file.Overlaps, file.Options with { ResolveSmallRepeatLength = resolveSmallRepeatLength }, removeIdentical, removeContained);
         return new SgaAsqgRun(run.G.ToResult(run.Rounds, run.Identical, run.Contained, run.Dups), run.G.WriteAsqg(), file.Warnings);
     }
 

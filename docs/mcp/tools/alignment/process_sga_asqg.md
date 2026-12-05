@@ -1,6 +1,6 @@
 # process_sga_asqg
 
-Reads ASQG text as SGUtil::loadASQG does (jts/sga master SGUtil.cpp, SQG/ASQG.cpp, SQG.h): lines HT (header tags OL minimum overlap, ER error rate, CN containment, TE transitive; no TE tag = transitive edges assumed, with SGA's warning), VT id sequence [SS:i:1] and ED followed by the overlap 'id1 id2 start1 end1 length1 start2 end2 length2 isReverse numDiffs' as one tab field; an unknown or too short record, a header after a vertex, a vertex after an edge, an edge before any vertex, an incomplete record or a malformed tag aborts SGA and is an error here. The graph is then processed as process_sga_string_graph does (twin edges, super repeats above maxEdges, SGDuplicateVisitor, optional SGIdenticalRemoveVisitor, SGContainRemoveVisitor rounds with remodelling) and written as Bigraph::writeASQG does: header 'HT VN:i:1 ER:f: OL:i: CN:i: TE:i:' (C++ float output, 6 significant digits), VT records in id order, ED records per vertex in adjacency order, canonical direction only (id1 <= id2), a containment once, numDiffs -1.
+Reads ASQG text as SGUtil::loadASQG does (jts/sga master SGUtil.cpp, SQG/ASQG.cpp, SQG.h): lines HT (header tags OL minimum overlap, ER error rate, CN containment, TE transitive; no TE tag = transitive edges assumed, with SGA's warning), VT id sequence [SS:i:1] and ED followed by the overlap 'id1 id2 start1 end1 length1 start2 end2 length2 isReverse numDiffs' as one tab field; an unknown or too short record, a header after a vertex, a vertex after an edge, an edge before any vertex, an incomplete record or a malformed tag aborts SGA and is an error here. The graph is then processed as process_sga_string_graph does (twin edges, super repeats above maxEdges, SGDuplicateVisitor, optional SGIdenticalRemoveVisitor, SGContainRemoveVisitor rounds with remodelling) and written as Bigraph::writeASQG does: header 'HT VN:i:1 ER:f: OL:i: CN:i: TE:i:' (C++ float output, 6 significant digits), VT records in id order, ED records per vertex in adjacency order, canonical direction only (id1 <= id2), a containment once, numDiffs -1. resolveSmallRepeatLength > 0 adds sga assemble's --resolve-small step (SGSmallRepeatResolveVisitor: the shortest edge X->Y of a vertex with 2-10 edges in a direction is deleted with its twin when Y has a longer edge in the twin's direction and both length gaps exceed the value; repeated until nothing changes).
 
 ## Overview
 
@@ -14,11 +14,11 @@ Reads ASQG text as SGUtil::loadASQG does (jts/sga master SGUtil.cpp, SQG/ASQG.cp
 
 ## Description
 
-Reads ASQG text as SGUtil::loadASQG does (jts/sga master SGUtil.cpp, SQG/ASQG.cpp, SQG.h): lines HT (header tags OL minimum overlap, ER error rate, CN containment, TE transitive; no TE tag = transitive edges assumed, with SGA's warning), VT id sequence [SS:i:1] and ED followed by the overlap 'id1 id2 start1 end1 length1 start2 end2 length2 isReverse numDiffs' as one tab field; an unknown or too short record, a header after a vertex, a vertex after an edge, an edge before any vertex, an incomplete record or a malformed tag aborts SGA and is an error here. The graph is then processed as process_sga_string_graph does (twin edges, super repeats above maxEdges, SGDuplicateVisitor, optional SGIdenticalRemoveVisitor, SGContainRemoveVisitor rounds with remodelling) and written as Bigraph::writeASQG does: header 'HT VN:i:1 ER:f: OL:i: CN:i: TE:i:' (C++ float output, 6 significant digits), VT records in id order, ED records per vertex in adjacency order, canonical direction only (id1 <= id2), a containment once, numDiffs -1.
+Reads ASQG text as SGUtil::loadASQG does (jts/sga master SGUtil.cpp, SQG/ASQG.cpp, SQG.h): lines HT (header tags OL minimum overlap, ER error rate, CN containment, TE transitive; no TE tag = transitive edges assumed, with SGA's warning), VT id sequence [SS:i:1] and ED followed by the overlap 'id1 id2 start1 end1 length1 start2 end2 length2 isReverse numDiffs' as one tab field; an unknown or too short record, a header after a vertex, a vertex after an edge, an edge before any vertex, an incomplete record or a malformed tag aborts SGA and is an error here. The graph is then processed as process_sga_string_graph does (twin edges, super repeats above maxEdges, SGDuplicateVisitor, optional SGIdenticalRemoveVisitor, SGContainRemoveVisitor rounds with remodelling) and written as Bigraph::writeASQG does: header 'HT VN:i:1 ER:f: OL:i: CN:i: TE:i:' (C++ float output, 6 significant digits), VT records in id order, ED records per vertex in adjacency order, canonical direction only (id1 <= id2), a containment once, numDiffs -1. resolveSmallRepeatLength > 0 adds sga assemble's --resolve-small step (SGSmallRepeatResolveVisitor: the shortest edge X->Y of a vertex with 2-10 edges in a direction is deleted with its twin when Y has a longer edge in the twin's direction and both length gaps exceed the value; repeated until nothing changes).
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Asqg.cs#L150](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Asqg.cs#L150)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Asqg.cs#L151](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Asqg.cs#L151)
 - Algorithm: [String Graph Assembly](../../../algorithms/Assembly/String_Graph_Assembly.md)
 
 ## Input Schema
@@ -31,6 +31,7 @@ Reads ASQG text as SGUtil::loadASQG does (jts/sga master SGUtil.cpp, SQG/ASQG.cp
 | `exactMode` | boolean | No | sga assemble --exact: no remodelling. (default: false) |
 | `removeIdentical` | boolean | No | Run SGIdenticalRemoveVisitor first (default false). (default: false) |
 | `removeContained` | boolean | No | Run the SGContainRemoveVisitor rounds (default true). (default: true) |
+| `resolveSmallRepeatLength` | integer | No | sga assemble --resolve-small: when positive, SGSmallRepeatResolveVisitor(minDiff = this value) runs repeatedly after the containment rounds on length-sorted adjacency lists (default 0 = off). (default: 0) |
 
 ## Output Schema
 
@@ -48,5 +49,5 @@ Reads ASQG text as SGUtil::loadASQG does (jts/sga master SGUtil.cpp, SQG/ASQG.cp
 
 ## References
 
-- [SequenceAssembler.ProcessSgaAsqg](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Asqg.cs#L150)
+- [SequenceAssembler.ProcessSgaAsqg](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Asqg.cs#L151)
 - Sources: jts/sga master `src/StringGraph/SGUtil.cpp`, `src/SQG/ASQG.cpp`, `src/SQG/SQG.h`, `src/Bigraph/Bigraph.cpp` (`writeASQG`), `src/Bigraph/Edge.cpp`, `src/Util/Match.cpp`; oracle `tools/review/oracles/B10/sga_asqg_oracle.py` (130 graphs, 11 rejected files).

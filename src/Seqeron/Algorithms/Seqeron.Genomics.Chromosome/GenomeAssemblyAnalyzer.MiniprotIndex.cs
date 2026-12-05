@@ -470,7 +470,7 @@ public static partial class GenomeAssemblyAnalyzer
             if (MaxOccurrence < 1 || MaxGap < 0 || MaxIntron < 1 || MaxExtension < 0 || MaxAllVersusAll < 0 || BestN < 0 || OutCount < 0)
                 throw new ArgumentException("MiniprotMapOptions: counts and distances must be non-negative (occurrence and intron at least 1).");
             if (Kmer2 is < 1 or > 7) throw new ArgumentException("The refinement k-mer length must be in [1, 7]." + $" (got {Kmer2}).");
-            if (GapOpen is < 0 or > 1000 || GapExtend is < 0 or > 1000 || IntronOpen is < 0 or > 2000 || IntronOpenEnd is < 0 or > 2000 || XDrop < 0 || EndBonus is < -1000 or > 1000)
+            if (GapOpen is < 0 or > 1000 || GapExtend is < 0 or > 1000 || IntronOpen is < 0 or > 10000 || IntronOpenEnd is < 0 or > 10000 || XDrop < 0 || EndBonus is < -1000 or > 1000)
                 throw new ArgumentException("MiniprotMapOptions: gap, intron, X-drop and end-bonus values must be small non-negative integers (the kernel works in 16-bit scores).");
             if (FrameShift is < 0 or > 127)
                 throw new ArgumentException("MiniprotMapOptions: the frameshift penalty must be in [0, 127] (it is the stop score of the 8-bit matrix).");

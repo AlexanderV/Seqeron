@@ -426,6 +426,10 @@ Tests (`Unit/Alignment/SequenceAssembler_DeBruijnSpadesR6_Tests`): `AssembleDeBr
 Not modelled: `mfec`, `rcc`, complex bulge remover, GapClosing (needs paired libraries), paired repeat resolution, BayesHammer.
 
 
+## R7-WP1 addendum (F700-F709): SPAdes max-flow EC remover (`mfec`), relative-coverage component remover (`rcc`), complex bulge remover (`cbr`)
+
+Tests (`Unit/Alignment/SequenceAssembler_DeBruijnSpadesR7_Tests`): `AssembleDeBruijnSpades_ComplexBulgeRemoverRows_MatchOracle` (150 oracle rows, `cbr` on and off; 81 fire, 63 change the contigs, 64 multi-k), `AssembleDeBruijnSpades_RelativeCoverageComponentRemoverRows_MatchOracle` (160 rows; 42 fire, 25 change), `AssembleDeBruijnSpades_MaxFlowEcRemoverRows_MatchOracle` (150 rows; 92 fire, 85 change), `AssembleDeBruijnSpades_R7Options_DefaultsAreTheSimplificationInfoValues` (`rcc` false/5/2.0/3.0/30/30/2.0, `cbr` false/5/5, `mfec` false/30/1500/200), `AssembleDeBruijnSpades_R7Options_Validation` (the `VERIFY`s of `RelativeCovComponentFinder` and the `MaxFlowECRemover` constructor as `ArgumentOutOfRangeException`; checked against the last k only; disabled blocks are not validated), `AssembleDeBruijnSpades_ComplexBulgeRemover_ProjectsFourHaplotypesOntoOnePath` (hand-built case with oracle values: ten contigs without, one with `cbr`, unchanged when the search length is below one k). MCP: `SpadesAssemblyTests.AssembleDeBruijnSpades_Binding_PassesRccCbrAndMfecOptions`. Fuzz: `AssemblySpadesFuzzTests.AssembleDeBruijnSpades_RandomInputs_HoldInvariants` now also draws `rcc`, `cbr` and `mfec` parameters (120 random inputs, deterministic, invariants as before). Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R7-WP1 addendum).
+
 ## R7-WP2 addendum (F710-F714): Velvet node numbering by read order
 
 API: `AssembleDeBruijn(..., explicitTourBus: true, readOrderNodeNumbering: true)` (default true; false = unitig numbering); internal `BuildVelvetReadGraph(reads, k, clipTips, tipCutoff, out kmers)`, `RunVelvetReadGraphTourBus(...)`.

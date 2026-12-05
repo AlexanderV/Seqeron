@@ -124,11 +124,11 @@ public class GenomeAssemblyAnalyzer_ShowCoords_Tests
     [Test]
     public void ShowCoords_Brief_MergesOverlappingAlignmentsRegardlessOfStrand()
     {
-        string delta = "a.fa b.fa\nNUCMER\n>r1 q1 1000 800\n101 200 51 150 0 0 0\n0\n151 300 700 551 0 0 0\n0\n";
+        string delta = "a.fa b.fa\nNUCMER\n>r1 q1 1000 800\n101 200 51 150 0 0 0\n0\n151 300 200 51 0 0 0\n0\n";
         var r = ShowCoords(delta, new ShowCoordsOptions { Brief = true, NoHeader = true });
-        // sA-sorted, the second overlaps the first on the reference and on the query (reversed -> swapped): one merged row (-b)
+        // sA-sorted, the second overlaps the first on the reference (151 <= 200) and on the query (reversed 200..51 -> swapped 51..200 against 51..150): one merged row (-b)
         Assert.That(r.Rows, Has.Count.EqualTo(1));
-        Assert.That(r.Text, Is.EqualTo("     101      300  |       51      700  |      200      650  | r1\tq1\n"));
+        Assert.That(r.Text, Is.EqualTo("     101      300  |       51      200  |      200      150  | r1\tq1\n"));
     }
 
     [Test]
@@ -207,14 +207,14 @@ public class GenomeAssemblyAnalyzer_ShowCoords_Tests
     [Test]
     public void ShowAligns_Nucmer_RendersMismatchAndIndelMarks()
     {
-        // alignment of ref 1..12 against query 1..12 with a '^' mismatch at column 3 and a deletion marker (+4: 3 matches then a reference-only base)
+        // delta +4 = 3 matches then a reference-only base: the query line shows '.' at column 4 and the shifted pair at column 5 is a mismatch ('^^' under both)
         string delta = "r.fa q.fa\nNUCMER\n>r q 12 11\n1 12 1 11 2 2 0\n4\n0\n";
         var r = ShowAligns(delta, "r", "q", [("r", "ACGTACGTACGT")], [("q", "ACGTCGTACGT")], new ShowAlignsOptions { ScreenWidth = 60 });
         Assert.That(r.Text, Does.Contain("-- BEGIN alignment [ +1 1 - 12 | +1 1 - 11 ]"));
         Assert.That(r.Text, Does.Contain("1           acgtacgtacgt"));
-        Assert.That(r.Text, Does.Contain("1           acgt.cgtacgt"));
+        Assert.That(r.Text, Does.Contain("1           acg.tcgtacgt"));
         Assert.That(r.Text, Does.Contain("--   END alignment [ +1 1 - 12 | +1 1 - 11 ]"));
-        Assert.That(r.Text, Does.Contain("            " + "    ^       "));
+        Assert.That(r.Text, Does.Contain("            " + "   ^^       "));
     }
 
     [Test]

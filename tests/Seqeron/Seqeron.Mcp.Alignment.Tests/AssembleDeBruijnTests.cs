@@ -60,6 +60,21 @@ public class AssembleDeBruijnTests
     }
 
     [Test]
+    public void AssembleDeBruijn_ReadOrderNodeNumbering_DelegatesAndAReadEndStretchIsKept()
+    {
+        // R7-WP2 (F710-F712): readOrderNodeNumbering (default true) runs the Tour Bus on Velvet's read-order graph; the k-mers seen once at the end of a
+        // read have no pre-node there but stay in the result (a lone read still assembles to itself); false = the unitig numbering.
+        const string read = "CCGTAATGCCTTTCCCTAACAGAG";
+        string reverse = new(read.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' }).ToArray());
+        foreach (bool readOrder in new[] { true, false })
+        {
+            var r = AlignmentTools.AssembleDeBruijn(new[] { read }, 7, 1, clipTips: false, readOrderNodeNumbering: readOrder);
+            Assert.That(r.Contigs, Has.Length.EqualTo(1));
+            Assert.That(r.Contigs[0], Is.AnyOf(read, reverse));
+        }
+    }
+
+    [Test]
     public void AssembleDeBruijn_Binding_InvokesSuccessfully()
     {
         // Overlapping reads share the 4-mers GGCG/GCGT, counted once: one non-branching path (single-strand model).

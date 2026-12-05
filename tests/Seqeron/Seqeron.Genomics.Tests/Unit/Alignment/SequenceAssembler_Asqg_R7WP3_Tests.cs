@@ -14,7 +14,7 @@ public class SequenceAssembler_Asqg_R7WP3_Tests
     [Test]
     public void ParseAndProcess_MatchOracle_OnAllGraphs()
     {
-        int ok = 0, errors = 0, withCn = 0, withWarning = 0, edgesWritten = 0;
+        int ok = 0, errors = 0, withCn = 0, withWarning = 0, edgesWritten = 0, resolveCases = 0, resolveChanged = 0;
         foreach (var c in Rows())
         {
             string text = c.GetProperty("text").GetString()!;
@@ -22,7 +22,7 @@ public class SequenceAssembler_Asqg_R7WP3_Tests
             bool exact = c.GetProperty("exact").GetBoolean();
             if (c.GetProperty("kind").GetString() == "error")
             {
-                Assert.Throws<FormatException>(() => SequenceAssembler.ParseAsqg(text, load, maxEdges, exact), c.GetProperty("note").GetString());
+                Assert.Throws<FormatException>(() => SequenceAssembler.ParseAsqg(text, load, maxEdges, exact), c.GetProperty("note").GetString()!);
                 errors++;
                 continue;
             }
@@ -46,9 +46,17 @@ public class SequenceAssembler_Asqg_R7WP3_Tests
                         v[5].GetInt32(), v[6].GetInt32(), v[7].GetInt32(), v[8].GetBoolean(), v[9].GetInt32()))));
                 Assert.That(file.Warnings, Is.EqualTo(c.GetProperty("warnings").EnumerateArray().Select(w => w.GetString()!)));
             });
-            var run = SequenceAssembler.ProcessSgaAsqg(text, load, maxEdges, exact, c.GetProperty("removeIdentical").GetBoolean(), c.GetProperty("removeContained").GetBoolean());
+            int resolve = c.GetProperty("resolveSmallRepeatLength").GetInt32();
+            bool ri = c.GetProperty("removeIdentical").GetBoolean(), rc = c.GetProperty("removeContained").GetBoolean();
+            var run = SequenceAssembler.ProcessSgaAsqg(text, load, maxEdges, exact, ri, rc, resolve);
             string written = c.GetProperty("written").GetString()!;
             Assert.That(run.Asqg, Is.EqualTo(written), "written ASQG");
+            if (resolve > 0)
+            {
+                resolveCases++;
+                if (SequenceAssembler.ProcessSgaAsqg(text, load, maxEdges, exact, ri, rc).Asqg != written) resolveChanged++;
+            }
+
             // the graph result agrees with the records written
             Assert.That(run.Graph.Vertices.Select(v => v.Id), Is.EqualTo(written.Split('\n').Where(l => l.StartsWith("VT\t")).Select(l => l.Split('\t')[1])));
             ok++;
@@ -62,6 +70,8 @@ public class SequenceAssembler_Asqg_R7WP3_Tests
         Assert.That(withCn, Is.GreaterThan(30));
         Assert.That(withWarning, Is.GreaterThan(20));
         Assert.That(edgesWritten, Is.GreaterThan(1000));
+        Assert.That(resolveCases, Is.GreaterThan(60));
+        Assert.That(resolveChanged, Is.GreaterThan(8), "the small-repeat visitor must change a share of the graphs");
     }
 
     [TestCase("1e-05", "1e-05")]

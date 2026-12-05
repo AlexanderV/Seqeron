@@ -299,5 +299,5 @@ Evidence: `docs/Evidence/ASSEMBLY-COMPLETE-001-Evidence.md` (R4-WP14).
 
 ## R7-WP3 tests (2026-12-05): miniprot `-S` / `--dbg-aflt` (F727)
 
-`GenomeAssemblyAnalyzer_MiniprotAlign_R4WP14_Tests`: `MiniprotAlignRegion_DbgAflt_MatchesOracle_OnAllCases` (140 cases of `miniprot_align_oracle.py gen align_aflt`: whole-region DP, no seed filter; every field and exon feature), `MiniprotMapOptions_NoSplicing_AppliesTheValuesOfDashS` (`-S` values of `main.c`, later options win). MCP: `find_spliced_protein_hits` options `miniprotNoSplicing` and `miniprotDebugAlignFilterOff` (registered in the tool signature; delegated to the two options).
+`GenomeAssemblyAnalyzer_MiniprotAlign_R4WP14_Tests`: `MiniprotAlignRegion_DbgAflt_MatchesOracle_OnAllCases` (140 cases of `miniprot_align_oracle.py gen align_aflt`: whole-region DP, no seed filter; every field and exon feature), `MiniprotAlignRegion_NoSplicingValues_MatchOracle_OnAllCases` (140 cases with the `-S` kernel / window values), `MiniprotMapOptions_NoSplicing_AppliesTheValuesOfDashS` (`-S` values of `main.c`, later options win). MCP: `find_spliced_protein_hits` options `miniprotNoSplicing` and `miniprotDebugAlignFilterOff` (registered in the tool signature; delegated to the two options).
 

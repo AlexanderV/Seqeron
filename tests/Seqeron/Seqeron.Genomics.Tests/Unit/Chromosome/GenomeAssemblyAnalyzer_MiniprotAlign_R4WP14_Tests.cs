@@ -94,6 +94,10 @@ public class GenomeAssemblyAnalyzer_MiniprotAlign_R4WP14_Tests
     [Test]
     public void MiniprotAlignRegion_DbgAflt_MatchesOracle_OnAllCases() => CheckAlignOracle("miniprot_aflt_oracle.jsonl", true);
 
+    /// <summary>R7-WP3 (F727): the kernel and window values of <c>-S</c> (io = io_end = 10000, max_ext = max_intron = 1000) on the <c>mp_align</c> oracle; 140 cases.</summary>
+    [Test]
+    public void MiniprotAlignRegion_NoSplicingValues_MatchOracle_OnAllCases() => CheckAlignOracle("miniprot_nosplice_oracle.jsonl", false);
+
     private static void CheckAlignOracle(string file, bool moreDp)
     {
         int n = 0, ok = 0, none = 0, asserts = 0, spliced = 0, rev = 0, fs = 0, spsc = 0;
@@ -171,7 +175,7 @@ public class GenomeAssemblyAnalyzer_MiniprotAlign_R4WP14_Tests
         }
         Assert.That(n, Is.GreaterThanOrEqualTo(120));
         Assert.That(ok, Is.GreaterThan(80));
-        Assert.That(spliced, Is.GreaterThan(10));
+        Assert.That(spliced, Is.GreaterThan(file.Contains("nosplice") ? -1 : 10));
         Assert.That(rev, Is.GreaterThan(15));
         Assert.That(fs, Is.GreaterThan(5));
         Assert.That(spsc, Is.GreaterThan(15));

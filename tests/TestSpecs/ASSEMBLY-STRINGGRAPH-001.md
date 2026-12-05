@@ -99,5 +99,6 @@ Assumptions: vertex visit order = ascending id (SGA hash order unspecified); `st
 ## R7-WP3 tests (2026-12-05): ASQG reader / writer (F728)
 
 `SequenceAssembler_Asqg_R7WP3_Tests`: `ParseAndProcess_MatchOracle_OnAllGraphs` (130 graphs + 11 rejected files of `sga_asqg_oracle.py`: options, vertices, overlaps, warnings, written ASQG text), `WrittenHeader_ErrorRate_FormatsLikeCxxFloatOutput` (11 values: `%g` of the float), `Parse_HeaderlessFile_UsesLoadDefaults`, `Parse_ContainmentSubstringTag_AndEdgeFieldIsOneSpaceSeparatedTabField`. MCP `IdbaUdSgaToolsTests.ProcessSgaAsqg_DelegatesAndRejectsMalformedText`.
-**Exact remainder:** `SGSmallRepeatResolveVisitor`, `SGSmoothingVisitor` and `Bigraph::simplify` on the `ProcessSgaStringGraph` graph model (they exist on the compact graph of `CleanStringGraph`).
+`ParseAndProcess_MatchOracle_OnAllGraphs` also runs `SGSmallRepeatResolveVisitor` (F729: 85 graphs with `--resolve-small`, 15 changed by it).
+**Exact remainder:** `SGSmoothingVisitor` and `Bigraph::simplify` on the `ProcessSgaStringGraph` graph model (they exist on the compact graph of `CleanStringGraph`).
 

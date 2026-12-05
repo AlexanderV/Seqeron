@@ -94,7 +94,40 @@ def parse_asqg(text, load_min, max_edges, exact):
     return opts, vertices, overlaps, warnings
 
 
-def process_and_write(opts, vertices, overlaps, remove_identical, remove_contained):
+def small_repeat_resolve(g, min_diff):
+    """SGSmallRepeatResolveVisitor (SGVisitors.cpp) over StringGraph::visit: returns whether any edge pair was deleted; postvisit sweeps red edges."""
+    modified = False
+    for x in g.vs():
+        changed = False
+        for d in (0, 1):
+            xe = [e for e in x.edges if e.dir == d]
+            if len(xe) < 2 or len(xe) > 10:
+                continue
+            xy = xe[-1]
+            xy_len, x_longest = xy.coord.length(), xe[0].coord.length()
+            if xy_len == x_longest:
+                continue
+            yx, y = xy.twin, xy.end
+            ye = [e for e in y.edges if e.dir == yx.dir]
+            if len(ye) > 10:
+                continue
+            yx_len = yx.coord.length()
+            y_longest = 0
+            for yz in ye:
+                if yz is yx:
+                    continue
+                y_longest = max(y_longest, yz.coord.length())
+            if y_longest > yx_len and x_longest - xy_len > min_diff and y_longest - yx_len > min_diff:
+                x.edges.remove(xy)
+                y.edges.remove(yx)
+                changed = True
+        modified = changed or modified
+    for v in g.vs():
+        v.edges = [e for e in v.edges if e.color != R.RED]
+    return modified
+
+
+def process_and_write(opts, vertices, overlaps, remove_identical, remove_contained, resolve=0):
     g = R.Graph(opts['errorRate'], opts['minOverlap'], opts['hasTransitive'], opts['exactMode'])
     if opts['containmentHeader'] is not None:
         g.has_containment = opts['containmentHeader']
@@ -115,6 +148,12 @@ def process_and_write(opts, vertices, overlaps, remove_identical, remove_contain
     if remove_contained:
         while g.has_containment:
             g.contain_remove()
+    resolved = 0
+    if resolve > 0:
+        for v in g.vs():
+            R.A.std_sort(v.edges, lambda a, b: a.seqlen() < b.seqlen())
+        while small_repeat_resolve(g, resolve):
+            resolved += 1
     out = ['\t'.join(['HT', 'VN:i:1', 'ER:f:' + cfloat(opts['errorRate']), 'OL:i:%d' % opts['minOverlap'], 'CN:i:%d' % (1 if g.has_containment else 0),
                       'TE:i:%d' % (1 if opts['hasTransitive'] else 0)])]
     for v in g.vs():
@@ -184,12 +223,13 @@ def main():
             c = R.gen_case(rng)
             text = render(c, rng)
             load_min = c['loadMinOverlap']
+            resolve = rng.choice([0, 0, 0, 1, 3, 5, 10, 20])
             opts, verts, ovs, warns = parse_asqg(text, load_min, c['maxEdges'], c['exact'])
-            written = process_and_write(opts, verts, ovs, c['removeIdentical'], c['removeContained'])
+            written = process_and_write(opts, verts, ovs, c['removeIdentical'], c['removeContained'], resolve)
         except (AssertionError, AsqgError):
             continue
         rows.append(dict(kind='ok', text=text, loadMinOverlap=load_min, maxEdges=c['maxEdges'], exact=c['exact'], removeIdentical=c['removeIdentical'],
-                         removeContained=c['removeContained'], options=opts, vertices=verts, overlaps=ovs, warnings=warns, written=written))
+                         removeContained=c['removeContained'], resolveSmallRepeatLength=resolve, options=opts, vertices=verts, overlaps=ovs, warnings=warns, written=written))
     for e in error_cases():
         try:
             parse_asqg(e['text'], 0, 128, False)

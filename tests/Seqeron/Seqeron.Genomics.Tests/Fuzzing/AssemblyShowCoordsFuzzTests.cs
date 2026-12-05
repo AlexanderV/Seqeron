@@ -125,6 +125,7 @@ public class AssemblyShowCoordsFuzzTests
     public void RandomDeltaText_NeverCrashesWithAnythingButDocumentedExceptions()
     {
         var rng = new Random(7);
+        int accepted = 0, rejected = 0;
         for (int i = 0; i < 300; i++)
         {
             var sb = new System.Text.StringBuilder("a b\n").Append(rng.Next(2) == 0 ? "NUCMER" : "PROMER").Append('\n');
@@ -137,12 +138,18 @@ public class AssemblyShowCoordsFuzzTests
 
             try
             {
-                ShowCoords(sb.ToString(), new ShowCoordsOptions { Brief = rng.Next(2) == 0, Knockout = rng.Next(2) == 0, Las = rng.Next(2) == 0, AnnotateOverlaps = rng.Next(2) == 0 });
+                var r = ShowCoords(sb.ToString(), new ShowCoordsOptions { Brief = rng.Next(2) == 0, Knockout = rng.Next(2) == 0, Las = rng.Next(2) == 0, AnnotateOverlaps = rng.Next(2) == 0 });
+                Assert.That(r.Text, Is.Not.Null);
+                accepted++;
             }
             catch (Exception e) when (e is FormatException or InvalidDataException or ArgumentOutOfRangeException)
             {
+                rejected++;
             }
         }
+
+        Assert.That(accepted, Is.GreaterThan(0));
+        Assert.That(rejected, Is.GreaterThan(0));
     }
 
     private static int Count(string text, string needle)

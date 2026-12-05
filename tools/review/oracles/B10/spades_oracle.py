@@ -2891,60 +2891,79 @@ def chimeric_reads(rng, genome, rlen, n):
 
 
 def sim_case_r7(rng, kind):
-    """R7-WP1 cases: kind in 'cbr' (several haplotypes that differ in close SNP clusters: complex bulges), 'rcc' (a minor haplotype / error-rich
-    region between well covered flanks), 'mfec' (chimeric reads: short bridges between unique paths; topology enabled)."""
-    glen = rng.randint(260, 420)
+    """R7-WP1 cases. kind 'cbr': several haplotypes that differ in a cluster of close SNPs (complex bulges); 'rcc': the same with minor haplotypes at
+    4-30 % weight between well covered flanks (relatively low covered components); 'mfec': chimeric reads (short bridges between unique paths) and
+    the topology block with mfec enabled. Every row may carry the options of the other two features as well."""
+    glen = rng.randint(150, 260) if kind != 'mfec' else rng.randint(260, 420)
     genome = ''.join(rng.choice('ACGT') for _ in range(glen))
-    rlen = rng.choice([40, 50, 60])
-    ks = rng.choice([[13], [15], [17], [21], [11, 17], [15, 21], [13, 19]])
+    rlen = rng.choice([40, 50, 60]) if kind == 'mfec' else rng.choice([40, 50])
+    ks = rng.choice([[13], [15], [17], [11], [11, 17], [13, 19], [15, 21]]) if kind != 'mfec' else rng.choice([[13], [15], [21], [11, 17], [15, 21], [13, 19]])
     ks = [k for k in ks if k < rlen] or [11]
     haps, weights = [genome], [1.0]
-    cov = rng.choice([16, 24, 36, 50])
-    err = rng.choice([0.0, 0.003, 0.01])
+    cov = rng.choice([20, 40]) if kind == 'cbr' else rng.choice([40, 60]) if kind == 'rcc' else rng.choice([20, 30, 40])
+    err = rng.choice([0.0, 0.0, 0.003, 0.01])
     chim = 0
     opt = dict(DEFAULT_OPT)
     opt['parallel'] = rng.random() < 0.7
     opt['correctMismatches'] = rng.random() < 0.3
     opt['smallBuf'] = rng.choice([1, 3, 1000])
-    ecb = rng.choice([None, 0.0, 0.0, 2.0, 3.0])
-    mean = rng.choice([None, 0.0, float(cov)])
-    if kind == 'cbr':
-        for _ in range(rng.randint(1, 3)):
-            pos = rng.randint(20, glen - 40)
-            spread = rng.choice([6, 9, 12, 16])
-            base = rng.choice(haps)
-            extra = [mutate_window(rng, genome, pos, rng.randint(2, min(4, spread)), spread, indel=rng.random() < 0.25) for _ in range(rng.randint(2, 4))]
-            haps += extra
-        weights = [rng.uniform(0.5, 1.5) for _ in haps]
-        opt['cbr'] = dict(maxRel=rng.choice([5.0, 5.0, 3.0, 8.0, 12.0]), maxDiff=rng.choice([5, 5, 0, 2, 12]))
-        if rng.random() < 0.25:
-            err = rng.choice([0.01, 0.02])
-    elif kind == 'rcc':
-        for _ in range(rng.randint(1, 3)):
-            pos = rng.randint(20, glen - 40)
-            spread = rng.choice([8, 12, 20])
-            haps.append(mutate_window(rng, genome, pos, rng.randint(2, 5), spread, indel=rng.random() < 0.3))
-        weights = [1.0] + [rng.choice([0.05, 0.1, 0.2, 0.4]) for _ in haps[1:]]
-        err = rng.choice([0.0, 0.01, 0.03])
-        cov = rng.choice([30, 40, 60])
-        ecb = rng.choice([None, 0.0, 2.0, 3.0, 5.0])
-        opt['rcc'] = dict(gap=rng.choice([1.5, 2.0, 3.0, 5.0]), lenCoeff=rng.choice([2.0, 2.0, 3.0, 5.0]), tipCoeff=rng.choice([3.0, 3.0, 5.0, 8.0]),
-                          maxVertex=rng.choice([30, 30, 6, 100]), maxEc=rng.choice([30, 30, 5, 100]),
-                          maxCovCoeff=rng.choice([2.0, 2.0, -1.0, 100.0, 0.5]))
-        if opt['rcc']['tipCoeff'] < opt['rcc']['lenCoeff']:
-            opt['rcc']['tipCoeff'] = opt['rcc']['lenCoeff']
-        if rng.random() < 0.35:
-            opt['rcec'] = True
-            opt['rcecMaxLength'] = rng.choice([30, 100])
-            opt['rcecRatio'] = rng.choice([0.5, 1.0])
-        if rng.random() < 0.3:
-            opt['red'] = dict(diff=rng.choice([2.0, 5.0]), sum=rng.choice([0, 60]), uncond=rng.choice([0.0, 3.0]))
+    ecb = rng.choice([0.0, 0.0, 2.0, 3.0])
+    mean = rng.choice([0.0, float(cov)])
+    if kind in ('cbr', 'rcc'):
+        pos = rng.randint(30, glen - 60)
+        ps = sorted(rng.sample(range(pos, pos + rng.choice([8, 12, 16])), rng.randint(2, 4)))
+        alts = {q: rng.choice([c for c in 'ACGT' if c != genome[q]]) for q in ps}
+        for _ in range(rng.randint(2, 5) if kind == 'cbr' else rng.randint(1, 4)):
+            sub = [q for q in ps if rng.random() < (0.5 if kind == 'cbr' else 0.6)] or [ps[0]]
+            o = list(genome)
+            for q in sub:
+                o[q] = alts[q]
+            h = ''.join(o)
+            if kind == 'cbr' and rng.random() < 0.12:       # a deletion makes the path lengths differ (a range wider than one point)
+                q = rng.choice(ps)
+                h = h[:q] + h[q + rng.randint(1, 2):]
+            if h not in haps:
+                haps.append(h)
+                weights.append(rng.uniform(0.6, 1.4) if kind == 'cbr' else rng.choice([0.04, 0.08, 0.15, 0.3]))
+        if kind == 'cbr' and rng.random() < 0.3:             # a second cluster
+            pos2 = rng.randint(30, glen - 60)
+            if abs(pos2 - pos) > 40:
+                q2 = rng.randint(pos2, pos2 + 6)
+                alt2 = rng.choice([c for c in 'ACGT' if c != genome[q2]])
+                for idx in range(len(haps)):
+                    if rng.random() < 0.5:
+                        haps[idx] = haps[idx][:q2] + alt2 + haps[idx][q2 + 1:] if len(haps[idx]) == glen else haps[idx]
     else:
         chim = rng.choice([4, 8, 16])
-        cov = rng.choice([20, 30, 40])
-        err = rng.choice([0.0, 0.003, 0.01])
         ecb = rng.choice([0.0, 0.0, 1.0])
         mean = rng.choice([0.0, float(cov)])
+        if rng.random() < 0.5:
+            pos = rng.randint(20, glen - 40)
+            haps.append(mutate_window(rng, genome, pos, 2, 10))
+            weights = [1.0, 0.5]
+    extra_p = 0.12 if kind == 'rcc' else 0.3
+    if kind == 'cbr' or rng.random() < extra_p:
+        opt['cbr'] = dict(maxRel=rng.choice([5.0, 5.0, 5.0, 3.0, 8.0]), maxDiff=rng.choice([5, 5, 0, 2, 12]))
+    if kind == 'rcc':
+        ecb = rng.choice([0.0, 0.0, 0.0, 1.0])               # the coverage-bound removers would take the minor haplotypes first
+    if kind == 'rcc' or rng.random() < extra_p:
+        if rng.random() < 0.8:
+            opt['rcc'] = dict(gap=rng.choice([2.0, 3.0, 5.0]), lenCoeff=rng.choice([2.0, 3.0]), tipCoeff=rng.choice([3.0, 5.0]),
+                              maxVertex=rng.choice([30, 100]), maxEc=rng.choice([30, 100]), maxCovCoeff=rng.choice([-1.0, -1.0, -1.0, 100.0]))
+        else:
+            opt['rcc'] = dict(gap=rng.choice([1.5, 5.0]), lenCoeff=rng.choice([0.5, 2.0]), tipCoeff=rng.choice([3.0, 8.0]),
+                              maxVertex=rng.choice([30, 6]), maxEc=rng.choice([30, 5]), maxCovCoeff=rng.choice([2.0, 0.5, -1.0]))
+        if opt['rcc']['tipCoeff'] < opt['rcc']['lenCoeff']:
+            opt['rcc']['tipCoeff'] = opt['rcc']['lenCoeff']
+    if kind == 'rcc' and rng.random() < 0.12:
+        opt['rcec'] = True
+        opt['rcecMaxLength'] = rng.choice([30, 100])
+        opt['rcecRatio'] = rng.choice([0.5, 1.0])
+    if rng.random() < extra_p * 0.7:
+        opt['red'] = dict(diff=rng.choice([2.0, 5.0]), sum=rng.choice([0, 60]), uncond=rng.choice([0.0, 3.0]))
+    if rng.random() < extra_p * 0.7:
+        opt['ctc'] = dict(rel=rng.choice([-1.0, 0.5, 3.0]), maxEdge=rng.choice([30, 100]), cond=rng.choice(['{ tc_lb 3.5 }', '{ tc_lb 10 }']))
+    if kind == 'mfec' or rng.random() < extra_p:
         opt['topology'] = dict(tecMaxEc=rng.choice([100, 200]), tecUniq=rng.choice([40, 80, 1500]), tecPlaus=rng.choice([10, 30, 60]),
                                trecMaxEc=rng.choice([100, 200]), trecUniq=rng.choice([40, 80, 1500]), trecUnreliable=rng.choice([2.5, 5.0]),
                                isecMaxEc=rng.choice([100, 300]), isecUniq=rng.choice([40, 1500]), isecSpan=rng.choice([200, 15000]),
@@ -2953,15 +2972,11 @@ def sim_case_r7(rng, kind):
         m = opt['topology']['mfec']
         if m['plaus'] > m['uniq']:
             m['plaus'] = m['uniq']
-        if rng.random() < 0.5:
-            pos = rng.randint(20, glen - 40)
-            haps.append(mutate_window(rng, genome, pos, 2, 10))
-            weights = [1.0, 0.5]
     nreads = max(8, int(cov * glen / rlen))
     reads = sample_reads(rng, haps, weights, rlen, nreads, err)
     if chim:
         reads += chimeric_reads(rng, genome, rlen, int(chim * nreads / 40) + 2)
-    careful = rng.random() < 0.08
+    careful = rng.random() < (0.03 if kind == 'rcc' else 0.08)
     return genome, reads, ks, ecb, mean, careful, opt
 
 
@@ -3004,6 +3019,51 @@ def gen(seed, n, out, nbig=0, extras=False, hec=False, mm=False, topo=False, red
           'n50>=single', sum(r['n50'] >= r['n50Single'] for r in rows))
 
 
+R7_KEYS = {'cbr': 'Cbr', 'rcc': 'RccAlgo', 'mfec': 'MaxFlow'}
+
+
+def gen_r7(seed, n, out, kind):
+    """R7-WP1 corpus: rows where the feature fires are always kept, the others with probability 0.35 (0.2 for rcc, which fires rarely). Every row carries `expected` and, for each of the
+    three features that is on, `expectedNo<Feature>` (that feature off, everything else on) and `fires` (the number of times each fired)."""
+    import spades_covmodel_oracle as cm
+    sys.setrecursionlimit(100000)
+    rng = random.Random(seed)
+    keep = random.Random(seed + 7)
+    rows = []
+    while len(rows) < n:
+        genome, reads, ks, ecb, mean, careful, opt = sim_case_r7(rng, kind)
+        VERIFY_FAIL[0] = False
+        STATS.clear()
+        try:
+            exp, sk = spades(reads, ks, ecb, mean, careful, opt, cm.fit)
+        except (AssertionError, ZeroDivisionError):
+            continue
+        if sk or VERIFY_FAIL[0]:
+            continue
+        fires = {k: STATS.get(v, 0) for k, v in R7_KEYS.items()}
+        if not fires[kind] and keep.random() >= (0.2 if kind == 'rcc' else 0.35):
+            continue
+        extra = {}
+        for kd in R7_KEYS:
+            if kd == 'cbr' and opt.get('cbr'):
+                extra['expectedNoCbr'] = spades(reads, ks, ecb, mean, careful, dict(opt, cbr=None), cm.fit)[0]
+            if kd == 'rcc' and opt.get('rcc'):
+                extra['expectedNoRcc'] = spades(reads, ks, ecb, mean, careful, dict(opt, rcc=None), cm.fit)[0]
+            if kd == 'mfec' and opt.get('topology') and opt['topology'].get('mfec'):
+                extra['expectedNoMfec'] = spades(reads, ks, ecb, mean, careful, dict(opt, topology=dict(opt['topology'], mfec=None)), cm.fit)[0]
+        rows.append(dict(id=len(rows), kind=kind, genome=genome, reads=reads, ks=ks, ecBound=ecb, meanCoverage=mean, careful=careful, options=opt,
+                         expected=exp, fires=fires, **extra))
+    with open(out, 'w') as f:
+        for r in rows:
+            f.write(json.dumps(r) + '\n')
+    fired = sum(1 for r in rows if r['fires'][kind])
+    changed = sum(1 for r in rows if ('expectedNo' + kind.capitalize()) in r and r['expected'] != r['expectedNo' + kind.capitalize()])
+    print(kind, 'rows', len(rows), 'fired', fired, 'changes the contigs', changed,
+          'multi-k', sum(len(r['ks']) > 1 for r in rows), 'careful', sum(r['careful'] for r in rows))
+
+
 if __name__ == '__main__':
-    if sys.argv[1] == 'gen':
+    if sys.argv[1] == 'gen7':
+        gen_r7(int(sys.argv[2]), int(sys.argv[3]), sys.argv[4], sys.argv[5])
+    elif sys.argv[1] == 'gen':
         gen(int(sys.argv[2]), int(sys.argv[3]), sys.argv[4], int(sys.argv[5]) if len(sys.argv) > 5 else 0, len(sys.argv) > 6 and sys.argv[6] not in ('mm', 'topo', 'red', 'ctc'), len(sys.argv) > 7, len(sys.argv) > 6 and sys.argv[6] == 'mm', len(sys.argv) > 6 and sys.argv[6] == 'topo', len(sys.argv) > 6 and sys.argv[6] == 'red', len(sys.argv) > 6 and sys.argv[6] == 'ctc')

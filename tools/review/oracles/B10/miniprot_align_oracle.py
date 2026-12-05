@@ -774,5 +774,7 @@ if __name__ == "__main__":
                     c = gen_align_case(rng, k)
                     if c is None: continue
                     if kind == "align_aflt": c["opts"]["more_dp"] = True  # R7-WP3: --dbg-aflt
+                    if kind == "align_nosplice":  # R7-WP3: -S of main.c: bw = max_intron = max_ext = 1000, io = io_end = 10000
+                        c["opts"].update(max_ext=1000, max_intron=1000, io=10000, io_end=10000)
                     e = run_align_case(c)
                 f.write(json.dumps({"case": c, "expected": e}) + "\n"); k += 1
