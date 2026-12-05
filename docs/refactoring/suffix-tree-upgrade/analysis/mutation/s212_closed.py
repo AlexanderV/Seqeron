@@ -33,4 +33,12 @@ CLOSED = {
     's212_B09': 'the same test ("right length, wrong header page")',
     's212_B13': 'SesaResume1b9eTests.ThePublication_SyncsOnceAfterTheHeaderAndOnceAfterTheMagic_AndNotAtAllWithoutTheFsync (the class was not in the first-stage filter of the mutant)',
     's212_H04': 'HeldOutputFileTests.AHeldFileThatGrew_IsMappedFromTheHandle_NotFromWhateverThePathNamesNow',
+    's212_D09': 'the first text of the mutant did not build (a syntax error of the generator, not a kill); the corrected mutant is killed by BuildProgressTests.ACallbackThatThrows_AtAnyReport_EndsTheBuild_WithItsOwnException_...',
+    's212_P04': 'BuildProgressTests.TheElapsedTimeOfAReport_IsTheTimeSinceTheCallOfBuild (the build is held for 250 ms after its text is packed, and the last report carries them)',
+    's212_K09': 'BuildLockTests.TheHolder_RemovesTheName_WhileItStillHoldsTheLock_AndGivesTheLockUpAfterwards (a seam of the lock, beforeRemove, shows that nobody else can take the lock when the name is removed)',
+    's212_F21': 'BuildCancellationTests.ATokenCancelledBeforeTheCall_IsHonouredBeforeAnyFileIsLookedAt_AndAfterTheArgumentsThatAreWrongInThemselves',
+    's212_C12': 'BuildProgressTests.AssertWellFormed: a phase is reported once at 0 and once at 1 (the stream, the FASTA file and the text file)',
+    's212_B10': 'BuildLockTests.ATemporaryFileThatIsGoneAtTheRename_IsNotPublished_AndTheRefusalSaysThatItIsGone',
+    's212_X05': 'BuildCancellationTests.ACancelWhileAStreamIsSpooled_OrAfterItIsPacked_RemovesTheSpoolAndTheScratch (now for the plain stream too)',
+    's212_X11': 'BuildCancellationTests.ARequestAtTheStartOfTheMergeOfAnExternalLevel_IsHonouredBeforeTheFirstWindowIsWritten',
 }
