@@ -143,7 +143,7 @@ public sealed class StreamInputTests
             },
         };
         SesaBuildResult r = SesaBuilder.Build(IIndexInput.FromStream(new ChunkedStream(fasta, 333), new FastaOptions()), Path.Combine(outDir, "x.sesa"), o);
-        Assert.That(seen[SesaHooks.Start].Files, Is.Empty, "nothing before the first pass");
+        Assert.That(seen[SesaHooks.Start].Files.Where(f => !f.EndsWith(".lock", StringComparison.Ordinal)), Is.Empty, "nothing before the first pass (but the lock of the directory of the ingest: work package S2.12 takes it before the build begins)");
         Assert.That(seen[SesaHooks.Scanned].Length, Is.EqualTo(cleaned.Length), "the spool is the cleaned text: n bytes of disk");
         Assert.That(seen[SesaHooks.Scanned].Live, Is.GreaterThanOrEqualTo(cleaned.Length), "and is on the account of the scratch ledger");
         Assert.That(seen[SesaHooks.Created].Length, Is.EqualTo(cleaned.Length));

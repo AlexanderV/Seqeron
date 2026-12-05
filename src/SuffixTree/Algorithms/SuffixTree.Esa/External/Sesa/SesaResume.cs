@@ -321,7 +321,7 @@ internal sealed class SesaResumeRun
             foreach (SesaFileCheck c in st.Checks.Where(c => c.InContainer)) ranges.Add((0, c.Offset, c.Length));
             if (ranges.Count > 0)
             {
-                (uint Crc, SesaCrcRow Row)[] sums = SesaChecksums.Compute(_tmp, ranges);
+                (uint Crc, SesaCrcRow Row)[] sums = SesaChecksums.Compute(_tmp, ranges, cancellation: _options.Cancellation);
                 int at = 0;
                 foreach (SesaFileCheck c in st.Checks.Where(c => c.InContainer))
                 {
@@ -334,7 +334,7 @@ internal sealed class SesaResumeRun
                 var fi = new FileInfo(path);
                 if (!fi.Exists) return $"the scratch file {c.Role} is gone";
                 if (fi.Length != c.Length) return $"the scratch file {c.Role} has {fi.Length} bytes, the stage wrote {c.Length}";
-                if (SesaChecksums.Compute(path, [(0, 0, c.Length)])[0].Crc != c.Crc) return $"the scratch file {c.Role} has another CRC-32C than when the stage finished";
+                if (SesaChecksums.Compute(path, [(0, 0, c.Length)], cancellation: _options.Cancellation)[0].Crc != c.Crc) return $"the scratch file {c.Role} has another CRC-32C than when the stage finished";
             }
             return null;
         }
@@ -478,13 +478,13 @@ internal sealed class SesaResumeRun
         var inside = outputs.Where(o => o.InContainer).ToList();
         if (inside.Count > 0)
         {
-            (uint Crc, SesaCrcRow Row)[] sums = SesaChecksums.Compute(_tmp, [.. inside.Select(o => (0, o.Offset, o.Length))]);
+            (uint Crc, SesaCrcRow Row)[] sums = SesaChecksums.Compute(_tmp, [.. inside.Select(o => (0, o.Offset, o.Length))], cancellation: _options.Cancellation);
             for (int i = 0; i < inside.Count; i++) checks.Add(new SesaFileCheck(inside[i].Role, true, inside[i].Offset, inside[i].Length, sums[i].Crc));
             crcBytes += inside.Sum(o => o.Length);
         }
         foreach ((string role, _, _, long length) in outputs.Where(o => !o.InContainer))
         {
-            checks.Add(new SesaFileCheck(role, false, 0, length, SesaChecksums.Compute(Path.Combine(_scratch, role), [(0, 0, length)])[0].Crc));
+            checks.Add(new SesaFileCheck(role, false, 0, length, SesaChecksums.Compute(Path.Combine(_scratch, role), [(0, 0, length)], cancellation: _options.Cancellation)[0].Crc));
             crcBytes += length;
         }
         long t2 = Stopwatch.GetTimestamp();
