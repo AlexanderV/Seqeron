@@ -125,7 +125,7 @@ public static partial class SequenceAssembler
         /// <summary>
         /// Opt-in Bowtie 2 heuristic search (<see cref="Bowtie2SearchOptions"/>: exact / 1-mismatch end-to-end hits, <c>-L 22 -i S,1,1.15 -N 0</c> seeds,
         /// <c>-D 15 -R 2</c> extension, deterministic <c>RandomSource</c> prioritisation, <c>AlnSetSumm</c> second best) instead of the exhaustive
-        /// placement; null (default) keeps the exhaustive model. End-to-end mode only.
+        /// placement; null (default) keeps the exhaustive model. End-to-end and <see cref="PlacementMode.Local"/> (single reads; the paired-end heuristic is end-to-end only).
         /// </summary>
         public Bowtie2SearchOptions? Heuristic { get; init; }
 
@@ -164,7 +164,7 @@ public static partial class SequenceAssembler
             if (Heuristic is not null)
             {
                 Heuristic.Validate();
-                if (Mode != PlacementMode.EndToEnd) throw new ArgumentException("Heuristic: the Bowtie 2 heuristic search is implemented for end-to-end mode only.");
+                if (Mode == PlacementMode.Ungapped) throw new ArgumentException("Heuristic: the Bowtie 2 heuristic search runs in end-to-end or local mode.");
             }
 
             if (Mode == PlacementMode.Ungapped && !allowUngapped)

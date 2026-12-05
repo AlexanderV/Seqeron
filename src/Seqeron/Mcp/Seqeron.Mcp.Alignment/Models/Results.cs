@@ -97,6 +97,19 @@ public record AssemblyResultDto(
     int LongestContig,
     long TotalLength);
 
+/// <summary>SPAdes k-mer coverage model fit (GenomicInfo: ec_bound, estimated_mean, trusted_bound) with the histogram it was fitted on.</summary>
+public record SpadesCoverageFitDto(
+    bool Fitted,
+    bool Converged,
+    double EcBound,
+    double TrustedBound,
+    double EstimatedMean,
+    int LowThreshold,
+    long GenomeSize,
+    double MeanCoverage,
+    double SdCoverage,
+    long[] Histogram);
+
 /// <summary>String-graph assembly result: contigs, statistics and the sizes of the pipeline stages.</summary>
 public record StringGraphResultDto(
     string[] Contigs,

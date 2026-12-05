@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AssembleDeBruijnSpades",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L51",
-  "description": "SPAdes-style k iteration (previous contigs as coverage-free trusted contigs) with the SPAdes graph simplification defaults: tip clipper, bulge remover, erroneous-connection remover, init cleaning and isolated-edge removal; returns the contigs of the simplified graph of the last k.",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L123",
+  "description": "SPAdes-style k iteration (previous contigs as coverage-free trusted contigs) with the SPAdes graph simplification defaults: k-mer coverage model (cb auto, mean coverage), tip clipper, buffered parallel bulge remover, erroneous-connection remover, init cleaning, post simplification (self-conjugate disruptor, isolated edges, optional rcec / trusted bound) and an optional early tip clipper; returns the contigs of the simplified graph of the last k.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -20,36 +20,158 @@
       },
       "coverageBound": {
         "type": "number",
-        "description": "Detected erroneous-connection coverage bound (SPAdes cb auto / icb auto); 0 = model did not converge (default).",
-        "default": 0
+        "description": "Detected erroneous-connection coverage bound (cb auto/icb auto); omitted = fitted per k by the k-mer coverage model (0 = model did not run/converge)."
       },
       "meanCoverage": {
         "type": "number",
-        "description": "Detected mean coverage; init cleaning runs only when >= 10 (default 0).",
-        "default": 0
+        "description": "Detected mean coverage; init cleaning runs only when >= 10; omitted = the model's mean when it converged, otherwise 0."
       },
       "careful": {
         "type": "boolean",
-        "description": "SPAdes --careful configuration (bulge max_relative_coverage 0.5; default false).",
+        "description": "SPAdes --careful configuration: bulge max_relative_coverage 0.5 (default false).",
         "default": false
       },
       "minContigLength": {
         "type": "integer",
         "description": "Contigs shorter than this are dropped (default 0).",
         "default": 0
+      },
+      "parallelBulgeRemover": {
+        "type": "boolean",
+        "description": "br.parallel (default true): buffered ParallelBulgeRemover; false = sequential BulgeRemover.",
+        "default": true
+      },
+      "bulgeBufferSize": {
+        "type": "integer",
+        "description": "br.buff_size (default 10000).",
+        "default": 10000
+      },
+      "bulgeBufferCoverageDifference": {
+        "type": "number",
+        "description": "br.buff_cov_diff (default 2.0).",
+        "default": 2.0
+      },
+      "bulgeBufferRelativeCoverageDifference": {
+        "type": "number",
+        "description": "br.buff_cov_rel_diff (default 0.2).",
+        "default": 0.2
+      },
+      "disruptSelfConjugateEdges": {
+        "type": "boolean",
+        "description": "SelfConjugateDisruptor of the post simplification (default true).",
+        "default": true
+      },
+      "maxRepeatLength": {
+        "type": "integer",
+        "description": "max_repeat_length (default 8000): induced repeat length above which a self-conjugate edge is cut.",
+        "default": 8000
+      },
+      "useCoverageThreshold": {
+        "type": "boolean",
+        "description": "kmer_coverage_model.use_coverage_threshold (default false): remove edges of coverage <= trusted_bound at the end.",
+        "default": false
+      },
+      "coverageThreshold": {
+        "type": "number",
+        "description": "kmer_coverage_model.coverage_threshold (default 10; 0 = the model's low threshold when converged).",
+        "default": 10.0
+      },
+      "relativeCoverageEcRemover": {
+        "type": "boolean",
+        "description": "simp.rcec.enabled (default false).",
+        "default": false
+      },
+      "relativeCoverageEcMaxLength": {
+        "type": "integer",
+        "description": "simp.rcec.rcec_lb (default 30).",
+        "default": 30
+      },
+      "relativeCoverageEcRatio": {
+        "type": "number",
+        "description": "simp.rcec.rcec_cb (default 0.5).",
+        "default": 0.5
+      },
+      "earlyTipClipper": {
+        "type": "boolean",
+        "description": "EarlyTipClipperProcessor before condensing (default false).",
+        "default": false
+      },
+      "earlyTipLengthBound": {
+        "type": "integer",
+        "description": "early_tip_clipper.length_bound; omitted = longest read length - k."
+      },
+      "bulgeMinIdentity": {
+        "type": "number",
+        "description": "simp.br.min_identity (default 0 = off): a bulge is glued only when 1 - editDistance(bulge, path) / min(length) >= this.",
+        "default": 0.0
+      },
+      "hiddenEcRemover": {
+        "type": "boolean",
+        "description": "simp.her.enabled (default false): HiddenECRemover (flanking coverage) in the post simplification.",
+        "default": false
+      },
+      "hiddenEcUniquenessLength": {
+        "type": "integer",
+        "description": "simp.her.uniqueness_length (default 1500).",
+        "default": 1500
+      },
+      "hiddenEcUnreliabilityThreshold": {
+        "type": "number",
+        "description": "simp.her.unreliability_threshold (default 4): times the coverage bound.",
+        "default": 4.0
+      },
+      "hiddenEcRelativeThreshold": {
+        "type": "number",
+        "description": "simp.her.relative_threshold (default 5).",
+        "default": 5.0
+      },
+      "finalBulgeRemover": {
+        "type": "boolean",
+        "description": "simp.final_br.enabled (default false): second bulge remover instance (default br parameters) in the post simplification.",
+        "default": false
+      },
+      "subspeciesBulgeRemover": {
+        "type": "boolean",
+        "description": "simp.subspecies_br.enabled (default false): third bulge remover instance in the post simplification.",
+        "default": false
+      },
+      "lowCoverageEdgeRemover": {
+        "type": "boolean",
+        "description": "simp.lcer.lcer_enabled (default false): remove edges of coverage <= lowCoverageEdgeThreshold * (RL - k) / RL in the post simplification loop.",
+        "default": false
+      },
+      "lowCoverageEdgeThreshold": {
+        "type": "number",
+        "description": "simp.lcer.lcer_coverage_threshold (default 0).",
+        "default": 0.0
       }
     },
-    "required": ["reads", "kSizes"]
+    "required": [
+      "reads",
+      "kSizes"
+    ]
   },
   "outputSchema": {
     "type": "object",
     "properties": {
-      "contigs": { "type": "array" },
-      "totalReads": { "type": "integer" },
-      "assembledReads": { "type": "integer" },
-      "n50": { "type": "integer" },
-      "longestContig": { "type": "integer" },
-      "totalLength": { "type": "integer" }
+      "contigs": {
+        "type": "array"
+      },
+      "totalReads": {
+        "type": "integer"
+      },
+      "assembledReads": {
+        "type": "integer"
+      },
+      "n50": {
+        "type": "integer"
+      },
+      "longestContig": {
+        "type": "integer"
+      },
+      "totalLength": {
+        "type": "integer"
+      }
     }
   }
 }

@@ -47,6 +47,7 @@
 | `find_overlaps_fm_index` | Alignment | `SequenceAssembler.FindOverlapsFmIndex` | [doc](../../../../docs/mcp/tools/alignment/find_overlaps_fm_index.md) |
 | `find_with_edits` | Alignment | `ApproximateMatcher.FindWithEdits` | [doc](../../../../docs/mcp/tools/alignment/find_with_edits.md) |
 | `find_with_mismatches` | Alignment | `ApproximateMatcher.FindWithMismatches` | [doc](../../../../docs/mcp/tools/alignment/find_with_mismatches.md) |
+| `fit_spades_coverage_model` | Alignment | `SequenceAssembler.FitSpadesKmerCoverageModel` | [doc](../../../../docs/mcp/tools/alignment/fit_spades_coverage_model.md) |
 | `format_alignment` | Alignment | `SequenceAligner.FormatAlignment` | [doc](../../../../docs/mcp/tools/alignment/format_alignment.md) |
 | `frequent_kmers_with_mismatches` | Alignment | `ApproximateMatcher.FindFrequentKmersWithMismatches` | [doc](../../../../docs/mcp/tools/alignment/frequent_kmers_with_mismatches.md) |
 | `frequent_kmers_with_mismatches_and_revcomp` | Alignment | `ApproximateMatcher.FindFrequentKmersWithMismatchesAndReverseComplements` | [doc](../../../../docs/mcp/tools/alignment/frequent_kmers_with_mismatches_and_revcomp.md) |

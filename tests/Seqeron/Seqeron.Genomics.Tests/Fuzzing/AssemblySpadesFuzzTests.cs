@@ -37,12 +37,37 @@ public class AssemblySpadesFuzzTests
             int k = 3 + 2 * rng.Next(0, 8);
             for (int j = rng.Next(1, 4); j > 0 && k < 40; j--, k += 2 * rng.Next(1, 5))
                 ks.Add(k);
-            double bound = rng.Next(0, 4) * 1.5, mean = rng.Next(0, 2) * 15.0;
+            double? bound = rng.Next(0, 5) == 4 ? null : rng.Next(0, 4) * 1.5;
+            double? mean = rng.Next(0, 5) == 4 ? null : rng.Next(0, 2) * 15.0;
             bool careful = rng.Next(5) == 0;
             int minLen = rng.Next(0, 40);
             SequenceAssembler.AssemblyResult got = default;
-            Assert.DoesNotThrow(() => got = SequenceAssembler.AssembleDeBruijnSpades(reads, ks, bound, mean, careful, minLen), $"iteration {it}");
-            var again = SequenceAssembler.AssembleDeBruijnSpades(reads, ks, bound, mean, careful, minLen);
+            var options = new SpadesSimplificationOptions
+            {
+                ParallelBulgeRemover = rng.Next(4) != 0,
+                BulgeBufferSize = rng.Next(1, 6),
+                BulgeSmallBufferThreshold = rng.Next(0, 5),
+                BulgeBufferCoverageDifference = rng.Next(0, 3),
+                DisruptSelfConjugateEdges = rng.Next(5) != 0,
+                MaxRepeatLength = rng.Next(0, 3) * 10,
+                UseCoverageThreshold = rng.Next(6) == 0,
+                CoverageThreshold = rng.Next(0, 3) * 2.5,
+                RelativeCoverageEcRemover = rng.Next(3) == 0,
+                RelativeCoverageEcRatio = rng.Next(1, 5) * 0.5,
+                EarlyTipClipper = rng.Next(3) == 0,
+                EarlyTipLengthBound = rng.Next(2) == 0 ? null : rng.Next(0, 12),
+                BulgeMinIdentity = rng.Next(3) == 0 ? rng.NextDouble() : 0.0,
+                FinalBulgeRemover = rng.Next(4) == 0,
+                SubspeciesBulgeRemover = rng.Next(4) == 0,
+                LowCoverageEdgeRemover = rng.Next(3) == 0,
+                LowCoverageEdgeThreshold = rng.Next(0, 4) * 1.0,
+                HiddenEcRemover = rng.Next(3) == 0,
+                HiddenEcUniquenessLength = rng.Next(0, 3) * 20,
+                HiddenEcUnreliabilityThreshold = rng.Next(0, 3) * 2.0,
+                HiddenEcRelativeThreshold = rng.Next(1, 4) * 1.5,
+            };
+            Assert.DoesNotThrow(() => got = SequenceAssembler.AssembleDeBruijnSpades(reads, ks, bound, mean, careful, minLen, options), $"iteration {it}");
+            var again = SequenceAssembler.AssembleDeBruijnSpades(reads, ks, bound, mean, careful, minLen, options);
             Assert.That(again.Contigs, Is.EqualTo(got.Contigs));
             Assert.That(got.TotalReads, Is.EqualTo(reads.Count));
             Assert.That(got.Contigs.All(c => c.Length >= minLen && c.All(ch => "ACGT".Contains(ch))));
@@ -51,6 +76,39 @@ public class AssemblySpadesFuzzTests
             Assert.That(got.TotalLength, Is.EqualTo(got.Contigs.Sum(c => (long)c.Length)));
             Assert.That(got.LongestContig, Is.EqualTo(got.Contigs.Count == 0 ? 0 : got.Contigs.Max(c => c.Length)));
             Assert.That(got.N50, Is.LessThanOrEqualTo(got.LongestContig));
+        }
+    }
+
+    [Test]
+    public void FitSpadesKmerCoverageModel_RandomHistograms_HoldInvariants()
+    {
+        var rng = new Random(20261208);
+        for (int it = 0; it < 120; it++)
+        {
+            int n = rng.Next(0, 70);
+            var hist = new long[n];
+            double mean = 4 + rng.NextDouble() * 20;
+            for (int i = 0; i < n; i++)
+            {
+                double shape = 400 * Math.Exp(-Math.Pow(i + 1 - mean, 2) / (2 * mean)) + (rng.Next(3) == 0 ? 0 : 300.0 / (i + 1) / (i + 1));
+                hist[i] = rng.Next(5) == 0 ? rng.Next(0, 3) : (long)(shape * rng.NextDouble() * 2) * 2;
+            }
+
+            SequenceAssembler.SpadesCoverageFit fit = SequenceAssembler.SpadesCoverageFit.NotFitted;
+            Assert.DoesNotThrow(() => fit = SequenceAssembler.FitSpadesKmerCoverageModel(hist), $"iteration {it}");
+            Assert.That(SequenceAssembler.FitSpadesKmerCoverageModel(hist), Is.EqualTo(fit), "deterministic");
+            if (!fit.Fitted)
+            {
+                Assert.That(fit, Is.EqualTo(SequenceAssembler.SpadesCoverageFit.NotFitted));
+                continue;
+            }
+
+            Assert.That(n, Is.GreaterThan(10));
+            Assert.That(fit.EcBound, Is.GreaterThanOrEqualTo(0));
+            Assert.That(fit.EcBound, Is.EqualTo(Math.Floor(fit.EcBound)));
+            Assert.That(fit.EstimatedMean, Is.EqualTo(fit.Converged ? fit.MeanCoverage : 0.0));
+            Assert.That(fit.GenomeSize, Is.GreaterThanOrEqualTo(0));
+            Assert.That(fit.LowThreshold, Is.GreaterThanOrEqualTo(0));
         }
     }
 }

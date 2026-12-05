@@ -4,7 +4,7 @@
 
 <!-- BEGIN generated: do not edit by hand -->
 
-## Alignment (67 tools)
+## Alignment (68 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -49,6 +49,7 @@
 | `find_overlaps_fm_index` | `SequenceAssembler.FindOverlapsFmIndex` | [doc](../../mcp/tools/alignment/find_overlaps_fm_index.md) |
 | `find_with_edits` | `ApproximateMatcher.FindWithEdits` | [doc](../../mcp/tools/alignment/find_with_edits.md) |
 | `find_with_mismatches` | `ApproximateMatcher.FindWithMismatches` | [doc](../../mcp/tools/alignment/find_with_mismatches.md) |
+| `fit_spades_coverage_model` | `SequenceAssembler.FitSpadesKmerCoverageModel` | [doc](../../mcp/tools/alignment/fit_spades_coverage_model.md) |
 | `format_alignment` | `SequenceAligner.FormatAlignment` | [doc](../../mcp/tools/alignment/format_alignment.md) |
 | `frequent_kmers_with_mismatches` | `ApproximateMatcher.FindFrequentKmersWithMismatches` | [doc](../../mcp/tools/alignment/frequent_kmers_with_mismatches.md) |
 | `frequent_kmers_with_mismatches_and_revcomp` | `ApproximateMatcher.FindFrequentKmersWithMismatchesAndReverseComplements` | [doc](../../mcp/tools/alignment/frequent_kmers_with_mismatches_and_revcomp.md) |

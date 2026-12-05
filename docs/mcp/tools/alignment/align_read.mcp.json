@@ -80,7 +80,7 @@
       },
       "heuristic": {
         "type": "boolean",
-        "description": "Use the Bowtie 2 heuristic search (exact/1-mismatch end-to-end hits, -L/-i seeds, -D/-R extension, deterministic RandomSource, AlnSetSumm second best) instead of the exhaustive placement (default false; end-to-end only). (default: false)"
+        "description": "Use the Bowtie 2 heuristic search (exact/1-mismatch end-to-end hits, -L/-i seeds, -D/-R extension, deterministic RandomSource, AlnSetSumm second best) instead of the exhaustive placement (default false). Works for placementMode 'end-to-end' and 'local' (local: SSE local DP candidates with domination, soft trimming, -L 20 -i S,1,0.75, perfect = ma*length). (default: false)"
       },
       "readName": {
         "type": "string",
@@ -88,7 +88,7 @@
       },
       "seedLength": {
         "type": "integer",
-        "description": "-L seed length 1..32 (heuristic; default 22). (default: 22)"
+        "description": "-L seed length 1..32 (heuristic; omit for the mode preset: 22 end-to-end, 20 local). (default: null)"
       },
       "failStreak": {
         "type": "integer",
@@ -101,6 +101,10 @@
       "globalSeed": {
         "type": "integer",
         "description": "--seed global random seed (heuristic; default 0). (default: 0)"
+      },
+      "seedIntervalCoefficient": {
+        "type": "number",
+        "description": "-i S,1,C coefficient of the seed interval (heuristic; omit for the mode preset: 1.15 end-to-end, 0.75 local). (default: null)"
       }
     },
     "required": [

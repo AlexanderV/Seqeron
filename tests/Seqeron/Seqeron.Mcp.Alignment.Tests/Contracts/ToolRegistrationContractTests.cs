@@ -20,6 +20,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "assemble_de_bruijn",
         "assemble_de_bruijn_multik",
         "assemble_de_bruijn_spades",
+        "fit_spades_coverage_model",
         "assemble_olc",
         "assemble_string_graph",
         "assembly_stats",

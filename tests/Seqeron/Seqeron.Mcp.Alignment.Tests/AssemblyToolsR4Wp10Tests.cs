@@ -28,7 +28,8 @@ public class AssemblyToolsR4Wp10Tests
         });
         Assert.That(AlignmentTools.AlignRead(reference, read, heuristic: true, readName: "x/1"), Is.EqualTo(r));
         Assert.Throws<ArgumentException>(() => AlignmentTools.AlignRead(reference, read, heuristic: true, seedLength: 40));
-        Assert.Throws<ArgumentException>(() => AlignmentTools.AlignRead(reference, read, placementMode: "local", heuristic: true));
+        // R5-WP1: --local is implemented in the heuristic search (see AssemblyToolsR5Wp1Tests).
+        Assert.DoesNotThrow(() => AlignmentTools.AlignRead(reference, read, placementMode: "local", heuristic: true));
     }
 
     [Test]

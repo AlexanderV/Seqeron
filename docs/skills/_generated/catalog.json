@@ -11,7 +11,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.AlignReadPair",
     "docPath": "docs/mcp/tools/alignment/align_read_pair.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Bowtie2Paired.cs#L393"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Bowtie2Paired.cs#L408"
   },
   {
     "tool": "alignment_statistics",
@@ -39,7 +39,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.AssembleDeBruijnSpades",
     "docPath": "docs/mcp/tools/alignment/assemble_de_bruijn_spades.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L51"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L123"
   },
   {
     "tool": "assemble_olc",
@@ -285,6 +285,13 @@
     "methodId": "ApproximateMatcher.FindWithMismatches",
     "docPath": "docs/mcp/tools/alignment/find_with_mismatches.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L26"
+  },
+  {
+    "tool": "fit_spades_coverage_model",
+    "server": "Alignment",
+    "methodId": "SequenceAssembler.FitSpadesKmerCoverageModel",
+    "docPath": "docs/mcp/tools/alignment/fit_spades_coverage_model.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SpadesCoverageModel.cs#L69"
   },
   {
     "tool": "format_alignment",

@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "fit_spades_coverage_model",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.FitSpadesKmerCoverageModel",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SpadesCoverageModel.cs#L69",
+  "description": "SPAdes k-mer coverage model (KMerCoverageModel::Fit + GenomicInfoFiller): EM fit of the (k+1)-mer coverage histogram with a Nelder-Mead M step; returns the erroneous-connection bound ec_bound, the fitted mean coverage, the low threshold and the genome size.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "histogram": {
+        "type": "array",
+        "description": "(k+1)-mer coverage histogram; omitted = computed from reads and k."
+      },
+      "reads": {
+        "type": "array",
+        "description": "Reads for the histogram (when histogram is omitted)."
+      },
+      "k": {
+        "type": "integer",
+        "description": "Graph k for the histogram of the reads (odd >= 3).",
+        "default": 21
+      },
+      "probabilityThreshold": {
+        "type": "number",
+        "description": "kmer_coverage_model.probability_threshold (default 0.05).",
+        "default": 0.05
+      },
+      "strongProbabilityThreshold": {
+        "type": "number",
+        "description": "kmer_coverage_model.strong_probability_threshold (default 0.999).",
+        "default": 0.999
+      },
+      "useCoverageThreshold": {
+        "type": "boolean",
+        "description": "kmer_coverage_model.use_coverage_threshold (default false).",
+        "default": false
+      },
+      "coverageThreshold": {
+        "type": "number",
+        "description": "kmer_coverage_model.coverage_threshold (default 10).",
+        "default": 10.0
+      },
+      "averageReadLength": {
+        "type": "number",
+        "description": "Average read length (only with useCoverageThreshold)."
+      }
+    },
+    "required": []
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "fitted": {
+        "type": "boolean"
+      },
+      "converged": {
+        "type": "boolean"
+      },
+      "ecBound": {
+        "type": "number"
+      },
+      "trustedBound": {
+        "type": "number"
+      },
+      "estimatedMean": {
+        "type": "number"
+      },
+      "lowThreshold": {
+        "type": "integer"
+      },
+      "genomeSize": {
+        "type": "integer"
+      },
+      "meanCoverage": {
+        "type": "number"
+      },
+      "sdCoverage": {
+        "type": "number"
+      },
+      "histogram": {
+        "type": "array"
+      }
+    }
+  }
+}

@@ -50,6 +50,14 @@
     <EmbeddedResource Include="TestData\Assembly\bowtie2_pairs_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_ties_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_onemm_oracle.jsonl" />
+    <!-- ASSEMBLY-COVER-001 (B10 R5-WP1, F660-F669): Bowtie 2 local-mode heuristic oracle rows (tools/review/oracles/B10/bowtie2_heuristic_oracle.py gen_local*). -->
+    <EmbeddedResource Include="TestData\Assembly\bowtie2_local_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\bowtie2_local_ties_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\bowtie2_local_onemm_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\bowtie2_local_sat_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\bowtie2_ungapped_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\bowtie2_pairs_ee_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\bowtie2_pairs_local_oracle.jsonl" />
     <!-- ASSEMBLY-CORRECT-001 (B10 R4-WP11a, A21-38): Quake int and gc oracle rows (tools/review/oracles/B10/quake_gc_int_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\quake_int_counts.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\quake_int_model.jsonl" />
@@ -57,6 +65,12 @@
     <EmbeddedResource Include="TestData\Assembly\quake_gc_correct.jsonl" />
     <!-- ASSEMBLY-DBG-001 (B10 R4-WP9c, A21-32): SPAdes k-iteration + simplification oracle rows (tools/review/oracles/B10/spades_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\spades_oracle.jsonl" />
+    <!-- ASSEMBLY-DBG-001 (B10 R5-WP2, F670-F673): SPAdes coverage model (NLopt/scipy oracle), parallel bulge remover, post simplification, option rows. -->
+    <EmbeddedResource Include="TestData\Assembly\spades_covmodel_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r5_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r5_parallel_big_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r5_extras_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r5_hec_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\quake_int_correct.jsonl" />
     <!-- ASSEMBLY-TRIM-001 (B10 R3-WP5): cutadapt adapter-trimming oracle rows (tools/review/oracles/B10/adapter_trim_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\cbs_matrix_oracle.jsonl" />
