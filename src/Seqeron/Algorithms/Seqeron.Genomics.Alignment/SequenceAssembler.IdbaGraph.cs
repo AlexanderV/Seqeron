@@ -166,6 +166,9 @@ public static partial class SequenceAssembler
             }
         }
 
+        /// <summary>Canonical k-mer → occurrence count of every vertex (<c>coverage_histgram</c> input, <c>ContigBuilder</c> counts).</summary>
+        public Dictionary<string, int> Counts() => _table.ToDictionary(p => p.Key, p => p.Value.Count, StringComparer.Ordinal);
+
         /// <summary>The vertex set (both strands) and the arc set (both strands: <c>kmer + base</c> for each out bit) of the table.</summary>
         public (HashSet<string> Kmers, HashSet<string> Arcs) ToKmersAndArcs()
         {
@@ -177,6 +180,8 @@ public static partial class SequenceAssembler
                 {
                     string kmer = rev ? ReverseComplement(key) : key;
                     kmers.Add(kmer);
+                    if (rev && kmer == key)
+                        continue; // palindromic k-mer: one vertex, its edges are the stored out bits (HashGraph::AssembleFunc / ContigBuilder read out_edges() of the forward adaptor)
                     for (int b = 0; b < 4; b++)
                         if (((GetOut((v, rev)) >> b) & 1) != 0)
                             arcs.Add(kmer + DnaBases[b]);
@@ -192,7 +197,11 @@ public static partial class SequenceAssembler
     /// (<c>BuildKmerFile</c>, <c>--min_count</c>), <c>RefreshEdges</c>, <c>InsertInternalKmers</c>, <c>RestoreAndMergeEdges</c>, <c>RefreshEdges</c>,
     /// then the unitigs of <c>HashGraph::Assemble</c> (the <c>ContigGraph</c> cleaning that follows in IDBA is not modelled).
     /// </summary>
-    private static List<string> IdbaBuildHashGraph(IReadOnlyList<string> reads, int k, int minCount)
+    private static List<string> IdbaBuildHashGraph(IReadOnlyList<string> reads, int k, int minCount) =>
+        IdbaBuildHashGraphRecords(reads, k, minCount, out _).Select(r => r.Contig).ToList();
+
+    /// <summary><see cref="IdbaBuildHashGraph"/> with the unitigs' <c>ContigInfo</c> (k-mer counts, end edges) and the mean vertex count (<c>coverage_histgram().mean()</c>).</summary>
+    private static List<IdbaUnitigRecord> IdbaBuildHashGraphRecords(IReadOnlyList<string> reads, int k, int minCount, out double expectedCoverage)
     {
         var graph = new IdbaHashGraph(k);
         foreach (string read in reads)
@@ -204,7 +213,9 @@ public static partial class SequenceAssembler
         graph.RestoreAndMergeEdges();
         graph.RefreshEdges();
         var (kmers, arcs) = graph.ToKmersAndArcs();
-        return IdbaUnitigs(kmers, arcs, k);
+        var counts = graph.Counts();
+        expectedCoverage = counts.Count == 0 ? double.NaN : counts.Values.Sum(v => 1.0 * v) / counts.Count;
+        return IdbaUnitigRecords(kmers, arcs, k, counts);
     }
 
     /// <summary>
@@ -222,9 +233,18 @@ public static partial class SequenceAssembler
     /// The contigs are the unitigs (<c>GetNextVertexAdaptor</c>: out-degree 1, next in-degree 1; a palindromic k-mer is never chained). Double strand only.
     /// </summary>
     private static List<string> IdbaIterateHashGraph(
-        IReadOnlyList<string> reads, IReadOnlyList<string> oldContigs, int oldK, int newK, int minSupport)
+        IReadOnlyList<string> reads, IReadOnlyList<string> oldContigs, int oldK, int newK, int minSupport) =>
+        IdbaIterateHashGraphRecords(reads, oldContigs, oldK, newK, minSupport, out _).Select(r => r.Contig).ToList();
+
+    /// <summary>
+    /// <see cref="IdbaIterateHashGraph"/> with the unitigs' <c>ContigInfo</c>: each vertex's count is the number of its occurrences in the reads
+    /// (<c>ClearCount</c> + <c>InsertExistKmers</c>, every window of every read whose k-mer is a vertex), the contig info sums them along the unitig, and
+    /// <paramref name="expectedCoverage"/> is the mean vertex count (<c>coverage_histgram().mean()</c>). <paramref name="oldContigs"/> may be pieces
+    /// (a local contig is cut at its separators: no k-mer or edge spans one).
+    /// </summary>
+    private static List<IdbaUnitigRecord> IdbaIterateHashGraphRecords(
+        IReadOnlyList<string> reads, IReadOnlyList<string> oldContigs, int oldK, int newK, int minSupport, out double expectedCoverage)
     {
-        // (1) re-assemble the old contigs' k'-mers with all edges; end k'-mers of the unitigs
         var oldKmers = new HashSet<string>(StringComparer.Ordinal);
         foreach (string c in oldContigs)
             foreach (string kmer in c.AsSpan().CountKmersSpan(oldK).Keys)
@@ -236,7 +256,6 @@ public static partial class SequenceAssembler
         var reassembled = IdbaUnitigs(oldKmers, null, oldK);
         var ends = CollectEndKmers(reassembled.Concat(reassembled.Select(ReverseComplement)), oldK, newK);
 
-        // (2) + (3) vertices: iterative read k-mers (count >= min_support) and all k-mers of the old contigs
         var vertices = CollectIterativeKmers(reads, ends, oldK, newK, minSupport, true);
         foreach (string c in oldContigs)
             foreach (string kmer in c.AsSpan().CountKmersSpan(newK).Keys)
@@ -245,10 +264,23 @@ public static partial class SequenceAssembler
                 vertices.Add(ReverseComplement(kmer));
             }
 
-        // (3) edges: the (k+1)-mers of the reads and of the old contigs
         var arcs = CollectReadArcs(reads.Cast<string?>().ToList(), newK, true);
         arcs.UnionWith(CollectReadArcs(oldContigs.Cast<string?>().ToList(), newK, true));
-        return IdbaUnitigs(vertices, arcs, newK);
+
+        // ClearCount + InsertExistKmers: occurrences of the vertices in the reads
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (string v in vertices)
+            counts[CanonicalKmer(v)] = 0;
+        foreach (string read in reads)
+            for (int i = 0; i + newK <= read.Length; i++)
+            {
+                string key = CanonicalKmer(read.AsSpan(i, newK));
+                if (counts.TryGetValue(key, out int seen))
+                    counts[key] = seen + 1;
+            }
+
+        expectedCoverage = counts.Count == 0 ? double.NaN : counts.Values.Sum(v => 1.0 * v) / counts.Count;
+        return IdbaUnitigRecords(vertices, arcs, newK, counts);
     }
 
     /// <summary>
@@ -257,7 +289,17 @@ public static partial class SequenceAssembler
     /// in edge and neither is a palindrome (<c>GetNextVertexAdaptor</c>). Returns one sequence per strand pair, the ordinal minimum of the contig
     /// and its reverse complement, sorted; an isolated cycle is spelled from its smallest k-mer (the reference's rotation is implementation-defined).
     /// </summary>
-    private static List<string> IdbaUnitigs(HashSet<string> vertices, HashSet<string>? arcs, int k)
+    private static List<string> IdbaUnitigs(HashSet<string> vertices, HashSet<string>? arcs, int k) =>
+        IdbaUnitigRecords(vertices, arcs, k, null).Select(r => r.Contig).ToList();
+
+    /// <summary>A unitig of <c>HashGraph::Assemble</c> with its <c>ContigInfo</c>: per-k-mer counts, in edges of the first and out edges of the last k-mer (bit i = base i; in bit = 3 − previous base).</summary>
+    internal sealed record IdbaUnitigRecord(string Contig, int[] Counts, int In, int Out);
+
+    /// <summary>
+    /// <see cref="IdbaUnitigs"/> with the <c>ContigBuilder</c> info. Each contig is in the ordinal-smaller of its two strand orientations (the reference's
+    /// orientation follows its hash-table order and is not reproducible) and the records are sorted by contig.
+    /// </summary>
+    private static List<IdbaUnitigRecord> IdbaUnitigRecords(HashSet<string> vertices, HashSet<string>? arcs, int k, Dictionary<string, int>? counts)
     {
         bool Palindrome(string x) => (k & 1) == 0 && x == ReverseComplement(x);
 
@@ -302,23 +344,40 @@ public static partial class SequenceAssembler
         }
 
         var visited = new HashSet<string>(StringComparer.Ordinal);
-        var contigs = new HashSet<string>(StringComparer.Ordinal);
+        var records = new Dictionary<string, IdbaUnitigRecord>(StringComparer.Ordinal);
         var sorted = vertices.Order(StringComparer.Ordinal).ToList();
+
+        int Count(string kmer) => counts != null && counts.TryGetValue(CanonicalKmer(kmer), out int c) ? c : 0;
 
         void Chain(string first)
         {
             var sb = new System.Text.StringBuilder(first);
+            var perKmer = new List<int> { Count(first) };
             visited.Add(first);
             string cur = first;
             while (Next(cur) is { } n && n != first && visited.Add(n))
             {
                 sb.Append(n[^1]);
+                perKmer.Add(Count(n));
                 cur = n;
             }
 
+            int inMask = 0, outMask = 0;
+            foreach (char c in Ins(first))
+                inMask |= 1 << (3 - BaseIndex(c));
+            foreach (char c in Outs(cur))
+                outMask |= 1 << BaseIndex(c);
+
             string contig = sb.ToString();
             string rc = ReverseComplement(contig);
-            contigs.Add(StringComparer.Ordinal.Compare(contig, rc) <= 0 ? contig : rc);
+            if (StringComparer.Ordinal.Compare(contig, rc) > 0)
+            {
+                contig = rc;
+                perKmer.Reverse();
+                (inMask, outMask) = (outMask, inMask);
+            }
+
+            records.TryAdd(contig, new IdbaUnitigRecord(contig, perKmer.ToArray(), inMask, outMask));
         }
 
         foreach (string a in sorted)
@@ -328,7 +387,7 @@ public static partial class SequenceAssembler
             if (!visited.Contains(a))
                 Chain(a);
 
-        return contigs.Order(StringComparer.Ordinal).ToList();
+        return records.Values.OrderBy(r => r.Contig, StringComparer.Ordinal).ToList();
     }
 
     #endregion

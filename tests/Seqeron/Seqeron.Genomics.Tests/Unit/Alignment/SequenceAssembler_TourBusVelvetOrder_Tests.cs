@@ -118,7 +118,8 @@ public class SequenceAssembler_TourBusVelvetOrder_Tests
                 includeReverseComplement: row.GetProperty("rc").GetBoolean(), clipTips: row.GetProperty("clip").GetBoolean(),
                 minTipLength: 0, coverageCutoff: row.GetProperty("cov").GetDouble(), autoCoverageCutoff: row.GetProperty("auto").GetBoolean(),
                 removeBubbles: true, maxBubbleLength: row.GetProperty("maxLen").GetInt32(), maxBubbleDivergence: row.GetProperty("div").GetDouble(),
-                maxBubbleGaps: row.GetProperty("gaps").GetInt32(), arcsFromReadAdjacencyOnly: false);
+                maxBubbleGaps: row.GetProperty("gaps").GetInt32(), arcsFromReadAdjacencyOnly: false,
+                explicitTourBus: false);      // R4-WP8b: this corpus locks the (retained) unitig-graph model of the Tour Bus
             var exp = row.GetProperty("exp");
             var want = exp.GetProperty("contigs").EnumerateArray().Select(x => x.GetString()!).OrderBy(s => s, StringComparer.Ordinal).ToList();
             if (!result.Contigs.OrderBy(s => s, StringComparer.Ordinal).SequenceEqual(want) || result.AssembledReads != exp.GetProperty("assembled").GetInt32())
@@ -142,8 +143,8 @@ public class SequenceAssembler_TourBusVelvetOrder_Tests
         const string variant = "GGATCACAGTCTACACTGCTCACTCCAACCACGGCCCCTGAGTCCGAGGAGAGGGTGCTT";
         string[] Tiles(string s) => Enumerable.Range(0, (s.Length - 24) / 6 + 1).Select(i => s.Substring(i * 6, 24)).Append(s[^24..]).ToArray();
         var reads = Tiles(genome).Concat(Tiles(variant)).ToList();
-        var forward = AssembleDeBruijn(reads, new AssemblyParameters(KmerSize: 7, MinContigLength: 1), includeReverseComplement: true, arcsFromReadAdjacencyOnly: false);
-        var reversed = AssembleDeBruijn(Enumerable.Reverse(reads).ToList(), new AssemblyParameters(KmerSize: 7, MinContigLength: 1), includeReverseComplement: true, arcsFromReadAdjacencyOnly: false);
+        var forward = AssembleDeBruijn(reads, new AssemblyParameters(KmerSize: 7, MinContigLength: 1), includeReverseComplement: true, arcsFromReadAdjacencyOnly: false, explicitTourBus: false);
+        var reversed = AssembleDeBruijn(Enumerable.Reverse(reads).ToList(), new AssemblyParameters(KmerSize: 7, MinContigLength: 1), includeReverseComplement: true, arcsFromReadAdjacencyOnly: false, explicitTourBus: false);
         Assert.That(forward.Contigs.OrderBy(s => s, StringComparer.Ordinal), Is.EqualTo(reversed.Contigs.OrderBy(s => s, StringComparer.Ordinal)));
     }
 }

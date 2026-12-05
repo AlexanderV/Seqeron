@@ -72,6 +72,11 @@
         "type": "boolean",
         "description": "Velvet read-consecutive arcs (preGraphConstruction.c connectPreNodes): two k-mers are joined only when consecutive in a read (a (k+1)-mer of a read); a (k-1)-overlap that no read spans is no arc, so reads overlapping by only k-1 bases (or reads of exactly k bases) are not joined. Tip clipping, bubble removal and the coverage cut-off run on that arc set. Default true (as Velvet); false = every (k-1)-overlap of the k-mer set is an arc (textbook k-mer-composition de Bruijn graph, Rosalind BA3M).",
         "default": true
+      },
+      "explicitTourBus": {
+        "type": "boolean",
+        "description": "Velvet's explicit node / arc Tour Bus (correctedGraph.c run on an explicit node / arc / passage-marker graph, graph.c + passageMarker.c + concatenatedGraph.c): arc moves of remapBackOfNodeArcsOntoNeighbour, the Dijkstra identity swap of remapBackOfNodeTimesOntoNeighbour, remapEmptyPathOntoMiddlePath, concatenateTodoLists ticket merging, the foldSymmetricalNode arc re-pointing and hairpin arc, and Velvet's extractSequence (the join node is not compared). Default true (as Velvet); false = the earlier unitig-graph model of the bubble removal (which also compared the join node and did not move arcs). Needs includeReverseComplement (twin nodes): the single-strand model always uses the unitig-graph model. Only used when removeBubbles is true.",
+        "default": true
       }
     },
     "required": [

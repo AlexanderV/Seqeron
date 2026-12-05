@@ -85,4 +85,33 @@ public class ReadPairsMultiKTests
         Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleDeBruijnMultiK(reads.ToArray(), [13, 21], minCount: 0));
         Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleDeBruijnMultiK(reads.ToArray(), [13, 21], similar: 0));
     }
+
+    [Test]
+    public void AssembleDeBruijnMultiK_IdbaContigGraphOptions_DelegateToCore()
+    {
+        // R4-WP9b: the contig-graph / local-assembler options map one-to-one onto IdbaContigGraphOptions
+        var rng = new Random(23);
+        string g = Rand(rng, 500);
+        var reads = new List<string>();
+        for (int s = 0; s + 200 <= g.Length; s += 7)
+        {
+            string frag = g.Substring(s, 200);
+            string rev = new(frag.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' }).ToArray());
+            reads.Add(frag.Substring(0, 60));
+            reads.Add(rev.Substring(0, 60));
+        }
+
+        foreach (var (bubble, coverage, local) in new[] { (true, true, true), (false, true, true), (true, false, false), (false, false, true) })
+        {
+            var r = AlignmentTools.AssembleDeBruijnMultiK(reads.ToArray(), [15, 25], minContigLength: 40, correctReads: true, similar: 0.9, maxMismatch: 2, seedKmerSize: 20,
+                idbaContigGraph: true, idbaBubble: bubble, idbaCoverage: coverage, idbaLocalAssembly: local, idbaInnerMinK: 11, idbaInnerStep: 4);
+            var expected = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnMultiK(reads, [15, 25], 40, 1, true, true, true, 0,
+                true, true, new global::Seqeron.Genomics.Alignment.IdbaCorrectionOptions(0.9, 2, 20), false, 2,
+                new global::Seqeron.Genomics.Alignment.IdbaContigGraphOptions(bubble, coverage, local, 11, 4));
+            Assert.That(r.Contigs, Is.EqualTo(expected.Contigs), $"bubble={bubble} coverage={coverage} local={local}");
+        }
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleDeBruijnMultiK(reads.ToArray(), [15, 25], idbaContigGraph: true, idbaInnerMinK: 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleDeBruijnMultiK(reads.ToArray(), [15, 25], idbaContigGraph: true, idbaInnerStep: 0));
+    }
 }

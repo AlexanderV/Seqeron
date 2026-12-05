@@ -67,6 +67,9 @@
     <EmbeddedResource Include="TestData\Assembly\idba_hashgraph_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\idba_correct_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\idba_insert_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\idba_std_sort_gcc.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\idba_contig_graph_ops_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\idba_contig_graph_pipeline_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\pebble_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\pebble_single_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\pebble_jumps_oracle.jsonl" />
@@ -79,6 +82,8 @@
     <EmbeddedResource Include="TestData\Assembly\scaffold_huson6_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\scaffold_huson_biconnected_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\tourbus_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\tourbus_explicit_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\tourbus_local_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\dfib_heap_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\tblastn_protein_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\tblastn_sumstats_oracle.jsonl" />

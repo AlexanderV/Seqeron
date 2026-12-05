@@ -668,7 +668,7 @@ public class AssemblyDeBruijnFuzzTests
     // Ground truth (planted bubbles, Velvet Tour Bus): a repeat-free genome (as above) is tiled by error-free reads, each present
     // three times in random orientation; one extra read carries a variant haplotype (1-3 substitutions within 3 bp, the variant
     // k-mers are new on both strands, at least k error-free bases on each side) at multiplicity 1. The variant is a complete
-    // bubble of 2k-ish bases with the lower multiplicity, so Velvet's Tour Bus (comparePaths: LCS >= length - 3, divergence 0.2,
+    // bubble of 2k-ish bases with the lower multiplicity, so Velvet's Tour Bus (comparePaths: LCS >= length - 3, divergence 0.3 here (default 0.2),
     // path <= 100 bp) merges it into the genome branch: the result is exactly the error-free genome. Without bubble removal the
     // genome is not recovered.
     [Test]
@@ -676,7 +676,7 @@ public class AssemblyDeBruijnFuzzTests
     public void AssembleDeBruijn_PlantedBubbles_RemovalRecoversTheErrorFreeGenome()
     {
         var rng = new Random(143_009);
-        int recovered = 0;
+        int recovered = 0, explicitRecovered = 0;
         for (int trial = 0; trial < 300; trial++)
         {
             int k = new[] { 9, 11, 13 }[rng.Next(3)];
@@ -728,14 +728,28 @@ public class AssemblyDeBruijnFuzzTests
             if (SequenceAssembler.AssembleDeBruijn(reads, prm, true, clipTips: false, removeBubbles: false).Contigs.Count != 4)
                 continue;
 
-            var removed = SequenceAssembler.AssembleDeBruijn(reads, prm);
-            removed.Contigs.Should().Equal(new[] { expected }, "the lower-multiplicity variant branch is merged into the genome; trial " + trial);
+            // R4-WP8b: Velvet's extractSequence compares the two branches alone (the join node is not part of the paths): three adjacent substitutions
+            // differ in 3 of k + 2 >= 11 characters (0.27 > Velvet's default 0.2), so the divergence limit (-max_divergence) is raised to 0.3 for this property.
+            // The unitig-graph model (explicitTourBus: false) always recovers the genome (the invariant of the earlier WPs). Velvet's explicit port does so only when the walk
+            // starts upstream of the bubble: the arc into the bubble and its twin arc have the same multiplicity, so which strand starts first is decided by the heap order
+            // of the node numbering (pair, +n before -n; Velvet numbers in read order, here by spelling) and updateNodeStatus then marks the twin as done (setNodeStatus), so
+            // the bubble is entered from the downstream side, whose join node is already visited: it stays (exactly the four unmerged contigs, never anything else).
+            var legacy = SequenceAssembler.AssembleDeBruijn(reads, prm, true, true, 0, 0, false, true, 100, 0.3, 3, true, false);
+            legacy.Contigs.Should().Equal(new[] { expected }, "the lower-multiplicity variant branch is merged into the genome (unitig model); trial " + trial);
+            var removed = SequenceAssembler.AssembleDeBruijn(reads, prm, true, true, 0, 0, false, true, 100, 0.3, 3, true, true);
+            if (removed.Contigs.SequenceEqual(new[] { expected }))
+                explicitRecovered++;
+            else
+                removed.Contigs.OrderBy(c => c, StringComparer.Ordinal).Should().Equal(
+                    SequenceAssembler.AssembleDeBruijn(reads, prm, true, clipTips: false, removeBubbles: false).Contigs.OrderBy(c => c, StringComparer.Ordinal),
+                    "an unmerged bubble stays exactly as the raw graph; trial " + trial);
             SequenceAssembler.AssembleDeBruijn(reads, prm, true, removeBubbles: false).Contigs
                 .Should().NotEqual(new[] { expected }, "without the tour bus the variant branch stays (or the short flank is clipped as a tip)");
             recovered++;
         }
 
         recovered.Should().BeGreaterThan(100, "enough repeat-free genomes were generated to make the property meaningful");
+        explicitRecovered.Should().BeGreaterThan(80, "about half of the bubbles are entered from upstream (123 of 240 for this seed)");
     }
 
     // Tour Bus never invents sequence: on random reads (both strand models, any k, tip clipping on/off, cut-off) the k-mers of
@@ -820,6 +834,60 @@ public class AssemblyDeBruijnFuzzTests
             allowed.UnionWith(allowed.ToList().Select(ReverseComplementOf));
             KmersOf(run.Contigs, k).Should().OnlyContain(x => allowed.Contains(x), "bubble removal never invents k-mers");
             again.Contigs.OrderBy(c => c, StringComparer.Ordinal).Should().Equal(run.Contigs.OrderBy(c => c, StringComparer.Ordinal), "the Tour Bus order does not depend on the order of the reads");
+        }
+    }
+
+    // R4-WP8b (A21-29 remainder): the explicit node / arc Tour Bus (Velvet's graph.c arcs, Dijkstra identity swap, empty paths, ticket-list merging, in-run
+    // concatenation) on genomes with several SNP / 1-9 base indel variants, both arc models, with and without clipping / cut-off: never throws, deterministic
+    // and independent of the read order, never invents a k-mer.
+    [Test]
+    [CancelAfter(120_000)]
+    public void AssembleDeBruijn_ExplicitTourBus_NeverThrows_AndKeepsInputKmers()
+    {
+        var rng = new Random(143_545);
+        for (int trial = 0; trial < 300; trial++)
+        {
+            int k = new[] { 5, 7, 9, 11 }[rng.Next(4)];
+            string genome = RandomRead(rng, rng.Next(60, 140));
+            var sources = new List<(string Seq, int Depth)> { (genome, rng.Next(3, 7)) };
+            for (int v = 0, variants = rng.Next(1, 4); v < variants; v++)
+            {
+                string variant = genome;
+                for (int edits = rng.Next(1, 4); edits > 0; edits--)
+                {
+                    int at = rng.Next(k + 1, Math.Max(k + 2, variant.Length - k - 4));
+                    variant = rng.Next(3) switch
+                    {
+                        0 => variant.Remove(at, Math.Min(rng.Next(1, 10), variant.Length - at - 1)),
+                        1 => variant.Insert(at, RandomRead(rng, rng.Next(1, 10))),
+                        _ => variant[..at] + (variant[at] == 'A' ? 'C' : 'A') + variant[(at + 1)..],
+                    };
+                }
+
+                sources.Add((variant, rng.Next(1, 5)));
+            }
+
+            int readLength = rng.Next(k + 5, k + 18);
+            var reads = new List<string>();
+            foreach (var (source, depth) in sources)
+            {
+                for (int i = 0; i < Math.Max(1, depth * source.Length / readLength) + 2; i++)
+                    reads.Add(Orient(rng, source.Substring(rng.Next(0, Math.Max(1, source.Length - readLength)), Math.Min(readLength, source.Length))));
+            }
+
+            bool arcs = rng.Next(2) == 0, clip = rng.Next(3) != 0;
+            double cutoff = rng.Next(4) == 0 ? 2 : 0;
+            var prm = new SequenceAssembler.AssemblyParameters(KmerSize: k, MinContigLength: 1);
+            var raw = SequenceAssembler.AssembleDeBruijn(reads, prm, true, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: arcs);
+            double divergence = rng.Next(2) == 0 ? 0.2 : 0.5;
+            var run = SequenceAssembler.AssembleDeBruijn(reads, prm, true, clip, 0, cutoff, false, true, 100, divergence, 3, arcs, true);
+            var shuffled = reads.OrderBy(_ => rng.Next()).ToList();
+            var again = SequenceAssembler.AssembleDeBruijn(shuffled, prm, true, clip, 0, cutoff, false, true, 100, divergence, 3, arcs, true);
+            var allowed = new HashSet<string>(KmersOf(raw.Contigs, k), StringComparer.Ordinal);
+            allowed.UnionWith(allowed.ToList().Select(ReverseComplementOf));
+            KmersOf(run.Contigs, k).Should().OnlyContain(x => allowed.Contains(x), "the explicit Tour Bus never invents k-mers");
+            run.Contigs.Should().OnlyContain(c => c.Length >= k - 1);
+            again.Contigs.OrderBy(c => c, StringComparer.Ordinal).Should().Equal(run.Contigs.OrderBy(c => c, StringComparer.Ordinal), "nodes are numbered by spelling, not by read order");
         }
     }
 

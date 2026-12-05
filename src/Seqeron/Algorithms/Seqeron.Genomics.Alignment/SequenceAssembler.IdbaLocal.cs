@@ -15,8 +15,8 @@ public static partial class SequenceAssembler
     /// have a unique alignment, the second mate reverse-complemented has the same contig and strand as the first, and its distance is
     /// <c>(ref_to₂ + len₂ − query_to₂) − (ref_from₁ − query_from₁)</c> in the strand's coordinates (the fragment end minus the fragment start).
     /// The histogram is trimmed by <c>Histgram::Trim(0.01)</c> (⌊size × 0.01 / 2 + 0.5⌋ elements from each end, whole values only) and the mean
-    /// and <c>sqrt(Σx²/n − (Σx/n)²)</c> are reported. This is the insert-size input of IDBA's <c>LocalAssembler</c> (the local contig-graph
-    /// assembly itself is not modelled, see <see cref="AssembleDeBruijnMultiK"/>).
+    /// and <c>sqrt(Σx²/n − (Σx/n)²)</c> are reported. This is the insert-size input of IDBA's <c>LocalAssembler</c> (the local assembly itself is
+    /// available through <see cref="IdbaContigGraphOptions"/> of <see cref="AssembleDeBruijnMultiK"/>).
     /// </summary>
     /// <param name="pairedReads">Reads, mates adjacent: (0,1), (2,3), …; an odd last read is ignored.</param>
     /// <param name="contigs">Contigs the library is aligned to.</param>
@@ -34,8 +34,12 @@ public static partial class SequenceAssembler
 
         var fr = pairedReads.Select(r => r == null ? string.Empty : FoldToAcgt(r)).ToArray();
         var fc = contigs.Select(c => c == null ? string.Empty : FoldToAcgt(c)).ToArray();
-        var alignments = AlignReadsIdba(fr, fc, minContigLength, options);
+        return IdbaInsertDistanceFromAlignments(fr, AlignReadsIdba(fr, fc, minContigLength, options));
+    }
 
+    /// <summary><c>EstimateDistance</c> over the alignments of consecutive mates.</summary>
+    private static IdbaInsertDistance IdbaInsertDistanceFromAlignments(string[] fr, IdbaAlignment?[] alignments)
+    {
         var histogram = new SortedDictionary<int, int>();
         int size = 0;
         for (int i = 0; i + 1 < fr.Length; i += 2)
