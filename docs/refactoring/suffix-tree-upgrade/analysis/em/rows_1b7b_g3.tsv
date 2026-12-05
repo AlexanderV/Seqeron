@@ -1,0 +1,108 @@
+#head	01b88e8dac2483f1c438274c60cff73b4e604ab1
+#cols	label	what	variant	ops	median_ns	min_ns	max_ns	all_ns	checksum
+dna_100m.lce.run1	lce-random	proto-vector	2000000	26.152	19.476	27.676	19.476,19.731,26.152,26.183,27.676	2666073
+dna_100m.lce.run1	lce-random	prod-vector	2000000	26.046	20.399	30.084	20.399,20.988,26.046,28.058,30.084	2666073
+dna_100m.lce.run1	lce-random	proto-scalar	2000000	17.581	15.388	21.271	15.388,15.715,17.581,20.442,21.271	2666073
+dna_100m.lce.run1	lce-random	prod-scalar	2000000	19.441	17.523	25.582	17.523,18.643,19.441,25.413,25.582	2666073
+a_1m.lce.run1	lce-near	proto-vector	1000000	1073.904	1057.289	1130.235	1057.289,1061.945,1073.904,1080.982,1130.235	95245466911
+a_1m.lce.run1	lce-near	prod-vector	1000000	1114.006	1068.101	1133.944	1068.101,1108.480,1114.006,1114.964,1133.944	95245466911
+a_1m.lce.run1	lce-near	proto-scalar	1000000	3015.685	2936.569	3106.284	2936.569,2998.701,3015.685,3032.572,3106.284	96355420525
+a_1m.lce.run1	lce-near	prod-scalar	1000000	3098.596	3020.181	3192.457	3020.181,3077.985,3098.596,3176.555,3192.457	96355420525
+fib_1m.lce.run1	lce-near	proto-vector	1000000	7.151	7.101	7.193	7.101,7.129,7.151,7.185,7.193	9020407
+fib_1m.lce.run1	lce-near	prod-vector	1000000	7.396	7.316	7.472	7.316,7.354,7.396,7.405,7.472	9020407
+fib_1m.lce.run1	lce-near	proto-scalar	1000000	6.921	6.889	6.936	6.889,6.916,6.921,6.925,6.936	9080058
+fib_1m.lce.run1	lce-near	prod-scalar	1000000	7.593	7.583	7.615	7.583,7.590,7.593,7.604,7.615	9080058
+dna_100m.lce.run2	lce-random	proto-vector	2000000	19.122	18.709	20.160	18.709,19.092,19.122,20.124,20.160	2666073
+dna_100m.lce.run2	lce-random	prod-vector	2000000	20.025	19.222	20.796	19.222,19.781,20.025,20.366,20.796	2666073
+dna_100m.lce.run2	lce-random	proto-scalar	2000000	14.656	14.377	15.865	14.377,14.470,14.656,15.398,15.865	2666073
+dna_100m.lce.run2	lce-random	prod-scalar	2000000	17.201	16.237	19.511	16.237,16.934,17.201,17.468,19.511	2666073
+a_1m.lce.run2	lce-near	proto-vector	1000000	1079.476	1056.967	1117.372	1056.967,1058.591,1079.476,1094.476,1117.372	95245466911
+a_1m.lce.run2	lce-near	prod-vector	1000000	1086.385	1065.132	1118.709	1065.132,1071.433,1086.385,1094.095,1118.709	95245466911
+a_1m.lce.run2	lce-near	proto-scalar	1000000	3015.267	2882.597	3110.133	2882.597,2897.471,3015.267,3026.508,3110.133	96355420525
+a_1m.lce.run2	lce-near	prod-scalar	1000000	3022.447	2933.086	3072.894	2933.086,2992.812,3022.447,3046.076,3072.894	96355420525
+fib_1m.lce.run2	lce-near	proto-vector	1000000	7.224	6.997	7.616	6.997,7.070,7.224,7.240,7.616	9020407
+fib_1m.lce.run2	lce-near	prod-vector	1000000	7.761	7.506	9.235	7.506,7.646,7.761,8.284,9.235	9020407
+fib_1m.lce.run2	lce-near	proto-scalar	1000000	7.316	6.939	10.369	6.939,6.966,7.316,7.781,10.369	9080058
+fib_1m.lce.run2	lce-near	prod-scalar	1000000	8.272	7.794	8.397	7.794,8.033,8.272,8.284,8.397	9080058
+dna_100m.lce.run3	lce-random	proto-vector	2000000	27.382	26.199	31.479	26.199,26.858,27.382,27.425,31.479	2666073
+dna_100m.lce.run3	lce-random	prod-vector	2000000	28.300	27.718	29.144	27.718,27.744,28.300,28.660,29.144	2666073
+dna_100m.lce.run3	lce-random	proto-scalar	2000000	21.432	20.812	32.739	20.812,21.192,21.432,21.486,32.739	2666073
+dna_100m.lce.run3	lce-random	prod-scalar	2000000	24.885	24.069	30.101	24.069,24.676,24.885,25.338,30.101	2666073
+a_1m.lce.run3	lce-near	proto-vector	1000000	1070.409	1067.250	1102.198	1067.250,1067.405,1070.409,1086.228,1102.198	95245466911
+a_1m.lce.run3	lce-near	prod-vector	1000000	1085.606	1068.911	1128.552	1068.911,1074.693,1085.606,1096.925,1128.552	95245466911
+a_1m.lce.run3	lce-near	proto-scalar	1000000	3152.220	3054.362	3337.678	3054.362,3124.318,3152.220,3165.467,3337.678	96355420525
+a_1m.lce.run3	lce-near	prod-scalar	1000000	3064.458	2930.003	3179.782	2930.003,2983.549,3064.458,3135.073,3179.782	96355420525
+fib_1m.lce.run3	lce-near	proto-vector	1000000	7.002	6.995	7.025	6.995,6.998,7.002,7.008,7.025	9020407
+fib_1m.lce.run3	lce-near	prod-vector	1000000	7.355	7.352	7.412	7.352,7.353,7.355,7.368,7.412	9020407
+fib_1m.lce.run3	lce-near	proto-scalar	1000000	6.931	6.897	6.948	6.897,6.907,6.931,6.939,6.948	9080058
+fib_1m.lce.run3	lce-near	prod-scalar	1000000	7.722	7.644	7.751	7.644,7.720,7.722,7.732,7.751	9080058
+#head	01b88e8dac2483f1c438274c60cff73b4e604ab1
+#cols	label	variant	pattern	window	seconds_create	seconds_total	rssanon_before_kb	rssanon_max_kb	bytes	windows
+w.run1	proto	seq	1048576	0.0004	0.6842	17392	18400	400000004	0
+#dev	w.run1	proto	seq	1048576	device_written_bytes	401813504	device_read_bytes	37863424	wall_s	1.924025677	wall_with_sync_s	1.927428980
+#du	w.run1	allocated_kb	390632
+w.run1	sparse	seq	1048576	0.0008	0.6773	17444	18480	400000004	382
+#dev	w.run1	sparse	seq	1048576	device_written_bytes	401788928	device_read_bytes	37847040	wall_s	1.946375761	wall_with_sync_s	1.950784719
+#du	w.run1	allocated_kb	390632
+w.run1	fallocate	seq	1048576	0.0015	0.6655	17396	18412	400000004	382
+#dev	w.run1	fallocate	seq	1048576	device_written_bytes	403324928	device_read_bytes	37851136	wall_s	1.928559556	wall_with_sync_s	1.931311687
+#du	w.run1	allocated_kb	390632
+w.run2	sparse	seq	1048576	0.0008	0.6641	17348	18352	400000004	382
+#dev	w.run2	sparse	seq	1048576	device_written_bytes	401817600	device_read_bytes	37568512	wall_s	1.994563850	wall_with_sync_s	1.998356361
+#du	w.run2	allocated_kb	390632
+w.run2	fallocate	seq	1048576	0.0018	0.7087	17388	18404	400000004	382
+#dev	w.run2	fallocate	seq	1048576	device_written_bytes	403324928	device_read_bytes	38563840	wall_s	1.964811301	wall_with_sync_s	1.967744758
+#du	w.run2	allocated_kb	390632
+w.run2	proto	seq	1048576	0.0004	0.6660	17256	18280	400000004	0
+#dev	w.run2	proto	seq	1048576	device_written_bytes	401772544	device_read_bytes	38555648	wall_s	2.023382835	wall_with_sync_s	2.026739145
+#du	w.run2	allocated_kb	390632
+w.run3	fallocate	seq	1048576	0.0014	0.6383	17384	18404	400000004	382
+#dev	w.run3	fallocate	seq	1048576	device_written_bytes	403316736	device_read_bytes	38559744	wall_s	1.935379378	wall_with_sync_s	1.938266391
+#du	w.run3	allocated_kb	390632
+w.run3	proto	seq	1048576	0.0006	0.7071	17432	18456	400000004	0
+#dev	w.run3	proto	seq	1048576	device_written_bytes	401768448	device_read_bytes	38141952	wall_s	1.998428198	wall_with_sync_s	2.002043256
+#du	w.run3	allocated_kb	390632
+w.run3	sparse	seq	1048576	0.0008	0.6815	17336	18340	400000004	382
+#dev	w.run3	sparse	seq	1048576	device_written_bytes	401784832	device_read_bytes	38555648	wall_s	2.031199242	wall_with_sync_s	2.034033554
+#du	w.run3	allocated_kb	390632
+w.run1	proto	psi	1048576	0.0005	1.7821	17396	20636	400000004	0
+#dev	w.run1	proto	psi	1048576	device_written_bytes	402575360	device_read_bytes	38952960	wall_s	3.045471603	wall_with_sync_s	3.048455682
+#du	w.run1	allocated_kb	390648
+w.run1	sparse	psi	1048576	0.0008	1.7631	17416	20616	400000004	384
+#dev	w.run1	sparse	psi	1048576	device_written_bytes	416976896	device_read_bytes	38481920	wall_s	3.010491884	wall_with_sync_s	3.013669010
+#du	w.run1	allocated_kb	390636
+w.run1	fallocate	psi	1048576	0.0016	1.7965	17528	20712	400000004	384
+#dev	w.run1	fallocate	psi	1048576	device_written_bytes	417017856	device_read_bytes	39342080	wall_s	3.101805704	wall_with_sync_s	3.104874131
+#du	w.run1	allocated_kb	390632
+w.run2	sparse	psi	1048576	0.0009	1.8336	17376	20660	400000004	384
+#dev	w.run2	sparse	psi	1048576	device_written_bytes	416976896	device_read_bytes	39403520	wall_s	3.048685090	wall_with_sync_s	3.051641002
+#du	w.run2	allocated_kb	390636
+w.run2	fallocate	psi	1048576	0.0017	1.8169	17436	20668	400000004	384
+#dev	w.run2	fallocate	psi	1048576	device_written_bytes	416989184	device_read_bytes	38948864	wall_s	3.013205590	wall_with_sync_s	3.016013902
+#du	w.run2	allocated_kb	390632
+w.run2	proto	psi	1048576	0.0011	1.7484	17468	20636	400000004	0
+#dev	w.run2	proto	psi	1048576	device_written_bytes	402276352	device_read_bytes	39063552	wall_s	3.074836786	wall_with_sync_s	3.077652034
+#du	w.run2	allocated_kb	390644
+w.run3	fallocate	psi	1048576	0.0016	1.8542	17512	20748	400000004	384
+#dev	w.run3	fallocate	psi	1048576	device_written_bytes	416997376	device_read_bytes	38957056	wall_s	3.059171081	wall_with_sync_s	3.061972352
+#du	w.run3	allocated_kb	390632
+w.run3	proto	psi	1048576	0.0008	1.7440	17284	20592	400000004	0
+#dev	w.run3	proto	psi	1048576	device_written_bytes	402812928	device_read_bytes	39219200	wall_s	2.929945945	wall_with_sync_s	2.933380225
+#du	w.run3	allocated_kb	390652
+w.run3	sparse	psi	1048576	0.0008	1.9617	17376	20308	400000004	384
+#dev	w.run3	sparse	psi	1048576	device_written_bytes	416980992	device_read_bytes	38965248	wall_s	3.201440148	wall_with_sync_s	3.204921928
+#du	w.run3	allocated_kb	390636
+#head	01b88e8dac2483f1c438274c60cff73b4e604ab1
+#cols	label	variant	pattern	window	seconds_create	seconds_total	rssanon_before_kb	rssanon_max_kb	bytes	windows
+w64k.run1	proto	psi	65536	0.0009	2.9354	17480	21692	400000004	0
+#dev	w64k.run1	proto	psi	65536	device_written_bytes	827609088	device_read_bytes	38961152	wall_s	4.283947004	wall_with_sync_s	4.287111801
+#du	w64k.run1	allocated_kb	390648
+w64k.run1	sparse	psi	65536	0.0010	3.0461	17380	21592	400000004	6105
+#dev	w64k.run1	sparse	psi	65536	device_written_bytes	612143104	device_read_bytes	38977536	wall_s	4.353254452	wall_with_sync_s	4.356276934
+#du	w64k.run1	allocated_kb	390636
+w64k.run2	proto	psi	65536	0.0005	3.1095	17500	21740	400000004	0
+#dev	w64k.run2	proto	psi	65536	device_written_bytes	830017536	device_read_bytes	39444480	wall_s	4.448676509	wall_with_sync_s	4.451555827
+#du	w64k.run2	allocated_kb	390652
+w64k.run2	sparse	psi	65536	0.0010	2.9935	17368	21600	400000004	6105
+#dev	w64k.run2	sparse	psi	65536	device_written_bytes	612159488	device_read_bytes	38969344	wall_s	4.272909734	wall_with_sync_s	4.276092494
+#du	w64k.run2	allocated_kb	390636

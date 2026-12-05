@@ -93,3 +93,52 @@ internal static class FileBits
         }
     }
 }
+
+/// <summary>An <see cref="IReservationSource"/> that behaves like a platform: with or without fallocate, with a known or unknown amount of free space, or like a disk that is full.</summary>
+internal sealed class FakeReservationSource : IReservationSource
+{
+    public bool CanPreallocate { get; set; }
+
+    /// <summary>Free bytes reported (-1: unknown).</summary>
+    public long Free { get; set; } = -1;
+
+    /// <summary>When set, the preallocating creation throws this exception.</summary>
+    public Exception? PreallocateThrows { get; set; }
+
+    public int PreallocateCalls { get; private set; }
+
+    public int FreeCalls { get; private set; }
+
+    public string? LastDirectory { get; private set; }
+
+    /// <summary>Every directory that the source was asked about, in order.</summary>
+    public List<string> Asked { get; } = [];
+
+    public FileStream CreatePreallocated(string path, long length)
+    {
+        PreallocateCalls++;
+        if (PreallocateThrows is not null) throw PreallocateThrows;
+        return new FileStream(path, FileMode.Create, FileAccess.ReadWrite, FileShare.ReadWrite);
+    }
+
+    public long AvailableFreeBytes(string directory)
+    {
+        FreeCalls++;
+        Asked.Add(directory);
+        LastDirectory = directory;
+        return Free;
+    }
+}
+
+/// <summary>What the kernel says about the mappings of this process (Linux: <c>/proc/self/maps</c>): lets a test see that a disposed window or reader really unmapped its view.</summary>
+internal static class ProcMaps
+{
+    /// <summary>True when a mapping of <paramref name="path"/> exists, false when none does, null when this platform has no <c>/proc/self/maps</c>.</summary>
+    internal static bool? Contains(string path)
+    {
+        const string maps = "/proc/self/maps";
+        if (!OperatingSystem.IsLinux() || !File.Exists(maps)) return null;
+        string full = System.IO.Path.GetFullPath(path);
+        return File.ReadLines(maps).Any(l => l.EndsWith(full, StringComparison.Ordinal) || l.EndsWith(full + " (deleted)", StringComparison.Ordinal)); // the kernel appends " (deleted)" to the mapping of a file that was removed while it was mapped
+    }
+}
