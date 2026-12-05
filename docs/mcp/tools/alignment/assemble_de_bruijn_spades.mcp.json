@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "assemble_de_bruijn_spades",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.AssembleDeBruijnSpades",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L51",
+  "description": "SPAdes-style k iteration (previous contigs as coverage-free trusted contigs) with the SPAdes graph simplification defaults: tip clipper, bulge remover, erroneous-connection remover, init cleaning and isolated-edge removal; returns the contigs of the simplified graph of the last k.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "type": "array",
+        "description": "Input reads (non-ACGT read as A)."
+      },
+      "kSizes": {
+        "type": "array",
+        "description": "Strictly increasing odd k sizes, each >= 3."
+      },
+      "coverageBound": {
+        "type": "number",
+        "description": "Detected erroneous-connection coverage bound (SPAdes cb auto / icb auto); 0 = model did not converge (default).",
+        "default": 0
+      },
+      "meanCoverage": {
+        "type": "number",
+        "description": "Detected mean coverage; init cleaning runs only when >= 10 (default 0).",
+        "default": 0
+      },
+      "careful": {
+        "type": "boolean",
+        "description": "SPAdes --careful configuration (bulge max_relative_coverage 0.5; default false).",
+        "default": false
+      },
+      "minContigLength": {
+        "type": "integer",
+        "description": "Contigs shorter than this are dropped (default 0).",
+        "default": 0
+      }
+    },
+    "required": ["reads", "kSizes"]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "contigs": { "type": "array" },
+      "totalReads": { "type": "integer" },
+      "assembledReads": { "type": "integer" },
+      "n50": { "type": "integer" },
+      "longestContig": { "type": "integer" },
+      "totalLength": { "type": "integer" }
+    }
+  }
+}

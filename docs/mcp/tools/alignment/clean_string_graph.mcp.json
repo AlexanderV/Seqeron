@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.CleanStringGraph",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.StringGraphCleanup.cs#L37",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.StringGraphCleanup.cs#L41",
   "description": "The graph clean-up of SGA assemble on an already transitively reduced string graph, in SGA order: edge cap (--max-edges, super repeats), tip trimming (SGTrimVisitor, minTipLength / tipRounds), small-repeat resolution (SGSmallRepeatResolveVisitor), and variation smoothing (SGSmoothingVisitor with the SGSearch breadth-first walk search, bubbleRounds). Input: the sequence of every oriented node (node 2r / 2r+1 = read r forward / reverse complement when doubleStranded), the dovetail edges, and per-read coverage. Returns per-read removal flags, the remaining edges and the counts of super-repeat reads, tip reads, small-repeat edges, bubbles (complex = more than two branches) and bubble reads. Defaults are SGA's (see assemble_string_graph).",
   "inputSchema": {
     "type": "object",
@@ -73,6 +73,10 @@
       "fuzz": {
         "type": "integer",
         "description": "Fuzz carried in the options (SGA FUZZ = 10; the clean-up itself does not reduce edges). (default: 10)"
+      },
+      "removeDuplicateEdges": {
+        "type": "boolean",
+        "description": "SGA SGDuplicateVisitor (default true): keep only the shortest of several edges of a vertex in one direction to the same neighbour vertex. (default: true)"
       }
     },
     "required": [
@@ -107,6 +111,15 @@
       },
       "bubbleReads": {
         "type": "integer"
+      },
+      "duplicateEdges": {
+        "type": "integer"
+      },
+      "inputStats": {
+        "type": "string"
+      },
+      "finalStats": {
+        "type": "string"
       }
     }
   },

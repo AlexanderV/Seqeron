@@ -18,7 +18,7 @@ The graph clean-up of SGA assemble on an already transitively reduced string gra
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.StringGraphCleanup.cs#L37](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.StringGraphCleanup.cs#L37)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.StringGraphCleanup.cs#L41](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.StringGraphCleanup.cs#L41)
 - Algorithm: [String Graph Assembly](../../../algorithms/Assembly/String_Graph_Assembly.md)
 
 ## Input Schema
@@ -41,6 +41,7 @@ The graph clean-up of SGA assemble on an already transitively reduced string gra
 | `smallRepeatResolveLength` | integer | No | Small-repeat resolution length (SGA -r); 0 (default) = off. (default: 0) |
 | `maxEdges` | integer | No | Edge cap per read (SGA --max-edges, default 128). (default: 128) |
 | `fuzz` | integer | No | Fuzz carried in the options (SGA FUZZ = 10; the clean-up itself does not reduce edges). (default: 10) |
+| `removeDuplicateEdges` | boolean | No | SGA SGDuplicateVisitor (default true): keep only the shortest of several edges of a vertex in one direction to the same neighbour vertex. (default: true) |
 
 ## Output Schema
 
@@ -54,6 +55,9 @@ The graph clean-up of SGA assemble on an already transitively reduced string gra
 | `bubbles` | integer | see the tool description |
 | `complexBubbles` | integer | see the tool description |
 | `bubbleReads` | integer | see the tool description |
+| `duplicateEdges` | integer | see the tool description |
+| `inputStats` | string | SGA SGGraphStatsVisitor line of the input graph |
+| `finalStats` | string | SGA SGGraphStatsVisitor line of the final compacted graph |
 
 ## Errors
 

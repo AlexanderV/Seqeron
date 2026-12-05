@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AssembleStringGraph",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L288",
-  "description": "Assemble reads with a string graph (Myers 2005; SGA): containment removal, dovetail overlap graph, Myers transitive edge reduction (fuzz), SGA assemble clean-up (edge cap / super repeats, tip removal (default 300), optional small-repeat resolution, breadth-first simple and complex bubble smoothing), unitig layout with majority-vote consensus; double-stranded by default.",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L346",
+  "description": "Assemble reads with a string graph (Myers 2005; SGA): containment removal, dovetail overlap graph, Myers transitive edge reduction (fuzz), SGA assemble clean-up (edge cap / super repeats, tip removal (default 300), optional small-repeat resolution, breadth-first simple and complex bubble smoothing), unitig layout with majority-vote consensus; double-stranded by default; duplicate-edge removal (SGDuplicateVisitor), optional SGA FM-index overlap detection (overlapMethod = fm-index) and SGGraphStatsVisitor lines of the input and final graph.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -111,6 +111,36 @@
         "type": "integer",
         "description": "Edge cap per read (SGA assemble --max-edges): a read with more edges than this and the reads it overlaps become super repeats and lose all edges.",
         "default": 128
+      },
+      "overlapMethod": {
+        "type": "string",
+        "description": "Overlap detection: 'suffix-array' (default) or 'fm-index' (SGA's FM-index search over A/C/G/T reads; same edges with identity 1.0; not with allowIndels).",
+        "default": "suffix-array"
+      },
+      "fmIrreducibleOnly": {
+        "type": "boolean",
+        "description": "overlapMethod = fm-index only: keep only irreducible overlaps like sga overlap.",
+        "default": false
+      },
+      "fmSeedLength": {
+        "type": "integer",
+        "description": "overlapMethod = fm-index and minIdentity < 1: SGA overlap -l seed length (0 = computed).",
+        "default": 0
+      },
+      "fmSeedStride": {
+        "type": "integer",
+        "description": "overlapMethod = fm-index: SGA overlap -s seed stride (0 = the seed length).",
+        "default": 0
+      },
+      "fmMaxSeeds": {
+        "type": "integer",
+        "description": "overlapMethod = fm-index and minIdentity < 1: abort a read with more live seeds than this (-1 = never).",
+        "default": -1
+      },
+      "removeDuplicateEdges": {
+        "type": "boolean",
+        "description": "SGA SGDuplicateVisitor: keep only the shortest of several edges of a vertex in one direction to the same neighbour vertex.",
+        "default": true
       }
     },
     "required": [
@@ -183,6 +213,18 @@
       "superRepeatReads": {
         "type": "integer",
         "description": "Reads whose edges were deleted by the edge cap (super repeats)."
+      },
+      "duplicateEdges": {
+        "type": "integer",
+        "description": "Edges deleted as duplicates (SGA SGDuplicateVisitor)."
+      },
+      "inputStats": {
+        "type": "string",
+        "description": "SGA SGGraphStatsVisitor line of the graph entering the clean-up."
+      },
+      "finalStats": {
+        "type": "string",
+        "description": "SGA SGGraphStatsVisitor line of the final compacted graph."
       }
     },
     "required": [

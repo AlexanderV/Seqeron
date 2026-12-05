@@ -4,14 +4,16 @@
 
 <!-- BEGIN generated: do not edit by hand -->
 
-## Alignment (62 tools)
+## Alignment (67 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
 | `align_read` | `SequenceAssembler.AlignRead` | [doc](../../mcp/tools/alignment/align_read.md) |
+| `align_read_pair` | `SequenceAssembler.AlignReadPair` | [doc](../../mcp/tools/alignment/align_read_pair.md) |
 | `alignment_statistics` | `SequenceAligner.CalculateStatistics` | [doc](../../mcp/tools/alignment/alignment_statistics.md) |
 | `assemble_de_bruijn` | `SequenceAssembler.AssembleDeBruijn` | [doc](../../mcp/tools/alignment/assemble_de_bruijn.md) |
 | `assemble_de_bruijn_multik` | `SequenceAssembler.AssembleDeBruijnMultiK` | [doc](../../mcp/tools/alignment/assemble_de_bruijn_multik.md) |
+| `assemble_de_bruijn_spades` | `SequenceAssembler.AssembleDeBruijnSpades` | [doc](../../mcp/tools/alignment/assemble_de_bruijn_spades.md) |
 | `assemble_olc` | `SequenceAssembler.AssembleOLC` | [doc](../../mcp/tools/alignment/assemble_olc.md) |
 | `assemble_string_graph` | `SequenceAssembler.AssembleStringGraph` | [doc](../../mcp/tools/alignment/assemble_string_graph.md) |
 | `assembly_stats` | `SequenceAssembler.CalculateStats` | [doc](../../mcp/tools/alignment/assembly_stats.md) |
@@ -44,6 +46,7 @@
 | `find_maximal_non_branching_paths` | `SequenceAssembler.FindMaximalNonBranchingPaths` | [doc](../../mcp/tools/alignment/find_maximal_non_branching_paths.md) |
 | `find_overlap` | `SequenceAssembler.FindOverlap` | [doc](../../mcp/tools/alignment/find_overlap.md) |
 | `find_overlap_gapped` | `SequenceAssembler.FindOverlapGapped` | [doc](../../mcp/tools/alignment/find_overlap_gapped.md) |
+| `find_overlaps_fm_index` | `SequenceAssembler.FindOverlapsFmIndex` | [doc](../../mcp/tools/alignment/find_overlaps_fm_index.md) |
 | `find_with_edits` | `ApproximateMatcher.FindWithEdits` | [doc](../../mcp/tools/alignment/find_with_edits.md) |
 | `find_with_mismatches` | `ApproximateMatcher.FindWithMismatches` | [doc](../../mcp/tools/alignment/find_with_mismatches.md) |
 | `format_alignment` | `SequenceAligner.FormatAlignment` | [doc](../../mcp/tools/alignment/format_alignment.md) |
@@ -63,10 +66,12 @@
 | `protein_local_align` | `ProteinAligner.LocalAlignAffine` | [doc](../../mcp/tools/alignment/protein_local_align.md) |
 | `quality_trim_index` | `SequenceAssembler.QualityTrimIndex` | [doc](../../mcp/tools/alignment/quality_trim_index.md) |
 | `quality_trim_reads` | `SequenceAssembler.QualityTrimReads` | [doc](../../mcp/tools/alignment/quality_trim_reads.md) |
+| `resolve_repeats_with_long_reads` | `SequenceAssembler.ResolveRepeatsWithLongReads` | [doc](../../mcp/tools/alignment/resolve_repeats_with_long_reads.md) |
 | `resolve_repeats_with_read_pairs` | `SequenceAssembler.ResolveRepeatsWithReadPairs` | [doc](../../mcp/tools/alignment/resolve_repeats_with_read_pairs.md) |
 | `scaffold_contigs` | `SequenceAssembler.Scaffold` | [doc](../../mcp/tools/alignment/scaffold_contigs.md) |
 | `semi_global_align` | `SequenceAligner.SemiGlobalAlign` | [doc](../../mcp/tools/alignment/semi_global_align.md) |
 | `sequence_identity` | `SequenceAssembler.CalculateIdentity` | [doc](../../mcp/tools/alignment/sequence_identity.md) |
+| `string_graph_stats` | `SequenceAssembler.GetStringGraphStats` | [doc](../../mcp/tools/alignment/string_graph_stats.md) |
 | `transitive_reduce_links` | `SequenceAssembler.TransitiveReduceLinks` | [doc](../../mcp/tools/alignment/transitive_reduce_links.md) |
 | `transitive_reduce_string_graph` | `SequenceAssembler.TransitiveReduceStringGraph` | [doc](../../mcp/tools/alignment/transitive_reduce_string_graph.md) |
 | `trim_adapters` | `SequenceAssembler.TrimAdapters` | [doc](../../mcp/tools/alignment/trim_adapters.md) |
@@ -344,7 +349,7 @@
 | `variant_statistics` | `VariantCaller.CalculateStatistics` | [doc](../../mcp/tools/annotation/variant_statistics.md) |
 | `variants_to_vcf` | `VariantCaller.ToVcfLines` | [doc](../../mcp/tools/annotation/variants_to_vcf.md) |
 
-## Chromosome (60 tools)
+## Chromosome (61 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -405,6 +410,7 @@
 | `parse_busco_score_cutoffs` | `GenomeAssemblyAnalyzer.ParseBuscoScoreCutoffs` | [doc](../../mcp/tools/chromosome/parse_busco_score_cutoffs.md) |
 | `predict_g_bands` | `ChromosomeAnalyzer.PredictGBands` | [doc](../../mcp/tools/chromosome/predict_g_bands.md) |
 | `repeat_content` | `GenomeAssemblyAnalyzer.CalculateRepeatContent` | [doc](../../mcp/tools/chromosome/repeat_content.md) |
+| `show_snps_assemblies` | `GenomeAssemblyAnalyzer.ShowSnps` | [doc](../../mcp/tools/chromosome/show_snps_assemblies.md) |
 | `sort_by_length` | `GenomeAssemblyAnalyzer.SortByLength` | [doc](../../mcp/tools/chromosome/sort_by_length.md) |
 | `window_masker_thresholds` | `GenomeAssemblyAnalyzer.ComputeWindowMaskerThresholds` | [doc](../../mcp/tools/chromosome/window_masker_thresholds.md) |
 | `windowmasker_counts` | `GenomeAssemblyAnalyzer.GenerateWindowMaskerCounts` | [doc](../../mcp/tools/chromosome/windowmasker_counts.md) |

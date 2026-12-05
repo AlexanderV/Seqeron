@@ -454,7 +454,7 @@ public class AlignmentTools
     }
 
     [McpServerTool(Name = "assemble_string_graph", Title = "Assembly — String Graph (Myers)", ReadOnly = true)]
-    [Description("Assembles reads with a string graph (Myers 2005; SGA, Simpson & Durbin 2012): removes contained reads, builds the overlap graph of dovetail edges with overhang lengths from the same overlap detection as assemble_olc (ungapped, or affine-gap with allowIndels), removes transitive edges with Myers' Algorithm 1 (fuzz, SGA default 10), removes short dead-end unitigs (tips shorter than minTipLength, SGA default 300; 0 = off) and bubbles (SGA SGSmoothingVisitor with the SGSearch breadth-first walk search: any set of walks from a node that converge on one node, at most maxBubbleWalks of them, each within maxBubbleDistance bases; the best-covered branch is kept when the others are within the divergence / gap-divergence / indel limits; the indel limit is SGA's cumulative gap length unless cumulativeIndelLength = false), optionally resolves small repeats (SGSmallRepeatResolveVisitor, smallRepeatResolveLength > 0, SGA --resolve-small), caps the edges per read (SGA --max-edges 128: reads above the cap become super repeats and lose all edges), and lays out the unbranched paths (unitigs) with the majority-vote consensus. Double-stranded by default (both orientations of every read are nodes; an edge and its twin are removed together; each contig/reverse-complement pair is reported once). Branch nodes (repeats longer than the reads) end unitigs, so no read is placed by guessing. Reports the contigs, N50 / longest / total length and the sizes of the stages.")]
+    [Description("Assembles reads with a string graph (Myers 2005; SGA, Simpson & Durbin 2012): removes contained reads, builds the overlap graph of dovetail edges with overhang lengths from the same overlap detection as assemble_olc (ungapped, or affine-gap with allowIndels), removes transitive edges with Myers' Algorithm 1 (fuzz, SGA default 10), removes short dead-end unitigs (tips shorter than minTipLength, SGA default 300; 0 = off) and bubbles (SGA SGSmoothingVisitor with the SGSearch breadth-first walk search: any set of walks from a node that converge on one node, at most maxBubbleWalks of them, each within maxBubbleDistance bases; the best-covered branch is kept when the others are within the divergence / gap-divergence / indel limits; the indel limit is SGA's cumulative gap length unless cumulativeIndelLength = false), optionally resolves small repeats (SGSmallRepeatResolveVisitor, smallRepeatResolveLength > 0, SGA --resolve-small), caps the edges per read (SGA --max-edges 128: reads above the cap become super repeats and lose all edges), and lays out the unbranched paths (unitigs) with the majority-vote consensus. Double-stranded by default (both orientations of every read are nodes; an edge and its twin are removed together; each contig/reverse-complement pair is reported once). Branch nodes (repeats longer than the reads) end unitigs, so no read is placed by guessing. Optionally detects overlaps with SGA's own FM-index search (overlapMethod = fm-index; same edges as the suffix array with identity 1.0 or fmIrreducibleOnly = false, so a performance choice) and removes duplicate edges as SGA's loader does (SGDuplicateVisitor). Reports the contigs, N50 / longest / total length, the sizes of the stages and SGA's graph-statistics lines (input and final graph).")]
     public static StringGraphResultDto AssembleStringGraph(
         [Description("Input sequence reads.")] string[] reads,
         [Description("Minimum overlap length to accept (bp). Default null = 45, SGA overlap -m (DEFAULT_MIN_OVERLAP).")] int? minOverlap = null,
@@ -477,7 +477,13 @@ public class AlignmentTools
         [Description("Most branches of a bubble (SGA MAX_WALKS, default 10).")] int maxBubbleWalks = 10,
         [Description("Longest bubble walk in bases (SGA MAX_DISTANCE, default 5000).")] int maxBubbleDistance = 5000,
         [Description("Small-repeat resolution (SGA assemble -r/--resolve-small=LEN): remove the shortest edge of a vertex when both ends differ from their longest overlap by more than LEN. 0 (default) = off, as SGA.")] int smallRepeatResolveLength = 0,
-        [Description("Edge cap per read (SGA assemble --max-edges, default 128): a read with more edges than this and the reads it overlaps become super repeats and lose all edges.")] int maxEdges = 128)
+        [Description("Edge cap per read (SGA assemble --max-edges, default 128): a read with more edges than this and the reads it overlaps become super repeats and lose all edges.")] int maxEdges = 128,
+        [Description("Overlap detection: 'suffix-array' (default; generalized suffix array) or 'fm-index' (SGA's own bidirectional FM-index search over A/C/G/T reads; with identity 1.0 the same edges, a performance choice; not with allowIndels).")] string overlapMethod = "suffix-array",
+        [Description("overlapMethod = fm-index only: keep only irreducible overlaps like sga overlap (default false: all overlaps, then Myers reduction).")] bool fmIrreducibleOnly = false,
+        [Description("overlapMethod = fm-index and minIdentity < 1: SGA overlap -l seed length (0 = computed so that every overlap within the error rate is found).")] int fmSeedLength = 0,
+        [Description("overlapMethod = fm-index: SGA overlap -s seed stride (0 = the seed length).")] int fmSeedStride = 0,
+        [Description("overlapMethod = fm-index and minIdentity < 1: abort the search of a read with more live seeds than this (-1 = never).")] int fmMaxSeeds = -1,
+        [Description("SGA SGDuplicateVisitor (default true, as sga assemble's loader): of several edges of a vertex in one direction to the same neighbour vertex keep only the shortest, with twins.")] bool removeDuplicateEdges = true)
     {
         var scoring = BuildOverlapScoring(matchScore, mismatchScore, gapOpen, gapExtend);
         if (scoring is not null && !allowIndels)
@@ -498,13 +504,67 @@ public class AlignmentTools
             MaxBubbleDistance = maxBubbleDistance,
             SmallRepeatResolveLength = smallRepeatResolveLength,
             MaxEdges = maxEdges,
+            OverlapMethod = ParseOverlapMethod(overlapMethod),
+            FmIrreducibleOnly = fmIrreducibleOnly,
+            FmSeedLength = fmSeedLength,
+            FmSeedStride = fmSeedStride,
+            FmMaxSeeds = fmMaxSeeds,
+            RemoveDuplicateEdges = removeDuplicateEdges,
         };
         var (r, s) = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleStringGraphWithSummary(
             reads ?? Array.Empty<string>(), p, includeReverseComplement, allowIndels, scoring, options);
         var dto = ToAssemblyDto(r);
         return new StringGraphResultDto(dto.Contigs, dto.TotalReads, dto.AssembledReads, dto.N50, dto.LongestContig, dto.TotalLength,
             s.ContainedReads, s.OverlapEdges, s.EdgesAfterReduction, s.TipReads, s.Bubbles, s.BubbleReads, s.Unitigs,
-            s.ComplexBubbles, s.SmallRepeatEdges, s.SuperRepeatReads);
+            s.ComplexBubbles, s.SmallRepeatEdges, s.SuperRepeatReads, s.DuplicateEdges, s.InputStats?.ToString(), s.FinalStats?.ToString());
+    }
+
+    private static global::Seqeron.Genomics.Alignment.SequenceAssembler.OverlapMethod ParseOverlapMethod(string? value)
+        => (value ?? "suffix-array").Trim().ToLowerInvariant() switch
+        {
+            "suffix-array" or "suffixarray" or "sa" => global::Seqeron.Genomics.Alignment.SequenceAssembler.OverlapMethod.SuffixArray,
+            "fm-index" or "fmindex" or "fm" => global::Seqeron.Genomics.Alignment.SequenceAssembler.OverlapMethod.FmIndex,
+            _ => throw new ArgumentException("overlapMethod must be 'suffix-array' or 'fm-index'.", nameof(value)),
+        };
+
+    [McpServerTool(Name = "find_overlaps_fm_index", Title = "Assembly — SGA FM-index Overlaps", ReadOnly = true)]
+    [Description("SGA sga overlap on a read set (Simpson & Durbin 2010): builds the FM-index (BWT of the $-terminated reads and of the reversed reads) and searches every read against it with the four SGA queries (suffix/prefix x forward/reverse complement); overlaps are collected as suffix-array interval blocks, sub-maximal blocks are removed (longest overlap per target read), and with irreducibleOnly the transitive blocks are dropped (processIrreducibleBlocks). errorRate 0 = exact search (findOverlapBlocksExact); > 0 = seeded mismatch search (findOverlapBlocksInexact; seedLength 0 guarantees every overlap with at most errorRate x length mismatches). Reads over A/C/G/T. Node ids = read*2 + orientation (1 = reverse complement) unless bothStrands = false. Also reports SGA's isSubstring flags, identical read pairs and the contained reads. Identical edges to the suffix-array path (find_all_overlaps on both strands) when not irreducible.")]
+    public static FmOverlapResultDto FindOverlapsFmIndex(
+        [Description("Input reads over A, C, G, T (case-insensitive).")] string[] reads,
+        [Description("Minimum overlap (SGA -m, default 45).")] int minOverlap = 45,
+        [Description("Error rate (SGA -e): mismatches per overlap length, [0, 1); 0 = exact.")] double errorRate = 0.0,
+        [Description("Keep only irreducible overlaps (SGA default); false (default here) = all overlaps.")] bool irreducibleOnly = false,
+        [Description("Both strands (default): node id = read*2 + orientation; false = single-strand edges read -> read.")] bool bothStrands = true,
+        [Description("SGA -l seed length of the inexact search (0 = computed).")] int seedLength = 0,
+        [Description("SGA -s seed stride (0 = the seed length).")] int seedStride = 0,
+        [Description("Abort a read's inexact search above this many live seeds (-1 = never).")] int maxSeeds = -1)
+    {
+        var r = global::Seqeron.Genomics.Alignment.SequenceAssembler.FindOverlapsFmIndex(
+            reads ?? Array.Empty<string>(), minOverlap, errorRate,
+            new global::Seqeron.Genomics.Alignment.SequenceAssembler.FmOverlapOptions
+            {
+                IrreducibleOnly = irreducibleOnly, BothStrands = bothStrands, SeedLength = seedLength, SeedStride = seedStride, MaxSeeds = maxSeeds,
+            });
+        return new FmOverlapResultDto(
+            r.Overlaps.Select(o => new OverlapDto(o.ReadIndex1, o.ReadIndex2, o.OverlapLength, o.Position1, o.Position2)).ToArray(),
+            r.IsSubstring.ToArray(), r.Identical.Select(p => new ReadPairIndexDto(p.Read, p.Other)).ToArray(),
+            r.ContainedReads.ToArray(), r.SearchAborted.ToArray());
+    }
+
+    [McpServerTool(Name = "string_graph_stats", Title = "Assembly — String Graph Statistics (SGA)", ReadOnly = true)]
+    [Description("SGA SGGraphStatsVisitor on an explicit string graph: vertices (reads), edges (sense + antisense edge entries, a twin pair counts twice), islands (no edge), tips (edges on one side only), monobranch / dibranch vertices (more than one edge on one / both sides), simple vertices (exactly one edge on a side) and the sum of the edge lengths; summary is SGA's printf line. Node 2r / 2r+1 = read r forward / reverse complement when doubleStranded (sense edges leave the forward node, antisense edges the reverse node).")]
+    public static StringGraphStatsDto StringGraphStats(
+        [Description("Number of oriented nodes (2 per read when doubleStranded).")] int nodeCount,
+        [Description("Dovetail edges {from, to, overhang, overlap}.")] StringGraphEdgeDto[] edges,
+        [Description("Two oriented nodes per read (default true).")] bool doubleStranded = true)
+    {
+        if (edges is null)
+            throw new ArgumentException("Edges cannot be null", nameof(edges));
+        var s = global::Seqeron.Genomics.Alignment.SequenceAssembler.GetStringGraphStats(
+            nodeCount,
+            edges.Select(e => new global::Seqeron.Genomics.Alignment.SequenceAssembler.StringGraphEdge(e.From, e.To, e.Overhang, e.Overlap)).ToList(),
+            doubleStranded);
+        return new StringGraphStatsDto(s.Vertices, s.Edges, s.Islands, s.Tips, s.Monobranch, s.Dibranch, s.Simple, s.SumEdgeLength, s.ToString());
     }
 
     [McpServerTool(Name = "assemble_de_bruijn", Title = "Assembly — de Bruijn Graph", ReadOnly = true)]
@@ -893,6 +953,22 @@ public class AlignmentTools
             reads ?? Array.Empty<string>(), kSizes, minContigLength, minSupport, includeReverseComplement, clipTips, removeBubbles, coverageCutoff,
             readAdjacencyEdges, correctReads, new global::Seqeron.Genomics.Alignment.IdbaCorrectionOptions(similar, maxMismatch, seedKmerSize),
             firstIterationHashGraph, minCount));
+    }
+
+    [McpServerTool(Name = "assemble_de_bruijn_spades", Title = "Assembly — SPAdes k Iteration + Graph Simplification", ReadOnly = true)]
+    [Description("SPAdes-style iterative multi-k assembly (Bankevich et al. 2012; ablab/spades v3.15.5 simplification.cpp, graph_simplification.hpp, tip_clipper.hpp, bulge_remover.hpp, path_processor.hpp, simplification.info, construction.cpp, spades_iteration_stage.py): for every odd k the compressed double-stranded de Bruijn graph of the (k+1)-mers of the reads and (from the second k) of the previous iteration's contigs (trusted contigs: present in the graph, no coverage) is built and simplified with the SPAdes defaults - 10 iterative-threshold cycles + looped run of the tip clipper { tc_lb 3.5, rctc 2.0 } { tc_lb 10, cb auto } (tip length <= max(round(min(k, readLength/2)*coeff), readLength), relative coverage), the bulge remover (length <= max(3k, k+100), coverage <= 1000, relative coverage 1.1, delta max(3, 0.1*length), most covered simple alternative path found by the bounded-Dijkstra PathProcessor, bulge coverage glued onto the path) and the erroneous-connection remover { to_ec_lb 5, icb auto } (coverage <= coverageBound * progress, edge between branching vertices), plus init cleaning when meanCoverage >= 10 and the isolated-edge remover (length <= max(readLength, 150)); the contigs are the edges of the simplified graph of the last k. coverageBound and meanCoverage replace SPAdes' k-mer coverage model (not ported; 0 = model did not converge). careful = SPAdes --careful config (bulge relative coverage 0.5; mismatch correction not modelled). Not modelled: KMerCoverageModel/GenomicInfoFiller, parallel buffered bulge remover, GapClosing, MismatchCorrection, paired-end repeat resolution, SelfConjugateDisruptor, rcc/topology removers (off by default).")]
+    public static AssemblyResultDto AssembleDeBruijnSpades(
+        [Description("Input sequence reads (non-ACGT read as A, as assemble_de_bruijn).")] string[] reads,
+        [Description("Strictly increasing odd k sizes (each >= 3), e.g. [21, 33, 55] (SPAdes -k).")] int[] kSizes,
+        [Description("Detected erroneous-connection coverage bound (SPAdes 'cb auto' / 'icb auto'); 0 = k-mer coverage model did not converge (default).")] double coverageBound = 0,
+        [Description("Detected mean coverage; the SPAdes init cleaning runs only when >= 10 (init_clean.activation_cov); default 0.")] double meanCoverage = 0,
+        [Description("SPAdes --careful configuration (bulge max_relative_coverage 0.5, init cleaning off on the main iteration); default false.")] bool careful = false,
+        [Description("Contigs shorter than this are dropped (default 0 = all graph edges, SPAdes simplified_contigs).")] int minContigLength = 0)
+    {
+        if (kSizes is null)
+            throw new ArgumentException("kSizes cannot be null", nameof(kSizes));
+        return ToAssemblyDto(global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpades(
+            reads ?? Array.Empty<string>(), kSizes, coverageBound, meanCoverage, careful, minContigLength));
     }
 
     [McpServerTool(Name = "resolve_repeats_with_read_pairs", Title = "Assembly — Read-Pair Repeat Resolution (Velvet Pebble)", ReadOnly = true)]
@@ -1792,7 +1868,8 @@ public class AlignmentTools
         [Description("Longest bubble walk in bases (SGA MAX_DISTANCE, default 5000).")] int maxBubbleDistance = 5000,
         [Description("Small-repeat resolution length (SGA -r); 0 (default) = off.")] int smallRepeatResolveLength = 0,
         [Description("Edge cap per read (SGA --max-edges, default 128).")] int maxEdges = 128,
-        [Description("Fuzz carried in the options (SGA FUZZ = 10; the clean-up itself does not reduce edges).")] int fuzz = 10)
+        [Description("Fuzz carried in the options (SGA FUZZ = 10; the clean-up itself does not reduce edges).")] int fuzz = 10,
+        [Description("SGA SGDuplicateVisitor (default true): keep only the shortest of several edges of a vertex in one direction to the same neighbour vertex.")] bool removeDuplicateEdges = true)
     {
         if (nodeSequences is null)
             throw new ArgumentException("Node sequences cannot be null", nameof(nodeSequences));
@@ -1814,6 +1891,7 @@ public class AlignmentTools
             MaxBubbleDistance = maxBubbleDistance,
             SmallRepeatResolveLength = smallRepeatResolveLength,
             MaxEdges = maxEdges,
+            RemoveDuplicateEdges = removeDuplicateEdges,
         };
         var r = global::Seqeron.Genomics.Alignment.SequenceAssembler.CleanStringGraph(
             nodeSequences,
@@ -1821,7 +1899,8 @@ public class AlignmentTools
             coverage, doubleStranded, options);
         return new StringGraphCleanupDto(r.RemovedReads.ToArray(),
             r.Edges.Select(e => new StringGraphEdgeDto(e.From, e.To, e.Overhang, e.Overlap)).ToArray(),
-            r.SuperRepeatReads, r.TipReads, r.SmallRepeatEdges, r.Bubbles, r.ComplexBubbles, r.BubbleReads);
+            r.SuperRepeatReads, r.TipReads, r.SmallRepeatEdges, r.Bubbles, r.ComplexBubbles, r.BubbleReads,
+            r.DuplicateEdges, r.InputStats?.ToString(), r.FinalStats?.ToString());
     }
 
     [McpServerTool(Name = "gap_observation_std_dev", Title = "Assembly — Std Dev of Spanning-Pair Distances Given the Gap (BESST)", ReadOnly = true)]

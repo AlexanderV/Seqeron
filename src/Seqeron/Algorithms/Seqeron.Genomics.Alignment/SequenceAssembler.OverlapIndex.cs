@@ -61,6 +61,21 @@ public static partial class SequenceAssembler
         /// <summary>Total length N of the concatenation.</summary>
         public int Length => _text.Length;
 
+        /// <summary>Number of indexed strings (terminators <c>$₀ … $_{k−1}</c> are the symbols below this value).</summary>
+        public int ReadCount => _readCount;
+
+        /// <summary>Text position of the suffix of rank <paramref name="row"/>.</summary>
+        public int SuffixStart(int row) => _sa[row];
+
+        /// <summary>Symbol at <paramref name="position"/>: below <see cref="ReadCount"/> a terminator, else <c>ReadCount + base</c>.</summary>
+        public int SymbolAt(int position) => _text[position];
+
+        /// <summary>Read that holds the text position.</summary>
+        public int ReadAt(int position) => _readOf[position];
+
+        /// <summary>Text position of the first base of <paramref name="read"/>.</summary>
+        public int ReadStart(int read) => _start[read];
+
         // Prefix doubling (Manber & Myers 1993): sort by (rank[i], rank[i+h]) with h = 1, 2, 4, ... until all ranks differ.
         private static (int[] Sa, int[] Rank) BuildSuffixArray(int[] text, int alphabetBound)
         {

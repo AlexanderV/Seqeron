@@ -69,6 +69,36 @@ public static partial class SequenceAssembler
         /// edges of super-repeat reads are then deleted. Applied to the (transitively reduced) overlap graph in overlap order.
         /// </summary>
         public int MaxEdges { get; init; } = 128;
+
+        /// <summary>
+        /// SGA <c>SGDuplicateVisitor</c> (run by <c>SGUtil::loadASQG</c>): of several edges of a vertex in one direction to the same neighbour
+        /// vertex only the shortest is kept (<see cref="RemoveDuplicateStringGraphEdges"/>).
+        /// </summary>
+        public bool RemoveDuplicateEdges { get; init; } = true;
+
+        /// <summary>
+        /// Overlap detection (default <see cref="OverlapMethod.SuffixArray"/>). <see cref="OverlapMethod.FmIndex"/> is SGA's own bidirectional
+        /// FM-index search (<see cref="FindOverlapsFmIndex(IReadOnlyList{string}, int, double, FmOverlapOptions?)"/>): with identity 1.0 or
+        /// <see cref="FmIrreducibleOnly"/> = false it returns exactly the same edges as the suffix array (a performance choice), so the
+        /// default stays. Not available with <c>allowIndels</c>; reads must be over A, C, G, T.
+        /// </summary>
+        public OverlapMethod OverlapMethod { get; init; } = OverlapMethod.SuffixArray;
+
+        /// <summary>
+        /// With <see cref="OverlapMethod.FmIndex"/>: keep only irreducible overlaps like <c>sga overlap</c> (the default there; here off, because the
+        /// graph is transitively reduced afterwards anyway). The irreducible set is a subset of the all-overlaps set, so edges (and, with an edge cap,
+        /// the super-repeat decisions) can differ.
+        /// </summary>
+        public bool FmIrreducibleOnly { get; init; }
+
+        /// <summary>With <see cref="OverlapMethod.FmIndex"/> and identity &lt; 1: SGA <c>overlap -l</c> seed length (0 = guarantee all overlaps).</summary>
+        public int FmSeedLength { get; init; }
+
+        /// <summary>With <see cref="OverlapMethod.FmIndex"/>: SGA <c>overlap -s</c> seed stride (default = the seed length).</summary>
+        public int FmSeedStride { get; init; }
+
+        /// <summary>With <see cref="OverlapMethod.FmIndex"/> and identity &lt; 1: abort the search of a read with more live seeds than this (−1 = never).</summary>
+        public int FmMaxSeeds { get; init; } = -1;
     }
 
     /// <summary>Sizes of the stages of a string-graph assembly.</summary>
@@ -83,10 +113,14 @@ public static partial class SequenceAssembler
     /// <param name="ComplexBubbles">Of <paramref name="Bubbles"/>, those with more than two branches (SGA "complex" bubbles).</param>
     /// <param name="SmallRepeatEdges">Edges removed by small-repeat resolution (twin pairs count once).</param>
     /// <param name="SuperRepeatReads">Reads whose edges were deleted by the edge cap (super repeats).</param>
+    /// <param name="DuplicateEdges">Edges deleted as duplicates (SGA <c>SGDuplicateVisitor</c>; twins count too).</param>
+    /// <param name="InputStats">SGA <c>SGGraphStatsVisitor</c> line of the graph entering the clean-up ("[Stats] Input graph").</param>
+    /// <param name="FinalStats">SGA <c>SGGraphStatsVisitor</c> line of the final compacted graph ("[Stats] Final graph").</param>
     public readonly record struct StringGraphSummary(
         int Reads, int ContainedReads, int OverlapEdges, int EdgesAfterReduction,
         int TipReads, int Bubbles, int BubbleReads, int Unitigs,
-        int ComplexBubbles = 0, int SmallRepeatEdges = 0, int SuperRepeatReads = 0);
+        int ComplexBubbles = 0, int SmallRepeatEdges = 0, int SuperRepeatReads = 0,
+        int DuplicateEdges = 0, StringGraphStats? InputStats = null, StringGraphStats? FinalStats = null);
 
     /// <summary>
     /// Myers' (2005) transitive edge reduction (Algorithm 1, as implemented by SGA <c>SGTransitiveReductionVisitor</c>) of a
@@ -202,6 +236,8 @@ public static partial class SequenceAssembler
         ArgumentOutOfRangeException.ThrowIfNegative(opt.MaxBubbleWalks);
         ArgumentOutOfRangeException.ThrowIfNegative(opt.MaxBubbleDistance);
         ArgumentOutOfRangeException.ThrowIfNegative(opt.MaxEdges);
+        ArgumentOutOfRangeException.ThrowIfNegative(opt.FmSeedLength);
+        ArgumentOutOfRangeException.ThrowIfNegative(opt.FmSeedStride);
         if (double.IsNaN(opt.MaxBubbleDivergence) || opt.MaxBubbleDivergence < 0 ||
             double.IsNaN(opt.MaxBubbleGapDivergence) || opt.MaxBubbleGapDivergence < 0)
             throw new ArgumentOutOfRangeException(nameof(options), "Bubble divergence limits must be non-negative.");
@@ -226,7 +262,28 @@ public static partial class SequenceAssembler
         }
 
         // (2) Overlap graph: dovetail edges with overhang lengths.
-        var (found, alignments) = FindOrientedOverlaps(oriented, strands, param, allowIndels, scoring);
+        IEnumerable<Overlap> found;
+        Dictionary<(int, int), GappedOverlap>? alignments = null;
+        if (opt.OverlapMethod == OverlapMethod.FmIndex)
+        {
+            if (allowIndels)
+                throw new ArgumentException("OverlapMethod.FmIndex does not support gapped overlaps (allowIndels).", nameof(allowIndels));
+            // SGA's FM-index over the kept reads; the oriented node ids are read * 2 + orientation, the same as `oriented`
+            var keptReads = nodeIndex.Select(r => list[r]).ToList();
+            found = FindOverlapsFmIndex(keptReads, param.MinOverlap, 1.0 - param.MinIdentity, new FmOverlapOptions
+            {
+                IrreducibleOnly = opt.FmIrreducibleOnly,
+                SeedLength = opt.FmSeedLength,
+                SeedStride = opt.FmSeedStride,
+                MaxSeeds = opt.FmMaxSeeds,
+                BothStrands = includeReverseComplement,
+            }).Overlaps;
+        }
+        else
+        {
+            (found, alignments) = FindOrientedOverlaps(oriented, strands, param, allowIndels, scoring);
+        }
+
         var edges = DovetailEdges(found, oriented, alignments);
 
         int total = m * strands;
@@ -262,7 +319,8 @@ public static partial class SequenceAssembler
         var kept = contigs.Where(c => c.Contig.Length >= minContigLength).ToList();
         var result = CalculateStats(kept.Select(c => c.Contig).ToList(), n, kept.Sum(c => c.ReadCount));
         var summary = new StringGraphSummary(n, n - m, overlapEdges, reducedEdges, tipReads, bubbles, bubbleReads, final.Paths.Count,
-            cleaned.ComplexBubbles, cleaned.SmallRepeatEdges, cleaned.SuperRepeatReads);
+            cleaned.ComplexBubbles, cleaned.SmallRepeatEdges, cleaned.SuperRepeatReads,
+            cleaned.DuplicateEdges, cleaned.InputStats, cleaned.FinalStats);
         return (result, summary);
     }
 

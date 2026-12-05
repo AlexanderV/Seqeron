@@ -38,6 +38,9 @@ public class SequenceAssembler_StringGraphCleanup_Tests
         CumulativeIndelLength = o.GetProperty("cumulative").GetBoolean(),
         MaxBubbleWalks = o.GetProperty("maxwalks").GetInt32(),
         MaxBubbleDistance = o.GetProperty("maxdist").GetInt32(),
+        // the oracle (R2-WP3) transcribes the visitors that run after SGUtil::loadASQG; its random graphs contain duplicate edges that the
+        // SGDuplicateVisitor (R4-WP9d, tested by its own oracle) would delete on load, so that step is off here
+        RemoveDuplicateEdges = false,
     };
 
     [Test]

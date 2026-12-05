@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 514 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 516 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 532 | 532 |
-| Schema+Binding tests | 532 | 532 |
-| Docs (.md + .mcp.json) | 532 | 532 |
+| Gold-standard binding | 535 | 535 |
+| Schema+Binding tests | 535 | 535 |
+| Docs (.md + .mcp.json) | 535 | 535 |
 
 ## Per-server summary
 
@@ -20,7 +20,7 @@
 | Core | SuffixTree.Mcp.Core | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 | Sequence | Seqeron.Mcp.Sequence | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
 | Parsers | Seqeron.Mcp.Parsers | 41 | 41/41 | 41/41 | 41/41 | ✅ done |
-| Alignment | Seqeron.Mcp.Alignment | 63 | 63/63 | 63/63 | 63/63 | ✅ done |
+| Alignment | Seqeron.Mcp.Alignment | 66 | 66/66 | 66/66 | 66/66 | ✅ done |
 | Analysis | Seqeron.Mcp.Analysis | 127 | 127/127 | 127/127 | 127/127 | ✅ done |
 | Annotation | Seqeron.Mcp.Annotation | 130 | 130/130 | 130/130 | 130/130 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 50 | 50/50 | 50/50 | 50/50 | ✅ done |
@@ -140,7 +140,7 @@
 | 40 | `vcf_variant_length` | ☑ | ☑ | ☑ |
 | 41 | `vcf_write` | ☑ | ☑ | ☑ |
 
-### Alignment (Seqeron.Mcp.Alignment) — 63 tools
+### Alignment (Seqeron.Mcp.Alignment) — 66 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -207,6 +207,9 @@
 | 61 | `blast_evalue` | ☑ | ☑ | ☑ |
 | 62 | `blast_karlin_p_to_e` | ☑ | ☑ | ☑ |
 | 63 | `resolve_repeats_with_long_reads` | ☑ | ☑ | ☑ |
+| 64 | `assemble_de_bruijn_spades` | ☑ | ☑ | ☑ |
+| 65 | `find_overlaps_fm_index` | ☑ | ☑ | ☑ |
+| 66 | `string_graph_stats` | ☑ | ☑ | ☑ |
 
 ### Analysis (Seqeron.Mcp.Analysis) — 127 tools
 

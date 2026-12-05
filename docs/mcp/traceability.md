@@ -363,7 +363,7 @@
 | alignment_statistics | Alignment | SequenceAligner.CalculateStatistics | Alignment/SequenceAligner.cs#L543 | 0/0 | – | – | Build-Ready |
 | assemble_de_bruijn | Alignment | SequenceAssembler.AssembleDeBruijn | Alignment/SequenceAssembler.cs#L325 | 0/0 | – | – | Build-Ready |
 | assemble_olc | Alignment | SequenceAssembler.AssembleOLC | Alignment/SequenceAssembler.cs#L214 | 0/0 | – | – | Build-Ready |
-| assemble_string_graph | Alignment | SequenceAssembler.AssembleStringGraph | Alignment/SequenceAssembler.StringGraph.cs#L288 | 0/0 | – | – | Build-Ready |
+| assemble_string_graph | Alignment | SequenceAssembler.AssembleStringGraph | Alignment/SequenceAssembler.StringGraph.cs#L346 | 0/0 | – | – | Build-Ready |
 | assembly_stats | Alignment | SequenceAssembler.CalculateStats | Alignment/SequenceAssembler.cs#L1394 | 0/0 | – | – | Build-Ready |
 | bowtie_mapq2 | Alignment | SequenceAssembler.BowtieMapq2 | Alignment/SequenceAssembler.cs#L3298 | 0/0 | – | – | Build-Ready |
 | build_de_bruijn_graph | Alignment | SequenceAssembler.BuildDeBruijnGraph | Alignment/SequenceAssembler.cs#L1107 | 0/0 | – | – | Build-Ready |
@@ -408,11 +408,13 @@
 | align_read | Alignment | SequenceAssembler.AlignRead | Alignment/SequenceAssembler.GappedPlacement.cs#L208 | 0/0 | – | – | Build-Ready |
 | align_read_pair | Alignment | SequenceAssembler.AlignReadPair | Alignment/SequenceAssembler.Bowtie2Paired.cs | 0/0 | – | – | Build-Ready |
 | bowtie_min_score | Alignment | SequenceAssembler.BowtieMinScore | Alignment/SequenceAssembler.cs#L3282 | 0/0 | – | – | Build-Ready |
-| clean_string_graph | Alignment | SequenceAssembler.CleanStringGraph | Alignment/SequenceAssembler.StringGraphCleanup.cs#L37 | 0/0 | – | – | Build-Ready |
+| clean_string_graph | Alignment | SequenceAssembler.CleanStringGraph | Alignment/SequenceAssembler.StringGraphCleanup.cs#L41 | 0/0 | – | – | Build-Ready |
 | gap_observation_std_dev | Alignment | SequenceAssembler.GapObservationStdDev | Alignment/SequenceAssembler.BesstEstimators.cs#L26 | 0/0 | – | – | Build-Ready |
 | place_read_pairs | Alignment | SequenceAssembler.PlaceReadPairs | Alignment/SequenceAssembler.ReadPairs.cs#L29 | 0/0 | – | – | Build-Ready |
-| transitive_reduce_string_graph | Alignment | SequenceAssembler.TransitiveReduceStringGraph | Alignment/SequenceAssembler.StringGraph.cs#L101 | 0/0 | – | – | Build-Ready |
+| transitive_reduce_string_graph | Alignment | SequenceAssembler.TransitiveReduceStringGraph | Alignment/SequenceAssembler.StringGraph.cs#L135 | 0/0 | – | – | Build-Ready |
 | transitive_reduce_links | Alignment | SequenceAssembler.TransitiveReduceLinks | Alignment/SequenceAssembler.cs#L2701 | 0/0 | – | – | Build-Ready |
+| find_overlaps_fm_index | Alignment | SequenceAssembler.FindOverlapsFmIndex | Alignment/SequenceAssembler.FmIndex.cs | 0/0 | – | – | Build-Ready |
+| string_graph_stats | Alignment | SequenceAssembler.GetStringGraphStats | Alignment/SequenceAssembler.StringGraphVisitors.cs | 0/0 | – | – | Build-Ready |
 | allele_frequencies | Population | PopulationGeneticsAnalyzer.CalculateAlleleFrequencies | Population/PopulationGeneticsAnalyzer.cs#L112 | 0/0 | – | – | Build-Ready |
 | diversity_statistics | Population | PopulationGeneticsAnalyzer.CalculateDiversityStatistics | Population/PopulationGeneticsAnalyzer.cs#L283 | 0/0 | – | – | Build-Ready |
 | estimate_ancestry | Population | PopulationGeneticsAnalyzer.EstimateAncestry | Population/PopulationGeneticsAnalyzer.cs#L919 | 0/0 | – | – | Build-Ready |

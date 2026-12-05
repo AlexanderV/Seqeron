@@ -6,7 +6,7 @@
 | Test Unit ID | ASSEMBLY-STRINGGRAPH-001 |
 | Related Projects | Seqeron.Genomics.Alignment, Seqeron.Mcp.Alignment (`assemble_string_graph`) |
 | Implementation Status | Implemented (SGA `assemble` clean-up: edge cap / super repeats, trim, small-repeat resolution, BFS variation smoothing; deviations in §6.2) |
-| Last Reviewed | 2026-12-04 |
+| Last Reviewed | 2026-12-05 |
 
 ## 1. Overview
 
@@ -22,8 +22,8 @@ majority-vote consensus. It returns the same `AssemblyResult` as `AssembleOLC`.
 1. **Containment** — the same `FindContainer` rule as `AssembleOLC` (a read is contained when a length-|r| window of a dominating
    read, on either strand, has identity ≥ `MinIdentity`). Contained reads are not vertices; they are placed inside their container
    for the consensus and counted in `AssembledReads`.
-2. **Overlap graph** — dovetail edges from `FindAllOverlaps` (ungapped) or `FindAllOverlapsGapped` (`allowIndels`) over the oriented
-   reads. Double-stranded (default): both orientations of every read are nodes (node id = read·2 + orientation, twin = id ^ 1); an
+2. **Overlap graph** — dovetail edges from `FindAllOverlaps` (ungapped, generalized suffix array) or `FindAllOverlapsGapped` (`allowIndels`) over the oriented
+   reads, or — `StringGraphOptions.OverlapMethod = FmIndex` — from SGA's own FM-index search (§2.1). Double-stranded (default): both orientations of every read are nodes (node id = read·2 + orientation, twin = id ^ 1); an
    edge u → v has the twin rc(v) → rc(u). Edge length (**overhang**) = |v| − overlap length in v: the number of bases appended when
    the walk enters v.
 3. **Transitive reduction (Myers Algorithm 1, fuzz)** — for each node v, with out-edges sorted by (overhang, target) and
@@ -44,17 +44,41 @@ majority-vote consensus. It returns the same `AssemblyResult` as `AssembleOLC`.
      each interior (from the minimum overlap on X to the minimum overlap on Y) aligns to the kept one (global affine alignment, BLAST scoring, SGA `aln_param_blast`) with divergence ≤ `MaxBubbleDivergence` (0.05),
      gap-column fraction ≤ `MaxBubbleGapDivergence` (0.01) and indel length ≤ `MaxBubbleIndelLength` (20). As in SGA the indel length is the **cumulative** gap length of the alignment
      (`CumulativeIndelLength`, default true; false = longest single run). Walks with a single edge (an edge parallel to a path) are degenerate and never collapsed.
+   - **Duplicate edges** (`RemoveDuplicateEdges`, default on; `SGDuplicateVisitor` / `Vertex::markDuplicateEdges`, run by `SGUtil::loadASQG` after the super-repeat visitor): of several edges of a vertex in one direction to the same
+     neighbour *vertex* (either orientation) only the shortest is kept; the others are deleted with their twins (`RemoveDuplicateStringGraphEdges`).
+   - **Statistics** (`SGGraphStatsVisitor`, `GetStringGraphStats`): vertices, edges (sense + antisense entries), islands, tips, monobranch / dibranch, simple, summed edge length — reported for the graph entering the clean-up and for the final compacted graph
+     (`StringGraphSummary.InputStats` / `FinalStats`; `ToString()` is SGA's printf line).
 6. **Unitigs and consensus** — u → v is merged iff out(u) = 1 and in(v) = 1; each path is spelled by the shared
    `ComputeConsensus` layout code of `AssembleOLC` (contained reads included); each {contig, reverse complement} pair is reported once,
    as the smaller string. Cycles are reported as one path.
 
+### 2.1 FM-index overlap step (`FindOverlapsFmIndex`, SGA `sga index` + `sga overlap`)
+
+`ReadFmIndex` is the index of `sga index`: the BWT of the `$`-terminated reads (`$ < A < C < G < T`, read-start suffixes that are equal up to `$` ordered by read id) and the BWT of the reversed reads, with checkpointed occurrence
+counts (`getOcc`/`getFullOcc`) and backward search (`findInterval`, `updateInterval`, `countSequenceOccurrences` for both strands). The suffix array that sorts the suffixes is the shared `ReadSuffixArray` of the suffix-array path.
+`FindOverlapsFmIndex(reads, minOverlap, errorRate, options)` follows `OverlapAlgorithm::overlapRead`:
+
+- **Exact** (`errorRate` ≤ 0.0001, `setExactModeOverlap`): `findOverlapBlocksExact` searches the read, its complement (reverse BWT), its reverse complement and its reverse with bidirectional interval pairs (`updateBothL/R`); every suffix of length ≥ `minOverlap`
+  whose `$`-probe is non-empty becomes an overlap block (a suffix-array interval of target reads). A full-length match marks the read as a substring (a DNA symbol before/after the interval) or as a containment block (identical reads).
+  Blocks are made maximal per target read (`removeSubMaximalBlocks`/`resolveOverlap`) and, with `IrreducibleOnly`, transitive blocks are removed by extending all blocks of the longest overlap right until a `$` (`_processIrreducibleBlocksExactIterative`).
+- **Inexact** (`errorRate` > 0.0001): `findOverlapBlocksInexact` seeds the end of the read (`calculateSeedParameters`: seed length from `minOverlap` and the error rate, stride = length; `SeedLength`/`SeedStride` override = `sga overlap -l/-s`), extends the seeds
+  exactly to the right, then to the left allowing mismatches while `z < ⌊errorRate · |read|⌋`, and records a block at every left position whose mismatch rate is ≤ `errorRate` (tolerance 1e-6 as `isErrorRateAcceptable`). With `IrreducibleOnly` the blocks are extended
+  to the right and compared by their search histories (`_processIrreducibleBlocksInexact`, `calculateBlockErrorRate`, `SearchHistoryVector::countDifferences`). `MaxSeeds` aborts a read with too many live seeds (it then has no overlaps).
+- Output: dovetail overlaps (node id = read · 2 + orientation; the same suffix/prefix relation as the oriented all-pairs scan), `IsSubstring`, `Identical` pairs, `ContainedReads`, `SearchAborted`.
+
+With `errorRate` = 0 and `IrreducibleOnly` = false the overlaps are exactly the suffix-array overlaps (differential test, 2400 random read sets), so choosing `OverlapMethod.FmIndex` in `AssembleStringGraph` changes only running time; the suffix array stays the default. SGA's own method is the FM-index
+(compressed, run-length encoded BWT, built by `sga index`) and keeps its memory small on large inputs; this implementation holds plain arrays. Measured on 20 000 reads × 100 bp (18 147 after containment removal, `minOverlap` 45, exact, Debug build): suffix array 3.5 s, FM index 7.6 s, FM index with the irreducible filter 8.8 s (36 290 instead of 363 468 edges). With identity < 1 the FM search finds every overlap within the error rate that the seed guarantee covers (the brute-force comparison in
+`sga_fmindex_oracle.py brute-check` misses none on its corpus); it is not identical to the suffix-array `FindAllOverlapsApproximate` in the corner cases where SGA's seed arithmetic is not exhaustive. In the pipeline the error rate is `1 − MinIdentity`; SGA accepts an overlap when `mismatches / length − 0.000001 ≤ errorRate` (a 1e-6 tolerance), the suffix-array path when `(L − mismatches) / L ≥ MinIdentity` exactly, so overlaps exactly on the threshold can differ in floating-point corner cases. The minimum overlap is at least 2 (SGA's exact search starts at 2-base suffixes). `IrreducibleOnly` (SGA default) returns a subset of the overlaps, so edges
+and edge-cap decisions can differ from the all-overlaps path; the Myers reduction that follows still runs.
+
 ## 3. API
 
 `SequenceAssembler.AssembleStringGraph(reads, parameters, includeReverseComplement = true, allowIndels = false, scoring = null, options = null)`,
-`AssembleStringGraphWithSummary` (adds `StringGraphSummary`: contained reads, edges before/after reduction, tip / bubble reads, unitigs, complex bubbles, small-repeat edges, super-repeat reads),
+`AssembleStringGraphWithSummary` (adds `StringGraphSummary`: contained reads, edges before/after reduction, tip / bubble reads, unitigs, complex bubbles, small-repeat edges, super-repeat reads, duplicate edges, input / final graph statistics),
+`FindOverlapsFmIndex` / `ReadFmIndex` / `FmOverlapOptions` / `FmOverlapResult` / `OverlapMethod`, `GetStringGraphStats`, `RemoveDuplicateStringGraphEdges`, `RemoveContainedStringGraphVertices` (SGA `SGContainRemoveVisitor`, the branch that needs no remodelling),
 `CleanStringGraph(nodeSequences, edges, coverage, doubleStranded, options)` (the clean-up on an explicit reduced graph),
 `TransitiveReduceStringGraph(edges, nodeCount, fuzz = 10, doubleStranded = false)`, `StringGraphEdge`, `StringGraphOptions`.
-MCP: `assemble_string_graph` ([doc](../../mcp/tools/alignment/assemble_string_graph.md)).
+MCP: `assemble_string_graph` ([doc](../../mcp/tools/alignment/assemble_string_graph.md)), `find_overlaps_fm_index` ([doc](../../mcp/tools/alignment/find_overlaps_fm_index.md)), `string_graph_stats` ([doc](../../mcp/tools/alignment/string_graph_stats.md)), `clean_string_graph`.
 Implementation: [SequenceAssembler.StringGraph.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs).
 
 ## 4. Validation
@@ -62,7 +86,7 @@ Implementation: [SequenceAssembler.StringGraph.cs](../../../src/Seqeron/Algorith
 Independent Python port of the SGA transitive reduction (`tools/review/oracles/B10/string_graph_oracle.py tr`): 1200 random string graphs
 (random bidirected graphs and exact overlap graphs of genome reads on both strands, fuzz 0/3/10; 51 453 edges, 29 353 removed, 834 graphs
 with at least one removal) give the same remaining edge set as C# in every case; 300 error-free read sets of random repeat-free genomes on
-both strands reconstruct the canonical genome as exactly one contig. The clean-up (`cleanup` mode: edge cap, trim, small repeats, BFS smoothing with simple and complex bubbles; 600 graphs, 65 830 edges, 131 graphs with collapsed bubbles of which 26 complex, 93 with small-repeat removals, 23 with super repeats) is identical to C# in 600/600 cases. See [Evidence](../../Evidence/ASSEMBLY-STRINGGRAPH-001-Evidence.md).
+both strands reconstruct the canonical genome as exactly one contig. The clean-up (`cleanup` mode: edge cap, trim, small repeats, BFS smoothing with simple and complex bubbles; 600 graphs, 65 830 edges, 131 graphs with collapsed bubbles of which 26 complex, 93 with small-repeat removals, 23 with super repeats) is identical to C# in 600/600 cases. FM-index (`tools/review/oracles/B10/sga_fmindex_oracle.py`, an independent transcription of `OverlapAlgorithm.cpp`, `OverlapBlock.cpp`, `BWTAlgorithms.h`, `SearchHistory.cpp` with a naive suffix sort): 320 cases (BWT / reverse BWT / suffix array / backward-search intervals; exact and inexact overlaps, all and irreducible, one and both strands, seed options, `maxSeeds` aborts) equal in edges, `isSubstring`, identical pairs, contained reads and aborts; the oracle's exact exhaustive output equals the brute-force definition on every substring-free case. Visitors (`sga_visitors_oracle.py`): 400 bidirected graphs, statistics / duplicate removal (946 edges removed in 209 graphs) / contained-vertex removal equal. See [Evidence](../../Evidence/ASSEMBLY-STRINGGRAPH-001-Evidence.md).
 
 ## 5. Parameters
 
@@ -80,12 +104,18 @@ both strands reconstruct the canonical genome as exactly one contig. The clean-u
 | `MaxBubbleWalks` / `MaxBubbleDistance` | 10 / 5000 | SGA `MAX_WALKS` / `MAX_DISTANCE` |
 | `SmallRepeatResolveLength` | 0 (off) | SGA `-r/--resolve-small` |
 | `MaxEdges` | 128 | SGA `--max-edges` |
+| `RemoveDuplicateEdges` | true | SGA `SGDuplicateVisitor` |
+| `OverlapMethod` | `SuffixArray` | `FmIndex` = SGA's FM-index search (same edges when not irreducible; performance only) |
+| `FmIrreducibleOnly` | false | keep only irreducible overlaps (`sga overlap` default) |
+| `FmSeedLength` / `FmSeedStride` / `FmMaxSeeds` | 0 / 0 / −1 | SGA `overlap -l` / `-s`, seed-count abort (identity < 1) |
 
 ## 6. Limitations and deviations
 
 ### 6.1 Limitations
-Overlaps come from the existing all-pairs/seed-filtered detection (one longest overlap per ordered pair); there is no FM-index overlap step and no SGA read correction. Repeats longer than the reads
-end unitigs (no read-pair resolution). The edge cap is applied to the reduced overlap graph in overlap-list order (SGA applies it to the ASQG file of `sga overlap`, which is already irreducible).
+Overlaps come from the suffix-array detection (one longest overlap per ordered pair) or, opt-in, the FM-index step; the FM index uses plain arrays, not SGA's run-length-encoded BWT (memory, not results), requires reads over A, C, G, T and does not support gapped overlaps.
+`sga correct` (k-mer read correction) is a separate SGA stage, not part of the `sga assemble` pipeline of `assemble.cpp`, and is not implemented here (`SGErrorCorrectVisitor` and `SGPopBubbleVisitor` do not exist in SGA master; the bubble visitor is `SGSmoothingVisitor`).
+`SGContainRemoveVisitor`'s remodelling of a transitively reduced graph (`remodelVertexForExcision`, only when contained reads are removed after the reduction with `-e` > 0) is not implemented: this pipeline removes contained reads before the graph is built.
+Repeats longer than the reads end unitigs (no read-pair resolution). The edge cap is applied to the reduced overlap graph in overlap-list order (SGA applies it to the ASQG file of `sga overlap`, which is already irreducible).
 
 ### 6.2 Deviations from SGA
 - Tip removal follows SGA's default (`MinTipLength` = 300, `assemble.cpp` `trimLengthThreshold`; F341); 0 switches it off (SGA's 300 can also delete short genome-end unitigs, so toy genomes pass 0). Transitive reduction is on by default (SGA: `--transitive-reduction`, off, because `sga overlap` already writes an irreducible graph).

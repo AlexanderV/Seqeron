@@ -65,3 +65,25 @@ Tests: SequenceAssembler_StringGraph_Tests.StringGraph_MinTipLength_DefaultIs300
 ## R4-WP2 addendum (2026-12-05)
 
 Default `MinContigLength` per assembler (F482): see ASSEMBLY-OLC-001.md R4-WP2 addendum; tests `SequenceAssembler_ReferenceDefaults_Tests`, MCP `AssemblyReferenceDefaultsTests`.
+
+
+## R4-WP9d addendum (2026-12-05) — SGA FM-index overlap step and visitors (F610–F613)
+
+New test classes: `SequenceAssembler_FmIndex_Tests`, `SequenceAssembler_StringGraphVisitors_Tests`, fuzz `AssemblyFmIndexFuzzTests`; oracles `tools/review/oracles/B10/sga_fmindex_oracle.py`, `sga_visitors_oracle.py` (embedded `TestData/FmIndex/*.jsonl`).
+
+| Test | Locks |
+|---|---|
+| `Oracle_AllCases_Match` (FmIndex) | 320 cases of the independent Python transcription of SGA: BWT / reverse BWT / suffix array / backward-search intervals (40), exact all (80) and irreducible (80), inexact all (80) and irreducible (40) overlaps (both strands and single strand, seed length / stride, `maxSeeds` aborts) — edges, `isSubstring`, identical pairs, contained reads, aborted reads |
+| `Bwt_OfSmallSet_IsSgaOrder`, `FindInterval_And_Counts_MatchNaiveSearch`, `Bwt_CaseInsensitive_And_RejectsAmbiguityCodes` | `sga index` semantics, backward search vs naive count (300 sets, both strands) |
+| `ExactOverlaps_Equal_SuffixArrayPath_On2400RandomReadSets`, `ExactOverlaps_SingleStrand_Equal_SuffixArrayPath` | differential: same edges, same order, `Position1/2` as `FindAllOverlaps` on the oriented reads (F421 path) |
+| `ContainedReads_Equal_ExactContainment_On2400RandomReadSets_WithDuplicatesAndSubstrings` | FM containment (`isSubstring` + identical) = `FindContainersExact` contained set |
+| `IrreducibleOverlaps_AreSubsetOfAllOverlaps_AndKeepTheReducedGraph`, `SubstringRead_IsFlagged_AndHasNoOverlapsOfItsOwn` | `processIrreducibleBlocks`: subset, same connected components, strictly smaller on > 100 of 600 sets; a substring read is flagged |
+| `InexactOverlaps_AreWithinErrorRate_AndMatchBruteForce_OnErrorFreeAndNoisyReads` | every reported overlap within `errorRate` |
+| `AssembleStringGraph_FmIndexMethod_GivesTheSameAssemblyAsTheSuffixArray`, `..._ErrorFreeGenomeIsOneContig_WithAndWithoutIrreducibleFilter`, `..._WithIndels_Throws`, `FindOverlapsFmIndex_ArgumentValidation`, `MaxSeeds_AbortsTheSearchOfAReadWithTooManySeeds` | opt-in `OverlapMethod.FmIndex`: identical contigs and summary on 120 read sets; genome reconstruction; validation |
+| `Timing_20kReads_100bp` (Explicit) | speed of the two paths |
+| `Oracle_Stats_Duplicates_ContainedVertices_Match` (Visitors) | 400 graphs: `SGGraphStatsVisitor`, `SGDuplicateVisitor`, `SGContainRemoveVisitor` equal to the Python transcription |
+| `Stats_ToString_IsSgaPrintfLine_AndClassifiesVertices`, `Duplicate_*`, `Pipeline_ReportsInputAndFinalStats_*`, `ArgumentValidation` | statistics line, duplicate rule, summary fields |
+| Fuzz: `FindOverlapsFmIndex_RandomReadSets_NeverThrow_Deterministic_ValidOverlaps`, `ExactOverlaps_ArbitraryReadSets_EqualSuffixArray_WhenSubstringFree` | 400 + 300 random sets (2-letter alphabets, lower case, seeds, aborts) |
+| MCP: `FindOverlapsFmIndex_*`, `StringGraphStats_*`, `AssembleStringGraph_FmIndexOption_*` (Mcp.Alignment.Tests) | delegation and defaults |
+
+Assumptions: SGA's `std::sort`/`std::unique` on equal left ranges and the visit order of vertices are unspecified (stable order used); the plain-array BWT replaces the run-length BWT (identical results).
