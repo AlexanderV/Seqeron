@@ -263,3 +263,7 @@ New test file `GenomeAssemblyAnalyzer_ProteinComposition_Tests` (Genomics.Tests/
 | MCP: `FindProteinMarkerHits_CompositionBasedStatisticsOption_IsForwarded_AndValidated`, `AssessProteinCompleteness_CompositionBasedStatisticsOption_IsForwarded` | `compositionBasedStatistics` none/mode1-3/0-3, default = mode2, invalid rejected |
 
 Default flip: the tests that locked `-comp_based_stats 0` behaviour (`GenomeAssemblyAnalyzer_ProteinXDrop_Tests`, `_Cutoff_Tests`, `_Seeding_Tests`) now pass `compositionBasedStatistics: None` explicitly.
+
+
+## R4-WP3 / R4-WP12 addendum (F492-F494)
+`SequenceAssembler_NonAsciiFold_R4WP3_Tests`: `BlastProteinExtension_Codes_LongS_IsUnknown`, `BlastUngappedKarlin_Compute_LongSIsNotCounted`, `BlastComposition_FromLabel_LongS_IsX`, `EmbossMatrix_Parse_LongS_IsNotS`, `Plan7_ResidueLookup_LongS_IsNotS`, `Gcd_MatchesDefinition` (6 cases). MCP Alignment (`AssemblyR4Wp3ToolsTests`): `ProteinLocalAlign_Binding_SelfAlignmentOfW`, `BlastEvalue_Binding_ParametersBitScoreAndEValue`, `BlastEvalue_Binding_SpougeAndValidation`, `BlastKarlinPToE_Binding_MinusLogOneMinusP`. MCP Chromosome (`AssemblyR4Wp3ToolsTests`): `ParseBuscoScoreCutoffs_Binding_ParsesPairsSkipsBlankLines`, `ParseBuscoLengthCutoffs_Binding_ColumnsAndZeroSigma`.

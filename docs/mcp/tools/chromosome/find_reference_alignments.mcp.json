@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "find_reference_alignments",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "GenomeAssemblyAnalyzer.FindReferenceAlignments",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L142",
+  "description": "Alignments of an assembly to a reference in QUAST coordinates (1-based inclusive; contigStart > contigEnd = reverse strand), the first half of evaluate_assembly_reference. Default (extend = true): the full nucmer pipeline (MUM clusters of >= minBlockSize with anchor extension, quast_4.6.3 align_contigs.py:75-89), every alignment carries its real percent identity; extend = false = nucmer --noextend MUM-cluster blocks, which get the 'identity' value (default 100). Feed the result to analyze_reference_alignments.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reference": {
+        "type": "array",
+        "description": "Reference sequences.",
+        "items": {
+          "type": "object"
+        }
+      },
+      "assembly": {
+        "type": "array",
+        "description": "Assembly contigs/scaffolds.",
+        "items": {
+          "type": "object"
+        }
+      },
+      "minBlockSize": {
+        "type": "integer",
+        "description": "Minimum alignment-cluster length (nucmer --mincluster, default 65).",
+        "default": 65
+      },
+      "kmerSize": {
+        "type": "integer",
+        "description": "Minimum exact-match (MUM) length (nucmer --minmatch, default 20).",
+        "default": 20
+      },
+      "identity": {
+        "type": "number",
+        "description": "Identity in (0, 100] assigned to MUM-cluster blocks when extend = false (default 100); ignored with extend = true.",
+        "default": 100.0
+      },
+      "extend": {
+        "type": "boolean",
+        "description": "Use the nucmer anchor extension (real identity; default true).",
+        "default": true
+      }
+    },
+    "required": [
+      "reference",
+      "assembly"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "description": "Alignments {reference, contig, referenceStart, referenceEnd, contigStart, contigEnd, identity} in QUAST coordinates.",
+        "items": {
+          "type": "object"
+        }
+      }
+    },
+    "required": [
+      "items"
+    ]
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "reference or assembly is null"
+    },
+    {
+      "code": 4002,
+      "message": "identity outside (0, 100]"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Substring alignment",
+      "input": {
+        "reference": [
+          {
+            "id": "chr",
+            "sequence": "<600-base random sequence>"
+          }
+        ],
+        "assembly": [
+          {
+            "id": "ctg",
+            "sequence": "<its bases 101..400>"
+          }
+        ]
+      },
+      "output": "items: [{reference chr, contig ctg, referenceStart 101, referenceEnd 400, contigStart 1, contigEnd 300, identity 100}]"
+    }
+  ]
+}

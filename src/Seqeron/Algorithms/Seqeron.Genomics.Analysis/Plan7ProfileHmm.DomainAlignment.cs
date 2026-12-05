@@ -210,7 +210,7 @@ public sealed partial class Plan7ProfileHmm
         {
             var (st, _, i) = trace[z];
             if (st == sM) { states.Append('M'); aseq.Append(AminoAlphabet[sub[i]]); }
-            else if (st == sI) { states.Append('I'); aseq.Append(char.ToLowerInvariant(AminoAlphabet[sub[i]])); }
+            else if (st == sI) { states.Append('I'); aseq.Append(SequenceCase.ToLowerAscii(AminoAlphabet[sub[i]])); }
             else if (st == sD) { states.Append('D'); aseq.Append('-'); }
         }
         return (trace[z1].I + envStart - 1, trace[z2].I + envStart - 1, trace[z1].K, trace[z2].K, states.ToString(), aseq.ToString());

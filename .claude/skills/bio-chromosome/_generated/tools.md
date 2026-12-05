@@ -6,6 +6,7 @@
 
 | tool | server | Method ID | doc |
 |------|--------|-----------|-----|
+| `agp_component_type_of` | Chromosome | `GenomeAssemblyAnalyzer.AgpComponentTypeOf` | [doc](../../../../docs/mcp/tools/chromosome/agp_component_type_of.md) |
 | `align_protein_to_window` | Chromosome | `GenomeAssemblyAnalyzer.AlignProteinToWindow` | [doc](../../../../docs/mcp/tools/chromosome/align_protein_to_window.md) |
 | `analyze_centromere` | Chromosome | `ChromosomeAnalyzer.AnalyzeCentromere` | [doc](../../../../docs/mcp/tools/chromosome/analyze_centromere.md) |
 | `analyze_karyotype` | Chromosome | `ChromosomeAnalyzer.AnalyzeKaryotype` | [doc](../../../../docs/mcp/tools/chromosome/analyze_karyotype.md) |
@@ -23,6 +24,7 @@
 | `classify_profile_domain_rows` | Chromosome | `GenomeAssemblyAnalyzer.ClassifyProfileDomainRows` | [doc](../../../../docs/mcp/tools/chromosome/classify_profile_domain_rows.md) |
 | `compare_assemblies` | Chromosome | `GenomeAssemblyAnalyzer.CompareAssemblies` | [doc](../../../../docs/mcp/tools/chromosome/compare_assemblies.md) |
 | `compare_assemblies_minhash` | Chromosome | `GenomeAssemblyAnalyzer.CompareAssembliesMinHash` | [doc](../../../../docs/mcp/tools/chromosome/compare_assemblies_minhash.md) |
+| `convert_windowmasker_counts` | Chromosome | `GenomeAssemblyAnalyzer.ConvertWindowMaskerCounts` | [doc](../../../../docs/mcp/tools/chromosome/convert_windowmasker_counts.md) |
 | `delta_filter_alignments` | Chromosome | `GenomeAssemblyAnalyzer.DeltaFilter` | [doc](../../../../docs/mcp/tools/chromosome/delta_filter_alignments.md) |
 | `detect_aneuploidy` | Chromosome | `ChromosomeAnalyzer.DetectAneuploidy` | [doc](../../../../docs/mcp/tools/chromosome/detect_aneuploidy.md) |
 | `detect_ploidy` | Chromosome | `ChromosomeAnalyzer.DetectPloidy` | [doc](../../../../docs/mcp/tools/chromosome/detect_ploidy.md) |
@@ -39,6 +41,7 @@
 | `find_marker_hits` | Chromosome | `GenomeAssemblyAnalyzer.FindMarkerHits` | [doc](../../../../docs/mcp/tools/chromosome/find_marker_hits.md) |
 | `find_orf_segments` | Chromosome | `GenomeAssemblyAnalyzer.FindOrfSegments` | [doc](../../../../docs/mcp/tools/chromosome/find_orf_segments.md) |
 | `find_protein_marker_hits` | Chromosome | `GenomeAssemblyAnalyzer.FindProteinMarkerHits` | [doc](../../../../docs/mcp/tools/chromosome/find_protein_marker_hits.md) |
+| `find_reference_alignments` | Chromosome | `GenomeAssemblyAnalyzer.FindReferenceAlignments` | [doc](../../../../docs/mcp/tools/chromosome/find_reference_alignments.md) |
 | `find_repetitive_regions` | Chromosome | `GenomeAssemblyAnalyzer.FindRepetitiveRegions` | [doc](../../../../docs/mcp/tools/chromosome/find_repetitive_regions.md) |
 | `find_spliced_protein_hits` | Chromosome | `GenomeAssemblyAnalyzer.FindSplicedProteinHits` | [doc](../../../../docs/mcp/tools/chromosome/find_spliced_protein_hits.md) |
 | `find_suspicious_regions` | Chromosome | `GenomeAssemblyAnalyzer.FindSuspiciousRegions` | [doc](../../../../docs/mcp/tools/chromosome/find_suspicious_regions.md) |
@@ -56,9 +59,12 @@
 | `nucmer_align_assemblies` | Chromosome | `GenomeAssemblyAnalyzer.NucmerAlign` | [doc](../../../../docs/mcp/tools/chromosome/nucmer_align_assemblies.md) |
 | `nx_curve` | Chromosome | `GenomeAssemblyAnalyzer.CalculateNxCurve` | [doc](../../../../docs/mcp/tools/chromosome/nx_curve.md) |
 | `nx_statistics` | Chromosome | `GenomeAssemblyAnalyzer.CalculateNx` | [doc](../../../../docs/mcp/tools/chromosome/nx_statistics.md) |
+| `parse_busco_length_cutoffs` | Chromosome | `GenomeAssemblyAnalyzer.ParseBuscoLengthCutoffs` | [doc](../../../../docs/mcp/tools/chromosome/parse_busco_length_cutoffs.md) |
+| `parse_busco_score_cutoffs` | Chromosome | `GenomeAssemblyAnalyzer.ParseBuscoScoreCutoffs` | [doc](../../../../docs/mcp/tools/chromosome/parse_busco_score_cutoffs.md) |
 | `predict_g_bands` | Chromosome | `ChromosomeAnalyzer.PredictGBands` | [doc](../../../../docs/mcp/tools/chromosome/predict_g_bands.md) |
 | `repeat_content` | Chromosome | `GenomeAssemblyAnalyzer.CalculateRepeatContent` | [doc](../../../../docs/mcp/tools/chromosome/repeat_content.md) |
 | `sort_by_length` | Chromosome | `GenomeAssemblyAnalyzer.SortByLength` | [doc](../../../../docs/mcp/tools/chromosome/sort_by_length.md) |
 | `window_masker_thresholds` | Chromosome | `GenomeAssemblyAnalyzer.ComputeWindowMaskerThresholds` | [doc](../../../../docs/mcp/tools/chromosome/window_masker_thresholds.md) |
+| `windowmasker_counts` | Chromosome | `GenomeAssemblyAnalyzer.GenerateWindowMaskerCounts` | [doc](../../../../docs/mcp/tools/chromosome/windowmasker_counts.md) |
 
 <!-- END generated -->

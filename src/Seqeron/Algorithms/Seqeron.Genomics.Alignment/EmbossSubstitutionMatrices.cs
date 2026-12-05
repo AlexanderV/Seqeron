@@ -91,13 +91,13 @@ Y -1  -1  -1  -1  -1  -1  -1  -1  -1  -1  -1  -1  -1  -1  -1  -1   1
         if (labels.Length != lines.Count - 1 || labels.Any(l => l.Length != 1))
             throw new FormatException("The matrix must be square with single-character labels.");
         var index = new Dictionary<char, int>();
-        for (int i = 0; i < labels.Length; i++) index[char.ToUpperInvariant(labels[i][0])] = i;
+        for (int i = 0; i < labels.Length; i++) index[SequenceCase.ToUpperAscii(labels[i][0])] = i;
         var table = new double[labels.Length, labels.Length];
         double min = double.PositiveInfinity;
         for (int i = 0; i < labels.Length; i++)
         {
             var f = lines[i + 1].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-            if (f.Length != labels.Length + 1 || char.ToUpperInvariant(f[0][0]) != char.ToUpperInvariant(labels[i][0]))
+            if (f.Length != labels.Length + 1 || SequenceCase.ToUpperAscii(f[0][0]) != SequenceCase.ToUpperAscii(labels[i][0]))
                 throw new FormatException($"Row {i + 1} does not match its label.");
             for (int j = 0; j < labels.Length; j++)
             {
@@ -107,6 +107,6 @@ Y -1  -1  -1  -1  -1  -1  -1  -1  -1  -1  -1  -1  -1  -1  -1  -1   1
         }
 
         return (x, y) =>
-            index.TryGetValue(char.ToUpperInvariant(x), out int i) && index.TryGetValue(char.ToUpperInvariant(y), out int j) ? table[i, j] : min;
+            index.TryGetValue(SequenceCase.ToUpperAscii(x), out int i) && index.TryGetValue(SequenceCase.ToUpperAscii(y), out int j) ? table[i, j] : min;
     }
 }

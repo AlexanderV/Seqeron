@@ -37,6 +37,10 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `estimate_telomere_length_from_ts_ratio` | Estimate telomere length in bp from a qPCR Telomere/Single-copy gene (T/S) ratio against a reference. |
 | `extract_contigs` | Extract contigs from scaffolds (QUAST split_by_ns): cut at N-runs ≥ minGapLength (default 10), keep contigs ≥ minContigLength. |
 | `find_gaps` | Find gaps (N-runs) in assembled sequences; |
+| `find_reference_alignments` | nucmer alignments of an assembly to a reference in QUAST coordinates (input of `analyze_reference_alignments`). |
+| `parse_busco_score_cutoffs` | Parses a BUSCO `scores_cutoff` file (text). |
+| `parse_busco_length_cutoffs` | Parses a BUSCO odb10 `lengths_cutoff` file (text; sd 0 becomes 1). |
+| `agp_component_type_of` | AGP v2.1 component type of a gap length (`U` for exactly 100, else `N`). |
 | `analyze_reference_alignments` | QUAST reference analysis of caller-supplied alignments (misassemblies, NA50/NGA50, genome fraction, duplication ratio). |
 | `find_heterochromatin_regions` | Identify heterochromatin regions by k-mer repeat content; |
 | `find_repetitive_regions` | Identify repetitive regions across assembled sequences using k-mer copy-number frequency. |
@@ -62,3 +66,5 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `format_delta` | MUMmer delta file text of nucmer alignment records. |
 | `genomescope_mixture_coefficients` | GenomeScope 2.0 mixture coefficients alpha_j of the k-mer spectrum model for a ploidy, topology and rates. |
 | `window_masker_thresholds` | NCBI WindowMasker T_low / T_extend / T_threshold / T_high from percentiles of the pooled unit-count distribution. |
+| `windowmasker_counts` | NCBI WindowMasker unit-counts database of a genome (`windowmasker -mk_counts`; ascii / oascii text, binary / obinary base64), byte-identical to BLAST+ 2.12.0. |
+| `convert_windowmasker_counts` | `windowmasker -convert`: rewrite a counts file in another format (ascii, binary, oascii, obinary). |

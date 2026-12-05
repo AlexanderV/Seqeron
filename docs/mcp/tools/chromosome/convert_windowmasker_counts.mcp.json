@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "convert_windowmasker_counts",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "GenomeAssemblyAnalyzer.ConvertWindowMaskerCounts",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.WindowMaskerCounts.cs#L746",
+  "description": "windowmasker -convert: reads a WindowMasker unit-counts file (ascii or oascii text, or any format as base64) and rewrites it in another -sformat (ascii, oascii with -smem, binary, obinary base64) with the same units, counts and t_low / t_extend / t_threshold / t_high; the note of the input is kept unless metadata is given and the ascii statistics comments are not carried over. Byte-identical to the BLAST+ 2.12.0 windowmasker -convert (the converter always writes the obinary cache bit array).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "countsText": {
+        "type": "string",
+        "description": "Counts file as text (ascii or oascii)."
+      },
+      "countsBase64": {
+        "type": "string",
+        "description": "Counts file as base64 of its bytes (any format); exclusive with countsText."
+      },
+      "format": {
+        "type": "string",
+        "description": "Output format -sformat: ascii (default), oascii, binary, obinary.",
+        "default": "ascii"
+      },
+      "smemMb": {
+        "type": "integer",
+        "description": "-smem for oascii/obinary (default 512).",
+        "default": 512
+      },
+      "metadata": {
+        "type": "string",
+        "description": "-meta replacing the input's note."
+      }
+    },
+    "required": []
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "format": {
+        "type": "string"
+      },
+      "unitSize": {
+        "type": "integer"
+      },
+      "tLow": {
+        "type": "integer"
+      },
+      "tExtend": {
+        "type": "integer"
+      },
+      "tThreshold": {
+        "type": "integer"
+      },
+      "tHigh": {
+        "type": "integer"
+      },
+      "unitCount": {
+        "type": "integer"
+      },
+      "text": {
+        "type": "string"
+      },
+      "base64": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "format",
+      "unitSize",
+      "tLow",
+      "tExtend",
+      "tThreshold",
+      "tHigh",
+      "unitCount"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "countsText or countsBase64 is required."
+    },
+    {
+      "code": 1002,
+      "message": "Give countsText or countsBase64, not both."
+    },
+    {
+      "code": 1003,
+      "message": "Invalid WindowMasker counts file"
+    }
+  ],
+  "examples": [
+    {
+      "name": "ascii to oascii",
+      "input": {
+        "countsText": "##windowmasker-statistics-format-version:ascii 1.0.0\\n…",
+        "format": "oascii"
+      },
+      "output": {
+        "format": "ascii",
+        "unitSize": 3,
+        "tLow": 4,
+        "tExtend": 4,
+        "tThreshold": 4,
+        "tHigh": 4,
+        "unitCount": 2,
+        "text": "##windowmasker-statistics-format-version:oascii 1.0.0\\n##windowmasker-statistics-algorithm-version:1.0.0\\n##parameters:unit=3 t_low=4 t_high=4\\nAAAA\\n3\\n…",
+        "base64": null
+      }
+    }
+  ]
+}

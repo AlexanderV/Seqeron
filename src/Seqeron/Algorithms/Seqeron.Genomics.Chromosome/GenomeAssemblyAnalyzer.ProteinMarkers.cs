@@ -58,8 +58,10 @@ public static partial class GenomeAssemblyAnalyzer
     /// <remarks>
     /// Hits come from <see cref="FindProteinMarkerHits"/>; classification, thresholds and percentages are those of
     /// <see cref="AssessCompleteness"/> (compleasm <c>record_1st_gene_label</c>, BUSCO percentages) with compleasm's
-    /// protein default identity 0.4. Frame-shifts and introns are not modelled (one ungapped-by-intron alignment per
-    /// diagonal cluster; spliced alignment is a separate item).
+    /// protein default identity 0.4. The search is the tblastn pipeline of <see cref="FindProteinMarkerHits"/> (default
+    /// <see cref="ProteinExtension.BlastXDrop"/>: two-hit seeding, gapped X-drop extension, composition-based statistics Mode2 and
+    /// HSP sum statistics; zero, one or many HSPs per diagonal). Frame-shifts and introns are not modelled within one HSP (tblastn
+    /// has none either; BUSCO/compleasm splice by miniprot, a separate item).
     /// </remarks>
     /// <param name="assembly">Assembly sequences (id, nucleotide sequence).</param>
     /// <param name="proteinMarkers">Marker proteins (id, amino-acid sequence).</param>
@@ -127,8 +129,10 @@ public static partial class GenomeAssemblyAnalyzer
     /// <para><b>Seeding</b> (BLAST+ tblastn): every marker 3-mer's neighbourhood (all 20³ words with BLOSUM62 score ≥
     /// <paramref name="neighborhoodThreshold"/>) is looked up in each translated frame; a pair of non-overlapping word hits
     /// on one diagonal within <paramref name="twoHitWindow"/> residues triggers the diagonal (two-hit method; 0 = one-hit).
-    /// Triggered diagonals are clustered (split where they differ by more than half the marker length) and each cluster is
-    /// aligned with <see cref="ProteinAligner.LocalAlignAffine"/> (BLOSUM62, gap 11 + k·1) against its frame window.</para>
+    /// With the default <see cref="ProteinExtension.BlastXDrop"/> every trigger is extended by the BLAST+ ungapped and gapped X-drop
+    /// engine (<see cref="BlastProteinExtension"/>; BLOSUM62, gap 11 + k·1), which yields any number of HSPs per diagonal. With
+    /// <see cref="ProteinExtension.Exhaustive"/> the triggered diagonals are clustered (split where they differ by more than half the
+    /// marker length) and each cluster is aligned once with <see cref="ProteinAligner.LocalAlignAffine"/> against its frame window.</para>
     /// <para><b>Statistics</b>: bit score from BLOSUM62 11/1 (λ 0.267, K 0.041); E-value by Spouge's finite-size correction
     /// as BLAST+ 2.x reports gapped protein hits (<see cref="BlastStatistics.SpougeEValue"/>): m = marker length, n = length of
     /// the translated frame, scaled to the database by (total assembly length / 3) / n (BLAST <c>BLAST_SpougeStoE</c>,

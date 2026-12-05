@@ -217,3 +217,18 @@ public record ProfileClassificationResult(SourceGa.CompletenessResult Summary, I
 public record MixtureCoefficientsResult(bool IsZeroModel, IReadOnlyList<double> Coefficients);
 
 public record AgpTextResult(string Agp, int Objects);
+
+public record WindowMaskerCountsResult(
+    string Format, int UnitSize, int TLow, int TExtend, int TThreshold, int THigh, int UnitCount, string? Text, string? Base64);
+
+public record ReferenceAlignmentsResult(IReadOnlyList<SourceGa.ReferenceAlignment> Items);
+
+public record BuscoScoreCutoff(string Id, double Score);
+
+public record BuscoScoreCutoffsResult(IReadOnlyList<BuscoScoreCutoff> Items);
+
+public record BuscoLengthCutoff(string Id, double MeanLength, double Sigma);
+
+public record BuscoLengthCutoffsResult(IReadOnlyList<BuscoLengthCutoff> Items);
+
+public record AgpComponentTypeResult(string ComponentType, bool UnknownSize);

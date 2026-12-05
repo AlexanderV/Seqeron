@@ -163,3 +163,7 @@ Current `[Test]`/`[TestCase]`/`[Property]` methods of the test classes that exer
 - F482 per-assembler `AssemblyParameters` defaults: class `SequenceAssembler_ReferenceDefaults_Tests` (`ResolveOlc_KeepsDocumentedConveniences_AndExplicitValuesWin`, `ResolveStringGraph_IsSgaOverlapDefaults_45_Exact_NoContigFilter`, `ResolveDeBruijn_MinContigLength_IsVelvetTwoKMinusOne` x3, `AssembleDeBruijn_DefaultMinContigLength_FollowsK`, `AssembleStringGraph_Defaults_AreSgaOverlap45Exact_NoContigFilter`, `AssembleOlc_Defaults_Unchanged_NoReferenceValueExists`, `AssembleDeBruijnMultiK_DefaultMinContigLength_IsIdba200`); MCP `AssemblyReferenceDefaultsTests`; `AssembleOLC_NoParameters_UsesDocumentedDefaults` and `AssembleDeBruijn_NullParameters_UseDocumentedDefaults` updated.
 - F483 MCP QUAST thresholds: `QuastThresholdForwardingTests` (`UnalignedPartSize_Forwarded_AndDefaultIs500`, `UnalignedMisassemblyThreshold_Forwarded_AndDefaultIsHalf`, `NsBreakThreshold_Forwarded_AndDefaultIs10`).
 Evidence: see each unit's Evidence file (R4-WP2 addendum).
+
+
+## R4-WP3 addendum (F493)
+MCP Chromosome `AssemblyR4Wp3ToolsTests.AgpComponentTypeOf_Binding` (lengths 10, 99, 100, 101).

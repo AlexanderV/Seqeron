@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "blast_evalue",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "BlastStatistics.SpougeEValue",
+  "docRef": "Seqeron.Genomics.Alignment/BlastStatistics.cs#L205",
+  "description": "NCBI BLAST statistics of a gapped BLOSUM62 protein alignment score (blast_stat.c): the tabulated Karlin-Altschul parameters lambda, K, H, alpha, beta for the gap costs (BLAST+ default 11/1: 0.267, 0.041, 0.14, 1.9, -30), the bit score (lambda*S - ln K)/ln 2, the BLAST length adjustment and the E-value K*m'*n'*exp(-lambda*S) with effective lengths m' = m - l, n' = max(n - N*l, 1). With subjectLength also the BLAST+ 2.x Spouge finite-size-corrected E-value (BLAST_SpougeStoE) scaled to the database by databaseLength/subjectLength (translated subjects: databaseLength = nucleotides / 3, subjectLength = translated frame length). Gap costs outside the NCBI table are rejected.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "rawScore": {
+        "type": "number",
+        "description": "Raw alignment score S."
+      },
+      "queryLength": {
+        "type": "integer",
+        "description": "Query length m in residues (>= 1)."
+      },
+      "databaseLength": {
+        "type": "integer",
+        "description": "Total database length n in residues (>= 1)."
+      },
+      "databaseSequences": {
+        "type": "integer",
+        "description": "Number of database sequences N (>= 1, default 1).",
+        "default": 1
+      },
+      "subjectLength": {
+        "type": "integer",
+        "description": "Length of the subject (translated frame) for the Spouge E-value; omitted = no Spouge E-value."
+      },
+      "gapOpen": {
+        "type": "integer",
+        "description": "Gap existence cost (default 11).",
+        "default": 11
+      },
+      "gapExtend": {
+        "type": "integer",
+        "description": "Gap extension cost (default 1).",
+        "default": 1
+      }
+    },
+    "required": [
+      "rawScore",
+      "queryLength",
+      "databaseLength"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "lambda": {
+        "type": "number",
+        "description": "Karlin-Altschul lambda."
+      },
+      "k": {
+        "type": "number",
+        "description": "Karlin-Altschul K."
+      },
+      "h": {
+        "type": "number",
+        "description": "Relative entropy H."
+      },
+      "alpha": {
+        "type": "number",
+        "description": "Length-adjustment alpha."
+      },
+      "beta": {
+        "type": "number",
+        "description": "Length-adjustment beta."
+      },
+      "bitScore": {
+        "type": "number",
+        "description": "(lambda S - ln K) / ln 2."
+      },
+      "lengthAdjustment": {
+        "type": "integer",
+        "description": "BLAST expected-HSP-length edge correction."
+      },
+      "eValue": {
+        "type": "number",
+        "description": "K m' n' exp(-lambda S)."
+      },
+      "spougeEValue": {
+        "type": "number",
+        "description": "BLAST+ 2.x Spouge finite-size E-value; null without subjectLength."
+      }
+    },
+    "required": [
+      "lambda",
+      "k",
+      "h",
+      "alpha",
+      "beta",
+      "bitScore",
+      "lengthAdjustment",
+      "eValue"
+    ]
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "queryLength, databaseLength, databaseSequences or subjectLength < 1"
+    },
+    {
+      "code": 4002,
+      "message": "gap costs not in the NCBI BLOSUM62 table"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Default 11/1 parameters, raw score 100",
+      "input": {
+        "rawScore": 100,
+        "queryLength": 300,
+        "databaseLength": 1000000,
+        "databaseSequences": 1000
+      },
+      "output": "lambda 0.267, k 0.041, h 0.14, alpha 1.9, beta -30, bitScore 43.12818987177933 (E-value from the same call)."
+    }
+  ]
+}

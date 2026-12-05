@@ -130,7 +130,7 @@ public static partial class SequenceAssembler
     private static InvalidOperationException PythonError(string what) =>
         new($"BESST log-normal gap estimator: {what} (the mathstats source raises here).");
 
-    private static double LnErf(double x) => FdlibmErf.Erf(x); // math.erf (C library erf), see FdlibmErf
+    private static double LnErf(double x) => StatisticsHelper.ErfFdlibm(x); // math.erf (C library erf), see StatisticsHelper.ErfFdlibm
 
     private static double LnLogIfPositive(double x) => x > 0 ? Math.Log(x) : double.NegativeInfinity;
 

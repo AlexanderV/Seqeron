@@ -119,21 +119,35 @@ public static class BlastProteinExtension
         return a;
     }
 
-    /// <summary>One local alignment of the marker to a translated frame (end offsets exclusive, 0-based).</summary>
+    /// <summary>One local alignment of the marker to a translated frame (end offsets exclusive, 0-based). Public because the Chromosome
+    /// protein marker search consumes it (<c>GenomeAssemblyAnalyzer.FindProteinMarkerHits</c>).</summary>
     public sealed class Hsp
     {
+        /// <summary>Raw alignment score (BLOSUM62, or the composition-adjusted matrix after a redo).</summary>
         public int Score { get; set; }
+        /// <summary>Start of the alignment in the marker (0-based, inclusive).</summary>
         public int QStart { get; set; }
+        /// <summary>End of the alignment in the marker (0-based, exclusive).</summary>
         public int QEnd { get; set; }
+        /// <summary>Start of the alignment in the translated frame (0-based, inclusive).</summary>
         public int SStart { get; set; }
+        /// <summary>End of the alignment in the translated frame (0-based, exclusive).</summary>
         public int SEnd { get; set; }
+        /// <summary>Marker offset of the seed (the ungapped start of the gapped extension, <c>hsp-&gt;query.gapped_start</c>).</summary>
         public int QSeed { get; set; }
+        /// <summary>Frame offset of the seed (<c>hsp-&gt;subject.gapped_start</c>).</summary>
         public int SSeed { get; set; }
+        /// <summary>Translation frame, +1..+3 forward, -1..-3 reverse.</summary>
         public int Frame { get; set; }
+        /// <summary>The translated frame (NCBIstdaa codes) the HSP lies on.</summary>
         public byte[] Subject { get; set; } = [];
+        /// <summary>Edit script (op, run length) from the traceback; null before the traceback (preliminary HSPs).</summary>
         public List<(byte Op, int Count)>? Script { get; set; }
+        /// <summary>Aligned columns with identical residues (filled by the traceback / re-evaluation).</summary>
         public int Identities { get; set; }
+        /// <summary>Aligned columns with a positive BLOSUM62 score (identities included).</summary>
         public int Positives { get; set; }
+        /// <summary>Alignment length in columns (matches, mismatches and gap columns).</summary>
         public int Columns { get; set; }
     }
 
@@ -142,7 +156,7 @@ public static class BlastProteinExtension
         var r = new byte[s.Length];
         for (int i = 0; i < s.Length; i++)
         {
-            int k = ProteinAligner.Labels.IndexOf(char.ToUpperInvariant(s[i]));
+            int k = ProteinAligner.Labels.IndexOf(SequenceCase.ToUpperAscii(s[i]));
             r[i] = (byte)(k < 0 ? 22 : k);
         }
         return r;

@@ -253,7 +253,7 @@ public static partial class SequenceAssembler
         {
             char c = read[read.Length - 1 - i];
             char comp = Seqeron.Genomics.Core.SequenceExtensions.GetComplementBase(c);
-            buffer[i] = char.IsAsciiLetterLower(c) ? char.ToLowerInvariant(comp) : comp;
+            buffer[i] = char.IsAsciiLetterLower(c) ? SequenceCase.ToLowerAscii(comp) : comp;
         }
 
         return new string(buffer);
@@ -263,7 +263,7 @@ public static partial class SequenceAssembler
     private static (string Sequence, List<AdapterMatch> Matches) RunRounds(ICompiledAdapter[] adapters, string read, int times, AdapterAction action)
     {
         if (action == AdapterAction.Lowercase)
-            read = read.ToUpperInvariant();
+            read = SequenceCase.ToUpperAscii(read);
         string current = read;
         var matches = new List<AdapterMatch>();
         RoundMatch last = default;
@@ -289,7 +289,7 @@ public static partial class SequenceAssembler
             AdapterAction.Trim => current,
             AdapterAction.Retain => read.Substring(last.RetStart, last.RetStop - last.RetStart),
             AdapterAction.Mask => new StringBuilder().Append('N', start).Append(read, start, stop - start).Append('N', read.Length - stop).ToString(),
-            AdapterAction.Lowercase => new StringBuilder().Append(read[..start].ToLowerInvariant()).Append(read[start..stop].ToUpperInvariant()).Append(read[stop..].ToLowerInvariant()).ToString(),
+            AdapterAction.Lowercase => new StringBuilder().Append(SequenceCase.ToLowerAscii(read[..start])).Append(SequenceCase.ToUpperAscii(read[start..stop])).Append(SequenceCase.ToLowerAscii(read[stop..])).ToString(),
             AdapterAction.Crop when last.Match.Type == AdapterType.Linked
                 => throw new ArgumentException("Linked adapters do not work in combination with the 'crop' action (cutadapt: LinkedMatch has no rstart)"),
             AdapterAction.Crop => read.Substring(last.Match.ReadStart, last.Match.ReadStop - last.Match.ReadStart),
@@ -431,7 +431,7 @@ public static partial class SequenceAssembler
         foreach (var (c, v) in new[] { ('A', 1), ('C', 2), ('G', 4), ('T', 8), ('U', 8) })
         {
             t[c] = (byte)v;
-            t[char.ToLowerInvariant(c)] = (byte)v;
+            t[SequenceCase.ToLowerAscii(c)] = (byte)v;
         }
 
         return t;
@@ -441,7 +441,7 @@ public static partial class SequenceAssembler
     {
         const int A = 1, C = 2, G = 4, T = 8;
         var t = new byte[256];
-        void Set(char c, int v) { t[c] = (byte)v; t[char.ToLowerInvariant(c)] = (byte)v; }
+        void Set(char c, int v) { t[c] = (byte)v; t[SequenceCase.ToLowerAscii(c)] = (byte)v; }
         Set('X', 0); Set('A', A); Set('C', C); Set('G', G); Set('T', T); Set('U', T);
         Set('R', A | G); Set('Y', C | T); Set('S', G | C); Set('W', A | T); Set('K', G | T); Set('M', A | C);
         Set('B', C | G | T); Set('D', A | G | T); Set('H', A | C | T); Set('V', A | C | G);
@@ -497,7 +497,7 @@ public static partial class SequenceAssembler
         public CompiledAdapter(AdapterSpec spec, double maxErrors, int minOverlap, bool indels, bool adapterWildcards, bool readWildcards)
         {
             _spec = spec;
-            _sequence = (spec.Sequence ?? throw new ArgumentNullException(nameof(spec))).ToUpperInvariant().Replace('U', 'T').Replace('I', 'N');
+            _sequence = SequenceCase.ToUpperAscii(spec.Sequence ?? throw new ArgumentNullException(nameof(spec))).Replace('U', 'T').Replace('I', 'N');
             if (_sequence.Length == 0)
                 throw new ArgumentException("Adapter sequence is empty");
             int nCount = _sequence.Count(c => c == 'N');
