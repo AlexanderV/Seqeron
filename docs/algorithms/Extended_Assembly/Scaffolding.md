@@ -164,8 +164,8 @@ overlap collapse when the −d bases agree [1][6]; 100-character unknown gap oth
 
 - `Scaffold` itself takes already-bundled contig-level links; the SSPACE read-pair counting, `-k` / `-a` / `-z` filters and
   layout [7] are the separate step `BuildScaffoldLinks` (§5.7), fed from unaligned pairs by `BuildScaffoldLinksFromPairs` (§5.7.1). Huson's biconnected-component pruning of the
-  transitive-reduction search (§2.3) is not used: it only prunes paths that cannot close a cycle with the reduced edge, so it
-  does not change the result. Huson §6 "additional combinatorial constraints" are the opt-in `combinatorialConstraints` (§5.6.1); without it the placement is fully determined by the guiding edge's distance.
+  transitive-reduction search (§2.3) is implemented (R4-WP8, A21-30, §5.6): it only prunes paths that cannot close a cycle with the reduced edge, so it
+  does not change the result (property-tested). Huson §6 "additional combinatorial constraints" are the opt-in `combinatorialConstraints` (§5.6.1); without it the placement is fully determined by the guiding edge's distance.
 - Velvet Pebble read-pair repeat resolution on the de Bruijn graph (as opposed to contig-level scaffolding) is the separate opt-in `ResolveRepeatsWithReadPairs`, De_Bruijn_Graph_Assembly.md §5.3.2 (R1-WP31); its gap "jumps" (`-scaffolding`) are not modelled. Long-read repeat resolution (Velvet Rock Band) is the separate opt-in `ResolveRepeatsWithLongReads`, De_Bruijn_Graph_Assembly.md §5.3.3 (R4-WP7a).
 - (Implemented since R1-WP18, A5-4b, §5.9: ABySS's fallback gapped overlap alignment and IUPAC union consensus.)
 - Gap-distance estimation is a separate step (§5.5); `Scaffold` takes the finished `gapSize`. GapEst's `stddev_given_d` and BESST's
@@ -203,6 +203,12 @@ off the behaviour is exactly that of §4 (end-to-end joins only; a link hitting 
   joins v and w with `|l(e) − l(P)| ≤ C·max{σ(e), σ(P)}`, `l(P) = Σ l(mᵢ) + Σ l(bᵢ)`, `σ(P) = √Σ σ(mᵢ)²`; the weight of every mᵢ grows
   by w(e). Edges are tried longest first, each against the first qualifying path in depth-first order (the paper does not fix the
   order). The reduced list feeds the greedy merge (`transitiveReduction: true`; MCP `transitiveReduction`).
+  *Biconnected pruning (R4-WP8, A21-30).* The paper's branch-and-bound search is run "if we first compute the set of biconnected components of the graph and then only
+  consider paths that stay within the same component, as two nodes must be in the same component to admit a reduction". The graph is the contig-mate-pair graph (nodes = contig ends,
+  edges = contig edges and mate-edges); its blocks are computed once with the Hopcroft & Tarjan (1973) edge-stack algorithm (`BiconnectedEdgeBlocks`, iterative, parallel edges handled, a
+  self-loop has no block); a path edge (mate-edge or contig edge) is only followed when it lies in the block of the edge being reduced. A reduction path P closes a simple cycle with
+  the reduced edge e and every edge of a simple cycle lies in one block, so the pruning **cannot change the result** (verified on 400 + 400 random link graphs, identical lists and weights) and
+  only cuts the search (162 of 400 oracle graphs explore fewer path extensions).
 - Oracle: `tools/review/oracles/B10/scaffold_zipper_oracle.py` (independent port, absolute-coordinate paths).
 
 ### 5.5 Gap-size estimation (R1-WP11, A5-5)

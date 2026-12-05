@@ -267,3 +267,7 @@ Default flip: the tests that locked `-comp_based_stats 0` behaviour (`GenomeAsse
 
 ## R4-WP3 / R4-WP12 addendum (F492-F494)
 `SequenceAssembler_NonAsciiFold_R4WP3_Tests`: `BlastProteinExtension_Codes_LongS_IsUnknown`, `BlastUngappedKarlin_Compute_LongSIsNotCounted`, `BlastComposition_FromLabel_LongS_IsX`, `EmbossMatrix_Parse_LongS_IsNotS`, `Plan7_ResidueLookup_LongS_IsNotS`, `Gcd_MatchesDefinition` (6 cases). MCP Alignment (`AssemblyR4Wp3ToolsTests`): `ProteinLocalAlign_Binding_SelfAlignmentOfW`, `BlastEvalue_Binding_ParametersBitScoreAndEValue`, `BlastEvalue_Binding_SpougeAndValidation`, `BlastKarlinPToE_Binding_MinusLogOneMinusP`. MCP Chromosome (`AssemblyR4Wp3ToolsTests`): `ParseBuscoScoreCutoffs_Binding_ParsesPairsSkipsBlankLines`, `ParseBuscoLengthCutoffs_Binding_ColumnsAndZeroSigma`.
+
+## R4-WP11a addendum (2026-12-05): GenomeScope `--transform_exp` (A21-41, F552)
+
+`GenomeAssemblyAnalyzer_GenomeScopeTransform_Tests` (oracle `genomescope_fit_oracle.py ... transform`, 8 spectra, t = 0, 2, 3, 4): `Corpus_HasEightSpectra_WithVariedExponents`, `Fit_TransformExp_MatchesPythonOracle` x 8, `Fit_TransformExp_RecoversPlantedParameters` x 8, `TransformExp_One_IsTheDefault`, `TransformExp_OutOfRange_Throws`, `TransformExp_ChangesTheDeviance_ButNotTheTotals`. MCP: `FitGenomeScope_TransformExp_IsForwarded_AndValidated`.

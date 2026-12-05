@@ -2753,7 +2753,7 @@ public static partial class GenomeAssemblyAnalyzer
         IEnumerable<(string Id, string Sequence)> assembly1,
         List<(string Id, string Forward)> queries,
         int minBlockSize, int minMatch, int maxGap, double diagonalFactor, int diagonalDifference,
-        global::SuffixTree.MumUniqueness uniqueness, bool forwardOnly = false, bool reverseOnly = false)
+        global::SuffixTree.MumUniqueness uniqueness, bool forwardOnly = false, bool reverseOnly = false, bool maxMatch = false)
     {
         var clusterer = new MgapsClusterer(diagonalDifference, maxGap, minBlockSize, diagonalFactor);
 
@@ -2791,7 +2791,8 @@ public static partial class GenomeAssemblyAnalyzer
                 if ((strand == 1 && forwardOnly) || (strand == 0 && reverseOnly))
                     continue;
                 string query = strand == 0 ? queries[q].Forward : reverse[q];
-                var mums = tree.FindMaximalUniqueMatches(query, minMatch, uniqueness);
+                // nucmer --maxmatch (findMEM_each): every maximal exact match, unique or not; else MAM (--mumreference) / MUM (--mum).
+                var mums = maxMatch ? tree.FindMaximalExactMatches(query, minMatch) : tree.FindMaximalUniqueMatches(query, minMatch, uniqueness);
                 if (mums.Count == 0)
                     continue;
 

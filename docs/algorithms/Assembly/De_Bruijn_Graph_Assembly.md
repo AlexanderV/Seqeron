@@ -193,10 +193,24 @@ paths back to their meeting node are extracted (the sequences of the nodes after
 contributing its first `length` bases; longer than `maxBubbleLength` fails) and compared by `compareSequences`:
 score = longest common subsequence (match 1, mismatch and gap 0); the paths are merged when
 `LCS >= longer - maxBubbleGaps` and `1 - LCS / longer <= maxBubbleDivergence`. Merging keeps the fast path
-(`cleanUpRedundancy`): slow nodes of the same aligned length are remapped onto their fast counterparts (coverage
-and the multiplicity of the path arcs added, the node disappears), the walk state (times, predecessors, heap) is
-carried over. Example: a 60-nt genome at 3x with one SNP copy at 1x, k = 7 (31 bp compared, LCS 30): the SNP
+(`cleanUpRedundancy`, R4-WP8 A21-29): the loop walks the two marker lists (node, start, finish in path coordinates). Coinciding nodes stay;
+a slow node of the same aligned length is remapped onto its fast counterpart (`remapNodeOntoNeighbour`: virtual coverage and the multiplicity of
+the path arcs added, the node disappears, times / predecessors / heap entry carried over); when the aligned lengths differ
+`remapBackOfNodeOntoNeighbour` splits the longer node at the halfway point `halfway = (targetToSource[targetFinish - 1] - sourceStart + 1) * realLength / alignedLength`
+(C integer division), the front becomes a marker on the shorter node, the virtual coverage is shared as `coverage * halfway / alignedLength`
+(`splitNodeDescriptor`: the source keeps the back, a slow target takes the front of the fast sequence) and the loop continues with the remainder;
+a slow node that is the twin of a fast node is folded (`foldSymmetricalNode`); the fast sequence always survives. The order of every
+tie is Velvet's: the Tour Bus queue and the starting-point queue are ports of the Fibonacci heaps `dfib.c` / `fib.c`
+(`VelvetFibHeap`: `dfh_consolidate`, `dfh_cut`, `dfh_cascading_cut`; `dfh_delete` = key INT_MIN + extract; `dfh_insertel` replaces the minimum only on a strictly smaller key),
+the starting points are inserted as +1, -1, +2, -2, ... with key -(highest outgoing arc multiplicity), the tickets of a node are sorted by the **signed** id of the
+destination. Example: a 60-nt genome at 3x with one SNP copy at 1x, k = 7 (31 bp compared, LCS 30): the SNP
 branch (multiplicity 3 against 9) is removed and the genome is one contig.
+
+**Node / twin model (R4-WP8, deviation 12).** Velvet has no single-strand mode; its graph is always bidirected (`graph.c`: node n and `getTwinNode(n)` = id -n carry
+reverse-complement descriptors, an arc a -> b implies b' -> a'). Here a unitig is a Velvet node, the unitig of the reverse-complement spelling is its twin (a
+self-complementary unitig is two twins joined by a hairpin arc), a node pair is numbered once (pair j = the j-th pair in the ordinal order of the spelled
+unitigs, +j = the smaller spelling) and every Velvet routine that tries +n then -n (`determineEligibleStartingPoints`, `initializeTodoLists`, `remapNodeOntoNeighbour`, `remapNodeTimesOntoNeighbour`)
+does so on these ids. `includeReverseComplement: false` is the same machinery without twins (ids 1..n, no -n, no fold).
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
 Start nodes are visited in ordinal order and their out-edges in stored (ordinal) order; an
@@ -320,10 +334,10 @@ includes the destination length); its effect was not compared with a real Velvet
 | 6 | Coverage cut-off optional, off by default (A2-1) | Sourced rule | node coverage = total k-mer multiplicity / length, integer quotient (C `Coordinate` division) | resolved | Velvet `-cov_cutoff` is unset by default (a warning is logged) [7] |
 | 7 | Arcs between unitigs are Velvet's read-consecutive arcs (default `arcsFromReadAdjacencyOnly: true`, R3-WP2 A20-1 flip of R2-WP4 A19-14); `false` / `AssembleDeBruijnFromKmerComposition` = the (k-1)-overlaps, multiplicity the (k+1)-mer count (0 if none) | Option | Velvet creates an arc only between k-mers consecutive in one read (`preGraphConstruction.c` `connectPreNodes` → `createPreArc_pg`), i.e. the arcs are exactly the (k+1)-mers of the reads; the option restricts every arc query (unitig walk, tip clipping, Tour Bus, cut-off) to them | resolved (default since R3-WP2, A20-1: Velvet `connectPreNodes` always joins only read-consecutive k-mers; the textbook k-mer-composition model is the explicit `false` mode / `AssembleDeBruijnFromKmerComposition`) | `ACGT`,`CGTT` (k = 4): overlap graph `ACGTT`, Velvet arcs `ACGT` + `CGTT`; oracle `dbg_read_arcs_oracle.py` 400/400; the Rosalind/Compeau–Pevzner k-mer-composition inputs (reads of length k) have no read-consecutive arcs, so they use the explicit mode |
 | 8 | Tour Bus on by default (A2-3) | Default flip | bubbles of at most 100 bp with LCS ≥ length - 3 and divergence ≤ 0.2 lose the lower-multiplicity branch | resolved | `run2.c` always calls `correctGraph` (no switch); `removeBubbles: false` is the textbook opt-out [5][7] |
-| 9 | Unequal aligned lengths of the bubble nodes (`remapBackOfNodeOntoNeighbour`) | Deviation | Velvet splits the node and keeps the unaligned tail of the slow node as a new node; here the slow node is dropped without transfer | accepted | arcs are (k-1)-overlaps of k-mers here, a split node whose pieces come from two paths cannot be spelled; fast sequence always survives in both |
-| 10 | Palindromic bubble (slow node = twin of a fast node, Velvet `foldSymmetricalNode`) | Deviation | left untouched | accepted | rare (self-complementary path) |
-| 11 | Heap tie order (starting points of equal multiplicity, equal arrival times) | Assumption | Velvet's Fibonacci-heap order depends on its node numbering (read order), unreproducible; ties here are broken by the ordinal spelling of the oriented node | accepted | a bubble is only found when the walk reaches it before its destination was visited, so ties can leave it |
-| 12 | Single-strand model (`includeReverseComplement: false`) | Assumption | no twin nodes: starting points are forward nodes only, so a bubble is found only from an upstream start | accepted | Velvet has no single-strand mode |
+| 9 | Unequal aligned lengths of the bubble nodes (`remapBackOfNodeOntoNeighbour`) | Modelled (R4-WP8, A21-29) | the halfway point, marker split, virtual-coverage share and node lengths of Velvet are ported (see §4.1); the fast sequence survives, so the k-mer set is Velvet's | resolved for the coverage / k-mer outcome; residual: the arc moves (`remapBackOfNodeArcsOntoNeighbour`: arcs into the split node move to the target, an arc target -> source is created) and the Dijkstra `remapBackOfNodeTimesOntoNeighbour` identity swap are not modelled, because the unitig graph derives its arcs from the k-mer set and a node cannot change identity | oracle `tourbus_oracle.py`: 260/260 cases, 77 slow-to-fast and 59 fast-to-slow splits; Evidence R4-WP8 |
+| 10 | Palindromic bubble (slow node = twin of a fast node, Velvet `foldSymmetricalNode`) | Modelled (R4-WP8, A21-29) | the loop advances both paths with the length constraints of the equal-node case and the Dijkstra state (times, predecessors, active and starting node) of the pair is folded exactly as Velvet does; nothing is removed for the folded node | resolved for the walk state; residual: the arc re-pointing (twin's arcs become the node's, a hairpin arc twin -> node of the summed multiplicity) and the marker / read-start halving have no k-mer-set equivalent | 12 folds in the 260-case corpus |
+| 11 | Heap tie order (starting points of equal multiplicity, equal arrival times) | Modelled (R4-WP8, A21-29) | `VelvetFibHeap` is a statement-by-statement port of `dfib.c` / `fib.c`; the order of equal keys is that of Velvet's heap for the same insertion sequence | resolved; residual: the *numbering* of Velvet's nodes (read order) is not reproducible, the unitig graph numbers pairs by ordinal spelling (deterministic, independent of read order) | `dfib_heap_oracle.jsonl` 150 operation logs identical; Tour Bus corpus identical |
+| 12 | Single-strand model (`includeReverseComplement: false`) | Explained (R4-WP8, A21-29) | no twin nodes: ids 1..n, only +n is a starting point, no fold; see "Node / twin model" in §4.1 | accepted | Velvet has no single-strand mode (its graph is bidirected) |
 
 ## 6. Edge Cases and Limitations
 

@@ -197,7 +197,7 @@ public record CorrectedReadsResult(string[] Corrected);
 public record QuakeReadResult(int Index, string Sequence, string Quality, string Status);
 
 /// <summary>Quake q-mer error-correction result.</summary>
-public record QuakeCorrectionResult(QuakeReadResult[] Reads, double Cutoff, int TrustedKmers);
+public record QuakeCorrectionResult(QuakeReadResult[] Reads, double Cutoff, int TrustedKmers, double[]? AtCutoffs = null);
 
 /// <summary>One canonical q-mer and its quality-weighted count.</summary>
 public record QmerCountItem(string Kmer, double Count);
@@ -208,7 +208,7 @@ public record QmerCountsResult(QmerCountItem[] Items, int Distinct);
 /// <summary>Fitted Quake coverage model (cov_model_qmer.r) and the trusted / untrusted cut-off.</summary>
 public record QuakeCutoffResult(
     double Cutoff, double ZetaP, double ErrorProbability, double ErrorShape, double ErrorScale,
-    double Mean, double Variance, double NegativeLogLikelihood);
+    double Mean, double Variance, double NegativeLogLikelihood, double[]? AtCutoffs = null);
 
 /// <summary>Half-open interval [Start, Stop) of the bases kept by the cutadapt quality trim ((0, 0) when nothing survives).</summary>
 public record QualityTrimIndexResult(int Start, int Stop);

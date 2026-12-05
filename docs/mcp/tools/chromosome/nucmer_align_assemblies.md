@@ -1,6 +1,6 @@
 # nucmer_align_assemblies
 
-MUMmer 4 nucmer alignment of assembly 2 (query) against assembly 1 (reference): MUM anchors, mgaps clusters and postnuc anchor extension producing delta alignment records with real identity, similarity, error counts and delta-encoded indels.
+MUMmer 4 nucmer alignment of assembly 2 (query) against assembly 1 (reference): MUM anchors (or all maximal exact matches with `maxMatch`), mgaps clusters and postnuc anchor extension producing delta alignment records with real identity, similarity, error counts and delta-encoded indels.
 
 ## Overview
 
@@ -18,7 +18,7 @@ Per query record, the clusters of every reference record are sorted by their fir
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.AnchorExtension.cs#L149](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.AnchorExtension.cs#L149)
+- Source: [GenomeAssemblyAnalyzer.AnchorExtension.cs#L151](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.AnchorExtension.cs#L151)
 - Algorithm doc: [Assembly_Comparison.md](../../algorithms/Assembly/Assembly_Comparison.md) section 6.4
 
 ## Input Schema
@@ -41,12 +41,16 @@ Per query record, the clusters of every reference record are sorted by their fir
 | `uniqueInBoth` | boolean | No | default False |
 | `forwardOnly` | boolean | No | Use only the forward strand of the query sequences (nucmer -f/--forward); conflicts with reverseOnly. (default: false) |
 | `reverseOnly` | boolean | No | Use only the reverse complement of the query sequences (nucmer -r/--reverse); conflicts with forwardOnly. (default: false) |
+| `maxMatch` | boolean | No | nucmer `--maxmatch`: all maximal exact matches regardless of uniqueness (`findMEM_each`); conflicts with `uniqueInBoth`. (default: false) |
+| `samFormat` | string | No | `none` (default), `short` (nucmer `--sam-short`) or `long` (`--sam-long`: SEQ and MD tag); the SAM text is returned in `sam`. |
+| `samProgramVersion` | string | No | Version written in the `@PG` line (default `4.0.0`). |
 
 ## Output Schema
 
 | Field | Type | Description |
 |-------|------|-------------|
 | `items[]` | array | `{ reference, query, referenceLength, queryLength, referenceStart, referenceEnd, queryStart, queryEnd, errors, similarityErrors, nonAlphas, delta[], isReverse, alignmentLength, identity, similarity }`. |
+| `sam` | string or null | SAM text (nucmer `--sam-short` / `--sam-long`: `@HD`, `@SQ`, `@PG` header; per alignment flag 0x10 reverse / 0x800 hard-clipped, MAPQ 30 or 10, CIGAR, NM, long: SEQ and MD) when `samFormat` is `short` / `long`; otherwise null. |
 
 ## Errors
 
@@ -61,5 +65,5 @@ Per query record, the clusters of every reference record are sorted by their fir
 
 ## References
 
-- [GenomeAssemblyAnalyzer.NucmerAlign](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.AnchorExtension.cs#L149)
+- [GenomeAssemblyAnalyzer.NucmerAlign](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.AnchorExtension.cs#L151)
 - [find_syntenic_blocks_assemblies](find_syntenic_blocks_assemblies.md)

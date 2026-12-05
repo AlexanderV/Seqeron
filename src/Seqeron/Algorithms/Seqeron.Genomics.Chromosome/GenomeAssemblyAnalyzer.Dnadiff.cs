@@ -113,11 +113,186 @@ public static partial class GenomeAssemblyAnalyzer
         IReadOnlyList<NucmerAlignment> OneToOneAlignments, IReadOnlyList<DnadiffAlignment> ManyToManyAlignments,
         IReadOnlyList<string> UnalignedReferences, IReadOnlyList<string> UnalignedQueries)
     {
+        /// <summary>The <c>.report</c> text (<see cref="FormatDnadiffReport"/>) when requested by a caller (MCP <c>reportText</c>); <c>null</c> otherwise.</summary>
+        public string? ReportText { get; init; }
+
         /// <summary>AlignedBases / TotalBases · 100 of the reference (0 when empty).</summary>
         public double ReferenceAlignedPercent => ReferenceBases > 0 ? (double)ReferenceAlignedBases / ReferenceBases * 100.0 : 0.0;
 
         /// <summary>AlignedBases / TotalBases · 100 of the query.</summary>
         public double QueryAlignedPercent => QueryBases > 0 ? (double)QueryAlignedBases / QueryBases * 100.0 : 0.0;
+    }
+
+    #endregion
+
+    #region Dnadiff .report text
+
+    /// <summary>
+    /// The text of dnadiff's <c>.report</c> file: the <c>printf</c> layout of <c>MakeReport</c> in <c>mummer4/mummer scripts/dnadiff.pl</c>
+    /// — the two delta header lines and a blank line, the <c>%-15s %20s %20s</c> column header <c>[REF]</c>/<c>[QRY]</c>, the sections
+    /// <c>[Sequences]</c>, <c>[Bases]</c>, <c>[Alignments]</c> (1-to-1 and M-to-M), <c>[Feature Estimates]</c> and <c>[SNPs]</c>
+    /// (TotalSNPs, TotalGSNPs, TotalIndels, TotalGIndels with the per-pair rows), counts as <c>%20d</c>, averages as <c>%20.4f</c>
+    /// and percentages as <c>%10d(%.4f%%)</c> in a <c>%20s</c> column; every line ends with <c>\n</c>. Numbers are formatted as C's
+    /// <c>printf</c> does (exact binary value, round-half-even), independent of the culture.
+    /// </summary>
+    /// <remarks>
+    /// The delta header of the report is the first two lines of the delta file (<c>&lt;reference path&gt; &lt;query path&gt;</c> and <c>NUCMER</c>);
+    /// the typed report holds no paths, so they are parameters. dnadiff.pl iterates <c>keys %rqSNPs</c>, whose order Perl leaves undefined
+    /// (it varies per run); the rows are emitted here in the fixed order of the hash literal in the script: reference symbols
+    /// <c>. A C G T</c>, query symbols likewise (a pair with equal symbols does not exist). The query column of
+    /// <c>AlignedSeqs</c> divides by the query count but is guarded by the reference count (a typo preserved from the script): a
+    /// non-empty reference with an empty query dies in Perl with a division by zero and throws here.
+    /// </remarks>
+    /// <param name="report">The report of <see cref="Dnadiff(IEnumerable{ValueTuple{string, string}}, IEnumerable{ValueTuple{string, string}}, DnadiffOptions?)"/>.</param>
+    /// <param name="referencePath">First word of the delta header line (nucmer's reference file argument).</param>
+    /// <param name="queryPath">Second word of the delta header line.</param>
+    /// <returns>The <c>.report</c> text.</returns>
+    /// <exception cref="InvalidOperationException">Non-empty reference but no query records (Perl: illegal division by zero).</exception>
+    public static string FormatDnadiffReport(DnadiffReport report, string referencePath = "reference", string queryPath = "query")
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        ArgumentNullException.ThrowIfNull(referencePath);
+        ArgumentNullException.ThrowIfNull(queryPath);
+        if (report.ReferenceSequences != 0 && report.QuerySequences == 0)
+            throw new InvalidOperationException("Illegal division by zero (dnadiff.pl AlignedSeqs query percentage).");
+
+        var sb = new StringBuilder();
+        string Pair(long n, double pct) => PrintfD(n, 10) + "(" + PrintfF(pct, 4) + "%)";
+        void Row(string label, string a, string b) =>
+            sb.Append(label.PadRight(15)).Append(' ').Append(a.PadLeft(20)).Append(' ').Append(b.PadLeft(20)).Append('\n');
+        void RowD(string label, long a, long b) => Row(label, a.ToString(CultureInfo.InvariantCulture), b.ToString(CultureInfo.InvariantCulture));
+        void RowF(string label, double a, double b) => Row(label, PrintfF(a, 4), PrintfF(b, 4));
+        static double Pc(long part, long whole) => whole != 0 ? (double)part / whole * 100.0 : 0.0;
+
+        sb.Append(referencePath).Append(' ').Append(queryPath).Append('\n').Append("NUCMER\n").Append('\n');
+        Row("", "[REF]", "[QRY]");
+        sb.Append("[Sequences]\n");
+        RowD("TotalSeqs", report.ReferenceSequences, report.QuerySequences);
+        Row("AlignedSeqs",
+            Pair(report.ReferenceAlignedSequences, Pc(report.ReferenceAlignedSequences, report.ReferenceSequences)),
+            Pair(report.QueryAlignedSequences, report.ReferenceSequences != 0 ? (double)report.QueryAlignedSequences / report.QuerySequences * 100.0 : 0.0));
+        Row("UnalignedSeqs",
+            Pair(report.ReferenceSequences - report.ReferenceAlignedSequences, Pc(report.ReferenceSequences - report.ReferenceAlignedSequences, report.ReferenceSequences)),
+            Pair(report.QuerySequences - report.QueryAlignedSequences, Pc(report.QuerySequences - report.QueryAlignedSequences, report.QuerySequences)));
+
+        sb.Append("\n[Bases]\n");
+        RowD("TotalBases", report.ReferenceBases, report.QueryBases);
+        Row("AlignedBases",
+            Pair(report.ReferenceAlignedBases, Pc(report.ReferenceAlignedBases, report.ReferenceBases)),
+            Pair(report.QueryAlignedBases, Pc(report.QueryAlignedBases, report.QueryBases)));
+        Row("UnalignedBases",
+            Pair(report.ReferenceBases - report.ReferenceAlignedBases, Pc(report.ReferenceBases - report.ReferenceAlignedBases, report.ReferenceBases)),
+            Pair(report.QueryBases - report.QueryAlignedBases, Pc(report.QueryBases - report.QueryAlignedBases, report.QueryBases)));
+
+        sb.Append("\n[Alignments]\n");
+        void Alignments(string label, DnadiffAlignmentSummary a)
+        {
+            RowD(label, a.Count, a.Count);
+            RowD("TotalLength", a.ReferenceTotalLength, a.QueryTotalLength);
+            RowF("AvgLength", a.ReferenceAverageLength, a.QueryAverageLength);
+            RowF("AvgIdentity", a.AverageIdentity, a.AverageIdentity);
+        }
+
+        Alignments("1-to-1", report.OneToOne);
+        sb.Append('\n');
+        Alignments("M-to-M", report.ManyToMany);
+
+        sb.Append("\n[Feature Estimates]\n");
+        RowD("Breakpoints", report.Reference.Breakpoints, report.Query.Breakpoints);
+        RowD("Relocations", report.Reference.Relocations, report.Query.Relocations);
+        RowD("Translocations", report.Reference.Translocations, report.Query.Translocations);
+        RowD("Inversions", report.Reference.Inversions, report.Query.Inversions);
+        sb.Append('\n');
+        RowD("Insertions", report.Reference.Insertions, report.Query.Insertions);
+        RowD("InsertionSum", report.Reference.InsertionSum, report.Query.InsertionSum);
+        RowF("InsertionAvg", report.Reference.InsertionAverage, report.Query.InsertionAverage);
+        sb.Append('\n');
+        RowD("TandemIns", report.Reference.TandemInsertions, report.Query.TandemInsertions);
+        RowD("TandemInsSum", report.Reference.TandemInsertionSum, report.Query.TandemInsertionSum);
+        RowF("TandemInsAvg", report.Reference.TandemInsertionAverage, report.Query.TandemInsertionAverage);
+
+        sb.Append("\n[SNPs]\n");
+        AppendSnpRows(sb, "TotalSNPs", report.TotalSnps, report.VariantCounts, Row, RowD, Pair);
+        sb.Append('\n');
+        AppendSnpRows(sb, "TotalGSNPs", report.TotalGoodSnps, report.GoodVariantCounts, Row, RowD, Pair);
+        sb.Append('\n');
+        AppendIndelRows(sb, "TotalIndels", report.TotalIndels, report.VariantCounts, Row, RowD, Pair);
+        sb.Append('\n');
+        AppendIndelRows(sb, "TotalGIndels", report.TotalGoodIndels, report.GoodVariantCounts, Row, RowD, Pair);
+        return sb.ToString();
+    }
+
+    private static readonly string[] DnadiffSymbolOrder = [".", "A", "C", "G", "T"];
+
+    private static string[] DnadiffSymbols(IReadOnlyDictionary<string, int> counts)
+    {
+        // keys of the Perl hash: the literal symbols plus any other symbol that occurred (sorted for determinism)
+        var extra = counts.Keys.SelectMany(k => k.Select(c => c.ToString())).Distinct()
+            .Where(c => !DnadiffSymbolOrder.Contains(c)).OrderBy(c => c, StringComparer.Ordinal);
+        return [.. DnadiffSymbolOrder, .. extra];
+    }
+
+    private static void AppendVariantRows(
+        StringBuilder sb, string label, int total, IReadOnlyDictionary<string, int> counts, Func<string, string, bool> select,
+        Action<string, string, string> row, Action<string, long, long> rowD, Func<long, double, string> pair)
+    {
+        int Count(string first, string second) => counts.TryGetValue(first + second, out int v) ? v : 0;
+        double Pc(int part) => total != 0 ? (double)part / total * 100.0 : 0.0;
+        var symbols = DnadiffSymbols(counts);
+        rowD(label, total, total);
+        foreach (string r in symbols)
+            foreach (string q in symbols)
+                if (r != q && select(r, q))
+                    row(r + q, pair(Count(r, q), Pc(Count(r, q))), pair(Count(q, r), Pc(Count(q, r))));
+    }
+
+    /// <summary>TotalSNPs / TotalGSNPs and the pair rows with both symbols a base.</summary>
+    private static void AppendSnpRows(StringBuilder sb, string label, int total, IReadOnlyDictionary<string, int> counts,
+        Action<string, string, string> row, Action<string, long, long> rowD, Func<long, double, string> pair) =>
+        AppendVariantRows(sb, label, total, counts, (r, q) => r != "." && q != ".", row, rowD, pair);
+
+    /// <summary>TotalIndels / TotalGIndels: the rows <c>X.</c> then the rows <c>.X</c> (dnadiff.pl's two loops).</summary>
+    private static void AppendIndelRows(StringBuilder sb, string label, int total, IReadOnlyDictionary<string, int> counts,
+        Action<string, string, string> row, Action<string, long, long> rowD, Func<long, double, string> pair)
+    {
+        AppendVariantRows(sb, label, total, counts, (_, q) => q == ".", row, rowD, pair);
+        int Count(string first, string second) => counts.TryGetValue(first + second, out int v) ? v : 0;
+        double Pc(int part) => total != 0 ? (double)part / total * 100.0 : 0.0;
+        var symbols = DnadiffSymbols(counts);
+        foreach (string q in symbols)
+            if (q != ".")
+                row("." + q, pair(Count(".", q), Pc(Count(".", q))), pair(Count(q, "."), Pc(Count(q, "."))));
+    }
+
+    private static string PrintfD(long v, int width) => v.ToString(CultureInfo.InvariantCulture).PadLeft(width);
+
+    /// <summary>C <c>printf("%.{digits}f")</c> of a finite or special double: the exact binary value rounded half-to-even in decimal (culture-independent).</summary>
+    public static string PrintfF(double v, int digits)
+    {
+        if (double.IsNaN(v)) return "nan";
+        if (double.IsInfinity(v)) return v > 0 ? "inf" : "-inf";
+        bool neg = v < 0 || (v == 0 && double.IsNegative(v));
+        long bits = BitConverter.DoubleToInt64Bits(Math.Abs(v));
+        int exp = (int)((bits >> 52) & 0x7FF);
+        long frac = bits & 0xFFFFFFFFFFFFFL;
+        if (exp == 0) exp++; else frac |= 1L << 52;
+        exp -= 1075; // value = frac * 2^exp
+        var num = new System.Numerics.BigInteger(frac) * System.Numerics.BigInteger.Pow(10, digits);
+        System.Numerics.BigInteger q;
+        if (exp >= 0) q = num << exp;
+        else
+        {
+            var den = System.Numerics.BigInteger.One << -exp;
+            q = System.Numerics.BigInteger.DivRem(num, den, out var rem);
+            var twice = rem * 2;
+            int cmp = twice.CompareTo(den);
+            if (cmp > 0 || (cmp == 0 && !q.IsEven)) q += 1;
+        }
+
+        string digitsStr = q.ToString(CultureInfo.InvariantCulture);
+        if (digitsStr.Length <= digits) digitsStr = new string('0', digits - digitsStr.Length + 1) + digitsStr;
+        string res = digits == 0 ? digitsStr : digitsStr[..^digits] + "." + digitsStr[^digits..];
+        return neg ? "-" + res : res;
     }
 
     #endregion

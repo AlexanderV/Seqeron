@@ -71,13 +71,26 @@ public static partial class SequenceAssembler
 
         /// <summary>Number of q-mer counts given to the model (<c>cov_model.py</c> samples 30000).</summary>
         public int ModelSampleSize { get; init; } = 30000;
+
+        /// <summary>Quake <c>--int</c>: count k-mers as integers without quality weights (<c>count-kmers</c>) and fit the <c>cov_model.r</c> histogram model (<see cref="EstimateQuakeCutoffInteger"/>).</summary>
+        public bool IntegerCounts { get; init; }
+
+        /// <summary>Quake <c>--gc</c>: a separate cut-off per AT count of the k-mer, fitted by <see cref="EstimateQuakeCutoffPerAt"/>. Not combinable with <see cref="IntegerCounts"/> (Quake's <c>--gc</c> reads a <c>cutoffs.gc.txt</c> that <c>--int</c> never writes).</summary>
+        public bool PerAtCutoffs { get; init; }
+
+        /// <summary>Explicit k+1 cut-offs indexed by AT count (the <c>correct -a</c> file, one per line); implies the per-AT mode without fitting.</summary>
+        public IReadOnlyList<double>? AtCutoffs { get; init; }
+
+        /// <summary>Counts per AT bin given to the model in the <see cref="PerAtCutoffs"/> mode (<c>quake.py</c> uses 15000).</summary>
+        public int GcModelSampleSize { get; init; } = 15000;
     }
 
     /// <summary>Result of <see cref="ErrorCorrectReadsQuake"/>.</summary>
     /// <param name="Reads">Output reads in input order (removed reads only with <see cref="QuakeOptions.KeepUncorrected"/>).</param>
     /// <param name="Cutoff">The trusted cut-off used.</param>
     /// <param name="TrustedKmers">Number of distinct trusted canonical k-mers.</param>
-    public sealed record QuakeResult(IReadOnlyList<QuakeRead> Reads, double Cutoff, int TrustedKmers);
+    /// <param name="AtCutoffs">The k+1 cut-offs by AT count in the <c>--gc</c> mode (then <paramref name="Cutoff"/> is 0), else <c>null</c>.</param>
+    public sealed record QuakeResult(IReadOnlyList<QuakeRead> Reads, double Cutoff, int TrustedKmers, IReadOnlyList<double>? AtCutoffs = null);
 
     // Read.h: max_qual, trust_spread_t, correct_min_t, learning_min_t are C++ `float` constants, widened to double on use.
     private const int QuakeMaxQuality = 60;
@@ -126,6 +139,29 @@ public static partial class SequenceAssembler
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(k, 1);
         var (seqs, quals) = QuakeDecode(reads, qualities, phredOffset);
+        return QuakeCount(seqs, quals, k, integer: false);
+    }
+
+    /// <summary>
+    /// Quake <c>--int</c> counting (<c>count-kmers.cpp</c> <c>CountMers</c>): every k-mer occurrence adds 1 (no quality weight);
+    /// occurrences containing a non-ACGT base are skipped; a k-mer and its reverse complement share the lexicographically
+    /// smaller key.
+    /// </summary>
+    /// <param name="reads">Reads (ACGTN, any case).</param>
+    /// <param name="k">k-mer length (≥ 1).</param>
+    /// <returns>Canonical k-mer → integer count.</returns>
+    public static IReadOnlyDictionary<string, long> CountKmersQuake(IReadOnlyList<string> reads, int k)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(k, 1);
+        ArgumentNullException.ThrowIfNull(reads);
+        var q = reads.Select(r => new string('I', r?.Length ?? 0)).ToList();
+        var (seqs, quals) = QuakeDecode(reads, q, PhredAsciiOffset);
+        var d = QuakeCount(seqs, quals, k, integer: true);
+        return d.ToDictionary(kv => kv.Key, kv => (long)kv.Value, StringComparer.Ordinal);
+    }
+
+    private static IReadOnlyDictionary<string, double> QuakeCount(string[] seqs, int[][] quals, int k, bool integer)
+    {
         var table = new Dictionary<string, double>(StringComparer.Ordinal);
         for (int r = 0; r < seqs.Length; r++)
         {
@@ -133,7 +169,7 @@ public static partial class SequenceAssembler
             int n = s.Length;
             if (n < k) continue;
             var p = new double[n];
-            for (int i = 0; i < n; i++) p[i] = QuakeBaseProbability(quals[r][i]);
+            for (int i = 0; i < n; i++) p[i] = integer ? 1.0 : QuakeBaseProbability(quals[r][i]);
             double quality = 1.0;
             int nonAcgt = 0;
             for (int i = 0; i < k - 1; i++)
@@ -157,7 +193,7 @@ public static partial class SequenceAssembler
         }
 
         var result = new Dictionary<string, double>(table.Count, StringComparer.Ordinal);
-        foreach (var (key, v) in table) result[key] = QuakeRound6(v);
+        foreach (var (key, v) in table) result[key] = integer ? v : QuakeRound6(v);
         return result;
     }
 
@@ -236,6 +272,162 @@ public static partial class SequenceAssembler
         double cutoff = QuakeFindCutoff(best, ratio);
         return new QuakeCutoffModel(cutoff, best[0], best[1], best[2], best[3], best[4], best[5], fmin);
     }
+
+    /// <summary>
+    /// Quake <c>--int</c> cut-off (<c>cov_model.py model_cutoff</c> + <c>cov_model.r</c>): the integer k-mer counts are binned in a
+    /// histogram (only non-empty bins are kept, as <c>kmers.hist</c>), and a five-parameter mixture is fitted by R's BFGS
+    /// (<c>maxit = 5000</c>, start (3, .9, 3, est.cov, 5·est.cov)): an error component with the Pareto (location 1) bin probability
+    /// <c>ppareto(c+1) − ppareto(c)</c> and weight p.e, and true k-mers with a zeta(zp.copy) copy number c ∈ 1..30 and count
+    /// ~ Normal(c·u.v, c·var.v); each histogram row weights its log-likelihood by its number of k-mers. The cut-off is the smallest
+    /// integer c ∈ 1..40 whose error / true ratio is below <paramref name="ratio"/>. As in the R script, <c>est.cov</c> returns the
+    /// row index of the histogram (not the count) and has no peak-height check.
+    /// </summary>
+    /// <param name="counts">Integer k-mer counts (each ≥ 1), one per distinct canonical k-mer.</param>
+    /// <param name="ratio">Likelihood ratio goal (default 200).</param>
+    /// <returns>The fitted model; <see cref="QuakeCutoffModel.ErrorShape"/> is the Pareto shape and <see cref="QuakeCutoffModel.ErrorScale"/> its location (1).</returns>
+    /// <exception cref="ArgumentException">No counts, or a count that is not an integer ≥ 1.</exception>
+    /// <exception cref="InvalidOperationException">R would fail: no valley followed by a bin, a non-finite likelihood, or no ratio below the goal / an undefined (NA) ratio among c = 1..40 (the cut-off line would be <c>NA</c> / <c>Inf</c>).</exception>
+    public static QuakeCutoffModel EstimateQuakeCutoffInteger(IReadOnlyList<double> counts, int ratio = 200)
+    {
+        ArgumentNullException.ThrowIfNull(counts);
+        if (counts.Count == 0) throw new ArgumentException("No k-mer counts.", nameof(counts));
+        var hist = new SortedDictionary<long, long>();
+        foreach (double v in counts)
+        {
+            if (v < 1 || v != Math.Floor(v) || v > int.MaxValue) throw new ArgumentException("Integer-mode counts must be integers >= 1.", nameof(counts));
+            long c = (long)v;
+            hist[c] = hist.GetValueOrDefault(c) + 1;
+        }
+
+        var cov = hist.Keys.Select(c => (double)c).ToArray();
+        var num = hist.Values.Select(n => (double)n).ToArray();
+
+        // est.cov on the non-empty rows
+        int nrow = num.Length;
+        double valley = num[0];
+        int i = 1;
+        while (i < nrow && num[i] < valley) { valley = num[i]; i++; }
+        if (i >= nrow) throw new InvalidOperationException("est.cov: the histogram has no bin after the first valley (R: missing value where TRUE/FALSE needed).");
+        double maxHist = num[i];
+        int covEst = i + 1; // R row index
+        for (; i < nrow; i++)
+            if (num[i] > maxHist) { maxHist = num[i]; covEst = i + 1; }
+
+        double limit = 1.25 * QuakeMaxCopy * covEst;
+        var keep = Enumerable.Range(0, nrow).Where(r => cov[r] < limit).ToArray();
+        if (keep.Length == 0) throw new InvalidOperationException("No histogram rows below the model's upper limit.");
+        var kc = keep.Select(r => cov[r]).ToArray();
+        var kn = keep.Select(r => num[r]).ToArray();
+        int maxCov = (int)kc.Max();
+
+        double[] DErr(double shape)
+        {
+            // pp = ppareto(1:(max.cov+1), 1, shape) = 1 - (1/q)^shape; derr[i] = pp[i+1] - pp[i]
+            var pp = new double[maxCov + 1];
+            for (int q = 1; q <= maxCov + 1; q++) pp[q - 1] = 1.0 - Math.Pow(1.0 / q, shape);
+            var derr = new double[maxCov + 1]; // 1-based
+            for (int q = 1; q <= maxCov; q++) derr[q] = pp[q] - pp[q - 1];
+            return derr;
+        }
+
+        double Objective(double[] x)
+        {
+            double zp = x[0], pe = x[1], shape = x[2], uv = x[3], varv = x[4];
+            if (zp <= 0 || shape <= 0 || varv <= 0) return double.NegativeInfinity;
+            var dcopy = QuakeDZeta(zp);
+            var derr = DErr(shape);
+            double sum = 0;
+            for (int j = 0; j < kc.Length; j++)
+            {
+                double row = pe * derr[(int)kc[j]];
+                for (int c = 1; c <= QuakeMaxCopy; c++)
+                {
+                    double sd2 = c * varv;
+                    double z = kc[j] - c * uv;
+                    row += dcopy[c - 1] * (1 - pe) * (Math.Exp(-(z * z) / (2 * sd2)) / Math.Sqrt(2 * Math.PI * sd2));
+                }
+
+                sum += Math.Log(row) * kn[j];
+            }
+
+            return -sum;
+        }
+
+        var best = QuakeVmmin(Objective, new[] { 3.0, .9, 3.0, covEst, 5.0 * covEst }, 5000, out double fmin);
+        {
+            double zp = best[0], pe = best[1], shape = best[2], uv = best[3], varv = best[4];
+            var dcopy = QuakeDZeta(zp);
+            var derr = DErr(shape);
+            int cut = 0;
+            for (int c = 1; c <= 40; c++)
+            {
+                if (c > maxCov) throw new InvalidOperationException("The histogram ends before coverage 40: the ratios are NA and Quake's cut-off line would be NA.");
+                double error = pe * derr[c];
+                double noError = 0;
+                for (int copy = 1; copy <= QuakeMaxCopy; copy++)
+                {
+                    double sd2 = copy * varv, z = c - copy * uv;
+                    noError += dcopy[copy - 1] * (1 - pe) * (Math.Exp(-(z * z) / (2 * sd2)) / Math.Sqrt(2 * Math.PI * sd2));
+                }
+
+                double r = error / noError;
+                if (double.IsNaN(r)) throw new InvalidOperationException("Undefined error/true ratio (NA): Quake's cut-off line would be NA.");
+                if (cut == 0 && r < ratio) cut = c;
+            }
+
+            if (cut == 0) throw new InvalidOperationException("No coverage in 1..40 has an error/true ratio below the goal (R min() of an empty set is Inf).");
+            return new QuakeCutoffModel(cut, zp, pe, shape, 1.0, uv, varv, fmin);
+        }
+    }
+
+    /// <summary>
+    /// Quake <c>--gc</c> cut-offs (<c>cov_model.py model_q_gc_cutoffs</c>): the q-mer counts are split by the number of A/T in
+    /// the (canonical) k-mer, the mixture model of <see cref="EstimateQuakeCutoff"/> is fitted separately for each AT count
+    /// 1..k−1 (<paramref name="sampleSize"/> counts per bin, <c>quake.py</c> uses 15000), and the file <c>cutoffs.gc.txt</c> is
+    /// returned: k+1 values indexed by AT count 0..k, where the extreme bins 1 and k−1 are also used for 0 and k. As the R
+    /// script's <c>cat</c>, each cut-off is rounded to 7 significant digits.
+    /// </summary>
+    /// <param name="counts">Canonical k-mer → q-mer count.</param>
+    /// <param name="k">k-mer size (≥ 3); every key must have this length.</param>
+    /// <param name="ratio">Likelihood ratio goal (default 200).</param>
+    /// <param name="sampleSize">Counts per AT bin given to the model (default 15000).</param>
+    /// <returns>k+1 cut-offs; index = number of A/T bases of the k-mer.</returns>
+    /// <exception cref="InvalidOperationException">An AT bin is empty or its model fails (Quake: "Optimization of distribution likelihood function ... failed", exit 1).</exception>
+    public static double[] EstimateQuakeCutoffPerAt(IReadOnlyDictionary<string, double> counts, int k, int ratio = 200, int sampleSize = 15000)
+    {
+        ArgumentNullException.ThrowIfNull(counts);
+        ArgumentOutOfRangeException.ThrowIfLessThan(k, 3);
+        var bins = new List<KeyValuePair<string, double>>[k + 1];
+        for (int a = 0; a <= k; a++) bins[a] = [];
+        foreach (var kv in counts)
+        {
+            if (kv.Key.Length != k) throw new ArgumentException($"k-mer '{kv.Key}' does not have length {k}.", nameof(counts));
+            bins[QuakeAtCount(kv.Key)].Add(kv);
+        }
+
+        var cutoffs = new List<double>();
+        for (int at = 1; at < k; at++)
+        {
+            var ordered = bins[at].OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Value).ToList();
+            if (ordered.Count == 0)
+                throw new InvalidOperationException($"No k-mers with {at} A/T bases: Quake's per-AT coverage model fails (empty sample).");
+            double cut = QuakeRPrint7(EstimateQuakeCutoff(ordered, ratio, sampleSize).Cutoff);
+            cutoffs.Add(cut);
+            if (at == 1 || at == k - 1) cutoffs.Add(cut);
+        }
+
+        return cutoffs.ToArray();
+    }
+
+    private static int QuakeAtCount(string kmer)
+    {
+        int a = 0;
+        foreach (char ch in kmer) if (ch is 'A' or 'T') a++;
+        return a;
+    }
+
+    /// <summary>R <c>cat(x)</c> of a double: at most 7 significant digits.</summary>
+    private static double QuakeRPrint7(double x) => double.Parse(x.ToString("G7", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
 
     /// <summary>R <c>est.cov</c>: histogram with unit bins (0,1],(1,2],… (first bin closed), first valley, highest later bin.</summary>
     private static int QuakeEstCov(double[] d)
@@ -476,8 +668,9 @@ public static partial class SequenceAssembler
     /// subsample (<c>random.sample</c> in <c>cov_model.py</c>); the error model is learned in one in-order pass (the OpenMP
     /// chunk schedule is thread-dependent) and a nucleotide never observed as a correction target keeps the uniform 1/3 (Quake
     /// divides 0/0); ties in the likelihood queue are broken first-in first-out (libstdc++ heap order is unspecified);
-    /// reads of any length are accepted (Quake's bitset limits reads to 200 bp); the per-AT-content cut-off (<c>--gc</c>) and
-    /// the integer-count mode (<c>--int</c>) are not implemented.
+    /// reads of any length are accepted (Quake's bitset limits reads to 200 bp). Opt-in modes: <see cref="QuakeOptions.PerAtCutoffs"/>
+    /// (<c>--gc</c>, per-AT-count cut-offs) and <see cref="QuakeOptions.IntegerCounts"/> (<c>--int</c>, integer counts and the
+    /// <c>cov_model.r</c> model); a model cut-off is rounded to 7 significant digits like the <c>cutoff.txt</c> written by R's <c>cat</c>.
     /// </remarks>
     /// <param name="reads">Reads (ACGTN, any case).</param>
     /// <param name="qualities">FASTQ quality strings, one per read.</param>
@@ -494,9 +687,27 @@ public static partial class SequenceAssembler
         ArgumentOutOfRangeException.ThrowIfLessThan(options.MinReadLength, 1);
         var (seqs, quals) = QuakeDecode(reads, qualities, options.PhredOffset);
 
-        var counts = CountQmers(reads, qualities, k, options.PhredOffset);
-        double cutoff;
-        if (options.Cutoff is double explicitCutoff)
+        bool perAt = options.PerAtCutoffs || options.AtCutoffs is not null;
+        if (perAt && options.IntegerCounts)
+            throw new ArgumentException("IntegerCounts cannot be combined with the per-AT cut-off mode (Quake --gc reads a cutoffs.gc.txt that --int does not write).", nameof(options));
+        ArgumentOutOfRangeException.ThrowIfLessThan(options.GcModelSampleSize, 1);
+
+        IReadOnlyDictionary<string, double> counts = options.IntegerCounts
+            ? QuakeCount(seqs, quals, k, integer: true)
+            : QuakeCount(seqs, quals, k, integer: false);
+        double cutoff = 0;
+        double[]? atCutoffs = null;
+        if (perAt)
+        {
+            if (options.AtCutoffs is { } given)
+            {
+                if (given.Count != k + 1) throw new ArgumentException($"AtCutoffs must hold k+1 = {k + 1} cut-offs.", nameof(options));
+                if (given.Any(v => v < 0 || double.IsNaN(v))) throw new ArgumentOutOfRangeException(nameof(options), "AtCutoffs must be >= 0.");
+                atCutoffs = given.ToArray();
+            }
+            else atCutoffs = EstimateQuakeCutoffPerAt(counts, k, options.Ratio, options.GcModelSampleSize);
+        }
+        else if (options.Cutoff is double explicitCutoff)
         {
             if (explicitCutoff < 0 || double.IsNaN(explicitCutoff)) throw new ArgumentOutOfRangeException(nameof(options), "Cutoff must be >= 0.");
             cutoff = explicitCutoff;
@@ -504,17 +715,19 @@ public static partial class SequenceAssembler
         else
         {
             var ordered = counts.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Value).ToList();
-            cutoff = EstimateQuakeCutoff(ordered, options.Ratio, options.ModelSampleSize).Cutoff;
+            cutoff = options.IntegerCounts
+                ? EstimateQuakeCutoffInteger(ordered, options.Ratio).Cutoff
+                : QuakeRPrint7(EstimateQuakeCutoff(ordered, options.Ratio, options.ModelSampleSize).Cutoff);
         }
 
         var trusted = new HashSet<string>(StringComparer.Ordinal);
         long at = 0, gc = 0;
         foreach (var (kmer, count) in counts)
         {
-            if (count < cutoff) continue;
+            if (count < (atCutoffs is null ? cutoff : atCutoffs[QuakeAtCount(kmer)])) continue;
             trusted.Add(kmer);
             trusted.Add(QuakeReverseComplement(kmer));
-            int a = kmer.Count(ch => ch is 'A' or 'T');
+            int a = QuakeAtCount(kmer);
             at += a; gc += k - a;
         }
 
@@ -557,7 +770,7 @@ public static partial class SequenceAssembler
                 output.Add(new QuakeRead(r, original, qualities[r], QuakeReadStatus.Removed));
         }
 
-        return new QuakeResult(output, cutoff, CountCanonical(trusted));
+        return new QuakeResult(output, cutoff, CountCanonical(trusted), atCutoffs);
     }
 
     /// <summary>Quake's reverse complement: ACGT complemented, every other symbol N (Core complement over the sanitised copy).</summary>

@@ -92,6 +92,8 @@ public static partial class GenomeAssemblyAnalyzer
         public int MinAlignment { get; init; }
         /// <summary><c>--mum</c>: anchors unique in both sequences instead of unique in the reference (<c>--mumreference</c>).</summary>
         public bool UniqueInBoth { get; init; }
+        /// <summary><c>--maxmatch</c>: all maximal exact matches regardless of uniqueness (<c>sparseSA::findMEM_each</c>) instead of the matches unique in the reference (<c>--mumreference</c>, default, <c>findMAM_each</c>). Conflicts with <see cref="UniqueInBoth"/> (nucmer: <c>--maxmatch</c> conflicts with <c>--mum</c>).</summary>
+        public bool MaxMatch { get; init; }
         /// <summary><c>-f</c> / <c>--forward</c>: use only the forward strand of the query sequences (no reverse-complement anchors). Conflicts with <see cref="ReverseOnly"/>.</summary>
         public bool ForwardOnly { get; init; }
         /// <summary><c>-r</c> / <c>--reverse</c>: use only the reverse complement of the query sequences. Conflicts with <see cref="ForwardOnly"/>.</summary>
@@ -154,6 +156,293 @@ public static partial class GenomeAssemblyAnalyzer
         ArgumentNullException.ThrowIfNull(reference);
         ArgumentNullException.ThrowIfNull(assembly);
         var o = options ?? new NucmerOptions();
+        ValidateNucmerOptions(o, options);
+
+        var result = new List<NucmerAlignment>();
+        foreach (var g in NucmerAlignGroups(reference, assembly, o))
+            foreach (var a in g.Alignments)
+            {
+                // printDeltaAlignments: skip when both spans (|e - s| + 1) are below -L.
+                if (Math.Abs(a.EA - a.SA) + 1 < o.MinAlignment && Math.Abs(a.EB - a.SB) + 1 < o.MinAlignment)
+                    continue;
+                bool fwd = a.DirB > 0;
+                int sB = (int)(fwd ? a.SB : g.Query.Length - a.SB + 1);
+                int eB = (int)(fwd ? a.EB : g.Query.Length - a.EB + 1);
+                result.Add(new NucmerAlignment(g.RefId, g.QueryId, g.Ref.Length, g.Query.Length,
+                    (int)a.SA, (int)a.EA, sB, eB, (int)a.Errors, (int)a.SimErrors, (int)a.NonAlphas,
+                    a.Delta.Select(d => (int)d).ToArray()));
+            }
+        return result;
+    }
+
+    /// <summary>
+    /// nucmer 4 <c>--sam-short</c> / <c>--sam-long</c> output: the SAM text of <c>printSAMAlignments</c> (<c>postnuc.hh</c>), header as
+    /// <c>nucmer_main.cc</c> writes it (<c>@HD VN:1.4 SO:unsorted</c>, one <c>@SQ</c> per reference record, <c>@PG</c>). Per
+    /// (reference record, query record) synteny, every alignment becomes one line: QNAME = query id, FLAG = 0x10 for a reverse-strand
+    /// alignment (| 0x800 for the second and later alignments of the synteny, which are hard-clipped), RNAME = reference id, POS = reference
+    /// start, MAPQ 30 for a single alignment and 10 when the synteny has several, CIGAR from the delta (<c>createCIGAR</c>: S/H clips,
+    /// M, I/D; runs of ±1 deltas merged), then <c>*\t0\t0</c>, SEQ (long format: the lower-case query, reverse-complemented for a reverse
+    /// alignment, only the aligned part when hard-clipped; short format: <c>*</c>), <c>*</c>, <c>NM:i:</c> alignment errors and, in the long
+    /// format, <c>MD:Z:</c> (<c>createMD</c>). Alignments shorter than <see cref="NucmerOptions.MinAlignment"/> on both sides (|e − s| &lt; L,
+    /// without the +1 of the delta writer) are skipped but still count for MAPQ.
+    /// </summary>
+    /// <param name="reference">Reference records.</param>
+    /// <param name="assembly">Query records.</param>
+    /// <param name="options">nucmer options.</param>
+    /// <param name="longFormat"><c>--sam-long</c> (SEQ and MD tag) instead of <c>--sam-short</c>.</param>
+    /// <param name="programVersion">Version written in the <c>@PG</c> line (<c>VN:</c>); nucmer writes its package version.</param>
+    /// <param name="commandLine">Text of <c>CL:"…"</c> in the <c>@PG</c> line.</param>
+    /// <returns>The SAM text (every line ends with <c>\n</c>).</returns>
+    public static string NucmerAlignSam(
+        IEnumerable<(string Id, string Sequence)> reference, IEnumerable<(string Id, string Sequence)> assembly,
+        NucmerOptions? options = null, bool longFormat = false, string programVersion = "4.0.0", string commandLine = "nucmer")
+    {
+        ArgumentNullException.ThrowIfNull(reference);
+        ArgumentNullException.ThrowIfNull(assembly);
+        var o = options ?? new NucmerOptions();
+        var refList = reference.ToList();
+        var queryList = assembly.ToList();
+        // the -L filter of the SAM writer differs from the delta writer's, so the alignments are taken unfiltered
+        var all = NucmerAlign(refList, queryList, o with { MinAlignment = 0 });
+        return FormatNucmerSam(all, refList, queryList, longFormat, o.MinAlignment, programVersion, commandLine);
+    }
+
+    /// <summary>
+    /// The SAM text of nucmer for given alignments (see <see cref="NucmerAlignSam"/>): <paramref name="alignments"/> must list the
+    /// alignments of each (reference record, query record) pair consecutively, in nucmer's order (as <see cref="NucmerAlign"/> returns them);
+    /// each run is one synteny (MAPQ 10 for several alignments, else 30; the second and later printed alignments are hard-clipped, flag 0x800).
+    /// </summary>
+    /// <param name="alignments">Alignments (public coordinates: a reverse-strand alignment has its query start above its query end).</param>
+    /// <param name="reference">Reference records (ids and sequences; the @SQ lines and the MD tag).</param>
+    /// <param name="assembly">Query records (the SEQ field).</param>
+    /// <param name="longFormat"><c>--sam-long</c>.</param>
+    /// <param name="minAlignment">nucmer <c>-L</c> as the SAM writer applies it: skip when |eA − sA| &lt; L and |eB − sB| &lt; L.</param>
+    /// <param name="programVersion">Version of the <c>@PG</c> line.</param>
+    /// <param name="commandLine">Command line of the <c>@PG</c> line.</param>
+    public static string FormatNucmerSam(
+        IReadOnlyList<NucmerAlignment> alignments, IEnumerable<(string Id, string Sequence)> reference, IEnumerable<(string Id, string Sequence)> assembly,
+        bool longFormat = false, int minAlignment = 0, string programVersion = "4.0.0", string commandLine = "nucmer")
+    {
+        ArgumentNullException.ThrowIfNull(alignments);
+        ArgumentNullException.ThrowIfNull(reference);
+        ArgumentNullException.ThrowIfNull(assembly);
+        ArgumentNullException.ThrowIfNull(programVersion);
+        ArgumentNullException.ThrowIfNull(commandLine);
+        ArgumentOutOfRangeException.ThrowIfNegative(minAlignment);
+        var refList = reference.ToList();
+        var refSeqs = new Dictionary<string, PostnucSeq>(StringComparer.Ordinal);
+        foreach (var (id, seq) in refList) refSeqs.TryAdd(id, PostnucSeq.From(seq));
+        var qrySeqs = new Dictionary<string, PostnucSeq>(StringComparer.Ordinal);
+        foreach (var (id, seq) in assembly) qrySeqs.TryAdd(id, PostnucSeq.From(seq));
+
+        var sb = new System.Text.StringBuilder();
+        sb.Append("@HD\tVN:1.4\tSO:unsorted\n");
+        foreach (var (id, seq) in refList)
+            sb.Append("@SQ\tSN:").Append(id).Append("\tLN:").Append((seq ?? string.Empty).Length.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append('\n');
+        sb.Append("@PG\tID:nucmer\tPN:nucmer\tVN:").Append(programVersion).Append("\tCL:\"").Append(commandLine).Append("\"\n");
+
+        for (int start = 0; start < alignments.Count;)
+        {
+            int end = start;
+            while (end < alignments.Count && alignments[end].Reference == alignments[start].Reference && alignments[end].Query == alignments[start].Query)
+                end++;
+            var refSeq = refSeqs[alignments[start].Reference];
+            var qrySeq = qrySeqs[alignments[start].Query];
+            string mapq = end - start > 1 ? "10" : "30";
+            bool hardClip = false;
+            long blen = qrySeq.Length;
+            for (int i = start; i < end; i++)
+            {
+                var n = alignments[i];
+                if (Math.Abs(n.ReferenceEnd - n.ReferenceStart) < minAlignment && Math.Abs(n.QueryEnd - n.QueryStart) < minAlignment)
+                    continue;
+                bool fwd = n.QueryStart <= n.QueryEnd;
+                long sbInternal = n.QueryStart, ebInternal = n.QueryEnd;
+                if (!fwd)
+                {
+                    sbInternal = blen - n.QueryStart + 1;
+                    ebInternal = blen - n.QueryEnd + 1;
+                }
+
+                var a = new PostnucAlignment
+                {
+                    DirB = fwd ? (sbyte)1 : (sbyte)-1, SA = n.ReferenceStart, EA = n.ReferenceEnd,
+                    SB = sbInternal, EB = ebInternal,
+                    Delta = n.Delta.Select(d => (long)d).ToList(), Errors = n.Errors,
+                };
+                sb.Append(n.Query).Append('\t').Append(((hardClip ? 0x800 : 0) | (fwd ? 0 : 0x10)).ToString(System.Globalization.CultureInfo.InvariantCulture)).Append('\t')
+                  .Append(n.Reference).Append('\t').Append(a.SA.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append('\t').Append(mapq).Append('\t')
+                  .Append(SamCigar(a.Delta, a.SB, a.EB, blen, hardClip)).Append("\t*\t0\t0\t");
+                if (longFormat)
+                {
+                    if (fwd)
+                    {
+                        long s0 = hardClip ? a.SB : 1;
+                        long len = hardClip ? a.EB - s0 + 1 : blen;
+                        for (long k = 0; k < len; k++) sb.Append(qrySeq.C[s0 + k]);
+                    }
+                    else
+                    {
+                        long s0 = hardClip ? blen - a.SB + 1 : blen;
+                        long e0 = hardClip ? blen - a.EB + 1 : 1;
+                        long len = s0 - e0 + 1;
+                        for (long k = 0; k < len; k++) sb.Append(SamRevChar(qrySeq.C[s0 - k]));
+                    }
+                }
+                else sb.Append('*');
+                sb.Append("\t*\tNM:i:").Append(a.Errors.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                if (longFormat) sb.Append("\tMD:Z:").Append(SamMd(a, refSeq, qrySeq));
+                sb.Append('\n');
+                hardClip = true;
+            }
+
+            start = end;
+        }
+
+        return sb.ToString();
+    }
+
+    /// <summary><c>revChar</c> of postnuc.hh: complement of a lower/upper-case ACGT, 'n' for everything else (result lower case).</summary>
+    private static char SamRevChar(char c) => c switch
+    {
+        'A' or 'a' => 't', 'T' or 't' => 'a', 'C' or 'c' => 'g', 'G' or 'g' => 'c', _ => 'n',
+    };
+
+    /// <summary><c>createCIGAR</c> (postnuc.cc): <paramref name="start"/>/<paramref name="end"/> are the query coordinates in the alignment strand's frame.</summary>
+    private static string SamCigar(List<long> ds, long start, long end, long len, bool hardClip)
+    {
+        var res = new System.Text.StringBuilder();
+        long off = 0, range = 0;
+        if (start > 1)
+        {
+            res.Append(start - 1).Append(hardClip ? 'H' : 'S');
+            off += start - 1;
+        }
+
+        foreach (long id in ds)
+        {
+            if (Math.Abs(id) == 1 && (range == 0 || (id < 0 && range < 0) || (id > 0 && range > 0)))
+            {
+                range += id;
+                continue;
+            }
+
+            if (range != 0)
+            {
+                res.Append(Math.Abs(range)).Append(range > 0 ? 'D' : 'I');
+                if (range < 0) off += Math.Abs(range);
+                range = 0;
+            }
+
+            res.Append(Math.Abs(id) - 1).Append('M');
+            off += Math.Abs(id) - 1;
+            range = id > 0 ? 1 : -1;
+        }
+
+        if (range != 0)
+        {
+            res.Append(Math.Abs(range)).Append(range > 0 ? 'D' : 'I');
+            if (range < 0) off += Math.Abs(range);
+        }
+
+        if (off < end) res.Append(end - off).Append('M');
+        if (end < len) res.Append(len - end).Append(hardClip ? 'H' : 'S');
+        return res.ToString();
+    }
+
+    /// <summary><c>createMD</c> + <c>error_iterator_type</c> (postnuc.cc / postnuc.hh), literally.</summary>
+    private static string SamMd(PostnucAlignment al, PostnucSeq refSeq, PostnucSeq qrySeq)
+    {
+        const int None = 0, Insertion = 1, Deletion = 2, Mismatch = 3;
+        long qryLen = qrySeq.Length;
+        char[] r = refSeq.C, q = qrySeq.C;
+        char At(char[] arr, long i) => i >= 0 && i < arr.Length ? arr[i] : '\0';
+        static char Comp(char b) => b switch { 'a' => 't', 'A' => 'T', 'c' => 'g', 'C' => 'G', 'g' => 'c', 'G' => 'C', 't' => 'a', 'T' => 'A', _ => 'n' };
+
+        long refPtr = al.SA - 1;
+        long qryPtr = al.DirB == 1 ? al.SB - 1 : qryLen - al.SB + 2;
+        long refEnd = al.EA + 1;
+        long k = 0, dst = 0;
+        int type = None;
+
+        // operator++ ; returns false when the iterator reached the end (ref pointer == refEnd)
+        void Advance()
+        {
+            switch (type)
+            {
+                case None:
+                case Mismatch:
+                    dst++; refPtr++; qryPtr += al.DirB;
+                    break;
+                case Insertion:
+                    dst = 1; k++; refPtr++;
+                    break;
+                case Deletion:
+                    dst = 1; k++; qryPtr += al.DirB;
+                    break;
+            }
+
+            while (refPtr < refEnd)
+            {
+                if (k >= al.Delta.Count || dst != Math.Abs(al.Delta[(int)k]))
+                {
+                    char qc = At(q, qryPtr);
+                    if (At(r, refPtr) != (al.DirB == 1 ? qc : Comp(qc)))
+                    {
+                        type = Mismatch;
+                        break;
+                    }
+
+                    dst++; refPtr++; qryPtr += al.DirB;
+                }
+                else
+                {
+                    type = al.Delta[(int)k] > 0 ? Insertion : Deletion;
+                    break;
+                }
+            }
+        }
+
+        var res = new System.Text.StringBuilder();
+        bool inDeletion = false;
+        long pos = 0, prevDst = 0;
+        Advance();
+        while (refPtr != refEnd)
+        {
+            long diff = dst - prevDst;
+            switch (type)
+            {
+                case Mismatch:
+                    res.Append(diff - 1).Append(At(r, refPtr));
+                    inDeletion = false;
+                    pos += diff;
+                    prevDst = dst;
+                    break;
+                case Insertion:
+                    prevDst = 0;
+                    if (!inDeletion || dst > 1)
+                    {
+                        res.Append(diff - 1).Append('^').Append(At(r, refPtr));
+                        inDeletion = true;
+                    }
+                    else res.Append(At(r, refPtr));
+                    pos += diff;
+                    break;
+                case Deletion:
+                    prevDst = -diff + 1;
+                    inDeletion = false;
+                    break;
+            }
+
+            Advance();
+        }
+
+        res.Append(al.EA - pos);
+        return res.ToString();
+    }
+
+    private static void ValidateNucmerOptions(NucmerOptions o, NucmerOptions? options)
+    {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(o.MinCluster);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(o.MinMatch);
         ArgumentOutOfRangeException.ThrowIfNegative(o.MaxGap);
@@ -163,18 +452,27 @@ public static partial class GenomeAssemblyAnalyzer
             throw new ArgumentOutOfRangeException(nameof(options), o.DiagonalFactor, "DiagonalFactor must be non-negative.");
         if (o.ForwardOnly && o.ReverseOnly)
             throw new ArgumentException("ForwardOnly and ReverseOnly conflict (nucmer: -r conflicts with -f).", nameof(options));
+        if (o.MaxMatch && o.UniqueInBoth)
+            throw new ArgumentException("MaxMatch and UniqueInBoth conflict (nucmer: --maxmatch conflicts with --mum).", nameof(options));
         if (o.BreakLength < 1 || o.BreakLength > SwAligner.MaxAlignmentLength)
             throw new ArgumentOutOfRangeException(nameof(options), o.BreakLength, "BreakLength must be 1..10000.");
+    }
 
+    /// <summary>The extended alignments of one (reference record, query record) synteny, before the <c>-L</c> output filter.</summary>
+    private sealed record NucmerGroup(string RefId, string QueryId, PostnucSeq Ref, PostnucSeq Query, List<PostnucAlignment> Alignments);
+
+    private static List<NucmerGroup> NucmerAlignGroups(
+        IEnumerable<(string Id, string Sequence)> reference, IEnumerable<(string Id, string Sequence)> assembly, NucmerOptions o)
+    {
         var refList = reference.ToList();
         var queryList = assembly.ToList();
         var queries = queryList.Select(q => (q.Id, Forward: NormalizeForMatching(q.Sequence, '$'))).ToList();
         var uniqueness = o.UniqueInBoth ? global::SuffixTree.MumUniqueness.Both : global::SuffixTree.MumUniqueness.Reference;
         var (refIds, clusters) = FindNucmerClusters(refList, queries, o.MinCluster, o.MinMatch, o.MaxGap,
-            o.DiagonalFactor, o.DiagonalDifference, uniqueness, o.ForwardOnly, o.ReverseOnly);
+            o.DiagonalFactor, o.DiagonalDifference, uniqueness, o.ForwardOnly, o.ReverseOnly, o.MaxMatch);
 
         var refSeqs = refList.Select(r => PostnucSeq.From(r.Sequence)).ToList();
-        var result = new List<NucmerAlignment>();
+        var groups = new List<NucmerGroup>();
         var merger = new PostnucMerger(o);
         for (int q = 0; q < queryList.Count; q++)
         {
@@ -186,20 +484,75 @@ public static partial class GenomeAssemblyAnalyzer
                 var pcs = group.Select(c => new PostnucCluster(c.Inverted,
                     c.Matches.Select(m => new PostnucMatch(m.Start1 + 1, m.Start2 + 1, m.Len)).ToList())).ToList();
                 var refSeq = refSeqs[group.Key];
-                var alignments = merger.ExtendClusters(pcs, refSeq, qSeq, qRev);
-                foreach (var a in alignments)
+                groups.Add(new NucmerGroup(refIds[group.Key], queryList[q].Id, refSeq, qSeq, merger.ExtendClusters(pcs, refSeq, qSeq, qRev)));
+            }
+        }
+        return groups;
+    }
+
+    /// <summary>One maximal exact match handed to the nucmer clustering (<c>mummer::match_t</c>, 1-based).</summary>
+    /// <param name="Reference">Reference record id.</param>
+    /// <param name="Query">Query record id.</param>
+    /// <param name="ReferenceStart">1-based start in the reference record.</param>
+    /// <param name="QueryStart">1-based start on the query strand searched (the reverse complement when <paramref name="Reverse"/>).</param>
+    /// <param name="Length">Match length.</param>
+    /// <param name="Reverse">Found on the reverse-complemented query.</param>
+    public sealed record NucmerAnchor(string Reference, string Query, int ReferenceStart, int QueryStart, int Length, bool Reverse);
+
+    /// <summary>
+    /// The exact-match anchors <c>nucmer</c> finds before clustering, for the match type of <paramref name="options"/>: maximal matches
+    /// unique in the reference (<c>--mumreference</c>, default; <c>findMAM_each</c>), unique in both (<c>--mum</c>; <c>findMUM_each</c>) or all
+    /// maximal exact matches (<c>--maxmatch</c>; <c>findMEM_each</c>), forward strand then reverse strand of every query (<c>-f</c>/<c>-r</c> honoured).
+    /// Non-ACGT symbols never match. Per query and strand the matches are ordered by query position, then reference position.
+    /// </summary>
+    /// <param name="reference">Reference records (all records form one index, so uniqueness is over the whole reference set).</param>
+    /// <param name="assembly">Query records.</param>
+    /// <param name="options">nucmer options (<c>MinMatch</c>, match type, strands).</param>
+    public static IReadOnlyList<NucmerAnchor> FindNucmerAnchors(
+        IEnumerable<(string Id, string Sequence)> reference, IEnumerable<(string Id, string Sequence)> assembly, NucmerOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(reference);
+        ArgumentNullException.ThrowIfNull(assembly);
+        var o = options ?? new NucmerOptions();
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(o.MinMatch);
+        if (o.ForwardOnly && o.ReverseOnly)
+            throw new ArgumentException("ForwardOnly and ReverseOnly conflict (nucmer: -r conflicts with -f).", nameof(options));
+        if (o.MaxMatch && o.UniqueInBoth)
+            throw new ArgumentException("MaxMatch and UniqueInBoth conflict (nucmer: --maxmatch conflicts with --mum).", nameof(options));
+        var refList = reference.ToList();
+        var queryList = assembly.ToList();
+        var result = new List<NucmerAnchor>();
+        if (refList.Count == 0) return result;
+        var starts = new List<int>();
+        var pooled = new System.Text.StringBuilder();
+        foreach (var (_, seq) in refList)
+        {
+            if (pooled.Length > 0) pooled.Append('#');
+            starts.Add(pooled.Length);
+            pooled.Append(NormalizeForMatching(seq, '#'));
+        }
+
+        if (pooled.Length < o.MinMatch) return result;
+        var tree = global::SuffixTree.SuffixTree.Build(pooled.ToString());
+        var uniqueness = o.UniqueInBoth ? global::SuffixTree.MumUniqueness.Both : global::SuffixTree.MumUniqueness.Reference;
+        foreach (var (qid, qseq) in queryList)
+        {
+            string forward = NormalizeForMatching(qseq, '$');
+            string reverse = string.Create(forward.Length, forward, static (span, f) => f.AsSpan().TryGetReverseComplement(span));
+            for (int strand = 0; strand < 2; strand++)
+            {
+                if ((strand == 1 && o.ForwardOnly) || (strand == 0 && o.ReverseOnly)) continue;
+                string strandQuery = strand == 0 ? forward : reverse;
+                var ms = o.MaxMatch ? tree.FindMaximalExactMatches(strandQuery, o.MinMatch)
+                    : tree.FindMaximalUniqueMatches(strandQuery, o.MinMatch, uniqueness);
+                foreach (var m in ms)
                 {
-                    if (Math.Abs(a.EA - a.SA) + 1 < o.MinAlignment && Math.Abs(a.EB - a.SB) + 1 < o.MinAlignment)
-                        continue;
-                    bool fwd = a.DirB > 0;
-                    int sB = (int)(fwd ? a.SB : qSeq.Length - a.SB + 1);
-                    int eB = (int)(fwd ? a.EB : qSeq.Length - a.EB + 1);
-                    result.Add(new NucmerAlignment(refIds[group.Key], queryList[q].Id, refSeq.Length, qSeq.Length,
-                        (int)a.SA, (int)a.EA, sB, eB, (int)a.Errors, (int)a.SimErrors, (int)a.NonAlphas,
-                        a.Delta.Select(d => (int)d).ToArray()));
+                    int rec = RecordOf(starts, m.PositionInText);
+                    result.Add(new NucmerAnchor(refList[rec].Id, qid, m.PositionInText - starts[rec] + 1, m.PositionInQuery + 1, m.Length, strand == 1));
                 }
             }
         }
+
         return result;
     }
 
