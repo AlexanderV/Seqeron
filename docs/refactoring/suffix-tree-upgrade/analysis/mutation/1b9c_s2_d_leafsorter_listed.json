@@ -1,0 +1,11 @@
+[
+ {
+  "id": "F06",
+  "desc": "Sort: the tie positions are not counted",
+  "file": "src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sort/LeafSorter.cs",
+  "old": "                c.TiePositions += e - s;\n",
+  "new": "",
+  "filter": "(FullyQualifiedName~BucketSorterTests|FullyQualifiedName~SaBuilderTests.Families_WithTheDefaultParameters)",
+  "orig": "d_F06"
+ }
+]

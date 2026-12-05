@@ -1,4 +1,5 @@
 using System.IO.MemoryMappedFiles;
+using Microsoft.Win32.SafeHandles;
 
 namespace SuffixTree.Esa.External;
 
@@ -29,6 +30,12 @@ internal enum ReservationOutcome
 
     /// <summary>The platform cannot reserve and cannot tell the free space; the file is sparse and nothing was checked.</summary>
     Unchecked,
+
+    /// <summary>The range that was added to an existing file (<see cref="MappedOutputFile.Grow"/>) was reserved by writing zeros into it, because the BCL reserves blocks only for a file that it creates: a full disk is an <see cref="IOException"/> from the write, the file is as it was, and a mapped write into the range never needs a new block.</summary>
+    Filled,
+
+    /// <summary>The file was not created by this call: the container of an earlier, interrupted run of the same build was opened again (<see cref="MappedOutputFile.OpenExisting"/>, work package 1b.9e). Its blocks were reserved when it was created, and the range that its growth added was reserved by <see cref="Filled"/> when that happened.</summary>
+    Reopened,
 }
 
 /// <summary>The platform side of the reservation, injectable so that the fallback is tested where the real one does not exist (macOS, Windows).</summary>
@@ -42,6 +49,37 @@ internal interface IReservationSource
 
     /// <summary>Bytes available to this process on the volume of <paramref name="directory"/>, or -1 when unknown. Never throws.</summary>
     long AvailableFreeBytes(string directory);
+
+    /// <summary>
+    /// Reserves the blocks of the range <c>[offset, offset + length)</c> of a file that already exists and has been extended over it (<see cref="MappedOutputFile.Grow"/>): the BCL can ask the file system for blocks only when
+    /// it creates a file, so the default writes zeros into the range, which is the one way in managed code that works on every platform and every file system. A full disk is an <see cref="IOException"/>; the caller gives the
+    /// length back. A source that can do better (or one that fails on purpose) overrides it.
+    /// </summary>
+    void ReserveRange(SafeFileHandle file, long offset, long length, IoCounters? counters) => ZeroFill.Write(file, offset, length, counters);
+}
+
+/// <summary>The managed reservation of a range of an existing file: zeros written through <see cref="RandomAccess"/> in chunks of <see cref="ChunkBytes"/>.</summary>
+internal static class ZeroFill
+{
+    /// <summary>Bytes of one write.</summary>
+    internal const int ChunkBytes = 1 << 20;
+
+    private static readonly byte[] s_zeros = new byte[ChunkBytes];
+
+    /// <summary>Writes <paramref name="length"/> zero bytes at <paramref name="offset"/>; a full disk or a quota is an <see cref="IOException"/>, and every byte is counted in <paramref name="counters"/> (<see cref="IoCounters.ReservedWriteBytes"/>) as it is written.</summary>
+    internal static void Write(SafeFileHandle file, long offset, long length, IoCounters? counters)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        ArgumentOutOfRangeException.ThrowIfNegative(offset);
+        ArgumentOutOfRangeException.ThrowIfNegative(length);
+        long end = offset + length;
+        for (long at = offset; at < end; at += ChunkBytes)
+        {
+            int take = (int)Math.Min(ChunkBytes, end - at);
+            RandomAccess.Write(file, s_zeros.AsSpan(0, take), at);
+            counters?.AddReserved(take);
+        }
+    }
 }
 
 /// <summary>
@@ -79,6 +117,9 @@ internal sealed class MappedFileOptions
 
     /// <summary>The platform side (default <see cref="SystemReservationSource.Instance"/>).</summary>
     internal IReservationSource? Source { get; init; }
+
+    /// <summary>Test hook: how <see cref="MappedOutputFile.Grow"/> maps the file again once it has its new length (null = the system's read-write mapping of the whole file); a hook that throws is the failed mapping that Grow must undo.</summary>
+    internal Func<string, MemoryMappedFile>? Mapper { get; init; }
 }
 
 /// <summary>
@@ -135,13 +176,37 @@ internal sealed class MappedOutputFile : IDisposable
     }
 
     /// <summary>
-    /// Extends the file to <paramref name="newLength"/> bytes (the container writer places the LCP, whose width is known only after PH4-B2, behind the sections that were known after PH0): every writer must be disposed; the file
-    /// is extended sparse (the BCL reserves blocks only for a file that it creates), after a check that the volume has the room, and the mapping is made again over the whole file. Returns what the check did
-    /// (<see cref="ReservationOutcome.FreeSpaceChecked"/>, or <see cref="ReservationOutcome.Unchecked"/> where the platform cannot tell). A failure leaves the file at its old length.
+    /// Opens a file that an earlier run created (an interrupted build whose stages are to be resumed, work package 1b.9e) for writing through bounded windows, at the length it has now: nothing is created, truncated or
+    /// reserved, so what the file already holds stays. <paramref name="truncateTo"/> cuts a longer file back first (the part behind the reserved length that an interrupted growth added: <see cref="Grow"/> reserves it again, whole,
+    /// when PH4 asks for it, so a growth that was cut off half way through its zeros cannot leave a window of blocks that were never reserved). A file shorter than <paramref name="truncateTo"/> is left as it is.
     /// </summary>
-    /// <exception cref="IOException">The volume has less room than the growth needs.</exception>
+    /// <exception cref="FileNotFoundException">There is no such file.</exception>
+    internal static MappedOutputFile OpenExisting(string path, long? truncateTo = null)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        if (truncateTo is { } cut)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(cut);
+            using var handle = File.OpenHandle(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+            if (RandomAccess.GetLength(handle) > cut) RandomAccess.SetLength(handle, cut);
+        }
+        long length = new FileInfo(path).Length;
+        if (length == 0 && !File.Exists(path)) throw new FileNotFoundException("the file of the interrupted build is gone", path);
+        MemoryMappedFile? map = length > 0 ? MemoryMappedFile.CreateFromFile(path, FileMode.Open, null, 0, MemoryMappedFileAccess.ReadWrite) : null;
+        return new MappedOutputFile(path, length, ReservationOutcome.Reopened, map);
+    }
+
+    /// <summary>
+    /// Extends the file to <paramref name="newLength"/> bytes (the container writer places the LCP, whose width is known only after PH4-B2, behind the sections that were known after PH0): every writer must be disposed.
+    /// The BCL reserves blocks only for a file that it creates (<see cref="FileStreamOptions.PreallocationSize"/> is refused for an existing file), so unless the mode is <see cref="ReservationMode.Sparse"/> the range that
+    /// is added is reserved by <see cref="IReservationSource.ReserveRange"/> (zeros written into it) before the mapping is made again over the whole file: a mapped write into it can then never need a block, whatever
+    /// another process does to the volume meanwhile, and a full disk is an <see cref="IOException"/> here. In the mode <see cref="ReservationMode.Sparse"/> the file is extended without blocks, after a check that the
+    /// volume has the room. Returns <see cref="ReservationOutcome.Filled"/>, or what the check did in the sparse mode (<see cref="ReservationOutcome.FreeSpaceChecked"/>, or <see cref="ReservationOutcome.Unchecked"/> where
+    /// the platform cannot tell), or <see cref="ReservationOutcome.Sparse"/> when there is nothing to add. Every failure leaves the file at its old length (the zeros that were written are given back with it).
+    /// </summary>
+    /// <exception cref="IOException">The volume has less room than the growth needs (found by the check, or by the write).</exception>
     /// <exception cref="InvalidOperationException">A writer is still open.</exception>
-    internal ReservationOutcome Grow(long newLength, MappedFileOptions? options = null)
+    internal ReservationOutcome Grow(long newLength, MappedFileOptions? options = null, IoCounters? counters = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentOutOfRangeException.ThrowIfLessThan(newLength, Length);
@@ -149,6 +214,7 @@ internal sealed class MappedOutputFile : IDisposable
         int open = Volatile.Read(ref _writers);
         if (open != 0) throw new InvalidOperationException($"{open} writer(s) of {Path} are still open: dispose every writer before growing the file");
         IReservationSource source = options?.Source ?? SystemReservationSource.Instance;
+        bool reserve = (options is null || options.Reservation == ReservationMode.Auto ? AutoMode : options.Reservation) != ReservationMode.Sparse;
         long growth = newLength - Length;
         string directory = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(Path)) ?? ".";
         long free = source.AvailableFreeBytes(directory);
@@ -156,11 +222,26 @@ internal sealed class MappedOutputFile : IDisposable
         long previous = Length;
         lock (_gate)
         {
-            using (var stream = new FileStream(Path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite)) stream.SetLength(newLength);
+            using (SafeFileHandle handle = File.OpenHandle(Path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
+            {
+                RandomAccess.SetLength(handle, newLength);
+                if (reserve)
+                {
+                    try
+                    {
+                        source.ReserveRange(handle, previous, growth, counters);
+                    }
+                    catch
+                    {
+                        RandomAccess.SetLength(handle, previous);
+                        throw;
+                    }
+                }
+            }
             MemoryMappedFile map;
             try
             {
-                map = MemoryMappedFile.CreateFromFile(Path, FileMode.Open, null, 0, MemoryMappedFileAccess.ReadWrite);
+                map = options?.Mapper is { } mapper ? mapper(Path) : MemoryMappedFile.CreateFromFile(Path, FileMode.Open, null, 0, MemoryMappedFileAccess.ReadWrite);
             }
             catch
             {
@@ -172,6 +253,7 @@ internal sealed class MappedOutputFile : IDisposable
             _map = map;
             Length = newLength;
         }
+        if (reserve) return ReservationOutcome.Filled;
         return free >= 0 ? ReservationOutcome.FreeSpaceChecked : ReservationOutcome.Unchecked;
     }
 
@@ -190,8 +272,11 @@ internal sealed class MappedOutputFile : IDisposable
     /// <summary>A writer for the whole file.</summary>
     internal MappedWindowWriter CreateWriter(int windowBytes = MappedWindowWriter.DefaultWindowBytes, IoCounters? counters = null) => CreateWriter(0, Length, windowBytes, counters);
 
-    /// <summary>Declares the file written: every writer must be disposed (each disposal released its window, which the .NET view accessor flushed); with <paramref name="fsync"/> the file is forced to storage. May be repeated.</summary>
-    internal void Complete(bool fsync = true)
+    /// <summary>
+    /// Declares the file written: every writer must be disposed (each disposal released its window, which the .NET view accessor flushed); with <paramref name="fsync"/> the file is forced to storage (and counted as a flush in
+    /// <paramref name="counters"/>, the one thing a test can see of it). May be repeated.
+    /// </summary>
+    internal void Complete(bool fsync = true, IoCounters? counters = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         int open = Volatile.Read(ref _writers);
@@ -199,6 +284,7 @@ internal sealed class MappedOutputFile : IDisposable
         if (!fsync) return;
         using var handle = File.OpenHandle(Path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
         RandomAccess.FlushToDisk(handle);
+        counters?.AddFlush();
     }
 
     public void Dispose()

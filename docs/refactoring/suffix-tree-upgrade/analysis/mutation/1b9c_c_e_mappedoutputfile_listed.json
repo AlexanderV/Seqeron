@@ -1,0 +1,11 @@
+[
+ {
+  "id": "G16",
+  "desc": "the failed mapping does not undo the growth",
+  "file": "src/SuffixTree/Algorithms/SuffixTree.Esa/External/MappedOutputFile.cs",
+  "old": "undo.SetLength(previous);",
+  "new": "",
+  "filter": "",
+  "closed_by": "SesaGap1b9cTests.AGrowthWhoseMappingFails_LeavesTheFileAtItsOldLength_AndTheOldMappingUsable"
+ }
+]

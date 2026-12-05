@@ -1,0 +1,24 @@
+# Mutants of the audit of 1b.8 that the harness does not kill, in two groups (id -> argument). Read by summarize_1b8.py and quoted in PROGRESS-S1.md.
+# EQUIVALENT: the mutant behaves like the original in every state that a caller or a test can reach (the argument says why); DEFENCE: a second line of defence behind a check that holds the same rule one call later, or an
+# effect that no assertion can see: not equivalent in every input, not killed, reported as such.
+EQUIVALENT = {
+    '1b8_A01': 'a run of the maximum LCP value can only begin at a rank of at least 2: LCP[1] is 0 (rank 1 follows the empty suffix) and the maximum is at least 1 whenever there is a longest repeat, so runStart = rank - 1 is at least 1 and `runStart >= 0` and `runStart > 0` select the same runs',
+    '1b8_M01': 'SuffixTreeAlgorithms.FindMaximalExactMatches begins with ArgumentNullException.ThrowIfNull(query) and ArgumentOutOfRangeException.ThrowIfLessThan(minLength, 1): the same exception type and parameter name come from the generic algorithm one call deeper',
+    '1b8_M02': 'SuffixTreeAlgorithms.FindMaximalUniqueMatches validates minLength and the value of uniqueness at its first lines (SuffixTreeAlgorithms.cs lines 285-288): the same exception, the same parameter name',
+    '1b8_M04': 'SuffixTreeAlgorithms.FindExactMatchAnchors begins with ArgumentNullException.ThrowIfNull(query) (SuffixTreeAlgorithms.cs line 105): the same exception and parameter name',
+    '1b8_S07': 'for the empty text the alphabet is empty, so the first symbol of any non-empty pattern is not in the symbol map and both descents (in memory and mapped) return false before the tables are touched: the guard is an early exit',
+    '1b8_S09': 'EdgeEquals begins with `expected.Length > text.Length - start` and returns false: with expected = pat.Slice(c) and start the same, it is the test `m - c > n - start` of the line before; both give the same false',
+    '1b8_N01': 'CollectLeaves is called by the generic algorithms for the node of a match of length at least 1 (the longest common substrings, the maximal exact matches, the child of such a node): never for the root or for the terminator leaf of the root, the only nodes whose interval holds rank 0',
+    '1b8_L01': 'PrevLess(0, bound) is reached only with bound 0 (PreviousSmaller(1): LCP[1] = 0), where it returns -1 either way, or from Lca with lo = 0, which returns the root first because the minimum over [1, hi] is LCP[1] = 0',
+    '1b8_L02': 'NextLessCore begins with `if (pos >= _length) return _length;`: the test of NextLess at the same value is a copy of it',
+    '1b8_W01': 'the order pass of the same Structure scan compares two adjacent suffixes at the offset of the stored LCP and wants the first of them to be smaller there: a stored value below the true one finds equal symbols at that offset and is refused first ("not in strictly ascending order after their k common symbols"), so `stored > h` and `stored != h` select the same files; checked on 19 decrements by one that keep the shape of the interval tree (six random texts of 300 symbols, an interior peak of the LCP array that stands two above both neighbours and below the maximum): all 19 refused by the order pass, and the harness (a kind of damage that draws exactly such peaks) found no file that only the Phi check refuses in 4 + 2 runs of 240 s and 120 s at 4 threads',
+    '1b8_O02': 'a negative LCP value cannot reach LeftmostOccurrence in the Checked mode: the 32-bit reader of CompactLcp refuses `(uint)v > (uint)Length` at every read (a negative value is a large unsigned one), and the 8- and 16-bit readers have no negative values; the check is a second line for the Trusted mode',
+}
+DEFENCE = {
+    '1b8_T06': 'the two tests of the mapped Traverse that keep an interval from being empty are redundant with each other: CheckFirst (`first <= lb`, mutant T08) makes every boundary larger than the left bound and the monotone rule on `next` keeps them increasing, so `b < a` cannot hold; and if it did, T06 would still be refused one iteration later by the same exception; only the events delivered before the exception differ. The existing unit tests do not kill it either (it was run against SesaReaderIsolationTests, SesaReaderHostileTests and SesaReaderCorruptionTests)',
+    '1b8_T08': 'the same pair as T06: with `first < lb` an interval whose first l-index is its left bound gets `b = a - 1`, which the test `b < a` of the next iteration refuses with the same exception; only the events delivered before it differ',
+}
+KILLED_BY_UNIT_TESTS = {
+    '1b8_S06': 'AChildAsDeepAsItsParent_IsRefusedByTheDescent_TheWalkAndTheNavigators (SesaReaderIsolationTests, 1b.7f): the harness does not draw a file whose LCP array gives a child the depth of its parent at a place that a pattern descends through; the unit test builds it',
+    '1b8_T07': 'the same test: the walk of Traverse over such a file',
+}

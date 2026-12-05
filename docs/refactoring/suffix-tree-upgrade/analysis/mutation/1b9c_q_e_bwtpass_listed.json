@@ -1,0 +1,18 @@
+[
+ {
+  "id": "W14",
+  "desc": "the SA buffer is zeroed",
+  "file": "src/SuffixTree/Algorithms/SuffixTree.Esa/External/Ph6/BwtPass.cs",
+  "old": "saBuf = arena.Allocate<uint>(readEntries, zero: false,",
+  "new": "saBuf = arena.Allocate<uint>(readEntries, zero: true,",
+  "filter": ""
+ },
+ {
+  "id": "W37",
+  "desc": "the BWT file is not completed",
+  "file": "src/SuffixTree/Algorithms/SuffixTree.Esa/External/Ph6/BwtPass.cs",
+  "old": "                file.Complete(fsync: false);\n",
+  "new": "",
+  "filter": ""
+ }
+]

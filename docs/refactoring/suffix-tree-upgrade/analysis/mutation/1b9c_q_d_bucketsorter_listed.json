@@ -1,0 +1,50 @@
+[
+ {
+  "id": "H33",
+  "desc": "RunTasks: the retries are not counted",
+  "file": "src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sort/BucketSorter.cs",
+  "old": "retries += Partition(task, order, work);",
+  "new": "Partition(task, order, work);",
+  "filter": ""
+ },
+ {
+  "id": "H41",
+  "desc": "RunTasks: the arena is not checked",
+  "file": "src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sort/BucketSorter.cs",
+  "old": "        arena.VerifyCanaries();\n        lock (_statsGate)",
+  "new": "        lock (_statsGate)",
+  "filter": ""
+ },
+ {
+  "id": "H55",
+  "desc": "Partition: a retry does not double the oversample",
+  "file": "src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sort/BucketSorter.cs",
+  "old": "                    oversample *= 2;\n",
+  "new": "",
+  "filter": ""
+ },
+ {
+  "id": "H59",
+  "desc": "Partition: an empty child is kept",
+  "file": "src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sort/BucketSorter.cs",
+  "old": "if (count == 0)\n                        {\n                            child.Dispose();\n                            continue;\n                        }",
+  "new": "if (count < 0)\n                        {\n                            child.Dispose();\n                            continue;\n                        }",
+  "filter": ""
+ },
+ {
+  "id": "H69",
+  "desc": "Partition: the seed ignores the attempt",
+  "file": "src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sort/BucketSorter.cs",
+  "old": "^ ((ulong)attempt * 0xD1B54A32D192ED03UL));",
+  "new": ");",
+  "filter": ""
+ },
+ {
+  "id": "H71",
+  "desc": "Partition: the writers expect the whole bucket",
+  "file": "src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sort/BucketSorter.cs",
+  "old": "(int)Math.Min((m / fan) + 16, 1 << 16)",
+  "new": "(int)Math.Min(m + 16, 1 << 16)",
+  "filter": ""
+ }
+]

@@ -1,0 +1,3 @@
+1b8_Z01	the facade forwards the span overload of the count to the string search of the value	killed(FAIL permutation:78a1d89d8f19ec3f:14:14:0 op memory-default:CheckEverything:CountOccurrences: [memory-default] n=14 text '\x00\x06\x05\x04\x07 \x02)
+1b8_Z02	the facade drops the uniqueness of MUM	killed(FAIL permutation:0f8467f02c7d3b65:58:58:0 op memory-default:CheckEverything:MUM: [memory-default] n=58 text '\x12\x173\x14! )&$\x062\x03\x19\x07\x1a6 \x13 \x02 %\x0e\x16-)
+1b8_Z03	the node count is one too large	killed(FAIL permutation:0f8467f02c7d3b65:58:58:0 op memory-default:CheckEverything:NodeCount: [memory-default] n=58 text '\x12\x173\x14! )&$\x062\x03\x19\x07\x1a6 \x13 \x02 %\x0e\x16-)

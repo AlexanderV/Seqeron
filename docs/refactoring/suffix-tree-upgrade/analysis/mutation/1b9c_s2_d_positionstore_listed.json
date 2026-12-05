@@ -1,0 +1,29 @@
+[
+ {
+  "id": "T02",
+  "desc": "RangePositions: At is shifted",
+  "file": "src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sort/PositionStore.cs",
+  "old": "public uint At(long index) => (uint)index;",
+  "new": "public uint At(long index) => (uint)index + 1;",
+  "filter": "(FullyQualifiedName~BucketSorterTests|FullyQualifiedName~SaBuilderTests.Families_WithTheDefaultParameters)",
+  "orig": "d_T02"
+ },
+ {
+  "id": "T06",
+  "desc": "FilePositions: Read ignores the start",
+  "file": "src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sort/PositionStore.cs",
+  "old": "_file.ReadExactAt(MemoryMarshal.AsBytes(dest), start * 4);",
+  "new": "_file.ReadExactAt(MemoryMarshal.AsBytes(dest), 0);",
+  "filter": "(FullyQualifiedName~BucketSorterTests|FullyQualifiedName~SaBuilderTests.Families_WithTheDefaultParameters)",
+  "orig": "d_T06"
+ },
+ {
+  "id": "T20",
+  "desc": "PosWriter: Dispose does not give the bytes back",
+  "file": "src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sort/PositionStore.cs",
+  "old": "            _files.Ledger.Remove(_written * 4);\n            RunStore.DeleteQuietly(_path);",
+  "new": "            RunStore.DeleteQuietly(_path);",
+  "filter": "(FullyQualifiedName~BucketSorterTests|FullyQualifiedName~SaBuilderTests.Families_WithTheDefaultParameters)",
+  "orig": "d_T20"
+ }
+]

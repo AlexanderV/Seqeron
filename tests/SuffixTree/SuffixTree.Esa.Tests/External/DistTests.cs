@@ -98,7 +98,7 @@ public unsafe class DistTests
             long chunks = (rows + r - 1) / r;
             int capacity = io / 8;
             long flushedBytes = ExpectedFlushedTuples(rows, r, capacity) * 8;
-            Assert.That(stats, Is.EqualTo(new DistStats(chunks, flushedBytes, flushedBytes)), $"round {round}: the tuples that outgrew a buffer are written and read once");
+            Assert.That(stats, Is.EqualTo(new DistStats(chunks, flushedBytes, flushedBytes, stats.Reservation)), $"round {round}: the tuples that outgrew a buffer are written and read once");
             Assert.That(counters.WriteBytes, Is.EqualTo(flushedBytes));
             Assert.That(counters.ReadBytes, Is.EqualTo((4 * rows) + flushedBytes), "the source once, the chunk files once");
             Assert.That(counters.MappedWriteBytes, Is.EqualTo(4 * rows), "the target through windows");
@@ -172,7 +172,7 @@ public unsafe class DistTests
         FileBits.WriteUInts(dir.File("sa.bin"), [0u]);
         DistStats s = Dist.BuildIsa(dir.File("sa.bin"), 0, dir.File("isa.bin"), Opt(dir, 8, 64, 64, 64));
         Assert.That(FileBits.ReadUInts(dir.File("isa.bin")), Is.EqualTo(new uint[] { 0 }));
-        Assert.That(s, Is.EqualTo(new DistStats(1, 0, 0)), "one tuple stays in its buffer");
+        Assert.That(s, Is.EqualTo(new DistStats(1, 0, 0, s.Reservation)), "one tuple stays in its buffer");
     }
 
     // ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -454,7 +454,11 @@ public unsafe class DistTests
             while (!stop.IsSet)
             {
                 (long, long) now = (counters.ScratchLiveBytes, counters.MappedWriteBytes);
-                if (now == last) continue;
+                if (now == last)
+                {
+                    Thread.Yield(); // a poller that never yields starves the builder on a runner with two cores
+                    continue;
+                }
                 series.Add(now);
                 last = now;
             }
@@ -466,9 +470,12 @@ public unsafe class DistTests
         long peak = stats.TupleBytesWritten;
         long targetBytes = 4L * (n + 1);
         Assert.That(peak, Is.GreaterThan(0));
-        int atPeak = series.FindIndex(x => x.Scratch == peak);
-        Assert.That(atPeak, Is.GreaterThanOrEqualTo(0), "the poller saw the peak");
-        long fallingWhileWriting = series.Skip(atPeak + 1).Count(x => x.Scratch > 0 && x.Scratch < peak && x.Mapped < targetBytes);
+        // Pass 1 writes no mapped byte of the target and pass 2 does, so the samples with Mapped > 0 are those of pass 2, where the scratch only falls. The exact peak is a state that lasts
+        // for microseconds (the end of pass 1 to the first release): a poller that is not scheduled just then, on a loaded runner, misses it (the CI of the slice pull requests did, twice),
+        // so the claim is made on the samples of pass 2 and not on the sample of the peak.
+        var passTwo = series.Where(x => x.Mapped > 0 && x.Mapped < targetBytes).ToList();
+        Assert.That(passTwo.Zip(passTwo.Skip(1)).All(p => p.Second.Scratch <= p.First.Scratch), Is.True, "the scratch bytes never rise while the target is being written");
+        long fallingWhileWriting = passTwo.Count(x => x.Scratch > 0 && x.Scratch < peak);
         Assert.That(fallingWhileWriting, Is.GreaterThanOrEqualTo(3), $"the live scratch bytes fell in steps while the target was still being written (series of {series.Count} values)");
     }
 

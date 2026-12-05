@@ -1,0 +1,10 @@
+[
+ {
+  "id": "F24",
+  "desc": "BUILD_INFO is refused only above twice its room",
+  "file": "src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sesa/SesaBuilder.cs",
+  "old": "if (length > capacity) throw new InvalidOperationException($\"BUILD_INFO has",
+  "new": "if (length > 2 * capacity) throw new InvalidOperationException($\"BUILD_INFO has",
+  "filter": "(FullyQualifiedName~Gap1b9cTests)"
+ }
+]
