@@ -18,7 +18,7 @@ The mixture coefficients alpha_1..alpha_n of the GenomeScope 2.0 k-mer spectrum 
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.GenomeScopeFit.cs#L254](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.GenomeScopeFit.cs#L254)
+- Source: [Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.GenomeScopeFit.cs#L264](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.GenomeScopeFit.cs#L264)
 - Algorithm: [Assembly Completeness](../../../algorithms/Assembly/Assembly_Completeness.md)
 
 ## Input Schema

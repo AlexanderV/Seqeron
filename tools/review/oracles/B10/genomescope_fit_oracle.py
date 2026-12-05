@@ -14,6 +14,7 @@ from scipy.stats import nbinom
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import genomescope_models as GM
 
+TE = 1   # --transform_exp (genomescope.R / nls_peak.R: y_transform = x**TE * y; model x**TE*length*predict)
 NUM_ROUNDS, START_SHIFT, TYPICAL_ERROR, MAX_ITER = 4, 5, 15, 200
 SCORE_CLOSE = 0.20
 P_TO_NUM_R = [0, 1, 2, 4, 6, 10]
@@ -35,12 +36,12 @@ def mixture(p, unique, r, k, d, kmercov, bias, x, top=0):
 def model(p, par, k, x, top=0):  # par = [d, r..., kmercov, bias, length]
     nr = num_r(p, top)
     d, r, kmercov, bias, length = par[0], par[1:1 + nr], par[1 + nr], par[2 + nr], par[3 + nr]
-    return x * length * mixture(p, False, r, k, d, kmercov, bias, x, top)
+    return x ** TE * length * mixture(p, False, r, k, d, kmercov, bias, x, top)
 
 def fit_one(p, x, y, k, kmercov0, length0, top=0):
     nr = num_r(p, top)
     x = x[:2000]; y = y[:2000]
-    yt = x * y
+    yt = x ** TE * y
     lo = np.array([0.0] + [1e-5] * nr + [0.0, 0.0, 0.0])
     hi = np.array([1.0] + [1.0] * nr + [np.inf] * 3)
     inits = [[0.001] * nr, [0.001 * (i + 1) for i in range(nr)], [0.001 * (nr - i) for i in range(nr)],
@@ -74,11 +75,11 @@ def mm(v, se): return max(0.0, v - 2 * se)
 def score(m, xo, yo, k):
     p, nr = m['p'], m['nr']
     pred = model(p, m['par'], k, xo, m['top'])
-    yt = xo * yo
+    yt = xo ** TE * yo
     kc = m['par'][1 + nr]; kcse = m['se'][1 + nr]
     kcf = max(1, math.floor(mm(kc, kcse)))
     ind = int(np.max(np.where(xo <= kcf)[0])) + 1 if np.any(xo <= kcf) else 1
-    err = (yt[:ind] - pred[:ind]) / xo[:ind]
+    err = (yt[:ind] - pred[:ind]) / xo[:ind] ** TE
     fz = -1
     for i in range(ind):
         if err[i] < 1.0:
@@ -105,7 +106,7 @@ def eval_model(xo, yo, k, m0, m1):
 
 def estimate_peak(xo, yo, x, y, k, p, topology=0):
     nk = float(np.sum(x * y))
-    yt = x * y
+    yt = x ** TE * y
     est1 = x[np.where(yt == yt.max())[0][0]]
     m00 = None
     for i in range(1, p + 1):
@@ -122,7 +123,7 @@ TOPS = [1, 1, 1, 2, 5, 16]
 def run(hist, k, p, max_kmercov=-1, topology=0):
     h = np.array(hist, dtype=float)
     prof = h[:-1]                       # drop overflow bin
-    kt = prof[:, 0] * prof[:, 1]
+    kt = prof[:, 0] ** TE * prof[:, 1]
     seg = kt[:TYPICAL_ERROR]
     start = int(np.max(np.where(seg == seg.min())[0])) + 1   # 1-based
     sm = kt[start - 1:]
@@ -155,11 +156,11 @@ def report(m, x, y, k):
     par, se = m['par'], m['se']
     d, r, kc, bias, length = par[0], par[1:1 + nr], par[1 + nr], par[2 + nr], par[3 + nr]
     pred = model(p, par, k, x, m['top'])
-    yt = x * y
+    yt = x ** TE * y
     kcov_lo = mm(kc, se[1 + nr])
     cut = max(1, math.floor(kcov_lo))
     ind = int(np.max(np.where(x <= cut)[0])) + 1 if np.any(x <= cut) else 1
-    err = (yt[:ind] - pred[:ind]) / x[:ind]
+    err = (yt[:ind] - pred[:ind]) / x[:ind] ** TE
     fz = -1
     for i in range(ind):
         if fz == -1:
@@ -214,7 +215,31 @@ TOPO_CASES = [
     dict(name='p4-top1-all', p=4, top=-1, true_top=1, k=21, L=8.0e5, hets=[0.004, 0.006, 0.008], d=0.05, kc=15.0, bias=0.4, err=8.0e5, xmax=300, seed=18),
 ]
 
+TRANSFORM_CASES = [
+    dict(name='te2-diploid-low-het', p=2, te=2, k=21, L=2.0e6, hets=[0.002], d=0.05, kc=30.0, bias=0.8, err=2.0e6, xmax=200, seed=21),
+    dict(name='te2-diploid-high-het', p=2, te=2, k=21, L=1.5e6, hets=[0.015], d=0.10, kc=40.0, bias=0.6, err=3.0e6, xmax=300, seed=22),
+    dict(name='te2-diploid-repeats', p=2, te=2, k=21, L=3.0e6, hets=[0.006], d=0.25, kc=25.0, bias=1.0, err=1.0e6, xmax=300, seed=23),
+    dict(name='te2-haploid', p=1, te=2, k=21, L=4.0e6, hets=[], d=0.08, kc=35.0, bias=0.7, err=2.5e6, xmax=200, seed=24),
+    dict(name='te3-triploid', p=3, te=3, k=21, L=1.0e6, hets=[0.004, 0.006], d=0.05, kc=20.0, bias=0.5, err=1.0e6, xmax=300, seed=25),
+    dict(name='te2-tetraploid', p=4, te=2, k=21, L=8.0e5, hets=[0.003, 0.002, 0.004, 0.003], d=0.05, kc=15.0, bias=0.4, err=8.0e5, xmax=300, seed=26),
+    dict(name='te0-diploid', p=2, te=0, k=21, L=2.0e6, hets=[0.004], d=0.05, kc=30.0, bias=0.8, err=2.0e6, xmax=200, seed=27),
+    dict(name='te4-diploid', p=2, te=4, k=21, L=2.0e6, hets=[0.004], d=0.05, kc=30.0, bias=0.8, err=2.0e6, xmax=200, seed=28),
+]
+
 if __name__ == '__main__':
+    if len(sys.argv) > 2 and sys.argv[2] == 'transform':
+        with open(sys.argv[1], 'w') as f:
+            for c in TRANSFORM_CASES:
+                hist = simulate(c['p'], c['k'], c['L'], c['hets'], c['d'], c['kc'], c['bias'], c['err'], c['xmax'], c['seed'])
+                globals()["TE"] = c["te"]
+                res = run(hist, c['k'], c['p'])
+                globals()["TE"] = 1
+                rec = dict(name=c['name'], ploidy=c['p'], transformExp=c['te'], k=c['k'],
+                           planted=dict(length=c['L'], hets=c['hets'], d=c['d'], kmercov=c['kc'], bias=c['bias']),
+                           hist=hist, expected=res)
+                f.write(json.dumps(rec) + '\n'); f.flush()
+                print(c['name'], None if res is None else {a: (round(b, 5) if not isinstance(b, list) else [round(t, 5) for t in b]) for a, b in res.items()})
+        sys.exit(0)
     if len(sys.argv) > 2 and sys.argv[2] == 'topology':
         with open(sys.argv[1], 'w') as f:
             for c in TOPO_CASES:

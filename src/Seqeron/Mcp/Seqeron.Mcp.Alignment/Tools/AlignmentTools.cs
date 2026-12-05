@@ -1128,7 +1128,7 @@ public class AlignmentTools
     }
 
     [McpServerTool(Name = "error_correct_reads_quake", Title = "Reads — Quake q-mer Error Correction (Kelley et al. 2010)", ReadOnly = true)]
-    [Description("Quality-aware substitution error correction of Quake (Kelley, Schatz & Salzberg 2010, Genome Biology 11:R116; github.com/davek44/Quake). q-mer counts: every k-mer occurrence adds the product over its k bases of max(0.25, 1 - 10^(-Q/10)) (canonical k-mers; occurrences with N or weight <= 1e-4 skipped). Trusted cut-off: the explicit cutoff (Quake -c) or the Quake coverage model (cov_model_qmer.r: error gamma + zeta-copy-number Normal mixture fitted by R-compatible BFGS; cut-off where the error/true likelihood ratio is closest to ratio, default 200). Each read: BWA 3' trim by trimQuality (-t 3), then untrusted k-mers form overlapping components whose error regions are searched best-first by likelihood with the learned quality-dependent nt-to-nt error model; the most likely substitution set making all affected k-mers trusted is applied unless a second trusted set lies within likelihood ratio 0.1 (ambiguous: read trimmed before the region). Reads shorter than minReadLength after correction/trimming are removed (keepUncorrected = Quake -u emits them unchanged, status Removed). Corrected bases get quality Phred 2. Reads ACGTN; qualities must be below Phred 60 (Quake max_qual). Not implemented: --gc per-AT cut-off, --int mode; the cut-off sample is a deterministic subsample and the error model one in-order learning pass.")]
+    [Description("Quality-aware substitution error correction of Quake (Kelley, Schatz & Salzberg 2010, Genome Biology 11:R116; github.com/davek44/Quake). q-mer counts: every k-mer occurrence adds the product over its k bases of max(0.25, 1 - 10^(-Q/10)) (canonical k-mers; occurrences with N or weight <= 1e-4 skipped). Trusted cut-off: the explicit cutoff (Quake -c) or the Quake coverage model (cov_model_qmer.r: error gamma + zeta-copy-number Normal mixture fitted by R-compatible BFGS; cut-off where the error/true likelihood ratio is closest to ratio, default 200). Each read: BWA 3' trim by trimQuality (-t 3), then untrusted k-mers form overlapping components whose error regions are searched best-first by likelihood with the learned quality-dependent nt-to-nt error model; the most likely substitution set making all affected k-mers trusted is applied unless a second trusted set lies within likelihood ratio 0.1 (ambiguous: read trimmed before the region). Reads shorter than minReadLength after correction/trimming are removed (keepUncorrected = Quake -u emits them unchanged, status Removed). Corrected bases get quality Phred 2. Reads ACGTN; qualities must be below Phred 60 (Quake max_qual). perAtCutoffs = Quake --gc (a separate cut-off for each AT count 1..k-1 of the k-mer, cov_model.py model_q_gc_cutoffs, 15000 counts per bin; atCutoffs = the k+1 explicit values of correct -a); integerCounts = Quake --int (count-kmers integer counts without quality weights and the cov_model.r Pareto-error histogram model; not combinable with the per-AT mode). The cut-off sample is a deterministic subsample and the error model one in-order learning pass.")]
     public static QuakeCorrectionResult ErrorCorrectReadsQuake(
         [Description("Input reads (ACGTN, any case).")] string[] reads,
         [Description("FASTQ quality strings, one per read, same length as the read.")] string[] qualities,
@@ -1139,7 +1139,11 @@ public class AlignmentTools
         [Description("BWA trim parameter (Quake -t, default 3).")] int trimQuality = 3,
         [Description("Minimum length of a returned read (Quake -l, default 30).")] int minReadLength = 30,
         [Description("Also return removed reads unchanged (Quake -u).")] bool keepUncorrected = false,
-        [Description("Learn the quality-dependent error model (default true); false = uniform 1/3 (Quake TESTING mode).")] bool learnErrorModel = true)
+        [Description("Learn the quality-dependent error model (default true); false = uniform 1/3 (Quake TESTING mode).")] bool learnErrorModel = true,
+        [Description("Quake --gc: fit one cut-off per AT count of the k-mer (default false).")] bool perAtCutoffs = false,
+        [Description("Quake --int: integer k-mer counts without quality weights and the cov_model.r model (default false).")] bool integerCounts = false,
+        [Description("Explicit per-AT cut-offs, k+1 values indexed by the number of A/T in the k-mer (the correct -a file); implies the per-AT mode.")] double[]? atCutoffs = null,
+        [Description("Counts per AT bin given to the per-AT model (quake.py uses 15000).")] int gcModelSampleSize = 15000)
     {
         var result = global::Seqeron.Genomics.Alignment.SequenceAssembler.ErrorCorrectReadsQuake(
             reads ?? Array.Empty<string>(), qualities ?? Array.Empty<string>(), kmerSize,
@@ -1152,34 +1156,60 @@ public class AlignmentTools
                 MinReadLength = minReadLength,
                 KeepUncorrected = keepUncorrected,
                 LearnErrorModel = learnErrorModel,
+                PerAtCutoffs = perAtCutoffs,
+                IntegerCounts = integerCounts,
+                AtCutoffs = atCutoffs,
+                GcModelSampleSize = gcModelSampleSize,
             });
         return new QuakeCorrectionResult(
             result.Reads.Select(r => new QuakeReadResult(r.Index, r.Sequence, r.Quality, r.Status.ToString())).ToArray(),
-            result.Cutoff, result.TrustedKmers);
+            result.Cutoff, result.TrustedKmers, result.AtCutoffs?.ToArray());
     }
 
     [McpServerTool(Name = "count_qmers", Title = "Reads — Quake q-mer Counts (count-qmers)", ReadOnly = true)]
-    [Description("Quality-weighted q-mer counts of Quake (Kelley, Schatz & Salzberg 2010; github.com/davek44/Quake count-qmers.cpp CountMers): every k-mer occurrence adds the product over its k bases of max(0.25, 1 - 10^(-Q/10)) (a perfect-quality occurrence counts 1); occurrences containing a non-ACGT base or with weight <= 1e-4 are skipped; a k-mer and its reverse complement share the lexicographically smaller key; counts are rounded to six decimals (Quake %f output). Returns the canonical k-mers ordered by k-mer.")]
+    [Description("Quality-weighted q-mer counts of Quake (Kelley, Schatz & Salzberg 2010; github.com/davek44/Quake count-qmers.cpp CountMers): every k-mer occurrence adds the product over its k bases of max(0.25, 1 - 10^(-Q/10)) (a perfect-quality occurrence counts 1); occurrences containing a non-ACGT base or with weight <= 1e-4 are skipped; a k-mer and its reverse complement share the lexicographically smaller key; counts are rounded to six decimals (Quake %f output). Returns the canonical k-mers ordered by k-mer. integerCounts = Quake --int (count-kmers.cpp): every occurrence counts 1 and the qualities are ignored.")]
     public static QmerCountsResult CountQmers(
         [Description("Reads (ACGTN, any case).")] string[] reads,
         [Description("FASTQ quality strings, one per read, same length as the read.")] string[] qualities,
         [Description("q-mer length (>= 1).")] int kmerSize,
-        [Description("ASCII offset of the qualities: 33 (Sanger/Illumina 1.8+) or 64; any value in [33, 126].")] int phredOffset = 33)
+        [Description("ASCII offset of the qualities: 33 (Sanger/Illumina 1.8+) or 64; any value in [33, 126].")] int phredOffset = 33,
+        [Description("Quake --int: integer counts (weight 1 per occurrence, qualities ignored).")] bool integerCounts = false)
     {
-        var counts = global::Seqeron.Genomics.Alignment.SequenceAssembler.CountQmers(
-            reads ?? Array.Empty<string>(), qualities ?? Array.Empty<string>(), kmerSize, phredOffset);
+        IReadOnlyDictionary<string, double> counts = integerCounts
+            ? global::Seqeron.Genomics.Alignment.SequenceAssembler.CountKmersQuake(reads ?? Array.Empty<string>(), kmerSize)
+                .ToDictionary(kv => kv.Key, kv => (double)kv.Value, StringComparer.Ordinal)
+            : global::Seqeron.Genomics.Alignment.SequenceAssembler.CountQmers(
+                reads ?? Array.Empty<string>(), qualities ?? Array.Empty<string>(), kmerSize, phredOffset);
         var items = counts.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => new QmerCountItem(kv.Key, kv.Value)).ToArray();
         return new QmerCountsResult(items, items.Length);
     }
 
     [McpServerTool(Name = "estimate_quake_cutoff", Title = "Reads — Quake Coverage Model Cut-off (cov_model_qmer.r)", ReadOnly = true)]
-    [Description("Quake's trusted / untrusted q-mer count cut-off (cov_model_qmer.r): the counts are modelled as a mixture of an error component, gamma(shape.e, scale.e) discretised on integer bins with weight p.e, and true q-mers with a zeta(zp.copy) copy number c in 1..30 and count ~ Normal(c*u.v, c*var.v); the six parameters are fitted by R optim BFGS (a port of vmmin) and the cut-off is the count in [argmax gamma density, 25] on a 0.01 grid whose error/true likelihood ratio is closest to the goal ratio. Large inputs are subsampled deterministically (evenly spaced) instead of random.sample. Fails (InvalidOperationException) when no reliable true-coverage peak exists.")]
+    [Description("Quake's trusted / untrusted q-mer count cut-off (cov_model_qmer.r): the counts are modelled as a mixture of an error component, gamma(shape.e, scale.e) discretised on integer bins with weight p.e, and true q-mers with a zeta(zp.copy) copy number c in 1..30 and count ~ Normal(c*u.v, c*var.v); the six parameters are fitted by R optim BFGS (a port of vmmin) and the cut-off is the count in [argmax gamma density, 25] on a 0.01 grid whose error/true likelihood ratio is closest to the goal ratio. Large inputs are subsampled deterministically (evenly spaced) instead of random.sample. Fails (InvalidOperationException) when no reliable true-coverage peak exists. integerCounts = Quake --int (cov_model.r: integer counts, Pareto(1, shape) error component on integer bins, histogram-weighted likelihood, BFGS maxit 5000, cut-off = smallest integer in 1..40 whose error/true ratio is below the goal). kmers (same length as counts) = Quake --gc: a separate cut-off for every AT count 1..k-1 (model_q_gc_cutoffs, 15000 counts per bin; atCutoffs holds the k+1 values of cutoffs.gc.txt, cutoff and the model fields are then 0).")]
     public static QuakeCutoffResult EstimateQuakeCutoff(
         [Description("Q-mer counts (e.g. from count_qmers); at least a few hundred values for a meaningful fit.")] double[] counts,
         [Description("Likelihood ratio goal of the cut-off (quake.py --ratio, default 200).")] int ratio = 200,
-        [Description("Maximum number of counts used (cov_model.py samples 30000).")] int sampleSize = 30000)
+        [Description("Maximum number of counts used (cov_model.py samples 30000; 15000 per AT bin with kmers).")] int sampleSize = 30000,
+        [Description("Quake --int: counts are integers >= 1 and the cov_model.r histogram model is fitted.")] bool integerCounts = false,
+        [Description("Quake --gc: the canonical k-mer of every count (same length as counts, all of the same length k >= 3); fits one cut-off per AT count.")] string[]? kmers = null)
     {
-        var m = global::Seqeron.Genomics.Alignment.SequenceAssembler.EstimateQuakeCutoff(counts, ratio, sampleSize);
+        if (kmers is not null)
+        {
+            if (integerCounts)
+                throw new ArgumentException("integerCounts and kmers (--gc) cannot be combined (Quake --gc reads a cutoffs.gc.txt that --int does not write).", nameof(kmers));
+            if (counts is null || kmers.Length != counts.Length)
+                throw new ArgumentException("kmers and counts must have the same length.", nameof(kmers));
+            if (kmers.Length == 0)
+                throw new ArgumentException("No k-mers.", nameof(kmers));
+            var table = new Dictionary<string, double>(StringComparer.Ordinal);
+            for (int i = 0; i < kmers.Length; i++) table[kmers[i]] = counts[i];
+            var at = global::Seqeron.Genomics.Alignment.SequenceAssembler.EstimateQuakeCutoffPerAt(table, kmers[0].Length, ratio, sampleSize == 30000 ? 15000 : sampleSize);
+            return new QuakeCutoffResult(0, 0, 0, 0, 0, 0, 0, 0, at);
+        }
+
+        var m = integerCounts
+            ? global::Seqeron.Genomics.Alignment.SequenceAssembler.EstimateQuakeCutoffInteger(counts, ratio)
+            : global::Seqeron.Genomics.Alignment.SequenceAssembler.EstimateQuakeCutoff(counts, ratio, sampleSize);
         return new QuakeCutoffResult(m.Cutoff, m.ZetaP, m.ErrorProbability, m.ErrorShape, m.ErrorScale, m.Mean, m.Variance, m.NegativeLogLikelihood);
     }
 

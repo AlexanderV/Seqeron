@@ -2661,6 +2661,20 @@ public static partial class SequenceAssembler
     /// <returns>The reduced links.</returns>
     public static IReadOnlyList<ScaffoldLink> TransitiveReduceLinks(
         IReadOnlyList<int> contigLengths, IReadOnlyList<ScaffoldLink> links, double c = SigmaTolerance, int maxMateEdges = 5)
+        => TransitiveReduceLinksCore(contigLengths, links, c, maxMateEdges, biconnectedPruning: true, out _);
+
+    /// <summary>
+    /// <see cref="TransitiveReduceLinks"/> with the biconnected-component restriction of Huson et al. §2.3 switchable and the
+    /// number of explored alternating-path extensions reported (<paramref name="pathExtensions"/>): the paper computes the
+    /// biconnected components (blocks) of the contig-mate-pair graph (nodes = contig ends; edges = contig edges and
+    /// mate-edges; Hopcroft &amp; Tarjan 1973, edge-labelled) and "only consider[s] paths that stay within the same component,
+    /// as two nodes must be in the same component to admit a reduction". A reduction path P closes a simple cycle with
+    /// the reduced edge e, and every edge of a simple cycle lies in one block, so the restriction never changes the result;
+    /// it only cuts the branch-and-bound search.
+    /// </summary>
+    internal static IReadOnlyList<ScaffoldLink> TransitiveReduceLinksCore(
+        IReadOnlyList<int> contigLengths, IReadOnlyList<ScaffoldLink> links, double c, int maxMateEdges,
+        bool biconnectedPruning, out long pathExtensions)
     {
         ArgumentNullException.ThrowIfNull(contigLengths);
         ArgumentNullException.ThrowIfNull(links);
@@ -2686,10 +2700,23 @@ public static partial class SequenceAssembler
             if (endB[i] != endA[i]) adjacency[endB[i]].Add(i);
         }
 
+        // Hopcroft-Tarjan blocks of the contig-mate-pair graph: mate-edge i = edge i, contig edge of contig j = edge links.Count + j.
+        int[]? block = null;
+        if (biconnectedPruning)
+        {
+            var graphEdges = new (int A, int B)[links.Count + contigLengths.Count];
+            for (int i = 0; i < links.Count; i++) graphEdges[i] = (endA[i], endB[i]);
+            for (int j = 0; j < contigLengths.Count; j++) graphEdges[links.Count + j] = (2 * j, 2 * j + 1);
+            block = BiconnectedEdgeBlocks(nodes, graphEdges);
+        }
+
+        long extensions = 0;
         foreach (int e in Enumerable.Range(0, links.Count).OrderByDescending(i => links[i].GapSize).ThenBy(i => i))
         {
             var path = new List<int>();
             var visited = new HashSet<int> { endA[e] };
+            int eBlock = block == null ? 0 : block[e];
+            if (eBlock < 0) continue;                       // a self-loop closes no path
             if (!FindReduction(endA[e], endB[e], 0, 0.0, 0.0)) continue;
             removed[e] = true;
             foreach (int m in path) weight[m] = Math.Min(weight[m] + weight[e], int.MaxValue);
@@ -2700,9 +2727,11 @@ public static partial class SequenceAssembler
                 foreach (int m in adjacency[node])
                 {
                     if (m == e || removed[m]) continue;
+                    if (block != null && block[m] != eBlock) continue;
                     int other = endA[m] == node ? endB[m] : endA[m];
                     if (other == node || visited.Contains(other)) continue;
                     double len = length + links[m].GapSize, varSum = variance + links[m].StdDev * links[m].StdDev;
+                    extensions++;
                     path.Add(m);
                     if (other == target)
                     {
@@ -2713,7 +2742,8 @@ public static partial class SequenceAssembler
                     else if (used + 1 < maxMateEdges)
                     {
                         int far = other ^ 1;                       // across the contig edge
-                        if (!visited.Contains(far) && far != target)
+                        if (!visited.Contains(far) && far != target
+                            && (block == null || block[links.Count + other / 2] == eBlock))
                         {
                             visited.Add(other); visited.Add(far);
                             if (FindReduction(far, target, used + 1, len + contigLengths[other / 2], varSum)) return true;
@@ -2728,10 +2758,84 @@ public static partial class SequenceAssembler
             }
         }
 
+        pathExtensions = extensions;
         var result = new List<ScaffoldLink>();
         for (int i = 0; i < links.Count; i++)
             if (!removed[i]) result.Add(links[i] with { Weight = (int)weight[i] });
         return result;
+    }
+
+    /// <summary>
+    /// Biconnected components (blocks) of an undirected multigraph, labelling every edge (Hopcroft &amp; Tarjan 1973,
+    /// "Algorithm 447: efficient algorithms for graph manipulation": depth-first search with the low-point test
+    /// <c>low(v) &gt;= num(u)</c> and a stack of edges). Edges are identified by index, so parallel edges are handled and a
+    /// self-loop gets block -1. Iterative (no recursion depth limit).
+    /// </summary>
+    internal static int[] BiconnectedEdgeBlocks(int vertexCount, IReadOnlyList<(int A, int B)> edges)
+    {
+        var adjacency = new List<int>[vertexCount];
+        for (int v = 0; v < vertexCount; v++) adjacency[v] = new List<int>();
+        var blockOf = new int[edges.Count];
+        Array.Fill(blockOf, -1);
+        for (int i = 0; i < edges.Count; i++)
+        {
+            if (edges[i].A == edges[i].B) continue;
+            adjacency[edges[i].A].Add(i);
+            adjacency[edges[i].B].Add(i);
+        }
+
+        var number = new int[vertexCount];
+        var low = new int[vertexCount];
+        Array.Fill(number, -1);
+        int counter = 0, blocks = 0;
+        var edgeStack = new Stack<int>();
+        var frames = new Stack<(int Vertex, int ParentEdge, int Next)>();
+        for (int root = 0; root < vertexCount; root++)
+        {
+            if (number[root] >= 0) continue;
+            number[root] = low[root] = counter++;
+            frames.Push((root, -1, 0));
+            while (frames.Count > 0)
+            {
+                var (u, parentEdge, next) = frames.Pop();
+                if (next < adjacency[u].Count)
+                {
+                    frames.Push((u, parentEdge, next + 1));
+                    int edge = adjacency[u][next];
+                    if (edge == parentEdge) continue;
+                    int v = edges[edge].A == u ? edges[edge].B : edges[edge].A;
+                    if (number[v] < 0)
+                    {
+                        edgeStack.Push(edge);
+                        number[v] = low[v] = counter++;
+                        frames.Push((v, edge, 0));
+                    }
+                    else if (number[v] < number[u])
+                    {
+                        edgeStack.Push(edge);               // back edge to an ancestor
+                        low[u] = Math.Min(low[u], number[v]);
+                    }
+                }
+                else if (frames.Count > 0)
+                {
+                    int parent = frames.Peek().Vertex;     // u's tree edge is parentEdge; finish it at the parent
+                    low[parent] = Math.Min(low[parent], low[u]);
+                    if (low[u] >= number[parent])
+                    {
+                        int popped;
+                        do
+                        {
+                            popped = edgeStack.Pop();
+                            blockOf[popped] = blocks;
+                        }
+                        while (popped != parentEdge);
+                        blocks++;
+                    }
+                }
+            }
+        }
+
+        return blockOf;
     }
 
     #endregion

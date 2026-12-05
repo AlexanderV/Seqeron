@@ -311,3 +311,9 @@ MCP (`Seqeron.Mcp.Alignment.Tests/EstimateGapSizeTests`, +2): `EstimateGapSize_L
 
 Long-read repeat resolution on the de Bruijn graph (Velvet Rock Band, `readCoherentGraph.c`) is specified in ASSEMBLY-DBG-001 (`ResolveRepeatsWithLongReads`); the contig-level scaffolding of this unit is unchanged.
 
+
+
+## R4-WP8 addendum (2026-12-05): Huson biconnected pruning (A21-30, F544)
+
+Behaviour: `TransitiveReduceLinks` restricts the alternating-path search to the biconnected component (Hopcroft-Tarjan edge blocks of the contig-mate-pair graph) of the reduced edge, as Huson et al. 2002 section 2.3 describes; the result is unchanged, the search is smaller (algorithm doc Scaffolding.md section 5.6). No new option. Evidence: R4-WP8 addendum.
+Tests (`SequenceAssembler_HusonBiconnected_Tests`): `TransitiveReduction_BiconnectedPruning_MatchesIndependentOracle_400Graphs` (reduced lists and path-extension counts identical with and without pruning; pruned search smaller in > 100 graphs, reduction removes links in > 100), `TransitiveReduction_PublicApi_IsThePrunedSearch`, `BiconnectedEdgeBlocks_TwoTrianglesSharingAVertex_AreTwoBlocks`, `BiconnectedEdgeBlocks_ParallelEdgesShareABlock_AndASelfLoopHasNone`, `TransitiveReduction_PathThroughAnotherBlock_IsNeverNeeded_AndPruningSkipsIt`, `TransitiveReduction_RandomGraphs_PrunedEqualsUnpruned_Property` (400 graphs). Oracle `tools/review/oracles/B10/huson_biconnected_oracle.py`; data `TestData/Assembly/scaffold_huson_biconnected_oracle.jsonl`.

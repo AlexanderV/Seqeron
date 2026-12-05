@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.NucmerAlign",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.AnchorExtension.cs#L149",
-  "description": "MUMmer 4 nucmer alignment of assembly 2 (query) against assembly 1 (reference): MUM anchors, mgaps clusters and postnuc anchor extension producing delta alignment records with real identity, similarity, error counts and delta-encoded indels.",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.AnchorExtension.cs#L151",
+  "description": "MUMmer 4 nucmer alignment of assembly 2 (query) against assembly 1 (reference): MUM anchors, mgaps clusters and postnuc anchor extension producing delta alignment records with real identity, similarity, error counts and delta-encoded indels. maxMatch = nucmer --maxmatch (all maximal exact matches regardless of uniqueness; conflicts with uniqueInBoth). samFormat = 'short' / 'long' (nucmer --sam-short / --sam-long) also returns the SAM text of printSAMAlignments in the sam field.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -109,6 +109,21 @@
       "reverseOnly": {
         "type": "boolean",
         "description": "Use only the reverse complement of the query sequences (nucmer -r/--reverse); conflicts with forwardOnly."
+      },
+      "maxMatch": {
+        "type": "boolean",
+        "description": "All maximal exact matches regardless of uniqueness (nucmer --maxmatch); conflicts with uniqueInBoth.",
+        "default": false
+      },
+      "samFormat": {
+        "type": "string",
+        "description": "SAM output: 'none' (default), 'short' (nucmer --sam-short) or 'long' (--sam-long: SEQ and MD tag); the text is returned in the sam field.",
+        "default": "none"
+      },
+      "samProgramVersion": {
+        "type": "string",
+        "description": "Version written in the @PG line of the SAM header (default 4.0.0).",
+        "default": "4.0.0"
       }
     },
     "required": [
@@ -216,13 +231,13 @@
         "assembly1": [
           {
             "id": "r",
-            "sequence": "\u2026(600 bp)"
+            "sequence": "…(600 bp)"
           }
         ],
         "assembly2": [
           {
             "id": "q",
-            "sequence": "\u2026(same, base 300 substituted)"
+            "sequence": "…(same, base 300 substituted)"
           }
         ]
       },

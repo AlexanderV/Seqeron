@@ -42,6 +42,12 @@
     <!-- ASSEMBLY-CORRECT-001 (B10 R1-WP21b, A9-6): Quake q-mer corrector oracle rows (tools/review/oracles/B10/quake_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\quake_correct_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\quake_model_oracle.jsonl" />
+    <!-- ASSEMBLY-CORRECT-001 (B10 R4-WP11a, A21-38): Quake int and gc oracle rows (tools/review/oracles/B10/quake_gc_int_oracle.py). -->
+    <EmbeddedResource Include="TestData\Assembly\quake_int_counts.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\quake_int_model.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\quake_gc_model.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\quake_gc_correct.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\quake_int_correct.jsonl" />
     <!-- ASSEMBLY-TRIM-001 (B10 R3-WP5): cutadapt adapter-trimming oracle rows (tools/review/oracles/B10/adapter_trim_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\cbs_matrix_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\seg_oracle.jsonl" />
@@ -56,6 +62,9 @@
     <EmbeddedResource Include="TestData\Assembly\bowtie2_local_mapq_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\dbg_read_arcs_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\scaffold_huson6_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\scaffold_huson_biconnected_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\tourbus_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\dfib_heap_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\tblastn_protein_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\tblastn_sumstats_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\tblastn_xdrop_oracle.jsonl" />
@@ -68,6 +77,13 @@
     <EmbeddedResource Include="TestData\Assembly\protein_gencode_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\genomescope_fit_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\genomescope_topology_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\genomescope_transform_oracle.jsonl" />
+    <!-- ASSEMBLY-COMPARE-001 (B10 R4-WP11a, A21-39): nucmer anchor-type and SAM oracle rows (tools/review/oracles/B10/nucmer_anchor_oracle.py, nucmer_sam_oracle.py). -->
+    <EmbeddedResource Include="TestData\Assembly\nucmer_anchor_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\nucmer_sam_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\promer_prepro_oracle.jsonl" />
+    <!-- ASSEMBLY-COMPARE-001 (B10 R4-WP11a, A21-40): dnadiff .report text oracle rows (tools/review/oracles/B10/dnadiff_report_format_oracle.py). -->
+    <EmbeddedResource Include="TestData\Assembly\dnadiff_report_format_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\besst_stddev_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\besst_insert_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\besst_lognormal_oracle.jsonl" />

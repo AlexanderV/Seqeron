@@ -615,7 +615,7 @@ public class ChromosomeTools
     // ===== WP24 (A13-3 / A13-4): nucmer anchor extension and delta-filter =====
 
     [McpServerTool(Name = "nucmer_align_assemblies", Title = "Assembly — nucmer alignments (anchor extension, delta records)", ReadOnly = true)]
-    [Description("MUMmer 4 nucmer alignment of assembly 2 (query) against assembly 1 (reference): MUM anchors, mgaps clusters, then postnuc anchor extension (anti-diagonal affine-gap aligner, match +3 / mismatch -7 / gap open -10 / extend -7, break length -b 200) producing delta alignment records with real block identity, similarity, error counts and delta-encoded indels. Coordinates 1-based inclusive; queryStart > queryEnd = reverse strand. Defaults of nucmer: -l 20, -c 65, -g 90, -d 0.12, -D 5, -b 200, extension on.")]
+    [Description("MUMmer 4 nucmer alignment of assembly 2 (query) against assembly 1 (reference): MUM anchors, mgaps clusters, then postnuc anchor extension (anti-diagonal affine-gap aligner, match +3 / mismatch -7 / gap open -10 / extend -7, break length -b 200) producing delta alignment records with real block identity, similarity, error counts and delta-encoded indels. Coordinates 1-based inclusive; queryStart > queryEnd = reverse strand. Defaults of nucmer: -l 20, -c 65, -g 90, -d 0.12, -D 5, -b 200, extension on. maxMatch = nucmer --maxmatch (all maximal exact matches regardless of uniqueness; conflicts with uniqueInBoth). samFormat = 'short' / 'long' (nucmer --sam-short / --sam-long) also returns the SAM text of printSAMAlignments (flag 0x10 reverse, 0x800 hard-clipped secondary alignments, MAPQ 30 or 10, CIGAR from the delta, NM tag; long adds SEQ and the MD tag) in the sam field.")]
     public static NucmerAlignmentsResult NucmerAlignAssemblies(
         [Description("Assembly 1 sequences (reference).")] IReadOnlyList<NamedSequence> assembly1,
         [Description("Assembly 2 sequences (query).")] IReadOnlyList<NamedSequence> assembly2,
@@ -632,23 +632,37 @@ public class ChromosomeTools
         [Description("Banded dynamic programming (nucmer --banded).")] bool banded = false,
         [Description("Anchors unique in both sequences (nucmer --mum) instead of the reference only (--mumreference, default).")] bool uniqueInBoth = false,
         [Description("Use only the forward strand of the query sequences (nucmer -f/--forward); conflicts with reverseOnly.")] bool forwardOnly = false,
-        [Description("Use only the reverse complement of the query sequences (nucmer -r/--reverse); conflicts with forwardOnly.")] bool reverseOnly = false)
+        [Description("Use only the reverse complement of the query sequences (nucmer -r/--reverse); conflicts with forwardOnly.")] bool reverseOnly = false,
+        [Description("All maximal exact matches regardless of uniqueness (nucmer --maxmatch); conflicts with uniqueInBoth.")] bool maxMatch = false,
+        [Description("SAM output: 'none' (default), 'short' (nucmer --sam-short) or 'long' (--sam-long: SEQ and MD tag); the text is returned in the sam field.")] string samFormat = "none",
+        [Description("Version written in the @PG line of the SAM header (default 4.0.0).")] string samProgramVersion = "4.0.0")
     {
         ArgumentNullException.ThrowIfNull(assembly1);
         ArgumentNullException.ThrowIfNull(assembly2);
+        string sam = samFormat?.Trim().ToLowerInvariant() ?? "none";
+        if (sam is not ("none" or "short" or "long"))
+            throw new ArgumentException("samFormat must be 'none', 'short' or 'long'", nameof(samFormat));
+        if (maxMatch && uniqueInBoth)
+            throw new ArgumentException("maxMatch and uniqueInBoth conflict (nucmer: --maxmatch conflicts with --mum)", nameof(maxMatch));
         if (forwardOnly && reverseOnly)
             throw new ArgumentException("forwardOnly and reverseOnly conflict (nucmer: -r conflicts with -f)", nameof(reverseOnly));
 
-        return new(SourceGa.NucmerAlign(
-            assembly1.Select(s => (s.Id, s.Sequence)),
-            assembly2.Select(s => (s.Id, s.Sequence)),
-            new SourceGa.NucmerOptions
-            {
-                MinMatch = minMatch, MinCluster = minCluster, MaxGap = maxGap, DiagonalFactor = diagonalFactor,
-                DiagonalDifference = diagonalDifference, BreakLength = breakLength, Extend = extend, Optimize = optimize,
-                Simplify = simplify, MinAlignment = minAlignment, Banded = banded, UniqueInBoth = uniqueInBoth,
-                ForwardOnly = forwardOnly, ReverseOnly = reverseOnly,
-            }));
+        var opts = new SourceGa.NucmerOptions
+        {
+            MinMatch = minMatch, MinCluster = minCluster, MaxGap = maxGap, DiagonalFactor = diagonalFactor,
+            DiagonalDifference = diagonalDifference, BreakLength = breakLength, Extend = extend, Optimize = optimize,
+            Simplify = simplify, MinAlignment = minAlignment, Banded = banded, UniqueInBoth = uniqueInBoth,
+            ForwardOnly = forwardOnly, ReverseOnly = reverseOnly, MaxMatch = maxMatch,
+        };
+        var reference = assembly1.Select(s => (s.Id, s.Sequence)).ToList();
+        var query = assembly2.Select(s => (s.Id, s.Sequence)).ToList();
+        if (sam == "none")
+            return new(SourceGa.NucmerAlign(reference, query, opts));
+
+        // the SAM writer applies its own -L filter and counts the unfiltered alignments for MAPQ: align unfiltered, filter the records as the delta writer
+        var all = SourceGa.NucmerAlign(reference, query, opts with { MinAlignment = 0 });
+        var items = all.Where(a => !(Math.Abs(a.ReferenceEnd - a.ReferenceStart) + 1 < minAlignment && Math.Abs(a.QueryEnd - a.QueryStart) + 1 < minAlignment)).ToList();
+        return new(items, SourceGa.FormatNucmerSam(all, reference, query, sam == "long", minAlignment, samProgramVersion ?? "4.0.0"));
     }
 
     [McpServerTool(Name = "delta_filter_alignments", Title = "Assembly — delta-filter (MUMmer alignment filtering)", ReadOnly = true)]
@@ -688,14 +702,17 @@ public class ChromosomeTools
     // ===== WP25 (A13-5 / A13-6): dnadiff statistics and Mash sketch comparison =====
 
     [McpServerTool(Name = "dnadiff_assemblies", Title = "Assembly — dnadiff statistics (aligned bases, identity, SNPs, rearrangements)", ReadOnly = true)]
-    [Description("MUMmer 4 dnadiff report of assembly 2 (query) against assembly 1 (reference): nucmer alignments filtered 1-to-1 (delta-filter -1) and M-to-M (-m); aligned sequences/bases and percent, alignment counts, lengths and weighted AvgIdentity (show-coords), breakpoints, relocations (JMP), translocations (SEQ), inversions (INV), insertions and tandem insertions (show-diff), TotalSNPs / TotalIndels and good (buffer >= 20) ones with per-base-pair counts (show-snps -rlTHC), plus the show-diff feature rows and unaligned records.")]
+    [Description("MUMmer 4 dnadiff report of assembly 2 (query) against assembly 1 (reference): nucmer alignments filtered 1-to-1 (delta-filter -1) and M-to-M (-m); aligned sequences/bases and percent, alignment counts, lengths and weighted AvgIdentity (show-coords), breakpoints, relocations (JMP), translocations (SEQ), inversions (INV), insertions and tandem insertions (show-diff), TotalSNPs / TotalIndels and good (buffer >= 20) ones with per-base-pair counts (show-snps -rlTHC), plus the show-diff feature rows and unaligned records. reportText = true also returns the text of dnadiff's .report file (MakeReport layout of dnadiff.pl, SNP pair rows in a fixed order) in the reportText field.")]
     public static SourceGa.DnadiffReport DnadiffAssemblies(
         [Description("Assembly 1 sequences (reference).")] IReadOnlyList<NamedSequence> assembly1,
         [Description("Assembly 2 sequences (query).")] IReadOnlyList<NamedSequence> assembly2,
         [Description("nucmer minimum exact match length (-l; default 20).")] int minMatch = 20,
         [Description("nucmer minimum cluster length (-c; default 65).")] int minCluster = 65,
         [Description("nucmer maximum gap between clustered anchors (-g; default 90).")] int maxGap = 90,
-        [Description("Buffer from alignment ends / neighbouring variants for a SNP or indel to count as good (dnadiff SNPBuff; default 20).")] int goodVariantBuffer = 20)
+        [Description("Buffer from alignment ends / neighbouring variants for a SNP or indel to count as good (dnadiff SNPBuff; default 20).")] int goodVariantBuffer = 20,
+        [Description("Also return the dnadiff .report text in the reportText field (default false).")] bool reportText = false,
+        [Description("First word of the delta header line of the report text (nucmer's reference file argument; default 'reference').")] string referenceName = "reference",
+        [Description("Second word of the delta header line of the report text (default 'query').")] string queryName = "query")
     {
         if (assembly1 is null)
             throw new ArgumentException("Assembly 1 cannot be null", nameof(assembly1));
@@ -708,7 +725,7 @@ public class ChromosomeTools
         if (goodVariantBuffer < 0)
             throw new ArgumentException("goodVariantBuffer must be non-negative", nameof(goodVariantBuffer));
 
-        return SourceGa.Dnadiff(
+        var report = SourceGa.Dnadiff(
             assembly1.Select(s => (s.Id, s.Sequence)),
             assembly2.Select(s => (s.Id, s.Sequence)),
             new SourceGa.DnadiffOptions
@@ -716,6 +733,7 @@ public class ChromosomeTools
                 Nucmer = new SourceGa.NucmerOptions { MinMatch = minMatch, MinCluster = minCluster, MaxGap = maxGap },
                 GoodVariantBuffer = goodVariantBuffer,
             });
+        return reportText ? report with { ReportText = SourceGa.FormatDnadiffReport(report, referenceName ?? "reference", queryName ?? "query") } : report;
     }
 
     [McpServerTool(Name = "compare_assemblies_minhash", Title = "Assembly — Mash sketch comparison (bottom-s MinHash)", ReadOnly = true)]
@@ -1147,7 +1165,7 @@ public class ChromosomeTools
 
     // ---- GenomeScope 2.0 k-mer spectrum fit (B10 R1-WP23, A11-4) ----
     [McpServerTool(Name = "fit_genomescope_model", Title = "Assembly — GenomeScope 2.0 k-mer spectrum model fit", ReadOnly = true)]
-    [Description("Fit the GenomeScope 2.0 negative-binomial mixture (ploidy 1-6, topology 0 = default or the restricted genotype-class models of -t: 1 for ploidy 1-3, 1-2 for 4, 1-5 for 5, 1-16 for 6, -1 = try all topologies of the ploidy and keep the better; optimizer 'boundedLm' (default: bounded Levenberg-Marquardt) or 'minpack' (port of MINPACK lmdif with the clamped bounds of minpack.lm nlsLM, factor 0.1, maxiter 200, as GenomeScope runs it)) to a k-mer count histogram and report haploid genome size, heterozygosity (sum of the het rates), repeat length and fraction, unique length, per-base sequencing error rate, k-mer coverage, over-dispersion and model amplitude. The last histogram row is dropped as the overflow bin (as genomescope.R) unless dropOverflowBin = false. Fails when no model converges.")]
+    [Description("Fit the GenomeScope 2.0 negative-binomial mixture (ploidy 1-6, topology 0 = default or the restricted genotype-class models of -t: 1 for ploidy 1-3, 1-2 for 4, 1-5 for 5, 1-16 for 6, -1 = try all topologies of the ploidy and keep the better; optimizer 'boundedLm' (default: bounded Levenberg-Marquardt) or 'minpack' (port of MINPACK lmdif with the clamped bounds of minpack.lm nlsLM, factor 0.1, maxiter 200, as GenomeScope runs it); transformExp = GenomeScope --transform_exp t: the fit target is the transformed histogram x^t*y, default 1) to a k-mer count histogram and report haploid genome size, heterozygosity (sum of the het rates), repeat length and fraction, unique length, per-base sequencing error rate, k-mer coverage, over-dispersion and model amplitude. The last histogram row is dropped as the overflow bin (as genomescope.R) unless dropOverflowBin = false. Fails when no model converges.")]
     public static GenomeScopeFitResult FitGenomeScopeModel(
         [Description("k-mer histogram (coverage, frequency), ascending coverage from 1 (jellyfish histo / kmc_tools histogram).")] IReadOnlyList<KmerHistogramBin> histogram,
         [Description("k-mer length (>= 1).")] int k,
@@ -1156,10 +1174,13 @@ public class ChromosomeTools
         [Description("Initial k-mer coverage; -1 = detect (GenomeScope --kmercov).")] double initialKmerCoverage = -1,
         [Description("Drop the last histogram row (overflow bin), as genomescope.R (default true).")] bool dropOverflowBin = true,
         [Description("GenomeScope -t topology: 0 (default), 1..max of the ploidy (ploidy 1-3: 1; 4: 2; 5: 5; 6: 16) or -1 to fit all topologies of the ploidy and keep the best.")] int topology = 0,
-        [Description("Optimiser: 'boundedLm' (default; the library's bounded Levenberg-Marquardt) or 'minpack' (MINPACK lmdif as nlsLM: clamped bounds, forward-difference Jacobian).")] string optimizer = "boundedLm")
+        [Description("Optimiser: 'boundedLm' (default; the library's bounded Levenberg-Marquardt) or 'minpack' (MINPACK lmdif as nlsLM: clamped bounds, forward-difference Jacobian).")] string optimizer = "boundedLm",
+        [Description("GenomeScope --transform_exp: the model is fitted to x^transformExp * y vs x (default 1; integer in [-10, 10]).")] int transformExp = 1)
     {
         if (histogram is null)
             throw new ArgumentException("Histogram cannot be null", nameof(histogram));
+        if (transformExp is < -10 or > 10)
+            throw new ArgumentException("transformExp must be within [-10, 10]", nameof(transformExp));
         if (k < 1)
             throw new ArgumentException("k must be at least 1", nameof(k));
         if (ploidy is < 1 or > 6)
@@ -1172,7 +1193,8 @@ public class ChromosomeTools
                 "boundedlm" or "bounded-lm" or "default" or null => SourceGa.GenomeScopeOptimizer.BoundedLevenbergMarquardt,
                 "minpack" or "nlslm" => SourceGa.GenomeScopeOptimizer.Minpack,
                 _ => throw new ArgumentException("optimizer must be 'boundedLm' or 'minpack'", nameof(optimizer)),
-            })
+            },
+            transformExp)
             ?? throw new InvalidOperationException("GenomeScope model did not converge");
         return new GenomeScopeFitResult(
             f.Ploidy, f.K, f.Repetitiveness, f.Heterozygosities, f.Heterozygosity, f.KmerCoverage, f.KmerCoverageStdErr,

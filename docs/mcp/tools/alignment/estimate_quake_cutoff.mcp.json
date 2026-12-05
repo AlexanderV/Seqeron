@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.EstimateQuakeCutoff",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Quake.cs#L182",
-  "description": "Quake's trusted / untrusted q-mer count cut-off (cov_model_qmer.r): the counts are modelled as a mixture of an error component, gamma(shape.e, scale.e) discretised on integer bins with weight p.e, and true q-mers with a zeta(zp.copy) copy number c in 1..30 and count ~ Normal(c*u.v, c*var.v); the six parameters are fitted by R optim BFGS (a port of vmmin) and the cut-off is the count in [argmax gamma density, 25] on a 0.01 grid whose error/true likelihood ratio is closest to the goal ratio. Large inputs are subsampled deterministically (evenly spaced) instead of random.sample. Fails (InvalidOperationException) when no reliable true-coverage peak exists.",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Quake.cs#L218",
+  "description": "Quake's trusted / untrusted q-mer count cut-off (cov_model_qmer.r): the counts are modelled as a mixture of an error component, gamma(shape.e, scale.e) discretised on integer bins with weight p.e, and true q-mers with a zeta(zp.copy) copy number c in 1..30 and count ~ Normal(c*u.v, c*var.v); the six parameters are fitted by R optim BFGS (a port of vmmin) and the cut-off is the count in [argmax gamma density, 25] on a 0.01 grid whose error/true likelihood ratio is closest to the goal ratio. Large inputs are subsampled deterministically (evenly spaced) instead of random.sample. Fails (InvalidOperationException) when no reliable true-coverage peak exists. integerCounts = Quake --int (cov_model.r: integer counts, Pareto(1, shape) error component on integer bins, histogram-weighted likelihood, BFGS maxit 5000, cut-off = smallest integer in 1..40 whose error/true ratio is below the goal). kmers (same length as counts) = Quake --gc: a separate cut-off for every AT count 1..k-1 (model_q_gc_cutoffs, 15000 counts per bin; atCutoffs holds the k+1 values of cutoffs.gc.txt, cutoff and the model fields are then 0).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -23,6 +23,18 @@
         "type": "integer",
         "description": "Maximum number of counts used (cov_model.py samples 30000).",
         "default": 30000
+      },
+      "integerCounts": {
+        "type": "boolean",
+        "description": "Quake --int: counts are integers >= 1 and the cov_model.r histogram model is fitted.",
+        "default": false
+      },
+      "kmers": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Quake --gc: the canonical k-mer of every count (same length as counts, all of length k >= 3); fits one cut-off per AT count."
       }
     },
     "required": [

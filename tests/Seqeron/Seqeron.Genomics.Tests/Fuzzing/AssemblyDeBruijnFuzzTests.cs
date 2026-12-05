@@ -777,6 +777,52 @@ public class AssemblyDeBruijnFuzzTests
         }
     }
 
+    // R4-WP8 (A21-29): Tour Bus on indel / palindromic / equal-coverage bubbles (unequal aligned lengths split nodes, a slow node that is the
+    // twin of a fast node folds, equal arrival times go to Velvet's Fibonacci-heap order). Properties: never invents k-mers, deterministic,
+    // independent of the order of the reads (nodes are numbered by spelling, not by read order), no exception, with and without a cut-off.
+    [Test]
+    [CancelAfter(90_000)]
+    public void AssembleDeBruijn_IndelAndPalindromeBubbles_VelvetTourBus_IsOrderIndependent_AndOnlyRemovesKmers()
+    {
+        var rng = new Random(143_540);
+        for (int trial = 0; trial < 400; trial++)
+        {
+            int k = new[] { 5, 7, 9 }[rng.Next(3)];
+            string arm = RandomRead(rng, rng.Next(k + 3, k + 12));
+            string genome = RandomRead(rng, rng.Next(8, 20)) + arm + RandomRead(rng, rng.Next(0, 3)) + ReverseComplementOf(arm) + RandomRead(rng, rng.Next(8, 20));
+            if (rng.Next(2) == 0)
+                genome = RandomRead(rng, rng.Next(50, 100));
+            int at = rng.Next(k + 2, genome.Length - k - 2);
+            string variant = rng.Next(3) switch
+            {
+                0 => genome.Remove(at, rng.Next(1, 4)),
+                1 => genome.Insert(at, RandomRead(rng, rng.Next(1, 4))),
+                _ => genome[..at] + (genome[at] == 'A' ? 'C' : 'A') + genome[(at + 1)..],
+            };
+            int readLength = rng.Next(k + 5, k + 15);
+            int depthGenome = rng.Next(2, 6), depthVariant = rng.Next(0, 3) == 0 ? depthGenome : rng.Next(1, 3);
+            var reads = new List<string>();
+            foreach (var (source, depth) in new[] { (genome, depthGenome), (variant, depthVariant) })
+            {
+                for (int i = 0; i < Math.Max(1, depth * source.Length / readLength) + 2; i++)
+                    reads.Add(Orient(rng, source.Substring(rng.Next(0, Math.Max(1, source.Length - readLength)), Math.Min(readLength, source.Length))));
+            }
+
+            bool clip = rng.Next(2) == 0;
+            double cutoff = rng.Next(3) == 0 ? 2 : 0;
+            var prm = new SequenceAssembler.AssemblyParameters(KmerSize: k, MinContigLength: 1);
+            var raw = SequenceAssembler.AssembleDeBruijn(reads, prm, true, clipTips: false, removeBubbles: false, arcsFromReadAdjacencyOnly: false);
+            var run = SequenceAssembler.AssembleDeBruijn(reads, prm, true, clip, 0, cutoff, false, true, 100, 0.2, 3, arcsFromReadAdjacencyOnly: false);
+            var shuffled = reads.OrderBy(_ => rng.Next()).ToList();
+            var again = SequenceAssembler.AssembleDeBruijn(shuffled, prm, true, clip, 0, cutoff, false, true, 100, 0.2, 3, arcsFromReadAdjacencyOnly: false);
+
+            var allowed = new HashSet<string>(KmersOf(raw.Contigs, k), StringComparer.Ordinal);
+            allowed.UnionWith(allowed.ToList().Select(ReverseComplementOf));
+            KmersOf(run.Contigs, k).Should().OnlyContain(x => allowed.Contains(x), "bubble removal never invents k-mers");
+            again.Contigs.OrderBy(c => c, StringComparer.Ordinal).Should().Equal(run.Contigs.OrderBy(c => c, StringComparer.Ordinal), "the Tour Bus order does not depend on the order of the reads");
+        }
+    }
+
     private static string Orient(Random rng, string read) => rng.Next(2) == 0 ? read : ReverseComplementOf(read);
 
     #endregion

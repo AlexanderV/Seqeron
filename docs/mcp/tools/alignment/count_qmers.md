@@ -1,6 +1,6 @@
 # count_qmers
 
-Quality-weighted q-mer counts of Quake (Kelley, Schatz & Salzberg 2010; count-qmers.cpp CountMers): every k-mer occurrence adds the product over its k bases of max(0.25, 1 - 10^(-Q/10)) (a perfect-quality occurrence counts 1); occurrences containing a non-ACGT base or with weight <= 1e-4 are skipped; a k-mer and its reverse complement share the lexicographically smaller key; counts are rounded to six decimals (Quake %f output). Returns the canonical k-mers ordered by k-mer.
+Quality-weighted q-mer counts of Quake (Kelley, Schatz & Salzberg 2010; github.com/davek44/Quake count-qmers.cpp CountMers): every k-mer occurrence adds the product over its k bases of max(0.25, 1 - 10^(-Q/10)) (a perfect-quality occurrence counts 1); occurrences containing a non-ACGT base or with weight <= 1e-4 are skipped; a k-mer and its reverse complement share the lexicographically smaller key; counts are rounded to six decimals (Quake %f output). Returns the canonical k-mers ordered by k-mer. integerCounts = Quake --int (count-kmers.cpp): every occurrence counts 1 and the qualities are ignored.
 
 ## Overview
 
@@ -14,7 +14,7 @@ Quality-weighted q-mer counts of Quake (Kelley, Schatz & Salzberg 2010; count-qm
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Quake.cs#L124](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Quake.cs#L124)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Quake.cs#L137](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Quake.cs#L137)
 - Algorithm: [Error_Correction.md](../../../algorithms/Assembly/Error_Correction.md) section 5.3 (Quake q-mer counts)
 
 ## Input Schema
@@ -25,6 +25,7 @@ Quality-weighted q-mer counts of Quake (Kelley, Schatz & Salzberg 2010; count-qm
 | `qualities` | array | Yes | FASTQ quality strings, one per read, same length as the read. |
 | `kmerSize` | integer | Yes | q-mer length (>= 1). |
 | `phredOffset` | integer | No | ASCII offset of the qualities: 33 or 64; any value in [33, 126]. (default: 33) |
+| `integerCounts` | boolean | No | Quake `--int` (`count-kmers.cpp`): every occurrence counts 1, the qualities are ignored. (default: false) |
 
 ## Output Schema
 

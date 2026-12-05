@@ -18,7 +18,7 @@ Writes nucmer alignment records (as returned by nucmer_align_assemblies / delta_
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Dnadiff.cs#L271](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Dnadiff.cs#L271)
+- Source: [Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Dnadiff.cs#L446](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Dnadiff.cs#L446)
 - Algorithm: [Assembly Comparison](../../../algorithms/Assembly/Assembly_Comparison.md)
 
 ## Input Schema

@@ -18,7 +18,7 @@ Fit the GenomeScope 2.0 negative-binomial mixture (ploidy 1-6, topology 0 or any
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.GenomeScopeFit.cs#L90](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.GenomeScopeFit.cs#L90)
+- Source: [GenomeAssemblyAnalyzer.GenomeScopeFit.cs#L94](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.GenomeScopeFit.cs#L94)
 - Algorithm: [Assembly Completeness](../../../algorithms/Assembly/Assembly_Completeness.md)
 
 ## Input Schema
@@ -33,6 +33,7 @@ Fit the GenomeScope 2.0 negative-binomial mixture (ploidy 1-6, topology 0 or any
 | `dropOverflowBin` | boolean | No | Drop the last histogram row (overflow bin), as genomescope.R (default true). |
 | `topology` | integer | No | GenomeScope -t topology: 0 (default), 1..max of the ploidy (ploidy 1-3: 1; 4: 2; 5: 5; 6: 16) or -1 to fit all topologies of the ploidy and keep the best. |
 | `optimizer` | string | No | `boundedLm` (default; the library's bounded Levenberg-Marquardt) or `minpack` (MINPACK lmdif as R's nlsLM: clamped bounds, forward-difference Jacobian, factor 0.1, maxiter 200). |
+| `transformExp` | integer | No | GenomeScope `--transform_exp` t (integer in [-10, 10]): the model is fitted to the transformed histogram x^t * y (residuals, valley search, start coverage, error k-mers and model score follow `nls_peak.R` / `score_model.R`); totals stay in the original scale. (default: 1) |
 
 ## Output Schema
 

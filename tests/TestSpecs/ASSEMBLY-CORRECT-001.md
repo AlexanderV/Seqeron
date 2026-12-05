@@ -275,3 +275,7 @@ A19-26 MCP `count_qmers` / `estimate_quake_cutoff` (`QuakeQmerToolsTests`, Mcp.A
 ## R3-WP2 addendum — F342 (A20-3) — `ErrorCorrectReads(reads, k, cutoff)` default = Musket preset
 
 Tests: SequenceAssembler_ErrorCorrectReads_Tests.ErrorCorrectReads_Default_IsTheMusketPreset_TwoSidedStaysExplicit; AutoCutoff / oracle "Default" rows now pass `TwoSided` explicitly.
+
+## R4-WP11a addendum (2026-12-05): Quake `--gc` / `--int` (A21-38, F550-F551)
+
+`SequenceAssembler_QuakeGcInt_Tests` (oracle `quake_gc_int_oracle.py`): `CountKmersQuake_MatchesOracle_24Cases`, `CountKmersQuake_HandWorked_CanonicalAndNSkipped`, `EstimateQuakeCutoffInteger_MatchesOracle_40Cases` (26 fits, 14 R failures; well-posed fits equal to 6 digits), `EstimateQuakeCutoffInteger_Validation`, `EstimateQuakeCutoffPerAt_MatchesOracle_14Spectra`, `EstimateQuakeCutoffPerAt_EmptyBinOrWrongLength_Throws`, `ErrorCorrectReadsQuake_PerAtCutoffs_MatchesOracle_60Cases`, `ErrorCorrectReadsQuake_IntegerCounts_MatchesOracle_40Cases`, `ErrorCorrectReadsQuake_PerAtResult_ReportsCutoffs_AndModelFailureThrows`, `ErrorCorrectReadsQuake_PerAtCutoffs_EqualScalarWhenAllEqual`. MCP (`QuakeGcIntToolsTests`): `CountQmers_IntegerCounts_DelegatesToCountKmersQuake`, `ErrorCorrectReadsQuake_AtCutoffsAndIntegerCounts_DelegateToCore`, `EstimateQuakeCutoff_IntegerCounts_MatchesLibrary_AndGcMode_ReturnsAtCutoffs`. The model cut-off of `ErrorCorrectReadsQuake` is rounded to 7 significant digits (R `cat`); the Quake fuzz tests are unchanged.

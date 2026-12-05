@@ -21,11 +21,11 @@ Runs the nucmer pipeline ([nucmer_align_assemblies](nucmer_align_assemblies.md))
 `[Feature Estimates]` Breakpoints, Relocations (JMP), Translocations (SEQ), Inversions (INV), Insertions and TandemIns (show-diff -r/-q),
 and `[SNPs]` TotalSNPs / TotalIndels with per-base-pair counts and the good ones (buffer >= 20; show-snps `-rlTHC`). The show-diff feature
 rows (`BRK`, `GAP`, `DUP`, `JMP`, `INV`, `SEQ`) and the unaligned records are returned as well. `variantCounts` keys are reference+query
-symbols (`AG`; `A.` = reference base missing in the query, `.T` = extra query base).
+symbols (`AG`; `A.` = reference base missing in the query, `.T` = extra query base). With `reportText` the `.report` text itself is returned too (`FormatDnadiffReport`: the `%-15s %20s %20s` / `%10d(%.4f%%)` / `%20.4f` layout of `MakeReport`).
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.Dnadiff.cs#L135](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Dnadiff.cs#L135)
+- Source: [GenomeAssemblyAnalyzer.Dnadiff.cs#L310](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Dnadiff.cs#L310)
 
 ## Input Schema
 
@@ -37,6 +37,9 @@ symbols (`AG`; `A.` = reference base missing in the query, `.T` = extra query ba
 | `minCluster` | integer | No | nucmer `-c` (default 65). |
 | `maxGap` | integer | No | nucmer `-g` (default 90). |
 | `goodVariantBuffer` | integer | No | dnadiff `SNPBuff` (default 20). |
+| `reportText` | boolean | No | Also return the text of dnadiff's `.report` file in `reportText` (MakeReport layout of dnadiff.pl; SNP/indel pair rows in the fixed order of the script's hash literal, Perl's own order is undefined). (default: false) |
+| `referenceName` | string | No | First word of the delta header line of the report text (default `reference`). |
+| `queryName` | string | No | Second word of the delta header line (default `query`). |
 
 ## Output Schema
 
@@ -58,5 +61,5 @@ A 3000-bp reference and a query with one substituted base: `totalSnps = 1`, `tot
 
 ## References
 
-- [GenomeAssemblyAnalyzer.Dnadiff](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Dnadiff.cs#L135)
+- [GenomeAssemblyAnalyzer.Dnadiff](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Dnadiff.cs#L310)
 - Marcais G et al. 2018, PLoS Comput Biol 14:e1005944 (MUMmer4); mummer4/mummer `scripts/dnadiff.pl`, `src/tigr/show-coords.cc`, `show-snps.cc`, `show-diff.cc`.
