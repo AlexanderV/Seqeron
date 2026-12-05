@@ -6,7 +6,8 @@ namespace Seqeron.Genomics.Alignment;
 /// <param name="LocalAssembly">Local assembly of the reads whose mate aligns near a contig end (false = <c>--no_local</c>).</param>
 /// <param name="InnerMinK">First k of the local assembler's iteration (<c>--inner_mink</c>, default 10).</param>
 /// <param name="InnerStep">Step of the local assembler's k (<c>--inner_step</c>, default 5).</param>
-public sealed record IdbaContigGraphOptions(bool Bubble = true, bool Coverage = true, bool LocalAssembly = true, int InnerMinK = 10, int InnerStep = 5)
+/// <param name="PreCorrection">IDBA <c>--pre_correction</c> (default false): before the main loop one assembly at k = (mink + maxk) / 2 (<c>BuildHashGraph</c> + <c>Assemble</c>), the read alignment to its contigs and <c>CorrectReads</c>; the corrected reads feed the whole main loop (no effect with <c>correctReads: false</c>, i.e. <c>--no_correct</c>).</param>
+public sealed record IdbaContigGraphOptions(bool Bubble = true, bool Coverage = true, bool LocalAssembly = true, int InnerMinK = 10, int InnerStep = 5, bool PreCorrection = false)
 {
     internal void Validate()
     {

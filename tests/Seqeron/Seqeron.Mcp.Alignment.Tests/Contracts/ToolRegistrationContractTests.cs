@@ -84,5 +84,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "transitive_reduce_string_graph",
         "find_overlaps_fm_index",
         "string_graph_stats",
+        "assemble_idba_ud",
+        "process_sga_string_graph",
     };
 }

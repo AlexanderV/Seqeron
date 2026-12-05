@@ -1,0 +1,86 @@
+using NUnit.Framework;
+using Seqeron.Genomics.Alignment;
+using Seqeron.Mcp.Alignment.Tools;
+
+namespace Seqeron.Mcp.Alignment.Tests;
+
+/// <summary>R6-WP2: MCP wrappers of IDBA-UD pre-correction + scaffolding (assemble_idba_ud) and SGA containment removal with remodelling (process_sga_string_graph).</summary>
+[TestFixture]
+public class IdbaUdSgaToolsTests
+{
+    private static string Rc(string s) => string.Concat(s.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' }));
+
+    private static string[] PairedReads(int seed, int genomeLength = 700, int pairs = 500)
+    {
+        var rng = new Random(seed);
+        string g = new(Enumerable.Range(0, genomeLength).Select(_ => "ACGT"[rng.Next(4)]).ToArray());
+        var reads = new List<string>();
+        for (int i = 0; i < pairs; i++)
+        {
+            int s = rng.Next(0, g.Length - 250);
+            string frag = g.Substring(s, 250);
+            reads.Add(frag.Substring(0, 60));
+            reads.Add(Rc(frag).Substring(0, 60));
+        }
+
+        return reads.ToArray();
+    }
+
+    [Test]
+    public void AssembleIdbaUd_Binding_DelegatesToCore()
+    {
+        var reads = PairedReads(3);
+        var dto = AlignmentTools.AssembleIdbaUd(reads, new[] { 17, 25, 33 }, minContigLength: 50, preCorrection: true, scaffold: true);
+        var opts = new IdbaCorrectionOptions();
+        var core = SequenceAssembler.AssembleIdbaUd(reads, new[] { 17, 25, 33 }, 50, 1, 2, true, opts,
+            new IdbaContigGraphOptions(PreCorrection: true), new IdbaScaffoldOptions(3, 50, opts));
+        Assert.Multiple(() =>
+        {
+            Assert.That(dto.Assembly.Contigs, Is.EqualTo(core.Assembly.Contigs));
+            Assert.That(dto.ScaffoldLevels, Has.Length.EqualTo(core.Scaffolds!.Levels.Count));
+            Assert.That(dto.FinalScaffolds, Is.EqualTo(core.Scaffolds!.Scaffolds));
+        });
+    }
+
+    [Test]
+    public void AssembleIdbaUd_NoScaffold_ReturnsNoLevels_AndMultiKPreCorrectionFlagReachesTheOptions()
+    {
+        var reads = PairedReads(4);
+        var dto = AlignmentTools.AssembleIdbaUd(reads, new[] { 17, 25 }, minContigLength: 50, scaffold: false);
+        Assert.That(dto.ScaffoldLevels, Is.Empty);
+        Assert.That(dto.FinalScaffolds, Is.Empty);
+        var multi = AlignmentTools.AssembleDeBruijnMultiK(reads, new[] { 17, 25, 33 }, 50, idbaContigGraph: true, idbaPreCorrection: true);
+        var core = SequenceAssembler.AssembleDeBruijnMultiK(reads, new[] { 17, 25, 33 }, 50, contigGraph: new IdbaContigGraphOptions(PreCorrection: true));
+        Assert.That(multi.Contigs, Is.EqualTo(core.Contigs));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.AssembleIdbaUd(reads, null!));
+    }
+
+    [Test]
+    public void ProcessSgaStringGraph_Binding_DelegatesToCore_AndRejectsNull()
+    {
+        string g = "TGCATCGGATCCAGTTCAGGCTAAGCTTGACCGATAGGCATTCAGCGTATGCCAGTAG";
+        var vs = new[]
+        {
+            new SgaVertexInputDto("X", g[0..30]), new SgaVertexInputDto("Y", g[10..40], true), new SgaVertexInputDto("Z", g[20..50]), new SgaVertexInputDto("W", g[8..42]),
+        };
+        var os = new[]
+        {
+            new SgaOverlapInputDto("X", "Y", 10, 29, 30, 0, 19, 30, false), new SgaOverlapInputDto("Y", "Z", 10, 29, 30, 0, 19, 30, false),
+            new SgaOverlapInputDto("X", "W", 8, 29, 30, 0, 21, 34, false), new SgaOverlapInputDto("W", "Z", 12, 33, 34, 0, 21, 30, false),
+        };
+        var dto = AlignmentTools.ProcessSgaStringGraph(vs, os, minOverlap: 5);
+        var core = SequenceAssembler.ProcessSgaStringGraph(
+            vs.Select(v => new SgaVertexInput(v.Id, v.Sequence, v.SubstringContained)).ToList(),
+            os.Select(o => new SgaOverlapInput(o.Id1, o.Id2, o.Start1, o.End1, o.Length1, o.Start2, o.End2, o.Length2, o.IsReverse)).ToList(),
+            new SgaGraphOptions(0.0, 5));
+        Assert.Multiple(() =>
+        {
+            Assert.That(dto.Vertices.Select(v => v.Id), Is.EqualTo(core.Vertices.Select(v => v.Id)));
+            Assert.That(dto.ContainedRemoved, Is.EqualTo(core.ContainedRemoved));
+            Assert.That(dto.Vertices.Select(v => v.Edges.Length), Is.EqualTo(core.Vertices.Select(v => v.Edges.Count)));
+            Assert.That(dto.Vertices.Select(v => v.Id), Is.EqualTo(new[] { "W", "X", "Z" }));
+        });
+        Assert.Throws<ArgumentException>(() => AlignmentTools.ProcessSgaStringGraph(null!, os));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.ProcessSgaStringGraph(vs, null!));
+    }
+}

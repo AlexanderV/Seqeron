@@ -87,3 +87,11 @@ New test classes: `SequenceAssembler_FmIndex_Tests`, `SequenceAssembler_StringGr
 | MCP: `FindOverlapsFmIndex_*`, `StringGraphStats_*`, `AssembleStringGraph_FmIndexOption_*` (Mcp.Alignment.Tests) | delegation and defaults |
 
 Assumptions: SGA's `std::sort`/`std::unique` on equal left ranges and the visit order of vertices are unspecified (stable order used); the plain-array BWT replaces the run-length BWT (identical results).
+
+
+## R6-WP2 addendum (F693-F695): SGA remodelling containment removal
+
+API: `ProcessSgaStringGraph(IReadOnlyList<SgaVertexInput>, IReadOnlyList<SgaOverlapInput>, SgaGraphOptions?, removeIdentical = false, removeContained = true)` -> `SgaGraphResult`; MCP `process_sga_string_graph`.
+Oracle: `tools/review/oracles/B10/sga_remodel_oracle.py` (150 graphs -> `sga_remodel_oracle.jsonl`).
+Tests (`Unit/Alignment/SequenceAssembler_StringGraphRemodel_R6WP2_Tests`): `ProcessSgaStringGraph_MatchesOracle_150Graphs`, `ProcessSgaStringGraph_Remodel_ReconnectsNeighboursOfARemovedContainedRead`, `ProcessSgaStringGraph_IdenticalVisitor_RemovesOneOfTwoIdenticalReads`, `ProcessSgaStringGraph_ArgumentAndDefaults`, `SgaCoordinateAlgebra_InferTransitiveOverlap_ThroughTheGraph`; fuzz `AssemblyR6Wp2FuzzTests.ProcessSgaStringGraph_RandomGraphs_HoldInvariants`; MCP `IdbaUdSgaToolsTests.ProcessSgaStringGraph_Binding_DelegatesToCore_AndRejectsNull`.
+Assumptions: vertex visit order = ascending id (SGA hash order unspecified); `std::sort` and `std::priority_queue` ties as libstdc++.

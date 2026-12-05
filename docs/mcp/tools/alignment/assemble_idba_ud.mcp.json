@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "assemble_idba_ud",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.AssembleIdbaUd",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.IdbaScaffold.cs#L49",
+  "description": "The whole idba_ud program (Peng, Leung, Yiu & Chin 2012; loneknightpy/idba release/idba_ud.cpp, graph/scaffold_graph.cpp, assembly/assembly_utility.cpp, basic/math.cpp) on in-memory reads: the contig-graph multi-k assembly of assemble_de_bruijn_multik (BuildHashGraph, ContigGraph stages, CorrectReads, LocalAssembler; the reads must be consecutive mates) with --pre_correction (preCorrection: one assembly at k = (first + last k) / 2, alignment and read correction before the main loop), --long_read and the extra read levels (extraLibraries, --read_level_2..5) as uncorrected k-mer sources of every hash graph, then the Scaffold stage on the contigs of the last k (all lengths): per library the reads are aligned (unique placements), the insert size is estimated (rejected when median < 0 or sd > 2 median), pairs of two different contigs longer than minContigLength become scaffold-graph pairs, and per level BuildEdges, FilterEdges(minPairs, 4 sd), ParseEdges (edges below 0.3 of the expected pair count with the normal-CDF table of math.cpp, or with distance > 0.75 median or < -2 sd - k are dropped), RemoveTransitiveConnections and Assemble (a vertex is extended while it has exactly one edge and the next vertex exactly one back edge); gaps are runs of N, negative gaps overlap. Single thread; hash-table order replaced by sorted order; a trailing odd read of a library is ignored. Not modelled: ParseEdges(is_uneven), AssembleMulti (never called by idba_ud).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "type": "array<string>",
+        "description": "Paired reads (mates adjacent), the --read file; level 0 of the scaffolding (original, uncorrected reads)."
+      },
+      "kSizes": {
+        "type": "array<integer>",
+        "description": "Strictly increasing k sizes (each >= 2)."
+      },
+      "minContigLength": {
+        "type": "integer",
+        "description": "IDBA --min_contig (default 200): dead-end length, aligner index, local-contig filter, output filter, scaffold pair filter."
+      },
+      "minSupport": {
+        "type": "integer",
+        "description": "IDBA --min_support (default 1)."
+      },
+      "minCount": {
+        "type": "integer",
+        "description": "IDBA --min_count of the first hash graph (default 2)."
+      },
+      "correctReads": {
+        "type": "boolean",
+        "description": "Align and correct the reads between the iterations (false = --no_correct; also disables pre-correction)."
+      },
+      "similar": {
+        "type": "number",
+        "description": "IDBA --similar (default 0.95)."
+      },
+      "maxMismatch": {
+        "type": "integer",
+        "description": "IDBA --max_mismatch (default 3)."
+      },
+      "seedKmerSize": {
+        "type": "integer",
+        "description": "IDBA --seed_kmer (default 30)."
+      },
+      "bubble": {
+        "type": "boolean",
+        "description": "Bubble removal + MergeSimilarPath (false = --no_bubble)."
+      },
+      "coverage": {
+        "type": "boolean",
+        "description": "Local low-coverage removal (false = --no_coverage)."
+      },
+      "localAssembly": {
+        "type": "boolean",
+        "description": "Local assembly (false = --no_local)."
+      },
+      "innerMinK": {
+        "type": "integer",
+        "description": "IDBA --inner_mink (default 10)."
+      },
+      "innerStep": {
+        "type": "integer",
+        "description": "IDBA --inner_step (default 5)."
+      },
+      "preCorrection": {
+        "type": "boolean",
+        "description": "IDBA --pre_correction (default false)."
+      },
+      "scaffold": {
+        "type": "boolean",
+        "description": "Run the scaffolding stage (default true)."
+      },
+      "minPairs": {
+        "type": "integer",
+        "description": "IDBA --min_pairs (default 3)."
+      },
+      "extraLibraries": {
+        "type": "array<array<string>>",
+        "description": "Paired-read libraries of --read_level_2..5 (at most 4); also assembly input as long reads."
+      },
+      "longReads": {
+        "type": "array<string>",
+        "description": "--long_read sequences (assembly input only)."
+      }
+    },
+    "required": [
+      "reads",
+      "kSizes"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "assembly": {
+        "type": "object",
+        "description": "contig.fa: contigs, totalReads, assembledReads, n50, longestContig, totalLength."
+      },
+      "scaffoldLevels": {
+        "type": "array",
+        "description": "Per level: scaffolds, libraryMean, libraryStdDev (null when the library was rejected), edges."
+      },
+      "finalScaffolds": {
+        "type": "array",
+        "description": "The scaffolds of the last level."
+      }
+    }
+  }
+}

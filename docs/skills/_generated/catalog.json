@@ -39,7 +39,14 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.AssembleDeBruijnSpades",
     "docPath": "docs/mcp/tools/alignment/assemble_de_bruijn_spades.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L135"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L166"
+  },
+  {
+    "tool": "assemble_idba_ud",
+    "server": "Alignment",
+    "methodId": "SequenceAssembler.AssembleIdbaUd",
+    "docPath": "docs/mcp/tools/alignment/assemble_idba_ud.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.IdbaScaffold.cs#L49"
   },
   {
     "tool": "assemble_olc",
@@ -390,6 +397,13 @@
     "methodId": "SequenceAssembler.PolyATrimIndex",
     "docPath": "docs/mcp/tools/alignment/poly_a_trim_index.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3982"
+  },
+  {
+    "tool": "process_sga_string_graph",
+    "server": "Alignment",
+    "methodId": "SequenceAssembler.ProcessSgaStringGraph",
+    "docPath": "docs/mcp/tools/alignment/process_sga_string_graph.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.StringGraphRemodel.cs#L82"
   },
   {
     "tool": "protein_local_align",

@@ -930,7 +930,7 @@ public class AlignmentTools
     }
 
     [McpServerTool(Name = "assemble_de_bruijn_multik", Title = "Assembly — Iterative Multi-k de Bruijn (IDBA-UD)", ReadOnly = true)]
-    [Description("Iterative multi-k de Bruijn assembly after IDBA-UD (Peng et al. 2012; loneknightpy/idba idba_ud.cpp, assembly_utility.cpp, hash_graph.cpp, hash_aligner.cpp): the first k is the ordinary assemble_de_bruijn assembly (its tip/bubble/coverage cleaning applies to that iteration only; firstIterationHashGraph = IDBA BuildHashGraph: k-mers seen >= minCount times + InsertInternalKmers + read edges); after every iteration but the last the reads are aligned to the contigs (HashAligner: seed k-mers of the contigs of >= minContigLength at every 2nd position, unique placement with (int)(len*similar) matches) and corrected (CorrectReads: contig positions confirmed by the read votes (top > 4x second, >= 4, covered >= readLength/3 from the read ends), reads with <= maxMismatch differences and all bases confirmed are replaced by the contig) unless correctReads = false (--no_correct); for each further k the k-mer set is the k-mers of the previous contigs plus the read k-mers whose contained k'-mers are all k'-mers of the first/last min(k,|contig|) bases of a (re-assembled) previous contig (IDBA IterateHashGraph/InsertIterativeKmers), kept when seen at least minSupport times; the edges are the read/contig adjacencies ((k+1)-mers whose k-mers are vertices, IDBA InsertExistKmers + RefreshEdges; readAdjacencyEdges = false = every (k-1)-overlap) and the contigs are the unitigs, so previous contigs are extended and joined through the reads. Read adjacency edges and correction need the double-stranded model. idbaContigGraph = true switches on the IDBA-UD ContigGraph + LocalAssembler pipeline (graph/contig_graph.cpp, assembly/local_assembler.cpp): BuildHashGraph first iteration with k-mer counts, then per k the unitigs go through RemoveDeadEnd(minContigLength), RemoveBubble + MergeSimilarPath (idbaBubble), RemoveLocalLowCoverage(min_cover, minContigLength, 0.1) and IterateLocalCoverage with ratio max(0.5 or 0.2 at the last k, 2/mean count) (idbaCoverage); the old contigs of the next k are the corrected contigs + local contigs + the pre-coverage graph contigs; the local assembler (idbaLocalAssembly) assembles the mates (read 2i+1 of read 2i, so reads must be given as consecutive mates) of reads aligned within the insert range of a contig end with k = idbaInnerMinK, +idbaInnerStep ... up to the next k (RemoveDeadEnd(2k), RemoveBubble, IterateCoverage(2k, 1, percentile)) unless the insert size estimate is invalid; minContigLength is then IDBA's single --min_contig (dead-end length, aligner index, local-contig filter, output filter); clipTips/removeBubbles/coverageCutoff/firstIterationHashGraph are ignored. Single thread; hash-table iteration order is replaced by sorted order and std::sort is libstdc++'s. Not modelled: pre-correction, scaffolding (ScaffoldGraph).")]
+    [Description("Iterative multi-k de Bruijn assembly after IDBA-UD (Peng et al. 2012; loneknightpy/idba idba_ud.cpp, assembly_utility.cpp, hash_graph.cpp, hash_aligner.cpp): the first k is the ordinary assemble_de_bruijn assembly (its tip/bubble/coverage cleaning applies to that iteration only; firstIterationHashGraph = IDBA BuildHashGraph: k-mers seen >= minCount times + InsertInternalKmers + read edges); after every iteration but the last the reads are aligned to the contigs (HashAligner: seed k-mers of the contigs of >= minContigLength at every 2nd position, unique placement with (int)(len*similar) matches) and corrected (CorrectReads: contig positions confirmed by the read votes (top > 4x second, >= 4, covered >= readLength/3 from the read ends), reads with <= maxMismatch differences and all bases confirmed are replaced by the contig) unless correctReads = false (--no_correct); for each further k the k-mer set is the k-mers of the previous contigs plus the read k-mers whose contained k'-mers are all k'-mers of the first/last min(k,|contig|) bases of a (re-assembled) previous contig (IDBA IterateHashGraph/InsertIterativeKmers), kept when seen at least minSupport times; the edges are the read/contig adjacencies ((k+1)-mers whose k-mers are vertices, IDBA InsertExistKmers + RefreshEdges; readAdjacencyEdges = false = every (k-1)-overlap) and the contigs are the unitigs, so previous contigs are extended and joined through the reads. Read adjacency edges and correction need the double-stranded model. idbaContigGraph = true switches on the IDBA-UD ContigGraph + LocalAssembler pipeline (graph/contig_graph.cpp, assembly/local_assembler.cpp): BuildHashGraph first iteration with k-mer counts, then per k the unitigs go through RemoveDeadEnd(minContigLength), RemoveBubble + MergeSimilarPath (idbaBubble), RemoveLocalLowCoverage(min_cover, minContigLength, 0.1) and IterateLocalCoverage with ratio max(0.5 or 0.2 at the last k, 2/mean count) (idbaCoverage); the old contigs of the next k are the corrected contigs + local contigs + the pre-coverage graph contigs; the local assembler (idbaLocalAssembly) assembles the mates (read 2i+1 of read 2i, so reads must be given as consecutive mates) of reads aligned within the insert range of a contig end with k = idbaInnerMinK, +idbaInnerStep ... up to the next k (RemoveDeadEnd(2k), RemoveBubble, IterateCoverage(2k, 1, percentile)) unless the insert size estimate is invalid; minContigLength is then IDBA's single --min_contig (dead-end length, aligner index, local-contig filter, output filter); clipTips/removeBubbles/coverageCutoff/firstIterationHashGraph are ignored. Single thread; hash-table iteration order is replaced by sorted order and std::sort is libstdc++'s. idbaPreCorrection adds IDBA --pre_correction. Scaffolding (ScaffoldGraph) and the extra read levels are assemble_idba_ud.")]
     public static AssemblyResultDto AssembleDeBruijnMultiK(
         [Description("Input sequence reads (non-ACGT read as A, as assemble_de_bruijn).")] string[] reads,
         [Description("Strictly increasing k sizes (each >= 2), e.g. [21, 41, 61].")] int[] kSizes,
@@ -952,12 +952,13 @@ public class AlignmentTools
         [Description("Contig graph: local low-coverage removal (false = IDBA --no_coverage; default true; only with idbaContigGraph).")] bool idbaCoverage = true,
         [Description("Local assembly of reads whose mates align near contig ends (false = IDBA --no_local; default true; only with idbaContigGraph).")] bool idbaLocalAssembly = true,
         [Description("IDBA --inner_mink: first k of the local assembler (default 10, >= 2).")] int idbaInnerMinK = 10,
-        [Description("IDBA --inner_step: k step of the local assembler (default 5, >= 1).")] int idbaInnerStep = 5)
+        [Description("IDBA --inner_step: k step of the local assembler (default 5, >= 1).")] int idbaInnerStep = 5,
+        [Description("IDBA --pre_correction: before the main loop assemble at k = (first + last k) / 2, align the reads to those contigs and correct them; the corrected reads feed every iteration (default false; only with idbaContigGraph and correctReads).")] bool idbaPreCorrection = false)
     {
         if (kSizes is null)
             throw new ArgumentException("kSizes cannot be null", nameof(kSizes));
         var contigGraph = idbaContigGraph
-            ? new global::Seqeron.Genomics.Alignment.IdbaContigGraphOptions(idbaBubble, idbaCoverage, idbaLocalAssembly, idbaInnerMinK, idbaInnerStep)
+            ? new global::Seqeron.Genomics.Alignment.IdbaContigGraphOptions(idbaBubble, idbaCoverage, idbaLocalAssembly, idbaInnerMinK, idbaInnerStep, idbaPreCorrection)
             : null;
         return ToAssemblyDto(global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnMultiK(
             reads ?? Array.Empty<string>(), kSizes, minContigLength, minSupport, includeReverseComplement, clipTips, removeBubbles, coverageCutoff,
@@ -965,8 +966,74 @@ public class AlignmentTools
             firstIterationHashGraph, minCount, contigGraph));
     }
 
+    [McpServerTool(Name = "assemble_idba_ud", Title = "Assembly — IDBA-UD with Pre-correction and Scaffolding", ReadOnly = true)]
+    [Description("The whole idba_ud program (Peng et al. 2012; loneknightpy/idba release/idba_ud.cpp, graph/scaffold_graph.cpp, assembly/assembly_utility.cpp, basic/math.cpp) on in-memory reads: the contig-graph multi-k assembly of assemble_de_bruijn_multik (BuildHashGraph, ContigGraph stages, CorrectReads, LocalAssembler; the reads must be consecutive mates) with --pre_correction (preCorrection: one assembly at k = (first + last k) / 2, alignment and read correction before the main loop), the long reads (--long_read) and the reads of the extra levels (--read_level_2..5, extraLibraries) as uncorrected k-mer sources of every hash graph, then the Scaffold stage on the contigs of the last k (all lengths): per library (the reads are level 0, extraLibraries the levels 2-5) the reads are aligned (unique placements, --similar, --seed_kmer), the insert size is estimated (EstimateDistance, rejected when median < 0 or sd > 2 median), pairs of two different contigs longer than minContigLength become scaffold-graph pairs, BuildEdges + FilterEdges(minPairs, 4 sd) + ParseEdges (edges below 0.3 of the expected pair count, ExpectedEdges with the table normal CDF of math.cpp, or with distance > 0.75 median or < -2 sd - k are dropped) + RemoveTransitiveConnections + Assemble (a vertex is extended while it has exactly one edge and the next vertex exactly one back edge) per level, the paths of a level are the vertices of the next; gaps are runs of N, negative gaps overlap. Single thread; hash-table order replaced by sorted order; a trailing odd read of a library is ignored. Not modelled: ParseEdges(is_uneven), AssembleMulti (never called by idba_ud).")]
+    public static IdbaUdResultDto AssembleIdbaUd(
+        [Description("Paired reads (mates adjacent: read 2i and 2i + 1), the --read file; level 0 of the scaffolding (original, uncorrected reads).")] string[] reads,
+        [Description("Strictly increasing k sizes (each >= 2), e.g. [20, 40, 60, 80, 100].")] int[] kSizes,
+        [Description("IDBA --min_contig (default 200): dead-end length, aligner index, local-contig filter, output filter, scaffold pair filter.")] int minContigLength = SourceIdbaMinContigLength,
+        [Description("IDBA --min_support (>= 1, default 1).")] int minSupport = 1,
+        [Description("IDBA --min_count of the first hash graph (>= 1, default 2).")] int minCount = 2,
+        [Description("Align and correct the reads between the iterations (false = --no_correct; also disables pre-correction).")] bool correctReads = true,
+        [Description("IDBA --similar (default 0.95).")] double similar = 0.95,
+        [Description("IDBA --max_mismatch (default 3).")] int maxMismatch = 3,
+        [Description("IDBA --seed_kmer (default 30).")] int seedKmerSize = 30,
+        [Description("Bubble removal + MergeSimilarPath (false = --no_bubble).")] bool bubble = true,
+        [Description("Local low-coverage removal (false = --no_coverage).")] bool coverage = true,
+        [Description("Local assembly (false = --no_local).")] bool localAssembly = true,
+        [Description("IDBA --inner_mink (default 10).")] int innerMinK = 10,
+        [Description("IDBA --inner_step (default 5).")] int innerStep = 5,
+        [Description("IDBA --pre_correction (default false).")] bool preCorrection = false,
+        [Description("Run the scaffolding stage (default true; false = contigs only).")] bool scaffold = true,
+        [Description("IDBA --min_pairs (default 3).")] int minPairs = 3,
+        [Description("Paired-read libraries of --read_level_2..5 (at most 4), each with adjacent mates; they are also assembly input as long reads.")] string[][]? extraLibraries = null,
+        [Description("--long_read sequences (assembly input only).")] string[]? longReads = null)
+    {
+        if (kSizes is null)
+            throw new ArgumentException("kSizes cannot be null", nameof(kSizes));
+        var opts = new global::Seqeron.Genomics.Alignment.IdbaCorrectionOptions(similar, maxMismatch, seedKmerSize);
+        var r = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleIdbaUd(
+            reads ?? Array.Empty<string>(), kSizes, minContigLength, minSupport, minCount, correctReads, opts,
+            new global::Seqeron.Genomics.Alignment.IdbaContigGraphOptions(bubble, coverage, localAssembly, innerMinK, innerStep, preCorrection),
+            scaffold ? new global::Seqeron.Genomics.Alignment.IdbaScaffoldOptions(minPairs, minContigLength, opts) : null,
+            extraLibraries?.Select(l => (IReadOnlyList<string>)(l ?? Array.Empty<string>())).ToList(), longReads);
+        var levels = r.Scaffolds?.Levels.Select(l => new IdbaScaffoldLevelDto(
+            l.Scaffolds.ToArray(), l.Library?.Mean, l.Library?.StdDev, l.Edges)).ToArray() ?? Array.Empty<IdbaScaffoldLevelDto>();
+        return new IdbaUdResultDto(ToAssemblyDto(r.Assembly), levels, r.Scaffolds?.Scaffolds.ToArray() ?? Array.Empty<string>());
+    }
+
+    [McpServerTool(Name = "process_sga_string_graph", Title = "Assembly — SGA Containment Removal with Remodelling", ReadOnly = true)]
+    [Description("Loads an SGA string graph from ASQG records (vertices with sequences, overlaps with match intervals) as SGUtil::loadASQG does (twin edge pairs, containment edges, super repeats above maxEdges, SGDuplicateVisitor) and runs SGA's containment visitors (jts/sga master SGVisitors.cpp, SGAlgorithms.cpp, StringGraph/RemovalAlgorithm.cpp): removeIdentical = SGIdenticalRemoveVisitor (a contained vertex with an identical-sequence containment neighbour is deleted without remodelling); removeContained = while (hasContainment) SGContainRemoveVisitor: for each contained vertex, unless the graph has transitive edges (hasTransitive) or is in exact mode, the edges the neighbours need once the vertex is gone are added first (remodelVertexForExcision: computeRequiredOverlaps = findPotentialOverlaps through the deleted vertex's edges with the error rate checked on the sequences + eliminateReachableEdges with isOverlapTransitive/inferTransitiveOverlap, shortest edge first), then the vertex and its edges are deleted. errorRate is rounded to single precision as SGA stores it. Vertices are visited in ascending id order (SGA: hash order). Returns the remaining vertices with their adjacency lists in SGA order.")]
+    public static SgaGraphResultDto ProcessSgaStringGraph(
+        [Description("Vertices {id, sequence, substringContained} (unique ids).")] SgaVertexInputDto[] vertices,
+        [Description("Overlaps {id1, id2, start1, end1, length1, start2, end2, length2, isReverse, numDiffs} in file order (match intervals inclusive, 0-based).")] SgaOverlapInputDto[] overlaps,
+        [Description("ASQG header ER: error rate (single-precision rounded).")] double errorRate = 0.0,
+        [Description("ASQG header OL: minimum overlap used when remodelling.")] int minOverlap = 0,
+        [Description("ASQG header HT: the overlap set still holds transitive edges (no remodelling).")] bool hasTransitive = false,
+        [Description("sga assemble --exact: no remodelling.")] bool exactMode = false,
+        [Description("loadASQG -m: overlaps with a smaller match are not loaded.")] int loadMinOverlap = 0,
+        [Description("--max-edges (default 128): super-repeat threshold.")] int maxEdges = 128,
+        [Description("Run SGIdenticalRemoveVisitor first (default false).")] bool removeIdentical = false,
+        [Description("Run the SGContainRemoveVisitor rounds (default true).")] bool removeContained = true)
+    {
+        if (vertices is null)
+            throw new ArgumentException("Vertices cannot be null", nameof(vertices));
+        if (overlaps is null)
+            throw new ArgumentException("Overlaps cannot be null", nameof(overlaps));
+        var r = global::Seqeron.Genomics.Alignment.SequenceAssembler.ProcessSgaStringGraph(
+            vertices.Select(v => new global::Seqeron.Genomics.Alignment.SgaVertexInput(v.Id, v.Sequence, v.SubstringContained)).ToList(),
+            overlaps.Select(o => new global::Seqeron.Genomics.Alignment.SgaOverlapInput(
+                o.Id1, o.Id2, o.Start1, o.End1, o.Length1, o.Start2, o.End2, o.Length2, o.IsReverse, o.NumDiffs)).ToList(),
+            new global::Seqeron.Genomics.Alignment.SgaGraphOptions(errorRate, minOverlap, hasTransitive, exactMode, loadMinOverlap, maxEdges),
+            removeIdentical, removeContained);
+        return new SgaGraphResultDto(
+            r.Vertices.Select(v => new SgaVertexDto(v.Id, v.Contained,
+                v.Edges.Select(e => new SgaEdgeDto(e.To, e.Antisense, e.ReverseComplement, e.MatchStart, e.MatchEnd, e.SeqLength)).ToArray())).ToArray(),
+            r.HasContainment, r.ContainRounds, r.IdenticalRemoved, r.ContainedRemoved, r.DuplicateEdgesRemoved);
+    }
+
     [McpServerTool(Name = "assemble_de_bruijn_spades", Title = "Assembly — SPAdes k Iteration + Graph Simplification", ReadOnly = true)]
-    [Description("SPAdes-style iterative multi-k assembly (Bankevich et al. 2012; ablab/spades v3.15.5 simplification.cpp, genomic_info_filler.cpp, kmer_coverage_model.cpp, graph_simplification.hpp, tip_clipper.hpp, bulge_remover.hpp, erroneous_connection_remover.hpp, path_processor.hpp, simplification.info, construction.cpp, early_simplification.hpp, spades_iteration_stage.py): for every odd k the compressed double-stranded de Bruijn graph of the (k+1)-mers of the reads and (from the second k) of the previous iteration's contigs (trusted contigs: present in the graph, no coverage) is built and simplified with the SPAdes defaults - the k-mer coverage model (GenomicInfoFiller: EM fit of the (k+1)-mer coverage histogram, Nelder-Mead M step) gives the erroneous-connection bound (cb auto / icb auto) and the mean coverage per k unless coverageBound / meanCoverage override them; 10 iterative-threshold cycles + looped run of the tip clipper { tc_lb 3.5, rctc 2.0 } { tc_lb 10, cb auto } (tip length <= max(round(min(k, readLength/2)*coeff), readLength), relative coverage), the bulge remover (length <= max(3k, k+100), coverage <= 1000, relative coverage 1.1, delta max(3, 0.1*length), most covered simple alternative path found by the bounded-Dijkstra PathProcessor, bulge coverage glued onto the path; br.parallel true = the buffered ParallelBulgeRemover: candidates in coverage windows, independent bulges glued together, interacting ones re-analysed) and the erroneous-connection remover { to_ec_lb 5, icb auto } (coverage <= bound * progress, edge between branching vertices), plus init cleaning when the mean coverage >= 10; PostSimplification (tip clipper + bulge remover loop, optional relative-coverage EC remover, SelfConjugateDisruptor, isolated-edge remover length <= max(readLength, 150), optional trusted-bound coverage cleaning); the contigs are the edges of the simplified graph of the last k. careful = SPAdes --careful config (bulge relative coverage 0.5; mismatch correction not modelled). Optional EarlyTipClipperProcessor (SPAdes runs it only with gap_closer_enable false). Optional HiddenECRemover (flanking coverage). Not modelled: GapClosing, MismatchCorrection, paired-end repeat resolution, topology / max-flow EC removers and the relative-coverage component remover (off by default).")]
+    [Description("SPAdes-style iterative multi-k assembly (Bankevich et al. 2012; ablab/spades v3.15.5 simplification.cpp, genomic_info_filler.cpp, kmer_coverage_model.cpp, graph_simplification.hpp, tip_clipper.hpp, bulge_remover.hpp, erroneous_connection_remover.hpp, path_processor.hpp, simplification.info, construction.cpp, early_simplification.hpp, spades_iteration_stage.py): for every odd k the compressed double-stranded de Bruijn graph of the (k+1)-mers of the reads and (from the second k) of the previous iteration's contigs (trusted contigs: present in the graph, no coverage) is built and simplified with the SPAdes defaults - the k-mer coverage model (GenomicInfoFiller: EM fit of the (k+1)-mer coverage histogram, Nelder-Mead M step) gives the erroneous-connection bound (cb auto / icb auto) and the mean coverage per k unless coverageBound / meanCoverage override them; 10 iterative-threshold cycles + looped run of the tip clipper { tc_lb 3.5, rctc 2.0 } { tc_lb 10, cb auto } (tip length <= max(round(min(k, readLength/2)*coeff), readLength), relative coverage), the bulge remover (length <= max(3k, k+100), coverage <= 1000, relative coverage 1.1, delta max(3, 0.1*length), most covered simple alternative path found by the bounded-Dijkstra PathProcessor, bulge coverage glued onto the path; br.parallel true = the buffered ParallelBulgeRemover: candidates in coverage windows, independent bulges glued together, interacting ones re-analysed) and the erroneous-connection remover { to_ec_lb 5, icb auto } (coverage <= bound * progress, edge between branching vertices), plus init cleaning when the mean coverage >= 10; PostSimplification (tip clipper + bulge remover loop, optional relative-coverage EC remover, SelfConjugateDisruptor, isolated-edge remover length <= max(readLength, 150), optional trusted-bound coverage cleaning); the contigs are the edges of the simplified graph of the last k. careful = SPAdes --careful config (bulge relative coverage 0.5, init cleaning only in the non-final iterations). Optional EarlyTipClipperProcessor (SPAdes runs it only with gap_closer_enable false). Optional HiddenECRemover (flanking coverage). MismatchCorrection (correct_mismatches true in config.info, default on, switch off with correctMismatches = false): the KmerMapper (literal (k+1)-mers of every glued bulge edge -> (k+1)-mers of the edge it was glued onto, written by the bulge-remover glue events only) is normalised, the potential mismatch positions are the differing positions of the mapped k-mers inside edges, every read and its reverse complement is mapped by the BasicSequenceMapper (k-mer lookup in the edge index, substitution through the k-mer map, threading along the edge) and a position is substituted when the best other nucleotide count > 2 * (count of the edge nucleotide) + 1 (MismatchShallNotPass(gp, 2), one iteration), after every k iteration. Opt-in (all off by default in simplification.info): topologySimplification (topology_simplif_enabled: tec, trec, thorn remover isec and the multiplicity-counting remover at the head of the post-simplification cycle of the last k, and the topology tip clipper ttc), finalTipClipperCondition (final_tc condition string, e.g. '{ tc_lb 3.5, cb auto }') and deadEndCondition (dead_end condition string). Not modelled: GapClosing, paired-end repeat resolution, the max-flow EC remover mfec, the relative-coverage component remover rcc, the relative edge disconnector red and the complex tip clipper / bulge remover.")]
     public static AssemblyResultDto AssembleDeBruijnSpades(
         [Description("Input sequence reads (non-ACGT read as A, as assemble_de_bruijn).")] string[] reads,
         [Description("Strictly increasing odd k sizes (each >= 3), e.g. [21, 33, 55] (SPAdes -k).")] int[] kSizes,
@@ -995,7 +1062,23 @@ public class AlignmentTools
         [Description("simp.final_br.enabled (default false): second bulge remover instance in the post simplification.")] bool finalBulgeRemover = false,
         [Description("simp.subspecies_br.enabled (default false): third bulge remover instance in the post simplification.")] bool subspeciesBulgeRemover = false,
         [Description("simp.lcer.lcer_enabled (default false): remove edges of coverage <= lowCoverageEdgeThreshold * (RL - k) / RL in the post simplification loop.")] bool lowCoverageEdgeRemover = false,
-        [Description("simp.lcer.lcer_coverage_threshold (default 0).")] double lowCoverageEdgeThreshold = 0.0)
+        [Description("simp.lcer.lcer_coverage_threshold (default 0).")] double lowCoverageEdgeThreshold = 0.0,
+        [Description("correct_mismatches (default true = SPAdes config.info): the MismatchCorrection stage after every k iteration; false = off.")] bool correctMismatches = true,
+        [Description("topology_simplif_enabled (default false): tec / trec / thorn / multiplicity-counting removers and the topology tip clipper in the post simplification of the last k.")] bool topologySimplification = false,
+        [Description("tec.max_ec_length_coefficient (default 55; max EC length = k + value).")] int tecMaxEcLengthCoefficient = 55,
+        [Description("tec.uniqueness_length (default 1500).")] int tecUniquenessLength = 1500,
+        [Description("tec.plausibility_length (default 200).")] int tecPlausibilityLength = 200,
+        [Description("trec.max_ec_length_coefficient (default 100).")] int trecMaxEcLengthCoefficient = 100,
+        [Description("trec.uniqueness_length (default 1500).")] int trecUniquenessLength = 1500,
+        [Description("trec.unreliable_coverage (default 2.5).")] double trecUnreliableCoverage = 2.5,
+        [Description("isec.max_ec_length_coefficient (default 100).")] int isecMaxEcLengthCoefficient = 100,
+        [Description("isec.uniqueness_length (default 1500).")] int isecUniquenessLength = 1500,
+        [Description("isec.span_distance (default 15000).")] int isecSpanDistance = 15000,
+        [Description("ttc.length_coeff (default 3.5).")] double ttcLengthCoefficient = 3.5,
+        [Description("ttc.plausibility_length (default 250).")] int ttcPlausibilityLength = 250,
+        [Description("ttc.uniqueness_length (default 1500).")] int ttcUniquenessLength = 1500,
+        [Description("final_tc.condition (default empty = none): ConditionParser string, e.g. '{ tc_lb 3.5, cb auto }' (tokens tc_lb rlmk rl to_ec_lb ec_lb lb cb icb rctc disabled, optional 'loop N').")] string finalTipClipperCondition = "",
+        [Description("dead_end.condition (default empty = dead_end.enabled false): ConditionParser string of the dead-end clipper inside the simplification cycle.")] string deadEndCondition = "")
     {
         if (kSizes is null)
             throw new ArgumentException("kSizes cannot be null", nameof(kSizes));
@@ -1023,6 +1106,24 @@ public class AlignmentTools
             SubspeciesBulgeRemover = subspeciesBulgeRemover,
             LowCoverageEdgeRemover = lowCoverageEdgeRemover,
             LowCoverageEdgeThreshold = lowCoverageEdgeThreshold,
+            CorrectMismatches = correctMismatches,
+            Topology = !topologySimplification ? null : new global::Seqeron.Genomics.Alignment.SpadesTopologyOptions
+            {
+                TecMaxEcLengthCoefficient = tecMaxEcLengthCoefficient,
+                TecUniquenessLength = tecUniquenessLength,
+                TecPlausibilityLength = tecPlausibilityLength,
+                TrecMaxEcLengthCoefficient = trecMaxEcLengthCoefficient,
+                TrecUniquenessLength = trecUniquenessLength,
+                TrecUnreliableCoverage = trecUnreliableCoverage,
+                IsecMaxEcLengthCoefficient = isecMaxEcLengthCoefficient,
+                IsecUniquenessLength = isecUniquenessLength,
+                IsecSpanDistance = isecSpanDistance,
+                TtcLengthCoefficient = ttcLengthCoefficient,
+                TtcPlausibilityLength = ttcPlausibilityLength,
+                TtcUniquenessLength = ttcUniquenessLength,
+            },
+            FinalTipClipperCondition = finalTipClipperCondition ?? "",
+            DeadEndCondition = deadEndCondition ?? "",
         };
         return ToAssemblyDto(global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpades(
             reads ?? Array.Empty<string>(), kSizes, coverageBound, meanCoverage, careful, minContigLength, options));

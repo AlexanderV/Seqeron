@@ -218,15 +218,28 @@ public static partial class SequenceAssembler
     /// </summary>
     internal static (List<string> Contigs, List<IdbaTraceStep> Trace) AssembleIdbaContigGraphMultiK(
         IReadOnlyList<string> folded, IReadOnlyList<int> ks, int minContig, int minSupport, int minCount, bool correct,
-        IdbaCorrectionOptions? correctionOptions, IdbaContigGraphOptions cg)
+        IdbaCorrectionOptions? correctionOptions, IdbaContigGraphOptions cg, IReadOnlyList<string>? longReads = null)
     {
         var o = correctionOptions ?? new IdbaCorrectionOptions();
         var reads = folded.ToArray();
+        // long reads (idba_ud -l and --read_level_2..5): k-mer sources of every hash graph, never aligned or corrected
+        var longs = longReads == null ? Array.Empty<string>() : longReads.Select(r => FoldToAcgt(r ?? string.Empty)).ToArray();
+        string[] GraphReads() => longs.Length == 0 ? reads : reads.Concat(longs).ToArray();
         int readLength = reads.Length == 0 ? 0 : reads.Select(r => r.Length).Order().ElementAt(reads.Length / 2);
         var contigs = new List<string>();
         var graph = new List<string>();
         var extra = new List<string>();
         var trace = new List<IdbaTraceStep>();
+        if (cg.PreCorrection && correct)
+        {
+            // idba_ud.cpp: kmer_size = (maxk + mink) / 2; BuildHashGraph(kmer_size); AlignReads; CorrectReads(kmer_size)
+            int preK = (ks[^1] + ks[0]) / 2;
+            var preRecords = IdbaBuildHashGraphRecords(GraphReads(), preK, minCount, out double preExpected);
+            var (_, preContigs, _) = IdbaAssembleStage(preRecords, preExpected, preK, ks[^1], preK == ks[0], minCount, minSupport, minContig, cg);
+            var fpre = preContigs.ToArray();
+            reads = CorrectReadsIdbaCore(reads, fpre, AlignReadsIdba(reads, fpre, minContig, o), o).Reads.ToArray();
+        }
+
         int oldK = 0;
         for (int idx = 0; idx < ks.Count; idx++)
         {
@@ -234,9 +247,9 @@ public static partial class SequenceAssembler
             List<IdbaUnitigRecord> records;
             double expected;
             if (idx == 0)
-                records = IdbaBuildHashGraphRecords(reads, k, minCount, out expected);
+                records = IdbaBuildHashGraphRecords(GraphReads(), k, minCount, out expected);
             else
-                records = IdbaIterateHashGraphRecords(reads, contigs.Concat(extra).Concat(graph).ToList(), oldK, k, minSupport, out expected);
+                records = IdbaIterateHashGraphRecords(GraphReads(), contigs.Concat(extra).Concat(graph).ToList(), oldK, k, minSupport, out expected);
             List<long> counts;
             (graph, contigs, counts) = IdbaAssembleStage(records, expected, k, ks[^1], idx == 0, minCount, minSupport, minContig, cg);
             var step = new IdbaTraceStep(k, graph.ToList(), contigs.ToList(), counts, null, null, new List<List<string>>());
