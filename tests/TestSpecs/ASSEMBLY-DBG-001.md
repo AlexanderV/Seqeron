@@ -355,3 +355,9 @@ Tests: SequenceAssembler_ReadArcs_Tests.ReadArcs_IsTheDefault_AndTheKmerComposit
 ## R4-WP2 addendum (2026-12-05)
 
 Default `MinContigLength` per assembler (F482): see ASSEMBLY-OLC-001.md R4-WP2 addendum; tests `SequenceAssembler_ReferenceDefaults_Tests`, MCP `AssemblyReferenceDefaultsTests`.
+
+## R4-WP7a addendum (2026-12-05): Velvet Rock Band long-read repeat resolution (F530)
+
+`SequenceAssembler.ResolveRepeatsWithLongReads(reads, longReads, k, expectedCoverage, longMultCutoff = 2, minContigLength = 0)` (`SequenceAssembler.RockBand.cs`; shared unitig/concatenation helpers in `SequenceAssembler.Pebble.cs`); MCP `resolve_repeats_with_long_reads`. Evidence: R4-WP7a addendum; algorithm doc De_Bruijn_Graph_Assembly.md §5.3.3.
+Tests: `SequenceAssembler_RockBand_Tests` (`OracleCorpus_HasAtLeast120Cases`, `ResolveRepeats_MatchesIndependentOracle_AllCases` (150 rows), `ResolveRepeats_CorrectLongReadsSpanningRepeats_JoinGenomeThroughRepeat`, `ResolveRepeats_ErrorFreeLongReads_AllContigsAreGenomeSubstrings`, `ResolveRepeats_NoLongReads_ReturnsTheUnitigsOfTheShortReads`, `ResolveRepeats_MultiplicityCutoffAboveSupport_KeepsRepeatUnresolved`, `ResolveRepeats_Deterministic`, `ResolveRepeats_MinContigLength_OnlyRemovesContigs`, `ResolveRepeats_ArgumentValidation`), `AssemblyRockBandFuzzTests.ResolveRepeatsWithLongReads_RandomInputs_AreDeterministicAndBounded`, MCP `ResolveRepeatsWithLongReadsTests` (`Binding_DelegatesToCore_AndJoinsThroughRepeat`, `Validation`) + tool-name registration list; oracle `tools/review/oracles/B10/rockband_oracle.py`, data `TestData/Assembly/rockband_oracle.jsonl`. No existing expectation changed (the Pebble tests are unchanged; Pebble's unitig/coverage/concatenation code moved into the shared `BuildUnitigNodes` / `ConcatenateOneToOneChains` / `CanonicalContigs` helpers with identical behaviour).
+

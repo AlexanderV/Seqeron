@@ -223,6 +223,9 @@ public record WindowMaskerCountsResult(
 
 public record ReferenceAlignmentsResult(IReadOnlyList<SourceGa.ReferenceAlignment> Items);
 
+/// <summary>show_snps_assemblies result: the typed show-snps records and the show-snps text (flags as requested).</summary>
+public record ShowSnpsResult(IReadOnlyList<SourceGa.SnpRecord> Snps, string Text);
+
 public record BuscoScoreCutoff(string Id, double Score);
 
 public record BuscoScoreCutoffsResult(IReadOnlyList<BuscoScoreCutoff> Items);

@@ -143,7 +143,7 @@ public class GenomeAssemblyAnalyzer_ShowSnps_Tests
         var byRef = ShowSnps(new[] { Aln("r", "q", 16, 16, 1, 16, 1, 16) }, new[] { ("r", r) }, new[] { ("q", q) });
         var byQry = ShowSnps(new[] { Aln("r", "q", 16, 16, 1, 16, 1, 16) }, new[] { ("r", r) }, new[] { ("q", q) }, new ShowSnpsOptions { SortByQuery = true });
         Assert.That(byRef.Select(s => (s.ReferencePosition, s.Buffer)), Is.EqualTo(byQry.Select(s => (s.ReferencePosition, s.Buffer))));
-        Assert.That(byRef.Select(s => s.Buffer), Is.EqualTo(new long[] { 3, 8 }));
+        Assert.That(byRef.Select(s => s.Buffer), Is.EqualTo(new long[] { 3, 5 }));
     }
 
     [Test]

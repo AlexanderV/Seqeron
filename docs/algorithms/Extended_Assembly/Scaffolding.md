@@ -166,7 +166,7 @@ overlap collapse when the −d bases agree [1][6]; 100-character unknown gap oth
   layout [7] are the separate step `BuildScaffoldLinks` (§5.7), fed from unaligned pairs by `BuildScaffoldLinksFromPairs` (§5.7.1). Huson's biconnected-component pruning of the
   transitive-reduction search (§2.3) is not used: it only prunes paths that cannot close a cycle with the reduced edge, so it
   does not change the result. Huson §6 "additional combinatorial constraints" are the opt-in `combinatorialConstraints` (§5.6.1); without it the placement is fully determined by the guiding edge's distance.
-- Velvet Pebble read-pair repeat resolution on the de Bruijn graph (as opposed to contig-level scaffolding) is the separate opt-in `ResolveRepeatsWithReadPairs`, De_Bruijn_Graph_Assembly.md §5.3.2 (R1-WP31); its gap "jumps" (`-scaffolding`) are not modelled.
+- Velvet Pebble read-pair repeat resolution on the de Bruijn graph (as opposed to contig-level scaffolding) is the separate opt-in `ResolveRepeatsWithReadPairs`, De_Bruijn_Graph_Assembly.md §5.3.2 (R1-WP31); its gap "jumps" (`-scaffolding`) are not modelled. Long-read repeat resolution (Velvet Rock Band) is the separate opt-in `ResolveRepeatsWithLongReads`, De_Bruijn_Graph_Assembly.md §5.3.3 (R4-WP7a).
 - (Implemented since R1-WP18, A5-4b, §5.9: ABySS's fallback gapped overlap alignment and IUPAC union consensus.)
 - Gap-distance estimation is a separate step (§5.5); `Scaffold` takes the finished `gapSize`. GapEst's `stddev_given_d` and BESST's
   library insert-size estimator are in §5.5.1 (R2-WP7); BESST's log-normal gap estimator (`log_normal_param_est.GapEstimator`, the consumer of the log-normal library parameters) is §5.5.2 (R2-WP8). Not implemented: EM estimators.

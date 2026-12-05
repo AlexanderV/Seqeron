@@ -52,6 +52,7 @@
     <EmbeddedResource Include="TestData\Assembly\readpairs_links_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\multik_dbg_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\pebble_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\rockband_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_local_mapq_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\dbg_read_arcs_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\scaffold_huson6_oracle.jsonl" />
@@ -82,6 +83,7 @@
     <EmbeddedResource Include="TestData\Assembly\delta_filter_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\dnadiff_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\show_snps_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\quast_wp6_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\minhash_assembly_oracle.jsonl" />
     <EmbeddedResource Include="TestData\StringGraph\string_graph_tr_oracle.jsonl" />
     <EmbeddedResource Include="TestData\StringGraph\string_graph_genome_oracle.jsonl" />

@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 531 | 531 |
-| Schema+Binding tests | 531 | 531 |
-| Docs (.md + .mcp.json) | 531 | 531 |
+| Gold-standard binding | 532 | 532 |
+| Schema+Binding tests | 532 | 532 |
+| Docs (.md + .mcp.json) | 532 | 532 |
 
 ## Per-server summary
 
@@ -20,10 +20,10 @@
 | Core | SuffixTree.Mcp.Core | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 | Sequence | Seqeron.Mcp.Sequence | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
 | Parsers | Seqeron.Mcp.Parsers | 41 | 41/41 | 41/41 | 41/41 | ✅ done |
-| Alignment | Seqeron.Mcp.Alignment | 62 | 62/62 | 62/62 | 62/62 | ✅ done |
+| Alignment | Seqeron.Mcp.Alignment | 63 | 63/63 | 63/63 | 63/63 | ✅ done |
 | Analysis | Seqeron.Mcp.Analysis | 127 | 127/127 | 127/127 | 127/127 | ✅ done |
 | Annotation | Seqeron.Mcp.Annotation | 130 | 130/130 | 130/130 | 130/130 | ✅ done |
-| Chromosome | Seqeron.Mcp.Chromosome | 49 | 49/49 | 49/49 | 49/49 | ✅ done |
+| Chromosome | Seqeron.Mcp.Chromosome | 50 | 50/50 | 50/50 | 50/50 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 19 | 19/19 | 19/19 | 19/19 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 56 | 56/56 | 56/56 | 56/56 | ✅ done |
 | Phylogenetics | Seqeron.Mcp.Phylogenetics | 13 | 13/13 | 13/13 | 13/13 | ✅ done |
@@ -140,7 +140,7 @@
 | 40 | `vcf_variant_length` | ☑ | ☑ | ☑ |
 | 41 | `vcf_write` | ☑ | ☑ | ☑ |
 
-### Alignment (Seqeron.Mcp.Alignment) — 62 tools
+### Alignment (Seqeron.Mcp.Alignment) — 63 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -206,6 +206,7 @@
 | 60 | `protein_local_align` | ☑ | ☑ | ☑ |
 | 61 | `blast_evalue` | ☑ | ☑ | ☑ |
 | 62 | `blast_karlin_p_to_e` | ☑ | ☑ | ☑ |
+| 63 | `resolve_repeats_with_long_reads` | ☑ | ☑ | ☑ |
 
 ### Analysis (Seqeron.Mcp.Analysis) — 127 tools
 
@@ -473,7 +474,7 @@
 | 129 | `variant_statistics` | ☑ | ☑ | ☑ |
 | 130 | `variants_to_vcf` | ☑ | ☑ | ☑ |
 
-### Chromosome (Seqeron.Mcp.Chromosome) — 49 tools
+### Chromosome (Seqeron.Mcp.Chromosome) — 50 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -526,6 +527,7 @@
 | 47 | `agp_component_type_of` | ☑ | ☑ | ☑ |
 | 48 | `windowmasker_counts` | ☑ | ☑ | ☑ |
 | 49 | `convert_windowmasker_counts` | ☑ | ☑ | ☑ |
+| 50 | `show_snps_assemblies` | ☑ | ☑ | ☑ |
 
 ### Metagenomics (Seqeron.Mcp.Metagenomics) — 19 tools
 

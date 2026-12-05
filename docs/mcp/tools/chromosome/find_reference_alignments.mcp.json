@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.FindReferenceAlignments",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L142",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L209",
   "description": "Alignments of an assembly to a reference in QUAST coordinates (1-based inclusive; contigStart > contigEnd = reverse strand), the first half of evaluate_assembly_reference. Default (extend = true): the full nucmer pipeline (MUM clusters of >= minBlockSize with anchor extension, quast_4.6.3 align_contigs.py:75-89), every alignment carries its real percent identity; extend = false = nucmer --noextend MUM-cluster blocks, which get the 'identity' value (default 100). Feed the result to analyze_reference_alignments.",
   "inputSchema": {
     "type": "object",

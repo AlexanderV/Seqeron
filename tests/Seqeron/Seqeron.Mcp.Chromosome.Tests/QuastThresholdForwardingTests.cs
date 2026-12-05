@@ -17,7 +17,8 @@ public class QuastThresholdForwardingTests
 
     // The report holds a list (reference equality in the record): compare every scalar plus the block lengths.
     private static (GenomeAssemblyAnalyzer.ReferenceMisassemblyReport Scalars, string Blocks) Norm(GenomeAssemblyAnalyzer.ReferenceMisassemblyReport r) =>
-        (r with { AlignedBlockLengths = Array.Empty<int>() }, string.Join(",", r.AlignedBlockLengths));
+        (r with { AlignedBlockLengths = Array.Empty<int>(), IndelLengths = null, MisassemblyEvents = null },
+         string.Join(",", r.AlignedBlockLengths) + "|" + string.Join(",", r.IndelLengths ?? []) + "|" + r.MisassembliesGff);
 
     private static GenomeAssemblyAnalyzer.ReferenceMisassemblyReport Library(
         List<NamedSequence> asm, List<GenomeAssemblyAnalyzer.ReferenceAlignment> al, GenomeAssemblyAnalyzer.QuastOptions o) =>

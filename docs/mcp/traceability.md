@@ -468,11 +468,11 @@
 | extract_contigs | Chromosome | GenomeAssemblyAnalyzer.ExtractContigs | GenomeAssemblyAnalyzer.cs#L893 | 0/0 | – | – | Build-Ready |
 | filter_by_length | Chromosome | GenomeAssemblyAnalyzer.FilterByLength | GenomeAssemblyAnalyzer.cs#L3312 | 0/0 | – | – | Build-Ready |
 | find_gaps | Chromosome | GenomeAssemblyAnalyzer.FindGaps | GenomeAssemblyAnalyzer.cs#L733 | 0/0 | – | – | Build-Ready |
-| find_reference_alignments | Chromosome | GenomeAssemblyAnalyzer.FindReferenceAlignments | GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L142 | 0/0 | – | – | Build-Ready |
+| find_reference_alignments | Chromosome | GenomeAssemblyAnalyzer.FindReferenceAlignments | GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L209 | 0/0 | – | – | Build-Ready |
 | parse_busco_score_cutoffs | Chromosome | GenomeAssemblyAnalyzer.ParseBuscoScoreCutoffs | GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L61 | 0/0 | – | – | Build-Ready |
 | parse_busco_length_cutoffs | Chromosome | GenomeAssemblyAnalyzer.ParseBuscoLengthCutoffs | GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L79 | 0/0 | – | – | Build-Ready |
 | agp_component_type_of | Chromosome | GenomeAssemblyAnalyzer.AgpComponentTypeOf | GenomeAssemblyAnalyzer.cs#L761 | 0/0 | – | – | Build-Ready |
-| analyze_reference_alignments | Chromosome | GenomeAssemblyAnalyzer.AnalyzeReferenceAlignments | GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L226 | 0/0 | – | – | Build-Ready |
+| analyze_reference_alignments | Chromosome | GenomeAssemblyAnalyzer.AnalyzeReferenceAlignments | GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L293 | 0/0 | – | – | Build-Ready |
 | find_heterochromatin_regions | Chromosome | ChromosomeAnalyzer.FindHeterochromatinRegions | ChromosomeAnalyzer.cs#L583 | 0/0 | – | – | Build-Ready |
 | find_marker_hits | Chromosome | GenomeAssemblyAnalyzer.FindMarkerHits | GenomeAssemblyAnalyzer.cs#L1054 | 0/0 | – | – | Build-Ready |
 | find_repetitive_regions | Chromosome | GenomeAssemblyAnalyzer.FindRepetitiveRegions | GenomeAssemblyAnalyzer.cs#L1558 | 0/0 | – | – | Build-Ready |
