@@ -17,6 +17,9 @@ public sealed class BuildCancellationTests
 
     private static string[] Left(ResumeCase c) => BuilderSupport.Names(c.OutDir);
 
+    /// <summary>What the build has read and written so far (the bytes and the calls, the mapped writes, the fsyncs): a request that is honoured where it is made leaves this unchanged until the exception.</summary>
+    private static (long, long, long, long, long, long) Mark(IoCounters k) => (k.ReadBytes, k.WriteBytes, k.ReadCalls, k.WriteCalls, k.MappedWriteBytes, k.Flushes);
+
     // ------------------------------------------------------------------ a token that is cancelled before the call
 
     [TestCase(false)]
@@ -63,8 +66,10 @@ public sealed class BuildCancellationTests
                     using var cancelled = new ResumeCase(s_text);
                     using var cts = new CancellationTokenSource();
                     var counters = new IoCounters();
-                    Exception? e = BuilderSupport.Run(() => SesaBuilder.Build(cancelled.Input, cancelled.Target, SesaRun.Tiny(threads, threads) with { Resume = resume, Counters = counters, Cancellation = cts.Token, Hook = name => { if (name == point) cts.Cancel(); } }));
+                    (long, long, long, long, long, long) mark = default;
+                    Exception? e = BuilderSupport.Run(() => SesaBuilder.Build(cancelled.Input, cancelled.Target, SesaRun.Tiny(threads, threads) with { Resume = resume, Counters = counters, Cancellation = cts.Token, Hook = name => { if (name == point) { mark = Mark(counters); cts.Cancel(); } } }));
                     Assert.That(e, Is.InstanceOf<OperationCanceledException>(), $"{label}: {BuilderSupport.Describe(e)}");
+                    Assert.That(Mark(counters), Is.EqualTo(mark), $"{label}: nothing was read or written after the request (it is honoured at the hook point, not at the next phase)");
                     Assert.That(((OperationCanceledException)e!).CancellationToken, Is.EqualTo(cts.Token), label);
                     Assert.That(File.Exists(cancelled.Target), Is.False, $"{label}: a target was published");
                     Assert.That(File.Exists(cancelled.Lock), Is.False, $"{label}: the lock is left");
@@ -266,15 +271,63 @@ public sealed class BuildCancellationTests
         Assert.That(counters.ScratchLiveBytes, Is.Zero);
     }
 
-    [TestCase("naming")]
-    [TestCase("leaf")]
-    [TestCase("partition")]
-    [TestCase("scan")]
+    [TestCase(EsaBuildPhase.Scan)]
+    [TestCase(EsaBuildPhase.Create)]
+    [TestCase(EsaBuildPhase.Pack)]
+    [TestCase(EsaBuildPhase.SampleRanks)]
+    [TestCase(EsaBuildPhase.SuffixArray)]
+    [TestCase(EsaBuildPhase.LcpChild)]
+    [TestCase(EsaBuildPhase.Bwt)]
+    [TestCase(EsaBuildPhase.Psi)]
+    [TestCase(EsaBuildPhase.Rmq)]
+    [TestCase(EsaBuildPhase.Checksums)]
     [HangLimit(120)]
-    public void AfterARequestInPh1OrPh2Ph3_NoMoreThanOneTaskPerWorkerIsStarted(string point)
+    public void ACancelRequestedByTheReportOfTheEndOfAPhase_IsHonouredThere_NothingIsReadOrWrittenAfterIt_AndNoLaterPhaseBegins(EsaBuildPhase phase)
+    {
+        using var c = new ResumeCase(s_text);
+        using var cts = new CancellationTokenSource();
+        var counters = new IoCounters();
+        (long, long, long, long, long, long) mark = default;
+        var begun = new List<EsaBuildPhase>();
+        var points = new List<string>();
+        SesaBuildOptions options = SesaRun.Tiny(2, 2) with
+        {
+            IncludeRmq = phase == EsaBuildPhase.Rmq,
+            Counters = counters,
+            Cancellation = cts.Token,
+            Hook = points.Add,
+            Progress = (p, fraction) =>
+            {
+                if (fraction == 0) begun.Add(p);
+                if (p == phase && fraction == 1)
+                {
+                    mark = Mark(counters);
+                    points.Clear();
+                    cts.Cancel();
+                }
+            },
+        };
+        Assert.Throws<OperationCanceledException>(() => SesaBuilder.Build(c.Input, c.Target, options));
+        Assert.That(begun[^1], Is.EqualTo(phase), "no later phase began");
+        Assert.That(Mark(counters), Is.EqualTo(mark), "nothing was read or written after the request");
+        Assert.That(points, Is.Empty, "no hook point was reached after the request");
+        BuilderSupport.AssertNothingLeft(phase.ToString(), c);
+    }
+
+    [TestCase("naming", 0)]
+    [TestCase("leaf", 0)]
+    [TestCase("partition", 0)]
+    [TestCase("scan", 0)]
+    [TestCase("naming", 250_000)]
+    [TestCase("leaf", 250_000)]
+    [TestCase("partition", 250_000)]
+    [TestCase("scan", 250_000)]
+    [HangLimit(240)]
+    public void AfterARequestInPh1OrPh2Ph3_NoMoreThanOneTaskPerWorkerIsStarted(string point, int letters)
     {
         const int threads = 3;
-        using var c = new ResumeCase(s_text);
+        string text = letters == 0 ? s_text : TestSupport.StringFamilies.RandomDna(letters, 21);
+        using var c = new ResumeCase(text);
         using var cts = new CancellationTokenSource();
         int seen = 0, after = 0;
         Action<string> trace = name =>
@@ -305,6 +358,10 @@ public sealed class BuildCancellationTests
         using MappedOutputFile file = MappedOutputFile.Create(dir.File("t.bin"), info.TotalBytes);
         using MappedWindowWriter writer = file.CreateWriter(0, info.TotalBytes, 1 << 10, null);
         Assert.Throws<OperationCanceledException>(() => PackedTextWriter.Pack(input, info, writer, new PackedTextWriterOptions { BlockSymbols = 8, Cancellation = token }), "PH0 pass 2");
+        string blob = dir.File("blob.bin");
+        File.WriteAllBytes(blob, new byte[100]);
+        Assert.Throws<OperationCanceledException>(() => SesaChecksums.Compute(blob, [(1, 0, 100)], 7, token), "the pass of the checksums (a view of 7 bytes: 15 looks)");
+        Assert.That(SesaChecksums.Compute(blob, [(1, 0, 100)], 7, CancellationToken.None)[0].Crc, Is.EqualTo(SesaChecksums.Compute(blob, [(1, 0, 100)])[0].Crc), "the same pass with a token that is not cancelled");
 
         // the later stages are cancelled through the container build: every phase has a point at which a request is honoured inside it (the test above: a request at the start of each phase)
         using var c = new ResumeCase(s_text);
@@ -399,20 +456,81 @@ public sealed class BuildCancellationTests
         }
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ACancelRequestedByTheLastReport_IsHonoured_ItIsTheLastPlaceBeforeThePublication(bool resume)
+    {
+        using var c = new ResumeCase(s_text);
+        byte[] old = BuilderSupport.Reference("mississippi" + s_text);
+        File.WriteAllBytes(c.Target, old);
+        using var cts = new CancellationTokenSource();
+        var steps = new List<string>();
+        SesaBuildOptions options = SesaRun.Tiny(2, 2) with
+        {
+            Resume = resume,
+            Cancellation = cts.Token,
+            Hook = name => steps.Add(name),
+            Progress = (p, fraction) =>
+            {
+                if (p == EsaBuildPhase.Seal && fraction == 1) cts.Cancel(); // the report that is made just before the rename
+            },
+        };
+        OperationCanceledException? e = Assert.Throws<OperationCanceledException>(() => SesaBuilder.Build(c.Input, c.Target, options));
+        Assert.That(e!.CancellationToken, Is.EqualTo(cts.Token));
+        Assert.That(steps[^1], Is.EqualTo(SesaHooks.MagicWritten), "the build was complete but for the rename");
+        Assert.That(BuilderSupport.ReadAll(c.Target), Is.EqualTo(old), "nothing was published: the container at the target is the old one, byte for byte");
+        Assert.That(BuilderSupport.Names(c.OutDir).Where(n => n.EndsWith(".lock", StringComparison.Ordinal)), Is.Empty, "the lock is gone");
+
+        // through the public builder, with the callback of the caller
+        using var cts2 = new CancellationTokenSource();
+        var progress = new RecordingProgress(r =>
+        {
+            if (r is { Phase: EsaBuildPhase.Seal, Fraction: 1 }) cts2.Cancel();
+        });
+        Assert.Throws<OperationCanceledException>(() => EsaIndexBuilder.Build(IIndexInput.FromTextFile(c.Input), c.Target, BuilderSupport.Quick(o => o with { Resume = resume }), progress, cts2.Token));
+        Assert.That(BuilderSupport.ReadAll(c.Target), Is.EqualTo(old));
+        File.Delete(c.Target);
+        if (!resume) BuilderSupport.AssertNothingLeft("cancelled by the last report", c);
+        else Assert.That(BuilderSupport.Names(c.OutDir).All(n => n.Contains(".tmp", StringComparison.Ordinal)), Is.True, $"a cancelled resumable build leaves its temporary container and its state, nothing else ({string.Join(", ", BuilderSupport.Names(c.OutDir))})");
+    }
+
     [Test]
-    public void ACancelAtTheVeryEnd_AfterTheLastReport_IsTooLate_AndTheBuildReturns()
+    public void ARequestThatComesAfterThePublication_CannotBeMade_ByAnythingThatTheBuildCalls_SoTheBuildReturnsItsResult()
+    {
+        // the last report is the last call that leaves the builder; after the rename the build only removes its scratch and returns: a token that is cancelled by a thread that is not the build's, at any moment, gives a cancel or a complete container (the fuzz test above)
+        using var c = new ResumeCase(s_text);
+        using var cts = new CancellationTokenSource();
+        EsaBuildResult r = EsaIndexBuilder.Build(IIndexInput.FromTextFile(c.Input), c.Target, BuilderSupport.Quick(), null, cts.Token);
+        cts.Cancel(); // after the return: nothing to cancel
+        Assert.That(BuilderSupport.ReadAll(c.Target), Is.EqualTo(BuilderSupport.Reference(s_text)));
+        Assert.That(r.TextLength, Is.EqualTo(s_text.Length));
+        BuilderSupport.AssertNothingLeft("returned", c, targetMayExist: true);
+    }
+
+    [Test]
+    public void ATokenCancelledBeforeTheCall_WinsOverALockThatAnotherBuildHolds_BecauseItThrowsBeforeTheLockIsTried()
     {
         using var c = new ResumeCase(s_text);
         using var cts = new CancellationTokenSource();
-        var progress = new RecordingProgress(r =>
+        cts.Cancel();
+        using (SesaBuildLock held = SesaBuildLock.Acquire(c.Lock, c.Target))
         {
-            if (r is { Phase: EsaBuildPhase.Seal, Fraction: 1 }) cts.Cancel();
-        });
-        // the last report is made just before the publication; a request made by it is honoured (nothing is published) or, if the build is already past its last check, ignored: it is never a half-published container
-        Exception? e = BuilderSupport.Run(() => EsaIndexBuilder.Build(IIndexInput.FromTextFile(c.Input), c.Target, BuilderSupport.Quick(), progress, cts.Token));
-        if (e is null) Assert.That(BuilderSupport.ReadAll(c.Target), Is.EqualTo(BuilderSupport.Reference(s_text)));
-        else Assert.That((e is OperationCanceledException, File.Exists(c.Target)), Is.EqualTo((true, false)), BuilderSupport.Describe(e));
-        BuilderSupport.AssertNothingLeft("at the end", c, targetMayExist: e is null);
+            Assert.Throws<OperationCanceledException>(() => SesaBuilder.Build(c.Input, c.Target, SesaRun.Tiny(2, 2) with { Cancellation = cts.Token }), "the internal builder");
+            Assert.Throws<OperationCanceledException>(() => EsaIndexBuilder.Build(IIndexInput.FromTextFile(c.Input), c.Target, BuilderSupport.Quick(), null, cts.Token), "the public builder");
+            Assert.That(held.Path, Is.EqualTo(c.Lock));
+            Assert.That(File.Exists(c.Lock), Is.True, "the other build's lock file is not touched");
+        }
+        Assert.That(File.Exists(c.Lock), Is.False);
+    }
+
+    [Test]
+    public void TheInternalBuilder_RefusesRmqWithResume_BeforeAnyFileIsMade_AsThePathOfTheExperimentsNeedsIt()
+    {
+        using var c = new ResumeCase(s_text);
+        string before = BuilderSupport.Snapshot(c.OutDir);
+        ArgumentException? e = Assert.Throws<ArgumentException>(() => SesaBuilder.Build(c.Input, c.Target, SesaRun.Tiny(2, 2) with { Resume = true, IncludeRmq = true }));
+        Assert.That(e!.ParamName, Is.EqualTo("options"));
+        Assert.That(BuilderSupport.Snapshot(c.OutDir), Is.EqualTo(before));
     }
 
     private sealed class CancellingStream(byte[] bytes, Action onRead) : MemoryStream(bytes)

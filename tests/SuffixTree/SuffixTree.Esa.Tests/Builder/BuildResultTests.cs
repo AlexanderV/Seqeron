@@ -56,6 +56,32 @@ public sealed class BuildResultTests
         Assert.That(facade.IncludesRmq, Is.EqualTo(rmq));
     }
 
+    [TestCase(true, false)]
+    [TestCase(true, true)]
+    [TestCase(false, false)]
+    [HangLimit(60)]
+    public void EveryFieldOfTheResult_IsTheFieldOfWhatTheInternalBuilderReportedForThisVeryBuild(bool psi, bool rmq)
+    {
+        using var c = new ResumeCase(s_text);
+        SesaBuildResult? seen = null;
+        var seam = new EsaBuildSeam { Observe = x => seen = x };
+        EsaBuildResult r = EsaIndexBuilder.BuildWith(IIndexInput.FromTextFile(c.Input), c.Target, new EsaBuildOptions { Threads = 2, IncludePsi = psi, IncludeRmq = rmq, Fsync = false }, null, seam, CancellationToken.None);
+        SesaBuildResult i = seen!;
+        Assert.That(i, Is.Not.Null);
+        Assert.That((r.TargetPath, r.TextLength, r.AlphabetSize, r.ContainerBytes, r.NodeCount, r.LongestRepeatLength, r.RecordCount, r.IncludesPsi, r.IncludesRmq, r.FormatMinor, r.Resumed, r.ScratchPeakBytes),
+            Is.EqualTo((i.TargetPath, i.N, i.Sigma, i.FileSize, i.NodeCount, i.LrsDepth, i.DocMapRecords, i.HasPsi, i.Sections.Any(x => x.Kind == SesaFormat.KindRmq), SesaFormat.MinorOf(i.Header, i.Sections), false, i.ScratchPeakBytes)));
+        Assert.That(r.RssAnonPeakMb, Is.EqualTo(i.RssAnonPeakMb), "the peak of the anonymous memory is the builder's");
+        if (OperatingSystem.IsLinux() && File.Exists("/proc/self/status")) Assert.That(r.RssAnonPeakMb, Is.Not.Null.And.GreaterThan(0), "where /proc tells, the result carries the figure");
+        EsaBuildSeconds s = r.Seconds;
+        SesaPhaseSeconds t = i.Seconds;
+        double[] mine = [s.Scan, s.Create, s.Pack, s.SampleRanks, s.SuffixArray, s.LcpChild, s.Bwt, s.Psi, s.Rmq, s.Checksums, s.Seal, s.Total];
+        double[] theirs = [t.Scan, t.Create, t.Pack, t.Ph1, t.Ph23, t.Ph45, t.Bwt, t.Psi, t.Rmq, t.Crc, t.Seal, t.Total];
+        Assert.That(mine, Is.EqualTo(theirs), "each phase has the seconds of its own phase: Scan, Create, Pack, SampleRanks = PH1, SuffixArray = PH2 and PH3, LcpChild = PH4 and PH5, Bwt, Psi, Rmq, Checksums = the CRC pass, Seal, Total");
+        double[] ran = [.. theirs.Where(x => x > 0)];
+        Assert.That(ran.Distinct().Count(), Is.EqualTo(ran.Length), "the seconds of the phases that ran differ from one another, so that a swap of two of them would show");
+        Assert.That(ran.Length, Is.GreaterThanOrEqualTo(psi ? 9 : 7));
+    }
+
     [TestCase(true)]
     [TestCase(false)]
     public void AFastaBuild_ThroughTheFacade_IsTheInternalBuildersContainer_WithAndWithoutTheRecordTable(bool recordTable)
