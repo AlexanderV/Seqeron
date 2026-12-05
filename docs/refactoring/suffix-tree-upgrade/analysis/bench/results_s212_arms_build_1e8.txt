@@ -1,25 +1,25 @@
 == results_s212_arms_build_1e8.tsv: 7 rounds, arms ['H', 'Hn', 'N', 'NI']
 -- total_s
-   H      median     23.463  [23.192 - 27.096]  n=7
-   Hn     median     22.659  [21.987 - 24.289]  n=7
-   N      median     23.244  [21.423 - 24.914]  n=7
-   NI     median     23.162  [21.523 - 25.065]  n=7
-   Hn     / H: ratio of the medians 0.9657   median of the per-round ratios 0.9428  [0.8733 - 1.0332]
-   N      / H: ratio of the medians 0.9907   median of the per-round ratios 0.9637  [0.8657 - 1.0179]
-   NI     / H: ratio of the medians 0.9872   median of the per-round ratios 0.9824  [0.8295 - 1.0374]
+   H      median     22.093  [22.024 - 22.954]  n=7
+   Hn     median     22.350  [21.503 - 23.497]  n=7
+   N      median     21.776  [21.319 - 23.642]  n=7
+   NI     median     21.822  [21.086 - 22.646]  n=7
+   Hn     / H: ratio of the medians 1.0116   median of the per-round ratios 1.0116  [0.9443 - 1.0637]
+   N      / H: ratio of the medians 0.9856   median of the per-round ratios 0.9813  [0.9363 - 1.0701]
+   NI     / H: ratio of the medians 0.9877   median of the per-round ratios 0.9737  [0.9507 - 1.0252]
 -- wall_s
-   H      median     23.471  [23.200 - 27.105]  n=7
-   Hn     median     22.670  [21.994 - 24.295]  n=7
-   N      median     23.268  [21.437 - 24.937]  n=7
-   NI     median     23.172  [21.535 - 25.074]  n=7
-   Hn     / H: ratio of the medians 0.9659   median of the per-round ratios 0.9428  [0.8735 - 1.0333]
-   N      / H: ratio of the medians 0.9914   median of the per-round ratios 0.9641  [0.8662 - 1.0185]
-   NI     / H: ratio of the medians 0.9873   median of the per-round ratios 0.9824  [0.8298 - 1.0374]
+   H      median     22.105  [22.031 - 22.960]  n=7
+   Hn     median     22.356  [21.510 - 23.504]  n=7
+   N      median     21.790  [21.338 - 23.656]  n=7
+   NI     median     21.831  [21.095 - 22.655]  n=7
+   Hn     / H: ratio of the medians 1.0114   median of the per-round ratios 1.0114  [0.9441 - 1.0637]
+   N      / H: ratio of the medians 0.9858   median of the per-round ratios 0.9817  [0.9366 - 1.0702]
+   NI     / H: ratio of the medians 0.9876   median of the per-round ratios 0.9738  [0.9509 - 1.0253]
 -- rssanon_peak_mb
-   H      median    153.256  [152.764 - 154.128]  n=7
-   Hn     median    153.678  [153.268 - 154.436]  n=7
-   N      median    154.202  [152.523 - 154.563]  n=7
-   NI     median    152.719  [152.470 - 154.407]  n=7
-   Hn     / H: ratio of the medians 1.0028   median of the per-round ratios 1.0031  [0.9973 - 1.0083]
-   N      / H: ratio of the medians 1.0062   median of the per-round ratios 1.0038  [0.9936 - 1.0108]
-   NI     / H: ratio of the medians 0.9965   median of the per-round ratios 0.9970  [0.9905 - 1.0086]
+   H      median    153.489  [153.199 - 153.960]  n=7
+   Hn     median    153.444  [152.982 - 154.092]  n=7
+   N      median    152.887  [152.515 - 154.472]  n=7
+   NI     median    152.859  [152.338 - 153.891]  n=7
+   Hn     / H: ratio of the medians 0.9997   median of the per-round ratios 0.9997  [0.9958 - 1.0035]
+   N      / H: ratio of the medians 0.9961   median of the per-round ratios 0.9960  [0.9930 - 1.0064]
+   NI     / H: ratio of the medians 0.9959   median of the per-round ratios 0.9978  [0.9907 - 1.0026]

@@ -2,7 +2,7 @@
 # The mutant audit of work package S2.12: the mutants of make_s212_mutants.py (all, or the ids of an ids file) in three worktrees at <commit>, the ids dealt round-robin, run_s25b_mutants.py in each (stage 1: the test classes of the package that own the mutated code,
 # stage 2: the whole namespace of the package (the corpus builds included), stage 3: the tests of the text path that share the builder), the three result files joined.
 #   usage: run_s212_mutants.sh <commit> <result.tsv> [ids file]
-#   environment: W (the scratch directory with the worktrees wt_m1 .. wt_m3, default /tmp/stbench/s212/mut), REPO (default: the repository of this script)
+#   environment: MUTANT_FAILFAST (default 1: a test run stops at its first failing test, which is the kill; 0 runs every selected test), W (the scratch directory with the worktrees wt_m1 .. wt_m3, default /tmp/stbench/s212/mut), REPO (default: the repository of this script)
 set -u
 export PATH="$PATH:/root/.dotnet" DOTNET_ROOT=/root/.dotnet DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 SEQERON_BENCH_DIR=${SEQERON_BENCH_DIR:-/tmp/stbench}
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -24,7 +24,7 @@ for k in 1 2 3; do
 done
 pids=()
 for k in 1 2 3; do
-  ( MUTANT_IDS=$W/ids_slice$k.txt MUTANT_STAGE2_LIMIT=${MUTANT_STAGE2_LIMIT:-2400} MUTANT_LARGE_LIMIT=${MUTANT_LARGE_LIMIT:-1800} MUTANT_TEST_LIMIT=${MUTANT_TEST_LIMIT:-600} MUTANT_BUILD_LIMIT=${MUTANT_BUILD_LIMIT:-600} \
+  ( MUTANT_IDS=$W/ids_slice$k.txt MUTANT_FAILFAST=${MUTANT_FAILFAST:-1} MUTANT_STAGE2_LIMIT=${MUTANT_STAGE2_LIMIT:-2400} MUTANT_LARGE_LIMIT=${MUTANT_LARGE_LIMIT:-1800} MUTANT_TEST_LIMIT=${MUTANT_TEST_LIMIT:-600} MUTANT_BUILD_LIMIT=${MUTANT_BUILD_LIMIT:-600} \
       python3 "$HERE/run_s25b_mutants.py" "$W/wt_m$k" "$W/s212_listed.json" "$W/result_m$k.tsv" > "$W/log_m$k.txt" 2>&1 ) &
   pids+=($!)
 done

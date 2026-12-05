@@ -41,7 +41,7 @@ public sealed class BuildLockTests
         string before = Snap(c);
         Exception? refused = BuilderSupport.Run(() => SesaBuilder.Build(c.Input, c.Target, SesaRun.Tiny(3, 2)));
         Assert.That(refused, Is.InstanceOf<IOException>(), BuilderSupport.Describe(refused));
-        Assert.That(refused!.Message, Does.Contain(c.Target).And.Contain(c.Lock), "the refusal names the target and the lock");
+        Assert.That(refused!.Message, Does.Contain($"the target {c.Target}").And.Contain(c.Lock), "the refusal names the target and the lock");
         Assert.That(Snap(c), Is.EqualTo(before), "the refused build created, deleted or wrote nothing");
         Assert.That(first.Wait(TimeSpan.FromSeconds(60)), Is.True);
         Assert.That(first.Result, Is.Null, BuilderSupport.Describe(first.Result));
@@ -74,7 +74,7 @@ public sealed class BuildLockTests
         string before = Snap(c);
         Exception? refused = BuilderSupport.Run(() => SesaBuilder.Build(c.Input, c.Target, SesaRun.Tiny(3, 2) with { Resume = resumeB }));
         Assert.That(refused, Is.InstanceOf<IOException>(), BuilderSupport.Describe(refused));
-        Assert.That(refused!.Message, Does.Contain(c.Target).And.Contain(c.Lock));
+        Assert.That(refused!.Message, Does.Contain($"the target {c.Target}").And.Contain(c.Lock));
         Assert.That(Snap(c), Is.EqualTo(before), "nothing of B was created, and nothing of A was deleted or written");
         release.Set();
         Assert.That(first.Wait(TimeSpan.FromSeconds(60)), Is.True);
@@ -103,7 +103,7 @@ public sealed class BuildLockTests
         string before = Snap(c);
         Exception? refused = BuilderSupport.Run(() => EsaIndexBuilder.Build(IIndexInput.FromTextFile(c.Input), c.Target, BuilderSupport.Quick(o => o with { Resume = resumeB })));
         Assert.That(refused, Is.InstanceOf<IOException>(), BuilderSupport.Describe(refused));
-        Assert.That(refused!.Message, Does.Contain(c.Target).And.Contain(c.Lock));
+        Assert.That(refused!.Message, Does.Contain($"the target {c.Target}").And.Contain(c.Lock));
         Assert.That(Snap(c), Is.EqualTo(before));
         release.Set();
         Assert.That(first.Wait(TimeSpan.FromSeconds(60)), Is.True);
@@ -126,7 +126,7 @@ public sealed class BuildLockTests
         string before = Snap(c);
         Exception? refused = BuilderSupport.Run(() => EsaIndexBuilder.Build(IIndexInput.FromTextFile(c.Input), c.Target, BuilderSupport.Quick(o => o with { Resume = parentResume })));
         Assert.That(refused, Is.InstanceOf<IOException>(), BuilderSupport.Describe(refused));
-        Assert.That(refused!.Message, Does.Contain(c.Target).And.Contain(c.Lock));
+        Assert.That(refused!.Message, Does.Contain($"the target {c.Target}").And.Contain(c.Lock));
         Assert.That(Snap(c), Is.EqualTo(before), "this process created, deleted or wrote nothing while the other held the lock");
         File.WriteAllText(talk.File("release"), "go");
         child.AssertPassed(TimeSpan.FromSeconds(240));
@@ -160,7 +160,7 @@ public sealed class BuildLockTests
         using BuildChild child = BuildChild.Start(talk, "contender", c, childResume);
         child.AssertPassed(TimeSpan.FromSeconds(300));
         string verdict = File.ReadAllText(talk.File("result.txt"));
-        Assert.That(verdict, Does.StartWith("refused IOException").And.Contain(c.Target).And.Contain(c.Lock), verdict);
+        Assert.That(verdict, Does.StartWith("refused IOException").And.Contain($"the target {c.Target}").And.Contain(c.Lock), verdict);
         Assert.That(Snap(c), Is.EqualTo(before), "the other process created, deleted or wrote nothing");
         release.Set();
         Assert.That(first.Wait(TimeSpan.FromSeconds(60)), Is.True);
@@ -303,7 +303,7 @@ public sealed class BuildLockTests
             string withLock = Snap(c);
             Exception? refused = BuilderSupport.Run(() => SesaBuilder.Build(c.Input, c.Target, SesaRun.Tiny(2, 2) with { Resume = resume }));
             Assert.That(refused, Is.InstanceOf<IOException>(), BuilderSupport.Describe(refused));
-            Assert.That(refused!.Message, Does.Contain(c.Target).And.Contain(c.Lock));
+            Assert.That(refused!.Message, Does.Contain($"the target {c.Target}").And.Contain(c.Lock));
             Assert.That(Snap(c), Is.EqualTo(withLock), "DeleteStale was skipped: not a file of the other build (or of the killed one) was deleted or written");
             Exception? refusedPublic = BuilderSupport.Run(() => EsaIndexBuilder.Build(IIndexInput.FromTextFile(c.Input), c.Target, BuilderSupport.Quick(o => o with { Resume = resume })));
             Assert.That(refusedPublic, Is.InstanceOf<IOException>(), BuilderSupport.Describe(refusedPublic));
@@ -436,7 +436,7 @@ public sealed class BuildLockTests
         using (SesaBuildLock first = SesaBuildLock.Acquire(lockPath, target))
         {
             IOException? e = Assert.Throws<IOException>(() => SesaBuildLock.Acquire(lockPath, target));
-            Assert.That(e!.Message, Does.Contain(target).And.Contain(lockPath));
+            Assert.That(e!.Message, Does.Contain($"the target {target}").And.Contain(lockPath));
             Assert.That(first.Path, Is.EqualTo(lockPath));
         }
         Assert.That(File.Exists(lockPath), Is.False);
