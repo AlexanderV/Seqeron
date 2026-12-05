@@ -34,6 +34,9 @@ Port of ablab/quast `analyze_contigs.py` / `analyze_misassemblies.py` / `best_se
 | `minIdentity` | number | No | QUAST `--min-identity` percent (default 95). |
 | `circularReference` | boolean | No | Circular references (QUAST prokaryote default true). |
 | `strictNA` | boolean | No | QUAST `--strict-NA`. |
+| `unalignedPartSize` | integer | No | QUAST `--unaligned-part-size` (`qconfig.unaligned_part_size`, default 500): a contig with an unaligned non-N part of at least this length is partially unaligned. |
+| `unalignedMisassemblyThreshold` | number | No | QUAST `unaligned_mis_threshold` (default 0.5, in [0, 1]): a misassembled contig aligned below this fraction counts as unaligned, not misassembled. |
+| `nsBreakThreshold` | integer | No | QUAST `Ns_break_threshold` (default 10): an N run of at least this length is a scaffold gap. |
 | `extend` | boolean | No | Use the full nucmer pipeline with anchor extension (`nucmer_align_assemblies`) so every alignment carries its real identity and `minIdentity` is effective (default true, as QUAST <= 4.x runs nucmer with extension (QUAST >= 5 uses minimap2; both give real identity); false = `nucmer --noextend` mode, MUM-cluster blocks with identity 100). Ignored when `alignments` are supplied. |
 | `ambiguityUsage` | string | No | QUAST --ambiguity-usage none|one|all (default one): contigs with several equally good alignments/sets are skipped (none), use only the best one/set (one) or all of them with the extra aligned bases counted (all). Above 100 alignments per contig QUAST skips the ambiguity check unless all. |
 | `ambiguityScore` | number | No | QUAST --ambiguity-score in [0, 1] (default 0.99): alignments scoring at least this fraction of the best are equally good. |

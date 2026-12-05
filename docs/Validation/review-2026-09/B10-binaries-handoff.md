@@ -33,6 +33,8 @@ If a pinned ref does not exist, change the `ARG` at the top of the Dockerfile an
 | `cutadapt` | cutadapt 5.2 (pip, in the image) | `cutadapt_in/reads{3,5}.fq` + `cutadapt_out/{3p,5p,3pend,5panch}_<adapter>.fq` for 3 adapters, `-e 0.1 -O 3` (300 reads each with substitutions and partial adapters) | C# `TrimAdapters` (F420; oracle is a transcription of `_align.pyx`, the installed package was never executed by the review) |
 | `miniprot` | miniprot | `mp_in/out.paf`, `out.gff`, `truth.json` | C# `AlignProteinToWindow` / `FindSplicedProteinHits` (exons, phases, splice signals, score) |
 
+Scope note (R4-WP1, A21-24): the statement that the installed cutadapt package "was never executed by the review" stays true (its parity run belongs to this container). In contrast the real BLAST+ binaries `windowmasker`, `tblastn` and `dustmasker` ARE installed in the review environment and are run as oracles directly by the review (R4-WP4), so they need no hand-off step and are not part of this package.
+
 Send back `b10-return.tar.gz` (a few MB). The next session unpacks it into `docs/Validation/review-2026-09/binary-return/` (not
 committed if large), runs the C# side on the returned inputs, and records counts as a dated "binary parity" addendum in
 `ASSEMBLY-CORRECT-001`, `ASSEMBLY-COVER-001`, `ASSEMBLY-REPEAT-001`, `ASSEMBLY-COMPARE-001`, `ASSEMBLY-COMPLETE-001` Evidence. A mismatch

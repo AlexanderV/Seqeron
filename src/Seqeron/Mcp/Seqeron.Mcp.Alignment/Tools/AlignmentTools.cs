@@ -419,14 +419,20 @@ public class AlignmentTools
 
     #region SequenceAssembler
 
+    private const int SourceOlcMinOverlap = global::Seqeron.Genomics.Alignment.SequenceAssembler.OlcDefaultMinOverlap;
+    private const double SourceOlcMinIdentity = global::Seqeron.Genomics.Alignment.SequenceAssembler.OlcDefaultMinIdentity;
+    private const int SourceOlcMinContigLength = global::Seqeron.Genomics.Alignment.SequenceAssembler.OlcDefaultMinContigLength;
+    private const int SourceDbgKmerSize = global::Seqeron.Genomics.Alignment.SequenceAssembler.DeBruijnDefaultKmerSize;
+    private const int SourceIdbaMinContigLength = global::Seqeron.Genomics.Alignment.SequenceAssembler.IdbaDefaultMinContigLength;
+
     [McpServerTool(Name = "assemble_olc", Title = "Assembly — Overlap-Layout-Consensus", ReadOnly = true)]
     [Description("Assembles input reads into contigs using the overlap–layout–consensus approach: detects pairwise suffix–prefix overlaps above thresholds (seed-prefiltered, output identical to the all-pairs scan), builds the overlap graph, lays out contigs (GREEDY, Blum et al. 1994), takes the per-column majority consensus, and reports N50 / longest / total length. Single-strand shortest-common-superstring model by default; set includeReverseComplement = true for double-stranded reads (Myers 2005 bidirected string graph: both orientations of every read are nodes, an edge is consumed with its twin, each contig/reverse-complement pair is reported once). Overlaps are ungapped (Hamming) by default; allowIndels = true builds the overlap graph from affine-gap suffix/prefix overlap alignments (ABySS alignOverlap scoring: match 5, mismatch -4, gap open -12, gap extend -4; an overlap needs matches >= minOverlap and matches/columns >= minIdentity, edges are taken by descending matches) and takes the consensus of a multiple alignment glued from the pairwise alignments of consecutive reads (all pairs are aligned, O(N^2 L^2)).")]
     public static AssemblyResultDto AssembleOlc(
         [Description("Input sequence reads.")] string[] reads,
-        [Description("Minimum overlap length to accept (bp).")] int minOverlap = 20,
-        [Description("Minimum identity ratio for an overlap to be accepted (0.0-1.0).")] double minIdentity = 0.9,
+        [Description("Minimum overlap length to accept (bp). Default 20: a Seqeron convenience (= ABySS MergeContigs minOverlap); the OLC reference (GREEDY, Langmead greedy_scs) has no minimum.")] int minOverlap = SourceOlcMinOverlap,
+        [Description("Minimum identity ratio for an overlap to be accepted (0.0-1.0). Default 0.9: a Seqeron convenience (= ABySS MergeContigs minIdentity); the OLC reference has none.")] double minIdentity = SourceOlcMinIdentity,
         [Description("K-mer size (unused by OLC path; part of shared assembly parameters).")] int kmerSize = 31,
-        [Description("Minimum contig length to keep (bp).")] int minContigLength = 100,
+        [Description("Minimum contig length to keep (bp). Default 100: a Seqeron convenience; the OLC reference has none.")] int minContigLength = SourceOlcMinContigLength,
         [Description("Treat reads as double-stranded DNA (Myers 2005 bidirected overlap graph): overlaps between a read and the reverse complement of another join into one contig; each contig/reverse-complement pair is reported once (as the smaller string). Default false = single-strand GREEDY shortest-common-superstring model (Blum 1994).")] bool includeReverseComplement = false,
         [Description("Allow insertions/deletions in overlaps (affine-gap overlap alignment, gapped multiple-alignment consensus). Default false = ungapped Hamming overlaps.")] bool allowIndels = false,
         [Description("allowIndels only: score of a compatible column (default 5, ABySS).")] double? matchScore = null,
@@ -448,9 +454,9 @@ public class AlignmentTools
     [Description("Assembles reads with a string graph (Myers 2005; SGA, Simpson & Durbin 2012): removes contained reads, builds the overlap graph of dovetail edges with overhang lengths from the same overlap detection as assemble_olc (ungapped, or affine-gap with allowIndels), removes transitive edges with Myers' Algorithm 1 (fuzz, SGA default 10), removes short dead-end unitigs (tips shorter than minTipLength, SGA default 300; 0 = off) and bubbles (SGA SGSmoothingVisitor with the SGSearch breadth-first walk search: any set of walks from a node that converge on one node, at most maxBubbleWalks of them, each within maxBubbleDistance bases; the best-covered branch is kept when the others are within the divergence / gap-divergence / indel limits; the indel limit is SGA's cumulative gap length unless cumulativeIndelLength = false), optionally resolves small repeats (SGSmallRepeatResolveVisitor, smallRepeatResolveLength > 0, SGA --resolve-small), caps the edges per read (SGA --max-edges 128: reads above the cap become super repeats and lose all edges), and lays out the unbranched paths (unitigs) with the majority-vote consensus. Double-stranded by default (both orientations of every read are nodes; an edge and its twin are removed together; each contig/reverse-complement pair is reported once). Branch nodes (repeats longer than the reads) end unitigs, so no read is placed by guessing. Reports the contigs, N50 / longest / total length and the sizes of the stages.")]
     public static StringGraphResultDto AssembleStringGraph(
         [Description("Input sequence reads.")] string[] reads,
-        [Description("Minimum overlap length to accept (bp).")] int minOverlap = 20,
-        [Description("Minimum identity ratio for an overlap (and for containment) (0.0-1.0).")] double minIdentity = 0.9,
-        [Description("Minimum contig length to keep (bp).")] int minContigLength = 100,
+        [Description("Minimum overlap length to accept (bp). Default null = 45, SGA overlap -m (DEFAULT_MIN_OVERLAP).")] int? minOverlap = null,
+        [Description("Minimum identity ratio for an overlap (and for containment) (0.0-1.0). Default null = 1.0 (exact), SGA overlap -e 0; lower it (e.g. 0.95 = -e 0.05) for approximate overlaps.")] double? minIdentity = null,
+        [Description("Minimum contig length to keep (bp). Default null = 0: sga assemble exports every unitig.")] int? minContigLength = null,
         [Description("Treat reads as double-stranded DNA (default true): both orientations of every read are nodes. False = single-strand graph.")] bool includeReverseComplement = true,
         [Description("Allow insertions/deletions in overlaps (affine-gap overlap alignment, gapped layout consensus). Default false = ungapped Hamming overlaps.")] bool allowIndels = false,
         [Description("allowIndels only: score of a compatible column (default 5, ABySS).")] double? matchScore = null,
@@ -474,7 +480,7 @@ public class AlignmentTools
         if (scoring is not null && !allowIndels)
             throw new ArgumentException("The overlap scoring options apply only with allowIndels = true.", nameof(allowIndels));
         var p = new global::Seqeron.Genomics.Alignment.SequenceAssembler.AssemblyParameters(
-            minOverlap, minIdentity, 31, minContigLength);
+            minOverlap, minIdentity, null, minContigLength);
         var options = new global::Seqeron.Genomics.Alignment.SequenceAssembler.StringGraphOptions
         {
             Fuzz = fuzz,
@@ -502,8 +508,8 @@ public class AlignmentTools
     [Description("Assembles input reads using a de Bruijn graph: shreds reads into their distinct k-mers (case-insensitive; coverage adds no edges; Velvet read rule: every non-ACGT symbol is read as A), builds the (k-1)-mer node graph, and outputs every maximal non-branching path (unitig) and isolated cycle as a contig (Compeau & Pevzner; Velvet), then reports assembly statistics. Double-stranded by default (Velvet records each k-mer together with its reverse complement, so reads from both strands join; each contig/reverse-complement pair is reported once); set includeReverseComplement = false for the single-strand textbook model (Rosalind BA3K/BA3M). Velvet graph cleaning (Zerbino & Birney 2008; velvetg): tip clipping is ON by default (clipTips; dead-end unitigs shorter than minTipLength k-mers, default 2k, that are a multiplicity minority or - second stage - of any multiplicity, which also drops isolated unitigs shorter than 2k k-mers); the coverage cut-off (-cov_cutoff) removes unitigs whose integer quotient total k-mer coverage / length is below coverageCutoff, and autoCoverageCutoff uses Velvet's estimate (length-weighted median unitig coverage / 2). Bubble removal (Velvet Tour Bus, correctGraph; removeBubbles, ON by default) runs between the two tip stages: where two paths of at most maxBubbleLength bp (default 100, Velvet -max_branch_length) join, are explored in order of arc time (node length / arc multiplicity) and their sequences agree (longest-common-subsequence score >= longer length - maxBubbleGaps [3] and 1 - score/length <= maxBubbleDivergence [0.2]), the slower (lower-multiplicity) branch is merged into the faster and its coverage added. Set clipTips = false and removeBubbles = false for the uncleaned textbook contigs. Arcs are Velvet's read-consecutive arcs by default (arcsFromReadAdjacencyOnly = true: a (k-1)-overlap that no read spans is not an arc); arcsFromReadAdjacencyOnly = false gives the textbook k-mer-composition graph with all (k-1)-overlaps (Rosalind BA3K/BA3M; reads of exactly k bases).")]
     public static AssemblyResultDto AssembleDeBruijn(
         [Description("Input sequence reads.")] string[] reads,
-        [Description("K-mer size used to build the de Bruijn graph (>= 2; odd recommended with includeReverseComplement).")] int kmerSize = 31,
-        [Description("Minimum contig length to keep (bp).")] int minContigLength = 100,
+        [Description("K-mer size used to build the de Bruijn graph (>= 2; odd recommended with includeReverseComplement). Default 31: a Seqeron convenience, velveth has no default.")] int kmerSize = SourceDbgKmerSize,
+        [Description("Minimum contig length to keep (bp). Default null = 2k - 1, Velvet velvetg -min_contig_lgth default (run2.c:580-583: nodes of at least k k-mers; the help text says 2k).")] int? minContigLength = null,
         [Description("Treat reads as double-stranded DNA: add each k-mer's reverse complement (Velvet; default true). False = forward strand only (Rosalind BA3M single-strand model).")] bool includeReverseComplement = true,
         [Description("Velvet tip clipping (clipTips_pg + clipTipsHard; default true). False keeps every unitig (textbook contigs).")] bool clipTips = true,
         [Description("Tip length cut-off in k-mers; 0 = Velvet's 2 * kmerSize. A dead-end chain shorter than this is a tip.")] int minTipLength = 0,
@@ -864,7 +870,7 @@ public class AlignmentTools
     public static AssemblyResultDto AssembleDeBruijnMultiK(
         [Description("Input sequence reads (non-ACGT read as A, as assemble_de_bruijn).")] string[] reads,
         [Description("Strictly increasing k sizes (each >= 2), e.g. [21, 41, 61].")] int[] kSizes,
-        [Description("Minimum contig length of the result (bp, default 100); intermediate contigs are not filtered.")] int minContigLength = 100,
+        [Description("Minimum contig length of the result (bp, default 200 = IDBA-UD --min_contig, idba_ud.cpp:79); intermediate contigs are not filtered.")] int minContigLength = SourceIdbaMinContigLength,
         [Description("IDBA --min_support: minimum number of read occurrences of an iterative k-mer (>= 1, default 1).")] int minSupport = 1,
         [Description("Double-stranded model (default true).")] bool includeReverseComplement = true,
         [Description("Tip clipping of the first iteration (default true).")] bool clipTips = true,

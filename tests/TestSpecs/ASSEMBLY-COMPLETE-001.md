@@ -215,7 +215,7 @@ Tests: `GenomeAssemblyAnalyzer_SplicedProtein_Stop_Tests` (Unit/Chromosome): `Or
 
 ## R3-WP6a addendum (2026-12-04): BLAST X-drop extension (F390)
 
-`ProteinExtension` option (`Exhaustive` default, `BlastXDrop`) on `FindProteinMarkerHits` / `AssessProteinCompleteness`; `BlastProteinExtension` (Alignment). New file `GenomeAssemblyAnalyzer_ProteinXDrop_Tests` (Unit/Chromosome): `SumStatisticsOn_StrongHsps_AreIdenticalToTblastn_AndHspListsMostlyIdentical` (2 corpora: strong HSPs 236/236 and 210/210 with coordinates + E-value, no extra strong HSP, identical lists >= 125/150 and >= 100/130), `SumStatisticsOff_StrongHsps_AreIdenticalToPlainTblastn` (2), `BlastXDrop_ReproducesCasesWhereExhaustiveSmithWatermanDiffersFromTblastn` (132 vs 12 identical lists), `Parameters_AreTheNcbiDerivedXDropsAndGapTrigger` (16/38/64, gap trigger 41), `SpougeEtoS_ReturnsTheLargestScoreWhoseEValueExceedsTheTarget`, `ExactCopy_IsOneHspWithTheSelfScore`, `ExhaustiveStaysTheDefaultExtensionMode`, `AssessProteinCompleteness_AcceptsTheXDropMode`; Fuzzing `AssemblyProteinCompletenessFuzzTests.FindProteinMarkerHits_BlastXDrop_PlantedCopies_AreFoundWithExactGeometry_AndHitsAreWellFormed`. Not covered: composition-based statistics (not started), MCP `extension` option.
+`ProteinExtension` option (`Exhaustive` default, `BlastXDrop`) on `FindProteinMarkerHits` / `AssessProteinCompleteness`; `BlastProteinExtension` (Alignment). New file `GenomeAssemblyAnalyzer_ProteinXDrop_Tests` (Unit/Chromosome): `SumStatisticsOn_StrongHsps_AreIdenticalToTblastn_AndHspListsMostlyIdentical` (2 corpora: strong HSPs 236/236 and 210/210 with coordinates + E-value, no extra strong HSP, identical lists >= 125/150 and >= 100/130), `SumStatisticsOff_StrongHsps_AreIdenticalToPlainTblastn` (2), `BlastXDrop_ReproducesCasesWhereExhaustiveSmithWatermanDiffersFromTblastn` (132 vs 12 identical lists), `Parameters_AreTheNcbiDerivedXDropsAndGapTrigger` (16/38/64, gap trigger 41), `SpougeEtoS_ReturnsTheLargestScoreWhoseEValueExceedsTheTarget`, `ExactCopy_IsOneHspWithTheSelfScore`, `ExhaustiveStaysTheDefaultExtensionMode` (superseded by F462: default is BlastXDrop), `AssessProteinCompleteness_AcceptsTheXDropMode`; Fuzzing `AssemblyProteinCompletenessFuzzTests.FindProteinMarkerHits_BlastXDrop_PlantedCopies_AreFoundWithExactGeometry_AndHitsAreWellFormed`. Not covered: composition-based statistics (not started), MCP `extension` option.
 
 
 ## R3-WP7 addendum (2026-12-04): preliminary E-value reap, MCP `extension`, composition-biased corpus (F410-F412)
@@ -223,7 +223,7 @@ Tests: `GenomeAssemblyAnalyzer_SplicedProtein_Stop_Tests` (Unit/Chromosome): `Or
 - F410: `GenomeAssemblyAnalyzer.PreliminaryReap` (the `s_Blast_HSPListReapByPrelimEvalue` stage before the traceback). Tests: `GenomeAssemblyAnalyzer_ProteinXDrop_Tests.PreliminaryEValueReap_RemovesWeakHspsTblastnDrops_AndKeepsEveryOtherListMember` (identical lists >= 134/150 and >= 113/130), `SumStatisticsOn_StrongHsps_AreIdenticalToTblastn_AndHspListsMostlyIdentical` (thresholds raised to 130 / 108), fuzz `AssemblyProteinCompletenessFuzzTests.FindProteinMarkerHits_BlastXDrop_PlantedExactCopies_HaveExactGeometry_AndEveryHitPassesThePreliminaryEValueCutoff`.
 - F411: MCP `extension` ("exhaustive" | "blastXDrop", case-insensitive, unknown = ArgumentException) on `find_protein_marker_hits` and `assess_protein_completeness`. Tests (Mcp.Chromosome.Tests `SplicedStopAndSumStatisticsToolsTests`): `FindProteinMarkerHits_ExtensionOption_IsForwarded_AndValidated`, `AssessProteinCompleteness_ExtensionOption_IsForwarded`.
 - F412: reference corpus for `-comp_based_stats` 0-3 (`tblastn_cbs_oracle.jsonl`, 110 biased cases): `CompositionBiasedCorpus_RecordsTblastnCompBasedStatisticsModes_ThatChangeEveryHspList`.
-- Default `extension` stays `Exhaustive` (identical lists 89.3 % / 86.9 % < 95 %); composition-based statistics are not implemented (see the Evidence addendum).
+- Default `extension` stays `Exhaustive` (identical lists 89.3 % / 86.9 % < 95 %) (superseded by F462: default is BlastXDrop); composition-based statistics are not implemented (CBS not ported; still open, R3-WP12; see the Evidence addendum).
 
 ## R3-WP8 addendum (2026-12-05): tblastn X-drop pipeline - seeding, ungapped lambda, cut-off (F430-F434)
 
@@ -231,7 +231,7 @@ Tests: `GenomeAssemblyAnalyzer_SplicedProtein_Stop_Tests` (Unit/Chromosome): `Or
 - F431: hit cut-off = `BLAST_SpougeEtoS` + 1: `HitCutoff_IsTheSmallestSignificantScore_OneAboveTheLargestNonSignificantOne`.
 - F432/F433: `BlastUngappedKarlin` (query-specific lambda/K/H): `UngappedKarlinBlock_OfTheRobinsonComposition_IsTheStandardBlosum62Block`, `UngappedKarlinBlock_OfABiasedQuery_MatchesTheIndependentNumpyScipyComputation` (3 queries; X-drop 19/15/17 and gap trigger 48/40/43), `ParametersWithoutAnUngappedBlock_KeepTheStandardValues`; fuzz `BlastUngappedKarlin_RandomQueries_SatisfyTheLambdaEquation_AndTheDefinitionsOfHAndK`. Oracle `tools/review/oracles/B10/ungapped_karlin_oracle.py`.
 - F434: corpus thresholds raised to the measured agreement: `GenomeAssemblyAnalyzer_ProteinXDrop_Tests` identical lists >= 143/150 and >= 123/130 (was 130/108, 134/113); new `CompositionBiasedCorpus_Mode0_HspListsAreMostlyIdenticalToTblastn_AndStrongHspsAreFound` (>= 83/110 identical, >= 209 strong).
-- The default `extension` stays `Exhaustive` (biased corpus 77 % < 95 %); composition-based statistics not implemented (Evidence R3-WP8).
+- The default `extension` stays `Exhaustive` (biased corpus 77 % < 95 %) (superseded by F462: default is BlastXDrop); composition-based statistics not implemented (CBS not ported; still open, R3-WP12; Evidence R3-WP8).
 
 ## R3-WP11 addendum (2026-12-05): tblastn cut-off and HSP-tree defects, default `BlastXDrop` (F460-F462)
 
@@ -242,3 +242,24 @@ Tests: `GenomeAssemblyAnalyzer_SplicedProtein_Stop_Tests` (Unit/Chromosome): `Or
 - F464: `WeakHsp_AppearsAtTheTblastnEValueThreshold_NotAtTheFixedDefault` (4): the X-drop engine runs at the requested E-value (cut-off scores and reaps follow `-evalue`; sumstats corpus identical to tblastn at 0.001, 1, 10 and 100).
 - New corpus key `cbs0_nosum` in `tblastn_cbs_oracle.jsonl` (tblastn `-comp_based_stats 0 -sum_stats false`).
 - Not covered: composition-based statistics (`-comp_based_stats 2` default of tblastn) - not ported, no option.
+
+## R3-WP12 addendum (2026-12-05): tblastn composition-based statistics (F470-F477)
+
+New test file `GenomeAssemblyAnalyzer_ProteinComposition_Tests` (Genomics.Tests/Unit/Chromosome), `AssemblyProteinCompositionFuzzTests` (Fuzzing), `CompositionBasedStatisticsToolsTests` (Mcp.Chromosome.Tests).
+
+| Test | Locks |
+|---|---|
+| `AdjustedMatrix_Equals_IndependentNumpyScipyOracle_On48Pairs` | S1-S3: rule, lambda ratio, all 28 x 28 matrix cells vs `cbs_matrix_oracle.jsonl` (numpy/scipy) |
+| `TargetFrequencies_HaveTheRequestedMarginals_AndRelativeEntropy` | `Blast_OptimizeTargetFrequencies` (Newton/Cholesky) solution properties, 10 random marginals |
+| `ReadComposition_CountsStandardResidues_AndFoldsSelenocysteineIntoCysteine`, `CompositionRange_ShrinksTowardsTheAlignment_WhenAStopIsFarAway` | `Blast_ReadAaComposition`, `Blast_GetCompositionRange` |
+| `Rule_Conditional_DependsOnDistanceLengthRatioAndAngle_AndPairHighFrequency` | `Blast_ChooseMatrixAdjustRule` per mode |
+| `Seg_Window10_Locut18_Hicut21_Equals_BlastSegmasker_On150Proteins`, `Seg_MasksARunWithX_AndLeavesAComplexSequenceAlone` | SEG vs segmasker 2.12.0 |
+| `EveryMode_ReproducesTheTblastnHspLists_Scores_AndEValues` (6 cases) | modes 1/2/3 x biased 110 / unbiased 160: identical lists, scores, E-values within 5 % |
+| `ModeNone_StillReproducesTheModeZeroLists_OnTheBiasedCorpus` | mode 0 unchanged (>= 108/110) |
+| `CompositionBasedStatistics_ChangesTheHspList_OnABiasedCase`, `AssessProteinCompleteness_AcceptsTheOption_AndForwardsIt`, `CompositionBasedStatistics_RequiresTheBlastPipeline` | option wiring |
+| `DefaultMode_IsTheTblastnDefault2_WithBlastXDrop_AndNoneWithTheExhaustiveEngine` | default flip (F476) |
+| `PreliminaryStage_UsesFiveTimesTheEValue_UnderModes2And3` | `cbs_stretch` (F473) |
+| Fuzz: `AdjustedMatrix_ExistsForRandomPairs_AndKeepsItsInvariants`, `Seg_OnlyMasksWithX_IsIdempotent_AndDoesNotTouchUnmaskedResidues`, `BiasedPlantedMarkers_UnderEveryMode_AreDeterministic_AndHitsAreWellFormed` | invariants |
+| MCP: `FindProteinMarkerHits_CompositionBasedStatisticsOption_IsForwarded_AndValidated`, `AssessProteinCompleteness_CompositionBasedStatisticsOption_IsForwarded` | `compositionBasedStatistics` none/mode1-3/0-3, default = mode2, invalid rejected |
+
+Default flip: the tests that locked `-comp_based_stats 0` behaviour (`GenomeAssemblyAnalyzer_ProteinXDrop_Tests`, `_Cutoff_Tests`, `_Seeding_Tests`) now pass `compositionBasedStatistics: None` explicitly.

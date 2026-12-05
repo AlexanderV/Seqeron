@@ -351,3 +351,7 @@ Tests (`Unit/Alignment/SequenceAssembler_ReadArcs_Tests`): `ReadArcs_MatchIndepe
 ## R3-WP2 addendum — F340 (A20-1) — `AssembleDeBruijn` default arcs = Velvet read-consecutive arcs
 
 Tests: SequenceAssembler_ReadArcs_Tests.ReadArcs_IsTheDefault_AndTheKmerCompositionModeGivesTheTextbookGraph, KmerComposition_RosalindBA3M_Example; SequenceAssembler_AssembleDeBruijn_Tests keeps the overlap-graph corpora via explicit `false` (DbgOverlap helper); MCP AssembleDeBruijn_ArcsFromReadAdjacencyOnly_DelegatesVelvetReadConsecutiveArcs.
+
+## R4-WP2 addendum (2026-12-05)
+
+Default `MinContigLength` per assembler (F482): see ASSEMBLY-OLC-001.md R4-WP2 addendum; tests `SequenceAssembler_ReferenceDefaults_Tests`, MCP `AssemblyReferenceDefaultsTests`.

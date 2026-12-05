@@ -18,7 +18,7 @@ Lists the local alignments of one protein marker to the six-frame translation of
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.ProteinMarkers.cs#L125](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProteinMarkers.cs#L125)
+- Source: [GenomeAssemblyAnalyzer.ProteinMarkers.cs#L144](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProteinMarkers.cs#L144)
 - Algorithm: [Assembly Completeness](../../../algorithms/Assembly/Assembly_Completeness.md)
 
 ## Input Schema
@@ -33,6 +33,7 @@ Lists the local alignments of one protein marker to the six-frame translation of
 | `geneticCode` | integer | No | NCBI genetic code (translation table) number of the six-frame translation, default 1 = Standard; e.g. 4 Mycoplasma (TGA = W), 11 bacterial, 2 vertebrate mitochondrial; tblastn -db_gencode. Unknown number = ArgumentOutOfRange. |
 | `sumStatistics` | boolean | No | tblastn -sum_stats (default true, as tblastn 2.12 and later, F370): E-values use the BLAST_LinkHsps sum statistics, so even a single HSP is evaluated with n = floor(frameLength/3) and the gap-decay divisor 0.9 (E ~ Spouge(raw, m, n)/0.9; e.g. raw 548, m 200, n 75, db 228: 4.4907e-78 against the plain 5.50e-76); false = the plain per-HSP Spouge E-value without HSP linking (pre-F370 behaviour). |
 | `extension` | string | No | HSP extension engine: "blastXDrop" (default; the NCBI BLAST+ pipeline: two-hit ungapped X-drop ceil(7 ln2/lambda_u) from the marker's own composition (16 for a standard composition), preliminary gapped X-drop 38 with its E-value reaping, traceback X-drop 64, common-endpoint purge, containment; reproduces tblastn -comp_based_stats 0 HSP lists, weak HSPs included: identical full lists in 150/150, 130/130 and 109/110 corpus cases; falls back to exhaustive for twoHitWindow 0) or "exhaustive" (cluster-wise Smith-Waterman-Gotoh, any T/window). Case-insensitive. |
+| `compositionBasedStatistics` | string | No | tblastn -comp_based_stats: "none" (0, plain BLOSUM62), "mode1" (1, composition-based statistics: the matrix is rescaled to the lambda of the pair composition), "mode2" (2, conditional compositional score matrix adjustment; default, as tblastn, with the blastXDrop extension) or "mode3" (3, unconditional adjustment); case-insensitive, also 0-3. Modes 1-3 realign every HSP from its gapped start with the adjusted matrix (x32 scaled integers, SEG-filtered subject window, kappa realignment), modes 2/3 use 5 x the E-value for the preliminary cut-off; reproduce the tblastn 2.12 HSP lists, scores and E-values of 110 composition-biased and 160 unbiased/near-identical cases at -evalue 10, 1 and 0.001. Omitted = mode2 with extension blastXDrop, none with exhaustive; an explicit mode1-3 needs blastXDrop. |
 
 ## Output Schema
 

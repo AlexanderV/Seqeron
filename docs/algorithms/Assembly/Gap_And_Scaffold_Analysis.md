@@ -38,7 +38,7 @@ A scaffold is a sequence in which contigs are joined by runs of `N` (gaps). This
 |------|------|---------|-------------|-------------|
 | `sequences` / `scaffolds` | `IEnumerable<(string Id, string Sequence)>` | required | Assembled sequences | non-null; a null sequence → `ArgumentException` (raised during enumeration) |
 | `minGapLength` | `int` | `FindGaps` 1; `AnalyzeScaffolds`/`ExtractContigs` 10 | Minimum run length reported / that splits contigs | ≥ 1 else `ArgumentOutOfRangeException` |
-| `minContigLength` | `int` | 200 | `ExtractContigs` length filter | ≥ 0 |
+| `minContigLength` | `int` | 500 (`DefaultMinContigLength`) | `ExtractContigs` length filter: QUAST `--min-contig` (`qconfig.min_contig = 500`, tag `quast_4.6.3`; master `DEFAULT_MIN_CONTIG = 500`); the former default 200 stays available explicitly | ≥ 0 |
 | `nonAcgtAsGap` | `bool` | true | Non-ACGT symbols are gap symbols | |
 | `gaps` | `IEnumerable<GapInfo>` | required | Input of `AnalyzeGapDistribution` | non-null |
 

@@ -250,5 +250,5 @@ From the Langmead greedy-SCS trace [1], chaining {AAA, AAB, ABB, BBB, BBA} at ov
 Oracle (`tools/review/oracles/B10/gapped_overlap_oracle.py`): line-by-line Python port of `embAlignPathCalc`/`embAlignWalkNWMatrix`/`merger_Merge`;
 C# equals it on 6000/6000 random read pairs (alignment strings, start offsets, score and merged sequence; substitutions, indels,
 `N`, containment, unrelated pairs); the optimal score also equals Biopython 1.88 `PairwiseAligner` (all end gaps 0) on 5076/5079
-`N`-free pairs (the 3 others: EMBOSS charges a terminal gap Biopython gives free). Not implemented: EMBOSS's other substitution matrices,
+`N`-free pairs (the 3 others: EMBOSS charges a terminal gap Biopython gives free). EDNAFULL, EDNAMAT and EDNASIMPLE are selectable (F382, `EmbossSubstitutionMatrices`; cells checked against the EMBOSS data files). Not implemented: EMBOSS's protein matrices,
 `-sprotein`/protein input.

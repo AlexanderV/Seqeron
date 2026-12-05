@@ -38,20 +38,94 @@ public static partial class SequenceAssembler
         int Position2);
 
     /// <summary>
-    /// Assembly parameters.
+    /// Assembly parameters. A <c>null</c> member means "the default of the assembler that is called": the defaults are
+    /// resolved per assembler (<see cref="ResolveOlc"/>, <see cref="ResolveStringGraph"/>, <see cref="ResolveDeBruijn"/>)
+    /// because the reference programs disagree. Any explicit value (including the former 20 / 0.9 / 31 / 100) is used as given.
     /// </summary>
+    /// <remarks>
+    /// <para><b>Overlap-layout-consensus</b> (<see cref="AssembleOLC(IReadOnlyList{string}, AssemblyParameters?)"/>):
+    /// the reference (Blum et al. 1994 GREEDY; Langmead's <c>greedy_scs</c>, "Overlap Layout Consensus assembly" notes) has no
+    /// minimum overlap, identity or contig length (GREEDY merges the maximum overlap whatever its size); the values
+    /// <see cref="OlcDefaultMinOverlap"/> 20, <see cref="OlcDefaultMinIdentity"/> 0.9 and
+    /// <see cref="OlcDefaultMinContigLength"/> 100 are Seqeron conveniences (20 / 0.9 are the ABySS <c>MergeContigs</c>
+    /// acceptance defaults, <c>MergeContigs.cpp</c> lines 97 / 100), not a published OLC rule.</para>
+    /// <para><b>String graph</b> (<see cref="AssembleStringGraph(IEnumerable{string}, AssemblyParameters?, bool, bool, OverlapAlignment.Scoring?, StringGraphOptions?)"/>):
+    /// SGA (<c>jts/sga</c> master): <c>sga overlap -m</c> default <c>DEFAULT_MIN_OVERLAP 45</c> (<c>SGACommon.h:31</c>,
+    /// <c>overlap.cpp:65,95</c>) and <c>-e</c> error rate default 0 = exact matches only (<c>overlap.cpp:64,94</c>), i.e.
+    /// identity 1.0; <c>sga assemble</c> has no minimum contig length (every unitig is written; <c>assemble.cpp</c> usage lists
+    /// only <c>-m</c>, bubble, trimming and small-repeat options), so <see cref="StringGraphDefaultMinContigLength"/> = 0.</para>
+    /// <para><b>De Bruijn graph</b> (<see cref="AssembleDeBruijn(IReadOnlyList{string}, AssemblyParameters?)"/>): Velvet
+    /// <c>velvetg</c> <c>-min_contig_lgth</c> (<c>run2.c:43,92</c>: default −1, "hash length * 2"): <c>run2.c:580-583</c> sets
+    /// <c>minContigKmerLength = k</c> when <c>minContigLength &lt; 2k</c>, and <c>graphStats.c:983</c> exports nodes of length
+    /// ≥ that many k-mers, i.e. contigs of at least k + k − 1 = <b>2k − 1</b> bases (the help text says 2k; the code is
+    /// authoritative). Velvet has no default k (<c>velveth</c> requires the hash length): <see cref="DeBruijnDefaultKmerSize"/>
+    /// 31 is a Seqeron convenience. An explicit <see cref="MinContigLength"/> below 2k − 1 is honoured (Velvet would raise it).</para>
+    /// <para>The overlap and identity members do not apply to the de Bruijn graph, nor the k-mer size to the overlap
+    /// assemblers.</para>
+    /// </remarks>
+    /// <param name="MinOverlap">Minimum suffix-prefix overlap (null = assembler default).</param>
+    /// <param name="MinIdentity">Minimum overlap / containment identity in [0, 1] (null = assembler default).</param>
+    /// <param name="KmerSize">de Bruijn k (null = <see cref="DeBruijnDefaultKmerSize"/>).</param>
+    /// <param name="MinContigLength">Contigs shorter than this are dropped (null = assembler default).</param>
     public readonly record struct AssemblyParameters(
-        int MinOverlap = 20,
-        double MinIdentity = 0.9,
-        int KmerSize = 31,
-        int MinContigLength = 100);
+        int? MinOverlap = null,
+        double? MinIdentity = null,
+        int? KmerSize = null,
+        int? MinContigLength = null)
+    {
+        /// <summary>Resolved OLC parameters: <see cref="OlcDefaultMinOverlap"/> / <see cref="OlcDefaultMinIdentity"/> / <see cref="OlcDefaultMinContigLength"/> where null.</summary>
+        public (int MinOverlap, double MinIdentity, int MinContigLength) ResolveOlc()
+            => (MinOverlap ?? OlcDefaultMinOverlap, MinIdentity ?? OlcDefaultMinIdentity, MinContigLength ?? OlcDefaultMinContigLength);
+
+        /// <summary>Resolved string-graph parameters: SGA <c>overlap -m 45 -e 0</c>, no contig-length filter where null.</summary>
+        public (int MinOverlap, double MinIdentity, int MinContigLength) ResolveStringGraph()
+            => (MinOverlap ?? StringGraphDefaultMinOverlap, MinIdentity ?? StringGraphDefaultMinIdentity,
+                MinContigLength ?? StringGraphDefaultMinContigLength);
+
+        /// <summary>Resolved de Bruijn parameters: k = <see cref="DeBruijnDefaultKmerSize"/> and Velvet's 2k − 1 minimum contig length where null.</summary>
+        public (int KmerSize, int MinContigLength) ResolveDeBruijn()
+        {
+            int k = KmerSize ?? DeBruijnDefaultKmerSize;
+            return (k, MinContigLength ?? VelvetDefaultMinContigLength(k));
+        }
+    }
+
+    /// <summary>OLC minimum overlap default 20 (Seqeron convenience = ABySS <c>MergeContigs</c> <c>minOverlap</c>; GREEDY itself has none).</summary>
+    public const int OlcDefaultMinOverlap = 20;
+
+    /// <summary>OLC minimum identity default 0.9 (Seqeron convenience = ABySS <c>MergeContigs</c> <c>minIdentity</c>; GREEDY itself has none).</summary>
+    public const double OlcDefaultMinIdentity = 0.9;
+
+    /// <summary>OLC minimum contig length default 100 (Seqeron convenience; no reference value).</summary>
+    public const int OlcDefaultMinContigLength = 100;
+
+    /// <summary>String-graph minimum overlap default 45: <c>sga overlap -m</c> (<c>DEFAULT_MIN_OVERLAP</c>, <c>SGACommon.h:31</c>).</summary>
+    public const int StringGraphDefaultMinOverlap = 45;
+
+    /// <summary>String-graph minimum identity default 1.0: <c>sga overlap -e</c> default 0 (exact matches only, <c>overlap.cpp:64</c>).</summary>
+    public const double StringGraphDefaultMinIdentity = 1.0;
+
+    /// <summary>String-graph minimum contig length default 0: <c>sga assemble</c> exports every unitig.</summary>
+    public const int StringGraphDefaultMinContigLength = 0;
+
+    /// <summary>de Bruijn k default 31 (Seqeron convenience; <c>velveth</c> has no default hash length).</summary>
+    public const int DeBruijnDefaultKmerSize = 31;
 
     /// <summary>
-    /// The documented default assembly parameters (MinOverlap 20, MinIdentity 0.9, KmerSize 31,
-    /// MinContigLength 100), built through the primary constructor so the declared defaults apply.
+    /// Velvet <c>velvetg</c> default minimum contig length for hash length <paramref name="k"/>: 2k − 1 bases
+    /// (<c>run2.c:580-583</c>, <c>graphStats.c:983</c>: nodes of at least k k-mers).
     /// </summary>
-    public static readonly AssemblyParameters DefaultParameters = new(
-        MinOverlap: 20, MinIdentity: 0.9, KmerSize: 31, MinContigLength: 100);
+    public static int VelvetDefaultMinContigLength(int k) => 2 * k - 1;
+
+    /// <summary>
+    /// The default assembly parameters: every member <c>null</c>, i.e. each assembler's own default
+    /// (<see cref="AssemblyParameters.ResolveOlc"/>, <see cref="AssemblyParameters.ResolveStringGraph"/>,
+    /// <see cref="AssemblyParameters.ResolveDeBruijn"/>).
+    /// </summary>
+    public static AssemblyParameters DefaultParameters => default;
+
+    /// <summary>Resolved (non-null) overlap thresholds of one assembler call.</summary>
+    internal readonly record struct ResolvedOverlapParameters(int MinOverlap, double MinIdentity);
 
     /// <summary>
     /// Assembles reads using the Overlap-Layout-Consensus (OLC) paradigm:
@@ -127,9 +201,8 @@ public static partial class SequenceAssembler
         bool allowIndels,
         OverlapAlignment.Scoring? scoring = null)
     {
-        // NB: `new AssemblyParameters()` on a record struct is zero-initialisation (MinOverlap 0,
-        // MinIdentity 0, MinContigLength 0), NOT the declared defaults — use DefaultParameters.
-        var param = parameters ?? DefaultParameters;
+        var (minOverlap, minIdentity, minContigLength) = (parameters ?? DefaultParameters).ResolveOlc();
+        var param = new ResolvedOverlapParameters(minOverlap, minIdentity);
         ValidateOverlapThresholds(param.MinOverlap, param.MinIdentity);
 
         // A null read set is treated like an empty one (as AssembleDeBruijn); a null read is invalid.
@@ -143,7 +216,7 @@ public static partial class SequenceAssembler
 
         // Filter by minimum length; a read is assembled when its contig is reported
         // (Velvet usedReads: reads on nodes of at least the minimum contig length).
-        var kept = layouts.Where(c => c.Contig.Length >= param.MinContigLength).ToList();
+        var kept = layouts.Where(c => c.Contig.Length >= minContigLength).ToList();
         var contigs = kept.Select(c => c.Contig).ToList();
         int assembledReads = kept.Sum(c => c.ReadCount);
 
@@ -187,8 +260,8 @@ public static partial class SequenceAssembler
     /// 29:987–991, DOI 10.1038/nbt.2023; Langmead B., "De Bruijn Graph assembly" (JHU notes),
     /// p.5–9 (nodes/edges), p.18 (spelling), p.24–28 (gaps, coverage and errors make the graph
     /// non-Eulerian, so a single Eulerian walk is not a practical contig definition).
-    /// When <paramref name="parameters"/> is null, <see cref="DefaultParameters"/> (k = 31,
-    /// MinContigLength 100) apply.
+    /// When <paramref name="parameters"/> is null (or a member is), k = <see cref="DeBruijnDefaultKmerSize"/> (31) and
+    /// Velvet's minimum contig length 2k − 1 (<see cref="VelvetDefaultMinContigLength"/>) apply.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException"><see cref="AssemblyParameters.KmerSize"/> &lt; 2.</exception>
     public static AssemblyResult AssembleDeBruijn(
@@ -236,10 +309,7 @@ public static partial class SequenceAssembler
         int maxBubbleGaps = 3,
         bool arcsFromReadAdjacencyOnly = true)
     {
-        // NB: `new AssemblyParameters()` on a record struct is zero-initialisation (KmerSize 0,
-        // MinContigLength 0), NOT the declared defaults — use DefaultParameters.
-        var param = parameters ?? DefaultParameters;
-        int k = param.KmerSize;
+        var (k, minContigLength) = (parameters ?? DefaultParameters).ResolveDeBruijn();
         ValidateDeBruijnK(k);
         ArgumentOutOfRangeException.ThrowIfNegative(minTipLength);
         ArgumentOutOfRangeException.ThrowIfNegative(maxBubbleLength);
@@ -309,7 +379,7 @@ public static partial class SequenceAssembler
             : paths.Select(SpellPath).ToList();
 
         // (4) Filter by minimum contig length.
-        contigs = contigs.Where(c => c.Length >= param.MinContigLength).ToList();
+        contigs = contigs.Where(c => c.Length >= minContigLength).ToList();
 
         // (5) A read is assembled when at least one of its k-mers (or, double-stranded, their
         // reverse complement) lies in a reported contig — Velvet usedReads (graphStats.c).
@@ -687,7 +757,14 @@ public static partial class SequenceAssembler
     /// read → node map (-1 when contained).
     /// </summary>
     internal static ((int Container, int Offset, bool Reversed)?[] ContainedIn, List<int> NodeIndex, int[] NodeOf)
-        RemoveContainedReads(IReadOnlyList<string> reads, string[]? reverse, AssemblyParameters param)
+        RemoveContainedReads(IReadOnlyList<string> reads, string[]? reverse, AssemblyParameters parameters)
+    {
+        var (minOverlap, minIdentity, _) = parameters.ResolveOlc();
+        return RemoveContainedReads(reads, reverse, new ResolvedOverlapParameters(minOverlap, minIdentity));
+    }
+
+    internal static ((int Container, int Offset, bool Reversed)?[] ContainedIn, List<int> NodeIndex, int[] NodeOf)
+        RemoveContainedReads(IReadOnlyList<string> reads, string[]? reverse, ResolvedOverlapParameters param)
     {
         int n = reads.Count;
         var containedIn = new (int Container, int Offset, bool Reversed)?[n];
@@ -763,7 +840,7 @@ public static partial class SequenceAssembler
     /// twin rc(v) → rc(u) have the same length; edges between the two orientations of one read are dropped.
     /// </summary>
     private static (IEnumerable<Overlap> Edges, Dictionary<(int, int), GappedOverlap>? Alignments) FindOrientedOverlaps(
-        List<string> oriented, int strands, AssemblyParameters param, bool gapped, OverlapAlignment.Scoring? scoring)
+        List<string> oriented, int strands, ResolvedOverlapParameters param, bool gapped, OverlapAlignment.Scoring? scoring)
     {
         Dictionary<(int, int), GappedOverlap>? alignments = null;
         IEnumerable<Overlap> found;
@@ -870,7 +947,7 @@ public static partial class SequenceAssembler
     /// </summary>
     private static List<(string Contig, int ReadCount)> BuildContigsFromOverlaps(
         IReadOnlyList<string> reads,
-        AssemblyParameters param,
+        ResolvedOverlapParameters param,
         bool bothStrands,
         bool gapped = false,
         OverlapAlignment.Scoring? scoring = null)
@@ -4088,9 +4165,10 @@ public static partial class SequenceAssembler
     /// enumerated cyclically from the original base on that strand); this order decides ties of equal
     /// multiplicity in stage 2.</para>
     /// <para>A <c>null</c> cut-off is estimated from the k-mer histogram valley exactly as Musket's default
-    /// <c>-minmulti -1</c> (<see cref="EstimateKmerCutoff(IReadOnlyList{long})"/>). Musket's multiple-k mode and
-    /// optional trimming (<c>-maxtrim</c>, default 0) are not implemented; reads are never trimmed, so count and
-    /// lengths are preserved.</para>
+    /// <c>-minmulti -1</c> (<see cref="EstimateKmerCutoff(IReadOnlyList{long})"/>). Musket's multiple-k mode
+    /// (<see cref="ErrorCorrectionOptions.MultiKmerSizes"/>) and optional trimming (<c>-maxtrim</c>,
+    /// <see cref="ErrorCorrectionOptions.MaxTrim"/>, default 0 = off) are implemented as opt-in options; with the default
+    /// options reads are never trimmed, so count and lengths are preserved.</para>
     /// </remarks>
     /// <param name="reads">Reads to correct (case-insensitive, ASCII upper-cased).</param>
     /// <param name="kmerSize">k-mer length k (≥ 1). Reads shorter than k are returned upper-cased, unchanged.</param>

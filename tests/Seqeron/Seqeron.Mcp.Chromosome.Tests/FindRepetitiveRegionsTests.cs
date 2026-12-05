@@ -25,6 +25,25 @@ public class FindRepetitiveRegionsTests
     }
 
     [Test]
+    public void FindRepetitiveRegions_DefaultThresholds_AreWindowMaskerPercentileSet()
+    {
+        // A21-11: omitted minCopies / options = WindowMaskerOptions.NcbiDefaults (-th 90,99,99.5,99.8); minCopies = explicit count mode.
+        var rng = new Random(20261205);
+        string Rnd(int n) => new string(Enumerable.Range(0, n).Select(_ => "ACGT"[rng.Next(4)]).ToArray());
+        var fam = Rnd(80);
+        var raw = Enumerable.Range(0, 12).Select(i => ($"s{i}", Rnd(150) + fam + Rnd(120) + fam + Rnd(150))).ToList();
+        var seqs = raw.Select(r => new NamedSequence(r.Item1, r.Item2)).ToList();
+        var byDefault = ChromosomeTools.FindRepetitiveRegions(seqs, kmerSize: 8).Items.Select(r => (r.SequenceId, r.Start, r.End, r.Copies)).ToList();
+        var expected = Seqeron.Genomics.Chromosome.GenomeAssemblyAnalyzer.FindRepetitiveRegions(
+            raw, 8, options: Seqeron.Genomics.Chromosome.GenomeAssemblyAnalyzer.WindowMaskerOptions.NcbiDefaults)
+            .Select(r => (r.SequenceId, r.Start, r.End, r.Copies)).ToList();
+        var countMode = ChromosomeTools.FindRepetitiveRegions(seqs, kmerSize: 8, minCopies: 3).Items.Select(r => (r.SequenceId, r.Start, r.End, r.Copies)).ToList();
+        Assert.That(expected, Is.Not.Empty);
+        Assert.That(byDefault, Is.EqualTo(expected));
+        Assert.That(countMode, Is.Not.EqualTo(byDefault));
+    }
+
+    [Test]
     public void FindRepetitiveRegions_DefaultWindow_IsUnitSpanPlus4()
     {
         // A20-7: omitted windowSize = unit span + 4 (NCBI seq_masker.cpp:119), same as the library.
@@ -32,7 +51,7 @@ public class FindRepetitiveRegionsTests
         var seqs = new List<NamedSequence> { new("s", seq) };
         var expected = Seqeron.Genomics.Chromosome.GenomeAssemblyAnalyzer.FindRepetitiveRegions(new[] { ("s", seq) }, 6, 3, 10)
             .Select(r => (r.SequenceId, r.Start, r.End, r.Copies)).ToList();
-        var got = ChromosomeTools.FindRepetitiveRegions(seqs, kmerSize: 6).Items.Select(r => (r.SequenceId, r.Start, r.End, r.Copies)).ToList();
+        var got = ChromosomeTools.FindRepetitiveRegions(seqs, kmerSize: 6, minCopies: 3).Items.Select(r => (r.SequenceId, r.Start, r.End, r.Copies)).ToList();
         Assert.That(expected, Is.Not.Empty);
         Assert.That(got, Is.EqualTo(expected));
     }

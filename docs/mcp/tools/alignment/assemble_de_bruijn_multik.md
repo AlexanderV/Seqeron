@@ -18,7 +18,7 @@ The first k is the ordinary `assemble_de_bruijn` assembly (its cleaning options 
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.MultiK.cs#L40](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.MultiK.cs#L40)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.MultiK.cs#L43](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.MultiK.cs#L43)
 - Algorithm: [De Bruijn Graph Assembly](../../../algorithms/Assembly/De_Bruijn_Graph_Assembly.md) (section 5.3.1)
 
 ## Input Schema
@@ -27,7 +27,7 @@ The first k is the ordinary `assemble_de_bruijn` assembly (its cleaning options 
 |-----------|------|----------|-------------|
 | `reads` | array<string> | Yes | Input reads (non-ACGT read as A). |
 | `kSizes` | array<integer> | Yes | Strictly increasing k sizes, each >= 2. |
-| `minContigLength` | integer | No | Result contig length filter (default 100). |
+| `minContigLength` | integer | No | Result contig length filter (default 200 = IDBA-UD `--min_contig`, `idba_ud.cpp:79`; the former 100 stays available explicitly). |
 | `minSupport` | integer | No | IDBA `--min_support` (default 1). |
 | `includeReverseComplement` | boolean | No | Double-stranded model (default true). |
 | `clipTips` | boolean | No | Tip clipping of the first iteration (default true). |

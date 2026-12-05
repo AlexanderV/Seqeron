@@ -202,7 +202,7 @@ public static class BlastStatistics
     /// (query length m, subject length n) to the whole database by <c>db_length/n</c>); for translated subjects
     /// <paramref name="databaseLength"/> is the nucleotide total / 3 and n the length of the translated frame.
     /// </summary>
-    public static double SpougeEValue(int score, SpougeParameters p, long queryLength, long subjectLength, long databaseLength)
+    public static double SpougeEValue(double score, SpougeParameters p, long queryLength, long subjectLength, long databaseLength)
     {
         double dbScale = databaseLength > 0 ? databaseLength / (double)subjectLength : 1.0;
         const double invSqrt2Pi = 0.39894228040143267793994605993438;

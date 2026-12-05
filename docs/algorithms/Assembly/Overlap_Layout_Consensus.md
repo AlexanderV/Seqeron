@@ -80,7 +80,7 @@ majority-vote nucleotide [2 (p.28)].
 | `reads` | `IReadOnlyList<string>` | required | Sequence reads (overlap-graph nodes) | null/empty → empty result |
 | `parameters.MinOverlap` | `int` | 20 | Minimum overlap length `l` | ≥ 1; longer = stricter |
 | `parameters.MinIdentity` | `double` | 0.9 | Minimum fractional identity over the overlap window | 0.0–1.0; 1.0 = exact match |
-| `parameters.MinContigLength` | `int` | 100 | Contigs shorter than this are discarded | ≥ 0 |
+| `parameters.MinContigLength` | `int?` | null = 100 | Contigs shorter than this are discarded. 20 / 0.9 / 100 are Seqeron conveniences (20 / 0.9 = ABySS `MergeContigs` values); the OLC reference (GREEDY, Langmead `greedy_scs`) has no minimum overlap, identity or contig length. Per-assembler defaults (R4-WP2): the string graph uses SGA's 45 / 1.0 / 0, the de Bruijn graph Velvet's 2k − 1 | ≥ 0 |
 | `minOverlap` (FindAllOverlaps) | `int` | 20 | Edge threshold `l` | ≥ 1 |
 | `minIdentity` (FindAllOverlaps) | `double` | 0.9 | Edge identity threshold | 0.0–1.0 |
 

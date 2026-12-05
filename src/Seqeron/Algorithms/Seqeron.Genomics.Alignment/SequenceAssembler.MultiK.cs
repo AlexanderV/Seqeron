@@ -2,6 +2,9 @@ namespace Seqeron.Genomics.Alignment;
 
 public static partial class SequenceAssembler
 {
+    /// <summary>IDBA-UD <c>--min_contig</c> default 200 (<c>idba_ud.cpp:79</c>, loneknightpy/idba master).</summary>
+    public const int IdbaDefaultMinContigLength = 200;
+
     #region Multi-k iterative de Bruijn assembly (IDBA-UD)
 
     /// <summary>
@@ -29,7 +32,7 @@ public static partial class SequenceAssembler
     /// </summary>
     /// <param name="reads">Reads (non-ACGT folded to A as in <c>AssembleDeBruijn</c>).</param>
     /// <param name="kSizes">Strictly increasing k sizes, each ≥ 2 (IDBA <c>--mink</c>, <c>--step</c>, <c>--maxk</c> series).</param>
-    /// <param name="minContigLength">Contigs shorter than this are dropped from the result (IDBA <c>--min_contig</c>); intermediate contigs are not filtered.</param>
+    /// <param name="minContigLength">Contigs shorter than this are dropped from the result (IDBA <c>--min_contig</c>, default <see cref="IdbaDefaultMinContigLength"/> = 200: <c>idba_ud.cpp:79</c> <c>min_contig = 200</c>); intermediate contigs are not filtered.</param>
     /// <param name="minSupport">IDBA <c>--min_support</c> (≥ 1, default 1): minimum number of read occurrences of an iterative k-mer.</param>
     /// <param name="includeReverseComplement">Double-stranded model (default true).</param>
     /// <param name="clipTips">Tip clipping of the first iteration.</param>
@@ -38,7 +41,7 @@ public static partial class SequenceAssembler
     /// <exception cref="ArgumentNullException"><paramref name="kSizes"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">No size, a size &lt; 2, sizes not strictly increasing, or <paramref name="minSupport"/> &lt; 1.</exception>
     public static AssemblyResult AssembleDeBruijnMultiK(
-        IReadOnlyList<string> reads, IReadOnlyList<int> kSizes, int minContigLength = 100, int minSupport = 1,
+        IReadOnlyList<string> reads, IReadOnlyList<int> kSizes, int minContigLength = IdbaDefaultMinContigLength, int minSupport = 1,
         bool includeReverseComplement = true, bool clipTips = true, bool removeBubbles = true, double coverageCutoff = 0)
     {
         ArgumentNullException.ThrowIfNull(kSizes);

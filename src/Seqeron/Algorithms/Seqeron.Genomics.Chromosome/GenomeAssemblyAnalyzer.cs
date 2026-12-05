@@ -613,6 +613,13 @@ public static partial class GenomeAssemblyAnalyzer
     #region Gap Analysis
 
     /// <summary>
+    /// QUAST <c>--min-contig</c> default: 500 (<c>qconfig.min_contig = 500</c> in tag <c>quast_4.6.3</c>,
+    /// <c>DEFAULT_MIN_CONTIG = 500</c> in master; <c>qutils.split_by_ns(..., qconfig.Ns_break_threshold, qconfig.min_contig)</c>
+    /// keeps a broken-scaffold piece only if its length is at least this).
+    /// </summary>
+    public const int DefaultMinContigLength = 500;
+
+    /// <summary>
     /// Default minimum N-run length that separates two contigs of a scaffold: NCBI treats "every run of
     /// 10 or more Ns" as an assembly gap when assembly statistics are calculated (GenBank "Gapped Format
     /// for Genome Submissions", table2asn <c>-gaps-min 10</c>), and QUAST breaks scaffolds into contigs at
@@ -876,7 +883,7 @@ public static partial class GenomeAssemblyAnalyzer
     /// symbols of short runs kept inside a contig are preserved (QUAST writes them upper-cased as N).
     /// </remarks>
     /// <param name="scaffolds">Scaffolds.</param>
-    /// <param name="minContigLength">Minimum contig length (≥ 0).</param>
+    /// <param name="minContigLength">Minimum contig length (≥ 0; default <see cref="DefaultMinContigLength"/> = 500, QUAST <c>--min-contig</c>; 0 keeps every piece).</param>
     /// <param name="minGapLength">Minimum gap-run length that splits contigs (≥ 1).</param>
     /// <param name="nonAcgtAsGap">true (default): every non-ACGT symbol is a gap symbol (QUAST); false: N/n only.</param>
     /// <exception cref="ArgumentNullException"><paramref name="scaffolds"/> is null.</exception>
@@ -885,7 +892,7 @@ public static partial class GenomeAssemblyAnalyzer
     /// <exception cref="ArgumentException">A sequence is null (raised during enumeration).</exception>
     public static IEnumerable<(string Id, string Sequence)> ExtractContigs(
         IEnumerable<(string Id, string Sequence)> scaffolds,
-        int minContigLength = 200,
+        int minContigLength = DefaultMinContigLength,
         int minGapLength = DefaultScaffoldGapMinLength,
         bool nonAcgtAsGap = true)
     {
@@ -1522,7 +1529,10 @@ public static partial class GenomeAssemblyAnalyzer
     /// </remarks>
     /// <param name="sequences">Named sequences (case-insensitive); counting is pooled over all of them.</param>
     /// <param name="kmerSize">Unit size k (≥ 1; default 15); ignored with <see cref="WindowMaskerOptions.Pattern"/>.</param>
-    /// <param name="minCopies">T_threshold: window score that triggers masking (≥ 1; default 3). Ignored when
+    /// <param name="minCopies">T_threshold as a count (≥ 1): window score that triggers masking. <c>null</c> (default)
+    /// = the WindowMasker default percentile set <see cref="WindowMaskerOptions.NcbiDefaults"/> (<c>-th 90,99,99.5,99.8</c>,
+    /// <c>win_mask_config.cpp</c>) of the input's own count distribution; giving <paramref name="minCopies"/> (or
+    /// <paramref name="extendCopies"/>) selects the explicit fixed-count mode. Ignored when
     /// <see cref="WindowMaskerOptions.ThresholdPercentile"/> is given.</param>
     /// <param name="windowSize">Window length in bases (≥ the unit span); <c>null</c> (default) = unit span + 4, the
     /// WindowMasker default: <c>CSeqMasker</c> constructor, <c>seq_masker.cpp:119</c>
@@ -1531,7 +1541,10 @@ public static partial class GenomeAssemblyAnalyzer
     /// <param name="bothStrands">Count units on both strands (WindowMasker default).</param>
     /// <param name="extendCopies">T_extend (1..T_threshold); null = T_threshold. Ignored when
     /// <see cref="WindowMaskerOptions.ExtendPercentile"/> is given.</param>
-    /// <param name="options">Optional percentile thresholds and T_low / T_high cut-offs; null = counts as given.</param>
+    /// <param name="options">Percentile thresholds and T_low / T_high cut-offs. <c>null</c> = <see cref="WindowMaskerOptions.NcbiDefaults"/>
+    /// unless a count threshold is given (count mode: raw counts, no T_low / T_high). Options that set no threshold
+    /// (only merge pass / pattern) are completed with the NCBI percentile set; options that set any threshold keep the
+    /// rest unset (T_threshold falls back to the count 3 of earlier versions, an unsourced convenience value).</param>
     /// <exception cref="ArgumentNullException"><paramref name="sequences"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A size, threshold or percentile is out of range (with a pattern: the
     /// window is shorter than the pattern).</exception>
@@ -1541,28 +1554,35 @@ public static partial class GenomeAssemblyAnalyzer
     public static IEnumerable<(string SequenceId, int Start, int End, int Copies)> FindRepetitiveRegions(
         IEnumerable<(string Id, string Sequence)> sequences,
         int kmerSize = 15,
-        int minCopies = 3,
+        int? minCopies = null,
         int? windowSize = null,
         bool bothStrands = true,
         int? extendCopies = null,
         WindowMaskerOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(sequences);
+        // Count mode (fixed T_threshold / T_extend) is explicit: minCopies or extendCopies given. Otherwise the
+        // thresholds are the windowmasker default percentiles (win_mask_config.cpp -th 90,99,99.5,99.8).
+        bool countMode = minCopies is not null || extendCopies is not null;
+        if (!countMode)
+            options = WithNcbiDefaultThresholds(options);
         var shape = ParsePattern(options?.Pattern);
         if (shape is null)
             ArgumentOutOfRangeException.ThrowIfLessThan(kmerSize, 1);
-        ArgumentOutOfRangeException.ThrowIfLessThan(minCopies, 1);
+        // Count fallback (count mode, or percentile options that leave T_threshold unset): the pre-R4 count 3.
+        int threshold0 = minCopies ?? LegacyMinCopies;
+        ArgumentOutOfRangeException.ThrowIfLessThan(threshold0, 1);
         int span = shape?.Span ?? kmerSize;
         int window = windowSize ?? span + WindowMaskerDefaultWindowExtra;
         ArgumentOutOfRangeException.ThrowIfLessThan(window, span);
-        int textend = extendCopies ?? minCopies;
+        int textend = extendCopies ?? threshold0;
         ArgumentOutOfRangeException.ThrowIfLessThan(textend, 1);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(textend, minCopies);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(textend, threshold0);
         ValidateWindowMaskerOptions(options);
 
         var seqs = sequences.Select(s => (s.Id, Sequence: SequenceCase.ToUpperAscii(s.Sequence ?? string.Empty))).ToList();
         var model = BuildUnitModel(seqs, shape, kmerSize, bothStrands);
-        var scoring = ResolveScoring(options, model, minCopies, extendCopies);
+        var scoring = ResolveScoring(options, model, threshold0, extendCopies);
         if (options is { MergePass: true } && model.HasUnits)
         {
             // CSeqMaskerIstatAscii: the ambiguity unit is the unit with the smallest count of the database.
@@ -1570,6 +1590,31 @@ public static partial class GenomeAssemblyAnalyzer
         }
 
         return FindRepetitiveRegionsCore(seqs, window, model, scoring);
+    }
+
+    /// <summary>Count T_threshold used when the thresholds are not percentiles (explicit count mode, or percentile
+    /// options that leave T_threshold unset); the value of earlier versions, not a WindowMasker default.</summary>
+    internal const int LegacyMinCopies = 3;
+
+    /// <summary>
+    /// <c>null</c> options = <see cref="WindowMaskerOptions.NcbiDefaults"/>; options that set no threshold at all
+    /// (e.g. only the merge pass or a pattern) get the NCBI percentile set; options that shape any threshold are kept.
+    /// </summary>
+    private static WindowMaskerOptions WithNcbiDefaultThresholds(WindowMaskerOptions? o)
+    {
+        if (o is null) return WindowMaskerOptions.NcbiDefaults;
+        bool anyThreshold = o.LowPercentile is not null || o.ExtendPercentile is not null
+            || o.ThresholdPercentile is not null || o.HighPercentile is not null
+            || o.TLow is not null || o.THigh is not null;
+        if (anyThreshold) return o;
+        var d = WindowMaskerOptions.NcbiDefaults;
+        return o with
+        {
+            LowPercentile = d.LowPercentile,
+            ExtendPercentile = d.ExtendPercentile,
+            ThresholdPercentile = d.ThresholdPercentile,
+            HighPercentile = d.HighPercentile,
+        };
     }
 
     /// <summary>

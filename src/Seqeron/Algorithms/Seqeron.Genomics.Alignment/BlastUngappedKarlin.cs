@@ -18,7 +18,7 @@ public static class BlastUngappedKarlin
     }
 
     /// <summary>Robinson and Robinson background (<c>Robinson_prob</c>, per-mille) in the order <see cref="ProteinAligner.Labels"/>[0..19].</summary>
-    private static readonly double[] Background = BuildBackground();
+    internal static readonly double[] Background = BuildBackground();
 
     private static double[] BuildBackground()
     {
@@ -90,7 +90,7 @@ public static class BlastUngappedKarlin
         return k < 0 ? Standard : new Block(lambda, k, h);
     }
 
-    private static int Gcd(int a, int b)
+    internal static int Gcd(int a, int b)
     {
         if (b < 0) b = -b;
         if (a < 0) a = -a;
@@ -98,14 +98,14 @@ public static class BlastUngappedKarlin
         return a;
     }
 
-    private static double LambdaNR(Func<int, double> probs, int low, int high)
+    internal static double LambdaNR(Func<int, double> probs, int low, int high, double lambda0 = 0.5)
     {
         int d = -low;
         for (int i = 1; i <= high - low && d > 1; i++)
             if (probs(i + low) != 0.0) d = Gcd(d, i);
         const double tolx = 1e-5;
         const int itmax = 20, maxNewton = 20 + 17;
-        double x0 = Math.Exp(-0.5);
+        double x0 = Math.Exp(-lambda0);
         double x = x0 > 0 && x0 < 1 ? x0 : 0.5;
         double a = 0, b = 1, f = 4;
         bool isNewton = false;

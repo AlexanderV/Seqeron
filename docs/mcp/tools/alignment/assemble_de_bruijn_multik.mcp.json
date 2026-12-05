@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AssembleDeBruijnMultiK",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.MultiK.cs#L40",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.MultiK.cs#L43",
   "description": "Iterative multi-k de Bruijn assembly after IDBA-UD: previous-k contigs extended through iterative read k-mers at the next k; returns the contigs of the last k.",
   "inputSchema": {
     "type": "object",
@@ -20,7 +20,8 @@
       },
       "minContigLength": {
         "type": "integer",
-        "description": "Result contig length filter (default 100)."
+        "description": "Result contig length filter (default 200 = IDBA-UD --min_contig, idba_ud.cpp:79).",
+        "default": 200
       },
       "minSupport": {
         "type": "integer",

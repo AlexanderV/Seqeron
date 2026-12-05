@@ -44,6 +44,18 @@ public class ExtractContigsTests
     }
 
     [Test]
+    public void ExtractContigs_DefaultMinContigLength_IsQuast500()
+    {
+        // A21-12: omitted minContigLength = QUAST --min-contig 500 (499 dropped, 500 kept); 200 stays reachable explicitly.
+        var scaffolds = new List<NamedSequence> { new("s", Rep("A", 499) + Rep("N", 10) + Rep("C", 500)) };
+        Assert.Multiple(() =>
+        {
+            Assert.That(ChromosomeTools.ExtractContigs(scaffolds).Items.Select(i => i.Id), Is.EqualTo(new[] { "s_contig2" }));
+            Assert.That(ChromosomeTools.ExtractContigs(scaffolds, 200).Items, Has.Count.EqualTo(2));
+        });
+    }
+
+    [Test]
     public void ExtractContigs_MinContigLengthZero_KeepsEveryPiece()
     {
         // 5 A + 20 N + 3 C: both pieces survive --min-contig 0 (QUAST split_by_ns keeps every piece).

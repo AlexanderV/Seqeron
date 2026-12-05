@@ -31,6 +31,9 @@ QUAST reference-based analysis (ca_utils/analyze_contigs.py, analyze_misassembli
 | `minIdentity` | number | No | QUAST --min-identity in percent. (default: 95.0) |
 | `circularReference` | boolean | No | Treat references as circular (QUAST prokaryote default). (default: True) |
 | `strictNA` | boolean | No | QUAST --strict-NA: local misassemblies also break aligned blocks. (default: False) |
+| `unalignedPartSize` | integer | No | QUAST `--unaligned-part-size` (`qconfig.unaligned_part_size`, default 500): a contig with an unaligned non-N part of at least this length is partially unaligned. |
+| `unalignedMisassemblyThreshold` | number | No | QUAST `unaligned_mis_threshold` (default 0.5, in [0, 1]): a misassembled contig aligned below this fraction counts as unaligned, not misassembled. |
+| `nsBreakThreshold` | integer | No | QUAST `Ns_break_threshold` (default 10): an N run of at least this length is a scaffold gap. |
 | `ambiguityUsage` | string | No | QUAST --ambiguity-usage none|one|all. (default: one) |
 | `ambiguityScore` | number | No | QUAST --ambiguity-score in [0, 1]. (default: 0.99) |
 

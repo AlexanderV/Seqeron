@@ -35,6 +35,7 @@ public static class BlastProteinExtension
     /// <summary>Default gap trigger in bits (22).</summary>
     public const double GapTriggerBits = 22;
 
+    internal const byte OpSub = 0, OpDel = 1, OpIns = 2;
     private const int MinInt = int.MinValue / 2;
     private const byte Sub = 0, Del = 1, Ins = 2; // Del: subject residue against a gap; Ins: query residue against a gap
     private static readonly int[,] Matrix = BuildMatrix();
@@ -64,7 +65,7 @@ public static class BlastProteinExtension
     /// query-specific block of <see cref="BlastUngappedKarlin.Compute"/> (<paramref name="ungapped"/>; null = the standard 0.3176/0.134).
     /// </summary>
     public static Parameters ComputeParameters(int queryLength, long minSubjectLength, long dbLength, double expect, bool sumStatistics,
-        BlastUngappedKarlin.Block? ungapped = null)
+        BlastUngappedKarlin.Block? ungapped = null, double cutoffStretch = 1.0)
     {
         var u = ungapped ?? new BlastUngappedKarlin.Block(UngappedLambda, UngappedK, 0.401);
         var gapped = BlastStatistics.GetBlosum62GappedParameters(ProteinAligner.DefaultGapOpen, ProteinAligner.DefaultGapExtend);
@@ -79,7 +80,7 @@ public static class BlastProteinExtension
         // 5e-4 resolution of the bisection; shifts of the score by 0 and of n by +-1 are rejected by 3-5 orders of magnitude).
         const int CutoffSubjectLength = 3;
         long n = CutoffSubjectLength;
-        int cutoffMax = SpougeEtoS(expect, spouge, gapped.Lambda, queryLength, n, dbLength);
+        int cutoffMax = SpougeEtoS(cutoffStretch * expect, spouge, gapped.Lambda, queryLength, n, dbLength);
         int cutoff = cutoffMax;
         if (sumStatistics)
         {
@@ -136,7 +137,7 @@ public static class BlastProteinExtension
         public int Columns { get; set; }
     }
 
-    private static byte[] Codes(string s)
+    public static byte[] Codes(string s)
     {
         var r = new byte[s.Length];
         for (int i = 0; i < s.Length; i++)
@@ -282,8 +283,9 @@ public static class BlastProteinExtension
     /// Returns the best score; <paramref name="aOffset"/>/<paramref name="bOffset"/> the residues consumed; ops from the far end to the anchor.
     /// </summary>
     private static int AlignEx(Func<int, int> a, Func<int, int> b, int M, int N, int xdrop, int gapOpen, int gapExtend,
-        bool traceback, out int aOffset, out int bOffset, out List<byte>? ops)
+        bool traceback, out int aOffset, out int bOffset, out List<byte>? ops, int[,]? scoreMatrix = null)
     {
+        var matrix = scoreMatrix ?? Matrix;
         aOffset = 0; bOffset = 0; ops = null;
         int gapOpenExtend = gapOpen + gapExtend;
         if (xdrop < gapOpenExtend) xdrop = gapOpenExtend;
@@ -331,7 +333,7 @@ public static class BlastProteinExtension
             {
                 int scoreGapCol = dp[bIndex].BestGap;
                 // beyond the sequence BLAST reads the sentinel byte, whose matrix scores are BLAST_SCORE_MIN
-                int nextScore = dp[bIndex].Best + (bIndex < N ? Matrix[aCode, b(bIndex)] : -16384);
+                int nextScore = dp[bIndex].Best + (bIndex < N ? matrix[aCode, b(bIndex)] : -16384);
                 byte script = Sub;
                 const byte extCol = 0x40, extRow = 0x10;
                 if (score < scoreGapCol) { script = Ins; score = scoreGapCol; }
@@ -501,9 +503,9 @@ public static class BlastProteinExtension
         }
     }
 
-    private static Hsp GappedAlign(byte[] q, byte[] s, int qOff, int sOff, int xdrop, bool traceback)
+    internal static Hsp GappedAlign(byte[] q, byte[] s, int qOff, int sOff, int xdrop, bool traceback,
+        int[,]? scoreMatrix = null, int open = ProteinAligner.DefaultGapOpen, int ext = ProteinAligner.DefaultGapExtend)
     {
-        const int open = ProteinAligner.DefaultGapOpen, ext = ProteinAligner.DefaultGapExtend;
         int qLen = q.Length, sLen = s.Length;
         var h = new Hsp();
         int scoreLeft = 0, scoreRight = 0, qStart, sStart, qStop, sStop;
@@ -513,7 +515,7 @@ public static class BlastProteinExtension
         {
             // Blast_SemiGappedAlign: left includes the seed, right starts after it.
             int ql = qOff + 1, sl = sOff + 1;
-            scoreLeft = AlignEx(i => q[qOff - (i - 1)], k => s[sOff - k], ql, sl, xdrop, open, ext, false, out privQ, out privS, out _);
+            scoreLeft = AlignEx(i => q[qOff - (i - 1)], k => s[sOff - k], ql, sl, xdrop, open, ext, false, out privQ, out privS, out _, scoreMatrix);
             qStart = ql - privQ;
             sStart = sl - privS;
             bool foundEnd = false;
@@ -521,7 +523,7 @@ public static class BlastProteinExtension
             if (ql < qLen && sl < sLen)
             {
                 foundEnd = true;
-                scoreRight = AlignEx(i => q[qOff + i], k => s[sOff + 1 + k], qLen - ql, sLen - sl, xdrop, open, ext, false, out int rq, out int rs, out _);
+                scoreRight = AlignEx(i => q[qOff + i], k => s[sOff + 1 + k], qLen - ql, sLen - sl, xdrop, open, ext, false, out int rq, out int rs, out _, scoreMatrix);
                 qStop = rq + qOff + 1;
                 sStop = rs + sOff + 1;
             }
@@ -531,7 +533,7 @@ public static class BlastProteinExtension
             return h;
         }
 
-        scoreLeft = AlignEx(i => q[qOff - (i - 1)], k => s[sOff - k], qOff + 1, sOff + 1, xdrop, open, ext, true, out privQ, out privS, out leftOps);
+        scoreLeft = AlignEx(i => q[qOff - (i - 1)], k => s[sOff - k], qOff + 1, sOff + 1, xdrop, open, ext, true, out privQ, out privS, out leftOps, scoreMatrix);
         qStart = qOff - privQ + 1;
         sStart = sOff - privS + 1;
         bool found = false;
@@ -539,7 +541,7 @@ public static class BlastProteinExtension
         if (qOff < qLen && sOff < sLen)
         {
             found = true;
-            scoreRight = AlignEx(i => q[qOff + i], k => s[sOff + 1 + k], qLen - qOff - 1, sLen - sOff - 1, xdrop, open, ext, true, out int rq, out int rs, out rightOps);
+            scoreRight = AlignEx(i => q[qOff + i], k => s[sOff + 1 + k], qLen - qOff - 1, sLen - sOff - 1, xdrop, open, ext, true, out int rq, out int rs, out rightOps, scoreMatrix);
             qStop = qOff + rq + 1;
             sStop = sOff + rs + 1;
         }
@@ -670,7 +672,7 @@ public static class BlastProteinExtension
         return final;
     }
 
-    private static void Tally(Hsp h, byte[] q)
+    public static void Tally(Hsp h, byte[] q)
     {
         int qi = h.QStart, si = h.SStart, ident = 0, pos = 0, cols = 0;
         foreach (var (op, n) in h.Script!)

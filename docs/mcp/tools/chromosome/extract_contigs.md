@@ -23,14 +23,14 @@ contig's 1-based position among **all** contigs of its scaffold, dropped short o
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.cs#L886](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L886)
+- Source: [GenomeAssemblyAnalyzer.cs#L893](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L893)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `scaffolds` | array | Yes | Scaffolds `{ id, sequence }`. |
-| `minContigLength` | integer | No | Minimum contig length (default 200, >= 0; 0 keeps every piece). |
+| `minContigLength` | integer | No | Minimum contig length (default 500 = QUAST `--min-contig`, `qconfig.min_contig`; >= 0; 0 keeps every piece). The former default 200 stays available explicitly. |
 | `minGapLength` | integer | No | Minimum gap-run length that splits contigs (default 10, > 0). |
 | `nonAcgtAsGap` | boolean | No | QUAST `correct_seq`: treat every non-ACGT symbol (IUPAC codes, U, ...) as N, i.e. a gap symbol (default true); false = only N/n. |
 
@@ -60,5 +60,5 @@ contig's 1-based position among **all** contigs of its scaffold, dropped short o
 
 - QUAST `qutils.split_by_ns` / `broke_scaffolds`, NCBI Gapped Format for Genome Submissions, AGP v2.1 — see `docs/Evidence/ASSEMBLY-GAPS-001-Evidence.md`.
 
-- [GenomeAssemblyAnalyzer.ExtractContigs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L886)
+- [GenomeAssemblyAnalyzer.ExtractContigs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L893)
 - [analyze_scaffolds](analyze_scaffolds.md)

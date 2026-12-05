@@ -190,7 +190,8 @@ public static partial class SequenceAssembler
         OverlapAlignment.Scoring? scoring = null,
         StringGraphOptions? options = null)
     {
-        var param = parameters ?? DefaultParameters;
+        var (minOverlap, minIdentity, minContigLength) = (parameters ?? DefaultParameters).ResolveStringGraph();
+        var param = new ResolvedOverlapParameters(minOverlap, minIdentity);
         ValidateOverlapThresholds(param.MinOverlap, param.MinIdentity);
         var opt = options ?? new StringGraphOptions();
         ArgumentOutOfRangeException.ThrowIfNegative(opt.Fuzz);
@@ -266,7 +267,7 @@ public static partial class SequenceAssembler
             contigs.Add((includeReverseComplement ? SmallerStrand(contig) : contig, readCount));
         }
 
-        var kept = contigs.Where(c => c.Contig.Length >= param.MinContigLength).ToList();
+        var kept = contigs.Where(c => c.Contig.Length >= minContigLength).ToList();
         var result = CalculateStats(kept.Select(c => c.Contig).ToList(), n, kept.Sum(c => c.ReadCount));
         var summary = new StringGraphSummary(n, n - m, overlapEdges, reducedEdges, tipReads, bubbles, bubbleReads, final.Paths.Count,
             cleaned.ComplexBubbles, cleaned.SmallRepeatEdges, cleaned.SuperRepeatReads);
