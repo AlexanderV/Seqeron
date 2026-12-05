@@ -24,11 +24,13 @@ STAGE2 = '(' + T + 'Builder.|' + T + 'External.SesaFailureTests|' + T + 'Externa
 STAGE3 = '(' + T + 'External.PackedTextWriterTests|' + T + 'External.SesaLayoutTests|' + T + 'External.FilesTests|' + T + 'External.FullDisk1b9dTests|' + T + 'External.Reservation1b9dTests|' + T + 'External.SesaVerifierTests|' + T + 'External.SesaGapTests|' + T + 'External.SesaGap1b9bTests|' + T + 'External.SesaGap1b9cTests)'
 # a check of the token matters to the tests that cancel: the classes of the cancellation, of the progress and of the facade (a test that never cancels cannot tell a check that was removed); the other classes of the package are stage 2 for the mutants of the lock and the handle
 STAGE2_CANCEL = '(' + T + 'Builder.BuildCancellationTests|' + T + 'Builder.BuildProgressTests|' + T + 'Builder.FacadeFamiliesTests|' + T + 'Builder.BuildResultTests|' + T + 'Builder.BuildOptionsValidationTests)'
+# the mutants of the held handle and of the lock are about files that stay open and names that are replaced: the classes of the package that look at descriptors, mappings and the files that a build leaves
+STAGE2_HELD = '(' + T + 'Builder.|' + T + 'External.MappedOutputFileTests|' + T + 'External.SesaFailureTests|' + T + 'External.SesaAuditTests|' + T + 'External.SesaResume1b9eTests)&FullyQualifiedName!~Builder.BuildLockChildTests'
 M = []
 
 
 def m(id_, desc, file, old, new, filt):
-    M.append({'id': 's212_' + id_, 'desc': desc, 'file': S + file, 'old': old, 'new': new, 'filter': filt, 'stage2': STAGE2_CANCEL if id_[0] in 'CXP' else STAGE2, 'stage3': STAGE3})
+    M.append({'id': 's212_' + id_, 'desc': desc, 'file': S + file, 'old': old, 'new': new, 'filter': filt, 'stage2': STAGE2_CANCEL if id_[0] in 'CXP' else (STAGE2_HELD if id_[0] in 'HB' else STAGE2), 'stage3': STAGE3})
 
 
 # ---------------------------------------------------------------- the facade: validation
