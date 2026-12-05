@@ -1,0 +1,122 @@
+using NUnit.Framework;
+using Seqeron.Mcp.Alignment.Tools;
+
+namespace Seqeron.Mcp.Alignment.Tests;
+
+/// <summary>
+/// Tests for <c>assemble_de_bruijn_spades</c> (R4-WP9c, A21-32): the wrapper delegates to SequenceAssembler.AssembleDeBruijnSpades
+/// (oracle: tools/review/oracles/B10/spades_oracle.py, core tests in SequenceAssembler_DeBruijnSpades_Tests).
+/// </summary>
+[TestFixture]
+public class SpadesAssemblyTests
+{
+    private static string Rand(Random rng, int n) => new(Enumerable.Range(0, n).Select(_ => "ACGT"[rng.Next(4)]).ToArray());
+
+    [Test]
+    public void AssembleDeBruijnSpades_Binding_DelegatesToCore()
+    {
+        var rng = new Random(31);
+        string g = Rand(rng, 240);
+        var reads = Enumerable.Range(0, 40).Select(i => g.Substring(i * 5, 40)).ToArray();
+        var r = AlignmentTools.AssembleDeBruijnSpades(reads, [13, 21], coverageBound: 2.0, meanCoverage: 12.0, careful: true, minContigLength: 20);
+        var core = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpades(reads, [13, 21], 2.0, 12.0, true, 20);
+        Assert.That(r.Contigs, Is.EqualTo(core.Contigs));
+        Assert.That(r.TotalReads, Is.EqualTo(40));
+        Assert.That(r.N50, Is.EqualTo(core.N50));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.AssembleDeBruijnSpades(reads, null!));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleDeBruijnSpades(reads, [12]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleDeBruijnSpades(reads, [21, 13]));
+    }
+
+    [Test]
+    public void AssembleDeBruijnSpades_Binding_PassesSimplificationOptions()
+    {
+        var rng = new Random(32);
+        string g = Rand(rng, 120);
+        string pal = Rand(rng, 20);
+        string rcPal = new(pal.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' }).ToArray());
+        g = Rand(rng, 60) + pal + rcPal + Rand(rng, 60);
+        var reads = Enumerable.Range(0, 40).Select(i => g.Substring(i * 3, 40)).ToArray();
+        var core = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0,
+            new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions
+            {
+                ParallelBulgeRemover = false, BulgeBufferSize = 3, BulgeBufferCoverageDifference = 1.0, BulgeBufferRelativeCoverageDifference = 0.1,
+                DisruptSelfConjugateEdges = false, MaxRepeatLength = 5, UseCoverageThreshold = true, CoverageThreshold = 1.0,
+                RelativeCoverageEcRemover = true, RelativeCoverageEcMaxLength = 40, RelativeCoverageEcRatio = 1.0, EarlyTipClipper = true, EarlyTipLengthBound = 7, BulgeMinIdentity = 0.9, FinalBulgeRemover = true, SubspeciesBulgeRemover = true, LowCoverageEdgeRemover = true, LowCoverageEdgeThreshold = 2.0, HiddenEcRemover = true, HiddenEcUniquenessLength = 30, HiddenEcUnreliabilityThreshold = 2.0, HiddenEcRelativeThreshold = 3.0,
+            });
+        var r = AlignmentTools.AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, false, 3, 1.0, 0.1, false, 5, true, 1.0, true, 40, 1.0, true, 7, 0.9, true, 30, 2.0, 3.0, true, true, true, 2.0);
+        Assert.That(r.Contigs, Is.EqualTo(core.Contigs));
+        // null bounds = the coverage model
+        var viaModel = AlignmentTools.AssembleDeBruijnSpades(reads, [15]);
+        var coreModel = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpades(reads, [15]);
+        Assert.That(viaModel.Contigs, Is.EqualTo(coreModel.Contigs));
+    }
+
+    [Test]
+    public void AssembleDeBruijnSpades_Binding_PassesMismatchAndTopologyOptions()
+    {
+        // F680-F689: correctMismatches (default true), topology family, final_tc and dead_end strings are bound one to one
+        var rng = new Random(34);
+        string g = Rand(rng, 260);
+        g = g[..180] + g[20..60] + g[180..];
+        var reads = new List<string>();
+        for (int i = 0; i < 130; i++)
+        {
+            int p = rng.Next(0, g.Length - 45 + 1);
+            var chars = g.Substring(p, 45).ToCharArray();
+            for (int j = 0; j < chars.Length; j++)
+                if (rng.Next(14) == 0) chars[j] = "ACGT"[rng.Next(4)];
+            reads.Add(new string(chars));
+        }
+
+        var arr = reads.ToArray();
+        var topology = new global::Seqeron.Genomics.Alignment.SpadesTopologyOptions
+        {
+            TecMaxEcLengthCoefficient = 100, TecUniquenessLength = 30, TecPlausibilityLength = 20, TrecMaxEcLengthCoefficient = 80, TrecUniquenessLength = 25,
+            TrecUnreliableCoverage = 6.0, IsecMaxEcLengthCoefficient = 60, IsecUniquenessLength = 20, IsecSpanDistance = 500, TtcLengthCoefficient = 10.0,
+            TtcPlausibilityLength = 40, TtcUniquenessLength = 30,
+        };
+        var core = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpades(arr, [13, 19], 2.0, 0.0, false, 0,
+            new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions
+            {
+                CorrectMismatches = false, Topology = topology, FinalTipClipperCondition = "{ tc_lb 3.5, cb auto }", DeadEndCondition = "{ lb 40 }",
+            });
+        var viaTool = AlignmentTools.AssembleDeBruijnSpades(arr, [13, 19], 2.0, 0.0, correctMismatches: false, topologySimplification: true,
+            tecMaxEcLengthCoefficient: 100, tecUniquenessLength: 30, tecPlausibilityLength: 20, trecMaxEcLengthCoefficient: 80, trecUniquenessLength: 25,
+            trecUnreliableCoverage: 6.0, isecMaxEcLengthCoefficient: 60, isecUniquenessLength: 20, isecSpanDistance: 500, ttcLengthCoefficient: 10.0,
+            ttcPlausibilityLength: 40, ttcUniquenessLength: 30, finalTipClipperCondition: "{ tc_lb 3.5, cb auto }", deadEndCondition: "{ lb 40 }");
+        Assert.That(viaTool.Contigs, Is.EqualTo(core.Contigs));
+
+        // defaults: mismatch correction on, topology off
+        var coreDefault = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpades(arr, [13, 19], 2.0, 0.0);
+        var toolDefault = AlignmentTools.AssembleDeBruijnSpades(arr, [13, 19], 2.0, 0.0);
+        Assert.That(toolDefault.Contigs, Is.EqualTo(coreDefault.Contigs));
+        var coreNoMm = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpades(arr, [13, 19], 2.0, 0.0, false, 0,
+            new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions { CorrectMismatches = false });
+        Assert.That(AlignmentTools.AssembleDeBruijnSpades(arr, [13, 19], 2.0, 0.0, correctMismatches: false).Contigs, Is.EqualTo(coreNoMm.Contigs));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.AssembleDeBruijnSpades(arr, [13], finalTipClipperCondition: "{ nbr }"));
+    }
+
+    [Test]
+    public void FitSpadesCoverageModel_Binding_DelegatesToCore()
+    {
+        var rng = new Random(33);
+        string g = Rand(rng, 2000);
+        var reads = Enumerable.Range(0, 2400).Select(_ => { int p = rng.Next(0, g.Length - 50 + 1); return g.Substring(p, 50); }).ToArray();
+        var hist = global::Seqeron.Genomics.Alignment.SequenceAssembler.SpadesKmerCoverageHistogram(reads, 21).ToArray();
+        var core = global::Seqeron.Genomics.Alignment.SequenceAssembler.FitSpadesKmerCoverageModel(hist);
+        var fromHist = AlignmentTools.FitSpadesCoverageModel(histogram: hist);
+        Assert.That(fromHist.Fitted, Is.EqualTo(core.Fitted));
+        Assert.That(fromHist.EcBound, Is.EqualTo(core.EcBound));
+        Assert.That(fromHist.EstimatedMean, Is.EqualTo(core.EstimatedMean));
+        Assert.That(fromHist.GenomeSize, Is.EqualTo(core.GenomeSize));
+        Assert.That(fromHist.Histogram, Is.EqualTo(hist));
+        var fromReads = AlignmentTools.FitSpadesCoverageModel(reads: reads, k: 21);
+        Assert.That(fromReads.Histogram, Is.EqualTo(hist));
+        Assert.That(fromReads.EcBound, Is.EqualTo(core.EcBound));
+        var tooSmall = AlignmentTools.FitSpadesCoverageModel(histogram: new long[] { 3, 2, 1 });
+        Assert.That(tooSmall.Fitted, Is.False);
+        Assert.Throws<ArgumentException>(() => AlignmentTools.FitSpadesCoverageModel());
+        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.FitSpadesCoverageModel(reads: reads, k: 20));
+    }
+}

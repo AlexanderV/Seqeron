@@ -322,6 +322,21 @@ public static class SequenceExtensions
     }
 
     /// <summary>
+    /// Reverses the characters of a sequence (3'→5' reading of the same strand, no complementing). Not an extension on
+    /// <see cref="string"/> named <c>Reverse</c>, which would shadow LINQ's <c>Reverse()</c> at every call site.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="sequence"/> is null.</exception>
+    public static string ReverseSequence(string sequence)
+    {
+        ArgumentNullException.ThrowIfNull(sequence);
+        return string.Create(sequence.Length, sequence, static (dest, src) =>
+        {
+            src.AsSpan().CopyTo(dest);
+            dest.Reverse();
+        });
+    }
+
+    /// <summary>
     /// Gets the DNA reverse complement into a destination span.
     /// </summary>
     public static bool TryGetReverseComplement(this ReadOnlySpan<char> sequence, Span<char> destination)
@@ -648,6 +663,12 @@ public ref struct KmerEnumerator
     }
 
     public ReadOnlySpan<char> Current => _sequence.Slice(_position, _k);
+
+    /// <summary>
+    /// 0-based start of <see cref="Current"/> in the enumerated sequence (valid after a successful
+    /// <see cref="MoveNext"/>); lets callers build positional k-mer / seed indexes without a second scan.
+    /// </summary>
+    public int Position => _position;
 
     public bool MoveNext()
     {

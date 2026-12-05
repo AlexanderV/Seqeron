@@ -285,4 +285,50 @@ public class Translator_GetOrfModes_Tests
     }
 
     #endregion
+
+    #region OrfScanner (the MIT scanner of the START-to-STOP finders) against the getorf port
+
+    // getorf -find 1 on the forward strand == OrfScanner with the table's START codons, no nested STARTs, open ends reported.
+    [Test]
+    public void OrfScanner_Defaults_EqualGetorfFind1_ForwardStrand()
+    {
+        var expected = EmbossGetorf.FindOrfs(Worked, OrfFindMode.TranslationStartToStop, minSize: 9, searchBothStrands: false)
+            .Select(r => (r.StartPosition, r.EndPosition, r.IsTerminated)).ToList();
+        var actual = OrfScanner.FindRegions(Worked, GeneticCode.Standard, c => GeneticCode.Standard.IsStartCodon(c),
+                nestedStarts: false, includeOpenEnded: true)
+            .Where(r => (r.Length / 3 - (r.IsTerminated ? 1 : 0)) >= 3)
+            .Select(r => (r.Start, r.End - 1, r.IsTerminated)).OrderBy(t => t.Item1 % 3).ToList();
+
+        Assert.That(actual, Is.EqualTo(expected));
+        Assert.That(actual, Is.Not.Empty);
+    }
+
+    // Rosalind nested-start semantics: ATGATGAAATAA, ATG at 0 and 3 share the TAA: both ORFs (MMK, MK); getorf reports the outer one.
+    [Test]
+    public void OrfScanner_NestedStarts_ReportsEveryStartToSharedStop()
+    {
+        const string seq = "ATGATGAAATAA";
+        var nested = OrfScanner.FindRegions(seq, GeneticCode.Standard, c => c == "ATG", nestedStarts: true).ToList();
+        var outer = OrfScanner.FindRegions(seq, GeneticCode.Standard, c => c == "ATG", nestedStarts: false).ToList();
+        var getorf = EmbossGetorf.FindOrfs(seq, OrfFindMode.TranslationStartToStop, minSize: 3, searchBothStrands: false).ToList();
+
+        Assert.That(nested.Select(r => (r.Start, r.End, r.IsTerminated)), Is.EqualTo(new[] { (0, 12, true), (3, 12, true) }));
+        Assert.That(outer.Select(r => (r.Start, r.End, r.IsTerminated)), Is.EqualTo(new[] { (0, 12, true) }));
+        Assert.That(getorf.Select(r => (r.StartPosition, r.EndPosition, r.Sequence)), Is.EqualTo(new[] { (0, 11, "MMK") }));
+    }
+
+    // Custom start set: GTG opens only when it is a START (an ambiguous codon never is).
+    [Test]
+    public void OrfScanner_CustomStartSet_UsesGivenCodons()
+    {
+        const string seq = "GTGAAAAAAAAATAA";
+
+        var gtg = OrfScanner.FindRegions(seq, GeneticCode.Standard, c => c == "GTG", nestedStarts: true).ToList();
+        var atg = OrfScanner.FindRegions(seq, GeneticCode.Standard, c => c == "ATG", nestedStarts: true).ToList();
+
+        Assert.That(gtg.Select(r => (r.Start, r.End)), Is.EqualTo(new[] { (0, 15) }));
+        Assert.That(atg, Is.Empty);
+    }
+
+    #endregion
 }

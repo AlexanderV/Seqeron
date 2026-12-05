@@ -1,0 +1,165 @@
+# The public surface that S2 added to the head of S2.5 (everything that is in the assemblies and not in public_api_s1_head.txt). Written by PublicApiSnapshotTests (ESA_UPDATE_API_SNAPSHOT=1); a new line is an addition made on purpose.
+[SuffixTree.Core] I SuffixTree.Indexing.ISuffixIndexSearch : SuffixTree.Indexing.ISuffixIndex
+[SuffixTree.Core] M SuffixTree.Indexing.ISuffixIndexSearch.EnumerateOccurrences(System.String pattern) : System.Collections.Generic.IEnumerable`1[System.Int64] abstract
+[SuffixTree.Core] M SuffixTree.Indexing.ISuffixIndexSearch.Locate(System.ReadOnlySpan`1[System.Char] pattern, System.Int64 skip, System.Span`1[System.Int64] positions) : System.Int32 abstract
+[SuffixTree.Core] M SuffixTree.Indexing.ISuffixIndexSearch.LongCount(System.ReadOnlySpan`1[System.Char] pattern) : System.Int64 abstract
+[SuffixTree.Core] M SuffixTree.Indexing.ISuffixIndexSearch.TryFind(System.ReadOnlySpan`1[System.Char] pattern, out SuffixTree.Indexing.IndexLocus locus) : System.Boolean abstract
+[SuffixTree.Core] T SuffixTree.Indexing.ISuffixIndexSearch : interface
+[SuffixTree.Esa] C SuffixTree.Esa.EsaBuildOptions()
+[SuffixTree.Esa] C SuffixTree.Esa.EsaBuildProgress(SuffixTree.Esa.EsaBuildPhase Phase, System.Double Fraction, System.TimeSpan Elapsed)
+[SuffixTree.Esa] C SuffixTree.Esa.FastaOptions()
+[SuffixTree.Esa] F SuffixTree.Esa.EsaBuildOptions.MaxThreads : System.Int32 = 256 const
+[SuffixTree.Esa] F SuffixTree.Esa.EsaBuildPhase.Bwt : SuffixTree.Esa.EsaBuildPhase = 6 const
+[SuffixTree.Esa] F SuffixTree.Esa.EsaBuildPhase.Checksums : SuffixTree.Esa.EsaBuildPhase = 9 const
+[SuffixTree.Esa] F SuffixTree.Esa.EsaBuildPhase.Create : SuffixTree.Esa.EsaBuildPhase = 1 const
+[SuffixTree.Esa] F SuffixTree.Esa.EsaBuildPhase.LcpChild : SuffixTree.Esa.EsaBuildPhase = 5 const
+[SuffixTree.Esa] F SuffixTree.Esa.EsaBuildPhase.Pack : SuffixTree.Esa.EsaBuildPhase = 2 const
+[SuffixTree.Esa] F SuffixTree.Esa.EsaBuildPhase.Psi : SuffixTree.Esa.EsaBuildPhase = 7 const
+[SuffixTree.Esa] F SuffixTree.Esa.EsaBuildPhase.Rmq : SuffixTree.Esa.EsaBuildPhase = 8 const
+[SuffixTree.Esa] F SuffixTree.Esa.EsaBuildPhase.SampleRanks : SuffixTree.Esa.EsaBuildPhase = 3 const
+[SuffixTree.Esa] F SuffixTree.Esa.EsaBuildPhase.Scan : SuffixTree.Esa.EsaBuildPhase = 0 const
+[SuffixTree.Esa] F SuffixTree.Esa.EsaBuildPhase.Seal : SuffixTree.Esa.EsaBuildPhase = 10 const
+[SuffixTree.Esa] F SuffixTree.Esa.EsaBuildPhase.SuffixArray : SuffixTree.Esa.EsaBuildPhase = 4 const
+[SuffixTree.Esa] F SuffixTree.Esa.EsaBuildPhase.value__ : System.Int32
+[SuffixTree.Esa] F SuffixTree.Esa.EsaChildCodec.Packed : SuffixTree.Esa.EsaChildCodec = 1 const
+[SuffixTree.Esa] F SuffixTree.Esa.EsaChildCodec.Tagged : SuffixTree.Esa.EsaChildCodec = 0 const
+[SuffixTree.Esa] F SuffixTree.Esa.EsaChildCodec.value__ : System.Int32
+[SuffixTree.Esa] F SuffixTree.Esa.FastaNPolicy.Keep : SuffixTree.Esa.FastaNPolicy = 0 const
+[SuffixTree.Esa] F SuffixTree.Esa.FastaNPolicy.Reject : SuffixTree.Esa.FastaNPolicy = 1 const
+[SuffixTree.Esa] F SuffixTree.Esa.FastaNPolicy.value__ : System.Int32
+[SuffixTree.Esa] F SuffixTree.Esa.FastaRecords.Concatenate : SuffixTree.Esa.FastaRecords = 0 const
+[SuffixTree.Esa] F SuffixTree.Esa.FastaRecords.First : SuffixTree.Esa.FastaRecords = 1 const
+[SuffixTree.Esa] F SuffixTree.Esa.FastaRecords.value__ : System.Int32
+[SuffixTree.Esa] F SuffixTree.Esa.IndexLimits.MaxContainer4 : System.Int64 = 4294967292 const
+[SuffixTree.Esa] F SuffixTree.Esa.IndexLimits.MaxContainer5 : System.Int64 = 1099511627772 const
+[SuffixTree.Esa] F SuffixTree.Esa.IndexLimits.MaxFacadeText : System.Int64 = 2147483590 const
+[SuffixTree.Esa] F SuffixTree.Esa.IndexLimits.MaxInMemoryText : System.Int64 = 2147483590 const
+[SuffixTree.Esa] F SuffixTree.Esa.IndexLimits.MaxString : System.Int64 = 1073741791 const
+[SuffixTree.Esa] F SuffixTree.Esa.IndexLimits.MaxStructureLevel : System.Int64 = 68719476736 const
+[SuffixTree.Esa] F SuffixTree.Esa.IndexLimits.MaxUkkonenText : System.Int64 = 1073741823 const
+[SuffixTree.Esa] F SuffixTree.Esa.IndexLimits.PackHeapLimit : System.Int64 = 268435456 const
+[SuffixTree.Esa] F SuffixTree.Esa.PackedDnaText.MaxLetters : System.Int32 = 8 const
+[SuffixTree.Esa] I SuffixTree.Esa.EsaBuildOptions : System.IEquatable`1[SuffixTree.Esa.EsaBuildOptions]
+[SuffixTree.Esa] I SuffixTree.Esa.EsaBuildPhase : System.IComparable
+[SuffixTree.Esa] I SuffixTree.Esa.EsaBuildPhase : System.IConvertible
+[SuffixTree.Esa] I SuffixTree.Esa.EsaBuildPhase : System.IFormattable
+[SuffixTree.Esa] I SuffixTree.Esa.EsaBuildPhase : System.ISpanFormattable
+[SuffixTree.Esa] I SuffixTree.Esa.EsaBuildProgress : System.IEquatable`1[SuffixTree.Esa.EsaBuildProgress]
+[SuffixTree.Esa] I SuffixTree.Esa.EsaChildCodec : System.IComparable
+[SuffixTree.Esa] I SuffixTree.Esa.EsaChildCodec : System.IConvertible
+[SuffixTree.Esa] I SuffixTree.Esa.EsaChildCodec : System.IFormattable
+[SuffixTree.Esa] I SuffixTree.Esa.EsaChildCodec : System.ISpanFormattable
+[SuffixTree.Esa] I SuffixTree.Esa.EsaSuffixTree : SuffixTree.Indexing.ISuffixIndexSearch
+[SuffixTree.Esa] I SuffixTree.Esa.FastaNPolicy : System.IComparable
+[SuffixTree.Esa] I SuffixTree.Esa.FastaNPolicy : System.IConvertible
+[SuffixTree.Esa] I SuffixTree.Esa.FastaNPolicy : System.IFormattable
+[SuffixTree.Esa] I SuffixTree.Esa.FastaNPolicy : System.ISpanFormattable
+[SuffixTree.Esa] I SuffixTree.Esa.FastaOptions : System.IEquatable`1[SuffixTree.Esa.FastaOptions]
+[SuffixTree.Esa] I SuffixTree.Esa.FastaRecords : System.IComparable
+[SuffixTree.Esa] I SuffixTree.Esa.FastaRecords : System.IConvertible
+[SuffixTree.Esa] I SuffixTree.Esa.FastaRecords : System.IFormattable
+[SuffixTree.Esa] I SuffixTree.Esa.FastaRecords : System.ISpanFormattable
+[SuffixTree.Esa] I SuffixTree.Esa.PackedDnaText : System.IDisposable
+[SuffixTree.Esa] M SuffixTree.Esa.EsaBuildOptions.<Clone>$() : SuffixTree.Esa.EsaBuildOptions
+[SuffixTree.Esa] M SuffixTree.Esa.EsaBuildOptions.Equals(SuffixTree.Esa.EsaBuildOptions other) : System.Boolean
+[SuffixTree.Esa] M SuffixTree.Esa.EsaBuildOptions.Equals(System.Object obj) : System.Boolean virtual
+[SuffixTree.Esa] M SuffixTree.Esa.EsaBuildOptions.GetHashCode() : System.Int32 virtual
+[SuffixTree.Esa] M SuffixTree.Esa.EsaBuildOptions.ToString() : System.String virtual
+[SuffixTree.Esa] M SuffixTree.Esa.EsaBuildProgress.Deconstruct(out SuffixTree.Esa.EsaBuildPhase Phase, out System.Double Fraction, out System.TimeSpan Elapsed) : System.Void
+[SuffixTree.Esa] M SuffixTree.Esa.EsaBuildProgress.Equals(SuffixTree.Esa.EsaBuildProgress other) : System.Boolean
+[SuffixTree.Esa] M SuffixTree.Esa.EsaBuildProgress.Equals(System.Object obj) : System.Boolean virtual
+[SuffixTree.Esa] M SuffixTree.Esa.EsaBuildProgress.GetHashCode() : System.Int32 virtual
+[SuffixTree.Esa] M SuffixTree.Esa.EsaBuildProgress.ToString() : System.String virtual
+[SuffixTree.Esa] M SuffixTree.Esa.EsaIndexBuilder.Build(SuffixTree.Esa.IIndexInput input, System.String target, SuffixTree.Esa.EsaBuildOptions options = null, System.IProgress`1[SuffixTree.Esa.EsaBuildProgress] progress = null, System.Threading.CancellationToken cancellation = null) : SuffixTree.Esa.EsaBuildResult static
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.EnumerateOccurrences(System.String pattern) : System.Collections.Generic.IEnumerable`1[System.Int64]
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.Locate(System.ReadOnlySpan`1[System.Char] pattern, System.Int64 skip, System.Span`1[System.Int64] positions) : System.Int32
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.LongCount(System.ReadOnlySpan`1[System.Char] pattern) : System.Int64
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.TryFind(System.ReadOnlySpan`1[System.Char] pattern, out SuffixTree.Indexing.IndexLocus locus) : System.Boolean
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTreeFactory.Create(SuffixTree.Esa.PackedDnaText text) : SuffixTree.ISuffixTree static
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTreeFactory.CreateEsa(SuffixTree.Esa.PackedDnaText text) : SuffixTree.Esa.EsaSuffixTree static
+[SuffixTree.Esa] M SuffixTree.Esa.FastaOptions.<Clone>$() : SuffixTree.Esa.FastaOptions
+[SuffixTree.Esa] M SuffixTree.Esa.FastaOptions.Equals(SuffixTree.Esa.FastaOptions other) : System.Boolean
+[SuffixTree.Esa] M SuffixTree.Esa.FastaOptions.Equals(System.Object obj) : System.Boolean virtual
+[SuffixTree.Esa] M SuffixTree.Esa.FastaOptions.GetHashCode() : System.Int32 virtual
+[SuffixTree.Esa] M SuffixTree.Esa.FastaOptions.ToString() : System.String virtual
+[SuffixTree.Esa] M SuffixTree.Esa.IIndexInput.FromFasta(System.String path, SuffixTree.Esa.FastaOptions options = null) : SuffixTree.Esa.IIndexInput static
+[SuffixTree.Esa] M SuffixTree.Esa.IIndexInput.FromMemory(System.ReadOnlyMemory`1[System.Byte] bytes) : SuffixTree.Esa.IIndexInput static
+[SuffixTree.Esa] M SuffixTree.Esa.IIndexInput.FromStream(System.IO.Stream stream) : SuffixTree.Esa.IIndexInput static
+[SuffixTree.Esa] M SuffixTree.Esa.IIndexInput.FromStream(System.IO.Stream stream, SuffixTree.Esa.FastaOptions options) : SuffixTree.Esa.IIndexInput static
+[SuffixTree.Esa] M SuffixTree.Esa.IIndexInput.FromTextFile(System.String path) : SuffixTree.Esa.IIndexInput static
+[SuffixTree.Esa] M SuffixTree.Esa.IndexLimit.ToString() : System.String virtual
+[SuffixTree.Esa] M SuffixTree.Esa.PackedDnaText.CopyTo(System.Int64 start, System.Span`1[System.Char] destination) : System.Void
+[SuffixTree.Esa] M SuffixTree.Esa.PackedDnaText.Create(System.Int64 length, System.Buffers.SpanAction`2[System.Char,System.Int64] fill) : SuffixTree.Esa.PackedDnaText static
+[SuffixTree.Esa] M SuffixTree.Esa.PackedDnaText.Dispose() : System.Void
+[SuffixTree.Esa] M SuffixTree.Esa.PackedDnaText.OpenContainer(System.String path, SuffixTree.Esa.EsaOpenOptions options = null) : SuffixTree.Esa.PackedDnaText static
+[SuffixTree.Esa] M SuffixTree.Esa.PackedDnaText.Pack(System.ReadOnlySpan`1[System.Byte] text) : SuffixTree.Esa.PackedDnaText static
+[SuffixTree.Esa] M SuffixTree.Esa.PackedDnaText.Pack(System.ReadOnlySpan`1[System.Char] text) : SuffixTree.Esa.PackedDnaText static
+[SuffixTree.Esa] M SuffixTree.Esa.SuffixIndexFactory.OpenIndex(System.String path, SuffixTree.Esa.EsaOpenOptions options = null) : SuffixTree.Esa.EsaSuffixTree static
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildOptions.ChildCodec : System.Nullable`1[SuffixTree.Esa.EsaChildCodec] { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildOptions.Fsync : System.Boolean { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildOptions.IncludePsi : System.Boolean { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildOptions.IncludeRmq : System.Boolean { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildOptions.Resume : System.Boolean { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildOptions.ScratchDirectory : System.String { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildOptions.Threads : System.Int32 { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildProgress.Elapsed : System.TimeSpan { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildProgress.Fraction : System.Double { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildProgress.Phase : SuffixTree.Esa.EsaBuildPhase { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildResult.AlphabetSize : System.Int32 { get }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildResult.ContainerBytes : System.Int64 { get }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildResult.FormatMinor : System.Int32 { get }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildResult.IncludesPsi : System.Boolean { get }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildResult.IncludesRmq : System.Boolean { get }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildResult.LongestRepeatLength : System.Int64 { get }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildResult.NodeCount : System.Int64 { get }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildResult.RecordCount : System.Int64 { get }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildResult.Resumed : System.Boolean { get }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildResult.ResumedStages : System.Collections.Generic.IReadOnlyList`1[System.String] { get }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildResult.RssAnonPeakMb : System.Nullable`1[System.Double] { get }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildResult.ScratchPeakBytes : System.Int64 { get }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildResult.Seconds : SuffixTree.Esa.EsaBuildSeconds { get }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildResult.TargetPath : System.String { get }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildResult.TextLength : System.Int64 { get }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildSeconds.Bwt : System.Double { get }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildSeconds.Checksums : System.Double { get }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildSeconds.Create : System.Double { get }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildSeconds.LcpChild : System.Double { get }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildSeconds.Pack : System.Double { get }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildSeconds.Psi : System.Double { get }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildSeconds.Rmq : System.Double { get }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildSeconds.SampleRanks : System.Double { get }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildSeconds.Scan : System.Double { get }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildSeconds.Seal : System.Double { get }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildSeconds.SuffixArray : System.Double { get }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaBuildSeconds.Total : System.Double { get }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaOpenOptions.WorkDirectory : System.String { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.EsaSuffixTree.NodeCountLong : System.Int64 { get }
+[SuffixTree.Esa] P SuffixTree.Esa.FastaOptions.CaseFold : System.Boolean { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.FastaOptions.NPolicy : SuffixTree.Esa.FastaNPolicy { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.FastaOptions.RecordTable : System.Boolean { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.FastaOptions.Records : SuffixTree.Esa.FastaRecords { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.IIndexInput.Description : System.String { get } abstract
+[SuffixTree.Esa] P SuffixTree.Esa.IndexLimit.AppliesTo : System.String { get }
+[SuffixTree.Esa] P SuffixTree.Esa.IndexLimit.Name : System.String { get }
+[SuffixTree.Esa] P SuffixTree.Esa.IndexLimit.Refusal : System.String { get }
+[SuffixTree.Esa] P SuffixTree.Esa.IndexLimit.Value : System.Int64 { get }
+[SuffixTree.Esa] P SuffixTree.Esa.IndexLimits.Table : System.Collections.Generic.IReadOnlyList`1[SuffixTree.Esa.IndexLimit] { get } static
+[SuffixTree.Esa] P SuffixTree.Esa.PackedDnaText.BitsPerSymbol : System.Int32 { get }
+[SuffixTree.Esa] P SuffixTree.Esa.PackedDnaText.ByteCount : System.Int64 { get }
+[SuffixTree.Esa] P SuffixTree.Esa.PackedDnaText.Item(System.Int64 index) : System.Char { get }
+[SuffixTree.Esa] P SuffixTree.Esa.PackedDnaText.Length : System.Int64 { get }
+[SuffixTree.Esa] P SuffixTree.Esa.PackedDnaText.Letters : System.ReadOnlySpan`1[System.Char] { get }
+[SuffixTree.Esa] T SuffixTree.Esa.EsaBuildOptions : class sealed
+[SuffixTree.Esa] T SuffixTree.Esa.EsaBuildPhase : enum
+[SuffixTree.Esa] T SuffixTree.Esa.EsaBuildProgress : struct readonly
+[SuffixTree.Esa] T SuffixTree.Esa.EsaBuildResult : class sealed
+[SuffixTree.Esa] T SuffixTree.Esa.EsaBuildSeconds : class sealed
+[SuffixTree.Esa] T SuffixTree.Esa.EsaChildCodec : enum
+[SuffixTree.Esa] T SuffixTree.Esa.EsaIndexBuilder : class static
+[SuffixTree.Esa] T SuffixTree.Esa.FastaNPolicy : enum
+[SuffixTree.Esa] T SuffixTree.Esa.FastaOptions : class sealed
+[SuffixTree.Esa] T SuffixTree.Esa.FastaRecords : enum
+[SuffixTree.Esa] T SuffixTree.Esa.IIndexInput : interface
+[SuffixTree.Esa] T SuffixTree.Esa.IndexLimit : class sealed
+[SuffixTree.Esa] T SuffixTree.Esa.IndexLimits : class static
+[SuffixTree.Esa] T SuffixTree.Esa.PackedDnaText : class sealed

@@ -19,6 +19,33 @@ namespace Seqeron.Genomics.Tests.Unit.MolTools;
 [TestFixture]
 public class PrimerDesigner_PrimerDesign_Tests
 {
+    [SetUp]
+    public void SetUp()
+    {
+        // Standard template with non-palindromic primer regions.
+        // Repeating units are chosen so that NO 4-base window is a DNA palindrome
+        // (i.e., no window where reverse complement equals itself), preventing
+        // hairpin detection from rejecting all candidates.
+        //
+        // Forward unit: GAACTCGT (50% GC, no 4bp palindromes, max homopolymer=2)
+        // Reverse unit: TCCGAAGT (50% GC, no 4bp palindromes, different from forward)
+        //
+        // Tm is the Primer3-default SantaLucia NN Tm (primer3-py calc_tm): the 20-mer
+        // GAACTCGTGAACTCGTGAAC = 56.82 C (just below 57), longer windows fall in [57, 63].
+        var sb = new StringBuilder();
+
+        // Forward primer region (100bp, ~50% GC)
+        while (sb.Length < 100) sb.Append("GAACTCGT");
+
+        // Target region (50bp poly-T, clearly different from primer regions)
+        sb.Append(new string('T', 50));
+
+        // Reverse primer region (100bp, ~50% GC, different unit to avoid primer-dimer)
+        int revStart = sb.Length;
+        while (sb.Length - revStart < 100) sb.Append("TCCGAAGT");
+
+        _standardTemplate = new DnaSequence(sb.ToString());
+    }
 
 
 

@@ -1,0 +1,15 @@
+09:43:45 chain start head 19e81a9b stages python workflow build default checked
+09:43:45 S python
+09:43:46 python rc=0
+09:43:46 S workflow
+09:43:46 workflow rc=0
+09:43:46 S build
+09:43:49 build rc=0
+09:43:49 S default
+09:59:29 default rc=0
+09:59:29 skips default rc=0
+09:59:29 S checked
+10:00:30 build checked rc=0
+10:17:35 checked rc=0
+10:17:35 skips checked rc=0
+10:17:35 ALLDONE

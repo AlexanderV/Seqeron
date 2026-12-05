@@ -1064,35 +1064,178 @@ public partial class AlignmentTools
 
     #region SequenceAssembler
 
+    private const int SourceOlcMinOverlap = global::Seqeron.Genomics.Alignment.SequenceAssembler.OlcDefaultMinOverlap;
+    private const double SourceOlcMinIdentity = global::Seqeron.Genomics.Alignment.SequenceAssembler.OlcDefaultMinIdentity;
+    private const int SourceOlcMinContigLength = global::Seqeron.Genomics.Alignment.SequenceAssembler.OlcDefaultMinContigLength;
+    private const int SourceDbgKmerSize = global::Seqeron.Genomics.Alignment.SequenceAssembler.DeBruijnDefaultKmerSize;
+    private const int SourceIdbaMinContigLength = global::Seqeron.Genomics.Alignment.SequenceAssembler.IdbaDefaultMinContigLength;
+
     [McpServerTool(Name = "assemble_olc", Title = "Assembly — Overlap-Layout-Consensus", ReadOnly = true)]
-    [Description("Assembles input reads into contigs using the overlap–layout–consensus approach: detects pairwise suffix–prefix overlaps above thresholds, builds the overlap graph, lays out contigs, and reports N50 / longest / total length.")]
+    [Description("Assembles input reads into contigs using the overlap–layout–consensus approach: detects pairwise suffix–prefix overlaps above thresholds (seed-prefiltered, output identical to the all-pairs scan), builds the overlap graph, lays out contigs (GREEDY, Blum et al. 1994), takes the per-column majority consensus, and reports N50 / longest / total length. Single-strand shortest-common-superstring model by default; set includeReverseComplement = true for double-stranded reads (Myers 2005 bidirected string graph: both orientations of every read are nodes, an edge is consumed with its twin, each contig/reverse-complement pair is reported once). Overlaps are ungapped (Hamming) by default; allowIndels = true builds the overlap graph from affine-gap suffix/prefix overlap alignments (ABySS alignOverlap scoring: match 5, mismatch -4, gap open -12, gap extend -4; an overlap needs matches >= minOverlap and matches/columns >= minIdentity, edges are taken by descending matches) and takes the consensus of a multiple alignment glued from the pairwise alignments of consecutive reads (all pairs are aligned, O(N^2 L^2)). Opt-in pruneTips removes error-induced dead-end branches before the layout (SGA SGTrimVisitor rule on the transitively reduced overlap graph: units with no edge at one end shorter than minTipLength, default 300, up to tipRounds rounds); off by default (greedy_scs has no pruning).")]
     public static AssemblyResultDto AssembleOlc(
         [Description("Input sequence reads.")] string[] reads,
-        [Description("Minimum overlap length to accept (bp).")] int minOverlap = 20,
-        [Description("Minimum identity ratio for an overlap to be accepted (0.0-1.0).")] double minIdentity = 0.9,
+        [Description("Minimum overlap length to accept (bp). Default 20: a Seqeron convenience (= ABySS MergeContigs minOverlap); the OLC reference (GREEDY, Langmead greedy_scs) has no minimum.")] int minOverlap = SourceOlcMinOverlap,
+        [Description("Minimum identity ratio for an overlap to be accepted (0.0-1.0). Default 0.9: a Seqeron convenience (= ABySS MergeContigs minIdentity); the OLC reference has none.")] double minIdentity = SourceOlcMinIdentity,
         [Description("K-mer size (unused by OLC path; part of shared assembly parameters).")] int kmerSize = 31,
-        [Description("Minimum contig length to keep (bp).")] int minContigLength = 100)
+        [Description("Minimum contig length to keep (bp). Default 100: a Seqeron convenience; the OLC reference has none.")] int minContigLength = SourceOlcMinContigLength,
+        [Description("Treat reads as double-stranded DNA (Myers 2005 bidirected overlap graph): overlaps between a read and the reverse complement of another join into one contig; each contig/reverse-complement pair is reported once (as the smaller string). Default false = single-strand GREEDY shortest-common-superstring model (Blum 1994).")] bool includeReverseComplement = false,
+        [Description("Allow insertions/deletions in overlaps (affine-gap overlap alignment, gapped multiple-alignment consensus). Default false = ungapped Hamming overlaps.")] bool allowIndels = false,
+        [Description("allowIndels only: score of a compatible column (default 5, ABySS).")] double? matchScore = null,
+        [Description("allowIndels only: score of an incompatible column (default -4, ABySS).")] double? mismatchScore = null,
+        [Description("allowIndels only: score of the first column of a gap, <= 0 (default -12, ABySS).")] double? gapOpen = null,
+        [Description("allowIndels only: score of each further gap column, <= 0 (default -4, ABySS).")] double? gapExtend = null,
+        [Description("Opt-in terminal-branch (tip) pruning before the greedy layout (Langmead OLC notes p.26: error-induced dead-end branches should be pruned; precise rule = SGA SGTrimVisitor on the transitively reduced overlap graph, Myers 2005). Default false: the OLC reference (greedy_scs) has no pruning.")] bool pruneTips = false,
+        [Description("pruneTips only: a unit with a dead end shorter than this many bases is removed (SGA assemble -l, default 300).")] int minTipLength = global::Seqeron.Genomics.Alignment.SequenceAssembler.OlcDefaultTipLength,
+        [Description("pruneTips only: maximum tip-removal rounds (SGA assemble -x, default 10).")] int tipRounds = global::Seqeron.Genomics.Alignment.SequenceAssembler.OlcDefaultTipRounds)
     {
+        var scoring = BuildOverlapScoring(matchScore, mismatchScore, gapOpen, gapExtend);
+        if (scoring is not null && !allowIndels)
+            throw new ArgumentException("The overlap scoring options apply only with allowIndels = true.", nameof(allowIndels));
         var p = new global::Seqeron.Genomics.Alignment.SequenceAssembler.AssemblyParameters(
             minOverlap, minIdentity, kmerSize, minContigLength);
         var r = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleOLC(
-            reads ?? Array.Empty<string>(), p);
+            reads ?? Array.Empty<string>(), p, includeReverseComplement, allowIndels, scoring, pruneTips, minTipLength, tipRounds);
         return ToAssemblyDto(r);
     }
 
+    [McpServerTool(Name = "assemble_string_graph", Title = "Assembly — String Graph (Myers)", ReadOnly = true)]
+    [Description("Assembles reads with a string graph (Myers 2005; SGA, Simpson & Durbin 2012): removes contained reads, builds the overlap graph of dovetail edges with overhang lengths from the same overlap detection as assemble_olc (ungapped, or affine-gap with allowIndels), removes transitive edges with Myers' Algorithm 1 (fuzz, SGA default 10), removes short dead-end unitigs (tips shorter than minTipLength, SGA default 300; 0 = off) and bubbles (SGA SGSmoothingVisitor with the SGSearch breadth-first walk search: any set of walks from a node that converge on one node, at most maxBubbleWalks of them, each within maxBubbleDistance bases; the best-covered branch is kept when the others are within the divergence / gap-divergence / indel limits; the indel limit is SGA's cumulative gap length unless cumulativeIndelLength = false), optionally resolves small repeats (SGSmallRepeatResolveVisitor, smallRepeatResolveLength > 0, SGA --resolve-small), caps the edges per read (SGA --max-edges 128: reads above the cap become super repeats and lose all edges), and lays out the unbranched paths (unitigs) with the majority-vote consensus. Double-stranded by default (both orientations of every read are nodes; an edge and its twin are removed together; each contig/reverse-complement pair is reported once). Branch nodes (repeats longer than the reads) end unitigs, so no read is placed by guessing. Optionally detects overlaps with SGA's own FM-index search (overlapMethod = fm-index; same edges as the suffix array with identity 1.0 or fmIrreducibleOnly = false, so a performance choice) and removes duplicate edges as SGA's loader does (SGDuplicateVisitor). Reports the contigs, N50 / longest / total length, the sizes of the stages and SGA's graph-statistics lines (input and final graph).")]
+    public static StringGraphResultDto AssembleStringGraph(
+        [Description("Input sequence reads.")] string[] reads,
+        [Description("Minimum overlap length to accept (bp). Default null = 45, SGA overlap -m (DEFAULT_MIN_OVERLAP).")] int? minOverlap = null,
+        [Description("Minimum identity ratio for an overlap (and for containment) (0.0-1.0). Default null = 1.0 (exact), SGA overlap -e 0; lower it (e.g. 0.95 = -e 0.05) for approximate overlaps.")] double? minIdentity = null,
+        [Description("Minimum contig length to keep (bp). Default null = 0: sga assemble exports every unitig.")] int? minContigLength = null,
+        [Description("Treat reads as double-stranded DNA (default true): both orientations of every read are nodes. False = single-strand graph.")] bool includeReverseComplement = true,
+        [Description("Allow insertions/deletions in overlaps (affine-gap overlap alignment, gapped layout consensus). Default false = ungapped Hamming overlaps.")] bool allowIndels = false,
+        [Description("allowIndels only: score of a compatible column (default 5, ABySS).")] double? matchScore = null,
+        [Description("allowIndels only: score of an incompatible column (default -4, ABySS).")] double? mismatchScore = null,
+        [Description("allowIndels only: score of the first column of a gap, <= 0 (default -12, ABySS).")] double? gapOpen = null,
+        [Description("allowIndels only: score of each further gap column, <= 0 (default -4, ABySS).")] double? gapExtend = null,
+        [Description("Fuzz of Myers' transitive reduction (SGA FUZZ = 10), >= 0.")] int fuzz = 10,
+        [Description("Remove dead-end unitigs shorter than this many bases (SGA assemble -l; SGA default 300); 0 = no tip removal.")] int minTipLength = 300,
+        [Description("Maximum tip-removal rounds (SGA -x, default 10).")] int tipRounds = 10,
+        [Description("Bubble-removal rounds (SGA -b, default 3); 0 = keep every bubble.")] int bubbleRounds = 3,
+        [Description("Remove a bubble only if every other branch differs from the kept one by at most this fraction of alignment columns (SGA -d, default 0.05).")] double maxBubbleDivergence = 0.05,
+        [Description("... and by at most this fraction of gap columns (SGA -g, default 0.01).")] double maxBubbleGapDivergence = 0.01,
+        [Description("... and with no indel longer than this (SGA --max-indel, default 20); see cumulativeIndelLength.")] int maxBubbleIndelLength = 20,
+        [Description("true (default, SGA behaviour): the compared indel length is the total number of gap columns of the alignment (SGSmoothingVisitor accumulates gapLength over the CIGAR operations); false = longest single indel run.")] bool cumulativeIndelLength = true,
+        [Description("Most branches of a bubble (SGA MAX_WALKS, default 10).")] int maxBubbleWalks = 10,
+        [Description("Longest bubble walk in bases (SGA MAX_DISTANCE, default 5000).")] int maxBubbleDistance = 5000,
+        [Description("Small-repeat resolution (SGA assemble -r/--resolve-small=LEN): remove the shortest edge of a vertex when both ends differ from their longest overlap by more than LEN. 0 (default) = off, as SGA.")] int smallRepeatResolveLength = 0,
+        [Description("Edge cap per read (SGA assemble --max-edges, default 128): a read with more edges than this and the reads it overlaps become super repeats and lose all edges.")] int maxEdges = 128,
+        [Description("Overlap detection: 'suffix-array' (default; generalized suffix array) or 'fm-index' (SGA's own bidirectional FM-index search over A/C/G/T reads; with identity 1.0 the same edges, a performance choice; not with allowIndels).")] string overlapMethod = "suffix-array",
+        [Description("overlapMethod = fm-index only: keep only irreducible overlaps like sga overlap (default false: all overlaps, then Myers reduction).")] bool fmIrreducibleOnly = false,
+        [Description("overlapMethod = fm-index and minIdentity < 1: SGA overlap -l seed length (0 = computed so that every overlap within the error rate is found).")] int fmSeedLength = 0,
+        [Description("overlapMethod = fm-index: SGA overlap -s seed stride (0 = the seed length).")] int fmSeedStride = 0,
+        [Description("overlapMethod = fm-index and minIdentity < 1: abort the search of a read with more live seeds than this (-1 = never).")] int fmMaxSeeds = -1,
+        [Description("SGA SGDuplicateVisitor (default true, as sga assemble's loader): of several edges of a vertex in one direction to the same neighbour vertex keep only the shortest, with twins.")] bool removeDuplicateEdges = true)
+    {
+        var scoring = BuildOverlapScoring(matchScore, mismatchScore, gapOpen, gapExtend);
+        if (scoring is not null && !allowIndels)
+            throw new ArgumentException("The overlap scoring options apply only with allowIndels = true.", nameof(allowIndels));
+        var p = new global::Seqeron.Genomics.Alignment.SequenceAssembler.AssemblyParameters(
+            minOverlap, minIdentity, null, minContigLength);
+        var options = new global::Seqeron.Genomics.Alignment.SequenceAssembler.StringGraphOptions
+        {
+            Fuzz = fuzz,
+            MinTipLength = minTipLength,
+            TipRounds = tipRounds,
+            BubbleRounds = bubbleRounds,
+            MaxBubbleDivergence = maxBubbleDivergence,
+            MaxBubbleGapDivergence = maxBubbleGapDivergence,
+            MaxBubbleIndelLength = maxBubbleIndelLength,
+            CumulativeIndelLength = cumulativeIndelLength,
+            MaxBubbleWalks = maxBubbleWalks,
+            MaxBubbleDistance = maxBubbleDistance,
+            SmallRepeatResolveLength = smallRepeatResolveLength,
+            MaxEdges = maxEdges,
+            OverlapMethod = ParseOverlapMethod(overlapMethod),
+            FmIrreducibleOnly = fmIrreducibleOnly,
+            FmSeedLength = fmSeedLength,
+            FmSeedStride = fmSeedStride,
+            FmMaxSeeds = fmMaxSeeds,
+            RemoveDuplicateEdges = removeDuplicateEdges,
+        };
+        var (r, s) = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleStringGraphWithSummary(
+            reads ?? Array.Empty<string>(), p, includeReverseComplement, allowIndels, scoring, options);
+        var dto = ToAssemblyDto(r);
+        return new StringGraphResultDto(dto.Contigs, dto.TotalReads, dto.AssembledReads, dto.N50, dto.LongestContig, dto.TotalLength,
+            s.ContainedReads, s.OverlapEdges, s.EdgesAfterReduction, s.TipReads, s.Bubbles, s.BubbleReads, s.Unitigs,
+            s.ComplexBubbles, s.SmallRepeatEdges, s.SuperRepeatReads, s.DuplicateEdges, s.InputStats?.ToString(), s.FinalStats?.ToString());
+    }
+
+    private static global::Seqeron.Genomics.Alignment.SequenceAssembler.OverlapMethod ParseOverlapMethod(string? value)
+        => (value ?? "suffix-array").Trim().ToLowerInvariant() switch
+        {
+            "suffix-array" or "suffixarray" or "sa" => global::Seqeron.Genomics.Alignment.SequenceAssembler.OverlapMethod.SuffixArray,
+            "fm-index" or "fmindex" or "fm" => global::Seqeron.Genomics.Alignment.SequenceAssembler.OverlapMethod.FmIndex,
+            _ => throw new ArgumentException("overlapMethod must be 'suffix-array' or 'fm-index'.", nameof(value)),
+        };
+
+    [McpServerTool(Name = "find_overlaps_fm_index", Title = "Assembly — SGA FM-index Overlaps", ReadOnly = true)]
+    [Description("SGA sga overlap on a read set (Simpson & Durbin 2010): builds the FM-index (BWT of the $-terminated reads and of the reversed reads) and searches every read against it with the four SGA queries (suffix/prefix x forward/reverse complement); overlaps are collected as suffix-array interval blocks, sub-maximal blocks are removed (longest overlap per target read), and with irreducibleOnly the transitive blocks are dropped (processIrreducibleBlocks). errorRate 0 = exact search (findOverlapBlocksExact); > 0 = seeded mismatch search (findOverlapBlocksInexact; seedLength 0 guarantees every overlap with at most errorRate x length mismatches). Reads over A/C/G/T. Node ids = read*2 + orientation (1 = reverse complement) unless bothStrands = false. Also reports SGA's isSubstring flags, identical read pairs and the contained reads. Identical edges to the suffix-array path (find_all_overlaps on both strands) when not irreducible.")]
+    public static FmOverlapResultDto FindOverlapsFmIndex(
+        [Description("Input reads over A, C, G, T (case-insensitive).")] string[] reads,
+        [Description("Minimum overlap (SGA -m, default 45).")] int minOverlap = 45,
+        [Description("Error rate (SGA -e): mismatches per overlap length, [0, 1); 0 = exact.")] double errorRate = 0.0,
+        [Description("Keep only irreducible overlaps (SGA default); false (default here) = all overlaps.")] bool irreducibleOnly = false,
+        [Description("Both strands (default): node id = read*2 + orientation; false = single-strand edges read -> read.")] bool bothStrands = true,
+        [Description("SGA -l seed length of the inexact search (0 = computed).")] int seedLength = 0,
+        [Description("SGA -s seed stride (0 = the seed length).")] int seedStride = 0,
+        [Description("Abort a read's inexact search above this many live seeds (-1 = never).")] int maxSeeds = -1)
+    {
+        var r = global::Seqeron.Genomics.Alignment.SequenceAssembler.FindOverlapsFmIndex(
+            reads ?? Array.Empty<string>(), minOverlap, errorRate,
+            new global::Seqeron.Genomics.Alignment.SequenceAssembler.FmOverlapOptions
+            {
+                IrreducibleOnly = irreducibleOnly, BothStrands = bothStrands, SeedLength = seedLength, SeedStride = seedStride, MaxSeeds = maxSeeds,
+            });
+        return new FmOverlapResultDto(
+            r.Overlaps.Select(o => new OverlapDto(o.ReadIndex1, o.ReadIndex2, o.OverlapLength, o.Position1, o.Position2)).ToArray(),
+            r.IsSubstring.ToArray(), r.Identical.Select(p => new ReadPairIndexDto(p.Read, p.Other)).ToArray(),
+            r.ContainedReads.ToArray(), r.SearchAborted.ToArray());
+    }
+
+    [McpServerTool(Name = "string_graph_stats", Title = "Assembly — String Graph Statistics (SGA)", ReadOnly = true)]
+    [Description("SGA SGGraphStatsVisitor on an explicit string graph: vertices (reads), edges (sense + antisense edge entries, a twin pair counts twice), islands (no edge), tips (edges on one side only), monobranch / dibranch vertices (more than one edge on one / both sides), simple vertices (exactly one edge on a side) and the sum of the edge lengths; summary is SGA's printf line. Node 2r / 2r+1 = read r forward / reverse complement when doubleStranded (sense edges leave the forward node, antisense edges the reverse node).")]
+    public static StringGraphStatsDto StringGraphStats(
+        [Description("Number of oriented nodes (2 per read when doubleStranded).")] int nodeCount,
+        [Description("Dovetail edges {from, to, overhang, overlap}.")] StringGraphEdgeDto[] edges,
+        [Description("Two oriented nodes per read (default true).")] bool doubleStranded = true)
+    {
+        if (edges is null)
+            throw new ArgumentException("Edges cannot be null", nameof(edges));
+        var s = global::Seqeron.Genomics.Alignment.SequenceAssembler.GetStringGraphStats(
+            nodeCount,
+            edges.Select(e => new global::Seqeron.Genomics.Alignment.SequenceAssembler.StringGraphEdge(e.From, e.To, e.Overhang, e.Overlap)).ToList(),
+            doubleStranded);
+        return new StringGraphStatsDto(s.Vertices, s.Edges, s.Islands, s.Tips, s.Monobranch, s.Dibranch, s.Simple, s.SumEdgeLength, s.ToString());
+    }
+
     [McpServerTool(Name = "assemble_de_bruijn", Title = "Assembly — de Bruijn Graph", ReadOnly = true)]
-    [Description("Assembles input reads using a de Bruijn graph: shreds reads into k-mers, builds the (k-1)-mer node graph, traces non-branching paths into contigs, then reports assembly statistics.")]
+    [Description("Assembles input reads using a de Bruijn graph: shreds reads into their distinct k-mers (case-insensitive; coverage adds no edges; Velvet read rule: every non-ACGT symbol is read as A), builds the (k-1)-mer node graph, and outputs every maximal non-branching path (unitig) and isolated cycle as a contig (Compeau & Pevzner; Velvet), then reports assembly statistics. Double-stranded by default (Velvet records each k-mer together with its reverse complement, so reads from both strands join; each contig/reverse-complement pair is reported once); set includeReverseComplement = false for the single-strand textbook model (Rosalind BA3K/BA3M). Velvet graph cleaning (Zerbino & Birney 2008; velvetg): tip clipping is ON by default (clipTips; dead-end unitigs shorter than minTipLength k-mers, default 2k, that are a multiplicity minority or - second stage - of any multiplicity, which also drops isolated unitigs shorter than 2k k-mers); the coverage cut-off (-cov_cutoff) removes unitigs whose integer quotient total k-mer coverage / length is below coverageCutoff, and autoCoverageCutoff uses Velvet's estimate (length-weighted median unitig coverage / 2). Bubble removal (Velvet Tour Bus, correctGraph; removeBubbles, ON by default) runs between the two tip stages: where two paths of at most maxBubbleLength bp (default 100, Velvet -max_branch_length) join, are explored in order of arc time (node length / arc multiplicity) and their sequences agree (longest-common-subsequence score >= longer length - maxBubbleGaps [3] and 1 - score/length <= maxBubbleDivergence [0.2]), the slower (lower-multiplicity) branch is merged into the faster and its coverage added. Set clipTips = false and removeBubbles = false for the uncleaned textbook contigs. Arcs are Velvet's read-consecutive arcs by default (arcsFromReadAdjacencyOnly = true: a (k-1)-overlap that no read spans is not an arc); arcsFromReadAdjacencyOnly = false gives the textbook k-mer-composition graph with all (k-1)-overlaps (Rosalind BA3K/BA3M; reads of exactly k bases).")]
     public static AssemblyResultDto AssembleDeBruijn(
         [Description("Input sequence reads.")] string[] reads,
-        [Description("Minimum overlap length (shared parameter; not the operative knob here).")] int minOverlap = 20,
-        [Description("Minimum identity (shared parameter).")] double minIdentity = 0.9,
-        [Description("K-mer size used to build the de Bruijn graph.")] int kmerSize = 31,
-        [Description("Minimum contig length to keep (bp).")] int minContigLength = 100)
+        [Description("K-mer size used to build the de Bruijn graph (>= 2; odd recommended with includeReverseComplement). Default 31: a Seqeron convenience, velveth has no default.")] int kmerSize = SourceDbgKmerSize,
+        [Description("Minimum contig length to keep (bp). Default null = 2k - 1, Velvet velvetg -min_contig_lgth default (run2.c:580-583: nodes of at least k k-mers; the help text says 2k).")] int? minContigLength = null,
+        [Description("Treat reads as double-stranded DNA: add each k-mer's reverse complement (Velvet; default true). False = forward strand only (Rosalind BA3M single-strand model).")] bool includeReverseComplement = true,
+        [Description("Velvet tip clipping (clipTips_pg + clipTipsHard; default true). False keeps every unitig (textbook contigs).")] bool clipTips = true,
+        [Description("Tip length cut-off in k-mers; 0 = Velvet's 2 * kmerSize. A dead-end chain shorter than this is a tip.")] int minTipLength = 0,
+        [Description("Velvet -cov_cutoff: remove unitigs whose integer quotient (total k-mer coverage / length in k-mers) is below this value; 0 = off.")] double coverageCutoff = 0,
+        [Description("Velvet -cov_cutoff auto: cut-off = length-weighted median unitig coverage / 2 (used only when coverageCutoff is 0).")] bool autoCoverageCutoff = false,
+        [Description("Velvet Tour Bus bubble removal (correctGraph; default true - velvetg always runs it). False keeps every bubble branch.")] bool removeBubbles = true,
+        [Description("Velvet -max_branch_length: longest bubble branch (sum of the node lengths after the divergence node, in k-mers = bp), default 100; the Dijkstra walk gives up after 2x this many nodes.")] int maxBubbleLength = 100,
+        [Description("Velvet -max_divergence: maximum divergence 1 - LCS/length between the two branches of a bubble, in [0, 1], default 0.2.")] double maxBubbleDivergence = 0.2,
+        [Description("Velvet -max_gap_count: the two branches must share at least (longer length - this) characters in their longest common subsequence, default 3.")] int maxBubbleGaps = 3,
+        [Description("Velvet read-consecutive arcs (preGraphConstruction.c connectPreNodes): two k-mers are joined only when consecutive in a read (a (k+1)-mer of a read); a (k-1)-overlap that no read spans is no arc, so reads overlapping by only k-1 bases (or reads of exactly k bases) are not joined. Tip clipping, bubble removal and the coverage cut-off run on that arc set. Default true (as Velvet); false = every (k-1)-overlap of the k-mer set is an arc (textbook k-mer-composition de Bruijn graph, Rosalind BA3M).")] bool arcsFromReadAdjacencyOnly = true,
+        [Description("Velvet's explicit node / arc Tour Bus (correctedGraph.c run on an explicit node / arc / passage-marker graph, graph.c + passageMarker.c + concatenatedGraph.c): arc moves of remapBackOfNodeArcsOntoNeighbour, the Dijkstra identity swap of remapBackOfNodeTimesOntoNeighbour, remapEmptyPathOntoMiddlePath, concatenateTodoLists ticket merging, the foldSymmetricalNode arc re-pointing and hairpin arc, and Velvet's extractSequence (the join node is not compared). Default true (as Velvet); false = the earlier unitig-graph model of the bubble removal (which also compared the join node and did not move arcs). Needs includeReverseComplement (twin nodes): the single-strand model always uses the unitig-graph model. Only used when removeBubbles is true.")] bool explicitTourBus = true)
     {
+        // minOverlap / minIdentity are overlap-graph parameters (OLC / string graph); the de Bruijn graph has no such knob.
         var p = new global::Seqeron.Genomics.Alignment.SequenceAssembler.AssemblyParameters(
-            minOverlap, minIdentity, kmerSize, minContigLength);
+            KmerSize: kmerSize, MinContigLength: minContigLength);
         var r = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijn(
-            reads ?? Array.Empty<string>(), p);
+            reads ?? Array.Empty<string>(), p, includeReverseComplement, clipTips, minTipLength, coverageCutoff, autoCoverageCutoff,
+            removeBubbles, maxBubbleLength, maxBubbleDivergence, maxBubbleGaps, arcsFromReadAdjacencyOnly, explicitTourBus);
         return ToAssemblyDto(r);
     }
 
@@ -1103,8 +1246,11 @@ public partial class AlignmentTools
         [Description("Minimum overlap length (bp).")] int minOverlap = 20,
         [Description("Minimum identity ratio (0.0-1.0).")] double minIdentity = 0.9)
     {
+        if (reads is null)
+            throw new ArgumentException("Reads cannot be null", nameof(reads));
+
         var src = global::Seqeron.Genomics.Alignment.SequenceAssembler.FindAllOverlaps(
-            reads ?? Array.Empty<string>(), minOverlap, minIdentity);
+            reads, minOverlap, minIdentity);
         var arr = new OverlapDto[src.Count];
         for (int i = 0; i < src.Count; i++)
         {
@@ -1122,13 +1268,85 @@ public partial class AlignmentTools
         [Description("Minimum overlap length (bp).")] int minOverlap = 20,
         [Description("Minimum identity ratio (0.0-1.0).")] double minIdentity = 0.9)
     {
+        if (sequence1 is null)
+            throw new ArgumentException("Sequence1 cannot be null", nameof(sequence1));
+        if (sequence2 is null)
+            throw new ArgumentException("Sequence2 cannot be null", nameof(sequence2));
+
         var t = global::Seqeron.Genomics.Alignment.SequenceAssembler.FindOverlap(
-            sequence1 ?? string.Empty, sequence2 ?? string.Empty, minOverlap, minIdentity);
+            sequence1, sequence2, minOverlap, minIdentity);
         if (t is null)
             return new FindOverlapResult(null);
         var v = t.Value;
         return new FindOverlapResult(new FindOverlapInfo(v.length, v.pos1, v.pos2));
     }
+
+    [McpServerTool(Name = "find_overlap_gapped", Title = "Assembly — Gapped Suffix–Prefix Overlap", ReadOnly = true)]
+    [Description("Finds the best-scoring gapped suffix-of-sequence1 / prefix-of-sequence2 overlap with an affine-gap overlap alignment (ABySS alignOverlap: match 5, mismatch -4, gap open -12, gap extend -4; IUPAC-compatible bases and N match) and accepts it when matches >= minOverlap and matches/columns >= minIdentity (ABySS MergeContigs defaults 20 and 0.9). Unlike find_overlap (Hamming only) it tolerates insertions and deletions; the optimal-score overlap is reported, not the longest. Returns null if none qualifies.")]
+    public static FindOverlapGappedResult FindOverlapGapped(
+        [Description("First sequence (suffix candidate).")] string sequence1,
+        [Description("Second sequence (prefix candidate).")] string sequence2,
+        [Description("Minimum number of matching columns.")] int minOverlap = 20,
+        [Description("Minimum identity = matches / alignment columns (0.0-1.0).")] double minIdentity = 0.9,
+        [Description("Score of a compatible column (default 5, ABySS).")] double? matchScore = null,
+        [Description("Score of an incompatible column (default -4, ABySS).")] double? mismatchScore = null,
+        [Description("Score of the first column of a gap, <= 0 (default -12, ABySS).")] double? gapOpen = null,
+        [Description("Score of each further gap column, <= 0 (default -4, ABySS).")] double? gapExtend = null)
+    {
+        if (sequence1 is null)
+            throw new ArgumentException("Sequence1 cannot be null", nameof(sequence1));
+        if (sequence2 is null)
+            throw new ArgumentException("Sequence2 cannot be null", nameof(sequence2));
+
+        var o = global::Seqeron.Genomics.Alignment.SequenceAssembler.FindOverlapGapped(
+            sequence1, sequence2, minOverlap, minIdentity, BuildOverlapScoring(matchScore, mismatchScore, gapOpen, gapExtend));
+        return new FindOverlapGappedResult(o.HasValue ? ToGappedDto(o.Value) : null);
+    }
+
+    [McpServerTool(Name = "find_all_overlaps_gapped", Title = "Assembly — All Pairwise Gapped Overlaps", ReadOnly = true)]
+    [Description("Gapped counterpart of find_all_overlaps: for every ordered read pair (i, j), i != j, the best-scoring affine-gap suffix/prefix overlap i -> j that passes minOverlap (matches) and minIdentity (matches/columns), read i ascending then read j ascending. All pairs are aligned (O(N^2 L^2)).")]
+    public static GappedOverlapListResult FindAllOverlapsGapped(
+        [Description("Input sequence reads.")] string[] reads,
+        [Description("Minimum number of matching columns.")] int minOverlap = 20,
+        [Description("Minimum identity = matches / alignment columns (0.0-1.0).")] double minIdentity = 0.9,
+        [Description("Score of a compatible column (default 5, ABySS).")] double? matchScore = null,
+        [Description("Score of an incompatible column (default -4, ABySS).")] double? mismatchScore = null,
+        [Description("Score of the first column of a gap, <= 0 (default -12, ABySS).")] double? gapOpen = null,
+        [Description("Score of each further gap column, <= 0 (default -4, ABySS).")] double? gapExtend = null)
+    {
+        if (reads is null)
+            throw new ArgumentException("Reads cannot be null", nameof(reads));
+
+        var src = global::Seqeron.Genomics.Alignment.SequenceAssembler.FindAllOverlapsGapped(
+            reads, minOverlap, minIdentity, BuildOverlapScoring(matchScore, mismatchScore, gapOpen, gapExtend));
+        return new GappedOverlapListResult(src.Select(ToGappedDto).ToArray());
+    }
+
+    /// <summary>
+    /// Overlap-alignment scoring from the optional wrapper options (null when none is given = ABySS defaults):
+    /// a column scores matchScore when the bases are compatible (equal, N, or IUPAC-containing), else mismatchScore.
+    /// </summary>
+    private static global::Seqeron.Genomics.Alignment.OverlapAlignment.Scoring? BuildOverlapScoring(
+        double? matchScore, double? mismatchScore, double? gapOpen, double? gapExtend)
+    {
+        if (matchScore is null && mismatchScore is null && gapOpen is null && gapExtend is null)
+            return null;
+        double match = matchScore ?? 5, mismatch = mismatchScore ?? -4, open = gapOpen ?? -12, extend = gapExtend ?? -4;
+        if (!double.IsFinite(match))
+            throw new ArgumentException("matchScore must be finite.", nameof(matchScore));
+        if (!double.IsFinite(mismatch))
+            throw new ArgumentException("mismatchScore must be finite.", nameof(mismatchScore));
+        if (!double.IsFinite(open) || open > 0)
+            throw new ArgumentException("gapOpen must be a finite score <= 0.", nameof(gapOpen));
+        if (!double.IsFinite(extend) || extend > 0)
+            throw new ArgumentException("gapExtend must be a finite score <= 0.", nameof(gapExtend));
+        return new global::Seqeron.Genomics.Alignment.OverlapAlignment.Scoring(
+            (a, b) => global::Seqeron.Genomics.Alignment.OverlapAlignment.AreCompatible(a, b) ? match : mismatch, open, extend);
+    }
+
+    private static GappedOverlapDto ToGappedDto(global::Seqeron.Genomics.Alignment.SequenceAssembler.GappedOverlap o)
+        => new(o.ReadIndex1, o.ReadIndex2, o.Position1, o.Length1, o.Length2, o.Columns, o.Matches, o.Score, o.Identity,
+            o.AlignedRead1, o.AlignedRead2);
 
     [McpServerTool(Name = "sequence_identity", Title = "Sequence — Percent Identity (Equal Length)", ReadOnly = true)]
     [Description("Computes percent-identity (fraction in [0,1]) between two equal-length sequences via case-insensitive position-by-position comparison. Returns 0 for unequal-length inputs.")]
@@ -1136,54 +1354,89 @@ public partial class AlignmentTools
         [Description("First sequence.")] string sequence1,
         [Description("Second sequence (must equal sequence1.Length).")] string sequence2)
     {
-        var s1 = sequence1 ?? string.Empty;
-        var s2 = sequence2 ?? string.Empty;
-        var v = global::Seqeron.Genomics.Alignment.SequenceAssembler.CalculateIdentity(s1, s2);
+        if (sequence1 is null)
+            throw new ArgumentException("Sequence1 cannot be null", nameof(sequence1));
+        if (sequence2 is null)
+            throw new ArgumentException("Sequence2 cannot be null", nameof(sequence2));
+
+        var v = global::Seqeron.Genomics.Alignment.SequenceAssembler.CalculateIdentity(sequence1, sequence2);
         return new IdentityResult(v);
     }
 
     [McpServerTool(Name = "assembly_stats", Title = "Assembly — N50 / Length Stats", ReadOnly = true)]
-    [Description("Computes assembly statistics (N50, longest contig, total length, assembled-reads accounting) for a precomputed list of contigs.")]
+    [Description("Computes assembly statistics for a precomputed list of contigs: N50 (QUAST N50: shortest contig of the fewest longest contigs covering at least 50% of the total length), longest contig, total length, and the read accounting (TotalReads; AssembledReads = reads that lie in the contigs, defaulting to totalReads when not supplied).")]
     public static AssemblyResultDto AssemblyStats(
         [Description("Assembled contig sequences.")] string[] contigs,
-        [Description("Total number of input reads (used to fill TotalReads).")] int totalReads)
+        [Description("Total number of input reads (used to fill TotalReads).")] int totalReads,
+        [Description("Optional number of reads that lie in the contigs, in [0, totalReads] (default: totalReads).")] int? assembledReads = null)
     {
+        if (contigs is null)
+            throw new ArgumentException("Contigs cannot be null", nameof(contigs));
+
         var r = global::Seqeron.Genomics.Alignment.SequenceAssembler.CalculateStats(
-            contigs ?? Array.Empty<string>(), totalReads);
+            contigs, totalReads, assembledReads ?? totalReads);
         return ToAssemblyDto(r);
     }
 
     [McpServerTool(Name = "merge_contigs", Title = "Assembly — Merge Contigs by Overlap", ReadOnly = true)]
-    [Description("Concatenates two contigs, collapsing the specified suffix/prefix overlap of overlapLength bases. Invalid overlapLength falls back to plain concatenation.")]
+    [Description("Merges two contigs over a known suffix/prefix overlap: contig1 + contig2 without its first overlapLength bases (overlapLength 0 = concatenation; must be in [0, shorter contig length]). By default contig1's bases are kept in the overlap; resolveOverlapConflicts = true resolves overlap mismatches/Ns with the EMBOSS merger rule (N yields to the other base, else the base from the locally higher-quality contig).")]
     public static MergedContigResult MergeContigs(
         [Description("First contig (suffix donor).")] string contig1,
         [Description("Second contig (prefix donor).")] string contig2,
-        [Description("Length of overlap to collapse.")] int overlapLength)
+        [Description("Length of the suffix/prefix overlap to collapse, in [0, min(|contig1|, |contig2|)].")] int overlapLength,
+        [Description("Resolve mismatches / N in the overlap by the EMBOSS merger rule instead of keeping contig1's bases (default false).")] bool resolveOverlapConflicts = false)
     {
         var s = global::Seqeron.Genomics.Alignment.SequenceAssembler.MergeContigs(
-            contig1 ?? string.Empty, contig2 ?? string.Empty, overlapLength);
+            contig1 ?? string.Empty, contig2 ?? string.Empty, overlapLength, resolveOverlapConflicts);
+        return new MergedContigResult(s);
+    }
+
+    [McpServerTool(Name = "merge_sequences", Title = "Assembly — Merge Overlapping Sequences (EMBOSS merger)", ReadOnly = true)]
+    [Description("Merges two overlapping sequences like EMBOSS merger: the overlap is found by an end-gaps-free global alignment (substitution matrix EDNAFULL by default - or EDNAMAT / EDNASIMPLE, the EMBOSS -datafile choices - gap open penalty 50, gap extend penalty 5, a gap of n columns costs open + (n-1)*extend; overlaps may be suffix/prefix, prefix/suffix or containment and may contain indels), then the merged sequence is walked column by column: agreeing bases are kept, an N takes the other base, a mismatch or gap column takes the base of the sequence with the higher local base-quality window (windows 5, 10, 20; ties keep sequence1), and the longer unaligned flank is copied. Unlike merge_contigs the overlap length is not supplied.")]
+    public static MergedContigResult MergeSequences(
+        [Description("First sequence (wins quality ties).")] string sequence1,
+        [Description("Second sequence.")] string sequence2,
+        [Description("Gap-opening penalty (positive, EMBOSS -gapopen).")] double gapOpen = 50,
+        [Description("Gap-extension penalty (positive, EMBOSS -gapextend).")] double gapExtend = 5,
+        [Description("Substitution matrix of the alignment (EMBOSS merger -datafile): EDNAFULL (default, IUPAC-aware NUC.4.4), EDNAMAT (+5 identical / -4) or EDNASIMPLE (+1 / -1); T = U in all.")] string matrix = "EDNAFULL")
+    {
+        var s = global::Seqeron.Genomics.Alignment.SequenceAssembler.MergeSequences(
+            sequence1 ?? string.Empty, sequence2 ?? string.Empty, gapOpen, gapExtend, matrix: matrix);
         return new MergedContigResult(s);
     }
 
     [McpServerTool(Name = "scaffold_contigs", Title = "Assembly — Scaffold by Paired Links", ReadOnly = true)]
-    [Description("Builds scaffolds by joining contigs using paired-end link records, inserting gapCharacter between linked contigs to span the indicated gap size.")]
+    [Description("Orders and orients contigs into scaffolds from paired-end links with the greedy path-merging rule (Huson, Reinert & Myers 2002): links in descending weight; a link is used only if both contig ends it joins are still free and it does not close a cycle. Each link says contig2 follows contig1 (each optionally reverse-complemented) after gapSize characters: a positive gap emits that many gapCharacter; a negative gap collapses the overlap when the -gapSize bases agree (N matches anything); otherwise (alignOverlaps, default true) the two -gapSize-base windows are aligned with a gapped overlap alignment as ABySS MergeContigs does (match 5, mismatch -4, gap open -12, gap extend -4) and, if matches >= minAlignedOverlap and matches/columns >= minAlignedIdentity, merged with the column consensus (mismatch = IUPAC union, gap column lower case); failing that — and for a zero gap — a gap of unknown size is emitted: unknownGapLength characters (default 100 = AGP v2.1; 1 = the single n of ABySS/SSPACE). A link with a positive stdDev (σ of the distance, Huson et al. 2002 §2.2) may also hit the interior of a selected path: Algorithm 5.2 interleaves (zippers) the two paths by the link's distance (it fails when contigs of the two paths would overlap without agreeing sequence) and the merge is kept only if the weight of newly happy links (|distance error| <= 3σ, correct orientation) is at least the weight of newly unhappy ones; without stdDev such a link is a conflict. transitiveReduction = true first removes every link implied by a path of up to 5 links within C = 3 σ (§2.3) and adds its weight to the path's links. Unlinked contigs are singleton scaffolds; scaffolds are listed by their lowest contig index. combinatorialConstraints = true adds Huson §6: the placement of the active path inside the guide's 3σ window follows mate-edges to the target path or through a third path (Fig. 4).")]
     public static ScaffoldsResult ScaffoldContigs(
         [Description("Contig sequences.")] string[] contigs,
-        [Description("Paired-end links between contigs (by index).")] ContigLinkInput[] links,
-        [Description("Single-character gap filler (e.g. \"N\").")] string gapCharacter = "N")
+        [Description("Links {contig1, contig2, gapSize, contig1Reversed?, contig2Reversed?, weight?, stdDev?} (indices into contigs, each in [0, contigs.Length) and contig1 ≠ contig2; weight ≥ 1, default 1; stdDev ≥ 0 = σ of the distance estimate, default 0 = unknown).")] ContigLinkInput[] links,
+        [Description("Single-character gap filler (e.g. \"N\").")] string gapCharacter = "N",
+        [Description("Number of gap characters for a gap of unknown size (zero estimate, or a negative estimate whose overlap is not found); >= 1, default 100 (NCBI AGP v2.1); 1 = ABySS/SSPACE single n.")] int unknownGapLength = 100,
+        [Description("Apply Huson et al. 2002 §2.3 transitive reduction to the links (using their stdDev) before path merging (default false).")] bool transitiveReduction = false,
+        [Description("For a negative gap whose overlap does not agree exactly, try the ABySS gapped overlap alignment before emitting the unknown-size gap (default true).")] bool alignOverlaps = true,
+        [Description("Minimum matching columns of the gapped overlap alignment (ABySS minOverlap, default 20).")] int minAlignedOverlap = 20,
+        [Description("Minimum identity matches/columns of the gapped overlap alignment (ABySS minIdentity, default 0.9).")] double minAlignedIdentity = 0.9,
+        [Description("Huson et al. 2002 §6 combinatorial constraints (default false): when a link with stdDev > 0 guides the merge of two paths, the placement of the active path is chosen within the 3σ window of the guide's distance so that unselected mate-edges to the target path (active contig before/after contig X, Fig. 4 a-b) and mate-edge pairs through a third path (Fig. 4 c-d; orientation parity checked) are satisfied; the guide's exact distance wins ties and when there is no constraint.")] bool combinatorialConstraints = false,
+        [Description("ABySS MergeContigs: when the exact collapse of a negative gap fails and the placed tail ends in a lower-case n, remove that character and retry (default true).")] bool chompTrailingN = true)
     {
+        if (unknownGapLength < 1)
+            throw new ArgumentOutOfRangeException(nameof(unknownGapLength), unknownGapLength, "unknownGapLength must be >= 1.");
         if (string.IsNullOrEmpty(gapCharacter) || gapCharacter.Length != 1)
             throw new ArgumentException("gapCharacter must be exactly one character.", nameof(gapCharacter));
 
-        var srcLinks = new List<(int contig1, int contig2, int gapSize)>(links?.Length ?? 0);
+        if (contigs is null)
+            throw new ArgumentException("Contigs cannot be null", nameof(contigs));
+
+        var srcLinks = new List<global::Seqeron.Genomics.Alignment.SequenceAssembler.ScaffoldLink>(links?.Length ?? 0);
         if (links != null)
         {
             foreach (var l in links)
-                srcLinks.Add((l.Contig1, l.Contig2, l.GapSize));
+                srcLinks.Add(new(l.Contig1, l.Contig2, l.GapSize, l.Contig1Reversed, l.Contig2Reversed, l.Weight, l.StdDev));
         }
 
         var scaffolds = global::Seqeron.Genomics.Alignment.SequenceAssembler.Scaffold(
-            contigs ?? Array.Empty<string>(), srcLinks, gapCharacter[0]);
+            contigs, srcLinks, gapCharacter[0], unknownGapLength, transitiveReduction,
+            alignOverlaps, minAlignedOverlap, minAlignedIdentity, combinatorialConstraints, chompTrailingN);
 
         var arr = new string[scaffolds.Count];
         for (int i = 0; i < scaffolds.Count; i++)
@@ -1191,23 +1444,548 @@ public partial class AlignmentTools
         return new ScaffoldsResult(arr);
     }
 
+    [McpServerTool(Name = "estimate_gap_size", Title = "Assembly — Estimate Scaffold Gap Size (GapEst ML)", ReadOnly = true)]
+    [Description("Maximum-likelihood gap size between two contigs from the mate pairs that span it (GapEst, Sahlin, Street, Lundeberg & Arvestad 2012): corrects the naive estimate mean insert - mean(o) for the truncation of the observed distances by the contig ends. Each observation o = distance from the outer end of read 1 to the end of contig 1 facing the gap + the same for read 2 (reads included). Root of mean insert - mean(o) = d + sigma^2 G'(d)/G(d) found by bisection in GapEst's bracket; negative = overlap. When a contig is not longer than 2 sigma (as BESST) the naive gap is returned (usedMaximumLikelihood false). The estimate depends on the observations only through their mean; stdDevGivenGap is BESST's stddev_given_d at the estimate (the standard deviation of the observed distances expected under the model, closed-form truncated-normal moments; absent when the naive gap is returned). Log-normal libraries (estimate_insert_size reports logNormal = true): give logNormalMu and logNormalSigma to use BESST's log-normal gap estimator (mathstats log_normal_param_est.GapEstimator: crossing of n*g'(d)/g(d) and the log-normal observation term, Newton-Raphson with linear-search fallback or method 'linear'); insertMean/insertStdDev are then ignored (pass any positive numbers), naiveGap = exp(mu + sigma^2/2) - mean(o) and stdDevGivenGap is absent (BESST defines none for the log-normal case); the source's numerics are kept, including its raises (division by zero, log of a non-positive number) which are errors here.")]
+    public static GapEstimateResult EstimateGapSize(
+        [Description("Library mean outer insert size (> 0).")] double insertMean,
+        [Description("Library insert size standard deviation (> 0).")] double insertStdDev,
+        [Description("Read length (>= 1).")] int readLength,
+        [Description("Length of the first contig (>= readLength).")] int contig1Length,
+        [Description("Length of the second contig (>= readLength).")] int contig2Length,
+        [Description("Observed distances o = o1 + o2 of the spanning pairs (at least one).")] double[] observedDistances,
+        [Description("Log-normal library mu = ln(median) (estimate_insert_size.logNormalMu); with logNormalSigma selects the BESST log-normal estimator.")] double? logNormalMu = null,
+        [Description("Log-normal library sigma > 0 (estimate_insert_size.logNormalSigma).")] double? logNormalSigma = null,
+        [Description("Log-normal root finder: 'NR' (default, Newton-Raphson with linear fallback) or 'linear'.")] string logNormalMethod = "NR",
+        [Description("Log-normal linear-search step in bp; 0 = BESST default min(sd/10, 300).")] double logNormalStepSize = 0)
+    {
+        if (observedDistances is null)
+            throw new ArgumentException("Observed distances cannot be null", nameof(observedDistances));
+
+        if (logNormalMu.HasValue != logNormalSigma.HasValue)
+            throw new ArgumentException("logNormalMu and logNormalSigma must be given together", nameof(logNormalMu));
+        if (logNormalMu.HasValue)
+        {
+            var method = logNormalMethod?.Trim().ToLowerInvariant() switch
+            {
+                "nr" or "newtonraphson" or "newton-raphson" => global::Seqeron.Genomics.Alignment.SequenceAssembler.LogNormalGapMethod.NewtonRaphson,
+                "linear" => global::Seqeron.Genomics.Alignment.SequenceAssembler.LogNormalGapMethod.Linear,
+                _ => throw new ArgumentException("logNormalMethod must be 'NR' or 'linear'", nameof(logNormalMethod)),
+            };
+            var ln = global::Seqeron.Genomics.Alignment.SequenceAssembler.EstimateGapSizeLogNormal(
+                logNormalMu!.Value, logNormalSigma!.Value, readLength, contig1Length, contig2Length, observedDistances, method, logNormalStepSize);
+            return new GapEstimateResult(ln.Gap, ln.NaiveGap, ln.Observations, ln.UsedMaximumLikelihood, null);
+        }
+
+        var e = global::Seqeron.Genomics.Alignment.SequenceAssembler.EstimateGapSize(
+            insertMean, insertStdDev, readLength, contig1Length, contig2Length, observedDistances);
+        return new GapEstimateResult(e.Gap, e.NaiveGap, e.Observations, e.UsedMaximumLikelihood,
+            double.IsNaN(e.StdDevGivenGap) ? null : e.StdDevGivenGap);
+    }
+
+    [McpServerTool(Name = "estimate_insert_size", Title = "Assembly — Estimate Library Insert Size (BESST)", ReadOnly = true)]
+    [Description("Library insert-size mean/stddev from the template lengths of mapped pairs as BESST 2.2.8 does (libmetrics.get_metrics/getdistr): (1) tail trimming: repeat { drop observations farther than 1.5*MaxObsDistr(n, 0.95) standard deviations from the mean (normal quantile, Abramowitz & Stegun 26.2.23) and recompute } until none is dropped; (2) contig-length bias adjustment: each insert size i is weighted 1/max(S_i - (i-1)*N_i, 10000) with N_i, S_i = number and total length of the (<= maxContigs longest, BESST 1000) contigs not shorter than i (weights constant without contigLengths); mean, population stddev, skewness, median and the windowed mode of the weighted histogram; (3) log-normal decision: skewness > 0.5 and ln(median) > ln(mode) gives logNormalMu = ln(median), logNormalSigma = sqrt(ln(median) - ln(mode)). Insert = |tlen| for FR libraries, |tlen| + 2*read length for RF (the caller's job).")]
+    public static InsertSizeResult EstimateInsertSize(
+        [Description("Insert sizes (>= 0) of the uniquely, properly mapped pairs.")] int[] observedInserts,
+        [Description("Lengths of the assembly's contigs (the maxContigs longest are used) for the bias weights; omit for constant weights.")] int[]? contigLengths = null,
+        [Description("Minimum number of observations (>= 3); BESST requires more than 1000 (default 1000).")] int minObservations = 1000,
+        [Description("Number of longest contigs used for the bias weights (>= 1; BESST uses 1000, default 1000).")] int maxContigs = 1000)
+    {
+        if (observedInserts is null)
+            throw new ArgumentException("Observed inserts cannot be null", nameof(observedInserts));
+
+        var e = global::Seqeron.Genomics.Alignment.SequenceAssembler.EstimateInsertSize(observedInserts, contigLengths, minObservations, maxContigs);
+        return new InsertSizeResult(e.Mean, e.StdDev, e.Skewness, e.UnadjustedMean, e.UnadjustedStdDev, e.UnadjustedSkewness,
+            e.Median, e.Mode, e.LogNormal, e.LogNormalMu, e.LogNormalSigma, e.Observations, e.Retained);
+    }
+
+    [McpServerTool(Name = "bundle_mate_edges", Title = "Assembly — Bundle Mate-Edges (Huson et al. 2002)", ReadOnly = true)]
+    [Description("Edge bundling of Huson, Reinert & Myers 2002 (section 2.2) for the mate-edges between the same two contig ends: repeatedly take a median-length edge e (lower median for an even count), bundle every remaining edge within 3 sigma(e) of l(e) with it; bundle length = sum(l/sigma^2)/sum(1/sigma^2), sigma = 1/sqrt(sum(1/sigma^2)), weight = sum of weights. Use mateEdgeLength-style per-pair lengths l(e) = m - (l(B) - p1(f)) - p1(g) as input; a bundle's length rounded and its weight are the gapSize and weight of a scaffold_contigs link.")]
+    public static MateEdgeBundlesResult BundleMateEdges(
+        [Description("Mate-edges {length, stdDev (> 0), weight? (>= 1, default 1)}.")] MateEdgeDto[] edges)
+    {
+        if (edges is null)
+            throw new ArgumentException("Edges cannot be null", nameof(edges));
+
+        var bundles = global::Seqeron.Genomics.Alignment.SequenceAssembler.BundleMateEdges(
+            edges.Select(e => new global::Seqeron.Genomics.Alignment.SequenceAssembler.MateEdge(e.Length, e.StdDev, e.Weight)).ToList());
+        return new MateEdgeBundlesResult(bundles.Select(b => new MateEdgeDto(b.Length, b.StdDev, b.Weight)).ToArray());
+    }
+
+    [McpServerTool(Name = "build_scaffold_links", Title = "Assembly — Build Scaffold Links from Read Pairs (SSPACE)", ReadOnly = true)]
+    [Description("Scaffolding links from read pairs aligned to contig ends, with the link counting and filters of SSPACE-Basic v2.0 (Boetzer et al. 2011): a pair on two contigs is placed on the contig ends by its strands and the library orientation (FR, RF, FF, RR), its distance d = insert - ((len(A) - start(A)) + start(B)) must be >= -insertSizeError*insert, and pairs are bundled per contig-end pair (mirror counted too). Repeat/branch filter: an end whose two best partners (>= minLinks links each) are not linked to each other loses all links when the ratio of their link counts or of their links per available space is >= maxLinkRatio (or the two disagree on the best partner); otherwise only the best partner is kept. The chains of the SSPACE layout are returned as links (weight = number of pairs, gapSize = mean distance truncated toward zero, or the GapEst ML estimate with maximumLikelihoodGaps) ready for scaffold_contigs. Pairs on one contig and on contigs shorter than minContigLength are ignored; with Read1/Read2 given, duplicate pairs (also as reverse complement) count once.")]
+    public static ScaffoldLinksResult BuildScaffoldLinks(
+        [Description("Contig lengths (each >= 1).")] int[] contigLengths,
+        [Description("Aligned read pairs {contig1, start1 (0-based leftmost), length1, reverse1, contig2, start2, length2, reverse2, read1?, read2?}; mate 1 = first mate of the library orientation.")] ReadPairPlacementDto[] placements,
+        [Description("Library insert size (SSPACE insert_size, > 0).")] double insertMean,
+        [Description("Insert size standard deviation (>= 0; > 0 unless insertSizeError is given and the optional outputs are off).")] double insertStdDev,
+        [Description("SSPACE -k: minimum number of links (>= 1, default 5).")] int minLinks = 5,
+        [Description("SSPACE -a: maximum link ratio in [0, 1] (default 0.7).")] double maxLinkRatio = 0.7,
+        [Description("Library orientation FR (default), RF, FF or RR (mate 1 then mate 2).")] string orientation = "FR",
+        [Description("SSPACE -z: contigs shorter than this are not scaffolded (default 0).")] int minContigLength = 0,
+        [Description("SSPACE insert size error fraction: pairs with distance below -error*insert are rejected (default insertStdDev/insertMean).")] double? insertSizeError = null,
+        [Description("Use the GapEst maximum-likelihood gap (estimate_gap_size) instead of the truncated mean distance (default false).")] bool maximumLikelihoodGaps = false,
+        [Description("Report stdDev = insertStdDev/sqrt(links) on each link (default false = 0).")] bool reportStdDev = false)
+    {
+        if (contigLengths is null)
+            throw new ArgumentException("Contig lengths cannot be null", nameof(contigLengths));
+        if (placements is null)
+            throw new ArgumentException("Placements cannot be null", nameof(placements));
+        if (!Enum.TryParse<global::Seqeron.Genomics.Alignment.SequenceAssembler.LibraryOrientation>(orientation, ignoreCase: true, out var ori)
+            || !Enum.IsDefined(ori) || orientation.Length != 2)
+            throw new ArgumentException("orientation must be one of FR, RF, FF, RR.", nameof(orientation));
+
+        var links = global::Seqeron.Genomics.Alignment.SequenceAssembler.BuildScaffoldLinks(
+            contigLengths,
+            placements.Select(p => new global::Seqeron.Genomics.Alignment.SequenceAssembler.ReadPairPlacement(
+                p.Contig1, p.Start1, p.Length1, p.Reverse1, p.Contig2, p.Start2, p.Length2, p.Reverse2, p.Read1, p.Read2)),
+            insertMean, insertStdDev, minLinks, maxLinkRatio, ori, minContigLength, insertSizeError, maximumLikelihoodGaps, reportStdDev);
+        return new ScaffoldLinksResult(links.Select(l =>
+            new ContigLinkInput(l.Contig1, l.Contig2, l.GapSize, l.Contig1Reversed, l.Contig2Reversed, l.Weight, l.StdDev)).ToArray());
+    }
+
+    [McpServerTool(Name = "build_scaffold_links_from_pairs", Title = "Assembly — Scaffold Links from Unaligned Read Pairs", ReadOnly = true)]
+    [Description("End-to-end SSPACE-Basic scaffolding links from unaligned read pairs: both mates of every pair are placed on the contigs with the Bowtie 2 end-to-end score model (as calculate_coverage placementMode 'end-to-end': --mp 6,2, --rdg/--rfg 5,3, --score-min L,-0.6,-0.6) and, as SSPACE's `bowtie -m 1`, only uniquely placed mates are used (a mate with a valid alignment on more than one contig, or with a second-best alignment on its contig, is dropped; uniqueOnly = false takes the best-scoring alignment, ties to the lower contig) and a pair needs both mates placed. The placements (reference footprint of each alignment; mate bases on the contig's forward strand for SSPACE's duplicate-pair filter) feed build_scaffold_links, so counting, -k / -a / -z filters, layout and options are those of build_scaffold_links; the result feeds scaffold_contigs.")]
+    public static ScaffoldLinksResult BuildScaffoldLinksFromPairs(
+        [Description("Contig sequences (non-empty).")] string[] contigs,
+        [Description("Read pairs {read1, read2} in the library's sequenced orientation.")] ReadPairDto[] pairs,
+        [Description("Library insert size (SSPACE insert_size, > 0).")] double insertMean,
+        [Description("Insert size standard deviation (>= 0; > 0 unless insertSizeError is given and the optional outputs are off).")] double insertStdDev,
+        [Description("SSPACE -k: minimum number of links (>= 1, default 5).")] int minLinks = 5,
+        [Description("SSPACE -a: maximum link ratio in [0, 1] (default 0.7).")] double maxLinkRatio = 0.7,
+        [Description("Library orientation FR (default), RF, FF or RR (mate 1 then mate 2).")] string orientation = "FR",
+        [Description("SSPACE -z: contigs shorter than this are not scaffolded (default 0).")] int minContigLength = 0,
+        [Description("SSPACE insert size error fraction (default insertStdDev/insertMean).")] double? insertSizeError = null,
+        [Description("Use the GapEst maximum-likelihood gap instead of the truncated mean distance (default false).")] bool maximumLikelihoodGaps = false,
+        [Description("Report stdDev = insertStdDev/sqrt(links) on each link (default false = 0).")] bool reportStdDev = false,
+        [Description("Bowtie -m 1: use only uniquely placed mates (default true).")] bool uniqueOnly = true)
+    {
+        if (contigs is null)
+            throw new ArgumentException("Contigs cannot be null", nameof(contigs));
+        if (pairs is null)
+            throw new ArgumentException("Pairs cannot be null", nameof(pairs));
+        if (!Enum.TryParse<global::Seqeron.Genomics.Alignment.SequenceAssembler.LibraryOrientation>(orientation, ignoreCase: true, out var ori)
+            || !Enum.IsDefined(ori) || orientation.Length != 2)
+            throw new ArgumentException("orientation must be one of FR, RF, FF, RR.", nameof(orientation));
+
+        var links = global::Seqeron.Genomics.Alignment.SequenceAssembler.BuildScaffoldLinksFromPairs(
+            contigs, pairs.Select(p => (p.Read1, p.Read2)).ToList(), insertMean, insertStdDev, minLinks, maxLinkRatio, ori,
+            minContigLength, insertSizeError, maximumLikelihoodGaps, reportStdDev, null, uniqueOnly);
+        return new ScaffoldLinksResult(links.Select(l =>
+            new ContigLinkInput(l.Contig1, l.Contig2, l.GapSize, l.Contig1Reversed, l.Contig2Reversed, l.Weight, l.StdDev)).ToArray());
+    }
+
+    [McpServerTool(Name = "assemble_de_bruijn_multik", Title = "Assembly — Iterative Multi-k de Bruijn (IDBA-UD)", ReadOnly = true)]
+    [Description("Iterative multi-k de Bruijn assembly after IDBA-UD (Peng et al. 2012; loneknightpy/idba idba_ud.cpp, assembly_utility.cpp, hash_graph.cpp, hash_aligner.cpp): the first k is the ordinary assemble_de_bruijn assembly (its tip/bubble/coverage cleaning applies to that iteration only; firstIterationHashGraph = IDBA BuildHashGraph: k-mers seen >= minCount times + InsertInternalKmers + read edges); after every iteration but the last the reads are aligned to the contigs (HashAligner: seed k-mers of the contigs of >= minContigLength at every 2nd position, unique placement with (int)(len*similar) matches) and corrected (CorrectReads: contig positions confirmed by the read votes (top > 4x second, >= 4, covered >= readLength/3 from the read ends), reads with <= maxMismatch differences and all bases confirmed are replaced by the contig) unless correctReads = false (--no_correct); for each further k the k-mer set is the k-mers of the previous contigs plus the read k-mers whose contained k'-mers are all k'-mers of the first/last min(k,|contig|) bases of a (re-assembled) previous contig (IDBA IterateHashGraph/InsertIterativeKmers), kept when seen at least minSupport times; the edges are the read/contig adjacencies ((k+1)-mers whose k-mers are vertices, IDBA InsertExistKmers + RefreshEdges; readAdjacencyEdges = false = every (k-1)-overlap) and the contigs are the unitigs, so previous contigs are extended and joined through the reads. Read adjacency edges and correction need the double-stranded model. idbaContigGraph = true switches on the IDBA-UD ContigGraph + LocalAssembler pipeline (graph/contig_graph.cpp, assembly/local_assembler.cpp): BuildHashGraph first iteration with k-mer counts, then per k the unitigs go through RemoveDeadEnd(minContigLength), RemoveBubble + MergeSimilarPath (idbaBubble), RemoveLocalLowCoverage(min_cover, minContigLength, 0.1) and IterateLocalCoverage with ratio max(0.5 or 0.2 at the last k, 2/mean count) (idbaCoverage); the old contigs of the next k are the corrected contigs + local contigs + the pre-coverage graph contigs; the local assembler (idbaLocalAssembly) assembles the mates (read 2i+1 of read 2i, so reads must be given as consecutive mates) of reads aligned within the insert range of a contig end with k = idbaInnerMinK, +idbaInnerStep ... up to the next k (RemoveDeadEnd(2k), RemoveBubble, IterateCoverage(2k, 1, percentile)) unless the insert size estimate is invalid; minContigLength is then IDBA's single --min_contig (dead-end length, aligner index, local-contig filter, output filter); clipTips/removeBubbles/coverageCutoff/firstIterationHashGraph are ignored. Single thread; hash-table iteration order is replaced by sorted order and std::sort is libstdc++'s. idbaPreCorrection adds IDBA --pre_correction. Scaffolding (ScaffoldGraph) and the extra read levels are assemble_idba_ud.")]
+    public static AssemblyResultDto AssembleDeBruijnMultiK(
+        [Description("Input sequence reads (non-ACGT read as A, as assemble_de_bruijn).")] string[] reads,
+        [Description("Strictly increasing k sizes (each >= 2), e.g. [21, 41, 61].")] int[] kSizes,
+        [Description("Minimum contig length of the result (bp, default 200 = IDBA-UD --min_contig, idba_ud.cpp:79); intermediate contigs are not filtered.")] int minContigLength = SourceIdbaMinContigLength,
+        [Description("IDBA --min_support: minimum number of read occurrences of an iterative k-mer (>= 1, default 1).")] int minSupport = 1,
+        [Description("Double-stranded model (default true).")] bool includeReverseComplement = true,
+        [Description("Tip clipping of the first iteration (default true).")] bool clipTips = true,
+        [Description("Bubble removal of the first iteration (default true).")] bool removeBubbles = true,
+        [Description("Coverage cut-off of the first iteration (Velvet -cov_cutoff; 0 = off).")] double coverageCutoff = 0,
+        [Description("Hash-graph edges of the later iterations are the read/contig adjacencies (IDBA HashGraph, default true); false = every (k-1)-overlap of the k-mer set.")] bool readAdjacencyEdges = true,
+        [Description("Align the reads to the contigs and correct them between the iterations (IDBA default true; false = --no_correct).")] bool correctReads = true,
+        [Description("IDBA --similar: a read aligns with at least (int)(length*similar) matches (default 0.95, in (0, 1]).")] double similar = 0.95,
+        [Description("IDBA --max_mismatch: a read is corrected only with at most this many differences from the contig (default 3).")] int maxMismatch = 3,
+        [Description("IDBA --seed_kmer: seed k-mer size of the read aligner (default 30; reads shorter never align).")] int seedKmerSize = 30,
+        [Description("First iteration by IDBA BuildHashGraph (k-mers seen >= minCount times + internal k-mers + read edges) instead of assemble_de_bruijn (default false).")] bool firstIterationHashGraph = false,
+        [Description("IDBA --min_count of the first-iteration hash graph (default 2, >= 1).")] int minCount = 2,
+        [Description("Run the IDBA-UD ContigGraph stages and LocalAssembler (default false; reads must be consecutive mates for the local assembly; needs includeReverseComplement).")] bool idbaContigGraph = false,
+        [Description("Contig graph: bubble removal + MergeSimilarPath (false = IDBA --no_bubble; default true; only with idbaContigGraph).")] bool idbaBubble = true,
+        [Description("Contig graph: local low-coverage removal (false = IDBA --no_coverage; default true; only with idbaContigGraph).")] bool idbaCoverage = true,
+        [Description("Local assembly of reads whose mates align near contig ends (false = IDBA --no_local; default true; only with idbaContigGraph).")] bool idbaLocalAssembly = true,
+        [Description("IDBA --inner_mink: first k of the local assembler (default 10, >= 2).")] int idbaInnerMinK = 10,
+        [Description("IDBA --inner_step: k step of the local assembler (default 5, >= 1).")] int idbaInnerStep = 5,
+        [Description("IDBA --pre_correction: before the main loop assemble at k = (first + last k) / 2, align the reads to those contigs and correct them; the corrected reads feed every iteration (default false; only with idbaContigGraph and correctReads).")] bool idbaPreCorrection = false)
+    {
+        if (kSizes is null)
+            throw new ArgumentException("kSizes cannot be null", nameof(kSizes));
+        var contigGraph = idbaContigGraph
+            ? new global::Seqeron.Genomics.Alignment.IdbaContigGraphOptions(idbaBubble, idbaCoverage, idbaLocalAssembly, idbaInnerMinK, idbaInnerStep, idbaPreCorrection)
+            : null;
+        return ToAssemblyDto(global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnMultiK(
+            reads ?? Array.Empty<string>(), kSizes, minContigLength, minSupport, includeReverseComplement, clipTips, removeBubbles, coverageCutoff,
+            readAdjacencyEdges, correctReads, new global::Seqeron.Genomics.Alignment.IdbaCorrectionOptions(similar, maxMismatch, seedKmerSize),
+            firstIterationHashGraph, minCount, contigGraph));
+    }
+
+    [McpServerTool(Name = "assemble_idba_ud", Title = "Assembly — IDBA-UD with Pre-correction and Scaffolding", ReadOnly = true)]
+    [Description("The whole idba_ud program (Peng et al. 2012; loneknightpy/idba release/idba_ud.cpp, graph/scaffold_graph.cpp, assembly/assembly_utility.cpp, basic/math.cpp) on in-memory reads: the contig-graph multi-k assembly of assemble_de_bruijn_multik (BuildHashGraph, ContigGraph stages, CorrectReads, LocalAssembler; the reads must be consecutive mates) with --pre_correction (preCorrection: one assembly at k = (first + last k) / 2, alignment and read correction before the main loop), the long reads (--long_read) and the reads of the extra levels (--read_level_2..5, extraLibraries) as uncorrected k-mer sources of every hash graph, then the Scaffold stage on the contigs of the last k (all lengths): per library (the reads are level 0, extraLibraries the levels 2-5) the reads are aligned (unique placements, --similar, --seed_kmer), the insert size is estimated (EstimateDistance, rejected when median < 0 or sd > 2 median), pairs of two different contigs longer than minContigLength become scaffold-graph pairs, BuildEdges + FilterEdges(minPairs, 4 sd) + ParseEdges (edges below 0.3 of the expected pair count, ExpectedEdges with the table normal CDF of math.cpp, or with distance > 0.75 median or < -2 sd - k are dropped) + RemoveTransitiveConnections + Assemble (a vertex is extended while it has exactly one edge and the next vertex exactly one back edge) per level, the paths of a level are the vertices of the next; gaps are runs of N, negative gaps overlap. Single thread; hash-table order replaced by sorted order; a trailing odd read of a library is ignored. Not modelled: ParseEdges(is_uneven), AssembleMulti (never called by idba_ud).")]
+    public static IdbaUdResultDto AssembleIdbaUd(
+        [Description("Paired reads (mates adjacent: read 2i and 2i + 1), the --read file; level 0 of the scaffolding (original, uncorrected reads).")] string[] reads,
+        [Description("Strictly increasing k sizes (each >= 2), e.g. [20, 40, 60, 80, 100].")] int[] kSizes,
+        [Description("IDBA --min_contig (default 200): dead-end length, aligner index, local-contig filter, output filter, scaffold pair filter.")] int minContigLength = SourceIdbaMinContigLength,
+        [Description("IDBA --min_support (>= 1, default 1).")] int minSupport = 1,
+        [Description("IDBA --min_count of the first hash graph (>= 1, default 2).")] int minCount = 2,
+        [Description("Align and correct the reads between the iterations (false = --no_correct; also disables pre-correction).")] bool correctReads = true,
+        [Description("IDBA --similar (default 0.95).")] double similar = 0.95,
+        [Description("IDBA --max_mismatch (default 3).")] int maxMismatch = 3,
+        [Description("IDBA --seed_kmer (default 30).")] int seedKmerSize = 30,
+        [Description("Bubble removal + MergeSimilarPath (false = --no_bubble).")] bool bubble = true,
+        [Description("Local low-coverage removal (false = --no_coverage).")] bool coverage = true,
+        [Description("Local assembly (false = --no_local).")] bool localAssembly = true,
+        [Description("IDBA --inner_mink (default 10).")] int innerMinK = 10,
+        [Description("IDBA --inner_step (default 5).")] int innerStep = 5,
+        [Description("IDBA --pre_correction (default false).")] bool preCorrection = false,
+        [Description("Run the scaffolding stage (default true; false = contigs only).")] bool scaffold = true,
+        [Description("IDBA --min_pairs (default 3).")] int minPairs = 3,
+        [Description("Paired-read libraries of --read_level_2..5 (at most 4), each with adjacent mates; they are also assembly input as long reads.")] string[][]? extraLibraries = null,
+        [Description("--long_read sequences (assembly input only).")] string[]? longReads = null)
+    {
+        if (kSizes is null)
+            throw new ArgumentException("kSizes cannot be null", nameof(kSizes));
+        var opts = new global::Seqeron.Genomics.Alignment.IdbaCorrectionOptions(similar, maxMismatch, seedKmerSize);
+        var r = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleIdbaUd(
+            reads ?? Array.Empty<string>(), kSizes, minContigLength, minSupport, minCount, correctReads, opts,
+            new global::Seqeron.Genomics.Alignment.IdbaContigGraphOptions(bubble, coverage, localAssembly, innerMinK, innerStep, preCorrection),
+            scaffold ? new global::Seqeron.Genomics.Alignment.IdbaScaffoldOptions(minPairs, minContigLength, opts) : null,
+            extraLibraries?.Select(l => (IReadOnlyList<string>)(l ?? Array.Empty<string>())).ToList(), longReads);
+        var levels = r.Scaffolds?.Levels.Select(l => new IdbaScaffoldLevelDto(
+            l.Scaffolds.ToArray(), l.Library?.Mean, l.Library?.StdDev, l.Edges)).ToArray() ?? Array.Empty<IdbaScaffoldLevelDto>();
+        return new IdbaUdResultDto(ToAssemblyDto(r.Assembly), levels, r.Scaffolds?.Scaffolds.ToArray() ?? Array.Empty<string>());
+    }
+
+    [McpServerTool(Name = "process_sga_string_graph", Title = "Assembly — SGA Containment Removal with Remodelling", ReadOnly = true)]
+    [Description("Loads an SGA string graph from ASQG records (vertices with sequences, overlaps with match intervals) as SGUtil::loadASQG does (twin edge pairs, containment edges, super repeats above maxEdges, SGDuplicateVisitor) and runs SGA's containment visitors (jts/sga master SGVisitors.cpp, SGAlgorithms.cpp, StringGraph/RemovalAlgorithm.cpp): removeIdentical = SGIdenticalRemoveVisitor (a contained vertex with an identical-sequence containment neighbour is deleted without remodelling); removeContained = while (hasContainment) SGContainRemoveVisitor: for each contained vertex, unless the graph has transitive edges (hasTransitive) or is in exact mode, the edges the neighbours need once the vertex is gone are added first (remodelVertexForExcision: computeRequiredOverlaps = findPotentialOverlaps through the deleted vertex's edges with the error rate checked on the sequences + eliminateReachableEdges with isOverlapTransitive/inferTransitiveOverlap, shortest edge first), then the vertex and its edges are deleted. errorRate is rounded to single precision as SGA stores it. Vertices are visited in ascending id order (SGA: hash order). Returns the remaining vertices with their adjacency lists in SGA order.")]
+    public static SgaGraphResultDto ProcessSgaStringGraph(
+        [Description("Vertices {id, sequence, substringContained} (unique ids).")] SgaVertexInputDto[] vertices,
+        [Description("Overlaps {id1, id2, start1, end1, length1, start2, end2, length2, isReverse, numDiffs} in file order (match intervals inclusive, 0-based).")] SgaOverlapInputDto[] overlaps,
+        [Description("ASQG header ER: error rate (single-precision rounded).")] double errorRate = 0.0,
+        [Description("ASQG header OL: minimum overlap used when remodelling.")] int minOverlap = 0,
+        [Description("ASQG header HT: the overlap set still holds transitive edges (no remodelling).")] bool hasTransitive = false,
+        [Description("sga assemble --exact: no remodelling.")] bool exactMode = false,
+        [Description("loadASQG -m: overlaps with a smaller match are not loaded.")] int loadMinOverlap = 0,
+        [Description("--max-edges (default 128): super-repeat threshold.")] int maxEdges = 128,
+        [Description("Run SGIdenticalRemoveVisitor first (default false).")] bool removeIdentical = false,
+        [Description("Run the SGContainRemoveVisitor rounds (default true).")] bool removeContained = true)
+    {
+        if (vertices is null)
+            throw new ArgumentException("Vertices cannot be null", nameof(vertices));
+        if (overlaps is null)
+            throw new ArgumentException("Overlaps cannot be null", nameof(overlaps));
+        var r = global::Seqeron.Genomics.Alignment.SequenceAssembler.ProcessSgaStringGraph(
+            vertices.Select(v => new global::Seqeron.Genomics.Alignment.SgaVertexInput(v.Id, v.Sequence, v.SubstringContained)).ToList(),
+            overlaps.Select(o => new global::Seqeron.Genomics.Alignment.SgaOverlapInput(
+                o.Id1, o.Id2, o.Start1, o.End1, o.Length1, o.Start2, o.End2, o.Length2, o.IsReverse, o.NumDiffs)).ToList(),
+            new global::Seqeron.Genomics.Alignment.SgaGraphOptions(errorRate, minOverlap, hasTransitive, exactMode, loadMinOverlap, maxEdges),
+            removeIdentical, removeContained);
+        return new SgaGraphResultDto(
+            r.Vertices.Select(v => new SgaVertexDto(v.Id, v.Contained,
+                v.Edges.Select(e => new SgaEdgeDto(e.To, e.Antisense, e.ReverseComplement, e.MatchStart, e.MatchEnd, e.SeqLength)).ToArray())).ToArray(),
+            r.HasContainment, r.ContainRounds, r.IdenticalRemoved, r.ContainedRemoved, r.DuplicateEdgesRemoved);
+    }
+
+    [McpServerTool(Name = "assemble_de_bruijn_spades", Title = "Assembly — SPAdes k Iteration + Graph Simplification", ReadOnly = true)]
+    [Description("SPAdes-style iterative multi-k assembly (Bankevich et al. 2012; ablab/spades v3.15.5 simplification.cpp, genomic_info_filler.cpp, kmer_coverage_model.cpp, graph_simplification.hpp, tip_clipper.hpp, bulge_remover.hpp, erroneous_connection_remover.hpp, path_processor.hpp, simplification.info, construction.cpp, early_simplification.hpp, spades_iteration_stage.py): for every odd k the compressed double-stranded de Bruijn graph of the (k+1)-mers of the reads and (from the second k) of the previous iteration's contigs (trusted contigs: present in the graph, no coverage) is built and simplified with the SPAdes defaults - the k-mer coverage model (GenomicInfoFiller: EM fit of the (k+1)-mer coverage histogram, Nelder-Mead M step) gives the erroneous-connection bound (cb auto / icb auto) and the mean coverage per k unless coverageBound / meanCoverage override them; 10 iterative-threshold cycles + looped run of the tip clipper { tc_lb 3.5, rctc 2.0 } { tc_lb 10, cb auto } (tip length <= max(round(min(k, readLength/2)*coeff), readLength), relative coverage), the bulge remover (length <= max(3k, k+100), coverage <= 1000, relative coverage 1.1, delta max(3, 0.1*length), most covered simple alternative path found by the bounded-Dijkstra PathProcessor, bulge coverage glued onto the path; br.parallel true = the buffered ParallelBulgeRemover: candidates in coverage windows, independent bulges glued together, interacting ones re-analysed) and the erroneous-connection remover { to_ec_lb 5, icb auto } (coverage <= bound * progress, edge between branching vertices), plus init cleaning when the mean coverage >= 10; PostSimplification (tip clipper + bulge remover loop, optional relative-coverage EC remover, SelfConjugateDisruptor, isolated-edge remover length <= max(readLength, 150), optional trusted-bound coverage cleaning); the contigs are the edges of the simplified graph of the last k. careful = SPAdes --careful config (bulge relative coverage 0.5, init cleaning only in the non-final iterations). Optional EarlyTipClipperProcessor (SPAdes runs it only with gap_closer_enable false). Optional HiddenECRemover (flanking coverage). MismatchCorrection (correct_mismatches true in config.info, default on, switch off with correctMismatches = false): the KmerMapper (literal (k+1)-mers of every glued bulge edge -> (k+1)-mers of the edge it was glued onto, written by the bulge-remover glue events only) is normalised, the potential mismatch positions are the differing positions of the mapped k-mers inside edges, every read and its reverse complement is mapped by the BasicSequenceMapper (k-mer lookup in the edge index, substitution through the k-mer map, threading along the edge) and a position is substituted when the best other nucleotide count > 2 * (count of the edge nucleotide) + 1 (MismatchShallNotPass(gp, 2), one iteration), after every k iteration. Opt-in (all off by default in simplification.info): topologySimplification (topology_simplif_enabled: tec, trec, thorn remover isec and the multiplicity-counting remover at the head of the post-simplification cycle of the last k, and the topology tip clipper ttc), finalTipClipperCondition (final_tc condition string, e.g. '{ tc_lb 3.5, cb auto }') and deadEndCondition (dead_end condition string), relativeEdgeDisconnector (red: DisconnectionAlgorithm over RelativeCovDisconnectionCondition + HighCoverageComponentFinder) and complexTipClipper (ComplexTipFinder + DominatedSetFinder + ComponentRemover). Not modelled: GapClosing, paired-end repeat resolution, the max-flow EC remover mfec, the relative-coverage component remover rcc and the complex bulge remover.")]
+    public static AssemblyResultDto AssembleDeBruijnSpades(
+        [Description("Input sequence reads (non-ACGT read as A, as assemble_de_bruijn).")] string[] reads,
+        [Description("Strictly increasing odd k sizes (each >= 3), e.g. [21, 33, 55] (SPAdes -k).")] int[] kSizes,
+        [Description("Detected erroneous-connection coverage bound (SPAdes 'cb auto' / 'icb auto'); omitted = fitted per k by the k-mer coverage model (0 = model did not run/converge).")] double? coverageBound = null,
+        [Description("Detected mean coverage; the SPAdes init cleaning runs only when >= 10 (init_clean.activation_cov); omitted = the model's mean when it converged, otherwise 0.")] double? meanCoverage = null,
+        [Description("SPAdes --careful configuration (bulge max_relative_coverage 0.5, init cleaning off on the main iteration); default false.")] bool careful = false,
+        [Description("Contigs shorter than this are dropped (default 0 = all graph edges, SPAdes simplified_contigs).")] int minContigLength = 0,
+        [Description("br.parallel (default true): buffered ParallelBulgeRemover; false = the sequential BulgeRemover.")] bool parallelBulgeRemover = true,
+        [Description("br.buff_size (default 10000): candidate edges per buffer.")] int bulgeBufferSize = 10000,
+        [Description("br.buff_cov_diff (default 2.0): absolute coverage window of a buffer.")] double bulgeBufferCoverageDifference = 2.0,
+        [Description("br.buff_cov_rel_diff (default 0.2): relative coverage window of a buffer.")] double bulgeBufferRelativeCoverageDifference = 0.2,
+        [Description("SelfConjugateDisruptor of the post simplification (default true = SPAdes).")] bool disruptSelfConjugateEdges = true,
+        [Description("max_repeat_length (default 8000): induced repeat length above which a self-conjugate edge is cut.")] int maxRepeatLength = 8000,
+        [Description("kmer_coverage_model.use_coverage_threshold (default false): finally remove the edges of coverage <= trusted_bound.")] bool useCoverageThreshold = false,
+        [Description("kmer_coverage_model.coverage_threshold (default 10; 0 = the model's low threshold when it converged).")] double coverageThreshold = 10.0,
+        [Description("simp.rcec.enabled (default false): relative-coverage erroneous-connection remover in the post simplification.")] bool relativeCoverageEcRemover = false,
+        [Description("simp.rcec.rcec_lb (default 30): maximal edge length of the relative-coverage EC remover.")] int relativeCoverageEcMaxLength = 30,
+        [Description("simp.rcec.rcec_cb (default 0.5): coverage ratio of the relative-coverage EC remover.")] double relativeCoverageEcRatio = 0.5,
+        [Description("EarlyTipClipperProcessor on the (k+1)-mer extension index before condensing (default false; SPAdes runs it only with gap_closer_enable false).")] bool earlyTipClipper = false,
+        [Description("early_tip_clipper.length_bound; omitted = longest read length - k.")] int? earlyTipLengthBound = null,
+        [Description("simp.br.min_identity (default 0 = off): a bulge is glued only when 1 - editDistance(bulge, path) / min(length) >= this.")] double bulgeMinIdentity = 0.0,
+        [Description("simp.her.enabled (default false): HiddenECRemover (flanking coverage) in the post simplification.")] bool hiddenEcRemover = false,
+        [Description("simp.her.uniqueness_length (default 1500).")] int hiddenEcUniquenessLength = 1500,
+        [Description("simp.her.unreliability_threshold (default 4): times the coverage bound.")] double hiddenEcUnreliabilityThreshold = 4.0,
+        [Description("simp.her.relative_threshold (default 5).")] double hiddenEcRelativeThreshold = 5.0,
+        [Description("simp.final_br.enabled (default false): second bulge remover instance in the post simplification.")] bool finalBulgeRemover = false,
+        [Description("simp.subspecies_br.enabled (default false): third bulge remover instance in the post simplification.")] bool subspeciesBulgeRemover = false,
+        [Description("simp.lcer.lcer_enabled (default false): remove edges of coverage <= lowCoverageEdgeThreshold * (RL - k) / RL in the post simplification loop.")] bool lowCoverageEdgeRemover = false,
+        [Description("simp.lcer.lcer_coverage_threshold (default 0).")] double lowCoverageEdgeThreshold = 0.0,
+        [Description("correct_mismatches (default true = SPAdes config.info): the MismatchCorrection stage after every k iteration; false = off.")] bool correctMismatches = true,
+        [Description("topology_simplif_enabled (default false): tec / trec / thorn / multiplicity-counting removers and the topology tip clipper in the post simplification of the last k.")] bool topologySimplification = false,
+        [Description("tec.max_ec_length_coefficient (default 55; max EC length = k + value).")] int tecMaxEcLengthCoefficient = 55,
+        [Description("tec.uniqueness_length (default 1500).")] int tecUniquenessLength = 1500,
+        [Description("tec.plausibility_length (default 200).")] int tecPlausibilityLength = 200,
+        [Description("trec.max_ec_length_coefficient (default 100).")] int trecMaxEcLengthCoefficient = 100,
+        [Description("trec.uniqueness_length (default 1500).")] int trecUniquenessLength = 1500,
+        [Description("trec.unreliable_coverage (default 2.5).")] double trecUnreliableCoverage = 2.5,
+        [Description("isec.max_ec_length_coefficient (default 100).")] int isecMaxEcLengthCoefficient = 100,
+        [Description("isec.uniqueness_length (default 1500).")] int isecUniquenessLength = 1500,
+        [Description("isec.span_distance (default 15000).")] int isecSpanDistance = 15000,
+        [Description("ttc.length_coeff (default 3.5).")] double ttcLengthCoefficient = 3.5,
+        [Description("ttc.plausibility_length (default 250).")] int ttcPlausibilityLength = 250,
+        [Description("ttc.uniqueness_length (default 1500).")] int ttcUniquenessLength = 1500,
+        [Description("final_tc.condition (default empty = none): ConditionParser string, e.g. '{ tc_lb 3.5, cb auto }' (tokens tc_lb rlmk rl to_ec_lb ec_lb lb cb icb rctc disabled, optional 'loop N').")] string finalTipClipperCondition = "",
+        [Description("dead_end.condition (default empty = dead_end.enabled false): ConditionParser string of the dead-end clipper inside the simplification cycle.")] string deadEndCondition = "",
+        [Description("red.enabled (default false): RelativelyLowCoverageDisconnector in the post simplification (trims the first (k+1)-mer of edges whose start vertex has highly covered edges on both sides).")] bool relativeEdgeDisconnector = false,
+        [Description("red.diff_mult (default 20; must be > 1).")] double redDiffMultiplier = 20.0,
+        [Description("red.edge_sum (default 10000): minimal total length of the highly covered neighbourhood.")] int redEdgeSum = 10000,
+        [Description("red.unconditional_diff_mult (default 0 = off; otherwise > 1).")] double redUnconditionalDiffMultiplier = 0.0,
+        [Description("complex_tc.enabled (default false): ComplexTipClipper (components dominated by a source vertex, DominatedSetFinder) in the post simplification.")] bool complexTipClipper = false,
+        [Description("complex_tc.max_relative_coverage (default -1 = no relative coverage test).")] double complexTipMaxRelativeCoverage = -1.0,
+        [Description("complex_tc.max_edge_len (default 100).")] int complexTipMaxEdgeLength = 100,
+        [Description("complex_tc.condition (default '{ tc_lb 3.5 }'): only the largest length bound of the parsed condition (longest tip path) is used.")] string complexTipCondition = "{ tc_lb 3.5 }")
+    {
+        if (kSizes is null)
+            throw new ArgumentException("kSizes cannot be null", nameof(kSizes));
+        var options = new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions
+        {
+            ParallelBulgeRemover = parallelBulgeRemover,
+            BulgeBufferSize = bulgeBufferSize,
+            BulgeBufferCoverageDifference = bulgeBufferCoverageDifference,
+            BulgeBufferRelativeCoverageDifference = bulgeBufferRelativeCoverageDifference,
+            DisruptSelfConjugateEdges = disruptSelfConjugateEdges,
+            MaxRepeatLength = maxRepeatLength,
+            UseCoverageThreshold = useCoverageThreshold,
+            CoverageThreshold = coverageThreshold,
+            RelativeCoverageEcRemover = relativeCoverageEcRemover,
+            RelativeCoverageEcMaxLength = relativeCoverageEcMaxLength,
+            RelativeCoverageEcRatio = relativeCoverageEcRatio,
+            EarlyTipClipper = earlyTipClipper,
+            EarlyTipLengthBound = earlyTipLengthBound,
+            BulgeMinIdentity = bulgeMinIdentity,
+            HiddenEcRemover = hiddenEcRemover,
+            HiddenEcUniquenessLength = hiddenEcUniquenessLength,
+            HiddenEcUnreliabilityThreshold = hiddenEcUnreliabilityThreshold,
+            HiddenEcRelativeThreshold = hiddenEcRelativeThreshold,
+            FinalBulgeRemover = finalBulgeRemover,
+            SubspeciesBulgeRemover = subspeciesBulgeRemover,
+            LowCoverageEdgeRemover = lowCoverageEdgeRemover,
+            LowCoverageEdgeThreshold = lowCoverageEdgeThreshold,
+            CorrectMismatches = correctMismatches,
+            Topology = !topologySimplification ? null : new global::Seqeron.Genomics.Alignment.SpadesTopologyOptions
+            {
+                TecMaxEcLengthCoefficient = tecMaxEcLengthCoefficient,
+                TecUniquenessLength = tecUniquenessLength,
+                TecPlausibilityLength = tecPlausibilityLength,
+                TrecMaxEcLengthCoefficient = trecMaxEcLengthCoefficient,
+                TrecUniquenessLength = trecUniquenessLength,
+                TrecUnreliableCoverage = trecUnreliableCoverage,
+                IsecMaxEcLengthCoefficient = isecMaxEcLengthCoefficient,
+                IsecUniquenessLength = isecUniquenessLength,
+                IsecSpanDistance = isecSpanDistance,
+                TtcLengthCoefficient = ttcLengthCoefficient,
+                TtcPlausibilityLength = ttcPlausibilityLength,
+                TtcUniquenessLength = ttcUniquenessLength,
+            },
+            FinalTipClipperCondition = finalTipClipperCondition ?? "",
+            DeadEndCondition = deadEndCondition ?? "",
+            RelativeEdgeDisconnector = relativeEdgeDisconnector,
+            RelativeEdgeDisconnectorDiffMultiplier = redDiffMultiplier,
+            RelativeEdgeDisconnectorEdgeSum = redEdgeSum,
+            RelativeEdgeDisconnectorUnconditionalMultiplier = redUnconditionalDiffMultiplier,
+            ComplexTipClipper = complexTipClipper,
+            ComplexTipMaxRelativeCoverage = complexTipMaxRelativeCoverage,
+            ComplexTipMaxEdgeLength = complexTipMaxEdgeLength,
+            ComplexTipCondition = complexTipCondition ?? "{ tc_lb 3.5 }",
+        };
+        return ToAssemblyDto(global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpades(
+            reads ?? Array.Empty<string>(), kSizes, coverageBound, meanCoverage, careful, minContigLength, options));
+    }
+
+    [McpServerTool(Name = "fit_spades_coverage_model", Title = "Assembly — SPAdes K-mer Coverage Model", ReadOnly = true)]
+    [Description("SPAdes k-mer coverage model (GenomicInfoFiller + KMerCoverageModel::Fit, ablab/spades v3.15.5 kmer_coverage_model.cpp, genomic_info_filler.cpp, math/smooth.hpp): the (k+1)-mer coverage histogram (element c-1 = number of k-mer records of coverage c, two records per canonical (k+1)-mer; from the reads when `histogram` is omitted) is smoothed (Tukey 3RS3R), the valley and the first maximum after it give the start values, and an EM loop with a Nelder-Mead M step (NLopt LN_NELDERMEAD, ftol/xtol 1e-8) fits a mixture of a Pareto-type error component and up to 10 copy-number skew-normal components (zeta weights). Returns the erroneous-connection bound ecBound (cb auto), the fitted mean coverage (estimatedMean, 0 when not converged), the low threshold, the genome size estimate and trustedBound (only with useCoverageThreshold). fitted = false when the histogram has at most 10 coverage values (SPAdes stops with 'Invalid kmer coverage histogram').")]
+    public static SpadesCoverageFitDto FitSpadesCoverageModel(
+        [Description("(k+1)-mer coverage histogram; omitted = computed from reads and k.")] long[]? histogram = null,
+        [Description("Reads for the histogram (used when histogram is omitted).")] string[]? reads = null,
+        [Description("Graph k for the histogram of the reads (odd >= 3).")] int k = 21,
+        [Description("kmer_coverage_model.probability_threshold (default 0.05).")] double probabilityThreshold = 0.05,
+        [Description("kmer_coverage_model.strong_probability_threshold (default 0.999).")] double strongProbabilityThreshold = 0.999,
+        [Description("kmer_coverage_model.use_coverage_threshold (default false).")] bool useCoverageThreshold = false,
+        [Description("kmer_coverage_model.coverage_threshold (default 10).")] double coverageThreshold = 10.0,
+        [Description("Average read length (only with useCoverageThreshold; default: mean length of reads).")] double? averageReadLength = null)
+    {
+        IReadOnlyList<long> hist;
+        double arl = averageReadLength ?? 0;
+        int maxLen = 0;
+        if (histogram is not null)
+        {
+            hist = histogram;
+        }
+        else
+        {
+            if (reads is null || reads.Length == 0)
+                throw new ArgumentException("Either histogram or reads must be given", nameof(histogram));
+            if (k < 3 || k % 2 == 0)
+                throw new ArgumentOutOfRangeException(nameof(k), k, "SPAdes requires odd k >= 3.");
+            hist = global::Seqeron.Genomics.Alignment.SequenceAssembler.SpadesKmerCoverageHistogram(reads, k);
+            maxLen = reads.Max(r => r?.Length ?? 0);
+            if (averageReadLength is null)
+                arl = reads.Average(r => (double)(r?.Length ?? 0));
+        }
+
+        var fit = global::Seqeron.Genomics.Alignment.SequenceAssembler.FitSpadesKmerCoverageModel(
+            hist, probabilityThreshold, strongProbabilityThreshold, useCoverageThreshold, coverageThreshold, arl, maxLen, k);
+        return new SpadesCoverageFitDto(fit.Fitted, fit.Converged, fit.EcBound, fit.TrustedBound, fit.EstimatedMean, fit.LowThreshold,
+            fit.GenomeSize, fit.MeanCoverage, fit.SdCoverage, hist.ToArray());
+    }
+
+    [McpServerTool(Name = "resolve_repeats_with_read_pairs", Title = "Assembly — Read-Pair Repeat Resolution (Velvet Pebble)", ReadOnly = true)]
+    [Description("Velvet Pebble repeat resolution (Zerbino 2009; Velvet 1.2.10 shortReadPairs.c / scaffold.c / readCoherentGraph.c / run2.c, manual 3.2.3, 4.1.2, 4.2.1): nodes = unitigs of the double-stranded k-mer graph of all reads; unique nodes by the isUniqueSolexa test (length > 50 k-mers, coverage vs expectedCoverage = Velvet -exp_cov); both mates are placed on the nodes, read-pair connections (projectFromReadPair: distance/variance from the insert size) and single-read connections (projectFromSingleRead: reads lying on two nodes, direct counts; singleReadConnections, always on in Velvet) are kept when >= minPairCount paired+direct and >= pairedExpFraction of the expected paired count (summed over the libraries); from every unique node the nodes within insert distance are explored and the unique consistent path through repeat nodes is absorbed, joining unique nodes through the repeat; with scaffolding (Velvet -scaffolding, default yes) a node without a clear path is joined to its opposite node by max(estimated gap, 10) N; 1 + number of libraries rounds (run2.c pebbleRounds). Library 1 = pairs/insertLength/insertStdDev, optional library 2 = pairs2/insertLength2/insertStdDev2 (Velvet -ins_length2, CATEGORIES = 2); matePair[2] = Velvet -shortMatePaired[2] (shadow library: projected in its own pass, skipped where a supported opposite-orientation connection exists); sameStrand[2] = circularised library whose first reads are reverse-complemented first (manual 4.1.2). Pairs are FR (read1 forward, read2 on the opposite strand); insertLength = fragment length (-ins_length). cleanGraph/coverageCutoff run Velvet's pre-resolution cleaning (the DBG unit's tip clipping, Tour Bus, clipTipsHard, -cov_cutoff). Read markers follow fillUpGraph (a read entering a node is annotated (0, j), a read meeting a node twice is blurred). Omitted insertLength = Velvet's estimateLibraryInsertLength, omitted expectedCoverage = -exp_cov auto. correctGraphLocally (localCorrection, default true) runs on a VelvetGraph snapshot of the working nodes before every step. Not modelled: dubious reads (reads on removed nodes simply no longer map), the incremental local-scaffold recentering (recenterNode/absorbExtensionInScaffold: the scaffold is rebuilt from the read mappings after every merge), projectFromLongRead in the Pebble scaffold, long reads (see resolve_repeats_with_long_reads); Velvet 1.2.10 has no max_gap parameter.")]
+    public static RepeatResolutionResult ResolveRepeatsWithReadPairs(
+        [Description("Read pairs {read1, read2} as sequenced (FR).")] ReadPairDto[] pairs,
+        [Description("k-mer size (>= 2, odd recommended).")] int k,
+        [Description("Fragment (insert) length > 0 (Velvet -ins_length); omitted = estimated by Velvet's estimateLibraryInsertLength from the pairs whose reads lie on one node (re-estimated at every Pebble round).")] double? insertLength = null,
+        [Description("Insert length standard deviation > 0 (Velvet -ins_length_sd); omitted = insert/10 for a given insert length, the estimated deviation for an estimated one.")] double? insertStdDev = null,
+        [Description("Expected k-mer coverage of unique regions > 0 (Velvet -exp_cov); omitted = Velvet '-exp_cov auto' (length-weighted median node coverage, estimated_cov).")] double? expectedCoverage = null,
+        [Description("Velvet -min_pair_count (default 5).")] int minPairCount = 5,
+        [Description("Velvet -paired_exp_fraction (default 0.1).")] double pairedExpFraction = 0.1,
+        [Description("Contigs shorter than this are dropped (default 0).")] int minContigLength = 0,
+        [Description("Optional additional unpaired reads that contribute to the graph.")] string[]? extraReads = null,
+        [Description("Single-read (direct) connections, Velvet projectFromSingleRead (default true = Velvet).")] bool singleReadConnections = true,
+        [Description("Velvet -scaffolding (default true): gap jumps with N.")] bool scaffolding = true,
+        [Description("Library 1 is a mate-pair (shadow) library, Velvet -shortMatePaired yes (default false).")] bool matePair = false,
+        [Description("Library 1 reads are same-strand (circularisation): the first read of each pair is reverse-complemented (Velvet manual 4.1.2; default false = FR).")] bool sameStrand = false,
+        [Description("Optional second library (Velvet -shortPaired2): read pairs {read1, read2}.")] ReadPairDto[]? pairs2 = null,
+        [Description("Second library fragment length > 0 (Velvet -ins_length2); omitted = estimated.")] double? insertLength2 = null,
+        [Description("Second library fragment length standard deviation > 0 (Velvet -ins_length2_sd); omitted = insert/10 or the estimated deviation.")] double? insertStdDev2 = null,
+        [Description("Second library is a mate-pair (shadow) library, Velvet -shortMatePaired2 yes (default false).")] bool matePair2 = false,
+        [Description("Second library reads are same-strand (circularisation), see sameStrand (default false).")] bool sameStrand2 = false,
+        [Description("Run Velvet's graph cleaning first (tip clipping, correctGraph = Tour Bus, clipTipsHard; default false = raw unitig graph).")] bool cleanGraph = false,
+        [Description("Velvet -cov_cutoff (0 = off): nodes with total k-mer coverage / length below it are removed before Pebble.")] double coverageCutoff = 0,
+        [Description("Velvet runs correctGraphLocally (local tip clipping and Tour Bus that handicap nodes of the marked area) before every Pebble step (default true = Velvet; false = the earlier behaviour).")] bool localCorrection = true)
+    {
+        if (pairs is null)
+            throw new ArgumentException("Pairs cannot be null", nameof(pairs));
+        var reads = new List<string>();
+        var idx = new List<(int, int)>();
+        foreach (var p in pairs)
+        {
+            reads.Add(p.Read1);
+            reads.Add(p.Read2);
+            idx.Add((reads.Count - 2, reads.Count - 1));
+        }
+
+        var libraries = new List<global::Seqeron.Genomics.Alignment.PebbleLibrary>
+        {
+            new(idx, insertLength, insertStdDev, matePair, Orientation(sameStrand))
+        };
+        if (pairs2 is not null)
+        {
+            var idx2 = new List<(int, int)>();
+            foreach (var p in pairs2)
+            {
+                reads.Add(p.Read1);
+                reads.Add(p.Read2);
+                idx2.Add((reads.Count - 2, reads.Count - 1));
+            }
+
+            libraries.Add(new(idx2, insertLength2, insertStdDev2, matePair2, Orientation(sameStrand2)));
+        }
+
+        if (extraReads is not null)
+            reads.AddRange(extraReads);
+        var contigs = global::Seqeron.Genomics.Alignment.SequenceAssembler.ResolveRepeatsWithLibraries(
+            reads, libraries, k, expectedCoverage, minPairCount, pairedExpFraction, minContigLength, singleReadConnections, scaffolding, cleanGraph, coverageCutoff, localCorrection);
+        var stats = global::Seqeron.Genomics.Alignment.SequenceAssembler.CalculateStats(contigs, 0);
+        return new RepeatResolutionResult(contigs.ToArray(), contigs.Count, stats.LongestContig, stats.TotalLength);
+    }
+
+    private static global::Seqeron.Genomics.Alignment.ReadPairOrientation Orientation(bool sameStrand) =>
+        sameStrand ? global::Seqeron.Genomics.Alignment.ReadPairOrientation.SameStrand : global::Seqeron.Genomics.Alignment.ReadPairOrientation.ForwardReverse;
+
+    [McpServerTool(Name = "resolve_repeats_with_long_reads", Title = "Assembly — Long-Read Repeat Resolution (Velvet Rock Band)", ReadOnly = true)]
+    [Description("Velvet Rock Band repeat resolution (Zerbino and Birney 2008; Velvet 1.2.10 readCoherentGraph.c readCoherentGraph / trimLongReadTips / uniqueNodesConnect / bypass / updateMembers / admitGroupies, run2.c): nodes = unitigs of the double-stranded k-mer graph of shortReads + longReads; unique nodes by isUniqueSolexa (length > 50 k-mers, coverage vs expectedCoverage = Velvet -exp_cov); every long read is tracked along the nodes (passage markers with start/finish offsets and reverse-complement twins); the non-unique head/tail of each read path is trimmed; from each unique node (and its twin) the first unique node reached by the reads leaving it is the destination when >= longMultCutoff reads (Velvet -long_mult_cutoff, default 2) support it, it is the only such node and the reverse direction is reciprocal; the path of the first supporting read is absorbed (repeat nodes contribute the read's bases, the destination its sequence), joining the unique nodes through the repeat. longCoverageCutoff = Velvet -long_cov_cutoff (removeLowLongCoverageNodesAndDenounceDubiousReads: nodes whose integer long coverage / length is below it are removed, graph re-concatenated, twice); cleanGraph / coverageCutoff = the pre-Rock-Band cleaning of run2.c (tip clipping, Tour Bus correctGraph, clipTipsHard, -cov_cutoff). Not modelled: correctGraphLocally is a Pebble step (needs the explicit node/arc graph, R4-WP8b), reference reads, read-start annotations, Velvet's roadmap marker order, consensus of the aligned long reads (a TODO in the source).")]
+    public static RepeatResolutionResult ResolveRepeatsWithLongReads(
+        [Description("Long reads that are tracked along the graph (Velvet velveth -long).")] string[] longReads,
+        [Description("k-mer size (>= 2, odd recommended).")] int k,
+        [Description("Expected k-mer coverage of unique regions > 0 (Velvet -exp_cov).")] double expectedCoverage,
+        [Description("Optional short reads that contribute to the graph and its coverage (velveth -short).")] string[]? shortReads = null,
+        [Description("Velvet -long_mult_cutoff (default 2): minimum number of long reads required to merge two nodes.")] int longMultCutoff = 2,
+        [Description("Contigs shorter than this are dropped (default 0).")] int minContigLength = 0,
+        [Description("Velvet -long_cov_cutoff: nodes with long-read coverage / length below it are removed before Rock Band (negative = off, default).")] double longCoverageCutoff = -1,
+        [Description("Velvet -cov_cutoff (0 = off): nodes with total k-mer coverage / length below it are removed.")] double coverageCutoff = 0,
+        [Description("Run Velvet's graph cleaning first (tip clipping, Tour Bus, clipTipsHard; default false).")] bool cleanGraph = false)
+    {
+        if (longReads is null)
+            throw new ArgumentException("Long reads cannot be null", nameof(longReads));
+        var contigs = global::Seqeron.Genomics.Alignment.SequenceAssembler.ResolveRepeatsWithLongReads(
+            shortReads ?? Array.Empty<string>(), longReads, k, expectedCoverage, longMultCutoff, minContigLength, longCoverageCutoff, coverageCutoff, cleanGraph);
+        var stats = global::Seqeron.Genomics.Alignment.SequenceAssembler.CalculateStats(contigs, 0);
+        return new RepeatResolutionResult(contigs.ToArray(), contigs.Count, stats.LongestContig, stats.TotalLength);
+    }
+
     [McpServerTool(Name = "calculate_coverage", Title = "Assembly — Per-Base Coverage Depth", ReadOnly = true)]
-    [Description("Maps each read to its best-matching position on the reference (≥ minOverlap matching bases) and returns per-base coverage depth as an integer array of length reference.Length.")]
+    [Description("Aligns each read to the reference and returns per-base coverage depth (samtools depth semantics) as an integer array of length reference.Length (one primary alignment per read, both strands by default as Bowtie 2/BWA; includeReverseComplement=false = forward only). placementMode 'end-to-end' (default) or 'local': Bowtie 2 gapped placement (exhaustive DP within pigeonhole seed windows): read gaps = deletions and reference gaps = insertions with affine cost open + n·extend (--rdg 5,3 / --rfg 5,3), quality-aware mismatch (--mp 6,2), --np 1, N ceiling 0.15·L, no gap within gapBarrier (--gbar 4) positions of a read end, valid iff score ≥ scoreMin (--score-min, default L,-0.6,-0.6 end-to-end, G,20,8 local); local mode soft-clips (--ma 2). placementMode 'ungapped' (explicit opt-out): end-to-end without gaps at the minimum-Hamming position (placed when ≥ minOverlap bases match). Only aligned (M) columns count towards depth; deletion columns only with includeDeletions (samtools depth -J). Optional: skip reads whose best score is reached at more than one locus; minMapq = samtools depth -Q on the Bowtie 2 BowtieMapq2 mapping quality (best/second-best scores; constant Q40 when no qualities); qualities + minBaseQuality = samtools depth -q (bases with Phred quality < q are not counted).")]
     public static CoverageResult CalculateCoverage(
         [Description("Reference sequence.")] string reference,
         [Description("Reads to map onto reference.")] string[] reads,
-        [Description("Minimum matching bases required to map a read.")] int minOverlap = 20)
+        [Description("Minimum matching bases required to map a read (≥ 1). With a gapped placementMode 1 imposes nothing beyond the score floor.")] int minOverlap = 20,
+        [Description("Also align each read's reverse complement (both strands, as Bowtie 2/BWA do by default). Default true; false = forward strand only (Bowtie 2 --norc).")] bool includeReverseComplement = true,
+        [Description("Skip multi-mapped reads whose best score is reached at more than one locus (Bowtie 2 MAPQ ≤ 1; samtools depth -Q 2). Default false (counted once at the leftmost locus).")] bool excludeMultiMapped = false,
+        [Description("Minimum Bowtie 2 mapping quality (BowtieMapq2, unique.h) of a counted read = samtools depth -Q (MAPQ >= INT). Default 0 = no filter; 2 also drops equal-best multi-mappers (and low-score unique reads with MAPQ 0/1).")] int minMapq = 0,
+        [Description("Optional per-read FASTQ quality strings (same count and lengths as reads), decoded by the Core QualitySequence; they set the Bowtie 2 mismatch penalty for minMapq and feed minBaseQuality.")] string[]? qualities = null,
+        [Description("Minimum Phred base quality of a counted base = samtools depth -q (bases with quality < q are skipped). Default 0 = no filter; requires qualities.")] int minBaseQuality = 0,
+        [Description("ASCII offset of qualities: 33 (Sanger/Illumina 1.8+, default) or 64; any value in [33, 126].")] int phredOffset = 33,
+        [Description("Placement model: 'end-to-end' (default; Bowtie 2 --end-to-end with gaps, --rdg 5,3 --rfg 5,3), 'ungapped' (end-to-end without gaps, minimum-Hamming position) or 'local' (Bowtie 2 --local, soft clipping).")] string placementMode = "end-to-end",
+        [Description("Gapped modes: --rdg constant, read gap (deletion) open penalty (default 5; a gap of n columns costs open + n·extend).")] int readGapOpen = 5,
+        [Description("Gapped modes: --rdg linear term per deleted reference base (default 3).")] int readGapExtend = 3,
+        [Description("Gapped modes: --rfg constant, reference gap (insertion) open penalty (default 5).")] int refGapOpen = 5,
+        [Description("Gapped modes: --rfg linear term per inserted read base (default 3).")] int refGapExtend = 3,
+        [Description("Gapped modes: --mp maximum mismatch penalty (Phred ≥ 40, default 6).")] int maxMismatchPenalty = 6,
+        [Description("Gapped modes: --mp minimum mismatch penalty (Phred 0, default 2).")] int minMismatchPenalty = 2,
+        [Description("Gapped modes: --np penalty of a column with an N in the read or the reference (default 1).")] int nPenalty = 1,
+        [Description("Gapped modes: --gbar, no gap within this many read positions of either read end (default 4, ≥ 1).")] int gapBarrier = 4,
+        [Description("Gapped modes: --ma match bonus (local only; default 2; end-to-end always 0 as in Bowtie 2). Omit for the mode default.")] int? matchBonus = null,
+        [Description("Gapped modes: --score-min function 'T,constant,coefficient' with T = C/L/S/G (constant, linear, sqrt, ln), e.g. 'L,-0.6,-0.6' (end-to-end default) or 'G,20,8' (local default); omit for the mode default.")] string? scoreMin = null,
+        [Description("Gapped modes: count the reference columns of deletions (samtools depth -J). Default false.")] bool includeDeletions = false,
+        [Description("Gapped modes: --n-ceil fraction, a read is dropped when its N count exceeds this fraction of its length (default 0.15 = Bowtie 2 --n-ceil L,0,0.15; >= 0). Omit for the default.")] double? nCeilFraction = null)
     {
+        var placement = BuildPlacement(placementMode, readGapOpen, readGapExtend, refGapOpen, refGapExtend, maxMismatchPenalty,
+            minMismatchPenalty, nPenalty, gapBarrier, matchBonus, scoreMin, includeDeletions, nCeilFraction);
         var arr = global::Seqeron.Genomics.Alignment.SequenceAssembler.CalculateCoverage(
-            reference ?? string.Empty, reads ?? Array.Empty<string>(), minOverlap);
+            reference ?? string.Empty, reads ?? Array.Empty<string>(), minOverlap,
+            includeReverseComplement, excludeMultiMapped, minMapq, qualities, minBaseQuality, phredOffset, placement);
         return new CoverageResult(arr);
     }
 
-    [McpServerTool(Name = "compute_consensus", Title = "Assembly — Column-Majority Consensus", ReadOnly = true)]
-    [Description("Builds a consensus sequence from a list of pre-aligned reads (same length, '-' / 'N' ignored) by majority vote per column. Columns with no informative bases yield 'N'.")]
-    public static ConsensusResult ComputeConsensus(
-        [Description("Pre-aligned reads of identical length.")] string[] alignedReads)
+    private static global::Seqeron.Genomics.Alignment.SequenceAssembler.ReadPlacementOptions? BuildPlacement(
+        string? placementMode, int readGapOpen, int readGapExtend, int refGapOpen, int refGapExtend, int maxMismatchPenalty,
+        int minMismatchPenalty, int nPenalty, int gapBarrier, int? matchBonus, string? scoreMin, bool includeDeletions,
+        double? nCeilFraction = null)
     {
+        string mode = (placementMode ?? "end-to-end").Trim().ToLowerInvariant();
+        if (mode == "ungapped") return global::Seqeron.Genomics.Alignment.SequenceAssembler.ReadPlacementOptions.Ungapped;
+        if (mode is not ("end-to-end" or "local"))
+            throw new ArgumentException("placementMode must be 'ungapped', 'end-to-end' or 'local'.", nameof(placementMode));
+        return new global::Seqeron.Genomics.Alignment.SequenceAssembler.ReadPlacementOptions
+        {
+            Mode = mode == "local"
+                ? global::Seqeron.Genomics.Alignment.SequenceAssembler.PlacementMode.Local
+                : global::Seqeron.Genomics.Alignment.SequenceAssembler.PlacementMode.EndToEnd,
+            ReadGapOpen = readGapOpen,
+            ReadGapExtend = readGapExtend,
+            RefGapOpen = refGapOpen,
+            RefGapExtend = refGapExtend,
+            MaxMismatchPenalty = maxMismatchPenalty,
+            MinMismatchPenalty = minMismatchPenalty,
+            NPenalty = nPenalty,
+            GapBarrier = gapBarrier,
+            MatchBonus = matchBonus,
+            ScoreMin = scoreMin is null ? null : global::Seqeron.Genomics.Alignment.SequenceAssembler.BowtieFunction.Parse(scoreMin),
+            IncludeDeletions = includeDeletions,
+            NCeilFraction = nCeilFraction ?? new global::Seqeron.Genomics.Alignment.SequenceAssembler.ReadPlacementOptions().NCeilFraction,
+        };
+    }
+
+    [McpServerTool(Name = "compute_consensus", Title = "Assembly — Column-Majority Consensus", ReadOnly = true)]
+    [Description("Builds a consensus from pre-aligned reads of equal length with Biopython SummaryInfo.dumb_consensus semantics: per column the gaps '-' and '.' are skipped (every other character, N included, is a residue); the most frequent residue is emitted if it is unique and its fraction of the non-gap residues is >= threshold, otherwise the ambiguous symbol (ties, sub-threshold and all-gap columns). Case-insensitive by default (upper-case output).")]
+    public static ConsensusResult ComputeConsensus(
+        [Description("Pre-aligned reads of identical length.")] string[] alignedReads,
+        [Description("Required fraction of the column's non-gap residues (default 0.7 = Biopython dumb_consensus default; 0.5 = simple majority).")] double threshold = 0.7,
+        [Description("Single-character symbol for columns without consensus (default 'N'; Biopython default 'X').")] string ambiguous = "N",
+        [Description("Biopython require_multiple: a column with a single non-gap residue gives the ambiguous symbol (default false).")] bool requireMultiple = false,
+        [Description("Upper-case residues before counting (default true); false compares characters exactly as Biopython does.")] bool ignoreCase = true)
+    {
+        if (ambiguous is null || ambiguous.Length != 1)
+            throw new ArgumentException("Ambiguous must be exactly one character", nameof(ambiguous));
         if (alignedReads != null && alignedReads.Length > 1)
         {
             int len = alignedReads[0]?.Length ?? 0;
@@ -1221,16 +1999,23 @@ public partial class AlignmentTools
         }
 
         var s = global::Seqeron.Genomics.Alignment.SequenceAssembler.ComputeConsensus(
-            alignedReads ?? Array.Empty<string>());
+            alignedReads ?? Array.Empty<string>(), threshold, ambiguous[0], requireMultiple, ignoreCase);
         return new ConsensusResult(s);
     }
 
-    [McpServerTool(Name = "quality_trim_reads", Title = "Reads — Quality Trim (Phred+33)", ReadOnly = true)]
-    [Description("Trims Phred+33 quality-encoded reads from both ends, dropping bases whose decoded quality is below minQuality. Reads shorter than minLength after trimming are filtered out.")]
+    [McpServerTool(Name = "quality_trim_reads", Title = "Reads — Quality Trim (BWA/cutadapt running sum)", ReadOnly = true)]
+    [Description("Trims low-quality read ends with the BWA/cutadapt running-sum algorithm (cutadapt quality_trim_index): subtract the cutoff from each Phred score and cut each end at the minimum partial sum, so a few good bases among bad ones are tolerated. Defaults are cutadapt's: no quality cutoff (minQuality 0 = off) and no minimum length (minLength 0); set minQuality to trim - then only the 3' end is trimmed with it (a single cutadapt -q C = -q 0,C; BWA aln -q C); the 5' end is trimmed only when cutoffFront is given (cutadapt -q 5',3'; pass cutoffFront = minQuality for -q C,C). Reads shorter than minLength after trimming are dropped (cutadapt -m). bwaMinLength = 35 reproduces BWA's BWA_MIN_RDLEN floor (the first 35 bases are never examined, so a read keeps at least min(35, length) bases at its 3' end); default 0 = cutadapt's unrestricted scan. nextSeqCutoff = cutadapt --nextseq-trim (NextSeq two-colour: G bases count as quality cutoff-1, applied before the quality trim); polyA = cutadapt --poly-a (poly-A tail, applied after); polyTHead = the poly-T head variant (cutadapt applies it to read 2 of a pair). The trimmed qualities are returned alongside the sequences (same cut). phredOffset omitted = auto-detected with the Seqeron IO canonical QualityScoreAnalyzer.DetectEncoding over all reads (Cock et al. 2010: a character below ASCII 64 proves Phred+33; ambiguous data default to Phred+33; cutadapt itself has no detection and requires --quality-base); the offset used is returned.")]
     public static TrimmedReadsResult QualityTrimReads(
-        [Description("Reads, each with sequence and matching Phred+33 quality string.")] QualityReadInput[] reads,
-        [Description("Minimum acceptable quality score (Phred).")] int minQuality = 20,
-        [Description("Minimum length after trimming for a read to be kept.")] int minLength = 50)
+        [Description("Reads, each with sequence and a quality string of the same length (Phred+phredOffset ASCII).")] QualityReadInput[] reads,
+        [Description("Quality cutoff subtracted from each Phred score at the 3' end (values < 1 disable trimming; default 0 = off, as cutadapt -q); the 5' end uses cutoffFront.")] int minQuality = 0,
+        [Description("Minimum length after trimming for a read to be kept (cutadapt -m; default 0 = keep all).")] int minLength = 0,
+        [Description("Optional 5' cutoff (cutadapt -q 5',3'); default 0 = 5' end untrimmed (< 1 leaves the 5' end untrimmed).")] int? cutoffFront = null,
+        [Description("Optional 3' cutoff overriding minQuality for the 3' end (< 1 leaves the 3' end untrimmed).")] int? cutoffBack = null,
+        [Description("ASCII offset of the quality encoding (33 Sanger/Illumina 1.8+, 64 Illumina 1.3-1.7; cutadapt --quality-base). Omitted = auto-detected from the qualities (see the tool description).")] int? phredOffset = null,
+        [Description("BWA BWA_MIN_RDLEN floor of the 3' scan: 0 (default) = none (cutadapt), 35 = BWA bwa_trim_read (never trims below min(35, length) bases).")] int bwaMinLength = 0,
+        [Description("Optional cutadapt --nextseq-trim cutoff (NextSeq/NovaSeq two-colour 3' trim: G bases count as quality cutoff-1). Default: off.")] int? nextSeqCutoff = null,
+        [Description("cutadapt --poly-a: trim a poly-A tail (>= 3 bases, error rate <= 0.2). Default false.")] bool polyA = false,
+        [Description("Trim a poly-T head (cutadapt poly_a_trim_index revcomp=True, the read-2 variant of --poly-a). Default false.")] bool polyTHead = false)
     {
         var input = new List<(string sequence, string quality)>(reads?.Length ?? 0);
         if (reads != null)
@@ -1249,29 +2034,761 @@ public partial class AlignmentTools
             }
         }
 
-        var trimmed = global::Seqeron.Genomics.Alignment.SequenceAssembler.QualityTrimReads(
-            input, minQuality, minLength);
+        // Encoding: explicit offset wins; otherwise the IO project's canonical detector (file-level, Cock et al. 2010).
+        int offset = phredOffset ?? (global::Seqeron.Genomics.IO.QualityScoreAnalyzer
+            .DetectEncoding(input.Select(r => r.quality)).Encoding
+            == global::Seqeron.Genomics.IO.QualityScoreAnalyzer.QualityEncoding.Phred64 ? 64 : 33);
+
+        // Quality decoding/validation and trimming are the core's (Core QualitySequence + cutadapt port).
+        var trimmed = global::Seqeron.Genomics.Alignment.SequenceAssembler.TrimReads(
+            input,
+            new global::Seqeron.Genomics.Alignment.SequenceAssembler.ReadTrimOptions
+            {
+                CutoffFront = cutoffFront ?? 0,
+                CutoffBack = cutoffBack ?? minQuality,
+                MinLength = minLength,
+                PhredOffset = offset,
+                BwaMinLength = bwaMinLength,
+                NextSeqCutoff = nextSeqCutoff,
+                TrimPolyATail = polyA,
+                TrimPolyTHead = polyTHead,
+            });
 
         var arr = new string[trimmed.Count];
+        var quals = new string[trimmed.Count];
         for (int i = 0; i < trimmed.Count; i++)
-            arr[i] = trimmed[i];
-        return new TrimmedReadsResult(arr);
+        {
+            arr[i] = trimmed[i].Sequence;
+            quals[i] = trimmed[i].Quality;
+        }
+        return new TrimmedReadsResult(arr, quals, offset);
     }
 
-    [McpServerTool(Name = "error_correct_reads", Title = "Reads — k-mer Frequency Error Correction", ReadOnly = true)]
-    [Description("Corrects single-base errors in reads using k-mer frequency: any k-mer occurring fewer than minKmerFrequency times is corrected by substituting its middle base if a higher-frequency k-mer can be obtained.")]
+    [McpServerTool(Name = "error_correct_reads", Title = "Reads — k-mer Spectrum Error Correction (Musket)", ReadOnly = true)]
+    [Description("Corrects substitution errors with the Musket k-mer spectrum corrector (Liu et al. 2013). k-mers with multiplicity >= minKmerFrequency are trusted; bases covered by a trusted k-mer are never changed by the two-sided stage. Cut-off: omit minKmerFrequency to estimate it from the k-mer histogram valley as Musket's default (estimate >= 3). Default correction (musket=true): the full Musket 1.1 corrector at its command-line defaults (canonical both-strand k-mers, -maxiter 2, -maxerr 4: stage 1 two-sided conservative correction, stage 2 aggressive one-sided correction, stage 3 voting). musket=false runs Musket stage 1 only (two-sided conservative correction: one substitution per iteration at the first untrusted position with exactly one alternative base making both its leftmost and rightmost covering k-mers trusted; ambiguous positions unchanged), iterated to convergence over a canonical (both-strand) spectrum; countReverseComplement=false gives the forward-strand-only spectrum. countReverseComplement / maxIterations / maxErrorsPerKmer override the chosen preset. Non-ACGT symbols (N, IUPAC codes, U) are read as A by the spectrum (Musket 2-bit encoding); a base no correction replaces keeps its upper-cased input symbol. musketExact=true reproduces musket-1.1 code verbatim (singleton k-mers dropped, 255-base read limit, Musket's two code defects). Reads are upper-cased (as Musket's reader). Optional maxTrim > 0 (Musket -maxtrim): a read that is still not error-free after correction is cut to its longest run of trusted k-mers when at most maxTrim bases are removed (read length then changes; default 0 = off, count and lengths preserved). Optional multiKmerSizes (Musket -multik): correct with each k in the listed order until a k finds the read error-free; each k uses its own estimated cut-off (minKmerFrequency ignored, as Musket), trimming uses the first k.")]
     public static CorrectedReadsResult ErrorCorrectReads(
         [Description("Input reads.")] string[] reads,
-        [Description("K-mer size used to build the frequency table.")] int kmerSize = 21,
-        [Description("Minimum k-mer frequency considered \"trusted\".")] int minKmerFrequency = 3)
+        [Description("K-mer size used to build the frequency table (>= 1). Default 21 (Musket -k default).")] int kmerSize = 21,
+        [Description("Optional trusted cut-off (>= 1; 0 with musketExact): k-mers with multiplicity >= this value are trusted (Musket -minmulti). Omit to estimate it from the k-mer histogram valley as Musket does by default (-minmulti -1; always >= 3).")] int? minKmerFrequency = null,
+        [Description("Run the full Musket 1.1 corrector (both strands, -maxiter 2, -maxerr 4; default true, as the Musket command line). False = the two-sided stage 1 only, iterated to convergence.")] bool musket = true,
+        [Description("Optional: count each k-mer together with its reverse complement (canonical k-mers, as Musket).")] bool? countReverseComplement = null,
+        [Description("Optional: Musket -maxiter, correcting iterations per stage (>= 1).")] int? maxIterations = null,
+        [Description("Optional: Musket -maxerr, maximum corrections per k-mer window in the aggressive stage (0 = two-sided stage only).")] int? maxErrorsPerKmer = null,
+        [Description("Optional: reproduce the musket-1.1 program exactly (implies the full Musket corrector): singleton k-mers dropped (cut-off effectively >= 2, cut-off 0 trusts everything), reads over 255 bases neither counted nor corrected, and its two code defects (stage-1 left k-mer for reads shorter than 2k-1, stage-2 predecessor skipping a base) instead of the corrected rules.")] bool musketExact = false,
+        [Description("Optional: Musket -maxtrim (>= 0, default 0 = off): trim a not-error-free read to its longest run of trusted k-mers when at most this many bases are removed.")] int maxTrim = 0,
+        [Description("Optional: Musket -multik k-mer sizes (non-empty, each >= 1), applied in the listed order (Musket CLI: largest first); replaces kmerSize; per-k estimated cut-off.")] int[]? multiKmerSizes = null)
     {
+        var preset = global::Seqeron.Genomics.Alignment.SequenceAssembler.ErrorCorrectionOptions.TwoSided;
+        if (musketExact)
+        {
+            preset = global::Seqeron.Genomics.Alignment.SequenceAssembler.ErrorCorrectionOptions.MusketExact;
+        }
+        else if (musket)
+        {
+            preset = global::Seqeron.Genomics.Alignment.SequenceAssembler.ErrorCorrectionOptions.Musket;
+        }
+
+        var options = preset with
+        {
+            CountReverseComplement = countReverseComplement ?? preset.CountReverseComplement,
+            MaxIterations = maxIterations ?? preset.MaxIterations,
+            MaxErrorsPerKmer = maxErrorsPerKmer ?? preset.MaxErrorsPerKmer,
+            MaxTrim = maxTrim,
+            MultiKmerSizes = multiKmerSizes,
+        };
+
         var corrected = global::Seqeron.Genomics.Alignment.SequenceAssembler.ErrorCorrectReads(
-            reads ?? Array.Empty<string>(), kmerSize, minKmerFrequency);
+            reads ?? Array.Empty<string>(), kmerSize, minKmerFrequency, options);
 
         var arr = new string[corrected.Count];
         for (int i = 0; i < corrected.Count; i++)
             arr[i] = corrected[i];
         return new CorrectedReadsResult(arr);
+    }
+
+    [McpServerTool(Name = "error_correct_reads_quake", Title = "Reads — Quake q-mer Error Correction (Kelley et al. 2010)", ReadOnly = true)]
+    [Description("Quality-aware substitution error correction of Quake (Kelley, Schatz & Salzberg 2010, Genome Biology 11:R116; github.com/davek44/Quake). q-mer counts: every k-mer occurrence adds the product over its k bases of max(0.25, 1 - 10^(-Q/10)) (canonical k-mers; occurrences with N or weight <= 1e-4 skipped). Trusted cut-off: the explicit cutoff (Quake -c) or the Quake coverage model (cov_model_qmer.r: error gamma + zeta-copy-number Normal mixture fitted by R-compatible BFGS; cut-off where the error/true likelihood ratio is closest to ratio, default 200). Each read: BWA 3' trim by trimQuality (-t 3), then untrusted k-mers form overlapping components whose error regions are searched best-first by likelihood with the learned quality-dependent nt-to-nt error model; the most likely substitution set making all affected k-mers trusted is applied unless a second trusted set lies within likelihood ratio 0.1 (ambiguous: read trimmed before the region). Reads shorter than minReadLength after correction/trimming are removed (keepUncorrected = Quake -u emits them unchanged, status Removed). Corrected bases get quality Phred 2. Reads ACGTN; qualities must be below Phred 60 (Quake max_qual). perAtCutoffs = Quake --gc (a separate cut-off for each AT count 1..k-1 of the k-mer, cov_model.py model_q_gc_cutoffs, 15000 counts per bin; atCutoffs = the k+1 explicit values of correct -a); integerCounts = Quake --int (count-kmers integer counts without quality weights and the cov_model.r Pareto-error histogram model; not combinable with the per-AT mode). The cut-off sample is a deterministic subsample and the error model one in-order learning pass.")]
+    public static QuakeCorrectionResult ErrorCorrectReadsQuake(
+        [Description("Input reads (ACGTN, any case).")] string[] reads,
+        [Description("FASTQ quality strings, one per read, same length as the read.")] string[] qualities,
+        [Description("k-mer size (>= 3; Quake requires -k explicitly).")] int kmerSize,
+        [Description("ASCII offset of the qualities: 33 (Sanger/Illumina 1.8+) or 64 (Illumina 1.3-1.7); any value in [33, 126].")] int phredOffset = 33,
+        [Description("Optional explicit trusted cut-off (Quake -c, >= 0): q-mers with weighted count >= this are trusted. Omit to fit the Quake coverage model.")] double? cutoff = null,
+        [Description("Likelihood ratio of the model cut-off (quake.py --ratio, default 200).")] int ratio = 200,
+        [Description("BWA trim parameter (Quake -t, default 3).")] int trimQuality = 3,
+        [Description("Minimum length of a returned read (Quake -l, default 30).")] int minReadLength = 30,
+        [Description("Also return removed reads unchanged (Quake -u).")] bool keepUncorrected = false,
+        [Description("Learn the quality-dependent error model (default true); false = uniform 1/3 (Quake TESTING mode).")] bool learnErrorModel = true,
+        [Description("Quake --gc: fit one cut-off per AT count of the k-mer (default false).")] bool perAtCutoffs = false,
+        [Description("Quake --int: integer k-mer counts without quality weights and the cov_model.r model (default false).")] bool integerCounts = false,
+        [Description("Explicit per-AT cut-offs, k+1 values indexed by the number of A/T in the k-mer (the correct -a file); implies the per-AT mode.")] double[]? atCutoffs = null,
+        [Description("Counts per AT bin given to the per-AT model (quake.py uses 15000).")] int gcModelSampleSize = 15000)
+    {
+        var result = global::Seqeron.Genomics.Alignment.SequenceAssembler.ErrorCorrectReadsQuake(
+            reads ?? Array.Empty<string>(), qualities ?? Array.Empty<string>(), kmerSize,
+            new global::Seqeron.Genomics.Alignment.SequenceAssembler.QuakeOptions
+            {
+                PhredOffset = phredOffset,
+                Cutoff = cutoff,
+                Ratio = ratio,
+                TrimQuality = trimQuality,
+                MinReadLength = minReadLength,
+                KeepUncorrected = keepUncorrected,
+                LearnErrorModel = learnErrorModel,
+                PerAtCutoffs = perAtCutoffs,
+                IntegerCounts = integerCounts,
+                AtCutoffs = atCutoffs,
+                GcModelSampleSize = gcModelSampleSize,
+            });
+        return new QuakeCorrectionResult(
+            result.Reads.Select(r => new QuakeReadResult(r.Index, r.Sequence, r.Quality, r.Status.ToString())).ToArray(),
+            result.Cutoff, result.TrustedKmers, result.AtCutoffs?.ToArray());
+    }
+
+    [McpServerTool(Name = "count_qmers", Title = "Reads — Quake q-mer Counts (count-qmers)", ReadOnly = true)]
+    [Description("Quality-weighted q-mer counts of Quake (Kelley, Schatz & Salzberg 2010; github.com/davek44/Quake count-qmers.cpp CountMers): every k-mer occurrence adds the product over its k bases of max(0.25, 1 - 10^(-Q/10)) (a perfect-quality occurrence counts 1); occurrences containing a non-ACGT base or with weight <= 1e-4 are skipped; a k-mer and its reverse complement share the lexicographically smaller key; counts are rounded to six decimals (Quake %f output). Returns the canonical k-mers ordered by k-mer. integerCounts = Quake --int (count-kmers.cpp): every occurrence counts 1 and the qualities are ignored.")]
+    public static QmerCountsResult CountQmers(
+        [Description("Reads (ACGTN, any case).")] string[] reads,
+        [Description("FASTQ quality strings, one per read, same length as the read.")] string[] qualities,
+        [Description("q-mer length (>= 1).")] int kmerSize,
+        [Description("ASCII offset of the qualities: 33 (Sanger/Illumina 1.8+) or 64; any value in [33, 126].")] int phredOffset = 33,
+        [Description("Quake --int: integer counts (weight 1 per occurrence, qualities ignored).")] bool integerCounts = false)
+    {
+        IReadOnlyDictionary<string, double> counts = integerCounts
+            ? global::Seqeron.Genomics.Alignment.SequenceAssembler.CountKmersQuake(reads ?? Array.Empty<string>(), kmerSize)
+                .ToDictionary(kv => kv.Key, kv => (double)kv.Value, StringComparer.Ordinal)
+            : global::Seqeron.Genomics.Alignment.SequenceAssembler.CountQmers(
+                reads ?? Array.Empty<string>(), qualities ?? Array.Empty<string>(), kmerSize, phredOffset);
+        var items = counts.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => new QmerCountItem(kv.Key, kv.Value)).ToArray();
+        return new QmerCountsResult(items, items.Length);
+    }
+
+    [McpServerTool(Name = "estimate_quake_cutoff", Title = "Reads — Quake Coverage Model Cut-off (cov_model_qmer.r)", ReadOnly = true)]
+    [Description("Quake's trusted / untrusted q-mer count cut-off (cov_model_qmer.r): the counts are modelled as a mixture of an error component, gamma(shape.e, scale.e) discretised on integer bins with weight p.e, and true q-mers with a zeta(zp.copy) copy number c in 1..30 and count ~ Normal(c*u.v, c*var.v); the six parameters are fitted by R optim BFGS (a port of vmmin) and the cut-off is the count in [argmax gamma density, 25] on a 0.01 grid whose error/true likelihood ratio is closest to the goal ratio. Large inputs are subsampled deterministically (evenly spaced) instead of random.sample. Fails (InvalidOperationException) when no reliable true-coverage peak exists. integerCounts = Quake --int (cov_model.r: integer counts, Pareto(1, shape) error component on integer bins, histogram-weighted likelihood, BFGS maxit 5000, cut-off = smallest integer in 1..40 whose error/true ratio is below the goal). kmers (same length as counts) = Quake --gc: a separate cut-off for every AT count 1..k-1 (model_q_gc_cutoffs, 15000 counts per bin; atCutoffs holds the k+1 values of cutoffs.gc.txt, cutoff and the model fields are then 0).")]
+    public static QuakeCutoffResult EstimateQuakeCutoff(
+        [Description("Q-mer counts (e.g. from count_qmers); at least a few hundred values for a meaningful fit.")] double[] counts,
+        [Description("Likelihood ratio goal of the cut-off (quake.py --ratio, default 200).")] int ratio = 200,
+        [Description("Maximum number of counts used (cov_model.py samples 30000; 15000 per AT bin with kmers).")] int sampleSize = 30000,
+        [Description("Quake --int: counts are integers >= 1 and the cov_model.r histogram model is fitted.")] bool integerCounts = false,
+        [Description("Quake --gc: the canonical k-mer of every count (same length as counts, all of the same length k >= 3); fits one cut-off per AT count.")] string[]? kmers = null)
+    {
+        if (kmers is not null)
+        {
+            if (integerCounts)
+                throw new ArgumentException("integerCounts and kmers (--gc) cannot be combined (Quake --gc reads a cutoffs.gc.txt that --int does not write).", nameof(kmers));
+            if (counts is null || kmers.Length != counts.Length)
+                throw new ArgumentException("kmers and counts must have the same length.", nameof(kmers));
+            if (kmers.Length == 0)
+                throw new ArgumentException("No k-mers.", nameof(kmers));
+            var table = new Dictionary<string, double>(StringComparer.Ordinal);
+            for (int i = 0; i < kmers.Length; i++) table[kmers[i]] = counts[i];
+            var at = global::Seqeron.Genomics.Alignment.SequenceAssembler.EstimateQuakeCutoffPerAt(table, kmers[0].Length, ratio, sampleSize == 30000 ? 15000 : sampleSize);
+            return new QuakeCutoffResult(0, 0, 0, 0, 0, 0, 0, 0, at);
+        }
+
+        var m = integerCounts
+            ? global::Seqeron.Genomics.Alignment.SequenceAssembler.EstimateQuakeCutoffInteger(counts, ratio)
+            : global::Seqeron.Genomics.Alignment.SequenceAssembler.EstimateQuakeCutoff(counts, ratio, sampleSize);
+        return new QuakeCutoffResult(m.Cutoff, m.ZetaP, m.ErrorProbability, m.ErrorShape, m.ErrorScale, m.Mean, m.Variance, m.NegativeLogLikelihood);
+    }
+
+    [McpServerTool(Name = "quality_trim_index", Title = "Reads — Quality Trim Interval (cutadapt quality_trim_index)", ReadOnly = true)]
+    [Description("The cut interval of the BWA/cutadapt running-sum quality trim (cutadapt qualtrim.quality_trim_index) of one read from its decoded Phred scores: subtract the cutoff from each score and cut each end at the minimum partial sum. Returns the half-open interval [start, stop) of the bases to keep ((0, 0) when nothing survives). A cutoff < 1 leaves that end untrimmed. bwaMinLength = 35 reproduces BWA's BWA_MIN_RDLEN floor of the 3' scan, 0 = cutadapt's unrestricted scan. quality_trim_reads applies this per read (and returns the trimmed sequences).")]
+    public static QualityTrimIndexResult QualityTrimIndex(
+        [Description("Decoded Phred scores of the read, one per base (each 0-255).")] int[] phredScores,
+        [Description("5' cutoff (cutadapt -q 5',...); < 1 leaves the 5' end untrimmed. Default 0.")] int cutoffFront = 0,
+        [Description("3' cutoff (cutadapt -q ...,3'; BWA aln -q); < 1 leaves the 3' end untrimmed. Default 20.")] int cutoffBack = 20,
+        [Description("BWA BWA_MIN_RDLEN floor of the 3' scan (>= 0; default 0 = cutadapt, 35 = BWA).")] int bwaMinLength = 0)
+    {
+        var scores = ToPhredBytes(phredScores);
+        if (bwaMinLength < 0)
+            throw new ArgumentException("bwaMinLength cannot be negative.", nameof(bwaMinLength));
+
+        var (start, stop) = global::Seqeron.Genomics.Alignment.SequenceAssembler.QualityTrimIndex(
+            scores, cutoffFront, cutoffBack, bwaMinLength);
+        return new QualityTrimIndexResult(start, stop);
+    }
+
+    [McpServerTool(Name = "nextseq_trim_index", Title = "Reads — NextSeq Trim Index (cutadapt --nextseq-trim)", ReadOnly = true)]
+    [Description("3' stop index of cutadapt --nextseq-trim (qualtrim.nextseq_trim_index) for NextSeq/NovaSeq two-colour chemistry, where a dark cycle is called G with a high quality: the running-sum 3' quality trim in which every upper-case G counts as quality cutoff - 1 (a lower-case g keeps its quality). Bases [0, index) are kept.")]
+    public static TrimIndexResult NextSeqTrimIndex(
+        [Description("Read bases.")] string sequence,
+        [Description("Decoded Phred scores of the read, one per base (each 0-255).")] int[] phredScores,
+        [Description("3' cutoff (cutadapt --nextseq-trim).")] int cutoff)
+    {
+        if (sequence is null)
+            throw new ArgumentException("Sequence cannot be null", nameof(sequence));
+        var scores = ToPhredBytes(phredScores);
+        if (scores.Length != sequence.Length)
+            throw new ArgumentException("Sequence and phredScores must have the same length.", nameof(phredScores));
+
+        return new TrimIndexResult(global::Seqeron.Genomics.Alignment.SequenceAssembler.NextSeqTrimIndex(sequence, scores, cutoff));
+    }
+
+    [McpServerTool(Name = "poly_a_trim_index", Title = "Reads — Poly-A Trim Index (cutadapt --poly-a)", ReadOnly = true)]
+    [Description("Cut index of the cutadapt --poly-a trimmer (poly_a_trim_index): the poly-A tail (>= 3 bases, error rate <= 0.2, mismatch penalty 2) as the best-scoring suffix scanned from the 3' end. revcomp = false returns the tail start (keep [0, index)); revcomp = true the poly-T head end (keep [index, length)), the variant cutadapt applies to read 2. Returns the length (revcomp = false) or 0 (true) when nothing is trimmed.")]
+    public static TrimIndexResult PolyATrimIndex(
+        [Description("Read bases.")] string sequence,
+        [Description("false = poly-A tail (default); true = poly-T head.")] bool revcomp = false)
+    {
+        if (sequence is null)
+            throw new ArgumentException("Sequence cannot be null", nameof(sequence));
+
+        return new TrimIndexResult(global::Seqeron.Genomics.Alignment.SequenceAssembler.PolyATrimIndex(sequence, revcomp));
+    }
+
+    [McpServerTool(Name = "find_adapter_match", Title = "Reads — Best Adapter Match in One Read (cutadapt)", ReadOnly = true)]
+    [Description("Finds the best-matching adapter in one read without trimming (cutadapt MultipleAdapters.match_to): highest score, then fewest errors, then the first adapter; the match carries the adapter index, read/adapter coordinates, score and errors. Adapter notation, error rate (-e 0.1), minimum overlap (-O 3), indels and wildcards as in trim_adapters; null match = no adapter fits.")]
+    public static FindAdapterMatchResult FindAdapterMatch(
+        [Description("The read sequence.")] string read,
+        [Description("Adapters {sequence, type (back|front|anywhere|noninternal_back|noninternal_front|anchored_back|anchored_front, default back), errorRate?, minOverlap?, rightmost?}.")] AdapterInput[] adapters,
+        [Description("Maximum error rate (cutadapt -e, default 0.1).")] double errorRate = 0.1,
+        [Description("Minimum overlap between read and adapter (cutadapt -O, default 3, >= 1).")] int minOverlap = 3,
+        [Description("Allow insertions and deletions (default true).")] bool indels = true,
+        [Description("Interpret IUPAC codes in the adapters (default true).")] bool adapterWildcards = true,
+        [Description("Interpret IUPAC codes in the reads (default false).")] bool readWildcards = false,
+        [Description("cutadapt option strings '-a SPEC', '-g SPEC' or '-b SPEC' as in trim_adapters; appended after 'adapters'.")] string[]? cutadaptAdapters = null,
+        [Description("FASTA texts for the 'file:' notation: {path, content}.")] AdapterFileInput[]? adapterFiles = null)
+    {
+        if (read is null)
+            throw new ArgumentException("Read cannot be null", nameof(read));
+        if (adapters is null)
+            throw new ArgumentException("Adapters cannot be null", nameof(adapters));
+        var specs = BuildAdapterSpecs(adapters, cutadaptAdapters, adapterFiles);
+        var m = global::Seqeron.Genomics.Alignment.SequenceAssembler.FindAdapterMatch(
+            read, specs, errorRate, minOverlap, indels, adapterWildcards, readWildcards);
+        return new FindAdapterMatchResult(m is { } mm ? ToMatchDto(mm) : null);
+    }
+
+    [McpServerTool(Name = "trim_adapters", Title = "Reads — Adapter Trimming (cutadapt -a/-g/-b)", ReadOnly = true)]
+    [Description("cutadapt adapter removal (src/cutadapt _align.pyx Aligner.locate, adapters.py, modifiers.py AdapterCutter): every adapter is aligned semi-globally to the read (mismatches + indels, IUPAC N/R/Y... in the adapter, partial occurrences of >= minOverlap adapter bases at the allowed end, error rate = errors / aligned adapter length <= errorRate), the best adapter (highest score, then fewest errors, then first) is removed, up to 'times' rounds. Types: back (-a: adapter + following sequence removed), front (-g: adapter + preceding), anywhere (-b), noninternal_back (-a ADAPTERX), noninternal_front (-g XADAPTER), anchored_back (-a ADAPTER$), anchored_front (-g ^ADAPTER). Defaults -e 0.1, -O 3, --times 1. Also: cutadapt notation strings (cutadaptAdapters, e.g. '-a ^FIRST...SECOND;optional', '-g name=ACGT;e=0.2;noindels', '-a file:adapters.fasta' resolved against adapterFiles) incl. linked adapters, revcomp (--revcomp: search the reverse complement too, higher total score wins), action trim|retain|mask|lowercase|crop|none. Not part of the adapter cutter (separate cutadapt filters): --discard-trimmed/--discard-untrimmed (= keep reads whose Matches is empty/non-empty), -m/-M, --max-n, demultiplexing, paired-end.")]
+    public static TrimAdaptersResult TrimAdapters(
+        [Description("Read sequences.")] string[] reads,
+        [Description("Adapters {sequence, type (back|front|anywhere|noninternal_back|noninternal_front|anchored_back|anchored_front, default back), errorRate?, minOverlap?, rightmost?}; only the best match per round is removed.")] AdapterInput[] adapters,
+        [Description("Maximum error rate (cutadapt -e, default 0.1); a value >= 1 is a number of errors converted per adapter to a rate.")] double errorRate = 0.1,
+        [Description("Minimum overlap between read and adapter (cutadapt -O, default 3, >= 1); ignored for anchored adapters.")] int minOverlap = 3,
+        [Description("Maximum adapter removal rounds per read (cutadapt --times, default 1).")] int times = 1,
+        [Description("Allow insertions and deletions (default true; false = --no-indels).")] bool indels = true,
+        [Description("Interpret IUPAC codes in the adapters (default true; false = cutadapt -N: plain upper-case ASCII comparison).")] bool adapterWildcards = true,
+        [Description("Interpret IUPAC codes in the reads (cutadapt --match-read-wildcards, default false).")] bool readWildcards = false,
+        [Description("cutadapt --action: 'trim' (default, remove the adapter), 'retain' (trim but keep the adapter), 'mask' (replace the part that would be removed by N), 'lowercase', 'crop' (keep only the adapter-aligned read part) or 'none' (only report matches). retain/crop need times = 1; crop does not work with linked adapters.")] string action = "trim",
+        [Description("cutadapt option strings, each '-a SPEC', '-g SPEC' or '-b SPEC' (SPEC = [name=]ADAPTER[;e=..;o=..;indels|noindels;anywhere;rightmost;required|optional], ADAPTER1...ADAPTER2 = linked adapter, X{n} repeats, 'file:NAME', '^file:NAME', 'file$:NAME'); appended after 'adapters'.")] string[]? cutadaptAdapters = null,
+        [Description("FASTA texts for the 'file:' notation: {path, content} where path is the NAME used after 'file:' (no file system access).")] AdapterFileInput[]? adapterFiles = null,
+        [Description("cutadapt --revcomp: also search the reverse-complemented read; when it matches better (higher total score) it is trimmed and returned (reverseComplemented = true).")] bool revcomp = false)
+    {
+        if (reads is null)
+            throw new ArgumentException("Reads cannot be null", nameof(reads));
+        if (adapters is null)
+            throw new ArgumentException("Adapters cannot be null", nameof(adapters));
+        var specs = BuildAdapterSpecs(adapters, cutadaptAdapters, adapterFiles);
+
+        var act = action?.Trim().ToLowerInvariant() switch
+        {
+            null or "" or "trim" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterAction.Trim,
+            "none" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterAction.None,
+            "retain" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterAction.Retain,
+            "mask" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterAction.Mask,
+            "lowercase" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterAction.Lowercase,
+            "crop" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterAction.Crop,
+            _ => throw new ArgumentException("action must be 'trim', 'retain', 'mask', 'lowercase', 'crop' or 'none'.", nameof(action)),
+        };
+        var trimmed = global::Seqeron.Genomics.Alignment.SequenceAssembler.TrimAdapters(
+            reads, specs, errorRate, minOverlap, times, indels, adapterWildcards, readWildcards, act, revcomp);
+        var dtos = trimmed.Select(t => new AdapterTrimmedReadDto(t.Sequence, t.Matches.Select(ToMatchDto).ToArray(), t.ReverseComplemented)).ToArray();
+        return new TrimAdaptersResult(dtos, dtos.Count(d => d.Matches.Length > 0), dtos.Count(d => d.ReverseComplemented));
+    }
+
+    private static List<global::Seqeron.Genomics.Alignment.SequenceAssembler.IAdapterSpec> BuildAdapterSpecs(
+        AdapterInput[] adapters, string[]? cutadaptAdapters, AdapterFileInput[]? adapterFiles)
+    {
+        var specs = new List<global::Seqeron.Genomics.Alignment.SequenceAssembler.IAdapterSpec>(adapters.Length);
+        foreach (var a in adapters)
+        {
+            if (a is null || a.Sequence is null)
+                throw new ArgumentException("Adapter sequence cannot be null", nameof(adapters));
+            var type = a.Type?.Trim().ToLowerInvariant() switch
+            {
+                null or "" or "back" or "3prime" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterType.Back,
+                "front" or "5prime" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterType.Front,
+                "anywhere" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterType.Anywhere,
+                "noninternal_back" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterType.NonInternalBack,
+                "noninternal_front" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterType.NonInternalFront,
+                "anchored_back" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterType.AnchoredBack,
+                "anchored_front" => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterType.AnchoredFront,
+                _ => throw new ArgumentException($"Unknown adapter type '{a.Type}'.", nameof(adapters)),
+            };
+            specs.Add(new global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterSpec(a.Sequence, type, a.ErrorRate, a.MinOverlap, a.Rightmost,
+                a.Name, a.Indels, a.Anywhere));
+        }
+
+        if (cutadaptAdapters is not null)
+        {
+            var files = (adapterFiles ?? Array.Empty<AdapterFileInput>()).ToDictionary(f => f.Path, f => f.Content, StringComparer.Ordinal);
+            foreach (var option in cutadaptAdapters)
+            {
+                if (option is null)
+                    throw new ArgumentException("cutadaptAdapters entry cannot be null", nameof(cutadaptAdapters));
+                string trimmedOption = option.TrimStart();
+                var kind = trimmedOption.Length > 2 && trimmedOption[0] == '-' && char.IsWhiteSpace(trimmedOption[2])
+                    ? trimmedOption[1] switch
+                    {
+                        'a' => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterOption.Back,
+                        'g' => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterOption.Front,
+                        'b' => global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterOption.Anywhere,
+                        _ => throw new ArgumentException($"cutadaptAdapters entry '{option}' must start with -a, -g or -b.", nameof(cutadaptAdapters)),
+                    }
+                    : throw new ArgumentException($"cutadaptAdapters entry '{option}' must start with -a, -g or -b followed by a space.", nameof(cutadaptAdapters));
+                specs.AddRange(global::Seqeron.Genomics.Alignment.SequenceAssembler.ParseAdapters(trimmedOption[3..].Trim(), kind,
+                    path => files.TryGetValue(path, out var text) ? text : throw new ArgumentException($"adapter file '{path}' not given in adapterFiles.")));
+            }
+        }
+        return specs;
+    }
+
+    private static AdapterMatchDto ToMatchDto(global::Seqeron.Genomics.Alignment.SequenceAssembler.AdapterMatch m)
+        => new(m.AdapterIndex, m.Type.ToString(), m.Removed5Prime, m.ReadStart, m.ReadStop, m.AdapterStart, m.AdapterStop, m.Score, m.Errors,
+            m.Parts?.Select(ToMatchDto).ToArray());
+
+    private static byte[] ToPhredBytes(int[] phredScores)
+    {
+        if (phredScores is null)
+            throw new ArgumentException("Phred scores cannot be null", nameof(phredScores));
+        var bytes = new byte[phredScores.Length];
+        for (int i = 0; i < bytes.Length; i++)
+        {
+            if (phredScores[i] is < 0 or > 255)
+                throw new ArgumentException($"phredScores[{i}] must be in [0, 255].", nameof(phredScores));
+            bytes[i] = (byte)phredScores[i];
+        }
+        return bytes;
+    }
+
+    [McpServerTool(Name = "build_de_bruijn_graph", Title = "Assembly — Build de Bruijn Graph (k-mer overlap graph)", ReadOnly = true)]
+    [Description("The textbook de Bruijn graph of the reads (Compeau & Pevzner; Langmead): one edge per k-mer of every read from its (k-1)-mer prefix to its (k-1)-mer suffix, multiedges kept (a repeated k-mer adds a repeated successor), single strand. Returns the out-adjacency list; feed it to find_maximal_non_branching_paths. (assemble_de_bruijn builds its own graph with the Velvet double-strand rules and cleaning.)")]
+    public static DeBruijnGraphResult BuildDeBruijnGraph(
+        [Description("Input sequence reads.")] string[] reads,
+        [Description("k-mer length k (>= 2); nodes are (k-1)-mers.")] int k)
+    {
+        if (reads is null)
+            throw new ArgumentException("Reads cannot be null", nameof(reads));
+
+        var graph = global::Seqeron.Genomics.Alignment.SequenceAssembler.BuildDeBruijnGraph(reads, k);
+        return new DeBruijnGraphResult(graph.Select(kv => new DeBruijnNodeDto(kv.Key, kv.Value.ToArray())).ToArray());
+    }
+
+    [McpServerTool(Name = "find_maximal_non_branching_paths", Title = "Assembly — Maximal Non-Branching Paths (unitigs)", ReadOnly = true)]
+    [Description("Maximal non-branching paths of a directed graph (Compeau & Pevzner MaximalNonBranchingPaths, Rosalind BA3M): every path whose inner nodes have in-degree 1 and out-degree 1 and that starts and ends at a node that does not (a 1-in-1-out node can only be inner), plus every isolated cycle of 1-in-1-out nodes (reported starting and ending at its ordinally smallest node). Parallel edges are separate paths; every edge lies on exactly one path. Start nodes are taken in ordinal order, their edges in the stored order, followed by the isolated cycles. Each path is a node list of at least two nodes.")]
+    public static NonBranchingPathsResult FindMaximalNonBranchingPaths(
+        [Description("Out-adjacency list {node, successors[]} (e.g. from build_de_bruijn_graph); nodes that appear only as successors are included automatically; a node may be listed once.")] DeBruijnNodeDto[] graph)
+    {
+        if (graph is null)
+            throw new ArgumentException("Graph cannot be null", nameof(graph));
+
+        var adjacency = new Dictionary<string, List<string>>(graph.Length, StringComparer.Ordinal);
+        for (int i = 0; i < graph.Length; i++)
+        {
+            var node = graph[i];
+            if (node is null || node.Node is null)
+                throw new ArgumentException($"graph[{i}] must have a node name.", nameof(graph));
+            if (!adjacency.TryAdd(node.Node, new List<string>(node.Successors ?? Array.Empty<string>())))
+                throw new ArgumentException($"Node '{node.Node}' is listed more than once.", nameof(graph));
+        }
+
+        var paths = global::Seqeron.Genomics.Alignment.SequenceAssembler.FindMaximalNonBranchingPaths(adjacency);
+        return new NonBranchingPathsResult(paths.Select(p => p.ToArray()).ToArray());
+    }
+
+    [McpServerTool(Name = "kmer_multiplicity_histogram", Title = "Reads — k-mer Multiplicity Histogram (Musket)", ReadOnly = true)]
+    [Description("Musket's k-mer multiplicity histogram (main.cpp stage 4, excludeunique): element m (2 <= m < length) = number of distinct (canonical) k-mers occurring exactly m times (m >= 511 pooled into the last bin of a 512-bin table); singletons are not tabulated (elements 0 and 1 are 0) and the top multiplicity bin is dropped as in Musket; the length is min(maximum multiplicity, 512), 1 when no k-mer repeats. Non-ACGT symbols are read as A. The input of estimate_kmer_cutoff and the basis of the default cut-off of error_correct_reads.")]
+    public static KmerHistogramResult KmerMultiplicityHistogram(
+        [Description("Input reads.")] string[] reads,
+        [Description("k-mer length k (>= 1; default 21, Musket).")] int kmerSize = 21,
+        [Description("Count each k-mer with its reverse complement (Musket; default true); false = forward strand only.")] bool canonical = true)
+    {
+        if (reads is null)
+            throw new ArgumentException("Reads cannot be null", nameof(reads));
+
+        return new KmerHistogramResult(global::Seqeron.Genomics.Alignment.SequenceAssembler
+            .BuildKmerMultiplicityHistogram(reads, kmerSize, canonical).ToArray());
+    }
+
+    [McpServerTool(Name = "estimate_kmer_cutoff", Title = "Reads — Trusted k-mer Cut-off (Musket valley)", ReadOnly = true)]
+    [Description("Musket's default trusted k-mer cut-off (-minmulti -1): the multiplicity at the valley of the k-mer multiplicity histogram, always >= 3 (a histogram shorter than 3 yields 3). Give either the reads (histogram built as kmer_multiplicity_histogram with kmerSize / canonical) or a precomputed kmerHistogram, not both. This is the value error_correct_reads uses when minKmerFrequency is omitted.")]
+    public static KmerCutoffResult EstimateKmerCutoff(
+        [Description("Input reads (exclusive with kmerHistogram).")] string[]? reads = null,
+        [Description("k-mer length k with reads (>= 1; default 21).")] int kmerSize = 21,
+        [Description("Count each k-mer with its reverse complement with reads (default true).")] bool canonical = true,
+        [Description("Precomputed multiplicity histogram (element m = number of k-mers occurring m times; exclusive with reads).")] long[]? kmerHistogram = null)
+    {
+        if ((reads is null) == (kmerHistogram is null))
+            throw new ArgumentException("Give exactly one of reads and kmerHistogram.", nameof(reads));
+
+        int cutoff = reads is not null
+            ? global::Seqeron.Genomics.Alignment.SequenceAssembler.EstimateKmerCutoff(reads, kmerSize, canonical)
+            : global::Seqeron.Genomics.Alignment.SequenceAssembler.EstimateKmerCutoff(kmerHistogram!);
+        return new KmerCutoffResult(cutoff);
+    }
+
+    [McpServerTool(Name = "protein_local_align", Title = "Protein — Local Alignment with Affine Gaps (BLOSUM62 Smith-Waterman-Gotoh)", ReadOnly = true)]
+    [Description("Exhaustive local protein alignment (Smith-Waterman-Gotoh) with the NCBI BLOSUM62 matrix and BLAST's affine gap model (a gap of k residues costs gapOpen + k*gapExtend; BLAST existence 11 / extension 1 = 12 for one residue). Returns the best local alignment: raw score, 0-based inclusive coordinates in query and subject, identities, positives and alignment columns.")]
+    public static ProteinLocalAlignResult ProteinLocalAlign(
+        [Description("Query protein (amino-acid letters).")] string query,
+        [Description("Subject protein.")] string subject,
+        [Description("Gap existence cost (default 11, BLAST+ BLOSUM62).")] int gapOpen = global::Seqeron.Genomics.Alignment.ProteinAligner.DefaultGapOpen,
+        [Description("Gap extension cost per gap residue (default 1).")] int gapExtend = global::Seqeron.Genomics.Alignment.ProteinAligner.DefaultGapExtend)
+    {
+        if (query is null)
+            throw new ArgumentException("Query cannot be null", nameof(query));
+        if (subject is null)
+            throw new ArgumentException("Subject cannot be null", nameof(subject));
+        var a = global::Seqeron.Genomics.Alignment.ProteinAligner.LocalAlignAffine(query, subject, gapOpen, gapExtend);
+        return new ProteinLocalAlignResult(a.Score, a.QueryStart, a.QueryEnd, a.SubjectStart, a.SubjectEnd, a.Identities, a.Positives, a.Columns, a.Identity);
+    }
+
+    [McpServerTool(Name = "blast_evalue", Title = "BLAST — Protein Bit Score and E-value (BLOSUM62 Karlin-Altschul / Spouge)", ReadOnly = true)]
+    [Description("NCBI BLAST statistics of a gapped BLOSUM62 protein alignment score (blast_stat.c): the tabulated Karlin-Altschul parameters lambda, K, H, alpha, beta for the gap costs (BLAST+ default 11/1: 0.267, 0.041, 0.14, 1.9, -30), the bit score (lambda*S - ln K)/ln 2, the BLAST length adjustment and the E-value K*m'*n'*exp(-lambda*S) with effective lengths m' = m - l, n' = max(n - N*l, 1). With subjectLength also the BLAST+ 2.x Spouge finite-size-corrected E-value (BLAST_SpougeStoE) scaled to the database by databaseLength/subjectLength (translated subjects: databaseLength = nucleotides / 3, subjectLength = translated frame length). Gap costs outside the NCBI table are rejected.")]
+    public static BlastEvalueResult BlastEvalue(
+        [Description("Raw alignment score S.")] double rawScore,
+        [Description("Query length m in residues (>= 1).")] long queryLength,
+        [Description("Total database length n in residues (>= 1).")] long databaseLength,
+        [Description("Number of database sequences N (>= 1, default 1).")] long databaseSequences = 1,
+        [Description("Length of the subject (translated frame) for the Spouge E-value; omitted = no Spouge E-value.")] long? subjectLength = null,
+        [Description("Gap existence cost (default 11).")] int gapOpen = 11,
+        [Description("Gap extension cost (default 1).")] int gapExtend = 1)
+    {
+        var p = global::Seqeron.Genomics.Alignment.BlastStatistics.GetBlosum62GappedParameters(gapOpen, gapExtend);
+        double e = global::Seqeron.Genomics.Alignment.BlastStatistics.EValue(rawScore, p, queryLength, databaseLength, databaseSequences);
+        int ell = global::Seqeron.Genomics.Alignment.BlastStatistics.ComputeLengthAdjustment(p, queryLength, databaseLength, databaseSequences);
+        double? spouge = null;
+        if (subjectLength is { } n)
+        {
+            if (n < 1)
+                throw new ArgumentOutOfRangeException(nameof(subjectLength), "Subject length must be at least 1.");
+            spouge = global::Seqeron.Genomics.Alignment.BlastStatistics.SpougeEValue(
+                rawScore, global::Seqeron.Genomics.Alignment.BlastStatistics.GetBlosum62SpougeParameters(gapOpen, gapExtend), queryLength, n, databaseLength);
+        }
+        return new BlastEvalueResult(p.Lambda, p.K, p.H, p.Alpha, p.Beta,
+            global::Seqeron.Genomics.Alignment.BlastStatistics.BitScore(rawScore, p), ell, e, spouge);
+    }
+
+    [McpServerTool(Name = "blast_karlin_p_to_e", Title = "BLAST — P-value to E-value (BLAST_KarlinPtoE)", ReadOnly = true)]
+    [Description("BLAST_KarlinPtoE (ncbi_math / blast_stat.c): E = -ln(1 - p), computed with the BLAST_Log1p series so tiny p keep their precision (p = 1 gives INT4_MAX = 2147483647; p outside [0, 1] gives INT4_MIN = -2147483648, as BLAST). The sum-statistics conversion of blast_sum_statistics.")]
+    public static KarlinPToEResult BlastKarlinPToE(
+        [Description("P-value in [0, 1].")] double p)
+        => new(global::Seqeron.Genomics.Alignment.BlastSumStatistics.KarlinPtoE(p));
+
+    [McpServerTool(Name = "mate_edge_length", Title = "Assembly — Mate-Edge Length (Huson et al. 2002)", ReadOnly = true)]
+    [Description("Length of the mate-edge of one mate pair (Huson, Reinert & Myers 2002, section 2.2): l(e) = m - (l(B) - p1(f)) - p1(g), where m is the library mean insert, l(B) the length of the contig holding the first mate f, p1(f) its position in that contig and p1(g) the position of the second mate g in the next contig (positions 1-based, 1..length). The per-pair input of bundle_mate_edges.")]
+    public static MateEdgeLengthResult MateEdgeLength(
+        [Description("Library mean mate-pair distance m.")] double insertMean,
+        [Description("Length l(B) of the contig that contains the first mate (>= 1).")] int contigLength,
+        [Description("Position p1(f) of the first mate in its contig (1..contigLength).")] int p1F,
+        [Description("Position p1(g) of the second mate in the second contig (>= 1).")] int p1G)
+    {
+        return new MateEdgeLengthResult(global::Seqeron.Genomics.Alignment.SequenceAssembler.MateEdgeLength(
+            insertMean, contigLength, p1F, p1G));
+    }
+
+    [McpServerTool(Name = "transitive_reduce_links", Title = "Assembly — Transitive Reduction of Scaffold Links (Huson et al. 2002)", ReadOnly = true)]
+    [Description("Transitive reduction of bundled scaffold links (Huson, Reinert & Myers 2002, section 2.3): edges are tried longest first (ties: input order); an edge is removed when a path of at most maxMateEdges mate-edges through other contigs implies it within c standard deviations (the link's stdDev = sigma(e)), and its weight is added to the links of that path. Surviving links keep their input order. scaffold_contigs applies this itself with transitiveReduction = true.")]
+    public static ScaffoldLinksResult TransitiveReduceLinks(
+        [Description("Contig lengths (the contig-edge lengths).")] int[] contigLengths,
+        [Description("Bundled links {contig1, contig2, gapSize, contig1Reversed?, contig2Reversed?, weight?, stdDev?}.")] ContigLinkInput[] links,
+        [Description("The constant C of section 2.3, finite and >= 0 (default 3).")] double c = 3.0,
+        [Description("Maximum number of mate-edges in a reduction path (>= 2, default 5).")] int maxMateEdges = 5)
+    {
+        if (contigLengths is null)
+            throw new ArgumentException("Contig lengths cannot be null", nameof(contigLengths));
+        if (links is null)
+            throw new ArgumentException("Links cannot be null", nameof(links));
+        if (!(c >= 0) || double.IsInfinity(c))
+            throw new ArgumentException("c must be finite and >= 0.", nameof(c));
+        if (maxMateEdges < 2)
+            throw new ArgumentException("maxMateEdges must be >= 2.", nameof(maxMateEdges));
+
+        var reduced = global::Seqeron.Genomics.Alignment.SequenceAssembler.TransitiveReduceLinks(
+            contigLengths,
+            links.Select(l => new global::Seqeron.Genomics.Alignment.SequenceAssembler.ScaffoldLink(
+                l.Contig1, l.Contig2, l.GapSize, l.Contig1Reversed, l.Contig2Reversed, l.Weight, l.StdDev)).ToList(),
+            c, maxMateEdges);
+        return new ScaffoldLinksResult(reduced.Select(l =>
+            new ContigLinkInput(l.Contig1, l.Contig2, l.GapSize, l.Contig1Reversed, l.Contig2Reversed, l.Weight, l.StdDev)).ToArray());
+    }
+
+    [McpServerTool(Name = "bowtie_mapq2", Title = "Reads — Bowtie 2 Mapping Quality (BowtieMapq2)", ReadOnly = true)]
+    [Description("Bowtie 2 mapping quality of an unpaired end-to-end alignment (BowtieMapq2, unique.h, the default --mapq-v 2) from its best score and the best score of any other alignment of the read, with the default minimum valid score L,-0.6,-0.6 (BowtieMinScore = (long)(-0.6 + -0.6 L), e.g. -30 for L = 50). Without a second-best alignment MAPQ is 42/40/24/23/8/3/0 by how close the best score is to perfect (0); with one, the gap between the two scores selects the row (an equal-best tie gives 1 or 0). This is the MAPQ calculate_coverage's minMapq filter uses.")]
+    public static BowtieMapqResult BowtieMapq2(
+        [Description("Score of the reported (best) alignment (<= 0 in end-to-end mode).")] int bestScore,
+        [Description("Score of the best other alignment of the read; omit when none was found.")] int? secondBestScore,
+        [Description("Read length (>= 0).")] int readLength)
+    {
+        if (readLength < 0)
+            throw new ArgumentException("Read length cannot be negative", nameof(readLength));
+
+        return new BowtieMapqResult(
+            global::Seqeron.Genomics.Alignment.SequenceAssembler.BowtieMapq2(bestScore, secondBestScore, readLength),
+            global::Seqeron.Genomics.Alignment.SequenceAssembler.BowtieMinScore(readLength));
+    }
+
+    [McpServerTool(Name = "bowtie_min_score", Title = "Reads — Bowtie 2 Minimum Valid Score", ReadOnly = true)]
+    [Description("Bowtie 2 minimum valid alignment score of a read of the given length: the --score-min function evaluated at the read length and truncated toward zero as Bowtie 2's setupMinScores/scoreMin.f<TAlScore> does. Default end-to-end L,-0.6,-0.6 gives (long)(-0.6 + -0.6 * L), e.g. -30 for L = 50; scoreMin 'T,constant,coefficient' with T = C (constant), L (linear), S (sqrt) or G (natural log) selects another function, e.g. 'G,20,8' (the local default).")]
+    public static BowtieMinScoreResult BowtieMinScore(
+        [Description("Read length (>= 0).")] int readLength,
+        [Description("--score-min function 'T,constant,coefficient' (T = C/L/S/G); omit for the end-to-end default L,-0.6,-0.6.")] string? scoreMin = null)
+    {
+        if (readLength < 0)
+            throw new ArgumentException("Read length cannot be negative", nameof(readLength));
+        if (scoreMin is null)
+            return new BowtieMinScoreResult(global::Seqeron.Genomics.Alignment.SequenceAssembler.BowtieMinScore(readLength));
+        var f = global::Seqeron.Genomics.Alignment.SequenceAssembler.BowtieFunction.Parse(scoreMin);
+        return new BowtieMinScoreResult((int)f.Truncate(readLength));
+    }
+
+    [McpServerTool(Name = "align_read", Title = "Reads — Align One Read (Bowtie 2 model)", ReadOnly = true)]
+    [Description("Places one read on a reference with the gapped Bowtie 2 model of calculate_coverage (exhaustive DP within pigeonhole seed windows): the primary alignment with its 0-based reference position and exclusive end, strand, SAM CIGAR (S local mode, M, I = reference gap, D = read gap; reference orientation), Bowtie 2 alignment score, the score of the best alignment sharing no cell with it (secondBestScore, absent when none), the BowtieMapq2 mapping quality and the number of matching columns. aligned = false when no alignment reaches the minimum score. placementMode 'end-to-end' (default) or 'local' (soft clipping, --ma 2); the quality string sets the quality-aware mismatch penalty (--mp 6,2).")]
+    public static AlignReadResult AlignRead(
+        [Description("Reference sequence.")] string reference,
+        [Description("Read sequence.")] string read,
+        [Description("Also align the read's reverse complement (default true; false = Bowtie 2 --norc).")] bool includeReverseComplement = true,
+        [Description("Optional FASTQ quality string of the read (same length) setting the mismatch penalty.")] string? quality = null,
+        [Description("ASCII offset of quality: 33 (default) or 64; any value in [33, 126].")] int phredOffset = 33,
+        [Description("Placement model: 'end-to-end' (default) or 'local' (Bowtie 2 --local).")] string placementMode = "end-to-end",
+        [Description("--rdg constant, read gap (deletion) open penalty (default 5; a gap of n columns costs open + n*extend).")] int readGapOpen = 5,
+        [Description("--rdg linear term per deleted reference base (default 3).")] int readGapExtend = 3,
+        [Description("--rfg constant, reference gap (insertion) open penalty (default 5).")] int refGapOpen = 5,
+        [Description("--rfg linear term per inserted read base (default 3).")] int refGapExtend = 3,
+        [Description("--mp maximum mismatch penalty (default 6).")] int maxMismatchPenalty = 6,
+        [Description("--mp minimum mismatch penalty (default 2).")] int minMismatchPenalty = 2,
+        [Description("--np penalty of a column with an N (default 1).")] int nPenalty = 1,
+        [Description("--gbar, no gap within this many read positions of either read end (default 4, >= 1).")] int gapBarrier = 4,
+        [Description("--ma match bonus (local only; default 2). Omit for the mode default.")] int? matchBonus = null,
+        [Description("--score-min function 'T,constant,coefficient', e.g. 'L,-0.6,-0.6' (end-to-end default) or 'G,20,8' (local default); omit for the mode default.")] string? scoreMin = null,
+        [Description("--n-ceil fraction of the read length (default 0.15). Omit for the default.")] double? nCeilFraction = null,
+        [Description("Use the Bowtie 2 heuristic search (exact/1-mismatch end-to-end hits, -L/-i seeds, -D/-R extension, deterministic RandomSource, AlnSetSumm second best) instead of the exhaustive placement (default false). Works for placementMode 'end-to-end' and 'local' (local: SSE local DP candidates with domination, soft trimming, -L 20 -i S,1,0.75, perfect = ma*length).")] bool heuristic = false,
+        [Description("Read name for the per-read random seed (genRandSeed, the part before '/'); heuristic only (default empty).")] string? readName = null,
+        [Description("-L seed length 1..32 (heuristic; omit for the mode preset: 22 end-to-end, 20 local).")] int? seedLength = null,
+        [Description("-D consecutive failed extensions before giving up (heuristic; default 15).")] int failStreak = 15,
+        [Description("-R re-seed rounds (heuristic; default 2).")] int reseeds = 2,
+        [Description("--seed global random seed (heuristic; default 0).")] long globalSeed = 0,
+        [Description("-i S,1,C coefficient of the seed interval (heuristic; omit for the mode preset: 1.15 end-to-end, 0.75 local).")] double? seedIntervalCoefficient = null)
+    {
+        if (reference is null)
+            throw new ArgumentException("Reference cannot be null", nameof(reference));
+        if (read is null)
+            throw new ArgumentException("Read cannot be null", nameof(read));
+        var placement = BuildPlacement(placementMode, readGapOpen, readGapExtend, refGapOpen, refGapExtend, maxMismatchPenalty,
+            minMismatchPenalty, nPenalty, gapBarrier, matchBonus, scoreMin, false, nCeilFraction)!;
+        if (heuristic)
+            placement = placement with { Heuristic = BuildHeuristic(seedLength, failStreak, reseeds, globalSeed, seedIntervalCoefficient) };
+        var a = global::Seqeron.Genomics.Alignment.SequenceAssembler.AlignRead(
+            reference, read, placement, includeReverseComplement, quality, phredOffset, readName);
+        return a is { } r
+            ? new AlignReadResult(true, r.Position, r.ReferenceEnd, r.Reverse, r.Cigar, r.Score, r.SecondBestScore, r.Mapq, r.Matches)
+            : new AlignReadResult(false, 0, 0, false, null, 0, null, 0, 0);
+    }
+
+    private static global::Seqeron.Genomics.Alignment.SequenceAssembler.Bowtie2SearchOptions BuildHeuristic(int? seedLength, int failStreak, int reseeds, long globalSeed, double? intervalCoefficient = null)
+    {
+        if (globalSeed is < 0 or > uint.MaxValue)
+            throw new ArgumentException("globalSeed must be within [0, 4294967295].", nameof(globalSeed));
+        return new global::Seqeron.Genomics.Alignment.SequenceAssembler.Bowtie2SearchOptions
+        {
+            SeedLength = seedLength,
+            IntervalCoefficient = intervalCoefficient,
+            FailStreak = failStreak,
+            Rounds = reseeds,
+            GlobalSeed = (uint)globalSeed,
+        };
+    }
+
+    [McpServerTool(Name = "align_read_pair", Title = "Reads — Align One Read Pair (Bowtie 2 heuristic, paired-end)", ReadOnly = true)]
+    [Description("Aligns a read pair with the Bowtie 2 paired-end heuristic: both mates are searched as anchors (shared RandomSource seeded with the xor of the two read seeds, seed interval +20 %, -D halved, one seed round), each anchor alignment triggers mate rescue in the -I/-X window (PairedEndPolicy::otherMate; --fr/--rf/--ff, --dovetail, --no-contain, --no-overlap), concordant pairs are chosen by summed score (ties shuffled with the random source) and both mates get the pair MAPQ (BowtieMapq2 on the best / second-best concordant pair score, perfect and minimum scores summed). kind = concordant (SAM flag 0x2, TLEN from the extreme coordinates, sign by the upstream mate), discordant (one unique alignment per mate that is not concordant) or unpaired (each mate on its own, --no-mixed suppresses them); null mates are unaligned; aligned = false when nothing aligns. XS = best unchosen alignment of the mate. placementMode 'end-to-end' (default) or 'local' (soft-clipped mates: SSE local DP candidates, concordance on the aligned extents, TLEN over the soft-clipped coordinates, the local pair MAPQ table); the DP tie-breaking inside a rectangle is deterministic (Bowtie 2 uses its random source).")]
+    public static AlignReadPairResult AlignReadPair(
+        [Description("Reference sequence.")] string reference,
+        [Description("Mate 1 as sequenced.")] string read1,
+        [Description("Mate 2 as sequenced.")] string read2,
+        [Description("Name of mate 1 (read seed; part before '/').")] string name1 = "",
+        [Description("Name of mate 2.")] string name2 = "",
+        [Description("Phred+33 qualities of mate 1 (same length) or omit.")] string? quality1 = null,
+        [Description("Phred+33 qualities of mate 2 or omit.")] string? quality2 = null,
+        [Description("-I minimum fragment length (default 0).")] int minFragment = 0,
+        [Description("-X maximum fragment length (default 500).")] int maxFragment = 500,
+        [Description("Mate orientation 'fr' (default), 'rf', 'ff' or 'rr'.")] string orientation = "fr",
+        [Description("--dovetail (default false).")] bool dovetail = false,
+        [Description("false = --no-contain (default true).")] bool contain = true,
+        [Description("false = --no-overlap (default true).")] bool overlap = true,
+        [Description("false = --no-mixed: no unpaired mate alignments (default true).")] bool mixed = true,
+        [Description("false = --no-discordant (default true).")] bool discordant = true,
+        [Description("-L seed length 1..32 (omit for the mode preset: 22 end-to-end, 20 local).")] int? seedLength = null,
+        [Description("-D (default 15; halved for pairs).")] int failStreak = 15,
+        [Description("-R re-seed rounds (default 2; halved, rounded up, for pairs).")] int reseeds = 2,
+        [Description("--seed global random seed (default 0).")] long globalSeed = 0,
+        [Description("Placement model: 'end-to-end' (default) or 'local' (Bowtie 2 --local: soft-clipped mates, --ma 2, --score-min G,20,8, TLEN over the soft-clipped coordinates).")] string placementMode = "end-to-end",
+        [Description("-i S,1,C coefficient of the seed interval (omit for the mode preset: 1.15 end-to-end, 0.75 local).")] double? seedIntervalCoefficient = null)
+    {
+        if (reference is null)
+            throw new ArgumentException("Reference cannot be null", nameof(reference));
+        if (read1 is null)
+            throw new ArgumentException("Read1 cannot be null", nameof(read1));
+        if (read2 is null)
+            throw new ArgumentException("Read2 cannot be null", nameof(read2));
+        var orient = (orientation ?? "fr").Trim().ToLowerInvariant() switch
+        {
+            "fr" => global::Seqeron.Genomics.Alignment.SequenceAssembler.PairOrientation.ForwardReverse,
+            "rf" => global::Seqeron.Genomics.Alignment.SequenceAssembler.PairOrientation.ReverseForward,
+            "ff" => global::Seqeron.Genomics.Alignment.SequenceAssembler.PairOrientation.ForwardForward,
+            "rr" => global::Seqeron.Genomics.Alignment.SequenceAssembler.PairOrientation.ReverseReverse,
+            _ => throw new ArgumentException("orientation must be 'fr', 'rf', 'ff' or 'rr'.", nameof(orientation)),
+        };
+        string mode = (placementMode ?? "end-to-end").Trim().ToLowerInvariant();
+        if (mode is not ("end-to-end" or "local"))
+            throw new ArgumentException("placementMode must be 'end-to-end' or 'local'.", nameof(placementMode));
+        var placement = new global::Seqeron.Genomics.Alignment.SequenceAssembler.ReadPlacementOptions
+        {
+            Mode = mode == "local"
+                ? global::Seqeron.Genomics.Alignment.SequenceAssembler.PlacementMode.Local
+                : global::Seqeron.Genomics.Alignment.SequenceAssembler.PlacementMode.EndToEnd,
+            Heuristic = BuildHeuristic(seedLength, failStreak, reseeds, globalSeed, seedIntervalCoefficient),
+        };
+        var policy = new global::Seqeron.Genomics.Alignment.SequenceAssembler.Bowtie2PairedEndPolicy
+        {
+            Orientation = orient,
+            MinFragment = minFragment,
+            MaxFragment = maxFragment,
+            Dovetail = dovetail,
+            Contain = contain,
+            Overlap = overlap,
+            Mixed = mixed,
+            Discordant = discordant,
+        };
+        var r = global::Seqeron.Genomics.Alignment.SequenceAssembler.AlignReadPair(
+            reference, read1, read2, placement, policy, name1, name2, quality1, quality2);
+        static AlignReadPairMateDto? Mate(global::Seqeron.Genomics.Alignment.SequenceAssembler.MateAlignment? m) =>
+            m is { } x ? new AlignReadPairMateDto(x.Position, x.ReferenceEnd, x.Reverse, x.Cigar, x.Score, x.SecondBestScore, x.Mapq, x.TemplateLength, x.SamFlag) : null;
+        return r is null
+            ? new AlignReadPairResult(false, null, null, null, null, null)
+            : new AlignReadPairResult(true, r.Kind.ToString().ToLowerInvariant(), Mate(r.Mate1), Mate(r.Mate2), r.PairScore, r.SecondBestPairScore);
+    }
+
+    [McpServerTool(Name = "place_read_pairs", Title = "Assembly — Place Read Pairs on Contigs (SSPACE mapping step)", ReadOnly = true)]
+    [Description("Places both mates of every read pair on the contigs with the Bowtie 2 placement model of align_read and returns the pairs whose two mates are placed, as placements (contig index, 0-based leftmost start, aligned reference length, reverse strand, mate bases on the contig's forward strand) ready for build_scaffold_links. As SSPACE-Basic's `bowtie -m 1`, with uniqueOnly (default) a mate is placed only when exactly one contig carries a valid alignment and that alignment has no second-best alignment; uniqueOnly = false takes the best-scoring alignment (ties: lower contig). Unplaced pairs are dropped (the input index is not preserved). Mapper deviation: the Bowtie 2 score model, not Bowtie 1 -v.")]
+    public static ReadPairPlacementsResult PlaceReadPairs(
+        [Description("Contig sequences (non-empty).")] string[] contigs,
+        [Description("Read pairs {read1, read2} in the library's sequenced orientation.")] ReadPairDto[] pairs,
+        [Description("Bowtie -m 1: use only uniquely placed mates (default true).")] bool uniqueOnly = true,
+        [Description("Placement model: 'end-to-end' (default) or 'local'.")] string placementMode = "end-to-end",
+        [Description("--rdg constant (default 5).")] int readGapOpen = 5,
+        [Description("--rdg linear term (default 3).")] int readGapExtend = 3,
+        [Description("--rfg constant (default 5).")] int refGapOpen = 5,
+        [Description("--rfg linear term (default 3).")] int refGapExtend = 3,
+        [Description("--mp maximum mismatch penalty (default 6).")] int maxMismatchPenalty = 6,
+        [Description("--mp minimum mismatch penalty (default 2).")] int minMismatchPenalty = 2,
+        [Description("--np (default 1).")] int nPenalty = 1,
+        [Description("--gbar (default 4, >= 1).")] int gapBarrier = 4,
+        [Description("--ma match bonus (local only). Omit for the mode default.")] int? matchBonus = null,
+        [Description("--score-min function 'T,constant,coefficient'; omit for the mode default.")] string? scoreMin = null,
+        [Description("--n-ceil fraction of the read length (default 0.15).")] double? nCeilFraction = null)
+    {
+        if (contigs is null)
+            throw new ArgumentException("Contigs cannot be null", nameof(contigs));
+        if (pairs is null)
+            throw new ArgumentException("Pairs cannot be null", nameof(pairs));
+        var placement = BuildPlacement(placementMode, readGapOpen, readGapExtend, refGapOpen, refGapExtend, maxMismatchPenalty,
+            minMismatchPenalty, nPenalty, gapBarrier, matchBonus, scoreMin, false, nCeilFraction);
+        var result = global::Seqeron.Genomics.Alignment.SequenceAssembler.PlaceReadPairs(
+            contigs, pairs.Select(p => (p.Read1, p.Read2)).ToList(), placement, uniqueOnly);
+        return new ReadPairPlacementsResult(result.Select(p =>
+            new ReadPairPlacementDto(p.Contig1, p.Start1, p.Length1, p.Reverse1, p.Contig2, p.Start2, p.Length2, p.Reverse2, p.Read1, p.Read2)).ToArray());
+    }
+
+    [McpServerTool(Name = "transitive_reduce_string_graph", Title = "Assembly — String Graph Transitive Reduction (Myers Algorithm 1)", ReadOnly = true)]
+    [Description("Myers' (2005) transitive edge reduction of a string graph (Algorithm 1 as implemented by SGA SGTransitiveReductionVisitor): for every node v with out-edges sorted by overhang (ties by target), an edge v -> x is removed when a path v -> w -> x exists with len(v,w) + len(w,x) <= longest(v) + fuzz (stage 1), or when w -> x is the shortest edge of w or shorter than fuzz (stage 2). Decisions use the original graph; with doubleStranded the twin edge (to^1 -> from^1; node id = read*2 + orientation) is removed with it. Returns the remaining edges in input order.")]
+    public static StringGraphEdgesResult TransitiveReduceStringGraph(
+        [Description("Dovetail edges {from, to, overhang, overlap}: a suffix of node `from` overlaps a prefix of node `to`; overhang = bases of `to` not covered by the overlap.")] StringGraphEdgeDto[] edges,
+        [Description("Number of nodes; edge endpoints must lie in [0, nodeCount).")] int nodeCount,
+        [Description("Fuzz of the reduction (SGA FUZZ = 10), >= 0.")] int fuzz = 10,
+        [Description("Edges come with their twins (node u's twin is u ^ 1); the twin of a removed edge is removed too.")] bool doubleStranded = false)
+    {
+        if (edges is null)
+            throw new ArgumentException("Edges cannot be null", nameof(edges));
+        var kept = global::Seqeron.Genomics.Alignment.SequenceAssembler.TransitiveReduceStringGraph(
+            edges.Select(e => new global::Seqeron.Genomics.Alignment.SequenceAssembler.StringGraphEdge(e.From, e.To, e.Overhang, e.Overlap)).ToList(),
+            nodeCount, fuzz, doubleStranded);
+        return new StringGraphEdgesResult(kept.Select(e => new StringGraphEdgeDto(e.From, e.To, e.Overhang, e.Overlap)).ToArray());
+    }
+
+    [McpServerTool(Name = "clean_string_graph", Title = "Assembly — String Graph Clean-up (SGA assemble)", ReadOnly = true)]
+    [Description("The graph clean-up of SGA assemble on an already transitively reduced string graph, in SGA order: edge cap (--max-edges, super repeats), tip trimming (SGTrimVisitor, minTipLength / tipRounds), small-repeat resolution (SGSmallRepeatResolveVisitor), and variation smoothing (SGSmoothingVisitor with the SGSearch breadth-first walk search, bubbleRounds). Input: the sequence of every oriented node (node 2r / 2r+1 = read r forward / reverse complement when doubleStranded), the dovetail edges, and per-read coverage. Returns per-read removal flags, the remaining edges and the counts of super-repeat reads, tip reads, small-repeat edges, bubbles (complex = more than two branches) and bubble reads. Defaults are SGA's (see assemble_string_graph).")]
+    public static StringGraphCleanupDto CleanStringGraph(
+        [Description("Sequence of every oriented node.")] string[] nodeSequences,
+        [Description("Dovetail edges {from, to, overhang, overlap} (with their twins when doubleStranded).")] StringGraphEdgeDto[] edges,
+        [Description("Coverage of every read (>= 1); one entry per read (nodes / strand count).")] int[] coverage,
+        [Description("Two oriented nodes per read (bidirected graph).")] bool doubleStranded = true,
+        [Description("Remove dead-end unitigs shorter than this many bases (SGA -l; default 300); 0 = no tip removal.")] int minTipLength = 300,
+        [Description("Maximum tip-removal rounds (SGA -x, default 10).")] int tipRounds = 10,
+        [Description("Bubble-removal rounds (SGA -b, default 3); 0 = keep every bubble.")] int bubbleRounds = 3,
+        [Description("Maximum divergence of a removed bubble branch (SGA -d, default 0.05).")] double maxBubbleDivergence = 0.05,
+        [Description("Maximum gap divergence (SGA -g, default 0.01).")] double maxBubbleGapDivergence = 0.01,
+        [Description("Maximum indel length (SGA --max-indel, default 20).")] int maxBubbleIndelLength = 20,
+        [Description("true (default, SGA): cumulative indel length; false = longest single indel run.")] bool cumulativeIndelLength = true,
+        [Description("Most branches of a bubble (SGA MAX_WALKS, default 10).")] int maxBubbleWalks = 10,
+        [Description("Longest bubble walk in bases (SGA MAX_DISTANCE, default 5000).")] int maxBubbleDistance = 5000,
+        [Description("Small-repeat resolution length (SGA -r); 0 (default) = off.")] int smallRepeatResolveLength = 0,
+        [Description("Edge cap per read (SGA --max-edges, default 128).")] int maxEdges = 128,
+        [Description("Fuzz carried in the options (SGA FUZZ = 10; the clean-up itself does not reduce edges).")] int fuzz = 10,
+        [Description("SGA SGDuplicateVisitor (default true): keep only the shortest of several edges of a vertex in one direction to the same neighbour vertex.")] bool removeDuplicateEdges = true)
+    {
+        if (nodeSequences is null)
+            throw new ArgumentException("Node sequences cannot be null", nameof(nodeSequences));
+        if (edges is null)
+            throw new ArgumentException("Edges cannot be null", nameof(edges));
+        if (coverage is null)
+            throw new ArgumentException("Coverage cannot be null", nameof(coverage));
+        var options = new global::Seqeron.Genomics.Alignment.SequenceAssembler.StringGraphOptions
+        {
+            Fuzz = fuzz,
+            MinTipLength = minTipLength,
+            TipRounds = tipRounds,
+            BubbleRounds = bubbleRounds,
+            MaxBubbleDivergence = maxBubbleDivergence,
+            MaxBubbleGapDivergence = maxBubbleGapDivergence,
+            MaxBubbleIndelLength = maxBubbleIndelLength,
+            CumulativeIndelLength = cumulativeIndelLength,
+            MaxBubbleWalks = maxBubbleWalks,
+            MaxBubbleDistance = maxBubbleDistance,
+            SmallRepeatResolveLength = smallRepeatResolveLength,
+            MaxEdges = maxEdges,
+            RemoveDuplicateEdges = removeDuplicateEdges,
+        };
+        var r = global::Seqeron.Genomics.Alignment.SequenceAssembler.CleanStringGraph(
+            nodeSequences,
+            edges.Select(e => new global::Seqeron.Genomics.Alignment.SequenceAssembler.StringGraphEdge(e.From, e.To, e.Overhang, e.Overlap)).ToList(),
+            coverage, doubleStranded, options);
+        return new StringGraphCleanupDto(r.RemovedReads.ToArray(),
+            r.Edges.Select(e => new StringGraphEdgeDto(e.From, e.To, e.Overhang, e.Overlap)).ToArray(),
+            r.SuperRepeatReads, r.TipReads, r.SmallRepeatEdges, r.Bubbles, r.ComplexBubbles, r.BubbleReads,
+            r.DuplicateEdges, r.InputStats?.ToString(), r.FinalStats?.ToString());
+    }
+
+    [McpServerTool(Name = "gap_observation_std_dev", Title = "Assembly — Std Dev of Spanning-Pair Distances Given the Gap (BESST)", ReadOnly = true)]
+    [Description("Standard deviation of the observed distance o = o1 + o2 of a spanning mate pair given the gap d between two contigs (BESST stddev_given_d, param_est.py; GapEst model): under the model o has density N(o + d; mean, sd^2) * w(o) / G(d) with the weight w of the contig-end truncation; the result is sqrt(E[X^2] - E[X]^2) of X = o + d with the three linear pieces of w integrated as BESST does (normal mass beyond 5 sd dropped; closed-form centred moments). 0 when the variance is negative or not a number (as BESST).")]
+    public static GapObservationStdDevResult GapObservationStdDev(
+        [Description("Library mean outer insert size (> 0).")] double insertMean,
+        [Description("Library insert size standard deviation (> 0).")] double insertStdDev,
+        [Description("Read length (>= 1).")] int readLength,
+        [Description("Length of the first contig (>= readLength).")] int contig1Length,
+        [Description("Length of the second contig (>= readLength).")] int contig2Length,
+        [Description("Gap size d between the contigs (negative = overlap).")] double gap)
+    {
+        try
+        {
+            return new GapObservationStdDevResult(global::Seqeron.Genomics.Alignment.SequenceAssembler.GapObservationStdDev(
+                insertMean, insertStdDev, readLength, contig1Length, contig2Length, gap));
+        }
+        catch (ArgumentOutOfRangeException ex)
+        {
+            throw new ArgumentException(ex.Message, ex.ParamName, ex);
+        }
     }
 
     #endregion

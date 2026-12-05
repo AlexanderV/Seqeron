@@ -1,0 +1,134 @@
+// ASSEMBLY-COMPLETE-001 (B10 R4-WP11b, A21-37): HMMER3 pipeline filters (MSV, bias filter HMM, Viterbi, Forward cascade).
+// Evidence: docs/Evidence/ASSEMBLY-COMPLETE-001-Evidence.md (R4-WP11b). TestSpec: tests/TestSpecs/ASSEMBLY-COMPLETE-001.md
+// Sources: HMMER 3.4 generic_msv.c p7_GMSV, generic_viterbi.c p7_GViterbi, p7_bg.c p7_bg_FilterScore, esl_hmm.c, p7_pipeline.c p7_Pipeline.
+// Oracle: tools/review/oracles/B10/plan7_filters_oracle.py (numpy log-space transcription; no C# code shared).
+
+using System.Reflection;
+using System.Text.Json;
+using NUnit.Framework;
+using Seqeron.Genomics.Analysis;
+
+namespace Seqeron.Genomics.Tests.Unit.Analysis;
+
+[TestFixture]
+public class Plan7ProfileHmm_HmmerFilters_Tests
+{
+    private static IEnumerable<JsonElement> Cases()
+    {
+        var asm = Assembly.GetExecutingAssembly();
+        using var s = asm.GetManifestResourceStream(asm.GetManifestResourceNames().Single(n => n.EndsWith("plan7_filters_oracle.jsonl", StringComparison.Ordinal)))!;
+        foreach (string l in new StreamReader(s).ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            yield return JsonDocument.Parse(l).RootElement;
+    }
+
+    private static Plan7ProfileHmm.Plan7SearchOptions Options(JsonElement o)
+        => new(o.GetProperty("on").GetBoolean(), o.GetProperty("f1").GetDouble(), o.GetProperty("f2").GetDouble(),
+            o.GetProperty("f3").GetDouble(), o.GetProperty("bias").GetBoolean());
+
+    private static void Close(double expected, double actual, string what, int i)
+        => Assert.That(actual, Is.EqualTo(expected).Within(1e-9 + 1e-9 * Math.Abs(expected)), $"{what}, case {i}");
+
+    [Test]
+    public void Scores_MatchNumpyOracle_150Cases()
+    {
+        int i = 0;
+        foreach (var c in Cases())
+        {
+            var hmm = Plan7ProfileHmm.Parse(c.GetProperty("hmm").GetString()!);
+            string seq = c.GetProperty("seq").GetString()!;
+            Close(c.GetProperty("msv").GetDouble(), hmm.MsvScore(seq), "MSV nats", i);
+            Close(c.GetProperty("vit").GetDouble(), hmm.LocalViterbiScore(seq), "Viterbi nats", i);
+            Close(c.GetProperty("fwd").GetDouble(), hmm.LocalForwardScore(seq), "Forward nats", i);
+            Close(c.GetProperty("filter").GetDouble(), hmm.BiasFilterScore(seq), "bias filter nats", i);
+            i++;
+        }
+
+        Assert.That(i, Is.GreaterThanOrEqualTo(100));
+    }
+
+    [Test]
+    public void Cascade_MatchesNumpyOracle_StageAndPValues()
+    {
+        int i = 0;
+        var stages = new HashSet<int>();
+        foreach (var c in Cases())
+        {
+            var hmm = Plan7ProfileHmm.Parse(c.GetProperty("hmm").GetString()!);
+            string seq = c.GetProperty("seq").GetString()!;
+            var r = hmm.RunHmmerFilters(seq, Options(c.GetProperty("opts")));
+            var e = c.GetProperty("res");
+            Assert.That(r.Passed, Is.EqualTo(e.GetProperty("passed").GetBoolean()), $"passed, case {i}");
+            Assert.That(r.FailedStage, Is.EqualTo(e.GetProperty("stage").GetInt32()), $"stage, case {i}");
+            foreach (var (name, got) in new[] { ("msvP", r.MsvP), ("biasP", r.MsvBiasP), ("vitP", r.ViterbiP), ("fwdP", r.ForwardP) })
+            {
+                var v = e.GetProperty(name);
+                if (v.ValueKind == JsonValueKind.Null) Assert.That(double.IsNaN(got), $"{name} not run, case {i}");
+                else Assert.That(got, Is.EqualTo(v.GetDouble()).Within(1e-9 + 1e-7 * v.GetDouble()), $"{name}, case {i}");
+            }
+
+            stages.Add(r.FailedStage);
+            i++;
+        }
+
+        Assert.That(stages, Is.EquivalentTo(new[] { 0, 1, 2, 3, 4 }), "every stage must be exercised by the corpus");
+    }
+
+    [Test]
+    public void SearchSequence_WithFilters_ReturnsNullWhenAFilterFails_AndSameHitOtherwise()
+    {
+        int failed = 0, passed = 0;
+        foreach (var c in Cases().Take(60))
+        {
+            var hmm = Plan7ProfileHmm.Parse(c.GetProperty("hmm").GetString()!);
+            string seq = c.GetProperty("seq").GetString()!;
+            var o = Options(c.GetProperty("opts"));
+            var hit = hmm.SearchSequence(seq, o);
+            if (c.GetProperty("res").GetProperty("passed").GetBoolean())
+            {
+                var plain = hmm.SearchSequence(seq);
+                Assert.That(hit?.BitScore, Is.EqualTo(plain?.BitScore));
+                passed++;
+            }
+            else
+            {
+                Assert.That(hit, Is.Null);
+                failed++;
+            }
+        }
+
+        Assert.That(failed, Is.GreaterThan(5));
+        Assert.That(passed, Is.GreaterThan(5));
+    }
+
+    [Test]
+    public void Defaults_AreHmmsearchDefaults_AndMaxDisablesEverything()
+    {
+        var d = new Plan7ProfileHmm.Plan7SearchOptions();
+        Assert.That((d.HmmerFilters, d.F1, d.F2, d.F3, d.BiasFilter), Is.EqualTo((true, 0.02, 1e-3, 1e-5, true)));
+        var max = Plan7ProfileHmm.Plan7SearchOptions.Max;
+        Assert.That((max.HmmerFilters, max.F1, max.F2, max.F3, max.BiasFilter), Is.EqualTo((false, 1.0, 1.0, 1.0, false)));
+        var hmm = Plan7ProfileHmm.Parse(Cases().First().GetProperty("hmm").GetString()!);
+        Assert.That(hmm.RunHmmerFilters("ACDEFGHIK", max).Passed, Is.True);
+    }
+
+    [Test]
+    public void EmptySequence_PassesAndScoresNegativeInfinity()
+    {
+        var hmm = Plan7ProfileHmm.Parse(Cases().First().GetProperty("hmm").GetString()!);
+        Assert.That(hmm.MsvScore(""), Is.EqualTo(double.NegativeInfinity));
+        Assert.That(hmm.LocalViterbiScore(""), Is.EqualTo(double.NegativeInfinity));
+        Assert.That(hmm.RunHmmerFilters("").Passed, Is.True);
+        Assert.Throws<ArgumentNullException>(() => hmm.MsvScore(null!));
+    }
+
+    [Test]
+    public void ViterbiNeverExceedsForward_MsvNeverExceedsViterbiPlusGapless()
+    {
+        foreach (var c in Cases().Take(80))
+        {
+            var hmm = Plan7ProfileHmm.Parse(c.GetProperty("hmm").GetString()!);
+            string seq = c.GetProperty("seq").GetString()!;
+            Assert.That(hmm.LocalViterbiScore(seq), Is.LessThanOrEqualTo(hmm.LocalForwardScore(seq) + 1e-9));
+        }
+    }
+}

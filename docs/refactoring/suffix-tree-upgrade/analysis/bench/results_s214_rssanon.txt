@@ -1,0 +1,161 @@
+# S2.14 RssAnon of the builder and of the Structure level, single runs with the 0.5 s poll of /proc/self/status (head = dbe19407 Bench; a1 = DistScratch change without GarbageBound; a2 = the package)
+## base_5e8_a
+total_s	147.00367158	s
+ph1_s	2.015579498	s
+ph23_s	39.302471264	s
+ph45_s	61.772200755	s
+bwt_s	23.55902914	s
+psi_s	5.623365355	s
+file_size	6625019137	bytes
+scratch_peak	6000000000	bytes
+arena_peak	144614520	bytes
+rssanon_peak_mb	341.110784	MB
+rssanon_ph0_mb	10.821632	MB
+rssanon_ph1_mb	64.02048	MB
+rssanon_ph23_mb	104.112128	MB
+rssanon_ph45_mb	341.13536	MB
+rssanon_ph6_mb	229.208064	MB
+rssanon_seal_mb	229.326848	MB
+## a1_5e8_a
+total_s	137.721927253	s
+ph1_s	2.26484697	s
+ph23_s	37.675244455	s
+ph45_s	64.911025665	s
+bwt_s	23.029504941	s
+psi_s	5.448036743	s
+file_size	6625019137	bytes
+scratch_peak	6000000000	bytes
+arena_peak	144614520	bytes
+rssanon_peak_mb	239.394816	MB
+rssanon_ph0_mb	12.16512	MB
+rssanon_ph1_mb	65.306624	MB
+rssanon_ph23_mb	106.590208	MB
+rssanon_ph45_mb	239.394816	MB
+rssanon_ph6_mb	128.466944	MB
+rssanon_seal_mb	128.59392	MB
+## a2_1e8_full
+total_s	20.113367503	s
+ph1_s	0.299573947	s
+ph23_s	7.046087179	s
+ph45_s	8.585518815	s
+bwt_s	1.846150191	s
+psi_s	1.145657847	s
+file_size	1325019393	bytes
+scratch_peak	1200000000	bytes
+arena_peak	141337720	bytes
+rssanon_peak_mb	228.921344	MB
+rssanon_ph0_mb	11.907072	MB
+rssanon_ph1_mb	56.68864	MB
+rssanon_ph23_mb	98.295808	MB
+rssanon_ph45_mb	228.921344	MB
+rssanon_ph6_mb	111.747072	MB
+rssanon_seal_mb	111.792128	MB
+## a2_5e8_full
+total_s	135.981229144	s
+ph1_s	1.88868005	s
+ph23_s	35.098211473	s
+ph45_s	61.814478054	s
+bwt_s	24.207086621	s
+psi_s	8.606243603	s
+file_size	6625019137	bytes
+scratch_peak	6000000000	bytes
+arena_peak	144614520	bytes
+rssanon_peak_mb	235.966464	MB
+rssanon_ph0_mb	12.148736	MB
+rssanon_ph1_mb	65.048576	MB
+rssanon_ph23_mb	103.1168	MB
+rssanon_ph45_mb	235.966464	MB
+rssanon_ph6_mb	124.919808	MB
+rssanon_seal_mb	125.0304	MB
+## a2_5e8_core
+total_s	108.572011177	s
+ph1_s	3.243710278	s
+ph23_s	39.630568991	s
+ph45_s	61.641838853	s
+bwt_s	0	s
+psi_s	0	s
+file_size	4625016065	bytes
+scratch_peak	6000000000	bytes
+arena_peak	144614520	bytes
+rssanon_peak_mb	241.262592	MB
+rssanon_ph0_mb	12.148736	MB
+rssanon_ph1_mb	65.519616	MB
+rssanon_ph23_mb	102.326272	MB
+rssanon_ph45_mb	241.262592	MB
+rssanon_seal_mb	132.05504	MB
+## g1000_build_head
+total_s	242.589692313	s
+ph1_s	5.64661643	s
+ph23_s	67.444193726	s
+ph45_s	108.57223444	s
+bwt_s	39.411156419	s
+psi_s	10.581243216	s
+file_size	13250017793	bytes
+scratch_peak	12000000000	bytes
+arena_peak	148743288	bytes
+rssanon_peak_mb	464.859136	MB
+rssanon_ph0_mb	12.24704	MB
+rssanon_ph1_mb	68.861952	MB
+rssanon_ph23_mb	123.424768	MB
+rssanon_ph45_mb	464.867328	MB
+rssanon_ph6_mb	365.723648	MB
+rssanon_seal_mb	365.93664	MB
+## g1000_build_new
+total_s	290.628370751	s
+ph1_s	5.773045012	s
+ph23_s	80.308824282	s
+ph45_s	126.123612493	s
+bwt_s	52.385600102	s
+psi_s	12.993962044	s
+file_size	13250017793	bytes
+scratch_peak	12000000000	bytes
+arena_peak	148743288	bytes
+rssanon_peak_mb	273.698816	MB
+rssanon_ph0_mb	12.218368	MB
+rssanon_ph1_mb	69.050368	MB
+rssanon_ph23_mb	122.441728	MB
+rssanon_ph45_mb	273.620992	MB
+rssanon_ph6_mb	163.065856	MB
+rssanon_seal_mb	163.074048	MB
+## struct_c100_head
+open_n	100000000	symbols
+open_structure_s	20.24932477	s
+open_structure_scratch_peak_bytes	1199769480	bytes
+open_rssanon_before_mb	3.948544	MB
+open_rssanon_peak_mb	106.299392	MB
+open_result	ok	
+## struct_c100_new
+open_n	100000000	symbols
+open_structure_s	23.660595981	s
+open_structure_scratch_peak_bytes	1199769480	bytes
+open_rssanon_before_mb	3.944448	MB
+open_rssanon_peak_mb	79.982592	MB
+open_result	ok	
+## struct_c500_head
+open_n	500000000	symbols
+open_structure_s	162.075833558	s
+open_structure_scratch_peak_bytes	5998781880	bytes
+open_rssanon_before_mb	3.95264	MB
+open_rssanon_peak_mb	274.538496	MB
+open_result	ok	
+## struct_c500_new
+open_n	500000000	symbols
+open_structure_s	155.69401844	s
+open_structure_scratch_peak_bytes	5998781880	bytes
+open_rssanon_before_mb	3.944448	MB
+open_rssanon_peak_mb	141.750272	MB
+open_result	ok	
+## g1000_struct_head
+open_n	1000000000	symbols
+open_structure_s	305.522161583	s
+open_structure_scratch_peak_bytes	11998153440	bytes
+open_rssanon_before_mb	3.944448	MB
+open_rssanon_peak_mb	448.438272	MB
+open_result	ok	
+## g1000_struct_new
+open_n	1000000000	symbols
+open_structure_s	330.426322221	s
+open_structure_scratch_peak_bytes	11998153440	bytes
+open_rssanon_before_mb	3.948544	MB
+open_rssanon_peak_mb	216.76032	MB
+open_result	ok	

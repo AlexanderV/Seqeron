@@ -1,0 +1,164 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "resolve_repeats_with_read_pairs",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.ResolveRepeatsWithReadPairs",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L64",
+  "description": "Velvet Pebble repeat resolution (Zerbino 2009; Velvet 1.2.10 shortReadPairs.c / scaffold.c / readCoherentGraph.c / run2.c, manual 3.2.3, 4.1.2, 4.2.1): nodes = unitigs of the double-stranded k-mer graph of all reads; unique nodes by the isUniqueSolexa test (length > 50 k-mers, coverage vs expectedCoverage = Velvet -exp_cov); both mates are placed on the nodes, read-pair connections (projectFromReadPair: distance/variance from the insert size) and single-read connections (projectFromSingleRead: reads lying on two nodes, direct counts; singleReadConnections, always on in Velvet) are kept when >= minPairCount paired+direct and >= pairedExpFraction of the expected paired count (summed over the libraries); from every unique node the nodes within insert distance are explored and the unique consistent path through repeat nodes is absorbed, joining unique nodes through the repeat; with scaffolding (Velvet -scaffolding, default yes) a node without a clear path is joined to its opposite node by max(estimated gap, 10) N; 1 + number of libraries rounds (run2.c pebbleRounds). Library 1 = pairs/insertLength/insertStdDev, optional library 2 = pairs2/insertLength2/insertStdDev2 (Velvet -ins_length2, CATEGORIES = 2); matePair[2] = Velvet -shortMatePaired[2] (shadow library: projected in its own pass, skipped where a supported opposite-orientation connection exists); sameStrand[2] = circularised library whose first reads are reverse-complemented first (manual 4.1.2). Pairs are FR (read1 forward, read2 on the opposite strand); insertLength = fragment length (-ins_length). cleanGraph/coverageCutoff run Velvet's pre-resolution cleaning (the DBG unit's tip clipping, Tour Bus, clipTipsHard, -cov_cutoff). Read markers follow fillUpGraph (a read entering a node is annotated (0, j), a read meeting a node twice is blurred). Omitted insertLength = Velvet's estimateLibraryInsertLength, omitted expectedCoverage = -exp_cov auto. correctGraphLocally (localCorrection, default true) runs on a VelvetGraph snapshot of the working nodes before every step. Not modelled: dubious reads (reads on removed nodes simply no longer map), the incremental local-scaffold recentering (recenterNode/absorbExtensionInScaffold: the scaffold is rebuilt from the read mappings after every merge), projectFromLongRead in the Pebble scaffold, long reads (see resolve_repeats_with_long_reads); Velvet 1.2.10 has no max_gap parameter.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "pairs": {
+        "type": "array",
+        "description": "Read pairs {read1, read2} as sequenced (FR)."
+      },
+      "k": {
+        "type": "integer",
+        "description": "k-mer size (>= 2, odd recommended)."
+      },
+      "insertLength": {
+        "type": "number",
+        "description": "Fragment (insert) length > 0 (Velvet -ins_length); omitted = estimated by Velvet's estimateLibraryInsertLength from the pairs whose reads lie on one node (re-estimated at every Pebble round)."
+      },
+      "insertStdDev": {
+        "type": "number",
+        "description": "Insert length standard deviation > 0 (Velvet -ins_length_sd); omitted = insert/10 for a given insert length, the estimated deviation for an estimated one."
+      },
+      "expectedCoverage": {
+        "type": "number",
+        "description": "Expected k-mer coverage of unique regions > 0 (Velvet -exp_cov); omitted = Velvet '-exp_cov auto' (length-weighted median node coverage, estimated_cov)."
+      },
+      "minPairCount": {
+        "type": "integer",
+        "description": "Velvet -min_pair_count (default 5).",
+        "default": 5
+      },
+      "pairedExpFraction": {
+        "type": "number",
+        "description": "Velvet -paired_exp_fraction (default 0.1).",
+        "default": 0.1
+      },
+      "minContigLength": {
+        "type": "integer",
+        "description": "Contigs shorter than this are dropped (default 0).",
+        "default": 0
+      },
+      "extraReads": {
+        "type": "array",
+        "description": "Optional additional unpaired reads that contribute to the graph."
+      },
+      "singleReadConnections": {
+        "type": "boolean",
+        "description": "Single-read (direct) connections, Velvet projectFromSingleRead (default true = Velvet).",
+        "default": true
+      },
+      "scaffolding": {
+        "type": "boolean",
+        "description": "Velvet -scaffolding (default true): gap jumps with N.",
+        "default": true
+      },
+      "matePair": {
+        "type": "boolean",
+        "description": "Library 1 is a mate-pair (shadow) library, Velvet -shortMatePaired yes (default false).",
+        "default": false
+      },
+      "sameStrand": {
+        "type": "boolean",
+        "description": "Library 1 reads are same-strand (circularisation): the first read of each pair is reverse-complemented (Velvet manual 4.1.2; default false = FR).",
+        "default": false
+      },
+      "pairs2": {
+        "type": "array",
+        "description": "Optional second library (Velvet -shortPaired2): read pairs {read1, read2}."
+      },
+      "insertLength2": {
+        "type": "number",
+        "description": "Second library fragment length > 0 (Velvet -ins_length2); omitted = estimated."
+      },
+      "insertStdDev2": {
+        "type": "number",
+        "description": "Second library fragment length standard deviation > 0 (Velvet -ins_length2_sd); omitted = insert/10 or the estimated deviation."
+      },
+      "matePair2": {
+        "type": "boolean",
+        "description": "Second library is a mate-pair (shadow) library, Velvet -shortMatePaired2 yes (default false).",
+        "default": false
+      },
+      "sameStrand2": {
+        "type": "boolean",
+        "description": "Second library reads are same-strand (circularisation), see sameStrand (default false).",
+        "default": false
+      },
+      "cleanGraph": {
+        "type": "boolean",
+        "description": "Run Velvet's graph cleaning first (tip clipping, correctGraph = Tour Bus, clipTipsHard; default false = raw unitig graph).",
+        "default": false
+      },
+      "coverageCutoff": {
+        "type": "number",
+        "description": "Velvet -cov_cutoff (0 = off): nodes with total k-mer coverage / length below it are removed before Pebble.",
+        "default": 0
+      },
+      "localCorrection": {
+        "type": "boolean",
+        "description": "Velvet runs correctGraphLocally (local tip clipping and Tour Bus that handicap nodes of the marked area) before every Pebble step (default true = Velvet; false = the earlier behaviour).",
+        "default": true
+      }
+    },
+    "required": [
+      "pairs",
+      "k"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "contigs": {
+        "type": "array",
+        "description": "Strand-canonical contigs, longest first."
+      },
+      "contigCount": {
+        "type": "integer",
+        "description": "Number of contigs."
+      },
+      "longestContig": {
+        "type": "integer",
+        "description": "Longest contig length."
+      },
+      "totalLength": {
+        "type": "integer",
+        "description": "Total contig length."
+      }
+    },
+    "required": [
+      "contigs"
+    ]
+  },
+  "errors": [
+    {
+      "message": "ArgumentException: pairs is null"
+    },
+    {
+      "message": "ArgumentOutOfRangeException: k < 2, insertLength/insertStdDev/expectedCoverage <= 0, negative minPairCount/pairedExpFraction/minContigLength"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Minimal call",
+      "input": {
+        "pairs": [
+          {
+            "read1": "ACGTTGCAAGCTTGCATGCA",
+            "read2": "TGCATGCAGGCTAAGCTTAC"
+          }
+        ],
+        "k": 7,
+        "insertLength": 200,
+        "insertStdDev": 15,
+        "expectedCoverage": 10
+      }
+    }
+  ]
+}

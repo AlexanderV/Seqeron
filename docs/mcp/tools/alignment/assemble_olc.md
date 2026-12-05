@@ -18,17 +18,26 @@ Assembles input reads into contigs using the overlap–layout–consensus approa
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L61](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L61)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L214](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L214)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `reads` | array<string> | Yes | Input sequence reads. |
-| `minOverlap` | integer | No | Minimum overlap length to accept (bp). (default: 20) |
-| `minIdentity` | number | No | Minimum identity ratio for an overlap to be accepted (0.0-1.0). (default: 0.9) |
+| `minOverlap` | integer | No | Minimum overlap length to accept (bp). Default 20: a Seqeron convenience (= ABySS MergeContigs minOverlap); the OLC reference (GREEDY, Langmead greedy_scs) has no minimum. (default: 20) |
+| `minIdentity` | number | No | Minimum identity ratio for an overlap to be accepted (0.0-1.0). Default 0.9: a Seqeron convenience (= ABySS MergeContigs minIdentity); the OLC reference has none. (default: 0.9) |
 | `kmerSize` | integer | No | K-mer size (unused by OLC path; part of shared assembly parameters). (default: 31) |
-| `minContigLength` | integer | No | Minimum contig length to keep (bp). (default: 100) |
+| `minContigLength` | integer | No | Minimum contig length to keep (bp). Default 100: a Seqeron convenience; the OLC reference has none. (default: 100) |
+| `includeReverseComplement` | boolean | No | Treat reads as double-stranded DNA (Myers 2005 bidirected overlap graph): overlaps between a read and the reverse complement of another join into one contig; each contig/reverse-complement pair is reported once (as the smaller string). Default false = single-strand GREEDY shortest-common-superstring model (Blum 1994). (default: false) |
+| `allowIndels` | boolean | No | Allow insertions/deletions in overlaps (affine-gap overlap alignment, gapped multiple-alignment consensus). Default false = ungapped Hamming overlaps. (default: false) |
+| `matchScore` | number | No | allowIndels only: score of a compatible column (default 5, ABySS). |
+| `mismatchScore` | number | No | allowIndels only: score of an incompatible column (default -4, ABySS). |
+| `gapOpen` | number | No | allowIndels only: score of the first column of a gap, <= 0 (default -12, ABySS). |
+| `gapExtend` | number | No | allowIndels only: score of each further gap column, <= 0 (default -4, ABySS). |
+| `pruneTips` | boolean | No | Opt-in terminal-branch (tip) pruning before the greedy layout (Langmead OLC notes p.26: error-induced dead-end branches should be pruned; precise rule = SGA SGTrimVisitor on the transitively reduced overlap graph, Myers 2005). Default false: the OLC reference (greedy_scs) has no pruning. (default: false) |
+| `minTipLength` | integer | No | pruneTips only: a unit with a dead end shorter than this many bases is removed (SGA assemble -l, default 300). (default: 300) |
+| `tipRounds` | integer | No | pruneTips only: maximum tip-removal rounds (SGA assemble -x, default 10). (default: 10) |
 
 ## Output Schema
 
@@ -36,7 +45,7 @@ Assembles input reads into contigs using the overlap–layout–consensus approa
 |-------|------|-------------|
 | `contigs` | array<string> | Assembled contig sequences. |
 | `totalReads` | integer | Number of input reads. |
-| `assembledReads` | integer | Number of reads incorporated. |
+| `assembledReads` | integer | Reads placed (as layout members or contained reads) in a reported contig, i.e. one that passes `minContigLength` (Velvet `usedReads`). |
 | `n50` | number | N50 contig length. |
 | `longestContig` | integer | Longest contig length (bp). |
 | `totalLength` | integer | Total assembled length (bp). |
@@ -46,6 +55,7 @@ Assembles input reads into contigs using the overlap–layout–consensus approa
 | Code | Message |
 |------|---------|
 | 4001 | Assembly failed |
+| 4002 | The overlap scoring options apply only with allowIndels = true; a score is not finite, or gapOpen / gapExtend > 0 |
 
 ## Examples
 
@@ -116,5 +126,5 @@ Reads `AAAAACCCCC` and `CCCCCGGGGG` share a 5-bp `CCCCC` suffix/prefix overlap, 
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L61](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L61)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L214](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L214)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

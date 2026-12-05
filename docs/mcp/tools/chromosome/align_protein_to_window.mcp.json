@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "align_protein_to_window",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "GenomeAssemblyAnalyzer.AlignProteinToWindow",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L101",
+  "description": "Local spliced alignment of one protein to one nucleotide window on the coding strand with the miniprot scoring model of find_spliced_protein_hits (BLOSUM62 residue-codon scores, protein gap 11 + k, frameshift / stop 23, introns in phase 0/1/2 at 29 + donor + acceptor penalties by splice signal). Returns the best alignment (score, 0-based inclusive nucleotide and residue spans, identities, frameshifts, exons with their residue ranges, introns, stopCodons / exonStopCodons / distStop / hasTerminalStop as miniprot n_stop, dist_stop and the terminal stop_codon rule) or aligned = false when no positive alignment exists. minIntron is the shortest intron allowed; the window may hold at most 6,000,000 nucleotides x residues.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "protein": {
+        "type": "string",
+        "description": "Protein (amino-acid letters)."
+      },
+      "nucleotides": {
+        "type": "string",
+        "description": "Nucleotide window on the coding strand."
+      },
+      "minIntron": {
+        "type": "integer",
+        "description": "Minimum intron length in nucleotides (default 30). (default: SourceGa.DefaultSplicedMinIntron)"
+      },
+      "geneticCode": {
+        "type": "integer",
+        "description": "NCBI genetic code (translation table) number of the codon scoring, default 1 = Standard. (default: 1)"
+      }
+    },
+    "required": [
+      "protein",
+      "nucleotides"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "aligned": {
+        "type": "boolean"
+      },
+      "score": {
+        "type": "integer"
+      },
+      "nucStart": {
+        "type": "integer"
+      },
+      "nucEnd": {
+        "type": "integer"
+      },
+      "residueStart": {
+        "type": "integer"
+      },
+      "residueEnd": {
+        "type": "integer"
+      },
+      "identities": {
+        "type": "integer"
+      },
+      "frameshifts": {
+        "type": "integer"
+      },
+      "exons": {
+        "type": "array"
+      },
+      "introns": {
+        "type": "array"
+      },
+      "stopCodons": {
+        "type": "integer"
+      },
+      "distStop": {
+        "type": "integer"
+      },
+      "hasTerminalStop": {
+        "type": "boolean"
+      },
+      "exonStopCodons": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        }
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "Invalid argument (null input, out-of-range value or invalid combination); the message names the parameter"
+    }
+  ],
+  "examples": []
+}

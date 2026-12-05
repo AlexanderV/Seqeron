@@ -5,19 +5,21 @@
 | Algorithm Group | Extended Assembly |
 | Test Unit ID | ASSEMBLY-SCAFFOLD-001 |
 | Related Projects | Seqeron.Genomics.Alignment |
-| Implementation Status | Simplified |
-| Last Reviewed | 2026-06-13 |
+| Implementation Status | Implemented (greedy path merging with σ-guided interleaving, happy/unhappy test, opt-in transitive reduction; see §5.3, §5.6) |
+| Last Reviewed | 2026-12-03 |
 
 ## 1. Overview
 
 Scaffolding orders and orients a set of contigs into longer sequences (scaffolds) using
 paired-end / mate-pair link information, bridging the unknown stretches between contigs with runs
-of the gap character `N` [1][4]. This unit consumes pre-computed links — each a triple
-`(contig1, contig2, gapSize)` giving an estimated inter-contig distance — and emits the scaffolds:
-contigs along a link path are concatenated, interspersed with a run of `N` whose length is the
-distance estimate [1]. It is deterministic and specification-driven; the upstream maximum-likelihood
-gap estimator [1][3] is out of scope. It should be used to assemble final scaffold strings once
-link order and gap estimates are known.
+of the gap character `N` [1][4]. This unit consumes pre-computed links — `(contig1, contig2, gapSize)`
+triples, or oriented, weighted `ScaffoldLink`s — selects a consistent set of them with the greedy
+path-merging rule [5], and emits the scaffolds: oriented contigs along a path are concatenated,
+interspersed with a run of `N` whose length is the distance estimate [1], and a negative estimate
+whose overlap is confirmed by the sequences is collapsed [1][6]. It is deterministic and specification-driven. The gap estimates themselves can be
+computed with `SequenceAssembler.EstimateGapSize` (maximum-likelihood GapEst estimator [3]),
+`MateEdgeLength` and `BundleMateEdges` (Huson et al. 2002 §2.1–2.2 [5], see §5.5); `Scaffold` itself still takes the
+finished `gapSize` (and optionally σ) per link.
 
 ## 2. Scientific / Formal Basis
 
@@ -39,20 +41,38 @@ when `g > 0` [1].
 
 A distance estimate may be negative, "indicating that the two contigs should in fact overlap" [1];
 this case is frequent because a de Bruijn assembler splits contigs at a node leaving an overlap of
-one k-mer length [3]. When the overlap is not resolved, no positive run of `N` represents it. The
+one k-mer length [3]. "If such an overlap is indeed found in the contig overlap graph, the two
+contigs are merged" [1]; ABySS `MergeContigs` merges when the last −d bases of the scaffold so far
+and the first −d bases of the next contig agree (equal ignoring case, or one is `N`) [6]. When the
+overlap is not found, no positive run of `N` represents it. The
 governing file-format convention requires gap lengths to be positive — "Negative gaps and gap lines
 with zero length are not valid" — and for "negative gaps, or gaps of unknown size, use … 100 as the
 gap size, since 100 is the GenBank/EMBL/DDBJ standard for gaps of unknown size" [2].
+
+### 2.3 Greedy path merging and orientation
+
+The contig-mate-pair graph has two nodes per contig (its two ends) joined by a contig edge; a link
+(mate-edge) joins one end of each of two contigs and carries a weight (number of mate pairs) and a
+length (the gap; negative = overlap) [5 §2]. Huson, Reinert & Myers' Algorithm 5.1 [5 §5]: select
+all contig edges; "for each mate-edge e in descending order of weight", if its end nodes lie on
+different selected paths P1 ≠ P2, merge them, maintaining "the invariant that every node is
+adjacent to at most two selected edges". Bambus likewise "joins together contigs with the most links
+first" [4]. A selected path is a scaffold: an ordering *and orientation* of its contigs. A link
+`A(o1) → B(o2), d` (ABySS notation `A+ B-,d`; AGP orientation `+`/`-`) joins the exit end of A
+(3′ if `+`, 5′ if `-`) to the entry end of B (5′ if `+`, 3′ if `-`); read from the other strand it is
+`B(¬o2) → A(¬o1), d`.
 
 ### 2.4 Properties and Invariants
 
 | ID | Invariant | Holds because |
 |----|-----------|---------------|
 | INV-01 | A `gapSize > 0` link emits a contiguous run of exactly `gapSize` gap characters between the two contigs | Run length = distance estimate [1] |
-| INV-02 | A non-positive estimate (`gapSize ≤ 0`) emits exactly 100 gap characters | GenBank/EMBL/DDBJ unknown-gap length [2] |
-| INV-03 | Scaffold length over a followed path = Σ(contig lengths) + Σ(emitted gap lengths) | Concatenation + gap runs [1] |
-| INV-04 | Each contig appears in exactly one scaffold | Scaffold is a path of distinct contigs [4] |
-| INV-05 | Contig substrings are preserved verbatim and in link order within a scaffold | "sequences … are concatenated" [1] |
+| INV-02 | `gapSize = 0`, or `gapSize < 0` whose −gapSize overlap does not agree (or exceeds a contig / the bases since the last gap), emits exactly `unknownGapLength` (default 100) gap characters; an agreeing overlap is collapsed | [2]; [1][6] |
+| INV-03 | Scaffold length over a path = Σ(contig lengths) + Σ(emitted gap lengths) − Σ(collapsed overlaps) | Concatenation + gap runs [1], overlap merge [6] |
+| INV-04 | Each contig appears in exactly one scaffold, in one orientation | Selected paths cover the nodes disjointly [5] |
+| INV-05 | Each contig (or its reverse complement, for `-`) is preserved verbatim, in path order | "sequences … are concatenated" [1] |
+| INV-06 | Every contig end carries at most one selected link; selected links form no cycle | Algorithm 5.1 invariant, P1 ≠ P2 [5] |
+| INV-07 | A heavier link is considered before a lighter one; equal weights in input order | "descending order of weight" [5]; most links first [4] |
 
 ## 3. Contract
 
@@ -61,48 +81,62 @@ gap size, since 100 is the GenBank/EMBL/DDBJ standard for gaps of unknown size" 
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
 | `contigs` | `IReadOnlyList<string>` | required | Contigs indexed by position | non-null; indices referenced by links |
-| `links` | `IReadOnlyList<(int contig1, int contig2, int gapSize)>` | required | Ordering links with gap estimates (characters) | non-null; out-of-range / self indices ignored |
+| `links` | `IReadOnlyList<(int contig1, int contig2, int gapSize)>` | required | Forward links (both `+`, weight 1) | non-null; each index in `[0, contigs.Count)` and `contig1 ≠ contig2` (else `ArgumentOutOfRangeException` / `ArgumentException`) |
+| `links` (overload) | `IReadOnlyList<ScaffoldLink>` | required | `ScaffoldLink(Contig1, Contig2, GapSize, Contig1Reversed=false, Contig2Reversed=false, Weight=1)` | non-null; `Weight ≥ 1` else `ArgumentOutOfRangeException` |
+| `links` σ | `ScaffoldLink.StdDev` | 0 | σ(e) of the distance; > 0 enables interleaving + happy test (§5.6) | finite, ≥ 0 else `ArgumentOutOfRangeException` |
+| `transitiveReduction` | `bool` | false | Huson §2.3 reduction of the links first (§5.6) | – |
 | `gapCharacter` | `char` | `'N'` | Character used to fill gaps | any char |
+| `unknownGapLength` | `int` | 100 (`SequenceAssembler.DefaultUnknownGapLength`) | Gap characters emitted for a gap of unknown size (zero estimate, unresolved negative estimate); AGP v2.1 uses 100, ABySS/SSPACE a single `n` (= 1) | ≥ 1 else `ArgumentOutOfRangeException` (A5-4a) |
 
 ### 3.2 Output / Return Value
 
 | Field | Type | Description |
 |-------|------|-------------|
-| (return) | `IReadOnlyList<string>` | One string per scaffold; contigs joined in link order with gap-character runs between them |
+| (return) | `IReadOnlyList<string>` | One string per scaffold, listed by the scaffold's lowest contig index |
 
 ### 3.3 Preconditions and Validation
 
-Null `contigs` or `links` raise `ArgumentNullException`. An empty `contigs` list returns an empty
-result. Link indices are 0-based positions into `contigs`; a link whose `contig1` or `contig2` is
-out of range, or whose endpoints are equal, is ignored. A contig is placed into at most one
-scaffold; a link to an already-placed contig is skipped. Contigs not reached by any followed link
-each become their own single-contig scaffold, emitted in ascending index order. Case is preserved;
-no alphabet normalization is performed.
+Null `contigs` or `links` raise `ArgumentNullException`; a null contig raises `ArgumentException`. An empty
+`contigs` list returns an empty result. Link indices are 0-based positions into `contigs`; a link whose
+`contig1` or `contig2` is out of range raises `ArgumentOutOfRangeException` and one whose endpoints are equal
+raises `ArgumentException` (invalid links are rejected eagerly, never silently dropped; R1-WP2 / A5-6). Contigs without a selected link are
+single-contig scaffolds. Case is preserved; reverse complements use the Core IUPAC complement.
 
 ## 4. Algorithm
 
 ### 4.1 High-Level Steps
 
-1. Validate `contigs`/`links` non-null; empty contigs → empty result.
-2. Index the forward links out of each contig (in-range, distinct endpoints), preserving input order.
-3. For each contig not yet placed, in ascending index order, start a new scaffold with that contig.
-4. Follow the link path: append the first unplaced successor preceded by a gap run of `gapSize`
-   characters (`gapSize > 0`) or 100 characters (`gapSize ≤ 0`); mark it placed; repeat.
-5. Emit the assembled scaffold string.
+1. Validate `contigs`/`links` non-null and weights ≥ 1; empty contigs → empty result.
+2. Sort links by descending weight (stable: input order breaks ties) [5].
+3. For each link (in-range, distinct contigs): let `x` = exit end of contig1, `y` = entry end of
+   contig2. Select it iff `x` and `y` carry no selected link and the contigs are on different paths
+   (union–find); record the gap on the join. Otherwise it is a conflict (branch) or a cycle and is
+   dropped.
+4. For each path (by lowest contig index): read it from a terminal contig (free end first), each
+   contig in the orientation the joins imply; keep the reading with more forward contigs (tie: the
+   lowest-index contig forward).
+5. Spell it: `gap > 0` → `gap` gap characters; `gap < 0` with an agreeing −gap overlap → collapse
+   via `MergeContigs(tail, next, −gap, resolveOverlapConflicts: true)`; otherwise 100 gap characters.
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
-- Gap length rule: `gapLength = gapSize > 0 ? gapSize : 100`. The constant 100 is the
-  GenBank/EMBL/DDBJ standard length for a gap of unknown size [2].
+- Selection: descending weight, end nodes free, no cycle (Algorithm 5.1 restricted to end-to-end
+  merges) [5].
+- Orientation of the reported strand: majority of contigs forward (SSPACE reverses a scaffold that
+  is wholly reverse-complemented [7]); tie → lowest-index contig forward. Forward-only links always
+  yield forward scaffolds.
+- Overlap: agreement = equal ignoring case, or either base `N` (ABySS `createConsensus`) [6]; the
+  overlap may not exceed the next contig or the bases placed since the previous gap.
+- Gap length: positive estimate verbatim [1]; otherwise 100 — the GenBank/EMBL/DDBJ standard length
+  for a gap of unknown size, also mandated for negative gaps [2].
 
 ### 4.3 Complexity
 
 | Operation | Time | Space | Notes |
 |-----------|------|-------|-------|
-| `Scaffold` | O(n + L + S) | O(n + L + S) | n = contigs, L = links (indexed once), S = total output length including gaps |
+| `Scaffold` | O(n + L log L + S) | O(n + L + S) | n = contigs, L = links (sorted once), S = total output length including gaps |
 
-This is below O(n²); no property-based-test / benchmark requirement applies (Definition of Done
-mandates those only for O(n²)+ algorithms). The dominant term is producing the output string `S`.
+This is below O(n²). The dominant term is producing the output string `S`.
 
 ## 5. Implementation Notes
 
@@ -110,45 +144,165 @@ mandates those only for O(n²)+ algorithms). The dominant term is producing the 
 
 **Implementation location:** [SequenceAssembler.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs)
 
-- `SequenceAssembler.Scaffold(contigs, links, gapCharacter)`: joins ordered contigs into scaffolds with gap-character runs.
+- `SequenceAssembler.Scaffold(contigs, IReadOnlyList<(int,int,int)> links, gapCharacter)`: forward links, weight 1 (delegates).
+- `SequenceAssembler.Scaffold(contigs, IReadOnlyList<ScaffoldLink> links, gapCharacter)`: oriented, weighted links.
+- MCP `scaffold_contigs` (Alignment server) delegates; `ContigLinkInput` carries the optional orientation flags and weight.
 
 ### 5.2 Current Behavior
 
-Links are indexed into a dictionary keyed by `contig1`, preserving input order so the first declared
-forward link wins on ties. The path is followed greedily from each unplaced contig; the first
-successor not yet placed is appended. This is a search/matching-adjacent unit only in the loose
-sense of "find the next link"; it performs **no substring search** over sequence data (it indexes by
-integer contig id), so the repository suffix tree is **not applicable** and is not used. Overlap
-resolution for negative gap estimates is not performed; such estimates fall back to the unknown-gap
-placeholder.
+See §4 and §5.6. Reverse complement: Core `SequenceExtensions.TryGetReverseComplement`; overlap collapse:
+`SequenceAssembler.MergeContigs`. No substring search over sequence data is performed (links are
+integer contig ids), so the suffix tree is not applicable.
 
 ### 5.3 Conformance to Theory / Spec
 
-**Implemented (verbatim from the cited theory/spec):**
+**Implemented:** interleaving merge (Alg. 5.2) with the happy/unhappy gain test and opt-in transitive reduction for σ-carrying links (§5.6); greedy selection in descending weight with the ≤ 2-selected-edges-per-node and
+P1 ≠ P2 rules [5]; orientation via bidirected end nodes [5][6]; gap runs of the estimated length [1];
+overlap collapse when the −d bases agree [1][6]; 100-character unknown gap otherwise [2].
 
-- Contigs along a link path are concatenated, interspersed with a run of the gap character of length
-  equal to the (positive) distance estimate [1].
-- Non-positive / unknown gaps emit the GenBank/EMBL/DDBJ standard length of 100 characters [2].
-- Each contig appears in exactly one scaffold; unlinked contigs become length-1 scaffolds [4].
+**Not implemented (documented):**
 
-**Intentionally simplified:**
+- `Scaffold` itself takes already-bundled contig-level links; the SSPACE read-pair counting, `-k` / `-a` / `-z` filters and
+  layout [7] are the separate step `BuildScaffoldLinks` (§5.7), fed from unaligned pairs by `BuildScaffoldLinksFromPairs` (§5.7.1). Huson's biconnected-component pruning of the
+  transitive-reduction search (§2.3) is implemented (R4-WP8, A21-30, §5.6): it only prunes paths that cannot close a cycle with the reduced edge, so it
+  does not change the result (property-tested). Huson §6 "additional combinatorial constraints" are the opt-in `combinatorialConstraints` (§5.6.1); without it the placement is fully determined by the guiding edge's distance.
+- Velvet Pebble read-pair repeat resolution on the de Bruijn graph (as opposed to contig-level scaffolding) is the separate opt-in `ResolveRepeatsWithReadPairs`, De_Bruijn_Graph_Assembly.md §5.3.2 (R1-WP31); its `-scaffolding` gap jumps (N runs of `max(distance - L/2 - L'/2, 10)`, F561), single-read connections (F560) and second / mate-pair (shadow) libraries with the circularised-library orientation (F562) are modelled (§5.3.2); `correctGraphLocally` and Velvet's incremental local-scaffold recentering are not. Long-read repeat resolution (Velvet Rock Band) is the separate opt-in `ResolveRepeatsWithLongReads`, De_Bruijn_Graph_Assembly.md §5.3.3 (R4-WP7a).
+- (Implemented since R1-WP18, A5-4b, §5.9: ABySS's fallback gapped overlap alignment and IUPAC union consensus.)
+- Gap-distance estimation is a separate step (§5.5); `Scaffold` takes the finished `gapSize`. GapEst's `stddev_given_d` and BESST's
+  library insert-size estimator are in §5.5.1 (R2-WP7); BESST's log-normal gap estimator (`log_normal_param_est.GapEstimator`, the consumer of the log-normal library parameters) is §5.5.2 (R2-WP8). (An earlier "Not implemented: EM estimators" sentence was removed in R4-WP11b, A21-44: neither GapEst nor BESST uses an EM estimator, see the Evidence file.)
 
-- Negative-estimate overlap resolution: a negative estimate indicates the contigs overlap [1][3];
-  **consequence:** instead of merging the contigs, a 100-character placeholder gap is emitted, so an
-  overlapping pair is not collapsed here (use `MergeContigs` for known overlaps).
-- Gap-distance estimation: the maximum-likelihood / EM estimator [1][3] is upstream; **consequence:**
-  the caller supplies `gapSize`; this unit does not derive it from read alignments.
+### 5.6.1 Combinatorial constraints (R2-WP4, A19-15)
 
-**Not implemented:**
+`Scaffold(…, combinatorialConstraints: true)` implements Huson §6 [5]. When a σ-carrying guide merges P1 into P2 and σ is large, the contig's slot in P2 is not fixed by the guide: the order is taken from further mate-edges — (a)/(b) an unselected edge between the active path and a contig X of P2 puts it before/after X; (c)/(d) through a third path P3: edge c (active a — Y in P3) and d (X in P2 — Z in P3): `a<Y, Y≤Z, Z<X ⇒ a<X` and `X<Z, Z≤Y, Y<a ⇒ X<a`. The paper's implementation hint is followed: every contig carries its path number (union-find root; P3 ≠ P1, P2) and the parity condition is the orientation check (both edges must read P3 in one orientation). **Interpretation** (the paper gives no scoring): the constraints choose among the integer placements of P1 within the guide's ±⌊3σ⌋ window (the §3 tolerance) by maximal satisfied-minus-violated link weight (third-path pair: min of both weights); ties go to the guide's exact distance, then the smaller shift; a placement moved off the exact distance must fit into a gap (≥ 1 base to its neighbours of the other path). No constraint ⇒ exact distance (no behaviour change, default off). The whole P1 moves rigidly (the paper zippers contig by contig). Oracle `scaffold_huson6_oracle.py`: 400/400 random link graphs, 61 change the result.
 
-- Contig orientation (reverse-complementing contigs on `-` strand links); **users should rely on:**
-  pre-oriented contigs supplied in the correct strand.
+### 5.6 Interleaving merge and transitive reduction (R1-WP15, A5-1, A5-3)
+
+`ScaffoldLink.StdDev` (σ(e), default 0 = unknown) and `Scaffold(…, transitiveReduction: false)`. With every σ = 0 and the flag
+off the behaviour is exactly that of §4 (end-to-end joins only; a link hitting a path interior is a conflict).
+
+- **Layout φ** [5 §5]: a selected path is an ordering and orientation of contigs: φ(first contig) = 0, each next contig starts
+  at (end of the previous) + (gap of the selected edge); contig edge length = contig length. Mirror image = the path read from the
+  other strand.
+- **Happy edge** [5 §3]: for a link a(o1) → b(o2), m, σ whose contigs are on the layout: in the orientations o1, o2 the distance
+  `φ(start b) − φ(end a)` (mirrored if both orientations are inverted) must satisfy `|distance − m| ≤ 3σ`; any other relative
+  orientation is unhappy. H(P) / U(P) = total weight of happy / unhappy σ-links with both contigs on P (including unselected chords).
+- **Algorithm 5.2 (merging two paths guided by e0)** [5 §5, Fig. 3]: P1 is placed in P2's coordinates so e0's distance holds
+  exactly (end of a + m = start of b); the contigs of both paths are then ordered by position, i.e. P1 is zippered into P2 to the
+  right and left of e0; the gaps of the merged path (the *inferred edges*) are the distances between consecutive contigs.
+  The paper says merging fails when the active contig "must overlap with some contig in P2 by a significant amount, but no such
+  alignment (of sufficiently high quality) exists". Here: it fails when (i) the guide's overlap exceeds either contig, (ii) two contigs of
+  different paths overlap other than as one adjacent overlap whose bases agree (the same agreement test as the overlap collapse
+  of §4, equal ignoring case or N; the guided pair itself keeps the end-to-end semantics, i.e. a non-agreeing overlap becomes the
+  unknown gap at spelling), (iii) a path's own contig order would change. **Interpretation:** the paper leaves "significant" and
+  "sufficiently high quality" unspecified; exact positions with sequence-confirmed adjacent overlaps are used, and σ is not
+  propagated to inferred edges (only original mate-edges count in H/U).
+- **Algorithm 5.1 gain test** [5 §5]: the merge is kept iff `H(P) − (H(P1)+H(P2)) ≥ U(P) − (U(P1)+U(P2))`. This test is part of
+  Algorithm 5.1 itself, so it applies to every σ-carrying guide; σ = 0 links never enter it, hence no behaviour change without σ.
+- **Transitive reduction** [5 §2.3] `SequenceAssembler.TransitiveReduceLinks(contigLengths, links, c = 3, maxMateEdges = 5)`:
+  mate-edge e (v, w) is removed if an alternating path P of ≥ 2 mate-edges and contig edges (≤ 5 mate-edges, no repeated node)
+  joins v and w with `|l(e) − l(P)| ≤ C·max{σ(e), σ(P)}`, `l(P) = Σ l(mᵢ) + Σ l(bᵢ)`, `σ(P) = √Σ σ(mᵢ)²`; the weight of every mᵢ grows
+  by w(e). Edges are tried longest first, each against the first qualifying path in depth-first order (the paper does not fix the
+  order). The reduced list feeds the greedy merge (`transitiveReduction: true`; MCP `transitiveReduction`).
+  *Biconnected pruning (R4-WP8, A21-30).* The paper's branch-and-bound search is run "if we first compute the set of biconnected components of the graph and then only
+  consider paths that stay within the same component, as two nodes must be in the same component to admit a reduction". The graph is the contig-mate-pair graph (nodes = contig ends,
+  edges = contig edges and mate-edges); its blocks are computed once with the Hopcroft & Tarjan (1973) edge-stack algorithm (`BiconnectedEdgeBlocks`, iterative, parallel edges handled, a
+  self-loop has no block); a path edge (mate-edge or contig edge) is only followed when it lies in the block of the edge being reduced. A reduction path P closes a simple cycle with
+  the reduced edge e and every edge of a simple cycle lies in one block, so the pruning **cannot change the result** (verified on 400 + 400 random link graphs, identical lists and weights) and
+  only cuts the search (162 of 400 oracle graphs explore fewer path extensions).
+- Oracle: `tools/review/oracles/B10/scaffold_zipper_oracle.py` (independent port, absolute-coordinate paths).
+
+### 5.5 Gap-size estimation (R1-WP11, A5-5)
+
+- `SequenceAssembler.MateEdgeLength(m, l(B), p1(f), p1(g))` = `m − (l(B) − p1(f)) − p1(g)` [5 §2.1].
+- `SequenceAssembler.BundleMateEdges(edges)` [5 §2.2]: greedy median-length edge, bundle all edges within 3σ(e), `l = p/q`,
+  `σ = 1/√q`, `p = Σ l/σ²`, `q = Σ 1/σ²`, `w = Σ w`; `MateEdge.ToScaffoldLink` gives a `ScaffoldLink` (rounded length, weight).
+- `SequenceAssembler.EstimateGapSize(μ, σ, r, c1, c2, observedDistances)` [3]: spanning pair o = o1 + o2 has density
+  `N(o + d; μ, σ) w(o) / G(d)` (w = number of (o1, o2) positions with that sum, piecewise linear), ML condition
+  `μ − mean(o) = d + σ² G′(d)/G(d)` solved by bisection in GapEst's bracket; naive gap `μ − mean(o)` when a contig ≤ 2σ.
+  MCP `estimate_gap_size`, `bundle_mate_edges`.
+
+#### 5.5.1 `stddev_given_d` and BESST insert-size estimation (R2-WP7, A19-16 a/b)
+- `EstimateGapSize(...).StdDevGivenGap` = `SequenceAssembler.GapObservationStdDev(μ, σ, r, c1, c2, d)` at the ML gap: BESST `stddev_given_d`
+  (mathstats `param_est.py`; Sahlin et al. 2014 supplement, `var = b/g − (a/g)²`): the standard deviation of the observed distance o under
+  `N(o + d; μ, σ) w(o) / G(d)`. The three linear pieces of w are integrated on `[d+2r−1, min(c_min+d+r, μ+5σ)]`, `[…, min(c_max+d+r, μ+5σ)]`,
+  `[…, min(c_min+c_max+d+1, μ+5σ)]` (BESST's 5σ clamp); returns 0 for a negative / NaN variance as BESST. Evaluated with centred closed-form truncated-normal
+  moments (the source's un-centred antiderivatives overflow or cancel for small σ/μ — 22 of the 240 oracle cases — and are not reproduced there).
+- `SequenceAssembler.EstimateInsertSize(inserts, contigLengths?, minObservations = 1000)` = BESST `libmetrics.get_metrics` / `getdistr`:
+  (1) tail trimming — repeat { drop x ≥ mean + k·s or ≤ mean − k·s, `k = 1.5·MaxObsDistr(n, 0.95)` (A&S 26.2.23 quantile), re-estimate } until stable;
+  (2) per-size weights `1/max(S_i − (i−1)·N_i, 10000)` (contig-length bias, ≤ 1000 longest contigs; source quirks kept: table shift by one, stale contig length in the
+  inner loop) → adjusted mean / population sd / skewness / median / windowed mode (median of the fullest-window centres for window sizes 1, 6, …, 101);
+  (3) log-normal when skewness > 0.5 and `ln(median) > ln(mode)`: `μ = ln(median)`, `σ = √(ln(median) − ln(mode))`. Without `contigLengths` the weights are 1.
+  MCP `estimate_insert_size`; `estimate_gap_size` returns `stdDevGivenGap`.
+
+#### 5.5.2 BESST log-normal gap estimator (R2-WP8, A19-16 remainder)
+`SequenceAssembler.EstimateGapSizeLogNormal(μ, σ, r, c1, c2, observations, method = NewtonRaphson, stepSize = 0)` (and an overload taking the
+`InsertSizeEstimate` of §5.5.1, which must be log-normal) is BESST 2.2.8's `mathstats.log_normal_param_est.GapEstimator` (called from `MakeScaffolds.py` /
+`order_contigs.py` when `param.lognormal`). The gap is the crossing of `n·g′(d)/g(d)` and `Σ (μ − σ² − ln(o+d)) / (σ²(o+d))` (closed forms of the trapezoid
+weight against the log-normal density at six break points clamped at `e^{μ+σ²/2} + 5000·sd`) in the bracket
+`[max(−⌊o_min/2⌋+1, −c_min+⌊2r⌋, e^{μ−σ²}−o_max), ⌊q − mean(three largest o)⌋]`, `q = e^{μ+σ²/2} + 5·sd` (lower bound returned when it exceeds the upper);
+Newton–Raphson on 1-bp finite-difference tangents (stop |x′−x| < 0.5; x′ < x → x; x′ > upper → upper), linear-search fallback when the result is ≤ lower + 1.
+Quirks kept and documented on the method: the plateau weight `max((c_min−r+1)/2, 1)` and the ½-factor sloped pieces (g matches the numerical integral of the
+trapezoid only to ≈ 1 %), the dead lower clamp of the break points, `g′` without weight, linear-search `range(int(lower), int(upper), int(step))` with the fractional step in
+`(d + (d − step))/2`, default step `min(sd/10, 300)`, `sum(obs[-3:])/3` for fewer than three observations, the source's sort of the caller's list (a copy here), and the raises (zero g, zero slope
+difference, log of a non-positive number → `InvalidOperationException`; a NaN iterate, an endless loop in the source, throws too). `StdDevGivenGap` is NaN (mathstats defines no
+`stddev_given_d` for the log-normal case); `NaiveGap` = `e^{μ+σ²/2} − mean(o)`. `erf` is the fdlibm/C-library `erf` (`FdlibmErf`) because g is a difference of terms ~10² that is ~10⁻⁸ for far-out
+observations and a different erf moves the root. MCP `estimate_gap_size(logNormalMu, logNormalSigma, logNormalMethod, logNormalStepSize)`.
+Verification: `besst_lognormal_oracle.py` (literal transcription of the source + scipy quad of g, ratio 0.991–1.000): 320 cases (240 NR, 80 linear, 16 where Python raises), C# equals the
+transcription to 1e-6 relative (or throws where Python raises) on every case flagged stable (295; 25 are ill-conditioned: 1-ulp jitter of `erf` or of μ/σ moves the source's own root or its zero division). The C# `erf` (fdlibm) differs from CPython's `math.erf` on 2.9 % of random arguments by 1 ulp (libm-specific), so bit-exactness of the source is not attainable.
+
+### 5.7 SSPACE read-pair links (R1-WP16, A5-2)
+
+`SequenceAssembler.BuildScaffoldLinks(contigLengths, placements, insertMean, insertSd, minLinks = 5, maxLinkRatio = 0.7, orientation = FR,
+minContigLength = 0, insertSizeError = sd/insert, maximumLikelihoodGaps = false, reportStdDev = false)` turns aligned read pairs
+(`ReadPairPlacement`: contig, 0-based leftmost start, length, strand of both mates; optional read bases for duplicate filtering) into
+`ScaffoldLink`s that feed `Scaffold`. It is a transcription of SSPACE-Basic v2.0 [7] (`PairingAndScaffolding.pl`):
+
+1. **Counting (`pairContigs`)** — nodes are contig ends `f`/`r`. Positions: a `+` read has start = left, end = left + length; a `−`
+   read start = left + length, end = left. The library orientation swaps start/end of mate 1 when its letter is `R` and of mate 2
+   when its letter is `F`. With A = mate 1, B = mate 2: A→ ←B: `d = insert − ((len A − startA) + startB)`, link fA → fB;
+   A→ →B: `d = insert − ((len A − startA) + (len B − startB))`, link fA → rB; ←A →B: `d = insert − ((len B − startB) + startA)`,
+   link fB → fA; ←A ←B: `d = insert − (startB + startA)`, link rB → fA. The mirror link (the same adjacency on the other strand)
+   is counted too. A pair is used only when `d ≥ −error·insert` (`min_allowed`, the library file's "insert size error"); pairs inside one
+   contig and pairs touching a contig shorter than `-z` are not used; a pair whose `seq1:seq2` (or reverse complement) was seen is skipped.
+2. **Repeat filter (`determineRepeats`)** — contigs longest first, end `r` then `f`: partners with ≥ `-k` links (one orientation per
+   partner contig, at most two, best first). Two partners linked to each other with ≥ k links → `establishLink` keeps only that
+   adjacency (and deletes the mirrors). Otherwise ratio₁ = round₂(links₂/links₁) and ratio₂ = (links per space of the weaker)/(of the
+   denser), where space = partner length (or `int(insert − int(meanGap))` when length + gap ≥ insert, gap clipped at 0); the end is
+   a repeat when ratio₂ ≥ `-a` or ratio₁ ≥ `-a` or the best-links and best-density partners differ: all its links are removed;
+   otherwise every link but the best partner's. Removals are applied to both directions of each pair.
+3. **Layout (`computeLayout`)** — seeds longest first; extend right from `f` and left from `r`: candidates are the partners with ≥ k links,
+   not yet used (the first failing partner of the list stops the scan), at most two; two candidates that are linked to each other
+   (≥ k links) are both appended in order of mean gap, otherwise the best is taken when links₂/links₁ (rounded to two decimals) ≤ `-a`,
+   else the extension stops. The mean gap of a chain link is the truncated mean distance (`int`); the chain links are returned
+   (weight = pairs; `Scaffold` reproduces the chains).
+4. **Options beyond the script**: `maximumLikelihoodGaps` replaces the truncated mean by `EstimateGapSize` (§5.5) on the bundle's
+   mean distance (observations o = insert − d; read length = shortest read of the bundle); `reportStdDev` sets `StdDev = σ/√links`.
+
+**Deviations (documented):** where Perl hash order decides (equal link counts, equal mean gaps, equal contig lengths) the lower contig
+index, `f` before `r`, is taken; Perl's rvalue auto-vivification of empty partner entries is not modelled (an accident of the script that
+only matters when A → Y and Y → A links coexist); a zero `space` in `estimateLinksPerGap` (division by zero that stops SSPACE) is taken as 1;
+SSPACE maps reads itself (Bowtie) and only the two contig ends within insert + 200 bases, which the explicit placement and the `d ≥ min_allowed`
+rule make equivalent; contig extension (`-x`), multiple libraries and iterative library rounds are not part of the link builder.
+Oracle: `tools/review/oracles/B10/sspace_links_oracle.py` (line-by-line transcription; 20 000/20 000 random and genome-simulated cases identical).
+
+### 5.7.1 Read pairs to links end to end (R1-WP27b, A2-6a)
+
+`BuildScaffoldLinksFromPairs(contigs, pairs, insertMean, insertSd, ..., placement = null, uniqueOnly = true)` places both mates of every
+`(read1, read2)` pair on the contigs with the Bowtie 2 placement model of `AlignRead` (end-to-end defaults, see Coverage_Calculation.md) and
+passes the `ReadPairPlacement`s to `BuildScaffoldLinks` (all its parameters keep their meaning). SSPACE-Basic v2.0 maps each library with
+`bowtie -v $gaps -m 1 ... -f` and pairs only reads whose two mates both have an output line (`SSPACE_Basic.pl`, `readBowtieOneThread`);
+`-m 1` suppresses reads with more than one valid alignment, so a mate is used only when exactly one contig carries a valid alignment and
+that alignment has no second-best alignment (`uniqueOnly`; false = best score, ties to the lower contig). `PlaceReadPairs` exposes the
+placement step (reference footprint `Position..ReferenceEnd`, mate bases on the contig's forward strand for the duplicate-pair filter).
+Deviation: the mapper is the repository's Bowtie 2 score model, not Bowtie 1 `-v`; for a zero-edit `ScoreMin` it is the same set of
+alignments. Oracle `tools/review/oracles/B10/readpairs_oracle.py` (brute-force Hamming placement + `-m 1` + the SSPACE transcription): 34/34 cases identical.
 
 ### 5.4 Deviations and Assumptions
 
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
-| 1 | Non-positive estimate → 100-N placeholder instead of overlap merge | Assumption | Overlapping pairs not collapsed; gap length is the AGP unknown-size standard, not the true (negative) distance | accepted | Constant source-backed [2]; overlap resolution out of scope (use `MergeContigs`) |
+| 1 | Unresolved negative / zero estimate → 100 N by default | Spec choice, now a parameter | AGP v2.1 mandates 100 for negative/unknown gaps [2]; ABySS and SSPACE emit a single `n` | resolved (A5-4a) | `unknownGapLength` (default 100; 1 = ABySS/SSPACE); oracle: scaffold_oracle.py with UNKNOWN = 1/7/100 (750 random cases x 7 seeds identical) |
+| 2 | Orientation of the reported strand (majority forward, tie lowest-index forward) | Convention | Either strand is the same scaffold | accepted | SSPACE reverses wholly-reversed scaffolds [7] |
 
 ## 6. Edge Cases and Limitations
 
@@ -157,18 +311,20 @@ placeholder.
 | Case | Expected Behavior | Rationale |
 |------|-------------------|-----------|
 | Empty contigs | Empty result | No contigs → no scaffolds |
-| No links | One single-contig scaffold per contig | Length-1 paths [4] |
-| `gapSize = 0` | 100 gap characters | Zero-length gap invalid → unknown default [2] |
-| `gapSize < 0` | 100 gap characters | Negative = overlap, unresolved → unknown default [1][2] |
-| Out-of-range / self link | Ignored | Indices must reference distinct existing contigs |
-| Link to placed contig | Skipped | A contig cannot appear twice (INV-04) |
+| No links | One single-contig scaffold per contig | Length-1 paths |
+| Link into a lower-index contig, e.g. `(1,0,2)` over `AA,TT` | `TTNNAA` | Paths are read from their terminal, not from index 0 |
+| Two successors at one end `(0,1)`, `(0,2)` | Heavier (else first) wins; the other contig is a singleton | ≤ 1 link per end [5] |
+| Cycle `0→1→2→0` | Cycle-closing link dropped | P1 ≠ P2 [5] |
+| `gapSize = 0` | 100 gap characters | Zero-length gap invalid [2] |
+| `gapSize < 0`, overlap agrees | Collapsed (`ACGTAC`+`TACGGA`, −3 → `ACGTACGGA`) | [1][6] |
+| `gapSize < 0`, overlap disagrees or too long | 100 gap characters | [2] |
+| Out-of-range / self link | `ArgumentOutOfRangeException` / `ArgumentException` | Indices must reference distinct existing contigs (R1-WP2 / A5-6) |
+| `Weight < 1` | `ArgumentOutOfRangeException` | Weight = number of mate pairs |
 | Null `contigs` / `links` | `ArgumentNullException` | Input validation |
 
 ### 6.2 Limitations
 
-No contig orientation/strand handling; no overlap resolution for negative gaps; gap estimation is
-the caller's responsibility. Cycles in links terminate naturally because a contig is never placed
-twice. Output depends on link input order for tie-breaking.
+See §5.3 "Not implemented". Gap estimation: §5.5.
 
 ## 7. Examples and Related Material
 
@@ -181,6 +337,14 @@ var contigs = new[] { "ACGT", "TTGG", "CCAA" };
 var links = new[] { (0, 1, 3), (1, 2, 2) };
 IReadOnlyList<string> scaffolds = SequenceAssembler.Scaffold(contigs, links);
 // scaffolds[0] == "ACGTNNNTTGGNNCCAA"  (4 + 3 + 4 + 2 + 4 = 17 chars)
+
+var oriented = new[]
+{
+    new SequenceAssembler.ScaffoldLink(0, 1, 2),
+    new SequenceAssembler.ScaffoldLink(0, 2, 3, Contig2Reversed: true, Weight: 4),
+};
+SequenceAssembler.Scaffold(new[] { "AAAA", "CCCC", "GGTT" }, oriented);
+// ["AAAANNNAACC", "CCCC"]: the weight-4 link takes contig 0's 3' end; 0→1 is a conflict.
 ```
 
 ### 7.3 Related Tests, Evidence, or Documents
@@ -195,3 +359,27 @@ IReadOnlyList<string> scaffolds = SequenceAssembler.Scaffold(contigs, links);
 2. NCBI. AGP Specification v2.1 — Accessioned Golden Path file format. National Center for Biotechnology Information. https://www.ncbi.nlm.nih.gov/assembly/agp/AGP_Specification/
 3. Sahlin K, Street N, Lundeberg J, Arvestad L. 2012. Improved gap size estimation for scaffolding algorithms. *Bioinformatics* 28(17):2215–2222. https://academic.oup.com/bioinformatics/article/28/17/2215/246308
 4. Pop M, Kosack DS, Salzberg SL. 2004. Hierarchical Scaffolding With Bambus. *Genome Research* 14(1):149–159. https://en.wikipedia.org/wiki/Scaffolding_(bioinformatics)
+5. Huson DH, Reinert K, Myers EW. 2002. The greedy path-merging algorithm for contig scaffolding. *Journal of the ACM* 49(5):603–615. doi:10.1145/585265.585267 (PDF: https://publications.mpi-cbg.de/Huson_2002_6349.pdf)
+6. ABySS source, `MergePaths/MergeContigs.cpp` (`mergeContigs`, `createConsensus`). https://github.com/bcgsc/abyss
+7. Boetzer M, Henkel CV, Jansen HJ, Butler D, Pirovano W. 2011. Scaffolding pre-assembled contigs using SSPACE. *Bioinformatics* 27(4):578–579; SSPACE-Basic source `SSPACE_Basic.pl`, `bin/PairingAndScaffolding.pl` (https://github.com/nsoranzo/sspace_basic).
+
+### 5.9 Gapped overlap fallback for negative gaps (R1-WP18, A5-4b)
+
+`Scaffold(…, alignOverlaps = true, minAlignedOverlap = 20, minAlignedIdentity = 0.9)`. For a negative estimate −d whose last d placed
+bases and next-contig head do not agree exactly, ABySS `MergePaths/MergeContigs.cpp` `mergeContigs` [6] runs `alignOverlap`
+(`Align/smith_waterman.cpp`: suffix of the placed tail against prefix of the next contig, match 5 / mismatch −4 / gap open −12 /
+gap extend −4, IUPAC-compatible bases and `N` match) and accepts it iff `matches ≥ minOverlap` and `matches / columns ≥ minIdentity`
+(ABySS defaults 20 and 0.9); the tail is then cut at the alignment start and replaced by the column consensus (agreeing base kept,
+`N` yields, mismatch = IUPAC union, gap column = base in lower case), followed by the rest of the next contig after the aligned
+prefix (`Sequence(s, overlap_h_pos + 1)`). Otherwise the unknown-size gap (default 100 N) is emitted as before. Implemented with
+`OverlapAlignment` (Gotoh, exact optimum) — ABySS's own DP derives gap extension from back-pointers and is not an exact Gotoh optimum
+(below). `alignOverlaps: false` restores the exact-agreement-only behaviour.
+
+Oracle: Python port of `alignOverlap`/`Backtrack`/`createConsensus` + the join rule. C# `Scaffold` equals it on 5959/6000 random
+two-contig joins (negative gaps 18-47 with substitutions/indels in the overlap, gap estimate off by up to ±2); in the other 41 the
+ABySS port ends at an alignment of lower score than the exact Gotoh optimum (ABySS's heuristic pointer-based gap extension), so the
+two merge different alignments. Over 6000 random read pairs the exact score is ≥ the ABySS-port score in 100 % (equal in 94.6 %,
+strictly better in 323). Implemented since R2-WP7 (A19-16 c): ABySS's retry after chomping trailing lower-case `n` of the placed tail
+(`do { ao = tail(seq); o = createConsensus(ao, bo); if (o) merge } while (chomp(seq, 'n'))`; the chomped characters stay removed;
+`Scaffold(..., chompTrailingN = true)`, MCP `scaffold_contigs.chompTrailingN`; oracle `scaffold_chomp_oracle.py`, 240 cases). Not implemented:
+ambiguity codes beyond the 15 IUPAC DNA codes.

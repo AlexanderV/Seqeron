@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "find_orf_segments",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "GenomeAssemblyAnalyzer.FindOrfSegments",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L231",
+  "description": "Splits the six-frame translation of every assembly sequence at stop codons into ORF segments (the search space of assess_profile_completeness): per segment the sequence id, 1-based inclusive forward-strand nucleotide start/end, strand, translation frame (+1..+3, -1..-3), the amino-acid sequence (no '*') and the BUSCO genome-mode target name |contig:start-end|strand. minLength keeps segments of at least that many residues; geneticCode is an NCBI table number (default 1 = Standard).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "assembly": {
+        "type": "array",
+        "description": "Assembled nucleotide sequences (id, sequence)."
+      },
+      "minLength": {
+        "type": "integer",
+        "description": "Shortest segment kept, in residues (>= 1, default 1). (default: 1)"
+      },
+      "geneticCode": {
+        "type": "integer",
+        "description": "NCBI genetic code (translation table) number, default 1 = Standard; unknown number = ArgumentOutOfRange. (default: 1)"
+      }
+    },
+    "required": [
+      "assembly"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array"
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "Invalid argument (null input, out-of-range value or invalid combination); the message names the parameter"
+    }
+  ],
+  "examples": []
+}

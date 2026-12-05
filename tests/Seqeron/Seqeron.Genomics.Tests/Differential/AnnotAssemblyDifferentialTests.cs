@@ -95,7 +95,7 @@ public class AnnotAssemblyDifferentialTests
             new[] { "AAA", "AAT", "ATA" },
         })
         {
-            Assert.That(SequenceAssembler.ComputeConsensus(reads), Is.EqualTo(ConsensusOracle(reads)),
+            Assert.That(SequenceAssembler.ComputeConsensus(reads), Is.EqualTo(ConsensusOracle(reads, 0.7)),
                 string.Join(",", reads));
         }
     }

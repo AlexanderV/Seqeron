@@ -1,0 +1,60 @@
+// R4-WP4 harness (console project referencing Seqeron.Genomics.Chromosome; this file as Program.cs).
+//   gen     <in.fa> <unit|0> <genomeSize|0> <tLow|0> <tHigh|0> <smem> <outPrefix> [meta]
+//             -> <outPrefix>.ascii/.binary/.oascii/.obinary (our writers; windowmasker -mk_counts -sformat X is the oracle)
+//   convert <counts-in> <fmt> <smem> <out>            -> our reader + writer (windowmasker -convert)
+//   dump    <counts-in> <out.json>                    -> header + canonical (unit,count) pairs read by our reader
+//   mask    <in.fa> <counts-in> <window|0> <tThres|0> <tExtend|0> <tLow|0> <tHigh|0> <setLow|0> <setHigh|0> <out.json>
+//             -> FindRepetitiveRegions(counts: ...) intervals (windowmasker -ustat is the oracle)
+using System.Text;
+using System.Text.Json;
+using Seqeron.Genomics.Chromosome;
+static List<(string, string)> ReadFa(string path)
+{
+    var seqs = new List<(string, string)>();
+    string? id = null; var sb = new StringBuilder();
+    foreach (var line in File.ReadLines(path))
+    {
+        if (line.StartsWith('>')) { if (id != null) seqs.Add((id, sb.ToString())); id = line[1..].Trim().Split(' ')[0]; sb.Clear(); }
+        else sb.Append(line.Trim());
+    }
+    if (id != null) seqs.Add((id, sb.ToString()));
+    return seqs;
+}
+int I(string s) => int.Parse(s);
+switch (args[0])
+{
+    case "gen":
+    {
+        var c = GenomeAssemblyAnalyzer.GenerateWindowMaskerCounts(ReadFa(args[1]), I(args[2]), long.Parse(args[3]), I(args[4]), I(args[5]),
+            metadata: args.Length > 8 ? args[8] : null);
+        int smem = I(args[6]);
+        File.WriteAllText(args[7] + ".ascii", c.ToAscii());
+        File.WriteAllBytes(args[7] + ".binary", c.ToBinary());
+        File.WriteAllText(args[7] + ".oascii", c.ToOAscii(smem));
+        File.WriteAllBytes(args[7] + ".obinary", c.ToOBinary(smem));
+        break;
+    }
+    case "convert":
+    {
+        var c = GenomeAssemblyAnalyzer.ParseWindowMaskerCounts(File.ReadAllBytes(args[1]));
+        var f = Enum.Parse<GenomeAssemblyAnalyzer.WindowMaskerCountsFormat>(args[2], true);
+        File.WriteAllBytes(args[4], GenomeAssemblyAnalyzer.ConvertWindowMaskerCounts(c).ToBytes(f, I(args[3]), true));
+        break;
+    }
+    case "dump":
+    {
+        var c = GenomeAssemblyAnalyzer.ParseWindowMaskerCounts(File.ReadAllBytes(args[1]));
+        File.WriteAllText(args[2], JsonSerializer.Serialize(new { unit = c.UnitSize, tLow = c.TLow, tExtend = c.TExtend, tThreshold = c.TThreshold, tHigh = c.THigh,
+            entries = c.Entries().Select(e => new[] { (long)e.Unit, e.Count }).ToList() }));
+        break;
+    }
+    case "mask":
+    {
+        var c = GenomeAssemblyAnalyzer.ParseWindowMaskerCounts(File.ReadAllBytes(args[2]));
+        int? N(string s) => I(s) == 0 ? null : I(s);
+        var o = new GenomeAssemblyAnalyzer.WindowMaskerOptions { TLow = N(args[6]), THigh = N(args[7]), UseMinCount = N(args[8]), UseMaxCount = N(args[9]) };
+        var r = GenomeAssemblyAnalyzer.FindRepetitiveRegions(ReadFa(args[1]), minCopies: N(args[4]), windowSize: N(args[3]), extendCopies: N(args[5]), options: o, counts: c).ToList();
+        File.WriteAllText(args[10], JsonSerializer.Serialize(new { regions = r.Select(x => new[] { x.SequenceId, x.Start.ToString(), x.End.ToString() }).ToList() }));
+        break;
+    }
+}

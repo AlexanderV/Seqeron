@@ -15,7 +15,8 @@ Parse dot-bracket notation into base-pair coordinates.
 ## Description
 
 Parses **dot-bracket** notation into a list of base-pair coordinate tuples using one
-stack per bracket family (`()`, `[]`, `{}`, `<>`, and upper/lower letter pairs).
+stack per bracket family (`()`, `[]`, `{}`, `<>`) and one per ASCII letter pair (`Aa` … `Zz`,
+26 further independent pseudoknot systems, 30 families in all). An unmatched closer is ignored.
 Unpaired symbols (`.`, `,`, `-`, `:`, `_`, `~`) are skipped. Each pair is
 `(openingIndex, closingIndex)`.
 
@@ -39,7 +40,7 @@ Unpaired symbols (`.`, `,`, `-`, `:`, `_`, `~`) are skipped. Each pair is
 
 | Code | Message |
 |------|---------|
-| 1001 | Dot-bracket string cannot be null or empty |
+| 1001 | Dot-bracket string cannot be null or empty (MCP layer; the library itself returns an empty pair list for an empty structure) |
 
 ## Examples
 

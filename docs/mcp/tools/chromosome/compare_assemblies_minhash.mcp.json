@@ -1,0 +1,169 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "compare_assemblies_minhash",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "GenomeAssemblyAnalyzer.CompareAssembliesMinHash",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.MinHashSketch.cs#L63",
+  "description": "Mash bottom-s MinHash comparison of two assemblies: shared hashes, Jaccard estimate, Mash distance and p-value (mash sketch -s + mash dist).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "assembly1": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "sequence"
+          ]
+        }
+      },
+      "assembly2": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "sequence"
+          ]
+        }
+      },
+      "name1": {
+        "type": "string",
+        "default": "Assembly1"
+      },
+      "name2": {
+        "type": "string",
+        "default": "Assembly2"
+      },
+      "kmerSize": {
+        "type": "integer",
+        "default": 21,
+        "minimum": 1,
+        "maximum": 32
+      },
+      "sketchSize": {
+        "type": "integer",
+        "default": 1000,
+        "minimum": 1
+      },
+      "seed": {
+        "type": "integer",
+        "default": 42,
+        "minimum": 0
+      }
+    },
+    "required": [
+      "assembly1",
+      "assembly2"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "assembly1Name": {
+        "type": "string"
+      },
+      "assembly2Name": {
+        "type": "string"
+      },
+      "kmerSize": {
+        "type": "integer"
+      },
+      "sketchSize": {
+        "type": "integer"
+      },
+      "seed": {
+        "type": "integer"
+      },
+      "length1": {
+        "type": "integer"
+      },
+      "length2": {
+        "type": "integer"
+      },
+      "sketchHashes1": {
+        "type": "integer"
+      },
+      "sketchHashes2": {
+        "type": "integer"
+      },
+      "sharedHashes": {
+        "type": "integer"
+      },
+      "denominator": {
+        "type": "integer"
+      },
+      "jaccardEstimate": {
+        "type": "number"
+      },
+      "mashDistance": {
+        "type": "number"
+      },
+      "pValue": {
+        "type": "number"
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Assembly 1 cannot be null"
+    },
+    {
+      "code": 1002,
+      "message": "Assembly 2 cannot be null"
+    },
+    {
+      "code": 1003,
+      "message": "K-mer size must be between 1 and 32"
+    },
+    {
+      "code": 1004,
+      "message": "Sketch size must be positive"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Identical assemblies",
+      "input": {
+        "assembly1": [
+          {
+            "id": "s",
+            "sequence": "ACGT…"
+          }
+        ],
+        "assembly2": [
+          {
+            "id": "s",
+            "sequence": "ACGT…"
+          }
+        ]
+      },
+      "output": {
+        "sharedHashes": 1000,
+        "denominator": 1000,
+        "jaccardEstimate": 1.0,
+        "mashDistance": 0.0
+      }
+    }
+  ]
+}

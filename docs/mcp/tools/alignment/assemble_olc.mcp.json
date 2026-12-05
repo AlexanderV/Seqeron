@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AssembleOLC",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L61",
-  "description": "Assembles input reads into contigs using the overlap–layout–consensus approach: detects pairwise suffix–prefix overlaps above thresholds, builds the overlap graph, lays out contigs, and reports N50 / longest / total length.",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L214",
+  "description": "Assembles input reads into contigs using the overlap–layout–consensus approach: detects pairwise suffix–prefix overlaps above thresholds (seed-prefiltered, output identical to the all-pairs scan), builds the overlap graph, lays out contigs (GREEDY, Blum et al. 1994), takes the per-column majority consensus, and reports N50 / longest / total length. Single-strand shortest-common-superstring model by default; set includeReverseComplement = true for double-stranded reads (Myers 2005 bidirected string graph: both orientations of every read are nodes, an edge is consumed with its twin, each contig/reverse-complement pair is reported once). Overlaps are ungapped (Hamming) by default; allowIndels = true builds the overlap graph from affine-gap suffix/prefix overlap alignments (ABySS alignOverlap scoring: match 5, mismatch -4, gap open -12, gap extend -4; an overlap needs matches >= minOverlap and matches/columns >= minIdentity, edges are taken by descending matches) and takes the consensus of a multiple alignment glued from the pairwise alignments of consecutive reads (all pairs are aligned, O(N^2 L^2)). Opt-in pruneTips removes error-induced dead-end branches before the layout (SGA SGTrimVisitor rule on the transitively reduced overlap graph: units with no edge at one end shorter than minTipLength, default 300, up to tipRounds rounds); off by default (greedy_scs has no pruning).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -16,12 +16,12 @@
       },
       "minOverlap": {
         "type": "integer",
-        "description": "Minimum overlap length to accept (bp).",
+        "description": "Minimum overlap length to accept (bp). Default 20: a Seqeron convenience (= ABySS MergeContigs minOverlap); the OLC reference (GREEDY, Langmead greedy_scs) has no minimum.",
         "default": 20
       },
       "minIdentity": {
         "type": "number",
-        "description": "Minimum identity ratio for an overlap to be accepted (0.0-1.0).",
+        "description": "Minimum identity ratio for an overlap to be accepted (0.0-1.0). Default 0.9: a Seqeron convenience (= ABySS MergeContigs minIdentity); the OLC reference has none.",
         "default": 0.9
       },
       "kmerSize": {
@@ -31,8 +31,49 @@
       },
       "minContigLength": {
         "type": "integer",
-        "description": "Minimum contig length to keep (bp).",
+        "description": "Minimum contig length to keep (bp). Default 100: a Seqeron convenience; the OLC reference has none.",
         "default": 100
+      },
+      "includeReverseComplement": {
+        "type": "boolean",
+        "description": "Treat reads as double-stranded DNA (Myers 2005 bidirected overlap graph): overlaps between a read and the reverse complement of another join into one contig; each contig/reverse-complement pair is reported once (as the smaller string). Default false = single-strand GREEDY shortest-common-superstring model (Blum 1994).",
+        "default": false
+      },
+      "allowIndels": {
+        "type": "boolean",
+        "description": "Allow insertions/deletions in overlaps (affine-gap overlap alignment, gapped multiple-alignment consensus). Default false = ungapped Hamming overlaps.",
+        "default": false
+      },
+      "matchScore": {
+        "type": "number",
+        "description": "allowIndels only: score of a compatible column (default 5, ABySS)."
+      },
+      "mismatchScore": {
+        "type": "number",
+        "description": "allowIndels only: score of an incompatible column (default -4, ABySS)."
+      },
+      "gapOpen": {
+        "type": "number",
+        "description": "allowIndels only: score of the first column of a gap, <= 0 (default -12, ABySS)."
+      },
+      "gapExtend": {
+        "type": "number",
+        "description": "allowIndels only: score of each further gap column, <= 0 (default -4, ABySS)."
+      },
+      "pruneTips": {
+        "type": "boolean",
+        "description": "Opt-in terminal-branch (tip) pruning before the greedy layout (Langmead OLC notes p.26: error-induced dead-end branches should be pruned; precise rule = SGA SGTrimVisitor on the transitively reduced overlap graph, Myers 2005). Default false: the OLC reference (greedy_scs) has no pruning.",
+        "default": false
+      },
+      "minTipLength": {
+        "type": "integer",
+        "description": "pruneTips only: a unit with a dead end shorter than this many bases is removed (SGA assemble -l, default 300).",
+        "default": 300
+      },
+      "tipRounds": {
+        "type": "integer",
+        "description": "pruneTips only: maximum tip-removal rounds (SGA assemble -x, default 10).",
+        "default": 10
       }
     },
     "required": [
@@ -80,6 +121,10 @@
     {
       "code": 4001,
       "message": "Assembly failed"
+    },
+    {
+      "code": 4002,
+      "message": "The overlap scoring options apply only with allowIndels = true; a score is not finite, or gapOpen / gapExtend > 0"
     }
   ],
   "examples": [

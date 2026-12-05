@@ -122,7 +122,7 @@ Reference `ACGTTGCAAT` (length 10). Reads are distinct 5-mer substrings, each ma
 ## Recommendations for Test Coverage
 
 1. **MUST Test:** Per-base depth array equals the count of reads spanning each position for unambiguous exact-match placements. — Evidence: samtools / Metagenomics Wiki ("number of reads mapping to a specific reference position").
-2. **MUST Test:** Read extending past reference end contributes only its overlapping portion (boundary clipping). — Evidence: per-base counting at reference boundary (implementation contract derived from depth definition).
+2. **MUST Test:** ~~Read extending past reference end contributes only its overlapping portion (boundary clipping).~~ Superseded 2026-11-25: placement is end-to-end (Bowtie 2 default `--end-to-end`, no soft clipping), so a read never overhangs; a read longer than the reference does not align (M4).
 3. **MUST Test:** Unmatched read (below `minOverlap`) contributes 0 to all positions. — Evidence: a read that does not align does not add depth (samtools depth semantics).
 4. **MUST Test:** Empty reads list → all-zero depth array of reference length. — Evidence: no aligned reads → every per-base depth 0 (Daniel Cook / Metagenomics Wiki).
 5. **SHOULD Test:** Average depth = Σ(per-base depth) / reference length on the worked dataset (1.5). — Rationale: Daniel Cook "Sum of Depths / genome size."
@@ -130,6 +130,184 @@ Reference `ACGTTGCAAT` (length 10). Reads are distinct 5-mer substrings, each ma
 7. **COULD Test:** Case-insensitive matching (lowercase read vs uppercase reference still maps). — Rationale: implementation normalizes case; verifies depth is placement-driven, not case-driven.
 
 ---
+
+## 2026-11-25 review (B10, Stage A/B) — placement semantics
+
+### Sources opened (fetched with a neutral User-Agent)
+
+| Source | URL | Points used |
+|---|---|---|
+| Bowtie 2 MANUAL | https://raw.githubusercontent.com/BenLangmead/bowtie2/master/MANUAL.markdown | `--end-to-end` "requires that the entire read align from one end to the other, without any trimming (or "soft clipping")… `--end-to-end` is the default mode"; `--nofw/--norc` "Default: both strands enabled"; "Default mode: search for multiple alignments, report the best one"; equally good alignments → pseudo-random choice; MAPQ = uniqueness |
+| Bowtie 2 `unique.h` | https://raw.githubusercontent.com/BenLangmead/bowtie2/master/unique.h | `BowtieMapq2`, end-to-end: `bestdiff == 0` (best AS = second-best AS) → MAPQ 1 or 0; `bestdiff > 0` → MAPQ ≥ 2 |
+| samtools-depth(1) | https://raw.githubusercontent.com/samtools/samtools/develop/doc/samtools-depth.1 | `-a` all positions; `-Q` min MAPQ; default excludes UNMAP,SECONDARY,QCFAIL,DUP (one primary record per read counted); deletions ignored unless `-J` |
+| bwa(1) | https://raw.githubusercontent.com/lh3/bwa/master/bwa.1 | samse: "Repetitive hits will be randomly chosen" (one placement per read) |
+
+### Findings
+
+1. **Reverse-strand reads never placed.** `CalculateCoverage("ACGGTCAATGCC", ["TTGACC"], 6)` → all 0, but `TTGACC` = revcomp(`GGTCAA`) at [2,8); Bowtie 2/BWA search both strands by default → samtools depth `[0,0,1,1,1,1,1,1,0,0,0,0]`. Fix: overload `CalculateCoverage(reference, reads, minOverlap, includeReverseComplement, excludeMultiMapped = false)`; 3-arg overload was initially unchanged (forward only). **Round-1 audit A6-1 (WP3): default flipped** — the 3-arg overload and MCP `calculate_coverage` now search both strands (Bowtie 2 manual: `--nofw/--norc` "Default: both strands enabled"; BWA aligns both strands); forward-only is `includeReverseComplement: false` (= `--norc`). Oracle re-run (`cover_oracle.py`, pysam `samtools depth -a`): `ACGGTCAATGCC`/`TTGACC`/6 both=True → `[0,0,1,1,1,1,1,1,0,0,0,0]`, both=False → all 0; `ttgacc`+`GGTCAA` both=True → `[0,0,2,2,2,2,2,2,0,0,0,0]`; `ACGTACGTAC`/[`ACGTA`,`GTACG`]/5 both=True → `[1,1,2,2,2,1,1,0,0,0]`, both=True + `-Q 2` → all 0 (GTACG revcomp `CGTAC` hits loci 1 and 5), both=False + `-Q 2` → `[0,0,1,1,1,1,1,0,0,0]`.
+2. **No multi-mapping handling.** Equal-best reads were silently counted at the leftmost locus with no way to apply the standard MAPQ filter. Default unchanged (Bowtie 2 reports one alignment); opt-in `excludeMultiMapped` drops reads whose best Hamming distance occurs at > 1 distinct start (both strands pooled) = `samtools depth -Q 2` over Bowtie 2 MAPQ. `ACGTACGTAC`, [`ACGTA`,`GTACG`], 5 → `[0,0,1,1,1,1,1,0,0,0]`.
+3. **minOverlap ≤ 0 placed reads with zero matching bases.** `("AAAA", ["GGGG"], 0)` → `[1,1,1,1]`. Now `ArgumentOutOfRangeException` for minOverlap < 1 (ASSEMBLY-OLC-001 F4 precedent); null read element → `ArgumentException` (was `NullReferenceException`).
+4. **Doc/code mismatch (clipping).** XML doc and this Evidence claimed overhanging reads are clipped; the scan never placed an overhanging read (clip branch dead). Doc corrected to Bowtie 2 end-to-end semantics; dead branch removed.
+5. **Duplication.** Private `FindBestAlignment` (char-loop max-matches scan) = `ApproximateMatcher.FindBestMatch` (leftmost min Hamming, case-insensitive) → removed; placement now delegates to `FindBestMatch`/`FindWithMismatches`; RC via Core `TryGetReverseComplement`. MCP `calculate_coverage` delegates (new optional `includeReverseComplement`, `excludeMultiMapped`).
+
+### Numeric oracle
+
+`pysam` 0.24.1 (pip) `samtools depth -a` (with `-Q 2` for `excludeMultiMapped`) over SAM records written by an independent Python placement oracle (flag 16 + reverse-complemented SEQ for reverse-strand hits, MAPQ 0 for equal-best multi-locus reads else 42, CIGAR `<L>M`). 14 hand cases + 2000 random cases (seed 2026; reads = mutated/reverse-complemented/lower-cased reference windows or random, minOverlap 1–6, both flags random): C# result equal on **2014/2014**, and the 3-arg overload equal on every forward-only, non-excluding case. Hand cases (locked in unit tests):
+
+| reference | reads | minOverlap | RC | excl | samtools depth -a |
+|---|---|---|---|---|---|
+| ACGTACGTAC | ACGTA, GTACG | 5 | F | F | 1,1,2,2,2,1,1,0,0,0 |
+| ACGTACGTAC | ACGTA, GTACG | 5 | F | T | 0,0,1,1,1,1,1,0,0,0 |
+| ACGGTCAATGCC | TTGACC | 6 | F | F | 0×12 |
+| ACGGTCAATGCC | TTGACC | 6 | T | F | 0,0,1,1,1,1,1,1,0,0,0,0 |
+| ACGGTCAATGCC | ttgacc, GGTCAA | 6 | T | F | 0,0,2,2,2,2,2,2,0,0,0,0 |
+| TTACGTTT | ACGT | 4 | T | T | 0,0,1,1,1,1,0,0 |
+| AAAAAAAAAA | AAAAA | 5 | F | T | 0×10 |
+| AAAAAAAAAA | AAAAA | 5 | F | F | 1,1,1,1,1,0,0,0,0,0 |
+| GATTACAGATTACA | GATTAC | 6 | T | T | 0×14 |
+| CCCCAGGTCTTTT | AGCTCT | 5 | F | F | 0,0,0,0,1,1,1,1,1,1,0,0,0 |
+| CCCCAGGTCTTTT | AGCTCT | 6 | F | F | 0×13 |
+| ACGTTGCAAT | ACGTT, TTGCA, GCAAT | 5 | T | F | 1,1,1,2,2,2,2,2,1,1 |
+| GGGAAACCC | TTTCC | 4 | T | T | 0,1,1,1,1,1,0,0,0 |
+
+Oracle code (`python3 -I cover_oracle.py cases.json 2000`):
+
+```python
+"""Independent oracle for ASSEMBLY-COVER-001.
+Placement: Bowtie2-style end-to-end ungapped (no soft clip), min Hamming, leftmost, forward kept on ties,
+optional --norc off (both strands); MAPQ 0 when best score attained at >1 distinct locus (bowtie2 unique.h
+BowtieMapq2: bestdiff==0 -> MAPQ<=1). Depth: real samtools depth (pysam) -a, with -Q 2 for excludeMultiMapped.
+"""
+import json, os, random, sys, tempfile
+import pysam
+
+COMP = str.maketrans("ACGTacgt", "TGCAtgca")
+def rc(s): return s.translate(COMP)[::-1]
+def ham(a, b): return sum(x != y for x, y in zip(a, b))
+
+def hits(ref, q):
+    return [(ham(ref[p:p+len(q)], q), p) for p in range(len(ref) - len(q) + 1)]
+
+def place(ref, read, minov, both):
+    R, Q = ref.upper(), read.upper()
+    if not R or not Q or len(Q) > len(R): return None
+    f = hits(R, Q); bf = min(f)            # (dist, pos) -> leftmost among min
+    best, strand = bf, 0
+    r = hits(R, rc(Q)) if both else []
+    if r:
+        br = min(r)
+        if br[0] < bf[0]: best, strand = br, 16
+    if len(Q) - best[0] < minov: return None
+    loci = {p for d, p in f if d == best[0]} | {p for d, p in r if d == best[0]}
+    return best[1], strand, len(loci) > 1
+
+def samtools_depth(ref, reads, minov, both, excl):
+    d = tempfile.mkdtemp()
+    sam = os.path.join(d, "a.sam")
+    with open(sam, "w") as fh:
+        fh.write(f"@HD\tVN:1.6\tSO:unsorted\n@SQ\tSN:ref\tLN:{len(ref)}\n")
+        for i, read in enumerate(reads):
+            pl = place(ref, read, minov, both)
+            if pl is None: continue
+            pos, flag, multi = pl
+            seq = read.upper() if flag == 0 else rc(read.upper())
+            fh.write(f"r{i}\t{flag}\tref\t{pos+1}\t{0 if multi else 42}\t{len(read)}M\t*\t0\t0\t{seq}\t*\n")
+    bam = os.path.join(d, "a.bam")
+    pysam.sort("-o", bam, sam); pysam.index(bam)
+    args = ["-a"] + (["-Q", "2"] if excl else []) + [bam]
+    out = pysam.depth(*args)
+    depth = [0] * len(ref)
+    for line in out.splitlines():
+        _, p, c = line.split("\t"); depth[int(p) - 1] = int(c)
+    return depth
+
+if __name__ == "__main__":
+    cases = []
+    hand = [
+        ("ACGTACGTAC", ["ACGTA", "GTACG"], 5, False, False),
+        ("ACGTACGTAC", ["ACGTA", "GTACG"], 5, False, True),
+        ("ACGGTCAATGCC", ["TTGACC"], 6, False, False),
+        ("ACGGTCAATGCC", ["TTGACC"], 6, True, False),
+        ("ACGGTCAATGCC", ["ttgacc", "GGTCAA"], 6, True, False),
+        ("TTACGTTT", ["ACGT"], 4, True, True),
+        ("AAAAAAAAAA", ["AAAAA"], 5, False, True),
+        ("AAAAAAAAAA", ["AAAAA"], 5, False, False),
+        ("GATTACAGATTACA", ["GATTAC"], 6, True, True),
+        ("CCCCAGGTCTTTT", ["AGGTCT"], 5, True, False),
+        ("CCCCAGGTCTTTT", ["AGCTCT"], 5, False, False),
+        ("CCCCAGGTCTTTT", ["AGCTCT"], 6, False, False),
+        ("ACGTTGCAAT", ["ACGTT", "TTGCA", "GCAAT"], 5, True, False),
+        ("GGGAAACCC", ["TTTCC"], 4, True, True),
+    ]
+    for ref, reads, mo, b, e in hand:
+        cases.append(dict(reference=ref, reads=reads, minOverlap=mo, rc=b, excl=e,
+                          depth=samtools_depth(ref, reads, mo, b, e)))
+    rng = random.Random(2026)
+    for t in range(int(sys.argv[2]) if len(sys.argv) > 2 else 400):
+        g = rng.randint(1, 24); ref = "".join(rng.choice("ACGT") for _ in range(g))
+        reads = []
+        for _ in range(rng.randint(0, 5)):
+            L = rng.randint(1, g + 2)
+            if rng.random() < 0.6 and L <= g:
+                s = rng.randint(0, g - L); rd = ref[s:s+L]
+                if rng.random() < 0.4: rd = rc(rd)
+                rd = "".join(c if rng.random() > 0.1 else rng.choice("ACGT") for c in rd)
+            else:
+                rd = "".join(rng.choice("ACGT") for _ in range(L))
+            if rng.random() < 0.2: rd = rd.lower()
+            reads.append(rd)
+        mo = rng.randint(1, 6); b = rng.random() < 0.5; e = rng.random() < 0.5
+        cases.append(dict(reference=ref, reads=reads, minOverlap=mo, rc=b, excl=e,
+                          depth=samtools_depth(ref, reads, mo, b, e)))
+    json.dump(cases, open(sys.argv[1], "w"))
+    for c in cases[:len(hand)]: print(c["reference"], c["reads"], c["minOverlap"], c["rc"], c["excl"], c["depth"])
+```
+
+---
+
+## 2026-12 audit round 1, WP6 (A6-2 BowtieMapq2 `minMapq`, A6-4 samtools `-q`)
+
+### Sources opened (neutral User-Agent `Seqeron-review/1.0`)
+
+| Source | URL | Used for |
+|---|---|---|
+| bowtie2 `unique.h` | https://raw.githubusercontent.com/BenLangmead/bowtie2/master/unique.h | `BowtieMapq2::mapq` (the `--mapq-v 2` default calculator; read in full): end-to-end branch, `scPer` = perfect score (0), `scMin` = `scoreMin_.f<TAlScore>(rdlen)`, `diff = max(1, scPer − scMin)`, `bestOver = best − scMin`; no second best: 42/40/24/23/8/3/0 at `bestOver ≥ diff·(double)0.8f/0.7f/0.6f/0.5f/0.4f/0.3f`; second best: `bestdiff = ‖best|−|secbest‖` selects a 0.9…0.1/>0/0 row, `bestOver == diff` or the 0.84/0.68/0.88/0.67 tiers the value (all float literals widened to double) |
+| bowtie2 `scoring.h` | …/master/scoring.h | `DEFAULT_MM_PENALTY_MAX 6`, `_MIN 2`, `COST_MODEL_QUAL`, `initPens`: `pens[q] = MN + (int)((float)min(q,40)/40.0f · (MX − MN))`; `DEFAULT_N_PENALTY 1` (constant); `DEFAULT_MIN_CONST/LINEAR (−0.6f)`; `DEFAULT_N_CEIL_LINEAR 0.15f`; `perfectScore = 0` when monotone (end-to-end) |
+| bowtie2 `simple_func.h` | …/master/simple_func.h | `f<T>(x)` = `(T)max(I, min(X, C + L·x))`, truncating cast (→ `scMin = (long)(−0.6f + −0.6f·len)`, −30 for 50 bp) |
+| bowtie2 `bt2_search.cpp`, `aligner_seed_policy.cpp` | …/master/ | defaults `ignoreQuals = false`, `scoreMin`, `nCeil` init (`DEFAULT_N_CEIL_CONST/LINEAR`) |
+| bowtie2 `pat.cpp` | …/master/pat.cpp | reads without qualities (FASTA, BAM 0xFF) get `'I'` = Q40 → the constant-quality rule used when no `qualities` are supplied (mismatch penalty 6) |
+| samtools-depth(1) | …/samtools/develop/doc/samtools-depth.1 | `-q, --min-BQ INT`: "Only count reads with base quality greater than or equal to INT" (⇒ Q < q dropped, strict `<`); `-Q, --min-MQ INT`: MAPQ ≥ INT |
+
+### Findings (F85, F86 drafts)
+
+* **A6-2** MAPQ was only an equal-best filter. Implemented `SequenceAssembler.BowtieMapq2(best, secondBest, readLength)` + `BowtieMinScore`, `minMapq` on `CalculateCoverage` (and MCP). Score model (ungapped end-to-end): match 0; mismatch `2 + (int)(min(Q,40)/40f·4)` (`--mp 6,2`; **Q40 constant** when no qualities, the Bowtie 2 FASTA rule; per-base Q when `qualities` given); N on either side 1 (`--np 1`, also for N = N); alignment valid iff score ≥ `scMin` and #N ≤ `(int)(0.15f·L)`; best = highest score (forward first, leftmost), second best = best valid score at another start. `minMapq = 0` keeps the legacy min-Hamming placement. `excludeMultiMapped` is kept as the equal-best shorthand: equal best/second best always gives MAPQ ≤ 1 (grid test, L = 1…150), so it equals the tie part of `-Q 2`; `minMapq: 2` additionally drops unique low-score reads (MAPQ 0/1), e.g. `GACCAGTCCATGGACTAGGG` on `TTGACCAGTCCATGGACTAGCAT` (2 mismatches, score −12 = `scMin`, MAPQ 0): kept by `excludeMultiMapped`, dropped by `minMapq: 2`.
+* **A6-4** `-q` base-quality filter. Optional `qualities` (+ `minBaseQuality`, `phredOffset`, default 33) decoded by Core `QualitySequence`; bases with Q < `minBaseQuality` not counted; reverse-strand placements use the reversed quality string (SAM stores QUAL reversed with the reverse-complemented SEQ). `minBaseQuality > 0` without `qualities` throws (samtools would pass `*` qualities silently; an explicit error is safer for an API).
+* Not modelled (declared; **superseded by WP20 / F113 and R3-WP2 F343: gapped end-to-end placement with `--rdg 5,3 --rfg 5,3` is the default and gapped second-best candidates are modelled**; the remaining open items are the seed-extension heuristic and paired-end MAPQ): gapped second-best alignments (gap open 5 / extend 3 would add secbest candidates), the seed-extension heuristic of real Bowtie 2 (the model scans all windows, i.e. the exhaustive best/second-best Bowtie 2 would report at `-k` large), paired-end MAPQ.
+
+### Numeric oracle
+
+* **MAPQ**: `tools/review/oracles/B10/bowtie2_mapq_ref.cpp` — the `unique.h` lines 217–218/225–332 pasted verbatim (only the `AlnSetSumm` accessors replaced by variables; compiled with g++), 10 584 (best, second best/none, L) grid points over 25 read lengths (1…250) covering 35 distinct MAPQ values (0–8, 11, 12, 14–18, 21–27, 30–40, 42); `BowtieMapq2_MatchesVerbatimBowtie2Harness_OnGrid` → 10 584/10 584. Spot values: (0, none, 50) 42; (−6, none, 50) **40** (the `(double)0.8f` threshold is 24.0000004); (−6, −6, 50) 1; (−30, −30, 50) 0; (0, −30, 50) 39; (−12, −6, 20) 5.
+* **Depth**: `cover_oracle.py` (independent Python port of the score model above; MAPQ per read from the C++ harness is written into the SAM; QUAL Phred+33; pysam 0.24.1 `samtools depth -a -Q minMapq -q minBaseQuality` applies the filters itself): 36 hand cases (incl. strict `-q` boundary `+++III` at `-q 10`/`-q 11`, reverse read `I#I#I#`, Phred+64) + 600 random (seed 2026; N reads, random qualities offset 33/64, minMapq ∈ {0,1,2,3,10,20,30,40,42}, minBaseQuality ∈ {0,5,10,20,30,41}) = 636 embedded cases (`TestData/Coverage/samtools_depth_oracle.jsonl`) → **636/636** (`CalculateCoverage_MatchesPysamSamtoolsDepth_Case000…635`); the oracle also asserts that every equal-best read has MAPQ ≤ 1 (True). Examples: `ACGTACGTAC`/[ACGTA,GTACG]/5 both strands `-Q 2` → all 0, `-Q 1` → `[1,1,2,2,2,1,1,0,0,0]`; `ACGGTCAATGCC`/`GGTCAA` forward `-q 6` with `I#I#I#` → `[0,0,1,0,1,0,1,0,0,0,0,0]`, `TTGACC` (reverse) → `[0,0,0,1,0,1,0,1,0,0,0,0]`.
+
+## 2026-12 audit round 1, WP20 (A6-3 gapped / local placement, A6-5 seed index + difference array)
+
+### Sources opened (text only, neutral User-Agent `Seqeron-review/1.0`; nothing of Bowtie 2 compiled or run)
+
+* bowtie2 `scoring.h` (`--rdg`/`--rfg`: read gap open = `rdGapConst + rdGapLinear`, i.e. a gap of n columns costs const + n·linear = 5 + 3n; `perfectScore` = 0 monotone / `rdlen·match(30)` local; `monotone` = constant match bonus 0; `--np`, `nCeil`), `simple_func.h` (`SimpleFunc::f`: C/L/S/G = const / linear / sqrt / natural log, `(T)ret` truncation), `bt2_search.cpp` (`setupMinScores`: local minimum clamped ≥ 0, end-to-end ≤ 0; `--gbar` default 4; end-to-end forces `--ma` 0; local `--ma 2`), `aligner_seed_policy.cpp` (`DEFAULT_MIN_CONST_LOCAL` 20 / `DEFAULT_MIN_LINEAR_LOCAL` 8 = `G,20,8`), `aligner_swsse_ee_u8.cpp` (gap barrier: rows `j < gapbar || len−j−1 < gapbar` cannot be in a gap state, i.e. E/F are disabled there), `unique.h` (`BowtieMapq2::mapq`, local `else` table: 44/42/41/36/28/24/22 without second best; 40/39/38/37 and tiers 35/25/20, 34/21/19, 33/18/16, 32/17/12, 31/14/9, 11/2, 1/0 with one; uses `scoreMin_.f` unclamped), samtools-depth.1 (`-J`, `-q`, `-Q`).
+* Probed with pysam 0.24.1 (`samtools depth -a`): D columns are not counted without `-J`, soft clips and I columns never; with `-J -q Q` a deleted column takes the quality of the **following** read base (`3M2D3M`, qualities `II I/# #/I II`: D dropped iff the next base is < Q).
+
+### Findings (F113–F115 drafts)
+
+* **F113 A6-3** — placement was ungapped, `--score-min` replaced by `minOverlap`; second best never gapped; no local mode. Implemented `ReadPlacementOptions` (Bowtie 2 end-to-end with read/reference gaps, `--local`), `SequenceAssembler.AlignRead`, `BowtieMapq2(..., options)` (local table), `BowtieFunction`, `CalculateCoverage(..., placement)`, MCP `placementMode` and penalties. Existing `SequenceAligner.SemiGlobalAlignAffine` (B09) and `OverlapAlignment.Align` (B10 WP18) were checked and **not** reused: both score with a position-independent substitution (no per-base quality penalty, no gap barrier, no local/second-best-by-exclusion, int matrix), so a small dedicated DP lives in `SequenceAssembler.GappedPlacement.cs` (cross-batch note below).
+* **F114 A6-5** — `PlaceRead` scanned the whole reference for every read and the depth loop incremented per base. Pigeonhole seed index (exact; B from a knapsack over the score budget; `k ≤ 32`) with the exhaustive scan kept as the differential reference; difference array. 50 kb reference, 30 reads of 100 bases: min-Hamming `minOverlap` 95 4152 ms → 21 ms; Bowtie score path (`minMapq` 2) 5576 ms → 23 ms; gapped end-to-end 10 reads 3475 ms → 1378 ms.
+* **F115** (deletion quality under `-J -q`) — a deleted column takes the quality of the following read base (htslib); documented in the code/doc and verified by the oracle (`includeDel` with `minBaseQuality` 10 cases).
+
+### Numeric oracle
+
+* `tools/review/oracles/B10/gapped_cover_oracle.py verify`: for 1000 random cases (reference 40–110 bases with diverged repeat copies; reads with substitutions, deletions, insertions, reverse strand, junk ends in local mode; random `--rdg/--rfg/--mp/--np/--gbar/--score-min`, qualities, `minOverlap`, `minMapq`, `excludeMultiMapped`, `minBaseQuality`, `-J`) an independent plain-Python Bowtie 2 DP (own recurrence, whole reference, no seeds/tiles) reproduces the C# score, strand, leftmost end and second-best score (cell exclusion on the C# alignment), re-scores the C# CIGAR to the same score (gap barrier clean), reproduces the MAPQ with a transcription of `unique.h` (end-to-end half checked against the verbatim-harness TSV: 10 584/10 584 points; local half = transcription only — compiling the Bowtie source was not permitted in this environment), and pysam `samtools depth -a [-J] [-Q] [-q]` over a SAM carrying the C# CIGAR equals the C# depth array: 1000/1000 cases, 2480 reads, 1485 placed, 423 with gaps, 433 local, 309 with a second-best alignment. The verified cases are embedded as `TestData/Coverage/gapped_cover_oracle.jsonl`.
+* `gapped_cover_oracle.py biopython`: the Python DP (uniform Q40 mismatch 6, `--rdg/--rfg 5,3`, `--gbar 1`) equals Biopython 1.88 `PairwiseAligner` (global, `end_deletion_score` 0 = free reference overhang) on 328 random cases (207 with a gap-sized penalty); the remaining 272 of 600 had no valid alignment.
+* Differential tests (seed index vs exhaustive scan): 5000 + 3000 + 2000 random cases, gapped-with-gaps-disabled vs the ungapped Bowtie model 1500 cases, all identical.
+* Not modelled (declared): Bowtie 2's seed-extension heuristic (the model is exhaustive), spliced/paired alignment and paired-end MAPQ, `--ignore-quals`, N-ceil constants other than `0 + fraction·L`; the N ceiling is checked on the traceback (candidates over the ceiling are discarded with their cells).
 
 ## References
 
@@ -144,3 +322,54 @@ Reference `ACGTTGCAAT` (length 10). Reads are distinct 5-mer substrings, each ma
 ## Change History
 
 - **2026-06-13**: Initial documentation.
+- **2026-12**: R1-WP20 — gapped/local placement, seed index, difference array (this file, WP20 section).
+- **2026-11-25**: B10 review — Bowtie 2 / samtools / BWA sources, placement findings, samtools-depth oracle (2014/2014).
+
+## R1-WP28 addendum (2026-12-03): MCP surface audit (A16-1, A16-2, A16-3)
+
+A16-2: `calculate_coverage` now exposes `nCeilFraction` (Bowtie 2 `--n-ceil`, default 0.15 = the core `ReadPlacementOptions.NCeilFraction`); new wrapper `bowtie_mapq2` (`SequenceAssembler.BowtieMapq2` + `BowtieMinScore`) exposes the MAPQ behind `minMapq`. Asserted values are the verbatim bowtie2 harness values recorded above (e.g. (0, none, 50) -> 42, (-6, -6, 50) -> 1, (0, -30, 50) -> 39, min score -30 for L = 50). N-ceiling check: a 20-base read with one N is placed with the default ceiling floor(0.15 * 20) = 3 and dropped with 0.04 (floor 0.8 = 0 < 1 N).
+
+## R2-WP6 addendum (2026-12-04): Bowtie 2 local MAPQ table diff vs unique.h (A19-20) — F313
+
+Source opened: `BenLangmead/bowtie2` master `unique.h` (fetched as text with a neutral User-Agent, 518 lines), class `BowtieMapq2` (the V3 calculator), `else { // Local alignment` branch: no second-best 44/42/41/36/28/24/22 at bestOver >= diff x {0.8, 0.7, 0.6, 0.5, 0.4, 0.3}; with second-best bestdiff >= diff x {0.9 -> 40, 0.8 -> 39, 0.7 -> 38, 0.6 -> 37}, then tiers bestdiff 0.5/0.4/0.3/0.2/0.1 with (bestOver == diff | >= 0.5 diff | else) = 35/25/20, 34/21/19, 33/18/16, 32/17/12, 31/14/9, bestdiff > 0 -> 11/2, bestdiff 0 -> 1/0. `tools/review/oracles/B10/bowtie2_local_mapq_oracle.py` extracts that branch from the text and transliterates it to Python by strict line regexes (unrecognised line aborts; the C++ is never compiled or run; `(double)0.8f` literals rounded to float32 as in C++), then evaluates 8200 grid points. Result: the C# local table equals the oracle on all 8200 points (30 distinct MAPQ values 0..44) — no defect; frozen as an embedded jsonl test.
+
+
+## R3-WP2 addendum — F343 (A20-5) — `CalculateCoverage` default placement = Bowtie 2 gapped end-to-end
+
+Bowtie 2 defaults `--rdg 5,3 --rfg 5,3 --mp 6,2 --score-min L,-0.6,-0.6` (`bt2_search.cpp`, `scoring.h`; opened in R1-WP20); consistent with `PlaceReadPairs` (`ReadPlacementOptions.EndToEnd`). `placement = null` -> `EndToEnd`; new `ReadPlacementOptions.Ungapped` (`PlacementMode.Ungapped`, only for CalculateCoverage) keeps the exact Hamming placement reachable. The pysam/samtools-depth corpus and the Hamming brute-force oracle were generated for the ungapped model and pass `Ungapped` explicitly. Hand-derived: a 30-base read with 1 reference base deleted costs 5+3 = 8 <= 18 (floor -0.6-0.6*30 -> -18): placed gapped with 30 M columns; ungapped cannot place it with >= 20 matches. MCP `placementMode` default 'ungapped' -> 'end-to-end'. Seed index keeps the gapped coverage tests fast (existing gapped/pysam corpora run in seconds).
+
+
+## R4-WP10 addendum (2026-12-05): Bowtie 2 heuristic read search and paired-end (F570-F573), miniprot chaining (F575)
+
+**Sources opened (fetched as text from raw.githubusercontent.com with the neutral User-Agent `Seqeron-review/1.0`; nothing compiled or run).** `BenLangmead/bowtie2` master: `random_source.h`/`.cpp`, `random_util.h`/`.cpp`, `pat.cpp` (`genRandSeed`), `read.h`, `simple_func.h`, `bt2_search.cpp` (defaults, `multiseedSearchWorker`), `aligner_seed.cpp`/`.h` (`instantiateSeeds`, `instantiateSeq`, `rankSeedHits`, `hitsByRank`, `averageHitsPerSeed`, `uniquenessFactor`, `sort1mmEe`, EEHit order), `aligner_seed_policy.cpp` (`ROUNDS`), `aligner_sw_driver.cpp`/`.h` (`eeSaTups`, `extend`, `prioritizeSATupsRands`, `RowSampler`, `extendSeeds`, `extendSeedsPaired`), `dp_framer.cpp`/`.h` (`frameSeedExtensionRect`, `frameFindMateAnchorLeftRect`/`RightRect`, `initIval`), `scoring.cpp`/`.h` (`maxReadGaps`, `maxRefGaps`, `nFilterPair`, `scoreFilter`), `aln_sink.cpp`/`.h` (`AlnSinkWrap::report`, `finishRead`, `selectByScore`, `ReportingState::areDone`/`getReport`, `AlnSinkSam::append`), `aligner_result.cpp`/`.h` (`RedundantAlns`, `AlnSetSumm`, `setFragmentLength`), `sam.cpp` (XS / flags), `pe.cpp`/`pe.h` (`peClassifyPair`, `otherMate`, `pePolicyMateDir`), `unique.h` (`BowtieMapq2` V2 incl. the `s.paired()` branch), `ds.h` (`shufflePortion`). `lh3/miniprot` master: `chain.c`, `map.c`, `mppriv.h`, `miniprot.h`, `options.c`.
+
+**Reference numbers.** (1) `RandomSource`: seed 0 gives nextU32 = 1196430684, 2868478712, 2670634196 (python transcription = C#); `genRandSeed("read1/1","ACGTACGT","IIIIIIII",0)` = 1175157892. (2) Oracle `tools/review/oracles/B10/bowtie2_heuristic_oracle.py` (independent transcription; simulated genomes 600-2200 bp with 0-8 diverged repeats (some reverse-complemented), reads of 30-100 bp on both strands with 0-5 mismatches, one insertion or deletion, N bases, random qualities, unalignable reads): C# = oracle on 220/220 single reads (position, end, strand, CIGAR, score, second-best, MAPQ; 158 aligned, 62 unaligned) and on 180/180 pairs (122 concordant, 12 discordant, 37 unpaired, 9 unaligned: positions, CIGARs, scores, pair MAPQ, second-best pair score, TLEN of both mates, XS) — frozen as `TestData/Assembly/bowtie2_heuristic_oracle.jsonl` and `bowtie2_pairs_oracle.jsonl`. (3) Heuristic vs the exhaustive model on the 158 aligned reads: same score 158/158, same position + strand + score 151/158 = 95.6 % (the 7 differences are equal-score placements inside repeats, where the heuristic's pick is random by design). (4) miniprot `mp_chain`: `miniprot_chain_oracle.py` (independent transcription, float32 per operation) = C# on 140/140 simulated anchor sets (spliced / unspliced, block mode bbit 8 and nucleotide mode, noise anchors, max_skip / max_iter / bandwidth variants).
+
+**Findings / decisions.** (a) Seed policy `-L 22 -i S,1,1.15 -N 0` and exact seed hits, (b) `extendSeeds` with `-D 15 -R 2` and the deterministic `RandomSource` prioritisation, (c) mate rescue + concordant pairing, (d) paired MAPQ are implemented as opt-in (`ReadPlacementOptions.Heuristic`, `AlignReadPair`). **The exhaustive model stays the default**: no Bowtie 2 binary exists in this environment (the sandbox refuses building downloaded code), so "reproduces Bowtie 2's reported alignment on >= 95 % of cases" cannot be measured against the real tool; the only measured agreement is against the repository's exhaustive model (95.6 % position, 100 % score). Source finding: `AlnSetSumm::init` makes `paired()` true for concordant pairs, so BOTH mates of a concordant pair get the same MAPQ (pair-level best / second-best, perfect and minimum scores summed); `bestUnchosenCScore` is the second entry of the shuffled pair list, so equal-score pairs count as a second best (MAPQ <= 1). Deviations kept (exact reason): ties between equally good DP backtraces are broken by the repository's deterministic traceback rule, Bowtie 2 draws them from `RandomSource` inside `SwAligner::nextAlignment` (the SSE `aligner_swsse_*` backtrace was not transcribed in this WP); `oneMmSearch`'s hit order is not transcribed (hits enumerated per strand/position/base, ties shuffled as in `sort1mmEe`); local mode seeds `-L 20 -i S,1,0.75`; discordant detection is the `prepareDiscordants` rule (exactly one alignment per mate).
+
+**Not done (named for the lead):** miniprot search layer beyond chaining — `mp_idx_*` / `mp_sketch_prot` / `mp_sketch_nt4` (k-mer index of the translated genome, `-k`, `-M`, `--outs`), `mp_reg_gen_from_block`, `mp_refine_reg`, `mp_extend`, `mp_cal_max_occ`, and the opt-in `SplicedSearch.Miniprot` mode; the transcribed `ChainMiniprotAnchors` is ready to be fed by them.
+
+## R4-WP14 addendum (2026-12-05): Bowtie 2 heuristic - `oneMmSearch` order and N rule, `SwAligner::nextAlignment` (candidates, backtrace, RNG reseed) (F654-F656)
+
+**Sources actually opened (read as text from raw.githubusercontent.com/BenLangmead/bowtie2/master, User-Agent `Seqeron-review/1.0`):** `aligner_seed.cpp` (`SeedAligner::oneMmSearch`, `exactSweep`), `aligner_seed.h` (`EEHit`, `operator<`, `SeedResults::sort1mmEe`, `add1mmEe`), `ds.h` (`EList::sort` = `std::stable_sort`, `shufflePortion`), `bt2_search.cpp` (the `do1mmUpFront` block of `multiseedSearchWorker`, `localAlign` uses, option parsing), `aligner_sw.cpp` (`SwAligner::align`, `nextAlignment` monotone and local branches), `aligner_swsse_ee_u8.cpp` (`backtraceNucleotidesEnd2EndSseU8` in full, `gatherCellsNucleotidesEnd2EndSseU8`, the saturation rule of `alignNucleotidesEnd2EndSseU8`), `aligner_swsse_loc_u8.cpp` (`gatherCellsNucleotidesLocalSseU8`), `aligner_swsse.h` (`SSEMatrix::reportedThrough` = bit 0, `hMaskSet` bits 1-6, `eMaskSet`), `aligner_sw_nuc.h` (`DpBtCandidate`, `operator<`), `dp_framer.cpp` (`frameSeedExtensionRect`, `frameFindMateAnchorLeftRect` / `Right`: core diagonals), `aligner_sw_driver.cpp` (the `nextAlignment` loops of `extendSeeds` / `extendSeedsPaired`: alignments are pulled one at a time and reported in between), `aligner_bt.cpp`, `sse_util.h/.cpp`, `aln_sink.cpp`, `aligner_sw.h`, `aligner_bt.h`.
+
+**Findings (defects of R4-WP10 closed).** (F654) `oneMmSearch` does not enumerate (position, base) in position order. Per strand (forward read, then reverse complement) it walks the BWT twice: the forward index right to left with the **near half = the last `len/2` bases matching exactly** and the mismatch in the far half, i.e. read positions `ceil(len/2)-1 ... 0` **descending**, then the mirror index left to right (near half = the first `ceil(len/2)` bases), positions `ceil(len/2) ... len-1` ascending; at a position the base runs A, C, G, T. The hits are added in that order and `sort1mmEe` (`std::stable_sort` by score, then `shufflePortion` of every equal-score streak) shuffles that list, so the position order decides which equal-score copy is extended first. A read with **exactly one N** is searched too: the N is its mismatch (score `-np`, an N in a near half skips that pass); R4-WP10 skipped every read with an N. Reads with two or more Ns have no 1-mismatch hit (`ns > 1`). (F655) End-to-end backtrace (`backtraceNucleotidesEnd2EndSseU8`; the 16-bit twin is identical): the random choice is compiled out (`#if 1`), the move at an H cell is the first of diagonal, H-up open, F-up extend, H-left open, E-left extend, and in an E or F state "open from H" beats "extend" (R4-WP10 preferred the extension and read gaps before reference gaps). The "branch stack" never helps: `reportedThrough` is bit 0 of the cell mask, set for every visited cell before the branch frame is pushed, so a popped branch cell is found reported-through and fails again; a path that reaches a cell passed by any earlier attempt (successful or failed) fails. `nextAlignment` gathers the last-row cells with score >= minsc (`gatherCellsNucleotidesEnd2EndSseU8`), sorts them with `DpBtCandidate::operator<` (score descending, then row descending, then **column descending**: among equal scores the right-most end cell is tried first; the exhaustive model's `GappedWindow` takes the left-most), skips a candidate whose start cell was already passed (no RNG draw) or whose score is below the current `minsc` (the value the caller passes, tightened while alignments are reported), and rejects a finished path that touches no core diagonal (`overlappedCoreDiag`: diagonal `col - row + triml` in `[corel, corer]`, seed rectangle `[maxgap, 3 maxgap]`, mate rectangles `[maxgap, width - maxgap - 1]` of `frameFindMateAnchorLeft/RightRect`) or has more than `nceil` N columns; every rejected or failed attempt has already drawn. (F656) The random stream: every attempt starts with `uint32_t reseed = rnd.nextU32() + 1; rnd.init(reseed);` and a release build ends it with `rnd.init(reseed+1)` (8-bit DP, `enable8 && minsc >= -254`; `readSse16_` is never set) or `rnd.init(reseed)` (16-bit); the stream after a DP (which also drives the next `prioritizeSATupsRands` draws, the mate order and `selectByScore` / pair-tie shuffles) is a function of the number of attempts only. The drivers pull alignments one at a time and report in between, so the DP results are produced lazily (iterator `NextAlignments` over `GappedWindow.BowtieAlignments`): a policy-fulfilled return stops the draws exactly where Bowtie 2's does. The exhaustive default model keeps its own traceback and `BestScore` rules.
+
+**Numerics.** `bowtie2_heuristic_oracle.py` was extended (independent transcription: `one_mm_hits`; `dp_alignments` = `nextAlignment` with the candidate list, reseed, single-path backtrace, core-diagonal test; lazy mate stream in `PairCtx.anchor`) and the frozen data regenerated: `bowtie2_heuristic_oracle.jsonl` 220 reads (12 % carry one N), `bowtie2_pairs_oracle.jsonl` 180 pairs, new `bowtie2_ties_oracle.jsonl` 150 reads across homopolymer / di- / trinucleotide repeats with 1-2 nt gaps, and `bowtie2_onemm_oracle.jsonl` 140 reads whose 1-mismatch neighbours are many (a unit planted 3-12 times with one substitution each, both strands; 27 reads with one N). C# = oracle on 220/220, 180/180, 150/150, 140/140 (position, end, strand, CIGAR, score, second best, MAPQ; pairs: TLEN, XS). Sensitivity of the data (same inputs): against the R4-WP10 model 8/220 reads and 8/180 pairs change; the old position-ascending 1-mismatch order alone changes 35/140 of the 1-mismatch set; dropping the reseed alone changes 6/220, 6/180 and 6/140; the candidate / core-diagonal model changes a further 4/220, 5/180, 1/150 and 5/140 relative to a recompute-with-excluded-cells model; the E/F tie rule alone changes none of 370 cases (diagonal-first makes equal-score open/extend and E/F ties rare).
+
+**Remaining (exact, Bowtie 2 side):** (1) `--local` heuristic is not implemented (`PlaceReadHeuristic` rejects local mode): it needs the local SSE DP candidate rule (`gatherCellsNucleotidesLocalSseU8/I16`: cells with `sc >= minsc`, `row >= ceil(minsc/ma) - 1`, a match whose diagonal successor is not a match, `btncand_.sort()`), `nextAlignment`'s local branch (domination by earlier candidates within `dpRows/16`, `reportedThrough`, 8-bit saturation to 16-bit), `backtraceNucleotidesLocalSseU8/I16` (stop at H = 0, soft trimming, tie rules), the local `DynProgFramer` rectangle, the local up-front hits (`oneMmSearch` with the local legality test, `exactSweep` score `len*ma`), seed policy `-L 20 -i S,1,0.75`, `Perfect = ma*len` through the tightening code, and a 120-case oracle; sources opened and mapped above, nothing of it transcribed (budget). The exhaustive model's `--local` (ma 2, soft clipping, N ceiling, `G,20,8`, local MAPQ table: oracle `bowtie2_local_mapq_oracle.py`) is unchanged and is still the only local path. (2) 16-bit end-to-end DP (`minsc < -254`, reads longer than ~420 bp at the default `--score-min`): `backtraceNucleotidesEnd2EndSseI16` was diffed against the 8-bit text and differs only in the score offset (0x7fff) and the `AlnScore` bookkeeping, so the same walk and `rnd.init(reseed)` are used (no oracle case reaches it: the oracle reads are 30-100 bp); the saturation edge of the 8-bit DP (`lrmax == 0` -> 16-bit) cannot occur while `minsc >= -254`. The checkpointed backtrace (`rdlen >= cperMinlen`, 2000+ bp reads) and `--ungapped` (`doUngapped`) are not modelled. (3) The `Heuristic` default flip stays undone (needs the real binary: container hand-off `bowtie2-cmp`).
+
+## R5-WP1 addendum (2026-12-05): Bowtie 2 `--local` (single reads and pairs) in the heuristic search, the default `ungappedAlign` path, redundancy cells, paired streaks and entry tightening (F660-F669)
+
+**Sources actually opened (read as text from raw.githubusercontent.com/BenLangmead/bowtie2/master, User-Agent `Seqeron-review/1.0`):** `aligner_sw.cpp` (`SwAligner::initRef` incl. the extra reference character past the rectangle, `ungappedAlign`, `align`, `nextAlignment` local branch with `btncanddone_` domination), `aligner_swsse_loc_u8.cpp` (`buildQueryProfileLocalSseU8` bias, `alignNucleotidesLocalSseU8` column loop, saturation and `colstop`, `gatherCellsNucleotidesLocalSseU8`, `backtraceNucleotidesLocalSseU8` in full), `aligner_swsse_loc_i16.cpp` (`alignNucleotidesLocalSseI16` flags, `gatherCellsNucleotidesLocalSseI16` diffed against the 8-bit text: identical), `aligner_sw_nuc.h` (`DpBtCandidate`), `aligner_sw_driver.cpp` (`extendSeeds`, `extendSeedsPaired`: the `doUngapped && ungapped` branch, `nUgFail` / `nEeFail` / `nDpFail`, `mateStreaks_`, the tighten blocks), `aligner_result.cpp` (`RedundantAlns::makeRuns`, `runsOverlap`, `overlap`), `aligner_seed.cpp` (`exactSweep`, `oneMmSearch` local legality), `bt2_search.cpp` (`resetOptions`: **`doUngapped = true`**, `maxUg = 300`; `ARG_LOCAL`; the worker's min-score block and filters), `presets.cpp` (`sensitive-local`), `aligner_seed_policy.cpp` (local defaults `MA`, `MIN`), `scoring.cpp` / `scoring.h` (`maxReadGaps`, `maxRefGaps`, `scoreFilter`, `perfectScore`, `score`), `mask.h` (`matchesEx`), `simple_func.h` (`G` = log), `unique.h` (local `BowtieMapq2` branch), `dp_framer.cpp`, `aligner_sw.h` (`QUAL2`, `cperMinlen`). No Bowtie 2 binary was built or run; the oracle is an independent Python transcription.
+
+**Findings.** (F660) `--local` single-read search: `SwAligner::align` for the local SSE kernels is a floor-0 DP (H = max(0, diag, E, F); E / F vetoed in the first and last `gbar` rows); the column loop stops early when a column's maximum cannot reach `minsc` even with perfect remaining columns (`colstop`; `lastsolcol` = last column with a maximum >= minsc); candidates are the cells with `H >= minsc` in rows `>= ceil(minsc/ma) - 1` (size_t wrap-around for `minsc = 0`: none) whose read character matches the reference mask while the diagonal successor does not (the successor's reference character is the real one past the rectangle, N past the reference end; a read N matches a reference N in this test, `1 << 4 & 16`), sorted by `DpBtCandidate::operator<` (score, row, column all descending). `nextAlignment` skips a candidate below the current `minsc`, one whose cell was reported-through, and one **dominated** by any earlier attempted candidate (success or failure) within `dpRows >> 4` (>= 1) rows and columns; any other draws `reseed = nextU32() + 1`, backtraces and ends with `init(reseed + 1)` (8-bit kernel) or `init(reseed)` (16-bit). The backtrace is deterministic (`#if 1`): diagonal only when the up-left H > 0, then H-up open, F-up extend, H-left open, E-left extend, E / F states open before extend; it stops at row 0 or at a cell with no valid predecessor (a fresh start: that cell is the first aligned base, the rows above are soft-trimmed), marks every visited cell reported-through at once (a failed step fails the attempt: the branch stack only holds marked cells), and the finished path must touch a core diagonal and hold at most `nceil` N columns. (F661) Local up-front hits and parameters: `exactSweep` scores an exact hit `len·ma` (the R4-WP10 constant 0 would end the search at the first hit: `score < minsc`); the 1-mismatch hit scores `(len-1)·ma + pen` and is legal only when `pos·ma + pen > 0` and `(len-1-pos)·ma + pen > 0`; `maxReadGaps` / `maxRefGaps` start from `len·ma` and a reference gap also gives up `ma`; `scoreFilter` drops a read with `len·ma < minsc`; `-L 20 -i S,1,0.75`. (F662) The 8-bit kernel saturates when a column maximum + bias >= 255 (bias = the most negative query-profile score, 6 at Q40), so reads of 125+ bases with a near-perfect alignment use the 16-bit kernel; only the RNG re-initialisation differs. (F663) `RedundantAlns` compares cells **per strand** and includes the gap cells of an alignment (row `i` covers `[left, right)` with `right = left + 1 + #read gaps after the row`; a reference-gap row does not advance the column) and excludes soft-trimmed rows; R4-WP10 compared the diagonal cells of both strands in one set (identical on the 220 / 150 / 180 frozen sets). (F664) **`doUngapped = true` is the Bowtie 2 default** (`--no-ungapped` turns it off; the R4-WP14 evidence listed `--ungapped` as an opt-in remainder): when `maxReadGaps == 0 && maxRefGaps == 0` at the current `minsc` (any read of <= 12 bases; larger reads once `--tighten` raised `minsc` above `-open`), `extendSeeds` calls `ungappedAlign` on the seed diagonal instead of the DP: end-to-end = running score >= minsc and Ns <= nceil; local = the best floored stretch (`sols > 1` returns -1 and the DP decides); `nUgFail` is its own streak (`-D`), `maxUg` = 300 a hard limit; no RNG is drawn, so the random stream of the rest of the read differs from the DP path (1/140 of the 1-mismatch set changes its winner). (F665) Paired end-to-end: `extendSeedsPaired` counts `nEeFail` (soft limit at the halved `-D`) and `mateStreaks_[i]` (a range is abandoned after 10 failed mate searches) for exact / 1-mismatch hits, and checks perfect score, then the hard limits, then the streak limits, then the mate streak (R4-WP10 checked the streaks first and had neither ee counter).
+
+**Numerics.** `bowtie2_heuristic_oracle.py` extended (`P(local=True)`, `fill_local`, `dp_alignments_local`, `_bt_local`, `mapq_local`, `ungapped_align`, `redundancy_cells`; generators `gen_local`, `gen_local_ties`, `gen_local_onemm`, `gen_local_sat`, `gen_ungapped`, `genpairs_ee`). Frozen data and results (C# = oracle, position, end, strand, CIGAR, score, second best, MAPQ; pairs: TLEN, XS, pair second best): `bowtie2_local_oracle.jsonl` 220 reads (161 aligned, 144 soft-clipped, 85 reverse, 26 with N), `bowtie2_local_ties_oracle.jsonl` 150 reads over repeat genomes with 1-2 nt gaps and adapters (137 aligned, 128 soft-clipped), `bowtie2_local_onemm_oracle.jsonl` 140 reads with many 1-mismatch neighbours (133 aligned, 22 with N; local legality rule and the ungapped path after tightening), `bowtie2_local_sat_oracle.jsonl` 130 reads of 125-170 bases (96 DPs saturate the 8-bit kernel), `bowtie2_ungapped_oracle.jsonl` 160 reads (70 local, 26 `--no-ungapped`, `--rdg/--rfg 100,50` so every seed hit is tried ungapped: 58 successes, 81 failures, 2 local deferrals to the DP), `bowtie2_pairs_ee_oracle.jsonl` 130 pairs whose anchor mate has 11-20 exact copies beyond `-X` (the ee soft limit fires in 115 pair searches), `bowtie2_pairs_local_oracle.jsonl` 130 `--local` pairs with adapters (105 concordant, 8 discordant, 17 unpaired; 110 with soft-clipped mates; 249 mate alignments re-scored column by column from their CIGARs: 0 inconsistent). Regression: the frozen end-to-end sets `bowtie2_heuristic_oracle.jsonl` (220) and `bowtie2_ties_oracle.jsonl` (150) regenerate byte-identical with the extended oracle; `bowtie2_onemm_oracle.jsonl` (140) changes in 1 read (the ungapped path draws no RNG) and `bowtie2_pairs_oracle.jsonl` (180) in 2 pairs (entry tightening, F667). `mapq_local` agrees with the 8200 rows of `bowtie2_local_mapq_oracle.jsonl` (generated from the unique.h text). Sanity (`chk.py`-style recomputation of the CIGAR score column by column, ma 2 / mp 6 / np 1 / gaps 5+3n): 0 inconsistent results over all local files.
+
+(F666) Paired-end `--local`: `extendSeedsPaired` is mode-independent apart from the scores: the mate DP is the local DP of F660 on the `frameFindMateAnchorLeft/RightRect` rectangle (the core-diagonal range is `[maxgap, width - maxgap - 1]`), `peClassifyPair` gets the aligned extents (`refExtent`, soft-clipped bases excluded), `setFragmentLength` uses `getExtendedCoords` (soft-trimmed bases included unless `--soft-clipped-unmapped-tlen`), `AlnSetSumm` / `BowtieMapq2` sum `perfectScore` and `scoreMin.f` over both mates (`s.paired()`) and use the local table, and the tighten blocks use `bestPairScore = perfect1 + perfect2` and `operfectScore`. (F667) The start of `extendSeedsPaired` raises the anchor's `minsc` to `tightened pair score - operfectScore` whenever a second-best concordant pair is known (R4-WP10 applied the tightening only after the first anchor alignment of a call; 2/180 frozen pairs change). Oracle: `genpairs_local` -> `bowtie2_pairs_local_oracle.jsonl` 130 pairs (105 concordant, 8 discordant, 17 unpaired, 110 with soft-clipped mates).
+
+(F668) Options and MCP: `Bowtie2SearchOptions.SeedLength` / `IntervalCoefficient` are nullable (null = the preset of the placement mode: `-L 22 -i S,1,1.15` end-to-end, `-L 20 -i S,1,0.75` local; explicit values win), new `Ungapped` (default true) and `MaxUngapped` (300); `ReadPlacementOptions.Validate` accepts `Mode = Local` with `Heuristic` (only the ungapped placement is refused); MCP `align_read` (`placementMode: local` with `heuristic`, `seedLength` nullable, `seedIntervalCoefficient`) and `align_read_pair` (`placementMode`, `seedLength` nullable, `seedIntervalCoefficient`). (F669) The remainder below.
+
+**Remaining (exact):** (1) the checkpointed backtrace (`rdlen >= cperMinlen` = 2000, `BtBranchTracer` of `aligner_bt.cpp`, `alignGatherEE8/16`, `alignGatherLoc8/16` with the checkpointer's mini-fills, 1780 + about 4000 source lines) is not transcribed; reads of 2000+ bases use the same single-path model as shorter reads; (2) `--ignore-quals`, `--n-ceil` constants other than `0 + fraction·L`, reference non-ACGT characters in the suffix array; (3) one mate failing the N / score filter makes `AlignReadPair` return null (Bowtie 2 aligns the other mate unpaired); (4) the `Heuristic` default flip stays undone (needs the real binary: container hand-off `bowtie2-cmp`).
+

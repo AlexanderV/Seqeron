@@ -40,9 +40,9 @@ public class ReduceSecondaryStructureTests
             Assert.That(byDefault.OptimizedSequence, Is.EqualTo(pairCount.OptimizedSequence));
             Assert.That(byDefault.OptimizedSequence, Is.EqualTo(gene), "no window exceeds the 0.5 pair fraction");
             Assert.That(turner.OptimizedSequence, Is.EqualTo(
-                "AUGAAGCUGGCAGAUCUUGCUCAACUUGCAUUUCGUGAAGACCUUCGGCAAGCUUUAGAUCGU"
-                + "UUCAUGGCACAAUUAGAUAAAGCAUUAGCAGAAUAA"),
-                "Turner 2004 MFE scoring rewrites 19 codons (locked in CodonOptimizer_SecondaryStructureScoring_Tests)");
+                "AUGAAGUUAGCCGACUUAGCACAAUUAGCAUUUCGGGAAGACCUUCGGCAGGCAUUAGAUCGG"
+                + "UUCAUGGCCCAAUUAGACAAAGCGCUCGCGGAAUAA"),
+                "Turner 2004 MFE scoring rewrites 20 codons (locked as GeneB in CodonOptimizer_SecondaryStructureScoring_Tests)");
             Assert.That(turner.OptimizedSequence.Length, Is.EqualTo(gene.Length));
         });
     }

@@ -147,7 +147,7 @@ Re-implementations (not delegating):
 | `Analysis/SequenceStatistics.cs:899` `CalculateGcContentProfile` (inline :915-930) | public | ACGTU. It duplicates `GcSkewCalculator.CalculateWindowedGcContentCore` (:364), and the two **disagree on RNA** |
 | `MolTools/PrimerDesigner.cs:1747` `GcFraction` | private | ACGT only (fine for the DNA-only Owczarzy correction). Same as the canonical for DNA |
 | `IO/FastqParser.cs:344` `CalculateStatistics` (GC inline :372-376) | public | **Denominator = totalBases incl. N**. Differs from the canonical |
-| `Chromosome/GenomeAssemblyAnalyzer.cs:202/210` `CountGC`/`CountBases` | private | Denominator = all non-N chars (IUPAC and gaps included). DIFF |
+| `Chromosome/GenomeAssemblyAnalyzer.cs:202/210` `CountGC`/`CountBases` | private | Denominator = all non-N chars (IUPAC and gaps included). DIFF | — **resolved by B10 F10** (2026-11-25)
 | `MolTools/CodonOptimizer.cs:963` `GetCodonGcContent` | private | Per-codon; fine |
 | `MolTools/CrisprDesigner.cs:557`, `MolTools/AzimuthRuleSet2.cs:179` | private | Fixed-window GC counts inside validated ACGT-only feature code. **LEGIT** |
 
@@ -238,9 +238,9 @@ Two MCP tools both named `can_pair` return different results for inputs containi
 ## 13. Linguistic complexity — MEDIUM (same name, three formulas)
 - `Analysis/SequenceComplexity.cs:29` (→:34): Σobserved/Σpossible over k=1..10 (Trifonov product form).
 - `Analysis/SequenceStatistics.cs:761`: **mean of the per-k ratios**, k=1..6.
-- `Chromosome/GenomeAssemblyAnalyzer.cs:1052` (private): single k=4, skips N-containing k-mers.
+- `Chromosome/GenomeAssemblyAnalyzer.cs:1052` (private): single k=4, skips N-containing k-mers. — **resolved by B10 F52** (2026-11-25)
 
-All three are called "linguistic complexity" but return different numbers. **Fix:** pick SequenceComplexity as canonical. SequenceStatistics should delegate (or be renamed "mean vocabulary usage"). GenomeAssemblyAnalyzer should call it with `maxWordLength=4`, or be renamed.
+All three are called "linguistic complexity" but return different numbers. **Fix:** pick SequenceComplexity as canonical. SequenceStatistics should delegate (or be renamed "mean vocabulary usage"). GenomeAssemblyAnalyzer should call it with `maxWordLength=4`, or be renamed. — **resolved by B10 F52** (2026-11-25)
 
 ## 14. Phred ↔ error probability & encoding detection — MEDIUM
 | Location | Vis. | p≤0 | p≥1 | rounding |
@@ -261,14 +261,14 @@ Encoding detection:
 Stats: `IO/FastqParser.cs:344` `CalculateStatistics` overlaps with `IO/QualityScoreAnalyzer.cs:377/404` (Q20/Q30/mean). **Fix:** FastqParser should delegate encoding detection and quality statistics to QualityScoreAnalyzer.
 
 ## 15. N50 — MEDIUM (bug)
-- **Canonical:** `Chromosome/GenomeAssemblyAnalyzer.cs:233/272/290` `CalculateNx`/`CalculateN50`. Integer-exact `cum*100 ≥ total*x` (QUAST), long totals.
-- `Alignment/SequenceAssembler.cs:570` `CalculateStats`: `halfLength = totalLength/2` (integer division) and an `int` total. **BUG:** for odd totals it stops one contig early. For lengths {4,3,2} it gives N50=4 (canonical: 3). It also overflows above 2^31 bp. Backs MCP `assembly_stats` / `assemble_*` (`AlignmentTools.cs:332`), while the Chromosome MCP `assembly_statistics` uses the canonical.
-- **Fix:** `SequenceAssembler.CalculateStats` should call `GenomeAssemblyAnalyzer.CalculateN50` (or move Nx to a shared place, because Alignment does not reference Chromosome).
+- **Canonical:** `Chromosome/GenomeAssemblyAnalyzer.cs:233/272/290` `CalculateNx`/`CalculateN50`. Integer-exact `cum*100 ≥ total*x` (QUAST), long totals. — **resolved by B10 F8** (2026-11-25)
+- `Alignment/SequenceAssembler.cs:570` `CalculateStats`: `halfLength = totalLength/2` (integer division) and an `int` total. **BUG:** for odd totals it stops one contig early. For lengths {4,3,2} it gives N50=4 (canonical: 3). It also overflows above 2^31 bp. Backs MCP `assembly_stats` / `assemble_*` (`AlignmentTools.cs:332`), while the Chromosome MCP `assembly_statistics` uses the canonical. — **resolved by B10 F8** (2026-11-25)
+- **Fix:** `SequenceAssembler.CalculateStats` should call `GenomeAssemblyAnalyzer.CalculateN50` (or move Nx to a shared place, because Alignment does not reference Chromosome). — **resolved by B10 F8** (2026-11-25)
 
 ## 16. Hamming / identity / k-mer similarity — LOW-MEDIUM
 - Hamming: `Core/SequenceExtensions.cs:388` (span) and `Alignment/ApproximateMatcher.cs:180` (string) are **ID** (case-insensitive, throw on unequal length). `MolTools/CrisprDesigner.cs:400` `CountMismatches` is case-sensitive and returns `int.MaxValue` on unequal length. `ApproximateMatcher.cs:405` `HammingDistanceFast` adds the length difference (**LEGIT** different). **Fix:** ApproximateMatcher should delegate to the span version, and CRISPR should call it after its ACGT validation.
 - Ungapped identity:
-  - `Alignment/SequenceAssembler.cs:243` `CalculateIdentity`: case-insensitive, 0 if lengths differ.
+  - `Alignment/SequenceAssembler.cs:243` `CalculateIdentity`: case-insensitive, 0 if lengths differ. — **resolved by B10 ASSEMBLY-OLC-001** (2026-11-25, no F-number; see B10 'Duplication removed'): now `1 − Hamming/length` via `WindowIdentity` → `SequenceExtensions.HammingDistance` (`SequenceAssembler.cs:541`); the 0-for-unequal-length contract is kept.
   - `Metagenomics/PanGenomeAnalyzer.cs:311` `CalculateSequenceIdentity`: case-sensitive, denominator is the shorter length.
   - `Alignment/SequenceAligner.cs:2115` `PercentIdentity`: gapped, percent, rounded (**LEGIT**, T-Coffee weight).
   - **DIFF** between the first two.
@@ -285,7 +285,7 @@ Stats: `IO/FastqParser.cs:344` `CalculateStatistics` overlaps with `IO/QualitySc
   - `Annotation/GenomeAnnotator.cs:884`: private; primitive and left-maximal, deduplicated.
   - `Chromosome/GenomeAssemblyAnalyzer.cs:745`: 80% purity, approximate.
   - `Analysis/RepeatFinder.cs:22-82` `FindMicrosatellites`.
-  - GenomeAnnotator's exact core is the most correct. GenomicAnalyzer should adopt it. The purity-based search is **LEGIT** different.
+  - GenomeAnnotator's exact core is the most correct. GenomicAnalyzer should adopt it. The purity-based search is **LEGIT** different. — **resolved by B10 F50** (2026-11-25): the purity search was unsourced and now delegates to RepeatFinder TRF.
 - Inverted repeats:
   - `Analysis/RepeatFinder.cs:697`: DNA, loop ≥ minLoop.
   - `Annotation/GenomeAnnotator.cs:958`: private, DNA, gap ≥ 0.
@@ -295,9 +295,9 @@ Stats: `IO/FastqParser.cs:344` `CalculateStatistics` overlaps with `IO/QualitySc
 ## 18. Inline k-mer extraction/counting — LOW
 `KmerAnalyzer.CountKmers` (:14) and `SequenceExtensions.CountKmersSpan` (:349) are canonical. The same `Substring(i,k)` + dictionary/set loop is re-written in:
 - `Analysis/MotifFinder.cs:544,625`
-- `Chromosome/GenomeAssemblyAnalyzer.cs:589,684,708,878,910,928,1062`
+- `Chromosome/GenomeAssemblyAnalyzer.cs:589,684,708,878,910,928,1062` — **resolved by B10 F44/F48/F52/F54/F56/F59/F63** (2026-11-25..12-03): no `Substring(i,k)` k-mer loop remains in `GenomeAssemblyAnalyzer*.cs` (re-grepped 2026-12-04; remaining Substrings are window/alignment slices)
 - `Chromosome/ChromosomeAnalyzer.cs:588`
-- `Alignment/SequenceAssembler.cs:1140`
+- `Alignment/SequenceAssembler.cs:1140` — **resolved by B10 F63** (2026-12-03): `KmerEnumerator`/`CountKmersSpan`; new Substring k-mer loops added later in `SequenceAssembler.Pebble.cs:~83`, `.MultiK.cs:~108/111`, `.Quake.cs:~165` are tracked in §23 (A19-9)
 - `Alignment/ApproximateMatcher.cs:342`
 - `Annotation/GenomeAnnotator.cs:798`
 - `Analysis/ComparativeGenomics.cs:527,1291`
@@ -324,6 +324,30 @@ Mostly **ID** apart from ACGT/N filtering. Replace with `KmerAnalyzer.CountKmers
 `Sigmoid` (`MiRnaAnalyzer.cs:2432`, `MhcflurryAffinityPredictor.cs:484`). `PercentScale = 100` constants (`GcSkewCalculator.cs:385`, `GenomicAnalyzer.cs:357`, `SequenceStatistics.cs:872`). `NormalizeBase` (MiRna T→U vs Oncology validate-ACGT, **LEGIT**-different).
 
 ---
+
+## 23. B10 round-2 additions (audit A19-5..A19-12, 2026-12-04; read-only audit at ac2ea8a46)
+
+Status vocabulary: **planned: R2-WP2** = B10-owned file, fixed in the B10 duplication sweep; **cross-batch request** = file owned by another batch.
+- **Lanczos log-gamma** (A19-5): `Alignment/SequenceAssembler.Quake.cs:~387` `QuakeLogGamma`, `Chromosome/GenomeAssemblyAnalyzer.GenomeScopeFit.cs:~354` `LogGammaLanczos` — same Lanczos series as the §1 copies (`PopulationGeneticsAnalyzer.cs:564`, `TranscriptomeAnalyzer.cs:552`, `MetagenomicsAnalyzer.cs:1359`, `OncologyAnalyzer.DriversArtifactsAnnotation.cs:590`). Canonical target: additive `StatisticsHelper.LogGamma`. — **resolved by R2-WP2 (F270)** for the two B10 copies (both delegate; scipy `gammaln` test, 25 values); cross-batch request (the other copies, see §1) still open.
+- **erfc** (A19-6): `Alignment/BlastStatistics.cs:~229` private `ErfC` vs `StatisticsHelper` erf (R1-WP11 added the accurate erf there). Target: additive `StatisticsHelper.Erfc`. — **resolved by R2-WP2 (F271)** (`BlastStatistics.ErfC` delegates; scipy `erfc` test incl. tails x = 0.1..10).
+- **Regularized incomplete gamma** (A19-7): `Quake.cs:~339/~352` `QuakeDGamma`/`QuakePGamma` and the gamma copy in `Population/PopulationGeneticsAnalyzer.cs:~486`. Target: additive `StatisticsHelper.RegularizedGammaP`. — **resolved by R2-WP2 (F272)** for Quake (`RegularizedGammaP`/`RegularizedGammaQ`/`GammaDensity`, scipy `gammainc`/`gammaincc`/`gamma.pdf` tests); `PopulationGeneticsAnalyzer` copy left: its series/CF use tolerance 1e-14 and 200 iterations (Quake's 1e-16 / 10000), so the outputs are not bit-identical; cross-batch request stays open.
+- **Canonical k-mer helpers** (A19-8): `Quake.cs:~112-121` (`QuakeCanonical`), `MultiK.cs:~136` vs `SequenceAssembler.cs:~1147`; all should use one helper over Core `ReverseComplement`. — **resolved by R2-WP2 (F273)**: one `SequenceAssembler.CanonicalKmer(ReadOnlySpan<char>)` over Core `TryGetReverseComplement`; Quake k-mers/reads are validated ACGTN so Core RC equals the old non-ACGT→N RC (`SspaceReverseComplement` is a literal `tr/ATGC/TACG/` port, kept: it must leave IUPAC/lower-case unchanged).
+- **Substring k-mer loops** (A19-9): `Pebble.cs:~79-89`, `MultiK.cs:~101-111`, `Quake.cs:~165`; target `CountKmersSpan`/`KmerEnumerator` (Core). — **resolved by R2-WP2 (F273)** (Pebble counts/lookup, MultiK end-k-mer scan, Quake window loop with the quality product kept).
+- **IUPAC tables/complement** (A19-10): `Chromosome/GenomeAssemblyAnalyzer.AnchorExtension.cs:~245-255` (IUPAC complement), `Dnadiff.cs:~502/~534` (`IupacMask`, `CompareIupac`) vs `Alignment/OverlapAlignment.cs:223` `IupacMask` (Chromosome references Alignment; make that one shared). — **resolved by R2-WP2 (F274)**: `OverlapAlignment.IupacMask` is public; Dnadiff `IupacMask` wraps it (n/u kept 0 as in tigrinc.cc); one `IupacComplementLower` for Dnadiff and AnchorExtension (with ASCII folding the two default branches coincide).
+- **Non-ASCII folds** (A19-11): `char.ToUpperInvariant` ('ſ' reads as 'S') at `OverlapAlignment.cs:223,237,269,270`, `ProteinAligner.cs:74,146`, `SequenceAssembler.GappedOverlap.cs:~204`, `Quake.cs:103`, `AnchorExtension.cs:~255`, `Dnadiff.cs:~502,517,545,600,619,628` → `SequenceCase.ToUpperAscii`, test per site. — **resolved by R2-WP2 (F273/F274)** incl. `ProteinAligner.cs` (two lines, additive `SequenceCase.ToLowerAscii`; B09 owner please acknowledge).
+- **BLOSUM62 private copies** (A19-12): canonical `Alignment/ProteinAligner.cs:37` `Blosum62` (`Score(a,b)`, :82). Duplicate full tables: `Analysis/MotifFinder.AlignmentConsensus.cs:~64` `EBlosum62` (EMBOSS label order), `Oncology/MhcflurryAffinityPredictor.cs:108` (sbyte[][] in its own residue order), `Metagenomics/MetagenomicsAnalyzer.cs:~1128` (`Blosum62Diagonal` self-score only; also `BlastStatistics.cs:129` holds only Karlin-Altschul parameters, not a duplicate). `Annotation/VariantAnnotator.cs:~963` `GetAminoAcidSimilarity` is a hand-written group heuristic labelled "BLOSUM62-inspired", **not** a copy (LEGIT-different, unsourced; its owner may rename). — cross-batch request (batches owning MotifFinder, Mhcflurry, MetagenomicsAnalyzer; verify that label order/values are identical before delegating; ProteinAligner would need an internal/public accessor).
+- **EDNAFULL** (A19-12): `Analysis/MotifFinder.AlignmentConsensus.cs:38-41` private `EdnaFull`/`EdnaFullLabels` vs `Alignment/OverlapAlignment.cs:243-246` `EdnaFullTable` (+ `Scoring.EdnaFull`). Same EMBOSS 6.6.0 table. — cross-batch request (B05, Analysis references Alignment; make the table accessible additively first).
+
+- **Normal pdf, NB log pmf, ASCII upper-case** (A20-17, A20-18; round-3 audit, resolved by **R3-WP1, F360/F361**): `Alignment/SequenceAssembler.cs:~2139` (GapEst truncation `Pdf`) and `SequenceAssembler.BesstEstimators.cs:~52` (standard-normal pdf) now call additive `StatisticsHelper.NormalPDF` (bit-identical formula); the GenomeScope negative-binomial pmf (`GenomeAssemblyAnalyzer.GenomeScopeFit.cs:~369-381`, size = kcov*j/bias, prob = 1/(1+bias)) calls additive `StatisticsHelper.NegativeBinomialLogPmf(k, size, prob)` (scipy `nbinom.logpmf` / R `dnbinom(log = TRUE)` tests, 25 values each at 1e-12 relative); the private ASCII `SwAligner.ToUpper(char)` in `AnchorExtension.cs` is removed for `SequenceCase.ToUpperAscii` (identical: a-z only). **Not copies, kept:** `SequenceAssembler.Pebble.cs:186` `Norm(x) = 0.4*exp(-x^2/2)` is Velvet's literal constant-0.4 approximation (`pebbleRock`-style expected counts), not a normal pdf; `SequenceAssembler.Quake.cs:226/270` uses the variance form `exp(-e)/sqrt(2*pi*var)` with an `e > 746` underflow guard that the oracle-locked Quake tables depend on; `BlastStatistics.cs:208` inlines the Spouge `invSqrt2Pi` constant inside the verbatim `BLAST_SpougeStoE` expression.
+
+- **B10 round-3 additions (audit A21-15..A21-19, round-4 audit at 87b7004eb; all `planned: R4-WP3`, B10-owned files; `StatisticsHelper` additive):**
+  - `FdlibmErf` (`Alignment/FdlibmErf.cs`, used by `SequenceAssembler.BesstLogNormal.cs:133` `LnErf`) duplicates the erf of `StatisticsHelper` (R1-WP11 accurate erf) - target `StatisticsHelper.ErfFdlibm` (additive) with the bit-exact `math.erf` test kept - **planned: R4-WP3** (A21-15).
+  - `BlastSumStatistics.Log1p` / `Expm1` (`BlastSumStatistics.cs:~205/~224`) - private log1p/expm1 copies; use `Math` equivalents/Core helper if one exists, else an additive shared helper - **planned: R4-WP3** (A21-16).
+  - Adapter folds: `char.ToUpperInvariant` (non-ASCII fold, 'ſ' reads as 'S') in `AdapterTrimming.cs`, `BlastProteinExtension.cs:~144`, `BlastUngappedKarlin.cs:~53`, `EmbossSubstitutionMatrices.cs`, `Plan7ProfileHmm.DomainAlignment.cs:~213` - use `SequenceCase` ASCII helpers, one test per site - **planned: R4-WP3** (A21-19).
+  - `IupacComplementLower` (`Chromosome/GenomeAssemblyAnalyzer.Dnadiff.cs:508`, used by `AnchorExtension.cs:261`) - an IUPAC complement lower-case wrapper beside the shared complement; target `GetComplementBase` + `SequenceCase.ToLowerAscii` fold - **planned: R4-WP3** (A21-17).
+  - Private `Gcd`: `Alignment/BlastUngappedKarlin.cs:93` (`internal static`) and `MolTools/ProbeDesigner.cs:3546` (private; cross-batch file, B-owner decides) - one shared integer GCD helper (Core, additive) - **planned: R4-WP3** (A21-18).
+
+  - **Resolved by R4-WP3 (F490-F494, 2026-12-05):** `FdlibmErf` moved additively to `StatisticsHelper.ErfFdlibm` (Alignment copy deleted; BESST bit-parity tests unchanged and green; 25 CPython `math.erf` values, oracle `tools/review/oracles/B10/statshelper_erf_fdlibm_oracle.py`) (F490). `IupacComplementLower` now = `SequenceExtensions.GetComplementBase` + `SequenceCase.ToLowerAscii` keeping `u` (exhaustive equality with the old literal table over all 65536 BMP characters) (F491); private `Gcd` in `BlastUngappedKarlin` -> `System.Numerics.BigInteger.GreatestCommonDivisor` (F491). Non-ASCII folds fixed with `SequenceCase.ToUpperAscii`/`ToLowerAscii` (new additive `ToLowerAscii(string)`) in `AdapterTrimming.cs` (6 sites), `BlastProteinExtension.Codes`, `BlastUngappedKarlin.Compute`, `BlastCompositionAdjustment.FromLabel`, `EmbossSubstitutionMatrices` (4), `Plan7ProfileHmm.ResidueOf` and `Plan7ProfileHmm.DomainAlignment` (F492; one test per site, `SequenceAssembler_NonAsciiFold_R4WP3_Tests`). **Kept on purpose, not copies:** `BlastSumStatistics.Log1p`/`Expm1` are verbatim `ncbi_math.c` `BLAST_Log1p` (alternating series below |x| < 0.2) and `BLAST_Expm1` (13-term Taylor series) ports; `StatisticsHelper.Log1P`/`ExpM1` use the Goldberg/Kahan identity and differ in the last bits (20000 random arguments in [-0.2, 0.2]: 8902 / 7695 differ), and the BLAST sum-statistics oracle tests lock the NCBI series values; `SequenceAssembler.SspaceReverseComplement` stays the literal `tr/ATGC/TACG/` port of SSPACE. **Cross-batch (not edited):** `MolTools/ProbeDesigner.cs:3546` private `Gcd` (same helper as `BigInteger.GreatestCommonDivisor`); `Alignment/SequenceAligner.cs:86,87,115,116,298,299,564,565,718,719,821,822` `sequence.ToUpperInvariant()` (ALIGN batch: 'ſ' reads as 'S').
 
 ## Legitimately different (not true duplicates — keep separate, maybe rename)
 - `AzimuthRuleSet2.MeltingTemp`/`NearestNeighbor` (DNA_NN3 by design, to reproduce the reference model); `NtthalDimer`/`NtthalHairpin` (Primer3 thal port).

@@ -66,10 +66,15 @@ public class SequenceAssemblerTests
             "ACGTACGTTTTT"
         };
 
+        // Textbook BA3M graph over the k-mer set: explicit arcsFromReadAdjacencyOnly: false (the read-assembly default is Velvet's read arcs).
         var result = SequenceAssembler.AssembleDeBruijn(reads, new SequenceAssembler.AssemblyParameters(
-            KmerSize: 5, MinContigLength: 5));
+            KmerSize: 5, MinContigLength: 5), true, arcsFromReadAdjacencyOnly: false);
 
-        Assert.That(result.Contigs.Count, Is.GreaterThan(0));
+        // Hand derivation (Rosalind BA3M, k = 5, canonical k-mers = strand-merged): distinct 5-mers give the
+        // 4-mer-node graph ACGT->CGTA->GTAC->TACG->ACGT (cycle through branching node ACGT) and
+        // ACGT->CGTT->GTTT->TTTT->TTTT. Maximal non-branching paths: ACGTACGT, ACGTTTT, TTTTT; the last two
+        // are emitted as their reverse complements AAAACGT / AAAAA by the strand merge.
+        Assert.That(result.Contigs, Is.EquivalentTo(new[] { "AAAAA", "AAAACGT", "ACGTACGT" }));
     }
 
     [Test]
@@ -103,10 +108,10 @@ public class SequenceAssemblerTests
     }
 
     [Test]
-    public void MergeContigs_OverlapTooLarge_Concatenates()
+    public void MergeContigs_OverlapTooLarge_Throws()
     {
-        string merged = SequenceAssembler.MergeContigs("AAA", "TTT", 10);
-        Assert.That(merged, Is.EqualTo("AAATTT"));
+        Assert.That(() => SequenceAssembler.MergeContigs("AAA", "TTT", 10),
+            NUnit.Framework.Throws.TypeOf<ArgumentOutOfRangeException>());
     }
 
     #endregion
@@ -127,7 +132,128 @@ public class SequenceAssemblerTests
 
         Assert.That(stats.TotalLength, Is.EqualTo(29));
         Assert.That(stats.LongestContig, Is.EqualTo(14));
-        Assert.That(stats.N50, Is.EqualTo(14)); // 14 > 29/2
+        // QUAST N50([14,10,5]) = 10: 14 covers 14/29 < 50 %, 14+10 = 24 >= 14.5 (was 14 via 29/2 = 14).
+        Assert.That(stats.N50, Is.EqualTo(10));
+    }
+
+    // ASSEMBLY-STATS-001 F: N50 used integer halving (total/2), so an odd total stopped one contig early.
+    // Expected values: QUAST quast_libs/N50.py N50() on the same lengths.
+    [TestCase(new[] { 4, 3, 2 }, 3.0)]
+    [TestCase(new[] { 2, 1, 1, 1 }, 1.0)]
+    [TestCase(new[] { 10, 20, 30 }, 30.0)]
+    [TestCase(new[] { 10, 9, 8, 7, 6, 5, 4, 3, 2, 1 }, 7.0)]
+    public void CalculateStats_N50_MatchesQuast(int[] lengths, double expectedN50)
+    {
+        var contigs = lengths.Select(l => new string('A', l)).ToList();
+
+        var stats = SequenceAssembler.CalculateStats(contigs, 0);
+
+        Assert.That(stats.N50, Is.EqualTo(expectedN50));
+    }
+
+    [Test]
+    public void CalculateStats_N50_EqualsCanonicalGenomeAssemblyAnalyzerN50()
+    {
+        var lengths = new[] { 17, 3, 99, 42, 42, 8, 1, 65 };
+        var stats = SequenceAssembler.CalculateStats(lengths.Select(l => new string('C', l)).ToList(), 0);
+
+        Assert.That(stats.N50, Is.EqualTo(GenomeAssemblyAnalyzer.CalculateN50(lengths)),
+            "One Nx implementation: both statistics paths agree.");
+    }
+
+    [Test]
+    public void CalculateStats_AssembledReads_DefaultsToTotalAndAcceptsExplicitCount()
+    {
+        var contigs = new List<string> { "ACGTACGT" };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(SequenceAssembler.CalculateStats(contigs, 7).AssembledReads, Is.EqualTo(7));
+            Assert.That(SequenceAssembler.CalculateStats(contigs, 7, 4).AssembledReads, Is.EqualTo(4));
+            Assert.Throws<ArgumentOutOfRangeException>(() => SequenceAssembler.CalculateStats(contigs, 7, 8));
+            Assert.Throws<ArgumentOutOfRangeException>(() => SequenceAssembler.CalculateStats(contigs, 7, -1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => SequenceAssembler.CalculateStats(contigs, -1));
+            Assert.Throws<ArgumentNullException>(() => SequenceAssembler.CalculateStats(null!, 1));
+        });
+    }
+
+    // A1-5 — null input is rejected eagerly and consistently: a null collection → ArgumentNullException,
+    // a null element → ArgumentException (CalculateStats no longer counts a null contig as length 0).
+    [Test]
+    public void NullCollectionsAndElements_AreRejected()
+    {
+        var withNull = new[] { "ACGTACGTAC", null!, "ACGTACGTAC" };
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentException>(() => SequenceAssembler.CalculateStats(withNull, 3));
+            Assert.Throws<ArgumentException>(() => SequenceAssembler.CalculateStats(withNull, 3, 2));
+            Assert.Throws<ArgumentException>(() => SequenceAssembler.AssembleOLC(withNull));
+            Assert.Throws<ArgumentNullException>(() => SequenceAssembler.FindAllOverlaps(null!));
+            Assert.Throws<ArgumentNullException>(() => SequenceAssembler.FindAllOverlaps(
+                null!, 5, 0.9, CancellationToken.None));
+            Assert.Throws<ArgumentException>(() => SequenceAssembler.FindAllOverlaps(withNull, 5));
+            Assert.Throws<ArgumentException>(() => SequenceAssembler.FindAllOverlaps(
+                withNull, 5, 0.9, CancellationToken.None));
+            Assert.Throws<ArgumentNullException>(() => SequenceAssembler.FindOverlap(null!, "ACGT", 2));
+            Assert.Throws<ArgumentNullException>(() => SequenceAssembler.FindOverlap("ACGT", null!, 2));
+            Assert.Throws<ArgumentNullException>(() => SequenceAssembler.CalculateIdentity(null!, "ACGT"));
+            Assert.Throws<ArgumentNullException>(() => SequenceAssembler.CalculateIdentity("ACGT", null!));
+            Assert.That(SequenceAssembler.AssembleOLC(null!).Contigs, Is.Empty, "a null read SET stays an empty result");
+        });
+    }
+
+    // Velvet usedReads (graphStats.c): a read is used when it lies on a reported contig (node of at
+    // least the minimum contig length). r1+r2 overlap by 6 -> contig of 14 (kept); r3 alone (10) is
+    // filtered by MinContigLength 12 -> 2 of 3 reads assembled.
+    [Test]
+    public void AssembleOLC_AssembledReads_CountsOnlyReadsInReportedContigs()
+    {
+        var reads = new List<string> { "ACGTTGCAAG", "TGCAAGCTTA", "GGGGGGGGGG" };
+        var param = new SequenceAssembler.AssemblyParameters(MinOverlap: 5, MinIdentity: 1.0, KmerSize: 31, MinContigLength: 12);
+
+        var result = SequenceAssembler.AssembleOLC(reads, param);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Contigs, Is.EqualTo(new[] { "ACGTTGCAAGCTTA" }));
+            Assert.That(result.TotalReads, Is.EqualTo(3));
+            Assert.That(result.AssembledReads, Is.EqualTo(2));
+        });
+    }
+
+    // Velvet usedReads for the de Bruijn graph: reads with a k-mer in a reported contig. k=4:
+    // ACGTTGCA spells the 8-bp unitig (kept); CGTTG lies inside it; TTTTT is an isolated TTT cycle
+    // spelled TTTT (4 < MinContigLength 5, dropped); AC is shorter than k -> 2 of 4 reads used.
+    [Test]
+    public void AssembleDeBruijn_AssembledReads_CountsReadsWithAKmerInAReportedContig()
+    {
+        var reads = new List<string> { "ACGTTGCA", "CGTTG", "TTTTT", "AC" };
+        var param = new SequenceAssembler.AssemblyParameters(MinOverlap: 20, MinIdentity: 0.9, KmerSize: 4, MinContigLength: 5);
+
+        // Forward strand (single-strand model); the double-stranded default folds ACGTTGCA and its reverse complement
+        // into one cycle (see the next test and the DBG unit tests).
+        var result = SequenceAssembler.AssembleDeBruijn(reads, param, includeReverseComplement: false, clipTips: false, removeBubbles: false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Contigs, Is.EqualTo(new[] { "ACGTTGCA" }));
+            Assert.That(result.TotalReads, Is.EqualTo(4));
+            Assert.That(result.AssembledReads, Is.EqualTo(2));
+        });
+    }
+
+    // Double-stranded DBG: a read given on the reverse strand is used through the twin contig.
+    [Test]
+    public void AssembleDeBruijn_ReverseComplementOption_CountsOppositeStrandReadAsAssembled()
+    {
+        // TGCAACGT is the reverse complement of ACGTTGCA.
+        var reads = new List<string> { "ACGTTGCA", "TGCAACGT" };
+        var param = new SequenceAssembler.AssemblyParameters(MinOverlap: 20, MinIdentity: 0.9, KmerSize: 5, MinContigLength: 1);
+
+        var result = SequenceAssembler.AssembleDeBruijn(reads, param, includeReverseComplement: true, clipTips: false, removeBubbles: false);
+
+        Assert.That(result.AssembledReads, Is.EqualTo(2));
     }
 
     [Test]
@@ -198,7 +324,8 @@ public class SequenceAssemblerTests
         var coverage = SequenceAssembler.CalculateCoverage(reference, reads, minOverlap: 5);
 
         Assert.That(coverage.Length, Is.EqualTo(reference.Length));
-        Assert.That(coverage.Any(c => c > 0), Is.True);
+        // Leftmost placement per read (read1 ACGTACGT at 0..7, read2 CGTACGTA at 1..8): hand-derived depth.
+        Assert.That(coverage, Is.EqualTo(new[] { 1, 2, 2, 2, 2, 2, 2, 2, 1, 0, 0, 0 }));
     }
 
     [Test]
@@ -209,7 +336,7 @@ public class SequenceAssemblerTests
 
         var coverage = SequenceAssembler.CalculateCoverage(reference, reads, minOverlap: 5);
 
-        Assert.That(coverage.All(c => c == 0), Is.True);
+        Assert.That(coverage, Is.EqualTo(new int[10]));
     }
 
     #endregion

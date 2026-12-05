@@ -174,62 +174,32 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// Checklist: docs/checklists/03_FUZZING.md, row 30.
 /// Fuzz strategies exercised for THIS unit:
 ///   • BE = Boundary Exploitation — the degenerate boundaries called out in the
-///          checklist row: NO −10 box present, the (inapplicable) threshold = 0,
-///          an empty sequence, and a sequence SHORTER than the motif window.
+///          checklist row: NO −10 box present, mismatch limit / threshold = 0,
+///          an empty sequence, and a sequence SHORTER than the promoter window.
 /// — docs/checklists/03_FUZZING.md §Description (strategy codes).
 ///
 /// ───────────────────────────────────────────────────────────────────────────
 /// The promoter-detection contract under test
 /// ───────────────────────────────────────────────────────────────────────────
-/// Promoter detection here is a bacterial MOTIF-SEARCH helper, NOT a full TSS predictor
-/// and NOT a −35/−10 pairing model (Promoter_Detection.md §1, §5.2):
-///   GenomeAnnotator.FindPromoterMotifs(string dnaSequence)
+///   GenomeAnnotator.FindPromoterMotifs(string dnaSequence[, mm35, mm10, minSpacer, maxSpacer])
 ///     → IEnumerable&lt;(int position, string type, string sequence, double score)&gt;
-///   (src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs lines 561–615).
-/// It uppercases the input, then scans it INDEPENDENTLY for each member of two small fixed
-/// motif libraries, emitting EVERY exact substring hit with a hard-coded, literature-derived
-/// score (Promoter_Detection.md §4.1, §4.2):
-///   • −35 box variants: TTGACA(1.000), TTGAC(0.855), TGACA(0.815), TTGA(0.710);
-///   • −10 box (Pribnow) variants: TATAAT(1.000), TATAA(0.801), ATAAT(0.813), TATA(0.665).
-/// The scan loop is `for (int i = 0; i &lt;= seq.Length - motif.Length; i++)`, so when the
-/// sequence is shorter than a motif the upper bound is NEGATIVE and the loop body never
-/// runs — there is NO out-of-range Substring (Promoter_Detection.md §6.1). This is THE key
-/// boundary for this unit (checklist target "seq shorter than motif").
+/// reports, once each and ordered by position, the −35 and −10 hexamers of every forward-strand σ70 pair found by
+/// the canonical MotifFinder.FindSigma70Promoters (Harley &amp; Reynolds 1987: −35 ≈ TTGACA, −10 ≈ TATAAT, spacer
+/// 15–21 bp; defaults ≤ 2 mismatches per box). Score = 1 − d/6 (d = Hamming distance to the consensus).
 ///
-/// CRITICAL — there is NO threshold parameter. FindPromoterMotifs takes ONLY a sequence;
-/// it has no score gate, no minimum-score cutoff, no −35/−10 spacing check, and no pairing
-/// (Promoter_Detection.md §3.1, §5.2, §6.2). The checklist's "threshold = 0" target is
-/// therefore DEGENERATE/INAPPLICABLE for this surface: there is no threshold to set to 0,
-/// so the theory-correct contract is that the method ALWAYS emits every exact motif hit at
-/// its full hard-coded score, and every emitted score is strictly POSITIVE (∈ [0.665, 1.0],
-/// the variant library's range) — i.e. a "threshold of 0" admits exactly the same hits the
-/// method already emits unconditionally. The fuzz test pins that no score-gating exists and
-/// no hit is suppressed or zero-scored, rather than asserting a parameter the contract never
-/// exposes (never weaken a test to a no-op: it asserts a real, falsifiable consequence).
+/// Documented validation contract (Promoter_Detection.md §3.3, §6.1):
+///   • Empty sequence / sequence shorter than −35 + 15 + −10 (27 nt) → NO boxes, no exception.
+///   • Null → ArgumentNullException; non-ACGT character → ArgumentException (DnaSequence);
+///     mismatch limit outside 0 … 6 or minSpacer &gt; maxSpacer → ArgumentOutOfRangeException.
+///   • No −10 box within the limits → NO boxes at all: an unpaired −35 box is not a promoter.
 ///
-/// Documented parameter / validation contract (Promoter_Detection.md §3.3, §6.1):
-///   • Empty sequence → NO motifs: the scan loops have no valid start position
-///     (`0 <= 0 - motifLen` is false). NOT an exception — pinned as the empty result.
-///   • Sequence shorter than a motif → NO motifs and NO IndexOutOfRange: the negative
-///     upper bound suppresses the loop body for that motif (KEY boundary).
-///   • No −10 box present → NO −10 hits: matching is EXACT against the fixed library, so a
-///     sequence lacking TATAAT/TATAA/ATAAT/TATA yields no −10 motif (it may still legitimately
-///     yield −35 hits; the two libraries are scanned independently).
-///   • Null input → the method dereferences `dnaSequence` immediately via ToUpperInvariant()
-///     with NO null guard, so null throws (Promoter_Detection.md §3.3, §6.1 "Null input — not
-///     explicitly handled"). The fuzz test pins the DOCUMENTED throw rather than weakening it.
-///   • Non-ACGT / lowercase content is not rejected: input is uppercased, then only exact
-///     library substrings match, so non-library characters simply never match.
-///
-/// Documented invariants pinned on every positive result (Promoter_Detection.md §2.4):
-///   PROM-INV-01 every reported score ∈ [0, 1] (a normalized fraction of full consensus);
-///   PROM-INV-02 a full TTGACA / TATAAT match scores exactly 1.0;
-///   PROM-INV-03 every reported motif belongs to the fixed −35 / −10 variant library;
-///   PROM-INV-04 every reported position is a valid 0-based index whose motif window stays
-///               in bounds: 0 ≤ position ≤ length − motif.Length.
-/// FindPromoterMotifs is a LAZY iterator (`yield`), so every test forces enumeration
-/// (`.ToList()`); any hang would manifest as a non-terminating materialization. Deterministic
-/// only: random fuzz input comes from a locally fixed `new Random(seed)`.
+/// Invariants pinned on every positive result (Promoter_Detection.md §2.4):
+///   PROM-INV-01 score = 1 − d/6 with d ≤ the box's mismatch limit;
+///   PROM-INV-02 a full TTGACA / TATAAT box scores exactly 1.0;
+///   PROM-INV-03 every box is a 6-nt substring of the input at its reported position, and every −35 box has a −10
+///               box (and vice versa) at a 15–21 bp spacer;
+///   PROM-INV-04 0 ≤ position ≤ length − 6.
+/// Deterministic only: random fuzz input comes from a locally fixed `new Random(seed)`.
 ///
 /// ───────────────────────────────────────────────────────────────────────────
 /// Unit: ANNOT-GFF-001 — GFF3 I/O (lightweight Annotation-area parser + serializer)
@@ -275,28 +245,19 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// present-but-EMPTY strand field) — exactly the undisciplined fuzz failure modes
 /// (03_FUZZING.md §Description; ADVANCED_TESTING_CHECKLIST.md §8). These are now TOLERANT:
 /// a malformed numeric column makes the reader SKIP that data line (mirroring the existing
-/// &lt;9-field skip and the sibling GffParser.ParseLine discipline), and an empty strand column
-/// defaults to the valid '.' sentinel — no throw, no garbage record. The fuzz tests below pin
-/// that disciplined skip/normalize behavior, NOT a crash.
+/// &lt;9-field skip discipline). The fuzz tests below pin that disciplined skip behavior, NOT a crash.
 ///
-/// Strand DOMAIN: the spec strand alphabet is {+, -, ., ?}. The lightweight reader does NOT
-/// reject an out-of-domain strand symbol; it stores `parts[6][0]` verbatim (GFF3_IO.md §3.2
-/// "Parsed column 7 strand symbol"). So an invalid strand 'Z' is parsed as the char 'Z', not
-/// rejected — the disciplined outcome is a deterministic verbatim parse, never a crash. The
-/// fuzz test pins that documented verbatim contract rather than asserting a rejection the
-/// helper never performs.
-///
-/// TAB INJECTION (read side): an EXTRA tab inside a field yields MORE than 9 columns; because
-/// the eligibility gate is `parts.Length < 9` (not `!= 9`), the line is NOT skipped — the
-/// reader consumes columns 0..8 and the injected-tab tail beyond column 9 is dropped. This is
-/// deterministic and crash-free; the fuzz test pins that an injected tab cannot smuggle a tail
-/// fragment into the parsed attributes nor split the record into wrong columns.
+/// Column DOMAINS (B11 F9, GFF3 Spec v1.26 + GenomeTools gt gff3validator): a line must have
+/// exactly 9 columns, start/end positive with start ≤ end, strand in {+, -, ., ?}, phase in
+/// {., 0, 1, 2} and well-formed tag=value column-9 tokens; any violation (an empty or 'Z'
+/// strand, an injected tab giving 10 columns) SKIPS the line — deterministic, never a crash,
+/// never a verbatim or truncated record, and no smuggled post-tab tail.
 ///
 /// SERIALIZER (write side, the INJ high-value target): ToGff3 emits `##gff-version 3` then one
 /// 9-column row per GeneAnnotation, writing col 4 as Start + 1 (0-based internal → 1-based GFF;
-/// INV-01), source '.', phase '0' for CDS else '.', and percent-ENCODING every column-9 reserved
-/// character via EncodeGff3Value: tab→%09, newline→%0A, CR→%0D, '%'→%25, ';'→%3B, '='→%3D,
-/// '&'→%26, ','→%2C, and control chars → %XX (GFF3_IO.md §4.2; GenomeAnnotator.cs lines 530–553).
+/// INV-01), source or '.', phase for CDS else '.', and percent-ENCODING every column-9 reserved
+/// character via EncodeGff3Text: tab→%09, newline→%0A, CR→%0D, '%'→%25, ';'→%3B, '='→%3D,
+/// '&'→%26, ','→%2C, and control chars → %XX (GFF3_IO.md §4.2).
 /// A well-behaved serializer must NEVER emit a structurally broken line when an attribute value
 /// contains a tab/newline/';'/'='/'&'/',' — it must ESCAPE them. The fuzz tests pin that even an
 /// attribute value stuffed with those exact GFF-breaking characters serializes to a SINGLE
@@ -306,7 +267,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///   GFF-INV-01 external GFF3 coordinates are 1-based inclusive (ToGff3 writes Start + 1);
 ///   GFF-INV-02 attribute keys are case-sensitive;
 ///   GFF-INV-03 phase is '0' for CDS, '.' otherwise.
-/// ParseGff3 / ToGff3 are LAZY iterators (`yield`), so every test forces enumeration (`.ToList()`)
+/// ParseGff3 is a LAZY iterator (`yield`) and ToGff3 returns a materialised list, so every test forces enumeration (`.ToList()`)
 /// to surface the documented behavior; any hang would manifest as a non-terminating
 /// materialization. Deterministic only: no randomness is required for this text-shaped unit.
 ///
@@ -672,29 +633,41 @@ public class AnnotationFuzzTests
     #region MC — Malformed content: non-DNA characters
 
     /// <summary>
-    /// MC: non-DNA characters (N, IUPAC ambiguity codes, digits, punctuation) embedded
-    /// in the sequence must NOT crash. The canonical finder does not pre-validate the
-    /// alphabet (ORF_Detection.md §3.3): each 3-char codon window is upper-cased and
-    /// tested for exact membership in the fixed A/C/G/T codon sets, so a triplet
-    /// containing a non-ACGT character simply fails start/stop matching and is treated as
-    /// an ordinary non-boundary codon — no out-of-range Substring, no spurious start or
-    /// stop invented from garbage. Here the whole sequence is non-DNA filler with no
-    /// valid start, so the result is empty on both strands.
+    /// MC: IUPAC ambiguity codes (N, R, Y, K, W, S, M, ...) embedded in the sequence must NOT
+    /// crash and invent no ORF. The finder delegates to the canonical getorf engine
+    /// (<c>Translator.FindOrfs</c>): an ambiguous codon is never a start (EMBOSS fills the Starts
+    /// table for A/C/G/T codons only) and is a stop only when every expansion is a stop (TAR), so
+    /// the whole-ambiguity filler has no boundary and no start-to-stop ORF.
     /// </summary>
     [Test]
     [CancelAfter(5000)]
-    public void FindOrfs_NonDnaCharacters_DoesNotCrashAndEmitsNoSpuriousOrf()
+    public void FindOrfs_IupacAmbiguityCharacters_DoesNotCrashAndEmitsNoSpuriousOrf()
     {
-        // Length divisible by 3 (12) but full of non-ACGT garbage and ambiguity codes;
-        // no triplet here is a start codon, so nothing can be emitted.
-        const string garbage = "NNNRYK123!?WSM";
+        const string garbage = "NNNRYKWSMBDHVN";
 
         var act = () => GenomeAnnotator.FindOrfs(garbage, minLength: 0, searchBothStrands: true).ToList();
-        act.Should().NotThrow("non-DNA codons fail set membership but never index past the 3-char window or throw");
+        act.Should().NotThrow("IUPAC codes are valid input of the canonical ORF engine");
 
         var orfs = GenomeAnnotator.FindOrfs(garbage, minLength: 0, searchBothStrands: true).ToList();
         orfs.Should().BeEmpty(
-            "no non-ACGT triplet is a start codon, so malformed filler invents no spurious ORF");
+            "no ambiguous triplet is a start codon, so ambiguity filler invents no spurious ORF");
+    }
+
+    /// <summary>
+    /// MC (B11 A1 contract): a character outside the IUPAC nucleotide alphabet (digits,
+    /// punctuation, gap) is rejected with <see cref="ArgumentException"/> by the canonical engine
+    /// in every mode, instead of failing only when the bad codon happened to be translated.
+    /// </summary>
+    [Test]
+    [CancelAfter(5000)]
+    public void FindOrfs_NonIupacCharacters_ThrowArgumentException()
+    {
+        const string garbage = "NNNRYK123!?WSM";
+
+        foreach (bool requireStart in new[] { true, false })
+            foreach (bool both in new[] { true, false })
+                FluentActions.Invoking(() => GenomeAnnotator.FindOrfs(garbage, minLength: 0, both, requireStart).ToList())
+                    .Should().Throw<ArgumentException>();
     }
 
     /// <summary>
@@ -1048,275 +1021,143 @@ public class AnnotationFuzzTests
 
     #region ANNOT-PROM-001 — promoter prediction
 
-    #region Helpers — promoter motif libraries
+    #region Helpers
 
-    /// <summary>The fixed −35 / −10 variant library scanned by FindPromoterMotifs (Promoter_Detection.md §4.2).</summary>
-    private static readonly string[] PromoterMotifLibrary =
-        { "TTGACA", "TTGAC", "TGACA", "TTGA", "TATAAT", "TATAA", "ATAAT", "TATA" };
+    private static int PromoterHamming(string a, string b) => a.Zip(b).Count(p => p.First != p.Second);
+
+    /// <summary>PROM-INV-01..04 on one result.</summary>
+    private static void AssertWellFormedPromoterBoxes(
+        string seq, List<(int position, string type, string sequence, double score)> boxes, int mm35 = 2, int mm10 = 2)
+    {
+        string upper = seq.ToUpperInvariant();
+        foreach (var m in boxes)
+        {
+            m.position.Should().BeInRange(0, seq.Length - 6, "PROM-INV-04");
+            upper.Substring(m.position, 6).Should().Be(m.sequence, "PROM-INV-03: position fidelity");
+            bool is35 = m.type == "-35 box";
+            (is35 || m.type == "-10 box").Should().BeTrue("type domain");
+            int d = PromoterHamming(m.sequence, is35 ? "TTGACA" : "TATAAT");
+            d.Should().BeLessThanOrEqualTo(is35 ? mm35 : mm10, "PROM-INV-01: within the mismatch limit");
+            m.score.Should().Be((6 - d) / 6.0, "PROM-INV-01: score = 1 − d/6");
+            // PROM-INV-03: every box has a partner at a 15–21 bp spacer.
+            bool partnered = is35
+                ? boxes.Any(o => o.type == "-10 box" && o.position - m.position - 6 is >= 15 and <= 21)
+                : boxes.Any(o => o.type == "-35 box" && m.position - o.position - 6 is >= 15 and <= 21);
+            partnered.Should().BeTrue("PROM-INV-03: a σ70 box is reported only as part of a −35/−10 pair");
+        }
+    }
 
     #endregion
 
-    #region BE — Boundary: no -10 box present in the sequence
+    #region BE — Boundary: no −10 box present
 
-    /// <summary>
-    /// BE: a sequence containing NO −10 box (none of TATAAT / TATAA / ATAAT / TATA) must
-    /// emit NO −10 hits — matching is EXACT against the fixed library, so the absence of any
-    /// −10 variant invents nothing (Promoter_Detection.md §3.3, §6.1 "No supported motifs",
-    /// PROM-INV-03). The two motif libraries are scanned INDEPENDENTLY, so this is asserted
-    /// specifically for the −10 class; the sequence here is built from G/C runs that contain
-    /// no −10 variant (and, as it happens, no −35 variant either), so the whole result is
-    /// empty — no crash, no spurious motif.
-    /// </summary>
+    /// <summary>BE: a G/C-only sequence has no box within 2 mismatches of either consensus → empty.</summary>
     [Test]
     [CancelAfter(5000)]
     public void FindPromoterMotifs_NoMinusTenBox_EmitsNoMinusTenHits()
     {
-        // Pure G/C run: contains no TATAAT/TATAA/ATAAT/TATA and no TTGACA-family variant.
-        const string seq = "GGGGCCCCGGGGCCCCGGGGCCCC";
-
+        const string seq = "GGGGCCCCGGGGCCCCGGGGCCCCGGGGCCCC";
         var act = () => GenomeAnnotator.FindPromoterMotifs(seq).ToList();
-        act.Should().NotThrow("an exact-match scan over a sequence with no library motif simply yields nothing");
-
-        var motifs = GenomeAnnotator.FindPromoterMotifs(seq).ToList();
-
-        motifs.Where(m => m.type == "-10 box").Should().BeEmpty(
-            "no −10 variant occurs in a G/C-only sequence, so the exact-match scan reports no Pribnow box");
-        motifs.Should().BeEmpty(
-            "neither library motif occurs, so the helper invents no spurious promoter hit on either class");
+        act.Should().NotThrow();
+        GenomeAnnotator.FindPromoterMotifs(seq).Should().BeEmpty("no −35 or −10 box is within 2 mismatches");
     }
 
-    /// <summary>
-    /// BE: the independence of the two libraries — a sequence carrying a genuine −35 box but
-    /// NO −10 box must still report the −35 hits while reporting ZERO −10 hits. This pins that
-    /// "no −10 box" suppresses ONLY the −10 class, not the whole scan (Promoter_Detection.md
-    /// §5.2 "scanned independently"). We embed TTGACA in a G/C carrier that contains no −10
-    /// variant; the −35 family (TTGACA, TTGAC, TGACA, TTGA) must appear and the −10 list must
-    /// be empty.
-    /// </summary>
+    /// <summary>BE: a genuine −35 consensus with no −10 partner is not a σ70 promoter (Harley &amp; Reynolds pairing) → empty.</summary>
     [Test]
     [CancelAfter(5000)]
-    public void FindPromoterMotifs_Minus35ButNoMinusTen_ReportsMinus35OnlyNoMinusTen()
+    public void FindPromoterMotifs_Minus35ButNoMinusTen_ReportsNothing()
     {
-        // TTGACA flanked by G/C only — a real −35 box, but no −10 variant anywhere.
-        const string seq = "GGGGGTTGACAGCGCGC";
-
-        var motifs = GenomeAnnotator.FindPromoterMotifs(seq).ToList();
-
-        motifs.Where(m => m.type == "-35 box").Should().NotBeEmpty(
-            "the genuine TTGACA box yields −35 hits even though no −10 box is present");
-        motifs.Where(m => m.type == "-10 box").Should().BeEmpty(
-            "the libraries are scanned independently, so the absence of a −10 box suppresses only the −10 class");
+        const string seq = "GGGGGTTGACAGCGCGCGCGCGCGCGCGCGCGCGCGCGC";
+        GenomeAnnotator.FindPromoterMotifs(seq).Should().BeEmpty(
+            "an unpaired −35 box is not reported: a σ70 promoter is a −35/−10 pair");
     }
 
     #endregion
 
-    #region BE — Boundary: "threshold = 0" is inapplicable — no score gate exists
+    #region BE — Boundary: mismatch limit 0 (exact consensus) / spacer range of one value
 
-    /// <summary>
-    /// BE: the checklist target "threshold = 0" is DEGENERATE for this surface —
-    /// FindPromoterMotifs exposes NO threshold parameter and applies NO score gate
-    /// (Promoter_Detection.md §3.1, §5.2). The theory-correct consequence is that the method
-    /// ALWAYS emits every exact motif hit at its full hard-coded score, and EVERY emitted
-    /// score is strictly positive (∈ [0.665, 1.0]); a hypothetical "threshold of 0" would
-    /// admit exactly that same set (no hit has score &lt; 0). We pin the falsifiable contract:
-    /// on a sequence carrying both full consensus boxes, every hit's score is &gt; 0 and ≤ 1,
-    /// no hit is suppressed or zero-scored, so there is no degenerate-threshold blow-up or
-    /// gate to mis-set.
-    /// </summary>
+    /// <summary>BE: limits 0/0 and spacer 17…17 — only the exact consensus pair at 17 bp is reported, at score 1.0.</summary>
     [Test]
     [CancelAfter(5000)]
-    public void FindPromoterMotifs_NoThresholdGate_AllHitsScorePositiveAndUnsuppressed()
+    public void FindPromoterMotifs_ZeroMismatchSingleSpacer_OnlyExactConsensusPair()
     {
-        // Both full consensus boxes present, independently — exercises every score path.
-        const string seq = "GGGTTGACAGGGGGGGGGGGGGGGGGTATAATGGG";
-
-        var motifs = GenomeAnnotator.FindPromoterMotifs(seq).ToList();
-
-        motifs.Should().NotBeEmpty("both full consensus boxes are present, so motif hits are emitted");
-        motifs.Should().OnlyContain(m => m.score > 0.0 && m.score <= 1.0 + 1e-9,
-            "PROM-INV-01 / no score gate: every emitted hit carries a strictly positive score in (0, 1], " +
-            "so a degenerate 'threshold = 0' admits exactly the hits the gate-less scan already emits");
-
-        // Both full consensus hits are present and unsuppressed at score 1.0 (PROM-INV-02).
-        motifs.Should().Contain(m => m.sequence == "TTGACA" && Math.Abs(m.score - 1.0) < 1e-9,
-            "PROM-INV-02: the full −35 consensus is emitted at score 1.0, never gated away");
-        motifs.Should().Contain(m => m.sequence == "TATAAT" && Math.Abs(m.score - 1.0) < 1e-9,
-            "PROM-INV-02: the full −10 consensus is emitted at score 1.0, never gated away");
+        string seq = "GGG" + "TTGACA" + new string('G', 17) + "TATAAT" + "GGG" + "TTTACA" + new string('G', 17) + "TATAAT";
+        var boxes = GenomeAnnotator.FindPromoterMotifs(seq, 0, 0, 17, 17).ToList();
+        // The second pair (TTTACA, 1 mismatch) is excluded by the 0-mismatch limit.
+        boxes.Should().Equal((3, "-35 box", "TTGACA", 1.0), (26, "-10 box", "TATAAT", 1.0));
+        AssertWellFormedPromoterBoxes(seq, boxes, 0, 0);
     }
 
     #endregion
 
-    #region BE — Boundary: empty sequence yields no motifs
+    #region BE — Boundary: empty / short / null / invalid
 
-    /// <summary>
-    /// BE: an empty sequence must yield NO motifs and never crash — for every motif the scan
-    /// bound `0 &lt;= 0 - motif.Length` is false, so no loop body executes and no Substring is
-    /// taken (Promoter_Detection.md §6.1 "Empty sequence"). FindPromoterMotifs is a lazy
-    /// iterator, so we force enumeration to make the documented empty result actually surface.
-    /// </summary>
     [Test]
     [CancelAfter(5000)]
     public void FindPromoterMotifs_EmptySequence_ReturnsNoMotifs()
     {
         var act = () => GenomeAnnotator.FindPromoterMotifs(string.Empty).ToList();
-        act.Should().NotThrow("an empty sequence gives every scan loop a negative upper bound; no Substring is taken");
-
-        GenomeAnnotator.FindPromoterMotifs(string.Empty).ToList()
-            .Should().BeEmpty("no motif can occur in an empty sequence, so the scan yields nothing");
+        act.Should().NotThrow();
+        GenomeAnnotator.FindPromoterMotifs(string.Empty).Should().BeEmpty();
     }
 
-    /// <summary>
-    /// BE (documented null contract): null input is NOT guarded — FindPromoterMotifs
-    /// dereferences `dnaSequence` immediately via ToUpperInvariant() (Promoter_Detection.md
-    /// §3.3, §6.1 "Null input — not explicitly handled before uppercasing"). The disciplined
-    /// fuzz outcome here is to PIN the documented throw, not to weaken the test to accept a
-    /// silent empty result the contract does not promise. Because the throw fires inside the
-    /// lazy iterator body, enumeration is forced to surface it.
-    /// </summary>
+    /// <summary>BE: null → ArgumentNullException (documented guard); non-ACGT → ArgumentException.</summary>
     [Test]
     [CancelAfter(5000)]
     public void FindPromoterMotifs_NullSequence_ThrowsPerDocumentedContract()
     {
         var act = () => GenomeAnnotator.FindPromoterMotifs(null!).ToList();
-        act.Should().Throw<NullReferenceException>(
-            "the method dereferences the sequence via ToUpperInvariant() with no null guard (Promoter_Detection.md §6.1)");
+        act.Should().Throw<ArgumentNullException>();
+        var invalid = () => GenomeAnnotator.FindPromoterMotifs("TTGACANNNNNNNNNNNNNNNNNTATAAT").ToList();
+        invalid.Should().Throw<ArgumentException>("DnaSequence accepts A/C/G/T only");
     }
 
-    #endregion
-
-    #region BE — Boundary: sequence shorter than the motif (KEY: no IndexOutOfRange)
-
-    /// <summary>
-    /// BE (KEY boundary): a sequence SHORTER than every library motif must yield NO motifs and
-    /// — critically — must NOT raise IndexOutOfRange. The scan is
-    /// `for (int i = 0; i &lt;= seq.Length - motif.Length; i++)`; when seq.Length &lt; motif.Length
-    /// the upper bound `seq.Length - motif.Length` is NEGATIVE, so the loop body never runs and
-    /// `seq.Substring(i, motif.Length)` is never reached past the end (Promoter_Detection.md
-    /// §6.1, PROM-INV-04). The shortest library motif is 4 nt (TATA / TTGA), so a 3-nt sequence
-    /// is shorter than EVERY motif — the hardest short-seq case.
-    /// </summary>
+    /// <summary>BE (KEY): sequences shorter than the 27-nt minimum promoter window (6 + 15 + 6) → empty, no out-of-range access.</summary>
     [Test]
     [CancelAfter(5000)]
     public void FindPromoterMotifs_SequenceShorterThanMotif_ReturnsEmptyNoIndexOutOfRange()
     {
-        // 3 nt: shorter than the shortest library motif (4 nt), so no motif window fits.
-        const string seq = "TAT";
-
-        var act = () => GenomeAnnotator.FindPromoterMotifs(seq).ToList();
-        act.Should().NotThrow<IndexOutOfRangeException>(
-            "a sequence shorter than every motif gives a negative scan bound; the Substring window is never taken");
-        act.Should().NotThrow<ArgumentOutOfRangeException>(
-            "no Substring(i, len) ever runs past the end of an undersized sequence");
-
-        GenomeAnnotator.FindPromoterMotifs(seq).ToList()
-            .Should().BeEmpty("no library motif (min length 4) can fit in a 3-nt sequence");
+        foreach (var seq in new[] { "TAT", "TATAAT", "TTGACA" + new string('C', 14) + "TATAAT" })
+        {
+            var act = () => GenomeAnnotator.FindPromoterMotifs(seq).ToList();
+            act.Should().NotThrow();
+            GenomeAnnotator.FindPromoterMotifs(seq).Should().BeEmpty($"{seq.Length} nt is shorter than −35 + 15 + −10");
+        }
     }
 
-    /// <summary>
-    /// BE: the boundary right AT the shortest motif length — a sequence whose length exactly
-    /// equals the 4-nt minimum motif. Here the scan bound is `i &lt;= 0`, so the single window at
-    /// i = 0 IS evaluated: a 4-nt sequence that exactly IS a 4-nt library motif must match (one
-    /// in-bounds hit), and a 4-nt non-motif must yield nothing — both without running off the
-    /// end. This pins that the negative-bound guard does not also suppress the legitimate
-    /// length-exact window (PROM-INV-04).
-    /// </summary>
+    /// <summary>BE: exactly the 27-nt minimum window holds one pair, in bounds.</summary>
     [Test]
     [CancelAfter(5000)]
     public void FindPromoterMotifs_SequenceEqualsShortestMotifLength_MatchesInBounds()
     {
-        // Exactly the 4-nt −10 variant "TATA": the single i = 0 window must match in bounds.
-        var hits = GenomeAnnotator.FindPromoterMotifs("TATA").ToList();
-        hits.Should().ContainSingle("a 4-nt sequence that exactly is the TATA variant yields one in-bounds hit");
-        var hit = hits.Single();
-        hit.sequence.Should().Be("TATA");
-        hit.type.Should().Be("-10 box");
-        hit.position.Should().Be(0, "PROM-INV-04: the only fitting window starts at index 0");
-
-        // A 4-nt non-motif must yield nothing — still no out-of-range access.
-        GenomeAnnotator.FindPromoterMotifs("GGGG").ToList()
-            .Should().BeEmpty("a 4-nt sequence matching no library motif yields no hit and no out-of-range Substring");
+        string seq = "TTGACA" + new string('C', 15) + "TATAAT";
+        GenomeAnnotator.FindPromoterMotifs(seq).Should().Equal((0, "-35 box", "TTGACA", 1.0), (21, "-10 box", "TATAAT", 1.0));
     }
 
     #endregion
 
-    #region Positive sanity — consensus boxes detected with correct coords and score
+    #region Positive sanity
 
-    /// <summary>
-    /// Positive sanity: a textbook bacterial promoter layout — a full −35 consensus (TTGACA)
-    /// upstream of a full −10 consensus (TATAAT) at the classical ~17 bp spacing — must be
-    /// detected with the CORRECT 0-based positions and full score 1.0 for both boxes, so the
-    /// boundary hardening never silently breaks the core function. Layout (G filler):
-    ///   [5 G] TTGACA [17 G spacer] TATAAT [3 G]
-    /// The −35 box opens at index 5; the −10 box opens at 5 + 6 + 17 = 28. Pinned per
-    /// PROM-INV-01..04 (Promoter_Detection.md §2.4): both full hits score 1.0, every hit's
-    /// score ∈ [0,1] and belongs to the fixed library, and every position is in bounds. The
-    /// spacing here is biologically faithful but NOT validated by the helper (it pairs nothing);
-    /// it merely places two independent, individually-correct hits.
-    /// </summary>
+    /// <summary>Consensus −35 + 17-bp spacer + consensus −10: both boxes at the correct coordinates, score 1.0.</summary>
     [Test]
     [CancelAfter(5000)]
     public void FindPromoterMotifs_ConsensusBoxesAtCanonicalSpacing_DetectedWithCorrectCoordsAndScore()
     {
-        const string lead = "GGGGG";                       // 5 nt 5' filler (no motif)
-        const string minus35 = "TTGACA";                   // full −35 consensus
-        const string spacer = "GGGGGGGGGGGGGGGGG";          // 17 nt classical spacing
-        const string minus10 = "TATAAT";                   // full −10 consensus (Pribnow)
-        const string tail = "GGG";
-        string seq = lead + minus35 + spacer + minus10 + tail;
-
-        int expected35Pos = lead.Length;                              // 5
-        int expected10Pos = lead.Length + minus35.Length + spacer.Length; // 28
-
-        var motifs = GenomeAnnotator.FindPromoterMotifs(seq).ToList();
-
-        // ── −35 box ──────────────────────────────────────────────────────────────────
-        var full35 = motifs.Should().ContainSingle(m => m.sequence == "TTGACA",
-            "the full −35 consensus occurs exactly once").Subject;
-        full35.type.Should().Be("-35 box");
-        full35.position.Should().Be(expected35Pos, "the −35 box opens at the 0-based index after the 5-nt lead");
-        full35.score.Should().BeApproximately(1.0, 1e-9, "PROM-INV-02: a full TTGACA match scores 1.0");
-
-        // ── −10 box ──────────────────────────────────────────────────────────────────
-        var full10 = motifs.Should().ContainSingle(m => m.sequence == "TATAAT",
-            "the full −10 consensus occurs exactly once").Subject;
-        full10.type.Should().Be("-10 box");
-        full10.position.Should().Be(expected10Pos, "the −10 box opens 17 nt downstream of the −35 box end");
-        full10.score.Should().BeApproximately(1.0, 1e-9, "PROM-INV-02: a full TATAAT match scores 1.0");
-
-        // ── Whole-result invariants ──────────────────────────────────────────────────
-        motifs.Should().OnlyContain(m =>
-            m.score >= 0.0 && m.score <= 1.0 + 1e-9 &&                       // PROM-INV-01
-            (m.type == "-35 box" || m.type == "-10 box") &&                  // type domain
-            PromoterMotifLibrary.Contains(m.sequence) &&                     // PROM-INV-03
-            m.position >= 0 && m.position <= seq.Length - m.sequence.Length, // PROM-INV-04
-            "every hit scores in [0,1], names a known box type, is from the fixed library, and sits in bounds");
+        string seq = "GGGGG" + "TTGACA" + new string('G', 17) + "TATAAT" + "GGG";
+        var boxes = GenomeAnnotator.FindPromoterMotifs(seq).ToList();
+        boxes.Should().Equal((5, "-35 box", "TTGACA", 1.0), (28, "-10 box", "TATAAT", 1.0));
+        AssertWellFormedPromoterBoxes(seq, boxes);
     }
 
-    /// <summary>
-    /// Positive sanity / robustness: on a fixed-seed random 1500-nt sequence the scan must
-    /// complete promptly and produce ONLY well-formed hits — every reported motif belongs to
-    /// the fixed library, scores in [0,1], names a valid box type, and sits at an in-bounds
-    /// position whose motif window stays within the sequence (PROM-INV-01/03/04). This is the
-    /// "degenerate-boundary probes do not corrupt the scan on ordinary input" guard. We also
-    /// cross-check that the substring at each reported position actually equals the reported
-    /// motif, so no position is ever mis-reported.
-    /// </summary>
+    /// <summary>Fixed-seed random 1500-nt sequence: every box well formed (PROM-INV-01..04).</summary>
     [Test]
     [CancelAfter(15000)]
     public void FindPromoterMotifs_RandomSequence_ProducesOnlyWellFormedHits()
     {
         string seq = RandomDna(1500, seed: 30_001);
-
-        var motifs = GenomeAnnotator.FindPromoterMotifs(seq).ToList();
-
-        motifs.Should().OnlyContain(m =>
-            (m.type == "-35 box" || m.type == "-10 box") &&                  // type domain
-            PromoterMotifLibrary.Contains(m.sequence) &&                     // PROM-INV-03
-            m.score >= 0.0 && m.score <= 1.0 + 1e-9 &&                       // PROM-INV-01
-            m.position >= 0 && m.position <= seq.Length - m.sequence.Length && // PROM-INV-04
-            seq.Substring(m.position, m.sequence.Length) == m.sequence,      // position fidelity
-            "every hit on random input is a known-library motif, scored in [0,1], in bounds, " +
-            "and the reported position genuinely contains the reported motif");
+        var boxes = GenomeAnnotator.FindPromoterMotifs(seq).ToList();
+        boxes.Should().NotBeEmpty("≤ 2 mismatches per box over 1500 random nt yields pairs");
+        AssertWellFormedPromoterBoxes(seq, boxes);
     }
 
     #endregion
@@ -1375,25 +1216,24 @@ public class AnnotationFuzzTests
 
     /// <summary>
     /// TF (present-but-empty strand column): a structurally-9-column line whose STRAND column is
-    /// the empty string was a caller-safety crash — `parts[6][0]` raised IndexOutOfRange on the
-    /// empty field. After the caller-safety hardening (mirroring GffParser.ParseLine) an empty
-    /// strand column defaults to the valid '.' no-strand sentinel: the line parses, no throw.
-    /// We pin BOTH the non-throw and the normalized '.' strand so the hardening cannot silently
-    /// drift back to an indexing crash.
+    /// the empty string was a caller-safety crash (`parts[6][0]` on the empty field). An empty
+    /// strand is not one of the GFF3 column-7 symbols `+ - . ?` (GFF3 Spec v1.26; GenomeTools
+    /// `gt gff3validator`: "strand '' not one character long"), so the line is a malformed data
+    /// line and is SKIPPED (B11 F9) — never an IndexOutOfRange.
     /// </summary>
     [Test]
     [CancelAfter(5000)]
-    public void ParseGff3_EmptyStrandColumn_DefaultsToDotNotIndexOutOfRange()
+    public void ParseGff3_EmptyStrandColumn_SkippedNotIndexOutOfRange()
     {
         string emptyStrand = GffLine("seq1", "prog", "gene", "10", "99", ".", "", ".", "ID=g1");
 
-        var act = () => GenomeAnnotator.ParseGff3(new[] { emptyStrand }).ToList();
+        var act = () => GenomeAnnotator.ParseGff3(new[] { emptyStrand, ValidGffLine() }).ToList();
         act.Should().NotThrow<IndexOutOfRangeException>(
             "an empty (present-but-blank) strand column must not index past the empty field");
 
-        var feat = GenomeAnnotator.ParseGff3(new[] { emptyStrand }).ToList()
-            .Should().ContainSingle("a 9-column line with a blank strand still parses").Subject;
-        feat.Strand.Should().Be('.', "an empty strand column defaults to the GFF3 '.' no-strand sentinel");
+        GenomeAnnotator.ParseGff3(new[] { emptyStrand, ValidGffLine() }).ToList()
+            .Should().ContainSingle("the blank-strand line is skipped; only the valid line survives")
+            .Which.FeatureId.Should().Be("g1");
     }
 
     #endregion
@@ -1450,23 +1290,19 @@ public class AnnotationFuzzTests
     }
 
     /// <summary>
-    /// MC (invalid strand symbol): an out-of-domain strand 'Z' (not in {+,-,.,?}) is NOT rejected
-    /// by the lightweight reader — column 7 is parsed VERBATIM (GFF3_IO.md §3.2). The disciplined
-    /// fuzz outcome is a deterministic verbatim parse, never a crash and never a silent drop. We
-    /// pin that the line parses and the strand is exactly the supplied char, so the documented
-    /// "no strand validation" contract cannot silently change to a rejection without this test
-    /// failing.
+    /// MC (invalid strand symbol): an out-of-domain strand 'Z' (not in {+,-,.,?}, GFF3 Spec v1.26
+    /// column 7; `gt gff3validator`: "strand 'Z' … not a valid character from the set '+-.?'") is
+    /// a malformed line and is SKIPPED (B11 F9) — deterministic, never a crash, never parsed
+    /// verbatim.
     /// </summary>
     [Test]
     [CancelAfter(5000)]
-    public void ParseGff3_InvalidStrandSymbol_ParsedVerbatimNotRejected()
+    public void ParseGff3_InvalidStrandSymbol_LineSkipped()
     {
-        string invalidStrand = GffLine("seq1", "prog", "gene", "10", "99", ".", "Z", ".", "ID=g1");
+        string invalidStrand = GffLine("seq1", "prog", "gene", "10", "99", ".", "Z", ".", "ID=bad");
 
-        var feat = GenomeAnnotator.ParseGff3(new[] { invalidStrand }).ToList()
-            .Should().ContainSingle("the lightweight reader applies no strand-domain validation").Subject;
-        feat.Strand.Should().Be('Z',
-            "column 7 is parsed verbatim, so an out-of-domain strand symbol is preserved exactly, not rejected or normalized");
+        GenomeAnnotator.ParseGff3(new[] { invalidStrand }).ToList()
+            .Should().BeEmpty("a strand outside {+,-,.,?} makes the line spec-invalid, so it is skipped");
     }
 
     #endregion
@@ -1475,30 +1311,24 @@ public class AnnotationFuzzTests
 
     /// <summary>
     /// INJ (tab injection, read side): an EXTRA literal tab inside the attributes field produces
-    /// MORE than 9 columns. Because the eligibility gate is `parts.Length &lt; 9` (not `!= 9`), the
-    /// line is NOT skipped — the reader consumes columns 0..8 and the injected-tab tail beyond
-    /// column 9 is DROPPED. The disciplined contract is that this is deterministic and crash-free,
-    /// and critically that the smuggled tail fragment can NOT leak into the parsed attribute
-    /// dictionary nor shift columns. We inject a tab after the real attributes followed by a
-    /// fake "ID=evil" tail; the parsed attributes must contain ONLY the legitimate column-9
-    /// attribute and must NOT pick up the post-tab "evil" id.
+    /// MORE than 9 columns. GFF3 files are "nine-column, tab-delimited" (GFF3 Spec v1.26; `gt
+    /// gff3validator`: "does not contain 9 tab (\t) separated fields"), so the whole line is
+    /// SKIPPED (B11 F9): neither the genuine "ID=real" nor the smuggled post-tab "ID=evil" tail can
+    /// reach the output, and the parse stays crash-free and deterministic.
     /// </summary>
     [Test]
     [CancelAfter(5000)]
-    public void ParseGff3_TabInjectionInAttributes_DropsTailAndDoesNotCorruptColumns()
+    public void ParseGff3_TabInjectionInAttributes_LineSkippedNoSmuggledTail()
     {
         // 10 columns: a tab injected after the genuine attributes, with a fake ID tail.
         string injected = "seq1\tprog\tgene\t10\t99\t.\t+\t.\tID=real\tID=evil";
 
         var act = () => GenomeAnnotator.ParseGff3(new[] { injected }).ToList();
-        act.Should().NotThrow("a >9-column line is parsed deterministically from columns 0..8; the tail is ignored");
+        act.Should().NotThrow("a >9-column line is skipped deterministically");
 
-        var feat = GenomeAnnotator.ParseGff3(new[] { injected }).ToList()
-            .Should().ContainSingle("the injected tab does not split the record into multiple features").Subject;
-        feat.FeatureId.Should().Be("real",
-            "the genuine column-9 ID is used; the post-tab 'ID=evil' tail lies beyond column 9 and is dropped");
-        feat.Attributes.Should().ContainKey("ID")
-            .WhoseValue.Should().Be("real", "no smuggled attribute from the injected tail reaches the dictionary");
+        var feats = GenomeAnnotator.ParseGff3(new[] { injected, ValidGffLine() }).ToList();
+        feats.Should().ContainSingle("the 10-column line is skipped; only the valid line survives")
+            .Which.FeatureId.Should().Be("g1", "no smuggled 'evil' (or truncated 'real') record is produced");
     }
 
     #endregion
@@ -1788,25 +1618,30 @@ public class AnnotationFuzzTests
 
     /// <summary>
     /// BE: the +1 (coding-only) and −1 (non-coding-only) sentinel branches (INV-03) are the
-    /// degenerate-table boundary. A hexamer present ONLY in the coding table contributes +1; one
-    /// present ONLY in the non-coding table contributes −1. We build a 2-hexamer sequence where
-    /// the first hexamer is coding-only and the second non-coding-only, so the mean is
-    /// (+1 + −1)/2 = 0 exactly — pinning that the sentinel branches are reached and combined per
-    /// INV-01 without crashing or producing NaN/Infinity (no log of zero is taken on these paths).
+    /// degenerate-table boundary. In kmer_ratio "coding-only" means present in BOTH tables with
+    /// non-coding value 0 (a hexamer missing from either table is skipped by the has_key guard).
+    /// A 2-hexamer sequence with ATGAAA {5, 0} and AAACCC {0, 5} gives (+1 + −1)/2 = 0 exactly;
+    /// the same sequence with each hexamer present in only ONE table scores nothing, so the
+    /// reference returns its −1 sentinel. Both values are the output of CPAT 3.0.5 kmer_ratio
+    /// (run in the ANNOT-CODING-001 review: 0.0 and −1).
     /// </summary>
     [Test]
     [CancelAfter(5000)]
     public void CalculateCodingPotential_TablePresenceSentinels_ProducePlusOneAndMinusOne()
     {
         const string seq = "ATGAAACCC"; // in-frame hexamers ATGAAA (i=0), AAACCC (i=3)
-        var coding = new Dictionary<string, double> { ["ATGAAA"] = 5.0 };   // coding-only ⇒ +1
-        var noncoding = new Dictionary<string, double> { ["AAACCC"] = 5.0 }; // non-coding-only ⇒ −1
+        var coding = new Dictionary<string, double> { ["ATGAAA"] = 5.0, ["AAACCC"] = 0.0 };    // ATGAAA coding-only ⇒ +1
+        var noncoding = new Dictionary<string, double> { ["ATGAAA"] = 0.0, ["AAACCC"] = 5.0 }; // AAACCC non-coding-only ⇒ −1
 
         double score = GenomeAnnotator.CalculateCodingPotential(seq, coding, noncoding);
 
         double.IsNaN(score).Should().BeFalse("the ±1 sentinel branches take no logarithm, so no NaN arises");
         score.Should().BeApproximately(0.0, 1e-12,
             "INV-03: coding-only ⇒ +1 and non-coding-only ⇒ −1; INV-01 mean = (+1 + −1)/2 = 0");
+
+        double absent = GenomeAnnotator.CalculateCodingPotential(seq,
+            new Dictionary<string, double> { ["ATGAAA"] = 5.0 }, new Dictionary<string, double> { ["AAACCC"] = 5.0 });
+        absent.Should().Be(-1.0, "hexamers missing from a table are skipped; nothing scored ⇒ kmer_ratio −1");
     }
 
     #endregion

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.CalculateNx",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L237",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L463",
   "description": "Compute Nx and Lx for a single threshold given pre-sorted (descending) sequence lengths and total length.",
   "inputSchema": {
     "type": "object",
@@ -29,7 +29,8 @@
   "errors": [
     { "code": 1001, "message": "Sorted lengths cannot be null" },
     { "code": 1002, "message": "Total length cannot be negative" },
-    { "code": 1003, "message": "Threshold must be in [0, 100]" }
+    { "code": 1003, "message": "Threshold must be in [0, 100]" },
+    { "code": 1004, "message": "Sequence lengths must be non-negative / sorted in non-increasing order" }
   ],
   "examples": [
     {

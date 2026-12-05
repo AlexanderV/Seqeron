@@ -25,6 +25,8 @@ public class SuffixTreeGenomicsTools
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
 
+        SuffixTreeMcpLimits.EnsureWithinLimit(nameof(sequence), sequence);
+
         cancellationToken.ThrowIfCancellationRequested();
         if (bothStrands)
         {
@@ -58,6 +60,8 @@ public class SuffixTreeGenomicsTools
             throw new ArgumentOutOfRangeException(nameof(maxMismatches), "maxMismatches must be >= 0");
         if (!Enum.TryParse<StrandSelection>(strands, ignoreCase: true, out var selection) || !Enum.IsDefined(selection) || selection == 0 || int.TryParse(strands, out _))
             throw new ArgumentException($"strands must be Forward, ReverseComplement or Both, got '{strands}'", nameof(strands));
+
+        SuffixTreeMcpLimits.EnsureWithinLimit(nameof(sequence1), sequence1, sequence2);
 
         cancellationToken.ThrowIfCancellationRequested();
         FindLongestCommonRegionResult result;

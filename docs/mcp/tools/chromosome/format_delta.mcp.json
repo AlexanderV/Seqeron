@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "format_delta",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "GenomeAssemblyAnalyzer.FormatDelta",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Dnadiff.cs#L446",
+  "description": "Writes nucmer alignment records (as returned by nucmer_align_assemblies / delta_filter_alignments) as a MUMmer delta file: line 1 'referencePath queryPath', line 2 'NUCMER', then per reference/query sequence pair a '>reference query referenceLength queryLength' header followed, per alignment, by 'sR eR sQ eQ errors similarityErrors nonAlphas' and the delta values (indel positions, one per line) closed by 0. Coordinates are 1-based inclusive; queryStart > queryEnd = reverse strand. The file layout of MUMmer 4 nucmer/delta-filter output (show-coords, show-snps and dnadiff read it).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "alignments": {
+        "type": "array",
+        "description": "Alignments {reference, query, referenceLength, queryLength, referenceStart, referenceEnd, queryStart, queryEnd, errors, similarityErrors, nonAlphas, delta}."
+      },
+      "referencePath": {
+        "type": "string",
+        "description": "Path written on line 1 for the reference (default reference.fa). (default: \"reference.fa\")"
+      },
+      "queryPath": {
+        "type": "string",
+        "description": "Path written on line 1 for the query (default query.fa). (default: \"query.fa\")"
+      }
+    },
+    "required": [
+      "alignments"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "delta": {
+        "type": "string"
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "Invalid argument (null input, out-of-range value or invalid combination); the message names the parameter"
+    }
+  ],
+  "examples": []
+}

@@ -16,7 +16,10 @@ public record OrfDto(
 /// <summary>Longest ORF per reading frame entry.</summary>
 public record LongestOrfFrame(int Frame, OrfDto? Orf);
 
-/// <summary>Predicted gene annotation.</summary>
+/// <summary>Predicted gene annotation (0-based half-open Start/End).</summary>
+/// <param name="Source">GFF3 column 2; null or empty → ".".</param>
+/// <param name="Score">GFF3 column 6; null → ".".</param>
+/// <param name="AttributeValues">Multi-valued GFF3 attributes (e.g. Parent → [m1, m2]), written comma-separated.</param>
 public record GeneAnnotationDto(
     string GeneId,
     int Start,
@@ -24,9 +27,15 @@ public record GeneAnnotationDto(
     char Strand,
     string Type,
     string Product,
-    Dictionary<string, string> Attributes);
+    Dictionary<string, string> Attributes,
+    string? Source = null,
+    double? Score = null,
+    Dictionary<string, List<string>>? AttributeValues = null);
 
-/// <summary>Generic GFF3 genomic feature.</summary>
+/// <summary>Generic GFF3 genomic feature (1-based inclusive Start/End).</summary>
+/// <param name="Seqid">GFF3 column 1, percent-decoded.</param>
+/// <param name="Source">GFF3 column 2, percent-decoded.</param>
+/// <param name="AttributeValues">Column 9 as tag → value list (split on the unescaped ',', each value decoded).</param>
 public record GenomicFeatureDto(
     string FeatureId,
     string Type,
@@ -35,10 +44,14 @@ public record GenomicFeatureDto(
     char Strand,
     double? Score,
     int? Phase,
-    Dictionary<string, string> Attributes);
+    Dictionary<string, string> Attributes,
+    string? Seqid = null,
+    string? Source = null,
+    Dictionary<string, List<string>>? AttributeValues = null);
 
 /// <summary>Ribosome binding site (Shine–Dalgarno) hit.</summary>
-public record RibosomeBindingSite(int Position, string Sequence, double Score);
+public record RibosomeBindingSite(int Position, string Sequence, double Score,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Strand = null);
 
 /// <summary>Promoter motif hit (-10/-35 box).</summary>
 public record PromoterMotif(int Position, string Type, string Sequence, double Score);
@@ -59,8 +72,8 @@ public record LongestOrfsPerFrameResult(IReadOnlyList<LongestOrfFrame> Frames);
 /// <summary>Result of find_ribosome_binding_sites.</summary>
 public record FindRibosomeBindingSitesResult(IReadOnlyList<RibosomeBindingSite> Sites);
 
-/// <summary>Result of predict_genes.</summary>
-public record PredictGenesResult(IReadOnlyList<GeneAnnotationDto> Genes);
+/// <summary>Result of predict_genes. <paramref name="RecordIndices"/> (multi-record input only): record index of each gene, parallel to <paramref name="Genes"/>; coordinates are record-local.</summary>
+public record PredictGenesResult(IReadOnlyList<GeneAnnotationDto> Genes, IReadOnlyList<int>? RecordIndices = null);
 
 /// <summary>Result of parse_gff3.</summary>
 public record ParseGff3Result(IReadOnlyList<GenomicFeatureDto> Features);
@@ -74,11 +87,42 @@ public record FindPromoterMotifsResult(IReadOnlyList<PromoterMotif> Motifs);
 /// <summary>Result of coding_potential.</summary>
 public record CodingPotentialResult(double Score);
 
+/// <summary>Result of fickett_score.</summary>
+public record FickettScoreResult(double Score, string Call);
+
+/// <summary>One fickett_scan window (0-based half-open).</summary>
+public record FickettWindowDto(int Start, int End, double Score, string Call);
+
+/// <summary>Result of fickett_scan.</summary>
+public record FickettScanResult(IReadOnlyList<FickettWindowDto> Windows);
+
+/// <summary>One scored CPAT ORF candidate (CPAT 1-based coordinates; '-' ORFs have Start &gt; End).</summary>
+public record CpatOrfDto(string Strand, int Frame, int Start, int End, int OrfLength, string OrfSequence,
+    int MrnaLength, double FickettScore, double HexamerScore, double CodingProbability, bool IsCoding);
+
+/// <summary>Result of cpat_coding_probability: candidates in CPAT order and the index of the best one (-1 if none).</summary>
+public record CpatCodingProbabilityResult(IReadOnlyList<CpatOrfDto> Candidates, int BestIndex);
+
 /// <summary>Result of find_repetitive_elements.</summary>
 public record FindRepetitiveElementsResult(IReadOnlyList<RepetitiveElement> Repeats);
 
+/// <summary>One repeat-library element for classify_repeat.</summary>
+public record RepeatLibraryEntry(string Sequence, string RepeatClass);
+
+/// <summary>Result of classify_repeat.</summary>
+public record ClassifyRepeatResult(string RepeatClass);
+
+/// <summary>Result of cpat_train: hexamer table text lines, logistic coefficients, TG-ROC cutoff and fit diagnostics.</summary>
+public record CpatTrainResult(IReadOnlyList<string> HexamerTable, double Intercept, double MrnaLengthCoefficient,
+    double OrfLengthCoefficient, double FickettCoefficient, double HexamerCoefficient, double CodingProbabilityCutoff,
+    double Deviance, int Iterations, bool Converged, double Sensitivity, double Specificity,
+    int CodingSamples, int NoncodingSamples);
+
 /// <summary>Result of codon_usage.</summary>
 public record CodonUsageResult(Dictionary<string, int> Usage);
+
+/// <summary>Result of pooled_rscu: sense codon (upper-case DNA) to RSCU.</summary>
+public record PooledRscuResult(Dictionary<string, double> Rscu);
 
 // ================================
 // VariantCaller — shared DTOs
@@ -466,6 +510,203 @@ public record AlignMiRnaToTargetResult(
 /// <summary>Result of find_pre_mirna_hairpins.</summary>
 public record FindPreMiRnaHairpinsResult(IReadOnlyList<PreMiRnaHairpinDto> Hairpins);
 
+/// <summary>Result of calculate_randfold_pvalue. <c>Found</c> is false (P = 1) for an empty sequence.</summary>
+public record CalculateRandfoldPValueResult(bool Found, double FreeEnergy, double PValue, int Iterations, int LowerOrEqualCount, int Seed);
+
+/// <summary>Features fed to the in-repo pre-miRNA logistic model.</summary>
+public record PreMiRnaFeaturesDto(
+    double FreeEnergy, double Amfe, double Mfei, double GcContent, double PairedFraction,
+    int StemBasePairs, int LoopSize, int Length, double BasePairingPropensity);
+
+/// <summary>Result of classify_pre_mirna. <c>Found</c> is false (<c>Features</c> null) for an empty sequence.</summary>
+public record ClassifyPreMiRnaResult(bool Found, PreMiRnaFeaturesDto? Features, double NaturalProbability, bool IsNatural);
+
+/// <summary>One stem-loop scored by the Triplet-SVM model (1-based start/end in the query).</summary>
+public record TripletSvmCandidateDto(
+    int Start, int End, string Sequence, string DotBracket, IReadOnlyList<double> Features, double DecisionValue, bool IsPreMiRna);
+
+/// <summary>Result of classify_pre_mirna_triplet_svm. <c>Found</c> is false when no stem-loop was retrieved.</summary>
+public record ClassifyPreMiRnaTripletSvmResult(bool Found, IReadOnlyList<TripletSvmCandidateDto> Candidates);
+
+/// <summary>
+/// Result of classify_pre_mirna_mipred. <c>Found</c> is false when nothing remains of the sequence. When the package
+/// pre-judgement fails (<c>IsHairpinLike</c> false) <c>PValue</c>, <c>Features</c> and <c>RealProbability</c> are null.
+/// </summary>
+public record ClassifyPreMiRnaMiPredResult(
+    bool Found, string Sequence, string DotBracket, double FreeEnergy,
+    bool IsHairpinLike, int BasePairs, bool HasMultiloop, int Length,
+    double? PValue, IReadOnlyList<double>? Features, int RealVotes, int TreeCount,
+    double? RealProbability, bool IsPreMiRna, int Seed, int ShuffleCount);
+
+/// <summary>Result of compute_mipred_features: the 34 features V1..V34.</summary>
+public record ComputeMiPredFeaturesResult(IReadOnlyList<double> Features);
+
+/// <summary>Hairpin assessed from its real MFE structure (Ambros 2003 / Bartel 2004 / Zhang 2006); 0-based inclusive span in the scanned sequence.</summary>
+public record PreMiRnaMfeDto(
+    int Start, int End, string Sequence, string DotBracket, int StemBasePairs,
+    int TerminalLoopStart, int TerminalLoopSize, double FreeEnergy, double Amfe, double Mfei);
+
+/// <summary>Result of assess_hairpin_by_mfe. <c>Found</c> is false (<c>Hairpin</c> null) when the candidate is rejected.</summary>
+public record AssessHairpinByMfeResult(bool Found, PreMiRnaMfeDto? Hairpin);
+
+/// <summary>Result of find_pre_mirna_hairpins_by_mfe.</summary>
+public record FindPreMiRnaHairpinsByMfeResult(IReadOnlyList<PreMiRnaMfeDto> Hairpins);
+
+/// <summary>Result of calculate_mfe_index.</summary>
+public record CalculateMfeIndexResult(double Mfei);
+
+/// <summary>Result of dinucleotide_shuffle: <c>Count</c> shuffles drawn in order from one System.Random(<c>Seed</c>).</summary>
+public record DinucleotideShuffleResult(IReadOnlyList<string> Shuffles, int Seed, int Count);
+
+/// <summary>Result of score_pre_mirna_features.</summary>
+public record ScorePreMiRnaFeaturesResult(double NaturalProbability);
+
+/// <summary>Result of compute_triplet_features. <c>Found</c> is false (<c>Features</c> null) when the structure is not a single arm pair or the sequence has non-ACGU characters.</summary>
+public record ComputeTripletFeaturesResult(bool Found, IReadOnlyList<double>? Features);
+
+/// <summary>Result of triplet_svm_decision_value.</summary>
+public record TripletSvmDecisionValueResult(double DecisionValue, bool IsPreMiRna);
+
+/// <summary>Base pair of a miRNA·target duplex (0-based indices, miRNA 5'→3' and target 5'→3').</summary>
+public record DuplexBasePairDto(int MiRnaIndex, int TargetIndex);
+
+/// <summary>Result of fold_mirna_duplex. <c>Found</c> is false (and <c>Duplex</c> null) when no base pair is possible.</summary>
+public record FoldMiRnaDuplexResult(bool Found, MiRnaDuplexStructureDto? Duplex);
+
+/// <summary>Minimum-free-energy miRNA·target duplex (RNAduplex model, Turner 2004).</summary>
+public record MiRnaDuplexStructureDto(
+    string MiRnaSequence,
+    string TargetSequence,
+    int MiRnaStart,
+    int MiRnaEnd,
+    int TargetStart,
+    int TargetEnd,
+    string Structure,
+    IReadOnlyList<DuplexBasePairDto> BasePairs,
+    double FreeEnergy);
+
+/// <summary>Result of predict_drosha_dicer_cleavage. <c>Predicted</c> is false (and <c>Cleavage</c> null) when the stem or junction does not allow a prediction.</summary>
+public record PredictDroshaDicerCleavageResult(bool Predicted, DroshaDicerCleavageDto? Cleavage);
+
+/// <summary>Predicted Drosha/Dicer cut coordinates (0-based, inclusive spans) and 5p/3p products.</summary>
+public record DroshaDicerCleavageDto(
+    int BasalJunction,
+    int ApicalJunction,
+    int DroshaCut5Prime,
+    int DroshaCut3Prime,
+    int MatureStart,
+    int MatureEnd,
+    int StarStart,
+    int StarEnd,
+    string MatureSequence,
+    string StarSequence,
+    string Sequence,
+    string Structure,
+    int ThreePrimeOverhang,
+    bool HasCnncMotif,
+    bool HasBasalUgMotif,
+    string DicerRule,
+    string DroshaRule);
+
+/// <summary>Result of find_centered_sites.</summary>
+public record FindCenteredSitesResult(IReadOnlyList<TargetSiteDto> Sites);
+
+/// <summary>TargetScan 5.0 / Grimson 2007 context score with its contributions (log2 units).</summary>
+public record GrimsonContextScoreDto(
+    string Type,
+    double SiteTypeContribution,
+    double ThreePrimePairingContribution,
+    double LocalAuContribution,
+    double PositionContribution,
+    double ThreePrimePairingScore,
+    double LocalAuFraction,
+    double? ContextScore);
+
+/// <summary>Result of score_target_site_grimson. <c>Scored</c> is false (and <c>Score</c> null) for site types TargetScan 5.0 has no coefficients for.</summary>
+public record ScoreTargetSiteGrimsonResult(bool Scored, GrimsonContextScoreDto? Score);
+
+/// <summary>Optional multi-species conservation input of score_target_site_context_plus_plus (tree + species with the site; PCT sigmoid row optional).</summary>
+public record ContextConservationInputDto(
+    string? Newick,
+    int? TargetScanBin,
+    IReadOnlyList<string> SpeciesWithSite,
+    PctSigmoidParametersDto? SigmoidParameters);
+
+/// <summary>PCT sigmoid parameters PCT(Bls) = b0 + b1 / (1 + exp(-b2*Bls + b3)).</summary>
+public record PctSigmoidParametersDto(double B0, double B1, double B2, double B3);
+
+/// <summary>TargetScan 7 context++ (Agarwal 2015) per-feature contributions of one site.</summary>
+public record ContextPlusPlusScoreDto(
+    string SiteType,
+    double Intercept,
+    double LocalAuContribution,
+    double SRna1Contribution,
+    double SRna8Contribution,
+    double Site8Contribution,
+    double SaContribution,
+    double ThreePrimePairingContribution,
+    double MinDistContribution,
+    double Len3UtrContribution,
+    double Off6mContribution,
+    double SpsContribution,
+    double TaContribution,
+    double LenOrfContribution,
+    double Orf8mContribution,
+    double PctContribution,
+    double BranchLengthScore,
+    double Pct,
+    bool PctIsNa,
+    double ContextScorePartial,
+    double? ContextScore,
+    IReadOnlyList<string> OmittedFeatures);
+
+/// <summary>Result of score_target_site_context_plus_plus.</summary>
+public record ScoreTargetSiteContextPlusPlusResult(ContextPlusPlusScoreDto Score);
+
+/// <summary>Result of compute_ta_3utr: the site count N and TA_3UTR = log10(N) (0 when N = 0).</summary>
+public record ComputeTa3UtrResult(long SiteCount, double Ta, int UtrCount);
+
+/// <summary>One seed-match site of a TargetScan 3'UTR alignment (1-based coordinates, as targetscan_70.pl).</summary>
+public record TargetScanAlignedSiteDto(
+    string Species,
+    int MsaStart,
+    int MsaEnd,
+    int UtrStart,
+    int UtrEnd,
+    string SiteType,
+    bool OrfOverlap);
+
+/// <summary>Species of a site group that have a given site type (or a type containing it).</summary>
+public record TargetScanSiteTypeSpeciesDto(string SiteType, IReadOnlyList<string> Species);
+
+/// <summary>A TargetScan site group: overlapping seed-match sites across species.</summary>
+public record TargetScanSiteGroupDto(
+    int GroupNumber,
+    string GroupType,
+    IReadOnlyList<string> SiteTypes,
+    IReadOnlyList<string> Species,
+    IReadOnlyList<TargetScanAlignedSiteDto> Sites,
+    IReadOnlyList<TargetScanSiteTypeSpeciesDto> SpeciesBySiteType);
+
+/// <summary>Result of find_targetscan_site_groups.</summary>
+public record FindTargetScanSiteGroupsResult(IReadOnlyList<TargetScanSiteGroupDto> Groups);
+
+/// <summary>One site with TargetScan branch length, PCT (null = NA) and conservation call.</summary>
+public record TargetScanSiteConservationDto(
+    TargetScanAlignedSiteDto Site,
+    int GroupNumber,
+    IReadOnlyList<string> SpeciesWithSite,
+    double BranchLength,
+    double? Pct,
+    bool Conserved);
+
+/// <summary>Result of score_targetscan_conservation. <c>MedianBranchLength</c> is null when the bin was supplied by the caller.</summary>
+public record ScoreTargetScanConservationResult(
+    int UtrBin,
+    double? MedianBranchLength,
+    IReadOnlyList<TargetScanSiteGroupDto> Groups,
+    IReadOnlyList<TargetScanSiteConservationDto> Sites);
+
 /// <summary>Result of analyze_target_context.</summary>
 public record AnalyzeTargetContextResult(
     double AuContent,
@@ -537,6 +778,15 @@ public record FindAcceptorSitesResult(IReadOnlyList<SpliceSiteDto> Sites);
 /// <summary>Result of find_branch_points.</summary>
 public record FindBranchPointsResult(IReadOnlyList<SpliceSiteDto> Sites);
 
+/// <summary>Result of find_acceptor_branch_point.</summary>
+public record FindAcceptorBranchPointResult(
+    bool Found,
+    int BranchPointPosition,
+    int DistanceFromAg,
+    string Motif,
+    double Score,
+    double PolypyrimidineTractFraction);
+
 /// <summary>Result of predict_introns.</summary>
 public record PredictIntronsResult(IReadOnlyList<IntronDto> Introns);
 
@@ -545,7 +795,10 @@ public record PredictGeneStructureResult(
     IReadOnlyList<ExonDto> Exons,
     IReadOnlyList<IntronDto> Introns,
     string SplicedSequence,
-    double OverallScore);
+    double OverallScore,
+    int? CdsStart = null,
+    string? CodingSequence = null,
+    double? IntronScore = null);
 
 /// <summary>Result of detect_alternative_splicing.</summary>
 public record DetectAlternativeSplicingResult(IReadOnlyList<AlternativeSplicingEventDto> Events);
@@ -887,3 +1140,26 @@ public record RnaseqQualityMetricsResult(
 /// <summary>Result of perform_pca.</summary>
 public record PerformPcaResult(IReadOnlyList<PcaPointDto> Points);
 
+/// <summary>Result of assign_targetscan_utr_bin: bin 1-10, the median per-position branch length (null when the reference row has no nucleotide) and the 10 bin lower bounds (bundled generic tree).</summary>
+public record AssignTargetScanUtrBinResult(int Bin, double? MedianBranchLength, IReadOnlyList<double> BinThresholds);
+
+/// <summary>Result of compute_branch_length_score: Friedman 2009 branch-length score (4 decimals) and the tree source used.</summary>
+public record ComputeBranchLengthScoreResult(double BranchLengthScore, string TreeSource);
+
+/// <summary>Result of pct_from_branch_length. <c>Pct</c> is null (TargetScan "NA") when the seed has no bundled PCT family row; <c>Parameters</c> are the sigmoid row used (null when none).</summary>
+public record PctFromBranchLengthResult(double? Pct, bool IsNa, PctSigmoidParametersDto? Parameters);
+
+/// <summary>Result of is_conserved_by_branch_length: TargetScan "Conserved" call and the threshold applied (null for site types that are never conserved).</summary>
+public record IsConservedByBranchLengthResult(bool Conserved, double? Threshold);
+
+/// <summary>Result of get_targetscan_parameters: PCT family membership, PCT sigmoid row for the site type, and the bundled TA / SPS row.</summary>
+public record GetTargetScanParametersResult(
+    string SeedRegion,
+    bool IsPctSeedFamily,
+    PctSigmoidParametersDto? PctParameters,
+    bool HasTaSps,
+    double? Ta,
+    double? Sps);
+
+/// <summary>Result of count_targetscan_orf_8mer_sites: ORF8m of targetscan_count_8mers.pl.</summary>
+public record CountTargetScanOrf8merSitesResult(int Count);

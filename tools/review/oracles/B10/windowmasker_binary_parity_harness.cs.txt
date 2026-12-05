@@ -1,0 +1,25 @@
+// R4-WP2 harness: console project referencing Seqeron.Genomics.Chromosome (this file as Program.cs).
+// dotnet bin/x.dll <corpus.fa> <unit> <mode> <out.json> [tExtend tThres tLow tHigh]
+//   mode "default": FindRepetitiveRegions(seqs, unit)  (null minCopies/options = NcbiDefaults percentile set)
+//   mode "counts" : FindRepetitiveRegions(seqs, unit, minCopies: tThres, extendCopies: tExtend, options: {TLow, THigh})
+using System.Text.Json;
+using Seqeron.Genomics.Chromosome;
+var seqs = new List<(string, string)>();
+string? id = null; var sb = new System.Text.StringBuilder();
+foreach (var line in File.ReadLines(args[0]))
+{
+    if (line.StartsWith('>')) { if (id != null) seqs.Add((id, sb.ToString())); id = line[1..].Trim(); sb.Clear(); }
+    else sb.Append(line.Trim());
+}
+if (id != null) seqs.Add((id, sb.ToString()));
+int unit = int.Parse(args[1]);
+var th = GenomeAssemblyAnalyzer.ComputeWindowMaskerThresholds(seqs, unit);
+IEnumerable<(string SequenceId, int Start, int End, int Copies)> regions = args[2] == "default"
+    ? GenomeAssemblyAnalyzer.FindRepetitiveRegions(seqs, unit)
+    : GenomeAssemblyAnalyzer.FindRepetitiveRegions(seqs, unit, int.Parse(args[5]), null, true, int.Parse(args[4]),
+        new GenomeAssemblyAnalyzer.WindowMaskerOptions { TLow = int.Parse(args[6]), THigh = int.Parse(args[7]) });
+File.WriteAllText(args[3], JsonSerializer.Serialize(new
+{
+    tLow = th.TLow, tExtend = th.TExtend, tThreshold = th.TThreshold, tHigh = th.THigh,
+    regions = regions.Select(r => new[] { r.SequenceId, r.Start.ToString(), r.End.ToString(), r.Copies.ToString() }).ToList(),
+}));

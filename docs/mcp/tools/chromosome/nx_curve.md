@@ -15,11 +15,12 @@ Compute Nx/Lx for multiple thresholds.
 ## Description
 
 Computes `Nx`/`Lx` (via `CalculateNx`) for each threshold, sorted ascending. When no thresholds are
-supplied, the default deciles `10, 20, …, 90` are used.
+supplied, the default deciles `10, 20, …, 90` are used. A repeated threshold yields a repeated entry.
+Inputs are validated eagerly (a threshold outside [0, 100] or a negative length is rejected).
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.cs#L302](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L302)
+- Source: [GenomeAssemblyAnalyzer.cs#L531](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L531)
 
 ## Input Schema
 
@@ -47,5 +48,5 @@ has `nx = 70, lx = 4`.
 
 ## References
 
-- [GenomeAssemblyAnalyzer.CalculateNxCurve](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L302)
+- [GenomeAssemblyAnalyzer.CalculateNxCurve](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L531)
 - [nx_statistics](nx_statistics.md)

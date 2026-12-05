@@ -1,0 +1,201 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "analyze_reference_alignments",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "GenomeAssemblyAnalyzer.AnalyzeReferenceAlignments",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L293",
+  "description": "QUAST reference-based analysis (ca_utils/analyze_contigs.py, analyze_misassemblies.py, best_set_selection.py) of caller-supplied alignments of an assembly to a reference, e.g. from nucmer/minimap2: alignment filtering (--min-alignment, --min-identity), best-set selection, misassembly classification (relocation, translocation, inversion, local, scaffold gap), aligned blocks, NA50/NGA50/LA50/LGA50, genome fraction and duplication ratio. Alignment coordinates are QUAST coords (1-based inclusive; contigStart > contigEnd = reverse strand; identity in (0, 100]). Unlike evaluate_assembly_reference no alignment is computed here.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reference": {
+        "type": "array",
+        "description": "Reference sequences (id, sequence)."
+      },
+      "assembly": {
+        "type": "array",
+        "description": "Assembly contigs/scaffolds (id, sequence)."
+      },
+      "alignments": {
+        "type": "array",
+        "description": "Alignments {reference, contig, referenceStart, referenceEnd, contigStart, contigEnd, identity}."
+      },
+      "extensiveMisassemblySize": {
+        "type": "integer",
+        "description": "QUAST --extensive-mis-size.",
+        "default": 1000
+      },
+      "localMisassemblySize": {
+        "type": "integer",
+        "description": "QUAST --local-mis-size.",
+        "default": 200
+      },
+      "scaffoldGapMaxSize": {
+        "type": "integer",
+        "description": "QUAST --scaffold-gap-max-size.",
+        "default": 10000
+      },
+      "minAlignment": {
+        "type": "integer",
+        "description": "QUAST --min-alignment.",
+        "default": 65
+      },
+      "minIdentity": {
+        "type": "number",
+        "description": "QUAST --min-identity in percent.",
+        "default": 95.0
+      },
+      "circularReference": {
+        "type": "boolean",
+        "description": "Treat references as circular (QUAST prokaryote default).",
+        "default": true
+      },
+      "strictNA": {
+        "type": "boolean",
+        "description": "QUAST --strict-NA: local misassemblies also break aligned blocks.",
+        "default": false
+      },
+      "unalignedPartSize": {
+        "type": "integer",
+        "description": "QUAST --unaligned-part-size (qconfig.unaligned_part_size): a contig with an unaligned non-N part of at least this length is partially unaligned.",
+        "default": 500
+      },
+      "unalignedMisassemblyThreshold": {
+        "type": "number",
+        "description": "QUAST unaligned_mis_threshold (qconfig): a misassembled contig aligned below this fraction counts as unaligned, not misassembled; in [0, 1].",
+        "default": 0.5
+      },
+      "nsBreakThreshold": {
+        "type": "integer",
+        "description": "QUAST Ns_break_threshold (qconfig): an N run of at least this length is a scaffold gap.",
+        "default": 10
+      },
+      "ambiguityUsage": {
+        "type": "string",
+        "description": "QUAST --ambiguity-usage none|one|all.",
+        "default": "one"
+      },
+      "ambiguityScore": {
+        "type": "number",
+        "description": "QUAST --ambiguity-score in [0, 1].",
+        "default": 0.99
+      },
+      "large": {
+        "type": "boolean",
+        "description": "QUAST --large (QUAST-LG preset, qconfig.large_genome): extensive size 7000 (LARGE_EXTENSIVE_MIS_THRESHOLD), min alignment 500 (LARGE_MIN_ALIGNMENT), min contig 3000 (LARGE_MIN_CONTIG), linear references (prokaryote = False) and the possible-transposable-element rule (detect_potential_mge); a parameter given a non-default value overrides the preset."
+      },
+      "minContig": {
+        "type": "integer",
+        "description": "QUAST --min-contig: contigs shorter than this are dropped before the analysis (default 0 = none; QUAST 500, large 3000)."
+      },
+      "fragmented": {
+        "type": "boolean",
+        "description": "QUAST --fragmented: the reference may be fragmented; a translocation whose alignments lie within fragmentedMaxIndent of the fragment ends is no misassembly (counted in fragmentedMisassemblies when both border gaps are 0; disables circularReference)."
+      },
+      "fragmentedMaxIndent": {
+        "type": "integer",
+        "description": "QUAST --fragmented-max-indent (default 200); in [0, extensiveMisassemblySize]."
+      },
+      "svBed": {
+        "type": "string",
+        "description": "QUAST --sv-bed: text of a tab-separated chr1 start1 end1 chr2 start2 end2 type file; extensive misassemblies matching a variation (confidence interval 100, 250 for QuastDEL) are counted in matchedStructuralVariations."
+      },
+      "features": {
+        "type": "string",
+        "description": "QUAST -g/--features: text of a GFF / BED / TXT feature file; the report gets featuresFull / featuresPartial / featuresTotal (genome_analyzer.py)."
+      },
+      "featureType": {
+        "type": "string",
+        "description": "Feature type to take from a GFF features file (default all)."
+      },
+      "featureFormat": {
+        "type": "string",
+        "description": "auto (QUAST detection: TXT then GFF), gff, bed or txt."
+      },
+      "featureMinOverlap": {
+        "type": "integer",
+        "description": "QUAST min_gene_overlap (default 100): minimum overlap of a partially covered feature."
+      }
+    },
+    "required": [
+      "reference",
+      "assembly",
+      "alignments"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "mismatches": {
+        "type": "number",
+        "description": "QUAST # mismatches: substitutions from the cs strings of the used alignments (decoded from the nucmer delta as show-snps does) plus mismatches of local-misassembly stretches."
+      },
+      "insertedBases": {
+        "type": "number",
+        "description": "Total inserted / deleted bases (QUAST \"Insertions\" / \"Deletions\")."
+      },
+      "deletedBases": {
+        "type": "number",
+        "description": "Total inserted / deleted bases (QUAST \"Insertions\" / \"Deletions\")."
+      },
+      "indelLengths": {
+        "type": "array",
+        "description": "Length of every indel event (consecutive single-base delta entries form one indel); indels = count (# indels), indelsLength (Indels length), shortIndels (# indels (<= 5 bp)), longIndels (# indels (> 5 bp))."
+      },
+      "editCountsAvailable": {
+        "type": "boolean",
+        "description": "True when every used alignment carried a delta (always with computed alignments)."
+      },
+      "mismatchesPer100Kbp": {
+        "type": "number",
+        "description": "QUAST # mismatches per 100 kbp / # indels per 100 kbp = count x 100000 / aligned assembly bases (0 if nothing aligned)."
+      },
+      "indelsPer100Kbp": {
+        "type": "number",
+        "description": "QUAST # mismatches per 100 kbp / # indels per 100 kbp = count x 100000 / aligned assembly bases (0 if nothing aligned)."
+      },
+      "uncalledBases": {
+        "type": "number",
+        "description": "QUAST # N's and # N's per 100 kbp of the analysed contigs."
+      },
+      "nsPer100Kbp": {
+        "type": "number",
+        "description": "QUAST # N's and # N's per 100 kbp of the analysed contigs."
+      },
+      "fragmentedMisassemblies": {
+        "type": "number",
+        "description": "QUAST # misassemblies caused by fragmented reference, # possible misassemblies matched with SV, # possible TEs."
+      },
+      "matchedStructuralVariations": {
+        "type": "number",
+        "description": "QUAST # misassemblies caused by fragmented reference, # possible misassemblies matched with SV, # possible TEs."
+      },
+      "possibleTransposableElements": {
+        "type": "number",
+        "description": "QUAST # misassemblies caused by fragmented reference, # possible misassemblies matched with SV, # possible TEs."
+      },
+      "featuresFull": {
+        "type": "number",
+        "description": "Genomic features completely / partially covered, and loaded."
+      },
+      "featuresPartial": {
+        "type": "number",
+        "description": "Genomic features completely / partially covered, and loaded."
+      },
+      "featuresTotal": {
+        "type": "number",
+        "description": "Genomic features completely / partially covered, and loaded."
+      },
+      "misassemblyEvents": {
+        "type": "array",
+        "description": "Extensive misassemblies (contig, type, start, end, note) and their QUAST GFF3 lines."
+      },
+      "misassembliesGff": {
+        "type": "string",
+        "description": "Extensive misassemblies (contig, type, start, end, note) and their QUAST GFF3 lines."
+      }
+    }
+  }
+}

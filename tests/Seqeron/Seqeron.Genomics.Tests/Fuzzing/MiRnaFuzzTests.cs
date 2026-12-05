@@ -84,11 +84,11 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///        targets for row 75: "No complementarity, empty 3'UTR, miRNA longer than target".
 ///
 /// The target-prediction contract under test (Target_Site_Prediction.md §3.1-§3.3, §4, §6.1):
-///   FindTargetSites(mRnaSequence, MiRna, minScore = 0.5) → IEnumerable&lt;TargetSite&gt;.
+///   FindTargetSites(mRnaSequence, MiRna, minScore = 0.0) → IEnumerable&lt;TargetSite&gt;.
 ///   It normalizes the mRNA (uppercase, T→U), takes the RC of the stored 7-nt seed, derives
 ///   the 6mer core (seedRC[1..7]) and the offset-6mer pattern (seedRC[0..6]), then scans the
 ///   mRNA in two passes for exact matches, building a full antiparallel duplex alignment and
-///   a heuristic score in [0,1] for each retained hit. Documented boundary handling:
+///   the TargetScan 5.0 repression score max(0, −context score) for each retained hit. Documented boundary handling:
 ///     • No complementarity (the seed's 6mer-core RC and offset pattern never occur in the
 ///       3'UTR) → the scan finds nothing → NO sites. Never a spurious site, never a crash.
 ///     • Empty / null 3'UTR → `IsNullOrEmpty(mRnaSequence)` short-circuits → NO sites (§6.1).
@@ -101,7 +101,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///       (no IndexOutOfRange) and never divides by zero (§4, INV-03, INV-05).
 ///     • A 3'UTR carrying a real complementary seed site (here the doc's worked example, a
 ///       perfect 8mer for let-7a) → detected at the correct 0-based span, with a sensible
-///       score (Seed8mer base score 1.0, ≥ the default minScore 0.5) and SeedMatchLength 8.
+///       score ≥ 0 (TargetScan 5.0 repression) and SeedMatchLength 8.
 ///
 /// ───────────────────────────────────────────────────────────────────────────
 /// Unit: MIRNA-PRECURSOR-001 — miRNA precursor (pre-miRNA hairpin) detection
@@ -160,10 +160,11 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///     • G:U wobble {G-U,U-G} → alignment symbol `:`, GUWobbles++ — counted SEPARATELY
 ///       from canonical matches (§2.2[4], §6.1; INV-02). Wobble ⊆ pairable (INV-03).
 ///     • Mismatch otherwise → space, Mismatches++ (A pairs only with U, C only with G).
-///   Gaps is always 0 (ungapped). FreeEnergy is a Turner-2004 nearest-neighbor stacking
-///   sum over runs of consecutive paired positions; a fully Watson-Crick duplex has
-///   FreeEnergy ≤ 0, and an all-mismatch duplex has FreeEnergy = 0 (no paired stacks),
-///   per INV-06. Supporting predicates: CanPair (INV-01), IsWobblePair (INV-02),
+///   Gaps is always 0 (ungapped). FreeEnergy is the Turner-2004 nearest-neighbour energy of
+///   the duplex (intermolecular initiation +4.09, stacks, internal loops, terminal AU/GU,
+///   dangling ends / terminal mismatches — NNDB); an all-mismatch duplex has FreeEnergy = 0
+///   (no pair, no duplex). A short A·U duplex is NOT stabilising (AAAA/UUUU = +2.20, NNDB
+///   hand sum), while longer perfect complements are (let-7a RC −35.90), per INV-06. Supporting predicates: CanPair (INV-01), IsWobblePair (INV-02),
 ///   GetReverseComplement (reverse + complement A↔U/G↔C, T→A, length-preserving, INV-04).
 ///   Documented BE boundary handling (§3.3, §6.1):
 ///     • No complementarity — a target sharing no complementary base at any antiparallel
@@ -171,7 +172,8 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///       = overlap, AlignmentString all spaces, FreeEnergy 0 — defined, never a crash.
 ///     • Perfect match — a target that is the antiparallel Watson-Crick complement of the
 ///       miRNA yields Matches = overlap, GUWobbles 0, Mismatches 0, AlignmentString all
-///       `|`, FreeEnergy ≤ 0 (the doc's "AAAA"/"UUUU" worked example, §7.1).
+///       `|`; FreeEnergy = +2.20 for the doc's "AAAA"/"UUUU" example (initiation dominates)
+///       and ≤ 0 for the 7–22-bp perfect complements.
 ///     • Short miRNA — a miRNA SHORTER than the target (down to empty / null): the overlap
 ///       is the shorter length, the antiparallel index never walks off either string
 ///       (no IndexOutOfRange), and an empty/null input returns the empty MiRnaDuplex
@@ -613,7 +615,8 @@ public class MiRnaFuzzTests
                 s.Start.Should().BeInRange(0, coreUtr.Length - 1, "site start indexes the short target");
                 s.End.Should().BeInRange(0, coreUtr.Length - 1, "site end indexes the short target");
                 s.Start.Should().BeLessThanOrEqualTo(s.End, "coordinates are ordered (INV-03)");
-                s.Score.Should().BeInRange(0.0, 1.0, "the heuristic score stays clamped to [0,1] (INV-01)");
+                s.Score.Should().BeApproximately(Math.Max(0.0, -(s.ContextScore ?? 0.0)), 1e-12,
+                    "Score = max(0, −context score) (TargetScan 5.0; ≥ 0), INV-01");
                 s.TargetSequence.Length.Should().BeLessThanOrEqualTo(coreUtr.Length,
                     "the extended target window cannot exceed the short target (clamped to mRNA tail)");
             }
@@ -628,9 +631,9 @@ public class MiRnaFuzzTests
     /// Positive sanity: a 3'UTR carrying a genuine complementary seed site for let-7a — the
     /// worked example from Target_Site_Prediction.md §7.1, a textbook 8mer (the 6mer core
     /// UACCUC flanked by the pos-8 RC 'C' upstream and an 'A' opposite position 1 downstream).
-    /// At the DEFAULT minScore (0.5) the 8mer (base score 1.0) survives, so the scan must
+    /// At the DEFAULT minScore (0.0) the 8mer survives, so the scan must
     /// report exactly that site at the correct 0-based span, of class Seed8mer with
-    /// SeedMatchLength 8 and a score ≥ 0.5. This proves the fuzz harness asserts against a
+    /// SeedMatchLength 8 and Score = max(0, −ContextScore). This proves the fuzz harness asserts against a
     /// matcher that FINDS real complementary sites, not a no-op that always returns empty.
     /// </summary>
     [Test]
@@ -639,7 +642,7 @@ public class MiRnaFuzzTests
         var let7a = CreateMiRna("let-7a", Let7aSequence);
         let7a.SeedSequence.Should().Be(Let7aSeed, "the positive probe starts from the canonical let-7a seed");
 
-        var sites = FindTargetSites(Let7aTarget8mer, let7a).ToList(); // default minScore 0.5
+        var sites = FindTargetSites(Let7aTarget8mer, let7a).ToList(); // default minScore 0.0
         sites.Should().NotBeEmpty("the 3'UTR carries a real complementary 8mer seed site");
 
         var eightMer = sites.Should().ContainSingle(s => s.Type == TargetSiteType.Seed8mer,
@@ -655,14 +658,14 @@ public class MiRnaFuzzTests
         eightMer.End.Should().Be(coreIdx + 6, "the 8mer ends at the A1 base opposite miRNA position 1 (INV-03)");
         eightMer.SeedMatchLength.Should().Be(8, "an 8mer site matches 8 seed positions (INV-02)");
         eightMer.MiRnaName.Should().Be("let-7a", "the site carries the supplied miRNA name");
-        eightMer.Score.Should().BeInRange(0.5, 1.0,
-            "the 8mer base score (1.0) clears the default minScore and stays clamped to [0,1] (INV-01)");
+        eightMer.ContextScore.Should().BeNull("1-based start 6 < 15: TargetScan reports too_close (no context score)");
+        eightMer.Score.Should().BeApproximately(Math.Max(0.0, -(eightMer.ContextScore ?? 0.0)), 1e-12);
         Let7aTarget8mer.Substring(eightMer.Start, eightMer.End - eightMer.Start + 1)
             .Should().Contain(sixmerCoreRC, "the reported span really carries the seed's 6mer-core RC");
 
-        // Raising the threshold above 1.0 suppresses every site (§6.1).
-        FindTargetSites(Let7aTarget8mer, let7a, minScore: 1.01).Should().BeEmpty(
-            "a minScore above the [0,1] score ceiling admits no site (§6.1)");
+        // Raising the threshold above the largest Score suppresses every site (filter: Score ≥ minScore).
+        FindTargetSites(Let7aTarget8mer, let7a, minScore: sites.Max(s => s.Score) + 1e-6).Should().BeEmpty(
+            "a minScore above every site's Score admits no site");
     }
 
     #endregion
@@ -740,22 +743,22 @@ public class MiRnaFuzzTests
         foreach (int len in new[] { 0, 1, 2, 10, 30, 53, 54 }) // all < default minHairpinLength (55)
         {
             string tooShort = new string('A', len);
-            var act = () => FindPreMiRnaHairpins(tooShort).ToList();
+            var act = () => FindPreMiRnaHairpins(tooShort, useConsecutiveScreen: true).ToList();
             var hits = act.Should().NotThrow(
                 $"a {len}-nt input is shorter than the 55-nt hairpin floor — the guard prevents any window overflow")
                 .Subject;
             hits.Should().BeEmpty($"a {len}-nt input cannot contain a 55-120 nt precursor (§3.3, §6.1)");
         }
 
-        FindPreMiRnaHairpins("").Should().BeEmpty("an empty sequence yields no precursor (§6.1)");
+        FindPreMiRnaHairpins("", useConsecutiveScreen: true).Should().BeEmpty("an empty sequence yields no precursor (§6.1)");
 
-        var actNull = () => FindPreMiRnaHairpins(null!).ToList();
+        var actNull = () => FindPreMiRnaHairpins(null!, useConsecutiveScreen: true).ToList();
         actNull.Should().NotThrow("a null sequence is treated as empty, not an error (§6.1)")
                .Subject.Should().BeEmpty("a null sequence yields no precursor (§6.1)");
 
         // Even a candidate of EXACTLY the right length but below the stem/loop thresholds is
         // rejected — too-short here also means too-short a stem. A 55-nt non-pairing run yields none.
-        FindPreMiRnaHairpins(new string('A', 55)).Should().BeEmpty(
+        FindPreMiRnaHairpins(new string('A', 55), useConsecutiveScreen: true).Should().BeEmpty(
             "a 55-nt homopolymer reaches the window floor but has no stem → no precursor");
     }
 
@@ -776,7 +779,7 @@ public class MiRnaFuzzTests
     {
         // Hand-built: every mirrored pair is A-vs-C (A:C never pairs) → stem stops at 0.
         string noStem = new string('A', 40) + new string('C', 40); // 80 nt, ends A…C never pair
-        var act0 = () => FindPreMiRnaHairpins(noStem).ToList();
+        var act0 = () => FindPreMiRnaHairpins(noStem, useConsecutiveScreen: true).ToList();
         act0.Should().NotThrow("a sequence with no complementary ends must not crash the scan")
             .Subject.Should().BeEmpty("no uninterrupted stem → no precursor (§4, §6.1)");
 
@@ -786,7 +789,7 @@ public class MiRnaFuzzTests
             foreach (int len in new[] { 60, 90, 120 })
             {
                 string raw = RandomRna(len, seed);
-                var act = () => FindPreMiRnaHairpins(raw).ToList();
+                var act = () => FindPreMiRnaHairpins(raw, useConsecutiveScreen: true).ToList();
                 var hits = act.Should().NotThrow(
                     $"a random {len}-nt sequence must not crash the precursor scan (seed {seed})").Subject;
 
@@ -818,7 +821,7 @@ public class MiRnaFuzzTests
             foreach (int len in new[] { 55, 60, 80, 120, 150 })
             {
                 string homo = new string(b, len);
-                var act = () => FindPreMiRnaHairpins(homo).ToList();
+                var act = () => FindPreMiRnaHairpins(homo, useConsecutiveScreen: true).ToList();
                 act.Should().NotThrow(
                     $"a {len}-nt all-'{b}' homopolymer must not crash the scan")
                     .Subject.Should().BeEmpty(
@@ -847,8 +850,8 @@ public class MiRnaFuzzTests
         string rnaHairpin = BuildHairpin(rnaStem, 16);  // 56 nt, stem 20, loop 16 → accepted
         string dnaHairpin = rnaHairpin.Replace('U', 'T').ToLowerInvariant(); // DNA + lowercase junk
 
-        var rnaHits = FindPreMiRnaHairpins(rnaHairpin).ToList();
-        var dnaHits = FindPreMiRnaHairpins(dnaHairpin).ToList();
+        var rnaHits = FindPreMiRnaHairpins(rnaHairpin, useConsecutiveScreen: true).ToList();
+        var dnaHits = FindPreMiRnaHairpins(dnaHairpin, useConsecutiveScreen: true).ToList();
         rnaHits.Should().NotBeEmpty("a perfect synthetic RNA hairpin is accepted as a precursor");
         dnaHits.Should().NotBeEmpty("the same hairpin spelled with DNA 'T' folds identically (T→U, §6.1)");
         dnaHits.Should().HaveCount(rnaHits.Count,
@@ -856,13 +859,13 @@ public class MiRnaFuzzTests
 
         // (b) Arbitrary junk content: digits, punctuation, whitespace, 'N' — never pairs, never crashes.
         string junk = new string('N', 30) + "12!! \t@#$%^&*()" + new string('N', 30); // ≥55 nt, non-pairing
-        var actJunk = () => FindPreMiRnaHairpins(junk).ToList();
+        var actJunk = () => FindPreMiRnaHairpins(junk, useConsecutiveScreen: true).ToList();
         var junkHits = actJunk.Should().NotThrow("garbage content must not crash the precursor scan").Subject;
         junkHits.Should().BeEmpty("non-canonical characters never pair → no stem → no precursor");
 
         // (c) A valid hairpin with junk flanking context is still found and well-formed.
         string flanked = "12!!##" + rnaHairpin + "$$%%NN";
-        var flankedHits = FindPreMiRnaHairpins(flanked).ToList();
+        var flankedHits = FindPreMiRnaHairpins(flanked, useConsecutiveScreen: true).ToList();
         flankedHits.Should().NotBeEmpty("a valid hairpin embedded in junk flanks is still detected");
         foreach (var p in flankedHits)
             AssertPreMiRnaShape(p, flanked.Length);
@@ -890,7 +893,7 @@ public class MiRnaFuzzTests
         string hairpin = BuildHairpin(stem5, loopLen); // 20 + 16 + 20 = 56 nt
         hairpin.Length.Should().Be(56, "the constructed hairpin sits inside the 55-120 nt precursor window");
 
-        var sites = FindPreMiRnaHairpins(hairpin).ToList();
+        var sites = FindPreMiRnaHairpins(hairpin, useConsecutiveScreen: true).ToList();
         sites.Should().NotBeEmpty("a perfect synthetic hairpin is accepted as a precursor (§6.1)");
 
         // Every reported candidate satisfies the full precursor contract.
@@ -1020,7 +1023,7 @@ public class MiRnaFuzzTests
     /// BE — "no complementarity": a target that pairs with NO miRNA position. The aligner
     /// pairs miRNA[i] antiparallel with target[len−1−i]; if no such pair is in the pairing
     /// set the whole alignment is spaces: Matches 0, GUWobbles 0, Mismatches = overlap,
-    /// AlignmentString all spaces, and FreeEnergy = 0 (no consecutive paired stack to sum,
+    /// AlignmentString all spaces, and FreeEnergy = 0 (no base pair, hence no duplex,
     /// INV-06 lower bound). We use a poly-A miRNA against a poly-A target — antiparallel A:A
     /// never pairs (A pairs only with U) — at several overlap widths, plus a hand-built
     /// G-vs-G case, and assert a fully unpaired, crash-free, defined result (§2.2, §6.1).
@@ -1040,14 +1043,14 @@ public class MiRnaFuzzTests
             d.GUWobbles.Should().Be(0, "A:A is not a G:U wobble (§2.2[4])");
             d.Mismatches.Should().Be(n, "every antiparallel A:A position is a mismatch (INV-05)");
             d.AlignmentString.Should().Be(new string(' ', n), "a fully unpaired alignment is all spaces");
-            d.FreeEnergy.Should().Be(0.0, "no paired stack contributes energy — ΔG = 0 (INV-06 lower bound)");
+            d.FreeEnergy.Should().Be(0.0, "no base pair → no duplex → ΔG = 0 (INV-06 lower bound)");
         }
 
         // Hand-built G-vs-G: antiparallel G:G never pairs either.
         var gg = MiRnaAnalyzer.AlignMiRnaToTarget("GGGG", "GGGG");
         AssertDuplexShape(gg, 4);
         gg.Mismatches.Should().Be(4, "antiparallel G:G is a mismatch at every position");
-        gg.FreeEnergy.Should().Be(0.0, "no paired stack → ΔG = 0");
+        gg.FreeEnergy.Should().Be(0.0, "no base pair → ΔG = 0");
     }
 
     #endregion
@@ -1057,11 +1060,11 @@ public class MiRnaFuzzTests
     /// <summary>
     /// BE — "perfect match": the doc's §7.1 worked example. "AAAA" vs "UUUU" — antiparallel
     /// A:U at all four positions → 4 Watson-Crick matches, 0 wobbles, 0 mismatches,
-    /// AlignmentString "||||", and FreeEnergy ≤ 0 (a fully WC duplex is stabilising, INV-06).
+    /// AlignmentString "||||", and FreeEnergy = +2.20 (NNDB: initiation outweighs three A·U stacks).
     /// We assert that exact hand-derived result, then generalise: a target that is the
     /// antiparallel Watson-Crick complement of an arbitrary miRNA (its reverse complement)
     /// must be FULLY paired — Matches = length, 0 mismatches/wobbles, all-'|' alignment,
-    /// ΔG ≤ 0. This pins the perfect-complementarity contract on a value derived from the
+    /// ΔG ≤ 0 for these 7–22-bp duplexes. This pins the perfect-complementarity contract on a value derived from the
     /// spec, not from the code.
     /// </summary>
     [Test]
@@ -1074,8 +1077,10 @@ public class MiRnaFuzzTests
         d.GUWobbles.Should().Be(0, "no G:U pair in an A/U duplex (§7.1)");
         d.Mismatches.Should().Be(0, "a perfectly complementary duplex has no mismatch (§7.1)");
         d.AlignmentString.Should().Be("||||", "a perfect Watson-Crick duplex aligns as all '|' (§7.1)");
-        d.FreeEnergy.Should().BeLessThanOrEqualTo(0.0,
-            "a fully Watson-Crick-paired duplex is stabilising — ΔG ≤ 0 (INV-06)");
+        // NNDB Turner 2004: 4.09 (intermolecular initiation) + 3 × 5'AA/3'UU (−0.93) + 2 × AU end (0.45)
+        // = +2.20 — the initiation outweighs three A·U stacks (ViennaRNA 2.8 eval_structure: +2.40).
+        d.FreeEnergy.Should().BeApproximately(2.20, 1e-9,
+            "a 4-bp A·U duplex is not stabilising: NNDB init 4.09 − 2.79 + 0.90 (INV-06)");
 
         // Generalisation: the reverse complement of any miRNA is its perfect antiparallel
         // Watson-Crick target. RC(GAGGUAG)=CUACCUC; let-7a's RC target is fully paired.
@@ -1093,7 +1098,7 @@ public class MiRnaFuzzTests
             p.Mismatches.Should().Be(0, "a perfect antiparallel complement has no mismatch");
             p.AlignmentString.Should().Be(new string('|', overlap), "perfect complement → all '|'");
             p.FreeEnergy.Should().BeLessThanOrEqualTo(0.0,
-                "a fully Watson-Crick duplex is stabilising — ΔG ≤ 0 (INV-06)");
+                "a 7–22-bp Watson-Crick duplex is stabilising — ΔG ≤ 0 (GAGGUAG −9.25, ACGCACGC −13.61, let-7a −35.90; INV-06)");
         }
     }
 

@@ -15,9 +15,9 @@ public class GenomeAssemblyAnalyzerTests
     {
         var gaps = new List<GenomeAssemblyAnalyzer.GapInfo>
         {
-            new("s1", 0, 9, 10, "Short"),
-            new("s1", 100, 199, 100, "Medium"),
-            new("s2", 0, 999, 1000, "Long")
+            new("s1", 0, 9, 10, "N"),
+            new("s1", 100, 199, 100, "U"),
+            new("s2", 0, 999, 1000, "N")
         };
 
         var (count, mean, median, max, types) = GenomeAssemblyAnalyzer.AnalyzeGapDistribution(gaps);
@@ -25,9 +25,8 @@ public class GenomeAssemblyAnalyzerTests
         Assert.That(count, Is.EqualTo(3));
         Assert.That(mean, Is.EqualTo(370).Within(1));
         Assert.That(max, Is.EqualTo(1000));
-        Assert.That(types["Short"], Is.EqualTo(1));
-        Assert.That(types["Medium"], Is.EqualTo(1));
-        Assert.That(types["Long"], Is.EqualTo(1));
+        Assert.That(types["N"], Is.EqualTo(2));
+        Assert.That(types["U"], Is.EqualTo(1));
     }
 
     #endregion
@@ -75,6 +74,7 @@ public class GenomeAssemblyAnalyzerTests
         var contigs = GenomeAssemblyAnalyzer.ExtractContigs(scaffolds, minContigLength: 100).ToList();
 
         Assert.That(contigs, Has.Count.EqualTo(1));
+        Assert.That(contigs[0].Id, Is.EqualTo("scaffold1_contig2"), "the dropped 4-bp contig keeps number 1 (QUAST split_by_ns)");
     }
 
     #endregion
@@ -97,7 +97,11 @@ public class GenomeAssemblyAnalyzerTests
         var result = GenomeAssemblyAnalyzer.AssessCompleteness(assembly, markers,
             identityThreshold: 0.5, coverageThreshold: 0.5);
 
-        Assert.That(result.Complete, Is.GreaterThan(0));
+        Assert.That(result.TotalGenes, Is.EqualTo(1));
+        Assert.That(result.Complete, Is.EqualTo(1));
+        Assert.That(result.CompleteSingleCopy, Is.EqualTo(1));
+        Assert.That(result.Missing, Is.EqualTo(0));
+        Assert.That(result.CompletenessPercent, Is.EqualTo(100.0));
     }
 
     [Test]
@@ -136,20 +140,20 @@ public class GenomeAssemblyAnalyzerTests
     [Test]
     public void EstimateCompletenessFromKmers_ValidSpectrum_ReturnsEstimates()
     {
-        var spectrum = new List<(string, int)>();
-
-        // Simulate k-mer spectrum with peak at coverage 30
-        for (int i = 0; i < 100; i++)
-            spectrum.Add(($"KMER{i}", 1)); // Singletons (errors)
-
-        for (int i = 0; i < 1000; i++)
-            spectrum.Add(($"SOLID{i}", 30)); // Peak coverage
+        // 100 singleton 6-mers (errors) + 1000 6-mers at coverage 30. Histogram 1:100, 30:1000 rises
+        // after its first line ⇒ Merqury filt = 30 − 1 = 29; E = 100, T = 30100;
+        // GenomeScope error = 1 − (1 − 100/30100)^(1/6) = 5.544779023926e-4; size = 30000/30 = 1000 (oracle).
+        var kmers = Enumerable.Range(0, 1100)
+            .Select(i => new string(Enumerable.Range(0, 6).Select(j => "ACGT"[(i >> (2 * (5 - j))) & 3]).ToArray()))
+            .ToList();
+        var spectrum = kmers.Select((k, i) => (k, i < 100 ? 1 : 30)).ToList();
 
         var (completeness, errorRate, genomeSize) =
             GenomeAssemblyAnalyzer.EstimateCompletenessFromKmers(spectrum);
 
-        Assert.That(errorRate, Is.LessThan(0.5));
-        Assert.That(genomeSize, Is.GreaterThan(0));
+        Assert.That(errorRate, Is.EqualTo(0.0005544779023926213).Within(1e-15));
+        Assert.That(genomeSize, Is.EqualTo(1000L));
+        Assert.That(completeness, Is.NaN);
     }
 
     #endregion
@@ -229,7 +233,7 @@ public class GenomeAssemblyAnalyzerTests
     #region Assembly Comparison Tests
 
     [Test]
-    public void CompareAssemblies_IdenticalAssemblies_HighIdentity()
+    public void CompareAssemblies_IdenticalAssemblies_JaccardOneMashZero()
     {
         var assembly = new List<(string, string)>
         {
@@ -239,12 +243,13 @@ public class GenomeAssemblyAnalyzerTests
         var comparison = GenomeAssemblyAnalyzer.CompareAssemblies(
             assembly, assembly, "asm1", "asm2");
 
-        Assert.That(comparison.SequenceIdentity, Is.EqualTo(1.0).Within(0.01));
-        Assert.That(comparison.AlignedFraction1, Is.EqualTo(1.0).Within(0.01));
+        Assert.That(comparison.JaccardIndex, Is.EqualTo(1.0));
+        Assert.That(comparison.Containment1, Is.EqualTo(1.0));
+        Assert.That(comparison.MashDistance, Is.EqualTo(0.0));
     }
 
     [Test]
-    public void CompareAssemblies_DifferentAssemblies_LowIdentity()
+    public void CompareAssemblies_DisjointAssemblies_JaccardZeroMashOne()
     {
         var assembly1 = new List<(string, string)>
         {
@@ -258,7 +263,9 @@ public class GenomeAssemblyAnalyzerTests
 
         var comparison = GenomeAssemblyAnalyzer.CompareAssemblies(assembly1, assembly2);
 
-        Assert.That(comparison.AlignedFraction1, Is.LessThan(0.5));
+        Assert.That(comparison.Containment1, Is.EqualTo(0.0));
+        Assert.That(comparison.JaccardIndex, Is.EqualTo(0.0));
+        Assert.That(comparison.MashDistance, Is.EqualTo(1.0));
     }
 
     [Test]
@@ -279,8 +286,9 @@ public class GenomeAssemblyAnalyzerTests
         var blocks = GenomeAssemblyAnalyzer.FindSyntenicBlocks(
             assembly1, assembly2, minBlockSize: 100).ToList();
 
-        // Algorithm may find blocks depending on k-mer spacing
-        Assert.That(blocks, Is.Not.Null);
+        // The identical 1600-bp string occurs once in each assembly, so it is one MUM (even though it is
+        // (ACGTGCTA)x200, no shorter prefix is needed): one block over the whole sequence.
+        Assert.That(blocks, Is.EqualTo(new[] { ("chr1", 0, 1599, "chrA", 0, 1599, false) }));
     }
 
     #endregion
@@ -298,14 +306,10 @@ public class GenomeAssemblyAnalyzerTests
         var quality = GenomeAssemblyAnalyzer.CalculateLocalQuality(
             sequences, windowSize: 200).ToList();
 
-        Assert.That(quality.Count, Is.GreaterThan(0));
-
-        // First windows should have high GC
-        Assert.That(quality[0].GcContent, Is.GreaterThan(0.9));
-
-        // Later windows should have low GC
-        var lastWindow = quality.Last(q => q.Position >= 500);
-        Assert.That(lastWindow.GcContent, Is.LessThan(0.1));
+        // Step = windowSize/2 = 100: starts 0..800 (length 200) and a trailing 100-bp window at 900.
+        // Windows entirely in G^500 have GC 1, the window 400..599 is half G / half A, the rest GC 0.
+        Assert.That(quality.Select(q => q.Position), Is.EqualTo(new[] { 0, 100, 200, 300, 400, 500, 600, 700, 800, 900 }));
+        Assert.That(quality.Select(q => q.GcContent), Is.EqualTo(new[] { 1.0, 1.0, 1.0, 1.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0 }));
     }
 
     [Test]
@@ -318,7 +322,11 @@ public class GenomeAssemblyAnalyzerTests
 
         var suspicious = GenomeAssemblyAnalyzer.FindSuspiciousRegions(sequences).ToList();
 
-        Assert.That(suspicious.Any(r => r.Reason.Contains("N content")), Is.True);
+        // Windows (500, step 250): [250,749] holds N 500..699 = 200/500 = 0.4; union with the GC and DUST hits.
+        Assert.That(suspicious, Has.Count.EqualTo(1));
+        Assert.That((suspicious[0].Start, suspicious[0].End), Is.EqualTo((0, 1199)));
+        Assert.That(suspicious[0].Reason, Is.EqualTo("High N content; GC deviation; Low complexity"));
+        Assert.That(suspicious[0].MaxNFraction, Is.EqualTo(0.4).Within(1e-12));
     }
 
     [Test]
@@ -330,9 +338,11 @@ public class GenomeAssemblyAnalyzerTests
         };
 
         var suspicious = GenomeAssemblyAnalyzer.FindSuspiciousRegions(
-            sequences, minComplexity: 0.5).ToList();
+            sequences, dustThreshold: 2.0).ToList();
 
-        Assert.That(suspicious.Any(r => r.Reason.Contains("complexity")), Is.True);
+        // The A^1000 run is positions 8..1007 (inclusive); it is the only DUST interval.
+        Assert.That(suspicious, Has.Count.EqualTo(1));
+        Assert.That((suspicious[0].Start, suspicious[0].End, suspicious[0].Reason), Is.EqualTo((8, 1007, "Low complexity")));
     }
 
     #endregion

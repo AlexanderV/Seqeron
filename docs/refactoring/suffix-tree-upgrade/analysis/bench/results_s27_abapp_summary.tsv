@@ -1,0 +1,25 @@
+mode	input	kind	threads	operation	processes	pooled_median	p25	p75	min	max	verdict
+ab	dna_10m	idx	4	count_present	5	0.9818	0.9664	1.0004	0.9546	1.0593	ok (null median 1.006, null range 0.962-1.039)
+ab	dna_10m	idx	4	count_absent	5	1.0057	0.9974	1.0142	0.9929	1.0263	ok (null median 0.988, null range 0.976-1.017)
+ab	dna_10m	idx	4	locate	5	1.0193	1.0023	1.0651	0.9916	1.0860	ok (null median 0.992, null range 0.906-1.073)
+ab	dna_10m	mem	4	count_present	5	1.0063	0.9967	1.0164	0.9874	1.0290	ok (null median 1.028, null range 0.982-1.045)
+ab	dna_10m	mem	4	count_absent	5	1.0088	0.9967	1.0176	0.9932	1.0204	ok (null median 1.016, null range 0.947-1.042)
+ab	dna_10m	mem	4	locate	5	1.0042	0.9929	1.0234	0.9605	1.0324	ok (null median 1.005, null range 0.942-1.107)
+ab	prot_1m	idx	4	count_present	5	0.9909	0.9900	0.9976	0.9848	1.0064	ok (null median 1.006, null range 0.995-1.015)
+ab	prot_1m	idx	4	count_absent	5	0.9977	0.9971	1.0027	0.9863	1.0314	ok (null median 0.998, null range 0.993-1.010)
+ab	prot_1m	idx	4	locate	5	0.9534	0.9505	0.9748	0.9424	0.9873	BELOW 0.97 (null median 0.977, null range 0.952-0.992)
+ab	prot_1m	mem	4	count_present	5	1.0076	0.9908	1.0160	0.9807	1.0170	ok (null median 1.014, null range 1.004-1.024)
+ab	prot_1m	mem	4	count_absent	5	1.0072	0.9911	1.0109	0.9788	1.0220	ok (null median 1.013, null range 0.992-1.030)
+ab	prot_1m	mem	4	locate	5	1.0147	1.0123	1.0303	0.9999	1.0381	ok (null median 0.990, null range 0.956-1.039)
+null	dna_10m	idx	4	count_present	5	1.0059	1.0027	1.0263	0.9619	1.0389	
+null	dna_10m	idx	4	count_absent	5	0.9884	0.9870	1.0065	0.9758	1.0167	
+null	dna_10m	idx	4	locate	5	0.9921	0.9529	1.0058	0.9056	1.0729	
+null	dna_10m	mem	4	count_present	5	1.0280	0.9973	1.0284	0.9819	1.0450	
+null	dna_10m	mem	4	count_absent	5	1.0160	0.9695	1.0181	0.9473	1.0423	
+null	dna_10m	mem	4	locate	5	1.0051	0.9450	1.1044	0.9421	1.1074	
+null	prot_1m	idx	4	count_present	5	1.0058	0.9973	1.0106	0.9951	1.0152	
+null	prot_1m	idx	4	count_absent	5	0.9981	0.9962	1.0029	0.9930	1.0099	
+null	prot_1m	idx	4	locate	5	0.9774	0.9740	0.9840	0.9516	0.9917	
+null	prot_1m	mem	4	count_present	5	1.0145	1.0113	1.0231	1.0044	1.0245	
+null	prot_1m	mem	4	count_absent	5	1.0126	1.0083	1.0288	0.9924	1.0297	
+null	prot_1m	mem	4	locate	5	0.9904	0.9706	0.9946	0.9563	1.0388	

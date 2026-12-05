@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "fit_spades_coverage_model",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.FitSpadesKmerCoverageModel",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SpadesCoverageModel.cs#L69",
+  "description": "SPAdes k-mer coverage model (GenomicInfoFiller + KMerCoverageModel::Fit, ablab/spades v3.15.5 kmer_coverage_model.cpp, genomic_info_filler.cpp, math/smooth.hpp): the (k+1)-mer coverage histogram (element c-1 = number of k-mer records of coverage c, two records per canonical (k+1)-mer; from the reads when `histogram` is omitted) is smoothed (Tukey 3RS3R), the valley and the first maximum after it give the start values, and an EM loop with a Nelder-Mead M step (NLopt LN_NELDERMEAD, ftol/xtol 1e-8) fits a mixture of a Pareto-type error component and up to 10 copy-number skew-normal components (zeta weights). Returns the erroneous-connection bound ecBound (cb auto), the fitted mean coverage (estimatedMean, 0 when not converged), the low threshold, the genome size estimate and trustedBound (only with useCoverageThreshold). fitted = false when the histogram has at most 10 coverage values (SPAdes stops with 'Invalid kmer coverage histogram').",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "histogram": {
+        "type": "array",
+        "description": "(k+1)-mer coverage histogram; omitted = computed from reads and k."
+      },
+      "reads": {
+        "type": "array",
+        "description": "Reads for the histogram (used when histogram is omitted)."
+      },
+      "k": {
+        "type": "integer",
+        "description": "Graph k for the histogram of the reads (odd >= 3).",
+        "default": 21
+      },
+      "probabilityThreshold": {
+        "type": "number",
+        "description": "kmer_coverage_model.probability_threshold (default 0.05).",
+        "default": 0.05
+      },
+      "strongProbabilityThreshold": {
+        "type": "number",
+        "description": "kmer_coverage_model.strong_probability_threshold (default 0.999).",
+        "default": 0.999
+      },
+      "useCoverageThreshold": {
+        "type": "boolean",
+        "description": "kmer_coverage_model.use_coverage_threshold (default false).",
+        "default": false
+      },
+      "coverageThreshold": {
+        "type": "number",
+        "description": "kmer_coverage_model.coverage_threshold (default 10).",
+        "default": 10.0
+      },
+      "averageReadLength": {
+        "type": "number",
+        "description": "Average read length (only with useCoverageThreshold; default: mean length of reads)."
+      }
+    }
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "fitted": {
+        "type": "boolean"
+      },
+      "converged": {
+        "type": "boolean"
+      },
+      "ecBound": {
+        "type": "number"
+      },
+      "trustedBound": {
+        "type": "number"
+      },
+      "estimatedMean": {
+        "type": "number"
+      },
+      "lowThreshold": {
+        "type": "integer"
+      },
+      "genomeSize": {
+        "type": "integer"
+      },
+      "meanCoverage": {
+        "type": "number"
+      },
+      "sdCoverage": {
+        "type": "number"
+      },
+      "histogram": {
+        "type": "array"
+      }
+    }
+  }
+}

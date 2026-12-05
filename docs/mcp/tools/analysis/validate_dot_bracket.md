@@ -17,7 +17,8 @@ Validate a dot-bracket secondary-structure string.
 Validates that every bracket symbol in a **dot-bracket** (or extended WUSS) string is
 balanced and family-matched: each closing symbol matches an earlier unmatched opening
 symbol of the same family (`()`, `[]`, `{}`, `<>`, letter pairs), and no opener is left
-unclosed. A mispairing such as `(]` is rejected even though the total count is balanced.
+unclosed. Each bracket family and each letter pair (`Aa` … `Zz`) is balanced independently, so a
+mispairing such as `(]` is rejected even though the total count is balanced.
 
 ## Core Documentation Reference
 
@@ -39,7 +40,7 @@ unclosed. A mispairing such as `(]` is rejected even though the total count is b
 
 | Code | Message |
 |------|---------|
-| 1001 | Dot-bracket string cannot be null or empty |
+| 1001 | Dot-bracket string cannot be null or empty (MCP layer; the library itself, `ValidateDotBracket("")`, returns `true` for the empty structure) |
 
 ## Examples
 

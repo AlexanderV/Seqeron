@@ -1,0 +1,20 @@
+// R1-WP21 harness (Program.cs of a scratch console project referencing Seqeron.Genomics.Alignment):
+// dotnet bin/x.dll OUT.cases.json OUT.got.json ; then compare folded reads with OUT.exp.json (see README.md).
+using System.Text.Json;
+using Seqeron.Genomics.Alignment;
+var cases = JsonDocument.Parse(File.ReadAllText(args[0])).RootElement;
+var outl = new List<List<string>>();
+foreach (var c in cases.EnumerateArray())
+{
+    var reads = c.GetProperty("reads").EnumerateArray().Select(x => x.GetString()!).ToList();
+    var ks = c.GetProperty("ks").EnumerateArray().Select(x => x.GetInt32()).ToList();
+    bool multik = c.GetProperty("multik").GetBoolean();
+    int? w = c.GetProperty("w").ValueKind == JsonValueKind.Null ? null : c.GetProperty("w").GetInt32();
+    var opt = SequenceAssembler.ErrorCorrectionOptions.Musket with
+    {
+        MaxIterations = c.GetProperty("iters").GetInt32(), MaxErrorsPerKmer = c.GetProperty("maxerr").GetInt32(),
+        MaxTrim = c.GetProperty("maxtrim").GetInt32(), MultiKmerSizes = multik ? ks : null,
+    };
+    outl.Add(SequenceAssembler.ErrorCorrectReads(reads, ks[0], w, opt).ToList());
+}
+File.WriteAllText(args[1], JsonSerializer.Serialize(outl));

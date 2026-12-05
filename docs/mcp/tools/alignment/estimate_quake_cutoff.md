@@ -1,0 +1,58 @@
+# estimate_quake_cutoff
+
+Quake's trusted / untrusted q-mer count cut-off (cov_model_qmer.r): the counts are modelled as a mixture of an error component, gamma(shape.e, scale.e) discretised on integer bins with weight p.e, and true q-mers with a zeta(zp.copy) copy number c in 1..30 and count ~ Normal(c*u.v, c*var.v); the six parameters are fitted by R optim BFGS (a port of vmmin) and the cut-off is the count in [argmax gamma density, 25] on a 0.01 grid whose error/true likelihood ratio is closest to the goal ratio. Large inputs are subsampled deterministically (evenly spaced) instead of random.sample. Fails (InvalidOperationException) when no reliable true-coverage peak exists. integerCounts = Quake --int (cov_model.r: integer counts, Pareto(1, shape) error component on integer bins, histogram-weighted likelihood, BFGS maxit 5000, cut-off = smallest integer in 1..40 whose error/true ratio is below the goal). kmers (same length as counts) = Quake --gc: a separate cut-off for every AT count 1..k-1 (model_q_gc_cutoffs, 15000 counts per bin; atCutoffs holds the k+1 values of cutoffs.gc.txt, cutoff and the model fields are then 0).
+
+## Overview
+
+| Property | Value |
+|----------|-------|
+| **Server** | Alignment |
+| **Tool Name** | `estimate_quake_cutoff` |
+| **Method ID** | `SequenceAssembler.EstimateQuakeCutoff` |
+| **Version** | 1.0.0 |
+| **Stability** | Stable |
+
+## Core Documentation Reference
+
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Quake.cs#L218](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Quake.cs#L218)
+- Algorithm: [Error_Correction.md](../../../algorithms/Assembly/Error_Correction.md) section 5.3 (Quake coverage model)
+
+## Input Schema
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `counts` | array | Yes | Q-mer counts (e.g. from count_qmers); at least a few hundred values for a meaningful fit. |
+| `ratio` | integer | No | Likelihood ratio goal of the cut-off (quake.py --ratio, default 200). (default: 200) |
+| `sampleSize` | integer | No | Maximum number of counts used (cov_model.py samples 30000; 15000 per AT bin with kmers). (default: 30000) |
+| `integerCounts` | boolean | No | Quake --int: counts are integers >= 1 and the cov_model.r histogram model is fitted. (default: false) |
+| `kmers` | array | No | Quake --gc: the canonical k-mer of every count (same length as counts, all of the same length k >= 3); fits one cut-off per AT count. |
+
+## Output Schema
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `cutoff` | number | Trusted / untrusted count cut-off (a real number, as Quake cutoff.txt). |
+| `zetaP` | number | Zeta copy-number parameter. |
+| `errorProbability` | number | Mixture weight p.e of the error component. |
+| `errorShape` | number | Gamma shape of the error component. |
+| `errorScale` | number | Gamma scale of the error component. |
+| `mean` | number | Mean u.v of one-copy true q-mer counts. |
+| `variance` | number | Variance var.v of one-copy true q-mer counts. |
+| `negativeLogLikelihood` | number | Value of the minimised objective. |
+| `atCutoffs` | array | `--gc` mode (`kmers` given): the k+1 cut-offs of `cutoffs.gc.txt` indexed by AT count (the other fields are 0); else null. |
+
+## Errors
+
+| Code | Message |
+|------|---------|
+| 1014 | no counts, an empty AT bin, a count that is not an integer >= 1 in integer mode, or no reliable true-coverage peak (Quake est.cov stop) / non-finite likelihood |
+
+## Examples
+
+### Example 1
+
+```json
+{"tool": "estimate_quake_cutoff", "arguments": {"counts": [1, 1, 1, 2, 2, 3, 18, 19, 20, 20, 21, 22], "ratio": 200}}
+```
+
+Illustrative argument shape; a real fit needs the full count histogram (hundreds of q-mer counts with an error peak followed by a true-coverage peak).

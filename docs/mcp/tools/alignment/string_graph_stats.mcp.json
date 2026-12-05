@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "string_graph_stats",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.GetStringGraphStats",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.StringGraphVisitors.cs#L51",
+  "description": "SGA SGGraphStatsVisitor on an explicit string graph: vertices (reads), edges (sense + antisense edge entries, a twin pair counts twice), islands (no edge), tips (edges on one side only), monobranch / dibranch vertices (more than one edge on one / both sides), simple vertices (exactly one edge on a side) and the sum of the edge lengths; summary is SGA's printf line. Node 2r / 2r+1 = read r forward / reverse complement when doubleStranded (sense edges leave the forward node, antisense edges the reverse node).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "nodeCount": {
+        "type": "integer",
+        "description": "Number of oriented nodes (2 per read when doubleStranded)."
+      },
+      "edges": {
+        "type": "array",
+        "description": "Dovetail edges {from, to, overhang, overlap}."
+      },
+      "doubleStranded": {
+        "type": "boolean",
+        "description": "Two oriented nodes per read (default true).",
+        "default": true
+      }
+    },
+    "required": [
+      "nodeCount",
+      "edges"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "vertices": {
+        "type": "integer",
+        "description": "Vertices (reads)."
+      },
+      "edges": {
+        "type": "integer",
+        "description": "Sense + antisense edge entries."
+      },
+      "islands": {
+        "type": "integer",
+        "description": "Vertices with no edge."
+      },
+      "tips": {
+        "type": "integer",
+        "description": "Vertices with edges on one side only."
+      },
+      "monobranch": {
+        "type": "integer",
+        "description": "Vertices with more than one edge on one side only."
+      },
+      "dibranch": {
+        "type": "integer",
+        "description": "Vertices with more than one edge on both sides."
+      },
+      "simple": {
+        "type": "integer",
+        "description": "Vertices with exactly one edge on a side."
+      },
+      "sumEdgeLength": {
+        "type": "integer",
+        "description": "Sum of the edge lengths (overhangs)."
+      },
+      "summary": {
+        "type": "string",
+        "description": "SGA's printf line."
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "Invalid argument (null input, out-of-range value or invalid combination); the message names the parameter"
+    }
+  ],
+  "examples": []
+}

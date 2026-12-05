@@ -5,8 +5,8 @@ using SourceGa = Seqeron.Genomics.Chromosome.GenomeAssemblyAnalyzer;
 namespace Seqeron.Mcp.Chromosome.Tests;
 
 /// <summary>
-/// Tests for <c>repeat_content</c>. GenomeAssemblyAnalyzer.CalculateRepeatContent sums inclusive
-/// (End - Start + 1) lengths, computes total*100/genomeLength, and groups lengths by RepeatClass.
+/// Tests for <c>repeat_content</c>. GenomeAssemblyAnalyzer.CalculateRepeatContent counts every base once
+/// (RepeatMasker "bases masked"), computes total*100/genomeLength, and groups lengths by RepeatClass.
 /// </summary>
 [TestFixture]
 public class RepeatContentTests
@@ -38,5 +38,32 @@ public class RepeatContentTests
             Assert.That(rc.RepeatClassLengths["LINE"], Is.EqualTo(100));
             Assert.That(rc.RepeatClassLengths["SINE"], Is.EqualTo(50));
         });
+    }
+
+    [Test]
+    public void RepeatContent_OverlappingAnnotations_CountEachBaseOnce()
+    {
+        // LINE 0..99, SINE 50..149: the 50-bp overlap is counted once (150 bases, 15 %).
+        var rc = ChromosomeTools.RepeatContent(new List<SourceGa.RepeatAnnotation> { R(0, 99, "LINE"), R(50, 149, "SINE") }, 1000);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(rc.TotalRepeatLength, Is.EqualTo(150));
+            Assert.That(rc.RepeatPercentage, Is.EqualTo(15.0).Within(1e-9));
+            Assert.That(rc.RepeatClassLengths["LINE"], Is.EqualTo(100));
+            Assert.That(rc.RepeatClassLengths["SINE"], Is.EqualTo(50));
+        });
+    }
+
+    [Test]
+    public void RepeatContent_EqualStart_LongerAnnotationCredited_AndUncertainClassGrouping()
+    {
+        var rc = ChromosomeTools.RepeatContent(
+            new List<SourceGa.RepeatAnnotation> { R(0, 9, "LINE"), R(0, 99, "SINE") }, 1000);
+        Assert.That((rc.TotalRepeatLength, rc.RepeatClassLengths["SINE"], rc.RepeatClassLengths["LINE"]), Is.EqualTo((100L, 100L, 0L)));
+
+        var grouped = ChromosomeTools.RepeatContent(
+            new List<SourceGa.RepeatAnnotation> { R(0, 9, "LINE"), R(20, 24, "LINE?") }, 1000, groupUncertainClasses: true);
+        Assert.That(grouped.RepeatClassLengths, Is.EqualTo(new Dictionary<string, long> { ["LINE"] = 15 }));
     }
 }

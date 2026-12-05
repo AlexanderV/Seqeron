@@ -1,0 +1,183 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "assemble_de_bruijn_multik",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.AssembleDeBruijnMultiK",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.MultiK.cs#L60",
+  "description": "Iterative multi-k de Bruijn assembly after IDBA-UD (Peng et al. 2012; loneknightpy/idba idba_ud.cpp, assembly_utility.cpp, hash_graph.cpp, hash_aligner.cpp): the first k is the ordinary assemble_de_bruijn assembly (its tip/bubble/coverage cleaning applies to that iteration only; firstIterationHashGraph = IDBA BuildHashGraph: k-mers seen >= minCount times + InsertInternalKmers + read edges); after every iteration but the last the reads are aligned to the contigs (HashAligner: seed k-mers of the contigs of >= minContigLength at every 2nd position, unique placement with (int)(len*similar) matches) and corrected (CorrectReads: contig positions confirmed by the read votes (top > 4x second, >= 4, covered >= readLength/3 from the read ends), reads with <= maxMismatch differences and all bases confirmed are replaced by the contig) unless correctReads = false (--no_correct); for each further k the k-mer set is the k-mers of the previous contigs plus the read k-mers whose contained k'-mers are all k'-mers of the first/last min(k,|contig|) bases of a (re-assembled) previous contig (IDBA IterateHashGraph/InsertIterativeKmers), kept when seen at least minSupport times; the edges are the read/contig adjacencies ((k+1)-mers whose k-mers are vertices, IDBA InsertExistKmers + RefreshEdges; readAdjacencyEdges = false = every (k-1)-overlap) and the contigs are the unitigs, so previous contigs are extended and joined through the reads. Read adjacency edges and correction need the double-stranded model. idbaContigGraph = true switches on the IDBA-UD ContigGraph + LocalAssembler pipeline (graph/contig_graph.cpp, assembly/local_assembler.cpp): BuildHashGraph first iteration with k-mer counts, then per k the unitigs go through RemoveDeadEnd(minContigLength), RemoveBubble + MergeSimilarPath (idbaBubble), RemoveLocalLowCoverage(min_cover, minContigLength, 0.1) and IterateLocalCoverage with ratio max(0.5 or 0.2 at the last k, 2/mean count) (idbaCoverage); the old contigs of the next k are the corrected contigs + local contigs + the pre-coverage graph contigs; the local assembler (idbaLocalAssembly) assembles the mates (read 2i+1 of read 2i, so reads must be given as consecutive mates) of reads aligned within the insert range of a contig end with k = idbaInnerMinK, +idbaInnerStep ... up to the next k (RemoveDeadEnd(2k), RemoveBubble, IterateCoverage(2k, 1, percentile)) unless the insert size estimate is invalid; minContigLength is then IDBA's single --min_contig (dead-end length, aligner index, local-contig filter, output filter); clipTips/removeBubbles/coverageCutoff/firstIterationHashGraph are ignored. Single thread; hash-table iteration order is replaced by sorted order and std::sort is libstdc++'s. idbaPreCorrection adds IDBA --pre_correction. Scaffolding (ScaffoldGraph) and the extra read levels are assemble_idba_ud.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "type": "array",
+        "description": "Input sequence reads (non-ACGT read as A, as assemble_de_bruijn)."
+      },
+      "kSizes": {
+        "type": "array",
+        "description": "Strictly increasing k sizes (each >= 2), e.g. [21, 41, 61]."
+      },
+      "minContigLength": {
+        "type": "integer",
+        "description": "Minimum contig length of the result (bp, default 200 = IDBA-UD --min_contig, idba_ud.cpp:79); intermediate contigs are not filtered.",
+        "default": 200
+      },
+      "minSupport": {
+        "type": "integer",
+        "description": "IDBA --min_support: minimum number of read occurrences of an iterative k-mer (>= 1, default 1).",
+        "default": 1
+      },
+      "includeReverseComplement": {
+        "type": "boolean",
+        "description": "Double-stranded model (default true).",
+        "default": true
+      },
+      "clipTips": {
+        "type": "boolean",
+        "description": "Tip clipping of the first iteration (default true).",
+        "default": true
+      },
+      "removeBubbles": {
+        "type": "boolean",
+        "description": "Bubble removal of the first iteration (default true).",
+        "default": true
+      },
+      "coverageCutoff": {
+        "type": "number",
+        "description": "Coverage cut-off of the first iteration (Velvet -cov_cutoff; 0 = off).",
+        "default": 0
+      },
+      "readAdjacencyEdges": {
+        "type": "boolean",
+        "description": "Hash-graph edges of the later iterations are the read/contig adjacencies (IDBA HashGraph, default true); false = every (k-1)-overlap of the k-mer set.",
+        "default": true
+      },
+      "correctReads": {
+        "type": "boolean",
+        "description": "Align the reads to the contigs and correct them between the iterations (IDBA default true; false = --no_correct).",
+        "default": true
+      },
+      "similar": {
+        "type": "number",
+        "description": "IDBA --similar: a read aligns with at least (int)(length*similar) matches (default 0.95, in (0, 1]).",
+        "default": 0.95
+      },
+      "maxMismatch": {
+        "type": "integer",
+        "description": "IDBA --max_mismatch: a read is corrected only with at most this many differences from the contig (default 3).",
+        "default": 3
+      },
+      "seedKmerSize": {
+        "type": "integer",
+        "description": "IDBA --seed_kmer: seed k-mer size of the read aligner (default 30; reads shorter never align).",
+        "default": 30
+      },
+      "firstIterationHashGraph": {
+        "type": "boolean",
+        "description": "First iteration by IDBA BuildHashGraph (k-mers seen >= minCount times + internal k-mers + read edges) instead of assemble_de_bruijn (default false).",
+        "default": false
+      },
+      "minCount": {
+        "type": "integer",
+        "description": "IDBA --min_count of the first-iteration hash graph (default 2, >= 1).",
+        "default": 2
+      },
+      "idbaContigGraph": {
+        "type": "boolean",
+        "description": "Run the IDBA-UD ContigGraph stages and LocalAssembler (default false; reads must be consecutive mates for the local assembly; needs includeReverseComplement).",
+        "default": false
+      },
+      "idbaBubble": {
+        "type": "boolean",
+        "description": "Contig graph: bubble removal + MergeSimilarPath (false = IDBA --no_bubble; default true; only with idbaContigGraph).",
+        "default": true
+      },
+      "idbaCoverage": {
+        "type": "boolean",
+        "description": "Contig graph: local low-coverage removal (false = IDBA --no_coverage; default true; only with idbaContigGraph).",
+        "default": true
+      },
+      "idbaLocalAssembly": {
+        "type": "boolean",
+        "description": "Local assembly of reads whose mates align near contig ends (false = IDBA --no_local; default true; only with idbaContigGraph).",
+        "default": true
+      },
+      "idbaInnerMinK": {
+        "type": "integer",
+        "description": "IDBA --inner_mink: first k of the local assembler (default 10, >= 2).",
+        "default": 10
+      },
+      "idbaInnerStep": {
+        "type": "integer",
+        "description": "IDBA --inner_step: k step of the local assembler (default 5, >= 1).",
+        "default": 5
+      },
+      "idbaPreCorrection": {
+        "type": "boolean",
+        "description": "IDBA --pre_correction: before the main loop assemble at k = (first + last k) / 2, align the reads to those contigs and correct them; the corrected reads feed every iteration (default false; only with idbaContigGraph and correctReads).",
+        "default": false
+      }
+    },
+    "required": [
+      "reads",
+      "kSizes"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "contigs": {
+        "type": "array",
+        "description": "Contigs of the last k."
+      },
+      "totalReads": {
+        "type": "integer",
+        "description": "Input reads."
+      },
+      "assembledReads": {
+        "type": "integer",
+        "description": "Reads with a k-mer in a contig."
+      },
+      "n50": {
+        "type": "number",
+        "description": "N50."
+      },
+      "longestContig": {
+        "type": "integer",
+        "description": "Longest contig."
+      },
+      "totalLength": {
+        "type": "integer",
+        "description": "Total contig length."
+      }
+    },
+    "required": [
+      "contigs"
+    ]
+  },
+  "errors": [
+    {
+      "message": "ArgumentException: kSizes is null"
+    },
+    {
+      "message": "ArgumentOutOfRangeException: no k size, a size < 2, sizes not strictly increasing, minSupport < 1, minContigLength < 0"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two-step k series",
+      "input": {
+        "reads": [
+          "ACGTTGCAAGCTTGCATGCA",
+          "TGCATGCAGGCTAAGCTTAC"
+        ],
+        "kSizes": [
+          7,
+          11
+        ],
+        "minContigLength": 0
+      }
+    }
+  ]
+}

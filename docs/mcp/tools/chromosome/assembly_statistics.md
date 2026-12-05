@@ -15,18 +15,22 @@ Compute comprehensive assembly statistics.
 ## Description
 
 Reports total sequence count and length (with and without N gaps), N50/L50 and N90/L90 contiguity
-metrics (Miller, Koren & Sutton 2010), largest/smallest contig, mean and median length, GC content
-(over non-N bases), and gap counts/lengths.
+metrics (Miller, Koren & Sutton 2010; QUAST `N50.py`), largest/smallest contig, mean and sample
+median length (mean of the two central lengths for an even count), GC content as QUAST `GC_content`
+— pooled (G+C)/(A+C+G+T), with N, IUPAC ambiguity codes and gap symbols in neither count — and gap
+(maximal N-run) counts/lengths. As in QUAST `correct_seq`, every symbol other than A/C/G/T (IUPAC codes, U, ...)
+is an N, i.e. a gap symbol, unless `nonAcgtAsGap = false` (then only `N`/`n` is a gap).
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.cs#L121](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L121)
+- Source: [GenomeAssemblyAnalyzer.cs#L378](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L378)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `sequences` | array | Yes | Assembled sequences `{ id, sequence }`. Empty → all-zero stats. |
+| `nonAcgtAsGap` | boolean | No | QUAST `correct_seq`: treat every non-ACGT symbol (IUPAC codes, U, ...) as N, i.e. a gap symbol (default true); false = only N/n. |
 
 ## Output Schema
 
@@ -59,4 +63,4 @@ Fields: `totalSequences`, `totalLength`, `totalLengthNoGaps`, `n50`, `l50`, `n90
 
 ## References
 
-- [GenomeAssemblyAnalyzer.CalculateStatistics](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L121)
+- [GenomeAssemblyAnalyzer.CalculateStatistics](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L378)

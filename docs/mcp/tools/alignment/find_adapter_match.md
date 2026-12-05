@@ -1,0 +1,97 @@
+# find_adapter_match
+
+Finds the best-matching adapter in one read without trimming (cutadapt MultipleAdapters.match_to): highest score, then fewest errors, then the first adapter; the match carries the adapter index, read/adapter coordinates, score and errors. Adapter notation, error rate (-e 0.1), minimum overlap (-O 3), indels and wildcards as in trim_adapters; null match = no adapter fits.
+
+## Overview
+
+| Property | Value |
+|----------|-------|
+| **Server** | Alignment |
+| **Tool Name** | `find_adapter_match` |
+| **Method ID** | `SequenceAssembler.FindAdapterMatch` |
+| **Version** | 1.0.0 |
+| **Stability** | Stable |
+
+## Description
+
+Finds the best-matching adapter in one read without trimming (cutadapt MultipleAdapters.match_to): highest score, then fewest errors, then the first adapter; the match carries the adapter index, read/adapter coordinates, score and errors. Adapter notation, error rate (-e 0.1), minimum overlap (-O 3), indels and wildcards as in trim_adapters; null match = no adapter fits.
+
+## Core Documentation Reference
+
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.AdapterTrimming.cs#L306](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AdapterTrimming.cs#L306)
+- Algorithm: [Quality Trimming](../../../algorithms/Assembly/Quality_Trimming.md)
+
+## Input Schema
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `read` | string | Yes | The read sequence. |
+| `adapters` | array | Yes | Adapters {sequence, type (back\|front\|anywhere\|noninternal_back\|noninternal_front\|anchored_back\|anchored_front, default back), errorRate?, minOverlap?, rightmost?}. |
+| `errorRate` | number | No | Maximum error rate (cutadapt -e, default 0.1). (default: 0.1) |
+| `minOverlap` | integer | No | Minimum overlap between read and adapter (cutadapt -O, default 3, >= 1). (default: 3) |
+| `indels` | boolean | No | Allow insertions and deletions (default true). |
+| `adapterWildcards` | boolean | No | Interpret IUPAC codes in the adapters (default true). |
+| `readWildcards` | boolean | No | Interpret IUPAC codes in the reads (default false). |
+| `cutadaptAdapters` | array | No | cutadapt option strings '-a SPEC', '-g SPEC' or '-b SPEC' as in trim_adapters; appended after 'adapters'. |
+| `adapterFiles` | array | No | FASTA texts for the 'file:' notation: {path, content}. |
+
+## Output Schema
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `match` | object | The best adapter match (adapterIndex, type, removed5Prime, readStart, readStop, adapterStart, adapterStop, score, errors, parts?) or null when no adapter fits. |
+
+## Errors
+
+| Code | Message |
+|------|---------|
+| 4001 | read is null |
+| 4001 | adapters is null |
+| 4002 | unknown adapter type, malformed cutadapt notation, empty or non-IUPAC adapter, minOverlap < 1 or errorRate < 0 |
+
+## Examples
+
+### Example 1: Full adapter occurrence
+
+**Tool Call:**
+```json
+{
+  "tool": "find_adapter_match",
+  "arguments": {
+    "read": "ACGTACGTAGATCGGAAGAGC",
+    "adapters": [
+      {
+        "sequence": "AGATCGGAAGAGC"
+      }
+    ]
+  }
+}
+```
+
+**Result:**
+match: adapterIndex 0, readStart 8, readStop 21, errors 0 (cutadapt semi-global alignment).
+
+### Example 2: No match
+
+**Tool Call:**
+```json
+{
+  "tool": "find_adapter_match",
+  "arguments": {
+    "read": "CCCCCCCCCC",
+    "adapters": [
+      {
+        "sequence": "AGATCGGAAGAGC"
+      }
+    ]
+  }
+}
+```
+
+**Result:**
+match: null
+
+## References
+
+- Martin M (2011) EMBnet.journal 17:10, cutadapt (Aligner.locate, MultipleAdapters.match_to).
+- [trim_adapters](trim_adapters.md)

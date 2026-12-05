@@ -1,0 +1,32 @@
+[
+ {
+  "id": "S01",
+  "desc": "the references are truncated instead of rounded",
+  "old": "Math.Max(floor, (long)Math.Round(reference * f))",
+  "new": "Math.Max(floor, (long)(reference * f))"
+ },
+ {
+  "id": "S03",
+  "desc": "R of PH4 is rounded down",
+  "old": "(long)Math.Ceiling(E4.ChunkRef * f)",
+  "new": "(long)Math.Floor(E4.ChunkRef * f)"
+ },
+ {
+  "id": "S04",
+  "desc": "the reference K of PH3 is 2^20",
+  "old": "(long)((decimal)n * BucketReference / o.ScaleN)",
+  "new": "(long)((decimal)n * BucketUnscaled / o.ScaleN)"
+ },
+ {
+  "id": "S08",
+  "desc": "an explicit R of PH4 is ignored",
+  "old": "long chunk = t.LcpChunk ?? (scaled",
+  "new": "long chunk = (scaled"
+ },
+ {
+  "id": "S11",
+  "desc": "unscaled runs use the scale rule with a factor of one on ScaleN 0 (division by zero)",
+  "old": "bool scaled = o.ScaleN > 0;",
+  "new": "bool scaled = o.ScaleN >= 0;"
+ }
+]

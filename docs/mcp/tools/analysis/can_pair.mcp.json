@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.CanPair",
   "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L423",
-  "description": "Whether two RNA bases form a Watson-Crick (A-U, G-C) or wobble (G-U) pair.",
+  "description": "Whether two RNA bases form a Watson-Crick (A-U, G-C) or wobble (G-U) pair. Case-insensitive; DNA T is read as U; any other character never pairs.",
   "inputSchema": {
     "type": "object",
     "properties": {

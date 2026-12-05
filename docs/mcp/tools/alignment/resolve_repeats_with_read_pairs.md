@@ -1,0 +1,63 @@
+# resolve_repeats_with_read_pairs
+
+Velvet Pebble read-pair repeat resolution on the de Bruijn graph (Zerbino, Birney et al. 2009; Velvet 1.2.10 `shortReadPairs.c`, `scaffold.c`, `readCoherentGraph.c`).
+
+## Overview
+
+| Property | Value |
+|----------|-------|
+| **Server** | Alignment |
+| **Tool Name** | `resolve_repeats_with_read_pairs` |
+| **Method ID** | `SequenceAssembler.ResolveRepeatsWithReadPairs` |
+| **Version** | 1.0.0 |
+| **Stability** | Stable |
+
+## Description
+
+Nodes are the unitigs of the double-stranded k-mer graph of all reads; unique nodes follow `isUniqueSolexa` (length > 50 k-mers, coverage against `expectedCoverage` = Velvet `-exp_cov`). Both mates of every pair are placed on the nodes; read-pair connections (distance and variance from the insert size) are kept when they have at least `minPairCount` pairs (`-min_pair_count`) and at least `pairedExpFraction` (`-paired_exp_fraction`) of the expected count. From every unique node (and its twin) the nodes within insert distance are explored, the unique consistent path through repeat nodes is absorbed and the next unique node is merged, joining unique nodes through the repeat; repeated to convergence. Pairs are FR (read 1 forward, read 2 on the opposite strand); `insertLength` is the fragment length (`-ins_length`). Single-read connections (`projectFromSingleRead`, `singleReadConnections`, always on in Velvet), `-scaffolding` gap jumps (`scaffolding`: a node without a clear path is joined to its opposite node of smaller |id| through `max(estimated gap, 10)` N), a second library (`pairs2`, `insertLength2`, `insertStdDev2`; Velvet categories, 1 + number of libraries Pebble rounds), mate-pair (shadow) libraries (`matePair[2]` = `-shortMatePaired[2]`) and circularised same-strand libraries (`sameStrand[2]`: the first read of each pair is reverse-complemented, Velvet manual 4.1.2) are modelled; `cleanGraph` / `coverageCutoff` run Velvet's pre-resolution cleaning (the DBG unit's tip clipping, Tour Bus, `clipTipsHard`, `-cov_cutoff`). Not modelled: `correctGraphLocally` (needs the explicit node/arc graph, R4-WP8b), dubious reads (reads on removed nodes simply no longer map), the incremental local-scaffold recentering, long reads (see `resolve_repeats_with_long_reads`); Velvet 1.2.10 has no `max_gap` parameter.
+
+## Core Documentation Reference
+
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L64](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L64)
+- Algorithm: [De Bruijn Graph Assembly](../../../algorithms/Assembly/De_Bruijn_Graph_Assembly.md) (section 5.3.2; R4-WP13: read-start annotation, `-ins_length` estimation, `-exp_cov auto`, `correctGraphLocally`)
+
+## Input Schema
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `pairs` | array<object> | Yes | Read pairs {read1, read2} as sequenced (FR). |
+| `k` | integer | Yes | k-mer size (>= 2, odd recommended). |
+| `insertLength` | number | No | Fragment (insert) length > 0 (Velvet -ins_length); omitted = estimated by Velvet's estimateLibraryInsertLength from the pairs whose reads lie on one node (re-estimated at every Pebble round). |
+| `insertStdDev` | number | No | Insert length standard deviation > 0 (Velvet -ins_length_sd); omitted = insert/10 for a given insert length, the estimated deviation for an estimated one. |
+| `expectedCoverage` | number | No | Expected k-mer coverage of unique regions > 0 (Velvet -exp_cov); omitted = Velvet '-exp_cov auto' (length-weighted median node coverage, estimated_cov). |
+| `minPairCount` | integer | No | Velvet -min_pair_count (default 5). |
+| `pairedExpFraction` | number | No | Velvet -paired_exp_fraction (default 0.1). |
+| `minContigLength` | integer | No | Contigs shorter than this are dropped (default 0). |
+| `extraReads` | array<string> | No | Optional additional unpaired reads that contribute to the graph. |
+| `singleReadConnections` | boolean | No | Single-read (direct) connections, Velvet projectFromSingleRead (default true = Velvet). |
+| `scaffolding` | boolean | No | Velvet -scaffolding (default true): gap jumps with N. |
+| `matePair` | boolean | No | Library 1 is a mate-pair (shadow) library, Velvet -shortMatePaired yes (default false). |
+| `sameStrand` | boolean | No | Library 1 reads are same-strand (circularisation): the first read of each pair is reverse-complemented (Velvet manual 4.1.2; default false = FR). (default: false) |
+| `pairs2` | array<object> | No | Optional second library (Velvet -shortPaired2): read pairs {read1, read2}. |
+| `insertLength2` | number | No | Second library fragment length > 0 (Velvet -ins_length2); omitted = estimated. |
+| `insertStdDev2` | number | No | Second library fragment length standard deviation > 0 (Velvet -ins_length2_sd); omitted = insert/10 or the estimated deviation. |
+| `matePair2` | boolean | No | Second library is a mate-pair (shadow) library, Velvet -shortMatePaired2 yes (default false). |
+| `sameStrand2` | boolean | No | Second library reads are same-strand (circularisation), see sameStrand (default false). |
+| `cleanGraph` | boolean | No | Run Velvet's graph cleaning first (tip clipping, correctGraph = Tour Bus, clipTipsHard; default false = raw unitig graph). (default: false) |
+| `coverageCutoff` | number | No | Velvet -cov_cutoff (0 = off): nodes with total k-mer coverage / length below it are removed before Pebble. (default: 0) |
+| `localCorrection` | boolean | No | Velvet runs correctGraphLocally (local tip clipping and Tour Bus that handicap nodes of the marked area) before every Pebble step (default true = Velvet; false = the earlier behaviour). |
+
+## Output Schema
+
+`contigs` (strand-canonical, longest first), `contigCount`, `longestContig`, `totalLength`.
+
+## Errors
+
+| Code | Message |
+|------|---------|
+| - | ArgumentException: pairs is null |
+| - | ArgumentOutOfRangeException: k < 2, a given insertLength / insertStdDev / expectedCoverage <= 0, a given insertLength2 / insertStdDev2 <= 0, negative minPairCount / pairedExpFraction / minContigLength / coverageCutoff |
+
+## Examples
+
+A genome `A-R-B-spacer-C-R-D` with a 40 bp repeat R, 30 bp FR pairs from 200 +- 15 bp fragments, k = 15: the unitigs (A, B+spacer+C, D, R) become one contig through the repeat plus the repeat (test `Binding_DelegatesToCore_AndJoinsThroughRepeat`; oracles `tools/review/oracles/B10/pebble_oracle.py` and `pebble_ext_oracle.py`). A coverage hole bridged only by pairs gives `left + N...N + right` with `max(gap, 10)` N (test `Binding_SecondLibraryAndOptions_DelegateToCore_AndJumpMakesAGap`).

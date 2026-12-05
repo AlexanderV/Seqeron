@@ -1,0 +1,5 @@
+# S2.8: StructureBenchContainersTests (explicit, Category StructureBench): the container built by the head builder at 4-byte positions and re-encoded to 5-byte positions by the test encoder, each opened at the Structure level (the work directory empty afterwards, 2 scans of the suffix array, scratch 12 bytes per symbol)
+STRUCTURE-ROWS width4 n=10000000 seconds=1.78 structure_seconds=1.73 scratch_peak_bytes=119967120 bitmap_bytes=1250008 buffer_bytes=52167132
+STRUCTURE-ROWS width4 n=100000000 seconds=19.07 structure_seconds=18.72 scratch_peak_bytes=1199769480 bitmap_bytes=12500008 buffer_bytes=53543452
+STRUCTURE-ROWS width5 n=10000000 seconds=2.04 structure_seconds=2.01 scratch_peak_bytes=119967120 bitmap_bytes=1250008 buffer_bytes=52167132
+STRUCTURE-ROWS width5 n=100000000 seconds=25.07 structure_seconds=24.64 scratch_peak_bytes=1199769480 bitmap_bytes=12500008 buffer_bytes=53543452

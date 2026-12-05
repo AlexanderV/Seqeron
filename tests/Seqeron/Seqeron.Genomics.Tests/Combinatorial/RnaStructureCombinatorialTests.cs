@@ -486,62 +486,62 @@ public class RnaStructureCombinatorialTests
     // ═══════════════════════════════════════════════════════════════════════
     // Unit: RNA-MFE-001 — Minimum free energy (Zuker–Stiegler DP) (RnaStructure)
     // Checklist: docs/checklists/09_COMBINATORIAL_TESTING.md, row 152.
-    // Spec: tests/TestSpecs/RNA-MFE-001.md (canonical CalculateMinimumFreeEnergy + the internal
-    //       CalculateMinimumFreeEnergyClassic baseline). ADVANCED §10.
-    // Dimensions: algorithm(2) × seqLen(3) × temperature(3). Grid 2×3×3 = 18 (full, exhaustive).
+    // Spec: tests/TestSpecs/RNA-MFE-001.md (canonical CalculateMinimumFreeEnergy / CalculateMfeStructure).
+    //       ADVANCED §10.
+    // Dimensions: entry point(2) × seqLen(3) × temperature(3). Grid 2×3×3 = 18 (full, exhaustive).
     //
     // Model (Zuker & Stiegler 1981): the MFE is an O(n³) DP over loop decomposition; the open chain
     // (ΔG = 0) is always available, so the optimum is ≤ 0 and is non-increasing as the sequence is
-    // extended (extension only adds folding options). Two DP engines realise this:
-    //   • algorithm = TurnerDp     → CalculateMinimumFreeEnergy (Turner-2004 nearest-neighbor, NNDB)
-    //   • algorithm = ClassicPairs → CalculateMinimumFreeEnergyClassic (simplified −2.0/WC, −1.0/GU)
-    // Both engines use FIXED energy tables (Turner-37 °C / simplified constants) so the MFE VALUE is
-    // temperature-independent; temperature enters only the Boltzmann weight of a structure within its
-    // ensemble (CalculateStructureProbability, McCaskill 1990).
+    // extended (extension only adds folding options). One Turner-2004 DP is reached via two entry points:
+    //   • entry = Scalar    → CalculateMinimumFreeEnergy (fill only)
+    //   • entry = Traceback → CalculateMfeStructure(...).FreeEnergy (fill + traceback)
+    // Both take the temperature (Turner parameters rescaled with their enthalpies, ViennaRNA md.temperature);
+    // the temperature axis therefore enters the MFE itself and is also the Boltzmann weight of a structure
+    // within its ensemble (CalculateStructureProbability, McCaskill 1990).
     //
     // The combinatorial point: INV-01 (≤0), INV-02 (monotone under extension) and INV-03
-    // (determinism) hold for BOTH engines at every length, while the algorithm axis interacts with
-    // composition — only the Turner engine distinguishes a GC stem from an AU stem (witness below).
+    // (determinism) hold for BOTH entry points at every length and temperature, and the two agree.
     // ═══════════════════════════════════════════════════════════════════════
 
-    public enum MfeEngine { TurnerDp, ClassicPairs }
+    public enum MfeEngine { Scalar, Traceback }
 
-    private static double Mfe(MfeEngine engine, string rna) => engine == MfeEngine.TurnerDp
-        ? RnaSecondaryStructure.CalculateMinimumFreeEnergy(rna)
-        : RnaSecondaryStructure.CalculateMinimumFreeEnergyClassic(rna);
+    private static double Mfe(MfeEngine engine, string rna, double temperatureK = 310.15) => engine == MfeEngine.Scalar
+        ? RnaSecondaryStructure.CalculateMinimumFreeEnergy(rna, 3, temperatureK)
+        : RnaSecondaryStructure.CalculateMfeStructure(rna, 3, temperatureK).FreeEnergy;
 
     [Test, Combinatorial]
-    public void RnaMfe_StructuralLaws_AcrossAlgorithmLengthTemperature(
-        [Values(MfeEngine.TurnerDp, MfeEngine.ClassicPairs)] MfeEngine algorithm,
+    public void RnaMfe_StructuralLaws_AcrossEntryLengthTemperature(
+        [Values(MfeEngine.Scalar, MfeEngine.Traceback)] MfeEngine algorithm,
         [Values(12, 20, 30)] int seqLen,
         [Values(283.15, 310.15, 337.15)] double temperatureK)
     {
         string rna = Hairpin(seqLen);
 
-        double mfe = Mfe(algorithm, rna);
+        double mfe = Mfe(algorithm, rna, temperatureK);
         mfe.Should().BeLessThanOrEqualTo(0, "the open chain (ΔG=0) is always available (INV-01)");
-        mfe.Should().BeLessThan(0, "a foldable G/C hairpin actually folds under both engines");
+        mfe.Should().BeLessThan(0, "a foldable G/C hairpin actually folds at 10-64 °C");
 
         // INV-03 determinism: the same input yields the same value.
-        Mfe(algorithm, rna).Should().Be(mfe, "the MFE DP is deterministic (INV-03)");
+        Mfe(algorithm, rna, temperatureK).Should().Be(mfe, "the MFE DP is deterministic (INV-03)");
+
+        // Both entry points run the same DP.
+        Mfe(MfeEngine.Scalar, rna, temperatureK).Should().BeApproximately(
+            Mfe(MfeEngine.Traceback, rna, temperatureK), 1e-9, "fill-only and traceback energies agree");
 
         // INV-02 monotone under suffix extension: extending the sequence cannot raise the MFE.
-        double mfeExtended = Mfe(algorithm, rna + Hairpin(12));
+        double mfeExtended = Mfe(algorithm, rna + Hairpin(12), temperatureK);
         mfeExtended.Should().BeLessThanOrEqualTo(mfe + 1e-9, "extension only adds folding options (INV-02)");
 
-        // Temperature is not an MFE parameter — it weights the structure within its ensemble.
         double p = RnaSecondaryStructure.CalculateStructureProbability(mfe, mfe - 1.0, temperatureK);
         p.Should().BeInRange(0.0, 1.0 + 1e-9, "a structure's Boltzmann probability lies in (0,1]");
     }
 
     /// <summary>
-    /// Interaction witness — the algorithm axis interacts with base composition: the Turner engine
-    /// scores a GC stem as more stable than an AU stem of identical geometry (GC stacking ≫ AU),
-    /// whereas the simplified per-pair engine assigns every Watson-Crick pair the same −2.0 and so
-    /// cannot tell them apart.
+    /// Interaction witness — the Turner engine scores a GC stem as more stable than an AU stem of identical
+    /// geometry (GC stacking is much stronger than AU stacking); a fixed per-pair model could not tell them apart.
     /// </summary>
     [Test]
-    public void RnaMfe_TurnerDistinguishesGcFromAu_ClassicDoesNot()
+    public void RnaMfe_TurnerDistinguishesGcFromAu()
     {
         const string gcStem = "GGGGAAAACCCC"; // 4 G-C pairs, 4-nt loop
         const string auStem = "AAAACCCCUUUU"; // 4 A-U pairs, identical geometry (4-bp stem, 4-nt loop)
@@ -549,21 +549,17 @@ public class RnaStructureCombinatorialTests
         RnaSecondaryStructure.CalculateMinimumFreeEnergy(gcStem)
             .Should().BeLessThan(RnaSecondaryStructure.CalculateMinimumFreeEnergy(auStem),
                 "Turner stacking makes a GC stem more stable than an AU stem");
-
-        RnaSecondaryStructure.CalculateMinimumFreeEnergyClassic(gcStem)
-            .Should().Be(RnaSecondaryStructure.CalculateMinimumFreeEnergyClassic(auStem),
-                "the simplified engine scores every WC pair at −2.0, so equal pair counts tie");
     }
 
     /// <summary>
-    /// Interaction witness — both engines fold a hairpin (MFE &lt; 0) but report 0 for an unpairable
+    /// Interaction witness — both entry points fold a hairpin (MFE &lt; 0) but report 0 for an unpairable
     /// homopolymer; and the Turner engine reproduces the NNDB worked examples exactly
     /// (tests/TestSpecs/RNA-MFE-001.md M1/M2), anchoring the absolute energy scale.
     /// </summary>
     [Test]
     public void RnaMfe_HairpinFolds_HomopolymerZero_NndbAnchors()
     {
-        foreach (var engine in new[] { MfeEngine.TurnerDp, MfeEngine.ClassicPairs })
+        foreach (var engine in new[] { MfeEngine.Scalar, MfeEngine.Traceback })
         {
             Mfe(engine, Hairpin(20)).Should().BeLessThan(0, "a G/C hairpin folds");
             Mfe(engine, new string('A', 20)).Should().Be(0, "poly-A cannot pair ⇒ open chain ΔG=0");
@@ -594,114 +590,56 @@ public class RnaStructureCombinatorialTests
     // Checklist: docs/checklists/09_COMBINATORIAL_TESTING.md, row 154.
     // Spec: tests/TestSpecs/RNA-PARTITION-001.md (canonical CalculatePartitionFunction /
     //       CalculateStructureProbability). ADVANCED §10.
-    // Dimensions: seqLen(3) × temperature(3). Grid 3×3 = 9 (full, exhaustive ⊇ pairwise).
+    // Dimensions: sequence(4) × temperature(3). Grid 4×3 = 12 (full, exhaustive ⊇ pairwise).
     //
-    // Model (McCaskill 1990; Will, MIT 18.417): Z = Σ_S exp(−E(S)/RT) over all pseudoknot-free
-    // structures via the inside recursion Q/Qᵇ, with base-pair probabilities P[i,j] = Qᵇ·O/Z from
-    // the outside recursion. This implementation uses the simplified fixed-per-pair model
-    // (each pair contributes E_bp), so:
-    //   • At E_bp = 0 every Boltzmann weight is exp(0)=1 ⇒ Z is exactly the COUNT of admissible
-    //     structures — a pure combinatorial integer that is TEMPERATURE-INVARIANT (the count does
-    //     not depend on RT). Known counts (spec M3/M4/M5): GAAAAC→2, GGGGCCCC→16, GGGAAACCC→20.
-    //   • At E_bp < 0 (favourable pairing) the per-pair weight exp(−E_bp/RT) > 1 grows as T falls,
-    //     so Z becomes temperature-DEPENDENT and Z(E_bp<0) ≥ Z(E_bp=0).
+    // Model (McCaskill 1990; ViennaRNA 2.7.2 pf): Z = Σ_S exp(−E(S)/RT) over all pseudoknot-free
+    // structures on the Turner 2004 model (Turner parameters rescaled with their enthalpies to the
+    // given temperature), with base-pair probabilities from the inside/outside recursion.
     //
-    // The combinatorial point: across length and temperature, Z ≥ 1 (INV-1) and every P[i,j] ∈ [0,1]
-    // (INV-2) with per-position pairing mass ≤ 1 (M6d); the E_bp=0 count is invariant to the
-    // temperature axis while the favourable-energy Z moves with it — a documented asymmetry the grid
-    // verifies cell-by-cell.
+    // The combinatorial point: across sequence and temperature the ensemble invariants hold in every
+    // cell — Z ≥ 1 (the open chain, INV-1), G = −RT·ln Z ≤ MFE, every P[i,j] ∈ [0,1] (INV-2),
+    // P_unpaired[i] + Σ_j P[i,j] = 1 per position (M6d), P(MFE structure) ∈ (0,1] — and the same
+    // sequence at two temperatures is NOT the same ensemble (G and MFE move with T).
     // ═══════════════════════════════════════════════════════════════════════
 
-    /// <summary>Maximum total pairing probability over all pairs incident to any single position.</summary>
-    private static double MaxPerPositionPairingMass(RnaSecondaryStructure.PartitionFunctionResult pf, int n)
-    {
-        var mass = new double[n];
-        foreach (var ((i, j), p) in pf.BasePairProbabilities)
-        {
-            mass[i] += p;
-            mass[j] += p;
-        }
-        return mass.Length == 0 ? 0 : mass.Max();
-    }
-
     [Test, Combinatorial]
-    public void RnaPartition_EnsembleInvariants_AcrossLengthAndTemperature(
-        [Values("GAAAAC", "GGGGCCCC", "GGGAAACCC")] string seq,
+    public void RnaPartition_EnsembleInvariants_AcrossSequenceAndTemperature(
+        [Values("GAAAAC", "GGGGCCCC", "GGGAAACCC", "GGGCGAAAGCCCAAGGGCGAAAGCCC")] string seq,
         [Values(283.15, 310.15, 337.15)] double temperatureK)
     {
-        // Favourable-energy ensemble at this temperature.
-        var pf = RnaSecondaryStructure.CalculatePartitionFunction(seq, basePairEnergy: -1.0, temperature: temperatureK);
+        var pf = RnaSecondaryStructure.CalculatePartitionFunction(seq, temperature: temperatureK);
+        int n = seq.Length;
 
         pf.PartitionFunction.Should().BeGreaterThanOrEqualTo(1.0, "the empty structure always contributes weight 1 (INV-1)");
-        pf.BasePairProbabilities.Values.Should().OnlyContain(p => p >= -1e-12 && p <= 1.0 + 1e-9,
-            "every base-pair probability is in [0,1] (INV-2)");
-        MaxPerPositionPairingMass(pf, seq.Length).Should().BeLessThanOrEqualTo(1.0 + 1e-9,
-            "a position pairs with total probability ≤ 1 (McCaskill ensemble property, M6d)");
+        pf.BasePairProbabilities.Values.Should().OnlyContain(p => p > 0 && p <= 1.0 + 1e-9,
+            "every base-pair probability is in (0,1] (INV-2)");
+        pf.EnsembleFreeEnergy.Should().BeLessThanOrEqualTo(pf.MfeFreeEnergy + 1e-9, "the ensemble free energy is a lower bound of the MFE");
+        pf.MfeProbability.Should().BeInRange(0.0, 1.0);
 
-        // E_bp = 0 ⇒ Z is the integer structure count, INDEPENDENT of temperature.
-        var pf0Here = RnaSecondaryStructure.CalculatePartitionFunction(seq, basePairEnergy: 0.0, temperature: temperatureK);
-        var pf0Ref = RnaSecondaryStructure.CalculatePartitionFunction(seq, basePairEnergy: 0.0, temperature: 310.15);
-        pf0Here.PartitionFunction.Should().BeApproximately(pf0Ref.PartitionFunction, 1e-9,
-            "the E_bp=0 structure count does not depend on temperature");
-        pf0Here.PartitionFunction.Should().BeApproximately(Math.Round(pf0Here.PartitionFunction), 1e-9,
-            "at E_bp=0 every weight is 1, so Z is an integer count of structures");
-
-        // Favourable pairing only adds weight: Z(E_bp=−1) ≥ Z(E_bp=0) at the same temperature.
-        pf.PartitionFunction.Should().BeGreaterThanOrEqualTo(pf0Here.PartitionFunction - 1e-9,
-            "negative per-pair energy raises every paired structure's weight");
+        var paired = new double[n];
+        foreach (var ((i, j), p) in pf.BasePairProbabilities) { paired[i] += p; paired[j] += p; }
+        for (int i = 0; i < n; i++)
+            (paired[i] + pf.UnpairedProbabilities[i]).Should().BeApproximately(1.0, 1e-9,
+                "P(unpaired) + Σ P(pairs) = 1 at every position (M6d)");
     }
 
-    /// <summary>
-    /// Ground-truth anchor — at E_bp=0 the partition function reduces to the exact COUNT of
-    /// pseudoknot-free structures, derivable by enumeration (tests/TestSpecs/RNA-PARTITION-001.md
-    /// M3/M4/M5). This is the non-circular backbone the grid's invariants rest on.
-    /// </summary>
+    /// <summary>The ensemble depends on temperature through every Turner parameter, not only RT.</summary>
     [Test]
-    public void RnaPartition_StructureCounts_AtZeroEnergy()
+    public void RnaPartition_TemperatureMovesEnsembleAndMfe()
     {
-        RnaSecondaryStructure.CalculatePartitionFunction("GAAAAC", 0.0).PartitionFunction
-            .Should().BeApproximately(2.0, 1e-9, "empty + the single (0,5) pair");
-        RnaSecondaryStructure.CalculatePartitionFunction("GGGGCCCC", 0.0).PartitionFunction
-            .Should().BeApproximately(16.0, 1e-9, "16 pseudoknot-free structures (spec M3)");
-        RnaSecondaryStructure.CalculatePartitionFunction("GGGAAACCC", 0.0).PartitionFunction
-            .Should().BeApproximately(20.0, 1e-9, "20 pseudoknot-free structures (spec M4)");
-
-        // M5: the lone pair of GAAAAC is present in exactly half the ensemble.
-        var pf = RnaSecondaryStructure.CalculatePartitionFunction("GAAAAC", 0.0);
-        pf.BasePairProbabilities[(0, 5)].Should().BeApproximately(0.5, 1e-9, "P[0,5] = 1/Z = 1/2");
-    }
-
-    /// <summary>
-    /// Interaction witnesses — the two axes act on different parts of the model: temperature moves
-    /// the favourable-energy Z (colder ⇒ stronger pairing weight ⇒ larger Z) but leaves the E_bp=0
-    /// count untouched; and Z increases monotonically as E_bp decreases (INV-4).
-    /// </summary>
-    [Test]
-    public void RnaPartition_TemperatureAndEnergy_MoveZIndependently()
-    {
-        const string seq = "GGGAAACCC";
-
-        // Temperature axis active under favourable energy: colder ⇒ larger Z.
-        double zCold = RnaSecondaryStructure.CalculatePartitionFunction(seq, -1.0, 283.15).PartitionFunction;
-        double zWarm = RnaSecondaryStructure.CalculatePartitionFunction(seq, -1.0, 337.15).PartitionFunction;
-        zCold.Should().BeGreaterThan(zWarm, "a lower RT amplifies favourable per-pair weights");
-
-        // …but the E_bp=0 count is temperature-inert.
-        double count283 = RnaSecondaryStructure.CalculatePartitionFunction(seq, 0.0, 283.15).PartitionFunction;
-        double count337 = RnaSecondaryStructure.CalculatePartitionFunction(seq, 0.0, 337.15).PartitionFunction;
-        count283.Should().Be(count337, "the structure count does not depend on temperature");
-
-        // Energy axis (INV-4): Z strictly increases as E_bp decreases.
-        double z0 = RnaSecondaryStructure.CalculatePartitionFunction(seq, 0.0).PartitionFunction;
-        double z1 = RnaSecondaryStructure.CalculatePartitionFunction(seq, -1.0).PartitionFunction;
-        double z2 = RnaSecondaryStructure.CalculatePartitionFunction(seq, -2.0).PartitionFunction;
-        z2.Should().BeGreaterThan(z1);
-        z1.Should().BeGreaterThan(z0);
+        const string seq = "GGGCGAAAGCCCAAGGGCGAAAGCCC";
+        var cold = RnaSecondaryStructure.CalculatePartitionFunction(seq, temperature: 283.15);
+        var warm = RnaSecondaryStructure.CalculatePartitionFunction(seq, temperature: 337.15);
+        cold.EnsembleFreeEnergy.Should().BeLessThan(warm.EnsembleFreeEnergy, "a stable hairpin ensemble is more stable when cold");
+        cold.MfeFreeEnergy.Should().BeLessThan(warm.MfeFreeEnergy);
+        RnaSecondaryStructure.CalculateMinimumFreeEnergy(seq, temperature: 283.15).Should().Be(cold.MfeFreeEnergy,
+            "the scalar MFE and the PF's MFE use the same temperature-rescaled parameters");
     }
 
     /// <summary>
     /// Boltzmann structure-probability identities (tests/TestSpecs/RNA-PARTITION-001.md M8/M9):
-    /// p = exp(−βΔE) with β = 1/RT — equal energies give 1, a 1 kcal/mol gap gives exp(−1/RT).
+    /// p = exp(−βΔE) with β = 1/RT, RT = 1.98717e-3·310.15 (ViennaRNA GASCONST) — equal energies give 1, a
+    /// 1 kcal/mol gap gives exp(−1/RT).
     /// </summary>
     [Test]
     public void RnaPartition_BoltzmannProbabilityIdentities()
@@ -709,7 +647,7 @@ public class RnaStructureCombinatorialTests
         RnaSecondaryStructure.CalculateStructureProbability(-5.0, -5.0)
             .Should().BeApproximately(1.0, 1e-12, "a structure equal to its ensemble has probability 1");
 
-        double rt = 1.987 * 310.15 / 1000.0;
+        double rt = 1.98717 * 310.15 / 1000.0;
         RnaSecondaryStructure.CalculateStructureProbability(-5.0, -6.0)
             .Should().BeApproximately(Math.Exp(-1.0 / rt), 1e-9, "p = exp(−ΔE/RT) for a 1 kcal/mol gap");
     }
@@ -928,21 +866,21 @@ public class RnaStructureCombinatorialTests
     //
     // Model: the recursive folder lets the three loops fold internally (including further knots) and the
     //   pseudoknot value competes with unknotted foldings for each interval, so the optimum may contain
-    //   several / over-arching nested knots. A reported knot still strictly beats the plain MFE.
+    //   several / nested knots. A reported knot still strictly beats the plain MFE.
     //
     // Dimensions: seqLen(3) × minLoop(2). Grid 3×2 = 6.
     //
     // The combinatorial point: three engineered scales — a single H-type (22 nt, ≥1 crossing), an
-    // over-arching nested knot (38 nt, ≥1 crossing) and two separated knots (80 nt, ≥2 crossings) —
+    // nested knot (knot in a knot loop, 38 nt, ≥1 crossing) and two side-by-side knots (47 nt, ≥2 crossings) —
     // are each recovered as pseudoknotted with a valid crossing structure beating the MFE, stable
     // under the minLoopSize knob (clamped ≥3).
     // ═══════════════════════════════════════════════════════════════════════
 
     // Engineered constructs from the Evidence datasets.
     private const string PkSingleHType = "GGGGAACCCCAACCCCAAGGGG";                                    // 22 nt, one H-type
-    private const string PkNestedKnot = "AAAAAAAAGGGGAACCCCAACCCCAAGGGGUUUUUUUU";                    // 38 nt, over-arching nested knot
-    private const string PkTwoKnots =                                                                // 80 nt, two separated knots
-        "AAAAAAAAGGGGAACCCCAACCCCAAGGGGUUUUUUUUAAAAAAAAAAAAGGGGAACCCCAACCCCAAGGGGUUUUUUUU";
+    private const string PkNestedKnot = "GCCAGCGGCCUUACGGGAUAGGCAUACCCGGGCAACGC";                    // 38 nt, knot inside loop v of another knot
+    private const string PkTwoKnots =                                                                // 47 nt, two knots side by side
+        "GGGGAACCCCAACCCCAAGGGGAAAGGGGAACCCCAACCCCAAGGGG";
 
     public enum PkScale { Single, Nested, TwoKnots }
 
@@ -969,9 +907,9 @@ public class RnaStructureCombinatorialTests
     }
 
     /// <summary>
-    /// Interaction witness: recursion strictly helps where it should. On the over-arching nested knot the
-    /// recursive folder reaches a lower free energy than the single-knot predictor (which recovers no knot
-    /// there); on a plain hairpin neither introduces a spurious knot.
+    /// Interaction witness: recursion strictly helps where it should. On the knot-in-knot-loop construct the
+    /// recursive folder reaches a lower free energy than the single-knot predictor (whose knot loops fold
+    /// knot-free: −12.15 vs −11.56, oracle-verified); on a plain hairpin neither introduces a spurious knot.
     /// </summary>
     [Test]
     public void PseudoknotRecursive_BeatsSingleKnotOnNested_NoSpuriousOnHairpin()
@@ -979,8 +917,8 @@ public class RnaStructureCombinatorialTests
         var recursive = RnaSecondaryStructure.PredictStructurePseudoknotRecursive(PkNestedKnot);
         var single = RnaSecondaryStructure.PredictStructurePseudoknot(PkNestedKnot);
         recursive.FreeEnergy.Should().BeLessThan(single.FreeEnergy,
-            "loop recursion lowers the energy of the over-arching nested knot below the single-knot method");
-        single.HasPseudoknot.Should().BeFalse("the single-knot method cannot fold the over-arching nested knot");
+            "loop recursion lowers the energy of the nested knot below the single-knot method");
+        recursive.DotBracket.Should().NotBe(single.DotBracket, "the recursive fold places the inner knot in the loop");
 
         var hairpin = RnaSecondaryStructure.PredictStructurePseudoknotRecursive("GGGGAAAACCCC");
         hairpin.HasPseudoknot.Should().BeFalse("no spurious knot on a plain hairpin");

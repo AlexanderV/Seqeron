@@ -1,0 +1,394 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "evaluate_assembly_reference",
+  "serverName": "Chromosome",
+  "version": "1.1.0",
+  "stability": "stable",
+  "methodId": "GenomeAssemblyAnalyzer.AnalyzeReferenceAlignments",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L293",
+  "description": "QUAST reference-based evaluation: relocation/translocation/inversion/local misassemblies, NA50/NGA50/LA50/LGA50, genome fraction, duplication ratio.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reference": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "sequence"
+          ]
+        }
+      },
+      "assembly": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "sequence"
+          ]
+        }
+      },
+      "alignments": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "reference": {
+              "type": "string"
+            },
+            "contig": {
+              "type": "string"
+            },
+            "referenceStart": {
+              "type": "integer"
+            },
+            "referenceEnd": {
+              "type": "integer"
+            },
+            "contigStart": {
+              "type": "integer"
+            },
+            "contigEnd": {
+              "type": "integer"
+            },
+            "identity": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "reference",
+            "contig",
+            "referenceStart",
+            "referenceEnd",
+            "contigStart",
+            "contigEnd",
+            "identity"
+          ]
+        }
+      },
+      "extensiveMisassemblySize": {
+        "type": "integer",
+        "default": 1000
+      },
+      "localMisassemblySize": {
+        "type": "integer",
+        "default": 200
+      },
+      "scaffoldGapMaxSize": {
+        "type": "integer",
+        "default": 10000
+      },
+      "minAlignment": {
+        "type": "integer",
+        "default": 65
+      },
+      "minIdentity": {
+        "type": "number",
+        "default": 95.0
+      },
+      "circularReference": {
+        "type": "boolean",
+        "default": true
+      },
+      "strictNA": {
+        "type": "boolean",
+        "default": false
+      },
+      "unalignedPartSize": {
+        "type": "integer",
+        "description": "QUAST --unaligned-part-size (qconfig.unaligned_part_size): a contig with an unaligned non-N part of at least this length is partially unaligned.",
+        "default": 500
+      },
+      "unalignedMisassemblyThreshold": {
+        "type": "number",
+        "description": "QUAST unaligned_mis_threshold (qconfig): a misassembled contig aligned below this fraction counts as unaligned, not misassembled; in [0, 1].",
+        "default": 0.5
+      },
+      "nsBreakThreshold": {
+        "type": "integer",
+        "description": "QUAST Ns_break_threshold (qconfig): an N run of at least this length is a scaffold gap.",
+        "default": 10
+      },
+      "extend": {
+        "type": "boolean",
+        "default": true
+      },
+      "ambiguityUsage": {
+        "type": "string",
+        "description": "QUAST --ambiguity-usage none|one|all (default one): contigs with several equally good alignments/sets are skipped (none), use only the best one/set (one) or all of them with the extra aligned bases counted (all). Above 100 alignments per contig QUAST skips the ambiguity check unless all."
+      },
+      "ambiguityScore": {
+        "type": "number",
+        "description": "QUAST --ambiguity-score in [0, 1] (default 0.99): alignments scoring at least this fraction of the best are equally good."
+      },
+      "large": {
+        "type": "boolean",
+        "description": "QUAST --large (QUAST-LG preset, qconfig.large_genome): extensive size 7000 (LARGE_EXTENSIVE_MIS_THRESHOLD), min alignment 500 (LARGE_MIN_ALIGNMENT), min contig 3000 (LARGE_MIN_CONTIG), linear references (prokaryote = False) and the possible-transposable-element rule (detect_potential_mge); a parameter given a non-default value overrides the preset."
+      },
+      "minContig": {
+        "type": "integer",
+        "description": "QUAST --min-contig: contigs shorter than this are dropped before the analysis (default 0 = none; QUAST 500, large 3000)."
+      },
+      "fragmented": {
+        "type": "boolean",
+        "description": "QUAST --fragmented: the reference may be fragmented; a translocation whose alignments lie within fragmentedMaxIndent of the fragment ends is no misassembly (counted in fragmentedMisassemblies when both border gaps are 0; disables circularReference)."
+      },
+      "fragmentedMaxIndent": {
+        "type": "integer",
+        "description": "QUAST --fragmented-max-indent (default 200); in [0, extensiveMisassemblySize]."
+      },
+      "svBed": {
+        "type": "string",
+        "description": "QUAST --sv-bed: text of a tab-separated chr1 start1 end1 chr2 start2 end2 type file; extensive misassemblies matching a variation (confidence interval 100, 250 for QuastDEL) are counted in matchedStructuralVariations."
+      },
+      "features": {
+        "type": "string",
+        "description": "QUAST -g/--features: text of a GFF / BED / TXT feature file; the report gets featuresFull / featuresPartial / featuresTotal (genome_analyzer.py)."
+      },
+      "featureType": {
+        "type": "string",
+        "description": "Feature type to take from a GFF features file (default all)."
+      },
+      "featureFormat": {
+        "type": "string",
+        "description": "auto (QUAST detection: TXT then GFF), gff, bed or txt."
+      },
+      "featureMinOverlap": {
+        "type": "integer",
+        "description": "QUAST min_gene_overlap (default 100): minimum overlap of a partially covered feature."
+      }
+    },
+    "required": [
+      "reference",
+      "assembly"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "relocations": {
+        "type": "integer"
+      },
+      "translocations": {
+        "type": "integer"
+      },
+      "inversions": {
+        "type": "integer"
+      },
+      "localMisassemblies": {
+        "type": "integer"
+      },
+      "scaffoldGapsExtensive": {
+        "type": "integer"
+      },
+      "scaffoldGapsLocal": {
+        "type": "integer"
+      },
+      "scaffoldRelocations": {
+        "type": "integer"
+      },
+      "scaffoldTranslocations": {
+        "type": "integer"
+      },
+      "scaffoldInversions": {
+        "type": "integer"
+      },
+      "misassembledContigs": {
+        "type": "integer"
+      },
+      "misassembledContigsLength": {
+        "type": "integer"
+      },
+      "misassemblyInternalOverlap": {
+        "type": "integer"
+      },
+      "unalignedContigs": {
+        "type": "integer"
+      },
+      "partiallyUnalignedContigs": {
+        "type": "integer"
+      },
+      "unalignedBases": {
+        "type": "integer"
+      },
+      "ambiguousContigs": {
+        "type": "integer"
+      },
+      "alignedAssemblyBases": {
+        "type": "integer"
+      },
+      "alignedReferenceBases": {
+        "type": "integer"
+      },
+      "genomeSize": {
+        "type": "integer"
+      },
+      "nA50": {
+        "type": "integer"
+      },
+      "lA50": {
+        "type": "integer"
+      },
+      "nGA50": {
+        "type": "integer"
+      },
+      "lGA50": {
+        "type": "integer"
+      },
+      "alignedBlockLengths": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        }
+      },
+      "genomeFraction": {
+        "type": "number"
+      },
+      "duplicationRatio": {
+        "type": "number"
+      },
+      "mismatches": {
+        "type": "number",
+        "description": "QUAST # mismatches: substitutions from the cs strings of the used alignments (decoded from the nucmer delta as show-snps does) plus mismatches of local-misassembly stretches."
+      },
+      "insertedBases": {
+        "type": "number",
+        "description": "Total inserted / deleted bases (QUAST \"Insertions\" / \"Deletions\")."
+      },
+      "deletedBases": {
+        "type": "number",
+        "description": "Total inserted / deleted bases (QUAST \"Insertions\" / \"Deletions\")."
+      },
+      "indelLengths": {
+        "type": "array",
+        "description": "Length of every indel event (consecutive single-base delta entries form one indel); indels = count (# indels), indelsLength (Indels length), shortIndels (# indels (<= 5 bp)), longIndels (# indels (> 5 bp))."
+      },
+      "editCountsAvailable": {
+        "type": "boolean",
+        "description": "True when every used alignment carried a delta (always with computed alignments)."
+      },
+      "mismatchesPer100Kbp": {
+        "type": "number",
+        "description": "QUAST # mismatches per 100 kbp / # indels per 100 kbp = count x 100000 / aligned assembly bases (0 if nothing aligned)."
+      },
+      "indelsPer100Kbp": {
+        "type": "number",
+        "description": "QUAST # mismatches per 100 kbp / # indels per 100 kbp = count x 100000 / aligned assembly bases (0 if nothing aligned)."
+      },
+      "uncalledBases": {
+        "type": "number",
+        "description": "QUAST # N's and # N's per 100 kbp of the analysed contigs."
+      },
+      "nsPer100Kbp": {
+        "type": "number",
+        "description": "QUAST # N's and # N's per 100 kbp of the analysed contigs."
+      },
+      "fragmentedMisassemblies": {
+        "type": "number",
+        "description": "QUAST # misassemblies caused by fragmented reference, # possible misassemblies matched with SV, # possible TEs."
+      },
+      "matchedStructuralVariations": {
+        "type": "number",
+        "description": "QUAST # misassemblies caused by fragmented reference, # possible misassemblies matched with SV, # possible TEs."
+      },
+      "possibleTransposableElements": {
+        "type": "number",
+        "description": "QUAST # misassemblies caused by fragmented reference, # possible misassemblies matched with SV, # possible TEs."
+      },
+      "featuresFull": {
+        "type": "number",
+        "description": "Genomic features completely / partially covered, and loaded."
+      },
+      "featuresPartial": {
+        "type": "number",
+        "description": "Genomic features completely / partially covered, and loaded."
+      },
+      "featuresTotal": {
+        "type": "number",
+        "description": "Genomic features completely / partially covered, and loaded."
+      },
+      "misassemblyEvents": {
+        "type": "array",
+        "description": "Extensive misassemblies (contig, type, start, end, note) and their QUAST GFF3 lines."
+      },
+      "misassembliesGff": {
+        "type": "string",
+        "description": "Extensive misassemblies (contig, type, start, end, note) and their QUAST GFF3 lines."
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Reference cannot be null"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Relocation",
+      "input": {
+        "reference": [
+          {
+            "id": "r",
+            "sequence": "A x 20000"
+          }
+        ],
+        "assembly": [
+          {
+            "id": "c",
+            "sequence": "A x 3000"
+          }
+        ],
+        "alignments": [
+          {
+            "reference": "r",
+            "contig": "c",
+            "referenceStart": 1,
+            "referenceEnd": 1500,
+            "contigStart": 1,
+            "contigEnd": 1500,
+            "identity": 100
+          },
+          {
+            "reference": "r",
+            "contig": "c",
+            "referenceStart": 6501,
+            "referenceEnd": 8000,
+            "contigStart": 1501,
+            "contigEnd": 3000,
+            "identity": 100
+          }
+        ],
+        "circularReference": false
+      },
+      "output": {
+        "relocations": 1,
+        "alignedBlockLengths": [
+          1500,
+          1500
+        ],
+        "nA50": 1500,
+        "genomeFraction": 15.0,
+        "duplicationRatio": 1.0
+      }
+    }
+  ]
+}

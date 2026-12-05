@@ -6,7 +6,7 @@
 | Test Unit ID | ASSEMBLY-TRIM-001 |
 | Related Projects | Seqeron.Genomics.Alignment |
 | Implementation Status | Production |
-| Last Reviewed | 2026-06-13 |
+| Last Reviewed | 2026-11-25 |
 
 ## 1. Overview
 
@@ -40,7 +40,7 @@ for (l = p->len - 1; l >= BWA_MIN_RDLEN; --l) {
 | INV-02 | Trimmed length ≤ original length | Trimming only removes bases [1][2] |
 | INV-03 | Cutoff < 1 ⇒ read is not trimmed (only the min-length filter may drop it) | BWA `trim_qual < 1` guard [2] |
 | INV-04 | Every output read has length ≥ minLength | Post-trim min-length filter (§4.2) |
-| INV-05 | Quality decoded as Phred = ASCII − 33 | Sanger encoding [3]; BWA `qual - 33` [2] |
+| INV-05 | Quality decoded as Phred = ASCII − offset (33 default, 64 opt-in), malformed qualities rejected | Sanger encoding [3]; BWA `qual - 33` [2]; cutadapt `--quality-base` [1] |
 
 ### 2.5 Comparison with Related Methods
 
@@ -56,9 +56,11 @@ for (l = p->len - 1; l >= BWA_MIN_RDLEN; --l) {
 
 | Name | Type | Default | Description | Constraints |
 |------|------|---------|-------------|-------------|
-| `reads` | `IReadOnlyList<(string sequence, string quality)>` | required | Reads with Phred+33 quality strings | non-null; `quality.Length == sequence.Length` per read |
-| `minQuality` | `int` | 20 | Quality cutoff `C` subtracted from each Phred score | `< 1` disables trimming [2] |
-| `minLength` | `int` | 50 | Reads shorter than this after trimming are dropped | ≥ 0 |
+| `reads` | `IReadOnlyList<(string sequence, string quality)>` | required | Reads with Phred+offset quality strings | non-null; `quality.Length == sequence.Length`; characters in [offset, `~`] |
+| `minQuality` | `int` | 0 = off (cutadapt `-q` default none, `cli.py` `default=None`; the former 20 was unsourced) | Quality cutoff `C` for the 3' end only (3-argument overload = cutadapt `-q C` = `-q 0,C`; BWA `aln -q C`) | `< 1` disables trimming [2] |
+| `cutoffFront` / `cutoffBack` | `int` | — | Separate 5'/3' cutoffs (5-argument overload; cutadapt `-q 5',3'`) | `< 1` leaves that end untrimmed |
+| `minLength` | `int` | 0 (cutadapt `-m` default none; `cli.py` `default=None`; the former 50 was unsourced, R3-WP2 A20-9) | Reads shorter than this after trimming are dropped (cutadapt `-m`) | any |
+| `phredOffset` | `int` | 33 | Quality ASCII offset (cutadapt `--quality-base`): 33 Sanger, 64 Illumina 1.3–1.7 | [33, 126] |
 
 ### 3.2 Output / Return Value
 
@@ -68,13 +70,13 @@ for (l = p->len - 1; l >= BWA_MIN_RDLEN; --l) {
 
 ### 3.3 Preconditions and Validation
 
-`reads` must be non-null (`ArgumentNullException` otherwise). Quality is decoded as Phred = `ASCII − 33` (0-based indexing). Each read's quality string is assumed equal in length to its sequence. Trimming is applied to the 3' end then the 5' end of the surviving window. A read whose trimmed length is `< minLength` (including fully removed reads, length 0) is excluded from the output.
+`reads`, and each read's sequence and quality, must be non-null (`ArgumentNullException`). Qualities are decoded by the canonical Core FASTQ decoder `QualitySequence(sequence, quality, phredOffset)` (Phred = `ASCII − offset`): a length mismatch or a character outside [offset, `~`] throws `ArgumentException` (Cock et al. 2010; Biopython `QualityIO`); before 2026-11 a short quality string threw `IndexOutOfRangeException`, a long one was silently ignored and characters below `!` decoded to negative Phred. The 5' and 3' passes run independently over the full read. A read whose trimmed length is `< minLength` (including fully removed reads, length 0) is excluded from the output.
 
 ## 4. Algorithm
 
 ### 4.1 High-Level Steps
 
-1. If `minQuality < 1`, skip trimming for the read (keep full sequence) [2].
+1. Decode the qualities with `QualitySequence` (validation above). A cutoff `< 1` needs no special case: the first step of that end's scan is already negative, so the end is not trimmed (cutadapt loop; BWA's explicit `trim_qual < 1` guard) [1][2].
 2. 3' end: over the full read `quality[0..n)`, scan from the end accumulating `(Phred − cutoff)`; stop as soon as the running sum becomes positive (the cutadapt/BWA `s < 0` early break, sign-flipped); set `end` to the index of the minimal partial sum reached before the break [1][2].
 3. 5' end: independently over the full read `quality[0..n)`, scan from the start accumulating `(Phred − cutoff)` with the same early break; set `start` to one past the index of the minimal partial sum [1][2].
 4. If `start ≥ end`, the good-quality segment is empty (cutadapt `start >= stop ⇒ (0,0)`): drop the read.
@@ -82,10 +84,10 @@ for (l = p->len - 1; l >= BWA_MIN_RDLEN; --l) {
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
-- Phred decoding offset = 33 (named constant `PhredAsciiOffset`) [3].
+- Phred decoding offset = 33 by default (`PhredAsciiOffset`), configurable (`phredOffset`, cutadapt `--quality-base`) [3].
 - Min-length filter drops survivors below `minLength` (cutadapt `--minimum-length` semantics).
 - This implementation reproduces cutadapt's `quality_trim_index` exactly, including the `s < 0` early break (the accumulator stops once the high-quality suffix/prefix outweighs the low-quality run) and the `start >= stop ⇒ empty` rule [1][2]. The early break is essential: it is what "allows some good-quality bases among the bad ones" — a high-quality base near an end protects the bases on its interior side from being trimmed by that end's pass. A naive global-minimum scan *without* the break over-trims (it would cut at the deepest minimum anywhere in the read).
-- BWA additionally floors trimmed length at `BWA_MIN_RDLEN = 35` [2]; this implementation omits that fixed floor (the configurable `minLength` filter plays the corresponding role), so reads can be trimmed below 35 bases unless `minLength` forbids it.
+- BWA additionally floors the 3' scan at `BWA_MIN_RDLEN = 35` [2]; this is available as the opt-in `bwaMinLength` (default 0 = cutadapt).
 
 ### 4.3 Complexity
 
@@ -99,12 +101,15 @@ for (l = p->len - 1; l >= BWA_MIN_RDLEN; --l) {
 
 **Implementation location:** [SequenceAssembler.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs)
 
-- `SequenceAssembler.QualityTrimReads(reads, minQuality, minLength)`: public running-sum trimmer with min-length filter.
-- `SequenceAssembler.TrimEnd / TrimStart` (private): single-end running-sum cut helpers.
+- `SequenceAssembler.QualityTrimReads(reads, minQuality, minLength)`: 3' end only with one cutoff (cutadapt `-q C`), Phred+33 (= `QualityTrimReads(reads, 0, minQuality, minLength)`).
+- `SequenceAssembler.QualityTrimReads(reads, cutoffFront, cutoffBack, minLength, phredOffset = 33, bwaMinLength = 0)`: cutadapt `-q 5',3' --quality-base N -m minLength`; `bwaMinLength: SequenceAssembler.BwaMinReadLength` = BWA `aln -q`.
+- `SequenceAssembler.TrimReads(reads, ReadTrimOptions)` → `TrimmedRead(Sequence, Quality)` records: the trimmed qualities are returned and cut identically to the bases (A8-5); `QualityTrimReads(reads, ReadTrimOptions)` returns the sequences only. Options: `CutoffFront`, `CutoffBack`, `MinLength`, `PhredOffset`, `BwaMinLength`, `NextSeqCutoff`, `TrimPolyATail`, `TrimPolyTHead`.
+- `SequenceAssembler.NextSeqTrimIndex(sequence, phredScores, cutoff)`, `SequenceAssembler.PolyATrimIndex(sequence, revcomp = false)`: cutadapt 5.2 `nextseq_trim_index` / `poly_a_trim_index` ports.
+- `SequenceAssembler.QualityTrimIndex(phredScores, cutoffFront, cutoffBack)`: line-by-line port of cutadapt 5.2 `qualtrim.quality_trim_index`, returns `[start, stop)`.
 
 ### 5.2 Current Behavior
 
-Trimming runs the 3' pass and the 5' pass independently over the full read (cutadapt `quality_trim_index`), each with the `s < 0` early break; if the resulting windows cross (`start >= stop`) the read is dropped. A cutoff `< 1` returns the read unchanged. Reads with length `< minLength` after trimming (or `0`) are omitted. This is a single short scan per read, not a substring-search problem, so the repository suffix tree is not applicable.
+Trimming runs the 5' pass and the 3' pass independently over the full read (cutadapt `quality_trim_index`), each with the `s < 0` early break; if the resulting windows cross (`start >= stop`) the read is dropped. A cutoff `< 1` leaves that end unchanged. Cross-checked against the installed cutadapt 5.2 on 5000 random reads (seed 2026; Phred+33/+64, cutoffs −3..45 per end, minLength 0..10): 5000/5000 identical. Reads with length `< minLength` after trimming (or `0`) are omitted. This is a single short scan per read, not a substring-search problem, so the repository suffix tree is not applicable.
 
 ### 5.3 Conformance to Theory / Spec
 
@@ -115,13 +120,43 @@ Trimming runs the 3' pass and the 5' pass independently over the full read (cuta
 - Phred+33 decoding (`ASCII − 33`) [2][3].
 - Cutoff `< 1` disables trimming [2].
 
-**Intentionally simplified:**
+**BWA 35-base floor (opt-in, A8-2).** BWA's `bwa_trim_read` scans `for (l = p->len - 1; l >= BWA_MIN_RDLEN; --l)` with
+`#define BWA_MIN_RDLEN 35` (`bwtaln.h`) [2], so the first 35 bases are never examined and a read keeps at least
+min(35, length) bases. `QualityTrimReads(reads, cutoffFront, cutoffBack, minLength, phredOffset, bwaMinLength)` takes the
+floor as `bwaMinLength` (`SequenceAssembler.BwaMinReadLength` = 35; default 0 = cutadapt's unrestricted scan, which is why
+the default trims below 35 bases); `QualityTrimIndex(..., bwaMinLength)` applies it to the 3' scan (BWA has no 5' pass). The
+MCP tool `quality_trim_reads` exposes it as `bwaMinLength`. Oracle: a verbatim transcription of `bwa_trim_read`
+(`tools/review/oracles/B10/wp4_oracle.py`); 1500 random reads x 7 seeds (length 0..100, cutoff 0..30) give identical kept lengths.
 
-- BWA's fixed `BWA_MIN_RDLEN = 35` floor is omitted; the configurable `minLength` filter plays the corresponding role; **consequence:** trimmed boundaries match cutadapt exactly and reads can be trimmed below 35 bases unless `minLength` forbids it [1][2].
+**Intentionally simplified:** none for the trimming rule itself (cutadapt `quality_trim_index` and BWA `bwa_trim_read` are both reproduced).
 
-**Not implemented:**
+**cutadapt `--nextseq-trim` and `--poly-a` (opt-in, A8-3).** `SequenceAssembler.NextSeqTrimIndex(sequence, phred, cutoff)` ports `qualtrim.nextseq_trim_index`: the 3' running sum with every `G` counted as quality `cutoff − 1` (NextSeq two-colour chemistry: a dark cycle reads as high-quality G). `SequenceAssembler.PolyATrimIndex(sequence, revcomp)` ports `poly_a_trim_index`: +1 per `A` (`T` for the head), −2 otherwise, maximal score with error rate ≤ 0.2 (`errors × 5 ≤ length`), tails/heads shorter than 3 ignored; comparisons are upper-case only as in cutadapt. `ReadTrimOptions` (`NextSeqCutoff`, `TrimPolyATail`, `TrimPolyTHead`) enables them in `TrimReads` / `QualityTrimReads(reads, options)` in cutadapt's `cli.py` order (nextseq → quality → poly-A → `-m`). Oracle: the installed cutadapt 5.2 functions themselves (`tools/review/oracles/B10/trim_nextseq_polya_oracle.py`): 20 000 random reads × (nextseq + poly-A + poly-T) = 60 000 index comparisons, 0 mismatches; 600 full-pipeline rows are the unit-test corpus.
 
-- Phred+64 (legacy Illumina) decoding; **users should rely on:** Phred+33 (Sanger) input, the current standard [3].
+**cutadapt adapter trimming (R3-WP5, F420).** `SequenceAssembler.TrimAdapters(reads, adapters, errorRate = 0.1, minOverlap = 3, times = 1, indels = true, adapterWildcards = true, readWildcards = false, action = Trim)` ports cutadapt's adapter model (`_align.pyx` `Aligner.locate`, `adapters.py`, `modifiers.py` `AdapterCutter`, `parser.py`, `cli.py`; file `SequenceAssembler.AdapterTrimming.cs`):
+
+| `AdapterType` | cutadapt | Alignment flags (adapter = reference, read = query) | Removed |
+|---|---|---|---|
+| `Back` | `-a ADAPTER` | read start, read stop and adapter end may be skipped (`BACK`) | adapter + everything after |
+| `Front` | `-g ADAPTER` | read start, read stop and adapter start free (`FRONT`) | adapter + everything before |
+| `Anywhere` | `-b ADAPTER` | all four ends free (semi-global) | before if the match starts at read base 0, else after |
+| `NonInternalBack` | `-a ADAPTERX` | read start + adapter end free (`BACK_NOT_INTERNAL`) | adapter + after, only at the 3' end |
+| `NonInternalFront` | `-g XADAPTER` | adapter start + read stop free (`FRONT_NOT_INTERNAL`) | adapter + before, only at the 5' end |
+| `AnchoredBack` | `-a ADAPTER$` | read start free (`SUFFIX`); full adapter required | adapter + after |
+| `AnchoredFront` | `-g ^ADAPTER` | read stop free (`PREFIX`); full adapter required | adapter + before |
+
+The alignment is cutadapt's: unit costs (mismatch / insertion / deletion = 1 error; scores +1 / -1 / -2), Ukkonen cut-off `k = floor(e * |adapter|)`, accepted when `length >= minOverlap` and `errors <= effective_length * e`
+(an adapter `N` is a wildcard that is not counted in the length), best match = highest score, then fewest errors, then leftmost start (the `origin` rule of `locate`, including the stale-`origin` comparison of the final column
+scan, which is reproduced on purpose). `-e >= 1` is a number of errors converted per adapter (`errors / non-N length`); `;rightmost` (`AdapterSpec.Rightmost`) aligns the reversed adapter and read. Several adapters: the best score wins, a tie goes to
+the fewer errors, then to the first adapter; `times` repeats the round on the remaining read (`--times`). Anchored adapters with `indels = false` use cutadapt's `PrefixComparer` / `SuffixComparer` (Hamming, no DP).
+Reads are compared upper-case (the output keeps the input case); `adapterWildcards = false` is cutadapt `-N` (plain upper-cased ASCII comparison, which is how the documentation examples with the non-DNA adapter `ADAPTER` run);
+`readWildcards` is `--match-read-wildcards`. `AdapterSpec.Parse` accepts cutadapt's placement notation (`ADAPTERX`, `ADAPTER$`, `XADAPTER`, `^ADAPTER`, `N{5}`). `FindAdapterMatch` returns the best match of one read without trimming.
+MCP tool `trim_adapters`. Oracle: `tools/review/oracles/B10/adapter_trim_oracle.py` (independent transcription of `_align.pyx` + `adapters.py`; 600 generated cases in `TestData/Assembly/adapter_trim_oracle.jsonl`, 218 with at least one match, 11+ multi-round) and the 30 worked examples of cutadapt `doc/guide.rst`
+(`Guide_*` tests; expected values are the strings printed in the documentation).
+
+**Linked adapters, `--revcomp`, `--action`, adapter notation and FASTA lists (R3-WP9, F441–F443).** `LinkedAdapterSpec(Front, Back, FrontRequired, BackRequired)` (`LinkedAdapter` in `adapters.py`): the 5' adapter is searched first; a required adapter that is missing rejects the whole match (the read stays untouched, the 3' adapter is not even searched); the 3' adapter is searched in the read after the 5' adapter was removed; the match fails when both are missing; score and errors of the linked match are the sums. With `-a` only anchored / non-internal parts are required, with `-g` both are, `;required` / `;optional` override (`parser.py _make_linked_adapter`). The reported `AdapterMatch` has `Type = Linked`, `Parts` (5' and/or 3' match; 3' coordinates relative to the read after 5' removal) and, as `ReadStart`/`ReadStop`, cutadapt's `retained_adapter_interval`. `AdapterAction` = `modifiers.py AdapterCutter.action`: `Trim` (default), `Retain` (adapter kept; for linked adapters both), `Mask` (the part `Trim` would remove becomes `N`, offsets of `--times` rounds add up as in `adapters.remainder`), `Lowercase` (whole read upper-cased first — also when nothing matches — then removed part lower-case), `Crop` (aligned read part only; not with a linked match, where cutadapt itself fails: `LinkedMatch` has no `rstart`), `None` (reads untouched but, as in cutadapt, all `times` rounds are searched on the trimmed copy and reported — R3-WP5 stopped after one round). `retain`/`crop` with `times` > 1 are rejected as in cutadapt. `TrimAdapters(..., reverseComplement: true)` = `ReverseComplementer`: the full search runs on the read and on its reverse complement (dnaio `reverse_complement`: IUPAC-aware, `U`→`A`, case kept), the higher total match score wins, ties keep the original; `AdapterTrimmedRead.ReverseComplemented` is the `rc` flag. `SequenceAssembler.ParseAdapters(spec, AdapterOption, readFile)` parses cutadapt's adapter notation (`parser.py`): `name=`, `;e=`/`max_errors=`/`error_rate=`/`max_error_rate=`, `o=`/`min_overlap=`, `indels`/`noindels`, `anywhere` (regular 5'/3' adapters may also match partially at the other end: `Where.ANYWHERE`), `rightmost`, `required`/`optional`, `X{n}` repeats (`ExpandBraces`), `ADAPTER1...ADAPTER2`, `...ADAPTER` (`-a`), `ADAPTER...`, and `file:` / `^file:` / `file$:` FASTA lists (names = first header word; precedence record > file parameters > global). Oracle `adapter_trim_oracle.py` (independent transcription of `parser.py`, `adapters.py`, `modifiers.py`, dnaio `_conversions.h`): the guide's linked example is locked (its literal adapter `FIRST` contains an `I`, which cutadapt converts to `N`, so `FARST` is used), 520 generated cases (notation + linked + all actions + revcomp end to end; 105 with a linked match, 51 reverse-complemented) are the unit-test corpus.
+
+**Not part of the adapter cutter (other cutadapt modules, deliberately out of scope here):** the read filters `--discard-trimmed` / `--discard-untrimmed` / `--untrimmed-output` (`predicates.py IsTrimmed` / `IsUntrimmed` = "the read has at least one match", applied by `steps.py SingleEndFilter` — use `AdapterTrimmedRead.Matches`; for a linked adapter cutadapt's `IsUntrimmed` is `not info.matches`, i.e. a linked match counts as trimmed only when both required adapters were found, which `MatchRound` already enforces), `-m/-M/--max-n/--max-ee` length / N / error filters, demultiplexing (`{name}` output templates), paired-end options (`--pair-adapters`, `-A/-G/-B`, `--pair-filter`), `--rename`, `-j` and reports. **Not implemented (adapters):** cutadapt's k-mer
+pre-filter and multi-adapter index (they only skip alignments that cannot match; the result is that of the plain aligner), `-e` statistics report (including the `Half matches` counter of linked adapters). Other trimming models (Trimmomatic SLIDINGWINDOW / LEADING / TRAILING) live in `QualityScoreAnalyzer` (IO).
 
 ### 5.4 Deviations and Assumptions
 
@@ -129,6 +164,7 @@ Trimming runs the 3' pass and the 5' pass independently over the full read (cuta
 |---|------|------|--------|--------|-------|
 | 1 | Both-end passes run independently over the full read | Resolved | Matches cutadapt `quality_trim_index` exactly | accepted | Cutadapt runs the 5' and 3' passes independently, then drops the read if `start >= stop` [1] |
 | 2 | `minLength` post-trim filter | Assumption | Drops short survivors | accepted | cutadapt min-length semantics |
+| 3 | Single cutoff (3-argument overload) trims the 3' end only | Resolved (audit A8-1) | Equals cutadapt `-q C` = `-q 0,C` ("If only one cutoff is given, it is used for the 3' end only") and BWA `aln -q C`; both ends need both cutoffs (`cutoffFront`, `cutoffBack`) | resolved | cutadapt 5.2 `quality_trim_index(q, 0, C)` oracle `tools/review/oracles/B10/trim_cutadapt_oracle.py`, 20000/20000 identical |
 
 ## 6. Edge Cases and Limitations
 
@@ -142,10 +178,11 @@ Trimming runs the 3' pass and the 5' pass independently over the full read (cuta
 | Trimmed length < minLength | read dropped | min-length filter (INV-04) |
 | Empty `reads` | empty result | nothing to process |
 | `reads` null | `ArgumentNullException` | input validation |
+| quality length ≠ sequence length, or character outside [offset, `~`] | `ArgumentException` | malformed FASTQ (Cock et al. 2010) via `QualitySequence` |
 
 ### 6.2 Limitations
 
-Assumes Phred+33 (Sanger) encoding; legacy Phred+64 input would be mis-decoded. Assumes quality string length equals sequence length per read. Does not perform adapter removal or per-window (sliding-window) trimming.
+The Core method does not guess the encoding (cutadapt has no detection and requires `--quality-base`); `phredOffset` is explicit. The MCP tool `quality_trim_reads` auto-detects it when `phredOffset` is omitted (A8-4) by calling the canonical IO `QualityScoreAnalyzer.DetectEncoding(IEnumerable<string>)` over all reads (Cock et al. 2010: a character below ASCII 64 proves Phred+33; none below 64 and one above `J` infers Phred+64); input confined to the ASCII 64–74 overlap is ambiguous and the canonical detector's `PARSE-FASTQ-001` gate throws in Strict mode (pass `phredOffset`; Permissive defaults to Phred+33). The wrapper reports the offset used (`phredOffset` in the result). Does not perform adapter removal or per-window (sliding-window) trimming.
 
 ## 7. Examples and Related Material
 
@@ -170,6 +207,6 @@ Qualities `42,40,26,27,8,7,11,4,2,3`, cutoff 10. After subtraction: `32,30,16,17
 
 ## 8. References
 
-1. Cutadapt project. 2024. Algorithm details — Cutadapt documentation (quality trimming). https://cutadapt.readthedocs.io/en/stable/algorithms.html
+1. Cutadapt project. 2024. Source `src/cutadapt/qualtrim.pyx` v5.2 (https://raw.githubusercontent.com/marcelm/cutadapt/v5.2/src/cutadapt/qualtrim.pyx) and `cli.py` `parse_cutoffs` (single value → (0, C)).  Algorithm details — Cutadapt documentation (quality trimming). https://cutadapt.readthedocs.io/en/stable/algorithms.html
 2. Li, H. BWA source: `bwa_trim_read` (bwaseqio.c) and `BWA_MIN_RDLEN` (bwtaln.h). https://github.com/lh3/bwa/blob/master/bwaseqio.c , https://github.com/lh3/bwa/blob/master/bwtaln.h
 3. Cock, P.J.A., Fields, C.J., Goto, N., Heuer, M.L., Rice, P.M. 2010. The Sanger FASTQ file format for sequences with quality scores, and the Solexa/Illumina FASTQ variants. Nucleic Acids Research 38(6):1767–1771. https://doi.org/10.1093/nar/gkp1137

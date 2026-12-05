@@ -5,22 +5,29 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.FindTandemRepeats",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L753",
-  "description": "Identify tandem repeats; returns repeat unit, copy number and purity per occurrence.",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L2452",
+  "description": "Find approximate tandem repeats with Tandem Repeats Finder (Benson 1999; trf file Match Mismatch Delta PM PI Minscore MaxPeriod, recommended 2 7 7 80 10 50 500, MaxPeriod = maxUnitLength; defaults are TRF's own: periods 1..500, no copy filter): consensus unit, copy number and fraction of matches between adjacent copies per repeat.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "sequences": { "type": "array", "items": { "type": "object", "properties": { "id": { "type": "string" }, "sequence": { "type": "string" } }, "required": ["id", "sequence"] } },
-      "minUnitLength": { "type": "integer", "default": 2, "exclusiveMinimum": 0 },
-      "maxUnitLength": { "type": "integer", "default": 50, "description": "Must be >= minUnitLength." },
-      "minCopies": { "type": "integer", "default": 3, "exclusiveMinimum": 0 }
+      "minUnitLength": { "type": "integer", "default": 1, "exclusiveMinimum": 0 },
+      "maxUnitLength": { "type": "integer", "default": 500, "maximum": 2000, "description": "TRF MaxPeriod (README-recommended 500); must be >= minUnitLength." },
+      "minCopies": { "type": "integer", "default": 0, "minimum": 0, "description": "Opt-in Seqeron filter on top of TRF (TRF itself reports >= ~1.9 copies); 0 or 1 = TRF's own output (default)." },
+      "minScore": { "type": "integer", "default": 50, "exclusiveMinimum": 0, "description": "TRF Minscore." },
+      "match": { "type": "integer", "default": 2, "exclusiveMinimum": 0, "description": "TRF Match weight." },
+      "mismatch": { "type": "integer", "default": 7, "exclusiveMinimum": 0, "description": "TRF Mismatch penalty (positive)." },
+      "indel": { "type": "integer", "default": 7, "exclusiveMinimum": 0, "description": "TRF Delta indel penalty (positive)." },
+      "matchProbability": { "type": "integer", "default": 80, "enum": [80, 75], "description": "TRF PM." },
+      "indelProbability": { "type": "integer", "default": 10, "minimum": 1, "maximum": 100, "description": "TRF PI." },
+      "keepRedundant": { "type": "boolean", "default": false, "description": "TRF -r: report redundant repeats too." }
     },
     "required": ["sequences"]
   },
   "outputSchema": {
     "type": "object",
     "properties": {
-      "items": { "type": "array", "items": { "type": "object", "properties": { "sequenceId": { "type": "string" }, "start": { "type": "integer" }, "end": { "type": "integer" }, "unit": { "type": "string" }, "copies": { "type": "integer" }, "purity": { "type": "number" } }, "required": ["sequenceId", "start", "end", "unit", "copies", "purity"] } }
+      "items": { "type": "array", "items": { "type": "object", "properties": { "sequenceId": { "type": "string" }, "start": { "type": "integer" }, "end": { "type": "integer" }, "unit": { "type": "string" }, "copies": { "type": "number" }, "purity": { "type": "number" } }, "required": ["sequenceId", "start", "end", "unit", "copies", "purity"] } }
     },
     "required": ["items"]
   },
@@ -28,7 +35,8 @@
     { "code": 1001, "message": "Sequences cannot be null" },
     { "code": 1002, "message": "Minimum unit length must be positive" },
     { "code": 1003, "message": "Maximum unit length must be >= minimum unit length" },
-    { "code": 1004, "message": "Minimum copies must be positive" }
+    { "code": 1004, "message": "Minimum copies cannot be negative" },
+    { "code": 1005, "message": "Minimum score must be positive" }
   ],
   "examples": [
     { "name": "CAG triplet array", "input": { "sequences": [ { "id": "s", "sequence": "CAGCAG…(×30)" } ], "minUnitLength": 2, "maxUnitLength": 50, "minCopies": 3 }, "output": { "items": [ { "sequenceId": "s", "start": 0, "end": 89, "unit": "CAG", "copies": 30, "purity": 1.0 } ] } }

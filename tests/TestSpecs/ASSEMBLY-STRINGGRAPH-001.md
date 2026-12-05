@@ -1,0 +1,97 @@
+# Test Specification: ASSEMBLY-STRINGGRAPH-001
+
+**Test Unit ID:** ASSEMBLY-STRINGGRAPH-001
+**Area:** Assembly
+**Algorithm:** String-graph assembly (containment removal, Myers transitive reduction, SGA clean-up: edge cap, tips, small repeats, BFS bubble smoothing, unitig layout)
+**Status:** ☑ Complete (R1-WP19, R2-WP3)
+**Last Updated:** 2026-12-04
+
+## 1. Evidence Summary
+
+| # | Source | Rank | Reference |
+|---|--------|------|-----------|
+| 1 | Myers EW (2005), The fragment assembly string graph, Bioinformatics 21 Suppl 2:ii79 (not opened; via SGA source) | 1 | https://doi.org/10.1093/bioinformatics/bti1114 |
+| 2 | Simpson & Durbin (2012), Genome Res 22:549 | 1 | https://doi.org/10.1101/gr.126953.111 |
+| 3 | SGA `SGVisitors.cpp` (`SGTransitiveReductionVisitor`, `SGTrimVisitor`, `SGSmoothingVisitor`), `SGSearch.cpp`, `assemble.cpp` | 2 | https://github.com/jts/sga (read 2026-12-03) |
+
+Evidence file: docs/Evidence/ASSEMBLY-STRINGGRAPH-001-Evidence.md. Algorithm doc: docs/algorithms/Assembly/String_Graph_Assembly.md.
+Oracle: tools/review/oracles/B10/string_graph_oracle.py (data TestData/StringGraph/*.jsonl).
+
+## 2. Test Classes and Tests
+
+`SequenceAssembler_StringGraph_Tests` and `SequenceAssembler_StringGraphCleanup_Tests` (Unit/Alignment), `AssemblyStringGraphFuzzTests` (Fuzzing), `AssembleStringGraphTests` (Mcp.Alignment.Tests).
+
+| Test | Locks |
+|---|---|
+| `TransitiveReduce_LongEdgeImpliedByPath_IsRemoved` | stage 1: 5 + 5 ≤ 10 |
+| `TransitiveReduce_NonTransitiveEdge_IsKept` | path sum 17 > 8, C not shortest edge of B |
+| `TransitiveReduce_FuzzAbsorbsAnOverhangMismatch` | fuzz 0 keeps, fuzz 3 removes |
+| `TransitiveReduce_DoubleStranded_RemovesTheTwinEdgeToo` | bidirected twin removal |
+| `TransitiveReduce_InvalidArguments_Throw` | argument validation |
+| `TransitiveReduce_MatchesPythonOracle_1200Cases` | remaining edge set = independent Python port, 1200 graphs |
+| `AssembleStringGraph_MatchesGenomeOracle_300Genomes` | both-strand error-free reads → one canonical genome contig |
+| `AssembleStringGraph_SingleStrand_ReconstructsGenomeFromForwardReads` | single-strand mode, 100 genomes |
+| `AssembleStringGraph_OppositeStrandReadsJoinOnlyWithReverseComplement` | strand model |
+| `AssembleStringGraph_ContainedReadsAreRemovedAndPlaced` | containment removal + placement |
+| `AssembleStringGraph_TransitiveEdgesAreRemovedBeforeLayout` | reduced graph is a path (n − 1 edges) |
+| `AssembleStringGraph_RepeatLongerThanReads_SplitsUnitigsAtTheBranch` | branch ends unitigs; every unitig occurs in the genome |
+| `AssembleStringGraph_SimpleBubble_IsCollapsedToTheBetterCoveredBranch` / `_DivergentBubble_IsKeptWhenAboveTheLimit` | SGA smoothing |
+| `AssembleStringGraph_ShortDeadEndTip_IsRemovedOnlyWhenRequested` | SGA trim |
+| `AssembleStringGraph_GappedOverlaps_ReconstructGenomeWithAnIndelRead` | gapped overlaps path |
+| `AssembleStringGraph_EmptyNullAndInvalid` | empty / null / validation |
+| Fuzz: `..._RandomReadSets_NeverThrow_Deterministic_WellFormed`, `..._ErrorFreeReads_EveryUnitigOccursInTheGenome` | robustness, determinism, soundness |
+| `CleanStringGraph_MatchesPythonOracle_600Cases` (Cleanup) | edge cap, trim, small repeats, BFS smoothing (simple + complex), cumulative indel limit = independent Python transcription of SGA, 600 graphs, removed reads / edges / six counters (F280-F284); asserts the corpus exercises every visitor |
+| `IndelLimit_SgaCumulativeGapLength_SumsAllGapColumns`, `IndelLimit_DegenerateEmptyInterior_...` | F281: `maxGapLength` = total gap length (2 single-base gaps: limit 1 fails, 2 passes; `CumulativeIndelLength = false` passes); degenerate empty interior |
+| `ComplexBubble_ThreeBranches_IsCollapsedToTheBestCoveredBranch`, `ComplexBubble_BranchesOfDifferentLength_ConvergeAtTheJoin`, `ComplexBubble_MoreBranchesThanMaxWalks_IsNotCollapsed` | F280: BFS walk search, coverage selection, `MaxBubbleWalks` |
+| `SmallRepeat_ShortestEdgeWithLongerCompetitorAtTheOtherEnd_IsRemovedOnlyAboveTheLength` | F282: strict `> LEN` on both sides (14 = 14 not removed, LEN 13 removed) |
+| `EdgeCap_ReadsAboveTheLimitBecomeSuperRepeats_AndLoseAllEdges` | F283: `count > maxEdges` marks both reads, all their edges deleted |
+| `CleanStringGraph_InvalidArguments_Throw`, `AssembleStringGraph_NewOptions_AreValidated` | validation |
+| Fuzz: `CleanStringGraph_RandomGraphs_NeverThrow_Deterministic_OnlyRemoveWhatTheyReport` | 300 random graphs: deterministic, no invented edge, no edge of a removed read, counters consistent |
+| MCP: `AssembleStringGraph_NewSgaOptions_AreValidated_AndDefaultsKeepTheOutput`, `AssembleStringGraph_EdgeCapOne_MarksSuperRepeatsAndSplitsTheAssembly` | new options delegate; defaults unchanged |
+| MCP: `AssembleStringGraph_DefaultIsDoubleStranded_AndDelegatesToTheCore`, `_ReportsTransitiveReduction`, `_ScoringOptionsWithoutIndels_Throw`, `_NullReads_GivesEmptyResult` | wrapper delegation |
+
+## 3. Assumptions
+- Edge-length ties in the reduction are ordered by target node (SGA leaves them unspecified); the oracle uses the same order.
+- Tip removal follows SGA's default 300 since F341 (`MinTipLength` 0 = off; toy genome tests pass 0 because 300 would remove short genome ends; this replaces the earlier opt-in choice). Transitive reduction stays on by default.
+- SGA behaviours made default in R2-WP3: BFS complex-bubble search, cumulative `gapLength` indel limit, `--max-edges` 128; small-repeat resolution stays off (SGA `-r` default: not performed).
+- Vertex visit order = read order and bubble-branch order = search-tree creation order (SGA: undefined); the oracle uses the same.
+- Evidence added in R2-WP3: SGA `GraphSearchTree.h`, `SGSearch.cpp`, `SGVisitors.cpp`, `SGAlgorithms.cpp`, `SGUtil.cpp`, `assemble.cpp`, `Bigraph/*` (read 2026-12-04) | 2 | https://github.com/jts/sga |
+
+
+## R3-WP2 addendum — F341 (A20-2) — `StringGraphOptions.MinTipLength` default 0 -> 300
+
+Tests: SequenceAssembler_StringGraph_Tests.StringGraph_MinTipLength_DefaultIs300_AsSgaAssemble_AndZeroIsOff; MCP minTipLength default 300.
+
+## R4-WP2 addendum (2026-12-05)
+
+Default `MinContigLength` per assembler (F482): see ASSEMBLY-OLC-001.md R4-WP2 addendum; tests `SequenceAssembler_ReferenceDefaults_Tests`, MCP `AssemblyReferenceDefaultsTests`.
+
+
+## R4-WP9d addendum (2026-12-05) — SGA FM-index overlap step and visitors (F610–F613)
+
+New test classes: `SequenceAssembler_FmIndex_Tests`, `SequenceAssembler_StringGraphVisitors_Tests`, fuzz `AssemblyFmIndexFuzzTests`; oracles `tools/review/oracles/B10/sga_fmindex_oracle.py`, `sga_visitors_oracle.py` (embedded `TestData/FmIndex/*.jsonl`).
+
+| Test | Locks |
+|---|---|
+| `Oracle_AllCases_Match` (FmIndex) | 320 cases of the independent Python transcription of SGA: BWT / reverse BWT / suffix array / backward-search intervals (40), exact all (80) and irreducible (80), inexact all (80) and irreducible (40) overlaps (both strands and single strand, seed length / stride, `maxSeeds` aborts) — edges, `isSubstring`, identical pairs, contained reads, aborted reads |
+| `Bwt_OfSmallSet_IsSgaOrder`, `FindInterval_And_Counts_MatchNaiveSearch`, `Bwt_CaseInsensitive_And_RejectsAmbiguityCodes` | `sga index` semantics, backward search vs naive count (300 sets, both strands) |
+| `ExactOverlaps_Equal_SuffixArrayPath_On2400RandomReadSets`, `ExactOverlaps_SingleStrand_Equal_SuffixArrayPath` | differential: same edges, same order, `Position1/2` as `FindAllOverlaps` on the oriented reads (F421 path) |
+| `ContainedReads_Equal_ExactContainment_On2400RandomReadSets_WithDuplicatesAndSubstrings` | FM containment (`isSubstring` + identical) = `FindContainersExact` contained set |
+| `IrreducibleOverlaps_AreSubsetOfAllOverlaps_AndKeepTheReducedGraph`, `SubstringRead_IsFlagged_AndHasNoOverlapsOfItsOwn` | `processIrreducibleBlocks`: subset, same connected components, strictly smaller on > 100 of 600 sets; a substring read is flagged |
+| `InexactOverlaps_AreWithinErrorRate_AndMatchBruteForce_OnErrorFreeAndNoisyReads` | every reported overlap within `errorRate` |
+| `AssembleStringGraph_FmIndexMethod_GivesTheSameAssemblyAsTheSuffixArray`, `..._ErrorFreeGenomeIsOneContig_WithAndWithoutIrreducibleFilter`, `..._WithIndels_Throws`, `FindOverlapsFmIndex_ArgumentValidation`, `MaxSeeds_AbortsTheSearchOfAReadWithTooManySeeds` | opt-in `OverlapMethod.FmIndex`: identical contigs and summary on 120 read sets; genome reconstruction; validation |
+| `Timing_20kReads_100bp` (Explicit) | speed of the two paths |
+| `Oracle_Stats_Duplicates_ContainedVertices_Match` (Visitors) | 400 graphs: `SGGraphStatsVisitor`, `SGDuplicateVisitor`, `SGContainRemoveVisitor` equal to the Python transcription |
+| `Stats_ToString_IsSgaPrintfLine_AndClassifiesVertices`, `Duplicate_*`, `Pipeline_ReportsInputAndFinalStats_*`, `ArgumentValidation` | statistics line, duplicate rule, summary fields |
+| Fuzz: `FindOverlapsFmIndex_RandomReadSets_NeverThrow_Deterministic_ValidOverlaps`, `ExactOverlaps_ArbitraryReadSets_EqualSuffixArray_WhenSubstringFree` | 400 + 300 random sets (2-letter alphabets, lower case, seeds, aborts) |
+| MCP: `FindOverlapsFmIndex_*`, `StringGraphStats_*`, `AssembleStringGraph_FmIndexOption_*` (Mcp.Alignment.Tests) | delegation and defaults |
+
+Assumptions: SGA's `std::sort`/`std::unique` on equal left ranges and the visit order of vertices are unspecified (stable order used); the plain-array BWT replaces the run-length BWT (identical results).
+
+
+## R6-WP2 addendum (F693-F695): SGA remodelling containment removal
+
+API: `ProcessSgaStringGraph(IReadOnlyList<SgaVertexInput>, IReadOnlyList<SgaOverlapInput>, SgaGraphOptions?, removeIdentical = false, removeContained = true)` -> `SgaGraphResult`; MCP `process_sga_string_graph`.
+Oracle: `tools/review/oracles/B10/sga_remodel_oracle.py` (150 graphs -> `sga_remodel_oracle.jsonl`).
+Tests (`Unit/Alignment/SequenceAssembler_StringGraphRemodel_R6WP2_Tests`): `ProcessSgaStringGraph_MatchesOracle_150Graphs`, `ProcessSgaStringGraph_Remodel_ReconnectsNeighboursOfARemovedContainedRead`, `ProcessSgaStringGraph_IdenticalVisitor_RemovesOneOfTwoIdenticalReads`, `ProcessSgaStringGraph_ArgumentAndDefaults`, `SgaCoordinateAlgebra_InferTransitiveOverlap_ThroughTheGraph`; fuzz `AssemblyR6Wp2FuzzTests.ProcessSgaStringGraph_RandomGraphs_HoldInvariants`; MCP `IdbaUdSgaToolsTests.ProcessSgaStringGraph_Binding_DelegatesToCore_AndRejectsNull`.
+Assumptions: vertex visit order = ascending id (SGA hash order unspecified); `std::sort` and `std::priority_queue` ties as libstdc++.

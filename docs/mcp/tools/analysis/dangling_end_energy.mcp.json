@@ -6,14 +6,15 @@
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.GetDanglingEndEnergy",
   "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L649",
-  "description": "NNDB Turner 2004 dangling-end stacking energy (kcal/mol at 37C) for a single unpaired base on an RNA helix end. Key = closing5' + dangling + closing3'; unknown key -> 0.",
+  "description": "NNDB Turner 2004 dangling-end stacking energy (kcal/mol at 37C) for a single unpaired base on an RNA helix end. 3' dangle sits 3' of closingBase5, 5' dangle 5' of closingBase3 (= ViennaRNA dangle3_37/dangle5_37); case-insensitive, T read as U; unknown dangling base = max over A/C/G/U; non-canonical closing pair -> 0.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "closingBase5": { "type": "string", "description": "Closing pair 5' base", "minLength": 1, "maxLength": 1 },
       "closingBase3": { "type": "string", "description": "Closing pair 3' base", "minLength": 1, "maxLength": 1 },
       "danglingBase": { "type": "string", "description": "Dangling base", "minLength": 1, "maxLength": 1 },
-      "is3Prime": { "type": "boolean", "description": "True for 3' dangle, false for 5'" }
+      "is3Prime": { "type": "boolean", "description": "True for 3' dangle, false for 5'" },
+      "temperature": { "type": "number", "description": "Absolute temperature in Kelvin (default 310.15 = 37 C); Turner 2004 parameters rescaled with their enthalpies", "default": 310.15, "exclusiveMinimum": 0 }
     },
     "required": ["closingBase5", "closingBase3", "danglingBase", "is3Prime"]
   },

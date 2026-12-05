@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "clean_string_graph",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.CleanStringGraph",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.StringGraphCleanup.cs#L41",
+  "description": "The graph clean-up of SGA assemble on an already transitively reduced string graph, in SGA order: edge cap (--max-edges, super repeats), tip trimming (SGTrimVisitor, minTipLength / tipRounds), small-repeat resolution (SGSmallRepeatResolveVisitor), and variation smoothing (SGSmoothingVisitor with the SGSearch breadth-first walk search, bubbleRounds). Input: the sequence of every oriented node (node 2r / 2r+1 = read r forward / reverse complement when doubleStranded), the dovetail edges, and per-read coverage. Returns per-read removal flags, the remaining edges and the counts of super-repeat reads, tip reads, small-repeat edges, bubbles (complex = more than two branches) and bubble reads. Defaults are SGA's (see assemble_string_graph).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "nodeSequences": {
+        "type": "array",
+        "description": "Sequence of every oriented node."
+      },
+      "edges": {
+        "type": "array",
+        "description": "Dovetail edges {from, to, overhang, overlap} (with their twins when doubleStranded)."
+      },
+      "coverage": {
+        "type": "array",
+        "description": "Coverage of every read (>= 1); one entry per read (nodes / strand count)."
+      },
+      "doubleStranded": {
+        "type": "boolean",
+        "description": "Two oriented nodes per read (bidirected graph).",
+        "default": true
+      },
+      "minTipLength": {
+        "type": "integer",
+        "description": "Remove dead-end unitigs shorter than this many bases (SGA -l; default 300); 0 = no tip removal.",
+        "default": 300
+      },
+      "tipRounds": {
+        "type": "integer",
+        "description": "Maximum tip-removal rounds (SGA -x, default 10).",
+        "default": 10
+      },
+      "bubbleRounds": {
+        "type": "integer",
+        "description": "Bubble-removal rounds (SGA -b, default 3); 0 = keep every bubble.",
+        "default": 3
+      },
+      "maxBubbleDivergence": {
+        "type": "number",
+        "description": "Maximum divergence of a removed bubble branch (SGA -d, default 0.05).",
+        "default": 0.05
+      },
+      "maxBubbleGapDivergence": {
+        "type": "number",
+        "description": "Maximum gap divergence (SGA -g, default 0.01).",
+        "default": 0.01
+      },
+      "maxBubbleIndelLength": {
+        "type": "integer",
+        "description": "Maximum indel length (SGA --max-indel, default 20).",
+        "default": 20
+      },
+      "cumulativeIndelLength": {
+        "type": "boolean",
+        "description": "true (default, SGA): cumulative indel length; false = longest single indel run.",
+        "default": true
+      },
+      "maxBubbleWalks": {
+        "type": "integer",
+        "description": "Most branches of a bubble (SGA MAX_WALKS, default 10).",
+        "default": 10
+      },
+      "maxBubbleDistance": {
+        "type": "integer",
+        "description": "Longest bubble walk in bases (SGA MAX_DISTANCE, default 5000).",
+        "default": 5000
+      },
+      "smallRepeatResolveLength": {
+        "type": "integer",
+        "description": "Small-repeat resolution length (SGA -r); 0 (default) = off.",
+        "default": 0
+      },
+      "maxEdges": {
+        "type": "integer",
+        "description": "Edge cap per read (SGA --max-edges, default 128).",
+        "default": 128
+      },
+      "fuzz": {
+        "type": "integer",
+        "description": "Fuzz carried in the options (SGA FUZZ = 10; the clean-up itself does not reduce edges).",
+        "default": 10
+      },
+      "removeDuplicateEdges": {
+        "type": "boolean",
+        "description": "SGA SGDuplicateVisitor (default true): keep only the shortest of several edges of a vertex in one direction to the same neighbour vertex.",
+        "default": true
+      }
+    },
+    "required": [
+      "nodeSequences",
+      "edges",
+      "coverage"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "removedReads": {
+        "type": "array"
+      },
+      "edges": {
+        "type": "array"
+      },
+      "superRepeatReads": {
+        "type": "integer"
+      },
+      "tipReads": {
+        "type": "integer"
+      },
+      "smallRepeatEdges": {
+        "type": "integer"
+      },
+      "bubbles": {
+        "type": "integer"
+      },
+      "complexBubbles": {
+        "type": "integer"
+      },
+      "bubbleReads": {
+        "type": "integer"
+      },
+      "duplicateEdges": {
+        "type": "integer"
+      },
+      "inputStats": {
+        "type": "string"
+      },
+      "finalStats": {
+        "type": "string"
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "Invalid argument (null input, out-of-range value or invalid combination); the message names the parameter"
+    }
+  ],
+  "examples": []
+}

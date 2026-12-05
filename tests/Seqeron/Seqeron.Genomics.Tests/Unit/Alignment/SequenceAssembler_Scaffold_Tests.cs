@@ -152,30 +152,38 @@ public class SequenceAssembler_Scaffold_Tests
         });
     }
 
-    // S2 — A link whose endpoint is out of range is ignored; the contigs remain unjoined.
+    // S2 — A link whose endpoint is out of range is invalid input (silently dropping it would hide a caller
+    // bug: the mate pair's evidence vanishes). Validated eagerly with ArgumentOutOfRangeException.
     [Test]
-    public void Scaffold_OutOfRangeLink_Ignored()
+    public void Scaffold_OutOfRangeLink_Throws()
     {
         var contigs = new[] { "AA", "TT" };
-        var links = new[] { (0, 5, 2) };
 
-        var scaffolds = SequenceAssembler.Scaffold(contigs, links);
-
-        Assert.That(scaffolds, Is.EqualTo(new[] { "AA", "TT" }),
-            "An out-of-range contig2 index (5) is ignored, leaving two single-contig scaffolds.");
+        Assert.Multiple(() =>
+        {
+            var high = Assert.Throws<ArgumentOutOfRangeException>(
+                () => SequenceAssembler.Scaffold(contigs, new[] { (0, 5, 2) }));
+            Assert.That(high!.ActualValue, Is.EqualTo(5));
+            Assert.Throws<ArgumentOutOfRangeException>(() => SequenceAssembler.Scaffold(contigs, new[] { (2, 0, 2) }));
+            Assert.Throws<ArgumentOutOfRangeException>(() => SequenceAssembler.Scaffold(contigs, new[] { (-1, 1, 2) }));
+            Assert.Throws<ArgumentOutOfRangeException>(() => SequenceAssembler.Scaffold(Array.Empty<string>(), new[] { (0, 0, 2) }));
+            Assert.Throws<ArgumentOutOfRangeException>(() => SequenceAssembler.Scaffold(
+                contigs, new[] { new SequenceAssembler.ScaffoldLink(0, 2, 1) }));
+        });
     }
 
-    // S3 — A self-link (contig1 == contig2) is ignored.
+    // S3 — A self-link (contig1 == contig2) cannot order a contig after itself: ArgumentException.
     [Test]
-    public void Scaffold_SelfLink_Ignored()
+    public void Scaffold_SelfLink_Throws()
     {
         var contigs = new[] { "AA", "TT" };
-        var links = new[] { (0, 0, 2) };
 
-        var scaffolds = SequenceAssembler.Scaffold(contigs, links);
-
-        Assert.That(scaffolds, Is.EqualTo(new[] { "AA", "TT" }),
-            "A self-link cannot order a contig after itself and is ignored.");
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentException>(() => SequenceAssembler.Scaffold(contigs, new[] { (0, 0, 2) }));
+            Assert.Throws<ArgumentException>(() => SequenceAssembler.Scaffold(
+                contigs, new[] { new SequenceAssembler.ScaffoldLink(1, 1, 2, true, false) }));
+        });
     }
 
     // S4 — Null contigs must throw, matching sibling input-validation conventions (MergeContigs).
@@ -195,7 +203,7 @@ public class SequenceAssembler_Scaffold_Tests
     {
         var contigs = new[] { "AA" };
 
-        Assert.That(() => SequenceAssembler.Scaffold(contigs, null!),
+        Assert.That(() => SequenceAssembler.Scaffold(contigs, (IReadOnlyList<(int, int, int)>)null!),
             NUnit.Framework.Throws.TypeOf<ArgumentNullException>(),
             "Null links is invalid input and must throw ArgumentNullException.");
     }
@@ -255,6 +263,379 @@ public class SequenceAssembler_Scaffold_Tests
 
         Assert.That(scaffolds, Is.Empty,
             "No contigs means no scaffolds.");
+    }
+
+    #endregion
+
+    #region Greedy path selection, orientation and overlaps (B10 review, F16-F18)
+
+    // Expected values below were produced by the independent Python oracle recorded in
+    // docs/Evidence/ASSEMBLY-SCAFFOLD-001-Evidence.md (Huson, Reinert & Myers 2002 Algorithm 5.1
+    // greedy over contig end nodes; Biopython reverse complement; ABySS MergeContigs overlap rule;
+    // NCBI AGP v2.1 unknown gap = 100).
+
+    private static string Gap(int n) => new('N', n);
+
+    // F16 — a link INTO a lower-index contig was dropped because scaffolds were started at every
+    // unused index in ascending order (old: ["AA","TT"]).
+    [Test]
+    public void Scaffold_LinkIntoLowerIndexContig_IsJoined()
+    {
+        var scaffolds = SequenceAssembler.Scaffold(new[] { "AA", "TT" }, new[] { (1, 0, 2) });
+        Assert.That(scaffolds, Is.EqualTo(new[] { "TTNNAA" }));
+    }
+
+    [Test]
+    public void Scaffold_PredecessorOfFirstContig_StartsTheScaffold()
+    {
+        var scaffolds = SequenceAssembler.Scaffold(new[] { "AA", "CC", "GG" }, new[] { (2, 0, 1), (0, 1, 1) });
+        Assert.That(scaffolds, Is.EqualTo(new[] { "GGNAANCC" }), "path 2→0→1 (old: AANCC, GG)");
+    }
+
+    // A second successor at an already-joined end is a conflict and is not used (old code
+    // skipped the placed target and took the next link: CCNGG).
+    [Test]
+    public void Scaffold_SecondSuccessorOfJoinedEnd_IsRejected()
+    {
+        var scaffolds = SequenceAssembler.Scaffold(new[] { "AA", "CC", "GG" }, new[] { (1, 0, 1), (1, 2, 1) });
+        Assert.That(scaffolds, Is.EqualTo(new[] { "CCNAA", "GG" }));
+    }
+
+    [Test]
+    public void Scaffold_HeavierLinkWins_RegardlessOfInputOrder()
+    {
+        var contigs = new[] { "AAAA", "CCCC", "GGGG" };
+        var links = new[]
+        {
+            new SequenceAssembler.ScaffoldLink(0, 1, 2, Weight: 1),
+            new SequenceAssembler.ScaffoldLink(0, 2, 3, Weight: 5),
+        };
+        Assert.That(SequenceAssembler.Scaffold(contigs, links), Is.EqualTo(new[] { "AAAANNNGGGG", "CCCC" }),
+            "mate-edges are taken in descending weight (Huson et al. 2002 Alg. 5.1)");
+    }
+
+    [Test]
+    public void Scaffold_CycleClosingLink_IsRejected()
+    {
+        var scaffolds = SequenceAssembler.Scaffold(new[] { "AA", "CC", "GG" }, new[] { (2, 0, 1), (0, 1, 1), (1, 2, 1) });
+        Assert.That(scaffolds, Is.EqualTo(new[] { "GGNAANCC" }), "1→2 would close the cycle 2→0→1→2");
+    }
+
+    [TestCase(false, true, "AACGNNNGCAA")]
+    [TestCase(true, false, "GCAANNNAACG")]
+    [TestCase(true, true, "TTGCNNNAACG")]
+    public void Scaffold_OrientedLink_ReverseComplementsContigs(bool rev1, bool rev2, string expected)
+    {
+        var links = new[] { new SequenceAssembler.ScaffoldLink(0, 1, 3, rev1, rev2) };
+        Assert.That(SequenceAssembler.Scaffold(new[] { "AACG", "TTGC" }, links), Is.EqualTo(new[] { expected }));
+    }
+
+    [Test]
+    public void Scaffold_OrientedChain_FollowsBidirectedPath()
+    {
+        var contigs = new[] { "ACCA", "GGTT", "CATG" };
+        var consistent = new[]
+        {
+            new SequenceAssembler.ScaffoldLink(0, 1, 2, Contig2Reversed: true),
+            new SequenceAssembler.ScaffoldLink(1, 2, 4, Contig1Reversed: true),
+        };
+        var inconsistent = new[]
+        {
+            new SequenceAssembler.ScaffoldLink(0, 1, 2, Contig2Reversed: true),
+            new SequenceAssembler.ScaffoldLink(1, 2, 4),
+        };
+        Assert.Multiple(() =>
+        {
+            Assert.That(SequenceAssembler.Scaffold(contigs, consistent), Is.EqualTo(new[] { "ACCANNAACCNNNNCATG" }));
+            Assert.That(SequenceAssembler.Scaffold(contigs, inconsistent), Is.EqualTo(new[] { "ACCANNAACC", "CATG" }),
+                "1+→2+ needs contig 1's 3′ end, already joined to contig 0");
+        });
+    }
+
+    [TestCase("ACGTAC", "TACGGA", "ACGTACGGA")]
+    [TestCase("ACGTNC", "TACGGA", "ACGTACGGA")]
+    public void Scaffold_NegativeGapWithAgreeingOverlap_IsCollapsed(string a, string b, string expected)
+    {
+        Assert.That(SequenceAssembler.Scaffold(new[] { a, b }, new[] { (0, 1, -3) }), Is.EqualTo(new[] { expected }),
+            "an overlap of −d agreeing bases is merged (Jackman et al. 2017; ABySS MergeContigs)");
+    }
+
+    [Test]
+    public void Scaffold_NegativeGapWithMismatchedOverlap_EmitsUnknownGap()
+    {
+        Assert.That(SequenceAssembler.Scaffold(new[] { "ACGTAC", "TTCGGA" }, new[] { (0, 1, -3) }),
+            Is.EqualTo(new[] { "ACGTAC" + Gap(100) + "TTCGGA" }));
+    }
+
+    [Test]
+    public void Scaffold_NegativeGapOverlapOnReverseComplement_IsCollapsed()
+    {
+        var links = new[] { new SequenceAssembler.ScaffoldLink(0, 1, -2, Contig2Reversed: true) };
+        Assert.That(SequenceAssembler.Scaffold(new[] { "GGATCC", "TTTGG" }, links), Is.EqualTo(new[] { "GGATCCAAA" }));
+    }
+
+    [Test]
+    public void Scaffold_OverlapThenGap_Chain()
+    {
+        var scaffolds = SequenceAssembler.Scaffold(new[] { "AAACG", "CGTTT", "GGGG" }, new[] { (0, 1, -2), (1, 2, 3) });
+        Assert.That(scaffolds, Is.EqualTo(new[] { "AAACGTTTNNNGGGG" }));
+    }
+
+    [Test]
+    public void Scaffold_ScaffoldsOrderedByLowestContigIndex()
+    {
+        Assert.That(SequenceAssembler.Scaffold(new[] { "AAA", "CCC", "GGG" }, new[] { (2, 1, 4) }),
+            Is.EqualTo(new[] { "AAA", "GGGNNNNCCC" }));
+    }
+
+    [Test]
+    public void Scaffold_LinkWeightBelowOne_Throws()
+    {
+        var links = new[] { new SequenceAssembler.ScaffoldLink(0, 1, 3, Weight: 0) };
+        Assert.Throws<ArgumentOutOfRangeException>(() => SequenceAssembler.Scaffold(new[] { "AA", "CC" }, links));
+    }
+
+    #endregion
+
+    // A5-4a — the length of the unknown-size gap is a parameter (default 100 = NCBI AGP v2.1; ABySS / SSPACE emit a
+    // single n). Oracle: tools/review/oracles/B10/wp4_oracle.py (scaffold_oracle.py with UNKNOWN = 1 / 7 / 100); 750
+    // random cases per seed x 7 seeds (zero and unresolved negative links, reversed contigs) equal the C# output.
+    [TestCase(1)]
+    [TestCase(7)]
+    [TestCase(100)]
+    public void Scaffold_UnknownGapLength_SetsTheZeroAndUnresolvedNegativeGaps(int unknownGapLength)
+    {
+        var contigs = new[] { "ACGTAC", "TTCGGA", "GGGCCC" };
+        var links = new[] { (0, 1, 0), (1, 2, -4) };                // zero gap; negative gap whose 4 bases do not agree
+
+        var scaffold = SequenceAssembler.Scaffold(contigs, links, 'N', unknownGapLength).Single();
+
+        Assert.That(scaffold, Is.EqualTo("ACGTAC" + new string('N', unknownGapLength) + "TTCGGA" + new string('N', unknownGapLength) + "GGGCCC"));
+    }
+
+    [Test]
+    public void Scaffold_UnknownGapLength_DoesNotChangePositiveOrCollapsedGaps()
+    {
+        var contigs = new[] { "ACGTAC", "TTCGGA", "CGGATT" };
+        var links = new[] { (0, 1, 3), (1, 2, -4) };                // 3 N; CGGA overlap collapses
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(SequenceAssembler.Scaffold(contigs, links, 'N', 1).Single(), Is.EqualTo("ACGTAC" + "NNN" + "TTCGGATT"));
+            Assert.That(SequenceAssembler.Scaffold(contigs, links).Single(), Is.EqualTo(SequenceAssembler.Scaffold(contigs, links, 'N', 100).Single()),
+                "default unknownGapLength is 100");
+            Assert.That(SequenceAssembler.DefaultUnknownGapLength, Is.EqualTo(100));
+        });
+    }
+
+    [TestCase(0)]
+    [TestCase(-1)]
+    public void Scaffold_UnknownGapLengthBelowOne_Throws(int unknownGapLength)
+    {
+        Assert.That(() => SequenceAssembler.Scaffold(new[] { "ACGT" }, Array.Empty<(int, int, int)>(), 'N', unknownGapLength),
+            NUnit.Framework.Throws.InstanceOf<ArgumentOutOfRangeException>());
+    }
+
+    #region Interleaving merge (Huson et al. 2002 Alg. 5.2) and transitive reduction (§2.3) — R1-WP15 (A5-1, A5-3)
+
+    // Reference values: tools/review/oracles/B10/scaffold_zipper_oracle.py (independent port, absolute-coordinate paths).
+    private static readonly string[] Abc = { "AAAAAAAAAA", "CCCCCCCCCC", "GGGGGGGGGG" };
+    private static string N(int n) => new('N', n);
+
+    [Test]
+    public void Scaffold_StdDevLink_ZippersContigIntoPathInterior()
+    {
+        // A->C (30, no sigma) joins end to end; A->B (5, sigma 1) hits the interior of that path: B is
+        // interleaved between A and C, the C gap becoming 30 - 5 - 10 = 15 (Huson et al. Alg. 5.2).
+        var links = new[]
+        {
+            new SequenceAssembler.ScaffoldLink(0, 2, 30, Weight: 5),
+            new SequenceAssembler.ScaffoldLink(0, 1, 5, Weight: 3, StdDev: 1),
+        };
+
+        Assert.That(SequenceAssembler.Scaffold(Abc, links).Single(),
+            Is.EqualTo(Abc[0] + N(5) + Abc[1] + N(15) + Abc[2]));
+    }
+
+    [Test]
+    public void Scaffold_ZeroStdDev_LinkIntoPathInterior_StaysAConflict()
+    {
+        var links = new[]
+        {
+            new SequenceAssembler.ScaffoldLink(0, 2, 30, Weight: 5),
+            new SequenceAssembler.ScaffoldLink(0, 1, 5, Weight: 3),
+        };
+
+        Assert.That(SequenceAssembler.Scaffold(Abc, links),
+            Is.EqualTo(new[] { Abc[0] + N(30) + Abc[2], Abc[1] }), "unchanged behaviour when sigma is unset");
+    }
+
+    [Test]
+    public void Scaffold_ZipperWithUnhappyMajority_IsRejected()
+    {
+        // Interleaving B gains 3 happy (A->B) but turns both B->C links (weight 2 each, 40 / 50 apart vs. 15) unhappy.
+        var links = new[]
+        {
+            new SequenceAssembler.ScaffoldLink(0, 2, 30, Weight: 5, StdDev: 1),
+            new SequenceAssembler.ScaffoldLink(0, 1, 5, Weight: 3, StdDev: 1),
+            new SequenceAssembler.ScaffoldLink(1, 2, 40, Weight: 2, StdDev: 1),
+            new SequenceAssembler.ScaffoldLink(1, 2, 50, Weight: 2, StdDev: 1),
+        };
+
+        Assert.That(SequenceAssembler.Scaffold(Abc, links),
+            Is.EqualTo(new[] { Abc[0] + N(30) + Abc[2], Abc[1] }));
+    }
+
+    [Test]
+    public void Scaffold_ZipperWithHappyChord_IsAccepted()
+    {
+        var links = new[]
+        {
+            new SequenceAssembler.ScaffoldLink(0, 2, 30, Weight: 5, StdDev: 1),
+            new SequenceAssembler.ScaffoldLink(0, 1, 5, Weight: 3, StdDev: 1),
+            new SequenceAssembler.ScaffoldLink(1, 2, 15, Weight: 1, StdDev: 1),
+        };
+
+        Assert.That(SequenceAssembler.Scaffold(Abc, links).Single(),
+            Is.EqualTo(Abc[0] + N(5) + Abc[1] + N(15) + Abc[2]));
+    }
+
+    [Test]
+    public void Scaffold_ZipperOfReversedContig_ReverseComplementsIt()
+    {
+        var contigs = new[] { Abc[0], "TTTTGGGGGG", Abc[2] };      // contig 1 is the reverse complement of CCCCCCAAAA
+        var links = new[]
+        {
+            new SequenceAssembler.ScaffoldLink(0, 2, 30, Weight: 5),
+            new SequenceAssembler.ScaffoldLink(0, 1, 5, Contig2Reversed: true, Weight: 3, StdDev: 1),
+        };
+
+        Assert.That(SequenceAssembler.Scaffold(contigs, links).Single(),
+            Is.EqualTo(Abc[0] + N(5) + "CCCCCCAAAA" + N(15) + Abc[2]));
+    }
+
+    [Test]
+    public void Scaffold_ZipperWhoseContigsOverlapUnconfirmed_IsRejected()
+    {
+        // A->C (12) puts C at 22..32; guided by A->B (5) B would sit at 15..25, overlapping C by 3 bases
+        // that do not agree (C vs G): Alg. 5.2 fails ("no such alignment exists").
+        var links = new[]
+        {
+            new SequenceAssembler.ScaffoldLink(0, 2, 12, Weight: 5),
+            new SequenceAssembler.ScaffoldLink(0, 1, 5, Weight: 3, StdDev: 1),
+        };
+
+        Assert.That(SequenceAssembler.Scaffold(Abc, links), Is.EqualTo(new[] { Abc[0] + N(12) + Abc[2], Abc[1] }));
+    }
+
+    [Test]
+    public void Scaffold_ZipperGuideImplyingOverlapLongerThanAContig_IsRejected()
+    {
+        var links = new[]
+        {
+            new SequenceAssembler.ScaffoldLink(0, 2, 30, Weight: 5),
+            new SequenceAssembler.ScaffoldLink(0, 1, -11, Weight: 3, StdDev: 1),   // 11 > 10 bases overlap
+        };
+
+        Assert.That(SequenceAssembler.Scaffold(Abc, links), Is.EqualTo(new[] { Abc[0] + N(30) + Abc[2], Abc[1] }));
+    }
+
+    [Test]
+    public void Scaffold_ZipperWhoseContigsOverlapConfirmed_CollapsesTheOverlap()
+    {
+        var contigs = new[] { Abc[0], "CCCCCCCGGG", Abc[2] };    // B's last 3 bases = C's first 3
+        var links = new[]
+        {
+            new SequenceAssembler.ScaffoldLink(0, 2, 12, Weight: 5),
+            new SequenceAssembler.ScaffoldLink(0, 1, 5, Weight: 3, StdDev: 1),
+        };
+
+        Assert.That(SequenceAssembler.Scaffold(contigs, links).Single(),
+            Is.EqualTo(Abc[0] + N(5) + "CCCCCCCGGGGGGGGGG"));
+    }
+
+    [Test]
+    public void Scaffold_StdDevOnEndToEndLinks_GivesTheSameScaffoldAsWithout()
+    {
+        var plain = new[] { new SequenceAssembler.ScaffoldLink(0, 1, 3), new SequenceAssembler.ScaffoldLink(1, 2, 2) };
+        var withSigma = new[] { new SequenceAssembler.ScaffoldLink(0, 1, 3, StdDev: 1), new SequenceAssembler.ScaffoldLink(1, 2, 2, StdDev: 2) };
+
+        Assert.That(SequenceAssembler.Scaffold(Abc, withSigma), Is.EqualTo(SequenceAssembler.Scaffold(Abc, plain)));
+    }
+
+    [TestCase(-1.0)]
+    [TestCase(double.NaN)]
+    [TestCase(double.PositiveInfinity)]
+    public void Scaffold_InvalidStdDev_Throws(double stdDev)
+    {
+        var links = new[] { new SequenceAssembler.ScaffoldLink(0, 1, 3, StdDev: stdDev) };
+        Assert.That(() => SequenceAssembler.Scaffold(Abc, links), NUnit.Framework.Throws.InstanceOf<ArgumentOutOfRangeException>());
+    }
+
+    [Test]
+    public void TransitiveReduceLinks_LongEdgeImpliedByPath_IsRemovedAndWeightsGrow()
+    {
+        // 0->1 (5), 1->2 (5), contig 1 has length 10: path length 5 + 10 + 5 = 20 = l(0->2); sigma 1 each.
+        var links = new[]
+        {
+            new SequenceAssembler.ScaffoldLink(0, 1, 5, Weight: 1, StdDev: 1),
+            new SequenceAssembler.ScaffoldLink(1, 2, 5, Weight: 1, StdDev: 1),
+            new SequenceAssembler.ScaffoldLink(0, 2, 20, Weight: 3, StdDev: 1),
+        };
+
+        var reduced = SequenceAssembler.TransitiveReduceLinks(new[] { 10, 10, 10 }, links);
+
+        Assert.That(reduced, Is.EqualTo(new[]
+        {
+            new SequenceAssembler.ScaffoldLink(0, 1, 5, Weight: 4, StdDev: 1),
+            new SequenceAssembler.ScaffoldLink(1, 2, 5, Weight: 4, StdDev: 1),
+        }));
+    }
+
+    [Test]
+    public void TransitiveReduceLinks_LengthOutsideTolerance_IsKept()
+    {
+        var links = new[]
+        {
+            new SequenceAssembler.ScaffoldLink(0, 1, 5, StdDev: 1),
+            new SequenceAssembler.ScaffoldLink(1, 2, 5, StdDev: 1),
+            new SequenceAssembler.ScaffoldLink(0, 2, 40, StdDev: 1),   // |40 - 20| = 20 > 3 max(1, sqrt 2)
+        };
+
+        Assert.That(SequenceAssembler.TransitiveReduceLinks(new[] { 10, 10, 10 }, links), Is.EqualTo(links));
+    }
+
+    [Test]
+    public void TransitiveReduceLinks_ToleranceUsesTheLargerSigma()
+    {
+        // |36 - 30| = 6 <= 3 * max(sigma(e) = 1, sigma(P) = sqrt(25 + 25) = 7.07)
+        var links = new[]
+        {
+            new SequenceAssembler.ScaffoldLink(0, 1, 10, StdDev: 5),
+            new SequenceAssembler.ScaffoldLink(1, 2, 10, StdDev: 5),
+            new SequenceAssembler.ScaffoldLink(0, 2, 36, Weight: 3, StdDev: 1),
+        };
+
+        Assert.That(SequenceAssembler.TransitiveReduceLinks(new[] { 10, 10, 10 }, links).Select(l => l.Weight), Is.EqualTo(new[] { 4, 4 }));
+    }
+
+    [Test]
+    public void Scaffold_TransitiveReductionFlag_RemovesTheImpliedLinkBeforeMerging()
+    {
+        var links = new[]
+        {
+            new SequenceAssembler.ScaffoldLink(0, 1, 5),
+            new SequenceAssembler.ScaffoldLink(1, 2, 5),
+            new SequenceAssembler.ScaffoldLink(0, 2, 20, Weight: 9),   // heaviest: wins first without reduction
+        };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(SequenceAssembler.Scaffold(Abc, links, transitiveReduction: true).Single(),
+                Is.EqualTo(Abc[0] + N(5) + Abc[1] + N(5) + Abc[2]));
+            Assert.That(SequenceAssembler.Scaffold(Abc, links),
+                Is.EqualTo(new[] { Abc[0] + N(20) + Abc[2], Abc[1] }), "default: no reduction, behaviour unchanged");
+        });
     }
 
     #endregion

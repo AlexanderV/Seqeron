@@ -82,14 +82,15 @@ public class MiRnaAnalyzerTests
     }
 
     [Test]
-    public void AnalyzeTargetContext_EndPosition_ScoresAboveMiddle()
+    public void AnalyzeTargetContext_EndPosition_MoreRepressedThanMiddle()
     {
-        // Grimson et al. (2007): sites away from the centre of the UTR are more effective.
+        // Grimson et al. (2007): sites away from the centre of the UTR are more effective, i.e. a more negative
+        // (TargetScan 5.0 position contribution −0.033 mid-UTR vs −0.037 four nt from the end).
         string mrna = new string('A', 100);
         var contextMiddle = AnalyzeTargetContext(mrna, 40, 50);
         var contextEnd = AnalyzeTargetContext(mrna, 90, 95);
 
-        Assert.That(contextEnd.ContextScore, Is.GreaterThan(contextMiddle.ContextScore));
+        Assert.That(contextEnd.ContextScore, Is.LessThan(contextMiddle.ContextScore));
     }
 
     [Test]
@@ -169,27 +170,27 @@ public class MiRnaAnalyzerTests
     #region Utility Tests
 
     [Test]
-    public void CalculateGcContent_HighGC_CorrectValue()
+    public void CalculateGcFraction_HighGC_CorrectValue()
     {
         string seq = "GGGGCCCC";
-        double gc = CalculateGcContent(seq);
+        double gc = CalculateGcFraction(seq);
 
         Assert.That(gc, Is.EqualTo(1.0));
     }
 
     [Test]
-    public void CalculateGcContent_NoGC_Zero()
+    public void CalculateGcFraction_NoGC_Zero()
     {
         string seq = "AAAAUUUU";
-        double gc = CalculateGcContent(seq);
+        double gc = CalculateGcFraction(seq);
 
         Assert.That(gc, Is.EqualTo(0));
     }
 
     [Test]
-    public void CalculateGcContent_EmptySequence_Zero()
+    public void CalculateGcFraction_EmptySequence_Zero()
     {
-        Assert.That(CalculateGcContent(""), Is.EqualTo(0));
+        Assert.That(CalculateGcFraction(""), Is.EqualTo(0));
     }
 
     [Test]

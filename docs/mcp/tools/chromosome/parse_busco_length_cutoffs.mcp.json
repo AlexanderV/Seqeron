@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "parse_busco_length_cutoffs",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "GenomeAssemblyAnalyzer.ParseBuscoLengthCutoffs",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L104",
+  "description": "Parses the text of a BUSCO odb10 lengths_cutoff file ('busco_id ? sd length' per line): column 3 is the standard deviation (0 becomes 1, BUSCO _load_length) and column 4 the mean length. Input of assess_profile_completeness (which takes the same text).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "text": {
+        "type": "string",
+        "description": "File content."
+      },
+      "datasetVersion": {
+        "type": "string",
+        "description": "'odb10' (default: columns id ? sd length) or 'odb12.2' (columns id median scaled_MAD; meanLength = median, sigma = scaled MAD, no 0 -> 1 replacement)."
+      }
+    },
+    "required": [
+      "text"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "description": "{id, meanLength, sigma} per BUSCO.",
+        "items": {
+          "type": "object"
+        }
+      }
+    },
+    "required": [
+      "items"
+    ]
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "text is null"
+    },
+    {
+      "code": 4002,
+      "message": "a line has fewer than 4 columns or a non-numeric value"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Zero sigma becomes 1",
+      "input": {
+        "text": "10001at2\t0\t12.5\t312.0\n10002at2\t0\t0\t450\n"
+      },
+      "output": "items: [{id 10001at2, meanLength 312, sigma 12.5}, {id 10002at2, meanLength 450, sigma 1}]"
+    }
+  ]
+}

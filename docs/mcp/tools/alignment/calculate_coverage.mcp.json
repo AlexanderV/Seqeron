@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.CalculateCoverage",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L772",
-  "description": "Maps each read to its best-matching position on the reference (≥ minOverlap matching bases) and returns per-base coverage depth as an integer array of length reference.Length.",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3124",
+  "description": "Aligns each read to the reference and returns per-base coverage depth (samtools depth semantics) as an integer array of length reference.Length (one primary alignment per read, both strands by default as Bowtie 2/BWA; includeReverseComplement=false = forward only). placementMode 'end-to-end' (default) or 'local': Bowtie 2 gapped placement (exhaustive DP within pigeonhole seed windows): read gaps = deletions and reference gaps = insertions with affine cost open + n·extend (--rdg 5,3 / --rfg 5,3), quality-aware mismatch (--mp 6,2), --np 1, N ceiling 0.15·L, no gap within gapBarrier (--gbar 4) positions of a read end, valid iff score ≥ scoreMin (--score-min, default L,-0.6,-0.6 end-to-end, G,20,8 local); local mode soft-clips (--ma 2). placementMode 'ungapped' (explicit opt-out): end-to-end without gaps at the minimum-Hamming position (placed when ≥ minOverlap bases match). Only aligned (M) columns count towards depth; deletion columns only with includeDeletions (samtools depth -J). Optional: skip reads whose best score is reached at more than one locus; minMapq = samtools depth -Q on the Bowtie 2 BowtieMapq2 mapping quality (best/second-best scores; constant Q40 when no qualities); qualities + minBaseQuality = samtools depth -q (bases with Phred quality < q are not counted).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -21,8 +21,118 @@
       },
       "minOverlap": {
         "type": "integer",
-        "description": "Minimum matching bases required to map a read.",
-        "default": 20
+        "description": "Minimum matching bases required to map a read (≥ 1). With a gapped placementMode 1 imposes nothing beyond the score floor.",
+        "default": 20,
+        "minimum": 1
+      },
+      "includeReverseComplement": {
+        "type": "boolean",
+        "description": "Also align each read's reverse complement (both strands, as Bowtie 2/BWA do by default). Default true; false = forward strand only (Bowtie 2 --norc).",
+        "default": true
+      },
+      "excludeMultiMapped": {
+        "type": "boolean",
+        "description": "Skip multi-mapped reads whose best score is reached at more than one locus (Bowtie 2 MAPQ ≤ 1; samtools depth -Q 2). Default false (counted once at the leftmost locus).",
+        "default": false
+      },
+      "minMapq": {
+        "type": "integer",
+        "description": "Minimum Bowtie 2 mapping quality (BowtieMapq2, unique.h) of a counted read = samtools depth -Q (MAPQ >= INT). Default 0 = no filter; 2 also drops equal-best multi-mappers (and low-score unique reads with MAPQ 0/1).",
+        "default": 0,
+        "minimum": 0
+      },
+      "qualities": {
+        "type": "array",
+        "description": "Optional per-read FASTQ quality strings (same count and lengths as reads), decoded by the Core QualitySequence; they set the Bowtie 2 mismatch penalty for minMapq and feed minBaseQuality.",
+        "items": {
+          "type": "string"
+        }
+      },
+      "minBaseQuality": {
+        "type": "integer",
+        "description": "Minimum Phred base quality of a counted base = samtools depth -q (bases with quality < q are skipped). Default 0 = no filter; requires qualities.",
+        "default": 0,
+        "minimum": 0
+      },
+      "phredOffset": {
+        "type": "integer",
+        "description": "ASCII offset of qualities: 33 (Sanger/Illumina 1.8+, default) or 64; any value in [33, 126].",
+        "default": 33,
+        "minimum": 33,
+        "maximum": 126
+      },
+      "placementMode": {
+        "type": "string",
+        "description": "Placement model: 'end-to-end' (default; Bowtie 2 --end-to-end with gaps, --rdg 5,3 --rfg 5,3), 'ungapped' (end-to-end without gaps, minimum-Hamming position) or 'local' (Bowtie 2 --local, soft clipping).",
+        "default": "end-to-end",
+        "enum": [
+          "end-to-end",
+          "ungapped",
+          "local"
+        ]
+      },
+      "readGapOpen": {
+        "type": "integer",
+        "description": "Gapped modes: --rdg constant, read gap (deletion) open penalty (default 5; a gap of n columns costs open + n·extend).",
+        "default": 5
+      },
+      "readGapExtend": {
+        "type": "integer",
+        "description": "Gapped modes: --rdg linear term per deleted reference base (default 3).",
+        "default": 3,
+        "minimum": 1
+      },
+      "refGapOpen": {
+        "type": "integer",
+        "description": "Gapped modes: --rfg constant, reference gap (insertion) open penalty (default 5).",
+        "default": 5
+      },
+      "refGapExtend": {
+        "type": "integer",
+        "description": "Gapped modes: --rfg linear term per inserted read base (default 3).",
+        "default": 3,
+        "minimum": 1
+      },
+      "maxMismatchPenalty": {
+        "type": "integer",
+        "description": "Gapped modes: --mp maximum mismatch penalty (Phred ≥ 40, default 6).",
+        "default": 6
+      },
+      "minMismatchPenalty": {
+        "type": "integer",
+        "description": "Gapped modes: --mp minimum mismatch penalty (Phred 0, default 2).",
+        "default": 2,
+        "minimum": 1
+      },
+      "nPenalty": {
+        "type": "integer",
+        "description": "Gapped modes: --np penalty of a column with an N in the read or the reference (default 1).",
+        "default": 1,
+        "minimum": 0
+      },
+      "gapBarrier": {
+        "type": "integer",
+        "description": "Gapped modes: --gbar, no gap within this many read positions of either read end (default 4, ≥ 1).",
+        "default": 4,
+        "minimum": 1
+      },
+      "matchBonus": {
+        "type": "integer",
+        "description": "Gapped modes: --ma match bonus (local only; default 2; end-to-end always 0 as in Bowtie 2). Omit for the mode default.",
+        "minimum": 0
+      },
+      "scoreMin": {
+        "type": "string",
+        "description": "Gapped modes: --score-min function 'T,constant,coefficient' with T = C/L/S/G (constant, linear, sqrt, ln), e.g. 'L,-0.6,-0.6' (end-to-end default) or 'G,20,8' (local default); omit for the mode default."
+      },
+      "includeDeletions": {
+        "type": "boolean",
+        "description": "Gapped modes: count the reference columns of deletions (samtools depth -J). Default false.",
+        "default": false
+      },
+      "nCeilFraction": {
+        "type": "number",
+        "description": "Gapped modes: --n-ceil fraction, a read is dropped when its N count exceeds this fraction of its length (default 0.15 = Bowtie 2 --n-ceil L,0,0.15; >= 0). Omit for the default."
       }
     },
     "required": [
@@ -42,7 +152,20 @@
       "coverage"
     ]
   },
-  "errors": [],
+  "errors": [
+    {
+      "code": 1001,
+      "message": "minOverlap must be at least 1"
+    },
+    {
+      "code": 1002,
+      "message": "minBaseQuality > 0 requires qualities (one string per read, same length)"
+    },
+    {
+      "code": 1003,
+      "message": "placementMode must be 'ungapped', 'end-to-end' or 'local'; gap/mismatch penalties, gapBarrier and scoreMin must be valid (ArgumentException)"
+    }
+  ],
   "examples": [
     {
       "name": "Two reads",
@@ -78,6 +201,241 @@
       },
       "output": {
         "coverage": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "Reverse-strand read and multi-mapping filter",
+      "input": {
+        "reference": "ACGGTCAATGCC",
+        "reads": [
+          "TTGACC"
+        ],
+        "minOverlap": 6
+      },
+      "output": {
+        "coverage": [
+          0,
+          0,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "Mapping-quality filter",
+      "input": {
+        "reference": "ACGTACGTAC",
+        "reads": [
+          "ACGTA",
+          "GTACG"
+        ],
+        "minOverlap": 5,
+        "minMapq": 2
+      },
+      "output": {
+        "coverage": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "Base-quality filter on a reverse-strand read",
+      "input": {
+        "reference": "ACGGTCAATGCC",
+        "reads": [
+          "TTGACC"
+        ],
+        "minOverlap": 6,
+        "qualities": [
+          "I#I#I#"
+        ],
+        "minBaseQuality": 6
+      },
+      "output": {
+        "coverage": [
+          0,
+          0,
+          0,
+          1,
+          0,
+          1,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "Gapped end-to-end placement (deletion read gap)",
+      "input": {
+        "reference": "GATCGGCTAAGCTTCGGATCCATGCAATTGCCGTAGGCTATCGACGGATTCAGCTAGGCT",
+        "reads": [
+          "GCTTCGGATCCATGCAATTGCGTAGGCTATCGACGGATT"
+        ],
+        "minOverlap": 1,
+        "includeReverseComplement": false,
+        "placementMode": "end-to-end"
+      },
+      "output": {
+        "coverage": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          0,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "Gapped end-to-end placement with deletion columns counted (samtools depth -J)",
+      "input": {
+        "reference": "GATCGGCTAAGCTTCGGATCCATGCAATTGCCGTAGGCTATCGACGGATTCAGCTAGGCT",
+        "reads": [
+          "GCTTCGGATCCATGCAATTGCGTAGGCTATCGACGGATT"
+        ],
+        "minOverlap": 1,
+        "includeReverseComplement": false,
+        "placementMode": "end-to-end",
+        "includeDeletions": true
+      },
+      "output": {
+        "coverage": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
           0,
           0,
           0,

@@ -5,7 +5,7 @@
 **Algorithm:** Scaffolding (joining ordered contigs into scaffolds with N-gaps)
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-13
+**Last Updated:** 2026-11-25 (B10 review)
 
 ---
 
@@ -19,6 +19,9 @@
 | 2 | NCBI AGP Specification v2.1 | 2 | https://www.ncbi.nlm.nih.gov/assembly/agp/AGP_Specification/ | 2026-06-13 |
 | 3 | Sahlin et al. (2012). Improved gap size estimation. *Bioinformatics* 28(17):2215–2222 | 1 | https://academic.oup.com/bioinformatics/article/28/17/2215/246308 | 2026-06-13 |
 | 4 | Pop, Kosack & Salzberg (2004). Hierarchical Scaffolding With Bambus. *Genome Research* 14(1):149–159 | 4→primary | https://en.wikipedia.org/wiki/Scaffolding_(bioinformatics) | 2026-06-13 |
+| 5 | Huson, Reinert & Myers (2002). The greedy path-merging algorithm for contig scaffolding. *J. ACM* 49(5):603–615 | 1 | https://publications.mpi-cbg.de/Huson_2002_6349.pdf | 2026-11-25 |
+| 6 | ABySS `MergePaths/MergeContigs.cpp` (overlap merge for negative distances) | 1 (reference code) | https://github.com/bcgsc/abyss | 2026-11-25 |
+| 7 | SSPACE-Basic (Boetzer et al. 2011) `SSPACE_Basic.pl`, `PairingAndScaffolding.pl` | 1 (reference code) | https://github.com/nsoranzo/sspace_basic | 2026-11-25 |
 
 ### 1.2 Key Evidence Points
 
@@ -28,11 +31,14 @@
 4. For negative / unknown gaps, "use ... 100 as the gap size, since 100 is the GenBank/EMBL/DDBJ standard for gaps of unknown size." — NCBI AGP Spec v2.1
 5. A negative estimate indicates contigs should overlap (frequently one k-mer length for de Bruijn assemblers). — Jackman et al. (2017); Sahlin et al. (2012)
 6. Scaffolding orders/orients contigs into a path of distinct contigs (greedy linkage). — Pop et al. (2004) / Bambus
+7. Greedy path merging: mate-edges in descending weight; an edge is selected only if its end nodes lie on different selected paths and every node keeps ≤ 2 selected edges (contig edge + one link). — Huson et al. (2002) Alg. 5.1
+8. A negative distance whose −d bases agree (case-insensitive, N wildcard) is merged; otherwise ABySS emits a gap. — ABySS MergeContigs; Jackman et al. (2017)
 
 ### 1.3 Documented Corner Cases
 
 - Zero-length gap line is invalid (AGP) → a zero estimate maps to the unknown-gap default, not "0 N".
-- Negative estimate = overlap (AGP/Jackman/Sahlin) → mapped to unknown-gap default (100 N) when overlap is not resolved.
+- Negative estimate = overlap (AGP/Jackman/Sahlin) → collapsed when the −d bases agree; else unknown-gap default (100 N).
+- Link into a lower-index contig, branching ends, cycles, reverse-strand links (Huson et al. 2002).
 
 ### 1.4 Known Failure Modes / Pitfalls
 
@@ -45,7 +51,9 @@
 
 | Method | Class | Type | Notes |
 |--------|-------|------|-------|
-| `Scaffold(IReadOnlyList<string> contigs, IReadOnlyList<(int,int,int)> links, char gapCharacter='N')` | SequenceAssembler | Canonical | Deep evidence-based testing |
+| `Scaffold(IReadOnlyList<string> contigs, IReadOnlyList<(int,int,int)> links, char gapCharacter='N')` | SequenceAssembler | Delegate | forward links, weight 1 |
+| `Scaffold(IReadOnlyList<string> contigs, IReadOnlyList<ScaffoldLink> links, char gapCharacter='N')` | SequenceAssembler | Canonical | oriented, weighted links; deep evidence-based testing |
+| MCP `scaffold_contigs` | AlignmentTools | Wrapper | delegates |
 
 ---
 
@@ -54,10 +62,11 @@
 | ID | Invariant | Verifiable | Evidence |
 |----|-----------|------------|----------|
 | INV-1 | Between two linked contigs the scaffold contains a contiguous run of exactly `gapSize` gap characters when `gapSize > 0` | Yes | Jackman et al. (2017) — run length = distance estimate |
-| INV-2 | A non-positive estimate (`gapSize ≤ 0`) emits exactly 100 gap characters | Yes | NCBI AGP Spec v2.1 (unknown-gap = 100) |
-| INV-3 | Scaffold length for a followed path = Σ(contig lengths) + Σ(emitted gap lengths) | Yes | Jackman et al. (2017) — concatenation + gaps |
+| INV-2 | `gapSize = 0`, or a negative estimate whose overlap does not agree, emits exactly 100 gap characters; an agreeing overlap is collapsed | Yes | NCBI AGP Spec v2.1; ABySS MergeContigs |
+| INV-3 | Scaffold length for a path = Σ(contig lengths) + Σ(emitted gap lengths) − Σ(collapsed overlaps) | Yes | Jackman et al. (2017) — concatenation + gaps |
 | INV-4 | Each contig appears in exactly one scaffold (no contig used twice) | Yes | Pop et al. (2004) path-of-distinct-contigs model |
-| INV-5 | The original contig substrings are preserved verbatim and in link order within their scaffold | Yes | Jackman et al. (2017) — "sequences ... are concatenated" |
+| INV-5 | The original contig substrings (reverse-complemented for `-`) are preserved verbatim and in path order | Yes | Jackman et al. (2017) — "sequences ... are concatenated" |
+| INV-6 | ≤ 1 selected link per contig end; no cycle; links considered in descending weight, ties by input order | Yes | Huson et al. (2002) Alg. 5.1 |
 
 ---
 
@@ -80,8 +89,8 @@
 | ID | Test Case | Description | Expected Outcome | Notes |
 |----|-----------|-------------|------------------|-------|
 | S1 | Contig not reused | `["AA","TT"]`, links `[(0,1,1),(1,0,1)]` | one scaffold `"AANTT"`, count 1 (index 0 already used) | INV-4 |
-| S2 | Out-of-range link ignored | `["AA","TT"]`, link `(0,5,2)` | `["AA","TT"]`, count 2 | malformed-link robustness |
-| S3 | Self link ignored | `["AA","TT"]`, link `(0,0,2)` | `["AA","TT"]`, count 2 | contig2==contig1 skipped |
+| S2 | Out-of-range link rejected (A5-6) | `["AA","TT"]`, link `(0,5,2)` | `ArgumentOutOfRangeException` | silent drop hid caller bugs |
+| S3 | Self link rejected (A5-6) | `["AA","TT"]`, link `(0,0,2)` | `ArgumentException` | contig2==contig1 invalid |
 | S4 | Null contigs throws | `Scaffold(null, links)` | `ArgumentNullException` | sibling convention |
 | S5 | Null links throws | `Scaffold(contigs, null)` | `ArgumentNullException` | sibling convention |
 
@@ -90,6 +99,23 @@
 | ID | Test Case | Description | Expected Outcome | Notes |
 |----|-----------|-------------|------------------|-------|
 | C1 | Empty contigs | `Scaffold([], links)` | empty result | trivial identity |
+
+### 4.4 B10 review additions (oracle values, Evidence table)
+
+| ID | Test Case | Expected | Evidence |
+|----|-----------|----------|----------|
+| R1 | `AA,TT`, `(1,0,2)` | `TTNNAA` | Huson Alg. 5.1 (F16) |
+| R2 | `AA,CC,GG`, `(2,0,1),(0,1,1)` | `GGNAANCC` | F16 |
+| R3 | `AA,CC,GG`, `(1,0,1),(1,2,1)` | `CCNAA`, `GG` | ≤ 1 link per end |
+| R4 | weights 1 vs 5 | heavier link wins | descending weight |
+| R5 | cycle `2→0→1→2` | `GGNAANCC` | P1 ≠ P2 |
+| R6 | orientation `+-`, `-+`, `--` | `AACGNNNGCAA`, `GCAANNNAACG`, `TTGCNNNAACG` | F17 |
+| R7 | oriented chain / inconsistent orientation | `ACCANNAACCNNNNCATG`; `ACCANNAACC`,`CATG` | F17 |
+| R8 | overlap agrees / with N / on RC / then gap | `ACGTACGGA` ×2, `GGATCCAAA`, `AAACGTTTNNNGGGG` | F18 |
+| R9 | overlap disagrees | 100 N | AGP |
+| R10 | ordering by lowest index | `AAA`, `GGGNNNNCCC` | documented order |
+| R11 | weight 0 | `ArgumentOutOfRangeException` | weight = mate pairs |
+| R12 | fuzz: oriented overlapping genome pieces | genome or its RC (1000 trials) | F17/F18 |
 
 ---
 
@@ -161,8 +187,8 @@
 | M6 | ✅ Covered | `Scaffold_NoLinks_OneScaffoldPerContig` |
 | M7 | ✅ Covered | `Scaffold_FollowedPath_LengthEqualsContigsPlusGaps` |
 | S1 | ✅ Covered | `Scaffold_LinkToAlreadyPlacedContig_ContigNotReused` |
-| S2 | ✅ Covered | `Scaffold_OutOfRangeLink_Ignored` |
-| S3 | ✅ Covered | `Scaffold_SelfLink_Ignored` |
+| S2 | ✅ Covered | `Scaffold_OutOfRangeLink_Throws` |
+| S3 | ✅ Covered | `Scaffold_SelfLink_Throws` |
 | S4 | ✅ Covered | `Scaffold_NullContigs_ThrowsArgumentNullException` |
 | S5 | ✅ Covered | `Scaffold_NullLinks_ThrowsArgumentNullException` |
 | C1 | ✅ Covered | `Scaffold_EmptyContigs_ReturnsEmpty` |
@@ -175,10 +201,124 @@
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | Unresolved-overlap / non-positive estimate falls back to the AGP unknown-gap length (100 N) rather than resolving overlap (constant itself is source-backed; only the scoping fallback is assumed) | M3, M4, INV-2 |
+| 1 | A zero estimate, or a negative estimate whose overlap is not confirmed, uses the AGP unknown-gap length (100 N); ABySS/SSPACE would emit a single `n` (AGP chosen as the submission format) | M3, M4, INV-2 |
 
 ---
 
 ## 7. Open Questions / Decisions
 
-1. Decision: This unit consumes a supplied gap estimate; the upstream maximum-likelihood distance estimator (Jackman et al. 2017; Sahlin et al. 2012) is out of scope. Overlap resolution for negative estimates is out of scope and replaced by the AGP unknown-gap placeholder.
+1. Decision: `Scaffold` consumes a supplied gap estimate; the distance estimators are separate public methods since R1-WP11 (`EstimateGapSize` = GapEst ML, Sahlin et al. 2012; `MateEdgeLength`/`BundleMateEdges` = Huson et al. 2002 §2.1-2.2).
+2. Decision (B10, superseded by the R1-WP15 addendum): interleaving merge and happy/unhappy test with per-link σ (`ScaffoldLink.StdDev`) are implemented; without σ such links stay conflicts. Bundling (Huson §2.2: `BundleMateEdges`, R1-WP11 addendum), the SSPACE link-ratio filter (`BuildScaffoldLinks`, R1-WP16 addendum) and the ABySS gapped-overlap fallback (`Scaffold(…, alignOverlaps)`, R1-WP18 addendum) are all implemented (see Scaffolding.md §5.6, §5.7, §5.9).
+
+## R1-WP1 addendum (2026-11-25): ASCII fold / span k-mers (A15-7)
+
+`SequenceAssembler` private `char.ToUpperInvariant` folds -> `SequenceCase.ToUpperAscii`; `BuildDeBruijnGraph` / `SpellStrandPairsOnce` use `KmerEnumerator` + span dictionary lookups; `ReverseComplement` checks the `TryGetReverseComplement` result. New tests in `Unit/Alignment/SequenceAssembler_AsciiFold_Tests.cs`:
+
+| Test | Locks |
+|---|---|
+| `ComputeConsensus_LongS_IsNotCountedAsAsciiS` | Biopython `dumb_consensus`: S, U+017F, s -> 2/3 < 0.7 -> N; threshold 0.5 -> S |
+| `MergeContigs_ResolveConflicts_LongSDiffersFromS_BestQualityDecides` | EMBOSS merger quality windows: "A\u017F"+"ST" -> "AST" |
+| `Scaffold_NegativeGap_LongSOverlapDisagrees_WritesUnknownGap` / `..._LowerCaseOverlapAgrees_Collapsed` | ABySS agreement ignoring ASCII case only; AGP unknown gap 100 |
+| `BuildDeBruijnGraph_NonAsciiLetter_KeptVerbatim_SharedPrefixNodeAccumulates` | node/edge multimap unchanged by the span path |
+| `AssembleDeBruijn_BothStrands_NonAsciiLetter_IsReadAsA_StrandPairEmittedOnce` | strand-pair emission unchanged |
+
+## R1-WP4 addendum (2026-11-25): `unknownGapLength` (A5-4a)
+
+Both `Scaffold` overloads (and MCP `scaffold_contigs`) take `unknownGapLength` (default 100 = `SequenceAssembler.DefaultUnknownGapLength`, AGP v2.1; 1 = the single `n` of ABySS/SSPACE; < 1 throws). Oracle: `scaffold_oracle.py` with `UNKNOWN` = 1/7/100, 750 random cases x 7 seeds identical (`wp4_oracle.py`). Tests: `Scaffold_UnknownGapLength_SetsTheZeroAndUnresolvedNegativeGaps` (1, 7, 100), `Scaffold_UnknownGapLength_DoesNotChangePositiveOrCollapsedGaps`, `Scaffold_UnknownGapLengthBelowOne_Throws`, MCP `ScaffoldContigs_UnknownGapLength_SetsUnknownGapSize`.
+
+## R1-WP11 addendum (2026-12-03): gap-size estimation (A5-5)
+
+Sources/oracle/numbers: docs/Evidence/ASSEMBLY-SCAFFOLD-001-Evidence.md (R1-WP11 addendum); oracle `gap_estimator_oracle.py` (3000/3000 vs BESST transcription within 0.1 bp, 2750 in-bracket cases vs scipy quad+brentq within 1e-3). Tests: `Unit/Alignment/SequenceAssembler_GapEstimation_Tests`.
+
+| ID | Test Case | Expected Outcome | Test |
+|----|-----------|------------------|------|
+| G1 | 9 oracle rows (7 in-bracket, 2 outside GapEst's bracket) | ML gap = BESST value (0.11) and exact root (1e-3) | `EstimateGapSize_MatchesGapEstOracle` |
+| G2 | long contigs, hand-derived G, G' (mu 1000, sigma 100, r 100): d 300 | naive 280.04, ML 300.0 | `EstimateGapSize_LongContigs_RecoversTheTruncationCorrectedGap_HandComputed` |
+| G3 | contig <= 2 sigma | naive gap, `UsedMaximumLikelihood` false | `EstimateGapSize_ShortContig_FallsBackToTheNaiveGap` |
+| G4 | invalid arguments | ArgumentNull / OutOfRange | `EstimateGapSize_InvalidArguments_Throw` |
+| G5 | `MateEdgeLength` hand values (150, -660) | Huson §2.1 | `MateEdgeLength_IsInsertMinusTheContigExtensions_HandComputed` |
+| G6 | bundling: {100,105,200 (s 10), 98 (s 20, w 2)} -> (102, 6.667, 4), (200, 10, 1); 5-edge case | Huson §2.2 | `BundleMateEdges_CombinesEdgesWithin3Sigma_ByInverseVarianceMean_HandComputed`, `BundleMateEdges_RandomEdges_MatchTheOracle`, `BundleMateEdges_InvalidEdges_Throw` |
+| G7 | bundle -> ScaffoldLink -> Scaffold | AAAANNNNCGGG | `MateEdge_ToScaffoldLink_FeedsScaffold` |
+| M | MCP `estimate_gap_size`, `bundle_mate_edges`; tool-registration contract lists both | delegation | `Seqeron.Mcp.Alignment.Tests.EstimateGapSizeTests` (3), `ToolRegistrationContractTests` |
+
+## R1-WP15 addendum (2026-12-03): interleaving merge and transitive reduction (A5-1, A5-3)
+
+`ScaffoldLink.StdDev` (default 0 = unknown, behaviour unchanged), `Scaffold(..., transitiveReduction)`, `SequenceAssembler.TransitiveReduceLinks`; MCP `scaffold_contigs` (`stdDev` per link, `transitiveReduction`). Algorithm: Scaffolding.md §5.6. Oracle: `tools/review/oracles/B10/scaffold_zipper_oracle.py` (20000/20000 random cases identical, Evidence addendum).
+Tests (`SequenceAssembler_Scaffold_Tests`): `Scaffold_StdDevLink_ZippersContigIntoPathInterior`, `Scaffold_ZeroStdDev_LinkIntoPathInterior_StaysAConflict`, `Scaffold_ZipperWithUnhappyMajority_IsRejected`, `Scaffold_ZipperWithHappyChord_IsAccepted`, `Scaffold_ZipperOfReversedContig_ReverseComplementsIt`, `Scaffold_ZipperWhoseContigsOverlapUnconfirmed_IsRejected`, `Scaffold_ZipperGuideImplyingOverlapLongerThanAContig_IsRejected`, `Scaffold_ZipperWhoseContigsOverlapConfirmed_CollapsesTheOverlap`, `Scaffold_StdDevOnEndToEndLinks_GivesTheSameScaffoldAsWithout`, `Scaffold_InvalidStdDev_Throws` (3), `TransitiveReduceLinks_LongEdgeImpliedByPath_IsRemovedAndWeightsGrow`, `TransitiveReduceLinks_LengthOutsideTolerance_IsKept`, `TransitiveReduceLinks_ToleranceUsesTheLargerSigma`, `Scaffold_TransitiveReductionFlag_RemovesTheImpliedLinkBeforeMerging`; fuzz `Scaffold_RandomSigmaLinks_NeverThrow_Deterministic_WellFormed`; MCP `ScaffoldContigs_StdDevAndTransitiveReduction_DelegateToHusonAlgorithms`.
+
+## R1-WP16 addendum (2026-12-03): SSPACE read-pair links (A5-2)
+
+`SequenceAssembler.BuildScaffoldLinks(contigLengths, placements, insertMean, insertSd, minLinks, maxLinkRatio, orientation, minContigLength, insertSizeError, maximumLikelihoodGaps, reportStdDev)`, `ReadPairPlacement`, `LibraryOrientation`; MCP `build_scaffold_links`. Algorithm: Scaffolding.md section 5.7. Sources/oracle/numbers: Evidence R1-WP16 addendum; oracle `tools/review/oracles/B10/sspace_links_oracle.py` (20 000/20 000 random + genome-simulated cases identical).
+Tests (`Unit/Alignment/SequenceAssembler_SspaceLinks_Tests`, 33): `BuildScaffoldLinks_MatchesTheSspaceTranscriptionOracle` (10 oracle rows), `_FivePairs_GiveOneLinkWithTheDistanceAndWeight`, `_GapIsTheMeanDistanceTruncatedTowardZero`, `_NegativeMeanDistance_IsTruncatedTowardZero`, `_MinimumLinks_IsInclusive`, `_DistanceBelowMinusErrorTimesInsert_IsNotCounted`, `_ErrorDefaultsToSdOverInsert`, `_BothMatesForward_ReverseComplementsTheSecondContig`, `_FirstMateReverse_PutsTheSecondContigFirst`, `_RfLibrary_SwapsTheMappedStrandsOfBothMates`, `_PairsOnOneContig_AreNotUsed`, `_ContigsShorterThanZ_AreLeftOut`, `_IdenticalReadPairs_AreCountedOnce`, `_TwoPartnersWithRatioAboveMax_MakeTheEndARepeat_AllLinksRemoved`, `_TwoPartnersWithRatioBelowMax_KeepsTheBestPartnerOnly`, `_PartnerWithHigherLinkDensity_MakesTheEndARepeat`, `_PartnerBelowMinimumLinks_DoesNotMakeARepeat`, `_TwoPartnersLinkedToEachOther_AreChained`, `_Chain_FeedsScaffoldAndKeepsEveryContig`, `_ChainWalksLeftFromTheSeed`, `_ReportStdDev_IsSigmaOverRootLinks`, `_MaximumLikelihoodGaps_UseEstimateGapSizeOnTheMeanDistance`, `_InvalidArguments_Throw`, `_NoPairs_NoLinks`; fuzz `BuildScaffoldLinks_RandomPlacements_NeverThrow_Deterministic_DisjointChains` (1500); MCP `BuildScaffoldLinksTests` (3), `ToolRegistrationContractTests` lists `build_scaffold_links`.
+
+## R1-WP18 addendum (2026-12-04): ABySS gapped-overlap fallback (A5-4b)
+
+`Scaffold(…, alignOverlaps = true, minAlignedOverlap = 20, minAlignedIdentity = 0.9)` (both overloads; `DefaultMinAlignedOverlap`, `DefaultMinAlignedIdentity`); MCP `scaffold_contigs` (`alignOverlaps`, `minAlignedOverlap`, `minAlignedIdentity`). Algorithm: Scaffolding.md §5.9; sources and oracle numbers: `ASSEMBLY-OLC-001-Evidence.md` R1-WP18 (5959/6000 vs the ABySS `mergeContigs` port).
+Tests (`SequenceAssembler_GappedOverlap_Tests`): `Scaffold_NegativeGapWithInexactOverlap_UsesGappedAlignmentConsensus` (2 oracle cases: IUPAC `K`; `M` + lower-case gap column), `_FallsBackToUnknownGap_WhenAlignmentDisabledOrWeak` (off / identity 1.0 / minAlignedOverlap 41); MCP `ScaffoldContigs_AlignOverlaps_CollapsesInexactOverlap_AndCanBeDisabled`.
+
+## R1-WP28 addendum (2026-12-03): MCP surface audit (A16-1, A16-2, A16-3)
+
+MCP `AssemblyHelperToolsTests`: `MateEdgeLength_Binding_IsInsertMinusTheContigExtensions`, `TransitiveReduceLinks_Binding_RemovesImpliedEdge_AndAddsItsWeight`, `TransitiveReduceLinks_Schema_ValidatesCorrectly`. Tool-registration contract tests list the new tool names.
+
+## Test inventory (generated by WP30, A18-3)
+
+Current `[Test]`/`[TestCase]`/`[Property]` methods of the test classes that exercise this unit (enumerated by script `scratchpad/specdiff`-style scan; replaces the stale `#region` lists of the pre-WP30 `SequenceAssemblerTests`). Historic names in the audit sections above that no longer exist are the *old* tests recorded for the audit trail.
+
+**`AssemblyScaffoldFuzzTests`** (`Fuzzing/AssemblyScaffoldFuzzTests.cs`, 22 test methods): `Scaffold_DocWorkedExample_ChainsThreeContigsWithNRuns`, `Scaffold_ConsistentLinks_MatchOracleAndGapSizes`, `Scaffold_NoLinks_EachContigIsItsOwnScaffold`, `Scaffold_RandomContigsNoLinks_AlwaysSingletons`, `Scaffold_SingleContigNoLinks_TrivialScaffold`, `Scaffold_SingleContigSelfLink_Throws`, `Scaffold_SingleContigOutOfRangeLinks_Throws`, `Scaffold_SingleEmptyContig_OneEmptyScaffold`, `Scaffold_ConflictingForwardLinks_FirstDeclaredWins`, `Scaffold_ConflictingLinks_Deterministic`, `Scaffold_LinkCycle_TerminatesNoInfiniteLoop`, `Scaffold_LargerCycle_PlacesEachContigOnce`, `Scaffold_ConvergentLinks_TargetPlacedOnce`, `Scaffold_RandomConflictingLinks_NeverHangs_Deterministic_MatchesOracle`, `Scaffold_RandomSigmaLinks_NeverThrow_Deterministic_WellFormed`, `Scaffold_NonPositiveGap_Emits100GapChars`, `Scaffold_PositiveGap_EmitsExactlyThatManyGapChars`, `Scaffold_CustomGapCharacter_UsedForRuns`, `Scaffold_OrientedOverlappingPieces_ReconstructGenomeOrItsReverseComplement`, `BuildScaffoldLinks_RandomPlacements_NeverThrow_Deterministic_DisjointChains`, `Scaffold_EmptyContigs_EmptyResult`, `Scaffold_NullInputs_Throw`
+
+**`SequenceAssembler_GapEstimation_Tests`** (`Unit/Alignment/SequenceAssembler_GapEstimation_Tests.cs`, 9 test methods): `EstimateGapSize_MatchesGapEstOracle`, `EstimateGapSize_LongContigs_RecoversTheTruncationCorrectedGap_HandComputed`, `EstimateGapSize_ShortContig_FallsBackToTheNaiveGap`, `EstimateGapSize_InvalidArguments_Throw`, `MateEdgeLength_IsInsertMinusTheContigExtensions_HandComputed`, `BundleMateEdges_CombinesEdgesWithin3Sigma_ByInverseVarianceMean_HandComputed`, `BundleMateEdges_RandomEdges_MatchTheOracle`, `BundleMateEdges_InvalidEdges_Throw`, `MateEdge_ToScaffoldLink_FeedsScaffold`
+
+**`SequenceAssembler_Scaffold_Tests`** (`Unit/Alignment/SequenceAssembler_Scaffold_Tests.cs`, 45 test methods): `Scaffold_TwoPositiveGapLinks_ChainsWithExactNRuns`, `Scaffold_PositiveGap_EmitsExactlyThatManyGapChars`, `Scaffold_NegativeGap_EmitsHundredGapChars`, `Scaffold_ZeroGap_EmitsHundredGapChars`, `Scaffold_CustomGapCharacter_UsesItVerbatim`, `Scaffold_NoLinks_OneScaffoldPerContig`, `Scaffold_FollowedPath_LengthEqualsContigsPlusGaps`, `Scaffold_LinkToAlreadyPlacedContig_ContigNotReused`, `Scaffold_OutOfRangeLink_Throws`, `Scaffold_SelfLink_Throws`, `Scaffold_NullContigs_ThrowsArgumentNullException`, `Scaffold_NullLinks_ThrowsArgumentNullException`, `Scaffold_SuccessorAlreadyPlaced_SkippedKeepingContigsDistinct`, `Scaffold_MultipleForwardLinks_FollowsFirstDeclared`, `Scaffold_EmptyContigs_ReturnsEmpty`, `Scaffold_LinkIntoLowerIndexContig_IsJoined`, `Scaffold_PredecessorOfFirstContig_StartsTheScaffold`, `Scaffold_SecondSuccessorOfJoinedEnd_IsRejected`, `Scaffold_HeavierLinkWins_RegardlessOfInputOrder`, `Scaffold_CycleClosingLink_IsRejected`, `Scaffold_OrientedLink_ReverseComplementsContigs`, `Scaffold_OrientedChain_FollowsBidirectedPath`, `Scaffold_NegativeGapWithAgreeingOverlap_IsCollapsed`, `Scaffold_NegativeGapWithMismatchedOverlap_EmitsUnknownGap`, `Scaffold_NegativeGapOverlapOnReverseComplement_IsCollapsed`, `Scaffold_OverlapThenGap_Chain`, `Scaffold_ScaffoldsOrderedByLowestContigIndex`, `Scaffold_LinkWeightBelowOne_Throws`, `Scaffold_UnknownGapLength_SetsTheZeroAndUnresolvedNegativeGaps`, `Scaffold_UnknownGapLength_DoesNotChangePositiveOrCollapsedGaps`, `Scaffold_UnknownGapLengthBelowOne_Throws`, `Scaffold_StdDevLink_ZippersContigIntoPathInterior`, `Scaffold_ZeroStdDev_LinkIntoPathInterior_StaysAConflict`, `Scaffold_ZipperWithUnhappyMajority_IsRejected`, `Scaffold_ZipperWithHappyChord_IsAccepted`, `Scaffold_ZipperOfReversedContig_ReverseComplementsIt`, `Scaffold_ZipperWhoseContigsOverlapUnconfirmed_IsRejected`, `Scaffold_ZipperGuideImplyingOverlapLongerThanAContig_IsRejected`, `Scaffold_ZipperWhoseContigsOverlapConfirmed_CollapsesTheOverlap`, `Scaffold_StdDevOnEndToEndLinks_GivesTheSameScaffoldAsWithout`, `Scaffold_InvalidStdDev_Throws`, `TransitiveReduceLinks_LongEdgeImpliedByPath_IsRemovedAndWeightsGrow`, `TransitiveReduceLinks_LengthOutsideTolerance_IsKept`, `TransitiveReduceLinks_ToleranceUsesTheLargerSigma`, `Scaffold_TransitiveReductionFlag_RemovesTheImpliedLinkBeforeMerging`
+
+**`SequenceAssembler_SspaceLinks_Tests`** (`Unit/Alignment/SequenceAssembler_SspaceLinks_Tests.cs`, 24 test methods): `BuildScaffoldLinks_MatchesTheSspaceTranscriptionOracle`, `BuildScaffoldLinks_FivePairs_GiveOneLinkWithTheDistanceAndWeight`, `BuildScaffoldLinks_GapIsTheMeanDistanceTruncatedTowardZero`, `BuildScaffoldLinks_NegativeMeanDistance_IsTruncatedTowardZero`, `BuildScaffoldLinks_MinimumLinks_IsInclusive`, `BuildScaffoldLinks_DistanceBelowMinusErrorTimesInsert_IsNotCounted`, `BuildScaffoldLinks_ErrorDefaultsToSdOverInsert`, `BuildScaffoldLinks_BothMatesForward_ReverseComplementsTheSecondContig`, `BuildScaffoldLinks_FirstMateReverse_PutsTheSecondContigFirst`, `BuildScaffoldLinks_RfLibrary_SwapsTheMappedStrandsOfBothMates`, `BuildScaffoldLinks_PairsOnOneContig_AreNotUsed`, `BuildScaffoldLinks_ContigsShorterThanZ_AreLeftOut`, `BuildScaffoldLinks_IdenticalReadPairs_AreCountedOnce`, `BuildScaffoldLinks_TwoPartnersWithRatioAboveMax_MakeTheEndARepeat_AllLinksRemoved`, `BuildScaffoldLinks_TwoPartnersWithRatioBelowMax_KeepsTheBestPartnerOnly`, `BuildScaffoldLinks_PartnerWithHigherLinkDensity_MakesTheEndARepeat`, `BuildScaffoldLinks_PartnerBelowMinimumLinks_DoesNotMakeARepeat`, `BuildScaffoldLinks_TwoPartnersLinkedToEachOther_AreChained`, `BuildScaffoldLinks_Chain_FeedsScaffoldAndKeepsEveryContig`, `BuildScaffoldLinks_ChainWalksLeftFromTheSeed`, `BuildScaffoldLinks_ReportStdDev_IsSigmaOverRootLinks`, `BuildScaffoldLinks_MaximumLikelihoodGaps_UseEstimateGapSizeOnTheMeanDistance`, `BuildScaffoldLinks_InvalidArguments_Throw`, `BuildScaffoldLinks_NoPairs_NoLinks`
+
+## R1-WP27b addendum (2026-12-04): read pairs to links end to end (A2-6a)
+
+`SequenceAssembler.PlaceReadPairs`, `SequenceAssembler.BuildScaffoldLinksFromPairs`; MCP `build_scaffold_links_from_pairs`. Evidence: R1-WP27b addendum.
+Tests (`Unit/Alignment/SequenceAssembler_ReadPairLinks_Tests`): `BuildScaffoldLinksFromPairs_MatchesPlacementAndSspaceOracle` (34 oracle rows), `PlaceReadPairs_FrFragmentAcrossTwoContigs_GivesSspacePlacement`, `PlaceReadPairs_UniqueOnly_DropsRepeatMatesAndSecondBestMates`, `BuildScaffoldLinksFromPairs_FeedsScaffold_AndDuplicateFragmentsCountOnce`, `PlaceReadPairs_Validation`; fuzz `AssemblyReadPairsMultiKFuzzTests.ReadPairLinks_RandomInputs_HoldInvariants`; MCP `ReadPairsMultiKTests.BuildScaffoldLinksFromPairs_Binding_DelegatesToCore`, `BuildScaffoldLinksFromPairs_Validation`.
+
+## R1-WP31 addendum
+
+Read-pair repeat resolution on the de Bruijn graph (Velvet Pebble) is specified in ASSEMBLY-DBG-001 (`ResolveRepeatsWithReadPairs`); the contig-level SSPACE scaffolding of this unit is unchanged. (R4-WP7: the gap jumps of Velvet `-scaffolding` are now modelled, see the R4-WP7b/d addendum.)
+
+## R2-WP4 addendum (2026-12-04): Huson §6 combinatorial constraints (A19-15, F291)
+
+`SequenceAssembler.Scaffold(..., combinatorialConstraints: true)` (opt-in); MCP `scaffold_contigs` option `combinatorialConstraints`. Evidence: R2-WP4 addendum.
+Tests (`Unit/Alignment/SequenceAssembler_ScaffoldConstraints_Tests`): `CombinatorialConstraints_MatchIndependentOracle_400Cases` (400 random link graphs, 61 change the result), `WithoutTheOption_PlacementIsTheExactGuideDistance_MatchesOracleBaseline`, `DirectConstraint_MovesActiveContigToTheSideTheMateEdgeSays`, `NoConstraintLinks_NoBehaviourChange`.
+
+## R2-WP7 addendum (2026-12-04): BESST stddev_given_d, insert-size estimator, ABySS chomp-`n` retry (A19-16, F320-F322)
+
+`SequenceAssembler.GapObservationStdDev`, `GapEstimate.StdDevGivenGap`, `SequenceAssembler.EstimateInsertSize` (`InsertSizeEstimate`), `Scaffold(..., chompTrailingN: true)`;
+MCP `estimate_insert_size` (new), `estimate_gap_size.stdDevGivenGap`, `scaffold_contigs.chompTrailingN`. Evidence: R2-WP7 addendum.
+Tests (`Unit/Alignment/SequenceAssembler_BesstEstimators_Tests`, 7): `GapObservationStdDev_MatchesBesstAndQuadrature_240Cases`, `GapObservationStdDev_LongContigs_HandComputed`, `GapObservationStdDev_InvalidArguments_Throw`, `EstimateGapSize_ReportsStdDevGivenTheEstimatedGap`, `EstimateInsertSize_MatchesBesstLibmetrics_220Cases`, `EstimateInsertSize_TailTrimming_RemovesTheFarOutliers_HandComputed`, `EstimateInsertSize_InvalidArguments_Throw`;
+(`Unit/Alignment/SequenceAssembler_ScaffoldChomp_Tests`, 3): `Scaffold_ChompTrailingN_MatchesAbyssMergeContigsPort_240Cases`, `Scaffold_TailEndingInLowerCaseN_IsChompedUntilTheOverlapAgrees_HandComputed`, `Scaffold_UpperCaseTrailingN_IsNotChomped_ButMatchesAsWildcard`;
+fuzz (`Fuzzing/AssemblyBesstEstimatorsFuzzTests`, 2): `GapObservationStdDev_RandomValidInputs_...`, `EstimateInsertSize_RandomSamples_AreDeterministicAndConsistent`;
+MCP (`Seqeron.Mcp.Alignment.Tests`): `EstimateGapSizeTests` (+1 stdDev binding, +1 naive fallback), `EstimateInsertSizeTests` (2), `ScaffoldContigsTests.ScaffoldContigs_ChompTrailingN_...`; `ToolRegistrationContractTests` lists `estimate_insert_size`.
+Decisions: BESST's log-normal *gap* estimator (`log_normal_param_est.GapEstimator`) is the consumer of the log-normal library parameters and stays out of scope (reported as remaining); only lower-case `n` is chomped (ABySS `chomp(seq, 'n')`).
+
+## R2-WP8 addendum (2026-12-04): BESST log-normal gap estimator (A19-16 remainder, F330)
+
+`SequenceAssembler.EstimateGapSizeLogNormal` (+ `InsertSizeEstimate` overload, `LogNormalGapMethod`); MCP `estimate_gap_size` options `logNormalMu`, `logNormalSigma`, `logNormalMethod`, `logNormalStepSize`. Evidence: R2-WP8 addendum.
+Tests (`Unit/Alignment/SequenceAssembler_BesstLogNormal_Tests`, 6): `EstimateGapSizeLogNormal_MatchesBesstSource_320Cases`, `..._HandComputed_LongContigs`, `..._LowerBoundAboveUpperBound_ReturnsLowerBound`, `..._ConsumesInsertSizeEstimate`, `..._DoesNotMutateInputAndIgnoresOrder`, `..._InvalidArguments_Throw`;
+fuzz (`Fuzzing/AssemblyBesstLogNormalFuzzTests`, 1): `EstimateGapSizeLogNormal_RandomInputs_AreDeterministicAndFiniteOrDocumentedFailure`;
+MCP (`Seqeron.Mcp.Alignment.Tests/EstimateGapSizeTests`, +2): `EstimateGapSize_LogNormal_DelegatesToBesstLogNormalEstimator`, `EstimateGapSize_LogNormal_InvalidArguments_Throw`.
+
+
+## R4-WP3 addendum (F490): `StatisticsHelper.ErfFdlibm`
+`StatisticsHelper_ErfFdlibm_Tests`: `ErfFdlibm_MatchesCPythonMathErf` (25 values), `ErfFdlibm_SpecialValues`, `ErfFdlibm_AgreesWithErfAccurate_WhileA_AndS_Erf_IsOnly1e7`. The `~Besst` bit-parity tests are the regression lock.
+
+## R4-WP7a addendum
+
+Long-read repeat resolution on the de Bruijn graph (Velvet Rock Band, `readCoherentGraph.c`) is specified in ASSEMBLY-DBG-001 (`ResolveRepeatsWithLongReads`); the contig-level scaffolding of this unit is unchanged.
+
+
+
+## R4-WP8 addendum (2026-12-05): Huson biconnected pruning (A21-30, F544)
+
+Behaviour: `TransitiveReduceLinks` restricts the alternating-path search to the biconnected component (Hopcroft-Tarjan edge blocks of the contig-mate-pair graph) of the reduced edge, as Huson et al. 2002 section 2.3 describes; the result is unchanged, the search is smaller (algorithm doc Scaffolding.md section 5.6). No new option. Evidence: R4-WP8 addendum.
+Tests (`SequenceAssembler_HusonBiconnected_Tests`): `TransitiveReduction_BiconnectedPruning_MatchesIndependentOracle_400Graphs` (reduced lists and path-extension counts identical with and without pruning; pruned search smaller in > 100 graphs, reduction removes links in > 100), `TransitiveReduction_PublicApi_IsThePrunedSearch`, `BiconnectedEdgeBlocks_TwoTrianglesSharingAVertex_AreTwoBlocks`, `BiconnectedEdgeBlocks_ParallelEdgesShareABlock_AndASelfLoopHasNone`, `TransitiveReduction_PathThroughAnotherBlock_IsNeverNeeded_AndPruningSkipsIt`, `TransitiveReduction_RandomGraphs_PrunedEqualsUnpruned_Property` (400 graphs). Oracle `tools/review/oracles/B10/huson_biconnected_oracle.py`; data `TestData/Assembly/scaffold_huson_biconnected_oracle.jsonl`.
+
+## R4-WP7b/d addendum (2026-12-05): Velvet Pebble gap jumps and libraries
+
+`-scaffolding` N jumps, second / mate-pair libraries and same-strand orientation of the de Bruijn Pebble port are specified in ASSEMBLY-DBG-001 (R4-WP7b/c/d addendum; tests `SequenceAssembler_PebbleExtensions_Tests`). The contig-level SSPACE scaffolding of this unit is unchanged.
+

@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "resolve_repeats_with_long_reads",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.ResolveRepeatsWithLongReads",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.RockBand.cs#L29",
+  "description": "Velvet Rock Band repeat resolution (Zerbino and Birney 2008; Velvet 1.2.10 readCoherentGraph.c readCoherentGraph / trimLongReadTips / uniqueNodesConnect / bypass / updateMembers / admitGroupies, run2.c): nodes = unitigs of the double-stranded k-mer graph of shortReads + longReads; unique nodes by isUniqueSolexa (length > 50 k-mers, coverage vs expectedCoverage = Velvet -exp_cov); every long read is tracked along the nodes (passage markers with start/finish offsets and reverse-complement twins); the non-unique head/tail of each read path is trimmed; from each unique node (and its twin) the first unique node reached by the reads leaving it is the destination when >= longMultCutoff reads (Velvet -long_mult_cutoff, default 2) support it, it is the only such node and the reverse direction is reciprocal; the path of the first supporting read is absorbed (repeat nodes contribute the read's bases, the destination its sequence), joining the unique nodes through the repeat. longCoverageCutoff = Velvet -long_cov_cutoff (removeLowLongCoverageNodesAndDenounceDubiousReads: nodes whose integer long coverage / length is below it are removed, graph re-concatenated, twice); cleanGraph / coverageCutoff = the pre-Rock-Band cleaning of run2.c (tip clipping, Tour Bus correctGraph, clipTipsHard, -cov_cutoff). Not modelled: correctGraphLocally is a Pebble step (needs the explicit node/arc graph, R4-WP8b), reference reads, read-start annotations, Velvet's roadmap marker order, consensus of the aligned long reads (a TODO in the source).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "longReads": {
+        "type": "array",
+        "description": "Long reads that are tracked along the graph (Velvet velveth -long)."
+      },
+      "k": {
+        "type": "integer",
+        "description": "k-mer size (>= 2, odd recommended)."
+      },
+      "expectedCoverage": {
+        "type": "number",
+        "description": "Expected k-mer coverage of unique regions > 0 (Velvet -exp_cov)."
+      },
+      "shortReads": {
+        "type": "array",
+        "description": "Optional short reads that contribute to the graph and its coverage (velveth -short)."
+      },
+      "longMultCutoff": {
+        "type": "integer",
+        "description": "Velvet -long_mult_cutoff (default 2): minimum number of long reads required to merge two nodes.",
+        "default": 2
+      },
+      "minContigLength": {
+        "type": "integer",
+        "description": "Contigs shorter than this are dropped (default 0).",
+        "default": 0
+      },
+      "longCoverageCutoff": {
+        "type": "number",
+        "description": "Velvet -long_cov_cutoff: nodes with long-read coverage / length below it are removed before Rock Band (negative = off, default).",
+        "default": -1
+      },
+      "coverageCutoff": {
+        "type": "number",
+        "description": "Velvet -cov_cutoff (0 = off): nodes with total k-mer coverage / length below it are removed.",
+        "default": 0
+      },
+      "cleanGraph": {
+        "type": "boolean",
+        "description": "Run Velvet's graph cleaning first (tip clipping, Tour Bus, clipTipsHard; default false).",
+        "default": false
+      }
+    },
+    "required": [
+      "longReads",
+      "k",
+      "expectedCoverage"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "contigs": {
+        "type": "array",
+        "description": "Strand-canonical contigs, longest first."
+      },
+      "contigCount": {
+        "type": "integer",
+        "description": "Number of contigs."
+      },
+      "longestContig": {
+        "type": "integer",
+        "description": "Longest contig length."
+      },
+      "totalLength": {
+        "type": "integer",
+        "description": "Total contig length."
+      }
+    },
+    "required": [
+      "contigs"
+    ]
+  },
+  "errors": [
+    {
+      "message": "ArgumentException: longReads is null"
+    },
+    {
+      "message": "ArgumentOutOfRangeException: k < 2, expectedCoverage <= 0, negative longMultCutoff/minContigLength/coverageCutoff, NaN longCoverageCutoff"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Minimal call",
+      "input": {
+        "longReads": [
+          "ACGTTGCAAGCTTGCATGCAGGCTAAGCTTACGTAGCATGC"
+        ],
+        "k": 7,
+        "expectedCoverage": 10
+      }
+    }
+  ]
+}

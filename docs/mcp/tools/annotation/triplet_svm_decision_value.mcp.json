@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "triplet_svm_decision_value",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "MiRnaAnalyzer.TripletSvmDecisionValue",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.TripletSvm.cs#L148",
+  "description": "libsvm decision value of the authors' Triplet-SVM model (Xue et al. 2005) for a 32-element triplet-feature vector.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "features": {
+        "type": "array",
+        "description": "The 32 triplet-element frequencies (finite numbers)",
+        "items": {
+          "type": "number"
+        }
+      }
+    },
+    "required": [
+      "features"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "decisionValue": {
+        "type": "number",
+        "description": "libsvm decision value (positive = pre-miRNA)"
+      },
+      "isPreMiRna": {
+        "type": "boolean",
+        "description": "decisionValue > 0"
+      }
+    },
+    "required": [
+      "decisionValue"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Features cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "Expected 32 features."
+    },
+    {
+      "code": 1001,
+      "message": "features must be finite"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Uniform vector (1/32 each)",
+      "input": {
+        "features": "32 x 0.03125"
+      },
+      "output": {
+        "decisionValue": -3.1988414255639706,
+        "isPreMiRna": false
+      }
+    }
+  ]
+}

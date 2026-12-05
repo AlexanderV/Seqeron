@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "find_overlap_gapped",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.FindOverlapGapped",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.GappedOverlap.cs#L54",
+  "description": "Finds the best-scoring gapped suffix-of-sequence1 / prefix-of-sequence2 overlap with an affine-gap overlap alignment (ABySS alignOverlap: match 5, mismatch -4, gap open -12, gap extend -4; IUPAC-compatible bases and N match) and accepts it when matches >= minOverlap and matches/columns >= minIdentity (ABySS MergeContigs defaults 20 and 0.9). Unlike find_overlap (Hamming only) it tolerates insertions and deletions; the optimal-score overlap is reported, not the longest. Returns null if none qualifies.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence1": {
+        "type": "string",
+        "description": "First sequence (suffix candidate)."
+      },
+      "sequence2": {
+        "type": "string",
+        "description": "Second sequence (prefix candidate)."
+      },
+      "minOverlap": {
+        "type": "integer",
+        "description": "Minimum number of matching columns.",
+        "default": 20,
+        "minimum": 1
+      },
+      "minIdentity": {
+        "type": "number",
+        "description": "Minimum identity = matches / alignment columns (0.0-1.0).",
+        "default": 0.9,
+        "minimum": 0,
+        "maximum": 1
+      },
+      "matchScore": {
+        "type": "number",
+        "description": "Score of a compatible column (default 5, ABySS)."
+      },
+      "mismatchScore": {
+        "type": "number",
+        "description": "Score of an incompatible column (default -4, ABySS)."
+      },
+      "gapOpen": {
+        "type": "number",
+        "description": "Score of the first column of a gap, <= 0 (default -12, ABySS)."
+      },
+      "gapExtend": {
+        "type": "number",
+        "description": "Score of each further gap column, <= 0 (default -4, ABySS)."
+      }
+    },
+    "required": [
+      "sequence1",
+      "sequence2"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "overlap": {
+        "type": "object",
+        "description": "The overlap, or null when none qualifies."
+      }
+    },
+    "required": [
+      "overlap"
+    ]
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "minOverlap < 1 or minIdentity outside [0, 1]"
+    },
+    {
+      "code": 4002,
+      "message": "a score is not finite, or gapOpen / gapExtend > 0"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Overlap across a 1-base deletion",
+      "input": {
+        "sequence1": "ATGGCGTGCAAGTTCCGATCCGGATTACAGGCTTAACGGT",
+        "sequence2": "CGGATTACAGCTTAACGGTCATTCAGGACCTAAGCTTGCA",
+        "minOverlap": 15,
+        "minIdentity": 0.9
+      },
+      "output": {
+        "overlap": {
+          "position1": 20,
+          "length1": 20,
+          "length2": 19,
+          "columns": 20,
+          "matches": 19,
+          "score": 83.0,
+          "identity": 0.95,
+          "alignedRead1": "CGGATTACAGGCTTAACGGT",
+          "alignedRead2": "CGGATTACA-GCTTAACGGT",
+          "readIndex1": 0,
+          "readIndex2": 1
+        }
+      }
+    },
+    {
+      "name": "No overlap",
+      "input": {
+        "sequence1": "ACGT",
+        "sequence2": "TTTT",
+        "minOverlap": 4
+      },
+      "output": {
+        "overlap": null
+      }
+    }
+  ]
+}

@@ -204,7 +204,7 @@ public class AssemblyConsensusFuzzTests
         // col0 {G,G,G,A,C} G=3/5=0.6 ≥ 0.5, unique max → G.
         var reads = new[] { "G", "G", "G", "A", "C" };
 
-        SequenceAssembler.ComputeConsensus(reads)
+        SequenceAssembler.ComputeConsensus(reads, threshold: 0.5)
             .Should().Be("G", "unique strict-max residue above threshold is committed (INV-02)");
     }
 

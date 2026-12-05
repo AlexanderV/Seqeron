@@ -5,7 +5,7 @@
 **Algorithm:** Quality Trimming (BWA / cutadapt running-sum)
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-13
+**Last Updated:** 2026-11-25
 
 ---
 
@@ -19,6 +19,7 @@
 | 2 | BWA `bwa_trim_read` (bwaseqio.c) | 3 | https://github.com/lh3/bwa/blob/master/bwaseqio.c | 2026-06-13 |
 | 3 | BWA `BWA_MIN_RDLEN` (bwtaln.h) | 3 | https://github.com/lh3/bwa/blob/master/bwtaln.h | 2026-06-13 |
 | 4 | Cock et al. (2010), Sanger FASTQ format | 1 | https://doi.org/10.1093/nar/gkp1137 | 2026-06-13 |
+| 5 | cutadapt 5.2 `qualtrim.pyx` `quality_trim_index`, `cli.py` `parse_cutoffs` (source + installed package as oracle) | 3 | https://raw.githubusercontent.com/marcelm/cutadapt/v5.2/src/cutadapt/qualtrim.pyx | 2026-11-25 |
 
 ### 1.2 Key Evidence Points
 
@@ -46,7 +47,9 @@
 
 | Method | Class | Type | Notes |
 |--------|-------|------|-------|
-| `QualityTrimReads(reads, minQuality, minLength)` | SequenceAssembler | Canonical | Running-sum trim on both ends + min-length filter |
+| `QualityTrimReads(reads, minQuality, minLength)` | SequenceAssembler | Canonical | Running-sum trim of the 3' end only (cutadapt `-q C` = `-q 0,C`; BWA `aln -q C`) + min-length filter; = `QualityTrimReads(reads, 0, minQuality, minLength)` |
+| `QualityTrimReads(reads, cutoffFront, cutoffBack, minLength, phredOffset)` | SequenceAssembler | Canonical | cutadapt `-q 5',3' --quality-base N -m`; decodes via Core `QualitySequence` |
+| `QualityTrimIndex(phredScores, cutoffFront, cutoffBack)` | SequenceAssembler | Canonical | port of cutadapt `quality_trim_index` |
 
 ---
 
@@ -58,7 +61,7 @@
 | INV-2 | Trimmed length ≤ original length | Yes | Trimming only removes bases (#1, #2) |
 | INV-3 | threshold ≤ 0 ⇒ read returned unchanged (only min-length filter may drop it) | Yes | BWA `trim_qual < 1` guard (#2) |
 | INV-4 | Every output read has length ≥ minLength | Yes | Min-length filter (Evidence Assumption 2) |
-| INV-5 | Quality is decoded as Phred = ASCII − 33 | Yes | BWA `qual - 33` (#2); Cock et al. (#4) |
+| INV-5 | Quality is decoded as Phred = ASCII − offset (33 default; 64 opt-in); length mismatch / out-of-range characters rejected | Yes | BWA `qual - 33` (#2); Cock et al. (#4); cutadapt `--quality-base` (#5) |
 
 ---
 
@@ -81,6 +84,18 @@
 | S1 | 5'-end trimming | low-quality prefix, high-quality suffix | leading low-quality bases removed | cutadapt "repeat for other end" |
 | S2 | Min-length keeps survivor | trimmed length == minLength | read kept | boundary of INV-4 |
 | S3 | Multiple reads | list with one trimmable, one droppable, one clean | per-read independent result | batch semantics |
+
+### 4.2b Review 2026-11 additions (B10)
+
+| ID | Test Case | Expected Outcome | Evidence |
+|----|-----------|------------------|----------|
+| R1 | Quality length ≠ sequence length (short / long), character `\u001f` or `\u007f` | `ArgumentException` (was IndexOutOfRange / silently ignored / negative Phred) | Cock et al. (#4); Core `QualitySequence` |
+| R2 | null sequence / quality element | `ArgumentNullException` | defensive contract |
+| R3 | 12 `quality_trim_index` cases (separate cutoffs, Phred+64, empty) | (start, stop) = cutadapt 5.2 | #5 (installed cutadapt 5.2 values) |
+| R4 | single-cutoff overload = (C, C); `cutoffFront 0` = cutadapt `-q C` 3'-only | equal / untrimmed prefix | #5 `parse_cutoffs` |
+| R5 | Phred+64 cutadapt example `jhZ[GFJCAB` → `acgt` (case kept); `5` invalid in Phred+64 | as stated | #5, #4 |
+
+Tests: `QualityTrimReads_MalformedQuality_ThrowsArgumentException` (4), `QualityTrimReads_NullSequenceOrQuality_ThrowsArgumentNullException`, `QualityTrimIndex_MatchesCutadaptQualityTrimIndex` (12), `QualityTrimReads_SeparateCutoffs_ThreePrimeOnlyKeepsLowQualityPrefix`, `QualityTrimReads_Phred64_DecodesWithOffset64`; MCP `QualityTrimReads_CutadaptOptions_DelegateToCore`. One-off oracle: 5000 random reads (seed 2026) vs installed cutadapt 5.2 → 5000/5000.
 
 ### 4.3 COULD Tests (Nice to have)
 
@@ -179,3 +194,45 @@ Total in-scope cases: 11. ✅ = 11.
 ## 7. Open Questions / Decisions
 
 1. The prior implementation used a naive per-base hard cutoff (non-conforming to BWA/cutadapt). Decision: replaced with the running-sum algorithm; checklist behavioural intent ("quality trimming") is satisfied by the authoritative algorithm. No open correctness questions remain.
+2. (2026-11 review, resolved by round-1 audit A8-1) The 3-argument overload used to trim both ends with one cutoff; it is now 3'-only like cutadapt `-q C` / BWA `aln -q C`. Both ends: `cutoffFront: C, cutoffBack: C` (cutadapt `-q C,C`). New tests: `QualityTrimReads_SingleCutoff_TrimsThreePrimeEndOnly`, `QualityTrimReads_SingleCutoff_TrimsLowQualityThreePrimeTail`, `QualityTrimReads_SingleCutoffOverload_MatchesThreePrimeOnlyOracle` (fuzz), MCP `QualityTrimReads_CutadaptOptions_DelegateToCore` (default 3'-only); tests of 5'-end behaviour now pass both cutoffs explicitly.
+
+## R1-WP4 addendum (2026-11-25): BWA 35-base floor (A8-2)
+
+Opt-in `bwaMinLength` (`SequenceAssembler.BwaMinReadLength` = 35 = BWA `BWA_MIN_RDLEN`, `bwtaln.h`) on the five-argument `QualityTrimReads` and on `QualityTrimIndex`; default 0 = cutadapt. Oracle: verbatim `bwa_trim_read` (bwaseqio.c) in `wp4_oracle.py`, 1500 random reads x 7 seeds identical. Tests: `QualityTrimReads_BwaMinLength_KeepsAtLeast35Bases`, `QualityTrimReads_BwaMinLength_ReadOfAtMost35BasesIsLeftWhole`, `QualityTrimReads_BwaMinLength_MatchesBwaTrimReadOracle` (4 rows), `QualityTrimIndex_BwaMinLength_FloorsTheThreePrimeScanAndRejectsNegative`, MCP `QualityTrimReads_BwaMinLength_KeepsAtLeast35Bases`.
+
+## R1-WP7 addendum (2026-12-02): nextseq / poly-A / qualities / encoding detection
+
+New in-scope cases (cutadapt 5.2 oracle, see Evidence addendum), class `SequenceAssembler_ReadTrim_NextSeqPolyA_Tests`: `NextSeqTrimIndex_MatchesCutadapt` (5 rows), `NextSeqTrimIndex_GQualityCountedAsCutoffMinusOne_NotItsReportedQuality`, `NextSeqTrimIndex_LengthMismatch_Throws`, `PolyATrimIndex_MatchesCutadapt` (10 rows, tail and head), `TrimReads_ReturnsQualitiesTrimmedIdenticallyToSequences`, `TrimReads_FivePrimeTrim_KeepsQualityAligned`, `TrimReads_Phred64Qualities_AreDecodedWithOffset`, `TrimReads_MinLengthDropsShortReads`, `TrimReads_NextSeqThenQualityThenPolyA_FollowsCutadaptOrder`, `QualityTrimReads_OptionsOverload_EqualsSequencesOfTrimReads`, `TrimReads_ExistingOverloadsUnaffected_DefaultOptionsIsThreePrimeCutadapt`, `TrimReads_MatchesCutadaptPipelineOracle_600Reads`; MCP `QualityTrimReads_OffsetOmitted_DetectsPhred33And64`, `QualityTrimReads_OffsetOmitted_DetectionIsAcrossAllReads`, `QualityTrimReads_ReturnsTrimmedQualities_AndNextSeqPolyA` (offset null -> IO `DetectEncoding`: 33 vs 64; ambiguous -> `SeqeronLimitationException` in Strict, 33 in Permissive).
+
+## R1-WP28 addendum (2026-12-03): MCP surface audit (A16-1, A16-2, A16-3)
+
+MCP `AssemblyHelperToolsTests` (Alignment): `QualityTrimIndex_Binding_MatchesCutadaptWorkedExample`, `QualityTrimIndex_BwaMinLength_IsAppliedAndValidated`, `NextSeqAndPolyATrimIndex_Binding_MatchCutadapt`, `TrimIndexTools_Schema_ValidatesCorrectly`. Tool-registration contract tests list the new tool names.
+
+## Test inventory (generated by WP30, A18-3)
+
+Current `[Test]`/`[TestCase]`/`[Property]` methods of the test classes that exercise this unit (enumerated by script `scratchpad/specdiff`-style scan; replaces the stale `#region` lists of the pre-WP30 `SequenceAssemblerTests`). Historic names in the audit sections above that no longer exist are the *old* tests recorded for the audit trail.
+
+**`AssemblyTrimFuzzTests`** (`Fuzzing/AssemblyTrimFuzzTests.cs`, 18 test methods): `QualityTrimReads_HighQualityCore_TrimmedToDocumentedSpan`, `QualityTrimReads_LowQualityBothEnds_TrimmedToCore`, `QualityTrimReads_AllHighQuality_ReturnsUnchanged`, `QualityTrimReads_QualityExactlyAtCutoff_NotTrimmed`, `QualityTrimReads_AllHighQuality_AlwaysUnchanged`, `QualityTrimReads_AllLowQuality_DroppedNoNegativeSubstring`, `QualityTrimReads_AllLowQuality_AlwaysDropped_NeverThrows`, `QualityTrimReads_CutoffZero_DisablesTrimming_ReturnsUnchanged`, `QualityTrimReads_NegativeCutoff_DisablesTrimming`, `QualityTrimReads_CutoffOne_EnablesTrimming_AllZeroDropped`, `QualityTrimReads_EmptyList_ReturnsEmpty`, `QualityTrimReads_SingleEmptyRead_DroppedNoCrash`, `QualityTrimReads_EmptyReadWithMinLengthZero_EmittedEmptyNoCrash`, `QualityTrimReads_MixedEmptyLowHigh_NoCrash_OrderPreserved`, `QualityTrimReads_NullReads_Throws`, `QualityTrimReads_RandomInputs_MatchOracle_NeverThrows_Deterministic`, `QualityTrimReads_SingleCutoffOverload_MatchesThreePrimeOnlyOracle`, `QualityTrimReads_RandomBatches_PerReadIndependent_OrderPreserved`
+
+**`SequenceAssembler_QualityTrimReads_Tests`** (`Unit/Alignment/SequenceAssembler_QualityTrimReads_Tests.cs`, 25 test methods): `QualityTrimReads_CutadaptWorkedExample_TrimsToFirstFourBases`, `QualityTrimReads_AllHighQuality_ReturnsUnchanged`, `QualityTrimReads_AllLowQuality_DropsRead`, `QualityTrimReads_ThresholdZero_ReturnsUnchanged`, `QualityTrimReads_TrimmedShorterThanMinLength_DropsRead`, `QualityTrimReads_LowQualityPrefix_TrimsFivePrimeEnd`, `QualityTrimReads_SingleCutoff_TrimsThreePrimeEndOnly`, `QualityTrimReads_SingleCutoff_TrimsLowQualityThreePrimeTail`, `QualityTrimReads_TrimmedEqualsMinLength_KeepsRead`, `QualityTrimReads_MultipleReads_TrimsEachIndependently`, `QualityTrimReads_GoodBaseAt3PrimeEnd_KeepsLowQualityInterior`, `QualityTrimReads_IsolatedGoodBaseInBadRead_KeepsOnlyGoodBase`, `QualityTrimReads_WindowsCross_DropsRead`, `QualityTrimReads_MalformedQuality_ThrowsArgumentException`, `QualityTrimReads_NullSequenceOrQuality_ThrowsArgumentNullException`, `QualityTrimIndex_MatchesCutadaptQualityTrimIndex`, `QualityTrimReads_SeparateCutoffs_ThreePrimeOnlyKeepsLowQualityPrefix`, `QualityTrimReads_Phred64_DecodesWithOffset64`, `QualityTrimReads_EmptyList_ReturnsEmpty`, `QualityTrimReads_EmptySequence_DropsRead`, `QualityTrimReads_NullReads_Throws`, `QualityTrimReads_BwaMinLength_KeepsAtLeast35Bases`, `QualityTrimReads_BwaMinLength_ReadOfAtMost35BasesIsLeftWhole`, `QualityTrimReads_BwaMinLength_MatchesBwaTrimReadOracle`, `QualityTrimIndex_BwaMinLength_FloorsTheThreePrimeScanAndRejectsNegative`
+
+**`SequenceAssembler_ReadTrim_NextSeqPolyA_Tests`** (`Unit/Alignment/SequenceAssembler_ReadTrim_NextSeqPolyA_Tests.cs`, 12 test methods): `NextSeqTrimIndex_MatchesCutadapt`, `NextSeqTrimIndex_GQualityCountedAsCutoffMinusOne_NotItsReportedQuality`, `NextSeqTrimIndex_LengthMismatch_Throws`, `PolyATrimIndex_MatchesCutadapt`, `TrimReads_ReturnsQualitiesTrimmedIdenticallyToSequences`, `TrimReads_FivePrimeTrim_KeepsQualityAligned`, `TrimReads_Phred64Qualities_AreDecodedWithOffset`, `TrimReads_MinLengthDropsShortReads`, `TrimReads_NextSeqThenQualityThenPolyA_FollowsCutadaptOrder`, `QualityTrimReads_OptionsOverload_EqualsSequencesOfTrimReads`, `TrimReads_ExistingOverloadsUnaffected_DefaultOptionsIsThreePrimeCutadapt`, `TrimReads_MatchesCutadaptPipelineOracle_600Reads`
+
+
+## R3-WP2 addendum — F345 (A20-9) — `QualityTrimReads(reads, minQuality, minLength)` defaults 20/50 -> 0/0
+
+Tests: SequenceAssembler_QualityTrimReads_Tests.QualityTrimReads_Defaults_AreCutadaptsOff_NoCutoffAndNoMinimumLength; MCP QualityTrimReads_Defaults_AreCutadaptsOff.
+
+
+## R3-WP5 addendum (2026-12-04): cutadapt adapter trimming (F420)
+
+Class `SequenceAssembler_AdapterTrimming_Tests` (Unit/Alignment): `TrimAdapters_MatchesCutadaptOracle_On600GeneratedCases`, `Guide_RegularThreePrimeAdapter` (6 rows), `Guide_RegularFivePrimeAdapter` (6), `Guide_AnchoredFivePrime_FullAdapterAtStart_AndShortReadIsNotFound`, `Guide_AnchoredFivePrime_IndelsRelaxTheFullMatchRequirement`, `Guide_AnchoredThreePrime_OnlyTheFullSuffixIsTrimmed` (3), `Guide_NonInternalThreePrime_ADAPTERX` (3), `Guide_NonInternalFivePrime_XADAPTER` (3), `Guide_FiveOrThreePrimeAdapter_B` (7), `Guide_Times_RepeatedAnchoredFivePrimeAdapter_IsRemovedFiveTimes`, `Guide_Errors_SubstitutionDeletionInsertionAreFound_AndErrorRateIsErrorsOverMatchedAdapterLength`, `Guide_NWildcards_AreSkippedWhenComputingTheErrorRate`, `Guide_MinimumOverlap_ShorterPartialAdapterIsNotTrimmed`, `Guide_Anywhere_PartialAtTheNormallyForbiddenEndGivesEmptyRead_ForRegularBackAdapterItIsNotFound`, `Guide_MultipleAdapters_BestScoreWins_TieGoesToTheFirstAdapter`, `Rightmost_PicksTheLastOccurrence`, `ErrorCount_AboveOne_IsConvertedPerAdapterToARate`, `DefaultsAreCutadapts_E01_O3_Times1_IndelsOn_AdapterWildcardsOn_ReadWildcardsOff`, `ActionNone_ReportsTheMatchAndKeepsTheRead`, `FindAdapterMatch_ReturnsIntervalsScoreAndErrors`, `Parse_FollowsCutadaptPlacementNotation`, `Validation_RejectsTheInputsCutadaptRejects`. MCP `TrimAdaptersToolTests`: `TrimAdapters_GuideExamples_ThreePrimeFivePrimeAnchoredNonInternal`, `TrimAdapters_Times_AndMatchDetails`, `TrimAdapters_Validation`; the tool name is in the registration contract list.
+
+
+## R3-WP9 addendum (2026-12-04): linked adapters, `--revcomp`, `--action`, adapter notation / FASTA lists (F441-F443)
+
+Class `SequenceAssembler_AdapterTrimmingLinked_Tests` (Unit/Alignment): `TrimAdapters_MatchesCutadaptOracle_On520NotationActionRevcompCases` (520 oracle rows end to end), `LinkedAdapter_GuideExample_AnchoredFiveRequired_ThreePrimeOptional` (locked guide values), `LinkedAdapter_RequiredFlags_DashA_DashG_AndOverrides`, `LinkedAdapter_HalfAndNoMatchRules`, `Actions_RetainMaskLowercaseCropNone_OnThreePrimeAdapter`, `Actions_LinkedAdapter_RetainKeepsBothAdapters_MaskMarksOutside`, `Actions_RetainAndCrop_RejectTimesAboveOne_NoneReportsAllRounds` (regression: `none` searches all rounds), `Revcomp_ChoosesBetterOrientation_IupacAwareCaseKept`, `Parser_NameParametersBracesAndEllipsis`, `FastaList_NamesParametersAndAnchoring`, `FindAdapterMatch_Linked_ReturnsLinkedMatchWithRetainedInterval`. MCP (`TrimAdaptersToolTests`): `TrimAdapters_LinkedAdapter_GuideExample_ViaCutadaptNotation`, `TrimAdapters_ActionsRevcompAndFastaFile`, extended `TrimAdapters_Validation`.
+
+
+## R4-WP3 addendum (F492, F493)
+`SequenceAssembler_NonAsciiFold_R4WP3_Tests`: `SequenceCase_ToLowerAsciiString_FoldsAsciiOnly`, `AdapterSequence_LongS_IsNotIupacS`, `LowercaseAction_AsciiOnly`. MCP (`AssemblyR4Wp3ToolsTests`, Alignment): `FindAdapterMatch_Binding_FullOccurrence`, `FindAdapterMatch_Binding_NoAdapter_IsNull_AndCutadaptNotation`.

@@ -1,0 +1,10 @@
+[
+ {
+  "id": "Q90",
+  "desc": "Build: PH3 ledger",
+  "file": "src/SuffixTree/Algorithms/SuffixTree.Esa/External/Sa/SaBuilder.cs",
+  "old": "                    Ledger = ledger,\n",
+  "new": "",
+  "filter": ""
+ }
+]

@@ -5,14 +5,34 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.ComputeConsensus",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L861",
-  "description": "Builds a consensus sequence from a list of pre-aligned reads (same length, '-' / 'N' ignored) by majority vote per column. Columns with no informative bases yield 'N'.",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3638",
+  "description": "Builds a consensus from pre-aligned reads of equal length with Biopython SummaryInfo.dumb_consensus semantics: per column the gaps '-' and '.' are skipped (every other character, N included, is a residue); the most frequent residue is emitted if it is unique and its fraction of the non-gap residues is >= threshold, otherwise the ambiguous symbol (ties, sub-threshold and all-gap columns). Case-insensitive by default (upper-case output).",
   "inputSchema": {
     "type": "object",
     "properties": {
       "alignedReads": {
         "type": "array",
         "description": "Pre-aligned reads of identical length."
+      },
+      "threshold": {
+        "type": "number",
+        "description": "Required fraction of the column's non-gap residues (default 0.7 = Biopython dumb_consensus default; 0.5 = simple majority).",
+        "default": 0.7
+      },
+      "ambiguous": {
+        "type": "string",
+        "description": "Single-character symbol for columns without consensus (default 'N'; Biopython default 'X').",
+        "default": "N"
+      },
+      "requireMultiple": {
+        "type": "boolean",
+        "description": "Biopython require_multiple: a column with a single non-gap residue gives the ambiguous symbol (default false).",
+        "default": false
+      },
+      "ignoreCase": {
+        "type": "boolean",
+        "description": "Upper-case residues before counting (default true); false compares characters exactly as Biopython does.",
+        "default": true
       }
     },
     "required": [

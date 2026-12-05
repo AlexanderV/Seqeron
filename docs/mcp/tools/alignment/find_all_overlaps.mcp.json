@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.FindAllOverlaps",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L142",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L472",
   "description": "Computes all suffix-of-i / prefix-of-j overlaps between read pairs above minOverlap length and minIdentity ratio.",
   "inputSchema": {
     "type": "object",

@@ -1,0 +1,38 @@
+[
+ {
+  "id": "L28",
+  "desc": "BuildLevel: the naming statistics are not timed",
+  "file": "src/SuffixTree/Algorithms/SuffixTree.Esa/External/Dcs/ExternalDcs.cs",
+  "old": "ls.NamingSeconds = Seconds(t0);",
+  "new": "",
+  "filter": "(FullyQualifiedName~ExternalDcsTests)",
+  "orig": "d_L28"
+ },
+ {
+  "id": "A01",
+  "desc": "BaseCase: the inverse permutation skips the first rank",
+  "file": "src/SuffixTree/Algorithms/SuffixTree.Esa/External/Dcs/ExternalDcs.cs",
+  "old": "for (int k = 1; k <= n; k++) rank[saSpan[k]] = k;",
+  "new": "for (int k = 0; k <= n; k++) rank[saSpan[k] % n] = k;",
+  "filter": "(FullyQualifiedName~ExternalDcsTests)",
+  "orig": "d_A01"
+ },
+ {
+  "id": "A05",
+  "desc": "BaseCase: the chunk is not bounded by the slots",
+  "file": "src/SuffixTree/Algorithms/SuffixTree.Esa/External/Dcs/ExternalDcs.cs",
+  "old": "Buf<uint> chunk = arena.Allocate<uint>((int)Math.Min(chunkSlots, slots), zero: false, \"base.chunk\");",
+  "new": "Buf<uint> chunk = arena.Allocate<uint>((int)chunkSlots, zero: false, \"base.chunk\");",
+  "filter": "(FullyQualifiedName~ExternalDcsTests)",
+  "orig": "d_A05"
+ },
+ {
+  "id": "A07",
+  "desc": "BaseCase: the reservation is not recorded",
+  "file": "src/SuffixTree/Algorithms/SuffixTree.Esa/External/Dcs/ExternalDcs.cs",
+  "old": "if (level == 0) c.Stats.Reservation = file.Outcome;",
+  "new": "",
+  "filter": "(FullyQualifiedName~ExternalDcsTests)",
+  "orig": "d_A07"
+ }
+]

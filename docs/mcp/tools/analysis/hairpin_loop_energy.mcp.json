@@ -13,7 +13,8 @@
       "loopSequence": { "type": "string", "description": "Loop residues between the closing pair", "minLength": 1 },
       "closingBase5": { "type": "string", "minLength": 1, "maxLength": 1 },
       "closingBase3": { "type": "string", "minLength": 1, "maxLength": 1 },
-      "specialGUClosure": { "type": "boolean", "default": false }
+      "specialGUClosure": { "type": "boolean", "default": false },
+      "temperature": { "type": "number", "description": "Absolute temperature in Kelvin (default 310.15 = 37 C); Turner 2004 parameters rescaled with their enthalpies", "default": 310.15, "exclusiveMinimum": 0 }
     },
     "required": ["loopSequence", "closingBase5", "closingBase3"]
   },

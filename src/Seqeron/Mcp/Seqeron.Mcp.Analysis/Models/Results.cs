@@ -1009,6 +1009,72 @@ public record MismatchCoaxialStackingResult(double Energy);
 /// <summary>Result of <c>minimum_free_energy</c>.</summary>
 public record MinimumFreeEnergyResult(double Mfe);
 
+/// <summary>Result of <c>rna_structure_energy</c>: free energy of the given structure (kcal/mol).</summary>
+public record RnaStructureEnergyResult(double Energy);
+
+/// <summary>Result of <c>rna_mfe_structure</c>: MFE dot-bracket, base pairs and free energy (kcal/mol).</summary>
+public record RnaMfeStructureResult(
+    string Sequence,
+    string DotBracket,
+    BasePairItem[] BasePairs,
+    double MinimumFreeEnergy);
+
+/// <summary>
+/// Result of <c>rna_pseudoknot_structure</c>: dot-bracket (crossing helices on further bracket families), base pairs,
+/// free energy (kcal/mol, pknotsRG pseudoknot terms over Turner 2004) and whether a pseudoknot is present.
+/// </summary>
+public record RnaPseudoknotStructureResult(
+    string Sequence,
+    string DotBracket,
+    BasePairItem[] BasePairs,
+    double FreeEnergy,
+    bool HasPseudoknot);
+
+/// <summary>One base-pair probability of <c>rna_partition_function</c> (0-based positions, Position1 &lt; Position2).</summary>
+public record PairProbabilityItem(int Position1, int Position2, double Probability);
+
+/// <summary>
+/// Result of <c>rna_partition_function</c>. <c>PartitionFunction</c> is null when Z exceeds the double range (use
+/// <c>LogPartitionFunction</c>, always finite).
+/// </summary>
+public record RnaPartitionFunctionResult(
+    double? PartitionFunction,
+    double LogPartitionFunction,
+    double EnsembleFreeEnergy,
+    PairProbabilityItem[] BasePairProbabilities,
+    double[] UnpairedProbabilities,
+    string MfeStructure,
+    double MfeFreeEnergy,
+    double MfeProbability,
+    double EnsembleDiversity,
+    string CentroidStructure,
+    double Temperature);
+
+/// <summary>
+/// Result of <c>rna_region_accessibility</c>: <c>UnpairedProbability</c> = Z_open/Z, <c>OpeningEnergy</c> = −RT ln P (kcal/mol;
+/// null when P is 0).
+/// </summary>
+public record RnaRegionAccessibilityResult(
+    int WindowStart,
+    int WindowEnd,
+    int WindowLength,
+    double UnpairedProbability,
+    double? OpeningEnergy,
+    double Temperature);
+
+/// <summary>
+/// Result of <c>rna_windowed_accessibility</c> (RNAplfold): <c>UnpairedProbabilities[y][u − 1]</c> is the window-averaged probability that
+/// the u-nucleotide region ending at 0-based position y is unpaired (null where u &gt; y + 1); <c>WindowSize</c> / <c>MaxBasePairSpan</c>
+/// are the effective (clamped) W and L.
+/// </summary>
+public record RnaWindowedAccessibilityResult(
+    int WindowSize,
+    int MaxBasePairSpan,
+    int MaxUnpairedLength,
+    double Temperature,
+    double?[][] UnpairedProbabilities,
+    PairProbabilityItem[] BasePairProbabilities);
+
 /// <summary>Result of <c>predict_rna_structure</c>.</summary>
 public record PredictRnaStructureResult(
     string Sequence,
@@ -1020,6 +1086,10 @@ public record PredictRnaStructureResult(
 
 /// <summary>Result of <c>detect_pseudoknots</c>.</summary>
 public record DetectPseudoknotsResult(PseudoknotItem[] Items);
+
+/// <summary>Result of <c>pseudoknot_orders</c>: per-pair pseudoknot order (index-aligned with the input),
+/// the dot-bracket-letter string by order, and the ViennaRNA <c>vrna_db_from_ptable</c> rendering.</summary>
+public record PseudoknotOrdersResult(int[] Orders, string OrderDotBracket, string DotBracket, int MinimumLayers, int[] MinimumLayerAssignment);
 
 /// <summary>Result of <c>parse_dot_bracket</c>.</summary>
 public record ParseDotBracketResult(BasePairCoord[] Pairs);

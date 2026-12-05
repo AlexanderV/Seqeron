@@ -1,0 +1,1653 @@
+using System.Text;
+
+namespace Seqeron.Genomics.Alignment;
+
+/// <summary>
+/// Options of the SPAdes graph simplification that are configuration values of <c>simplification.info</c> / <c>config.info</c> beyond
+/// the headline parameters of <see cref="SequenceAssembler.AssembleDeBruijnSpades"/>. The defaults are the SPAdes 3.15.5 defaults.
+/// </summary>
+public sealed record SpadesSimplificationOptions
+{
+    /// <summary><c>simp.br.parallel</c> (true by default): the buffered <c>omnigraph::ParallelBulgeRemover</c>; false = the sequential <c>BulgeRemover</c>.</summary>
+    public bool ParallelBulgeRemover { get; init; } = true;
+
+    /// <summary><c>simp.br.buff_size</c> (10000): maximal number of candidate edges gathered in one buffer.</summary>
+    public int BulgeBufferSize { get; init; } = 10000;
+
+    /// <summary><c>simp.br.buff_cov_diff</c> (2.0): absolute width of the coverage window of one buffer.</summary>
+    public double BulgeBufferCoverageDifference { get; init; } = 2.0;
+
+    /// <summary><c>simp.br.buff_cov_rel_diff</c> (0.2): relative width of the coverage window of one buffer.</summary>
+    public double BulgeBufferRelativeCoverageDifference { get; init; } = 0.2;
+
+    /// <summary><c>SMALL_BUFFER_THR</c> (1000), a compile-time constant of <c>bulge_remover.hpp</c>: buffers with fewer candidates are processed edge by edge (like the sequential remover).</summary>
+    public int BulgeSmallBufferThreshold { get; init; } = 1000;
+
+    /// <summary><c>SelfConjugateDisruptor</c> of <c>PostSimplification</c> (always run by SPAdes, "Disrupting self-conjugate edges").</summary>
+    public bool DisruptSelfConjugateEdges { get; init; } = true;
+
+    /// <summary><c>max_repeat_length</c> of <c>config.info</c> (8000): the induced repeat length above which a self-conjugate edge is cut.</summary>
+    public int MaxRepeatLength { get; init; } = 8000;
+
+    /// <summary><c>kmer_coverage_model.use_coverage_threshold</c> (false): remove, after simplification, all edges whose coverage is ≤ <c>trusted_bound</c>.</summary>
+    public bool UseCoverageThreshold { get; init; }
+
+    /// <summary><c>kmer_coverage_model.coverage_threshold</c> (10.0; 0 = the model's low threshold when it converged).</summary>
+    public double CoverageThreshold { get; init; } = 10.0;
+
+    /// <summary><c>simp.br.min_identity</c> (0 = off): a bulge is glued only when <c>max(0, 1 − editDistance(bulge, path) / min(length))</c> ≥ this
+    /// (<c>AlternativesAnalyzer::IdentityCondition</c>, <c>bulge_utils.hpp</c>; the <c>sequence/levenshtein.hpp</c> distance with its transposition step).</summary>
+    public double BulgeMinIdentity { get; init; }
+
+    /// <summary><c>simp.her.enabled</c> (false by default): the <c>HiddenECRemover</c> of <c>PostSimplification</c> (<c>RemoveHiddenEC</c>, looped until nothing triggers).</summary>
+    public bool HiddenEcRemover { get; init; }
+
+    /// <summary><c>simp.her.uniqueness_length</c> (1500).</summary>
+    public int HiddenEcUniquenessLength { get; init; } = 1500;
+
+    /// <summary><c>simp.her.unreliability_threshold</c> (4): both edges are disconnected when the larger flanking coverage is below this times the detected coverage bound.</summary>
+    public double HiddenEcUnreliabilityThreshold { get; init; } = 4;
+
+    /// <summary><c>simp.her.relative_threshold</c> (5): the edge of the smaller flanking coverage is disconnected when 5 times it is below the larger one (and it is below the coverage bound).</summary>
+    public double HiddenEcRelativeThreshold { get; init; } = 5;
+
+    /// <summary><c>simp.final_br.enabled</c> (false by default): a second bulge remover instance (default <c>br</c> parameters, also under <c>careful</c>) after the first one in the post simplification.</summary>
+    public bool FinalBulgeRemover { get; init; }
+
+    /// <summary><c>simp.subspecies_br.enabled</c> (false by default): a third bulge remover instance (default <c>br</c> parameters) in the post simplification.</summary>
+    public bool SubspeciesBulgeRemover { get; init; }
+
+    /// <summary><c>simp.lcer.lcer_enabled</c> (false by default): remove all edges with coverage ≤ <see cref="LowCoverageEdgeThreshold"/> · (RL − k) / RL in the post simplification loop.</summary>
+    public bool LowCoverageEdgeRemover { get; init; }
+
+    /// <summary><c>simp.lcer.lcer_coverage_threshold</c> (0.0).</summary>
+    public double LowCoverageEdgeThreshold { get; init; }
+
+    /// <summary><c>simp.rcec.enabled</c> (false by default): the relative-coverage erroneous-connection remover of <c>PostSimplification</c>.</summary>
+    public bool RelativeCoverageEcRemover { get; init; }
+
+    /// <summary><c>simp.rcec.rcec_lb</c> (30): maximal length (in (k+1)-mers) of a removable edge.</summary>
+    public int RelativeCoverageEcMaxLength { get; init; } = 30;
+
+    /// <summary><c>simp.rcec.rcec_cb</c> (0.5): an edge is removed when <c>cov ≤ ratio · (average competitor coverage + 1)</c>.</summary>
+    public double RelativeCoverageEcRatio { get; init; } = 0.5;
+
+    /// <summary><c>con.early_tip_clipper.enable</c> (true in <c>construction.info</c> but only run when <c>gap_closer_enable</c> is false, which it is not by default, so false here):
+    /// the <c>EarlyTipClipperProcessor</c> on the (k+1)-mer extension index before the graph is condensed.</summary>
+    public bool EarlyTipClipper { get; init; }
+
+    /// <summary><c>con.early_tip_clipper.length_bound</c>; <c>null</c> = read length − k (<c>EarlyTipClipper::run</c>).</summary>
+    public int? EarlyTipLengthBound { get; init; }
+
+    /// <summary>
+    /// <c>correct_mismatches</c> of <c>config.info</c> (default <c>true</c>): the <c>MismatchCorrection</c> stage after every simplification — reads (and their reverse complements) are mapped
+    /// onto the simplified graph through the k-mer map kept by the bulge-remover glue events, and a nucleotide whose read support exceeds <c>2 × (support of the edge nucleotide) + 1</c> is substituted.
+    /// </summary>
+    public bool CorrectMismatches { get; init; } = true;
+
+    /// <summary>
+    /// <c>topology_simplif_enabled</c> (default <c>false</c> = <c>null</c>): the topology-based erroneous-connection removers (<c>tec</c>, <c>trec</c>, thorn remover <c>isec</c>,
+    /// multiplicity-counting remover) and the topology tip clipper <c>ttc</c> at the head of the post-simplification cycle of the last k iteration; the values are the block parameters.
+    /// The max-flow remover (<c>mfec.enabled false</c>) is not ported.
+    /// </summary>
+    public SpadesTopologyOptions? Topology { get; init; }
+
+    /// <summary><c>final_tc.condition</c> (default empty = no final tip clipper), e.g. <c>"{ tc_lb 3.5, cb auto }"</c> (<c>ConditionParser</c> tokens <c>tc_lb rlmk rl to_ec_lb ec_lb lb cb icb rctc disabled</c>, optional <c>loop N</c>).</summary>
+    public string FinalTipClipperCondition { get; init; } = "";
+
+    /// <summary><c>dead_end.condition</c> (default empty; SPAdes needs <c>dead_end.enabled true</c> as well): clips dead-end edges that satisfy the condition inside the simplification cycle between the tip clipper and the bulge remover.</summary>
+    public string DeadEndCondition { get; init; } = "";
+
+    /// <summary><c>red.enabled</c> (default <c>false</c>): <c>RelativelyLowCoverageDisconnectorInstance</c> - disconnects (trims the first (k+1)-mer of) edges whose start vertex has highly covered edges on both sides.</summary>
+    public bool RelativeEdgeDisconnector { get; init; }
+
+    /// <summary><c>red.diff_mult</c> (default 20; &gt; 1): neighbours must be covered more than this multiple of the edge coverage.</summary>
+    public double RelativeEdgeDisconnectorDiffMultiplier { get; init; } = 20.0;
+
+    /// <summary><c>red.edge_sum</c> (default 10000): minimal total length of the highly covered neighbourhood.</summary>
+    public int RelativeEdgeDisconnectorEdgeSum { get; init; } = 10000;
+
+    /// <summary><c>red.unconditional_diff_mult</c> (default 0 = off; otherwise &gt; 1): the same test without the neighbourhood size condition.</summary>
+    public double RelativeEdgeDisconnectorUnconditionalMultiplier { get; init; }
+
+    /// <summary><c>complex_tc.enabled</c> (default <c>false</c>): <c>ComplexTipClipper</c> (components dominated by a source vertex) in the post simplification.</summary>
+    public bool ComplexTipClipper { get; init; }
+
+    /// <summary><c>complex_tc.max_relative_coverage</c> (default -1 = no relative coverage test).</summary>
+    public double ComplexTipMaxRelativeCoverage { get; init; } = -1.0;
+
+    /// <summary><c>complex_tc.max_edge_len</c> (default 100).</summary>
+    public int ComplexTipMaxEdgeLength { get; init; } = 100;
+
+    /// <summary><c>complex_tc.condition</c> (default <c>"{ tc_lb 3.5 }"</c>): only its largest length bound (longest allowed path of the tip) is used.</summary>
+    public string ComplexTipCondition { get; init; } = "{ tc_lb 3.5 }";
+}
+
+public static partial class SequenceAssembler
+{
+    #region SPAdes k iteration + graph simplification
+
+    /// <summary>
+    /// Iterative multi-k de Bruijn graph assembly after SPAdes (Bankevich et al. 2012, J Comput Biol 19:455), as a port of the
+    /// SPAdes graph-simplification stage (ablab/spades tag v3.15.5 <c>assembler/src</c>, text; the current <c>main</c> copies of the same
+    /// files carry the same defaults): <c>common/stages/simplification.cpp</c> (<c>GraphSimplifier::InitialCleaning</c>, <c>SimplifyGraph</c>,
+    /// <c>PostSimplification</c>), <c>common/stages/genomic_info_filler.cpp</c> + <c>modules/coverage_model/kmer_coverage_model.cpp</c>,
+    /// <c>simplification_pipeline/graph_simplification.hpp</c> (<c>ConditionParser</c>, <c>TipClipperInstance</c>,
+    /// <c>ECRemoverInstance</c>, <c>BRInstance</c>, <c>IsolatedEdgeRemoverInstance</c>), <c>modules/simplification/{tip_clipper,bulge_remover,erroneous_connection_remover}.hpp</c>,
+    /// <c>assembly_graph/paths/path_processor.hpp</c>, <c>graph_support/{parallel_processing,graph_processing_algorithm,edge_removal}.hpp</c>,
+    /// <c>core/{observable_graph,graph_iterators}.hpp</c>, <c>adt/queue_iterator.hpp</c>,
+    /// <c>configs/debruijn/simplification.info</c>, <c>common/stages/construction.cpp</c> and <c>spades_pipeline/stages/spades_iteration_stage.py</c>.
+    /// <list type="number">
+    /// <item><description><b>k iteration.</b> For every k the compressed de Bruijn graph of the (k+1)-mers of the reads and, from the second k on,
+    /// of the previous iteration's <c>simplified_contigs</c> is built; the contigs are <i>trusted contigs</i>: their (k+1)-mers are vertices/edges
+    /// of the graph but add <b>no coverage</b> (<c>construction.cpp</c>: "has to be separate stream for not counting it in coverage").
+    /// Edge length is the number of (k+1)-mers, edge coverage = Σ (k+1)-mer counts / length, strands are conjugate edge pairs.</description></item>
+    /// <item><description><b>Coverage model</b> (<c>GenomicInfoFiller</c>): per k the (k+1)-mer coverage histogram of the reads is fitted by the
+    /// <c>KMerCoverageModel</c> EM (<see cref="FitSpadesKmerCoverageModel"/>); its error threshold is the <c>cb auto</c>/<c>icb auto</c> bound and, when the fit converged,
+    /// its mean coverage drives <c>init_clean.activation_cov</c>. <paramref name="coverageBound"/> / <paramref name="meanCoverage"/> override the model.</description></item>
+    /// <item><description><b>Simplification cycle</b> (<c>SimplifyGraph</c>): <c>cycle_iter_count</c> = 10 iterations with iterative thresholds
+    /// <c>(i+1)/10</c>, then a looped run (≤ 10 passes while anything triggers) of: tip clipper
+    /// <c>{ tc_lb 3.5, cb 1000000, rctc 2.0 } { tc_lb 10, cb auto }</c> (tip length bound <c>max(round(min(k, RL/2)·coeff), RL)</c>, relative
+    /// coverage <c>cov(tip) ≤ 2·(max competitor coverage + 1)</c>), bulge remover (<c>max_bulge_length_coefficient</c> 3, <c>max_additive_length_coefficient</c> 100,
+    /// <c>max_coverage</c> 1000, <c>max_relative_coverage</c> 1.1, <c>max_delta</c> 3, <c>max_relative_delta</c> 0.1, <c>max_number_edges</c> 1000,
+    /// <c>dijkstra_vertex_limit</c> 3000: alternative paths by the bounded-Dijkstra + reverse DFS <c>PathProcessor</c>, the most covered simple path wins,
+    /// the bulge coverage is glued onto the path edges; by default (<c>br.parallel true</c>) the buffered <c>ParallelBulgeRemover</c>: candidates in coverage order are gathered
+    /// in coverage windows of <c>buff_cov_diff</c>/<c>buff_cov_rel_diff</c>, analysed together, independent bulges (no shared edge or conjugate) are glued in candidate order and the
+    /// interacting ones are re-analysed one by one), erroneous-connection remover <c>{ to_ec_lb 5, icb auto }</c> (length ≤ 2·tip length(5) − 1,
+    /// coverage ≤ detected bound · iteration progress, edge between two branching vertices). The algorithms keep SPAdes' persistent edge queues
+    /// (<c>SmartSetIterator</c>: primary gather, <c>(priority, id)</c> order, new edges inserted at once so that a new edge of a lower priority is handled next, <c>Proceed</c> break).</description></item>
+    /// <item><description><b>Init cleaning</b> (<c>InitialCleaning</c>, only when the detected mean coverage ≥ <c>activation_cov</c> 10): self-conjugate edge remover
+    /// <c>{ ec_lb 100, cb 1.0 }</c>, tip clipper <c>{ tc_lb 3.5, cb auto }</c>, ec remover <c>{ ec_lb 10, cb 2.0 }</c>, isolated edge remover; <b>post simplification</b>
+    /// (<c>PostSimplification</c>): the looped tip clipper + bulge remover (2 primary openings, ≤ 10 passes), <c>SelfConjugateDisruptor</c> (<c>max_repeat_length</c> 8000), the
+    /// isolated edge remover (<c>max_coverage</c> 2, <c>max_length_any_cov</c> max(RL, 150)) and, with <c>use_coverage_threshold</c>, the removal of all edges of coverage ≤ <c>trusted_bound</c>.</description></item>
+    /// </list>
+    /// <para><b>Not modelled</b> (exact reference pieces): <c>GapClosing</c>, <c>MismatchCorrection</c> (need read mapping), paired-end
+    /// <c>PairInfoCount</c>/<c>DistanceEstimation</c>/<c>RepeatResolution</c> (the result is the simplified graph's edges, SPAdes' <c>simplified_contigs</c>/<c>before_rr</c>),
+    /// relative-coverage component remover (<c>rcc</c>, off by default), topology/hidden-EC removers (off by default) and read filtering.
+    /// Implementation-defined orders of the reference (<c>std::sort</c> ties, hash order, edge ids) are fixed to (key, edge id).</para>
+    /// </summary>
+    /// <param name="reads">Reads (non-ACGT folded to A as in <c>AssembleDeBruijn</c>).</param>
+    /// <param name="kSizes">Strictly increasing odd k sizes ≥ 3 (SPAdes <c>-k 21,33,55</c>; <c>main.cpp</c> <c>VERIFY(K % 2 != 0)</c>).</param>
+    /// <param name="coverageBound">Detected erroneous-connection coverage bound (<c>cb auto</c>/<c>icb auto</c>); <c>null</c> (default) = fitted by the k-mer coverage model per k, 0 = "model did not converge".</param>
+    /// <param name="meanCoverage">Detected mean coverage; init cleaning runs only when ≥ 10 (<c>init_clean.activation_cov</c>); <c>null</c> (default) = the model's mean when it converged, otherwise 0.</param>
+    /// <param name="careful"><c>--careful</c> config: bulge <c>max_relative_coverage</c> 0.5 and init cleaning only in the non-final iterations without mean-coverage gate (<c>careful_mode.info</c>; mismatch correction is not modelled).</param>
+    /// <param name="minContigLength">Contigs shorter than this are dropped from the result (0 = keep all edges, SPAdes' simplified contigs).</param>
+    /// <param name="options">Further <c>simplification.info</c> options (parallel bulge remover, self-conjugate disruptor, coverage threshold); <c>null</c> = SPAdes defaults.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="kSizes"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No k, an even or &lt; 3 k, k sizes not strictly increasing, a negative bound or length.</exception>
+    public static AssemblyResult AssembleDeBruijnSpades(
+        IReadOnlyList<string> reads, IReadOnlyList<int> kSizes, double? coverageBound = null, double? meanCoverage = null,
+        bool careful = false, int minContigLength = 0, SpadesSimplificationOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(kSizes);
+        if (kSizes.Count == 0)
+            throw new ArgumentOutOfRangeException(nameof(kSizes), "At least one k size is required.");
+        for (int i = 0; i < kSizes.Count; i++)
+        {
+            if (kSizes[i] < 3 || kSizes[i] % 2 == 0)
+                throw new ArgumentOutOfRangeException(nameof(kSizes), kSizes[i], "SPAdes requires odd k >= 3.");
+            if (i > 0 && kSizes[i] <= kSizes[i - 1])
+                throw new ArgumentOutOfRangeException(nameof(kSizes), "k sizes must be strictly increasing.");
+        }
+
+        if (coverageBound.HasValue) ArgumentOutOfRangeException.ThrowIfNegative(coverageBound.Value);
+        if (meanCoverage.HasValue) ArgumentOutOfRangeException.ThrowIfNegative(meanCoverage.Value);
+        ArgumentOutOfRangeException.ThrowIfNegative(minContigLength);
+        options ??= new SpadesSimplificationOptions();
+        ArgumentOutOfRangeException.ThrowIfLessThan(options.BulgeBufferSize, 1);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.BulgeBufferCoverageDifference);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.BulgeBufferRelativeCoverageDifference);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.BulgeSmallBufferThreshold);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.MaxRepeatLength);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.BulgeMinIdentity);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.LowCoverageEdgeThreshold);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.HiddenEcUniquenessLength);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.HiddenEcUnreliabilityThreshold);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.HiddenEcRelativeThreshold);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.CoverageThreshold);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.RelativeCoverageEcMaxLength);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.RelativeCoverageEcRatio);
+        if (options.EarlyTipLengthBound.HasValue) ArgumentOutOfRangeException.ThrowIfNegative(options.EarlyTipLengthBound.Value);
+        ArgumentNullException.ThrowIfNull(options.FinalTipClipperCondition);
+        ArgumentNullException.ThrowIfNull(options.DeadEndCondition);
+        ArgumentNullException.ThrowIfNull(options.ComplexTipCondition);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.ComplexTipMaxEdgeLength);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.RelativeEdgeDisconnectorEdgeSum);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.RelativeEdgeDisconnectorUnconditionalMultiplier);
+        if (options.RelativeEdgeDisconnector)
+        {
+            // RelativeAvgCovHelper: VERIFY(math::gr(min_coverage_gap, 1.))
+            if (!(options.RelativeEdgeDisconnectorDiffMultiplier > 1.0))
+                throw new ArgumentOutOfRangeException(nameof(options), options.RelativeEdgeDisconnectorDiffMultiplier, "red.diff_mult must be greater than 1.");
+            if (options.RelativeEdgeDisconnectorUnconditionalMultiplier > 0 && !(options.RelativeEdgeDisconnectorUnconditionalMultiplier > 1.0))
+                throw new ArgumentOutOfRangeException(nameof(options), options.RelativeEdgeDisconnectorUnconditionalMultiplier, "red.unconditional_diff_mult must be 0 or greater than 1.");
+        }
+        if (options.Topology is { } t)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(t.TecMaxEcLengthCoefficient);
+            ArgumentOutOfRangeException.ThrowIfNegative(t.TecUniquenessLength);
+            ArgumentOutOfRangeException.ThrowIfNegative(t.TecPlausibilityLength);
+            ArgumentOutOfRangeException.ThrowIfNegative(t.TrecMaxEcLengthCoefficient);
+            ArgumentOutOfRangeException.ThrowIfNegative(t.TrecUniquenessLength);
+            ArgumentOutOfRangeException.ThrowIfNegative(t.TrecUnreliableCoverage);
+            ArgumentOutOfRangeException.ThrowIfNegative(t.IsecMaxEcLengthCoefficient);
+            ArgumentOutOfRangeException.ThrowIfNegative(t.IsecUniquenessLength);
+            ArgumentOutOfRangeException.ThrowIfNegative(t.IsecSpanDistance);
+            ArgumentOutOfRangeException.ThrowIfNegative(t.TtcLengthCoefficient);
+            ArgumentOutOfRangeException.ThrowIfNegative(t.TtcPlausibilityLength);
+            ArgumentOutOfRangeException.ThrowIfNegative(t.TtcUniquenessLength);
+        }
+        if (reads == null || reads.Count == 0)
+            return new AssemblyResult(Array.Empty<string>(), 0, 0, 0, 0, 0);
+
+        var folded = new List<string>(reads.Count);
+        foreach (string? read in reads)
+            folded.Add(read == null ? string.Empty : FoldToAcgt(read));
+
+        var cfg = SpadesConfig.Create(careful, options);
+        int readLength = folded.Max(r => r.Length);
+        int nonEmpty = folded.Count(r => r.Length > 0);
+        double averageReadLength = nonEmpty == 0 ? 0 : (double)folded.Sum(r => (long)r.Length) / folded.Count;
+        IReadOnlyList<string> contigs = Array.Empty<string>();
+        for (int i = 0; i < kSizes.Count; i++)
+        {
+            var counts = CountCanonicalKPlusOneMers(folded, kSizes[i]);
+            double ecBound = coverageBound ?? 0, mean = meanCoverage ?? 0, trusted = 0;
+            if (!coverageBound.HasValue || !meanCoverage.HasValue || options.UseCoverageThreshold)
+            {
+                var fit = FitSpadesKmerCoverageModel(BuildSpadesHistogram(counts), 0.05, 0.999, options.UseCoverageThreshold,
+                    options.CoverageThreshold, averageReadLength, readLength, kSizes[i]);
+                if (!coverageBound.HasValue) ecBound = fit.EcBound;
+                if (!meanCoverage.HasValue) mean = fit.EstimatedMean;
+                trusted = fit.TrustedBound;
+            }
+
+            int? earlyBound = options.EarlyTipClipper ? options.EarlyTipLengthBound ?? Math.Max(0, readLength - kSizes[i]) : null;
+            var graph = SpadesGraph.Build(kSizes[i], counts, contigs, earlyBound);
+            graph.Simplify(readLength, i == kSizes.Count - 1, ecBound, mean, trusted, cfg);
+            if (options.CorrectMismatches)
+                graph.CorrectMismatches(folded);
+            contigs = graph.CanonicalEdgeSequences();
+        }
+
+        var kept = contigs.Where(c => c.Length >= minContigLength)
+            .Select(c => string.CompareOrdinal(c, ReverseComplement(c)) <= 0 ? c : ReverseComplement(c))
+            .OrderBy(c => c, StringComparer.Ordinal).ToList();
+        return CalculateStats(kept, reads.Count, CountReadsInContigs(folded, kept, kSizes[^1], true));
+    }
+
+    private static Dictionary<string, long> CountCanonicalKPlusOneMers(IReadOnlyList<string> reads, int k)
+    {
+        var counts = new Dictionary<string, long>(StringComparer.Ordinal);
+        foreach (string read in reads)
+        {
+            for (int i = 0; i + k + 1 <= read.Length; i++)
+            {
+                string key = CanonicalKmer(read.AsSpan(i, k + 1));
+                counts[key] = counts.GetValueOrDefault(key) + 1;
+            }
+        }
+
+        return counts;
+    }
+
+    /// <summary><c>simplification.info</c> defaults (and the <c>careful_mode.info</c> overrides).</summary>
+    private sealed record SpadesConfig(
+        double BrLengthCoefficient, int BrAdditive, double BrMaxCoverage, double BrRelativeCoverage, int BrMaxDelta,
+        double BrRelativeDelta, int BrMaxEdges, int BrDijkstraLimit, bool InitEarlyOnly, double InitActivation, bool InitIer,
+        SpadesSimplificationOptions Options)
+    {
+        public static SpadesConfig Create(bool careful, SpadesSimplificationOptions options) => careful
+            ? new SpadesConfig(3.0, 100, 1000.0, 0.5, 3, 0.1, 1000, 3000, true, -1.0, false, options)
+            : new SpadesConfig(3.0, 100, 1000.0, 1.1, 3, 0.1, 1000, 3000, false, 10.0, true, options);
+    }
+
+    private const double SpadesEps = 1e-10;
+    /// <summary><c>flanking_range</c> of <c>config.info</c>.</summary>
+    private const int SpadesFlankRange = 55;
+    private static int SpadesRound(double x) => (int)Math.Floor(x + 0.5 + SpadesEps);
+    private static bool SpadesLe(double a, double b) => !(a - b > SpadesEps);
+    private static bool SpadesGe(double a, double b) => !(b - a > SpadesEps);
+    private static bool SpadesGr(double a, double b) => a - b > SpadesEps;
+
+    /// <summary><c>LengthThresholdFinder::MaxTipLength</c>.</summary>
+    private static int SpadesMaxTipLength(int readLength, int k, double coeff)
+        => Math.Max(SpadesRound(Math.Min(k, readLength / 2) * coeff), readLength);
+
+    /// <summary><c>edit_distance</c> of <c>sequence/levenshtein.hpp</c>: unit-cost Levenshtein plus the transposition step "6A" (Berghel and Roach) exactly as written.</summary>
+    private static int SpadesEditDistance(string source, string target)
+    {
+        int n = source.Length, m = target.Length;
+        if (n == 0) return m;
+        if (m == 0) return n;
+        var d = new int[n + 1, m + 1];
+        for (int i = 0; i <= n; i++) d[i, 0] = i;
+        for (int j = 0; j <= m; j++) d[0, j] = j;
+        for (int i = 1; i <= n; i++)
+        {
+            for (int j = 1; j <= m; j++)
+            {
+                int cost = source[i - 1] == target[j - 1] ? 0 : 1;
+                int cell = Math.Min(d[i - 1, j] + 1, Math.Min(d[i, j - 1] + 1, d[i - 1, j - 1] + cost));
+                if (i > 2 && j > 2)
+                {
+                    int trans = d[i - 2, j - 2] + 1;
+                    if (source[i - 2] != target[j - 1]) trans++;
+                    if (source[i - 1] != target[j - 2]) trans++;
+                    if (cell > trans) cell = trans;
+                }
+
+                d[i, j] = cell;
+            }
+        }
+
+        return d[n, m];
+    }
+
+    /// <summary><c>RelAlignmentOfSequences</c> = <c>AlignmentOfSequencesByParts</c> / min(length): pieces of 10000 bases when both sequences are longer.</summary>
+    private static double SpadesRelativeAlignment(string s1, string s2)
+    {
+        const int maxLength = 10000;
+        long distance;
+        if (Math.Min(s1.Length, s2.Length) > maxLength)
+        {
+            int shrink1 = maxLength;
+            int fullIterations = s1.Length / shrink1;
+            int shrink2 = (int)((double)shrink1 / s1.Length * s2.Length);
+            distance = 0;
+            for (int i = 0; i < fullIterations; i++)
+                distance += SpadesEditDistance(s1.Substring(shrink1 * i, shrink1), s2.Substring(shrink2 * i, shrink2));
+            if (s1.Length % shrink1 != 0)
+                distance += SpadesEditDistance(s1[(shrink1 * fullIterations)..], s2[(shrink2 * fullIterations)..]);
+        }
+        else
+        {
+            distance = SpadesEditDistance(s1, s2);
+        }
+
+        return (double)distance / Math.Min(s1.Length, s2.Length);
+    }
+
+    private sealed class SpadesEdge
+    {
+        public int Id;
+        public int Conj;
+        public string Start = "";
+        public string End = "";
+        public string Seq = "";
+        public long Raw;
+        /// <summary><c>FlankingCoverage</c> raw value: Σ coverage of the first <c>flanking_range</c> (k+1)-mers of the edge (the end flank of the edge is the flank of its conjugate).</summary>
+        public long Flank;
+    }
+
+    /// <summary>
+    /// <c>SmartSetIterator</c> + <c>erasable_priority_queue_key_dirty_heap</c>: the queue of edges ordered by <c>(priority at insertion, id)</c> that listens to the graph events
+    /// (<c>add_new</c>: new edges are inserted, <c>canonical_only</c>: only <c>e ≤ conj(e)</c>, an optional insertion condition; deleted edges leave the queue).
+    /// </summary>
+    private sealed class SpadesEdgeQueue
+    {
+        private readonly SpadesGraph _g;
+        private readonly Func<int, double> _priority;
+        private readonly bool _addNew, _canonicalOnly;
+        private readonly Func<int, bool>? _addCondition;
+        private readonly SortedSet<(double, int)> _set = new();
+        private readonly Dictionary<int, double> _keys = new();
+
+        public SpadesEdgeQueue(SpadesGraph g, Func<int, double> priority, bool addNew, bool canonicalOnly, Func<int, bool>? addCondition = null)
+        {
+            _g = g; _priority = priority; _addNew = addNew; _canonicalOnly = canonicalOnly; _addCondition = addCondition;
+        }
+
+        public bool IsEnd => _set.Count == 0;
+        public int Top => _set.Min.Item2;
+
+        public void Push(int e)
+        {
+            if ((!_canonicalOnly || e <= _g.Conj(e)) && (_addCondition == null || _addCondition(e)) && !_keys.ContainsKey(e))
+            {
+                double key = _priority(e);
+                _keys[e] = key;
+                _set.Add((key, e));
+            }
+        }
+
+        public void Erase(int e)
+        {
+            if (_keys.Remove(e, out double key)) _set.Remove((key, e));
+        }
+
+        public void Clear()
+        {
+            _set.Clear();
+            _keys.Clear();
+        }
+
+        public void HandleAdd(int e)
+        {
+            if (_addNew) Push(e);
+        }
+
+        public void HandleDelete(int e) => Erase(e);
+    }
+
+    /// <summary>Strand-symmetric compressed de Bruijn graph over k-mer vertices (SPAdes <c>Graph</c> with <c>CoverageIndex</c>).</summary>
+    private sealed partial class SpadesGraph
+    {
+        private readonly int _k;
+        private readonly Dictionary<int, SpadesEdge> _edges = new();
+        private readonly Dictionary<string, SortedSet<int>> _out = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, SortedSet<int>> _in = new(StringComparer.Ordinal);
+        private readonly List<SpadesEdgeQueue> _queues = new();
+        private readonly List<PersistentAlgo> _algos = new();
+        private int _nextId;
+
+        private SpadesGraph(int k) { _k = k; }
+
+        public int Length(int e) => _edges[e].Seq.Length - _k;
+        public double Cov(int e) => (double)_edges[e].Raw / Length(e);
+        public int Conj(int e) => _edges[e].Conj;
+        public string St(int e) => _edges[e].Start;
+        public string En(int e) => _edges[e].End;
+        public IReadOnlyList<int> Outs(string v) => _out.TryGetValue(v, out var s) ? s.ToList() : new List<int>();
+        public IReadOnlyList<int> Ins(string v) => _in.TryGetValue(v, out var s) ? s.ToList() : new List<int>();
+        private int OutCount(string v) => _out.TryGetValue(v, out var s) ? s.Count : 0;
+        private int InCount(string v) => _in.TryGetValue(v, out var s) ? s.Count : 0;
+        private static bool Related(string a, string b) => a == b || a == ReverseComplement(b);
+        public IEnumerable<int> EdgeIds => _edges.Keys.OrderBy(x => x);
+        private bool Exists(int e) => _edges.ContainsKey(e);
+
+        public List<string> CanonicalEdgeSequences()
+            => _edges.Values.Where(e => e.Id <= e.Conj).OrderBy(e => e.Id).Select(e => e.Seq).ToList();
+
+        // ------------------------------------------------------------ EarlyTipClipperProcessor
+        /// <summary>
+        /// <c>EarlyTipClipperProcessor::ClipTips</c> (<c>early_simplification.hpp</c>) on the extension index of the (k+1)-mers: one in/out mask per canonical k-mer, tips of at most
+        /// <paramref name="bound"/> k-mers that hang on a junction whose other branch is longer (or not a tip) are isolated vertex by vertex, then the phantom links of the
+        /// tipped junctions are removed. The traversal order (hash order in SPAdes) is fixed to the sorted canonical k-mers, forward strand first.
+        /// </summary>
+        private static Dictionary<string, long> EarlyTipClip(Dictionary<string, long> cnt, int k, int bound)
+        {
+            var outm = new Dictionary<string, HashSet<char>>(StringComparer.Ordinal);
+            var inm = new Dictionary<string, HashSet<char>>(StringComparer.Ordinal);
+
+            void AddLink(string x)
+            {
+                if (!outm.TryGetValue(x[..k], out var o)) outm[x[..k]] = o = new HashSet<char>();
+                o.Add(x[k]);
+                if (!inm.TryGetValue(x[1..], out var i)) inm[x[1..]] = i = new HashSet<char>();
+                i.Add(x[0]);
+            }
+
+            foreach (string w in cnt.Keys)
+            {
+                AddLink(w);
+                AddLink(ReverseComplement(w));
+            }
+
+            HashSet<char> Out(string v) => outm.TryGetValue(v, out var s) ? s : new HashSet<char>();
+            HashSet<char> In(string v) => inm.TryGetValue(v, out var s) ? s : new HashSet<char>();
+            var verts = new SortedSet<string>(
+                outm.Keys.Concat(inm.Keys).Select(v => string.CompareOrdinal(v, ReverseComplement(v)) <= 0 ? v : ReverseComplement(v)), StringComparer.Ordinal);
+
+            void Isolate(string v)
+            {
+                foreach (string x in new[] { v, ReverseComplement(v) })
+                {
+                    outm[x] = new HashSet<char>();
+                    inm[x] = new HashSet<char>();
+                }
+            }
+
+            List<string> FindForward(string kh)
+            {
+                var tip = new List<string>();
+                while (tip.Count < bound && In(kh).Count == 1 && Out(kh).Count == 1)
+                {
+                    tip.Add(kh);
+                    kh = kh[1..] + Out(kh).First();
+                }
+
+                tip.Add(kh);
+                if (In(kh).Count != 1 || Out(kh).Count != 0) tip.Clear();
+                return tip;
+            }
+
+            var tipped = new List<string>();
+            foreach (string v in verts)
+            {
+                foreach (string s in new[] { v, ReverseComplement(v) })
+                {
+                    if (Out(s).Count < 2) continue;
+                    var tips = new List<List<string>>();
+                    long max = 0;
+                    foreach (char c in "ACGT")
+                    {
+                        var tip = Out(s).Contains(c) ? FindForward(s[1..] + c) : new List<string>();
+                        tips.Add(tip);
+                        if (Out(s).Contains(c)) max = Math.Max(max, tip.Count == 0 ? long.MaxValue : tip.Count);
+                    }
+
+                    int removed = 0;
+                    foreach (var tip in tips)
+                    {
+                        if (tip.Count >= max) continue;
+                        foreach (string x in tip) Isolate(x);
+                        removed += tip.Count;
+                    }
+
+                    if (removed > 0) tipped.Add(s);
+                }
+            }
+
+            foreach (string s in tipped)
+            {
+                foreach (char c in Out(s).OrderBy(x => x).ToList())
+                {
+                    if (In(s[1..] + c).Contains(s[0])) continue;
+                    Out(s).Remove(c);
+                    In(ReverseComplement(s)).Remove(Comp(c));
+                }
+            }
+
+            var result = new Dictionary<string, long>(StringComparer.Ordinal);
+            foreach (var (w, c) in cnt)
+                if (Out(w[..k]).Contains(w[k]) && In(w[1..]).Contains(w[0]))
+                    result[w] = c;
+            return result;
+        }
+
+        private static char Comp(char c) => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', _ => 'A' };
+
+        // ------------------------------------------------------------ construction
+        public static SpadesGraph Build(int k, Dictionary<string, long> counts, IReadOnlyList<string> trusted, int? earlyTipBound = null)
+        {
+            var cnt = new Dictionary<string, long>(counts, StringComparer.Ordinal);
+            foreach (string c in trusted)
+                for (int i = 0; i + k + 1 <= c.Length; i++)
+                    cnt.TryAdd(CanonicalKmer(c.AsSpan(i, k + 1)), 0);
+            if (earlyTipBound.HasValue)
+                cnt = EarlyTipClip(cnt, k, earlyTipBound.Value);
+
+            var outs = new Dictionary<string, SortedSet<string>>(StringComparer.Ordinal);
+            var ins = new Dictionary<string, SortedSet<string>>(StringComparer.Ordinal);
+            foreach (string w0 in cnt.Keys)
+            {
+                foreach (string w in new[] { w0, ReverseComplement(w0) })
+                {
+                    string a = w[..k], b = w[1..];
+                    if (!outs.TryGetValue(a, out var oa)) outs[a] = oa = new SortedSet<string>(StringComparer.Ordinal);
+                    oa.Add(b);
+                    if (!ins.TryGetValue(b, out var ib)) ins[b] = ib = new SortedSet<string>(StringComparer.Ordinal);
+                    ib.Add(a);
+                }
+            }
+
+            var verts = new SortedSet<string>(outs.Keys.Concat(ins.Keys), StringComparer.Ordinal);
+            int Od(string v) => outs.TryGetValue(v, out var s) ? s.Count : 0;
+            int Id(string v) => ins.TryGetValue(v, out var s) ? s.Count : 0;
+            bool IsNode(string v) => Id(v) != 1 || Od(v) != 1;
+            long C(string w) => cnt[CanonicalKmer(w)];
+
+            var rawEdges = new Dictionary<string, (string vs, string ve, long raw, List<long> counts)>(StringComparer.Ordinal);
+            var visited = new HashSet<(string, string)>();
+            foreach (string v in verts)
+            {
+                if (!IsNode(v)) continue;
+                if (!outs.TryGetValue(v, out var nexts)) continue;
+                foreach (string nxt in nexts)
+                {
+                    var seq = new StringBuilder(v).Append(nxt[^1]);
+                    long raw = C(v + nxt[^1]);
+                    var posCounts = new List<long> { raw };
+                    visited.Add((v, nxt));
+                    string cur = nxt;
+                    while (!IsNode(cur))
+                    {
+                        string n2 = outs[cur].First();
+                        visited.Add((cur, n2));
+                        seq.Append(n2[^1]);
+                        raw += C(cur + n2[^1]);
+                        posCounts.Add(C(cur + n2[^1]));
+                        cur = n2;
+                    }
+
+                    rawEdges[seq.ToString()] = (v, cur, raw, posCounts);
+                }
+            }
+
+            foreach (string v in verts)
+            {
+                if (!outs.TryGetValue(v, out var nexts)) continue;
+                foreach (string nxt in nexts)
+                {
+                    if (visited.Contains((v, nxt))) continue;
+                    var ring = new List<string> { v };
+                    var arcs = new List<(string, string)>();
+                    string cur = v, nx = nxt;
+                    while (true)
+                    {
+                        arcs.Add((cur, nx));
+                        cur = nx;
+                        if (cur == v) break;
+                        ring.Add(cur);
+                        nx = outs[cur].First();
+                    }
+
+                    var others = ring.Select(ReverseComplement).ToList();
+                    if (others.Intersect(ring).Any())
+                    {
+                        foreach (var a in arcs) visited.Add(a);
+                        continue;
+                    }
+
+                    string start = ring.Concat(others).Min(StringComparer.Ordinal)!;
+                    string first = ring.Contains(start) ? start : ReverseComplement(start);
+                    int idx = ring.IndexOf(first);
+                    var rot = ring.Skip(idx).Concat(ring.Take(idx)).ToList();
+                    var seq = new StringBuilder(rot[0]);
+                    long raw = 0;
+                    var posCounts = new List<long>();
+                    for (int i = 0; i < rot.Count; i++)
+                    {
+                        string nxk = rot[(i + 1) % rot.Count];
+                        seq.Append(nxk[^1]);
+                        raw += C(rot[i] + nxk[^1]);
+                        posCounts.Add(C(rot[i] + nxk[^1]));
+                    }
+
+                    string s = seq.ToString();
+                    rawEdges[s] = (first, first, raw, posCounts);
+                    string rcFirst = ReverseComplement(first);
+                    rawEdges[ReverseComplement(s)] = (rcFirst, rcFirst, raw, Enumerable.Reverse(posCounts).ToList());
+                    for (int i = 0; i < rot.Count; i++)
+                    {
+                        visited.Add((rot[i], rot[(i + 1) % rot.Count]));
+                        visited.Add((ReverseComplement(rot[(i + 1) % rot.Count]), ReverseComplement(rot[i])));
+                    }
+
+                    foreach (var a in arcs) visited.Add(a);
+                }
+            }
+
+            var g = new SpadesGraph(k);
+            var done = new HashSet<string>(StringComparer.Ordinal);
+            foreach (string seq in rawEdges.Keys.OrderBy(x => x, StringComparer.Ordinal))
+            {
+                if (done.Contains(seq)) continue;
+                string r = ReverseComplement(seq);
+                done.Add(seq);
+                done.Add(r);
+                string a = string.CompareOrdinal(seq, r) <= 0 ? seq : r;
+                var (vs, ve, raw, edgeCounts) = rawEdges[a];
+                var rcCounts = rawEdges[ReverseComplement(a)].counts;
+                g.AddPair(vs, ve, a, raw, edgeCounts.Take(SpadesFlankRange).Sum(), rcCounts.Take(SpadesFlankRange).Sum());
+            }
+
+            return g;
+        }
+
+        // ------------------------------------------------------------ graph edits (ObservableGraph event order)
+        private int AddPair(string vs, string ve, string seq, long raw, long flank = 0, long conjFlank = 0)
+        {
+            int a = _nextId;
+            string rcSeq = ReverseComplement(seq);
+            if (seq == rcSeq)
+            {
+                _nextId++;
+                _edges[a] = new SpadesEdge { Id = a, Conj = a, Start = vs, End = ve, Seq = seq, Raw = raw, Flank = flank };
+                Link(a);
+            }
+            else
+            {
+                int b = a + 1;
+                _nextId += 2;
+                _edges[a] = new SpadesEdge { Id = a, Conj = b, Start = vs, End = ve, Seq = seq, Raw = raw, Flank = flank };
+                _edges[b] = new SpadesEdge { Id = b, Conj = a, Start = ReverseComplement(ve), End = ReverseComplement(vs), Seq = rcSeq, Raw = raw, Flank = conjFlank };
+                Link(a);
+                Link(b);
+            }
+
+            return a;
+        }
+
+        private void Link(int e)
+        {
+            var d = _edges[e];
+            if (!_out.TryGetValue(d.Start, out var o)) _out[d.Start] = o = new SortedSet<int>();
+            o.Add(e);
+            if (!_in.TryGetValue(d.End, out var i)) _in[d.End] = i = new SortedSet<int>();
+            i.Add(e);
+        }
+
+        private void Unlink(int e)
+        {
+            var d = _edges[e];
+            _edges.Remove(e);
+            _out[d.Start].Remove(e);
+            _in[d.End].Remove(e);
+        }
+
+        /// <summary><c>FireDeleteEdge</c> (paired applier: the edge and its conjugate).</summary>
+        private void FireDelete(int e)
+        {
+            int c = Conj(e);
+            foreach (var q in _queues)
+            {
+                q.HandleDelete(e);
+                if (c != e) q.HandleDelete(c);
+            }
+        }
+
+        /// <summary><c>FireAddEdge</c> (paired applier: the edge and its conjugate; the queues keep the canonical one).</summary>
+        private void FireAdd(int e)
+        {
+            int c = Conj(e);
+            foreach (var q in _queues)
+            {
+                q.HandleAdd(e);
+                if (c != e) q.HandleAdd(c);
+            }
+        }
+
+        private void HiddenDeletePair(int e)
+        {
+            int c = Conj(e);
+            Unlink(e);
+            if (c != e) Unlink(c);
+        }
+
+        private void DeleteNow(int e)
+        {
+            FireDelete(e);
+            HiddenDeletePair(e);
+        }
+
+        private bool CanCompress(string v)
+        {
+            if (OutCount(v) != 1 || InCount(v) != 1) return false;
+            int o = _out[v].First(), i = _in[v].First();
+            if (o == i) return false;
+            string rv = ReverseComplement(v);
+            return !(En(o) == rv && St(i) == rv);
+        }
+
+        /// <summary><c>FlankingCoverage::AverageFlankingCoverage</c> = <c>CoverageOfStart</c>.</summary>
+        private double FlankCov(int e) => (double)_edges[e].Flank / Math.Min(Length(e), SpadesFlankRange);
+
+        /// <summary><c>FlankingCoverage::HandleMerge</c>.</summary>
+        private long MergeFlank(int[] olds)
+        {
+            int left = SpadesFlankRange;
+            long acc = 0;
+            foreach (int e in olds)
+            {
+                if (left >= Length(e))
+                {
+                    acc += _edges[e].Flank;
+                    left -= Length(e);
+                }
+                else
+                {
+                    if (left != 0) acc += SpadesRound(FlankCov(e) * left);
+                    break;
+                }
+            }
+
+            return acc;
+        }
+
+        /// <summary><c>CompressVertex</c> = <c>MergePath</c>: the new edge is added (<c>HiddenAddEdge</c>), the old ones are announced as deleted, the new one as added, then the old ones are removed.</summary>
+        public void Compress(string v)
+        {
+            if (!CanCompress(v)) return;
+            int e1 = _in[v].First(), e2 = _out[v].First();
+            if (Conj(e1) == e1 || Conj(e2) == e2 || Conj(e1) == e2) return;
+            var d1 = _edges[e1];
+            var d2 = _edges[e2];
+            string seq = d1.Seq + d2.Seq[_k..];
+            long raw = d1.Raw + d2.Raw;
+            int n = AddPair(d1.Start, d2.End, seq, raw, MergeFlank(new[] { e1, e2 }), MergeFlank(new[] { Conj(e2), Conj(e1) }));
+            FireDelete(e1);
+            FireDelete(e2);
+            FireAdd(n);
+            HiddenDeletePair(e1);
+            HiddenDeletePair(e2);
+        }
+
+        private void RemoveIsolatedOrCompress(string v)
+        {
+            if (OutCount(v) == 0 && InCount(v) == 0) return;
+            Compress(v);
+        }
+
+        /// <summary><c>EdgeRemover::DeleteEdge</c>.</summary>
+        public void DeleteEdge(int e)
+        {
+            string s = St(e), t = En(e);
+            DeleteNow(e);
+            if (!Related(s, t)) RemoveIsolatedOrCompress(t);
+            RemoveIsolatedOrCompress(s);
+        }
+
+        private bool HasAlt(int e) => OutCount(St(e)) > 1 && InCount(En(e)) > 1;
+        private bool IsTipVertex(string v) => InCount(v) + OutCount(v) == 1;
+        private bool IsIsolated(int e) => IsTipVertex(St(e)) && IsTipVertex(En(e));
+
+        private bool TipCondition(int e)
+        {
+            string s = St(e), t = En(e);
+            return (IsTipVertex(t) || IsTipVertex(s)) && OutCount(s) + InCount(t) > 2;
+        }
+
+        private bool RelativeCoverageTip(int e, double rel)
+        {
+            string s = St(e), t = En(e);
+            double best = 0;
+            foreach (int x in Outs(s).Concat(Ins(t)))
+                if (x != e && St(x) != En(x)) best = Math.Max(best, Cov(x));
+            return SpadesLe(Cov(e), rel * (best + 1));
+        }
+
+        // ------------------------------------------------------------ SelfConjugateDisruptor
+        /// <summary><c>EdgeProcessingAlgorithm</c> over a canonical-only <c>SmartEdgeIterator</c> (identity priority = by id; new edges are inserted).</summary>
+        public void DisruptSelfConjugate(int maxRepeatLength)
+        {
+            var queue = new SpadesEdgeQueue(this, _ => 0.0, true, true);
+            _queues.Add(queue);
+            foreach (int e in EdgeIds) queue.Push(e);
+            while (!queue.IsEnd)
+            {
+                int e = queue.Top;
+                queue.Erase(e);
+                if (e != Conj(e)) continue;
+                int eLen = Length(e);
+                long cumulative = Length(e);
+                var was = new HashSet<int>();
+                int curr = e;
+                while (InCount(St(curr)) == 1)
+                {
+                    curr = _in[St(curr)].First();
+                    if (!was.Add(curr)) break;
+                    cumulative += Length(curr);
+                }
+
+                long induced = cumulative - eLen / 2;
+                if (induced > maxRepeatLength || OutCount(En(e)) == 0)
+                {
+                    int toDelete = e;
+                    if (eLen > 1) toDelete = SplitSelfConjugate(e, eLen / 2);
+                    DeleteEdge(toDelete);
+                }
+            }
+
+            _queues.Remove(queue);
+        }
+
+        /// <summary><c>ObservableGraph::SplitEdge</c> of a self-conjugate edge (<c>DeBruijnDataMaster::SplitData</c> with <c>is_self_conj</c>, <c>CoverageIndex::HandleSplit</c>); returns the (self-conjugate) second part.</summary>
+        private int SplitSelfConjugate(int e, int position)
+        {
+            var d = _edges[e];
+            double avg = Cov(e);
+            string seq = d.Seq;
+            string splitVertex = seq.Substring(position, _k);
+            string seq1 = seq[..(position + _k)];
+            string seq2 = seq.Substring(position, seq.Length - 2 * position);
+            int len1 = position, len2 = seq2.Length - _k;
+            int e1 = AddPair(d.Start, splitVertex, seq1, Math.Max(1, SpadesRound(avg * len1)),
+                SpadesRound(FlankCov(e) * Math.Min(len1, SpadesFlankRange)), SpadesRound(avg * Math.Min(len1, SpadesFlankRange)));
+            int e2 = AddPair(splitVertex, ReverseComplement(splitVertex), seq2, Math.Max(1, SpadesRound(avg * len2)),
+                SpadesRound(avg * Math.Min(len2, SpadesFlankRange)));
+            FireDelete(e);
+            FireAdd(e1);
+            FireAdd(e2);
+            HiddenDeletePair(e);
+            return e2;
+        }
+
+        /// <summary><c>ObservableGraph::SplitEdge</c> of an ordinary edge (<c>HandleSplit</c> of the coverage and the flanking coverage, both strands); returns (first, second).</summary>
+        private (int first, int second) SplitEdge(int e, int position)
+        {
+            var d = _edges[e];
+            double avg = Cov(e);
+            int n = Length(e), len2 = n - position;
+            string splitVertex = d.Seq.Substring(position, _k);
+            long fs = d.Flank, fe = _edges[Conj(e)].Flank;
+            int a = AddPair(d.Start, splitVertex, d.Seq[..(position + _k)], Math.Max(1, SpadesRound(avg * position)),
+                SpadesRound(fs / (double)Math.Min(n, SpadesFlankRange) * Math.Min(position, SpadesFlankRange)),
+                SpadesRound(avg * Math.Min(position, SpadesFlankRange)));
+            int b = AddPair(splitVertex, d.End, d.Seq[position..], Math.Max(1, SpadesRound(avg * len2)),
+                SpadesRound(avg * Math.Min(len2, SpadesFlankRange)),
+                SpadesRound(fe / (double)Math.Min(n, SpadesFlankRange) * Math.Min(len2, SpadesFlankRange)));
+            FireDelete(e);
+            FireAdd(a);
+            FireAdd(b);
+            HiddenDeletePair(e);
+            return (a, b);
+        }
+
+        /// <summary><c>EdgeDisconnector::operator()</c>: the first <paramref name="trim"/> positions of a long edge (the whole of a short one) are cut off.</summary>
+        private void Disconnect(int e, int trim, bool compress)
+        {
+            if (Length(e) <= trim || (e == Conj(e) && Length(e) <= 2 * trim))
+            {
+                string s = St(e), t = En(e);
+                if (compress)
+                {
+                    DeleteEdge(e);
+                }
+                else
+                {
+                    DeleteNow(e);
+                    if (!Related(s, t)) RemoveIsolatedOrCompress(t);
+                }
+
+                return;
+            }
+
+            var (first, _) = SplitEdge(e, trim);
+            if (compress) DeleteEdge(first);
+            else DeleteNow(first);
+        }
+
+        // ------------------------------------------------------------ HiddenECRemover
+        /// <summary><c>MultiplicityCounter::count(e, start)</c> (max depth 8); <c>null</c> = <c>size_t(-1)</c>.</summary>
+        private long? MultiplicityCount(int e, string start, int uniquenessLength)
+        {
+            long first = 0, second = 0;
+            var was = new HashSet<string>(StringComparer.Ordinal);
+
+            bool Search(string a, int depth)
+            {
+                if (depth > 8) return false;
+                if (!was.Add(a)) return true;
+                if (OutCount(a) == 0 || InCount(a) == 0) return false;
+                foreach (int x in Outs(a))
+                {
+                    if (x == e)
+                    {
+                        if (a != start) return false;
+                    }
+                    else if (Length(x) >= uniquenessLength) second++;
+                    else if (!Search(En(x), depth + 1)) return false;
+                }
+
+                foreach (int x in Ins(a))
+                {
+                    if (x == e)
+                    {
+                        if (a != start) return false;
+                    }
+                    else if (Length(x) >= uniquenessLength) first++;
+                    else if (!Search(St(x), depth + 1)) return false;
+                }
+
+                return true;
+            }
+
+            if (!Search(start, 0)) return null;
+            if (St(e) == start) return first < second ? null : first - second;
+            return first > second ? null : second - first;
+        }
+
+        private bool HiddenEcSuspicious(string v, int uniquenessLength)
+        {
+            if (InCount(v) != 1 || OutCount(v) != 2) return false;
+            int e = _in[v].First();
+            var o = Outs(En(e));
+            long? count = MultiplicityCount(e, St(e), uniquenessLength);
+            return (Conj(o[0]) == o[1] && count.HasValue && count.Value <= 1) || Length(e) >= uniquenessLength;
+        }
+
+        /// <summary><c>RemoveHiddenEC</c>: <c>LoopedRun(HiddenECRemover)</c> - every pass gathers the suspicious vertices (vertex order = ordinal vertex string) and processes them.</summary>
+        private void RemoveHiddenEc(double ecBound, SpadesSimplificationOptions o)
+        {
+            double unreliability = o.HiddenEcUnreliabilityThreshold * ecBound;
+            int trim = _k + 1;
+            bool changed = true;
+            while (changed)
+            {
+                var candidates = _out.Keys.Concat(_in.Keys).Distinct().Where(v => HiddenEcSuspicious(v, o.HiddenEcUniquenessLength))
+                    .OrderBy(v => v, StringComparer.Ordinal).ToList();
+                int triggered = 0;
+                foreach (string v in candidates)
+                {
+                    if (!HiddenEcSuspicious(v, o.HiddenEcUniquenessLength)) continue;
+                    var edges = Outs(v).ToList();
+                    if (SpadesGr(FlankCov(edges[0]), FlankCov(edges[^1]))) edges.Reverse();
+                    double c1 = FlankCov(edges[0]), c2 = FlankCov(edges[^1]);
+                    if (SpadesGr(unreliability, c2))
+                    {
+                        while (OutCount(v) > 0) Disconnect(_out[v].First(), trim, false);
+                        triggered++;
+                    }
+                    else if (SpadesGr(c2, c1 * o.HiddenEcRelativeThreshold) && SpadesGr(ecBound, c1))
+                    {
+                        Disconnect(edges[0], trim, true);
+                        triggered++;
+                    }
+                }
+
+                changed = triggered > 0;
+            }
+        }
+
+        // ------------------------------------------------------------ persistent algorithms
+        private abstract class PersistentAlgo
+        {
+            protected readonly SpadesGraph G;
+            public readonly SpadesEdgeQueue Queue;
+            private bool _attached;
+
+            protected PersistentAlgo(SpadesGraph g)
+            {
+                G = g;
+                Queue = new SpadesEdgeQueue(g, e => Key(e), true, CanonicalOnly, e => AddCondition(e));
+            }
+
+            /// <summary>Whether the persistent iterator holds one edge per conjugate pair (<c>canonical_only</c>; false for <c>DisconnectionAlgorithm</c>).</summary>
+            protected virtual bool CanonicalOnly => true;
+
+            protected abstract bool Interesting(int e);
+            protected virtual bool AddCondition(int e) => true;
+            protected virtual void Prepare(double progress) { }
+            protected virtual bool Proceed(int e) => true;
+            protected abstract bool Process(int e);
+            protected virtual double Key(int e) => e;
+
+            /// <summary>Attach to the graph events; the first run is always primary. Returns the effective primary flag and refills the queue.</summary>
+            protected void Begin(bool primary)
+            {
+                if (!_attached)
+                {
+                    _attached = true;
+                    G._queues.Add(Queue);
+                    primary = true;
+                }
+
+                if (primary)
+                {
+                    Queue.Clear();
+                    foreach (int e in G.EdgeIds)
+                        if ((!CanonicalOnly || e <= G.Conj(e)) && Interesting(e)) Queue.Push(e);
+                }
+
+            }
+
+            public virtual int Run(bool primary = false, double progress = 1.0)
+            {
+                Begin(primary);
+                Prepare(progress);
+                int triggered = 0;
+                while (!Queue.IsEnd)
+                {
+                    int cur = Queue.Top;
+                    if (!Proceed(cur)) break;
+                    Queue.Erase(cur);
+                    if (Process(cur)) triggered++;
+                }
+
+                return triggered;
+            }
+
+            public void Detach()
+            {
+                _attached = false;
+                G._queues.Remove(Queue);
+            }
+        }
+
+        private sealed class TipClipper : PersistentAlgo
+        {
+            private readonly (int maxLen, double maxCov, double? rel)[] _conds;
+
+            public TipClipper(SpadesGraph g, params (int, double, double?)[] conds) : base(g) { _conds = conds; }
+
+            private bool Cond(int e)
+            {
+                if (!G.TipCondition(e)) return false;
+                foreach (var (ml, mc, rel) in _conds)
+                    if (G.Length(e) <= ml && SpadesLe(G.Cov(e), mc) && (rel is null || G.RelativeCoverageTip(e, rel.Value)))
+                        return true;
+                return false;
+            }
+
+            protected override bool Interesting(int e) => Cond(e);
+            protected override double Key(int e) => G.Length(e);
+
+            protected override bool Process(int e)
+            {
+                if (!Cond(e)) return false;
+                G.DeleteEdge(e);
+                return true;
+            }
+        }
+
+        private sealed class EcRemover : PersistentAlgo
+        {
+            private readonly int _maxLen;
+            private readonly double _bound;
+            private readonly bool _iterative;
+            private double _cur;
+
+            public EcRemover(SpadesGraph g, int maxLen, double bound, bool iterative) : base(g)
+            {
+                _maxLen = maxLen; _bound = bound; _iterative = iterative; _cur = bound;
+            }
+
+            protected override void Prepare(double progress) => _cur = _iterative ? _bound * progress : _bound;
+            private bool Cond(int e, double b) => G.HasAlt(e) && G.Length(e) <= _maxLen && SpadesLe(G.Cov(e), b);
+            protected override bool Interesting(int e) => Cond(e, _bound);
+            protected override double Key(int e) => G.Cov(e);
+            protected override bool Proceed(int e) => SpadesLe(G.Cov(e), _cur);
+
+            protected override bool Process(int e)
+            {
+                if (!Cond(e, _cur)) return false;
+                G.DeleteEdge(e);
+                return true;
+            }
+        }
+
+        /// <summary><c>RelativeECRemoverInstance</c>: <c>ParallelEdgeRemovingAlgorithm</c> over <c>RelativeCoverageECCondition ∧ alternatives ∧ length ≤ rcec_lb</c>.</summary>
+        private sealed class RelativeEcRemover : PersistentAlgo
+        {
+            private readonly int _maxLen;
+            private readonly double _ratio;
+
+            public RelativeEcRemover(SpadesGraph g, int maxLen, double ratio) : base(g) { _maxLen = maxLen; _ratio = ratio; }
+
+            private double AvgLocalityCoverage(int e)
+            {
+                string s = G.St(e), t = G.En(e);
+                double total = G.OutCount(s) + G.InCount(t) - 2;
+                double sum = 0;
+                foreach (int x in G.Outs(s).Concat(G.Ins(t)))
+                    if (x != e && G.St(x) != G.En(x)) sum += G.Cov(x);
+                return sum / total;
+            }
+
+            private bool Cond(int e) => SpadesLe(G.Cov(e), _ratio * (AvgLocalityCoverage(e) + 1)) && G.HasAlt(e) && G.Length(e) <= _maxLen;
+            protected override bool Interesting(int e) => Cond(e);
+
+            protected override bool Process(int e)
+            {
+                if (!Cond(e)) return false;
+                G.DeleteEdge(e);
+                return true;
+            }
+        }
+
+        private sealed class OneShot : PersistentAlgo
+        {
+            private readonly Func<int, bool> _pred;
+            private readonly Func<int, double>? _key;
+            public OneShot(SpadesGraph g, Func<int, bool> pred, Func<int, double>? key = null) : base(g) { _pred = pred; _key = key; }
+            protected override bool Interesting(int e) => _pred(e);
+            protected override double Key(int e) => _key != null ? _key(e) : e;
+
+            protected override bool Process(int e)
+            {
+                if (!_pred(e)) return false;
+                G.DeleteEdge(e);
+                return true;
+            }
+        }
+
+        /// <summary>The sequential <c>omnigraph::BulgeRemover</c> (<c>br.parallel false</c>) and the analysis/gluing shared with <see cref="ParallelBulgeRemover"/>.</summary>
+        private class BulgeRemover : PersistentAlgo
+        {
+            protected readonly SpadesConfig Cfg;
+            private readonly int _maxLen;
+
+            public BulgeRemover(SpadesGraph g, SpadesConfig c, int k) : base(g)
+            {
+                Cfg = c;
+                _maxLen = Math.Max(SpadesRound(k * c.BrLengthCoefficient), k + c.BrAdditive);
+            }
+
+            /// <summary><c>NecessaryBulgeCondition</c>: alternatives present, length and coverage bounds.</summary>
+            protected override bool Interesting(int e) => G.HasAlt(e) && G.Length(e) <= _maxLen && SpadesLe(G.Cov(e), Cfg.BrMaxCoverage);
+            protected override double Key(int e) => G.Cov(e);
+
+            protected override bool Process(int e)
+            {
+                if (!G.HasAlt(e)) return false;
+                var path = Analyze(e);
+                if (path.Count == 0) return false;
+                Glue(e, path);
+                return true;
+            }
+
+            private Dictionary<string, int> BoundedDijkstra(string start, int bound)
+            {
+                var dist = new Dictionary<string, int>(StringComparer.Ordinal) { [start] = 0 };
+                var settled = new HashSet<string>(StringComparer.Ordinal);
+                var counted = new Dictionary<string, int>(StringComparer.Ordinal);
+                var heap = new PriorityQueue<string, (int, string)>();
+                heap.Enqueue(start, (0, start));
+                while (heap.TryDequeue(out string? v, out var pr))
+                {
+                    if (settled.Contains(v)) continue;
+                    if (settled.Count >= Cfg.BrDijkstraLimit) break;
+                    settled.Add(v);
+                    counted[v] = pr.Item1;
+                    foreach (int e in G.Outs(v))
+                    {
+                        int nd = pr.Item1 + G.Length(e);
+                        if (nd > bound) continue;
+                        string w = G.En(e);
+                        if (!dist.TryGetValue(w, out int old) || nd < old)
+                        {
+                            dist[w] = nd;
+                            heap.Enqueue(w, (nd, w));
+                        }
+                    }
+                }
+
+                return counted;
+            }
+
+            /// <summary><c>AlternativesAnalyzer::operator()</c> (without the <c>HasAlternatives</c> pre-check, as called from the buffer processing).</summary>
+            protected List<int> Analyze(int e)
+            {
+                if (G.Length(e) > _maxLen || SpadesGr(G.Cov(e), Cfg.BrMaxCoverage)) return new List<int>();
+                var (pc, path) = FindBestPath(e);
+                if (SpadesGr(pc, 0.0) && SpadesGe(pc * Cfg.BrRelativeCoverage, G.Cov(e)) && IdentityCondition(e, path)) return path;
+                return new List<int>();
+            }
+
+            /// <summary><c>AlternativesAnalyzer::IdentityCondition</c> (<c>GetSequenceByPath</c>, <c>RelAlignmentOfSequences</c>).</summary>
+            private bool IdentityCondition(int e, List<int> path)
+            {
+                double minIdentity = Cfg.Options.BulgeMinIdentity;
+                if (Math.Abs(minIdentity) <= SpadesEps) return true;
+                string seq1 = G._edges[e].Seq;
+                var sb = new StringBuilder(G._edges[path[0]].Seq);
+                for (int i = 1; i < path.Count; i++) sb.Append(G._edges[path[i]].Seq.AsSpan(G._k));
+                string seq2 = sb.ToString();
+                double identity = Math.Max(0.0, 1 - SpadesRelativeAlignment(seq1, seq2));
+                return SpadesGe(identity, minIdentity);
+            }
+
+            private bool SimplePath(int e, List<int> path)
+            {
+                if (e == G.Conj(e)) return false;
+                foreach (int x in path)
+                    if (x == e || e == G.Conj(x)) return false;
+                for (int i = 0; i < path.Count; i++)
+                {
+                    if (path[i] == G.Conj(path[i])) return false;
+                    for (int j = i + 1; j < path.Count; j++)
+                        if (path[i] == path[j] || path[i] == G.Conj(path[j])) return false;
+                }
+
+                return true;
+            }
+
+            private (double, List<int>) FindBestPath(int e)
+            {
+                string start = G.St(e), end = G.En(e);
+                int ln = G.Length(e);
+                int delta = Math.Max(Cfg.BrMaxDelta, (int)Math.Floor(Cfg.BrRelativeDelta * ln + SpadesEps));
+                int maxLen = ln + delta;
+                int minLen = ln > delta ? ln - delta : 0;
+                var dist = BoundedDijkstra(start, maxLen);
+                double bestCov = -1.0;
+                var bestPath = new List<int>();
+                int calls = 0, curLen = 0, depth = 0;
+                var usage = new Dictionary<string, int>(StringComparer.Ordinal) { [end] = 1 };
+                var rev = new List<int>();
+                const int MaxCalls = 3000, UsageThreshold = 500, MaxUsage = 5;
+
+                bool Go(string v)
+                {
+                    if (++calls >= MaxCalls) return true;
+                    if (v == start && curLen >= minLen)
+                    {
+                        var path = Enumerable.Reverse(rev).ToList();
+                        long tot = path.Sum(G.Length);
+                        double pc = (double)path.Sum(x => G._edges[x].Raw) / tot;
+                        if (!path.Contains(e) && pc > bestCov && SimplePath(e, path))
+                        {
+                            bestCov = pc;
+                            bestPath = path;
+                        }
+                    }
+
+                    var inc = G.Ins(v).Where(x => dist.ContainsKey(G.St(x))).ToList();
+                    inc.Sort((a, b) =>
+                    {
+                        int c = dist[G.St(a)].CompareTo(dist[G.St(b)]);
+                        if (c != 0) return c;
+                        c = G.Cov(b).CompareTo(G.Cov(a));
+                        return c != 0 ? c : a.CompareTo(b);
+                    });
+                    foreach (int x in inc)
+                    {
+                        string sv = G.St(x);
+                        if (dist[sv] + G.Length(x) + curLen > maxLen) continue;
+                        if (depth >= Cfg.BrMaxEdges) continue;
+                        if (calls >= UsageThreshold && usage.GetValueOrDefault(sv) >= MaxUsage) continue;
+                        curLen += G.Length(x);
+                        depth++;
+                        rev.Add(x);
+                        usage[sv] = usage.GetValueOrDefault(sv) + 1;
+                        bool limit = Go(sv);
+                        usage[sv]--;
+                        rev.RemoveAt(rev.Count - 1);
+                        depth--;
+                        curLen -= G.Length(x);
+                        if (limit) return true;
+                    }
+
+                    return false;
+                }
+
+                if (dist.TryGetValue(end, out int de) && de <= maxLen) Go(end);
+                return (bestCov, bestPath);
+            }
+
+            /// <summary><c>BulgeGluer::InnerProcessBulge</c>: split the bulge by the aligned prefix lengths and glue the parts onto the path edges (<c>GlueEdges</c>: a new edge is added, both old ones are announced deleted, the new one added, then removed).</summary>
+            protected void Glue(int e, List<int> path)
+            {
+                string start = G.St(e), end = G.En(e);
+                long up = path.Sum(G.Length);
+                int low = G.Length(e);
+                int Pos(long p) => low == 1 ? 1 : (int)((2 * p * low + up) / (2 * up));
+                long prefix = 0;
+                int prev = 0;
+                long remRaw = G._edges[e].Raw;
+                int remLen = low;
+                long remFs = G._edges[e].Flank, remFe = G._edges[G.Conj(e)].Flank;
+                var glues = new List<(int edge, long raw, long fs, long fe, string part)>();
+                string remSeq = G._edges[e].Seq;
+                bool selfConjugate = G.Conj(e) == e;
+                foreach (int x in path)
+                {
+                    prefix += G.Length(x);
+                    int p = Pos(prefix);
+                    if (p > prev)
+                    {
+                        int part = p - prev;
+                        if (part != remLen)
+                        {
+                            double avg = (double)remRaw / remLen;
+                            long r1 = Math.Max(1, SpadesRound(avg * part));
+                            long r2 = Math.Max(1, SpadesRound(avg * (remLen - part)));
+                            int n = remLen;
+                            long fs1 = SpadesRound(remFs / (double)Math.Min(n, SpadesFlankRange) * Math.Min(part, SpadesFlankRange));
+                            long fe1 = SpadesRound(avg * Math.Min(part, SpadesFlankRange));
+                            long fs2 = SpadesRound(avg * Math.Min(n - part, SpadesFlankRange));
+                            long fe2 = SpadesRound(remFe / (double)Math.Min(n, SpadesFlankRange) * Math.Min(n - part, SpadesFlankRange));
+                            glues.Add((x, r1, fs1, fe1, remSeq[..(part + G._k)]));
+                            remSeq = remSeq[part..];
+                            remRaw = r2;
+                            remLen -= part;
+                            remFs = fs2;
+                            remFe = fe2;
+                        }
+                        else
+                        {
+                            glues.Add((x, remRaw, remFs, remFe, remSeq));
+                            remRaw = 0;
+                            remLen = 0;
+                        }
+                    }
+
+                    prev = p;
+                }
+
+                G.DeleteNow(e);
+                foreach (var (x, r, fs, fe, partSeq) in glues)
+                {
+                    var d = G._edges[x];
+                    G.HandleGlue(partSeq, d.Seq, selfConjugate);
+                    int n = G.AddPair(d.Start, d.End, d.Seq, d.Raw + r, d.Flank + fs, G._edges[G.Conj(x)].Flank + fe);
+                    G.FireDelete(x);
+                    G.FireAdd(n);
+                    G.HiddenDeletePair(x);
+                }
+
+                if (!Related(start, end)) G.Compress(start);
+                G.Compress(end);
+            }
+
+            protected bool AllExist(int e, List<int> path) => G.Exists(e) && path.All(G.Exists);
+        }
+
+        /// <summary><c>omnigraph::ParallelBulgeRemover</c> (<c>bulge_remover.hpp</c>): candidates are taken from the persistent coverage-ordered queue in buffers (a coverage window
+        /// <c>[c, c + max(buff_cov_diff, buff_cov_rel_diff·c)]</c> of at most <c>buff_size</c> edges); a buffer below <c>SMALL_BUFFER_THR</c> is processed edge by edge, a larger one is analysed
+        /// at once, the bulges that share no edge (or conjugate) with an earlier one of the buffer are glued in buffer order and the interacting ones are re-analysed one by one.</summary>
+        private sealed class ParallelBulgeRemover : BulgeRemover
+        {
+            private readonly SpadesSimplificationOptions _o;
+
+            public ParallelBulgeRemover(SpadesGraph g, SpadesConfig c, int k) : base(g, c, k) { _o = c.Options; }
+
+            protected override bool AddCondition(int e) => Interesting(e);
+
+            private bool FillEdgeBuffer(List<int> buffer)
+            {
+                double maxCov = double.MinValue;
+                bool exhausted = false;
+                while (!Queue.IsEnd && buffer.Count < _o.BulgeBufferSize)
+                {
+                    int e = Queue.Top;
+                    double cov = G.Cov(e);
+                    if (buffer.Count == 0)
+                        maxCov = cov + Math.Max(_o.BulgeBufferCoverageDifference, _o.BulgeBufferRelativeCoverageDifference * cov);
+                    if (SpadesGr(cov, maxCov)) break;
+                    buffer.Add(e);
+                    Queue.Erase(e);
+                }
+
+                exhausted |= Queue.IsEnd;
+                return !exhausted;
+            }
+
+            /// <summary><c>BasicProcessBulges</c> over a <c>SmartSetIterator</c> (coverage order, <c>add_new</c> false).</summary>
+            private int BasicProcessBulges(SpadesEdgeQueue edges)
+            {
+                int triggered = 0;
+                while (!edges.IsEnd)
+                {
+                    int e = edges.Top;
+                    edges.Erase(e);
+                    var alternative = Analyze(e);
+                    if (alternative.Count > 0)
+                    {
+                        Glue(e, alternative);
+                        triggered++;
+                    }
+                }
+
+                return triggered;
+            }
+
+            private SpadesEdgeQueue NewSmartSet()
+            {
+                var set = new SpadesEdgeQueue(G, e => G.Cov(e), false, false);
+                G._queues.Add(set);
+                return set;
+            }
+
+            public override int Run(bool primary = false, double progress = 1.0)
+            {
+                Begin(primary);
+                int triggered = 0;
+                bool proceed = true;
+                while (proceed)
+                {
+                    var buffer = new List<int>();
+                    proceed = FillEdgeBuffer(buffer);
+                    int inner;
+                    if (buffer.Count < _o.BulgeSmallBufferThreshold)
+                    {
+                        var set = NewSmartSet();
+                        foreach (int e in buffer) set.Push(e);
+                        inner = BasicProcessBulges(set);
+                        G._queues.Remove(set);
+                    }
+                    else
+                    {
+                        var bulges = new List<(int e, List<int> alt)>();
+                        foreach (int e in buffer)
+                        {
+                            var alt = Analyze(e);
+                            if (alt.Count > 0) bulges.Add((e, alt));
+                        }
+
+                        var interacting = NewSmartSet();
+                        var involved = new HashSet<int>();
+                        var independent = new List<(int e, List<int> alt)>();
+                        foreach (var info in bulges)
+                        {
+                            if (involved.Contains(info.e) || info.alt.Any(involved.Contains))
+                            {
+                                interacting.Push(info.e);
+                            }
+                            else
+                            {
+                                foreach (int x in info.alt.Prepend(info.e))
+                                {
+                                    involved.Add(x);
+                                    involved.Add(G.Conj(x));
+                                }
+
+                                independent.Add(info);
+                            }
+                        }
+
+                        inner = 0;
+                        foreach (var info in independent)
+                        {
+                            inner++;
+                            if (AllExist(info.e, info.alt)) Glue(info.e, info.alt);
+                        }
+
+                        inner += BasicProcessBulges(interacting);
+                        G._queues.Remove(interacting);
+                    }
+
+                    proceed |= inner > 0;
+                    triggered += inner;
+                }
+
+                return triggered;
+            }
+        }
+
+        private PersistentAlgo NewBulgeRemover(SpadesConfig cfg)
+            => cfg.Options.ParallelBulgeRemover ? new ParallelBulgeRemover(this, cfg, _k) : new BulgeRemover(this, cfg, _k);
+
+        /// <summary><c>LowCoverageEdgeRemoverInstance</c>: <c>ParallelEdgeRemovingAlgorithm(CoverageUpperBound)</c> in coverage order.</summary>
+        private PersistentAlgo NewLowCoverageEdgeRemover(double threshold)
+            => new OneShot(this, e => SpadesLe(Cov(e), threshold), e => Cov(e));
+
+        private static void LoopedRun(Func<bool, double, int> algo, int minIterations, int maxIterations, bool allPrimary, bool firstPrimary)
+        {
+            bool changed = true;
+            for (int i = 0; i < maxIterations && (changed || i < minIterations); i++)
+                changed = algo(allPrimary || (firstPrimary && i == 0), 1.0) > 0;
+        }
+
+        private void DetachAll()
+        {
+            foreach (var al in _algos) al.Detach();
+            _algos.Clear();
+        }
+
+        // ------------------------------------------------------------ pipeline
+        public void Simplify(int readLength, bool mainIteration, double ecBound, double meanCoverage, double trustedBound, SpadesConfig cfg)
+        {
+            int k = _k, rl = readLength;
+            T Track<T>(T a) where T : PersistentAlgo
+            {
+                _algos.Add(a);
+                return a;
+            }
+
+            bool initial = !(cfg.InitEarlyOnly && mainIteration) && (cfg.InitActivation < 0 || meanCoverage >= cfg.InitActivation);
+            Track(new OneShot(this, e => Conj(e) == e && Length(e) <= k + 100 && SpadesLe(Cov(e), 1.0))).Run(true);
+            if (initial)
+            {
+                Track(new TipClipper(this, (SpadesMaxTipLength(rl, k, 3.5), ecBound, null))).Run(true);
+                Track(new EcRemover(this, k + 10, 2.0, false)).Run(true);
+                if (cfg.InitIer)
+                {
+                    int ml = Math.Max(rl, 0);
+                    Track(new OneShot(this, e => IsIsolated(e) && (Length(e) <= ml || (Length(e) <= 0 && SpadesLe(Cov(e), 0))))).Run(true);
+                }
+            }
+
+            DetachAll();
+            var tc = Track(new TipClipper(this, (SpadesMaxTipLength(rl, k, 3.5), 1000000.0, 2.0), (SpadesMaxTipLength(rl, k, 10.0), ecBound, null)));
+            var deadEnd = NewDeadEndClipper(cfg.Options.DeadEndCondition, rl, ecBound);
+            var br = Track(NewBulgeRemover(cfg));
+            var ec = Track(new EcRemover(this, 2 * SpadesMaxTipLength(rl, k, 5.0) - 1, ecBound, true));
+            int Composite(bool primary, double progress) => tc.Run(primary, progress) + (deadEnd?.Run(primary, progress) ?? 0) + br.Run(primary, progress) + ec.Run(primary, progress);
+
+            for (int i = 0; i < 10; i++)
+                _ = Composite(i == 0, (i + 1) / 10.0);
+            LoopedRun(Composite, 1, 10, false, true);
+
+            foreach (string v in _out.Keys.Concat(_in.Keys).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList())
+                Compress(v);
+            DetachAll();
+
+            // PostSimplification (cfg.simp): fresh instances of the tip clipper and bulge remover, looped with two primary openings
+            var rcec = cfg.Options.RelativeCoverageEcRemover
+                ? Track(new RelativeEcRemover(this, cfg.Options.RelativeCoverageEcMaxLength, cfg.Options.RelativeCoverageEcRatio))
+                : null;
+            var topology = mainIteration ? cfg.Options.Topology : null;
+            var ttc = topology == null ? null : Track(NewTopologyTipClipper(topology, rl));
+            var red = cfg.Options.RelativeEdgeDisconnector ? Track(NewRelativeDisconnector(cfg.Options)) : null;
+            ComplexTipClipperAlgo? ctc = null;
+            if (cfg.Options.ComplexTipClipper)
+            {
+                var (_, _, maxLengthBound) = ParseCondition(cfg.Options.ComplexTipCondition, rl, ecBound);
+                ctc = new ComplexTipClipperAlgo(this, cfg.Options.ComplexTipMaxRelativeCoverage, cfg.Options.ComplexTipMaxEdgeLength, maxLengthBound);
+            }
+
+            var tc2 = Track(new TipClipper(this, (SpadesMaxTipLength(rl, k, 3.5), 1000000.0, 2.0), (SpadesMaxTipLength(rl, k, 10.0), ecBound, null)));
+            var finalTc = NewStringTipClipper(cfg.Options.FinalTipClipperCondition, rl, ecBound);
+            var br2 = Track(NewBulgeRemover(cfg));
+            // final_br / subspecies_br are separate configuration blocks: their parameters are the simplification.info defaults even under --careful
+            var plain = SpadesConfig.Create(false, cfg.Options);
+            var finalBr = cfg.Options.FinalBulgeRemover ? Track(NewBulgeRemover(plain)) : null;
+            var subspeciesBr = cfg.Options.SubspeciesBulgeRemover ? Track(NewBulgeRemover(plain)) : null;
+            var lcer = cfg.Options.LowCoverageEdgeRemover && rl > k
+                ? Track(NewLowCoverageEdgeRemover(cfg.Options.LowCoverageEdgeThreshold * (rl - k) / rl))
+                : null;
+            int Post(bool primary, double progress)
+            {
+                int topologyTriggered = 0;
+                if (topology != null)
+                {
+                    if (FinalRemoveErroneousEdges(topology)) topologyTriggered++;
+                    topologyTriggered += ttc!.Run(primary, progress);
+                }
+
+                return topologyTriggered + (rcec?.Run(primary, progress) ?? 0) + (red?.Run(primary, progress) ?? 0) + (ctc?.Run(primary, progress) ?? 0) + tc2.Run(primary, progress) + (finalTc?.Invoke(primary, progress) ?? 0) + br2.Run(primary, progress)
+                + (finalBr?.Run(primary, progress) ?? 0) + (subspeciesBr?.Run(primary, progress) ?? 0) + (lcer?.Run(primary, progress) ?? 0);
+            }
+
+            LoopedRun(Post, 1, 1, true, true);
+            LoopedRun(Post, 1, 9, false, true);
+            DetachAll();
+
+            if (cfg.Options.HiddenEcRemover)
+                RemoveHiddenEc(ecBound, cfg.Options);
+            if (cfg.Options.DisruptSelfConjugateEdges)
+                DisruptSelfConjugate(cfg.Options.MaxRepeatLength);
+
+            int maxIsolated = Math.Max(rl, 150);
+            Track(new OneShot(this, e => IsIsolated(e) && (Length(e) <= maxIsolated || (Length(e) <= 0 && SpadesLe(Cov(e), 2.0))))).Run();
+            if (SpadesGr(trustedBound, 0.0))
+                Track(new OneShot(this, e => SpadesLe(Cov(e), trustedBound), e => Cov(e))).Run();
+            DetachAll();
+        }
+    }
+
+    #endregion
+}

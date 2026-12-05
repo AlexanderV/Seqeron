@@ -73,7 +73,13 @@ public partial class SuffixTree : ISuffixTree
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="value"/> is null.</exception>
     /// <remarks>
     /// Construction time is O(n) where n is the length of the input string.
-    /// The tree uses approximately 20 bytes per character for typical texts.
+    /// Memory is O(n) but with a large constant: measured on random DNA the in-memory tree
+    /// occupies about 169 bytes of managed heap per input character (10 Mbp: 1.7 GB peak RSS),
+    /// about 190 bytes for a 20-letter protein alphabet and about 193 bytes for a highly repetitive
+    /// DNA text, plus the text itself (2 bytes per character for a <see cref="string"/>).
+    /// The persistent tree file is about 56 bytes per character (see <c>PersistentSuffixTreeFactory</c>).
+    /// Plan for roughly 170 bytes per character when sizing inputs; see
+    /// <c>docs/refactoring/suffix-tree-upgrade/BENCHMARK.md</c> for the measurements.
     /// </remarks>
     /// <example>
     /// <code>
@@ -91,6 +97,11 @@ public partial class SuffixTree : ISuffixTree
     /// </summary>
     /// <param name="value">The text source to build the suffix tree from. Cannot be null.</param>
     /// <returns>A new suffix tree instance.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="value"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// Thrown when <paramref name="value"/> is longer than <see cref="SuffixTreeLimits.MaxTextLength"/> characters
+    /// (the node count of the tree would not fit in a 32-bit integer).
+    /// </exception>
     public static SuffixTree Build(ITextSource value)
     {
         return new SuffixTree(value);
@@ -135,10 +146,13 @@ public partial class SuffixTree : ISuffixTree
     /// </summary>
     /// <param name="value">The text source to build the suffix tree from.</param>
     /// <param name="tree">When this method returns, contains the suffix tree if successful; otherwise, null.</param>
-    /// <returns>True if the suffix tree was created successfully; otherwise, false.</returns>
+    /// <returns>
+    /// True if the suffix tree was created successfully; false if <paramref name="value"/> is null or
+    /// longer than <see cref="SuffixTreeLimits.MaxTextLength"/> characters.
+    /// </returns>
     public static bool TryBuild(ITextSource? value, [NotNullWhen(true)] out SuffixTree? tree)
     {
-        if (value == null)
+        if (value == null || !SuffixTreeLimits.IsTextLengthSupported(value.Length))
         {
             tree = null;
             return false;
@@ -195,6 +209,7 @@ public partial class SuffixTree : ISuffixTree
     private SuffixTree(ITextSource value)
     {
         ArgumentNullException.ThrowIfNull(value);
+        SuffixTreeLimits.ThrowIfTextTooLong(value.Length, nameof(value));
         _text = value;
         _rawString = (value as StringTextSource)?.Value;
         _root = new SuffixTreeNode(0, 0, 0);

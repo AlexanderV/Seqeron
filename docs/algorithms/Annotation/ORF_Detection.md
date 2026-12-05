@@ -5,8 +5,8 @@
 | Algorithm Group | Annotation |
 | Test Unit ID | ANNOT-ORF-001 |
 | Related Projects | Seqeron.Genomics |
-| Implementation Status | Simplified |
-| Last Reviewed | 2026-09-28 |
+| Implementation Status | Complete (EMBOSS getorf / NCBI ORF Finder definition: start-to-stop and stop-to-stop, six frames, any NCBI genetic code, table-own or custom start set; gene-level scoring lives in `PredictGenes`) |
+| Last Reviewed | 2026-12-03 |
 
 ## 1. Overview
 
@@ -63,7 +63,7 @@ under the condition that $t - s$ is divisible by $3$. ORF enumeration therefore 
 
 ### 3.3 Preconditions and Validation
 
-`GenomeAnnotator.FindOrfs(...)` returns an empty sequence for null or empty input. It uppercases each scanned codon internally, so lowercase and mixed-case DNA are accepted. The canonical ORF finder does not pre-validate the alphabet; codons containing characters such as `N` simply fail start/stop matching and are treated as ordinary non-boundary codons. When `requireStartCodon = true`, an ORF without a terminating stop codon is not emitted. Reverse-strand results are remapped to the coordinate system of the original forward input before they are returned.
+`GenomeAnnotator.FindOrfs(...)` returns an empty sequence for null or empty input. It uppercases each scanned codon internally, so lowercase and mixed-case DNA are accepted. The scan is delegated to the canonical getorf engine in `Translator`, so input must be IUPAC nucleotides (case-insensitive, `U` read as `T`); any other character raises `ArgumentException` (B11 A1; previously only some inputs threw). IUPAC-ambiguous codons such as `N` never start an ORF, `TAR` ends one and other ambiguous codons are ordinary non-boundary codons. When `requireStartCodon = true`, an ORF without a terminating stop codon is not emitted. Reverse-strand results are remapped to the coordinate system of the original forward input before they are returned.
 
 ## 4. Algorithm
 
@@ -84,7 +84,7 @@ The canonical implementation uses two fixed codon sets:
 | Start codons | `ATG`, `GTG`, `TTG` |
 | Stop codons | `TAA`, `TAG`, `TGA` |
 
-Within each frame, `GenomeAnnotator.FindOrfsInFrame(...)` keeps a list of pending start positions rather than a single active start. This allows nested or overlapping ORFs that share the same terminating stop codon to be emitted independently when they all meet the length threshold.
+Within each frame, `Translator.FindStartToStopOrfs(..., reportNestedStarts: true)` (the engine `GenomeAnnotator.FindOrfs` delegates to) keeps the list of nested in-frame starts of the open ORF rather than only the first start (getorf `-find 1` default). This allows nested or overlapping ORFs that share the same terminating stop codon to be emitted independently when they all meet the length threshold.
 
 ### 4.3 Complexity
 
@@ -108,7 +108,7 @@ Within each frame, `GenomeAnnotator.FindOrfsInFrame(...)` keeps a list of pendin
 
 Repository-specific behavior confirmed by source and tests:
 
-- `GenomeAnnotator.FindOrfs(...)` always translates with `GeneticCode.Standard` through the canonical `Translator.Translate`, recognises stops with `GeneticCode.Standard.IsStopCodon`, and reverse-complements with `DnaSequence.GetReverseComplementString`; only the ATG/GTG/TTG start-selection policy is local.
+- `GenomeAnnotator.FindOrfs(...)` always translates with `GeneticCode.Standard` through the canonical `Translator.Translate`, recognises stops with `GeneticCode.Standard.IsStopCodon`, and reverse-complements with `DnaSequence.GetReverseComplementString`; only the ATG/GTG/TTG start-selection policy is local. The scan itself is `Translator.FindOrfs(..., OrfFindMode.TranslationStopToStop)` (stop-to-stop) or `Translator.FindStartToStopOrfs` with the ATG/GTG/TTG start set and nested starts (start-to-stop); there is no second ORF engine (B11 A1, `(B11 for B02)` additive options).
 - Start-to-stop ORFs render the initiating codon as `M` (EMBOSS getorf `-methionine` default Y; Biopython `translate(cds=True)`: `GTGAAAAAAAAATAA` → `MKKK`).
 - `requireStartCodon = false` reproduces EMBOSS getorf `-find 0` (linear): leading and trailing stop-less segments are reported, one region per segment.
 - Returned `ProteinSequence` values include the terminal `*` stop symbol for stop-terminated ORFs.
@@ -123,18 +123,17 @@ Repository-specific behavior confirmed by source and tests:
 - Start-to-stop ORF detection within fixed reading frames.
 - Six-frame search when both strands are requested.
 - Recognition of the standard stop codons `TAA`, `TAG`, and `TGA`.
-- Recognition of the common prokaryotic start codons `ATG`, `GTG`, and `TTG` in the canonical annotation API.
+- Recognition of the common prokaryotic start codons `ATG`, `GTG`, and `TTG` in the canonical annotation API (default, no genetic code given).
+- Configurable genetic code and start set (R4-1): `GenomeAnnotator.FindOrfs(sequence, minLength, searchBothStrands, requireStartCodon, GeneticCode? geneticCode, IEnumerable<string>? startCodons = null)` and `FindLongestOrfsPerFrame(sequence, searchBothStrands, geneticCode, startCodons)` (MCP `translationTable` / `startCodons`). A given code supplies the stop codons and amino-acid table of any NCBI table; the start set is `startCodons` if given, else the code's own initiation codons (NCBI `sncbieaa` 'M' positions — Biopython `translate(table=N, cds=True)` and EMBOSS getorf `-table N -find 1` semantics), else (no code) ATG/GTG/TTG. Note: passing `GeneticCode.Standard` explicitly therefore uses table 1's starts (TTG/CTG/ATG), not ATG/GTG/TTG. Nested starts, Met-translated initiators and `U` = `T` are unchanged.
 
 **Intentionally simplified:**
 
-- The canonical annotation API hard-codes the standard genetic code; **consequence:** callers cannot change codon-translation behavior through `GenomeAnnotator.FindOrfs(...)`.
-- ORF detection is based only on start/stop structure and minimum length; **consequence:** coding potential, codon bias, and organism-specific evidence do not influence which ORFs are returned.
+- ORF detection is by definition (getorf, NCBI ORF Finder) based only on start/stop structure and minimum length; **consequence:** coding potential and codon bias do not influence which ORFs `FindOrfs` returns (they are applied downstream: `CalculateCodingPotential`, Fickett, CPAT, Prodigal scoring in `PredictGenes`).
 - Alternate APIs in `GenomicAnalyzer` and `Translator` are not normalized to the same contract; **consequence:** wrapper results may differ from the canonical annotation surface for the same sequence and threshold values.
 
 **Not implemented:**
 
-- Configurable genetic-code selection in the canonical annotation API; **users should rely on:** [Translator.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Core/Translator.cs).
-- Organism-specific start-codon sets or trained coding-potential models; **users should rely on:** no current alternative in this repository.
+- Nothing within the ORF-detection scope. Organism-specific start-codon sets are available (a `GeneticCode`'s own initiation codons, e.g. table 11 TTG/CTG/ATT/ATC/ATA/ATG/GTG, or an explicit `startCodons` set, B11 F61); trained coding-potential models exist outside ORF detection (`CpatModel.Train` / `PredictCodingProbability`, Fickett TESTCODE, Prodigal-trained gene model in `PredictGenes`).
 
 ### 5.4 Deviations and Assumptions
 
@@ -163,7 +162,7 @@ This implementation is an ORF enumerator, not a full gene-prediction model. The 
 
 ## 7. Validation (review 2026-09)
 
-- Cross-check: independent Python/Biopython 1.88 reference (start-to-stop = every ATG/GTG/TTG with nearest in-frame stop, initiator via `translate(table=11, cds=True)`; stop-to-stop = EMBOSS getorf `-find 0` logic from `getorf.c`) vs `FindOrfs` on 2,988 random sequences (0–300 nt, mixed case, all `minLength`/strand/mode combinations): 0 mismatches.
+- Cross-check: independent Python/Biopython 1.88 reference (start-to-stop = every ATG/GTG/TTG with nearest in-frame stop, initiator via `translate(table=11, cds=True)`; stop-to-stop = EMBOSS getorf `-find 0` logic from `getorf.c`) vs `FindOrfs` on 2,988 random sequences (0–300 nt, mixed case, all `minLength`/strand/mode combinations): 0 mismatches. Re-run after the engine unification (B11 A1) on 3,300 sequences × 20 parameter combinations (66,000 cases): 0 mismatches vs the reference and 0 differences vs the previous engine on A/C/G/T input; RNA (`U`) is now read as `T` (the previous engine did not recognise `AUG`).
 - Rosalind ORF sample: all four ATG proteins plus TTG-initiated `MD`, `ME`, with exact coordinates locked in `FindOrfs_RosalindDataset_ExactSixFrameSetMatchesBiopythonReference`.
 - Fixed: alternative initiators translated as V/L instead of M; `requireStartCodon = false` dropped the leading stop-to-stop region and duplicated start-codon sub-ORFs (e.g. `TAAATGAAATAA` emitted `[3,12)` twice).
 - Note: codons with `N` translate to `X` via the canonical `GeneticCode.Translate` (Biopython resolves e.g. `GCN` → `A`); this is Translator behaviour, outside this unit.

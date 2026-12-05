@@ -196,6 +196,14 @@ exact-substring search, so the repository suffix tree does not apply.
 - `STATS LOCAL MSV/VITERBI/FORWARD` parsing into µ/λ/τ; Gumbel survival for MSV/Viterbi and
   exponential-tail survival for Forward, verbatim from Easel's `esl_gumbel_surv` / `esl_exp_surv`
   (including the `|ey|<5e-9` Gumbel tail branch), and `E = P·Z` [2][5][6][7].
+- **HMMER acceleration filters (opt-in `Plan7SearchOptions`, R4-WP11b, A21-37, F590):** `MsvScore` (`generic_msv.c` `p7_GMSV`, ungapped
+  local multihit, `nu = 2`), `LocalViterbiScore` (`p7_GViterbi`, local multihit), `BiasFilterScore` (`p7_bg_FilterScore`: two-state filter
+  HMM, `L1 = M/8`, `pi = (0.999, 0.001)`, rescaled Forward of `esl_hmm_Forward` plus the null1 length term) and the cascade of `p7_Pipeline`
+  in `RunHmmerFilters` / `SearchSequence(sequence, options)`: MSV P <= F1 (0.02), bias-filtered MSV P <= F1, Viterbi P <= F2 (1e-3; skipped
+  when the MSV P is already <= F2), Forward against the filter null P <= F3 (1e-5); thresholds from the STATS lines, `Plan7SearchOptions.Max` = `--max`.
+  The plain `SearchSequence(sequence)` is unchanged (no filters). The generic float routines stand in for the 8/16-bit SIMD `p7_MSVFilter` /
+  `p7_ViterbiFilter` (a borderline P-value can differ from the binary; no `hmmsearch` binary was available as oracle). Oracle
+  `plan7_filters_oracle.py` (150/150).
 - **Opt-in HMMER `hmmsearch`-parity layer** (defaults unchanged): the **local-multihit** Forward
   score (occupancy-weighted local entry `t(B→M_k)=occ[k]/Σ occ[i]·(M−i+1)`, local exit `esc=0` for
   all k, multihit E→{C,J} split `−ln 2`, length config `pmove=(2+nj)/(L+2+nj)`), scored against

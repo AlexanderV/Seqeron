@@ -1,0 +1,8 @@
+# S2.9 closing: the Esa default and the checked build, the Python tests of analysis/ci and check_deep_workflow.py at the closing commit (tests only; code head 7b69bf8a), one stage at a time on an idle machine
+default: Passed!  - Failed:     0, Passed: 12647, Skipped:    39, Total: 12686, Duration: 15 m 34 s
+default skip accounting: the skips of the run are exactly the skips of the list: holds (39 skipped, 1228 explicit not selected)
+checked: Passed!  - Failed:     0, Passed: 12666, Skipped:    20, Total: 12686, Duration: 16 m 59 s
+checked skip accounting: the skips of the run are exactly the skips of the list: holds (20 skipped, 1228 explicit not selected)
+python tests of analysis/ci: Ran 51 tests in 0.860s  OK 
+check_deep_workflow.py: all checks hold
+the orchestrator's filter (Packed. + SearchConformanceTests + EsaIndexTests): 1638 passed in each of 3 runs on the code; also 1638 passed on Q08, Q09 and W03

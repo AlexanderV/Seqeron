@@ -1,0 +1,83 @@
+[
+ {
+  "id": "A05",
+  "desc": "BaseCase: the chunk is not bounded by the slots",
+  "file": "src/SuffixTree/Algorithms/SuffixTree.Esa/External/Dcs/ExternalDcs.cs",
+  "old": "Buf<uint> chunk = arena.Allocate<uint>((int)Math.Min(chunkSlots, slots), zero: false, \"base.chunk\");",
+  "new": "Buf<uint> chunk = arena.Allocate<uint>((int)chunkSlots, zero: false, \"base.chunk\");",
+  "filter": "",
+  "closed_by": "SaDcsGap1b9cTests.TheBaseCase_AllocatesNoMoreThanTheSlotsOfTheRankFile_WhenAChunkIsLarger"
+ },
+ {
+  "id": "A07",
+  "desc": "BaseCase: the reservation is not recorded",
+  "file": "src/SuffixTree/Algorithms/SuffixTree.Esa/External/Dcs/ExternalDcs.cs",
+  "old": "if (level == 0) c.Stats.Reservation = file.Outcome;",
+  "new": "",
+  "filter": "",
+  "closed_by": "SaDcsGap1b9cTests.TheBaseCaseOfLevelZero_ReportsWhatTheCreationOfTheRankFileDidAboutTheDiskSpace"
+ },
+ {
+  "id": "A08",
+  "desc": "BaseCase: the rank file is not marked as touched",
+  "file": "src/SuffixTree/Algorithms/SuffixTree.Esa/External/Dcs/ExternalDcs.cs",
+  "old": "        if (level == 0) c.RankTouched = true;\n        using MappedOutputFile file",
+  "new": "        using MappedOutputFile file",
+  "filter": "",
+  "closed_by": "SaGap1b9cTests.AFailureAfterTheRankFileOfLevelZeroWasWritten_RemovesTheFile_InEveryWayThatLevelZeroEnds"
+ },
+ {
+  "id": "E13",
+  "desc": "BuildRankFile: no limit on the text length",
+  "file": "src/SuffixTree/Algorithms/SuffixTree.Esa/External/Dcs/ExternalDcs.cs",
+  "old": "if (text.Length > PackedTextFormat.MaxSymbols) throw new NotSupportedException",
+  "new": "if (text.Length > PackedTextFormat.MaxSymbols * 2) throw new NotSupportedException",
+  "filter": "",
+  "closed_by": "SaGap1b9cTests.ATextAboveTheLimitOfThePositions_IsRefusedAtTheEntryOfPh1AndPh3_BeforeTheScratchIsTouched"
+ },
+ {
+  "id": "E14",
+  "desc": "BuildRankFile: the failed rank file is left",
+  "file": "src/SuffixTree/Algorithms/SuffixTree.Esa/External/Dcs/ExternalDcs.cs",
+  "old": "if (context.RankTouched) RunStore.DeleteQuietly(rankPath);",
+  "new": "",
+  "filter": "",
+  "closed_by": "SaGap1b9cTests.AFailureAfterTheRankFileOfLevelZeroWasWritten_RemovesTheFile_InEveryWayThatLevelZeroEnds"
+ },
+ {
+  "id": "L15",
+  "desc": "BuildLevel: the sort files carry no tag",
+  "file": "src/SuffixTree/Algorithms/SuffixTree.Esa/External/Dcs/ExternalDcs.cs",
+  "old": "FilePrefix = $\"{c.Tag}-L{level + 1}-pos\",",
+  "new": "FilePrefix = \"pos\",",
+  "filter": "",
+  "closed_by": "SaGap1b9cTests.ThePositionFilesOfTheSortOfALevel_CarryTheTagOfTheBuild_AtEveryPointOfTheBuild"
+ },
+ {
+  "id": "L24",
+  "desc": "BuildLevel: the inversion has no reservation options",
+  "file": "src/SuffixTree/Algorithms/SuffixTree.Esa/External/Dcs/ExternalDcs.cs",
+  "old": "Files = o.Files ?? new MappedFileOptions(),",
+  "new": "Files = null,",
+  "filter": "",
+  "closed_by": "SaGap1b9cTests.TheFileOptions_ReachTheRankFileAndTheSuffixArrayFileOfTheLevelBelow"
+ },
+ {
+  "id": "L28",
+  "desc": "BuildLevel: the naming statistics are not timed",
+  "file": "src/SuffixTree/Algorithms/SuffixTree.Esa/External/Dcs/ExternalDcs.cs",
+  "old": "ls.NamingSeconds = Seconds(t0);",
+  "new": "",
+  "filter": "",
+  "closed_by": "SaDcsGap1b9cTests.EveryLevel_CountsTheSecondsOfItsNamingAndOfItsMerge_AndEveryLevelBelowItsOwnWork"
+ },
+ {
+  "id": "L29",
+  "desc": "BuildLevel: the touched flag of the rank file is not set",
+  "file": "src/SuffixTree/Algorithms/SuffixTree.Esa/External/Dcs/ExternalDcs.cs",
+  "old": "        if (level == 0) c.RankTouched = true;\n        if (scratchOutput) c.Ledger.Add(g.Slots * 4);\n        var dist",
+  "new": "        if (scratchOutput) c.Ledger.Add(g.Slots * 4);\n        var dist",
+  "filter": "",
+  "closed_by": "SaGap1b9cTests.AFailureAfterTheRankFileOfLevelZeroWasWritten_RemovesTheFile_InEveryWayThatLevelZeroEnds"
+ }
+]

@@ -70,6 +70,41 @@
 1. **Sanger encoding (verbatim):** "Sanger FASTQ files use ASCII 33–126 to encode PHRED qualities from 0 to 93 (i.e. PHRED scores with an ASCII offset of 33)." Retrieved via WebFetch of the NAR article page.
 2. **Phred definition:** PHRED quality score `Q` is defined in terms of the estimated error probability `P` as `Q = -10 · log10(P)` (the standard PHRED definition; the article presents the equation as a figure image). Used only as background; the trimming algorithm operates on integer Phred values directly.
 
+### cutadapt 5.2 source — `qualtrim.pyx` and `cli.py` (opened 2026-11-25, B10 review)
+
+**URL:** https://raw.githubusercontent.com/marcelm/cutadapt/v5.2/src/cutadapt/qualtrim.pyx (fetched with a neutral User-Agent); `cli.py` read from the pip-installed cutadapt 5.2.
+**Authority rank:** 3 (reference implementation)
+
+1. `quality_trim_index(qualities, cutoff_front, cutoff_back, base=33)`: 5' loop `s += cutoff_front - (qual[i] - base); if s < 0: break; if s > max_qual: max_qual = s; start = i + 1`; 3' loop the same from the end with `stop = i`; `if start >= stop: start, stop = 0, 0`. Both passes over the full read — matches the implementation line by line (now `SequenceAssembler.QualityTrimIndex`).
+2. `parse_cutoffs("5") == (0, 5)`, `parse_cutoffs("6,7") == (6, 7)`: a single `-q` value trims only the 3' end; two values give separate 5'/3' cutoffs.
+3. `--quality-base` (default 33) is the ASCII offset; `-m` filter `TooShort.test: len(read) < minimum_length`.
+4. BWA `bwaseqio.c` re-fetched (raw.githubusercontent.com/lh3/bwa/master): unchanged (3'-only, `BWA_MIN_RDLEN` floor, `trim_qual < 1` guard).
+
+**Reference numbers (installed cutadapt 5.2, `cutadapt.qualtrim.quality_trim_index`):**
+
+| qualities | front | back | base | (start, stop) |
+|---|---|---|---|---|
+| `KI;<)(,%#$` | 10 | 10 | 33 | (0, 4) |
+| `KI;<)(,%#$` | 0 | 10 | 33 | (0, 4) |
+| `$#%,()<;IK` | 10 | 0 | 33 | (6, 10) |
+| `$#%,()<;IK` | 10 | 10 | 33 | (6, 10) |
+| `5!)I` | 10 | 10 | 33 | (0, 4) |
+| `##I##` | 10 | 10 | 33 | (2, 3) |
+| `##I##` | 0 | 10 | 33 | (0, 3) |
+| `##I##` | 10 | 0 | 33 | (2, 5) |
+| `5&&` | 20 | 20 | 33 | (0, 0) |
+| `jhZ[GFJCAB` | 10 | 10 | 64 | (0, 4) |
+| `jhZ[GFJCAB` | 10 | 0 | 64 | (0, 10) |
+| (empty) | 10 | 10 | 33 | (0, 0) |
+
+Random oracle: 5000 reads (Python `random.Random(2026)`, length 0–60, base 33/64, cutoffs −3..45 per end, minLength 0..10, mixed-case sequence) → C# `QualityTrimReads(reads, front, back, minLength, base)` 5000/5000 identical survivors; the 3-argument overload identical on every equal-cutoff Phred+33 case (pre-A8-1 state).
+
+**Round-1 audit A8-1 (WP3): default flipped to 3'-only.** Source opened: cutadapt docs (`-q [5'CUTOFF,]3'CUTOFF`: "If only one cutoff is given, it is used for the 3' end only"; `--quality-cutoff`) and BWA `bwa_trim_read` (3' only). cutadapt 5.2 `quality_trim_index(q, 0, C, 33)` oracle (`tools/review/oracles/B10/trim_cutadapt_oracle.py`): `$#%,()<;IK`/10 → (0,10) (both ends (10,10) → (6,10)); `IIII##`/10 → (0,4); `KI;<)(,%#$`/10 → (0,4); `##I##`/10 → (0,3) (both (2,3)); `5&&`/20 → (0,1) (both (0,0)); `###IIII##`/20 → (0,7) (both (3,7)). The 3-argument overload and MCP `quality_trim_reads` (default `cutoffFront` 0) now equal `-q 0,C`; 20000 random reads (cutoffs −3..44, Phred 0..88): the running-sum formulation used by the fuzz oracle equals cutadapt (0 mismatches) for front = 0 and front = C.
+
+### Core `QualitySequence` (canonical FASTQ quality decoder)
+
+`Seqeron.Genomics.Core/ISequence.cs` `QualitySequence(sequence, qualityString, phredOffset)` decodes Q = ord(c) − offset and rejects a length mismatch or a character outside [offset, 126] (Cock et al. 2010; Biopython `QualityIO`). The trimmer now decodes through it instead of its private `quality[i] - 33` (IO `QualityScoreAnalyzer` is not referenced by the Alignment project).
+
 ---
 
 ## Documented Corner Cases and Failure Modes
@@ -134,3 +169,57 @@ ASCII derivation (Phred+33): 42→`K`, 40→`I`, 26→`;`, 27→`<`, 8→`)`, 7�
 ## Change History
 
 - **2026-06-13**: Initial documentation.
+- **2026-11-25**: B10 review — cutadapt 5.2 source/oracle added; separate 5'/3' cutoffs, Phred offset, canonical decoding/validation.
+
+## R1-WP4 addendum (2026-11-25): BWA `BWA_MIN_RDLEN` floor (A8-2)
+
+Sources re-opened: lh3/bwa `bwaseqio.c` `bwa_trim_read` (`for (l = p->len - 1; l >= BWA_MIN_RDLEN; --l) { s += trim_qual - (p->qual[l] - 33); if (s < 0) break; if (s > max) max = s, max_l = l; } p->clip_len = p->len = max_l;`, guard `trim_qual < 1 || p->qual == 0` returns 0) and `bwtaln.h` line 23 `#define BWA_MIN_RDLEN 35 // for read trimming` (0.7.5 and master). The scan never reaches indexes below 35, so BWA keeps at least min(35, len) bases and 5' bases are never trimmed.
+
+Implemented as the opt-in `bwaMinLength` of `QualityTrimIndex` (3' scan `i >= bwaMinLength`) and of the five-argument `QualityTrimReads`; `SequenceAssembler.BwaMinReadLength` = 35; default 0 = cutadapt (the A8-1 default unchanged). The three-argument overload deliberately has no such parameter (a fourth int would silently re-bind existing `(reads, cutoffFront, cutoffBack, minLength)` calls).
+
+Reference numbers (verbatim `bwa_trim_read`): 30 x Q40 + 20 x Q2, cutoff 20 -> BWA length 35 (cutadapt 30); 20 x Q2 -> 20 (BWA, loop empty) vs 0 (cutadapt); 40 x Q40 + 3 x Q2 + 2 x Q40 + 10 x Q2 -> 40; 35 x Q40 + 5 x Q2 -> 35.
+
+Harness: `tools/review/oracles/B10/wp4_oracle.py OUT.json 1500 SEED` writes cases with the expected values; a small console project (project references to Seqeron.Genomics.Alignment/Chromosome, scratch only) runs the C# side on the same JSON and `compare_wp4.py` compares. Seeds 20261125, 7, 8, 9, 10, 11, 12 (~7125 cases each: 1500 DBG, 375 CORRECT, 1500 STATS/GAPS, 1500 auN/auNG, 1500 BWA trim, 750 scaffold): all identical.
+
+## R1-WP7 addendum (2026-12-02): `--nextseq-trim`, `--poly-a`, qualities returned, encoding detection (A8-3, A8-5, A8-4)
+
+Sources opened: cutadapt v5.2 `src/cutadapt/qualtrim.pyx` (raw.githubusercontent.com; `nextseq_trim_index`: "counts qualities belonging to 'G' bases as being equal to cutoff - 1", loop `s += cutoff - q; if s < 0: break; if s > max_qual: max_i = i`, returns `max_i` initialised to `len`; `poly_a_trim_index`: +1 / -2, `errors * 5 <= n - i`, "Poly-A tails shorter than 3 are ignored", revcomp variant for poly-T heads) and the installed pip cutadapt 5.2 `cli.py` (modifier order: `NextseqQualityTrimmer`, `QualityTrimmer`, adapters, `PolyATrimmer` (read 2 of a pair uses `revcomp=True`)) and `modifiers.py` (`read[:stop]` keeps qualities in step). Cock et al. 2010 ranges for the encoding rule (the Seqeron IO canonical `QualityScoreAnalyzer.DetectEncoding`, B20-owned; called, not changed; cutadapt has no detection and requires `--quality-base`).
+
+Reference numbers (cutadapt 5.2 functions): `nextseq_trim_index("ACGTACGTGGGGGG", Q40*14, 20)` = 8 (quality_trim_index leaves it whole); `...AAAAAA` = 14; `"GGGG"` = 0, `"gggg"` = 4 (upper-case compare); `poly_a_trim_index`: `ACGTAAAAAA` 4, `ACGTAA` 6 (<3 ignored), `ACGTAAAAAAAAAACGAAAAA` 4 (mismatches tolerated), `CAAAAAAAAAAAAAAAAAAT` 1; revcomp `TTTTACGT` 4, `TTTTTTTTTTGTTTTACGT` 15, `TTACGT` 0. Oracle `tools/review/oracles/B10/trim_nextseq_polya_oracle.py`: 20 000 random reads, 60 000 index checks of an independent re-implementation against the cutadapt functions, 0 mismatches; the same script writes the 600-row pipeline corpus `TestData/Trim/cutadapt_trim_pipeline.tsv` (nextseq/front/back/offset 33|64/-m/poly-A/poly-T, expected sequence and quality), asserted by `TrimReads_MatchesCutadaptPipelineOracle_600Reads`.
+
+Design: no private copy of the detector. Alignment cannot reference IO, but `Seqeron.Mcp.Alignment` already does, so the wrapper calls `QualityScoreAnalyzer.DetectEncoding(IEnumerable<string>)` when `phredOffset` is null and passes the offset to the core. Consequence of calling the canonical detector unchanged: input confined to ASCII 64-74 (e.g. a read of only `I`) is ambiguous and its `PARSE-FASTQ-001` policy gate throws in Strict mode; the previous silent default of 33 now needs `phredOffset: 33` (existing MCP tests updated; Permissive mode returns 33).
+
+Tests: see the TestSpec addendum (core class `SequenceAssembler_ReadTrim_NextSeqPolyA_Tests`, 25 cases; MCP `QualityTrimReadsTests` 3 new).
+
+## R1-WP28 addendum (2026-12-03): MCP surface audit (A16-1, A16-2, A16-3)
+
+New wrappers `quality_trim_index`, `nextseq_trim_index`, `poly_a_trim_index` (docs/mcp/tools/alignment) delegate to `SequenceAssembler.QualityTrimIndex` / `NextSeqTrimIndex` / `PolyATrimIndex`; no new algorithm and no new source. Values asserted through the wrappers are the cutadapt 5.2 values already recorded above: Phred 42,40,26,27,8,7,11,4,2,3 with cutoff 10 -> keep [0, 4); the reversed read with cutoffs (10, 0) -> (6, 10); `nextseq_trim_index("ACGTACGTGGGGGG", Q40*14, 20)` = 8; `poly_a_trim_index("ACGTAAAAAA")` = 4, revcomp `TTTTACGT` = 4 (oracles `trim_cutadapt_oracle.py`, `trim_nextseq_polya_oracle.py`). Wrapper validation (not core): Phred scores must be 0-255, `sequence`/`phredScores` equal length.
+
+
+## R3-WP2 addendum — F345 (A20-9) — `QualityTrimReads(reads, minQuality, minLength)` defaults 20/50 -> 0/0
+
+cutadapt `src/cutadapt/cli.py`: `-q/--quality-cutoff` `default=None` (off) and `-m/--minimum-length` `default=None` (no filter) (opened at raw.githubusercontent.com/marcelm/cutadapt/main). The 20/50 defaults were unsourced; decision: both 0 (0 = off, a cutoff < 1 disables trimming). MCP `quality_trim_reads` minQuality/minLength 0/0.
+
+
+## R3-WP5 addendum (2026-12-04): cutadapt adapter trimming (F420)
+
+Sources opened as TEXT (raw.githubusercontent.com/marcelm/cutadapt, neutral User-Agent, never built or run; the oracle is an independent Python transcription written for this WP): `src/cutadapt/_align.pyx` (`Aligner.__cinit__`/`locate` — column DP with cost, score (+1/-1/-2) and origin, Ukkonen cut-off `k = int(max_error_rate * m)`, first-column initialisation per flag combination, `best` update rule `(best.cost == m+n+1) or (origin <= best.origin + m//2 and score > best.score) or (length > best_length and score > best.score)` in the stop-in-query branch and in the last-column scan, where the comparison uses the stale local `origin`; `PrefixComparer`/`SuffixComparer`), `src/cutadapt/_match_tables.py` (ACGT / IUPAC / upper tables, `N` = A|C|G|T+0x80 so it also matches non-ACGT read bytes), `adapters.py` (`SingleAdapter.__init__`: upper-case, `U`→`T`, `I`→`N`, `max_errors >= 1` → `/ (len - count N)`, `min_overlap = min(min_overlap, len)`, IUPAC check, non-wildcard shortcut for ACGT-only adapters; `Where` flag table; `Front/Back/Anywhere/NonInternal*/Prefix/Suffix/Rightmost*` `match_to`; `MultipleAdapters.match_to` = highest score, then fewer errors, first wins ties), `modifiers.py` (`AdapterCutter.match_and_trim`, `--times` rounds), `parser.py` (`_parse_restrictions`, the rejection of `min_overlap` for anchored adapters, `rightmost` only for regular adapters), `cli.py` (`-e` default 0.1, `-O` default 3 and "The overlap must be at least 1", `-n` default 1, `--no-indels`, `--match-read-wildcards`, `-N`), `doc/guide.rst` (Regular 3'/5', Anchored, Non-internal, 5' or 3' (`-b`), Multiple occurrences (leftmost), Error tolerance, N wildcards, Minimum overlap, Multiple adapters, `--times`).
+
+Reference numbers (locked in `SequenceAssembler_AdapterTrimming_Tests`): all 30 reads printed in the guide give the printed trimmed read (`mysequenceADAP` → `mysequence`; `mysequenceADAP` with `ADAPTER$` unchanged; `somethingelseADAPTERmysequence` with `XADAPTER` unchanged; `MADAPTER` with `-b` → `M`; `cccccADAPTERgggggADAPTERttttt` → `ccccc` (3') / `gggggADAPTERttttt` (5'); `ADAPTERADAPTERADAPTERmysequence` with `-g ^ADAPTER -n 5` → `mysequence`); `ADAPTE` / `BADAPTERsomething` are found by an anchored adapter with indels and not with `--no-indels`; the 8-base 1-error match (0.125) is rejected at `-e 0.1` and the 10-base one (0.1) accepted; the `ACGTACNNNNNNNNGTACGT` rule (12 non-N bases, 1 error allowed, 2 rejected); minimum overlap 3 rejects a 2-base partial adapter. 600 generated rows (`adapter_trim_oracle.jsonl`: all seven adapter types, rightmost, per-adapter error/overlap overrides, `-e` counts, `--times` up to 3, no-indels, `-N`, read wildcards, IUPAC adapters, N and IUPAC read bases, lower case; 218 rows with at least one match, 16 with several rounds) give identical trimmed read and identical (adapter, read interval, adapter interval, score, errors) per round.
+
+Environment note: the transcription could NOT be cross-checked against the pre-installed cutadapt 5.2 package — executing the installed package was refused by the sandbox classifier — so the locked guide examples and the line-for-line transcription are the oracle; no real-binary parity claim is made (hand-off: run the corpus through `cutadapt --action=trim` on a machine where that is allowed). Not implemented: see `Quality_Trimming.md` ("Not implemented (adapters)").
+
+
+## R3-WP9 addendum (2026-12-04): linked adapters, `--revcomp`, `--action`, adapter notation / FASTA lists (F441-F443)
+
+Sources opened as TEXT (raw.githubusercontent.com/marcelm/cutadapt and marcelm/dnaio, neutral User-Agent, never built or run; oracle = independent Python transcription): cutadapt `src/cutadapt/parser.py` (`parse_search_parameters`, `expand_braces`, `_normalize_ellipsis`, `AdapterSpecification.parse/_parse_restrictions`, `make_adapters_from_one_specification` incl. `file:` / `^file:` / `file$:`, `make_adapter`, `_make_linked_adapter` (required rules: `-g` both, `-a` the anchored ones, `required`/`optional` override, `anywhere` not accepted), `_make_not_linked_adapter` (`force_anywhere` only for regular 5'/3'), `read_adapters_fasta`), `adapters.py` (`SingleMatch`/`RemoveBeforeMatch`/`RemoveAfterMatch` `remainder_interval`/`retained_adapter_interval`/`trimmed`, `LinkedMatch`, `LinkedAdapter.match_to`, `MultipleAdapters.match_to`, `remainder`), `modifiers.py` (`AdapterCutter.match_and_trim` + `trim_but_retain_adapter`/`masked_read`/`lowercased_read`/`cropped_read`, `ReverseComplementer`), `cli.py` (`--action` choices, `--revcomp`, `--discard-trimmed/--discard-untrimmed` wiring), `predicates.py` (`IsTrimmed`/`IsUntrimmed`), `steps.py` (`SingleEndFilter`), `doc/guide.rst` (linked adapters, `--action`, searching reverse complements, adapter files, search parameters), dnaio `_core.pyx` `SequenceRecord.reverse_complement` and `_conversions.h` `NUCLEOTIDE_COMPLEMENTS` (A<->T, C<->G, R<->Y, K<->M, B<->V, D<->H, U->A, N/S/W fixed, case kept).
+
+Findings: (a) R3-WP5 `--action=none` stopped after the first round; `match_and_trim` keeps searching the trimmed copy for all `times` rounds also for `None` and reports every match (fixed). (b) `crop` on a linked match raises in cutadapt (`LinkedMatch` has no `rstart`), guide.rst: "Linked adapters do not work in combination with `--action=mask` and `--action=crop`" - `crop` is rejected when a linked adapter matches; `mask` works in the source through `remainder()` and is implemented per the source (documented deviation from the guide sentence). (c) The guide's linked example uses the literal adapter `FIRST`; `SingleAdapter.__init__` replaces `I` by `N`, so with `-N` the literal example does not match - the oracle proves this and the locked reads use `FARST`. (d) `--discard-trimmed/--discard-untrimmed/--untrimmed-output` are `predicates.IsTrimmed/IsUntrimmed` + `SingleEndFilter` (cli.py), not part of `AdapterCutter`: out of scope; the per-read `Matches` list is the information they use.
+
+Reference numbers (oracle `tools/review/oracles/B10/adapter_trim_oracle.py`, `selftest` + `gen2`): guide linked example `-a ^FARST...SECOND` on `FARSTmysequenceSECONDextrabases`, `FARSTmysequenceSEC`, `FARSTmyseque`, `anotherreadSECOND` -> `mysequence`, `mysequence`, `myseque`, `anotherreadSECOND`; action values on `mysequenceADAPTERsomething` (`-a ADAPTER -N`): trim `mysequence`, retain `mysequenceADAPTER`, mask `mysequence`+16xN, lowercase `MYSEQUENCEadaptersomething`, crop `ADAPTER`, none unchanged; 520 generated cases (`TestData/Assembly/adapter_trim_oracle_r3wp9.jsonl`: notation incl. names/parameters/braces/ellipsis/FASTA lists, linked, all six actions, `times` 1-3, revcomp, IUPAC/N/lower-case reads, 4 rejected inputs) - 220 with a match, 105 with a linked match, 51 reverse-complemented; C# output identical on all (sequence, rc flag, match count, adapter index, score, errors, read/adapter intervals, linked parts).
+
+Environment note (unchanged): the transcription could not be run against the installed cutadapt package (executing it is refused by the sandbox classifier), so no real-binary parity is claimed beyond the source transcription and the locked guide values.
+
+## R4-WP3 addendum (2026-12-05): ASCII folds and `find_adapter_match` (A21-19, A21-21; F492, F493)
+
+`SequenceAssembler.AdapterTrimming.cs` used `char.ToUpperInvariant`/`ToLowerInvariant` on read and adapter characters (6 sites): U+017F 'ſ' read as 'S' (an accepted IUPAC adapter symbol) and U+212A Kelvin sign as 'k'. Adapter symbols are IUPAC letters, and the library rejects non-ASCII reads, so a non-ASCII adapter character is an error, not S/K (no cutadapt source was executed or re-opened for this; the decision follows the IUPAC alphabet, not cutadapt's Python `str.upper`). Now `SequenceCase.ToUpperAscii`/`ToLowerAscii` (new additive string overload `ToLowerAscii(string)`). Tests `SequenceAssembler_NonAsciiFold_R4WP3_Tests`: adapter `ACGT` + 'ſ'/Kelvin is rejected (old: accepted as S/K), `--action=lowercase` stays ASCII (`ACGTGattcc`). MCP `find_adapter_match` (thin wrapper of `FindAdapterMatch`, shares the adapter notation of `trim_adapters`): full-occurrence read `ACGTACGTAGATCGGAAGAGC` / `AGATCGGAAGAGC` gives read 8..21, 0 errors.

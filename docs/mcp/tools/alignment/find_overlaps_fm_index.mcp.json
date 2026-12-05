@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "find_overlaps_fm_index",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.FindOverlapsFmIndex",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.FmIndex.cs#L1133",
+  "description": "SGA sga overlap on a read set (Simpson & Durbin 2010): builds the FM-index (BWT of the $-terminated reads and of the reversed reads) and searches every read against it with the four SGA queries (suffix/prefix x forward/reverse complement); overlaps are collected as suffix-array interval blocks, sub-maximal blocks are removed (longest overlap per target read), and with irreducibleOnly the transitive blocks are dropped (processIrreducibleBlocks). errorRate 0 = exact search (findOverlapBlocksExact); > 0 = seeded mismatch search (findOverlapBlocksInexact; seedLength 0 guarantees every overlap with at most errorRate x length mismatches). Reads over A/C/G/T. Node ids = read*2 + orientation (1 = reverse complement) unless bothStrands = false. Also reports SGA's isSubstring flags, identical read pairs and the contained reads. Identical edges to the suffix-array path (find_all_overlaps on both strands) when not irreducible.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "type": "array",
+        "description": "Input reads over A, C, G, T (case-insensitive)."
+      },
+      "minOverlap": {
+        "type": "integer",
+        "description": "Minimum overlap (SGA -m, default 45).",
+        "default": 45
+      },
+      "errorRate": {
+        "type": "number",
+        "description": "Error rate (SGA -e): mismatches per overlap length, [0, 1); 0 = exact.",
+        "default": 0
+      },
+      "irreducibleOnly": {
+        "type": "boolean",
+        "description": "Keep only irreducible overlaps (SGA default); false (default here) = all overlaps.",
+        "default": false
+      },
+      "bothStrands": {
+        "type": "boolean",
+        "description": "Both strands (default): node id = read*2 + orientation; false = single-strand edges read -> read.",
+        "default": true
+      },
+      "seedLength": {
+        "type": "integer",
+        "description": "SGA -l seed length of the inexact search (0 = computed).",
+        "default": 0
+      },
+      "seedStride": {
+        "type": "integer",
+        "description": "SGA -s seed stride (0 = the seed length).",
+        "default": 0
+      },
+      "maxSeeds": {
+        "type": "integer",
+        "description": "Abort a read's inexact search above this many live seeds (-1 = never).",
+        "default": -1
+      }
+    },
+    "required": [
+      "reads"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "overlaps": {
+        "type": "array",
+        "description": "Dovetail overlaps {readIndex1, readIndex2, overlapLength, position1, position2}, sorted by (from, to)."
+      },
+      "isSubstring": {
+        "type": "array",
+        "description": "Per read: SGA OverlapResult.isSubstring (the read lies inside another read)."
+      },
+      "identical": {
+        "type": "array",
+        "description": "Pairs {read, other} of identical or reverse-complement-identical reads."
+      },
+      "containedReads": {
+        "type": "array",
+        "description": "Per read: removed by SGA containment handling (substring, or later of an identical pair)."
+      },
+      "searchAborted": {
+        "type": "array",
+        "description": "Reads whose inexact search was aborted by maxSeeds."
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "Invalid argument (null input, out-of-range value or invalid combination); the message names the parameter"
+    }
+  ],
+  "examples": []
+}

@@ -276,6 +276,19 @@ public class PerformanceExtensionsTests
         Assert.That(count, Is.EqualTo(4)); // "ACG", "CGT", "GTA", "TAC"
     }
 
+    [Test]
+    [Description("R1-WP12 (A11-5): Position = 0-based start of Current, so a positional k-mer index needs no second scan")]
+    public void KmerEnumerator_Position_IsStartOfCurrent()
+    {
+        const string text = "ACGTACG";
+        var positions = new List<(int, string)>();
+        var e = text.AsSpan().EnumerateKmers(3);
+        while (e.MoveNext())
+            positions.Add((e.Position, e.Current.ToString()));
+
+        Assert.That(positions, Is.EqualTo(new[] { (0, "ACG"), (1, "CGT"), (2, "GTA"), (3, "TAC"), (4, "ACG") }));
+    }
+
     [TestCase(0)]
     [TestCase(-1)]
     [Description("B01-SWEEP: k must be >= 1 (scikit-bio Sequence.iter_kmers raises 'k must be greater than 0'; CountKmersSpan contract)")]

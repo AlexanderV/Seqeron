@@ -1,6 +1,6 @@
 # quality_trim_reads
 
-Trims Phred+33 quality-encoded reads from both ends, dropping bases whose decoded quality is below minQuality. Reads shorter than minLength after trimming are filtered out.
+Trim low-quality read ends with the BWA/cutadapt running-sum algorithm (cutadapt quality_trim_index), with optional separate 5'/3' cutoffs and Phred+33/Phred+64 decoding (auto-detected when `phredOffset` is omitted), cutadapt `--nextseq-trim` and `--poly-a`, returning the trimmed qualities too, dropping reads shorter than minLength after trimming. `bwaMinLength = 35` adds BWA's `BWA_MIN_RDLEN` floor (`bwa_trim_read` never examines the first 35 bases, so a read keeps at least min(35, length) bases at its 3' end).
 
 ## Overview
 
@@ -14,25 +14,34 @@ Trims Phred+33 quality-encoded reads from both ends, dropping bases whose decode
 
 ## Description
 
-Trims Phred+33 quality-encoded reads from both ends, dropping bases whose decoded quality is below minQuality. Reads shorter than minLength after trimming are filtered out.
+Trim low-quality read ends with the BWA/cutadapt running-sum algorithm (cutadapt quality_trim_index), with optional separate 5'/3' cutoffs and Phred+33/Phred+64 decoding (auto-detected when `phredOffset` is omitted), cutadapt `--nextseq-trim` and `--poly-a`, returning the trimmed qualities too, dropping reads shorter than minLength after trimming.
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L950](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L950)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3777](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3777)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `reads` | array<object> | Yes | Reads, each with sequence and matching Phred+33 quality string. |
-| `minQuality` | integer | No | Minimum acceptable quality score (Phred). (default: 20) |
-| `minLength` | integer | No | Minimum length after trimming for a read to be kept. (default: 50) |
+| `reads` | array<object> | Yes | Reads, each with sequence and a quality string of the same length (Phred+phredOffset ASCII). |
+| `minQuality` | integer | No | Quality cutoff subtracted from each Phred score at the 3' end (values < 1 disable trimming; default 0 = off, as cutadapt -q); the 5' end uses cutoffFront. (default: 0) |
+| `minLength` | integer | No | Minimum length after trimming for a read to be kept (cutadapt -m; default 0 = keep all). (default: 0) |
+| `cutoffFront` | integer | No | Optional 5' cutoff (cutadapt -q 5',3'); default 0 = 5' end untrimmed (< 1 leaves the 5' end untrimmed). |
+| `cutoffBack` | integer | No | Optional 3' cutoff overriding minQuality for the 3' end (< 1 leaves the 3' end untrimmed). |
+| `phredOffset` | integer | No | ASCII offset of the quality encoding (33 Sanger/Illumina 1.8+, 64 Illumina 1.3-1.7; cutadapt --quality-base). Omitted = auto-detected from the qualities (see the tool description). |
+| `bwaMinLength` | integer | No | BWA BWA_MIN_RDLEN floor of the 3' scan: 0 (default) = none (cutadapt), 35 = BWA bwa_trim_read (never trims below min(35, length) bases). |
+| `nextSeqCutoff` | integer | No | Optional cutadapt --nextseq-trim cutoff (NextSeq/NovaSeq two-colour 3' trim: G bases count as quality cutoff-1). Default: off. |
+| `polyA` | boolean | No | cutadapt --poly-a: trim a poly-A tail (>= 3 bases, error rate <= 0.2). Default false. (default: false) |
+| `polyTHead` | boolean | No | Trim a poly-T head (cutadapt poly_a_trim_index revcomp=True, the read-2 variant of --poly-a). Default false. (default: false) |
 
 ## Output Schema
 
 | Field | Type | Description |
 |-------|------|-------------|
 | `trimmed` | array<string> | Surviving trimmed sequences, in input order. |
+| `qualities` | array<string> | The surviving reads' quality strings, cut identically to `trimmed`. |
+| `phredOffset` | integer | The offset used (the explicit one, or the detected 33/64). |
 
 ## Errors
 
@@ -40,6 +49,7 @@ Trims Phred+33 quality-encoded reads from both ends, dropping bases whose decode
 |------|---------|
 | 1011 | sequence and quality must be the same length |
 | 1012 | read is null |
+| 1013 | quality character outside [phredOffset, '~'] or phredOffset outside [33, 126] |
 
 ## Examples
 
@@ -57,7 +67,8 @@ Trims Phred+33 quality-encoded reads from both ends, dropping bases whose decode
       }
     ],
     "minQuality": 20,
-    "minLength": 5
+    "minLength": 5,
+    "phredOffset": 33
   }
 }
 ```
@@ -67,7 +78,11 @@ Trims Phred+33 quality-encoded reads from both ends, dropping bases whose decode
 {
   "trimmed": [
     "ACGTACGTAC"
-  ]
+  ],
+  "qualities": [
+    "IIIIIIIIII"
+  ],
+  "phredOffset": 33
 }
 ```
 
@@ -93,7 +108,42 @@ Trims Phred+33 quality-encoded reads from both ends, dropping bases whose decode
 **Response:**
 ```json
 {
-  "trimmed": []
+  "trimmed": [],
+  "qualities": [],
+  "phredOffset": 33
+}
+```
+
+### Example 3: cutadapt worked example in Phred+64
+
+**Tool Call:**
+```json
+{
+  "tool": "quality_trim_reads",
+  "arguments": {
+    "reads": [
+      {
+        "sequence": "ACGTACGTAC",
+        "quality": "jhZ[GFJCAB"
+      }
+    ],
+    "minQuality": 10,
+    "minLength": 1,
+    "phredOffset": 64
+  }
+}
+```
+
+**Response:**
+```json
+{
+  "trimmed": [
+    "ACGT"
+  ],
+  "qualities": [
+    "jhZ["
+  ],
+  "phredOffset": 64
 }
 ```
 
@@ -101,7 +151,9 @@ Trims Phred+33 quality-encoded reads from both ends, dropping bases whose decode
 
 Phred+33 `I` = 40 (>= cutoff 20) so the read is kept whole; `!` = 0 (< cutoff) so the read is fully trimmed and dropped for being under minLength.
 
+Cutadapt documentation example: qualities 42,40,26,27,8,7,11,4,2,3 (Phred+64 `jhZ[GFJCAB`), cutoff 10. 3' pass accumulates cutoff − q from the end: 7, 15, 21, 20, 23, 25, then 25 − 17 = 8 and 8 − 16 < 0 stops the scan; the last strict maximum (25) is at index 4, so the read keeps bases [0, 4) = `ACGT` (cutadapt 5.2 `quality_trim_index` returns (0, 4)).
+
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L950](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L950)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3777](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3777)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

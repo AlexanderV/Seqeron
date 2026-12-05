@@ -1,0 +1,252 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "find_spliced_protein_hits",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "GenomeAssemblyAnalyzer.FindSplicedProteinHits",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L495",
+  "description": "Aligns one protein marker to an assembly with splicing (miniprot model): tblastn-style seed hits (E-value <= seedMaxEValue) define genomic windows on either strand; the window is aligned by a local spliced dynamic programme with BLOSUM62 matches (search = miniprot instead runs miniprot's own mp_align: anchor-gap global DP and X-drop 5'/3' extension of the nasw kernel, ranked by dp_max, with optional --spsc splice scores), affine protein gaps (11 + k), codon deletions, frameshifts (23) and introns in phase 0, 1 and 2 (intron open 29 + donor/acceptor penalties by signal: GT..AG 0, GT weak context 8, GC donor 15, AT..AC 21, other 30). Returns per locus the exon list (0-based inclusive contig coordinates and marker residue ranges), the intron signals (e.g. GT-AG), score, identity and marker coverage, and the miniprot stop accounting: stopCodons (n_stop, in-frame stop codons in match columns, deleted codons and joined codons of split residues; > 0 = frame-disrupted / pseudogene-like), exonStopCodons (per exon), distStop (dist_stop: nucleotides from the alignment end to the nearest in-frame stop downstream within the window, -1 none) and terminalStop (the stop_codon feature: the 3 nt after the last exon, present when the alignment reaches the marker end and the next codon is a stop, else null). compleasm ignores stops, so they do not change the completeness classification.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "markerSequence": {
+        "type": "string",
+        "description": "Marker protein sequence (amino-acid letters, non-empty)."
+      },
+      "assembly": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "sequence"
+          ]
+        },
+        "description": "Assembled nucleotide sequences (id, sequence)."
+      },
+      "minIntron": {
+        "type": "integer",
+        "description": "Minimum intron length (default 30; at least 4)."
+      },
+      "maxIntron": {
+        "type": "integer",
+        "description": "Maximum intron length for window sizing (default 10000; at least minIntron)."
+      },
+      "seedMaxEValue": {
+        "type": "number",
+        "description": "E-value cut-off of the seed hits (> 0; default 1e-3)."
+      },
+      "geneticCode": {
+        "type": "integer",
+        "description": "NCBI genetic code (translation table) number of the spliced codon scoring and seed translation, default 1 = Standard; e.g. 4 Mycoplasma (TGA = W), 11 bacterial, 2 vertebrate mitochondrial; tblastn -db_gencode. Unknown number = ArgumentOutOfRange."
+      },
+      "search": {
+        "type": "string",
+        "description": "Search layer: 'seeds' (default; tblastn-style seeds) or 'miniprot' (miniprot's own sketch index, anchor chaining, region refinement and alignment window; seedMaxEValue and maxIntron are then unused, miniprotMaxIntron applies)."
+      },
+      "miniprotKmer": {
+        "type": "integer",
+        "description": "miniprot -k: k-mer size of the index (default 6; miniprot search only)."
+      },
+      "miniprotModBit": {
+        "type": "integer",
+        "description": "miniprot -M: modimizer bits, sample rate 1/2^M (default 1; miniprot search only)."
+      },
+      "miniprotBlockBits": {
+        "type": "integer",
+        "description": "miniprot -b: bits per block (default 8; miniprot search only)."
+      },
+      "miniprotMinOrfLength": {
+        "type": "integer",
+        "description": "miniprot -L: minimum ORF length to index, in codons (default 30; miniprot search only)."
+      },
+      "miniprotMaxIntron": {
+        "type": "integer",
+        "description": "miniprot -G: maximum intron size (default 200000; miniprot search only)."
+      },
+      "miniprotKmer2": {
+        "type": "integer",
+        "description": "miniprot -l: k-mer size of the refinement round (default 5; miniprot search only)."
+      },
+      "miniprotOutSimilarity": {
+        "type": "number",
+        "description": "miniprot --outs: output hits must score at least this fraction of the best (default 0.99; miniprot search only)."
+      },
+      "miniprotGapOpen": {
+        "type": "integer",
+        "description": "miniprot -O: gap open of the alignment kernel (default 11; miniprot search only)."
+      },
+      "miniprotGapExtend": {
+        "type": "integer",
+        "description": "miniprot -E: gap extension (default 1; miniprot search only)."
+      },
+      "miniprotIntronOpen": {
+        "type": "integer",
+        "description": "miniprot -J: intron open penalty (default 29, +10 with spliceScores unless given; miniprot search only)."
+      },
+      "miniprotIntronOpenEnd": {
+        "type": "integer",
+        "description": "miniprot --J2: intron open penalty of the 5'/3' end re-extension (default 19; miniprot search only)."
+      },
+      "miniprotFrameshift": {
+        "type": "integer",
+        "description": "miniprot -F: frameshift penalty, also the stop-codon score of the matrix (default 23; miniprot search only)."
+      },
+      "miniprotXDrop": {
+        "type": "integer",
+        "description": "miniprot --xdrop: X-drop of the 5'/3' extensions (default 100; miniprot search only)."
+      },
+      "miniprotEndBonus": {
+        "type": "integer",
+        "description": "miniprot -B: bonus for an extension that reaches the protein end (default 5; miniprot search only)."
+      },
+      "miniprotSpliceModel": {
+        "type": "integer",
+        "description": "miniprot -j: splice-signal model, 0 none, 1 generic (default), 2 mammal (miniprot search only)."
+      },
+      "spliceScores": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "contig": {
+              "type": "string"
+            },
+            "position": {
+              "type": "integer"
+            },
+            "strand": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "score": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "contig",
+            "position",
+            "strand",
+            "type",
+            "score"
+          ]
+        },
+        "description": "miniprot --spsc: external splice-site scores (contig, 0-based position, strand '+'/'-', type 'D'/'A', score); null = none (miniprot search only)."
+      }
+    },
+    "required": [
+      "markerSequence",
+      "assembly"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "hit": {
+              "type": "object"
+            },
+            "score": {
+              "type": "integer"
+            },
+            "exons": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            },
+            "introns": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "frameshifts": {
+              "type": "integer"
+            },
+            "stopCodons": {
+              "type": "integer"
+            },
+            "distStop": {
+              "type": "integer"
+            },
+            "terminalStop": {
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "exonStopCodons": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            },
+            "dpMax": {
+              "type": "integer"
+            }
+          }
+        }
+      }
+    },
+    "required": [
+      "items"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Marker sequence cannot be null"
+    },
+    {
+      "code": 1002,
+      "message": "Assembly cannot be null"
+    },
+    {
+      "code": 1003,
+      "message": "Minimum intron length must be at least 4"
+    },
+    {
+      "code": 1004,
+      "message": "Maximum intron length cannot be below the minimum"
+    },
+    {
+      "code": 1005,
+      "message": "Seed E-value cut-off must be positive"
+    },
+    {
+      "code": 1006,
+      "message": "Search must be 'seeds' or 'miniprot'"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Gene with one GT-AG intron",
+      "description": "A two-exon gene on the plus strand.",
+      "input": {
+        "markerSequence": "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAPILSRVGDGTQDNLSGAEKAVQVKVKALPDAQFEVVHSLAKWKRQTLGQHDFSAGEGLY",
+        "assembly": [
+          {
+            "id": "scaf",
+            "sequence": "<contig with a two-exon gene, see the algorithm document>"
+          }
+        ]
+      }
+    }
+  ]
+}

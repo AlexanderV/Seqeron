@@ -1,0 +1,58 @@
+# place_read_pairs
+
+Places both mates of every read pair on the contigs with the Bowtie 2 placement model of align_read and returns the pairs whose two mates are placed, as placements (contig index, 0-based leftmost start, aligned reference length, reverse strand, mate bases on the contig's forward strand) ready for build_scaffold_links. As SSPACE-Basic's `bowtie -m 1`, with uniqueOnly (default) a mate is placed only when exactly one contig carries a valid alignment and that alignment has no second-best alignment; uniqueOnly = false takes the best-scoring alignment (ties: lower contig). Unplaced pairs are dropped (the input index is not preserved). Mapper deviation: the Bowtie 2 score model, not Bowtie 1 -v.
+
+## Overview
+
+| Property | Value |
+|----------|-------|
+| **Server** | Alignment |
+| **Tool Name** | `place_read_pairs` |
+| **Method ID** | `SequenceAssembler.PlaceReadPairs` |
+| **Version** | 1.0.0 |
+| **Stability** | Stable |
+
+## Description
+
+Places both mates of every read pair on the contigs with the Bowtie 2 placement model of align_read and returns the pairs whose two mates are placed, as placements (contig index, 0-based leftmost start, aligned reference length, reverse strand, mate bases on the contig's forward strand) ready for build_scaffold_links. As SSPACE-Basic's `bowtie -m 1`, with uniqueOnly (default) a mate is placed only when exactly one contig carries a valid alignment and that alignment has no second-best alignment; uniqueOnly = false takes the best-scoring alignment (ties: lower contig). Unplaced pairs are dropped (the input index is not preserved). Mapper deviation: the Bowtie 2 score model, not Bowtie 1 -v.
+
+## Core Documentation Reference
+
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.ReadPairs.cs#L29](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.ReadPairs.cs#L29)
+- Algorithm: [Scaffolding](../../../algorithms/Extended_Assembly/Scaffolding.md)
+
+## Input Schema
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `contigs` | array | Yes | Contig sequences (non-empty). |
+| `pairs` | array | Yes | Read pairs {read1, read2} in the library's sequenced orientation. |
+| `uniqueOnly` | boolean | No | Bowtie -m 1: use only uniquely placed mates (default true). |
+| `placementMode` | string | No | Placement model: 'end-to-end' (default) or 'local'. |
+| `readGapOpen` | integer | No | --rdg constant (default 5). |
+| `readGapExtend` | integer | No | --rdg linear term (default 3). |
+| `refGapOpen` | integer | No | --rfg constant (default 5). |
+| `refGapExtend` | integer | No | --rfg linear term (default 3). |
+| `maxMismatchPenalty` | integer | No | --mp maximum mismatch penalty (default 6). |
+| `minMismatchPenalty` | integer | No | --mp minimum mismatch penalty (default 2). |
+| `nPenalty` | integer | No | --np (default 1). |
+| `gapBarrier` | integer | No | --gbar (default 4, >= 1). |
+| `matchBonus` | integer | No | --ma match bonus (local only). Omit for the mode default. |
+| `scoreMin` | string | No | --score-min function 'T,constant,coefficient'; omit for the mode default. |
+| `nCeilFraction` | number | No | --n-ceil fraction of the read length (default 0.15). |
+
+## Output Schema
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `placements` | array | see the tool description |
+
+## Errors
+
+| Code | Message |
+|------|---------|
+| 4001 | Invalid argument (null input, out-of-range value or invalid combination); the message names the parameter |
+
+## References
+
+- SSPACE-Basic v2.0 mapping step (`bowtie -m 1`); oracle `tools/review/oracles/B10/readpairs_oracle.py`.

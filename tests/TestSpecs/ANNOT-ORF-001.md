@@ -4,7 +4,7 @@
 **Area:** Annotation
 **Algorithm:** ORF Detection
 **Status:** Complete
-**Last Updated:** 2026-09-28
+**Last Updated:** 2026-12-03
 
 ---
 
@@ -15,12 +15,22 @@
 |--------|-------|----------|
 | `FindOrfs(dna, minLen, bothStrands, requireStart)` | GenomeAnnotator | Canonical |
 | `FindLongestOrfsPerFrame(dna, bothStrands)` | GenomeAnnotator | Per-frame variant |
+| `FindOrfs(dna, minLen, bothStrands, requireStart, GeneticCode?, startCodons)` | GenomeAnnotator | Canonical (public overload, B11 F61: any NCBI table, table-own or custom start set) |
+| `FindLongestOrfsPerFrame(dna, bothStrands, GeneticCode?, startCodons)` | GenomeAnnotator | Per-frame variant (public overload, B11 F61) |
 
 ### Alternate/Wrapper Methods (Smoke Testing Only)
 | Method | Class | Priority |
 |--------|-------|----------|
 | `FindOpenReadingFrames(seq, minLen)` | GenomicAnalyzer | Alternate (smoke) |
 | `FindOrfs(dna, geneticCode, minLen, bothStrands)` | Translator | Wrapper (smoke) |
+| `FindOrfs(sequence, OrfFindMode.TranslationStopToStop, ...)` | Translator | Canonical engine behind `requireStart=false` (getorf `-find 0`; covered by `Translator_GetOrfModes_Tests`) |
+| `FindStartToStopOrfs(sequence, startCodons, reportNestedStarts, ...)` | Translator | Canonical engine behind `requireStart=true` (additive, B11 F41; covered by `Translator_GetOrfModes_Tests`) |
+
+> **Delegation (B11 F41, 2026-12).** `GenomeAnnotator.FindOrfs` no longer has its own ORF scanner. It maps the records of the
+> canonical getorf port in `Translator` (half-open forward coordinates, reverse strand `L - end`, protein with terminating `*`,
+> order strand/frame/start): stop-to-stop = `Translator.FindOrfs(OrfFindMode.TranslationStopToStop)` (minSize = 3 * max(minLength, 1)),
+> start-to-stop = `Translator.FindStartToStopOrfs` with the ATG/GTG/TTG start set and nested in-frame starts, terminated ORFs only.
+> The overload `FindOrfs(..., int translationTable)` (Prodigal tables, B11 F55) keeps table 11 as its default behaviour; since B11 F61 the public overloads `FindOrfs(..., GeneticCode?, startCodons)` / `FindLongestOrfsPerFrame(..., GeneticCode?, startCodons)` take any NCBI `GeneticCode` (its stops, translation and own initiation codons, or an explicit `startCodons` set); `null` keeps the standard code with the ATG/GTG/TTG set.
 
 ---
 
@@ -75,7 +85,15 @@
 | ID | Test Case | Rationale |
 |----|-----------|-----------|
 | C01 | Performance benchmark | Baseline recording |
-| C02 | Alternative genetic codes | Bacterial code 11 |
+| C02 | Alternative genetic codes | Bacterial code 11 — **done (B11 R4-1)**: `GenomeAnnotator_ORF_GeneticCode_Tests` (tables 1/4/11, table-own starts, custom start set, Rosalind sample ATG-only, MCP `translationTable` / `startCodons`) |
+
+### Contract Tests added by B11 F41 (delegation)
+
+| ID | Test Case | Evidence | Expected Result |
+|----|-----------|----------|-----------------|
+| M20 | Non-IUPAC character (`-`) in either mode, forward-only or both strands | `Translator` reads IUPAC nucleotides only | `ArgumentException` (4 cases) |
+| M21 | RNA input (`U` read as `T`), both modes | Canonical engine normalisation | Result equals the DNA result (non-empty) |
+| M22 | `Translator.FindStartToStopOrfs` defaults / nested starts / custom start set / ambiguous start codon | getorf `-find 1` | Defaults == `-find 1`; nested starts `MMK`/`MK`; custom set honoured; ambiguous start throws |
 
 ---
 
@@ -138,7 +156,8 @@
 ## Consolidation Plan
 
 ### Completed ✅
-- **Canonical Test File:** `GenomeAnnotator_ORF_Tests.cs` — 30 tests (including TestCase variants), all with strong exact assertions
+- **Canonical Test File:** `GenomeAnnotator_ORF_Tests.cs` — 47 cases (30 `[Test]` + 17 `[TestCase]`), all with strong exact assertions
+- **Genetic-code / start-codon tests (B11 R4-1, F61):** `GenomeAnnotator_ORF_GeneticCode_Tests.cs` — 9 tests (M27-M32: tables 1/4/11, table-own starts, custom start set, stop-to-stop and reverse strand under table 4, `FindLongestOrfsPerFrame`, Rosalind sample ATG-only, errors); plus the MCP `find_orfs` / `longest_orfs_per_frame` tests
 - **Wrapper Smoke Tests:** TranslatorTests.cs trimmed to 3 smoke tests (removed 4 duplicates)
 - **Alternate Smoke Tests:** GenomicAnalyzerTests.cs — 3 smoke tests kept as-is
 - **Old tests:** ORF tests removed from GenomeAnnotatorTests.cs (consolidated into canonical file)
@@ -150,12 +169,26 @@
 
 ## Deviations and Assumptions
 
-None. All behaviors are verified against external sources.
+No unsourced deviations. Documented intended behaviour changes of B11 F41: (1) any non-IUPAC character now always raises
+`ArgumentException` (before: only when the bad codon reached translation / reverse complement, otherwise silently no ORF);
+(2) RNA `U` is read as `T` (before: `AUG` was not a start). Oracle: 66,000 random cases vs an independent getorf/Biopython
+reference, 0 mismatches (see `docs/Evidence/ANNOT-ORF-001-Evidence.md`).
 
 | Item | Status | Evidence |
 |------|--------|----------|
-| N character handling | Resolved | NCBI C++ Toolkit `orf.cpp`: codons containing N do not match start/stop patterns. Our implementation matches this behavior — `.ToUpperInvariant()` + set lookup naturally excludes N-containing codons. |
+| N character handling | Resolved (F41) | IUPAC ambiguity codes (N, R, Y ...) are accepted: a codon containing one never matches a start or stop codon (NCBI C++ Toolkit `orf.cpp`; getorf translates it as X), so ORFs run through it. Tests S04a-c lock this. Characters outside IUPAC (`-`, `*`, digits, space, `X`) are an `ArgumentException` (M20), not "graceful" no-ORF. Old and new engines were byte-identical on 10,247 IUPAC-ambiguous cases. |
 | Initiator translation | Resolved (2026-09) | Start-to-stop ORFs render the initiating codon as M (EMBOSS getorf `-methionine` default Y; Biopython `translate(cds=True)`). GTG/TTG ORFs previously began with V/L. |
 | requireStartCodon = false | Resolved (2026-09) | Stop-to-stop regions per EMBOSS getorf `-find 0` (linear): leading and trailing segments reported, one region per segment, zero-sense-codon segments skipped. |
-| Stop recognition / translation | Resolved (2026-09) | Uses canonical `GeneticCode.Standard.IsStopCodon` and `Translator.Translate`; local stop table removed. Start set ATG/GTG/TTG = Prodigal `is_start()` for table 11. |
+| Stop recognition / translation | Resolved (2026-09, F41 2026-12) | Uses canonical `GeneticCode.Standard.IsStopCodon` and `Translator.Translate` through `Translator.FindOrfs` / `FindStartToStopOrfs`; local stop table and private ORF engine removed. Start set ATG/GTG/TTG = Prodigal `is_start()` for table 11. |
 | ORF without stop codon | Resolved | Rosalind, NCBI ORF Finder, orfipy: standard ORF detection requires a stop codon. Our implementation returns empty when no stop codon is found (with `requireStartCodon=true`). |
+
+### Contract Tests added by B11 R4-1 (genetic code / start-codon options)
+
+| ID | Test Case | Evidence | Expected Result |
+|----|-----------|----------|-----------------|
+| M27 | `FindOrfs(..., geneticCode: null)` == default overload; Rosalind sample with `["ATG"]` | Rosalind ORF | 4 distinct proteins; 7 ORFs with ATG/GTG/TTG |
+| M28 | Table 4, `ATGTGAAAATAA` | Biopython `translate(table=4, cds=True)` = `MWK` | `MWK*` (table 1: `M*`) |
+| M29 | Code given -> table's own starts: CTG (table 1), ATT (table 11) | Biopython start sets | ORF `MK*`; GTG not a table-1 start; no code: ATG/GTG/TTG |
+| M30 | `startCodons` override (`ATG`, `gtg`, `GUG`); invalid codon | `Translator.FindStartToStopOrfs` | ORF set changes; `ArgumentException` |
+| M31 | Stop-to-stop under table 4; reverse strand under table 4; `FindLongestOrfsPerFrame` with code/starts | getorf `-find 0` | code stops honoured; coordinates mapped |
+| M32 | MCP `translationTable` / `startCodons`; unknown table 99 | tool contract | pass-through; `ArgumentException` |

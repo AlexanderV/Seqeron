@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "parse_busco_score_cutoffs",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "GenomeAssemblyAnalyzer.ParseBuscoScoreCutoffs",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L86",
+  "description": "Parses the text of a BUSCO scores_cutoff file (one 'busco_id score' pair per line, blank lines skipped; a later line for the same id wins). Input of assess_profile_completeness (which takes the same text).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "text": {
+        "type": "string",
+        "description": "File content."
+      }
+    },
+    "required": [
+      "text"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "description": "{id, score} per BUSCO.",
+        "items": {
+          "type": "object"
+        }
+      }
+    },
+    "required": [
+      "items"
+    ]
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "text is null"
+    },
+    {
+      "code": 4002,
+      "message": "a line has fewer than 2 columns or a non-numeric score"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two entries, later line wins",
+      "input": {
+        "text": "10001at2\t45.5\n\n10002at2 120\n10001at2 50\n"
+      },
+      "output": "items: [{id 10001at2, score 50}, {id 10002at2, score 120}]"
+    }
+  ]
+}

@@ -1,0 +1,3 @@
+# S2.8, LargeScratch: the whole structure pass, scratch on disk, over generated sections of a text of 2^31 + 10 symbols (category LargeScratch, explicit; 12 bytes per symbol = 25.76 GB of scratch)
+LARGE-REPORT test=TheWholePass_OverGeneratedSections_At2To31Plus10_AcceptsAValidText_WithScratchOnDisk outcome=Passed seconds=616.58 rss_anon_start_mb=87.6 rss_anon_peak_mb=927.0 disk_mb=0.00 nominal_gb=0.00
+SCRATCH-REPORT n=2147483658 seconds=606 scratch_at_b2_bytes=25763512320 scratch_peak_bytes=25763512320 sa_scans=2 buffer_bytes=87687516 bitmap_bytes=268435464

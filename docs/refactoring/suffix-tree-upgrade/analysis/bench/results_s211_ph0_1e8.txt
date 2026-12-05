@@ -1,0 +1,71 @@
+# S2.11 gates 3 and 5: PH0 (scan + pack) as a share of the build, and RssAnon, at 10^8 (dna_100m: text file and FASTA, 60 columns, 3 records); 5 rounds of four arms, run_s211_ph0.py
+round 0 text          total 27.32 s, scan 0.393, pack 0.491, ph0 3.23 %, RssAnon 153.6 MB
+round 0 fasta         total 27.77 s, scan 0.683, pack 0.500, ph0 4.26 %, RssAnon 154.8 MB
+round 0 fasta+table   total 28.77 s, scan 0.375, pack 0.498, ph0 3.04 %, RssAnon 155.9 MB
+round 0 stream+table  total 26.76 s, scan 0.390, pack 0.484, ph0 3.26 %, RssAnon 151.8 MB
+round 1 fasta         total 25.56 s, scan 0.347, pack 0.501, ph0 3.32 %, RssAnon 154.6 MB
+round 1 fasta+table   total 26.25 s, scan 0.347, pack 0.488, ph0 3.18 %, RssAnon 155.5 MB
+round 1 stream+table  total 24.29 s, scan 0.368, pack 0.443, ph0 3.34 %, RssAnon 151.7 MB
+round 1 text          total 24.76 s, scan 0.183, pack 0.395, ph0 2.34 %, RssAnon 152.5 MB
+round 2 fasta+table   total 24.17 s, scan 0.349, pack 0.496, ph0 3.49 %, RssAnon 155.8 MB
+round 2 stream+table  total 24.23 s, scan 0.365, pack 0.435, ph0 3.30 %, RssAnon 151.8 MB
+round 2 text          total 24.28 s, scan 0.219, pack 0.484, ph0 2.89 %, RssAnon 153.7 MB
+round 2 fasta         total 25.58 s, scan 0.338, pack 0.483, ph0 3.21 %, RssAnon 155.0 MB
+round 3 stream+table  total 25.67 s, scan 0.371, pack 0.579, ph0 3.70 %, RssAnon 151.7 MB
+round 3 text          total 27.11 s, scan 0.246, pack 0.485, ph0 2.70 %, RssAnon 153.3 MB
+round 3 fasta         total 28.83 s, scan 0.453, pack 0.500, ph0 3.31 %, RssAnon 154.6 MB
+round 3 fasta+table   total 28.25 s, scan 0.349, pack 0.554, ph0 3.20 %, RssAnon 155.1 MB
+round 4 text          total 26.62 s, scan 0.185, pack 0.479, ph0 2.50 %, RssAnon 153.7 MB
+round 4 fasta         total 29.22 s, scan 0.326, pack 0.548, ph0 2.99 %, RssAnon 155.3 MB
+round 4 fasta+table   total 28.37 s, scan 0.315, pack 0.509, ph0 2.90 %, RssAnon 155.8 MB
+round 4 stream+table  total 29.48 s, scan 0.337, pack 0.513, ph0 2.88 %, RssAnon 151.9 MB
+== /tmp/stbench/s211/ph0_1e8.tsv, 5 rounds
+   text          total_s          median    26.6152  [24.2795 - 27.3221]  n=5
+   text          scan_s           median     0.2188  [0.1835 - 0.3926]  n=5
+   text          pack_s           median     0.4836  [0.3949 - 0.4908]  n=5
+   text          ph0_fraction     median     0.0270  [0.0234 - 0.0323]  n=5
+   text          rssanon_peak_mb  median   153.6000  [152.4572 - 153.7393]  n=5
+   text          rssanon_ph0_mb   median    11.8497  [10.4325 - 12.0545]  n=5
+   fasta         total_s          median    27.7715  [25.5561 - 29.2185]  n=5
+   fasta         scan_s           median     0.3474  [0.3263 - 0.6831]  n=5
+   fasta         pack_s           median     0.5004  [0.4828 - 0.5475]  n=5
+   fasta         ph0_fraction     median     0.0331  [0.0299 - 0.0426]  n=5
+   fasta         rssanon_peak_mb  median   154.8042  [154.6117 - 155.2548]  n=5
+   fasta         rssanon_ph0_mb   median    12.9352  [12.9229 - 13.3407]  n=5
+   fasta+table   total_s          median    28.2542  [24.1748 - 28.7671]  n=5
+   fasta+table   scan_s           median     0.3486  [0.3146 - 0.3752]  n=5
+   fasta+table   pack_s           median     0.4983  [0.4883 - 0.5544]  n=5
+   fasta+table   ph0_fraction     median     0.0318  [0.0290 - 0.0349]  n=5
+   fasta+table   rssanon_peak_mb  median   155.7750  [155.0582 - 155.8733]  n=5
+   fasta+table   rssanon_ph0_mb   median    13.4062  [13.2219 - 13.6151]  n=5
+   stream+table  total_s          median    25.6712  [24.2350 - 29.4765]  n=5
+   stream+table  scan_s           median     0.3677  [0.3367 - 0.3898]  n=5
+   stream+table  pack_s           median     0.4836  [0.4352 - 0.5790]  n=5
+   stream+table  ph0_fraction     median     0.0330  [0.0288 - 0.0370]  n=5
+   stream+table  rssanon_peak_mb  median   151.7855  [151.6913 - 151.8674]  n=5
+   stream+table  rssanon_ph0_mb   median    10.2523  [10.2441 - 10.8012]  n=5
+   fasta         RssAnon peak - text: +1.20 MB (the gate: within 10 MB)
+   fasta+table   RssAnon peak - text: +2.17 MB (the gate: within 10 MB)
+   stream+table  RssAnon peak - text: -1.81 MB (the gate: within 10 MB)
+
+round	arm	total_s	scan_s	pack_s	ph0_fraction	rssanon_peak_mb	rssanon_ph0_mb	spool_bytes	scratch_peak
+0	text	27.322063523	0.392572099	0.490756985	0.032330247796122875	153.6	12.054528	0	1200000000
+0	fasta	27.771458324	0.683074654	0.499959094	0.042598906193472244	154.804224	13.312	0	1200000000
+0	fasta+table	28.767129836	0.37521934	0.498322571	0.03036597380343537	155.87328	13.582336	0	1200000000
+0	stream+table	26.76113516	0.389809525	0.483645591	0.03263894116515497	151.822336	10.252288	100000000	1200000000
+1	fasta	25.556081604	0.347370984	0.50083292	0.03318990435009569	154.611712	12.935168	0	1200000000
+1	fasta+table	26.245362383	0.346635471	0.488278225	0.03181185627449372	155.475968	13.23008	0	1200000000
+1	stream+table	24.287140261	0.367675889	0.442549487	0.03336026256253192	151.724032	10.801152	100000000	1200000000
+1	text	24.761954464	0.183451938	0.394859989	0.02335485786636006	152.457216	10.432512	0	1200000000
+2	fasta+table	24.17478154	0.348570785	0.496007027	0.03493631620217735	155.774976	13.406208	0	1200000000
+2	stream+table	24.234962747	0.364642173	0.435200092	0.033003651515784195	151.785472	10.244096	100000000	1200000000
+2	text	24.279462193	0.218753577	0.48358668	0.028927339964000164	153.7024	11.6736	0	1200000000
+2	fasta	25.579479462	0.337756479	0.482750308	0.03207675856809037	155.041792	12.935168	0	1200000000
+3	stream+table	25.671233533	0.37106743	0.578977659	0.037008158870851716	151.691264	10.248192	100000000	1200000000
+3	text	27.111771478	0.246033019	0.484707137	0.02695287383168463	153.317376	11.915264	0	1200000000
+3	fasta	28.831265969	0.453390267	0.500400252	0.03308181194767986	154.615808	12.92288	0	1200000000
+3	fasta+table	28.254152346	0.349447183	0.554364271	0.03198862393505691	155.058176	13.221888	0	1200000000
+4	text	26.615158956	0.185288457	0.479498615	0.024977760722715257	153.739264	11.849728	0	1200000000
+4	fasta	29.21854241	0.32632523	0.547536379	0.02990777557407936	155.254784	13.340672	0	1200000000
+4	fasta+table	28.373379788	0.314563079	0.508670639	0.029014298760000792	155.83232	13.615104	0	1200000000
+4	stream+table	29.476493891	0.336713076	0.513112256	0.028830611101257043	151.867392	10.756096	100000000	1200000000

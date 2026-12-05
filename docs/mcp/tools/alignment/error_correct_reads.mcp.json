@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.ErrorCorrectReads",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1104",
-  "description": "Corrects single-base errors in reads using k-mer frequency: any k-mer occurring fewer than minKmerFrequency times is corrected by substituting its middle base if a higher-frequency k-mer can be obtained.",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L4263",
+  "description": "Corrects substitution errors with the Musket k-mer spectrum corrector (Liu et al. 2013). k-mers with multiplicity >= minKmerFrequency are trusted; bases covered by a trusted k-mer are never changed by the two-sided stage. Cut-off: omit minKmerFrequency to estimate it from the k-mer histogram valley as Musket's default (estimate >= 3). Default correction (musket=true): the full Musket 1.1 corrector at its command-line defaults (canonical both-strand k-mers, -maxiter 2, -maxerr 4: stage 1 two-sided conservative correction, stage 2 aggressive one-sided correction, stage 3 voting). musket=false runs Musket stage 1 only (two-sided conservative correction: one substitution per iteration at the first untrusted position with exactly one alternative base making both its leftmost and rightmost covering k-mers trusted; ambiguous positions unchanged), iterated to convergence over a canonical (both-strand) spectrum; countReverseComplement=false gives the forward-strand-only spectrum. countReverseComplement / maxIterations / maxErrorsPerKmer override the chosen preset. Non-ACGT symbols (N, IUPAC codes, U) are read as A by the spectrum (Musket 2-bit encoding); a base no correction replaces keeps its upper-cased input symbol. musketExact=true reproduces musket-1.1 code verbatim (singleton k-mers dropped, 255-base read limit, Musket's two code defects). Reads are upper-cased (as Musket's reader). Optional maxTrim > 0 (Musket -maxtrim): a read that is still not error-free after correction is cut to its longest run of trusted k-mers when at most maxTrim bases are removed (read length then changes; default 0 = off, count and lengths preserved). Optional multiKmerSizes (Musket -multik): correct with each k in the listed order until a k finds the read error-free; each k uses its own estimated cut-off (minKmerFrequency ignored, as Musket), trimming uses the first k.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -16,13 +16,46 @@
       },
       "kmerSize": {
         "type": "integer",
-        "description": "K-mer size used to build the frequency table.",
+        "description": "K-mer size used to build the frequency table (>= 1). Default 21 (Musket -k default).",
         "default": 21
       },
       "minKmerFrequency": {
         "type": "integer",
-        "description": "Minimum k-mer frequency considered \"trusted\".",
-        "default": 3
+        "description": "Optional trusted cut-off (>= 1; 0 with musketExact): k-mers with multiplicity >= this value are trusted (Musket -minmulti). Omit to estimate it from the k-mer histogram valley as Musket does by default (-minmulti -1; always >= 3)."
+      },
+      "musket": {
+        "type": "boolean",
+        "description": "Run the full Musket 1.1 corrector (both strands, -maxiter 2, -maxerr 4; default true, as the Musket command line). False = the two-sided stage 1 only, iterated to convergence.",
+        "default": true
+      },
+      "countReverseComplement": {
+        "type": "boolean",
+        "description": "Optional: count each k-mer together with its reverse complement (canonical k-mers, as Musket)."
+      },
+      "maxIterations": {
+        "type": "integer",
+        "description": "Optional: Musket -maxiter, correcting iterations per stage (>= 1)."
+      },
+      "maxErrorsPerKmer": {
+        "type": "integer",
+        "description": "Optional: Musket -maxerr, maximum corrections per k-mer window in the aggressive stage (0 = two-sided stage only)."
+      },
+      "musketExact": {
+        "type": "boolean",
+        "description": "Optional: reproduce the musket-1.1 program exactly (implies the full Musket corrector): singleton k-mers dropped (cut-off effectively >= 2, cut-off 0 trusts everything), reads over 255 bases neither counted nor corrected, and its two code defects (stage-1 left k-mer for reads shorter than 2k-1, stage-2 predecessor skipping a base) instead of the corrected rules.",
+        "default": false
+      },
+      "maxTrim": {
+        "type": "integer",
+        "description": "Optional: Musket -maxtrim (>= 0, default 0 = off): trim a not-error-free read to its longest run of trusted k-mers when at most this many bases are removed.",
+        "default": 0
+      },
+      "multiKmerSizes": {
+        "type": "array",
+        "description": "Optional: Musket -multik k-mer sizes (non-empty, each >= 1), applied in the listed order (Musket CLI: largest first); replaces kmerSize; per-k estimated cut-off.",
+        "items": {
+          "type": "integer"
+        }
       }
     },
     "required": [
@@ -45,6 +78,14 @@
     {
       "code": 1004,
       "message": "k-mer size must be at least 1"
+    },
+    {
+      "code": 1014,
+      "message": "minKmerFrequency must be at least 1 (0 with musketExact), maxIterations at least 1, maxErrorsPerKmer not negative"
+    },
+    {
+      "code": 1012,
+      "message": "read is null"
     }
   ],
   "examples": [
@@ -78,6 +119,64 @@
       },
       "output": {
         "corrected": []
+      }
+    },
+    {
+      "name": "Reverse-strand reads need canonical k-mers (Musket)",
+      "input": {
+        "reads": [
+          "GAAGCCTGTAATC",
+          "GAAGCCTGTAATC",
+          "GAAGCCTGTAATC",
+          "GATTACGGGCTTC"
+        ],
+        "kmerSize": 3,
+        "minKmerFrequency": 2,
+        "musket": true
+      },
+      "output": {
+        "corrected": [
+          "GAAGCCTGTAATC",
+          "GAAGCCTGTAATC",
+          "GAAGCCTGTAATC",
+          "GATTACAGGCTTC"
+        ]
+      }
+    },
+    {
+      "name": "Automatic cut-off (omit minKmerFrequency)",
+      "input": {
+        "reads": [
+          "CCAAGTTGTGGAGTCTACCCACGTTTCGG",
+          "AGTTATGGAGTCTACCCA",
+          "CGCCAAGTTATGGAGTCTACA",
+          "AGTTATGGAGTCTACCCACGTGTCGGTTCC",
+          "CCAAGTTATGGAGTCTA",
+          "GTTATGGGGTCTACCCACGTTTCGGT",
+          "GACGCCAAGTTATGGAGTCTACC",
+          "TATGGAGTCTACCCACGT",
+          "CCAAGTTATGGAGTCTACCCACGTTTCGGT",
+          "GGAGTCTACCCACGTTTCGGTTCC",
+          "GCCAAGTTATGGAGTCTACCCA",
+          "GGAGTCTACCCACGTTTCGGT"
+        ],
+        "kmerSize": 4
+      },
+      "output": {
+        "corrected": [
+          "CCAAGTTGTGGAGTCTACCCACGTTTCGG",
+          "AGTTATGGAGTCTACCCA",
+          "CTCCAAGTTATGGAGTCTACC",
+          "AGTTATGGAGTCTACCCACGTGTCGGTACC",
+          "CCAAGTTATGGAGTCTA",
+          "GTTATGGGGTCTACCCACGTTTCGGT",
+          "GACTCCAAGTTATGGAGTCTACC",
+          "TATGGAGTCTACCCACGT",
+          "CCAAGTTATGGAGTCTACCCACGTTTCGGT",
+          "GGAGTCTACCCACGTTTCGGTACC",
+          "GCCAAGTTATGGAGTCTACCCA",
+          "GGAGTCTACCCACGTTTCGGT"
+        ]
       }
     }
   ]

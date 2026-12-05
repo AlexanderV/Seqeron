@@ -1,0 +1,18 @@
+# S2.9 package-end policy at 1867bace (code head 7b69bf8a), one stage at a time, idle machine; run_package_end_policy.sh plus the extra stages
+default: Passed!  - Failed:     0, Passed: 12638, Skipped:    39, Total: 12677, Duration: 13 m 31 s
+persistent: Passed!  - Failed:     0, Passed:   672, Skipped:     0, Total:   672, Duration: 11 s
+emproto: Passed!  - Failed:     0, Passed:   533, Skipped:     3, Total:   536, Duration: 13 m 32 s
+exhaustive: Passed!  - Failed:     0, Passed:    82, Skipped:     0, Total:    82, Duration: 12 m 21 s
+fuzz: Passed!  - Failed:     0, Passed:    39, Skipped:     0, Total:    39, Duration: 13 m 56 s
+checked: Passed!  - Failed:     0, Passed: 12657, Skipped:    20, Total: 12677, Duration: 13 m 16 s
+large: Passed!  - Failed:     0, Passed:   434, Skipped:     0, Total:   434, Duration: 13 m 54 s
+harness seed 20261203: full differential fuzz: master seed 20261203, 826.3 s, 278246 cases, 0 failure(s)
+harness seed 20261204: full differential fuzz: master seed 20261204, 693.0 s, 274019 cases, 0 failure(s)
+python tests (after the count of explicit classes was updated): Ran 51 tests in 0.665s  OK 
+check_deep_workflow.py: all checks hold
+SuffixTree.Tests: Passed!  - Failed:     0, Passed:   494, Skipped:     0, Total:   494, Duration: 1 s
+SuffixTree.Mcp.Core.Tests: Passed!  - Failed:     0, Passed:   137, Skipped:     0, Total:   137, Duration: 255 ms
+Bench app build:     0 Warning(s)     0 Error(s) 
+EmProto app build:     0 Warning(s)     0 Error(s) 
+Vectors category: Passed!  - Failed:     0, Passed:   638, Skipped:     0, Total:   638, Duration: 1 m (with data/genome_10m.txt made by e8-gen --n 10000000 --case gen.genome)
+PackedVectorsTests by name: 4 of 4 passed

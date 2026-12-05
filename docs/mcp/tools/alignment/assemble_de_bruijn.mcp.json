@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AssembleDeBruijn",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L104",
-  "description": "Assembles input reads using a de Bruijn graph: shreds reads into k-mers, builds the (k-1)-mer node graph, traces non-branching paths into contigs, then reports assembly statistics.",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L325",
+  "description": "Assembles input reads using a de Bruijn graph: shreds reads into their distinct k-mers (case-insensitive; coverage adds no edges; Velvet read rule: every non-ACGT symbol is read as A), builds the (k-1)-mer node graph, and outputs every maximal non-branching path (unitig) and isolated cycle as a contig (Compeau & Pevzner; Velvet), then reports assembly statistics. Double-stranded by default (Velvet records each k-mer together with its reverse complement, so reads from both strands join; each contig/reverse-complement pair is reported once); set includeReverseComplement = false for the single-strand textbook model (Rosalind BA3K/BA3M). Velvet graph cleaning (Zerbino & Birney 2008; velvetg): tip clipping is ON by default (clipTips; dead-end unitigs shorter than minTipLength k-mers, default 2k, that are a multiplicity minority or - second stage - of any multiplicity, which also drops isolated unitigs shorter than 2k k-mers); the coverage cut-off (-cov_cutoff) removes unitigs whose integer quotient total k-mer coverage / length is below coverageCutoff, and autoCoverageCutoff uses Velvet's estimate (length-weighted median unitig coverage / 2). Bubble removal (Velvet Tour Bus, correctGraph; removeBubbles, ON by default) runs between the two tip stages: where two paths of at most maxBubbleLength bp (default 100, Velvet -max_branch_length) join, are explored in order of arc time (node length / arc multiplicity) and their sequences agree (longest-common-subsequence score >= longer length - maxBubbleGaps [3] and 1 - score/length <= maxBubbleDivergence [0.2]), the slower (lower-multiplicity) branch is merged into the faster and its coverage added. Set clipTips = false and removeBubbles = false for the uncleaned textbook contigs. Arcs are Velvet's read-consecutive arcs by default (arcsFromReadAdjacencyOnly = true: a (k-1)-overlap that no read spans is not an arc); arcsFromReadAdjacencyOnly = false gives the textbook k-mer-composition graph with all (k-1)-overlaps (Rosalind BA3K/BA3M; reads of exactly k bases).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -14,25 +14,69 @@
         "type": "array",
         "description": "Input sequence reads."
       },
-      "minOverlap": {
-        "type": "integer",
-        "description": "Minimum overlap length (shared parameter; not the operative knob here).",
-        "default": 20
-      },
-      "minIdentity": {
-        "type": "number",
-        "description": "Minimum identity (shared parameter).",
-        "default": 0.9
-      },
       "kmerSize": {
         "type": "integer",
-        "description": "K-mer size used to build the de Bruijn graph.",
+        "description": "K-mer size used to build the de Bruijn graph (>= 2; odd recommended with includeReverseComplement). Default 31: a Seqeron convenience, velveth has no default.",
         "default": 31
       },
       "minContigLength": {
         "type": "integer",
-        "description": "Minimum contig length to keep (bp).",
+        "description": "Minimum contig length to keep (bp). Default null = 2k - 1, Velvet velvetg -min_contig_lgth default (run2.c:580-583: nodes of at least k k-mers; the help text says 2k)."
+      },
+      "includeReverseComplement": {
+        "type": "boolean",
+        "description": "Treat reads as double-stranded DNA: add each k-mer's reverse complement (Velvet; default true). False = forward strand only (Rosalind BA3M single-strand model).",
+        "default": true
+      },
+      "clipTips": {
+        "type": "boolean",
+        "description": "Velvet tip clipping (clipTips_pg + clipTipsHard; default true). False keeps every unitig (textbook contigs).",
+        "default": true
+      },
+      "minTipLength": {
+        "type": "integer",
+        "description": "Tip length cut-off in k-mers; 0 = Velvet's 2 * kmerSize. A dead-end chain shorter than this is a tip.",
+        "default": 0
+      },
+      "coverageCutoff": {
+        "type": "number",
+        "description": "Velvet -cov_cutoff: remove unitigs whose integer quotient (total k-mer coverage / length in k-mers) is below this value; 0 = off.",
+        "default": 0
+      },
+      "autoCoverageCutoff": {
+        "type": "boolean",
+        "description": "Velvet -cov_cutoff auto: cut-off = length-weighted median unitig coverage / 2 (used only when coverageCutoff is 0).",
+        "default": false
+      },
+      "removeBubbles": {
+        "type": "boolean",
+        "description": "Velvet Tour Bus bubble removal (correctGraph; default true - velvetg always runs it). False keeps every bubble branch.",
+        "default": true
+      },
+      "maxBubbleLength": {
+        "type": "integer",
+        "description": "Velvet -max_branch_length: longest bubble branch (sum of the node lengths after the divergence node, in k-mers = bp), default 100; the Dijkstra walk gives up after 2x this many nodes.",
         "default": 100
+      },
+      "maxBubbleDivergence": {
+        "type": "number",
+        "description": "Velvet -max_divergence: maximum divergence 1 - LCS/length between the two branches of a bubble, in [0, 1], default 0.2.",
+        "default": 0.2
+      },
+      "maxBubbleGaps": {
+        "type": "integer",
+        "description": "Velvet -max_gap_count: the two branches must share at least (longer length - this) characters in their longest common subsequence, default 3.",
+        "default": 3
+      },
+      "arcsFromReadAdjacencyOnly": {
+        "type": "boolean",
+        "description": "Velvet read-consecutive arcs (preGraphConstruction.c connectPreNodes): two k-mers are joined only when consecutive in a read (a (k+1)-mer of a read); a (k-1)-overlap that no read spans is no arc, so reads overlapping by only k-1 bases (or reads of exactly k bases) are not joined. Tip clipping, bubble removal and the coverage cut-off run on that arc set. Default true (as Velvet); false = every (k-1)-overlap of the k-mer set is an arc (textbook k-mer-composition de Bruijn graph, Rosalind BA3M).",
+        "default": true
+      },
+      "explicitTourBus": {
+        "type": "boolean",
+        "description": "Velvet's explicit node / arc Tour Bus (correctedGraph.c run on an explicit node / arc / passage-marker graph, graph.c + passageMarker.c + concatenatedGraph.c): arc moves of remapBackOfNodeArcsOntoNeighbour, the Dijkstra identity swap of remapBackOfNodeTimesOntoNeighbour, remapEmptyPathOntoMiddlePath, concatenateTodoLists ticket merging, the foldSymmetricalNode arc re-pointing and hairpin arc, and Velvet's extractSequence (the join node is not compared). Default true (as Velvet); false = the earlier unitig-graph model of the bubble removal (which also compared the join node and did not move arcs). Needs includeReverseComplement (twin nodes): the single-strand model always uses the unitig-graph model. Only used when removeBubbles is true.",
+        "default": true
       }
     },
     "required": [
@@ -52,7 +96,7 @@
       },
       "assembledReads": {
         "type": "integer",
-        "description": "Number of reads incorporated (simplified: all reads)."
+        "description": "Reads (non-ACGT read as A) with at least one k-mer (either strand with includeReverseComplement) in a reported contig (Velvet usedReads)."
       },
       "n50": {
         "type": "number",
@@ -84,24 +128,119 @@
   ],
   "examples": [
     {
-      "name": "Two-read Eulerian walk",
+      "name": "Overlapping reads (single strand)",
       "input": {
         "reads": [
-          "AAABBB",
-          "AABBBC"
+          "ATGGCGT",
+          "GGCGTGCA"
         ],
-        "kmerSize": 3,
-        "minContigLength": 3
+        "kmerSize": 4,
+        "minContigLength": 4,
+        "includeReverseComplement": false,
+        "clipTips": false
       },
       "output": {
         "contigs": [
-          "AAABBBBBBC"
+          "ATGGCGTGCA"
         ],
         "totalReads": 2,
         "assembledReads": 2,
         "n50": 10,
         "longestContig": 10,
         "totalLength": 10
+      }
+    },
+    {
+      "name": "Branching graph yields unitigs (single strand)",
+      "input": {
+        "reads": [
+          "AAACCC",
+          "AACCCG"
+        ],
+        "kmerSize": 3,
+        "minContigLength": 3,
+        "includeReverseComplement": false,
+        "clipTips": false
+      },
+      "output": {
+        "contigs": [
+          "AAA",
+          "AACC",
+          "CCC",
+          "CCG"
+        ],
+        "totalReads": 2,
+        "assembledReads": 2,
+        "n50": 3,
+        "longestContig": 4,
+        "totalLength": 13
+      }
+    },
+    {
+      "name": "Double-stranded default joins opposite-strand reads",
+      "input": {
+        "reads": [
+          "GATTACAGGT",
+          "TAAGGACCTG"
+        ],
+        "kmerSize": 5,
+        "minContigLength": 5
+      },
+      "output": {
+        "contigs": [
+          "GATTACAGGTCCTTA"
+        ],
+        "totalReads": 2,
+        "assembledReads": 2,
+        "n50": 15,
+        "longestContig": 15,
+        "totalLength": 15
+      }
+    },
+    {
+      "name": "Non-ACGT symbol is read as A",
+      "input": {
+        "reads": [
+          "ACGTNGGTCA"
+        ],
+        "kmerSize": 4,
+        "minContigLength": 4,
+        "includeReverseComplement": false,
+        "clipTips": false
+      },
+      "output": {
+        "contigs": [
+          "ACGTAGGTCA"
+        ],
+        "totalReads": 1,
+        "assembledReads": 1,
+        "n50": 10,
+        "longestContig": 10,
+        "totalLength": 10
+      }
+    },
+    {
+      "name": "Tip clipping (default) removes an erroneous read end",
+      "input": {
+        "reads": [
+          "GCTAAAGACAATTACATAACATACACGTCAGCACGA",
+          "GCTAAAGACAATTACATAACATACACGTCAGCACGA",
+          "CATAACATACACGTCAGCACGAAACTTGTTGGCCCA",
+          "CATAACATACACGTCAGCACGAAACTTGTTGGCCCA",
+          "GCTAAAGACAATTACATAACATACACGTCC"
+        ],
+        "kmerSize": 7,
+        "minContigLength": 1
+      },
+      "output": {
+        "contigs": [
+          "GCTAAAGACAATTACATAACATACACGTCAGCACGAAACTTGTTGGCCCA"
+        ],
+        "totalReads": 5,
+        "assembledReads": 5,
+        "n50": 50,
+        "longestContig": 50,
+        "totalLength": 50
       }
     },
     {

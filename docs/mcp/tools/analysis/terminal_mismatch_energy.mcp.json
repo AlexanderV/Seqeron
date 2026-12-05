@@ -6,14 +6,15 @@
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.GetTerminalMismatchEnergy",
   "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L639",
-  "description": "Turner 2004 terminal-mismatch stacking energy (kcal/mol) for a closing base pair and the first mismatch pair at a helix end.",
+  "description": "Turner 2004 terminal-mismatch stacking energy (kcal/mol) for a closing base pair and the first mismatch pair at a helix end (exterior/multibranch term, = ViennaRNA mismatchExt37); case-insensitive, T read as U; unknown mismatch base = max over A/C/G/U; non-canonical closing pair -> 0.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "closingBase5": { "type": "string", "minLength": 1, "maxLength": 1, "description": "Closing pair 5' base" },
       "closingBase3": { "type": "string", "minLength": 1, "maxLength": 1, "description": "Closing pair 3' base" },
       "mismatch5": { "type": "string", "minLength": 1, "maxLength": 1, "description": "5' mismatch base" },
-      "mismatch3": { "type": "string", "minLength": 1, "maxLength": 1, "description": "3' mismatch base" }
+      "mismatch3": { "type": "string", "minLength": 1, "maxLength": 1, "description": "3' mismatch base" },
+      "temperature": { "type": "number", "description": "Absolute temperature in Kelvin (default 310.15 = 37 C); Turner 2004 parameters rescaled with their enthalpies", "default": 310.15, "exclusiveMinimum": 0 }
     },
     "required": ["closingBase5", "closingBase3", "mismatch5", "mismatch3"]
   },

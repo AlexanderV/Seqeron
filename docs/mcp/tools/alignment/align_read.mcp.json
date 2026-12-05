@@ -1,0 +1,169 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "align_read",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.AlignRead",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.GappedPlacement.cs#L208",
+  "description": "Places one read on a reference with the gapped Bowtie 2 model of calculate_coverage (exhaustive DP within pigeonhole seed windows): the primary alignment with its 0-based reference position and exclusive end, strand, SAM CIGAR (S local mode, M, I = reference gap, D = read gap; reference orientation), Bowtie 2 alignment score, the score of the best alignment sharing no cell with it (secondBestScore, absent when none), the BowtieMapq2 mapping quality and the number of matching columns. aligned = false when no alignment reaches the minimum score. placementMode 'end-to-end' (default) or 'local' (soft clipping, --ma 2); the quality string sets the quality-aware mismatch penalty (--mp 6,2).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reference": {
+        "type": "string",
+        "description": "Reference sequence."
+      },
+      "read": {
+        "type": "string",
+        "description": "Read sequence."
+      },
+      "includeReverseComplement": {
+        "type": "boolean",
+        "description": "Also align the read's reverse complement (default true; false = Bowtie 2 --norc).",
+        "default": true
+      },
+      "quality": {
+        "type": "string",
+        "description": "Optional FASTQ quality string of the read (same length) setting the mismatch penalty."
+      },
+      "phredOffset": {
+        "type": "integer",
+        "description": "ASCII offset of quality: 33 (default) or 64; any value in [33, 126].",
+        "default": 33
+      },
+      "placementMode": {
+        "type": "string",
+        "description": "Placement model: 'end-to-end' (default) or 'local' (Bowtie 2 --local).",
+        "default": "end-to-end"
+      },
+      "readGapOpen": {
+        "type": "integer",
+        "description": "--rdg constant, read gap (deletion) open penalty (default 5; a gap of n columns costs open + n*extend).",
+        "default": 5
+      },
+      "readGapExtend": {
+        "type": "integer",
+        "description": "--rdg linear term per deleted reference base (default 3).",
+        "default": 3
+      },
+      "refGapOpen": {
+        "type": "integer",
+        "description": "--rfg constant, reference gap (insertion) open penalty (default 5).",
+        "default": 5
+      },
+      "refGapExtend": {
+        "type": "integer",
+        "description": "--rfg linear term per inserted read base (default 3).",
+        "default": 3
+      },
+      "maxMismatchPenalty": {
+        "type": "integer",
+        "description": "--mp maximum mismatch penalty (default 6).",
+        "default": 6
+      },
+      "minMismatchPenalty": {
+        "type": "integer",
+        "description": "--mp minimum mismatch penalty (default 2).",
+        "default": 2
+      },
+      "nPenalty": {
+        "type": "integer",
+        "description": "--np penalty of a column with an N (default 1).",
+        "default": 1
+      },
+      "gapBarrier": {
+        "type": "integer",
+        "description": "--gbar, no gap within this many read positions of either read end (default 4, >= 1).",
+        "default": 4
+      },
+      "matchBonus": {
+        "type": "integer",
+        "description": "--ma match bonus (local only; default 2). Omit for the mode default."
+      },
+      "scoreMin": {
+        "type": "string",
+        "description": "--score-min function 'T,constant,coefficient', e.g. 'L,-0.6,-0.6' (end-to-end default) or 'G,20,8' (local default); omit for the mode default."
+      },
+      "nCeilFraction": {
+        "type": "number",
+        "description": "--n-ceil fraction of the read length (default 0.15). Omit for the default."
+      },
+      "heuristic": {
+        "type": "boolean",
+        "description": "Use the Bowtie 2 heuristic search (exact/1-mismatch end-to-end hits, -L/-i seeds, -D/-R extension, deterministic RandomSource, AlnSetSumm second best) instead of the exhaustive placement (default false). Works for placementMode 'end-to-end' and 'local' (local: SSE local DP candidates with domination, soft trimming, -L 20 -i S,1,0.75, perfect = ma*length).",
+        "default": false
+      },
+      "readName": {
+        "type": "string",
+        "description": "Read name for the per-read random seed (genRandSeed, the part before '/'); heuristic only (default empty)."
+      },
+      "seedLength": {
+        "type": "integer",
+        "description": "-L seed length 1..32 (heuristic; omit for the mode preset: 22 end-to-end, 20 local)."
+      },
+      "failStreak": {
+        "type": "integer",
+        "description": "-D consecutive failed extensions before giving up (heuristic; default 15).",
+        "default": 15
+      },
+      "reseeds": {
+        "type": "integer",
+        "description": "-R re-seed rounds (heuristic; default 2).",
+        "default": 2
+      },
+      "globalSeed": {
+        "type": "integer",
+        "description": "--seed global random seed (heuristic; default 0).",
+        "default": 0
+      },
+      "seedIntervalCoefficient": {
+        "type": "number",
+        "description": "-i S,1,C coefficient of the seed interval (heuristic; omit for the mode preset: 1.15 end-to-end, 0.75 local)."
+      }
+    },
+    "required": [
+      "reference",
+      "read"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "aligned": {
+        "type": "boolean"
+      },
+      "position": {
+        "type": "integer"
+      },
+      "referenceEnd": {
+        "type": "integer"
+      },
+      "reverse": {
+        "type": "boolean"
+      },
+      "cigar": {
+        "type": "string"
+      },
+      "score": {
+        "type": "integer"
+      },
+      "secondBestScore": {
+        "type": "integer"
+      },
+      "mapq": {
+        "type": "integer"
+      },
+      "matches": {
+        "type": "integer"
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "Invalid argument (null input, out-of-range value or invalid combination); the message names the parameter"
+    }
+  ],
+  "examples": []
+}

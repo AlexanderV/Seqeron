@@ -1,0 +1,116 @@
+## session s1 (the S1 head against the final code; null = S1 against S1)
+mode	input	kind	threads	operation	processes	pooled_median	p25	p75	min	max	verdict
+ab	dna_10m	file	1	count_present	5	1.0057	1.0027	1.0062	0.9953	1.0320	ok (null median 0.983, null range 0.973-0.989)
+ab	dna_10m	file	1	count_absent	5	1.0312	1.0192	1.0323	1.0127	1.0755	ok (null median 1.020, null range 0.984-1.035)
+ab	dna_10m	file	1	locate	5	1.0772	1.0379	1.0796	1.0197	1.1551	ok (null median 1.031, null range 0.956-1.085)
+ab	dna_10m	file	4	count_present	5	1.0067	0.9948	1.0180	0.9922	1.0239	ok (null median 1.004, null range 0.989-1.025)
+ab	dna_10m	file	4	count_absent	5	1.0181	1.0098	1.0352	0.9963	1.0503	ok (null median 1.007, null range 1.002-1.010)
+ab	dna_10m	file	4	locate	5	1.0437	1.0285	1.0597	1.0269	1.0689	ok (null median 1.006, null range 0.995-1.050)
+ab	dna_10m	fileT	1	count_present	5	1.0240	1.0217	1.0299	1.0140	1.0448	ok (null median 0.993, null range 0.986-1.005)
+ab	dna_10m	fileT	1	count_absent	5	1.0201	1.0137	1.0376	0.9901	1.0495	ok (null median 1.001, null range 0.992-1.019)
+ab	dna_10m	fileT	1	locate	5	1.0563	1.0366	1.0642	1.0017	1.1058	ok (null median 1.055, null range 1.014-1.084)
+ab	dna_10m	fileT	4	count_present	5	1.0241	1.0002	1.0243	0.9869	1.0542	ok (null median 1.005, null range 1.000-1.008)
+ab	dna_10m	fileT	4	count_absent	5	1.0086	1.0015	1.0093	0.9891	1.0098	ok (null median 1.007, null range 1.003-1.031)
+ab	dna_10m	fileT	4	locate	5	1.0259	0.9872	1.0403	0.9581	1.0556	ok (null median 1.002, null range 0.956-1.060)
+ab	dna_10m	idx	1	count_present	5	0.9892	0.9853	1.0298	0.9765	1.0480	ok (null median 1.000, null range 0.996-1.014)
+ab	dna_10m	idx	1	count_absent	5	1.0166	1.0037	1.0198	0.9582	1.0379	ok (null median 1.005, null range 1.001-1.057)
+ab	dna_10m	idx	1	locate	5	1.0504	1.0490	1.1264	1.0448	1.1275	ok (null median 1.017, null range 0.962-1.081)
+ab	dna_10m	idx	4	count_present	5	1.0010	0.9942	1.0109	0.9937	1.0237	ok (null median 1.008, null range 1.007-1.022)
+ab	dna_10m	idx	4	count_absent	5	1.0111	1.0081	1.0250	0.9973	1.0266	ok (null median 1.002, null range 0.986-1.033)
+ab	dna_10m	idx	4	locate	5	1.0530	1.0475	1.0590	1.0176	1.0971	ok (null median 0.962, null range 0.941-1.061)
+ab	dna_10m	mem	1	count_present	5	1.0138	1.0033	1.0610	1.0003	1.0739	ok (null median 1.014, null range 1.001-1.043)
+ab	dna_10m	mem	1	count_absent	5	0.9915	0.9719	1.0420	0.9640	1.0554	ok (null median 1.002, null range 0.992-1.009)
+ab	dna_10m	mem	1	locate	5	1.0388	1.0177	1.0712	1.0054	1.0712	ok (null median 1.035, null range 0.975-1.084)
+ab	dna_10m	mem	4	count_present	5	1.0170	1.0145	1.0206	0.9960	1.0319	ok (null median 1.017, null range 0.993-1.045)
+ab	dna_10m	mem	4	count_absent	5	1.0140	1.0071	1.0170	0.9923	1.0248	ok (null median 1.018, null range 1.014-1.026)
+ab	dna_10m	mem	4	locate	5	0.9950	0.9818	1.0230	0.9513	1.0799	ok (null median 1.034, null range 0.958-1.065)
+ab	prot_1m	file	1	count_present	5	1.0034	0.9991	1.0447	0.9663	1.0882	ok
+ab	prot_1m	file	1	count_absent	5	1.0388	1.0150	1.0395	0.9783	1.0416	ok
+ab	prot_1m	file	1	locate	5	1.0407	1.0177	1.0474	1.0002	1.1753	ok
+ab	prot_1m	file	4	count_present	5	1.0069	0.9948	1.0430	0.9824	1.0858	ok
+ab	prot_1m	file	4	count_absent	5	1.0291	1.0040	1.0357	0.9858	1.0424	ok
+ab	prot_1m	file	4	locate	5	1.0449	1.0374	1.0496	1.0234	1.0932	ok
+ab	prot_1m	fileT	1	count_present	5	1.0099	0.9975	1.0125	0.9659	1.0449	ok
+ab	prot_1m	fileT	1	count_absent	5	0.9895	0.9610	1.0106	0.9429	1.0475	ok
+ab	prot_1m	fileT	1	locate	5	1.0661	1.0246	1.0820	1.0203	1.1266	ok
+ab	prot_1m	fileT	4	count_present	5	0.9969	0.9911	1.0054	0.9866	1.0116	ok
+ab	prot_1m	fileT	4	count_absent	5	0.9988	0.9899	1.0201	0.9896	1.0965	ok
+ab	prot_1m	fileT	4	locate	5	1.0372	1.0370	1.0422	1.0260	1.0456	ok
+ab	prot_1m	idx	1	count_present	5	0.9940	0.9768	1.0071	0.9634	1.0463	ok
+ab	prot_1m	idx	1	count_absent	5	0.9962	0.9778	1.0170	0.9227	1.0407	ok
+ab	prot_1m	idx	1	locate	5	1.0366	1.0080	1.0382	1.0052	1.0457	ok
+ab	prot_1m	idx	4	count_present	5	1.0139	1.0048	1.0283	0.9742	1.0403	ok (null median 1.022, null range 0.985-1.032)
+ab	prot_1m	idx	4	count_absent	5	1.0334	1.0124	1.0351	1.0027	1.0393	ok (null median 0.997, null range 0.987-1.041)
+ab	prot_1m	idx	4	locate	5	0.9672	0.9517	0.9901	0.9175	1.0420	BELOW 0.97 (null median 0.985, null range 0.937-1.039)
+ab	prot_1m	mem	1	count_present	5	1.0263	1.0120	1.0325	0.9966	1.0599	ok
+ab	prot_1m	mem	1	count_absent	5	1.0354	1.0189	1.0587	1.0031	1.0806	ok
+ab	prot_1m	mem	1	locate	5	1.0633	1.0185	1.0806	1.0011	1.1074	ok
+ab	prot_1m	mem	4	count_present	5	1.0295	1.0192	1.0401	1.0024	1.0644	ok
+ab	prot_1m	mem	4	count_absent	5	1.0100	1.0016	1.0652	0.9962	1.0688	ok
+ab	prot_1m	mem	4	locate	5	1.0232	0.9971	1.0419	0.9763	1.0656	ok
+ab	rep_10m	file	1	count_present	5	1.0004	0.9745	1.0330	0.9611	1.0680	ok
+ab	rep_10m	file	1	count_absent	5	1.0192	1.0099	1.0368	1.0038	1.0763	ok
+ab	rep_10m	file	1	locate	5	1.0490	1.0260	1.1045	1.0103	1.1093	ok
+ab	rep_10m	file	4	count_present	5	1.0470	0.9986	1.0701	0.9682	1.0736	ok
+ab	rep_10m	file	4	count_absent	5	1.0200	1.0047	1.0230	0.9958	1.0452	ok
+ab	rep_10m	file	4	locate	5	1.0247	1.0030	1.0341	0.9854	1.0895	ok
+ab	rep_10m	fileT	1	count_present	5	1.0311	1.0250	1.0427	0.9623	1.0573	ok
+ab	rep_10m	fileT	1	count_absent	5	1.0017	0.9990	1.0044	0.9788	1.0739	ok
+ab	rep_10m	fileT	1	locate	5	1.1023	1.0641	1.1172	1.0633	1.1217	ok
+ab	rep_10m	fileT	4	count_present	5	1.0467	1.0449	1.0475	1.0183	1.0825	ok
+ab	rep_10m	fileT	4	count_absent	5	1.0255	1.0049	1.0406	0.9825	1.0523	ok
+ab	rep_10m	fileT	4	locate	5	1.0473	1.0424	1.0863	1.0353	1.0998	ok
+ab	rep_10m	idx	1	count_present	5	1.0380	1.0049	1.0415	0.9563	1.0533	ok
+ab	rep_10m	idx	1	count_absent	5	1.0331	1.0059	1.0514	1.0001	1.0762	ok
+ab	rep_10m	idx	1	locate	5	1.0360	1.0172	1.0698	0.9842	1.0796	ok
+ab	rep_10m	idx	4	count_present	5	1.0097	0.9990	1.0198	0.9988	1.0298	ok
+ab	rep_10m	idx	4	count_absent	5	1.0190	0.9903	1.0362	0.9892	1.0458	ok
+ab	rep_10m	idx	4	locate	5	1.0272	1.0265	1.0444	1.0007	1.0473	ok
+ab	rep_10m	mem	1	count_present	5	0.9901	0.9807	0.9929	0.9326	1.0340	ok
+ab	rep_10m	mem	1	count_absent	5	1.0192	1.0145	1.0256	0.9932	1.1013	ok
+ab	rep_10m	mem	1	locate	5	1.0727	1.0516	1.0954	0.9955	1.1089	ok
+ab	rep_10m	mem	4	count_present	5	1.0158	1.0152	1.0166	0.9919	1.0628	ok
+ab	rep_10m	mem	4	count_absent	5	1.0167	1.0022	1.0197	0.9709	1.0419	ok
+ab	rep_10m	mem	4	locate	5	1.0262	1.0004	1.0361	0.9887	1.0401	ok
+null	dna_10m	file	1	count_present	5	0.9827	0.9794	0.9866	0.9725	0.9887	
+null	dna_10m	file	1	count_absent	5	1.0205	1.0139	1.0240	0.9837	1.0354	
+null	dna_10m	file	1	locate	5	1.0308	0.9588	1.0551	0.9564	1.0849	
+null	dna_10m	file	4	count_present	5	1.0045	1.0031	1.0121	0.9886	1.0252	
+null	dna_10m	file	4	count_absent	5	1.0067	1.0058	1.0087	1.0023	1.0103	
+null	dna_10m	file	4	locate	5	1.0065	0.9998	1.0382	0.9952	1.0504	
+null	dna_10m	fileT	1	count_present	5	0.9926	0.9893	0.9980	0.9862	1.0048	
+null	dna_10m	fileT	1	count_absent	5	1.0010	0.9971	1.0073	0.9920	1.0191	
+null	dna_10m	fileT	1	locate	5	1.0553	1.0262	1.0722	1.0140	1.0841	
+null	dna_10m	fileT	4	count_present	5	1.0053	1.0007	1.0076	1.0004	1.0076	
+null	dna_10m	fileT	4	count_absent	5	1.0072	1.0054	1.0134	1.0029	1.0314	
+null	dna_10m	fileT	4	locate	5	1.0016	0.9949	1.0097	0.9564	1.0605	
+null	dna_10m	idx	1	count_present	5	1.0005	0.9963	1.0017	0.9962	1.0136	
+null	dna_10m	idx	1	count_absent	5	1.0046	1.0027	1.0219	1.0013	1.0569	
+null	dna_10m	idx	1	locate	5	1.0168	1.0153	1.0183	0.9621	1.0805	
+null	dna_10m	idx	4	count_present	5	1.0083	1.0082	1.0154	1.0074	1.0215	
+null	dna_10m	idx	4	count_absent	5	1.0018	0.9993	1.0131	0.9857	1.0329	
+null	dna_10m	idx	4	locate	5	0.9620	0.9430	1.0232	0.9406	1.0613	
+null	dna_10m	mem	1	count_present	5	1.0138	1.0078	1.0176	1.0007	1.0428	
+null	dna_10m	mem	1	count_absent	5	1.0019	0.9965	1.0043	0.9916	1.0093	
+null	dna_10m	mem	1	locate	5	1.0347	1.0246	1.0797	0.9753	1.0839	
+null	dna_10m	mem	4	count_present	5	1.0168	0.9998	1.0425	0.9933	1.0449	
+null	dna_10m	mem	4	count_absent	5	1.0178	1.0160	1.0191	1.0139	1.0255	
+null	dna_10m	mem	4	locate	5	1.0342	0.9657	1.0534	0.9581	1.0650	
+null	prot_1m	idx	4	count_present	5	1.0220	1.0080	1.0248	0.9853	1.0315	
+null	prot_1m	idx	4	count_absent	5	0.9969	0.9911	1.0011	0.9870	1.0407	
+null	prot_1m	idx	4	locate	5	0.9848	0.9835	0.9984	0.9368	1.0391	
+
+## session s24 (the S2.4 head against the final code: 4 of 24 cells, then stopped)
+mode	input	kind	threads	operation	processes	pooled_median	p25	p75	min	max	verdict
+ab	dna_10m	file	1	count_present	5	1.0242	1.0204	1.0740	1.0143	1.0917	ok
+ab	dna_10m	file	1	count_absent	5	0.9841	0.9737	1.0601	0.9140	1.0917	ok
+ab	dna_10m	file	1	locate	5	1.0589	1.0455	1.0652	1.0255	1.1687	ok
+ab	dna_10m	file	4	count_present	5	1.0165	0.9981	1.0297	0.9907	1.0620	ok
+ab	dna_10m	file	4	count_absent	5	1.0110	1.0036	1.0167	0.9888	1.0707	ok
+ab	dna_10m	file	4	locate	5	1.0866	1.0436	1.0955	1.0302	1.1019	ok
+ab	dna_10m	fileT	1	count_present	5	1.0049	0.9971	1.0320	0.9773	1.0507	ok
+ab	dna_10m	fileT	1	count_absent	5	1.0057	0.9974	1.0282	0.9860	1.0604	ok
+ab	dna_10m	fileT	1	locate	5	1.0353	0.9886	1.0469	0.9854	1.1174	ok
+ab	dna_10m	fileT	4	count_present	5	1.0081	0.9934	1.0118	0.9873	1.0141	ok
+ab	dna_10m	fileT	4	count_absent	5	1.0190	1.0177	1.0235	1.0174	1.0316	ok
+ab	dna_10m	fileT	4	locate	5	1.0503	1.0459	1.0592	1.0166	1.1202	ok

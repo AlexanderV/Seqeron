@@ -365,7 +365,7 @@ concept — titled for RNA-ENERGY-001 and already listing its Evidence in `sourc
 with the aggregate spec's genuinely-distinct implementation surface: the Simplified status of the
 whole energy layer, partial Turner-table coverage (1×1 internal loops exact; int21/int22 NOT
 implemented; 2×3+ generic mismatch fallback), the multibranch free-base cost fixed at 0.0, the
-`MAXLOOP = 30` bound, the retained internal `CalculateMinimumFreeEnergyClassic` baseline, and the
+`MAXLOOP = 30` bound, the (since removed, audit A7) internal `CalculateMinimumFreeEnergyClassic` baseline, and the
 three-helper O(b)/O(l)/O(n³) complexity table; the whole-structure `CalculateMinimumFreeEnergy`
 summation contract stays on [[rna-minimum-free-energy-folding]], not duplicated);
 Repeat_Analysis/Tandem_Repeat_Detection → [[repetitive-element-detection]] resolved 2026-07-16,

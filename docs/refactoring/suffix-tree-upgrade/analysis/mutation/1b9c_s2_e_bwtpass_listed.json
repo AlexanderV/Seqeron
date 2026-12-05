@@ -1,0 +1,11 @@
+[
+ {
+  "id": "W16",
+  "desc": "the guards are ignored",
+  "file": "src/SuffixTree/Algorithms/SuffixTree.Esa/External/Ph6/BwtPass.cs",
+  "old": "new BudgetedArena(options.Budget ?? new ArenaBudget(long.MaxValue), options.ArenaGuards)",
+  "new": "new BudgetedArena(options.Budget ?? new ArenaBudget(long.MaxValue), null)",
+  "filter": "(FullyQualifiedName~Ph6Tests|FullyQualifiedName~SesaSectionTests.ARangeThatEnds|FullyQualifiedName~SesaSectionTests.ATextAbove|FullyQualifiedName~SesaAuditTests)",
+  "orig": "e_W16"
+ }
+]

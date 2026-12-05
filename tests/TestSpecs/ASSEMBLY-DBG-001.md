@@ -2,10 +2,10 @@
 
 **Test Unit ID:** ASSEMBLY-DBG-001
 **Area:** Assembly
-**Algorithm:** De Bruijn graph assembly — graph construction (`BuildDeBruijnGraph`) and Eulerian-walk reconstruction (`AssembleDeBruijn`)
+**Algorithm:** De Bruijn graph assembly — graph construction (`BuildDeBruijnGraph`), maximal non-branching paths (`FindMaximalNonBranchingPaths`) and unitig contigs (`AssembleDeBruijn`)
 **Status:** ☑ Validated (ASSEMBLY-DBG-001, 2026-06-15)
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-13
+**Last Updated:** 2026-11-25 (B10 re-validation, see §8)
 
 ---
 
@@ -18,15 +18,17 @@
 | 1 | Langmead B. "De Bruijn Graph assembly" (JHU lecture notes) | 3 | https://www.cs.jhu.edu/~langmea/resources/lecture_notes/assembly_dbg.pdf | 2026-06-13 |
 | 2 | Jones NC, Pevzner PA. 2004. *An Introduction to Bioinformatics Algorithms*, MIT Press (Theorems 8.1, 8.2; §8.8-8.9) | 1 | https://eclass.uoa.gr/modules/document/file.php/NURS565/BioinformaticsAlgsBook.pdf | 2026-06-13 |
 | 3 | Compeau PEC, Pevzner PA, Tesler G. 2011. How to apply de Bruijn graphs to genome assembly. *Nat Biotechnol* 29:987-991 | 1 | https://doi.org/10.1038/nbt.2023 | 2026-06-13 |
+| 4 | Compeau P, Pevzner P. *Bioinformatics Algorithms* ch.3 — Rosalind BA3K, BA3M | 1 | https://rosalind.info/problems/ba3k/ , https://rosalind.info/problems/ba3m/ | 2026-11-25 |
+| 5 | Zerbino DR, Birney E. 2008. Velvet. *Genome Res* 18:821-829 | 1 | https://doi.org/10.1101/gr.074492.107 | 2026-11-25 |
 
 ### 1.2 Key Evidence Points
 
 1. Nodes are (k-1)-mers; each input k-mer is a directed edge from its prefix (left k-1-mer) to its suffix (right k-1-mer); repeated k-mers create multiedges — Langmead DBG p.5-9.
 2. Construction iterates `i in [0, len(read)-(k-1))`, `kmer = read[i:i+k]`, edge `read[i:i+k-1] → read[i+1:i+k]`; reads shorter than k contribute no edges — Langmead DBG p.16.
-3. Assembly = an Eulerian walk that visits each edge exactly once; a connected graph is Eulerian (has an Eulerian path) iff it has at most two semibalanced nodes, all others balanced — Langmead DBG p.10; Jones & Pevzner Theorems 8.1, 8.2.
-4. With perfect sequencing the construction is Eulerian: left-end node has one extra out-edge, right-end node one extra in-edge, all others balanced — Langmead DBG p.15.
+3. Contigs = strings spelled by the maximal non-branching paths of the de Bruijn graph, plus isolated cycles (BA3K, BA3M); a single Eulerian walk fails on real data with coverage gaps (BA3K; Langmead p.24-28).
+4. Read data: the graph is built from k-mers, not reads — redundancy adds no nodes/edges (Velvet); each k-mer may be recorded with its reverse complement (Velvet, option).
 5. Reconstruction spells the walk: `path[0] + concat(node[-1] for node in path[1:])` — Langmead DBG p.18-19.
-6. Worked reconstructions (exact): `AAABBBA` k=3 → `AAABBBA`; `a_long_long_long_time` k=5 → itself; `to_every…season` k=4 → itself — Langmead DBG p.11, p.18, p.19/22.
+6. Oracle values (BA3M pseudocode + Velvet merge rule, agreeing): see Evidence "Re-validation 2026-11-25" table.
 
 ### 1.3 Documented Corner Cases
 
@@ -46,7 +48,8 @@
 | Method | Class | Type | Notes |
 |--------|-------|------|-------|
 | `BuildDeBruijnGraph(reads, k)` | SequenceAssembler | Canonical | (k-1)-mer multigraph adjacency; node/edge correctness |
-| `AssembleDeBruijn(reads, parameters)` | SequenceAssembler | Canonical | Eulerian-walk reconstruction into contigs + stats |
+| `AssembleDeBruijn(reads, parameters[, includeReverseComplement])` | SequenceAssembler | Canonical | unitig contigs over distinct k-mers + stats |
+| `FindMaximalNonBranchingPaths(graph)` | SequenceAssembler | Canonical | BA3M |
 
 ---
 
@@ -57,8 +60,8 @@
 | INV-01 | Every emitted graph edge goes from a (k-1)-mer prefix to the (k-1)-mer suffix of some input k-mer | Yes | Langmead DBG p.6-7 |
 | INV-02 | The total number of directed edges equals the total number of k-mers chopped from all reads (multigraph; repeats counted) | Yes | Langmead DBG p.7-8 |
 | INV-03 | A read of length < k contributes zero edges | Yes | Langmead DBG p.16 |
-| INV-04 | For a connected graph with a unique Eulerian walk, the reconstruction equals `path[0] + concat(last char of each subsequent node)` and is the source genome | Yes | Langmead DBG p.18; J&P Thm 8.2 |
-| INV-05 | Every input k-mer's spelled string appears as a substring of some emitted contig | Yes | Langmead DBG p.7, p.18 |
+| INV-04 | A sequence without a repeated (k-1)-mer (any coverage of it) assembles to exactly one contig equal to it | Yes | BA3M; Velvet |
+| INV-05 | Every distinct input k-mer lies in exactly one contig; no contig contains a foreign k-mer | Yes | BA3M; Chikhi 2016 |
 | INV-06 | Result statistics are consistent: `TotalLength` = sum of contig lengths, `LongestContig` = max contig length | Yes | definition (mirrors `AssembleOLC`) |
 
 ---
@@ -164,9 +167,9 @@
 | M1 | ✅ Covered | `BuildDeBruijnGraph_AaabbbaK3_ProducesExpectedNodesAndEdges` |
 | M2 | ✅ Covered | `BuildDeBruijnGraph_RepeatedKmer_ProducesMultiedge` |
 | M3 | ✅ Covered | `BuildDeBruijnGraph_EdgeCount_EqualsNumberOfKmers` |
-| M4 | ✅ Covered | `AssembleDeBruijn_Aaabbba_ReconstructsSingleContig` |
-| M5 | ✅ Covered | `AssembleDeBruijn_ALongRepeat_ReconstructsInput` |
-| M6 | ✅ Covered | `AssembleDeBruijn_ToEveryK4_ReconstructsInput` |
+| M4 | ✅ Covered | `AssembleDeBruijn_Aaabbba_EmitsMaximalNonBranchingPaths` |
+| M5 | ✅ Covered | `AssembleDeBruijn_ALongRepeat_SplitsAtRepeatBranches` |
+| M6 | ✅ Covered | `AssembleDeBruijn_ToEveryK4_SplitsAtTurnRepeat` |
 | M7 | ✅ Covered | `AssembleDeBruijn_DnaUniqueWalk_ReconstructsInput` |
 | M8 | ✅ Covered | `AssembleDeBruijn_EmptyReads_ReturnsEmptyResult` |
 | M9 | ✅ Covered | `AssembleDeBruijn_NullReads_ReturnsEmptyResult` |
@@ -179,9 +182,9 @@
 
 ### 5.7 Validation Addendum (ASSEMBLY-DBG-001, 2026-06-15)
 
-Validation added three tests for documented Stage-A branches that the original fixture
+Validation added three tests (historical 2026-06-15 text; the Eulerian/Hierholzer wording below is superseded by section 8, the code spells maximal non-branching paths, `SequenceAssembler.cs` `FindMaximalNonBranchingPaths`) for documented Stage-A branches that the original fixture
 (17 tests) left untested. Values were re-derived from the fetched Langmead PDF + an
-independent Hierholzer reference, not from the implementation's output:
+independent Hierholzer reference (superseded: the current oracle is the unitig/BA3M reference, section 8), not from the implementation's output:
 
 | Test | Branch covered | Expected value | Source |
 |------|----------------|----------------|--------|
@@ -199,7 +202,7 @@ Fixture count after validation: **20** (17 prior + 3). Full unfiltered suite: 64
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | Walk-selection among multiple Eulerian walks is unspecified; exact reconstruction asserted only on unique-walk inputs | M4-M7, C1 (C1 asserts the branching structure, not a specific walk) |
+| 1 | ~~Walk-selection among multiple Eulerian walks is unspecified; exact reconstruction asserted only on unique-walk inputs~~ (withdrawn, section 8: unitig sets asserted) | M4-M7, C1 (C1 asserts the branching structure, not a specific walk) |
 | 2 | Empty/null reads → empty result | M8, M9 |
 | 3 | Read shorter than k contributes no k-mers | S1 |
 
@@ -208,4 +211,216 @@ Fixture count after validation: **20** (17 prior + 3). Full unfiltered suite: 64
 ## 7. Open Questions / Decisions
 
 1. **Decision:** `BuildDeBruijnGraph` is promoted from private to public (per the unit's Methods table listing it as a tested method) returning the (k-1)-mer adjacency multigraph.
-2. **Decision:** the prior `AssembleDeBruijn` (greedy non-branching-stretch tracer via `FindContigs`/`TraceContig`) did not compute an Eulerian walk and could not reconstruct the published examples (e.g. `a_long_long_long_time`). It is replaced by an Eulerian-path (Hierholzer) reconstruction conforming to Langmead p.18 / J&P Theorem 8.2. The checklist text ("Find Eulerian paths / contigs") is consistent with this correction.
+2. **Decision (SUPERSEDED by section 8: the Eulerian reconstruction was replaced by maximal non-branching paths / unitigs, `FindMaximalNonBranchingPaths`):** the prior `AssembleDeBruijn` (greedy non-branching-stretch tracer via `FindContigs`/`TraceContig`) did not compute an Eulerian walk and could not reconstruct the published examples (e.g. `a_long_long_long_time`). It is replaced by an Eulerian-path (Hierholzer) reconstruction conforming to Langmead p.18 / J&P Theorem 8.2. The checklist text ("Find Eulerian paths / contigs") is consistent with this correction.
+
+---
+
+## 8. Re-validation 2026-11-25 (review campaign B10)
+
+**Stage A:** FAIL-fixed — the description (one Eulerian walk per component over every k-mer
+occurrence) is the String Reconstruction model, not contig assembly from reads. Corrected to
+BA3K/BA3M contigs over distinct k-mers (Velvet). **Stage B:** FAIL-fixed (F-DBG-1 duplicate /
+overlapping reads produced chimeric contigs; F-DBG-2 null parameters threw instead of using
+`DefaultParameters`). Rows M4-M6 and C-rows now assert the oracle unitig sets; the Eulerian
+exact-reconstruction expectations (Assumption 1) are withdrawn.
+
+| Test | Expected | Source |
+|------|----------|--------|
+| `AssembleDeBruijn_Aaabbba_EmitsMaximalNonBranchingPaths` | `AAA, AABB, BBA, BBB` | BA3M + oracle |
+| `AssembleDeBruijn_ALongRepeat_SplitsAtRepeatBranches` | `A_LON, ONG_LON, ONG_TIME, _LONG_` | oracle |
+| `AssembleDeBruijn_ToEveryK4_SplitsAtTurnRepeat` | 6 unitigs | oracle |
+| `AssembleDeBruijn_OverlappingReads_AssembleIntoGenome` | `ATGGCGTGCA` | Velvet + oracle (F-DBG-1) |
+| `AssembleDeBruijn_DuplicateReads_DoNotDoubleTheGenome` | `ACGT` | F-DBG-1 |
+| `AssembleDeBruijn_SharedKmersAcrossReads_CountedOnce` | `AAA, AABB, BBB, BBC` | F-DBG-1 |
+| `AssembleDeBruijn_IsolatedCycle_IsEmitted` | `ACGTTACG` | BA3M |
+| `AssembleDeBruijn_LoopThroughBranchNode_EmittedAsPath` | `ACGTACGT, ACGTTTT, TTTTT` | oracle |
+| `AssembleDeBruijn_ToEveryK3_ContigsPartitionTheKmerSet` | INV-05 | BA3M |
+| `AssembleDeBruijn_MixedCaseReads_JoinCaseInsensitively` | `ATGGCGTGCA` | CountKmersSpan |
+| `AssembleDeBruijn_ReadShorterThanK_IsSkipped` | `ATGGCGTGCA`, TotalReads 2 | INV-03 |
+| `AssembleDeBruijn_ReverseComplementOption_*` (2) | `GATTACAGGTCCTTA` | Velvet + oracle |
+| `AssembleDeBruijn_NullParameters_UseDocumentedDefaults` | 120-bp genome; 99-bp read filtered | F-DBG-2 |
+| `AssembleDeBruijn_KmerSizeBelowTwo_Throws` (3 cases) | `ArgumentOutOfRangeException` | k ≥ 2 |
+| `AssembleDeBruijn_ReadOrder_DoesNotChangeContigs` | INV-07 | distinct sorted k-mer set |
+| `FindMaximalNonBranchingPaths_Ba3mSample` | `1->2->3, 3->4, 3->5, 6->7->6` | Rosalind BA3M |
+| `FindMaximalNonBranchingPaths_Ba3kSample_OverKmerMultigraph` | `AGA ATG ATG CAT GAT TGGA TGT` | Rosalind BA3K |
+| `FindMaximalNonBranchingPaths_EmptyGraph_NoPaths`, `_NullGraph_Throws` | contract | — |
+
+Fuzz (`AssemblyDeBruijnFuzzTests`): worked example, identical-reads (now exact for every copy
+count), tandem-repeat cycle (`ACACA`), permutation invariance, and new
+`AssembleDeBruijn_RandomReads_ContigsPartitionDistinctKmers` (INV-05, 600 trials).
+MCP (`Seqeron.Mcp.Alignment.Tests/AssembleDeBruijnTests`): 4 tests incl. new
+`includeReverseComplement` parameter.
+
+## R1-WP1 addendum (2026-11-25): ASCII fold / span k-mers (A15-7)
+
+`SequenceAssembler` private `char.ToUpperInvariant` folds -> `SequenceCase.ToUpperAscii`; `BuildDeBruijnGraph` / `SpellStrandPairsOnce` use `KmerEnumerator` + span dictionary lookups; `ReverseComplement` checks the `TryGetReverseComplement` result. New tests in `Unit/Alignment/SequenceAssembler_AsciiFold_Tests.cs`:
+
+| Test | Locks |
+|---|---|
+| `ComputeConsensus_LongS_IsNotCountedAsAsciiS` | Biopython `dumb_consensus`: S, U+017F, s -> 2/3 < 0.7 -> N; threshold 0.5 -> S |
+| `MergeContigs_ResolveConflicts_LongSDiffersFromS_BestQualityDecides` | EMBOSS merger quality windows: "A\u017F"+"ST" -> "AST" |
+| `Scaffold_NegativeGap_LongSOverlapDisagrees_WritesUnknownGap` / `..._LowerCaseOverlapAgrees_Collapsed` | ABySS agreement ignoring ASCII case only; AGP unknown gap 100 |
+| `BuildDeBruijnGraph_NonAsciiLetter_KeptVerbatim_SharedPrefixNodeAccumulates` | node/edge multimap unchanged by the span path |
+| `AssembleDeBruijn_BothStrands_NonAsciiLetter_IsReadAsA_StrandPairEmittedOnce` | strand-pair emission unchanged |
+
+## R1-WP4 addendum (2026-11-25): double-strand default (A2-4) and Velvet non-ACGT rule (A2-5)
+
+`AssembleDeBruijn` is double-stranded by default (Velvet) and reads every non-ACGT symbol as A (Velvet `velvetifySequence` + `writeNucleotide`). Oracle: `tools/review/oracles/B10/wp4_oracle.py` (two independent constructions, BA3M and Velvet node-centric; 7 seeds x 1500 random cases incl. even/odd k, both strand modes, N/IUPAC/U/lower-case noise, isolated cycles compared as rotation classes) equals the C# output.
+
+| Test | Locks |
+|------|-------|
+| `AssembleDeBruijn_Default_IsDoubleStranded` | default = `includeReverseComplement: true`; `false` stays reachable (BA3M single strand) |
+| `AssembleDeBruijn_Default_ReverseComplementedReadsGiveTheSameContigs` | strand symmetry; palindromic 4-mer TGCA joins the strand with its reverse complement (oracle `ATGGCGTGCACGCCAT`) |
+| `AssembleDeBruijn_Default_RepeatReadsJoinWithReverseComplementUnitigs` | oracle `AAAAA, AAAACGT, ACGTACGT` |
+| `AssembleDeBruijn_Default_AssembledReadsCountsEitherStrand` | `AssembledReads` on folded reads, either strand |
+| `AssembleDeBruijn_NonAcgtSymbols_AreReadAsA` / `..._NonAsciiSymbol_IsReadAsA` / `..._NonAcgtAndLowerCase_ShareKmersWithTheAFoldedRead` | N, R/Y/U, other symbols, lower case, U+017F -> A |
+| `AssemblyProperties.Dbg_DoubleStrandedDefault_IsStrandSymmetric` (property) | contigs(reads) = contigs(reverse-complemented reads), odd k |
+| MCP `AssembleDeBruijn_DefaultIsDoubleStranded_AndFalseIsReachable`, `AssembleDeBruijn_NonAcgtSymbols_AreReadAsA` | wrapper default true; Velvet read rule |
+
+Tests that lock the single-strand BA3K/BA3M oracle values now pass `includeReverseComplement: false` explicitly (`SingleStrand` helper in `SequenceAssembler_AssembleDeBruijn_Tests`, `AssemblyDeBruijnFuzzTests`, `AssemblyProperties.Dbg`; `AssembleDeBruijn_AssembledReads_CountsReadsWithAKmerInAReportedContig`). The Langmead/Rosalind text examples (`AAABBBA`, `a_long_long_long_time`, `to_every...`, `AAABBB/AABBBC`) are not DNA, so they are asserted through `BuildDeBruijnGraph` + `FindMaximalNonBranchingPaths` (`TextUnitigs` helper, same oracle values) and DNA analogues (B -> C) through the assembler; MCP examples likewise (`AAACCC`, `AACCCG`).
+
+## R1-WP5 addendum (2026-12-02): Velvet tip clipping (A2-2) and coverage cut-off (A2-1)
+
+New parameters of `AssembleDeBruijn`: `clipTips` (default true, Velvet `clipTips_pg` + `clipTipsHard`), `minTipLength` (k-mers, 0 = 2k), `coverageCutoff` (Velvet `-cov_cutoff`, integer quotient total coverage / length), `autoCoverageCutoff` (`estimated_cov / 2`). Implementation `SequenceAssembler.DeBruijnCleaning.cs`; oracle `tools/review/oracles/B10/wp5_oracle.py`. Tests that locked textbook (unclipped) unitigs now pass `clipTips: false` explicitly.
+
+| ID | Test (SequenceAssembler_AssembleDeBruijn_Tests unless noted) | Locks |
+|----|------|-------|
+| R5-1 | `AssembleDeBruijn_TipClipping_IsOnByDefault_AndRemovesTheErroneousTip` | default clipping returns the 50-nt genome; `clipTips:false` keeps the tip |
+| R5-2 | `AssembleDeBruijn_TipClipping_SingleStrandModel`, `_TipClipping_CleanReadsAreUnchanged` | single-strand model; error-free reads unchanged |
+| R5-3 | `AssembleDeBruijn_MinTipLength_IsInKmers_AndALengthEqualToTheCutoffIsNotATip` | `total >= cutoff` is not a tip |
+| R5-4 | `AssembleDeBruijn_IsolatedSnippetShorterThanTwoK_IsRemoved_UnlessItsLengthReachesTheCutoff` | `clipTipsHard` removes isolated unitigs < 2k |
+| R5-5 | `AssembleDeBruijn_CoverageCutoff_UsesTheIntegerQuotient` (cases), `_CountsBothStrandsOfADoubleStrandedRead`, `_RemovesTheLowCoverageBranchThenTheJoinedUnitigsMerge` | C integer division; twin coverage; re-concatenation between passes |
+| R5-6 | `AssembleDeBruijn_AutoCoverageCutoff_IsHalfTheLengthWeightedMedianCoverage` | `estimated_cov / 2`, length weighted |
+| R5-7 | `AssembleDeBruijn_Cleaning_SelfComplementaryUnitig_IsTwoTwinNodesJoinedByAHairpinArc`, `_InvalidCleaningParameters_Throw` | hairpin rule; argument validation |
+| R5-8 | `AssembleDeBruijn_Cleaning_MatchesVelvetOracle` (15 frozen oracle cases) | differential vs oracle |
+| R5-F | Fuzzing `AssembleDeBruijn_RandomCleaning_OnlyRemovesKmers_AndIsDeterministic`, `AssembleDeBruijn_PlantedTips_ClippingRecoversTheErrorFreeGenome` | cleaning only removes k-mers; planted errors recovered to the error-free genome |
+| R5-M | MCP `AssembleDeBruijnTests`: `_TipClipping_IsOnByDefault_AndFalseKeepsTheTip`, `_MinTipLength_IsInKmers_AndZeroMeansTwoK`, `_CoverageCutoff_UsesIntegerQuotientOfCoverageAndLength`, `_AutoCoverageCutoff_...`, `_InvalidCleaningParameters_Throw` | binding delegates, defaults |
+
+## R1-WP14 addendum (2026-12-03): Velvet Tour Bus bubble removal (A2-3)
+
+New parameters of `AssembleDeBruijn`: `removeBubbles` (default **true**, Velvet `correctGraph`, run between `clipTips_pg` and `clipTipsHard`), `maxBubbleLength` (100, `-max_branch_length`), `maxBubbleDivergence` (0.2, `-max_divergence`), `maxBubbleGaps` (3, `-max_gap_count`). Implementation `SequenceAssembler.DeBruijnBubbles.cs`; oracle `tools/review/oracles/B10/wp14_oracle.py`. Tests that lock textbook (uncleaned) unitigs now pass `removeBubbles: false` together with `clipTips: false`; `AssembleDeBruijn_Cleaning_MatchesVelvetOracle` (wp5 cases, no tour bus) passes `removeBubbles: false`.
+
+| ID | Test (SequenceAssembler_AssembleDeBruijn_Tests unless noted) | Locks |
+|----|------|-------|
+| R14-1 | `AssembleDeBruijn_BubbleRemoval_IsOnByDefault_AndTheLowerCoverageBranchGoes` | SNP bubble 3x/1x: default = genome contig, `removeBubbles:false` = 4 unitigs (oracle) |
+| R14-2 | `AssembleDeBruijn_BubbleRemoval_KeepsTheHigherCoverageBranch` | variant at 3x wins over the genome at 1x |
+| R14-3 | `AssembleDeBruijn_MaxBubbleLength_BoundsTheSumOfTheNodeLengthsAfterTheOrigin` (29/30/31/100) | `extractSequence`: branch 7 + destination 24 = 31 bp |
+| R14-4 | `AssembleDeBruijn_MaxBubbleDivergence_IsOneMinusLcsOverTheLongerBranch` (0.03/0.04/0.2/0) | 1 - 30/31 = 0.0323 |
+| R14-5 | `AssembleDeBruijn_MaxBubbleGaps_RequiresTheLcsToBeWithinTheGapAllowance` (0/1/3) | LCS 30 >= 31 - gaps |
+| R14-6 | `_BubbleRemoval_ThreeSubstitutionsPassAtThreeGapsAndFailAtTwo`, `_RemovesASingleBaseDeletionBranch` | 1-3 substitutions, indel branch |
+| R14-7 | `_BubbleRemoval_CleanReadsAreUnchanged`, `_IsStrandSymmetric`, `_InvalidParameters_Throw` | no bubble = no change; reverse-complemented reads give the same contigs; argument validation |
+| R14-8 | `AssembleDeBruijn_BubbleRemoval_MatchesVelvetOracle` (8 frozen oracle cases, seed 20260526) | differential vs oracle |
+| R14-F | Fuzzing `AssembleDeBruijn_PlantedBubbles_RemovalRecoversTheErrorFreeGenome`, `AssembleDeBruijn_RandomBubbleRemoval_OnlyRemovesKmers_AndIsDeterministic` | planted SNP bubbles (1-3 substitutions) recovered to the error-free genome; never invents k-mers; `maxBubbleLength 0` = no merge |
+| R14-M | MCP `AssembleDeBruijnTests`: `_BubbleRemoval_IsDefault_AndParametersAreReachable`, `_InvalidBubbleParameters_Throw` | wrapper default true, knobs reachable |
+
+## R1-WP28 addendum (2026-12-03): MCP surface audit (A16-1, A16-2, A16-3)
+
+MCP `AssemblyHelperToolsTests`: `BuildDeBruijnGraph_Binding_AaabbbaK3_AndMultiedges`, `FindMaximalNonBranchingPaths_Binding_Ba3mSample`, `BuildThenFindPaths_Ba3kSample_Contigs`, `FindMaximalNonBranchingPaths_Schema_ValidatesCorrectly`. Tool-registration contract tests list the new tool names.
+
+## Test inventory (generated by WP30, A18-3)
+
+Current `[Test]`/`[TestCase]`/`[Property]` methods of the test classes that exercise this unit (enumerated by script `scratchpad/specdiff`-style scan; replaces the stale `#region` lists of the pre-WP30 `SequenceAssemblerTests`). Historic names in the audit sections above that no longer exist are the *old* tests recorded for the audit trail.
+
+**`AssemblyDeBruijnFuzzTests`** (`Fuzzing/AssemblyDeBruijnFuzzTests.cs`, 25 test methods): `AssembleDeBruijn_WorkedExample_ReconstructsGenome`, `AssembleDeBruijn_UniqueWalkGenome_ReconstructsExactlyWithKmerCoverage`, `BuildDeBruijnGraph_WorkedExample_ProducesDocumentedNodesAndEdges`, `BuildDeBruijnGraph_KGreaterThanReadLength_EmptyGraph_NoCrash`, `AssembleDeBruijn_KGreaterThanReadLength_EmptyResult`, `BuildDeBruijnGraph_KOneMoreThanLongestRead_EmptyGraph`, `AssembleDeBruijn_KAboveAllReadLengths_AlwaysEmpty_NeverThrows`, `BuildDeBruijnGraph_KBelowTwo_ThrowsArgumentOutOfRange`, `AssembleDeBruijn_SingleReadUniqueWalk_ReconstructsRead`, `AssembleDeBruijn_SingleReadLengthEqualsK_ReconstructsRead`, `AssembleDeBruijn_SingleRandomRead_ReconstructsOrCoversKmers`, `AssembleDeBruijn_AllIdenticalReads_OneComponentDeterministicTerminates`, `AssembleDeBruijn_DuplicatedReads_OrderIndependentContigs`, `AssembleDeBruijn_IdenticalRepeatRichReads_TerminateAndCoverKmers`, `AssembleDeBruijn_EmptyReads_EmptyResult`, `AssembleDeBruijn_NullReads_EmptyResult`, `BuildDeBruijnGraph_NullAndEmptyReads_EmptyGraph`, `AssembleDeBruijn_AllEmptyStringReads_EmptyResult`, `AssembleDeBruijn_RandomReadsAndK_NeverThrows_WellFormed_Terminates`, `AssembleDeBruijn_ArbitraryReads_FixedInputDeterministic`, `AssembleDeBruijn_RandomReads_ContigsPartitionDistinctKmers`, `AssembleDeBruijn_RandomCleaning_OnlyRemovesKmers_AndIsDeterministic`, `AssembleDeBruijn_PlantedTips_ClippingRecoversTheErrorFreeGenome`, `AssembleDeBruijn_PlantedBubbles_RemovalRecoversTheErrorFreeGenome`, `AssembleDeBruijn_RandomBubbleRemoval_OnlyRemovesKmers_AndIsDeterministic`
+
+**`AssemblyMetamorphicTests`** (`Metamorphic/AssemblyMetamorphicTests.cs`, 16 test methods): `Consensus_ReadOrder_Invariant`, `Consensus_AddConcordantRead_Unchanged`, `ErrorCorrect_ErrorFreeReads_Unchanged`, `ErrorCorrect_MoreCoverage_FewerOrEqualResidualErrors`, `Coverage_ReadOrder_Invariant`, `Coverage_Additive_OverReadPartition`, `DeBruijn_ReadOrder_Invariant`, `DeBruijn_LargerK_FewerOrEqualBranchingNodes`, `MergeContigs_CompatibleChain_OrderIndependent`, `Olc_ReadOrder_Invariant`, `Olc_HigherMinOverlap_FewerOrEqualJoins`, `Scaffold_LinkOrder_Invariant`, `Stats_ContigOrder_Invariant`, `Stats_SplitContig_NonIncreasingN50`, `Trim_HigherCutoff_SubsetOfBases`, `Trim_ReadOrder_Independent`
+
+**`AssemblyProperties`** (`Properties/AssemblyProperties.cs`, 13 test methods): `Consensus_GoldenAndBoundaryCases`, `Correct_HigherCoverage_RemovesMoreErrors`, `Correct_Boundaries`, `Coverage_Boundaries`, `Dbg_LargerK_ReducesBranching`, `Dbg_Boundaries`, `Merge_BoundaryAndGoldenCases`, `Olc_CleanTiling_ReconstructsGenome`, `Olc_EmptyInput_YieldsNoContigs`, `Scaffold_LinkChain_PreservesOrderAndGaps`, `Scaffold_NoLinks_OneScaffoldPerContig`, `Stats_GoldenAndBoundary`, `Trim_GoldenAndBoundary`
+
+**`SequenceAssemblerTests`** (`Unit/Alignment/SequenceAssemblerTests.cs`, 27 test methods): `CalculateIdentity_IdenticalSequences_ReturnsOne`, `CalculateIdentity_CompletelyDifferent_ReturnsZero`, `CalculateIdentity_HalfMatch_ReturnsFifty`, `CalculateIdentity_CaseInsensitive`, `CalculateIdentity_EmptySequences_ReturnsOne`, `CalculateIdentity_DifferentLengths_ReturnsZero`, `AssembleDeBruijn_SimpleReads_ProducesContigs`, `AssembleDeBruijn_EmptyReads_ReturnsEmptyResult`, `MergeContigs_ValidOverlap_MergesCorrectly`, `MergeContigs_ZeroOverlap_Concatenates`, `MergeContigs_OverlapTooLarge_Throws`, `CalculateStats_ValidContigs_CalculatesN50`, `CalculateStats_N50_MatchesQuast`, `CalculateStats_N50_EqualsCanonicalGenomeAssemblyAnalyzerN50`, `CalculateStats_AssembledReads_DefaultsToTotalAndAcceptsExplicitCount`, `NullCollectionsAndElements_AreRejected`, `AssembleOLC_AssembledReads_CountsOnlyReadsInReportedContigs`, `AssembleDeBruijn_AssembledReads_CountsReadsWithAKmerInAReportedContig`, `AssembleDeBruijn_ReverseComplementOption_CountsOppositeStrandReadAsAssembled`, `CalculateStats_EmptyContigs_ReturnsZeros`, `Scaffold_WithLinks_JoinsContigs`, `Scaffold_NoLinks_ReturnsOriginalContigs`, `Scaffold_CustomGapCharacter`, `CalculateCoverage_ReadsMapToReference`, `CalculateCoverage_NoMatchingReads_ZeroCoverage`, `ErrorCorrectReads_CorrectsSingleErrors`, `ErrorCorrectReads_NoChangesNeeded`
+
+**`SequenceAssembler_AssembleDeBruijn_Tests`** (`Unit/Alignment/SequenceAssembler_AssembleDeBruijn_Tests.cs`, 66 test methods): `BuildDeBruijnGraph_AaabbbaK3_ProducesExpectedNodesAndEdges`, `BuildDeBruijnGraph_RepeatedKmer_ProducesMultiedge`, `BuildDeBruijnGraph_EdgeCount_EqualsNumberOfKmers`, `BuildDeBruijnGraph_MultiRead_EdgeCountEqualsKmerCount`, `BuildDeBruijnGraph_ReadShorterThanK_ProducesEmptyGraph`, `BuildDeBruijnGraph_EmptyReads_ProducesEmptyGraph`, `BuildDeBruijnGraph_ToEveryK3_HasBranchNode`, `BuildDeBruijnGraph_KLessThanTwo_Throws`, `BuildDeBruijnGraph_NullReads_ProducesEmptyGraph`, `AssembleDeBruijn_Aaabbba_EmitsMaximalNonBranchingPaths`, `AssembleDeBruijn_ALongRepeat_SplitsAtRepeatBranches`, `AssembleDeBruijn_ToEveryK4_SplitsAtTurnRepeat`, `AssembleDeBruijn_DnaUniqueWalk_ReconstructsInput`, `AssembleDeBruijn_OverlappingReads_AssembleIntoGenome`, `AssembleDeBruijn_DuplicateReads_DoNotDoubleTheGenome`, `AssembleDeBruijn_SharedKmersAcrossReads_CountedOnce`, `AssembleDeBruijn_IsolatedCycle_IsEmitted`, `AssembleDeBruijn_LoopThroughBranchNode_EmittedAsPath`, `AssembleDeBruijn_ToEveryK3_ContigsPartitionTheKmerSet`, `AssembleDeBruijn_MixedCaseReads_JoinCaseInsensitively`, `AssembleDeBruijn_ReadShorterThanK_IsSkipped`, `AssembleDeBruijn_ReverseComplementOption_JoinsOppositeStrandReads`, `AssembleDeBruijn_ReverseComplementOption_ReportsEachStrandPairOnce`, `AssembleDeBruijn_DnaUniqueWalk_EveryKmerIsSubstringOfContig`, `AssembleDeBruijn_ALongRepeat_StatisticsAreConsistent`, `AssembleDeBruijn_DisconnectedGraph_OneContigPerComponent`, `AssembleDeBruijn_MinContigLength_FiltersShortContigs`, `AssembleDeBruijn_NullParameters_UseDocumentedDefaults`, `AssembleDeBruijn_KmerSizeBelowTwo_Throws`, `AssembleDeBruijn_EmptyReads_ReturnsEmptyResult`, `AssembleDeBruijn_NullReads_ReturnsEmptyResult`, `AssembleDeBruijn_ReadOrder_DoesNotChangeContigs`, `AssembleDeBruijn_Default_IsDoubleStranded`, `AssembleDeBruijn_Default_ReverseComplementedReadsGiveTheSameContigs`, `AssembleDeBruijn_Default_RepeatReadsJoinWithReverseComplementUnitigs`, `AssembleDeBruijn_NonAcgtSymbols_AreReadAsA`, `AssembleDeBruijn_NonAcgtAndLowerCase_ShareKmersWithTheAFoldedRead`, `AssembleDeBruijn_NonAsciiSymbol_IsReadAsA`, `AssembleDeBruijn_Default_AssembledReadsCountsEitherStrand`, `FindMaximalNonBranchingPaths_Ba3mSample`, `FindMaximalNonBranchingPaths_Ba3kSample_OverKmerMultigraph`, `FindMaximalNonBranchingPaths_EmptyGraph_NoPaths`, `FindMaximalNonBranchingPaths_NullGraph_Throws`, `AssembleDeBruijn_TipClipping_IsOnByDefault_AndRemovesTheErroneousTip`, `AssembleDeBruijn_TipClipping_SingleStrandModel`, `AssembleDeBruijn_MinTipLength_IsInKmers_AndALengthEqualToTheCutoffIsNotATip`, `AssembleDeBruijn_IsolatedSnippetShorterThanTwoK_IsRemoved_UnlessItsLengthReachesTheCutoff`, `AssembleDeBruijn_TipClipping_CleanReadsAreUnchanged`, `AssembleDeBruijn_CoverageCutoff_UsesTheIntegerQuotient`, `AssembleDeBruijn_CoverageCutoff_CountsBothStrandsOfADoubleStrandedRead`, `AssembleDeBruijn_AutoCoverageCutoff_IsHalfTheLengthWeightedMedianCoverage`, `AssembleDeBruijn_CoverageCutoff_RemovesTheLowCoverageBranchThenTheJoinedUnitigsMerge`, `AssembleDeBruijn_InvalidCleaningParameters_Throw`, `AssembleDeBruijn_Cleaning_SelfComplementaryUnitig_IsTwoTwinNodesJoinedByAHairpinArc`, `AssembleDeBruijn_Cleaning_MatchesVelvetOracle`, `AssembleDeBruijn_BubbleRemoval_IsOnByDefault_AndTheLowerCoverageBranchGoes`, `AssembleDeBruijn_BubbleRemoval_KeepsTheHigherCoverageBranch`, `AssembleDeBruijn_MaxBubbleLength_BoundsTheSumOfTheNodeLengthsAfterTheOrigin`, `AssembleDeBruijn_MaxBubbleDivergence_IsOneMinusLcsOverTheLongerBranch`, `AssembleDeBruijn_MaxBubbleGaps_RequiresTheLcsToBeWithinTheGapAllowance`, `AssembleDeBruijn_BubbleRemoval_ThreeSubstitutionsPassAtThreeGapsAndFailAtTwo`, `AssembleDeBruijn_BubbleRemoval_RemovesASingleBaseDeletionBranch`, `AssembleDeBruijn_BubbleRemoval_CleanReadsAreUnchanged`, `AssembleDeBruijn_BubbleRemoval_IsStrandSymmetric`, `AssembleDeBruijn_BubbleRemoval_InvalidParameters_Throw`, `AssembleDeBruijn_BubbleRemoval_MatchesVelvetOracle`
+
+## R1-WP27b addendum (2026-12-04): iterative multi-k assembly (A2-6b)
+
+`SequenceAssembler.AssembleDeBruijnMultiK` (IDBA-UD k-mer-set iteration); MCP `assemble_de_bruijn_multik`. Evidence: R1-WP27b addendum. R1-WP31: `SequenceAssembler.ResolveRepeatsWithReadPairs` (Velvet Pebble; `SequenceAssembler.Pebble.cs`; MCP `resolve_repeats_with_read_pairs`); Rock Band not implemented.
+Tests: `SequenceAssembler_Pebble_Tests` (`ResolveRepeats_MatchesIndependentOracle`, `ResolveRepeats_CorrectPairs_JoinGenomeThroughRepeat`, `ResolveRepeats_NoPairs_ReturnsUnitigs`, `ResolveRepeats_MinPairCountAboveEvidence_KeepsRepeatUnresolved`, `ResolveRepeats_ArgumentValidation`), `AssemblyPebbleFuzzTests.ResolveRepeats_RandomInputs_AreDeterministicAndBounded`, MCP `ResolveRepeatsWithReadPairsTests` (`Binding_DelegatesToCore_AndJoinsThroughRepeat`, `Validation`); oracle `tools/review/oracles/B10/pebble_oracle.py`, data `TestData/Assembly/pebble_oracle.jsonl`.
+Tests (`Unit/Alignment/SequenceAssembler_DeBruijnMultiK_Tests`): `AssembleDeBruijnMultiK_MatchesIdbaUdKmerSetOracle` (60 oracle rows), `_SingleSize_IsAssembleDeBruijn`, `_ContigsOfSmallerKAreContained_AndRepeatNeighbourhoodExtends`, `_MinSupportDropsLowSupportIterativeKmers`, `_Validation`; fuzz `AssemblyReadPairsMultiKFuzzTests.MultiK_RandomInputs_HoldInvariants`; MCP `ReadPairsMultiKTests.AssembleDeBruijnMultiK_Binding_DelegatesToCore`.
+
+
+## R2-WP2 addendum (2026-12-04): duplication sweep (F270-F274)
+
+New tests (no existing expectation changed): `StatisticsHelper_GammaErfc_Tests` (LogGamma 25 scipy `gammaln` values + pole; Erfc 22 scipy `erfc` values incl. tails x = 0.1..10; RegularizedGammaP/Q 23 scipy `gammainc`/`gammaincc` pairs; GammaDensity 10 scipy `gamma.pdf` values), `SequenceAssembler_NonAsciiFold_R2WP2_Tests` (one test per fold site: IupacMask, AreCompatible, EdnaFullScore, LocalAlignAffine identities, ProteinAligner.Score, GappedOverlapConsensus, Quake read decode: 'ſ' U+017F is not S, U+212A Kelvin sign is not k), `GenomeAssemblyAnalyzer_NonAsciiFold_R2WP2_Tests` (IupacComplementLower table + non-ASCII passthrough, postnuc `Complement`, `DnadiffLoad`, `CompareIupac`, Dnadiff `IupacMask` n/u = 0). The canonical k-mer / span k-mer refactors are locked by the existing Quake / MultiK / Pebble oracle (jsonl) tests, unchanged.
+
+## R2-WP4 addendum (2026-12-04): Velvet read-consecutive arcs (A19-14, F290)
+
+`SequenceAssembler.AssembleDeBruijn(..., arcsFromReadAdjacencyOnly: true)` (opt-in; default false keeps the textbook (k-1)-overlap graph); MCP `assemble_de_bruijn` option `arcsFromReadAdjacencyOnly`. Evidence: R2-WP4 addendum.
+Tests (`Unit/Alignment/SequenceAssembler_ReadArcs_Tests`): `ReadArcs_MatchIndependentVelvetOracle_400Cases` (400 oracle rows: repeats, both strands / single strand, k-mer-length and short reads, errors, `-cov_cutoff` 0/2/3 with the hairpin node rule), `KmerLengthReads_OverlappingByKMinus1_AreNotJoined_ButAreInTheOverlapGraph`, `ReadsOverlappingByK_AreJoined`, `FullWindowReads_GiveTheSameContigsAsTheOverlapGraph_WithCleaningOn` (tip clipping + Tour Bus + cut-off agree with the overlap graph when every overlap is read-consecutive), `ReadArcs_ContigsAreSubstringsOfTheGenome_WithCleaningOn`, `ReadArcs_DefaultStaysOverlapGraph`.
+
+
+## R3-WP2 addendum — F340 (A20-1) — `AssembleDeBruijn` default arcs = Velvet read-consecutive arcs
+
+Tests: SequenceAssembler_ReadArcs_Tests.ReadArcs_IsTheDefault_AndTheKmerCompositionModeGivesTheTextbookGraph, KmerComposition_RosalindBA3M_Example; SequenceAssembler_AssembleDeBruijn_Tests keeps the overlap-graph corpora via explicit `false` (DbgOverlap helper); MCP AssembleDeBruijn_ArcsFromReadAdjacencyOnly_DelegatesVelvetReadConsecutiveArcs.
+
+## R4-WP2 addendum (2026-12-05)
+
+Default `MinContigLength` per assembler (F482): see ASSEMBLY-OLC-001.md R4-WP2 addendum; tests `SequenceAssembler_ReferenceDefaults_Tests`, MCP `AssemblyReferenceDefaultsTests`.
+
+## R4-WP7a addendum (2026-12-05): Velvet Rock Band long-read repeat resolution (F530)
+
+`SequenceAssembler.ResolveRepeatsWithLongReads(reads, longReads, k, expectedCoverage, longMultCutoff = 2, minContigLength = 0)` (`SequenceAssembler.RockBand.cs`; shared unitig/concatenation helpers in `SequenceAssembler.Pebble.cs`); MCP `resolve_repeats_with_long_reads`. Evidence: R4-WP7a addendum; algorithm doc De_Bruijn_Graph_Assembly.md §5.3.3.
+Tests: `SequenceAssembler_RockBand_Tests` (`OracleCorpus_HasAtLeast120Cases`, `ResolveRepeats_MatchesIndependentOracle_AllCases` (150 rows), `ResolveRepeats_CorrectLongReadsSpanningRepeats_JoinGenomeThroughRepeat`, `ResolveRepeats_ErrorFreeLongReads_AllContigsAreGenomeSubstrings`, `ResolveRepeats_NoLongReads_ReturnsTheUnitigsOfTheShortReads`, `ResolveRepeats_MultiplicityCutoffAboveSupport_KeepsRepeatUnresolved`, `ResolveRepeats_Deterministic`, `ResolveRepeats_MinContigLength_OnlyRemovesContigs`, `ResolveRepeats_ArgumentValidation`), `AssemblyRockBandFuzzTests.ResolveRepeatsWithLongReads_RandomInputs_AreDeterministicAndBounded`, MCP `ResolveRepeatsWithLongReadsTests` (`Binding_DelegatesToCore_AndJoinsThroughRepeat`, `Validation`) + tool-name registration list; oracle `tools/review/oracles/B10/rockband_oracle.py`, data `TestData/Assembly/rockband_oracle.jsonl`. No existing expectation changed (the Pebble tests are unchanged; Pebble's unitig/coverage/concatenation code moved into the shared `BuildUnitigNodes` / `ConcatenateOneToOneChains` / `CanonicalContigs` helpers with identical behaviour).
+
+
+
+## R4-WP8 addendum (2026-12-05): Tour Bus deviations 1-4 (A21-29, F540-F543)
+
+Behaviour: exact Velvet Fibonacci heap (`dfib.c` / `fib.c`) for the Tour Bus queue and the starting points, signed-id ticket order, `remapBackOfNodeOntoNeighbour` for unequal aligned lengths (halfway point, marker split, virtual-coverage share, node lengths), `foldSymmetricalNode` for a slow node that is the twin of a fast node, node / twin id model (algorithm doc section 4.1, section 5.4 rows 9-12). No new option (MCP `assemble_de_bruijn` unchanged). Evidence: R4-WP8 addendum.
+Tests (`SequenceAssembler_TourBusVelvetOrder_Tests`): `VelvetFibHeap_OperationLogs_MatchTheDfibTranscription_150Sequences`, `VelvetFibHeap_EqualKeys_LeaveInTheOrderOfTheConsolidatedRootList` (0,4,3,2,1), `VelvetFibHeap_Delete_IsReplaceKeyIntMinThenExtract` (2,0,4,1,5), `VelvetFibHeap_IncreasingAKey_IsRefused`, `TourBus_VelvetOrderFoldAndSplit_MatchesIndependentOracle_240Cases` (260 rows: contigs and assembled reads identical, Tour Bus changes 82, differs from the previous unitig approximation in 24), `TourBus_EqualCoverageSnp_ResultDoesNotDependOnReadOrder`; fuzz `AssembleDeBruijn_IndelAndPalindromeBubbles_VelvetTourBus_IsOrderIndependent_AndOnlyRemovesKmers` (400 trials). Oracle: `tools/review/oracles/B10/tourbus_oracle.py` (`DFibHeap` transcription + Tour Bus with splits and folds on the wp14 unitig model); data `TestData/Assembly/tourbus_oracle.jsonl`, `dfib_heap_oracle.jsonl`. Existing bubble tests (8 frozen WP14 cases etc.) unchanged and passing.
+
+## R4-WP7b/c/d addendum (2026-12-05): Pebble single-read connections, `-scaffolding` jumps, libraries, orientation, cleaning (F560-F563)
+
+API: `ResolveRepeatsWithReadPairs(..., singleReadConnections = true, scaffolding = true, cleanGraph = false, coverageCutoff = 0)`, `ResolveRepeatsWithLibraries(reads, libraries, k, expectedCoverage, ...)` (`PebbleLibrary`, `ReadPairOrientation`), internal `ProjectSingleRead`; `ResolveRepeatsWithLongReads(..., longCoverageCutoff = -1, coverageCutoff = 0, cleanGraph = false)`; MCP options of `resolve_repeats_with_read_pairs` (`singleReadConnections`, `scaffolding`, `matePair`, `sameStrand`, `pairs2`, `insertLength2`, `insertStdDev2`, `matePair2`, `sameStrand2`, `cleanGraph`, `coverageCutoff`) and `resolve_repeats_with_long_reads` (`longCoverageCutoff`, `coverageCutoff`, `cleanGraph`). Defaults follow Velvet (single-read connections and `-scaffolding` on; cleaning opt-in). Evidence: R4-WP7b/c/d addendum.
+Tests: `SequenceAssembler_PebbleExtensions_Tests` (`ProjectSingleRead_MatchesOracle_AllBranches` 160 rows, `ProjectSingleRead_HandComputedBlurredMarkers`, `SingleReadConnections_MatchOracle` 130, `ScaffoldingJumps_MatchOracle` 130, `TwoLibraries_MateAndOrientation_MatchOracle` 130, `Scaffolding_JoinsAcrossACoverageHole_WithNGap` (N runs >= 10 and <= insert, both flanks genome substrings, `-scaffolding no` makes no N), `FlagsOff_EqualsPairsOnlyBehaviour`, `SameStrandOrientation_EqualsReverseComplementedFirstReads`, `Libraries_ArgumentValidation`), `SequenceAssembler_GraphCleaning_Tests` (`LongCoverageCutoff_MatchesIndependentOracle` 130, `LongCoverageCutoff_ChangesTheResult_OnMostCases`, `LongCoverageCutoff_ZeroOrNegative_RemovesNothing`, `CleanGraph_Pebble_WithoutPairs_EqualsTheCleanedUnitigs`, `CleanGraph_RockBand_NoLongCutoff_EqualsPebbleStyleCleanedNodesWhenNoLongReads`, `Cutoffs_ArgumentValidation`), fuzz `AssemblyPebbleFuzzTests.ResolveRepeatsWithLibraries_RandomLibrariesAndOptions_AreDeterministicAndBounded`, `AssemblyRockBandFuzzTests.ResolveRepeatsWithLongReads_RandomCutoffsAndCleaning_AreDeterministicAndBounded`, MCP `ResolveRepeatsPebbleExtensionsToolsTests` (2). Changed expectations: `SequenceAssembler_Pebble_Tests` oracle rows regenerated with the Velvet defaults (`pebble_oracle.jsonl` from `pebble_ext_oracle.py`); `SequenceAssembler_RockBand_Tests.ResolveRepeats_NoLongReads_...` passes `singleReadConnections: false, scaffolding: false` to keep "no pairs = unitig graph"; the Pebble fuzz bound counts non-N bases.
+
+
+
+## R4-WP9a addendum (2026-12-05): IDBA-UD hash-graph edges, HashAligner + CorrectReads (F580-F582)
+
+`AssembleDeBruijnMultiK(..., readAdjacencyEdges = true, correctReads = true, correctionOptions, firstIterationHashGraph = false, minCount = 2)`, `CorrectReadsIdba`, `IdbaCorrectionOptions`, `EstimateIdbaInsertDistance`; MCP `assemble_de_bruijn_multik` (+ `readAdjacencyEdges`, `correctReads`, `similar`, `maxMismatch`, `seedKmerSize`, `firstIterationHashGraph`, `minCount`). Evidence: R4-WP9a addendum. Oracle `tools/review/oracles/B10/idba_oracle.py`, data `TestData/Assembly/idba_hashgraph_oracle.jsonl` (150 rows).
+Tests (`Unit/Alignment/SequenceAssembler_IdbaHashGraph_Tests`): `AssembleDeBruijnMultiK_MatchesIdbaHashGraphOracle` (150 rows), `_ReadAdjacencyEdges_DifferFromImplicitOverlapEdges_InSomeOracleCases`, `FirstIterationHashGraph_OverlapNoReadSpans_IsNotAnEdge`, `FirstIterationHashGraph_MinCount_DropsSingletonKmers`, `AssembleDeBruijnMultiK_SingleStrand_FallsBackToImplicitModel`, `IdbaCorrectionOptions_DefaultsAreIdbaUdDefaults`, `CorrectReadsIdba_SubstitutionErrorsInDeepReads_AreCorrectedToTheContig`, `CorrectReadsIdba_WrongContigBase_IsReplacedByTheReadConsensus`, `CorrectReadsIdba_ContigShorterThanMinContig_IsNotIndexed_AndReadsStayUnchanged`, `CorrectReadsIdba_ReadWithTwoPlacements_IsDiscarded`, `CorrectReadsIdba_MatchThreshold_IsTruncatedSimilarTimesLength`, `CorrectReadsIdba_Validation`, `CorrectReadsIdba_MatchesHashAlignerCorrectReadsOracle` (140 rows, `idba_correct_oracle.jsonl`), `EstimateIdbaInsertDistance_MatchesEstimateDistanceOracle` (130 rows, `idba_insert_oracle.jsonl`), `EstimateIdbaInsertDistance_ValidityRule_AndValidation`, `AssembleDeBruijnMultiK_CorrectionIsTheIdentity_OnErrorFreeReads`; fuzz `AssemblyIdbaFuzzTests` (`CorrectReadsIdba_RandomInputs_HoldInvariants`, `MultiK_IdbaOptionCombinations_HoldInvariants`); MCP `ReadPairsMultiKTests.AssembleDeBruijnMultiK_IdbaOptions_DelegateToCore`.
+Changed existing expectations: `SequenceAssembler_DeBruijnMultiK_Tests.AssembleDeBruijnMultiK_MatchesIdbaUdKmerSetOracle` now passes `readAdjacencyEdges: false, correctReads: false` (the 60 rows are the implicit-edge model; expectations unchanged).
+
+## R4-WP9b addendum (2026-12-05): IDBA-UD ContigGraph + LocalAssembler (A21-33 remainder, F584-F589)
+
+API: `AssembleDeBruijnMultiK(..., contigGraph: IdbaContigGraphOptions? = null)`, `IdbaContigGraphOptions`; internal `IdbaContigGraph`, `IdbaBranchGroup`, `IdbaStdSort`, `IdbaFirstContigGraph`, `AssembleIdbaContigGraphMultiK`; MCP `assemble_de_bruijn_multik` (+ `idbaContigGraph`, `idbaBubble`, `idbaCoverage`, `idbaLocalAssembly`, `idbaInnerMinK`, `idbaInnerStep`). Evidence: R4-WP9b addendum.
+Oracles: `tools/review/oracles/B10/idba_contig_graph_oracle.py` (`ops` 80 rows `idba_contig_graph_ops_oracle.jsonl`, `pipe` 80 rows `idba_contig_graph_pipeline_oracle.jsonl`), `idba_std_sort_ref.cpp` (g++ record `idba_std_sort_gcc.jsonl`, 48 rows).
+Tests (`Unit/Alignment/SequenceAssembler_IdbaContigGraph_Tests`): `ContigGraphOperations_MatchOracle_80Cases`, `AssembleDeBruijnMultiK_ContigGraph_MatchesOracleTraceAndResult_80Cases`, `IdbaStdSort_MatchesGccStdSort_OnRecordedOutputs`, `ContigGraph_Percentile_NegativeProbabilityWrapsToZero`, `ContigGraph_RemoveBubble_KeepsHigherCountBranch_AndMergesIntoOneContig`, `IdbaContigGraph_Disabled_LeavesTheDefaultPipelineUnchanged`, `IdbaContigGraphOptions_Validate_RejectsBadInnerK`; fuzz `Fuzzing/AssemblyIdbaFuzzTests.AssembleDeBruijnMultiK_ContigGraph_RandomInputs_HoldInvariants`; MCP `Seqeron.Mcp.Alignment.Tests/ReadPairsMultiKTests.AssembleDeBruijnMultiK_IdbaContigGraphOptions_DelegateToCore`.
+Not modelled: `--pre_correction`, `ScaffoldGraph` scaffolding, long reads, contig-graph methods unused by idba_ud (see Evidence R4-WP9b).
+
+## R4-WP9c addendum (2026-12-05): SPAdes k iteration + graph simplification (A21-32, F600-F602)
+
+API: `SequenceAssembler.AssembleDeBruijnSpades(reads, kSizes, coverageBound = 0, meanCoverage = 0, careful = false, minContigLength = 0)` (`SequenceAssembler.Spades.cs`; opt-in, `AssembleDeBruijn`/`AssembleDeBruijnMultiK` unchanged); MCP `assemble_de_bruijn_spades` (reuses `AssemblyResultDto`).
+Oracle: `tools/review/oracles/B10/spades_oracle.py` (independent transcription of SPAdes `simplification.cpp`/`graph_simplification.hpp`/`tip_clipper.hpp`/`bulge_remover.hpp`/`path_processor.hpp`/`construction.cpp`/`spades_iteration_stage.py`), 130 rows `TestData/Assembly/spades_oracle.jsonl`.
+Tests (`Unit/Alignment/SequenceAssembler_DeBruijnSpades_Tests`): `AssembleDeBruijnSpades_MatchesSpadesSimplificationOracle` (130 rows: contigs, N50, genome-substring flag), `AssembleDeBruijnSpades_N50_IsNotBelowSingleK_ExceptOracleRecordedCases` (128/130), `AssembleDeBruijnSpades_ErrorFreeReads_ReconstructGenome`, `AssembleDeBruijnSpades_TipRemoved_OnlyWithSpadesLengthAndCoverageRule`, `AssembleDeBruijnSpades_ArgumentValidation`, `AssembleDeBruijnSpades_ReadsShorterThanKPlusOne_GiveNoContigs`; fuzz `Fuzzing/AssemblySpadesFuzzTests.AssembleDeBruijnSpades_RandomInputs_HoldInvariants` (120 random inputs: no throw, determinism, ACGT-only, canonical + sorted contigs, consistent stats); MCP `Mcp.Alignment.Tests/SpadesAssemblyTests.AssembleDeBruijnSpades_Binding_DelegatesToCore`, `ToolRegistrationContractTests` (+ `assemble_de_bruijn_spades`).
+Not modelled: k-mer coverage model (`coverageBound`/`meanCoverage` are parameters), parallel buffered bulge remover, GapClosing, MismatchCorrection, paired repeat resolution, SelfConjugateDisruptor (see Evidence R4-WP9c addendum).
+
+## R4-WP8b addendum (2026-12-05): explicit node / arc Tour Bus, `correctGraphLocally` (F545-F549)
+
+Behaviour: `AssembleDeBruijn(..., explicitTourBus: true)` (default; double-stranded model) runs Velvet's Tour Bus on an explicit node / arc / passage-marker graph (`VelvetGraph`, `VelvetCorrectedGraph`): arc moves and Dijkstra identity swap of `remapBackOfNode...`, `remapEmptyPathOntoMiddlePath`, ticket-list merging, `foldSymmetricalNode` arcs + hairpin arc, in-run concatenation, `concatenateGraph`, `clipTipsHard`; `extractSequence` excludes the join node; `false` = the earlier unitig-graph model; `VelvetLocalCorrection` = `correctGraphLocally`. MCP `assemble_de_bruijn.explicitTourBus`. Evidence: R4-WP8b addendum.
+Tests (`SequenceAssembler_VelvetExplicitTourBus_Tests`): `ExplicitTourBus_NodesArcsMergesAndKmers_MatchTheCTranscription_300Cases` (300 rows of `tourbus_explicit_oracle.jsonl`: graph after the loop / `concatenateGraph` / `clipTipsHard`, merge order, operation counts, k-mers; every operation reached), `CorrectGraphLocally_Statuses_MatchTheCTranscription_160Cases` (`tourbus_local_oracle.jsonl`), `CorrectGraphLocally_HandCase_TipAndSlowBranchAreHandicapped_NothingElse`, `SplitNodeDescriptor_SourceKeepsTheBack_TargetTakesTheFront_AndTheTwinsFollow`, `CreateArc_Hairpin_HasMultiplicityTwoAndIsItsOwnTwin_AnalogousArcDoublesAForwardReference`, `ConcatenateGraph_ChainOfSimpleNodes_AppendsDescriptorsAndSumsCoverage`, `ExplicitTourBus_ComparesTheBranchesAlone_WhileTheUnitigModelAlsoCountedTheJoinNode`, `ExplicitTourBus_Pipeline_KeepsTheInputKmers_IsStrandClosed_AndDiffersFromTheUnitigModel`; fuzz `AssembleDeBruijn_ExplicitTourBus_NeverThrows_AndKeepsInputKmers` (`AssemblyDeBruijnFuzzTests`); MCP `AssembleDeBruijn_ExplicitTourBus_DelegatesVelvetExplicitNodeArcGraph`. `SequenceAssembler_TourBusVelvetOrder_Tests` now passes `explicitTourBus: false` (regression test of the retained unitig model, 260 oracle rows).
+
+**R4-WP13 (F640-F643) tests.** `SequenceAssembler_PebbleVelvetResidual_Tests`: `ReadMarkers_MatchTheFillUpGraphWalkOracle` (140 rows `pebble_annot_oracle.jsonl`), `ReadMarkers_HandComputed_StartingAndEnteringReads` (two reads sharing a 12-mer, markers (0, 0) and (0, 8)), `EstimatedLibraries_AndAutoCoverage_MatchTheOracle` (140 rows `pebble_est_oracle.jsonl`, estimated insert lengths, `-exp_cov auto`, `estCov` 1e-12), `EstimatedInsertLength_ResolvesTheSameRepeatAsTheTrueInsertLength` (informational), `AutoCoverage_IsTheLengthWeightedMedianOfTheNodeCoverages`, `LibraryArguments_NullMeansEstimated_ZeroStillThrows`, `LocalCorrection_MatchesTheOracle_AndChangesManyResults` (150 rows `pebble_local_oracle.jsonl`, on and off). Regenerated corpora: `pebble_oracle`, `pebble_single_oracle`, `pebble_jumps_oracle`, `pebble_libs_oracle` (19 of 396 rows changed). Changed MCP expectation: `ResolveRepeatsPebbleExtensionsToolsTests` (second library without insert length is estimated; explicit 0 throws).
+Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R4-WP13 addendum).
+
+## R5-WP2 addendum (F670-F673): SPAdes k-mer coverage model, ParallelBulgeRemover, post simplification, opt-in removers
+
+API: `SequenceAssembler.AssembleDeBruijnSpades(reads, kSizes, double? coverageBound = null, double? meanCoverage = null, careful = false, minContigLength = 0, SpadesSimplificationOptions? options = null)` (`null` bounds = the k-mer coverage model per k; `SpadesSimplificationOptions`: parallel bulge remover and buffer constants, self-conjugate disruptor, `max_repeat_length`, `use_coverage_threshold`, `rcec`, early tip clipper, `min_identity`, hidden-EC remover); `FitSpadesKmerCoverageModel(histogram, ...)` -> `SpadesCoverageFit`, `SpadesKmerCoverageHistogram(reads, k)`; MCP `assemble_de_bruijn_spades` (new options) and `fit_spades_coverage_model` (`SpadesCoverageFitDto`).
+Oracles: `tools/review/oracles/B10/spades_covmodel_oracle.py` (real NLopt + scipy transcription; `expected` = the compiled SPAdes `kmer_coverage_model.cpp` via `spades_covmodel_real.sh`, 126 rows `spades_covmodel_oracle.jsonl`), `spades_oracle.py` R5 (`spades_r5_oracle.jsonl` 120, `spades_r5_parallel_big_oracle.jsonl` 4, `spades_r5_extras_oracle.jsonl` 460, `spades_r5_hec_oracle.jsonl` 185 rows).
+Tests (`Unit/Alignment/SequenceAssembler_DeBruijnSpadesR5_Tests`): `FitSpadesKmerCoverageModel_MatchesNloptOracle` (126 rows), `SpadesKmerCoverageHistogram_TwoRecordsPerCanonicalKPlusOneMer` (hand count `[4, 0, 0, 2]`), `FitSpadesKmerCoverageModel_HistogramOfAtMostTenCoverages_IsNotFitted`, `FitSpadesKmerCoverageModel_UseCoverageThreshold_TrustedBound`, `AssembleDeBruijnSpades_DefaultBounds_AreTheModelFit`, `AssembleDeBruijnSpades_ParallelBulgeRemoverRows_MatchOracle` (120 rows), `AssembleDeBruijnSpades_LargeBuffers_AtDefaultThresholds_MatchOracle` (4 rows above `SMALL_BUFFER_THR`), `AssembleDeBruijnSpades_PostSimplificationOptionRows_MatchOracle` (460 rows + option-sensitivity bounds), `AssembleDeBruijnSpades_HiddenEcRemoverRows_MatchOracle` (185 rows), `AssembleDeBruijnSpades_PalindromeGenome_SelfConjugateEdgeIsCutOnlyAboveMaxRepeatLength` (hand-derived 75/40/75 -> 27/75/75), `AssembleDeBruijnSpades_OptionValidation`; the R4-WP9c class `SequenceAssembler_DeBruijnSpades_Tests` (130 rows) is unchanged and passes with the new defaults. Fuzz (`Fuzzing/AssemblySpadesFuzzTests`): `AssembleDeBruijnSpades_RandomInputs_HoldInvariants` now draws null/explicit bounds and random options (parallel, buffer constants, disruptor, thresholds, rcec, early tip clipper, identity, hidden EC), 120 inputs; `FitSpadesKmerCoverageModel_RandomHistograms_HoldInvariants` (120 random histograms: no throw, determinism, integer `ecBound`, `estimatedMean` rule). MCP (`Mcp.Alignment.Tests/SpadesAssemblyTests`): `AssembleDeBruijnSpades_Binding_PassesSimplificationOptions`, `FitSpadesCoverageModel_Binding_DelegatesToCore`, `ToolRegistrationContractTests` (+ `fit_spades_coverage_model`).
+Not modelled: topology / reliability / thorn / multiplicity / max-flow EC removers and the topology tip clipper, `rcc`, GapClosing, MismatchCorrection, paired repeat resolution (see Evidence R5-WP2 addendum).
+
+
+## R6-WP2 addendum (F690-F695): IDBA-UD pre-correction, scaffolding, long reads
+
+API: `AssembleIdbaUd(reads, kSizes, minContigLength, minSupport, minCount, correctReads, correctionOptions, contigGraph, IdbaScaffoldOptions? scaffold, extraLibraries, longReads)` -> `IdbaUdResult(Assembly, Scaffolds)`; `ScaffoldIdba(contigs, maxK, libraries, IdbaScaffoldOptions?)` -> `IdbaScaffoldResult(Levels[Scaffolds, Library, Edges])`; `IdbaContigGraphOptions.PreCorrection` (default false); `AssembleIdbaContigGraphMultiK(..., longReads)`; MCP `assemble_idba_ud`, `assemble_de_bruijn_multik.idbaPreCorrection`.
+Oracle: `tools/review/oracles/B10/idba_scaffold_oracle.py` (`scaffold`: 150 cases -> `idba_scaffold_oracle.jsonl`; `pipeline`: 140 cases -> `idba_pipeline_ud_oracle.jsonl`; normal CDF table `idba_normal_cdf_table.txt` transcribed from `basic/math.cpp`).
+Tests (`Unit/Alignment/SequenceAssembler_IdbaScaffold_R6WP2_Tests`): `ScaffoldIdba_MatchesOracle_150Cases`, `AssembleIdbaUd_PreCorrectionLongReadsScaffolds_MatchesOracle_140Cases`, `PreCorrection_ChangesTheResultOnSomeInputs_AndIsOffByDefault`, `ScaffoldIdba_JoinsTwoContigsAcrossAGap_WithN`, `ScaffoldIdba_NoLibrary_ReturnsNoLevels_And_TrailingNTrimmed`, `IdbaNormalCdf_TableValues_And_Symmetry`, `AssembleIdbaUd_ArgumentValidation`.
+Fuzz (`Fuzzing/AssemblyR6Wp2FuzzTests`): `ScaffoldIdba_RandomContigsAndLibraries_HoldInvariants`, `ScaffoldIdba_IsDeterministic_AndInvalidLibrariesLeaveContigsAlone`, `AssembleIdbaUd_RandomReads_Deterministic_ScaffoldsNeverExceedContigs`. MCP: `IdbaUdSgaToolsTests.AssembleIdbaUd_*` (Mcp.Alignment.Tests).
+Not modelled: `ParseEdges(is_uneven)`, `AssembleMulti`, the `ContigGraph` methods idba_ud never calls (listed in the Evidence R6-WP2 addendum). Evidence: `docs/Evidence/ASSEMBLY-DBG-001-Evidence.md` (R6-WP2 addendum).
+
+
+## R6-WP1 addendum (F680-F689): SPAdes MismatchCorrection (default on) + opt-in topology family
+
+Tests (`Unit/Alignment/SequenceAssembler_DeBruijnSpadesR6_Tests`): `AssembleDeBruijnSpades_MismatchCorrectionRows_MatchOracle` (136 oracle rows, stage on and off; the stage changes 11 results), `AssembleDeBruijnSpades_MismatchCorrection_SingleK_OnlySubstitutesNucleotides` (36 single-k rows: contig count and lengths unchanged), `SpadesSimplificationOptions_DefaultsAreTheConfigInfoValues` (`correct_mismatches true`, topology off, `final_tc`/`dead_end` empty, block defaults 55/1500/200, 100/1500/2.5, 100/1500/15000, 3.5/250/1500), `AssembleDeBruijnSpades_ErrorFreeReads_AreNotChangedByMismatchCorrection` (empty k-mer map, genome reconstructed), `AssembleDeBruijnSpades_TopologyFamilyRows_MatchOracle` (135 rows, options on and off; 115 topology, 79 `final_tc`, 46 `dead_end`, 37 changed), `AssembleDeBruijnSpades_RelativeEdgeDisconnectorRows_MatchOracle` (135 rows `red`, with `expectedNoRed`: red alone changes 17), `AssembleDeBruijnSpades_RelativeEdgeDisconnector_Validation`, `AssembleDeBruijnSpades_ComplexTipClipperRows_MatchOracle` (276 rows, `expectedNoCtc`: ctc alone changes 13), `AssembleDeBruijnSpades_ComplexTipClipper_OptionDefaultsAndValidation`, `AssembleDeBruijnSpades_FinalTipClipperCondition_Parsing` (`{ disabled }` = none, all documented tokens, `nbr`/`mmm`/missing brace/`loop 0` rejected), `AssembleDeBruijnSpades_TopologyOptionValidation`, `AssembleDeBruijnSpades_TopologyOnlyOnTheLastK`. The R4-WP9c and R5 oracle classes now pass `CorrectMismatches = false` for the rows generated before the stage existed. MCP: `AssembleDeBruijnSpades_Binding_PassesMismatchAndTopologyOptions`. Fuzz: `AssemblySpadesFuzzTests` draws the new options (see Evidence R6-WP1).
+Not modelled: `mfec`, `rcc`, complex bulge remover, GapClosing (needs paired libraries), paired repeat resolution, BayesHammer.

@@ -1,0 +1,25 @@
+# S2.14 byte identity of the containers (sesa build, 4 threads, PSI on, --keep true; the S1 builder = Bench of 56456a72 with s25b_base_container.patch, head = dbe19407, new = the package); cmp of the whole files
+dna_10m s1 132515457 21718e29fe670d499912bb8d0ab2f823c2357174c9307d8143a44a5d9de60026
+dna_10m head 132515457 21718e29fe670d499912bb8d0ab2f823c2357174c9307d8143a44a5d9de60026
+dna_10m head cmp identical to s1
+dna_10m new 132515457 21718e29fe670d499912bb8d0ab2f823c2357174c9307d8143a44a5d9de60026
+dna_10m new cmp identical to s1
+rep_10m s1 142515458 924545d61c412898f0bae579ff20e76798c459afe7317c1aae3a7b20523c9021
+rep_10m head 142515458 924545d61c412898f0bae579ff20e76798c459afe7317c1aae3a7b20523c9021
+rep_10m head cmp identical to s1
+rep_10m new 142515458 924545d61c412898f0bae579ff20e76798c459afe7317c1aae3a7b20523c9021
+rep_10m new cmp identical to s1
+prot_1m s1 13640257 e48fc4ce430b7e0975d94e2e870cd8cfebc4b06b26c4345dac2c266e4b4491d5
+prot_1m head 13640257 e48fc4ce430b7e0975d94e2e870cd8cfebc4b06b26c4345dac2c266e4b4491d5
+prot_1m head cmp identical to s1
+prot_1m new 13640257 e48fc4ce430b7e0975d94e2e870cd8cfebc4b06b26c4345dac2c266e4b4491d5
+prot_1m new cmp identical to s1
+dna_100m s1 1325019393 d6717e642c1b1a1e51118b1d3c91154f0f1a61fcac89eb150b728c52b719b916
+dna_100m head 1325019393 d6717e642c1b1a1e51118b1d3c91154f0f1a61fcac89eb150b728c52b719b916
+dna_100m head cmp identical to s1
+dna_100m new 1325019393 d6717e642c1b1a1e51118b1d3c91154f0f1a61fcac89eb150b728c52b719b916
+dna_100m new cmp identical to s1
+IDDONE
+dna_500m head 6625019137 ab8da4b17cbf71226784d6214cd1707a03073fdbc33531c4f33e5c8358c6cfed
+dna_500m new 6625019137 ab8da4b17cbf71226784d6214cd1707a03073fdbc33531c4f33e5c8358c6cfed
+dna_500m new cmp identical to head

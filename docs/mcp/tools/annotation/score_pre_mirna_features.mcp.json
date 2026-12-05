@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "score_pre_mirna_features",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "MiRnaAnalyzer.ScorePreMiRnaFeatures",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3646",
+  "description": "Evaluate the in-repo pre-miRNA logistic model on supplied features (freeEnergy, amfe, mfei, gcContent, pairedFraction).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "freeEnergy": {
+        "type": "number",
+        "description": "MFE free energy (kcal/mol; finite)"
+      },
+      "amfe": {
+        "type": "number",
+        "description": "Adjusted MFE = 100*|dG|/length (finite, >= 0)"
+      },
+      "mfei": {
+        "type": "number",
+        "description": "MFEI = AMFE/(G+C)% (finite, >= 0)"
+      },
+      "gcContent": {
+        "type": "number",
+        "description": "G+C content as a fraction in [0, 1]"
+      },
+      "pairedFraction": {
+        "type": "number",
+        "description": "Fraction of nucleotides paired, 2*bp/length, in [0, 1]"
+      }
+    },
+    "required": [
+      "freeEnergy",
+      "amfe",
+      "mfei",
+      "gcContent",
+      "pairedFraction"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "naturalProbability": {
+        "type": "number",
+        "description": "P(natural pre-miRNA) in [0, 1]"
+      }
+    },
+    "required": [
+      "naturalProbability"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "freeEnergy must be finite"
+    },
+    {
+      "code": 1001,
+      "message": "amfe must be a finite value >= 0"
+    },
+    {
+      "code": 1001,
+      "message": "mfei must be a finite value >= 0"
+    },
+    {
+      "code": 1001,
+      "message": "gcContent must be in [0, 1]"
+    },
+    {
+      "code": 1001,
+      "message": "pairedFraction must be in [0, 1]"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Weak, unpaired, low-MFEI features score as background",
+      "input": {
+        "freeEnergy": -5.0,
+        "amfe": 7.0,
+        "mfei": 0.15,
+        "gcContent": 0.45,
+        "pairedFraction": 0.2
+      },
+      "output": {
+        "naturalProbability": "< 0.5"
+      }
+    }
+  ]
+}

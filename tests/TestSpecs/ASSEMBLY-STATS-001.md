@@ -5,7 +5,7 @@
 **Algorithm:** Assembly Statistics (N50 / L50 / Nx / Lx / auN, gap detection, contiguity summary)
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-06-13
+**Last Updated:** 2026-11-25
 
 ---
 
@@ -47,7 +47,9 @@
 | Method | Class | Type | Notes |
 |--------|-------|------|-------|
 | `CalculateStatistics(sequences)` | GenomeAssemblyAnalyzer | Canonical | Aggregates N50/L50/N90/L90/largest/smallest/totals/GC/gaps |
-| `CalculateNx(sortedLengths, totalLength, threshold)` | GenomeAssemblyAnalyzer | Canonical | Core Nx/Lx; inclusive ≥ threshold% |
+| `CalculateNx(sortedLengths, totalLength, threshold)` | GenomeAssemblyAnalyzer | Delegate | → `SequenceAssembler.CalculateNx` (single Nx/Lx core; NGx with a genome size) |
+| `CalculateNx(lengthsDescending, referenceLength, percentage)` | SequenceAssembler | Canonical | QUAST `NG50_and_LG50` port |
+| `CalculateStats(contigs, totalReads[, assembledReads])` | SequenceAssembler | Delegate | N50 via the canonical core |
 | `CalculateNx(lengths, threshold)` | GenomeAssemblyAnalyzer | Delegate | Sorts + totals, delegates to core overload |
 | `CalculateN50(lengths)` | GenomeAssemblyAnalyzer | Delegate | `CalculateNx(lengths, 50).Nx` |
 | `CalculateAuN(lengths)` | GenomeAssemblyAnalyzer | Canonical | Σl²/Σl |
@@ -87,6 +89,25 @@
 | M11 | FindGaps leading gap | "NNNNACGT" | one gap Start=0, End=3, Length=4 | INV-6 |
 | M12 | FindGaps trailing gap | "ACGTNNNN" | one gap Start=4, End=7, Length=4 | INV-6 |
 | M13 | FindGaps minGapLength filter | "ACGTNNACGTNNNNNNACGT", minGapLength=5 | one gap Length=6, Start=10, End=15 | INV-6 |
+
+#### 4.1b B10 review additions (2026-11-25; values from QUAST `N50.py` / `basic_stats.py`, Velvet `graphStats.c`)
+
+| ID | Test Case | Expected Outcome | Test |
+|----|-----------|------------------|------|
+| M14 | Nx on odd totals, ties, x = 0/100, zero lengths | QUAST table (Evidence) | `CalculateNx_MatchesQuastN50Py` (13 cases) |
+| M15 | NGx with a genome size; unreached → 0/0 | A@400: (50,3); NG90 (0,0) | `CalculateNx_GenomeSizeReference_MatchesQuastNG50` |
+| M16 | Total > int.MaxValue | {2e9,2e9,1}: N50 2e9/2, N100 1/3, cum 4000000001 | `CalculateNx_TotalAboveInt32_IsExact` |
+| M17 | x ∉ [0,100], unsorted/negative lengths | throws | `CalculateNx_InvalidInput_Throws` |
+| M18 | auN = QUAST `au_metric` | B 55.16393442622951 | `CalculateAuN_MatchesQuastAuMetric` |
+| M19 | GC = (G+C)/(A+C+G+T), IUPAC/N excluded | "ACGTRYSW" 0.5 | `CalculateStatistics_GcContent_MatchesQuastGcContent` |
+| M20 | Median = sample median | {4,3,2,1} 2.5 | `CalculateStatistics_MedianLength_IsSampleMedian` |
+| M21 | `SequenceAssembler.CalculateStats` N50 = QUAST | {4,3,2} 3; {2,1,1,1} 1; {14,10,5} 10 | `SequenceAssemblerTests.CalculateStats_N50_MatchesQuast`, `CalculateStats_ValidContigs_CalculatesN50`, `CalculateStats_N50_EqualsCanonicalGenomeAssemblyAnalyzerN50` |
+| M22 | AssembledReads = Velvet usedReads | OLC 2/3, DBG 2/4, RC 2/2 | `AssembleOLC_AssembledReads_*`, `AssembleDeBruijn_AssembledReads_*`, `AssembleDeBruijn_ReverseComplementOption_CountsOppositeStrandReadAsAssembled`, `CalculateStats_AssembledReads_*` |
+| M23 | `CalculateNxCurve` default deciles 10..90 ascending, QUAST oracle | Assembly B → (10,80,1)…(90,20,6) | `CalculateNxCurve_DefaultThresholds_AreDecilesInAscendingOrder_MatchQuastOracle`, `CalculateNxCurve_Oracle_500_400_300_200_100` |
+| M24 | `CalculateNxCurve` explicit thresholds: sorted, duplicates kept, 0/100, points = `CalculateNx` | {0,50,50,90,100} | `CalculateNxCurve_ExplicitThresholds_SortedAscending_DuplicatesKept`, `CalculateNxCurve_PointsEqualCalculateNx`, `CalculateNxCurve_EmptyLengths_ZerosAtEveryThreshold` |
+| M25 | Null / invalid input rejected eagerly (A3-3) | null lengths/thresholds, threshold ∉ [0,100], negative length, null sequence/bins | `CalculateNxCurve_NullAndInvalid_ThrowAtTheCall`, `NullAndInvalidInputs_ThrowEagerly`, `CalculateNx_InvalidInput_Throws` |
+| M26 | auN exact beyond double precision (A3-4) | Σl² > 2^53 / 2^63 | `CalculateAuN_BeyondDoublePrecision_MatchesExactQuastValue`, `CalculateAuN_SumOfSquaresAbove2Pow63_NoOverflow` |
+| C5 | Length histogram, bounds strictly increasing | half-open bins; unsorted throws | `CalculateLengthDistribution_BinsAndValidation` |
 
 ### 4.2 SHOULD Tests (Important edge cases)
 
@@ -215,12 +236,13 @@
 
 ## 6. Assumption Register
 
-**Total assumptions:** 2
+**Total assumptions:** 3
 
 | # | Assumption | Used In |
 |---|-----------|---------|
 | 1 | Empty input returns all-zero statistics / Nx=Lx=0 / auN=0 instead of `None`/throw (non-correctness-affecting API choice) | C1, C2, C3 |
-| 2 | `AssemblyStatistics.MedianLength` uses the upper-median convention; not part of the cited N50/L50/Nx/auN contract | (not asserted as a canonical value) |
+| 2 | ~~upper median~~ — resolved: sample median (M20) | M20 |
+| 3 | All-zero lengths give Nx=0, Lx=1 (QUAST); U counted as a valid GC base; IUPAC codes are not gaps | M14, M19 |
 
 ---
 
@@ -228,3 +250,24 @@
 
 1. **Project placement:** `GenomeAssemblyAnalyzer` lives in `Seqeron.Genomics.Chromosome` (not `Seqeron.Genomics.Alignment` as the Area→Project table suggests). Per the prompt, code is placed in the same project/class the sibling Registry entry uses; `Seqeron.Genomics.Tests` already references the Chromosome project. Decision: keep it in Chromosome.
 2. **By-area `CalculateNx(contigs, threshold)` / `CalculateN50(contigs)` signatures:** the checklist names 1-argument-style entry points; these are added as overloads/delegates over the existing 3-arg core. No conflict with evidence.
+
+## R1-WP4 addendum (2026-11-25): `nonAcgtAsGap` (A3-2) and auNG (A3-1)
+
+- A3-2: `CalculateStatistics(sequences, nonAcgtAsGap = true)`: every non-ACGT symbol (IUPAC, U, ...) is an N for the gap fields and the GC denominator (`len - count('N')` after `correct_seq`); the ASSEMBLY-STATS-001 deviation "U counts as a valid base" is resolved. Test: `CalculateStatistics_NonAcgtAsGap_FollowsQuastCorrectSeq` (+ MCP `AssemblyStatistics_NonAcgtAsGap_DefaultTrue`).
+- A3-1: `CalculateAuN(lengths, genomeSize)` = QUAST `au_metric(numlist, reference_length)`, exact 128-bit arithmetic; G <= 0 throws. Tests: `CalculateAuNG_GenomeSize_EqualsSumOfSquaresOverGenomeSize` (6 oracle rows incl. sum of squares > 2^63), `CalculateAuNG_GenomeSizeEqualToAssemblyLength_IsAuN`, `CalculateAuNG_EmptyLengths_ReturnsZero_AndInvalidInputsThrow`, MCP `AuN_GenomeSize_ComputesAuNG`.
+
+## R1-WP28 addendum (2026-12-03): MCP surface audit (A16-1, A16-2, A16-3)
+
+MCP `AssemblyUtilityToolsTests`: `FilterByLength_Binding_BoundsAreInclusive_AndOrderIsKept`, `SortByLength_Binding_IsStable_DescendingByDefault`. Tool-registration contract tests list the new tool names.
+
+## Test inventory (generated by WP30, A18-3)
+
+Current `[Test]`/`[TestCase]`/`[Property]` methods of the test classes that exercise this unit (enumerated by script `scratchpad/specdiff`-style scan; replaces the stale `#region` lists of the pre-WP30 `SequenceAssemblerTests`). Historic names in the audit sections above that no longer exist are the *old* tests recorded for the audit trail.
+
+**`AssemblyStatsFuzzTests`** (`Fuzzing/AssemblyStatsFuzzTests.cs`, 18 test methods): `Nx_DocWorkedExample_N50Is70_L50Is2`, `Nx_HandComputedSet_N50Is8_L50Is2`, `AuN_DocWorkedExample_MatchesSumOfSquaresOverTotal`, `Statistics_DocSet_TotalCountMeanN50AllDocumented`, `Statistics_EmptyAssembly_AllZeroRecord_NoDivideByZero`, `Nx_EmptyLengths_ReturnsZeroNxZeroLx`, `Nx_AllZeroLengthContigs_TotalZero_ReturnsZero`, `AuN_EmptyAssembly_ReturnsZero`, `Nx_SingleContig_N50IsItsLength_L50IsOne`, `Statistics_SingleContig_AllStatsEqualItsLength`, `Nx_RandomSingleContig_AlwaysItsLengthRankOne`, `Nx_TwoEqualContigs_FirstAlreadyReachesExactly50Percent`, `Nx_ThreeEqualContigs_L50IsCeilHalf`, `Nx_EqualLengthContigs_N50IsL_L50IsCeilHalf_AllK`, `Nx_OddTotal_InclusiveIntegerExactBoundary`, `Nx_ExactlyAtFiftyPercent_InclusiveSelectsThatContig`, `Nx_OneDominantContig_N50IsDominant_L50One`, `Statistics_RandomLengthSets_WellFormed_MatchOracle_Deterministic`
+
+**`GenomeAssemblyAnalyzerTests`** (`Unit/Chromosome/GenomeAssemblyAnalyzerTests.cs`, 22 test methods): `AnalyzeGapDistribution_CalculatesStats`, `AnalyzeScaffolds_WithGaps_IdentifiesContigs`, `ExtractContigs_FromScaffold_ReturnsContigs`, `ExtractContigs_ShortContig_Filtered`, `AssessCompleteness_AllFound_Returns100Percent`, `AssessCompleteness_NoneFound_ReturnsMissing`, `AssessCompleteness_EmptyMarkers_ReturnsZero`, `EstimateCompletenessFromKmers_ValidSpectrum_ReturnsEstimates`, `FindRepetitiveRegions_RepeatedKmers_Detected`, `FindTandemRepeats_SimpleTandem_Detected`, `FindTandemRepeats_NoRepeats_ReturnsEmpty`, `CalculateRepeatContent_CalculatesPercentage`, `CompareAssemblies_IdenticalAssemblies_JaccardOneMashZero`, `CompareAssemblies_DisjointAssemblies_JaccardZeroMashOne`, `FindSyntenicBlocks_IdenticalSequences_FindsBlock`, `CalculateLocalQuality_ReturnsWindowMetrics`, `FindSuspiciousRegions_HighNContent_Detected`, `FindSuspiciousRegions_LowComplexity_Detected`, `FilterByLength_FiltersCorrectly`, `SortByLength_SortsDescending`, `CalculateLengthDistribution_BinsCorrectly`, `CalculateRepeatContent_EmptyInput_ReturnsZeros`
+
+**`GenomeAssemblyAnalyzer_AssemblyStatistics_Tests`** (`Unit/Chromosome/GenomeAssemblyAnalyzer_AssemblyStatistics_Tests.cs`, 44 test methods): `CalculateNx_AssemblyAThreshold50_ReturnsN50_70_L50_2`, `CalculateNx_AssemblyAThreshold90_ReturnsN90_30_L90_5`, `CalculateNx_HigherThreshold_NxNonIncreasingAndLxNonDecreasing`, `CalculateNx_CumulativeExactlyAtThreshold_SelectsThatContig`, `CalculateNx_SingleContig_ReturnsThatLengthAndCountOne`, `CalculateNx_EmptyInput_ReturnsZeros`, `CalculateNx_UnsortedLengthsThreshold50_ReturnsN50_70_L50_2`, `CalculateN50_UnsortedAssemblyA_Returns70`, `CalculateNx_AssemblyB_ReturnsN50_50_L50_3`, `CalculateAuN_KnownLengths_EqualsSumOfSquaresOverTotal`, `CalculateAuN_AssemblyA_Equals16700Over290`, `CalculateAuNG_GenomeSize_EqualsSumOfSquaresOverGenomeSize`, `CalculateAuNG_GenomeSizeEqualToAssemblyLength_IsAuN`, `CalculateAuNG_EmptyLengths_ReturnsZero_AndInvalidInputsThrow`, `CalculateAuN_EmptyInput_ReturnsZero`, `CalculateNx_MatchesQuastN50Py`, `CalculateNx_GenomeSizeReference_MatchesQuastNG50`, `CalculateNx_TotalAboveInt32_IsExact`, `CalculateNx_InvalidInput_Throws`, `NullAndInvalidInputs_ThrowEagerly`, `CalculateAuN_BeyondDoublePrecision_MatchesExactQuastValue`, `CalculateAuN_SumOfSquaresAbove2Pow63_NoOverflow`, `CalculateNxCurve_DefaultThresholds_AreDecilesInAscendingOrder_MatchQuastOracle`, `CalculateNxCurve_Oracle_500_400_300_200_100`, `CalculateNxCurve_ExplicitThresholds_SortedAscending_DuplicatesKept`, `CalculateNxCurve_PointsEqualCalculateNx`, `CalculateNxCurve_EmptyLengths_ZerosAtEveryThreshold`, `CalculateNxCurve_NullAndInvalid_ThrowAtTheCall`, `CalculateAuN_MatchesQuastAuMetric`, `CalculateStatistics_AssemblyA_AggregatesContiguityMetrics`, `CalculateStatistics_AllGcContig_GcContentIsOne`, `CalculateStatistics_WithGap_AggregatesGapStats`, `CalculateStatistics_GcContent_MatchesQuastGcContent`, `CalculateStatistics_NonAcgtAsGap_FollowsQuastCorrectSeq`, `CalculateStatistics_MedianLength_IsSampleMedian`, `CalculateStatistics_EmptyInput_ReturnsAllZeros`, `CalculateStatistics_AllNContig_IsEntirelyGap`, `FindGaps_SingleInteriorGap_ReportsExactCoordinates`, `FindGaps_LeadingGap_ReportsFromIndexZero`, `FindGaps_TrailingGap_ReportsToLastIndex`, `FindGaps_MinGapLengthFilter_KeepsOnlyLongGap`, `FindGaps_NoGaps_ReturnsEmpty`, `FindGaps_TwoSeparatedGaps_ReportsBothExactly`, `CalculateLengthDistribution_BinsAndValidation`
+
+**`GenomeAssemblyAnalyzer_MutationKillers6_Tests`** (`Unit/Chromosome/GenomeAssemblyAnalyzer_MutationKillers6_Tests.cs`, 3 test methods): `AssessCompleteness_SingleAndDuplicatedMarkers_ExactDuplicationPercent`, `CalculateLocalQuality_MultipleWindows_ExactCountAndOffsetSize`, `CompareAssemblies_DisjointHasZeroAlignedFractions`

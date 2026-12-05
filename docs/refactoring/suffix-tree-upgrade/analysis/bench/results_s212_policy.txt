@@ -1,0 +1,16 @@
+The package-end policy of work package S2.12 (run_package_end_policy.sh, one stage at a time on an idle machine; the first four stages at the head edd215da, the others at 222840b3; the commits after them are documents and the explicit Vectors test BenchFacadeIdentityTests)
+python  (analysis/ci, unittest discover): Ran 63 tests, OK
+workflow (check_deep_workflow.py): all checks hold
+build   (Release build of the Esa tests and the projects they reference): 0 Warning(s), 0 Error(s)
+default (SuffixTree.Esa.Tests): Passed!  Failed: 0, Passed: 14758, Skipped: 39, Total: 14797, Duration 41 m 48 s; skip accounting: 39 skipped = the 39 listed, 1251 explicit not selected, 0 unlisted (the default set grew by 184 from 14,574: BuildCancellationTests 55, BuildLockTests 38, BuildOptionsValidationTests 23, BuildProgressTests 20, BuildResultTests 17, FacadeFamiliesTests 26, CancellationPlumbingLintTests 3, HeldOutputFileTests 2)
+persistent (SuffixTree.Persistent.Tests): Passed 672 of 672 (16 s)
+emproto (SuffixTree.EmProto.Tests): Passed 533, Skipped 3, Total 536 (15 m 21 s)
+exhaustive (Category=Exhaustive): Passed 82 of 82 (18 m 24 s)
+fuzz (Category=Fuzz): Passed 41 of 41 (17 m 38 s)
+harness (FullDifferentialFuzzTests, ESA_FUZZ_SEED=20261205 ESA_FUZZ_BUDGET_S=600 ESA_FUZZ_HANG_S=900): master seed 20261205, 725.6 s, 195,634 cases, 0 failure(s) (lanes: tiny 2825, small 972, large 55, xl 4, corruption 191,714)
+large (Category=Large, once, zero red before): Passed 434 of 434 (19 m 35 s); no unexpected failure, none expected red
+checked (build -p:EsaBounds=true, ESA_EXPECT_BOUNDS=true): Passed 14777, Skipped 20, Total 14797 (38 m 42 s); skip accounting: 20 skipped = the 20 listed, 1251 explicit not selected, 0 unlisted. The checked race test ReadsRacingDispose_OfAFileBackedTree_... took 697 s (the bound is 20 min)
+SuffixTree.Tests: Passed 494 of 494
+SuffixTree.Mcp.Core.Tests: Passed 137 of 137
+apps/SuffixTree.Esa.Bench and apps/SuffixTree.EmProto: Release build, 0 Warning(s), 0 Error(s)
+The first run of the default set, at 47775d09, had 4 red: SesaAuditTests.TheStateAtTheHookPoints_..., IngestOptionsTests.ANonExistentWorkDirectory_IsMade_..., StreamInputTests.TheSpool_... (three tests of earlier packages that pinned what R02 and the held handle change) and my latency test AfterARequestAtAnyOperationOfTheBuild_...(3,60000): all four were fixed (PROGRESS-S2.md, S2.12 hand-off, item 8) and the default set was run again from the start.

@@ -1,0 +1,49 @@
+# S2.11 gate 4: the text path at 10^8 (dna_100m.txt), the Bench build of the start head (H, null Hn) against the build of this package (N); 11 rounds, run_s214_arms.py build, 4 threads, defaults, fresh process per figure
+== arms_text_1e8.tsv: 11 rounds, arms ['H', 'Hn', 'N']
+-- seconds
+   H      median     27.386  [26.527 - 28.653]  n=11
+   Hn     median     27.529  [25.442 - 29.505]  n=11
+   N      median     27.413  [26.048 - 29.657]  n=11
+   Hn     / H: ratio of the medians 1.0052   median of the per-round ratios 1.0104  [0.9290 - 1.1078]
+   N      / H: ratio of the medians 1.0010   median of the per-round ratios 1.0082  [0.9304 - 1.1130]
+-- rssanon_peak_mb
+   H      median    153.346  [152.625 - 157.041]  n=11
+   Hn     median    153.489  [152.879 - 153.874]  n=11
+   N      median    153.481  [152.805 - 154.481]  n=11
+   Hn     / H: ratio of the medians 1.0009   median of the per-round ratios 0.9991  [0.9798 - 1.0059]
+   N      / H: ratio of the medians 1.0009   median of the per-round ratios 1.0025  [0.9762 - 1.0042]
+
+round	arm	seconds	rssanon_peak_mb	result
+0	H	27.146861847	152.625152	ok
+0	Hn	28.05531274	153.530368	ok
+0	N	26.047838062	153.00608	ok
+1	Hn	26.525334216	153.378816	ok
+1	N	26.445810734	153.612288	ok
+1	H	26.526909011	152.9856	ok
+2	N	29.642862506	154.48064	ok
+2	H	26.634035759	153.890816	ok
+2	Hn	29.505393425	153.653248	ok
+3	H	28.057331423	153.772032	ok
+3	Hn	27.13128455	153.628672	ok
+3	N	26.519404599	153.419776	ok
+4	Hn	25.441971659	153.718784	ok
+4	N	26.767994496	153.481216	ok
+4	H	27.385713929	153.034752	ok
+5	N	29.656628531	153.55904	ok
+5	H	26.672129057	153.923584	ok
+5	Hn	27.275578333	153.489408	ok
+6	H	27.760531571	152.952832	ok
+6	Hn	28.253507988	153.321472	ok
+6	N	28.819290058	152.805376	ok
+7	Hn	28.08585523	153.874432	ok
+7	N	26.658218376	153.305088	ok
+7	H	28.653452148	157.04064	ok
+8	N	27.809026246	154.05056	ok
+8	H	27.572179512	153.72288	ok
+8	Hn	27.860130217	153.06752	ok
+9	H	27.083097411	153.346048	ok
+9	Hn	27.436869951	152.879104	ok
+9	N	27.412967668	153.997312	ok
+10	Hn	27.528876013	152.8832	ok
+10	N	28.270692448	153.427968	ok
+10	H	28.03999064	152.793088	ok

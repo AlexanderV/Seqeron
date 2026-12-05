@@ -10,6 +10,9 @@ namespace Seqeron.Mcp.Chromosome.Models;
 /// </summary>
 public record NamedSequence(string Id, string Sequence);
 
+/// <summary>One external splice-site score of miniprot's <c>--spsc</c> file: contig name, 0-based position, strand, type D (donor) or A (acceptor), score.</summary>
+public record SpliceSiteScore(string Contig, long Position, string Strand, string Type, int Score);
+
 /// <summary>
 /// Chromosome descriptor used for karyotype analysis.
 /// </summary>
@@ -73,7 +76,7 @@ public record GapDistributionResult(
     double MeanLength,
     double MedianLength,
     int MaxLength,
-    IReadOnlyDictionary<string, int> TypeCounts);
+    IReadOnlyDictionary<string, int> AgpComponentTypeCounts);
 
 /// <summary>
 /// Contig entry inside a scaffold (replaces value-tuple in source ScaffoldStructure).
@@ -95,12 +98,30 @@ public record ScaffoldStructuresResult(IReadOnlyList<ScaffoldStructureItem> Item
 
 public record NamedSequencesResult(IReadOnlyList<NamedSequence> Items);
 
+/// <summary>
+/// Result of <c>estimate_completeness_from_kmers</c> (GenomeAssemblyAnalyzer.KmerCompletenessEstimate).
+/// Assembly fields are null without an assembly; <see cref="QualityValue"/> is null when unbounded
+/// (no assembly-only k-mers) or undefined (no assembly k-mers).
+/// </summary>
 public record KmerCompletenessResult(
-    double Completeness,
+    double? Completeness,
     double ErrorRate,
-    long EstimatedGenomeSize);
+    long EstimatedGenomeSize,
+    int K,
+    int SolidThreshold,
+    int PeakCoverage,
+    long TotalKmers,
+    long ErrorKmers,
+    long SolidKmers,
+    long? AssemblySolidKmers,
+    long? AssemblyKmers,
+    long? AssemblyOnlyKmers,
+    double? AssemblyErrorRate,
+    double? QualityValue);
 
 public record RepetitiveRegion(string SequenceId, int Start, int End, int Copies);
+
+public record MarkerHitsResult(IReadOnlyList<SourceGa.MarkerHit> Items);
 
 public record RepetitiveRegionsResult(IReadOnlyList<RepetitiveRegion> Items);
 
@@ -109,7 +130,7 @@ public record TandemRepeat(
     int Start,
     int End,
     string Unit,
-    int Copies,
+    double Copies,
     double Purity);
 
 public record TandemRepeatsResult(IReadOnlyList<TandemRepeat> Items);
@@ -130,6 +151,9 @@ public record SyntenicBlockItem(
 
 public record SyntenicBlocksResult(IReadOnlyList<SyntenicBlockItem> Items);
 
+// ===== WP24 (A13-3/A13-4): nucmer anchor extension + delta-filter =====
+public record NucmerAlignmentsResult(IReadOnlyList<Seqeron.Genomics.Chromosome.GenomeAssemblyAnalyzer.NucmerAlignment> Items, string? Sam = null);
+
 public record LocalQualityWindow(
     string SequenceId,
     int Position,
@@ -145,10 +169,89 @@ public record SuspiciousRegion(
     int Start,
     int End,
     string Reason,
-    double Score);
+    double MaxGcDeviation,
+    double MaxNFraction,
+    double MaxDustScore);
 
 public record SuspiciousRegionsResult(IReadOnlyList<SuspiciousRegion> Items);
 
 public record LengthDistributionResult(IReadOnlyDictionary<string, int> Distribution);
 
 #endregion
+
+// ---- GenomeScope 2.0 k-mer spectrum fit (B10 R1-WP23, A11-4) ----
+public record KmerHistogramBin(int Coverage, long Frequency);
+
+public record GenomeScopeFitResult(
+    int Ploidy, int K, double Repetitiveness, IReadOnlyList<double> Heterozygosities, double Heterozygosity,
+    double KmerCoverage, double KmerCoverageStdErr, double Bias, double ModelLength, double GenomeSize,
+    double RepeatLength, double UniqueLength, double RepeatFraction, double ErrorRate, double ErrorKmers,
+    double TotalKmers, double Deviance, int Round, int Topology = 0);
+
+// ---- Spliced protein-to-genome alignment (B10 R1-WP23, A11-3b) ----
+public record SplicedProteinHitsResult(IReadOnlyList<SourceGa.SplicedProteinHit> Items);
+
+/// <summary>One region of <c>map_miniprot_protein</c>; contig coordinates are forward, 0-based, end exclusive.</summary>
+public record MiniprotRegionItem(string SequenceId, char Strand, long Start, long End, int ProteinStart, int ProteinEnd, int ChainScore,
+    int UngappedChainScore, int AnchorCount, int Parent, int SubCount, bool WindowAligned, long WindowStart, long WindowEnd);
+
+/// <summary>Result of <c>map_miniprot_protein</c>.</summary>
+public record MiniprotMappingResult(long BlockCount, long KmerBlockPairs, int QuerySketchSize, int MaxOccurrence, int AnchorCount, int PreChainedAnchorCount,
+    int ChainCount, IReadOnlyList<MiniprotRegionItem> Regions);
+
+// ---- R3-WP4b (A20-19): tools for public APIs without one ----
+public record DeltaTextResult(string Delta);
+
+// ===== R4-WP11c: promer (protein MUMmer) =====
+public record PromerAlignmentsResult(IReadOnlyList<Seqeron.Genomics.Chromosome.GenomeAssemblyAnalyzer.PromerAlignment> Items, string Delta);
+
+public record PromerClustersResult(IReadOnlyList<Seqeron.Genomics.Chromosome.GenomeAssemblyAnalyzer.PromerCluster> Items, string ClusterText);
+
+public record PromerAnchorsResult(IReadOnlyList<Seqeron.Genomics.Chromosome.GenomeAssemblyAnalyzer.PromerAnchor> Items);
+
+public record PromerPreproResult(string Text);
+
+public record OrfSegmentItem(string ContigId, int Start, int End, string Strand, int Frame, string Protein, string TargetName);
+
+public record OrfSegmentsResult(IReadOnlyList<OrfSegmentItem> Items);
+
+public record WindowExon(int NucStart, int NucEnd, int ResidueStart, int ResidueEnd);
+
+public record WindowIntron(int Start, int End);
+
+public record SplicedWindowResult(
+    bool Aligned, int Score, int NucStart, int NucEnd, int ResidueStart, int ResidueEnd, int Identities, int Frameshifts,
+    IReadOnlyList<WindowExon> Exons, IReadOnlyList<WindowIntron> Introns,
+    int StopCodons = 0, int DistStop = -1, bool HasTerminalStop = false, IReadOnlyList<int>? ExonStopCodons = null);
+
+public record HmmerDomainRowInput(
+    string TargetName, int TargetLength, int QueryLength, double SequenceScore, int HmmFrom, int HmmTo, int EnvFrom, int EnvTo);
+
+public record ProfileDomainRowsInput(
+    string Id, double ScoreCutoff, double MeanLength, double Sigma, IReadOnlyList<HmmerDomainRowInput> Rows);
+
+public record ProfileCallItem(string ProfileId, string Class, IReadOnlyList<string> GeneIds, double? BestScore);
+
+public record ProfileClassificationResult(SourceGa.CompletenessResult Summary, IReadOnlyList<ProfileCallItem> Calls);
+
+public record MixtureCoefficientsResult(bool IsZeroModel, IReadOnlyList<double> Coefficients);
+
+public record AgpTextResult(string Agp, int Objects);
+
+public record WindowMaskerCountsResult(
+    string Format, int UnitSize, int TLow, int TExtend, int TThreshold, int THigh, int UnitCount, string? Text, string? Base64);
+
+public record ReferenceAlignmentsResult(IReadOnlyList<SourceGa.ReferenceAlignment> Items);
+
+/// <summary>show_snps_assemblies result: the typed show-snps records and the show-snps text (flags as requested).</summary>
+public record ShowSnpsResult(IReadOnlyList<SourceGa.SnpRecord> Snps, string Text);
+
+public record BuscoScoreCutoff(string Id, double Score);
+
+public record BuscoScoreCutoffsResult(IReadOnlyList<BuscoScoreCutoff> Items);
+
+public record BuscoLengthCutoff(string Id, double MeanLength, double Sigma);
+
+public record BuscoLengthCutoffsResult(IReadOnlyList<BuscoLengthCutoff> Items);
+
+public record AgpComponentTypeResult(string ComponentType, bool UnknownSize);

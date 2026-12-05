@@ -61,7 +61,8 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///             finite and ≥ 0, StemBasePairs/LoopSize/Length ≥ 0, span widths consistent.
 ///   INV-CL-3  (NO-NaN ON EXTREME GC — the headline hazard): MFEI = AMFE/(G+C)%. A homopolymer
 ///             with no G/C (all-A, all-U) has (G+C)% = 0; a naive MFEI would be 0/0 = NaN or
-///             DivByZero. CalculateMfeIndex guards (length≤0 || gcPercent≤0) → 0, so MFEI is a
+///             DivByZero. The folder-derived feature path reports a guarded 0 (the public
+///             CalculateMfeIndex rejects gcPercent ≤ 0 with ArgumentOutOfRange, F48), so MFEI is a
 ///             finite 0, GcContent = 0, and the classification probability is finite. All-G /
 ///             all-C (GC = 100%) is the opposite extreme — finite, no overflow.
 ///   INV-CL-4  (PROBABILITY ∈ [0,1], no overflow escape): P(natural) = sigmoid(z) ∈ (0,1) for any
@@ -257,7 +258,7 @@ public class MiRnaClassifyFuzzTests
     /// <summary>
     /// BE+MC — "extreme GC": the headline numerical hazard. MFEI = AMFE/(G+C)%, so a homopolymer
     /// with NO G or C (all-A, all-U) drives the denominator (G+C)% to 0 — a naive MFEI would be
-    /// 0/0 = NaN or a DivideByZero. CalculateMfeIndex guards (gcPercent ≤ 0) → 0, so MFEI is a
+    /// 0/0 = NaN or a DivideByZero. The folder-derived feature path reports a guarded 0 (public CalculateMfeIndex throws, F48), so MFEI is a
     /// finite 0 and GcContent is 0. The opposite extreme (all-G, all-C ⇒ GC = 100%) must likewise
     /// be finite, with no overflow. None of these self-pairing-free homopolymers is a natural
     /// pre-miRNA. We assert finite features, a finite probability, and the background call at both
@@ -267,17 +268,18 @@ public class MiRnaClassifyFuzzTests
     [CancelAfter(60_000)]
     public void Classify_ExtremeGc_NoNaNMfei_FiniteProbability()
     {
-        // Direct unit pin on the MFEI helper: GC% = 0 ⇒ guarded to 0, never 0/0 = NaN.
-        double mfeiGcZero = CalculateMfeIndex(-10.0, 60, 0.0);
-        double.IsNaN(mfeiGcZero).Should().BeFalse("MFEI(GC%=0) must be the guarded 0, not 0/0 = NaN (INV-CL-3)");
-        mfeiGcZero.Should().Be(0.0, "the (G+C)%=0 denominator edge is guarded to 0, not a division");
+        // Direct pin on the public MFEI helper (R3-A9): GC% = 0 is undefined (÷0) ⇒ rejected, never 0/0 = NaN;
+        // the folder-derived feature path reports the guarded 0 (asserted end-to-end below).
+        var gcZero = () => CalculateMfeIndex(-10.0, 60, 0.0);
+        gcZero.Should().Throw<ArgumentOutOfRangeException>("MFEI(GC%=0) is undefined, not a silent 0 / NaN (INV-CL-3)");
         // GC% = 100 is the opposite extreme — a normal finite division.
         double mfeiGcFull = CalculateMfeIndex(-30.0, 60, 100.0);
         double.IsNaN(mfeiGcFull).Should().BeFalse("MFEI(GC%=100) is a finite division (INV-CL-3)");
         mfeiGcFull.Should().BeApproximately((100.0 * 30.0 / 60.0) / 100.0, 1e-12,
             "MFEI = (100·|ΔG°|/length)/(G+C)% — hand-traced at GC% = 100");
-        // Length = 0 edge is also guarded (no DivByZero on the AMFE 100·|ΔG°|/length term).
-        CalculateMfeIndex(-5.0, 0, 50.0).Should().Be(0.0, "length 0 is guarded to MFEI 0, not /0");
+        // Length = 0 edge is rejected (no DivByZero on the AMFE 100·|ΔG°|/length term).
+        var len0 = () => CalculateMfeIndex(-5.0, 0, 50.0);
+        len0.Should().Throw<ArgumentOutOfRangeException>("length 0 is invalid input, not a silent MFEI 0");
 
         // End-to-end: GC-extreme homopolymers through the full classifier.
         foreach (char b in new[] { 'A', 'U', 'G', 'C' })

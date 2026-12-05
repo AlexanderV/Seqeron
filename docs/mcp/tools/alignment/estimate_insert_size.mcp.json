@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "estimate_insert_size",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.EstimateInsertSize",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.BesstEstimators.cs#L115",
+  "description": "Library insert-size mean/stddev from the template lengths of mapped pairs as BESST 2.2.8 does (libmetrics.get_metrics/getdistr): (1) tail trimming: repeat { drop observations farther than 1.5*MaxObsDistr(n, 0.95) standard deviations from the mean (normal quantile, Abramowitz & Stegun 26.2.23) and recompute } until none is dropped; (2) contig-length bias adjustment: each insert size i is weighted 1/max(S_i - (i-1)*N_i, 10000) with N_i, S_i = number and total length of the (<= maxContigs longest, BESST 1000) contigs not shorter than i (weights constant without contigLengths); mean, population stddev, skewness, median and the windowed mode of the weighted histogram; (3) log-normal decision: skewness > 0.5 and ln(median) > ln(mode) gives logNormalMu = ln(median), logNormalSigma = sqrt(ln(median) - ln(mode)). Insert = |tlen| for FR libraries, |tlen| + 2*read length for RF (the caller's job).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "observedInserts": {
+        "type": "array",
+        "description": "Insert sizes (>= 0) of the uniquely, properly mapped pairs."
+      },
+      "contigLengths": {
+        "type": "array",
+        "description": "Lengths of the assembly's contigs (the maxContigs longest are used) for the bias weights; omit for constant weights."
+      },
+      "minObservations": {
+        "type": "integer",
+        "description": "Minimum number of observations (>= 3); BESST requires more than 1000 (default 1000).",
+        "default": 1000
+      },
+      "maxContigs": {
+        "type": "integer",
+        "description": "Number of longest contigs used for the bias weights (>= 1; BESST uses 1000, default 1000).",
+        "default": 1000
+      }
+    },
+    "required": [
+      "observedInserts"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "mean": {
+        "type": "number",
+        "description": "Mean of the bias-adjusted distribution (mu_adj)."
+      },
+      "stdDev": {
+        "type": "number",
+        "description": "Population standard deviation of the adjusted distribution (sigma_adj)."
+      },
+      "skewness": {
+        "type": "number",
+        "description": "Skewness of the adjusted distribution (skew_adj)."
+      },
+      "unadjustedMean": {
+        "type": "number",
+        "description": "Mean after tail trimming, before the bias adjustment."
+      },
+      "unadjustedStdDev": {
+        "type": "number",
+        "description": "Sample standard deviation after tail trimming."
+      },
+      "unadjustedSkewness": {
+        "type": "number",
+        "description": "Skewness after tail trimming."
+      },
+      "median": {
+        "type": "number",
+        "description": "Median of the adjusted distribution."
+      },
+      "mode": {
+        "type": "number",
+        "description": "Windowed mode of the adjusted distribution."
+      },
+      "logNormal": {
+        "type": "boolean",
+        "description": "True when skewness > 0.5 and ln(median) > ln(mode)."
+      },
+      "logNormalMu": {
+        "type": "number",
+        "description": "ln(median) when logNormal, else 0."
+      },
+      "logNormalSigma": {
+        "type": "number",
+        "description": "sqrt(ln(median) - ln(mode)) when logNormal, else 0."
+      },
+      "observations": {
+        "type": "integer",
+        "description": "Number of insert sizes given."
+      },
+      "retained": {
+        "type": "integer",
+        "description": "Number kept by the tail trimming."
+      }
+    },
+    "required": [
+      "mean",
+      "stdDev",
+      "skewness",
+      "unadjustedMean",
+      "unadjustedStdDev",
+      "unadjustedSkewness",
+      "median",
+      "mode",
+      "logNormal",
+      "logNormalMu",
+      "logNormalSigma",
+      "observations",
+      "retained"
+    ]
+  },
+  "errors": [
+    {
+      "message": "ArgumentException: observedInserts is null, fewer than minObservations observations, a negative insert or contig length, or no observation inside the usable insert range"
+    },
+    {
+      "message": "ArgumentOutOfRangeException: minObservations < 3"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Example 1",
+      "input": {
+        "observedInserts": "[490, 510, 490, 510, ... x 200, 5000, 5000]",
+        "contigLengths": [
+          100000,
+          100000,
+          100000
+        ],
+        "minObservations": 30
+      },
+      "output": {
+        "mean": 500.001005,
+        "stdDev": 9.999999949,
+        "skewness": -0.000201,
+        "unadjustedMean": 500,
+        "unadjustedStdDev": 10.025094,
+        "unadjustedSkewness": 0,
+        "median": 511,
+        "mode": 513,
+        "logNormal": false,
+        "logNormalMu": 0,
+        "logNormalSigma": 0,
+        "observations": 202,
+        "retained": 200
+      }
+    }
+  ]
+}

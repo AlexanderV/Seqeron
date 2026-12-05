@@ -22,7 +22,6 @@ public class ProbeDesigner_GenomeIndexRanking_Tests
     {
         StructureScreen = ProbeDesigner.ProbeStructureScreen.Heuristic,
     };
-    private static readonly global::SuffixTree.ISuffixTree Index = global::SuffixTree.SuffixTree.Build(Fixture.Genome);
 
     private static List<ProbeDesigner.Probe> Candidates(ThermodynamicProbeDesigner.ProbeParameters param)
     {
@@ -229,6 +228,7 @@ public class ProbeDesigner_GenomeIndexRanking_Tests
     // genome = X + T10 + X + T10 + Y, target = X + Y. Every 50–60-mer inside X occurs twice, every one inside Y once,
     // and the top raw-score candidates all lie in X — so the old maxProbes × 5 shortlist contained no unique probe.
     private static readonly (string Target, string Genome) Fixture = BuildFixture();
+    private static readonly global::SuffixTree.ISuffixTree Index = global::SuffixTree.SuffixTree.Build(Fixture.Genome);
 
     // Exhaustive candidate list per parameter set (one full non-index design), reused by every oracle below
     // (this assembly runs fixture tests in parallel, so the memo is locked).

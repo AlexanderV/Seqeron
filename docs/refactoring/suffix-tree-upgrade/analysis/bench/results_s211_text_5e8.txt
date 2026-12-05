@@ -1,0 +1,10 @@
+# S2.11 gate 1, the fifth hash: the text path of this code at 5 x 10^8 (dna_500m.txt, sesa build --threads 4 --keep true; the first read of the file is cold: scan 10.7 s)
+R	sesa	total_s	137.978524701	s	text5e8 SesaBuilder.Build, inside the call
+R	sesa	scan_s	10.686611749	s	text5e8
+R	sesa	pack_s	1.955032496	s	text5e8
+R	sesa	ph0_fraction	0.09162037550694568	scan + pack / total	text5e8 the gate of S2.11: PH0 is at most 5 % of the build
+R	sesa	n	500000000	symbols	text5e8 sigma 4, 2 bits
+R	sesa	file_size	6625019137	bytes	text5e8 LCP U8, 0 overflow pairs
+R	sesa	rssanon_peak_mb	160.313344	MB	text5e8 verdict Within
+ab8da4b17cbf71226784d6214cd1707a03073fdbc33531c4f33e5c8358c6cfed  work_t5/out.sesa
+TEXT5E8_DONE

@@ -5,15 +5,16 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.PredictStructure",
-  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1839",
-  "description": "Greedy non-overlapping stem-loop selection producing dot-bracket notation, base pairs, stems, pseudoknots and total MFE for an RNA sequence.",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs",
+  "description": "Stem-loop assembly: the lowest-free-energy set of non-overlapping hairpin stem-loops (perfect stems >= minStemLength, loops minLoopSize..maxLoopSize), with dot-bracket, base pairs, stem-loops and the free energy of the returned structure. No multiloops or interior loops: for the true MFE fold use rna_mfe_structure.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "rnaSequence": { "type": "string", "description": "RNA sequence", "minLength": 1 },
       "minStemLength": { "type": "integer", "description": "Minimum stem length (default 3)", "default": 3 },
       "minLoopSize": { "type": "integer", "description": "Minimum loop size (default 3)", "default": 3 },
-      "maxLoopSize": { "type": "integer", "description": "Maximum loop size (default 10)", "default": 10 }
+      "maxLoopSize": { "type": "integer", "description": "Maximum loop size (default 10)", "default": 10 },
+      "temperature": { "type": "number", "description": "Absolute temperature in Kelvin (default 310.15 = 37 C); Turner 2004 parameters rescaled with their enthalpies", "default": 310.15, "exclusiveMinimum": 0 }
     },
     "required": ["rnaSequence"]
   },

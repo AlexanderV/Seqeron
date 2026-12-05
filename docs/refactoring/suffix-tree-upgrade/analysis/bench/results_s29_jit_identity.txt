@@ -1,0 +1,15 @@
+24 methods listed; instruction lines: S1 3562, head 3562
+instruction lines that differ: 0 (and the numbers of instruction lines are equal)
+comment lines that differ (method names of the LCP kernel, counts of inlinees):
+  S1  : ; 2 inlinees with PGO data; 16 single block inlinees; 3 inlinees without PGO data
+  head: ; 2 inlinees with PGO data; 16 single block inlinees; 4 inlinees without PGO data
+  S1  : ; 2 inlinees with PGO data; 14 single block inlinees; 3 inlinees without PGO data
+  head: ; 2 inlinees with PGO data; 16 single block inlinees; 4 inlinees without PGO data
+  S1  : ; Assembly listing for method SuffixTree.Esa.LcpKernel:ScanDirect[byte](SuffixTree.Esa.Buf`1[byte],int,SuffixTree.Esa.Buf`1[int],SuffixTree.Esa.Buf`1[
+  head: ; Assembly listing for method SuffixTree.Esa.LcpKernel:ScanDirect[SuffixTree.Esa.BufLcpText`1[byte]](SuffixTree.Esa.BufLcpText`1[byte],int,SuffixTree.
+  S1  : ; 2 inlinees with PGO data; 18 single block inlinees; 3 inlinees without PGO data
+  head: ; 2 inlinees with PGO data; 23 single block inlinees; 3 inlinees without PGO data
+  S1  : ; Assembly listing for method SuffixTree.Esa.LcpKernel:ResolveLong[byte](SuffixTree.Esa.Buf`1[byte],int,SuffixTree.Esa.Buf`1[int],SuffixTree.Esa.Buf`1
+  head: ; Assembly listing for method SuffixTree.Esa.LcpKernel:ResolveLong[SuffixTree.Esa.BufLcpText`1[byte]](SuffixTree.Esa.BufLcpText`1[byte],int,SuffixTree
+  S1  : ; 1 inlinees with PGO data; 18 single block inlinees; 2 inlinees without PGO data
+  head: ; 1 inlinees with PGO data; 23 single block inlinees; 2 inlinees without PGO data

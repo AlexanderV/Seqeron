@@ -191,7 +191,7 @@ public class AssemblyCombinatorialTests
         var reads = SlidingReads(DbgGenome, readLength, errorRate);
         var param = new SequenceAssembler.AssemblyParameters(MinOverlap: 3, MinIdentity: 0.9, KmerSize: k, MinContigLength: 1);
 
-        var result = SequenceAssembler.AssembleDeBruijn(reads, param);
+        var result = SequenceAssembler.AssembleDeBruijn(reads, param, includeReverseComplement: true, clipTips: false, removeBubbles: false);
 
         // INV-06: the assembly statistics are internally consistent across the whole parameter space.
         // (INV-04/INV-05 — k-mer coverage / exact reconstruction — require a unique-(k-1)-mer genome, which
@@ -214,7 +214,7 @@ public class AssemblyCombinatorialTests
         var reads = SlidingReads(genome, 8, 0.0);
         var param = new SequenceAssembler.AssemblyParameters(MinOverlap: 3, MinIdentity: 0.9, KmerSize: 6, MinContigLength: 1);
 
-        var result = SequenceAssembler.AssembleDeBruijn(reads, param);
+        var result = SequenceAssembler.AssembleDeBruijn(reads, param, includeReverseComplement: true, clipTips: false, removeBubbles: false);
 
         result.Contigs.Should().NotBeEmpty("clean tiling reconstructs at least one contig");
         result.LongestContig.Should().BeGreaterThanOrEqualTo(8, "the assembled contig extends beyond a single read");
@@ -296,7 +296,8 @@ public class AssemblyCombinatorialTests
     {
         SequenceAssembler.MergeContigs("ACGTAC", "ACGGGG", 3).Should().Be("ACGTACGGG", "valid overlap 3 → c1 + c2[3:]");
         SequenceAssembler.MergeContigs("ACGTAC", "ACGGGG", 0).Should().Be("ACGTACACGGGG", "overlap 0 → concatenate");
-        SequenceAssembler.MergeContigs("ACG", "TTTTTT", 5).Should().Be("ACGTTTTTT", "overlap > shorter contig → concatenate");
+        ((Action)(() => SequenceAssembler.MergeContigs("ACG", "TTTTTT", 5))).Should()
+            .Throw<ArgumentOutOfRangeException>("overlap > shorter contig is not an overlap (F-MERGE-1)");
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -521,7 +522,7 @@ public class AssemblyCombinatorialTests
         char low = (char)(2 + 33), high = (char)(40 + 33);
         string quality = new string(low, 5) + new string(high, 10) + new string(low, 5);
 
-        var trimmed = SequenceAssembler.QualityTrimReads(new[] { (sequence, quality) }, minQuality: 20, minLength: 1);
+        var trimmed = SequenceAssembler.QualityTrimReads(new[] { (sequence, quality) }, cutoffFront: 20, cutoffBack: 20, minLength: 1);
 
         trimmed.Should().ContainSingle().Which.Should().Be(sequence.Substring(5, 10), "the low-quality ends are trimmed to the core");
     }

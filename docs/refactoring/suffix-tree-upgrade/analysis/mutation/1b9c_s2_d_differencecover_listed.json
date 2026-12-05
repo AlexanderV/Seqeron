@@ -1,0 +1,11 @@
+[
+ {
+  "id": "D22",
+  "desc": "Witness: the last witness wins",
+  "file": "src/SuffixTree/Algorithms/SuffixTree.Esa/External/Dcs/DifferenceCover.cs",
+  "old": "if (Witness[d] < 0) Witness[d] = a;",
+  "new": "Witness[d] = a;",
+  "filter": "(FullyQualifiedName~DifferenceCoverTests|FullyQualifiedName~SampleGeometryTests|FullyQualifiedName~ExternalDcsTests)",
+  "orig": "d_D22"
+ }
+]

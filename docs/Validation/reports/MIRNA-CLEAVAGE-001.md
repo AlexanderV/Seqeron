@@ -2,8 +2,8 @@
 
 - **Validated:** 2026-06-25   **Area:** MiRNA
 - **Canonical method(s):** `MiRnaAnalyzer.PredictDroshaDicerCleavage(string sequence, int basalJunction)` → `DroshaDicerCleavage?`
-- **Stage A verdict:** ✅ PASS
-- **Stage B verdict:** 🟡 PASS-WITH-NOTES
+- **Stage A verdict:** ✅ PASS (2026-06-25) → 🟡 PASS-WITH-NOTES (B13 re-review 2026-11-25)
+- **Stage B verdict:** 🟡 PASS-WITH-NOTES (2026-06-25) → ❌ FAIL → FIXED (B13 F27–F30, 2026-11-25; see the last section)
 - **State:** ✅ CLEAN
 
 Source: `src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs` (region "Drosha/Dicer cleavage-site prediction", ~L2021–2185).
@@ -13,12 +13,12 @@ Tests: `tests/Seqeron/Seqeron.Genomics.Tests/MiRnaAnalyzer_PreMiRna_Tests.cs` (D
 
 ## Stage A — Description
 
-### Sources opened (this session)
+### Sources consulted (this session; "opened" = full text read, otherwise stated)
 
 | # | Source | What it confirms |
 |---|--------|------------------|
 | 1 | **Han et al. (2006)**, *Cell* 125:887–901, "Molecular basis for the recognition of primary microRNAs by the Drosha–DGCR8 complex" (PubMed 16751099; cell.com S0092-8674(06)00516-2) | The Drosha cleavage site "is determined mainly by the distance (~11 bp) from the stem–ssRNA junction." DGCR8 anchors the basal ssRNA and directs Drosha cleavage ~11 bp (≈ one helical turn) up the stem (base-anchor model, pri-miR-16). |
-| 2 | **Park et al. (2011)**, *Nature* 475:201–205, "Dicer recognizes the 5′ end of RNA for efficient and accurate processing" (PubMed 21753850; nature.com/articles/nature10198) | Human Dicer anchors the 5′ end, with "the cleavage site determined mainly by the distance (~22 nucleotides) from the 5′ end (5′ counting rule)." This fixes the mature length. |
+| 2 | **Park et al. (2011)**, *Nature* 475:201–205, "Dicer recognizes the 5′ end of RNA for efficient and accurate processing" (PubMed 21753850; nature.com/articles/nature10198) — **abstract / search snippet only, full text not opened** | Human Dicer anchors the 5′ end, with "the cleavage site determined mainly by the distance (~22 nucleotides) from the 5′ end (5′ counting rule)." This fixes the mature length. |
 | 3 | **Auyeung et al. (2013)**, *Cell* 152:844–858, "The Menu of Features that Define Primary MicroRNAs…" | The CNNC primary-sequence element acts ~17 nt (within a 16–18 nt window) downstream (3′) of the Drosha basal cut; SRSF3 binds it and recruits DROSHA to the basal junction. Optional licensing/confidence signal. |
 | 4 | **Lee et al. (2003)** / Han 2006 | RNase III cleavage (Drosha, Dicer) leaves a **2-nt 3′ overhang**. |
 | 5 | **miRBase** hsa-mir-21 hairpin **MI0000077** (mirbase.org/hairpin/MI0000077) | Precursor (72 nt), `ugucggg`**UAGCUUAUCAGACUGAUGUUGA**`cuguugaaucucaugg`**CAACACCAGUCGAUGGGCUGU**`cugaca`. 5p mature **hsa-miR-21-5p (MIMAT0000076)** = `UAGCUUAUCAGACUGAUGUUGA` at 1-based 8–29 (0-based 7–28, 22 nt). 3p **hsa-miR-21-3p (MIMAT0004494)** = `CAACACCAGUCGAUGGGCUGU` at 1-based 46–66 (0-based 45–65, 21 nt). |
@@ -100,7 +100,7 @@ Single public overload; no `*Fast`/instance variant. N/A.
 
 ## Verdict & follow-ups
 
-- **Stage A: ✅ PASS** — measuring rules and constants confirmed verbatim against Han 2006, Park 2011, Auyeung 2013, Lee 2003; 5p mature reproduces miRBase hsa-miR-21-5p exactly by hand-trace.
+- **Stage A: ✅ PASS** — measuring rules and constants confirmed against Han 2006, Auyeung 2013 (PDF), Lee 2003 and, for Park 2011, its abstract / search snippet only (the full text was not opened); 5p mature reproduces miRBase hsa-miR-21-5p exactly by hand-trace.
 - **Stage B: 🟡 PASS-WITH-NOTES** — the 5p mature / Drosha–Dicer cut prediction is correct and independently verified; the 3p (miRNA\*) span is a deliberately simplified linear-geometry approximation (no folding) that does not reproduce the real 3′-arm 3p — a documented model boundary alongside the out-of-scope miRDeep2 classifier. Doc-comment overstatement and one code-echo test were fully fixed this session.
 - **State: ✅ CLEAN** — no algorithm defect; the two issues found (doc overstatement, code-echo test) were fully fixed, edge-case coverage added (DD11–DD14), and the FULL unfiltered `dotnet test Seqeron.sln -c Debug` is green (Genomics 18775 passed, Failed: 0; 0 build warnings on changed files).
 - Logged: FINDINGS_REGISTER A-MIRNA-CLEAVAGE-001-1.
@@ -109,3 +109,33 @@ Single public overload; no `*Fast`/instance variant. N/A.
 ## Runtime enforcement (LimitationPolicy)
 
 This unit's guarded branch — the approximate linear 3p/star (miRNA\*) span (the 5p Drosha/Dicer cut is exact) — has **minimum access mode `Permissive`** (`Seqeron.Genomics.Core.LimitationCatalog`). Under the default `LimitationPolicy.DefaultMode = Moderate` it throws `SeqeronLimitationException` (this guarded branch is allowed only under `Permissive`); see [LIMITATIONS.md](../LIMITATIONS.md) › Runtime enforcement. Additive policy layer; the validated contract and `✅ CLEAN` verdict are unchanged.
+
+
+## B13 re-review (2026-11-25) — FAIL → FIXED (F27–F30)
+
+The 2026-06-25 verdict accepted a model that did not fold the hairpin. Re-checked against the sources:
+
+- **F27 — 3p product on the wrong arm.** The "star" was the 5p span shifted +2 nt on the 5' arm. The
+  published rule (2-nt 3' overhang across the duplex) needs the structure; miRDeep2 `find_star` and
+  Auyeung et al. 2013 (cleavage sites inferred from RNAfold of hairpin ± 20 nt with a 2-nt 3' overhang)
+  implement it. Now: 3p 3' end = partner(5p start) + 2, 3p start = partner(5p end − 2) with bulge
+  compensation. The method also threw under the default `Moderate` LimitationPolicy mode.
+- **F28 — the Drosha ruler counted nucleotides.** Han 2006 counts ~11 bp; the code added 11 nt to the
+  junction. On real pri-miRNAs (junction 11 bp below the annotated 5p start, RNAfold structure) the old
+  5' cut missed by −10 (mir-16-1), −5 (mir-30a), −4/−5 (let-7a-1), −3 (mir-21), −1 (mir-155) nt.
+- **F29 — CNNC measured from the wrong site.** Auyeung numbers positive positions downstream of the 3p
+  Drosha cut; the code scanned 16–18 nt 3' of the 5p cut (inside the 5p product) and missed the CNNC of
+  mir-16-1 and mir-30a (the paper's own examples). Basal UG (−14/−13) flag added. Apical UGU/GUG has no
+  positional rule in the text (documented, not flagged).
+- **F30 — no stem required; 3' counting missing.** Poly-A returned "ruler coordinates"; now a junction that
+  is not the 5' base of a ≥ 12-pair stem gives null, a malformed structure throws. Park 2011 3' counting
+  added as `DicerCountingRule.ThreePrimeCounting`.
+
+Oracle (miRBase + UCSC hg38 + ViennaRNA 2.8; predicted − annotated, 5p start/end | 3p start/end):
+mir-21 0/−2 | +1/−1; let-7a-1 +1/0 | −1/0; mir-16-1 0/0 | 0/+1; mir-30a 0/0 | +2/0; mir-155 0/−2 | +2/0.
+The old linear model put the 3p of every hairpin on the 5' arm (e.g. mir-21 `GCUUAUC…` vs miRBase 3p
+`CAACACCAGUCGAUGGGCUGUCU`). Tests: DD1–DD14 rewritten; heavy-tier cleavage classes updated.
+
+Runtime enforcement: `LimitationPolicy.Enforce("MIRNA-CLEAVAGE-001")` was removed from the method (no
+approximate branch remains). The catalog entry in `LimitationPolicy.cs`, its `LIMITATIONS.md` rows and
+`LimitationPolicy_Strict_Tests` section 5 are Core-owned and were filed as a cross-batch request.

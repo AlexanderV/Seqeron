@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "agp_component_type_of",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "GenomeAssemblyAnalyzer.AgpComponentTypeOf",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L761",
+  "description": "AGP v2.1 column-5 component type of a gap of the given length: 'U' (gap of unknown size) for exactly 100 (NCBI AGP specification, column 6b), 'N' (specified size) otherwise.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "length": {
+        "type": "integer",
+        "description": "Gap length in bases."
+      }
+    },
+    "required": [
+      "length"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "componentType": {
+        "type": "string",
+        "description": "\"U\" or \"N\"."
+      },
+      "unknownSize": {
+        "type": "boolean",
+        "description": "True for exactly 100."
+      }
+    },
+    "required": [
+      "componentType",
+      "unknownSize"
+    ]
+  },
+  "errors": [],
+  "examples": [
+    {
+      "name": "Unknown-size gap",
+      "input": {
+        "length": 100
+      },
+      "output": "componentType U, unknownSize true"
+    },
+    {
+      "name": "Specified-size gap",
+      "input": {
+        "length": 99
+      },
+      "output": "componentType N, unknownSize false"
+    }
+  ]
+}

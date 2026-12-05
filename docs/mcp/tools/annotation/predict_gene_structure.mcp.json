@@ -5,15 +5,22 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SpliceSitePredictor.PredictGeneStructure",
-  "docRef": "Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L625",
-  "description": "Predict exon/intron gene structure with greedy non-overlapping intron selection.",
+  "docRef": "Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1340",
+  "description": "Predict exon/intron gene structure. model=greedy (default): splice-motif model, not coding-aware (greedy non-overlapping intron selection by score; exons >= minExonLength; exons + introns tile the sequence). model=splice_dp: exact dynamic program (GENSCAN/GeneSplicer style) maximising MaxEntScan 5'+3' splice scores (bits, minus intronPenalty per intron) subject to an open reading frame from the start codon (startPosition, default first AUG) to the first in-frame stop with no premature stop; returns the CDS and scores, errors when no open reading frame is reachable. allowUtrIntrons (default false) additionally selects 5'/3' UTR introns independently without a frame constraint.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "sequence": { "type": "string", "description": "RNA/DNA sequence to analyze", "minLength": 1 },
       "minExonLength": { "type": "integer", "description": "Minimum exon length (nt)", "default": 30 },
       "minIntronLength": { "type": "integer", "description": "Minimum intron length (nt)", "default": 60 },
-      "minScore": { "type": "number", "description": "Minimum combined intron score", "default": 0.5 }
+      "minScore": { "type": "number", "description": "greedy only: minimum combined intron score", "default": 0.5 },
+      "model": { "type": "string", "description": "greedy (default) or splice_dp", "default": "greedy" },
+      "startPosition": { "type": "integer", "description": "splice_dp: 0-based first coding nucleotide (default first AUG)" },
+      "maxIntronLength": { "type": "integer", "description": "splice_dp: maximum intron length (nt)", "default": 100000 },
+      "minDonorScore": { "type": "number", "description": "splice_dp: minimum MaxEntScan score5 (bits)", "default": 0 },
+      "minAcceptorScore": { "type": "number", "description": "splice_dp: minimum MaxEntScan score3 (bits)", "default": 0 },
+      "intronPenalty": { "type": "number", "description": "splice_dp: bits subtracted per intron (tuned 12; MaxEntScan training prior 8.83)", "default": 12 },
+      "allowUtrIntrons": { "type": "boolean", "description": "splice_dp: also select 5'/3' UTR introns independently (no frame constraint)", "default": false }
     },
     "required": ["sequence"]
   },

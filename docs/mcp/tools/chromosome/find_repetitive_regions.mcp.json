@@ -5,32 +5,229 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.FindRepetitiveRegions",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L674",
-  "description": "Identify repetitive regions across assembled sequences using k-mer copy-number frequency.",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1558",
+  "description": "Identify repetitive regions with the NCBI WindowMasker k-mer-count model (window score = mean unit count over pooled, both-strand counts; non-ACGT windows skipped); optional percentile-derived thresholds, T_low/T_high unit-score cut-offs and the CSeqMasker merge pass. Optional precomputed counts table (windowmasker -ustat) through countsText/countsBase64: the real tool counts a genome once (windowmasker_counts) and masks other sequences with it.",
   "inputSchema": {
     "type": "object",
     "properties": {
-      "sequences": { "type": "array", "items": { "type": "object", "properties": { "id": { "type": "string" }, "sequence": { "type": "string" } }, "required": ["id", "sequence"] } },
-      "kmerSize": { "type": "integer", "default": 15, "exclusiveMinimum": 0 },
-      "minCopies": { "type": "integer", "default": 3, "exclusiveMinimum": 0 },
-      "windowSize": { "type": "integer", "default": 100, "exclusiveMinimum": 0 }
+      "sequences": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "sequence"
+          ]
+        }
+      },
+      "kmerSize": {
+        "type": "integer",
+        "default": 15,
+        "exclusiveMinimum": 0
+      },
+      "minCopies": {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "description": "T_threshold as a count: explicit fixed-count mode. Default (omitted) = the WindowMasker default percentile set -th 90,99,99.5,99.8 of the input count distribution; giving minCopies or extendCopies selects raw counts without T_low/T_high."
+      },
+      "windowSize": {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "description": "Window length in bases; must be >= the unit span. Default (omitted) = unit span + 4 (NCBI seq_masker.cpp:119 window_size = UnitSize() + 4)."
+      },
+      "bothStrands": {
+        "type": "boolean",
+        "default": true
+      },
+      "extendCopies": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "T_extend as a count, at most minCopies (default = minCopies in count mode). Giving it selects count mode."
+      },
+      "thresholdPercentile": {
+        "type": "number",
+        "exclusiveMinimum": 0,
+        "maximum": 100,
+        "description": "T_threshold as a percentile of the pooled unit-count distribution (WindowMasker -t_thres_pct, default 99.5); replaces minCopies."
+      },
+      "extendPercentile": {
+        "type": "number",
+        "exclusiveMinimum": 0,
+        "maximum": 100,
+        "description": "T_extend as a percentile (-t_extend_pct, default 99); replaces extendCopies."
+      },
+      "lowCount": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "T_low count; a unit counted fewer times scores useMinCount. Exclusive with lowPercentile."
+      },
+      "lowPercentile": {
+        "type": "number",
+        "exclusiveMinimum": 0,
+        "maximum": 100,
+        "description": "T_low as a percentile (-t_low_pct, default 90)."
+      },
+      "highCount": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "T_high count; a unit counted more often scores useMaxCount. Exclusive with highPercentile."
+      },
+      "highPercentile": {
+        "type": "number",
+        "exclusiveMinimum": 0,
+        "maximum": 100,
+        "description": "T_high as a percentile (-t_high_pct, default 99.8)."
+      },
+      "useMinCount": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Score of a unit below T_low (-set_t_low); default (T_low+1)/2."
+      },
+      "useMaxCount": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Score of a unit above T_high (-set_t_high); default T_high."
+      },
+      "mergePass": {
+        "type": "boolean",
+        "default": false,
+        "description": "Run the CSeqMasker merge pass (merge_pass)."
+      },
+      "mergeCutoffScore": {
+        "type": "integer",
+        "default": 50,
+        "minimum": 0,
+        "description": "merge_cutoff_score."
+      },
+      "absMergeCutoffDistance": {
+        "type": "integer",
+        "default": 8,
+        "minimum": 0,
+        "description": "abs_merge_cutoff_dist."
+      },
+      "meanMergeCutoffDistance": {
+        "type": "integer",
+        "default": 50,
+        "minimum": 0,
+        "description": "mean_merge_cutoff_dist."
+      },
+      "mergeUnitStep": {
+        "type": "integer",
+        "default": 1,
+        "minimum": 1,
+        "maximum": 255,
+        "description": "merge_unit_step."
+      },
+      "pattern": {
+        "type": "string",
+        "pattern": "^[01]*1[01]*$",
+        "description": "Discontiguous unit mask: 1 = base used, 0 = base skipped (e.g. 1101); unit size = number of 1s, unit span = length; kmerSize is ignored. Inverse of the toolkit's pattern bit set."
+      },
+      "countsText": {
+        "type": "string",
+        "description": "windowmasker -ustat: a precomputed unit-counts file as text (ascii or oascii format, e.g. from windowmasker_counts or the real windowmasker -mk_counts). The sequences are masked with the table's unit counts instead of their own: kmerSize/bothStrands are ignored (unit size from the table), T_threshold/T_extend/T_low/T_high default to the table's header; percentile options are rejected."
+      },
+      "countsBase64": {
+        "type": "string",
+        "description": "Like countsText for any format (ascii, binary, oascii, obinary) as base64 of the file bytes; exclusive with countsText."
+      }
     },
-    "required": ["sequences"]
+    "required": [
+      "sequences"
+    ]
   },
   "outputSchema": {
     "type": "object",
     "properties": {
-      "items": { "type": "array", "items": { "type": "object", "properties": { "sequenceId": { "type": "string" }, "start": { "type": "integer" }, "end": { "type": "integer" }, "copies": { "type": "integer" } }, "required": ["sequenceId", "start", "end", "copies"] } }
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "sequenceId": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "copies": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "sequenceId",
+            "start",
+            "end",
+            "copies"
+          ]
+        }
+      }
     },
-    "required": ["items"]
+    "required": [
+      "items"
+    ]
   },
   "errors": [
-    { "code": 1001, "message": "Sequences cannot be null" },
-    { "code": 1002, "message": "K-mer size must be positive" },
-    { "code": 1003, "message": "Minimum copies must be positive" },
-    { "code": 1004, "message": "Window size must be positive" }
+    {
+      "code": 1001,
+      "message": "Sequences cannot be null"
+    },
+    {
+      "code": 1002,
+      "message": "K-mer size must be positive"
+    },
+    {
+      "code": 1003,
+      "message": "Minimum copies must be positive"
+    },
+    {
+      "code": 1004,
+      "message": "Window size must be positive"
+    },
+    {
+      "code": 1005,
+      "message": "Give countsText or countsBase64, not both."
+    },
+    {
+      "code": 1006,
+      "message": "Invalid WindowMasker counts file"
+    }
   ],
   "examples": [
-    { "name": "Periodic 8-mer sequence", "input": { "sequences": [ { "id": "s", "sequence": "ACGTACGT…(×100)" } ], "kmerSize": 8, "minCopies": 3, "windowSize": 50 }, "output": { "items": [ { "sequenceId": "s", "start": 0, "end": 789, "copies": 199 } ] } }
+    {
+      "name": "Periodic 8-mer sequence",
+      "input": {
+        "sequences": [
+          {
+            "id": "s",
+            "sequence": "ACGTACGT…(×100)"
+          }
+        ],
+        "kmerSize": 8,
+        "minCopies": 3,
+        "windowSize": 50
+      },
+      "output": {
+        "items": [
+          {
+            "sequenceId": "s",
+            "start": 0,
+            "end": 799,
+            "copies": 398
+          }
+        ]
+      }
+    }
   ]
 }

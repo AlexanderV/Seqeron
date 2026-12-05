@@ -104,7 +104,7 @@ public class AssemblyMetamorphicTests
     {
         var reads = new List<string> { TrueSequence, TrueSequence, TrueSequence };
 
-        SequenceAssembler.ErrorCorrectReads(reads, CorrectKmerSize, TrustedCutoff)
+        SequenceAssembler.ErrorCorrectReads(reads, CorrectKmerSize, TrustedCutoff, SequenceAssembler.ErrorCorrectionOptions.TwoSided)
             .Should().Equal(reads, because: "every k-mer of an all-correct read set is trusted, so nothing is changed");
     }
 
@@ -125,7 +125,7 @@ public class AssemblyMetamorphicTests
         foreach (int correctCopies in coverages)
         {
             var reads = Enumerable.Repeat(TrueSequence, correctCopies).Append(erroneous).ToList();
-            var corrected = SequenceAssembler.ErrorCorrectReads(reads, CorrectKmerSize, TrustedCutoff);
+            var corrected = SequenceAssembler.ErrorCorrectReads(reads, CorrectKmerSize, TrustedCutoff, SequenceAssembler.ErrorCorrectionOptions.TwoSided);
 
             // The erroneous read is the last entry; residual errors = Hamming distance to the truth.
             int residual = Hamming(corrected[^1], TrueSequence);

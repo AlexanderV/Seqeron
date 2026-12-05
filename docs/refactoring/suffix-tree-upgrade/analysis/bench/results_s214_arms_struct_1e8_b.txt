@@ -1,0 +1,52 @@
+round 0 H: 21.255838659 s, RssAnon 109.89568 MB, ok
+round 0 Hn: 23.65742375 s, RssAnon 106.63936 MB, ok
+round 0 N: 22.406589856 s, RssAnon 79.446016 MB, ok
+round 1 Hn: 17.755670063 s, RssAnon 110.170112 MB, ok
+round 1 N: 22.463834665 s, RssAnon 79.425536 MB, ok
+round 1 H: 23.65733929 s, RssAnon 106.610688 MB, ok
+round 2 N: 20.21471127 s, RssAnon 76.152832 MB, ok
+round 2 H: 22.646731576 s, RssAnon 109.91616 MB, ok
+round 2 Hn: 20.287888126 s, RssAnon 106.614784 MB, ok
+round 3 H: 18.836560688 s, RssAnon 106.606592 MB, ok
+round 3 Hn: 19.650334929 s, RssAnon 109.907968 MB, ok
+round 3 N: 22.00037235 s, RssAnon 79.691776 MB, ok
+round 4 Hn: 22.540993675 s, RssAnon 110.166016 MB, ok
+round 4 N: 20.89102203 s, RssAnon 79.978496 MB, ok
+round 4 H: 17.793834759 s, RssAnon 110.473216 MB, ok
+round 5 N: 18.540762755 s, RssAnon 79.9744 MB, ok
+round 5 H: 19.428341237 s, RssAnon 110.444544 MB, ok
+round 5 Hn: 20.460361844 s, RssAnon 110.419968 MB, ok
+round 6 H: 20.571802398 s, RssAnon 110.465024 MB, ok
+round 6 Hn: 19.055015791 s, RssAnon 110.44864 MB, ok
+round 6 N: 18.91004729 s, RssAnon 80.232448 MB, ok
+round 7 Hn: 18.501175171 s, RssAnon 110.44864 MB, ok
+round 7 N: 20.688336574 s, RssAnon 76.152832 MB, ok
+round 7 H: 20.352435723 s, RssAnon 109.920256 MB, ok
+round 8 N: 20.930994993 s, RssAnon 79.712256 MB, ok
+round 8 H: 19.991313362 s, RssAnon 109.932544 MB, ok
+round 8 Hn: 18.96477678 s, RssAnon 110.374912 MB, ok
+round 9 H: 19.352409523 s, RssAnon 110.419968 MB, ok
+round 9 Hn: 19.817735663 s, RssAnon 110.57152 MB, ok
+round 9 N: 20.277423613 s, RssAnon 79.867904 MB, ok
+round 10 Hn: 22.489483014 s, RssAnon 106.614784 MB, ok
+round 10 N: 21.832761013 s, RssAnon 79.970304 MB, ok
+round 10 H: 21.627000385 s, RssAnon 109.928448 MB, ok
+round 11 N: 22.023405078 s, RssAnon 76.140544 MB, ok
+round 11 H: 18.386861723 s, RssAnon 106.614784 MB, ok
+round 11 Hn: 20.84875937 s, RssAnon 108.453888 MB, ok
+round 12 H: 20.348588803 s, RssAnon 109.944832 MB, ok
+round 12 Hn: 19.717980849 s, RssAnon 109.940736 MB, ok
+round 12 N: 21.818348757 s, RssAnon 76.161024 MB, ok
+== /tmp/stbench/s214/arms_struct_1e8_b.tsv: 13 rounds, arms ['H', 'Hn', 'N']
+-- seconds
+   H      median     20.349  [17.794 - 23.657]  n=13
+   Hn     median     19.818  [17.756 - 23.657]  n=13
+   N      median     20.931  [18.541 - 22.464]  n=13
+   Hn     / H: ratio of the medians 0.9739   median of the per-round ratios 1.0240  [0.7505 - 1.2668]
+   N      / H: ratio of the medians 1.0286   median of the per-round ratios 1.0470  [0.8926 - 1.1978]
+-- rssanon_peak_mb
+   H      median    109.928  [106.607 - 110.473]  n=13
+   Hn     median    110.166  [106.615 - 110.572]  n=13
+   N      median     79.692  [76.141 - 80.232]  n=13
+   Hn     / H: ratio of the medians 1.0022   median of the per-round ratios 1.0000  [0.9699 - 1.0334]
+   N      / H: ratio of the medians 0.7249   median of the per-round ratios 0.7240  [0.6927 - 0.7475]

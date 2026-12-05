@@ -14,6 +14,189 @@ namespace Seqeron.Genomics.Infrastructure
         }
 
         /// <summary>
+        /// Error function to double precision (about 1e-16 absolute): the non-alternating series
+        /// erf(x) = 2/√π · e<sup>−x²</sup> · Σ<sub>n≥0</sub> 2<sup>n</sup> x<sup>2n+1</sup> / (1·3·5···(2n+1))
+        /// (Abramowitz &amp; Stegun 7.1.6), which is stable for every x; |x| ≥ 6 returns ±1.
+        /// <see cref="Erf"/> is the 1.5e-7 approximation A&amp;S 7.1.26.
+        /// </summary>
+        public static double ErfAccurate(double x)
+        {
+            if (double.IsNaN(x)) return double.NaN;
+            double ax = Math.Abs(x);
+            if (ax >= 6.0) return Math.Sign(x);
+            double term = ax, sum = ax, x2 = ax * ax;
+            for (int n = 1; n < 500 && term > 1e-18 * sum; n++)
+            {
+                term *= 2.0 * x2 / (2 * n + 1);
+                sum += term;
+            }
+
+            double result = 2.0 / Math.Sqrt(Math.PI) * Math.Exp(-x2) * sum;
+            return x < 0 ? -result : result;
+        }
+
+        /// <summary>Standard normal CDF through <see cref="ErfAccurate"/> (double precision).</summary>
+        public static double NormalCDFAccurate(double x) => 0.5 * (1 + ErfAccurate(x / Math.Sqrt(2)));
+
+        /// <summary>
+        /// Complementary error function erfc(x) = 1 − erf(x) to double precision, accurate in the tails (relative
+        /// error below 1e-14 up to x = 2.5 (the series subtracts from 1; relative 1.2e-11 at 2.5), relative 1e-15 beyond): Maclaurin series for |x| ≤ 2.5, Lentz-type continued
+        /// fraction erfc(x) = e<sup>−x²</sup>/√π · 1/(x + (1/2)/(x + 1/(x + (3/2)/(x + …)))) beyond (A&amp;S 7.1.14);
+        /// erfc(−x) = 2 − erfc(x). Unlike <c>1 − <see cref="ErfAccurate"/></c> it does not cancel for large x.
+        /// </summary>
+        public static double Erfc(double x)
+        {
+            if (double.IsNaN(x)) return double.NaN;
+            if (x < 0)
+                return 2.0 - Erfc(-x);
+            if (x <= 2.5)
+            {
+                double term = x, sum = x, x2 = x * x;
+                for (int n = 1; n < 200; n++)
+                {
+                    term *= -x2 / n;
+                    double add = term / (2 * n + 1);
+                    sum += add;
+                    if (Math.Abs(add) < 1e-18 * Math.Abs(sum))
+                        break;
+                }
+                return 1.0 - 2.0 / Math.Sqrt(Math.PI) * sum;
+            }
+            double f = x;
+            for (int k = 60; k >= 1; k--)
+                f = x + (k / 2.0) / f;
+            return Math.Exp(-x * x) / (Math.Sqrt(Math.PI) * f);
+        }
+
+        private static readonly double[] LanczosG7Coefficients =
+        {
+            0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059,
+            12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7,
+        };
+
+        /// <summary>
+        /// ln Γ(x) by the Lanczos approximation (g = 7, n = 9; Numerical Recipes / Godfrey coefficients), absolute
+        /// error about 1e-15 for x ≥ 0.5, the reflection formula ln Γ(x) = ln(π/|sin πx|) − ln Γ(1 − x) below.
+        /// Agrees with <c>scipy.special.gammaln</c> to 1e-12 (absolute or relative). Poles (x = 0, −1, …) give +∞.
+        /// </summary>
+        public static double LogGamma(double x)
+        {
+            if (x < 0.5)
+                return Math.Log(Math.PI / Math.Abs(Math.Sin(Math.PI * x))) - LogGamma(1 - x);
+            x -= 1;
+            double a = LanczosG7Coefficients[0];
+            double t = x + 7.5;
+            for (int i = 1; i < 9; i++)
+                a += LanczosG7Coefficients[i] / (x + i);
+            return 0.5 * Math.Log(2 * Math.PI) + (x + 0.5) * Math.Log(t) - t + Math.Log(a);
+        }
+
+        /// <summary>
+        /// Gamma density with the given shape and scale (R <c>dgamma(x, shape, scale = scale)</c>,
+        /// <c>scipy.stats.gamma.pdf(x, shape, scale=scale)</c>); 0 for x &lt; 0, and at x = 0 ∞ / 1/scale / 0 for
+        /// shape &lt; 1 / = 1 / &gt; 1.
+        /// </summary>
+        public static double GammaDensity(double x, double shape, double scale)
+        {
+            if (x < 0) return 0;
+            if (x == 0)
+            {
+                if (shape < 1) return double.PositiveInfinity;
+                return shape == 1 ? 1 / scale : 0;
+            }
+
+            return Math.Exp((shape - 1) * Math.Log(x) - x / scale - LogGamma(shape) - shape * Math.Log(scale));
+        }
+
+        /// <summary>
+        /// Normal density N(x; mean, sd) = exp(−((x − mean)/sd)²/2) / (sd·√(2π)) (R <c>dnorm(x, mean, sd)</c>,
+        /// <c>scipy.stats.norm.pdf(x, mean, sd)</c>). NaN for sd ≤ 0 or a NaN argument.
+        /// </summary>
+        public static double NormalPDF(double x, double mean, double sd)
+        {
+            if (!(sd > 0)) return double.NaN;
+            double z = (x - mean) / sd;
+            return Math.Exp(-0.5 * z * z) / (sd * Math.Sqrt(2 * Math.PI));
+        }
+
+        /// <summary>
+        /// ln P(X = k), X ~ NegativeBinomial(size, prob) (number of failures before <paramref name="size"/> successes with
+        /// success probability <paramref name="prob"/>; R <c>dnbinom(k, size, prob, log = TRUE)</c>,
+        /// <c>scipy.stats.nbinom.logpmf(k, size, prob)</c>): lnΓ(k + size) − lnΓ(k + 1) − lnΓ(size) + size·ln p + k·ln(1 − p).
+        /// −∞ for k &lt; 0 or non-integer k; NaN for size ≤ 0 or prob ∉ (0, 1]; prob = 1 puts all mass at k = 0.
+        /// Built on <see cref="LogGamma"/> (about 1e-12 agreement with scipy). GenomeScope parameterisation:
+        /// size = kcov·j/bias, prob = 1/(1 + bias).
+        /// </summary>
+        public static double NegativeBinomialLogPmf(double k, double size, double prob)
+        {
+            if (double.IsNaN(k) || double.IsNaN(size) || double.IsNaN(prob)) return double.NaN;
+            if (!(size > 0) || !(prob > 0) || prob > 1) return double.NaN;
+            if (k < 0 || k != Math.Floor(k)) return double.NegativeInfinity;
+            if (prob == 1) return k == 0 ? 0.0 : double.NegativeInfinity;
+            return LogGamma(k + size) - LogGamma(k + 1) - LogGamma(size) + size * Math.Log(prob) + k * Log1P(-prob);
+        }
+
+        /// <summary>
+        /// Regularised lower incomplete gamma P(a, x) = γ(a, x)/Γ(a), a &gt; 0 (R <c>pgamma(x, a)</c>,
+        /// <c>scipy.special.gammainc</c>): power series for x &lt; a + 1, modified-Lentz continued fraction for Q otherwise
+        /// (Numerical Recipes <c>gser</c>/<c>gcf</c>, tolerance 1e-16). Returns 0 for x ≤ 0.
+        /// </summary>
+        public static double RegularizedGammaP(double a, double x)
+        {
+            if (x <= 0) return 0;
+            if (x < a + 1)
+                return Math.Min(1, GammaSeries(a, x));
+            return Math.Max(0, 1 - GammaContinuedFraction(a, x));
+        }
+
+        /// <summary>
+        /// Regularised upper incomplete gamma Q(a, x) = 1 − P(a, x) (<c>scipy.special.gammaincc</c>), computed directly from the
+        /// continued fraction for x ≥ a + 1 so the upper tail does not cancel. Returns 1 for x ≤ 0.
+        /// </summary>
+        public static double RegularizedGammaQ(double a, double x)
+        {
+            if (x <= 0) return 1;
+            if (x < a + 1)
+                return Math.Max(0, 1 - Math.Min(1, GammaSeries(a, x)));
+            return Math.Min(1, GammaContinuedFraction(a, x));
+        }
+
+        /// <summary>P(a, x) series: e<sup>−x</sup>x<sup>a</sup>/Γ(a) · Σ x<sup>n</sup>/(a(a+1)…(a+n)).</summary>
+        private static double GammaSeries(double a, double x)
+        {
+            double lg = LogGamma(a);
+            double ap = a, del = 1 / a, sum = del;
+            for (int n = 0; n < 10000; n++)
+            {
+                ap += 1; del *= x / ap; sum += del;
+                if (Math.Abs(del) < Math.Abs(sum) * 1e-16) break;
+            }
+
+            return sum * Math.Exp(-x + a * Math.Log(x) - lg);
+        }
+
+        /// <summary>Q(a, x) continued fraction (modified Lentz), valid for x ≥ a + 1.</summary>
+        private static double GammaContinuedFraction(double a, double x)
+        {
+            double lg = LogGamma(a);
+            const double tiny = 1e-300;
+            double b = x + 1 - a, c = 1 / tiny, dd = 1 / b, h = dd;
+            for (int i = 1; i < 10000; i++)
+            {
+                double an = -i * (i - a);
+                b += 2;
+                dd = an * dd + b; if (Math.Abs(dd) < tiny) dd = tiny;
+                c = b + an / c; if (Math.Abs(c) < tiny) c = tiny;
+                dd = 1 / dd;
+                double delta = dd * c;
+                h *= delta;
+                if (Math.Abs(delta - 1) < 1e-16) break;
+            }
+
+            return Math.Exp(-x + a * Math.Log(x) - lg) * h;
+        }
+
+        /// <summary>
         /// Calculates the error function using Horner's method.
         /// </summary>
         public static double Erf(double x)
@@ -90,6 +273,204 @@ namespace Seqeron.Genomics.Infrastructure
             double m = (lo + hi) / 2.0;
             // Overflow guard for two huge finite central values (R's long-double mean does not overflow).
             return double.IsInfinity(m) && double.IsFinite(lo) && double.IsFinite(hi) ? lo / 2.0 + hi / 2.0 : m;
+        }
+
+        /// <summary>
+        /// Logistic (sigmoid) link <c>1 / (1 + e^−z)</c> (Hastie, Tibshirani &amp; Friedman, <i>The Elements of
+        /// Statistical Learning</i> §4.4.1). Equals <c>scipy.special.expit</c> for moderate |z|; saturates to 0 / 1 for
+        /// very negative / positive z.
+        /// </summary>
+        public static double Sigmoid(double z) => 1.0 / (1.0 + Math.Exp(-z));
+
+        /// <summary>
+        /// Solves <c>A·x = b</c> for a symmetric positive-definite <paramref name="a"/> by Cholesky decomposition
+        /// <c>A = L·Lᵀ</c> (forward then backward substitution). Only the lower triangle of <paramref name="a"/> is read;
+        /// the inputs are not mutated. For a matrix that is not positive definite a pivot is not positive and the result
+        /// contains NaN (no exception).
+        /// </summary>
+        /// <param name="a">Symmetric positive-definite matrix (m × m).</param>
+        /// <param name="b">Right-hand side (length m).</param>
+        /// <exception cref="ArgumentNullException">An argument is null.</exception>
+        /// <exception cref="ArgumentException"><paramref name="a"/> is not m × m for m = <c>b.Length</c>.</exception>
+        public static double[] SolveSymmetricPositiveDefinite(double[,] a, double[] b)
+        {
+            TrySolveSymmetricPositiveDefinite(a, b, 0.0, out var x);
+            return x;
+        }
+
+        /// <summary>
+        /// As <see cref="SolveSymmetricPositiveDefinite"/>, but reports numerical rank deficiency: returns false when a
+        /// Cholesky pivot (squared diagonal of L) is not greater than <paramref name="relativePivotTolerance"/> times the
+        /// original diagonal entry <c>a[j, j]</c> (or is not finite), i.e. the column is constant / collinear with the
+        /// preceding ones (cf. the QR tolerance of R <c>lm.fit</c>). <paramref name="solution"/> is still filled.
+        /// </summary>
+        public static bool TrySolveSymmetricPositiveDefinite(double[,] a, double[] b, double relativePivotTolerance, out double[] solution)
+        {
+            ArgumentNullException.ThrowIfNull(a);
+            ArgumentNullException.ThrowIfNull(b);
+            int m = b.Length;
+            if (a.GetLength(0) != m || a.GetLength(1) != m)
+                throw new ArgumentException("The matrix must be square with the dimension of the right-hand side.", nameof(a));
+
+            bool acceptable = true;
+            var l = new double[m, m];
+            for (int i = 0; i < m; i++)
+            {
+                for (int j = 0; j <= i; j++)
+                {
+                    double sum = a[i, j];
+                    for (int k = 0; k < j; k++) sum -= l[i, k] * l[j, k];
+                    if (i == j && !(sum > relativePivotTolerance * a[i, i])) acceptable = false;
+                    l[i, j] = i == j ? Math.Sqrt(sum) : sum / l[j, j];
+                }
+            }
+            var y = new double[m];
+            for (int i = 0; i < m; i++)
+            {
+                double sum = b[i];
+                for (int k = 0; k < i; k++) sum -= l[i, k] * y[k];
+                y[i] = sum / l[i, i];
+            }
+            var x = new double[m];
+            for (int i = m - 1; i >= 0; i--)
+            {
+                double sum = y[i];
+                for (int k = i + 1; k < m; k++) sum -= l[k, i] * x[k];
+                x[i] = sum / l[i, i];
+            }
+            solution = x;
+            return acceptable && x.All(double.IsFinite);
+        }
+
+        /// <summary>Result of <see cref="FitLogisticRegressionIrls"/>.</summary>
+        /// <param name="Coefficients">Fitted coefficients, one per design-matrix column.</param>
+        /// <param name="Deviance">Residual deviance of the final iteration.</param>
+        /// <param name="Iterations">Number of IRLS iterations performed.</param>
+        /// <param name="Converged">True when the deviance stop rule was met within <c>maxIterations</c>.</param>
+        public readonly record struct LogisticRegressionFit(double[] Coefficients, double Deviance, int Iterations, bool Converged);
+
+        private const double DblEpsilon = 2.220446049250313e-16;
+
+        /// <summary>
+        /// Binary logistic regression (logit link, unit weights) by iteratively reweighted least squares, a port of
+        /// R <c>glm.fit(family = binomial(link = "logit"))</c>: start <c>mustart = (y + 0.5)/2</c>, <c>eta = logit(mu)</c>;
+        /// each iteration forms <c>z = eta + (y − mu)/mu.eta</c>, <c>w = mu.eta²/(mu(1 − mu))</c> with
+        /// <c>mu.eta = max(e^−|η|/(1 + e^−|η|)², DBL_EPSILON)</c>, solves the weighted least squares <c>z ~ X</c>, sets
+        /// <c>eta = Xβ</c>, <c>mu = </c> R <c>logit_linkinv</c> (η clamped at ±30 to ε/(1+ε) and 1/(1+ε)), and computes
+        /// <c>dev = Σ −2·ln(mu or 1 − mu)</c>; stops when <c>|dev − devold|/(|dev| + 0.1) &lt; epsilon</c> (R: 1e−8) or
+        /// after <c>maxIterations</c> (R: 25). The weighted least squares uses column-scaled normal equations solved by
+        /// Cholesky (same solution as R's pivoted QR for a full-rank design). Reference: Nelder &amp; Wedderburn (1972);
+        /// McCullagh &amp; Nelder, <i>Generalized Linear Models</i> §2.5; R <c>stats::glm.fit</c>, <c>binomial()</c>.
+        /// </summary>
+        /// <param name="x">Design matrix (n × p). The caller supplies the intercept as an explicit column of ones.</param>
+        /// <param name="y">Binary response (length n); a value &gt; 0.5 counts as 1.</param>
+        /// <param name="maxIterations">IRLS iteration limit (R <c>glm.control(maxit)</c>, default 25).</param>
+        /// <param name="epsilon">Relative deviance tolerance (R <c>glm.control(epsilon)</c>, default 1e−8).</param>
+        /// <exception cref="ArgumentNullException">An argument is null.</exception>
+        /// <exception cref="ArgumentException"><paramref name="x"/> has no rows or its row count differs from <c>y.Length</c>.</exception>
+        /// <exception cref="InvalidOperationException">The design matrix is rank-deficient (a constant or collinear column; relative Cholesky pivot tolerance 1e−11).</exception>
+        public static LogisticRegressionFit FitLogisticRegressionIrls(double[,] x, double[] y, int maxIterations = 25, double epsilon = 1e-8)
+        {
+            ArgumentNullException.ThrowIfNull(x);
+            ArgumentNullException.ThrowIfNull(y);
+            int n = y.Length, p = x.GetLength(1);
+            if (n == 0 || x.GetLength(0) != n)
+                throw new ArgumentException("The design matrix must have one row per response value (and at least one).", nameof(x));
+            ArgumentOutOfRangeException.ThrowIfLessThan(maxIterations, 1);
+
+            var mu = new double[n];
+            var eta = new double[n];
+            for (int i = 0; i < n; i++)
+            {
+                mu[i] = (y[i] + 0.5) / 2.0;
+                eta[i] = Math.Log(mu[i] / (1 - mu[i]));
+            }
+
+            double devOld = LogisticDeviance(y, mu);
+            var beta = new double[p];
+            double dev = devOld;
+            bool converged = false;
+            int iteration = 0;
+            while (iteration < maxIterations)
+            {
+                iteration++;
+                var z = new double[n];
+                var w = new double[n];
+                for (int i = 0; i < n; i++)
+                {
+                    double t = Math.Exp(-Math.Abs(eta[i]));
+                    double muEta = Math.Max(t / ((1 + t) * (1 + t)), DblEpsilon);
+                    double variance = mu[i] * (1 - mu[i]);
+                    z[i] = eta[i] + (y[i] - mu[i]) / muEta;
+                    w[i] = muEta * muEta / variance;
+                }
+
+                beta = SolveWeightedLeastSquares(x, z, w);
+                for (int i = 0; i < n; i++)
+                {
+                    double e = 0;
+                    for (int j = 0; j < p; j++) e += x[i, j] * beta[j];
+                    eta[i] = e;
+                    mu[i] = LogitInverse(e);
+                }
+
+                dev = LogisticDeviance(y, mu);
+                if (Math.Abs(dev - devOld) / (Math.Abs(dev) + 0.1) < epsilon) { converged = true; break; }
+                devOld = dev;
+            }
+
+            return new LogisticRegressionFit(beta, dev, iteration, converged);
+        }
+
+        /// <summary>R <c>logit_linkinv</c> (family.c): η &lt; −30 → ε/(1+ε), η &gt; 30 → 1/(1+ε), else e^η/(1+e^η).</summary>
+        public static double LogitInverse(double eta)
+        {
+            double t;
+            if (eta < -30) t = DblEpsilon;
+            else if (eta > 30) t = 1.0 / DblEpsilon;
+            else t = Math.Exp(eta);
+            return t / (1 + t);
+        }
+
+        private static double LogisticDeviance(double[] y, double[] mu)
+        {
+            double dev = 0;
+            for (int i = 0; i < y.Length; i++)
+                dev += y[i] > 0.5 ? -2 * Math.Log(mu[i]) : -2 * Math.Log(1 - mu[i]);
+            return dev;
+        }
+
+        private static double[] SolveWeightedLeastSquares(double[,] x, double[] z, double[] w)
+        {
+            int n = z.Length, p = x.GetLength(1);
+            var scale = new double[p];
+            for (int j = 0; j < p; j++)
+            {
+                double sumSquares = 0;
+                for (int i = 0; i < n; i++) sumSquares += x[i, j] * x[i, j];
+                scale[j] = sumSquares > 0 ? Math.Sqrt(sumSquares / n) : 1.0;
+            }
+
+            var a = new double[p, p];
+            var rhs = new double[p];
+            for (int i = 0; i < n; i++)
+                for (int j = 0; j < p; j++)
+                {
+                    double xj = w[i] * x[i, j] / scale[j];
+                    for (int k = 0; k <= j; k++) a[j, k] += xj * x[i, k] / scale[k];
+                    rhs[j] += xj * z[i];
+                }
+
+            for (int j = 0; j < p; j++)
+                for (int k = j + 1; k < p; k++) a[j, k] = a[k, j];
+
+            // Rank deficiency (cf. R's QR tol): a constant / collinear column leaves a Cholesky pivot that is not
+            // positive relative to the column's original diagonal.
+            if (!TrySolveSymmetricPositiveDefinite(a, rhs, 1e-11, out var beta))
+                throw new InvalidOperationException("The logistic design matrix is rank-deficient (a column is constant or collinear).");
+
+            for (int j = 0; j < p; j++) beta[j] /= scale[j];
+            return beta;
         }
 
         /// <summary>
@@ -1705,6 +2086,115 @@ namespace Seqeron.Genomics.Infrastructure
             if (p == 0.0) return 1.0;
             if (p == 1.0) return 0.0;
             return RegularizedIncompleteBeta(1.0 - p, trials - kf, kf + 1.0);
+        }
+
+        private const double Fd_erx = 8.45062911510467529297e-01;
+        private const double Fd_efx = 1.28379167095512586316e-01;
+        private const double Fd_efx8 = 1.02703333676410069053e+00;
+        private const double Fd_pp0 = 1.28379167095512558561e-01;
+        private const double Fd_pp1 = -3.25042107247001499370e-01;
+        private const double Fd_pp2 = -2.84817495755985104766e-02;
+        private const double Fd_pp3 = -5.77027029648944159157e-03;
+        private const double Fd_pp4 = -2.37630166566501626084e-05;
+        private const double Fd_qq1 = 3.97917223959155352819e-01;
+        private const double Fd_qq2 = 6.50222499887672944485e-02;
+        private const double Fd_qq3 = 5.08130628187576562776e-03;
+        private const double Fd_qq4 = 1.32494738004321644526e-04;
+        private const double Fd_qq5 = -3.96022827877536812320e-06;
+        private const double Fd_pa0 = -2.36211856075265944077e-03;
+        private const double Fd_pa1 = 4.14856118683748331666e-01;
+        private const double Fd_pa2 = -3.72207876035701323847e-01;
+        private const double Fd_pa3 = 3.18346619901161753674e-01;
+        private const double Fd_pa4 = -1.10894694282396677476e-01;
+        private const double Fd_pa5 = 3.54783043256182359371e-02;
+        private const double Fd_pa6 = -2.16637559486879084300e-03;
+        private const double Fd_qa1 = 1.06420880400844228286e-01;
+        private const double Fd_qa2 = 5.40397917702171048937e-01;
+        private const double Fd_qa3 = 7.18286544141962662868e-02;
+        private const double Fd_qa4 = 1.26171219808761642112e-01;
+        private const double Fd_qa5 = 1.36370839120290507362e-02;
+        private const double Fd_qa6 = 1.19844998467991074170e-02;
+        private const double Fd_ra0 = -9.86494403484714822705e-03;
+        private const double Fd_ra1 = -6.93858572707181764372e-01;
+        private const double Fd_ra2 = -1.05586262253232909814e+01;
+        private const double Fd_ra3 = -6.23753324503260060396e+01;
+        private const double Fd_ra4 = -1.62396669462573470355e+02;
+        private const double Fd_ra5 = -1.84605092906711035994e+02;
+        private const double Fd_ra6 = -8.12874355063065934246e+01;
+        private const double Fd_ra7 = -9.81432934416914548592e+00;
+        private const double Fd_sa1 = 1.96512716674392571292e+01;
+        private const double Fd_sa2 = 1.37657754143519042600e+02;
+        private const double Fd_sa3 = 4.34565877475229228821e+02;
+        private const double Fd_sa4 = 6.45387271733267880336e+02;
+        private const double Fd_sa5 = 4.29008140027567833386e+02;
+        private const double Fd_sa6 = 1.08635005541779435134e+02;
+        private const double Fd_sa7 = 6.57024977031928170135e+00;
+        private const double Fd_sa8 = -6.04244152148580987438e-02;
+        private const double Fd_rb0 = -9.86494292470009928597e-03;
+        private const double Fd_rb1 = -7.99283237680523006574e-01;
+        private const double Fd_rb2 = -1.77579549177547519889e+01;
+        private const double Fd_rb3 = -1.60636384855821916062e+02;
+        private const double Fd_rb4 = -6.37566443368389627722e+02;
+        private const double Fd_rb5 = -1.02509513161107724954e+03;
+        private const double Fd_rb6 = -4.83519191608651397019e+02;
+        private const double Fd_sb1 = 3.03380607434824582924e+01;
+        private const double Fd_sb2 = 3.25792512996573918826e+02;
+        private const double Fd_sb3 = 1.53672958608443695994e+03;
+        private const double Fd_sb4 = 3.19985821950859553908e+03;
+        private const double Fd_sb5 = 2.55305040643316442583e+03;
+        private const double Fd_sb6 = 4.74528541206955367215e+02;
+        private const double Fd_sb7 = -2.24409524465858183362e+01;
+
+        /// <summary>
+        /// Error function rounded like the C library's <c>erf</c> (Sun fdlibm <c>s_erf.c</c>, the code behind CPython's <c>math.erf</c> / glibc;
+        /// transcribed from the Go port of the same file). Unlike <see cref="Erf"/> (A&amp;S 7.1.26, 1.5e-7) and <see cref="ErfAccurate"/>
+        /// it reproduces <c>math.erf</c> bit for bit (except last-bit differences of <c>exp</c>); used where a derivative-based root search
+        /// differences values that equal 1 up to 1e-16 (BESST log-normal gap estimator). Moved from Alignment/FdlibmErf.cs (A21-15).
+        /// </summary>
+        public static double ErfFdlibm(double x)
+        {
+            const double veryTiny = 2.848094538889218e-306, small = 1.0 / (1 << 28);
+            if (double.IsNaN(x)) return double.NaN;
+            if (double.IsPositiveInfinity(x)) return 1;
+            if (double.IsNegativeInfinity(x)) return -1;
+            bool sign = false;
+            if (x < 0) { x = -x; sign = true; }
+            if (x < 0.84375)
+            {
+                double temp;
+                if (x < small)
+                    temp = x < veryTiny ? 0.125 * (8.0 * x + Fd_efx8 * x) : x + Fd_efx * x;
+                else
+                {
+                    double z = x * x;
+                    double r = Fd_pp0 + z * (Fd_pp1 + z * (Fd_pp2 + z * (Fd_pp3 + z * Fd_pp4)));
+                    double s = 1 + z * (Fd_qq1 + z * (Fd_qq2 + z * (Fd_qq3 + z * (Fd_qq4 + z * Fd_qq5))));
+                    temp = x + x * (r / s);
+                }
+                return sign ? -temp : temp;
+            }
+            if (x < 1.25)
+            {
+                double s = x - 1;
+                double p = Fd_pa0 + s * (Fd_pa1 + s * (Fd_pa2 + s * (Fd_pa3 + s * (Fd_pa4 + s * (Fd_pa5 + s * Fd_pa6)))));
+                double q = 1 + s * (Fd_qa1 + s * (Fd_qa2 + s * (Fd_qa3 + s * (Fd_qa4 + s * (Fd_qa5 + s * Fd_qa6)))));
+                return sign ? -Fd_erx - p / q : Fd_erx + p / q;
+            }
+            if (x >= 6) return sign ? -1 : 1;
+            double t = 1 / (x * x), rr, ss;
+            if (x < 1 / 0.35)
+            {
+                rr = Fd_ra0 + t * (Fd_ra1 + t * (Fd_ra2 + t * (Fd_ra3 + t * (Fd_ra4 + t * (Fd_ra5 + t * (Fd_ra6 + t * Fd_ra7))))));
+                ss = 1 + t * (Fd_sa1 + t * (Fd_sa2 + t * (Fd_sa3 + t * (Fd_sa4 + t * (Fd_sa5 + t * (Fd_sa6 + t * (Fd_sa7 + t * Fd_sa8)))))));
+            }
+            else
+            {
+                rr = Fd_rb0 + t * (Fd_rb1 + t * (Fd_rb2 + t * (Fd_rb3 + t * (Fd_rb4 + t * (Fd_rb5 + t * Fd_rb6)))));
+                ss = 1 + t * (Fd_sb1 + t * (Fd_sb2 + t * (Fd_sb3 + t * (Fd_sb4 + t * (Fd_sb5 + t * (Fd_sb6 + t * Fd_sb7))))));
+            }
+            double zz = BitConverter.Int64BitsToDouble(BitConverter.DoubleToInt64Bits(x) & unchecked((long)0xffffffff00000000UL));
+            double e = Math.Exp(-zz * zz - 0.5625) * Math.Exp((zz - x) * (zz + x) + rr / ss);
+            return sign ? e / x - 1 : 1 - e / x;
         }
     }
 

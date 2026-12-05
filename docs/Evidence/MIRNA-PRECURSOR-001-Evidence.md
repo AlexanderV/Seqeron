@@ -115,7 +115,8 @@
 | Loop | `GAAAUUU` (7 nt) |
 | 3' stem | `UAGCUAGCUAGCUAGCUAGCUAUGC` (25 nt, reverse complement) |
 | Total length | 57 nt |
-| Effective stem | 23 bp (capped by maxStem = n/2 - 5) |
+| Effective stem | 27 bp (G25·U31 and A26-U30 also pair), loop `AAU` (3 nt) — = ViennaRNA 2.8 MFE structure (B13 F9; formerly reported as 23 bp/11 nt by an unsourced `n/2 − 5` cap) |
+| ΔG° | −48.48 kcal/mol (NNDB: 26 stacks −54.33 + AU end 0.45 + triloop 5.40; = engine MFE; Vienna 2.8 −48.40) |
 
 ### Dataset 2: Wobble-pair hairpin (57 nt)
 
@@ -137,7 +138,7 @@
 |-----------|-------|
 | Sequence | `UGUCGGGUAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGAUGGGCUGUCUGACA` |
 | Length | 72 nt |
-| Expected result | **NOT detected** — known limitation of consecutive-pairing model |
+| Expected result | Screen mode (`useConsecutiveScreen: true`): **NOT detected** — known limitation of consecutive-pairing model. **Default (MFE fold, F40): detected** — best window [1,71], ΔG° −35.17 (ViennaRNA 2.8 `RNA.fold` −34.70, identical dot-bracket) |
 | Reason | Internal mismatches and bulges yield only 16 consecutive pairs from ends (< 18 threshold) |
 
 ### Dataset 4: Real miRBase — hsa-let-7a-1 (MI0000060)
@@ -148,26 +149,30 @@
 |-----------|-------|
 | Sequence | `UGGGAUGAGGUAGUAGGUUGUAUAGUUUUAGGGUCACACCCACCACUGGGAGAUAACUAUACAAUCUACUGUCUUUCCUA` |
 | Length | 80 nt |
-| Expected result | **NOT detected** — known limitation of consecutive-pairing model |
+| Expected result | Screen mode: **NOT detected**. **Default (MFE fold, F40): detected** — window [0,79], ΔG° −34.31 (ViennaRNA 2.8 −34.20, identical dot-bracket) |
 | Reason | Only 5 consecutive pairs from ends (< 18 threshold) |
 
 ### Dataset 5: Short-stem hairpin (55 nt)
 
-**Source:** Constructed to test stem-length rejection independently of n<55 early-exit
+**Source:** Constructed to test stem-length rejection independently of the window-length filter
 
 | Parameter | Value |
 |-----------|-------|
 | 5' stem | `GCAUAGCUAGCUAGC` (15 nt) |
 | Loop | `AUGCAUGCAUGCAUGCAUGCAUGCA` (25 nt) |
 | 3' stem | `GCUAGCUAGCUAUGC` (15 nt, reverse complement) |
-| Total length | 55 nt (passes n<55 check) |
+| Total length | 55 nt |
 | Expected result | Rejected — stem 15 bp < 18 bp threshold |
 
 ---
 
+## F40 (2026-11-25): MFE-fold default
+
+`FindPreMiRnaHairpins` now defaults to the MFE fold (`FindPreMiRnaHairpinsByMfe` windows mapped onto `PreMiRna`; Structure/FreeEnergy = canonical MFE; mature = 22 nt from the outermost pair, star = Dicer 2-nt-overhang `find_star` partner, miRDeep2 `miRDeep2_core_algorithm.pl` L795–837, Friedländer 2008; Park 2011 5′ counting). Oracle (ViennaRNA 2.8 `RNA.fold`, the 5 miRBase pri-miRNA hairpins of `RealPriMiRnas`, all 554 accepted windows): identical dot-bracket in every window, max |ΔG° − Vienna| 0.53 kcal/mol. Best windows: hsa-mir-21 [1,71] −35.17/−34.70, let-7a-1 [0,79] −34.31/−34.20, mir-16-1 [0,88] −37.05/−37.00, mir-155 [0,64] −29.76/−29.50, mir-30a [0,70] −37.37/−37.20. All 5 were rejected by the consecutive screen (0 windows). The consecutive-pairing screen is kept as `useConsecutiveScreen: true`.
+
 ## Design Limitations
 
-1. **Consecutive stem pairing model** — The implementation requires consecutive base pairs scanning from the 5’/3’ ends inward, breaking at the first non-pairing position. Real pre-miRNAs have asymmetric internal loops (bulges) that offset the pairing alignment. A full RNA folding algorithm (Zuker/Nussinov) would be required to detect them. Tests M18/M19 document this limitation using real miRBase sequences.
+1. **Consecutive stem pairing model (screen mode only; the default is the MFE fold since F40)** — The implementation requires consecutive base pairs scanning from the 5’/3’ ends inward, breaking at the first non-pairing position. Real pre-miRNAs have asymmetric internal loops (bulges) that offset the pairing alignment. A full RNA folding algorithm (Zuker/Nussinov) would be required to detect them. Tests M18/M19 document this limitation using real miRBase sequences.
 
 ---
 
@@ -176,7 +181,7 @@
 1. **MUST Test:** Valid hairpin detection with known stem/loop structure — Evidence: Bartel (2004), Krol (2004)
 2. **MUST Test:** Short sequence returns empty — Evidence: Pre-miRNA minimum ~55 nt (miRBase)
 3. **MUST Test:** Null/empty input handling — Evidence: defensive coding
-4. **MUST Test:** Stem length threshold (≥18 bp required) — Evidence: Krol (2004)
+4. **MUST Test:** Stem length threshold of the consecutive screen (≥18 bp, operational screen parameter, not a published criterion; Krol 2004 states no such threshold) — Evidence: Ambros (2003) ≥16 bp for the published criterion
 5. **MUST Test:** Loop size constraints (3–25 nt) — Evidence: Bartel (2004)
 6. **MUST Test:** T→U conversion in input — Evidence: RNA biology standard
 7. **MUST Test:** Mature and star sequence extraction from correct arms — Evidence: Bartel (2009)
@@ -380,6 +385,16 @@ doi:10.1016/j.cell.2013.01.031 (https://pubmed.ncbi.nlm.nih.gov/23415231/).
    only as an OPTIONAL confidence flag (reported, not required); when a CNNC (C-N-N-C) is present in
    the 16–18 nt window 3' of the Drosha basal cut, `HasCnncMotif = true`.
 
+
+> **B13 correction (2026-11-25, F27–F30).** The Auyeung PDF (Cell 152:844, opened) numbers positions from
+> the inferred Drosha sites: negative upstream of the 5p cut, positive downstream of the **3p** cut. CNNC
+> enrichment is at +16..+18 ("a small range of positions 16–18 nt downstream of the site"), i.e. 3' of the
+> pre-miRNA 3' end, not 3' of the 5p cut; the basal UG is U −14 / G −13; "an 11 bp basal stem was
+> preferred". Cleavage sites were inferred from RNAfold structures (hairpin ± 20 nt) with a 2-nt 3'
+> overhang — the same partner rule as miRDeep2 `find_star` (rajewsky-lab/mirdeep2, opened). The
+> implementation now counts 11 base pairs on the folded stem and places the 3p on the opposite arm; see
+> `tests/TestSpecs/MIRNA-CLEAVAGE-001.md`.
+
 ### Cross-check dataset: hsa-mir-21 (miRBase MI0000077)
 
 **Retrieved via:** WebFetch of https://mirbase.org/hairpin/MI0000077 (2026-06-24).
@@ -413,8 +428,10 @@ Dicer ruler and the 22-nt mature length against the database.)
 
 The **trained natural-vs-background miRNA classifier** (miRDeep2-style: a probabilistic/ML score that
 distinguishes genuine pre-miRNAs from random hairpins using read-stacking signatures and a fitted
-model) is **NOT** implemented — it requires a trained model and labelled training data, which are
-data-blocked. The cleavage-site prediction here is the published deterministic measuring-rule
+model) was **not implemented when this note was written** — it needed a trained model and labelled training data
+(superseded: an in-repo logistic model `ClassifyPreMiRna` and the published Triplet-SVM `ClassifyPreMiRnaTripletSvm`
+with the authors' model and the published MiPred random forest `ClassifyPreMiRnaMiPred` (Jiang et al. 2007, B13 F47) now exist; the read-stacking component stays out of scope).
+The cleavage-site prediction here is the published deterministic measuring-rule
 ("ruler") heuristic only.
 
 > **Superseded 2026-06-25.** A trained **structure/sequence-feature** natural-vs-background classifier
@@ -517,40 +534,49 @@ web.stanford.edu/class/archive/cs/cs109).
 **Authority rank:** 1 (textbook)
 
 **Key Extracted Points:** logistic model P(y=1|x) = σ(b + wᵀx), σ(z)=1/(1+e⁻ᶻ); fit by maximising the
-log-likelihood Σ[ yᵢ log pᵢ + (1−yᵢ) log(1−pᵢ) ]; gradient ∂ℓ/∂wⱼ = Σᵢ (yᵢ − pᵢ) xᵢⱼ; iterate
-w ← w + η·∇ℓ (batch gradient ascent). Features standardised by training-set mean/std. We add a small
-L2 (ridge) penalty (λ=1e-3) — standard regularised logistic regression (ESL §4.4.4).
+log-likelihood Σ[ yᵢ log pᵢ + (1−yᵢ) log(1−pᵢ) ] with Newton–Raphson / IRLS (ESL eqs. 4.21–4.28; step
+halving guarantees convergence). We maximise (1/n)·ℓ − (λ/2)‖w‖² (ridge, λ = 1e-3, intercept not
+penalised) — scikit-learn `LogisticRegression(C = 1/(λ·n))`.
+
+> **B13 MIRNA-CLASSIFY-001 (2026-11-25, F24):** the 2026-06-25 constants came from a scratch trainer
+> (`ScratchPreMiRnaTrainer`, never committed): 20 000 epochs of fixed-step (η = 0.1) gradient ascent on the
+> averaged gradient — an unconverged approximation of the same penalised MLE — on features of the pre-B12
+> MFE folder (re-derived bit-exactly by a numpy transcription on the tree before 0409ca9). After B12 changed
+> the folder, 61 of the 65 training MFEs moved, so the constants were no longer the fit of the documented
+> procedure. The trainer is now in `MiRnaAnalyzer.cs` (`BuildPreMiRnaTrainingSet`, `TrainPreMiRnaClassifier`,
+> `FitRidgeLogisticRegression`) and a unit test re-derives the bundled constants.
 
 ---
 
 ## Training procedure (reproducible) — `Training`
 
-- **Positives:** the 13 miRBase precursors above (public domain).
-- **Negatives:** `DinucleotideShuffle` (Altschul-Erickson) of each positive, **4 shuffles per
-  positive** → 52 negatives. **52 + 13 = 65** examples; balanced enough (Bonnet-style) and strongly
-  separable.
+- **Positives:** the 13 miRBase precursors above (public domain), `MiRnaAnalyzer.PreMiRnaTrainingPositives`.
+- **Negatives:** `DinucleotideShuffle` (Altschul-Erickson / uShuffle Wilson arborescence) of each positive,
+  **4 shuffles per positive** → 52 negatives; **65** examples.
 - **RNG seed:** fixed **20060101** (one shared `Random`, consumed in fixed positive→shuffle order).
 - **Features (model inputs, in order):** `[FreeEnergy, AMFE, MFEI, GcContent, PairedFraction]`,
-  standardised by the TRAIN-set mean/std. (`StemBasePairs`, `LoopSize`, `Length` are extracted and
-  reported but excluded from the model — collinear / length-confounded.)
-- **Split:** deterministic — first **70 %** by example index = **train (45)**, last **30 %** =
-  **held-out test (20)**; the interleaved positive/shuffle order guarantees both classes appear in the
-  held-out split (4 positives + 16 shuffles).
-- **Fit:** batch gradient ascent, learning rate 0.1, 20 000 epochs, L2 λ=1e-3.
-- **Bundled constants** (`MiRnaAnalyzer.cs`, regenerated by the offline trainer):
-  - bias = `-4.340788257901692`
-  - weights = `[-0.6299061497891402, 2.4689410267337104, 2.5770103435217253, -0.3315361036977469, 2.42751798356881]`
-  - mean = `[-22.988666666666667, 29.297338207740115, 0.6157639504286563, 0.477134229110014, 0.6153156920227864]`
-  - std = `[8.373410721510746, 10.37385177977526, 0.2084972456212268, 0.061249038538481466, 0.10661272255434924]`
-- **Held-out metric (deterministic):** **accuracy = 1.0000, AUC = 1.0000** on the 20 held-out
-  examples (real pre-miRNAs are well-separated from di-shuffled controls — Bonnet 2004; AUC ≳ 0.90
-  expected and exceeded).
+  standardised by the TRAIN-set mean and population (ddof 0) std.
+- **Split:** first ⌊0.7·65⌋ = **45** examples = train, last **20** = held-out (4 positives + 16 shuffles).
+- **Fit:** ridge-penalised MLE by Newton–Raphson (converged to < 1e-13).
+- **Bundled constants** (`MiRnaAnalyzer.cs`, = `TrainPreMiRnaClassifier()` output):
+  - bias = `-4.278229873244336`
+  - weights = `[-0.9994063824017212, 3.3045163837473233, 3.636520432606299, -0.8781055255888673, -0.260634668873017]`
+  - mean = `[-22.93488888888889, 29.25596144559518, 0.6119707188599345, 0.477134229110014, 0.6329947414221273]`
+  - std = `[8.568968205027105, 10.686847007183342, 0.20989563586718338, 0.061249038538481494, 0.10670275339810077]`
+- **Reference:** scikit-learn 1.9.1 `LogisticRegression(C=1/(1e-3·45), solver="newton-cg", tol=1e-14)` on the
+  same rows: bias −4.278229873240855, weights [−0.9994063824008977, 3.304516383745917, 3.63652043260533,
+  −0.8781055255902053, −0.26063466887427356] (|Δ| < 4e-12); scipy BFGS agrees to 1e-7.
+- **Held-out metric:** accuracy **0.90** (hsa-mir-98 P = 0.4978 < 0.5; one hsa-mir-147a shuffle P = 0.5001),
+  AUC **0.984375** (scikit-learn `roc_auc_score`). The earlier "1.0 / 1.0" was on the old shuffles and folder.
+- The PairedFraction weight is now slightly negative (−0.26): PairedFraction, AMFE and MFEI are strongly
+  collinear on 45 rows, so individual signs are not interpretable; the model is a fixed, documented fit,
+  not a published classifier (the published Triplet-SVM model and MiPred random forest are bundled, see `ClassifyPreMiRnaTripletSvm` / `ClassifyPreMiRnaMiPred`; only microPred is not, BLOCKED, B13 F49).
 
 ### Exact feature values (pins the extractor independent of the weights)
 
 | Precursor | MFE (ΔG°) | AMFE | MFEI | GC | %paired | bp | loop | len |
 |---|---|---|---|---|---|---|---|---|
-| hsa-mir-21 (MI0000077) | −35.13 | 48.79166666666667 | 1.0037142857142858 | 0.48611111111111116 | 0.8888888888888888 | 32 | 3 | 72 |
+| hsa-mir-21 (MI0000077) | −35.13 | 48.79166666666667 | 1.0037142857142858 | 0.48611111111111116 | 0.8888888888888888 (dP 0.4444) | 32 | 3 | 72 |
 
 (`ΔG°` is `RnaSecondaryStructure.CalculateMinimumFreeEnergy` verbatim, RNA-STRUCT-001 Turner 2004.)
 
@@ -558,6 +584,31 @@ L2 (ridge) penalty (λ=1e-3) — standard regularised logistic regression (ESL �
 
 | Sequence | P(natural) | call |
 |---|---|---|
-| hsa-mir-21 (natural) | 0.9999949074161931 | natural ✓ |
-| hsa-let-7a-1 (natural) | 0.9998877289367469 | natural ✓ |
-| hsa-mir-21 di-shuffled (seed 999) | 0.0005220422779554753 | background ✓ |
+| hsa-mir-21 (natural) | 0.99990078788579 | natural ✓ |
+| hsa-let-7a-1 (natural) | 0.9997802205623441 | natural ✓ |
+| hsa-mir-21 di-shuffled (seed 999; ΔG° −19.30, MFEI 0.551) | 0.0012054091445692727 | background ✓ |
+| hsa-mir-21 di-shuffled (seed 12345; ΔG° −19.36, MFEI 0.553) | 0.0015721907144813736 | background ✓ |
+
+(B13 2026-11-25: re-derived model and uShuffle-order shuffles; the 2026-06-25 values were 0.9999949, 0.9998877, 0.000522.)
+
+---
+
+## B13 review (2026-11-25) — sources opened and reference values (F8–F10)
+
+- **NNDB Turner 2004 hairpin page** (opened: `rna.urmc.rochester.edu/NNDB/rna_2004/rna_2004_hairpin_loops.html`):
+  ΔG°hairpin(>3) = initiation(n) + terminal mismatch + UU/GA first mismatch + GG first mismatch + special GU
+  closure + all-C penalty; triloops = initiation(3) + C3 penalty (no mismatch); special 3/4/6-nt loops use
+  experimental totals; loops < 3 nt prohibited. Worked example 5.3 adds the **AU end penalty** to the helix
+  end that closes the hairpin (−2.11 −2.24 −2.11 +0.45 −0.8 +5.4 = −1.4).
+- **NNDB parameter files** (opened: `…/parameter_tables/turner_2004_rnastructure/turner_2004_loop_dg.txt`,
+  `turner_2004_tetraloop_dg.txt` [`CUUCGG 3.7`], `turner_2004_triloop_dg.txt` [`AAAUU` not special],
+  `turner_2004_terminal_mismatch_dg.txt`, `turner_2004_watson_crick_stack_dg.txt` [0.1-kcal rounding]).
+- **ViennaRNA 2.8.0** (`import RNA`): `eval_structure` of every heuristic candidate on the test fixtures
+  (33 windows) agrees with the canonical energy to ≤ 0.24 kcal/mol; hairpin-loop terms identical (e.g.
+  `Hairpin loop CG UUCG = 370`); residual = Vienna's 0.1-kcal stacks and `TerminalAU = 50` (vs NNDB 0.45).
+- Reference values locked: UUCG-tetraloop hairpin (44 nt) −37.66 (Vienna −37.60; the former inline formula would give −36.76); GA-first-mismatch hairpin (57 nt, 23 bp/11 nt) −44.80 (Vienna −44.70; former code output −43.90, GA bonus missing);
+  ValidHairpin57 −48.48, WobbleHairpin57 −39.80 (Vienna −39.80), ShortHairpin47 −38.69 (Vienna −38.60),
+  each equal to `RnaSecondaryStructure.CalculateMinimumFreeEnergy` (perfect hairpin = its own MFE fold).
+- MFE path cross-check (ViennaRNA 2.8 RNA.fold vs engine): hsa-mir-21 −34.60 vs −35.13 (both 32 bp, MFEI
+  0.9886 vs 1.0037); hsa-let-7a-1 −34.20 vs −34.31 (33 vs 32 bp, MFEI 1.0059 vs 1.0091) — engine residual is
+  B12's (RNA-STRUCT-001 int21/int22 + 0.1-kcal rounding); both ≥ 0.85 (Zhang 2006) either way.

@@ -1,0 +1,28 @@
+round 0 H: 18.906577488 s, RssAnon 110.178304 MB, ok
+round 0 Hn: 19.182161801 s, RssAnon 106.889216 MB, ok
+round 0 N: 23.721570725 s, RssAnon 79.36 MB, ok
+round 1 Hn: 24.58234208 s, RssAnon 105.398272 MB, ok
+round 1 N: 22.541255831 s, RssAnon 76.156928 MB, ok
+round 1 H: 20.875760935 s, RssAnon 110.432256 MB, ok
+round 2 N: 19.748497415 s, RssAnon 79.593472 MB, ok
+round 2 H: 19.756824589 s, RssAnon 110.16192 MB, ok
+round 2 Hn: 17.797534768 s, RssAnon 110.174208 MB, ok
+round 3 H: 18.858396095 s, RssAnon 106.868736 MB, ok
+round 3 Hn: 20.190666709 s, RssAnon 110.44864 MB, ok
+round 3 N: 21.437623234 s, RssAnon 79.458304 MB, ok
+round 4 Hn: 20.960715291 s, RssAnon 106.860544 MB, ok
+round 4 N: 22.274268957 s, RssAnon 79.4624 MB, ok
+round 4 H: 20.446420183 s, RssAnon 106.872832 MB, ok
+== /tmp/stbench/s214/arms_struct_1e8.tsv: 5 rounds, arms ['H', 'Hn', 'N']
+-- seconds
+   H      median     19.757  [18.858 - 20.876]  n=5
+   Hn     median     20.191  [17.798 - 24.582]  n=5
+   N      median     22.274  [19.748 - 23.722]  n=5
+   Hn     / H: ratio of the medians 1.0220   median of the per-round ratios 1.0252  [0.9008 - 1.1776]
+   N      / H: ratio of the medians 1.1274   median of the per-round ratios 1.0894  [0.9996 - 1.2547]
+-- rssanon_peak_mb
+   H      median    110.162  [106.869 - 110.432]  n=5
+   Hn     median    106.889  [105.398 - 110.449]  n=5
+   N      median     79.458  [76.157 - 79.593]  n=5
+   Hn     / H: ratio of the medians 0.9703   median of the per-round ratios 0.9999  [0.9544 - 1.0335]
+   N      / H: ratio of the medians 0.7213   median of the per-round ratios 0.7225  [0.6896 - 0.7435]
