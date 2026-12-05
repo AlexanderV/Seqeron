@@ -269,4 +269,28 @@ public sealed class BuildLockIngestTests
         Assert.Throws<IOException>(() => SesaBuilder.Build(spy, c.Target, SesaRun.Tiny(2, 2)));
         Assert.That(events, Is.Empty, "the input was not made, so nothing that it would clean up could be cleaned up");
     }
+
+    [Test]
+    [HangLimit(60)]
+    public void WhatTheInputNeeds_IsAskedBeforeTheLockIsTried_AStreamWithoutAScratchDirectory_AndAStreamWithResume_AreArgumentExceptions_EvenWhenAnotherBuildHoldsTheLock()
+    {
+        using var c = new ResumeCase(s_text);
+        using var scratchDir = new TempDir();
+        using SesaBuildLock held = SesaBuildLock.Acquire(c.Lock, c.Target);
+        string before = Tree(c.OutDir);
+        Assert.Throws<ArgumentException>(() => SesaBuilder.Build(IIndexInput.FromStream(new MemoryStream(Latin1(s_text))), c.Target, SesaRun.Tiny(2, 2)), "a stream without a scratch directory");
+        ArgumentException? e = Assert.Throws<ArgumentException>(() => SesaBuilder.Build(IIndexInput.FromStream(new MemoryStream(Latin1(s_text))), c.Target, SesaRun.Tiny(2, 2) with { WorkDirectory = scratchDir.Path, Resume = true }), "a stream with Resume");
+        Assert.That(e!.ParamName, Is.EqualTo("options"));
+        Assert.That(Tree(c.OutDir), Is.EqualTo(before), "refused before the lock was tried: the holder's lock file is all that there is");
+    }
+
+    [Test]
+    [HangLimit(60)]
+    public void AStreamInputThatIsOpenedWithoutAScratchDirectory_IsRefusedByTheInputItself()
+    {
+        var context = new IngestContext("unused", HasWorkDirectory: false, Counters: null);
+        Assert.Throws<ArgumentException>(() => ((IndexInputBase)IIndexInput.FromStream(new MemoryStream(Latin1(s_text)))).Open(context));
+        Assert.That(((IndexInputBase)IIndexInput.FromStream(new MemoryStream(Latin1(s_text)))).Rereadable, Is.False);
+        Assert.That(((IndexInputBase)IIndexInput.FromFasta("x.fa")).Rereadable, Is.True);
+    }
 }

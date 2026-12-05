@@ -24,9 +24,6 @@ internal abstract class PackedSource : IDisposable
     /// <summary>The bytes of the spool (a stream input), 0 for an input that is read in place.</summary>
     internal virtual long SpoolBytes => 0;
 
-    /// <summary>False for an input that cannot be read again after a failure (a stream): a resumable build refuses it.</summary>
-    internal virtual bool Rereadable => true;
-
     /// <summary>The text is packed and the record table is written: what only the passes needed (the spool, the scratch of the table) is not needed any more and is deleted.</summary>
     internal virtual void ReleaseInput()
     {
@@ -199,8 +196,6 @@ internal sealed class StreamSource(Stream stream, FastaOptions? fasta, IngestCon
 
     internal override DocMapTable? Table => _table;
 
-    internal override bool Rereadable => false;
-
     internal override long SpoolBytes => _spoolBytes;
 
     internal override PackedTextInfo Scan(PackedTextWriterOptions options)
@@ -346,8 +341,20 @@ internal abstract class IndexInputBase : IIndexInput
     /// <inheritdoc/>
     public override string ToString() => Description;
 
-    /// <summary>The input as a source of PH0. Does no I/O; refuses an input that the build cannot read (a stream without a work directory).</summary>
+    /// <summary>False for an input that cannot be read again after a failure (a stream): a resumable build refuses it.</summary>
+    internal virtual bool Rereadable => true;
+
+    /// <summary>Refuses, before anything is made (the builder asks before it takes a lock), an input that the build cannot read: a stream without a work directory. Does no I/O.</summary>
     /// <exception cref="ArgumentException">The input cannot be read by this build.</exception>
+    internal virtual void CheckBuildable(bool hasWorkDirectory)
+    {
+    }
+
+    /// <summary>
+    /// The input as a source of PH0. Does no I/O. What the source makes on disk (the spool, the record table, the directory of the ingest) it makes in <see cref="PackedSource.Scan"/>, and what it removes when it is disposed of, so that the builder makes it AFTER it holds the
+    /// locks of the target and of the directory of the ingest and disposes of it BEFORE it gives them up: no cleanup deletes a path that a lock guards while the lock is not held.
+    /// </summary>
+    /// <exception cref="ArgumentException">The input cannot be read by this build (<see cref="CheckBuildable"/>).</exception>
     internal abstract PackedSource Open(IngestContext context);
 }
 
@@ -382,9 +389,16 @@ internal sealed class StreamInput(Stream stream, FastaOptions? options) : IndexI
 
     public override string Description => options is null ? "stream of plain text" : "stream of FASTA";
 
+    internal override bool Rereadable => false;
+
+    internal override void CheckBuildable(bool hasWorkDirectory)
+    {
+        if (!hasWorkDirectory) throw new ArgumentException("a stream input needs a work directory (SesaBuildOptions.WorkDirectory): a stream cannot be read twice, so it is read once into a clean file there, which is deleted when the build ends");
+    }
+
     internal override PackedSource Open(IngestContext context)
     {
-        if (!context.HasWorkDirectory) throw new ArgumentException("a stream input needs a work directory (SesaBuildOptions.WorkDirectory): a stream cannot be read twice, so it is read once into a clean file there, which is deleted when the build ends");
+        CheckBuildable(context.HasWorkDirectory);
         return new StreamSource(stream, options, context);
     }
 }
