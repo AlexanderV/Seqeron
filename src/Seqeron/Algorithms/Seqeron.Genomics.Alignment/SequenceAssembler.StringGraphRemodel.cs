@@ -27,8 +27,10 @@ public sealed record SgaOverlapInput(
 /// <param name="ExactMode"><c>sga assemble --exact</c> (<c>setExactMode(true)</c>): no remodelling.</param>
 /// <param name="LoadMinOverlap">The <c>-m</c> argument of <c>loadASQG</c> (default 0): overlaps whose smaller match is shorter are not loaded.</param>
 /// <param name="MaxEdges"><c>--max-edges</c> (default 128): a vertex with more edges is marked a super repeat and has all edges deleted after loading.</param>
+/// <param name="HasContainmentHeader">ASQG header <c>CN</c> (<c>setContainmentFlag</c>): null = no tag, SGA conservatively assumes containments are present; the flag is raised again by every contained vertex or containment edge.</param>
 public sealed record SgaGraphOptions(
-    double ErrorRate = 0.0, int MinOverlap = 0, bool HasTransitive = false, bool ExactMode = false, int LoadMinOverlap = 0, int MaxEdges = 128);
+    double ErrorRate = 0.0, int MinOverlap = 0, bool HasTransitive = false, bool ExactMode = false, int LoadMinOverlap = 0, int MaxEdges = 128,
+    bool? HasContainmentHeader = null);
 
 /// <summary>An edge as seen from its start vertex (<c>Edge</c> in SGA's <c>Bigraph</c>).</summary>
 /// <param name="To">End vertex id.</param>
@@ -83,6 +85,13 @@ public static partial class SequenceAssembler
         IReadOnlyList<SgaVertexInput> vertices, IReadOnlyList<SgaOverlapInput> overlaps, SgaGraphOptions? options = null,
         bool removeIdentical = false, bool removeContained = true)
     {
+        var run = RunSgaGraph(vertices, overlaps, options, removeIdentical, removeContained);
+        return run.G.ToResult(run.Rounds, run.Identical, run.Contained, run.Dups);
+    }
+
+    private static (SgaGraph G, int Rounds, int Identical, int Contained, int Dups) RunSgaGraph(
+        IReadOnlyList<SgaVertexInput> vertices, IReadOnlyList<SgaOverlapInput> overlaps, SgaGraphOptions? options, bool removeIdentical, bool removeContained)
+    {
         ArgumentNullException.ThrowIfNull(vertices);
         ArgumentNullException.ThrowIfNull(overlaps);
         options ??= new SgaGraphOptions();
@@ -110,7 +119,7 @@ public static partial class SequenceAssembler
             }
         }
 
-        return g.ToResult(rounds, identical, contained, dups);
+        return (g, rounds, identical, contained, dups);
     }
 
     /// <summary><c>SeqCoord</c> (<c>Util/SeqCoord.h</c>): an inclusive interval and the sequence length.</summary>
@@ -475,7 +484,7 @@ public static partial class SequenceAssembler
         {
             _o = o;
             _errorRate = (double)(float)o.ErrorRate;
-            HasContainment = true; // header without CT tag: "conservatively assume containments are present"
+            HasContainment = o.HasContainmentHeader ?? true; // header without CN tag: "conservatively assume containments are present"
         }
 
         private static bool ErrorRateAcceptable(double er, double threshold) => er - Tolerance <= threshold;
@@ -906,6 +915,38 @@ public static partial class SequenceAssembler
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// <c>Bigraph::writeASQG</c>: header <c>HT VN:i:1 ER:f: OL:i: CN:i: TE:i:</c> (the tags SGA sets), one <c>VT id seq</c> per vertex in id order, then per vertex in id order the
+        /// <c>ED</c> records of its edges in adjacency order: only the canonical direction (<c>id[0] &lt;= id[1]</c>), a containment once (the sense edge). Fields are tab separated, the
+        /// overlap is <c>id1 id2 s1 e1 l1 s2 e2 l2 isReverse -1</c> (<c>Edge::getMatch</c> carries no difference count).
+        /// </summary>
+        public string WriteAsqg()
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.Append("HT\tVN:i:1\tER:f:").Append(FormatCFloat((float)_o.ErrorRate)).Append("\tOL:i:").Append(_o.MinOverlap)
+              .Append("\tCN:i:").Append(HasContainment ? 1 : 0).Append("\tTE:i:").Append(_o.HasTransitive ? 1 : 0).Append('\n');
+            foreach (var v in _vertices.Values)
+                sb.Append("VT\t").Append(v.Id).Append('\t').Append(v.Seq).Append('\n');
+            foreach (var v in _vertices.Values)
+            {
+                foreach (var e in v.Edges)
+                {
+                    var ovr = e.GetOverlap();
+                    if (string.CompareOrdinal(ovr.Id0, ovr.Id1) > 0)
+                        continue;
+                    if (ovr.IsContainment && e.Antisense)
+                        continue;
+                    var m = ovr.Match;
+                    sb.Append("ED\t").Append(ovr.Id0).Append(' ').Append(ovr.Id1).Append(' ')
+                      .Append(m.C0.Start).Append(' ').Append(m.C0.End).Append(' ').Append(m.C0.SeqLen).Append(' ')
+                      .Append(m.C1.Start).Append(' ').Append(m.C1.End).Append(' ').Append(m.C1.SeqLen).Append(' ')
+                      .Append(m.IsRc ? 1 : 0).Append(' ').Append(-1).Append('\n');
+                }
+            }
+
+            return sb.ToString();
         }
 
         public SgaGraphResult ToResult(int rounds, int identical, int contained, int dups) =>

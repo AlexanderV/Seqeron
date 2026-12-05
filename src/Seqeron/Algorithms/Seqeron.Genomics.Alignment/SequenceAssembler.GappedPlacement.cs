@@ -53,6 +53,49 @@ public static partial class SequenceAssembler
             return (long)(Constant + Coefficient * g);
         }
 
+        /// <summary><c>SimpleFunc::f&lt;int&gt;</c> of <c>--n-ceil</c>: <c>(int) max(0, c + k·g(x))</c> (an unbounded result gives <see cref="int.MaxValue"/>).</summary>
+        public int NCeilValue(double x)
+        {
+            double g = Type switch
+            {
+                'C' => 0.0,
+                'L' => x,
+                'S' => Math.Sqrt(x),
+                'G' => Math.Log(x),
+                _ => throw new ArgumentException($"Function type '{Type}' must be C, L, S or G.", nameof(Type)),
+            };
+            double ret = Math.Max(0.0, Math.Min(double.MaxValue, Constant + Coefficient * g));
+            if (ret >= int.MaxValue || double.IsNaN(ret)) return int.MaxValue;
+            return (int)ret;
+        }
+
+        /// <summary>
+        /// <c>--n-ceil</c> argument as <c>bt2_search.cpp</c> (ARG_N_CEIL) and <c>PARSE_FUNC(nCeil)</c> read it: at most three comma-separated tokens; with one or two tokens whose first does not
+        /// start with a letter the type <c>L</c> is prepended; unspecified parts keep the defaults (type L, constant 0, coefficient 0.15), e.g. <c>3</c> = <c>L,3,0.15</c>, <c>0,0.15</c> = <c>L,0,0.15</c>, <c>C,5</c> = <c>C,5,0.15</c>.
+        /// </summary>
+        public static BowtieFunction ParseNCeil(string text)
+        {
+            ArgumentNullException.ThrowIfNull(text);
+            var tokens = text.Split(',').ToList();
+            if (tokens.Count > 3) throw new ArgumentException($"'{text}': expected 3 or fewer comma-separated arguments to --n-ceil, got {tokens.Count}.", nameof(text));
+            if (tokens.Count == 0 || tokens[0].Length == 0) throw new ArgumentException("--n-ceil: expected at least one argument.", nameof(text));
+            if (tokens.Count < 3 && !char.IsAsciiLetter(tokens[0][0])) tokens.Insert(0, "L");
+            char type = tokens[0].Trim() switch
+            {
+                "C" or "Constant" => 'C',
+                "L" or "Linear" => 'L',
+                "S" or "Sqrt" => 'S',
+                "G" or "Log" => 'G',
+                _ => throw new ArgumentException($"Function type '{tokens[0]}' must be C, L, S or G.", nameof(text)),
+            };
+            double c = 0.0, k = 0.15;
+            if (tokens.Count >= 2 && !double.TryParse(tokens[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out c))
+                throw new ArgumentException($"'{text}' has a non-numeric constant.", nameof(text));
+            if (tokens.Count >= 3 && !double.TryParse(tokens[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out k))
+                throw new ArgumentException($"'{text}' has a non-numeric coefficient.", nameof(text));
+            return new BowtieFunction(type, c, k);
+        }
+
         /// <summary>Parses a Bowtie 2 function string <c>T,constant,coefficient</c> (T = C/L/S/G or Constant/Linear/Sqrt/Log).</summary>
         public static BowtieFunction Parse(string text)
         {
@@ -119,6 +162,26 @@ public static partial class SequenceAssembler
         /// <summary><c>--n-ceil</c> fraction of the read length (constant 0): maximum number of N columns, default 0.15.</summary>
         public double NCeilFraction { get; init; } = 0.15f;
 
+        /// <summary>
+        /// <c>--n-ceil</c> as a Bowtie 2 <c>SimpleFunc</c> (<c>L,0,0.15</c> forms; <see cref="BowtieFunction.ParseNCeil"/>): the maximum number of N columns of a read of length x is
+        /// <c>min(trunc(max(0, c + k·g(x))), x)</c> (<c>nCeil.f&lt;int&gt;</c> with the minimum 0 of <c>SeedAlignmentPolicy::parseString</c>, then <c>min(nceil, rdlen)</c> of
+        /// <c>bt2_search.cpp</c>). null = <c>L,0,</c><see cref="NCeilFraction"/>.
+        /// </summary>
+        public BowtieFunction? NCeil { get; init; }
+
+        /// <summary>
+        /// <c>--ignore-quals</c>: every mismatch costs the maximum mismatch penalty (<c>penMmcType = COST_MODEL_CONSTANT</c>) whatever the base quality; the qualities still
+        /// feed the read seed of the random generator (<c>genRandSeed</c> reads them at parse time).
+        /// </summary>
+        public bool IgnoreQualities { get; init; }
+
+        /// <summary>Maximum N columns of a read of <paramref name="readLength"/> (<c>nceil[mate]</c> of <c>bt2_search.cpp</c>).</summary>
+        internal int NCeilFor(int readLength)
+        {
+            if (NCeil is null) return (int)Math.Min(NCeilFraction * readLength, readLength);
+            return Math.Min(NCeil.Value.NCeilValue(readLength), readLength);
+        }
+
         /// <summary>samtools depth <c>-J</c>: count the reference positions of deletions (CIGAR D). Default false (not counted).</summary>
         public bool IncludeDeletions { get; init; }
 
@@ -177,6 +240,8 @@ public static partial class SequenceAssembler
             if (MatchBonus is < 0) throw new ArgumentException("MatchBonus: The match bonus must be >= 0.");
             if (GapBarrier < 1) throw new ArgumentException("GapBarrier: The gap barrier must be >= 1.");
             if (double.IsNaN(NCeilFraction) || NCeilFraction < 0) throw new ArgumentException("NCeilFraction: The N ceiling fraction must be >= 0.");
+            if (NCeil is { } nc && (double.IsNaN(nc.Constant) || double.IsNaN(nc.Coefficient) || nc.Type is not ('C' or 'L' or 'S' or 'G')))
+                throw new ArgumentException("NCeil: The N ceiling function must be of type C, L, S or G with numeric constant and coefficient.");
         }
     }
 
@@ -763,12 +828,12 @@ public static partial class SequenceAssembler
         string fwd = SequenceExtensions.ToUpperAscii(read);
         var penalty = new int[length];
         for (int i = 0; i < length; i++)
-            penalty[i] = BowtieMismatchPenalty(phred is null ? BowtieConstantQuality : phred[i], o.MaxMismatchPenalty, o.MinMismatchPenalty);
+            penalty[i] = BowtieMismatchPenalty(phred is null || o.IgnoreQualities ? BowtieConstantQuality : phred[i], o.MaxMismatchPenalty, o.MinMismatchPenalty);
         var strands = new List<(bool Reverse, string Bases, int[] Pen)> { (false, fwd, penalty) };
         if (bothStrands) strands.Add((true, ReverseComplement(fwd), OrientedPenalties(penalty, true)));
 
         int minScore = o.MinScore(length);
-        int nCeil = (int)(o.NCeilFraction * length);
+        int nCeil = o.NCeilFor(length);
         long budget = o.IsLocal ? o.PerfectScore(length) - minScore : -(long)minScore;
         if (budget < 0) return null; // no alignment can reach the minimum score
         int readNs = fwd.Count(c => !IsUnambiguousBase(c));

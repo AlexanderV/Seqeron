@@ -216,7 +216,8 @@ class P:
         self.rdg = (5, 3); self.rfg = (5, 3)
         self.mmp = (6, 2); self.np = 1; self.gbar = 4
         self.min_c, self.min_l = f32(-0.6), f32(-0.6)
-        self.n_c, self.n_l = 2.0, f32(0.1)
+        self.n_c, self.n_l = 0.0, f32(0.15)          # aligner_seed_policy.cpp parseString: nCeil.init(LINEAR, 0, DMAX, DEFAULT_N_CEIL_CONST 0.0f, DEFAULT_N_CEIL_LINEAR 0.15f) (R7-WP3: was the stale bt2_search.cpp static 2.0 / 0.1)
+        self.n_type = 'L'; self.ignore_quals = False
         self.global_seed = 0
         self.nsm = 5
         self.local = bool(kw.get("local", False))
@@ -252,10 +253,16 @@ class P:
         return self.ma * L
 
     def pen(self, q):
+        if self.ignore_quals:                        # --ignore-quals: penMmcType = COST_MODEL_CONSTANT, pens[i] = penMmcMax (scoring.h initPens)
+            return self.mmp[0]
         return self.mmp[1] + int(f32(f32(min(q, 40)) / f32(40.0)) * (self.mmp[0] - self.mmp[1]))
 
     def n_ceil(self, L):
-        return min(int(max(0.0, min(1e300, self.n_c + self.n_l * L))), L)
+        """nCeil.f<int>(rdlen) (simple_func.h: max(I, min(X, C + L * g(x))), I = 0, X = DMAX; (int) truncation), then min(nceil, rdlen) (bt2_search.cpp)."""
+        gx = {'C': 0.0, 'L': float(L), 'S': math.sqrt(L), 'G': math.log(L)}[self.n_type]
+        ret = max(0.0, min(1.7976931348623157e308, self.n_c + self.n_l * gx))
+        v = 2147483647 if ret >= 2147483647 else int(ret)
+        return min(v, L)
 
     def interval(self, L, paired=False):
         v = int(max(1.0, self.ival_c + self.ival_l * math.sqrt(L)))   # SimpleFunc SQRT, I = 1
@@ -1555,6 +1562,60 @@ def gen(out, n_cases, seed=20260705):
         for c in cases:
             f.write(json.dumps(c) + "\n")
     return cases
+
+
+def parse_nceil(arg):
+    """bt2_search.cpp ARG_N_CEIL + aligner_seed_policy.cpp PARSE_FUNC(nCeil) + SimpleFunc::parseType; returns (type, const, coeff)."""
+    args = arg.split(",")
+    if len(args) > 3 or len(args) == 0 or not arg:
+        raise ValueError(arg)
+    if len(args) == 3:
+        pol = args
+    else:
+        pol = (["L"] if not args[0][0].isalpha() else []) + args
+    typ = {"C": "C", "Constant": "C", "L": "L", "Linear": "L", "S": "S", "Sqrt": "S", "G": "G", "Log": "G"}[pol[0]]
+    c, k = 0.0, 0.15          # DEFAULT_N_CEIL_CONST (0.0f), DEFAULT_N_CEIL_LINEAR (0.15f) widened as the defaults of nCeil.init
+    k = float(f32(0.15))
+    if len(pol) >= 2: c = float(pol[1])
+    if len(pol) >= 3: k = float(pol[2])
+    return typ, c, k
+
+
+def gen_nceil(out, n_cases, seed=20261205):
+    """R7-WP3: --n-ceil function forms (C/L/S/G, 1-3 tokens) and --ignore-quals on single reads with 0-9 N columns."""
+    rng = random.Random(seed)
+    forms = ["L,0,0.15", "0,0.15", "L,0,0.05", "C,3", "C,0", "3", "G,0,2", "S,1,0.5", "S,0,1", "Linear,1,0.1", "Sqrt,2", "Log,1,1", "0.5", "L,2,0.2", "C,100", "G,2"]
+    cases = []
+    gi = 0
+    while len(cases) < n_cases:
+        gl = rng.choice([600, 900, 1400])
+        g = make_genome(rng, gl, rng.choice([0, 2, 5]))
+        form = rng.choice(forms)
+        iq = rng.random() < 0.5
+        typ, c, k = parse_nceil(form)
+        search = Search(g, P(n_type=typ, n_c=c, n_l=k, ignore_quals=iq))
+        for _ in range(6):
+            if len(cases) >= n_cases: break
+            L = rng.choice([20, 30, 36, 50, 75, 100])
+            st = rng.randrange(0, gl - L - 10)
+            nmm = rng.choice([0, 0, 1, 2, 3])
+            read = mutate_read(rng, g, st, L, rng.random() < 0.5, nmm, 0, 0)
+            for _i in range(rng.choice([0, 1, 2, 3, 4, 6, 9])):
+                i = rng.randrange(len(read)); read = read[:i] + "N" + read[i + 1:]
+            name = f"nc{gi}_{len(cases)}"
+            qual = "".join(chr(33 + rng.randrange(2, 41)) for _ in read) if rng.random() < 0.7 else None
+            res = search.align(read, name, qual)
+            cases.append(dict(ref=g, read=read, name=name, qual=qual, nceil=form, ignore_quals=iq, expected=res))
+        gi += 1
+    with open(out, "w") as f:
+        for c in cases:
+            f.write(json.dumps(c) + "\n")
+    return cases
+
+
+if __name__ == "__main__" and sys.argv[1] == "gen_nceil":
+    cs = gen_nceil(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 150)
+    print(len(cs), "cases;", sum(1 for c in cs if c["expected"]), "aligned;", sum(1 for c in cs if c["ignore_quals"]), "ignore-quals;", sum(1 for c in cs if c["read"].count("N") > 0), "with N")
 
 
 def selftest():

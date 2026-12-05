@@ -43,10 +43,12 @@
     <EmbeddedResource Include="TestData\Assembly\quake_correct_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\quake_model_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_heuristic_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\bowtie2_nceil_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\miniprot_chain_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\miniprot_index_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\miniprot_nasw_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\miniprot_align_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\miniprot_aflt_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_pairs_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_ties_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_onemm_oracle.jsonl" />
@@ -97,6 +99,7 @@
     <EmbeddedResource Include="TestData\Assembly\idba_scaffold_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\idba_pipeline_ud_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\sga_remodel_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\sga_asqg_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\pebble_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\pebble_single_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\pebble_jumps_oracle.jsonl" />
@@ -113,6 +116,7 @@
     <EmbeddedResource Include="TestData\Assembly\scaffold_huson_biconnected_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\tourbus_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\tourbus_explicit_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\velvet_readorder_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\tourbus_local_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\dfib_heap_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\tblastn_protein_oracle.jsonl" />
@@ -134,6 +138,7 @@
     <EmbeddedResource Include="TestData\Assembly\nucmer_sam_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\promer_prepro_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\promer_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\show_coords_oracle.jsonl" />
     <!-- ASSEMBLY-COMPARE-001 (B10 R4-WP11a, A21-40): dnadiff .report text oracle rows (tools/review/oracles/B10/dnadiff_report_format_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\dnadiff_report_format_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\besst_stddev_oracle.jsonl" />

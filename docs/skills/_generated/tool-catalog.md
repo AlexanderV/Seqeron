@@ -4,7 +4,7 @@
 
 <!-- BEGIN generated: do not edit by hand -->
 
-## Alignment (70 tools)
+## Alignment (71 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -65,6 +65,7 @@
 | `nextseq_trim_index` | `SequenceAssembler.NextSeqTrimIndex` | [doc](../../mcp/tools/alignment/nextseq_trim_index.md) |
 | `place_read_pairs` | `SequenceAssembler.PlaceReadPairs` | [doc](../../mcp/tools/alignment/place_read_pairs.md) |
 | `poly_a_trim_index` | `SequenceAssembler.PolyATrimIndex` | [doc](../../mcp/tools/alignment/poly_a_trim_index.md) |
+| `process_sga_asqg` | `SequenceAssembler.ProcessSgaAsqg` | [doc](../../mcp/tools/alignment/process_sga_asqg.md) |
 | `process_sga_string_graph` | `SequenceAssembler.ProcessSgaStringGraph` | [doc](../../mcp/tools/alignment/process_sga_string_graph.md) |
 | `protein_local_align` | `ProteinAligner.LocalAlignAffine` | [doc](../../mcp/tools/alignment/protein_local_align.md) |
 | `quality_trim_index` | `SequenceAssembler.QualityTrimIndex` | [doc](../../mcp/tools/alignment/quality_trim_index.md) |
@@ -352,7 +353,7 @@
 | `variant_statistics` | `VariantCaller.CalculateStatistics` | [doc](../../mcp/tools/annotation/variant_statistics.md) |
 | `variants_to_vcf` | `VariantCaller.ToVcfLines` | [doc](../../mcp/tools/annotation/variants_to_vcf.md) |
 
-## Chromosome (66 tools)
+## Chromosome (68 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -418,6 +419,8 @@
 | `promer_clusters_assemblies` | `GenomeAssemblyAnalyzer.FindPromerClusters` | [doc](../../mcp/tools/chromosome/promer_clusters_assemblies.md) |
 | `promer_prepro` | `GenomeAssemblyAnalyzer.FormatPromerPrepro` | [doc](../../mcp/tools/chromosome/promer_prepro.md) |
 | `repeat_content` | `GenomeAssemblyAnalyzer.CalculateRepeatContent` | [doc](../../mcp/tools/chromosome/repeat_content.md) |
+| `show_aligns` | `GenomeAssemblyAnalyzer.ShowAligns` | [doc](../../mcp/tools/chromosome/show_aligns.md) |
+| `show_coords` | `GenomeAssemblyAnalyzer.ShowCoords` | [doc](../../mcp/tools/chromosome/show_coords.md) |
 | `show_snps_assemblies` | `GenomeAssemblyAnalyzer.ShowSnps` | [doc](../../mcp/tools/chromosome/show_snps_assemblies.md) |
 | `sort_by_length` | `GenomeAssemblyAnalyzer.SortByLength` | [doc](../../mcp/tools/chromosome/sort_by_length.md) |
 | `window_masker_thresholds` | `GenomeAssemblyAnalyzer.ComputeWindowMaskerThresholds` | [doc](../../mcp/tools/chromosome/window_masker_thresholds.md) |

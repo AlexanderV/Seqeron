@@ -20,7 +20,7 @@
 | Core | SuffixTree.Mcp.Core | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 | Sequence | Seqeron.Mcp.Sequence | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
 | Parsers | Seqeron.Mcp.Parsers | 41 | 41/41 | 41/41 | 41/41 | ✅ done |
-| Alignment | Seqeron.Mcp.Alignment | 69 | 69/69 | 69/69 | 69/69 | ✅ done |
+| Alignment | Seqeron.Mcp.Alignment | 70 | 70/70 | 70/70 | 70/70 | ✅ done |
 | Analysis | Seqeron.Mcp.Analysis | 127 | 127/127 | 127/127 | 127/127 | ✅ done |
 | Annotation | Seqeron.Mcp.Annotation | 130 | 130/130 | 130/130 | 130/130 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 56 | 56/56 | 56/56 | 56/56 | ✅ done |
@@ -140,7 +140,7 @@
 | 40 | `vcf_variant_length` | ☑ | ☑ | ☑ |
 | 41 | `vcf_write` | ☑ | ☑ | ☑ |
 
-### Alignment (Seqeron.Mcp.Alignment) — 69 tools
+### Alignment (Seqeron.Mcp.Alignment) — 70 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -213,6 +213,7 @@
 | 67 | `fit_spades_coverage_model` | ☑ | ☑ | ☑ |
 | 68 | `assemble_idba_ud` | ☑ | ☑ | ☑ |
 | 69 | `process_sga_string_graph` | ☑ | ☑ | ☑ |
+| 70 | `process_sga_asqg` | ☑ | ☑ | ☑ |
 
 ### Analysis (Seqeron.Mcp.Analysis) — 127 tools
 

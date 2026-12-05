@@ -437,9 +437,9 @@ public static partial class SequenceAssembler
         var index = HeuristicIndices.GetValue(ctx, c => new Bowtie2Index(c.Upper));
         var penFw = new int[L];
         for (int i = 0; i < L; i++)
-            penFw[i] = BowtieMismatchPenalty(phred is null ? BowtieConstantQuality : phred[i], o.MaxMismatchPenalty, o.MinMismatchPenalty);
+            penFw[i] = BowtieMismatchPenalty(phred is null || o.IgnoreQualities ? BowtieConstantQuality : phred[i], o.MaxMismatchPenalty, o.MinMismatchPenalty);
         int minsc = o.MinScore(L);
-        int nCeil = (int)Math.Min(o.NCeilFraction * L, L);
+        int nCeil = o.NCeilFor(L);
         int ns = fwd.Count(c => !IsUnambiguousBase(c));
         long perfectScore = o.PerfectScore(L);
         if (L < 2 || ns > nCeil || perfectScore < minsc) return null; // Scoring::scoreFilter: rdlen * match(30) >= minsc (always true end-to-end)
@@ -987,7 +987,7 @@ public static partial class SequenceAssembler
                     if (h.Ungapped && gaps == 0)
                     {
                         // doUngapped && (maxReadGaps == 0 && maxRefGaps == 0): SwAligner::ungappedAlign on the seed diagonal instead of the DP
-                        int code = UngappedAlign(fw ? st.Read : st.Rc, fw ? st.PenFw : st.PenRc, ctx.Upper, refoff, o, minsc, (int)Math.Min(o.NCeilFraction * L, L), !fw, out var ug);
+                        int code = UngappedAlign(fw ? st.Read : st.Rc, fw ? st.PenFw : st.PenRc, ctx.Upper, refoff, o, minsc, o.NCeilFor(L), !fw, out var ug);
                         st.Seen.Add((fw, refoff, refoff + 1));
                         st.ExUgs++;
                         if (st.Pair is not null) ugFail++; // failed until proven successful
@@ -1024,7 +1024,7 @@ public static partial class SequenceAssembler
                         st.ExDps++;
                         if (st.Pair is not null) dpFail++;
                         results = NextAlignments(oriented, pens, ctx.Upper, (int)rl, (int)rr + 1, o, minsc, fw,
-                            (int)Math.Min(o.NCeilFraction * L, L), 8 * L + 8, (int)triml, maxgap, 3 * maxgap, () => st.MinSc, rnd).GetEnumerator();
+                            o.NCeilFor(L), 8 * L + 8, (int)triml, maxgap, 3 * maxgap, () => st.MinSc, rnd).GetEnumerator();
                         any = results.MoveNext();
                         if (st.Pair is null)
                         {

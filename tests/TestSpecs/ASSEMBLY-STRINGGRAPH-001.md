@@ -95,3 +95,9 @@ API: `ProcessSgaStringGraph(IReadOnlyList<SgaVertexInput>, IReadOnlyList<SgaOver
 Oracle: `tools/review/oracles/B10/sga_remodel_oracle.py` (150 graphs -> `sga_remodel_oracle.jsonl`).
 Tests (`Unit/Alignment/SequenceAssembler_StringGraphRemodel_R6WP2_Tests`): `ProcessSgaStringGraph_MatchesOracle_150Graphs`, `ProcessSgaStringGraph_Remodel_ReconnectsNeighboursOfARemovedContainedRead`, `ProcessSgaStringGraph_IdenticalVisitor_RemovesOneOfTwoIdenticalReads`, `ProcessSgaStringGraph_ArgumentAndDefaults`, `SgaCoordinateAlgebra_InferTransitiveOverlap_ThroughTheGraph`; fuzz `AssemblyR6Wp2FuzzTests.ProcessSgaStringGraph_RandomGraphs_HoldInvariants`; MCP `IdbaUdSgaToolsTests.ProcessSgaStringGraph_Binding_DelegatesToCore_AndRejectsNull`.
 Assumptions: vertex visit order = ascending id (SGA hash order unspecified); `std::sort` and `std::priority_queue` ties as libstdc++.
+
+## R7-WP3 tests (2026-12-05): ASQG reader / writer (F728)
+
+`SequenceAssembler_Asqg_R7WP3_Tests`: `ParseAndProcess_MatchOracle_OnAllGraphs` (130 graphs + 11 rejected files of `sga_asqg_oracle.py`: options, vertices, overlaps, warnings, written ASQG text), `WrittenHeader_ErrorRate_FormatsLikeCxxFloatOutput` (11 values: `%g` of the float), `Parse_HeaderlessFile_UsesLoadDefaults`, `Parse_ContainmentSubstringTag_AndEdgeFieldIsOneSpaceSeparatedTabField`. MCP `IdbaUdSgaToolsTests.ProcessSgaAsqg_DelegatesAndRejectsMalformedText`.
+**Exact remainder:** `SGSmallRepeatResolveVisitor`, `SGSmoothingVisitor` and `Bigraph::simplify` on the `ProcessSgaStringGraph` graph model (they exist on the compact graph of `CleanStringGraph`).
+

@@ -405,7 +405,7 @@
 | scaffold_contigs | Alignment | SequenceAssembler.Scaffold | Alignment/SequenceAssembler.cs#L2400 | 0/0 | – | – | Build-Ready |
 | semi_global_align | Alignment | SequenceAligner.SemiGlobalAlign | Alignment/SequenceAligner.cs#L412 | 0/0 | – | – | Build-Ready |
 | sequence_identity | Alignment | SequenceAssembler.CalculateIdentity | Alignment/SequenceAssembler.cs#L693 | 0/0 | – | – | Build-Ready |
-| align_read | Alignment | SequenceAssembler.AlignRead | Alignment/SequenceAssembler.GappedPlacement.cs#L208 | 0/0 | – | – | Build-Ready |
+| align_read | Alignment | SequenceAssembler.AlignRead | Alignment/SequenceAssembler.GappedPlacement.cs#L273 | 0/0 | – | – | Build-Ready |
 | align_read_pair | Alignment | SequenceAssembler.AlignReadPair | Alignment/SequenceAssembler.Bowtie2Paired.cs | 0/0 | – | – | Build-Ready |
 | bowtie_min_score | Alignment | SequenceAssembler.BowtieMinScore | Alignment/SequenceAssembler.cs#L3289 | 0/0 | – | – | Build-Ready |
 | clean_string_graph | Alignment | SequenceAssembler.CleanStringGraph | Alignment/SequenceAssembler.StringGraphCleanup.cs#L41 | 0/0 | – | – | Build-Ready |
@@ -418,6 +418,7 @@
 | fit_spades_coverage_model | Alignment | SequenceAssembler.FitSpadesKmerCoverageModel | Alignment/SequenceAssembler.SpadesCoverageModel.cs | 0/0 | – | – | Build-Ready |
 | assemble_idba_ud | Alignment | SequenceAssembler.AssembleIdbaUd | Alignment/SequenceAssembler.IdbaScaffold.cs | 0/0 | – | – | Build-Ready |
 | process_sga_string_graph | Alignment | SequenceAssembler.ProcessSgaStringGraph | Alignment/SequenceAssembler.StringGraphRemodel.cs | 0/0 | – | – | Build-Ready |
+| process_sga_asqg | Alignment | SequenceAssembler.ProcessSgaAsqg | SequenceAssembler.Asqg.cs#L150 | 0/0 | – | – | Build-Ready |
 | allele_frequencies | Population | PopulationGeneticsAnalyzer.CalculateAlleleFrequencies | Population/PopulationGeneticsAnalyzer.cs#L112 | 0/0 | – | – | Build-Ready |
 | diversity_statistics | Population | PopulationGeneticsAnalyzer.CalculateDiversityStatistics | Population/PopulationGeneticsAnalyzer.cs#L283 | 0/0 | – | – | Build-Ready |
 | estimate_ancestry | Population | PopulationGeneticsAnalyzer.EstimateAncestry | Population/PopulationGeneticsAnalyzer.cs#L919 | 0/0 | – | – | Build-Ready |

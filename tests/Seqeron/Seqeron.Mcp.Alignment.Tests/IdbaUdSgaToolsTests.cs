@@ -83,4 +83,20 @@ public class IdbaUdSgaToolsTests
         Assert.Throws<ArgumentException>(() => AlignmentTools.ProcessSgaStringGraph(null!, os));
         Assert.Throws<ArgumentException>(() => AlignmentTools.ProcessSgaStringGraph(vs, null!));
     }
+
+    /// <summary>R7-WP3 (F728): <c>process_sga_asqg</c> delegates to ProcessSgaAsqg (oracle sga_asqg_oracle.py, 130 graphs in the Genomics tests).</summary>
+    [Test]
+    public void ProcessSgaAsqg_DelegatesAndRejectsMalformedText()
+    {
+        string asqg = "HT\tVN:i:1\tER:f:0.05\tOL:i:4\tTE:i:0\nVT\ta\tACGTACGTAC\nVT\tb\tGTACGTACGT\nED\ta b 2 9 10 0 7 10 0 0\n";
+        var dto = AlignmentTools.ProcessSgaAsqg(asqg);
+        var core = SequenceAssembler.ProcessSgaAsqg(asqg);
+        Assert.That(dto.Asqg, Is.EqualTo(core.Asqg));
+        Assert.That(dto.Graph.Vertices.Select(v => v.Id), Is.EqualTo(core.Graph.Vertices.Select(v => v.Id)));
+        Assert.That(dto.Asqg, Does.StartWith("HT\tVN:i:1\tER:f:0.05\tOL:i:4\tCN:i:0\tTE:i:0\nVT\ta\tACGTACGTAC\nVT\tb\tGTACGTACGT\n"));
+        Assert.That(dto.Warnings, Is.Empty);
+        Assert.That(AlignmentTools.ProcessSgaAsqg("VT\ta\tACGT\n").Warnings, Is.EqualTo(new[] { "Warning: ASQG does not have transitive tag" }));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.ProcessSgaAsqg(""));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.ProcessSgaAsqg("XX\tfoo\n"));
+    }
 }

@@ -22,6 +22,18 @@ ids and arrays) of the SPAdes source read as text (ablab/spades tag v3.15.5, `as
 Implementation-defined orders of the reference (std::sort tie order, hash order, edge ids) are fixed to (key, edge id); the edge ids
 of the initial graph are assigned by sorted sequence.
 
+R7-WP1 (F700-F709) adds, transcribed from the same tag: common/modules/simplification/mf_ec_remover.hpp (FlowGraph, BFS, MaxFlowFinder, TopSorter,
+ReverseDFSComponentFinder, MaxFlowECRemover), relative_coverage_remover.hpp (Component, RelativeCoverageHelper, LongestPathFinder, ComponentChecker,
+InnerComponentSearcher, RelativeCovComponentFinder, RelativeCoverageComponentRemover), complex_bulge_remover.hpp (LocalizedComponent, SkeletonTree,
+ComponentColoring, SkeletonTreeFinder, ComponentProjector, LocalizedComponentFinder, CandidateFinder, ComplexBulgeRemover), dominated_set_finder.hpp,
+sequence/range.hpp, assembly_graph/dijkstra/{dijkstra_algorithm,length_calculator,vertex_process_checker}.hpp (the short-edge Dijkstra of LongEdgesExclusiveSplitter),
+components/splitters.hpp (RangeIterator / NeighbourhoodFindingSplitter), core/observable_graph.hpp (GlueEdges, SplitEdge event order), core/coverage.hpp and
+graph_support/detail_coverage.hpp (HandleGlue / FlankingCoverage::LocalCoverage), adt/queue_iterator.hpp (DynamicQueueIteratorBase current-element rules),
+stages/simplification.cpp (positions: mfec = last member of FinalRemoveErroneousEdges, rcc after rcec, cbr after complex tc), configs simplification.info / careful_mode.info.
+Declared deviations: vertex ids (the std::set / std::map order of vertices, the reclaiming id distributor) are the sorted vertex strings; edge ids as in the rest of the oracle;
+CompressVertex of the graph merges exactly the two edges (ObservableGraph::CompressVertex), the Compressor's longest-path merge (only used for the revert of a failed
+split, unreachable because SplitComponent cannot fail) is the same pairwise merge.
+
 `python3 spades_oracle.py gen <seed> <n> <out.jsonl>` writes one row per case.
 """
 import json
@@ -127,6 +139,8 @@ class Graph:
         self.out = {}
         self.inc = {}
         self.queues = []
+        self.vqueues = []       # vertex iterators (add_new): the split vertex and its conjugate are pushed on SplitEdge
+        self.handlers = []      # GraphActionHandler objects of the complex bulge remover (split / glue / vertex deletion)
         self.kmap = {}          # KmerMapper: literal (k+1)-mer -> (k+1)-mer, written only by handle_glue
 
     # ---- KmerMapper (kmer_mapper.hpp)
@@ -318,11 +332,19 @@ class Graph:
                           sround(fs / min(n, FLANK_RANGE) * min(p, FLANK_RANGE)), sround(avg * min(p, FLANK_RANGE)))
         b = self.add_pair(sv, d['e'], seq[p:], max(1, sround(avg * l2)),
                           sround(avg * min(l2, FLANK_RANGE)), sround(fe / min(n, FLANK_RANGE) * min(l2, FLANK_RANGE)))
+        for h in self.handlers:                     # FireSplit precedes FireDeleteEdge / FireAddVertex / FireAddEdge
+            h.handle_split(e, a, b)
         self.fire_delete(e)
+        for vq in self.vqueues:
+            vq.add(sv)
+            vq.add(rc(sv))
         self.fire_add(a)
         self.fire_add(b)
         self.unlink_pair(e)
         return a, b
+
+    def vertex_exists(self, v):
+        return bool(self.out.get(v)) or bool(self.inc.get(v))
 
     def disconnect(self, e, trim, compress=True):
         """EdgeDisconnector::operator()."""
@@ -1235,6 +1257,9 @@ def final_remove_erroneous(g, k, o):
     mx = k + o['tecMaxEc']
     changed |= edge_removing(g, lambda e: uniq_plaus_check(g, e, mult_unique, lambda x, f: plaus_lb(g, x, 2 * o['tecPlaus'], o['tecPlaus'])),
                              g.length, lambda e: g.length(e) <= mx)
+    if o.get('mfec'):                              # MaxFlowRemoveErroneousEdges: Process() returns false, so it never changes `changed`
+        m = o['mfec']
+        max_flow_ec_remove(g, k + m['maxEc'], m['uniq'], m['plaus'])
     return changed
 
 
@@ -1421,7 +1446,7 @@ def complex_tip(g, v, rel, max_edge, max_path):
     return sorted(comp)
 
 
-def delete_component(g, edges):
+def delete_component(g, edges, alter=True):
     es, vs = set(), []
     for e in sorted(edges):
         if g.conj(e) not in es:
@@ -1432,8 +1457,9 @@ def delete_component(g, edges):
     for e in sorted(es):
         if e in g.E:
             g.delete_now(e)
-    for x in sorted(set(vs)):
-        g.remove_isolated_or_compress(x)
+    if alter:
+        for x in sorted(set(vs)):
+            g.remove_isolated_or_compress(x)
 
 
 class CtcAlgo:
@@ -1454,6 +1480,879 @@ class CtcAlgo:
                 n += 1
         STATS['ComplexTip'] = STATS.get('ComplexTip', 0) + n
         return n
+
+
+# ------------------------------------------------------------------ GlueEdges
+def glue_edges(g, e1, e2):
+    """ObservableGraph::GlueEdges: the new edge has the nucleotides of e2 and the summed coverages (CoverageIndex / FlankingCoverage HandleGlue);
+    FireGlue (KmerMapper, handlers), FireDeleteEdge x2, FireAddEdge, hidden deletes, then DeleteVertex for the dead start / end of edge1."""
+    d1, d2 = g.E[e1], g.E[e2]
+    c1, c2 = g.E[g.conj(e1)], g.E[g.conj(e2)]
+    s1, t1 = d1['s'], d1['e']
+    g.handle_glue(d1['seq'], d2['seq'], g.conj(e1) == e1)
+    new = g.add_pair(d2['s'], d2['e'], d2['seq'], d1['raw'] + d2['raw'], d1['fl'] + d2['fl'], c1['fl'] + c2['fl'])
+    for h in g.handlers:
+        h.handle_glue(new, e1, e2)
+    g.fire_delete(e1)
+    g.fire_delete(e2)
+    g.fire_add(new)
+    g.unlink_pair(e1)
+    g.unlink_pair(e2)
+    for v in (s1, t1):
+        if not g.vertex_exists(v):
+            for h in reversed(g.handlers):
+                h.handle_delete_vertex(v)
+    return new
+
+
+# ------------------------------------------------------------------ mfec (mf_ec_remover.hpp)
+class FlowGraph:
+    def __init__(self):
+        self.vmap = {}
+        self.cap = {}
+        self.vertices = []
+        self.nv = 0
+        self.source = self._add()
+        self.sink = self._add()
+
+    def _add(self):
+        self.vertices.append(self.nv)
+        self.cap[self.nv] = {}
+        self.nv += 1
+        return self.nv - 1
+
+    def add_vertex(self, outer):
+        self.vmap[outer] = self._add()
+
+    def _edge(self, a, b, c):
+        self.cap[a][b] = self.cap[a].get(b, 0) + c
+        self.cap[b][a] = self.cap[b].get(a, 0) + 0
+
+    def add_edge(self, o1, o2, c=10000):
+        self._edge(self.vmap[o1], self.vmap[o2], c)
+
+    def add_source(self, v, c):
+        self._edge(self.source, self.vmap[v], c)
+
+    def add_sink(self, v, c):
+        self._edge(self.vmap[v], self.sink, c)
+
+    def connected(self, a, b):
+        return self.cap.get(a, {}).get(b, 0) > 0
+
+    def outgoing(self, v):
+        return [(v, u) for u, c in sorted(self.cap[v].items()) if c > 0]
+
+    def incoming(self, v):
+        return [(u, v) for u, _ in sorted(self.cap[v].items()) if self.connected(u, v)]
+
+    def push(self, path, c):
+        for i in range(len(path) - 1):
+            assert self.cap[path[i]][path[i + 1]] >= c
+            self.cap[path[i]][path[i + 1]] -= c
+            self.cap[path[i + 1]][path[i]] += c
+
+
+def flow_bfs(fg, start, finish):
+    from collections import deque
+    q = deque([start])
+    prev = {start: start}
+    while q:
+        cur = q.popleft()
+        for _, nxt in fg.outgoing(cur):
+            if nxt not in prev:
+                q.append(nxt)
+                prev[nxt] = cur
+            if nxt == finish:
+                res = [finish]
+                c = finish
+                while c != start:
+                    c = prev[c]
+                    res.append(c)
+                return res[::-1]
+    return []
+
+
+def max_flow(fg):
+    while True:
+        path = flow_bfs(fg, fg.source, fg.sink)
+        if not path:
+            break
+        c = min(fg.cap[path[i]][path[i + 1]] for i in range(len(path) - 1))
+        assert c > 0
+        fg.push(path, c)
+
+
+def flow_colour(fg):
+    order, seen = [], set()
+
+    def find(v):
+        seen.add(v)
+        for _, nxt in fg.outgoing(v):
+            if nxt not in seen:
+                find(nxt)
+        order.append(v)
+    for v in fg.vertices:
+        if v not in seen:
+            find(v)
+    res = {}
+
+    def rfind(v, cc):
+        res[v] = cc
+        for u, _ in fg.incoming(v):
+            if u not in res:
+                rfind(u, cc)
+    cc = 0
+    for v in reversed(order):
+        if v not in res:
+            rfind(v, cc)
+            cc += 1
+    return res
+
+
+def short_edge_component(g, start, bound):
+    """DijkstraHelper::CreateShortEdgeDijkstra: edges of length <= bound cost 0 (BoundedEdgeLenCalculator), other cost 1; unoriented neighbours;
+    ZeroLengthProcessChecker: only vertices at distance 0 are processed; GraphComponent::FromVertices(processed vertices)."""
+    import heapq
+    dist, processed = {}, set()
+    heap = [(0, start)]
+    while heap:
+        d, v = heapq.heappop(heap)
+        if v in dist:
+            continue
+        dist[v] = d
+        if d != 0:
+            continue
+        processed.add(v)
+        for e, w in [(e, g.st(e)) for e in g.ins(v)] + [(e, g.en(e)) for e in g.outs(v)]:
+            if w not in dist:
+                heapq.heappush(heap, ((0 if g.length(e) <= bound else 1) + d, w))
+    return processed
+
+
+def max_flow_ec_remove(g, max_length, uniq, plaus):
+    if not (uniq >= plaus and plaus > max_length):
+        VERIFY_FAIL[0] = True
+        return
+
+    def is_terminal(v): return len(g.outs(v)) + len(g.ins(v)) == 1
+
+    def is_tip(e): return is_terminal(g.st(e)) or is_terminal(g.en(e))
+
+    def suspicious(e): return g.length(e) <= max_length and not is_tip(e)
+
+    def plausible(e): return g.length(e) >= plaus and not is_tip(e)
+
+    def unique(e): return g.length(e) >= uniq
+    relaxed = set()
+    for start in sorted(set(list(g.out) + list(g.inc))):
+        if not g.vertex_exists(start) or start in relaxed:
+            continue
+        component = sorted(short_edge_component(g, start, uniq))
+        for v in component:
+            relaxed.add(v)
+        cset = set(component)
+        fg = FlowGraph()
+        for v in component:
+            fg.add_vertex(v)
+        for v in component:
+            for e in g.outs(v):
+                if not unique(e) and g.st(e) in cset and g.en(e) in cset:
+                    fg.add_edge(g.st(e), g.en(e))
+                if plausible(e) or unique(e):
+                    fg.add_sink(g.st(e), 1)
+            for e in g.ins(v):
+                if plausible(e) or unique(e):
+                    fg.add_source(g.en(e), 1)
+        max_flow(fg)
+        if fg.outgoing(fg.source) or fg.incoming(fg.sink):
+            continue
+        col = flow_colour(fg)
+        unused = set()
+        for s in component:
+            for e in g.outs(s):
+                if g.en(e) in cset and suspicious(e) and col[fg.vmap[s]] != col[fg.vmap[g.en(e)]]:
+                    unused.add(e)
+        if unused:
+            STATS['MaxFlow'] = STATS.get('MaxFlow', 0) + 1
+        delete_component(g, sorted(unused), alter=False)
+    for v in sorted(set(list(g.out) + list(g.inc))):
+        g.compress(v)
+
+
+# ------------------------------------------------------------------ rcc (relative_coverage_remover.hpp)
+def local_cov(g, e, v):                         # FlankingCoverage::LocalCoverage
+    if g.st(e) == v:
+        return g.flank_cov(e)
+    assert g.en(e) == v
+    return g.flank_cov(g.conj(e))
+
+
+def max_local(g, edges, v):
+    a = 0.0
+    for e in edges:
+        a = max(a, local_cov(g, e, v))
+    return a
+
+
+def highly_covered(g, edges, v, base, gap):     # RelativeCoverageHelper::CheckAnyHighlyCovered
+    return gr(max_local(g, edges, v), base * gap)
+
+
+class RccComponent:
+    def __init__(self, g, e):
+        self.g = g
+        self.edges, self.inner, self.terminating = {e}, set(), set()
+        self.border = {g.st(e), g.en(e)}
+        self.length = g.length(e)
+        self.deadends = False
+
+    def make_inner(self, v):
+        g = self.g
+        assert v in self.border
+        if not g.outs(v) or not g.ins(v):
+            self.deadends = True
+        self.inner.add(v)
+        for e in list(g.ins(v)) + list(g.outs(v)):
+            if e not in self.edges:
+                self.edges.add(e)
+                self.length += g.length(e)
+                other = g.en(e) if g.st(e) == v else g.st(e)
+                if other not in self.inner:
+                    self.border.add(other)
+        self.border.remove(v)
+
+    def terminate_on(self, v):
+        self.terminating.add(v)
+        self.border.remove(v)
+
+
+def rcc_longest_path(g, comp):                  # LongestPathFinder::Find: None = NOT_FOUND
+    maxd, stack = {}, []
+    cyc = [False]
+    NEG = -2 ** 31
+
+    def try_get(v):
+        if v in maxd:
+            return True, maxd[v]
+        dist = NEG
+        for e in g.ins(v):
+            st = g.st(e)
+            if e in comp.edges:
+                if st not in maxd:
+                    if st in stack:
+                        cyc[0] = True
+                    stack.append(st)
+                    return False, 0
+                dist = max(dist, maxd[st] + g.length(e))
+        if v in comp.terminating:
+            dist = max(dist, 0)
+        return True, dist
+    ans = 0
+    for t in sorted(comp.terminating):
+        stack.append(t)
+        while stack:
+            if cyc[0]:
+                break
+            v = stack[-1]
+            ok, d = try_get(v)
+            if ok:
+                maxd[v] = d
+                stack.pop()
+        if cyc[0]:
+            return None
+        ans = max(ans, maxd[t])
+    assert ans >= 0
+    return None if ans == 0 else ans
+
+
+def rcc_find(g, e, p):
+    """RelativeCovComponentFinder::operator() + InnerComponentSearcher::FindComponent + ComponentChecker::FullCheck; the edge set or None."""
+    v = g.st(e)
+    if not g.ins(v) or len(g.outs(v)) < 2:
+        return None
+    lc = local_cov(g, e, v)
+    gap = p['gap']
+    if not (highly_covered(g, g.ins(v), v, lc, gap) and highly_covered(g, g.outs(v), v, lc, gap)):
+        return None
+    c = RccComponent(g, e)
+    while c.border:
+        if len(c.inner) > p['vertexLimit']:
+            return None
+        w = min(c.border)
+        inc = list(g.ins(w)) + list(g.outs(w))
+        base = max_local(g, [x for x in inc if x in c.edges], w)
+        term = (highly_covered(g, [x for x in g.outs(w) if x not in c.edges], w, base, gap)
+                and highly_covered(g, [x for x in g.ins(w) if x not in c.edges], w, base, gap))
+        if not term:
+            c.make_inner(w)
+            if w in c.terminating:
+                return None
+        else:
+            c.terminate_on(w)
+    lp = rcc_longest_path(g, c)
+    if lp is not None and lp >= p['connecting']:
+        return None
+    if not c.deadends and c.length > p['lengthBound']:
+        return None
+    elif c.length > p['tipBound']:
+        return None
+    if len(c.inner) > p['vertexLimit']:
+        return None
+    for x in c.edges:
+        if gr(g.cov(x), p['maxCov']):
+            return None
+    return sorted(c.edges)
+
+
+class RccAlgo(PAlgo):
+    canon = False
+
+    def __init__(self, g, p):
+        super().__init__(g)
+        self.p = p
+
+    def key(self, e): return self.g.cov(e)
+    def interesting(self, e): return rcc_find(self.g, e, self.p) is not None
+
+    def process(self, e):
+        comp = rcc_find(self.g, e, self.p)
+        if comp is None:
+            return False
+        delete_component(self.g, comp)
+        return True
+
+    def run(self, primary=False, progress=1.0):
+        n = super().run(primary, progress)
+        self.detach()                    # track_changes = false
+        return n
+
+
+# ------------------------------------------------------------------ cbr (complex_bulge_remover.hpp, dominated_set_finder.hpp)
+BIG = 1 << 62
+
+
+class Rng:
+    def __init__(self, s=0, e=0):
+        self.s, self.e = s, e
+
+    def size(self): return self.e - self.s
+    def shift(self, d): self.s += d; self.e += d
+    def copy(self): return Rng(self.s, self.e)
+
+
+class DominatedSetFinder:
+    def __init__(self, g, v, max_length):
+        self.g, self.start, self.max_length = g, v, max_length
+        self.dominated = {}
+
+    def can_be_processed(self, v):
+        return all(self.g.st(e) in self.dominated for e in self.g.ins(v))
+
+    def update(self, v, q):
+        for e in self.g.outs(v):
+            n = self.g.en(e)
+            if self.can_be_processed(n):
+                q.append(n)
+
+    def neighbour_range(self, v):
+        g = self.g
+        mn, mx = BIG, 0
+        assert g.ins(v) and self.can_be_processed(v)
+        for e in g.ins(v):
+            r = self.dominated[g.st(e)].copy()
+            r.shift(g.length(e))
+            mn, mx = min(mn, r.s), max(mx, r.e)
+        assert mx > 0 and mn < BIG and mn <= mx
+        return Rng(mn, mx)
+
+    def fill(self):
+        from collections import deque
+        self.dominated.setdefault(self.start, Rng(0, 0))
+        q = deque()
+        self.update(self.start, q)
+        while q:
+            v = q.popleft()
+            r = self.neighbour_range(v)
+            if r.s > self.max_length:
+                return False
+            if all(self.g.en(e) != self.start for e in self.g.outs(v)):
+                self.dominated.setdefault(v, r)
+                self.update(v, q)
+        return True
+
+
+class LocalizedComponent:
+    def __init__(self, g, start):
+        self.g, self.start = g, start
+        self.ends = {start}
+        self.depth = {start: Rng(0, 0)}
+        self.h2v = [(0, start)]               # multimap<size_t, VertexId> (insertion order inside a key)
+
+    def is_end(self, v):
+        return not any(self.g.en(e) in self.depth for e in self.g.outs(v))
+
+    def add_vertex(self, v, rng):
+        self.depth.setdefault(v, rng)
+        self.h2v.append((rng.s, v))
+        for e in self.g.ins(v):
+            self.ends.discard(self.g.st(e))
+        if self.is_end(v):
+            self.ends.add(v)
+
+    def all_edge_out(self, v):
+        return not any(self.g.en(e) in self.depth for e in self.g.outs(v))
+
+    def all_edge_in(self, v):
+        return all(self.g.en(e) in self.depth for e in self.g.outs(v))
+
+    def check_completeness(self):
+        return all(v == self.start or self.all_edge_in(v) or self.all_edge_out(v) for v in self.depth)
+
+    def needs_projection(self):
+        for v in sorted(self.depth):
+            if v == self.start:
+                continue
+            filt = [e for e in self.g.ins(v) if self.g.st(e) in self.depth]
+            assert len(filt) == len(self.g.ins(v)), 'Strange component'
+            if len(self.g.ins(v)) > 1:
+                return True
+        return False
+
+    def contains_edge(self, e): return self.g.st(e) in self.depth and self.g.en(e) in self.depth
+    def avg(self, v): return self.depth[v].s
+    def avg_distances(self): return sorted({r.s for r in self.depth.values()})
+
+    def on_height(self, h): return sorted({v for hh, v in self.h2v if hh == h})
+
+    def induced_edges(self):
+        out = set()
+        for v in self.depth:
+            for e in self.g.outs(v):
+                if self.g.en(e) in self.depth:
+                    out.add(e)
+        return sorted(out)
+
+    def contains_conjugate_vertices(self):
+        seen = set()
+        for v in sorted(self.depth):
+            if v not in seen:
+                seen.add(rc(v))
+            else:
+                return True
+        return False
+
+    def handle_delete_vertex(self, v):
+        assert v not in self.ends
+        if v in self.depth:
+            d = self.depth[v].s
+            del self.depth[v]
+            for i, (h, x) in enumerate(self.h2v):
+                if h == d and x == v:
+                    del self.h2v[i]
+                    return
+            assert False
+
+    def handle_split(self, old, n1, n2):
+        g = self.g
+        assert old != g.conj(old)
+        s, t = g.st(old), g.en(old)
+        if s in self.depth:
+            assert t in self.depth and self.avg(t) > self.avg(s)
+            nv = g.en(n1)
+            r = self.depth[s].copy()
+            r.shift(g.length(n1))
+            self.depth.setdefault(nv, r)
+            self.h2v.append((r.s, nv))
+
+    def handle_glue(self, new, e1, e2):
+        pass
+
+
+class SkeletonTree:
+    def __init__(self, g, comp, edges):
+        self.g, self.edges = g, set(edges)
+        self.vertices = set()
+        for e in self.edges:
+            self.vertices.add(g.st(e))
+            self.vertices.add(g.en(e))
+
+    def handle_delete_vertex(self, v):
+        assert v not in self.vertices
+
+    def handle_glue(self, new, e1, e2):
+        if e2 in self.edges:
+            self.edges.discard(e2)
+            self.edges.add(new)
+
+    def handle_split(self, old, n1, n2):
+        if old in self.edges:
+            self.edges.discard(old)
+            self.vertices.add(self.g.en(n1))
+            self.edges.add(n1)
+            self.edges.add(n2)
+
+
+class ComponentColoring:
+    def __init__(self, g, comp):
+        self.g, self.comp = g, comp
+        self.cnt = len(comp.ends)
+        assert self.cnt <= 63
+        self.vc = {}
+        for i, v in enumerate(sorted(comp.ends)):
+            self.vc[v] = 1 << i
+        for h, v in [x for _, x in sorted(enumerate(comp.h2v), key=lambda t: (t[1][0], t[0]), reverse=True)]:
+            if v not in self.vc:
+                self.vc[v] = self.count_color(v)
+
+    def count_color(self, v):
+        a = 0
+        for e in self.g.outs(v):
+            a |= self.color_e(e)
+        return a
+
+    def color_v(self, v):
+        assert v in self.vc
+        return self.vc[v]
+
+    def color_e(self, e): return self.color_v(self.g.en(e))
+
+    def count_primitive(self, c):
+        n = sum(1 for sh in range(self.cnt) if c >> sh & 1)
+        assert n > 0
+        return n
+
+    def any_primitive(self, c):
+        for sh in range(self.cnt):
+            if c >> sh & 1:
+                return sh
+        assert False
+
+    @staticmethod
+    def is_subset(sup, sub): return (sup | sub) == sup
+
+    def handle_delete_vertex(self, v):
+        self.vc.pop(v, None)
+
+    def handle_glue(self, new, e1, e2):
+        if self.comp.contains_edge(e1):
+            assert self.comp.contains_edge(e2)
+            assert self.is_subset(self.color_e(e2), self.color_e(e1))
+
+    def handle_split(self, old, n1, n2):
+        assert old != self.g.conj(old)
+        if self.comp.contains_edge(old):
+            v = self.g.en(n1)
+            self.vc.setdefault(v, self.count_color(v))
+
+
+class DSU:
+    def __init__(self, n):
+        self.p = list(range(n))
+        self.sz = [1] * n
+
+    def find(self, x):
+        while self.p[x] != x:
+            self.p[x] = self.p[self.p[x]]
+            x = self.p[x]
+        return x
+
+    def unite(self, a, b):
+        a, b = self.find(a), self.find(b)
+        if a != b:
+            if self.sz[a] < self.sz[b]:
+                a, b = b, a
+            self.p[b] = a
+            self.sz[a] += self.sz[b]
+
+    def set_size(self, x): return self.sz[self.find(x)]
+
+
+class SkeletonTreeFinder:
+    def __init__(self, g, comp, col):
+        self.g, self.comp, self.col = g, comp, col
+        self.levels = comp.avg_distances()
+        self.cur = len(self.levels) - 1
+        self.dsu = DSU(len(comp.ends))
+        self.good_v, self.good_e = set(), set()
+        self.next_edges, self.subtree = {}, {}
+        for v in comp.ends:
+            self.good_v.add(v)
+            self.subtree[v] = 0
+
+    def consistent(self, color):
+        return self.dsu.set_size(self.dsu.find(self.col.any_primitive(color))) == self.col.count_primitive(color)
+
+    def is_good_edge(self, e):
+        end = self.g.en(e)
+        if end not in self.good_v:
+            return False
+        return self.consistent(self.col.color_v(end))
+
+    def update_partition(self, v):
+        outs = self.g.outs(v)
+        assert outs
+        ds = self.dsu.find(self.col.any_primitive(self.col.color_e(outs[0])))
+        for e in outs:
+            self.dsu.unite(ds, self.dsu.find(self.col.any_primitive(self.col.color_e(e))))
+
+    def is_good_vertex(self, v):
+        if not self.consistent(self.col.color_v(v)):
+            return False
+        u = 0
+        for e in self.g.outs(v):
+            if e in self.good_e:
+                u |= self.col.color_e(e)
+        return self.col.color_v(v) == u
+
+    def abs_cov(self, e): return int(self.g.cov(e) * self.g.length(e))
+
+    def update_next(self, v):
+        best_cov, best_alt = {}, {}
+        for e in self.g.outs(v):
+            if e in self.good_e:
+                end = self.g.en(e)
+                color = self.col.color_e(e)
+                assert end in self.subtree
+                if self.subtree[end] + self.abs_cov(e) >= best_cov.get(color, 0):
+                    best_cov[color] = self.subtree[end] + self.abs_cov(e)
+                    best_alt[color] = e
+        self.next_edges[v] = sorted(set(best_alt.values()))
+        self.subtree[v] = sum(best_cov.values())
+
+    def tree_edges(self):
+        ans, q = set(), [self.comp.start]
+        while q:
+            v = q.pop(0)
+            if v not in self.next_edges:
+                continue
+            for e in self.next_edges[v]:
+                ans.add(e)
+                q.append(self.g.en(e))
+        return ans
+
+    def find_tree(self):
+        g, comp = self.g, self.comp
+        while self.cur >= 0:
+            h = self.levels[self.cur]
+            lv = comp.on_height(h)
+            assert lv
+            for v in lv:
+                if v not in comp.ends:
+                    for e in g.outs(v):
+                        if self.is_good_edge(e):
+                            self.good_e.add(e)
+            for v in lv:
+                if v not in comp.ends:
+                    self.update_partition(v)
+                    if self.is_good_vertex(v):
+                        self.good_v.add(v)
+                        self.update_next(v)
+            self.cur -= 1
+        return comp.start in self.good_v
+
+
+def cbr_project(g, comp, col, tree, added_marker=None):
+    """ComponentProjector::ProjectComponent (SplitComponent, then glue every edge of the split component to its tree edge)."""
+    levels = comp.avg_distances()
+    for e0 in comp.induced_edges():
+        s, t = g.st(e0), g.en(e0)
+        sd, ed = comp.avg(s), comp.avg(t)
+        to_split = [h for h in levels if sd <= h <= ed]
+        offset, e = sd, e0
+        for curr in to_split:
+            if curr == sd or curr == ed:
+                continue
+            pos = curr - offset
+            if pos >= g.length(e):
+                return False
+            a, b = g.split_edge(e, pos)
+            assert comp.avg(g.en(a)) == curr
+            e, offset = b, curr
+    # SmartSetIterator over the edges of the split component (add_new false: erased on deletion)
+    items = set(comp.induced_edges())
+
+    # edge deletions erase from the iterator: emulate through a queue object
+    class EQ:
+        add_new = False
+
+        def push(self, e): pass
+
+        def erase(self, e): items.discard(e)
+    eq = EQ()
+    g.queues.append(eq)
+    try:
+        while items:
+            e = min(items)
+            start_h, end_h = comp.avg(g.st(e)), comp.avg(g.en(e))
+            color = col.color_e(e)
+            target = None
+            for v in comp.on_height(start_h):
+                if v not in comp.ends:
+                    for x in g.outs(v):
+                        assert comp.avg(g.en(x)) == end_h
+                        if x in tree.edges and col.is_subset(col.color_e(x), color):
+                            target = x
+                            break
+                if target is not None:
+                    break
+            assert target is not None
+            if target != e:
+                glue_edges(g, e, target)
+            items.discard(e)
+    finally:
+        g.queues.remove(eq)
+    return True
+
+
+class CbrAlgo:
+    """ComplexBulgeRemover: PersistentProcessingAlgorithm<VertexId> without change tracking (fresh primary launch every run)."""
+
+    def __init__(self, g, max_length, length_diff):
+        self.g, self.max_length, self.length_diff = g, max_length, length_diff
+
+    def finder(self, v):
+        g = self.g
+        comp = LocalizedComponent(g, v)
+        dom = DominatedSetFinder(g, v, self.max_length)
+        dom.fill()
+        return LocalizedFinder(g, comp, dom.dominated, self.length_diff)
+
+    def candidate(self, v):
+        f = self.finder(v)
+        while f.proceed_further():
+            col = ComponentColoring(self.g, f.comp)
+            if SkeletonTreeFinder(self.g, f.comp, col).find_tree():
+                return True
+        return False
+
+    def inner_process(self, v):
+        g = self.g
+        f = self.finder(v)
+        while f.proceed_further():
+            comp = f.comp
+            col = ComponentColoring(g, comp)
+            tf = SkeletonTreeFinder(g, comp, col)
+            if not tf.find_tree():
+                continue
+            tree = SkeletonTree(g, comp, tf.tree_edges())
+            g.handlers = [comp, col, tree]
+            try:
+                ok = cbr_project(g, comp, col, tree)
+            finally:
+                g.handlers = []
+            if not ok:
+                continue
+            return True, sorted(comp.depth)
+        return False, []
+
+    def run(self, primary=False, progress=1.0):
+        g = self.g
+        vq = set()
+        for v in sorted(set(list(g.out) + list(g.inc))):
+            if g.vertex_exists(v) and self.candidate(v):
+                vq.add(v)
+        g.vqueues.append(vq)
+        n = 0
+        while vq:
+            v = min(vq)
+            if g.vertex_exists(v):
+                added = set()
+                g.vqueues.append(added)
+                ok, post = self.inner_process(v)
+                g.vqueues.remove(added)
+                if ok:
+                    for p_p in post:
+                        nb = set()
+                        for e in list(g.ins(p_p)) + list(g.outs(p_p)):
+                            nb.add(g.st(e))
+                            nb.add(g.en(e))
+                        for x in sorted(nb):
+                            vq.add(x)
+                        g.compress(p_p)
+                    n += 1
+                else:
+                    for a in sorted(added):
+                        g.compress(a)
+            vq.discard(v)
+        g.vqueues.remove(vq)
+        STATS['Cbr'] = STATS.get('Cbr', 0) + n
+        return n
+
+
+class LocalizedFinder:
+    """LocalizedComponentFinder."""
+    EXIT_BOUND = 32
+
+    def __init__(self, g, comp, dominated, length_diff):
+        self.g, self.comp, self.dominated, self.length_diff = g, comp, dominated, length_diff
+        self.interfering = set()
+
+    def process_locality(self, v):
+        g = self.g
+        processed = [g.en(e) for e in g.outs(v) if g.en(e) in self.comp.depth]
+        unprocessed = [g.en(e) for e in g.outs(v) if g.en(e) not in self.comp.depth]
+        if processed:
+            for w in unprocessed:
+                if w in self.dominated:
+                    self.interfering.add(w)
+                else:
+                    return False
+        return True
+
+    def add_with_backward_paths(self, v):
+        g = self.g
+        q = [v]
+        while q:
+            nv = q.pop(0)
+            if not self.process_locality(nv):
+                return False
+            if nv not in self.comp.depth:
+                assert v in self.dominated
+                self.comp.add_vertex(nv, self.dominated[nv].copy())
+                for e in g.ins(nv):
+                    q.append(g.st(e))
+        return True
+
+    def closest(self):
+        mn, ans = BIG, None
+        for v in sorted(self.dominated):
+            if v not in self.comp.depth and self.dominated[v].s < mn:
+                mn, ans = self.dominated[v].s, v
+        return ans
+
+    def close_component(self):
+        while self.interfering:
+            v = min(self.interfering)
+            self.interfering.discard(v)
+            if not self.add_with_backward_paths(v):
+                return False
+        return True
+
+    def proceed_further(self):
+        g, comp = self.g, self.comp
+        while True:
+            nv = self.closest()
+            if nv is None:
+                return False
+            self.interfering.add(nv)
+            if not self.close_component():
+                return False
+            if comp.needs_projection():
+                break
+        assert not self.interfering and comp.check_completeness()
+        for v in comp.ends:
+            if comp.depth[v].size() > self.length_diff:
+                return False
+        for e in comp.induced_edges():
+            if comp.avg(g.en(e)) <= comp.avg(g.st(e)):
+                return False
+        if comp.contains_conjugate_vertices():
+            return False
+        if len(comp.ends) > self.EXIT_BOUND:
+            return False
+        return True
+
 
 
 def looped(fn, min_it, max_it, all_primary, first_primary):
@@ -1515,6 +2414,14 @@ def simplify(g, k, rl, main_iter, ec_bound, mean_cov, trusted, cfg0, opt):
         ttc = T(PredClipper(g, lambda e: tip_condition(g, e) and g.length(e) <= tb
                             and uniq_plaus_check(g, e, lambda x, f: uniq_lb(g, x, topo['ttcUniq']),
                                                  lambda x, f: plaus_lb(g, x, 2 * topo['ttcPlaus'], topo['ttcPlaus'])), False))
+    rccalgo = None
+    if opt.get('rcc'):
+        r = opt['rcc']
+        if not gr(r['gap'], 1.0) or int(rl * r['tipCoeff']) < int(rl * r['lenCoeff']):
+            VERIFY_FAIL[0] = True
+        else:
+            rccalgo = T(RccAlgo(g, dict(gap=r['gap'], lengthBound=int(rl * r['lenCoeff']), tipBound=int(rl * r['tipCoeff']), connecting=k + r['maxEc'],
+                                        maxCov=(ec_bound * r['maxCovCoeff'] if ge(r['maxCovCoeff'], 0.0) else float('inf')), vertexLimit=r['maxVertex'])))
     redalgo = None
     if opt.get('red'):
         r = opt['red']
@@ -1529,6 +2436,7 @@ def simplify(g, k, rl, main_iter, ec_bound, mean_cov, trusted, cfg0, opt):
         c = opt['ctc']
         _, _, mlb = parse_condition(g, c['cond'], rl, ec_bound)
         ctc = CtcAlgo(g, c['rel'], c['maxEdge'], mlb)
+    cbralgo = CbrAlgo(g, int(k * opt['cbr']['maxRel']), opt['cbr']['maxDiff']) if opt.get('cbr') else None
     tc2 = T(TipClipper(g, tcs))
     ftc = None
     if opt.get('finalTc'):
@@ -1566,7 +2474,7 @@ def simplify(g, k, rl, main_iter, ec_bound, mean_cov, trusted, cfg0, opt):
         topo_n = 0
         if topo:
             topo_n = (1 if final_remove_erroneous(g, k, topo) else 0) + ttc.run(primary, progress)
-        return (topo_n + sum(a.run(primary, progress) for a in rce) + (redalgo.run(primary, progress) if redalgo else 0) + (ctc.run(primary, progress) if ctc else 0) + tc2.run(primary, progress) + run_ftc(primary, progress) + br2.run(primary, progress)
+        return (topo_n + sum(a.run(primary, progress) for a in rce) + (rccalgo.run(primary, progress) if rccalgo else 0) + (redalgo.run(primary, progress) if redalgo else 0) + (ctc.run(primary, progress) if ctc else 0) + (cbralgo.run(primary, progress) if cbralgo else 0) + tc2.run(primary, progress) + run_ftc(primary, progress) + br2.run(primary, progress)
                 + sum(a.run(primary, progress) for a in extra))
     looped(post, 1, 1, True, True)
     looped(post, 1, 9, False, True)
@@ -1941,6 +2849,119 @@ def sim_case(rng, big=False, extras=False, hec=False, mm=False, topo=False, red_
         if rng.random() < 0.2:
             opt['useCovThr'] = True
             opt['covThr'] = rng.choice([0.0, 2.0, 5.0])
+    return genome, reads, ks, ecb, mean, careful, opt
+
+
+def mutate_window(rng, seq, pos, nsnp, spread, indel=False):
+    """A haplotype of seq that differs in nsnp positions within [pos, pos+spread) (and, if indel, one 1-3 base deletion between them)."""
+    ps = sorted(rng.sample(range(pos, pos + spread), nsnp))
+    out = list(seq)
+    for q in ps:
+        out[q] = rng.choice([c for c in 'ACGT' if c != seq[q]])
+    h = ''.join(out)
+    if indel:
+        q = rng.choice(ps)
+        h = h[:q] + h[q + rng.randint(1, 3):]
+    return h
+
+
+def sample_reads(rng, haps, weights, rlen, nreads, err):
+    reads = []
+    for _ in range(nreads):
+        h = rng.choices(haps, weights)[0]
+        p = rng.randint(0, len(h) - rlen)
+        r = h[p:p + rlen]
+        if rng.random() < 0.5:
+            r = rc(r)
+        if err:
+            r = ''.join(rng.choice('ACGT'.replace(ch, '')) if rng.random() < err else ch for ch in r)
+        reads.append(r)
+    return reads
+
+
+def chimeric_reads(rng, genome, rlen, n):
+    """Reads that jump from one position of the genome to another (a junction without shared sequence)."""
+    reads = []
+    for _ in range(n):
+        a, b = rng.randint(0, len(genome) - rlen), rng.randint(0, len(genome) - rlen)
+        cut = rng.randint(rlen // 3, 2 * rlen // 3)
+        r = genome[a:a + cut] + genome[b + cut:b + rlen]
+        reads.append(rc(r) if rng.random() < 0.5 else r)
+    return reads
+
+
+def sim_case_r7(rng, kind):
+    """R7-WP1 cases: kind in 'cbr' (several haplotypes that differ in close SNP clusters: complex bulges), 'rcc' (a minor haplotype / error-rich
+    region between well covered flanks), 'mfec' (chimeric reads: short bridges between unique paths; topology enabled)."""
+    glen = rng.randint(260, 420)
+    genome = ''.join(rng.choice('ACGT') for _ in range(glen))
+    rlen = rng.choice([40, 50, 60])
+    ks = rng.choice([[13], [15], [17], [21], [11, 17], [15, 21], [13, 19]])
+    ks = [k for k in ks if k < rlen] or [11]
+    haps, weights = [genome], [1.0]
+    cov = rng.choice([16, 24, 36, 50])
+    err = rng.choice([0.0, 0.003, 0.01])
+    chim = 0
+    opt = dict(DEFAULT_OPT)
+    opt['parallel'] = rng.random() < 0.7
+    opt['correctMismatches'] = rng.random() < 0.3
+    opt['smallBuf'] = rng.choice([1, 3, 1000])
+    ecb = rng.choice([None, 0.0, 0.0, 2.0, 3.0])
+    mean = rng.choice([None, 0.0, float(cov)])
+    if kind == 'cbr':
+        for _ in range(rng.randint(1, 3)):
+            pos = rng.randint(20, glen - 40)
+            spread = rng.choice([6, 9, 12, 16])
+            base = rng.choice(haps)
+            extra = [mutate_window(rng, genome, pos, rng.randint(2, min(4, spread)), spread, indel=rng.random() < 0.25) for _ in range(rng.randint(2, 4))]
+            haps += extra
+        weights = [rng.uniform(0.5, 1.5) for _ in haps]
+        opt['cbr'] = dict(maxRel=rng.choice([5.0, 5.0, 3.0, 8.0, 12.0]), maxDiff=rng.choice([5, 5, 0, 2, 12]))
+        if rng.random() < 0.25:
+            err = rng.choice([0.01, 0.02])
+    elif kind == 'rcc':
+        for _ in range(rng.randint(1, 3)):
+            pos = rng.randint(20, glen - 40)
+            spread = rng.choice([8, 12, 20])
+            haps.append(mutate_window(rng, genome, pos, rng.randint(2, 5), spread, indel=rng.random() < 0.3))
+        weights = [1.0] + [rng.choice([0.05, 0.1, 0.2, 0.4]) for _ in haps[1:]]
+        err = rng.choice([0.0, 0.01, 0.03])
+        cov = rng.choice([30, 40, 60])
+        ecb = rng.choice([None, 0.0, 2.0, 3.0, 5.0])
+        opt['rcc'] = dict(gap=rng.choice([1.5, 2.0, 3.0, 5.0]), lenCoeff=rng.choice([2.0, 2.0, 3.0, 5.0]), tipCoeff=rng.choice([3.0, 3.0, 5.0, 8.0]),
+                          maxVertex=rng.choice([30, 30, 6, 100]), maxEc=rng.choice([30, 30, 5, 100]),
+                          maxCovCoeff=rng.choice([2.0, 2.0, -1.0, 100.0, 0.5]))
+        if opt['rcc']['tipCoeff'] < opt['rcc']['lenCoeff']:
+            opt['rcc']['tipCoeff'] = opt['rcc']['lenCoeff']
+        if rng.random() < 0.35:
+            opt['rcec'] = True
+            opt['rcecMaxLength'] = rng.choice([30, 100])
+            opt['rcecRatio'] = rng.choice([0.5, 1.0])
+        if rng.random() < 0.3:
+            opt['red'] = dict(diff=rng.choice([2.0, 5.0]), sum=rng.choice([0, 60]), uncond=rng.choice([0.0, 3.0]))
+    else:
+        chim = rng.choice([4, 8, 16])
+        cov = rng.choice([20, 30, 40])
+        err = rng.choice([0.0, 0.003, 0.01])
+        ecb = rng.choice([0.0, 0.0, 1.0])
+        mean = rng.choice([0.0, float(cov)])
+        opt['topology'] = dict(tecMaxEc=rng.choice([100, 200]), tecUniq=rng.choice([40, 80, 1500]), tecPlaus=rng.choice([10, 30, 60]),
+                               trecMaxEc=rng.choice([100, 200]), trecUniq=rng.choice([40, 80, 1500]), trecUnreliable=rng.choice([2.5, 5.0]),
+                               isecMaxEc=rng.choice([100, 300]), isecUniq=rng.choice([40, 1500]), isecSpan=rng.choice([200, 15000]),
+                               ttcCoeff=rng.choice([3.5, 10.0]), ttcPlaus=rng.choice([20, 60]), ttcUniq=rng.choice([40, 1500]))
+        opt['topology']['mfec'] = dict(maxEc=rng.choice([10, 20, 30, 60]), uniq=rng.choice([60, 120, 200, 1500]), plaus=rng.choice([40, 80, 100, 200]))
+        m = opt['topology']['mfec']
+        if m['plaus'] > m['uniq']:
+            m['plaus'] = m['uniq']
+        if rng.random() < 0.5:
+            pos = rng.randint(20, glen - 40)
+            haps.append(mutate_window(rng, genome, pos, 2, 10))
+            weights = [1.0, 0.5]
+    nreads = max(8, int(cov * glen / rlen))
+    reads = sample_reads(rng, haps, weights, rlen, nreads, err)
+    if chim:
+        reads += chimeric_reads(rng, genome, rlen, int(chim * nreads / 40) + 2)
+    careful = rng.random() < 0.08
     return genome, reads, ks, ecb, mean, careful, opt
 
 

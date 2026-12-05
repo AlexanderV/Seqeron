@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "process_sga_asqg",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.ProcessSgaAsqg",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Asqg.cs#L150",
+  "description": "Reads ASQG text as SGUtil::loadASQG does (jts/sga master SGUtil.cpp, SQG/ASQG.cpp, SQG.h): lines HT (header tags OL minimum overlap, ER error rate, CN containment, TE transitive; no TE tag = transitive edges assumed, with SGA's warning), VT id sequence [SS:i:1] and ED followed by the overlap 'id1 id2 start1 end1 length1 start2 end2 length2 isReverse numDiffs' as one tab field; an unknown or too short record, a header after a vertex, a vertex after an edge, an edge before any vertex, an incomplete record or a malformed tag aborts SGA and is an error here. The graph is then processed as process_sga_string_graph does (twin edges, super repeats above maxEdges, SGDuplicateVisitor, optional SGIdenticalRemoveVisitor, SGContainRemoveVisitor rounds with remodelling) and written as Bigraph::writeASQG does: header 'HT VN:i:1 ER:f: OL:i: CN:i: TE:i:' (C++ float output, 6 significant digits), VT records in id order, ED records per vertex in adjacency order, canonical direction only (id1 <= id2), a containment once, numDiffs -1.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "asqg": {
+        "type": "string",
+        "description": "ASQG file text (tab-separated records). (default: )"
+      },
+      "minOverlap": {
+        "type": "integer",
+        "description": "loadASQG -m: overlaps with a smaller match are not loaded (default 0). (default: 0)"
+      },
+      "maxEdges": {
+        "type": "integer",
+        "description": "--max-edges (default 128): super-repeat threshold. (default: 128)"
+      },
+      "exactMode": {
+        "type": "boolean",
+        "description": "sga assemble --exact: no remodelling. (default: false)"
+      },
+      "removeIdentical": {
+        "type": "boolean",
+        "description": "Run SGIdenticalRemoveVisitor first (default false). (default: false)"
+      },
+      "removeContained": {
+        "type": "boolean",
+        "description": "Run the SGContainRemoveVisitor rounds (default true). (default: true)"
+      }
+    },
+    "required": []
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "graph": {
+        "type": "object"
+      },
+      "asqg": {
+        "type": "string"
+      },
+      "warnings": {
+        "type": "array"
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "Empty or malformed ASQG text (unknown or short record, misplaced record, incomplete record, bad tag or overlap)"
+    }
+  ],
+  "examples": []
+}
