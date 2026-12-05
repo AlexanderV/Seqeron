@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The repeat of the kills of the audit of work package S2.12 that rest on a counter, a timing or an open file (the brief: three runs alone on the final tests): each mutant of the list is built once in the worktree, and the test that killed it (the first
 failing test of the joined result, by its method name, so that every case of it runs) is run three times in a row, alone. The mutant is confirmed when all three runs fail. The source file is restored after every mutant.
-usage: run_s212_repeat.py <worktree> <listed.json> <joined.tsv> <ids file> <out.tsv>   (an id that the joined file does not give a killing test is run with the filter of its stage 1)"""
+usage: run_s212_repeat.py <worktree> <listed.json> <joined.tsv> <ids file> <out.tsv>   (a line of the ids file is `id` or `id test method`; an id that the joined file does not give a killing test is run with the filter of its stage 1)"""
 import json, os, re, signal, subprocess, sys
 
 ROOT, LISTED, JOINED, IDS, OUT = sys.argv[1:6]
@@ -28,8 +28,14 @@ for line in list(open(JOINED))[1:]:
     p = line.rstrip('\n').split('\t')
     mm = re.search(r'first (\S+)', p[2])
     if mm:
-        killer[p[0]] = re.sub(r'\(.*', '', mm.group(1))
-ids = [l.strip() for l in open(IDS) if l.strip()]
+        killer[p[0]] = re.sub(r'\(.*', '', mm.group(1)).rstrip(')')
+ids = []
+for l in open(IDS):
+    if l.strip():
+        parts = l.split()
+        ids.append(parts[0])
+        if len(parts) > 1:
+            killer[parts[0]] = parts[1]  # a line 'id test': the test to run, when the test of the joined file is not the one that kills in the final tests
 rows = []
 originals = {}
 try:
