@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "resolve_repeats_with_long_reads",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.ResolveRepeatsWithLongReads",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.RockBand.cs#L29",
+  "description": "Velvet Rock Band long-read repeat resolution on the de Bruijn graph: long reads are tracked along the unitigs and unique nodes connected by >= longMultCutoff consistent reads are joined through the repeat nodes between them.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "longReads": {
+        "type": "array",
+        "description": "Long reads tracked along the graph (Velvet velveth -long)."
+      },
+      "k": {
+        "type": "integer",
+        "description": "k-mer size (>= 2)."
+      },
+      "expectedCoverage": {
+        "type": "number",
+        "description": "Expected k-mer coverage of unique regions > 0 (Velvet -exp_cov)."
+      },
+      "shortReads": {
+        "type": "array",
+        "description": "Optional short reads contributing to the graph and its coverage (velveth -short)."
+      },
+      "longMultCutoff": {
+        "type": "integer",
+        "description": "Velvet -long_mult_cutoff (default 2)."
+      },
+      "minContigLength": {
+        "type": "integer",
+        "description": "Contigs shorter than this are dropped (default 0)."
+      }
+    },
+    "required": [
+      "longReads",
+      "k",
+      "expectedCoverage"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "contigs": {
+        "type": "array",
+        "description": "Strand-canonical contigs, longest first."
+      },
+      "contigCount": {
+        "type": "integer",
+        "description": "Number of contigs."
+      },
+      "longestContig": {
+        "type": "integer",
+        "description": "Longest contig length."
+      },
+      "totalLength": {
+        "type": "integer",
+        "description": "Total contig length."
+      }
+    },
+    "required": [
+      "contigs"
+    ]
+  },
+  "errors": [
+    {
+      "message": "ArgumentException: longReads is null"
+    },
+    {
+      "message": "ArgumentOutOfRangeException: k < 2, expectedCoverage <= 0, negative longMultCutoff/minContigLength"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Minimal call",
+      "input": {
+        "longReads": [
+          "ACGTTGCAAGCTTGCATGCAGGCTAAGCTTACGTAGCATGC"
+        ],
+        "k": 7,
+        "expectedCoverage": 10
+      }
+    }
+  ]
+}

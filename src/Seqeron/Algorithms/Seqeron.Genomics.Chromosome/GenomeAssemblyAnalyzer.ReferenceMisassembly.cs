@@ -23,8 +23,14 @@ public static partial class GenomeAssemblyAnalyzer
     /// <param name="ContigStart">Contig base aligned to <c>ReferenceStart</c> (<c>s2</c>).</param>
     /// <param name="ContigEnd">Contig base aligned to <c>ReferenceEnd</c> (<c>e2</c>).</param>
     /// <param name="Identity">Percent identity in (0, 100] (QUAST <c>idy</c>).</param>
+    /// <param name="Delta">
+    /// Optional nucmer delta encoding of the alignment (<see cref="NucmerAlignment.Delta"/>): +d = the reference has an extra base after
+    /// d−1 aligned columns, −d = the contig has one. With it the QUAST per-base counts (mismatches, indels) of the alignment are known;
+    /// without it (null) the alignment contributes none (QUAST without a CIGAR).
+    /// </param>
     public readonly record struct ReferenceAlignment(
-        string Reference, string Contig, int ReferenceStart, int ReferenceEnd, int ContigStart, int ContigEnd, double Identity);
+        string Reference, string Contig, int ReferenceStart, int ReferenceEnd, int ContigStart, int ContigEnd, double Identity,
+        IReadOnlyList<int>? Delta = null);
 
     /// <summary>QUAST <c>--ambiguity-usage</c>: handling of contigs with several equally good alignments (<c>analyze_contigs.py</c>).</summary>
     public enum QuastAmbiguityUsage
@@ -70,6 +76,39 @@ public static partial class GenomeAssemblyAnalyzer
         public bool CircularReference { get; init; } = true;
         /// <summary><c>--strict-NA</c>: local misassemblies also break aligned blocks (NA50).</summary>
         public bool StrictNA { get; init; }
+        /// <summary>
+        /// <c>-m / --min-contig</c>: contigs shorter than this are removed before every analysis (QUAST <c>DEFAULT_MIN_CONTIG</c> = 500,
+        /// <c>LARGE_MIN_CONTIG</c> = 3000). Default 0 = no filtering (the caller passes the contigs to evaluate).
+        /// </summary>
+        public int MinContig { get; init; }
+        /// <summary>
+        /// <c>--large</c> (<c>qconfig.large_genome</c>): enables the possible-transposable-element rule (<c>detect_potential_mge</c>): two
+        /// consecutive extensive misassemblies of the same type that jump over a segment no longer than the extensive size and return to
+        /// the same inconsistency-bounded position are not misassemblies (counted as <c>PossibleTransposableElements</c>).
+        /// Use <see cref="Large"/> for the complete preset.
+        /// </summary>
+        public bool LargeGenome { get; init; }
+        /// <summary><c>--fragmented</c> (<c>check_for_fragmented_ref</c>): the reference may be split into pieces; a translocation whose both alignments end within <see cref="FragmentedMaxIndent"/> of the fragment ends is no misassembly. Disables the circular-reference mode (quast.py: <c>is_cyclic = prokaryote and not check_for_fragmented_ref</c>).</summary>
+        public bool FragmentedReference { get; init; }
+        /// <summary><c>--fragmented-max-indent</c> (default <c>local_misassembly_min_length</c> = 200 at import; not tied to <see cref="LocalMisassemblySize"/>); must be in [0, ExtensiveMisassemblySize].</summary>
+        public int FragmentedMaxIndent { get; init; } = 200;
+        /// <summary><c>--sv-bed</c>: known structural variations (<see cref="ParseStructuralVariationsBed"/>); extensive misassemblies matching one are reported as matched structural variations, not misassemblies.</summary>
+        public QuastStructuralVariations? StructuralVariations { get; init; }
+        /// <summary><c>-g / --features</c>: reference features (genes) whose coverage by the aligned blocks is reported (<see cref="ParseQuastFeatures"/>).</summary>
+        public IReadOnlyList<QuastFeature>? Features { get; init; }
+        /// <summary>QUAST <c>min_gene_overlap</c> (100): a feature overlapped by at least this many bases (and not fully covered) counts as partial.</summary>
+        public int FeatureMinOverlap { get; init; } = 100;
+
+        /// <summary>
+        /// The <c>--large</c> preset (QUAST-LG mode): <c>set_large_genome_parameters</c> (<c>prokaryote = False</c> = linear references,
+        /// <c>analyze_gaps</c> and <c>show_snps</c> off), <c>LARGE_EXTENSIVE_MIS_THRESHOLD</c> = 7000, <c>LARGE_MIN_ALIGNMENT</c> = 500,
+        /// <c>LARGE_MIN_CONTIG</c> = 3000 and the transposable-element rule. Every other threshold keeps its default
+        /// (local 200, scaffold gap 10000, unaligned part 500, ambiguity 0.99 / one).
+        /// </summary>
+        public static QuastOptions Large => new()
+        {
+            ExtensiveMisassemblySize = 7000, MinAlignment = 500, MinContig = 3000, CircularReference = false, LargeGenome = true,
+        };
     }
 
     /// <summary>
@@ -112,11 +151,39 @@ public static partial class GenomeAssemblyAnalyzer
         IReadOnlyList<int> AlignedBlockLengths, long AlignedAssemblyBases, long AlignedReferenceBases,
         long GenomeSize, double GenomeFraction, double DuplicationRatio,
         int NA50, int LA50, int NGA50, int LGA50,
-        long AmbiguousContigsLength = 0, long AmbiguousExtraBases = 0)
+        long AmbiguousContigsLength = 0, long AmbiguousExtraBases = 0,
+        long Mismatches = 0, long InsertedBases = 0, long DeletedBases = 0, IReadOnlyList<int>? IndelLengths = null,
+        bool EditCountsAvailable = false, double MismatchesPer100Kbp = 0, double IndelsPer100Kbp = 0,
+        long UncalledBases = 0, double NsPer100Kbp = 0,
+        int FragmentedMisassemblies = 0, int MatchedStructuralVariations = 0, int PossibleTransposableElements = 0,
+        int FeaturesFull = 0, int FeaturesPartial = 0, int FeaturesTotal = 0,
+        IReadOnlyList<QuastMisassemblyEvent>? MisassemblyEvents = null)
     {
         /// <summary>Relocations + translocations + inversions (QUAST "# misassemblies").</summary>
         public int ExtensiveMisassemblies => Relocations + Translocations + Inversions;
+        /// <summary>QUAST "# indels": number of indel events (a run of consecutive inserted / deleted bases is one event).</summary>
+        public int Indels => IndelLengths?.Count ?? 0;
+        /// <summary>QUAST "Indels length": total length of all indels.</summary>
+        public long IndelsLength => IndelLengths?.Sum(l => (long)l) ?? 0;
+        /// <summary>QUAST "# indels (&lt;= 5 bp)" (<c>SHORT_INDEL_THRESHOLD</c> = 5).</summary>
+        public int ShortIndels => IndelLengths?.Count(l => l <= QuastShortIndelThreshold) ?? 0;
+        /// <summary>QUAST "# indels (&gt; 5 bp)".</summary>
+        public int LongIndels => IndelLengths?.Count(l => l > QuastShortIndelThreshold) ?? 0;
+        /// <summary>Genomic features fully or partially covered (QUAST "# genes" = full + partial).</summary>
+        public int FeaturesCovered => FeaturesFull + FeaturesPartial;
+        /// <summary>The extensive misassemblies as QUAST's GFF3 lines (<see cref="FormatMisassembliesGff"/>).</summary>
+        public string MisassembliesGff => FormatMisassembliesGff(MisassemblyEvents ?? Array.Empty<QuastMisassemblyEvent>());
     }
+
+    /// <summary>QUAST <c>SHORT_INDEL_THRESHOLD</c> (qconfig.py): indels up to this length are "short".</summary>
+    public const int QuastShortIndelThreshold = 5;
+
+    /// <summary>
+    /// One extensive misassembly (QUAST <c>GFF3Entry</c>, <c>analyze_misassemblies.py</c>): contig, type
+    /// (<c>relocation</c> / <c>translocation</c> / <c>inversion</c>), the contig interval between the two alignments
+    /// (<c>prev_align.end()</c> .. <c>next_align.start()</c>, 1-based) and the note (comma separated, e.g. <c>inconsistency is -3031228</c>).
+    /// </summary>
+    public sealed record QuastMisassemblyEvent(string Contig, string Type, int Start, int End, string Note);
 
     #endregion
 
@@ -160,7 +227,7 @@ public static partial class GenomeAssemblyAnalyzer
             if (deltaFilter != null)
                 aligned = DeltaFilter(aligned, deltaFilter);
             return aligned.Select(a => new ReferenceAlignment(a.Reference, a.Query, a.ReferenceStart, a.ReferenceEnd,
-                a.QueryStart, a.QueryEnd, a.Identity)).ToList();
+                a.QueryStart, a.QueryEnd, a.Identity, a.Delta)).ToList();
         }
 
         var list = new List<ReferenceAlignment>();
@@ -246,6 +313,11 @@ public static partial class GenomeAssemblyAnalyzer
         if (double.IsNaN(o.MinIdentity))
             throw new ArgumentOutOfRangeException(nameof(options), o.MinIdentity, "MinIdentity must not be NaN.");
 
+        ArgumentOutOfRangeException.ThrowIfNegative(o.MinContig);
+        if (o.FragmentedMaxIndent < 0 || o.FragmentedMaxIndent > o.ExtensiveMisassemblySize)
+            throw new ArgumentOutOfRangeException(nameof(options), o.FragmentedMaxIndent, "FragmentedMaxIndent must be in [0, ExtensiveMisassemblySize].");
+        ArgumentOutOfRangeException.ThrowIfNegative(o.FeatureMinOverlap);
+        var refSeqs = new Dictionary<string, string>(StringComparer.Ordinal);
         var refLens = new Dictionary<string, int>(StringComparer.Ordinal);
         var refNs = new Dictionary<string, HashSet<int>>(StringComparer.Ordinal);
         foreach (var entry in reference)
@@ -253,6 +325,7 @@ public static partial class GenomeAssemblyAnalyzer
             string seq = RequireSequence(entry, nameof(reference));
             if (!refLens.TryAdd(entry.Id, seq.Length))
                 throw new ArgumentException($"Duplicate reference id '{entry.Id}'.", nameof(reference));
+            refSeqs[entry.Id] = seq;
             var ns = new HashSet<int>();
             for (int i = 0; i < seq.Length; i++)
                 if (seq[i] == 'N' || seq[i] == 'n')
@@ -260,15 +333,17 @@ public static partial class GenomeAssemblyAnalyzer
             refNs[entry.Id] = ns;
         }
         var contigs = new List<(string Id, string Sequence)>();
+        var allContigs = new Dictionary<string, string>(StringComparer.Ordinal);
         var contigIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var entry in assembly)
         {
             string seq = SequenceCase.ToUpperAscii(RequireSequence(entry, nameof(assembly)));
             if (!contigIds.Add(entry.Id))
                 throw new ArgumentException($"Duplicate contig id '{entry.Id}'.", nameof(assembly));
-            contigs.Add((entry.Id, seq));
+            allContigs[entry.Id] = seq;
+            if (seq.Length >= o.MinContig) contigs.Add((entry.Id, seq));
         }
-        var contigLen = contigs.ToDictionary(c => c.Id, c => c.Sequence.Length, StringComparer.Ordinal);
+        var contigLen = allContigs.ToDictionary(c => c.Key, c => c.Value.Length, StringComparer.Ordinal);
 
         var byContig = new Dictionary<string, List<QuastMapping>>(StringComparer.Ordinal);
         foreach (var a in alignments)
@@ -285,7 +360,8 @@ public static partial class GenomeAssemblyAnalyzer
                 throw new ArgumentException("Identity must be in (0, 100].", nameof(alignments));
             if (!byContig.TryGetValue(a.Contig!, out var list))
                 byContig[a.Contig!] = list = new List<QuastMapping>();
-            list.Add(new QuastMapping(a.Reference!, a.Contig!, a.ReferenceStart, a.ReferenceEnd, a.ContigStart, a.ContigEnd, a.Identity));
+            string? cs = a.Delta == null ? null : BuildCs(a, refSeqs[a.Reference!], allContigs[a.Contig!]);
+            list.Add(new QuastMapping(a.Reference!, a.Contig!, a.ReferenceStart, a.ReferenceEnd, a.ContigStart, a.ContigEnd, a.Identity, cs));
         }
 
         return new QuastAnalysis(o, refLens, refNs, contigs, byContig).Run();
@@ -295,26 +371,94 @@ public static partial class GenomeAssemblyAnalyzer
 
     #region QUAST engine
 
+    /// <summary>
+    /// Per-base edit string of a delta-encoded alignment in the minimap2 <c>cs:Z:</c> notation QUAST master analyses
+    /// (<c>:n</c> matches, <c>*rq</c> mismatch, <c>+q…</c> insertion, <c>-r…</c> deletion; lower case): the delta is decoded as
+    /// <c>show-snps</c> does (<see cref="ShowSnps"/>: IUPAC-compatible differences and N are matches), runs of consecutive
+    /// single-base indel entries of one sign form one indel (as minimap2 merges them, and as QUAST 4.6.3 counts consecutive
+    /// <c>show-snps</c> indel rows).
+    /// </summary>
+    private static string BuildCs(ReferenceAlignment a, string refSeq, string ctgSeq)
+    {
+        bool rev = a.ContigStart > a.ContigEnd;
+        char[] R = DnadiffLoad(refSeq, false), Q = DnadiffLoad(ctgSeq, rev);
+        long lenR = refSeq.Length, lenQ = ctgSeq.Length;
+        long rpos = a.ReferenceStart, qpos = rev ? lenQ - a.ContigStart + 1 : a.ContigStart;
+        long remain = a.ReferenceEnd - a.ReferenceStart + 1;
+        var sb = new System.Text.StringBuilder("cs:Z:");
+        long run = 0;
+        int lastIndelSign = 0;
+        static char L(char c) => c is >= 'a' and <= 'z' ? c : 'n';
+        void Flush()
+        {
+            if (run > 0) sb.Append(':').Append(run.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            run = 0;
+        }
+        void Column()
+        {
+            if (rpos < 1 || rpos > lenR || qpos < 1 || qpos > lenQ)
+                throw new ArgumentException($"Delta of the alignment of contig '{a.Contig}' leaves the sequences.");
+            char r = R[rpos++], q = Q[qpos++];
+            if (r != q && !CompareIupac(r, q))
+            {
+                Flush();
+                sb.Append('*').Append(L(r)).Append(L(q));
+                lastIndelSign = 0;
+            }
+            else
+            {
+                run++;
+                lastIndelSign = 0;
+            }
+        }
+        foreach (int d in a.Delta!)
+        {
+            long delta = Math.Abs(d);
+            int sign = d > 0 ? 1 : -1;
+            for (long i = 1; i < delta; i++) Column();
+            bool extend = delta == 1 && lastIndelSign == sign;
+            if (!extend) { Flush(); sb.Append(sign > 0 ? '-' : '+'); }
+            if (sign > 0)
+            {
+                if (rpos < 1 || rpos > lenR) throw new ArgumentException("Delta leaves the reference.");
+                sb.Append(L(R[rpos++]));
+                remain -= delta;
+            }
+            else
+            {
+                if (qpos < 1 || qpos > lenQ) throw new ArgumentException("Delta leaves the contig.");
+                sb.Append(L(Q[qpos++]));
+                remain -= delta - 1;
+            }
+            lastIndelSign = sign;
+        }
+        for (long i = 0; i < remain; i++) Column();
+        Flush();
+        return sb.ToString();
+    }
+
     /// <summary>QUAST <c>Mapping</c>: mutable because overlap trimming shifts coordinates.</summary>
     private sealed class QuastMapping
     {
         public string Ref, Contig;
         public int S1, E1, S2, E2, Len2;
         public double Idy;
+        /// <summary>minimap2-style <c>cs:Z:</c> string of the alignment (QUAST <c>Mapping.cigar</c>), null = none.</summary>
+        public string? Cs;
 
-        public QuastMapping(string r, string c, int s1, int e1, int s2, int e2, double idy)
+        public QuastMapping(string r, string c, int s1, int e1, int s2, int e2, double idy, string? cs = null)
         {
-            Ref = r; Contig = c; S1 = s1; E1 = e1; S2 = s2; E2 = e2; Idy = idy;
+            Ref = r; Contig = c; S1 = s1; E1 = e1; S2 = s2; E2 = e2; Idy = idy; Cs = cs;
             Len2 = Math.Abs(e2 - s2) + 1;
         }
 
-        public QuastMapping Clone() => new(Ref, Contig, S1, E1, S2, E2, Idy);
+        public QuastMapping Clone() => new(Ref, Contig, S1, E1, S2, E2, Idy, Cs) { Len2 = Len2 };
         public int Start => Math.Min(S2, E2);
         public int End => Math.Max(S2, E2);
         public bool PosStrand => S2 < E2;
     }
 
-    private readonly record struct MisAux(long Inconsistency, int DistanceOnContig, int InternalOverlap, bool CyclicMoment, bool IsScaffoldGap);
+    private readonly record struct MisAux(long Inconsistency, int DistanceOnContig, int InternalOverlap, bool CyclicMoment, bool IsScaffoldGap, bool IsSv = false);
 
     private sealed class QuastAnalysis
     {
@@ -325,7 +469,10 @@ public static partial class GenomeAssemblyAnalyzer
         private readonly Dictionary<string, List<QuastMapping>> _byContig;
 
         private int _local, _reloc, _inv, _trans, _scfExt, _scfLoc, _scfReloc, _scfInv, _scfTrans;
-        private int _misContigs, _unaligned, _partial, _amb;
+        private int _misContigs, _unaligned, _partial, _amb, _matchedSv, _mge, _fragmented;
+        private long _mismatches, _insertions, _deletions;
+        private readonly List<int> _indels = new();
+        private readonly List<QuastMisassemblyEvent> _events = new();
         private long _ambLen, _ambExtra;
         private long _misBases, _mio, _partialBases, _fullBases, _ctgAligned;
         private readonly List<int> _alignedLengths = new();
@@ -375,13 +522,95 @@ public static partial class GenomeAssemblyAnalyzer
             var (na50, la50, _) = SequenceAssembler.CalculateNx(sorted, asmTotal, 50);
             var (nga50, lga50, _) = SequenceAssembler.CalculateNx(sorted, refTotal, 50);
 
+            // analyze_coverage (contigs_analyzer.py, master): per-base counts from the cs string of every used alignment, added to the
+            // mismatches / indels of local-misassembly stretches counted while classifying the contigs.
+            long mismatches = _mismatches, insertions = _insertions, deletions = _deletions;
+            var indels = new List<int>(_indels);
+            foreach (var a in _refAligns)
+            {
+                if (a.Cs == null) continue;
+                foreach (System.Text.RegularExpressions.Match m in CsOp.Matches(a.Cs))
+                {
+                    string op = m.Value;
+                    int n = op[0] == ':' ? 0 : op.Length - 1;
+                    if (op[0] == '*')
+                    {
+                        if (char.ToUpperInvariant(op[1]) != 'N' && char.ToUpperInvariant(op[2]) != 'N') mismatches++;
+                    }
+                    else if (op[0] == '+') { indels.Add(n); insertions += n; }
+                    else if (op[0] == '-') { indels.Add(n); deletions += n; }
+                }
+            }
+            bool editAvailable = _refAligns.All(a => a.Cs != null);
+            // save_results.py: per-100-kbp rates are relative to the raw aligned assembly bases; basic_stats.py: N's per 100 kbp of the assembly
+            double subsError = covered > 0 && _ctgAligned > 0 ? mismatches * 100000.0 / _ctgAligned : 0.0;
+            double indelsError = covered > 0 && _ctgAligned > 0 ? indels.Count * 100000.0 / _ctgAligned : 0.0;
+            long totalNs = _contigs.Sum(c => (long)CountN(c.Sequence, 0, c.Sequence.Length));
+            double nsPer100Kbp = asmTotal > 0 ? totalNs * 100000.0 / asmTotal : 0.0;
+            var (featFull, featPartial, featTotal) = AnalyzeFeatures();
+
             return new ReferenceMisassemblyReport(
                 _reloc, _trans, _inv, _local, _scfExt, _scfLoc, _scfReloc, _scfTrans, _scfInv,
                 _misContigs, _misBases, _mio, _unaligned, _partial, _fullBases + _partialBases, _amb,
                 sorted, _ctgAligned, covered, genomeSize,
                 covered > 0 ? covered * 100.0 / genomeSize : 0.0,
                 covered > 0 ? (_ctgAligned + _mio + _ambExtra) / (double)covered : 0.0,
-                na50, la50, nga50, lga50, _ambLen, _ambExtra);
+                na50, la50, nga50, lga50, _ambLen, _ambExtra,
+                mismatches, insertions, deletions, indels, editAvailable, subsError, indelsError, totalNs, nsPer100Kbp,
+                _fragmented, _matchedSv, _mge, featFull, featPartial, featTotal, _events);
+        }
+
+        /// <summary>
+        /// Genome analyzer of QUAST (<c>genome_analyzer.py</c> <c>process_single_file</c>, <c>-g / --features</c>): a feature is complete when one
+        /// aligned block contains it, partial when blocks overlap it by at least <see cref="QuastOptions.FeatureMinOverlap"/> bases;
+        /// contigs are visited longest first. A single reference record with features of a single other name is renamed
+        /// (<c>chromosomes_names_dict</c>).
+        /// </summary>
+        private (int Full, int Partial, int Total) AnalyzeFeatures()
+        {
+            var features = _o.Features;
+            if (features == null || features.Count == 0) return (0, 0, 0);
+            var regions = features.Select(f => (f.Reference, f.Start, f.End)).ToList();
+            var distinct = regions.Select(r => r.Reference).Distinct(StringComparer.Ordinal).ToList();
+            if (_refLens.Count == 1 && distinct.Count == 1 && !_refLens.ContainsKey(distinct[0]))
+            {
+                string only = _refLens.Keys.Single();
+                regions = regions.Select(r => (only, r.Start, r.End)).ToList();
+            }
+            var order = _contigs.Select((c, i) => (c.Id, c.Sequence.Length, i)).OrderByDescending(x => x.Length).ThenBy(x => x.i).Select(x => x.Id).ToList();
+            var blocksByContig = order.ToDictionary(id => id, _ => new List<QuastMapping>(), StringComparer.Ordinal);
+            foreach (var a in _refAligns)
+                blocksByContig[a.Contig].Add(a);
+
+            int full = 0, partial = 0;
+            foreach (var (reference, start, end) in regions)
+            {
+                int found = 0;
+                bool done = false;
+                foreach (string name in order)
+                {
+                    foreach (var block in blocksByContig[name])
+                    {
+                        if (block.Ref != reference) continue;
+                        if (end <= block.S1 || block.E1 <= start) continue;
+                        if (block.S1 <= start && end <= block.E1)
+                        {
+                            if (found == 2) partial--;
+                            found = 1;
+                            full++;
+                            done = true;
+                            break;
+                        }
+                        if (Math.Min(end, block.E1) - Math.Max(start, block.S1) >= _o.FeatureMinOverlap && found == 0)
+                        {
+                            found = 2;
+                            partial++;
+                        }
+                    }
+                    if (done) break;
+                }
+            }
+            return (full, partial, regions.Count);
         }
 
         private static int CountN(string s, int from, int to)
@@ -557,12 +786,77 @@ public static partial class GenomeAssemblyAnalyzer
             return _o.NsBreakThreshold == 0;
         }
 
-        private bool IsMisassembly(QuastMapping a1, QuastMapping a2, string seq, out MisAux aux, bool cyclicContig = false)
+        /// <summary>Effective circular-reference mode: QUAST <c>is_cyclic = prokaryote and not check_for_fragmented_ref</c>.</summary>
+        private bool Cyclic => _o.CircularReference && !_o.FragmentedReference;
+
+        /// <summary><c>__get_border_gaps</c>: the unaligned reference bases behind the end of the first and in front of the start of the second alignment.</summary>
+        private (long Gap1, long Gap2) BorderGaps(QuastMapping a1, QuastMapping a2)
+            => (a1.PosStrand ? _refLens[a1.Ref] - a1.E1 : a1.S1 - 1, a2.PosStrand ? a2.S1 - 1 : _refLens[a2.Ref] - a2.E1);
+
+        /// <summary><c>is_fragmented_ref_fake_translocation</c> (<c>--fragmented</c>): different reference records, both alignments within the max indent of the fragment ends.</summary>
+        private bool IsFragmentedFakeTranslocation(QuastMapping a1, QuastMapping a2)
+        {
+            if (a1.Ref == a2.Ref || !_o.FragmentedReference) return false;
+            var (g1, g2) = BorderGaps(a1, a2);
+            return g1 <= _o.FragmentedMaxIndent && g2 <= _o.FragmentedMaxIndent;
+        }
+
+        /// <summary><c>check_sv</c> (analyze_misassemblies.py): does the junction match a known structural variation (confidence interval 100, 250 for QuastDEL)?</summary>
+        private bool CheckSv(QuastMapping a1, QuastMapping a2, long inconsistency)
+        {
+            var svs = _o.StructuralVariations!;
+            int maxGap = _o.ExtensiveMisassemblySize / 4;
+            static bool Match(long pos, SvInterval sv) =>
+                sv.Start - (sv.SvType == "QuastDEL" ? 250 : 100) <= pos && pos <= sv.End + (sv.SvType == "QuastDEL" ? 250 : 100);
+            static bool Trans(QuastMapping x, QuastMapping y, (SvInterval, SvInterval) sv) =>
+                sv.Item1.Reference == x.Ref && sv.Item2.Reference == y.Ref && Match(x.E1, sv.Item1) && Match(y.S1, sv.Item2);
+            static bool Inv(QuastMapping a, (SvInterval, SvInterval) sv) =>
+                (Match(a.S1, sv.Item1) && sv.Item1.Start <= a.E1 && a.E1 <= sv.Item2.End)
+                || (Match(a.E1, sv.Item2) && sv.Item1.Start <= a.S1 && a.S1 <= sv.Item2.End);
+
+            if (a1.Ref != a2.Ref)
+            {
+                foreach (var sv in svs.Translocations)
+                    if (Trans(a1, a2, sv) || Trans(a2, a1, sv)) return true;
+            }
+            else if (a1.PosStrand != a2.PosStrand && Math.Abs(inconsistency) < _o.ExtensiveMisassemblySize)
+            {
+                foreach (var sv in svs.Inversions)
+                    if (a1.Ref == sv.Item1.Reference && (Inv(a1, sv) || Inv(a2, sv))) return true;
+            }
+            else
+            {
+                var variations = svs.Relocations;
+                long svStart, svEnd;
+                if (a2.S1 < a1.S1) { svStart = a2.S1; svEnd = a1.E1; } else { svStart = a1.E1; svEnd = a2.S1; }
+                for (int index = 0; index < variations.Count; index++)
+                {
+                    var sv = variations[index];
+                    if (sv.Item1.Reference != a1.Ref || !Match(svStart, sv.Item1)) continue;
+                    if (Match(svEnd, sv.Item2)) return true;
+                    if (sv.Item1.SvType == "QuastDEL")
+                    {
+                        long prevEnd = sv.Item2.End;
+                        int k = index + 1;
+                        while (k < variations.Count && variations[k].Item1.Start - prevEnd <= maxGap && variations[k].Item1.Reference == a1.Ref)
+                        {
+                            sv = variations[k];
+                            if (Match(svEnd, sv.Item2)) return true;
+                            prevEnd = sv.Item2.End;
+                            k++;
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+
+        private bool IsMisassembly(QuastMapping a1, QuastMapping a2, string seq, out MisAux aux, bool cyclicContig = false, bool fakeTranslocation = false)
         {
             long dc = a2.Start - a1.End - 1;
             if (cyclicContig) dc += seq.Length;
             long dr; bool cm;
-            if (_o.CircularReference && a1.Ref == a2.Ref)
+            if (Cyclic && a1.Ref == a2.Ref)
                 (dr, cm) = DistanceBetween(a1, a2, _refLens[a1.Ref]);
             else
                 (dr, cm) = DistanceBetween(a1, a2);
@@ -583,12 +877,95 @@ public static partial class GenomeAssemblyAnalyzer
                 aux = aux with { IsScaffoldGap = true };
                 return false;
             }
+            if (_o.StructuralVariations != null && CheckSv(a1, a2, inc))
+            {
+                aux = aux with { IsSv = true };
+                return false;
+            }
+            if (fakeTranslocation)
+            {
+                var (g1, g2) = BorderGaps(a1, a2);
+                aux = aux with { Inconsistency = g1 + g2 };
+                return false;
+            }
             if (cm && CyclicBackEndsOverlap(a1, a2) > Math.Abs(inc))
                 aux = aux with { Inconsistency = -CyclicBackEndsOverlap(a1, a2) };
             return a1.Ref != a2.Ref || Math.Abs(aux.Inconsistency) > _o.ExtensiveMisassemblySize || strand1 != strand2;
         }
 
-        /// <summary>exclude_internal_overlaps without CIGAR: returns the decrease of a1.Len2.</summary>
+        private static readonly System.Text.RegularExpressions.Regex CsOp =
+            new(@":\d+|\*[a-z]+|\-[a-z]+|\+[a-z]+", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+        /// <summary>Python <c>s[start:]</c> (a negative start counts from the end).</summary>
+        private static string PyTail(string s, int start)
+        {
+            if (start < 0) start = Math.Max(0, s.Length + start);
+            return start >= s.Length ? "" : s.Substring(start);
+        }
+
+        /// <summary>
+        /// <c>__shift_cigar</c> of <c>exclude_internal_overlaps</c> (QUAST master): cuts the cs string of <paramref name="align"/> to the
+        /// contig range after <paramref name="newStart"/> / before <paramref name="newEnd"/> (a value of 0 is Python-falsy and ignored) and
+        /// returns the change of the reference length caused by cut indels. Reproduced including its slicing arithmetic
+        /// (<c>op[1 + (corr_n_bases - n_bases):]</c> with a negative index) so that the result equals the QUAST code.
+        /// </summary>
+        private static int ShiftCs(QuastMapping align, int? newStart, int? newEnd)
+        {
+            if (string.IsNullOrEmpty(align.Cs)) return 0;
+            bool hasStart = newStart is int ns0 && ns0 != 0, hasEnd = newEnd is int ne0 && ne0 != 0;
+            int ctgPos = align.S2, dir = align.S2 < align.E2 ? 1 : -1, diff = 0;
+            var sb = new System.Text.StringBuilder("cs:Z:");
+            foreach (System.Text.RegularExpressions.Match m in CsOp.Matches(align.Cs))
+            {
+                string op = m.Value;
+                if (op[0] == '*')
+                {
+                    if ((hasStart && ctgPos >= newStart!.Value) || (hasEnd && ctgPos <= newEnd!.Value)) sb.Append(op);
+                    ctgPos += dir;
+                    continue;
+                }
+                int n = op[0] == ':' ? int.Parse(op.AsSpan(1), System.Globalization.CultureInfo.InvariantCulture) : op.Length - 1;
+                int corr = n;
+                if (hasEnd && (ctgPos + n * dir > newEnd!.Value || ctgPos > newEnd.Value))
+                    corr = newEnd.Value - ctgPos + (dir == -1 ? n : 1);
+                else if (hasStart && (ctgPos < newStart!.Value || ctgPos + n * dir < newStart.Value))
+                    corr = ctgPos + (dir == 1 ? n : 1) - newStart.Value;
+
+                if (corr < 1)
+                {
+                    if (op[0] != '-') ctgPos += n * dir;
+                    if (op[0] == '-') diff -= n;
+                    if (op[0] == '+') diff += n;
+                    continue;
+                }
+                if (op[0] == '+')
+                {
+                    ctgPos += n * dir;
+                    diff += n - corr;
+                    if (hasStart) sb.Append('+').Append(PyTail(op, 1 + (corr - n)));
+                    else if (hasEnd) sb.Append(op.AsSpan(0, Math.Min(op.Length, corr + 1)));
+                }
+                else if (op[0] == '-')
+                {
+                    diff -= n - corr;
+                    if (hasStart) sb.Append('-').Append(PyTail(op, 1 + (corr - n)));
+                    else if (hasEnd) sb.Append(op.AsSpan(0, Math.Min(op.Length, corr + 1)));
+                }
+                else
+                {
+                    ctgPos += n * dir;
+                    sb.Append(':').Append(corr.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                }
+            }
+            align.Cs = sb.ToString();
+            return diff;
+        }
+
+        /// <summary>
+        /// <c>exclude_internal_overlaps</c> (QUAST master): removes the contig overlap from the shorter alignment, shifting its reference
+        /// end by the overlap minus the indel length cut out of its cs string (<see cref="ShiftCs"/>); returns the decrease of a1.Len2.
+        /// Without a cs string (no delta) the shift is plain, as QUAST without a CIGAR.
+        /// </summary>
         private static int ExcludeInternalOverlaps(QuastMapping a1, QuastMapping a2)
         {
             int dc = a2.Start - a1.End - 1;
@@ -597,16 +974,60 @@ public static partial class GenomeAssemblyAnalyzer
             if (a1.Len2 >= a2.Len2)
             {
                 int ns = a1.End + 1;
-                if (a2.S2 < a2.E2) { a2.S1 += ns - a2.S2; a2.S2 = ns; a2.Len2 = a2.E2 - a2.S2 + 1; }
-                else { a2.E1 -= ns - a2.E2; a2.E2 = ns; a2.Len2 = a2.S2 - a2.E2 + 1; }
+                int diff = ShiftCs(a2, ns, null);
+                if (a2.S2 < a2.E2) { a2.S1 += (ns - a2.S2) - diff; a2.S2 = ns; a2.Len2 = a2.E2 - a2.S2 + 1; }
+                else { a2.E1 -= (ns - a2.E2) - diff; a2.E2 = ns; a2.Len2 = a2.S2 - a2.E2 + 1; }
             }
             else
             {
                 int ne = a2.Start - 1;
-                if (a1.S2 < a1.E2) { a1.E1 -= a1.E2 - ne; a1.E2 = ne; a1.Len2 = a1.E2 - a1.S2 + 1; }
-                else { a1.S1 += a1.S2 - ne; a1.S2 = ne; a1.Len2 = a1.S2 - a1.E2 + 1; }
+                int diff = ShiftCs(a1, null, ne);
+                if (a1.S2 < a1.E2) { a1.E1 -= (a1.E2 - ne) - diff; a1.E2 = ne; a1.Len2 = a1.E2 - a1.S2 + 1; }
+                else { a1.S1 += (a1.S2 - ne) - diff; a1.S2 = ne; a1.Len2 = a1.S2 - a1.E2 + 1; }
             }
             return prev - a1.Len2;
+        }
+
+        /// <summary>
+        /// <c>detect_potential_mge</c> (<c>--large</c>): junction i is a possible transposable element when it and junction i+1 are both extensive
+        /// misassemblies of the same type, the segment between them is no longer than the extensive size, both alignments lie on the same
+        /// reference record with the same strand and the reference distance between them differs from the contig distance by at most the extensive size.
+        /// </summary>
+        private bool[] DetectPotentialMge(List<QuastMapping> sorted, List<(int Overlap, bool Extensive, MisAux Aux, char Type, int NextLen2)> info)
+        {
+            int n = info.Count;
+            var result = new bool[n];
+            int idx = 0;
+            while (idx < n)
+            {
+                bool two = false;
+                if (info[idx].Extensive && idx + 1 < n && info[idx + 1].Extensive)
+                {
+                    var a1 = sorted[idx];                       // misassemblies[idx][0] = (prev_align, start_in_ref, type, next_align.len2)
+                    var a2 = sorted[idx + 2];                    // misassemblies[idx + 1][1] = (next_align of junction idx+1)
+                    int mgeLen = info[idx].NextLen2;     // next_align.len2 at the time of the first loop
+                    if (info[idx].Type == info[idx + 1].Type && mgeLen <= _o.ExtensiveMisassemblySize && a1.Ref == a2.Ref
+                        && a1.PosStrand == a2.PosStrand)
+                    {
+                        long distOnContig = a2.Start - a1.End - 1;
+                        var (distOnRef, _) = DistanceBetween(a1, a2);
+                        if (Math.Abs(distOnRef - distOnContig) <= _o.ExtensiveMisassemblySize)
+                            two = true;
+                    }
+                }
+                if (two)
+                {
+                    result[idx] = true;
+                    if (idx + 1 < n) result[idx + 1] = true;
+                    idx += 2;
+                }
+                else
+                {
+                    result[idx] = false;
+                    idx++;
+                }
+            }
+            return result;
         }
 
         private void ProcessMisassembledContig(List<QuastMapping> sorted, string seq)
@@ -614,21 +1035,24 @@ public static partial class GenomeAssemblyAnalyzer
             var prev = sorted[0];
             long curLen = prev.Len2;
             bool misassembled = false;
-            var info = new List<(int Overlap, bool Extensive, MisAux Aux, char Type)>();
+            var info = new List<(int Overlap, bool Extensive, MisAux Aux, char Type, int NextLen2)>();
             for (int i = 0; i < sorted.Count - 1; i++)
             {
                 var next = sorted[i + 1];
+                bool fake = IsFragmentedFakeTranslocation(prev, next);
                 int overlap = ExcludeInternalOverlaps(prev, next);
-                bool ext = IsMisassembly(prev, next, seq, out var aux);
+                bool ext = IsMisassembly(prev, next, seq, out var aux, fakeTranslocation: fake);
                 char type = '\0';
                 if (ext)
                 {
                     if (prev.Ref != next.Ref) type = 'T';
                     else type = Math.Abs(aux.Inconsistency) > _o.ExtensiveMisassemblySize ? 'R' : 'I';
                 }
-                info.Add((overlap, ext, aux, type));
+                info.Add((overlap, ext, aux, type, next.Len2));
                 prev = next;
             }
+
+            var mge = _o.LargeGenome ? DetectPotentialMge(sorted, info) : null;
 
             prev = sorted[0];
             var blocks = new List<long>();
@@ -636,16 +1060,24 @@ public static partial class GenomeAssemblyAnalyzer
             for (int i = 0; i < sorted.Count - 1; i++)
             {
                 var next = sorted[i + 1];
-                var (overlap, ext, aux, type) = info[i];
+                var (overlap, ext, aux, type, _) = info[i];
                 curLen -= overlap;
                 long inc = aux.Inconsistency;
                 int dc = aux.DistanceOnContig;
                 _mio += aux.InternalOverlap;
                 _refAligns.Add(prev);
 
-                if (aux.IsScaffoldGap)
+                if (aux.IsSv)
+                {
+                    _matchedSv++;
+                }
+                else if (aux.IsScaffoldGap)
                 {
                     if (Math.Abs(inc) > _o.ExtensiveMisassemblySize) _scfExt++; else _scfLoc++;
+                }
+                else if (ext && mge != null && mge[i])
+                {
+                    _mge++;
                 }
                 else if (ext)
                 {
@@ -653,25 +1085,41 @@ public static partial class GenomeAssemblyAnalyzer
                     blocks.Add(curLen);
                     curLen = 0;
                     bool gap = IsGapFilledNs(seq, prev, next);
+                    string typeName;
                     switch (type)
                     {
                         case 'T':
                             _trans++;
                             if (gap) _scfTrans++;
+                            typeName = "translocation";
                             break;
                         case 'R':
                             _reloc++;
                             if (gap) _scfReloc++;
+                            typeName = "relocation";
                             break;
                         default:
                             _inv++;
                             if (gap) _scfInv++;
+                            typeName = "inversion";
                             break;
                     }
+                    string msg = "";
+                    if (type == 'R')
+                        msg = ", inconsistency = " + inc.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                            + (aux.CyclicMoment ? " [linear representation of circular genome]" : "");
+                    if (gap) msg += ", scaffold gap is present";
+                    int junctionFrom = prev.End, junctionTo = next.Start;
+                    string note = msg.Length == 0 ? "" : string.Join(",", msg.Substring(1).Split(',').Select(x => x.Trim().Replace("=", "is")));
+                    _events.Add(new QuastMisassemblyEvent(prev.Contig, typeName, junctionFrom, junctionTo, note));
                 }
                 else if (inc == 0 && aux.CyclicMoment)
                 {
                     // not a misassembly (linear representation of a circular genome)
+                }
+                else if (inc == 0 && prev.Ref != next.Ref)
+                {
+                    _fragmented++;   // fake translocation of a fragmented reference with both border gaps 0
                 }
                 else
                 {
@@ -679,7 +1127,16 @@ public static partial class GenomeAssemblyAnalyzer
                     int nonN = (to - from) - CountN(seq, from, to);
                     if (Math.Abs(inc) < _o.LocalMisassemblySize && nonN <= Math.Max(_o.MinAlignment, _o.LocalMisassemblySize - 1))
                     {
-                        // stretch of mismatches / indel: not a misassembly
+                        // stretch of mismatches / indel: not a misassembly, but counted as mismatches / an indel (analyze_misassemblies.py)
+                        if (inc == 0)
+                            _mismatches += nonN;
+                        else
+                        {
+                            int indelLength = (int)Math.Abs(inc);
+                            _indels.Add(indelLength);
+                            if (inc < 0) _insertions += indelLength; else _deletions += indelLength;
+                            _mismatches += Math.Max(0, nonN - indelLength);
+                        }
                     }
                     else
                     {
@@ -697,11 +1154,11 @@ public static partial class GenomeAssemblyAnalyzer
             blocks.Add(curLen);
             long contigAligned = blocks.Sum();
 
-            if (_o.CircularReference && blocks.Count > 1 && sorted[^1].Ref == sorted[0].Ref
+            if (Cyclic && blocks.Count > 1 && sorted[^1].Ref == sorted[0].Ref
                 && contigAligned >= 0.95 * _refLens[sorted[0].Ref])
             {
                 bool ext = IsMisassembly(sorted[^1], sorted[0], seq, out var aux, cyclicContig: true);
-                if (!ext && !aux.IsScaffoldGap
+                if (!ext && !aux.IsScaffoldGap && !aux.IsSv
                     && (!_o.StrictNA || Math.Abs(aux.Inconsistency) < _o.LocalMisassemblySize))
                 {
                     blocks[0] += blocks[^1];
@@ -1030,6 +1487,7 @@ public static partial class GenomeAssemblyAnalyzer
             {
                 var a1 = aligns[^2] = aligns[^2].Clone();
                 var a2 = aligns[^1] = aligns[^1].Clone();
+                bool fake = IsFragmentedFakeTranslocation(a1, a2);
                 int overlapped = Math.Max(0, a1.End - a2.Start + 1);
                 if (aligns.Count > 2)
                 {
@@ -1042,7 +1500,7 @@ public static partial class GenomeAssemblyAnalyzer
                 long added = AddedLength(aligns, aligns[^1]);
                 uncovered -= added - reduced;
                 score += ScoreSingle(a2, added) - ScoreSingle(a1, reduced);
-                bool ext = IsMisassembly(a1, a2, seq, out var aux);
+                bool ext = IsMisassembly(a1, a2, seq, out var aux, fakeTranslocation: fake);
                 double penalty;
                 if (ext)
                 {
@@ -1057,6 +1515,7 @@ public static partial class GenomeAssemblyAnalyzer
                     else mis = 1;
                     score -= mis - 1;
                 }
+                else if (aux.IsSv) penalty = 0;
                 else if (Math.Abs(aux.Inconsistency) >= _o.LocalMisassemblySize && !aux.IsScaffoldGap) penalty = locPen;
                 else if (aux.IsScaffoldGap) penalty = 5;
                 else penalty = 0;

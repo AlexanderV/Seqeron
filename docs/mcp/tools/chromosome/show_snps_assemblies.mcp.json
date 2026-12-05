@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "show_snps_assemblies",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "GenomeAssemblyAnalyzer.ShowSnps",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.QuastSnps.cs#L99",
+  "description": "MUMmer 4 show-snps of the nucmer alignments of a query assembly to a reference: substitutions, insertions and deletions with positions, buffer, distance, multiple-coverage counters, frames and context, plus the show-snps text.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "assembly1": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "sequence"
+          ]
+        }
+      },
+      "assembly2": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "sequence"
+          ]
+        }
+      },
+      "alignments": {
+        "type": "array",
+        "description": "nucmer alignment records; omitted = computed"
+      },
+      "omitAmbiguous": {
+        "type": "boolean",
+        "description": "-C"
+      },
+      "omitIndels": {
+        "type": "boolean",
+        "description": "-I"
+      },
+      "sortByQuery": {
+        "type": "boolean",
+        "description": "-q"
+      },
+      "context": {
+        "type": "integer",
+        "description": "-x"
+      },
+      "showLength": {
+        "type": "boolean",
+        "description": "-l"
+      },
+      "tabular": {
+        "type": "boolean",
+        "description": "-T"
+      },
+      "noHeader": {
+        "type": "boolean",
+        "description": "-H"
+      },
+      "minMatch": {
+        "type": "integer"
+      },
+      "minCluster": {
+        "type": "integer"
+      },
+      "maxGap": {
+        "type": "integer"
+      }
+    },
+    "required": [
+      "assembly1",
+      "assembly2"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "snps": {
+        "type": "array",
+        "description": "show-snps records"
+      },
+      "text": {
+        "type": "string",
+        "description": "show-snps text"
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Assembly 1 cannot be null / Assembly 2 cannot be null"
+    },
+    {
+      "code": 1002,
+      "message": "context must be non-negative / minMatch and minCluster must be positive / maxGap must be non-negative"
+    }
+  ],
+  "examples": [
+    {
+      "name": "SNP",
+      "input": {
+        "assembly1": [
+          {
+            "id": "r",
+            "sequence": "AAAACCCCGGGG"
+          }
+        ],
+        "assembly2": [
+          {
+            "id": "q",
+            "sequence": "AAAACTCCGGGG"
+          }
+        ],
+        "minMatch": 4,
+        "minCluster": 4,
+        "tabular": true,
+        "noHeader": true
+      },
+      "output": {
+        "text": "6\\tC\\tT\\t6\\t6\\t6\\t0\\t0\\t1\\t1\\tr\\tq\\n"
+      }
+    }
+  ]
+}

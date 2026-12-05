@@ -16,7 +16,7 @@ public static partial class SequenceAssembler
     /// <item><description><b>Pebble</b> (<c>expandLongNode</c>): from every unique node and its twin, mark the nodes within insert distance (<c>markInterestingNodes</c>), pick the closest marked unique node (<c>findOppositeNode</c>), follow the priority path of marked nodes (<c>pathIsClear</c>) and absorb the path (<c>pushNeighbours</c>) — repeat nodes are copied into the extended node, the final unique node is merged and destroyed; iterate to convergence; then 1-1 chains are concatenated (<c>concatenateGraph</c>).</description></item>
     /// </list>
     /// Mates are FR pairs (read 1 forward, read 2 on the opposite strand, as sequenced); <paramref name="insertLength"/> is the fragment length (Velvet <c>-ins_length</c>).
-    /// <para><b>Not modelled</b>: <c>correctGraphLocally</c> (local tip/bubble correction), single-read connections across nodes (<c>projectFromSingleRead</c>, direct counts), gap "jumps" of <c>-scaffolding</c>, mate-pair (shadow) libraries and long reads, Rock Band (<c>readCoherentGraph</c>) and the incremental recentering of the local scaffold (the scaffold is rebuilt from the read mappings after each merge); connection / arc iteration order is ascending signed node id (Velvet's depends on its splay tree).</para>
+    /// <para><b>Not modelled</b>: <c>correctGraphLocally</c> (local tip/bubble correction), single-read connections across nodes (<c>projectFromSingleRead</c>, direct counts), gap "jumps" of <c>-scaffolding</c>, mate-pair (shadow) libraries and long reads (Rock Band is <see cref="ResolveRepeatsWithLongReads"/>) and the incremental recentering of the local scaffold (the scaffold is rebuilt from the read mappings after each merge); connection / arc iteration order is ascending signed node id (Velvet's depends on its splay tree).</para>
     /// </summary>
     /// <param name="reads">Reads (non-ACGT folded to A).</param>
     /// <param name="pairs">Index pairs into <paramref name="reads"/> (mate 1, mate 2).</param>
@@ -72,34 +72,13 @@ public static partial class SequenceAssembler
             _minPair = minPair; _frac = frac;
             foreach (var (a, b) in pairs) { _mate[a] = b; _mate[b] = a; }
 
-            var all = new List<string>(reads);
-            var unitigs = AssembleDeBruijn(all, new AssemblyParameters(KmerSize: k, MinContigLength: 0), true, false, 0, 0, false, false,
-                    arcsFromReadAdjacencyOnly: false)
-                .Contigs.Select(c => CanonicalKmer(c))
-                .Distinct(StringComparer.Ordinal).OrderBy(c => c, StringComparer.Ordinal).ToList();
-            var counts = new Dictionary<string, int>(StringComparer.Ordinal);
-            foreach (string r in reads)
-                foreach (string s in new[] { r, ReverseComplement(r) })
-                    foreach (var (kmer, n) in s.AsSpan().CountKmersSpan(k))
-                        counts[kmer] = counts.GetValueOrDefault(kmer) + n;
-            var countLookup = counts.GetAlternateLookup<ReadOnlySpan<char>>();
-            for (int i = 0; i < unitigs.Count; i++)
+            var built = BuildUnitigNodes(reads, k, expCov);
+            for (int i = 0; i < built.Count; i++)
             {
                 int id = i + 1;
-                _nodes[id] = unitigs[i];
-                long c = 0;
-                var windows = unitigs[i].AsSpan().EnumerateKmers(k);
-                while (windows.MoveNext()) c += countLookup[windows.Current];
-                _cov[id] = c;
-                long n = unitigs[i].Length - k + 1;
-                bool u = false;
-                if (n > 50)
-                {
-                    double d = c / (double)n;
-                    double p = 0.693147 / 2 + n / (2 * expCov) * (expCov * expCov - d * d / 2);
-                    u = p > 5;
-                }
-                _uniq[id] = u;
+                _nodes[id] = built[i].Seq;
+                _cov[id] = built[i].Cov;
+                _uniq[id] = built[i].Unique;
             }
         }
 
@@ -327,33 +306,80 @@ public static partial class SequenceAssembler
                 }
             }
 
-            bool changed = true;
-            while (changed)
-            {
-                changed = false;
-                foreach (int a in Ids())
-                {
-                    if (!_nodes.ContainsKey(Math.Abs(a))) continue;
-                    var ss = Succs(a);
-                    if (ss.Count != 1) continue;
-                    int b = ss[0];
-                    if (Math.Abs(b) == Math.Abs(a)) continue;
-                    string head = Seq(b)[..(_k - 1)];
-                    if (Ids().Count(x => Seq(x).EndsWith(head, StringComparison.Ordinal)) != 1) continue;
-                    string s = Seq(a) + Seq(b)[(_k - 1)..];
-                    _nodes.Remove(Math.Abs(b));
-                    _nodes[Math.Abs(a)] = a > 0 ? s : ReverseComplement(s);
-                    changed = true;
-                    break;
-                }
-            }
-
-            return _nodes.Values
-                .Select(s => CanonicalKmer(s))
-                .Where(s => s.Length >= minContigLength)
-                .OrderByDescending(s => s.Length).ThenBy(s => s, StringComparer.Ordinal).ToList();
+            ConcatenateOneToOneChains(_nodes, _k);
+            return CanonicalContigs(_nodes, minContigLength);
         }
     }
+
+    /// <summary>
+    /// Unitigs of the double-stranded k-mer graph of <paramref name="reads"/> (no cleaning, overlap arcs) as strand-canonical nodes in ascending
+    /// sequence order, each with its total k-mer coverage (both strands) and Velvet's <c>isUniqueSolexa</c> flag (<c>readCoherentGraph.c</c>;
+    /// shared by Pebble and Rock Band).
+    /// </summary>
+    internal static List<(string Seq, long Cov, bool Unique)> BuildUnitigNodes(IReadOnlyList<string> reads, int k, double expectedCoverage)
+    {
+        var unitigs = AssembleDeBruijn(reads.ToList(), new AssemblyParameters(KmerSize: k, MinContigLength: 0), true, false, 0, 0, false, false,
+                arcsFromReadAdjacencyOnly: false)
+            .Contigs.Select(c => CanonicalKmer(c))
+            .Distinct(StringComparer.Ordinal).OrderBy(c => c, StringComparer.Ordinal).ToList();
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (string r in reads)
+            foreach (string s in new[] { r, ReverseComplement(r) })
+                foreach (var (kmer, n) in s.AsSpan().CountKmersSpan(k))
+                    counts[kmer] = counts.GetValueOrDefault(kmer) + n;
+        var countLookup = counts.GetAlternateLookup<ReadOnlySpan<char>>();
+        var result = new List<(string, long, bool)>(unitigs.Count);
+        foreach (string u in unitigs)
+        {
+            long c = 0;
+            var windows = u.AsSpan().EnumerateKmers(k);
+            while (windows.MoveNext()) c += countLookup[windows.Current];
+            long n = u.Length - k + 1;
+            bool unique = false;
+            if (n > 50)
+            {
+                double d = c / (double)n;
+                double p = 0.693147 / 2 + n / (2 * expectedCoverage) * (expectedCoverage * expectedCoverage - d * d / 2);
+                unique = p > 5;
+            }
+            result.Add((u, c, unique));
+        }
+        return result;
+    }
+
+    /// <summary>Velvet <c>concatenateGraph</c> on the sequence-overlap graph: merges every node whose single successor has the node as its only predecessor.</summary>
+    internal static void ConcatenateOneToOneChains(Dictionary<int, string> nodes, int k)
+    {
+        string Seq(int i) => i > 0 ? nodes[i] : ReverseComplement(nodes[-i]);
+        List<int> Ids() => nodes.Keys.SelectMany(i => new[] { i, -i }).OrderBy(i => i).ToList();
+        bool changed = true;
+        while (changed)
+        {
+            changed = false;
+            foreach (int a in Ids())
+            {
+                if (!nodes.ContainsKey(Math.Abs(a))) continue;
+                string tail = Seq(a)[^(k - 1)..];
+                var ss = Ids().Where(j => Seq(j).StartsWith(tail, StringComparison.Ordinal)).ToList();
+                if (ss.Count != 1) continue;
+                int b = ss[0];
+                if (Math.Abs(b) == Math.Abs(a)) continue;
+                string head = Seq(b)[..(k - 1)];
+                if (Ids().Count(x => Seq(x).EndsWith(head, StringComparison.Ordinal)) != 1) continue;
+                string s = Seq(a) + Seq(b)[(k - 1)..];
+                nodes.Remove(Math.Abs(b));
+                nodes[Math.Abs(a)] = a > 0 ? s : ReverseComplement(s);
+                changed = true;
+                break;
+            }
+        }
+    }
+
+    /// <summary>Strand-canonical node sequences of at least <paramref name="minContigLength"/> bases, longest first.</summary>
+    internal static List<string> CanonicalContigs(Dictionary<int, string> nodes, int minContigLength) =>
+        nodes.Values.Select(s => CanonicalKmer(s))
+            .Where(s => s.Length >= minContigLength)
+            .OrderByDescending(s => s.Length).ThenBy(s => s, StringComparer.Ordinal).ToList();
 
     #endregion
 }

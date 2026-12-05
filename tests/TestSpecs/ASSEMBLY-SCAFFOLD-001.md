@@ -306,3 +306,8 @@ MCP (`Seqeron.Mcp.Alignment.Tests/EstimateGapSizeTests`, +2): `EstimateGapSize_L
 
 ## R4-WP3 addendum (F490): `StatisticsHelper.ErfFdlibm`
 `StatisticsHelper_ErfFdlibm_Tests`: `ErfFdlibm_MatchesCPythonMathErf` (25 values), `ErfFdlibm_SpecialValues`, `ErfFdlibm_AgreesWithErfAccurate_WhileA_AndS_Erf_IsOnly1e7`. The `~Besst` bit-parity tests are the regression lock.
+
+## R4-WP7a addendum
+
+Long-read repeat resolution on the de Bruijn graph (Velvet Rock Band, `readCoherentGraph.c`) is specified in ASSEMBLY-DBG-001 (`ResolveRepeatsWithLongReads`); the contig-level scaffolding of this unit is unchanged.
+

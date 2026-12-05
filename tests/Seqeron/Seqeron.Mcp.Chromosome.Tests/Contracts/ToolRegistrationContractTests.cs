@@ -51,7 +51,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "find_suspicious_regions",
         "find_syntenic_blocks_assemblies", "evaluate_assembly_reference",
         "nucmer_align_assemblies", "delta_filter_alignments",
-        "dnadiff_assemblies", "compare_assemblies_minhash",
+        "dnadiff_assemblies", "compare_assemblies_minhash", "show_snps_assemblies",
         "find_synteny_blocks",
         "find_tandem_repeats",
         "fit_genomescope_model",

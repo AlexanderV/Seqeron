@@ -18,7 +18,7 @@ Port of ablab/quast `analyze_contigs.py` / `analyze_misassemblies.py` / `best_se
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L226](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L226)
+- Source: [GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L293](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L293)
 
 ## Input Schema
 
@@ -40,6 +40,15 @@ Port of ablab/quast `analyze_contigs.py` / `analyze_misassemblies.py` / `best_se
 | `extend` | boolean | No | Use the full nucmer pipeline with anchor extension (`nucmer_align_assemblies`) so every alignment carries its real identity and `minIdentity` is effective (default true, as QUAST <= 4.x runs nucmer with extension (QUAST >= 5 uses minimap2; both give real identity); false = `nucmer --noextend` mode, MUM-cluster blocks with identity 100). Ignored when `alignments` are supplied. |
 | `ambiguityUsage` | string | No | QUAST --ambiguity-usage none|one|all (default one): contigs with several equally good alignments/sets are skipped (none), use only the best one/set (one) or all of them with the extra aligned bases counted (all). Above 100 alignments per contig QUAST skips the ambiguity check unless all. |
 | `ambiguityScore` | number | No | QUAST --ambiguity-score in [0, 1] (default 0.99): alignments scoring at least this fraction of the best are equally good. |
+| `large` | boolean | No | QUAST `--large` (QUAST-LG preset, `qconfig.large_genome`): extensive size 7000 (`LARGE_EXTENSIVE_MIS_THRESHOLD`), min alignment 500 (`LARGE_MIN_ALIGNMENT`), min contig 3000 (`LARGE_MIN_CONTIG`), linear references (`prokaryote = False`) and the possible-transposable-element rule (`detect_potential_mge`); a parameter given a non-default value overrides the preset. |
+| `minContig` | integer | No | QUAST `--min-contig`: contigs shorter than this are dropped before the analysis (default 0 = none; QUAST 500, large 3000). |
+| `fragmented` | boolean | No | QUAST `--fragmented`: the reference may be fragmented; a translocation whose alignments lie within `fragmentedMaxIndent` of the fragment ends is no misassembly (counted in `fragmentedMisassemblies` when both border gaps are 0; disables `circularReference`). |
+| `fragmentedMaxIndent` | integer | No | QUAST `--fragmented-max-indent` (default 200); in [0, `extensiveMisassemblySize`]. |
+| `svBed` | string | No | QUAST `--sv-bed`: text of a tab-separated `chr1 start1 end1 chr2 start2 end2 type` file; extensive misassemblies matching a variation (confidence interval 100, 250 for `QuastDEL`) are counted in `matchedStructuralVariations`. |
+| `features` | string | No | QUAST `-g/--features`: text of a GFF / BED / TXT feature file; the report gets `featuresFull` / `featuresPartial` / `featuresTotal` (genome_analyzer.py). |
+| `featureType` | string | No | Feature type to take from a GFF features file (default all). |
+| `featureFormat` | string | No | auto (QUAST detection: TXT then GFF), gff, bed or txt. |
+| `featureMinOverlap` | integer | No | QUAST `min_gene_overlap` (default 100): minimum overlap of a partially covered feature. |
 
 ## Output Schema
 
@@ -56,6 +65,15 @@ Port of ablab/quast `analyze_contigs.py` / `analyze_misassemblies.py` / `best_se
 | `genomeFraction` | number | Percent. |
 | `duplicationRatio` | number | QUAST duplication ratio. |
 | `nA50`, `lA50`, `nGA50`, `lGA50` | integer | Aligned-block N50/L50 and NGA50/LGA50. |
+| `mismatches` | integer | QUAST `# mismatches`: substitutions from the cs strings of the used alignments (decoded from the nucmer delta as show-snps does) plus mismatches of local-misassembly stretches. |
+| `insertedBases, deletedBases` | integer | Total inserted / deleted bases (QUAST "Insertions" / "Deletions"). |
+| `indelLengths[]` | array | Length of every indel event (consecutive single-base delta entries form one indel); `indels` = count (`# indels`), `indelsLength` (`Indels length`), `shortIndels` (`# indels (<= 5 bp)`), `longIndels` (`# indels (> 5 bp)`). |
+| `editCountsAvailable` | boolean | True when every used alignment carried a delta (always with computed alignments). |
+| `mismatchesPer100Kbp, indelsPer100Kbp` | number | QUAST `# mismatches per 100 kbp` / `# indels per 100 kbp` = count x 100000 / aligned assembly bases (0 if nothing aligned). |
+| `uncalledBases, nsPer100Kbp` | number | QUAST `# N's` and `# N's per 100 kbp` of the analysed contigs. |
+| `fragmentedMisassemblies, matchedStructuralVariations, possibleTransposableElements` | integer | QUAST `# misassemblies caused by fragmented reference`, `# possible misassemblies matched with SV`, `# possible TEs`. |
+| `featuresFull, featuresPartial, featuresTotal` | integer | Genomic features completely / partially covered, and loaded. |
+| `misassemblyEvents[], misassembliesGff` | array / string | Extensive misassemblies (contig, type, start, end, note) and their QUAST GFF3 lines. |
 
 ## Errors
 

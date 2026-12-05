@@ -18,7 +18,7 @@ Alignments of an assembly to a reference in QUAST coordinates (1-based inclusive
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L142](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L142)
+- Source: [Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L209](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L209)
 - Algorithm: [Assembly Comparison](../../../algorithms/Assembly/Assembly_Comparison.md)
 
 ## Input Schema
@@ -37,6 +37,8 @@ Alignments of an assembly to a reference in QUAST coordinates (1-based inclusive
 | Field | Type | Description |
 |-------|------|-------------|
 | `items` | array | Alignments {reference, contig, referenceStart, referenceEnd, contigStart, contigEnd, identity} in QUAST coordinates. |
+
+Alignments computed with `extend = true` carry their nucmer `delta` (indel positions); pass them unchanged to `analyze_reference_alignments` to obtain the QUAST mismatch / indel counts.
 
 ## Errors
 

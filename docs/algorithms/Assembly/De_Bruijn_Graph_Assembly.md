@@ -247,7 +247,7 @@ Tip clipping (default, `clipTips`) and the coverage cut-off (`coverageCutoff`,
 **Not implemented inside the assembler:** read error correction (a separate pre-processing step, `ErrorCorrectReads`, ASSEMBLY-CORRECT-001; tip clipping, the coverage cut-off and Tour Bus bubble removal above are implemented),
 Velvet's node-splitting remap of unequal-length bubble branches and the fold of palindromic bubbles
 (Deviations 9-10), and repeat resolution with
-long reads (Velvet Rock Band, `readCoherentGraph.c`: **not implemented**; paired-end repeat resolution is the opt-in Pebble port
+long reads (Velvet Rock Band is the opt-in port `ResolveRepeatsWithLongReads`, §5.3.3, without the pre-Rock-Band cleaning steps listed there; paired-end repeat resolution is the opt-in Pebble port
 `ResolveRepeatsWithReadPairs`, §5.3.2; the paired-end information is also used
 for scaffolding, `BuildScaffoldLinksFromPairs`, Scaffolding.md §5.7.1); **users should rely on:** production assemblers (SPAdes, Velvet)
 for real sequencing data. Iterating over several k is implemented as `AssembleDeBruijnMultiK` (§5.3.1).
@@ -281,8 +281,32 @@ marked nodes (repeat nodes are copied, `maxRepeat` loop detection, mis-assembly 
 iterated to convergence, then 1-1 chains are concatenated. Oracle `tools/review/oracles/B10/pebble_oracle.py` (independent transcription): 6/6 simulated genomes
 `A-R-B-spacer-C-R-D` (repeat 40 bp longer than the reads, pairs 200 +- 15 bp) identical; the invariant holds: with correct pairs the repeat-split unitigs become one contig
 through the repeat (plus the repeat itself as separate contig, as Velvet outputs it), without pairs the unitigs are returned. **Not modelled:** `correctGraphLocally`,
-single-read connections (`projectFromSingleRead`), `-scaffolding` gap jumps, mate-pair (shadow) libraries and long reads, Rock Band, and the incremental recentering of the local scaffold
+single-read connections (`projectFromSingleRead`), `-scaffolding` gap jumps, mate-pair (shadow) libraries and long reads (Rock Band is §5.3.3), and the incremental recentering of the local scaffold
 (the scaffold is rebuilt from the read mappings after every merge); connection/arc order is ascending signed node id. MCP `resolve_repeats_with_read_pairs`.
+
+### 5.3.3 Long-read repeat resolution - Velvet Rock Band (R4-WP7a, F530)
+
+`ResolveRepeatsWithLongReads(reads, longReads, k, expectedCoverage, longMultCutoff = 2, minContigLength = 0)` is opt-in (`AssembleDeBruijn` is unchanged). Sources read as text (Velvet 1.2.10,
+`dzerbino/velvet`): `readCoherentGraph.c` (`readCoherentGraph`, `identifyUniqueNodes`, `isUniqueSolexa`, `trimLongReadTips`, `uniqueNodesConnect`, `goesToNode`, `updateMembers`, `admitGroupies`,
+`bypass`, `setMultiplicityCutoff`), `run2.c` (order `removeLowCoverageNodes...` -> `removeLowLongCoverageNodes...` (`-long_cov_cutoff`) -> `clipTipsHard` -> `readCoherentGraph` -> pairing ->
+`concatenateGraph`; options `-exp_cov`, `-long_mult_cutoff` default 2), `passageMarker.c` (marker/twin semantics: `disconnectNextPassageMarker`, `concatenatePassageMarkers`,
+`destroyPassageMarker`, `getStartOffset`, `getPassageMarkerLength`), `graph.c` (`insertPassageMarker` prepends, `appendSequence`/`appendDescriptors` concatenate k-mer nodes, `importGraph` marker layout:
+node, start offset, start, finish, finish offset), `graphStats.c` (`removeLowLongCoverageNodesAndDenounceDubiousReads`, `getLongCoverage`), `correctedGraph.c` (`clipTipsHard`). Velvet 1.2.10 has no `pebble.c`, `roadmap.c` or
+`readToNode.c` source file in the repository tree (the raw file requests return no content for them).
+
+Semantics implemented: unitig nodes of the double-stranded k-mer graph of short + long reads (both feed coverage); unique = `isUniqueSolexa`; every long read is a chain of passage markers
+(node, first/last k-mer, start/finish offset inside the node) with a reverse-complement twin; `trimLongReadTips` destroys the leading/trailing markers on non-unique nodes of every path;
+`uniqueNodesConnect` (markers with finish offset <= 2k lead to the first unique node with start offset <= 2k; multiplicity >= `-long_mult_cutoff`; two such destinations demote the start node; destination
+equal to the node or its twin ends the search; reciprocal check from the destination's twin demotes the destination); `bypass` (repeat nodes append the read's own bases, the unique destination its sequence and
+coverage, the markers of the bypassed node are merged / advanced (`finishOffset += nextLength`) per `updateMembers`, the destination's markers move to the new node with `startOffset += length(bypass)` as `admitGroupies`
+does, the destination is destroyed); passes over all nodes until the node count is stable; then 1-1 chain concatenation. The repeat nodes stay as separate contigs, as in Velvet's output.
+Oracle `tools/review/oracles/B10/rockband_oracle.py` (independent transcription; long reads as lists of segments with the twin as orientation -1, node lists rebuilt from insertion stamps): 150 simulated genomes
+(A-R-B-spacer-C-R-D with 40-90 bp repeats, triple repeats, inverted repeats, a single copy, k 13-21, `-long_mult_cutoff` 1/2/3, 1/6 of the cases with substitution errors in the long reads, 1/7 with the repeat-spanning
+reads removed) identical to the C# result; invariant in the 66 resolvable cases: the longest contig is a genome substring within 12 bp of the genome length and longer than every unitig.
+**Not modelled:** the pre-Rock-Band cleaning (`-long_cov_cutoff` `removeLowLongCoverageNodesAndDenounceDubiousReads`, `clipTipsHard`, `correctGraph`), the reference category, short-read start annotations
+(`adjustShortReads`, `concatenateReadStarts`), explicit arc objects (arcs are the (k-1)-overlaps of node sequences), the marker order of Velvet's roadmap annotation (here: reads in input order, newest first), and the
+consensus of the aligned long reads (marked `TODO` in `readCoherentGraph.c`; the first supporting read's bases are used). The `+ getNodeLength(bypass)` start offset shift of `admitGroupies` is ported as written (it
+includes the destination length); its effect was not compared with a real Velvet run. MCP `resolve_repeats_with_long_reads`.
 
 ### 5.4 Deviations and Assumptions
 

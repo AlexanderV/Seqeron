@@ -16,19 +16,22 @@ Ported (logic only, no QUAST import / no execution of downloaded code) from:
 Usage:  python quast_misassembly_oracle.py selftest      -> hand-derivable checks
         python quast_misassembly_oracle.py gen SEED N    -> JSON cases with expected results on stdout
 """
-import heapq, json, random, sys
+import heapq, json, os, random, re, sys
 from collections import OrderedDict
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from show_snps_oracle import cmp_iupac, norm_seq, rev_comp   # B10 R4-WP6: show-snps decode (independent transcription, same folder)
 
 DEFAULTS = dict(ext=1000, local=200, scaffold=10000, min_alignment=65, min_idy=95.0, ambiguity_score=0.99,
                 unaligned_part=500, unaligned_mis_threshold=0.5, ns_break=10, cyclic=True, strict_na=False,
-                bss_max_sets=10, bss_ext_pen=250, bss_loc_pen=25, bss_critical=100, ambiguity_usage='one')
+                bss_max_sets=10, bss_ext_pen=250, bss_loc_pen=25, bss_critical=100, ambiguity_usage='one',
+                large=False, fragmented=False, frag_indent=200, min_contig=0, svs=None, features=None, min_gene_overlap=100)
 
 class M:
-    __slots__ = ("s1", "e1", "s2", "e2", "len1", "len2", "idy", "ref", "contig")
-    def __init__(s, ref, contig, s1, e1, s2, e2, idy):
+    __slots__ = ("s1", "e1", "s2", "e2", "len1", "len2", "idy", "ref", "contig", "cigar")
+    def __init__(s, ref, contig, s1, e1, s2, e2, idy, cigar=None):
         s.ref, s.contig, s.s1, s.e1, s.s2, s.e2, s.idy = ref, contig, s1, e1, s2, e2, idy
-        s.len1 = e1 - s1 + 1; s.len2 = abs(e2 - s2) + 1
-    def clone(s): return M(s.ref, s.contig, s.s1, s.e1, s.s2, s.e2, s.idy)
+        s.len1 = e1 - s1 + 1; s.len2 = abs(e2 - s2) + 1; s.cigar = cigar
+    def clone(s): return M(s.ref, s.contig, s.s1, s.e1, s.s2, s.e2, s.idy, s.cigar)
     def start(s): return min(s.s2, s.e2)
     def end(s): return max(s.s2, s.e2)
     def pos(s): return s.s2 < s.e2
@@ -60,10 +63,10 @@ def is_gap_ns(seq, a1, a2, P):
 def is_scaffold_gap(inc, seq, a1, a2, P):
     return abs(inc) <= P['scaffold'] and a1.ref == a2.ref and a1.pos() == a2.pos() and a1.pos() == (a1.s1 < a2.s1) and is_gap_ns(seq, a1, a2, P)
 
-def is_mis(a1, a2, seq, ref_lens, P, cyclic_contig=False):
+def is_mis(a1, a2, seq, ref_lens, P, cyclic_contig=False, fake=False):
     dc = a2.start() - a1.end() - 1
     if cyclic_contig: dc += len(seq)
-    if P['cyclic'] and a1.ref == a2.ref: dr, cm = dist(a1, a2, P, ref_lens[a1.ref])
+    if P['cyclic'] and not P['fragmented'] and a1.ref == a2.ref: dr, cm = dist(a1, a2, P, ref_lens[a1.ref])
     else: dr, cm = dist(a1, a2, P)
     mio = 0
     if dc < 0:
@@ -74,9 +77,48 @@ def is_mis(a1, a2, seq, ref_lens, P, cyclic_contig=False):
     aux = dict(inconsistency=inc, distance_on_contig=dc, mio=mio, cyclic_moment=cm, is_sv=False, is_scaffold_gap=False)
     if seq and is_scaffold_gap(inc, seq, a1, a2, P):
         aux['is_scaffold_gap'] = True; return False, aux
+    if P['svs'] and check_sv(a1, a2, inc, P):
+        aux['is_sv'] = True; return False, aux
+    if fake:
+        aux['inconsistency'] = sum(border_gaps(a1, a2, ref_lens)); return False, aux
     if cm and cyc_overlap(a1, a2) > abs(inc): aux['inconsistency'] = -cyc_overlap(a1, a2)
     if a1.ref != a2.ref or abs(aux['inconsistency']) > P['ext'] or s1 != s2: return True, aux
     return False, aux
+
+CS = re.compile(r':\d+|\*[a-z]+|\-[a-z]+|\+[a-z]+')
+
+def shift_cigar(align, new_start=None, new_end=None):
+    """analyze_misassemblies.py exclude_internal_overlaps.__shift_cigar (master), verbatim logic incl. Python slicing."""
+    new_cigar = 'cs:Z:'; ctg_pos = align.s2; sd = 1 if align.s2 < align.e2 else -1; diff_len = 0
+    if not align.cigar: return diff_len
+    for op in CS.findall(align.cigar):
+        if op.startswith('*'):
+            if (new_start and ctg_pos >= new_start) or (new_end and ctg_pos <= new_end): new_cigar += op
+            ctg_pos += 1 * sd
+        else:
+            n_bases = int(op[1:]) if op.startswith(':') else len(op) - 1
+            corr = n_bases
+            if new_end and (ctg_pos + n_bases * sd > new_end or ctg_pos > new_end):
+                corr = new_end - ctg_pos + (n_bases if sd == -1 else 1)
+            elif new_start and (ctg_pos < new_start or ctg_pos + n_bases * sd < new_start):
+                corr = ctg_pos + (n_bases if sd == 1 else 1) - new_start
+            if corr < 1:
+                if not op.startswith('-'): ctg_pos += n_bases * sd
+                if op.startswith('-'): diff_len -= n_bases
+                if op.startswith('+'): diff_len += n_bases
+                continue
+            if op.startswith('+'):
+                ctg_pos += n_bases * sd; diff_len += (n_bases - corr)
+                if new_start: new_cigar += '+' + op[1 + (corr - n_bases):]
+                elif new_end: new_cigar += op[:corr + 1]
+            elif op.startswith('-'):
+                diff_len -= (n_bases - corr)
+                if new_start: new_cigar += '-' + op[1 + (corr - n_bases):]
+                elif new_end: new_cigar += op[:corr + 1]
+            elif op.startswith(':'):
+                ctg_pos += n_bases * sd; new_cigar += ':' + str(corr)
+    align.cigar = new_cigar
+    return diff_len
 
 def excl_overlap(a1, a2):
     dc = a2.start() - a1.end() - 1
@@ -84,15 +126,56 @@ def excl_overlap(a1, a2):
     prev = a1.len2
     if a1.len2 >= a2.len2:      # shift start of a2
         ns = a1.end() + 1
-        if a2.s2 < a2.e2: a2.s1 += (ns - a2.s2); a2.s2 = ns; a2.len2 = a2.e2 - a2.s2 + 1
-        else: a2.e1 -= (ns - a2.e2); a2.e2 = ns; a2.len2 = a2.s2 - a2.e2 + 1
+        diff = shift_cigar(a2, new_start=ns)
+        if a2.s2 < a2.e2: a2.s1 += (ns - a2.s2) - diff; a2.s2 = ns; a2.len2 = a2.e2 - a2.s2 + 1
+        else: a2.e1 -= (ns - a2.e2) - diff; a2.e2 = ns; a2.len2 = a2.s2 - a2.e2 + 1
         a2.len1 = a2.e1 - a2.s1 + 1
     else:                       # shift end of a1
         ne = a2.start() - 1
-        if a1.s2 < a1.e2: a1.e1 -= (a1.e2 - ne); a1.e2 = ne; a1.len2 = a1.e2 - a1.s2 + 1
-        else: a1.s1 += (a1.s2 - ne); a1.s2 = ne; a1.len2 = a1.s2 - a1.e2 + 1
+        diff = shift_cigar(a1, new_end=ne)
+        if a1.s2 < a1.e2: a1.e1 -= (a1.e2 - ne) - diff; a1.e2 = ne; a1.len2 = a1.e2 - a1.s2 + 1
+        else: a1.s1 += (a1.s2 - ne) - diff; a1.s2 = ne; a1.len2 = a1.s2 - a1.e2 + 1
         a1.len1 = a1.e1 - a1.s1 + 1
     return prev - a1.len2
+
+def border_gaps(a1, a2, ref_lens):
+    g1 = ref_lens[a1.ref] - a1.e1 if a1.pos() else a1.s1 - 1
+    g2 = a2.s1 - 1 if a2.pos() else ref_lens[a2.ref] - a2.e1
+    return [g1, g2]
+
+def frag_fake(a1, a2, ref_lens, P):
+    if a1.ref == a2.ref: return False
+    if P['fragmented'] and all(d <= P['frag_indent'] for d in border_gaps(a1, a2, ref_lens)): return True
+    return False
+
+def check_sv(a1, a2, inc, P):
+    svs = P['svs']; ext = P['ext']; max_gap = ext // 4
+    def ci(pos, sv): me = 250 if sv['type'] == 'QuastDEL' else 100; return sv['s'] - me <= pos <= sv['e'] + me
+    def trans(x, y, sv): return sv[0]['ref'] == x.ref and sv[1]['ref'] == y.ref and ci(x.e1, sv[0]) and ci(y.s1, sv[1])
+    def inv(a, sv):
+        if ci(a.s1, sv[0]) and sv[0]['s'] <= a.e1 <= sv[1]['e']: return True
+        if ci(a.e1, sv[1]) and sv[0]['s'] <= a.s1 <= sv[1]['e']: return True
+        return False
+    if a1.ref != a2.ref:
+        for sv in svs['trans']:
+            if trans(a1, a2, sv) or trans(a2, a1, sv): return True
+    elif (a1.s2 < a1.e2) != (a2.s2 < a2.e2) and abs(inc) < ext:
+        for sv in svs['inv']:
+            if a1.ref == sv[0]['ref'] and (inv(a1, sv) or inv(a2, sv)): return True
+    else:
+        var = svs['reloc']
+        if a2.s1 < a1.s1: ss, se = a2.s1, a1.e1
+        else: ss, se = a1.e1, a2.s1
+        for index, sv in enumerate(var):
+            if sv[0]['ref'] == a1.ref and ci(ss, sv[0]):
+                if ci(se, sv[1]): return True
+                if sv[0]['type'] == 'QuastDEL':
+                    pe = sv[1]['e']; k = index + 1
+                    while k < len(var) and var[k][0]['s'] - pe <= max_gap and var[k][0]['ref'] == a1.ref:
+                        sv = var[k]
+                        if ci(se, sv[1]): return True
+                        pe = sv[1]['e']; k += 1
+    return False
 
 def added_len(aligns, cur):
     idx = -2; last = aligns[idx]
@@ -108,6 +191,7 @@ def added_len(aligns, cur):
 def get_score(score, aligns, ref_lens, unc, seq, pen, P):
     if len(aligns) > 1:
         a1 = aligns[-2] = aligns[-2].clone(); a2 = aligns[-1] = aligns[-1].clone()
+        fake = frag_fake(a1, a2, ref_lens, P)
         ov = max(0, a1.end() - a2.start() + 1)
         if len(aligns) > 2:
             aligns[-3] = aligns[-3].clone(); excl_overlap(aligns[-3], a1)
@@ -116,7 +200,7 @@ def get_score(score, aligns, ref_lens, unc, seq, pen, P):
         al = added_len(aligns, aligns[-1])
         unc -= (al - red)
         score += score_single(a2, al) - score_single(a1, red)
-        ext, aux = is_mis(a1, a2, seq, ref_lens, P)
+        ext, aux = is_mis(a1, a2, seq, ref_lens, P, fake=fake)
         if ext:
             mp = pen['extensive']
             if a1.ref != a2.ref: mis = 3
@@ -124,6 +208,7 @@ def get_score(score, aligns, ref_lens, unc, seq, pen, P):
                 mis = 2; score -= float(abs(aux['inconsistency'])) / ref_lens[a1.ref]
             else: mis = 1
             score -= mis - 1
+        elif aux['is_sv']: mp = 0
         elif abs(aux['inconsistency']) >= P['local'] and not aux['is_scaffold_gap']: mp = pen['local']
         elif aux['is_scaffold_gap']: mp = pen['scaffold']
         else: mp = 0
@@ -254,15 +339,55 @@ def nx(lengths, total, pct=50.0):
         if s <= limit: return l, l50
     return 0, 0
 
+def build_cs(a, refseq, ctgseq):
+    """minimap2-style cs string of a delta-encoded alignment, decoded as show-snps does (independent transcription, B10 R4-WP6)."""
+    rev = a['s2'] > a['e2']
+    R = ' ' + norm_seq(refseq)
+    Qn = norm_seq(ctgseq)
+    Q = ' ' + (rev_comp(Qn) if rev else Qn)
+    lenQ = len(ctgseq)
+    rpos = a['s1']; qpos = (lenQ - a['s2'] + 1) if rev else a['s2']
+    remain = a['e1'] - a['s1'] + 1
+    out = []; run = 0; last = 0
+    def L(c): return c if 'a' <= c <= 'z' else 'n'
+    def flush():
+        nonlocal run
+        if run: out.append(':%d' % run)
+        run = 0
+    def column():
+        nonlocal rpos, qpos, run, last
+        r, q = R[rpos], Q[qpos]; rpos += 1; qpos += 1
+        if r != q and not cmp_iupac(r, q):
+            flush(); out.append('*' + L(r) + L(q)); last = 0
+        else:
+            run += 1; last = 0
+    for d in a['delta']:
+        sign = 1 if d > 0 else -1; delta = abs(d)
+        for _ in range(delta - 1): column()
+        if not (delta == 1 and last == sign):
+            flush(); out.append('-' if sign > 0 else '+')
+        if sign > 0:
+            out[-1] += L(R[rpos]); rpos += 1; remain -= delta
+        else:
+            out[-1] += L(Q[qpos]); qpos += 1; remain -= delta - 1
+        last = sign
+    for _ in range(remain): column()
+    flush()
+    return 'cs:Z:' + ''.join(out)
+
 def analyze(ref_lens, ref_ns, contigs, aligns, **kw):
     """ref_lens: {name: len}; ref_ns: {name: set of 1-based N positions}; contigs: [(name, seq)]; aligns: list of dict."""
     P = dict(DEFAULTS); P.update(kw)
     by = {}
+    cseq = dict(contigs)
+    contigs = [(n, q) for n, q in contigs if len(q) >= P['min_contig']]
     for a in aligns:
-        by.setdefault(a['contig'], []).append(M(a['ref'], a['contig'], a['s1'], a['e1'], a['s2'], a['e2'], a['idy']))
+        cs = build_cs(a, P['ref_seqs'][a['ref']], cseq[a['contig']]) if a.get('delta') is not None else None
+        by.setdefault(a['contig'], []).append(M(a['ref'], a['contig'], a['s1'], a['e1'], a['s2'], a['e2'], a['idy'], cs))
     R = dict(local=0, reloc=0, inv=0, trans=0, scf_ext=0, scf_loc=0, scf_reloc=0, scf_inv=0, scf_trans=0,
              mis_contigs=0, mis_bases=0, mio=0, unaligned=0, part=0, part_bases=0, full_bases=0, amb=0, amb_len=0, amb_extra=0,
-             half=0)
+             half=0, matched_sv=0, mge=0, fragmented=0)
+    local_mism = 0; local_ins = 0; local_del = 0; local_indels = []; events = []
     ref_aligns = []; aligned_lengths = []; ctg_aligned = 0
     for name, seq in contigs:
         L = len(seq); filt = [a for a in by.get(name, []) if a.len2 >= P['min_alignment'] and a.idy >= P['min_idy']]
@@ -323,32 +448,66 @@ def analyze(ref_lens, ref_ns, contigs, aligns, **kw):
         prev = srt2[0]; cur_len = prev.len2; is_mis_c = False; cnt = 0; info = []
         for i in range(len(srt2) - 1):
             nxt = srt2[i + 1]
+            fake = frag_fake(prev, nxt, ref_lens, P)
             io = excl_overlap(prev, nxt)
-            ext, aux = is_mis(prev, nxt, seq, ref_lens, P)
+            ext, aux = is_mis(prev, nxt, seq, ref_lens, P, fake=fake)
             if ext:
                 if prev.ref != nxt.ref: t = 'trans'
                 elif abs(aux['inconsistency']) > P['ext']: t = 'reloc'
                 else: t = 'inv'
             else: t = ''
-            info.append((io, ext, aux, t)); prev = nxt
+            info.append((io, ext, aux, t, nxt.len2)); prev = nxt
+        mge = [False] * len(info)
+        if P['large']:
+            mge = []
+            while len(mge) < len(info):
+                idx = len(mge)
+                if not info[idx][1] or idx + 1 >= len(info) or not info[idx + 1][1]:
+                    mge.append(False); continue
+                al1 = srt2[idx]; al2 = srt2[idx + 2]
+                if info[idx][3] == info[idx + 1][3] and info[idx][4] <= P['ext'] and al1.ref == al2.ref and al1.pos() == al2.pos():
+                    dcc = al2.start() - al1.end() - 1
+                    dr2, _ = dist(al1, al2, P)
+                    if abs(dr2 - dcc) <= P['ext']:
+                        mge.append(True); mge.append(True); continue
+                mge.append(False)
         prev = srt2[0]; cal = []
         for i in range(len(srt2) - 1):
-            nxt = srt2[i + 1]; io, ext, aux, t = info[i]
+            nxt = srt2[i + 1]; io, ext, aux, t, _ = info[i]
             if io: cur_len -= io          # overlap_msg is non-empty iff an overlap was excluded
             inc = aux['inconsistency']; dc = aux['distance_on_contig']; R['mio'] += aux['mio']
             ref_aligns.append(prev)
-            if aux['is_scaffold_gap']:
+            if aux['is_sv']:
+                R['matched_sv'] += 1
+            elif aux['is_scaffold_gap']:
                 if abs(inc) > P['ext']: R['scf_ext'] += 1
                 else: R['scf_loc'] += 1
+            elif ext and mge[i]:
+                R['mge'] += 1
             elif ext:
                 is_mis_c = True; cnt += 1; cal.append(cur_len); cur_len = 0
                 R[{'trans': 'trans', 'reloc': 'reloc', 'inv': 'inv'}[t]] += 1
-                if is_gap_ns(seq, prev, nxt, P): R['scf_' + t] += 1
+                gapns = is_gap_ns(seq, prev, nxt, P)
+                if gapns: R['scf_' + t] += 1
+                msg = ''
+                if t == 'reloc': msg = ', inconsistency = ' + str(inc) + (' [linear representation of circular genome]' if aux['cyclic_moment'] else '')
+                if gapns: msg += ', scaffold gap is present'
+                note = ','.join(map(lambda x: x.strip().replace('=', 'is'), msg[1:].split(','))) if msg else ''
+                events.append(dict(contig=prev.contig, type={'trans': 'translocation', 'reloc': 'relocation', 'inv': 'inversion'}[t],
+                                   start=prev.end(), end=nxt.start(), note=note))
             else:
                 cm = aux['cyclic_moment']
+                gap_seq = seq[prev.end(): nxt.start() - 1]
+                ns_n = gap_seq.count('N'); not_ns = len(gap_seq) - ns_n
                 if inc == 0 and cm: pass
-                elif abs(inc) < P['local'] and (len(seq[prev.end(): nxt.start() - 1]) - seq[prev.end(): nxt.start() - 1].count('N')) <= max(P['min_alignment'], P['local'] - 1):
-                    pass  # stretch of mismatches / indel (not a misassembly)
+                elif inc == 0 and prev.ref != nxt.ref: R['fragmented'] += 1
+                elif abs(inc) < P['local'] and not_ns <= max(P['min_alignment'], P['local'] - 1):
+                    if inc == 0: local_mism += not_ns
+                    else:
+                        il = abs(inc); local_indels.append(il)
+                        if inc < 0: local_ins += il
+                        else: local_del += il
+                        local_mism += max(0, not_ns - il)
                 else:
                     if P['strict_na']: cal.append(cur_len); cur_len = 0
                     R['local'] += 1
@@ -356,9 +515,9 @@ def analyze(ref_lens, ref_ns, contigs, aligns, **kw):
             cur_len += prev.len2 - (-dc if dc < 0 else 0)
         ref_aligns.append(nxt); cal.append(cur_len)
         cl = sum(cal)
-        if P['cyclic'] and len(cal) > 1 and srt2[-1].ref == srt2[0].ref and cl >= 0.95 * ref_lens[srt2[0].ref]:
+        if P['cyclic'] and not P['fragmented'] and len(cal) > 1 and srt2[-1].ref == srt2[0].ref and cl >= 0.95 * ref_lens[srt2[0].ref]:
             ext, aux = is_mis(srt2[-1], srt2[0], seq, ref_lens, P, cyclic_contig=True)
-            if not ext and not aux['is_scaffold_gap']:
+            if not ext and not aux['is_scaffold_gap'] and not aux['is_sv']:
                 if not P['strict_na'] or abs(aux['inconsistency']) < P['local']:
                     cal[0] += cal[-1]; cal = cal[:-1]
         aligned_lengths.extend(cal); ctg_aligned += cl
@@ -382,6 +541,51 @@ def analyze(ref_lens, ref_ns, contigs, aligns, **kw):
     out = dict(R); out.update(aligned_ref_bases=cov, aligned_assembly_bases=ctg_aligned, genome_size=genome_size,
                               na50=na50, la50=la50, nga50=nga50, lga50=lga50,
                               aligned_lengths=sorted(aligned_lengths, reverse=True))
+    # analyze_coverage (contigs_analyzer.py master): per-base counts from the cs strings of the used alignments
+    mism, ins, dele, indels = local_mism, local_ins, local_del, list(local_indels)
+    for a in ref_aligns:
+        if a.cigar is None: continue
+        for op in CS.findall(a.cigar):
+            n = int(op[1:]) if op.startswith(':') else len(op) - 1
+            if op.startswith('*'):
+                if op[2].upper() != 'N' and op[1].upper() != 'N': mism += 1
+            elif op.startswith('+'): indels.append(n); ins += n
+            elif op.startswith('-'): indels.append(n); dele += n
+    out.update(mismatches=mism, insertions=ins, deletions=dele, indel_lengths=indels, indels=len(indels), indels_length=sum(indels),
+               short_indels=sum(1 for i in indels if i <= 5), long_indels=sum(1 for i in indels if i > 5),
+               edits_available=all(a.cigar is not None for a in ref_aligns))
+    out['subs_per_100kbp'] = mism * 100000.0 / ctg_aligned if cov and ctg_aligned else 0.0
+    out['indels_per_100kbp'] = len(indels) * 100000.0 / ctg_aligned if cov and ctg_aligned else 0.0
+    n_ns = sum(q.count('N') for _, q in contigs); asm_len = sum(len(q) for _, q in contigs)
+    out['uncalled'] = n_ns; out['ns_per_100kbp'] = n_ns * 100000.0 / asm_len if asm_len else 0.0
+    out['events'] = events
+    out['gff'] = ''.join('\t'.join(map(str, [e['contig'], 'QUAST', 'possible_assembly_error', e['start'], e['end'], '.', '.', '.',
+                         ';'.join(['Name=Extensive misassembly', 'type=%s' % e['type']] + (['Note=' + e['note']] if e['note'] else []))])) + '\n' for e in events)
+    # genome_analyzer.py: feature coverage
+    full = part = total = 0
+    feats = P['features']
+    if feats:
+        regions = [(f[0], f[1], f[2]) for f in feats]
+        names = sorted(set(r[0] for r in regions))
+        if len(ref_lens) == 1 and len(names) == 1 and names[0] not in ref_lens:
+            only = list(ref_lens)[0]; regions = [(only, r[1], r[2]) for r in regions]
+        order = [n for n, _ in sorted(contigs, key=lambda c: len(c[1]), reverse=True)]
+        blocks = {n: [] for n in order}
+        for a in ref_aligns: blocks[a.contig].append(a)
+        for (rn, rs, re_) in regions:
+            found = 0; done = False
+            for n in order:
+                for b in blocks[n]:
+                    if b.ref != rn: continue
+                    if re_ <= b.s1 or b.e1 <= rs: continue
+                    elif b.s1 <= rs and re_ <= b.e1:
+                        if found == 2: part -= 1
+                        found = 1; full += 1; done = True; break
+                    elif min(re_, b.e1) - max(rs, b.s1) >= P['min_gene_overlap']:
+                        if found == 0: found = 2; part += 1
+                if done: break
+        total = len(regions)
+    out.update(features_full=full, features_partial=part, features_total=total)
     out['genome_fraction'] = cov * 100.0 / genome_size if cov else 0.0
     out['duplication_ratio'] = (ctg_aligned + R['mio'] + R['amb_extra']) / cov if cov else 0.0
     return out
@@ -523,6 +727,186 @@ def gen_amb(seed, n):
         if any(x < 0 for x in exp['aligned_lengths']): continue   # QUAST can emit negative block lengths for pathological overlaps; the C# Nx helper rejects them
         cases.append(dict(kind=kind, refs=rl, ref_ns=ref_ns, contigs=[[n_, len(sq), r] for (n_, sq), r in zip(contigs, cruns)], aligns=aligns, opts=kw, expected=exp))
     return cases
+
+# ---------------------------------------------------------------------------- B10 R4-WP6 generators
+GFF_RE = re.compile(r'(?P<seqname>\S+)\s+\S+\s+(?P<feature>\S+)\s+(?P<start>\d+)\s+(?P<end>\d+)\s+\S+\s+(?P<strand>[\+\-\.]?)\s+\S+\s+(?P<attributes>.+)$', re.I)
+
+def parse_gff_features(text, ftype='all'):
+    out = []
+    for line in text.split('\n'):
+        m = GFF_RE.match(line.rstrip())
+        if m and (ftype == 'all' or m.group('feature').lower() == ftype.lower()):
+            out.append((re.sub(r'[^\w\._\-]', '_', m.group('seqname').strip()), int(m.group('start')), int(m.group('end'))))
+    return out
+
+def parse_sv_bed(text):
+    svs = dict(trans=[], inv=[], reloc=[])
+    for line in text.split('\n'):
+        if line.startswith('#'): continue
+        fs = line.split('\t')
+        if len(fs) < 7: continue
+        try:
+            a1 = dict(s=int(fs[1]), e=int(fs[2]), ref=re.sub(r'[^\w\._\-]', '_', fs[0].strip()), type=fs[6])
+            a2 = dict(s=int(fs[4]), e=int(fs[5]), ref=re.sub(r'[^\w\._\-]', '_', fs[3].strip()), type=fs[6])
+        except ValueError:
+            continue
+        if a1['ref'] != a2['ref']: svs['trans'].append((a1, a2))
+        elif 'INV' in fs[6]: svs['inv'].append((a1, a2))
+        elif 'DEL' in fs[6] or 'INS' in fs[6] or 'BND' in fs[6]: svs['reloc'].append((a1, a2))
+    return svs
+
+def mutated_alignment_seq(r, refseq, s1, e1, delta, mut):
+    """contig bases of an alignment: reference bases with the deletions removed, insertions added, and substitutions (N / IUPAC / other base)."""
+    out = []; i = s1 - 1; run_left = None
+    d_iter = list(delta); k = 0
+    cols_to_next = abs(d_iter[0]) - 1 if d_iter else None
+    while i < e1:
+        if k < len(d_iter) and cols_to_next == 0:
+            d = d_iter[k]; k += 1
+            if d > 0: i += 1                           # deletion: reference base absent in the contig
+            else: out.append(r.choice('ACGT'))        # insertion
+            cols_to_next = abs(d_iter[k]) - 1 if k < len(d_iter) else None
+            continue
+        c = refseq[i]
+        x = r.random()
+        if x < mut: c = r.choice([b for b in 'ACGTNRY' if b != c.upper()])
+        out.append(c); i += 1
+        if cols_to_next is not None: cols_to_next -= 1
+    while k < len(d_iter):   # trailing indels cannot occur (delta ends before the last column)
+        k += 1
+    return ''.join(out)
+
+def rc_seq(sq):
+    comp = {'A': 'T', 'C': 'G', 'G': 'C', 'T': 'A', 'R': 'Y', 'Y': 'R', 'N': 'N'}
+    return ''.join(comp.get(c, c) for c in reversed(sq))
+
+def rand_delta(r, span, dens):
+    """delta list for a ref span: a few single-base indels (some consecutive, forming longer indels) not at the ends."""
+    delta = []; pos = 0; ins = dele = 0
+    while True:
+        gap = int(r.expovariate(dens)) + 1
+        pos += gap
+        if pos >= span - 3: break
+        sign = r.choice([1, -1]); run = min(r.choice([1, 1, 1, 2, 3, 7]), span - 4 - pos)
+        if run < 1: break
+        for k in range(run):
+            delta.append((gap if k == 0 else 1) * sign)
+            if sign > 0: dele += 1
+            else: ins += 1
+        pos += run
+    return delta, dele, ins
+
+def scenario(r, kind):
+    nref = r.choice([1, 2, 2, 3])
+    refs = {}
+    for i in range(nref):
+        L = r.randint(1500, 3000); sq = list(''.join(r.choice('ACGT') for _ in range(L)))
+        if r.random() < 0.3:
+            st = r.randint(1, L - 60); [sq.__setitem__(p, 'N') for p in range(st, st + r.randint(1, 40))]
+        refs['r%d' % i] = ''.join(sq)
+    names = list(refs)
+    contigs = {}; aligns = []; plan_junctions = []
+    for c in range(r.randint(1, 3)):
+        parts = []     # (contig bases, align dict without contig coords)
+        segs = []
+        n = r.choice([2, 3, 3, 4, 5])
+        if kind == 'large' and r.random() < 0.6:
+            rn = r.choice(names); L = len(refs[rn])
+            a1 = r.randint(1, max(1, L // 3)); la = r.randint(120, 300); lm = r.randint(70, 250); lb = r.randint(120, 300)
+            mref = r.choice(names)
+            st_m = r.randint(1, max(1, len(refs[mref]) - lm - 1))
+            if mref == rn: st_m = r.randint(min(L - lm - 1, a1 + la + lb + 800), L - lm - 1) if L - lm - 1 > a1 + la + lb + 800 else st_m
+            segs = [(rn, a1, a1 + la - 1, True), (mref, st_m, st_m + lm - 1, r.random() < 0.6), (rn, a1 + la, a1 + la + lb - 1, True)]
+            if r.random() < 0.5: segs.append((r.choice(names), r.randint(1, 500), r.randint(600, 900), True))
+        elif kind == 'frag' and r.random() < 0.7 and len(names) > 1:
+            a, b = r.sample(names, 2); la = r.randint(100, 300); lb = r.randint(100, 300)
+            ind1 = r.choice([0, 3, 50, 190, 260]); ind2 = r.choice([0, 3, 50, 190, 260])
+            segs = [(a, len(refs[a]) - ind1 - la + 1, len(refs[a]) - ind1, True), (b, 1 + ind2, ind2 + lb, True)]
+            if r.random() < 0.4: segs.append((r.choice(names), r.randint(1, 500), r.randint(600, 900), r.random() < 0.7))
+        else:
+            for _ in range(n):
+                rn = r.choice(names); L = len(refs[rn]); ln = r.randint(70, 400)
+                s1 = r.randint(1, L - ln - 1)
+                segs.append((rn, s1, s1 + ln - 1, r.random() < 0.8))
+        # build contig + alignments; gaps/overlaps between consecutive segments in the contig
+        contig = ''; coords = []
+        for (rn, s1, e1, fw) in segs:
+            span = e1 - s1 + 1
+            delta, dele, ins = rand_delta(r, span, r.choice([0.0, 0.005, 0.02, 0.05]) or 1e-9)
+            piece = mutated_alignment_seq(r, refs[rn], s1, e1, delta, r.choice([0.0, 0.01, 0.04]))
+            if not fw: piece = rc_seq(piece)
+            gap = r.choice([0, 0, 0, -30, -5, 3, 40, 120, 250])
+            if gap > 0:
+                nrun = r.random() < 0.3
+                contig += ('N' * gap) if nrun else ''.join(r.choice('ACGT') for _ in range(gap))
+            start = len(contig) + 1
+            if gap < 0 and len(contig) + gap >= 0:
+                contig = contig[:len(contig) + gap]; start = len(contig) + 1
+            contig += piece
+            end = len(contig)
+            coords.append((rn, s1, e1, start, end, fw, delta))
+        name = 'c%d' % c
+        contigs[name] = contig
+        for (rn, s1, e1, st, en, fw, delta) in coords:
+            s2, e2 = (st, en) if fw else (en, st)
+            aligns.append(dict(contig=name, ref=rn, s1=s1, e1=e1, s2=s2, e2=e2, idy=r.choice([100.0, 99.5, 98.0, 97.0]), delta=delta))
+        plan_junctions.append((name, coords))
+    return refs, contigs, aligns, plan_junctions
+
+def svs_text(r, plan):
+    rows = []
+    for name, coords in plan:
+        for (a, b) in zip(coords, coords[1:]):
+            if r.random() < 0.6:
+                j = lambda: r.randint(-120, 120)
+                if a[0] != b[0]:
+                    rows.append('\t'.join(map(str, [a[0], max(1, a[2] + j()), a[2] + 30, b[0], max(1, b[1] + j()), b[1] + 30, 'BND'])))
+                elif a[5] != b[5]:
+                    lo, hi = min(a[1], a[2], b[1], b[2]), max(a[1], a[2], b[1], b[2])
+                    rows.append('\t'.join(map(str, [a[0], max(1, lo + j()), lo + 40, a[0], hi - 40, hi + j() if hi + j() > 0 else hi, 'INV'])))
+                else:
+                    ss = min(a[2], b[1]); se = max(a[2], b[1])
+                    rows.append('\t'.join(map(str, [a[0], max(1, ss + j()), ss + 20, a[0], max(1, se + j()), se + 20, r.choice(['DEL', 'INS', 'BND', 'DEL', 'QuastDEL'])])))
+    if r.random() < 0.3: rows.append('# comment')
+    if r.random() < 0.3: rows.append('chrX\tabc\t12\tchrX\t30\t40\tDEL')
+    return '\n'.join(rows) + '\n'
+
+def gen_wp6(seed, n, kind):
+    out = []
+    for k in range(n):
+        r = random.Random(seed * 100003 + k * 7919 + hash(kind) % 1000 * 0)
+        refs, contigs, aligns, plan = scenario(r, kind)
+        # ref N sets
+        ref_ns = {nm: {i + 1 for i, ch in enumerate(sq) if ch == 'N'} for nm, sq in refs.items()}
+        opts = dict(cyclic=r.random() < 0.5, strict_na=r.random() < 0.2, ext=r.choice([1000, 1000, 500, 2000]), local=r.choice([200, 200, 100]),
+                    scaffold=r.choice([10000, 1000]), min_alignment=r.choice([65, 65, 100]),
+                    ambiguity_usage=r.choice(['one', 'one', 'all', 'none']))
+        extra = {}
+        if kind == 'large':
+            opts.update(large=True, ext=r.choice([1000, 7000]), cyclic=False, min_alignment=r.choice([65, 500]), min_contig=r.choice([0, 0, 200]))
+        if kind == 'frag':
+            opts.update(fragmented=True, frag_indent=r.choice([200, 200, 50, 0, 300]), ext=max(opts['ext'], 500))
+            opts['frag_indent'] = min(opts['frag_indent'], opts['ext'])
+        if kind == 'sv':
+            txt = svs_text(r, plan); extra['sv_bed'] = txt; opts['svs'] = parse_sv_bed(txt)
+        if kind == 'feat':
+            lines = []
+            for i in range(r.randint(3, 25)):
+                rn = r.choice(list(refs)); L = len(refs[rn]); ln = r.randint(80, 500); st = r.randint(1, L - ln - 1)
+                lines.append('%s\tsrc\t%s\t%d\t%d\t.\t+\t.\tID=g%d;Name=x' % (rn, r.choice(['gene', 'gene', 'CDS']), st, st + ln - 1, i))
+            if r.random() < 0.2:
+                lines = [l.replace('r0', 'chrUnknown') for l in lines]
+            txt = '\n'.join(lines) + '\n'; ftype = r.choice(['gene', 'all']); extra['features_gff'] = txt; extra['feature_type'] = ftype
+            opts['features'] = parse_gff_features(txt, ftype); opts['min_gene_overlap'] = r.choice([100, 100, 30])
+        exp = analyze({k2: len(v) for k2, v in refs.items()}, ref_ns, list(contigs.items()), aligns, ref_seqs=refs, **opts)
+        o2 = {k2: v for k2, v in opts.items() if k2 not in ('svs', 'features')}
+        out.append(dict(kind=kind, refs=refs, contigs=contigs, aligns=aligns, opts=o2, extra=extra, expected=exp))
+    return out
+
+if __name__ == '__main__' and sys.argv[1] == 'genwp6':
+    for c in gen_wp6(int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]):
+        print(json.dumps(c, separators=(',', ':')))
+    sys.exit(0)
 
 if __name__ == '__main__':
     if sys.argv[1] == 'selftest': selftest()

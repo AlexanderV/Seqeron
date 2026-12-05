@@ -884,7 +884,7 @@ public class AlignmentTools
     }
 
     [McpServerTool(Name = "resolve_repeats_with_read_pairs", Title = "Assembly — Read-Pair Repeat Resolution (Velvet Pebble)", ReadOnly = true)]
-    [Description("Velvet Pebble repeat resolution (Zerbino 2009; Velvet 1.2.10 shortReadPairs.c / scaffold.c / readCoherentGraph.c): nodes = unitigs of the double-stranded k-mer graph of all reads; unique nodes by the isUniqueSolexa test (length > 50 k-mers, coverage vs expectedCoverage = Velvet -exp_cov); both mates are placed on the nodes, read-pair connections (distance/variance from the insert size) are kept when >= minPairCount pairs and >= pairedExpFraction of the expected count; from every unique node the nodes within insert distance are explored and the unique consistent path through repeat nodes is absorbed, joining unique nodes through the repeat. Pairs are FR (read1 forward, read2 on the opposite strand); insertLength = fragment length (-ins_length). Not modelled: correctGraphLocally, single-read connections, gap jumps, mate-pair libraries, long reads, Rock Band.")]
+    [Description("Velvet Pebble repeat resolution (Zerbino 2009; Velvet 1.2.10 shortReadPairs.c / scaffold.c / readCoherentGraph.c): nodes = unitigs of the double-stranded k-mer graph of all reads; unique nodes by the isUniqueSolexa test (length > 50 k-mers, coverage vs expectedCoverage = Velvet -exp_cov); both mates are placed on the nodes, read-pair connections (distance/variance from the insert size) are kept when >= minPairCount pairs and >= pairedExpFraction of the expected count; from every unique node the nodes within insert distance are explored and the unique consistent path through repeat nodes is absorbed, joining unique nodes through the repeat. Pairs are FR (read1 forward, read2 on the opposite strand); insertLength = fragment length (-ins_length). Not modelled: correctGraphLocally, single-read connections, gap jumps, mate-pair libraries (long reads / Rock Band: see resolve_repeats_with_long_reads).")]
     public static RepeatResolutionResult ResolveRepeatsWithReadPairs(
         [Description("Read pairs {read1, read2} as sequenced (FR).")] ReadPairDto[] pairs,
         [Description("k-mer size (>= 2, odd recommended).")] int k,
@@ -911,6 +911,24 @@ public class AlignmentTools
             reads.AddRange(extraReads);
         var contigs = global::Seqeron.Genomics.Alignment.SequenceAssembler.ResolveRepeatsWithReadPairs(
             reads, idx, k, insertLength, insertStdDev, expectedCoverage, minPairCount, pairedExpFraction, minContigLength);
+        var stats = global::Seqeron.Genomics.Alignment.SequenceAssembler.CalculateStats(contigs, 0);
+        return new RepeatResolutionResult(contigs.ToArray(), contigs.Count, stats.LongestContig, stats.TotalLength);
+    }
+
+    [McpServerTool(Name = "resolve_repeats_with_long_reads", Title = "Assembly — Long-Read Repeat Resolution (Velvet Rock Band)", ReadOnly = true)]
+    [Description("Velvet Rock Band repeat resolution (Zerbino and Birney 2008; Velvet 1.2.10 readCoherentGraph.c readCoherentGraph / trimLongReadTips / uniqueNodesConnect / bypass / updateMembers / admitGroupies, run2.c): nodes = unitigs of the double-stranded k-mer graph of shortReads + longReads; unique nodes by isUniqueSolexa (length > 50 k-mers, coverage vs expectedCoverage = Velvet -exp_cov); every long read is tracked along the nodes (passage markers with start/finish offsets and reverse-complement twins); the non-unique head/tail of each read path is trimmed; from each unique node (and its twin) the first unique node reached by the reads leaving it is the destination when >= longMultCutoff reads (Velvet -long_mult_cutoff, default 2) support it, it is the only such node and the reverse direction is reciprocal; the path of the first supporting read is absorbed (repeat nodes contribute the read's bases, the destination its sequence), joining the unique nodes through the repeat. Not modelled: pre-Rock-Band cleaning (-long_cov_cutoff, tip clipping, correctGraph), reference reads, read-start annotations, Velvet's roadmap marker order, consensus of the aligned long reads (a TODO in the source).")]
+    public static RepeatResolutionResult ResolveRepeatsWithLongReads(
+        [Description("Long reads that are tracked along the graph (Velvet velveth -long).")] string[] longReads,
+        [Description("k-mer size (>= 2, odd recommended).")] int k,
+        [Description("Expected k-mer coverage of unique regions > 0 (Velvet -exp_cov).")] double expectedCoverage,
+        [Description("Optional short reads that contribute to the graph and its coverage (velveth -short).")] string[]? shortReads = null,
+        [Description("Velvet -long_mult_cutoff (default 2): minimum number of long reads required to merge two nodes.")] int longMultCutoff = 2,
+        [Description("Contigs shorter than this are dropped (default 0).")] int minContigLength = 0)
+    {
+        if (longReads is null)
+            throw new ArgumentException("Long reads cannot be null", nameof(longReads));
+        var contigs = global::Seqeron.Genomics.Alignment.SequenceAssembler.ResolveRepeatsWithLongReads(
+            shortReads ?? Array.Empty<string>(), longReads, k, expectedCoverage, longMultCutoff, minContigLength);
         var stats = global::Seqeron.Genomics.Alignment.SequenceAssembler.CalculateStats(contigs, 0);
         return new RepeatResolutionResult(contigs.ToArray(), contigs.Count, stats.LongestContig, stats.TotalLength);
     }
