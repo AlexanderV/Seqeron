@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AssembleDeBruijnSpades",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L135",
-  "description": "SPAdes-style k iteration (previous contigs as coverage-free trusted contigs) with the SPAdes graph simplification defaults: k-mer coverage model (cb auto, mean coverage), tip clipper, buffered parallel bulge remover, erroneous-connection remover, init cleaning, post simplification (self-conjugate disruptor, isolated edges, optional rcec / trusted bound) and an optional early tip clipper; returns the contigs of the simplified graph of the last k.",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L166",
+  "description": "SPAdes-style k iteration (previous contigs as coverage-free trusted contigs) with the SPAdes graph simplification defaults: k-mer coverage model (cb auto, mean coverage), tip clipper, buffered parallel bulge remover, erroneous-connection remover, init cleaning, post simplification (self-conjugate disruptor, isolated edges, optional rcec / trusted bound) an optional early tip clipper and, by default, the MismatchCorrection stage after every k (KmerMapper filled by the bulge-remover glue events, reads mapped by the BasicSequenceMapper, MismatchShallNotPass(2)); opt-in topology removers (tec, trec, thorn, multiplicity counting, ttc), final_tc and dead_end; returns the contigs of the simplified graph of the last k.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -143,6 +143,106 @@
       "lowCoverageEdgeThreshold": {
         "type": "number",
         "description": "simp.lcer.lcer_coverage_threshold (default 0).",
+        "default": 0.0
+      },
+      "correctMismatches": {
+        "type": "boolean",
+        "description": "correct_mismatches (default true = SPAdes config.info): the MismatchCorrection stage after every k iteration; false = off.",
+        "default": true
+      },
+      "topologySimplification": {
+        "type": "boolean",
+        "description": "topology_simplif_enabled (default false): tec / trec / thorn / multiplicity-counting removers and the topology tip clipper in the post simplification of the last k.",
+        "default": false
+      },
+      "tecMaxEcLengthCoefficient": {
+        "type": "integer",
+        "description": "tec.max_ec_length_coefficient (default 55; max EC length = k + value).",
+        "default": 55
+      },
+      "tecUniquenessLength": {
+        "type": "integer",
+        "description": "tec.uniqueness_length (default 1500).",
+        "default": 1500
+      },
+      "tecPlausibilityLength": {
+        "type": "integer",
+        "description": "tec.plausibility_length (default 200).",
+        "default": 200
+      },
+      "trecMaxEcLengthCoefficient": {
+        "type": "integer",
+        "description": "trec.max_ec_length_coefficient (default 100).",
+        "default": 100
+      },
+      "trecUniquenessLength": {
+        "type": "integer",
+        "description": "trec.uniqueness_length (default 1500).",
+        "default": 1500
+      },
+      "trecUnreliableCoverage": {
+        "type": "number",
+        "description": "trec.unreliable_coverage (default 2.5).",
+        "default": 2.5
+      },
+      "isecMaxEcLengthCoefficient": {
+        "type": "integer",
+        "description": "isec.max_ec_length_coefficient (default 100).",
+        "default": 100
+      },
+      "isecUniquenessLength": {
+        "type": "integer",
+        "description": "isec.uniqueness_length (default 1500).",
+        "default": 1500
+      },
+      "isecSpanDistance": {
+        "type": "integer",
+        "description": "isec.span_distance (default 15000).",
+        "default": 15000
+      },
+      "ttcLengthCoefficient": {
+        "type": "number",
+        "description": "ttc.length_coeff (default 3.5).",
+        "default": 3.5
+      },
+      "ttcPlausibilityLength": {
+        "type": "integer",
+        "description": "ttc.plausibility_length (default 250).",
+        "default": 250
+      },
+      "ttcUniquenessLength": {
+        "type": "integer",
+        "description": "ttc.uniqueness_length (default 1500).",
+        "default": 1500
+      },
+      "finalTipClipperCondition": {
+        "type": "string",
+        "description": "final_tc.condition (default empty = none): ConditionParser string, e.g. '{ tc_lb 3.5, cb auto }' (tokens tc_lb rlmk rl to_ec_lb ec_lb lb cb icb rctc disabled, optional 'loop N').",
+        "default": ""
+      },
+      "deadEndCondition": {
+        "type": "string",
+        "description": "dead_end.condition (default empty = dead_end.enabled false): ConditionParser string of the dead-end clipper inside the simplification cycle.",
+        "default": ""
+      },
+      "relativeEdgeDisconnector": {
+        "type": "boolean",
+        "description": "red.enabled (default false): RelativelyLowCoverageDisconnector in the post simplification (trims the first (k+1)-mer of edges whose start vertex has highly covered edges on both sides).",
+        "default": false
+      },
+      "redDiffMultiplier": {
+        "type": "number",
+        "description": "red.diff_mult (default 20; must be > 1).",
+        "default": 20.0
+      },
+      "redEdgeSum": {
+        "type": "integer",
+        "description": "red.edge_sum (default 10000): minimal total length of the highly covered neighbourhood.",
+        "default": 10000
+      },
+      "redUnconditionalDiffMultiplier": {
+        "type": "number",
+        "description": "red.unconditional_diff_mult (default 0 = off; otherwise > 1).",
         "default": 0.0
       }
     },

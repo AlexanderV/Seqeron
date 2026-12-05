@@ -65,6 +65,24 @@ public class AssemblySpadesFuzzTests
                 HiddenEcUniquenessLength = rng.Next(0, 3) * 20,
                 HiddenEcUnreliabilityThreshold = rng.Next(0, 3) * 2.0,
                 HiddenEcRelativeThreshold = rng.Next(1, 4) * 1.5,
+                CorrectMismatches = rng.Next(3) != 0,
+                Topology = rng.Next(2) == 0 ? null : new SpadesTopologyOptions
+                {
+                    TecMaxEcLengthCoefficient = rng.Next(0, 4) * 50,
+                    TecUniquenessLength = rng.Next(0, 4) * 15,
+                    TecPlausibilityLength = rng.Next(0, 4) * 10,
+                    TrecMaxEcLengthCoefficient = rng.Next(0, 4) * 50,
+                    TrecUniquenessLength = rng.Next(0, 4) * 15,
+                    TrecUnreliableCoverage = rng.Next(0, 4) * 2.5,
+                    IsecMaxEcLengthCoefficient = rng.Next(0, 4) * 50,
+                    IsecUniquenessLength = rng.Next(0, 4) * 15,
+                    IsecSpanDistance = rng.Next(0, 4) * 150,
+                    TtcLengthCoefficient = rng.Next(0, 4) * 3.5,
+                    TtcPlausibilityLength = rng.Next(0, 4) * 20,
+                    TtcUniquenessLength = rng.Next(0, 4) * 15,
+                },
+                FinalTipClipperCondition = new[] { "", "{ tc_lb 3.5 }", "{ tc_lb 10, cb auto }", "loop 2 { rl 1.0 rctc 2.0 }", "{ lb 25 icb 3 } { disabled }" }[rng.Next(5)],
+                DeadEndCondition = new[] { "", "", "{ tc_lb 3.5 }", "{ lb 30 cb auto }" }[rng.Next(4)],
             };
             Assert.DoesNotThrow(() => got = SequenceAssembler.AssembleDeBruijnSpades(reads, ks, bound, mean, careful, minLen, options), $"iteration {it}");
             var again = SequenceAssembler.AssembleDeBruijnSpades(reads, ks, bound, mean, careful, minLen, options);

@@ -53,6 +53,51 @@ public class SpadesAssemblyTests
     }
 
     [Test]
+    public void AssembleDeBruijnSpades_Binding_PassesMismatchAndTopologyOptions()
+    {
+        // F680-F689: correctMismatches (default true), topology family, final_tc and dead_end strings are bound one to one
+        var rng = new Random(34);
+        string g = Rand(rng, 260);
+        g = g[..180] + g[20..60] + g[180..];
+        var reads = new List<string>();
+        for (int i = 0; i < 130; i++)
+        {
+            int p = rng.Next(0, g.Length - 45 + 1);
+            var chars = g.Substring(p, 45).ToCharArray();
+            for (int j = 0; j < chars.Length; j++)
+                if (rng.Next(14) == 0) chars[j] = "ACGT"[rng.Next(4)];
+            reads.Add(new string(chars));
+        }
+
+        var arr = reads.ToArray();
+        var topology = new global::Seqeron.Genomics.Alignment.SpadesTopologyOptions
+        {
+            TecMaxEcLengthCoefficient = 100, TecUniquenessLength = 30, TecPlausibilityLength = 20, TrecMaxEcLengthCoefficient = 80, TrecUniquenessLength = 25,
+            TrecUnreliableCoverage = 6.0, IsecMaxEcLengthCoefficient = 60, IsecUniquenessLength = 20, IsecSpanDistance = 500, TtcLengthCoefficient = 10.0,
+            TtcPlausibilityLength = 40, TtcUniquenessLength = 30,
+        };
+        var core = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpades(arr, [13, 19], 2.0, 0.0, false, 0,
+            new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions
+            {
+                CorrectMismatches = false, Topology = topology, FinalTipClipperCondition = "{ tc_lb 3.5, cb auto }", DeadEndCondition = "{ lb 40 }",
+            });
+        var viaTool = AlignmentTools.AssembleDeBruijnSpades(arr, [13, 19], 2.0, 0.0, correctMismatches: false, topologySimplification: true,
+            tecMaxEcLengthCoefficient: 100, tecUniquenessLength: 30, tecPlausibilityLength: 20, trecMaxEcLengthCoefficient: 80, trecUniquenessLength: 25,
+            trecUnreliableCoverage: 6.0, isecMaxEcLengthCoefficient: 60, isecUniquenessLength: 20, isecSpanDistance: 500, ttcLengthCoefficient: 10.0,
+            ttcPlausibilityLength: 40, ttcUniquenessLength: 30, finalTipClipperCondition: "{ tc_lb 3.5, cb auto }", deadEndCondition: "{ lb 40 }");
+        Assert.That(viaTool.Contigs, Is.EqualTo(core.Contigs));
+
+        // defaults: mismatch correction on, topology off
+        var coreDefault = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpades(arr, [13, 19], 2.0, 0.0);
+        var toolDefault = AlignmentTools.AssembleDeBruijnSpades(arr, [13, 19], 2.0, 0.0);
+        Assert.That(toolDefault.Contigs, Is.EqualTo(coreDefault.Contigs));
+        var coreNoMm = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpades(arr, [13, 19], 2.0, 0.0, false, 0,
+            new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions { CorrectMismatches = false });
+        Assert.That(AlignmentTools.AssembleDeBruijnSpades(arr, [13, 19], 2.0, 0.0, correctMismatches: false).Contigs, Is.EqualTo(coreNoMm.Contigs));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.AssembleDeBruijnSpades(arr, [13], finalTipClipperCondition: "{ nbr }"));
+    }
+
+    [Test]
     public void FitSpadesCoverageModel_Binding_DelegatesToCore()
     {
         var rng = new Random(33);

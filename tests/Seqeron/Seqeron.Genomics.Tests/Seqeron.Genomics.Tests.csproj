@@ -74,6 +74,7 @@
     <!-- ASSEMBLY-DBG-001 (B10 R6-WP1, F680-F689): SPAdes MismatchCorrection rows and the opt-in topology family rows (tools/review/oracles/B10/spades_oracle.py gen ... mm | topo). -->
     <EmbeddedResource Include="TestData\Assembly\spades_r6_mismatch_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\spades_r6_topology_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r6_red_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\quake_int_correct.jsonl" />
     <!-- ASSEMBLY-TRIM-001 (B10 R3-WP5): cutadapt adapter-trimming oracle rows (tools/review/oracles/B10/adapter_trim_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\cbs_matrix_oracle.jsonl" />

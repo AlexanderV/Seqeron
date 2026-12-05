@@ -78,6 +78,37 @@ public sealed record SpadesSimplificationOptions
 
     /// <summary><c>con.early_tip_clipper.length_bound</c>; <c>null</c> = read length − k (<c>EarlyTipClipper::run</c>).</summary>
     public int? EarlyTipLengthBound { get; init; }
+
+    /// <summary>
+    /// <c>correct_mismatches</c> of <c>config.info</c> (default <c>true</c>): the <c>MismatchCorrection</c> stage after every simplification — reads (and their reverse complements) are mapped
+    /// onto the simplified graph through the k-mer map kept by the bulge-remover glue events, and a nucleotide whose read support exceeds <c>2 × (support of the edge nucleotide) + 1</c> is substituted.
+    /// </summary>
+    public bool CorrectMismatches { get; init; } = true;
+
+    /// <summary>
+    /// <c>topology_simplif_enabled</c> (default <c>false</c> = <c>null</c>): the topology-based erroneous-connection removers (<c>tec</c>, <c>trec</c>, thorn remover <c>isec</c>,
+    /// multiplicity-counting remover) and the topology tip clipper <c>ttc</c> at the head of the post-simplification cycle of the last k iteration; the values are the block parameters.
+    /// The max-flow remover (<c>mfec.enabled false</c>) is not ported.
+    /// </summary>
+    public SpadesTopologyOptions? Topology { get; init; }
+
+    /// <summary><c>final_tc.condition</c> (default empty = no final tip clipper), e.g. <c>"{ tc_lb 3.5, cb auto }"</c> (<c>ConditionParser</c> tokens <c>tc_lb rlmk rl to_ec_lb ec_lb lb cb icb rctc disabled</c>, optional <c>loop N</c>).</summary>
+    public string FinalTipClipperCondition { get; init; } = "";
+
+    /// <summary><c>dead_end.condition</c> (default empty; SPAdes needs <c>dead_end.enabled true</c> as well): clips dead-end edges that satisfy the condition inside the simplification cycle between the tip clipper and the bulge remover.</summary>
+    public string DeadEndCondition { get; init; } = "";
+
+    /// <summary><c>red.enabled</c> (default <c>false</c>): <c>RelativelyLowCoverageDisconnectorInstance</c> - disconnects (trims the first (k+1)-mer of) edges whose start vertex has highly covered edges on both sides.</summary>
+    public bool RelativeEdgeDisconnector { get; init; }
+
+    /// <summary><c>red.diff_mult</c> (default 20; &gt; 1): neighbours must be covered more than this multiple of the edge coverage.</summary>
+    public double RelativeEdgeDisconnectorDiffMultiplier { get; init; } = 20.0;
+
+    /// <summary><c>red.edge_sum</c> (default 10000): minimal total length of the highly covered neighbourhood.</summary>
+    public int RelativeEdgeDisconnectorEdgeSum { get; init; } = 10000;
+
+    /// <summary><c>red.unconditional_diff_mult</c> (default 0 = off; otherwise &gt; 1): the same test without the neighbourhood size condition.</summary>
+    public double RelativeEdgeDisconnectorUnconditionalMultiplier { get; init; }
 }
 
 public static partial class SequenceAssembler
@@ -165,6 +196,33 @@ public static partial class SequenceAssembler
         ArgumentOutOfRangeException.ThrowIfNegative(options.RelativeCoverageEcMaxLength);
         ArgumentOutOfRangeException.ThrowIfNegative(options.RelativeCoverageEcRatio);
         if (options.EarlyTipLengthBound.HasValue) ArgumentOutOfRangeException.ThrowIfNegative(options.EarlyTipLengthBound.Value);
+        ArgumentNullException.ThrowIfNull(options.FinalTipClipperCondition);
+        ArgumentNullException.ThrowIfNull(options.DeadEndCondition);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.RelativeEdgeDisconnectorEdgeSum);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.RelativeEdgeDisconnectorUnconditionalMultiplier);
+        if (options.RelativeEdgeDisconnector)
+        {
+            // RelativeAvgCovHelper: VERIFY(math::gr(min_coverage_gap, 1.))
+            if (!(options.RelativeEdgeDisconnectorDiffMultiplier > 1.0))
+                throw new ArgumentOutOfRangeException(nameof(options), options.RelativeEdgeDisconnectorDiffMultiplier, "red.diff_mult must be greater than 1.");
+            if (options.RelativeEdgeDisconnectorUnconditionalMultiplier > 0 && !(options.RelativeEdgeDisconnectorUnconditionalMultiplier > 1.0))
+                throw new ArgumentOutOfRangeException(nameof(options), options.RelativeEdgeDisconnectorUnconditionalMultiplier, "red.unconditional_diff_mult must be 0 or greater than 1.");
+        }
+        if (options.Topology is { } t)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(t.TecMaxEcLengthCoefficient);
+            ArgumentOutOfRangeException.ThrowIfNegative(t.TecUniquenessLength);
+            ArgumentOutOfRangeException.ThrowIfNegative(t.TecPlausibilityLength);
+            ArgumentOutOfRangeException.ThrowIfNegative(t.TrecMaxEcLengthCoefficient);
+            ArgumentOutOfRangeException.ThrowIfNegative(t.TrecUniquenessLength);
+            ArgumentOutOfRangeException.ThrowIfNegative(t.TrecUnreliableCoverage);
+            ArgumentOutOfRangeException.ThrowIfNegative(t.IsecMaxEcLengthCoefficient);
+            ArgumentOutOfRangeException.ThrowIfNegative(t.IsecUniquenessLength);
+            ArgumentOutOfRangeException.ThrowIfNegative(t.IsecSpanDistance);
+            ArgumentOutOfRangeException.ThrowIfNegative(t.TtcLengthCoefficient);
+            ArgumentOutOfRangeException.ThrowIfNegative(t.TtcPlausibilityLength);
+            ArgumentOutOfRangeException.ThrowIfNegative(t.TtcUniquenessLength);
+        }
         if (reads == null || reads.Count == 0)
             return new AssemblyResult(Array.Empty<string>(), 0, 0, 0, 0, 0);
 
@@ -193,6 +251,8 @@ public static partial class SequenceAssembler
             int? earlyBound = options.EarlyTipClipper ? options.EarlyTipLengthBound ?? Math.Max(0, readLength - kSizes[i]) : null;
             var graph = SpadesGraph.Build(kSizes[i], counts, contigs, earlyBound);
             graph.Simplify(readLength, i == kSizes.Count - 1, ecBound, mean, trusted, cfg);
+            if (options.CorrectMismatches)
+                graph.CorrectMismatches(folded);
             contigs = graph.CanonicalEdgeSequences();
         }
 
@@ -357,7 +417,7 @@ public static partial class SequenceAssembler
     }
 
     /// <summary>Strand-symmetric compressed de Bruijn graph over k-mer vertices (SPAdes <c>Graph</c> with <c>CoverageIndex</c>).</summary>
-    private sealed class SpadesGraph
+    private sealed partial class SpadesGraph
     {
         private readonly int _k;
         private readonly Dictionary<int, SpadesEdge> _edges = new();
@@ -967,8 +1027,11 @@ public static partial class SequenceAssembler
             protected PersistentAlgo(SpadesGraph g)
             {
                 G = g;
-                Queue = new SpadesEdgeQueue(g, e => Key(e), true, true, e => AddCondition(e));
+                Queue = new SpadesEdgeQueue(g, e => Key(e), true, CanonicalOnly, e => AddCondition(e));
             }
+
+            /// <summary>Whether the persistent iterator holds one edge per conjugate pair (<c>canonical_only</c>; false for <c>DisconnectionAlgorithm</c>).</summary>
+            protected virtual bool CanonicalOnly => true;
 
             protected abstract bool Interesting(int e);
             protected virtual bool AddCondition(int e) => true;
@@ -991,7 +1054,7 @@ public static partial class SequenceAssembler
                 {
                     Queue.Clear();
                     foreach (int e in G.EdgeIds)
-                        if (e <= G.Conj(e) && Interesting(e)) Queue.Push(e);
+                        if ((!CanonicalOnly || e <= G.Conj(e)) && Interesting(e)) Queue.Push(e);
                 }
 
             }
@@ -1282,7 +1345,9 @@ public static partial class SequenceAssembler
                 long remRaw = G._edges[e].Raw;
                 int remLen = low;
                 long remFs = G._edges[e].Flank, remFe = G._edges[G.Conj(e)].Flank;
-                var glues = new List<(int edge, long raw, long fs, long fe)>();
+                var glues = new List<(int edge, long raw, long fs, long fe, string part)>();
+                string remSeq = G._edges[e].Seq;
+                bool selfConjugate = G.Conj(e) == e;
                 foreach (int x in path)
                 {
                     prefix += G.Length(x);
@@ -1300,7 +1365,8 @@ public static partial class SequenceAssembler
                             long fe1 = SpadesRound(avg * Math.Min(part, SpadesFlankRange));
                             long fs2 = SpadesRound(avg * Math.Min(n - part, SpadesFlankRange));
                             long fe2 = SpadesRound(remFe / (double)Math.Min(n, SpadesFlankRange) * Math.Min(n - part, SpadesFlankRange));
-                            glues.Add((x, r1, fs1, fe1));
+                            glues.Add((x, r1, fs1, fe1, remSeq[..(part + G._k)]));
+                            remSeq = remSeq[part..];
                             remRaw = r2;
                             remLen -= part;
                             remFs = fs2;
@@ -1308,7 +1374,7 @@ public static partial class SequenceAssembler
                         }
                         else
                         {
-                            glues.Add((x, remRaw, remFs, remFe));
+                            glues.Add((x, remRaw, remFs, remFe, remSeq));
                             remRaw = 0;
                             remLen = 0;
                         }
@@ -1318,9 +1384,10 @@ public static partial class SequenceAssembler
                 }
 
                 G.DeleteNow(e);
-                foreach (var (x, r, fs, fe) in glues)
+                foreach (var (x, r, fs, fe, partSeq) in glues)
                 {
                     var d = G._edges[x];
+                    G.HandleGlue(partSeq, d.Seq, selfConjugate);
                     int n = G.AddPair(d.Start, d.End, d.Seq, d.Raw + r, d.Flank + fs, G._edges[G.Conj(x)].Flank + fe);
                     G.FireDelete(x);
                     G.FireAdd(n);
@@ -1501,9 +1568,10 @@ public static partial class SequenceAssembler
 
             DetachAll();
             var tc = Track(new TipClipper(this, (SpadesMaxTipLength(rl, k, 3.5), 1000000.0, 2.0), (SpadesMaxTipLength(rl, k, 10.0), ecBound, null)));
+            var deadEnd = NewDeadEndClipper(cfg.Options.DeadEndCondition, rl, ecBound);
             var br = Track(NewBulgeRemover(cfg));
             var ec = Track(new EcRemover(this, 2 * SpadesMaxTipLength(rl, k, 5.0) - 1, ecBound, true));
-            int Composite(bool primary, double progress) => tc.Run(primary, progress) + br.Run(primary, progress) + ec.Run(primary, progress);
+            int Composite(bool primary, double progress) => tc.Run(primary, progress) + (deadEnd?.Run(primary, progress) ?? 0) + br.Run(primary, progress) + ec.Run(primary, progress);
 
             for (int i = 0; i < 10; i++)
                 _ = Composite(i == 0, (i + 1) / 10.0);
@@ -1517,7 +1585,11 @@ public static partial class SequenceAssembler
             var rcec = cfg.Options.RelativeCoverageEcRemover
                 ? Track(new RelativeEcRemover(this, cfg.Options.RelativeCoverageEcMaxLength, cfg.Options.RelativeCoverageEcRatio))
                 : null;
+            var topology = mainIteration ? cfg.Options.Topology : null;
+            var ttc = topology == null ? null : Track(NewTopologyTipClipper(topology, rl));
+            var red = cfg.Options.RelativeEdgeDisconnector ? Track(NewRelativeDisconnector(cfg.Options)) : null;
             var tc2 = Track(new TipClipper(this, (SpadesMaxTipLength(rl, k, 3.5), 1000000.0, 2.0), (SpadesMaxTipLength(rl, k, 10.0), ecBound, null)));
+            var finalTc = NewStringTipClipper(cfg.Options.FinalTipClipperCondition, rl, ecBound);
             var br2 = Track(NewBulgeRemover(cfg));
             // final_br / subspecies_br are separate configuration blocks: their parameters are the simplification.info defaults even under --careful
             var plain = SpadesConfig.Create(false, cfg.Options);
@@ -1526,8 +1598,19 @@ public static partial class SequenceAssembler
             var lcer = cfg.Options.LowCoverageEdgeRemover && rl > k
                 ? Track(NewLowCoverageEdgeRemover(cfg.Options.LowCoverageEdgeThreshold * (rl - k) / rl))
                 : null;
-            int Post(bool primary, double progress) => (rcec?.Run(primary, progress) ?? 0) + tc2.Run(primary, progress) + br2.Run(primary, progress)
+            int Post(bool primary, double progress)
+            {
+                int topologyTriggered = 0;
+                if (topology != null)
+                {
+                    if (FinalRemoveErroneousEdges(topology)) topologyTriggered++;
+                    topologyTriggered += ttc!.Run(primary, progress);
+                }
+
+                return topologyTriggered + (rcec?.Run(primary, progress) ?? 0) + (red?.Run(primary, progress) ?? 0) + tc2.Run(primary, progress) + (finalTc?.Invoke(primary, progress) ?? 0) + br2.Run(primary, progress)
                 + (finalBr?.Run(primary, progress) ?? 0) + (subspeciesBr?.Run(primary, progress) ?? 0) + (lcer?.Run(primary, progress) ?? 0);
+            }
+
             LoopedRun(Post, 1, 1, true, true);
             LoopedRun(Post, 1, 9, false, true);
             DetachAll();

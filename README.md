@@ -777,3 +777,4 @@ full test suite runs on every push/PR, so run `dotnet build` and `dotnet test` b
 ## License
 
 MIT — see [LICENSE](LICENSE).
+| `idba_contig_graph_reachability.py <idba-src-dir>` | ASSEMBLY-DBG-001 (R6-WP2, F692) | which `ContigGraph` methods `idba_ud` reaches (transitive closure over the text of `contig_graph.cpp`) and whether each is ported: 20 reachable, 0 unported |

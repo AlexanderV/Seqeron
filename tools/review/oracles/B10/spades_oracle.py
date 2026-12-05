@@ -127,6 +127,48 @@ class Graph:
         self.out = {}
         self.inc = {}
         self.queues = []
+        self.kmap = {}          # KmerMapper: literal (k+1)-mer -> (k+1)-mer, written only by handle_glue
+
+    # ---- KmerMapper (kmer_mapper.hpp)
+    def substitute(self, km):
+        n = 0
+        while km in self.kmap and n <= len(self.kmap):
+            km = self.kmap[km]
+            n += 1
+        return km
+
+    def remap_kmers(self, old_s, new_s):
+        k1 = self.k + 1
+        old_len, new_len = len(old_s) - k1 + 1, len(new_s) - k1 + 1
+
+        def aligner(up, low, pos):                      # UniformPositionAligner::GetPosition
+            if pos * 2 + 1 >= up:
+                return (2 * pos + 1) * low // (2 * up)
+            return low - 1 - aligner(up, low, up - 1 - pos)
+        for i in range(k1 - 1, len(old_s)):
+            ok = old_s[i - k1 + 1:i + 1]
+            if ok in self.kmap:
+                continue
+            o_off = i - k1 + 1
+            n_off = aligner(old_len, new_len, o_off)
+            if o_off * 2 + 1 == old_len and new_len % 2 == 0:
+                mid = new_s[new_len // 2:new_len // 2 + k1 - 1]
+                if mid < rc(mid):
+                    n_off = new_len - 1 - n_off
+            nk = new_s[n_off:n_off + k1]
+            if ok == nk:
+                continue
+            if nk in self.kmap:
+                if self.substitute(nk) == ok:
+                    del self.kmap[nk]
+                else:
+                    continue
+            self.kmap[ok] = nk
+
+    def handle_glue(self, glued, onto, self_conj):
+        self.remap_kmers(glued, onto)
+        if not self_conj:
+            self.remap_kmers(rc(glued), rc(onto))
 
     # ---- accessors
     def length(self, e): return len(self.E[e]['seq']) - self.k
@@ -528,9 +570,11 @@ def rel_cov_tip(g, e, rel):
 
 
 class PAlgo:
+    canon = True                        # canonical_only of the persistent iterator (False for DisconnectionAlgorithm)
+
     def __init__(self, g):
         self.g = g
-        self.q = Q(g, self.key, True, True, self.add_cond)
+        self.q = Q(g, self.key, True, self.canon, self.add_cond)
         self.attached = False
 
     def interesting(self, e): raise NotImplementedError
@@ -549,7 +593,7 @@ class PAlgo:
         if primary:
             self.q.items.clear()
             for e in sorted(g.E):
-                if e <= g.conj(e) and self.interesting(e):
+                if (not self.canon or e <= g.conj(e)) and self.interesting(e):
                     self.q.push(e)
 
     def run(self, primary=False, progress=1.0):
@@ -767,6 +811,8 @@ class BulgeRemover(PAlgo):
         prev = 0
         rem_raw, rem_len = g.E[e]['raw'], low
         rem_fs, rem_fe = g.E[e]['fl'], g.E[g.conj(e)]['fl']
+        rem_seq = g.E[e]['seq']
+        self_conj = g.conj(e) == e
         pending_glue = []
         for x in path:
             prefix += g.length(x)
@@ -782,16 +828,18 @@ class BulgeRemover(PAlgo):
                     fe1 = sround(avg * min(part, FLANK_RANGE))
                     fs2 = sround(avg * min(nn - part, FLANK_RANGE))
                     fe2 = sround(rem_fe / min(nn, FLANK_RANGE) * min(nn - part, FLANK_RANGE))
-                    pending_glue.append((x, r1, fs1, fe1))
+                    pending_glue.append((x, r1, fs1, fe1, rem_seq[:part + g.k]))
+                    rem_seq = rem_seq[part:]
                     rem_raw, rem_len, rem_fs, rem_fe = r2, rem_len - part, fs2, fe2
                 else:
-                    pending_glue.append((x, rem_raw, rem_fs, rem_fe))
+                    pending_glue.append((x, rem_raw, rem_fs, rem_fe, rem_seq))
                     rem_raw, rem_len = 0, 0
             prev = p
         assert prev == low
         g.delete_now(e)
-        for x, r, fs, fe in pending_glue:   # GlueEdges: new edge added, old announced deleted, new announced added, old removed
+        for x, r, fs, fe, part_seq in pending_glue:   # GlueEdges: new edge added, old announced deleted, new announced added, old removed
             d = g.E[x]
+            g.handle_glue(part_seq, d['seq'], self_conj)
             n = g.add_pair(d['s'], d['e'], d['seq'], d['raw'] + r, d['fl'] + fs, g.E[g.conj(x)]['fl'] + fe)
             g.fire_delete(x)
             g.fire_add(n)
@@ -1014,6 +1062,307 @@ class OneShot(PAlgo):
         return False
 
 
+# ------------------------------------------------------------------ topology family (R6-WP1, F683-F686)
+VERIFY_FAIL = [False]
+
+
+def d_out(g, v, fwd): return g.outs(v) if fwd else g.ins(v)
+def d_in(g, v, fwd): return g.ins(v) if fwd else g.outs(v)
+def d_start(g, e, fwd): return g.st(e) if fwd else g.en(e)
+def d_end(g, e, fwd): return g.en(e) if fwd else g.st(e)
+
+
+def unique_path(g, e, fwd):                         # UniquePathFinder::operator()
+    path, was, cur = [e], set(), e
+    while len(d_out(g, d_end(g, cur, fwd), fwd)) == 1:
+        cur = d_out(g, d_end(g, cur, fwd), fwd)[0]
+        if cur in was:
+            break
+        was.add(cur)
+        path.append(cur)
+    return path
+
+
+def plausible_path(g, e, fwd, bound):               # PlausiblePathFinder::DFS::find + RestoreAnswer
+    def find(edge, length):
+        length += g.length(edge)
+        cross = d_end(g, edge, fwd)
+        result = (length, edge)
+        if length < bound and len(d_in(g, cross, fwd)) == 1:
+            for nx in d_out(g, cross, fwd):
+                cand = find(nx, length)
+                if cand[0] > result[0]:
+                    result = cand
+        return result
+    end = find(e, 0)[1]
+    res = []
+    while end != e:
+        res.append(end)
+        end = d_in(g, d_start(g, end, fwd), fwd)[0]
+    res.append(e)
+    return res[::-1]
+
+
+def path_lb(g, finder, e, min_len):                 # PathLengthLowerBound::Check (with the VERIFY)
+    f = sum(g.length(x) for x in finder(g, e, True))
+    b = sum(g.length(x) for x in finder(g, e, False))
+    if not (f == g.length(e) or b == g.length(e)):
+        VERIFY_FAIL[0] = True                       # SPAdes would abort here: such input rows are skipped by the generator
+    return max(f, b) >= min_len
+
+
+def uniq_lb(g, e, n): return path_lb(g, unique_path, e, n)
+def plaus_lb(g, e, bound, n): return path_lb(g, lambda gg, x, fw: plausible_path(gg, x, fw, bound), e, n)
+
+
+def uniq_plaus_check(g, e, unique, plausible):      # UniquenessPlausabilityCondition::Check
+    def one(fwd):
+        inc = d_in(g, d_start(g, e, fwd), fwd)
+        if not (len(inc) == 1 and unique(inc[0], not fwd)):
+            return False
+        return any(x != e and plausible(x, fwd) for x in d_out(g, d_start(g, e, fwd), fwd))
+    return one(True) or one(False)
+
+
+def mda_thorn(g, e, uniq_len):                      # AdditionalMDAThornCondition
+    def unique_v(v):
+        return len(g.ins(v)) == 1 and g.length(g.ins(v)[0]) >= uniq_len
+
+    def alt_ok(edges):
+        for x in edges:
+            if x != e and g.length(x) < 400 and ls(g.cov(x) / g.cov(e), 15.0):
+                return False
+        return True
+    s, t = g.st(e), g.en(e)
+    return unique_v(s) or unique_v(rc(t)) or (alt_ok(g.outs(s) + g.ins(s)) and alt_ok(g.outs(t) + g.ins(t)))
+
+
+def process_paths_found(g, v1, v2, max_len):        # ProcessPaths(g, 0, max_len, v1, v2, BestPathStorage): is any path reported (literal PathProcessor)
+    import heapq
+    dist, settled, heap, counted = {v1: 0}, set(), [(0, v1)], {}
+    while heap:
+        d, v = heapq.heappop(heap)
+        if v in settled:
+            continue
+        if len(settled) >= 3000:
+            break
+        settled.add(v)
+        counted[v] = d
+        for x in g.outs(v):
+            nd = d + g.length(x)
+            if nd > max_len:
+                continue
+            w = g.en(x)
+            if w not in dist or nd < dist[w]:
+                dist[w] = nd
+                heapq.heappush(heap, (nd, w))
+    state = dict(calls=0, found=False, usage={})
+    if v2 not in counted or counted[v2] > max_len:
+        return False
+    cur = [0]
+
+    def go(v):
+        state['calls'] += 1
+        if state['calls'] >= 3000:
+            return True
+        if v == v1:
+            state['found'] = True
+        inc = [x for x in g.ins(v) if g.st(x) in counted]
+        inc.sort(key=lambda x: (counted[g.st(x)], -g.cov(x)))
+        for x in inc:
+            sv = g.st(x)
+            if counted[sv] + g.length(x) + cur[0] > max_len:
+                continue
+            if state['calls'] >= 500 and state['usage'].get(sv, 0) >= 5:
+                continue
+            cur[0] += g.length(x)
+            state['usage'][sv] = state['usage'].get(sv, 0) + 1
+            lim = go(sv)
+            state['usage'][sv] -= 1
+            cur[0] -= g.length(x)
+            if lim:
+                return True
+        return False
+    state['usage'][v2] = 1
+    go(v2)
+    return state['found']
+
+
+def thorn_cond(g, e, span):                         # TopologicalThornCondition::Check
+    s, t = g.st(e), g.en(e)
+    if s == t or len(g.outs(s)) != 2 or len(g.ins(s)) != 1 or len(g.outs(t)) != 1 or len(g.ins(t)) != 2:
+        return False
+    if rc(t) == s:
+        return True
+    return process_paths_found(g, s, rc(t), span)
+
+
+def edge_removing(g, cond, key, proceed):           # EdgeRemovingAlgorithm::Run over a SmartEdgeIterator on BOTH strands (conjugate_symmetry false)
+    q = Q(g, key, True, False)
+    g.queues.append(q)
+    for e in sorted(g.E):
+        q.push(e)
+    triggered = False
+    while not q.empty():
+        e = q.top()
+        if not proceed(e):
+            break
+        q.erase(e)
+        if len(g.outs(g.st(e))) > 1 and len(g.ins(g.en(e))) > 1 and cond(e):      # AlternativesPresenceCondition & condition
+            g.delete_edge(e)
+            triggered = True
+            STATS['Topology'] = STATS.get('Topology', 0) + 1
+    g.queues.remove(q)
+    return triggered
+
+
+def final_remove_erroneous(g, k, o):
+    changed = False
+    mx = k + o['tecMaxEc']
+    changed |= edge_removing(g, lambda e: uniq_plaus_check(g, e, lambda x, f: uniq_lb(g, x, o['tecUniq']),
+                                                           lambda x, f: plaus_lb(g, x, 2 * o['tecPlaus'], o['tecPlaus'])),
+                             g.length, lambda e: g.length(e) <= mx)
+    mx = k + o['trecMaxEc']
+    changed |= edge_removing(g, lambda e: le(g.cov(e), o['trecUnreliable']) and uniq_plaus_check(g, e, lambda x, f: uniq_lb(g, x, o['trecUniq']), lambda x, f: True),
+                             g.length, lambda e: g.length(e) <= mx)
+    mx = k + o['isecMaxEc']
+    changed |= edge_removing(g, lambda e: g.length(e) <= mx and mda_thorn(g, e, o['isecUniq']) and thorn_cond(g, e, o['isecSpan']),
+                             g.cov, lambda e: True)
+
+    def mult_unique(x, fwd):
+        m = multiplicity_count(g, x, g.en(x) if fwd else g.st(x), o['tecUniq'])
+        return m is not None and m <= 1
+    mx = k + o['tecMaxEc']
+    changed |= edge_removing(g, lambda e: uniq_plaus_check(g, e, mult_unique, lambda x, f: plaus_lb(g, x, 2 * o['tecPlaus'], o['tecPlaus'])),
+                             g.length, lambda e: g.length(e) <= mx)
+    return changed
+
+
+class PredClipper(PAlgo):
+    """ParallelEdgeRemovingAlgorithm(AddTipCondition / AddDeadEndCondition(predicate)) in length order; tracking False = detached after every run."""
+
+    def __init__(self, g, pred, tracking=True):
+        super().__init__(g)
+        self.pred, self.tracking = pred, tracking
+
+    def interesting(self, e): return self.pred(e)
+    def key(self, e): return self.g.length(e)
+
+    def process(self, e):
+        if self.pred(e):
+            self.g.delete_edge(e)
+            return True
+        return False
+
+    def run(self, primary=False, progress=1.0):
+        n = super().run(primary, progress)
+        if not self.tracking:
+            self.detach()
+        return n
+
+
+def parse_condition(g, text, rl, ec_bound):         # ConditionParser (tokens split on " ,;")
+    import re
+    toks = [t for t in re.split(r'[ ,;]+', text) if t]
+    pos = [0]
+
+    def nxt():
+        t = toks[pos[0]] if pos[0] < len(toks) else ''
+        pos[0] += 1
+        return t
+    its = 1
+    t = nxt()
+    if t == 'loop':
+        its = int(nxt())
+        t = nxt()
+    assert t == '{'
+    disj = []
+    while t == '{':
+        conj = []
+        t = nxt()
+        while t != '}':
+            if t == 'tc_lb':
+                b = max_tip_length(rl, g.k, float(nxt())); conj.append(lambda e, b=b: g.length(e) <= b)
+            elif t == 'rlmk':
+                b = sround(float(nxt()) * (rl - g.k)); conj.append(lambda e, b=b: g.length(e) <= b)
+            elif t == 'rl':
+                b = sround(float(nxt()) * rl); conj.append(lambda e, b=b: g.length(e) <= b)
+            elif t == 'to_ec_lb':
+                b = 2 * max_tip_length(rl, g.k, float(nxt())) - 1; conj.append(lambda e, b=b: g.length(e) <= b)
+            elif t == 'ec_lb':
+                b = g.k + int(nxt()); conj.append(lambda e, b=b: g.length(e) <= b)
+            elif t == 'lb':
+                b = int(nxt()); conj.append(lambda e, b=b: g.length(e) <= b)
+            elif t in ('cb', 'icb'):
+                v = nxt(); b = ec_bound if v == 'auto' else float(v); conj.append(lambda e, b=b: le(g.cov(e), b))
+            elif t == 'rctc':
+                r = float(nxt()); conj.append(lambda e, r=r: rel_cov_tip(g, e, r))
+            elif t == 'disabled':
+                conj.append(lambda e: False)
+            else:
+                raise ValueError(t)
+            t = nxt()
+        disj.append(conj)
+        t = nxt()
+    return (lambda e: any(all(c(e) for c in conj) for conj in disj)), its
+
+
+def dead_end_cond(g, e):
+    def dead(v): return len(g.ins(v)) * len(g.outs(v)) == 0
+    return (dead(g.en(e)) or dead(g.st(e))) and len(g.outs(g.en(e))) + len(g.ins(g.st(e))) >= 1
+
+
+
+# ------------------------------------------------------------------ red (RelativeCovDisconnectionCondition + DisconnectionAlgorithm)
+def high_cov_length(g, v, bound, limit):            # HighCoverageComponentFinder::CumulativeEdgeLength = CoverageBoundedDFS::Fill (edge limit 500)
+    st = dict(total=0)
+    done = set()
+
+    def fill(e):
+        if st['total'] >= limit or len(done) > 500:
+            return
+        if ls(g.cov(e), bound):
+            return
+        if e in done or g.conj(e) in done:
+            return
+        st['total'] += g.length(e)
+        done.add(e)
+        done.add(g.conj(e))
+        for x in g.ins(g.en(e)) + g.outs(g.en(e)):
+            fill(x)
+        for x in g.ins(g.st(e)) + g.outs(g.st(e)):
+            fill(x)
+    for x in g.outs(v):
+        fill(x)
+    for x in g.ins(v):
+        fill(x)
+    return st['total']
+
+
+def red_cond(g, e, diff, min_nb):
+    v = g.st(e)
+    bound = g.cov(e) * diff
+    mi = max([g.cov(x) for x in g.ins(v)], default=0.0)
+    mo = max([g.cov(x) for x in g.outs(v)], default=0.0)
+    return gr(mi, bound) and gr(mo, bound) and high_cov_length(g, v, bound, min_nb) >= min_nb
+
+
+class RedAlgo(PAlgo):
+    canon = False
+
+    def __init__(self, g, cond):
+        super().__init__(g)
+        self.cond = cond
+
+    def interesting(self, e): return self.cond(e)
+
+    def process(self, e):
+        if self.cond(e):
+            self.g.disconnect(e, 1, True)
+            return True
+        return False
+
+
 def looped(fn, min_it, max_it, all_primary, first_primary):
     changed = True
     i = 0
@@ -1050,10 +1399,14 @@ def simplify(g, k, rl, main_iter, ec_bound, mean_cov, trusted, cfg0, opt):
         return ParallelBulgeRemover(g, cfg, k, opt) if opt['parallel'] else BulgeRemover(g, cfg, k)
     tcs = [(max_tip_length(rl, k, 3.5), 1000000, 2.0), (max_tip_length(rl, k, 10.0), ec_bound, None)]
     tc, br = T(TipClipper(g, tcs)), T(mk_br())
+    de = None
+    if opt.get('deadEnd'):
+        dcond, _ = parse_condition(g, opt['deadEnd'], rl, ec_bound)
+        de = T(PredClipper(g, lambda e: dead_end_cond(g, e) and dcond(e)))
     ec = T(ECRemover(g, 2 * max_tip_length(rl, k, 5.0) - 1, ec_bound, True))
 
     def composite(primary, progress):
-        return tc.run(primary, progress) + br.run(primary, progress) + ec.run(primary, progress)
+        return tc.run(primary, progress) + (de.run(primary, progress) if de else 0) + br.run(primary, progress) + ec.run(primary, progress)
     for i in range(10):
         composite(i == 0, (i + 1) / 10.0)
     looped(composite, 1, 10, False, True)
@@ -1062,7 +1415,28 @@ def simplify(g, k, rl, main_iter, ec_bound, mean_cov, trusted, cfg0, opt):
     detach_all()
     # PostSimplification
     rce = [T(RelativeEC(g, opt['rcecMaxLength'], opt['rcecRatio']))] if opt['rcec'] else []
-    tc2, br2 = T(TipClipper(g, tcs)), T(mk_br())
+    topo = opt.get('topology') if main_iter else None
+    ttc = None
+    if topo:
+        tb = max_tip_length(rl, k, topo['ttcCoeff'])
+        ttc = T(PredClipper(g, lambda e: tip_condition(g, e) and g.length(e) <= tb
+                            and uniq_plaus_check(g, e, lambda x, f: uniq_lb(g, x, topo['ttcUniq']),
+                                                 lambda x, f: plaus_lb(g, x, 2 * topo['ttcPlaus'], topo['ttcPlaus'])), False))
+    redalgo = None
+    if opt.get('red'):
+        r = opt['red']
+
+        def rcond(e):
+            if r['uncond'] > 0 and red_cond(g, e, r['uncond'], 0):
+                return True
+            return red_cond(g, e, r['diff'], r['sum'])
+        redalgo = T(RedAlgo(g, rcond))
+    tc2 = T(TipClipper(g, tcs))
+    ftc = None
+    if opt.get('finalTc'):
+        fcond, fits = parse_condition(g, opt['finalTc'], rl, ec_bound)
+        ftc = (T(PredClipper(g, lambda e: tip_condition(g, e) and fcond(e))), fits)
+    br2 = T(mk_br())
     plain = dict(DEFAULT_CFG, br_min_identity=opt.get('minIdentity', 0.0))      # final_br / subspecies_br: own config blocks (defaults even under --careful)
 
     def mk_plain_br():
@@ -1076,8 +1450,25 @@ def simplify(g, k, rl, main_iter, ec_bound, mean_cov, trusted, cfg0, opt):
         thr = opt['lcerThreshold'] * (rl - k) / rl
         extra.append(T(OneShot(g, lambda e: le(g.cov(e), thr), g.cov)))
 
+    def run_ftc(primary, progress):
+        if not ftc:
+            return 0
+        algo, its = ftc
+        if its == 1:
+            return algo.run(primary, progress)
+        tot = 0
+        for _ in range(its):                         # LoopedAlgorithm(algo, 1, its, force primary for all)
+            n = algo.run(True, progress)
+            tot += n
+            if n == 0:
+                break
+        return tot
+
     def post(primary, progress):
-        return (sum(a.run(primary, progress) for a in rce) + tc2.run(primary, progress) + br2.run(primary, progress)
+        topo_n = 0
+        if topo:
+            topo_n = (1 if final_remove_erroneous(g, k, topo) else 0) + ttc.run(primary, progress)
+        return (topo_n + sum(a.run(primary, progress) for a in rce) + (redalgo.run(primary, progress) if redalgo else 0) + tc2.run(primary, progress) + run_ftc(primary, progress) + br2.run(primary, progress)
                 + sum(a.run(primary, progress) for a in extra))
     looped(post, 1, 1, True, True)
     looped(post, 1, 9, False, True)
@@ -1093,11 +1484,127 @@ def simplify(g, k, rl, main_iter, ec_bound, mean_cov, trusted, cfg0, opt):
     detach_all()
 
 
+def map_read(g, seq, k1, index):
+    """BasicSequenceMapper::MapSequence: list of [edge, init_start, init_end, map_start, map_end]."""
+    rngs = []
+    if len(seq) < k1:
+        return rngs
+
+    def find(km, pos):
+        if km not in index:
+            return False
+        e, off = index[km]
+        if not rngs or rngs[-1][0] != e or pos != rngs[-1][2] or off + 1 < rngs[-1][4]:
+            rngs.append([e, pos, pos + 1, off, off + 1])
+        else:
+            rngs[-1][2] = pos + 1
+            rngs[-1][4] = off + 1
+        return True
+
+    def thread(km, pos):
+        e, _, _, _, mend = rngs[-1]
+        if mend < g.length(e):
+            if g.E[e]['seq'][mend + k1 - 1] == km[k1 - 1]:
+                rngs[-1][2] += 1
+                rngs[-1][4] += 1
+                return True
+        else:
+            for nx in sorted(g.outs(g.en(e))):
+                if g.E[nx]['seq'][k1 - 1] == km[k1 - 1]:
+                    rngs.append([nx, pos, pos + 1, 0, 1])
+                    return True
+        return False
+
+    def process(km, pos, th):
+        if th:
+            if not thread(km, pos):
+                find(g.substitute(km), pos)
+                return False
+            return True
+        if km in g.kmap:
+            find(g.substitute(km), pos)
+            return False
+        return find(km, pos)
+    th = process(seq[:k1], 0, False)
+    for i in range(k1, len(seq)):
+        th = process(seq[i - k1 + 1:i + 1], i - k1 + 1, th)
+    return rngs
+
+
+def mismatch_correction(g, reads, rel=2.0):
+    """MismatchCorrection::run = MismatchShallNotPass(gp, 2).ParallelStopAllMismatches(1) (projects/spades/mismatch_correction.cpp)."""
+    k = g.k
+    k1 = k + 1
+    index = {}
+    for e in sorted(g.E):
+        sq = g.E[e]['seq']
+        for off in range(len(sq) - k1 + 1):
+            index.setdefault(sq[off:off + k1], (e, off))
+    roots = {a: g.substitute(a) for a in g.kmap}              # KmerMapper::Normalize
+    g.kmap.update(roots)
+    cand = {}
+    for frm, to in g.kmap.items():
+        if to not in index:
+            continue
+        e, off = index[to]
+        diff = [i for i in range(k1) if frm[i] != to[i]]
+        quarters = [0, 0, 0, 0]
+        for i in diff:
+            quarters[i * 4 // k1] += 1
+        if not diff or len(diff) > k1 // 3 or quarters[0] > k1 // 6 or quarters[3] > k1 // 6:
+            continue
+        cand.setdefault(e, set()).update(off + i for i in diff)
+    if not cand:
+        return 0
+    stat = {}
+    code = {'A': 0, 'C': 1, 'G': 2, 'T': 3}
+    for r0 in reads:
+        for r in (r0, rc(r0)):
+            rg = map_read(g, r, k1, index)
+            if len(rg) != 1:
+                continue
+            e, i0, i1, m0, m1 = rg[0]
+            if i1 - i0 != m1 - m0 or e not in cand:
+                continue
+            sq = g.E[e]['seq']
+            ln = (i1 - i0) + k
+            if sum(1 for i in range(ln) if r[i0 + i] != sq[m0 + i]) > k // 3:
+                continue
+            for i in range(ln):
+                if m0 + i in cand[e]:
+                    stat.setdefault(e, {}).setdefault(m0 + i, [0, 0, 0, 0])[code[r[i0 + i]]] += 1
+    total = 0
+    for e in sorted(g.E):
+        c = g.conj(e)
+        if e > c or e not in stat or g.related(g.st(e), g.en(e)):
+            continue
+        sq = list(g.E[e]['seq'])
+        i = k
+        changed = False
+        while i < g.length(e):
+            nc = stat[e].get(i, [0, 0, 0, 0])
+            best = 0
+            for j in range(1, 4):
+                if nc[j] > nc[best]:
+                    best = j
+            if nc[best] > rel * nc[code[g.E[e]['seq'][i]]] + 1.0:
+                sq[i] = 'ACGT'[best]
+                changed = True
+                total += 1
+                i += k
+            i += 1
+        if changed:
+            g.E[e]['seq'] = ''.join(sq)
+            if c != e:
+                g.E[c]['seq'] = rc(g.E[e]['seq'])
+    return total
+
+
 DEFAULT_CFG = dict(br_len_coeff=3.0, br_add=100, br_max_cov=1000.0, br_rel=1.1, br_delta=3,
                    br_rel_delta=0.1, br_max_edges=1000, br_dij=3000,
                    init_clean=True, init_early_only=False, init_activation=10.0, init_ier=True)
 CAREFUL_CFG = dict(DEFAULT_CFG, br_rel=0.5, init_early_only=True, init_activation=-1.0, init_ier=False)
-DEFAULT_OPT = dict(parallel=True, bufSize=10000, bufCovDiff=2.0, bufCovRelDiff=0.2, smallBuf=1000, disruptSc=True, maxRepeat=8000,
+DEFAULT_OPT = dict(correctMismatches=False, parallel=True, bufSize=10000, bufCovDiff=2.0, bufCovRelDiff=0.2, smallBuf=1000, disruptSc=True, maxRepeat=8000,
                    useCovThr=False, covThr=10.0, rcec=False, rcecMaxLength=30, rcecRatio=0.5, earlyTc=False, earlyTcBound=None, minIdentity=0.0,
                    hec=False, hecUniqueness=1500, hecUnreliability=4.0, hecRelative=5.0,
                    finalBr=False, subspeciesBr=False, lcer=False, lcerThreshold=0.0)
@@ -1157,6 +1664,8 @@ def spades(reads, ks, ec_bound=None, mean_cov=None, careful=False, opt=None, fit
         g, sk = build_graph(k, counts, contigs, early)
         skipped |= sk
         simplify(g, k, rl, idx == len(ks) - 1, eb, mc, tr, cfg, opt)
+        if opt.get('correctMismatches'):
+            STATS['mismatch'] = STATS.get('mismatch', 0) + mismatch_correction(g, reads)
         contigs = sorted(g.E[e]['seq'] for e in g.E if e <= g.conj(e))
     return sorted(min(c, rc(c)) for c in contigs), skipped
 
@@ -1178,7 +1687,7 @@ def palin(rng, h):
     return half + rc(half)
 
 
-def sim_case(rng, big=False, extras=False, hec=False):
+def sim_case(rng, big=False, extras=False, hec=False, mm=False, topo=False, red_mode=False):
     glen = rng.randint(6000, 9000) if big else rng.randint(220, 420)
     genome = ''.join(rng.choice('ACGT') for _ in range(glen))
     if rng.random() < 0.6:                         # repeat
@@ -1186,6 +1695,18 @@ def sim_case(rng, big=False, extras=False, hec=False):
         a = rng.randint(0, glen // 2 - rl)
         b = rng.randint(glen // 2, glen - rl)
         genome = genome[:b] + genome[a:a + rl] + genome[b + rl:]
+    if topo:                                         # one more (longer) repeat: a cross-link between unique flanks
+        rl2 = rng.randint(20, 60)
+        a2 = rng.randint(0, glen // 2 - rl2)
+        b2 = rng.randint(glen // 2, glen - rl2)
+        genome = genome[:b2] + genome[a2:a2 + rl2] + genome[b2 + rl2:]
+    if topo and rng.random() < 0.7:                  # inverted repeat v T rc(v) (thorn / hidden EC topology)
+        v = ''.join(rng.choice('ACGT') for _ in range(rng.randint(18, 45)))
+        t = ''.join(rng.choice('ACGT') for _ in range(rng.randint(0, 70)))
+        a = ''.join(rng.choice('ACGT') for _ in range(rng.randint(30, 140)))
+        b = ''.join(rng.choice('ACGT') for _ in range(rng.randint(30, 140)))
+        genome = a + v + t + rc(v) + b
+        glen = len(genome)
     if (not big) and rng.random() < (0.75 if extras else 0.35):          # reverse-complement palindrome (self-conjugate edges)
         pal = palin(rng, rng.randint(9, 34))
         at = rng.randint(0, len(genome) - 1)
@@ -1201,6 +1722,15 @@ def sim_case(rng, big=False, extras=False, hec=False):
     rlen = rng.choice([40, 50, 60])
     cov = 25 if big else rng.choice([12, 16, 22, 30])
     err = 0.02 if big else rng.choice([0.0, 0.004, 0.01, 0.02])
+    if topo:
+        cov = rng.choice([8, 12, 16, 22])
+        err = rng.choice([0.004, 0.01, 0.02, 0.03])
+    if red_mode:
+        cov = rng.choice([20, 30, 40])
+        err = rng.choice([0.01, 0.02, 0.04])
+    if mm:
+        cov = rng.choice([8, 10, 14, 20, 30])
+        err = rng.choice([0.05, 0.08, 0.1, 0.12])
     uneven = (not big) and rng.random() < 0.4
     nreads = max(8, int(cov * glen / rlen))
     reads = []
@@ -1217,7 +1747,7 @@ def sim_case(rng, big=False, extras=False, hec=False):
             r = ''.join(rng.choice('ACGT'.replace(ch, '')) if rng.random() < err else ch for ch in r)
         reads.append(r)
     kopt = [[21]] if big else [[15], [21], [11, 17], [15, 23], [11, 17, 25], [15, 21, 31], [19, 29]]
-    ks = rng.choice(kopt)
+    ks = rng.choice([[13], [15], [11, 17], [15, 21], [15, 23], [13, 19, 25]] if mm else kopt)
     ks = [k for k in ks if k < rlen] or [11]
     if big:
         ecb, mean = 0.0, 0.0
@@ -1226,6 +1756,38 @@ def sim_case(rng, big=False, extras=False, hec=False):
         mean = rng.choice([None, 0.0, 0.0, float(cov)])
     careful = rng.random() < 0.1
     opt = dict(DEFAULT_OPT)
+    if topo:
+        ecb = rng.choice([2.0, 3.0, 5.0, 8.0, 12.0])
+        mean = rng.choice([0.0, float(cov)])
+        opt['correctMismatches'] = rng.random() < 0.3
+        opt['parallel'] = rng.random() < 0.7
+        opt['smallBuf'] = rng.choice([1, 3, 1000])
+        opt['disruptSc'] = rng.random() < 0.8
+        opt['maxRepeat'] = rng.choice([8, 8000])
+        if rng.random() < 0.85:
+            opt['topology'] = dict(tecMaxEc=rng.choice([100, 200, 400]), tecUniq=rng.choice([20, 40, 80, 1500]), tecPlaus=rng.choice([10, 30, 60, 200]),
+                                   trecMaxEc=rng.choice([100, 200, 400]), trecUniq=rng.choice([20, 40, 80, 1500]), trecUnreliable=rng.choice([2.5, 5.0, 10.0, 30.0]),
+                                   isecMaxEc=rng.choice([100, 300]), isecUniq=rng.choice([20, 40, 1500]), isecSpan=rng.choice([200, 1000, 15000]),
+                                   ttcCoeff=rng.choice([3.5, 10.0, 30.0]), ttcPlaus=rng.choice([20, 60, 250]), ttcUniq=rng.choice([20, 40, 1500]))
+        if red_mode:
+            ecb = rng.choice([0.0, 0.0, 1.0, 2.0])
+            opt['red'] = dict(diff=rng.choice([1.5, 2.0, 3.0, 5.0, 20.0]), sum=rng.choice([0, 20, 60, 150, 10000]), uncond=rng.choice([0.0, 0.0, 2.0, 4.0, 8.0]))
+            if rng.random() < 0.4:
+                opt['topology'] = None
+        if rng.random() < 0.55:
+            opt['finalTc'] = rng.choice(['{ tc_lb 3.5 }', '{ tc_lb 10, cb auto }', '{ tc_lb 3.5, cb 1000000, rctc 2.0 } { tc_lb 10., cb auto }',
+                                         'loop 3 { rl 1.0 cb 5 }', '{ ec_lb 20 icb 4 }', '{ lb 30 rctc 1.0 }', '{ rlmk 2.0 cb auto } { to_ec_lb 5 cb 3 }', '{ disabled }'])
+        if rng.random() < 0.4:
+            opt['deadEnd'] = rng.choice(['{ tc_lb 3.5 }', '{ lb 60 cb auto }', '{ tc_lb 10, cb 4 }', '{ ec_lb 40 rctc 3.0 }'])
+        return genome, reads, ks, ecb, mean, careful, opt
+    if mm:
+        opt['correctMismatches'] = True
+        ecb = rng.choice([None, None, 0.0, 2.0, 3.0])
+        mean = rng.choice([None, 0.0, float(cov)])
+        opt['parallel'] = rng.random() < 0.7
+        opt['smallBuf'] = rng.choice([1, 3, 1000])
+        opt['disruptSc'] = rng.random() < 0.85
+        return genome, reads, ks, ecb, mean, careful, opt
     if hec:
         ecb = rng.choice([2.0, 3.0, 5.0, 8.0, 12.0])
         mean = rng.choice([0.0, float(cov)])
@@ -1273,26 +1835,34 @@ def sim_case(rng, big=False, extras=False, hec=False):
 FIRED = {}
 
 
-def gen(seed, n, out, nbig=0, extras=False, hec=False):
+def gen(seed, n, out, nbig=0, extras=False, hec=False, mm=False, topo=False, red_mode=False):
     import spades_covmodel_oracle as cm
     rng = random.Random(seed)
     rows = []
     total = n + nbig
     while len(rows) < total:
         big = len(rows) >= n
-        genome, reads, ks, ecb, mean, careful, opt = sim_case(rng, big, extras, hec)
+        VERIFY_FAIL[0] = False
+        genome, reads, ks, ecb, mean, careful, opt = sim_case(rng, big, extras, hec, mm, topo or red_mode, red_mode)
         if big:
             opt = dict(DEFAULT_OPT)
         STATS.clear()
         exp, sk = spades(reads, ks, ecb, mean, careful, opt, cm.fit)
-        if sk:
+        if sk or VERIFY_FAIL[0]:
             continue
         for kk, vv in STATS.items():
             FIRED[kk] = FIRED.get(kk, 0) + (1 if vv else 0)
         single, _ = spades(reads, [ks[0]], ecb, mean, careful, opt, cm.fit)
+        extra = {}
+        if topo or red_mode:
+            off = dict(opt, topology=None, finalTc='', deadEnd='', red=None)
+            extra['expectedNoTopology'] = spades(reads, ks, ecb, mean, careful, off, cm.fit)[0]
+        if mm:
+            off = dict(opt, correctMismatches=False)
+            extra['expectedNoMm'] = spades(reads, ks, ecb, mean, careful, off, cm.fit)[0]
         sub = all(c in genome or rc(c) in genome for c in exp)
         rows.append(dict(id=len(rows), genome=genome if not big else '', reads=reads, ks=ks, ecBound=ecb, meanCoverage=mean, careful=careful,
-                         options=opt, expected=exp, substrings=sub, n50=n50(exp), n50Single=n50(single)))
+                         options=opt, expected=exp, substrings=sub, n50=n50(exp), n50Single=n50(single), **extra))
     with open(out, 'w') as f:
         for r in rows:
             f.write(json.dumps(r) + '\n')
@@ -1303,4 +1873,4 @@ def gen(seed, n, out, nbig=0, extras=False, hec=False):
 
 if __name__ == '__main__':
     if sys.argv[1] == 'gen':
-        gen(int(sys.argv[2]), int(sys.argv[3]), sys.argv[4], int(sys.argv[5]) if len(sys.argv) > 5 else 0, len(sys.argv) > 6, len(sys.argv) > 7)
+        gen(int(sys.argv[2]), int(sys.argv[3]), sys.argv[4], int(sys.argv[5]) if len(sys.argv) > 5 else 0, len(sys.argv) > 6 and sys.argv[6] not in ('mm', 'topo', 'red'), len(sys.argv) > 7, len(sys.argv) > 6 and sys.argv[6] == 'mm', len(sys.argv) > 6 and sys.argv[6] == 'topo', len(sys.argv) > 6 and sys.argv[6] == 'red')

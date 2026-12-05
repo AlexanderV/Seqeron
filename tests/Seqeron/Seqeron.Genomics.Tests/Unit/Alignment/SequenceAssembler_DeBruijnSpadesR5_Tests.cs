@@ -34,6 +34,8 @@ public class SequenceAssembler_DeBruijnSpadesR5_Tests
 
     private static SpadesSimplificationOptions Options(JsonElement o) => new()
     {
+        // rows generated before F680 (SPAdes MismatchCorrection) carry no key: their oracle ran with the stage off
+        CorrectMismatches = o.TryGetProperty("correctMismatches", out var cmm) && cmm.GetBoolean(),
         ParallelBulgeRemover = o.GetProperty("parallel").GetBoolean(),
         BulgeBufferSize = o.GetProperty("bufSize").GetInt32(),
         BulgeBufferCoverageDifference = o.GetProperty("bufCovDiff").GetDouble(),

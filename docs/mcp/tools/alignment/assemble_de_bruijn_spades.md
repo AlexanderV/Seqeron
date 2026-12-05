@@ -18,11 +18,15 @@ For every odd k the compressed double-stranded de Bruijn graph of the (k+1)-mers
 
 `hiddenEcRemover` adds the `HiddenECRemover` (vertex with one incoming and two conjugate outgoing edges, decided by the flanking coverage of the first 55 (k+1)-mers; off by default).
 
-**Not modelled:** gap closing, mismatch correction, paired-end repeat resolution, the topology / reliability / thorn / multiplicity / max-flow EC removers and the topology tip clipper, the relative-coverage component remover, the relative disconnector, the complex tip/bulge removers (all off by default), BayesHammer read correction.
+**Mismatch correction (default on, `correctMismatches`).** `config.info` has `correct_mismatches true`, so after the simplification of every k the `MismatchCorrection` stage runs: the `KmerMapper` (written only by the bulge-remover glue events: the (k+1)-mers of the glued bulge part are mapped to the aligned (k+1)-mers of the edge it was glued onto, `UniformPositionAligner`, chains normalised to their roots) gives the potential mismatch positions of every edge (differing positions of mapped k-mers that are inside the final graph; ignored when more than a third of the k-mer differs or more than a sixth in the first/last quarter); every read and its reverse complement is mapped by the `BasicSequenceMapper` (edge-index lookup, substitution through the k-mer map, threading along the edge) and, for single-range mappings with at most `k/3` differences, the read nucleotide is counted at the candidate positions; a position `i` in `[k, length)` is substituted by the best other nucleotide when its count exceeds `2 x count(edge nucleotide) + 1` (`MismatchShallNotPass(gp, 2)`, one iteration, positions closer than k+1 to a corrected one are skipped, edges whose ends are conjugate-related are skipped). One edge of each conjugate pair is evaluated (SPAdes: the first in vertex order; here the lower edge id).
+
+**Opt-in topology family (off by default in `simplification.info`):** `topologySimplification` runs, at the head of every post-simplification pass of the last k, `TopologyRemoveErroneousEdges` (tec: length order, bound `k + tec.max_ec_length_coefficient`, unique incoming path >= `uniqueness_length` and a plausible alternative >= `plausibility_length`), `TopologyReliabilityRemoveErroneousEdges` (trec: coverage <= `unreliable_coverage`), `RemoveThorns` (isec: coverage order, `AdditionalMDAThornCondition` + `TopologicalThornCondition` with a path <= `span_distance` from the edge start to the conjugate of its end), `MultiplicityCountingRemoveErroneousEdges` and the topology tip clipper `ttc`. `finalTipClipperCondition` (`final_tc`) and `deadEndCondition` (`dead_end`) take `ConditionParser` strings. `relativeEdgeDisconnector` (`red`) trims the first (k+1)-mer of every edge (both strands, id order) whose start vertex has incoming and outgoing edges covered more than `diff_mult` times its coverage and whose highly covered neighbourhood (`HighCoverageComponentFinder`, at most 500 edges) is at least `edge_sum` long (or, with `redUnconditionalDiffMultiplier` > 1, passes the same test with that multiplier and no size condition).
+
+**Not modelled:** gap closing, paired-end repeat resolution, the max-flow EC remover `mfec`, the relative-coverage component remover `rcc`, the complex tip/bulge removers (off by default), the `nbr`/`rcec_cb`/`mmm` condition tokens, BayesHammer read correction.
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L135](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L135)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L166](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L166)
 - Algorithm: [De Bruijn Graph Assembly](../../../algorithms/Assembly/De_Bruijn_Graph_Assembly.md) (section 5.3.4)
 
 ## Input Schema
@@ -57,6 +61,26 @@ For every odd k the compressed double-stranded de Bruijn graph of the (k+1)-mers
 | `subspeciesBulgeRemover` | boolean | No | `simp.subspecies_br.enabled` (default false): third bulge remover instance in the post simplification. |
 | `lowCoverageEdgeRemover` | boolean | No | `simp.lcer.lcer_enabled` (default false): remove edges of coverage <= `lowCoverageEdgeThreshold * (RL - k) / RL` in the post simplification loop. |
 | `lowCoverageEdgeThreshold` | number | No | `simp.lcer.lcer_coverage_threshold` (default 0). |
+| `correctMismatches` | boolean | No | correct_mismatches (default true = SPAdes config.info): the MismatchCorrection stage after every k iteration; false = off. |
+| `topologySimplification` | boolean | No | topology_simplif_enabled (default false): tec / trec / thorn / multiplicity-counting removers and the topology tip clipper in the post simplification of the last k. |
+| `tecMaxEcLengthCoefficient` | integer | No | tec.max_ec_length_coefficient (default 55; max EC length = k + value). |
+| `tecUniquenessLength` | integer | No | tec.uniqueness_length (default 1500). |
+| `tecPlausibilityLength` | integer | No | tec.plausibility_length (default 200). |
+| `trecMaxEcLengthCoefficient` | integer | No | trec.max_ec_length_coefficient (default 100). |
+| `trecUniquenessLength` | integer | No | trec.uniqueness_length (default 1500). |
+| `trecUnreliableCoverage` | number | No | trec.unreliable_coverage (default 2.5). |
+| `isecMaxEcLengthCoefficient` | integer | No | isec.max_ec_length_coefficient (default 100). |
+| `isecUniquenessLength` | integer | No | isec.uniqueness_length (default 1500). |
+| `isecSpanDistance` | integer | No | isec.span_distance (default 15000). |
+| `ttcLengthCoefficient` | number | No | ttc.length_coeff (default 3.5). |
+| `ttcPlausibilityLength` | integer | No | ttc.plausibility_length (default 250). |
+| `ttcUniquenessLength` | integer | No | ttc.uniqueness_length (default 1500). |
+| `finalTipClipperCondition` | string | No | final_tc.condition (default empty = none): ConditionParser string, e.g. '{ tc_lb 3.5, cb auto }' (tokens tc_lb rlmk rl to_ec_lb ec_lb lb cb icb rctc disabled, optional 'loop N'). |
+| `deadEndCondition` | string | No | dead_end.condition (default empty = dead_end.enabled false): ConditionParser string of the dead-end clipper inside the simplification cycle. |
+| `relativeEdgeDisconnector` | boolean | No | `red.enabled` (default false): RelativelyLowCoverageDisconnector in the post simplification (trims the first (k+1)-mer of edges whose start vertex has highly covered edges on both sides). |
+| `redDiffMultiplier` | number | No | `red.diff_mult` (default 20; must be > 1). |
+| `redEdgeSum` | integer | No | `red.edge_sum` (default 10000): minimal total length of the highly covered neighbourhood. |
+| `redUnconditionalDiffMultiplier` | number | No | `red.unconditional_diff_mult` (default 0 = off; otherwise > 1). |
 
 ## Output Schema
 
