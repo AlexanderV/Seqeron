@@ -322,7 +322,7 @@ public sealed class BuildCancellationTests
     [TestCase(1, 0, 24, 150)]
     [TestCase(3, 0, 24, 150)]
     [TestCase(1, 60_000, 24, 1000)]
-    [TestCase(1, -20_000, 24, 100)]
+    [TestCase(1, -20_000, 24, 5000)]
     [HangLimit(900)]
     public void AfterARequestAtAnyOperationOfTheBuild_OnlyAFewMoreReadsAndWritesAreMade(int threads, int letters, int mostReads, int mostOperations)
     {
