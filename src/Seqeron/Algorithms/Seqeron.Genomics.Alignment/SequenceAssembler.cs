@@ -3645,7 +3645,24 @@ public static partial class SequenceAssembler
         ArgumentNullException.ThrowIfNull(alignedReads);
         if (double.IsNaN(threshold))
             throw new ArgumentOutOfRangeException(nameof(threshold), "Threshold cannot be NaN.");
+        return ComputeConsensusCore(alignedReads, threshold, ambiguous.ToString(), requireMultiple, ignoreCase, countGaps: false);
+    }
 
+    /// <summary>
+    /// The one column rule behind <see cref="ComputeConsensus(IReadOnlyList{string}, double, char, bool, bool)"/> and
+    /// Biopython's <c>dumb_consensus</c> / <c>gap_consensus</c> (<c>SummaryInfo</c> in the Analysis assembly):
+    /// <paramref name="ambiguous"/> is a string (Biopython appends it as is) and, with <paramref name="countGaps"/>
+    /// (<c>gap_consensus</c>), the gap symbols <c>-</c> and <c>.</c> are tallied like residues.
+    /// </summary>
+    internal static string ComputeConsensusCore(
+        IReadOnlyList<string> alignedReads,
+        double threshold,
+        string ambiguous,
+        bool requireMultiple,
+        bool ignoreCase,
+        bool countGaps)
+    {
+        ArgumentNullException.ThrowIfNull(alignedReads);
         // Consensus spans the full alignment length = the longest read (Biopython: con_len).
         int length = 0;
         for (int i = 0; i < alignedReads.Count; i++)
@@ -3668,7 +3685,7 @@ public static partial class SequenceAssembler
                 if (pos >= read.Length) continue;
 
                 char c = ignoreCase ? SequenceCase.ToUpperAscii(read[pos]) : read[pos];
-                if (c == GapDash || c == GapDot) continue;
+                if (!countGaps && (c == GapDash || c == GapDot)) continue;
 
                 counts[c] = counts.GetValueOrDefault(c, 0) + 1;
                 numAtoms++;
@@ -3677,7 +3694,7 @@ public static partial class SequenceAssembler
             // Residue(s) with the maximum count (Biopython: max_atoms / max_size).
             int maxSize = 0;
             int maxCount = 0; // how many residues share the maximum (>1 means a tie)
-            char maxResidue = ambiguous;
+            char maxResidue = '\0';
 
             foreach (KeyValuePair<char, int> kvp in counts)
             {
@@ -3700,7 +3717,7 @@ public static partial class SequenceAssembler
                              && maxCount == 1
                              && (double)maxSize / numAtoms >= threshold;
 
-            sb.Append(committed ? maxResidue : ambiguous);
+            if (committed) sb.Append(maxResidue); else sb.Append(ambiguous);
         }
 
         return sb.ToString();

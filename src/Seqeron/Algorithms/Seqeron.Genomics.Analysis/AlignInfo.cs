@@ -97,53 +97,7 @@ public sealed class SummaryInfo
 
     // dumb_consensus / gap_consensus differ in the letters they count
     private string Consensus(double threshold, string ambiguous, bool requireMultiple, bool countGaps)
-    {
-        var consensus = new StringBuilder();
-        int conLen = Alignment.GetAlignmentLength();
-        for (int n = 0; n < conLen; n++)
-        {
-            var atoms = new List<KeyValuePair<char, int>>();
-            int numAtoms = 0;
-            foreach (var record in Alignment)
-            {
-                if (n >= record.Length)
-                    continue;
-                char c = record.Seq[n];
-                if (!countGaps && (c == '-' || c == '.'))
-                    continue;
-                int at = atoms.FindIndex(a => a.Key == c);
-                if (at < 0)
-                    atoms.Add(new KeyValuePair<char, int>(c, 1));
-                else
-                    atoms[at] = new KeyValuePair<char, int>(c, atoms[at].Value + 1);
-                numAtoms++;
-            }
-
-            var maxAtoms = new List<char>();
-            int maxSize = 0;
-            foreach (var (atom, count) in atoms)
-            {
-                if (count > maxSize)
-                {
-                    maxAtoms = [atom];
-                    maxSize = count;
-                }
-                else if (count == maxSize)
-                {
-                    maxAtoms.Add(atom);
-                }
-            }
-
-            if (requireMultiple && numAtoms == 1)
-                consensus.Append(ambiguous);
-            else if (maxAtoms.Count == 1 && (double)maxSize / numAtoms >= threshold)
-                consensus.Append(maxAtoms[0]);
-            else
-                consensus.Append(ambiguous);
-        }
-
-        return consensus.ToString();
-    }
+        => SequenceAssembler.ComputeConsensusCore([.. Alignment.Select(r => r.Seq)], threshold, ambiguous, requireMultiple, ignoreCase: false, countGaps);
 
     /// <summary>
     /// <c>summary.dumb_consensus(threshold, ambiguous, require_multiple)</c>: per column the most common residue (gaps <c>-</c> and <c>.</c> not counted) when it is unique and its share of the counted residues is at least
