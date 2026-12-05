@@ -664,6 +664,57 @@ public sealed class BuildCancellationTests
     }
 
     [Test]
+    public void ARequestAtTheStartOfB3OfPh4_IsHonouredBeforeTheFirstChunkIsOpened_NoBlockIsReadAfterIt()
+    {
+        using var c = new ResumeCase(s_text);
+        using var cts = new CancellationTokenSource();
+        var counters = new IoCounters();
+        long readsAtRequest = -1;
+        SesaBuildOptions options = SesaRun.Tiny(3, 1) with
+        {
+            Counters = counters,
+            Cancellation = cts.Token,
+            LcpTrace = step =>
+            {
+                if (step != "b3") return;
+                readsAtRequest = counters.ReadCalls;
+                cts.Cancel();
+            },
+        };
+        Assert.Throws<OperationCanceledException>(() => SesaBuilder.Build(c.Input, c.Target, options));
+        Assert.That(readsAtRequest, Is.GreaterThanOrEqualTo(0), "B3 was reached");
+        Assert.That(counters.ReadCalls, Is.EqualTo(readsAtRequest), "the step looked at the token before it opened its first chunk: not a block was read after the request");
+        BuilderSupport.AssertNothingLeft("b3", c);
+    }
+
+    [Test]
+    public void ARequestAtTheStartOfTheMergeOfAnExternalLevel_IsHonouredBeforeTheFirstWindowIsWritten()
+    {
+        using var dir = new TempDir();
+        SaCase c = SaCase.Of(TestSupport.StringFamilies.RandomDna(1500, 2) + new string('a', 500));
+        string textPath = SaRun.WriteText(dir, c);
+        using MappedTextReader reader = MappedTextReader.Open(textPath, c.N, c.Bits);
+        using var cts = new CancellationTokenSource();
+        var counters = new IoCounters();
+        (long, long, long, long, long, long) mark = default;
+        ExtDcsOptions o = SaTiny.Dcs(dir.Sub("scratch"), 2, 1) with
+        {
+            Counters = counters,
+            Cancellation = cts.Token,
+            Trace = step =>
+            {
+                if (step != "merge") return;
+                mark = (counters.ReadBytes, counters.WriteBytes, counters.ReadCalls, counters.WriteCalls, counters.MappedWriteBytes, counters.MappedWindows);
+                cts.Cancel();
+            },
+        };
+        Assert.Throws<OperationCanceledException>(() => ExternalDcs.BuildRankFile(reader, DifferenceCover.Create(13), dir.File("r"), o));
+        Assert.That(mark, Is.Not.EqualTo(default((long, long, long, long, long, long))), "the merge was reached");
+        Assert.That((counters.ReadBytes, counters.WriteBytes, counters.ReadCalls, counters.WriteCalls, counters.MappedWriteBytes, counters.MappedWindows), Is.EqualTo(mark), "the merge looked at the token before its first window: nothing was read or written after the request");
+        Assert.That(File.Exists(dir.File("r")), Is.False);
+    }
+
+    [Test]
     public void ARequestThatComesAfterThePublication_CannotBeMade_ByAnythingThatTheBuildCalls_SoTheBuildReturnsItsResult()
     {
         // the last report is the last call that leaves the builder; after the rename the build only removes its scratch and returns: a token that is cancelled by a thread that is not the build's, at any moment, gives a cancel or a complete container (the fuzz test above)
