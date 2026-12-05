@@ -13,9 +13,13 @@ public static partial class SequenceAssembler
     /// <param name="Bubbles">Bubbles collapsed (simple + complex).</param>
     /// <param name="ComplexBubbles">Bubbles with more than two branches.</param>
     /// <param name="BubbleReads">Reads removed with collapsed bubble branches.</param>
+    /// <param name="DuplicateEdges">Edges deleted by <see cref="RemoveDuplicateStringGraphEdges"/> (SGA <c>SGDuplicateVisitor</c>; twins count too).</param>
+    /// <param name="InputStats">SGA <c>SGGraphStatsVisitor</c> of the read-level graph the clean-up received (after edge cap and duplicate removal).</param>
+    /// <param name="FinalStats">SGA <c>SGGraphStatsVisitor</c> of the final compacted graph (the "[Stats] Final graph" line of <c>sga assemble</c>).</param>
     public sealed record StringGraphCleanupResult(
         IReadOnlyList<bool> RemovedReads, IReadOnlyList<StringGraphEdge> Edges,
-        int SuperRepeatReads, int TipReads, int SmallRepeatEdges, int Bubbles, int ComplexBubbles, int BubbleReads);
+        int SuperRepeatReads, int TipReads, int SmallRepeatEdges, int Bubbles, int ComplexBubbles, int BubbleReads,
+        int DuplicateEdges = 0, StringGraphStats? InputStats = null, StringGraphStats? FinalStats = null);
 
     private const int SmallRepeatMaxEdges = 10;   // SGA SGSmallRepeatResolveVisitor: MAX_EDGES
     private const int BubbleSearchMaxNodes = 500; // SGA SGSearch::findVariantWalks: findCollapsedWalks(..., 500, ...)
@@ -60,6 +64,17 @@ public static partial class SequenceAssembler
         // (a) Edge cap / super repeats (applied while "loading" the graph).
         int superReads = 0;
         work = ApplyEdgeCap(work, reads, strands, opt.MaxEdges, out superReads);
+
+        // (a') SGDuplicateVisitor (SGUtil::loadASQG: after the super-repeat visitor, before the first stats line).
+        int duplicateEdges = 0;
+        if (opt.RemoveDuplicateEdges)
+        {
+            int before = work.Count;
+            work = RemoveDuplicateStringGraphEdges(work, doubleStranded).ToList();
+            duplicateEdges = before - work.Count;
+        }
+
+        var inputStats = GetStringGraphStats(total, work, doubleStranded);
 
         // (b) Tip trimming on the compacted graph, rounds without re-compaction.
         var graph = new CompactGraph(oriented, work, removed, strands, coverage);
@@ -123,7 +138,9 @@ public static partial class SequenceAssembler
             work = work.Where(e => !removed[e.From / strands] && !removed[e.To / strands]).ToList();
         }
 
-        return new StringGraphCleanupResult(removed, work, superReads, tipReads, smallEdges, bubbles, complex, bubbleReads);
+        var finalStats = CompactGraphStats(new CompactGraph(oriented, work, removed, strands, coverage));
+        return new StringGraphCleanupResult(removed, work, superReads, tipReads, smallEdges, bubbles, complex, bubbleReads,
+            duplicateEdges, inputStats, finalStats);
     }
 
     /// <summary>SGA <c>createEdgesFromOverlap</c> + <c>SGSuperRepeatVisitor</c>: edges are added in order unless an endpoint read already has more than maxEdges edges (both reads then become super repeats); finally all edges of super repeats are deleted.</summary>

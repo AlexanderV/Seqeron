@@ -7,9 +7,11 @@
 | tool | server | Method ID | doc |
 |------|--------|-----------|-----|
 | `align_read` | Alignment | `SequenceAssembler.AlignRead` | [doc](../../../../docs/mcp/tools/alignment/align_read.md) |
+| `align_read_pair` | Alignment | `SequenceAssembler.AlignReadPair` | [doc](../../../../docs/mcp/tools/alignment/align_read_pair.md) |
 | `alignment_statistics` | Alignment | `SequenceAligner.CalculateStatistics` | [doc](../../../../docs/mcp/tools/alignment/alignment_statistics.md) |
 | `assemble_de_bruijn` | Alignment | `SequenceAssembler.AssembleDeBruijn` | [doc](../../../../docs/mcp/tools/alignment/assemble_de_bruijn.md) |
 | `assemble_de_bruijn_multik` | Alignment | `SequenceAssembler.AssembleDeBruijnMultiK` | [doc](../../../../docs/mcp/tools/alignment/assemble_de_bruijn_multik.md) |
+| `assemble_de_bruijn_spades` | Alignment | `SequenceAssembler.AssembleDeBruijnSpades` | [doc](../../../../docs/mcp/tools/alignment/assemble_de_bruijn_spades.md) |
 | `assemble_olc` | Alignment | `SequenceAssembler.AssembleOLC` | [doc](../../../../docs/mcp/tools/alignment/assemble_olc.md) |
 | `assemble_string_graph` | Alignment | `SequenceAssembler.AssembleStringGraph` | [doc](../../../../docs/mcp/tools/alignment/assemble_string_graph.md) |
 | `assembly_stats` | Alignment | `SequenceAssembler.CalculateStats` | [doc](../../../../docs/mcp/tools/alignment/assembly_stats.md) |
@@ -42,6 +44,7 @@
 | `find_maximal_non_branching_paths` | Alignment | `SequenceAssembler.FindMaximalNonBranchingPaths` | [doc](../../../../docs/mcp/tools/alignment/find_maximal_non_branching_paths.md) |
 | `find_overlap` | Alignment | `SequenceAssembler.FindOverlap` | [doc](../../../../docs/mcp/tools/alignment/find_overlap.md) |
 | `find_overlap_gapped` | Alignment | `SequenceAssembler.FindOverlapGapped` | [doc](../../../../docs/mcp/tools/alignment/find_overlap_gapped.md) |
+| `find_overlaps_fm_index` | Alignment | `SequenceAssembler.FindOverlapsFmIndex` | [doc](../../../../docs/mcp/tools/alignment/find_overlaps_fm_index.md) |
 | `find_with_edits` | Alignment | `ApproximateMatcher.FindWithEdits` | [doc](../../../../docs/mcp/tools/alignment/find_with_edits.md) |
 | `find_with_mismatches` | Alignment | `ApproximateMatcher.FindWithMismatches` | [doc](../../../../docs/mcp/tools/alignment/find_with_mismatches.md) |
 | `format_alignment` | Alignment | `SequenceAligner.FormatAlignment` | [doc](../../../../docs/mcp/tools/alignment/format_alignment.md) |
@@ -61,10 +64,12 @@
 | `protein_local_align` | Alignment | `ProteinAligner.LocalAlignAffine` | [doc](../../../../docs/mcp/tools/alignment/protein_local_align.md) |
 | `quality_trim_index` | Alignment | `SequenceAssembler.QualityTrimIndex` | [doc](../../../../docs/mcp/tools/alignment/quality_trim_index.md) |
 | `quality_trim_reads` | Alignment | `SequenceAssembler.QualityTrimReads` | [doc](../../../../docs/mcp/tools/alignment/quality_trim_reads.md) |
+| `resolve_repeats_with_long_reads` | Alignment | `SequenceAssembler.ResolveRepeatsWithLongReads` | [doc](../../../../docs/mcp/tools/alignment/resolve_repeats_with_long_reads.md) |
 | `resolve_repeats_with_read_pairs` | Alignment | `SequenceAssembler.ResolveRepeatsWithReadPairs` | [doc](../../../../docs/mcp/tools/alignment/resolve_repeats_with_read_pairs.md) |
 | `scaffold_contigs` | Alignment | `SequenceAssembler.Scaffold` | [doc](../../../../docs/mcp/tools/alignment/scaffold_contigs.md) |
 | `semi_global_align` | Alignment | `SequenceAligner.SemiGlobalAlign` | [doc](../../../../docs/mcp/tools/alignment/semi_global_align.md) |
 | `sequence_identity` | Alignment | `SequenceAssembler.CalculateIdentity` | [doc](../../../../docs/mcp/tools/alignment/sequence_identity.md) |
+| `string_graph_stats` | Alignment | `SequenceAssembler.GetStringGraphStats` | [doc](../../../../docs/mcp/tools/alignment/string_graph_stats.md) |
 | `transitive_reduce_links` | Alignment | `SequenceAssembler.TransitiveReduceLinks` | [doc](../../../../docs/mcp/tools/alignment/transitive_reduce_links.md) |
 | `transitive_reduce_string_graph` | Alignment | `SequenceAssembler.TransitiveReduceStringGraph` | [doc](../../../../docs/mcp/tools/alignment/transitive_reduce_string_graph.md) |
 | `trim_adapters` | Alignment | `SequenceAssembler.TrimAdapters` | [doc](../../../../docs/mcp/tools/alignment/trim_adapters.md) |

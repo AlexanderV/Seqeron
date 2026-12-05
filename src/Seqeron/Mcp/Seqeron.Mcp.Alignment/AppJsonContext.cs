@@ -73,6 +73,10 @@ namespace Seqeron.Mcp.Alignment;
 [JsonSerializable(typeof(StringGraphEdgeDto))]
 [JsonSerializable(typeof(StringGraphEdgesResult))]
 [JsonSerializable(typeof(StringGraphCleanupDto))]
+[JsonSerializable(typeof(ReadPairIndexDto))]
+[JsonSerializable(typeof(ReadPairIndexDto[]))]
+[JsonSerializable(typeof(FmOverlapResultDto))]
+[JsonSerializable(typeof(StringGraphStatsDto))]
 [JsonSerializable(typeof(GapObservationStdDevResult))]
 public partial class AppJsonContext : JsonSerializerContext
 {

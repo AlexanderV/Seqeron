@@ -63,6 +63,7 @@
 | `parse_busco_score_cutoffs` | Chromosome | `GenomeAssemblyAnalyzer.ParseBuscoScoreCutoffs` | [doc](../../../../docs/mcp/tools/chromosome/parse_busco_score_cutoffs.md) |
 | `predict_g_bands` | Chromosome | `ChromosomeAnalyzer.PredictGBands` | [doc](../../../../docs/mcp/tools/chromosome/predict_g_bands.md) |
 | `repeat_content` | Chromosome | `GenomeAssemblyAnalyzer.CalculateRepeatContent` | [doc](../../../../docs/mcp/tools/chromosome/repeat_content.md) |
+| `show_snps_assemblies` | Chromosome | `GenomeAssemblyAnalyzer.ShowSnps` | [doc](../../../../docs/mcp/tools/chromosome/show_snps_assemblies.md) |
 | `sort_by_length` | Chromosome | `GenomeAssemblyAnalyzer.SortByLength` | [doc](../../../../docs/mcp/tools/chromosome/sort_by_length.md) |
 | `window_masker_thresholds` | Chromosome | `GenomeAssemblyAnalyzer.ComputeWindowMaskerThresholds` | [doc](../../../../docs/mcp/tools/chromosome/window_masker_thresholds.md) |
 | `windowmasker_counts` | Chromosome | `GenomeAssemblyAnalyzer.GenerateWindowMaskerCounts` | [doc](../../../../docs/mcp/tools/chromosome/windowmasker_counts.md) |

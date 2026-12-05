@@ -19,6 +19,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "alignment_statistics",
         "assemble_de_bruijn",
         "assemble_de_bruijn_multik",
+        "assemble_de_bruijn_spades",
         "assemble_olc",
         "assemble_string_graph",
         "assembly_stats",
@@ -80,5 +81,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "gap_observation_std_dev",
         "place_read_pairs",
         "transitive_reduce_string_graph",
+        "find_overlaps_fm_index",
+        "string_graph_stats",
     };
 }

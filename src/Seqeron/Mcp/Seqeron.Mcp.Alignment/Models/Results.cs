@@ -114,7 +114,21 @@ public record StringGraphResultDto(
     int Unitigs,
     int ComplexBubbles = 0,
     int SmallRepeatEdges = 0,
-    int SuperRepeatReads = 0);
+    int SuperRepeatReads = 0,
+    int DuplicateEdges = 0,
+    string? InputStats = null,
+    string? FinalStats = null);
+
+/// <summary>A pair of read indices (identical or reverse-complement-identical reads).</summary>
+public record ReadPairIndexDto(int Read, int Other);
+
+/// <summary>SGA FM-index overlap step (<c>find_overlaps_fm_index</c>): overlaps, containment flags, identical read pairs.</summary>
+public record FmOverlapResultDto(
+    OverlapDto[] Overlaps, bool[] IsSubstring, ReadPairIndexDto[] Identical, bool[] ContainedReads, int[] SearchAborted);
+
+/// <summary>SGA <c>SGGraphStatsVisitor</c> statistics (<c>string_graph_stats</c>); <c>Summary</c> is SGA's printf line.</summary>
+public record StringGraphStatsDto(
+    int Vertices, int Edges, int Islands, int Tips, int Monobranch, int Dibranch, int Simple, long SumEdgeLength, string Summary);
 
 /// <summary>Pairwise read overlap.</summary>
 public record OverlapDto(
@@ -281,7 +295,7 @@ public record StringGraphEdgesResult(StringGraphEdgeDto[] Edges);
 /// <summary>Outcome of the SGA graph clean-up (<c>clean_string_graph</c>).</summary>
 public record StringGraphCleanupDto(
     bool[] RemovedReads, StringGraphEdgeDto[] Edges, int SuperRepeatReads, int TipReads, int SmallRepeatEdges,
-    int Bubbles, int ComplexBubbles, int BubbleReads);
+    int Bubbles, int ComplexBubbles, int BubbleReads, int DuplicateEdges = 0, string? InputStats = null, string? FinalStats = null);
 
 /// <summary>BESST <c>stddev_given_d</c>.</summary>
 public record GapObservationStdDevResult(double StdDev);
