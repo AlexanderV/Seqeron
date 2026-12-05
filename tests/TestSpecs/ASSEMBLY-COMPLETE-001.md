@@ -283,3 +283,8 @@ Default flip: the tests that locked `-comp_based_stats 0` behaviour (`GenomeAsse
 - Fuzz: `AssemblyR4Wp11bFuzzTests.HmmerFilters_RandomProteins_ScoresFiniteOrderedAndCascadeMonotone`, `BuscoDatasetVersions_RandomRows_CountsAlwaysPartitionTheProfiles`.
 - MCP: `assess_profile_completeness` (`datasetVersion`, `hmmerFilters`, `f1`, `f2`, `f3`, `biasFilter`), `classify_profile_domain_rows` and `parse_busco_length_cutoffs` (`datasetVersion`).
 Evidence: `docs/Evidence/ASSEMBLY-COMPLETE-001-Evidence.md` (R4-WP11b).
+
+## R4-WP10b tests (2026-12-05): miniprot search layer (F620-F623)
+
+`GenomeAssemblyAnalyzer_MiniprotIndex_R4WP10b_Tests`: `MapMiniprotProtein_MatchesOracle_AllStages` (150 cases of `miniprot_index_oracle.py`: block offsets, strand sketches, `n_kb`, query sketch, `max_occ`, anchors, pre-chain, chains, regions, extensions, refined anchors, windows), `HitSelection_MatchesOracle_SortParentSecondaryMultiExon` (120 sets), `SketchMiniprotProtein_HandComputedHashAndSampling` (hash 0x93E by hand, X / `*` reset the k-mer, `-M` sampling subset, k range), `SketchMiniprotNucleotides_OnlyCleanOrfsAreIndexed`, `BuildMiniprotIndex_CountsBlocksOfBothStrands_AndLocatesThem`, `MapMiniprotProtein_RecoversAPlantedSplicedGene_AndWindowsCoverIt`, `FindSplicedProteinHits_MiniprotSearch_FindsThePlantedGene_OnBothStrands` (exons, GT-AG, mirrored on the minus strand), `FindSplicedProteinHits_MiniprotSearch_OutputFiltersKeepOnlyNearBestLoci`. Fuzz: `AssemblyMiniprotIndexFuzzTests` (3). MCP: `MiniprotSearchToolsTests` (`map_miniprot_protein`, `find_spliced_protein_hits` search = miniprot, validation); `ToolRegistrationContractTests` lists `map_miniprot_protein`.
+Evidence: `docs/Evidence/ASSEMBLY-COMPLETE-001-Evidence.md` (R4-WP10b).
