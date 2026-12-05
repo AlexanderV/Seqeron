@@ -39,7 +39,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.AssembleDeBruijnSpades",
     "docPath": "docs/mcp/tools/alignment/assemble_de_bruijn_spades.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L123"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L135"
   },
   {
     "tool": "assemble_olc",

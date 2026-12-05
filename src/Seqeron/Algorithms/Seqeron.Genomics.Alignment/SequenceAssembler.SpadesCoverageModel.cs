@@ -90,7 +90,7 @@ public static partial class SequenceAssembler
     private sealed class SpadesKmerModel
     {
         private const int MaxCopy = 10;
-        private const int MaxEmIterations = 100;
+        private const int MaxEmIterations = 1000;
         public bool Converged;
         public ulong ErrorThreshold, LowThreshold, GenomeSize;
         public double MeanCoverage, SdCoverage;
