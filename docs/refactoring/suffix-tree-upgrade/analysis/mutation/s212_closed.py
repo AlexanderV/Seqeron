@@ -1,2 +1,36 @@
-# Mutants of the audit of S2.12 (make_s212_mutants.py) that survived the first pass and are killed since by a test added for them (id -> the test). Filled by the closing of the audit.
-CLOSED = {}
+# Mutants of the audit of S2.12 (make_s212_mutants.py) that survived the first pass (stage 1 only, the classes that own the code) and are killed since by a test that was added or widened for them, or that was in a class that the first stage did not run (id -> the test).
+# Filled by the closing of the audit; quoted in PROGRESS-S2.md (S2 2026-12-05 S2.12 agent hand-off).
+CLOSED = {
+    's212_F04': 'BuildOptionsValidationTests.TheCombinationsThatTheBuilderRefuses_AreArgumentExceptions_ByName_BeforeAnyFileIsMade: every refusal is now also made through the seam of the tests, which fails if the internal builder (which has a rule of its own for RMQ with Resume) is reached, and the message names EsaBuildOptions.IncludeRmq',
+    's212_F05': 'the same test: a stream with Resume (the message names EsaBuildOptions.Resume; the internal builder is not reached)',
+    's212_F08': 'BuildOptionsValidationTests.AnEmptyOrUnusableTargetPath_IsAnArgumentException_ByName("bad\\0name.sesa"): the message says "null character" (the later GetFullPath refuses the same target with another message), and the internal builder is not reached',
+    's212_F09': 'BuildOptionsValidationTests.ATargetThatIsADirectory_OrEndsInASeparator_IsRefused_BeforeTheBuildRuns: the message says "directory separator"',
+    's212_F14': 'BuildOptionsValidationTests.ATextFileAboveTheDesignLimit_IsRefused_WithAMessageThatNamesTheLimit_BeforeAnyFileIsMade: the internal builder is not reached (it would scan the 4 GB first and refuse at the end of pass 1)',
+    's212_F15': 'BuildOptionsValidationTests.AMissingInputFile_IsAFileNotFoundException_BeforeAnyFileIsMade: the internal builder is not reached',
+    's212_F16': 'BuildOptionsValidationTests.AScratchDirectoryThatIsMissing_IsAFile_OrCannotBeWrittenTo_IsAnArgumentException_ByName: the message says "is a file"',
+    's212_F17': 'the same test: the message says "does not exist" (the probe that follows refuses the same directory with "cannot be written to")',
+    's212_F20': 'BuildOptionsValidationTests.AnInputThatNoFactoryMade_IsAnArgumentException_ByName: the internal builder is not reached',
+    's212_D01': 'FacadeFamiliesTests.TheBuilderOptionsThatTheFacadeSets_ReachTheInternalBuilder (the class was not in the first-stage filter of the mutant)',
+    's212_R10': 'BuildResultTests.EveryFieldOfTheResult_IsTheFieldOfWhatTheInternalBuilderReportedForThisVeryBuild: the twelve seconds against the internal result of the same build (the earlier test compared a second build, whose seconds differ)',
+    's212_R11': 'the same test: the RssAnon peak is the internal one and is not null where /proc tells',
+    's212_P03': 'BuildProgressTests.TheSink_PassesTheBoundariesAlways_ThrottlesWhatLiesBetween_AndNeverLetsAFractionGoBack (the builder reports fractions that never go back, so only the sink itself can show the rule)',
+    's212_C01': 'BuildCancellationTests.ATokenCancelledBeforeTheCall_WinsOverALockThatAnotherBuildHolds_BecauseItThrowsBeforeTheLockIsTried (the later look at the token would have thrown too, after the lock was tried)',
+    's212_C02': 'BuildCancellationTests.ACancelRequestedByTheReportOfTheEndOfAPhase_IsHonouredThere_NothingIsReadOrWrittenAfterIt_AndNoLaterPhaseBegins: no hook point is reached after the request',
+    's212_C03': 'BuildCancellationTests.ACancelAtEveryHookPoint_...: nothing is read, written or flushed between the request made by a hook and the exception (the counters at the request and at the end are equal)',
+    's212_C04': 'BuildCancellationTests.ARequestMadeBetweenThePassesOfPh0_StopsTheBuildBeforeTheContainerIsCreated (a spy on the creation of the container)',
+    's212_C06': 'BuildCancellationTests.ACancelRequestedByTheLastReport_IsHonoured_ItIsTheLastPlaceBeforeThePublication (the test that was there accepted both outcomes)',
+    's212_C19': 'CancellationPlumbingLintTests.EveryCallOfTheChecksumPass_AndOfTheRmqWriter_PassesTheToken (a request during the pass cannot be placed without a clock: the call is read as text, and was red on the four calls of the verification and the commit of a resumable build, which are fixed with it)',
+    's212_C20': 'BuildCancellationTests.TheInternalBuilder_RefusesRmqWithResume_BeforeAnyFileIsMade_AsThePathOfTheExperimentsNeedsIt',
+    's212_X08': 'BuildCancellationTests.AfterARequestAtAnyOperationOfTheBuild(1, 60000) and AfterARequestInPh1OrPh2Ph3_NoMoreThanOneTaskPerWorkerIsStarted("scan", 250000): a text with more chunks than workers in the partition',
+    's212_X09': 'BuildCancellationTests.TheSampleRanksOfPh1_BeginNoLevel_WhenTheTokenIsCancelledBeforeThem_NoTaskIsStartedAndNothingIsLeft (the stage alone, with a token that is cancelled)',
+    's212_X15': 'BuildCancellationTests.ThePassOfDistOverItsSource_StopsAtTheBlockAfterTheRequest_AndNotAtTheEndOfThePass (a request at the fifth read of 200)',
+    's212_X18': 'BuildCancellationTests.ARequestAtTheStartOfB2OfPh4_IsHonouredBeforeTheFirstChunkIsOpened_NothingIsReadAfterIt',
+    's212_X19': 'BuildCancellationTests.AfterARequestAtAnyOperationOfTheBuild(1, -20000): chunks of 8,000 positions read in blocks of two tuples',
+    's212_X26': 'BuildCancellationTests.EveryStageThatLoopsOverTheDataStopsAtACancelledToken_InsideItsOwnLoop (the checksum pass with a view of 7 bytes)',
+    's212_X27': 'BuildCancellationTests.TheSampleRanksOfPh1_ReportNothingAndReadNothing_WhenTheTokenIsCancelledBeforeThem',
+    's212_X28': 'BuildCancellationTests.ACancelRequestedByTheReportOfTheEndOfAPhase_...: the report (SuffixArray, 0) is not made after the request',
+    's212_B08': 'BuildLockTests.AFileThatMatchesTheBuildsFileOnlyInItsLength_OrOnlyInItsHeaderPage_IsNotPublished("right header page, wrong length")',
+    's212_B09': 'the same test ("right length, wrong header page")',
+    's212_B13': 'SesaResume1b9eTests.ThePublication_SyncsOnceAfterTheHeaderAndOnceAfterTheMagic_AndNotAtAllWithoutTheFsync (the class was not in the first-stage filter of the mutant)',
+    's212_H04': 'HeldOutputFileTests.AHeldFileThatGrew_IsMappedFromTheHandle_NotFromWhateverThePathNamesNow',
+}

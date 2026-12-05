@@ -467,6 +467,33 @@ public sealed class BuildLockTests
         }
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ATemporaryFileThatIsGoneAtTheRename_IsNotPublished_AndTheRefusalSaysThatItIsGone(bool resume)
+    {
+        using var c = new ResumeCase(s_text);
+        string aside = c.Tmp + ".aside";
+        SesaBuildOptions options = SesaRun.Tiny(2, 2) with
+        {
+            Resume = resume,
+            Hook = name =>
+            {
+                if (name == SesaHooks.MagicWritten) File.Move(c.Tmp, aside); // somebody takes the file away and puts nothing in its place
+            },
+        };
+        Exception? e = BuilderSupport.Run(() => SesaBuilder.Build(c.Input, c.Target, options));
+        try
+        {
+            Assert.That(e, Is.InstanceOf<IOException>(), BuilderSupport.Describe(e));
+            Assert.That(e!.Message, Does.Contain("is gone").And.Contain(c.Tmp));
+            Assert.That(File.Exists(c.Target), Is.False, "nothing was published");
+        }
+        finally
+        {
+            File.Delete(aside);
+        }
+    }
+
     // ------------------------------------------------------------------ the lock itself
 
     [Test]
@@ -483,6 +510,31 @@ public sealed class BuildLockTests
             Assert.That(first.Path, Is.EqualTo(lockPath));
         }
         Assert.That(File.Exists(lockPath), Is.False);
+    }
+
+    [Test]
+    public void TheHolder_RemovesTheName_WhileItStillHoldsTheLock_AndGivesTheLockUpAfterwards()
+    {
+        using var dir = new TempDir();
+        string lockPath = dir.File("x.sesa.lock");
+        bool heldAtRemoval = false, nameThereAtRemoval = false;
+        SesaBuildLock held = SesaBuildLock.Acquire(lockPath, beforeRemove: () =>
+        {
+            nameThereAtRemoval = File.Exists(lockPath);
+            try
+            {
+                using var other = new FileStream(lockPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1);
+            }
+            catch (IOException)
+            {
+                heldAtRemoval = true; // nobody else can take it yet: a file that is removed after the lock is given up could be the one that the next holder has just made
+            }
+        });
+        held.Dispose();
+        Assert.That((nameThereAtRemoval, heldAtRemoval), Is.EqualTo((true, true)), "at the moment of the removal the file is there and the lock is held");
+        Assert.That(File.Exists(lockPath), Is.False, "the name is gone");
+        using SesaBuildLock next = SesaBuildLock.Acquire(lockPath);
+        Assert.That(File.Exists(lockPath), Is.True, "and the lock is free for the next build");
     }
 
     [Test]

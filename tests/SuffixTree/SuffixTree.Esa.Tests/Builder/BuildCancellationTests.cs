@@ -201,7 +201,7 @@ public sealed class BuildCancellationTests
     [HangLimit(120)]
     public void ACancelWhileAStreamIsSpooled_OrAfterItIsPacked_RemovesTheSpoolAndTheScratch()
     {
-        foreach (int cancelAtRead in new[] { 1, 3, 100, -1 })
+        foreach ((bool fasta, int cancelAtRead) in new[] { (true, 1), (true, 3), (true, 100), (true, -1), (false, 1), (false, 3), (false, 100), (false, -1) })
         {
             using var c = new ResumeCase(s_text);
             string work = Directory.CreateTempSubdirectory("esa-work-").FullName;
@@ -209,10 +209,10 @@ public sealed class BuildCancellationTests
             {
                 using var cts = new CancellationTokenSource();
                 int reads = 0;
-                var stream = new CancellingStream(Encoding.Latin1.GetBytes(">r1\n" + s_text + "\n"), () => { if (++reads == cancelAtRead) cts.Cancel(); });
+                var stream = new CancellingStream(Encoding.Latin1.GetBytes(fasta ? ">r1\n" + s_text + "\n" : s_text), () => { if (++reads == cancelAtRead) cts.Cancel(); });
                 var counters = new IoCounters();
                 SesaBuildOptions options = SesaRun.Tiny(2, 2) with { TextBlockSymbols = 8, WorkDirectory = work, Counters = counters, Cancellation = cts.Token };
-                Exception? e = BuilderSupport.Run(() => SesaBuilder.Build(IIndexInput.FromStream(stream, new FastaOptions()), c.Target, options));
+                Exception? e = BuilderSupport.Run(() => SesaBuilder.Build(fasta ? IIndexInput.FromStream(stream, new FastaOptions()) : IIndexInput.FromStream(stream), c.Target, options));
                 if (cancelAtRead < 0)
                 {
                     Assert.That(e, Is.Null, "no request was made");
@@ -220,8 +220,8 @@ public sealed class BuildCancellationTests
                 }
                 else
                 {
-                    Assert.That(e, Is.InstanceOf<OperationCanceledException>(), $"read {cancelAtRead}: {BuilderSupport.Describe(e)}");
-                    Assert.That(reads, Is.LessThanOrEqualTo(cancelAtRead + 3), $"read {cancelAtRead}: the spool stopped at the next block (it did not read the stream to its end)");
+                    Assert.That(e, Is.InstanceOf<OperationCanceledException>(), $"{(fasta ? "FASTA" : "plain")} stream, read {cancelAtRead}: {BuilderSupport.Describe(e)}");
+                    Assert.That(reads, Is.LessThanOrEqualTo(cancelAtRead + 3), $"{(fasta ? "FASTA" : "plain")} stream, read {cancelAtRead}: the spool stopped at the next block (it did not read the stream to its end)");
                     BuilderSupport.AssertNothingLeft($"read {cancelAtRead}", c, scratchDirectory: work);
                     Assert.That(counters.ScratchLiveBytes, Is.Zero, "the spool is off the account");
                 }
@@ -621,6 +621,49 @@ public sealed class BuildCancellationTests
     }
 
     [Test]
+    public void TheSampleRanksOfPh1_BeginNoLevel_WhenTheTokenIsCancelledBeforeThem_NoTaskIsStartedAndNothingIsLeft()
+    {
+        using var dir = new TempDir();
+        SaCase c = SaCase.Of(TestSupport.StringFamilies.RandomDna(1500, 2) + new string('a', 500));
+        string textPath = SaRun.WriteText(dir, c);
+        using MappedTextReader reader = MappedTextReader.Open(textPath, c.N, c.Bits);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        string scratch = dir.Sub("scratch");
+        var steps = new List<string>();
+        ExtDcsOptions o = SaTiny.Dcs(scratch, 2, 2) with { Cancellation = cts.Token, Trace = steps.Add };
+        Assert.Throws<OperationCanceledException>(() => ExternalDcs.BuildRankFile(reader, DifferenceCover.Create(13), dir.File("r"), o));
+        Assert.That(steps, Is.Empty, "no task of a level was started: the level looked at the token first");
+        Assert.That(File.Exists(dir.File("r")), Is.False);
+        Assert.That(Directory.Exists(scratch), Is.False, "the scratch directory is removed (or was never made)");
+    }
+
+    [Test]
+    public void ARequestAtTheStartOfB2OfPh4_IsHonouredBeforeTheFirstChunkIsOpened_NothingIsReadAfterIt()
+    {
+        using var c = new ResumeCase(s_text);
+        using var cts = new CancellationTokenSource();
+        var counters = new IoCounters();
+        long readsAtRequest = -1, writesAtRequest = -1;
+        SesaBuildOptions options = SesaRun.Tiny(3, 1) with
+        {
+            Counters = counters,
+            Cancellation = cts.Token,
+            LcpTrace = step =>
+            {
+                if (step != "b2") return;
+                readsAtRequest = counters.ReadCalls;
+                writesAtRequest = counters.WriteCalls;
+                cts.Cancel();
+            },
+        };
+        Assert.Throws<OperationCanceledException>(() => SesaBuilder.Build(c.Input, c.Target, options));
+        Assert.That(readsAtRequest, Is.GreaterThanOrEqualTo(0), "B2 was reached");
+        Assert.That((counters.ReadCalls, counters.WriteCalls), Is.EqualTo((readsAtRequest, writesAtRequest)), "the worker looked at the token before it took its first chunk: not a block was read and not a byte was written after the request");
+        BuilderSupport.AssertNothingLeft("b2", c);
+    }
+
+    [Test]
     public void ARequestThatComesAfterThePublication_CannotBeMade_ByAnythingThatTheBuildCalls_SoTheBuildReturnsItsResult()
     {
         // the last report is the last call that leaves the builder; after the rename the build only removes its scratch and returns: a token that is cancelled by a thread that is not the build's, at any moment, gives a cancel or a complete container (the fuzz test above)
@@ -647,6 +690,20 @@ public sealed class BuildCancellationTests
             Assert.That(File.Exists(c.Lock), Is.True, "the other build's lock file is not touched");
         }
         Assert.That(File.Exists(c.Lock), Is.False);
+    }
+
+    [Test]
+    public void ATokenCancelledBeforeTheCall_IsHonouredBeforeAnyFileIsLookedAt_AndAfterTheArgumentsThatAreWrongInThemselves()
+    {
+        using var c = new ResumeCase(s_text);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        string before = BuilderSupport.Snapshot(c.OutDir);
+        Assert.Throws<OperationCanceledException>(() => EsaIndexBuilder.Build(IIndexInput.FromTextFile(Path.Combine(c.OutDir, "nothing.txt")), c.Target, null, null, cts.Token), "an input file that is missing is not looked for");
+        Assert.Throws<OperationCanceledException>(() => EsaIndexBuilder.Build(IIndexInput.FromTextFile(c.Input), Path.Combine(c.OutDir, "no-such-dir", "x.sesa"), null, null, cts.Token), "a directory that is missing is not looked for");
+        Assert.Throws<OperationCanceledException>(() => EsaIndexBuilder.Build(IIndexInput.FromTextFile(c.Input), c.Target, new EsaBuildOptions { ScratchDirectory = Path.Combine(c.OutDir, "no-such-scratch") }, null, cts.Token), "a scratch directory that is missing is not looked for");
+        Assert.Throws<ArgumentOutOfRangeException>(() => EsaIndexBuilder.Build(IIndexInput.FromTextFile(c.Input), c.Target, new EsaBuildOptions { Threads = 0 }, null, cts.Token), "an argument that is wrong in itself is refused first");
+        Assert.That(BuilderSupport.Snapshot(c.OutDir), Is.EqualTo(before));
     }
 
     [Test]

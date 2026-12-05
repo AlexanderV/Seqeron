@@ -14,16 +14,16 @@ F_FACADE = '(' + T + 'Builder.BuildOptionsValidationTests|' + T + 'Builder.Build
 CT = T + 'Builder.BuildCancellationTests.'
 LT = T + 'Builder.BuildLockTests.'
 # stage 1 runs the tests that are meant to kill the mutant (a class of the builder takes minutes: the fuzz and the hook loops are in stage 2 and in the hook filter below); a survivor of stage 1 goes on to stage 2
-F_LOCK = '(' + LT + 'ALock|' + LT + 'TheLock|' + LT + 'AStaleLockFile|' + LT + 'TheLockClass|' + T + 'External.SesaResumeFormatTests)'
-F_CANCEL = '(' + CT + 'AfterARequestAtAnyOperation|' + CT + 'ARequestMadeBetween|' + CT + 'TheSampleRanksOfPh1|' + CT + 'ATokenCancelled|' + CT + 'ACancelRequestedByThe|' + CT + 'TheInternalBuilder_Refuses|' + CT + 'ACancelRequestedAtTheBeginning|' + CT + 'AfterARequestInPh1|' + CT + 'ACancelInsideTheBlocks|' + CT + 'ACancelWhileAStream|' + CT + 'ThePh4Wrapper|' + CT + 'EveryStageThat|' + CT + 'ThroughThePublicBuilder|' + CT + 'ARequestThatComes)'
+F_LOCK = '(' + LT + 'TheHolder|' + LT + 'ALock|' + LT + 'TheLock|' + LT + 'AStaleLockFile|' + LT + 'TheLockClass|' + T + 'External.SesaResumeFormatTests)'
+F_CANCEL = '(' + CT + 'ARequestAtTheStartOfB2|' + T + 'Builder.CancellationPlumbingLintTests|' + CT + 'AfterARequestAtAnyOperation|' + CT + 'ARequestMadeBetween|' + CT + 'TheSampleRanksOfPh1|' + CT + 'ATokenCancelled|' + CT + 'ACancelRequestedByThe|' + CT + 'TheInternalBuilder_Refuses|' + CT + 'ACancelRequestedAtTheBeginning|' + CT + 'AfterARequestInPh1|' + CT + 'ACancelInsideTheBlocks|' + CT + 'ACancelWhileAStream|' + CT + 'ThePh4Wrapper|' + CT + 'EveryStageThat|' + CT + 'ThroughThePublicBuilder|' + CT + 'ARequestThatComes)'
 F_CANCEL_HOOKS = '(' + CT + 'ATokenCancelled|' + CT + 'ACancelRequestedByThe|' + CT + 'TheInternalBuilder_Refuses|' + CT + 'ACancelAtEveryHookPoint|' + CT + 'AnExistingCompleteContainer|' + CT + 'ACancelRequestedAtTheBeginning|' + CT + 'ARequestThatComes)'
 F_BUILDER = '(' + LT + 'AFileThatMatches|' + LT + 'TwoOverlappingBuilds|' + LT + 'TheReviewsTwo|' + LT + 'BuildsOfOneTarget|' + LT + 'TheHeaderAndTheMagic|' + LT + 'ALockHeldByALiveHandle|' + LT + 'TheLock_|' + T + 'External.SesaFailureTests)'
-F_HEADER = '(' + LT + 'TheHeaderAndTheMagic|' + LT + 'AFileThatMatches|' + T + 'External.SesaFailureTests)'
+F_HEADER = '(' + LT + 'ATemporaryFileThatIsGone|' + LT + 'TheHeaderAndTheMagic|' + LT + 'AFileThatMatches|' + T + 'External.SesaFailureTests)'
 # stage 2: the whole of the package and the tests of the builder that it shares code with; stage 3 is the same set as stage 2 of S2.11 for the builder classes
 STAGE2 = '(' + T + 'Builder.|' + T + 'External.SesaFailureTests|' + T + 'External.SesaResume1b9eTests|' + T + 'External.SesaResume1b9e1Tests|' + T + 'External.SesaBuilderTests|' + T + 'External.CountersTests|' + T + 'External.MappedOutputFileTests|' + T + 'Ingest.)&FullyQualifiedName!~Builder.BuildLockChildTests'
 STAGE3 = '(' + T + 'External.PackedTextWriterTests|' + T + 'External.SesaLayoutTests|' + T + 'External.FilesTests|' + T + 'External.FullDisk1b9dTests|' + T + 'External.Reservation1b9dTests|' + T + 'External.SesaVerifierTests|' + T + 'External.SesaGapTests|' + T + 'External.SesaGap1b9bTests|' + T + 'External.SesaGap1b9cTests)'
 # a check of the token matters to the tests that cancel: the classes of the cancellation, of the progress and of the facade (a test that never cancels cannot tell a check that was removed); the other classes of the package are stage 2 for the mutants of the lock and the handle
-STAGE2_CANCEL = '(' + T + 'Builder.BuildCancellationTests|' + T + 'Builder.BuildProgressTests|' + T + 'Builder.FacadeFamiliesTests|' + T + 'Builder.BuildResultTests|' + T + 'Builder.BuildOptionsValidationTests)'
+STAGE2_CANCEL = '(' + T + 'Builder.CancellationPlumbingLintTests|' + T + 'Builder.BuildCancellationTests|' + T + 'Builder.BuildProgressTests|' + T + 'Builder.FacadeFamiliesTests|' + T + 'Builder.BuildResultTests|' + T + 'Builder.BuildOptionsValidationTests)'
 # the mutants of the held handle and of the lock are about files that stay open and names that are replaced: the classes of the package that look at descriptors, mappings and the files that a build leaves
 STAGE2_HELD = '(' + T + 'Builder.|' + T + 'External.MappedOutputFileTests|' + T + 'External.SesaFailureTests|' + T + 'External.SesaAuditTests|' + T + 'External.SesaResume1b9eTests)&FullyQualifiedName!~Builder.BuildLockChildTests'
 M = []
@@ -65,7 +65,7 @@ m('D05', 'IncludePsi is not passed on', F, 'IncludePsi = options.IncludePsi,', '
 m('D06', 'IncludeRmq is not passed on', F, 'IncludeRmq = options.IncludeRmq,', 'IncludeRmq = false,', F_FACADE)
 m('D07', 'ChildCodec is not passed on', F, 'ChildCodec = options.ChildCodec is { } codec ? (ChildCodec)(int)codec : null,', 'ChildCodec = null,', '(' + T + 'Builder.FacadeFamiliesTests|' + T + 'Builder.BuildResultTests)')
 m('D08', 'the token is not passed on', F, 'Cancellation = cancellation,', 'Cancellation = default,', F_CANCEL)
-m('D09', 'the callback is not passed on', F, 'Progress = progress is null ? null : new ProgressSink', 'Progress = null ?? (progress is null ? null : null as Action<EsaBuildPhase, double>); _ = progress is null ? null : new ProgressSink', F_FACADE)
+m('D09', 'the callback is not passed on', F, 'Progress = progress is null ? null : new ProgressSink', 'Progress = true ? null : new ProgressSink', F_FACADE)
 m('D10', 'the experiment is not applied', F, 'if (seam?.Experiment is { } experiment) mapped = experiment(mapped);', '', '(' + T + 'Builder.FacadeFamiliesTests)')
 m('R01', 'the result says the length of the text is the size of the container', F, '            r.N,\n            r.Sigma,', '            r.FileSize,\n            r.Sigma,', F_FACADE)
 m('R02', 'the result has no alphabet size', F, '            r.Sigma,\n            r.FileSize,', '            0,\n            r.FileSize,', F_FACADE)
@@ -94,7 +94,7 @@ m('K05', 'the name that the holder before us removed is not looked for', L, 'if 
 m('K06', 'the lock is taken again without limit when the name is gone', L, 'if (File.Exists(path) || attempt == Attempts) return', 'if (File.Exists(path)) return', F_LOCK)
 m('K07', 'the holder does not remove the file', L, '            File.Delete(Path); // while it is still held', '            // File.Delete(Path); // while it is still held', F_LOCK)
 m('K08', 'the holder does not give the lock up', L, '        stream.Dispose();\n    }\n}', '    }\n}', F_LOCK)
-m('K09', 'the lock is given up before the file is removed', L, "        try\n        {\n            File.Delete(Path); // while it is still held", "        stream.Dispose();\n        try\n        {\n            File.Delete(Path); // while it is still held", F_LOCK)
+m('K09', 'the lock is given up before the file is removed', L, "        try\n        {\n            _beforeRemove?.Invoke();\n            File.Delete(Path); // while it is still held", "        stream.Dispose();\n        try\n        {\n            _beforeRemove?.Invoke();\n            File.Delete(Path); // while it is still held", F_LOCK)
 # ---------------------------------------------------------------- the builder: lock, handle, the file that is published
 B = 'External/Sesa/SesaBuilder.cs'
 m('B01', 'only a build with Resume takes the lock (the head of S2.11)', B, 'using SesaBuildLock gate = SesaBuildLock.Acquire(target + ".lock", target);', 'using SesaBuildLock? gate = options.Resume ? SesaBuildLock.Acquire(target + ".lock", target) : null;', F_BUILDER)

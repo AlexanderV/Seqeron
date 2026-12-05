@@ -35,6 +35,8 @@ public sealed class BuildProgressTests
             EsaBuildProgress[] of = [.. reports.Where(r => r.Phase == phase)];
             Assert.That(of[0].Fraction, Is.Zero, $"{label}: {phase} begins at 0");
             Assert.That(of[^1].Fraction, Is.EqualTo(1.0), $"{label}: {phase} ends at 1");
+            Assert.That(of.Count(r => r.Fraction == 0), Is.EqualTo(1), $"{label}: {phase} is reported at 0 once (its beginning)");
+            Assert.That(of.Count(r => r.Fraction == 1), Is.EqualTo(1), $"{label}: {phase} is reported at 1 once (its end, not the last block of a pass)");
             for (int i = 1; i < of.Length; i++) Assert.That(of[i].Fraction, Is.GreaterThanOrEqualTo(of[i - 1].Fraction), $"{label}: the fraction of {phase} never decreases");
             Assert.That(of.All(r => r.Fraction is >= 0 and <= 1), Is.True, $"{label}: {phase} stays in [0, 1]");
         }
@@ -115,9 +117,21 @@ public sealed class BuildProgressTests
     {
         using var c = new ResumeCase(Larger());
         var progress = new RecordingProgress();
-        var thread = new Thread(() => EsaIndexBuilder.Build(IIndexInput.FromTextFile(c.Input), c.Target, new EsaBuildOptions { Threads = 4, Fsync = false }, progress));
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                EsaIndexBuilder.Build(IIndexInput.FromTextFile(c.Input), c.Target, new EsaBuildOptions { Threads = 4, Fsync = false }, progress);
+            }
+            catch (Exception e) // a build that fails on this thread is a failure of the test, not a crash of the test host
+            {
+                failure = e;
+            }
+        });
         thread.Start();
         thread.Join();
+        Assert.That(failure, Is.Null, failure?.ToString());
         Assert.That(progress.Threads.Distinct().Count(), Is.EqualTo(1));
         Assert.That(progress.Threads.Distinct().Single(), Is.EqualTo(thread.ManagedThreadId));
     }
@@ -176,6 +190,21 @@ public sealed class BuildProgressTests
         Assert.That(BuilderSupport.ReadAll(c.Target), Is.EqualTo(BuilderSupport.Reference(s_text)));
         Assert.That(r.Resumed, Is.EqualTo(resumes), $"report {report}: the stages that were complete are used again");
         BuilderSupport.AssertNothingLeft("resumed", c, targetMayExist: true);
+    }
+
+    [Test]
+    public void TheElapsedTimeOfAReport_IsTheTimeSinceTheCallOfBuild()
+    {
+        using var c = new ResumeCase(s_text);
+        var progress = new RecordingProgress();
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        // the build is held for a quarter of a second after its text is packed: the reports after that point carry at least that much, none carries more than the call took
+        EsaIndexBuilder.BuildWith(IIndexInput.FromTextFile(c.Input), c.Target, BuilderSupport.Quick(), progress, new EsaBuildSeam { Experiment = o => o with { Hook = name => { if (name == SesaHooks.Packed) BuilderSupport.Pause(250); } } }, CancellationToken.None);
+        TimeSpan call = System.Diagnostics.Stopwatch.GetElapsedTime(t0);
+        IReadOnlyList<EsaBuildProgress> reports = progress.Reports;
+        Assert.That(reports[0].Elapsed, Is.LessThan(TimeSpan.FromMilliseconds(250)), "the first report is made soon after the call");
+        Assert.That(reports[^1].Elapsed, Is.GreaterThanOrEqualTo(TimeSpan.FromMilliseconds(250)), "the last report carries the time that the build was held");
+        Assert.That(reports.Max(r => r.Elapsed), Is.LessThanOrEqualTo(call), "no report carries more than the call took");
     }
 
     [Test]
