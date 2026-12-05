@@ -13,7 +13,11 @@ internal sealed class BuildResult
 
     internal required CompactLcp Lcp { get; init; }
 
-    internal required PreparedText Prepared { get; init; }
+    /// <summary>The prepared text of the byte form; null when the build read a packed text (<see cref="Packed"/>).</summary>
+    internal PreparedText? Prepared { get; init; }
+
+    /// <summary>The packed text of the packed form (work package S2.9); null for the byte form.</summary>
+    internal PackedDnaText? Packed { get; init; }
 
     internal long PrepareTicks { get; init; }
 
@@ -55,6 +59,51 @@ internal static class Pipeline
         TimeSpan jitLcp = System.Runtime.JitInfo.GetCompilationTime(currentThread: true) - jit0;
         long methodsLcp = System.Runtime.JitInfo.GetCompiledMethodCount(currentThread: true) - methods0;
         return new BuildResult { Sa = sa, Lcp = lcp, Prepared = prepared, PrepareTicks = t1 - t0, SaisTicks = t2 - t1, LcpTicks = t3 - t2, LcpJitSeconds = jitLcp.TotalSeconds, LcpJitMethods = methodsLcp };
+    }
+
+    /// <summary>
+    /// SA-IS and the direct LCP kernel over a packed text (work package S2.9; the pointer SA-IS kernel and the direct LCP kernel are what <c>EsaIndex.Build</c> runs): no text preparation (<c>PrepareTicks</c> is 0), the kernels read the packed bytes.
+    /// </summary>
+    internal static BuildResult BuildPacked(PackedDnaText text)
+    {
+        PackedStorage storage = text.Lease();
+        try
+        {
+            long t1 = Stopwatch.GetTimestamp();
+            int[] sa = SaisKernel.Build(storage);
+            long t2 = Stopwatch.GetTimestamp();
+            TimeSpan jit0 = System.Runtime.JitInfo.GetCompilationTime(currentThread: true);
+            long methods0 = System.Runtime.JitInfo.GetCompiledMethodCount(currentThread: true);
+            CompactLcp lcp;
+            using (var arena = new NativeArena()) lcp = LcpKernel.Build(storage, sa, arena);
+            long t3 = Stopwatch.GetTimestamp();
+            TimeSpan jitLcp = System.Runtime.JitInfo.GetCompilationTime(currentThread: true) - jit0;
+            long methodsLcp = System.Runtime.JitInfo.GetCompiledMethodCount(currentThread: true) - methods0;
+            return new BuildResult { Sa = sa, Lcp = lcp, Packed = text, PrepareTicks = 0, SaisTicks = t2 - t1, LcpTicks = t3 - t2, LcpJitSeconds = jitLcp.TotalSeconds, LcpJitMethods = methodsLcp };
+        }
+        finally
+        {
+            storage.Release();
+        }
+    }
+
+    /// <summary>The packed text of a file whose bytes are the text, made chunk by chunk with no string and no array of the whole text (work package S2.9).</summary>
+    internal static PackedDnaText LoadPacked(string path)
+    {
+        long length = new FileInfo(path).Length;
+        using var stream = File.OpenRead(path);
+        var buffer = new byte[1 << 16];
+        return PackedDnaText.Create(length, (span, start) =>
+        {
+            int done = 0;
+            while (done < span.Length)
+            {
+                int read = stream.Read(buffer, 0, Math.Min(buffer.Length, span.Length - done));
+                if (read <= 0) throw new EndOfStreamException("the file is shorter than its length");
+                for (int i = 0; i < read; i++) span[done + i] = (char)buffer[i];
+                done += read;
+            }
+        });
     }
 
     /// <summary>Loads a file whose bytes are the text (Latin-1 widening, no intermediate byte[] of the whole file).</summary>

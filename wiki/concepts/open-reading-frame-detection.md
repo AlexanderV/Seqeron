@@ -8,11 +8,12 @@ sources:
   - docs/Evidence/GENOMIC-ORF-001-Evidence.md
   - docs/algorithms/Analysis/Open_Reading_Frame_Detection.md
   - docs/algorithms/Annotation/ORF_Detection.md
+  - docs/Evidence/ANNOT-ORF-001-Evidence.md
   - docs/Validation/reports/ANNOT-ORF-001.md
   - docs/Validation/review-2026-09/B11.md
-source_commit: 8b85d3b5496273e86f3be2eef7f720a6ce7a257b
+source_commit: e8162ab6348ebc4582007a14602ec9a0a66a75f2
 created: 2026-07-09
-updated: 2026-11-25
+updated: 2026-12-03
 graph:
   relationships:
     - predicate: relates_to
@@ -25,7 +26,7 @@ graph:
 
 # Open reading frame detection (six-frame ATG→stop enumeration)
 
-> **Updated 2026-11-25 (B11 F1–F3, F41).** `GenomeAnnotator.FindOrfs` no longer has its own ORF engine: it delegates to `Translator.FindOrfs` (stop-to-stop, = EMBOSS `getorf -find 0`) / `Translator.FindStartToStopOrfs`; alternative initiators translate as Met, `requireStartCodon=false` keeps leading/stop-less regions, duplicate sub-ORFs are gone.
+> **Updated 2026-11-25 (B11 F1–F3, F41).** `GenomeAnnotator.FindOrfs` no longer has its own ORF engine: it delegates to `Translator.FindOrfs` (stop-to-stop, = EMBOSS `getorf -find 0`) / `Translator.FindStartToStopOrfs`; alternative initiators translate as Met, `requireStartCodon=false` keeps leading/stop-less regions, duplicate sub-ORFs are gone. Contract changes of F41: any non-IUPAC character raises `ArgumentException`; RNA `U` is read as `T`. Oracle 66,000 cases, 0 mismatches (`docs/Evidence/ANNOT-ORF-001-Evidence.md`). Prodigal translation tables are available through the `translationTable` overload (F55); since F61 (R4-1) the public overloads `FindOrfs(..., GeneticCode?, startCodons)` / `FindLongestOrfsPerFrame(..., GeneticCode?, startCodons)` take any NCBI genetic code (its stops, translation and own initiation codons) or an explicit start set (MCP `translationTable` / `startCodons`).
 
 
 **ORF detection** enumerates candidate protein-coding spans in a DNA sequence: each

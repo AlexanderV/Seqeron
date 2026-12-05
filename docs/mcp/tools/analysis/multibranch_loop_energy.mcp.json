@@ -40,7 +40,8 @@
         },
         "default": null,
         "description": "efn2 input: unpaired nucleotides between consecutive helices, 5'->3' starting after the closing pair"
-      }
+      },
+      "temperature": { "type": "number", "description": "Absolute temperature in Kelvin (default 310.15 = 37 C); Turner 2004 parameters rescaled with their enthalpies (linear model only; the NNDB efn2 model with unpairedBetweenHelices is 37 C only and rejects another temperature)", "default": 310.15, "exclusiveMinimum": 0 }
     },
     "required": [
       "numHelices",

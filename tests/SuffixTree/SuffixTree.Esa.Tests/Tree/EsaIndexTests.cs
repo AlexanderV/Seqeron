@@ -100,6 +100,7 @@ public class EsaIndexTests
     [Test]
     public void Build_NullText_Throws()
     {
-        Assert.That(() => EsaIndex.Build(null!), Throws.TypeOf<ArgumentNullException>());
+        Assert.That(() => EsaIndex.Build((string)null!), Throws.TypeOf<ArgumentNullException>());
+        Assert.That(() => EsaIndex.Build((PackedDnaText)null!), Throws.TypeOf<ArgumentNullException>());
     }
 }

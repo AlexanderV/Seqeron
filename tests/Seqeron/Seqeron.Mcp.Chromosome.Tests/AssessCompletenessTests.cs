@@ -26,6 +26,28 @@ public class AssessCompletenessTests
         Assert.Throws<ArgumentException>(() => ChromosomeTools.AssessCompleteness(asm, markers, coverageThreshold: -0.1));
         Assert.Throws<ArgumentException>(() => ChromosomeTools.AssessCompleteness(asm, markers, minLengthFraction: 2));
         Assert.Throws<ArgumentException>(() => ChromosomeTools.AssessCompleteness(asm, new List<NamedSequence> { new("m", "") }));
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.AssessCompleteness(asm, markers, seedWordSize: 3));
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.AssessCompleteness(asm, markers, maxEValue: 0));
+    }
+
+    [Test]
+    public void AssessCompleteness_SeedWordSizeAndMaxEValue_AreForwarded()
+    {
+        // 15 substitutions (every 20 bp) in a 300-bp marker leave no exact 28-mer but 19-bp runs: Missing at 28,
+        // Single at word 11 (BLAST E = 3.38e-138); a tighter E-value cut-off turns it Missing again.
+        string marker = Rep("ACGTTGCAGGCTAACCTTAGGCATCGATCGGATTACAGGCCATTAGC", 7)[..300];
+        var chars = marker.ToCharArray();
+        for (int i = 0; i < 15; i++)
+            chars[10 + 20 * i] = chars[10 + 20 * i] == 'A' ? 'T' : 'A';
+        var asm = new List<NamedSequence> { new("scaf", Rep("T", 100) + new string(chars) + Rep("T", 100)) };
+        var markers = new List<NamedSequence> { new("m1", marker) };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ChromosomeTools.AssessCompleteness(asm, markers).Missing, Is.EqualTo(1));
+            Assert.That(ChromosomeTools.AssessCompleteness(asm, markers, seedWordSize: 11).Complete, Is.EqualTo(1));
+            Assert.That(ChromosomeTools.AssessCompleteness(asm, markers, seedWordSize: 11, maxEValue: 1e-300).Missing, Is.EqualTo(1));
+        });
     }
 
     [Test]

@@ -5,7 +5,7 @@
 **Algorithm:** Gene Structure Prediction
 **Status:** ☐ In Progress
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-02-12
+**Last Updated:** 2026-12-03
 
 ---
 
@@ -183,6 +183,7 @@ None — all behaviors confirmed by evidence. No residual assumptions.
 - DetectAlternativeSplicing: SE / A5SS / A3SS / MXE relative to the reference introns (SUPPA/rMATS).
 - IsWithinCodingRegion: upstream in-frame AUG with no stop before the codon (stop included); frame in 0..2.
 - Tests: SpliceSitePredictor_PredictionReview_Tests (HBB Ensembl fixture, U12 typing, branch point, coding region).
+- B11 F35 (events) / F36 (`IsWithinCodingRegion`): requirements and oracle (0 mismatches on ~150,000 events and all positions x frames) are in rows R-AS-1..R-AS-3 of section 9. `DetectAlternativeSplicing` also has an overload with min/max intron and min exon; `MutuallyExclusiveExons` is a new event type.
 
 ## 7. A3 splice + open-reading-frame dynamic program (B11 F45, 2026-11)
 
@@ -196,3 +197,32 @@ None — all behaviors confirmed by evidence. No residual assumptions.
 | DP-4 | Ensembl coding introns, exact coordinates: ORF only >= 8/14, with hexamer exon score >= 10/14 (HBB 2, TP53 8) | measured, see Evidence |
 | DP-5 | No start codon / no reachable ORF -> null; invalid lengths / start -> ArgumentOutOfRange; exons + introns tile the input; exon phase = preceding coding nt mod 3 | contract |
 | DP-6 | MCP `predict_gene_structure` `model = splice_dp` delegates (CDS fields), unknown model / no ORF -> error, greedy unchanged | wrapper |
+| DP-8 | `allowUtrIntrons` (default false = unchanged): 5'/3' UTR introns by maximal non-overlapping net score, no frame constraint; whole-gene optimum = coding optimum + independent UTR optima; coding introns identical on/off; TP53 5' UTR intron 1 NOT recovered (documented) | exhaustive oracles 1,500 + 1,200 cases, 0 mismatches; Evidence R2-6b (F53) |
+| DP-7 | `MaxEntPriorIntronPenalty` = log2(179,438/8,415) + log2(180,957/8,465) = 8.8324 bits; measured vs the tuned default 12 on the 14 Ensembl introns: 7/14 (75 predicted) vs 8/14 (35), so the default stays 12 | Yeo & Burge 2004 Table 1; Evidence R2-6a (F52) |
+
+## 8. Retained-intron candidates (B11 F38 -> F43, audit A10, 2026-11/12)
+
+`FindRetainedIntronCandidates(sequence, minScore = 0.5)` and `FindRetainedIntronCandidates(sequence, RetainedIntronCriteria, minScore)`
+(MCP `find_retained_intron_candidates`, five optional parameters). Candidates = `PredictIntrons(minIntronLength, maxIntronLength, minScore)` filtered by
+sequence-level criteria. Retention itself is defined by intron-body read coverage (PIR) and cannot be established from sequence alone (Braunschweig 2014).
+
+| ID | Requirement | Evidence |
+|----|-------------|----------|
+| RI-1 | Defaults (`RetainedIntronCriteria()`): `RequireOpenReadingFrame` and `RequireLengthMultipleOf3` true, `MinIntronLength` 60; `MaxIntronLength`, `MaxIntronScore`, `MinGcFraction` are null = not applied (the source prints directions only, no cut-offs: no invented defaults). The 2-argument overload equals the default criteria | Braunschweig 2014 (PMC4216919); Jacob & Smith 2017 |
+| RI-2 | Frame criterion: for the intron starting at phase p in {0,1,2}, no complete codon of the grid at `Start - p` overlapping the intron (flanks from the sequence) is a stop (`GeneticCode.Standard`); pass if some phase passes; an in-frame stop is rejected | Jacob & Smith 2017 (retained introns keeping the ORF open escape NMD) |
+| RI-3 | Optional filters apply only when set: `MaxIntronLength` (upper bound), `MaxIntronScore` (score strictly below), `MinGcFraction` (G+C fraction at least) | Braunschweig 2014: shorter, more C/G rich, weaker sites |
+| RI-4 | Result is a subset of `PredictIntrons` output; T = U, case-insensitive; null/empty -> empty | contract |
+| RI-5 | MCP tool binds all five optional parameters and the default behaviour; description states that retention needs transcript evidence | wrapper |
+
+Oracle: independent Python filter applied to the C# introns vs C#: 300 random sequences, 50,343 predicted introns, 0 mismatches; HBB / TP53 / CFTR canonical-transcript windows
+(+-99 nt around introns <= 4 kb: 2 + 9 + 15 windows, Ensembl REST): C# == oracle in all 26 windows, 0 constitutive introns flagged.
+Tests: `SpliceSitePredictorMutationTests` region "FindRetainedIntronCandidates - sourced criteria" (3: default frame-compatibility, optional filters only when set, in-frame-stop rejection),
+`SpliceSitePredictorTests.FindRetainedIntronCandidates_ShortIntrons_FindsCandidates`, MCP `FindRetainedIntronCandidatesTests` (binding + optional filters).
+
+## 9. Alternative splicing events and coding-region test (B11 F35, F36, 2026-11)
+
+| ID | Requirement | Evidence |
+|----|-------------|----------|
+| R-AS-1 | `DetectAlternativeSplicing` reports events relative to the reference introns: SE (both directions), A5SS (shared acceptor), A3SS (shared donor), MXE (`MutuallyExclusiveExons`); no position buckets | SUPPA / rMATS definitions (Wang 2008; Shen 2014; Alamancos 2015) |
+| R-AS-2 | `IsWithinCodingRegion(sequence, position, frame)`: true when an upstream in-frame AUG exists with no in-frame stop before the codon of `position` (the stop codon itself is CDS); the 300-nt window is gone; `frame` outside 0..2 -> ArgumentOutOfRange | ORF definition; GFF3/INSDC stop inclusion; `GeneticCode.Standard` |
+| R-AS-3 | Independent oracle: 0 mismatches on ~150,000 events and ~110,000 coding positions (all positions x frames) | Evidence "B11 Review (2026-11)" |

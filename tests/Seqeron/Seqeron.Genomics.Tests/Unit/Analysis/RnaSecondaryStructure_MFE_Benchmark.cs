@@ -8,9 +8,12 @@ namespace Seqeron.Genomics.Tests.Unit.Analysis;
 public class RnaSecondaryStructure_MFE_Benchmark
 {
     /// <summary>
-    /// Benchmark: Classic O(L³) vs Optimized MFE for various RNA sequence lengths.
-    /// Optimizations: flat ArrayPool buffer, pre-indexed base positions,
-    /// sliding lower-bound pointers, pair-type lookup table.
+    /// Benchmark of the canonical Turner-2004 MFE engine for various RNA lengths: the scalar
+    /// <see cref="RnaSecondaryStructure.CalculateMinimumFreeEnergy"/> (fill only) against
+    /// <see cref="RnaSecondaryStructure.CalculateMfeStructure"/> (fill + traceback). Both run the same DP, so the
+    /// energies must agree; timings are printed only (no timing assertions, so the test cannot flake).
+    /// Optimizations: flat ArrayPool buffer, pre-indexed base positions, sliding lower-bound pointers,
+    /// pair-type lookup table.
     /// </summary>
     [Test]
     [Explicit("Benchmark — run manually")]
@@ -30,59 +33,50 @@ public class RnaSecondaryStructure_MFE_Benchmark
         const int warmup = 1;
         const int runs = 3;
 
-        Console.WriteLine("=== RNA MFE Benchmark: Classic vs Optimized ===\n");
-        Console.WriteLine($"{"Scenario",-20} {"Classic ms",12} {"Optimized ms",14} {"Speedup",10} {"Match",6}");
+        Console.WriteLine("=== RNA MFE Benchmark: fill only vs fill + traceback ===\n");
+        Console.WriteLine($"{"Scenario",-20} {"MFE ms",12} {"MFE+fold ms",14} {"Ratio",10}");
         Console.WriteLine(new string('-', 70));
 
         foreach (var (name, length, gc) in scenarios)
         {
             string seq = GenerateReproducibleRna(length, gc, seed: length * 31 + (int)(gc * 100));
 
-            // Warmup
             for (int w = 0; w < warmup; w++)
             {
-                RnaSecondaryStructure.CalculateMinimumFreeEnergyClassic(seq);
                 RnaSecondaryStructure.CalculateMinimumFreeEnergy(seq);
+                RnaSecondaryStructure.CalculateMfeStructure(seq);
             }
 
-            // Benchmark classic
-            var classicTimes = new double[runs];
-            double classicResult = 0;
+            var scalarTimes = new double[runs];
+            double scalar = 0;
             for (int r = 0; r < runs; r++)
             {
                 var sw = Stopwatch.StartNew();
-                classicResult = RnaSecondaryStructure.CalculateMinimumFreeEnergyClassic(seq);
+                scalar = RnaSecondaryStructure.CalculateMinimumFreeEnergy(seq);
                 sw.Stop();
-                classicTimes[r] = sw.Elapsed.TotalMilliseconds;
+                scalarTimes[r] = sw.Elapsed.TotalMilliseconds;
             }
 
-            // Benchmark optimized
-            var optimizedTimes = new double[runs];
-            double optimizedResult = 0;
+            var foldTimes = new double[runs];
+            RnaSecondaryStructure.MfeStructure folded = default;
             for (int r = 0; r < runs; r++)
             {
                 var sw = Stopwatch.StartNew();
-                optimizedResult = RnaSecondaryStructure.CalculateMinimumFreeEnergy(seq);
+                folded = RnaSecondaryStructure.CalculateMfeStructure(seq);
                 sw.Stop();
-                optimizedTimes[r] = sw.Elapsed.TotalMilliseconds;
+                foldTimes[r] = sw.Elapsed.TotalMilliseconds;
             }
 
-            double classicMedian = Median(classicTimes);
-            double optimizedMedian = Median(optimizedTimes);
-            double speedup = optimizedMedian > 0 ? classicMedian / optimizedMedian : 0;
+            double scalarMedian = Median(scalarTimes);
+            double foldMedian = Median(foldTimes);
+            double ratio = scalarMedian > 0 ? foldMedian / scalarMedian : 0;
+            Console.WriteLine($"{name,-20} {scalarMedian,12:F2} {foldMedian,14:F2} {ratio,9:F2}x  mfe={scalar:F2} fold={folded.FreeEnergy:F2}");
 
-            string bar = new string('█', (int)Math.Min(speedup * 5, 50));
-            Console.WriteLine($"{name,-20} {classicMedian,12:F2} {optimizedMedian,14:F2} {speedup,9:F2}×  c={classicResult:F2} o={optimizedResult:F2}");
-            Console.WriteLine($"  {bar}");
-
-            // NOTE: the two engines deliberately use DIFFERENT energy models — the optimized
-            // engine uses the full Turner 2004 nearest-neighbor model, while the classic
-            // baseline uses a simplified per-pair (Nussinov-style) energy. Their MFE scores
-            // are therefore NOT expected to be equal; this is a timing baseline only.
-            // Determinism check: re-running the optimized engine yields the identical score.
-            double optimizedAgain = RnaSecondaryStructure.CalculateMinimumFreeEnergy(seq);
-            Assert.That(optimizedAgain, Is.EqualTo(optimizedResult).Within(1e-9),
-                $"Optimized MFE must be deterministic for {name}: {optimizedResult} vs {optimizedAgain}");
+            // Both entry points run the same DP: identical energy, and a deterministic re-run.
+            Assert.That(folded.FreeEnergy, Is.EqualTo(scalar).Within(1e-9),
+                $"MFE and MFE structure energy must agree for {name}");
+            Assert.That(RnaSecondaryStructure.CalculateMinimumFreeEnergy(seq), Is.EqualTo(scalar).Within(1e-9),
+                $"MFE must be deterministic for {name}");
         }
     }
 

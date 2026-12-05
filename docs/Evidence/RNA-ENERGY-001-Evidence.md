@@ -382,3 +382,17 @@ NNDB-precision file): GGGAAACCC −1.12, GGGAUAAAUCCC −3.42 (NNDB hairpin exam
 Stage A: PASS-WITH-NOTES — §4.4 invariant 3 ("monotonic loop penalty") contradicted §3.4 (corrected); "invalid bases:
 undefined" replaced by the ViennaRNA convention; Wikipedia rows kept for orientation only. Stage B: FAIL (fixed) —
 F13–F17 above.
+
+## Temperature of the scalar energy functions (audit A6)
+
+`CalculateStemEnergy`, `CalculateHairpinLoopEnergy`, `CalculateInternalLoopEnergy`, `CalculateBulgeLoopEnergy`, the linear-model
+`CalculateMultibranchLoopEnergy`, `GetTerminalMismatchEnergy`, `GetDanglingEndEnergy`, `FindStemLoops` and `PredictStructure` take
+`temperature` (Kelvin, default 310.15), validated like `CalculateMinimumFreeEnergy` and routed through `TurnerModel` (ViennaRNA
+`RESCALE_dG`, source: ViennaRNA 2.7.2 `params/params.c`). Oracle: ViennaRNA 2.7.2 `eval_hp_loop` / `eval_int_loop` /
+`eval_structure` and `RNA.param(md)` (MLclosing/MLintern/TerminalAU) with `md.temperature` and the NNDB-precision parameter file.
+Sanity: `GGGAAAACCC (((....)))` = −5.00 / −2.99 / −2.02 / −0.14 / +2.30 kcal/mol at 273.15 / 298.15 / 310.15 / 333.15 / 363.15 K
+(engine agrees within 0.05); multibranch a + 3c = 11.76−3.15 = 8.61 at 273.15 K, 6.6 at 37 °C. Per-term agreement ≤ 0.03 (ViennaRNA
+truncates each rescaled term to integer dcal). Known limit: ViennaRNA truncates the per-nt asymmetry ninio(T) before multiplying by
+|n1−n2|, so very asymmetric interior loops differ by up to 0.075 at 363 K. Hairpin/bulge/interior loops > 30 nt keep the documented
+NNDB extrapolation (≈0.05 from ViennaRNA's X(30)+lxc·ln(n/30), larger at T≠37 °C). The efn2 multibranch overload and the coaxial stacking
+terms have no published enthalpies (A5) and remain 37 °C-only (the MCP tool rejects another temperature for the efn2 model).

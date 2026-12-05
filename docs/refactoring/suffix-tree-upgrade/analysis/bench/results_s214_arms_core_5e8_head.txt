@@ -1,0 +1,6 @@
+round 0 H: 101.221860509 s, RssAnon 351.25248 MB, ok
+== /tmp/stbench/s214/arms_core_5e8_head.tsv: 1 rounds, arms ['H']
+-- seconds
+   H      median    101.222  [101.222 - 101.222]  n=1
+-- rssanon_peak_mb
+   H      median    351.252  [351.252 - 351.252]  n=1

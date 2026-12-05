@@ -1,0 +1,36 @@
+R	sesa	total_s	392.314614787	s	g1000_build_new_mmapthr SesaBuilder.Build, inside the call
+R	sesa	wall_s	392.325037453	s	g1000_build_new_mmapthr around the call
+R	sesa	scan_s	5.700335502	s	g1000_build_new_mmapthr
+R	sesa	create_s	0.015702894	s	g1000_build_new_mmapthr
+R	sesa	pack_s	5.110948938	s	g1000_build_new_mmapthr
+R	sesa	ph1_s	7.5048808	s	g1000_build_new_mmapthr
+R	sesa	ph23_s	99.961037134	s	g1000_build_new_mmapthr
+R	sesa	ph45_s	186.774681677	s	g1000_build_new_mmapthr
+R	sesa	bwt_s	61.233650537	s	g1000_build_new_mmapthr
+R	sesa	psi_s	18.03895569	s	g1000_build_new_mmapthr
+R	sesa	crc_s	7.213021119	s	g1000_build_new_mmapthr
+R	sesa	seal_s	0.022387377	s	g1000_build_new_mmapthr
+R	sesa	n	1000000000	symbols	g1000_build_new_mmapthr sigma 4, 2 bits
+R	sesa	file_size	13250017793	bytes	g1000_build_new_mmapthr LCP U8, 0 overflow pairs
+R	sesa	grown_bytes	0	bytes	g1000_build_new_mmapthr growth none, creation Preallocated
+R	sesa	counted_read	39262328861	bytes	g1000_build_new_mmapthr explicit reads of the build (IoCounters)
+R	sesa	counted_write	28262208796	bytes	g1000_build_new_mmapthr explicit writes of the build (IoCounters)
+R	sesa	counted_mapped_write	14378902636	bytes	g1000_build_new_mmapthr writes through mapped windows (IoCounters)
+R	sesa	counted_reserved_write	0	bytes	g1000_build_new_mmapthr zeros written to reserve the growth
+R	sesa	scratch_peak	12000000000	bytes	g1000_build_new_mmapthr
+R	sesa	arena_peak	148743288	bytes	g1000_build_new_mmapthr
+R	sesa	proc_rchar	39380815840	bytes	g1000_build_new_mmapthr /proc/self/io over the call
+R	sesa	proc_wchar	28262209259	bytes	g1000_build_new_mmapthr
+R	sesa	proc_read_bytes	9901432832	bytes	g1000_build_new_mmapthr block-layer reads charged to the process
+R	sesa	proc_write_bytes	43373125632	bytes	g1000_build_new_mmapthr pages dirtied (a page that is written again counts again)
+R	sesa	dev_sectors_read	19343744	sectors	g1000_build_new_mmapthr /sys/block/vda/stat over the call (512 B)
+R	sesa	dev_sectors_written	84407240	sectors	g1000_build_new_mmapthr over the call
+R	sesa	dev_sectors_written_synced	84407320	sectors	g1000_build_new_mmapthr until the end of a sync after the call
+R	sesa	rssanon_peak_mb	190.623744	MB	g1000_build_new_mmapthr verdict Within
+R	sesa	rssanon_ph0_mb	12.242944	MB	g1000_build_new_mmapthr
+R	sesa	rssanon_ph1_mb	67.866624	MB	g1000_build_new_mmapthr
+R	sesa	rssanon_ph23_mb	123.891712	MB	g1000_build_new_mmapthr
+R	sesa	rssanon_ph45_mb	190.623744	MB	g1000_build_new_mmapthr
+R	sesa	rssanon_ph6_mb	55.635968	MB	g1000_build_new_mmapthr
+R	sesa	rssanon_seal_mb	52.412416	MB	g1000_build_new_mmapthr
+EXIT 0

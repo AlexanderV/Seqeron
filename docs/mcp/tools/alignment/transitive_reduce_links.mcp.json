@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "transitive_reduce_links",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.TransitiveReduceLinks",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2454",
+  "description": "Transitive reduction of bundled scaffold links (Huson, Reinert & Myers 2002, section 2.3): edges are tried longest first (ties: input order); an edge is removed when a path of at most maxMateEdges mate-edges through other contigs implies it within c standard deviations (the link's stdDev = sigma(e)), and its weight is added to the links of that path. Surviving links keep their input order. scaffold_contigs applies this itself with transitiveReduction = true.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "contigLengths": {
+        "type": "array",
+        "description": "Contig lengths (the contig-edge lengths).",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        }
+      },
+      "links": {
+        "type": "array",
+        "description": "Bundled links {contig1, contig2, gapSize, contig1Reversed?, contig2Reversed?, weight?, stdDev?}.",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "c": {
+        "type": "number",
+        "description": "The constant C of section 2.3, finite and >= 0 (default 3).",
+        "default": 3.0
+      },
+      "maxMateEdges": {
+        "type": "integer",
+        "description": "Maximum number of mate-edges in a reduction path (>= 2, default 5).",
+        "default": 5
+      }
+    },
+    "required": [
+      "contigLengths",
+      "links"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "links": {
+        "type": "array"
+      }
+    },
+    "required": [
+      "links"
+    ]
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "contigLengths or links is null"
+    },
+    {
+      "code": 4002,
+      "message": "c must be finite and >= 0"
+    },
+    {
+      "code": 4003,
+      "message": "maxMateEdges must be >= 2"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Long edge implied by a two-link path",
+      "input": {
+        "contigLengths": [
+          10,
+          10,
+          10
+        ],
+        "links": [
+          {
+            "contig1": 0,
+            "contig2": 1,
+            "gapSize": 5,
+            "weight": 1,
+            "stdDev": 1
+          },
+          {
+            "contig1": 1,
+            "contig2": 2,
+            "gapSize": 5,
+            "weight": 1,
+            "stdDev": 1
+          },
+          {
+            "contig1": 0,
+            "contig2": 2,
+            "gapSize": 20,
+            "weight": 3,
+            "stdDev": 1
+          }
+        ]
+      },
+      "output": {
+        "links": [
+          {
+            "contig1": 0,
+            "contig2": 1,
+            "gapSize": 5,
+            "contig1Reversed": false,
+            "contig2Reversed": false,
+            "weight": 4,
+            "stdDev": 1.0
+          },
+          {
+            "contig1": 1,
+            "contig2": 2,
+            "gapSize": 5,
+            "contig1Reversed": false,
+            "contig2Reversed": false,
+            "weight": 4,
+            "stdDev": 1.0
+          }
+        ]
+      }
+    }
+  ]
+}

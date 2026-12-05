@@ -66,7 +66,7 @@ internal sealed class DirectReport
 /// </para>
 /// <para>
 /// <b>When it gives up.</b> The scan gives up when more than a quarter of the ranks are long, or after <c>max(n / 32, EarlyAbortMinRanks)</c> ranks when more than half of them
-/// are long (a repeated text, a tiny alphabet): the three-pass kernel (<see cref="Build{TSym}"/>, linear in the worst case) is then the better algorithm and runs, so the result is always
+/// are long (a repeated text, a tiny alphabet): the three-pass kernel (<see cref="Build{TSym}(Buf{TSym}, int, Buf{int}, NativeArena, LcpTrace)"/>, linear in the worst case) is then the better algorithm and runs, so the result is always
 /// identical to <see cref="LcpReference"/> for a valid suffix array (same kind, same escape list, every entry) and the time is O(n).
 /// </para>
 /// <para>
@@ -111,6 +111,11 @@ internal static unsafe partial class LcpKernel
     /// <summary>Builds the compact LCP in suffix-array order with a three-pass fallback; <paramref name="trace"/> gets the scan in <c>PlcpTicks</c>, the per-rank resolution in <c>CountTicks</c> and, for the text-order resolution, its output in <c>OutputTicks</c>.</summary>
     internal static CompactLcp BuildDirect<TSym>(Buf<TSym> text, int n, Buf<int> sa, NativeArena arena, LcpTrace? trace = null, DirectReport? report = null)
         where TSym : unmanaged, IEquatable<TSym>
+        => BuildDirect(new BufLcpText<TSym>(text), n, sa, arena, trace, report);
+
+    /// <summary>The same over any text that the kernel can read (<see cref="ILcpText"/>).</summary>
+    internal static CompactLcp BuildDirect<TText>(TText text, int n, Buf<int> sa, NativeArena arena, LcpTrace? trace = null, DirectReport? report = null)
+        where TText : struct, ILcpText
     {
         ArgumentNullException.ThrowIfNull(arena);
         if (sa[0] != n) throw new ArgumentException("sa[0] must be n, the empty suffix", nameof(sa));
@@ -121,6 +126,11 @@ internal static unsafe partial class LcpKernel
     /// <summary>The direct algorithm; null when it gave up (see the type remarks), in which case nothing but arena memory was used (and it has been released again).</summary>
     internal static CompactLcp? TryDirect<TSym>(Buf<TSym> text, int n, Buf<int> sa, NativeArena arena, LcpTrace? trace = null, DirectReport? report = null)
         where TSym : unmanaged, IEquatable<TSym>
+        => TryDirect(new BufLcpText<TSym>(text), n, sa, arena, trace, report);
+
+    /// <summary>The direct algorithm over any text that the kernel can read; null when it gave up.</summary>
+    internal static CompactLcp? TryDirect<TText>(TText text, int n, Buf<int> sa, NativeArena arena, LcpTrace? trace = null, DirectReport? report = null)
+        where TText : struct, ILcpText
     {
         int longCap = n / LongFractionDivisor;
         int escapeCap = n / 16; // 16 * escapes <= n: the U8 rule of CompactLcp.SelectKind
@@ -195,10 +205,10 @@ internal static unsafe partial class LcpKernel
     /// rank is appended to <paramref name="longRanks"/>. Returns the number of long ranks, or -1 when there would be more than <paramref name="longCap"/> or the early exit (<see cref="EarlyAbortMinRanks"/>) fires.
     /// </summary>
     /// <exception cref="ArgumentException">An entry <c>sa[r]</c>, <c>r &gt;= 1</c>, is outside <c>[0, n)</c>.</exception>
-    private static int ScanDirect<TSym>(Buf<TSym> text, int n, Buf<int> sa, Buf<byte> dst, Buf<int> longRanks, int longCap)
-        where TSym : unmanaged, IEquatable<TSym>
+    private static int ScanDirect<TText>(TText text, int n, Buf<int> sa, Buf<byte> dst, Buf<int> longRanks, int longCap)
+        where TText : struct, ILcpText
     {
-        int width = Vector128<TSym>.Count;
+        int width = text.Width;
         int distance = LcpPrefetch.Direct;
         int previous = n;
         int longs = 0;
@@ -216,7 +226,7 @@ internal static unsafe partial class LcpKernel
             int v;
             if (limit >= width)
             {
-                v = EqualPrefix(text, previous, s);
+                v = text.EqualPrefix(previous, s);
                 if (v == width)
                 {
                     if (longs == longCap || (r >= probe && longs > (r >> 1))) return -1;
@@ -225,7 +235,7 @@ internal static unsafe partial class LcpKernel
             }
             else
             {
-                v = CommonPrefix(text, previous, s, limit);
+                v = text.CommonPrefix(previous, s, limit);
             }
 
             dst[r] = (byte)v;
@@ -242,8 +252,13 @@ internal static unsafe partial class LcpKernel
     /// </summary>
     internal static int ResolveLong<TSym>(Buf<TSym> text, int n, Buf<int> sa, Buf<byte> dst, Buf<int> longRanks, int longs, Buf<int> escapeRanks, Buf<int> escapeValues, int escapeCap, out long steps)
         where TSym : unmanaged, IEquatable<TSym>
+        => ResolveLong(new BufLcpText<TSym>(text), n, sa, dst, longRanks, longs, escapeRanks, escapeValues, escapeCap, out steps);
+
+    /// <summary>The same over any text that the kernel can read.</summary>
+    internal static int ResolveLong<TText>(TText text, int n, Buf<int> sa, Buf<byte> dst, Buf<int> longRanks, int longs, Buf<int> escapeRanks, Buf<int> escapeValues, int escapeCap, out long steps)
+        where TText : struct, ILcpText
     {
-        int width = Vector128<TSym>.Count;
+        int width = text.Width;
         int distance = LcpPrefetch.Resolve;
         int escapes = 0;
         long work = 0;
@@ -266,10 +281,10 @@ internal static unsafe partial class LcpKernel
             {
                 if (i + width > limit)
                 {
-                    while (i < limit && text[a + i].Equals(text[b + i])) i++;
+                    while (i < limit && text.Same(a + i, b + i)) i++;
                     break;
                 }
-                int c = EqualPrefix(text, a + i, b + i);
+                int c = text.EqualPrefix(a + i, b + i);
                 i += c;
                 if (c < width) break;
                 if (++work > budget)
@@ -303,10 +318,10 @@ internal static unsafe partial class LcpKernel
     /// and is released again.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    private static CompactLcp ResolveInTextOrder<TSym>(Buf<TSym> text, int n, Buf<int> sa, NativeArena arena, Buf<byte> dst, byte[] lcp8, int longs, Buf<int> longRanks, DirectReport? report)
-        where TSym : unmanaged, IEquatable<TSym>
+    private static CompactLcp ResolveInTextOrder<TText>(TText text, int n, Buf<int> sa, NativeArena arena, Buf<byte> dst, byte[] lcp8, int longs, Buf<int> longRanks, DirectReport? report)
+        where TText : struct, ILcpText
     {
-        int width = Vector128<TSym>.Count;
+        int width = text.Width;
         int words = (n + 63) >> 6;
         int mark = arena.Mark();
         Buf<int> values = arena.Allocate<int>(longs + 1, zero: false, "longValues"); // first the text positions, then (same memory) the LCP values
@@ -375,11 +390,11 @@ internal static unsafe partial class LcpKernel
                 {
                     if (l + width > limit)
                     {
-                        while (l < limit && text[j + l].Equals(text[p + l])) l++;
+                        while (l < limit && text.Same(j + l, p + l)) l++;
                         break;
                     }
 
-                    int c = EqualPrefix(text, j + l, p + l);
+                    int c = text.EqualPrefix(j + l, p + l);
                     l += c;
                     if (c < width) break;
                 }
@@ -527,7 +542,7 @@ internal static unsafe partial class LcpKernel
 
     /// <summary>The number of leading equal symbols of the two vectors at <paramref name="a"/> and <paramref name="b"/>, the vector width when all are equal. Both vectors must lie inside the text.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int EqualPrefix<TSym>(Buf<TSym> t, int a, int b)
+    internal static int EqualPrefix<TSym>(Buf<TSym> t, int a, int b)
         where TSym : unmanaged
     {
         uint equal = Vector128.Equals(t.LoadVector128(a), t.LoadVector128(b)).ExtractMostSignificantBits();

@@ -68,4 +68,4 @@ true)`); promoter strength is out of scope (use `PredictSigma70Promoters`, Promo
 - `Combinatorial/AnnotationCombinatorialTests.cs` (mismatches × spacer × box, 24 + 2)
 - `Snapshots/AnnotationSnapshotTests.cs` (lacUV5)
 - Heavy tier: `Properties/AnnotationProperties.cs`, `Metamorphic/AnnotationMetamorphicTests.cs`, `Fuzzing/AnnotationFuzzTests.cs`
-- MCP: `Seqeron.Mcp.Annotation.Tests/FindPromoterMotifsTests.cs`
+- MCP: `Seqeron.Mcp.Annotation.Tests/FindPromoterMotifsTests.cs` — `find_promoter_motifs` exposes the F7 overload (B11 F48, R2-3): optional `maxMismatches35`/`maxMismatches10` (default 2), `minSpacer`/`maxSpacer` (default 15/21); library validation errors pass through (`ArgumentOutOfRangeException`); tests: spacer 12 bp found only with `minSpacer` 10-14, 3-mismatch -35 box only with `maxMismatches35` = 3, invalid limits throw.

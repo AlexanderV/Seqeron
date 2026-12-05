@@ -74,8 +74,8 @@ $$
 $$
 
 Because genuine pre-miRNAs fold to a markedly more stable structure than random sequences [6], this
-path detects natural miRBase precursors (e.g. hsa-mir-21, hsa-let-7a-1) that the consecutive-pairing
-heuristic rejects. $\Delta G^\circ$ is taken from the engine's `CalculateMinimumFreeEnergy`
+path detects natural miRBase precursors (e.g. hsa-mir-21, hsa-let-7a-1) that the opt-in consecutive-pairing
+screen (`useConsecutiveScreen: true`) rejects. $\Delta G^\circ$ is taken from the engine's `CalculateMinimumFreeEnergy`
 verbatim; MFEI uses $|\Delta G^\circ|$ so the published "MFEI > 0.85" threshold applies to the
 folder's negative $\Delta G^\circ$.
 
@@ -211,7 +211,7 @@ The pairing test accepts both Watson-Crick and G:U wobble pairs, but the uninter
 - `MiRnaAnalyzer.AnalyzeHairpin(string, int)`: Private validator of the screen mode that checks stem continuity, loop size, arm extraction, and structure generation.
 - `MiRnaAnalyzer.FindPreMiRnaHairpinsByMfe(string, int, int, double, int)`: Opt-in precursor scan that folds each candidate window with the RNA-STRUCT-001 MFE engine.
 - `MiRnaAnalyzer.AssessHairpinByMfe(string, double, int)`: Opt-in single-candidate assessment from the real MFE structure (single hairpin + stem≥16 + loop 3–25 + MFEI≥0.85).
-- `MiRnaAnalyzer.CalculateMfeIndex(double, int, double)`: MFEI = AMFE/(G+C)%, AMFE = 100·|ΔG°|/length (Zhang 2006).
+- `MiRnaAnalyzer.CalculateMfeIndex(double, int, double)`: MFEI = AMFE/(G+C)%, AMFE = 100·|ΔG°|/length (Zhang 2006). Inputs are validated: `length` > 0, finite ΔG°, GC% in (0, 100] (the index is undefined for GC% = 0), otherwise `ArgumentOutOfRangeException`; the folder-derived features (`AssessHairpinByMfe`, `ExtractPreMiRnaFeatures`) report 0 for a sequence without G/C via a private path. MCP tools (Annotation server): `assess_hairpin_by_mfe`, `find_pre_mirna_hairpins_by_mfe`, `calculate_mfe_index`, `dinucleotide_shuffle`, `score_pre_mirna_features`, `compute_triplet_features`, `triplet_svm_decision_value`.
 - `MiRnaAnalyzer.PredictDroshaDicerCleavage(string, int[, string?, DicerCountingRule])`: Opt-in cleavage-site prediction on the folded stem — Drosha cut (11 bp from the basal junction), Dicer cut (22 nt, 5' or 3' counting), 5p + 3p products on opposite arms with 2-nt 3' overhangs, basal UG and CNNC flags (Han 2006 / Park 2011 / miRDeep2 find_star / Auyeung 2013).
 - `MiRnaAnalyzer.ExtractPreMiRnaFeatures(string, int)`: Opt-in extraction of the published structure/sequence features (MFE, AMFE, MFEI, GC, %paired = 2·dP, dP = |bp|/L [16], stem bp, loop, length) from the real MFE structure (RNA-STRUCT-001).
 - `MiRnaAnalyzer.ClassifyPreMiRna(string, double, int)`: Opt-in **trained** logistic-regression natural-vs-background classifier (an **in-repo model, not a published classifier**); returns the features, P(natural), and the boolean call.
@@ -328,7 +328,7 @@ var mfe = MiRnaAnalyzer.AssessHairpinByMfe(sequence);
 // mfe.FreeEnergy == RnaSecondaryStructure.CalculateMinimumFreeEnergy(sequence) == -48.48
 // mfe.StemBasePairs == 27, mfe.TerminalLoopSize == 3, mfe.Mfei ≈ 1.9392 (≥ 0.85)
 
-// hsa-mir-21 (MI0000077): heuristic returns no candidates, but the MFE fold detects it:
+// hsa-mir-21 (MI0000077): the opt-in consecutive screen returns no candidates, but the MFE fold (the default) detects it:
 var detected = MiRnaAnalyzer.AssessHairpinByMfe(
     "UGUCGGGUAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGAUGGGCUGUCUGACA");
 // detected.FreeEnergy == -35.13, detected.StemBasePairs == 32, detected.Mfei ≈ 1.0037

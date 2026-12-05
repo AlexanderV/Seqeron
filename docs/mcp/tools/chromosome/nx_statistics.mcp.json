@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.CalculateNx",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L237",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L467",
   "description": "Compute Nx and Lx for a single threshold given pre-sorted (descending) sequence lengths and total length.",
   "inputSchema": {
     "type": "object",

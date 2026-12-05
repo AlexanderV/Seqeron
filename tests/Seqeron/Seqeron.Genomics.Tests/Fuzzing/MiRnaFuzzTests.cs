@@ -84,11 +84,11 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///        targets for row 75: "No complementarity, empty 3'UTR, miRNA longer than target".
 ///
 /// The target-prediction contract under test (Target_Site_Prediction.md §3.1-§3.3, §4, §6.1):
-///   FindTargetSites(mRnaSequence, MiRna, minScore = 0.5) → IEnumerable&lt;TargetSite&gt;.
+///   FindTargetSites(mRnaSequence, MiRna, minScore = 0.0) → IEnumerable&lt;TargetSite&gt;.
 ///   It normalizes the mRNA (uppercase, T→U), takes the RC of the stored 7-nt seed, derives
 ///   the 6mer core (seedRC[1..7]) and the offset-6mer pattern (seedRC[0..6]), then scans the
 ///   mRNA in two passes for exact matches, building a full antiparallel duplex alignment and
-///   a heuristic score in [0,1] for each retained hit. Documented boundary handling:
+///   the TargetScan 5.0 repression score max(0, −context score) for each retained hit. Documented boundary handling:
 ///     • No complementarity (the seed's 6mer-core RC and offset pattern never occur in the
 ///       3'UTR) → the scan finds nothing → NO sites. Never a spurious site, never a crash.
 ///     • Empty / null 3'UTR → `IsNullOrEmpty(mRnaSequence)` short-circuits → NO sites (§6.1).
@@ -101,7 +101,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 ///       (no IndexOutOfRange) and never divides by zero (§4, INV-03, INV-05).
 ///     • A 3'UTR carrying a real complementary seed site (here the doc's worked example, a
 ///       perfect 8mer for let-7a) → detected at the correct 0-based span, with a sensible
-///       score (Seed8mer base score 1.0, ≥ the default minScore 0.5) and SeedMatchLength 8.
+///       score ≥ 0 (TargetScan 5.0 repression) and SeedMatchLength 8.
 ///
 /// ───────────────────────────────────────────────────────────────────────────
 /// Unit: MIRNA-PRECURSOR-001 — miRNA precursor (pre-miRNA hairpin) detection
@@ -615,7 +615,8 @@ public class MiRnaFuzzTests
                 s.Start.Should().BeInRange(0, coreUtr.Length - 1, "site start indexes the short target");
                 s.End.Should().BeInRange(0, coreUtr.Length - 1, "site end indexes the short target");
                 s.Start.Should().BeLessThanOrEqualTo(s.End, "coordinates are ordered (INV-03)");
-                s.Score.Should().BeInRange(0.0, 1.0, "the heuristic score stays clamped to [0,1] (INV-01)");
+                s.Score.Should().BeApproximately(Math.Max(0.0, -(s.ContextScore ?? 0.0)), 1e-12,
+                    "Score = max(0, −context score) (TargetScan 5.0; ≥ 0), INV-01");
                 s.TargetSequence.Length.Should().BeLessThanOrEqualTo(coreUtr.Length,
                     "the extended target window cannot exceed the short target (clamped to mRNA tail)");
             }
@@ -630,9 +631,9 @@ public class MiRnaFuzzTests
     /// Positive sanity: a 3'UTR carrying a genuine complementary seed site for let-7a — the
     /// worked example from Target_Site_Prediction.md §7.1, a textbook 8mer (the 6mer core
     /// UACCUC flanked by the pos-8 RC 'C' upstream and an 'A' opposite position 1 downstream).
-    /// At the DEFAULT minScore (0.5) the 8mer (base score 1.0) survives, so the scan must
+    /// At the DEFAULT minScore (0.0) the 8mer survives, so the scan must
     /// report exactly that site at the correct 0-based span, of class Seed8mer with
-    /// SeedMatchLength 8 and a score ≥ 0.5. This proves the fuzz harness asserts against a
+    /// SeedMatchLength 8 and Score = max(0, −ContextScore). This proves the fuzz harness asserts against a
     /// matcher that FINDS real complementary sites, not a no-op that always returns empty.
     /// </summary>
     [Test]
@@ -658,14 +659,13 @@ public class MiRnaFuzzTests
         eightMer.SeedMatchLength.Should().Be(8, "an 8mer site matches 8 seed positions (INV-02)");
         eightMer.MiRnaName.Should().Be("let-7a", "the site carries the supplied miRNA name");
         eightMer.ContextScore.Should().BeNull("1-based start 6 < 15: TargetScan reports too_close (no context score)");
-        eightMer.Score.Should().BeInRange(0.0, 1.0, "Score = max(0, −TargetScan 5.0 context score) stays in [0,1] (INV-01)");
         eightMer.Score.Should().BeApproximately(Math.Max(0.0, -(eightMer.ContextScore ?? 0.0)), 1e-12);
         Let7aTarget8mer.Substring(eightMer.Start, eightMer.End - eightMer.Start + 1)
             .Should().Contain(sixmerCoreRC, "the reported span really carries the seed's 6mer-core RC");
 
-        // Raising the threshold above 1.0 suppresses every site (§6.1).
-        FindTargetSites(Let7aTarget8mer, let7a, minScore: 1.01).Should().BeEmpty(
-            "a minScore above the [0,1] score ceiling admits no site (§6.1)");
+        // Raising the threshold above the largest Score suppresses every site (filter: Score ≥ minScore).
+        FindTargetSites(Let7aTarget8mer, let7a, minScore: sites.Max(s => s.Score) + 1e-6).Should().BeEmpty(
+            "a minScore above every site's Score admits no site");
     }
 
     #endregion

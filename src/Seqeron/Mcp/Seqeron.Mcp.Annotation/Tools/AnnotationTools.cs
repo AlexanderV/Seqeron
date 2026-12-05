@@ -14,18 +14,20 @@ public class AnnotationTools
 
     /// <summary>Find all open reading frames in a DNA sequence.</summary>
     [McpServerTool(Name = "find_orfs", Title = "Annotation — Find ORFs", ReadOnly = true)]
-    [Description("Find all open reading frames (ORFs) in a DNA sequence across forward and reverse strands.")]
+    [Description("Find all open reading frames (ORFs) in a DNA sequence across forward and reverse strands. Default: standard code, start set ATG/GTG/TTG (Prodigal), nested starts reported, initiator translated as Met. translationTable (optional NCBI id, any table of GeneticCode): stop codons and translation of that table; unless startCodons is given the start set becomes the table's own initiation codons (Biopython translate(table=N, cds=True) / EMBOSS getorf -table N -find 1). startCodons (optional array of unambiguous codons, U read as T) overrides the start set; ignored when requireStartCodon is false.")]
     public static FindOrfsResult FindOrfs(
         [Description("DNA sequence to search")] string dnaSequence,
         [Description("Minimum ORF length in amino acids")] int minLength = 100,
         [Description("Whether to also search the reverse complement")] bool searchBothStrands = true,
-        [Description("Whether to require a start codon (ATG/GTG/TTG)")] bool requireStartCodon = true)
+        [Description("Whether to require a start codon (default set ATG/GTG/TTG; the table's own initiation codons when translationTable is given; startCodons overrides)")] bool requireStartCodon = true,
+        [Description("NCBI translation table id (omit = standard code with ATG/GTG/TTG starts)")] int? translationTable = null,
+        [Description("Initiation codons overriding the start set (e.g. [\"ATG\"])")] string[]? startCodons = null)
     {
         if (string.IsNullOrEmpty(dnaSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(dnaSequence));
 
         var orfs = GenomeAnnotator
-            .FindOrfs(dnaSequence, minLength, searchBothStrands, requireStartCodon)
+            .FindOrfs(dnaSequence, minLength, searchBothStrands, requireStartCodon, ResolveCode(translationTable), startCodons)
             .Select(ToDto)
             .ToList();
         return new FindOrfsResult(orfs);
@@ -33,15 +35,17 @@ public class AnnotationTools
 
     /// <summary>Return the longest ORF in each reading frame.</summary>
     [McpServerTool(Name = "longest_orfs_per_frame", Title = "Annotation — Longest ORFs Per Frame", ReadOnly = true)]
-    [Description("Return the longest ORF in each of the (up to) six reading frames.")]
+    [Description("Return the longest ORF in each of the (up to) six reading frames. translationTable / startCodons as in find_orfs (omit = standard code, ATG/GTG/TTG starts).")]
     public static LongestOrfsPerFrameResult LongestOrfsPerFrame(
         [Description("DNA sequence to search")] string dnaSequence,
-        [Description("Whether to also search the reverse complement (frames -1..-3)")] bool searchBothStrands = true)
+        [Description("Whether to also search the reverse complement (frames -1..-3)")] bool searchBothStrands = true,
+        [Description("NCBI translation table id (omit = standard code with ATG/GTG/TTG starts)")] int? translationTable = null,
+        [Description("Initiation codons overriding the start set (e.g. [\"ATG\"])")] string[]? startCodons = null)
     {
         if (string.IsNullOrEmpty(dnaSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(dnaSequence));
 
-        var dict = GenomeAnnotator.FindLongestOrfsPerFrame(dnaSequence, searchBothStrands);
+        var dict = GenomeAnnotator.FindLongestOrfsPerFrame(dnaSequence, searchBothStrands, ResolveCode(translationTable), startCodons);
         var frames = dict
             .OrderBy(kv => kv.Key < 0 ? 100 - kv.Key : kv.Key)
             .Select(kv => new LongestOrfFrame(kv.Key, kv.Value.HasValue ? ToDto(kv.Value.Value) : null))
@@ -49,44 +53,75 @@ public class AnnotationTools
         return new LongestOrfsPerFrameResult(frames);
     }
 
+    private static global::Seqeron.Genomics.Core.GeneticCode? ResolveCode(int? translationTable) =>
+        translationTable is int id
+            ? global::Seqeron.Genomics.Core.GeneticCode.GetByTableNumberOrThrow(id, nameof(translationTable))
+            : null;
+
     /// <summary>Locate Shine–Dalgarno motifs upstream of ORFs.</summary>
     [McpServerTool(Name = "find_ribosome_binding_sites", Title = "Annotation — Find Ribosome Binding Sites", ReadOnly = true)]
-    [Description("Locate Shine–Dalgarno (ribosome binding site) motifs upstream of ORFs. score = motif length / 6 (scoreMode MotifLength, default) or the Prodigal log-odds weight of the hit's motif/spacer bin trained on the input genome itself (scoreMode LogOdds; needs >= 20000 nt; Hyatt et al. 2010).")]
+    [Description("Locate Shine–Dalgarno (ribosome binding site) motifs upstream of ORFs. strand 'forward' (default): forward-strand ORFs only; 'both': also the reverse-strand genes (scan of the reverse complement, positions mapped back to forward coordinates, motif read 5'->3' on the gene's strand) and each hit carries its strand. score = motif length / 6 (scoreMode MotifLength, default) or the Prodigal log-odds weight of the hit's motif/spacer bin trained on the input genome itself (scoreMode LogOdds; needs >= 20000 nt; Hyatt et al. 2010). translationTable (Prodigal -g: NCBI tables 1-25 except 7, 8, 17-20; default 11) sets the stop and start codons of the scanned ORFs and of the trained model; table 24 (Prodigal stops at TGA although NCBI reads Trp) is supported.")]
     public static FindRibosomeBindingSitesResult FindRibosomeBindingSites(
         [Description("DNA sequence to scan")] string dnaSequence,
         [Description("Upstream window size (nt) to search before each ORF start")] int upstreamWindow = 20,
         [Description("Minimum distance from motif to start codon (nt)")] int minDistance = 4,
         [Description("Maximum distance from motif to start codon (nt)")] int maxDistance = 15,
-        [Description("Score: MotifLength (motif length / 6, default) or LogOdds (Prodigal bin log-odds trained on the input genome)")] string scoreMode = "MotifLength")
+        [Description("Score: MotifLength (motif length / 6, default) or LogOdds (Prodigal bin log-odds trained on the input genome)")] string scoreMode = "MotifLength",
+        [Description("Strand: 'forward' (default, forward-strand ORFs only) or 'both' (adds reverse-strand hits and reports each hit's strand)")] string strand = "forward",
+        [Description("Prodigal translation table (-g): NCBI tables 1-25 except 7, 8, 17-20 (default 11)")] int translationTable = 11)
     {
         if (string.IsNullOrEmpty(dnaSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(dnaSequence));
         if (!Enum.TryParse<RbsScoreMode>(scoreMode, ignoreCase: true, out var mode) || !Enum.IsDefined(mode))
             throw new ArgumentException("scoreMode must be MotifLength or LogOdds", nameof(scoreMode));
 
-        var sites = GenomeAnnotator
-            .FindRibosomeBindingSites(dnaSequence, upstreamWindow, minDistance, maxDistance, mode)
-            .Select(t => new RibosomeBindingSite(t.position, t.sequence, t.score))
-            .ToList();
-        return new FindRibosomeBindingSitesResult(sites);
+        switch (strand?.Trim().ToLowerInvariant())
+        {
+            case "forward":
+                var forward = GenomeAnnotator
+                    .FindRibosomeBindingSites(dnaSequence, upstreamWindow, minDistance, maxDistance, mode, translationTable: translationTable)
+                    .Select(t => new RibosomeBindingSite(t.position, t.sequence, t.score))
+                    .ToList();
+                return new FindRibosomeBindingSitesResult(forward);
+            case "both":
+                var both = GenomeAnnotator
+                    .FindRibosomeBindingSitesBothStrands(dnaSequence, upstreamWindow, minDistance, maxDistance, mode, translationTable: translationTable)
+                    .Select(t => new RibosomeBindingSite(t.position, t.sequence, t.score, t.strand.ToString()))
+                    .ToList();
+                return new FindRibosomeBindingSitesResult(both);
+            default:
+                throw new ArgumentException("strand must be 'forward' or 'both'", nameof(strand));
+        }
     }
 
     /// <summary>Predict gene annotations from DNA using ORF-based heuristics.</summary>
     [McpServerTool(Name = "predict_genes", Title = "Annotation — Predict Genes", ReadOnly = true)]
-    [Description("Predict gene annotations from a DNA sequence using ORF-based heuristics. startSelection LongestOrf (default): most upstream ATG/GTG/TTG per stop; ProdigalScore: per stop the start with the best Prodigal coding+RBS log-odds+start-type+upstream score; ProdigalDynamicProgramming: Prodigal's complete gene model. Prodigal modes train on the input genome (>= 20000 nt) and are numerically identical to Prodigal V2.6.3.")]
+    [Description("Predict gene annotations from a DNA sequence using ORF-based heuristics. startSelection LongestOrf (default): most upstream ATG/GTG/TTG per stop; ProdigalScore: per stop the start with the best Prodigal coding+RBS log-odds+start-type+upstream score; ProdigalDynamicProgramming: Prodigal's complete gene model. Prodigal modes train on the input genome (>= 20000 nt) and are numerically identical to Prodigal V2.6.3, including genomes without Shine-Dalgarno usage (motif-discovery start model). translationTable = Prodigal -g (NCBI tables 1-25 except 7, 8, 17-20; default 11): stop codons (table 4: TGA is Trp), Prodigal's start-codon subset and the coding model, identical to prodigal -g; table 24 (Prodigal stops at TGA, NCBI reads Trp) is followed in every mode. additionalRecords: further records of a multi-record input (dnaSequence is record 0): Prodigal's training concatenation (records joined and terminated by TTAATTAATTAA) trains one model, genes are then predicted per record with record-local coordinates, and the result lists each gene's recordIndex.")]
     public static PredictGenesResult PredictGenes(
         [Description("DNA sequence to annotate")] string dnaSequence,
         [Description("Minimum ORF length in amino acids")] int minOrfLength = 100,
         [Description("Gene identifier prefix")] string prefix = "gene",
-        [Description("Start selection: LongestOrf (default), ProdigalScore or ProdigalDynamicProgramming")] string startSelection = "LongestOrf")
+        [Description("Start selection: LongestOrf (default), ProdigalScore or ProdigalDynamicProgramming")] string startSelection = "LongestOrf",
+        [Description("Prodigal translation table (-g): NCBI tables 1-25 except 7, 8, 17-20 (default 11)")] int translationTable = 11,
+        [Description("Further records of a multi-record input (dnaSequence is record 0); null/empty = single sequence")] IReadOnlyList<string>? additionalRecords = null)
     {
         if (string.IsNullOrEmpty(dnaSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(dnaSequence));
         if (!Enum.TryParse<StartSelection>(startSelection, ignoreCase: true, out var selection) || !Enum.IsDefined(selection))
             throw new ArgumentException("startSelection must be LongestOrf, ProdigalScore or ProdigalDynamicProgramming", nameof(startSelection));
 
+        if (additionalRecords is { Count: > 0 })
+        {
+            var records = new List<string> { dnaSequence };
+            records.AddRange(additionalRecords);
+            var recordGenes = GenomeAnnotator
+                .PredictGenes((IEnumerable<string>)records, minOrfLength, prefix, selection, null, translationTable)
+                .ToList();
+            return new PredictGenesResult(recordGenes.Select(g => ToDto(g.Gene)).ToList(), recordGenes.Select(g => g.RecordIndex).ToList());
+        }
+
         var genes = GenomeAnnotator
-            .PredictGenes(dnaSequence, minOrfLength, prefix, selection)
+            .PredictGenes(dnaSequence, minOrfLength, prefix, selection, null, translationTable)
             .Select(ToDto)
             .ToList();
         return new PredictGenesResult(genes);
@@ -123,15 +158,19 @@ public class AnnotationTools
 
     /// <summary>Find the -35 / -10 boxes of bacterial sigma70 promoters (delegates to GenomeAnnotator.FindPromoterMotifs → MotifFinder.FindSigma70Promoters).</summary>
     [McpServerTool(Name = "find_promoter_motifs", Title = "Annotation — Find Promoter Motifs", ReadOnly = true)]
-    [Description("Find the -35 and -10 (Pribnow) boxes of bacterial sigma70 promoters: every forward-strand pair of a -35 hexamer within 2 mismatches of TTGACA and a -10 hexamer within 2 mismatches of TATAAT separated by a 15-21 bp spacer (Harley & Reynolds 1987); each box reported once, score = 1 - mismatches/6. For pairs/strand/spacer use find_sigma70_promoters; for a free-energy promoter score use predict_sigma70_promoters.")]
+    [Description("Find the -35 and -10 (Pribnow) boxes of bacterial sigma70 promoters: every forward-strand pair of a -35 hexamer within maxMismatches35 (default 2) mismatches of TTGACA and a -10 hexamer within maxMismatches10 (default 2) mismatches of TATAAT separated by a minSpacer-maxSpacer (default 15-21) bp spacer (Harley & Reynolds 1987); each box reported once, score = 1 - mismatches/6. Invalid limits are rejected by the library (mismatches 0-6, spacer >= 0, minSpacer <= maxSpacer). For pairs/strand/spacer use find_sigma70_promoters; for a free-energy promoter score use predict_sigma70_promoters.")]
     public static FindPromoterMotifsResult FindPromoterMotifs(
-        [Description("DNA sequence to scan")] string dnaSequence)
+        [Description("DNA sequence to scan")] string dnaSequence,
+        [Description("Maximum mismatches of the -35 box to TTGACA (0-6, default 2)")] int maxMismatches35 = 2,
+        [Description("Maximum mismatches of the -10 box to TATAAT (0-6, default 2)")] int maxMismatches10 = 2,
+        [Description("Minimum spacer length between the boxes (bp, default 15)")] int minSpacer = 15,
+        [Description("Maximum spacer length between the boxes (bp, default 21)")] int maxSpacer = 21)
     {
         if (string.IsNullOrEmpty(dnaSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(dnaSequence));
 
         var motifs = GenomeAnnotator
-            .FindPromoterMotifs(dnaSequence)
+            .FindPromoterMotifs(dnaSequence, maxMismatches35, maxMismatches10, minSpacer, maxSpacer)
             .Select(t => new PromoterMotif(t.position, t.type, t.sequence, t.score))
             .ToList();
         return new FindPromoterMotifsResult(motifs);
@@ -139,17 +178,19 @@ public class AnnotationTools
 
     /// <summary>Score the coding potential of a DNA sequence.</summary>
     [McpServerTool(Name = "coding_potential", Title = "Annotation — Coding Potential", ReadOnly = true)]
-    [Description("Score the coding potential of a DNA sequence using the CPAT hexamer usage-bias log-likelihood (Wang et al. 2013). Positive = coding, negative = non-coding.")]
+    [Description("Score the coding potential of a DNA sequence using the CPAT hexamer usage-bias log-likelihood (Wang et al. 2013). Positive = coding, negative = non-coding. wordSize (default 6) and stepSize (default 3) are the CPAT k-mer length and in-frame window step.")]
     public static CodingPotentialResult CodingPotential(
         [Description("DNA sequence to score")] string sequence,
         [Description("In-frame hexamer frequency table from a coding (CDS) training set: 6-mer -> count/proportion")] IReadOnlyDictionary<string, double> codingHexamerFrequencies,
-        [Description("In-frame hexamer frequency table from a non-coding (background) training set: 6-mer -> count/proportion")] IReadOnlyDictionary<string, double> noncodingHexamerFrequencies)
+        [Description("In-frame hexamer frequency table from a non-coding (background) training set: 6-mer -> count/proportion")] IReadOnlyDictionary<string, double> noncodingHexamerFrequencies,
+        [Description("k-mer (word) length scored; default 6 (CPAT hexamers), must be positive")] int wordSize = 6,
+        [Description("In-frame window step; default 3 (codon), must be positive")] int stepSize = 3)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
 
         var score = GenomeAnnotator.CalculateCodingPotential(
-            sequence, codingHexamerFrequencies, noncodingHexamerFrequencies);
+            sequence, codingHexamerFrequencies, noncodingHexamerFrequencies, wordSize, stepSize);
         return new CodingPotentialResult(score);
     }
 
@@ -220,17 +261,15 @@ public class AnnotationTools
         if (startCodons is not null) options = options with { StartCodons = startCodons };
         if (stopCodons is not null) options = options with { StopCodons = stopCodons };
 
-        var candidates = GenomeAnnotator.PredictCodingProbability(sequence, model, options);
-        var best = GenomeAnnotator.PredictBestCodingOrf(sequence, model, options, bestByLength);
+        var (candidates, bestIndex) = GenomeAnnotator.PredictCodingProbabilityWithBest(sequence, model, options, bestByLength);
         var dtos = candidates.Select(p => new CpatOrfDto(p.Strand.ToString(), p.Frame, p.Start, p.End, p.OrfLength,
             p.OrfSequence, p.MrnaLength, p.FickettScore, p.HexamerScore, p.CodingProbability, p.IsCoding)).ToList();
-        int bestIndex = best is null ? -1 : candidates.ToList().IndexOf(best);
         return new CpatCodingProbabilityResult(dtos, bestIndex);
     }
 
     /// <summary>Find tandem and inverted repeats.</summary>
     [McpServerTool(Name = "find_repetitive_elements", Title = "Annotation — Find Repetitive Elements", ReadOnly = true)]
-    [Description("Find exact tandem repeats (maximal runs of a primitive ACGT unit of 1-60 bp, complete copies) and exact inverted repeats (maximal stems, EMBOSS palindrome model: arm >= max(minRepeatLength, 2) and <= 100, loop 0-100) in a DNA sequence.")]
+    [Description("Find exact tandem repeats (maximal runs of a primitive ACGT unit of 1-60 bp, complete copies) and exact inverted repeats (maximal stems, EMBOSS palindrome model: arm >= minRepeatLength (>= 1) and <= max(100, minRepeatLength), loop 0-100) in a DNA sequence.")]
     public static FindRepetitiveElementsResult FindRepetitiveElements(
         [Description("DNA sequence to scan")] string dnaSequence,
         [Description("Minimum tandem-repeat span and minimum inverted-repeat arm length (nt)")] int minRepeatLength = 10,
@@ -244,6 +283,80 @@ public class AnnotationTools
             .Select(t => new RepetitiveElement(t.start, t.end, t.type, t.sequence))
             .ToList();
         return new FindRepetitiveElementsResult(repeats);
+    }
+
+    /// <summary>Classify a repeat sequence against a repeat-element library.</summary>
+    [McpServerTool(Name = "classify_repeat", Title = "Annotation — Classify Repeat", ReadOnly = true)]
+    [Description("Classify a repeat sequence against a repeat-element library on both strands (RepeatMasker convention) and return the class of the best match. Without minScore: exact containment of a library element or its reverse complement in the query, longest element wins. With minScore plus the scoring scheme (match, mismatch, gapOpen, gapExtend; all required, no default is implied): Smith-Waterman-Gotoh local alignment of the query to each element on both strands, best score >= minScore wins (RepeatMasker -cutoff). No match: 'Simple_repeat' for a perfect tandem repeat of a 1-6 bp primitive motif (>= 2 copies, whole query), else 'Unknown'.")]
+    public static ClassifyRepeatResult ClassifyRepeat(
+        [Description("Repeat sequence to classify (case-insensitive)")] string sequence,
+        [Description("Repeat library: list of { sequence, repeatClass } entries (e.g. class 'SINE/Alu', 'LINE/L1', 'LTR', 'DNA', 'Satellite'); element sequences must be unique")] IReadOnlyList<RepeatLibraryEntry> repeatDb,
+        [Description("Minimum local-alignment score for a library match (>= 1); setting it selects the scored (Smith-Waterman-Gotoh) mode")] int? minScore = null,
+        [Description("Match score (required with minScore)")] int? match = null,
+        [Description("Mismatch score (required with minScore)")] int? mismatch = null,
+        [Description("Gap-open score (required with minScore); a gap of length k scores gapOpen + k*gapExtend")] int? gapOpen = null,
+        [Description("Gap-extend score (required with minScore)")] int? gapExtend = null)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        if (repeatDb is null)
+            throw new ArgumentException("repeatDb cannot be null (use an empty list for no library)", nameof(repeatDb));
+
+        var db = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var entry in repeatDb)
+        {
+            if (entry is null || entry.Sequence is null || entry.RepeatClass is null)
+                throw new ArgumentException("Each repeatDb entry needs a sequence and a repeatClass", nameof(repeatDb));
+            if (!db.TryAdd(entry.Sequence, entry.RepeatClass))
+                throw new ArgumentException($"Duplicate repeatDb element sequence '{entry.Sequence}'", nameof(repeatDb));
+        }
+
+        bool anyScoring = match.HasValue || mismatch.HasValue || gapOpen.HasValue || gapExtend.HasValue;
+        if (!minScore.HasValue)
+        {
+            if (anyScoring)
+                throw new ArgumentException("minScore is required when scoring parameters are given", nameof(minScore));
+            return new ClassifyRepeatResult(GenomeAnnotator.ClassifyRepeat(sequence, db));
+        }
+
+        if (!match.HasValue || !mismatch.HasValue || !gapOpen.HasValue || !gapExtend.HasValue)
+            throw new ArgumentException("match, mismatch, gapOpen and gapExtend are all required with minScore", nameof(match));
+
+        var scoring = new global::Seqeron.Genomics.Infrastructure.ScoringMatrix(
+            match.Value, mismatch.Value, gapOpen.Value, gapExtend.Value);
+        return new ClassifyRepeatResult(GenomeAnnotator.ClassifyRepeat(sequence, db, scoring, minScore.Value));
+    }
+
+    /// <summary>Train a CPAT model (hexamer tables + logistic regression + TG-ROC cutoff) from supplied sequences.</summary>
+    [McpServerTool(Name = "cpat_train", Title = "Annotation — CPAT Train", ReadOnly = true)]
+    [Description("Train a CPAT model (Wang et al. 2013) from caller-supplied sequences (no CPAT data is bundled): the hexamer tables from codingCds (in-frame) and noncodingHexamerSequences (all frames; default noncodingTranscripts) as CPAT make_hexamer_tab, then the logistic model of the longest ORF of every coding / non-coding transcript (features mRNA length, ORF length, Fickett TESTCODE, hexamer score) fitted as R glm binomial by IRLS (25 iterations), cutoff = TG-ROC optimum (sensitivity ~ specificity on the training set). Returns the hexamer table as CPAT make_hexamer_tab text lines (header + one row per 6-mer, 4097 lines for a full table; input is arrays of sequences only), the coefficients and cutoff (usable in cpat_coding_probability), deviance, iterations, converged, sensitivity and specificity. Sequences may contain only A, C, G, T, N.")]
+    public static CpatTrainResult CpatTrain(
+        [Description("Protein-coding transcript sequences (mRNA, T not U)")] string[] codingTranscripts,
+        [Description("Non-coding transcript sequences")] string[] noncodingTranscripts,
+        [Description("Coding sequences (CDS) of the coding set, used for the in-frame coding hexamer table")] string[] codingCds,
+        [Description("Non-coding sequences for the non-coding hexamer table only (CPAT make_hexamer_tab -r input); default: noncodingTranscripts")] string[]? noncodingHexamerSequences = null,
+        [Description("Start codons (default ATG); an empty list lets any non-stop codon open an ORF")] IReadOnlyList<string>? startCodons = null,
+        [Description("Stop codons (default TAG, TAA, TGA)")] IReadOnlyList<string>? stopCodons = null,
+        [Description("ORFs must be longer than this many nt, stop included (CPAT make_logitModel --min-orf, default 30)")] int minOrfLength = 30)
+    {
+        if (codingTranscripts is null || codingTranscripts.Length == 0)
+            throw new ArgumentException("codingTranscripts cannot be null or empty", nameof(codingTranscripts));
+        if (noncodingTranscripts is null || noncodingTranscripts.Length == 0)
+            throw new ArgumentException("noncodingTranscripts cannot be null or empty", nameof(noncodingTranscripts));
+        if (codingCds is null || codingCds.Length == 0)
+            throw new ArgumentException("codingCds cannot be null or empty", nameof(codingCds));
+
+        var options = new GenomeAnnotator.CpatTrainingOptions { MinOrfLength = minOrfLength };
+        if (startCodons is not null) options = options with { StartCodons = startCodons };
+        if (stopCodons is not null) options = options with { StopCodons = stopCodons };
+
+        var (codingTable, noncodingTable) = GenomeAnnotator.CpatModel.BuildHexamerTable(
+            codingCds, noncodingHexamerSequences ?? noncodingTranscripts);
+        var r = GenomeAnnotator.CpatModel.Train(codingTranscripts, noncodingTranscripts, codingTable, noncodingTable, options);
+        var m = r.Model;
+        return new CpatTrainResult(m.ToHexamerTable(), m.Intercept, m.MrnaLengthCoefficient, m.OrfLengthCoefficient,
+            m.FickettCoefficient, m.HexamerCoefficient, m.CodingProbabilityCutoff, r.Deviance, r.Iterations,
+            r.Converged, r.Sensitivity, r.Specificity, r.CodingSamples, r.NoncodingSamples);
     }
 
     /// <summary>Count codon occurrences in-frame.</summary>
@@ -1395,6 +1508,157 @@ public class AnnotationTools
         return new ComputeMiPredFeaturesResult(MiRnaAnalyzer.ComputeMiPredFeatures(sequence, dotBracket, freeEnergy, pValue));
     }
 
+    private const int MaxAssessCandidateLength = 1000;
+    private const int MaxShuffleCount = 1000;
+    private const int MaxShuffleSequenceLength = 10000;
+
+    private static PreMiRnaMfeDto ToDto(MiRnaAnalyzer.PreMiRnaMfe h) =>
+        new(h.Start, h.End, h.Sequence, h.DotBracket, h.StemBasePairs, h.TerminalLoopStart, h.TerminalLoopSize, h.FreeEnergy, h.Amfe, h.Mfei);
+
+    /// <summary>Assess one candidate hairpin from its real MFE structure.</summary>
+    [McpServerTool(Name = "assess_hairpin_by_mfe", Title = "miRNA — Assess Hairpin By MFE", ReadOnly = true)]
+    [Description("Assess ONE candidate sequence as a pre-miRNA hairpin from its real MFE fold (canonical Zuker-Stiegler / Turner 2004 engine): the MFE structure must be a single hairpin (no branching) with >= 16 base pairs (Ambros 2003), a 3-25 nt apical loop (Bartel 2004) and MFEI >= minMfei (Zhang 2006, default 0.85; MFEI = AMFE/(G+C)%, AMFE = 100*|dG|/length). Returns the dot-bracket, stem base-pair count, terminal-loop start/size, free energy (kcal/mol), AMFE and MFEI (span = whole candidate, 0-based). found=false (hairpin null) when the candidate is rejected by any criterion. One MFE fold; candidate length capped at 1000 nt.")]
+    public static AssessHairpinByMfeResult AssessHairpinByMfe(
+        [Description("Candidate nucleotide sequence (RNA or DNA; T read as U; case-insensitive; max 1000 nt)")] string candidate,
+        [Description("Minimum MFEI to accept (Zhang 2006: 0.85)")] double minMfei = 0.85,
+        [Description("Minimum hairpin loop size of the folder (NNDB minimum 3)")] int minLoopSize = 3)
+    {
+        if (string.IsNullOrEmpty(candidate))
+            throw new ArgumentException("Candidate cannot be null or empty", nameof(candidate));
+        if (candidate.Length > MaxAssessCandidateLength)
+            throw new ArgumentOutOfRangeException(nameof(candidate), $"candidate must be at most {MaxAssessCandidateLength} nt");
+        if (!double.IsFinite(minMfei) || minMfei < 0)
+            throw new ArgumentOutOfRangeException(nameof(minMfei), "minMfei must be a finite value >= 0");
+        if (minLoopSize < 0)
+            throw new ArgumentOutOfRangeException(nameof(minLoopSize), "minLoopSize must be >= 0");
+
+        return MiRnaAnalyzer.AssessHairpinByMfe(candidate, minMfei, minLoopSize) is { } h
+            ? new AssessHairpinByMfeResult(true, ToDto(h))
+            : new AssessHairpinByMfeResult(false, null);
+    }
+
+    /// <summary>Scan a sequence for pre-miRNA hairpins, reporting the full MFE-derived features per window.</summary>
+    [McpServerTool(Name = "find_pre_mirna_hairpins_by_mfe", Title = "miRNA — Find Pre-miRNA Hairpins (MFE features)", ReadOnly = true)]
+    [Description("Window scan (minHairpinLength..maxHairpinLength) that folds every window with the canonical MFE engine (Turner 2004) and returns the accepted hairpins WITH their MFE-derived features — dot-bracket, stem base pairs, terminal-loop start/size, free energy, AMFE and MFEI (Zhang 2006) — which find_pre_mirna_hairpins (mature/star labels, free energy only) does not report. Acceptance as assess_hairpin_by_mfe: single hairpin, >= 16 bp (Ambros 2003), 3-25 nt loop (Bartel 2004), MFEI >= minMfei (default 0.85). Spans are 0-based inclusive in the input (overlapping windows of the same locus are all reported). COST: one MFE fold per window (~20 ms per 55-120 nt window, parallelised over window starts) — keep the input to a few hundred nt.")]
+    public static FindPreMiRnaHairpinsByMfeResult FindPreMiRnaHairpinsByMfe(
+        [Description("Nucleotide sequence to scan (RNA or DNA; T read as U)")] string sequence,
+        [Description("Minimum window length (nt)")] int minHairpinLength = 55,
+        [Description("Maximum window length (nt)")] int maxHairpinLength = 120,
+        [Description("Minimum MFEI to accept (Zhang 2006: 0.85)")] double minMfei = 0.85,
+        [Description("Minimum hairpin loop size of the folder (NNDB minimum 3)")] int minLoopSize = 3)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        if (minHairpinLength < 1)
+            throw new ArgumentOutOfRangeException(nameof(minHairpinLength), "minHairpinLength must be >= 1");
+        if (maxHairpinLength < minHairpinLength)
+            throw new ArgumentOutOfRangeException(nameof(maxHairpinLength), "maxHairpinLength must be >= minHairpinLength");
+        if (!double.IsFinite(minMfei) || minMfei < 0)
+            throw new ArgumentOutOfRangeException(nameof(minMfei), "minMfei must be a finite value >= 0");
+        if (minLoopSize < 0)
+            throw new ArgumentOutOfRangeException(nameof(minLoopSize), "minLoopSize must be >= 0");
+
+        var hairpins = MiRnaAnalyzer
+            .FindPreMiRnaHairpinsByMfe(sequence, minHairpinLength, maxHairpinLength, minMfei, minLoopSize)
+            .Select(ToDto)
+            .ToList();
+        return new FindPreMiRnaHairpinsByMfeResult(hairpins);
+    }
+
+    /// <summary>Minimal folding free energy index (Zhang et al. 2006).</summary>
+    [McpServerTool(Name = "calculate_mfe_index", Title = "miRNA — MFE Index (MFEI)", ReadOnly = true)]
+    [Description("Minimal folding free energy index of Zhang, Pan, Cox, Cobb & Anderson (2006, Cell Mol Life Sci 63:246-254): MFEI = AMFE / (G+C)%, AMFE = 100*|MFE| / length (the MFE magnitude is used so the published 'MFEI >= 0.85 for pre-miRNAs' criterion applies to the negative dG of the folder). Pure arithmetic from a supplied free energy, length and GC percentage (no folding). length must be > 0, freeEnergy finite, gcPercent in (0, 100] (the index is undefined without G/C).")]
+    public static CalculateMfeIndexResult CalculateMfeIndex(
+        [Description("Free energy of the MFE structure (kcal/mol, typically negative; finite)")] double freeEnergy,
+        [Description("Sequence length in nucleotides (> 0)")] int length,
+        [Description("G+C content as a percentage in (0, 100]")] double gcPercent)
+    {
+        // Validation (length > 0, finite dG, GC% in (0,100]) is the library's contract and throws ArgumentOutOfRangeException.
+        return new CalculateMfeIndexResult(MiRnaAnalyzer.CalculateMfeIndex(freeEnergy, length, gcPercent));
+    }
+
+    /// <summary>Seeded dinucleotide-preserving shuffles (Altschul-Erickson / uShuffle).</summary>
+    [McpServerTool(Name = "dinucleotide_shuffle", Title = "Sequence — Dinucleotide Shuffle", ReadOnly = true)]
+    [Description("Dinucleotide-composition-preserving random shuffles of a sequence: each shuffle is a uniformly random sequence with the SAME first and last nucleotide and EXACT dinucleotide (doublet) counts — random Eulerian trail of the doublet multigraph, Altschul & Erickson 1985 (Mol Biol Evol 2:526), with the last-exit arborescence drawn by Wilson's loop-erased random walk exactly as uShuffle (Jiang, Anderson, Gillespie & Mayne 2008, BMC Bioinformatics 9:192; ushuffle.c shuffle2) — the negative-set convention of randfold (Bonnet 2004), Triplet-SVM (Xue 2005) and microPred. Input case is normalised to upper, T read as U (output in RNA alphabet). `count` shuffles are drawn in order from ONE System.Random(seed): deterministic, the same sequence + seed + count always return the same list. Sequences shorter than 3 nt are returned unchanged. count capped at 1000, sequence at 10000 nt.")]
+    public static DinucleotideShuffleResult DinucleotideShuffle(
+        [Description("Nucleotide sequence (RNA or DNA; T read as U; max 10000 nt)")] string sequence,
+        [Description("Seed of the System.Random driving the shuffles (default 42)")] int seed = 42,
+        [Description("Number of shuffles to return (1..1000, default 1)")] int count = 1)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        if (sequence.Length > MaxShuffleSequenceLength)
+            throw new ArgumentOutOfRangeException(nameof(sequence), $"sequence must be at most {MaxShuffleSequenceLength} nt");
+        if (count < 1 || count > MaxShuffleCount)
+            throw new ArgumentOutOfRangeException(nameof(count), $"count must be in [1, {MaxShuffleCount}]");
+
+        var rng = new Random(seed);
+        var shuffles = new List<string>(count);
+        for (int i = 0; i < count; i++)
+            shuffles.Add(MiRnaAnalyzer.DinucleotideShuffle(sequence, rng));
+        return new DinucleotideShuffleResult(shuffles, seed, count);
+    }
+
+    /// <summary>Evaluate the in-repo pre-miRNA logistic model on supplied features.</summary>
+    [McpServerTool(Name = "score_pre_mirna_features", Title = "miRNA — Score Pre-miRNA Features", ReadOnly = true)]
+    [Description("Evaluate the bundled IN-REPO ridge-logistic pre-miRNA model (the model behind classify_pre_mirna; not a published classifier) on feature values you supply, returning P(natural) in [0,1]. The model uses exactly five features: freeEnergy (kcal/mol), amfe (100*|dG|/length), mfei (Zhang 2006), gcContent (fraction 0..1) and pairedFraction (2*bp/length, 0..1) — classify_pre_mirna returns these (its `features`), so score_pre_mirna_features(classify.features) equals classify.naturalProbability; a separate extract tool is therefore not provided. Pure arithmetic, no folding.")]
+    public static ScorePreMiRnaFeaturesResult ScorePreMiRnaFeatures(
+        [Description("MFE free energy (kcal/mol; finite)")] double freeEnergy,
+        [Description("Adjusted MFE = 100*|dG|/length (finite, >= 0)")] double amfe,
+        [Description("MFEI = AMFE/(G+C)% (finite, >= 0)")] double mfei,
+        [Description("G+C content as a fraction in [0, 1]")] double gcContent,
+        [Description("Fraction of nucleotides paired, 2*bp/length, in [0, 1]")] double pairedFraction)
+    {
+        if (!double.IsFinite(freeEnergy))
+            throw new ArgumentOutOfRangeException(nameof(freeEnergy), "freeEnergy must be finite");
+        if (!double.IsFinite(amfe) || amfe < 0)
+            throw new ArgumentOutOfRangeException(nameof(amfe), "amfe must be a finite value >= 0");
+        if (!double.IsFinite(mfei) || mfei < 0)
+            throw new ArgumentOutOfRangeException(nameof(mfei), "mfei must be a finite value >= 0");
+        if (!double.IsFinite(gcContent) || gcContent < 0 || gcContent > 1)
+            throw new ArgumentOutOfRangeException(nameof(gcContent), "gcContent must be in [0, 1]");
+        if (!double.IsFinite(pairedFraction) || pairedFraction < 0 || pairedFraction > 1)
+            throw new ArgumentOutOfRangeException(nameof(pairedFraction), "pairedFraction must be in [0, 1]");
+
+        // StemBasePairs / LoopSize / Length are not model inputs (PreMiRnaModelInputs uses the five above only).
+        var f = new MiRnaAnalyzer.PreMiRnaFeatures(freeEnergy, amfe, mfei, gcContent, pairedFraction, 0, 0, 0);
+        return new ScorePreMiRnaFeaturesResult(MiRnaAnalyzer.ScorePreMiRnaFeatures(f));
+    }
+
+    /// <summary>The 32 Triplet-SVM triplet-element features of a single stem-loop.</summary>
+    [McpServerTool(Name = "compute_triplet_features", Title = "miRNA — Triplet-SVM Features", ReadOnly = true)]
+    [Description("The 32 triplet-element features of a single stem-loop (Xue et al. 2005, BMC Bioinformatics 6:310; package step 3, reverse_flag = 0, method = 1): for every nucleotide of the 5' arm and of the 3' arm (loop and flanking unpaired ends excluded) the centre nucleotide (A=0, G=1, C=2, U=3) and the paired(1)/unpaired(0) state of its two arm neighbours give index = nucleotide*8 + bits; counts are normalised to sum 1. Pure counting, no folding. The structure must be '.()' notation of the same length as the sequence. found=false (features null) when the structure is not exactly one arm pair, the lengths differ, or the sequence has non-ACGU characters. Feed the result to triplet_svm_decision_value.")]
+    public static ComputeTripletFeaturesResult ComputeTripletFeatures(
+        [Description("Stem-loop nucleotide sequence (RNA or DNA, A/C/G/T/U only)")] string sequence,
+        [Description("Secondary structure in '.()' notation, same length as the sequence")] string dotBracket)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        if (string.IsNullOrEmpty(dotBracket))
+            throw new ArgumentException("dotBracket cannot be null or empty", nameof(dotBracket));
+
+        return MiRnaAnalyzer.ComputeTripletFeatures(sequence, dotBracket) is { } f
+            ? new ComputeTripletFeaturesResult(true, f)
+            : new ComputeTripletFeaturesResult(false, null);
+    }
+
+    /// <summary>libsvm decision value of the Triplet-SVM model for a 32-element feature vector.</summary>
+    [McpServerTool(Name = "triplet_svm_decision_value", Title = "miRNA — Triplet-SVM Decision Value", ReadOnly = true)]
+    [Description("libsvm decision value of the authors' own trained Triplet-SVM model (Xue et al. 2005) for a 32-element triplet-feature vector (compute_triplet_features): sum_i coef_i*exp(-gamma*||x - sv_i||^2) - rho with the RBF kernel gamma = 16 and rho = 2.74269; positive = real pre-miRNA (isPreMiRna). Identical to svm_predict_values of the package model (checked to 1e-12). Pure arithmetic, no folding.")]
+    public static TripletSvmDecisionValueResult TripletSvmDecisionValue(
+        [Description("The 32 triplet-element frequencies (finite numbers)")] double[] features)
+    {
+        if (features is null || features.Length == 0)
+            throw new ArgumentException("Features cannot be null or empty", nameof(features));
+        if (features.Length != MiRnaAnalyzer.TripletSvmFeatureCount)
+            throw new ArgumentException($"Expected {MiRnaAnalyzer.TripletSvmFeatureCount} features.", nameof(features));
+        if (features.Any(v => !double.IsFinite(v)))
+            throw new ArgumentOutOfRangeException(nameof(features), "features must be finite");
+
+        double dv = MiRnaAnalyzer.TripletSvmDecisionValue(features);
+        return new TripletSvmDecisionValueResult(dv, dv > 0);
+    }
+
     /// <summary>Minimum-free-energy miRNA·target duplex (RNAduplex model, Turner 2004).</summary>
     [McpServerTool(Name = "fold_mirna_duplex", Title = "miRNA — Fold miRNA·Target Duplex", ReadOnly = true)]
     [Description("Minimum-free-energy miRNA·target duplex (RNAduplex / duplexfold model): one contiguous duplex with internal loops and bulges up to maxLoopSize per side, scored with Turner 2004 nearest-neighbor parameters (kcal/mol, 37 °C). Returns the dot-bracket in RNAduplex notation (miRNA '(' then '&', then target ')'), the 0-based miRNA/target spans, the base pairs (miRNA index, target index; 0-based, 5'→3') and the free energy. found=false when no base pair is possible. DNA T is read as U.")]
@@ -2080,20 +2344,37 @@ public class AnnotationTools
         return new FindBranchPointsResult(sites);
     }
 
+    /// <summary>Find the branch point upstream of a given acceptor AG (Gao 2008 yUnAy, 18-40 nt window).</summary>
+    [McpServerTool(Name = "find_acceptor_branch_point", Title = "Splice — Find Acceptor Branch Point", ReadOnly = true)]
+    [Description("Find the best branch point upstream of a given 3' acceptor AG: human yUnAy (Gao et al. 2008) searched 18-40 nt upstream of the AG (conservation-weighted score [0,1], nearest candidate wins ties), plus the pyrimidine fraction of the polypyrimidine tract between the branch point and the AG. acceptorAgPosition = 0-based index of the G of the AG (the position reported by find_acceptor_sites). found = false when no candidate reaches minScore.")]
+    public static FindAcceptorBranchPointResult FindAcceptorBranchPoint(
+        [Description("RNA/DNA pre-mRNA / intron sequence")] string sequence,
+        [Description("0-based index of the terminal G of the acceptor AG")] int acceptorAgPosition,
+        [Description("Minimum conservation-weighted score [0,1] for a candidate to count as found")] double minScore = 0.5)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+
+        var r = SpliceSitePredictor.FindAcceptorBranchPoint(sequence, acceptorAgPosition, minScore);
+        return new FindAcceptorBranchPointResult(
+            r.Found, r.BranchPointPosition, r.DistanceFromAg, r.Motif, r.Score, r.PolypyrimidineTractFraction);
+    }
+
     /// <summary>Predict introns by pairing donor/acceptor sites.</summary>
     [McpServerTool(Name = "predict_introns", Title = "Splice — Predict Introns", ReadOnly = true)]
-    [Description("Predict introns (0-based inclusive coordinates) by pairing donor and acceptor splice sites (GT-AG / GC-AG = U2, AT-AC or GT-AG with U12 donor + UUCCUUAAC branch site = U12) and locating Gao 2008 yUnAy branch points; score = mean(donor, acceptor, branch point) for U2.")]
+    [Description("Predict introns (0-based inclusive coordinates) by pairing donor and acceptor splice sites (GT-AG / GC-AG = U2, AT-AC or GT-AG with U12 donor + UUCCUUAAC branch site = U12) and locating Gao 2008 yUnAy branch points; score = mean(donor, acceptor, branch point) for U2. u12MinSiteScore sets the minimum U12 donor and U12 branch-site score for a U12 call.")]
     public static PredictIntronsResult PredictIntrons(
         [Description("RNA/DNA sequence to analyze")] string sequence,
         [Description("Minimum intron length (nt)")] int minIntronLength = 60,
         [Description("Maximum intron length (nt)")] int maxIntronLength = 100000,
-        [Description("Minimum combined score for intron to be reported")] double minScore = 0.5)
+        [Description("Minimum combined score for intron to be reported")] double minScore = 0.5,
+        [Description("Minimum U12 donor and U12 branch-site score (0-1) for a U12 call; library default 0.75")] double u12MinSiteScore = 0.75)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
 
         var introns = SpliceSitePredictor
-            .PredictIntrons(sequence, minIntronLength, maxIntronLength, minScore)
+            .PredictIntrons(sequence, minIntronLength, maxIntronLength, minScore, u12MinSiteScore)
             .Select(ToDto)
             .ToList();
         return new PredictIntronsResult(introns);
@@ -2101,7 +2382,7 @@ public class AnnotationTools
 
     /// <summary>Predict exon/intron gene structure.</summary>
     [McpServerTool(Name = "predict_gene_structure", Title = "Splice — Predict Gene Structure", ReadOnly = true)]
-    [Description("Predict exon/intron gene structure. model=greedy (default): splice-motif model, not coding-aware (greedy non-overlapping intron selection by score; exons >= minExonLength; exons + introns tile the sequence). model=splice_dp: exact dynamic program (GENSCAN/GeneSplicer style) maximising MaxEntScan 5'+3' splice scores (bits, minus intronPenalty per intron) subject to an open reading frame from the start codon (startPosition, default first AUG) to the first in-frame stop with no premature stop; returns the CDS and scores, errors when no open reading frame is reachable.")]
+    [Description("Predict exon/intron gene structure. model=greedy (default): splice-motif model, not coding-aware (greedy non-overlapping intron selection by score; exons >= minExonLength; exons + introns tile the sequence). model=splice_dp: exact dynamic program (GENSCAN/GeneSplicer style) maximising MaxEntScan 5'+3' splice scores (bits, minus intronPenalty per intron) subject to an open reading frame from the start codon (startPosition, default first AUG) to the first in-frame stop with no premature stop; returns the CDS and scores, errors when no open reading frame is reachable. allowUtrIntrons (default false) additionally selects 5'/3' UTR introns independently without a frame constraint.")]
     public static PredictGeneStructureResult PredictGeneStructure(
         [Description("RNA/DNA sequence to analyze")] string sequence,
         [Description("Minimum exon length (nt); for splice_dp the effective minimum is 2 (default 30 for greedy, 3 for splice_dp when omitted)")] int? minExonLength = null,
@@ -2112,7 +2393,8 @@ public class AnnotationTools
         [Description("splice_dp: maximum intron length (nt)")] int maxIntronLength = 100000,
         [Description("splice_dp: minimum MaxEntScan score5 (bits) of a donor")] double minDonorScore = 0.0,
         [Description("splice_dp: minimum MaxEntScan score3 (bits) of an acceptor")] double minAcceptorScore = 0.0,
-        [Description("splice_dp: bits subtracted per intron (default 12)")] double intronPenalty = 12.0)
+        [Description("splice_dp: bits subtracted per intron (default 12, tuned; the MaxEntScan training prior is 8.83)")] double intronPenalty = SpliceSitePredictor.DefaultDpIntronPenalty,
+        [Description("splice_dp: also select introns in the 5' UTR (before the start codon) and 3' UTR (after the stop), each region independently by maximal non-overlapping net splice score, no reading-frame constraint (default false)")] bool allowUtrIntrons = false)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
@@ -2121,15 +2403,15 @@ public class AnnotationTools
         {
             case "greedy":
             {
-                var gs = SpliceSitePredictor.PredictGeneStructure(sequence, minExonLength ?? 30, minIntronLength, minScore);
+                var gs = SpliceSitePredictor.PredictGeneStructure(sequence, minExonLength ?? SpliceSitePredictor.DefaultMinExonLength, minIntronLength, minScore);
                 var exons = gs.Exons.Select(ToDto).ToList();
                 var introns = gs.Introns.Select(ToDto).ToList();
                 return new PredictGeneStructureResult(exons, introns, gs.SplicedSequence, gs.OverallScore);
             }
             case "splice_dp":
             {
-                var dp = SpliceSitePredictor.PredictGeneStructureDp(sequence, startPosition, minExonLength ?? 3,
-                    minIntronLength, maxIntronLength, minDonorScore, minAcceptorScore, null, intronPenalty)
+                var dp = SpliceSitePredictor.PredictGeneStructureDp(sequence, startPosition, minExonLength ?? SpliceSitePredictor.DefaultDpMinExonLength,
+                    minIntronLength, maxIntronLength, minDonorScore, minAcceptorScore, null, intronPenalty, allowUtrIntrons)
                     ?? throw new ArgumentException(
                         "No open reading frame from the start codon to a stop codon is reachable with the splice candidates.",
                         nameof(sequence));
@@ -2145,16 +2427,19 @@ public class AnnotationTools
 
     /// <summary>Detect candidate alternative splicing patterns.</summary>
     [McpServerTool(Name = "detect_alternative_splicing", Title = "Splice — Detect Alternative Splicing", ReadOnly = true)]
-    [Description("Detect candidate alternative splicing events relative to the predicted gene structure with SUPPA/rMATS definitions: ExonSkipping (SE), Alt5SS (A5SS), Alt3SS (A3SS), MutuallyExclusiveExons (MXE).")]
+    [Description("Detect candidate alternative splicing events relative to the predicted gene structure with SUPPA/rMATS definitions: ExonSkipping (SE), Alt5SS (A5SS), Alt3SS (A3SS), MutuallyExclusiveExons (MXE). minIntronLength / maxIntronLength / minExonLength bound the candidate introns and the exons between them (defaults 60 / 100000 / 30).")]
     public static DetectAlternativeSplicingResult DetectAlternativeSplicing(
         [Description("RNA/DNA sequence to analyze")] string sequence,
-        [Description("Minimum splice-site score for events to be considered")] double minScore = 0.4)
+        [Description("Minimum splice-site score for events to be considered")] double minScore = 0.4,
+        [Description("Minimum intron length (nt)")] int minIntronLength = 60,
+        [Description("Maximum intron length (nt)")] int maxIntronLength = 100000,
+        [Description("Minimum length (nt) of the exons that define an event")] int minExonLength = 30)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
 
         var events = SpliceSitePredictor
-            .DetectAlternativeSplicing(sequence, minScore)
+            .DetectAlternativeSplicing(sequence, minScore, minIntronLength, maxIntronLength, minExonLength)
             .Select(t => new AlternativeSplicingEventDto(t.Type, t.Position, t.Description))
             .ToList();
         return new DetectAlternativeSplicingResult(events);

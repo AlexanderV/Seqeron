@@ -5,14 +5,16 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAnnotator.CalculateCodingPotential",
-  "docRef": "Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L1057",
-  "description": "Score the coding potential of a DNA sequence using the CPAT hexamer usage-bias log-likelihood (Wang et al. 2013). Positive = coding, negative = non-coding.",
+  "docRef": "Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L1204",
+  "description": "Score the coding potential of a DNA sequence using the CPAT hexamer usage-bias log-likelihood (Wang et al. 2013). Positive = coding, negative = non-coding. wordSize (default 6) and stepSize (default 3) are the CPAT k-mer length and in-frame window step.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "sequence": { "type": "string", "description": "DNA sequence to score", "minLength": 1 },
       "codingHexamerFrequencies": { "type": "object", "description": "In-frame 6-mer -> count/proportion from a coding (CDS) training set", "additionalProperties": { "type": "number" } },
-      "noncodingHexamerFrequencies": { "type": "object", "description": "In-frame 6-mer -> count/proportion from a non-coding (background) training set", "additionalProperties": { "type": "number" } }
+      "noncodingHexamerFrequencies": { "type": "object", "description": "In-frame 6-mer -> count/proportion from a non-coding (background) training set", "additionalProperties": { "type": "number" } },
+      "wordSize": { "type": "integer", "description": "k-mer (word) length scored; default 6 (CPAT hexamers), must be positive", "default": 6, "minimum": 1 },
+      "stepSize": { "type": "integer", "description": "In-frame window step; default 3 (codon), must be positive", "default": 3, "minimum": 1 }
     },
     "required": ["sequence", "codingHexamerFrequencies", "noncodingHexamerFrequencies"]
   },

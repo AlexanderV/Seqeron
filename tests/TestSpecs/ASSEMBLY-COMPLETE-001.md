@@ -3,6 +3,7 @@
 **Test Unit ID:** ASSEMBLY-COMPLETE-001
 **Area:** Assembly
 **Algorithm:** Assembly completeness — BUSCO-like marker-gene classification and k-mer spectrum evaluation (Merqury completeness / QV, GenomeScope error rate / genome size)
+**Algorithm doc:** [docs/algorithms/Assembly/Assembly_Completeness.md](../../docs/algorithms/Assembly/Assembly_Completeness.md)
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect (B10 sweep U2)
 **Last Updated:** 2026-11-25
@@ -19,7 +20,8 @@
 | 2 | Huang & Li 2023 compleasm — `compleasm.py` v0.2.6 (`pass_tids`, `record_1st_gene_label`, `get_region_clusters`) and main | 3 | 10.1093/bioinformatics/btad595; https://raw.githubusercontent.com/huangnengCSU/compleasm/v0.2.6/compleasm.py | 2026-11-25 |
 | 3 | Rhie et al. 2020 Merqury — `eval/qv.sh`, `eval/spectra-cn.sh`, `build/filt.sh`, `HistToPloidyDepth.java` | 3 | 10.1186/s13059-020-02134-9; https://raw.githubusercontent.com/marbl/merqury/master/ | 2026-11-25 |
 | 4 | Vurture et al. 2017 GenomeScope — `genomescope.R` (`error_rate` uniroot, `total_len`) | 3 | 10.1093/bioinformatics/btx153; https://raw.githubusercontent.com/schatzlab/genomescope/master/genomescope.R | 2026-11-25 |
-| 5 | BLAST+ defaults (megablast word_size 28; blastn reward 2 / penalty −3 / gap 5,2 = `SequenceAligner.BlastDna`) | 2 | BLAST+ User Manual | 2026-11-25 |
+| 5 | BLAST+ defaults (megablast word_size 28, blastn task 11; blastn reward 2 / penalty −3 / gap 5,2 = `SequenceAligner.BlastDna`) | 2 | BLAST+ User Manual | 2026-11-25 |
+| 7 | NCBI blast_stat.c (`blastn_values_2_3`, `BLAST_ComputeLengthAdjustment`), Karlin & Altschul 1990; NCBI BLAST+ 2.12.0 blastn run | 3 | https://raw.githubusercontent.com/ncbi/ncbi-cxx-toolkit-public/master/src/algo/blast/core/blast_stat.c | 2026-12-03 |
 | 6 | Biopython 1.88 `PairwiseAligner` (local), scipy 1.18.1 `brentq` | 3 | pip-installed | 2026-11-25 |
 
 ### 1.2 Key Evidence Points
@@ -33,7 +35,8 @@
 
 - Marker on the reverse strand → '-' hit, forward marker coordinates.
 - Abutting complete copies on one contig → Single (compleasm cluster merge); spaced copies → Duplicated.
-- Marker shorter than 28 bp → seeded by its whole length (exact occurrence required).
+- Marker shorter than the seed word (default 28) → seeded by its whole length (exact occurrence required).
+- Diverged marker (no exact 28-mer) → Missing at the default seed; anchored with `seedWordSize` 11 and judged by E-value.
 - Histogram with a zero-slope plateau before the rise → no valley, filt 0 (Merqury); histogram rising from its first line → filt = second depth − 1.
 - No assembly-only k-mer → QV +∞ (MCP null); assembly shorter than k → QV/E NaN (Merqury "asm has no kmers").
 - No assembly → completeness NaN (MCP null).
@@ -52,8 +55,10 @@
 
 | Method | Class | Type | Notes |
 |--------|-------|------|-------|
-| `AssessCompleteness(assembly, markerGenes, identityThreshold = 0.9, coverageThreshold = 0.9, minLengthFraction = 0.6)` | GenomeAssemblyAnalyzer | Canonical | compleasm classification, BUSCO percentages |
-| `FindMarkerHits(marker, assembly)` | GenomeAssemblyAnalyzer | Canonical | Seeded SW-Gotoh (`SequenceAligner.LocalAlignAffine`, `BlastDna`) |
+| `AssessCompleteness(assembly, markerGenes, identityThreshold = 0.9, coverageThreshold = 0.9, minLengthFraction = 0.6, seedWordSize = 28, maxEValue = null)` | GenomeAssemblyAnalyzer | Canonical | compleasm classification, BUSCO percentages |
+| `FindMarkerHits(marker, assembly, seedWordSize = 28, maxEValue = null)` | GenomeAssemblyAnalyzer | Canonical | Seeded SW-Gotoh (`SequenceAligner.LocalAlignAffine`, `BlastDna`); hits carry `BitScore`/`EValue` |
+| `BlastStatistics.GetBlastnGappedParameters` / `ComputeLengthAdjustment` / `EValue` / `BitScore` | BlastStatistics (Alignment) | Canonical | NCBI blastn Karlin-Altschul statistics |
+| `KmerEnumerator.Position` | Core | Additive | positional seed index |
 | `CompletenessResult.BuscoNotation` / `SingleCopyPercent` / `FragmentedPercent` / `MissingPercent` | GenomeAssemblyAnalyzer | Derived | BUSCO `record_results` |
 | `EstimateCompletenessFromKmers(spectrum, assembly?, expectedCoverage = 0, canonical = true)` | GenomeAssemblyAnalyzer | Canonical | Merqury + GenomeScope; assembly k-mers via `KmerAnalyzer.CountKmers(AcgtOnly, Canonical)` |
 | `EstimateCompletenessFromKmers(spectrum, expectedCoverage = 0)` | GenomeAssemblyAnalyzer | Legacy tuple | Delegates; completeness NaN |
@@ -92,6 +97,13 @@
 | M11 | expectedCoverage override, no assembly | size 15, completeness NaN | `EstimateCompletenessFromKmers_ExpectedCoverage_OverridesPeak`; MCP `EstimateCompletenessFromKmers_SpectrumOnly_ErrorRateAndSize_NoCompleteness` |
 | M12 | Merqury quirks (plateau, rising start) | filt 0 / 2 | `EstimateCompletenessFromKmers_MerquryQuirks_PlateauAndRisingStart` |
 | M13 | QV +∞ / NaN | | `EstimateCompletenessFromKmers_NoAssemblyOnlyKmers_QvIsInfinite` |
+| M15 | Seed word 11 anchors the diverged marker; E-value/bit score = NCBI blastn (3.38e-138, 474) | hit 100–399, E 3.3818422313752646e-138 | `FindMarkerHits_SeedWord11_AnchorsDivergedMarker_WithBlastnEValue` |
+| M16 | `maxEValue` filter | 1e-100 keeps, 1e-200 drops (FindMarkerHits + AssessCompleteness) | `FindMarkerHits_MaxEValue_DiscardsHitsAboveCutoff` |
+| M17 | Exact-hit E-value = table formula; seed words 31–1000 (no 2-bit limit) identical hit | | `FindMarkerHits_ExactHit_EValueMatchesFormulaAndSurvivesBlastnDefaultCutoff`, `FindMarkerHits_SeedWordLongerThanTwoBitLimit_FindsSameHit` |
+| M18 | Seed option validation | ArgumentOutOfRange (word < 4, E <= 0/NaN) | `FindMarkerHits_InvalidSeedOptions_Throw`; MCP `AssessCompleteness_Schema_ValidatesCorrectly` |
+| M19 | BlastStatistics: table row, oracle E/bits/ℓ (4 cases), odd-score round-down, unsupported scoring | oracle `--table` | `BlastStatistics_Tests` (4 tests, 7 cases) |
+| M20 | MCP forwards seedWordSize / maxEValue | Missing -> Single -> Missing | MCP `AssessCompleteness_SeedWordSizeAndMaxEValue_AreForwarded` |
+| M21 | `KmerEnumerator.Position` | 0,1,2,3,4 | `PerformanceExtensionsTests.KmerEnumerator_Position_IsStartOfCurrent` |
 | M14 | Random cross-check | oracle 400/400 (both); naive reference 400 + planted copies 150 | Fuzz `AssemblyCompletenessFuzzTests` (2) |
 
 ### 4.2 SHOULD Tests
@@ -125,3 +137,18 @@
 
 `GenomeAssemblyAnalyzer`: five `ToUpperInvariant` folds -> `SequenceCase.ToUpperAscii`; `FindRepetitiveRegions` unit counts via `KmerEnumerator` + span lookup (new private `UnitCounts`); private `IsAcgt` deleted -> `IsValidDna` (identical on the upper-cased input). New tests in `Unit/Chromosome/GenomeAssemblyAnalyzer_AsciiFold_Tests.cs`: `FindRepetitiveRegions_NonAsciiLetter_ActsAsNonAcgtSymbol` (U+017F, U+0130 vs N), `FindRepetitiveRegions_LowerCase_EqualsUpperCase`, `EstimateCompletenessFromKmers_LongSAndS_AreDistinctKmers`, `EstimateCompletenessFromKmers_Canonical_NonAsciiKmer_RejectedAsNotAcgt`, `FindMarkerHits_NonAsciiMarkerBase_FullLengthHitFound`, `FindMarkerHits_LowerCaseMarkerAndAssembly_FullIdentity`, `FindSyntenicBlocks_NonAsciiQueryLetter_ActsAsNonAcgt`, `CalculateLocalQuality_NonAsciiLetter_ExcludedFromGc`.
 
+## R1-WP28 addendum (2026-12-03): MCP surface audit (A16-1, A16-2, A16-3)
+
+MCP `AssemblyUtilityToolsTests` (Chromosome): `FindMarkerHits_Binding_ForwardHitGeometry`, `FindMarkerHits_Binding_ReverseStrandKeepsForwardSequenceCoordinates`, `FindMarkerHits_SeedWordSizeAndMaxEValue_AreForwarded`, `FindMarkerHits_Schema_ValidatesCorrectly`. Tool-registration contract tests list the new tool names.
+
+## Test inventory (generated by WP30, A18-3)
+
+Current `[Test]`/`[TestCase]`/`[Property]` methods of the test classes that exercise this unit (enumerated by script `scratchpad/specdiff`-style scan; replaces the stale `#region` lists of the pre-WP30 `SequenceAssemblerTests`). Historic names in the audit sections above that no longer exist are the *old* tests recorded for the audit trail.
+
+**`AssemblyCompletenessFuzzTests`** (`Fuzzing/AssemblyCompletenessFuzzTests.cs`, 2 test methods): `EstimateCompletenessFromKmers_RandomReadSets_MatchNaiveMerquryGenomeScopeReference`, `AssessCompleteness_PlantedExactCopies_HaveTheirConstructedBuscoClass`
+
+**`GenomeAssemblyAnalyzer_Completeness_Tests`** (`Unit/Chromosome/GenomeAssemblyAnalyzer_Completeness_Tests.cs`, 19 test methods): `FindMarkerHits_AndClassification_MatchOracle`, `FindMarkerHits_ReverseStrand_ReportsForwardCoordinates`, `AssessCompleteness_SeedRequirement_DivergedMarkerWithoutExactWordIsMissing`, `AssessCompleteness_ShortMarker_IsSeededByItsWholeLength`, `FindMarkerHits_SeedWord11_AnchorsDivergedMarker_WithBlastnEValue`, `FindMarkerHits_MaxEValue_DiscardsHitsAboveCutoff`, `FindMarkerHits_ExactHit_EValueMatchesFormulaAndSurvivesBlastnDefaultCutoff`, `FindMarkerHits_SeedWordLongerThanTwoBitLimit_FindsSameHit`, `FindMarkerHits_InvalidSeedOptions_Throw`, `AssessCompleteness_Thresholds_FollowCompleasmPassFilter`, `AssessCompleteness_MultiMarker_BuscoPercentagesOverN`, `BuscoNotation_MatchesBuscoOneLineSummary`, `AssessCompleteness_InvalidArguments_Throw`, `EstimateCompletenessFromKmers_MerqurySolidThreshold_GenomeScopeErrorAndSize_MerquryCompletenessAndQv`, `EstimateCompletenessFromKmers_NonCanonical_CountsAssemblyForwardOnly`, `EstimateCompletenessFromKmers_ExpectedCoverage_OverridesPeak`, `EstimateCompletenessFromKmers_MerquryQuirks_PlateauAndRisingStart`, `EstimateCompletenessFromKmers_NoAssemblyOnlyKmers_QvIsInfinite`, `EstimateCompletenessFromKmers_InvalidArguments_Throw`
+
+**`GenomeAssemblyAnalyzer_MutationKillers2_Tests`** (`Unit/Chromosome/GenomeAssemblyAnalyzer_MutationKillers2_Tests.cs`, 7 test methods): `AnalyzeScaffolds_SplitsContigsAndGapsWithExactSums`, `EstimateCompletenessFromKmers_PeakErrorAndSize`, `FindTandemRepeats_PerfectDinucleotideRepeat`, `CalculateLocalQuality_ExactWindowMetrics`, `AssessCompleteness_CompleteAndMissingMarkers`, `FindRepetitiveRegions_DetectsHighCopyKmerRun`, `FindSuspiciousRegions_FlagsLowComplexityHomopolymer`
+
+**`GenomeAssemblyAnalyzer_MutationKillers4_Tests`** (`Unit/Chromosome/GenomeAssemblyAnalyzer_MutationKillers4_Tests.cs`, 6 test methods): `CompareAssemblies_PartialOverlap_ExactFractions`, `AssessCompleteness_PartialCoverage_IsFragmented`, `ExtractContigs_LengthBoundaryIsInclusive`, `EstimateCompletenessFromKmers_AllSingletons_AndExpectedCoverage`, `FindTandemRepeats_SingleSubstitution_ExactTrfPurity`, `FindSuspiciousRegions_PolyA_ExactDustScore`

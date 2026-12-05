@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "calculate_mfe_index",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "MiRnaAnalyzer.CalculateMfeIndex",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2726",
+  "description": "Minimal folding free energy index of Zhang et al. (2006): MFEI = AMFE/(G+C)%, AMFE = 100*|MFE|/length.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "freeEnergy": {
+        "type": "number",
+        "description": "Free energy of the MFE structure (kcal/mol, typically negative; finite)"
+      },
+      "length": {
+        "type": "integer",
+        "description": "Sequence length in nucleotides (> 0)"
+      },
+      "gcPercent": {
+        "type": "number",
+        "description": "G+C content as a percentage in (0, 100]"
+      }
+    },
+    "required": [
+      "freeEnergy",
+      "length",
+      "gcPercent"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "mfei": {
+        "type": "number",
+        "description": "MFEI (dimensionless, >= 0)"
+      }
+    },
+    "required": [
+      "mfei"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "length must be > 0"
+    },
+    {
+      "code": 1001,
+      "message": "Free energy must be finite."
+    },
+    {
+      "code": 1001,
+      "message": "GC percent must be in (0, 100]."
+    }
+  ],
+  "examples": [
+    {
+      "name": "hsa-mir-21: dG -35.13, 72 nt, GC 35/72",
+      "input": {
+        "freeEnergy": -35.13,
+        "length": 72,
+        "gcPercent": 48.611111111111114
+      },
+      "output": {
+        "mfei": 1.0037142857142858
+      }
+    }
+  ]
+}

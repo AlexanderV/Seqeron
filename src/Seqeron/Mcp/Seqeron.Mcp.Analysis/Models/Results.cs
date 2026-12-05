@@ -1060,6 +1060,17 @@ public record RnaMfeStructureResult(
     BasePairItem[] BasePairs,
     double MinimumFreeEnergy);
 
+/// <summary>
+/// Result of <c>rna_pseudoknot_structure</c>: dot-bracket (crossing helices on further bracket families), base pairs,
+/// free energy (kcal/mol, pknotsRG pseudoknot terms over Turner 2004) and whether a pseudoknot is present.
+/// </summary>
+public record RnaPseudoknotStructureResult(
+    string Sequence,
+    string DotBracket,
+    BasePairItem[] BasePairs,
+    double FreeEnergy,
+    bool HasPseudoknot);
+
 /// <summary>One base-pair probability of <c>rna_partition_function</c> (0-based positions, Position1 &lt; Position2).</summary>
 public record PairProbabilityItem(int Position1, int Position2, double Probability);
 
@@ -1092,6 +1103,19 @@ public record RnaRegionAccessibilityResult(
     double? OpeningEnergy,
     double Temperature);
 
+/// <summary>
+/// Result of <c>rna_windowed_accessibility</c> (RNAplfold): <c>UnpairedProbabilities[y][u − 1]</c> is the window-averaged probability that
+/// the u-nucleotide region ending at 0-based position y is unpaired (null where u &gt; y + 1); <c>WindowSize</c> / <c>MaxBasePairSpan</c>
+/// are the effective (clamped) W and L.
+/// </summary>
+public record RnaWindowedAccessibilityResult(
+    int WindowSize,
+    int MaxBasePairSpan,
+    int MaxUnpairedLength,
+    double Temperature,
+    double?[][] UnpairedProbabilities,
+    PairProbabilityItem[] BasePairProbabilities);
+
 /// <summary>Result of <c>predict_rna_structure</c>.</summary>
 public record PredictRnaStructureResult(
     string Sequence,
@@ -1106,7 +1130,7 @@ public record DetectPseudoknotsResult(PseudoknotItem[] Items);
 
 /// <summary>Result of <c>pseudoknot_orders</c>: per-pair pseudoknot order (index-aligned with the input),
 /// the dot-bracket-letter string by order, and the ViennaRNA <c>vrna_db_from_ptable</c> rendering.</summary>
-public record PseudoknotOrdersResult(int[] Orders, string OrderDotBracket, string DotBracket);
+public record PseudoknotOrdersResult(int[] Orders, string OrderDotBracket, string DotBracket, int MinimumLayers, int[] MinimumLayerAssignment);
 
 /// <summary>Result of <c>parse_dot_bracket</c>.</summary>
 public record ParseDotBracketResult(BasePairCoord[] Pairs);

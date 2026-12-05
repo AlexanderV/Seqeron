@@ -8,7 +8,7 @@ mcp_tools:
 sources:
   - docs/algorithms/Splicing/Gene_Structure_Prediction.md
   - docs/Validation/review-2026-09/B11.md
-source_commit: 8b85d3b5496273e86f3be2eef7f720a6ce7a257b
+source_commit: 5dd6b8da6b3c634cc9f681d93e4f863fd39d63ed
 created: 2026-07-20
 updated: 2026-11-25
 ---
@@ -21,7 +21,7 @@ updated: 2026-11-25
 > `DetectAlternativeSplicing` uses SUPPA/rMATS SE / A5SS / A3SS / MXE definitions (F35). A **coding-aware** alternative now exists:
 > `model=splice_dp` (`PredictGeneStructureDp`) — an exact MaxEntScan splice + open-reading-frame DP (no premature in-frame stop;
 > returns the CDS) — but with no trained length/composition priors its precision is low (23–34 %). Details: [[gene-structure-prediction-intron-exon]];
-> report `docs/Validation/review-2026-09/B11.md`.
+> report `docs/Validation/review-2026-09/B11.md`. The DP's `intronPenalty` / `minExonLength` are now sourced or measured (F52) and `allowUtrIntrons` is an opt-in extension (F53).
 
 
 **The trap.** This is a **splice-motif** model (status *Simplified*): it finds donor/acceptor sites

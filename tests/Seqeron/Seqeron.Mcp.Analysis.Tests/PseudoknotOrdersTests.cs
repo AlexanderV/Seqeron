@@ -41,4 +41,30 @@ public class PseudoknotOrdersTests
             Assert.That(u.DotBracket, Is.EqualTo("(.[[[.).]]]."));
         });
     }
+
+    // F21 counterexample: iterated "maximise order 0" needs 4 orders, the exact minimum is 3 layers.
+    [Test]
+    public void PseudoknotOrders_MinimumLayers_ExactWhereOrdersAreAnUpperBound()
+    {
+        var r = AnalysisTools.PseudoknotOrders(
+            new[] { Bp(0, 4), Bp(1, 12), Bp(2, 6), Bp(3, 10), Bp(8, 13), Bp(9, 14) }, 15);
+        var pairs = new[] { (0, 4), (1, 12), (2, 6), (3, 10), (8, 13), (9, 14) };
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.Orders.Max() + 1, Is.EqualTo(4));
+            Assert.That(r.MinimumLayers, Is.EqualTo(3));
+            Assert.That(r.MinimumLayerAssignment, Has.Length.EqualTo(6));
+            Assert.That(r.MinimumLayerAssignment.Max(), Is.EqualTo(2));
+            for (int a = 0; a < 6; a++)
+                for (int b = a + 1; b < 6; b++)
+                {
+                    bool cross = (pairs[a].Item1 < pairs[b].Item1 && pairs[b].Item1 < pairs[a].Item2 && pairs[a].Item2 < pairs[b].Item2)
+                              || (pairs[b].Item1 < pairs[a].Item1 && pairs[a].Item1 < pairs[b].Item2 && pairs[b].Item2 < pairs[a].Item2);
+                    if (cross) Assert.That(r.MinimumLayerAssignment[a], Is.Not.EqualTo(r.MinimumLayerAssignment[b]));
+                }
+            var h = AnalysisTools.PseudoknotOrders(new[] { Bp(0, 4), Bp(1, 3), Bp(2, 5) }, 6);
+            Assert.That(h.MinimumLayers, Is.EqualTo(2));
+            Assert.That(AnalysisTools.PseudoknotOrders(Array.Empty<BasePairItem>(), 0).MinimumLayers, Is.EqualTo(0));
+        });
+    }
 }

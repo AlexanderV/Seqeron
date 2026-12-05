@@ -1,0 +1,31 @@
+// R1-WP18 harness: console project referencing Seqeron.Genomics.Alignment, this file as Program.cs.
+// dotnet bin/x.dll <prefix>.cases.json <prefix>.got.json
+using System.Text.Json;
+using Seqeron.Genomics.Alignment;
+var cases = JsonDocument.Parse(File.ReadAllText(args[0])).RootElement;
+var outl = new List<object>();
+if (args[0].EndsWith(".scases.json"))
+{
+    // Scaffold negative-gap collapse: dotnet x.dll <prefix>.scases.json <prefix>.sgot.json
+    foreach (var c in cases.EnumerateArray())
+        outl.Add(SequenceAssembler.Scaffold(
+            new[] { c.GetProperty("c1").GetString()!, c.GetProperty("c2").GetString()! },
+            new[] { (0, 1, c.GetProperty("gap").GetInt32()) })[0]);
+    File.WriteAllText(args[1], JsonSerializer.Serialize(outl));
+    return;
+}
+foreach (var c in cases.EnumerateArray())
+{
+    string a = c.GetProperty("a").GetString()!, b = c.GetProperty("b").GetString()!;
+    var r = OverlapAlignment.Align(a, b, OverlapAlignment.OverlapMode.AllEndsFree, OverlapAlignment.Scoring.EdnaFull(-50, -5))!;
+    string merged = SequenceAssembler.MergeSequences(a, b);
+    var sp = OverlapAlignment.Align(a, b, OverlapAlignment.OverlapMode.SuffixPrefix, OverlapAlignment.Scoring.Abyss);
+    var spStrict = OverlapAlignment.Align(a, b, OverlapAlignment.OverlapMode.SuffixPrefix, OverlapAlignment.Scoring.Abyss, requireTerminalPair: true);
+    outl.Add(new
+    {
+        spStrict = spStrict is null ? (double?)null : spStrict.Score,
+        score = r.Score, alnA = r.AlignedA, alnB = r.AlignedB, startA = r.StartA, startB = r.StartB, merged,
+        sp = sp is null ? null : new { score = sp.Score, alnA = sp.AlignedA, alnB = sp.AlignedB, startA = sp.StartA, endB = sp.EndB },
+    });
+}
+File.WriteAllText(args[1], JsonSerializer.Serialize(outl));

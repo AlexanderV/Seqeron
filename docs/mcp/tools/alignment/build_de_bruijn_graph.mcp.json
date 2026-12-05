@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "build_de_bruijn_graph",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.BuildDeBruijnGraph",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L935",
+  "description": "The textbook de Bruijn graph of the reads (Compeau & Pevzner; Langmead): one edge per k-mer of every read from its (k-1)-mer prefix to its (k-1)-mer suffix, multiedges kept (a repeated k-mer adds a repeated successor), single strand. Returns the out-adjacency list; feed it to find_maximal_non_branching_paths. (assemble_de_bruijn builds its own graph with the Velvet double-strand rules and cleaning.)",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "type": "array",
+        "description": "Input sequence reads.",
+        "items": {
+          "type": "string"
+        }
+      },
+      "k": {
+        "type": "integer",
+        "description": "k-mer length k (>= 2); nodes are (k-1)-mers."
+      }
+    },
+    "required": [
+      "reads",
+      "k"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "graph": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "node": {
+              "type": "string"
+            },
+            "successors": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "node",
+            "successors"
+          ]
+        }
+      }
+    },
+    "required": [
+      "graph"
+    ]
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "reads is null"
+    },
+    {
+      "code": 4002,
+      "message": "k < 2"
+    }
+  ],
+  "examples": [
+    {
+      "name": "AAABBBA, k = 3 (Langmead)",
+      "input": {
+        "reads": [
+          "AAABBBA"
+        ],
+        "k": 3
+      },
+      "output": {
+        "graph": [
+          {
+            "node": "AA",
+            "successors": [
+              "AA",
+              "AB"
+            ]
+          },
+          {
+            "node": "AB",
+            "successors": [
+              "BB"
+            ]
+          },
+          {
+            "node": "BB",
+            "successors": [
+              "BB",
+              "BA"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

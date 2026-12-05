@@ -54,4 +54,22 @@ public class PredictIntronsTests
         var result = AnnotationTools.PredictIntrons(TwoExon, minIntronLength: 200, minScore: 0.2);
         Assert.That(result.Introns, Is.Empty);
     }
+
+    [Test]
+    public void PredictIntrons_U12MinSiteScore_EqualsLibraryAndDefaultUnchanged()
+    {
+        // Default (0.75) is the 4-argument library overload; an explicit value is forwarded to the 5-argument one.
+        var def = AnnotationTools.PredictIntrons(TwoExon, minIntronLength: 60, minScore: 0.2);
+        var lib = global::Seqeron.Genomics.Annotation.SpliceSitePredictor.PredictIntrons(TwoExon, 60, 100000, 0.2).ToList();
+        Assert.That(def.Introns.Select(i => (i.Start, i.End, i.Type, i.Score)),
+            Is.EqualTo(lib.Select(i => (i.Start, i.End, i.Type.ToString(), i.Score))));
+
+        foreach (double u12 in new[] { 0.0, 0.5, 0.9, 1.0 })
+        {
+            var tool = AnnotationTools.PredictIntrons(TwoExon, 60, 100000, 0.2, u12);
+            var expected = global::Seqeron.Genomics.Annotation.SpliceSitePredictor.PredictIntrons(TwoExon, 60, 100000, 0.2, u12).ToList();
+            Assert.That(tool.Introns.Select(i => (i.Start, i.End, i.Type, i.Score)),
+                Is.EqualTo(expected.Select(i => (i.Start, i.End, i.Type.ToString(), i.Score))), $"u12MinSiteScore {u12}");
+        }
+    }
 }

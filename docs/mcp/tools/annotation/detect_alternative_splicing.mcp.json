@@ -5,13 +5,16 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SpliceSitePredictor.DetectAlternativeSplicing",
-  "docRef": "Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1487",
-  "description": "Detect candidate alternative splicing patterns (exon skipping, alternative 5'/3' splice sites).",
+  "docRef": "Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1490",
+  "description": "Detect candidate alternative splicing events relative to the predicted gene structure with SUPPA/rMATS definitions: ExonSkipping (SE), Alt5SS (A5SS), Alt3SS (A3SS), MutuallyExclusiveExons (MXE). minIntronLength / maxIntronLength / minExonLength bound the candidate introns and the exons between them (defaults 60 / 100000 / 30).",
   "inputSchema": {
     "type": "object",
     "properties": {
       "sequence": { "type": "string", "description": "RNA/DNA sequence to analyze", "minLength": 1 },
-      "minScore": { "type": "number", "description": "Minimum splice-site score", "default": 0.4 }
+      "minScore": { "type": "number", "description": "Minimum splice-site score", "default": 0.4 },
+      "minIntronLength": { "type": "integer", "description": "Minimum intron length (nt)", "default": 60 },
+      "maxIntronLength": { "type": "integer", "description": "Maximum intron length (nt)", "default": 100000 },
+      "minExonLength": { "type": "integer", "description": "Minimum length (nt) of the exons that define an event", "default": 30 }
     },
     "required": ["sequence"]
   },

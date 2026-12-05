@@ -21,7 +21,7 @@ must be strictly increasing.
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.cs#L1202](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1202)
+- Source: [GenomeAssemblyAnalyzer.cs#L3236](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3236)
 
 ## Input Schema
 
@@ -49,4 +49,4 @@ must be strictly increasing.
 
 ## References
 
-- [GenomeAssemblyAnalyzer.CalculateLengthDistribution](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1202)
+- [GenomeAssemblyAnalyzer.CalculateLengthDistribution](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3236)

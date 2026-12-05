@@ -27,16 +27,59 @@ internal sealed class ArenaBudget
 {
     private long _live;
     private long _peak;
+    private long _physicalLive;
+    private long _physicalPeak;
+    private long _physicalEver;
+    private long _mappedLive;
+    private long _mappedEver;
 
     /// <param name="capBytes">The cap in bytes (<see cref="long.MaxValue"/> = unlimited).</param>
-    internal ArenaBudget(long capBytes)
+    /// <param name="backing">How the arenas that share this budget back their blocks; null = <see cref="BlockBacking.Production"/>.</param>
+    internal ArenaBudget(long capBytes, BlockBacking? backing = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(capBytes);
         CapBytes = capBytes;
+        Backing = backing ?? BlockBacking.Production;
     }
 
     /// <summary>The cap in bytes.</summary>
     internal long CapBytes { get; }
+
+    /// <summary>How the arenas that share this budget back their blocks (S2.14b).</summary>
+    internal BlockBacking Backing { get; }
+
+    /// <summary>Bytes that the blocks live now are backed with: the payload, and for a padded block (<see cref="BlockBacking"/>) the whole backing. Address space, not RAM: the padding is never touched. The cap counts the payload only.</summary>
+    internal long PhysicalLiveBytes => Interlocked.Read(ref _physicalLive);
+
+    /// <summary>The largest <see cref="PhysicalLiveBytes"/> that was ever reached.</summary>
+    internal long PhysicalPeakBytes => Interlocked.Read(ref _physicalPeak);
+
+    /// <summary>The backing of every block that was ever allocated (live or freed).</summary>
+    internal long PhysicalEverBytes => Interlocked.Read(ref _physicalEver);
+
+    /// <summary>Padded blocks live now.</summary>
+    internal long MappedBlocksLive => Interlocked.Read(ref _mappedLive);
+
+    /// <summary>Padded blocks that were ever allocated (live or freed).</summary>
+    internal long MappedBlocksEver => Interlocked.Read(ref _mappedEver);
+
+    /// <summary>An arena allocated a block backed with <paramref name="physicalBytes"/> bytes (<paramref name="padded"/>: the padded kind).</summary>
+    internal void NoteAllocated(long physicalBytes, bool padded)
+    {
+        long now = Interlocked.Add(ref _physicalLive, physicalBytes);
+        Atomic.RaiseTo(ref _physicalPeak, now);
+        Interlocked.Add(ref _physicalEver, physicalBytes);
+        if (!padded) return;
+        Interlocked.Increment(ref _mappedLive);
+        Interlocked.Increment(ref _mappedEver);
+    }
+
+    /// <summary>An arena freed blocks that were backed with <paramref name="physicalBytes"/> bytes in all, <paramref name="paddedBlocks"/> of them padded.</summary>
+    internal void NoteFreed(long physicalBytes, long paddedBlocks)
+    {
+        Interlocked.Add(ref _physicalLive, -physicalBytes);
+        Interlocked.Add(ref _mappedLive, -paddedBlocks);
+    }
 
     /// <summary>Bytes reserved now.</summary>
     internal long LiveBytes => Interlocked.Read(ref _live);
@@ -85,8 +128,11 @@ internal sealed class ArenaBudget
 /// </summary>
 internal sealed class BudgetedArena : IDisposable
 {
+    /// <summary>A block that the arena holds: its payload (what the budget is charged), what it is backed with, and whether it is a padded one (<see cref="BlockBacking"/>).</summary>
+    private readonly record struct Held(long Payload, long Physical, bool Padded);
+
     private readonly NativeArena _arena;
-    private readonly List<long> _sizes = [];
+    private readonly List<Held> _held = [];
     private long _live;
     private bool _disposed;
 
@@ -118,10 +164,31 @@ internal sealed class BudgetedArena : IDisposable
         bool allocated = false;
         try
         {
-            Buf<T> block = _arena.Allocate<T>(length, zero, name);
+            // S2.14b: a block from 128 KiB up to 32 MiB + 64 KiB is backed by a block that the C library maps for itself and unmaps when it is freed (BlockBacking); a guarded arena is a test arena whose canary must stand right behind the payload
+            bool padded = !_arena.Guarded && Budget.Backing.Applies(bytes);
+            long physical = bytes;
+            Buf<T> block;
+            if (padded)
+            {
+                int elementBytes;
+                int backing;
+                unsafe
+                {
+                    elementBytes = sizeof(T);
+                    backing = checked((int)((Budget.Backing.MappedFloorBytes + elementBytes - 1) / elementBytes));
+                    Buf<T> whole = _arena.Allocate<T>(backing, zero, name);
+                    block = new Buf<T>(whole.Pointer, length, name);
+                }
+                physical = (long)backing * elementBytes;
+            }
+            else
+            {
+                block = _arena.Allocate<T>(length, zero, name);
+            }
             allocated = true;
-            _sizes.Add(bytes);
+            _held.Add(new Held(bytes, physical, padded));
             _live += bytes;
+            Budget.NoteAllocated(physical, padded);
             return block;
         }
         finally
@@ -141,12 +208,14 @@ internal sealed class BudgetedArena : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentOutOfRangeException.ThrowIfNegative(mark);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(mark, _sizes.Count);
-        long freed = 0;
-        for (int i = _sizes.Count - 1; i >= mark; i--)
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(mark, _held.Count);
+        long freed = 0, physical = 0, padded = 0;
+        for (int i = _held.Count - 1; i >= mark; i--)
         {
-            freed += _sizes[i];
-            _sizes.RemoveAt(i);
+            freed += _held[i].Payload;
+            physical += _held[i].Physical;
+            if (_held[i].Padded) padded++;
+            _held.RemoveAt(i);
         }
         _live -= freed;
         try
@@ -155,6 +224,7 @@ internal sealed class BudgetedArena : IDisposable
         }
         finally
         {
+            Budget.NoteFreed(physical, padded);
             Budget.Release(freed);
         }
     }
@@ -167,14 +237,21 @@ internal sealed class BudgetedArena : IDisposable
         if (_disposed) return;
         _disposed = true;
         long all = _live;
+        long physical = 0, padded = 0;
+        foreach (Held h in _held)
+        {
+            physical += h.Physical;
+            if (h.Padded) padded++;
+        }
         _live = 0;
-        _sizes.Clear();
+        _held.Clear();
         try
         {
             _arena.Dispose();
         }
         finally
         {
+            Budget.NoteFreed(physical, padded);
             Budget.Release(all);
         }
     }

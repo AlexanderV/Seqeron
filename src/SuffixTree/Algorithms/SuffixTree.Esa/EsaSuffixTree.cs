@@ -63,7 +63,7 @@ public sealed partial class EsaSuffixTree : ISuffixTree, ISuffixTreeNavigation, 
         _text = index.TextView.AsTextSource();
         _contract = new EsaSuffixIndex(index);
         _file = index.File;
-        if (_file is not null)
+        if (_file is not null || index.HoldsPackedText)
         {
             _guardedText = new GuardedTextSource(this, _text);
             _guardedIndexText = new GuardedIndexText(this, _contract.Text);
@@ -81,6 +81,27 @@ public sealed partial class EsaSuffixTree : ISuffixTree, ISuffixTreeNavigation, 
     {
         ArgumentNullException.ThrowIfNull(text);
         return new EsaSuffixTree(EsaIndex.Build(text, layout));
+    }
+
+    /// <summary>
+    /// Builds the tree of a packed text (work package S2.9) in memory, with no managed string and no copy of one byte per symbol: 9.25 bytes per symbol. The tree holds a share of the packed memory that it releases with its last reader at <see cref="Dispose"/>, so the caller may dispose
+    /// <paramref name="text"/> at once. A tree over a packed text registers its calls as a tree over a container does (the memory it reads is native).
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
+    /// <exception cref="ObjectDisposedException">The text is disposed.</exception>
+    /// <exception cref="NotSupportedException">The text is longer than <see cref="IndexLimits.MaxInMemoryText"/> symbols.</exception>
+    internal static EsaSuffixTree Build(PackedDnaText text, ChildLayoutKind? layout = null)
+    {
+        EsaIndex index = EsaIndex.Build(text, layout);
+        try
+        {
+            return new EsaSuffixTree(index);
+        }
+        catch
+        {
+            index.ReleasePackedText();
+            throw;
+        }
     }
 
     /// <summary>The tree of a text whose 32-bit members take the checked route of a tree beyond the 32-bit surface (see the constructor); the answers are those of <see cref="Build(string)"/>.</summary>
@@ -186,11 +207,12 @@ public sealed partial class EsaSuffixTree : ISuffixTree, ISuffixTreeNavigation, 
         return new ReadScope(this, null);
     }
 
-    /// <summary>What the last reader out (or <see cref="Dispose"/>) runs once, for a tree over a container: the pins of the navigation pack and the mapping.</summary>
+    /// <summary>What the last reader out (or <see cref="Dispose"/>) runs once, for a tree over a container or over a packed text: the pins of the navigation pack, the mapping, and the share of the packed text.</summary>
     private void ReleaseResources()
     {
         if (_index.NavigationBuilt) _index.Navigation.Dispose();
         _file?.Dispose();
+        _index.ReleasePackedText();
     }
 
     /// <summary>
@@ -360,7 +382,7 @@ public sealed partial class EsaSuffixTree : ISuffixTree, ISuffixTreeNavigation, 
     {
         using ReadScope scope = Enter();
         IEnumerable<string> sequence = _index.EnumerateSuffixes();
-        return _file is null ? sequence : new GuardedSequence<string>(this, sequence);
+        return _gate is null ? sequence : new GuardedSequence<string>(this, sequence);
     }
 
     /// <inheritdoc />

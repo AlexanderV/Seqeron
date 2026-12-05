@@ -20,7 +20,7 @@ Containment |A∩B|/|A| (Koslicki & Zabeti 2019; sourmash `--containment`) via `
 
 ### MUMmer 4 source (mummer4/mummer master), fetched with curl, neutral User-Agent
 - `src/tigr/mgaps.cc` (`Filter_Matches`, printing) and `include/mummer/mgaps.hh` (`Cluster_each`, `Process_Cluster`, `ClusterMatches`, `UnionFind`, `Match_t`): read in full and ported literally (`MgapsClusterer`).
-- `src/tigr/mgaps_main.cc`: standalone defaults (fixed separation 5, max separation 1000, min score 200, factor 0.05, `Use_Extents` false). nucmer's own defaults come from the nucmer usage text (WebSearch snippets of the MUMmer 3 manual and Debian `nucmer(1)`): `-l` 20, `-c` 65, `-g` 90, `--diagfactor` 0.12, `-D` 5, default `--mumreference`. `scripts/nucmer.pl` / the nucmer driver that maps these options onto `mgaps` could not be fetched, so the mapping (−c → min output score, −g → max separation, −d → separation factor, −D → fixed separation) and nucmer's use of sum-of-lengths instead of extents are **not verified from source**.
+- `src/tigr/mgaps_main.cc`: standalone defaults (fixed separation 5, max separation 1000, min score 200, factor 0.05, `Use_Extents` false). nucmer's own defaults come from the nucmer usage text (WebSearch snippets of the MUMmer 3 manual and Debian `nucmer(1)`): `-l` 20, `-c` 65, `-g` 90, `--diagfactor` 0.12, `-D` 5, default `--mumreference`. `scripts/nucmer.pl` / the nucmer driver that maps these options onto `mgaps` could not be fetched, so the mapping (−c → min output score, −g → max separation, −d → separation factor, −D → fixed separation) and nucmer's use of sum-of-lengths instead of extents were **not verified from source** at that time — **verified in R1-WP13, see the addendum below**.
 - `scripts/dnadiff.pl`, `src/tigr/delta-filter.cc`, `show-diff.cc`, `postnuc.cc` were fetched; only used to confirm that alignment-level statistics (aligned bases, AvgIdentity, breakpoints/inversions/relocations) are computed from nucmer **delta alignments** (after extension), which this library does not produce.
 - Compiling the real `mgaps` as a reference binary was blocked by the sandbox (same as TRF in U3), so the oracle is a literal Python port; MUMs are checked against an independent brute-force implementation of the MUM definition (Delcher 1999 / Kurtz 2004): maximal exact match of length ≥ l whose string occurs once in the reference (and once in the query for `--mum`).
 - Delcher et al. 2002 NAR 30:2478 and Marçais et al. 2018 PLoS Comput Biol 14:e1005944: cited for the model (MUM anchors → clustering → alignment; dnadiff reports); not opened.
@@ -42,3 +42,40 @@ Containment |A∩B|/|A| (Koslicki & Zabeti 2019; sourmash `--containment`) via `
 
 Sources opened: `Infrastructure/SequenceCase.cs` remarks (ASCII-only fold; B01 F21), `SequenceExtensions.IsValidDna` (IUPAC-IUB unambiguous DNA = Biopython `unambiguous_dna_letters`). `IsAcgt(span)` vs `IsValidDna(span)` differ only for lower-case input, which `FindRepetitiveRegions` has already upper-cased. Non-ACGT (incl. non-ASCII) symbols make a WindowMasker unit invalid exactly as `N` does (tests compare the result with the `N` variant). Note: `CalculateLocalQuality` passes the window to `SequenceComplexity.CalculateLinguisticComplexity`, which folds with `ToUpperInvariant` itself (B04 file, left as is; cross-batch note in the WP report).
 
+
+## R1-WP13 addendum (2026-12-03): nucmer driver verified, defaults flipped, pooled reference (A13-1, A13-2, A13-7, A12-7)
+
+Sources opened (raw.githubusercontent.com, neutral User-Agent `Seqeron-review/1.0`, read as text only, nothing built or run):
+- MUMmer 4 (`mummer4/mummer` master): `src/umd/nucmer_cmdline.yaggo` (defaults and meaning: `-b` 200, `-c`/`--mincluster` 65 "minimum length of a cluster of matches", `-D`/`--diagdiff` 5, `-d`/`--diagfactor` 0.12, `-g`/`--maxgap` 90, `-l`/`--minmatch` 20, `-L` 0, default match type `--mumreference`);
+  `src/umd/nucmer_main.cc` lines 77-90 (`opts.breaklen(-b).mincluster(-c).diagdiff(-D).diagfactor(-d).maxgap(-g).minmatch(-l)`, `--mum`/`--maxmatch`/`--forward`/`--reverse`/`--noextend`);
+  `include/mummer/nucmer.hpp` `Options` (defaults `min_len(20)`, `fixed_separation(5)`, `max_separation(90)`, `min_output_score(65)`, `separation_factor(0.12)`, `use_extent(false)`, `break_len(200)`; `FileAligner::thread_align_file`) and `src/umd/nucmer.cc` (`SequenceAligner::align`, `append_cluster`);
+  `include/mummer/mgaps.hh` `Cluster_each` / `Process_Cluster` (re-read: `score = Use_Extents ? hi - lo : total`, `total` = sum of `Len` of the best chain, `score >= Min_Output_Score` = output) and `src/tigr/mgaps.cc` `Print_Cluster`;
+  `src/tigr/mgaps_main.cc` options (`-d` fixed diagonal difference, `-e` extents, `-f` fraction of separation, `-l` minimum length of cluster match, `-s` maximum separation);
+  the original driver `scripts/nucmer_ori.pl` (usage text, line 343-347: `mummer $algo $mdir -l $size -n ... | mgaps -l $clus -s $gap -d $ddiff -f $dfrac`; `-c`=mincluster "minimum length of a cluster of matches (default 65)").
+- Mash `src/mash/Command.cpp` line 168: `addAvailableOption("kmer", ... "K-mer size. Hashes will be based on strings of this many nucleotides. Canonical nucleotides are used by default ...", "21", 1, 32)`; also `CommandDistance.cpp` line 401 `distance = -log(2 * jaccard / (1. + jaccard)) / kmerSize` (the formula already used).
+
+### A13-1 verified option mapping
+| nucmer | mgaps / mummer | Library parameter | Port |
+|---|---|---|---|
+| `-c` mincluster 65 | `mgaps -l` = `Min_Output_Score` | `minBlockSize` | `MgapsClusterer(minOutputScore)` |
+| `-g` maxgap 90 | `mgaps -s` = `Max_Separation` | `maxGap` | `maxSeparation` |
+| `-D` diagdiff 5 | `mgaps -d` = `Fixed_Separation` | `diagonalDifference` | `fixedSeparation` |
+| `-d` diagfactor 0.12 | `mgaps -f` = `Separation_Factor` | `diagonalFactor` | `separationFactor` |
+| `-l` minmatch 20 | `mummer -l` (`min_len`) | `kmerSize` (minimum MUM length, wired to `FindMaximalUniqueMatches(minMatch)`) | |
+| `--mumreference`/`--mum` | `findMAM_each` / `findMUM_each` | `uniqueInBoth` | |
+The old port already matched this mapping. "Cluster length" is the **sum of the match lengths** of the best chain (`Use_Extents` is false in nucmer, `-e` of standalone mgaps would use the extent): confirmed. Two real mismatches were found and fixed:
+1. **Pooled reference** (new finding). nucmer indexes all reference records as ONE text (`sequence_info`: records joined by a single separator) and finds the MAMs for each query record against that text: uniqueness is over the whole reference set, mgaps clusters the pooled coordinates (min score tested on the whole cluster), and only afterwards `append_cluster` cuts the chain into one cluster per reference record (a run of consecutive matches in one record; each run is output even if it is shorter than `-c`). The old port built one suffix tree per reference record. Now: one pooled text (single `#` separator that no query can match), chain cut per record. Effect: a sequence repeated in two reference records is no anchor; an anchor chain crossing a record boundary yields two blocks.
+2. **`Simple_Adj` trim**. `append_cluster` (and `Print_Cluster`) report `Start1 + Simple_Adj, Start2 + Simple_Adj, Len - Simple_Adj` for the chain matches (head: 0). The port used raw starts; block `Start` is now the minimum over the adjusted starts (differs from the raw start only for overlapping anchors).
+Still different from nucmer 4 (documented): nucmer 4 replaces `n` in the reference by random bases (`replace_n_random_letter`); the library never matches any non-ACGT symbol (MUMmer 3 `mummer -n`). No extension / delta (A13-3/4 are WP24).
+
+### A13-2 defaults
+`FindSyntenicBlocks` / MCP `find_syntenic_blocks_assemblies`: `minBlockSize` 1000 → **65** (`-c`), `kmerSize` 21 → **20** (`-l`) (README rule 2: default if the reference does so). `kmerSize` was already the minimum MUM length passed to the suffix-tree MUM finder (checked by `FindSyntenicBlocks_KmerSizeIsTheMinimumMumLength`: a 30-bp exact match is a MUM for l 29/30, not 31). **Breaking default flip** (callers relying on 1000/21 pass them explicitly). `CompareAssemblies` `kmerSize` 21 **kept**: Mash `Command.cpp` default k = 21 (range 1..32; the library does not impose the upper 32 limit).
+
+### A13-7
+MCP title "Assembly — Syntenic blocks (k-mer based)" → "Assembly — Syntenic blocks (nucmer MUM clusters)"; tool description, `find_syntenic_blocks_assemblies.md` / `.mcp.json` (defaults, mapping, pooled-reference rule) and the Chromosome MCP README row updated.
+
+### A12-7 (binaries)
+Not built, not run (sandbox refusal stands). Hand-off package: `docs/Validation/review-2026-09/R1-WP13-binaries-handoff.md` + `tools/review/oracles/B10/binaries_handoff_compare.py` (mgaps and TRF 4.10 generators, run and compare steps). **TRF / `mgaps` parity rests on the literal ports (and the independent oracles above) until that package is executed.**
+
+### Oracle numbers
+`compare_oracle.py` updated (pooled MUMs, cut per record, `Simple_Adj` coordinates). The 12 locked `OracleCases` fixtures regenerate unchanged (none has a cross-record repeat); new hand/oracle values: refs `A` + `A` vs query `A` → no block (pooled uniqueness; per-record index: 2 blocks); refs `A[0..50)`, `B[0..50)` vs query `A[0..50)+B[0..50)` → `r0 [0,49]/[0,49]`, `r1 [0,49]/[50,99]` (cluster sum 100 ≥ 65, cut per record; each run 50 < 65); with 150 unrelated bases between the two query parts → none; 30-bp match with l 29/30/31 → block/block/none; 150-bp default blocks of `A+RC(B)+C+D` → 3 blocks (old default 1000 → none). C# targeted tier: 415 tests green (`GenomeAssemblyAnalyzer|AssemblyCompare|Synten`, no Fuzzing/Properties/Metamorphic), MCP Chromosome 105, Assembly Fuzzing/Properties/Metamorphic 235.

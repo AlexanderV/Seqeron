@@ -43,6 +43,7 @@ GGUC/CUGG 3-stack, 1-nt bulge degeneracy).
 | `maxLoopSize` | integer | No | Maximum loop size (default 10) |
 | `allowWobble` | boolean | No | Allow G-U wobble pairs in the stem (default true) |
 | `maxInternalLoopSize` | integer | No | 0 (default) = perfect stems; > 0 = stems may contain bulges/internal loops with up to this many unpaired nt (n1 + n2) |
+| `temperature` | number | No | Absolute temperature in Kelvin (default 310.15 = 37 °C); Turner 2004 parameters rescaled with their enthalpies |
 
 ## Output Schema
 

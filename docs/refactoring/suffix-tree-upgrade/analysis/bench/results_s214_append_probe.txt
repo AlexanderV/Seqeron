@@ -1,0 +1,3 @@
+# S2.14 the cost of one flush of 32 KB to a chunk file, in process, alternating old (CountedFile opened per flush, the code of the head) and new (DistScratch.Append): 12 reps of 3,000 flushes each, idle machine
+chunks 24: old median 7.84 us/flush [7.34 - 12.29], new median 5.46 us/flush [5.10 - 18.46], new/old 0.696
+chunks 63: old median 6.20 us/flush [6.00 - 13.17], new median 4.56 us/flush [4.25 - 5.48], new/old 0.735

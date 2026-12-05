@@ -107,6 +107,8 @@
 | R8 | query = revcomp(Alu) in flanks | `SINE/Alu` (F16) | RepeatMasker "C" orientation |
 | R9 | `NNNNNNNN` / `ATATA` / 7-bp unit ×2 | `Unknown`; `atatat`, 5-bp unit ×2, (A)30 → `Simple_repeat` (F16) | MISA `[acgt]`, STR 1–6 bp |
 | R10 | SW-Gotoh overload (1,−2,−4,−3): mutated Alu ± strand score 11 | `SINE/Alu` at cutoff 11, `Unknown` at 12; satellite variant `Satellite` (F17) | Biopython PairwiseAligner local |
+| R11 | `FindRepetitiveElements("TCA", minRepeatLength: 1)`; minArmLength 1 | inverted repeat T..A (arm 1) reported; `RepeatFinder.FindInvertedRepeats` accepts `minArmLength >= 1` (0 throws) (F39) | EMBOSS `palindrome.acd` minpallen minimum 1; 80,052 stems vs EMBOSS 6.6.0, 0 differences |
+| R12 | MCP `find_repetitive_elements` / `find_inverted_repeats` text and `classify_repeat` tool (F48, F49) | arm minimum = `minRepeatLength` (>= 1), no "max(.,2)"; `classify_repeat` equals both `ClassifyRepeat` overloads (exact; scored only with cutoff + whole scheme) | `ClassifyRepeatTests` (4), library parity |
 
 ---
 

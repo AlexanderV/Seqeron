@@ -34,6 +34,7 @@ non-canonical closing pair returns 0.
 | `closingBase3` | string | Yes | Closing pair 3' base (length-1) |
 | `mismatch5` | string | Yes | 5' mismatch base (length-1) |
 | `mismatch3` | string | Yes | 3' mismatch base (length-1) |
+| `temperature` | number | No | Absolute temperature in Kelvin (default 310.15 = 37 °C); Turner 2004 parameters rescaled with their enthalpies |
 
 ## Output Schema
 

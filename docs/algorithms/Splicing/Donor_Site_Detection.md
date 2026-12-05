@@ -158,7 +158,7 @@ U12 introns). Real human donors (Ensembl canonical transcripts of HBB, HBA1, TP5
   (SpliceRack, Sheth et al. 2006; intronIC, Moyer et al. 2020 — GPL-3, not bundleable) is not implemented.
 - Each donor site is scored independently from local motif context only; exon structure and longer-range
   splicing signals are not considered at this stage.
-- A distinct `SpliceSiteType` for `GC` donors; **users should rely on:** later intron classification in `DetermineIntronType(...)`.
+- A distinct `SpliceSiteType` for `GC` donors: `GC` donors are reported as `Donor`; intron typing (U2 incl. GC-AG vs U12) is done inside `PredictIntrons(...)` (the former `DetermineIntronType` was removed, F32), which pairs donors/acceptors and types each intron from the 5'ss and branch-site scores.
 
 ## 6. Edge Cases and Limitations
 

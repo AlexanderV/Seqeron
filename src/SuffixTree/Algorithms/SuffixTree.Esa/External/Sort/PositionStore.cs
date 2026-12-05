@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Runtime.InteropServices;
 
 namespace SuffixTree.Esa.External;
@@ -34,8 +33,8 @@ internal sealed class RangePositions(long count) : IPosSource
     }
 }
 
-/// <summary>Positions held in an array (a bucket that never exceeded its write buffer); the array goes back to the pool when the source is disposed.</summary>
-internal sealed class MemoryPositions(uint[] data, int count) : IPosSource
+/// <summary>Positions held in an array (a bucket that never exceeded its write buffer); the array goes back to <paramref name="buffers"/> when the source is disposed.</summary>
+internal sealed class MemoryPositions(uint[] data, int count, PositionBuffers buffers) : IPosSource
 {
     private uint[]? _data = data;
 
@@ -48,16 +47,19 @@ internal sealed class MemoryPositions(uint[] data, int count) : IPosSource
     public void Dispose()
     {
         uint[]? d = Interlocked.Exchange(ref _data, null);
-        if (d is not null) ArrayPool<uint>.Shared.Return(d);
+        if (d is not null) buffers.Return(d);
     }
 }
 
 /// <summary>Where the position files of one sort go: the directory, the prefix of their names, a numbering that belongs to the sort (never shared with another), the ledger and the counters.</summary>
-internal sealed class PositionFiles(string directory, string prefix, ScratchLedger ledger, IoCounters? counters)
+internal sealed class PositionFiles(string directory, string prefix, ScratchLedger ledger, IoCounters? counters, PositionBuffers? buffers = null)
 {
     private int _next;
 
     internal ScratchLedger Ledger { get; } = ledger;
+
+    /// <summary>The arrays that the writers and the scans of this sort rent (S2.14b); empty when the sort ends.</summary>
+    internal PositionBuffers Buffers { get; } = buffers ?? new();
 
     internal string NextPath() => Path.Combine(directory, $"{prefix}-{Interlocked.Increment(ref _next):D8}.bin");
 
@@ -117,7 +119,7 @@ internal sealed class PosWriter : IDisposable
     {
         _files = files;
         _capacity = Math.Max(spillBytes / 4, 16);
-        _buffer = ArrayPool<uint>.Shared.Rent(Math.Min(_capacity, Math.Max(expected, 16)));
+        _buffer = files.Buffers.Rent(Math.Min(_capacity, Math.Max(expected, 16)));
     }
 
     internal long Count => _total;
@@ -139,14 +141,14 @@ internal sealed class PosWriter : IDisposable
         _completed = true;
         if (_file is null)
         {
-            var source = new MemoryPositions(_buffer, _filled);
+            var source = new MemoryPositions(_buffer, _filled, _files.Buffers);
             _buffer = [];
             return source;
         }
         Flush();
         _file.Dispose();
         _file = null;
-        ArrayPool<uint>.Shared.Return(_buffer);
+        _files.Buffers.Return(_buffer);
         _buffer = [];
         return new FilePositions(_path!, _total, _files);
     }
@@ -162,15 +164,15 @@ internal sealed class PosWriter : IDisposable
             _files.Ledger.Remove(_written * 4);
             RunStore.DeleteQuietly(_path);
         }
-        if (_buffer.Length > 0) ArrayPool<uint>.Shared.Return(_buffer);
+        if (_buffer.Length > 0) _files.Buffers.Return(_buffer);
         _buffer = [];
     }
 
     private void Grow()
     {
-        uint[] bigger = ArrayPool<uint>.Shared.Rent(Math.Min(_capacity, _buffer.Length * 2));
+        uint[] bigger = _files.Buffers.Rent(Math.Min(_capacity, _buffer.Length * 2));
         Array.Copy(_buffer, bigger, _filled);
-        ArrayPool<uint>.Shared.Return(_buffer);
+        _files.Buffers.Return(_buffer);
         _buffer = bigger;
     }
 

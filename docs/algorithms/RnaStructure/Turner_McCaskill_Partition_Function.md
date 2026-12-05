@@ -110,7 +110,7 @@ not fit throws `ArgumentOutOfRangeException` (this includes a null/empty sequenc
 ### 4.1 High-Level Steps
 
 1. Fold the MFE and fill the scaled inside matrices (`FillPartitionInside`), `Z = W(n)`; fill the outside matrices
-   (`ComputePairProbabilities`) → `P(i,j)`; `p_unpaired(i) = 1 − Σ_j P(i,j)` (see [RNA_Partition_Function](./RNA_Partition_Function.md)).
+   (`ComputeOutside`) → `P(i,j)`; `p_unpaired(i) = 1 − Σ_j P(i,j)` (see [RNA_Partition_Function](./RNA_Partition_Function.md)).
 2. `ΔG_ensemble = −RT·ln Z`.
 3. Accessibility: `Z_open(window)/Z` — the same inside fill with every window base forbidden from pairing (both fills share one scale,
    which cancels in the ratio; the scale is ViennaRNA's default estimate `−185 + (T−37)·7.27` cal/(mol·nt) since no MFE is needed).
@@ -134,6 +134,7 @@ min-max scales by the verbatim Agarwal-2015 SA coefficients. RNAplfold reference
 |-----------|------|-------|-------|
 | `Z`, `p_unpaired`, `P(i,j)` | `O(n³)` | `O(n²)` | inside + outside recursion (McCaskill), no per-pair refold |
 | `CalculateRegionUnpairedProbability` | `O(n³)` | `O(n²)` | two inside fills (full + window-forbidden) |
+| `CalculateWindowedPartition` | `O(n·L² + n·W·L + n·u·W)` | `O(n·(L+W+u))` | RNAplfold window ensemble, band storage |
 | SA over a 3'UTR site | `O(W³)` | `O(W²)` | local fold of a `W=80` context |
 
 ## 5. Implementation Notes
@@ -144,6 +145,7 @@ min-max scales by the verbatim Agarwal-2015 SA coefficients. RNAplfold reference
 
 - `RnaSecondaryStructure.CalculateUnpairedProbabilities(seq, minLoopSize, temperature)`: `Z`, `P(i,j)`, `p_unpaired`, `ΔG_ensemble` (projection of `CalculatePartitionFunction`).
 - `RnaSecondaryStructure.CalculateRegionUnpairedProbability(seq, windowEnd, windowLength, …)`: joint region-unpaired probability (`Z_open/Z`).
+- `RnaSecondaryStructure.CalculateWindowedPartition(seq, windowSize, maxBasePairSpan, maxUnpairedLength, …)` / `CalculateWindowedUnpairedProbabilities(...)`: RNAplfold `-W -L -u` window-averaged unpaired and pair probabilities ([RnaSecondaryStructure.WindowedPartition.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.WindowedPartition.cs); §5.5).
 - `MiRnaAnalyzer.ScoreTargetSiteContextPlusPlus(...)` → `SaContribution`: SA feature ([MiRnaAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs)).
 
 ### 5.2 Current Behavior
@@ -168,14 +170,22 @@ in `OmittedFeatures` (matching the perl's missing-`_lunp` → 0).
 
 **Not implemented:**
 
-- RNAplfold's sliding-window local accessibility (`W < n`, maximum pair span `L < n`, Bernhart et al. 2006; ViennaRNA `pf_window.c`, `compute_pU`). It is not the arithmetic mean of independent per-window ensembles: the mean of `Z_open/Z` over the windows `[a, a+W−1]` that contain the region, each folded with `md.max_bp_span = L`, differs from `RNA.pfl_fold_up(seq, u, W, L)` by up to 0.07 (60 nt, W = 30, L = 15), so it needs the exterior-context bookkeeping of `pf_window.c` (≈ 1500 lines) to be ported. Registered as a separate work item; until then the exact RNAplfold value can be supplied to `ScoreTargetSiteContextPlusPlus` (`PlfoldUnpairedProbability`).
+- RNAplfold's sliding-window local accessibility is implemented as `CalculateWindowedPartition` (§5.5); only the TargetScan SA path of `MiRnaAnalyzer` (B13) still uses the single-window approximation until it calls the new API.
 - Pseudoknotted contributions to `Z` / accessibility; **users should rely on:** no nearest-neighbour ensemble model includes them (energy-model floor).
 
 ### 5.4 Deviations and Assumptions
 
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
-| 1 | Single `W=80` SA window instead of RNAplfold's sliding-window average | Simplification | see §5.3 | accepted | MiRNA unit (B13) |
+| 1 | Single `W=80` SA window instead of RNAplfold's sliding-window average | Simplification (B13 caller) | see §5.3 | open: the sliding-window average is now available as `CalculateWindowedUnpairedProbabilities(utr, 80, 40, 14)`; `MiRnaAnalyzer.LocalRegionUnpairedProbability` / the SA path (~l.1684, 3895-3912, B13) can call it; not edited here | MiRNA unit (B13) |
+
+### 5.5 Windowed (local) partition function — RNAplfold
+
+`CalculateWindowedPartition` is the Bernhart et al. (2006) local ensemble (ViennaRNA `pf_window.c`): for every window `[a, a+W−1]` the pseudoknot-free structures with pairs of span ≤ `L`, probabilities averaged over the windows that contain the pair / region.
+The inside weights of loops are window-independent and computed once in band storage (`FillPartitionInside(maxSpan: L)`, the same engine and `TurnerModel` as the whole-sequence case); the window exterior is `Q(a,b)`; the outside recursion (`ComputeOutside`) is shared with the global case and only its
+exterior term (`Σ_a Q(a,i−1) Q(j+1,a+W−1)/Q(a,a+W−1)`) and normalisation (number of windows containing the pair) differ; region probabilities decompose over the loop that contains the unpaired run (exterior, hairpin, bulge/interior strand, multiloop leading/trailing run).
+Cost O(n·L²) + O(n·W·L) + O(n·u·W), memory O(n·(L+W+u)); n = 1000, W = 80, L = 40, u = 14 takes 0.24 s. Oracle `RNA.pfl_fold_up` / `RNA.pfl_fold` (240 random sequences, max |Δ| 0.0066 = ViennaRNA's end-dangle `SMOOTH()`), exhaustive per-window enumeration 1e-9;
+`W = L = n` equals `CalculatePartitionFunction` / `CalculateRegionUnpairedProbability`. Details and numbers: [Evidence RNA-ACCESS-001 §5](../../Evidence/RNA-ACCESS-001-Evidence.md).
 
 ## 6. Edge Cases and Limitations
 
@@ -190,8 +200,8 @@ in `OmittedFeatures` (matching the perl's missing-`_lunp` → 0).
 
 ### 6.2 Limitations
 
-Pseudoknot-free only; nearest-neighbour model error is inherited; the SA local-fold is a single
-`W=80` window, not the full RNAplfold sliding-window average. PCT (conservation) is not part of
+Pseudoknot-free only; nearest-neighbour model error is inherited; the TargetScan SA local-fold of `MiRnaAnalyzer` is a single
+`W=80` window, not the full RNAplfold sliding-window average (the average is available via `CalculateWindowedUnpairedProbabilities`). PCT (conservation) is not part of
 this capability.
 
 ## 7. Examples and Related Material

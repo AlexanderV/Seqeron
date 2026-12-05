@@ -467,7 +467,7 @@ public static partial class SpliceSitePredictor
         if (string.IsNullOrEmpty(sequence))
             yield break;
 
-        string upper = sequence.ToUpperInvariant().Replace('T', 'U');
+        string upper = SequenceCase.ToUpperRna(sequence);
 
         for (int i = 0; i + 1 < upper.Length; i++)
         {
@@ -601,7 +601,7 @@ public static partial class SpliceSitePredictor
         if (string.IsNullOrEmpty(sequence))
             yield break;
 
-        string upper = sequence.ToUpperInvariant().Replace('T', 'U');
+        string upper = SequenceCase.ToUpperRna(sequence);
 
         for (int i = 0; i + 1 < upper.Length; i++)
         {
@@ -687,7 +687,7 @@ public static partial class SpliceSitePredictor
             acceptorAgPosition >= sequence.Length)
             return notFound;
 
-        string upper = sequence.ToUpperInvariant().Replace('T', 'U');
+        string upper = SequenceCase.ToUpperRna(sequence);
 
         // The reported acceptor Position is the terminal G of the AG; the splice
         // junction (3' end of the intron) lies just after it. Distance is measured
@@ -792,7 +792,7 @@ public static partial class SpliceSitePredictor
         int motifLength = yeast ? YeastBranchPointConsensus.Length : HumanBranchPointMotifLength;
         int branchIndex = yeast ? YeastBranchPointBranchIndex : HumanBranchPointBranchIndex;
 
-        string upper = sequence.ToUpperInvariant().Replace('T', 'U');
+        string upper = SequenceCase.ToUpperRna(sequence);
         int lastStart = upper.Length - motifLength;
         int end = searchEnd < 0 ? lastStart : Math.Min(searchEnd, lastStart);
 
@@ -1104,6 +1104,9 @@ public static partial class SpliceSitePredictor
     // 5'ss positions, 7 of 9 branch-site positions) is a tunable default (see the overload).
     private const double DefaultU12MinSiteScore = 0.75;
 
+    /// <summary>Default minimum exon length (nt) of <see cref="PredictGeneStructure"/> and <see cref="DetectAlternativeSplicing(string, double)"/>.</summary>
+    public const int DefaultMinExonLength = 30;
+
     // Smallest possible intron: GU + AG with no overlap.
     private const int MinPossibleIntronLength = 4;
 
@@ -1166,7 +1169,7 @@ public static partial class SpliceSitePredictor
         if (string.IsNullOrEmpty(sequence))
             return Enumerable.Empty<Intron>();
 
-        var scan = ScanIntrons(sequence.ToUpperInvariant().Replace('T', 'U'),
+        var scan = ScanIntrons(SequenceCase.ToUpperRna(sequence),
             minIntronLength, maxIntronLength, minScore, u12MinSiteScore);
         return scan.Candidates.Select(scan.Materialize);
     }
@@ -1336,7 +1339,7 @@ public static partial class SpliceSitePredictor
     /// </remarks>
     public static GeneStructure PredictGeneStructure(
         string sequence,
-        int minExonLength = 30,
+        int minExonLength = DefaultMinExonLength,
         int minIntronLength = 60,
         double minScore = 0.5)
     {
@@ -1349,7 +1352,7 @@ public static partial class SpliceSitePredictor
                 0);
         }
 
-        string upper = sequence.ToUpperInvariant().Replace('T', 'U');
+        string upper = SequenceCase.ToUpperRna(sequence);
 
         var scan = ScanIntrons(upper, minIntronLength, 100000, minScore, DefaultU12MinSiteScore);
         var selectedIntrons = SelectNonOverlappingIntrons(scan.Candidates, upper.Length, Math.Max(1, minExonLength))
@@ -1451,7 +1454,7 @@ public static partial class SpliceSitePredictor
     public static IEnumerable<(string Type, int Position, string Description)> DetectAlternativeSplicing(
         string sequence,
         double minScore = 0.4) =>
-        DetectAlternativeSplicing(sequence, minScore, 60, 100000, 30);
+        DetectAlternativeSplicing(sequence, minScore, 60, 100000, DefaultMinExonLength);
 
     /// <summary>
     /// Detects candidate alternative splicing events of a sequence relative to its reference gene
@@ -1494,7 +1497,7 @@ public static partial class SpliceSitePredictor
         if (string.IsNullOrEmpty(sequence))
             return Enumerable.Empty<(string, int, string)>();
 
-        string upper = sequence.ToUpperInvariant().Replace('T', 'U');
+        string upper = SequenceCase.ToUpperRna(sequence);
         int minExon = Math.Max(1, minExonLength);
         var scan = ScanIntrons(upper, minIntronLength, maxIntronLength, minScore, DefaultU12MinSiteScore);
         var candidates = scan.Candidates;
@@ -1609,14 +1612,14 @@ public static partial class SpliceSitePredictor
         if (string.IsNullOrEmpty(sequence))
             return Enumerable.Empty<Intron>();
 
-        string upper = sequence.ToUpperInvariant().Replace('T', 'U');
+        string upper = SequenceCase.ToUpperRna(sequence);
         int maxLen = criteria.MaxIntronLength ?? 100000;
         var result = new List<Intron>();
         foreach (var intron in PredictIntrons(upper, criteria.MinIntronLength, maxLen, minScore))
         {
             if (criteria.MaxIntronScore is double maxScore && !(intron.Score < maxScore))
                 continue;
-            if (criteria.MinGcFraction is double minGc && GcFraction(intron.Sequence) < minGc)
+            if (criteria.MinGcFraction is double minGc && intron.Sequence.CalculateGcFractionFast() < minGc)
                 continue;
             if (criteria.RequireLengthMultipleOf3 && intron.Length % 3 != 0)
                 continue;
@@ -1625,15 +1628,6 @@ public static partial class SpliceSitePredictor
             result.Add(intron);
         }
         return result;
-    }
-
-    private static double GcFraction(string s)
-    {
-        int gc = 0;
-        foreach (char c in s)
-            if (c == 'G' || c == 'C')
-                gc++;
-        return s.Length == 0 ? 0 : (double)gc / s.Length;
     }
 
     private static bool HasOpenFrame(string upper, int start, int end)
@@ -1648,7 +1642,7 @@ public static partial class SpliceSitePredictor
             {
                 if (k + 3 > upper.Length)
                     break;
-                if (Seqeron.Genomics.Core.GeneticCode.Standard.IsStopCodon(upper.Substring(k, 3)))
+                if (IsStopCodonAt(upper, k))
                     open = false;
             }
             if (open)
@@ -1732,16 +1726,15 @@ public static partial class SpliceSitePredictor
         if (string.IsNullOrEmpty(sequence) || position < 0 || position >= sequence.Length)
             return false;
 
-        string upper = sequence.ToUpperInvariant().Replace('T', 'U');
+        string upper = SequenceCase.ToUpperRna(sequence);
 
         for (int k = position - frame; k >= 0; k -= 3)
         {
             if (k + 3 > upper.Length)
                 continue; // incomplete trailing codon of the queried position
-            string codon = upper.Substring(k, 3);
-            if (codon == "AUG")
+            if (upper[k] == 'A' && upper[k + 1] == 'U' && upper[k + 2] == 'G')
                 return true;
-            if (k < position - frame && Seqeron.Genomics.Core.GeneticCode.Standard.IsStopCodon(codon))
+            if (k < position - frame && IsStopCodonAt(upper, k))
                 return false;
         }
 
@@ -1932,7 +1925,7 @@ public static partial class SpliceSitePredictor
                 $"got {window.Length}.", nameof(window));
 
         // Uppercase; keep T/U as-is (HashMaxEntSubsequence and the AG model treat them alike).
-        string upper = window.ToUpperInvariant();
+        string upper = SequenceCase.ToUpperAscii(window);
 
         // --- Consensus AG dinucleotide term: P_cons(A)*P_cons(G) / (P_bgd(A)*P_bgd(G)) ---
         char ag1 = NormalizeNucleotide(upper[MaxEntAcceptorAgStart]);
@@ -2105,7 +2098,7 @@ public static partial class SpliceSitePredictor
                 $"got {window.Length}.", nameof(window));
 
         // Uppercase, then normalise U->T so the rest 7-mer key matches the table's A/C/G/T keys.
-        string upper = window.ToUpperInvariant();
+        string upper = SequenceCase.ToUpperAscii(window);
 
         // --- Consensus GT dinucleotide term: P_cons(G)*P_cons(T) / (P_bgd(G)*P_bgd(T)) ---
         char gt1 = NormalizeNucleotide(upper[MaxEntDonorGtStart], "score5");

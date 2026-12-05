@@ -98,7 +98,11 @@ public class GenomeAssemblyAnalyzerTests
         var result = GenomeAssemblyAnalyzer.AssessCompleteness(assembly, markers,
             identityThreshold: 0.5, coverageThreshold: 0.5);
 
-        Assert.That(result.Complete, Is.GreaterThan(0));
+        Assert.That(result.TotalGenes, Is.EqualTo(1));
+        Assert.That(result.Complete, Is.EqualTo(1));
+        Assert.That(result.CompleteSingleCopy, Is.EqualTo(1));
+        Assert.That(result.Missing, Is.EqualTo(0));
+        Assert.That(result.CompletenessPercent, Is.EqualTo(100.0));
     }
 
     [Test]
@@ -303,14 +307,10 @@ public class GenomeAssemblyAnalyzerTests
         var quality = GenomeAssemblyAnalyzer.CalculateLocalQuality(
             sequences, windowSize: 200).ToList();
 
-        Assert.That(quality.Count, Is.GreaterThan(0));
-
-        // First windows should have high GC
-        Assert.That(quality[0].GcContent, Is.GreaterThan(0.9));
-
-        // Later windows should have low GC
-        var lastWindow = quality.Last(q => q.Position >= 500);
-        Assert.That(lastWindow.GcContent, Is.LessThan(0.1));
+        // Step = windowSize/2 = 100: starts 0..800 (length 200) and a trailing 100-bp window at 900.
+        // Windows entirely in G^500 have GC 1, the window 400..599 is half G / half A, the rest GC 0.
+        Assert.That(quality.Select(q => q.Position), Is.EqualTo(new[] { 0, 100, 200, 300, 400, 500, 600, 700, 800, 900 }));
+        Assert.That(quality.Select(q => q.GcContent), Is.EqualTo(new[] { 1.0, 1.0, 1.0, 1.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0 }));
     }
 
     [Test]
@@ -323,7 +323,11 @@ public class GenomeAssemblyAnalyzerTests
 
         var suspicious = GenomeAssemblyAnalyzer.FindSuspiciousRegions(sequences).ToList();
 
-        Assert.That(suspicious.Any(r => r.Reason.Contains("N content")), Is.True);
+        // Windows (500, step 250): [250,749] holds N 500..699 = 200/500 = 0.4; union with the GC and DUST hits.
+        Assert.That(suspicious, Has.Count.EqualTo(1));
+        Assert.That((suspicious[0].Start, suspicious[0].End), Is.EqualTo((0, 1199)));
+        Assert.That(suspicious[0].Reason, Is.EqualTo("High N content; GC deviation; Low complexity"));
+        Assert.That(suspicious[0].MaxNFraction, Is.EqualTo(0.4).Within(1e-12));
     }
 
     [Test]
@@ -337,7 +341,9 @@ public class GenomeAssemblyAnalyzerTests
         var suspicious = GenomeAssemblyAnalyzer.FindSuspiciousRegions(
             sequences, dustThreshold: 2.0).ToList();
 
-        Assert.That(suspicious.Any(r => r.Reason.Contains("complexity")), Is.True);
+        // The A^1000 run is positions 8..1007 (inclusive); it is the only DUST interval.
+        Assert.That(suspicious, Has.Count.EqualTo(1));
+        Assert.That((suspicious[0].Start, suspicious[0].End, suspicious[0].Reason), Is.EqualTo((8, 1007, "Low complexity")));
     }
 
     #endregion

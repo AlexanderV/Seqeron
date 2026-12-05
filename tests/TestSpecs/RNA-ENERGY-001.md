@@ -86,7 +86,7 @@ Note: `CalculateStackingEnergy(bp1, bp2)` does not exist as a public method; sin
 |---------|-------------|----------|
 | EC-001 | Multiple identical stacks sum correctly | Linear scaling |
 | EC-002 | Mixed stacks combine properly | Sum of individual stacks |
-| EC-003 | Temperature at 37°C (310.15 K) | Standard conditions |
+| EC-003 | Temperature at 37°C (310.15 K) | Standard conditions; every scalar energy function, `FindStemLoops` and `PredictStructure` also accept `temperature` (K) and are locked at 273.15/298.15/333.15/363.15 K against ViennaRNA 2.7.2 in `RnaSecondaryStructure_Temperature_Tests` (audit A6) |
 
 ### 2.3 Could Tests (Optional)
 

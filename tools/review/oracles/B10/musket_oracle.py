@@ -40,11 +40,14 @@ def musket_less(a, b):
 
 
 class Spectrum:
-    def __init__(self, reads, k, canonical):
+    def __init__(self, reads, k, canonical, drop_singletons=False, max_len=None):
         self.k = k
         self.canonical = canonical
+        self.drop_singletons = drop_singletons  # R1-WP8: Musket "Remove unique k-mers" (multiplicity 1 -> absent)
         self.cnt = {}
         for r in reads:
+            if max_len is not None and len(r) > max_len:  # R1-WP8: option.h MAX_SEQ_LENGTH
+                continue
             for i in range(len(r) - k + 1):
                 x = r[i:i + k]
                 self.cnt[x] = self.cnt.get(x, 0) + 1
@@ -55,6 +58,8 @@ class Spectrum:
             y = rc(x)
             if y != x:
                 c += self.cnt.get(y, 0)
+        if self.drop_singletons and c < 2:
+            return 0
         return c
 
     def rep(self, km):
@@ -393,7 +398,8 @@ def para_correct(sp, w, read, max_iters=2, num_errors=4, fix_quirks=True):
     return ''.join(seq)
 
 
-def correct_all(reads, k, w, canonical=True, max_iters=2, num_errors=4, fix_quirks=True):
+def correct_all(reads, k, w, canonical=True, max_iters=2, num_errors=4, fix_quirks=True, exact=False):
+    """exact=True (R1-WP8 MusketExact): singleton k-mers dropped, reads > 255 not counted / not corrected."""
     reads = [r.upper() for r in reads]
-    sp = Spectrum(reads, k, canonical)
-    return [para_correct(sp, w, r, max_iters, num_errors, fix_quirks) for r in reads]
+    sp = Spectrum(reads, k, canonical, drop_singletons=exact, max_len=255 if exact else None)
+    return [r if (exact and len(r) > 255) else para_correct(sp, w, r, max_iters, num_errors, fix_quirks) for r in reads]

@@ -118,7 +118,7 @@ emitted only when its normalized score ≥ `minScore`.
 **`SpliceSite` output record:** `Position` is the index `i` of the **donor dinucleotide
 start** (the exon-side base of the `GU`/`GC`/`AU`) — contrast the acceptor, which reports
 `i+1`; `Type` is `Donor` for both canonical `GU` and non-canonical `GC` (the U2-vs-GC-AG
-distinction is deferred to `DetermineIntronType`), and `U12Donor` for `AU`; `Motif` is
+distinction is left to intron typing inside `PredictIntrons`; the old `DetermineIntronType` was removed, F32), and `U12Donor` for `AU`; `Motif` is
 `GetMotifContext(sequence, i, 3, 6)` (3 nt upstream + 6 nt downstream); `Score` is the
 normalized donor score; `Confidence` is `CalculateConfidence(score, 0.5, 1.0)` =
 clamp((score−0.5)/0.5) to `[0,1]`.

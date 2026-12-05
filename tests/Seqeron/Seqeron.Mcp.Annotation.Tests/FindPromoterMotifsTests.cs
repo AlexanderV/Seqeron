@@ -53,4 +53,32 @@ public class FindPromoterMotifsTests
         var result = AnnotationTools.FindPromoterMotifs("GGGGGGGGGGGGGGGG");
         Assert.That(result.Motifs, Is.Empty);
     }
+
+    [Test]
+    public void FindPromoterMotifs_SpacerAndMismatchOptions_DelegateToLibraryOverload()
+    {
+        // TTGACA + 12-bp spacer + TATAAT: outside the default 15-21 window, inside 10-14.
+        const string shortSpacer = "GG" + "TTGACA" + "CCCCCCCCCCCC" + "TATAAT" + "GG";
+        Assert.That(AnnotationTools.FindPromoterMotifs(shortSpacer).Motifs, Is.Empty);
+
+        var widened = AnnotationTools.FindPromoterMotifs(shortSpacer, minSpacer: 10, maxSpacer: 14).Motifs;
+        Assert.That(widened.Select(m => (m.Position, m.Type, m.Sequence, m.Score)),
+            Is.EqualTo(GenomeAnnotator.FindPromoterMotifs(shortSpacer, 2, 2, 10, 14).ToList()));
+        Assert.That(widened, Has.Count.EqualTo(2));
+
+        // -35 box with 3 mismatches (TTGACA -> TAGTCT... 3 changes) only passes with maxMismatches35 >= 3.
+        const string threeMm = "GG" + "ATGTCT" + "CCCCCCCCCCCCCCCCC" + "TATAAT" + "GG";
+        Assert.That(AnnotationTools.FindPromoterMotifs(threeMm).Motifs, Is.Empty);
+        var relaxed = AnnotationTools.FindPromoterMotifs(threeMm, maxMismatches35: 3).Motifs;
+        Assert.That(relaxed.Select(m => (m.Position, m.Type, m.Sequence, m.Score)),
+            Is.EqualTo(GenomeAnnotator.FindPromoterMotifs(threeMm, 3, 2, 15, 21).ToList()));
+        Assert.That(relaxed[0].Score, Is.EqualTo(0.5).Within(1e-12));
+    }
+
+    [Test]
+    public void FindPromoterMotifs_InvalidLimits_PassThroughLibraryValidation()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.FindPromoterMotifs(Consensus, maxMismatches35: -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.FindPromoterMotifs(Consensus, minSpacer: 22, maxSpacer: 21));
+    }
 }

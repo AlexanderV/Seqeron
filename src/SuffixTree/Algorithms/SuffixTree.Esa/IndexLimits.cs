@@ -53,12 +53,12 @@ public static class IndexLimits
 
     /// <summary>
     /// 1,073,741,791 symbols: the longest <see cref="string"/> (0x3FFFFFDF code units). A member that returns a string of the text (<c>LongestRepeatedSubstring</c>, the suffixes, <c>Text.Substring</c>, <c>Text.ToString</c>) of a text
-    /// of a container refuses a longer one with <see cref="NotSupportedException"/>; the in-memory index shares the caller's string, so it never has a longer text than this.
+    /// of a container refuses a longer one with <see cref="NotSupportedException"/>; the in-memory index of a string shares the caller's string, so it never has a longer text than this (the in-memory index of a <see cref="PackedDnaText"/> can, and its members refuse the same way).
     /// </summary>
     public const long MaxString = 1_073_741_791;
 
     /// <summary>
-    /// 2,147,483,590 symbols: <c>Array.MaxLength - 1</c>, the longest text that the in-memory ESA builds. Its suffix array has n + 1 entries and is one managed array (<c>n + 1 &lt;= Array.MaxLength</c>); the longer text belongs to a container,
+    /// 2,147,483,590 symbols: <c>Array.MaxLength - 1</c>, the longest text that the in-memory ESA builds (from a string or from a <see cref="PackedDnaText"/>; a packed text that long is 0.8 GB, a string would be 4.3 GB and cannot exist above <see cref="MaxString"/>). Its suffix array has n + 1 entries and is one managed array (<c>n + 1 &lt;= Array.MaxLength</c>); the longer text belongs to a container,
     /// which is built outside the heap. Refused with <see cref="NotSupportedException"/>.
     /// </summary>
     public const long MaxInMemoryText = 2_147_483_590;
@@ -92,7 +92,8 @@ public static class IndexLimits
     /// <summary>
     /// 1,099,511,627,772 symbols (2^40 - 4): the longest text that a container with 5-byte positions (<c>POS_WIDTH</c> 5, container format 1.1) holds. The reader opens such a container (work package S2.7; a container of up to
     /// <see cref="MaxContainer4"/> symbols may have it too, as the tests make it); the builder does not write it (owner decision O2 of ADR-005), so a text above <see cref="MaxContainer4"/> is a container that another tool made.
-    /// <c>TEXT_LEN</c> above this limit is <see cref="InvalidDataException"/> at the header reader.
+    /// <c>TEXT_LEN</c> above this limit is <see cref="InvalidDataException"/> at the header reader. It is also the longest <see cref="PackedDnaText"/> (the layout of a packed text is that of a TEXT section; <c>PackedDnaText.Create</c> refuses a longer length with
+    /// <see cref="NotSupportedException"/> before it takes memory, and the in-memory build of a packed text is bound by <see cref="MaxInMemoryText"/> as that of a string is).
     /// </summary>
     public const long MaxContainer5 = (1L << 40) - 4;
 
@@ -102,11 +103,11 @@ public static class IndexLimits
         new(nameof(PackHeapLimit), PackHeapLimit, "the inverse suffix array of a container on the heap: `RankOf`, `ExtendLeft`, and the suffix link of a container without PSI", "`IndexSupport.Unsupported`; `NotSupportedException` at the member"),
         new(nameof(MaxString), MaxString, "a string that a member of a tree over a container returns (`LongestRepeatedSubstring`, `GetAllSuffixes`, `Text.Substring`, `Text.ToString`)", "`NotSupportedException` at the member"),
         new(nameof(MaxUkkonenText), MaxUkkonenText, "the Ukkonen tree, the v6 persistent tree and `EsaSuffixTreeFactory.Create(ITextSource)` (the node count 2n + 1 is an `int`)", "`ArgumentException` at the factory"),
-        new(nameof(MaxInMemoryText), MaxInMemoryText, "the in-memory ESA (its suffix array of n + 1 entries is one array: `Array.MaxLength - 1`)", "`NotSupportedException` at the builder"),
+        new(nameof(MaxInMemoryText), MaxInMemoryText, "the in-memory ESA, of a string and of a `PackedDnaText` (its suffix array of n + 1 entries is one array: `Array.MaxLength - 1`)", "`NotSupportedException` at the builder"),
         new(nameof(MaxFacadeText), MaxFacadeText, "the 32-bit `ISuffixTree` surface over a container: `SuffixIndexFactory.Open`, `EsaSuffixTreeFactory.Open`", "`NotSupportedException` that names `OpenIndex`"),
         new(nameof(MaxContainer4), MaxContainer4, "a container with 4-byte positions: what the builder writes and `SuffixIndexFactory.OpenIndex` opens", "`InvalidDataException` at the header reader; `NotSupportedException` at the builder"),
         new(nameof(MaxStructureLevel), MaxStructureLevel, "the `Structure` validation level (the permutation bitmap of its linear pass is one array)", "`NotSupportedException` at `Open`"),
-        new(nameof(MaxContainer5), MaxContainer5, "a container with 5-byte positions (format 1.1): what the reader opens (`SuffixIndexFactory.OpenIndex`); the builder does not write it", "`InvalidDataException` at the header reader (`TEXT_LEN` above the limit)"),
+        new(nameof(MaxContainer5), MaxContainer5, "a container with 5-byte positions (format 1.1): what the reader opens (`SuffixIndexFactory.OpenIndex`); the builder does not write it; and a `PackedDnaText` (the longest TEXT section)", "`InvalidDataException` at the header reader (`TEXT_LEN` above the limit); `NotSupportedException` at `PackedDnaText.Create`"),
     ]);
 
     /// <summary>Refuses a string of <paramref name="length"/> symbols that is longer than <see cref="MaxString"/> (the guard of a string that is made from a text of a container; it allocates nothing).</summary>

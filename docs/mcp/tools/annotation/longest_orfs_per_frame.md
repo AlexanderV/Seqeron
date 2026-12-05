@@ -23,7 +23,7 @@ hit — this is the natural default of the underlying value-type lookup.
 
 ## Core Documentation Reference
 
-- Source: [GenomeAnnotator.cs#L173](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L173)
+- Source: [GenomeAnnotator.cs#L255](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L255)
 - Algorithm: [ORF_Detection.md](../../../algorithms/Annotation/ORF_Detection.md)
 
 ## Input Schema
@@ -32,6 +32,8 @@ hit — this is the natural default of the underlying value-type lookup.
 |-----------|------|----------|---------|-------------|
 | `dnaSequence` | string | Yes | — | DNA sequence to search |
 | `searchBothStrands` | boolean | No | true | Whether to also search the reverse complement (frames -1..-3) |
+| `translationTable` | integer | No | omitted | NCBI translation table id; omitted = standard code with ATG/GTG/TTG starts; given = the table's stop codons, translation and own start codons (see `find_orfs`) |
+| `startCodons` | string[] | No | omitted | Initiation codons overriding the start set (see `find_orfs`) |
 
 ## Output Schema
 

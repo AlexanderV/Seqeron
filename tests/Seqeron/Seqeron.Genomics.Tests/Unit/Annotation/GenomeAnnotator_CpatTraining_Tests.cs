@@ -253,4 +253,24 @@ public class GenomeAnnotator_CpatTraining_Tests
         Assert.Throws<ArgumentException>(() => CpatModel.Train(new[] { "CCCCCCCCC" }, NoncodingTranscripts, c, n));
         Assert.Throws<ArgumentOutOfRangeException>(() => CpatModel.Train(CodingTranscripts, NoncodingTranscripts, c, n, new CpatTrainingOptions { MinOrfLength = -1 }));
     }
+
+    [Test]
+    public void Train_ConstantOrfLengthColumn_IsRankDeficient_Throws()
+    {
+        // Every transcript has the same longest-ORF length (45 nt: ATG + 12 codons + TAA; the codon set contains no
+        // ATG or stop in any frame), so the ORF-length column equals a multiple of the intercept column: R glm would
+        // alias that coefficient (NA); the fitter reports it as InvalidOperationException (rank deficiency).
+        string[] codons = { "GCC", "CTG", "GAG", "AAG", "CGC" };
+        string Make(int seed, int flank)
+        {
+            var sb = new System.Text.StringBuilder(new string('C', flank)).Append("ATG");
+            for (int k = 0; k < 12; k++) sb.Append(codons[(seed * 7 + k * 3 + k * k) % codons.Length]);
+            return sb.Append("TAA").Append(new string('G', flank % 4)).ToString();
+        }
+
+        var coding = Enumerable.Range(0, 8).Select(i => Make(i, 3 + i)).ToArray();
+        var noncoding = Enumerable.Range(8, 8).Select(i => Make(i, 2 + i)).ToArray();
+        var (c, n) = CpatModel.BuildHexamerTable(coding, noncoding);
+        Assert.Throws<InvalidOperationException>(() => CpatModel.Train(coding, noncoding, c, n));
+    }
 }

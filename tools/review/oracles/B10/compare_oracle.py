@@ -182,7 +182,8 @@ def process_cluster(A, minscore, out):
             total += A[i].len
             i = A[i].frm
         if total >= minscore:
-            out.append([(m.s1, m.s2, m.len) for m in A if m.good])
+            # nucmer.cc append_cluster: (Start1 + Simple_Adj, Start2 + Simple_Adj, Len - Simple_Adj)
+            out.append([(m.s1 + m.adj, m.s2 + m.adj, m.len - m.adj) for m in A if m.good])
         A = [m for m in A if not m.good]
 
 
@@ -220,25 +221,45 @@ def mgaps(matches, fixed=5, maxsep=90, minscore=65, factor=0.12):
 
 
 def blocks(asm1, asm2, min_block, l, max_gap=90, factor=0.12, fixed=5, both=False):
+    """nucmer (MUMmer 4 src/umd/nucmer.cc, include/mummer/nucmer.hpp FileAligner): the reference records are
+    ONE pooled text (single '#' separator); MUM uniqueness is over the pooled reference; mgaps clusters the
+    pooled coordinates (min score = -c on the summed lengths of the whole cluster); the chain is then cut into
+    runs per reference record (append_cluster), each run one block."""
     res = []
     qs = [(i, norm(s, '$')) for i, s in asm2]
+    starts, pooled = [], ''
     for rid, rs in asm1:
-        ref = norm(rs, '#')
-        found = []
-        for qi, (qid, q) in enumerate(qs):
-            n = len(q)
-            for strand, qq in ((0, q), (1, rc(q))):
-                if len(ref) < l or len(qq) < l:
-                    continue
-                ms = mums(ref, qq, l, both)
-                for ch in mgaps(ms, fixed, max_gap, min_block, factor):
-                    s1 = min(c[0] for c in ch); e1 = max(c[0] + c[2] for c in ch) - 1
-                    s2 = min(c[1] for c in ch); e2 = max(c[1] + c[2] for c in ch) - 1
+        starts.append(len(pooled) if not pooled else len(pooled) + 1)
+        pooled = norm(rs, '#') if not pooled else pooled + '#' + norm(rs, '#')
+    ends = [st + len(norm(rs, '#')) for st, (_, rs) in zip(starts, asm1)]
+
+    def rec_of(pos):
+        for ri in range(len(starts)):
+            if starts[ri] <= pos < ends[ri] or (pos == ends[ri] and False):
+                return ri
+        return None
+
+    found = []
+    for qi, (qid, q) in enumerate(qs):
+        n = len(q)
+        for strand, qq in ((0, q), (1, rc(q))):
+            if len(pooled) < l or len(qq) < l:
+                continue
+            ms = mums(pooled, qq, l, both)
+            for ch in mgaps(ms, fixed, max_gap, min_block, factor):
+                i = 0
+                while i < len(ch):
+                    ri = rec_of(ch[i][0])
+                    run = []
+                    while i < len(ch) and rec_of(ch[i][0]) == ri:
+                        run.append(ch[i]); i += 1
+                    s1 = min(c[0] for c in run) - starts[ri]; e1 = max(c[0] + c[2] for c in run) - 1 - starts[ri]
+                    s2 = min(c[1] for c in run); e2 = max(c[1] + c[2] for c in run) - 1
                     if strand:
                         s2, e2 = n - 1 - e2, n - 1 - s2
-                    found.append((s1, s2, qi, strand, e1, e2))
-        for s1, s2, qi, strand, e1, e2 in sorted(found, key=lambda f: (f[0], f[1], f[2], f[3])):
-            res.append([rid, s1, e1, qs[qi][0], s2, e2, bool(strand)])
+                    found.append((ri, s1, s2, qi, strand, e1, e2))
+    for ri, s1, s2, qi, strand, e1, e2 in sorted(found, key=lambda f: (f[0], f[1], f[2], f[3], f[4])):
+        res.append([asm1[ri][0], s1, e1, qs[qi][0], s2, e2, bool(strand)])
     return res
 
 

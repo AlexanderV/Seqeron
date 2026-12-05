@@ -268,4 +268,45 @@ public class GenomeAssemblyAnalyzer_Gaps_Tests
     }
 
     #endregion
+
+    #region GapLengthBins (heuristic, unsourced GapType classes; AGP U-gap length)
+
+    // The GapType classes are a Seqeron heuristic (no AGP/NCBI/UCSC/QUAST source defines length bins); the
+    // cut-offs are parameters and the 10/100/1000 defaults are unchanged.
+    [Test]
+    public void FindGaps_LengthBins_CustomCutoffs_ReclassifyAndDefaultsUnchanged()
+    {
+        var seqs = new[] { ("s", "A" + Rep('N', 5) + "A" + Rep('N', 20) + "A" + Rep('N', 60) + "A") };
+        Assert.That(FindGaps(seqs).Select(g => g.GapType), Is.EqualTo(new[] { "Short", "Medium", "Medium" }));
+        Assert.That(FindGaps(seqs, 1, true, new GapLengthBins(6, 21, 61)).Select(g => g.GapType),
+            Is.EqualTo(new[] { "Short", "Medium", "Long" }));
+        Assert.That(FindGaps(seqs, 1, true, new GapLengthBins(5, 20, 60)).Select(g => g.GapType),
+            Is.EqualTo(new[] { "Medium", "Long", "Scaffold" }));
+        Assert.That(FindGaps(seqs, 1, true, GapLengthBins.Default).Select(g => g.GapType),
+            Is.EqualTo(FindGaps(seqs).Select(g => g.GapType)));
+        Assert.That(AnalyzeScaffolds(seqs, 1, true, new GapLengthBins(6, 21, 61)).Single().Gaps.Select(g => g.GapType),
+            Is.EqualTo(FindGaps(seqs, 1, true, new GapLengthBins(6, 21, 61)).Select(g => g.GapType)));
+    }
+
+    [TestCase(0, 10, 100)]
+    [TestCase(10, 10, 100)]
+    [TestCase(5, 50, 50)]
+    [TestCase(5, 4, 100)]
+    public void FindGaps_InvalidLengthBins_Throw(int s, int m, int l)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => FindGaps(new[] { ("s", "A") }, 1, true, new GapLengthBins(s, m, l)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnalyzeScaffolds(new[] { ("s", "A") }, 1, true, new GapLengthBins(s, m, l)));
+    }
+
+    // NCBI AGP v2.1 spec, column 6b: "A length of 100 must be used for all U type gaps" (unknown size).
+    [Test]
+    public void IsAgpUnknownSizeLength_OnlyExactly100()
+    {
+        Assert.That(AgpUnknownGapLength, Is.EqualTo(100));
+        Assert.That(IsAgpUnknownSizeLength(100), Is.True);
+        Assert.That(IsAgpUnknownSizeLength(99), Is.False);
+        Assert.That(IsAgpUnknownSizeLength(101), Is.False);
+    }
+
+    #endregion
 }

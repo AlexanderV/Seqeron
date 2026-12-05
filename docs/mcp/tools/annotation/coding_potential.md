@@ -25,7 +25,7 @@ exactly as CPAT `kmer_ratio`.
 
 ## Core Documentation Reference
 
-- Source: [GenomeAnnotator.cs#L1057](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L1057)
+- Source: [GenomeAnnotator.cs#L1204](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L1204)
 
 ## Input Schema
 
@@ -34,6 +34,8 @@ exactly as CPAT `kmer_ratio`.
 | `sequence` | string | Yes | DNA sequence to score |
 | `codingHexamerFrequencies` | object | Yes | In-frame 6-mer → count/proportion from a coding training set |
 | `noncodingHexamerFrequencies` | object | Yes | In-frame 6-mer → count/proportion from a non-coding training set |
+| `wordSize` | integer | No | k-mer length scored (default 6, CPAT hexamers); must be positive |
+| `stepSize` | integer | No | In-frame window step (default 3); must be positive |
 
 ## Output Schema
 

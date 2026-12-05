@@ -10,7 +10,7 @@ internal sealed partial class EsaIndex
     /// <summary><c>_symbolOf[c]</c> is the dense symbol of the code unit <c>c</c>, or -1 when <c>c</c> does not occur in the text (the array ends at the largest code unit of the text).</summary>
     private int[]? _symbolOf;
 
-    private int[] SymbolOf => _symbolOf ??= BuildSymbolMap(IsMapped ? TextView.Alphabet : Prepared.Alphabet);
+    private int[] SymbolOf => _symbolOf ??= BuildSymbolMap(IsMapped || _packed is not null ? TextView.Alphabet : Prepared.Alphabet);
 
     private static int[] BuildSymbolMap(char[] alphabet)
     {
@@ -141,6 +141,7 @@ internal sealed partial class EsaIndex
         if (pattern.IsEmpty) throw new ArgumentException("the empty pattern has no rank interval; handle it before calling", nameof(pattern));
         if (_length == 0) return false;
         if (IsMapped) return MatchMapped(pattern, out lo, out hi);
+        if (_packed is not null) return MatchPacked(pattern, out lo, out hi);
         return Prepared.Width == SymbolWidth.Byte
             ? Match<byte>(Prepared.Bytes, pattern, out lo, out hi)
             : Match<ushort>(Prepared.UShorts, pattern, out lo, out hi);
@@ -255,6 +256,103 @@ internal sealed partial class EsaIndex
         }
         lo = lb;
         hi = rb;
+        return true;
+    }
+
+    /// <summary>
+    /// <see cref="Match{TSym}"/> for the in-memory index of a packed text (work package S2.9): the pattern is mapped to dense symbols (a code unit that is not in the alphabet is no match) and <see cref="DescendPacked{TChild}"/> walks the child table of the managed arrays,
+    /// reading the text from the packed memory.
+    /// </summary>
+    private bool MatchPacked(ReadOnlySpan<char> pattern, out int lo, out int hi)
+    {
+        lo = 0;
+        hi = -1;
+        int[] map = SymbolOf;
+        Span<byte> pat = pattern.Length <= StackPatternLimit ? stackalloc byte[pattern.Length] : new byte[pattern.Length];
+        if (!Dense(map, pattern, pat)) return false;
+        MappedTextReader text = _packed!.Reader;
+        return Child.Kind switch
+        {
+            ChildLayoutKind.Reference3 => DescendPacked(Child.Reference3, SuffixArray, Lcp, text, pat, out lo, out hi),
+            ChildLayoutKind.Packed => DescendPacked(Child.Packed, SuffixArray, Lcp, text, pat, out lo, out hi),
+            _ => DescendPacked(Child.Tagged, SuffixArray, Lcp, text, pat, out lo, out hi),
+        };
+    }
+
+    /// <summary>
+    /// <see cref="Descend{TChild, TSym}"/> over a text that lies in packed memory: the same walk of the lcp-interval tree, the symbols of the text read through <see cref="MappedTextReader.Symbol"/> (a position at or beyond the end is never read: every comparison is bounded by the
+    /// suffix, as in the byte version) and an edge compared symbol by symbol against the pattern. The pattern is dense symbols that are present in the text.
+    /// </summary>
+    internal static bool DescendPacked<TChild>(TChild child, int[] sa, CompactLcp lcp, MappedTextReader text, ReadOnlySpan<byte> pat, out int lo, out int hi)
+        where TChild : struct, IChildTable
+    {
+        int n = checked((int)text.Length);
+        int m = pat.Length;
+        int lb = 0, rb = n, ell = 0, c = 0;
+        bool isLast = true;
+        while (c < m)
+        {
+            int symbol = pat[c];
+            int a = lb;
+            int boundary = child.FirstLIndex(lb, rb, isLast);
+            int b;
+            while (true)
+            {
+                b = boundary >= 0 ? boundary - 1 : rb;
+                int p = sa[a] + ell;
+                int key = p < n ? (int)text.Symbol(p) : -1;
+                if (key == symbol) break;
+                if (key > symbol || boundary < 0)
+                {
+                    lo = 0;
+                    hi = -1;
+                    return false;
+                }
+                a = boundary;
+                boundary = child.NextLIndex(boundary, rb);
+            }
+
+            bool childIsLast = boundary < 0;
+            if (a == b)
+            {
+                // a leaf: the rest of the pattern must be a prefix of the rest of the suffix
+                int start = sa[a] + c;
+                if (m - c > n - start || !EdgeEquals(text, start, pat, c, m - c))
+                {
+                    lo = 0;
+                    hi = -1;
+                    return false;
+                }
+                lo = a;
+                hi = a;
+                return true;
+            }
+
+            int childEll = lcp[child.FirstLIndex(a, b, childIsLast)];
+            int limit = Math.Min(childEll, m);
+            int from = sa[a] + c;
+            if (limit > c + 1 && !EdgeEquals(text, from + 1, pat, c + 1, limit - c - 1))
+            {
+                lo = 0;
+                hi = -1;
+                return false;
+            }
+            c = limit;
+            lb = a;
+            rb = b;
+            ell = childEll;
+            isLast = childIsLast;
+        }
+        lo = lb;
+        hi = rb;
+        return true;
+    }
+
+    /// <summary>Whether <c>count</c> symbols of the packed text from <paramref name="from"/> equal <c>count</c> symbols of the pattern from <paramref name="patternFrom"/>; the range lies inside the text.</summary>
+    private static bool EdgeEquals(MappedTextReader text, int from, ReadOnlySpan<byte> pat, int patternFrom, int count)
+    {
+        for (int k = 0; k < count; k++)
+            if (text.Symbol(from + k) != pat[patternFrom + k]) return false;
         return true;
     }
 

@@ -1,0 +1,174 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "build_scaffold_links",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.BuildScaffoldLinks",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1536",
+  "description": "Scaffolding links from aligned read pairs with the SSPACE-Basic v2.0 link counting, -k / -a / -z filters and layout (Boetzer et al. 2011); output feeds scaffold_contigs.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "contigLengths": {
+        "type": "array",
+        "description": "Contig lengths (each >= 1)."
+      },
+      "placements": {
+        "type": "array",
+        "description": "Aligned pairs {contig1, start1, length1, reverse1, contig2, start2, length2, reverse2, read1?, read2?} (0-based leftmost starts)."
+      },
+      "insertMean": {
+        "type": "number",
+        "description": "Library insert size (> 0)."
+      },
+      "insertStdDev": {
+        "type": "number",
+        "description": "Insert size standard deviation (>= 0)."
+      },
+      "minLinks": {
+        "type": "integer",
+        "description": "SSPACE -k (default 5)."
+      },
+      "maxLinkRatio": {
+        "type": "number",
+        "description": "SSPACE -a in [0, 1] (default 0.7)."
+      },
+      "orientation": {
+        "type": "string",
+        "description": "FR (default), RF, FF or RR."
+      },
+      "minContigLength": {
+        "type": "integer",
+        "description": "SSPACE -z (default 0)."
+      },
+      "insertSizeError": {
+        "type": "number",
+        "description": "Pairs with distance below -error*insert are rejected (default insertStdDev/insertMean)."
+      },
+      "maximumLikelihoodGaps": {
+        "type": "boolean",
+        "description": "GapEst ML gap instead of the truncated mean distance (default false)."
+      },
+      "reportStdDev": {
+        "type": "boolean",
+        "description": "stdDev = insertStdDev/sqrt(links) per link (default false)."
+      }
+    },
+    "required": [
+      "contigLengths",
+      "placements",
+      "insertMean",
+      "insertStdDev"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "links": {
+        "type": "array",
+        "description": "Links {contig1, contig2, gapSize, contig1Reversed, contig2Reversed, weight, stdDev} of the SSPACE chains; input format of scaffold_contigs."
+      }
+    },
+    "required": [
+      "links"
+    ]
+  },
+  "errors": [
+    {
+      "message": "ArgumentException: contigLengths or placements is null, or orientation not FR/RF/FF/RR"
+    },
+    {
+      "message": "ArgumentOutOfRangeException: insertMean <= 0, insertStdDev < 0, minLinks < 1, maxLinkRatio outside [0, 1], contig length < 1, or a placement outside its contig"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Example 1",
+      "input": {
+        "contigLengths": [
+          1000,
+          1000
+        ],
+        "placements": [
+          {
+            "contig1": 0,
+            "start1": 900,
+            "length1": 50,
+            "reverse1": false,
+            "contig2": 1,
+            "start2": 50,
+            "length2": 50,
+            "reverse2": true
+          },
+          {
+            "contig1": 0,
+            "start1": 900,
+            "length1": 50,
+            "reverse1": false,
+            "contig2": 1,
+            "start2": 50,
+            "length2": 50,
+            "reverse2": true
+          },
+          {
+            "contig1": 0,
+            "start1": 900,
+            "length1": 50,
+            "reverse1": false,
+            "contig2": 1,
+            "start2": 50,
+            "length2": 50,
+            "reverse2": true
+          },
+          {
+            "contig1": 0,
+            "start1": 900,
+            "length1": 50,
+            "reverse1": false,
+            "contig2": 1,
+            "start2": 50,
+            "length2": 50,
+            "reverse2": true
+          },
+          {
+            "contig1": 0,
+            "start1": 900,
+            "length1": 50,
+            "reverse1": false,
+            "contig2": 1,
+            "start2": 50,
+            "length2": 50,
+            "reverse2": true
+          },
+          {
+            "contig1": 0,
+            "start1": 900,
+            "length1": 50,
+            "reverse1": false,
+            "contig2": 1,
+            "start2": 50,
+            "length2": 50,
+            "reverse2": true
+          }
+        ],
+        "insertMean": 300,
+        "insertStdDev": 30,
+        "insertSizeError": 0.25
+      },
+      "output": {
+        "links": [
+          {
+            "contig1": 0,
+            "contig2": 1,
+            "gapSize": 100,
+            "contig1Reversed": false,
+            "contig2Reversed": false,
+            "weight": 6,
+            "stdDev": 0
+          }
+        ]
+      }
+    }
+  ]
+}

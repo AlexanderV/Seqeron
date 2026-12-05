@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.AnalyzeScaffolds",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L415",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L842",
   "description": "Decompose scaffolds into contigs and gaps (QUAST split_by_ns): cut at N-runs of length >= minGapLength (default 10, NCBI/QUAST); shorter N-runs stay inside contigs, so contigLength + gapLength = totalLength. Returns per-scaffold contig list, gap list, and length totals.",
   "inputSchema": {
     "type": "object",
@@ -39,7 +39,10 @@
         "type": "boolean",
         "description": "QUAST correct_seq: treat every non-ACGT symbol (IUPAC codes, U, ...) as N, i.e. a gap symbol. Default true; false = only N/n.",
         "default": true
-      }
+      },
+      "gapShortBelow": { "type": "integer", "description": "Heuristic (unsourced) class cut-off: gaps shorter than this are 'Short'. Default 10.", "default": 10 },
+      "gapMediumBelow": { "type": "integer", "description": "Heuristic class cut-off: gaps shorter than this are 'Medium'. Default 100 (> gapShortBelow).", "default": 100 },
+      "gapLongBelow": { "type": "integer", "description": "Heuristic class cut-off: gaps shorter than this are 'Long', else 'Scaffold'. Default 1000 (> gapMediumBelow).", "default": 1000 }
     },
     "required": [
       "scaffolds"

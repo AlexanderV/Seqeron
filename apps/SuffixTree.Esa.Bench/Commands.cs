@@ -9,6 +9,11 @@ internal static class Commands
 
     internal static void Build(Options o)
     {
+        if (o.TextForm == "packed")
+        {
+            BuildPacked(o);
+            return;
+        }
         string text = Pipeline.LoadText(o.Input);
         int n = text.Length;
         Emit.Row("build", "input_chars", n, "chars");
@@ -41,18 +46,83 @@ internal static class Commands
 
         long saBytes = 4L * (n + 1);
         long lcpBytes = r.Lcp.PayloadBytes;
-        long textBytes = ((long)n * (r.Prepared.Width == SymbolWidth.Byte ? 1 : 2)) + (2L * r.Prepared.AlphabetSize);
+        PreparedText prepared = r.Prepared!;
+        long textBytes = ((long)n * (prepared.Width == SymbolWidth.Byte ? 1 : 2)) + (2L * prepared.AlphabetSize);
         Emit.Row("build", "index_bytes_sa", saBytes, "bytes", "int32 x (n + 1)");
         Emit.Row("build", "index_bytes_lcp", lcpBytes, "bytes", $"compact LCP kind {r.Lcp.Kind}, {r.Lcp.OverflowCount} escapes (8 B per escape)");
-        Emit.Row("build", "index_bytes_text", textBytes, "bytes", $"remapped symbols ({r.Prepared.Width}) + alphabet table of {r.Prepared.AlphabetSize} code units");
+        Emit.Row("build", "index_bytes_text", textBytes, "bytes", $"remapped symbols ({prepared.Width}) + alphabet table of {prepared.AlphabetSize} code units");
         Emit.Row("build", "index_bytes", saBytes + lcpBytes + textBytes, "bytes", "SA + LCP + text (Core profile without child table and navigation pack)");
         Emit.Row("build", "index_bytes_per_char", (saBytes + lcpBytes + textBytes) / (double)n, "bytes/char", "gate: <= 16 B/char for the Full profile (S1b)");
         Emit.Row("build", "lcp_kind", r.Lcp.Kind.ToString(), "kind");
         Emit.Row("build", "lcp_escapes", r.Lcp.OverflowCount, "count");
-        Emit.Row("build", "alphabet_size", r.Prepared.AlphabetSize, "count");
+        Emit.Row("build", "alphabet_size", prepared.AlphabetSize, "count");
 
         // outside the timers: the result must be the libsais result
         string saHash = Hashing.Sa(r.Sa), lcpHash = Hashing.Lcp(r.Lcp, n);
+        Emit.Row("build", "sa_sha256", saHash, "hex", "SHA-256 of SA[1..n] as little-endian int32 (= libsais SA)");
+        Emit.Row("build", "lcp_sha256", lcpHash, "hex", "SHA-256 of LCP[1..n] as little-endian int32 (= libsais LCP)");
+        if (o.Verify is not null)
+        {
+            var expected = Hashing.ExpectedVector(o.Verify, o.Name);
+            if (expected is null) Emit.Row("build", "vector_match", "NA", "bool", $"{o.Name} is not listed in {Path.GetFileName(o.Verify)}");
+            else
+            {
+                bool match = expected.Value.Sa == saHash && expected.Value.Lcp == lcpHash;
+                Emit.Row("build", "vector_match", match ? 1 : 0, "bool", "SA and LCP hashes equal the libsais vectors of analysis/sa_vectors.tsv");
+                if (!match) Environment.ExitCode = 3;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The build over a packed text (work package S2.9): the same rows as <see cref="Build"/>, with <c>build_pack_s</c> (the time of making the packed text from the file, outside both metrics) and the bytes of the text as the packed payload.
+    /// </summary>
+    private static void BuildPacked(Options o)
+    {
+        long packStart = System.Diagnostics.Stopwatch.GetTimestamp();
+        using PackedDnaText packed = Pipeline.LoadPacked(o.Input);
+        double packSeconds = (System.Diagnostics.Stopwatch.GetTimestamp() - packStart) / (double)System.Diagnostics.Stopwatch.Frequency;
+        long n = packed.Length;
+        Emit.Row("build", "input_chars", n, "chars");
+        Emit.Row("build", "bounds_checked", EsaBuild.BoundsChecked ? 1 : 0, "bool", "1 = the Esa assembly was compiled with ESA_BOUNDS (checked accessors): such a build is never timed for acceptance");
+        Emit.Row("build", "text_form", "packed", "kind", $"{packed.BitsPerSymbol} bits per symbol");
+        Emit.Row("build", "build_pack_s", packSeconds, "s", "making the packed text from the file (chunks, no string); in neither metric");
+        Emit.Row("build", "peak_rss_hwm_after_load", Process.StatusBytes("VmHWM"), "bytes", "VmHWM after the packed text exists (no string), before the build");
+        long allocated0 = GC.GetTotalAllocatedBytes(precise: true);
+        int gen0 = GC.CollectionCount(0), gen1 = GC.CollectionCount(1), gen2 = GC.CollectionCount(2);
+        TimeSpan pause0 = GC.GetTotalPauseDuration();
+
+        BuildResult r = Pipeline.BuildPacked(packed);
+
+        long allocated = GC.GetTotalAllocatedBytes(precise: true) - allocated0;
+        long hwm = Process.StatusBytes("VmHWM");
+        Emit.Row("build", "build_prepare_s", r.PrepareSeconds, "s", "no text preparation: the kernels read the packed text");
+        Emit.Row("build", "build_sais_s", r.SaisSeconds, "s", "SA-IS kernel over the packed text");
+        Emit.Row("build", "build_sa_s", r.SaSeconds, "s", "SA-IS only (nothing to prepare)");
+        Emit.Row("build", "build_lcp_s", r.LcpSeconds, "s", "LCP kernel direct over the packed text");
+        Emit.Row("build", "build_lcp_jit_s", r.LcpJitSeconds, "s", "JIT compilation time of this thread inside the LCP step (part of build_lcp_s)");
+        Emit.Row("build", "build_lcp_jit_methods", r.LcpJitMethods, "count", "methods compiled by this thread inside the LCP step");
+        Emit.Row("build", "build_total_s", r.TotalSeconds, "s", "SA + LCP over the packed text: the figure of the gate of S2.9 (the S1 row has the preparation inside it)");
+        Emit.Row("build", "throughput", n / r.TotalSeconds, "chars/s", "SA + LCP");
+        Emit.Row("build", "peak_rss_hwm_after_build", hwm, "bytes", "VmHWM of the whole process after the build (runtime, packed text, SA, LCP, transient memory)");
+        Emit.Row("build", "peak_rss_bytes_per_char", hwm / (double)n, "bytes/char");
+        Emit.Row("build", "gc_allocated_bytes", allocated, "bytes", "GC.GetTotalAllocatedBytes delta during the build");
+        Emit.Row("build", "gc_allocated_bytes_per_char", allocated / (double)n, "bytes/char");
+        Emit.Row("build", "gc_collections_gen0", GC.CollectionCount(0) - gen0, "count");
+        Emit.Row("build", "gc_collections_gen1", GC.CollectionCount(1) - gen1, "count");
+        Emit.Row("build", "gc_collections_gen2", GC.CollectionCount(2) - gen2, "count");
+        Emit.Row("build", "gc_pause_ms", (GC.GetTotalPauseDuration() - pause0).TotalMilliseconds, "ms", "total GC pause during the build");
+        long saBytes = 4L * (n + 1);
+        long lcpBytes = r.Lcp.PayloadBytes;
+        Emit.Row("build", "index_bytes_sa", saBytes, "bytes", "int32 x (n + 1)");
+        Emit.Row("build", "index_bytes_lcp", lcpBytes, "bytes", $"compact LCP kind {r.Lcp.Kind}, {r.Lcp.OverflowCount} escapes (8 B per escape)");
+        Emit.Row("build", "index_bytes_text", packed.ByteCount, "bytes", "the packed payload: data and 64 bytes of padding");
+        Emit.Row("build", "index_bytes", saBytes + lcpBytes + packed.ByteCount, "bytes", "SA + LCP + text");
+        Emit.Row("build", "index_bytes_per_char", (saBytes + lcpBytes + packed.ByteCount) / (double)n, "bytes/char");
+        Emit.Row("build", "lcp_kind", r.Lcp.Kind.ToString(), "kind");
+        Emit.Row("build", "lcp_escapes", r.Lcp.OverflowCount, "count");
+        Emit.Row("build", "alphabet_size", packed.Letters.Length, "count");
+        string saHash = Hashing.Sa(r.Sa), lcpHash = Hashing.Lcp(r.Lcp, (int)n);
         Emit.Row("build", "sa_sha256", saHash, "hex", "SHA-256 of SA[1..n] as little-endian int32 (= libsais SA)");
         Emit.Row("build", "lcp_sha256", lcpHash, "hex", "SHA-256 of LCP[1..n] as little-endian int32 (= libsais LCP)");
         if (o.Verify is not null)

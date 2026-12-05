@@ -265,6 +265,50 @@ if __name__ == "__main__":
 
 ---
 
+## 2026-12 audit round 1, WP6 (A6-2 BowtieMapq2 `minMapq`, A6-4 samtools `-q`)
+
+### Sources opened (neutral User-Agent `Seqeron-review/1.0`)
+
+| Source | URL | Used for |
+|---|---|---|
+| bowtie2 `unique.h` | https://raw.githubusercontent.com/BenLangmead/bowtie2/master/unique.h | `BowtieMapq2::mapq` (the `--mapq-v 2` default calculator; read in full): end-to-end branch, `scPer` = perfect score (0), `scMin` = `scoreMin_.f<TAlScore>(rdlen)`, `diff = max(1, scPer − scMin)`, `bestOver = best − scMin`; no second best: 42/40/24/23/8/3/0 at `bestOver ≥ diff·(double)0.8f/0.7f/0.6f/0.5f/0.4f/0.3f`; second best: `bestdiff = ‖best|−|secbest‖` selects a 0.9…0.1/>0/0 row, `bestOver == diff` or the 0.84/0.68/0.88/0.67 tiers the value (all float literals widened to double) |
+| bowtie2 `scoring.h` | …/master/scoring.h | `DEFAULT_MM_PENALTY_MAX 6`, `_MIN 2`, `COST_MODEL_QUAL`, `initPens`: `pens[q] = MN + (int)((float)min(q,40)/40.0f · (MX − MN))`; `DEFAULT_N_PENALTY 1` (constant); `DEFAULT_MIN_CONST/LINEAR (−0.6f)`; `DEFAULT_N_CEIL_LINEAR 0.15f`; `perfectScore = 0` when monotone (end-to-end) |
+| bowtie2 `simple_func.h` | …/master/simple_func.h | `f<T>(x)` = `(T)max(I, min(X, C + L·x))`, truncating cast (→ `scMin = (long)(−0.6f + −0.6f·len)`, −30 for 50 bp) |
+| bowtie2 `bt2_search.cpp`, `aligner_seed_policy.cpp` | …/master/ | defaults `ignoreQuals = false`, `scoreMin`, `nCeil` init (`DEFAULT_N_CEIL_CONST/LINEAR`) |
+| bowtie2 `pat.cpp` | …/master/pat.cpp | reads without qualities (FASTA, BAM 0xFF) get `'I'` = Q40 → the constant-quality rule used when no `qualities` are supplied (mismatch penalty 6) |
+| samtools-depth(1) | …/samtools/develop/doc/samtools-depth.1 | `-q, --min-BQ INT`: "Only count reads with base quality greater than or equal to INT" (⇒ Q < q dropped, strict `<`); `-Q, --min-MQ INT`: MAPQ ≥ INT |
+
+### Findings (F85, F86 drafts)
+
+* **A6-2** MAPQ was only an equal-best filter. Implemented `SequenceAssembler.BowtieMapq2(best, secondBest, readLength)` + `BowtieMinScore`, `minMapq` on `CalculateCoverage` (and MCP). Score model (ungapped end-to-end): match 0; mismatch `2 + (int)(min(Q,40)/40f·4)` (`--mp 6,2`; **Q40 constant** when no qualities, the Bowtie 2 FASTA rule; per-base Q when `qualities` given); N on either side 1 (`--np 1`, also for N = N); alignment valid iff score ≥ `scMin` and #N ≤ `(int)(0.15f·L)`; best = highest score (forward first, leftmost), second best = best valid score at another start. `minMapq = 0` keeps the legacy min-Hamming placement. `excludeMultiMapped` is kept as the equal-best shorthand: equal best/second best always gives MAPQ ≤ 1 (grid test, L = 1…150), so it equals the tie part of `-Q 2`; `minMapq: 2` additionally drops unique low-score reads (MAPQ 0/1), e.g. `GACCAGTCCATGGACTAGGG` on `TTGACCAGTCCATGGACTAGCAT` (2 mismatches, score −12 = `scMin`, MAPQ 0): kept by `excludeMultiMapped`, dropped by `minMapq: 2`.
+* **A6-4** `-q` base-quality filter. Optional `qualities` (+ `minBaseQuality`, `phredOffset`, default 33) decoded by Core `QualitySequence`; bases with Q < `minBaseQuality` not counted; reverse-strand placements use the reversed quality string (SAM stores QUAL reversed with the reverse-complemented SEQ). `minBaseQuality > 0` without `qualities` throws (samtools would pass `*` qualities silently; an explicit error is safer for an API).
+* Not modelled (declared): gapped second-best alignments (gap open 5 / extend 3 would add secbest candidates), the seed-extension heuristic of real Bowtie 2 (the model scans all windows, i.e. the exhaustive best/second-best Bowtie 2 would report at `-k` large), paired-end MAPQ.
+
+### Numeric oracle
+
+* **MAPQ**: `tools/review/oracles/B10/bowtie2_mapq_ref.cpp` — the `unique.h` lines 217–218/225–332 pasted verbatim (only the `AlnSetSumm` accessors replaced by variables; compiled with g++), 10 584 (best, second best/none, L) grid points over 25 read lengths (1…250) covering 35 distinct MAPQ values (0–8, 11, 12, 14–18, 21–27, 30–40, 42); `BowtieMapq2_MatchesVerbatimBowtie2Harness_OnGrid` → 10 584/10 584. Spot values: (0, none, 50) 42; (−6, none, 50) **40** (the `(double)0.8f` threshold is 24.0000004); (−6, −6, 50) 1; (−30, −30, 50) 0; (0, −30, 50) 39; (−12, −6, 20) 5.
+* **Depth**: `cover_oracle.py` (independent Python port of the score model above; MAPQ per read from the C++ harness is written into the SAM; QUAL Phred+33; pysam 0.24.1 `samtools depth -a -Q minMapq -q minBaseQuality` applies the filters itself): 36 hand cases (incl. strict `-q` boundary `+++III` at `-q 10`/`-q 11`, reverse read `I#I#I#`, Phred+64) + 600 random (seed 2026; N reads, random qualities offset 33/64, minMapq ∈ {0,1,2,3,10,20,30,40,42}, minBaseQuality ∈ {0,5,10,20,30,41}) = 636 embedded cases (`TestData/Coverage/samtools_depth_oracle.jsonl`) → **636/636** (`CalculateCoverage_MatchesPysamSamtoolsDepth_Case000…635`); the oracle also asserts that every equal-best read has MAPQ ≤ 1 (True). Examples: `ACGTACGTAC`/[ACGTA,GTACG]/5 both strands `-Q 2` → all 0, `-Q 1` → `[1,1,2,2,2,1,1,0,0,0]`; `ACGGTCAATGCC`/`GGTCAA` forward `-q 6` with `I#I#I#` → `[0,0,1,0,1,0,1,0,0,0,0,0]`, `TTGACC` (reverse) → `[0,0,0,1,0,1,0,1,0,0,0,0]`.
+
+## 2026-12 audit round 1, WP20 (A6-3 gapped / local placement, A6-5 seed index + difference array)
+
+### Sources opened (text only, neutral User-Agent `Seqeron-review/1.0`; nothing of Bowtie 2 compiled or run)
+
+* bowtie2 `scoring.h` (`--rdg`/`--rfg`: read gap open = `rdGapConst + rdGapLinear`, i.e. a gap of n columns costs const + n·linear = 5 + 3n; `perfectScore` = 0 monotone / `rdlen·match(30)` local; `monotone` = constant match bonus 0; `--np`, `nCeil`), `simple_func.h` (`SimpleFunc::f`: C/L/S/G = const / linear / sqrt / natural log, `(T)ret` truncation), `bt2_search.cpp` (`setupMinScores`: local minimum clamped ≥ 0, end-to-end ≤ 0; `--gbar` default 4; end-to-end forces `--ma` 0; local `--ma 2`), `aligner_seed_policy.cpp` (`DEFAULT_MIN_CONST_LOCAL` 20 / `DEFAULT_MIN_LINEAR_LOCAL` 8 = `G,20,8`), `aligner_swsse_ee_u8.cpp` (gap barrier: rows `j < gapbar || len−j−1 < gapbar` cannot be in a gap state, i.e. E/F are disabled there), `unique.h` (`BowtieMapq2::mapq`, local `else` table: 44/42/41/36/28/24/22 without second best; 40/39/38/37 and tiers 35/25/20, 34/21/19, 33/18/16, 32/17/12, 31/14/9, 11/2, 1/0 with one; uses `scoreMin_.f` unclamped), samtools-depth.1 (`-J`, `-q`, `-Q`).
+* Probed with pysam 0.24.1 (`samtools depth -a`): D columns are not counted without `-J`, soft clips and I columns never; with `-J -q Q` a deleted column takes the quality of the **following** read base (`3M2D3M`, qualities `II I/# #/I II`: D dropped iff the next base is < Q).
+
+### Findings (F113–F115 drafts)
+
+* **F113 A6-3** — placement was ungapped, `--score-min` replaced by `minOverlap`; second best never gapped; no local mode. Implemented `ReadPlacementOptions` (Bowtie 2 end-to-end with read/reference gaps, `--local`), `SequenceAssembler.AlignRead`, `BowtieMapq2(..., options)` (local table), `BowtieFunction`, `CalculateCoverage(..., placement)`, MCP `placementMode` and penalties. Existing `SequenceAligner.SemiGlobalAlignAffine` (B09) and `OverlapAlignment.Align` (B10 WP18) were checked and **not** reused: both score with a position-independent substitution (no per-base quality penalty, no gap barrier, no local/second-best-by-exclusion, int matrix), so a small dedicated DP lives in `SequenceAssembler.GappedPlacement.cs` (cross-batch note below).
+* **F114 A6-5** — `PlaceRead` scanned the whole reference for every read and the depth loop incremented per base. Pigeonhole seed index (exact; B from a knapsack over the score budget; `k ≤ 32`) with the exhaustive scan kept as the differential reference; difference array. 50 kb reference, 30 reads of 100 bases: min-Hamming `minOverlap` 95 4152 ms → 21 ms; Bowtie score path (`minMapq` 2) 5576 ms → 23 ms; gapped end-to-end 10 reads 3475 ms → 1378 ms.
+* **F115** (deletion quality under `-J -q`) — a deleted column takes the quality of the following read base (htslib); documented in the code/doc and verified by the oracle (`includeDel` with `minBaseQuality` 10 cases).
+
+### Numeric oracle
+
+* `tools/review/oracles/B10/gapped_cover_oracle.py verify`: for 1000 random cases (reference 40–110 bases with diverged repeat copies; reads with substitutions, deletions, insertions, reverse strand, junk ends in local mode; random `--rdg/--rfg/--mp/--np/--gbar/--score-min`, qualities, `minOverlap`, `minMapq`, `excludeMultiMapped`, `minBaseQuality`, `-J`) an independent plain-Python Bowtie 2 DP (own recurrence, whole reference, no seeds/tiles) reproduces the C# score, strand, leftmost end and second-best score (cell exclusion on the C# alignment), re-scores the C# CIGAR to the same score (gap barrier clean), reproduces the MAPQ with a transcription of `unique.h` (end-to-end half checked against the verbatim-harness TSV: 10 584/10 584 points; local half = transcription only — compiling the Bowtie source was not permitted in this environment), and pysam `samtools depth -a [-J] [-Q] [-q]` over a SAM carrying the C# CIGAR equals the C# depth array: 1000/1000 cases, 2480 reads, 1485 placed, 423 with gaps, 433 local, 309 with a second-best alignment. The verified cases are embedded as `TestData/Coverage/gapped_cover_oracle.jsonl`.
+* `gapped_cover_oracle.py biopython`: the Python DP (uniform Q40 mismatch 6, `--rdg/--rfg 5,3`, `--gbar 1`) equals Biopython 1.88 `PairwiseAligner` (global, `end_deletion_score` 0 = free reference overhang) on 328 random cases (207 with a gap-sized penalty); the remaining 272 of 600 had no valid alignment.
+* Differential tests (seed index vs exhaustive scan): 5000 + 3000 + 2000 random cases, gapped-with-gaps-disabled vs the ungapped Bowtie model 1500 cases, all identical.
+* Not modelled (declared): Bowtie 2's seed-extension heuristic (the model is exhaustive), spliced/paired alignment and paired-end MAPQ, `--ignore-quals`, N-ceil constants other than `0 + fraction·L`; the N ceiling is checked on the traceback (candidates over the ceiling are discarded with their cells).
+
 ## References
 
 1. Illumina, Inc. (n.d.). Sequencing Coverage for NGS Experiments. https://sapac.illumina.com/science/technology/next-generation-sequencing/plan-experiments/coverage.html
@@ -278,4 +322,9 @@ if __name__ == "__main__":
 ## Change History
 
 - **2026-06-13**: Initial documentation.
+- **2026-12**: R1-WP20 — gapped/local placement, seed index, difference array (this file, WP20 section).
 - **2026-11-25**: B10 review — Bowtie 2 / samtools / BWA sources, placement findings, samtools-depth oracle (2014/2014).
+
+## R1-WP28 addendum (2026-12-03): MCP surface audit (A16-1, A16-2, A16-3)
+
+A16-2: `calculate_coverage` now exposes `nCeilFraction` (Bowtie 2 `--n-ceil`, default 0.15 = the core `ReadPlacementOptions.NCeilFraction`); new wrapper `bowtie_mapq2` (`SequenceAssembler.BowtieMapq2` + `BowtieMinScore`) exposes the MAPQ behind `minMapq`. Asserted values are the verbatim bowtie2 harness values recorded above (e.g. (0, none, 50) -> 42, (-6, -6, 50) -> 1, (0, -30, 50) -> 39, min score -30 for L = 50). N-ceiling check: a 20-base read with one N is placed with the default ceiling floor(0.15 * 20) = 3 and dropped with 0.04 (floor 0.8 = 0 < 1 N).

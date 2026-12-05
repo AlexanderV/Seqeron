@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "SpliceSitePredictor.FindDonorSites",
   "docRef": "Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L445",
-  "description": "Find candidate 5' (donor) splice sites: GT/GU (optional GC) scored with the Shapiro & Senapathy (1987) 5' ss score over -2..+6 (score/100) or MaxEntScan score5 (bits); optional U12-type /RTATCCTY donors.",
+  "description": "Find candidate 5' (donor) splice sites: GU/GT (optional GC) scored with the Shapiro & Senapathy (1987) 5' ss score over positions -2..+6 (published 0-100 score / 100) or with MaxEntScan score5 (bits); optional U12-type /RTATCCTY donors. Position = index of the G of GT (first intron nt).",
   "inputSchema": {
     "type": "object",
     "properties": {

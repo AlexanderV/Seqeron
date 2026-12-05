@@ -13,12 +13,22 @@
 [SuffixTree.Esa] F SuffixTree.Esa.IndexLimits.MaxStructureLevel : System.Int64 = 68719476736 const
 [SuffixTree.Esa] F SuffixTree.Esa.IndexLimits.MaxUkkonenText : System.Int64 = 1073741823 const
 [SuffixTree.Esa] F SuffixTree.Esa.IndexLimits.PackHeapLimit : System.Int64 = 268435456 const
+[SuffixTree.Esa] F SuffixTree.Esa.PackedDnaText.MaxLetters : System.Int32 = 8 const
 [SuffixTree.Esa] I SuffixTree.Esa.EsaSuffixTree : SuffixTree.Indexing.ISuffixIndexSearch
+[SuffixTree.Esa] I SuffixTree.Esa.PackedDnaText : System.IDisposable
 [SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.EnumerateOccurrences(System.String pattern) : System.Collections.Generic.IEnumerable`1[System.Int64]
 [SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.Locate(System.ReadOnlySpan`1[System.Char] pattern, System.Int64 skip, System.Span`1[System.Int64] positions) : System.Int32
 [SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.LongCount(System.ReadOnlySpan`1[System.Char] pattern) : System.Int64
 [SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTree.TryFind(System.ReadOnlySpan`1[System.Char] pattern, out SuffixTree.Indexing.IndexLocus locus) : System.Boolean
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTreeFactory.Create(SuffixTree.Esa.PackedDnaText text) : SuffixTree.ISuffixTree static
+[SuffixTree.Esa] M SuffixTree.Esa.EsaSuffixTreeFactory.CreateEsa(SuffixTree.Esa.PackedDnaText text) : SuffixTree.Esa.EsaSuffixTree static
 [SuffixTree.Esa] M SuffixTree.Esa.IndexLimit.ToString() : System.String virtual
+[SuffixTree.Esa] M SuffixTree.Esa.PackedDnaText.CopyTo(System.Int64 start, System.Span`1[System.Char] destination) : System.Void
+[SuffixTree.Esa] M SuffixTree.Esa.PackedDnaText.Create(System.Int64 length, System.Buffers.SpanAction`2[System.Char,System.Int64] fill) : SuffixTree.Esa.PackedDnaText static
+[SuffixTree.Esa] M SuffixTree.Esa.PackedDnaText.Dispose() : System.Void
+[SuffixTree.Esa] M SuffixTree.Esa.PackedDnaText.OpenContainer(System.String path, SuffixTree.Esa.EsaOpenOptions options = null) : SuffixTree.Esa.PackedDnaText static
+[SuffixTree.Esa] M SuffixTree.Esa.PackedDnaText.Pack(System.ReadOnlySpan`1[System.Byte] text) : SuffixTree.Esa.PackedDnaText static
+[SuffixTree.Esa] M SuffixTree.Esa.PackedDnaText.Pack(System.ReadOnlySpan`1[System.Char] text) : SuffixTree.Esa.PackedDnaText static
 [SuffixTree.Esa] M SuffixTree.Esa.SuffixIndexFactory.OpenIndex(System.String path, SuffixTree.Esa.EsaOpenOptions options = null) : SuffixTree.Esa.EsaSuffixTree static
 [SuffixTree.Esa] P SuffixTree.Esa.EsaOpenOptions.WorkDirectory : System.String { get init }
 [SuffixTree.Esa] P SuffixTree.Esa.EsaSuffixTree.NodeCountLong : System.Int64 { get }
@@ -27,5 +37,11 @@
 [SuffixTree.Esa] P SuffixTree.Esa.IndexLimit.Refusal : System.String { get }
 [SuffixTree.Esa] P SuffixTree.Esa.IndexLimit.Value : System.Int64 { get }
 [SuffixTree.Esa] P SuffixTree.Esa.IndexLimits.Table : System.Collections.Generic.IReadOnlyList`1[SuffixTree.Esa.IndexLimit] { get } static
+[SuffixTree.Esa] P SuffixTree.Esa.PackedDnaText.BitsPerSymbol : System.Int32 { get }
+[SuffixTree.Esa] P SuffixTree.Esa.PackedDnaText.ByteCount : System.Int64 { get }
+[SuffixTree.Esa] P SuffixTree.Esa.PackedDnaText.Item(System.Int64 index) : System.Char { get }
+[SuffixTree.Esa] P SuffixTree.Esa.PackedDnaText.Length : System.Int64 { get }
+[SuffixTree.Esa] P SuffixTree.Esa.PackedDnaText.Letters : System.ReadOnlySpan`1[System.Char] { get }
 [SuffixTree.Esa] T SuffixTree.Esa.IndexLimit : class sealed
 [SuffixTree.Esa] T SuffixTree.Esa.IndexLimits : class static
+[SuffixTree.Esa] T SuffixTree.Esa.PackedDnaText : class sealed

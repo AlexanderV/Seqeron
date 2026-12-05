@@ -77,7 +77,7 @@ Harness: C# console calling `GenomeAnnotator` vs Python oracles (scratch, not co
 | Check | Cases | Elements | Differences |
 |---|---|---|---|
 | Tandem runs vs independent maximal-run oracle (p 1..60, ACGT primitive, complete copies, span ≥ m) | 1,860 (3 × 600 random/planted incl. N and lowercase, + 60 × 300–1,200 bp with 40–75 bp units) | 6,677 | 0 |
-| Inverted stems vs EMBOSS palindrome `-minpallen max(m,2) -maxpallen max(100,·) -gaplimit 100 -nummismatches 0 -overlap Y` (ACGT-only cases) | 1,671 | 106,801 | 0 |
+| Inverted stems vs EMBOSS palindrome `-minpallen max(m,2) [F39 2026-12: now `-minpallen m`, minimum 1, 80,052 stems / 0 differences, see B11.md F39] -maxpallen max(100,·) -gaplimit 100 -nummismatches 0 -overlap Y` (ACGT-only cases) | 1,671 | 106,801 | 0 |
 | Inverted stems vs brute-force maximal-stem oracle (the 3 × 600 random cases of length ≤ 200 bp, incl. N) | ≤ 1,800 | 98,864 | 0 |
 | `ClassifyRepeat` exact (both strands) vs Python | 3 × 1,000 queries | 136 library hits | 0 |
 | `ClassifyRepeat` SW-Gotoh vs Biopython 1.88 `PairwiseAligner(local)` (schemes (1,−2,−4,−3)/15, (2,−3,−5,−2)/25, (1,−1,0,−2)/12) | 3 × 1,000 | 926 library hits | 0 |

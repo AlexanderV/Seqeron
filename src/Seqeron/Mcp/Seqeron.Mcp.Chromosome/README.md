@@ -2,7 +2,7 @@
 
 MCP server — **Chromosome-level analysis: karyotype, telomeres, centromere, assembly stats, synteny.**
 
-Exposes **32 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **36 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/chromosome/`](../../../../docs/mcp/tools/chromosome). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Chromosome
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Chromosome"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (32)
+## Tools (36)
 
 | Tool | Description |
 |------|-------------|
@@ -40,7 +40,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_heterochromatin_regions` | Identify heterochromatin regions by k-mer repeat content; |
 | `find_repetitive_regions` | Identify repetitive regions across assembled sequences using k-mer copy-number frequency. |
 | `find_suspicious_regions` | Sequence-only screen: N-rich windows, GC-outlier windows and SDUST low-complexity intervals (measured values, no composite score). |
-| `find_syntenic_blocks_assemblies` | Find syntenic blocks between two assemblies via k-mer anchor clustering; |
+| `find_syntenic_blocks_assemblies` | Find syntenic blocks between two assemblies as nucmer does (MUM anchors clustered by mgaps, defaults -c 65 -l 20); |
 | `find_synteny_blocks` | Identify collinear synteny blocks between two genomes from a list of ortholog gene pairs. |
 | `find_tandem_repeats` | Identify tandem repeats; |
 | `gap_distribution` | Summarize a list of gaps: count, mean, sample median, max length, and counts by gap-length type. |
@@ -51,3 +51,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `nx_statistics` | Compute Nx and Lx for a single threshold given pre-sorted (descending) sequence lengths and total length. |
 | `predict_g_bands` | Predict cytogenetic G-band pattern from sequence GC content (gpos100/gpos50/gneg, simplified). |
 | `repeat_content` | Compute total repeat length, repeat percentage and per-class lengths from repeat annotations. |
+| `filter_by_length` | Keep sequences with minLength <= length <= maxLength (inclusive, QUAST --min-contig / seqkit seq -m/-M), input order. |
+| `find_marker_hits` | Both-strand local alignments of one nucleotide marker gene to an assembly (BLAST scoring, identity, coverage, bit score, E-value). |
+| `sort_by_length` | Stable sort of sequences by length (descending by default). |
+| `window_masker_thresholds` | NCBI WindowMasker T_low / T_extend / T_threshold / T_high from percentiles of the pooled unit-count distribution. |

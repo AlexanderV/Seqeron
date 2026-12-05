@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "dinucleotide_shuffle",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "MiRnaAnalyzer.DinucleotideShuffle",
+  "docRef": "Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3748",
+  "description": "Seeded dinucleotide-preserving shuffles (Altschul-Erickson 1985; uShuffle) - the negative-set convention of randfold, Triplet-SVM and microPred.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string",
+        "description": "Nucleotide sequence (RNA or DNA; T read as U; max 10000 nt)"
+      },
+      "seed": {
+        "type": "integer",
+        "description": "Seed of the System.Random driving the shuffles",
+        "default": 42
+      },
+      "count": {
+        "type": "integer",
+        "description": "Number of shuffles to return (1..1000)",
+        "default": 1
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "shuffles": {
+        "type": "array",
+        "description": "The shuffled sequences, in draw order"
+      },
+      "seed": {
+        "type": "integer",
+        "description": "Seed used"
+      },
+      "count": {
+        "type": "integer",
+        "description": "Shuffles returned"
+      }
+    },
+    "required": [
+      "shuffles"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "sequence must be at most 10000 nt"
+    },
+    {
+      "code": 1001,
+      "message": "count must be in [1, 1000]"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Shuffles preserve first/last nucleotide, length and doublet counts",
+      "input": {
+        "sequence": "UGUCGGGUAGCUUAUCAGACUGAUGUUGACUGUUGAAUCUCAUGGCAACACCAGUCGAUGGGCUGUCUGACA",
+        "seed": 1,
+        "count": 2
+      },
+      "output": {
+        "seed": 1,
+        "count": 2,
+        "shuffles": "<2 sequences of 72 nt with the same doublet counts as the input>"
+      }
+    }
+  ]
+}

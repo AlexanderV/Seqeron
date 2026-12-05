@@ -348,6 +348,248 @@ public class SpliceSitePredictor_GeneStructureDp_Tests
         Assert.That(r.CodingSequence.Length % 3, Is.EqualTo(0));
     }
 
+    // ---------- R2-6 (F52): sourced intron penalty and opt-in UTR introns ----------
+
+    // Exhaustive search over all non-overlapping intron subsets of one UTR region (independent of the DP).
+    private static (double Score, List<(int D, int A)> Introns, double Second) BruteUtr(
+        List<(int, double)> donors, List<(int, double)> acceptors, int minFirstDonor, int maxLastAcceptor,
+        int minE, int minI, int maxI)
+    {
+        var pairs = new List<(int D, int A, double S)>();
+        foreach (var (d, ds) in donors.Where(x => x.Item1 >= minFirstDonor))
+            foreach (var (a, ac) in acceptors.Where(x => x.Item1 <= maxLastAcceptor))
+                if (a - d + 1 >= minI && a - d + 1 <= maxI) pairs.Add((d, a, ds + ac));
+        pairs.Sort((x, y) => x.D != y.D ? x.D.CompareTo(y.D) : x.A.CompareTo(y.A));
+        double best = 0, second = double.NegativeInfinity;
+        var bestSet = new List<(int, int)>();
+        var cur = new List<(int D, int A, double S)>();
+        void Rec(int next)
+        {
+            double sc = cur.Sum(p => p.S);
+            if (sc > best + 1e-12) { second = best; best = sc; bestSet = cur.Select(p => (p.D, p.A)).ToList(); }
+            else if (Math.Abs(sc - best) <= 1e-12 && cur.Count > 0) second = best;
+            else if (sc > second) second = sc;
+            for (int i = next; i < pairs.Count; i++)
+            {
+                if (cur.Count > 0 && pairs[i].D - cur[^1].A - 1 < minE) continue;
+                cur.Add(pairs[i]); Rec(i + 1); cur.RemoveAt(cur.Count - 1);
+            }
+        }
+        Rec(0);
+        return (best, bestSet, second);
+    }
+
+    private static MethodInfo SelectUtr => typeof(SpliceSitePredictor).GetMethod(
+        "SelectUtrIntrons", BindingFlags.NonPublic | BindingFlags.Static)!;
+
+    private static MethodInfo SolveGene => typeof(SpliceSitePredictor).GetMethod(
+        "SolveGeneDp", BindingFlags.NonPublic | BindingFlags.Static)!;
+
+    private static (double Score, List<(int, int)> Introns) RunUtr(List<(int, double)> d, List<(int, double)> a,
+        int minFirst, int maxLast, int minE, int minI, int maxI)
+    {
+        var r = SelectUtr.Invoke(null, new object[] { d, a, minFirst, maxLast, minE, minI, maxI })!;
+        var t = r.GetType();
+        double score = (double)t.GetField("Item1")!.GetValue(r)!;
+        var list = (List<(int Donor, int Acceptor)>)t.GetField("Item2")!.GetValue(r)!;
+        return (score, list.Select(p => (p.Donor, p.Acceptor)).ToList());
+    }
+
+    [Test]
+    public void UtrIntrons_SelectionEqualsExhaustiveSearch_RandomRegions()
+    {
+        var rng = new Random(20261202);
+        int cases = 0, nonEmpty = 0, multi = 0, structureChecked = 0;
+        while (cases < 1500)
+        {
+            int len = rng.Next(20, 90);
+            int nd = rng.Next(1, 7), na = rng.Next(1, 7);
+            var donors = Enumerable.Range(0, nd).Select(_ => rng.Next(0, len)).Distinct().OrderBy(x => x)
+                .Select(p => (p, Math.Round(rng.NextDouble() * 12 - 2, 3))).ToList();
+            var acceptors = Enumerable.Range(0, na).Select(_ => rng.Next(0, len)).Distinct().OrderBy(x => x)
+                .Select(p => (p, Math.Round(rng.NextDouble() * 12 - 6, 3))).ToList(); // already net of the penalty
+            int minE = rng.Next(1, 8), minI = rng.Next(1, 15), maxI = rng.Next(minI, 80);
+            int minFirst = rng.Next(0, 10), maxLast = len - rng.Next(0, 10);
+            var brute = BruteUtr(donors, acceptors, minFirst, maxLast, minE, minI, maxI);
+            var dp = RunUtr(donors, acceptors, minFirst, maxLast, Math.Max(2, minE), Math.Max(4, minI), maxI);
+            var bruteChecked = Math.Max(2, minE) == minE && Math.Max(4, minI) == minI
+                ? brute : BruteUtr(donors, acceptors, minFirst, maxLast, Math.Max(2, minE), Math.Max(4, minI), maxI);
+            cases++;
+            Assert.That(dp.Score, Is.EqualTo(bruteChecked.Score).Within(1e-9), $"case {cases}");
+            if (bruteChecked.Introns.Count > 0) nonEmpty++;
+            if (bruteChecked.Introns.Count > 1) multi++;
+            if (bruteChecked.Score - bruteChecked.Second > 1e-9)
+            {
+                Assert.That(dp.Introns, Is.EqualTo(bruteChecked.Introns), $"case {cases}: structure");
+                structureChecked++;
+            }
+        }
+        TestContext.Out.WriteLine($"cases={cases} non-empty={nonEmpty} multi-intron={multi} structure-compared={structureChecked}");
+        Assert.That(nonEmpty, Is.GreaterThan(500));
+        Assert.That(multi, Is.GreaterThan(100));
+    }
+
+    [Test]
+    public void UtrIntrons_FullGeneOptimum_EqualsCodingOptimumPlusIndependentUtrOptima()
+    {
+        var rng = new Random(20261203);
+        int cases = 0, compared = 0, withUtr = 0;
+        for (int iter = 0; iter < 6000 && cases < 1200; iter++)
+        {
+            int len = rng.Next(60, 130);
+            var chars = new char[len];
+            for (int i = 0; i < len; i++)
+            {
+                double r = rng.NextDouble();
+                chars[i] = r < 0.34 ? 'A' : r < 0.68 ? 'C' : r < 0.84 ? 'G' : 'U';
+            }
+            int tail = len - 3 - rng.Next(0, 4);
+            chars[tail] = 'U'; chars[tail + 1] = 'A'; chars[tail + 2] = 'A';
+            string u = new(chars);
+            int start = rng.Next(14, 30);
+            var donors = Enumerable.Range(0, 8).Select(_ => rng.Next(3, len - 4)).Distinct().OrderBy(x => x)
+                .Select(p => (p, Math.Round(rng.NextDouble() * 12 - 3, 3))).ToList();
+            var acceptors = Enumerable.Range(0, 8).Select(_ => rng.Next(6, len - 2)).Distinct().OrderBy(x => x)
+                .Select(p => (p, Math.Round(rng.NextDouble() * 14 - 6, 3))).ToList();
+            int minE = rng.Next(2, 6), minI = rng.Next(4, 12), maxI = rng.Next(minI, 90);
+
+            var codingD = donors.Where(x => x.Item1 > start).ToList();
+            var codingA = acceptors.Where(x => x.Item1 > start).ToList();
+            var brute = BruteForce(u, start, codingD, codingA, minE, minI, maxI, false);
+            var dp = SolveGene.Invoke(null, new object?[] { u, start,
+                codingD.Select(d => (d.Item1, d.Item2)).ToList(), codingA.Select(a => (a.Item1, a.Item2)).ToList(),
+                minE, minI, maxI, null, true,
+                donors.Select(d => (d.Item1, d.Item2)).ToList(), acceptors.Select(a => (a.Item1, a.Item2)).ToList() });
+            cases++;
+            if (brute is null) { Assert.That(dp, Is.Null); continue; }
+            Assert.That(dp, Is.Not.Null);
+            if (brute.Score - brute.Second <= 1e-9) continue; // stop codon position depends on the chosen coding optimum
+            // Independent stop position: splice the brute-force coding introns out and scan the frame.
+            var ordered = brute.Introns.OrderBy(p => p.D).ToList();
+            var sb = new System.Text.StringBuilder();
+            int pos = 0;
+            foreach (var (d, a) in ordered) { sb.Append(u, pos, d - pos); pos = a + 1; }
+            sb.Append(u, pos, u.Length - pos);
+            string sp = sb.ToString();
+            int t = -1;
+            for (int i = start; i + 3 <= sp.Length; i += 3) if (IsStop(sp, i)) { t = i + 2; break; }
+            int g = t;
+            foreach (var (d, a) in ordered) if (g >= d) g += a - d + 1;
+            int termStart = ordered.Count > 0 ? ordered[^1].A + 1 : start;
+            int me = Math.Max(2, minE), mi = Math.Max(4, minI);
+            var five = BruteUtr(donors, acceptors, me, start - 1, me, mi, maxI);
+            var three = BruteUtr(donors, acceptors, Math.Max(g + 1, termStart + me), len - 1 - me, me, mi, maxI);
+            double expected = brute.Score + five.Score + three.Score;
+            var dpType = dp.GetType();
+            double score = (double)dpType.GetProperty("Score")!.GetValue(dp)!;
+            Assert.That(score, Is.EqualTo(expected).Within(1e-9), $"case {iter}");
+            compared++;
+            if (five.Introns.Count + three.Introns.Count > 0) withUtr++;
+        }
+        TestContext.Out.WriteLine($"cases={cases} compared={compared} with-UTR-introns={withUtr}");
+        Assert.That(cases, Is.GreaterThanOrEqualTo(1200));
+        Assert.That(withUtr, Is.GreaterThan(100));
+    }
+
+    [Test]
+    public void UtrIntrons_HandMadeRegion_PicksBestNonOverlappingSet()
+    {
+        // Introns (donor, acceptor): A 10-80 net 5, B 30-100 net 9 (overlaps A), C 110-200 net 4 (compatible with A and B), D 120-130 net 20 too short.
+        var donors = new List<(int, double)> { (10, 3), (30, 6), (110, 2), (120, 12) };
+        var acceptors = new List<(int, double)> { (80, 2), (100, 3), (200, 2), (130, 8) };
+        var r = RunUtr(donors, acceptors, 0, 1000, 3, 60, 1000);
+        // length >= 60: (10,80) 71 nt, (10,100), (30,100) 71, (10,200), (30,200), (110,200) 91, (30,80) 51 too short...
+        // best: (30,100) = 6+3 = 9 then (120,200) = 12+2 = 14 (81 nt) -> 23; (10,80)+(110,200) = 5+4 = 9 is worse.
+        Assert.That(r.Score, Is.EqualTo(23).Within(1e-9));
+        Assert.That(r.Introns, Is.EqualTo(new List<(int, int)> { (30, 100), (120, 200) }));
+    }
+
+    [Test]
+    public void UtrIntrons_Option_LeavesCodingIntronsUnchanged_AndAddsOnlyUtrIntrons()
+    {
+        var tp = LoadTp53Utr();
+        var off = SpliceSitePredictor.PredictGeneStructureDp(tp.Seq, tp.Start)!.Value;
+        var on = SpliceSitePredictor.PredictGeneStructureDp(tp.Seq, tp.Start, allowUtrIntrons: true)!.Value;
+        var offSet = off.Structure.Introns.Select(i => (i.Start, i.End)).ToList();
+        var onAll = on.Structure.Introns.Select(i => (i.Start, i.End)).ToList();
+        var onCoding = onAll.Where(i => i.Start > tp.Start && i.Start < offSet[^1].End).ToList();
+        Assert.That(onCoding, Is.EqualTo(offSet));
+        var extra = onAll.Except(offSet).ToList();
+        Assert.That(extra.Count, Is.GreaterThan(0));
+        Assert.That(extra.All(i => i.Item2 < tp.Start || i.Item1 > offSet[^1].End), Is.True, "extra introns lie in the UTRs only");
+        Assert.That(extra.Any(i => i.Item2 < tp.Start), Is.True, "5' UTR introns");
+        Assert.That(extra.Any(i => i.Item1 > offSet[^1].End), Is.True, "3' UTR introns");
+        Assert.That(on.CdsStart, Is.EqualTo(tp.Start));
+        Assert.That(on.CodingSequence, Is.EqualTo(off.CodingSequence));
+        Assert.That(on.IntronScore, Is.GreaterThan(off.IntronScore));
+        Assert.That(on.Structure.Exons.Sum(e => e.Length) + on.Structure.Introns.Sum(i => i.Length), Is.EqualTo(tp.Seq.Length));
+        Assert.That(on.Structure.Exons.Select(e => e.Phase).First(p => p is not null), Is.EqualTo(0));
+        // Exon phase of the first coding exon is 0 and counts only coding nucleotides.
+        var firstCoding = on.Structure.Exons.First(e => e.End >= tp.Start);
+        Assert.That(firstCoding.Phase, Is.EqualTo(0));
+    }
+
+    [Test]
+    public void UtrIntrons_Tp53FivePrimeUtrIntron1_RecallIsReportedHonestly()
+    {
+        // Ensembl ENST00000269305: 5' UTR intron 1 = 114-10867 (10.75 kb); net score alone 8.84 + 10.14 - 12 = 6.97 bits.
+        var tp = LoadTp53Utr();
+        var intron1 = (114, 10867);
+        foreach (bool utr in new[] { false, true })
+        {
+            var r = SpliceSitePredictor.PredictGeneStructureDp(tp.Seq, tp.Start, allowUtrIntrons: utr)!.Value;
+            var pred = r.Structure.Introns.Select(i => (i.Start, i.End)).ToHashSet();
+            int coding = tp.Introns.Where(i => i.S > tp.Start).Count(pred.Contains);
+            TestContext.Out.WriteLine($"allowUtrIntrons={utr}: coding hit {coding}/9, predicted {pred.Count}, intron 1 recovered {pred.Contains(intron1)}");
+            Assert.That(coding, Is.EqualTo(6));
+        }
+        // Measured: the independent 5' UTR optimum tiles the 10.7-kb intron with shorter introns (no frame constraint
+        // disciplines the UTR), so intron 1 is NOT recovered: the option adds UTR introns but no true-positive here.
+        var on = SpliceSitePredictor.PredictGeneStructureDp(tp.Seq, tp.Start, allowUtrIntrons: true)!.Value;
+        Assert.That(on.Structure.Introns.Select(i => (i.Start, i.End)), Does.Not.Contain(intron1));
+    }
+
+    private static (string Seq, int Start, List<(int S, int E)> Introns) LoadTp53Utr()
+    {
+        var asm = Assembly.GetExecutingAssembly();
+        string res = asm.GetManifestResourceNames().Single(n => n.EndsWith("ensembl_tp53_utr.tsv"));
+        using var reader = new StreamReader(asm.GetManifestResourceStream(res)!);
+        string line = reader.ReadToEnd().Split('\n').First(l => l.Length > 0 && l[0] != '#');
+        var f = line.Split('\t');
+        var introns = f[2].Split(',').Select(x => x.Split('-')).Select(x => (int.Parse(x[0]), int.Parse(x[1]))).ToList();
+        return (f[3], int.Parse(f[1]), introns);
+    }
+
+    [Test]
+    public void IntronPenalty_SourcedMaxEntPrior_IsLog2DecoyPerRealSiteSum()
+    {
+        // Yeo & Burge 2004 Table 1 training sets: 5'ss 8,415 real / 179,438 decoys; 3'ss 8,465 real / 180,957 decoys.
+        Assert.That(SpliceSitePredictor.MaxEntPriorIntronPenalty,
+            Is.EqualTo(Math.Log2(179438.0 / 8415) + Math.Log2(180957.0 / 8465)).Within(1e-12));
+        Assert.That(SpliceSitePredictor.MaxEntPriorIntronPenalty, Is.EqualTo(8.8324).Within(1e-3));
+    }
+
+    [Test]
+    public void IntronPenalty_SourcedValueVersusTunedDefault_MeasuredOnEnsemblGenes()
+    {
+        // Measured (Evidence F52): the sourced 8.83 bits is worse than the tuned 12 on the evaluation genes
+        // (7/14 recall, 75 predicted vs 8/14, 35), so the default stays 12.
+        int hitSourced = 0, predSourced = 0, hitTuned = 0, predTuned = 0;
+        foreach (var g in LoadGenes())
+        {
+            foreach (var (pen, isSourced) in new[] { (SpliceSitePredictor.MaxEntPriorIntronPenalty, true), (12.0, false) })
+            {
+                var r = SpliceSitePredictor.PredictGeneStructureDp(g.Seq, g.Start, intronPenalty: pen)!.Value;
+                var pred = r.Structure.Introns.Select(i => (i.Start, i.End)).ToHashSet();
+                int hit = g.Introns.Count(pred.Contains);
+                if (isSourced) { hitSourced += hit; predSourced += pred.Count; } else { hitTuned += hit; predTuned += pred.Count; }
+            }
+        }
+        TestContext.Out.WriteLine($"sourced 8.83: {hitSourced}/14, {predSourced} predicted; tuned 12: {hitTuned}/14, {predTuned} predicted");
+        Assert.That((hitSourced, predSourced), Is.EqualTo((7, 75)));
+        Assert.That((hitTuned, predTuned), Is.EqualTo((8, 35)));
+    }
+
     [Test]
     public void Greedy_PredictGeneStructure_Unchanged_ByTheDpOption()
     {

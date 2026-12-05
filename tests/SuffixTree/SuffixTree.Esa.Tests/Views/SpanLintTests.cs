@@ -19,6 +19,14 @@ public class SpanLintTests
             "the CRC pass of the Sections level: take is at most the piece, which is clamped to SesaVerifierTuning.DefaultCrcPieceBytes (16 MiB) a few lines above; a section of any length is a loop of pieces"),
         ("External/Sesa/SesaVerifier.cs", "new ReadOnlySpan<byte>", "(int)Math.Min(ZeroScanBlock, length - done)", 1,
             "IsZero (the gaps between sections): ZeroScanBlock is the constant 2^24, so a span has at most 16 MiB; a gap of any length is a loop of blocks"),
+        ("PackedDnaText.cs", "new ReadOnlySpan<byte>", "checked((int)storage.TotalBytes)", 1,
+            "PackedDnaText.Payload, a hook of the tests: the cast is inside checked(), so a payload of more than int.MaxValue bytes is an OverflowException, never a wrapped length (a caller reads such a text through the indexer and CopyTo)"),
+        ("PackedDnaText.cs", ".AsSpan", "(int)Math.Min(buffer.Length, length - start)", 1,
+            "PackedDnaText.Create: the chunk is at most the buffer, which has at most ChunkSymbols = 8,192 elements (Math.Min with its length), so the cast cannot wrap; a text of any length is a loop of chunks"),
+        ("PackedTextBuilder.cs", "new Span<byte>", "(int)PackedTextFormat.DataBytes(_staged, ProvisionalBits)", 1,
+            "PackedTextBuilder.Flush: _staged is at most Block = 8,192 symbols (the stage is flushed when it is full), so the data bytes are at most 3,072; the block of any length is the sum of such flushes at their byte offsets"),
+        ("PackedTextBuilder.cs", "new Span<byte>", "(int)PackedTextFormat.DataBytes(take, bits)", 1,
+            "PackedTextBuilder.Repack: take is at most Block = 8,192 symbols (Math.Min(Block, length - start)), so the data bytes are at most 3,072; the text is a loop of blocks"),
     ];
 
     private static string Src(string code) => "class C { void M() { " + code + " } }";

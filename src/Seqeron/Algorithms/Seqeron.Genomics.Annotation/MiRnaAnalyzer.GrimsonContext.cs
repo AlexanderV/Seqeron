@@ -1,3 +1,5 @@
+using Seqeron.Genomics.Analysis;
+
 namespace Seqeron.Genomics.Annotation;
 
 public static partial class MiRnaAnalyzer
@@ -200,8 +202,9 @@ public static partial class MiRnaAnalyzer
         }
     }
 
+    // Watson-Crick (A-U, G-C) only: G:U wobble pairs do not count towards the centered-site runs.
     private static bool IsWatsonCrick(char miRnaBase, char targetBase) =>
-        (miRnaBase, targetBase) is ('A', 'U') or ('U', 'A') or ('G', 'C') or ('C', 'G');
+        RnaSecondaryStructure.GetBasePairType(miRnaBase, targetBase) == RnaSecondaryStructure.BasePairType.WatsonCrick;
 
     #endregion
 }

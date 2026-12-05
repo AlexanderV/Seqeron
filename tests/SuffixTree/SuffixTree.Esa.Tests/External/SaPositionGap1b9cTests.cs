@@ -6,8 +6,8 @@ namespace SuffixTree.Esa.Tests.External;
 
 /// <summary>
 /// The gaps that the audit of work package 1b.9c showed in the position store of the sort (<c>External/Sort/PositionStore.cs</c>) and in the pooled buffers of the partition: every pooled array that a stage rents goes back to the
-/// pool, a bucket in a file closes and truncates its file. The pool of <c>ArrayPool&lt;T&gt;.Shared</c> keeps the last array that a thread returned for each size in a slot of that thread, so a test that rents, returns and
-/// rents again on its own thread sees the very same array exactly when the code between the two calls returned its own. Each test names the mutants it kills (ids of <c>analysis/mutation/1b7d_*_listed.json</c>).
+/// pool, a bucket in a file closes and truncates its file. The pool of the sort (<c>PositionBuffers</c>; S2.14b: it was <c>ArrayPool&lt;T&gt;.Shared</c> before) hands out the array that was returned last for a size, so a test that rents, returns and
+/// rents again sees the very same array exactly when the code between the two calls returned its own. Each test names the mutants it kills (ids of <c>analysis/mutation/1b7d_*_listed.json</c>).
 /// </summary>
 [TestFixture]
 [HangLimit(30)]
@@ -30,11 +30,11 @@ public class SaPositionGap1b9cTests
         return new PositionFiles(dir, "t", ledger, counters);
     }
 
-    /// <summary>An array of the smallest size of the pool that this thread has just returned, so that the next Rent of that size on this thread gives it back.</summary>
-    private static uint[] Probe(int size)
+    /// <summary>An array of the size that the pool <paramref name="buffers"/> has just been given back, so that the next Rent of that size gives it back (the pool hands out the array that was returned last).</summary>
+    private static uint[] Probe(PositionBuffers buffers, int size)
     {
-        uint[] probe = ArrayPool<uint>.Shared.Rent(size);
-        ArrayPool<uint>.Shared.Return(probe);
+        uint[] probe = buffers.Rent(size);
+        buffers.Return(probe);
         return probe;
     }
 
@@ -44,16 +44,17 @@ public class SaPositionGap1b9cTests
     public void TheMemorySource_GivesItsArrayBackToThePool_OnceWhateverTheNumberOfDisposals()
     {
         // T04 (MemoryPositions: the array is not returned)
-        uint[] array = ArrayPool<uint>.Shared.Rent(100);
-        var source = new MemoryPositions(array, 5);
+        var buffers = new PositionBuffers();
+        uint[] array = buffers.Rent(100);
+        var source = new MemoryPositions(array, 5, buffers);
         source.Dispose();
-        uint[] again = ArrayPool<uint>.Shared.Rent(100);
+        uint[] again = buffers.Rent(100);
         Assert.That(again, Is.SameAs(array), "the array that the source held is back in the pool when it is disposed");
         source.Dispose();
-        uint[] third = ArrayPool<uint>.Shared.Rent(100);
+        uint[] third = buffers.Rent(100);
         Assert.That(third, Is.Not.SameAs(array), "a second Dispose returns nothing: the array is in the hands of the caller of the first Rent now");
-        ArrayPool<uint>.Shared.Return(again);
-        ArrayPool<uint>.Shared.Return(third);
+        buffers.Return(again);
+        buffers.Return(third);
     }
 
     // ---------------------------------------------------------------- T18, T22, T28: a bucket in a file
@@ -63,23 +64,23 @@ public class SaPositionGap1b9cTests
     {
         // T18 (PosWriter: the file bucket buffer is not returned): the buffer of a bucket that went to a file is not needed after the last flush
         PositionFiles files = NewFiles("pool", out _, out _, out _);
-        uint[] probe = Probe(16);
+        uint[] probe = Probe(files.Buffers, 16);
         var writer = new PosWriter(files, 64, 16); // takes the probe: capacity 16 positions
         for (uint p = 0; p < 40; p++) writer.Append(p);
         using (IPosSource source = writer.Complete())
         {
             Assert.That(source, Is.TypeOf<FilePositions>(), "40 positions do not fit 16");
-            uint[] after = ArrayPool<uint>.Shared.Rent(16);
+            uint[] after = files.Buffers.Rent(16);
             Assert.That(after, Is.SameAs(probe), "the buffer of the writer was returned by Complete");
-            ArrayPool<uint>.Shared.Return(after);
+            files.Buffers.Return(after);
         }
 
         var abandoned = new PosWriter(files, 64, 16);
         for (uint p = 0; p < 40; p++) abandoned.Append(p);
         abandoned.Dispose();
-        uint[] last = ArrayPool<uint>.Shared.Rent(16);
+        uint[] last = files.Buffers.Rent(16);
         Assert.That(last, Is.SameAs(probe), "the buffer of a writer that is disposed uncompleted is returned as well");
-        ArrayPool<uint>.Shared.Return(last);
+        files.Buffers.Return(last);
     }
 
     [Test]
@@ -176,16 +177,18 @@ public class SaPositionGap1b9cTests
         using RankTable ranks = RankTable.Open(SaInputs.WriteRankFile(_dir, c, cover), cover, c.N);
         uint[]? probe = null, atLeaf = null;
         int partitions = 0, leaves = 0;
+        var buffers = new PositionBuffers();
         SortOptions options = SaTiny.Sort(_dir.Sub("scratch"), 1, 1) with
         {
             LeafCapacity = 1500,
+            Buffers = buffers,
             Trace = step =>
             {
-                if (step == "partition" && ++partitions == 1) probe = Probe(1 << 14);
+                if (step == "partition" && ++partitions == 1) probe = Probe(buffers, 1 << 14);
                 else if (step == "leaf" && ++leaves == 1)
                 {
-                    atLeaf = ArrayPool<uint>.Shared.Rent(1 << 14);
-                    ArrayPool<uint>.Shared.Return(atLeaf);
+                    atLeaf = buffers.Rent(1 << 14);
+                    buffers.Return(atLeaf);
                 }
             },
         };

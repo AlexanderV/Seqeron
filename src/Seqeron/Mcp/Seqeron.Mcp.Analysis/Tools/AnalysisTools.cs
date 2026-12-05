@@ -3014,7 +3014,7 @@ public class AnalysisTools
         new(p.Start1, p.End1, p.Start2, p.End2, p.CrossingPairs.Select(ToItem).ToArray());
 
     [McpServerTool(Name = "can_pair", Title = "RNA — Can Pair", ReadOnly = true)]
-    [Description("Whether two RNA bases form a Watson-Crick (A-U, G-C) or wobble (G-U) pair.")]
+    [Description("Whether two RNA bases form a Watson-Crick (A-U, G-C) or wobble (G-U) pair. Case-insensitive; DNA T is read as U (A-T and G-T pair); any other character never pairs.")]
     public static CanPairResult CanPair(
         [Description("First RNA base (length-1 string).")] string base1,
         [Description("Second RNA base (length-1 string).")] string base2)
@@ -3048,13 +3048,14 @@ public class AnalysisTools
         [Description("Minimum loop size (default 3).")] int minLoopSize = 3,
         [Description("Maximum loop size (default 10).")] int maxLoopSize = 10,
         [Description("Allow G-U wobble pairs in the stem (default true).")] bool allowWobble = true,
-        [Description("0 (default) = perfect stems only; > 0 = the stem is the minimum-free-energy unbranched chain and may contain bulges/internal loops of up to this many unpaired nucleotides.")] int maxInternalLoopSize = 0)
+        [Description("0 (default) = perfect stems only; > 0 = the stem is the minimum-free-energy unbranched chain and may contain bulges/internal loops of up to this many unpaired nucleotides.")] int maxInternalLoopSize = 0,
+        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C); Turner 2004 parameters rescaled with their enthalpies.")] double temperature = 310.15)
     {
         if (string.IsNullOrEmpty(rnaSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(rnaSequence));
 
         var items = RnaSecondaryStructure
-            .FindStemLoops(rnaSequence, minStemLength, minLoopSize, maxLoopSize, allowWobble, maxInternalLoopSize)
+            .FindStemLoops(rnaSequence, minStemLength, minLoopSize, maxLoopSize, allowWobble, maxInternalLoopSize, temperature)
             .Select(ToItem)
             .ToArray();
         return new FindStemLoopsResult(items);
@@ -3064,7 +3065,8 @@ public class AnalysisTools
     [Description("Free energy of an RNA stem (Turner 2004 nearest-neighbor stacking + AU/GU terminal penalties).")]
     public static StemEnergyResult StemEnergy(
         [Description("RNA sequence containing the stem.")] string sequence,
-        [Description("Base pairs forming the stem (5' → 3' order).")] BasePairItem[] basePairs)
+        [Description("Base pairs forming the stem (5' → 3' order).")] BasePairItem[] basePairs,
+        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C); Turner 2004 parameters rescaled with their enthalpies.")] double temperature = 310.15)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
@@ -3072,7 +3074,7 @@ public class AnalysisTools
             throw new ArgumentException("Base pairs cannot be null", nameof(basePairs));
 
         var bps = basePairs.Select(FromItem).ToArray();
-        return new StemEnergyResult(RnaSecondaryStructure.CalculateStemEnergy(sequence, bps));
+        return new StemEnergyResult(RnaSecondaryStructure.CalculateStemEnergy(sequence, bps, temperature));
     }
 
     [McpServerTool(Name = "terminal_mismatch_energy", Title = "RNA — Terminal Mismatch Energy", ReadOnly = true)]
@@ -3081,13 +3083,15 @@ public class AnalysisTools
         [Description("Closing pair 5' base (length-1 string).")] string closingBase5,
         [Description("Closing pair 3' base (length-1 string).")] string closingBase3,
         [Description("5' mismatch base (length-1 string).")] string mismatch5,
-        [Description("3' mismatch base (length-1 string).")] string mismatch3)
+        [Description("3' mismatch base (length-1 string).")] string mismatch3,
+        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C); Turner 2004 parameters rescaled with their enthalpies.")] double temperature = 310.15)
     {
         return new TerminalMismatchEnergyResult(RnaSecondaryStructure.GetTerminalMismatchEnergy(
             RequireChar(closingBase5, nameof(closingBase5)),
             RequireChar(closingBase3, nameof(closingBase3)),
             RequireChar(mismatch5, nameof(mismatch5)),
-            RequireChar(mismatch3, nameof(mismatch3))));
+            RequireChar(mismatch3, nameof(mismatch3)),
+            temperature));
     }
 
     [McpServerTool(Name = "dangling_end_energy", Title = "RNA — Dangling-End Energy", ReadOnly = true)]
@@ -3096,13 +3100,15 @@ public class AnalysisTools
         [Description("Closing pair 5' base (length-1 string).")] string closingBase5,
         [Description("Closing pair 3' base (length-1 string).")] string closingBase3,
         [Description("Dangling base (length-1 string).")] string danglingBase,
-        [Description("True for 3' dangle, false for 5' dangle.")] bool is3Prime)
+        [Description("True for 3' dangle, false for 5' dangle.")] bool is3Prime,
+        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C); Turner 2004 parameters rescaled with their enthalpies.")] double temperature = 310.15)
     {
         return new DanglingEndEnergyResult(RnaSecondaryStructure.GetDanglingEndEnergy(
             RequireChar(closingBase5, nameof(closingBase5)),
             RequireChar(closingBase3, nameof(closingBase3)),
             RequireChar(danglingBase, nameof(danglingBase)),
-            is3Prime));
+            is3Prime,
+            temperature));
     }
 
     [McpServerTool(Name = "hairpin_loop_energy", Title = "RNA — Hairpin Loop Energy", ReadOnly = true)]
@@ -3111,13 +3117,15 @@ public class AnalysisTools
         [Description("Loop sequence (residues between the closing pair).")] string loopSequence,
         [Description("Closing pair 5' base (length-1 string).")] string closingBase5,
         [Description("Closing pair 3' base (length-1 string).")] string closingBase3,
-        [Description("Apply special G-U closure bonus (default false).")] bool specialGUClosure = false)
+        [Description("Apply special G-U closure bonus (default false).")] bool specialGUClosure = false,
+        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C); Turner 2004 parameters rescaled with their enthalpies.")] double temperature = 310.15)
     {
         return new HairpinLoopEnergyResult(RnaSecondaryStructure.CalculateHairpinLoopEnergy(
             loopSequence ?? string.Empty,
             RequireChar(closingBase5, nameof(closingBase5)),
             RequireChar(closingBase3, nameof(closingBase3)),
-            specialGUClosure));
+            specialGUClosure,
+            temperature));
     }
 
     [McpServerTool(Name = "internal_loop_energy", Title = "RNA — Internal Loop Energy", ReadOnly = true)]
@@ -3132,7 +3140,8 @@ public class AnalysisTools
         [Description("First unpaired base adjacent to outer closing pair.")] string mismatch5_1,
         [Description("Last unpaired base adjacent to outer closing pair.")] string mismatch3_1,
         [Description("First unpaired base adjacent to inner closing pair.")] string mismatch5_2,
-        [Description("Last unpaired base adjacent to inner closing pair.")] string mismatch3_2)
+        [Description("Last unpaired base adjacent to inner closing pair.")] string mismatch3_2,
+        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C); Turner 2004 parameters rescaled with their enthalpies.")] double temperature = 310.15)
     {
         return new InternalLoopEnergyResult(RnaSecondaryStructure.CalculateInternalLoopEnergy(
             n1, n2,
@@ -3143,7 +3152,8 @@ public class AnalysisTools
             RequireChar(mismatch5_1, nameof(mismatch5_1)),
             RequireChar(mismatch3_1, nameof(mismatch3_1)),
             RequireChar(mismatch5_2, nameof(mismatch5_2)),
-            RequireChar(mismatch3_2, nameof(mismatch3_2))));
+            RequireChar(mismatch3_2, nameof(mismatch3_2)),
+            temperature));
     }
 
     [McpServerTool(Name = "bulge_loop_energy", Title = "RNA — Bulge Loop Energy", ReadOnly = true)]
@@ -3156,7 +3166,8 @@ public class AnalysisTools
         [Description("5' base of the pair on the 3' side.")] string pair3_base1,
         [Description("3' base of the pair on the 3' side.")] string pair3_base2,
         [Description("Number of equivalent states for degeneracy entropy (default 1).")] int numStates = 1,
-        [Description("Strand of the bulge: true = between pair5_base1 and pair3_base1 (5' strand), false = between pair3_base2 and pair5_base2 (3' strand). Needed for the NNDB special-C rule (bulged C adjacent to a paired C on its strand); omitted = the bonus applies only if it holds on both strands.")] bool? bulgeOn5PrimeStrand = null)
+        [Description("Strand of the bulge: true = between pair5_base1 and pair3_base1 (5' strand), false = between pair3_base2 and pair5_base2 (3' strand). Needed for the NNDB special-C rule (bulged C adjacent to a paired C on its strand); omitted = the bonus applies only if it holds on both strands.")] bool? bulgeOn5PrimeStrand = null,
+        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C); Turner 2004 parameters rescaled with their enthalpies.")] double temperature = 310.15)
     {
         return new BulgeLoopEnergyResult(RnaSecondaryStructure.CalculateBulgeLoopEnergy(
             bulgeSize,
@@ -3166,7 +3177,8 @@ public class AnalysisTools
             RequireChar(pair3_base1, nameof(pair3_base1)),
             RequireChar(pair3_base2, nameof(pair3_base2)),
             numStates,
-            bulgeOn5PrimeStrand));
+            bulgeOn5PrimeStrand,
+            temperature));
     }
 
     [McpServerTool(Name = "multibranch_loop_energy", Title = "RNA — Multibranch Loop Energy", ReadOnly = true)]
@@ -3176,12 +3188,15 @@ public class AnalysisTools
         [Description("Total unpaired nucleotides in the loop.")] int numUnpaired,
         [Description("Strain flag of the NNDB efn2 model; only valid with unpairedBetweenHelices, where it must match the derived strain (3-way loop with < 2 unpaired). Default false.")] bool hasStrain = false,
         [Description("Pre-computed optimal stacking/dangling end energy (default 0).")] double stackingEnergy = 0.0,
-        [Description("Optional NNDB efn2 input: unpaired nucleotides between consecutive helices, read 5'->3' around the loop starting after the closing pair (length = numHelices, sum = numUnpaired).")] int[]? unpairedBetweenHelices = null)
+        [Description("Optional NNDB efn2 input: unpaired nucleotides between consecutive helices, read 5'->3' around the loop starting after the closing pair (length = numHelices, sum = numUnpaired).")] int[]? unpairedBetweenHelices = null,
+        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C); applies to the linear model (a, b, c rescaled with their enthalpies). The NNDB efn2 model (unpairedBetweenHelices) has no published enthalpies and is defined at 37 °C only: any other temperature is rejected there.")] double temperature = 310.15)
     {
         if (unpairedBetweenHelices is null)
             return new MultibranchLoopEnergyResult(RnaSecondaryStructure.CalculateMultibranchLoopEnergy(
-                numHelices, numUnpaired, hasStrain, stackingEnergy));
+                numHelices, numUnpaired, hasStrain, stackingEnergy, temperature));
 
+        if (temperature != 310.15)
+            throw new ArgumentException("The NNDB efn2 multibranch model (unpairedBetweenHelices) is defined at 37 °C (310.15 K) only.", nameof(temperature));
         if (unpairedBetweenHelices.Length != numHelices)
             throw new ArgumentException("unpairedBetweenHelices must have one entry per helix (numHelices).", nameof(unpairedBetweenHelices));
         if (unpairedBetweenHelices.Sum() != numUnpaired)
@@ -3264,6 +3279,28 @@ public class AnalysisTools
         return new RnaMfeStructureResult(s.Sequence, s.DotBracket, s.BasePairs.Select(ToItem).ToArray(), s.MinimumFreeEnergy);
     }
 
+    [McpServerTool(Name = "rna_pseudoknot_structure", Title = "RNA — Pseudoknot Structure (pknotsRG class)", ReadOnly = true)]
+    [Description("MFE structure that may contain canonical H-type pseudoknots (Reeder & Giegerich 2004 pknotsRG class csr-PK as implemented by pknotsRG-mfe: knot helices of minimum energy, optionally with one 1-nt bulge (relaxedHelices, default true), pseudoknot initiation 9.0, 0.3 per unpaired knot-loop nt, 6.0 for a knot used as a multiloop/knot-loop component) over the Turner 2004 d2 model. allowNestedKnots=false: at most one knot in the exterior loop; true: the full recursive grammar (several knots, knots in multiloops and in knot loops). Exact optimum of that space, never above the pseudoknot-free MFE; crossing helices use bracket families () [] {} ... T read as U, case-insensitive. O(n^4) time.")]
+    public static RnaPseudoknotStructureResult RnaPseudoknotStructure(
+        [Description("RNA sequence (T read as U, case-insensitive; other characters never pair).")] string rnaSequence,
+        [Description("true (default): full recursive grammar; false: at most one knot in the exterior loop.")] bool allowNestedKnots = true,
+        [Description("Minimum hairpin loop size (default 3; values <3 are clamped).")] int minLoopSize = 3,
+        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C).")] double temperature = 310.15,
+        [Description("true (default, as pknotsRG-mfe): knot helices may contain one unpaired nucleotide (1-nt bulge, 'relaxed csr-PK'); false: strict bulge-free helices.")] bool relaxedHelices = true)
+    {
+        if (string.IsNullOrEmpty(rnaSequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(rnaSequence));
+
+        var s = allowNestedKnots
+            ? RnaSecondaryStructure.PredictStructurePseudoknotRecursive(rnaSequence, minLoopSize, temperature, relaxedHelices)
+            : RnaSecondaryStructure.PredictStructurePseudoknot(rnaSequence, minLoopSize, temperature, relaxedHelices);
+        return new RnaPseudoknotStructureResult(
+            s.Sequence, s.DotBracket,
+            s.BasePairs.Select(p => new BasePairItem(p.Position1, p.Position2, s.Sequence[p.Position1], s.Sequence[p.Position2],
+                RnaSecondaryStructure.GetBasePairType(s.Sequence[p.Position1], s.Sequence[p.Position2])?.ToString() ?? "NonCanonical")).ToArray(),
+            s.FreeEnergy, s.HasPseudoknot);
+    }
+
     [McpServerTool(Name = "rna_partition_function", Title = "RNA — Partition Function (McCaskill)", ReadOnly = true)]
     [Description("McCaskill equilibrium partition function on the Turner 2004 model (ViennaRNA RNAfold -p, dangles d2): Z, ensemble free energy -RT ln Z, base-pair probabilities (pairs with probability >= minProbability), per-base unpaired probabilities, MFE structure and its Boltzmann probability, ensemble diversity (mean base-pair distance) and centroid structure. Temperature rescales every Turner parameter with its enthalpy; matrices are scaled per nucleotide (pf_scale) so long sequences do not overflow. T read as U, case-insensitive; N/IUPAC never pair.")]
     public static RnaPartitionFunctionResult RnaPartitionFunction(
@@ -3298,7 +3335,7 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "rna_region_accessibility", Title = "RNA — Region Accessibility (Unpaired Probability)", ReadOnly = true)]
-    [Description("Probability that a contiguous region of RNA is entirely unpaired in the equilibrium ensemble (McCaskill partition function on the Turner 2004 model): Z_open / Z, where Z_open sums the structures in which no base of the region pairs. Equals ViennaRNA RNAplfold -u for window and span >= sequence length (whole-sequence ensemble), not the sliding-window local average. Also returns the opening energy -RT ln P (kcal/mol, Kertesz 2007). The joint probability is not the product of per-base unpaired probabilities. windowEnd is the 0-based inclusive last position, windowLength the number of nucleotides (the region [windowEnd-windowLength+1, windowEnd] must lie in the sequence). T read as U, case-insensitive; N/IUPAC never pair.")]
+    [Description("Probability that a contiguous region of RNA is entirely unpaired in the equilibrium ensemble (McCaskill partition function on the Turner 2004 model): Z_open / Z, where Z_open sums the structures in which no base of the region pairs. Equals ViennaRNA RNAplfold -u for window and span >= sequence length (whole-sequence ensemble); for the sliding-window local average (W, L < n) use rna_windowed_accessibility. Also returns the opening energy -RT ln P (kcal/mol, Kertesz 2007). The joint probability is not the product of per-base unpaired probabilities. windowEnd is the 0-based inclusive last position, windowLength the number of nucleotides (the region [windowEnd-windowLength+1, windowEnd] must lie in the sequence). T read as U, case-insensitive; N/IUPAC never pair.")]
     public static RnaRegionAccessibilityResult RnaRegionAccessibility(
         [Description("RNA sequence (T read as U, case-insensitive; other characters never pair).")] string rnaSequence,
         [Description("0-based inclusive index of the last nucleotide of the region.")] int windowEnd,
@@ -3316,18 +3353,50 @@ public class AnalysisTools
             double.IsFinite(g) ? g : null, temperature);
     }
 
+    [McpServerTool(Name = "rna_windowed_accessibility", Title = "RNA — Windowed Accessibility (RNAplfold)", ReadOnly = true)]
+    [Description("RNAplfold local partition function (Bernhart et al. 2006; ViennaRNA RNAplfold -W -L -u, RNA.pfl_fold_up / pfl_fold) on the Turner 2004 model: for every position y and every u = 1..maxUnpairedLength the probability that the u-nucleotide region ending at y (0-based inclusive) is entirely unpaired, averaged over all windows of size W that contain it, with pairs spanning at most L nucleotides (the _lunp table; TargetScan uses W = 80, L = 40, u = 14 and reads u = 14). Also returns the window-averaged base-pair probabilities >= pairProbabilityCutoff (the _dp table). Not a mean over independent window folds. W larger than the sequence is set to its length, L larger than W to W; W = L = n equals rna_region_accessibility. Entries with u > y + 1 do not fit and are null. T read as U, case-insensitive; N/IUPAC never pair.")]
+    public static RnaWindowedAccessibilityResult RnaWindowedAccessibility(
+        [Description("RNA sequence (T read as U, case-insensitive; other characters never pair).")] string rnaSequence,
+        [Description("Window size W >= 2 (RNAplfold -W; TargetScan 80).")] int windowSize = 80,
+        [Description("Maximum base-pair span L >= 2 (RNAplfold -L; TargetScan 40); values above W are set to W.")] int maxBasePairSpan = 40,
+        [Description("Largest region length u (RNAplfold -u; 1 <= u <= W; TargetScan 14 within 20).")] int maxUnpairedLength = 14,
+        [Description("Report only window-averaged base pairs with probability >= this value (default 0.01 like RNAplfold -c; 1 or more lists none at P < 1; 0 lists every pair with P > 0).")] double pairProbabilityCutoff = 0.01,
+        [Description("Minimum hairpin loop size (default 3; values <3 are clamped).")] int minLoopSize = 3,
+        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C).")] double temperature = 310.15)
+    {
+        if (string.IsNullOrEmpty(rnaSequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(rnaSequence));
+        if (maxUnpairedLength < 1)
+            throw new ArgumentOutOfRangeException(nameof(maxUnpairedLength), "maxUnpairedLength must be at least 1.");
+        if (!(pairProbabilityCutoff >= 0))
+            throw new ArgumentOutOfRangeException(nameof(pairProbabilityCutoff), "pairProbabilityCutoff must be >= 0.");
+
+        var r = RnaSecondaryStructure.CalculateWindowedPartition(
+            rnaSequence, windowSize, maxBasePairSpan, maxUnpairedLength, minLoopSize, temperature);
+        var pairs = r.BasePairProbabilities
+            .Where(kv => kv.Value >= pairProbabilityCutoff)
+            .OrderBy(kv => kv.Key.I).ThenBy(kv => kv.Key.J)
+            .Select(kv => new PairProbabilityItem(kv.Key.I, kv.Key.J, kv.Value))
+            .ToArray();
+        return new RnaWindowedAccessibilityResult(
+            r.WindowSize, r.MaxBasePairSpan, r.MaxUnpairedLength, r.Temperature,
+            r.UnpairedProbabilities.Select(row => row.Select(v => double.IsNaN(v) ? (double?)null : v).ToArray()).ToArray(),
+            pairs);
+    }
+
     [McpServerTool(Name = "predict_rna_structure", Title = "RNA — Predict Secondary Structure", ReadOnly = true)]
     [Description("Stem-loop assembly: the lowest-free-energy set of non-overlapping hairpin stem-loops (perfect stems ≥ minStemLength, loops minLoopSize..maxLoopSize) — dot-bracket, base pairs, stem-loops and the structure's free energy (kcal/mol). No multiloops or interior loops: for the true MFE fold use rna_mfe_structure.")]
     public static PredictRnaStructureResult PredictRnaStructure(
         [Description("RNA sequence.")] string rnaSequence,
         [Description("Minimum stem length (default 3).")] int minStemLength = 3,
         [Description("Minimum loop size (default 3).")] int minLoopSize = 3,
-        [Description("Maximum loop size (default 10).")] int maxLoopSize = 10)
+        [Description("Maximum loop size (default 10).")] int maxLoopSize = 10,
+        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C); Turner 2004 parameters rescaled with their enthalpies.")] double temperature = 310.15)
     {
         if (string.IsNullOrEmpty(rnaSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(rnaSequence));
 
-        var s = RnaSecondaryStructure.PredictStructure(rnaSequence, minStemLength, minLoopSize, maxLoopSize);
+        var s = RnaSecondaryStructure.PredictStructure(rnaSequence, minStemLength, minLoopSize, maxLoopSize, temperature);
         return new PredictRnaStructureResult(
             s.Sequence,
             s.DotBracket,
@@ -3348,7 +3417,7 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "pseudoknot_orders", Title = "RNA — Pseudoknot Orders / Dot-Bracket-Letter", ReadOnly = true)]
-    [Description("Pseudoknot order of every base pair (0 = nested layer; biotite/Smit et al. 2008 iterated maximum nested subset, Antczak et al. 2018 orders) with the dot-bracket-letter string by order (() [] {} <> Aa …) and the ViennaRNA vrna_db_from_ptable rendering. Rejects self-pairs, out-of-range positions and a position used by two pairs.")]
+    [Description("Pseudoknot order of every base pair (0 = nested layer; biotite/Smit et al. 2008 iterated maximum nested subset, Antczak et al. 2018 orders) with the dot-bracket-letter string by order (() [] {} <> Aa …) and the ViennaRNA vrna_db_from_ptable rendering. minimumLayers is the exact minimum number of nested layers (chromatic number of the crossing graph; the order count is only an upper bound) with a layer per pair in minimumLayerAssignment; exponential worst case (NP-complete for k >= 4). Rejects self-pairs, out-of-range positions and a position used by two pairs.")]
     public static PseudoknotOrdersResult PseudoknotOrders(
         [Description("Base pairs (0-based positions, either orientation).")] BasePairItem[] basePairs,
         [Description("Structure length (number of positions); every position must be < length.")] int length)
@@ -3358,11 +3427,13 @@ public class AnalysisTools
         return new PseudoknotOrdersResult(
             orders,
             RnaSecondaryStructure.ToDotBracketByPseudoknotOrder(length, bps),
-            RnaSecondaryStructure.ToDotBracket(length, bps.Select(b => (b.Position1, b.Position2))));
+            RnaSecondaryStructure.ToDotBracket(length, bps.Select(b => (b.Position1, b.Position2))),
+            RnaSecondaryStructure.MinimumPseudoknotLayers(bps),
+            RnaSecondaryStructure.AssignMinimumPseudoknotLayers(bps).ToArray());
     }
 
     [McpServerTool(Name = "parse_dot_bracket", Title = "RNA — Parse Dot-Bracket", ReadOnly = true)]
-    [Description("Parses dot-bracket notation into a list of base-pair coordinates. Supports ()/[]/{}/<> bracket families.")]
+    [Description("Parses dot-bracket notation into a list of base-pair coordinates (0-based, opening index first, in closing order). Supports the ()/[]/{}/<> bracket families and the A-Z/a-z letter pairs (Aa ... Zz) as 30 independent pseudoknot systems; every other symbol is unpaired and an unmatched closer is ignored. Null or empty input is rejected at this MCP layer (the library itself returns an empty pair list for an empty structure).")]
     public static ParseDotBracketResult ParseDotBracket(
         [Description("Dot-bracket secondary-structure string.")] string dotBracket)
     {
@@ -3377,7 +3448,7 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "validate_dot_bracket", Title = "RNA — Validate Dot-Bracket", ReadOnly = true)]
-    [Description("Validates that all bracket symbols in a dot-bracket string are balanced.")]
+    [Description("Validates a dot-bracket string: every closing symbol must match an earlier unmatched opener of the SAME family, and no opener may be left unclosed. Each bracket family ()/[]/{}/<> and each A-Z/a-z letter pair is balanced independently, so (] is invalid although the counts agree. Null or empty input is rejected at this MCP layer (the library itself accepts an empty structure as valid).")]
     public static ValidateDotBracketResult ValidateDotBracket(
         [Description("Dot-bracket secondary-structure string.")] string dotBracket)
     {

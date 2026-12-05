@@ -112,6 +112,47 @@
 
 ---
 
+### 4.5 Mapping-quality and base-quality filters (R1-WP6, A6-2 / A6-4) — `SequenceAssembler_CalculateCoverage_MapqQuality_Tests`
+
+Oracles: verbatim bowtie2 `unique.h` `BowtieMapq2` harness; pysam `samtools depth -a -Q -q` over a SAM with the BowtieMapq2 MAPQ and QUAL (Evidence 2026-12).
+
+| Test | What it locks |
+|------|---------------|
+| `BowtieMinScore_IsTruncatedLinearFunction` (5) | `(int)(−0.6f + −0.6f·L)`: −1, −3, −12, −30, −60 |
+| `BowtieMapq2_KnownValues` (10) | harness values, incl. `(−6, none, 50) = 40` (`(double)0.8f`) |
+| `BowtieMapq2_MatchesVerbatimBowtie2Harness_OnGrid` | 10 584 grid points, 25 read lengths |
+| `BowtieMapq2_EqualBestAndSecondBest_IsAtMostOne` | tie ⇒ MAPQ ≤ 1 for L = 1…150 (basis of `excludeMultiMapped` = `-Q 2` for ties) |
+| `CalculateCoverage_MinMapq_DropsTiedReads_LikeSamtoolsDepthQ` | `-Q 2` / `-Q 1` on the multi-mapping dataset |
+| `CalculateCoverage_MinMapq_UsesBaseQualityForMismatchPenalty` | Q10 mismatch → penalty 3 → MAPQ 40; constant Q40 → penalty 6 → MAPQ 23 |
+| `CalculateCoverage_MinMapqZero_IsLegacyBehaviour` | minMapq 0 = unchanged |
+| `CalculateCoverage_ExcludeMultiMapped_IsTheTieSubsetOfMinMapqTwo` | shorthand vs `-Q 2` |
+| `CalculateCoverage_MinBaseQuality_SkipsBasesBelowThreshold_Strictly` | `-q 10` keeps Q10, `-q 11` drops it |
+| `CalculateCoverage_MinBaseQuality_ReverseStrandQualitiesAreReversed` | SAM QUAL reversal |
+| `CalculateCoverage_MinBaseQuality_Phred64_AndCanonicalDecoding` | offset 64 via `QualitySequence` |
+| `CalculateCoverage_QualitiesWithoutFilter_DoNotChangeDepth` | no filter ⇒ qualities ignored |
+| `CalculateCoverage_InvalidMapqAndQualityArguments_Throw` | validation |
+| `CalculateCoverage_MatchesPysamSamtoolsDepth` (636 cases) | full oracle |
+| MCP `CalculateCoverage_MapqAndBaseQualityOptions_DelegateToCore` | wrapper delegation |
+
+### 4.6 Gapped / local placement, seed index, difference array (R1-WP20, A6-3 / A6-5) — `SequenceAssembler_CalculateCoverage_Gapped_Tests`
+
+| Test | Locks |
+|------|-------|
+| `SeedIndex_MinHammingPlacement_IsIdenticalToExhaustiveScan_5000Cases` | seed index == exhaustive scan (min-Hamming path; asserts > 5000 placements went through the index) |
+| `SeedIndex_BowtieScorePlacement_IsIdenticalToExhaustiveScan_3000Cases` | same for the Bowtie score path (`minMapq` > 0, qualities, N, repeats, `excludeMultiMapped`) |
+| `SeedIndex_GappedEndToEndPlacement_IsIdenticalToExhaustiveDp_2000Cases` | seed windows == full-reference DP for the gapped model (coverage and `AlignRead` result: position, CIGAR, score, second best, MAPQ) |
+| `GappedPlacement_WithGapsDisabled_EqualsUngappedBowtieModel_1500Cases` | gapped DP with unaffordable gaps == the ungapped Bowtie score model |
+| `AlignRead_ReadGap_IsADeletionWithAffineCost`, `AlignRead_ReferenceGap_IsAnInsertionWithAffineCost` | `--rdg 5,3` / `--rfg 5,3`: 5 + 3n |
+| `CalculateCoverage_Gapped_DeletionColumnsNeedIncludeDeletions_LikeSamtoolsJ`, `..._InsertionAddsNoReferenceColumn` | `samtools depth` D / I semantics |
+| `AlignRead_GapBarrier_ForbidsGapsNearReadEnds` | `--gbar` |
+| `AlignRead_LocalMode_SoftClipsTheJunkEnds`, `AlignRead_EndToEnd_DoesNotClip_SoJunkEndsFailTheScoreFloor` | `--local` (`--ma 2`, `--score-min G,20,8`) vs `--end-to-end` |
+| `BowtieMapq2_LocalTable_KnownValues` (9), `BowtieMapq2_EndToEndOverload_EqualsTheThreeArgumentForm` | `unique.h` local table; overload consistency |
+| `ReadPlacementOptions_Validate_RejectsNonsense` (5), `BowtieFunction_ParsesAndTruncates` (5), `BowtieFunction_Parse_RejectsMalformed` (3) | option validation, `--score-min` function |
+| `CalculateCoverage_Gapped_MatchesPysamSamtoolsDepthAndIndependentDp` | 1000 oracle cases (embedded `gapped_cover_oracle.jsonl`): score, strand, CIGAR, second best, MAPQ and pysam `samtools depth -a [-J] [-Q] [-q]` depth; asserts ≥ 200 gapped and ≥ 150 local placements |
+| `GenerateGappedOracleInput` (Explicit) | regenerates the oracle input |
+| Fuzz: `CalculateCoverage_GappedAndLocal_DegenerateInputs_NeverThrowOrOverrun`, `..._RandomReads_DepthNeverExceedsReadsAndSpansStayInReference` | no exception / out-of-range for degenerate and random inputs |
+| MCP: `CalculateCoverage_GappedPlacementModes_DelegateToCore` | `placementMode`, gap penalties, `scoreMin`, `includeDeletions` |
+
 ## 5. Audit of Existing Tests
 
 ### 5.1 Discovery Summary
@@ -191,10 +232,26 @@
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | Read placement is ungapped end-to-end (Bowtie 2 `--end-to-end` without gaps; mismatch cost 1; `--score-min` replaced by `minOverlap` matches); tie → forward strand, leftmost (Bowtie 2: pseudo-random). Cross-checked against samtools depth on 2014 cases. | Read placement in all cases |
+| 1 | Default read placement is ungapped end-to-end (mismatch cost 1; `--score-min` replaced by `minOverlap` matches); tie → forward strand, leftmost (Bowtie 2: pseudo-random). Cross-checked against samtools depth on 2014 cases. The gapped/local model (R1-WP20) is opt-in and oracle-verified on 1000 further cases. | Read placement in all cases |
 
 ---
 
 ## 7. Open Questions / Decisions
 
 1. Sources define depth given an alignment but not the aligner itself. Decision: test the depth-counting arithmetic (source-defined) using exact-match placements where the repository's best-match scan is unambiguous. Average depth and breadth are derived in tests from the returned per-base array per [2][3].
+
+## R1-WP28 addendum (2026-12-03): MCP surface audit (A16-1, A16-2, A16-3)
+
+MCP: `AssemblyHelperToolsTests.BowtieMapq2_Binding_MatchesBowtie2Harness` (8 rows), `BowtieMapq2_Schema_ValidatesCorrectly`; `CalculateCoverageTests.CalculateCoverage_NCeilFraction_DropsReadsWithTooManyNs`. Tool-registration contract tests list the new tool names.
+
+## Test inventory (generated by WP30, A18-3)
+
+Current `[Test]`/`[TestCase]`/`[Property]` methods of the test classes that exercise this unit (enumerated by script `scratchpad/specdiff`-style scan; replaces the stale `#region` lists of the pre-WP30 `SequenceAssemblerTests`). Historic names in the audit sections above that no longer exist are the *old* tests recorded for the audit trail.
+
+**`AssemblyCoverageFuzzTests`** (`Fuzzing/AssemblyCoverageFuzzTests.cs`, 21 test methods): `CalculateCoverage_WorkedExample_DocumentedPerBaseDepthMeanBreadth`, `CalculateCoverage_SingleFullLengthRead_DepthOneEverywhere`, `CalculateCoverage_NonOverlappingTiles_DepthOneAcrossPartition`, `CalculateCoverage_NoReads_AllZeroArrayOfReferenceLength`, `CalculateCoverage_NoReads_CallerMeanIsZero_NoDivideByZero`, `CalculateCoverage_ReadsAllBelowMinOverlap_AllZero`, `CalculateCoverage_EmptyReference_ReturnsEmptyArray`, `CalculateCoverage_EmptyReferenceNoReads_EmptyArray_NoCrash`, `CalculateCoverage_EmptyReference_CallerMustGuardZeroLengthDenominator`, `CalculateCoverage_SingleInteriorRead_DepthOneOverSpanZeroElsewhere`, `CalculateCoverage_SingleReadAtReferenceEnd_NoIndexOutOfRange`, `CalculateCoverage_SingleReadLongerThanReference_AllZeroNoOverrun`, `CalculateCoverage_SingleReadBelowMinOverlap_AllZero`, `CalculateCoverage_SingleLowercaseRead_PlacesCaseInsensitively`, `CalculateCoverage_NullReference_Throws`, `CalculateCoverage_NullReads_Throws`, `CalculateCoverage_FuzzedBoundaryShapes_NeverThrows_WellFormed`, `CalculateCoverage_ExactSubstringReads_MatchesExactOracle`, `CalculateCoverage_BothStrandsAndMultiMapping_MatchBruteForceOracle`, `CalculateCoverage_GappedAndLocal_DegenerateInputs_NeverThrowOrOverrun`, `CalculateCoverage_GappedAndLocal_RandomReads_DepthNeverExceedsReadsAndSpansStayInReference`
+
+**`SequenceAssembler_CalculateCoverage_Gapped_Tests`** (`Unit/Alignment/SequenceAssembler_CalculateCoverage_Gapped_Tests.cs`, 18 test methods): `SeedIndex_MinHammingPlacement_IsIdenticalToExhaustiveScan_5000Cases`, `SeedIndex_BowtieScorePlacement_IsIdenticalToExhaustiveScan_3000Cases`, `SeedIndex_GappedEndToEndPlacement_IsIdenticalToExhaustiveDp_2000Cases`, `GappedPlacement_WithGapsDisabled_EqualsUngappedBowtieModel_1500Cases`, `AlignRead_ReadGap_IsADeletionWithAffineCost`, `AlignRead_ReferenceGap_IsAnInsertionWithAffineCost`, `CalculateCoverage_Gapped_DeletionColumnsNeedIncludeDeletions_LikeSamtoolsJ`, `CalculateCoverage_Gapped_InsertionAddsNoReferenceColumn`, `AlignRead_GapBarrier_ForbidsGapsNearReadEnds`, `AlignRead_LocalMode_SoftClipsTheJunkEnds`, `AlignRead_EndToEnd_DoesNotClip_SoJunkEndsFailTheScoreFloor`, `BowtieMapq2_LocalTable_KnownValues`, `BowtieMapq2_EndToEndOverload_EqualsTheThreeArgumentForm`, `ReadPlacementOptions_Validate_RejectsNonsense`, `BowtieFunction_ParsesAndTruncates`, `BowtieFunction_Parse_RejectsMalformed`, `CalculateCoverage_Gapped_MatchesPysamSamtoolsDepthAndIndependentDp`, `GenerateGappedOracleInput`
+
+**`SequenceAssembler_CalculateCoverage_MapqQuality_Tests`** (`Unit/Alignment/SequenceAssembler_CalculateCoverage_MapqQuality_Tests.cs`, 14 test methods): `BowtieMinScore_IsTruncatedLinearFunction`, `BowtieMapq2_KnownValues`, `BowtieMapq2_MatchesVerbatimBowtie2Harness_OnGrid`, `BowtieMapq2_EqualBestAndSecondBest_IsAtMostOne`, `CalculateCoverage_MinMapq_DropsTiedReads_LikeSamtoolsDepthQ`, `CalculateCoverage_MinMapq_UsesBaseQualityForMismatchPenalty`, `CalculateCoverage_MinMapqZero_IsLegacyBehaviour`, `CalculateCoverage_ExcludeMultiMapped_IsTheTieSubsetOfMinMapqTwo`, `CalculateCoverage_MinBaseQuality_SkipsBasesBelowThreshold_Strictly`, `CalculateCoverage_MinBaseQuality_ReverseStrandQualitiesAreReversed`, `CalculateCoverage_MinBaseQuality_Phred64_AndCanonicalDecoding`, `CalculateCoverage_QualitiesWithoutFilter_DoNotChangeDepth`, `CalculateCoverage_InvalidMapqAndQualityArguments_Throw`, `CalculateCoverage_MatchesPysamSamtoolsDepth`
+
+**`SequenceAssembler_CalculateCoverage_Tests`** (`Unit/Alignment/SequenceAssembler_CalculateCoverage_Tests.cs`, 21 test methods): `CalculateCoverage_WorkedDataset_ReturnsExpectedDepthArray`, `CalculateCoverage_AnyInput_ArrayLengthEqualsReferenceLength`, `CalculateCoverage_SingleRead_IncrementsExactInterval`, `CalculateCoverage_ReadLongerThanReference_ContributesZero`, `CalculateCoverage_UnmatchedRead_ContributesZero`, `CalculateCoverage_EmptyReads_ReturnsAllZeroArray`, `CalculateCoverage_WorkedDataset_AverageDepthIsOnePointFive`, `CalculateCoverage_WorkedDataset_BreadthIsOne`, `CalculateCoverage_PartialCoverage_BreadthAndAverageAreHalf`, `CalculateCoverage_WorkedDataset_AllDepthsNonNegative`, `CalculateCoverage_LowercaseRead_MapsCaseInsensitively`, `CalculateCoverage_EmptyReference_ReturnsEmptyArray`, `CalculateCoverage_NullReference_ThrowsArgumentNullException`, `CalculateCoverage_NullReads_ThrowsArgumentNullException`, `CalculateCoverage_ReverseStrandRead_PlacedOnlyWhenBothStrandsSearched`, `CalculateCoverage_ReverseComplementStrictlyBetter_IsChosen`, `CalculateCoverage_MultiMappedRead_CountedOnceOrExcluded`, `CalculateCoverage_ReversePalindrome_BothStrandsSameSpan_IsUnique`, `CalculateCoverage_MismatchedRead_PlacedWhenMatchesReachMinOverlap`, `CalculateCoverage_MinOverlapBelowOne_Throws`, `CalculateCoverage_NullReadElement_ThrowsArgumentException`

@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "merge_sequences",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.MergeSequences",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.GappedOverlap.cs#L132",
+  "description": "Merges two overlapping sequences like EMBOSS merger: the overlap is found by an end-gaps-free global alignment (EDNAFULL matrix, gap open penalty 50, gap extend penalty 5, a gap of n columns costs open + (n-1)*extend; overlaps may be suffix/prefix, prefix/suffix or containment and may contain indels), then the merged sequence is walked column by column: agreeing bases are kept, an N takes the other base, a mismatch or gap column takes the base of the sequence with the higher local base-quality window (windows 5, 10, 20; ties keep sequence1), and the longer unaligned flank is copied. Unlike merge_contigs the overlap length is not supplied.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence1": {
+        "type": "string",
+        "description": "First sequence (wins quality ties)."
+      },
+      "sequence2": {
+        "type": "string",
+        "description": "Second sequence."
+      },
+      "gapOpen": {
+        "type": "number",
+        "description": "Gap-opening penalty (positive, EMBOSS -gapopen).",
+        "default": 50,
+        "minimum": 0
+      },
+      "gapExtend": {
+        "type": "number",
+        "description": "Gap-extension penalty (positive, EMBOSS -gapextend).",
+        "default": 5,
+        "minimum": 0
+      }
+    },
+    "required": [
+      "sequence1",
+      "sequence2"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "merged": {
+        "type": "string",
+        "description": "The merged sequence."
+      }
+    },
+    "required": [
+      "merged"
+    ]
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "gapOpen or gapExtend is negative or not finite"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Overlap with a mismatch (EMBOSS merger port)",
+      "input": {
+        "sequence1": "AAAACCCCGGGG",
+        "sequence2": "CCCCGTGGTTTT"
+      },
+      "output": {
+        "merged": "AAAACCCCGTGGTTTT"
+      }
+    },
+    {
+      "name": "Overlap with an insertion (gap open 10, extend 2)",
+      "input": {
+        "sequence1": "TTGACCGATTACAGGTCCAATG",
+        "sequence2": "GATTACAGGTTCCAATGAAAC",
+        "gapOpen": 10,
+        "gapExtend": 2
+      },
+      "output": {
+        "merged": "TTGACCGATTACAGGTTCCAATGAAAC"
+      }
+    }
+  ]
+}

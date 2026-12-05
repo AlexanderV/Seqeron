@@ -22,7 +22,7 @@ internal static class HandoffCommands
     {
         if (args.Length == 0 || args[0] is not ("env" or "open" or "queries"))
         {
-            throw new ArgumentException("usage: sesa handoff env [--label L] | open --container <file> [--level header|sections|structure] [--access checked|trusted] [--sha false] [--work <scratch directory of the structure level>] [--label L] | queries --container <file> --input <text file> [--seed 20261122] [--lengths 12,20,32] [--present 300] [--absent 200] [--cap 1000] [--engine auto|true|false] [--label L]");
+            throw new ArgumentException("usage: sesa handoff env [--label L] | open --container <file> [--level header|sections|structure] [--access checked|trusted] [--sha false] [--work <scratch directory of the structure level>] [--chunk-symbols C] [--tuple-bytes B] [--label L] | queries --container <file> --input <text file> [--seed 20261122] [--lengths 12,20,32] [--present 300] [--absent 200] [--cap 1000] [--engine auto|true|false] [--label L]");
         }
         var o = new Dictionary<string, string>();
         for (int i = 1; i < args.Length; i += 2)
@@ -85,6 +85,9 @@ internal static class HandoffCommands
         EsaAccessMode access = o.GetValueOrDefault("access", "checked").ToLowerInvariant() == "trusted" ? EsaAccessMode.Trusted : EsaAccessMode.Checked;
         bool sha = bool.Parse(o.GetValueOrDefault("sha", "false"));
         string? work = o.GetValueOrDefault("work");
+        // S2.14: the geometry of the Structure level can be scaled down to model a larger text (a chunk of C symbols and a write buffer of B bytes at n symbols behave like 4,194,304 symbols and 32 KB at n x 4,194,304 / C symbols); the defaults are the production ones
+        if (o.TryGetValue("chunk-symbols", out string? chunk)) SesaVerifierTuning.ChunkSymbols = int.Parse(chunk, Inv);
+        if (o.TryGetValue("tuple-bytes", out string? tuple)) SesaVerifierTuning.TupleBufferBytes = int.Parse(tuple, Inv);
         long n = -1;
         try
         {

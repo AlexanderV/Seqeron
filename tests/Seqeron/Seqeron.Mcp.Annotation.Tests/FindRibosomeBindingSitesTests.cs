@@ -80,4 +80,48 @@ public class FindRibosomeBindingSitesTests
         // LogOdds trains on the input genome: < 20000 nt cannot be trained on.
         Assert.Throws<ArgumentException>(() => AnnotationTools.FindRibosomeBindingSites(sequence, scoreMode: "LogOdds").Sites.ToList());
     }
+
+    [Test]
+    public void FindRibosomeBindingSites_StrandBoth_DelegatesToBothStrandsMethodAndFindsReverseGene()
+    {
+        string forward = CreateSequenceWithSd("AGGAGG", distanceToStart: 8);
+        string sequence = forward + new string('C', 30)
+            + Seqeron.Genomics.Core.DnaSequence.GetReverseComplementString(forward);
+
+        var expected = Seqeron.Genomics.Annotation.GenomeAnnotator.FindRibosomeBindingSitesBothStrands(sequence)
+            .Select(t => (t.position, t.sequence, t.score, t.strand.ToString())).ToList();
+        var actual = AnnotationTools.FindRibosomeBindingSites(sequence, strand: "both").Sites
+            .Select(t => (t.Position, t.Sequence, t.Score, t.Strand!)).ToList();
+
+        Assert.That(actual, Is.EqualTo(expected));
+        Assert.That(actual.Select(a => a.Item4), Does.Contain("-").And.Contain("+"));
+    }
+
+    [Test]
+    public void FindRibosomeBindingSites_DefaultStrand_IsForwardOnlyWithoutStrandField()
+    {
+        string forward = CreateSequenceWithSd("AGGAGG", distanceToStart: 8);
+        string sequence = forward + new string('C', 30)
+            + Seqeron.Genomics.Core.DnaSequence.GetReverseComplementString(forward);
+
+        var def = AnnotationTools.FindRibosomeBindingSites(sequence);
+        var explicitForward = AnnotationTools.FindRibosomeBindingSites(sequence, strand: "FORWARD");
+        Assert.That(def.Sites, Is.EqualTo(explicitForward.Sites));
+        Assert.That(def.Sites.Select(s => (s.Position, s.Sequence, s.Score)).ToList(),
+            Is.EqualTo(Seqeron.Genomics.Annotation.GenomeAnnotator.FindRibosomeBindingSites(sequence).ToList()));
+        Assert.That(def.Sites.All(s => s.Strand is null));
+        Assert.That(System.Text.Json.JsonSerializer.Serialize(def.Sites[0]), Does.Not.Contain("Strand"));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.FindRibosomeBindingSites(sequence, strand: "minus"));
+    }
+
+    [Test]
+    public void FindRibosomeBindingSites_TranslationTable_RestrictsStartCodonsAndRejectsUnsupported()
+    {
+        // AGGAGG + 6 nt spacer + GTG + 40 x AAA + TAA: GTG is a start in table 11, not in Prodigal table 6 (ATG only).
+        string sequence = "CCCCCCCCCC" + "AGGAGG" + "TTTTTT" + "GTG" + string.Concat(Enumerable.Repeat("AAA", 40)) + "TAA";
+        Assert.That(AnnotationTools.FindRibosomeBindingSites(sequence).Sites, Is.Not.Empty);
+        Assert.That(AnnotationTools.FindRibosomeBindingSites(sequence, translationTable: 6).Sites, Is.Empty);
+        Assert.That(AnnotationTools.FindRibosomeBindingSites(sequence, strand: "both", translationTable: 6).Sites, Is.Empty);
+        Assert.Throws<ArgumentException>(() => AnnotationTools.FindRibosomeBindingSites(sequence, translationTable: 7));
+    }
 }

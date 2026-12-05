@@ -21,7 +21,8 @@
             "position2": { "type": "integer" },
             "base1": { "type": "string" },
             "base2": { "type": "string" },
-            "type": { "type": "string" }
+            "type": { "type": "string" },
+            "temperature": { "type": "number", "description": "Absolute temperature in Kelvin (default 310.15 = 37 C); Turner 2004 parameters rescaled with their enthalpies", "default": 310.15, "exclusiveMinimum": 0 }
           },
           "required": ["position1", "position2", "base1", "base2", "type"]
         }

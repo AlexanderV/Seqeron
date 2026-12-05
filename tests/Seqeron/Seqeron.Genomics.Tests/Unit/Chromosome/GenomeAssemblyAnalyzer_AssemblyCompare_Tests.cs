@@ -194,6 +194,53 @@ public class GenomeAssemblyAnalyzer_AssemblyCompare_Tests
     }
 
     [Test]
+    public void FindSyntenicBlocks_DefaultsAreNucmerDefaults_C65_L20()
+    {
+        // nucmer_cmdline.yaggo: -c 65, -l 20 (the former 1000/21 defaults would report nothing for 150-bp blocks).
+        var byDefault = FindSyntenicBlocks(new[] { ("r", Ref) }, new[] { ("q", A + Rc(B) + C + D) }).ToList();
+        Assert.That(byDefault, Is.EqualTo(Blocks(Ref, A + Rc(B) + C + D)));
+        Assert.That(byDefault, Has.Count.EqualTo(3));
+    }
+
+    [Test]
+    public void FindSyntenicBlocks_KmerSizeIsTheMinimumMumLength()
+    {
+        // oracle: a 30-bp exact match is a MUM for l = 29 and 30, not for l = 31 (nucmer -l / mummer -l).
+        var q = new[] { ("q", A[..30] + E[..100]) };
+        var r = new[] { ("r", Ref) };
+        Assert.That(FindSyntenicBlocks(r, q, 30, 29).ToList(), Is.EqualTo(new[] { ("r", 0, 29, "q", 0, 29, false) }));
+        Assert.That(FindSyntenicBlocks(r, q, 30, 30).ToList(), Is.EqualTo(new[] { ("r", 0, 29, "q", 0, 29, false) }));
+        Assert.That(FindSyntenicBlocks(r, q, 30, 31), Is.Empty);
+    }
+
+    [Test]
+    public void FindSyntenicBlocks_ReferenceRecordsArePooled_UniquenessIsOverTheWholeReference()
+    {
+        // nucmer indexes all reference records as one text: A in r0 and in r1 is not unique in the reference
+        // (--mumreference) => no anchor at all (oracle). A per-record index would report two blocks.
+        var q = new[] { ("q", A) };
+        Assert.That(FindSyntenicBlocks(new[] { ("r0", A), ("r1", A) }, q).ToList(), Is.Empty);
+        Assert.That(FindSyntenicBlocks(new[] { ("r0", A) }, q).ToList(), Is.EqualTo(new[] { ("r0", 0, 149, "q", 0, 149, false) }));
+    }
+
+    [Test]
+    public void FindSyntenicBlocks_ClusterSpanningRecords_IsCutPerRecord_AfterTheMinimumScore()
+    {
+        // MUMmer 4 mgaps clusters the pooled coordinates (separator = 1 base, within -D 5): 50 + 50 summed anchor
+        // length >= -c 65, then FileAligner::append_cluster cuts the chain per reference record; each run is a
+        // block although shorter than -c (oracle).
+        var blocks = FindSyntenicBlocks(new[] { ("r0", A[..50]), ("r1", B[..50]) }, new[] { ("q", A[..50] + B[..50]) }).ToList();
+        Assert.That(blocks, Is.EqualTo(new[]
+        {
+            ("r0", 0, 49, "q", 0, 49, false),
+            ("r1", 0, 49, "q", 50, 99, false),
+        }));
+        // the same records apart in the query (gap > -g): no cluster reaches 65.
+        var apart = FindSyntenicBlocks(new[] { ("r0", A[..50]), ("r1", B[..50]) }, new[] { ("q", A[..50] + E[..150] + B[..50]) }).ToList();
+        Assert.That(apart, Is.Empty);
+    }
+
+    [Test]
     public void FindSyntenicBlocks_Validation()
     {
         var a = new[] { ("s", "ACGTACGT") };

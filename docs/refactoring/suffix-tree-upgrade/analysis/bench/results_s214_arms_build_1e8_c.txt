@@ -1,0 +1,40 @@
+round 0 H: 27.590261484 s, RssAnon 250.949632 MB, ok
+round 0 Hn: 27.892175581 s, RssAnon 253.640704 MB, ok
+round 0 N: 27.52273648 s, RssAnon 233.28768 MB, ok
+round 1 Hn: 27.019375274 s, RssAnon 255.840256 MB, ok
+round 1 N: 27.953245951 s, RssAnon 232.472576 MB, ok
+round 1 H: 26.012983657 s, RssAnon 251.613184 MB, ok
+round 2 N: 26.150497336 s, RssAnon 230.957056 MB, ok
+round 2 H: 26.835282074 s, RssAnon 250.478592 MB, ok
+round 2 Hn: 27.024529829 s, RssAnon 255.643648 MB, ok
+round 3 H: 26.497482454 s, RssAnon 251.768832 MB, ok
+round 3 Hn: 26.119587442 s, RssAnon 251.584512 MB, ok
+round 3 N: 28.383590994 s, RssAnon 230.309888 MB, ok
+round 4 Hn: 28.934215229 s, RssAnon 254.726144 MB, ok
+round 4 N: 27.426664996 s, RssAnon 235.036672 MB, ok
+round 4 H: 28.422853123 s, RssAnon 255.258624 MB, ok
+round 5 N: 27.127010928 s, RssAnon 233.336832 MB, ok
+round 5 H: 28.308278581 s, RssAnon 251.71968 MB, ok
+round 5 Hn: 27.511190023 s, RssAnon 251.736064 MB, ok
+round 6 H: 26.516311056 s, RssAnon 251.10528 MB, ok
+round 6 Hn: 25.054541533 s, RssAnon 252.981248 MB, ok
+round 6 N: 24.773451612 s, RssAnon 226.824192 MB, ok
+round 7 Hn: 24.942179446 s, RssAnon 252.485632 MB, ok
+round 7 N: 25.07573802 s, RssAnon 231.56736 MB, ok
+round 7 H: 26.658447292 s, RssAnon 256.12288 MB, ok
+round 8 N: 26.430759313 s, RssAnon 227.577856 MB, ok
+round 8 H: 24.865895525 s, RssAnon 250.14272 MB, ok
+round 8 Hn: 25.122070539 s, RssAnon 246.714368 MB, ok
+== /tmp/stbench/s214/arms_build_1e8_c.tsv: 9 rounds, arms ['H', 'Hn', 'N']
+-- seconds
+   H      median     26.658  [24.866 - 28.423]  n=9
+   Hn     median     27.019  [24.942 - 28.934]  n=9
+   N      median     27.127  [24.773 - 28.384]  n=9
+   Hn     / H: ratio of the medians 1.0135   median of the per-round ratios 1.0071  [0.9356 - 1.0387]
+   N      / H: ratio of the medians 1.0176   median of the per-round ratios 0.9745  [0.9343 - 1.0746]
+-- rssanon_peak_mb
+   H      median    251.613  [250.143 - 256.123]  n=9
+   Hn     median    252.981  [246.714 - 255.840]  n=9
+   N      median    231.567  [226.824 - 235.037]  n=9
+   Hn     / H: ratio of the medians 1.0054   median of the per-round ratios 1.0001  [0.9858 - 1.0206]
+   N      / H: ratio of the medians 0.9203   median of the per-round ratios 0.9208  [0.9033 - 0.9296]

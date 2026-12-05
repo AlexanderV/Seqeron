@@ -35,7 +35,7 @@ Let the contig lengths be `L₁ ≥ L₂ ≥ … ≥ Lₙ` (sorted descending) a
 | INV-03 | Nx is non-increasing and Lx non-decreasing in x; hence N90 ≤ N50 and L90 ≥ L50 | Larger x extends the prefix [2] |
 | INV-04 | auN = Σ Lᵢ² / T | Formula in §2.2 [4][3] |
 | INV-05 | The threshold boundary is inclusive: cumulative reaching exactly (x/100)·T selects that contig | "at least 50%" [1]; QUAST `s <= limit` [3] |
-| INV-06 | `FindGaps` yields one entry per maximal run of `N`/`n` with 0-based inclusive `[Start,End]` and `Length = End − Start + 1` | seqtk `gap`; see ASSEMBLY-GAPS-001 (gap summary, scaffold → contigs at ≥ 10 N, QUAST `split_by_ns`) |
+| INV-06 | `FindGaps` yields one entry per maximal run of gap symbols (`N`/`n`, and with `nonAcgtAsGap` every non-ACGT symbol) with 0-based inclusive `[Start,End]` and `Length = End − Start + 1` | seqtk `gap`; see ASSEMBLY-GAPS-001 (gap summary, scaffold → contigs at ≥ 10 N, QUAST `split_by_ns`) |
 
 ### 2.5 Comparison with Related Methods
 
@@ -82,7 +82,7 @@ Lengths/positions are 0-based; gap coordinates are inclusive `[Start, End]`. Gap
 1. Sort contig lengths descending; compute `T = Σ Lᵢ`.
 2. Walk the sorted lengths, accumulating cumulative length and a count.
 3. At the first contig where `cumulative ≥ (x/100)·T`, return its length as `Nx` and the running count as `Lx`.
-4. `auN = Σ Lᵢ² / T`. `FindGaps` scans each sequence for maximal `N`/`n` runs.
+4. `auN = Σ Lᵢ² / T`. `FindGaps` scans each sequence for maximal gap-symbol runs (`N`/`n`; with `nonAcgtAsGap`, the default, every non-ACGT symbol).
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
@@ -154,7 +154,7 @@ N50/N90/L50/L90 in `CalculateStatistics` are produced by the same `CalculateNx` 
 
 ### 6.2 Limitations
 
-Operates on lengths and base composition only; it does not assess base-level accuracy, misassembly, or completeness (BUSCO-like analysis lives in separate methods). NG50/LG50 against an external genome size is not provided as a dedicated entry point.
+Operates on lengths and base composition only; it does not assess base-level accuracy, misassembly, or completeness (BUSCO-like analysis lives in separate methods). NGx/LGx against an external genome size is available through the core `CalculateNx(sortedLengths, genomeSize, threshold)` overload (§5.3) but has no dedicated `CalculateNG50` entry point; NGA50 (aligned-block contiguity) and misassembly-aware statistics need alignments to a reference and are not implemented. Gap detection, scaffold splitting and contig extraction are documented in [Gap_And_Scaffold_Analysis.md](Gap_And_Scaffold_Analysis.md); completeness, repeat, comparison and screening units in [Assembly_Completeness.md](Assembly_Completeness.md), [Assembly_Repeat_Analysis.md](Assembly_Repeat_Analysis.md), [Assembly_Comparison.md](Assembly_Comparison.md), [Assembly_Quality_Screening.md](Assembly_Quality_Screening.md).
 
 ## 7. Examples and Related Material
 

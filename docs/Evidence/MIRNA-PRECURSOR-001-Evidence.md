@@ -430,7 +430,7 @@ The **trained natural-vs-background miRNA classifier** (miRDeep2-style: a probab
 distinguishes genuine pre-miRNAs from random hairpins using read-stacking signatures and a fitted
 model) was **not implemented when this note was written** — it needed a trained model and labelled training data
 (superseded: an in-repo logistic model `ClassifyPreMiRna` and the published Triplet-SVM `ClassifyPreMiRnaTripletSvm`
-with the authors' model now exist; MiPred remains open, WP-R2-1; the read-stacking component stays out of scope).
+with the authors' model and the published MiPred random forest `ClassifyPreMiRnaMiPred` (Jiang et al. 2007, B13 F47) now exist; the read-stacking component stays out of scope).
 The cleavage-site prediction here is the published deterministic measuring-rule
 ("ruler") heuristic only.
 
@@ -570,7 +570,7 @@ penalised) — scikit-learn `LogisticRegression(C = 1/(λ·n))`.
   AUC **0.984375** (scikit-learn `roc_auc_score`). The earlier "1.0 / 1.0" was on the old shuffles and folder.
 - The PairedFraction weight is now slightly negative (−0.26): PairedFraction, AMFE and MFEI are strongly
   collinear on 45 rows, so individual signs are not interpretable; the model is a fixed, documented fit,
-  not a published classifier (the miPred / microPred SVM models are not bundled; the published Triplet-SVM model is, see `ClassifyPreMiRnaTripletSvm`).
+  not a published classifier (the published Triplet-SVM model and MiPred random forest are bundled, see `ClassifyPreMiRnaTripletSvm` / `ClassifyPreMiRnaMiPred`; only microPred is not, BLOCKED, B13 F49).
 
 ### Exact feature values (pins the extractor independent of the weights)
 

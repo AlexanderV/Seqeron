@@ -1,0 +1,75 @@
+# S2.14b the scaled-geometry model of a build of 3x10^9 symbols at 10^8 symbols: sesa build --input dna_100m.txt --threads 4 --scale-n 3000000000 --lcp-tuple-bytes 1092 --keep false (MB = 10^6 bytes; the Bench's 10 ms sampler)
+# What the model carries: the NUMBER of things that grow with n at the geometry of 3x10^9 symbols: R = 266,667 so P = 375 chunks of PH4 (each write buffer 32 KB x 10^8 / 3x10^9 = 1,092 bytes, 1.83 M flushes of PH4: the misses of the handle cache and the garbage of
+#   their handles), K = 33,333 so about 3,000 leaves and 65 partition steps of 45 - 64 children in PH3 (the write buffers of the children, the garbage of the pool), the sizes of PH1 scaled by 1/30. What it does not carry: the LIVE blocks of the production sizes
+#   (the four leaf sorters of 24 MiB of PH3, the Phi and rank arrays of 32,000,000 bytes of the two tasks of PH4, the 4 MiB blocks of the spill stack of PH5: here 1/30 of them, 0.27 MB blocks), the arena caps (160 MiB) are not reached
+#   (arena_peak 15.6 MB), the real page-cache and disk behaviour of 12 B of scratch a symbol, and the allocator state after 3x10^9 symbols of file traffic. The model therefore shows the GARBAGE and the RETENTION of the 3x10^9 geometry (head: PH3 155 - 157 MB and
+#   PH4 164 - 168 MB with 15.6 MB of live arenas; final: 38 - 43 MB); the LIVE part at 3x10^9 is the arithmetic of the hand-off (PROGRESS-S2.md): PH3 4 x 24 MiB, PH4 2 x 78.4 MB (ExternalLcp.WorkerBytes at 3x10^9 symbols = 78,369,340) and the build at 1.5x10^9
+#   symbols (results_s214b_rssanon.txt) is the nearest real point.
+## model head 1 (the S2.14 head)
+total_s	31.013479969	s
+ph1_s	1.373367107	s
+ph23_s	9.367315366	s
+ph45_s	14.672149289	s
+bwt_s	2.756039305	s
+psi_s	1.37628883	s
+file_size	1325019393	bytes
+scratch_peak	1200000000	bytes
+arena_peak	15635096	bytes
+rssanon_peak_mb	164.470784	MB
+rssanon_ph0_mb	12.111872	MB
+rssanon_ph1_mb	25.452544	MB
+rssanon_ph23_mb	155.353088	MB
+rssanon_ph45_mb	164.470784	MB
+rssanon_ph6_mb	161.267712	MB
+rssanon_seal_mb	161.271808	MB
+## model head 2
+total_s	30.546767681	s
+ph1_s	1.588982841	s
+ph23_s	9.497738214	s
+ph45_s	14.979288588	s
+bwt_s	2.109272297	s
+psi_s	1.29926577	s
+file_size	1325019393	bytes
+scratch_peak	1200000000	bytes
+arena_peak	15635096	bytes
+rssanon_peak_mb	167.75168	MB
+rssanon_ph0_mb	10.420224	MB
+rssanon_ph1_mb	26.005504	MB
+rssanon_ph23_mb	157.138944	MB
+rssanon_ph45_mb	167.75168	MB
+rssanon_ph6_mb	163.336192	MB
+rssanon_seal_mb	163.340288	MB
+## model final 1 (00bc1490)
+total_s	30.783366144	s
+ph1_s	1.459974791	s
+ph23_s	9.520447384	s
+ph45_s	14.927053377	s
+bwt_s	2.386626321	s
+psi_s	1.381596793	s
+file_size	1325019393	bytes
+scratch_peak	1200000000	bytes
+arena_peak	15635096	bytes
+rssanon_peak_mb	42.786816	MB
+rssanon_ph0_mb	10.420224	MB
+rssanon_ph1_mb	25.116672	MB
+rssanon_ph23_mb	42.049536	MB
+rssanon_ph45_mb	42.921984	MB
+rssanon_ph6_mb	20.176896	MB
+rssanon_seal_mb	19.091456	MB
+## model final 2
+total_s	30.667338307	s
+ph1_s	1.461366565	s
+ph23_s	9.552068181	s
+ph45_s	14.862838568	s
+bwt_s	2.414370959	s
+psi_s	1.306124066	s
+file_size	1325019393	bytes
+scratch_peak	1200000000	bytes
+arena_peak	15635096	bytes
+rssanon_peak_mb	38.547456	MB
+rssanon_ph0_mb	11.71456	MB
+rssanon_ph1_mb	25.133056	MB
+rssanon_ph23_mb	38.027264	MB
+rssanon_ph45_mb	38.670336	MB
+rssanon_ph6_mb	19.308544	MB
+rssanon_seal_mb	18.231296	MB

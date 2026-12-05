@@ -1,6 +1,6 @@
 # RNA Minimum Free Energy (MFE) Prediction
 
-> **Canonical MFE engine.** `CalculateMinimumFreeEnergy` / `CalculateMfeStructure` implement the full Turner 2004 model of ViennaRNA `RNAfold` (d2). The internal Nussinov-style `CalculateMinimumFreeEnergyClassic` is only a timing baseline. See [Legacy / Baseline Methods](../CANONICAL_MAP.md).
+> **Canonical MFE engine.** `CalculateMinimumFreeEnergy` / `CalculateMfeStructure` implement the full Turner 2004 model of ViennaRNA `RNAfold` (d2).  The former unsourced fixed-per-pair `CalculateMinimumFreeEnergyClassic` baseline was removed (audit A7); there is a single energy model. See [Legacy / Baseline Methods](../CANONICAL_MAP.md).
 
 | Field | Value |
 |-------|-------|
@@ -51,7 +51,7 @@ The minimum hairpin loop is 3 nucleotides (`j − i − 1 ≥ 3`) [1][2]. Loop e
 |----|-----------|---------------|
 | INV-01 | MFE ≤ 0 for every input. | The empty (open-chain) structure has ΔG° = 0 and is always in the search space; the minimum is therefore never positive [1]. |
 | INV-02 | MFE is non-increasing under suffix extension: `MFE(prefix)` ≥ `MFE(prefix + suffix)`. | Extending the sequence only adds folding options; the optimum over a superset cannot be larger [1]. |
-| INV-03 | The MFE score is deterministic: repeated evaluation of the same sequence yields the identical value. | The DP has no randomness; verified by the benchmark's determinism assertion. (The classic baseline uses a different, simplified energy model and is NOT expected to match the Turner-model score.) |
+| INV-03 | The MFE score is deterministic: repeated evaluation of the same sequence yields the identical value. | The DP has no randomness; verified by the benchmark's determinism assertion. |
 
 ### 2.5 Comparison with Related Methods
 
@@ -114,7 +114,6 @@ Turner 2004 parameter tables (kcal/mol, 37 °C) embedded in `RnaSecondaryStructu
 - `RnaSecondaryStructure.CalculateMinimumFreeEnergy(string, int)`: Zuker-style O(n³) DP MFE score.
 - `RnaSecondaryStructure.CalculateMfeStructure(string, int)` / `PredictStructureMfe(string, int)`: MFE structure by traceback (MCP `rna_mfe_structure`).
 - `RnaSecondaryStructure.PredictStructure(string, int, int, int)`: stem-loop assembly (exact exterior recursion over `FindStemLoops` candidates) + dot-bracket (MCP `predict_rna_structure`).
-- `RnaSecondaryStructure.CalculateMinimumFreeEnergyClassic(string, int)`: internal O(n³) baseline using a simplified per-pair (Nussinov-style) energy model, retained only as a timing comparator in the benchmark — it does NOT use the Turner model and is not expected to match the Turner-model score.
 
 ### 5.2 Current Behavior
 
@@ -199,7 +198,7 @@ sub-dominant; ≈ 3–4× RNAfold, not pathological. (The 2026-06-14 numbers, 10
 ### 7.3 Related Tests, Evidence, or Documents
 
 - Tests: [RnaSecondaryStructure_MinimumFreeEnergy_Tests.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/RnaSecondaryStructure_MinimumFreeEnergy_Tests.cs) — covers `INV-01`, `INV-02`
-- Performance baseline: [RnaSecondaryStructure_MFE_Benchmark.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/RnaSecondaryStructure_MFE_Benchmark.cs) — `INV-03` + timing
+- Performance baseline: [RnaSecondaryStructure_MFE_Benchmark.cs](../../../tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/RnaSecondaryStructure_MFE_Benchmark.cs) — `INV-03` + timing (scalar MFE vs MFE+traceback of the same engine)
 - Evidence: [RNA-MFE-001-Evidence.md](../../../docs/Evidence/RNA-MFE-001-Evidence.md)
 - Related algorithms: [Hairpin_Energy_Calculation](Hairpin_Energy_Calculation.md), [RNA_Base_Pairing](RNA_Base_Pairing.md)
 

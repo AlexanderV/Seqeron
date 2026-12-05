@@ -3,8 +3,8 @@
 **Test Unit ID:** RNA-ACCESS-001
 **Area:** RnaStructure
 **Algorithm:** McCaskill Unpaired (Accessibility) Probabilities
-**Status:** ☑ Validated — Stage A PASS / Stage B PASS (re-reviewed against ViennaRNA 2.7.2, 2026-11-25; local RNAplfold W/L not implemented)
-**Last Updated:** 2026-11-25
+**Status:** ☑ Validated — Stage A PASS / Stage B PASS (re-reviewed against ViennaRNA 2.7.2, 2026-11-25; windowed RNAplfold W/L implemented 2026-12-03, F28 closed)
+**Last Updated:** 2026-12-03
 
 > Independently re-validated under the two-stage protocol. See
 > `docs/Validation/reports/RNA-ACCESS-001.md` for the full Stage A/B report, the analytic
@@ -22,20 +22,21 @@
 
 ## 2. Canonical Method(s)
 
-`CalculateUnpairedProbabilities`, `CalculateRegionUnpairedProbability`
+`CalculateUnpairedProbabilities`, `CalculateRegionUnpairedProbability`, `CalculateWindowedPartition` / `CalculateWindowedUnpairedProbabilities` (RNAplfold `-W -L -u`)
 
-Also `CalculateRegionOpeningEnergy` (−RT ln P) and MCP `rna_region_accessibility`.
+Also `CalculateRegionOpeningEnergy` (−RT ln P) and MCP `rna_region_accessibility`, `rna_windowed_accessibility`.
 
-- **Source file:** `RnaSecondaryStructure.PartitionFunction.cs` (inside/outside engine `FillPartitionInside`, shared with RNA-PARTITION-001)
+- **Source file:** `RnaSecondaryStructure.PartitionFunction.cs` (inside/outside engine `FillPartitionInside` / `ComputeOutside` with band storage, shared with RNA-PARTITION-001), `RnaSecondaryStructure.WindowedPartition.cs` (window exterior `Q(a,b)`, window-summed outside weights, region probabilities)
 - **Evidence:** `docs/Evidence/RNA-ACCESS-001-Evidence.md`
-- **Test fixtures:** `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/RnaSecondaryStructure_UnpairedProbabilities_Tests.cs`, `…/RnaSecondaryStructure_RegionAccessibility_Tests.cs`, `…/Fuzzing/RnaAccessibilityFuzzTests.cs`; MCP `tests/Seqeron/Seqeron.Mcp.Analysis.Tests/RnaRegionAccessibilityTests.cs`
-- **Scope:** whole-sequence ensemble `Z_open/Z` (= RNAplfold `-u` with W, L ≥ n); sliding-window local averaging (W, L < n) is not implemented (Evidence §5).
+- **Test fixtures:** `tests/Seqeron/Seqeron.Genomics.Tests/Unit/Analysis/RnaSecondaryStructure_UnpairedProbabilities_Tests.cs`, `…/RnaSecondaryStructure_RegionAccessibility_Tests.cs`, `…/RnaSecondaryStructure_WindowedAccessibility_Tests.cs`, `…/Fuzzing/RnaAccessibilityFuzzTests.cs`; MCP `tests/Seqeron/Seqeron.Mcp.Analysis.Tests/RnaRegionAccessibilityTests.cs`, `…/RnaWindowedAccessibilityTests.cs`
+- **Scope:** `CalculateRegionUnpairedProbability` = whole-sequence ensemble `Z_open/Z` (= RNAplfold `-u` with W, L ≥ n); `CalculateWindowedPartition` = the sliding-window local average of Bernhart et al. 2006 (W, L < n), equal to the former for W = L = n (Evidence §5).
 
 ## 3. Contract / Invariants
 
 - R: 0 ≤ P(i,j) ≤ 1; Σ_j P(i,j) ≤ 1; p_unpaired(i) = 1 − Σ_j P(i,j) ∈ [0,1]; Z > 0.
 - ΔG_ensemble = −RT·ln Z ≤ MFE (same Turner-2004 model).
-- MON: region accessibility is monotone non-increasing in window length (Bernhart 2006).
+- MON: region accessibility is monotone non-increasing in window length (Bernhart 2006) for a single window (W ≥ n); with several windows the two regions are averaged over different window sets and need not be monotone.
+- WIN: windowed probabilities = mean over all windows containing the pair / region of the window ensemble (pairs span ≤ L, loops scored on the whole sequence); W > n → n, L > W → W; u ≤ W; entries with u > y + 1 are NaN / null.
 - CONS: region(L=1 @ i) = per-base p_unpaired(i); both = Z_forbid(i)/Z.
 - D: deterministic.
 
@@ -70,5 +71,14 @@ Also `CalculateRegionOpeningEnergy` (−RT ln P) and MCP `rna_region_accessibili
 | RA-EDGE | u = n = 1/Z; ends; invalid windows (null/empty, neg., > n, len ≤ 0, T ≤ 0); DNA/lower case; N; minLoop clamp / monotone | as specified |
 | RA-OPEN | opening energy = −RT ln P; 0 when no pair possible | 1e-12 |
 | MCP | `rna_region_accessibility` schema, Vienna values, delegation | — |
+| WIN-VIENNA (58 cases) | windowed `P(u nt ending at y unpaired)` vs `RNA.pfl_fold_up(seq, u, W, L)`: 11 sequences, W ∈ {10, 20, 30, 50, 80}, L ∈ {10, 15, 30, 40, 50, W}, u up to 30, 20/37/60 °C, incl. the F28 repro (end 57/30/10 = 0.1364/0.3215/0.2862, mean-over-windows 0.2016/0.3287/0.2934) | within max(0.0015, 2 %) |
+| WIN-F28 | local average ≠ mean over independent window folds | differs by > 0.007 |
+| WIN-PAIR (10 + 3) | window-averaged pair probabilities vs `RNA.pfl_fold`; span ≤ L, hairpin ≥ 3, canonical pairs, P ∈ [0,1] | 0.001 |
+| WIN-GLOBAL (4 + 3) | W = L = n equals `CalculatePartitionFunction` (pairs, per-base unpaired) and `CalculateRegionUnpairedProbability` (u ≤ 14) at 20/37/60 °C | 1e-9 |
+| WIN-ENUM (44) | exhaustive enumeration of every window (window + 2 real flanks, `CalculateFreeEnergy`), 11 sequences × 37/20/60 °C, minLoop 3 and 5 | 1e-9 |
+| WIN-PROP | probabilities ∈ [0,1], NaN where u > y+1; single-window monotone in u; span limit removes long-range pairs; poly-A = 1 | as specified |
+| WIN-CONTRACT | null / empty / too short; W < 2, L < 2, u > W, u < 0, T ≤ 0 / NaN / ∞; W > n and L > W clamped; DNA / lower case; N never pairs | as specified |
+| WIN-PERF | n = 1000, W = 80, L = 40, u = 14 completes (Debug < 30 s; Release 0.24 s) | — |
+| MCP-WIN | `rna_windowed_accessibility` schema, Vienna values (F28), null for non-fitting regions, cutoff filter, delegation, W = L = n equals `rna_region_accessibility` | — |
 
 Full unfiltered `dotnet test Seqeron.sln` — Failed: 0.

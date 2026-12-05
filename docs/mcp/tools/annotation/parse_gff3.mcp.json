@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAnnotator.ParseGff3",
-  "docRef": "Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L551",
-  "description": "Parse a GFF3 (SO spec v1.26) document into features: 1-based inclusive coordinates, percent-decoded seqid/source/type/attributes, multi-valued attributes as value lists; stops at ##FASTA; spec-invalid feature lines are skipped.",
+  "docRef": "Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L698",
+  "description": "Parse a GFF3 (SO spec v1.26) document into features: 1-based inclusive coordinates, percent-decoded seqid/source/type/attributes, multi-valued attributes (e.g. Parent=a,b) as value lists in AttributeValues. Stops at ##FASTA (or a '>' line); spec-invalid feature lines (not 9 columns, start<1 or start>end, strand not +-.?, phase not 0/1/2, malformed or repeated column-9 tags) are skipped.",
   "inputSchema": {
     "type": "object",
     "properties": {

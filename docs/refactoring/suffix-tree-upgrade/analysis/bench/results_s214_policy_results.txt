@@ -1,0 +1,76 @@
+# S2.14 package-end policy at b84f3186 (code head 72c4b31c), run_package_end_policy.sh, one stage at a time, idle machine
+18:33:00 chain start head b84f3186 stages python workflow build default persistent emproto exhaustive fuzz harness harness2 large checked
+18:33:00 S python
+18:33:02 python rc=0
+18:33:02 S workflow
+18:33:02 workflow rc=0
+18:33:02 S build
+18:34:17 build rc=0
+18:34:17 S default
+18:55:53 default rc=0
+18:55:53 skips default rc=0
+18:55:53 S persistent
+18:56:28 persistent rc=0
+18:56:28 S emproto
+19:12:42 emproto rc=0
+19:12:42 S exhaustive
+19:29:42 exhaustive rc=0
+19:29:42 S fuzz
+19:46:51 fuzz rc=0
+19:46:51 S harness
+20:03:19 harness seed 20261203 rc=0
+20:03:19 S harness2
+20:16:54 harness seed 20261204 rc=0
+20:16:54 S large
+20:35:17 large rc=0
+20:35:17 large summary rc=0
+20:35:17 S checked
+20:36:23 build checked rc=0
+20:59:39 checked rc=0
+20:59:40 skips checked rc=0
+20:59:40 ALLDONE
+
+## default
+Passed!  - Failed:     0, Passed: 12678, Skipped:    39, Total: 12717, Duration: 21 m 28 s - SuffixTree.Esa.Tests.dll (net10.0)
+## persistent
+Passed!  - Failed:     0, Passed:   672, Skipped:     0, Total:   672, Duration: 16 s - SuffixTree.Persistent.Tests.dll (net10.0)
+## emproto
+Passed!  - Failed:     0, Passed:   533, Skipped:     3, Total:   536, Duration: 15 m 29 s - SuffixTree.EmProto.Tests.dll (net10.0)
+## exhaustive
+Passed!  - Failed:     0, Passed:    82, Skipped:     0, Total:    82, Duration: 16 m 57 s - SuffixTree.Esa.Tests.dll (net10.0)
+## fuzz
+Passed!  - Failed:     0, Passed:    39, Skipped:     0, Total:    39, Duration: 17 m 7 s - SuffixTree.Esa.Tests.dll (net10.0)
+## large
+Passed!  - Failed:     0, Passed:   434, Skipped:     0, Total:   434, Duration: 18 m 20 s - SuffixTree.Esa.Tests.dll (net10.0)
+## checked
+Passed!  - Failed:     0, Passed: 12697, Skipped:    20, Total: 12717, Duration: 23 m 10 s - SuffixTree.Esa.Tests.dll (net10.0)
+## python
+Ran 51 tests in 1.353s
+
+OK
+## workflow
+all checks hold
+## skips default
+
+the skips of the run are exactly the skips of the list: holds (39 skipped, 1228 explicit not selected)
+## skips checked
+
+the skips of the run are exactly the skips of the list: holds (20 skipped, 1228 explicit not selected)
+## harness seed 20261203
+full differential fuzz: master seed 20261203, 985.9 s, 207665 cases, 0 failure(s)
+lane tiny: budget 144 s, ran 144.1 s, 5249 cases (166007 code units), 1983 skipped, 0 failure(s); first uniform:3e30080c52d19089:59:2:0, last permutation:f79d6d627a2ca4aa:46:46:0
+lane small: budget 144 s, ran 144.4 s, 938 cases (561959 code units), 381 skipped, 0 failure(s); first akb:b8809cb69d883841:134:4:72, last uniform:1ac74cf6c58395f1:351:3:0
+lane large: budget 96 s, ran 105.6 s, 73 cases (1667524 code units), 36 skipped, 0 failure(s); first abab-noise:3cf672773ba2c241:3871:4:2, last unicode-mix:6d98b23407f1fa19:50307:7:0
+lane xl: budget 36 s, ran 404.2 s, 7 cases (1684809 code units), 3 skipped, 0 failure(s); first akb:8faa1699480fd0b0:165612:257:45, last periodic-noise:90884df5774a0a66:460763:2:48
+lane corruption: budget 108 s, ran 108.4 s, 201365 cases (44684129 code units), 78187 skipped, 0 failure(s); first fibonacci:12a25c2c6aadadae:48:4:1538/SealedLeafDepth, last runs:b72aabc54d2f8dc0:23:4:3/SealedL
+lane concurrency: budget 72 s, ran 79.3 s, 33 cases (12998 code units), 0 skipped, 0 failure(s); first abab-noise:c1293f8221d4c910:627:4:8, last splice:cd4fb8795864b82e:1382:1:0; 1580 repetitions of 4 threads
+families of lane tiny: abab-noise=385, akb=423, block-copy=415, debruijn=426, fibonacci=368, periodic-noise=420, permutation=387, runs=428, skewed=381, splice=404, thue-morse=386, unicode-mix=431, uniform=395
+## harness seed 20261204
+full differential fuzz: master seed 20261204, 813.1 s, 195410 cases, 0 failure(s)
+lane tiny: budget 144 s, ran 144.1 s, 5737 cases (182880 code units), 2058 skipped, 0 failure(s); first permutation:9d558fddef98d9a5:46:46:0, last fibonacci:f874490eedcef15b:52:5:2662
+lane small: budget 144 s, ran 145.0 s, 1004 cases (591245 code units), 420 skipped, 0 failure(s); first runs:9538c99df5f3c20e:261:26:2, last splice:d0c6f5cba60a2494:69:2:0
+lane large: budget 96 s, ran 108.5 s, 77 cases (1755957 code units), 37 skipped, 0 failure(s); first runs:03d4b32d9a5ea6ca:52175:2:3, last periodic-noise:5b5446bf38544446:88160:5:21
+lane xl: budget 36 s, ran 234.6 s, 4 cases (977261 code units), 0 skipped, 0 failure(s); first abab-noise:f4507a7cd21d1f15:165669:8:26, last akb:5168afa90fc3b996:274937:4:61
+lane corruption: budget 108 s, ran 108.3 s, 188516 cases (41577133 code units), 72969 skipped, 0 failure(s); first periodic-noise:8a0aae26844ddbad:3967:1:49/SealedPayloadFlip, last periodic-noise:bb45ce91d717c1
+lane concurrency: budget 72 s, ran 72.7 s, 72 cases (21749 code units), 0 skipped, 0 failure(s); first thue-morse:412e7bdb4884ec5f:60:2:2295, last permutation:38b5049f153e1d89:521:521:0; 3160 repetitions of 4 t
+families of lane tiny: abab-noise=428, akb=437, block-copy=463, debruijn=458, fibonacci=439, periodic-noise=461, permutation=439, runs=419, skewed=416, splice=423, thue-morse=437, unicode-mix=440, uniform=477

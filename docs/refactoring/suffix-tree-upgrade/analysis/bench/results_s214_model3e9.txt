@@ -1,0 +1,41 @@
+# S2.14 the flushes of a build of 3 x 10^9 symbols modelled at 10^8 symbols: sesa build --scale-n 3000000000 (R = 266,667: 375 chunks) --lcp-tuple-bytes 1092 (32 KB x 1e8 / 3e9: 1.83 M flushes of PH4); sesa handoff open --level structure --chunk-symbols 139810 --tuple-bytes 1092 (715 chunks, 2.2 M flushes). head_opt = the code of dbe19407 with the Bench options of the package
+## model_build_head_opt
+total_s	23.124679467	s
+arena_peak	15635096	bytes
+rssanon_peak_mb	315.940864	MB
+rssanon_ph0_mb	10.252288	MB
+rssanon_ph1_mb	29.093888	MB
+rssanon_ph23_mb	173.01504	MB
+rssanon_ph45_mb	315.940864	MB
+rssanon_ph6_mb	314.126336	MB
+rssanon_seal_mb	314.130432	MB
+## model_build_new
+total_s	29.189938085	s
+arena_peak	15635096	bytes
+rssanon_peak_mb	187.973632	MB
+rssanon_ph0_mb	10.428416	MB
+rssanon_ph1_mb	25.997312	MB
+rssanon_ph23_mb	164.323328	MB
+rssanon_ph45_mb	187.973632	MB
+rssanon_ph6_mb	179.920896	MB
+rssanon_seal_mb	179.924992	MB
+## model_build_new2
+total_s	23.688612065	s
+arena_peak	15635096	bytes
+rssanon_peak_mb	194.146304	MB
+rssanon_ph0_mb	10.227712	MB
+rssanon_ph1_mb	29.253632	MB
+rssanon_ph23_mb	168.636416	MB
+rssanon_ph45_mb	194.146304	MB
+rssanon_ph6_mb	184.987648	MB
+rssanon_seal_mb	184.991744	MB
+## model_struct_head_opt
+open_structure_s	21.357487457	s
+open_structure_scratch_peak_bytes	1199707236	bytes
+open_rssanon_peak_mb	302.043136	MB
+open_result	ok	
+## model_struct_new
+open_structure_s	21.758150744	s
+open_structure_scratch_peak_bytes	1199707236	bytes
+open_rssanon_peak_mb	40.542208	MB
+open_result	ok	

@@ -16,6 +16,26 @@ public static class EsaSuffixTreeFactory
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
     public static ISuffixTree Create(string text) => CreateEsa(text);
 
+    /// <summary>
+    /// Creates the in-memory tree of a packed text (work package S2.9): no <see cref="string"/> of the text and no copy of one byte per symbol exist at any time, so the tree holds 9.25 bytes per symbol (against 12 for the tree of a string and its string), and a text that never was a string
+    /// (a managed string cannot exceed 1,073,741,791 symbols) can be indexed, up to <see cref="IndexLimits.MaxInMemoryText"/> symbols. The tree holds a share of the packed memory of its own: the caller may dispose <paramref name="text"/> at once, and the memory is released when the tree is disposed.
+    /// The answers are those of the tree of the same letters as a string, node for node.
+    /// </summary>
+    /// <param name="text">The packed text.</param>
+    /// <returns>The tree, as <see cref="ISuffixTree"/> (it is <see cref="IDisposable"/>; dispose it to release the share of the packed text).</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
+    /// <exception cref="ObjectDisposedException"><paramref name="text"/> is disposed.</exception>
+    /// <exception cref="NotSupportedException">The text is longer than <see cref="IndexLimits.MaxInMemoryText"/> symbols (the table of limits names the container route).</exception>
+    public static ISuffixTree Create(PackedDnaText text) => CreateEsa(text);
+
+    /// <summary>Creates the tree of a packed text and returns the concrete disposable type (see <see cref="Create(PackedDnaText)"/>).</summary>
+    /// <param name="text">The packed text.</param>
+    /// <returns>The tree.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
+    /// <exception cref="ObjectDisposedException"><paramref name="text"/> is disposed.</exception>
+    /// <exception cref="NotSupportedException">The text is longer than <see cref="IndexLimits.MaxInMemoryText"/> symbols.</exception>
+    public static EsaSuffixTree CreateEsa(PackedDnaText text) => EsaSuffixTree.Build(text);
+
     /// <summary>Creates the tree of a text source.</summary>
     /// <param name="text">The text source; a <see cref="StringTextSource"/> is used without a copy, any other source is read once.</param>
     /// <returns>The tree, as <see cref="ISuffixTree"/> (it is <see cref="IDisposable"/>).</returns>

@@ -22,7 +22,7 @@ public class FindTandemRepeatsTests
         Assert.Throws<ArgumentException>(() => ChromosomeTools.FindTandemRepeats(null!));
         Assert.Throws<ArgumentException>(() => ChromosomeTools.FindTandemRepeats(seqs, minUnitLength: 0));
         Assert.Throws<ArgumentException>(() => ChromosomeTools.FindTandemRepeats(seqs, minUnitLength: 5, maxUnitLength: 2));
-        Assert.Throws<ArgumentException>(() => ChromosomeTools.FindTandemRepeats(seqs, minCopies: 0));
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.FindTandemRepeats(seqs, minCopies: -1));
         Assert.Throws<ArgumentException>(() => ChromosomeTools.FindTandemRepeats(seqs, minScore: 0));
     }
 
@@ -62,5 +62,32 @@ public class FindTandemRepeatsTests
 
         // Minscore above the alignment score (81) rejects it.
         Assert.That(ChromosomeTools.FindTandemRepeats(seqs, 2, 50, 3, minScore: 82).Items, Is.Empty);
+    }
+
+    [Test]
+    public void FindTandemRepeats_TrfParameters_AreForwarded()
+    {
+        var seqs = new List<NamedSequence> { new("s", "GATTACAGGT" + string.Concat(Enumerable.Repeat("ACGTTGCAAT", 3)) + "ACG" + string.Concat(Enumerable.Repeat("ACGTTGCAAT", 4)) + "TTGAC") };
+        var expected = Seqeron.Genomics.Chromosome.GenomeAssemblyAnalyzer.FindTandemRepeats(
+            seqs.Select(x => (x.Id, x.Sequence)), 2, 100, 0, 30,
+            new Seqeron.Genomics.Analysis.TandemRepeatsFinderParameters { MatchWeight = 2, MismatchPenalty = 3, IndelPenalty = 3, MatchProbability = 75, IndelProbability = 20, MinScore = 30, MaxPeriod = 100 })
+            .Select(r => (r.SequenceId, r.Start, r.End, r.Unit)).ToList();
+
+        var got = ChromosomeTools.FindTandemRepeats(seqs, 2, 100, 0, 30, match: 2, mismatch: 3, indel: 3, matchProbability: 75, indelProbability: 20).Items
+            .Select(r => (r.SequenceId, r.Start, r.End, r.Unit)).ToList();
+
+        Assert.That(expected, Is.Not.Empty);
+        Assert.That(got, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void FindTandemRepeats_InvalidTrfParameters_Throw()
+    {
+        var seqs = new List<NamedSequence> { new("s", "ACGT") };
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.FindTandemRepeats(seqs, match: 0));
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.FindTandemRepeats(seqs, mismatch: 0));
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.FindTandemRepeats(seqs, indel: 0));
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.FindTandemRepeats(seqs, matchProbability: 70));
+        Assert.Throws<ArgumentException>(() => ChromosomeTools.FindTandemRepeats(seqs, indelProbability: 101));
     }
 }

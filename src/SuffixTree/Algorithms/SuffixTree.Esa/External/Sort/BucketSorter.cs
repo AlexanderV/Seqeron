@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 
@@ -33,6 +32,9 @@ internal sealed record SortOptions
 
     /// <summary>The ledger of the scratch bytes (null = a private one over <see cref="Counters"/>).</summary>
     internal ScratchLedger? Ledger { get; init; }
+
+    /// <summary>The pool of the write buffers of the position writers (S2.14b; null = a private one that the sort empties when it ends). A test passes its own to read its counters.</summary>
+    internal PositionBuffers? Buffers { get; init; }
 
     /// <summary>Shared cap of the native working buffers (null = unlimited).</summary>
     internal ArenaBudget? Budget { get; init; }
@@ -119,7 +121,7 @@ internal sealed class BucketSorter
         string dir = Path.GetFullPath(options.ScratchDir);
         bool createdRoot = !Directory.Exists(dir);
         ScratchLedger ledger = options.Ledger ?? new ScratchLedger(options.Counters);
-        var files = new PositionFiles(dir, options.FilePrefix, ledger, options.Counters);
+        var files = new PositionFiles(dir, options.FilePrefix, ledger, options.Counters, options.Buffers);
         try
         {
             Directory.CreateDirectory(dir);
@@ -133,6 +135,7 @@ internal sealed class BucketSorter
         }
         finally
         {
+            files.Buffers.Clear(); // the arrays of the write buffers are the garbage of a sort that has ended
             if (createdRoot) DeleteEmptyDirectoryQuietly(dir);
         }
     }
@@ -154,7 +157,11 @@ internal sealed class BucketSorter
         }
         Worker(main);
         foreach (Thread th in extra) th.Join();
-        if (_pool.Error is { } error) ExceptionDispatchInfo.Capture(error).Throw();
+        if (_pool.Error is { } error)
+        {
+            foreach (BuildTask left in _pool.Drain()) left.Bucket.Dispose(); // the buckets that nobody sorted: their write buffers go back to the pool of the sort and their files are removed
+            ExceptionDispatchInfo.Capture(error).Throw();
+        }
         return _stats;
     }
 
@@ -275,7 +282,7 @@ internal sealed class BucketSorter
             try
             {
                 for (int b = 0; b < fan; b++) writers[b] = new PosWriter(_files, _o.SpillBytes, (int)Math.Min((m / fan) + 16, 1 << 16));
-                chunk = ArrayPool<uint>.Shared.Rent(1 << 14);
+                chunk = _files.Buffers.Rent(1 << 14);
                 for (long start = 0; start < m; start += 1 << 14)
                 {
                     _o.Trace?.Invoke("scan"); // a point at which a test fails the partition after some of the writers hold files
@@ -336,7 +343,7 @@ internal sealed class BucketSorter
             finally
             {
                 foreach (PosWriter? w in writers) w?.Dispose();
-                if (chunk is not null) ArrayPool<uint>.Shared.Return(chunk);
+                if (chunk is not null) _files.Buffers.Return(chunk);
             }
         }
         throw new InvalidOperationException("the partition of a bucket did not shrink in 64 attempts");

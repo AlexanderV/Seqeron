@@ -54,4 +54,16 @@ public class RepeatContentTests
             Assert.That(rc.RepeatClassLengths["SINE"], Is.EqualTo(50));
         });
     }
+
+    [Test]
+    public void RepeatContent_EqualStart_LongerAnnotationCredited_AndUncertainClassGrouping()
+    {
+        var rc = ChromosomeTools.RepeatContent(
+            new List<SourceGa.RepeatAnnotation> { R(0, 9, "LINE"), R(0, 99, "SINE") }, 1000);
+        Assert.That((rc.TotalRepeatLength, rc.RepeatClassLengths["SINE"], rc.RepeatClassLengths["LINE"]), Is.EqualTo((100L, 100L, 0L)));
+
+        var grouped = ChromosomeTools.RepeatContent(
+            new List<SourceGa.RepeatAnnotation> { R(0, 9, "LINE"), R(20, 24, "LINE?") }, 1000, groupUncertainClasses: true);
+        Assert.That(grouped.RepeatClassLengths, Is.EqualTo(new Dictionary<string, long> { ["LINE"] = 15 }));
+    }
 }

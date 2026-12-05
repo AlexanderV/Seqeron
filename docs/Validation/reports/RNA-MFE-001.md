@@ -1,7 +1,7 @@
 # Validation Report: RNA-MFE-001 — RNA Minimum Free Energy (Zuker–Stiegler DP, Turner 2004)
 
 - **Validated:** 2026-06-16   **Area:** RnaStructure
-- **Canonical method(s):** `RnaSecondaryStructure.CalculateMinimumFreeEnergy(string, int)`, `RnaSecondaryStructure.PredictStructure(string, int, int, int)` (internal `CalculateMinimumFreeEnergyClassic` is a benchmark-only baseline)
+- **Canonical method(s):** `RnaSecondaryStructure.CalculateMinimumFreeEnergy(string, int)`, `RnaSecondaryStructure.PredictStructure(string, int, int, int)`
 - **Stage A verdict:** PASS
 - **Stage B verdict:** PASS-WITH-NOTES
 - **End-state:** ✅ CLEAN
@@ -75,7 +75,7 @@ The AU-end penalty is applied **once** (inner closing pair facing the loop); the
 Every fold matches ViennaRNA's optimal structure; energy differences are exactly the documented Turner-table-vs-compiled-param rounding and the ML-unpaired-cost=0 simplification (ASM-04). This independently confirms the DP is a correct global-optimum Zuker–Stiegler/Turner MFE, not a heuristic that happens to hit −1.41.
 
 ### Variant/delegate consistency
-`PredictStructure("CACAAAAAAAUGUG")` (greedy heuristic) returns the same `((((......))))` / 4 pairs C-G,A-U,C-G,A-U. `CalculateMinimumFreeEnergyClassic` is a non-Turner Nussinov-style baseline used only by the `[Explicit]` benchmark for timing/determinism (INV-03) — correctly not asserted to match the Turner score.
+`PredictStructure("CACAAAAAAAUGUG")` (greedy heuristic) returns the same `((((......))))` / 4 pairs C-G,A-U,C-G,A-U. (The former non-Turner `CalculateMinimumFreeEnergyClassic` baseline was removed in audit A7.)
 
 ### Test quality audit (HARD gate)
 - **M1/M2** assert the exact NNDB worked-example per-term sums (−1.41 / −1.91) `.Within(1e-9)` plus the one-decimal NNDB totals (−1.4 / −1.9). Sourced literals (NNDB pages retrieved this session), not code echoes — a wrong implementation returning any other value fails. ✓

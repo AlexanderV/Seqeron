@@ -23,7 +23,10 @@ public class GenomeAssemblyAnalyzer_MutationKillers5_Tests
         // (> 10%) ⇒ "High N content".
         string seq = RandomFrom("ACGT", 250, 1) + new string('N', 100) + RandomFrom("ACGT", 250, 3);
         var regions = FindSuspiciousRegions(new[] { ("s", seq) }).ToList();
-        Assert.That(regions.Any(r => r.Reason.Contains("High N content")), Is.True);
+        // Window [250,749] of 500 holds 100 N; the trailing 350-bp window [250,599] holds 100/350.
+        Assert.That(regions, Has.Count.EqualTo(1));
+        Assert.That((regions[0].Start, regions[0].End, regions[0].Reason), Is.EqualTo((0, 599, "High N content")));
+        Assert.That(regions[0].MaxNFraction, Is.EqualTo(100.0 / 350.0).Within(1e-12));
     }
 
     [Test]
@@ -33,7 +36,10 @@ public class GenomeAssemblyAnalyzer_MutationKillers5_Tests
         // either half deviate by ≈0.25 (> 0.15) ⇒ "GC deviation". Both halves stay complex (4 bases).
         string seq = RandomFrom("GGGCCCAT", 1000, 1) + RandomFrom("AAATTTGC", 1000, 2);
         var regions = FindSuspiciousRegions(new[] { ("s", seq) }).ToList();
-        Assert.That(regions.Any(r => r.Reason.Contains("GC deviation")), Is.True);
+        Assert.That(regions, Has.Count.EqualTo(1));
+        Assert.That((regions[0].Start, regions[0].End), Is.EqualTo((0, 1999)));
+        Assert.That(regions[0].Reason, Is.EqualTo("GC deviation; Low complexity"));
+        Assert.That(regions[0].MaxGcDeviation, Is.GreaterThan(0.15));
     }
 
     [Test]

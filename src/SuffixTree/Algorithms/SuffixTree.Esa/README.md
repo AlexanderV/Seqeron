@@ -19,7 +19,7 @@ for texts that do not fit the heap (build the container offline), and for code t
 |---|---|---|---|---|
 | build 10 Mbp random DNA, 1 thread | 14.6 s | 14.9 s | **1.138 s** [1.118-1.174] (public `CreateEsa` 0.841 s [0.832-0.907]) | 2.33 s [2.04-2.39] at 10^7, 4 threads; 17.9 s [15.9-19.4] at 10^8, 4 threads |
 | size per character | 169 B (+2 B text) | 56.2 B (file) | **10.00 B** (+2 B for the caller's string it shares) | 9.25 B (core) / 13.25 B (with the Psi section) on disk |
-| peak memory of the build | 1,761 MB | 1,179 MB (46 MB anonymous) | 153.8 MB (15.4 B/char) | RssAnon 253 MB [247-256] at 10^8 (286 MB on genome-like text; gate 320 MB), whatever n |
+| peak memory of the build | 1,761 MB | 1,179 MB (46 MB anonymous) | 153.8 MB (15.4 B/char) | RssAnon 253 MB [247-256] at 10^8 (286 MB on genome-like text; gate 320 MB) in S1; since S2.14b 153 MB at 10^8, 159 MB at 5x10^8, 158 MB at 10^9 and 162 MB at 1.5x10^9 (measured: flat above 5x10^8; the blocks that a phase frees are returned to the system, the write buffers of PH3 are reused, the managed garbage is bounded: see PROGRESS-S2.md) |
 | count of 20-mers, 1 thread | 589,810 /s | 388,371 /s | 647,176 /s [611,792-824,474] | 1.00-1.03 of the in-memory tree on DNA, 4 threads (0.93 on a 20-letter text) |
 | locate of 1,000 8-mers | 49,653 patterns/s | 39,943 patterns/s | 990,228 patterns/s [876,565-1,627,933] (`FindAllOccurrences`); 2,173,239 /s with the lazy `Locate` | as in memory |
 | alphabet | UTF-16 | UTF-16 (ASCII stored in 1 B) | UTF-16 | **bytes only (0-255)** |
@@ -60,6 +60,22 @@ tree.LongestRepeatedSubstring();                        // "abra"
 ```
 
 `EsaSuffixTreeFactory.Create(string)` returns the same tree typed as `ISuffixTree`, which is not `IDisposable`: use `CreateEsa` (or cast) to write `using`.
+
+### A text that is not a string: the packed text
+
+```csharp
+using PackedDnaText text = PackedDnaText.Pack("ACGTNACGT".AsSpan());          // 3 bits per symbol: A, C, G, N, T are five letters; a text of ACGT alone takes 2 bits, a quarter of a byte per symbol
+using EsaSuffixTree tree = EsaSuffixTreeFactory.CreateEsa(text);               // SA 4 + LCP 1 + CHILD 4 + the text 0.25 = 9.25 bytes per symbol; no string, no one-byte-per-symbol copy
+text.Dispose();                                                                // the tree holds a share of the memory of its own: it goes when the tree is disposed
+
+using PackedDnaText made = PackedDnaText.Create(5_000_000L, (chunk, start) =>        // a text made chunk by chunk, never a string: Create goes beyond the 1,073,741,791 symbols that a string can hold
+{
+    for (int i = 0; i < chunk.Length; i++) chunk[i] = "ACGT"[(int)(((start + i) * 2654435761L >> 13) & 3)];
+});
+using PackedDnaText ofFile = PackedDnaText.OpenContainer("genome.sesa");       // the TEXT section of a container, mapped read-only: nothing is copied
+```
+
+`PackedDnaText` holds at most `PackedDnaText.MaxLetters` = 8 distinct letters (the ACGT of a genome, N or the ambiguity codes as far as eight go) at `b = max(1, ceil(log2 sigma))` bits per symbol (the rule of the TEXT section of a container; one or two letters take one bit, three or four two, five to eight three) in native memory, in the layout of that section (a big-endian bit stream and 64 zero bytes of padding), so that a packed text and the TEXT section of a container of the same text are the same bytes. A ninth letter is an `ArgumentException` that names the reason; a protein goes through `Create(string)`. The tree answers as the tree of the same letters as a string, node for node; its limit is `IndexLimits.MaxInMemoryText` (the suffix array is one array). `Create` takes a generator because the alphabet is known only at the end: the text is packed at 3 bits as it comes and again at 2 (or 1) in the same memory when the end shows fewer letters.
 
 ### Walk the tree: extend a match, count it, page through its positions
 
@@ -228,11 +244,11 @@ One table of the sizes (review row R10: the library had five different maxima an
 | `IndexLimits.PackHeapLimit` | 268,435,456 | the inverse suffix array of a container on the heap: `RankOf`, `ExtendLeft`, and the suffix link of a container without PSI | `IndexSupport.Unsupported`; `NotSupportedException` at the member |
 | `IndexLimits.MaxString` | 1,073,741,791 | a string that a member of a tree over a container returns (`LongestRepeatedSubstring`, `GetAllSuffixes`, `Text.Substring`, `Text.ToString`) | `NotSupportedException` at the member |
 | `IndexLimits.MaxUkkonenText` | 1,073,741,823 | the Ukkonen tree, the v6 persistent tree and `EsaSuffixTreeFactory.Create(ITextSource)` (the node count 2n + 1 is an `int`) | `ArgumentException` at the factory |
-| `IndexLimits.MaxInMemoryText` | 2,147,483,590 | the in-memory ESA (its suffix array of n + 1 entries is one array: `Array.MaxLength - 1`) | `NotSupportedException` at the builder |
+| `IndexLimits.MaxInMemoryText` | 2,147,483,590 | the in-memory ESA, of a string and of a `PackedDnaText` (its suffix array of n + 1 entries is one array: `Array.MaxLength - 1`) | `NotSupportedException` at the builder |
 | `IndexLimits.MaxFacadeText` | 2,147,483,590 | the 32-bit `ISuffixTree` surface over a container: `SuffixIndexFactory.Open`, `EsaSuffixTreeFactory.Open` | `NotSupportedException` that names `OpenIndex` |
 | `IndexLimits.MaxContainer4` | 4,294,967,292 | a container with 4-byte positions: what the builder writes and `SuffixIndexFactory.OpenIndex` opens | `InvalidDataException` at the header reader; `NotSupportedException` at the builder |
 | `IndexLimits.MaxStructureLevel` | 68,719,476,736 | the `Structure` validation level (the permutation bitmap of its linear pass is one array) | `NotSupportedException` at `Open` |
-| `IndexLimits.MaxContainer5` | 1,099,511,627,772 | a container with 5-byte positions (format 1.1): what the reader opens (`SuffixIndexFactory.OpenIndex`); the builder does not write it | `InvalidDataException` at the header reader (`TEXT_LEN` above the limit) |
+| `IndexLimits.MaxContainer5` | 1,099,511,627,772 | a container with 5-byte positions (format 1.1): what the reader opens (`SuffixIndexFactory.OpenIndex`); the builder does not write it; and a `PackedDnaText` (the longest TEXT section) | `InvalidDataException` at the header reader (`TEXT_LEN` above the limit); `NotSupportedException` at `PackedDnaText.Create` |
 <!-- INDEX-LIMITS-TABLE:END -->
 
 ### What the code promises

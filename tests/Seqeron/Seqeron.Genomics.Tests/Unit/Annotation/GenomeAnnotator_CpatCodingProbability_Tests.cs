@@ -244,6 +244,34 @@ public class GenomeAnnotator_CpatCodingProbability_Tests
     }
 
     [Test]
+    public void PredictCodingProbabilityWithBest_EqualsSeparateCalls_ForBothSelectionModes()
+    {
+        var model = SyntheticModel();
+        var options = new CpatOptions { SearchAntisense = true, MinOrfLength = 30 };
+        foreach (string seq in new[] { T1, T2, T3, T4, T5 })
+            foreach (bool byLength in new[] { false, true })
+            {
+                var (candidates, bestIndex) = PredictCodingProbabilityWithBest(seq, model, options, byLength);
+                Assert.That(candidates, Is.EqualTo(PredictCodingProbability(seq, model, options)));
+                var best = PredictBestCodingOrf(seq, model, options, byLength);
+                if (best is null)
+                    Assert.That(bestIndex, Is.EqualTo(-1));
+                else
+                    Assert.That(candidates[bestIndex], Is.EqualTo(best));
+            }
+    }
+
+    [Test]
+    public void DefaultCodonLists_AreSharedAndMatchCpatDefaults()
+    {
+        Assert.That(CpatDefaultStopCodons, Is.EqualTo(new[] { "TAG", "TAA", "TGA" }));
+        Assert.That(CpatDefaultStartCodons, Is.EqualTo(new[] { "ATG" }));
+        Assert.That(new CpatOptions().StopCodons, Is.SameAs(CpatDefaultStopCodons));
+        Assert.That(new CpatTrainingOptions().StopCodons, Is.SameAs(CpatDefaultStopCodons));
+        Assert.That(new CpatTrainingOptions().StartCodons, Is.SameAs(CpatDefaultStartCodons));
+    }
+
+    [Test]
     public void InvalidArguments_Throw()
     {
         var model = SyntheticModel();

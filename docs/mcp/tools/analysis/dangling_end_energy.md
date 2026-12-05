@@ -33,6 +33,7 @@ over A/C/G/U (ViennaRNA's 'N' column); a non-canonical closing pair returns `0.0
 | `closingBase3` | string | Yes | Closing pair 3' base (length-1) |
 | `danglingBase` | string | Yes | Dangling base (length-1) |
 | `is3Prime` | boolean | Yes | True for a 3' dangle, false for 5' |
+| `temperature` | number | No | Absolute temperature in Kelvin (default 310.15 = 37 °C); Turner 2004 parameters rescaled with their enthalpies |
 
 ## Output Schema
 

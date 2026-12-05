@@ -210,3 +210,7 @@ Reference numbers (exact `Fraction`, QUAST float agrees to 1e-9 relative): `{100
 A3-2 numbers and sources are in ASSEMBLY-GAPS-001-Evidence (R1-WP4 addendum): QUAST `correct_seq` maps every IUPAC code to N and `GC_content` uses `len - count('N')`.
 
 Harness: `tools/review/oracles/B10/wp4_oracle.py OUT.json 1500 SEED` writes cases with the expected values; a small console project (project references to Seqeron.Genomics.Alignment/Chromosome, scratch only) runs the C# side on the same JSON and `compare_wp4.py` compares. Seeds 20261125, 7, 8, 9, 10, 11, 12 (~7125 cases each: 1500 DBG, 375 CORRECT, 1500 STATS/GAPS, 1500 auN/auNG, 1500 BWA trim, 750 scaffold): all identical.
+
+## R1-WP28 addendum (2026-12-03): MCP surface audit (A16-1, A16-2, A16-3)
+
+New wrappers `filter_by_length` and `sort_by_length` (`FilterByLength`, `SortByLength`). Sources: QUAST `--min-contig` (`len(seq) >= min_contig`) and `seqkit seq -m/-M` for the inclusive bounds; the sort is LINQ's stable `OrderByDescending` / `OrderBy`. Checked by hand on lengths 4,6,2,6,1 (ids a..e; d = ACGTNN, N counted): [2,4] keeps a, c; descending order b, d, a, c, e.

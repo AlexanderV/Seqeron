@@ -1,0 +1,704 @@
+using System.Text;
+using Seqeron.Genomics.Core;
+
+namespace Seqeron.Genomics.Alignment;
+
+/// <summary>
+/// Read placement for <see cref="CalculateCoverage(string, IReadOnlyList{string}, int, bool, bool, int, IReadOnlyList{string}?, int, int, ReadPlacementOptions?)"/>:
+/// Bowtie 2 gapped end-to-end / local alignment (affine gaps, quality-aware mismatches, gap barrier, <c>--score-min</c>)
+/// and the seed index that prunes the exhaustive scan without changing its result.
+/// </summary>
+public static partial class SequenceAssembler
+{
+    /// <summary>Bowtie 2 alignment mode: <c>--end-to-end</c> (default, the whole read aligns) or <c>--local</c> (soft clipping).</summary>
+    public enum PlacementMode
+    {
+        /// <summary>Whole read aligned, no clipping; match bonus 0 (<c>--ma</c> is forced to 0 in this mode by <c>bt2_search.cpp</c>).</summary>
+        EndToEnd,
+
+        /// <summary>Best local alignment with soft clipping; match bonus <c>--ma 2</c>, <c>--score-min G,20,8</c>.</summary>
+        Local,
+    }
+
+    /// <summary>
+    /// A Bowtie 2 <c>SimpleFunc</c> (<c>simple_func.h</c>): <c>f(x) = Constant + Coefficient · g(x)</c> with g = 1 (<c>C</c>),
+    /// x (<c>L</c>), √x (<c>S</c>) or ln x (<c>G</c>); the result is truncated toward zero (<c>(T)ret</c>), as for
+    /// <c>--score-min</c>, e.g. <c>L,-0.6,-0.6</c> or <c>G,20,8</c>.
+    /// </summary>
+    public readonly record struct BowtieFunction(char Type, double Constant, double Coefficient)
+    {
+        /// <summary>End-to-end default <c>--score-min L,-0.6,-0.6</c> (the float constants widened to double, as in <c>scoring.h</c>).</summary>
+        public static BowtieFunction EndToEndScoreMin { get; } = new('L', (double)-0.6f, (double)-0.6f);
+
+        /// <summary>Local default <c>--score-min G,20,8</c>.</summary>
+        public static BowtieFunction LocalScoreMin { get; } = new('G', 20.0, 8.0);
+
+        /// <summary>The function value at <paramref name="x"/> (the read length) truncated toward zero.</summary>
+        public long Truncate(double x)
+        {
+            double g = Type switch
+            {
+                'C' => 0.0,
+                'L' => x,
+                'S' => Math.Sqrt(x),
+                'G' => Math.Log(x),
+                _ => throw new ArgumentException($"Function type '{Type}' must be C, L, S or G.", nameof(Type)),
+            };
+            return (long)(Constant + Coefficient * g);
+        }
+
+        /// <summary>Parses a Bowtie 2 function string <c>T,constant,coefficient</c> (T = C/L/S/G or Constant/Linear/Sqrt/Log).</summary>
+        public static BowtieFunction Parse(string text)
+        {
+            ArgumentNullException.ThrowIfNull(text);
+            string[] tokens = text.Split(',');
+            if (tokens.Length != 3)
+                throw new ArgumentException($"'{text}' is not of the form T,constant,coefficient (e.g. L,-0.6,-0.6).", nameof(text));
+            char type = tokens[0].Trim() switch
+            {
+                "C" or "Constant" => 'C',
+                "L" or "Linear" => 'L',
+                "S" or "Sqrt" => 'S',
+                "G" or "Log" => 'G',
+                _ => throw new ArgumentException($"Function type '{tokens[0]}' must be C, L, S or G.", nameof(text)),
+            };
+            if (!double.TryParse(tokens[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double c)
+                || !double.TryParse(tokens[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double k))
+                throw new ArgumentException($"'{text}' has a non-numeric constant or coefficient.", nameof(text));
+            return new BowtieFunction(type, c, k);
+        }
+    }
+
+    /// <summary>
+    /// Opt-in gapped placement model of <see cref="CalculateCoverage(string, IReadOnlyList{string}, int, bool, bool, int, IReadOnlyList{string}?, int, int, ReadPlacementOptions?)"/>,
+    /// following Bowtie 2 (<c>scoring.h</c>, <c>bt2_search.cpp</c>, <c>aligner_seed_policy.cpp</c>, <c>aligner_swsse_ee_u8.cpp</c>):
+    /// <c>--rdg 5,3</c> / <c>--rfg 5,3</c> (a gap of length n costs open + n·extend), <c>--mp 6,2</c> (quality-aware mismatch),
+    /// <c>--np 1</c>, <c>--n-ceil L,0,0.15</c>, <c>--gbar 4</c>, <c>--score-min</c>, and in local mode <c>--ma 2</c>.
+    /// </summary>
+    public sealed record ReadPlacementOptions
+    {
+        /// <summary>End-to-end (default) or local alignment.</summary>
+        public PlacementMode Mode { get; init; } = PlacementMode.EndToEnd;
+
+        /// <summary><c>--rdg</c> constant: read gap = a gap in the read (a reference base the read lacks, SAM <c>D</c>).</summary>
+        public int ReadGapOpen { get; init; } = 5;
+
+        /// <summary><c>--rdg</c> linear term per gap position.</summary>
+        public int ReadGapExtend { get; init; } = 3;
+
+        /// <summary><c>--rfg</c> constant: reference gap = a gap in the reference (an extra read base, SAM <c>I</c>).</summary>
+        public int RefGapOpen { get; init; } = 5;
+
+        /// <summary><c>--rfg</c> linear term per gap position.</summary>
+        public int RefGapExtend { get; init; } = 3;
+
+        /// <summary><c>--mp</c> maximum mismatch penalty (Phred ≥ 40).</summary>
+        public int MaxMismatchPenalty { get; init; } = BowtieMaxMismatchPenalty;
+
+        /// <summary><c>--mp</c> minimum mismatch penalty (Phred 0).</summary>
+        public int MinMismatchPenalty { get; init; } = BowtieMinMismatchPenalty;
+
+        /// <summary><c>--np</c>: penalty for a column where the read or the reference is not A/C/G/T.</summary>
+        public int NPenalty { get; init; } = BowtieNPenalty;
+
+        /// <summary><c>--ma</c>: match bonus; null = 0 end-to-end, 2 local. Ignored (0) in end-to-end mode, as Bowtie 2 does.</summary>
+        public int? MatchBonus { get; init; }
+
+        /// <summary><c>--gbar</c> (≥ 1): no gap within this many read positions of either end of the read.</summary>
+        public int GapBarrier { get; init; } = 4;
+
+        /// <summary><c>--score-min</c>; null = <see cref="BowtieFunction.EndToEndScoreMin"/> or <see cref="BowtieFunction.LocalScoreMin"/>.</summary>
+        public BowtieFunction? ScoreMin { get; init; }
+
+        /// <summary><c>--n-ceil</c> fraction of the read length (constant 0): maximum number of N columns, default 0.15.</summary>
+        public double NCeilFraction { get; init; } = 0.15f;
+
+        /// <summary>samtools depth <c>-J</c>: count the reference positions of deletions (CIGAR D). Default false (not counted).</summary>
+        public bool IncludeDeletions { get; init; }
+
+        /// <summary>Bowtie 2 <c>--end-to-end</c> defaults.</summary>
+        public static ReadPlacementOptions EndToEnd { get; } = new();
+
+        /// <summary>Bowtie 2 <c>--local</c> defaults (<c>--ma 2</c>, <c>--score-min G,20,8</c>).</summary>
+        public static ReadPlacementOptions Local { get; } = new() { Mode = PlacementMode.Local };
+
+        internal bool IsLocal => Mode == PlacementMode.Local;
+
+        internal int EffectiveMatchBonus => IsLocal ? MatchBonus ?? 2 : 0;
+
+        internal BowtieFunction EffectiveScoreMin => ScoreMin ?? (IsLocal ? BowtieFunction.LocalScoreMin : BowtieFunction.EndToEndScoreMin);
+
+        internal long PerfectScore(int readLength) => (long)readLength * EffectiveMatchBonus;
+
+        /// <summary>Minimum valid alignment score for a read of <paramref name="readLength"/> (<c>setupMinScores</c>: clamped to ≥ 0 locally, ≤ 0 end-to-end).</summary>
+        internal int MinScore(int readLength)
+        {
+            long raw = EffectiveScoreMin.Truncate(readLength);
+            long clamped = IsLocal ? Math.Max(raw, 0) : Math.Min(raw, 0);
+            return (int)Math.Clamp(clamped, int.MinValue / 8, int.MaxValue / 8);
+        }
+
+        internal void Validate()
+        {
+            if (!Enum.IsDefined(Mode)) throw new ArgumentException("Unknown placement mode.");
+            if (ReadGapOpen < 0 || RefGapOpen < 0) throw new ArgumentException("ReadGapOpen: Gap open penalties must be >= 0.");
+            if (ReadGapExtend < 1 || RefGapExtend < 1) throw new ArgumentException("ReadGapExtend: Gap extension penalties must be >= 1.");
+            if (MinMismatchPenalty < 1 || MaxMismatchPenalty < MinMismatchPenalty)
+                throw new ArgumentException("MaxMismatchPenalty: Mismatch penalties must satisfy 1 <= min <= max.");
+            if (NPenalty < 0) throw new ArgumentException("NPenalty: The N penalty must be >= 0.");
+            if (MatchBonus is < 0) throw new ArgumentException("MatchBonus: The match bonus must be >= 0.");
+            if (GapBarrier < 1) throw new ArgumentException("GapBarrier: The gap barrier must be >= 1.");
+            if (double.IsNaN(NCeilFraction) || NCeilFraction < 0) throw new ArgumentException("NCeilFraction: The N ceiling fraction must be >= 0.");
+        }
+    }
+
+    /// <summary>
+    /// Primary alignment of a read produced by <see cref="AlignRead"/>.
+    /// </summary>
+    /// <param name="Position">0-based reference position of the first aligned (non-clipped) base.</param>
+    /// <param name="ReferenceEnd">0-based exclusive reference end of the aligned span (M and D columns).</param>
+    /// <param name="Reverse">The read aligned as its reverse complement (SAM flag 16); the CIGAR is in reference orientation.</param>
+    /// <param name="Cigar">SAM CIGAR with <c>S</c> (local mode), <c>M</c>, <c>I</c> (reference gap), <c>D</c> (read gap).</param>
+    /// <param name="Score">Bowtie 2 alignment score (≤ 0 end-to-end).</param>
+    /// <param name="SecondBestScore">Score of the best alignment sharing no cell with it, or null.</param>
+    /// <param name="Mapq">Bowtie 2 <c>BowtieMapq2</c> mapping quality.</param>
+    /// <param name="Matches">Columns with two equal unambiguous bases.</param>
+    public readonly record struct ReadAlignment(
+        int Position, int ReferenceEnd, bool Reverse, string Cigar, int Score, int? SecondBestScore, int Mapq, int Matches);
+
+    /// <summary>
+    /// Places one read with the gapped Bowtie 2 model of <see cref="ReadPlacementOptions"/> (primary alignment, second-best score and
+    /// MAPQ). Exhaustive within the pigeonhole seed windows (see <see cref="CalculateCoverage(string, IReadOnlyList{string}, int, bool, bool, int, IReadOnlyList{string}?, int, int, ReadPlacementOptions?)"/>);
+    /// null when no valid alignment exists.
+    /// </summary>
+    /// <param name="reference">Reference (case-insensitive).</param>
+    /// <param name="read">Read.</param>
+    /// <param name="options">Placement model.</param>
+    /// <param name="includeReverseComplement">Also align the reverse complement.</param>
+    /// <param name="quality">Optional FASTQ quality string of the read (sets the mismatch penalty).</param>
+    /// <param name="phredOffset">ASCII offset of <paramref name="quality"/>.</param>
+    public static ReadAlignment? AlignRead(
+        string reference, string read, ReadPlacementOptions options, bool includeReverseComplement = true,
+        string? quality = null, int phredOffset = PhredAsciiOffset) =>
+        AlignReadCore(reference, read, options, includeReverseComplement, quality, phredOffset, useSeedIndex: true);
+
+    internal static ReadAlignment? AlignReadCore(
+        string reference, string read, ReadPlacementOptions options, bool includeReverseComplement,
+        string? quality, int phredOffset, bool useSeedIndex)
+    {
+        ArgumentNullException.ThrowIfNull(reference);
+        ArgumentNullException.ThrowIfNull(read);
+        ArgumentNullException.ThrowIfNull(options);
+        options.Validate();
+        IReadOnlyList<byte>? phred = quality is null ? null : new QualitySequence(read, quality, phredOffset).Qualities;
+        var ctx = new PlacementContext(reference, useSeedIndex);
+        var hit = PlaceReadGapped(ctx, read, phred, 1, includeReverseComplement, false, 0, options, out int? second, out int mapq, alwaysSecond: true);
+        return hit is null ? null : new ReadAlignment(hit.RefStart, hit.RefEnd, hit.Reverse, hit.Cigar, hit.Score, second, mapq, hit.Matches);
+    }
+
+    /// <summary>
+    /// <see cref="BowtieMapq2(int, int?, int)"/> for a read aligned under <paramref name="options"/>: perfect score = length × match bonus
+    /// (0 end-to-end), minimum score = the unclamped <c>--score-min</c> value (<c>unique.h</c> uses <c>scoreMin_</c> directly), and in
+    /// local mode the separate local table of <c>unique.h</c> (44/42/41/36/28/24/22 without a second-best alignment, …).
+    /// </summary>
+    public static int BowtieMapq2(int bestScore, int? secondBestScore, int readLength, ReadPlacementOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        long scMin = options.EffectiveScoreMin.Truncate(readLength);
+        long diff = Math.Max(1L, options.PerfectScore(readLength) - scMin);
+        long bestOver = bestScore - scMin;
+        bool AtLeast(long value, double fraction) => value >= diff * fraction;
+
+        if (!options.IsLocal)
+            return BowtieMapq2EndToEnd(bestScore, secondBestScore, scMin, diff);
+
+        if (secondBestScore is not { } second)
+        {
+            if (AtLeast(bestOver, 0.8f)) return 44;
+            if (AtLeast(bestOver, 0.7f)) return 42;
+            if (AtLeast(bestOver, 0.6f)) return 41;
+            if (AtLeast(bestOver, 0.5f)) return 36;
+            if (AtLeast(bestOver, 0.4f)) return 28;
+            if (AtLeast(bestOver, 0.3f)) return 24;
+            return 22;
+        }
+
+        long bestDiff = Math.Abs(Math.Abs((long)bestScore) - Math.Abs((long)second));
+        if (AtLeast(bestDiff, 0.9f)) return 40;
+        if (AtLeast(bestDiff, 0.8f)) return 39;
+        if (AtLeast(bestDiff, 0.7f)) return 38;
+        if (AtLeast(bestDiff, 0.6f)) return 37;
+        int Tier(int perfect, int high, int low)
+        {
+            if (bestOver == diff) return perfect;
+            return AtLeast(bestOver, 0.5f) ? high : low;
+        }
+
+        if (AtLeast(bestDiff, 0.5f)) return Tier(35, 25, 20);
+        if (AtLeast(bestDiff, 0.4f)) return Tier(34, 21, 19);
+        if (AtLeast(bestDiff, 0.3f)) return Tier(33, 18, 16);
+        if (AtLeast(bestDiff, 0.2f)) return Tier(32, 17, 12);
+        if (AtLeast(bestDiff, 0.1f)) return Tier(31, 14, 9);
+        if (bestDiff > 0) return AtLeast(bestOver, 0.5f) ? 11 : 2;
+        return AtLeast(bestOver, 0.5f) ? 1 : 0;
+    }
+
+    // ------------------------------------------------------------------------------------------------------------------
+    // Placement context and seed index (A6-5)
+    // ------------------------------------------------------------------------------------------------------------------
+
+    /// <summary>Number of placements decided through the seed index (test hook: the differential tests assert the index path ran).</summary>
+    private static long _seedIndexedPlacements;
+
+    /// <summary>Test hook: placements decided through the seed index so far.</summary>
+    internal static long SeedIndexedPlacementCount => Interlocked.Read(ref _seedIndexedPlacements);
+
+    /// <summary>Longest seed (2 bits per base in a <see cref="ulong"/>) and the shortest seed worth indexing.</summary>
+    private const int MaxSeedLength = 32, MinUsefulSeedLength = 5, MaxSeedBudget = 5000;
+
+    /// <summary>Reference shared by all reads of one coverage call: upper-cased text and the lazily built k-mer seed indices.</summary>
+    private sealed class PlacementContext
+    {
+        private readonly Dictionary<int, Dictionary<ulong, List<int>>> _indices = [];
+
+        public PlacementContext(string reference, bool useSeedIndex)
+        {
+            Reference = reference;
+            Upper = SequenceExtensions.ToUpperAscii(reference);
+            RefHasNonAcgt = false;
+            bool ascii = true;
+            foreach (char c in Upper)
+            {
+                if (c > 127) ascii = false;
+                if (!IsUnambiguousBase(c)) RefHasNonAcgt = true;
+            }
+
+            // Non-ASCII text folds differently in ToUpperInvariant (the canonical matcher) than in ToUpperAscii: keep the exhaustive scan.
+            UseSeedIndex = useSeedIndex && ascii;
+        }
+
+        private readonly Dictionary<(long, int, long, long, long, long, long, long), long> _broken = [];
+
+        /// <summary>Memoised <see cref="MaxBrokenSegments"/> (reads of one length and penalty profile share the bound).</summary>
+        public long MaxBroken(long budget, int seedLength, long mismatchCost, long nPenalty, long nBudget, long deletionCost, long insertionOpen, long insertionExtend)
+        {
+            var key = (budget, seedLength, mismatchCost, nPenalty, nBudget, deletionCost, insertionOpen, insertionExtend);
+            if (!_broken.TryGetValue(key, out long value))
+                _broken[key] = value = MaxBrokenSegments(budget, seedLength, mismatchCost, nPenalty, nBudget, deletionCost, insertionOpen, insertionExtend);
+            return value;
+        }
+
+        public string Reference { get; }
+        public string Upper { get; }
+        public bool RefHasNonAcgt { get; }
+        public bool UseSeedIndex { get; }
+
+        private Dictionary<ulong, List<int>> Index(int k)
+        {
+            if (_indices.TryGetValue(k, out var index)) return index;
+            index = [];
+            ulong mask = k == 32 ? ulong.MaxValue : (1UL << (2 * k)) - 1, key = 0;
+            int run = 0;
+            for (int i = 0; i < Upper.Length; i++)
+            {
+                int code = BaseCode(Upper[i]);
+                if (code < 0) { run = 0; key = 0; continue; }
+                key = ((key << 2) | (uint)code) & mask;
+                if (++run < k) continue;
+                if (!index.TryGetValue(key, out var list)) index[key] = list = [];
+                list.Add(i - k + 1);
+            }
+
+            return _indices[k] = index;
+        }
+
+        private static int BaseCode(char c) => c switch { 'A' => 0, 'C' => 1, 'G' => 2, 'T' => 3, _ => -1 };
+
+        /// <summary>
+        /// Diagonals (reference position − read offset of the segment, may fall outside [0, R − L]) of every exact occurrence of
+        /// one of B + 1 disjoint read segments of the longest seed length k for which <paramref name="maxBrokenForSeed"/>(k) = B (pigeonhole: an
+        /// alignment that breaks at most B segments keeps at least one exact), sorted and distinct;
+        /// null when the read cannot be seeded usefully (seed shorter than <see cref="MinUsefulSeedLength"/>), the index is off, or the
+        /// read has characters outside A/C/G/T/non-ASCII (the caller then scans exhaustively).
+        /// </summary>
+        public int[]? SeedDiagonals(string readUpper, Func<int, long> maxBrokenForSeed)
+        {
+            if (!UseSeedIndex) return null;
+            int length = readUpper.Length, k = 0, segments = 0;
+            for (int candidate = Math.Min(length, MaxSeedLength); candidate >= MinUsefulSeedLength; candidate--)
+            {
+                long broken = maxBrokenForSeed(candidate);
+                if (broken < 0 || broken >= length || (broken + 1) * candidate > length) continue; // not enough disjoint segments of this length
+                k = candidate; segments = (int)broken + 1;
+                break;
+            }
+
+            if (k == 0) return null;
+            int segmentLength = length / segments;
+            var index = Index(k);
+            var diagonals = new SortedSet<int>();
+            for (int s = 0; s < segments; s++)
+            {
+                int offset = s * segmentLength;
+                ulong key = 0;
+                bool ok = true;
+                for (int i = 0; i < k; i++)
+                {
+                    int code = BaseCode(readUpper[offset + i]);
+                    if (code < 0) { ok = false; break; }
+                    key = (key << 2) | (uint)code;
+                }
+
+                if (!ok || !index.TryGetValue(key, out var positions)) continue; // a segment holding a non-ACGT base is never exact
+                foreach (int p in positions) diagonals.Add(p - offset);
+            }
+
+            return diagonals.ToArray();
+        }
+    }
+
+    /// <summary>
+    /// Largest number of disjoint seed segments (length <paramref name="seedLength"/>) an alignment within the score budget can break:
+    /// each mismatch (cost ≥ <paramref name="mismatchCost"/>) and each read-gap event (cost ≥ <paramref name="deletionCost"/>) breaks one segment,
+    /// an N column (<paramref name="nPenalty"/>, at most <paramref name="nBudget"/> of them) one, and a reference-gap run of n inserted bases
+    /// (cost <paramref name="insertionOpen"/> + n·<paramref name="insertionExtend"/>) at most ⌈n/k⌉ + 1. An unbounded knapsack over the budget;
+    /// gaps are excluded by passing <see cref="long.MaxValue"/> costs.
+    /// </summary>
+    private static long MaxBrokenSegments(
+        long budget, int seedLength, long mismatchCost, long nPenalty, long nBudget, long deletionCost, long insertionOpen, long insertionExtend)
+    {
+        if (budget > MaxSeedBudget) return int.MaxValue; // a budget this large breaks every segment of any read
+        long best = 0;
+        long maxN = nPenalty > 0 ? Math.Min(nBudget, budget / nPenalty) : nBudget;
+        for (long n = 0; n <= maxN; n++)
+        {
+            long remaining = budget - n * nPenalty;
+            var dp = new long[remaining + 1];
+            for (long c = 1; c <= remaining; c++)
+            {
+                dp[c] = dp[c - 1];
+                if (mismatchCost <= c) dp[c] = Math.Max(dp[c], dp[c - mismatchCost] + 1);
+                if (deletionCost <= c) dp[c] = Math.Max(dp[c], dp[c - deletionCost] + 1);
+                if (insertionOpen == long.MaxValue) continue;
+                for (long run = 1; insertionOpen + run * insertionExtend <= c; run++)
+                    dp[c] = Math.Max(dp[c], dp[c - insertionOpen - run * insertionExtend] + (run + seedLength - 1) / seedLength + 1);
+            }
+
+            best = Math.Max(best, n + dp[remaining]);
+        }
+
+        return best;
+    }
+
+    // ------------------------------------------------------------------------------------------------------------------
+    // Gapped placement (A6-3)
+    // ------------------------------------------------------------------------------------------------------------------
+
+    /// <summary>One alignment: strand, reference span, operations (in reference orientation) and score.</summary>
+    private sealed class GappedHit
+    {
+        public bool Reverse;
+        public int RefStart, RefEnd, Score, Matches, NColumns;
+        public int ReadStart;                       // first aligned base (index in the oriented read)
+        public List<(char Op, int Length)> Ops = [];
+        public List<(int Row, int Col)> Cells = []; // diagonal (M) cells: oriented read index, reference position
+
+        public string Cigar
+        {
+            get
+            {
+                var sb = new StringBuilder();
+                foreach (var (op, length) in Ops) sb.Append(length).Append(op);
+                return sb.ToString();
+            }
+        }
+    }
+
+    private const int Unreachable = int.MinValue / 4;
+
+    /// <summary>Full-matrix Gotoh DP of an oriented read against the reference window [<c>ws</c>, <c>we</c>).</summary>
+    private sealed class GappedWindow
+    {
+        private readonly string _read, _ref;
+        private readonly int[] _pen;
+        private readonly ReadPlacementOptions _o;
+        private readonly int _l, _w, _ws, _stride, _bonus;
+        private readonly bool _local;
+        private readonly int[] _m, _e, _f, _h;
+
+        public int BestScore = int.MinValue, BestRow, BestCol;
+
+        public GappedWindow(string read, int[] penalties, string reference, int ws, int we, ReadPlacementOptions options,
+            int minScore, HashSet<long>? forbidden, int forbidMin, int forbidMax)
+        {
+            _read = read; _ref = reference; _pen = penalties; _o = options; _ws = ws;
+            _l = read.Length; _w = we - ws; _stride = _w + 1;
+            _local = options.IsLocal; _bonus = options.EffectiveMatchBonus;
+            int size = (_l + 1) * _stride;
+            _m = new int[size]; _e = new int[size]; _f = new int[size]; _h = new int[size];
+            Array.Fill(_m, Unreachable); Array.Fill(_e, Unreachable); Array.Fill(_f, Unreachable); Array.Fill(_h, Unreachable);
+            Fill(minScore, forbidden, forbidMin, forbidMax);
+        }
+
+        private int SubstitutionScore(bool readAcgt, char rc, char fc, int pen, int nPen)
+        {
+            if (!readAcgt || !IsUnambiguousBase(fc)) return -nPen;
+            return rc == fc ? _bonus : -pen;
+        }
+
+        /// <summary>The state (M, E or F) whose score equals H at the cell; ties M, then E.</summary>
+        private char StateOf(int idx)
+        {
+            if (_m[idx] == _h[idx]) return 'M';
+            return _e[idx] == _h[idx] ? 'E' : 'F';
+        }
+
+        private void Fill(int minScore, HashSet<long>? forbidden, int forbidMin, int forbidMax)
+        {
+            int gbar = _o.GapBarrier, rdgO = _o.ReadGapOpen + _o.ReadGapExtend, rdgE = _o.ReadGapExtend;
+            int rfgO = _o.RefGapOpen + _o.RefGapExtend, rfgE = _o.RefGapExtend, nPen = _o.NPenalty;
+            for (int i = 1; i <= _l; i++)
+            {
+                int r = i - 1, row = i * _stride, up = row - _stride, pen = _pen[r];
+                char rc = _read[r];
+                bool readAcgt = IsUnambiguousBase(rc);
+                bool gapOk = r >= gbar && r <= _l - 1 - gbar; // Bowtie 2 --gbar: rows within gbar of either end are entered only diagonally
+                for (int j = 1; j <= _w; j++)
+                {
+                    int refPos = _ws + j - 1;
+                    char fc = _ref[refPos];
+                    int s = SubstitutionScore(readAcgt, rc, fc, pen, nPen);
+                    int prev = i == 1 ? 0 : _h[up + j - 1];
+                    if (_local && prev < 0) prev = 0;
+                    int m = prev <= Unreachable / 2 ? Unreachable : prev + s;
+                    if (forbidden is not null && refPos >= forbidMin && refPos <= forbidMax && forbidden.Contains(CellKey(r, refPos)))
+                        m = Unreachable;
+                    int e = Unreachable, f = Unreachable;
+                    if (gapOk)
+                    {
+                        int eLeft = _e[row + j - 1], hLeft = _h[row + j - 1];
+                        if (eLeft > Unreachable / 2) e = eLeft - rdgE;
+                        if (hLeft > Unreachable / 2) e = Math.Max(e, hLeft - rdgO);
+                        if (i > 1)
+                        {
+                            int fUp = _f[up + j], hUp = _h[up + j];
+                            if (fUp > Unreachable / 2) f = fUp - rfgE;
+                            if (hUp > Unreachable / 2) f = Math.Max(f, hUp - rfgO);
+                        }
+                    }
+
+                    int idx = row + j;
+                    _m[idx] = m; _e[idx] = e; _f[idx] = f;
+                    _h[idx] = Math.Max(m, Math.Max(e, f));
+                    if ((_local || i == _l) && m >= minScore && (m > BestScore || (m == BestScore && j < BestCol)))
+                    {
+                        BestScore = m; BestRow = i; BestCol = j;
+                    }
+                }
+            }
+        }
+
+        /// <summary>Traceback from the best cell (diagonal preferred to a read gap to a reference gap; extension before opening).</summary>
+        public GappedHit Traceback(bool reverse)
+        {
+            var hit = new GappedHit { Reverse = reverse, Score = BestScore, RefEnd = _ws + BestCol };
+            int i = BestRow, j = BestCol;
+            char state = 'M';
+            var ops = new List<char>();
+            int firstRow = i - 1, firstCol = j;
+            int rdgE = _o.ReadGapExtend, rfgE = _o.RefGapExtend;
+            while (true)
+            {
+                int idx = i * _stride + j;
+                if (state == 'M')
+                {
+                    ops.Add('M');
+                    int r = i - 1, refPos = _ws + j - 1;
+                    hit.Cells.Add((r, refPos));
+                    char rc = _read[r], fc = _ref[refPos];
+                    if (!IsUnambiguousBase(rc) || !IsUnambiguousBase(fc)) hit.NColumns++;
+                    else if (rc == fc) hit.Matches++;
+                    firstRow = r; firstCol = j;
+                    if (i == 1) break;
+                    int prev = _h[idx - _stride - 1];
+                    if (_local && prev <= 0) break; // the local alignment starts here
+                    state = StateOf(idx - _stride - 1);
+                    i--; j--;
+                }
+                else if (state == 'E')
+                {
+                    ops.Add('D');
+                    int left = idx - 1;
+                    state = _e[left] > Unreachable / 2 && _e[idx] == _e[left] - rdgE ? 'E' : StateOf(left);
+                    j--;
+                }
+                else
+                {
+                    ops.Add('I');
+                    int up = idx - _stride;
+                    if (_f[up] > Unreachable / 2 && _f[idx] == _f[up] - rfgE) state = 'F';
+                    else state = StateOf(up);
+                    i--;
+                }
+            }
+
+            ops.Reverse();
+            hit.Cells.Reverse();
+            foreach (char op in ops)
+            {
+                if (hit.Ops.Count > 0 && hit.Ops[^1].Op == op) hit.Ops[^1] = (op, hit.Ops[^1].Length + 1);
+                else hit.Ops.Add((op, 1));
+            }
+
+            hit.ReadStart = firstRow;
+            hit.RefStart = _ws + firstCol - 1;
+            if (_local)
+            {
+                int lastRow = BestRow - 1;
+                if (firstRow > 0) hit.Ops.Insert(0, ('S', firstRow));
+                if (lastRow < _l - 1) hit.Ops.Add(('S', _l - 1 - lastRow));
+            }
+
+            return hit;
+        }
+    }
+
+    private static long CellKey(int row, int refPos) => ((long)row << 32) | (uint)refPos;
+
+    /// <summary>Reference ranges to run the DP on: merged seed windows, or the whole reference, cut into overlapping tiles.</summary>
+    private static List<(int Start, int End)> PlacementWindows(int[]? diagonals, int readLength, int refLength, int slack, int span)
+    {
+        var ranges = new List<(int Start, int End)>();
+        if (diagonals is null) ranges.Add((0, refLength));
+        else
+        {
+            foreach (int d in diagonals)
+            {
+                int a = Math.Max(0, d - slack), b = Math.Min(refLength, d + readLength + slack);
+                if (a >= b) continue;
+                if (ranges.Count > 0 && a <= ranges[^1].End) ranges[^1] = (ranges[^1].Start, Math.Max(ranges[^1].End, b));
+                else ranges.Add((a, b));
+            }
+        }
+
+        var windows = new List<(int Start, int End)>();
+        int step = Math.Max(2048, 4 * span);
+        foreach (var (a, b) in ranges)
+        {
+            int s = a, e;
+            do
+            {
+                e = Math.Min(b, s + step + span);
+                windows.Add((s, e));
+                s += step;
+            }
+            while (e < b);
+        }
+
+        return windows;
+    }
+
+    private static int[] OrientedPenalties(int[] penalties, bool reverse) => reverse ? penalties.Reverse().ToArray() : penalties;
+
+    private static GappedHit? PlaceReadGapped(
+        PlacementContext ctx, string read, IReadOnlyList<byte>? phred, int minOverlap, bool bothStrands,
+        bool excludeMultiMapped, int minMapq, ReadPlacementOptions o, out int? secondBest, out int mapq, bool alwaysSecond = false)
+    {
+        secondBest = null; mapq = 0;
+        int length = read.Length;
+        if (length == 0 || ctx.Upper.Length == 0) return null;
+        o.Validate();
+
+        string fwd = SequenceExtensions.ToUpperAscii(read);
+        var penalty = new int[length];
+        for (int i = 0; i < length; i++)
+            penalty[i] = BowtieMismatchPenalty(phred is null ? BowtieConstantQuality : phred[i], o.MaxMismatchPenalty, o.MinMismatchPenalty);
+        var strands = new List<(bool Reverse, string Bases, int[] Pen)> { (false, fwd, penalty) };
+        if (bothStrands) strands.Add((true, ReverseComplement(fwd), OrientedPenalties(penalty, true)));
+
+        int minScore = o.MinScore(length);
+        int nCeil = (int)(o.NCeilFraction * length);
+        long budget = o.IsLocal ? o.PerfectScore(length) - minScore : -(long)minScore;
+        if (budget < 0) return null; // no alignment can reach the minimum score
+        int readNs = fwd.Count(c => !IsUnambiguousBase(c));
+        // Gap columns an alignment can afford: a gap run of n columns costs open + n·extend.
+        long gapColumns = Math.Max(0, Math.Min(length, Math.Max((budget - o.ReadGapOpen) / o.ReadGapExtend, (budget - o.RefGapOpen) / o.RefGapExtend)));
+        int slack = (int)gapColumns, span = length + slack;
+
+        // End-to-end alignments can be pruned by the pigeonhole bound; a local alignment may clip any part of the read, so it scans everything.
+        long mismatchCost = penalty.Min();
+        int nBudget = ctx.RefHasNonAcgt ? nCeil : Math.Min(nCeil, readNs);
+        Func<int, long>? maxBroken = o.IsLocal ? null
+            : k => ctx.MaxBroken(budget, k, mismatchCost, o.NPenalty, nBudget, o.ReadGapOpen + o.ReadGapExtend, o.RefGapOpen, o.RefGapExtend);
+        var windowsPerStrand = new List<List<(int Start, int End)>>();
+        bool seeded = false;
+        foreach (var strand in strands)
+        {
+            int[]? diagonals = maxBroken is null ? null : ctx.SeedDiagonals(strand.Bases, maxBroken);
+            seeded |= diagonals is not null;
+            windowsPerStrand.Add(PlacementWindows(diagonals, length, ctx.Upper.Length, slack, span));
+        }
+
+        if (seeded) Interlocked.Increment(ref _seedIndexedPlacements);
+
+        bool needSecond = alwaysSecond || excludeMultiMapped || minMapq > 0;
+        var forbidden = new HashSet<long>();
+        GappedHit? best = null;
+        for (int attempt = 0; attempt <= length * 4 + 8; attempt++)
+        {
+            var hit = SearchBest(ctx, strands, windowsPerStrand, o, minScore, forbidden);
+            if (hit is null) return null;
+            if (hit.NColumns > nCeil) { foreach (var (r, c) in hit.Cells) forbidden.Add(CellKey(r, c)); continue; } // too many N columns: not a valid alignment
+            best = hit;
+            break;
+        }
+
+        if (best is null || best.Matches < minOverlap) return null;
+
+        if (needSecond)
+        {
+            foreach (var (r, c) in best.Cells) forbidden.Add(CellKey(r, c));
+            for (int attempt = 0; attempt <= length * 4 + 8; attempt++)
+            {
+                var hit = SearchBest(ctx, strands, windowsPerStrand, o, minScore, forbidden);
+                if (hit is null) break;
+                if (hit.NColumns > nCeil) { foreach (var (r, c) in hit.Cells) forbidden.Add(CellKey(r, c)); continue; }
+                secondBest = hit.Score;
+                break;
+            }
+        }
+
+        mapq = BowtieMapq2(best.Score, secondBest, length, o);
+        if (excludeMultiMapped && secondBest == best.Score) return null;
+        if (mapq < minMapq) return null;
+        return best;
+    }
+
+    private static GappedHit? SearchBest(
+        PlacementContext ctx, List<(bool Reverse, string Bases, int[] Pen)> strands,
+        List<List<(int Start, int End)>> windowsPerStrand, ReadPlacementOptions o, int minScore, HashSet<long> forbidden)
+    {
+        int forbidMin = int.MaxValue, forbidMax = int.MinValue;
+        foreach (long key in forbidden)
+        {
+            int refPos = (int)(key & 0xFFFFFFFFL);
+            forbidMin = Math.Min(forbidMin, refPos); forbidMax = Math.Max(forbidMax, refPos);
+        }
+
+        GappedWindow? bestWindow = null;
+        bool bestReverse = false;
+        for (int s = 0; s < strands.Count; s++)
+        {
+            var (reverse, bases, pen) = strands[s];
+            foreach (var (start, end) in windowsPerStrand[s])
+            {
+                var window = new GappedWindow(bases, pen, ctx.Upper, start, end, o, minScore,
+                    forbidden.Count == 0 ? null : forbidden, forbidMin, forbidMax);
+                if (window.BestScore < minScore) continue;
+                if (bestWindow is null || window.BestScore > bestWindow.BestScore) { bestWindow = window; bestReverse = reverse; }
+            }
+        }
+
+        return bestWindow?.Traceback(bestReverse);
+    }
+}
