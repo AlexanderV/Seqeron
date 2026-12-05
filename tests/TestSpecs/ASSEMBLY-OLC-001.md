@@ -256,3 +256,7 @@ Class `SequenceAssembler_OverlapIndex_Tests` (Unit/Alignment): `FindAllOverlaps_
 ## R3-WP9 addendum (2026-12-04): approximate containment on the suffix array (F440)
 
 Class `SequenceAssembler_ApproximateContainment_Tests` (Unit/Alignment): `RemoveContainedReads_ApproximateIdentity_EqualsFindContainerScan_On2400RandomReadSets_BothStrandModels` (identities 0.8/0.9/0.95), `FindContainersApproximate_Directly_EqualsFindContainerScan_On1200RandomReadSets_MoreIdentities`, `MaxAllowedMismatches_IsTheLargestHWithIdentityAtLeastMinIdentity`, `ApproximateContainment_HandCheckedExample_SubstitutionWindowAndReverseStrand`, `DefaultIdentity_4000Reads_SeedFilterVersusWindowScan_Speed`.
+
+## R3-WP10 addendum (2026-12-05): approximate-identity overlaps on the suffix array (F450)
+
+Class `SequenceAssembler_ApproximateOverlap_Tests` (Unit/Alignment): `FindAllOverlaps_ApproximateIdentity_EqualsReferencePaths_On2700RandomReadSets` (identities 0.8/0.9/0.95, minOverlap 5-40; equal to the old global-seed prefilter and to the all-pairs scan), `FindAllOverlaps_BothStrandModels_ReverseComplementReadsAdded_EqualsReferencePaths` (200 sets x {reads, reads + reverse complements}), `FindAllOverlaps_PublicApi_ApproximateOverlap_FindsKnownEdgeWithMismatch`, `FindAllOverlaps_Approximate_4400Reads_Speed`.

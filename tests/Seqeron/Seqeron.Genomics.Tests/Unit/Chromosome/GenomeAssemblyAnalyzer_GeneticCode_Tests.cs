@@ -55,7 +55,7 @@ public class GenomeAssemblyAnalyzer_GeneticCode_Tests
             string marker = c.GetProperty("marker").GetString()!;
             var contigs = Contigs(c);
             var b = c.GetProperty("best");
-            var hits = FindProteinMarkerHits(marker, contigs, maxEValue: 10, geneticCode: GeneticCode.GetByTableNumber(table));
+            var hits = FindProteinMarkerHits(marker, contigs, maxEValue: 10, geneticCode: GeneticCode.GetByTableNumber(table), extension: ProteinExtension.Exhaustive);
             var top = hits.OrderByDescending(h => h.BitScore).First();
             string ctx = $"case {n} table {table}";
             Assert.That(Raw(top), Is.EqualTo(b.GetProperty("score").GetInt32()), ctx + " tblastn score");
@@ -68,8 +68,8 @@ public class GenomeAssemblyAnalyzer_GeneticCode_Tests
 
             // Standard code (explicit and default) reproduces tblastn -db_gencode 1.
             int stdBest = c.GetProperty("std_best").GetInt32();
-            var stdHits = FindProteinMarkerHits(marker, contigs, maxEValue: 10);
-            var stdExplicit = FindProteinMarkerHits(marker, contigs, maxEValue: 10, geneticCode: GeneticCode.Standard);
+            var stdHits = FindProteinMarkerHits(marker, contigs, maxEValue: 10, extension: ProteinExtension.Exhaustive);
+            var stdExplicit = FindProteinMarkerHits(marker, contigs, maxEValue: 10, geneticCode: GeneticCode.Standard, extension: ProteinExtension.Exhaustive);
             Assert.That(stdExplicit.Count, Is.EqualTo(stdHits.Count), ctx);
             Assert.That(stdHits.Count == 0 ? 0 : stdHits.Max(Raw), Is.EqualTo(stdBest), ctx + " standard score");
             Assert.That(c.GetProperty("bp_std_best").GetInt32(), Is.EqualTo(stdBest), ctx + " biopython standard");
@@ -92,11 +92,11 @@ public class GenomeAssemblyAnalyzer_GeneticCode_Tests
         {
             int table = c.GetProperty("table").GetInt32();
             var markers = new[] { ("g", c.GetProperty("marker").GetString()!) };
-            var r = AssessProteinCompleteness(Contigs(c), markers, geneticCode: GeneticCode.GetByTableNumber(table));
+            var r = AssessProteinCompleteness(Contigs(c), markers, geneticCode: GeneticCode.GetByTableNumber(table), extension: ProteinExtension.Exhaustive);
             Assert.That((r.Complete, r.CompleteSingleCopy), Is.EqualTo((1, 1)), $"table {table}");
             // The local alignment bridges a Standard-code stop (TGA scores like any mismatch), so the class stays Complete,
             // but the exact copy is only exact under its own table (as with tblastn -db_gencode 1: lower score, identity < 1).
-            var stdHits = FindProteinMarkerHits(c.GetProperty("marker").GetString()!, Contigs(c), maxEValue: 10);
+            var stdHits = FindProteinMarkerHits(c.GetProperty("marker").GetString()!, Contigs(c), maxEValue: 10, extension: ProteinExtension.Exhaustive);
             if (c.GetProperty("std_best").GetInt32() < c.GetProperty("best").GetProperty("score").GetInt32())
                 Assert.That(stdHits.Max(h => h.Identity * h.Coverage), Is.LessThan(1.0), $"table {table}: Standard code does not read the exact gene");
         }

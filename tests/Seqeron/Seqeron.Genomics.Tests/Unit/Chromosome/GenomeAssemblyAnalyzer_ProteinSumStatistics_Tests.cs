@@ -68,7 +68,7 @@ public class GenomeAssemblyAnalyzer_ProteinSumStatistics_Tests
         for (int i = 0; i < cases.Count; i++)
         {
             var c = cases[i];
-            var hits = FindProteinMarkerHits(c.Marker, c.Contigs, maxEValue: 10, sumStatistics: true);
+            var hits = FindProteinMarkerHits(c.Marker, c.Contigs, maxEValue: 10, sumStatistics: true, extension: ProteinExtension.Exhaustive);
             var strong = c.On.Where(h => h.Score >= MinScore).ToList();
             if (strong.Any(o => !hits.Any(x => Same(o, x))) || hits.Any(x => RawScore(x) >= MinScore && !c.On.Any(o => Same(o, x))))
                 continue; // the HSP list differs from tblastn's (missing/extra HSP of the cluster-wise Smith-Waterman; see remarks above)
@@ -94,7 +94,7 @@ public class GenomeAssemblyAnalyzer_ProteinSumStatistics_Tests
         for (int i = 0; i < cases.Count; i++)
         {
             var c = cases[i];
-            var hits = FindProteinMarkerHits(c.Marker, c.Contigs, maxEValue: 10, sumStatistics: false);
+            var hits = FindProteinMarkerHits(c.Marker, c.Contigs, maxEValue: 10, sumStatistics: false, extension: ProteinExtension.Exhaustive);
             foreach (var o in c.Off.Where(h => h.Score >= MinScore))
             {
                 var h = hits.Where(x => Same(o, x)).Cast<MarkerHit?>().FirstOrDefault();

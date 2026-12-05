@@ -66,7 +66,7 @@ public class GenomeAssemblyAnalyzer_ProteinCompleteness_Tests
         int n = 0;
         foreach (var c in Cases())
         {
-            var hits = FindProteinMarkerHits(c.Marker, c.Contigs, maxEValue: 10, sumStatistics: false);
+            var hits = FindProteinMarkerHits(c.Marker, c.Contigs, maxEValue: 10, sumStatistics: false, extension: ProteinExtension.Exhaustive);
             Assert.That(hits, Is.Not.Empty, $"case {n}");
             var top = hits.OrderByDescending(h => h.BitScore).First();
             var b = c.Best;
@@ -108,7 +108,7 @@ public class GenomeAssemblyAnalyzer_ProteinCompleteness_Tests
     public void FindProteinMarkerHits_PlantedForwardCopy_IsExactAndFullLength()
     {
         string dna = "ACGTTGCA" + BackTranslate(Protein) + "TTGACCAG";
-        var hits = FindProteinMarkerHits(Protein, [("c1", dna)]);
+        var hits = FindProteinMarkerHits(Protein, [("c1", dna)], extension: ProteinExtension.Exhaustive);
         Assert.That(hits, Has.Count.EqualTo(1));
         var h = hits[0];
         Assert.That(h.Strand, Is.EqualTo('+'));
@@ -122,7 +122,7 @@ public class GenomeAssemblyAnalyzer_ProteinCompleteness_Tests
     public void FindProteinMarkerHits_PlantedReverseCopy_ReportsMinusStrandForwardCoordinates()
     {
         string dna = "ACGTTGCA" + DnaSequence.GetReverseComplementString(BackTranslate(Protein)) + "TTGACCAG";
-        var h = FindProteinMarkerHits(Protein, [("c1", dna)]).Single();
+        var h = FindProteinMarkerHits(Protein, [("c1", dna)], extension: ProteinExtension.Exhaustive).Single();
         Assert.That(h.Strand, Is.EqualTo('-'));
         Assert.That((h.Start, h.End), Is.EqualTo((8, 8 + 3 * Protein.Length - 1)));
         Assert.That(h.Identity, Is.EqualTo(1.0));
@@ -131,23 +131,23 @@ public class GenomeAssemblyAnalyzer_ProteinCompleteness_Tests
     [Test]
     public void FindProteinMarkerHits_NoSimilarity_GivesNoHit()
     {
-        Assert.That(FindProteinMarkerHits(Protein, [("c1", new string('A', 600))]), Is.Empty);
+        Assert.That(FindProteinMarkerHits(Protein, [("c1", new string('A', 600))], extension: ProteinExtension.Exhaustive), Is.Empty);
     }
 
     [Test]
     public void FindProteinMarkerHits_MaxEValue_DiscardsWeakHits()
     {
         string dna = BackTranslate(Protein[..40]);
-        Assert.That(FindProteinMarkerHits(Protein[..40], [("c1", dna)], maxEValue: 1e-3), Has.Count.EqualTo(1));
-        Assert.That(FindProteinMarkerHits(Protein[..40], [("c1", dna)], maxEValue: 1e-300), Is.Empty);
+        Assert.That(FindProteinMarkerHits(Protein[..40], [("c1", dna)], maxEValue: 1e-3, extension: ProteinExtension.Exhaustive), Has.Count.EqualTo(1));
+        Assert.That(FindProteinMarkerHits(Protein[..40], [("c1", dna)], maxEValue: 1e-300, extension: ProteinExtension.Exhaustive), Is.Empty);
     }
 
     [Test]
     public void FindProteinMarkerHits_OneHitSeeding_FindsAtLeastTheTwoHitResult()
     {
         string dna = BackTranslate(Protein);
-        var two = FindProteinMarkerHits(Protein, [("c1", dna)]);
-        var one = FindProteinMarkerHits(Protein, [("c1", dna)], twoHitWindow: 0);
+        var two = FindProteinMarkerHits(Protein, [("c1", dna)], extension: ProteinExtension.Exhaustive);
+        var one = FindProteinMarkerHits(Protein, [("c1", dna)], twoHitWindow: 0, extension: ProteinExtension.Exhaustive);
         Assert.That(one.Select(h => h.BitScore), Is.SupersetOf(two.Select(h => h.BitScore)));
     }
 
@@ -163,26 +163,26 @@ public class GenomeAssemblyAnalyzer_ProteinCompleteness_Tests
             ("c1", Rand(50) + BackTranslate(protA) + Rand(50) + BackTranslate(protB) + Rand(50)),
             ("c2", Rand(50) + BackTranslate(protB) + Rand(50) + BackTranslate(fragC) + Rand(50)),
         };
-        var r = AssessProteinCompleteness(assembly, [("A", protA), ("B", protB), ("C", protC), ("D", protD)]);
+        var r = AssessProteinCompleteness(assembly, [("A", protA), ("B", protB), ("C", protC), ("D", protD)], extension: ProteinExtension.Exhaustive);
         Assert.That((r.TotalGenes, r.CompleteSingleCopy, r.CompleteDuplicated, r.Fragmented, r.Missing), Is.EqualTo((4, 1, 1, 1, 1)));
         Assert.That(r.BuscoNotation, Is.EqualTo("C:50.0%[S:25.0%,D:25.0%],F:25.0%,M:25.0%,n:4"));
     }
 
     [Test]
     public void AssessProteinCompleteness_NoMarkers_IsAllZero()
-        => Assert.That(AssessProteinCompleteness([("c", "ACGT")], []).TotalGenes, Is.EqualTo(0));
+        => Assert.That(AssessProteinCompleteness([("c", "ACGT")], [], extension: ProteinExtension.Exhaustive).TotalGenes, Is.EqualTo(0));
 
     [Test]
     public void ProteinSearch_InvalidInputs_Throw()
     {
         var asm = new[] { ("c", "ACGTACGTACGT") };
-        Assert.Throws<ArgumentNullException>(() => FindProteinMarkerHits(null!, asm));
-        Assert.Throws<ArgumentException>(() => FindProteinMarkerHits("", asm));
-        Assert.Throws<ArgumentException>(() => FindProteinMarkerHits("MK1", asm));
-        Assert.Throws<ArgumentOutOfRangeException>(() => FindProteinMarkerHits("MKT", asm, neighborhoodThreshold: 0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => FindProteinMarkerHits("MKT", asm, twoHitWindow: -1));
-        Assert.Throws<ArgumentOutOfRangeException>(() => FindProteinMarkerHits("MKT", asm, maxEValue: 0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssessProteinCompleteness(asm, [("m", "MKT")], identityThreshold: 1.5));
+        Assert.Throws<ArgumentNullException>(() => FindProteinMarkerHits(null!, asm, extension: ProteinExtension.Exhaustive));
+        Assert.Throws<ArgumentException>(() => FindProteinMarkerHits("", asm, extension: ProteinExtension.Exhaustive));
+        Assert.Throws<ArgumentException>(() => FindProteinMarkerHits("MK1", asm, extension: ProteinExtension.Exhaustive));
+        Assert.Throws<ArgumentOutOfRangeException>(() => FindProteinMarkerHits("MKT", asm, neighborhoodThreshold: 0, extension: ProteinExtension.Exhaustive));
+        Assert.Throws<ArgumentOutOfRangeException>(() => FindProteinMarkerHits("MKT", asm, twoHitWindow: -1, extension: ProteinExtension.Exhaustive));
+        Assert.Throws<ArgumentOutOfRangeException>(() => FindProteinMarkerHits("MKT", asm, maxEValue: 0, extension: ProteinExtension.Exhaustive));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssessProteinCompleteness(asm, [("m", "MKT")], identityThreshold: 1.5, extension: ProteinExtension.Exhaustive));
     }
 
     [Test]

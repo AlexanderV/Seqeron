@@ -6,6 +6,7 @@
 
 | tool | server | Method ID | doc |
 |------|--------|-----------|-----|
+| `align_protein_to_window` | Chromosome | `GenomeAssemblyAnalyzer.AlignProteinToWindow` | [doc](../../../../docs/mcp/tools/chromosome/align_protein_to_window.md) |
 | `analyze_centromere` | Chromosome | `ChromosomeAnalyzer.AnalyzeCentromere` | [doc](../../../../docs/mcp/tools/chromosome/analyze_centromere.md) |
 | `analyze_karyotype` | Chromosome | `ChromosomeAnalyzer.AnalyzeKaryotype` | [doc](../../../../docs/mcp/tools/chromosome/analyze_karyotype.md) |
 | `analyze_reference_alignments` | Chromosome | `GenomeAssemblyAnalyzer.AnalyzeReferenceAlignments` | [doc](../../../../docs/mcp/tools/chromosome/analyze_reference_alignments.md) |
@@ -19,6 +20,7 @@
 | `assess_spliced_protein_completeness` | Chromosome | `GenomeAssemblyAnalyzer.AssessSplicedProteinCompleteness` | [doc](../../../../docs/mcp/tools/chromosome/assess_spliced_protein_completeness.md) |
 | `au_n` | Chromosome | `GenomeAssemblyAnalyzer.CalculateAuN` | [doc](../../../../docs/mcp/tools/chromosome/au_n.md) |
 | `classify_chromosome_by_arm_ratio` | Chromosome | `ChromosomeAnalyzer.ClassifyChromosomeByArmRatio` | [doc](../../../../docs/mcp/tools/chromosome/classify_chromosome_by_arm_ratio.md) |
+| `classify_profile_domain_rows` | Chromosome | `GenomeAssemblyAnalyzer.ClassifyProfileDomainRows` | [doc](../../../../docs/mcp/tools/chromosome/classify_profile_domain_rows.md) |
 | `compare_assemblies` | Chromosome | `GenomeAssemblyAnalyzer.CompareAssemblies` | [doc](../../../../docs/mcp/tools/chromosome/compare_assemblies.md) |
 | `compare_assemblies_minhash` | Chromosome | `GenomeAssemblyAnalyzer.CompareAssembliesMinHash` | [doc](../../../../docs/mcp/tools/chromosome/compare_assemblies_minhash.md) |
 | `delta_filter_alignments` | Chromosome | `GenomeAssemblyAnalyzer.DeltaFilter` | [doc](../../../../docs/mcp/tools/chromosome/delta_filter_alignments.md) |
@@ -35,6 +37,7 @@
 | `find_gaps` | Chromosome | `GenomeAssemblyAnalyzer.FindGaps` | [doc](../../../../docs/mcp/tools/chromosome/find_gaps.md) |
 | `find_heterochromatin_regions` | Chromosome | `ChromosomeAnalyzer.FindHeterochromatinRegions` | [doc](../../../../docs/mcp/tools/chromosome/find_heterochromatin_regions.md) |
 | `find_marker_hits` | Chromosome | `GenomeAssemblyAnalyzer.FindMarkerHits` | [doc](../../../../docs/mcp/tools/chromosome/find_marker_hits.md) |
+| `find_orf_segments` | Chromosome | `GenomeAssemblyAnalyzer.FindOrfSegments` | [doc](../../../../docs/mcp/tools/chromosome/find_orf_segments.md) |
 | `find_protein_marker_hits` | Chromosome | `GenomeAssemblyAnalyzer.FindProteinMarkerHits` | [doc](../../../../docs/mcp/tools/chromosome/find_protein_marker_hits.md) |
 | `find_repetitive_regions` | Chromosome | `GenomeAssemblyAnalyzer.FindRepetitiveRegions` | [doc](../../../../docs/mcp/tools/chromosome/find_repetitive_regions.md) |
 | `find_spliced_protein_hits` | Chromosome | `GenomeAssemblyAnalyzer.FindSplicedProteinHits` | [doc](../../../../docs/mcp/tools/chromosome/find_spliced_protein_hits.md) |
@@ -43,7 +46,10 @@
 | `find_synteny_blocks` | Chromosome | `ChromosomeAnalyzer.FindSyntenyBlocks` | [doc](../../../../docs/mcp/tools/chromosome/find_synteny_blocks.md) |
 | `find_tandem_repeats` | Chromosome | `GenomeAssemblyAnalyzer.FindTandemRepeats` | [doc](../../../../docs/mcp/tools/chromosome/find_tandem_repeats.md) |
 | `fit_genomescope_model` | Chromosome | `GenomeAssemblyAnalyzer.FitGenomeScopeModel` | [doc](../../../../docs/mcp/tools/chromosome/fit_genomescope_model.md) |
+| `format_agp` | Chromosome | `GenomeAssemblyAnalyzer.FormatAgp` | [doc](../../../../docs/mcp/tools/chromosome/format_agp.md) |
+| `format_delta` | Chromosome | `GenomeAssemblyAnalyzer.FormatDelta` | [doc](../../../../docs/mcp/tools/chromosome/format_delta.md) |
 | `gap_distribution` | Chromosome | `GenomeAssemblyAnalyzer.AnalyzeGapDistribution` | [doc](../../../../docs/mcp/tools/chromosome/gap_distribution.md) |
+| `genomescope_mixture_coefficients` | Chromosome | `GenomeAssemblyAnalyzer.GenomeScopeMixtureCoefficients` | [doc](../../../../docs/mcp/tools/chromosome/genomescope_mixture_coefficients.md) |
 | `identify_whole_chromosome_aneuploidy` | Chromosome | `ChromosomeAnalyzer.IdentifyWholeChromosomeAneuploidy` | [doc](../../../../docs/mcp/tools/chromosome/identify_whole_chromosome_aneuploidy.md) |
 | `length_distribution` | Chromosome | `GenomeAssemblyAnalyzer.CalculateLengthDistribution` | [doc](../../../../docs/mcp/tools/chromosome/length_distribution.md) |
 | `local_quality` | Chromosome | `GenomeAssemblyAnalyzer.CalculateLocalQuality` | [doc](../../../../docs/mcp/tools/chromosome/local_quality.md) |

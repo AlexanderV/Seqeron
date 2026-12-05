@@ -6,6 +6,7 @@
 
 | tool | server | Method ID | doc |
 |------|--------|-----------|-----|
+| `align_read` | Alignment | `SequenceAssembler.AlignRead` | [doc](../../../../docs/mcp/tools/alignment/align_read.md) |
 | `alignment_statistics` | Alignment | `SequenceAligner.CalculateStatistics` | [doc](../../../../docs/mcp/tools/alignment/alignment_statistics.md) |
 | `assemble_de_bruijn` | Alignment | `SequenceAssembler.AssembleDeBruijn` | [doc](../../../../docs/mcp/tools/alignment/assemble_de_bruijn.md) |
 | `assemble_de_bruijn_multik` | Alignment | `SequenceAssembler.AssembleDeBruijnMultiK` | [doc](../../../../docs/mcp/tools/alignment/assemble_de_bruijn_multik.md) |
@@ -13,11 +14,13 @@
 | `assemble_string_graph` | Alignment | `SequenceAssembler.AssembleStringGraph` | [doc](../../../../docs/mcp/tools/alignment/assemble_string_graph.md) |
 | `assembly_stats` | Alignment | `SequenceAssembler.CalculateStats` | [doc](../../../../docs/mcp/tools/alignment/assembly_stats.md) |
 | `bowtie_mapq2` | Alignment | `SequenceAssembler.BowtieMapq2` | [doc](../../../../docs/mcp/tools/alignment/bowtie_mapq2.md) |
+| `bowtie_min_score` | Alignment | `SequenceAssembler.BowtieMinScore` | [doc](../../../../docs/mcp/tools/alignment/bowtie_min_score.md) |
 | `build_de_bruijn_graph` | Alignment | `SequenceAssembler.BuildDeBruijnGraph` | [doc](../../../../docs/mcp/tools/alignment/build_de_bruijn_graph.md) |
 | `build_scaffold_links` | Alignment | `SequenceAssembler.BuildScaffoldLinks` | [doc](../../../../docs/mcp/tools/alignment/build_scaffold_links.md) |
 | `build_scaffold_links_from_pairs` | Alignment | `SequenceAssembler.BuildScaffoldLinksFromPairs` | [doc](../../../../docs/mcp/tools/alignment/build_scaffold_links_from_pairs.md) |
 | `bundle_mate_edges` | Alignment | `SequenceAssembler.BundleMateEdges` | [doc](../../../../docs/mcp/tools/alignment/bundle_mate_edges.md) |
 | `calculate_coverage` | Alignment | `SequenceAssembler.CalculateCoverage` | [doc](../../../../docs/mcp/tools/alignment/calculate_coverage.md) |
+| `clean_string_graph` | Alignment | `SequenceAssembler.CleanStringGraph` | [doc](../../../../docs/mcp/tools/alignment/clean_string_graph.md) |
 | `compute_consensus` | Alignment | `SequenceAssembler.ComputeConsensus` | [doc](../../../../docs/mcp/tools/alignment/compute_consensus.md) |
 | `count_qmers` | Alignment | `SequenceAssembler.CountQmers` | [doc](../../../../docs/mcp/tools/alignment/count_qmers.md) |
 | `damerau_alignment` | Alignment | `ApproximateMatcher.GetDamerauLevenshteinAlignment` | [doc](../../../../docs/mcp/tools/alignment/damerau_alignment.md) |
@@ -41,6 +44,7 @@
 | `format_alignment` | Alignment | `SequenceAligner.FormatAlignment` | [doc](../../../../docs/mcp/tools/alignment/format_alignment.md) |
 | `frequent_kmers_with_mismatches` | Alignment | `ApproximateMatcher.FindFrequentKmersWithMismatches` | [doc](../../../../docs/mcp/tools/alignment/frequent_kmers_with_mismatches.md) |
 | `frequent_kmers_with_mismatches_and_revcomp` | Alignment | `ApproximateMatcher.FindFrequentKmersWithMismatchesAndReverseComplements` | [doc](../../../../docs/mcp/tools/alignment/frequent_kmers_with_mismatches_and_revcomp.md) |
+| `gap_observation_std_dev` | Alignment | `SequenceAssembler.GapObservationStdDev` | [doc](../../../../docs/mcp/tools/alignment/gap_observation_std_dev.md) |
 | `global_align` | Alignment | `SequenceAligner.GlobalAlign` | [doc](../../../../docs/mcp/tools/alignment/global_align.md) |
 | `kmer_multiplicity_histogram` | Alignment | `SequenceAssembler.BuildKmerMultiplicityHistogram` | [doc](../../../../docs/mcp/tools/alignment/kmer_multiplicity_histogram.md) |
 | `local_align` | Alignment | `SequenceAligner.LocalAlign` | [doc](../../../../docs/mcp/tools/alignment/local_align.md) |
@@ -49,6 +53,7 @@
 | `merge_sequences` | Alignment | `SequenceAssembler.MergeSequences` | [doc](../../../../docs/mcp/tools/alignment/merge_sequences.md) |
 | `multiple_align` | Alignment | `SequenceAligner.MultipleAlign` | [doc](../../../../docs/mcp/tools/alignment/multiple_align.md) |
 | `nextseq_trim_index` | Alignment | `SequenceAssembler.NextSeqTrimIndex` | [doc](../../../../docs/mcp/tools/alignment/nextseq_trim_index.md) |
+| `place_read_pairs` | Alignment | `SequenceAssembler.PlaceReadPairs` | [doc](../../../../docs/mcp/tools/alignment/place_read_pairs.md) |
 | `poly_a_trim_index` | Alignment | `SequenceAssembler.PolyATrimIndex` | [doc](../../../../docs/mcp/tools/alignment/poly_a_trim_index.md) |
 | `quality_trim_index` | Alignment | `SequenceAssembler.QualityTrimIndex` | [doc](../../../../docs/mcp/tools/alignment/quality_trim_index.md) |
 | `quality_trim_reads` | Alignment | `SequenceAssembler.QualityTrimReads` | [doc](../../../../docs/mcp/tools/alignment/quality_trim_reads.md) |
@@ -57,6 +62,8 @@
 | `semi_global_align` | Alignment | `SequenceAligner.SemiGlobalAlign` | [doc](../../../../docs/mcp/tools/alignment/semi_global_align.md) |
 | `sequence_identity` | Alignment | `SequenceAssembler.CalculateIdentity` | [doc](../../../../docs/mcp/tools/alignment/sequence_identity.md) |
 | `transitive_reduce_links` | Alignment | `SequenceAssembler.TransitiveReduceLinks` | [doc](../../../../docs/mcp/tools/alignment/transitive_reduce_links.md) |
+| `transitive_reduce_string_graph` | Alignment | `SequenceAssembler.TransitiveReduceStringGraph` | [doc](../../../../docs/mcp/tools/alignment/transitive_reduce_string_graph.md) |
+| `trim_adapters` | Alignment | `SequenceAssembler.TrimAdapters` | [doc](../../../../docs/mcp/tools/alignment/trim_adapters.md) |
 | `calculate_similarity` | Core | `GenomicAnalyzer.CalculateSimilarity` | [doc](../../../../docs/mcp/tools/core/calculate_similarity.md) |
 | `count_approximate_occurrences` | Core | `ApproximateMatcher.CountApproximateOccurrences` | [doc](../../../../docs/mcp/tools/core/count_approximate_occurrences.md) |
 | `edit_distance` | Core | `ApproximateMatcher.EditDistance` | [doc](../../../../docs/mcp/tools/core/edit_distance.md) |

@@ -25,7 +25,7 @@ public static partial class GenomeAssemblyAnalyzer
     /// <summary>How candidate protein HSPs are produced from the seeded diagonals.</summary>
     public enum ProteinExtension
     {
-        /// <summary>One exhaustive Smith-Waterman-Gotoh alignment per seeded cluster (explicit mode).</summary>
+        /// <summary>One exhaustive Smith-Waterman-Gotoh alignment per seeded cluster (explicit mode; the pre-R3-WP11 default).</summary>
         Exhaustive,
         /// <summary>
         /// The BLAST+ tblastn pipeline: two-hit ungapped X-drop extension, preliminary gapped X-drop extension (15 bits),
@@ -68,7 +68,7 @@ public static partial class GenomeAssemblyAnalyzer
         double? maxEValue = DefaultProteinMaxEValue,
         GeneticCode? geneticCode = null,
         bool sumStatistics = true,
-        ProteinExtension extension = ProteinExtension.Exhaustive)
+        ProteinExtension extension = ProteinExtension.BlastXDrop)
     {
         ArgumentNullException.ThrowIfNull(assembly);
         ArgumentNullException.ThrowIfNull(proteinMarkers);
@@ -130,7 +130,7 @@ public static partial class GenomeAssemblyAnalyzer
         double? maxEValue = DefaultProteinMaxEValue,
         GeneticCode? geneticCode = null,
         bool sumStatistics = true,
-        ProteinExtension extension = ProteinExtension.Exhaustive)
+        ProteinExtension extension = ProteinExtension.BlastXDrop)
     {
         ArgumentNullException.ThrowIfNull(proteinMarker);
         ArgumentNullException.ThrowIfNull(assembly);
@@ -253,7 +253,10 @@ public static partial class GenomeAssemblyAnalyzer
             lengthAdjustment = BlastStatistics.ComputeLengthAdjustment(stats, m, dbAa, assembly.Count);
             searchSpaceEff = (long)Math.Max(m - lengthAdjustment, 1) * Math.Max(dbAa - (long)assembly.Count * lengthAdjustment, 1);
         }
-        double candidateCutoff = Math.Max(maxEValue ?? 10.0, 10.0);
+        // The X-drop pipeline runs at the requested E-value as tblastn -evalue does (the cut-off scores, the preliminary reap and the final
+        // reap all depend on it: weak HSPs and, through the HSP tree, their neighbours differ between -evalue 1 and 10); without a cut-off the
+        // BLAST+ default 10 is used. The exhaustive engine collects candidates at max(E, 10) and filters afterwards.
+        double candidateCutoff = blast ? maxEValue ?? 10.0 : Math.Max(maxEValue ?? 10.0, 10.0);
         BlastProteinExtension.Parameters blastParams = default;
         if (blast)
         {
@@ -346,8 +349,8 @@ public static partial class GenomeAssemblyAnalyzer
                 {
                     var c = candidates[i];
                     double e = BlastStatistics.SpougeEValue(c.Aln.Score, spouge, m, Math.Max(c.FrameLength / 3, 1), dbLength) / decay;
-                    if (e > candidateCutoff)
-                        continue;
+                    if (e > Math.Max(candidateCutoff, 10.0))
+                        continue; // pre-link filter at the BLAST+ default E-value: the final reap below uses the linked E-value and the requested cut-off
                     kept.Add(i);
                     hsps.Add(new BlastSumStatistics.LinkableHsp(c.Aln.QueryStart, c.Aln.QueryEnd + 1, c.SStart, c.SEnd + 1, c.Aln.Score, c.Frame, e));
                 }
