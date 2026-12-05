@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AssembleDeBruijnSpades",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L178",
-  "description": "SPAdes-style k iteration (previous contigs as coverage-free trusted contigs) with the SPAdes graph simplification defaults: k-mer coverage model (cb auto, mean coverage), tip clipper, buffered parallel bulge remover, erroneous-connection remover, init cleaning, post simplification (self-conjugate disruptor, isolated edges, optional rcec / trusted bound) an optional early tip clipper and, by default, the MismatchCorrection stage after every k (KmerMapper filled by the bulge-remover glue events, reads mapped by the BasicSequenceMapper, MismatchShallNotPass(2)); opt-in topology removers (tec, trec, thorn, multiplicity counting, ttc), final_tc and dead_end; returns the contigs of the simplified graph of the last k.",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L208",
+  "description": "SPAdes-style k iteration (previous contigs as coverage-free trusted contigs) with the SPAdes graph simplification defaults: k-mer coverage model (cb auto, mean coverage), tip clipper, buffered parallel bulge remover, erroneous-connection remover, init cleaning, post simplification (self-conjugate disruptor, isolated edges, optional rcec / trusted bound) an optional early tip clipper and, by default, the MismatchCorrection stage after every k (KmerMapper filled by the bulge-remover glue events, reads mapped by the BasicSequenceMapper, MismatchShallNotPass(2)); opt-in topology removers (tec, trec, thorn, multiplicity counting, mfec, ttc), final_tc, dead_end, red, complex tip clipper, relative-coverage component remover (rcc) and complex bulge remover (cbr); returns the contigs of the simplified graph of the last k.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -264,6 +264,76 @@
         "type": "string",
         "description": "complex_tc.condition (default '{ tc_lb 3.5 }'): only the largest length bound of the parsed condition (longest tip path) is used.",
         "default": "{ tc_lb 3.5 }"
+      },
+      "maxFlowEcRemover": {
+        "type": "boolean",
+        "description": "mfec.enabled (default false; needs topologySimplification): MaxFlowECRemover in the topology block of the last k.",
+        "default": false
+      },
+      "mfecMaxEcLengthCoefficient": {
+        "type": "integer",
+        "description": "mfec.max_ec_length_coefficient (default 30; max EC length = k + value).",
+        "default": 30
+      },
+      "mfecUniquenessLength": {
+        "type": "integer",
+        "description": "mfec.uniqueness_length (default 1500; must be >= plausibility length).",
+        "default": 1500
+      },
+      "mfecPlausibilityLength": {
+        "type": "integer",
+        "description": "mfec.plausibility_length (default 200; must exceed k + max_ec_length_coefficient of the last k).",
+        "default": 200
+      },
+      "relativeCoverageComponentRemover": {
+        "type": "boolean",
+        "description": "rcc.enabled (default false): RelativeCoverageComponentRemover in the post simplification (after rcec, before red).",
+        "default": false
+      },
+      "rccCoverageGap": {
+        "type": "number",
+        "description": "rcc.coverage_gap (default 5; must be > 1).",
+        "default": 5.0
+      },
+      "rccMaxLengthCoefficient": {
+        "type": "number",
+        "description": "rcc.max_length_coeff (default 2.0): component length bound = read length * value.",
+        "default": 2.0
+      },
+      "rccMaxLengthWithTipsCoefficient": {
+        "type": "number",
+        "description": "rcc.max_length_with_tips_coeff (default 3.0; not below max_length_coeff).",
+        "default": 3.0
+      },
+      "rccMaxVertexCount": {
+        "type": "integer",
+        "description": "rcc.max_vertex_cnt (default 30).",
+        "default": 30
+      },
+      "rccMaxEcLengthCoefficient": {
+        "type": "integer",
+        "description": "rcc.max_ec_length_coefficient (default 30): the longest connecting path must be shorter than k + value.",
+        "default": 30
+      },
+      "rccMaxCoverageCoefficient": {
+        "type": "number",
+        "description": "rcc.max_coverage_coeff (default 2.0; negative = unbounded): no edge may be covered more than the coverage bound times this.",
+        "default": 2.0
+      },
+      "complexBulgeRemover": {
+        "type": "boolean",
+        "description": "cbr.enabled (default false): ComplexBulgeRemover in the post simplification (after the complex tip clipper, before the tip clipper).",
+        "default": false
+      },
+      "cbrMaxRelativeLength": {
+        "type": "number",
+        "description": "cbr.max_relative_length (default 5): the component is searched up to k * value.",
+        "default": 5.0
+      },
+      "cbrMaxLengthDifference": {
+        "type": "integer",
+        "description": "cbr.max_length_difference (default 5): maximal spread of the path lengths to an exit.",
+        "default": 5
       }
     },
     "required": [
