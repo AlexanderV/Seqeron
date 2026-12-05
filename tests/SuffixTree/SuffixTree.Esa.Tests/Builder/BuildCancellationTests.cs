@@ -314,6 +314,60 @@ public sealed class BuildCancellationTests
         BuilderSupport.AssertNothingLeft(phase.ToString(), c);
     }
 
+    /// <summary>
+    /// The latency of a request, counted in operations and not in seconds: the request is made BY the Nth counted operation of the build (a read, a write, a flush, a window: <see cref="IoCounters.Tick"/>), so that it falls at an exact place of the work whatever the speed
+    /// of the machine, and the operations that follow it are counted. After a request every worker finishes the task or the chunk it is in and takes no other: a few reads (the loops read a block, a chunk or a bucket at a time) and, for the phases that write what they compute, the
+    /// writes of one chunk. A stage that does not look at the token in its loop goes on to the end of its phase: the figures are then of the size of the phase (hundreds and thousands).
+    /// </summary>
+    [TestCase(1, 0, 24, 150)]
+    [TestCase(3, 0, 24, 150)]
+    [TestCase(3, 60_000, 24, 800)]
+    [HangLimit(280)]
+    public void AfterARequestAtAnyOperationOfTheBuild_OnlyAFewMoreReadsAndWritesAreMade(int threads, int letters, int mostReads, int mostOperations)
+    {
+        string text = letters == 0 ? s_text : TestSupport.StringFamilies.RandomDna(letters, 31);
+        long total;
+        using (var dry = new ResumeCase(text))
+        {
+            long counted = 0;
+            var counters = new IoCounters { Tick = () => Interlocked.Increment(ref counted) };
+            SesaBuilder.Build(dry.Input, dry.Target, SesaRun.Tiny(3, threads) with { Counters = counters });
+            total = Interlocked.Read(ref counted);
+        }
+        const int Points = 24;
+        var worst = new List<string>();
+        for (int i = 1; i <= Points; i++)
+        {
+            long at = Math.Max(1, total * i / (Points + 1));
+            using var c = new ResumeCase(text);
+            using var cts = new CancellationTokenSource();
+            long ops = 0, after = 0, readsAtRequest = 0;
+            string phase = "?", step = "?";
+            IoCounters? self = null;
+            var counters = self = new IoCounters
+            {
+                Tick = () =>
+                {
+                    long k = Interlocked.Increment(ref ops);
+                    if (k == at)
+                    {
+                        readsAtRequest = self!.ReadCalls;
+                        cts.Cancel();
+                    }
+                    else if (k > at)
+                    {
+                        Interlocked.Increment(ref after);
+                    }
+                },
+            };
+            Exception? e = BuilderSupport.Run(() => SesaBuilder.Build(c.Input, c.Target, SesaRun.Tiny(3, threads) with { Counters = counters, Cancellation = cts.Token, Progress = (p, f) => phase = p.ToString(), LcpTrace = n => step = n, SaTrace = n => step = n }));
+            Assert.That(e, Is.InstanceOf<OperationCanceledException>(), $"a request at operation {at} of {total}: {BuilderSupport.Describe(e)}");
+            long readsAfter = counters.ReadCalls - readsAtRequest;
+            if (readsAfter > mostReads || after > mostOperations) worst.Add($"at operation {at} of {total} (phase {phase}, step {step}): {readsAfter} more reads and {after} more operations");
+        }
+        Assert.That(worst, Is.Empty, $"after a request at most {mostReads} reads and {mostOperations} operations ({threads} threads, {text.Length} letters)");
+    }
+
     [TestCase("naming", 0)]
     [TestCase("leaf", 0)]
     [TestCase("partition", 0)]
