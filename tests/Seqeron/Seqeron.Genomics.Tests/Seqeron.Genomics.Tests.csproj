@@ -81,6 +81,7 @@
     <EmbeddedResource Include="TestData\Assembly\nucmer_extend_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\delta_filter_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\dnadiff_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\show_snps_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\minhash_assembly_oracle.jsonl" />
     <EmbeddedResource Include="TestData\StringGraph\string_graph_tr_oracle.jsonl" />
     <EmbeddedResource Include="TestData\StringGraph\string_graph_genome_oracle.jsonl" />
