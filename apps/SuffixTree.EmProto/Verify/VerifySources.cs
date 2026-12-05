@@ -78,6 +78,13 @@ internal sealed unsafe class ContainerVerifySource : IVerifySource, IDisposable
     {
         _path = path;
         _file = SesaFile.Open(path, new EsaOpenOptions { Validation = EsaValidationLevel.Header });
+        if (_file.Header.PosWidth != 4)
+        {
+            // the eleven checks read the sections as the files of the prototype's builder (4-byte entries): a container of POS_WIDTH 5 (format 1.1) is not one of those, and reading it so would compare garbage
+            int width = _file.Header.PosWidth;
+            _file.Dispose();
+            throw new NotSupportedException($"e8-verify reads containers of POS_WIDTH 4 (format 1.0); '{path}' has POS_WIDTH {width}: use the Structure level of the reader (EsaValidationLevel.Structure), which reads both widths");
+        }
     }
 
     /// <summary>The mapped container.</summary>

@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Reflection;
 using SuffixTree.Esa.Bench.Links;
 using SuffixTree.Esa.External;
+using SuffixTree.Esa.Tests.TestSupport;
 
 namespace SuffixTree.Esa.Tests.Handoff;
 
@@ -51,6 +52,17 @@ public sealed class HandoffQueryRunTests
         var rows = new Dictionary<string, string>();
         int code = HandoffQueryRun.Execute(new HandoffQueryOptions { Container = container, Input = input, Lengths = [4, 9, 16], Present = 60, Absent = 40, Cap = cap, Engine = engine }, (m, v, _) => rows[m] = v);
         return (code, rows);
+    }
+
+    [Test]
+    public void AContainerOfWidth5_IsRefusedByName_NotReadAsFourByteEntries()
+    {
+        // work package S2.7: the reader opens POS_WIDTH 5, and this check reads the suffix array of the file itself, as 4-byte entries: it must say so and not compare garbage
+        string golden = Path.Combine(CorpusManifest.RepositoryRoot(), "tests", "SuffixTree", "SuffixTree.Esa.Tests", "Golden", "banana.tagged.sesa11");
+        string input = Path.Combine(_dir, "banana.txt");
+        File.WriteAllText(input, "banana");
+        NotSupportedException e = Assert.Throws<NotSupportedException>(() => HandoffQueryRun.Execute(new HandoffQueryOptions { Container = golden, Input = input, Lengths = [2], Present = 1, Absent = 0 }, (_, _, _) => { }))!;
+        Assert.That(e.Message, Does.Contain("POS_WIDTH 5").And.Contain("POS_WIDTH 4"));
     }
 
     [Test]

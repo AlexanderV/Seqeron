@@ -115,7 +115,7 @@ internal sealed class BucketSorter
         ArgumentOutOfRangeException.ThrowIfLessThan(options.Threads, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(options.Oversample, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(options.SpillBytes, 1);
-        if (text.Length > PackedTextFormat.MaxSymbols) throw new NotSupportedException($"{text.Length} symbols: positions are 32-bit, the limit is {PackedTextFormat.MaxSymbols}");
+        if (text.Length > PackedTextFormat.MaxSymbols) throw new NotSupportedException(IndexLimits.BuilderTooLong(text.Length));
         string dir = Path.GetFullPath(options.ScratchDir);
         bool createdRoot = !Directory.Exists(dir);
         ScratchLedger ledger = options.Ledger ?? new ScratchLedger(options.Counters);

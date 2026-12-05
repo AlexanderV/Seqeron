@@ -1,0 +1,12 @@
+cell	n_proc	new/base	speed	null/base	paired_new/base	q25	q75	paired_null	null_q25	null_q75	null_min	null_max	steady_new/base	steady_null/base	s24/base	s24_speed	new/s24	results_checksum_equal	finished
+head0_mem_container_dna_10m	30	1.032	0.969	1.019	1.035	0.993	1.056	1.017	0.984	1.038	0.957	1.083	1.028	1.008	1.042	0.960	0.990	yes	True
+ls1_mem_container_dna_10m	40	1.041	0.960	0.992	1.041	1.013	1.061	0.993	0.976	1.012	0.924	1.077	1.025	0.993	nan	nan	nan	yes	True
+#variant	ls1_mem_container_dna_10m	v1	n 40	v1/base 1.021	speed 0.980	paired 1.022 (q25 0.998 q75 1.040)	null 0.992
+#variant	ls1_mem_container_dna_10m	v2	n 40	v2/base 1.026	speed 0.975	paired 1.023 (q25 1.006 q75 1.039)	null 0.992
+#variant	ls1_mem_container_dna_10m	v3	n 40	v3/base 1.021	speed 0.979	paired 1.019 (q25 0.993 q75 1.035)	null 0.992
+ls2_mum_container_rep_10m	40	1.023	0.978	1.004	1.028	0.992	1.064	1.003	0.962	1.046	0.932	1.252	1.005	0.973	nan	nan	nan	yes	True
+#variant	ls2_mum_container_rep_10m	v4	n 40	v4/base 1.019	speed 0.982	paired 1.018 (q25 0.990 q75 1.066)	null 1.004
+#variant	ls2_mum_container_rep_10m	v5	n 40	v5/base 0.999	speed 1.001	paired 1.013 (q25 0.976 q75 1.047)	null 1.004
+ls2_mem_container_rep_10m	30	1.026	0.975	1.013	1.024	1.010	1.035	1.000	0.989	1.012	0.939	1.051	0.997	1.015	nan	nan	nan	yes	True
+#variant	ls2_mem_container_rep_10m	v4	n 30	v4/base 1.037	speed 0.964	paired 1.030 (q25 1.012 q75 1.044)	null 1.013
+#variant	ls2_mem_container_rep_10m	v5	n 30	v5/base 0.986	speed 1.014	paired 0.988 (q25 0.974 q75 0.997)	null 1.013

@@ -1,0 +1,12 @@
+# S2.8: the cost of one opening of a small container at the Structure level (the harness of the package-end policy ran 62,886 cases at f0b00eeb against 93,104 of S2.7: the corruption lane 58,067 against 87,540). An in-process loop (OpenIndex, Structure, Checked, VerifyTextSha256) over the container of the first 200 / 2,000 / 20,000 symbols of dna_10m (sesa build, 1 thread), median of 7 rounds of 3,000 / 3,000 / 1,000 openings after 2,000 warm-up openings; the allocation is GC.GetAllocatedBytesForCurrentThread over 20 openings. The Esa dll of each head, the same loop.
+# head f0b00eeb (before the fix): the stack of the child check was 2^22 frames of 32 bytes at every opening
+head f0b00eeb  n=200     14100.3 us/open  alloc 134295272 B/open
+# S2.7 head 74ff8e39 (the stack of S1 was 2^22 frames of 16 bytes: 64 MiB at every opening)
+s27           n=200      7950.3 us/open  alloc 67181456 B/open
+s27           n=2000     8399.0 us/open  alloc 67196080 B/open
+s27           n=20000    9610.1 us/open  alloc 67342328 B/open
+# head ccf305ad (the stack is made for the text: min(2^22, n + 1) frames)
+head ccf305ad n=200        83.0 us/open  alloc 83752 B/open
+head ccf305ad n=2000      170.4 us/open  alloc 185000 B/open
+head ccf305ad n=20000    2368.5 us/open  alloc 1203748 B/open
+# the levels below Structure, for the fixed cost of the open itself (n = 200): Header 16.1 us, Sections 22.0 us (S2.7: 16.2 us, 22.9 us)

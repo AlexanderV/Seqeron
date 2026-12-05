@@ -1,0 +1,7 @@
+lane tiny done: 3293 cases in 144.0 s, 0 failure(s)
+lane small done: 906 cases in 143.9 s, 0 failure(s)
+lane large done: 55 cases in 115.0 s, 0 failure(s)
+lane xl done: 7 cases in 132.7 s, 0 failure(s)
+lane corruption done: 63867 cases in 108.3 s, 0 failure(s)
+lane concurrency done: 38 cases in 73.9 s, 0 failure(s)
+done: 68166 cases in 718 s, 0 failure(s)

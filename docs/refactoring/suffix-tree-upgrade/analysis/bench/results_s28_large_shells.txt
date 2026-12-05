@@ -1,0 +1,7 @@
+# S2.8, the Category=Large shells (the Structure level over sparse shells of nine sizes from 2^31 - 3 to 2^32 + 10, and the whole-tree operations over shells; run once as part of the audit)
+LARGE-REPORT test=CountDistinctSubstringsByLength_OverAShell_IsTheHistogramOfTheShell(2147483658L) outcome=Passed seconds=10.62 rss_anon_start_mb=141.4 rss_anon_peak_mb=146.5 disk_mb=0.11 nominal_gb=24.25
+LARGE-REPORT test=CountDistinctSubstringsByLength_OverAShell_IsTheHistogramOfTheShell(4294967306L) outcome=Passed seconds=21.91 rss_anon_start_mb=146.6 rss_anon_peak_mb=160.7 disk_mb=0.16 nominal_gb=72.50
+LARGE-REPORT test=CountDistinctSubstrings_OverAShellOf2To33_SaysTheCountDoesNotFit64Bits outcome=Passed seconds=57.95 rss_anon_start_mb=114.2 rss_anon_peak_mb=141.0 disk_mb=0.16 nominal_gb=145.00
+LARGE-REPORT test=CountDistinctSubstrings_OverAShell_IsTheClosedFormOfTheShell_SummedIn128Bits(2147483658L) outcome=Passed seconds=12.27 rss_anon_start_mb=89.0 rss_anon_peak_mb=97.3 disk_mb=0.11 nominal_gb=24.25
+LARGE-REPORT test=CountDistinctSubstrings_OverAShell_IsTheClosedFormOfTheShell_SummedIn128Bits(4294967306L) outcome=Passed seconds=30.84 rss_anon_start_mb=97.6 rss_anon_peak_mb=114.0 disk_mb=0.16 nominal_gb=72.50
+LARGE-REPORT test=TheHeaderStatistics_OfAShell_AreThoseOfThePowerOfA_AndTheLongestRepeatIsAddressedAt64Bits(2147483658L) outcome=Passed seconds=0.00 rss_anon_start_mb=160.8 rss_anon_peak_mb=161.2 disk_mb=0.11 nominal_gb=24.25

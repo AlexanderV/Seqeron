@@ -39,10 +39,13 @@ public class FacadeDisposeRaceTests
         using Process child = Process.Start(start) ?? throw new InvalidOperationException("the child process did not start");
         Task<string> stdout = child.StandardOutput.ReadToEndAsync();
         Task<string> stderr = child.StandardError.ReadToEndAsync();
-        if (!child.WaitForExit(TimeSpan.FromMinutes(6)))
+        // the child takes 5.4 - 6 minutes on the machine class of the verification (its in-memory race lets a collector thread run compacting collections back to back: about nine tenths of the time is a pause), 5:26 and 5:41 in the runs of the
+        // orchestrator of S2.5 and 5:55 on an idle machine in S2.5c; a limit of 6 minutes failed the default and the checked run of S2.5c at 6:00 without a hang (the same test hangs nowhere: every wait inside the child is bounded). A hang is
+        // 20 minutes of nothing: every read in the child has its own bound of 120 s (Join) and 60 s (the blocking visitor).
+        if (!child.WaitForExit(TimeSpan.FromMinutes(20)))
         {
             child.Kill(entireProcessTree: true);
-            Assert.Fail("the child process of the Dispose race did not finish within 6 minutes (a hang inside a read or inside Dispose)");
+            Assert.Fail("the child process of the Dispose race did not finish within 20 minutes (a hang inside a read or inside Dispose)");
         }
         string output = stdout.Result + stderr.Result;
         string lines = File.Exists(result) ? File.ReadAllText(result) : "(no result file: the child died before it wrote one)";

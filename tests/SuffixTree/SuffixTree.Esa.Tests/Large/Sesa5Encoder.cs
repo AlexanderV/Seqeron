@@ -19,12 +19,18 @@ internal static class Sesa5Encoder
     private const uint ChildValueMask = (1u << 30) - 1;
 
     /// <summary>The position sections: kinds whose entries are positions of <c>POS_WIDTH</c> bytes.</summary>
-    internal static bool IsPositionKind(int kind) => kind is SesaFormat.KindSa or SesaFormat.KindChild or SesaFormat.KindPsi or Sesa5Image.KindIsa or Sesa5Image.KindBucket;
+    internal static bool IsPositionKind(int kind) => kind is SesaFormat.KindSa or SesaFormat.KindChild or SesaFormat.KindPsi or SesaFormat.KindRmq or Sesa5Image.KindIsa or Sesa5Image.KindBucket;
 
     /// <summary>Re-encodes the bytes of a container of POS_WIDTH 4.</summary>
     /// <exception cref="InvalidDataException">The input is not a container of version 1.0 and POS_WIDTH 4 (the header CRC and FILE_SIZE are checked: the encoder never makes a container out of damage).</exception>
     /// <exception cref="NotSupportedException">The input has a section of a kind that section 6.1 does not describe.</exception>
-    internal static byte[] Encode(byte[] container)
+    internal static byte[] Encode(byte[] container) => Encode(container, wideLcp: false);
+
+    /// <summary>
+    /// Re-encodes the bytes of a container of POS_WIDTH 4; with <paramref name="wideLcp"/> the LCP array becomes LCP codec 4 (8-byte entries, the escapes of the overflow list resolved, no LCP_OVERFLOW section, PARAM0 0): the form
+    /// that a text with a repeat longer than 2^32 - 2 has, made for a small text so that the reader and the writer of the codec are tested without a container above 2^32 symbols.
+    /// </summary>
+    internal static byte[] Encode(byte[] container, bool wideLcp)
     {
         ArgumentNullException.ThrowIfNull(container);
         if (container.Length < SesaFormat.PageBytes) throw new InvalidDataException($"the input has {container.Length} bytes, shorter than the header page");
@@ -38,11 +44,13 @@ internal static class Sesa5Encoder
         var entries = new List<SesaSection>();
         var payloads = new List<byte[]>();
         long offset = SesaFormat.PageBytes;
+        long[]? resolved = wideLcp ? ResolvedLcp(o) : null;
         foreach (OracleSection s in o.Sections.OrderBy(x => x.Offset))
         {
-            (byte[] payload, int elemWidth, int codec) = Convert(o, s);
+            if (wideLcp && s.Kind == SesaFormat.KindLcpOverflow) continue;
+            (byte[] payload, int elemWidth, int codec) = wideLcp && s.Kind == SesaFormat.KindLcp ? (WideLcp(resolved!), 8, 4) : Convert(o, s);
             long at = SesaFormat.AlignedOffset(offset, payload.Length);
-            entries.Add(new SesaSection(s.Kind, s.Flags, at, payload.Length, s.Count, elemWidth, codec, s.Param0, s.Param1, s.HasCrc ? Crc32C.Compute(payload) : 0));
+            entries.Add(new SesaSection(s.Kind, s.Flags, at, payload.Length, s.Count, elemWidth, codec, wideLcp && s.Kind == SesaFormat.KindLcp ? 0 : s.Param0, s.Param1, s.HasCrc ? Crc32C.Compute(payload) : 0));
             payloads.Add(payload);
             offset = at + payload.Length;
         }
@@ -59,9 +67,7 @@ internal static class Sesa5Encoder
             TextSha256 = o.TextSha256,
             BuildFlags = o.BuildFlags,
         };
-        byte[] page = SesaFormat.EncodeHeaderPage(header, entries, withMagic: true);
-        BinaryPrimitives.WriteUInt16LittleEndian(page.AsSpan(10), 1);
-        SparseContainer.ResealHeader(page);
+        byte[] page = SesaFormat.EncodeHeaderPage(header, entries, withMagic: true); // the version word of a container of POS_WIDTH 5 is 1.1: the writer of the header says so (work package S2.7), nothing is patched here
         var file = new byte[offset];
         page.CopyTo(file, 0);
         for (int i = 0; i < entries.Count; i++) payloads[i].CopyTo(file, entries[i].Offset);
@@ -70,6 +76,37 @@ internal static class Sesa5Encoder
 
     /// <summary>Re-encodes the container at <paramref name="source"/> into <paramref name="target"/> (a path that does not exist).</summary>
     internal static void EncodeFile(string source, string target) => File.WriteAllBytes(target, Encode(File.ReadAllBytes(source)));
+
+    /// <summary>The LCP array of a container of width 4 with the escapes resolved through LCP_OVERFLOW.</summary>
+    private static long[] ResolvedLcp(SesaOracle o)
+    {
+        OracleSection lcp = o.Get(SesaFormat.KindLcp);
+        byte[] bytes = o.Payload(lcp);
+        var values = new long[lcp.Count];
+        for (long i = 0; i < lcp.Count; i++)
+        {
+            values[i] = lcp.Codec switch
+            {
+                1 => bytes[i],
+                2 => BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan((int)(2 * i))),
+                3 => BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan((int)(4 * i))),
+                _ => throw new InvalidDataException($"LCP codec {lcp.Codec}: a container of width 4 and version 1.0 has codecs 1 - 3"),
+            };
+        }
+        if (o.Find(SesaFormat.KindLcpOverflow) is { } overflow)
+        {
+            byte[] pairs = o.Payload(overflow);
+            for (int i = 0; i < overflow.Count; i++) values[BinaryPrimitives.ReadUInt32LittleEndian(pairs.AsSpan(8 * i))] = BinaryPrimitives.ReadUInt32LittleEndian(pairs.AsSpan((8 * i) + 4));
+        }
+        return values;
+    }
+
+    private static byte[] WideLcp(long[] values)
+    {
+        var bytes = new byte[8 * values.Length];
+        for (int i = 0; i < values.Length; i++) BinaryPrimitives.WriteInt64LittleEndian(bytes.AsSpan(8 * i), values[i]);
+        return bytes;
+    }
 
     /// <summary>The payload, <c>ELEM_WIDTH</c> and codec of a section at width 5.</summary>
     private static (byte[] Payload, int ElemWidth, int Codec) Convert(SesaOracle o, OracleSection s)

@@ -515,6 +515,19 @@ public record TripletSvmCandidateDto(
 /// <summary>Result of classify_pre_mirna_triplet_svm. <c>Found</c> is false when no stem-loop was retrieved.</summary>
 public record ClassifyPreMiRnaTripletSvmResult(bool Found, IReadOnlyList<TripletSvmCandidateDto> Candidates);
 
+/// <summary>
+/// Result of classify_pre_mirna_mipred. <c>Found</c> is false when nothing remains of the sequence. When the package
+/// pre-judgement fails (<c>IsHairpinLike</c> false) <c>PValue</c>, <c>Features</c> and <c>RealProbability</c> are null.
+/// </summary>
+public record ClassifyPreMiRnaMiPredResult(
+    bool Found, string Sequence, string DotBracket, double FreeEnergy,
+    bool IsHairpinLike, int BasePairs, bool HasMultiloop, int Length,
+    double? PValue, IReadOnlyList<double>? Features, int RealVotes, int TreeCount,
+    double? RealProbability, bool IsPreMiRna, int Seed, int ShuffleCount);
+
+/// <summary>Result of compute_mipred_features: the 34 features V1..V34.</summary>
+public record ComputeMiPredFeaturesResult(IReadOnlyList<double> Features);
+
 /// <summary>Base pair of a miRNA·target duplex (0-based indices, miRNA 5'→3' and target 5'→3').</summary>
 public record DuplexBasePairDto(int MiRnaIndex, int TargetIndex);
 
@@ -734,7 +747,10 @@ public record PredictGeneStructureResult(
     IReadOnlyList<ExonDto> Exons,
     IReadOnlyList<IntronDto> Introns,
     string SplicedSequence,
-    double OverallScore);
+    double OverallScore,
+    int? CdsStart = null,
+    string? CodingSequence = null,
+    double? IntronScore = null);
 
 /// <summary>Result of detect_alternative_splicing.</summary>
 public record DetectAlternativeSplicingResult(IReadOnlyList<AlternativeSplicingEventDto> Events);
@@ -1076,3 +1092,26 @@ public record RnaseqQualityMetricsResult(
 /// <summary>Result of perform_pca.</summary>
 public record PerformPcaResult(IReadOnlyList<PcaPointDto> Points);
 
+/// <summary>Result of assign_targetscan_utr_bin: bin 1-10, the median per-position branch length (null when the reference row has no nucleotide) and the 10 bin lower bounds (bundled generic tree).</summary>
+public record AssignTargetScanUtrBinResult(int Bin, double? MedianBranchLength, IReadOnlyList<double> BinThresholds);
+
+/// <summary>Result of compute_branch_length_score: Friedman 2009 branch-length score (4 decimals) and the tree source used.</summary>
+public record ComputeBranchLengthScoreResult(double BranchLengthScore, string TreeSource);
+
+/// <summary>Result of pct_from_branch_length. <c>Pct</c> is null (TargetScan "NA") when the seed has no bundled PCT family row; <c>Parameters</c> are the sigmoid row used (null when none).</summary>
+public record PctFromBranchLengthResult(double? Pct, bool IsNa, PctSigmoidParametersDto? Parameters);
+
+/// <summary>Result of is_conserved_by_branch_length: TargetScan "Conserved" call and the threshold applied (null for site types that are never conserved).</summary>
+public record IsConservedByBranchLengthResult(bool Conserved, double? Threshold);
+
+/// <summary>Result of get_targetscan_parameters: PCT family membership, PCT sigmoid row for the site type, and the bundled TA / SPS row.</summary>
+public record GetTargetScanParametersResult(
+    string SeedRegion,
+    bool IsPctSeedFamily,
+    PctSigmoidParametersDto? PctParameters,
+    bool HasTaSps,
+    double? Ta,
+    double? Sps);
+
+/// <summary>Result of count_targetscan_orf_8mer_sites: ORF8m of targetscan_count_8mers.pl.</summary>
+public record CountTargetScanOrf8merSitesResult(int Count);

@@ -1349,6 +1349,52 @@ public class AnnotationTools
         return new ClassifyPreMiRnaTripletSvmResult(results.Count > 0, results);
     }
 
+    private const int MaxMiPredShuffles = 10000;
+
+    /// <summary>Published MiPred random-forest pre-miRNA classifier (Jiang et al. 2007).</summary>
+    [McpServerTool(Name = "classify_pre_mirna_mipred", Title = "miRNA — Classify Pre-miRNA (MiPred)", ReadOnly = true)]
+    [Description("Published MiPred pre-miRNA classifier (Jiang, Wu, Wang, Ma, Sun & Lu 2007, Nucleic Acids Res 35:W339-W344) with the authors' own trained 1000-tree random forest over 34 features (32 triplet-element frequencies, MFE, shuffle p-value). Steps: canonical MFE fold (Turner 2004; the package used RNAfold 1.x) -> package pre-judgement (MFE <= -15 kcal/mol, >= 18 base pairs, no multiloop, length 51-137 nt; when it fails the sequence is not classified: features = null, isPreMiRna = false) -> p-value feature = (1 + #{shuffle dG <= dG})/(shuffleCount + 1) from dinucleotide shuffles drawn from System.Random(seed) (statistical: fixed seed = reproducible, other seeds vary within sampling error; the forest was trained with shuffleCount = 999) -> forest votes; realProbability = realVotes/1000, real pre-miRNA when > 0.5. COST: one MFE fold plus shuffleCount shuffle-folds of a sequence of <= 137 nt, i.e. ~1000 folds for the default 999 (measured ~9 s in a Debug build for the 71 nt hsa-mir-21 hairpin; sequences failing the pre-judgement cost one fold). shuffleCount is capped at 10000. found=false when nothing remains of the sequence after the package clean-up (characters other than A/C/G/T/U are dropped).")]
+    public static ClassifyPreMiRnaMiPredResult ClassifyPreMiRnaMiPred(
+        [Description("Candidate nucleotide sequence (RNA or DNA, case-insensitive; characters other than A/C/G/T/U are dropped, T read as U)")] string sequence,
+        [Description("Seed of the System.Random that drives the shuffles for the p-value feature (default 1 = library default); fixed seed = reproducible result")] int seed = MiRnaAnalyzer.MiPredDefaultSeed,
+        [Description("Number of dinucleotide shuffles for the p-value feature (default 999 = package and training value, 1..10000; other values change the distribution the forest was trained on)")] int shuffleCount = MiRnaAnalyzer.MiPredDefaultShuffleCount,
+        [Description("Minimum hairpin loop size of the folder (NNDB minimum 3)")] int minLoopSize = 3)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        if (shuffleCount < 1 || shuffleCount > MaxMiPredShuffles)
+            throw new ArgumentOutOfRangeException(nameof(shuffleCount), $"shuffleCount must be in [1, {MaxMiPredShuffles}]");
+        if (minLoopSize < 0)
+            throw new ArgumentOutOfRangeException(nameof(minLoopSize), "minLoopSize must be >= 0");
+
+        if (MiRnaAnalyzer.ClassifyPreMiRnaMiPred(sequence, new Random(seed), shuffleCount, minLoopSize) is not { } r)
+            return new ClassifyPreMiRnaMiPredResult(false, "", "", 0, false, 0, false, 0, null, null, 0, 0, null, false, seed, shuffleCount);
+        return new ClassifyPreMiRnaMiPredResult(true, r.Sequence, r.DotBracket, r.FreeEnergy,
+            r.Check.IsHairpinLike, r.Check.BasePairs, r.Check.HasMultiloop, r.Sequence.Length,
+            r.PValue, r.Features, r.RealVotes, r.TreeCount, r.RealProbability, r.IsPreMiRna, seed, shuffleCount);
+    }
+
+    /// <summary>The 34 MiPred features of a sequence + structure + MFE + p-value.</summary>
+    [McpServerTool(Name = "compute_mipred_features", Title = "miRNA — MiPred Features", ReadOnly = true)]
+    [Description("The 34 MiPred features V1..V34 (Jiang et al. 2007; package microRNAcheck_parallel.pl): V1..V32 = frequencies of the 32 triplet elements (centre nucleotide A,U,G,C x local structure '(((', '((.', '(.(', '(..', '.((', '.(.', '..(', '...'; closing brackets not counted, positions 2..n-1) divided by the sequence length, V33 = freeEnergy, V34 = pValue (both supplied by the caller). Pure counting, no folding or shuffling: instant. The structure must be '.()' notation of the same length as the sequence (A/C/G/T/U only).")]
+    public static ComputeMiPredFeaturesResult ComputeMiPredFeatures(
+        [Description("Nucleotide sequence (RNA or DNA, A/C/G/T/U only)")] string sequence,
+        [Description("Secondary structure in '.()' notation, same length as the sequence")] string dotBracket,
+        [Description("MFE (kcal/mol) -> V33")] double freeEnergy,
+        [Description("Shuffle p-value in [0, 1] -> V34")] double pValue)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        if (string.IsNullOrEmpty(dotBracket))
+            throw new ArgumentException("dotBracket cannot be null or empty", nameof(dotBracket));
+        if (!double.IsFinite(freeEnergy))
+            throw new ArgumentOutOfRangeException(nameof(freeEnergy), "freeEnergy must be finite");
+        if (!double.IsFinite(pValue) || pValue < 0 || pValue > 1)
+            throw new ArgumentOutOfRangeException(nameof(pValue), "pValue must be in [0, 1]");
+
+        return new ComputeMiPredFeaturesResult(MiRnaAnalyzer.ComputeMiPredFeatures(sequence, dotBracket, freeEnergy, pValue));
+    }
+
     /// <summary>Minimum-free-energy miRNA·target duplex (RNAduplex model, Turner 2004).</summary>
     [McpServerTool(Name = "fold_mirna_duplex", Title = "miRNA — Fold miRNA·Target Duplex", ReadOnly = true)]
     [Description("Minimum-free-energy miRNA·target duplex (RNAduplex / duplexfold model): one contiguous duplex with internal loops and bulges up to maxLoopSize per side, scored with Turner 2004 nearest-neighbor parameters (kcal/mol, 37 °C). Returns the dot-bracket in RNAduplex notation (miRNA '(' then '&', then target ')'), the 0-based miRNA/target spans, the base pairs (miRNA index, target index; 0-based, 5'→3') and the free energy. found=false when no base pair is possible. DNA T is read as U.")]
@@ -1534,7 +1580,7 @@ public class AnnotationTools
 
         var miRna = MiRnaAnalyzer.CreateMiRna(miRnaName ?? "miRNA", miRnaSequence);
         var site = new MiRnaAnalyzer.TargetSite(siteStart, siteEnd,
-            mRnaSequence.Substring(siteStart, length).ToUpperInvariant().Replace('T', 'U'),
+            Seqeron.Genomics.Infrastructure.SequenceCase.ToUpperRna(mRnaSequence.Substring(siteStart, length)),
             miRna.Name, type, length, 0.0, 0.0, "");
         var inputs = new MiRnaAnalyzer.ContextPlusPlusInputs(
             Sps: sps, Ta: ta, OrfLength: orfLength, Orf8mCount: orf8mCount, Conservation: pct,
@@ -1612,6 +1658,194 @@ public class AnnotationTools
             r.Groups.Select(ToDto).ToList(),
             r.Sites.Select(s => new TargetScanSiteConservationDto(
                 ToDto(s.Site), s.GroupNumber, s.SpeciesWithSite.ToList(), s.BranchLength, s.Pct, s.Conserved)).ToList());
+    }
+
+    /// <summary>TargetScan 7.0 3'UTR conservation bin (targetscan_70_BL_bins.pl).</summary>
+    [McpServerTool(Name = "assign_targetscan_utr_bin", Title = "miRNA — Assign TargetScan UTR Bin", ReadOnly = true)]
+    [Description("TargetScan 7.0 3'UTR conservation bin (targetscan_70_BL_bins.pl): for every alignment column where the reference species has a nucleotide, the branch length (minimal connecting subtree on the generic tree) of the species sharing that nucleotide; the median over columns picks bin 1-10 (largest k whose threshold the median exceeds; 1 if none). Input: alignedUtrs (species id → aligned UTR, '-' gaps). Returns bin, medianBranchLength (null when the reference row has no nucleotide) and the 10 bin thresholds (valid for the bundled generic tree). Optional newick replaces the generic tree (single-line recommended, passed unchanged to ParseNewick, no normalisation; the bundled thresholds then no longer apply).")]
+    public static AssignTargetScanUtrBinResult AssignTargetScanUtrBin(
+        [Description("Species identifier → aligned 3'UTR (gaps '-')")] Dictionary<string, string> alignedUtrs,
+        [Description("Reference species (default 9606; must be a leaf of the tree)")] string referenceSpecies = "9606",
+        [Description("Optional single-line Newick tree; default the bundled TargetScan 7.0 generic tree")] string? newick = null)
+    {
+        if (alignedUtrs is null || alignedUtrs.Count == 0)
+            throw new ArgumentException("alignedUtrs cannot be null or empty", nameof(alignedUtrs));
+        if (string.IsNullOrEmpty(referenceSpecies))
+            throw new ArgumentException("referenceSpecies cannot be null or empty", nameof(referenceSpecies));
+        foreach (var (species, utr) in alignedUtrs)
+        {
+            if (string.IsNullOrEmpty(species))
+                throw new ArgumentException("A species key is empty", nameof(alignedUtrs));
+            if (utr is null)
+                throw new ArgumentException($"The aligned UTR of species '{species}' is null", nameof(alignedUtrs));
+        }
+        Genomics.Phylogenetics.PhylogeneticAnalyzer.PhyloNode? tree = null;
+        if (newick is not null)
+            tree = ParseNewickOrThrow(newick, nameof(newick));
+        var bin = MiRnaAnalyzer.AssignTargetScanUtrBin(alignedUtrs, referenceSpecies, tree);
+        return new AssignTargetScanUtrBinResult(bin.Bin,
+            double.IsNaN(bin.MedianBranchLength) ? null : bin.MedianBranchLength,
+            MiRnaAnalyzer.TargetScanUtrBinThresholds.ToList());
+    }
+
+    /// <summary>Friedman 2009 branch-length score (TargetScan 7.0 getBranchLength).</summary>
+    [McpServerTool(Name = "compute_branch_length_score", Title = "miRNA — Compute Branch-Length Score", ReadOnly = true)]
+    [Description("Branch-length score Bls (Friedman et al. 2009; targetscan_70_BL_PCT.pl getBranchLength): total branch length of the minimal subtree connecting speciesWithSite on a phylogenetic tree, rounded to 4 decimals (one species or none = 0; species that are not tree leaves are ignored). Give exactly one tree: newick (passed unchanged to PhylogeneticAnalyzer.ParseNewick: single-line recommended, no whitespace normalisation by the tool) or targetScanBin 1-10 (the bundled TargetScan 7.0 Tree.bin_NN, 84 species as NCBI taxonomy ids).")]
+    public static ComputeBranchLengthScoreResult ComputeBranchLengthScore(
+        [Description("Species (tree leaf names) in which the site is conserved")] IReadOnlyList<string> speciesWithSite,
+        [Description("Single-line Newick tree (leaf names = species, branch lengths = edge lengths); exclusive with targetScanBin")] string? newick = null,
+        [Description("Bundled TargetScan 7.0 bin tree 1-10; exclusive with newick")] int? targetScanBin = null)
+    {
+        if (speciesWithSite is null)
+            throw new ArgumentException("speciesWithSite cannot be null", nameof(speciesWithSite));
+        bool hasNewick = !string.IsNullOrEmpty(newick);
+        if (hasNewick == targetScanBin.HasValue)
+            throw new ArgumentException("Provide exactly one of newick or targetScanBin");
+        if (targetScanBin is < 1 or > 10)
+            throw new ArgumentOutOfRangeException(nameof(targetScanBin), "targetScanBin must be 1-10");
+        var tree = hasNewick
+            ? ParseNewickOrThrow(newick!, nameof(newick))
+            : MiRnaAnalyzer.GetTargetScanBinTree(targetScanBin!.Value);
+        double bls = MiRnaAnalyzer.ComputeBranchLengthScore(tree, speciesWithSite.ToList());
+        return new ComputeBranchLengthScoreResult(bls, hasNewick ? "newick" : $"targetScanBin {targetScanBin}");
+    }
+
+    /// <summary>PCT from a branch-length score: sigmoid row given or looked up by seed.</summary>
+    [McpServerTool(Name = "pct_from_branch_length", Title = "miRNA — PCT From Branch Length", ReadOnly = true)]
+    [Description("Probability of conserved targeting from a branch-length score: PCT = b0 + b1/(1+exp(-b2*Bls+b3)), 4 decimals, negative -> 0, Bls = 0 -> 0 (targetscan_70_BL_PCT.pl). Two modes: (1) give all of b0,b1,b2,b3 (optionally siteType; a 6mer is then 0); (2) give seedRegion (7 nt, nt 2-8) and siteType (8mer, 7mer-m8 or 7mer-A1) to use the bundled TargetScan 7.0 row; a seed outside the 111 PCT families returns pct null / isNa true (TargetScan 'NA'). Exactly one mode.")]
+    public static PctFromBranchLengthResult PctFromBranchLength(
+        [Description("Branch-length score >= 0 (see compute_branch_length_score)")] double branchLengthScore,
+        [Description("Site type: Seed8mer, Seed7merM8, Seed7merA1, Seed6mer (required with seedRegion)")] string? siteType = null,
+        [Description("7-nt seed region (miRNA nt 2-8) for the bundled-row lookup")] string? seedRegion = null,
+        [Description("Sigmoid b0")] double? b0 = null,
+        [Description("Sigmoid b1")] double? b1 = null,
+        [Description("Sigmoid b2")] double? b2 = null,
+        [Description("Sigmoid b3")] double? b3 = null)
+    {
+        MiRnaAnalyzer.TargetSiteType? type = null;
+        if (siteType is not null)
+        {
+            if (!TryParseEnum<MiRnaAnalyzer.TargetSiteType>(siteType, out var t))
+                throw new ArgumentException($"Unknown siteType '{siteType}'. Valid values: {string.Join(", ", Enum.GetNames<MiRnaAnalyzer.TargetSiteType>())}", nameof(siteType));
+            type = t;
+        }
+        bool anyB = b0.HasValue || b1.HasValue || b2.HasValue || b3.HasValue;
+        bool allB = b0.HasValue && b1.HasValue && b2.HasValue && b3.HasValue;
+        bool lookup = seedRegion is not null;
+        if (anyB && !allB)
+            throw new ArgumentException("b0, b1, b2 and b3 must be given together");
+        if (lookup == anyB)
+            throw new ArgumentException("Provide exactly one of seedRegion (+ siteType) or the sigmoid parameters b0..b3");
+
+        if (allB)
+        {
+            var p = new MiRnaAnalyzer.PctSigmoidParameters(b0!.Value, b1!.Value, b2!.Value, b3!.Value);
+            double pct = type is { } st
+                ? MiRnaAnalyzer.PctFromBranchLength(branchLengthScore, p, st)
+                : MiRnaAnalyzer.PctFromBranchLength(branchLengthScore, p);
+            return new PctFromBranchLengthResult(pct, false, new PctSigmoidParametersDto(p.B0, p.B1, p.B2, p.B3));
+        }
+
+        if (type is null)
+            throw new ArgumentException("siteType is required with seedRegion", nameof(siteType));
+        if (type is not (MiRnaAnalyzer.TargetSiteType.Seed8mer or MiRnaAnalyzer.TargetSiteType.Seed7merM8 or MiRnaAnalyzer.TargetSiteType.Seed7merA1))
+            throw new ArgumentException("TargetScan has PCT rows only for Seed8mer, Seed7merM8 and Seed7merA1", nameof(siteType));
+        if (seedRegion!.Length != 7)
+            throw new ArgumentException("seedRegion must be 7 nt (miRNA nt 2-8)", nameof(seedRegion));
+        if (!MiRnaAnalyzer.TryGetTargetScanPctParameters(seedRegion, type.Value, out var row))
+        {
+            // Validate Bls through the library even when there is no row.
+            MiRnaAnalyzer.PctFromBranchLength(branchLengthScore, default(MiRnaAnalyzer.PctSigmoidParameters));
+            return new PctFromBranchLengthResult(null, true, null);
+        }
+        return new PctFromBranchLengthResult(MiRnaAnalyzer.PctFromBranchLength(branchLengthScore, row, type.Value),
+            false, new PctSigmoidParametersDto(row.B0, row.B1, row.B2, row.B3));
+    }
+
+    /// <summary>TargetScan "Conserved" call by branch-length threshold.</summary>
+    [McpServerTool(Name = "is_conserved_by_branch_length", Title = "miRNA — Is Conserved By Branch Length", ReadOnly = true)]
+    [Description("TargetScan 'Conserved' call (selectConservationForThisSite): conserved iff Bls >= the threshold for the site type (TargetScanHuman7: 8mer 1.8, 7mer-m8 2.8, 7mer-A1 3.6; TargetScanMouse7: 0.6, 1.8, 2.5); a 6mer or offset 6mer is never conserved.")]
+    public static IsConservedByBranchLengthResult IsConservedByBranchLength(
+        [Description("Branch-length score >= 0")] double branchLengthScore,
+        [Description("Site type: Seed8mer, Seed7merM8, Seed7merA1, Seed6mer, Offset6mer")] string siteType,
+        [Description("Thresholds: TargetScanHuman7 (default) or TargetScanMouse7")] string thresholds = "TargetScanHuman7")
+    {
+        if (!TryParseEnum<MiRnaAnalyzer.TargetSiteType>(siteType, out var type))
+            throw new ArgumentException($"Unknown siteType '{siteType}'. Valid values: {string.Join(", ", Enum.GetNames<MiRnaAnalyzer.TargetSiteType>())}", nameof(siteType));
+        MiRnaAnalyzer.BranchLengthConservationThresholds th;
+        if (string.Equals(thresholds, "TargetScanHuman7", StringComparison.OrdinalIgnoreCase))
+            th = MiRnaAnalyzer.BranchLengthConservationThresholds.TargetScanHuman7;
+        else if (string.Equals(thresholds, "TargetScanMouse7", StringComparison.OrdinalIgnoreCase))
+            th = MiRnaAnalyzer.BranchLengthConservationThresholds.TargetScanMouse7;
+        else
+            throw new ArgumentException($"Unknown thresholds '{thresholds}'. Valid values: TargetScanHuman7, TargetScanMouse7", nameof(thresholds));
+        bool conserved = MiRnaAnalyzer.IsConservedByBranchLength(branchLengthScore, type, th);
+        double? threshold = type switch
+        {
+            MiRnaAnalyzer.TargetSiteType.Seed8mer => th.Seed8mer,
+            MiRnaAnalyzer.TargetSiteType.Seed7merM8 => th.Seed7merM8,
+            MiRnaAnalyzer.TargetSiteType.Seed7merA1 => th.Seed7merA1,
+            _ => null
+        };
+        return new IsConservedByBranchLengthResult(conserved, threshold);
+    }
+
+    /// <summary>Bundled TargetScan 7.0 PCT / TA / SPS parameter lookup keyed by seed region.</summary>
+    [McpServerTool(Name = "get_targetscan_parameters", Title = "miRNA — Get TargetScan Parameters", ReadOnly = true)]
+    [Description("Bundled TargetScan 7.0 parameter lookup for a 7-nt seed region (miRNA nt 2-8; T read as U, any case): isPctSeedFamily (one of the 111 PCT seed families), pctParameters (sigmoid b0-b3 for the siteType 8mer / 7mer-m8 / 7mer-A1; null otherwise, never for 6mer), and the TA_SPS_by_seed_region row (ta = log10 site abundance; sps = seed-pairing stability for the siteType, null without siteType or for non-canonical types). hasTaSps is false when the seed is not 7 nt over ACGU.")]
+    public static GetTargetScanParametersResult GetTargetScanParameters(
+        [Description("7-nt seed region (miRNA nt 2-8)")] string seedRegion,
+        [Description("Optional site type: Seed8mer, Seed7merM8, Seed7merA1, Seed6mer (selects the PCT row and the SPS column)")] string? siteType = null)
+    {
+        if (string.IsNullOrEmpty(seedRegion))
+            throw new ArgumentException("seedRegion cannot be null or empty", nameof(seedRegion));
+        MiRnaAnalyzer.TargetSiteType? type = null;
+        if (siteType is not null)
+        {
+            if (!TryParseEnum<MiRnaAnalyzer.TargetSiteType>(siteType, out var t))
+                throw new ArgumentException($"Unknown siteType '{siteType}'. Valid values: {string.Join(", ", Enum.GetNames<MiRnaAnalyzer.TargetSiteType>())}", nameof(siteType));
+            type = t;
+        }
+
+        bool family = MiRnaAnalyzer.IsTargetScanPctSeedFamily(seedRegion);
+        PctSigmoidParametersDto? pct = null;
+        if (type is { } st && MiRnaAnalyzer.TryGetTargetScanPctParameters(seedRegion, st, out var row))
+            pct = new PctSigmoidParametersDto(row.B0, row.B1, row.B2, row.B3);
+
+        // TA depends on the seed only (looked up with the 8mer column); SPS is the column of the site type, when it has one.
+        bool has = MiRnaAnalyzer.TryGetTargetScanTaSps(seedRegion, MiRnaAnalyzer.TargetSiteType.Seed8mer, out double ta, out _);
+        double? spsOut = null;
+        if (has && type is { } st2 && MiRnaAnalyzer.TryGetTargetScanTaSps(seedRegion, st2, out _, out double sps))
+            spsOut = sps;
+        return new GetTargetScanParametersResult(seedRegion, family, pct, has, has ? ta : null, spsOut);
+    }
+
+    /// <summary>ORF8m: 8mer sites in an ORF as counted by targetscan_count_8mers.pl.</summary>
+    [McpServerTool(Name = "count_targetscan_orf_8mer_sites", Title = "miRNA — Count TargetScan ORF 8mer Sites", ReadOnly = true)]
+    [Description("context++ feature ORF8m exactly as TargetScan 7.0 targetscan_count_8mers.pl: gap characters ('-', '.') removed, T read as U, the 8mer site reverse_complement(seed region nt 2-8) + 'A' counted case-insensitively, non-overlapping, on the given strand only. Feed count into score_target_site_context_plus_plus (orf8mCount).")]
+    public static CountTargetScanOrf8merSitesResult CountTargetScanOrf8merSites(
+        [Description("ORF (CDS) sequence, RNA or DNA, any case, gaps allowed")] string orfSequence,
+        [Description("7-nt seed region (miRNA nt 2-8)")] string seedRegion)
+    {
+        if (orfSequence is null)
+            throw new ArgumentException("orfSequence cannot be null", nameof(orfSequence));
+        if (string.IsNullOrEmpty(seedRegion) || seedRegion.Length != 7)
+            throw new ArgumentException("seedRegion must be 7 nt (miRNA nt 2-8)", nameof(seedRegion));
+        return new CountTargetScanOrf8merSitesResult(MiRnaAnalyzer.CountTargetScanOrf8merSites(orfSequence, seedRegion));
+    }
+
+    private static Genomics.Phylogenetics.PhylogeneticAnalyzer.PhyloNode ParseNewickOrThrow(string newick, string paramName)
+    {
+        if (string.IsNullOrWhiteSpace(newick))
+            throw new ArgumentException("newick cannot be empty", paramName);
+        try
+        {
+            return Genomics.Phylogenetics.PhylogeneticAnalyzer.ParseNewick(newick);
+        }
+        catch (FormatException ex)
+        {
+            throw new ArgumentException($"Invalid Newick tree: {ex.Message}", paramName, ex);
+        }
     }
 
     private static void ValidateTargetScanInputs(string miRnaSeedOrMature, Dictionary<string, string> alignedUtrs)
@@ -1867,20 +2101,46 @@ public class AnnotationTools
 
     /// <summary>Predict exon/intron gene structure.</summary>
     [McpServerTool(Name = "predict_gene_structure", Title = "Splice — Predict Gene Structure", ReadOnly = true)]
-    [Description("Predict exon/intron gene structure (splice-motif model, not coding-aware): greedy non-overlapping intron selection by score; exons >= minExonLength, exons + introns tile the sequence.")]
+    [Description("Predict exon/intron gene structure. model=greedy (default): splice-motif model, not coding-aware (greedy non-overlapping intron selection by score; exons >= minExonLength; exons + introns tile the sequence). model=splice_dp: exact dynamic program (GENSCAN/GeneSplicer style) maximising MaxEntScan 5'+3' splice scores (bits, minus intronPenalty per intron) subject to an open reading frame from the start codon (startPosition, default first AUG) to the first in-frame stop with no premature stop; returns the CDS and scores, errors when no open reading frame is reachable.")]
     public static PredictGeneStructureResult PredictGeneStructure(
         [Description("RNA/DNA sequence to analyze")] string sequence,
-        [Description("Minimum exon length (nt)")] int minExonLength = 30,
+        [Description("Minimum exon length (nt); for splice_dp the effective minimum is 2 (default 30 for greedy, 3 for splice_dp when omitted)")] int? minExonLength = null,
         [Description("Minimum intron length (nt)")] int minIntronLength = 60,
-        [Description("Minimum combined score for an intron to be considered")] double minScore = 0.5)
+        [Description("greedy only: minimum combined score for an intron to be considered")] double minScore = 0.5,
+        [Description("Model: greedy (default) or splice_dp")] string model = "greedy",
+        [Description("splice_dp: 0-based first coding nucleotide (start codon); omitted = first AUG")] int? startPosition = null,
+        [Description("splice_dp: maximum intron length (nt)")] int maxIntronLength = 100000,
+        [Description("splice_dp: minimum MaxEntScan score5 (bits) of a donor")] double minDonorScore = 0.0,
+        [Description("splice_dp: minimum MaxEntScan score3 (bits) of an acceptor")] double minAcceptorScore = 0.0,
+        [Description("splice_dp: bits subtracted per intron (default 12)")] double intronPenalty = 12.0)
     {
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
 
-        var gs = SpliceSitePredictor.PredictGeneStructure(sequence, minExonLength, minIntronLength, minScore);
-        var exons = gs.Exons.Select(ToDto).ToList();
-        var introns = gs.Introns.Select(ToDto).ToList();
-        return new PredictGeneStructureResult(exons, introns, gs.SplicedSequence, gs.OverallScore);
+        switch (model?.Trim().ToLowerInvariant())
+        {
+            case "greedy":
+            {
+                var gs = SpliceSitePredictor.PredictGeneStructure(sequence, minExonLength ?? 30, minIntronLength, minScore);
+                var exons = gs.Exons.Select(ToDto).ToList();
+                var introns = gs.Introns.Select(ToDto).ToList();
+                return new PredictGeneStructureResult(exons, introns, gs.SplicedSequence, gs.OverallScore);
+            }
+            case "splice_dp":
+            {
+                var dp = SpliceSitePredictor.PredictGeneStructureDp(sequence, startPosition, minExonLength ?? 3,
+                    minIntronLength, maxIntronLength, minDonorScore, minAcceptorScore, null, intronPenalty)
+                    ?? throw new ArgumentException(
+                        "No open reading frame from the start codon to a stop codon is reachable with the splice candidates.",
+                        nameof(sequence));
+                var gs = dp.Structure;
+                return new PredictGeneStructureResult(
+                    gs.Exons.Select(ToDto).ToList(), gs.Introns.Select(ToDto).ToList(), gs.SplicedSequence, gs.OverallScore,
+                    dp.CdsStart, dp.CodingSequence, dp.IntronScore);
+            }
+            default:
+                throw new ArgumentException($"Unknown model '{model}'; use greedy or splice_dp.", nameof(model));
+        }
     }
 
     /// <summary>Detect candidate alternative splicing patterns.</summary>

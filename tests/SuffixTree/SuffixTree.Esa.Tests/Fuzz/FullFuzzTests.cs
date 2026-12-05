@@ -122,7 +122,7 @@ public class FullFuzzHarnessTests
         foreach (string key in FuzzMemberKeys.All)
         {
             bool memoryOnly = key.StartsWith("EsaSuffixTreeFactory.Create", StringComparison.Ordinal);
-            bool fileOnly = key.Contains(".Open(", StringComparison.Ordinal) || key.StartsWith("EsaOpenOptions.", StringComparison.Ordinal);
+            bool fileOnly = key.Contains(".Open(", StringComparison.Ordinal) || key.Contains(".OpenIndex(", StringComparison.Ordinal) || key.StartsWith("EsaOpenOptions.", StringComparison.Ordinal);
             long memory = 0, file = 0;
             for (int e = 0; e < c.Engines.Count; e++)
             {

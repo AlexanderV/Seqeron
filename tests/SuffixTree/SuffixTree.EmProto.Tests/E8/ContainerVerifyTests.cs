@@ -46,6 +46,18 @@ public class ContainerVerifyTests : TempDirFixture
     }
 
     [Test]
+    public void AContainerOfWidth5_IsRefusedByTheAdapter_ByName_NotReadAsFourByteEntries()
+    {
+        // work package S2.7: the reader opens POS_WIDTH 5 (format 1.1); the eleven checks read the sections as 4-byte entries, so the adapter says that it cannot and names the width
+        DirectoryInfo? root = new(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "Seqeron.sln"))) root = root.Parent;
+        Assert.That(root, Is.Not.Null, "Seqeron.sln above the test directory");
+        string golden = Path.Combine(root!.FullName, "tests", "SuffixTree", "SuffixTree.Esa.Tests", "Golden", "banana.tagged.sesa11");
+        NotSupportedException e = Assert.Throws<NotSupportedException>(() => new ContainerVerifySource(golden).Dispose())!;
+        Assert.That(e.Message, Does.Contain("POS_WIDTH 5").And.Contain("POS_WIDTH 4"));
+    }
+
+    [Test]
     public void ABuiltContainer_PassesAllElevenChecks()
     {
         int v = 0;

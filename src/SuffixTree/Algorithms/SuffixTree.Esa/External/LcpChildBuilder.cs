@@ -260,7 +260,7 @@ internal static class LcpChildBuilder
         if (options.Sigma is < 0) throw new ArgumentOutOfRangeException(nameof(options), options.Sigma, "sigma is not negative");
         if (outputs.Stats is not null && options.Sigma is null) throw new ArgumentException("the statistics file records the alphabet size: set LcpChildOptions.Sigma", nameof(options));
         long n = text.Length;
-        if (n > PackedTextFormat.MaxSymbols) throw new NotSupportedException($"{n} symbols: positions are 32-bit, the limit is {PackedTextFormat.MaxSymbols}");
+        if (n > PackedTextFormat.MaxSymbols) throw new NotSupportedException(IndexLimits.BuilderTooLong(n));
         if (options.Codec == ChildCodec.Tagged && n > TaggedChild.MaxLength) throw new NotSupportedException($"the tagged codec holds ranks in 30 bits; a text of {n} symbols needs the packed codec");
         LcpChildParameters p = LcpChildRules.Resolve(n, options);
 

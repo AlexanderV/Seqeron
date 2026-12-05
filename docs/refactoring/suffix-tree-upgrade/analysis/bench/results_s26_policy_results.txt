@@ -1,0 +1,8 @@
+/tmp/stbench/s26/policy/checked.log:Passed!  - Failed:     0, Passed: 10602, Skipped:    18, Total: 10620, Duration: 31 m 52 s - SuffixTree.Esa.Tests.dll (net10.0)
+/tmp/stbench/s26/policy/default.log:Passed!  - Failed:     0, Passed: 10583, Skipped:    37, Total: 10620, Duration: 29 m 28 s - SuffixTree.Esa.Tests.dll (net10.0)
+/tmp/stbench/s26/policy/emproto.log:Passed!  - Failed:     0, Passed:   532, Skipped:     3, Total:   535, Duration: 18 m 18 s - SuffixTree.EmProto.Tests.dll (net10.0)
+/tmp/stbench/s26/policy/exhaustive.log:Passed!  - Failed:     0, Passed:    82, Skipped:     0, Total:    82, Duration: 23 m 17 s - SuffixTree.Esa.Tests.dll (net10.0)
+/tmp/stbench/s26/policy/fuzz.log:Passed!  - Failed:     0, Passed:    39, Skipped:     0, Total:    39, Duration: 22 m 48 s - SuffixTree.Esa.Tests.dll (net10.0)
+/tmp/stbench/s26/policy/harness.log:Passed!  - Failed:     0, Passed:     1, Skipped:     0, Total:     1, Duration: 11 m 57 s - SuffixTree.Esa.Tests.dll (net10.0)
+/tmp/stbench/s26/policy/large.log:Failed!  - Failed:     6, Passed:   396, Skipped:     0, Total:   402, Duration: 15 m 16 s - SuffixTree.Esa.Tests.dll (net10.0)
+/tmp/stbench/s26/policy/persistent.log:Passed!  - Failed:     0, Passed:   672, Skipped:     0, Total:   672, Duration: 17 s - SuffixTree.Persistent.Tests.dll (net10.0)

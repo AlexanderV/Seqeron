@@ -17,8 +17,6 @@ public class SpanLintTests
             "SesaFile.Payload: the line above refuses a section of more than int.MaxValue bytes with NotSupportedException (a caller reads such a section in blocks through Data), so the cast cannot wrap"),
         ("External/Sesa/SesaVerifier.cs", "new ReadOnlySpan<byte>", "(int)take", 1,
             "the CRC pass of the Sections level: take is at most the piece, which is clamped to SesaVerifierTuning.DefaultCrcPieceBytes (16 MiB) a few lines above; a section of any length is a loop of pieces"),
-        ("External/Sesa/SesaVerifier.cs", "new ReadOnlySpan<int>", "(int)Math.Min(piece, count - done)", 1,
-            "CountNonZero of the structure pass: piece is the constant 2^28, so a span has at most 2^28 entries; a section of any length is a loop of pieces"),
         ("External/Sesa/SesaVerifier.cs", "new ReadOnlySpan<byte>", "(int)Math.Min(ZeroScanBlock, length - done)", 1,
             "IsZero (the gaps between sections): ZeroScanBlock is the constant 2^24, so a span has at most 16 MiB; a gap of any length is a loop of blocks"),
     ];

@@ -13,12 +13,19 @@ namespace SuffixTree.Esa.External;
 /// <param name="SectionBytesChecksummed">Payload bytes that the checksum pass read.</param>
 /// <param name="BitmapBytes">Size of the permutation bitmap of the structure pass (n + 1 bits, rounded up to bytes).</param>
 /// <param name="BufferBytes">Anonymous memory of the structure pass besides the bitmap (buffers, stacks), at its peak.</param>
-internal sealed record SesaOpenReport(EsaValidationLevel Level, EsaAccessMode Access, double HeaderSeconds, double SectionsSeconds, double StructureSeconds, bool HardwareCrc, long SectionBytesChecksummed, long BitmapBytes, long BufferBytes);
+internal sealed record SesaOpenReport(EsaValidationLevel Level, EsaAccessMode Access, double HeaderSeconds, double SectionsSeconds, double StructureSeconds, bool HardwareCrc, long SectionBytesChecksummed, long BitmapBytes, long BufferBytes)
+{
+    /// <summary>The passes of the structure level that read the suffix array end to end (the S1 pass read it once for the order and once per chunk of the text for the Phi pass; the linear pass of S2.8 twice).</summary>
+    internal long SaScans { get; init; }
+
+    /// <summary>The scratch files of the structure pass, at their peak, in bytes (the distribution of the suffix array; the spill of the scan stack is not counted here).</summary>
+    internal long ScratchPeakBytes { get; init; }
+}
 
 /// <summary>
 /// A SESA container mapped read-only as one view (ADR-003 section 9, work package 1b.7f): <c>MemoryMappedFile.CreateFromFile</c>, one view of the whole file, the pointer acquired once and released in <see cref="Dispose"/>. The header page and
 /// the section table are validated at the requested level (<see cref="SesaHeaderReader"/>, <see cref="SesaVerifier"/>); the sections are then exposed as views over the pointer (<see cref="Sa"/>, <see cref="Lcp"/>, <see cref="Child"/>,
-/// <see cref="TextView"/>, <see cref="PsiPointer"/>): no section is copied and no array is allocated per section. The mapping is shared by every reader of the file; it is read-only, so the reads need no lock.
+/// <see cref="TextView"/>): no section is copied and no array is allocated per section. The mapping is shared by every reader of the file; it is read-only, so the reads need no lock.
 /// </summary>
 internal sealed unsafe class SesaFile : IDisposable
 {
@@ -211,8 +218,71 @@ internal sealed unsafe class SesaFile : IDisposable
         }
     }
 
-    /// <summary>The pointer to the PSI section, or null when the container has none.</summary>
-    internal uint* PsiPointer => _parsed.Psi is { } s ? (uint*)(_data + s.Offset) : null;
+    /// <summary>
+    /// The sections that the navigation pack reads in place (work package S2.5): PSI (kind 12, checked by the header reader) and the RMQ pyramid (kind 9, which the header reader does not look at: an optional kind it does not implement is
+    /// ignored, a container without it is accepted as before). The RMQ entry is checked here, when the pack is built: its <c>COUNT</c> must be the number of entries of the levels of the LCP array at its fanout, <c>ELEM_WIDTH</c> the
+    /// <c>POS_WIDTH</c>, the codec 1, <c>PARAM0</c> a power of two from 2 to 1024, <c>PARAM1</c> 0 and <c>LENGTH</c> the entries (and the 3 bytes of padding at width 5); a section that is not so is damage, in both access modes. The CRC is
+    /// the <c>Sections</c> level's; the values of the levels are not checked by the verifier (a wrong level is seen by the first walk that it misleads, as a wrong LCP value is).
+    /// </summary>
+    /// <exception cref="InvalidDataException">The RMQ entry does not describe the pyramid of this container.</exception>
+    internal NavSections NavigationSections()
+    {
+        long n = _parsed.Header.TextLength;
+        int posWidth = _parsed.Header.PosWidth;
+        SaView? psi = _parsed.Psi is { } p ? SaView.FromMapped(_data + p.Offset, n + 1, posWidth, IsChecked) : null;
+        SesaSection? rmq = RmqEntry();
+        if (rmq is null) return new NavSections(psi, null, SesaFormat.RmqFanout, IsChecked, _options.NavigationInPlaceFrom);
+        long expected = CheckRmqEntry(rmq);
+        return new NavSections(psi, expected == 0 ? null : SaView.FromMapped(_data + rmq.Offset, expected, posWidth, IsChecked), checked((int)rmq.Param0), IsChecked, _options.NavigationInPlaceFrom);
+    }
+
+    /// <summary>
+    /// The RMQ entry of the section table checked as <see cref="NavigationSections"/> checks it, without building anything (work package S2.5b): the Sections level calls it, so that a container whose table names an RMQ section that does not describe
+    /// the pyramid of its LCP array (the corruption fuzz flips the kind byte of another optional section to 9) is refused when it is opened at that level, and not only at the first navigation call. The header reader's acceptance rule is untouched
+    /// (a container opened at <see cref="EsaValidationLevel.Header"/> is accepted as before and the pack checks the entry when it builds). A container without an RMQ section passes.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The RMQ entry does not describe the pyramid of this container.</exception>
+    internal void CheckRmqEntry()
+    {
+        if (RmqEntry() is { } rmq) CheckRmqEntry(rmq);
+    }
+
+    private SesaSection? RmqEntry()
+    {
+        SesaSection? rmq = null;
+        foreach (SesaSection s in _parsed.Sections)
+        {
+            if (s.Kind == SesaFormat.KindRmq) rmq = s;
+        }
+        return rmq;
+    }
+
+    /// <summary>The number of entries that the levels of the LCP array have at the fanout of <paramref name="rmq"/>, after the entry has been checked against it.</summary>
+    private long CheckRmqEntry(SesaSection rmq)
+    {
+        long n = _parsed.Header.TextLength;
+        int posWidth = _parsed.Header.PosWidth;
+        long fanout = rmq.Param0;
+        if (fanout < 2 || fanout > 1024 || (fanout & (fanout - 1)) != 0) throw new InvalidDataException($"the RMQ section has the fanout {fanout}: a power of two from 2 to 1024 is expected: the file is damaged");
+        long expected = n == 0 ? 0 : RmqWriter.CountFor(n + 1, checked((int)fanout));
+        int padding = posWidth == 5 ? PosReader.Padding40 : 0;
+        if (rmq.Count != expected || rmq.ElemWidth != posWidth || rmq.Codec != 1 || rmq.Param1 != 0 || rmq.Length != (expected * posWidth) + padding)
+            throw new InvalidDataException($"the RMQ entry has COUNT {rmq.Count}, ELEM_WIDTH {rmq.ElemWidth}, codec {rmq.Codec}, PARAM1 {rmq.Param1} and LENGTH {rmq.Length}; the pyramid of {n + 1} LCP entries at fanout {fanout} has {expected} entries of {posWidth} bytes: the file is damaged");
+        if (padding > 0 && new ReadOnlySpan<byte>(_data + rmq.Offset + rmq.Length - padding, padding).IndexOfAnyExcept((byte)0) >= 0) throw new InvalidDataException($"the {padding} bytes of padding at the end of the RMQ section are not zero: the file is damaged");
+        return expected;
+    }
+
+    /// <summary>The pointer to the 4-byte PSI section, or null when the container has none; a container of POS_WIDTH 5 has 5-byte entries and no such pointer (the verifier reads PSI through <see cref="PosReader"/>s).</summary>
+    /// <exception cref="NotSupportedException">The container has POS_WIDTH 5.</exception>
+    internal uint* PsiPointer
+    {
+        get
+        {
+            if (_parsed.Psi is not { } s) return null;
+            if (_parsed.Header.PosWidth != 4) throw new NotSupportedException("the PSI section has 5-byte entries (POS_WIDTH 5): there is no pointer to 32-bit entries");
+            return (uint*)(_data + s.Offset);
+        }
+    }
 
     /// <summary>The payload of a section.</summary>
     internal ReadOnlySpan<byte> Payload(SesaSection section)

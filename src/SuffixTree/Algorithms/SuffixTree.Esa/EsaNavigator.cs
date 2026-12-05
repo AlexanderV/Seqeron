@@ -24,12 +24,14 @@ internal readonly struct EsaNavigator : ISuffixTreeNavigator<EsaNode>
     private readonly Reference3Child _reference3;
     private readonly MappedChild _mapped;
     private readonly bool _isMapped;
+    private readonly bool _vetSa; // a container whose pack reads PSI in place: no permutation check of the suffix array ran (S2.5)
 
     /// <summary>Creates the navigator of <paramref name="index"/> (builds the navigation pack on first use).</summary>
     internal EsaNavigator(EsaIndex index)
     {
         ArgumentNullException.ThrowIfNull(index);
         _pack = index.Navigation;
+        _pack.EnsureLinkable();
         _text = index.TextView;
         _source = index.TextView.AsTextSource();
         _n = index.Length;
@@ -41,6 +43,7 @@ internal readonly struct EsaNavigator : ISuffixTreeNavigator<EsaNode>
         _reference3 = index.Child.Reference3;
         _mapped = index.Child.Mapped;
         _isMapped = index.Child.IsMapped;
+        _vetSa = _isMapped && _pack.LinksViaPsi;
     }
 
     /// <inheritdoc />
@@ -118,15 +121,35 @@ internal readonly struct EsaNavigator : ISuffixTreeNavigator<EsaNode>
         if (count <= 0) return;
         SaView sa = _pack.Index.Sa;
         if (sa.Array is { } array) results.AddRange(new ReadOnlySpan<int>(array, from, count));
+        else if (_vetSa) CollectMapped(sa, from, count, results);
         else results.AddRange(sa.ToArray(from, count));
+    }
+
+    /// <summary>The leaves of a container: the entries are untrusted (S2.5), so each is checked against n before it is handed to the generic algorithms. Out of line: the leaves of an index in memory take the code of S1 above.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void CollectMapped(SaView sa, int from, int count, List<int> results)
+    {
+        int[] positions = sa.ToArray(from, count);
+        foreach (int position in positions)
+            if ((uint)position >= (uint)_n) throw new InvalidDataException($"the suffix array holds {position}, which is no position of a text of {_n} symbols: the file is damaged");
+        results.AddRange(positions);
     }
 
     /// <inheritdoc />
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public int FindAnyLeafPosition(EsaNode node, int depthFromRoot)
     {
-        if (node.Lb == 0) return node.Rb >= 1 ? _sa[1] : -1; // the root, or its terminator leaf
+        if (node.Lb == 0) return node.Rb >= 1 ? FirstLeafPosition() : -1; // the root, or its terminator leaf
         return node.Pos;
+    }
+
+    /// <summary><c>SA[1]</c>, vetted for a container (out of line: the code of S1 for an index in memory).</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private int FirstLeafPosition()
+    {
+        int first = _sa[1];
+        if (_vetSa && (uint)first >= (uint)_n) throw new InvalidDataException($"the suffix array holds {first} at rank 1, which is no position of a text of {_n} symbols: the file is damaged");
+        return first;
     }
 
     /// <inheritdoc />
@@ -210,11 +233,11 @@ internal readonly struct EsaNavigator : ISuffixTreeNavigator<EsaNode>
     {
         if (a == b)
         {
-            if (_isMapped && _n - saA + 1 <= parentDepth) ThrowCorruptChildTable();
+            if (_isMapped && (_n - saA + 1 <= parentDepth || (_vetSa && (uint)saA > (uint)_n))) ThrowCorruptChildTable(); // S2.5: a suffix array entry of a container is no longer vetted by a permutation check at the build of the pack (PSI is read in place), so a position that enters a node is checked here
             return new EsaNode(a, a, _n - saA + 1, parentDepth, saA, childIsLast);
         }
         int first = table.FirstLIndex(a, b, childIsLast);
-        if (_isMapped && (first <= a || first > b)) ThrowCorruptChildTable();
+        if (_isMapped && (first <= a || first > b || (_vetSa && (uint)saA > (uint)_n))) ThrowCorruptChildTable();
         int depth = _lcp.ValueAt(first);
         if (_isMapped && depth <= parentDepth) ThrowCorruptChildTable(); // every edge of a damaged tree must still have a length, or the walks of the generic algorithms would not advance
         return new EsaNode(a, b, depth, parentDepth, saA, childIsLast);

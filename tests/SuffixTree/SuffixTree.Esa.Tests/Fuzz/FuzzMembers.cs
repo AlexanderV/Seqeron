@@ -10,11 +10,11 @@ namespace SuffixTree.Esa.Tests.Fuzz;
 /// </summary>
 internal static class FuzzMemberKeys
 {
-    /// <summary>The interfaces whose members the harness calls on the tree under test: the four search and analysis interfaces, the contract interfaces of ADR-001, what a tree returns (<see cref="ITextSource"/>, <see cref="IIndexText"/>), the visitor that <c>Traverse</c> calls, and <see cref="IDisposable"/>.</summary>
+    /// <summary>The interfaces whose members the harness calls on the tree under test: the four search and analysis interfaces, the contract interfaces of ADR-001 (and the long search of S2.6), what a tree returns (<see cref="ITextSource"/>, <see cref="IIndexText"/>), the visitor that <c>Traverse</c> calls, and <see cref="IDisposable"/>.</summary>
     internal static readonly Type[] Interfaces =
     [
         typeof(ISuffixTreeSearch), typeof(ISuffixTreeAnalysis), typeof(ISuffixTreeDiagnostics), typeof(ISuffixTree),
-        typeof(ISuffixIndex), typeof(ISuffixTreeNavigation), typeof(ISuffixArrayAccess), typeof(IIndexText), typeof(ITextSource),
+        typeof(ISuffixIndex), typeof(ISuffixIndexSearch), typeof(ISuffixTreeNavigation), typeof(ISuffixArrayAccess), typeof(IIndexText), typeof(ITextSource),
         typeof(ISuffixTreeVisitor), typeof(IDisposable),
     ];
 

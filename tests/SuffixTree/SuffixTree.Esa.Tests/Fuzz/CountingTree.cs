@@ -8,7 +8,7 @@ namespace SuffixTree.Esa.Tests.Fuzz;
 /// forwarded explicitly (an inherited default would silently skip the engine's own override), what a member returns (<see cref="ITextSource"/>, <see cref="IIndexText"/>, the visitor of <c>Traverse</c>) is wrapped so that its
 /// members are counted as well.
 /// </summary>
-internal sealed class CountingTree : ISuffixTree, ISuffixTreeNavigation, ISuffixArrayAccess, IDisposable
+internal sealed class CountingTree : ISuffixTree, ISuffixTreeNavigation, ISuffixArrayAccess, ISuffixIndexSearch, IDisposable
 {
     private readonly EsaSuffixTree _inner;
     private readonly MemberCounters _counters;
@@ -311,6 +311,32 @@ internal sealed class CountingTree : ISuffixTree, ISuffixTreeNavigation, ISuffix
     {
         Hit("ISuffixIndex.Locate(IndexLocus,Int64,Span<Int64>)");
         return _inner.Locate(in locus, skip, positions);
+    }
+
+    // ---------------------------------------------------------------- ISuffixIndexSearch (S2.6)
+
+    public long LongCount(ReadOnlySpan<char> pattern)
+    {
+        Hit("ISuffixIndexSearch.LongCount(ReadOnlySpan<Char>)");
+        return _inner.LongCount(pattern);
+    }
+
+    public bool TryFind(ReadOnlySpan<char> pattern, out IndexLocus locus)
+    {
+        Hit("ISuffixIndexSearch.TryFind(ReadOnlySpan<Char>,IndexLocus)");
+        return _inner.TryFind(pattern, out locus);
+    }
+
+    public int Locate(ReadOnlySpan<char> pattern, long skip, Span<long> positions)
+    {
+        Hit("ISuffixIndexSearch.Locate(ReadOnlySpan<Char>,Int64,Span<Int64>)");
+        return _inner.Locate(pattern, skip, positions);
+    }
+
+    public IEnumerable<long> EnumerateOccurrences(string pattern)
+    {
+        Hit("ISuffixIndexSearch.EnumerateOccurrences(String)");
+        return _inner.EnumerateOccurrences(pattern);
     }
 
     // ---------------------------------------------------------------- ISuffixTreeNavigation

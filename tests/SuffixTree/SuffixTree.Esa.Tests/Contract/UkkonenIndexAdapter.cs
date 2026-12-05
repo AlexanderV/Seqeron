@@ -10,7 +10,7 @@ namespace SuffixTree.Esa.Tests.Contract;
 /// length. Only the four core operations are supported (Count, ExtendRight, LazyLocate, TextAccess); every other operation is
 /// <see cref="IndexSupport.Unsupported"/> and throws. Cost is O(n) per call, which is irrelevant for an oracle.
 /// </summary>
-public sealed class UkkonenIndexAdapter : ISuffixIndex
+public sealed class UkkonenIndexAdapter : ISuffixIndexSearch
 {
     private readonly string _text;
     private readonly UkkonenTree _tree;
@@ -84,6 +84,30 @@ public sealed class UkkonenIndexAdapter : ISuffixIndex
         for (long i = skip; i < all.Count && written < positions.Length; i++)
             positions[written++] = all[(int)i];
         return written;
+    }
+
+    /// <inheritdoc />
+    public long LongCount(ReadOnlySpan<char> pattern) => _tree.CountOccurrences(pattern);
+
+    /// <inheritdoc />
+    public bool TryFind(ReadOnlySpan<char> pattern, out IndexLocus locus) => TryExtend(string.Empty, pattern, out locus);
+
+    /// <inheritdoc />
+    public int Locate(ReadOnlySpan<char> pattern, long skip, Span<long> positions)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(skip);
+        IReadOnlyList<int> all = _tree.FindAllOccurrences(pattern);
+        int written = 0;
+        for (long i = skip; i < all.Count && written < positions.Length; i++)
+            positions[written++] = all[(int)i];
+        return written;
+    }
+
+    /// <inheritdoc />
+    public IEnumerable<long> EnumerateOccurrences(string pattern)
+    {
+        ArgumentNullException.ThrowIfNull(pattern);
+        return _tree.FindAllOccurrences(pattern).Select(position => (long)position);
     }
 
     private string PatternOf(in IndexLocus locus) => _text.Substring((int)locus.Lo, (int)locus.Length);

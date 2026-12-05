@@ -1,5 +1,6 @@
 using System.Text;
 using SuffixTree.Esa.Tests.TestSupport;
+using SuffixTree.Indexing;
 
 namespace SuffixTree.Esa.Tests.Facade;
 
@@ -49,7 +50,31 @@ internal static class FacadeChecks
             IReadOnlyList<int> foundSpan = tree.FindAllOccurrences(pattern.AsSpan());
             if (found.Count != expected.Count || foundSpan.Count != expected.Count) Fail(context, text, $"{at}: FindAllOccurrences count {found.Count} against {expected.Count}");
             if (!found.Order().SequenceEqual(expected) || !foundSpan.Order().SequenceEqual(expected)) Fail(context, text, $"{at}: positions [{Render(found.Order())}] against [{Render(expected)}]");
+            if (tree is ISuffixIndexSearch longSearch) CheckLongSearch(longSearch, expected, pattern, at, text, context);
         }
+    }
+
+    /// <summary>The long search surface (S2.6) of one pattern against the positions that the definition gives: the count, the locus, the pages of Locate and the lazy sequence.</summary>
+    private static void CheckLongSearch(ISuffixIndexSearch tree, List<int> expected, string pattern, string at, string text, string context)
+    {
+        if (tree.LongCount(pattern) != expected.Count) Fail(context, text, $"{at}: LongCount {tree.LongCount(pattern)} against {expected.Count}");
+        bool present = pattern.Length == 0 || expected.Count > 0;
+        if (tree.TryFind(pattern, out IndexLocus locus) != present) Fail(context, text, $"{at}: TryFind");
+        if (present && (locus.Length != pattern.Length || tree.Count(locus) != expected.Count)) Fail(context, text, $"{at}: the locus of TryFind {locus} counts {tree.Count(locus)}");
+        if (!present && locus != default) Fail(context, text, $"{at}: TryFind of an absent pattern left {locus}");
+        var paged = new List<long>();
+        var page = new long[3];
+        long skip = 0;
+        int got;
+        do
+        {
+            got = tree.Locate(pattern, skip, page);
+            paged.AddRange(page.Take(got));
+            skip += page.Length;
+        }
+        while (got == page.Length);
+        if (!paged.Order().SequenceEqual(expected.Select(p => (long)p))) Fail(context, text, $"{at}: Locate pages [{string.Join(",", paged.Order())}] against [{Render(expected)}]");
+        if (!tree.EnumerateOccurrences(pattern).SequenceEqual(paged)) Fail(context, text, $"{at}: EnumerateOccurrences differs from the pages of Locate");
     }
 
     // ---------------------------------------------------------------- analysis (no query)

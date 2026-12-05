@@ -1155,6 +1155,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1252"
   },
   {
+    "tool": "assign_targetscan_utr_bin",
+    "server": "Annotation",
+    "methodId": "MiRnaAnalyzer.AssignTargetScanUtrBin",
+    "docPath": "docs/mcp/tools/annotation/assign_targetscan_utr_bin.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.TargetScanConservation.cs#L459"
+  },
+  {
     "tool": "build_coexpression_network",
     "server": "Annotation",
     "methodId": "TranscriptomeAnalyzer.BuildCoExpressionNetwork",
@@ -1218,6 +1225,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L3650"
   },
   {
+    "tool": "classify_pre_mirna_mipred",
+    "server": "Annotation",
+    "methodId": "MiRnaAnalyzer.ClassifyPreMiRnaMiPred",
+    "docPath": "docs/mcp/tools/annotation/classify_pre_mirna_mipred.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.MiPred.cs#L92"
+  },
+  {
     "tool": "classify_pre_mirna_triplet_svm",
     "server": "Annotation",
     "methodId": "MiRnaAnalyzer.ClassifyPreMiRnaTripletSvm",
@@ -1257,14 +1271,14 @@
     "server": "Annotation",
     "methodId": "GenomeAnnotator.CalculateCodingPotential",
     "docPath": "docs/mcp/tools/annotation/coding_potential.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L794"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L1057"
   },
   {
     "tool": "codon_usage",
     "server": "Annotation",
     "methodId": "GenomeAnnotator.GetCodonUsage",
     "docPath": "docs/mcp/tools/annotation/codon_usage.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L1863"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2239"
   },
   {
     "tool": "compare_seed_regions",
@@ -1274,6 +1288,20 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L124"
   },
   {
+    "tool": "compute_branch_length_score",
+    "server": "Annotation",
+    "methodId": "MiRnaAnalyzer.ComputeBranchLengthScore",
+    "docPath": "docs/mcp/tools/annotation/compute_branch_length_score.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2153"
+  },
+  {
+    "tool": "compute_mipred_features",
+    "server": "Annotation",
+    "methodId": "MiRnaAnalyzer.ComputeMiPredFeatures",
+    "docPath": "docs/mcp/tools/annotation/compute_mipred_features.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.MiPred.cs#L146"
+  },
+  {
     "tool": "compute_ta_3utr",
     "server": "Annotation",
     "methodId": "MiRnaAnalyzer.ComputeTa3Utr / MiRnaAnalyzer.CountSeedSites3Utr",
@@ -1281,11 +1309,18 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L1358"
   },
   {
+    "tool": "count_targetscan_orf_8mer_sites",
+    "server": "Annotation",
+    "methodId": "MiRnaAnalyzer.CountTargetScanOrf8merSites",
+    "docPath": "docs/mcp/tools/annotation/count_targetscan_orf_8mer_sites.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2049"
+  },
+  {
     "tool": "cpat_coding_probability",
     "server": "Annotation",
     "methodId": "GenomeAnnotator.PredictCodingProbability`, `GenomeAnnotator.PredictBestCodingOrf",
     "docPath": "docs/mcp/tools/annotation/cpat_coding_probability.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L1900"
   },
   {
     "tool": "cpg_observed_expected",
@@ -1306,7 +1341,7 @@
     "server": "Annotation",
     "methodId": "SpliceSitePredictor.DetectAlternativeSplicing",
     "docPath": "docs/mcp/tools/annotation/detect_alternative_splicing.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L864"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1487"
   },
   {
     "tool": "detect_differential_splicing",
@@ -1348,14 +1383,14 @@
     "server": "Annotation",
     "methodId": "GenomeAnnotator.ScanFickettScore",
     "docPath": "docs/mcp/tools/annotation/fickett_scan.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L1263"
   },
   {
     "tool": "fickett_score",
     "server": "Annotation",
     "methodId": "GenomeAnnotator.CalculateFickettScore",
     "docPath": "docs/mcp/tools/annotation/fickett_score.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L1230"
   },
   {
     "tool": "filter_svs",
@@ -1446,7 +1481,7 @@
     "server": "Annotation",
     "methodId": "SpliceSitePredictor.FindDonorSites",
     "docPath": "docs/mcp/tools/annotation/find_donor_sites.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L348"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L445"
   },
   {
     "tool": "find_indels",
@@ -1488,7 +1523,7 @@
     "server": "Annotation",
     "methodId": "GenomeAnnotator.FindOrfs",
     "docPath": "docs/mcp/tools/annotation/find_orfs.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L104"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L122"
   },
   {
     "tool": "find_pre_mirna_hairpins",
@@ -1502,28 +1537,28 @@
     "server": "Annotation",
     "methodId": "GenomeAnnotator.FindPromoterMotifs",
     "docPath": "docs/mcp/tools/annotation/find_promoter_motifs.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L794"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L976"
   },
   {
     "tool": "find_repetitive_elements",
     "server": "Annotation",
     "methodId": "GenomeAnnotator.FindRepetitiveElements",
     "docPath": "docs/mcp/tools/annotation/find_repetitive_elements.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L1682"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2059"
   },
   {
     "tool": "find_retained_intron_candidates",
     "server": "Annotation",
     "methodId": "SpliceSitePredictor.FindRetainedIntronCandidates",
     "docPath": "docs/mcp/tools/annotation/find_retained_intron_candidates.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L905"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1604"
   },
   {
     "tool": "find_ribosome_binding_sites",
     "server": "Annotation",
     "methodId": "GenomeAnnotator.FindRibosomeBindingSites",
     "docPath": "docs/mcp/tools/annotation/find_ribosome_binding_sites.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L280"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L229"
   },
   {
     "tool": "find_similar_mirnas",
@@ -1596,6 +1631,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1206"
   },
   {
+    "tool": "get_targetscan_parameters",
+    "server": "Annotation",
+    "methodId": "MiRnaAnalyzer.TryGetTargetScanPctParameters",
+    "docPath": "docs/mcp/tools/annotation/get_targetscan_parameters.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2294"
+  },
+  {
     "tool": "group_by_seed_family",
     "server": "Annotation",
     "methodId": "MiRnaAnalyzer.GroupBySeedFamily",
@@ -1617,11 +1659,18 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs#L783"
   },
   {
+    "tool": "is_conserved_by_branch_length",
+    "server": "Annotation",
+    "methodId": "MiRnaAnalyzer.IsConservedByBranchLength",
+    "docPath": "docs/mcp/tools/annotation/is_conserved_by_branch_length.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2450"
+  },
+  {
     "tool": "is_within_coding_region",
     "server": "Annotation",
     "methodId": "SpliceSitePredictor.IsWithinCodingRegion",
     "docPath": "docs/mcp/tools/annotation/is_within_coding_region.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L980"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1728"
   },
   {
     "tool": "is_wobble_pair",
@@ -1642,14 +1691,14 @@
     "server": "Annotation",
     "methodId": "GenomeAnnotator.FindLongestOrfsPerFrame",
     "docPath": "docs/mcp/tools/annotation/longest_orfs_per_frame.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L236"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L173"
   },
   {
     "tool": "maxent_score",
     "server": "Annotation",
     "methodId": "SpliceSitePredictor.CalculateMaxEntScore",
     "docPath": "docs/mcp/tools/annotation/maxent_score.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L935"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1698"
   },
   {
     "tool": "merge_overlapping_svs",
@@ -1698,7 +1747,7 @@
     "server": "Annotation",
     "methodId": "GenomeAnnotator.ParseGff3",
     "docPath": "docs/mcp/tools/annotation/parse_gff3.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L565"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L551"
   },
   {
     "tool": "parse_vcf_variant",
@@ -1706,6 +1755,13 @@
     "methodId": "VariantAnnotator.ParseVcfVariant",
     "docPath": "docs/mcp/tools/annotation/parse_vcf_variant.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs#L1469"
+  },
+  {
+    "tool": "pct_from_branch_length",
+    "server": "Annotation",
+    "methodId": "MiRnaAnalyzer.PctFromBranchLength",
+    "docPath": "docs/mcp/tools/annotation/pct_from_branch_length.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2229"
   },
   {
     "tool": "pearson_correlation",
@@ -1720,6 +1776,13 @@
     "methodId": "TranscriptomeAnalyzer.PerformPCA",
     "docPath": "docs/mcp/tools/annotation/perform_pca.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1243"
+  },
+  {
+    "tool": "pooled_rscu",
+    "server": "Annotation",
+    "methodId": "GenomeAnnotator.GetCodonUsage",
+    "docPath": "docs/mcp/tools/annotation/pooled_rscu.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2292"
   },
   {
     "tool": "predict_chromatin_state",
@@ -1740,14 +1803,14 @@
     "server": "Annotation",
     "methodId": "SpliceSitePredictor.PredictGeneStructure",
     "docPath": "docs/mcp/tools/annotation/predict_gene_structure.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L625"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1337"
   },
   {
     "tool": "predict_genes",
     "server": "Annotation",
     "methodId": "GenomeAnnotator.PredictGenes",
     "docPath": "docs/mcp/tools/annotation/predict_genes.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L402"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L426"
   },
   {
     "tool": "predict_imprinted_genes",
@@ -1761,7 +1824,7 @@
     "server": "Annotation",
     "methodId": "SpliceSitePredictor.PredictIntrons",
     "docPath": "docs/mcp/tools/annotation/predict_introns.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L625"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/SpliceSitePredictor.cs#L1159"
   },
   {
     "tool": "predict_pathogenicity",
@@ -1859,7 +1922,7 @@
     "server": "Annotation",
     "methodId": "GenomeAnnotator.ToGff3",
     "docPath": "docs/mcp/tools/annotation/to_gff3.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L752"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L738"
   },
   {
     "tool": "variant_statistics",

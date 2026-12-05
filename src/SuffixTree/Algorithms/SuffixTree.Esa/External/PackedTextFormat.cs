@@ -24,7 +24,7 @@ internal static class PackedTextFormat
     internal const int MaxBits = 8;
 
     /// <summary>Design limit of the writer: the 32-bit positions of the builder (ADR-004 section 4.3, <c>w = 4</c>: n at most 2^32 - 4).</summary>
-    internal const long MaxSymbols = uint.MaxValue - 3L;
+    internal const long MaxSymbols = IndexLimits.MaxContainer4;
 
     /// <summary>Smallest <c>b</c> with <c>2^b &gt;= sigma</c>, at least 1.</summary>
     internal static int BitsFor(long sigma)

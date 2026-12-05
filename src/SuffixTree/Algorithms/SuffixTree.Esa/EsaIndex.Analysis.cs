@@ -132,10 +132,10 @@ internal sealed partial class EsaIndex
     /// The empty suffix is not listed. The result holds n strings of average length n / 2, i.e. Theta(n^2) characters by definition of the operation; use
     /// <see cref="EnumerateSuffixes"/> to avoid materialising them all.
     /// </summary>
-    /// <exception cref="NotSupportedException">The text has more than <see cref="int.MaxValue"/> symbols (n strings do not fit an array; <see cref="EnumerateSuffixes"/> is lazy), or a suffix is longer than a string.</exception>
+    /// <exception cref="NotSupportedException">The text has more than <see cref="Array.MaxLength"/> symbols (n strings do not fit an array; <see cref="EnumerateSuffixes"/> is lazy), or a suffix is longer than a string.</exception>
     internal IReadOnlyList<string> GetAllSuffixes()
     {
-        var suffixes = new string[IntBridge.Length(_length, "EsaIndex.GetAllSuffixes (the list holds n strings; EnumerateSuffixes is lazy)")];
+        var suffixes = new string[IntBridge.ArrayLength(_length, "EsaIndex.GetAllSuffixes (the list holds n strings; EnumerateSuffixes is lazy)")];
         SaView sa = Sa;
         for (int rank = 1; rank <= suffixes.Length; rank++) suffixes[rank - 1] = TextView.Substring(sa[(long)rank]);
         return suffixes;

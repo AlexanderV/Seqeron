@@ -10,7 +10,7 @@ the YAML (PyYAML, duplicate keys refused) and checks what the policy of PROGRESS
     language that the file uses: which jobs run on a pull request, on a push to master, at night, weekly, and for every value of `set`;
   * permissions (contents: read, nowhere more), the pinned actions (checkout, setup-dotnet, upload-artifact at the majors of dotnet.yml, no other),
     a timeout on every job (within the band that the measured times allow), no secret, no network tool, the concurrency group, the DOTNET_* variables,
-    the checked build's flags and variable, continue-on-error only on the `large` job, the filters of the test steps, the seed rule of the harness.
+    the checked build's flags and variable, no `continue-on-error` on any job (it was on `large` until S2.8), the filters of the test steps, the seed rule of the harness.
 
 usage: check_deep_workflow.py [path of the workflow]       exit 0 = all checks hold, 1 = at least one failed (each is printed), 2 = cannot run
 Only the Python standard library and PyYAML.
@@ -288,8 +288,7 @@ def main(path):
         timeout = job.get("timeout-minutes")
         check(isinstance(timeout, int) and low <= timeout <= high, f"{name}: timeout-minutes is {timeout!r}, expected an integer in [{low}, {high}]")
         check("permissions" not in job or job["permissions"] == {"contents": "read"}, f"{name}: permissions override {job.get('permissions')!r}")
-        check(("continue-on-error" in job) == (name == "large") and (name != "large" or job.get("continue-on-error") is True),
-              f"{name}: continue-on-error is {job.get('continue-on-error')!r}; only `large` has it, and it is true")
+        check("continue-on-error" not in job, f"{name}: continue-on-error is {job.get('continue-on-error')!r}; no job has it (S2.8 turned the last red Large test green: a red job turns the workflow red)")
         for step in steps_of(job):
             if "uses" in step:
                 check(step["uses"] in ALLOWED_ACTIONS, f"{name}: the action {step['uses']!r} is not one of {sorted(ALLOWED_ACTIONS)}")
@@ -382,7 +381,7 @@ def main(path):
     all_run = "\n".join(run_text(j) for j in jobs.values())
     forbidden = FORBIDDEN_RUN.search(all_run)
     check(forbidden is None, f"a run script contains {forbidden.group(0)!r}: no network step except dotnet restore and setup-dotnet" if forbidden else "")
-    check("S2.8" in raw, "the comment on the continue-on-error of `large` does not name S2.8")
+    check("9 of the Large tests" not in raw, "the comment that 9 of the Large tests are red by design is still there: none is, since S2.8")
     check("dotnet.yml" in raw and "SuffixTree.EmProto.Tests" in raw and "SuffixTree.Persistent.Tests" in raw, "the comment that EmProto and Persistent are in the default CI is missing")
     check("default branch" in raw.lower(), "the comment that a schedule runs only from the default branch is missing")
     return report()

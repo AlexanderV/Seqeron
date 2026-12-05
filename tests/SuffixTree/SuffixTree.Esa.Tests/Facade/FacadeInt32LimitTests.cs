@@ -106,11 +106,14 @@ public class FacadeInt32LimitTests
     // ------------------------------------------------------------ the guard logic of ADR-001 section 8 (container-opened texts), without any allocation
 
     [Test]
-    public void EnsureTextLength_AcceptsUpToIntMaxValueMinusOne_AndRefusesBeyond()
+    public void EnsureTextLength_AcceptsUpToTheLimitOfTheTable_AndRefusesBeyond()
     {
+        // S2.6 (review row R10): the limit of the 32-bit surface is IndexLimits.MaxFacadeText = Array.MaxLength - 1, not int.MaxValue - 1: the 56 sizes between them used to pass the guard and to fail with an OutOfMemoryException at the first array of n numbers
         Assert.DoesNotThrow(() => EsaSuffixTree.EnsureTextLength(0));
         Assert.DoesNotThrow(() => EsaSuffixTree.EnsureTextLength(1));
-        Assert.DoesNotThrow(() => EsaSuffixTree.EnsureTextLength(int.MaxValue - 1L));
+        Assert.DoesNotThrow(() => EsaSuffixTree.EnsureTextLength(IndexLimits.MaxFacadeText));
+        Assert.Throws<NotSupportedException>(() => EsaSuffixTree.EnsureTextLength(IndexLimits.MaxFacadeText + 1));
+        Assert.Throws<NotSupportedException>(() => EsaSuffixTree.EnsureTextLength(int.MaxValue - 1L));
         var ex = Assert.Throws<NotSupportedException>(() => EsaSuffixTree.EnsureTextLength(int.MaxValue))!;
         Assert.That(ex.Message, Does.Contain("2147483647").And.Contain("long"));
         Assert.Throws<NotSupportedException>(() => EsaSuffixTree.EnsureTextLength(int.MaxValue + 1L));
@@ -154,6 +157,37 @@ public class FacadeInt32LimitTests
             Assert.That(refused.CountOccurrences("an"), Is.EqualTo(2));
             Assert.That(refused.LongestRepeatedSubstring(), Is.EqualTo("ana"));
         });
+    }
+
+    [Test]
+    public void NodeCountLong_IsTheNodeCountAtAnySize_WhereTheInt32MemberRefuses()
+    {
+        // S2.7, first commit (ADR-005 section 3.2): the 64-bit counterpart of NodeCount; the int member keeps throwing above int.MaxValue
+        EsaIndex index = EsaIndex.Build("banana");
+        EsaStatistics real = index.Statistics;
+        using var justFits = new EsaSuffixTree(index, real with { NodeCount = int.MaxValue });
+        using var justOver = new EsaSuffixTree(index, real with { NodeCount = int.MaxValue + 1L });
+        using var huge = new EsaSuffixTree(index, real with { NodeCount = (1L << 41) + 7 });
+        using var normal = new EsaSuffixTree(index);
+        Assert.Multiple(() =>
+        {
+            Assert.That(normal.NodeCountLong, Is.EqualTo(11L));
+            Assert.That(normal.NodeCountLong, Is.EqualTo((long)normal.NodeCount), "where the int member answers, the two agree");
+            Assert.That(justFits.NodeCountLong, Is.EqualTo((long)int.MaxValue));
+            Assert.That(justOver.NodeCountLong, Is.EqualTo(int.MaxValue + 1L), "one above int.MaxValue: the long member answers where the int member refuses");
+            Assert.That(() => _ = justOver.NodeCount, Throws.TypeOf<NotSupportedException>());
+            Assert.That(huge.NodeCountLong, Is.EqualTo((1L << 41) + 7), "a number that has bits above 2^32 is not narrowed");
+            Assert.That(() => _ = huge.NodeCount, Throws.TypeOf<NotSupportedException>());
+        });
+    }
+
+    [Test]
+    public void NodeCountLong_OfADisposedTree_IsObjectDisposed_AsEveryMemberIs()
+    {
+        var tree = EsaSuffixTree.Build("banana");
+        Assert.That(tree.NodeCountLong, Is.EqualTo(11L));
+        tree.Dispose();
+        Assert.That(() => _ = tree.NodeCountLong, Throws.TypeOf<ObjectDisposedException>());
     }
 
     [Test]

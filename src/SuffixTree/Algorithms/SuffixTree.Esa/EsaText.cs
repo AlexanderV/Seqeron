@@ -74,6 +74,7 @@ internal sealed class EsaText
     {
         if (_string is not null) return _string.Substring(checked((int)start), length);
         CheckRange(start, length);
+        IndexLimits.RequireStringLength(length);
         return string.Create(length, (this, start), static (span, state) => state.Item1.CopyChars(state.start, span));
     }
 
@@ -117,12 +118,19 @@ internal sealed class EsaText
         }
     }
 
+    /// <summary>The letter at an index that the caller has already checked against the length (the 32-bit source's read: one check, not two).</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    internal char Symbol(int index) => Letter(_reader!.Symbol(index));
+
     private char Letter(uint symbol)
     {
         char[] alphabet = _alphabet!;
-        if (symbol >= (uint)alphabet.Length) throw new InvalidDataException($"the text holds the symbol {symbol}, but the alphabet has {alphabet.Length} letters: the file is damaged");
+        if (symbol >= (uint)alphabet.Length) ThrowNoLetter(symbol, alphabet.Length);
         return alphabet[symbol];
     }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static void ThrowNoLetter(uint symbol, int letters) => throw new InvalidDataException($"the text holds the symbol {symbol}, but the alphabet has {letters} letters: the file is damaged");
 
     private void CheckRange(long start, long length)
     {
@@ -137,6 +145,8 @@ internal sealed class EsaText
     /// </summary>
     private sealed class PackedTextSource(EsaText text) : ITextSource
     {
+        private readonly long length = text.Length;
+
         public int Length => IntBridge.Length(text.Length, "the length of the text (ITextSource.Length; the 64-bit member is IIndexText.Length)");
 
         public char this[int index]
@@ -144,9 +154,9 @@ internal sealed class EsaText
             get
             {
 #pragma warning disable CA2201, S112 // review row R06: the contract of ITextSource.this[] is the string's, which throws IndexOutOfRangeException for an index outside the text
-                if ((ulong)index >= (ulong)text.Length) throw new IndexOutOfRangeException("Index was outside the bounds of the text.");
+                if ((ulong)index >= (ulong)length) throw new IndexOutOfRangeException("Index was outside the bounds of the text.");
 #pragma warning restore CA2201, S112
-                return text[index];
+                return text.Symbol(index);
             }
         }
 

@@ -14,7 +14,7 @@ internal readonly struct LcpGeometry
     {
         ArgumentOutOfRangeException.ThrowIfNegative(n);
         ArgumentOutOfRangeException.ThrowIfLessThan(chunkPositions, 1);
-        if (n > PackedTextFormat.MaxSymbols) throw new NotSupportedException($"{n} symbols: positions are 32-bit, the limit is {PackedTextFormat.MaxSymbols}");
+        if (n > PackedTextFormat.MaxSymbols) throw new NotSupportedException(IndexLimits.BuilderTooLong(n));
         N = n;
         R = chunkPositions;
         TextChunks = (n + chunkPositions - 1) / chunkPositions;

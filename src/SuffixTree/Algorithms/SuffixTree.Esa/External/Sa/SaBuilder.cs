@@ -370,7 +370,7 @@ internal static class SaBuilder
         ArgumentOutOfRangeException.ThrowIfNegative(options.ArenaCapBytes);
         ArgumentOutOfRangeException.ThrowIfNegative(options.RssAnonCapMb);
         long n = text.Length;
-        if (n > PackedTextFormat.MaxSymbols) throw new NotSupportedException($"{n} symbols: positions are 32-bit, the limit is {PackedTextFormat.MaxSymbols}");
+        if (n > PackedTextFormat.MaxSymbols) throw new NotSupportedException(IndexLimits.BuilderTooLong(n));
         if (text.Bits > PackedTextFormat.MaxBits) throw new ArgumentException($"a text of {text.Bits} bits per symbol is not a packed text of the file codec", nameof(text));
         if (section is not null)
         {

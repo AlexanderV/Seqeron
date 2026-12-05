@@ -9,7 +9,7 @@ public static class AliasEngines
 {
     /// <summary>Every engine that answers the navigation members with enhanced-suffix-array loci: the in-memory index with its three child-table layouts, the facade with two of them, and the container reader at both access modes (the Ukkonen adapter of the oracle has no navigation; the property test covers its extension members).</summary>
     public static IEnumerable<IndexEngineFactory> Navigation { get; } = IndexEngineFactories.All.Where(f => f.Name != "ukkonen-adapter").ToArray();
-    /// <summary>The same engines as fixtures at every container width (S2.1): the width-5 container engines are explicit, category <c>Width5</c>.</summary>
+    /// <summary>The same engines as fixtures at every container width (S2.1): the width-5 container engines are in category <c>Width5</c> (and in the default set since S2.7).</summary>
     public static IEnumerable<TestFixtureData> NavigationWithWidths() => IndexEngineFactories.WithWidths().Where(d => d.Arguments[0] is IndexEngineFactory { Name: not "ukkonen-adapter" });
 }
 
