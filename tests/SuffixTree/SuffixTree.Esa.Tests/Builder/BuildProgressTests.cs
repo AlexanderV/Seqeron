@@ -35,6 +35,8 @@ public sealed class BuildProgressTests
             EsaBuildProgress[] of = [.. reports.Where(r => r.Phase == phase)];
             Assert.That(of[0].Fraction, Is.Zero, $"{label}: {phase} begins at 0");
             Assert.That(of[^1].Fraction, Is.EqualTo(1.0), $"{label}: {phase} ends at 1");
+            Assert.That(of.Count(r => r.Fraction == 0), Is.EqualTo(1), $"{label}: {phase} is reported at 0 once (its beginning)");
+            Assert.That(of.Count(r => r.Fraction == 1), Is.EqualTo(1), $"{label}: {phase} is reported at 1 once (its end, not the last block of a pass)");
             for (int i = 1; i < of.Length; i++) Assert.That(of[i].Fraction, Is.GreaterThanOrEqualTo(of[i - 1].Fraction), $"{label}: the fraction of {phase} never decreases");
             Assert.That(of.All(r => r.Fraction is >= 0 and <= 1), Is.True, $"{label}: {phase} stays in [0, 1]");
         }
