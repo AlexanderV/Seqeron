@@ -33,6 +33,9 @@ internal sealed record DistOptions
 
     /// <summary>How the target file is created (reservation of the disk space through <see cref="MappedOutputFile.Create"/>: a full disk is an <see cref="IOException"/> at creation); null = the default of <see cref="MappedFileOptions"/> (<see cref="ReservationMode.Auto"/>: the blocks are reserved), as in every other output of the build; the target is sparse only on an explicit <see cref="ReservationMode.Sparse"/> (work package 1b.9d: it was created sparse when this was null, a window of a signal on a full disk).</summary>
     internal MappedFileOptions? Files { get; init; }
+
+    /// <summary>The caller's token (work package S2.12): looked at before every block of the source that pass 1 reads and before every chunk of pass 2.</summary>
+    internal CancellationToken Cancellation { get; init; }
 }
 
 /// <summary>What one run wrote to and read from its chunk files (a chunk that never outgrew its buffer is in neither), and what the creation of the target did about the disk space (<see cref="MappedOutputFile.Outcome"/>).</summary>
@@ -197,7 +200,7 @@ internal static class Dist
         // pass 1: the source in file order; its read buffer is released before pass 2 allocates the chunk array
         int mark = arena.Mark();
         Buf<uint> readBuf = arena.Allocate<uint>(readEntries, zero: false, "dist.src");
-        Distribute(source, sourceEntries, ref mapper, readBuf, readEntries, writer, divide, slots);
+        Distribute(source, sourceEntries, ref mapper, readBuf, readEntries, writer, divide, slots, options.Cancellation);
         arena.ReleaseTo(mark);
 
         // pass 2: chunk by chunk in key order
@@ -209,6 +212,7 @@ internal static class Dist
         long bytesRead = 0;
         for (long chunk = 0; chunk < chunks; chunk++)
         {
+            options.Cancellation.ThrowIfCancellationRequested();
             long startSlot = chunk * chunkEntries;
             int length = (int)Math.Min(chunkEntries, slots - startSlot);
             Span<TValue> array = chunkArray.AsSpan(length);
@@ -273,12 +277,13 @@ internal static class Dist
     /// <see cref="Scatter{TValue,TMapper}"/> the runtime would run it as an on-stack replacement of an unoptimised frame, which keeps the loop variables in memory (measured: about 10 % of the time of ISA by DIST).
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    private static void Distribute<TValue, TMapper>(CountedFile source, long sourceEntries, ref TMapper mapper, Buf<uint> readBuf, int readEntries, DistWriter<DistEntry<TValue>> writer, ChunkDivider divide, long slots)
+    private static void Distribute<TValue, TMapper>(CountedFile source, long sourceEntries, ref TMapper mapper, Buf<uint> readBuf, int readEntries, DistWriter<DistEntry<TValue>> writer, ChunkDivider divide, long slots, CancellationToken cancellation)
         where TValue : unmanaged
         where TMapper : IDistMapper<TValue>
     {
         for (long first = 0; first < sourceEntries; first += readEntries)
         {
+            cancellation.ThrowIfCancellationRequested();
             int take = (int)Math.Min(readEntries, sourceEntries - first);
             Span<uint> entries = readBuf.AsSpan(take);
             source.ReadExactAt(MemoryMarshal.AsBytes(entries), first * 4);

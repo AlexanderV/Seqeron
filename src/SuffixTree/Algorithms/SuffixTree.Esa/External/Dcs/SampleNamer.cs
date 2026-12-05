@@ -186,6 +186,7 @@ internal sealed class SampleNamer
         }
         for (long start = 0; start < s; start += windowSlots)
         {
+            _o.Cancellation.ThrowIfCancellationRequested();
             long end = Math.Min(s, start + windowSlots);
             Span<uint> span = window.AsSpan((int)(end - start));
             long got = 0;
@@ -331,6 +332,7 @@ internal sealed class SampleNamer
         internal void Execute(NamingTask task)
         {
             owner._o.Trace?.Invoke("naming");
+            owner._o.Cancellation.ThrowIfCancellationRequested();
             Scans++;
             if (task.Sample) Split(task);
             else Collect(task);

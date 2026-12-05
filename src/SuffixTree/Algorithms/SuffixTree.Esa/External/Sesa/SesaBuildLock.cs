@@ -1,13 +1,16 @@
 namespace SuffixTree.Esa.External;
 
 /// <summary>
-/// The lock that keeps two resumable builds of one target from running at once (work package 1b.9e): the file <c>&lt;target&gt;.lock</c> opened with <see cref="FileShare.None"/> (managed code: the runtime takes an advisory
-/// <c>flock</c> on Unix and a sharing mode on Windows, and the operating system gives it up when the process dies, so a killed build never leaves the target locked). The holder removes the file when it is done; a file left
-/// by a killed process is only a name, and the next build locks it again. Two builds that open the file in the instant between a finishing holder's last use and its removal can both believe that they hold it (one holds
-/// a removed file): a window of microseconds that needs a third process to matter, documented in ADR-004 section 5a "1b.9e" and not closed. Builds with <see cref="SesaBuildOptions.Resume"/> off do not take the lock.
+/// The lock that keeps two builds of one target from running at once (work package 1b.9e for the resumable builds; work package S2.12, review row R02, for every build): the file <c>&lt;target&gt;.lock</c> opened with <see cref="FileShare.None"/> (managed
+/// code: the runtime takes an advisory <c>flock</c> on Unix and a sharing mode on Windows, and the operating system gives it up when the process dies, so a killed build never leaves the target locked). The holder removes the file when it is done; a file left
+/// by a killed process is only a name, and the next build locks it again. A build takes the lock before it creates, deletes or writes anything, and keeps it until it has removed everything it made and, on success, renamed the container over the target; a build that finds
+/// the lock held is refused (<see cref="IOException"/>) without having touched a file of the other build. The window in which the lock is given up (the holder deletes the file while it still holds it, then closes it) is closed for a builder that opens the file in that
+/// instant: it finds the name gone after it took the lock and takes the lock again on the file that it creates. What remains is a third process that creates the name in the microseconds between the other two, documented in ADR-004 section 5a "1b.9e".
 /// </summary>
 internal sealed class SesaBuildLock : IDisposable
 {
+    private const int Attempts = 4;
+
     private FileStream? _stream;
 
     private SesaBuildLock(FileStream stream, string path)
@@ -20,18 +23,31 @@ internal sealed class SesaBuildLock : IDisposable
     internal string Path { get; }
 
     /// <summary>Takes the lock.</summary>
-    /// <exception cref="IOException">Another build of the target holds it (or the file cannot be created).</exception>
-    internal static SesaBuildLock Acquire(string path)
+    /// <param name="path">The lock file.</param>
+    /// <param name="target">The container that the lock is for (named in the refusal); null names the lock file only.</param>
+    /// <param name="subject">What the refusal says is held (null: the build of <paramref name="target"/>).</param>
+    /// <param name="afterOpen">Test seam: called after the file is opened and locked, before the check that its name is still there.</param>
+    /// <exception cref="IOException">Another build holds it (or the file cannot be created).</exception>
+    internal static SesaBuildLock Acquire(string path, string? target = null, string? subject = null, Action? afterOpen = null)
     {
         ArgumentNullException.ThrowIfNull(path);
-        try
+        int attempt = 0;
+        while (true)
         {
-            var stream = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1);
-            return new SesaBuildLock(stream, path);
-        }
-        catch (IOException e) when (File.Exists(path))
-        {
-            throw new IOException($"another build of this target holds the lock {path}: two resumable builds of one container cannot run at once", e);
+            attempt++;
+            FileStream stream;
+            try
+            {
+                stream = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1);
+            }
+            catch (IOException e) when (File.Exists(path))
+            {
+                string what = subject ?? (target is null ? "this target" : $"the target {target}");
+                throw new IOException($"another build holds the lock {path} of {what}: two builds of one container cannot run at once", e);
+            }
+            afterOpen?.Invoke();
+            if (File.Exists(path) || attempt == Attempts) return new SesaBuildLock(stream, path);
+            stream.Dispose(); // the holder before us removed the name between our open and our lock: what we hold is a file that no other build can find, so lock the one that a new open creates
         }
     }
 

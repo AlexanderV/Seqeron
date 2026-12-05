@@ -1216,15 +1216,20 @@ public sealed class SesaResume1b9eTests
     }
 
     [Test]
-    public void ABuildWithoutResume_TakesNoLock_SoItDoesNotCollideWithTheHolderOfOne()
+    public void ABuildWithoutResume_TakesTheLockToo_AndIsRefusedWhileAnotherBuildHoldsIt()
     {
+        // work package S2.12, review row R02: the lock is taken by EVERY build (until then only a build with Resume took it, and a build without it built beside the holder: this test pinned that)
         using var c = new ResumeCase(s_text);
         var seen = new List<bool>();
         SesaBuilder.Build(c.Input, c.Target, new SesaBuildOptions { Threads = 2, MeasureRss = false, Fsync = false, Hook = p => seen.Add(File.Exists(c.Lock)) });
-        Assert.That(seen.Any(x => x), Is.False);
+        Assert.That(seen.All(x => x), Is.True, "the lock file exists at every hook point of a build without Resume");
+        Assert.That(File.Exists(c.Lock), Is.False, "and is removed when it is done");
+        File.Delete(c.Target);
         using SesaBuildLock held = SesaBuildLock.Acquire(c.Lock);
-        SesaBuilder.Build(c.Input, c.Target, new SesaBuildOptions { Threads = 2, MeasureRss = false, Fsync = false });
+        IOException? e = Assert.Throws<IOException>(() => SesaBuilder.Build(c.Input, c.Target, new SesaBuildOptions { Threads = 2, MeasureRss = false, Fsync = false }));
+        Assert.That(e!.Message, Does.Contain(c.Lock));
         Assert.That(File.Exists(c.Lock), Is.True, "the holder's file is still there");
+        Assert.That(File.Exists(c.Target), Is.False, "nothing was built");
     }
 
     // ------------------------------------------------------------------ the free-space pre-flight of a resume

@@ -62,6 +62,9 @@ internal sealed record ExtDcsOptions
 
     /// <summary>Test hook, called with <c>"naming"</c> when a sample bucket task begins, <c>"merge"</c> before a level's merge, <c>"rank-written"</c> when a level has written its rank file (and, for the sorts of the levels below, as <see cref="SortOptions.Trace"/>); an exception thrown here fails the build like a failing step.</summary>
     internal Action<string>? Trace { get; init; }
+
+    /// <summary>The caller's token (work package S2.12): looked at before every naming task, every merge window and every chunk of the rank file, and handed to the sorts and the inversion of the levels below; a request ends the build with <see cref="OperationCanceledException"/> and the files of the build are removed as for any failure.</summary>
+    internal CancellationToken Cancellation { get; init; }
 }
 
 /// <summary>What one level of the recursion did.</summary>
@@ -213,6 +216,7 @@ internal static class ExternalDcs
     {
         if (level >= MaxLevels) throw new InvalidOperationException("the recursion of the sample ranks did not terminate");
         ExtDcsOptions o = c.O;
+        o.Cancellation.ThrowIfCancellationRequested();
         var ls = new ExtDcsLevelStats { Level = level, TextLength = text.Length };
         c.Stats.Levels.Add(ls);
         var g = new SampleGeometry(text.Length, cover);
@@ -297,6 +301,7 @@ internal static class ExternalDcs
                     ArenaGuards = o.ArenaGuards,
                     Counters = o.Counters,
                     Trace = o.Trace,
+                    Cancellation = o.Cancellation,
                 };
                 _ = BucketSorter.Run(red, sort, new MappedSaSliceSink(saFile, o.WindowBytes, o.Counters), table);
                 saFile.Complete(fsync: false);
@@ -319,6 +324,7 @@ internal static class ExternalDcs
             Counters = o.Counters,
             Arena = o.ArenaGuards,
             Files = o.Files ?? new MappedFileOptions(),
+            Cancellation = o.Cancellation,
         };
         RankInverter.Invert(saPath, g, rankPath, dist);
         File.Delete(saPath);
@@ -348,6 +354,7 @@ internal static class ExternalDcs
         using MappedWindowWriter writer = file.CreateWriter(o.WindowBytes, o.Counters);
         for (long start = 0; start < slots; start += chunkSlots)
         {
+            o.Cancellation.ThrowIfCancellationRequested();
             int len = (int)Math.Min(chunkSlots, slots - start);
             Span<uint> window = chunk.AsSpan(len);
             for (int i = 0; i < len; i++)

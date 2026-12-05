@@ -165,7 +165,7 @@ internal sealed class SystemReservationSource : IReservationSource
     public bool CanPreallocate => OperatingSystem.IsLinux();
 
     public FileStream CreatePreallocated(string path, long length)
-        => new(path, new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.ReadWrite, Share = FileShare.ReadWrite, PreallocationSize = length });
+        => new(path, new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.ReadWrite, Share = FileShare.ReadWrite | FileShare.Delete, PreallocationSize = length });
 
     public long AvailableFreeBytes(string directory)
     {
@@ -204,16 +204,19 @@ internal sealed class MappedOutputFile : IDisposable
     internal const ReservationMode AutoMode = ReservationMode.Preallocate;
 
     private MemoryMappedFile? _map;
+    private readonly FileStream? _held;
     private readonly object _gate = new();
     private int _writers;
     private bool _disposed;
+    private bool _unmapped;
 
-    private MappedOutputFile(string path, long length, ReservationOutcome outcome, MemoryMappedFile? map)
+    private MappedOutputFile(string path, long length, ReservationOutcome outcome, MemoryMappedFile? map, FileStream? held = null)
     {
         Path = path;
         Length = length;
         Outcome = outcome;
         _map = map;
+        _held = held;
     }
 
     /// <summary>The path the file was created at.</summary>
@@ -228,8 +231,12 @@ internal sealed class MappedOutputFile : IDisposable
     /// <summary>What <see cref="OpenExisting"/> did to the bytes outside the ranges it was asked to keep (zero when it was not asked).</summary>
     internal ClearResult Cleared { get; private init; }
 
-    /// <summary>Creates (truncates) the file at <paramref name="path"/> with the length <paramref name="length"/>; on any failure no file is left at the path.</summary>
-    internal static MappedOutputFile Create(string path, long length, MappedFileOptions? options = null)
+    /// <summary>
+    /// Creates (truncates) the file at <paramref name="path"/> with the length <paramref name="length"/>; on any failure no file is left at the path. With <paramref name="hold"/> (work package S2.12, review row R02) the handle that created the file is
+    /// <b>kept open</b> until <see cref="Dispose"/>, the mapping is made from it and not from a second open of the path, and <see cref="WriteAt"/> and <see cref="FlushToDisk"/> write through it: whatever happens to the name meanwhile, those bytes go to the file that this
+    /// call created. Without it the file is closed after its creation and mapped by path, as every scratch file is.
+    /// </summary>
+    internal static MappedOutputFile Create(string path, long length, MappedFileOptions? options = null, bool hold = false)
     {
         ArgumentNullException.ThrowIfNull(path);
         ArgumentOutOfRangeException.ThrowIfNegative(length);
@@ -239,18 +246,24 @@ internal sealed class MappedOutputFile : IDisposable
 #endif
         ReservationMode mode = options.Reservation == ReservationMode.Auto ? AutoMode : options.Reservation;
         IReservationSource source = options.Source ?? SystemReservationSource.Instance;
+        FileStream? held = null;
         try
         {
-            ReservationOutcome outcome = Allocate(path, length, mode, source);
-            MemoryMappedFile? map = length > 0 ? MemoryMappedFile.CreateFromFile(path, FileMode.Open, null, 0, MemoryMappedFileAccess.ReadWrite) : null;
-            return new MappedOutputFile(path, length, outcome, map);
+            ReservationOutcome outcome = Allocate(path, length, mode, source, hold, out held);
+            MemoryMappedFile? map = null;
+            if (length > 0) map = held is null ? MemoryMappedFile.CreateFromFile(path, FileMode.Open, null, 0, MemoryMappedFileAccess.ReadWrite) : MapOf(held);
+            return new MappedOutputFile(path, length, outcome, map, held);
         }
         catch
         {
+            held?.Dispose();
             DeleteQuietly(path);
             throw;
         }
     }
+
+    /// <summary>The mapping of the whole file through the stream that holds it (no second open of the path); the stream stays open.</summary>
+    private static MemoryMappedFile MapOf(FileStream stream) => MemoryMappedFile.CreateFromFile(stream, null, 0, MemoryMappedFileAccess.ReadWrite, HandleInheritability.None, leaveOpen: true);
 
     /// <summary>
     /// Opens a file that an earlier run created (an interrupted build whose stages are to be resumed, work package 1b.9e) for writing through bounded windows, at the length it has now: nothing is created, truncated or
@@ -260,7 +273,7 @@ internal sealed class MappedOutputFile : IDisposable
     /// stages that are kept and, anywhere else, whatever the killed run or the world put there; a build goes on from a file that has nothing but zeros outside the ranges it keeps, as it does from a new one. Null leaves the bytes alone.
     /// </summary>
     /// <exception cref="FileNotFoundException">There is no such file.</exception>
-    internal static MappedOutputFile OpenExisting(string path, long? truncateTo = null, IReadOnlyList<(long Offset, long Length)>? keep = null)
+    internal static MappedOutputFile OpenExisting(string path, long? truncateTo = null, IReadOnlyList<(long Offset, long Length)>? keep = null, bool hold = false)
     {
         ArgumentNullException.ThrowIfNull(path);
         if (truncateTo is { } negative) ArgumentOutOfRangeException.ThrowIfNegative(negative);
@@ -272,8 +285,23 @@ internal sealed class MappedOutputFile : IDisposable
             if (keep is not null) cleared = ZeroFill.ClearOutside(handle, RandomAccess.GetLength(handle), keep);
         }
         long length = new FileInfo(path).Length; // a file that is gone is a FileNotFoundException from here (or from the handle above)
-        MemoryMappedFile? map = length > 0 ? MemoryMappedFile.CreateFromFile(path, FileMode.Open, null, 0, MemoryMappedFileAccess.ReadWrite) : null;
-        return new MappedOutputFile(path, length, ReservationOutcome.Reopened, map) { Cleared = cleared };
+        if (!hold)
+        {
+            MemoryMappedFile? plain = length > 0 ? MemoryMappedFile.CreateFromFile(path, FileMode.Open, null, 0, MemoryMappedFileAccess.ReadWrite) : null;
+            return new MappedOutputFile(path, length, ReservationOutcome.Reopened, plain) { Cleared = cleared };
+        }
+        var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete, 1);
+        try
+        {
+            length = stream.Length;
+            MemoryMappedFile? map = length > 0 ? MapOf(stream) : null;
+            return new MappedOutputFile(path, length, ReservationOutcome.Reopened, map, stream) { Cleared = cleared };
+        }
+        catch
+        {
+            stream.Dispose();
+            throw;
+        }
     }
 
     /// <summary>
@@ -302,7 +330,8 @@ internal sealed class MappedOutputFile : IDisposable
         long previous = Length;
         lock (_gate)
         {
-            using (SafeFileHandle handle = File.OpenHandle(Path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
+            SafeFileHandle handle = _held?.SafeFileHandle ?? File.OpenHandle(Path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+            try
             {
                 RandomAccess.SetLength(handle, newLength);
                 if (reserve)
@@ -318,15 +347,23 @@ internal sealed class MappedOutputFile : IDisposable
                     }
                 }
             }
+            finally
+            {
+                if (_held is null) handle.Dispose();
+            }
             MemoryMappedFile map;
             try
             {
-                map = options?.Mapper is { } mapper ? mapper(Path) : MemoryMappedFile.CreateFromFile(Path, FileMode.Open, null, 0, MemoryMappedFileAccess.ReadWrite);
+                map = MapAgain(options?.Mapper);
             }
             catch
             {
-                using var undo = new FileStream(Path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
-                undo.SetLength(previous);
+                if (_held is not null) RandomAccess.SetLength(_held.SafeFileHandle, previous);
+                else
+                {
+                    using var undo = new FileStream(Path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+                    undo.SetLength(previous);
+                }
                 throw;
             }
             _map?.Dispose();
@@ -335,6 +372,14 @@ internal sealed class MappedOutputFile : IDisposable
         }
         if (reserve) return ReservationOutcome.Filled;
         return free >= 0 ? ReservationOutcome.FreeSpaceChecked : ReservationOutcome.Unchecked;
+    }
+
+    /// <summary>The mapping of the whole file at its new length: the hook of a test when one is given, else through the held handle (no second open of the path) or, for a file that is not held, by path.</summary>
+    private MemoryMappedFile MapAgain(Func<string, MemoryMappedFile>? mapper)
+    {
+        if (mapper is not null) return mapper(Path);
+        if (_held is not null) return MapOf(_held);
+        return MemoryMappedFile.CreateFromFile(Path, FileMode.Open, null, 0, MemoryMappedFileAccess.ReadWrite);
     }
 
     /// <summary>A writer for the bytes <c>[start, start + length)</c> of the file; its offsets are relative to <paramref name="start"/>. Ranges of different writers must not overlap (not checked).</summary>
@@ -362,8 +407,49 @@ internal sealed class MappedOutputFile : IDisposable
         int open = Volatile.Read(ref _writers);
         if (open != 0) throw new InvalidOperationException($"{open} writer(s) of {Path} are still open: dispose every writer before completing the file");
         if (!fsync) return;
-        using var handle = File.OpenHandle(Path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
-        RandomAccess.FlushToDisk(handle);
+        if (_held is not null)
+        {
+            RandomAccess.FlushToDisk(_held.SafeFileHandle);
+        }
+        else
+        {
+            using var handle = File.OpenHandle(Path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+            RandomAccess.FlushToDisk(handle);
+        }
+        counters?.AddFlush();
+    }
+
+    /// <summary>Gives up the mapping (every writer must be disposed) and keeps the handle that holds the file (work package S2.12): the container is read by path for its checksums, and its header is written through <see cref="WriteAt"/>.</summary>
+    /// <exception cref="InvalidOperationException">A writer is still open.</exception>
+    internal void ReleaseMapping()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        int open = Volatile.Read(ref _writers);
+        if (open != 0) throw new InvalidOperationException($"{open} writer(s) of {Path} are still open: dispose every writer before releasing the mapping");
+        lock (_gate)
+        {
+            _unmapped = true;
+            _map?.Dispose();
+            _map = null;
+        }
+    }
+
+    /// <summary>The length of the file that the held handle names (the file this call created, whatever the path names now).</summary>
+    internal long HeldLength => RandomAccess.GetLength((_held ?? throw new InvalidOperationException($"{Path} was not created with its handle held")).SafeFileHandle);
+
+    /// <summary>Writes <paramref name="bytes"/> at <paramref name="offset"/> through the handle that created the file; counted as an explicit write in <paramref name="counters"/>.</summary>
+    internal void WriteAt(ReadOnlySpan<byte> bytes, long offset, IoCounters? counters = null)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        RandomAccess.Write((_held ?? throw new InvalidOperationException($"{Path} was not created with its handle held")).SafeFileHandle, bytes, offset);
+        counters?.AddWrite(bytes.Length);
+    }
+
+    /// <summary>Forces the file to storage (fsync) through the handle that created it; counted as a flush in <paramref name="counters"/>.</summary>
+    internal void FlushToDisk(IoCounters? counters = null)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        RandomAccess.FlushToDisk((_held ?? throw new InvalidOperationException($"{Path} was not created with its handle held")).SafeFileHandle);
         counters?.AddFlush();
     }
 
@@ -372,6 +458,7 @@ internal sealed class MappedOutputFile : IDisposable
         if (_disposed) return;
         _disposed = true;
         _map?.Dispose();
+        _held?.Dispose();
     }
 
     /// <summary>A view of the mapping (serialised: the shared mapping is created from several threads).</summary>
@@ -380,6 +467,7 @@ internal sealed class MappedOutputFile : IDisposable
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_unmapped) throw new InvalidOperationException($"the mapping of {Path} was released");
             return _map!.CreateViewAccessor(fileOffset, size, MemoryMappedFileAccess.Write);
         }
     }
@@ -390,25 +478,56 @@ internal sealed class MappedOutputFile : IDisposable
     /// <summary>Counts a writer that was not made by <see cref="CreateWriter(long, long, int, IoCounters?)"/> (the owning constructor of <see cref="MappedWindowWriter"/>).</summary>
     internal void WriterOpened() => Interlocked.Increment(ref _writers);
 
-    private static ReservationOutcome Allocate(string path, long length, ReservationMode mode, IReservationSource source)
+    private static ReservationOutcome Allocate(string path, long length, ReservationMode mode, IReservationSource source, bool hold, out FileStream? held)
     {
+        held = null;
         if (mode == ReservationMode.Sparse)
         {
-            using var sparse = new FileStream(path, FileMode.Create, FileAccess.ReadWrite, FileShare.ReadWrite);
-            sparse.SetLength(length);
+            var sparse = new FileStream(path, FileMode.Create, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
+            try
+            {
+                sparse.SetLength(length);
+            }
+            catch
+            {
+                sparse.Dispose();
+                throw;
+            }
+            if (hold) held = sparse;
+            else sparse.Dispose();
             return ReservationOutcome.Sparse;
         }
         if (source.CanPreallocate)
         {
-            using FileStream reserved = source.CreatePreallocated(path, length);
-            reserved.SetLength(length);
+            FileStream reserved = source.CreatePreallocated(path, length);
+            try
+            {
+                reserved.SetLength(length);
+            }
+            catch
+            {
+                reserved.Dispose();
+                throw;
+            }
+            if (hold) held = reserved;
+            else reserved.Dispose();
             return ReservationOutcome.Preallocated;
         }
         string directory = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path)) ?? ".";
         long free = source.AvailableFreeBytes(directory);
         if (free >= 0 && free < length) throw new IOException($"not enough free space for {path}: {length} bytes needed, {free} bytes available");
-        using var checkedFile = new FileStream(path, FileMode.Create, FileAccess.ReadWrite, FileShare.ReadWrite);
-        checkedFile.SetLength(length);
+        var checkedFile = new FileStream(path, FileMode.Create, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
+        try
+        {
+            checkedFile.SetLength(length);
+        }
+        catch
+        {
+            checkedFile.Dispose();
+            throw;
+        }
+        if (hold) held = checkedFile;
+        else checkedFile.Dispose();
         return free >= 0 ? ReservationOutcome.FreeSpaceChecked : ReservationOutcome.Unchecked;
     }
 

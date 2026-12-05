@@ -99,6 +99,9 @@ internal sealed record LcpChildOptions
 
     /// <summary>Test hook, called with <c>"b1"</c>, <c>"b2"</c>, <c>"b3"</c> when a step of PH4 begins; an exception thrown here fails the build like a failing step.</summary>
     internal Action<string>? Trace { get; init; }
+
+    /// <summary>The caller's token (work package S2.12), passed to the three steps of PH4 and looked at between the chunks that PH5 scans.</summary>
+    internal CancellationToken Cancellation { get; init; }
 }
 
 /// <summary>Every size of one run, resolved from <see cref="LcpChildOptions"/> and the text length (what the report prints, and what the tests pin).</summary>
@@ -294,6 +297,7 @@ internal static class LcpChildBuilder
                 Counters = counters,
                 Files = options.Files,
                 Trace = options.Trace,
+                Cancellation = options.Cancellation,
             };
             var childOptions = new ChildBuildOptions
             {

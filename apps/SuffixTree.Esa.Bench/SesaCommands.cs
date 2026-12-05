@@ -87,7 +87,15 @@ internal static class SesaCommands
         }
     }
 
-    private sealed record Config(string Input, string Work, string Label, int Threads, long ScaleN, bool Psi, bool Fsync, bool Sparse, bool Cold, bool Keep, string Device, string? RowsFile, int Pairs, bool MeasureRss, bool Lean, string? FillAt, bool Rmq = false, int? LcpTupleBytes = null, IngestConfig? Ingest = null);
+    private sealed record Config(string Input, string Work, string Label, int Threads, long ScaleN, bool Psi, bool Fsync, bool Sparse, bool Cold, bool Keep, string Device, string? RowsFile, int Pairs, bool MeasureRss, bool Lean, string? FillAt, bool Rmq = false, int? LcpTupleBytes = null, IngestConfig? Ingest = null, bool Internal = false, string? CancelPhase = null, int CancelAfterMs = 0, bool ProgressRows = false)
+    {
+        /// <summary>
+        /// Work package S2.12: <c>sesa build</c> builds through the public <see cref="EsaIndexBuilder"/>, so that the gates measure the facade, for everything that the facade can express (threads, PSI, RMQ, fsync, the scratch directory, the input kinds). The experiment-only flags have no
+        /// place in it and keep the internal path (<see cref="SesaBuilder"/>): <c>--scale-n</c>, <c>--lean</c>, <c>--lcp-tuple-bytes</c>, <c>--fill-at</c> (hooks), <c>--sparse</c> (an injected reservation source), <c>--rss false</c>; and so does <c>--internal true</c>. <c>sesa ab</c> compares two
+        /// injected reservation sources: it is the internal path always.
+        /// </summary>
+        internal bool UsesFacade => !Internal && ScaleN == 0 && !Lean && LcpTupleBytes is null && FillAt is null && !Sparse && MeasureRss;
+    }
 
     /// <summary>Work package S2.11: how the input is read. <c>Format</c> is <c>text</c> (a file of bytes, today's path: the default) or <c>fasta</c>; <c>Stream</c> reads the input through a <see cref="FileStream"/> as a stream (in pieces of <c>Chunk</c> bytes when it is positive).</summary>
     private sealed record IngestConfig(string Format, FastaOptions Fasta, bool Stream, int Chunk);
@@ -109,13 +117,15 @@ internal static class SesaCommands
             HandoffCommands.Run(args[1..]);
             return;
         }
-        if (args.Length == 0 || args[0] is not ("build" or "ab")) throw new ArgumentException("usage: sesa build|ab --input <text file or FASTA> --work <directory> [--format text|fasta] [--no-record-table] [--n-policy keep|reject] [--no-case-fold] [--records concatenate|first] [--stream true [--chunk <bytes>]] [options] | sesa tail --work <directory> --mb <n> [options] | sesa resume ... | sesa handoff env|open|queries ...");
+        if (args.Length == 0 || args[0] is not ("build" or "ab")) throw new ArgumentException("usage: sesa build|ab --input <text file or FASTA> --work <directory> [--format text|fasta] [--no-record-table] [--n-policy keep|reject] [--no-case-fold] [--records concatenate|first] [--stream true [--chunk <bytes>]] [--internal true] [--progress-rows true] [--cancel-phase <phase> --cancel-after-ms <ms>] [options] | sesa tail --work <directory> --mb <n> [options] | sesa resume ... | sesa handoff env|open|queries ...");
         string mode = args[0];
         string? input = null, work = null, label = null, rows = null, fillAt = null;
         string device = "vda";
         int threads = 4, pairs = 3;
         long scaleN = 0;
-        bool psi = true, fsync = true, sparse = false, cold = false, keep = false, rss = true, lean = false, rmq = false;
+        bool psi = true, fsync = true, sparse = false, cold = false, keep = false, rss = true, lean = false, rmq = false, internalPath = false, progressRows = false;
+        string? cancelPhase = null;
+        int cancelAfterMs = 0;
         int? lcpTupleBytes = null;
         string format = "text";
         bool recordTable = true, caseFold = true, stream = false;
@@ -157,6 +167,10 @@ internal static class SesaCommands
                 case "--records": records = value switch { "concatenate" => FastaRecords.Concatenate, "first" => FastaRecords.First, _ => throw new ArgumentException($"--records is concatenate or first, not '{value}'") }; break;
                 case "--stream": stream = bool.Parse(value); break;
                 case "--chunk": chunk = int.Parse(value, Inv); break;
+                case "--internal": internalPath = bool.Parse(value); break; // S2.12: the path of the experiments (SesaBuilder), also for a command that the facade could run
+                case "--progress-rows": progressRows = bool.Parse(value); break; // S2.12: one row per report of the facade
+                case "--cancel-phase": cancelPhase = value; break; // S2.12: cancel the build --cancel-after-ms after the phase of that name begins (the facade path); the latency of the request is reported
+                case "--cancel-after-ms": cancelAfterMs = int.Parse(value, Inv); break;
                 case "--lcp-tuple-bytes": lcpTupleBytes = int.Parse(value, Inv); break; // S2.14: the write buffer of a chunk of PH4 (default 32 KB); with --scale-n 3000000000 and a buffer of 32 KB x n / 3x10^9 the flushes of a text of 3x10^9 symbols are modelled at n symbols
                 default: throw new ArgumentException($"unknown option '{args[i]}'");
             }
@@ -165,7 +179,7 @@ internal static class SesaCommands
         if (input is null || work is null) throw new ArgumentException("--input and --work are required");
         Directory.CreateDirectory(work);
         var ingest = new IngestConfig(format, new FastaOptions { CaseFold = caseFold, NPolicy = nPolicy, Records = records, RecordTable = recordTable }, stream, chunk);
-        var c = new Config(Path.GetFullPath(input), Path.GetFullPath(work), label ?? Path.GetFileNameWithoutExtension(input), threads, scaleN, psi, fsync, sparse, cold, keep, device, rows, pairs, rss, lean, fillAt, rmq, lcpTupleBytes, ingest);
+        var c = new Config(Path.GetFullPath(input), Path.GetFullPath(work), label ?? Path.GetFileNameWithoutExtension(input), threads, scaleN, psi, fsync, sparse, cold, keep, device, rows, pairs, rss, lean, fillAt, rmq, lcpTupleBytes, ingest, internalPath, cancelPhase, cancelAfterMs, progressRows);
         if (mode == "build") Build(c);
         else Ab(c);
     }
@@ -310,11 +324,11 @@ internal static class SesaCommands
                 }
             }
             if (pair == 0) continue;
-            ratios.Add(b!.Result.Seconds.Total / a!.Result.Seconds.Total);
-            ratios45.Add(b.Result.Seconds.Ph45 / a.Result.Seconds.Ph45);
+            ratios.Add(b!.Result!.Seconds.Total / a!.Result!.Seconds.Total);
+            ratios45.Add(b.Result!.Seconds.Ph45 / a.Result!.Seconds.Ph45);
             reserve.Add(timed.ReserveSeconds);
-            Emit.Row("sesa", "pair_ratio_total", ratios[^1], "B / A", $"{c.Label} pair {pair}: total {b.Result.Seconds.Total:F3} / {a.Result.Seconds.Total:F3} s, first {(aFirst ? "A" : "B")}");
-            Emit.Row("sesa", "pair_ratio_ph45", ratios45[^1], "B / A", $"{c.Label} pair {pair}: PH4 + PH5 {b.Result.Seconds.Ph45:F3} / {a.Result.Seconds.Ph45:F3} s");
+            Emit.Row("sesa", "pair_ratio_total", ratios[^1], "B / A", $"{c.Label} pair {pair}: total {b.Result!.Seconds.Total:F3} / {a.Result!.Seconds.Total:F3} s, first {(aFirst ? "A" : "B")}");
+            Emit.Row("sesa", "pair_ratio_ph45", ratios45[^1], "B / A", $"{c.Label} pair {pair}: PH4 + PH5 {b.Result!.Seconds.Ph45:F3} / {a.Result!.Seconds.Ph45:F3} s");
         }
         ratios.Sort();
         ratios45.Sort();
@@ -324,7 +338,11 @@ internal static class SesaCommands
         Emit.Row("sesa", "reserve_s_median", reserve[reserve.Count / 2], "s", $"{c.Label}: min {reserve[0]:F4} max {reserve[^1]:F4}");
     }
 
-    private sealed record Measured(SesaBuildResult Result, ProcIoSnapshot? Proc, long SectorsRead, long SectorsWritten, long SectorsWrittenAfterSync, double Wall, long Reserved);
+    /// <summary>What one build reported: the internal result (the internal path) or the public one (the facade path, work package S2.12), and what the Bench measured around the call.</summary>
+    private sealed record Measured(SesaBuildResult? Result, ProcIoSnapshot? Proc, long SectorsRead, long SectorsWritten, long SectorsWrittenAfterSync, double Wall, long Reserved, EsaBuildResult? Facade = null, int Reports = 0, CancelReport? Cancel = null);
+
+    /// <summary>The request of <c>--cancel-phase</c>: the phase that had begun when it was made, the seconds from the request to the exception, and whether the build was cancelled at all.</summary>
+    private sealed record CancelReport(string Phase, double LatencySeconds, bool Cancelled, string Left);
 
     private static Measured BuildOnce(Config c, IReservationSource? source)
     {
@@ -336,6 +354,7 @@ internal static class SesaCommands
             DropCaches();
         }
         var counters = new IoCounters();
+        bool facade = source is null && c.UsesFacade;
         var options = new SesaBuildOptions
         {
             Threads = c.Threads,
@@ -360,15 +379,17 @@ internal static class SesaCommands
         ProcIoSnapshot? p0 = ProcIoSnapshot.TryRead();
         (long r0, long w0) = Sectors(c.Device);
         long t0 = Stopwatch.GetTimestamp();
-        SesaBuildResult r;
+        SesaBuildResult? r = null;
+        EsaBuildResult? pub = null;
+        int reports = 0;
+        CancelReport? cancel = null;
         FileStream? file = null;
         try
         {
             IngestConfig ingest = c.Ingest ?? new IngestConfig("text", new FastaOptions(), false, 0);
-            if (ingest.Format == "text" && !ingest.Stream) r = SesaBuilder.Build(c.Input, target, options);
-            else
+            IIndexInput? input = null;
+            if (facade || ingest.Format != "text" || ingest.Stream)
             {
-                IIndexInput input;
                 if (ingest.Stream)
                 {
                     file = new FileStream(c.Input, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, FileOptions.SequentialScan);
@@ -377,9 +398,48 @@ internal static class SesaCommands
                 }
                 else
                 {
-                    input = IIndexInput.FromFasta(c.Input, ingest.Fasta);
+                    input = ingest.Format == "fasta" ? IIndexInput.FromFasta(c.Input, ingest.Fasta) : IIndexInput.FromTextFile(c.Input);
                 }
-                r = SesaBuilder.Build(input, target, options);
+            }
+            if (!facade)
+            {
+                r = input is null ? SesaBuilder.Build(c.Input, target, options) : SesaBuilder.Build(input, target, options);
+            }
+            else
+            {
+                // the public builder, with a callback and a token that is never cancelled (the gates of S2.12 measure what a caller gets), unless --cancel-phase asks for the request
+                using var cts = new CancellationTokenSource();
+                string begun = "none";
+                long requestedAt = 0;
+                Timer? timer = null;
+                var progress = new BenchProgress(report =>
+                {
+                    reports++;
+                    if (c.ProgressRows) Emit.Row("sesa-progress", report.Phase.ToString(), report.Fraction, "fraction", $"{c.Label} at {report.Elapsed.TotalSeconds:F3} s");
+                    if (report.Fraction == 0) begun = report.Phase.ToString();
+                    if (c.CancelPhase is not null && report.Fraction == 0 && string.Equals(report.Phase.ToString(), c.CancelPhase, StringComparison.OrdinalIgnoreCase) && timer is null)
+                    {
+                        timer = new Timer(_ =>
+                        {
+                            requestedAt = Stopwatch.GetTimestamp();
+                            Volatile.Write(ref s_cancelPhase, begun);
+                            cts.Cancel();
+                        }, null, c.CancelAfterMs, Timeout.Infinite);
+                    }
+                });
+                var build = new EsaBuildOptions { Threads = c.Threads, IncludePsi = c.Psi, IncludeRmq = c.Rmq, Fsync = c.Fsync, ScratchDirectory = c.Work };
+                try
+                {
+                    pub = EsaIndexBuilder.Build(input!, target, build, progress, cts.Token);
+                    timer?.Dispose();
+                    if (c.CancelPhase is not null) cancel = new CancelReport(c.CancelPhase, 0, false, string.Join(',', Directory.GetFileSystemEntries(c.Work).Select(Path.GetFileName)));
+                }
+                catch (OperationCanceledException) when (c.CancelPhase is not null && requestedAt != 0)
+                {
+                    double latency = (Stopwatch.GetTimestamp() - requestedAt) / (double)Stopwatch.Frequency;
+                    timer?.Dispose();
+                    cancel = new CancelReport(Volatile.Read(ref s_cancelPhase), latency, true, string.Join(',', Directory.GetFileSystemEntries(c.Work).Select(Path.GetFileName).Where(x => x is not "ballast")));
+                }
             }
         }
         finally
@@ -392,12 +452,34 @@ internal static class SesaCommands
         Sync();
         (_, long w2) = Sectors(c.Device);
         if (!c.Keep) Cleanup(target);
-        return new Measured(r, p0 is { } a && p1 is { } b ? b.Since(a) : null, r1 - r0, w1 - w0, w2 - w0, wall, counters.ReservedWriteBytes);
+        return new Measured(r, p0 is { } a && p1 is { } b ? b.Since(a) : null, r1 - r0, w1 - w0, w2 - w0, wall, counters.ReservedWriteBytes, pub, reports, cancel);
+    }
+
+    private static string s_cancelPhase = "none";
+
+    /// <summary>An <see cref="IProgress{T}"/> that calls a function on the thread of the builder (not <see cref="Progress{T}"/>, which posts to the thread pool: the callback of the gate is the cheapest that a caller can give).</summary>
+    private sealed class BenchProgress(Action<EsaBuildProgress> onReport) : IProgress<EsaBuildProgress>
+    {
+        public void Report(EsaBuildProgress value) => onReport(value);
     }
 
     private static void Report(Config c, string label, Measured m)
     {
-        SesaBuildResult r = m.Result;
+        if (m.Cancel is { } cancelled)
+        {
+            ReportCancel(label, cancelled);
+            if (cancelled.Cancelled)
+            {
+                Emit.Row("sesa", "wall_s", m.Wall, "s", $"{label} around the call (cancelled)");
+                return;
+            }
+        }
+        if (m.Facade is { } f)
+        {
+            ReportFacade(c, label, m, f);
+            return;
+        }
+        SesaBuildResult r = m.Result!;
         void Row(string metric, double v, string unit, string notes = "") => Emit.Row("sesa", metric, v, unit, string.IsNullOrEmpty(notes) ? label : $"{label} {notes}");
         void RowL(string metric, long v, string unit, string notes = "") => Emit.Row("sesa", metric, v, unit, string.IsNullOrEmpty(notes) ? label : $"{label} {notes}");
         Row("total_s", r.Seconds.Total, "s", "SesaBuilder.Build, inside the call");
@@ -440,6 +522,53 @@ internal static class SesaCommands
             if (v is { } x) Row("rssanon_" + name + "_mb", x, "MB");
         }
         if (c.RowsFile is not null) File.AppendAllText(c.RowsFile, $"#{label}\ttotal {r.Seconds.Total:F3}\tph45 {r.Seconds.Ph45:F3}\n");
+    }
+
+    private static void ReportCancel(string label, CancelReport c)
+    {
+        Emit.Row("sesa", "cancel_phase", c.Phase, "text", $"{label} the phase that had begun when the request was made");
+        Emit.Row("sesa", "cancel_latency_s", c.LatencySeconds, "s", $"{label} from the request to the exception ({(c.Cancelled ? "cancelled" : "the build finished before the request")})");
+        Emit.Row("sesa", "cancel_left", string.IsNullOrEmpty(c.Left) ? "(nothing)" : c.Left, "text", $"{label} what is left in the work directory");
+    }
+
+    /// <summary>The rows of a build through the public builder (work package S2.12): what <see cref="EsaBuildResult"/> reports and what the Bench measures around the call. The rows that need the internal result (the counters of the explicit I/O, the RssAnon of each phase, the arena peak) are those of the internal path.</summary>
+    private static void ReportFacade(Config c, string label, Measured m, EsaBuildResult r)
+    {
+        void Row(string metric, double v, string unit, string notes = "") => Emit.Row("sesa", metric, v, unit, string.IsNullOrEmpty(notes) ? label : $"{label} {notes}");
+        void RowL(string metric, long v, string unit, string notes = "") => Emit.Row("sesa", metric, v, unit, string.IsNullOrEmpty(notes) ? label : $"{label} {notes}");
+        EsaBuildSeconds s = r.Seconds;
+        Emit.Row("sesa", "path", "facade", "text", $"{label} EsaIndexBuilder.Build with a progress callback and a token ({m.Reports} reports)");
+        Row("total_s", s.Total, "s", "EsaIndexBuilder.Build, inside the build (from the lock to the publication)");
+        Row("wall_s", m.Wall, "s", "around the call (the validation and the facade included)");
+        Row("scan_s", s.Scan, "s");
+        Row("create_s", s.Create, "s");
+        Row("pack_s", s.Pack, "s");
+        Row("ph1_s", s.SampleRanks, "s");
+        Row("ph23_s", s.SuffixArray, "s");
+        Row("ph45_s", s.LcpChild, "s");
+        Row("bwt_s", s.Bwt, "s");
+        Row("psi_s", s.Psi, "s");
+        Row("rmq_s", s.Rmq, "s");
+        Row("crc_s", s.Checksums, "s");
+        Row("seal_s", s.Seal, "s");
+        Row("ph0_fraction", (s.Scan + s.Pack) / s.Total, "scan + pack / total", "the gate of S2.11: PH0 is at most 5 % of the build");
+        RowL("progress_reports", m.Reports, "reports", "made to the callback");
+        RowL("docmap_records", r.RecordCount, "records", "the record table (DOCMAP)");
+        RowL("n", r.TextLength, "symbols", $"sigma {r.AlphabetSize}, format minor {r.FormatMinor}");
+        RowL("file_size", r.ContainerBytes, "bytes", $"PSI {r.IncludesPsi}, RMQ {r.IncludesRmq}, resumed {r.Resumed}");
+        RowL("scratch_peak", r.ScratchPeakBytes, "bytes");
+        if (m.Proc is { } p)
+        {
+            RowL("proc_rchar", p.RChar, "bytes", "/proc/self/io over the call");
+            RowL("proc_wchar", p.WChar, "bytes");
+            RowL("proc_read_bytes", p.ReadBytes, "bytes", "block-layer reads charged to the process");
+            RowL("proc_write_bytes", p.WriteBytes, "bytes", "pages dirtied (a page that is written again counts again)");
+        }
+        RowL("dev_sectors_read", m.SectorsRead, "sectors", $"/sys/block/{c.Device}/stat over the call (512 B)");
+        RowL("dev_sectors_written", m.SectorsWritten, "sectors", "over the call");
+        RowL("dev_sectors_written_synced", m.SectorsWrittenAfterSync, "sectors", "until the end of a sync after the call");
+        if (r.RssAnonPeakMb is { } rss) Row("rssanon_peak_mb", rss, "MB", $"verdict {(rss <= 320 ? "Within" : "Exceeded")}");
+        if (c.RowsFile is not null) File.AppendAllText(c.RowsFile, $"#{label}\ttotal {s.Total:F3}\tph45 {s.LcpChild:F3}\n");
     }
 
     internal static (long Read, long Written) Sectors(string device)

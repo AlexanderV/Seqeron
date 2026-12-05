@@ -22,6 +22,9 @@ internal sealed record BwtOptions
 
     /// <summary>How the BWT file is created (reservation of the disk space); null = <see cref="ReservationMode.Auto"/>.</summary>
     internal MappedFileOptions? Files { get; init; }
+
+    /// <summary>The caller's token (work package S2.12): looked at before every block of the suffix array that is read; a request ends the pass with <see cref="OperationCanceledException"/> and the BWT file is removed as for any failure.</summary>
+    internal CancellationToken Cancellation { get; init; }
 }
 
 /// <summary>What the BWT pass found: the text length, the row of the suffix 0 and the symbol counts of the BWT (those of the text).</summary>
@@ -72,6 +75,7 @@ internal static class BwtPass
                 {
                     for (long first = 0; first < rows; first += readEntries)
                     {
+                        options.Cancellation.ThrowIfCancellationRequested();
                         int take = (int)Math.Min(readEntries, rows - first);
                         Span<uint> entries = saBuf.AsSpan(take);
                         sa.ReadExactAt(MemoryMarshal.AsBytes(entries), saOffset + (first * sizeof(uint)));

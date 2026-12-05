@@ -118,6 +118,12 @@ internal sealed record SaBuildOptions
 
     /// <summary>The container build's resume (null: none).</summary>
     internal ISaCheckpoint? Checkpoint { get; init; }
+
+    /// <summary>The caller's token (work package S2.12), handed to every stage of PH1 and PH2 / PH3; a request ends the build with <see cref="OperationCanceledException"/>, and the files of the build are removed as for any failure.</summary>
+    internal CancellationToken Cancellation { get; init; }
+
+    /// <summary>Called, on the calling thread, with the phase that begins (fraction 0) and the phase that ends (fraction 1): <see cref="EsaBuildPhase.SampleRanks"/> (PH1) and <see cref="EsaBuildPhase.SuffixArray"/> (PH2 / PH3). The caller's token is looked at right before each.</summary>
+    internal Action<EsaBuildPhase, double>? Progress { get; init; }
 }
 
 /// <summary>
@@ -401,6 +407,8 @@ internal static class SaBuilder
             MappedOutputFile saFile = section ?? owned!;
 
             // ---- PH1
+            options.Cancellation.ThrowIfCancellationRequested();
+            options.Progress?.Invoke(EsaBuildPhase.SampleRanks, 0);
             options.Trace?.Invoke("ph1");
             IoSnapshot io0 = counters.Snapshot();
             using var rss1 = options.MeasureRss ? new RssSampler(new RssReader(options.ProcSource), 10) : null;
@@ -429,6 +437,7 @@ internal static class SaBuilder
                 Counters = counters,
                 Files = options.Files,
                 Trace = options.Trace,
+                Cancellation = options.Cancellation,
             });
             long rankBytes = new FileInfo(rankPath).Length;
             long ph1ScratchPeak = counters.ScratchPeakBytes;
@@ -450,6 +459,9 @@ internal static class SaBuilder
             }
 
             // ---- PH2 / PH3
+            options.Progress?.Invoke(EsaBuildPhase.SampleRanks, 1);
+            options.Cancellation.ThrowIfCancellationRequested();
+            options.Progress?.Invoke(EsaBuildPhase.SuffixArray, 0);
             options.Trace?.Invoke("ph23");
             using var rss3 = options.MeasureRss ? new RssSampler(new RssReader(options.ProcSource), 10) : null;
             rss3?.Start();
@@ -471,6 +483,7 @@ internal static class SaBuilder
                     ArenaGuards = options.ArenaGuards,
                     Counters = counters,
                     Trace = options.Trace,
+                    Cancellation = options.Cancellation,
                 }, section is null ? new MappedSaSliceSink(saFile, p.WindowBytes, counters) : new MappedSaSectionSink(saFile, saOffset, 4 * (n + 1), p.WindowBytes, counters), ranks);
             }
             double checkpointBefore = cp?.CheckpointSeconds ?? 0;
@@ -478,6 +491,7 @@ internal static class SaBuilder
             File.Delete(rankPath); // the rank file has served its only consumer
             ledger.Remove(rankBytes);
             double ph23Seconds = Seconds(t0) - ((cp?.CheckpointSeconds ?? 0) - checkpointBefore);
+            options.Progress?.Invoke(EsaBuildPhase.SuffixArray, 1);
             RssStats rssPh3 = rss3?.Stop() ?? default;
             IoSnapshot io2 = counters.Snapshot();
             if (section is null)

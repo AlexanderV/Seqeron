@@ -111,8 +111,8 @@ internal sealed record SesaBuildOptions
     /// <summary>
     /// Work package 1b.9e, ADR-004 section 4.3: record the build in <c>&lt;target&gt;.tmp.d/state.json</c> (the fingerprint of the input and what each completed stage wrote, every output forced to storage before its stage is
     /// marked) and, when a valid state of the same input is found, skip the completed stages whose outputs still verify (length and CRC-32C). A build that fails (an exception) keeps its temporary file and state for the next call;
-    /// a state that is missing, cut, damaged, of another format, of another input or of another layout is discarded and the build starts clean. Takes the lock <c>&lt;target&gt;.lock</c>, so that two resumable builds of one
-    /// target cannot run at once. False (the default): the build is exactly the build of 1b.7e-1b.9d, no state file, no lock, no extra fsync, and a failure removes everything. The output is the same either way.
+    /// a state that is missing, cut, damaged, of another format, of another input or of another layout is discarded and the build starts clean. False (the default): no state file and no extra fsync, and a failure removes everything.
+    /// The output is the same either way. The lock <c>&lt;target&gt;.lock</c> is taken by every build, with Resume and without (work package S2.12, review row R02), so that two builds of one target cannot run at once.
     /// </summary>
     internal bool Resume { get; init; }
 
@@ -146,6 +146,19 @@ internal sealed record SesaBuildOptions
 
     /// <summary>Test hook passed to PH4 (<see cref="LcpChildOptions.Trace"/>).</summary>
     internal Action<string>? LcpTrace { get; init; }
+
+    /// <summary>
+    /// The caller's token (work package S2.12). It is looked at before anything is created, at every phase boundary and at every hook point (before and after the hook), before every block of both passes of PH0 and inside the loops of every stage; a request ends the build
+    /// with <see cref="OperationCanceledException"/> (of this token) after the cleanup of a failed build: the temporary file, the scratch directories, the spool and the lock are removed (with <see cref="Resume"/> the temporary file and the scratch directory stay, as they do
+    /// when a build fails), nothing is published and a container at the target is not touched. After the container is published the token is not looked at any more.
+    /// </summary>
+    internal CancellationToken Cancellation { get; init; }
+
+    /// <summary>
+    /// Called on the calling thread with the phase and the fraction of it that is done: 0 when the phase begins, 1 when it ends (every phase that the build has, also one that a resumed build finds done), a value strictly between inside the passes of PH0 (before every block, so the
+    /// callee decides how often it passes them on). A call is made before the next phase begins and never after the build ended. An exception that the callback throws fails the build like a failing step.
+    /// </summary>
+    internal Action<EsaBuildPhase, double>? Progress { get; init; }
 }
 
 /// <summary>Wall seconds of the phases of one build.</summary>
@@ -166,6 +179,9 @@ internal sealed record SesaPhaseSeconds
     internal double Bwt { get; init; }
 
     internal double Psi { get; init; }
+
+    /// <summary>The RMQ pyramid (0 when the container has none).</summary>
+    internal double Rmq { get; init; }
 
     internal double Crc { get; init; }
 
@@ -370,12 +386,15 @@ internal static class SesaBuilder
 
     private static SesaBuildResult BuildFrom(IndexInputBase input, string targetPath, SesaBuildOptions options)
     {
+        CancellationToken cancellation = options.Cancellation;
+        cancellation.ThrowIfCancellationRequested(); // before anything is created: a token that is cancelled before the call throws before the call does a thing
         ArgumentOutOfRangeException.ThrowIfLessThan(options.Threads, 1);
         ArgumentOutOfRangeException.ThrowIfNegative(options.ArenaCapBytes);
         ArgumentOutOfRangeException.ThrowIfNegative(options.ChildArenaCapBytes);
         ArgumentOutOfRangeException.ThrowIfNegative(options.Ph6CapBytes);
         ArgumentOutOfRangeException.ThrowIfNegative(options.RssAnonCapMb);
         if (!BitConverter.IsLittleEndian) throw new PlatformNotSupportedException("the file layouts are little endian");
+        if (options.IncludeRmq && options.Resume) throw new ArgumentException("the RMQ section is not written by a resumable build (the stage records know nothing of it)", nameof(options));
         string target = Path.GetFullPath(targetPath);
         string directory = Path.GetDirectoryName(target) ?? ".";
         if (!Directory.Exists(directory)) throw new DirectoryNotFoundException($"the directory of {targetPath} does not exist");
@@ -386,20 +405,53 @@ internal static class SesaBuilder
         string ingestDirectory = Path.Combine(string.IsNullOrEmpty(options.WorkDirectory) ? directory : Path.GetFullPath(options.WorkDirectory), Path.GetFileName(target) + ".tmp.in");
         using PackedSource ingest = input.Open(new IngestContext(ingestDirectory, !string.IsNullOrEmpty(options.WorkDirectory), counters)); // removes the spool and the scratch of the record table, whatever way the build ends
         if (options.Resume && !ingest.Rereadable) throw new ArgumentException($"{input.Description} cannot be built with Resume: a stream cannot be read again after a failure, so there is nothing to resume from (build from a file)", nameof(options));
-        using SesaBuildLock? gate = options.Resume ? SesaBuildLock.Acquire(target + ".lock") : null; // held until the build ends, whatever way
+        // R02 (work package S2.12): the lock of the target is taken by EVERY build, before anything is created, deleted or written, and held until the build has removed what it made and, on success, renamed the container over the target. A build that finds it held is refused
+        // here, with an IOException that names the target and the lock, having touched nothing of the other build. A scratch directory that the caller names is shared between builds of different targets; the name of the directory of the ingest in it is the file name of the target,
+        // so two targets of one file name in two directories would use one: the second is refused, by the name of the scratch directory, as the second build of one target is
+        using SesaBuildLock gate = SesaBuildLock.Acquire(target + ".lock", target);
+        using SesaBuildLock? ingestGate = string.IsNullOrEmpty(options.WorkDirectory) ? null : SesaBuildLock.Acquire(ingestDirectory + ".lock", target, $"the scratch directory {Path.GetFullPath(options.WorkDirectory)} (the files of the ingest of a target called {Path.GetFileName(target)})");
         IReservationSource source = options.Files?.Source ?? SystemReservationSource.Instance;
         long tStart = Stopwatch.GetTimestamp();
         using var whole = options.MeasureRss ? new RssSampler(new RssReader(options.ProcSource), 10) : null;
         whole?.Start();
-        void Hook(string point) => options.Hook?.Invoke(point);
+        void Hook(string point)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            options.Hook?.Invoke(point);
+            cancellation.ThrowIfCancellationRequested(); // a request made by the hook is honoured at that point
+        }
+        void Begin(EsaBuildPhase phase)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            options.Progress?.Invoke(phase, 0);
+        }
+        void End(EsaBuildPhase phase)
+        {
+            options.Progress?.Invoke(phase, 1);
+            cancellation.ThrowIfCancellationRequested();
+        }
         Hook(SesaHooks.Start);
 
         // ---- PH0: the alphabet, the counts, the hash (pass 1); what the layout needs
         using var ph0 = new PhaseRss(options);
         long t = Stopwatch.GetTimestamp();
-        var textOptions = new PackedTextWriterOptions { BlockSymbols = options.TextBlockSymbols, WindowBytes = options.TextWindowBytes, Counters = counters, File = options.Files, Fsync = false };
-        PackedTextInfo info = ingest.Scan(textOptions);
+        PackedTextWriterOptions PassOptions(EsaBuildPhase phase) => new()
+        {
+            BlockSymbols = options.TextBlockSymbols,
+            WindowBytes = options.TextWindowBytes,
+            Counters = counters,
+            File = options.Files,
+            Fsync = false,
+            Cancellation = cancellation,
+            Progress = options.Progress is null ? null : (done, total) =>
+            {
+                if (total > 0 && done > 0 && done < total) options.Progress(phase, (double)done / total);
+            },
+        };
+        Begin(EsaBuildPhase.Scan);
+        PackedTextInfo info = ingest.Scan(PassOptions(EsaBuildPhase.Scan));
         double secScan = Elapsed(t);
+        End(EsaBuildPhase.Scan);
         long n = info.N;
         DocMapTable? table = ingest.Table; // the record table of a FASTA input (null for every other input and for a FASTA without a record)
         long docMapRecords = table?.Count ?? 0, docMapNames = table?.NamesBytes ?? 0, docMapLength = table?.PayloadLength ?? 0;
@@ -407,7 +459,6 @@ internal static class SesaBuilder
         Hook(SesaHooks.Scanned);
         options.BetweenPasses?.Invoke();
         ChildCodec childCodec = ChildCodecFor(n, options.ChildCodec);
-        if (options.IncludeRmq && options.Resume) throw new ArgumentException("the RMQ section is not written by a resumable build (the stage records know nothing of it)", nameof(options));
         SesaPlan plan = SesaLayout.Plan(info, options.IncludePsi, options.IncludeRmq, docMapLength);
         SesaResumeRun? run = options.Resume ? SesaResumeRun.Load(options, tmp, scratch, info, plan, childCodec, counters, docMapCrc) : null;
         bool resumed = run?.Accepted == true;
@@ -430,6 +481,7 @@ internal static class SesaBuilder
         MappedTextReader? text = null;
         try
         {
+            Begin(EsaBuildPhase.Create);
             t = Stopwatch.GetTimestamp();
             Directory.CreateDirectory(scratch);
             if (resumed)
@@ -438,22 +490,24 @@ internal static class SesaBuilder
                 // no kept stage has a CRC for (the header page, the padding, the room of BUILD_INFO, the slots that a writer never writes, whatever the stages that are not kept left) is made zero, as in a new file (1b.9e.1)
                 long? cut = run!.Has(SesaStages.Lcp) ? null : plan.ReservedLength;
                 long tClear = Stopwatch.GetTimestamp();
-                container = MappedOutputFile.OpenExisting(tmp, cut, run.KeptContainerRanges());
+                container = MappedOutputFile.OpenExisting(tmp, cut, run.KeptContainerRanges(), hold: true);
                 run.NoteCleared(container.Cleared, Elapsed(tClear));
             }
             else
             {
-                container = MappedOutputFile.Create(tmp, plan.ReservedLength, options.Files);
+                container = MappedOutputFile.Create(tmp, plan.ReservedLength, options.Files, hold: true); // the handle that creates the file stays open until the build ends: the header and the magic are written through it
             }
             double secCreate = Elapsed(t);
             ReservationOutcome reservation = container.Outcome;
             Hook(SesaHooks.Created);
+            End(EsaBuildPhase.Create);
 
+            Begin(EsaBuildPhase.Pack);
             t = Stopwatch.GetTimestamp();
             bool packedKept = run?.Has(SesaStages.Packed) == true;
             if (!packedKept)
             {
-                using (MappedWindowWriter w = container.CreateWriter(plan.TextOffset, plan.TextLength, options.TextWindowBytes, counters)) ingest.Pack(info, w, textOptions);
+                using (MappedWindowWriter w = container.CreateWriter(plan.TextOffset, plan.TextLength, options.TextWindowBytes, counters)) ingest.Pack(info, w, PassOptions(EsaBuildPhase.Pack));
                 WriteSection(container, plan.AlphabetOffset, [.. info.Letters.Select(l => (ushort)l)], options.TextWindowBytes, counters);
                 WriteSection(container, plan.CountsOffset, [.. info.Counts.Select(c => (ulong)c)], options.TextWindowBytes, counters);
                 if (table is not null)
@@ -466,6 +520,7 @@ internal static class SesaBuilder
             if (run is not null && !packedKept) run.CommitPacked(container);
             double? rssPh0 = ph0.Stop();
             ingest.ReleaseInput(); // the spool of a stream and the scratch of the record table are not needed any more: PH1 to PH6 do not hold them
+            End(EsaBuildPhase.Pack);
             Hook(SesaHooks.Packed);
             text = MappedTextReader.OpenRegion(tmp, plan.TextOffset, plan.TextLength, n, info.Bits);
 
@@ -490,8 +545,24 @@ internal static class SesaBuilder
                 RssAnonCapMb = options.RssAnonCapMb,
                 Trace = options.SaTrace,
                 Checkpoint = run is null ? null : new SaCheckpoint(run, container),
+                Cancellation = cancellation,
+                Progress = options.Progress,
             };
-            SaBuildResult sa = run?.Has(SesaStages.Sa) == true ? SkippedSa(n, saOptions, container.Outcome) : SaBuilder.Build(text, container, plan.SaOffset, saOptions);
+            SaBuildResult sa;
+            if (run?.Has(SesaStages.Sa) == true)
+            {
+                // PH1 to PH3 are done: the phases begin and end at once
+                foreach (EsaBuildPhase done in new[] { EsaBuildPhase.SampleRanks, EsaBuildPhase.SuffixArray })
+                {
+                    Begin(done);
+                    End(done);
+                }
+                sa = SkippedSa(n, saOptions, container.Outcome);
+            }
+            else
+            {
+                sa = SaBuilder.Build(text, container, plan.SaOffset, saOptions);
+            }
             Hook(SesaHooks.SaBuilt);
 
             // ---- PH4-PH5: LCP (placed behind the sections known after PH0, once its width is known), overflow list and child table, straight into their sections
@@ -530,7 +601,9 @@ internal static class SesaBuilder
                 ProcSource = options.ProcSource,
                 RssAnonCapMb = options.RssAnonCapMb,
                 Trace = options.LcpTrace,
+                Cancellation = cancellation,
             };
+            Begin(EsaBuildPhase.LcpChild);
             LcpChildResult lcp;
             bool lcpKept = run?.Has(SesaStages.Lcp) == true;
             if (lcpKept)
@@ -546,6 +619,7 @@ internal static class SesaBuilder
             }
             SesaTail placed = tail ?? throw new InvalidOperationException("PH4 did not ask for the placement of the LCP");
             if (run is not null && !lcpKept) run.CommitLcp(container, placed, lcp.Scan);
+            End(EsaBuildPhase.LcpChild);
             Hook(SesaHooks.LcpChildBuilt);
 
             // ---- PH6 (optional): the BWT as scratch, then PSI by the sigma-way distribution, straight into its section
@@ -559,26 +633,36 @@ internal static class SesaBuilder
                 if (run?.Has(SesaStages.Psi) == true)
                 {
                     primaryRow = run.PrimaryRow();
+                    Begin(EsaBuildPhase.Bwt);
+                    End(EsaBuildPhase.Bwt);
                     Hook(SesaHooks.BwtBuilt);
+                    Begin(EsaBuildPhase.Psi);
+                    End(EsaBuildPhase.Psi);
                     Hook(SesaHooks.PsiBuilt);
                 }
                 else
                 {
                     using var ph6 = new PhaseRss(options);
-                    (bwt, psi, secBwt, secPsi) = RunPh6(options, counters, scratch, tmp, plan, info, text, container, Hook, run);
+                    (bwt, psi, secBwt, secPsi) = RunPh6(options, counters, scratch, tmp, plan, info, text, container, Hook, run, Begin, End);
                     rssPh6 = ph6.Stop();
                     primaryRow = bwt.PrimaryRow;
                 }
             }
 
             // ---- the RMQ section (optional, S2.5): the pyramid of the LCP section, one sequential pass over it, into its section
+            double secRmq = 0;
             if (placed.RmqLength > 0)
             {
-                uint[] levels = RmqWriter.Build(tmp, placed.Kind, plan.LcpOffset, n + 1, placed.OverflowOffset, placed.OverflowCount, counters);
+                Begin(EsaBuildPhase.Rmq);
+                t = Stopwatch.GetTimestamp();
+                uint[] levels = RmqWriter.Build(tmp, placed.Kind, plan.LcpOffset, n + 1, placed.OverflowOffset, placed.OverflowCount, counters, cancellation: cancellation);
                 WriteSection(container, placed.RmqOffset, levels, options.TextWindowBytes, counters);
+                secRmq = Elapsed(t);
+                End(EsaBuildPhase.Rmq);
             }
 
             // ---- PH7: BUILD_INFO, the checksums, the header page, the atomic publication
+            Begin(EsaBuildPhase.Checksums);
             using var seal = new PhaseRss(options);
             t = Stopwatch.GetTimestamp();
             string buildInfo = BuildInfoText(info, placed.Kind, placed.OverflowCount, options.IncludePsi, childCodec);
@@ -589,14 +673,16 @@ internal static class SesaBuilder
             container.Complete(fsync: false);
             text.Dispose();
             text = null;
-            container.Dispose();
-            CheckContainerLength(new FileInfo(tmp).Length, placed.FinalLength);
+            container.ReleaseMapping(); // the mapping is given up, the handle that created the file is not: the header and the magic go through it
+            CheckContainerLength(container.HeldLength, placed.FinalLength);
 
             (int Kind, long Offset, long Length)[] ranges = SectionRanges(plan, placed, infoBytes.Length);
-            (uint Crc, SesaCrcRow Row)[] sums = SesaChecksums.Compute(tmp, ranges);
+            (uint Crc, SesaCrcRow Row)[] sums = SesaChecksums.Compute(tmp, ranges, cancellation: cancellation);
             double secCrc = Elapsed(t);
             Hook(SesaHooks.Checksummed);
+            End(EsaBuildPhase.Checksums);
 
+            Begin(EsaBuildPhase.Seal);
             t = Stopwatch.GetTimestamp();
             SesaSection[] sections = BuildSections(plan, placed, info, primaryRow, buildInfo, infoBytes.Length, sums.Select(s => s.Crc).ToArray(), ranges, childCodec, docMapRecords, docMapNames);
             var header = new SesaHeader
@@ -611,16 +697,18 @@ internal static class SesaBuilder
                 TextSha256 = Convert.FromHexString(info.Sha256),
             };
             byte[] page = SesaFormat.EncodeHeaderPage(header, sections, withMagic: false);
-            using (var file = new CountedFile(tmp, FileMode.Open, FileAccess.ReadWrite, counters))
-            {
-                file.WriteAt(page, 0);
-                Hook(SesaHooks.HeaderWritten);
-                if (options.Fsync) file.Flush();
-                Hook(SesaHooks.HeaderSynced);
-                file.WriteAt(SesaFormat.Magic, 0); // the magic is written last: a file without it is not an index
-                if (options.Fsync) file.Flush();
-                Hook(SesaHooks.MagicWritten);
-            }
+            container.WriteAt(page, 0, counters); // through the handle that created the file, not through a second open of the path: the bytes go to the file that this build made, whatever the name tmp has come to mean
+            Hook(SesaHooks.HeaderWritten);
+            if (options.Fsync) container.FlushToDisk(counters);
+            Hook(SesaHooks.HeaderSynced);
+            container.WriteAt(SesaFormat.Magic, 0, counters); // the magic is written last: a file without it is not an index
+            if (options.Fsync) container.FlushToDisk(counters);
+            Hook(SesaHooks.MagicWritten);
+            CheckSameFile(tmp, page, placed.FinalLength); // the rename publishes the file that this build created and no other
+            options.Progress?.Invoke(EsaBuildPhase.Seal, 1); // the last report: everything of the phase is done but the rename
+            cancellation.ThrowIfCancellationRequested(); // the last place at which a request is honoured: from here the container is published
+            container.Dispose();
+            container = null;
             File.Move(tmp, target, overwrite: true);
             published = true;
             DeleteDirectoryQuietly(scratch);
@@ -664,6 +752,7 @@ internal static class SesaBuilder
                     Ph45 = lcp.Seconds,
                     Bwt = secBwt,
                     Psi = secPsi,
+                    Rmq = secRmq,
                     Crc = secCrc,
                     Seal = secSeal,
                     Total = Elapsed(tStart),
@@ -759,7 +848,7 @@ internal static class SesaBuilder
     /// <summary>Bytes of one entry of the scan stack of PH5 (the upper bound of its spill is this times the depth).</summary>
     internal const int SpillBytesPerEntry = 16;
 
-    private static (BwtResult Bwt, PsiStats Psi, double SecBwt, double SecPsi) RunPh6(SesaBuildOptions options, IoCounters counters, string scratch, string tmp, SesaPlan plan, PackedTextInfo info, MappedTextReader text, MappedOutputFile container, Action<string> hook, SesaResumeRun? run)
+    private static (BwtResult Bwt, PsiStats Psi, double SecBwt, double SecPsi) RunPh6(SesaBuildOptions options, IoCounters counters, string scratch, string tmp, SesaPlan plan, PackedTextInfo info, MappedTextReader text, MappedOutputFile container, Action<string> hook, SesaResumeRun? run, Action<EsaBuildPhase> begin, Action<EsaBuildPhase> end)
     {
         long n = info.N;
         string dir = Path.Combine(scratch, "ph6");
@@ -768,6 +857,7 @@ internal static class SesaBuilder
         var budget = new ArenaBudget(options.Ph6CapBytes);
         SesaPh6Tuning tune = options.Ph6Tuning;
         int window = tune.WindowBytes ?? MappedWindowWriter.DefaultWindowBytes;
+        begin(EsaBuildPhase.Bwt);
         long t = Stopwatch.GetTimestamp();
         bool bwtKept = run?.Has(SesaStages.Bwt) == true;
         BwtResult bwt = bwtKept
@@ -780,6 +870,7 @@ internal static class SesaBuilder
                 ArenaGuards = options.ArenaGuards,
                 Counters = counters,
                 Files = options.Files,
+                Cancellation = options.Cancellation,
             });
         double secBwt = bwtKept ? 0 : Elapsed(t);
         counters.AddScratch(n + 1); // the BWT file is scratch until PSI is built
@@ -787,7 +878,9 @@ internal static class SesaBuilder
         {
             if (!bwt.Counts.AsSpan().SequenceEqual(info.Counts)) throw new InvalidDataException("the symbol counts of the BWT differ from those of the text: the suffix array does not belong to the text");
             if (run is not null && !bwtKept) run.CommitBwt(bwt.PrimaryRow);
+            end(EsaBuildPhase.Bwt);
             hook(SesaHooks.BwtBuilt);
+            begin(EsaBuildPhase.Psi);
             t = Stopwatch.GetTimestamp();
             PsiStats psi = PsiStream.Build(bwtPath, n, bwt.PrimaryRow, info.Counts, container, plan.PsiOffset, new PsiOptions
             {
@@ -798,11 +891,13 @@ internal static class SesaBuilder
                 Budget = budget,
                 ArenaGuards = options.ArenaGuards,
                 Counters = counters,
+                Cancellation = options.Cancellation,
             });
             double secPsi = Elapsed(t);
             run?.CommitPsi(container, bwt.PrimaryRow);
             File.Delete(bwtPath);
             Directory.Delete(dir);
+            end(EsaBuildPhase.Psi);
             hook(SesaHooks.PsiBuilt);
             return (bwt, psi, secBwt, secPsi);
         }
@@ -883,6 +978,31 @@ internal static class SesaBuilder
     internal static void CheckContainerLength(long actual, long planned)
     {
         if (actual != planned) throw new InvalidOperationException($"the container has {actual} bytes, expected {planned}");
+    }
+
+    /// <summary>
+    /// The file at <paramref name="tmp"/> is the file that this build created and wrote its header into (work package S2.12, review row R02): it has the length that the layout planned and its first page, the header and the magic, is byte for byte the page that the
+    /// build wrote through its own handle. The lock keeps another build of the target from replacing it; this finds a replacement by anything else (a tool, a person, a build of an older version that took no lock) before the rename publishes it.
+    /// </summary>
+    /// <exception cref="IOException">The file at the path is not the file that the build wrote.</exception>
+    internal static void CheckSameFile(string tmp, byte[] page, long plannedLength)
+    {
+        var expected = new byte[page.Length];
+        page.CopyTo(expected, 0);
+        SesaFormat.Magic.CopyTo(expected);
+        var found = new byte[page.Length];
+        long length;
+        try
+        {
+            using var file = new CountedFile(tmp, FileMode.Open, FileAccess.Read);
+            length = file.Length;
+            if (length >= page.Length) file.ReadExactAt(found, 0);
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+        {
+            throw new IOException($"the temporary file {tmp} is gone: the container that this build wrote is not the file that the name {tmp} names any more, and it is not published", e);
+        }
+        if (length != plannedLength || !found.AsSpan().SequenceEqual(expected)) throw new IOException($"the temporary file {tmp} is not the file that this build created (its length or its header page differ from what the build wrote): it is not published");
     }
 
     /// <summary>The text of the BUILD_INFO section: everything that is a fact about the output, nothing about the run (no time, no thread count, no sizes), so that the same input gives the same bytes.</summary>

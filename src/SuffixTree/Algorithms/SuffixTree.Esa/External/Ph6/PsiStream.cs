@@ -26,6 +26,9 @@ internal sealed record PsiOptions
 
     /// <summary>The BWT reads and the mapped writes are counted here (null = not counted).</summary>
     internal IoCounters? Counters { get; init; }
+
+    /// <summary>The caller's token (work package S2.12): looked at before every block of the BWT that is read; a request ends the build with <see cref="OperationCanceledException"/>.</summary>
+    internal CancellationToken Cancellation { get; init; }
 }
 
 /// <summary>What one PSI build did: passes over the BWT, symbols per pass, windows mapped, the bound of the mapped windows, BWT bytes read and PSI bytes written.</summary>
@@ -97,6 +100,7 @@ internal static unsafe class PsiStream
                 using var cursors = new Cursors(file, psiOffset, start, counts, lo, hi, entriesPerWindow, options.Counters);
                 for (long first = 0; first < rows; first += readLen)
                 {
+                    options.Cancellation.ThrowIfCancellationRequested();
                     int take = (int)Math.Min(readLen, rows - first);
                     Span<byte> block = readBuf.AsSpan(take);
                     bwt.ReadExactAt(block, first);

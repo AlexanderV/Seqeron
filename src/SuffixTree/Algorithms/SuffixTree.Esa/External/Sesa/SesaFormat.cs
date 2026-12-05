@@ -168,6 +168,9 @@ internal static class SesaFormat
         return (offset + a - 1) / a * a;
     }
 
+    /// <summary>The minor version that the writer says for this header and these sections: 1 when the container needs a feature of format 1.1 (positions of 5 bytes, an LCP array of 8 bytes) or has a section that 1.1 defines, else 0.</summary>
+    internal static int MinorOf(SesaHeader header, IReadOnlyList<SesaSection> sections) => FeatureOf11(header.PosWidth, LcpCodecOf(sections)) is null && !HasSectionOf11(sections) ? VersionMinor : VersionMinor11;
+
     /// <summary>
     /// The header page: the header, the section table in the order given, zero padding to <see cref="PageBytes"/>. The CRC covers the bytes <c>[0, 124)</c> and the table, computed with the magic in place;
     /// with <paramref name="withMagic"/> false the first eight bytes of the returned page are zero (the state in which the page is written first), the CRC is the same.
@@ -181,7 +184,7 @@ internal static class SesaFormat
         var page = new byte[PageBytes];
         Magic.CopyTo(page);
         BinaryPrimitives.WriteUInt16LittleEndian(page.AsSpan(8), VersionMajor);
-        BinaryPrimitives.WriteUInt16LittleEndian(page.AsSpan(10), (ushort)(FeatureOf11(header.PosWidth, LcpCodecOf(sections)) is null && !HasSectionOf11(sections) ? VersionMinor : VersionMinor11));
+        BinaryPrimitives.WriteUInt16LittleEndian(page.AsSpan(10), (ushort)MinorOf(header, sections));
         BinaryPrimitives.WriteUInt32LittleEndian(page.AsSpan(12), EndianProbe);
         BinaryPrimitives.WriteInt64LittleEndian(page.AsSpan(16), header.TextLength);
         BinaryPrimitives.WriteInt64LittleEndian(page.AsSpan(24), header.NodeCount);

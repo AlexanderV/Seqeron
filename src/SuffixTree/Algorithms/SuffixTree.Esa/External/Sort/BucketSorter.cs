@@ -47,6 +47,9 @@ internal sealed record SortOptions
 
     /// <summary>Test hook, called with <c>"partition"</c> before a bucket is split, <c>"scan"</c> before each chunk of its scan, <c>"handover"</c> before each child is completed and <c>"leaf"</c> before a leaf is sorted (from the worker's thread); an exception thrown here fails the sort like a failing step.</summary>
     internal Action<string>? Trace { get; init; }
+
+    /// <summary>The caller's token (work package S2.12): looked at before every bucket that a worker takes and before every chunk of the scan of a partition; a request ends the sort with <see cref="OperationCanceledException"/> and the files of the sort are removed as for any failure.</summary>
+    internal CancellationToken Cancellation { get; init; }
 }
 
 /// <summary>What a sort did, for the report.</summary>
@@ -199,6 +202,7 @@ internal sealed class BucketSorter
         {
             try
             {
+                _o.Cancellation.ThrowIfCancellationRequested();
                 buckets++;
                 maxDepth = Math.Max(maxDepth, task.Depth);
                 long t0 = Stopwatch.GetTimestamp();
@@ -286,6 +290,7 @@ internal sealed class BucketSorter
                 for (long start = 0; start < m; start += 1 << 14)
                 {
                     _o.Trace?.Invoke("scan"); // a point at which a test fails the partition after some of the writers hold files
+                    _o.Cancellation.ThrowIfCancellationRequested();
                     int take = (int)Math.Min(1 << 14, m - start);
                     src.Read(start, chunk.AsSpan(0, take));
                     for (int t = 0; t < take; t++)
