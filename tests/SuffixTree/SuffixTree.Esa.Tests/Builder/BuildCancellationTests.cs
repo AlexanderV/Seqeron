@@ -314,6 +314,60 @@ public sealed class BuildCancellationTests
         BuilderSupport.AssertNothingLeft(phase.ToString(), c);
     }
 
+    /// <summary>
+    /// The latency of a request, counted in operations and not in seconds: the request is made BY the Nth counted operation of the build (a read, a write, a flush, a window: <see cref="IoCounters.Tick"/>), so that it falls at an exact place of the work whatever the speed
+    /// of the machine, and the operations that follow it are counted. After a request every worker finishes the task or the chunk it is in and takes no other: a few reads (the loops read a block, a chunk or a bucket at a time) and, for the phases that write what they compute, the
+    /// writes of one chunk. A stage that does not look at the token in its loop goes on to the end of its phase: the figures are then of the size of the phase (hundreds and thousands).
+    /// </summary>
+    [TestCase(1, 0, 24, 150)]
+    [TestCase(3, 0, 24, 150)]
+    [TestCase(3, 60_000, 24, 800)]
+    [HangLimit(280)]
+    public void AfterARequestAtAnyOperationOfTheBuild_OnlyAFewMoreReadsAndWritesAreMade(int threads, int letters, int mostReads, int mostOperations)
+    {
+        string text = letters == 0 ? s_text : TestSupport.StringFamilies.RandomDna(letters, 31);
+        long total;
+        using (var dry = new ResumeCase(text))
+        {
+            long counted = 0;
+            var counters = new IoCounters { Tick = () => Interlocked.Increment(ref counted) };
+            SesaBuilder.Build(dry.Input, dry.Target, SesaRun.Tiny(3, threads) with { Counters = counters });
+            total = Interlocked.Read(ref counted);
+        }
+        const int Points = 24;
+        var worst = new List<string>();
+        for (int i = 1; i <= Points; i++)
+        {
+            long at = Math.Max(1, total * i / (Points + 1));
+            using var c = new ResumeCase(text);
+            using var cts = new CancellationTokenSource();
+            long ops = 0, after = 0, readsAtRequest = 0;
+            string phase = "?", step = "?";
+            IoCounters? self = null;
+            var counters = self = new IoCounters
+            {
+                Tick = () =>
+                {
+                    long k = Interlocked.Increment(ref ops);
+                    if (k == at)
+                    {
+                        readsAtRequest = self!.ReadCalls;
+                        cts.Cancel();
+                    }
+                    else if (k > at)
+                    {
+                        Interlocked.Increment(ref after);
+                    }
+                },
+            };
+            Exception? e = BuilderSupport.Run(() => SesaBuilder.Build(c.Input, c.Target, SesaRun.Tiny(3, threads) with { Counters = counters, Cancellation = cts.Token, Progress = (p, f) => phase = p.ToString(), LcpTrace = n => step = n, SaTrace = n => step = n }));
+            Assert.That(e, Is.InstanceOf<OperationCanceledException>(), $"a request at operation {at} of {total}: {BuilderSupport.Describe(e)}");
+            long readsAfter = counters.ReadCalls - readsAtRequest;
+            if (readsAfter > mostReads || after > mostOperations) worst.Add($"at operation {at} of {total} (phase {phase}, step {step}): {readsAfter} more reads and {after} more operations");
+        }
+        Assert.That(worst, Is.Empty, $"after a request at most {mostReads} reads and {mostOperations} operations ({threads} threads, {text.Length} letters)");
+    }
+
     [TestCase("naming", 0)]
     [TestCase("leaf", 0)]
     [TestCase("partition", 0)]
@@ -495,6 +549,69 @@ public sealed class BuildCancellationTests
     }
 
     [Test]
+    public void ARequestMadeBetweenThePassesOfPh0_StopsTheBuildBeforeTheContainerIsCreated()
+    {
+        using var c = new ResumeCase(s_text);
+        using var cts = new CancellationTokenSource();
+        var source = new CreationSpy();
+        var points = new List<string>();
+        SesaBuildOptions options = SesaRun.Tiny(2, 2) with
+        {
+            Cancellation = cts.Token,
+            Files = new MappedFileOptions { Source = source },
+            Hook = points.Add,
+            BetweenPasses = cts.Cancel, // the pass that counted the letters is done; the next thing that the build does is to create the container
+        };
+        Assert.Throws<OperationCanceledException>(() => SesaBuilder.Build(c.Input, c.Target, options));
+        Assert.That(source.Created, Is.False, "the temporary container was not created (the beginning of the phase looked at the token before it did anything)");
+        Assert.That(points, Is.EqualTo(new[] { SesaHooks.Start, SesaHooks.Scanned }));
+        BuilderSupport.AssertNothingLeft("between the passes", c);
+    }
+
+    [Test]
+    public void TheSampleRanksOfPh1_ReportNothingAndReadNothing_WhenTheTokenIsCancelledBeforeThem()
+    {
+        using var dir = new TempDir();
+        SaCase c = SaCase.Of(s_text);
+        string textPath = SaRun.WriteText(dir, c, "-cancel");
+        using MappedTextReader reader = MappedTextReader.Open(textPath, c.N, c.Bits);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        string scratch = dir.Sub("scratch");
+        var reports = new List<(EsaBuildPhase, double)>();
+        SaBuildOptions options = SaTiny.Build(scratch, 1, 2) with { Cancellation = cts.Token, Progress = (p, f) => reports.Add((p, f)) };
+        Assert.Throws<OperationCanceledException>(() => SaBuilder.Build(reader, dir.File("o.sa"), options));
+        Assert.That(reports, Is.Empty, "no report of a phase that does not begin");
+        Assert.That(Directory.Exists(scratch), Is.False, "the scratch directory is removed");
+    }
+
+    [Test]
+    public void ThePassOfDistOverItsSource_StopsAtTheBlockAfterTheRequest_AndNotAtTheEndOfThePass()
+    {
+        using var dir = new TempDir();
+        string text = TestSupport.StringFamilies.RandomDna(20_000, 41);
+        uint[] sa = EsaIndex.Build(text, ChildLayoutKind.Tagged).SuffixArray.Select(x => (uint)x).ToArray();
+        File.WriteAllBytes(dir.File("sa.bin"), System.Runtime.InteropServices.MemoryMarshal.AsBytes(sa.AsSpan()).ToArray());
+        using var cts = new CancellationTokenSource();
+        long reads = 0, afterRequest = 0;
+        const long RequestAtRead = 5;
+        var counters = new IoCounters
+        {
+            Tick = () =>
+            {
+                long k = Interlocked.Increment(ref reads);
+                if (k == RequestAtRead) cts.Cancel();
+                else if (k > RequestAtRead) Interlocked.Increment(ref afterRequest);
+            },
+        };
+        // a block of the source is 100 entries: the pass reads 200 of them
+        var options = new DistOptions { ScratchDir = dir.Sub("scratch"), ChunkEntries = 5_000, IoBufferBytes = 4096, ReadBytes = 400, WindowBytes = 1 << 20, Counters = counters, Cancellation = cts.Token, Arena = ArenaOptions.Guarded(0xCD) };
+        Assert.Throws<OperationCanceledException>(() => Dist.BuildIsa(dir.File("sa.bin"), text.Length, dir.File("isa.bin"), options));
+        Assert.That(afterRequest, Is.LessThanOrEqualTo(2), "a block that was in flight, no more of the 195 that remain");
+        Assert.That(Directory.Exists(dir.File("scratch")) ? Directory.GetFileSystemEntries(dir.File("scratch")) : [], Is.Empty, "the chunk files are removed");
+    }
+
+    [Test]
     public void ARequestThatComesAfterThePublication_CannotBeMade_ByAnythingThatTheBuildCalls_SoTheBuildReturnsItsResult()
     {
         // the last report is the last call that leaves the builder; after the rename the build only removes its scratch and returns: a token that is cancelled by a thread that is not the build's, at any moment, gives a cancel or a complete container (the fuzz test above)
@@ -531,6 +648,22 @@ public sealed class BuildCancellationTests
         ArgumentException? e = Assert.Throws<ArgumentException>(() => SesaBuilder.Build(c.Input, c.Target, SesaRun.Tiny(2, 2) with { Resume = true, IncludeRmq = true }));
         Assert.That(e!.ParamName, Is.EqualTo("options"));
         Assert.That(BuilderSupport.Snapshot(c.OutDir), Is.EqualTo(before));
+    }
+
+    /// <summary>The reservation source of the system that notes that a file was created through it (the temporary container of a build is).</summary>
+    private sealed class CreationSpy : IReservationSource
+    {
+        internal volatile bool Created;
+
+        public bool CanPreallocate => true;
+
+        public FileStream CreatePreallocated(string path, long length)
+        {
+            Created = true;
+            return SystemReservationSource.Instance.CreatePreallocated(path, length);
+        }
+
+        public long AvailableFreeBytes(string directory) => SystemReservationSource.Instance.AvailableFreeBytes(directory);
     }
 
     private sealed class CancellingStream(byte[] bytes, Action onRead) : MemoryStream(bytes)

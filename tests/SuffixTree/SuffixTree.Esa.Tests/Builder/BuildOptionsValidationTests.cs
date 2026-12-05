@@ -131,14 +131,14 @@ public sealed class BuildOptionsValidationTests
     public void AScratchDirectoryThatIsMissing_IsAFile_OrCannotBeWrittenTo_IsAnArgumentException_ByName()
     {
         using var c = new ResumeCase(s_text);
-        AssertRefused<ArgumentException>(c, seam => Call(seam, IIndexInput.FromTextFile(c.Input), c.Target, new EsaBuildOptions { ScratchDirectory = Path.Combine(c.OutDir, "no-such-scratch") }), "options", "missing scratch directory");
+        AssertRefused<ArgumentException>(c, seam => Call(seam, IIndexInput.FromTextFile(c.Input), c.Target, new EsaBuildOptions { ScratchDirectory = Path.Combine(c.OutDir, "no-such-scratch") }), "options", "missing scratch directory", "does not exist");
         Assert.That(Directory.Exists(Path.Combine(c.OutDir, "no-such-scratch")), Is.False, "the scratch directory is not made for the caller");
-        AssertRefused<ArgumentException>(c, seam => Call(seam, IIndexInput.FromTextFile(c.Input), c.Target, new EsaBuildOptions { ScratchDirectory = c.Input }), "options", "a file as scratch directory");
+        AssertRefused<ArgumentException>(c, seam => Call(seam, IIndexInput.FromTextFile(c.Input), c.Target, new EsaBuildOptions { ScratchDirectory = c.Input }), "options", "a file as scratch directory", "is a file");
         AssertRefused<ArgumentException>(c, seam => Call(seam, IIndexInput.FromTextFile(c.Input), c.Target, new EsaBuildOptions { ScratchDirectory = "" }), "options", "an empty scratch directory");
         if (OperatingSystem.IsLinux() && Directory.Exists("/proc/self"))
         {
             // a directory that exists and cannot be written to by anyone, root included
-            AssertRefused<ArgumentException>(c, seam => Call(seam, IIndexInput.FromTextFile(c.Input), c.Target, new EsaBuildOptions { ScratchDirectory = "/proc/self" }), "options", "a scratch directory that cannot be written to");
+            AssertRefused<ArgumentException>(c, seam => Call(seam, IIndexInput.FromTextFile(c.Input), c.Target, new EsaBuildOptions { ScratchDirectory = "/proc/self" }), "options", "a scratch directory that cannot be written to", "cannot be written to");
         }
     }
 
