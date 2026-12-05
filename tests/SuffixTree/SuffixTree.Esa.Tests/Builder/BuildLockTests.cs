@@ -424,6 +424,49 @@ public sealed class BuildLockTests
         }
     }
 
+    [TestCase("right header page, wrong length", false)]
+    [TestCase("right length, wrong header page", false)]
+    [TestCase("right header page, wrong length", true)]
+    [TestCase("right length, wrong header page", true)]
+    public void AFileThatMatchesTheBuildsFileOnlyInItsLength_OrOnlyInItsHeaderPage_IsNotPublished(string kind, bool resume)
+    {
+        using var c = new ResumeCase(s_text);
+        string aside = c.Tmp + ".aside";
+        SesaBuildOptions options = SesaRun.Tiny(2, 2) with
+        {
+            Resume = resume,
+            Hook = name =>
+            {
+                if (name != SesaHooks.MagicWritten) return;
+                // the header and the magic are in the file that the build created; somebody puts a file in its place that is like it in ONE of the two things that the build looks at before the rename
+                File.Move(c.Tmp, aside);
+                using var real = new FileStream(aside, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                if (kind.StartsWith("right header page", StringComparison.Ordinal))
+                {
+                    var page = new byte[SesaFormat.PageBytes];
+                    real.ReadExactly(page);
+                    File.WriteAllBytes(c.Tmp, page);
+                }
+                else
+                {
+                    using var fake = new FileStream(c.Tmp, FileMode.Create);
+                    fake.SetLength(real.Length);
+                }
+            },
+        };
+        Exception? e = BuilderSupport.Run(() => SesaBuilder.Build(c.Input, c.Target, options));
+        try
+        {
+            Assert.That(e, Is.InstanceOf<IOException>(), BuilderSupport.Describe(e));
+            Assert.That(e!.Message, Does.Contain(c.Tmp), "the refusal names the temporary file");
+            Assert.That(File.Exists(c.Target), Is.False, $"{kind}: the other file was not published as the container");
+        }
+        finally
+        {
+            File.Delete(aside);
+        }
+    }
+
     // ------------------------------------------------------------------ the lock itself
 
     [Test]

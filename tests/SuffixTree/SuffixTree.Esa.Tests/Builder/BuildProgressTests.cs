@@ -231,4 +231,48 @@ public sealed class BuildProgressTests
         Assert.That(result.Resumed, Is.True);
         AssertWellFormed(progress.Reports, Expected(true, false), "resumed");
     }
+
+    // ------------------------------------------------------------------ the sink that the facade puts between the builder and the callback
+
+    [Test]
+    public void TheSink_PassesTheBoundariesAlways_ThrottlesWhatLiesBetween_AndNeverLetsAFractionGoBack()
+    {
+        var seen = new RecordingProgress();
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        var sink = new EsaIndexBuilder.ProgressSink(seen, now, TimeSpan.FromHours(1));
+        sink.Report(EsaBuildPhase.Scan, 0);
+        sink.Report(EsaBuildPhase.Scan, 0.3); // inside a phase, inside the interval: dropped
+        sink.Report(EsaBuildPhase.Scan, 0.6);
+        sink.Report(EsaBuildPhase.Scan, 1);
+        sink.Report(EsaBuildPhase.Create, 0);
+        sink.Report(EsaBuildPhase.Create, 1);
+        Assert.That(seen.Reports.Select(r => (r.Phase, r.Fraction)), Is.EqualTo(new[] { (EsaBuildPhase.Scan, 0.0), (EsaBuildPhase.Scan, 1.0), (EsaBuildPhase.Create, 0.0), (EsaBuildPhase.Create, 1.0) }), "the boundaries of a phase are reported whatever the interval, what lies between them only once an interval has passed");
+
+        var free = new RecordingProgress();
+        var open = new EsaIndexBuilder.ProgressSink(free, now, TimeSpan.Zero);
+        open.Report(EsaBuildPhase.Pack, 0);
+        open.Report(EsaBuildPhase.Pack, 0.5);
+        open.Report(EsaBuildPhase.Pack, 0.4); // a fraction that goes back is dropped
+        open.Report(EsaBuildPhase.Pack, 0.5); // the same fraction again is not going back
+        open.Report(EsaBuildPhase.Pack, 0.7);
+        open.Report(EsaBuildPhase.Pack, 0); // not even a boundary goes back
+        open.Report(EsaBuildPhase.Pack, 1);
+        open.Report(EsaBuildPhase.SampleRanks, 0); // a new phase begins again at 0
+        Assert.That(free.Reports.Select(r => (r.Phase, r.Fraction)), Is.EqualTo(new[] { (EsaBuildPhase.Pack, 0.0), (EsaBuildPhase.Pack, 0.5), (EsaBuildPhase.Pack, 0.5), (EsaBuildPhase.Pack, 0.7), (EsaBuildPhase.Pack, 1.0), (EsaBuildPhase.SampleRanks, 0.0) }));
+    }
+
+    [Test]
+    public void TheSink_KeepsEveryFractionInZeroToOne_AndStampsTheTimeSinceTheCall()
+    {
+        var seen = new RecordingProgress();
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        var sink = new EsaIndexBuilder.ProgressSink(seen, start, TimeSpan.Zero);
+        sink.Report(EsaBuildPhase.Scan, -0.25);
+        sink.Report(EsaBuildPhase.Scan, 0.5);
+        sink.Report(EsaBuildPhase.Scan, 1.75);
+        Assert.That(seen.Reports.Select(r => r.Fraction), Is.EqualTo(new[] { 0.0, 0.5, 1.0 }));
+        Assert.That(seen.Reports[0].Elapsed, Is.GreaterThanOrEqualTo(TimeSpan.Zero));
+        Assert.That(seen.Reports[2].Elapsed, Is.GreaterThanOrEqualTo(seen.Reports[0].Elapsed));
+        Assert.That(seen.Reports[2].Elapsed, Is.LessThan(TimeSpan.FromMinutes(5)), "the time is counted from the start that the sink was given");
+    }
 }

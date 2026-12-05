@@ -73,7 +73,9 @@ public static class EsaIndexBuilder
             Progress = progress is null ? null : new ProgressSink(progress, start, seam?.ProgressInterval ?? ReportInterval).Report,
         };
         if (seam?.Experiment is { } experiment) mapped = experiment(mapped);
-        return ToResult(SesaBuilder.Build(input, target, mapped));
+        SesaBuildResult built = SesaBuilder.Build(input, target, mapped);
+        seam?.Observe?.Invoke(built);
+        return ToResult(built);
     }
 
     /// <summary>The rules that need no file: the form of the target, the values of the options and what the combination of input and options asks for.</summary>
@@ -187,7 +189,7 @@ public static class EsaIndexBuilder
     /// What the builder passes to the callback of the caller (<see cref="EsaBuildProgress"/>): the boundaries of a phase always, the reports inside a phase at most once every interval, the fraction of a phase never going back. It runs on the calling thread only; every
     /// call is one report.
     /// </summary>
-    private sealed class ProgressSink
+    internal sealed class ProgressSink
     {
         private readonly IProgress<EsaBuildProgress> _target;
         private readonly long _start;
@@ -218,7 +220,7 @@ public static class EsaIndexBuilder
     }
 }
 
-/// <summary>What the tests of the facade add to a call of <see cref="EsaIndexBuilder.BuildWith"/>: the experiment knobs of the internal builder, and the interval of the reports inside a phase.</summary>
+/// <summary>What the tests of the facade add to a call of <see cref="EsaIndexBuilder.BuildWith"/>: the experiment knobs of the internal builder, the interval of the reports inside a phase, and a look at what the internal builder reports.</summary>
 internal sealed record EsaBuildSeam
 {
     /// <summary>Changes the options that the facade made for the internal builder (tunings, hooks, guards).</summary>
@@ -226,4 +228,7 @@ internal sealed record EsaBuildSeam
 
     /// <summary>The least time between two reports inside a phase; null is the interval of the contract (a quarter of a second).</summary>
     internal TimeSpan? ProgressInterval { get; init; }
+
+    /// <summary>Receives what the internal builder reports, before the facade makes its result of it (the tests compare the two field by field).</summary>
+    internal Action<SesaBuildResult>? Observe { get; init; }
 }
