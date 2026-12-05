@@ -125,7 +125,8 @@ public class SequenceAssembler_VelvetExplicitTourBus_Tests
         graph.CreateArcWithMultiplicity(n1, n2, 3);
         graph.CreateArcWithMultiplicity(n2, n3, 3);
         graph.ConcatenateGraph();
-        Assert.That((graph.GetNode(2), graph.GetNode(3)), Is.EqualTo((null, null)));
+        Assert.That(graph.GetNode(2), Is.Null);
+        Assert.That(graph.GetNode(3), Is.Null);
         Assert.That(graph.Snapshot(), Is.EqualTo(new[] { "N 1 6 ACGGTA TACCGT 20" }));
     }
 
@@ -179,7 +180,7 @@ public class SequenceAssembler_VelvetExplicitTourBus_Tests
             var p = new AssemblyParameters(KmerSize: k, MinContigLength: 1);
             var viaExplicit = AssembleDeBruijn(reads, p, true, clip, 0, 0, false, true, maxLen, div, gaps, false, true);
             var viaUnitig = AssembleDeBruijn(reads, p, true, clip, 0, 0, false, true, maxLen, div, gaps, false, false);
-            var none = AssembleDeBruijn(reads, p, true, clip, 0, 0, false, false, maxLen, div, gaps, false, false);
+            var none = AssembleDeBruijn(reads, p, true, false, 0, 0, false, false, maxLen, div, gaps, false, false);   // every k-mer of the reads, before any cleaning
             var inputKmers = none.Contigs.SelectMany(c => Enumerable.Range(0, Math.Max(0, c.Length - k + 1)).Select(i => c.Substring(i, k))).ToHashSet();
             foreach (string contig in viaExplicit.Contigs)
             {

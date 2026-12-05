@@ -63,7 +63,9 @@ public static partial class SequenceAssembler
                 CascadingCut(y);
             }
 
-            if (x.Key <= _min!.Key)
+            if (_min == null)
+                throw new InvalidOperationException("Velvet's Fibonacci heap was given a handle that is no longer in the heap (a dangling DFibHeapNode: undefined behaviour in C).");
+            if (x.Key <= _min.Key)
                 _min = x;
         }
 

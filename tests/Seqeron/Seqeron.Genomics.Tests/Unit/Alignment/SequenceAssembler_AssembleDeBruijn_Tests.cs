@@ -165,9 +165,10 @@ public class SequenceAssembler_AssembleDeBruijn_Tests
     private static SequenceAssembler.AssemblyResult DbgOverlap(
         IReadOnlyList<string> reads, SequenceAssembler.AssemblyParameters? parameters = null, bool includeReverseComplement = true,
         bool clipTips = true, int minTipLength = 0, double coverageCutoff = 0, bool autoCoverageCutoff = false,
-        bool removeBubbles = true, int maxBubbleLength = 100, double maxBubbleDivergence = 0.2, int maxBubbleGaps = 3) =>
+        bool removeBubbles = true, int maxBubbleLength = 100, double maxBubbleDivergence = 0.2, int maxBubbleGaps = 3, bool explicitTourBus = true) =>
         SequenceAssembler.AssembleDeBruijn(reads, parameters, includeReverseComplement, clipTips, minTipLength, coverageCutoff,
-            autoCoverageCutoff, removeBubbles, maxBubbleLength, maxBubbleDivergence, maxBubbleGaps, arcsFromReadAdjacencyOnly: false);
+            autoCoverageCutoff, removeBubbles, maxBubbleLength, maxBubbleDivergence, maxBubbleGaps, arcsFromReadAdjacencyOnly: false,
+            explicitTourBus: explicitTourBus);
 
     // The oracle values of the BA3K/BA3M tests below are for the single-strand textbook graph; AssembleDeBruijn is
     // double-stranded by default (Velvet, A2-4), so they select includeReverseComplement: false explicitly. The
@@ -903,7 +904,8 @@ public class SequenceAssembler_AssembleDeBruijn_Tests
     // Genome Res 18:821, "Error removal" (bubbles). Oracle: tools/review/oracles/B10/wp14_oracle.py.
     // Genome (60 bp, seed 5 of the oracle script; no repeated 7-mer or self-complementary 6-mer, so the graph is a plain
     // path) and its variant with C -> A at index 30: one SNP bubble, k = 7, both branches 7 k-mers long, the destination
-    // unitig 24 k-mers: the compared paths are 7 + 24 = 31 bp long and share 30 characters (LCS).
+    // unitig 24 k-mers: Velvet compares the two branches (7 characters each, 6 shared; extractSequence stops before the join node;
+    // R4-WP8b - the earlier unitig model compared 7 + 24 = 31 characters, 30 shared).
     private const string BubbleGenome = "GGATCACAGTCTACACTGCTCACTCCAACCCCGGCCCCTGAGTCCGAGGAGAGGGTGCTT";
     private const string BubbleVariant = "GGATCACAGTCTACACTGCTCACTCCAACCACGGCCCCTGAGTCCGAGGAGAGGGTGCTT";
 
@@ -949,19 +951,20 @@ public class SequenceAssembler_AssembleDeBruijn_Tests
         Assert.That(contigs, Is.EqualTo(new[] { Revc(BubbleVariant) }));
     }
 
-    [TestCase(29, false)]
-    [TestCase(30, false)]
+    [TestCase(6, false)]
+    [TestCase(7, true)]
     [TestCase(31, true)]
     [TestCase(100, true)]
     public void AssembleDeBruijn_MaxBubbleLength_BoundsTheSumOfTheNodeLengthsAfterTheOrigin(int maxLength, bool removed)
     {
-        // Velvet extractSequence: "seqLength > MAXREADLENGTH" fails; the path is the branch (7) plus the destination node (24) = 31.
+        // Velvet extractSequence: "seqLength > MAXREADLENGTH" fails; it stops before the terminal marker, so the path is the branch alone (7); the join node (24)
+        // is not compared (R4-WP8b: the earlier unitig model counted it, 7 + 24 = 31).
         var contigs = Bubbled(GenomeReadsWithVariant(BubbleVariant, 3, 1), maxLength: maxLength);
         Assert.That(contigs.Length == 1, Is.EqualTo(removed), string.Join(",", contigs));
     }
 
-    [TestCase(0.03, false)]  // 1 - 30/31 = 0.0323 > 0.03
-    [TestCase(0.04, true)]
+    [TestCase(0.14, false)]  // 1 - 6/7 = 0.1429 > 0.14 (the branches are 7 characters, the join node is not compared; the unitig model had 1 - 30/31)
+    [TestCase(0.15, true)]
     [TestCase(0.2, true)]
     [TestCase(0.0, false)]
     public void AssembleDeBruijn_MaxBubbleDivergence_IsOneMinusLcsOverTheLongerBranch(double divergence, bool removed)
@@ -970,8 +973,8 @@ public class SequenceAssembler_AssembleDeBruijn_Tests
         Assert.That(contigs.Length == 1, Is.EqualTo(removed), string.Join(",", contigs));
     }
 
-    [TestCase(0, false)]  // LCS 30 < 31 - 0
-    [TestCase(1, true)]   // LCS 30 >= 31 - 1
+    [TestCase(0, false)]  // LCS 6 < 7 - 0
+    [TestCase(1, true)]   // LCS 6 >= 7 - 1
     [TestCase(3, true)]
     public void AssembleDeBruijn_MaxBubbleGaps_RequiresTheLcsToBeWithinTheGapAllowance(int gaps, bool removed)
     {
@@ -982,21 +985,34 @@ public class SequenceAssembler_AssembleDeBruijn_Tests
     [Test]
     public void AssembleDeBruijn_BubbleRemoval_ThreeSubstitutionsPassAtThreeGapsAndFailAtTwo()
     {
-        // Substitutions at 28, 30 and 32: the two branches differ in 3 characters, LCS = length - 3 (default gaps 3 -> merged; 2 -> kept).
+        // Substitutions at 28, 30 and 32: the k-mers that cover them are 11, so the two branches are 11 characters long and differ in 3, LCS 8 = 11 - 3
+        // (gaps 3 -> merged, gaps 2 -> kept); the divergence is 3/11 = 0.273, so with Velvet's default 0.2 the bubble stays (the join node is not compared).
         string variant = BubbleGenome[..28] + "A" + BubbleGenome[29..30] + "A" + BubbleGenome[31..32] + "A" + BubbleGenome[33..];
         string[] reads = GenomeReadsWithVariant(variant, 3, 1);
         Assert.Multiple(() =>
         {
-            Assert.That(Bubbled(reads), Is.EqualTo(new[] { Revc(BubbleGenome) }));
-            Assert.That(Bubbled(reads, gaps: 2), Has.Length.GreaterThan(1));
+            Assert.That(Bubbled(reads, divergence: 0.28), Is.EqualTo(new[] { Revc(BubbleGenome) }));
+            Assert.That(Bubbled(reads, divergence: 0.28, gaps: 2), Has.Length.GreaterThan(1));
+            Assert.That(Bubbled(reads), Has.Length.GreaterThan(1), "3/11 > 0.2");
         });
     }
 
     [Test]
-    public void AssembleDeBruijn_BubbleRemoval_RemovesASingleBaseDeletionBranch()
+    public void AssembleDeBruijn_BubbleRemoval_SingleBaseDeletionBranch_IsComparedOnlyWhenWithinTheGapAllowanceOfK()
     {
+        // Deleting one C of the run at 27-30: only the k-mers around the junction differ, the branches are 4 (genome: CGGC) and 3 (deletion: GGC) characters.
+        // correctedGraph.c compareSequences: a branch shorter than the word length (7) is compared only when WORDLENGTH - length <= MAXGAPS; 7 - 3 = 4 > 3 -> not compared,
+        // the bubble stays (4 contigs; the earlier unitig model compared branch + join node and merged it). maxBubbleGaps 4 admits the pair (LCS 3 of 4, divergence 0.25):
+        // merged only when the divergence limit is raised above 0.25. Independent oracle: tourbus_explicit_oracle.py (same graph, 0 merges at the defaults).
         string variant = BubbleGenome[..30] + BubbleGenome[31..];
-        Assert.That(Bubbled(GenomeReadsWithVariant(variant, 3, 1)), Is.EqualTo(new[] { Revc(BubbleGenome) }), "wp14_oracle.py");
+        string[] reads = GenomeReadsWithVariant(variant, 3, 1);
+        Assert.Multiple(() =>
+        {
+            Assert.That(Bubbled(reads), Has.Length.EqualTo(4));
+            Assert.That(Bubbled(reads, gaps: 4), Has.Length.EqualTo(4), "0.25 > 0.2");
+            Assert.That(Bubbled(reads, divergence: 0.3, gaps: 4), Is.EqualTo(new[] { Revc(BubbleGenome) }));
+            Assert.That(Bubbled(reads, divergence: 0.3, gaps: 3), Has.Length.EqualTo(4));
+        });
     }
 
     [Test]
@@ -1050,7 +1066,9 @@ public class SequenceAssembler_AssembleDeBruijn_Tests
     public void AssembleDeBruijn_BubbleRemoval_MatchesVelvetOracle(
         string[] reads, int k, bool doubleStrand, int minContig, bool clipTips, string[] expected, int expectedAssembled)
     {
-        var result = DbgOverlap(reads, K(k, minContig), doubleStrand, clipTips);
+        // R4-WP8b: these pinned rows are the oracle of the unitig-graph model of the Tour Bus (wp14 / tourbus_oracle.py), which is kept behind
+        // explicitTourBus: false; the explicit node / arc port (the default) has its own oracle corpus (SequenceAssembler_VelvetExplicitTourBus_Tests).
+        var result = DbgOverlap(reads, K(k, minContig), doubleStrand, clipTips, explicitTourBus: false);
         Assert.Multiple(() =>
         {
             Assert.That(result.Contigs.OrderBy(c => c, StringComparer.Ordinal), Is.EqualTo(expected.OrderBy(c => c, StringComparer.Ordinal)));

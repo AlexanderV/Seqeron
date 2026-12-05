@@ -10,7 +10,10 @@ public static partial class SequenceAssembler
         /// so the path of higher multiplicity is the "fast" one); where two paths reach the same node
         /// (<c>comparePaths</c>) and their spelled sequences agree (<c>compareSequences</c>) the slow path is
         /// merged into the fast one: its nodes disappear, their coverage and arc multiplicities are added to
-        /// the aligned fast nodes. Returns true when a bubble was removed.
+        /// the aligned fast nodes. Returns true when a bubble was removed. This is the unitig-graph model (arcs derived from the
+        /// k-mer set); since R4-WP8b the default is the explicit node / arc port of <see cref="VelvetCorrectedGraph"/>, this model
+        /// remains for <c>explicitTourBus: false</c> and for the single-strand model (no twin nodes), and it compares the join node as well
+        /// (Velvet's <c>extractSequence</c> does not).
         /// </summary>
         public bool RemoveBubbles(int maxBranchLength, double maxDivergence, int maxGaps)
             => new TourBusRun(this, maxBranchLength, maxDivergence, maxGaps).Run();

@@ -14,7 +14,15 @@ public static partial class SequenceAssembler
         {
             if (!_doubleStranded)
                 throw new InvalidOperationException("The explicit Velvet graph needs twin nodes (double-stranded model).");
+            if (_k % 2 == 0)
+                throw new InvalidOperationException("Velvet works with odd k only (a k-mer would be its own reverse complement).");
             int n = _removed.Length;
+            for (int i = 0; i < n; i++)
+            {
+                if (!_removed[i] && _twin[i] == i)
+                    throw new InvalidOperationException("A unitig that is its own reverse complement has no twin node.");
+            }
+
             var vid = new int[n];
             int pairs = 0;
             for (int i = 0; i < n; i++)
@@ -65,9 +73,13 @@ public static partial class SequenceAssembler
             return null;
         velvet.ConcatenateGraph();
 
+        // The spelling of a node is read from two descriptors (first and last nucleotides); where a re-pointed arc joined nodes whose overlap
+        // differs the two disagree, so only k-mers of the graph before the Tour Bus are kept (a merge never creates a k-mer).
+        var input = graph.RemainingKmers();
         var result = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var (node, kmers) in velvet.SpellKmers())
+        foreach (var (node, spelled) in velvet.SpellKmers())
         {
+            var kmers = spelled.Where(input.Contains).ToList();
             foreach (string kmer in kmers)
             {
                 result.Add(kmer);
@@ -106,7 +118,7 @@ public static partial class SequenceAssembler
     internal static ExplicitTourBusRun RunExplicitTourBus(
         IReadOnlyList<string> reads, int k, bool clipTips, int maxBubbleLength = 100, double maxBubbleDivergence = 0.2, int maxBubbleGaps = 3)
     {
-        var velvet = BuildExplicitGraph(reads, k, clipTips);
+        var velvet = BuildExplicitGraph(reads, k, clipTips, out var inputKmers);
         var tourBus = new VelvetCorrectedGraph(velvet, maxBubbleLength, maxBubbleDivergence, maxBubbleGaps);
         tourBus.RunTourBus();
         var afterTourBus = velvet.Snapshot();
@@ -115,7 +127,7 @@ public static partial class SequenceAssembler
         var exported = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (_, nodeKmers) in velvet.SpellKmers())
         {
-            foreach (string kmer in nodeKmers)
+            foreach (string kmer in nodeKmers.Where(inputKmers.Contains))
             {
                 exported.Add(kmer);
                 exported.Add(ReverseComplement(kmer));
@@ -127,7 +139,7 @@ public static partial class SequenceAssembler
     }
 
     /// <summary>The explicit graph of a read set (double-stranded, textbook (k-1)-overlap arcs): k-mer set and counts, <c>clipTips_pg</c> when asked, unitig graph, <see cref="UnitigGraph.ToVelvetGraph"/>.</summary>
-    private static VelvetGraph BuildExplicitGraph(IReadOnlyList<string> reads, int k, bool clipTips)
+    private static VelvetGraph BuildExplicitGraph(IReadOnlyList<string> reads, int k, bool clipTips, out HashSet<string> inputKmers)
     {
         var kmers = new HashSet<string>(StringComparer.Ordinal);
         var kmerCounts = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -156,6 +168,7 @@ public static partial class SequenceAssembler
             graph.ClipTipsMultiplicity(2 * k);
         graph = new UnitigGraph(graph.RemainingKmers(), k, true, kmerCounts, arcCounts);
 
+        inputKmers = graph.RemainingKmers();
         return graph.ToVelvetGraph();
     }
 
@@ -167,7 +180,7 @@ public static partial class SequenceAssembler
         IReadOnlyList<string> reads, int k, bool clipTips, int startId, IReadOnlyList<int> markedIds, IReadOnlyList<int> uniqueIds,
         int maxReadLength = 100, double maxDivergence = 0.2, int maxGaps = 3)
     {
-        var graph = BuildExplicitGraph(reads, k, clipTips);
+        var graph = BuildExplicitGraph(reads, k, clipTips, out _);
         foreach (int id in uniqueIds)
         {
             graph.GetNode(id)!.Unique = true;

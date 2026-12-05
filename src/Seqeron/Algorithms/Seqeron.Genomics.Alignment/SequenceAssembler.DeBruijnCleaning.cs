@@ -55,7 +55,17 @@ public static partial class SequenceAssembler
             if (explicitTourBus && doubleStranded)
             {
                 // Velvet's explicit node / arc Tour Bus (VelvetCorrectedGraph); the single-strand model has no twin nodes.
-                var merged = ExplicitTourBusKmers(graph, k, maxBubbleLength, maxBubbleDivergence, maxBubbleGaps, kmerCounts);
+                HashSet<string>? merged;
+                try
+                {
+                    merged = ExplicitTourBusKmers(graph, k, maxBubbleLength, maxBubbleDivergence, maxBubbleGaps, kmerCounts);
+                }
+                catch (InvalidOperationException)
+                {
+                    // Velvet itself reads a dangling heap handle here (undefined behaviour); this graph keeps the unitig-graph model's bubble removal.
+                    merged = graph.RemoveBubbles(maxBubbleLength, maxBubbleDivergence, maxBubbleGaps) ? graph.RemainingKmers() : null;
+                }
+
                 if (merged != null)
                     graph = new UnitigGraph(merged, k, doubleStranded, kmerCounts, arcCounts, readArcs);
             }

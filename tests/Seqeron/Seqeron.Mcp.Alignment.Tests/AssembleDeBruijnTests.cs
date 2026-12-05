@@ -211,8 +211,9 @@ public class AssembleDeBruijnTests
         var reads = BubbleReads();
         var byDefault = AlignmentTools.AssembleDeBruijn(reads, 7, 1);
         var off = AlignmentTools.AssembleDeBruijn(reads, 7, 1, removeBubbles: false, arcsFromReadAdjacencyOnly: false);
-        var tooShort = AlignmentTools.AssembleDeBruijn(reads, 7, 1, maxBubbleLength: 30);
-        var strict = AlignmentTools.AssembleDeBruijn(reads, 7, 1, maxBubbleDivergence: 0.03);
+        // R4-WP8b: Velvet's extractSequence compares the two 7-character branches (not the join node): length below 7 / divergence below 1 - 6/7 = 0.1429 keep the bubble.
+        var tooShort = AlignmentTools.AssembleDeBruijn(reads, 7, 1, maxBubbleLength: 6);
+        var strict = AlignmentTools.AssembleDeBruijn(reads, 7, 1, maxBubbleDivergence: 0.14);
         var noGaps = AlignmentTools.AssembleDeBruijn(reads, 7, 1, maxBubbleGaps: 0);
         Assert.Multiple(() =>
         {

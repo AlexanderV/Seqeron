@@ -61,7 +61,7 @@ class Marker:
 
 class Graph:
     def __init__(self, n, k):
-        self.n = n; self.k = k; self.nodes = [None] * (n + 1)
+        self.n = n; self.k = k; self.nodes = [None] * (n + 1); self.input_kmers = set()
 
     def node_in_graph(self, i):
         if i == 0:
@@ -292,6 +292,8 @@ class Graph:
         return ''.join(chars)
 
     def kmers(self):
+        """The k-mers of the spelled nodes that already belong to the graph before the Tour Bus (a merge never creates a k-mer; where re-pointed arcs
+        joined nodes of different overlap the two descriptors disagree and the spelling would invent k-mers)."""
         out = set()
         k = self.k
         for i in range(1, self.n + 1):
@@ -302,8 +304,9 @@ class Graph:
             if s is None:
                 continue
             for j in range(len(s) - k + 1):
-                out.add(s[j:j + k])
-                out.add(revc(s[j:j + k]))      # the twin's k-mers are the reverse complements (the k-mer set is strand-closed)
+                if s[j:j + k] in self.input_kmers:
+                    out.add(s[j:j + k])
+                    out.add(revc(s[j:j + k]))      # the twin's k-mers are the reverse complements (the k-mer set is strand-closed)
         return out
 
 
@@ -2033,6 +2036,7 @@ def build_explicit(reads, k, clip):
     g = build(g.kmers())
     ids = sorted(g.alive)
     eg = Graph(len(ids), k)
+    eg.input_kmers = g.kmers()
     mapping = {}
     for new, i in enumerate(ids, 1):
         nd = Node(new, g.seq[i][k - 1:], g.cov[i])
