@@ -201,7 +201,7 @@ public sealed class BuildCancellationTests
     [HangLimit(120)]
     public void ACancelWhileAStreamIsSpooled_OrAfterItIsPacked_RemovesTheSpoolAndTheScratch()
     {
-        foreach (int cancelAtRead in new[] { 1, 3, 100, -1 })
+        foreach ((bool fasta, int cancelAtRead) in new[] { (true, 1), (true, 3), (true, 100), (true, -1), (false, 1), (false, 3), (false, 100), (false, -1) })
         {
             using var c = new ResumeCase(s_text);
             string work = Directory.CreateTempSubdirectory("esa-work-").FullName;
@@ -209,10 +209,10 @@ public sealed class BuildCancellationTests
             {
                 using var cts = new CancellationTokenSource();
                 int reads = 0;
-                var stream = new CancellingStream(Encoding.Latin1.GetBytes(">r1\n" + s_text + "\n"), () => { if (++reads == cancelAtRead) cts.Cancel(); });
+                var stream = new CancellingStream(Encoding.Latin1.GetBytes(fasta ? ">r1\n" + s_text + "\n" : s_text), () => { if (++reads == cancelAtRead) cts.Cancel(); });
                 var counters = new IoCounters();
                 SesaBuildOptions options = SesaRun.Tiny(2, 2) with { TextBlockSymbols = 8, WorkDirectory = work, Counters = counters, Cancellation = cts.Token };
-                Exception? e = BuilderSupport.Run(() => SesaBuilder.Build(IIndexInput.FromStream(stream, new FastaOptions()), c.Target, options));
+                Exception? e = BuilderSupport.Run(() => SesaBuilder.Build(fasta ? IIndexInput.FromStream(stream, new FastaOptions()) : IIndexInput.FromStream(stream), c.Target, options));
                 if (cancelAtRead < 0)
                 {
                     Assert.That(e, Is.Null, "no request was made");
@@ -220,8 +220,8 @@ public sealed class BuildCancellationTests
                 }
                 else
                 {
-                    Assert.That(e, Is.InstanceOf<OperationCanceledException>(), $"read {cancelAtRead}: {BuilderSupport.Describe(e)}");
-                    Assert.That(reads, Is.LessThanOrEqualTo(cancelAtRead + 3), $"read {cancelAtRead}: the spool stopped at the next block (it did not read the stream to its end)");
+                    Assert.That(e, Is.InstanceOf<OperationCanceledException>(), $"{(fasta ? "FASTA" : "plain")} stream, read {cancelAtRead}: {BuilderSupport.Describe(e)}");
+                    Assert.That(reads, Is.LessThanOrEqualTo(cancelAtRead + 3), $"{(fasta ? "FASTA" : "plain")} stream, read {cancelAtRead}: the spool stopped at the next block (it did not read the stream to its end)");
                     BuilderSupport.AssertNothingLeft($"read {cancelAtRead}", c, scratchDirectory: work);
                     Assert.That(counters.ScratchLiveBytes, Is.Zero, "the spool is off the account");
                 }
