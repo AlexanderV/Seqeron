@@ -159,6 +159,7 @@ internal sealed unsafe class LcpBuild
         uint previous = (uint)n; // SA[0], the empty suffix
         for (long first = 1; first <= n; first += readEntries)
         {
+            _o.Cancellation.ThrowIfCancellationRequested();
             int take = (int)Math.Min(readEntries, n + 1 - first);
             sa.ReadExactAt(MemoryMarshal.AsBytes(read.AsSpan(take)), _o.SaOffset + (first * 4));
             for (int i = 0; i < take; i++)
@@ -187,6 +188,7 @@ internal sealed unsafe class LcpBuild
         var total = new PlcpTotals();
         while (Volatile.Read(ref _error) is null)
         {
+            _o.Cancellation.ThrowIfCancellationRequested();
             long c = Interlocked.Increment(ref _nextChunk) - 1;
             if (c >= _g.TextChunks) break;
             int length = (int)_g.TextChunkLength(c);
@@ -198,6 +200,7 @@ internal sealed unsafe class LcpBuild
                 int got;
                 while ((got = reader.Read(read.AsSpan(readEntries))) > 0)
                 {
+                    _o.Cancellation.ThrowIfCancellationRequested();
                     for (int i = 0; i < got; i++)
                     {
                         PhiTuple t = read[i];
@@ -280,6 +283,7 @@ internal sealed unsafe class LcpBuild
             {
                 for (long c = 0; c < _g.RankChunks; c++)
                 {
+                    _o.Cancellation.ThrowIfCancellationRequested();
                     int length = (int)_g.RankChunkLength(c);
                     long start = c * _g.R;
                     long expected = c == 0 ? length - 1 : length; // rank 0 is the empty suffix: no tuple
@@ -289,6 +293,7 @@ internal sealed unsafe class LcpBuild
                         int got;
                         while ((got = reader.Read(read.AsSpan(readEntries))) > 0)
                         {
+                            _o.Cancellation.ThrowIfCancellationRequested();
                             for (int i = 0; i < got; i++)
                             {
                                 RankTuple t = read[i];

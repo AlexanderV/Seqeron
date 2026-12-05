@@ -126,6 +126,8 @@ internal sealed class FastaFileSource(string path, FastaOptions fasta, IngestCon
             var block = new byte[options.BlockSymbols];
             for (long at = 0; at < length;)
             {
+                options.Cancellation.ThrowIfCancellationRequested();
+                options.Progress?.Invoke(at, length);
                 int take = (int)Math.Min(block.Length, length - at);
                 input.ReadExactAt(block.AsSpan(0, take), at);
                 at += take;
@@ -157,6 +159,8 @@ internal sealed class FastaFileSource(string path, FastaOptions fasta, IngestCon
         var block = new byte[options.BlockSymbols];
         for (long at = 0; at < length;)
         {
+            options.Cancellation.ThrowIfCancellationRequested();
+            options.Progress?.Invoke(at, length);
             int take = (int)Math.Min(block.Length, length - at);
             input.ReadExactAt(block.AsSpan(0, take), at);
             at += take;
@@ -215,15 +219,26 @@ internal sealed class StreamSource(Stream stream, FastaOptions? fasta, IngestCon
             var sink = new SpoolSink(this, stats, table, spool);
             var block = new byte[options.BlockSymbols];
             long records = 0;
+            long size = stream.CanSeek ? Math.Max(0, stream.Length - stream.Position) : 0;
+            long taken = 0;
             if (fasta is null)
             {
-                for (int got = stream.ReadAtLeast(block, block.Length, throwOnEndOfStream: false); got > 0; got = stream.ReadAtLeast(block, block.Length, throwOnEndOfStream: false)) sink.Letters(block.AsSpan(0, got));
+                for (int got = stream.ReadAtLeast(block, block.Length, throwOnEndOfStream: false); got > 0; got = stream.ReadAtLeast(block, block.Length, throwOnEndOfStream: false))
+                {
+                    options.Cancellation.ThrowIfCancellationRequested();
+                    taken += got;
+                    options.Progress?.Invoke(taken, size);
+                    sink.Letters(block.AsSpan(0, got));
+                }
             }
             else
             {
                 var reader = new FastaReader(fasta, sink);
                 for (int got = stream.ReadAtLeast(block, block.Length, throwOnEndOfStream: false); got > 0; got = stream.ReadAtLeast(block, block.Length, throwOnEndOfStream: false))
                 {
+                    options.Cancellation.ThrowIfCancellationRequested();
+                    taken += got;
+                    options.Progress?.Invoke(taken, size);
                     if (!reader.Feed(block.AsSpan(0, got))) break;
                 }
                 reader.Finish();
@@ -298,7 +313,12 @@ internal sealed class MemorySource(ReadOnlyMemory<byte> bytes) : PackedSource
         PackedTextWriter.CheckOptions(options);
         if (bytes.Length > options.MaxSymbols) throw new NotSupportedException(IndexLimits.BuilderTooLong(bytes.Length, options.MaxSymbols));
         using var stats = new LetterStats(options.MaxSymbols);
-        for (int at = 0; at < bytes.Length; at += options.BlockSymbols) stats.Add(bytes.Span.Slice(at, Math.Min(options.BlockSymbols, bytes.Length - at)));
+        for (int at = 0; at < bytes.Length; at += options.BlockSymbols)
+        {
+            options.Cancellation.ThrowIfCancellationRequested();
+            options.Progress?.Invoke(at, bytes.Length);
+            stats.Add(bytes.Span.Slice(at, Math.Min(options.BlockSymbols, bytes.Length - at)));
+        }
         return stats.Info(options.MinBits);
     }
 
@@ -307,7 +327,12 @@ internal sealed class MemorySource(ReadOnlyMemory<byte> bytes) : PackedSource
         PackedTextWriter.CheckOptions(options);
         var packer = new BlockPacker(info, target, options.BlockSymbols);
         if (bytes.Length != info.N) throw new InvalidOperationException($"the input has {bytes.Length} bytes, {info.N} were scanned: the input changed between the two passes");
-        for (int at = 0; at < bytes.Length; at += options.BlockSymbols) packer.Add(bytes.Span.Slice(at, Math.Min(options.BlockSymbols, bytes.Length - at)));
+        for (int at = 0; at < bytes.Length; at += options.BlockSymbols)
+        {
+            options.Cancellation.ThrowIfCancellationRequested();
+            options.Progress?.Invoke(at, bytes.Length);
+            packer.Add(bytes.Span.Slice(at, Math.Min(options.BlockSymbols, bytes.Length - at)));
+        }
         packer.Complete();
     }
 }

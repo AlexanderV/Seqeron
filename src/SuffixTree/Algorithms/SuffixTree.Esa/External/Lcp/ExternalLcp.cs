@@ -63,6 +63,9 @@ internal sealed record ExtLcpOptions
 
     /// <summary>Test hook, called with <c>"b1"</c>, <c>"b2"</c>, <c>"b3"</c> when a step begins; an exception thrown here fails the build like a failing step.</summary>
     internal Action<string>? Trace { get; init; }
+
+    /// <summary>The caller's token (work package S2.12): looked at before every block of tuples or suffix-array entries that B1, B2 and B3 read and before every chunk; a request ends the build with <see cref="OperationCanceledException"/>, and the files of the build are removed as for any failure.</summary>
+    internal CancellationToken Cancellation { get; init; }
 }
 
 /// <summary>What one PH4 build did.</summary>

@@ -29,8 +29,26 @@ internal sealed class PackedTextWriterOptions
     /// <summary>Called between the two passes (tests change the input there).</summary>
     internal Action? BetweenPasses { get; init; }
 
-    /// <summary>The caller's token, looked at before every block of both passes (the stub of the first commit does not look at it).</summary>
+    /// <summary>The caller's token (work package S2.12), looked at before every block of both passes: a request ends the pass with <see cref="OperationCanceledException"/>.</summary>
     internal CancellationToken Cancellation { get; init; }
+
+    /// <summary>Called before every block of a pass with the bytes of the input read so far and the bytes of the input (0 when the size is not known); the caller makes of it what it reports and how often.</summary>
+    internal Action<long, long>? Progress { get; init; }
+
+    /// <summary>A copy of these options with the callback of one pass.</summary>
+    internal PackedTextWriterOptions WithProgress(Action<long, long>? progress) => new()
+    {
+        BlockSymbols = BlockSymbols,
+        WindowBytes = WindowBytes,
+        MinBits = MinBits,
+        MaxSymbols = MaxSymbols,
+        Counters = Counters,
+        File = File,
+        Fsync = Fsync,
+        BetweenPasses = BetweenPasses,
+        Cancellation = Cancellation,
+        Progress = progress,
+    };
 }
 
 /// <summary>
@@ -67,6 +85,8 @@ internal static class PackedTextWriter
         {
             for (long at = 0; at < n; at += block.Length)
             {
+                options.Cancellation.ThrowIfCancellationRequested();
+                options.Progress?.Invoke(at, n);
                 int take = (int)Math.Min(block.Length, n - at);
                 input.ReadExactAt(block.AsSpan(0, take), at);
                 foreach (byte b in block.AsSpan(0, take)) counts[b]++;
@@ -109,6 +129,8 @@ internal static class PackedTextWriter
         {
             for (long at = 0; at < n; at += block.Length)
             {
+                options.Cancellation.ThrowIfCancellationRequested();
+                options.Progress?.Invoke(at, n);
                 int take = (int)Math.Min(block.Length, n - at);
                 input.ReadExactAt(block.AsSpan(0, take), at);
                 for (int i = 0; i < take; i++)

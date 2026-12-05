@@ -13,7 +13,7 @@ internal static class SesaChecksums
     internal const int ViewBytes = 16 << 20;
 
     /// <summary>The CRC-32C of the payloads of <paramref name="ranges"/> of the file <paramref name="path"/>, in the order given, with the bytes and the seconds of each.</summary>
-    internal static (uint Crc, SesaCrcRow Row)[] Compute(string path, IReadOnlyList<(int Kind, long Offset, long Length)> ranges, int viewBytes = ViewBytes)
+    internal static (uint Crc, SesaCrcRow Row)[] Compute(string path, IReadOnlyList<(int Kind, long Offset, long Length)> ranges, int viewBytes = ViewBytes, CancellationToken cancellation = default)
     {
         ArgumentNullException.ThrowIfNull(path);
         ArgumentNullException.ThrowIfNull(ranges);
@@ -32,6 +32,7 @@ internal static class SesaChecksums
                 uint crc = 0;
                 for (long done = 0; done < length; done += viewBytes)
                 {
+                    cancellation.ThrowIfCancellationRequested();
                     long take = Math.Min(viewBytes, length - done);
                     crc = ChecksumView(map!, offset + done, take, crc);
                 }

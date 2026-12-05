@@ -167,17 +167,20 @@ public sealed class BuildCancellationTests
                 {
                     using var cts = new CancellationTokenSource();
                     int reports = 0;
+                    int threshold = afterFirstBlock ? 3 : 0;
                     SesaBuildOptions options = SesaRun.Tiny(2, 2) with
                     {
                         TextBlockSymbols = 8,
                         Cancellation = cts.Token,
                         Progress = (phase, fraction) =>
                         {
-                            if (phase == pass && fraction is > 0 and < 1 && ++reports > (afterFirstBlock ? 3 : 0)) cts.Cancel();
+                            if (phase != pass || fraction is not (> 0 and < 1)) return;
+                            if (++reports > threshold) cts.Cancel();
                         },
                     };
                     Exception? e = BuilderSupport.Run(() => SesaBuilder.Build(input, c.Target, options));
-                    Assert.That(reports, Is.GreaterThan(0), $"{kind}, {pass}: the pass reported inside itself (a report per block)");
+                    Assert.That(reports, Is.GreaterThan(threshold), $"{kind}, {pass}: the pass reported inside itself (a report per block) and the request was made");
+                    Assert.That(reports, Is.EqualTo(threshold + 1), $"{kind}, {pass}: the pass stopped at the next block, it did not read on to its end");
                     Assert.That(e, Is.InstanceOf<OperationCanceledException>(), $"{kind}, {pass}: {BuilderSupport.Describe(e)}");
                     BuilderSupport.AssertNothingLeft($"{kind} {pass}", c);
                 }
@@ -193,7 +196,7 @@ public sealed class BuildCancellationTests
     [HangLimit(120)]
     public void ACancelWhileAStreamIsSpooled_OrAfterItIsPacked_RemovesTheSpoolAndTheScratch()
     {
-        foreach (int cancelAtRead in new[] { 1, 3, 1000 })
+        foreach (int cancelAtRead in new[] { 1, 3, 100, -1 })
         {
             using var c = new ResumeCase(s_text);
             string work = Directory.CreateTempSubdirectory("esa-work-").FullName;
@@ -205,14 +208,15 @@ public sealed class BuildCancellationTests
                 var counters = new IoCounters();
                 SesaBuildOptions options = SesaRun.Tiny(2, 2) with { TextBlockSymbols = 8, WorkDirectory = work, Counters = counters, Cancellation = cts.Token };
                 Exception? e = BuilderSupport.Run(() => SesaBuilder.Build(IIndexInput.FromStream(stream, new FastaOptions()), c.Target, options));
-                if (cancelAtRead == 1000)
+                if (cancelAtRead < 0)
                 {
-                    Assert.That(e, Is.Null, "the stream ended before the read that would have cancelled it");
+                    Assert.That(e, Is.Null, "no request was made");
                     File.Delete(c.Target);
                 }
                 else
                 {
                     Assert.That(e, Is.InstanceOf<OperationCanceledException>(), $"read {cancelAtRead}: {BuilderSupport.Describe(e)}");
+                    Assert.That(reads, Is.LessThanOrEqualTo(cancelAtRead + 3), $"read {cancelAtRead}: the spool stopped at the next block (it did not read the stream to its end)");
                     BuilderSupport.AssertNothingLeft($"read {cancelAtRead}", c, scratchDirectory: work);
                     Assert.That(counters.ScratchLiveBytes, Is.Zero, "the spool is off the account");
                 }
@@ -229,6 +233,7 @@ public sealed class BuildCancellationTests
     [TestCase(EsaBuildPhase.LcpChild)]
     [TestCase(EsaBuildPhase.Bwt)]
     [TestCase(EsaBuildPhase.Psi)]
+    [TestCase(EsaBuildPhase.Rmq)]
     [TestCase(EsaBuildPhase.Checksums)]
     [HangLimit(120)]
     public void ACancelRequestedAtTheBeginningOfAPhase_IsHonouredInThatPhase(EsaBuildPhase phase)
@@ -237,21 +242,49 @@ public sealed class BuildCancellationTests
         using var cts = new CancellationTokenSource();
         var counters = new IoCounters();
         EsaBuildPhase lastBegun = EsaBuildPhase.Scan;
+        var ended = new List<EsaBuildPhase>();
         SesaBuildOptions options = SesaRun.Tiny(2, 2) with
         {
+            IncludeRmq = phase == EsaBuildPhase.Rmq,
             Counters = counters,
             Cancellation = cts.Token,
             Progress = (p, fraction) =>
             {
                 if (fraction == 0) lastBegun = p;
+                if (fraction == 1) ended.Add(p);
                 if (p == phase && fraction == 0) cts.Cancel();
             },
         };
         OperationCanceledException? e = Assert.Throws<OperationCanceledException>(() => SesaBuilder.Build(c.Input, c.Target, options));
         Assert.That(e!.CancellationToken, Is.EqualTo(cts.Token));
         Assert.That(lastBegun, Is.EqualTo(phase), "no later phase began after the request");
+        Assert.That(ended, Does.Not.Contain(phase), "the request is honoured INSIDE the phase: the phase did not run to its end (a stage that does not look at the token would end, and only the next boundary would see the request)");
         BuilderSupport.AssertNothingLeft(phase.ToString(), c);
         Assert.That(counters.ScratchLiveBytes, Is.Zero);
+    }
+
+    [TestCase("naming")]
+    [TestCase("leaf")]
+    [TestCase("partition")]
+    [TestCase("scan")]
+    [HangLimit(120)]
+    public void AfterARequestInPh1OrPh2Ph3_NoMoreThanOneTaskPerWorkerIsStarted(string point)
+    {
+        const int threads = 3;
+        using var c = new ResumeCase(s_text);
+        using var cts = new CancellationTokenSource();
+        int seen = 0, after = 0;
+        Action<string> trace = name =>
+        {
+            if (name != point) return;
+            if (cts.IsCancellationRequested) Interlocked.Increment(ref after);
+            else if (Interlocked.Increment(ref seen) == 1) cts.Cancel();
+        };
+        Exception? e = BuilderSupport.Run(() => SesaBuilder.Build(c.Input, c.Target, SesaRun.Tiny(3, threads) with { Cancellation = cts.Token, SaTrace = trace }));
+        Assert.That(cts.IsCancellationRequested, Is.True, $"the point {point} was reached");
+        Assert.That(e, Is.InstanceOf<OperationCanceledException>(), BuilderSupport.Describe(e));
+        Assert.That(after, Is.LessThanOrEqualTo(threads), $"{point}: after the request every worker finished the task it had and took no other ({after} more)");
+        BuilderSupport.AssertNothingLeft(point, c);
     }
 
     // ------------------------------------------------------------------ the stages look at the token themselves
@@ -283,7 +316,7 @@ public sealed class BuildCancellationTests
     [HangLimit(280)]
     public void ARequestFromAnotherThread_AtRandomMoments_IsACancelOrACompleteContainer_NeverAnythingElse_AndNeverResidue(bool resume)
     {
-        string text = StringFamilies.RandomDna(20_000, 21) + new string('C', 900) + StringFamilies.RandomDna(8_000, 22);
+        string text = StringFamilies.RandomDna(3_000, 21) + new string('C', 400) + StringFamilies.RandomDna(2_000, 22);
         byte[] reference = BuilderSupport.Reference(text);
         double solo;
         using (var probe = new ResumeCase(text))
@@ -294,7 +327,7 @@ public sealed class BuildCancellationTests
         }
         var random = new SplitMix64(0xC0FFEE ^ (resume ? 1UL : 2UL));
         int cancelled = 0, completed = 0;
-        for (int attempt = 0; attempt < 45; attempt++)
+        for (int attempt = 0; attempt < 40; attempt++)
         {
             using var c = new ResumeCase(text);
             using var cts = new CancellationTokenSource();

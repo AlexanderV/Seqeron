@@ -34,7 +34,7 @@ internal static class RmqWriter
     /// with escapes, the <paramref name="overflowCount"/> pairs (rank, value) of 4-byte numbers at <paramref name="overflowOffset"/>.
     /// </summary>
     /// <exception cref="InvalidDataException">The overflow list is not in ascending rank order, or does not match the escapes of the base array: the container that was just written is inconsistent.</exception>
-    internal static uint[] Build(string path, LcpKind kind, long lcpOffset, long rows, long overflowOffset, long overflowCount, IoCounters? counters, int fanout = SesaFormat.RmqFanout)
+    internal static uint[] Build(string path, LcpKind kind, long lcpOffset, long rows, long overflowOffset, long overflowCount, IoCounters? counters, int fanout = SesaFormat.RmqFanout, CancellationToken cancellation = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         CheckFanout(fanout);
@@ -55,6 +55,7 @@ internal static class RmqWriter
         uint min = uint.MaxValue;
         for (long first = 0; first < rows; first += entries)
         {
+            cancellation.ThrowIfCancellationRequested();
             int take = checked((int)Math.Min(entries, rows - first));
             file.ReadExactAt(buffer.AsSpan(0, take * width), lcpOffset + (first * width));
             for (int i = 0; i < take; i++)

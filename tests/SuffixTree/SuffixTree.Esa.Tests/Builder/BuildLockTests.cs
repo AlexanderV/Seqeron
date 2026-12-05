@@ -442,6 +442,44 @@ public sealed class BuildLockTests
         Assert.That(File.Exists(lockPath), Is.False);
     }
 
+    [Test]
+    public void ALockTakenOnAFileThatTheHolderBeforeRemoved_IsTakenAgainOnTheFileThatIsMadeNow()
+    {
+        // the holder before us deletes the name after we opened it and before we asked whether the name is still there: what we hold is a file that no other build can find
+        using var dir = new TempDir();
+        string lockPath = dir.File("x.sesa.lock");
+        int calls = 0;
+        using (SesaBuildLock taken = SesaBuildLock.Acquire(lockPath, dir.File("x.sesa"), afterOpen: () =>
+        {
+            if (calls++ == 0) File.Delete(lockPath);
+        }))
+        {
+            Assert.That(calls, Is.EqualTo(2), "the lock was taken again");
+            Assert.That(File.Exists(lockPath), Is.True, "the lock that is held is the file that has the name");
+            IOException? e = Assert.Throws<IOException>(() => SesaBuildLock.Acquire(lockPath, dir.File("x.sesa")));
+            Assert.That(e!.Message, Does.Contain(lockPath), "and a third build is refused by it");
+            Assert.That(taken.Path, Is.EqualTo(lockPath));
+        }
+        Assert.That(File.Exists(lockPath), Is.False);
+    }
+
+    [Test]
+    [HangLimit(30)]
+    public void ALockWhoseNameKeepsGoingAway_IsTakenAgainAFewTimes_ThenKept()
+    {
+        using var dir = new TempDir();
+        string lockPath = dir.File("x.sesa.lock");
+        int calls = 0;
+        using (SesaBuildLock.Acquire(lockPath, afterOpen: () =>
+        {
+            calls++;
+            File.Delete(lockPath);
+        }))
+        {
+            Assert.That(calls, Is.EqualTo(4), "four attempts, then the lock is kept as it is (a name that keeps going away is not a reason to wait for ever)");
+        }
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private sealed class ProbeStream(byte[] bytes, Action onRead) : MemoryStream(bytes)
@@ -511,7 +549,10 @@ internal sealed class BuildChild : IDisposable
             Assert.Fail("the child process did not finish in time");
         }
         string output = _stdout.Result + _stderr.Result;
-        Assert.That(output, Does.Contain("Passed:").And.Not.Contain("Failed:  "), output);
+        System.Text.RegularExpressions.Match passed = System.Text.RegularExpressions.Regex.Match(output, @"Passed:\s+(\d+)");
+        System.Text.RegularExpressions.Match failed = System.Text.RegularExpressions.Regex.Match(output, @"Failed:\s+(\d+)");
+        Assert.That(passed.Success && failed.Success, Is.True, $"no verdict from the child\n{output}");
+        Assert.That((passed.Groups[1].Value, failed.Groups[1].Value), Is.EqualTo(("1", "0")), output);
         Assert.That(_process.ExitCode, Is.Zero, output);
     }
 
