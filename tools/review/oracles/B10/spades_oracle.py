@@ -1277,22 +1277,24 @@ def parse_condition(g, text, rl, ec_bound):         # ConditionParser (tokens sp
         t = nxt()
     assert t == '{'
     disj = []
+    max_lb = 0
     while t == '{':
         conj = []
+        lbs = []
         t = nxt()
         while t != '}':
             if t == 'tc_lb':
-                b = max_tip_length(rl, g.k, float(nxt())); conj.append(lambda e, b=b: g.length(e) <= b)
+                b = max_tip_length(rl, g.k, float(nxt())); lbs.append(b); conj.append(lambda e, b=b: g.length(e) <= b)
             elif t == 'rlmk':
-                b = sround(float(nxt()) * (rl - g.k)); conj.append(lambda e, b=b: g.length(e) <= b)
+                b = sround(float(nxt()) * (rl - g.k)); lbs.append(b); conj.append(lambda e, b=b: g.length(e) <= b)
             elif t == 'rl':
-                b = sround(float(nxt()) * rl); conj.append(lambda e, b=b: g.length(e) <= b)
+                b = sround(float(nxt()) * rl); lbs.append(b); conj.append(lambda e, b=b: g.length(e) <= b)
             elif t == 'to_ec_lb':
-                b = 2 * max_tip_length(rl, g.k, float(nxt())) - 1; conj.append(lambda e, b=b: g.length(e) <= b)
+                b = 2 * max_tip_length(rl, g.k, float(nxt())) - 1; lbs.append(b); conj.append(lambda e, b=b: g.length(e) <= b)
             elif t == 'ec_lb':
-                b = g.k + int(nxt()); conj.append(lambda e, b=b: g.length(e) <= b)
+                b = g.k + int(nxt()); lbs.append(b); conj.append(lambda e, b=b: g.length(e) <= b)
             elif t == 'lb':
-                b = int(nxt()); conj.append(lambda e, b=b: g.length(e) <= b)
+                b = int(nxt()); lbs.append(b); conj.append(lambda e, b=b: g.length(e) <= b)
             elif t in ('cb', 'icb'):
                 v = nxt(); b = ec_bound if v == 'auto' else float(v); conj.append(lambda e, b=b: le(g.cov(e), b))
             elif t == 'rctc':
@@ -1303,8 +1305,9 @@ def parse_condition(g, text, rl, ec_bound):         # ConditionParser (tokens sp
                 raise ValueError(t)
             t = nxt()
         disj.append(conj)
+        max_lb = max(max_lb, min(lbs) if lbs else 1 << 62)
         t = nxt()
-    return (lambda e: any(all(c(e) for c in conj) for conj in disj)), its
+    return (lambda e: any(all(c(e) for c in conj) for conj in disj)), its, max_lb
 
 
 def dead_end_cond(g, e):
@@ -1363,6 +1366,96 @@ class RedAlgo(PAlgo):
         return False
 
 
+# ------------------------------------------------------------------ complex tip clipper (ComplexTipFinder + DominatedSetFinder + ComponentRemover)
+def complex_tip(g, v, rel, max_edge, max_path):
+    if g.ins(v):
+        return []
+    thr = rel if ge(rel, 0.0) else float('inf')
+    dom = {v: (0, 0)}
+    queue = []
+
+    def can(w):
+        return all(g.st(e) in dom for e in g.ins(w))
+
+    def update(w):
+        for e in g.outs(w):
+            if can(g.en(e)):
+                queue.append(g.en(e))
+    update(v)
+    qi = 0
+    while qi < len(queue):
+        w = queue[qi]
+        qi += 1
+        lo, hi = 1 << 62, 0
+        for e in g.ins(w):
+            a, b = dom[g.st(e)]
+            lo, hi = min(lo, a + g.length(e)), max(hi, b + g.length(e))
+        if lo > max_path:
+            return []
+        if any(g.en(e) == v for e in g.outs(w)):
+            continue
+        dom.setdefault(w, (lo, hi))
+        update(w)
+    comp = set(e for w in dom for e in g.outs(w) if g.en(e) in dom)
+    for w in sorted(dom):
+        if all(e in comp for e in g.outs(w)):
+            continue
+        for e in g.outs(w):
+            if dom[w][1] + g.length(e) > max_path:
+                return []
+            comp.add(e)
+    if not comp:
+        return []
+    verts = set(x for e in comp for x in (g.st(e), g.en(e)))
+    if len(verts) == 2 or any(g.length(e) > max_edge for e in comp):
+        return []
+    tip = min(g.cov(e) for e in comp)
+    out = 0.0
+    for w in verts:
+        for e in g.ins(w) + g.outs(w):
+            if e not in comp:
+                out = max(out, g.cov(e))
+    ratio = tip / out if out != 0 else float('inf')
+    if ge(ratio, thr):
+        return []
+    return sorted(comp)
+
+
+def delete_component(g, edges):
+    es, vs = set(), []
+    for e in sorted(edges):
+        if g.conj(e) not in es:
+            es.add(e)
+        for x in (g.st(e), g.en(e)):
+            if rc(x) not in vs:
+                vs.append(x)
+    for e in sorted(es):
+        if e in g.E:
+            g.delete_now(e)
+    for x in sorted(set(vs)):
+        g.remove_isolated_or_compress(x)
+
+
+class CtcAlgo:
+    def __init__(self, g, rel, max_edge, max_path):
+        self.g, self.rel, self.max_edge, self.max_path = g, rel, max_edge, max_path
+
+    def run(self, primary=False, progress=1.0):
+        g = self.g
+        verts = sorted(set(list(g.out) + list(g.inc)))
+        cand = [v for v in verts if (g.outs(v) or g.ins(v)) and complex_tip(g, v, self.rel, self.max_edge, self.max_path)]
+        n = 0
+        for v in cand:
+            if not (g.outs(v) or g.ins(v)):
+                continue
+            comp = complex_tip(g, v, self.rel, self.max_edge, self.max_path)
+            if comp:
+                delete_component(g, comp)
+                n += 1
+        STATS['ComplexTip'] = STATS.get('ComplexTip', 0) + n
+        return n
+
+
 def looped(fn, min_it, max_it, all_primary, first_primary):
     changed = True
     i = 0
@@ -1401,7 +1494,7 @@ def simplify(g, k, rl, main_iter, ec_bound, mean_cov, trusted, cfg0, opt):
     tc, br = T(TipClipper(g, tcs)), T(mk_br())
     de = None
     if opt.get('deadEnd'):
-        dcond, _ = parse_condition(g, opt['deadEnd'], rl, ec_bound)
+        dcond, _, _ = parse_condition(g, opt['deadEnd'], rl, ec_bound)
         de = T(PredClipper(g, lambda e: dead_end_cond(g, e) and dcond(e)))
     ec = T(ECRemover(g, 2 * max_tip_length(rl, k, 5.0) - 1, ec_bound, True))
 
@@ -1431,10 +1524,15 @@ def simplify(g, k, rl, main_iter, ec_bound, mean_cov, trusted, cfg0, opt):
                 return True
             return red_cond(g, e, r['diff'], r['sum'])
         redalgo = T(RedAlgo(g, rcond))
+    ctc = None
+    if opt.get('ctc'):
+        c = opt['ctc']
+        _, _, mlb = parse_condition(g, c['cond'], rl, ec_bound)
+        ctc = CtcAlgo(g, c['rel'], c['maxEdge'], mlb)
     tc2 = T(TipClipper(g, tcs))
     ftc = None
     if opt.get('finalTc'):
-        fcond, fits = parse_condition(g, opt['finalTc'], rl, ec_bound)
+        fcond, fits, _ = parse_condition(g, opt['finalTc'], rl, ec_bound)
         ftc = (T(PredClipper(g, lambda e: tip_condition(g, e) and fcond(e))), fits)
     br2 = T(mk_br())
     plain = dict(DEFAULT_CFG, br_min_identity=opt.get('minIdentity', 0.0))      # final_br / subspecies_br: own config blocks (defaults even under --careful)
@@ -1468,7 +1566,7 @@ def simplify(g, k, rl, main_iter, ec_bound, mean_cov, trusted, cfg0, opt):
         topo_n = 0
         if topo:
             topo_n = (1 if final_remove_erroneous(g, k, topo) else 0) + ttc.run(primary, progress)
-        return (topo_n + sum(a.run(primary, progress) for a in rce) + (redalgo.run(primary, progress) if redalgo else 0) + tc2.run(primary, progress) + run_ftc(primary, progress) + br2.run(primary, progress)
+        return (topo_n + sum(a.run(primary, progress) for a in rce) + (redalgo.run(primary, progress) if redalgo else 0) + (ctc.run(primary, progress) if ctc else 0) + tc2.run(primary, progress) + run_ftc(primary, progress) + br2.run(primary, progress)
                 + sum(a.run(primary, progress) for a in extra))
     looped(post, 1, 1, True, True)
     looped(post, 1, 9, False, True)
@@ -1687,7 +1785,7 @@ def palin(rng, h):
     return half + rc(half)
 
 
-def sim_case(rng, big=False, extras=False, hec=False, mm=False, topo=False, red_mode=False):
+def sim_case(rng, big=False, extras=False, hec=False, mm=False, topo=False, red_mode=False, ctc_mode=False):
     glen = rng.randint(6000, 9000) if big else rng.randint(220, 420)
     genome = ''.join(rng.choice('ACGT') for _ in range(glen))
     if rng.random() < 0.6:                         # repeat
@@ -1725,6 +1823,9 @@ def sim_case(rng, big=False, extras=False, hec=False, mm=False, topo=False, red_
     if topo:
         cov = rng.choice([8, 12, 16, 22])
         err = rng.choice([0.004, 0.01, 0.02, 0.03])
+    if ctc_mode:
+        cov = rng.choice([10, 14, 20, 30])
+        err = rng.choice([0.03, 0.05, 0.08])
     if red_mode:
         cov = rng.choice([20, 30, 40])
         err = rng.choice([0.01, 0.02, 0.04])
@@ -1756,6 +1857,15 @@ def sim_case(rng, big=False, extras=False, hec=False, mm=False, topo=False, red_
         mean = rng.choice([None, 0.0, 0.0, float(cov)])
     careful = rng.random() < 0.1
     opt = dict(DEFAULT_OPT)
+    if ctc_mode:
+        ecb = rng.choice([0.0, 1.0, 2.0])
+        mean = rng.choice([0.0, float(cov)])
+        opt['ctc'] = dict(rel=rng.choice([-1.0, -1.0, 0.5, 1.0, 3.0]), maxEdge=rng.choice([30, 100, 300]), cond=rng.choice(['{ tc_lb 3.5 }', '{ tc_lb 10 }', '{ lb 120 }', '{ rl 2.0 cb 100 } { tc_lb 3.5 }']))
+        opt['parallel'] = rng.random() < 0.7
+        opt['correctMismatches'] = rng.random() < 0.3
+        if rng.random() < 0.3:
+            opt['red'] = dict(diff=rng.choice([2.0, 5.0]), sum=rng.choice([0, 60]), uncond=rng.choice([0.0, 3.0]))
+        return genome, reads, ks, ecb, mean, careful, opt
     if topo:
         ecb = rng.choice([2.0, 3.0, 5.0, 8.0, 12.0])
         mean = rng.choice([0.0, float(cov)])
@@ -1770,6 +1880,8 @@ def sim_case(rng, big=False, extras=False, hec=False, mm=False, topo=False, red_
                                    isecMaxEc=rng.choice([100, 300]), isecUniq=rng.choice([20, 40, 1500]), isecSpan=rng.choice([200, 1000, 15000]),
                                    ttcCoeff=rng.choice([3.5, 10.0, 30.0]), ttcPlaus=rng.choice([20, 60, 250]), ttcUniq=rng.choice([20, 40, 1500]))
         if red_mode:
+            if rng.random() < 0.7:
+                opt['ctc'] = dict(rel=rng.choice([-1.0, -1.0, 0.5, 1.0, 3.0]), maxEdge=rng.choice([30, 100, 300]), cond=rng.choice(['{ tc_lb 3.5 }', '{ tc_lb 10 }', '{ lb 120 }', '{ rl 2.0 cb 100 } { tc_lb 3.5 }']))
             ecb = rng.choice([0.0, 0.0, 1.0, 2.0])
             opt['red'] = dict(diff=rng.choice([1.5, 2.0, 3.0, 5.0, 20.0]), sum=rng.choice([0, 20, 60, 150, 10000]), uncond=rng.choice([0.0, 0.0, 2.0, 4.0, 8.0]))
             if rng.random() < 0.4:
@@ -1835,7 +1947,7 @@ def sim_case(rng, big=False, extras=False, hec=False, mm=False, topo=False, red_
 FIRED = {}
 
 
-def gen(seed, n, out, nbig=0, extras=False, hec=False, mm=False, topo=False, red_mode=False):
+def gen(seed, n, out, nbig=0, extras=False, hec=False, mm=False, topo=False, red_mode=False, ctc_mode=False):
     import spades_covmodel_oracle as cm
     rng = random.Random(seed)
     rows = []
@@ -1843,7 +1955,7 @@ def gen(seed, n, out, nbig=0, extras=False, hec=False, mm=False, topo=False, red
     while len(rows) < total:
         big = len(rows) >= n
         VERIFY_FAIL[0] = False
-        genome, reads, ks, ecb, mean, careful, opt = sim_case(rng, big, extras, hec, mm, topo or red_mode, red_mode)
+        genome, reads, ks, ecb, mean, careful, opt = sim_case(rng, big, extras, hec, mm, topo or red_mode, red_mode, ctc_mode)
         if big:
             opt = dict(DEFAULT_OPT)
         STATS.clear()
@@ -1854,8 +1966,8 @@ def gen(seed, n, out, nbig=0, extras=False, hec=False, mm=False, topo=False, red
             FIRED[kk] = FIRED.get(kk, 0) + (1 if vv else 0)
         single, _ = spades(reads, [ks[0]], ecb, mean, careful, opt, cm.fit)
         extra = {}
-        if topo or red_mode:
-            off = dict(opt, topology=None, finalTc='', deadEnd='', red=None)
+        if topo or red_mode or ctc_mode:
+            off = dict(opt, topology=None, finalTc='', deadEnd='', red=None, ctc=None)
             extra['expectedNoTopology'] = spades(reads, ks, ecb, mean, careful, off, cm.fit)[0]
         if mm:
             off = dict(opt, correctMismatches=False)
@@ -1873,4 +1985,4 @@ def gen(seed, n, out, nbig=0, extras=False, hec=False, mm=False, topo=False, red
 
 if __name__ == '__main__':
     if sys.argv[1] == 'gen':
-        gen(int(sys.argv[2]), int(sys.argv[3]), sys.argv[4], int(sys.argv[5]) if len(sys.argv) > 5 else 0, len(sys.argv) > 6 and sys.argv[6] not in ('mm', 'topo', 'red'), len(sys.argv) > 7, len(sys.argv) > 6 and sys.argv[6] == 'mm', len(sys.argv) > 6 and sys.argv[6] == 'topo', len(sys.argv) > 6 and sys.argv[6] == 'red')
+        gen(int(sys.argv[2]), int(sys.argv[3]), sys.argv[4], int(sys.argv[5]) if len(sys.argv) > 5 else 0, len(sys.argv) > 6 and sys.argv[6] not in ('mm', 'topo', 'red', 'ctc'), len(sys.argv) > 7, len(sys.argv) > 6 and sys.argv[6] == 'mm', len(sys.argv) > 6 and sys.argv[6] == 'topo', len(sys.argv) > 6 and sys.argv[6] == 'red', len(sys.argv) > 6 and sys.argv[6] == 'ctc')

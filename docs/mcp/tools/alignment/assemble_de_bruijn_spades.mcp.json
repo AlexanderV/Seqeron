@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AssembleDeBruijnSpades",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L166",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L178",
   "description": "SPAdes-style k iteration (previous contigs as coverage-free trusted contigs) with the SPAdes graph simplification defaults: k-mer coverage model (cb auto, mean coverage), tip clipper, buffered parallel bulge remover, erroneous-connection remover, init cleaning, post simplification (self-conjugate disruptor, isolated edges, optional rcec / trusted bound) an optional early tip clipper and, by default, the MismatchCorrection stage after every k (KmerMapper filled by the bulge-remover glue events, reads mapped by the BasicSequenceMapper, MismatchShallNotPass(2)); opt-in topology removers (tec, trec, thorn, multiplicity counting, ttc), final_tc and dead_end; returns the contigs of the simplified graph of the last k.",
   "inputSchema": {
     "type": "object",
@@ -244,6 +244,26 @@
         "type": "number",
         "description": "red.unconditional_diff_mult (default 0 = off; otherwise > 1).",
         "default": 0.0
+      },
+      "complexTipClipper": {
+        "type": "boolean",
+        "description": "complex_tc.enabled (default false): ComplexTipClipper (components dominated by a source vertex, DominatedSetFinder) in the post simplification.",
+        "default": false
+      },
+      "complexTipMaxRelativeCoverage": {
+        "type": "number",
+        "description": "complex_tc.max_relative_coverage (default -1 = no relative coverage test).",
+        "default": -1.0
+      },
+      "complexTipMaxEdgeLength": {
+        "type": "integer",
+        "description": "complex_tc.max_edge_len (default 100).",
+        "default": 100
+      },
+      "complexTipCondition": {
+        "type": "string",
+        "description": "complex_tc.condition (default '{ tc_lb 3.5 }'): only the largest length bound of the parsed condition (longest tip path) is used.",
+        "default": "{ tc_lb 3.5 }"
       }
     },
     "required": [

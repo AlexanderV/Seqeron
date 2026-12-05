@@ -55,13 +55,17 @@ public class SequenceAssembler_DeBruijnSpadesR6_Tests
         };
     }
 
-    private static SpadesSimplificationOptions Options(JsonElement o, bool? mismatch = null, bool topology = true) => new()
+    private static SpadesSimplificationOptions Options(JsonElement o, bool? mismatch = null, bool topology = true, bool red = true, bool ctc = true) => new()
     {
         CorrectMismatches = mismatch ?? (o.TryGetProperty("correctMismatches", out var cm) && cm.GetBoolean()),
         Topology = topology ? Topology(o) : null,
         FinalTipClipperCondition = topology && o.TryGetProperty("finalTc", out var ft) && ft.ValueKind == JsonValueKind.String ? ft.GetString()! : "",
         DeadEndCondition = topology && o.TryGetProperty("deadEnd", out var de) && de.ValueKind == JsonValueKind.String ? de.GetString()! : "",
-        RelativeEdgeDisconnector = topology && o.TryGetProperty("red", out var rd) && rd.ValueKind == JsonValueKind.Object,
+        ComplexTipClipper = topology && ctc && o.TryGetProperty("ctc", out var ct) && ct.ValueKind == JsonValueKind.Object,
+        ComplexTipMaxRelativeCoverage = o.TryGetProperty("ctc", out var ct1) && ct1.ValueKind == JsonValueKind.Object ? ct1.GetProperty("rel").GetDouble() : -1.0,
+        ComplexTipMaxEdgeLength = o.TryGetProperty("ctc", out var ct2) && ct2.ValueKind == JsonValueKind.Object ? ct2.GetProperty("maxEdge").GetInt32() : 100,
+        ComplexTipCondition = o.TryGetProperty("ctc", out var ct3) && ct3.ValueKind == JsonValueKind.Object ? ct3.GetProperty("cond").GetString()! : "{ tc_lb 3.5 }",
+        RelativeEdgeDisconnector = topology && red && o.TryGetProperty("red", out var rd) && rd.ValueKind == JsonValueKind.Object,
         RelativeEdgeDisconnectorDiffMultiplier = o.TryGetProperty("red", out var rd1) && rd1.ValueKind == JsonValueKind.Object ? rd1.GetProperty("diff").GetDouble() : 20.0,
         RelativeEdgeDisconnectorEdgeSum = o.TryGetProperty("red", out var rd2) && rd2.ValueKind == JsonValueKind.Object ? rd2.GetProperty("sum").GetInt32() : 10000,
         RelativeEdgeDisconnectorUnconditionalMultiplier = o.TryGetProperty("red", out var rd3) && rd3.ValueKind == JsonValueKind.Object ? rd3.GetProperty("uncond").GetDouble() : 0.0,
@@ -199,7 +203,9 @@ public class SequenceAssembler_DeBruijnSpadesR6_Tests
             Assert.That(got.Contigs.ToArray(), Is.EqualTo(Strings(c, "expected")), $"row {rows}");
             var off = Run(c, Options(o, topology: false));
             Assert.That(off.Contigs.ToArray(), Is.EqualTo(Strings(c, "expectedNoTopology")), $"row {rows} (options off)");
-            if (!got.Contigs.SequenceEqual(off.Contigs)) changed++;
+            var noRed = Run(c, Options(o, red: false));
+            Assert.That(noRed.Contigs.ToArray(), Is.EqualTo(Strings(c, "expectedNoRed")), $"row {rows} (red off, the other options on)");
+            if (!got.Contigs.SequenceEqual(noRed.Contigs)) changed++;
             if (o.TryGetProperty("red", out var r) && r.ValueKind == JsonValueKind.Object)
             {
                 red++;
@@ -212,7 +218,45 @@ public class SequenceAssembler_DeBruijnSpadesR6_Tests
         Assert.That(rows, Is.GreaterThanOrEqualTo(120));
         Assert.That(red, Is.EqualTo(rows));
         Assert.That(unconditional, Is.GreaterThan(30));
-        Assert.That(changed, Is.GreaterThanOrEqualTo(20));
+        Assert.That(changed, Is.GreaterThanOrEqualTo(15), "red alone changes the final contigs in these rows");
+    }
+
+    [Test]
+    public void AssembleDeBruijnSpades_ComplexTipClipperRows_MatchOracle()
+    {
+        // F688: complex_tc (ComplexTipFinder + DominatedSetFinder + ComponentRemover), a third of the rows also with red
+        int rows = 0, changedByCtc = 0, relative = 0, multiK = 0;
+        foreach (var c in ResourceRows("spades_r6_ctc_oracle.jsonl"))
+        {
+            var o = c.GetProperty("options");
+            var got = Run(c, Options(o));
+            Assert.That(got.Contigs.ToArray(), Is.EqualTo(Strings(c, "expected")), $"row {rows}");
+            var off = Run(c, Options(o, topology: false));
+            Assert.That(off.Contigs.ToArray(), Is.EqualTo(Strings(c, "expectedNoTopology")), $"row {rows} (options off)");
+            var noCtc = Run(c, Options(o, ctc: false));
+            Assert.That(noCtc.Contigs.ToArray(), Is.EqualTo(Strings(c, "expectedNoCtc")), $"row {rows} (complex tip clipper off)");
+            if (!got.Contigs.SequenceEqual(noCtc.Contigs)) changedByCtc++;
+            if (o.GetProperty("ctc").GetProperty("rel").GetDouble() >= 0) relative++;
+            if (c.GetProperty("ks").GetArrayLength() > 1) multiK++;
+            rows++;
+        }
+
+        Assert.That(rows, Is.GreaterThanOrEqualTo(120));
+        Assert.That(relative, Is.GreaterThan(30));
+        Assert.That(multiK, Is.GreaterThan(60));
+        Assert.That(changedByCtc, Is.GreaterThanOrEqualTo(10), "the complex tip clipper alone changes the final contigs in these rows");
+    }
+
+    [Test]
+    public void AssembleDeBruijnSpades_ComplexTipClipper_OptionDefaultsAndValidation()
+    {
+        var o = new SpadesSimplificationOptions();
+        Assert.That((o.ComplexTipClipper, o.ComplexTipMaxRelativeCoverage, o.ComplexTipMaxEdgeLength, o.ComplexTipCondition), Is.EqualTo((false, -1.0, 100, "{ tc_lb 3.5 }")));
+        var reads = ErrorReads(9);
+        Assert.Throws<ArgumentNullException>(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { ComplexTipCondition = null! }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { ComplexTipMaxEdgeLength = -1 }));
+        Assert.Throws<ArgumentException>(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { ComplexTipClipper = true, ComplexTipCondition = "{ nbr }" }));
+        Assert.DoesNotThrow(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { ComplexTipClipper = true, ComplexTipMaxRelativeCoverage = 1.0 }));
     }
 
     [Test]

@@ -83,6 +83,14 @@ public class AssemblySpadesFuzzTests
                 },
                 FinalTipClipperCondition = new[] { "", "{ tc_lb 3.5 }", "{ tc_lb 10, cb auto }", "loop 2 { rl 1.0 rctc 2.0 }", "{ lb 25 icb 3 } { disabled }" }[rng.Next(5)],
                 DeadEndCondition = new[] { "", "", "{ tc_lb 3.5 }", "{ lb 30 cb auto }" }[rng.Next(4)],
+                RelativeEdgeDisconnector = rng.Next(3) == 0,
+                RelativeEdgeDisconnectorDiffMultiplier = 1.5 + rng.Next(0, 4) * 2.0,
+                RelativeEdgeDisconnectorEdgeSum = rng.Next(0, 3) * 40,
+                RelativeEdgeDisconnectorUnconditionalMultiplier = rng.Next(2) == 0 ? 0.0 : 2.0 + rng.Next(0, 3),
+                ComplexTipClipper = rng.Next(3) == 0,
+                ComplexTipMaxRelativeCoverage = rng.Next(3) == 0 ? -1.0 : rng.Next(1, 4) * 0.5,
+                ComplexTipMaxEdgeLength = rng.Next(0, 4) * 40,
+                ComplexTipCondition = new[] { "{ tc_lb 3.5 }", "{ lb 60 }", "{ rl 2.0 cb 50 } { tc_lb 3.5 }" }[rng.Next(3)],
             };
             Assert.DoesNotThrow(() => got = SequenceAssembler.AssembleDeBruijnSpades(reads, ks, bound, mean, careful, minLen, options), $"iteration {it}");
             var again = SequenceAssembler.AssembleDeBruijnSpades(reads, ks, bound, mean, careful, minLen, options);

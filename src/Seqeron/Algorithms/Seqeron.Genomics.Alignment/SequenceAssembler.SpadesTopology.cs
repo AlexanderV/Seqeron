@@ -61,21 +61,37 @@ public static partial class SequenceAssembler
             return total;
         }
 
-        /// <summary>Length of the <c>PlausiblePathFinder</c> path: the longest path through unique-incoming junctions until the length bound is reached.</summary>
+        /// <summary>
+        /// Length of the <c>PlausiblePathFinder</c> path: <c>DFS::find</c> returns the (length, edge) of the longest path through unique-incoming junctions up to the bound (strictly greater
+        /// replaces; children in id order) and <c>RestoreAnswer</c> walks back from that edge over the unique incoming edges until the first edge equal to the start edge - on a loop this is
+        /// shorter than the DFS length.
+        /// </summary>
         private long PlausiblePathLength(int e, bool forward, int bound)
         {
-            long Find(int edge, long length)
+            (long length, int edge) Find(int edge, long length)
             {
                 length += Length(edge);
-                long best = length;
+                var result = (length, edge);
                 string cross = DirEnd(edge, forward);
                 if (length < bound && DirIn(cross, forward).Count == 1)
                     foreach (int next in DirOut(cross, forward))
-                        best = Math.Max(best, Find(next, length));
-                return best;
+                    {
+                        var candidate = Find(next, length);
+                        if (candidate.length > result.length) result = candidate;
+                    }
+
+                return result;
             }
 
-            return Find(e, 0);
+            int end = Find(e, 0).edge;
+            long total = Length(e);
+            while (end != e)
+            {
+                total += Length(end);
+                end = DirIn(DirStart(end, forward), forward)[0];
+            }
+
+            return total;
         }
 
         private bool UniquePathLengthLowerBound(int e, int minLength) => Math.Max(UniquePathLength(e, true), UniquePathLength(e, false)) >= minLength;
@@ -146,7 +162,7 @@ public static partial class SequenceAssembler
         }
 
         // ------------------------------------------------------------ algorithms
-        /// <summary><c>EdgeRemovingAlgorithm::Run(comparator, proceed)</c>: every edge in key order (the condition is evaluated lazily when the edge is reached), removal by <c>EdgeRemover::DeleteEdge</c>.</summary>
+        /// <summary><c>EdgeRemovingAlgorithm::Run(comparator, proceed)</c>: every edge (both strands) in key order (the condition is evaluated lazily when the edge is reached), removal by <c>EdgeRemover::DeleteEdge</c>.</summary>
         private sealed class EdgeRemoving : PersistentAlgo
         {
             private readonly Func<int, bool> _cond;
@@ -158,6 +174,8 @@ public static partial class SequenceAssembler
                 _cond = cond; _key = key; _proceed = proceed;
             }
 
+            // conjugate_symmetry false: both strands are visited - the thorn condition (path from the start to the conjugate of the end) is not symmetric
+            protected override bool CanonicalOnly => false;
             protected override bool Interesting(int e) => true;
             protected override double Key(int e) => _key(e);
             protected override bool Proceed(int e) => _proceed(e);
@@ -317,12 +335,131 @@ public static partial class SequenceAssembler
             return new RelativeDisconnector(this, condition);
         }
 
+        // ------------------------------------------------------------ complex tip clipper (complex_tip_clipper.hpp, dominated_set_finder.hpp)
+        private bool VertexExists(string v) => OutCount(v) + InCount(v) > 0;
+
+        /// <summary><c>ComplexTipFinder::operator()</c>: the edges of the complex tip that starts at the source vertex <paramref name="v"/>, empty when there is none.</summary>
+        private List<int> FindComplexTip(string v, double relativeCoverage, int maxEdgeLength, long maxPathLength)
+        {
+            var none = new List<int>();
+            if (InCount(v) != 0) return none;
+            double relThreshold = SpadesGe(relativeCoverage, 0.0) ? relativeCoverage : double.MaxValue;
+
+            // DominatedSetFinder::FillDominated
+            var dominated = new Dictionary<string, (long start, long end)>(StringComparer.Ordinal) { [v] = (0, 0) };
+            var queue = new Queue<string>();
+            bool CanBeProcessed(string w) => Ins(w).All(e => dominated.ContainsKey(St(e)));
+            void Update(string w)
+            {
+                foreach (int e in Outs(w))
+                    if (CanBeProcessed(En(e))) queue.Enqueue(En(e));
+            }
+
+            Update(v);
+            while (queue.Count > 0)
+            {
+                string w = queue.Dequeue();
+                long min = long.MaxValue, max = 0;
+                foreach (int e in Ins(w))
+                {
+                    var r = dominated[St(e)];
+                    min = Math.Min(min, r.start + Length(e));
+                    max = Math.Max(max, r.end + Length(e));
+                }
+
+                if (min > maxPathLength) return none;
+                if (Outs(w).Any(e => En(e) == v)) continue;
+                dominated.TryAdd(w, (min, max));
+                Update(w);
+            }
+
+            // induced component, exits, extension by the outgoing edges of the exits
+            var edges = new SortedSet<int>();
+            foreach (string w in dominated.Keys)
+                foreach (int e in Outs(w))
+                    if (dominated.ContainsKey(En(e))) edges.Add(e);
+            foreach (string w in dominated.Keys.OrderBy(x => x, StringComparer.Ordinal))
+            {
+                if (!Outs(w).Any(e => !edges.Contains(e))) continue;          // not an exit
+                foreach (int e in Outs(w))
+                {
+                    if (dominated[w].end + Length(e) > maxPathLength) return none;
+                    edges.Add(e);
+                }
+            }
+
+            // ComponentCheck on FromEdges(edges)
+            if (edges.Count == 0) return none;
+            var vertices = new HashSet<string>(StringComparer.Ordinal);
+            foreach (int e in edges) { vertices.Add(St(e)); vertices.Add(En(e)); }
+            if (vertices.Count == 2) return none;
+            if (edges.Any(e => Length(e) > maxEdgeLength)) return none;
+            double tipCoverage = edges.Min(Cov);
+            double outward = 0.0;
+            foreach (string w in vertices)
+                foreach (int e in Ins(w).Concat(Outs(w)))
+                    if (!edges.Contains(e)) outward = Math.Max(outward, Cov(e));
+            double ratio = tipCoverage / outward;
+            if (double.IsNaN(ratio) || SpadesGe(ratio, relThreshold)) return none;
+            return edges.ToList();
+        }
+
+        /// <summary><c>ComplexTipClipper</c> (vertex-based persistent algorithm without change tracking: every run gathers the vertices with a complex tip, in vertex order, and re-checks each one when its turn comes) + <c>ComponentRemover::DeleteComponent</c>.</summary>
+        private sealed class ComplexTipClipperAlgo
+        {
+            private readonly SpadesGraph _g;
+            private readonly double _relativeCoverage;
+            private readonly int _maxEdgeLength;
+            private readonly long _maxPathLength;
+
+            public ComplexTipClipperAlgo(SpadesGraph g, double relativeCoverage, int maxEdgeLength, long maxPathLength)
+            {
+                _g = g; _relativeCoverage = relativeCoverage; _maxEdgeLength = maxEdgeLength; _maxPathLength = maxPathLength;
+            }
+
+            public int Run(bool primary, double progress)
+            {
+                var candidates = _g._out.Keys.Concat(_g._in.Keys).Distinct().Where(_g.VertexExists)
+                    .Where(v => _g.FindComplexTip(v, _relativeCoverage, _maxEdgeLength, _maxPathLength).Count > 0)
+                    .OrderBy(v => v, StringComparer.Ordinal).ToList();
+                int triggered = 0;
+                foreach (string v in candidates)
+                {
+                    if (!_g.VertexExists(v)) continue;
+                    var component = _g.FindComplexTip(v, _relativeCoverage, _maxEdgeLength, _maxPathLength);
+                    if (component.Count == 0) continue;
+                    _g.DeleteComponent(component);
+                    triggered++;
+                }
+
+                return triggered;
+            }
+        }
+
+        /// <summary><c>ComponentRemover::DeleteComponent</c>: one edge of every conjugate pair (the first in id order) is deleted, then the end vertices (one of every conjugate pair) are made isolated-free or compressed.</summary>
+        private void DeleteComponent(List<int> componentEdges)
+        {
+            var edges = new SortedSet<int>();
+            var vertices = new List<string>();
+            foreach (int e in componentEdges.OrderBy(x => x))
+            {
+                if (!edges.Contains(Conj(e))) edges.Add(e);
+                foreach (string v in new[] { St(e), En(e) })
+                    if (!vertices.Contains(ReverseComplement(v))) vertices.Add(v);
+            }
+
+            foreach (int e in edges)
+                if (_edges.ContainsKey(e)) DeleteNow(e);
+            foreach (string v in vertices.Distinct().OrderBy(x => x, StringComparer.Ordinal))
+                RemoveIsolatedOrCompress(v);
+        }
+
         // ------------------------------------------------------------ ConditionParser (graph_simplification.hpp)
         /// <summary>
         /// <c>ConditionParser</c> for the tip-clipper style conditions (<c>{ tc_lb 3.5, cb auto } { ... }</c>, optional leading <c>loop N</c>): conjunctions of
         /// <c>tc_lb, rlmk, rl, to_ec_lb, ec_lb, lb, cb, icb, rctc, disabled</c> combined by OR. <c>nbr</c>, <c>rcec_cb</c> and <c>mmm</c> are not ported.
         /// </summary>
-        public (Func<int, bool> condition, int iterations) ParseCondition(string text, int readLength, double ecBound)
+        public (Func<int, bool> condition, int iterations, long maxLengthBound) ParseCondition(string text, int readLength, double ecBound)
         {
             var tokens = text.Split(new[] { ' ', ',', ';', '\t', '\n' }, StringSplitOptions.RemoveEmptyEntries);
             int pos = 0;
@@ -338,18 +475,22 @@ public static partial class SequenceAssembler
 
             if (token != "{") throw new ArgumentException($"Expected \"{{\" but the next token was \"{token}\".", nameof(text));
             Func<int, bool> any = _ => false;
+            long maxLengthBound = 0;
             while (token == "{")
             {
                 Func<int, bool> all = _ => true;
+                long minLengthBound = long.MaxValue;
                 token = Next();
                 while (token != "}")
                 {
                     Func<int, bool> c;
+                    int lengthBound = -1;
                     switch (token)
                     {
                         case "tc_lb":
                         {
                             int b = SpadesMaxTipLength(readLength, _k, Num(Next()));
+                            lengthBound = b;
                             c = e => Length(e) <= b;
                             break;
                         }
@@ -357,30 +498,35 @@ public static partial class SequenceAssembler
                         {
                             if (readLength <= _k) throw new ArgumentException("Read length was shorter than K.", nameof(text));
                             int b = SpadesRound(Num(Next()) * (readLength - _k));
+                            lengthBound = b;
                             c = e => Length(e) <= b;
                             break;
                         }
                         case "rl":
                         {
                             int b = SpadesRound(Num(Next()) * readLength);
+                            lengthBound = b;
                             c = e => Length(e) <= b;
                             break;
                         }
                         case "to_ec_lb":
                         {
                             int b = 2 * SpadesMaxTipLength(readLength, _k, Num(Next())) - 1;
+                            lengthBound = b;
                             c = e => Length(e) <= b;
                             break;
                         }
                         case "ec_lb":
                         {
                             int b = _k + int.Parse(Next(), CultureInfo.InvariantCulture);
+                            lengthBound = b;
                             c = e => Length(e) <= b;
                             break;
                         }
                         case "lb":
                         {
                             int b = int.Parse(Next(), CultureInfo.InvariantCulture);
+                            lengthBound = b;
                             c = e => Length(e) <= b;
                             break;
                         }
@@ -405,25 +551,27 @@ public static partial class SequenceAssembler
                             throw new ArgumentException($"Condition token \"{token}\" is not supported (SPAdes ConditionParser tokens ported: tc_lb, rlmk, rl, to_ec_lb, ec_lb, lb, cb, icb, rctc, disabled).", nameof(text));
                     }
 
+                    if (lengthBound >= 0) minLengthBound = Math.Min(minLengthBound, lengthBound);
                     var prev = all;
                     all = e => prev(e) && c(e);
                     token = Next();
                 }
 
+                maxLengthBound = Math.Max(maxLengthBound, minLengthBound);
                 var prevAny = any;
                 var conj = all;
                 any = e => prevAny(e) || conj(e);
                 token = Next();
             }
 
-            return (any, iterations);
+            return (any, iterations, maxLengthBound);
         }
 
         /// <summary><c>TipClipperInstance(tc_config)</c> for a condition string (<c>final_tc</c>).</summary>
         private Func<bool, double, int>? NewStringTipClipper(string condition, int readLength, double ecBound)
         {
             if (string.IsNullOrWhiteSpace(condition)) return null;
-            var (cond, iterations) = ParseCondition(condition, readLength, ecBound);
+            var (cond, iterations, _) = ParseCondition(condition, readLength, ecBound);
             if (iterations == 0) throw new ArgumentException("To disable the tip clipper pass an empty string.", nameof(condition));
             var algo = new PredicateClipper(this, e => TipCondition(e) && cond(e), true);
             _algos.Add(algo);
@@ -447,7 +595,7 @@ public static partial class SequenceAssembler
         private PersistentAlgo? NewDeadEndClipper(string condition, int readLength, double ecBound)
         {
             if (string.IsNullOrWhiteSpace(condition)) return null;
-            var (cond, _) = ParseCondition(condition, readLength, ecBound);
+            var (cond, _, _) = ParseCondition(condition, readLength, ecBound);
             bool DeadEnd(string v) => InCount(v) * OutCount(v) == 0;
             var algo = new PredicateClipper(this,
                 e => (DeadEnd(En(e)) || DeadEnd(St(e))) && OutCount(En(e)) + InCount(St(e)) >= 1 && cond(e), true);
