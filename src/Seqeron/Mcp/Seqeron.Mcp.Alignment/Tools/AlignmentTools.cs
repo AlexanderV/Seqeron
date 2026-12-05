@@ -884,7 +884,7 @@ public class AlignmentTools
     }
 
     [McpServerTool(Name = "resolve_repeats_with_read_pairs", Title = "Assembly — Read-Pair Repeat Resolution (Velvet Pebble)", ReadOnly = true)]
-    [Description("Velvet Pebble repeat resolution (Zerbino 2009; Velvet 1.2.10 shortReadPairs.c / scaffold.c / readCoherentGraph.c): nodes = unitigs of the double-stranded k-mer graph of all reads; unique nodes by the isUniqueSolexa test (length > 50 k-mers, coverage vs expectedCoverage = Velvet -exp_cov); both mates are placed on the nodes, read-pair connections (distance/variance from the insert size) are kept when >= minPairCount pairs and >= pairedExpFraction of the expected count; from every unique node the nodes within insert distance are explored and the unique consistent path through repeat nodes is absorbed, joining unique nodes through the repeat. Pairs are FR (read1 forward, read2 on the opposite strand); insertLength = fragment length (-ins_length). Not modelled: correctGraphLocally, single-read connections, gap jumps, mate-pair libraries (long reads / Rock Band: see resolve_repeats_with_long_reads).")]
+    [Description("Velvet Pebble repeat resolution (Zerbino 2009; Velvet 1.2.10 shortReadPairs.c / scaffold.c / readCoherentGraph.c / run2.c, manual 3.2.3, 4.1.2, 4.2.1): nodes = unitigs of the double-stranded k-mer graph of all reads; unique nodes by the isUniqueSolexa test (length > 50 k-mers, coverage vs expectedCoverage = Velvet -exp_cov); both mates are placed on the nodes, read-pair connections (projectFromReadPair: distance/variance from the insert size) and single-read connections (projectFromSingleRead: reads lying on two nodes, direct counts; singleReadConnections, always on in Velvet) are kept when >= minPairCount paired+direct and >= pairedExpFraction of the expected paired count (summed over the libraries); from every unique node the nodes within insert distance are explored and the unique consistent path through repeat nodes is absorbed, joining unique nodes through the repeat; with scaffolding (Velvet -scaffolding, default yes) a node without a clear path is joined to its opposite node by max(estimated gap, 10) N; 1 + number of libraries rounds (run2.c pebbleRounds). Library 1 = pairs/insertLength/insertStdDev, optional library 2 = pairs2/insertLength2/insertStdDev2 (Velvet -ins_length2, CATEGORIES = 2); matePair[2] = Velvet -shortMatePaired[2] (shadow library: projected in its own pass, skipped where a supported opposite-orientation connection exists); sameStrand[2] = circularised library whose first reads are reverse-complemented first (manual 4.1.2). Pairs are FR (read1 forward, read2 on the opposite strand); insertLength = fragment length (-ins_length). cleanGraph/coverageCutoff run Velvet's pre-resolution cleaning (the DBG unit's tip clipping, Tour Bus, clipTipsHard, -cov_cutoff). Not modelled: correctGraphLocally (needs the explicit node/arc graph with arc multiplicities, R4-WP8b), dubious reads (reads on removed nodes simply no longer map), the incremental local-scaffold recentering, long reads (see resolve_repeats_with_long_reads); Velvet 1.2.10 has no max_gap parameter.")]
     public static RepeatResolutionResult ResolveRepeatsWithReadPairs(
         [Description("Read pairs {read1, read2} as sequenced (FR).")] ReadPairDto[] pairs,
         [Description("k-mer size (>= 2, odd recommended).")] int k,
@@ -894,7 +894,18 @@ public class AlignmentTools
         [Description("Velvet -min_pair_count (default 5).")] int minPairCount = 5,
         [Description("Velvet -paired_exp_fraction (default 0.1).")] double pairedExpFraction = 0.1,
         [Description("Contigs shorter than this are dropped (default 0).")] int minContigLength = 0,
-        [Description("Optional additional unpaired reads that contribute to the graph.")] string[]? extraReads = null)
+        [Description("Optional additional unpaired reads that contribute to the graph.")] string[]? extraReads = null,
+        [Description("Single-read (direct) connections, Velvet projectFromSingleRead (default true = Velvet).")] bool singleReadConnections = true,
+        [Description("Velvet -scaffolding (default true): gap jumps with N.")] bool scaffolding = true,
+        [Description("Library 1 is a mate-pair (shadow) library, Velvet -shortMatePaired yes (default false).")] bool matePair = false,
+        [Description("Library 1 reads are same-strand (circularisation): the first read of each pair is reverse-complemented (Velvet manual 4.1.2; default false = FR).")] bool sameStrand = false,
+        [Description("Optional second library (Velvet -shortPaired2): read pairs {read1, read2}.")] ReadPairDto[]? pairs2 = null,
+        [Description("Second library fragment length > 0 (Velvet -ins_length2); required with pairs2.")] double insertLength2 = 0,
+        [Description("Second library fragment length standard deviation > 0 (Velvet -ins_length2_sd); required with pairs2.")] double insertStdDev2 = 0,
+        [Description("Second library is a mate-pair (shadow) library, Velvet -shortMatePaired2 yes (default false).")] bool matePair2 = false,
+        [Description("Second library reads are same-strand (circularisation), see sameStrand (default false).")] bool sameStrand2 = false,
+        [Description("Run Velvet's graph cleaning first (tip clipping, correctGraph = Tour Bus, clipTipsHard; default false = raw unitig graph).")] bool cleanGraph = false,
+        [Description("Velvet -cov_cutoff (0 = off): nodes with total k-mer coverage / length below it are removed before Pebble.")] double coverageCutoff = 0)
     {
         if (pairs is null)
             throw new ArgumentException("Pairs cannot be null", nameof(pairs));
@@ -907,28 +918,51 @@ public class AlignmentTools
             idx.Add((reads.Count - 2, reads.Count - 1));
         }
 
+        var libraries = new List<global::Seqeron.Genomics.Alignment.PebbleLibrary>
+        {
+            new(idx, insertLength, insertStdDev, matePair, Orientation(sameStrand))
+        };
+        if (pairs2 is not null)
+        {
+            var idx2 = new List<(int, int)>();
+            foreach (var p in pairs2)
+            {
+                reads.Add(p.Read1);
+                reads.Add(p.Read2);
+                idx2.Add((reads.Count - 2, reads.Count - 1));
+            }
+
+            libraries.Add(new(idx2, insertLength2, insertStdDev2, matePair2, Orientation(sameStrand2)));
+        }
+
         if (extraReads is not null)
             reads.AddRange(extraReads);
-        var contigs = global::Seqeron.Genomics.Alignment.SequenceAssembler.ResolveRepeatsWithReadPairs(
-            reads, idx, k, insertLength, insertStdDev, expectedCoverage, minPairCount, pairedExpFraction, minContigLength);
+        var contigs = global::Seqeron.Genomics.Alignment.SequenceAssembler.ResolveRepeatsWithLibraries(
+            reads, libraries, k, expectedCoverage, minPairCount, pairedExpFraction, minContigLength, singleReadConnections, scaffolding, cleanGraph, coverageCutoff);
         var stats = global::Seqeron.Genomics.Alignment.SequenceAssembler.CalculateStats(contigs, 0);
         return new RepeatResolutionResult(contigs.ToArray(), contigs.Count, stats.LongestContig, stats.TotalLength);
     }
 
+    private static global::Seqeron.Genomics.Alignment.ReadPairOrientation Orientation(bool sameStrand) =>
+        sameStrand ? global::Seqeron.Genomics.Alignment.ReadPairOrientation.SameStrand : global::Seqeron.Genomics.Alignment.ReadPairOrientation.ForwardReverse;
+
     [McpServerTool(Name = "resolve_repeats_with_long_reads", Title = "Assembly — Long-Read Repeat Resolution (Velvet Rock Band)", ReadOnly = true)]
-    [Description("Velvet Rock Band repeat resolution (Zerbino and Birney 2008; Velvet 1.2.10 readCoherentGraph.c readCoherentGraph / trimLongReadTips / uniqueNodesConnect / bypass / updateMembers / admitGroupies, run2.c): nodes = unitigs of the double-stranded k-mer graph of shortReads + longReads; unique nodes by isUniqueSolexa (length > 50 k-mers, coverage vs expectedCoverage = Velvet -exp_cov); every long read is tracked along the nodes (passage markers with start/finish offsets and reverse-complement twins); the non-unique head/tail of each read path is trimmed; from each unique node (and its twin) the first unique node reached by the reads leaving it is the destination when >= longMultCutoff reads (Velvet -long_mult_cutoff, default 2) support it, it is the only such node and the reverse direction is reciprocal; the path of the first supporting read is absorbed (repeat nodes contribute the read's bases, the destination its sequence), joining the unique nodes through the repeat. Not modelled: pre-Rock-Band cleaning (-long_cov_cutoff, tip clipping, correctGraph), reference reads, read-start annotations, Velvet's roadmap marker order, consensus of the aligned long reads (a TODO in the source).")]
+    [Description("Velvet Rock Band repeat resolution (Zerbino and Birney 2008; Velvet 1.2.10 readCoherentGraph.c readCoherentGraph / trimLongReadTips / uniqueNodesConnect / bypass / updateMembers / admitGroupies, run2.c): nodes = unitigs of the double-stranded k-mer graph of shortReads + longReads; unique nodes by isUniqueSolexa (length > 50 k-mers, coverage vs expectedCoverage = Velvet -exp_cov); every long read is tracked along the nodes (passage markers with start/finish offsets and reverse-complement twins); the non-unique head/tail of each read path is trimmed; from each unique node (and its twin) the first unique node reached by the reads leaving it is the destination when >= longMultCutoff reads (Velvet -long_mult_cutoff, default 2) support it, it is the only such node and the reverse direction is reciprocal; the path of the first supporting read is absorbed (repeat nodes contribute the read's bases, the destination its sequence), joining the unique nodes through the repeat. longCoverageCutoff = Velvet -long_cov_cutoff (removeLowLongCoverageNodesAndDenounceDubiousReads: nodes whose integer long coverage / length is below it are removed, graph re-concatenated, twice); cleanGraph / coverageCutoff = the pre-Rock-Band cleaning of run2.c (tip clipping, Tour Bus correctGraph, clipTipsHard, -cov_cutoff). Not modelled: correctGraphLocally is a Pebble step (needs the explicit node/arc graph, R4-WP8b), reference reads, read-start annotations, Velvet's roadmap marker order, consensus of the aligned long reads (a TODO in the source).")]
     public static RepeatResolutionResult ResolveRepeatsWithLongReads(
         [Description("Long reads that are tracked along the graph (Velvet velveth -long).")] string[] longReads,
         [Description("k-mer size (>= 2, odd recommended).")] int k,
         [Description("Expected k-mer coverage of unique regions > 0 (Velvet -exp_cov).")] double expectedCoverage,
         [Description("Optional short reads that contribute to the graph and its coverage (velveth -short).")] string[]? shortReads = null,
         [Description("Velvet -long_mult_cutoff (default 2): minimum number of long reads required to merge two nodes.")] int longMultCutoff = 2,
-        [Description("Contigs shorter than this are dropped (default 0).")] int minContigLength = 0)
+        [Description("Contigs shorter than this are dropped (default 0).")] int minContigLength = 0,
+        [Description("Velvet -long_cov_cutoff: nodes with long-read coverage / length below it are removed before Rock Band (negative = off, default).")] double longCoverageCutoff = -1,
+        [Description("Velvet -cov_cutoff (0 = off): nodes with total k-mer coverage / length below it are removed.")] double coverageCutoff = 0,
+        [Description("Run Velvet's graph cleaning first (tip clipping, Tour Bus, clipTipsHard; default false).")] bool cleanGraph = false)
     {
         if (longReads is null)
             throw new ArgumentException("Long reads cannot be null", nameof(longReads));
         var contigs = global::Seqeron.Genomics.Alignment.SequenceAssembler.ResolveRepeatsWithLongReads(
-            shortReads ?? Array.Empty<string>(), longReads, k, expectedCoverage, longMultCutoff, minContigLength);
+            shortReads ?? Array.Empty<string>(), longReads, k, expectedCoverage, longMultCutoff, minContigLength, longCoverageCutoff, coverageCutoff, cleanGraph);
         var stats = global::Seqeron.Genomics.Alignment.SequenceAssembler.CalculateStats(contigs, 0);
         return new RepeatResolutionResult(contigs.ToArray(), contigs.Count, stats.LongestContig, stats.TotalLength);
     }
@@ -1584,7 +1618,13 @@ public class AlignmentTools
         [Description("--gbar, no gap within this many read positions of either read end (default 4, >= 1).")] int gapBarrier = 4,
         [Description("--ma match bonus (local only; default 2). Omit for the mode default.")] int? matchBonus = null,
         [Description("--score-min function 'T,constant,coefficient', e.g. 'L,-0.6,-0.6' (end-to-end default) or 'G,20,8' (local default); omit for the mode default.")] string? scoreMin = null,
-        [Description("--n-ceil fraction of the read length (default 0.15). Omit for the default.")] double? nCeilFraction = null)
+        [Description("--n-ceil fraction of the read length (default 0.15). Omit for the default.")] double? nCeilFraction = null,
+        [Description("Use the Bowtie 2 heuristic search (exact/1-mismatch end-to-end hits, -L/-i seeds, -D/-R extension, deterministic RandomSource, AlnSetSumm second best) instead of the exhaustive placement (default false; end-to-end only).")] bool heuristic = false,
+        [Description("Read name for the per-read random seed (genRandSeed, the part before '/'); heuristic only (default empty).")] string? readName = null,
+        [Description("-L seed length 1..32 (heuristic; default 22).")] int seedLength = 22,
+        [Description("-D consecutive failed extensions before giving up (heuristic; default 15).")] int failStreak = 15,
+        [Description("-R re-seed rounds (heuristic; default 2).")] int reseeds = 2,
+        [Description("--seed global random seed (heuristic; default 0).")] long globalSeed = 0)
     {
         if (reference is null)
             throw new ArgumentException("Reference cannot be null", nameof(reference));
@@ -1592,11 +1632,87 @@ public class AlignmentTools
             throw new ArgumentException("Read cannot be null", nameof(read));
         var placement = BuildPlacement(placementMode, readGapOpen, readGapExtend, refGapOpen, refGapExtend, maxMismatchPenalty,
             minMismatchPenalty, nPenalty, gapBarrier, matchBonus, scoreMin, false, nCeilFraction)!;
+        if (heuristic)
+            placement = placement with { Heuristic = BuildHeuristic(seedLength, failStreak, reseeds, globalSeed) };
         var a = global::Seqeron.Genomics.Alignment.SequenceAssembler.AlignRead(
-            reference, read, placement, includeReverseComplement, quality, phredOffset);
+            reference, read, placement, includeReverseComplement, quality, phredOffset, readName);
         return a is { } r
             ? new AlignReadResult(true, r.Position, r.ReferenceEnd, r.Reverse, r.Cigar, r.Score, r.SecondBestScore, r.Mapq, r.Matches)
             : new AlignReadResult(false, 0, 0, false, null, 0, null, 0, 0);
+    }
+
+    private static global::Seqeron.Genomics.Alignment.SequenceAssembler.Bowtie2SearchOptions BuildHeuristic(int seedLength, int failStreak, int reseeds, long globalSeed)
+    {
+        if (globalSeed is < 0 or > uint.MaxValue)
+            throw new ArgumentException("globalSeed must be within [0, 4294967295].", nameof(globalSeed));
+        return new global::Seqeron.Genomics.Alignment.SequenceAssembler.Bowtie2SearchOptions
+        {
+            SeedLength = seedLength,
+            FailStreak = failStreak,
+            Rounds = reseeds,
+            GlobalSeed = (uint)globalSeed,
+        };
+    }
+
+    [McpServerTool(Name = "align_read_pair", Title = "Reads — Align One Read Pair (Bowtie 2 heuristic, paired-end)", ReadOnly = true)]
+    [Description("Aligns a read pair with the Bowtie 2 paired-end heuristic: both mates are searched as anchors (shared RandomSource seeded with the xor of the two read seeds, seed interval +20 %, -D halved, one seed round), each anchor alignment triggers mate rescue in the -I/-X window (PairedEndPolicy::otherMate; --fr/--rf/--ff, --dovetail, --no-contain, --no-overlap), concordant pairs are chosen by summed score (ties shuffled with the random source) and both mates get the pair MAPQ (BowtieMapq2 on the best / second-best concordant pair score, perfect and minimum scores summed). kind = concordant (SAM flag 0x2, TLEN from the extreme coordinates, sign by the upstream mate), discordant (one unique alignment per mate that is not concordant) or unpaired (each mate on its own, --no-mixed suppresses them); null mates are unaligned; aligned = false when nothing aligns. XS = best unchosen alignment of the mate. End-to-end only; the DP tie-breaking inside a rectangle is deterministic (Bowtie 2 uses its random source).")]
+    public static AlignReadPairResult AlignReadPair(
+        [Description("Reference sequence.")] string reference,
+        [Description("Mate 1 as sequenced.")] string read1,
+        [Description("Mate 2 as sequenced.")] string read2,
+        [Description("Name of mate 1 (read seed; part before '/').")] string name1 = "",
+        [Description("Name of mate 2.")] string name2 = "",
+        [Description("Phred+33 qualities of mate 1 (same length) or omit.")] string? quality1 = null,
+        [Description("Phred+33 qualities of mate 2 or omit.")] string? quality2 = null,
+        [Description("-I minimum fragment length (default 0).")] int minFragment = 0,
+        [Description("-X maximum fragment length (default 500).")] int maxFragment = 500,
+        [Description("Mate orientation 'fr' (default), 'rf', 'ff' or 'rr'.")] string orientation = "fr",
+        [Description("--dovetail (default false).")] bool dovetail = false,
+        [Description("false = --no-contain (default true).")] bool contain = true,
+        [Description("false = --no-overlap (default true).")] bool overlap = true,
+        [Description("false = --no-mixed: no unpaired mate alignments (default true).")] bool mixed = true,
+        [Description("false = --no-discordant (default true).")] bool discordant = true,
+        [Description("-L seed length 1..32 (default 22).")] int seedLength = 22,
+        [Description("-D (default 15; halved for pairs).")] int failStreak = 15,
+        [Description("-R re-seed rounds (default 2; halved, rounded up, for pairs).")] int reseeds = 2,
+        [Description("--seed global random seed (default 0).")] long globalSeed = 0)
+    {
+        if (reference is null)
+            throw new ArgumentException("Reference cannot be null", nameof(reference));
+        if (read1 is null)
+            throw new ArgumentException("Read1 cannot be null", nameof(read1));
+        if (read2 is null)
+            throw new ArgumentException("Read2 cannot be null", nameof(read2));
+        var orient = (orientation ?? "fr").Trim().ToLowerInvariant() switch
+        {
+            "fr" => global::Seqeron.Genomics.Alignment.SequenceAssembler.PairOrientation.ForwardReverse,
+            "rf" => global::Seqeron.Genomics.Alignment.SequenceAssembler.PairOrientation.ReverseForward,
+            "ff" => global::Seqeron.Genomics.Alignment.SequenceAssembler.PairOrientation.ForwardForward,
+            "rr" => global::Seqeron.Genomics.Alignment.SequenceAssembler.PairOrientation.ReverseReverse,
+            _ => throw new ArgumentException("orientation must be 'fr', 'rf', 'ff' or 'rr'.", nameof(orientation)),
+        };
+        var placement = new global::Seqeron.Genomics.Alignment.SequenceAssembler.ReadPlacementOptions
+        {
+            Heuristic = BuildHeuristic(seedLength, failStreak, reseeds, globalSeed),
+        };
+        var policy = new global::Seqeron.Genomics.Alignment.SequenceAssembler.Bowtie2PairedEndPolicy
+        {
+            Orientation = orient,
+            MinFragment = minFragment,
+            MaxFragment = maxFragment,
+            Dovetail = dovetail,
+            Contain = contain,
+            Overlap = overlap,
+            Mixed = mixed,
+            Discordant = discordant,
+        };
+        var r = global::Seqeron.Genomics.Alignment.SequenceAssembler.AlignReadPair(
+            reference, read1, read2, placement, policy, name1, name2, quality1, quality2);
+        static AlignReadPairMateDto? Mate(global::Seqeron.Genomics.Alignment.SequenceAssembler.MateAlignment? m) =>
+            m is { } x ? new AlignReadPairMateDto(x.Position, x.ReferenceEnd, x.Reverse, x.Cigar, x.Score, x.SecondBestScore, x.Mapq, x.TemplateLength, x.SamFlag) : null;
+        return r is null
+            ? new AlignReadPairResult(false, null, null, null, null, null)
+            : new AlignReadPairResult(true, r.Kind.ToString().ToLowerInvariant(), Mate(r.Mate1), Mate(r.Mate2), r.PairScore, r.SecondBestPairScore);
     }
 
     [McpServerTool(Name = "place_read_pairs", Title = "Assembly — Place Read Pairs on Contigs (SSPACE mapping step)", ReadOnly = true)]

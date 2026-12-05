@@ -14,11 +14,11 @@ Velvet Pebble read-pair repeat resolution on the de Bruijn graph (Zerbino, Birne
 
 ## Description
 
-Nodes are the unitigs of the double-stranded k-mer graph of all reads; unique nodes follow `isUniqueSolexa` (length > 50 k-mers, coverage against `expectedCoverage` = Velvet `-exp_cov`). Both mates of every pair are placed on the nodes; read-pair connections (distance and variance from the insert size) are kept when they have at least `minPairCount` pairs (`-min_pair_count`) and at least `pairedExpFraction` (`-paired_exp_fraction`) of the expected count. From every unique node (and its twin) the nodes within insert distance are explored, the unique consistent path through repeat nodes is absorbed and the next unique node is merged, joining unique nodes through the repeat; repeated to convergence. Pairs are FR (read 1 forward, read 2 on the opposite strand); `insertLength` is the fragment length (`-ins_length`). Not modelled: `correctGraphLocally`, single-read connections, gap jumps, mate-pair libraries (long reads / Rock Band: see `resolve_repeats_with_long_reads`).
+Nodes are the unitigs of the double-stranded k-mer graph of all reads; unique nodes follow `isUniqueSolexa` (length > 50 k-mers, coverage against `expectedCoverage` = Velvet `-exp_cov`). Both mates of every pair are placed on the nodes; read-pair connections (distance and variance from the insert size) are kept when they have at least `minPairCount` pairs (`-min_pair_count`) and at least `pairedExpFraction` (`-paired_exp_fraction`) of the expected count. From every unique node (and its twin) the nodes within insert distance are explored, the unique consistent path through repeat nodes is absorbed and the next unique node is merged, joining unique nodes through the repeat; repeated to convergence. Pairs are FR (read 1 forward, read 2 on the opposite strand); `insertLength` is the fragment length (`-ins_length`). Single-read connections (`projectFromSingleRead`, `singleReadConnections`, always on in Velvet), `-scaffolding` gap jumps (`scaffolding`: a node without a clear path is joined to its opposite node of smaller |id| through `max(estimated gap, 10)` N), a second library (`pairs2`, `insertLength2`, `insertStdDev2`; Velvet categories, 1 + number of libraries Pebble rounds), mate-pair (shadow) libraries (`matePair[2]` = `-shortMatePaired[2]`) and circularised same-strand libraries (`sameStrand[2]`: the first read of each pair is reverse-complemented, Velvet manual 4.1.2) are modelled; `cleanGraph` / `coverageCutoff` run Velvet's pre-resolution cleaning (the DBG unit's tip clipping, Tour Bus, `clipTipsHard`, `-cov_cutoff`). Not modelled: `correctGraphLocally` (needs the explicit node/arc graph, R4-WP8b), dubious reads (reads on removed nodes simply no longer map), the incremental local-scaffold recentering, long reads (see `resolve_repeats_with_long_reads`); Velvet 1.2.10 has no `max_gap` parameter.
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L31](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L31)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L63](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L63)
 - Algorithm: [De Bruijn Graph Assembly](../../../algorithms/Assembly/De_Bruijn_Graph_Assembly.md) (section 5.3.2)
 
 ## Input Schema
@@ -34,6 +34,17 @@ Nodes are the unitigs of the double-stranded k-mer graph of all reads; unique no
 | `pairedExpFraction` | number | No | `-paired_exp_fraction` (default 0.1). |
 | `minContigLength` | integer | No | Contigs shorter than this are dropped (default 0). |
 | `extraReads` | array<string> | No | Additional unpaired reads contributing to the graph. |
+| `singleReadConnections` | boolean | No | Single-read (direct) connections, `projectFromSingleRead` (default true). |
+| `scaffolding` | boolean | No | `-scaffolding` (default true): N gap jumps. |
+| `matePair` | boolean | No | Library 1 is a mate-pair (shadow) library, `-shortMatePaired yes` (default false). |
+| `sameStrand` | boolean | No | Library 1 reads are same-strand (circularisation): the first read of each pair is reverse-complemented (default false = FR). |
+| `pairs2` | array<object> | No | Second library read pairs (`-shortPaired2`). |
+| `insertLength2` | number | No | Second library fragment length > 0 (`-ins_length2`), required with `pairs2`. |
+| `insertStdDev2` | number | No | Second library standard deviation > 0 (`-ins_length2_sd`), required with `pairs2`. |
+| `matePair2` | boolean | No | Second library is a mate-pair library (`-shortMatePaired2 yes`). |
+| `sameStrand2` | boolean | No | Second library reads are same-strand (circularisation). |
+| `cleanGraph` | boolean | No | Run tip clipping, Tour Bus and `clipTipsHard` before Pebble (default false). |
+| `coverageCutoff` | number | No | `-cov_cutoff` (0 = off). |
 
 ## Output Schema
 
@@ -44,8 +55,8 @@ Nodes are the unitigs of the double-stranded k-mer graph of all reads; unique no
 | Code | Message |
 |------|---------|
 | - | ArgumentException: pairs is null |
-| - | ArgumentOutOfRangeException: k < 2, insertLength / insertStdDev / expectedCoverage <= 0, negative minPairCount / pairedExpFraction / minContigLength |
+| - | ArgumentOutOfRangeException: k < 2, insertLength / insertStdDev / expectedCoverage <= 0, insertLength2 / insertStdDev2 <= 0 with pairs2, negative minPairCount / pairedExpFraction / minContigLength / coverageCutoff |
 
 ## Examples
 
-A genome `A-R-B-spacer-C-R-D` with a 40 bp repeat R, 30 bp FR pairs from 200 +- 15 bp fragments, k = 15: the unitigs (A, B+spacer+C, D, R) become one contig through the repeat plus the repeat (test `Binding_DelegatesToCore_AndJoinsThroughRepeat`; oracle `tools/review/oracles/B10/pebble_oracle.py`).
+A genome `A-R-B-spacer-C-R-D` with a 40 bp repeat R, 30 bp FR pairs from 200 +- 15 bp fragments, k = 15: the unitigs (A, B+spacer+C, D, R) become one contig through the repeat plus the repeat (test `Binding_DelegatesToCore_AndJoinsThroughRepeat`; oracles `tools/review/oracles/B10/pebble_oracle.py` and `pebble_ext_oracle.py`). A coverage hole bridged only by pairs gives `left + N...N + right` with `max(gap, 10)` N (test `Binding_SecondLibraryAndOptions_DelegateToCore_AndJumpMakesAGap`).

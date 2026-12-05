@@ -279,7 +279,7 @@ Tests (`Unit/Alignment/SequenceAssembler_ReadPairLinks_Tests`): `BuildScaffoldLi
 
 ## R1-WP31 addendum
 
-Read-pair repeat resolution on the de Bruijn graph (Velvet Pebble) is specified in ASSEMBLY-DBG-001 (`ResolveRepeatsWithReadPairs`); the contig-level SSPACE scaffolding of this unit is unchanged. Gap jumps of Velvet `-scaffolding` are not modelled.
+Read-pair repeat resolution on the de Bruijn graph (Velvet Pebble) is specified in ASSEMBLY-DBG-001 (`ResolveRepeatsWithReadPairs`); the contig-level SSPACE scaffolding of this unit is unchanged. (R4-WP7: the gap jumps of Velvet `-scaffolding` are now modelled, see the R4-WP7b/d addendum.)
 
 ## R2-WP4 addendum (2026-12-04): Huson §6 combinatorial constraints (A19-15, F291)
 
@@ -317,3 +317,8 @@ Long-read repeat resolution on the de Bruijn graph (Velvet Rock Band, `readCoher
 
 Behaviour: `TransitiveReduceLinks` restricts the alternating-path search to the biconnected component (Hopcroft-Tarjan edge blocks of the contig-mate-pair graph) of the reduced edge, as Huson et al. 2002 section 2.3 describes; the result is unchanged, the search is smaller (algorithm doc Scaffolding.md section 5.6). No new option. Evidence: R4-WP8 addendum.
 Tests (`SequenceAssembler_HusonBiconnected_Tests`): `TransitiveReduction_BiconnectedPruning_MatchesIndependentOracle_400Graphs` (reduced lists and path-extension counts identical with and without pruning; pruned search smaller in > 100 graphs, reduction removes links in > 100), `TransitiveReduction_PublicApi_IsThePrunedSearch`, `BiconnectedEdgeBlocks_TwoTrianglesSharingAVertex_AreTwoBlocks`, `BiconnectedEdgeBlocks_ParallelEdgesShareABlock_AndASelfLoopHasNone`, `TransitiveReduction_PathThroughAnotherBlock_IsNeverNeeded_AndPruningSkipsIt`, `TransitiveReduction_RandomGraphs_PrunedEqualsUnpruned_Property` (400 graphs). Oracle `tools/review/oracles/B10/huson_biconnected_oracle.py`; data `TestData/Assembly/scaffold_huson_biconnected_oracle.jsonl`.
+
+## R4-WP7b/d addendum (2026-12-05): Velvet Pebble gap jumps and libraries
+
+`-scaffolding` N jumps, second / mate-pair libraries and same-strand orientation of the de Bruijn Pebble port are specified in ASSEMBLY-DBG-001 (R4-WP7b/c/d addendum; tests `SequenceAssembler_PebbleExtensions_Tests`). The contig-level SSPACE scaffolding of this unit is unchanged.
+

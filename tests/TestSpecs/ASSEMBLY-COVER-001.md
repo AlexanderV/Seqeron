@@ -264,3 +264,8 @@ A19-20 `SequenceAssembler_BowtieMapqLocal_R2WP6_Tests.BowtieMapq2_LocalMode_Matc
 ## R3-WP2 addendum — F343 (A20-5) — `CalculateCoverage` default placement = Bowtie 2 gapped end-to-end
 
 Tests: SequenceAssembler_CalculateCoverage_Tests.CalculateCoverage_DefaultPlacement_IsBowtie2GappedEndToEnd_UngappedStaysExplicit; MCP CalculateCoverage_DefaultPlacementMode_IsGappedEndToEnd_UngappedIsExplicit.
+
+
+## R4-WP10 tests (2026-12-05): Bowtie 2 heuristic search and paired-end (F570-F573)
+
+`SequenceAssembler_Bowtie2Heuristic_R4WP10_Tests`: `RandomSource_MatchesRandomSourceH`, `ReadSeed_MatchesGenRandSeed`, `Heuristic_MatchesIndependentTranscription_OnAllCases` (220 cases, oracle `bowtie2_heuristic_oracle.py`), `Heuristic_AgreesWithExhaustiveModel_OnSimulatedReads` (same score >= 90 %; measured 158/158, position 151/158), `Heuristic_IsDeterministicPerReadName_AndUnalignedWhenNoSeedHits`, `HeuristicOptions_AreValidated`. `SequenceAssembler_Bowtie2Paired_R4WP10_Tests`: `AlignReadPair_MatchesIndependentTranscription_OnAllCases` (180 pairs: concordant / discordant / unpaired / unaligned; positions, CIGARs, scores, pair MAPQ, second-best pair, TLEN, XS), `AlignReadPair_ConcordantFlagsAndTemplateLength` (FLAG 99/147, TLEN +-300, `-X 200` -> discordant), `AlignReadPair_RequiresHeuristicOption_AndValidatesPolicy`. MCP: `AssemblyToolsR4Wp10Tests` (`align_read` heuristic option, `align_read_pair`, argument validation). Documented limitation: the exhaustive model stays the default (no Bowtie 2 binary to compare with).

@@ -271,3 +271,8 @@ Default flip: the tests that locked `-comp_based_stats 0` behaviour (`GenomeAsse
 ## R4-WP11a addendum (2026-12-05): GenomeScope `--transform_exp` (A21-41, F552)
 
 `GenomeAssemblyAnalyzer_GenomeScopeTransform_Tests` (oracle `genomescope_fit_oracle.py ... transform`, 8 spectra, t = 0, 2, 3, 4): `Corpus_HasEightSpectra_WithVariedExponents`, `Fit_TransformExp_MatchesPythonOracle` x 8, `Fit_TransformExp_RecoversPlantedParameters` x 8, `TransformExp_One_IsTheDefault`, `TransformExp_OutOfRange_Throws`, `TransformExp_ChangesTheDeviance_ButNotTheTotals`. MCP: `FitGenomeScope_TransformExp_IsForwarded_AndValidated`.
+
+
+## R4-WP10 tests (2026-12-05): miniprot chaining (F575)
+
+`GenomeAssemblyAnalyzer_MiniprotChain_R4WP10_Tests`: `ChainMiniprotAnchors_MatchesOracle_OnAllCases` (140 simulated anchor sets, oracle `miniprot_chain_oracle.py` = independent transcription of `chain.c`; chain scores, counts and anchors), `ChainMiniprotAnchors_ColinearAnchors_FormOneChain_AndValidatesInput`.

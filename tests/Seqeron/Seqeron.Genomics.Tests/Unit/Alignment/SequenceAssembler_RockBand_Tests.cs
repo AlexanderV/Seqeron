@@ -83,7 +83,7 @@ public class SequenceAssembler_RockBand_Tests
         {
             int k = row.GetProperty("k").GetInt32();
             double cov = row.GetProperty("expCov").GetDouble();
-            var unitigs = ResolveRepeatsWithReadPairs(Strs(row, "reads"), [], k, 200, 15, cov); // no pairs: the unresolved unitig graph
+            var unitigs = ResolveRepeatsWithReadPairs(Strs(row, "reads"), [], k, 200, 15, cov, singleReadConnections: false, scaffolding: false); // no pairs, no single-read evidence, no jumps: the unresolved unitig graph (R4-WP7b/d: Velvet's defaults would also use the reads' own connections)
             Assert.That(Run(row, []), Is.EqualTo(unitigs), $"case {row.GetProperty("id").GetInt32()}");
         }
     }

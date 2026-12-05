@@ -74,6 +74,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "quality_trim_index",
         "transitive_reduce_links",
         "align_read",
+        "align_read_pair",
         "bowtie_min_score",
         "clean_string_graph",
         "gap_observation_std_dev",

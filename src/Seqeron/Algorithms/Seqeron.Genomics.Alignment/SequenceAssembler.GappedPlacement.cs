@@ -122,6 +122,13 @@ public static partial class SequenceAssembler
         /// <summary>samtools depth <c>-J</c>: count the reference positions of deletions (CIGAR D). Default false (not counted).</summary>
         public bool IncludeDeletions { get; init; }
 
+        /// <summary>
+        /// Opt-in Bowtie 2 heuristic search (<see cref="Bowtie2SearchOptions"/>: exact / 1-mismatch end-to-end hits, <c>-L 22 -i S,1,1.15 -N 0</c> seeds,
+        /// <c>-D 15 -R 2</c> extension, deterministic <c>RandomSource</c> prioritisation, <c>AlnSetSumm</c> second best) instead of the exhaustive
+        /// placement; null (default) keeps the exhaustive model. End-to-end mode only.
+        /// </summary>
+        public Bowtie2SearchOptions? Heuristic { get; init; }
+
         /// <summary>Bowtie 2 <c>--end-to-end</c> defaults (also the default placement of <c>CalculateCoverage</c> and <c>PlaceReadPairs</c>).</summary>
         public static ReadPlacementOptions EndToEnd { get; } = new();
 
@@ -154,6 +161,12 @@ public static partial class SequenceAssembler
         internal void Validate(bool allowUngapped = false)
         {
             if (!Enum.IsDefined(Mode)) throw new ArgumentException("Unknown placement mode.");
+            if (Heuristic is not null)
+            {
+                Heuristic.Validate();
+                if (Mode != PlacementMode.EndToEnd) throw new ArgumentException("Heuristic: the Bowtie 2 heuristic search is implemented for end-to-end mode only.");
+            }
+
             if (Mode == PlacementMode.Ungapped && !allowUngapped)
                 throw new ArgumentException("Mode: the ungapped placement is available only for CalculateCoverage.");
             if (ReadGapOpen < 0 || RefGapOpen < 0) throw new ArgumentException("ReadGapOpen: Gap open penalties must be >= 0.");
@@ -194,12 +207,12 @@ public static partial class SequenceAssembler
     /// <param name="phredOffset">ASCII offset of <paramref name="quality"/>.</param>
     public static ReadAlignment? AlignRead(
         string reference, string read, ReadPlacementOptions options, bool includeReverseComplement = true,
-        string? quality = null, int phredOffset = PhredAsciiOffset) =>
-        AlignReadCore(reference, read, options, includeReverseComplement, quality, phredOffset, useSeedIndex: true);
+        string? quality = null, int phredOffset = PhredAsciiOffset, string? readName = null) =>
+        AlignReadCore(reference, read, options, includeReverseComplement, quality, phredOffset, useSeedIndex: true, readName);
 
     internal static ReadAlignment? AlignReadCore(
         string reference, string read, ReadPlacementOptions options, bool includeReverseComplement,
-        string? quality, int phredOffset, bool useSeedIndex)
+        string? quality, int phredOffset, bool useSeedIndex, string? readName = null)
     {
         ArgumentNullException.ThrowIfNull(reference);
         ArgumentNullException.ThrowIfNull(read);
@@ -207,7 +220,7 @@ public static partial class SequenceAssembler
         options.Validate();
         IReadOnlyList<byte>? phred = quality is null ? null : new QualitySequence(read, quality, phredOffset).Qualities;
         var ctx = new PlacementContext(reference, useSeedIndex);
-        var hit = PlaceReadGapped(ctx, read, phred, 1, includeReverseComplement, false, 0, options, out int? second, out int mapq, alwaysSecond: true);
+        var hit = PlaceReadGapped(ctx, read, phred, 1, includeReverseComplement, false, 0, options, out int? second, out int mapq, alwaysSecond: true, readName);
         return hit is null ? null : new ReadAlignment(hit.RefStart, hit.RefEnd, hit.Reverse, hit.Cigar, hit.Score, second, mapq, hit.Matches);
     }
 
@@ -617,12 +630,15 @@ public static partial class SequenceAssembler
 
     private static GappedHit? PlaceReadGapped(
         PlacementContext ctx, string read, IReadOnlyList<byte>? phred, int minOverlap, bool bothStrands,
-        bool excludeMultiMapped, int minMapq, ReadPlacementOptions o, out int? secondBest, out int mapq, bool alwaysSecond = false)
+        bool excludeMultiMapped, int minMapq, ReadPlacementOptions o, out int? secondBest, out int mapq, bool alwaysSecond = false,
+        string? readName = null)
     {
         secondBest = null; mapq = 0;
         int length = read.Length;
         if (length == 0 || ctx.Upper.Length == 0) return null;
         o.Validate();
+        if (o.Heuristic is not null)
+            return PlaceReadHeuristic(ctx, read, phred, readName, minOverlap, bothStrands, excludeMultiMapped, minMapq, o, out secondBest, out mapq);
 
         string fwd = SequenceExtensions.ToUpperAscii(read);
         var penalty = new int[length];

@@ -1,8 +1,36 @@
 namespace Seqeron.Genomics.Alignment;
 
+/// <summary>
+/// Orientation of a read-pair library as Velvet expects it (Velvet manual 4.1.2 "Concerning read orientation": paired-end reads come from opposite
+/// strands facing each other; reads "from circularisation (i.e. from the same strand)" must have the first read of each pair replaced by its reverse
+/// complement before <c>velveth</c>).
+/// </summary>
+public enum ReadPairOrientation
+{
+    /// <summary>Inward facing pair (paired-end, forward-reverse); the reads are used as given.</summary>
+    ForwardReverse,
+    /// <summary>Same-strand pair (circularised mate-pair library): the first read of each pair is replaced by its reverse complement.</summary>
+    SameStrand
+}
+
+/// <summary>
+/// A short-read library for <see cref="SequenceAssembler.ResolveRepeatsWithLibraries"/>
+/// (Velvet read category: <c>-shortPaired</c> / <c>-shortPaired2</c>, <c>-ins_length[2]</c>, <c>-ins_length[2]_sd</c>, <c>-shortMatePaired[2]</c>).
+/// </summary>
+/// <param name="Pairs">Index pairs into the read list (mate 1, mate 2).</param>
+/// <param name="InsertLength">Fragment length &gt; 0 (<c>-ins_length</c>).</param>
+/// <param name="InsertStdDev">Fragment length standard deviation &gt; 0 (<c>-ins_length_sd</c>; Velvet's default is insert/10).</param>
+/// <param name="MatePair">Velvet <c>-shortMatePaired yes</c> ("shadow" library): its pairs are projected in a separate pass after the paired-end connections and skipped where a clean, supported connection in the opposite orientation exists; the library joins the Pebble rounds from its own round on.</param>
+/// <param name="Orientation">Read orientation of the library (see <see cref="ReadPairOrientation"/>).</param>
+public sealed record PebbleLibrary(IReadOnlyList<(int Read1, int Read2)> Pairs, double InsertLength, double InsertStdDev,
+    bool MatePair = false, ReadPairOrientation Orientation = ReadPairOrientation.ForwardReverse);
+
 public static partial class SequenceAssembler
 {
     #region Read-pair repeat resolution (Velvet Pebble)
+
+    /// <summary>Velvet <c>CATEGORIES</c> (default build): number of short-read libraries.</summary>
+    public const int PebbleMaxLibraries = 2;
 
     /// <summary>
     /// Resolves repeats of the de Bruijn graph with paired reads after Velvet's <b>Pebble</b> (Zerbino 2009; Velvet 1.2.10
@@ -12,11 +40,11 @@ public static partial class SequenceAssembler
     /// <item><description><b>Nodes</b>: the unitigs of the double-stranded k-mer graph (each with its twin = reverse complement); node length is the number of k-mers.</description></item>
     /// <item><description><b>Unique nodes</b> (<c>isUniqueSolexa</c>): length &gt; 50 and <c>ln2/2 + L/(2E)·(E² − d²/2) &gt; 5</c> with <c>d</c> = total k-mer coverage / L and <c>E</c> = <paramref name="expectedCoverage"/> (Velvet <c>-exp_cov</c>, k-mer coverage).</description></item>
     /// <item><description><b>Read to node mapping</b> (<c>readToNode</c>): every read is placed on every node it lies on (read start: position, offset 0; read entering a node: position −1, offset = read index where the node starts).</description></item>
-    /// <item><description><b>Connections</b> (<c>projectFromReadPair</c>, <c>createConnection</c>, <c>readjustConnection</c>): each unique node is connected to the nodes carrying the mates of its reads with distance = insert + position terms and variance-weighted merging; unreliable connections are dropped (<c>testConnection</c>: ≥ <paramref name="minPairCount"/> pairs and ≥ <paramref name="pairedExpFraction"/> of the expected count).</description></item>
-    /// <item><description><b>Pebble</b> (<c>expandLongNode</c>): from every unique node and its twin, mark the nodes within insert distance (<c>markInterestingNodes</c>), pick the closest marked unique node (<c>findOppositeNode</c>), follow the priority path of marked nodes (<c>pathIsClear</c>) and absorb the path (<c>pushNeighbours</c>) — repeat nodes are copied into the extended node, the final unique node is merged and destroyed; iterate to convergence; then 1-1 chains are concatenated (<c>concatenateGraph</c>).</description></item>
+    /// <item><description><b>Connections</b> (<c>projectFromReadPair</c>, <c>projectFromSingleRead</c>, <c>createConnection</c>, <c>readjustConnection</c>): each unique node is connected to the nodes carrying the mates of its reads (paired count) and to the nodes the same read also lies on (direct count; <paramref name="singleReadConnections"/>), with distance = insert + position terms and variance-weighted merging; unreliable connections are dropped (<c>testConnection</c>: ≥ <paramref name="minPairCount"/> paired + direct and paired ≥ <paramref name="pairedExpFraction"/> of the expected count, summed over the libraries). Mate-pair ("shadow") libraries are projected in a second pass per library with the conflict test of <c>projectFromReadPair</c> (<c>doMatePairs</c>).</description></item>
+    /// <item><description><b>Pebble</b> (<c>expandLongNode</c>): from every unique node and its twin, mark the nodes within insert distance (<c>markInterestingNodes</c>), pick the closest marked unique node (<c>findOppositeNode</c>), follow the priority path of marked nodes (<c>pathIsClear</c>) and absorb the path (<c>pushNeighbours</c>) — repeat nodes are copied into the extended node, the final unique node is merged and destroyed; iterate to convergence; with <paramref name="scaffolding"/> (Velvet <c>-scaffolding yes</c>, default) a node without a clear path is joined to its opposite node of smaller |id| through <c>max(distance − L/2 − L'/2, 10)</c> N (<c>pushNeighbours</c> <c>force_jumps</c>, <c>appendGap</c>; the opposite node's first k−1 bases are not repeated); the run is repeated for <c>1 + number of paired libraries</c> rounds (<c>run2.c</c> <c>pebbleRounds</c>); then 1-1 chains are concatenated (<c>concatenateGraph</c>).</description></item>
     /// </list>
-    /// Mates are FR pairs (read 1 forward, read 2 on the opposite strand, as sequenced); <paramref name="insertLength"/> is the fragment length (Velvet <c>-ins_length</c>).
-    /// <para><b>Not modelled</b>: <c>correctGraphLocally</c> (local tip/bubble correction), single-read connections across nodes (<c>projectFromSingleRead</c>, direct counts), gap "jumps" of <c>-scaffolding</c>, mate-pair (shadow) libraries and long reads (Rock Band is <see cref="ResolveRepeatsWithLongReads"/>) and the incremental recentering of the local scaffold (the scaffold is rebuilt from the read mappings after each merge); connection / arc iteration order is ascending signed node id (Velvet's depends on its splay tree).</para>
+    /// Mates are FR pairs (read 1 forward, read 2 on the opposite strand, as sequenced) unless the library says <see cref="ReadPairOrientation.SameStrand"/>; <paramref name="insertLength"/> is the fragment length (Velvet <c>-ins_length</c>).
+    /// <para><b>Not modelled</b>: <c>correctGraphLocally</c> (local tip/bubble correction; it needs Velvet's explicit node/arc graph with arc multiplicities and per-arc marker lists, R4-WP8b), dubious-read denouncing, the incremental recentering of the local scaffold (<c>recenterNode</c>, <c>absorbExtensionInScaffold</c>; the scaffold is rebuilt from the read mappings after each merge — reads that start in the first k−1 bases of a node joined through a gap jump are lost to later rebuilds), and long reads (Rock Band is <see cref="ResolveRepeatsWithLongReads"/>); connection / arc iteration order is ascending signed node id (Velvet's depends on its splay tree). Velvet 1.2.10 has no <c>-max_gap</c>/<c>MAX_GAP</c> parameter (<c>-max_gap_count</c> belongs to Tour Bus).</para>
     /// </summary>
     /// <param name="reads">Reads (non-ACGT folded to A).</param>
     /// <param name="pairs">Index pairs into <paramref name="reads"/> (mate 1, mate 2).</param>
@@ -27,52 +55,144 @@ public static partial class SequenceAssembler
     /// <param name="minPairCount">Velvet <c>-min_pair_count</c> (default 5).</param>
     /// <param name="pairedExpFraction">Velvet <c>-paired_exp_fraction</c> (default 0.1).</param>
     /// <param name="minContigLength">Contigs shorter than this are dropped (default 0 = all nodes).</param>
+    /// <param name="singleReadConnections">Velvet always projects single-read (direct) connections; <c>false</c> = the earlier pairs-only behaviour.</param>
+    /// <param name="scaffolding">Velvet <c>-scaffolding</c> (default yes): gap jumps; <c>false</c> = the earlier behaviour without N gaps.</param>
+    /// <param name="cleanGraph">Run Velvet's graph cleaning before Pebble (<c>run2.c</c>: tip clipping, <c>correctGraph</c> = Tour Bus, <c>clipTipsHard</c>; the same functions as <see cref="AssembleDeBruijn(IReadOnlyList{string}, AssemblyParameters?, bool, bool, int, double, bool, bool, int, double, int, bool)"/>); default false = the raw unitig graph of the earlier port.</param>
+    /// <param name="coverageCutoff">Velvet <c>-cov_cutoff</c> (<c>removeLowCoverageNodesAndDenounceDubiousReads</c>; 0 = off). Reads on removed nodes simply no longer map (Velvet marks them dubious and detaches their pairs).</param>
     /// <returns>Contigs (strand-canonical, longest first).</returns>
     public static IReadOnlyList<string> ResolveRepeatsWithReadPairs(
         IReadOnlyList<string> reads, IReadOnlyList<(int Read1, int Read2)> pairs, int k, double insertLength,
         double insertStdDev, double expectedCoverage, int minPairCount = 5, double pairedExpFraction = 0.1,
-        int minContigLength = 0)
+        int minContigLength = 0, bool singleReadConnections = true, bool scaffolding = true, bool cleanGraph = false, double coverageCutoff = 0)
     {
         ArgumentNullException.ThrowIfNull(reads);
         ArgumentNullException.ThrowIfNull(pairs);
         ValidateDeBruijnK(k);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(insertLength);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(insertStdDev);
+        return ResolveRepeatsWithLibraries(reads, [new PebbleLibrary(pairs, insertLength, insertStdDev)], k, expectedCoverage,
+            minPairCount, pairedExpFraction, minContigLength, singleReadConnections, scaffolding, cleanGraph, coverageCutoff);
+    }
+
+    /// <summary>
+    /// Pebble with up to <see cref="PebbleMaxLibraries"/> libraries (the pair overload is <see cref="ResolveRepeatsWithReadPairs"/>) (Velvet categories 1 and 2: <c>-ins_length</c>/<c>-ins_length2</c>, <c>-shortMatePaired[2]</c>);
+    /// an empty library list runs the single-read connections alone (<c>-ins_length</c> unset: no paired expectation). See the pair overload for the algorithm.
+    /// </summary>
+    public static IReadOnlyList<string> ResolveRepeatsWithLibraries(
+        IReadOnlyList<string> reads, IReadOnlyList<PebbleLibrary> libraries, int k, double expectedCoverage,
+        int minPairCount = 5, double pairedExpFraction = 0.1, int minContigLength = 0, bool singleReadConnections = true,
+        bool scaffolding = true, bool cleanGraph = false, double coverageCutoff = 0)
+    {
+        ArgumentNullException.ThrowIfNull(reads);
+        ArgumentNullException.ThrowIfNull(libraries);
+        if (double.IsNaN(coverageCutoff) || coverageCutoff < 0)
+            throw new ArgumentOutOfRangeException(nameof(coverageCutoff), coverageCutoff, "The coverage cut-off must be a non-negative number (0 = off).");
+        ValidateDeBruijnK(k);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(expectedCoverage);
         ArgumentOutOfRangeException.ThrowIfNegative(minPairCount);
         ArgumentOutOfRangeException.ThrowIfNegative(pairedExpFraction);
         ArgumentOutOfRangeException.ThrowIfNegative(minContigLength);
-        foreach (var (a, b) in pairs)
-            if (a < 0 || b < 0 || a >= reads.Count || b >= reads.Count || a == b)
-                throw new ArgumentOutOfRangeException(nameof(pairs), "Pair indices must address two different reads.");
+        if (libraries.Count > PebbleMaxLibraries)
+            throw new ArgumentOutOfRangeException(nameof(libraries), $"At most {PebbleMaxLibraries} libraries (Velvet CATEGORIES).");
+        foreach (var lib in libraries)
+        {
+            ArgumentNullException.ThrowIfNull(lib);
+            ArgumentNullException.ThrowIfNull(lib.Pairs);
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(lib.InsertLength);
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(lib.InsertStdDev);
+            foreach (var (a, b) in lib.Pairs)
+                if (a < 0 || b < 0 || a >= reads.Count || b >= reads.Count || a == b)
+                    throw new ArgumentOutOfRangeException(nameof(libraries), "Pair indices must address two different reads.");
+        }
 
         var folded = reads.Select(r => r == null ? string.Empty : FoldToAcgt(r)).ToList();
-        var state = new PebbleGraph(folded, pairs, k, insertLength, insertStdDev, expectedCoverage, minPairCount, pairedExpFraction);
+        foreach (var lib in libraries)
+            if (lib.Orientation == ReadPairOrientation.SameStrand)
+                foreach (var (a, _) in lib.Pairs)
+                    folded[a] = ReverseComplement(folded[a]);
+        var state = new PebbleGraph(folded, libraries, k, expectedCoverage, minPairCount, pairedExpFraction, singleReadConnections, scaffolding, cleanGraph, coverageCutoff);
         return state.Run(minContigLength);
     }
 
-    /// <summary>Velvet Pebble working graph (see <see cref="ResolveRepeatsWithReadPairs"/>).</summary>
+    /// <summary>
+    /// Velvet <c>projectFromSingleRead</c> (<c>scaffold.c</c>): the connections a read that lies on two nodes projects, as (from, to, distance, variance);
+    /// <paramref name="nodeLength"/>/<paramref name="targetLength"/> are in k-mers, <paramref name="position"/>/<paramref name="offset"/> the read marker on
+    /// <paramref name="node"/>, <paramref name="otherPosition"/>/<paramref name="otherOffset"/> the read occurrence on the node whose twin is <paramref name="target"/>
+    /// (−1 = blurred marker), <paramref name="length"/> the read length in k-mers. Integer divisions as in C (<c>Coordinate</c>).
+    /// </summary>
+    private static long SquareOver16(long x) => x * x / 16;
+
+    internal static List<(int From, int To, long Distance, double Variance)> ProjectSingleRead(
+        int node, long nodeLength, int target, long targetLength, long position, long offset, long length, long otherPosition, long otherOffset)
+    {
+        var result = new List<(int, int, long, double)>();
+        long distance = 0;
+        double variance = 1;
+        long nl2 = nodeLength / 2, tl2 = targetLength / 2, half = nl2 + tl2;
+        if (position < 0) variance += SquareOver16(nodeLength);
+        else distance += position - nl2;
+        if (otherPosition < 0) variance += SquareOver16(targetLength);
+        else distance += -otherPosition + tl2;
+        if (otherOffset < 0 || offset < 0) variance += SquareOver16(length);
+        else distance += otherOffset - offset;
+
+        void Add(int a, int b, long d) => result.Add((a, b, d, variance));
+        if (offset > 0 && otherOffset > 0)
+        {
+            if (offset < otherOffset && distance - nl2 - tl2 >= -10) Add(node, target, distance < half ? half : distance);
+            else if (offset > otherOffset && -distance - nl2 - tl2 >= -10) Add(-node, -target, -distance < half ? half : -distance);
+        }
+        else if (offset > 0 && position > 0)
+        {
+            if (distance - offset > -nl2 && distance - offset + length > nl2) Add(node, target, half);
+            else if (distance - offset < -nl2 && distance - offset + length < nl2) Add(-node, -target, half);
+            else { Add(node, target, half); Add(-node, -target, half); }
+        }
+        else if (otherOffset > 0 && otherPosition > 0)
+        {
+            if (-distance - otherOffset > -tl2 && -distance - otherOffset + length > tl2) Add(-node, -target, half);
+            if (-distance - otherOffset < -tl2 && -distance - otherOffset + length < tl2) Add(node, target, half);
+            else { Add(node, target, half); Add(-node, -target, half); }
+        }
+        else { Add(node, target, half); Add(-node, -target, half); }
+        return result;
+    }
+
+    /// <summary>Velvet Pebble working graph (see <see cref="ResolveRepeatsWithLibraries"/>).</summary>
     private sealed class PebbleGraph
     {
         private const int Backtrack = 100; // BACKTRACK_CUTOFF
-        private sealed class Conn { public float D; public float V; public int Direct; public int Paired; public Conn Copy() => (Conn)MemberwiseClone(); }
+        private sealed class Conn { public float D; public float V; public int Direct; public int Paired; public bool Clean; public Conn Copy() => (Conn)MemberwiseClone(); }
 
         private readonly List<string> _reads;
-        private readonly int _k, _ins, _minPair;
-        private readonly double _insVar, _sd, _frac;
+        private readonly int _k, _minPair;
+        private readonly double _frac;
+        private readonly bool _single, _jumps;
+        private readonly int[] _libIns;
+        private readonly double[] _libVar;
+        private readonly double[] _libSd;
+        private readonly bool[] _libShadow;
+        private readonly int _pairedLibs;
+        private int _round; // Velvet PEBBLE_ROUND_NUM during the projection (incremented before testConnection)
         private readonly Dictionary<int, string> _nodes = new();
         private readonly Dictionary<int, long> _cov = new();
         private readonly Dictionary<int, bool> _uniq = new();
         private readonly Dictionary<int, int> _mate = new();
+        private readonly Dictionary<int, int> _lib = new();
 
-        public PebbleGraph(List<string> reads, IReadOnlyList<(int Read1, int Read2)> pairs, int k, double ins, double sd,
-            double expCov, int minPair, double frac)
+        public PebbleGraph(List<string> reads, IReadOnlyList<PebbleLibrary> libs, int k, double expCov, int minPair, double frac,
+            bool singleReads, bool jumps, bool cleanGraph, double coverageCutoff)
         {
-            _reads = reads; _k = k; _ins = (int)ins; _sd = sd; _insVar = sd * sd;
-            _minPair = minPair; _frac = frac;
-            foreach (var (a, b) in pairs) { _mate[a] = b; _mate[b] = a; }
+            _reads = reads; _k = k; _minPair = minPair; _frac = frac; _single = singleReads; _jumps = jumps;
+            _libIns = libs.Select(l => (int)l.InsertLength).ToArray();
+            _libSd = libs.Select(l => l.InsertStdDev).ToArray();
+            _libVar = libs.Select(l => l.InsertStdDev * l.InsertStdDev).ToArray();
+            _libShadow = libs.Select(l => l.MatePair).ToArray();
+            _pairedLibs = libs.Count(l => l.Pairs.Count > 0);
+            for (int li = 0; li < libs.Count; li++)
+                foreach (var (a, b) in libs[li].Pairs) { _mate[a] = b; _mate[b] = a; _lib[a] = li; _lib[b] = li; }
 
-            var built = BuildUnitigNodes(reads, k, expCov);
+            var built = BuildUnitigNodes(reads, k, expCov, cleanGraph, coverageCutoff);
             for (int i = 0; i < built.Count; i++)
             {
                 int id = i + 1;
@@ -120,6 +240,13 @@ public static partial class SequenceAssembler
         {
             var ids = Ids();
             var occ = ids.ToDictionary(i => i, Occurrences);
+            var readOcc = new Dictionary<int, List<(int Node, int Pos, int Off)>>();
+            foreach (int i in ids)
+                foreach (var (r, p, o) in occ[i])
+                {
+                    if (!readOcc.TryGetValue(r, out var l)) readOcc[r] = l = new();
+                    l.Add((i, p, o));
+                }
             var sc = new Dictionary<(int, int), Conn>();
             void Create(int a, int b, int direct, int paired, long dist, double var)
             {
@@ -140,36 +267,69 @@ public static partial class SequenceAssembler
                 }
             }
 
-            foreach (int a in ids)
+            void ProjectPair(int a, int pos, int off, int lib, int mate, bool doMate)
             {
-                if (!U(a)) continue;
-                foreach (var (ridx, pos, off) in occ[a])
+                foreach (var (t, tp, to) in ids.SelectMany(t => occ[t].Where(o => o.Read == mate).Select(o => (t, o.Pos, o.Off))))
                 {
-                    if (!_mate.TryGetValue(ridx, out int mate)) continue;
-                    foreach (int t in ids)
-                        foreach (var (r2, tp, to) in occ[t])
-                        {
-                            if (r2 != mate || t == a || t == -a || (U(t) && t < a)) continue;
-                            long distance = _ins; long variance = (long)_insVar;
-                            if (pos < 0) variance += (long)Len(a) * Len(a) / 16; else distance += pos - off - Len(a) / 2;
-                            if (tp < 0) variance += (long)Len(t) * Len(t) / 16; else distance += tp - to - Len(t) / 2;
-                            if (distance - Len(a) / 2 - Len(t) / 2 < -6 * Math.Sqrt(_insVar)) continue;
-                            if (distance < Len(a) / 2 + Len(t) / 2) distance = Len(a) / 2 + Len(t) / 2;
-                            Create(a, t, 0, 1, distance, variance);
-                        }
+                    if (t == a || t == -a || (U(t) && t < a)) continue;
+                    if (doMate && sc.TryGetValue((-a, -t), out var rev) && rev.Clean && rev.Paired + rev.Direct >= _minPair) continue;
+                    long distance = _libIns[lib]; long variance = (long)_libVar[lib];
+                    if (pos < 0) variance += (long)Len(a) * Len(a) / 16; else distance += pos - off - Len(a) / 2;
+                    if (tp < 0) variance += (long)Len(t) * Len(t) / 16; else distance += tp - to - Len(t) / 2;
+                    if (distance - Len(a) / 2 - Len(t) / 2 < -6 * Math.Sqrt(_libVar[lib])) continue;
+                    if (distance < Len(a) / 2 + Len(t) / 2) distance = Len(a) / 2 + Len(t) / 2;
+                    Create(a, t, 0, 1, distance, variance);
                 }
             }
 
-            var counts = new Dictionary<int, int>();
-            foreach (int a in ids) if (U(a)) counts[a] = occ[a].Count(o => _mate.ContainsKey(o.Read));
+            void ProjectNode(int a, bool doMate, int thisCat)
+            {
+                if (!U(a)) return;
+                foreach (var (ridx, pos, off) in occ[a])
+                {
+                    if (_single && !doMate && readOcc[ridx].Count > 1)
+                    {
+                        long length = _reads[ridx].Length - _k + 1;
+                        long mp = pos < 0 ? -1 : pos, mo = pos < 0 ? -1 : off;
+                        foreach (var (t, tp, to) in readOcc[ridx])
+                        {
+                            int target = -t;
+                            if (target == -a || target == a) continue;
+                            long rp = tp < 0 ? -1 : tp, ro = tp < 0 ? -1 : to;
+                            foreach (var (f, d, dist, var) in ProjectSingleRead(a, Len(a), target, Len(target), mp, mo, length, rp, ro))
+                                Create(f, d, 1, 0, dist, var);
+                        }
+                    }
+                    if (!_mate.TryGetValue(ridx, out int mate)) continue;
+                    int lib = _lib[ridx];
+                    if (_libShadow[lib] && lib > _round) continue;
+                    if (!_libShadow[lib] && !doMate) ProjectPair(a, pos, off, lib, mate, false);
+                    else if (_libShadow[lib] && doMate && lib == thisCat) ProjectPair(a, pos, off, lib, mate, true);
+                }
+            }
+
+            foreach (int a in ids) ProjectNode(a, false, 0);
+            if (_libShadow.Any(s => s))
+                for (int cat = 0; cat < PebbleMaxLibraries; cat++)
+                {
+                    foreach (var c in sc.Values) c.Clean = true;
+                    if (cat >= _libShadow.Length || !_libShadow[cat]) continue;
+                    foreach (int a in ids) ProjectNode(a, true, cat);
+                }
+
+            var counts = new Dictionary<(int Lib, int Node), int>();
+            foreach (int a in ids)
+                if (U(a))
+                    for (int li = 0; li < _libIns.Length; li++)
+                        counts[(li, a)] = occ[a].Count(o => _lib.TryGetValue(o.Read, out int l) && l == li);
             static double Norm(double x) => 0.4 * Math.Exp(-x * x / 2);
             static double NormInt(double x, double y) => (Seqeron.Genomics.Infrastructure.StatisticsHelper.ErfAccurate(0.7 * y) - Seqeron.Genomics.Infrastructure.StatisticsHelper.ErfAccurate(0.7 * x)) / 2;
-            int Expected(int a, int b, Conn c)
+            int Expected(int a, int b, Conn c, int lib)
             {
-                int mu = _ins; double sigma = _sd;
+                int mu = _libIns[lib]; double sigma = _libSd[lib];
                 if (mu <= 0) return 0;
                 long ll, sl, lc;
-                if (Len(a) < Len(b)) { ll = Len(b); sl = Len(a); lc = counts[b]; } else { ll = Len(a); sl = Len(b); lc = counts[a]; }
+                if (Len(a) < Len(b)) { ll = Len(b); sl = Len(a); lc = counts[(lib, b)]; } else { ll = Len(a); sl = Len(b); lc = counts[(lib, a)]; }
                 long D = (long)(c.D - (ll + sl) / 2);
                 double M = (D - mu) / sigma, N = (D + sl - mu) / sigma, O = (D + ll - mu) / sigma, P = (D + sl + ll - mu) / sigma;
                 double left = ((Norm(M) - Norm(N)) - M * NormInt(M, N)) * sigma;
@@ -183,14 +343,16 @@ public static partial class SequenceAssembler
                 foreach (int b in sc.Keys.Where(x => x.Item1 == a).Select(x => x.Item2).OrderBy(x => x).ToList())
                 {
                     if (!sc.TryGetValue((a, b), out var c) || !U(b)) continue;
-                    if (!(c.Paired + c.Direct >= _minPair && c.Paired >= Expected(a, b, c) * _frac))
+                    long total = 0;
+                    for (int li = 0; li < _libIns.Length; li++)
+                        if (!_libShadow[li] || li <= _round + 1) total += Expected(a, b, c, li);
+                    if (!(c.Paired + c.Direct >= _minPair && c.Paired >= total * _frac))
                     {
                         sc.Remove((a, b)); sc.Remove((b, a));
                     }
                 }
             return sc;
         }
-
         private bool Expand(int node)
         {
             bool modified = false;
@@ -280,7 +442,19 @@ public static partial class SequenceAssembler
                     if (U(c0)) { path = p; break; }
                     current = c0;
                 }
-                if (path is null) return modified;
+                if (path is null)
+                {
+                    if (_jumps && hasOpp && Math.Abs(opp) < Math.Abs(node))
+                    {
+                        // pushNeighbours force_jumps: appendGap + absorbExtension(node, oppositeNode); the call still returns false
+                        int gap = dist0 - Len(node) / 2 - Len(opp) / 2;
+                        string joined = Seq(node) + new string('N', gap > 10 ? gap : 10) + Seq(opp)[(_k - 1)..];
+                        _cov[Math.Abs(node)] += _cov[Math.Abs(opp)];
+                        _nodes.Remove(Math.Abs(opp));
+                        _nodes[Math.Abs(node)] = node > 0 ? joined : ReverseComplement(joined);
+                    }
+                    return modified;
+                }
                 var sb = new System.Text.StringBuilder(Seq(node));
                 foreach (int c in path) sb.Append(Seq(c)[(_k - 1)..]);
                 string s = sb.ToString();
@@ -294,15 +468,20 @@ public static partial class SequenceAssembler
 
         public IReadOnlyList<string> Run(int minContigLength)
         {
-            bool modified = true;
-            while (modified)
+            // run2.c: pebbleRounds = 1 + pairedCategories(sequences); PEBBLE_ROUND_NUM counts the rounds
+            for (int round = 0; round <= _pairedLibs; round++)
             {
-                modified = false;
-                foreach (int i in _nodes.Keys.OrderBy(x => x).ToList())
+                _round = round;
+                bool modified = true;
+                while (modified)
                 {
-                    if (!_nodes.ContainsKey(i) || !_uniq[i]) continue;
-                    modified |= Expand(i);
-                    if (_nodes.ContainsKey(i)) modified |= Expand(-i);
+                    modified = false;
+                    foreach (int i in _nodes.Keys.OrderBy(x => x).ToList())
+                    {
+                        if (!_nodes.ContainsKey(i) || !_uniq[i]) continue;
+                        modified |= Expand(i);
+                        if (_nodes.ContainsKey(i)) modified |= Expand(-i);
+                    }
                 }
             }
 
@@ -316,12 +495,19 @@ public static partial class SequenceAssembler
     /// sequence order, each with its total k-mer coverage (both strands) and Velvet's <c>isUniqueSolexa</c> flag (<c>readCoherentGraph.c</c>;
     /// shared by Pebble and Rock Band).
     /// </summary>
-    internal static List<(string Seq, long Cov, bool Unique)> BuildUnitigNodes(IReadOnlyList<string> reads, int k, double expectedCoverage)
+    internal static List<(string Seq, long Cov, bool Unique)> BuildUnitigNodes(IReadOnlyList<string> reads, int k, double expectedCoverage,
+        bool cleanGraph = false, double coverageCutoff = 0)
     {
-        var unitigs = AssembleDeBruijn(reads.ToList(), new AssemblyParameters(KmerSize: k, MinContigLength: 0), true, false, 0, 0, false, false,
+        var unitigs = AssembleDeBruijn(reads.ToList(), new AssemblyParameters(KmerSize: k, MinContigLength: 0), true, cleanGraph, 0, coverageCutoff, false, cleanGraph,
                 arcsFromReadAdjacencyOnly: false)
             .Contigs.Select(c => CanonicalKmer(c))
             .Distinct(StringComparer.Ordinal).OrderBy(c => c, StringComparer.Ordinal).ToList();
+        return DescribeUnitigs(unitigs, reads, k, expectedCoverage);
+    }
+
+    /// <summary>Total k-mer coverage (both strands) and Velvet's <c>isUniqueSolexa</c> flag for each node sequence.</summary>
+    internal static List<(string Seq, long Cov, bool Unique)> DescribeUnitigs(IReadOnlyList<string> unitigs, IReadOnlyList<string> reads, int k, double expectedCoverage)
+    {
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (string r in reads)
             foreach (string s in new[] { r, ReverseComplement(r) })

@@ -261,7 +261,7 @@ Tip clipping (default, `clipTips`) and the coverage cut-off (`coverageCutoff`,
 **Not implemented inside the assembler:** read error correction (a separate pre-processing step, `ErrorCorrectReads`, ASSEMBLY-CORRECT-001; tip clipping, the coverage cut-off and Tour Bus bubble removal above are implemented),
 Velvet's node-splitting remap of unequal-length bubble branches and the fold of palindromic bubbles
 (Deviations 9-10), and repeat resolution with
-long reads (Velvet Rock Band is the opt-in port `ResolveRepeatsWithLongReads`, §5.3.3, without the pre-Rock-Band cleaning steps listed there; paired-end repeat resolution is the opt-in Pebble port
+long reads (Velvet Rock Band is the opt-in port `ResolveRepeatsWithLongReads`, §5.3.3, with `-long_cov_cutoff` and the opt-in pre-resolution cleaning (R4-WP7c); paired-end repeat resolution is the opt-in Pebble port
 `ResolveRepeatsWithReadPairs`, §5.3.2; the paired-end information is also used
 for scaffolding, `BuildScaffoldLinksFromPairs`, Scaffolding.md §5.7.1); **users should rely on:** production assemblers (SPAdes, Velvet)
 for real sequencing data. Iterating over several k is implemented as `AssembleDeBruijnMultiK` (§5.3.1).
@@ -281,26 +281,32 @@ read correction (`CorrectReads`), local assembly with paired reads, read-adjacen
 k-mer here), coverage-based cleaning of later iterations, scaffolding. SPAdes' iteration (previous-k edges fed as long reads) is a different
 rule and is not what is computed.
 
-### 5.3.2 Read-pair repeat resolution - Velvet Pebble (R1-WP31, A2-6c)
+### 5.3.2 Read-pair repeat resolution - Velvet Pebble (R1-WP31, A2-6c; R4-WP7b/c/d, F560-F562)
 
-`ResolveRepeatsWithReadPairs(reads, pairs, k, insertLength, insertStdDev, expectedCoverage, minPairCount = 5, pairedExpFraction = 0.1, minContigLength = 0)`
-is opt-in (`AssembleDeBruijn` is unchanged). Sources read as text (Velvet 1.2.10, `dzerbino/velvet`): `run2.c` (pipeline: `readCoherentGraph` -> `exploitShortReadPairs`),
-`readCoherentGraph.c` (`isUniqueSolexa`: length > 50, `LN2/2 + L/(2E)(E^2 - d^2/2) > 5`, `LN2 = 0.693147`), `scaffold.c` (`projectFromReadPair`, `createConnection`,
-`readjustConnection`, `expectedNumberOfConnections`, `testConnection`, `removeUnreliableConnections`), `shortReadPairs.c` (`markInterestingNodes`,
-`integrateDerivativeDistances`, `pathIsClear`, `pushNeighbours`, `findOppositeNode`, `expandLongNode(s)`). Nodes are the unitigs of the double-stranded
+`ResolveRepeatsWithReadPairs(reads, pairs, k, insertLength, insertStdDev, expectedCoverage, minPairCount = 5, pairedExpFraction = 0.1, minContigLength = 0, singleReadConnections = true, scaffolding = true, cleanGraph = false, coverageCutoff = 0)`
+and `ResolveRepeatsWithLibraries(reads, libraries, k, expectedCoverage, ...)` (up to two `PebbleLibrary` records = Velvet categories, `CATEGORIES` = 2) are opt-in (`AssembleDeBruijn` is unchanged). Sources read as text (Velvet 1.2.10, `dzerbino/velvet`): `run2.c` (pipeline: `readCoherentGraph` -> `exploitShortReadPairs`, `pebbleRounds = 1 + pairedCategories`, `-scaffolding` = `force_jumps`, `-shortMatePaired[N]` = `shadows`),
+`readCoherentGraph.c` (`isUniqueSolexa`: length > 50, `LN2/2 + L/(2E)(E^2 - d^2/2) > 5`, `LN2 = 0.693147`), `scaffold.c` (`projectFromReadPair`, `projectFromSingleRead`, `projectFromShortRead`, `projectFromNode`, `computeNodeToNodeMappings`, `createConnection`,
+`readjustConnection`, `expectedNumberOfConnections`, `testConnection`, `removeUnreliableConnections`, `setAllConnectionsClean`), `shortReadPairs.c` (`markInterestingNodes`,
+`integrateDerivativeDistances`, `pathIsClear`, `pushNeighbours`, `findOppositeNode`, `expandLongNode(s)`, `exploitShortReadPairs`), `graph.c` (`appendGap`, `appendNodeGaps`), `graphStats.c` (`exportLongNodeSequence`: `N` for gap positions), `readSet.c` (`pairedCategories`) and the Velvet manual (3.2.3, 4.1.2, 4.2.1). Nodes are the unitigs of the double-stranded
 k-mer graph (twin = reverse complement, length = k-mer count); every read is placed on the nodes it lies on; connections between unique nodes and the
 nodes carrying their mates get distance `insert + position terms` and a variance-weighted merge (single-precision storage as in Velvet), unreliable ones are
 dropped; from each unique node and its twin the nodes within insert distance are marked, the closest marked unique node is the opposite node, the priority path of
 marked nodes (repeat nodes are copied, `maxRepeat` loop detection, mis-assembly test `extension_distance > distance`) is absorbed, and the final unique node is merged;
-iterated to convergence, then 1-1 chains are concatenated. Oracle `tools/review/oracles/B10/pebble_oracle.py` (independent transcription): 6/6 simulated genomes
-`A-R-B-spacer-C-R-D` (repeat 40 bp longer than the reads, pairs 200 +- 15 bp) identical; the invariant holds: with correct pairs the repeat-split unitigs become one contig
-through the repeat (plus the repeat itself as separate contig, as Velvet outputs it), without pairs the unitigs are returned. **Not modelled:** `correctGraphLocally`,
-single-read connections (`projectFromSingleRead`), `-scaffolding` gap jumps, mate-pair (shadow) libraries and long reads (Rock Band is §5.3.3), and the incremental recentering of the local scaffold
-(the scaffold is rebuilt from the read mappings after every merge); connection/arc order is ascending signed node id. MCP `resolve_repeats_with_read_pairs`.
+iterated to convergence, then 1-1 chains are concatenated.
+
+- **Single-read connections** (R4-WP7b, F560): `projectFromSingleRead` runs for every marker of a unique node whose read lies on more than one node; the read's other occurrences give
+  `createConnection(node, -occurrence node, direct = 1, ...)` with distance / variance from the marker positions and offsets and the six ordering branches of the source (internal `ProjectSingleRead`, oracle-checked on 160 random argument sets that reach every branch). `testConnection` counts `paired + direct >= -min_pair_count`, so a connection from reads alone survives only
+  where the paired expectation is 0 (no library or a short expectation). Port convention: a read marker that merely enters a node is the blurred marker (position and offset -1).
+- **`-scaffolding` jumps** (R4-WP7d, F561): when `pathIsClear` finds no path and the opposite node has a smaller |id|, the node is joined to it through `max(distance - L/2 - L'/2, 10)` N (`appendGap` + `absorbExtension`; `pushNeighbours` returns false after a jump, as in the source; gaps shorter than 10 are written as 10 N, manual 4.2.1). The opposite node's first k-1 bases are not repeated (descriptor concatenation).
+- **Libraries** (R4-WP7d, F562): `PebbleLibrary(pairs, insertLength, insertStdDev, matePair, orientation)`; the expected paired count of `testConnection` is summed over the libraries; mate-pair (shadow) libraries are projected in a separate pass per library (`doMatePairs`) and skipped where a `clean` connection of the opposite orientation with `paired + direct >= -min_pair_count` exists (`setAllConnectionsClean`); they join the rounds from their own round on (`PEBBLE_ROUND_NUM`; `testConnection` sees the round already incremented). Rounds = 1 + number of paired libraries. Orientation (manual 4.1.2): paired-end reads face each other (FR); circularised mate-pair reads come from the same strand and the first read of each pair is replaced by its reverse complement (`ReadPairOrientation.SameStrand`). The source has no further orientation handling (reverse-forward "outie" input is not a Velvet category).
+- **Cleaning** (R4-WP7c, F563): `cleanGraph` / `coverageCutoff` run the unit's Velvet cleaning (tip clipping, Tour Bus = `correctGraph`, `clipTipsHard`, `-cov_cutoff`) before Pebble (`run2.c` order); the default is the raw unitig graph.
+
+Oracles `tools/review/oracles/B10/pebble_oracle.py` (R1 baseline, pairs only) and `pebble_ext_oracle.py` (independent transcription of all of the above): 6 base genomes, 130 single-read genomes (repeat shorter than the read), 130 coverage-hole genomes (jumps), 130 two-library genomes (insert 200 and 600-700, mate flag, orientation, noise) and 160 `projectFromSingleRead` argument sets, all identical to the C# result. **Not modelled:** `correctGraphLocally` (it needs Velvet's explicit node/arc graph with arc multiplicities and per-arc marker lists, R4-WP8b), dubious-read denouncing (reads on removed nodes simply no longer map), long reads in the Pebble scaffold (Rock Band is §5.3.3), `-exp_cov auto` / `-ins_length` estimation (`estimateLibraryInsertLength`) and the incremental recentering of the local scaffold
+(the scaffold is rebuilt from the read mappings after every merge, so reads that start in the first k-1 bases of a node joined through a jump are lost to later rebuilds); connection/arc order is ascending signed node id. Velvet 1.2.10 has no `-max_gap` / `MAX_GAP` parameter (`-max_gap_count` belongs to Tour Bus). MCP `resolve_repeats_with_read_pairs`.
 
 ### 5.3.3 Long-read repeat resolution - Velvet Rock Band (R4-WP7a, F530)
 
-`ResolveRepeatsWithLongReads(reads, longReads, k, expectedCoverage, longMultCutoff = 2, minContigLength = 0)` is opt-in (`AssembleDeBruijn` is unchanged). Sources read as text (Velvet 1.2.10,
+`ResolveRepeatsWithLongReads(reads, longReads, k, expectedCoverage, longMultCutoff = 2, minContigLength = 0, longCoverageCutoff = -1, coverageCutoff = 0, cleanGraph = false)` is opt-in (`AssembleDeBruijn` is unchanged). Sources read as text (Velvet 1.2.10,
 `dzerbino/velvet`): `readCoherentGraph.c` (`readCoherentGraph`, `identifyUniqueNodes`, `isUniqueSolexa`, `trimLongReadTips`, `uniqueNodesConnect`, `goesToNode`, `updateMembers`, `admitGroupies`,
 `bypass`, `setMultiplicityCutoff`), `run2.c` (order `removeLowCoverageNodes...` -> `removeLowLongCoverageNodes...` (`-long_cov_cutoff`) -> `clipTipsHard` -> `readCoherentGraph` -> pairing ->
 `concatenateGraph`; options `-exp_cov`, `-long_mult_cutoff` default 2), `passageMarker.c` (marker/twin semantics: `disconnectNextPassageMarker`, `concatenatePassageMarkers`,
@@ -317,7 +323,7 @@ does, the destination is destroyed); passes over all nodes until the node count 
 Oracle `tools/review/oracles/B10/rockband_oracle.py` (independent transcription; long reads as lists of segments with the twin as orientation -1, node lists rebuilt from insertion stamps): 150 simulated genomes
 (A-R-B-spacer-C-R-D with 40-90 bp repeats, triple repeats, inverted repeats, a single copy, k 13-21, `-long_mult_cutoff` 1/2/3, 1/6 of the cases with substitution errors in the long reads, 1/7 with the repeat-spanning
 reads removed) identical to the C# result; invariant in the 66 resolvable cases: the longest contig is a genome substring within 12 bp of the genome length and longer than every unitig.
-**Not modelled:** the pre-Rock-Band cleaning (`-long_cov_cutoff` `removeLowLongCoverageNodesAndDenounceDubiousReads`, `clipTipsHard`, `correctGraph`), the reference category, short-read start annotations
+`-long_cov_cutoff` (R4-WP7c, F563) is `removeLowLongCoverageNodesAndDenounceDubiousReads`: node long coverage = sum of its passage-marker lengths = occurrences of its k-mers in the long reads (both strands); a node whose *integer* quotient (long coverage / length, C `Coordinate` division) is below the cut-off goes with its twin, the graph is re-concatenated (`concatenateGraph`) and the test repeated on the merged nodes; the markers of the removed nodes are spliced out (`deleteNextPassageMarker`: the read's chain continues across the gap); oracle `rockband_oracle.py longcov` 130 genomes (error-free and erroneous long reads, cut-offs 0.5/1/2/3) identical. `cleanGraph` / `coverageCutoff` run the unit's tip clipping, Tour Bus (`correctGraph`), `clipTipsHard` and `-cov_cutoff` first. **Not modelled:** `correctGraphLocally` (a Pebble step that needs the explicit node/arc graph, R4-WP8b), the reference category, short-read start annotations
 (`adjustShortReads`, `concatenateReadStarts`), explicit arc objects (arcs are the (k-1)-overlaps of node sequences), the marker order of Velvet's roadmap annotation (here: reads in input order, newest first), and the
 consensus of the aligned long reads (marked `TODO` in `readCoherentGraph.c`; the first supporting read's bases are used). The `+ getNodeLength(bypass)` start offset shift of `admitGroupies` is ported as written (it
 includes the destination length); its effect was not compared with a real Velvet run. MCP `resolve_repeats_with_long_reads`.

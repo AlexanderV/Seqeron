@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.ResolveRepeatsWithReadPairs",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L31",
-  "description": "Velvet Pebble read-pair repeat resolution on the de Bruijn graph: unique unitigs are joined through repeat nodes using the unique path consistent with paired-read distances.",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L63",
+  "description": "Velvet Pebble read-pair repeat resolution on the de Bruijn graph: unique unitigs are joined through repeat nodes using the unique path consistent with paired-read distances; single-read connections, -scaffolding N jumps, second and mate-pair libraries and circularised-library orientation are supported.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -45,6 +45,50 @@
       "extraReads": {
         "type": "array",
         "description": "Optional unpaired reads contributing to the graph."
+      },
+      "singleReadConnections": {
+        "type": "boolean",
+        "description": "Single-read (direct) connections, Velvet projectFromSingleRead (default true)."
+      },
+      "scaffolding": {
+        "type": "boolean",
+        "description": "Velvet -scaffolding (default true): N gap jumps."
+      },
+      "matePair": {
+        "type": "boolean",
+        "description": "Library 1 is a mate-pair (shadow) library, -shortMatePaired yes (default false)."
+      },
+      "sameStrand": {
+        "type": "boolean",
+        "description": "Library 1 reads are same-strand (circularisation): first read of each pair reverse-complemented (default false = FR)."
+      },
+      "pairs2": {
+        "type": "array",
+        "description": "Optional second library read pairs {read1, read2} (-shortPaired2)."
+      },
+      "insertLength2": {
+        "type": "number",
+        "description": "Second library fragment length > 0 (-ins_length2); required with pairs2."
+      },
+      "insertStdDev2": {
+        "type": "number",
+        "description": "Second library standard deviation > 0 (-ins_length2_sd); required with pairs2."
+      },
+      "matePair2": {
+        "type": "boolean",
+        "description": "Second library is a mate-pair (shadow) library (-shortMatePaired2 yes)."
+      },
+      "sameStrand2": {
+        "type": "boolean",
+        "description": "Second library reads are same-strand (circularisation)."
+      },
+      "cleanGraph": {
+        "type": "boolean",
+        "description": "Run tip clipping, Tour Bus (correctGraph) and clipTipsHard before Pebble (default false)."
+      },
+      "coverageCutoff": {
+        "type": "number",
+        "description": "Velvet -cov_cutoff (0 = off)."
       }
     },
     "required": [

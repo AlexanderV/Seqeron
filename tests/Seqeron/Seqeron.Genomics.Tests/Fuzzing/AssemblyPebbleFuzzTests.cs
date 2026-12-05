@@ -23,7 +23,33 @@ public class AssemblyPebbleFuzzTests
             Assert.That(got.All(c => all.Contains(c)), Is.True);
             int total = reads.Sum(r => r.Length);
             foreach (string c in got)
-                Assert.That(c.Length, Is.LessThanOrEqualTo(total));
+                Assert.That(c.Count(ch => ch != 'N'), Is.LessThanOrEqualTo(total));
+        }
+    }
+
+    [Test]
+    public void ResolveRepeatsWithLibraries_RandomLibrariesAndOptions_AreDeterministicAndBounded()
+    {
+        var rng = new Random(20261206);
+        for (int it = 0; it < 40; it++)
+        {
+            var reads = Enumerable.Range(0, rng.Next(2, 30)).Select(_ => Rand(rng, rng.Next(0, 60))).ToList();
+            var libs = new List<PebbleLibrary>();
+            for (int l = 0; l < rng.Next(0, 3); l++)
+            {
+                var pairs = Enumerable.Range(0, rng.Next(0, 8)).Select(_ => rng.Next(reads.Count)).Select(a => (a, (a + 1 + rng.Next(reads.Count - 1)) % reads.Count)).ToList();
+                libs.Add(new PebbleLibrary(pairs, rng.Next(50, 600), rng.Next(5, 60), rng.Next(2) == 0, rng.Next(2) == 0 ? ReadPairOrientation.SameStrand : ReadPairOrientation.ForwardReverse));
+            }
+
+            int k = rng.Next(3, 12) | 1;
+            bool single = rng.Next(2) == 0, jumps = rng.Next(2) == 0, clean = rng.Next(3) == 0;
+            double cutoff = rng.Next(3);
+            IReadOnlyList<string> got = null!;
+            Assert.DoesNotThrow(() => got = SequenceAssembler.ResolveRepeatsWithLibraries(reads, libs, k, 5, 5, 0.1, 0, single, jumps, clean, cutoff));
+            Assert.That(got, Is.EqualTo(SequenceAssembler.ResolveRepeatsWithLibraries(reads, libs, k, 5, 5, 0.1, 0, single, jumps, clean, cutoff)));
+            int total = reads.Sum(r => r.Length);
+            foreach (string c in got)
+                Assert.That(c.Count(ch => ch != 'N'), Is.LessThanOrEqualTo(total));
         }
     }
 }

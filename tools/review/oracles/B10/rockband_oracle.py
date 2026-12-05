@@ -7,7 +7,7 @@ Data model differs from the C# port on purpose: a long read is a python LIST of 
 end k-mer, start offset, finish offset); the twin marker is the same segment seen with orientation -1; node marker
 lists are rebuilt from per-segment insertion stamps (newest first, as insertPassageMarker prepends).
 Deviations (identical in the C# port): arcs = (k-1)-overlaps of the node sequences; no -long_cov_cutoff / clipTipsHard /
-correctGraph; no read-start annotations; marker order = reads in input order; first supporting read's bases are used
+correctGraph (the unit's DBG cleaning); long_cov = removeLowLongCoverageNodesAndDenounceDubiousReads (R4-WP7c); no read-start annotations; marker order = reads in input order; first supporting read's bases are used
 (the consensus of the aligned long reads is a TODO in readCoherentGraph.c).
 Usage: rockband_oracle.py N seed  -> jsonl on stdout."""
 import json, os, random, sys
@@ -23,9 +23,55 @@ class Seg:
         s.read, s.first, s.last, s.node, s.so, s.fo, s.stamp, s.alive, s.chain = read, first, last, node, so, fo, stamp, True, None
 
 
-def rock_band(reads, longs, k, exp_cov, cutoff=2, min_len=0):
+def long_cov_clean(nodes, longs, k):
+    """graphStats.c removeLowLongCoverageNodesAndDenounceDubiousReads on the unitig graph: getLongCoverage(node) = sum of the
+    passage-marker lengths = occurrences of the node's k-mers in the long reads (both strands); `long_cov / length < cutoff` is C integer
+    division; two passes with concatenateGraph in between and at the end."""
+    lc = {}
+    for r in longs:
+        for t in (r, rc(r)):
+            for i in range(len(t) - k + 1):
+                lc[t[i:i + k]] = lc.get(t[i:i + k], 0) + 1
+
+    def concat(nodes):
+        def sq(i): return nodes[i] if i > 0 else rc(nodes[-i])
+        changed = True
+        while changed:
+            changed = False
+            for a in sorted(list(nodes) + [-i for i in nodes]):
+                if abs(a) not in nodes:
+                    continue
+                tail = sq(a)[-(k - 1):]
+                ss = [j for j in sorted(list(nodes) + [-i for i in nodes]) if sq(j)[:k - 1] == tail]
+                if len(ss) != 1 or abs(ss[0]) == abs(a):
+                    continue
+                b = ss[0]
+                pr = [x for x in sorted(list(nodes) + [-i for i in nodes]) if sq(x)[-(k - 1):] == sq(b)[:k - 1]]
+                if len(pr) != 1:
+                    continue
+                m = sq(a) + sq(b)[k - 1:]
+                del nodes[abs(b)]
+                nodes[abs(a)] = m if a > 0 else rc(m)
+                changed = True
+                break
+
+    return lc, concat
+
+
+def rock_band(reads, longs, k, exp_cov, cutoff=2, min_len=0, long_cov=-1.0):
     reps, cnt = unitigs(list(reads) + list(longs), k)
     nodes = {i + 1: s for i, s in enumerate(reps)}
+    if long_cov >= 0:
+        lc, concat = long_cov_clean(nodes, longs, k)
+        for _ in range(2):
+            for i in sorted(nodes):
+                s = nodes[i]
+                n = len(s) - k + 1
+                tot = sum(lc.get(s[j:j + k], 0) for j in range(n))
+                if tot // n < long_cov:
+                    del nodes[i]
+            concat(nodes)
+        nodes = {i + 1: s for i, s in enumerate(sorted({min(s, rc(s)) for s in nodes.values()}))}
     cov = {i: sum(cnt[s[j:j + k]] for j in range(len(s) - k + 1)) for i, s in nodes.items()}
 
     def seq(i):
@@ -65,8 +111,7 @@ def rock_band(reads, longs, k, exp_cov, cutoff=2, min_len=0):
         j = 0
         while j < kmers:
             at = index.get(read[j:j + k])
-            if at is None:
-                chain = None
+            if at is None:  # removed node: deleteNextPassageMarker splices the chain
                 j += 1
                 continue
             e, pos = j + 1, at[1]
@@ -377,9 +422,20 @@ def simulate(rng, idx):
 def main():
     n = int(sys.argv[1])
     seed = int(sys.argv[2])
+    mode = sys.argv[3] if len(sys.argv) > 3 else ""
     rng = random.Random(seed)
     for idx in range(n):
         genome, short, longs, k, exp_cov, cutoff, err, resolvable = simulate(rng, idx)
+        if mode == "longcov":
+            # R4-WP7c: some long reads carry errors (error unitigs have long coverage 1) and some short-only stretches have none
+            longs = [mutate(r, 0.012, rng) if rng.random() < 0.3 else r for r in longs]
+            if rng.random() < 0.3:
+                longs = longs[: max(2, len(longs) // 2)]
+            long_cov = rng.choice([0.5, 1, 1, 2, 2, 3])
+            contigs, unitig_nodes = rock_band(short, longs, k, exp_cov, cutoff, 0, long_cov)
+            print(json.dumps({"id": idx, "k": k, "expCov": exp_cov, "cutoff": cutoff, "longCov": long_cov, "genome": genome,
+                              "reads": short, "longReads": longs, "unitigs": unitig_nodes, "contigs": contigs}, separators=(",", ":")))
+            continue
         contigs, unitig_nodes = rock_band(short, longs, k, exp_cov, cutoff)
         print(json.dumps({"id": idx, "k": k, "expCov": exp_cov, "cutoff": cutoff, "err": err, "resolvable": resolvable, "genome": genome,
                           "reads": short, "longReads": longs, "unitigs": unitig_nodes, "contigs": contigs}, separators=(",", ":")))
