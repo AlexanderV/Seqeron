@@ -115,9 +115,21 @@ public sealed class BuildProgressTests
     {
         using var c = new ResumeCase(Larger());
         var progress = new RecordingProgress();
-        var thread = new Thread(() => EsaIndexBuilder.Build(IIndexInput.FromTextFile(c.Input), c.Target, new EsaBuildOptions { Threads = 4, Fsync = false }, progress));
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                EsaIndexBuilder.Build(IIndexInput.FromTextFile(c.Input), c.Target, new EsaBuildOptions { Threads = 4, Fsync = false }, progress);
+            }
+            catch (Exception e) // a build that fails on this thread is a failure of the test, not a crash of the test host
+            {
+                failure = e;
+            }
+        });
         thread.Start();
         thread.Join();
+        Assert.That(failure, Is.Null, failure?.ToString());
         Assert.That(progress.Threads.Distinct().Count(), Is.EqualTo(1));
         Assert.That(progress.Threads.Distinct().Single(), Is.EqualTo(thread.ManagedThreadId));
     }

@@ -14,7 +14,7 @@ F_FACADE = '(' + T + 'Builder.BuildOptionsValidationTests|' + T + 'Builder.Build
 CT = T + 'Builder.BuildCancellationTests.'
 LT = T + 'Builder.BuildLockTests.'
 # stage 1 runs the tests that are meant to kill the mutant (a class of the builder takes minutes: the fuzz and the hook loops are in stage 2 and in the hook filter below); a survivor of stage 1 goes on to stage 2
-F_LOCK = '(' + LT + 'ALock|' + LT + 'TheLock|' + LT + 'AStaleLockFile|' + LT + 'TheLockClass|' + T + 'External.SesaResumeFormatTests)'
+F_LOCK = '(' + LT + 'TheHolder|' + LT + 'ALock|' + LT + 'TheLock|' + LT + 'AStaleLockFile|' + LT + 'TheLockClass|' + T + 'External.SesaResumeFormatTests)'
 F_CANCEL = '(' + CT + 'ARequestAtTheStartOfB2|' + T + 'Builder.CancellationPlumbingLintTests|' + CT + 'AfterARequestAtAnyOperation|' + CT + 'ARequestMadeBetween|' + CT + 'TheSampleRanksOfPh1|' + CT + 'ATokenCancelled|' + CT + 'ACancelRequestedByThe|' + CT + 'TheInternalBuilder_Refuses|' + CT + 'ACancelRequestedAtTheBeginning|' + CT + 'AfterARequestInPh1|' + CT + 'ACancelInsideTheBlocks|' + CT + 'ACancelWhileAStream|' + CT + 'ThePh4Wrapper|' + CT + 'EveryStageThat|' + CT + 'ThroughThePublicBuilder|' + CT + 'ARequestThatComes)'
 F_CANCEL_HOOKS = '(' + CT + 'ATokenCancelled|' + CT + 'ACancelRequestedByThe|' + CT + 'TheInternalBuilder_Refuses|' + CT + 'ACancelAtEveryHookPoint|' + CT + 'AnExistingCompleteContainer|' + CT + 'ACancelRequestedAtTheBeginning|' + CT + 'ARequestThatComes)'
 F_BUILDER = '(' + LT + 'AFileThatMatches|' + LT + 'TwoOverlappingBuilds|' + LT + 'TheReviewsTwo|' + LT + 'BuildsOfOneTarget|' + LT + 'TheHeaderAndTheMagic|' + LT + 'ALockHeldByALiveHandle|' + LT + 'TheLock_|' + T + 'External.SesaFailureTests)'
@@ -94,7 +94,7 @@ m('K05', 'the name that the holder before us removed is not looked for', L, 'if 
 m('K06', 'the lock is taken again without limit when the name is gone', L, 'if (File.Exists(path) || attempt == Attempts) return', 'if (File.Exists(path)) return', F_LOCK)
 m('K07', 'the holder does not remove the file', L, '            File.Delete(Path); // while it is still held', '            // File.Delete(Path); // while it is still held', F_LOCK)
 m('K08', 'the holder does not give the lock up', L, '        stream.Dispose();\n    }\n}', '    }\n}', F_LOCK)
-m('K09', 'the lock is given up before the file is removed', L, "        try\n        {\n            File.Delete(Path); // while it is still held", "        stream.Dispose();\n        try\n        {\n            File.Delete(Path); // while it is still held", F_LOCK)
+m('K09', 'the lock is given up before the file is removed', L, "        try\n        {\n            _beforeRemove?.Invoke();\n            File.Delete(Path); // while it is still held", "        stream.Dispose();\n        try\n        {\n            _beforeRemove?.Invoke();\n            File.Delete(Path); // while it is still held", F_LOCK)
 # ---------------------------------------------------------------- the builder: lock, handle, the file that is published
 B = 'External/Sesa/SesaBuilder.cs'
 m('B01', 'only a build with Resume takes the lock (the head of S2.11)', B, 'using SesaBuildLock gate = SesaBuildLock.Acquire(target + ".lock", target);', 'using SesaBuildLock? gate = options.Resume ? SesaBuildLock.Acquire(target + ".lock", target) : null;', F_BUILDER)

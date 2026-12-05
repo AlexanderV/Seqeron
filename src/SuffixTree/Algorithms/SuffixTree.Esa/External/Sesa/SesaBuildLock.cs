@@ -11,12 +11,15 @@ internal sealed class SesaBuildLock : IDisposable
 {
     private const int Attempts = 4;
 
+    private readonly Action? _beforeRemove;
+
     private FileStream? _stream;
 
-    private SesaBuildLock(FileStream stream, string path)
+    private SesaBuildLock(FileStream stream, string path, Action? beforeRemove)
     {
         _stream = stream;
         Path = path;
+        _beforeRemove = beforeRemove;
     }
 
     /// <summary>The path of the lock file.</summary>
@@ -27,8 +30,9 @@ internal sealed class SesaBuildLock : IDisposable
     /// <param name="target">The container that the lock is for (named in the refusal); null names the lock file only.</param>
     /// <param name="subject">What the refusal says is held (null: the build of <paramref name="target"/>).</param>
     /// <param name="afterOpen">Test seam: called after the file is opened and locked, before the check that its name is still there.</param>
+    /// <param name="beforeRemove">Test seam: called by <see cref="Dispose"/> before the name is removed (the lock is still held then).</param>
     /// <exception cref="IOException">Another build holds it (or the file cannot be created).</exception>
-    internal static SesaBuildLock Acquire(string path, string? target = null, string? subject = null, Action? afterOpen = null)
+    internal static SesaBuildLock Acquire(string path, string? target = null, string? subject = null, Action? afterOpen = null, Action? beforeRemove = null)
     {
         ArgumentNullException.ThrowIfNull(path);
         int attempt = 0;
@@ -46,7 +50,7 @@ internal sealed class SesaBuildLock : IDisposable
                 throw new IOException($"another build holds the lock {path} of {what}: two builds of one container cannot run at once", e);
             }
             afterOpen?.Invoke();
-            if (File.Exists(path) || attempt == Attempts) return new SesaBuildLock(stream, path);
+            if (File.Exists(path) || attempt == Attempts) return new SesaBuildLock(stream, path, beforeRemove);
             stream.Dispose(); // the holder before us removed the name between our open and our lock: what we hold is a file that no other build can find, so lock the one that a new open creates
         }
     }
@@ -57,6 +61,7 @@ internal sealed class SesaBuildLock : IDisposable
         if (stream is null) return;
         try
         {
+            _beforeRemove?.Invoke();
             File.Delete(Path); // while it is still held: a file that is deleted after the lock is given up could be one that the next holder has just created
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

@@ -693,6 +693,20 @@ public sealed class BuildCancellationTests
     }
 
     [Test]
+    public void ATokenCancelledBeforeTheCall_IsHonouredBeforeAnyFileIsLookedAt_AndAfterTheArgumentsThatAreWrongInThemselves()
+    {
+        using var c = new ResumeCase(s_text);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        string before = BuilderSupport.Snapshot(c.OutDir);
+        Assert.Throws<OperationCanceledException>(() => EsaIndexBuilder.Build(IIndexInput.FromTextFile(Path.Combine(c.OutDir, "nothing.txt")), c.Target, null, null, cts.Token), "an input file that is missing is not looked for");
+        Assert.Throws<OperationCanceledException>(() => EsaIndexBuilder.Build(IIndexInput.FromTextFile(c.Input), Path.Combine(c.OutDir, "no-such-dir", "x.sesa"), null, null, cts.Token), "a directory that is missing is not looked for");
+        Assert.Throws<OperationCanceledException>(() => EsaIndexBuilder.Build(IIndexInput.FromTextFile(c.Input), c.Target, new EsaBuildOptions { ScratchDirectory = Path.Combine(c.OutDir, "no-such-scratch") }, null, cts.Token), "a scratch directory that is missing is not looked for");
+        Assert.Throws<ArgumentOutOfRangeException>(() => EsaIndexBuilder.Build(IIndexInput.FromTextFile(c.Input), c.Target, new EsaBuildOptions { Threads = 0 }, null, cts.Token), "an argument that is wrong in itself is refused first");
+        Assert.That(BuilderSupport.Snapshot(c.OutDir), Is.EqualTo(before));
+    }
+
+    [Test]
     public void TheInternalBuilder_RefusesRmqWithResume_BeforeAnyFileIsMade_AsThePathOfTheExperimentsNeedsIt()
     {
         using var c = new ResumeCase(s_text);

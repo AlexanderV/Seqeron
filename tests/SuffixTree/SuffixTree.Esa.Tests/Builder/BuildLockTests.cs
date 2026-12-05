@@ -486,6 +486,31 @@ public sealed class BuildLockTests
     }
 
     [Test]
+    public void TheHolder_RemovesTheName_WhileItStillHoldsTheLock_AndGivesTheLockUpAfterwards()
+    {
+        using var dir = new TempDir();
+        string lockPath = dir.File("x.sesa.lock");
+        bool heldAtRemoval = false, nameThereAtRemoval = false;
+        SesaBuildLock held = SesaBuildLock.Acquire(lockPath, beforeRemove: () =>
+        {
+            nameThereAtRemoval = File.Exists(lockPath);
+            try
+            {
+                using var other = new FileStream(lockPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1);
+            }
+            catch (IOException)
+            {
+                heldAtRemoval = true; // nobody else can take it yet: a file that is removed after the lock is given up could be the one that the next holder has just made
+            }
+        });
+        held.Dispose();
+        Assert.That((nameThereAtRemoval, heldAtRemoval), Is.EqualTo((true, true)), "at the moment of the removal the file is there and the lock is held");
+        Assert.That(File.Exists(lockPath), Is.False, "the name is gone");
+        using SesaBuildLock next = SesaBuildLock.Acquire(lockPath);
+        Assert.That(File.Exists(lockPath), Is.True, "and the lock is free for the next build");
+    }
+
+    [Test]
     public void ALockTakenOnAFileThatTheHolderBeforeRemoved_IsTakenAgainOnTheFileThatIsMadeNow()
     {
         // the holder before us deletes the name after we opened it and before we asked whether the name is still there: what we hold is a file that no other build can find
