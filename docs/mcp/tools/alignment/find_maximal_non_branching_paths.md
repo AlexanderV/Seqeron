@@ -18,7 +18,7 @@ Maximal non-branching paths of a directed graph (Compeau & Pevzner MaximalNonBra
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1018](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1018)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1039](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1039)
 - Algorithm: [De Bruijn Graph Assembly](../../../algorithms/Assembly/De_Bruijn_Graph_Assembly.md)
 
 ## Input Schema

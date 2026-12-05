@@ -201,7 +201,8 @@ public record WindowIntron(int Start, int End);
 
 public record SplicedWindowResult(
     bool Aligned, int Score, int NucStart, int NucEnd, int ResidueStart, int ResidueEnd, int Identities, int Frameshifts,
-    IReadOnlyList<WindowExon> Exons, IReadOnlyList<WindowIntron> Introns);
+    IReadOnlyList<WindowExon> Exons, IReadOnlyList<WindowIntron> Introns,
+    int StopCodons = 0, int DistStop = -1, bool HasTerminalStop = false, IReadOnlyList<int>? ExonStopCodons = null);
 
 public record HmmerDomainRowInput(
     string TargetName, int TargetLength, int QueryLength, double SequenceScore, int HmmFrom, int HmmTo, int EnvFrom, int EnvTo);

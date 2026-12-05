@@ -45,8 +45,13 @@ public static partial class GenomeAssemblyAnalyzer
     /// <param name="Exons">Exons in marker order.</param>
     /// <param name="Introns">Intron signals in marker order: donor and acceptor dinucleotides on the coding strand, e.g. "GT-AG".</param>
     /// <param name="Frameshifts">Number of frameshift operations.</param>
+    /// <param name="StopCodons">miniprot <c>n_stop</c>: in-frame stop codons inside the alignment (match columns, deleted codons, joined codons of split residues); an alignment with <c>StopCodons &gt; 0</c> is a pseudogene-like / frame-disrupted copy (miniprot reports it as <c>StopCodon=n</c>).</param>
+    /// <param name="DistStop">miniprot <c>dist_stop</c>: nucleotides from the alignment end to the closest in-frame stop codon downstream within the alignment window (0 = the next codon is a stop), -1 when none.</param>
+    /// <param name="TerminalStop">miniprot <c>stop_codon</c> feature (<c>has_stop = qe == qlen &amp;&amp; dist_stop == 0</c>): the three nucleotides after the last exon (contig forward-strand coordinates, inclusive) when the alignment reaches the protein end and the next codon is a stop; null otherwise. It is outside <see cref="Hit"/> and <see cref="Exons"/> (miniprot GFF3 appends it to the last CDS, GTF keeps it separate).</param>
+    /// <param name="ExonStopCodons">Per-exon in-frame stop count (miniprot per-CDS <c>StopCodon=</c>), in marker order, aligned with <see cref="Exons"/>.</param>
     public sealed record SplicedProteinHit(
-        MarkerHit Hit, int Score, IReadOnlyList<SplicedExon> Exons, IReadOnlyList<string> Introns, int Frameshifts);
+        MarkerHit Hit, int Score, IReadOnlyList<SplicedExon> Exons, IReadOnlyList<string> Introns, int Frameshifts,
+        int StopCodons = 0, int DistStop = -1, SplicedExon? TerminalStop = null, IReadOnlyList<int>? ExonStopCodons = null);
 
     private const int SplicedNegInf = -(1 << 28);
 
@@ -258,7 +263,22 @@ public static partial class GenomeAssemblyAnalyzer
         }
         if (bestScore <= 0)
             return null;
-        return TraceSplicedAlignment(codonAa, nt, aa, cod, donor, acceptor, H, I, D, A, B, C, al, minIntron, bestScore, bestI, bestJ, stopIndex);
+        var traced = TraceSplicedAlignment(codonAa, nt, aa, cod, donor, acceptor, H, I, D, A, B, C, al, minIntron, bestScore, bestI, bestJ, stopIndex);
+        return traced with { DistStop = SplicedDistStop(cod, stopIndex, traced.NucEnd + 1, nl) };
+    }
+
+    /// <summary>
+    /// miniprot <c>mp_extra_stop</c>: distance in nucleotides from the alignment end <paramref name="ve"/> (first nucleotide after the
+    /// last aligned one) to the closest in-frame stop codon downstream, scanning codons <c>[j, j+2]</c> for <c>j = ve, ve+3, ...</c> while
+    /// <c>j + 2 &lt; end</c> (the end of the alignment window, miniprot's <c>ae</c>); -1 when no stop codon is found. A codon containing N is
+    /// ambiguous (X), never a stop.
+    /// </summary>
+    private static int SplicedDistStop(int[] cod, int stopIndex, int ve, int end)
+    {
+        for (int j = ve; j + 2 < end; j += 3)
+            if (cod[j + 2] == stopIndex)
+                return j - ve;
+        return -1;
     }
 
     /// <summary>Local spliced alignment of a protein to one nucleotide window (coding-strand coordinates of the window, inclusive, 0-based).</summary>
@@ -271,9 +291,20 @@ public static partial class GenomeAssemblyAnalyzer
     /// <param name="Frameshifts">Frameshift operations.</param>
     /// <param name="Exons">Exons in marker order: nucleotide range and residue range.</param>
     /// <param name="Introns">Introns in marker order: first and last intron nucleotide.</param>
+    /// <param name="StopCodons">miniprot <c>n_stop</c> (<c>mp_extra_cal</c>): in-frame stop codons of the alignment, counted in match columns,
+    /// in deleted codons (D columns) and in the joined codon of a residue split by a phase-1/2 intron (frameshift columns are not counted).</param>
+    /// <param name="DistStop">miniprot <c>dist_stop</c> (<c>mp_extra_stop</c>): nucleotides from the alignment end to the closest in-frame stop
+    /// codon downstream within the window (0 = the next codon is a stop), -1 when there is none.</param>
+    /// <param name="ExonStopCodons">Per-exon <c>n_stop</c> of the exons in marker order (miniprot's per-CDS <c>StopCodon=</c>); the joined codon of a split residue belongs to the upstream exon.</param>
+    /// <param name="MarkerLength">Length of the aligned protein (miniprot <c>qlen</c>).</param>
     public sealed record SplicedWindowAlignment(
         int Score, int NucStart, int NucEnd, int ResidueStart, int ResidueEnd, int Identities, int Frameshifts,
-        List<(int NucStart, int NucEnd, int ResStart, int ResEnd)> Exons, List<(int Start, int End)> Introns);
+        List<(int NucStart, int NucEnd, int ResStart, int ResEnd)> Exons, List<(int Start, int End)> Introns,
+        int StopCodons = 0, int DistStop = -1, List<int>? ExonStopCodons = null, int MarkerLength = 0)
+    {
+        /// <summary>miniprot <c>has_stop</c> (<c>mp_write_gff</c>): the alignment reaches the protein end (<c>qe == qlen</c>) and the next codon is a stop (<c>dist_stop == 0</c>); miniprot then emits the stop as a <c>stop_codon</c> feature after the last CDS.</summary>
+        public bool HasTerminalStop => ResidueEnd + 1 == MarkerLength && DistStop == 0;
+    }
 
     private static SplicedWindowAlignment TraceSplicedAlignment(
         int[] codonAa, int[] nt, int[] aa, int[] cod, int[] donor, int[] acceptor,
@@ -295,7 +326,8 @@ public static partial class GenomeAssemblyAnalyzer
         // pieces from the end to the start: exon nucleotide ranges with their residue ranges, and introns
         var exons = new List<(int NucStart, int NucEnd, int ResStart, int ResEnd)>();
         var introns = new List<(int Start, int End)>();
-        int identities = 0, frameshifts = 0;
+        int identities = 0, frameshifts = 0, stopsCur = 0;
+        var exonStops = new List<int>();
         int i = ei, j = ej;
         int exonEnd = ei, exonResEnd = ej;
         int lastNt = ei, lastRes = ej; // current exon's most recent (leftmost) nucleotide and residue
@@ -313,6 +345,7 @@ public static partial class GenomeAssemblyAnalyzer
             if (matchPrev > SplicedNegInf / 2 && matchPrev + SplicedResidueScore(cod[i], aa[j]) == h)
             {
                 if (cod[i] == aa[j]) identities++;
+                if (cod[i] == stopIndex) stopsCur++;
                 lastNt = i - 2; lastRes = j;
                 i -= 3; j -= 1;
                 if (j < 0) break;
@@ -340,6 +373,7 @@ public static partial class GenomeAssemblyAnalyzer
                     long y = (long)ii * al + j;
                     int gei = cod[ii] == stopIndex ? fs : ge;
                     bool opened = H[(long)(ii - 3) * al + j] - go - gei == D[y];
+                    if (cod[ii] == stopIndex) stopsCur++; // mp_extra_cal counts in-frame stops of deleted codons
                     ii -= 3;
                     if (opened) break;
                 }
@@ -358,6 +392,7 @@ public static partial class GenomeAssemblyAnalyzer
                     ii--;
                 }
                 exons.Add((e + 1, exonEnd, lastRes, exonResEnd));
+                exonStops.Add(stopsCur); stopsCur = 0;
                 introns.Add((s + 1, e));
                 exonEnd = s; exonResEnd = j;
                 i = s; lastNt = s + 1; lastRes = j + 1;
@@ -374,12 +409,13 @@ public static partial class GenomeAssemblyAnalyzer
                     ii--;
                 }
                 exons.Add((e + 1, exonEnd, j, exonResEnd));
+                exonStops.Add(stopsCur); stopsCur = 0;
                 introns.Add((s + 1, e));
                 exonEnd = s; exonResEnd = j;
                 i = s - 1; j -= 1;
                 lastNt = s; lastRes = j + 1;
                 // the split residue's first nucleotide s belongs to the previous exon
-                SplitIdentity(ref identities, codonAa, nt, aa, cod, s, e + 1, e + 2, j + 1, stopIndex, 1);
+                if (SplitIdentity(ref identities, codonAa, nt, aa, s, e + 1, e + 2, j + 1, stopIndex)) stopsCur++;
                 continue;
             }
             if (i >= 1 && C[x] > SplicedNegInf / 2 && C[x] - acceptor[i - 1] == h)
@@ -393,11 +429,12 @@ public static partial class GenomeAssemblyAnalyzer
                     ii--;
                 }
                 exons.Add((e + 1, exonEnd, j, exonResEnd));
+                exonStops.Add(stopsCur); stopsCur = 0;
                 introns.Add((s + 1, e));
                 exonEnd = s; exonResEnd = j;
                 i = s - 2; j -= 1;
                 lastNt = s - 1; lastRes = j + 1;
-                SplitIdentity(ref identities, codonAa, nt, aa, cod, s - 1, s, e + 1, j + 1, stopIndex, 2);
+                if (SplitIdentity(ref identities, codonAa, nt, aa, s - 1, s, e + 1, j + 1, stopIndex)) stopsCur++;
                 continue;
             }
             if (i >= 1 && H[x - al] - fs == h) { frameshifts++; i -= 1; lastNt = i + 1; continue; }
@@ -407,18 +444,22 @@ public static partial class GenomeAssemblyAnalyzer
             break; // cannot happen for a consistent matrix
         }
         exons.Add((lastNt, exonEnd, lastRes, exonResEnd));
+        exonStops.Add(stopsCur);
         exons.Reverse();
+        exonStops.Reverse();
         introns.Reverse();
-        return new SplicedWindowAlignment(score, exons[0].NucStart, ei, exons[0].ResStart, ej, identities, frameshifts, exons, introns);
+        return new SplicedWindowAlignment(score, exons[0].NucStart, ei, exons[0].ResStart, ej, identities, frameshifts, exons, introns,
+            exonStops.Sum(), -1, exonStops, aa.Length);
     }
 
-    // Identity of a residue split by an intron: the joined codon nucleotides n1 (+ n2) + the rest, translated and compared.
-    private static void SplitIdentity(ref int identities, int[] codonAa, int[] nt, int[] aa, int[] cod, int p1, int p2, int p3, int residue, int stopIndex, int phase)
+    // Identity of a residue split by an intron: the joined codon nucleotides n1 (+ n2) + the rest, translated and compared;
+    // returns whether the joined codon is a stop (miniprot counts it in n_stop).
+    private static bool SplitIdentity(ref int identities, int[] codonAa, int[] nt, int[] aa, int p1, int p2, int p3, int residue, int stopIndex)
     {
-        if (nt[p1] > 3 || nt[p2] > 3 || nt[p3] > 3) return;
+        if (nt[p1] > 3 || nt[p2] > 3 || nt[p3] > 3) return false;
         int a = codonAa[nt[p1] << 4 | nt[p2] << 2 | nt[p3]];
         if (a == aa[residue]) identities++;
-        _ = cod; _ = stopIndex; _ = phase;
+        return a == stopIndex;
     }
 
     /// <summary>
@@ -571,7 +612,13 @@ public static partial class GenomeAssemblyAnalyzer
                     int aligned = aln.ResidueEnd - aln.ResidueStart + 1;
                     var hit = new MarkerHit(id, strand, start, end, aln.ResidueStart, aln.ResidueEnd,
                         Math.Min(1.0, aln.Identities / (double)aligned), aligned / (double)m);
-                    result.Add(new SplicedProteinHit(hit, aln.Score, exons, introns, aln.Frameshifts));
+                    SplicedExon? stop = null;
+                    if (aln.HasTerminalStop)
+                        stop = strand == '+'
+                            ? new SplicedExon(Map(aln.NucEnd + 1), Map(aln.NucEnd + 3), aln.ResidueEnd + 1, aln.ResidueEnd + 1)
+                            : new SplicedExon(Map(aln.NucEnd + 3), Map(aln.NucEnd + 1), aln.ResidueEnd + 1, aln.ResidueEnd + 1);
+                    result.Add(new SplicedProteinHit(hit, aln.Score, exons, introns, aln.Frameshifts,
+                        aln.StopCodons, aln.DistStop, stop, aln.ExonStopCodons));
                 }
             }
         }

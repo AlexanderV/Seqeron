@@ -163,10 +163,11 @@ reconstruction tests (random tilings with 1 % indels: 40/40 within edit distance
 
 | Operation | Time | Space | Notes |
 |-----------|------|-------|-------|
-| `FindAllOverlaps` (seed prefilter) | O(N·n + #seed hits · n) expected | O(N·n + a) | pigeonhole k-mer index (§5.2); output identical to the all-pairs scan; falls back to it when no exact seed is guaranteed (seed length < 1, e.g. `MinIdentity` 0) |
+| `FindAllOverlaps` exact (`MinIdentity` = 1.0), generalized suffix array | O(N log² N) build + O(a') | O(N) | R3-WP5 (F421): Gusfield §7.10 / Ohlebusch & Gog 2010 on the suffix array + LCP array of S₀$₀…S_{k-1}$_{k-1} (prefix-doubling construction; a' = number of (i, j, length ≥ MinOverlap) suffix–prefix matches, ≥ the reported edges); edges and order identical to the all-pairs scan |
+| `FindAllOverlaps` (seed prefilter, `MinIdentity` < 1) | O(N·n + #seed hits · n) expected | O(N·n + a) | pigeonhole k-mer index (§5.2); output identical to the all-pairs scan; falls back to it when no exact seed is guaranteed (seed length < 1, e.g. `MinIdentity` 0) |
 | `FindAllOverlaps` (all-pairs reference) | O(N²) = O(d²n²) | O(a) | d reads of length n, N = dn, a = #edges; Langmead OLC p.16 |
 | `FindOverlap` (one pair) | O(n²) | O(1) | scans overlap lengths from longest down, O(n) identity each |
-| `AssembleOLC` | O(containment scan + overlaps + a log a) | O(N) | containment search is O(N²·n) window comparisons; both-strand mode doubles the node count |
+| `AssembleOLC` | O(containment + overlaps + a log a) | O(N) | exact mode (`MinIdentity` = 1.0): containment by substring search on the suffix array, O(Σ|read| log N + occurrences); approximate mode (R3-WP9, F440): containment by pigeonhole exact seeds on the same suffix array, O(Σ|read| log N + #seed hits · n) expected, output identical to the O(N²·n) window search; both-strand mode doubles the node count |
 
 ## 5. Implementation Notes
 
@@ -227,8 +228,8 @@ reconstruction tests (random tilings with 1 % indels: 40/40 within edit distance
 **Not implemented:**
 
 - Transitive-edge reduction and unitig layout are **not part of `AssembleOLC`** (its layout is the GREEDY edge selection of §4.1, in the double-stranded mode over the bidirected overlap graph); they are implemented by `SequenceAssembler.AssembleStringGraph` (Myers 2005 Algorithm 1, containment removal, tip and bubble removal, unitigs): see [String_Graph_Assembly](String_Graph_Assembly.md).
-- Spurious-branch (sequencing-error) pruning of the overlap graph [2 (p.26)] in `AssembleOLC`; **users should rely on:** `AssembleStringGraph` (tip and simple-bubble removal, [String_Graph_Assembly](String_Graph_Assembly.md)), upstream read error-correction (`SequenceAssembler.ErrorCorrectReads`) before assembly, or an external assembler.
-- Suffix-tree-accelerated overlap detection [2 (p.6–10)]; **users should rely on:** the pigeonhole-seed-filtered scan here (it supports the approximate-identity feature and returns the exact all-pairs result).
+- Spurious-branch (sequencing-error) pruning of the overlap graph [2 (p.26)] in `AssembleOLC`: **no source defines it precisely.** Langmead's notes (p.26) only say that error-induced dead-end branches "should be pruned"; they give no length / coverage rule, no bubble definition and no order of operations, so nothing can be implemented without inventing an unsourced rule. The precisely defined procedures are tip removal (dead-end paths shorter than a threshold) and simple-bubble popping of Myers (2005) and SGA (`assemble.cpp` `trimLengthThreshold = 300`, bubble search), which `AssembleStringGraph` implements (see [String_Graph_Assembly](String_Graph_Assembly.md)); on the greedy `AssembleOLC` layout they would be a different algorithm. **Users should rely on:** `AssembleStringGraph`, upstream read error-correction (`SequenceAssembler.ErrorCorrectReads`) before assembly, or an external assembler.
+- Suffix-tree-accelerated overlap detection [2 (p.6–10)] **is implemented for exact overlaps** (R3-WP5, F421): with `MinIdentity` = 1.0 `FindAllOverlaps` and the containment search of `AssembleOLC` / `AssembleStringGraph` use a generalized suffix array (`SequenceAssembler.OverlapIndex.cs`, Gusfield §7.10 / Ohlebusch & Gog 2010; the library's `SuffixTree` project is not edited). Approximate overlaps (`MinIdentity` < 1) keep the pigeonhole-seed-filtered scan (exact-match suffix-tree methods do not find mismatching overlaps — Langmead OLC p.16). **Approximate containment (default `MinIdentity` 0.9) uses the same pigeonhole argument (R3-WP9, F440):** a read of m bases with identity ≥ `MinIdentity` in a host window has ≤ h = max{h : (m−h)/m ≥ `MinIdentity`} mismatches, so one of its h+1 disjoint segments of ⌊m/(h+1)⌋ bases matches the window EXACTLY; every segment is looked up in the generalized suffix array of all reads (and reverse complements), each hit gives one candidate window, and the candidates are verified with the unchanged identity test. No qualifying window can be lost, so container, strand and offset equal the `FindContainer` window search read for read (kept `internal` as the reference; differential tests: 1 200 + 1 200 random read sets, identities 0 – 0.99, N, mixed case, both strand models). Reads for which no seed is guaranteed (⌊m/(h+1)⌋ < 1, e.g. `MinIdentity` ≈ 0) use the scan. Measured (Debug): 4 400 reads × 100 bp at 0.9: 0.74 s versus ≈ 31 s for the window search (extrapolated from 291 reads).
 
 ### 5.4 Deviations and Assumptions
 
@@ -255,8 +256,8 @@ reconstruction tests (random tilings with 1 % indels: 40/40 within edit distance
 Does not build a transitively reduced string graph (use `AssembleStringGraph`, [String_Graph_Assembly](String_Graph_Assembly.md)), does not perform error-aware branch pruning, does not model paired-end/scaffolding within
 `AssembleOLC`, and uses a greedy (suboptimal) layout — greedy maximal-overlap merging can
 produce a longer-than-minimal superstring [3 (p.57)]. Repeats longer than the read length
-are not resolvable from overlaps alone [3 (p.58–62)]. The containment search is still quadratic in the read count, so the
-implementation is not suited to datasets with hundreds of millions of reads [2 (p.29)].
+are not resolvable from overlaps alone [3 (p.58–62)]. Containment and overlap detection are sub-quadratic since R3-WP5/R3-WP9 (suffix array + pigeonhole seeds), but the whole assembler is in memory (suffix array of all reads), so it is
+not suited to datasets with hundreds of millions of reads [2 (p.29)].
 
 ## 7. Examples and Related Material
 
@@ -284,6 +285,10 @@ Overlap detection (`FindAllOverlaps`, 2,000 reads of length 100 from a 20 kb gen
 identity 0.9, Debug build): seed prefilter 1.08 s vs all-pairs scan 250.9 s (232×), 13,935 identical edges
 (`FindAllOverlaps_SeedPrefilter_IsFasterThanBruteForce_N2000`). The older all-pairs numbers (Release, 5,000-base genome) were 251 ms /
 678 ms / 2,737 ms for 100 / 200 / 400 reads (quadratic).
+
+Exact overlaps (`MinIdentity` = 1.0, R3-WP5, Debug build, 100-base reads from a 60 kb genome, minOverlap 30): generalized suffix array 4,000 reads in 0.78 s (18,837 edges) vs the all-pairs scan 176.5 s for 1,500 reads
+(`ExactPath_ScalesNearLinearly_AndAgreesWithTheScanOnAGenomeSample`; the scan is quadratic in the number of reads, the suffix array is not). Differential tests: 2,500 random read sets (alphabets 2-8 letters incl. N and mixed case,
+periodic genomes, duplicates, reverse-complement reads, minOverlap 1-8) give edge-for-edge identical output, and 2,500 read sets x 2 strand models give identical containers/offsets.
 
 ### 7.3 Related Tests, Evidence, or Documents
 

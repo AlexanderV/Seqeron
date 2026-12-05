@@ -68,6 +68,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `mate_edge_length` | Mate-edge length l(e) = m - (l(B) - p1(f)) - p1(g) of one mate pair (Huson, Reinert & Myers 2002). |
 | `nextseq_trim_index` | 3' stop index of cutadapt --nextseq-trim (two-colour dark-cycle G bases count as low quality). |
 | `poly_a_trim_index` | Cut index of the cutadapt --poly-a trimmer (poly-A tail, or poly-T head with revcomp). |
+| `trim_adapters` | cutadapt adapter removal: 3' (-a), 5' (-g), 5'/3' (-b), non-internal and anchored adapters, error-tolerant semi-global alignment with IUPAC adapters, best adapter per round, `--times`. |
 | `quality_trim_index` | Cut interval [start, stop) of the cutadapt/BWA running-sum quality trim of one read from its Phred scores. |
 | `align_read` | Places one read on a reference with the gapped Bowtie 2 model: position, CIGAR, score, second-best score and MAPQ. |
 | `bowtie_min_score` | Bowtie 2 minimum valid score: `--score-min` function (default L,-0.6,-0.6) at the read length, truncated toward zero. |

@@ -1,6 +1,6 @@
 # find_spliced_protein_hits
 
-Aligns one protein marker to an assembly with splicing (miniprot model): tblastn-style seed hits (E-value <= seedMaxEValue) define genomic windows on either strand; the window is aligned by a local spliced dynamic programme with BLOSUM62 matches, affine protein gaps (11 + k), codon deletions, frameshifts (23) and introns in phase 0, 1 and 2 (intron open 29 + donor/acceptor penalties by signal: GT..AG 0, GT weak context 8, GC donor 15, AT..AC 21, other 30). Returns per locus the exon list (0-based inclusive contig coordinates and marker residue ranges), the intron signals (e.g. GT-AG), score, identity and marker coverage.
+Aligns one protein marker to an assembly with splicing (miniprot model): tblastn-style seed hits (E-value <= seedMaxEValue) define genomic windows on either strand; the window is aligned by a local spliced dynamic programme with BLOSUM62 matches, affine protein gaps (11 + k), codon deletions, frameshifts (23) and introns in phase 0, 1 and 2 (intron open 29 + donor/acceptor penalties by signal: GT..AG 0, GT weak context 8, GC donor 15, AT..AC 21, other 30). Returns per locus the exon list (0-based inclusive contig coordinates and marker residue ranges), the intron signals (e.g. GT-AG), score, identity and marker coverage, and the miniprot stop accounting: stopCodons (n_stop, in-frame stop codons in match columns, deleted codons and joined codons of split residues; > 0 = frame-disrupted / pseudogene-like), exonStopCodons (per exon), distStop (dist_stop: nucleotides from the alignment end to the nearest in-frame stop downstream within the window, -1 none) and terminalStop (the stop_codon feature: the 3 nt after the last exon, present when the alignment reaches the marker end and the next codon is a stop, else null). compleasm ignores stops, so they do not change the completeness classification.
 
 ## Overview
 
@@ -14,11 +14,11 @@ Aligns one protein marker to an assembly with splicing (miniprot model): tblastn
 
 ## Description
 
-Aligns one protein marker to an assembly with splicing (miniprot model): tblastn-style seed hits (E-value <= seedMaxEValue) define genomic windows on either strand; the window is aligned by a local spliced dynamic programme with BLOSUM62 matches, affine protein gaps (11 + k), codon deletions, frameshifts (23) and introns in phase 0, 1 and 2 (intron open 29 + donor/acceptor penalties by signal: GT..AG 0, GT weak context 8, GC donor 15, AT..AC 21, other 30). Returns per locus the exon list (0-based inclusive contig coordinates and marker residue ranges), the intron signals (e.g. GT-AG), score, identity and marker coverage.
+Aligns one protein marker to an assembly with splicing (miniprot model): tblastn-style seed hits (E-value <= seedMaxEValue) define genomic windows on either strand; the window is aligned by a local spliced dynamic programme with BLOSUM62 matches, affine protein gaps (11 + k), codon deletions, frameshifts (23) and introns in phase 0, 1 and 2 (intron open 29 + donor/acceptor penalties by signal: GT..AG 0, GT weak context 8, GC donor 15, AT..AC 21, other 30). Returns per locus the exon list (0-based inclusive contig coordinates and marker residue ranges), the intron signals (e.g. GT-AG), score, identity and marker coverage, and the miniprot stop accounting: stopCodons (n_stop, in-frame stop codons in match columns, deleted codons and joined codons of split residues; > 0 = frame-disrupted / pseudogene-like), exonStopCodons (per exon), distStop (dist_stop: nucleotides from the alignment end to the nearest in-frame stop downstream within the window, -1 none) and terminalStop (the stop_codon feature: the 3 nt after the last exon, present when the alignment reaches the marker end and the next codon is a stop, else null). compleasm ignores stops, so they do not change the completeness classification.
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L448](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L448)
+- Source: [GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L489](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L489)
 - Algorithm: [Assembly Completeness](../../../algorithms/Assembly/Assembly_Completeness.md)
 
 ## Input Schema
@@ -36,7 +36,11 @@ Aligns one protein marker to an assembly with splicing (miniprot model): tblastn
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `items` | array | |
+| `items` | array<object> | Per locus: `hit`, `score`, `exons`, `introns`, `frameshifts` and the miniprot stop accounting `stopCodons` (n_stop), `distStop` (dist_stop, -1 none), `terminalStop` (stop_codon feature or null), `exonStopCodons` (per exon n_stop). |
+
+## Stop accounting (R3-WP6b)
+
+Ported from lh3/miniprot `align.c` (`mp_extra_cal`: `n_stop` counts in-frame stop codons in M columns, D columns and joined phase-1/2 codons; `mp_extra_stop`: `dist_stop`) and `format.c` (`mp_write_gff`: `has_stop = qe == qlen && dist_stop == 0` emits a `stop_codon` feature after the last CDS). compleasm (`compleasm.py` v0.2.6) ignores stops (it parses Identity, Positive and frameshifts), so classification is unchanged. Oracle: `tools/review/oracles/B10/spliced_protein_oracle.py` (stops mode, 48 genes).
 
 ## Errors
 

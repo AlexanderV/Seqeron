@@ -1,6 +1,6 @@
 # assess_protein_completeness
 
-Assess assembly completeness with protein marker genes searched in the six-frame translation of the assembly (tblastn-style: neighbourhood-word two-hit seeding, BLOSUM62 11/1 local alignment, Karlin-Altschul/Spouge E-value cut-off default 1e-3 as BUSCO tblastn) and classify each marker with the compleasm rules (identity 0.4 protein default) into complete single-copy / duplicated / fragmented / missing; BUSCO percentages and C:S:D:F:M notation.
+Assess assembly completeness with protein marker genes searched in the six-frame translation of the assembly (tblastn-style: neighbourhood-word two-hit seeding, BLOSUM62 11/1 local alignment, Karlin-Altschul E-value cut-off default 1e-3 as BUSCO tblastn; sumStatistics default true = tblastn -sum_stats sum-statistics E-values) and classify each marker with the compleasm rules (identity 0.4 protein default) into complete single-copy / duplicated / fragmented / missing; BUSCO percentages and C:S:D:F:M notation.
 
 ## Overview
 
@@ -14,11 +14,11 @@ Assess assembly completeness with protein marker genes searched in the six-frame
 
 ## Description
 
-Assess assembly completeness with protein marker genes searched in the six-frame translation of the assembly (tblastn-style: neighbourhood-word two-hit seeding, BLOSUM62 11/1 local alignment, Karlin-Altschul/Spouge E-value cut-off default 1e-3 as BUSCO tblastn) and classify each marker with the compleasm rules (identity 0.4 protein default) into complete single-copy / duplicated / fragmented / missing; BUSCO percentages and C:S:D:F:M notation.
+Assess assembly completeness with protein marker genes searched in the six-frame translation of the assembly (tblastn-style: neighbourhood-word two-hit seeding, BLOSUM62 11/1 local alignment, Karlin-Altschul E-value cut-off default 1e-3 as BUSCO tblastn; sumStatistics default true = tblastn -sum_stats sum-statistics E-values) and classify each marker with the compleasm rules (identity 0.4 protein default) into complete single-copy / duplicated / fragmented / missing; BUSCO percentages and C:S:D:F:M notation.
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.ProteinMarkers.cs#L47](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProteinMarkers.cs#L47)
+- Source: [GenomeAssemblyAnalyzer.ProteinMarkers.cs#L60](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProteinMarkers.cs#L60)
 - Algorithm: [Assembly Completeness](../../../algorithms/Assembly/Assembly_Completeness.md)
 
 ## Input Schema
@@ -34,6 +34,8 @@ Assess assembly completeness with protein marker genes searched in the six-frame
 | `twoHitWindow` | integer | No | Two-hit window in residues (default 40); 0 = one-hit. |
 | `maxEValue` | number | No | E-value cut-off (> 0; default 1e-3). |
 | `geneticCode` | integer | No | NCBI genetic code (translation table) number of the six-frame translation, default 1 = Standard; e.g. 4 Mycoplasma (TGA = W), 11 bacterial, 2 vertebrate mitochondrial; tblastn -db_gencode. Unknown number = ArgumentOutOfRange. |
+| `sumStatistics` | boolean | No | tblastn -sum_stats (default true, as tblastn 2.12 and later, F370): E-values use the BLAST_LinkHsps sum statistics, so even a single HSP is evaluated with n = floor(frameLength/3) and the gap-decay divisor 0.9 (E ~ Spouge(raw, m, n)/0.9; e.g. raw 548, m 200, n 75, db 228: 4.4907e-78 against the plain 5.50e-76); false = the plain per-HSP Spouge E-value without HSP linking (pre-F370 behaviour). |
+| `extension` | string | No | HSP extension engine: "exhaustive" (default; cluster-wise Smith-Waterman-Gotoh, any T/window) or "blastXDrop" (the NCBI BLAST+ pipeline: two-hit ungapped X-drop ceil(7 ln2/lambda_u) from the marker's own composition (16 for a standard composition), preliminary gapped X-drop 38 with its E-value reaping, traceback X-drop 64, common-endpoint purge, containment; reproduces tblastn HSP lists, weak HSPs included; falls back to exhaustive for twoHitWindow 0). Case-insensitive. |
 
 ## Output Schema
 
@@ -105,6 +107,10 @@ Assess assembly completeness with protein marker genes searched in the six-frame
   "buscoNotation": "C:50.0%[S:50.0%,D:0.0%],F:0.0%,M:50.0%,n:2"
 }
 ```
+
+## Notes (F370)
+
+The default of `sumStatistics` is `true` since F370 (tblastn `-sum_stats true`): even a single-HSP E-value then differs from the plain Spouge value because `BLAST_LinkHsps` divides the traceback's frame length by 3 a second time (n = floor(frameLength/3)) and by the gap-decay divisor 0.9. Probe against tblastn 2.12.0 (single exon): raw 548 gives E 4.49e-78 (sum on) against 5.50e-76 (off), Spouge(548, m 200, n 75, db 228)/0.9 = 4.4907e-78. Pass `sumStatistics: false` for the pre-F370 plain Spouge E-value.
 
 ## References
 

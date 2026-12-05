@@ -896,15 +896,27 @@ public class ChromosomeTools
         return Seqeron.Genomics.Core.GeneticCode.GetByTableNumber(tableNumber);
     }
 
+    private static SourceGa.ProteinExtension ResolveProteinExtension(string? extension)
+    {
+        if (string.IsNullOrWhiteSpace(extension))
+            return SourceGa.ProteinExtension.Exhaustive;
+        if (Enum.TryParse<SourceGa.ProteinExtension>(extension.Trim(), ignoreCase: true, out var mode)
+            && Enum.IsDefined(mode))
+            return mode;
+        throw new ArgumentException($"Unknown extension '{extension}'. Supported: {string.Join(", ", Enum.GetNames<SourceGa.ProteinExtension>())}.", nameof(extension));
+    }
+
     [McpServerTool(Name = "find_protein_marker_hits", Title = "Assembly — Protein marker hits (tblastn-like translated search)", ReadOnly = true)]
-    [Description("Lists the local alignments of one protein marker to the six-frame translation of an assembly (tblastn): BLAST+ neighbourhood-word seeding (word 3, BLOSUM62 threshold T 13, two-hit window 40), BLOSUM62 affine-gap (11 + k) local alignment per triggered diagonal cluster, NCBI BLOSUM62 11/1 Karlin-Altschul bit score and E-value (n = total assembly length / 3, N = sequences). Hits have 0-based inclusive forward-strand nucleotide coordinates, 0-based marker (residue) coordinates, identity and aligned fraction of the marker; the strand is - for frames -1..-3. maxEValue (default 1e-3, BUSCO tblastn) discards larger E-values.")]
+    [Description("Lists the local alignments of one protein marker to the six-frame translation of an assembly (tblastn): BLAST+ neighbourhood-word seeding (word 3, BLOSUM62 threshold T 13, two-hit window 40), BLOSUM62 affine-gap (11 + k) local alignment per triggered diagonal cluster, NCBI BLOSUM62 11/1 Karlin-Altschul bit score and E-value (n = total assembly length / 3, N = sequences; with sumStatistics (default true, tblastn -sum_stats) the BLAST_LinkHsps sum-statistics E-value: n = floor(frameLength/3), divided by the gap-decay factor 0.9, and HSPs on one strand of a sequence are linked into a sum E-value). Hits have 0-based inclusive forward-strand nucleotide coordinates, 0-based marker (residue) coordinates, identity and aligned fraction of the marker; the strand is - for frames -1..-3. maxEValue (default 1e-3, BUSCO tblastn) discards larger E-values.")]
     public static MarkerHitsResult FindProteinMarkerHits(
         [Description("Marker protein sequence (amino-acid letters, non-empty).")] string markerSequence,
         [Description("Assembled nucleotide sequences (id, sequence).")] IReadOnlyList<NamedSequence> assembly,
         [Description("Neighbourhood word score threshold T (BLAST+ tblastn default 13); at least 1.")] int neighborhoodThreshold = SourceGa.ProteinNeighborhoodThreshold,
         [Description("Two-hit window in residues (BLAST+ default 40); 0 = one-hit seeding.")] int twoHitWindow = SourceGa.ProteinTwoHitWindow,
         [Description("E-value cut-off (> 0; default 1e-3 as BUSCO tblastn; BLAST+ default 10). Omit the cut-off with a very large value.")] double maxEValue = SourceGa.DefaultProteinMaxEValue,
-        [Description("NCBI genetic code (translation table) number of the six-frame translation, default 1 = Standard; e.g. 4 Mycoplasma (TGA = W), 11 bacterial, 2 vertebrate mitochondrial; tblastn -db_gencode. Unknown number = ArgumentOutOfRange.")] int geneticCode = 1)
+        [Description("NCBI genetic code (translation table) number of the six-frame translation, default 1 = Standard; e.g. 4 Mycoplasma (TGA = W), 11 bacterial, 2 vertebrate mitochondrial; tblastn -db_gencode. Unknown number = ArgumentOutOfRange.")] int geneticCode = 1,
+        [Description("tblastn -sum_stats (default true, as tblastn 2.12 and later): E-values use BLAST_LinkHsps sum statistics, so even a single HSP is evaluated with n = floor(frameLength/3) and the gap-decay divisor 0.9 (E ≈ Spouge(raw, m, n)/0.9); false = the plain per-HSP Spouge E-value without HSP linking (pre-F370 behaviour).")] bool sumStatistics = true,
+        [Description("HSP extension engine: \"exhaustive\" (default; cluster-wise Smith-Waterman-Gotoh, any T/window) or \"blastXDrop\" (the NCBI BLAST+ pipeline: two-hit ungapped X-drop ceil(7 ln2/lambda_u) from the marker's own composition (16 for a standard composition), preliminary gapped X-drop 38 with its E-value reaping, traceback X-drop 64, common-endpoint purge, containment; reproduces tblastn HSP lists, weak HSPs included; falls back to exhaustive for twoHitWindow 0). Case-insensitive.")] string extension = "exhaustive")
     {
         if (markerSequence is null)
             throw new ArgumentException("Marker sequence cannot be null", nameof(markerSequence));
@@ -918,11 +930,11 @@ public class ChromosomeTools
             throw new ArgumentException("E-value cut-off must be positive", nameof(maxEValue));
 
         return new(SourceGa.FindProteinMarkerHits(markerSequence, assembly.Select(s => (s.Id, s.Sequence)),
-            neighborhoodThreshold, twoHitWindow, maxEValue, ResolveGeneticCode(geneticCode)));
+            neighborhoodThreshold, twoHitWindow, maxEValue, ResolveGeneticCode(geneticCode), sumStatistics, ResolveProteinExtension(extension)));
     }
 
     [McpServerTool(Name = "assess_protein_completeness", Title = "Assembly — BUSCO-like completeness with protein markers (translated search)", ReadOnly = true)]
-    [Description("Assess assembly completeness with protein marker genes searched in the six-frame translation of the assembly (tblastn-style: neighbourhood-word two-hit seeding, BLOSUM62 11/1 local alignment, Karlin-Altschul E-value cut-off default 1e-3 as BUSCO tblastn) and classify each marker with the compleasm rules (identity 0.4 protein default) into complete single-copy / duplicated / fragmented / missing; BUSCO percentages and C:S:D:F:M notation.")]
+    [Description("Assess assembly completeness with protein marker genes searched in the six-frame translation of the assembly (tblastn-style: neighbourhood-word two-hit seeding, BLOSUM62 11/1 local alignment, Karlin-Altschul E-value cut-off default 1e-3 as BUSCO tblastn; sumStatistics default true = tblastn -sum_stats sum-statistics E-values) and classify each marker with the compleasm rules (identity 0.4 protein default) into complete single-copy / duplicated / fragmented / missing; BUSCO percentages and C:S:D:F:M notation.")]
     public static SourceGa.CompletenessResult AssessProteinCompleteness(
         [Description("Assembled nucleotide sequences (id, sequence).")] IReadOnlyList<NamedSequence> assembly,
         [Description("Marker proteins (geneId, amino-acid sequence).")] IReadOnlyList<NamedSequence> markerProteins,
@@ -932,7 +944,9 @@ public class ChromosomeTools
         [Description("Neighbourhood word score threshold T (default 13); at least 1.")] int neighborhoodThreshold = SourceGa.ProteinNeighborhoodThreshold,
         [Description("Two-hit window in residues (default 40); 0 = one-hit.")] int twoHitWindow = SourceGa.ProteinTwoHitWindow,
         [Description("E-value cut-off (> 0; default 1e-3).")] double maxEValue = SourceGa.DefaultProteinMaxEValue,
-        [Description("NCBI genetic code (translation table) number of the six-frame translation, default 1 = Standard; e.g. 4 Mycoplasma (TGA = W), 11 bacterial, 2 vertebrate mitochondrial; tblastn -db_gencode. Unknown number = ArgumentOutOfRange.")] int geneticCode = 1)
+        [Description("NCBI genetic code (translation table) number of the six-frame translation, default 1 = Standard; e.g. 4 Mycoplasma (TGA = W), 11 bacterial, 2 vertebrate mitochondrial; tblastn -db_gencode. Unknown number = ArgumentOutOfRange.")] int geneticCode = 1,
+        [Description("tblastn -sum_stats (default true, as tblastn 2.12 and later): E-values use BLAST_LinkHsps sum statistics, so even a single HSP is evaluated with n = floor(frameLength/3) and the gap-decay divisor 0.9 (E ≈ Spouge(raw, m, n)/0.9); false = the plain per-HSP Spouge E-value without HSP linking (pre-F370 behaviour).")] bool sumStatistics = true,
+        [Description("HSP extension engine: \"exhaustive\" (default; cluster-wise Smith-Waterman-Gotoh, any T/window) or \"blastXDrop\" (the NCBI BLAST+ pipeline: two-hit ungapped X-drop ceil(7 ln2/lambda_u) from the marker's own composition (16 for a standard composition), preliminary gapped X-drop 38 with its E-value reaping, traceback X-drop 64, common-endpoint purge, containment; reproduces tblastn HSP lists, weak HSPs included; falls back to exhaustive for twoHitWindow 0). Case-insensitive.")] string extension = "exhaustive")
     {
         if (assembly is null)
             throw new ArgumentException("Assembly cannot be null", nameof(assembly));
@@ -954,7 +968,8 @@ public class ChromosomeTools
         return SourceGa.AssessProteinCompleteness(
             assembly.Select(s => (s.Id, s.Sequence)),
             markerProteins.Select(s => (s.Id, s.Sequence)),
-            identityThreshold, coverageThreshold, minLengthFraction, neighborhoodThreshold, twoHitWindow, maxEValue, ResolveGeneticCode(geneticCode));
+            identityThreshold, coverageThreshold, minLengthFraction, neighborhoodThreshold, twoHitWindow, maxEValue, ResolveGeneticCode(geneticCode), sumStatistics,
+            ResolveProteinExtension(extension));
     }
 
     // ---- Profile-HMM (BUSCO-style) completeness (B10 R1-WP22b, A11-1) ----
@@ -1022,7 +1037,7 @@ public class ChromosomeTools
 
     // ---- Spliced protein-to-genome alignment (B10 R1-WP23, A11-3b) ----
     [McpServerTool(Name = "find_spliced_protein_hits", Title = "Assembly — Spliced protein-to-genome alignment (miniprot model)", ReadOnly = true)]
-    [Description("Aligns one protein marker to an assembly with splicing (miniprot model): tblastn-style seed hits (E-value <= seedMaxEValue) define genomic windows on either strand; the window is aligned by a local spliced dynamic programme with BLOSUM62 matches, affine protein gaps (11 + k), codon deletions, frameshifts (23) and introns in phase 0, 1 and 2 (intron open 29 + donor/acceptor penalties by signal: GT..AG 0, GT weak context 8, GC donor 15, AT..AC 21, other 30). Returns per locus the exon list (0-based inclusive contig coordinates and marker residue ranges), the intron signals (e.g. GT-AG), score, identity and marker coverage.")]
+    [Description("Aligns one protein marker to an assembly with splicing (miniprot model): tblastn-style seed hits (E-value <= seedMaxEValue) define genomic windows on either strand; the window is aligned by a local spliced dynamic programme with BLOSUM62 matches, affine protein gaps (11 + k), codon deletions, frameshifts (23) and introns in phase 0, 1 and 2 (intron open 29 + donor/acceptor penalties by signal: GT..AG 0, GT weak context 8, GC donor 15, AT..AC 21, other 30). Returns per locus the exon list (0-based inclusive contig coordinates and marker residue ranges), the intron signals (e.g. GT-AG), score, identity and marker coverage, and the miniprot stop accounting: stopCodons (n_stop, in-frame stop codons in match columns, deleted codons and joined codons of split residues; > 0 = frame-disrupted / pseudogene-like), exonStopCodons (per exon), distStop (dist_stop: nucleotides from the alignment end to the nearest in-frame stop downstream within the window, -1 none) and terminalStop (the stop_codon feature: the 3 nt after the last exon, present when the alignment reaches the marker end and the next codon is a stop, else null). compleasm ignores stops, so they do not change the completeness classification.")]
     public static SplicedProteinHitsResult FindSplicedProteinHits(
         [Description("Marker protein sequence (amino-acid letters, non-empty).")] string markerSequence,
         [Description("Assembled nucleotide sequences (id, sequence).")] IReadOnlyList<NamedSequence> assembly,
@@ -1185,7 +1200,7 @@ public class ChromosomeTools
     }
 
     [McpServerTool(Name = "align_protein_to_window", Title = "Assembly — Spliced protein-to-window alignment (miniprot model)", ReadOnly = true)]
-    [Description("Local spliced alignment of one protein to one nucleotide window on the coding strand with the miniprot scoring model of find_spliced_protein_hits (BLOSUM62 residue-codon scores, protein gap 11 + k, frameshift / stop 23, introns in phase 0/1/2 at 29 + donor + acceptor penalties by splice signal). Returns the best alignment (score, 0-based inclusive nucleotide and residue spans, identities, frameshifts, exons with their residue ranges, introns) or aligned = false when no positive alignment exists. minIntron is the shortest intron allowed; the window may hold at most 6,000,000 nucleotides x residues.")]
+    [Description("Local spliced alignment of one protein to one nucleotide window on the coding strand with the miniprot scoring model of find_spliced_protein_hits (BLOSUM62 residue-codon scores, protein gap 11 + k, frameshift / stop 23, introns in phase 0/1/2 at 29 + donor + acceptor penalties by splice signal). Returns the best alignment (score, 0-based inclusive nucleotide and residue spans, identities, frameshifts, exons with their residue ranges, introns, stopCodons / exonStopCodons / distStop / hasTerminalStop as miniprot n_stop, dist_stop and the terminal stop_codon rule) or aligned = false when no positive alignment exists. minIntron is the shortest intron allowed; the window may hold at most 6,000,000 nucleotides x residues.")]
     public static SplicedWindowResult AlignProteinToWindow(
         [Description("Protein (amino-acid letters).")] string protein,
         [Description("Nucleotide window on the coding strand.")] string nucleotides,
@@ -1198,10 +1213,11 @@ public class ChromosomeTools
             throw new ArgumentException("Nucleotides cannot be null", nameof(nucleotides));
         var a = SourceGa.AlignProteinToWindow(protein, nucleotides.ToUpperInvariant(), minIntron, ResolveGeneticCode(geneticCode));
         if (a is null)
-            return new SplicedWindowResult(false, 0, 0, 0, 0, 0, 0, 0, [], []);
+            return new SplicedWindowResult(false, 0, 0, 0, 0, 0, 0, 0, [], [], 0, -1, false, []);
         return new SplicedWindowResult(true, a.Score, a.NucStart, a.NucEnd, a.ResidueStart, a.ResidueEnd, a.Identities, a.Frameshifts,
             a.Exons.Select(e => new WindowExon(e.NucStart, e.NucEnd, e.ResStart, e.ResEnd)).ToList(),
-            a.Introns.Select(i => new WindowIntron(i.Start, i.End)).ToList());
+            a.Introns.Select(i => new WindowIntron(i.Start, i.End)).ToList(),
+            a.StopCodons, a.DistStop, a.HasTerminalStop, a.ExonStopCodons ?? []);
     }
 
     [McpServerTool(Name = "classify_profile_domain_rows", Title = "Assembly — BUSCO hmmer.py classification of domain tables", ReadOnly = true)]

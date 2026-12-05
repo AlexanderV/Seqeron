@@ -65,6 +65,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "mate_edge_length",
         "nextseq_trim_index",
         "poly_a_trim_index",
+        "trim_adapters",
         "quality_trim_index",
         "transitive_reduce_links",
         "align_read",

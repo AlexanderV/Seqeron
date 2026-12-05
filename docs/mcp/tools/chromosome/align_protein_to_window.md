@@ -1,6 +1,6 @@
 # align_protein_to_window
 
-Local spliced alignment of one protein to one nucleotide window on the coding strand with the miniprot scoring model of find_spliced_protein_hits (BLOSUM62 residue-codon scores, protein gap 11 + k, frameshift / stop 23, introns in phase 0/1/2 at 29 + donor + acceptor penalties by splice signal). Returns the best alignment (score, 0-based inclusive nucleotide and residue spans, identities, frameshifts, exons with their residue ranges, introns) or aligned = false when no positive alignment exists. minIntron is the shortest intron allowed; the window may hold at most 6,000,000 nucleotides x residues.
+Local spliced alignment of one protein to one nucleotide window on the coding strand with the miniprot scoring model of find_spliced_protein_hits (BLOSUM62 residue-codon scores, protein gap 11 + k, frameshift / stop 23, introns in phase 0/1/2 at 29 + donor + acceptor penalties by splice signal). Returns the best alignment (score, 0-based inclusive nucleotide and residue spans, identities, frameshifts, exons with their residue ranges, introns, stopCodons / exonStopCodons / distStop / hasTerminalStop as miniprot n_stop, dist_stop and the terminal stop_codon rule) or aligned = false when no positive alignment exists. minIntron is the shortest intron allowed; the window may hold at most 6,000,000 nucleotides x residues.
 
 ## Overview
 
@@ -14,11 +14,11 @@ Local spliced alignment of one protein to one nucleotide window on the coding st
 
 ## Description
 
-Local spliced alignment of one protein to one nucleotide window on the coding strand with the miniprot scoring model of find_spliced_protein_hits (BLOSUM62 residue-codon scores, protein gap 11 + k, frameshift / stop 23, introns in phase 0/1/2 at 29 + donor + acceptor penalties by splice signal). Returns the best alignment (score, 0-based inclusive nucleotide and residue spans, identities, frameshifts, exons with their residue ranges, introns) or aligned = false when no positive alignment exists. minIntron is the shortest intron allowed; the window may hold at most 6,000,000 nucleotides x residues.
+Local spliced alignment of one protein to one nucleotide window on the coding strand with the miniprot scoring model of find_spliced_protein_hits (BLOSUM62 residue-codon scores, protein gap 11 + k, frameshift / stop 23, introns in phase 0/1/2 at 29 + donor + acceptor penalties by splice signal). Returns the best alignment (score, 0-based inclusive nucleotide and residue spans, identities, frameshifts, exons with their residue ranges, introns, stopCodons / exonStopCodons / distStop / hasTerminalStop as miniprot n_stop, dist_stop and the terminal stop_codon rule) or aligned = false when no positive alignment exists. minIntron is the shortest intron allowed; the window may hold at most 6,000,000 nucleotides x residues.
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L95](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L95)
+- Source: [Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L100](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L100)
 - Algorithm: [Assembly Completeness](../../../algorithms/Assembly/Assembly_Completeness.md)
 
 ## Input Schema
@@ -44,6 +44,14 @@ Local spliced alignment of one protein to one nucleotide window on the coding st
 | `frameshifts` | integer | see the tool description |
 | `exons` | array | see the tool description |
 | `introns` | array | see the tool description |
+| `stopCodons` | integer | miniprot n_stop: in-frame stop codons in match columns, deleted codons and joined split-residue codons |
+| `distStop` | integer | miniprot dist_stop: nucleotides from the alignment end to the closest in-frame stop downstream within the window, -1 none |
+| `hasTerminalStop` | boolean | alignment reaches the protein end and the next codon is a stop (miniprot stop_codon feature) |
+| `exonStopCodons` | array | per-exon n_stop |
+
+## Stop accounting (R3-WP6b)
+
+Ported from lh3/miniprot `align.c` (`mp_extra_cal`: `n_stop` counts in-frame stop codons in M columns, D columns and joined phase-1/2 codons; `mp_extra_stop`: `dist_stop`) and `format.c` (`mp_write_gff`: `has_stop = qe == qlen && dist_stop == 0` emits a `stop_codon` feature after the last CDS). compleasm (`compleasm.py` v0.2.6) ignores stops (it parses Identity, Positive and frameshifts), so classification is unchanged. Oracle: `tools/review/oracles/B10/spliced_protein_oracle.py` (stops mode, 48 genes).
 
 ## Errors
 

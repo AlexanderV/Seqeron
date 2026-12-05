@@ -16,7 +16,7 @@ tools/review/b10-binaries-handoff/run-docker.sh /path/to/b10-return
 (`run-docker.sh` = `docker build -f tools/review/b10-binaries-handoff/Dockerfile -t seqeron-b10-binaries .` from the repo root, then
 `docker run --rm --network none -v <folder>:/out seqeron-b10-binaries`.) The **build** needs the network (sourceforge, github, apt
 mirrors) and downloads: Musket 1.1 tarball, TRF `v4.10.0`, MUMmer `4.0.1` release tarball, miniprot `v0.13`, Ubuntu packages
-`bowtie2`, `samtools`. Source identity (sha256 / git commit / versions) is appended to `VERSIONS.txt` inside the return archive.
+`bowtie2`, `samtools`, and `cutadapt==5.2` from PyPI. Source identity (sha256 / git commit / versions) is appended to `VERSIONS.txt` inside the return archive.
 If a pinned ref does not exist, change the `ARG` at the top of the Dockerfile and record what you used.
 
 ## What comes back
@@ -30,6 +30,7 @@ If a pinned ref does not exist, change the `ARG` at the top of the Dockerfile an
 | `trf` | TRF 4.10 | `trf_parity/` (`trf_cases.json`, `trf_<i>.fa`, `.dat` files) | C# `FindTandemRepeats` per case (`binaries_handoff_compare.py trf-cmp`, see R1-WP13 §2); criterion ≥ 99 % rows reproduced |
 | `musket` | Musket 1.1 | `musket_in/*.fq`, `musket_out/*.{auto,min1,maxtrim4}*` (corrected reads + `Min multi:` log) for 6 seeds x k in {11,15,21} | `SequenceAssembler.EstimateKmerCutoff`, `ErrorCorrectReads(…, MusketExact)`, `MaxTrim`; expected identical except the documented out-of-range histogram scan |
 | `bowtie2` | Bowtie 2 + samtools | `bt2_in/{e2e,local,e2e_noquals}.sam` (MAPQ, `AS:i`, `XS:i`) for 600 reads (exact, substitutions, 1–3 bp indels, junk ends, repeat copies) | C# `AlignRead` / `BowtieMapq2` (end-to-end and the **local MAPQ table**, which is a hand transcription today) |
+| `cutadapt` | cutadapt 5.2 (pip, in the image) | `cutadapt_in/reads{3,5}.fq` + `cutadapt_out/{3p,5p,3pend,5panch}_<adapter>.fq` for 3 adapters, `-e 0.1 -O 3` (300 reads each with substitutions and partial adapters) | C# `TrimAdapters` (F420; oracle is a transcription of `_align.pyx`, the installed package was never executed by the review) |
 | `miniprot` | miniprot | `mp_in/out.paf`, `out.gff`, `truth.json` | C# `AlignProteinToWindow` / `FindSplicedProteinHits` (exons, phases, splice signals, score) |
 
 Send back `b10-return.tar.gz` (a few MB). The next session unpacks it into `docs/Validation/review-2026-09/binary-return/` (not

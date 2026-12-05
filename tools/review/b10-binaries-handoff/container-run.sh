@@ -62,6 +62,20 @@ run_mp() {
 }
 step miniprot mp
 
-# ---- 6. optional end-to-end nucmer on the mgaps generator inputs is NOT run (see the hand-off document, section 1)
+# ---- 6. cutadapt 5.2: 3' (-a) and 5' (-g) runs with the defaults the C# TrimAdapters ports (-e 0.1, -O 3, --times 1)
+run_cutadapt() {
+  python3 -I $H/gen_inputs.py cutadapt cutadapt_in || return 1
+  mkdir -p cutadapt_out
+  for a in a1:AGATCGGAAGAGC a2:TGGAATTCTCGGGTGCCAAGG a3:CTGTCTCTTATACACATCT; do
+    n=${a%%:*}; seq=${a#*:}
+    cutadapt -a "$seq" -e 0.1 -O 3 -o "cutadapt_out/3p_$n.fq" cutadapt_in/reads3.fq > "cutadapt_out/3p_$n.log" 2>&1
+    cutadapt -g "$seq" -e 0.1 -O 3 -o "cutadapt_out/5p_$n.fq" cutadapt_in/reads5.fq > "cutadapt_out/5p_$n.log" 2>&1
+    cutadapt -a "${seq}\$" -e 0.1 -O 3 -o "cutadapt_out/3pend_$n.fq" cutadapt_in/reads3.fq > "cutadapt_out/3pend_$n.log" 2>&1
+    cutadapt -g "^${seq}" -e 0.1 -O 3 -o "cutadapt_out/5panch_$n.fq" cutadapt_in/reads5.fq > "cutadapt_out/5panch_$n.log" 2>&1
+  done
+}
+step cutadapt run_cutadapt
+
+# ---- 7. optional end-to-end nucmer on the mgaps generator inputs is NOT run (see the hand-off document, section 1)
 tar czf b10-return.tar.gz --exclude=b10-return.tar.gz . && echo "wrote $OUT/b10-return.tar.gz"
 cat STATUS.tsv
