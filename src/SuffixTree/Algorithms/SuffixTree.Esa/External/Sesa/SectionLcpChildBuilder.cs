@@ -61,6 +61,7 @@ internal static class SectionLcpChildBuilder
                 Trace = options.Trace,
                 SaOffset = saOffset,
                 Place = place,
+                Cancellation = options.Cancellation,
             };
             var childOptions = new ChildBuildOptions
             {

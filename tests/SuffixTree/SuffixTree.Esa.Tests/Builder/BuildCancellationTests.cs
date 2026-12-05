@@ -243,9 +243,11 @@ public sealed class BuildCancellationTests
         var counters = new IoCounters();
         EsaBuildPhase lastBegun = EsaBuildPhase.Scan;
         var ended = new List<EsaBuildPhase>();
+        var steps = new List<string>();
         SesaBuildOptions options = SesaRun.Tiny(2, 2) with
         {
             IncludeRmq = phase == EsaBuildPhase.Rmq,
+            LcpTrace = steps.Add,
             Counters = counters,
             Cancellation = cts.Token,
             Progress = (p, fraction) =>
@@ -259,6 +261,7 @@ public sealed class BuildCancellationTests
         Assert.That(e!.CancellationToken, Is.EqualTo(cts.Token));
         Assert.That(lastBegun, Is.EqualTo(phase), "no later phase began after the request");
         Assert.That(ended, Does.Not.Contain(phase), "the request is honoured INSIDE the phase: the phase did not run to its end (a stage that does not look at the token would end, and only the next boundary would see the request)");
+        if (phase == EsaBuildPhase.LcpChild) Assert.That(steps, Is.EqualTo(new[] { "b1" }), "PH4 looked at the token in its first step: the second step (B2) was never begun (the hook of the placement of the LCP, which lies between B2 and B3, is not what honoured the request)");
         BuilderSupport.AssertNothingLeft(phase.ToString(), c);
         Assert.That(counters.ScratchLiveBytes, Is.Zero);
     }
@@ -307,6 +310,20 @@ public sealed class BuildCancellationTests
         using var c = new ResumeCase(s_text);
         Assert.Throws<OperationCanceledException>(() => SesaBuilder.Build(c.Input, c.Target, SesaRun.Tiny(2, 2) with { Cancellation = token }));
         BuilderSupport.AssertNothingLeft("pre-cancelled", c);
+    }
+
+    [Test]
+    public void ThePh4WrapperThatTheTestsAndTheBenchmarksUse_AlsoStopsAtTheToken_AndLeavesNothing()
+    {
+        using var dir = new TempDir();
+        var c = LcpChildCase.Of(s_text);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        string scratch = dir.Sub("scratch");
+        LcpChildOptions options = LcpChildRun.Options(scratch, LcpChildRun.TinyTuning(3), sigma: c.Sigma) with { Cancellation = cts.Token };
+        Assert.Throws<OperationCanceledException>(() => LcpChildRun.Run(dir, c, options));
+        Assert.That(Directory.Exists(scratch), Is.False, "the scratch directory is removed");
+        Assert.That(Directory.GetFileSystemEntries(dir.Sub("out")), Is.Empty, "no output is left");
     }
 
     // ------------------------------------------------------------------ a token source cancelled from another thread, at random moments
