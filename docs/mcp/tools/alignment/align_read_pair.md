@@ -18,7 +18,7 @@ Aligns a read pair with the Bowtie 2 paired-end heuristic: both mates are search
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Bowtie2Paired.cs#L404](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Bowtie2Paired.cs#L404)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Bowtie2Paired.cs#L393](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Bowtie2Paired.cs#L393)
 - Algorithm: [Coverage Calculation](../../../algorithms/Assembly/Coverage_Calculation.md)
 
 ## Input Schema

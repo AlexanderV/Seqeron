@@ -18,7 +18,7 @@ Local spliced alignment of one protein to one nucleotide window on the coding st
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L100](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L100)
+- Source: [Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L101](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L101)
 - Algorithm: [Assembly Completeness](../../../algorithms/Assembly/Assembly_Completeness.md)
 
 ## Input Schema

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.ResolveRepeatsWithReadPairs",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L63",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L64",
   "description": "Velvet Pebble read-pair repeat resolution on the de Bruijn graph: unique unitigs are joined through repeat nodes using the unique path consistent with paired-read distances; single-read connections, -scaffolding N jumps, second and mate-pair libraries and circularised-library orientation are supported.",
   "inputSchema": {
     "type": "object",
@@ -20,15 +20,15 @@
       },
       "insertLength": {
         "type": "number",
-        "description": "Fragment length > 0 (Velvet -ins_length)."
+        "description": "Fragment length > 0 (Velvet -ins_length); omitted = estimated per Pebble round (estimateLibraryInsertLength)."
       },
       "insertStdDev": {
         "type": "number",
-        "description": "Insert length standard deviation > 0."
+        "description": "Insert length standard deviation > 0; omitted = insert/10 or the estimated deviation."
       },
       "expectedCoverage": {
         "type": "number",
-        "description": "Expected k-mer coverage of unique regions > 0 (Velvet -exp_cov)."
+        "description": "Expected k-mer coverage of unique regions > 0 (Velvet -exp_cov); omitted = -exp_cov auto (estimated_cov)."
       },
       "minPairCount": {
         "type": "integer",
@@ -68,11 +68,11 @@
       },
       "insertLength2": {
         "type": "number",
-        "description": "Second library fragment length > 0 (-ins_length2); required with pairs2."
+        "description": "Second library fragment length > 0 (-ins_length2); omitted = estimated."
       },
       "insertStdDev2": {
         "type": "number",
-        "description": "Second library standard deviation > 0 (-ins_length2_sd); required with pairs2."
+        "description": "Second library standard deviation > 0 (-ins_length2_sd); omitted = estimated."
       },
       "matePair2": {
         "type": "boolean",
@@ -89,14 +89,15 @@
       "coverageCutoff": {
         "type": "number",
         "description": "Velvet -cov_cutoff (0 = off)."
+      },
+      "localCorrection": {
+        "type": "boolean",
+        "description": "Run correctGraphLocally before every Pebble step (default true = Velvet)."
       }
     },
     "required": [
       "pairs",
-      "k",
-      "insertLength",
-      "insertStdDev",
-      "expectedCoverage"
+      "k"
     ]
   },
   "outputSchema": {

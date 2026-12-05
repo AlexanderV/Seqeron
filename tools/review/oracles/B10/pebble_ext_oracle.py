@@ -10,8 +10,17 @@ R4-WP7b/d extension (this file, pebble_oracle.py stays the R1 baseline): scaffol
 projectFromShortRead / projectFromNode / computeNodeToNodeMappings (shadow = mate-pair libraries, doMatePairs pass, clean flag),
 testConnection over categories with PEBBLE_ROUND_NUM, run2.c pebbleRounds, shortReadPairs.c pushNeighbours force_jumps
 (appendGap / absorbExtension), readSet.c pairedCategories, Velvet manual 4.1.2 orientation (same-strand library: first read rc).
-Usage: pebble_ext_oracle.py KIND N seed  -> jsonl on stdout; KIND in single | jumps | libs | mate | base | unit."""
-import json, math, random, struct, sys
+R4-WP13 (F640-F643) changes (default behaviour of the C# port, flags `annot`, `local`): (1) read-start annotation as graphReConstruction.c fillUpGraph
+(one marker per read and node = (position, offset) of the read's first k-mer on the node, a read that enters a node is (0, j) and not blurred, a read that meets
+a node in two runs is blurred to position -1 with the first run's offset; short-read offsets are never negative); (2) scaffold.c estimateMissingInsertLengths /
+estimateLibraryInsertLength for libraries without an insert length (re-estimated at every round start on the current graph, forgotten at its end);
+(3) graphStats.c estimated_cov for -exp_cov auto; (4) shortReadPairs.c expandLongNode calls correctGraphLocally (locallyCorrectedGraph.c, the Local class of
+tourbus_explicit_oracle.py, validated there on 160 cases) before every findOppositeNode on an explicit graph snapshot of the working nodes.
+Usage: pebble_ext_oracle.py KIND N seed  -> jsonl on stdout; KIND in single | jumps | libs | mate | base | unit | est | local | annot;
+       pebble_ext_oracle.py regen IN.jsonl  -> the same rows with contigs/unitigs recomputed (default flags)."""
+import json, math, os, random, struct, sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 LN2 = 0.693147
 BACK = 100
@@ -126,10 +135,59 @@ def unit_project(u):
     return [list(x) for x in project_single_c(u['node'], u['nl'], u['target'], u['tl'], u['pos'], u['off'], u['length'], u['rpos'], u['roff'])]
 
 
-def pebble(reads, libs, k, exp_cov, min_pair=5, frac=0.1, min_len=0, single=True, jumps=True):
+class Degenerate(Exception):
+    pass
+
+
+def estimated_cov(nodes, cov, k):
+    """graphStats.c estimated_cov."""
+    items = sorted(((cov[i] / (len(s) - k + 1), len(s) - k + 1) for i, s in nodes.items()), key=lambda t: t[0])
+    if not items:
+        return 0
+    half = sum(n for _, n in items) // 2
+    acc = 0
+    for c, n in items:
+        acc += n
+        if acc >= half:
+            return c
+    return -1
+
+
+def concatenated(seqs, k, min_len):
+    """concatenateGraph on the unitig graph (no Pebble): merge 1-1 chains, strand-canonical contigs."""
+    nodes = {i + 1: s for i, s in enumerate(seqs)}
+    seq = lambda i: nodes[i] if i > 0 else rc(nodes[-i])
+    ids = lambda: sorted(list(nodes) + [-i for i in nodes])
+    changed = True
+    while changed:
+        changed = False
+        for a in ids():
+            if abs(a) not in nodes:
+                continue
+            ss = [j for j in ids() if seq(j)[:k - 1] == seq(a)[-(k - 1):]]
+            if len(ss) != 1 or abs(ss[0]) == abs(a):
+                continue
+            b = ss[0]
+            if len([x for x in ids() if seq(x)[-(k - 1):] == seq(b)[:k - 1]]) != 1:
+                continue
+            t = seq(a) + seq(b)[k - 1:]
+            del nodes[abs(b)]
+            nodes[abs(a)] = t if a > 0 else rc(t)
+            changed = True
+            break
+    res = [min(x, rc(x)) for x in nodes.values() if len(x) >= min_len]
+    return sorted(res, key=lambda x: (-len(x), x))
+
+
+def pebble(reads, libs, k, exp_cov, min_pair=5, frac=0.1, min_len=0, single=True, jumps=True, local=True, annot=True):
+    use_local = local   # `local` is shadowed by the local-scaffold dictionary inside expand()
     reps, cnt = unitigs(reads, k)
     nodes = {i + 1: s for i, s in enumerate(reps)}
     cov = {i: sum(cnt[s[j:j + k]] for j in range(len(s) - k + 1)) for i, s in nodes.items()}
+    if exp_cov is None:  # -exp_cov auto: estimated_cov = length weighted median coverage per k-mer
+        exp_cov = estimated_cov(nodes, cov, k)
+        if exp_cov <= 0:
+            return concatenated([s for s in nodes.values()], k, min_len)
     reads = list(reads)
     mate, libof = {}, {}
     for li, lib in enumerate(libs):
@@ -140,8 +198,10 @@ def pebble(reads, libs, k, exp_cov, min_pair=5, frac=0.1, min_len=0, single=True
             mate[b] = a
             libof[a] = libof[b] = li
     paired_libs = sum(1 for lib in libs if lib["pairs"])
-    ins_l = [int(lib["ins"]) for lib in libs]
-    sd_l = [lib["sd"] for lib in libs]
+    auto = [lib.get("ins") is None for lib in libs]
+    ins_l = [-1 if lib.get("ins") is None else int(lib["ins"]) for lib in libs]
+    sd_l = [-1 if lib.get("ins") is None else (lib["sd"] if lib.get("sd") is not None else int(lib["ins"]) // 10) for lib in libs]
+    var_l = [-1 if x < 0 else x * x for x in sd_l]
     shadow = [bool(lib.get("mate", False)) for lib in libs]
     state = {"round": 0}
 
@@ -179,20 +239,122 @@ def pebble(reads, libs, k, exp_cov, min_pair=5, frac=0.1, min_len=0, single=True
         return [j for j in ids() if seq(j)[:k - 1] == tail]
 
     def occurrences(i):
+        raw = raw_occurrences(i)
+        if not annot:
+            return [(r, p_, o) for (r, p_, o) in raw]
+        by_read = {}
+        for (r, p_, o) in raw:
+            by_read.setdefault(r, []).append((p_, o))
+        out = []
+        for r in sorted(by_read):
+            runs = by_read[r]
+            if len(runs) > 1:
+                out.append((r, -1, runs[0][1]))      # blurLastShortReadMarker: position -1, offset of the first run
+            else:
+                out.append((r, max(runs[0][0], 0), runs[0][1]))   # a read entering the node is (0, j)
+        return out
+
+    first_kmer, inner_kmer = {}, {}
+    for ridx, r in enumerate(reads):
+        if len(r) < k:
+            continue
+        first_kmer.setdefault(r[:k], []).append(ridx)
+        for j in range(1, len(r) - k + 1):
+            inner_kmer.setdefault(r[j:j + k], []).append((ridx, j))
+
+    def raw_occurrences(i):
         s = seq(i)
         out = []
-        for ridx, r in enumerate(reads):
-            if len(r) < k:
-                continue
-            for p in range(len(s) - k + 1):
+        for p in range(len(s) - k + 1):
+            for ridx in first_kmer.get(s[p:p + k], ()):
+                r = reads[ridx]
                 m = min(len(r), len(s) - p)
-                if s[p:p + k] == r[:k] and s[p:p + m] == r[:m]:
-                    out.append((ridx, p, 0))
-            for j in range(1, len(r) - k + 1):
-                m = min(len(r) - j, len(s))
-                if s[:k] == r[j:j + k] and r[j:j + m] == s[:m]:
-                    out.append((ridx, -1, j))
-        return out
+                if s[p:p + m] == r[:m]:
+                    out.append((ridx, 0, p, 0))
+        for (ridx, j) in inner_kmer.get(s[:k], ()):
+            r = reads[ridx]
+            m = min(len(r) - j, len(s))
+            if r[j:j + m] == s[:m]:
+                out.append((ridx, 1, -1, j))
+        out.sort()
+        return [(ridx, p, o) for (ridx, _, p, o) in out]
+
+    arc_counts = {}
+    if local:
+        for r in reads:
+            for j in range(len(r) - k):
+                w = r[j:j + k + 1]
+                arc_counts[w] = arc_counts.get(w, 0) + 1
+
+    def estimate_missing():
+        """scaffold.c estimateMissingInsertLengths / estimateLibraryInsertLength."""
+        done = []
+        if not any(auto):
+            return done
+        where = {}
+        for i in ids():
+            for (r, p_, o) in occurrences(i):
+                where.setdefault(r, []).append((i, p_, o))
+        for li, lib in enumerate(libs):
+            if not auto[li]:
+                continue
+            obs = []
+            for (a, b) in lib["pairs"]:
+                first, second = (a, b) if a < b else (b, a)
+                R, M = where.get(first, []), where.get(second, [])
+                x, y = 0, len(M) - 1
+                while x < len(R) and y >= 0:
+                    if R[x][0] == -M[y][0]:
+                        if R[x][1] > 0 and M[y][1] > 0:
+                            obs.append(L(R[x][0]) + k - 1 - (R[x][1] - R[x][2]) - (M[y][1] - M[y][2]))
+                            break
+                        x += 1
+                        y -= 1
+                    elif R[x][0] < -M[y][0]:
+                        x += 1
+                    else:
+                        y -= 1
+            if not obs:
+                raise Degenerate("no pair lies on one node: Velvet would continue with insert length -1 (IEEE division by zero); such rows are not generated")
+            obs.sort()
+            median = obs[len(obs) // 2]
+            inside = [v for v in obs if 0 < v < 5 * median]
+            if inside:
+                variance = sum((v - median) ** 2 for v in inside) // len(inside)
+            else:
+                variance = sum((v - median) ** 2 for v in obs) // len(obs)
+            if variance == 0:
+                variance = 1
+            sd = int(math.sqrt(variance))
+            ins_l[li], sd_l[li], var_l[li] = median, sd, sd * sd
+            done.append(li)
+        return done
+
+    def correct_locally(node, status, marked):
+        """shortReadPairs.c correctGraphLocally on an explicit snapshot of the working nodes (tourbus_explicit_oracle.Local)."""
+        import tourbus_explicit_oracle as tb
+        counts = arc_counts
+        eg = tb.Graph(max(nodes), k)
+        mapping = {}
+        for i in sorted(nodes):
+            nd = tb.Node(i, seq(i)[k - 1:], cov[i])
+            tw = tb.Node(-i, seq(-i)[k - 1:], cov[i])
+            nd.twin = tw
+            tw.twin = nd
+            eg.nodes[i] = nd
+            nd.unique = tw.unique = U(i)
+            mapping[i], mapping[-i] = nd, tw
+        for x in sorted(mapping, key=lambda q: (abs(q), q < 0)):
+            for y in succs(x):
+                w = seq(x)[-k:] + seq(y)[k - 1]
+                m = counts.get(w, 0) + counts.get(rc(w), 0)
+                eg.create_arc_mult(mapping[x], mapping[y], max(1, m))
+        for i, st in status.items():
+            mapping[i].status = st
+        order = [mapping[i] for i in reversed(marked)]
+        tb.Local(eg).correct_graph_locally(mapping[node], order)
+        for i in marked:
+            status[i] = mapping[i].status
 
     def build_scaffold():
         occ = {i: occurrences(i) for i in ids()}
@@ -224,7 +386,7 @@ def pebble(reads, libs, k, exp_cov, min_pair=5, frac=0.1, min_len=0, single=True
             return project_single_c(node, L(node), target, L(target), pos, off, length, rpos, roff)
 
         def project_pair(a, pos, off, lib, ridx, do_mate):
-            insvar = sd_l[lib] ** 2
+            insvar = var_l[lib]
             for t in ids():
                 for (r2, tp, to) in occ[t]:
                     if r2 != mate[ridx]:
@@ -246,7 +408,7 @@ def pebble(reads, libs, k, exp_cov, min_pair=5, frac=0.1, min_len=0, single=True
                         variance += L(t) * L(t) // 16
                     else:
                         distance += tp - to - L(t) // 2
-                    if distance - L(a) // 2 - L(t) // 2 < -6 * math.sqrt(insvar):
+                    if insvar >= 0 and distance - L(a) // 2 - L(t) // 2 < -6 * math.sqrt(insvar):
                         continue
                     if distance < L(a) // 2 + L(t) // 2:
                         distance = L(a) // 2 + L(t) // 2
@@ -258,12 +420,12 @@ def pebble(reads, libs, k, exp_cov, min_pair=5, frac=0.1, min_len=0, single=True
             for (ridx, pos, off) in occ[a]:
                 if single and not do_mate and len(read_nodes[ridx]) > 1:
                     length = len(reads[ridx]) - k + 1
-                    mp, mo = (-1, -1) if pos < 0 else (pos, off)
+                    mp, mo = ((-1, -1) if pos < 0 else (pos, off)) if not annot else (pos, off)
                     for (t, tp, to) in read_nodes[ridx]:
                         target = -t
                         if target == -a or target == a:
                             continue
-                        rp, ro = (-1, -1) if tp < 0 else (tp, to)
+                        rp, ro = ((-1, -1) if tp < 0 else (tp, to)) if not annot else (tp, to)
                         for (f, d, dist, var) in project_single(a, mp, mo, length, target, rp, ro):
                             create(f, d, 1, 0, dist, var)
                 if ridx not in mate:
@@ -389,6 +551,9 @@ def pebble(reads, libs, k, exp_cov, min_pair=5, frac=0.1, min_len=0, single=True
                     reset(dest, -tr(c["d"]), c["v"], -1)
                 integrate(-node, dest, c, mind, False)
 
+            if use_local:
+                correct_locally(node, status, marked)
+
             # findOppositeNode
             opp, dist = None, 0
             for n2 in reversed(marked):
@@ -458,6 +623,7 @@ def pebble(reads, libs, k, exp_cov, min_pair=5, frac=0.1, min_len=0, single=True
 
     for rnd in range(paired_libs + 1):
         state["round"] = rnd
+        estimated = estimate_missing()
         modified = True
         while modified:
             modified = False
@@ -466,6 +632,8 @@ def pebble(reads, libs, k, exp_cov, min_pair=5, frac=0.1, min_len=0, single=True
                     modified = expand(i) or modified
                     if i in nodes:
                         modified = expand(-i) or modified
+        for li in estimated:   # cleanScaffoldMemory
+            ins_l[li] = sd_l[li] = var_l[li] = -1
     # concatenateGraph: join 1-1 chains
     changed = True
     while changed:
@@ -624,22 +792,142 @@ def unit_single(rng):
     return dict(node=rng.choice([-7, 3]), target=rng.choice([-9, 5]), nl=nl, tl=tl, pos=pos, off=off, length=length, rpos=rpos, roff=roff)
 
 
+def case_est(rng):
+    """R4-WP13: libraries without an insert length (estimated at every round start) and/or -exp_cov auto; fragments short enough to lie on one node."""
+    k = rng.choice([13, 15, 17])
+    rl = rng.choice([30, 36])
+    flank = rng.choice([160, 200, 240])
+    rep = rs(rng, rng.choice([36, 44]))
+    parts = [rs(rng, flank) for _ in range(4)]
+    genome = parts[0] + rep + parts[1] + rs(rng, 24) + parts[2] + rep + parts[3]
+    err = rng.choice([0.0, 0.0, 0.002])
+    ins, sd = rng.choice([(120, 10), (140, 12), (160, 14)])
+    reads, pairs = sim_pairs(rng, genome, rl, ins, sd, 14 * len(genome) // (2 * rl), err)
+    libs = [dict(pairs=pairs, ins=None if rng.random() < 0.8 else ins, sd=None if rng.random() < 0.7 else sd)]
+    if rng.random() < 0.35:
+        ins2, sd2 = rng.choice([(300, 25), (400, 30)])
+        r2, p2 = sim_pairs(rng, genome, rl, ins2, sd2, 8 * len(genome) // (2 * rl), err)
+        base = len(reads)
+        reads = reads + r2
+        libs.append(dict(pairs=[[x + base, y + base] for x, y in p2], ins=None if rng.random() < 0.6 else ins2, sd=None, mate=rng.random() < 0.3))
+    auto_cov = rng.random() < 0.6
+    return dict(genome=genome, reads=reads, libs=libs, k=k, expCov=None if auto_cov else exp_cov(reads, len(genome), k),
+                single=True, jumps=rng.random() < 0.7)
+
+
+def case_local(rng):
+    """noisy reads around repeat-bounded unique nodes: tips and bubbles in the marked area for correctGraphLocally."""
+    k = rng.choice([13, 15, 17])
+    rl = rng.choice([36, 50])
+    flank = rng.choice([100, 130, 160])
+    rep = rs(rng, rng.choice([36, 44]))
+    parts = [rs(rng, flank) for _ in range(4)]
+    genome = parts[0] + rep + parts[1] + rs(rng, 24) + parts[2] + rep + parts[3]
+    err = rng.choice([0.002, 0.004, 0.006])
+    ins, sd = rng.choice([(200, 15), (240, 20)])
+    reads, pairs = sim_pairs(rng, genome, rl, ins, sd, 12 * len(genome) // (2 * rl), err)
+    return dict(genome=genome, reads=reads, libs=[dict(pairs=pairs, ins=ins, sd=sd)], k=k, expCov=exp_cov(reads, len(genome), k),
+                single=True, jumps=rng.random() < 0.7)
+
+
+def case_annot(rng):
+    """read-start annotation: unitigs of random genomes with repeats, reads of both strands (optionally with errors)."""
+    k = rng.choice([11, 13, 15])
+    unit = rs(rng, rng.choice([70, 100]))
+    rep = rs(rng, rng.choice([20, 40]))
+    genome = rs(rng, 60) + rep + unit + rep + rs(rng, 50) + (rep if rng.random() < 0.5 else rs(rng, 20)) + rs(rng, 40)
+    rl = rng.choice([20, 30, 45])
+    if rng.random() < 0.4:
+        # a short repeat copy separated by a short spacer: reads that span both copies visit the repeat node twice (blurred marker)
+        x = rs(rng, rng.choice([16, 20]))
+        genome = rs(rng, 40) + x + rs(rng, rng.choice([5, 8])) + x + rs(rng, 40)
+        rl = 55
+    err = rng.choice([0.0, 0.0, 0.01])
+    reads = sim_single(rng, genome, rl, rng.choice([10, 16]) * len(genome) // rl, err)
+    return dict(genome=genome, reads=reads, k=k)
+
+
+def annotation(reads, k):
+    """graphReConstruction.c fillUpGraph read walk on the unitig graph: [node, read, position, offset] of the short-read markers (one per read and node)."""
+    reps, _ = unitigs(reads, k)
+    table = {}
+    lengths = {}
+    for i, sq in enumerate(reps, 1):
+        lengths[i] = len(sq) - k + 1
+        for p in range(len(sq) - k + 1):
+            km = sq[p:p + k]
+            table[km] = (i, p)               # forward k-mer of node i
+            table[rc(km)] = (-i, lengths[i] - p - 1)   # its reverse complement lies on the twin at the mirrored coordinate
+    markers = {}
+    for ridx, r in enumerate(reads):
+        prev_node, prev_coord, seen = None, None, set()
+        for j in range(len(r) - k + 1):
+            hit = table.get(r[j:j + k])
+            if hit is None:
+                if prev_node is not None:
+                    break
+                continue
+            node, coord = hit
+            if prev_node == node and prev_coord == coord - 1:
+                prev_coord = coord
+                continue
+            if node not in seen:
+                markers[(node, ridx)] = [coord, j]
+                seen.add(node)
+            else:
+                markers[(node, ridx)][0] = -1       # blurLastShortReadMarker
+            prev_node, prev_coord = node, coord
+    return sorted([n, r, v[0], v[1]] for (n, r), v in markers.items())
+
+
 if __name__ == "__main__":
+    if sys.argv[1] == "regen":
+        for line in open(sys.argv[2]):
+            c = json.loads(line)
+            libs = c["libs"]
+            c["contigs"] = pebble(c["reads"], libs, c["k"], c["expCov"], c["minPair"], c["frac"], 0, c["single"], c["jumps"])
+            c["unitigs"] = unitigs(c["reads"], c["k"])[0]
+            print(json.dumps(c))
+        sys.exit(0)
     kind, n, seed = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
     rng = random.Random(seed)
-    gens = dict(base=case_base, single=case_single, jumps=case_jumps, libs=case_libs)
-    for _ in range(n):
+    gens = dict(base=case_base, single=case_single, jumps=case_jumps, libs=case_libs, est=case_est, local=case_local)
+    emitted = 0
+    while emitted < n:
         if kind == "unit":
             u = unit_single(rng)
-            ns = [None]
             row = dict(u)
-            # project_single is local to build_scaffold; reuse through a tiny shim graph
             row["out"] = unit_project(u)
             print(json.dumps(row))
+            emitted += 1
+            continue
+        if kind == "annot":
+            c = case_annot(rng)
+            if any(x == rc(x) for x in unitigs(c["reads"], c["k"])[0]):
+                continue   # a self-complementary unitig has no distinct twin: the k-mer table of the walk cannot tell the two orientations apart
+            c["markers"] = annotation(c["reads"], c["k"])
+            print(json.dumps(c))
+            emitted += 1
             continue
         c = gens[kind](rng)
         c["minPair"] = 5
         c["frac"] = 0.1
-        c["contigs"] = pebble(c["reads"], c["libs"], c["k"], c["expCov"], 5, 0.1, 0, c["single"], c["jumps"])
+        try:
+            c["contigs"] = pebble(c["reads"], c["libs"], c["k"], c["expCov"], 5, 0.1, 0, c["single"], c["jumps"])
+        except Degenerate:
+            continue
         c["unitigs"] = unitigs(c["reads"], c["k"])[0]
+        if kind == "local":
+            c["noLocal"] = pebble(c["reads"], c["libs"], c["k"], c["expCov"], 5, 0.1, 0, c["single"], c["jumps"], local=False)
+            # keep a mix: rows where correctGraphLocally changes the result (about two thirds) and rows where it does not
+            differs = c["noLocal"] != c["contigs"]
+            want_diff = emitted % 3 != 0
+            if differs != want_diff:
+                continue
+        if c["expCov"] is None:   # the estimated -exp_cov of the unitig graph (graphStats.c estimated_cov), asserted separately
+            reps, cnt = unitigs(c["reads"], c["k"])
+            nd = {i + 1: x for i, x in enumerate(reps)}
+            cv = {i: sum(cnt[x[j:j + c["k"]]] for j in range(len(x) - c["k"] + 1)) for i, x in nd.items()}
+            c["estCov"] = estimated_cov(nd, cv, c["k"])
+        emitted += 1
         print(json.dumps(c))

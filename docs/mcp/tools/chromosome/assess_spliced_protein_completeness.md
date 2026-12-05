@@ -18,7 +18,7 @@ Assess assembly completeness with protein marker genes aligned with splicing (se
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L523](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L523)
+- Source: [GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L524](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L524)
 - Algorithm: [Assembly Completeness](../../../algorithms/Assembly/Assembly_Completeness.md)
 
 ## Input Schema

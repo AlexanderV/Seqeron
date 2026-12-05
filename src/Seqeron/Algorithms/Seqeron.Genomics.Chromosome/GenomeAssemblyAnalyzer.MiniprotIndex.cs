@@ -342,6 +342,9 @@ public static partial class GenomeAssemblyAnalyzer
         return new MiniprotIndex(o, list);
     }
 
+    /// <summary>One line of a <c>--spsc</c> file (name, 0-based position, strand, D or A, score; <c>mp_ntseq_read_spsc</c>).</summary>
+    public readonly record struct MiniprotSpliceScore(string Contig, long Position, char Strand, char Type, int Score);
+
     /// <summary>Mapping parameters of miniprot (<c>mp_mapopt_init</c>, options.c).</summary>
     public sealed record MiniprotMapOptions
     {
@@ -408,11 +411,58 @@ public static partial class GenomeAssemblyAnalyzer
         /// <summary><c>-J</c> (29): intron-open penalty (single-exon penalty of <c>mp_select_multi_exon</c>).</summary>
         public int IntronOpen { get; init; } = 29;
 
+        /// <summary><c>-O</c> (11): gap open of the alignment kernel (<c>nasw</c>).</summary>
+        public int GapOpen { get; init; } = 11;
+
+        /// <summary><c>-E</c> (1): gap extension.</summary>
+        public int GapExtend { get; init; } = 1;
+
+        /// <summary><c>--J2</c> (19): intron-open penalty of the 5'/3' end re-extension (<c>io_end</c>).</summary>
+        public int IntronOpenEnd { get; init; } = 19;
+
+        /// <summary><c>-F</c> (23): frameshift penalty (also the stop-codon row/column of the scoring matrix, <c>ns_set_stop_sc</c>).</summary>
+        public int FrameShift { get; init; } = 23;
+
+        /// <summary><c>--xdrop</c> (100): X-drop of the end extensions.</summary>
+        public int XDrop { get; init; } = 100;
+
+        /// <summary><c>-B</c> (5): bonus for an extension that reaches the end of the protein.</summary>
+        public int EndBonus { get; init; } = 5;
+
+        /// <summary><c>--ie-coef</c> (0.5): coefficient of the log(extension length) intron-extension penalty.</summary>
+        public float IntronExtensionCoefficient { get; init; } = .5f;
+
+        /// <summary><c>-j</c> (1): splice-signal model, 0 none, 1 generic, 2 mammal.</summary>
+        public int SpliceModel { get; init; } = 1;
+
+        /// <summary><c>-C</c> (1.0): scale of the splice-signal scores.</summary>
+        public float SpliceScale { get; init; } = 1f;
+
+        /// <summary><c>--spsc0</c> (-7): bonus of a position without an external splice score (negative).</summary>
+        public int SpliceNullBonus { get; init; } = -7;
+
+        /// <summary><c>--spsc-max</c> (14): largest external splice bonus.</summary>
+        public int SpliceMaxBonus { get; init; } = 14;
+
+        /// <summary><c>--spsc</c>: external splice-site scores (<c>mp_ntseq_read_spsc</c>); when set, the intron-open penalties rise by 10 unless <see cref="KeepIntronOpen"/>.</summary>
+        public IReadOnlyList<MiniprotSpliceScore>? SpliceScores { get; init; }
+
+        /// <summary><c>-J</c> / <c>--J2</c> given explicitly: <c>mp_set_spsc</c>'s <c>keep_io</c> (no +10 with <see cref="SpliceScores"/>).</summary>
+        public bool KeepIntronOpen { get; init; }
+
         internal void Validate()
         {
             if (MaxOccurrence < 1 || MaxGap < 0 || MaxIntron < 1 || MaxExtension < 0 || MaxAllVersusAll < 0 || BestN < 0 || OutCount < 0)
                 throw new ArgumentException("MiniprotMapOptions: counts and distances must be non-negative (occurrence and intron at least 1).");
             if (Kmer2 is < 1 or > 7) throw new ArgumentException("The refinement k-mer length must be in [1, 7]." + $" (got {Kmer2}).");
+            if (GapOpen is < 0 or > 1000 || GapExtend is < 0 or > 1000 || IntronOpen is < 0 or > 2000 || IntronOpenEnd is < 0 or > 2000 || XDrop < 0 || EndBonus is < -1000 or > 1000)
+                throw new ArgumentException("MiniprotMapOptions: gap, intron, X-drop and end-bonus values must be small non-negative integers (the kernel works in 16-bit scores).");
+            if (FrameShift is < 0 or > 127)
+                throw new ArgumentException("MiniprotMapOptions: the frameshift penalty must be in [0, 127] (it is the stop score of the 8-bit matrix).");
+            if (SpliceModel is < 0 or > 2)
+                throw new ArgumentException("MiniprotMapOptions: the splice model must be 0, 1 or 2.");
+            if (float.IsNaN(SpliceScale) || float.IsNaN(IntronExtensionCoefficient) || SpliceScale < 0)
+                throw new ArgumentException("MiniprotMapOptions: the splice scale and the intron extension coefficient must be numbers (scale non-negative).");
             if (float.IsNaN(ChainLogCoefficient) || float.IsNaN(MaskLevel) || float.IsNaN(PrimaryRatio) || float.IsNaN(OutSimilarity) || float.IsNaN(OutCoverage))
                 throw new ArgumentException("MiniprotMapOptions: ratios must be numbers.");
         }

@@ -18,7 +18,7 @@ miniprot's search layer for one protein (lh3/miniprot mp_idx_build / mp_map up t
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.MiniprotIndex.cs#L811](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.MiniprotIndex.cs#L811)
+- Source: [GenomeAssemblyAnalyzer.MiniprotIndex.cs#L861](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.MiniprotIndex.cs#L861)
 - Algorithm: [Assembly Completeness](../../../algorithms/Assembly/Assembly_Completeness.md)
 
 ## Input Schema

@@ -230,7 +230,7 @@ public class GenomeAssemblyAnalyzer_ProteinComposition_Tests
     public void ModeNone_StillReproducesTheModeZeroLists_OnTheBiasedCorpus()
     {
         var (identical, total, _, _, _) = Run("tblastn_cbs_oracle.jsonl", "cbs0", CompositionBasedStatistics.None);
-        Assert.That(identical, Is.GreaterThanOrEqualTo(108));
+        Assert.That(identical, Is.EqualTo(110), "R4-WP13: case 41 closed");
         Assert.That(total, Is.EqualTo(110));
     }
 

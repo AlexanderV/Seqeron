@@ -15,6 +15,8 @@ namespace Seqeron.Mcp.Chromosome;
 
 // ===== Input DTOs =====
 [JsonSerializable(typeof(NamedSequence))]
+[JsonSerializable(typeof(SpliceSiteScore))]
+[JsonSerializable(typeof(IReadOnlyList<SpliceSiteScore>))]
 [JsonSerializable(typeof(IReadOnlyList<NamedSequence>))]
 [JsonSerializable(typeof(ChromosomeInput))]
 [JsonSerializable(typeof(IReadOnlyList<ChromosomeInput>))]

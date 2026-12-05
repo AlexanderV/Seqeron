@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AlignReadPair",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Bowtie2Paired.cs#L404",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Bowtie2Paired.cs#L393",
   "description": "Aligns a read pair with the Bowtie 2 paired-end heuristic: both mates are searched as anchors (shared RandomSource seeded with the xor of the two read seeds, seed interval +20 %, -D halved, one seed round), each anchor alignment triggers mate rescue in the -I/-X window (PairedEndPolicy::otherMate; --fr/--rf/--ff, --dovetail, --no-contain, --no-overlap), concordant pairs are chosen by summed score (ties shuffled with the random source) and both mates get the pair MAPQ (BowtieMapq2 on the best / second-best concordant pair score, perfect and minimum scores summed). kind = concordant (SAM flag 0x2, TLEN from the extreme coordinates, sign by the upstream mate), discordant (one unique alignment per mate that is not concordant) or unpaired (each mate on its own, --no-mixed suppresses them); null mates are unaligned; aligned = false when nothing aligns. XS = best unchosen alignment of the mate. End-to-end only; the DP tie-breaking inside a rectangle is deterministic (Bowtie 2 uses its random source).",
   "inputSchema": {
     "type": "object",

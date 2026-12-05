@@ -45,7 +45,11 @@
     <EmbeddedResource Include="TestData\Assembly\bowtie2_heuristic_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\miniprot_chain_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\miniprot_index_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\miniprot_nasw_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\miniprot_align_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_pairs_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\bowtie2_ties_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\bowtie2_onemm_oracle.jsonl" />
     <!-- ASSEMBLY-CORRECT-001 (B10 R4-WP11a, A21-38): Quake int and gc oracle rows (tools/review/oracles/B10/quake_gc_int_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\quake_int_counts.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\quake_int_model.jsonl" />
@@ -76,6 +80,9 @@
     <EmbeddedResource Include="TestData\Assembly\pebble_jumps_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\pebble_libs_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\pebble_unit_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\pebble_annot_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\pebble_est_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\pebble_local_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\rockband_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\rockband_longcov_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_local_mapq_oracle.jsonl" />
@@ -87,6 +94,7 @@
     <EmbeddedResource Include="TestData\Assembly\tourbus_local_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\dfib_heap_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\tblastn_protein_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\tblastn_endpoint_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\tblastn_sumstats_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\tblastn_xdrop_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\tblastn_cbs_oracle.jsonl" />

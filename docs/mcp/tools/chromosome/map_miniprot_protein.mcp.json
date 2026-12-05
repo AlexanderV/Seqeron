@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.MapMiniprotProtein",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.MiniprotIndex.cs#L811",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.MiniprotIndex.cs#L861",
   "description": "miniprot's search layer for one protein (lh3/miniprot mp_idx_build / mp_map up to mp_align): the assembly is sketched by clean ORFs (stop-free stretches of at least minOrfLength codons per frame, reduced 13-letter alphabet, k-mer k, hash, modimizer sample 1/2^M) into blocks of 2^blockBits nt on both strands; the protein's sampled k-mers are looked up with the box-plot occurrence cut-off, chained at block level (pre-chain) and base level (mp_chain), turned into regions (mp_reg_gen_from_block, mp_set_parent, mp_select_sub -p/-N), refined (re-sketch of the genomic stretch at k = kmer2 and re-chaining) and given the extension window that mp_align aligns. Returns the index size, the query sketch size, the occurrence cut-off, anchor and chain counts and the regions (contig, strand, 0-based half-open contig span, protein span, chain score, anchors, primary/secondary parent) with their alignment windows. Use find_spliced_protein_hits with search = miniprot for the full alignment.",
   "inputSchema": {
     "type": "object",

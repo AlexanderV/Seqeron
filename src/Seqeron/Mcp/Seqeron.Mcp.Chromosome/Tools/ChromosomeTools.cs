@@ -1225,7 +1225,7 @@ public class ChromosomeTools
 
     // ---- Spliced protein-to-genome alignment (B10 R1-WP23, A11-3b) ----
     [McpServerTool(Name = "find_spliced_protein_hits", Title = "Assembly — Spliced protein-to-genome alignment (miniprot model)", ReadOnly = true)]
-    [Description("Aligns one protein marker to an assembly with splicing (miniprot model): tblastn-style seed hits (E-value <= seedMaxEValue) define genomic windows on either strand; the window is aligned by a local spliced dynamic programme with BLOSUM62 matches, affine protein gaps (11 + k), codon deletions, frameshifts (23) and introns in phase 0, 1 and 2 (intron open 29 + donor/acceptor penalties by signal: GT..AG 0, GT weak context 8, GC donor 15, AT..AC 21, other 30). Returns per locus the exon list (0-based inclusive contig coordinates and marker residue ranges), the intron signals (e.g. GT-AG), score, identity and marker coverage, and the miniprot stop accounting: stopCodons (n_stop, in-frame stop codons in match columns, deleted codons and joined codons of split residues; > 0 = frame-disrupted / pseudogene-like), exonStopCodons (per exon), distStop (dist_stop: nucleotides from the alignment end to the nearest in-frame stop downstream within the window, -1 none) and terminalStop (the stop_codon feature: the 3 nt after the last exon, present when the alignment reaches the marker end and the next codon is a stop, else null). compleasm ignores stops, so they do not change the completeness classification.")]
+    [Description("Aligns one protein marker to an assembly with splicing (miniprot model): tblastn-style seed hits (E-value <= seedMaxEValue) define genomic windows on either strand; the window is aligned by a local spliced dynamic programme with BLOSUM62 matches (search = miniprot instead runs miniprot's own mp_align: anchor-gap global DP and X-drop 5'/3' extension of the nasw kernel, ranked by dp_max, with optional --spsc splice scores), affine protein gaps (11 + k), codon deletions, frameshifts (23) and introns in phase 0, 1 and 2 (intron open 29 + donor/acceptor penalties by signal: GT..AG 0, GT weak context 8, GC donor 15, AT..AC 21, other 30). Returns per locus the exon list (0-based inclusive contig coordinates and marker residue ranges), the intron signals (e.g. GT-AG), score, identity and marker coverage, and the miniprot stop accounting: stopCodons (n_stop, in-frame stop codons in match columns, deleted codons and joined codons of split residues; > 0 = frame-disrupted / pseudogene-like), exonStopCodons (per exon), distStop (dist_stop: nucleotides from the alignment end to the nearest in-frame stop downstream within the window, -1 none) and terminalStop (the stop_codon feature: the 3 nt after the last exon, present when the alignment reaches the marker end and the next codon is a stop, else null). compleasm ignores stops, so they do not change the completeness classification.")]
     public static SplicedProteinHitsResult FindSplicedProteinHits(
         [Description("Marker protein sequence (amino-acid letters, non-empty).")] string markerSequence,
         [Description("Assembled nucleotide sequences (id, sequence).")] IReadOnlyList<NamedSequence> assembly,
@@ -1240,7 +1240,16 @@ public class ChromosomeTools
         [Description("miniprot -L: minimum ORF length to index, in codons (default 30; miniprot search only).")] int miniprotMinOrfLength = 30,
         [Description("miniprot -G: maximum intron size (default 200000; miniprot search only).")] int miniprotMaxIntron = 200000,
         [Description("miniprot -l: k-mer size of the refinement round (default 5; miniprot search only).")] int miniprotKmer2 = 5,
-        [Description("miniprot --outs: output hits must score at least this fraction of the best (default 0.99; miniprot search only).")] double miniprotOutSimilarity = 0.99)
+        [Description("miniprot --outs: output hits must score at least this fraction of the best (default 0.99; miniprot search only).")] double miniprotOutSimilarity = 0.99,
+        [Description("miniprot -O: gap open of the alignment kernel (default 11; miniprot search only).")] int miniprotGapOpen = 11,
+        [Description("miniprot -E: gap extension (default 1; miniprot search only).")] int miniprotGapExtend = 1,
+        [Description("miniprot -J: intron open penalty (default 29, +10 with spliceScores unless given; miniprot search only).")] int? miniprotIntronOpen = null,
+        [Description("miniprot --J2: intron open penalty of the 5'/3' end re-extension (default 19; miniprot search only).")] int? miniprotIntronOpenEnd = null,
+        [Description("miniprot -F: frameshift penalty, also the stop-codon score of the matrix (default 23; miniprot search only).")] int miniprotFrameshift = 23,
+        [Description("miniprot --xdrop: X-drop of the 5'/3' extensions (default 100; miniprot search only).")] int miniprotXDrop = 100,
+        [Description("miniprot -B: bonus for an extension that reaches the protein end (default 5; miniprot search only).")] int miniprotEndBonus = 5,
+        [Description("miniprot -j: splice-signal model, 0 none, 1 generic (default), 2 mammal (miniprot search only).")] int miniprotSpliceModel = 1,
+        [Description("miniprot --spsc: external splice-site scores (contig, 0-based position, strand '+'/'-', type 'D'/'A', score); null = none (miniprot search only).")] IReadOnlyList<SpliceSiteScore>? spliceScores = null)
     {
         if (markerSequence is null)
             throw new ArgumentException("Marker sequence cannot be null", nameof(markerSequence));
@@ -1261,7 +1270,15 @@ public class ChromosomeTools
         return new(SourceGa.FindSplicedProteinHits(markerSequence, assembly.Select(s => (s.Id, s.Sequence)), minIntron, maxIntron, seedMaxEValue,
             geneticCode: code, search: mode,
             miniprotIndex: new SourceGa.MiniprotIndexOptions { Kmer = miniprotKmer, ModBit = miniprotModBit, BlockBits = miniprotBlockBits, MinAaLength = miniprotMinOrfLength, GeneticCode = code },
-            miniprotMap: new SourceGa.MiniprotMapOptions { MaxIntron = miniprotMaxIntron, Kmer2 = miniprotKmer2, OutSimilarity = (float)miniprotOutSimilarity }));
+            miniprotMap: new SourceGa.MiniprotMapOptions
+            {
+                MaxIntron = miniprotMaxIntron, Kmer2 = miniprotKmer2, OutSimilarity = (float)miniprotOutSimilarity,
+                GapOpen = miniprotGapOpen, GapExtend = miniprotGapExtend, IntronOpen = miniprotIntronOpen ?? 29, IntronOpenEnd = miniprotIntronOpenEnd ?? 19,
+                KeepIntronOpen = miniprotIntronOpen is not null || miniprotIntronOpenEnd is not null, FrameShift = miniprotFrameshift, XDrop = miniprotXDrop,
+                EndBonus = miniprotEndBonus, SpliceModel = miniprotSpliceModel,
+                SpliceScores = spliceScores?.Select(x => new SourceGa.MiniprotSpliceScore(x.Contig, x.Position, string.IsNullOrEmpty(x.Strand) ? '+' : x.Strand[0],
+                    string.IsNullOrEmpty(x.Type) ? 'D' : char.ToUpperInvariant(x.Type[0]), x.Score)).ToList(),
+            }));
     }
 
     private static SourceGa.SplicedSearch ResolveSplicedSearch(string? search) => (search ?? "seeds").Trim().ToLowerInvariant() switch

@@ -128,7 +128,7 @@ public class SequenceAssembler_PebbleExtensions_Tests
         {
             var libs = Libraries(row);
             if (libs.Count != 1) continue;
-            var viaPairs = ResolveRepeatsWithReadPairs(Reads(row), libs[0].Pairs, row.GetProperty("k").GetInt32(), libs[0].InsertLength, libs[0].InsertStdDev,
+            var viaPairs = ResolveRepeatsWithReadPairs(Reads(row), libs[0].Pairs, row.GetProperty("k").GetInt32(), libs[0].InsertLength!.Value, libs[0].InsertStdDev!.Value,
                 row.GetProperty("expCov").GetDouble(), singleReadConnections: false, scaffolding: false);
             var viaLibs = ResolveRepeatsWithLibraries(Reads(row), libs, row.GetProperty("k").GetInt32(), row.GetProperty("expCov").GetDouble(),
                 singleReadConnections: false, scaffolding: false);

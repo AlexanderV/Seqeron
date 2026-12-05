@@ -11,7 +11,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.AlignReadPair",
     "docPath": "docs/mcp/tools/alignment/align_read_pair.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Bowtie2Paired.cs#L404"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Bowtie2Paired.cs#L393"
   },
   {
     "tool": "alignment_statistics",
@@ -417,7 +417,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.ResolveRepeatsWithReadPairs",
     "docPath": "docs/mcp/tools/alignment/resolve_repeats_with_read_pairs.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L63"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L64"
   },
   {
     "tool": "scaffold_contigs",
@@ -2321,7 +2321,7 @@
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.AlignProteinToWindow",
     "docPath": "docs/mcp/tools/chromosome/align_protein_to_window.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L100"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L101"
   },
   {
     "tool": "analyze_centromere",
@@ -2398,7 +2398,7 @@
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.AssessSplicedProteinCompleteness",
     "docPath": "docs/mcp/tools/chromosome/assess_spliced_protein_completeness.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L523"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L524"
   },
   {
     "tool": "au_n",
@@ -2573,7 +2573,7 @@
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.FindSplicedProteinHits",
     "docPath": "docs/mcp/tools/chromosome/find_spliced_protein_hits.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L494"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L495"
   },
   {
     "tool": "find_suspicious_regions",
@@ -2664,7 +2664,7 @@
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.MapMiniprotProtein",
     "docPath": "docs/mcp/tools/chromosome/map_miniprot_protein.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.MiniprotIndex.cs#L811"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.MiniprotIndex.cs#L861"
   },
   {
     "tool": "nucmer_align_assemblies",
