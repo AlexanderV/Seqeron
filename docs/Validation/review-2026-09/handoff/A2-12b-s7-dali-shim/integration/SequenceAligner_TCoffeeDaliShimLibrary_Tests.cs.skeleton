@@ -1,3 +1,6 @@
+// WP100 / F391 UPDATE: the lib run of WP99 was analysed (it never reached the structure aligners: 248 of 248 DaliLite calls exit 255 on 1-byte extracts) and integrated as the FAILURE-path oracle: step 2 (the port entry point `TCoffeeAligner.TCoffeeProgramLibraryEntries(sequences, options)`)
+// is DONE, the class `SequenceAligner_TCoffeeDaliShimLibrary_Tests` exists (its helpers LibRows / ShimOutputs / ParseLibraryFile / PortOptions are the ones to reuse). What stays for THIS skeleton: the two tests below for the SUCCESS path, to be added with the data of `./run.sh lib2`
+// (`returned/A2-12b-s7-lib2-out.zip`, converter extended for extra.ctl / extra.leak at that time) into the same class or a sibling with its own oracle file; their `ShimOutputs` must feed the block of every call as in the first run, not the empty blocks of the failure path.
 // SKELETON (B09 WP99, F390) - NOT compiled (extension .skeleton) and NOT a test of data that does not exist yet.
 // The integration WP that receives `returned/A2-12b-s7-lib-out.zip` (user command: `./run.sh lib`) does, in this order:
 //   1. unzip into an own empty directory; python3 -I scripts/alignment/convert_tcoffee_dali_shim_returned.py --lib tests/Seqeron/Seqeron.Genomics.TCoffee.Tests/TestData/Alignment/tcoffee_dali_shim_library_oracle.tsv.gz <unzipped dir>

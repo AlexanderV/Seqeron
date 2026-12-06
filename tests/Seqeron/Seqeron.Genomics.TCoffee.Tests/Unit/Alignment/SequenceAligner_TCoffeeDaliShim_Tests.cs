@@ -18,7 +18,7 @@ namespace Seqeron.Genomics.Tests;
 [TestFixture]
 public class SequenceAligner_TCoffeeDaliShim_Tests
 {
-    private static readonly Lazy<List<SequenceAligner_TCoffeeSapDaliRuns_Tests.Row>> ShimRows = new(() =>
+    internal static readonly Lazy<List<SequenceAligner_TCoffeeSapDaliRuns_Tests.Row>> ShimRows = new(() =>
     {
         const string name = "Seqeron.Genomics.Tests.TestData.Alignment.tcoffee_dali_shim_oracle.tsv";
         using var stream = TestDataResource.Open(name) ?? throw new InvalidOperationException($"Embedded oracle '{name}' not found.");

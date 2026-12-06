@@ -67,6 +67,8 @@
     <EmbeddedResource Include="TestData\Alignment\tcoffee_sap_dali_runs_oracle.tsv.gz" />
     <!-- B09 WP98 (F389): the REAL DaliLite 3.3 behind the owner-approved shim (Query / Sbjct lines of its index.html on stdout) driven by the real t_coffee 13.41 on the 60 dali_pair sets; scripts/alignment/convert_tcoffee_dali_shim_returned.py. -->
     <EmbeddedResource Include="TestData\Alignment\tcoffee_dali_shim_oracle.tsv.gz" />
+    <!-- B09 WP100 (F391): the library run of the same package (`./run.sh lib`, out_lib): t_coffee with DaliLite / TMalign that received EMPTY structure files (the path of failing structure aligners, 20 sets); convert_tcoffee_dali_shim_returned.py, mode lib. -->
+    <EmbeddedResource Include="TestData\Alignment\tcoffee_dali_shim_library_oracle.tsv.gz" />
   </ItemGroup>
 
   <ItemGroup>

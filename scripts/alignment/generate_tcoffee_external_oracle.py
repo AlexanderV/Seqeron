@@ -33,7 +33,10 @@ OUT_LIB=1 (structure sets; hand-off image A2-12b-s7-dali-shim, `./run.sh lib`): 
 `t_coffee -seq s.fa -template_file tpl.fa -n_core 1 -no_warning -lib_only -out_lib <file> <flags>` (own HOME and own DaliLite logs); extra["lib"] = {"full": library file of the first run or null, "only": library file of the second or null, "rc_full", "rc_only"},
 extra["stderr_only"] / ["stdout_only"] (TC_STDERR), extra["dali_only"] / ["shim_only"] = the DaliLite logs of the second run.
 
-usage: generate_tcoffee_external_oracle.py OUT_DIR [FEATURE ...]   (env SCALE, SEED, FULL_BACKBONE, DALI_REAL, DALI_SHIM, OUT_LIB, TC_STDERR, WORKERS = number of parallel jobs, default the CPU count, ONLY = comma separated 0-based positions of the jobs to run)
+CONTROL=1 (with OUT_LIB=1; `./run.sh lib2`, B09 WP100 / F391): the switches OUT_LIB / CONTROL / ONLY are not handed on to t_coffee, and two more t_coffee runs per set with the command of the first run (no `-out_lib`) in their own HOME: extra["ctl"] (switches hidden) and extra["leak"]
+(the switches left in the environment, as in the lib run of WP99), each {rows, rc, stderr_head, stderr, stdout, cache} (+ dali_ctl / shim_ctl, dali_leak / shim_leak logs), and extra["stderr_head"] (the start of the full run's standard error): the controls that separate `-out_lib`, the leaked switches and the container as the cause of the empty structure files.
+
+usage: generate_tcoffee_external_oracle.py OUT_DIR [FEATURE ...]   (env SCALE, SEED, FULL_BACKBONE, DALI_REAL, DALI_SHIM, OUT_LIB, CONTROL, TC_STDERR, WORKERS = number of parallel jobs, default the CPU count, ONLY = comma separated 0-based positions of the jobs to run)
 """
 import base64, json, math, os, random, subprocess, sys, tempfile, zlib
 from concurrent.futures import ThreadPoolExecutor
@@ -256,7 +259,13 @@ def run_structure(feature, flags, seqs, pdbseqs, coords):
                         wd = f'{d}/m{i}_{j}'; os.makedirs(wd)
                         r = subprocess.run(['mustang', '-i', files[i], files[j], '-F', 'fasta'], capture_output=True, text=True, encoding='latin-1', cwd=wd)
                         if r.returncode == 0 and os.path.exists(wd + '/results.afasta'): out[tool][f'{i},{j}'] = open(wd + '/results.afasta').read()   # the glue script keeps the result only when mustang exits with status 0 (it segfaults on some pairs after writing the file)
-        env = dict(os.environ, HOME=d, DALI_LOG_DIR=d + '/dali_log')   # one log directory per job: the jobs run in parallel threads (run 3 of A2-12b lost files of a shared /tmp/dali_log)
+        scrub = bool(os.environ.get('CONTROL'))        # CONTROL=1: the switches of this script (OUT_LIB, CONTROL, ONLY) are not handed on to t_coffee and its helpers (the lib run of WP99 did hand them on)
+
+        def child_env(home, hide=scrub):
+            e = {k: v for k, v in os.environ.items() if not (hide and k in ('OUT_LIB', 'CONTROL', 'ONLY'))}
+            e.update(HOME=home, DALI_LOG_DIR=home + '/dali_log')
+            return e
+        env = child_env(d)   # one log directory per job: the jobs run in parallel threads (run 3 of A2-12b lost files of a shared /tmp/dali_log)
         template_args = [] if self_templates else ['-template_file', d + '/tpl.fa']
         out_lib = bool(os.environ.get('OUT_LIB'))
         # OUT_LIB=1 (hand-off image A2-12b-s7-dali-shim, `./run.sh lib`): the SAME run, additionally with `-out_lib <file>` (the library t_coffee writes during the full run), see `lib` below
@@ -282,10 +291,27 @@ def run_structure(feature, flags, seqs, pdbseqs, coords):
                 except FileNotFoundError: return None
             d2 = d + '/lib_only'; os.makedirs(d2); setup_plugins(d2)
             cmd2 = ['t_coffee', '-seq', d + '/s.fa'] + template_args + ['-n_core', '1', '-no_warning', '-lib_only', '-out_lib', d2 + '/o.lib'] + flags.split()
-            r2 = subprocess.run(cmd2, capture_output=True, text=True, encoding='latin-1', cwd=d2, env=dict(os.environ, HOME=d2, DALI_LOG_DIR=d2 + '/dali_log'))
+            r2 = subprocess.run(cmd2, capture_output=True, text=True, encoding='latin-1', cwd=d2, env=child_env(d2))
             extra['lib'] = {'full': read_lib(d + '/o_full.lib'), 'only': read_lib(d2 + '/o.lib'), 'rc_full': r.returncode, 'rc_only': r2.returncode}
             if os.environ.get('TC_STDERR'): extra['stderr_only'] = r2.stderr[-6000:]; extra['stdout_only'] = r2.stdout[-2000:]
             dali_logs(d2 + '/dali_log', 'dali_only', 'shim_only')
+            if os.environ.get('CONTROL'):
+                # CONTROL=1 (`./run.sh lib2`, B09 WP100 / F391): the lib run of WP99 handed EMPTY structure files to DaliLite / TMalign in every call (the extracts pdb1.pdb / pdb2.pdb had 1 byte), so it recorded no success path, and its data cannot say what caused it: `-out_lib`,
+                # the switches OUT_LIB / ONLY that this script left in the environment of t_coffee, or the container. Two more runs per set, each in its own HOME with its own logs, both with the command of the FIRST run (no -out_lib, no -lib_only):
+                #   ctl  = the environment of the first run (the switches hidden, as for the full run above): works if `-out_lib` or the leaked switches were the cause;
+                #   leak = the environment of the lib run of WP99 (OUT_LIB, CONTROL, ONLY left in it): fails if they were the cause.
+                # With the start of t_coffee's standard error (the tail alone hid the extraction) and the pair alignments t_coffee caches (the DaliLite / TMalign results the library is made from).
+                extra['stderr_head'] = r.stderr[:3000]
+                for key, hide in (('ctl', True), ('leak', False)):
+                    d3 = d + '/' + key; os.makedirs(d3); setup_plugins(d3)
+                    cmd3 = ['t_coffee', '-seq', d + '/s.fa'] + template_args + ['-n_core', '1', '-no_warning', '-outfile', d3 + '/o.fa', '-output', 'fasta_aln'] + flags.split()
+                    r3 = subprocess.run(cmd3, capture_output=True, text=True, encoding='latin-1', cwd=d3, env=child_env(d3, hide))
+                    try: rows3 = read_fasta_rows(d3 + '/o.fa', names)
+                    except (FileNotFoundError, KeyError): rows3 = f'FAIL:{r3.returncode}'
+                    cache3 = d3 + '/.t_coffee/cache'
+                    extra[key] = {'rows': rows3, 'rc': r3.returncode, 'stderr_head': r3.stderr[:3000], 'stderr': r3.stderr[-6000:], 'stdout': r3.stdout[-2000:],
+                                  'cache': {fn: open(cache3 + '/' + fn, encoding='latin-1').read() for fn in sorted(os.listdir(cache3)) if os.path.isfile(cache3 + '/' + fn) and os.path.getsize(cache3 + '/' + fn) < 200000} if os.path.isdir(cache3) else {}}
+                    dali_logs(d3 + '/dali_log', 'dali_' + key, 'shim_' + key)
         cache = d + '/.t_coffee/cache'
         if os.environ.get('SAP_REAL') and os.path.isdir(cache):   # SAP's raw output: t_coffee keeps <template1>_<template2>.sap_results in its cache
             extra['sap'] = {fn: open(cache + '/' + fn, encoding='latin-1').read() for fn in sorted(os.listdir(cache)) if fn.endswith('.sap_results')}

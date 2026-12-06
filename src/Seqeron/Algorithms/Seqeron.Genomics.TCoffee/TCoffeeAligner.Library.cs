@@ -442,8 +442,14 @@ public static partial class TCoffeeAligner
         RequireNoNullElements(sequences, nameof(sequences), "Sequence");
         ArgumentNullException.ThrowIfNull(methods);
         var cl = TcBuildChecked(sequences, methods, lalignTopAlignments, TcKindOf(sequences, protein), templates: genomicTemplates?.ToArray());
+        return TcPrintLibrary(cl, sequences.Count);
+    }
+
+    /// <summary>The entries of a constraint list as the program prints them: printed side s1 &lt; s2, 0-based residues, ordered by sequence pair and residues.</summary>
+    private static IReadOnlyList<TCoffeeLibraryEntry> TcPrintLibrary(TcConstraintList cl, int sequenceCount)
+    {
         var list = new List<TCoffeeLibraryEntry>();
-        for (int s1 = 0; s1 < sequences.Count; s1++)
+        for (int s1 = 0; s1 < sequenceCount; s1++)
             for (int r1 = 1; r1 <= cl.Length(s1); r1++)
                 foreach (var e in cl.Entries(s1, r1))
                     if (s1 < e.Seq2 && e.Res2 > 0)
@@ -714,17 +720,13 @@ public static partial class TCoffeeAligner
         return new MultipleAlignmentResult(rows, consensus, (int)Math.Round(exact, MidpointRounding.AwayFromZero)) { ExactTotalScore = exact };
     }
 
-    /// <summary>The rows of <see cref="MultipleAlignTCoffeeProgram(IEnumerable{string}, TCoffeeProgramOptions?, MatrixScoring?)"/> without the scoring (input order).</summary>
-    internal static string[] TCoffeeProgramRows(IReadOnlyList<string> sequences, TCoffeeProgramOptions? options = null)
+    /// <summary>
+    /// The primary library of a program run: the options as the program uses them (<c>-extend_mode rna*</c> mapped), the permutation of the input (<c>-inorder aligned</c>: the sequences are sorted by name, byte order; the sequence numbers of the
+    /// library are those of the sorted order), the sequences in that order, their kind and the constraint list the methods built (including the structure and BLAST inputs of <paramref name="options"/>).
+    /// Shared by <see cref="TCoffeeProgramRows"/> and <see cref="TCoffeeProgramLibraryEntries"/>: the library that is printed is the one the alignment is made from.
+    /// </summary>
+    private static (TCoffeeProgramOptions Options, int[] Perm, List<string> Seqs, TcSeqKind Kind, TcConstraintList Cl) TcProgramConstraintList(IReadOnlyList<string> sequences, TCoffeeProgramOptions options)
     {
-        options ??= new TCoffeeProgramOptions();
-        ArgumentNullException.ThrowIfNull(sequences);
-        if (sequences.Count == 0) return Array.Empty<string>();
-        RequireProgramMembers(sequences, "t_coffee", nameof(sequences));
-        foreach (var s in sequences)
-            if (s.Any(c => !char.IsAsciiLetter(c))) throw new ArgumentException("Sequences must be strings of letters.", nameof(sequences));
-        TcRefuseModes(options, sequences.Count);
-        if (sequences.Count == 1) return new[] { sequences[0] };
         int k = sequences.Count;
         // -extend_mode rna0 = residue_pair_extended_list + slow_get_dp_cost (the same column score as slow_triplet)
         // rna1-4 / rna read the contact library `-rna_lib` (none given: R is empty and residue_pair_extended_list4rna returns the triplet score of the pair itself); rna4 would run RNAplfold (not installed): the
@@ -761,6 +763,46 @@ public static partial class TCoffeeAligner
         if (options.BlastXml != null)
             blast = new TcBlastInput { Names = perm.Select(i => options.Names != null ? options.Names[i] : $"q{i:D3}").ToArray(), Xml = options.BlastXml };
         var cl = TcBuildChecked(seqs, options.Methods, options.LalignTopAlignments, kind, options.Matrix, options.MethodParameters, templates, structure, blast);
+        return (options, perm, seqs, kind, cl);
+    }
+
+    /// <summary>
+    /// The primary library the T-Coffee 13.41 program builds in a RUN of <paramref name="sequences"/> with <paramref name="options"/> (<c>t_coffee -seq s.fa [-template_file t.fa] -method m1,m2 ... -out_lib x.lib</c>, the library of the full run and of
+    /// <c>-lib_only</c> alike): the methods of the options, including the structure aligners fed by <see cref="TCoffeeProgramOptions.StructureAlignerOutputs"/> (<c>dali_pair</c>, <c>TMalign_pair</c>, <c>sap_pair</c>) and the BLAST inputs, merged the way the
+    /// program merges them. Same entries and same print rule as <see cref="TCoffeePrimaryLibraryEntries"/> (printed side: sequence number of the first smaller than that of the second, 0-based residues, ordered by sequence pair and residues); the sequence numbers
+    /// are those of the program (the input sorted by name, <c>-inorder aligned</c>; with <c>-inorder input</c> the input order). An EMPTY list when the program stops because no method made an entry ("You have not provided any method or enough Sequences"):
+    /// no file is written then; fewer than two sequences give no entry either. The input contract is that of <see cref="MultipleAlignTCoffeeProgram(IEnumerable{string}, TCoffeeProgramOptions?, MatrixScoring?)"/>.
+    /// </summary>
+    /// <param name="sequences">The sequences (letters, none empty).</param>
+    /// <param name="options">The options of the run (<c>null</c> = the program's defaults).</param>
+    public static IReadOnlyList<TCoffeeLibraryEntry> TCoffeeProgramLibraryEntries(IReadOnlyList<string> sequences, TCoffeeProgramOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(sequences);
+        options ??= new TCoffeeProgramOptions();
+        if (sequences.Count == 0) return Array.Empty<TCoffeeLibraryEntry>();
+        RequireProgramMembers(sequences, "t_coffee", nameof(sequences));
+        foreach (var s in sequences)
+            if (s.Any(c => !char.IsAsciiLetter(c))) throw new ArgumentException("Sequences must be strings of letters.", nameof(sequences));
+        TcRefuseModes(options, sequences.Count);
+        if (sequences.Count == 1) return Array.Empty<TCoffeeLibraryEntry>();
+        var (_, _, _, _, cl) = TcProgramConstraintList(sequences, options);
+        return TcPrintLibrary(cl, sequences.Count);
+    }
+
+    /// <summary>The rows of <see cref="MultipleAlignTCoffeeProgram(IEnumerable{string}, TCoffeeProgramOptions?, MatrixScoring?)"/> without the scoring (input order).</summary>
+    internal static string[] TCoffeeProgramRows(IReadOnlyList<string> sequences, TCoffeeProgramOptions? options = null)
+    {
+        options ??= new TCoffeeProgramOptions();
+        ArgumentNullException.ThrowIfNull(sequences);
+        if (sequences.Count == 0) return Array.Empty<string>();
+        RequireProgramMembers(sequences, "t_coffee", nameof(sequences));
+        foreach (var s in sequences)
+            if (s.Any(c => !char.IsAsciiLetter(c))) throw new ArgumentException("Sequences must be strings of letters.", nameof(sequences));
+        TcRefuseModes(options, sequences.Count);
+        if (sequences.Count == 1) return new[] { sequences[0] };
+        int k = sequences.Count;
+        var (programOptions, perm, seqs, kind, cl) = TcProgramConstraintList(sequences, options);
+        options = programOptions;
         // CL->S->nseq > 1 with an empty library: "You have not provided any method or enough Sequences [FATAL]" (t_coffee.c L4999-5010)
         if (cl.EntryCount == 0)
             throw new TCoffeeAbortedException(TCoffeeAbortedException.NoMethodMessage + " (no library entry: a method without suitable sequences produced no pair)");

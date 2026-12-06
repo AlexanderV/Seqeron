@@ -17,9 +17,10 @@ LIBRARY MODE (B09 WP99, F390; archive of `./run.sh lib`): python3 -I convert_tco
 -> tests/.../TestData/Alignment/tcoffee_dali_shim_library_oracle.tsv.gz, one row per set that was equal in both runs (out/lib/tcoffee_external_oracle.tsv of merge_deterministic.py --lib; idx = the position of the set in the job list, the same
 sets as above and the same idx as in tcoffee_dali_shim_oracle.tsv.gz):  idx  flags  seqs  rows (the final alignment of the run WITH `-out_lib`, or FAIL:<rc>)  extra
   extra (compact JSON) = {"pdb": [...], "tm": {pair: TM-align text}  (sets with TMalign_pair, as above),
+        (`tm` = the TM-align texts the GENERATOR made of the same files; in this run t_coffee's own TMalign failed on its empty extracts, so they were not used by t_coffee.)
         "full": {"rc" (exit status of the full run), "lib" (the library file `-out_lib` wrote in that run, as the program wrote it, or null = no file), "calls": [...], "err": [...], "stop": (stops only)},
         "only": the same for the run `t_coffee -seq .. -template_file .. -lib_only -out_lib <file> <flags>` (the primary library, the form of the other library oracles)}
-  calls = per DaliLite call, in the order of the pair jobs: {"args", "rc", "block" (the Query / Sbjct lines the shim appended: the only part of the shim output that the glue reads), "unmatched", "index_state"}; the converter checks that the shim and the
+  calls = per DaliLite call, in the order of the pair jobs: {"args", "rc", "pdb_bytes" ([size of pdb1.pdb, size of pdb2.pdb] in the wrapper's listing after the call), "block" (the Query / Sbjct lines the shim appended: the only part of the shim output that the glue reads), "unmatched", "index_state"}; the converter checks that the shim and the
   logging wrapper agree call by call (as above). The merge step already asserted that every final alignment and every shim output equals the run without -out_lib (REFERENCE line of the provenance); the library text holds only residue names /
   pair scores of the generated test structures, no DaliLite text."""
 import gzip, json, os, re, sys
@@ -46,10 +47,16 @@ def calls_of(extra):
     return res
 
 
+def pdb_bytes(saved):
+    """[size of pdb1.pdb, size of pdb2.pdb] in the directory listing the logging wrapper wrote after the call (None = not listed)."""
+    return [int(m.group(1)) if (m := re.search(r'^\S+\s+\d+\s+\S+\s+\S+\s+(\d+)\s+\S+\s+\d+\s+\S+\s+%s$' % re.escape(n), saved, re.M)) else None for n in ('pdb1.pdb', 'pdb2.pdb')]
+
+
 def lib_variant(extra, rc_key, lib_key, err_key, dali_key, shim_key, rows_failed):
     """One t_coffee run of a library set (the full run or the `-lib_only` run) as it is recorded: exit status, library text, DaliLite calls (compact), key stderr lines, and for a run that wrote no library the block of the stop."""
     view = {'dali': extra[dali_key], 'shim': extra[shim_key]}
-    calls = [{'args': c['args'], 'rc': c['rc'], 'block': c['block'], 'unmatched': c['unmatched'], 'index_state': c['index_state']} for c in calls_of(view)]
+    saved = [w['saved'] for w in calls_full(view)]                                                         # the wrapper's listing of the working directory of every call (the sizes of pdb1.pdb / pdb2.pdb)
+    calls = [{'args': c['args'], 'rc': c['rc'], 'pdb_bytes': pdb_bytes(sv), 'block': c['block'], 'unmatched': c['unmatched'], 'index_state': c['index_state']} for c, sv in zip(calls_of(view), saved)]
     text = extra.get(err_key, '')
     v = {'rc': extra['lib'][rc_key], 'lib': extra['lib'][lib_key], 'calls': calls, 'err': err_lines(text)}
     if rows_failed:
@@ -72,8 +79,12 @@ def main_lib(outfile, run_dir):
              'full': lib_variant(e, 'rc_full', 'full', 'stderr', 'dali', 'shim', failed),
              'only': lib_variant(e, 'rc_only', 'only', 'stderr_only', 'dali_only', 'shim_only', e['lib']['only'] is None)})
         lines.append('\t'.join([r['idx'], r['flags'], r['seqs'], r['rows'], json.dumps(x, separators=(',', ':'))]))
-    prov = ['# Seqeron review B09 WP99 / F390: Docker package A2-12b-s7-dali-shim, `./run.sh lib` (Ubuntu 24.04 linux/amd64 on the user\'s machine): the REAL DaliLite 3.3 behind the shim dali_shim.py, driven by t_coffee 13.41.0.28bdc39 on the sets of',
-            '# tcoffee_dali_shim_oracle.tsv.gz that have a Query / Sbjct block (17) plus control sets, WITH the library written by t_coffee (`-out_lib`, and in a second run `-lib_only -out_lib`); every set was run twice, %d of %d sets are equal in both runs (recorded), %d differ (idx %s).' % (len(rows), len(rows) + len(nondet), len(nondet), ' '.join(n['idx'] for n in nondet) or '-')]
+    allcalls = [c for x in (json.loads(l.split('\t')[4]) for l in lines) for v in ('full', 'only') for c in x[v]['calls']]
+    bad = [c for c in allcalls if c['rc'] != 0 or c['pdb_bytes'] != [1, 1]]
+    prov = ['# Seqeron review B09 WP99 / F390, analysed by WP100 / F391: Docker package A2-12b-s7-dali-shim, `./run.sh lib` (Ubuntu 24.04 linux/amd64 on the user\'s machine): t_coffee 13.41.0.28bdc39 with the shim dali_shim.py as `DaliLite` on 20 sets of',
+            '# tcoffee_dali_shim_oracle.tsv.gz (the 17 with a Query / Sbjct block plus 3 controls), WITH the library t_coffee writes (`-out_lib`, and in a second run `-lib_only -out_lib`); every set was run twice, %d of %d sets are equal in both runs (recorded), %d differ (idx %s).' % (len(rows), len(rows) + len(nondet), len(nondet), ' '.join(n['idx'] for n in nondet) or '-'),
+            '# FINDING (WP100 / F391): NOT the success path. In this run t_coffee handed EMPTY structure files to its structure aligners: %d of %d DaliLite calls (both t_coffee runs of all sets) exited with status %s and a pdb1.pdb and pdb2.pdb of %s (the first run: 272 of 272 calls exited 0 with files of at least 3793 bytes);' % (len(bad), len(allcalls), '/'.join(sorted({str(c['rc']) for c in bad})) or '-', '1 byte each' if bad and all(c['pdb_bytes'] == [1, 1] for c in bad) else 'other sizes'),
+            '# TMalign of the sets with `TMalign_pair` failed the same way (Fortran "End of file" on pdb1.pdb). So the final alignments and the libraries below are those of t_coffee when DaliLite / TMalign fail: they are an oracle for that path of the port, not for the library of a DaliLite alignment (the next run of the package, WP100 follow-up).']
     prov += ['# ENV: ' + l for l in env if l.startswith(('t_coffee', 'DaliLite tarball', 'shim', 'first DaliLite'))]
     merge = f'{run_dir}/out/merge.log'
     if os.path.exists(merge): prov += ['# ' + l for l in open(merge).read().split('\n') if l.startswith(('MERGE:', 'REFERENCE:'))]
