@@ -18,7 +18,7 @@ Performs global pairwise alignment using the Needleman–Wunsch dynamic programm
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAligner.cs#L63](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs#L63)
+- Source: [Seqeron.Genomics.Alignment/SequenceAligner.cs#L456](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs#L456)
 
 ## Input Schema
 
@@ -118,5 +118,5 @@ With default scoring (match +1), two identical 7-mers align with score 7. `GATTA
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAligner.cs#L63](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs#L63)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAligner.cs#L456](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs#L456)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

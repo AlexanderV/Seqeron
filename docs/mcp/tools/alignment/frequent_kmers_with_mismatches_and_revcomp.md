@@ -18,7 +18,7 @@ Frequent words with mismatches and reverse complements (ROSALIND BA1J): all DNA 
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L967](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L967)
+- Source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1327](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1327)
 
 ## Input Schema
 
@@ -117,5 +117,5 @@ The published BA1J answer is {ATGT, ACAT} (each other's reverse complement) with
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L967](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L967)
+- Algorithm source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1327](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1327)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

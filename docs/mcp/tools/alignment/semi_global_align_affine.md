@@ -18,7 +18,7 @@ Semi-global (fitting) pairwise alignment with affine gap costs: by default seque
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAligner.cs#L910](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs#L910)
+- Source: [Seqeron.Genomics.Alignment/SequenceAligner.cs#L1548](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs#L1548)
 
 ## Input Schema
 
@@ -127,5 +127,5 @@ GATTACA fitted into CCGATTTACAGG: 6 matches (+12) and one 1-base gap (-5 - 2 = -
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAligner.cs#L910](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs#L910)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAligner.cs#L1548](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs#L1548)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

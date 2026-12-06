@@ -18,7 +18,7 @@ Global pairwise alignment with affine gap costs (Gotoh 1982): a gap of length k 
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAligner.cs#L387](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs#L387)
+- Source: [Seqeron.Genomics.Alignment/SequenceAligner.cs#L734](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs#L734)
 
 ## Input Schema
 
@@ -95,5 +95,5 @@ TTTTTTTTTTACGT vs ACGT with blastn scoring (2/-3/-5/-2): 4 matches (+8) plus one
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAligner.cs#L387](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs#L387)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAligner.cs#L734](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs#L734)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

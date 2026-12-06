@@ -18,7 +18,7 @@ Waterman–Eggert (1987, J Mol Biol 197:723) declumping: the best local alignmen
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAligner.TopN.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.TopN.cs)
+- Source: [Seqeron.Genomics.Alignment/SequenceAligner.TopN.cs#L84](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.TopN.cs#L84)
 - Algorithm doc: [Local_Alignment_Smith_Waterman.md](../../../algorithms/Alignment/Local_Alignment_Smith_Waterman.md) (section 5.5)
 
 ## Input Schema
@@ -118,5 +118,5 @@ Sequence 1 holds three copies of ACGTAC (indices 0, 9 and 18), sequence 2 one. S
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAligner.TopN.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.TopN.cs)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAligner.TopN.cs#L84](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.TopN.cs#L84)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

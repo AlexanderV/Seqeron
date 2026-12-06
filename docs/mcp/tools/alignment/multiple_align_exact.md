@@ -18,7 +18,7 @@ EXACT sum-of-pairs optimal multiple alignment: no other alignment of the sequenc
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAligner.MultipleExact.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.MultipleExact.cs)
+- Source: [Seqeron.Genomics.Alignment/SequenceAligner.MultipleExact.cs#L85](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.MultipleExact.cs#L85)
 - Algorithm doc: [Multiple_Sequence_Alignment.md](../../../algorithms/Alignment/Multiple_Sequence_Alignment.md) (section 4.7)
 
 ## Input Schema
@@ -107,5 +107,5 @@ Four related 8-mers: the lattice has 9 x 8 x 9 x 8 = 5 184 cells and the Carrill
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAligner.MultipleExact.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.MultipleExact.cs)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAligner.MultipleExact.cs#L85](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.MultipleExact.cs#L85)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

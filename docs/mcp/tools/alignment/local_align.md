@@ -18,7 +18,7 @@ Performs local pairwise alignment using the Smith–Waterman algorithm (finds be
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAligner.cs#L654](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs#L654)
+- Source: [Seqeron.Genomics.Alignment/SequenceAligner.cs#L1126](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs#L1126)
 
 ## Input Schema
 
@@ -120,5 +120,5 @@ The shared core `ACGT` scores 4 and is reported without the differing `TTT.../GG
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAligner.cs#L654](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs#L654)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAligner.cs#L1126](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs#L1126)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

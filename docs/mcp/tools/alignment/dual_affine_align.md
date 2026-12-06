@@ -18,7 +18,7 @@ Pairwise alignment with the TWO-PIECE (dual) affine gap model of ksw2 / minimap2
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAligner.DualAffine.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.DualAffine.cs)
+- Source: [Seqeron.Genomics.Alignment/SequenceAligner.DualAffine.cs#L35](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.DualAffine.cs#L35)
 - Algorithm doc: [Pairwise_Output_Formats_And_EMBOSS_Programs.md](../../../algorithms/Alignment/Pairwise_Output_Formats_And_EMBOSS_Programs.md) (section 4)
 - Oracle: `scripts/alignment/generate_dual_affine_oracle.py` -> `tests/Seqeron/Seqeron.Genomics.Tests/TestData/Alignment/dual_affine_oracle.tsv`
 

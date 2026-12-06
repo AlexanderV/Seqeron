@@ -18,7 +18,7 @@ Computes identity / similarity / gap statistics for a pairwise alignment (EMBOSS
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAligner.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs)
+- Source: [Seqeron.Genomics.Alignment/SequenceAligner.cs#L1930](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs#L1930)
 
 ## Input Schema
 
@@ -150,5 +150,5 @@ For `ACGT-A` vs `ACGTGA`, five columns are identical, one column is a gap, and t
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAligner.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAligner.cs#L1930](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs#L1930)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

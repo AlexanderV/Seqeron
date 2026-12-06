@@ -18,7 +18,7 @@ Center-star multiple sequence alignment (Gusfield 1993) with exact pairwise alig
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAligner.cs#L1758](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs#L1758)
+- Source: [Seqeron.Genomics.Alignment/SequenceAligner.cs#L2164](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs#L2164)
 
 ## Input Schema
 
@@ -109,5 +109,5 @@ Three identical 8-mers align gaplessly; SP = C(3,2)=3 pairs x 8 matched columns 
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAligner.cs#L1758](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs#L1758)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAligner.cs#L2164](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs#L2164)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

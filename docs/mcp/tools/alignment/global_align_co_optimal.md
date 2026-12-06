@@ -18,7 +18,7 @@ Enumerates ALL distinct co-optimal GLOBAL (Needleman–Wunsch / Gotoh) alignment
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAligner.GlobalCoOptimal.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.GlobalCoOptimal.cs)
+- Source: [Seqeron.Genomics.Alignment/SequenceAligner.GlobalCoOptimal.cs#L67](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.GlobalCoOptimal.cs#L67)
 - Algorithm doc: [Global_Alignment_Needleman_Wunsch.md](../../../algorithms/Alignment/Global_Alignment_Needleman_Wunsch.md) (section 5.6)
 
 ## Input Schema
@@ -119,5 +119,5 @@ The single gap of GAAC/GAAAC can sit in three places (4 matches x 5 - 1 gap = 19
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAligner.GlobalCoOptimal.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.GlobalCoOptimal.cs)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAligner.GlobalCoOptimal.cs#L67](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.GlobalCoOptimal.cs#L67)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

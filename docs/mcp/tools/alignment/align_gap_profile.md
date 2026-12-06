@@ -18,7 +18,7 @@ Pairwise alignment whose gap scores differ by direction and by position: Biopyth
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAligner.GapProfile.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.GapProfile.cs)
+- Source: [Seqeron.Genomics.Alignment/SequenceAligner.GapProfile.cs#L37](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.GapProfile.cs#L37)
 - Algorithm doc: [Semi_Global_Alignment.md](../../../algorithms/Alignment/Semi_Global_Alignment.md)
 - Oracle: `scripts/alignment/generate_gap_profile_oracle.py` -> `tests/Seqeron/Seqeron.Genomics.Tests/TestData/Alignment/gap_profile_oracle.tsv`
 

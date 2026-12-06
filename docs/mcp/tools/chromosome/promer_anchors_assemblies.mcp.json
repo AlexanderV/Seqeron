@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.FindPromerAnchors",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Promer.cs#L117",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Promer.cs#L118",
   "description": "The protein mummer run of MUMmer 4 promer: maximal exact matches of at least minMatch amino acids between the masked six-frame translation of assembly 1 (reference, all frames of all records concatenated; 1-based start in that text) and every frame of assembly 2 (query, frame 1..6, 4..6 = reverse strand; 1-based start in the masked frame). Match types: unique in the reference (--mumreference, default), unique in both (--mum) or all maximal matches (--maxmatch).",
   "inputSchema": {
     "type": "object",

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ApproximateMatcher.FindWithEdits",
-  "docRef": "Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L118",
+  "docRef": "Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L221",
   "description": "Finds all approximate matches of pattern in sequence allowing up to maxEdits Levenshtein edits (insertions, deletions, substitutions) with variable-length sliding windows of length pattern.Length ± maxEdits.",
   "inputSchema": {
     "type": "object",

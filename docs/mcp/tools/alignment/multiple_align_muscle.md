@@ -18,7 +18,7 @@ MUSCLE 3.8.1551's multiple alignment (Edgar 2004, NAR 32:1792; muscle -in x.fa -
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAligner.Muscle.cs#L67](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.Muscle.cs#L67)
+- Source: [Seqeron.Genomics.Alignment/SequenceAligner.Muscle.cs#L74](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.Muscle.cs#L74)
 - Algorithm doc: [Multiple_Sequence_Alignment.md](../../../algorithms/Alignment/Multiple_Sequence_Alignment.md) (section 4.9)
 
 ## Input Schema
@@ -171,6 +171,6 @@ The `muscle` command of current distributions is 5.x (the PPP / probcons-like pi
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAligner.Muscle.cs#L67](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.Muscle.cs#L67)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAligner.Muscle.cs#L74](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.Muscle.cs#L74)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)
 - Edgar, R. C. (2004). MUSCLE: multiple sequence alignment with high accuracy and high throughput. Nucleic Acids Research 32(5): 1792-1797.

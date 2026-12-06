@@ -18,7 +18,7 @@ MAFFT 7.505 (Katoh & Standley 2013, MBE 30:772; mafft [--anysymbol] [options] in
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAligner.Mafft.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.Mafft.cs)
+- Source: [Seqeron.Genomics.Alignment/SequenceAligner.Mafft.cs#L503](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.Mafft.cs#L503)
 - Algorithm doc: [Multiple_Sequence_Alignment.md](../../../algorithms/Alignment/Multiple_Sequence_Alignment.md) (section MAFFT 7.505, stage 1)
 - Oracle: `scripts/alignment/generate_mafft_pair_oracle.py` -> `tests/Seqeron/Seqeron.Genomics.Tests/TestData/Alignment/mafft_pair_oracle.tsv`
 

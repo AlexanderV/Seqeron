@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ApproximateMatcher.FindFrequentKmersWithMismatchesAndReverseComplements",
-  "docRef": "Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L967",
+  "docRef": "Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1327",
   "description": "Frequent words with mismatches and reverse complements (ROSALIND BA1J): all DNA k-mers P maximising Count_d(sequence, P) + Count_d(sequence, reverseComplement(P)), ties included; the set is closed under reverse complement. Items sorted by k-mer (ordinal).",
   "inputSchema": {
     "type": "object",

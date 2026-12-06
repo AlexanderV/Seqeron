@@ -228,3 +228,7 @@ Current `[Test]`/`[TestCase]`/`[Property]` methods of the test classes that exer
 ## R3-WP2 addendum — F344 (A20-8) — `ComputeConsensus` default threshold 0.5 -> 0.7
 
 Tests: SequenceAssembler_ComputeConsensus_Tests.ComputeConsensus_DefaultThreshold_IsBiopythonDumbConsensus07; AnnotAssemblyDifferentialTests.ComputeConsensus_MatchesManualMajority now vs the 0.7 oracle; MCP ComputeConsensus_BiopythonOptions_DelegateToCanonicalConsensus.
+
+## WP97 addendum - F388 (B10 request item 3) - one Biopython column rule
+
+`SequenceAssembler.ComputeConsensus` is now also the rule behind `SummaryInfo.DumbConsensus` / `GapConsensus` (internal `ComputeConsensusCore`: string ambiguous symbol, `countGaps`; the NaN check stays in the public 5-argument overload). Tests: ConsensusRules_BuildVersusComputeVersusSummaryInfo_WP97_Tests (SummaryInfo equals the core for 12 thresholds x requireMultiple, NaN not rejected by SummaryInfo as in Biopython; `SequenceAligner.BuildConsensus` is a different rule: tie -> residue, no ambiguity symbol).

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ApproximateMatcher.FindFrequentKmersWithMismatches",
-  "docRef": "Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L312",
+  "docRef": "Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1252",
   "description": "Finds the most-frequent k-mers within sequence allowing up to d mismatches (counts each k-mer plus all its DNA neighbors at Hamming distance ≤ d). Returns all k-mers tied for the maximum count.",
   "inputSchema": {
     "type": "object",

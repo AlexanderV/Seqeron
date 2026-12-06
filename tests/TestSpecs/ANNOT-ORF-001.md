@@ -23,13 +23,14 @@
 |--------|-------|----------|
 | `FindOpenReadingFrames(seq, minLen)` | GenomicAnalyzer | Alternate (smoke) |
 | `FindOrfs(dna, geneticCode, minLen, bothStrands)` | Translator | Wrapper (smoke) |
-| `FindOrfs(sequence, OrfFindMode.TranslationStopToStop, ...)` | Translator | Canonical engine behind `requireStart=false` (getorf `-find 0`; covered by `Translator_GetOrfModes_Tests`) |
-| `FindStartToStopOrfs(sequence, startCodons, reportNestedStarts, ...)` | Translator | Canonical engine behind `requireStart=true` (additive, B11 F41; covered by `Translator_GetOrfModes_Tests`) |
+| `FindOrfs(sequence, OrfFindMode.TranslationStopToStop, ...)` | Translator (`Seqeron.Genomics.Emboss.OpenReadingFrames`, GPL) | EMBOSS getorf `-find 0` port; the oracle of the MIT scan behind `requireStart=false` (covered by `Translator_GetOrfModes_Tests`) |
+| `OrfScanner.FindRegions(strand, geneticCode, isStart, nestedStarts, includeOpenEnded)` | OrfScanner (`Seqeron.Genomics.Core`, MIT) | Shared single-pass scan behind both modes of `GenomeAnnotator.FindOrfs`; start-to-stop = `nestedStarts: true` with the start set (getorf `-find 1`; the former `Translator.FindStartToStopOrfs` of B11 F41 was replaced by it in the B10 merge, WP97 F388) |
 
 > **Delegation (B11 F41, 2026-12).** `GenomeAnnotator.FindOrfs` no longer has its own ORF scanner. It maps the records of the
-> canonical getorf port in `Translator` (half-open forward coordinates, reverse strand `L - end`, protein with terminating `*`,
-> order strand/frame/start): stop-to-stop = `Translator.FindOrfs(OrfFindMode.TranslationStopToStop)` (minSize = 3 * max(minLength, 1)),
-> start-to-stop = `Translator.FindStartToStopOrfs` with the ATG/GTG/TTG start set and nested in-frame starts, terminated ORFs only.
+> MIT scanner `OrfScanner.FindRegions` (Core; the getorf port itself is the GPL `Translator` of `Seqeron.Genomics.Emboss.OpenReadingFrames`, which an MIT
+> assembly must not reference; its results are the oracle of the scan, `Translator_GetOrfModes_Tests`) (half-open forward coordinates, reverse strand `L - end`,
+> protein with terminating `*`, order strand/frame/start): stop-to-stop = every sense codon a possible region start, the region still open at the strand end reported
+> (`includeOpenEnded`, minimum 1 residue), start-to-stop = the ATG/GTG/TTG start set with nested in-frame starts, terminated ORFs only.
 > The overload `FindOrfs(..., int translationTable)` (Prodigal tables, B11 F55) keeps table 11 as its default behaviour; since B11 F61 the public overloads `FindOrfs(..., GeneticCode?, startCodons)` / `FindLongestOrfsPerFrame(..., GeneticCode?, startCodons)` take any NCBI `GeneticCode` (its stops, translation and own initiation codons, or an explicit `startCodons` set); `null` keeps the standard code with the ATG/GTG/TTG set.
 
 ---
@@ -93,7 +94,7 @@
 |----|-----------|----------|-----------------|
 | M20 | Non-IUPAC character (`-`) in either mode, forward-only or both strands | `Translator` reads IUPAC nucleotides only | `ArgumentException` (4 cases) |
 | M21 | RNA input (`U` read as `T`), both modes | Canonical engine normalisation | Result equals the DNA result (non-empty) |
-| M22 | `Translator.FindStartToStopOrfs` defaults / nested starts / custom start set / ambiguous start codon | getorf `-find 1` | Defaults == `-find 1`; nested starts `MMK`/`MK`; custom set honoured; ambiguous start throws |
+| M22 | `OrfScanner.FindRegions` start-to-stop (the Emboss getorf port `Translator` as oracle): defaults / nested starts / custom start set / ambiguous start codon | getorf `-find 1` | Defaults == `-find 1`; nested starts `MMK`/`MK`; custom set honoured; ambiguous start throws |
 
 ---
 
@@ -179,7 +180,7 @@ reference, 0 mismatches (see `docs/Evidence/ANNOT-ORF-001-Evidence.md`).
 | N character handling | Resolved (F41) | IUPAC ambiguity codes (N, R, Y ...) are accepted: a codon containing one never matches a start or stop codon (NCBI C++ Toolkit `orf.cpp`; getorf translates it as X), so ORFs run through it. Tests S04a-c lock this. Characters outside IUPAC (`-`, `*`, digits, space, `X`) are an `ArgumentException` (M20), not "graceful" no-ORF. Old and new engines were byte-identical on 10,247 IUPAC-ambiguous cases. |
 | Initiator translation | Resolved (2026-09) | Start-to-stop ORFs render the initiating codon as M (EMBOSS getorf `-methionine` default Y; Biopython `translate(cds=True)`). GTG/TTG ORFs previously began with V/L. |
 | requireStartCodon = false | Resolved (2026-09) | Stop-to-stop regions per EMBOSS getorf `-find 0` (linear): leading and trailing segments reported, one region per segment, zero-sense-codon segments skipped. |
-| Stop recognition / translation | Resolved (2026-09, F41 2026-12) | Uses canonical `GeneticCode.Standard.IsStopCodon` and `Translator.Translate` through `Translator.FindOrfs` / `FindStartToStopOrfs`; local stop table and private ORF engine removed. Start set ATG/GTG/TTG = Prodigal `is_start()` for table 11. |
+| Stop recognition / translation | Resolved (2026-09, F41 2026-12) | Uses canonical `GeneticCode.Standard.IsStopCodon` and `Translator.Translate` through the shared `OrfScanner.FindRegions` (Core) and `Translator.Translate`; local stop table and private ORF engine removed. Start set ATG/GTG/TTG = Prodigal `is_start()` for table 11. |
 | ORF without stop codon | Resolved | Rosalind, NCBI ORF Finder, orfipy: standard ORF detection requires a stop codon. Our implementation returns empty when no stop codon is found (with `requireStartCodon=true`). |
 
 ### Contract Tests added by B11 R4-1 (genetic code / start-codon options)
@@ -189,6 +190,6 @@ reference, 0 mismatches (see `docs/Evidence/ANNOT-ORF-001-Evidence.md`).
 | M27 | `FindOrfs(..., geneticCode: null)` == default overload; Rosalind sample with `["ATG"]` | Rosalind ORF | 4 distinct proteins; 7 ORFs with ATG/GTG/TTG |
 | M28 | Table 4, `ATGTGAAAATAA` | Biopython `translate(table=4, cds=True)` = `MWK` | `MWK*` (table 1: `M*`) |
 | M29 | Code given -> table's own starts: CTG (table 1), ATT (table 11) | Biopython start sets | ORF `MK*`; GTG not a table-1 start; no code: ATG/GTG/TTG |
-| M30 | `startCodons` override (`ATG`, `gtg`, `GUG`); invalid codon | `Translator.FindStartToStopOrfs` | ORF set changes; `ArgumentException` |
+| M30 | `startCodons` override (`ATG`, `gtg`, `GUG`); invalid codon | `GenomeAnnotator.FindOrfs` (`OrfScanner.FindRegions`) | ORF set changes; `ArgumentException` |
 | M31 | Stop-to-stop under table 4; reverse strand under table 4; `FindLongestOrfsPerFrame` with code/starts | getorf `-find 0` | code stops honoured; coordinates mapped |
 | M32 | MCP `translationTable` / `startCodons`; unknown table 99 | tool contract | pass-through; `ArgumentException` |

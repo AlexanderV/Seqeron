@@ -20,7 +20,7 @@ The other command lines of MUSCLE 3.8.1551 that work on existing alignments, por
 
 Modes and methods: `profile` = `SequenceAligner.MuscleProfileAlign`, `refine` = `MuscleRefine`, `spscore` = `MuscleScoreAlignment`, `ppscore` = `MuscleProfileScore`, `maketree` = `MuscleGuideTree`, `refinew` = `MuscleRefineWindows`, `sw` = `MuscleLocalAlign`, `profdb` = `MuscleProfileDatabase` (always rejected: the program crashes).
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAligner.MuscleProgram.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.MuscleProgram.cs)
+- Source: [Seqeron.Genomics.Alignment/SequenceAligner.MuscleProgram.cs#L58](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.MuscleProgram.cs#L58)
 - Algorithm doc: [Multiple_Sequence_Alignment.md](../../../algorithms/Alignment/Multiple_Sequence_Alignment.md) (section 4.9)
 
 ## Input Schema
@@ -162,6 +162,6 @@ Ported from the source of MUSCLE 3.8.1551 (`-profile`, `-refine`, `-spscore`, `-
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAligner.MuscleProgram.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.MuscleProgram.cs)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAligner.MuscleProgram.cs#L58](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.MuscleProgram.cs#L58)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)
 - Edgar, R. C. (2004). MUSCLE: multiple sequence alignment with high accuracy and high throughput. Nucleic Acids Research 32(5): 1792-1797.

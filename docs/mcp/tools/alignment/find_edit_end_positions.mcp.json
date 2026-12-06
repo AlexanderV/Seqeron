@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "ApproximateMatcher.FindEditEndPositions",
-  "docRef": "Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L209",
+  "docRef": "Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L295",
   "description": "Sellers (1980) k-differences search: reports every 0-based end position j in sequence at which some substring ending at j is within maxEdits Levenshtein edits of pattern, with that minimum distance (case-insensitive; Myers bit-parallel engine). Ordered by increasing end position. Optional insertionCost/deletionCost/substitutionCost (default 1) switch to the weighted Sellers DP (pattern = s1, text window = s2, rapidfuzz weights convention); maxEdits is then the maximum weighted cost.",
   "inputSchema": {
     "type": "object",

@@ -18,7 +18,7 @@ Sum-of-pairs score of a multiple alignment (equal-length rows, '-' = gap). gapMo
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAligner.MultipleAffine.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.MultipleAffine.cs)
+- Source: [Seqeron.Genomics.Alignment/SequenceAligner.MultipleAffine.cs#L54](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.MultipleAffine.cs#L54)
 - Algorithm doc: [Multiple_Sequence_Alignment.md](../../../algorithms/Alignment/Multiple_Sequence_Alignment.md)
 
 ## Input Schema

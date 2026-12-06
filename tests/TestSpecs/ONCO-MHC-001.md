@@ -243,3 +243,7 @@
 ## 7. Open Questions / Decisions
 
 1. The PAN-ALLELE NetMHCpan neural prediction remains **out of scope**. An opt-in matrix-based predictor (BIMAS product / SMM transform) is now provided; the trained coefficient matrix is caller-supplied because no redistributable, cross-verifiable matrix could be retrieved (the scoring rules ARE fully sourced and cross-verifiable; the weights are not embedded). No model weights are fabricated. The existing classification + defaults are unchanged.
+
+## WP97 addendum - F388 (B10 request item 5)
+
+The private BLOSUM62 table of `MhcflurryAffinityPredictor` is derived from `SubstitutionMatrix.Blosum62` (20 x 20 block; the X row / column stay mhcflurry's one-hot padding). Pinned by Blosum62_CopiesInventory_WP97_Tests (cell by cell and SHA-256 of the values of the former literal); the MF1 encoding tests are unchanged.

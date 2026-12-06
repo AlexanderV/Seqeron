@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAligner.FormatAlignment",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAligner.cs",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAligner.cs#L2059",
   "description": "Renders a pairwise alignment as three-line blocks in the EMBOSS needle/water (srspair) style: the markup line has '|' for identical columns, ':' for similar columns (positive substitution score), '.' for mismatches and ' ' for gap columns; wrapped to a configurable line width. matrix (BLOSUM62 | PAM250 | EDNAFULL) or the scalar match/mismatch decide which mismatches are similar.",
   "inputSchema": {
     "type": "object",

@@ -20,7 +20,7 @@ Optional `insertionCost` / `deletionCost` / `substitutionCost` / `transpositionC
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1016](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1016)
+- Source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1069](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1069)
 - Source (OptimalStringAlignmentDistance): [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L961](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L961)
 
 ## Input Schema
@@ -137,5 +137,5 @@ CA → AC (transposition) → ABC (insertion) costs 2, but edits the transposed 
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1016](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1016)
+- Algorithm source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1069](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1069)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

@@ -18,7 +18,7 @@ Approximate, faster center-star MSA: picks the center by 4-mer count cosine simi
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAligner.cs#L1821](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs#L1821)
+- Source: [Seqeron.Genomics.Alignment/SequenceAligner.cs#L2309](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs#L2309)
 
 ## Input Schema
 
@@ -88,5 +88,5 @@ Three identical 8-mers align gaplessly; SP = 3 pairs x 8 columns x (+1) = 24.
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAligner.cs#L1821](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs#L1821)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAligner.cs#L2309](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs#L2309)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

@@ -18,7 +18,7 @@ Returns the single best (minimum-Hamming-distance) fixed-length window of patter
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L248](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L248)
+- Source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1173](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1173)
 
 ## Input Schema
 
@@ -103,5 +103,5 @@ Returns the single best (minimum-Hamming-distance) fixed-length window of patter
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L248](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L248)
+- Algorithm source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1173](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L1173)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

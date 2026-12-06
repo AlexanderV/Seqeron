@@ -18,7 +18,7 @@ Sellers (1980) k-differences search: reports every 0-based end position j in seq
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L209](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L209)
+- Source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L295](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L295)
 
 ## Input Schema
 
@@ -177,5 +177,5 @@ Sellers (1980) k-differences search: reports every 0-based end position j in seq
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L209](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L209)
+- Algorithm source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L295](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L295)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

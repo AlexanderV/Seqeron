@@ -18,7 +18,7 @@ Pairwise alignment with an ARBITRARY gap-cost function (Waterman–Smith–Beyer
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAligner.GeneralGap.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.GeneralGap.cs)
+- Source: [Seqeron.Genomics.Alignment/SequenceAligner.GeneralGap.cs#L89](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.GeneralGap.cs#L89)
 
 ## Input Schema
 
@@ -110,6 +110,6 @@ With w(k) = -(2 + 3 ln k) the four inserted C's are one gap run: 8 matches x 2 =
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAligner.GeneralGap.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.GeneralGap.cs)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAligner.GeneralGap.cs#L89](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.GeneralGap.cs#L89)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)
 - Waterman MS, Smith TF, Beyer WA (1976) Some biological sequence metrics.

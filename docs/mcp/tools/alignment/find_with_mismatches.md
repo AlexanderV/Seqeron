@@ -18,7 +18,7 @@ Finds all occurrences of pattern inside sequence allowing up to maxMismatches su
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L26](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L26)
+- Source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L29](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L29)
 
 ## Input Schema
 
@@ -129,5 +129,5 @@ Finds all occurrences of pattern inside sequence allowing up to maxMismatches su
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L26](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L26)
+- Algorithm source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L29](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L29)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

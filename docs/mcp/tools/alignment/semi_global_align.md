@@ -18,7 +18,7 @@ Performs semi-global (fitting / glocal) pairwise alignment with free end gaps in
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAligner.cs#L873](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs#L873)
+- Source: [Seqeron.Genomics.Alignment/SequenceAligner.cs#L1505](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs#L1505)
 
 ## Input Schema
 
@@ -123,5 +123,5 @@ Free end gaps let the query `ACGT` match its exact occurrence in `TTACGTTT` (sco
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAligner.cs#L873](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs#L873)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAligner.cs#L1505](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs#L1505)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

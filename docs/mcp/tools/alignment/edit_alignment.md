@@ -18,7 +18,7 @@ Optimal global unit-cost (Levenshtein) alignment of query against target in edli
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L403](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L403)
+- Source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L640](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L640)
 - Source (GetEditAlignmentLinearSpace): [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L446](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L446)
 
 ## Input Schema
@@ -162,5 +162,5 @@ Optimal global unit-cost (Levenshtein) alignment of query against target in edli
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L403](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L403)
+- Algorithm source: [Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L640](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ApproximateMatcher.cs#L640)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

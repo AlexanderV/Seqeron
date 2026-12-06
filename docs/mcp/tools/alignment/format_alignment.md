@@ -18,7 +18,7 @@ Renders a pairwise alignment as three-line blocks in the EMBOSS needle/water (sr
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAligner.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs)
+- Source: [Seqeron.Genomics.Alignment/SequenceAligner.cs#L2059](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs#L2059)
 
 ## Input Schema
 
@@ -116,5 +116,5 @@ Renders a pairwise alignment as three-line blocks in the EMBOSS needle/water (sr
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAligner.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAligner.cs#L2059](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs#L2059)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

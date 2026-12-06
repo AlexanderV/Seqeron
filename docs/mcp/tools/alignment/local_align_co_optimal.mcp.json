@@ -5,7 +5,7 @@
  "version": "1.0.0",
  "stability": "stable",
  "methodId": "SequenceAligner.LocalAlignCoOptimal",
- "docRef": "Seqeron.Genomics.Alignment/SequenceAligner.TopN.cs",
+ "docRef": "Seqeron.Genomics.Alignment/SequenceAligner.TopN.cs#L199",
  "description": "Enumerates ALL distinct local alignments whose score equals the Smith\u2013Waterman optimum (the set Biopython PairwiseAligner(mode='local').align(a, b) iterates; equal on 1 345 oracle pairs), capped at maxAlignments because the number of co-optimal alignments grows exponentially with repeats (tandem repeats, long gap-placement ties). Every alignment ends with an aligned pair, begins right after a zero-score cell, and is not a zero-score extension of a shorter optimal alignment (Biopython rule). Order is deterministic: end cell in row-major order, then diagonal > up > left (affine: M > X > Y) at each branch, so the first alignment equals local_align / local_align_affine. affine = false: linear gaps (gapExtend per position, gapOpen ignored); affine = true: gapOpen + k*gapExtend. With matrix = BLOSUM62 | PAM250 | EDNAFULL residues are scored by that table and gaps may be fractional (exactScore is the real score). Returns alignments (same fields as local_align); empty list when no pair scores > 0. O(len1*len2) memory: inputs above 25,000,000 cells ((len1+1)*(len2+1)) are rejected with a clear error.",
  "inputSchema": {
   "type": "object",

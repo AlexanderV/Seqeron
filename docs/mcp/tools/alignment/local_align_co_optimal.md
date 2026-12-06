@@ -18,7 +18,7 @@ Enumerates ALL distinct local alignments whose score equals the Smith–Waterman
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAligner.TopN.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.TopN.cs)
+- Source: [Seqeron.Genomics.Alignment/SequenceAligner.TopN.cs#L199](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.TopN.cs#L199)
 - Algorithm doc: [Local_Alignment_Smith_Waterman.md](../../../algorithms/Alignment/Local_Alignment_Smith_Waterman.md) (section 5.5)
 
 ## Input Schema
@@ -117,5 +117,5 @@ The single gap of GAAC/GAAAC can sit in three places (4 matches x 5 - 1 gap = 19
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAligner.TopN.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.TopN.cs)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAligner.TopN.cs#L199](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.TopN.cs#L199)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

@@ -18,7 +18,7 @@ Banded pairwise alignment: only the cells of the diagonals diagonalLow .. diagon
 
 ## Core Documentation Reference
 
-- Source: [SequenceAligner.Banded.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.Banded.cs)
+- Source: [SequenceAligner.Banded.cs#L265](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.Banded.cs#L265)
 - Algorithm: [Pairwise_Output_Formats_And_EMBOSS_Programs.md](../../../algorithms/Alignment/Pairwise_Output_Formats_And_EMBOSS_Programs.md)
 
 ## Input Schema

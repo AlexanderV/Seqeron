@@ -18,7 +18,7 @@ Local pairwise alignment with affine gap costs (Smith–Waterman 1981 with Gotoh
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAligner.cs#L807](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs#L807)
+- Source: [Seqeron.Genomics.Alignment/SequenceAligner.cs#L1303](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs#L1303)
 
 ## Input Schema
 
@@ -98,5 +98,5 @@ The best local alignment is TTACGT (6 matches x 2 = 12) at sequence1[7..12] / se
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAligner.cs#L807](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs#L807)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAligner.cs#L1303](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs#L1303)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)
