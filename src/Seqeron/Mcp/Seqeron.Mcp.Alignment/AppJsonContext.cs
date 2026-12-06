@@ -40,6 +40,7 @@ namespace Seqeron.Mcp.Alignment;
 [JsonSerializable(typeof(DamerauDistanceResult))]
 // SequenceAssembler outputs
 [JsonSerializable(typeof(AssemblyResultDto))]
+[JsonSerializable(typeof(SpadesCoverageFitDto))]
 [JsonSerializable(typeof(StringGraphResultDto))]
 [JsonSerializable(typeof(OverlapDto))]
 [JsonSerializable(typeof(OverlapDto[]))]
@@ -77,6 +78,13 @@ namespace Seqeron.Mcp.Alignment;
 [JsonSerializable(typeof(ReadPairIndexDto[]))]
 [JsonSerializable(typeof(FmOverlapResultDto))]
 [JsonSerializable(typeof(StringGraphStatsDto))]
+[JsonSerializable(typeof(IdbaUdResultDto))]
+[JsonSerializable(typeof(IdbaScaffoldLevelDto))]
+[JsonSerializable(typeof(SgaVertexInputDto))]
+[JsonSerializable(typeof(SgaVertexInputDto[]))]
+[JsonSerializable(typeof(SgaOverlapInputDto))]
+[JsonSerializable(typeof(SgaOverlapInputDto[]))]
+[JsonSerializable(typeof(SgaGraphResultDto))]
 [JsonSerializable(typeof(GapObservationStdDevResult))]
 public partial class AppJsonContext : JsonSerializerContext
 {

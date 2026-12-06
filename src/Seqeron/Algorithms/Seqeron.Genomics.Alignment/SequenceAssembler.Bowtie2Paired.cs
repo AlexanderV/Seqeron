@@ -255,21 +255,35 @@ public static partial class SequenceAssembler
 
         private static bool Overlaps(HashSet<long> set, GappedHit a)
         {
-            foreach (var (r, c) in a.Cells)
-                if (set.Contains(CellKey(r, c))) return true;
+            foreach (long key in RedundancyKeys(a))
+                if (set.Contains(key)) return true;
             return false;
         }
 
         private bool ReportAnchorUnpaired(int m, GappedHit aln, Bowtie2SearchOptions h)
         {
             if (Overlaps(RedMate[m], aln)) return false;
-            foreach (var (r, c) in aln.Cells) RedMate[m].Add(CellKey(r, c));
+            foreach (long key in RedundancyKeys(aln)) RedMate[m].Add(key);
             return ReportUnpaired(m, aln, h);
+        }
+
+        /// <summary>
+        /// Start of <c>extendSeedsPaired</c>: with a second-best concordant pair known (<c>-M</c> mode), the anchor's minimum score is raised to the tightened pair score minus the
+        /// opposite mate's perfect score (<c>nc = ps - operfectScore; if (nc &gt; minsc) minsc = nc</c>).
+        /// </summary>
+        public void EntryTighten(HeuristicRead st, Bowtie2SearchOptions h)
+        {
+            var ost = Sts[1 - M];
+            if (TightenPairScore(h, Sts[0].Perfect + Sts[1].Perfect) is { } ps)
+            {
+                int nc = ps - ost.Perfect;
+                if (nc > st.MinSc) st.MinSc = nc;
+            }
         }
 
         public AnchorResult Anchor(HeuristicRead st, GappedHit aln, ReadPlacementOptions o, Bowtie2SearchOptions h, PlacementContext ctx)
         {
-            foreach (var (r, c) in aln.Cells) st.RedCells.Add(CellKey(r, c));
+            foreach (long key in RedundancyKeys(aln)) st.RedCells.Add(key);
             int m = M, other = 1 - m;
             var ost = Sts[other];
             LastConcordant = false;
@@ -278,13 +292,14 @@ public static partial class SequenceAssembler
             long off = aln.RefStart;
             int ominsc = ost.MinScOrig;
             int ominscCur = ominsc;
-            if (TightenPairScore(h, 0) is { } ps)
+            int perfectPair = Sts[0].Perfect + Sts[1].Perfect;
+            if (TightenPairScore(h, perfectPair) is { } ps)
             {
                 int nc = ps - aln.Score;
                 if (nc > ominscCur) ominscCur = nc;
             }
 
-            int oreadGaps = MaxGapsFor(o, ominscCur);
+            int oreadGaps = MaxGapsFor(o, ominscCur, (int)ordlen);
             IEnumerable<GappedHit> results = [];
             bool ofw = true;
             if (Pe.OtherMate(m == 0, fw, off, ordlen + oreadGaps, l1, l2, out bool oleft, out long oll, out long olr, out long orl, out long orr, out ofw))
@@ -301,7 +316,7 @@ public static partial class SequenceAssembler
                     string oread = ofw ? ost.Read : ost.Rc;
                     int[] opens = ofw ? ost.PenFw : ost.PenRc;
                     results = NextAlignments(oread, opens, ctx.Upper, (int)rl, (int)rr + 1, o, ominscCur, ofw,
-                        (int)Math.Min(o.NCeilFraction * ordlen, ordlen), (int)(8 * ordlen + 8), (int)triml, (int)maxgap, (int)(refr - refl + 1 - maxgap - 1), () => ominscCur, ost.Rnd);
+                        o.NCeilFor((int)ordlen), (int)(8 * ordlen + 8), (int)triml, (int)maxgap, (int)(refr - refl + 1 - maxgap - 1), () => ominscCur, ost.Rnd);
                 }
             }
 
@@ -310,7 +325,7 @@ public static partial class SequenceAssembler
                 foreach (var res in results)
                 {
                     if (!Overlaps(ost.RedCells, res))
-                        foreach (var (r, c) in res.Cells) ost.RedCells.Add(CellKey(r, c));
+                        foreach (long key in RedundancyKeys(res)) ost.RedCells.Add(key);
                     yield return res;
                 }
             }
@@ -356,9 +371,9 @@ public static partial class SequenceAssembler
                 {
                     LastConcordant = true;
                     donePair = ReportPair(a1, a2, h);
-                    if (!donePair && TightenPairScore(h, 0) is { } ps2)
+                    if (!donePair && TightenPairScore(h, perfectPair) is { } ps2)
                     {
-                        int nc = ps2 - 0;
+                        int nc = ps2 - ost.Perfect;
                         if (nc > st.MinSc)
                         {
                             st.MinSc = nc;
@@ -416,15 +431,18 @@ public static partial class SequenceAssembler
             var phred = quals[m] is null ? null : new QualitySequence(fwd, quals[m]!, PhredAsciiOffset).Qualities;
             var pen = new int[L];
             for (int i = 0; i < L; i++)
-                pen[i] = BowtieMismatchPenalty(phred is null ? BowtieConstantQuality : phred[i], options.MaxMismatchPenalty, options.MinMismatchPenalty);
+                pen[i] = BowtieMismatchPenalty(phred is null || options.IgnoreQualities ? BowtieConstantQuality : phred[i], options.MaxMismatchPenalty, options.MinMismatchPenalty);
             int minsc = options.MinScore(L);
-            int nCeil = (int)Math.Min(options.NCeilFraction * L, L);
-            if (fwd.Count(c => !IsUnambiguousBase(c)) > nCeil) return null;
+            int nCeil = options.NCeilFor(L);
+            long perfect = options.PerfectScore(L);
+            if (fwd.Count(c => !IsUnambiguousBase(c)) > nCeil || perfect < minsc) return null; // N filter and Scoring::scoreFilter
+
             string q33 = quals[m] ?? new string('I', L);
             sts[m] = new HeuristicRead
             {
                 Read = fwd, Rc = ReverseComplement(fwd), PenFw = pen, PenRc = pen.Reverse().ToArray(), L = L, MinSc = minsc, MinScOrig = minsc,
-                Perfect = 0, Rnd = null!, FailStreak = (h.FailStreak + 1) / 2, Mate = m, Seed = Bowtie2ReadSeed(names[m], fwd, q33, h.GlobalSeed),
+                Perfect = (int)perfect, Bonus = options.EffectiveMatchBonus, Local = options.IsLocal,
+                Rnd = null!, FailStreak = (h.FailStreak + 1) / 2, Mate = m, Seed = Bowtie2ReadSeed(names[m], fwd, q33, h.GlobalSeed),
             };
         }
 
@@ -433,7 +451,8 @@ public static partial class SequenceAssembler
         var pair = new HeuristicPair { Pe = pe, Sts = sts };
         foreach (var s in sts) s.Pair = pair;
         int nr = (h.Rounds + 1) / 2;
-        int[] intervals = [IntervalFor(h, sts[0].L), IntervalFor(h, sts[1].L)];
+        bool local = options.IsLocal;
+        int[] intervals = [IntervalFor(h, sts[0].L, local), IntervalFor(h, sts[1].L, local)];
         int[] nrounds = [Math.Min(nr, intervals[0]), Math.Min(nr, intervals[1])];
         bool[] done = [false, false];
         int[] matemap = [0, 1];
@@ -485,7 +504,7 @@ public static partial class SequenceAssembler
             {
                 if (done[m] || roundi >= nrounds[m] || intervals[m] <= roundi) continue;
                 int offset = intervals[m] * roundi / nrounds[m];
-                if (offset > 0 && h.SeedLength + offset > sts[m].L) continue;
+                if (offset > 0 && h.EffectiveSeedLength(local) + offset > sts[m].L) continue;
                 var hits = SeedHits(index, sts[m], h, offset, intervals[m], true);
                 if (hits.Count == 0) { done[m] = true; continue; }
                 shs[m] = hits;
@@ -529,9 +548,9 @@ public static partial class SequenceAssembler
         return FinishPair(pair, rnd, options, pe);
     }
 
-    private static int IntervalFor(Bowtie2SearchOptions h, int len)
+    private static int IntervalFor(Bowtie2SearchOptions h, int len, bool local)
     {
-        int v = h.Interval(len);
+        int v = h.Interval(len, local);
         return Math.Max((int)(v * 1.2 + 0.5), 1);
     }
 
@@ -541,7 +560,8 @@ public static partial class SequenceAssembler
     private static PairAlignment? FinishPair(HeuristicPair pair, Bowtie2RandomSource rnd, ReadPlacementOptions o, Bowtie2PairedEndPolicy pe)
     {
         var sts = pair.Sts;
-        int scMin = o.MinScore(sts[0].L) + o.MinScore(sts[1].L);
+        int scMin = (int)(o.EffectiveScoreMin.Truncate(sts[0].L) + o.EffectiveScoreMin.Truncate(sts[1].L));
+        int lengthSum = sts[0].L + sts[1].L;
         // XS:i of a paired mate: best other unpaired alignment of that mate with a different coordinate.
         static int? Xs(List<GappedHit> unp, GappedHit chosen)
         {
@@ -558,12 +578,15 @@ public static partial class SequenceAssembler
         PairAlignment Build(GappedHit a1, GappedHit a2, PairAlignmentKind kind, int? second)
         {
             int best = a1.Score + a2.Score;
-            int mq = MapqPair(best, second, scMin);
-            long up = Math.Min(a1.RefStart, a2.RefStart), dn = Math.Max(a1.RefEnd, a2.RefEnd);
+            int mq = MapqPair(best, second, scMin, lengthSum, o);
+            // AlnRes::getExtendedCoords: soft-trimmed bases count towards the fragment (--soft-clipped-unmapped-tlen is off by default).
+            var (s1, e1) = ExtendedSpan(a1);
+            var (s2, e2) = ExtendedSpan(a2);
+            long up = Math.Min(s1, s2), dn = Math.Max(e1, e2);
             int frag = (int)(dn - up);
             bool fw1 = !a1.Reverse, fw2 = !a2.Reverse;
-            bool up1 = a1.RefStart == a2.RefStart ? fw1 : a1.RefStart < a2.RefStart;
-            bool up2 = a1.RefStart == a2.RefStart ? (fw2 && !fw1) : a2.RefStart < a1.RefStart;
+            bool up1 = s1 == s2 ? fw1 : s1 < s2;
+            bool up2 = s1 == s2 ? (fw2 && !fw1) : s2 < s1;
             int t1 = up1 ? frag : -frag, t2 = up2 ? frag : -frag;
             int f1 = 0x1 | 0x40 | (kind == PairAlignmentKind.Concordant ? 0x2 : 0) | (a1.Reverse ? 0x10 : 0) | (a2.Reverse ? 0x20 : 0);
             int f2 = 0x1 | 0x80 | (kind == PairAlignmentKind.Concordant ? 0x2 : 0) | (a2.Reverse ? 0x10 : 0) | (a1.Reverse ? 0x20 : 0);
@@ -602,9 +625,26 @@ public static partial class SequenceAssembler
         return new PairAlignment(PairAlignmentKind.Unpaired, res[0], res[1], null, null);
     }
 
-    /// <summary><c>BowtieMapq2</c> for a concordant / discordant pair: perfect score 0 and minimum score summed over both mates.</summary>
-    private static int MapqPair(int best, int? second, int scMinSum)
+    /// <summary>Reference span of an alignment including its soft-clipped ends (<c>AlnRes::getExtendedCoords</c>).</summary>
+    private static (long Start, long End) ExtendedSpan(GappedHit a)
     {
+        int lead = a.Ops.Count > 0 && a.Ops[0].Op == 'S' ? a.Ops[0].Length : 0;
+        int trail = a.Ops.Count > 1 && a.Ops[^1].Op == 'S' ? a.Ops[^1].Length : 0;
+        return (a.RefStart - lead, a.RefEnd + trail);
+    }
+
+    /// <summary>
+    /// <c>BowtieMapq2</c> for a concordant / discordant pair: perfect and minimum scores summed over both mates (<c>s.paired()</c>); local mode uses the local table with the
+    /// summed perfect score (<paramref name="lengthSum"/> · <c>--ma</c>).
+    /// </summary>
+    private static int MapqPair(int best, int? second, int scMinSum, int lengthSum, ReadPlacementOptions placement)
+    {
+        if (placement.IsLocal)
+        {
+            var local = new ReadPlacementOptions { Mode = PlacementMode.Local, MatchBonus = placement.EffectiveMatchBonus, ScoreMin = new BowtieFunction('C', scMinSum, 0) };
+            return BowtieMapq2(best, second, lengthSum, local);
+        }
+
         var o = new ReadPlacementOptions { ScoreMin = new BowtieFunction('C', scMinSum, 0) };
         return BowtieMapq2(best, second, 1, o);
     }

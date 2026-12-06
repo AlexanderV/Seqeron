@@ -4,8 +4,10 @@ namespace Seqeron.Genomics.Alignment;
 
 /// <summary>
 /// Bowtie 2's heuristic read search (<c>bt2_search.cpp</c> <c>multiseedSearchWorker</c>, <c>aligner_sw_driver.cpp</c> <c>extendSeeds</c>,
-/// <c>aln_sink.cpp</c> <c>finishRead</c>) as an opt-in placement mode (<see cref="ReadPlacementOptions.Heuristic"/>): exact and
-/// 1-mismatch end-to-end hits up front, multiseed rounds with <c>-L 22 -i S,1,1.15 -N 0</c> (<c>SeedAligner::instantiateSeeds</c>),
+/// <c>aln_sink.cpp</c> <c>finishRead</c>) as an opt-in placement mode (<see cref="ReadPlacementOptions.Heuristic"/>), end-to-end and <c>--local</c>
+/// (R5-WP1: <see cref="PlacementMode.Local"/> uses the local SSE DP of <c>aligner_swsse_loc_u8.cpp</c> / <c>aligner_swsse_loc_i16.cpp</c>, see
+/// <c>SequenceAssembler.Bowtie2Local.cs</c>): exact and
+/// 1-mismatch end-to-end hits up front, multiseed rounds with <c>-L 22 -i S,1,1.15 -N 0</c> (<c>-L 20 -i S,1,0.75</c> in local mode; <c>SeedAligner::instantiateSeeds</c>),
 /// seed hit ranking (<c>SeedResults::rankSeedHits</c>), range prioritisation and weighted sampling (<c>prioritizeSATupsRands</c>,
 /// <c>RowSampler</c>, <c>Random1toN</c>), the extend loop with the <c>-D</c> failure streak, diagonal and cell redundancy, <c>-M</c>
 /// score tightening, and the <c>selectByScore</c> / <c>AlnSetSumm</c> / <c>BowtieMapq2</c> report. The random stream is
@@ -18,19 +20,20 @@ public static partial class SequenceAssembler
 
     /// <summary>
     /// Parameters of the Bowtie 2 heuristic search. Defaults are the <c>--sensitive</c> end-to-end preset of <c>bt2_search.cpp</c>:
-    /// <c>-D 15 -R 2 -N 0 -L 22 -i S,1,1.15</c>, <c>-M</c> 50 (<c>mhits</c>), 400 extend iterations, 300 DPs, <c>--dpad 15</c>,
+    /// <c>-D 15 -R 2 -N 0 -L 22 -i S,1,1.15</c> (<c>--sensitive-local</c>: <c>-L 20 -i S,1,0.75</c>, chosen when <see cref="SeedLength"/> /
+    /// <see cref="IntervalCoefficient"/> are null and the placement mode is local), <c>-M</c> 50 (<c>mhits</c>), 400 extend iterations, 300 DPs, <c>--dpad 15</c>,
     /// <c>-M</c> tightening mode 3, <c>seedBoostThresh</c> 300.
     /// </summary>
     public sealed record Bowtie2SearchOptions
     {
-        /// <summary><c>-L</c>: seed length, 1..32 (end-to-end default 22).</summary>
-        public int SeedLength { get; init; } = 22;
+        /// <summary><c>-L</c>: seed length, 1..32; null = the mode's preset (<c>--sensitive</c> 22, <c>--sensitive-local</c> 20).</summary>
+        public int? SeedLength { get; init; }
 
         /// <summary><c>-i S,C,L</c> constant (default 1): interval = C + L·√readLength, truncated, at least 1.</summary>
         public double IntervalConstant { get; init; } = 1.0;
 
-        /// <summary><c>-i S,C,L</c> coefficient (default 1.15).</summary>
-        public double IntervalCoefficient { get; init; } = 1.15;
+        /// <summary><c>-i S,C,L</c> coefficient; null = the mode's preset (<c>--sensitive</c> 1.15, <c>--sensitive-local</c> 0.75).</summary>
+        public double? IntervalCoefficient { get; init; }
 
         /// <summary><c>-D</c>: give up on a seed-extension pass after this many consecutive failed extensions (default 15).</summary>
         public int FailStreak { get; init; } = 15;
@@ -47,6 +50,16 @@ public static partial class SequenceAssembler
         /// <summary><c>maxDp</c>: dynamic programming extensions per read (default 300).</summary>
         public int MaxDynamicPrograms { get; init; } = 300;
 
+        /// <summary>
+        /// <c>--ungapped</c> / <c>--no-ungapped</c> (default true, <c>bt2_search.cpp</c> <c>doUngapped = true</c>): a seed hit whose read cannot afford a single gap at the
+        /// current minimum score (<c>maxReadGaps == 0 &amp;&amp; maxRefGaps == 0</c>, e.g. after <c>--tighten</c>) is extended by <c>SwAligner::ungappedAlign</c> on the seed diagonal instead
+        /// of the DP.
+        /// </summary>
+        public bool Ungapped { get; init; } = true;
+
+        /// <summary><c>maxUg</c>: ungapped extensions per read before the search stops (default 300).</summary>
+        public int MaxUngapped { get; init; } = 300;
+
         /// <summary><c>--dpad</c>: maximum gaps either side of the seed diagonal in the framed DP rectangle (default 15).</summary>
         public int MaxHalf { get; init; } = 15;
 
@@ -62,20 +75,26 @@ public static partial class SequenceAssembler
         internal void Validate()
         {
             if (SeedLength is < 1 or > 32) throw new ArgumentException("SeedLength: -L must be within [1, 32].");
-            if (double.IsNaN(IntervalConstant) || double.IsNaN(IntervalCoefficient) || IntervalConstant < 0 || IntervalCoefficient < 0)
+            if (double.IsNaN(IntervalConstant) || double.IsNaN(IntervalCoefficient ?? 0) || IntervalConstant < 0 || IntervalCoefficient < 0)
                 throw new ArgumentException("IntervalConstant: the seed interval function must be non-negative.");
             if (FailStreak < 1) throw new ArgumentException("FailStreak: -D must be >= 1.");
             if (Rounds < 1) throw new ArgumentException("Rounds: -R must be >= 1.");
             if (MaxAlignments < 1) throw new ArgumentException("MaxAlignments: must be >= 1.");
-            if (MaxIterations < 1 || MaxDynamicPrograms < 1) throw new ArgumentException("MaxIterations: limits must be >= 1.");
+            if (MaxIterations < 1 || MaxDynamicPrograms < 1 || MaxUngapped < 1) throw new ArgumentException("MaxIterations: limits must be >= 1.");
             if (MaxHalf < 0) throw new ArgumentException("MaxHalf: --dpad must be >= 0.");
             if (Tighten is < 0 or > 3) throw new ArgumentException("Tighten: must be within [0, 3].");
             if (SeedBoostThreshold < 0) throw new ArgumentException("SeedBoostThreshold: must be >= 0.");
         }
 
-        internal int Interval(int readLength)
+        /// <summary><c>-L</c> in effect: the explicit value or the preset of the mode (<c>--sensitive-local</c> 20, <c>--sensitive</c> 22).</summary>
+        internal int EffectiveSeedLength(bool local) => SeedLength ?? (local ? 20 : 22);
+
+        /// <summary><c>-i S,C,L</c> coefficient in effect (<c>--sensitive-local</c> 0.75, <c>--sensitive</c> 1.15).</summary>
+        internal double EffectiveIntervalCoefficient(bool local) => IntervalCoefficient ?? (local ? 0.75 : 1.15);
+
+        internal int Interval(int readLength, bool local)
         {
-            double v = Math.Max(1.0, IntervalConstant + IntervalCoefficient * Math.Sqrt(readLength));
+            double v = Math.Max(1.0, IntervalConstant + EffectiveIntervalCoefficient(local) * Math.Sqrt(readLength));
             return Math.Max((int)v, 1);
         }
     }
@@ -385,6 +404,9 @@ public static partial class SequenceAssembler
         public required int L;
         public int MinSc, MinScOrig;
         public int Perfect;
+        /// <summary><c>--ma</c> in effect (0 end-to-end, 2 local) and whether the search is local.</summary>
+        public int Bonus;
+        public bool Local;
         public int FailStreak;
         public HeuristicPair? Pair;
         public int Mate;
@@ -394,7 +416,7 @@ public static partial class SequenceAssembler
         public int? Best, Best2;
         public readonly List<(bool Fw, long Lo, long Hi)> Seen = [];
         public readonly HashSet<long> RedCells = [];
-        public int ExIters, ExDps;
+        public int ExIters, ExDps, ExUgs;
         public int NSeeds;
     }
 
@@ -407,27 +429,29 @@ public static partial class SequenceAssembler
         secondBest = null; mapq = 0;
         var h = o.Heuristic!;
         h.Validate();
-        if (o.IsLocal) throw new ArgumentException("Heuristic: the Bowtie 2 heuristic search is implemented for end-to-end mode only.");
+        bool local = o.IsLocal;
+        int bonus = o.EffectiveMatchBonus;
         int L = read.Length;
         if (L == 0 || ctx.Upper.Length == 0) return null;
         string fwd = SequenceExtensions.ToUpperAscii(read);
         var index = HeuristicIndices.GetValue(ctx, c => new Bowtie2Index(c.Upper));
         var penFw = new int[L];
         for (int i = 0; i < L; i++)
-            penFw[i] = BowtieMismatchPenalty(phred is null ? BowtieConstantQuality : phred[i], o.MaxMismatchPenalty, o.MinMismatchPenalty);
+            penFw[i] = BowtieMismatchPenalty(phred is null || o.IgnoreQualities ? BowtieConstantQuality : phred[i], o.MaxMismatchPenalty, o.MinMismatchPenalty);
         int minsc = o.MinScore(L);
-        int nCeil = (int)Math.Min(o.NCeilFraction * L, L);
+        int nCeil = o.NCeilFor(L);
         int ns = fwd.Count(c => !IsUnambiguousBase(c));
-        if (L < 2 || ns > nCeil || minsc > 0) return null;
+        long perfectScore = o.PerfectScore(L);
+        if (L < 2 || ns > nCeil || perfectScore < minsc) return null; // Scoring::scoreFilter: rdlen * match(30) >= minsc (always true end-to-end)
 
         string quality33 = phred is null ? new string('I', L) : new string(phred.Select(q => (char)(q + 33)).ToArray());
         uint seed = Bowtie2ReadSeed(readName ?? "", fwd, quality33, h.GlobalSeed);
         var st = new HeuristicRead
         {
-            Read = fwd, Rc = ReverseComplement(fwd), PenFw = penFw, PenRc = penFw.Reverse().ToArray(), L = L, MinSc = minsc, MinScOrig = minsc, Perfect = 0,
-            Rnd = new Bowtie2RandomSource(seed), FailStreak = h.FailStreak,
+            Read = fwd, Rc = ReverseComplement(fwd), PenFw = penFw, PenRc = penFw.Reverse().ToArray(), L = L, MinSc = minsc, MinScOrig = minsc, Perfect = (int)perfectScore,
+            Rnd = new Bowtie2RandomSource(seed), FailStreak = h.FailStreak, Bonus = bonus, Local = local,
         };
-        int interval = h.Interval(L);
+        int interval = h.Interval(L, local);
         int nrounds = Math.Min(h.Rounds, interval);
         bool done = false;
         bool acgt = AllAcgt(fwd);
@@ -461,7 +485,7 @@ public static partial class SequenceAssembler
             if (roundi >= nrounds) continue;
             if (interval <= roundi) continue;
             int offset = interval * roundi / nrounds;
-            if (offset > 0 && h.SeedLength + offset > L) continue;
+            if (offset > 0 && h.EffectiveSeedLength(local) + offset > L) continue;
             var hits = SeedHits(index, st, h, offset, interval, bothStrands);
             if (hits.Count == 0) break;
             RankSeedHits(hits, st);
@@ -490,7 +514,7 @@ public static partial class SequenceAssembler
         return best;
     }
 
-    private static GappedHit UngappedHit(string oriented, bool fw, int[] pen, string reference, int start, int penaltyN)
+    private static GappedHit UngappedHit(string oriented, bool fw, int[] pen, string reference, int start, int penaltyN, int bonus)
     {
         var hit = new GappedHit { Reverse = !fw, RefStart = start, RefEnd = start + oriented.Length };
         int s = 0;
@@ -500,7 +524,7 @@ public static partial class SequenceAssembler
             hit.Cells.Add((r, start + r));
             if (!IsUnambiguousBase(a) || !IsUnambiguousBase(b)) { s -= penaltyN; hit.NColumns++; }
             else if (a != b) s -= pen[r];
-            else hit.Matches++;
+            else { hit.Matches++; s += bonus; }
         }
 
         hit.Score = s;
@@ -537,7 +561,10 @@ public static partial class SequenceAssembler
                     int i = pass == 0 ? half - 1 - k : half + k;
                     bool isN = !IsUnambiguousBase(q[i]);
                     if (ns == 1 && !isN) continue; // the single N is the mismatch
-                    int sc = isN ? -nPenalty : -pens[i];
+                    int pen = isN ? -nPenalty : -pens[i];
+                    int sc = (st.L - 1) * st.Bonus + pen; // (len - 1) * match + sc.score(rdc, 1 << j, q)
+                    // --local: the end-to-end alignment must stay above 0 on both flanks of the mismatch (locscore_fw / locscore_bw of oneMmSearch)
+                    if (st.Local && !(i * st.Bonus + pen > 0 && (st.L - 1 - i) * st.Bonus + pen > 0)) continue;
                     if (sc < st.MinSc) continue;
                     char orig = q[i];
                     foreach (char b in "ACGT")
@@ -567,7 +594,7 @@ public static partial class SequenceAssembler
     private static bool ReportAlignment(HeuristicRead st, Bowtie2SearchOptions h, GappedHit aln)
     {
         st.Alns.Add(aln);
-        foreach (var (r, c) in aln.Cells) st.RedCells.Add(CellKey(r, c));
+        foreach (long key in RedundancyKeys(aln)) st.RedCells.Add(key);
         int sc = aln.Score;
         if (st.Best is null || sc > st.Best) { st.Best2 = st.Best; st.Best = sc; }
         else if (st.Best2 is null || sc > st.Best2) st.Best2 = sc;
@@ -610,8 +637,8 @@ public static partial class SequenceAssembler
 
     private static bool RedundantAln(HeuristicRead st, GappedHit aln)
     {
-        foreach (var (r, c) in aln.Cells)
-            if (st.RedCells.Contains(CellKey(r, c))) return true;
+        foreach (long key in RedundancyKeys(aln))
+            if (st.RedCells.Contains(key)) return true;
         return false;
     }
 
@@ -621,6 +648,7 @@ public static partial class SequenceAssembler
         (bool Fw, (int Lo, int Hi) Range)[] exact, List<(bool Fw, int Lo, int Hi, int Score)> mm1)
     {
         var rnd = st.Rnd;
+        st.Pair?.EntryTighten(st, h);
         int maxelt = h.MaxIterations;
         var sats = new List<HeuristicEeHit>();
         int nelt = 0;
@@ -636,7 +664,7 @@ public static partial class SequenceAssembler
                 bool fw = (fwi == 0) == fwFirst;
                 var hit = fw ? exact[0].Range : exact[1].Range;
                 if (hit.Hi <= hit.Lo) continue;
-                AddEeRanges(sats, fw, hit.Lo, hit.Hi, 0, ref nelt, maxelt, rnd, ref done);
+                AddEeRanges(sats, fw, hit.Lo, hit.Hi, st.Perfect, ref nelt, maxelt, rnd, ref done); // exact hit score = len * match bonus
             }
         }
 
@@ -651,8 +679,11 @@ public static partial class SequenceAssembler
             }
         }
 
-        foreach (var sp in sats)
+        int eeFail = 0;
+        var mateStreaks = new int[sats.Count];
+        for (int si = 0; si < sats.Count; si++)
         {
+            var sp = sats[si];
             if (sp.Score < st.MinSc) return ExtendResult.PerfectScore;
             while (!sp.Rand.Done)
             {
@@ -661,18 +692,32 @@ public static partial class SequenceAssembler
                     if (sp.Score < st.Perfect) return ExtendResult.PerfectScore;
                 }
                 else if (sp.Score < st.MinSc) break;
-                if (st.ExDps >= h.MaxDynamicPrograms || st.ExIters >= h.MaxIterations) return ExtendResult.HardLimit;
+                if (st.ExDps >= h.MaxDynamicPrograms || st.ExIters >= h.MaxIterations || st.ExUgs >= h.MaxUngapped) return ExtendResult.HardLimit;
+                if (st.Pair is not null)
+                {
+                    if (eeFail >= st.FailStreak) return ExtendResult.SoftLimit; // eeMode && prm.nEeFail >= maxEeStreak
+                    if (mateStreaks[si] >= 10) { sp.Rand.SetDone(); break; }      // mateStreaks_[i] >= maxMateStreak: this range is done
+                }
+
                 st.ExIters++;
                 int elt = sp.Rand.Next(rnd);
                 int toff = index.Sa[sp.Top + elt];
                 if (DiagSeen(st, sp.Fw, toff)) continue;
                 st.Seen.Add((sp.Fw, toff, toff + 1));
                 if (toff + st.L > ctx.Upper.Length) continue;
-                var aln = UngappedHit(sp.Fw ? st.Read : st.Rc, sp.Fw, sp.Fw ? st.PenFw : st.PenRc, ctx.Upper, toff, o.NPenalty);
-                if (RedundantAln(st, aln)) continue;
+                var aln = UngappedHit(sp.Fw ? st.Read : st.Rc, sp.Fw, sp.Fw ? st.PenFw : st.PenRc, ctx.Upper, toff, o.NPenalty, st.Bonus);
+                if (st.Pair is not null) eeFail++; // nEeFail++: failed until proven successful
+                if (RedundantAln(st, aln))
+                {
+                    if (st.Pair is not null) mateStreaks[si]++;
+                    continue;
+                }
+
                 if (st.Pair is { } pairEe)
                 {
                     if (pairEe.Anchor(st, aln, o, h, ctx) == AnchorResult.Policy) return ExtendResult.PolicyFulfilled;
+                    if (pairEe.LastConcordant) { eeFail = 0; mateStreaks[si] = 0; }
+                    else mateStreaks[si]++;
                     continue;
                 }
 
@@ -720,7 +765,7 @@ public static partial class SequenceAssembler
     private static List<HeuristicSeedHit> SeedHits(
         Bowtie2Index index, HeuristicRead st, Bowtie2SearchOptions h, int off, int per, bool bothStrands)
     {
-        int L = st.L, sl = h.SeedLength;
+        int L = st.L, sl = h.EffectiveSeedLength(st.Local);
         int nseeds = 1;
         if (L - off > sl) nseeds += (L - off - sl) / per;
         st.NSeeds = nseeds;
@@ -829,6 +874,7 @@ public static partial class SequenceAssembler
     {
         const int nsm = 5;
         var rnd = st.Rnd;
+        st.Pair?.EntryTighten(st, h);
         int L = st.L, maxelt = h.MaxIterations;
         long neltTotal = 0;
         foreach (var hit in hits)
@@ -899,7 +945,7 @@ public static partial class SequenceAssembler
         }
 
         long neltLeft = nadded;
-        int dpFail = 0;
+        int dpFail = 0, ugFail = 0;
         var mateStreaks = new int[satpos.Count];
         while (true)
         {
@@ -912,15 +958,18 @@ public static partial class SequenceAssembler
                 bool first = true;
                 while (!sp.Rand.Done && (first || isSmall))
                 {
+                    if (st.MinSc == st.Perfect) return ExtendResult.PerfectScore;
+                    if (st.ExDps >= h.MaxDynamicPrograms) return ExtendResult.HardLimit;
+                    if (st.ExUgs >= h.MaxUngapped) return ExtendResult.HardLimit;
+                    if (st.ExIters >= h.MaxIterations) return ExtendResult.HardLimit;
                     if (st.Pair is not null)
                     {
+                        // extendSeedsPaired: perfect score and hard limits first, then the streak limits, then the per-range mate streak
                         if (dpFail >= st.FailStreak) return ExtendResult.SoftLimit;
+                        if (ugFail >= st.FailStreak) return ExtendResult.SoftLimit;
                         if (mateStreaks[spi] >= 10) { sp.Rand.SetDone(); break; }
                     }
 
-                    if (st.MinSc == st.Perfect) return ExtendResult.PerfectScore;
-                    if (st.ExDps >= h.MaxDynamicPrograms) return ExtendResult.HardLimit;
-                    if (st.ExIters >= h.MaxIterations) return ExtendResult.HardLimit;
                     st.ExIters++;
                     first = false;
                     int elt = sp.Rand.Next(rnd);
@@ -932,33 +981,71 @@ public static partial class SequenceAssembler
                     long refoff = (long)toff - rdoff;
                     if (DiagSeen(st, fw, refoff)) continue;
                     int minsc = st.MinSc;
-                    int maxgap = Math.Min(MaxGapsFor(o, minsc), h.MaxHalf);
+                    int gaps = MaxGapsFor(o, minsc, L);
+                    int maxgap = Math.Min(gaps, h.MaxHalf);
+                    GappedHit? ungappedHit = null;
+                    if (h.Ungapped && gaps == 0)
+                    {
+                        // doUngapped && (maxReadGaps == 0 && maxRefGaps == 0): SwAligner::ungappedAlign on the seed diagonal instead of the DP
+                        int code = UngappedAlign(fw ? st.Read : st.Rc, fw ? st.PenFw : st.PenRc, ctx.Upper, refoff, o, minsc, o.NCeilFor(L), !fw, out var ug);
+                        st.Seen.Add((fw, refoff, refoff + 1));
+                        st.ExUgs++;
+                        if (st.Pair is not null) ugFail++; // failed until proven successful
+                        if (code == 0)
+                        {
+                            if (st.Pair is null && ++ugFail >= st.FailStreak) return ExtendResult.SoftLimit;
+                            continue;
+                        }
+
+                        if (code < 0)
+                        {
+                            if (st.Pair is null && ++ugFail >= st.FailStreak) return ExtendResult.SoftLimit;
+                        }
+                        else
+                        {
+                            if (st.Pair is null) ugFail = 0;
+                            ungappedHit = ug;
+                        }
+                    }
+
                     long refl = refoff - 2L * maxgap, refr = refoff + (L - 1) + 2L * maxgap;
                     int reflen = ctx.Upper.Length;
                     long triml = Math.Max(0, -refl), trimr = Math.Max(0, refr - (reflen - 1));
                     long rl = refl + triml, rr = refr - trimr;
-                    st.Seen.Add((fw, refoff, refoff + 1));
-                    if (rr < rl) continue;
-                    st.Seen.Add((fw, refoff - maxgap, refoff + maxgap + 1));
-                    string oriented = fw ? st.Read : st.Rc;
-                    int[] pens = fw ? st.PenFw : st.PenRc;
-                    st.ExDps++;
-                    if (st.Pair is not null) dpFail++;
-                    using var results = NextAlignments(oriented, pens, ctx.Upper, (int)rl, (int)rr + 1, o, minsc, fw,
-                        (int)Math.Min(o.NCeilFraction * L, L), 8 * L + 8, (int)triml, maxgap, 3 * maxgap, () => st.MinSc, rnd).GetEnumerator();
-                    bool any = results.MoveNext();
-                    if (st.Pair is null)
+                    IEnumerator<GappedHit> results;
+                    bool any;
+                    if (ungappedHit is null)
                     {
-                        if (!any)
+                        st.Seen.Add((fw, refoff, refoff + 1));
+                        if (rr < rl) continue;
+                        st.Seen.Add((fw, refoff - maxgap, refoff + maxgap + 1));
+                        string oriented = fw ? st.Read : st.Rc;
+                        int[] pens = fw ? st.PenFw : st.PenRc;
+                        st.ExDps++;
+                        if (st.Pair is not null) dpFail++;
+                        results = NextAlignments(oriented, pens, ctx.Upper, (int)rl, (int)rr + 1, o, minsc, fw,
+                            o.NCeilFor(L), 8 * L + 8, (int)triml, maxgap, 3 * maxgap, () => st.MinSc, rnd).GetEnumerator();
+                        any = results.MoveNext();
+                        if (st.Pair is null)
                         {
-                            dpFail++;
-                            if (dpFail >= st.FailStreak) return ExtendResult.SoftLimit;
-                            continue;
-                        }
+                            if (!any)
+                            {
+                                dpFail++;
+                                if (dpFail >= st.FailStreak) return ExtendResult.SoftLimit;
+                                continue;
+                            }
 
-                        dpFail = 0;
+                            dpFail = 0;
+                        }
+                        else if (!any) continue;
                     }
-                    else if (!any) continue;
+                    else
+                    {
+                        results = new List<GappedHit> { ungappedHit }.GetEnumerator();
+                        any = results.MoveNext();
+                    }
+
+                    using var resultsDisposer = results;
 
                     bool foundConcordant = false;
                     for (bool has = any; has; has = results.MoveNext())
@@ -977,7 +1064,11 @@ public static partial class SequenceAssembler
 
                     if (st.Pair is not null)
                     {
-                        if (foundConcordant) { dpFail = 0; mateStreaks[spi] = 0; }
+                        if (foundConcordant)
+                        {
+                            if (ungappedHit is not null) ugFail = 0; else dpFail = 0;
+                            mateStreaks[spi] = 0;
+                        }
                         else mateStreaks[spi]++;
                     }
                 }
@@ -999,25 +1090,39 @@ public static partial class SequenceAssembler
         string oriented, int[] pens, string reference, int ws, int we, ReadPlacementOptions o, int minsc, bool fw, int nCeil, int cap,
         int triml, int corel, int corer, Func<int> minscNow, Bowtie2RandomSource rnd)
     {
+        if (o.IsLocal)
+        {
+            var local = new BowtieLocalDp(oriented, pens, reference, ws, we, o);
+            foreach (var hit in local.Alignments(!fw, minsc, minscNow, nCeil, cap, triml, corel, corer, rnd))
+                yield return hit;
+            yield break;
+        }
+
         var win = new GappedWindow(oriented, pens, reference, ws, we, o, minsc, null, 0, 0);
         foreach (var hit in win.BowtieAlignments(!fw, minsc, minscNow, nCeil, cap, triml, corel, corer, rnd))
             yield return hit;
     }
 
-    /// <summary><c>Scoring::maxReadGaps</c> (= <c>maxRefGaps</c> at match bonus 0) for the current minimum score.</summary>
-    private static int MaxGapsFor(ReadPlacementOptions o, int minsc)
+    /// <summary>
+    /// <c>max(Scoring::maxReadGaps, Scoring::maxRefGaps)</c> (scoring.cpp) for the current minimum score: the all-match score <c>rdlen·ma</c> is turned into gaps until it falls
+    /// below <paramref name="minsc"/>; a reference gap also gives up the match bonus of the read character it replaces.
+    /// </summary>
+    internal static int MaxGapsFor(ReadPlacementOptions o, int minsc, int readLength)
     {
-        int rd = ReadGapsFor(0, minsc, o.ReadGapOpen + o.ReadGapExtend, o.ReadGapExtend);
-        int rf = ReadGapsFor(0, minsc, o.RefGapOpen + o.RefGapExtend, o.RefGapExtend);
+        int ma = o.EffectiveMatchBonus;
+        long perfect = (long)readLength * ma;
+        int rd = GapsFor(perfect, minsc, o.ReadGapOpen + o.ReadGapExtend, o.ReadGapExtend, 0);
+        int rf = GapsFor(perfect, minsc, o.RefGapOpen + o.RefGapExtend, o.RefGapExtend, ma);
         return Math.Max(rd, rf);
     }
 
-    private static int ReadGapsFor(int sc, int minsc, int open, int extend)
+    private static int GapsFor(long sc, int minsc, int open, int extend, int perGap)
     {
         bool first = true;
         int num = 0;
         while (sc >= minsc)
         {
+            sc -= perGap;
             sc -= first ? open : extend;
             first = false;
             num++;

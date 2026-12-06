@@ -12,6 +12,7 @@
 | `assemble_de_bruijn` | Alignment | `SequenceAssembler.AssembleDeBruijn` | [doc](../../../../docs/mcp/tools/alignment/assemble_de_bruijn.md) |
 | `assemble_de_bruijn_multik` | Alignment | `SequenceAssembler.AssembleDeBruijnMultiK` | [doc](../../../../docs/mcp/tools/alignment/assemble_de_bruijn_multik.md) |
 | `assemble_de_bruijn_spades` | Alignment | `SequenceAssembler.AssembleDeBruijnSpades` | [doc](../../../../docs/mcp/tools/alignment/assemble_de_bruijn_spades.md) |
+| `assemble_idba_ud` | Alignment | `SequenceAssembler.AssembleIdbaUd` | [doc](../../../../docs/mcp/tools/alignment/assemble_idba_ud.md) |
 | `assemble_olc` | Alignment | `SequenceAssembler.AssembleOLC` | [doc](../../../../docs/mcp/tools/alignment/assemble_olc.md) |
 | `assemble_string_graph` | Alignment | `SequenceAssembler.AssembleStringGraph` | [doc](../../../../docs/mcp/tools/alignment/assemble_string_graph.md) |
 | `assembly_stats` | Alignment | `SequenceAssembler.CalculateStats` | [doc](../../../../docs/mcp/tools/alignment/assembly_stats.md) |
@@ -47,6 +48,7 @@
 | `find_overlaps_fm_index` | Alignment | `SequenceAssembler.FindOverlapsFmIndex` | [doc](../../../../docs/mcp/tools/alignment/find_overlaps_fm_index.md) |
 | `find_with_edits` | Alignment | `ApproximateMatcher.FindWithEdits` | [doc](../../../../docs/mcp/tools/alignment/find_with_edits.md) |
 | `find_with_mismatches` | Alignment | `ApproximateMatcher.FindWithMismatches` | [doc](../../../../docs/mcp/tools/alignment/find_with_mismatches.md) |
+| `fit_spades_coverage_model` | Alignment | `SequenceAssembler.FitSpadesKmerCoverageModel` | [doc](../../../../docs/mcp/tools/alignment/fit_spades_coverage_model.md) |
 | `format_alignment` | Alignment | `SequenceAligner.FormatAlignment` | [doc](../../../../docs/mcp/tools/alignment/format_alignment.md) |
 | `frequent_kmers_with_mismatches` | Alignment | `ApproximateMatcher.FindFrequentKmersWithMismatches` | [doc](../../../../docs/mcp/tools/alignment/frequent_kmers_with_mismatches.md) |
 | `frequent_kmers_with_mismatches_and_revcomp` | Alignment | `ApproximateMatcher.FindFrequentKmersWithMismatchesAndReverseComplements` | [doc](../../../../docs/mcp/tools/alignment/frequent_kmers_with_mismatches_and_revcomp.md) |
@@ -61,6 +63,8 @@
 | `nextseq_trim_index` | Alignment | `SequenceAssembler.NextSeqTrimIndex` | [doc](../../../../docs/mcp/tools/alignment/nextseq_trim_index.md) |
 | `place_read_pairs` | Alignment | `SequenceAssembler.PlaceReadPairs` | [doc](../../../../docs/mcp/tools/alignment/place_read_pairs.md) |
 | `poly_a_trim_index` | Alignment | `SequenceAssembler.PolyATrimIndex` | [doc](../../../../docs/mcp/tools/alignment/poly_a_trim_index.md) |
+| `process_sga_asqg` | Alignment | `SequenceAssembler.ProcessSgaAsqg` | [doc](../../../../docs/mcp/tools/alignment/process_sga_asqg.md) |
+| `process_sga_string_graph` | Alignment | `SequenceAssembler.ProcessSgaStringGraph` | [doc](../../../../docs/mcp/tools/alignment/process_sga_string_graph.md) |
 | `protein_local_align` | Alignment | `ProteinAligner.LocalAlignAffine` | [doc](../../../../docs/mcp/tools/alignment/protein_local_align.md) |
 | `quality_trim_index` | Alignment | `SequenceAssembler.QualityTrimIndex` | [doc](../../../../docs/mcp/tools/alignment/quality_trim_index.md) |
 | `quality_trim_reads` | Alignment | `SequenceAssembler.QualityTrimReads` | [doc](../../../../docs/mcp/tools/alignment/quality_trim_reads.md) |

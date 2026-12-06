@@ -65,4 +65,18 @@ public class SplicedProteinToolsTests
         Assert.Throws<ArgumentException>(() => ChromosomeTools.AssessSplicedProteinCompleteness([new("a", "ACGT")], [new("g", Protein)], identityThreshold: 2));
         Assert.Throws<ArgumentException>(() => ChromosomeTools.AssessSplicedProteinCompleteness([new("a", "ACGT")], [new("g", Protein)], seedMaxEValue: 0));
     }
+
+    /// <summary>R7-WP3 (F727): <c>miniprotNoSplicing</c> (-S) and <c>miniprotDebugAlignFilterOff</c> (--dbg-aflt) reach the analyzer options.</summary>
+    [Test]
+    public void FindSplicedProteinHits_MiniprotNoSplicingAndDbgAflt_DelegateToTheOptions()
+    {
+        string unspliced = "ACGTTGCA" + BackTranslate(Protein) + "TTGACCAG";
+        var asm = new[] { new NamedSequence("scaf", unspliced) };
+        var tool = ChromosomeTools.FindSplicedProteinHits(Protein, asm, search: "miniprot", miniprotNoSplicing: true, miniprotDebugAlignFilterOff: true);
+        var direct = Seqeron.Genomics.Chromosome.GenomeAssemblyAnalyzer.FindSplicedProteinHits(Protein, [("scaf", unspliced)], search: Seqeron.Genomics.Chromosome.GenomeAssemblyAnalyzer.SplicedSearch.Miniprot,
+            miniprotMap: Seqeron.Genomics.Chromosome.GenomeAssemblyAnalyzer.MiniprotMapOptions.NoSplicing() with { DebugAlignFilterOff = true });
+        Assert.That(tool.Items.Select(h => (h.Hit.Start, h.Hit.End, h.Hit.Strand)), Is.EqualTo(direct.Select(h => (h.Hit.Start, h.Hit.End, h.Hit.Strand))));
+        Assert.That(tool.Items, Has.Count.EqualTo(1));
+        Assert.That(tool.Items[0].Hit.Coverage, Is.GreaterThan(0.95));
+    }
 }

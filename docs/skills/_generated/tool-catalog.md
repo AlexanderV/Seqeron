@@ -4,7 +4,7 @@
 
 <!-- BEGIN generated: do not edit by hand -->
 
-## Alignment (67 tools)
+## Alignment (71 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -14,6 +14,7 @@
 | `assemble_de_bruijn` | `SequenceAssembler.AssembleDeBruijn` | [doc](../../mcp/tools/alignment/assemble_de_bruijn.md) |
 | `assemble_de_bruijn_multik` | `SequenceAssembler.AssembleDeBruijnMultiK` | [doc](../../mcp/tools/alignment/assemble_de_bruijn_multik.md) |
 | `assemble_de_bruijn_spades` | `SequenceAssembler.AssembleDeBruijnSpades` | [doc](../../mcp/tools/alignment/assemble_de_bruijn_spades.md) |
+| `assemble_idba_ud` | `SequenceAssembler.AssembleIdbaUd` | [doc](../../mcp/tools/alignment/assemble_idba_ud.md) |
 | `assemble_olc` | `SequenceAssembler.AssembleOLC` | [doc](../../mcp/tools/alignment/assemble_olc.md) |
 | `assemble_string_graph` | `SequenceAssembler.AssembleStringGraph` | [doc](../../mcp/tools/alignment/assemble_string_graph.md) |
 | `assembly_stats` | `SequenceAssembler.CalculateStats` | [doc](../../mcp/tools/alignment/assembly_stats.md) |
@@ -49,6 +50,7 @@
 | `find_overlaps_fm_index` | `SequenceAssembler.FindOverlapsFmIndex` | [doc](../../mcp/tools/alignment/find_overlaps_fm_index.md) |
 | `find_with_edits` | `ApproximateMatcher.FindWithEdits` | [doc](../../mcp/tools/alignment/find_with_edits.md) |
 | `find_with_mismatches` | `ApproximateMatcher.FindWithMismatches` | [doc](../../mcp/tools/alignment/find_with_mismatches.md) |
+| `fit_spades_coverage_model` | `SequenceAssembler.FitSpadesKmerCoverageModel` | [doc](../../mcp/tools/alignment/fit_spades_coverage_model.md) |
 | `format_alignment` | `SequenceAligner.FormatAlignment` | [doc](../../mcp/tools/alignment/format_alignment.md) |
 | `frequent_kmers_with_mismatches` | `ApproximateMatcher.FindFrequentKmersWithMismatches` | [doc](../../mcp/tools/alignment/frequent_kmers_with_mismatches.md) |
 | `frequent_kmers_with_mismatches_and_revcomp` | `ApproximateMatcher.FindFrequentKmersWithMismatchesAndReverseComplements` | [doc](../../mcp/tools/alignment/frequent_kmers_with_mismatches_and_revcomp.md) |
@@ -63,6 +65,8 @@
 | `nextseq_trim_index` | `SequenceAssembler.NextSeqTrimIndex` | [doc](../../mcp/tools/alignment/nextseq_trim_index.md) |
 | `place_read_pairs` | `SequenceAssembler.PlaceReadPairs` | [doc](../../mcp/tools/alignment/place_read_pairs.md) |
 | `poly_a_trim_index` | `SequenceAssembler.PolyATrimIndex` | [doc](../../mcp/tools/alignment/poly_a_trim_index.md) |
+| `process_sga_asqg` | `SequenceAssembler.ProcessSgaAsqg` | [doc](../../mcp/tools/alignment/process_sga_asqg.md) |
+| `process_sga_string_graph` | `SequenceAssembler.ProcessSgaStringGraph` | [doc](../../mcp/tools/alignment/process_sga_string_graph.md) |
 | `protein_local_align` | `ProteinAligner.LocalAlignAffine` | [doc](../../mcp/tools/alignment/protein_local_align.md) |
 | `quality_trim_index` | `SequenceAssembler.QualityTrimIndex` | [doc](../../mcp/tools/alignment/quality_trim_index.md) |
 | `quality_trim_reads` | `SequenceAssembler.QualityTrimReads` | [doc](../../mcp/tools/alignment/quality_trim_reads.md) |
@@ -349,7 +353,7 @@
 | `variant_statistics` | `VariantCaller.CalculateStatistics` | [doc](../../mcp/tools/annotation/variant_statistics.md) |
 | `variants_to_vcf` | `VariantCaller.ToVcfLines` | [doc](../../mcp/tools/annotation/variants_to_vcf.md) |
 
-## Chromosome (66 tools)
+## Chromosome (68 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -415,6 +419,8 @@
 | `promer_clusters_assemblies` | `GenomeAssemblyAnalyzer.FindPromerClusters` | [doc](../../mcp/tools/chromosome/promer_clusters_assemblies.md) |
 | `promer_prepro` | `GenomeAssemblyAnalyzer.FormatPromerPrepro` | [doc](../../mcp/tools/chromosome/promer_prepro.md) |
 | `repeat_content` | `GenomeAssemblyAnalyzer.CalculateRepeatContent` | [doc](../../mcp/tools/chromosome/repeat_content.md) |
+| `show_aligns` | `GenomeAssemblyAnalyzer.ShowAligns` | [doc](../../mcp/tools/chromosome/show_aligns.md) |
+| `show_coords` | `GenomeAssemblyAnalyzer.ShowCoords` | [doc](../../mcp/tools/chromosome/show_coords.md) |
 | `show_snps_assemblies` | `GenomeAssemblyAnalyzer.ShowSnps` | [doc](../../mcp/tools/chromosome/show_snps_assemblies.md) |
 | `sort_by_length` | `GenomeAssemblyAnalyzer.SortByLength` | [doc](../../mcp/tools/chromosome/sort_by_length.md) |
 | `window_masker_thresholds` | `GenomeAssemblyAnalyzer.ComputeWindowMaskerThresholds` | [doc](../../mcp/tools/chromosome/window_masker_thresholds.md) |

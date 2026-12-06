@@ -43,13 +43,24 @@
     <EmbeddedResource Include="TestData\Assembly\quake_correct_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\quake_model_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_heuristic_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\bowtie2_nceil_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\miniprot_chain_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\miniprot_index_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\miniprot_nasw_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\miniprot_align_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\miniprot_aflt_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\miniprot_nosplice_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_pairs_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_ties_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_onemm_oracle.jsonl" />
+    <!-- ASSEMBLY-COVER-001 (B10 R5-WP1, F660-F669): Bowtie 2 local-mode heuristic oracle rows (tools/review/oracles/B10/bowtie2_heuristic_oracle.py gen_local*). -->
+    <EmbeddedResource Include="TestData\Assembly\bowtie2_local_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\bowtie2_local_ties_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\bowtie2_local_onemm_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\bowtie2_local_sat_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\bowtie2_ungapped_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\bowtie2_pairs_ee_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\bowtie2_pairs_local_oracle.jsonl" />
     <!-- ASSEMBLY-CORRECT-001 (B10 R4-WP11a, A21-38): Quake int and gc oracle rows (tools/review/oracles/B10/quake_gc_int_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\quake_int_counts.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\quake_int_model.jsonl" />
@@ -57,6 +68,20 @@
     <EmbeddedResource Include="TestData\Assembly\quake_gc_correct.jsonl" />
     <!-- ASSEMBLY-DBG-001 (B10 R4-WP9c, A21-32): SPAdes k-iteration + simplification oracle rows (tools/review/oracles/B10/spades_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\spades_oracle.jsonl" />
+    <!-- ASSEMBLY-DBG-001 (B10 R5-WP2, F670-F673): SPAdes coverage model (NLopt/scipy oracle), parallel bulge remover, post simplification, option rows. -->
+    <EmbeddedResource Include="TestData\Assembly\spades_covmodel_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r5_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r5_parallel_big_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r5_extras_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r5_hec_oracle.jsonl" />
+    <!-- ASSEMBLY-DBG-001 (B10 R6-WP1, F680-F689): SPAdes MismatchCorrection rows and the opt-in topology family rows (tools/review/oracles/B10/spades_oracle.py gen ... mm | topo). -->
+    <EmbeddedResource Include="TestData\Assembly\spades_r6_mismatch_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r6_topology_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r6_red_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r6_ctc_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r7_cbr_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r7_rcc_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\spades_r7_mfec_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\quake_int_correct.jsonl" />
     <!-- ASSEMBLY-TRIM-001 (B10 R3-WP5): cutadapt adapter-trimming oracle rows (tools/review/oracles/B10/adapter_trim_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\cbs_matrix_oracle.jsonl" />
@@ -75,6 +100,10 @@
     <EmbeddedResource Include="TestData\Assembly\idba_std_sort_gcc.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\idba_contig_graph_ops_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\idba_contig_graph_pipeline_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\idba_scaffold_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\idba_pipeline_ud_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\sga_remodel_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\sga_asqg_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\pebble_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\pebble_single_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\pebble_jumps_oracle.jsonl" />
@@ -91,6 +120,7 @@
     <EmbeddedResource Include="TestData\Assembly\scaffold_huson_biconnected_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\tourbus_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\tourbus_explicit_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\velvet_readorder_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\tourbus_local_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\dfib_heap_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\tblastn_protein_oracle.jsonl" />
@@ -112,6 +142,7 @@
     <EmbeddedResource Include="TestData\Assembly\nucmer_sam_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\promer_prepro_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\promer_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\show_coords_oracle.jsonl" />
     <!-- ASSEMBLY-COMPARE-001 (B10 R4-WP11a, A21-40): dnadiff .report text oracle rows (tools/review/oracles/B10/dnadiff_report_format_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\dnadiff_report_format_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\besst_stddev_oracle.jsonl" />

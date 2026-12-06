@@ -1,0 +1,679 @@
+namespace Seqeron.Genomics.Alignment;
+
+public static partial class SequenceAssembler
+{
+    /// <summary>
+    /// Velvet 1.2.10's construction of the node graph from reads, in the order of its programs: <c>velveth</c> roadmaps (<c>splayTable.c</c>
+    /// <c>printAnnotations</c>), <c>preGraphConstruction.c</c> (pre-nodes numbered in read order, arcs created while the reads are walked),
+    /// <c>concatenatedPreGraph.c</c> (<c>concatenatePreGraph_pg</c>, <c>clipTips_pg</c>), <c>preGraph.c</c> (<c>renumberPreNodes_pg</c>) and
+    /// <c>graphReConstruction.c</c> (<c>importPreGraph</c>: nodes from the pre-graph file, arcs, coverage and arc order from threading every read).
+    /// The node numbering of the result is Velvet's, which is what decides the Tour Bus heap order and the starting strand.
+    /// </summary>
+    /// <remarks>
+    /// Two properties of the text that the k-mer-set model does not have: a stretch of novel k-mers after the last annotation (or insertion marker) of
+    /// its read gets no pre-node (the k-mers seen once at the end of a read are not in the graph), and a read stops being threaded at its first k-mer
+    /// that is not in the graph once it has met a node. Reads must be upper-case ACGT (<see cref="FoldToAcgt"/>), double-stranded, odd k.
+    /// </remarks>
+    private sealed class VelvetReadGraphBuilder
+    {
+        private sealed class PreArc
+        {
+            public int Left, Right;
+            public long Multiplicity;
+        }
+
+        private readonly int _k;
+        private readonly List<string?> _seq = new() { null };
+        private readonly List<int> _length = new() { 0 };
+        private Dictionary<int, List<PreArc>> _lists = new();
+
+        private VelvetReadGraphBuilder(int k) => _k = k;
+
+        private int Count => _seq.Count - 1;
+
+        private List<PreArc> List(int id)
+        {
+            if (!_lists.TryGetValue(id, out var list))
+                _lists[id] = list = new List<PreArc>();
+            return list;
+        }
+
+        private PreArc? First(int id)
+        {
+            var list = List(id);
+            return list.Count > 0 ? list[0] : null;
+        }
+
+        private static int Dest(PreArc? arc, int id)
+        {
+            if (arc == null)
+                return 0;
+            return id == arc.Left ? -arc.Right : -arc.Left;
+        }
+
+        private static int OtherEnd(PreArc arc, int id) => id == arc.Left ? arc.Right : arc.Left;
+
+        private bool Single(int id) => List(id).Count == 1;
+
+        private static bool IsLoop(PreArc arc) => arc.Left == arc.Right || arc.Left == -arc.Right;
+
+        private PreArc? ArcBetween(int origin, int destination)
+        {
+            if (origin == 0 || destination == 0)
+                return null;
+            foreach (var arc in List(origin))
+            {
+                if (Dest(arc, origin) == destination)
+                    return arc;
+            }
+
+            return null;
+        }
+
+        private void CreatePreArc(int origin, int destination)
+        {
+            if (origin == 0 || destination == 0)
+                return;
+            var existing = ArcBetween(origin, destination);
+            if (existing != null)
+            {
+                existing.Multiplicity++;
+                if (destination == -origin)
+                    existing.Multiplicity++;
+                return;
+            }
+
+            var arc = new PreArc { Left = origin, Right = -destination, Multiplicity = 1 };
+            List(origin).Insert(0, arc);
+            if (destination == -origin)
+            {
+                arc.Multiplicity++;
+                return;
+            }
+
+            List(-destination).Insert(0, arc);
+        }
+
+        private void CreateAnalogousPreArc(int origin, int destination, PreArc reference)
+        {
+            if (origin == 0 || destination == 0)
+                return;
+            var existing = ArcBetween(origin, destination);
+            if (existing != null)
+            {
+                existing.Multiplicity += reference.Multiplicity;
+                return;
+            }
+
+            var arc = new PreArc { Left = origin, Right = -destination, Multiplicity = reference.Multiplicity };
+            List(origin).Insert(0, arc);
+            if (destination == -origin)
+                return;
+            List(-destination).Insert(0, arc);
+        }
+
+        private void DestroyPreArc(PreArc arc)
+        {
+            List(arc.Left).Remove(arc);
+            if (arc.Right != arc.Left)
+                List(arc.Right).Remove(arc);
+        }
+
+        private void DestroyPreNode(int id)
+        {
+            id = Math.Abs(id);
+            while (List(-id).Count > 0)
+                DestroyPreArc(List(-id)[0]);
+            while (List(id).Count > 0)
+                DestroyPreArc(List(id)[0]);
+            _seq[id] = null;
+        }
+
+        private string Oriented(int id) => id > 0 ? _seq[id]! : ReverseComplement(_seq[-id]!);
+
+        /// <summary><c>renumberPreNodes_pg</c>: the surviving pre-nodes keep their order.</summary>
+        private void Renumber()
+        {
+            var map = new Dictionary<int, int>();
+            var alive = new List<int>();
+            for (int i = 1; i <= Count; i++)
+            {
+                if (_seq[i] != null)
+                {
+                    alive.Add(i);
+                    map[i] = alive.Count;
+                }
+            }
+
+            var arcs = new HashSet<PreArc>();
+            foreach (int old in alive)
+            {
+                foreach (var arc in List(old))
+                    arcs.Add(arc);
+                foreach (var arc in List(-old))
+                    arcs.Add(arc);
+            }
+
+            foreach (var arc in arcs)
+            {
+                arc.Left = Math.Sign(arc.Left) * map[Math.Abs(arc.Left)];
+                arc.Right = Math.Sign(arc.Right) * map[Math.Abs(arc.Right)];
+            }
+
+            var lists = new Dictionary<int, List<PreArc>>();
+            foreach (int old in alive)
+            {
+                lists[map[old]] = List(old);
+                lists[-map[old]] = List(-old);
+            }
+
+            var seq = new List<string?> { null };
+            var length = new List<int> { 0 };
+            foreach (int old in alive)
+            {
+                seq.Add(_seq[old]);
+                length.Add(_length[old]);
+            }
+
+            _lists = lists;
+            _seq.Clear();
+            _seq.AddRange(seq);
+            _length.Clear();
+            _length.AddRange(length);
+        }
+
+        /// <summary><c>concatenatePreNodes</c>: the chain from <paramref name="aId"/> becomes one pre-node under |aId|.</summary>
+        private void ConcatenatePreNodes(int aId, PreArc arc)
+        {
+            int k = _k;
+            int b = aId;
+            while (Single(b) && Single(OtherEnd(arc, b)) && !IsLoop(arc) && Dest(arc, b) != aId)
+            {
+                b = Dest(arc, b);
+                arc = First(b)!;
+            }
+
+            var builder = new System.Text.StringBuilder(Oriented(aId));
+            int current = Dest(First(aId), aId);
+            while (current != b)
+            {
+                builder.Append(Oriented(current), k - 1, _length[Math.Abs(current)]);
+                current = Dest(First(current), current);
+            }
+
+            builder.Append(Oriented(b), k - 1, _length[Math.Abs(b)]);
+            string walk = builder.ToString();
+            int index = Math.Abs(aId);
+            _seq[index] = aId > 0 ? walk : ReverseComplement(walk);
+            _length[index] = walk.Length - (k - 1);
+            foreach (var preArc in List(b).ToList())
+            {
+                if (Dest(preArc, b) != -b)
+                    CreateAnalogousPreArc(aId, Dest(preArc, b), preArc);
+                else
+                    CreateAnalogousPreArc(aId, -aId, preArc);
+            }
+
+            current = -b;
+            while (current != -aId)
+            {
+                int next = Dest(First(current), current);
+                DestroyPreNode(current);
+                current = next;
+            }
+        }
+
+        /// <summary><c>concatenatePreGraph_pg</c> (the index loop stops before the last pre-node, as in the C text).</summary>
+        private void Concatenate()
+        {
+            for (int index = 1; index < Count; index++)
+            {
+                if (_seq[index] == null)
+                    continue;
+                var arc = First(index);
+                while (Single(index) && Single(OtherEnd(arc!, index)))
+                {
+                    if (IsLoop(arc!))
+                        break;
+                    ConcatenatePreNodes(index, arc!);
+                    arc = First(index);
+                }
+
+                arc = First(-index);
+                while (Single(-index) && Single(OtherEnd(arc!, -index)))
+                {
+                    if (IsLoop(arc!))
+                        break;
+                    ConcatenatePreNodes(-index, arc!);
+                    arc = First(-index);
+                }
+            }
+
+            Renumber();
+        }
+
+        private bool IsEligibleTip(int index, long cutoff)
+        {
+            int current = -index;
+            long total = 0;
+            PreArc? active = null;
+            if (First(index) != null)
+                return false;
+            while (current != 0 && List(-current).Count < 2 && List(current).Count < 2)
+            {
+                total += _length[Math.Abs(current)];
+                active = First(current);
+                current = Dest(active, current);
+            }
+
+            if (total >= cutoff)
+                return false;
+            if (current == 0)
+                return true;
+            if (List(-current).Count < 2)
+                return false;
+            if (active != null && active.Multiplicity == 1)
+                return true;
+            long max = 0;
+            foreach (var arc in List(-current))
+                max = Math.Max(max, arc.Multiplicity);
+            return max > (active?.Multiplicity ?? 0);
+        }
+
+        /// <summary><c>clipTips_pg</c> (cut-off = 2 k in Velvet).</summary>
+        private void ClipTips(long cutoff)
+        {
+            bool modified = true;
+            while (modified)
+            {
+                modified = false;
+                for (int index = 1; index <= Count; index++)
+                {
+                    if (_seq[index] == null)
+                        continue;
+                    if (IsEligibleTip(index, cutoff) || IsEligibleTip(-index, cutoff))
+                    {
+                        DestroyPreNode(index);
+                        modified = true;
+                    }
+                }
+            }
+
+            Concatenate();
+        }
+
+        private sealed class Annotation
+        {
+            public int Reference;
+            public int Position;
+            public int Start, Finish;
+            public int StartId, FinishId;
+        }
+
+        /// <summary><c>printAnnotations</c> for every read in order (double strand, no references).</summary>
+        private static List<List<Annotation>> Roadmaps(IReadOnlyList<string> reads, int k)
+        {
+            var table = new Dictionary<string, (int Sequence, int Coordinate)>(StringComparer.Ordinal);
+            var result = new List<List<Annotation>>(reads.Count);
+            for (int sid = 1; sid <= reads.Count; sid++)
+            {
+                string read = reads[sid - 1];
+                var annotations = new List<Annotation>();
+                result.Add(annotations);
+                if (read.Length < k)
+                    continue;
+                int write = 0;
+                bool closed = true;
+                int reference = 0, position = 0, start = 0, finish = 0;
+                for (int i = k - 1; i < read.Length; i++)
+                {
+                    string word = read.Substring(i - k + 1, k);
+                    string anti = ReverseComplement(word);
+                    int s, c;
+                    bool found;
+                    if (string.CompareOrdinal(word, anti) <= 0)
+                    {
+                        found = table.TryGetValue(word, out var hit);
+                        (s, c) = found ? hit : (sid, write);
+                        if (!found)
+                            table[word] = (s, c);
+                    }
+                    else
+                    {
+                        found = table.TryGetValue(anti, out var hit);
+                        (s, c) = found ? hit : (-sid, write);
+                        if (!found)
+                            table[anti] = (s, c);
+                        s = -s;
+                    }
+
+                    if (!found)
+                    {
+                        write++;
+                        if (!closed)
+                            annotations.Add(new Annotation { Reference = reference, Position = position, Start = start, Finish = finish });
+                        closed = true;
+                    }
+                    else if (closed)
+                    {
+                        reference = s;
+                        position = write;
+                        start = finish = c;
+                        finish += reference > 0 ? 1 : -1;
+                        closed = false;
+                    }
+                    else if (s == reference && c == finish)
+                    {
+                        finish += reference > 0 ? 1 : -1;
+                    }
+                    else
+                    {
+                        annotations.Add(new Annotation { Reference = reference, Position = position, Start = start, Finish = finish });
+                        reference = s;
+                        position = write;
+                        start = finish = c;
+                        finish += reference > 0 ? 1 : -1;
+                    }
+                }
+
+                if (!closed)
+                    annotations.Add(new Annotation { Reference = reference, Position = position, Start = start, Finish = finish });
+            }
+
+            return result;
+        }
+
+        /// <summary><c>newPreGraph_pg</c>: insertion markers, pre-node creation in read order, marker conversion, arcs by walking every read.</summary>
+        private static VelvetReadGraphBuilder BuildPreGraph(IReadOnlyList<string> reads, int k)
+        {
+            var roadmaps = Roadmaps(reads, k);
+            int n = reads.Count;
+            // Insertion markers: (annotation, isStart) per referenced sequence; a negative annotation's coordinates are shifted by one.
+            var markers = new List<(Annotation Annotation, bool IsStart)>[n + 1];
+            for (int s = 1; s <= n; s++)
+                markers[s] = new List<(Annotation, bool)>();
+            foreach (var annotations in roadmaps)
+            {
+                foreach (var a in annotations)
+                {
+                    int target = Math.Abs(a.Reference);
+                    if (a.Reference < 0)
+                    {
+                        a.Start++;
+                        a.Finish++;
+                    }
+
+                    markers[target].Add((a, true));
+                    markers[target].Add((a, false));
+                }
+            }
+
+            static int MarkerPosition((Annotation Annotation, bool IsStart) m) => m.IsStart ? m.Annotation.Start : m.Annotation.Finish;
+            for (int s = 1; s <= n; s++)
+                markers[s] = markers[s].OrderBy(MarkerPosition).ToList();
+
+            var pg = new VelvetReadGraphBuilder(k);
+            var chains = new int[n + 2];
+            int nextId = 1;
+            for (int sid = 1; sid <= n; sid++)
+            {
+                string read = reads[sid - 1];
+                var mk = markers[sid];
+                var annotations = roadmaps[sid - 1];
+                int mi = 0, ai = 0;
+                if (read.Length < k)
+                {
+                    chains[sid] = nextId;
+                    continue;
+                }
+
+                int consumed = k - 1, current = 0, latest = 0;
+                void ConvertMarkersAt(int stop)
+                {
+                    while (mi < mk.Count && MarkerPosition(mk[mi]) == stop)
+                    {
+                        if (mk[mi].IsStart)
+                            mk[mi].Annotation.StartId = latest;
+                        else
+                            mk[mi].Annotation.FinishId = latest;
+                        mi++;
+                    }
+                }
+
+                void AddNode(int stop)
+                {
+                    int length = stop - current;
+                    pg._seq.Add(read.Substring(consumed - (k - 1), length + k - 1));
+                    pg._length.Add(length);
+                    consumed += length;
+                    if (latest == 0)
+                        chains[sid] = nextId;
+                    latest = nextId++;
+                    current = stop;
+                }
+
+                while (ai < annotations.Count)
+                {
+                    int stop = mi == mk.Count || annotations[ai].Position <= MarkerPosition(mk[mi]) ? annotations[ai].Position : MarkerPosition(mk[mi]);
+                    if (current != stop)
+                        AddNode(stop);
+                    ConvertMarkersAt(stop);
+                    while (ai < annotations.Count && annotations[ai].Position == stop)
+                    {
+                        var a = annotations[ai];
+                        consumed += a.Reference > 0 ? a.Finish - a.Start : a.Start - a.Finish;
+                        ai++;
+                    }
+                }
+
+                while (mi < mk.Count)
+                {
+                    if (current == MarkerPosition(mk[mi]))
+                    {
+                        if (mk[mi].IsStart)
+                            mk[mi].Annotation.StartId = latest;
+                        else
+                            mk[mi].Annotation.FinishId = latest;
+                        mi++;
+                    }
+                    else
+                    {
+                        AddNode(MarkerPosition(mk[mi]));
+                    }
+                }
+
+                if (latest == 0)
+                    chains[sid] = nextId;
+            }
+
+            chains[n + 1] = nextId;
+
+            // convertInsertionMarkers
+            for (int s = 1; s <= n; s++)
+            {
+                foreach (var (a, isStart) in markers[s])
+                {
+                    if (a.Reference > 0)
+                    {
+                        if (isStart)
+                            a.StartId = a.StartId == 0 ? chains[s] : a.StartId + 1;
+                    }
+                    else if (isStart)
+                    {
+                        a.StartId = -a.StartId;
+                    }
+                    else
+                    {
+                        a.FinishId = a.FinishId == 0 ? -chains[s] : -a.FinishId - 1;
+                    }
+                }
+            }
+
+            // connectPreNodes
+            int total = pg.Count;
+            for (int sid = 1; sid <= n; sid++)
+            {
+                var annotations = roadmaps[sid - 1];
+                int ai = 0, currentInternalPosition = 0, current = 0;
+                int Choose(int cur)
+                {
+                    if (cur >= total)
+                        return 0;
+                    if (sid >= n)
+                        return cur + 1;
+                    return cur + 1 < chains[sid + 1] ? cur + 1 : 0;
+                }
+
+                void Connect(int next)
+                {
+                    if (next == 0)
+                        return;
+                    if (current != 0)
+                        pg.CreatePreArc(current, next);
+                    current = next;
+                }
+
+                int nextInternal = Choose(chains[sid] - 1);
+                while (ai < annotations.Count || nextInternal != 0)
+                {
+                    if (ai == annotations.Count || (nextInternal != 0 && currentInternalPosition < annotations[ai].Position))
+                    {
+                        Connect(nextInternal);
+                        nextInternal = Choose(current);
+                        currentInternalPosition += pg._length[Math.Abs(current)];
+                    }
+                    else
+                    {
+                        var a = annotations[ai];
+                        Connect(a.StartId);
+                        int guard = 0;
+                        while (current != a.FinishId)
+                        {
+                            Connect(current + 1);
+                            if (++guard > total + 2)
+                                throw new InvalidOperationException("Inconsistent roadmap annotation.");
+                        }
+
+                        ai++;
+                    }
+                }
+            }
+
+            return pg;
+        }
+
+        /// <summary>
+        /// The graph Velvet's <c>velvetg</c> hands to <c>correctGraph</c>: <c>newPreGraph_pg</c>, <c>concatenatePreGraph_pg</c>, <c>clipTips_pg</c> (when
+        /// <paramref name="clipTips"/>), <c>importPreGraph</c>. <paramref name="kmers"/> = the k-mers of the pre-graph nodes and their reverse complements.
+        /// </summary>
+        public static VelvetGraph Build(IReadOnlyList<string> reads, int k, bool clipTips, long tipCutoff, out HashSet<string> kmers, out int[] preNodeCounts)
+        {
+            var pg = BuildPreGraph(reads, k);
+            int c0 = pg.Count;
+            pg.Concatenate();
+            int c1 = pg.Count;
+            if (clipTips)
+                pg.ClipTips(tipCutoff);
+            preNodeCounts = new[] { c0, c1, pg.Count };
+
+            int n = pg.Count;
+            var graph = new VelvetGraph(n, k);
+            var table = new Dictionary<string, (int Node, int Position)>(StringComparer.Ordinal);
+            kmers = new HashSet<string>(StringComparer.Ordinal);
+            for (int i = 1; i <= n; i++)
+            {
+                string s = pg._seq[i]!;
+                int length = pg._length[i];
+                graph.AddNodePair(i, s[(k - 1)..], ReverseComplement(s)[(k - 1)..], 0);
+                for (int j = 0; j < length; j++)
+                {
+                    string w = s.Substring(j, k);
+                    string a = ReverseComplement(w);
+                    kmers.Add(w);
+                    kmers.Add(a);
+                    if (string.CompareOrdinal(w, a) <= 0)
+                        table[w] = (i, j);
+                    else
+                        table[a] = (-i, length - 1 - j);
+                }
+            }
+
+            foreach (string read in reads)
+            {
+                if (read.Length < k)
+                    continue;
+                VelvetGraph.Node? node = null, previous = null;
+                int coord = 0, previousCoord = 0;
+                for (int i = k - 1; i < read.Length; i++)
+                {
+                    string w = read.Substring(i - k + 1, k);
+                    string a = ReverseComplement(w);
+                    bool reversed = string.CompareOrdinal(w, a) > 0;
+                    if (table.TryGetValue(reversed ? a : w, out var occurrence))
+                    {
+                        if (!reversed)
+                        {
+                            node = graph.GetNode(occurrence.Node);
+                            coord = occurrence.Position;
+                        }
+                        else
+                        {
+                            node = graph.GetNode(-occurrence.Node);
+                            coord = node!.Length - occurrence.Position - 1;
+                        }
+                    }
+                    else
+                    {
+                        node = null;
+                        if (previous != null)
+                            break;
+                    }
+
+                    if (node != null)
+                    {
+                        VelvetGraph.IncrementCoverage(node, 1);
+                        if (!(previous == node && previousCoord == coord - 1) && previous != null)
+                            graph.CreateArc(previous, node);
+                        previous = node;
+                        previousCoord = coord;
+                    }
+                }
+            }
+
+            return graph;
+        }
+    }
+
+    /// <summary>Velvet's graph of a read set (<see cref="VelvetReadGraphBuilder"/>), with the node numbering of <c>preGraphConstruction.c</c>.</summary>
+    internal static VelvetGraph BuildVelvetReadGraph(IReadOnlyList<string> reads, int k, bool clipTips, long tipCutoff, out HashSet<string> kmers)
+        => VelvetReadGraphBuilder.Build(reads, k, clipTips, tipCutoff, out kmers, out _);
+
+    /// <summary>The Tour Bus run of an oracle case on the read-order graph: the ordered initial snapshot, the graph states, the exported k-mers.</summary>
+    internal sealed record VelvetReadGraphRun(
+        int[] PreNodeCounts, IReadOnlyList<string> Initial, int Merges, IReadOnlyList<string> TourBus, IReadOnlyList<string> Concatenated,
+        IReadOnlyList<string> Clipped, IReadOnlyList<string> Kmers, IReadOnlyDictionary<string, int> Stats);
+
+    internal static VelvetReadGraphRun RunVelvetReadGraphTourBus(
+        IReadOnlyList<string> reads, int k, bool clipTips, int maxBubbleLength = 100, double maxBubbleDivergence = 0.2, int maxBubbleGaps = 3)
+    {
+        var graph = VelvetReadGraphBuilder.Build(reads, k, clipTips, 2L * k, out var inputKmers, out var counts);
+        var initial = graph.SnapshotOrdered();
+        var tourBus = new VelvetCorrectedGraph(graph, maxBubbleLength, maxBubbleDivergence, maxBubbleGaps);
+        tourBus.RunTourBus();
+        var afterTourBus = graph.Snapshot();
+        graph.ConcatenateGraph();
+        var afterConcatenate = graph.Snapshot();
+        var exported = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var (_, nodeKmers) in graph.SpellKmers())
+        {
+            foreach (string kmer in nodeKmers.Where(inputKmers.Contains))
+            {
+                exported.Add(kmer);
+                exported.Add(ReverseComplement(kmer));
+            }
+        }
+
+        tourBus.ClipTipsHard();
+        return new VelvetReadGraphRun(counts, initial, tourBus.Merges, afterTourBus, afterConcatenate, graph.Snapshot(), exported.ToList(), tourBus.Stats);
+    }
+}

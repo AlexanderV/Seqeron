@@ -97,6 +97,19 @@ public record AssemblyResultDto(
     int LongestContig,
     long TotalLength);
 
+/// <summary>SPAdes k-mer coverage model fit (GenomicInfo: ec_bound, estimated_mean, trusted_bound) with the histogram it was fitted on.</summary>
+public record SpadesCoverageFitDto(
+    bool Fitted,
+    bool Converged,
+    double EcBound,
+    double TrustedBound,
+    double EstimatedMean,
+    int LowThreshold,
+    long GenomeSize,
+    double MeanCoverage,
+    double SdCoverage,
+    long[] Histogram);
+
 /// <summary>String-graph assembly result: contigs, statistics and the sizes of the pipeline stages.</summary>
 public record StringGraphResultDto(
     string[] Contigs,
@@ -129,6 +142,32 @@ public record FmOverlapResultDto(
 /// <summary>SGA <c>SGGraphStatsVisitor</c> statistics (<c>string_graph_stats</c>); <c>Summary</c> is SGA's printf line.</summary>
 public record StringGraphStatsDto(
     int Vertices, int Edges, int Islands, int Tips, int Monobranch, int Dibranch, int Simple, long SumEdgeLength, string Summary);
+
+/// <summary>One scaffolding level of <c>assemble_idba_ud</c> (<c>scaffold.fa</c>, <c>scaffold-level-N.fa</c>): the scaffolds, the library's insert-size estimate (null mean/sd when the library was rejected) and the live edges.</summary>
+public record IdbaScaffoldLevelDto(string[] Scaffolds, double? LibraryMean, double? LibraryStdDev, int Edges);
+
+/// <summary><c>assemble_idba_ud</c> result: <c>contig.fa</c> and, with <c>scaffold</c>, every scaffold level (<c>FinalScaffolds</c> = the last level).</summary>
+public record IdbaUdResultDto(AssemblyResultDto Assembly, IdbaScaffoldLevelDto[] ScaffoldLevels, string[] FinalScaffolds);
+
+/// <summary>An ASQG vertex (<c>VT</c> record) for <c>process_sga_string_graph</c>.</summary>
+public record SgaVertexInputDto(string Id, string Sequence, bool SubstringContained = false);
+
+/// <summary>An ASQG overlap (<c>ED</c> record): match interval (inclusive) and read length of both reads, orientation, differences.</summary>
+public record SgaOverlapInputDto(
+    string Id1, string Id2, int Start1, int End1, int Length1, int Start2, int End2, int Length2, bool IsReverse, int NumDiffs = -1);
+
+/// <summary>An edge of a processed SGA string graph, as seen from its start vertex.</summary>
+public record SgaEdgeDto(string To, bool Antisense, bool ReverseComplement, int MatchStart, int MatchEnd, int SeqLength);
+
+/// <summary>A vertex of a processed SGA string graph with its adjacency list.</summary>
+public record SgaVertexDto(string Id, bool Contained, SgaEdgeDto[] Edges);
+
+/// <summary><c>process_sga_string_graph</c> result.</summary>
+public record SgaGraphResultDto(
+    SgaVertexDto[] Vertices, bool HasContainment, int ContainRounds, int IdenticalRemoved, int ContainedRemoved, int DuplicateEdgesRemoved);
+
+/// <summary><c>process_sga_asqg</c> result: the processed graph, its ASQG text (<c>Bigraph::writeASQG</c>) and the loader warnings.</summary>
+public record SgaAsqgRunDto(SgaGraphResultDto Graph, string Asqg, string[] Warnings);
 
 /// <summary>Pairwise read overlap.</summary>
 public record OverlapDto(

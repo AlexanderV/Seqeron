@@ -37,7 +37,7 @@ public class SequenceAssembler_DeBruijnSpades_Tests
         var ks = c.GetProperty("ks").EnumerateArray().Select(x => x.GetInt32()).ToList();
         if (!allK) ks = ks.Take(1).ToList();
         return AssembleDeBruijnSpades(reads, ks, c.GetProperty("ecBound").GetDouble(), c.GetProperty("meanCoverage").GetDouble(),
-            c.GetProperty("careful").GetBoolean());
+            c.GetProperty("careful").GetBoolean(), 0, new SpadesSimplificationOptions { CorrectMismatches = false });   // oracle rows predate F680: stage off
     }
 
     [Test]

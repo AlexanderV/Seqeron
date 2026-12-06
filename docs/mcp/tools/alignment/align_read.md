@@ -18,7 +18,7 @@ Places one read on a reference with the gapped Bowtie 2 model of calculate_cover
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.GappedPlacement.cs#L208](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.GappedPlacement.cs#L208)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.GappedPlacement.cs#L273](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.GappedPlacement.cs#L273)
 - Algorithm: [Coverage Calculation](../../../algorithms/Assembly/Coverage_Calculation.md)
 
 ## Input Schema
@@ -42,12 +42,15 @@ Places one read on a reference with the gapped Bowtie 2 model of calculate_cover
 | `matchBonus` | integer | No | --ma match bonus (local only; default 2). Omit for the mode default. (default: null) |
 | `scoreMin` | string | No | --score-min function 'T,constant,coefficient', e.g. 'L,-0.6,-0.6' (end-to-end default) or 'G,20,8' (local default); omit for the mode default. (default: null) |
 | `nCeilFraction` | number | No | --n-ceil fraction of the read length (default 0.15). Omit for the default. (default: null) |
-| `heuristic` | boolean | No | Use the Bowtie 2 heuristic search (exact/1-mismatch end-to-end hits, -L/-i seeds, -D/-R extension, deterministic RandomSource, AlnSetSumm second best) instead of the exhaustive placement (default false; end-to-end only). (default: false) |
+| `heuristic` | boolean | No | Use the Bowtie 2 heuristic search (exact/1-mismatch end-to-end hits, -L/-i seeds, -D/-R extension, deterministic RandomSource, AlnSetSumm second best) instead of the exhaustive placement (default false). Works for placementMode 'end-to-end' and 'local' (local: SSE local DP candidates with domination, soft trimming, -L 20 -i S,1,0.75, perfect = ma*length). (default: false) |
 | `readName` | string | No | Read name for the per-read random seed (genRandSeed, the part before '/'); heuristic only (default empty). (default: null) |
-| `seedLength` | integer | No | -L seed length 1..32 (heuristic; default 22). (default: 22) |
+| `seedLength` | integer | No | -L seed length 1..32 (heuristic; omit for the mode preset: 22 end-to-end, 20 local). (default: null) |
 | `failStreak` | integer | No | -D consecutive failed extensions before giving up (heuristic; default 15). (default: 15) |
 | `reseeds` | integer | No | -R re-seed rounds (heuristic; default 2). (default: 2) |
 | `globalSeed` | integer | No | --seed global random seed (heuristic; default 0). (default: 0) |
+| `seedIntervalCoefficient` | number | No | -i S,1,C coefficient of the seed interval (heuristic; omit for the mode preset: 1.15 end-to-end, 0.75 local). (default: null) |
+| `nCeil` | string | No | --n-ceil function (Bowtie 2 forms): 'T,constant,coefficient' with T = C/L/S/G, or '0,0.15' / '3' (L is prepended when the first token is not a letter; unspecified parts default to constant 0, coefficient 0.15); the N ceiling of a read of length x is min(trunc(max(0, c + k*g(x))), x). Overrides nCeilFraction; omit for L,0,nCeilFraction. |
+| `ignoreQuals` | boolean | No | --ignore-quals: every mismatch costs the maximum mismatch penalty whatever the base quality (default false). (default: false) |
 
 ## Output Schema
 

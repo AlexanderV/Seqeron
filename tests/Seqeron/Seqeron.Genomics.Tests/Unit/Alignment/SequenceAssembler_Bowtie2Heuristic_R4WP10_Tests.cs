@@ -122,7 +122,10 @@ public class SequenceAssembler_Bowtie2Heuristic_R4WP10_Tests
     {
         Assert.Throws<ArgumentException>(() => SequenceAssembler.AlignRead("ACGTACGTAC", "ACGTAC",
             new SequenceAssembler.ReadPlacementOptions { Heuristic = new SequenceAssembler.Bowtie2SearchOptions { SeedLength = 40 } }));
-        Assert.Throws<ArgumentException>(() => SequenceAssembler.AlignRead("ACGTACGTAC", "ACGTAC",
+        // R5-WP1: --local is implemented in the heuristic search; only the ungapped placement stays refused.
+        Assert.DoesNotThrow(() => SequenceAssembler.AlignRead("ACGTACGTAC", "ACGTAC",
             new SequenceAssembler.ReadPlacementOptions { Mode = SequenceAssembler.PlacementMode.Local, Heuristic = new SequenceAssembler.Bowtie2SearchOptions() }));
+        Assert.Throws<ArgumentException>(() => SequenceAssembler.AlignRead("ACGTACGTAC", "ACGTAC",
+            new SequenceAssembler.ReadPlacementOptions { Mode = SequenceAssembler.PlacementMode.Ungapped, Heuristic = new SequenceAssembler.Bowtie2SearchOptions() }));
     }
 }

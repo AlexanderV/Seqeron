@@ -101,6 +101,10 @@
       "idbaInnerStep": {
         "type": "integer",
         "description": "IDBA --inner_step, k step of the local assembler (default 5, >= 1)."
+      },
+      "idbaPreCorrection": {
+        "type": "boolean",
+        "description": "IDBA --pre_correction: assemble at k = (first + last k) / 2, align the reads and correct them before the main loop (default false; with idbaContigGraph and correctReads)."
       }
     },
     "required": [

@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "process_sga_string_graph",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.ProcessSgaStringGraph",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.StringGraphRemodel.cs#L85",
+  "description": "Loads an SGA string graph from ASQG records (vertices with sequences, overlaps with match intervals) as SGUtil::loadASQG does (twin edge pairs, containment edges, super repeats above maxEdges, SGDuplicateVisitor) and runs SGA's containment visitors (jts/sga master SGVisitors.cpp, SGAlgorithms.cpp, StringGraph/RemovalAlgorithm.cpp): removeIdentical = SGIdenticalRemoveVisitor (a contained vertex with an identical-sequence containment neighbour is deleted without remodelling); removeContained = while (hasContainment) SGContainRemoveVisitor: for each contained vertex, unless the graph has transitive edges (hasTransitive) or is in exact mode, the edges the neighbours need once the vertex is gone are added first (remodelVertexForExcision: computeRequiredOverlaps = findPotentialOverlaps through the deleted vertex's edges with the error rate checked on the sequences + eliminateReachableEdges with isOverlapTransitive / inferTransitiveOverlap, shortest edge first), then the vertex and its edges are deleted. errorRate is rounded to single precision as SGA stores it. Vertices are visited in ascending id order (SGA: hash order). Returns the remaining vertices with their adjacency lists in SGA order.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "vertices": {
+        "type": "array",
+        "description": "Vertices {id, sequence, substringContained} (unique ids)."
+      },
+      "overlaps": {
+        "type": "array",
+        "description": "Overlaps {id1, id2, start1, end1, length1, start2, end2, length2, isReverse, numDiffs} in file order (match intervals inclusive, 0-based)."
+      },
+      "errorRate": {
+        "type": "number",
+        "description": "ASQG header ER: error rate (single-precision rounded)."
+      },
+      "minOverlap": {
+        "type": "integer",
+        "description": "ASQG header OL: minimum overlap used when remodelling."
+      },
+      "hasTransitive": {
+        "type": "boolean",
+        "description": "ASQG header HT: the overlap set still holds transitive edges (no remodelling)."
+      },
+      "exactMode": {
+        "type": "boolean",
+        "description": "sga assemble --exact: no remodelling."
+      },
+      "loadMinOverlap": {
+        "type": "integer",
+        "description": "loadASQG -m: overlaps with a smaller match are not loaded."
+      },
+      "maxEdges": {
+        "type": "integer",
+        "description": "--max-edges (default 128): super-repeat threshold."
+      },
+      "removeIdentical": {
+        "type": "boolean",
+        "description": "Run SGIdenticalRemoveVisitor first (default false)."
+      },
+      "removeContained": {
+        "type": "boolean",
+        "description": "Run the SGContainRemoveVisitor rounds (default true)."
+      }
+    },
+    "required": [
+      "vertices",
+      "overlaps"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "vertices": {
+        "type": "array",
+        "description": "Remaining vertices {id, contained, edges[{to, antisense, reverseComplement, matchStart, matchEnd, seqLength}]} in ascending id order, edges in SGA adjacency order."
+      },
+      "hasContainment": {
+        "type": "boolean",
+        "description": "The graph's containment flag at the end."
+      },
+      "containRounds": {
+        "type": "integer",
+        "description": "Rounds of SGContainRemoveVisitor."
+      },
+      "identicalRemoved": {
+        "type": "integer",
+        "description": "Vertices removed by SGIdenticalRemoveVisitor."
+      },
+      "containedRemoved": {
+        "type": "integer",
+        "description": "Vertices removed by SGContainRemoveVisitor."
+      },
+      "duplicateEdgesRemoved": {
+        "type": "integer",
+        "description": "Edges removed by SGDuplicateVisitor at load."
+      }
+    }
+  }
+}

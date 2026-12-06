@@ -1,7 +1,11 @@
 """Independent transcription oracle for the Bowtie 2 heuristic read search (R4-WP10; ASSEMBLY-COVER-001).
 
 usage:  python bowtie2_heuristic_oracle.py gen OUT.jsonl [N]     (simulate genomes/reads, write inputs + expected results)
+        python bowtie2_heuristic_oracle.py genpairs|gen_ties|gen_onemm OUT.jsonl [N]               (paired-end, repeat gaps, 1-mismatch neighbours)
+        python bowtie2_heuristic_oracle.py gen_local|gen_local_ties|gen_local_onemm|gen_local_sat OUT.jsonl [N]   (--local, R5-WP1)
+        python bowtie2_heuristic_oracle.py gen_ungapped|genpairs_ee OUT.jsonl [N]                  (default ungappedAlign path; paired ee streaks, R5-WP1)
         python bowtie2_heuristic_oracle.py selftest              (RandomSource / seed-derivation known values)
+Run with `python3 -I` (the frozen files are the outputs of these commands with the default seeds and sizes 220 / 180 / 150 / 140 / 220 / 150 / 140 / 130 / 160 / 130).
 
 Everything here is a transcription of Bowtie 2 master read as TEXT from raw.githubusercontent.com (nothing of Bowtie 2 is compiled or run):
   random_source.h  RandomSource (LCG a=1664525 c=1013904223; nextU32 = (last>>16) ^ next last; nextU64; nextFloat; nextBool lastOff)
@@ -21,8 +25,11 @@ Everything here is a transcription of Bowtie 2 master read as TEXT from raw.gith
 Deviations (documented, not hidden): R4-WP14 transcribed SeedAligner::oneMmSearch order and the single-N rule, SwAligner::nextAlignment for the end-to-end
 8/16-bit SSE case (gatherCellsNucleotidesEnd2EndSseU8 candidates sorted by DpBtCandidate::operator<, reportedThrough start skip, the reseed draw per attempt,
 backtraceNucleotidesEnd2EndSseU8 as one deterministic path, overlappedCoreDiag from dp_framer.cpp, n-ceil rejection) and the lazy report loop of extendSeeds /
-extendSeedsPaired. Still not modelled: --local (local SSE candidates / backtrace / framing), the checkpointed backtrace (read length >= 2000), --ungapped, tightening
-of the mate window minimum score inside the mate loop; only end-to-end mode.
+extendSeedsPaired. R5-WP1 (F660-F668) adds `--local` (P(local=True): fill_local / dp_alignments_local = alignNucleotidesLocalSseU8/I16 + gatherCellsNucleotidesLocalSseU8/I16
++ nextAlignment's local branch + backtraceNucleotidesLocalSseU8/I16; local oneMmSearch / exact hits; -L 20 -i S,1,0.75; Perfect = ma*len; mapq_local), the default
+SwAligner::ungappedAlign path (bt2_search.cpp doUngapped = true), the strand-aware redundancy cells of RedundantAlns::makeRuns and the paired end-to-end streaks
+(nEeFail, mateStreaks_) with the check order of extendSeedsPaired. Still not modelled: --local paired-end (mate-window local DP / otherMate with soft clips), the
+checkpointed backtrace (read length >= 2000: aligner_bt.cpp BtBranchTracer), --ignore-quals.
 """
 import ctypes, itertools, json, math, random, re, sys
 
@@ -190,6 +197,10 @@ def shuffle_ties(buf, key, rnd):
 
 
 # ------------------------------------------------------------------ parameters
+def kw_local_min(p):
+    return getattr(p, "lmin_c", 20.0), getattr(p, "lmin_l", 8.0)
+
+
 class P:
     def __init__(self, **kw):
         self.seed_len = 22
@@ -205,21 +216,53 @@ class P:
         self.rdg = (5, 3); self.rfg = (5, 3)
         self.mmp = (6, 2); self.np = 1; self.gbar = 4
         self.min_c, self.min_l = f32(-0.6), f32(-0.6)
-        self.n_c, self.n_l = 2.0, f32(0.1)
+        self.n_c, self.n_l = 0.0, f32(0.15)          # aligner_seed_policy.cpp parseString: nCeil.init(LINEAR, 0, DMAX, DEFAULT_N_CEIL_CONST 0.0f, DEFAULT_N_CEIL_LINEAR 0.15f) (R7-WP3: was the stale bt2_search.cpp static 2.0 / 0.1)
+        self.n_type = 'L'; self.ignore_quals = False
         self.global_seed = 0
         self.nsm = 5
+        self.local = bool(kw.get("local", False))
+        self.ungapped = True                        # bt2_search.cpp resetOptions: doUngapped = true (`--no-ungapped` turns it off)
+        self.max_ug = 300                           # maxUg
+        self.ma = 0
+        if self.local:                              # --local: bt2_search.cpp ARG_LOCAL + presets.cpp `sensitive-local` + aligner_seed_policy.cpp defaults
+            self.seed_len = 20                      # -L 20
+            self.ival_c, self.ival_l = 1.0, 0.75    # -i S,1,0.75
+            self.ma = 2                             # --ma 2
         self.__dict__.update(kw)
+        if self.local and "ma" not in kw:
+            self.ma = 2
 
     def min_score(self, L):
+        if self.local:
+            # --score-min G,20,8 (SimpleFunc LOG: I + S*log(x), (TAlScore) truncation); setupMinScores clamps a negative minimum to 0
+            c, l = kw_local_min(self)
+            v = c + l * math.log(L)
+            return max(0, int(v))
         v = self.min_c + self.min_l * L
         s = int(v)                                  # (T)ret truncation toward zero
         return min(0, s)
 
+    def scmin_raw(self, L):
+        """scoreMin.f(rdlen) unclamped (BowtieMapq2 uses it directly)."""
+        if self.local:
+            c, l = kw_local_min(self)
+            return int(c + l * math.log(L))
+        return int(self.min_c + self.min_l * L)
+
+    def perfect(self, L):
+        return self.ma * L
+
     def pen(self, q):
+        if self.ignore_quals:                        # --ignore-quals: penMmcType = COST_MODEL_CONSTANT, pens[i] = penMmcMax (scoring.h initPens)
+            return self.mmp[0]
         return self.mmp[1] + int(f32(f32(min(q, 40)) / f32(40.0)) * (self.mmp[0] - self.mmp[1]))
 
     def n_ceil(self, L):
-        return min(int(max(0.0, min(1e300, self.n_c + self.n_l * L))), L)
+        """nCeil.f<int>(rdlen) (simple_func.h: max(I, min(X, C + L * g(x))), I = 0, X = DMAX; (int) truncation), then min(nceil, rdlen) (bt2_search.cpp)."""
+        gx = {'C': 0.0, 'L': float(L), 'S': math.sqrt(L), 'G': math.log(L)}[self.n_type]
+        ret = max(0.0, min(1.7976931348623157e308, self.n_c + self.n_l * gx))
+        v = 2147483647 if ret >= 2147483647 else int(ret)
+        return min(v, L)
 
     def interval(self, L, paired=False):
         v = int(max(1.0, self.ival_c + self.ival_l * math.sqrt(L)))   # SimpleFunc SQRT, I = 1
@@ -227,15 +270,27 @@ class P:
             v = int(v * 1.2 + 0.5)
         return max(v, 1)
 
-    def max_gaps(self, minsc):
-        sc, first, num = 0, True, 0
+    def max_gaps(self, minsc, L=0):
+        """max(Scoring::maxReadGaps, Scoring::maxRefGaps) (scoring.cpp): the all-match score is turned into gaps until it falls below minsc; a reference gap also
+        gives up the match bonus of the read character it replaces."""
+        ma = self.ma
+        sc, first, num = L * ma, True, 0
         while sc >= minsc:
             if first:
                 first = False; sc -= self.rdg[0] + self.rdg[1]
             else:
                 sc -= self.rdg[1]
             num += 1
-        return num - 1
+        rd = num - 1
+        sc, first, num = L * ma, True, 0
+        while sc >= minsc:
+            sc -= ma
+            if first:
+                first = False; sc -= self.rfg[0] + self.rfg[1]
+            else:
+                sc -= self.rfg[1]
+            num += 1
+        return max(rd, num - 1)
 
 
 # ------------------------------------------------------------------ suffix array of the reference (lexicographic, "$" smallest)
@@ -354,6 +409,319 @@ def dp_alignments(ref, ws, we, read, pen, p, minsc, rnd, n_ceil, cap, triml, cor
         n += 1
         yield res
         if n > cap: return
+
+
+# ------------------------------------------------------------------ --local: SwAligner (aligner_sw.cpp, aligner_swsse_loc_u8.cpp / _i16.cpp)
+def _mask(c):
+    i = "ACGT".find(c)
+    return 16 if i < 0 else 1 << i
+
+
+def _code(c):
+    i = "ACGT".find(c)
+    return 4 if i < 0 else i
+
+
+STATS = dict(dp=0, sat16=0, ug_ok=0, ug_fail=0, ug_defer=0, skip_start=0, dominated=0, bt_ok=0, bt_fail_reported=0, bt_fail_empty=0, rej_core=0, rej_n=0)
+
+
+def local_score(p, readc, refc, pen):
+    """Scoring::score(rdc, refm, q): -N penalty when the read or the reference character is N, +match bonus on a match, -mismatch penalty otherwise."""
+    if readc not in "ACGT" or refc not in "ACGT":
+        return -p.np
+    return p.ma if readc == refc else -pen
+
+
+def local_bias(p, read, pen):
+    """buildQueryProfileLocalSseU8: bias = - (the most negative score of the query profile over the five reference characters A C G T N)."""
+    b = 0
+    for refc in "ACGTN":
+        for i, rc_ in enumerate(read):
+            sc = local_score(p, rc_, refc, pen[i])
+            if sc < 0 and sc < -b: b = -sc
+    return b
+
+
+def fill_local(ref, ws, we, read, pen, p):
+    """H, E, F of the local DP of one framed rectangle (rows = read characters, columns = reference ws..we-1), floor 0 everywhere (unsigned SSE arithmetic).
+    H = max(0, H[i-1][j-1] + s, E, F); E[i][j] = max(E[i][j-1] - rdgExt, H[i][j-1] - rdgOpen); F[i][j] = max(F[i-1][j] - rfgExt, H[i-1][j] - rfgOpen); the
+    gap barrier vetoes both in the first and last gbar rows (gbarWords 0xff)."""
+    L, W = len(read), we - ws
+    rdo, rde = p.rdg[0] + p.rdg[1], p.rdg[1]
+    rfo, rfe = p.rfg[0] + p.rfg[1], p.rfg[1]
+    H = [[0] * W for _ in range(L)]; E = [[0] * W for _ in range(L)]; F = [[0] * W for _ in range(L)]
+    for j in range(W):
+        fc = ref[ws + j]
+        for i in range(L):
+            s = local_score(p, read[i], fc, pen[i])
+            dprev = H[i - 1][j - 1] if (i > 0 and j > 0) else 0
+            h = max(0, dprev + s)
+            e = f = 0
+            if p.gbar <= i <= L - 1 - p.gbar:
+                if j > 0: e = max(0, E[i][j - 1] - rde, H[i][j - 1] - rdo)
+                if i > 0: f = max(0, F[i - 1][j] - rfe, H[i - 1][j] - rfo)
+            E[i][j], F[i][j] = e, f
+            H[i][j] = max(h, e, f)
+    return H, E, F
+
+
+def dp_alignments_local(ref, ws, we, read, pen, p, minsc, rnd, n_ceil, cap, triml, corel, corer, minsc_now=None):
+    """SwAligner::align + nextAlignment, --local, 8/16-bit SSE (aligner_sw.cpp, aligner_swsse_loc_u8.cpp, aligner_swsse_loc_i16.cpp), as a lazy sequence.
+    align: columns are filled left to right; a column whose maximum + bias >= 255 saturates the 8-bit kernel (flag -2: the 16-bit kernel is used, its backtrace
+    ends with rnd.init(reseed) instead of init(reseed+1)); a column below minsc stops the fill when even a perfect run of the remaining columns cannot reach minsc
+    (colstop); lastsolcol = the last column whose maximum >= minsc. gatherCellsNucleotidesLocalSseU8/I16: candidates are cells of columns <= lastsolcol, row >=
+    ceil(minsc/ma)-1 (size_t wrap-around for minsc 0: none), H >= minsc, the cell's read character matches its reference mask and the diagonal successor does
+    not (the extra reference character beyond the rectangle is real or N); sorted by DpBtCandidate::operator< (score, row, column all descending).
+    nextAlignment: a candidate below the current minsc is skipped; one whose start cell was passed by an earlier backtrace is skipped; one within dpRows/16 (>= 1) rows
+    and columns of an earlier attempted candidate (success or failure) is dominated; any other draws reseed = nextU32()+1, init(reseed) and backtraces ONE
+    deterministic path (backtraceNucleotidesLocalSseU8/I16: the random choice is compiled out `#if 1`): diag (needs H[row-1][col-1] > 0), H-up open, F-up
+    extend, H-left open, E-left extend; the walk stops at a cell without a valid predecessor (H = a fresh start) or at row 0; every visited cell is marked
+    reported-through; reaching a marked cell, or a cell whose predecessors exist but are all masked, fails the attempt; the path must touch a core diagonal
+    and have at most n_ceil N columns; the rows before/after the path are soft-trimmed."""
+    L, W = len(read), we - ws
+    ma = p.ma
+    H, E, F = fill_local(ref, ws, we, read, pen, p)
+    bias = local_bias(p, read, pen)
+    rdo, rde = p.rdg[0] + p.rdg[1], p.rdg[1]
+    rfo, rfe = p.rfg[0] + p.rfg[1], p.rfg[1]
+    def scan(break_on_sat):
+        sat_, lastsol_, vmax_, cmx = False, 0, 0, []
+        for j in range(W):
+            cm = max(H[i][j] for i in range(L))
+            cmx.append(cm)
+            vmax_ = max(vmax_, cm)
+            if break_on_sat and cm + bias >= 255:
+                sat_ = True
+                break
+            if cm < minsc:
+                if cm + (W - j - 1) * ma < minsc:
+                    break
+            else:
+                lastsol_ = j
+        return sat_, lastsol_, vmax_, cmx
+
+    sat, lastsol, vmax, colmax = scan(True)          # alignNucleotidesLocalSseU8
+    STATS["dp"] += 1
+    if sat:
+        STATS["sat16"] += 1
+        _, lastsol, vmax, colmax = scan(False)       # alignNucleotidesLocalSseI16
+    if vmax == 0 or vmax < minsc:
+        return
+    sse8 = not sat
+    ncol = lastsol + 1
+    minrow = ((minsc + ma - 1) // ma) - 1
+    if minrow < 0: minrow = (1 << 64) - 1                     # size_t wrap-around
+    cands = []
+    for j in range(min(ncol, len(colmax))):
+        if colmax[j] < minsc: continue
+        for i in range(L):
+            if i < minrow: continue
+            sc = H[i][j]
+            if sc < minsc: continue
+            match = (_mask(ref[ws + j]) & (1 << _code(read[i]))) != 0
+            succ = False
+            if i < L - 1:
+                rs = ref[ws + j + 1] if ws + j + 1 < len(ref) else "N"
+                succ = (_mask(rs) & (1 << _code(read[i + 1]))) != 0
+            if match and not succ: cands.append((sc, i, j))
+    cands.sort(key=lambda t: (-t[0], -t[1], -t[2]))
+    SQ = max(1, L >> 4)
+    reported = set()
+    done = []
+    n = 0
+    for sc, row0, col0 in cands:
+        if sc < (minsc_now() if minsc_now else minsc): continue
+        if (row0, col0) in reported:
+            STATS["skip_start"] += 1; continue
+        if any(abs(col0 - c2) <= SQ and abs(row0 - r2) <= SQ for (r2, c2) in done):
+            STATS["dominated"] += 1; continue
+        reseed = (rnd.u32() + 1) & M32
+        rnd.init(reseed)
+        res = _bt_local(ref, ws, read, pen, p, H, E, F, row0, col0, sc, reported, triml, corel, corer, n_ceil, rdo, rde, rfo, rfe)
+        rnd.init((reseed + 1) & M32 if sse8 else reseed)
+        done.append((row0, col0))
+        if res is None: continue
+        n += 1
+        yield res
+        if n > cap: return
+
+
+def _bt_local(ref, ws, read, pen, p, H, E, F, row, col, escore, reported, triml, corel, corer, n_ceil, rdo, rde, rfo, rfe):
+    L = len(read)
+    row0, col_end = row, col
+    ct = "H"
+    ops, cells, visited = [], [], []
+    while True:
+        if (row, col) in reported:
+            STATS["bt_fail_reported"] += 1
+            return None                                  # canMoveThru = false; the stack only holds cells already marked: the attempt fails
+        empty = False
+        can_move = True
+        cur = None
+        if row > 0:
+            gaps_ok = not (row < p.gbar or (L - row - 1) < p.gbar)
+            if ct == "E":
+                sc_cur = E[row][col]
+                hl = H[row][col - 1]; el = E[row][col - 1]
+                mask = 0
+                if hl > 0 and hl - rdo == sc_cur: mask |= 1
+                if el > 0 and el - rde == sc_cur: mask |= 2
+                orig = mask
+                if mask == 3 or mask == 1: cur = "RO"
+                elif mask == 2: cur = "RE"
+                else: empty = True; can_move = (orig == 0)
+            elif ct == "F":
+                sc_cur = F[row][col]
+                hu = H[row - 1][col]; fu = F[row - 1][col]
+                mask = 0
+                if hu > 0 and hu - rfo == sc_cur: mask |= 1
+                if fu > 0 and fu - rfe == sc_cur: mask |= 2
+                orig = mask
+                if mask == 3 or mask == 1: cur = "FO"
+                elif mask == 2: cur = "FE"
+                else: empty = True; can_move = (orig == 0)
+            else:
+                sc_cur = H[row][col]
+                hu = H[row - 1][col]; fu = F[row - 1][col]
+                hl = H[row][col - 1] if col > 0 else 0
+                el = E[row][col - 1] if col > 0 else 0
+                hul = H[row - 1][col - 1] if col > 0 else 0
+                sdiag = local_score(p, read[row], ref[ws + col], pen[row])
+                mask = 0
+                if gaps_ok:
+                    if hu > 0 and sc_cur == hu - rfo: mask |= 1
+                    if hl > 0 and sc_cur == hl - rdo: mask |= 2
+                    if fu > 0 and sc_cur == fu - rfe: mask |= 4
+                    if el > 0 and sc_cur == el - rde: mask |= 8
+                if hul > 0 and sc_cur == hul + sdiag: mask |= 16
+                orig = mask
+                if mask & 16: cur = "DG"
+                elif mask & 1: cur = "FO"
+                elif mask & 4: cur = "FE"
+                elif mask & 2: cur = "RO"
+                elif mask & 8: cur = "RE"
+                else: empty = True; can_move = (orig == 0)
+        reported.add((row, col))
+        if not can_move:
+            STATS["bt_fail_empty"] += 1
+            return None
+        if empty or row == 0:
+            visited.append((row, col))
+            break
+        visited.append((row, col))
+        if cur == "DG":
+            ops.append("M"); cells.append((row, col)); row -= 1; col -= 1; ct = "H"
+        elif cur == "FO":
+            ops.append("I"); row -= 1; ct = "H"
+        elif cur == "FE":
+            ops.append("I"); row -= 1; ct = "F"
+        elif cur == "RO":
+            ops.append("D"); col -= 1; ct = "H"
+        else:
+            ops.append("D"); col -= 1; ct = "E"
+    # the last cell: a match bonus (or the mismatch edit) of the start cell
+    ops.append("M"); cells.append((row, col))
+    if not any(0 <= (cc - rr + triml) and corel <= (cc - rr + triml) <= corer for (rr, cc) in visited):
+        STATS["rej_core"] += 1
+        return None
+    ncols = sum(1 for (r, c) in cells if read[r] not in "ACGT" or ref[ws + c] not in "ACGT")
+    if ncols > n_ceil:
+        STATS["rej_n"] += 1
+        return None
+    STATS["bt_ok"] += 1
+    ops.reverse(); cells.reverse()
+    cig = []
+    for o in ops:
+        if cig and cig[-1][0] == o: cig[-1][1] += 1
+        else: cig.append([o, 1])
+    text = "".join(f"{k}{o}" for o, k in cig)
+    if row > 0: text = f"{row}S" + text
+    if row0 < L - 1: text += f"{L - 1 - row0}S"
+    return dict(score=escore, start=ws + col, end=ws + col_end + 1, cigar=text, cells=[(r, ws + c) for (r, c) in cells], ncols=ncols)
+
+
+def mapq_local(best, sec, scmin, per):
+    """BowtieMapq2, local branch (unique.h; the table is checked against the generated bowtie2_local_mapq_oracle.py rows by the unit tests)."""
+    diff = max(1, per - scmin)
+    over = best - scmin
+    def ge(v, fr): return v >= diff * f32(fr)
+    if sec is None:
+        if ge(over, 0.8): return 44
+        if ge(over, 0.7): return 42
+        if ge(over, 0.6): return 41
+        if ge(over, 0.5): return 36
+        if ge(over, 0.4): return 28
+        if ge(over, 0.3): return 24
+        return 22
+    bd = abs(abs(best) - abs(sec))
+    if ge(bd, 0.9): return 40
+    if ge(bd, 0.8): return 39
+    if ge(bd, 0.7): return 38
+    if ge(bd, 0.6): return 37
+    if ge(bd, 0.5): return 35 if over == diff else (25 if ge(over, 0.5) else 20)
+    if ge(bd, 0.4): return 34 if over == diff else (21 if ge(over, 0.5) else 19)
+    if ge(bd, 0.3): return 33 if over == diff else (18 if ge(over, 0.5) else 16)
+    if ge(bd, 0.2): return 32 if over == diff else (17 if ge(over, 0.5) else 12)
+    if ge(bd, 0.1): return 31 if over == diff else (14 if ge(over, 0.5) else 9)
+    if bd > 0: return 11 if ge(over, 0.5) else 2
+    return 1 if ge(over, 0.5) else 0
+
+
+def ungapped_align(read, pens, ref, off, p, minsc, nceil):
+    """SwAligner::ungappedAlign (aligner_sw.cpp), overhang not allowed (gReportOverhangs = false): the whole read on the diagonal `off`. End-to-end (monotone): the
+    score may never fall below minsc and Ns never exceed nceil. Local: the best-scoring stretch (a floor at 0 restarts it); more than one distinct stretch = -1
+    (defer to the DP aligner). Returns (1, result), (0, None) = failed, (-1, None) = no decision."""
+    L = len(read)
+    code, res = _ungapped_align(read, pens, ref, off, p, minsc, nceil)
+    STATS["ug_ok" if code == 1 else "ug_fail" if code == 0 else "ug_defer"] += 1
+    return code, res
+
+
+def _ungapped_align(read, pens, ref, off, p, minsc, nceil):
+    L = len(read)
+    if off < 0 or off + L > len(ref):
+        return 0, None
+    seg = ref[off:off + L]
+    ns = 0
+    rowi, rowf = 0, L - 1
+    if p.ma == 0:
+        score = 0
+        for i in range(L):
+            a, b = read[i], seg[i]
+            if a not in "ACGT" or b not in "ACGT": ns += 1
+            score += local_score(p, a, b, pens[i])
+            if score < minsc or ns > nceil:
+                return 0, None
+    else:
+        score = 0
+        score_max = 0
+        lastfloor = 0
+        rowi = None
+        sols = 0
+        for i in range(L):
+            a, b = read[i], seg[i]
+            if a not in "ACGT" or b not in "ACGT": ns += 1
+            score += local_score(p, a, b, pens[i])
+            if score >= minsc and score >= score_max:
+                score_max = score
+                rowf = i
+                if rowi != lastfloor:
+                    rowi = lastfloor
+                    sols += 1
+            if score <= 0:
+                score = 0
+                lastfloor = i + 1
+        if ns > nceil or score_max < minsc:
+            return 0, None
+        if sols > 1:
+            return -1, None
+        score = score_max
+    cells = [(i, off + i) for i in range(rowi, rowf + 1)]
+    text = f"{rowf - rowi + 1}M"
+    if rowi > 0: text = f"{rowi}S" + text
+    if rowf < L - 1: text += f"{L - 1 - rowf}S"
+    ncols = sum(1 for (r, c) in cells if read[r] not in "ACGT" or ref[c] not in "ACGT")
+    return 1, dict(score=score, start=off + rowi, end=off + rowf + 1, cigar=text, cells=cells, ncols=ncols)
 
 
 def dscore(ref, ws, read, pen, p, i, j):
@@ -477,11 +845,40 @@ def rect_dp(ref, ws, we, read, pen, p, minsc, forbidden):
 
 
 # ------------------------------------------------------------------ the search (bt2_search.cpp + aligner_sw_driver.cpp + aln_sink.cpp)
+def redundancy_cells(d, fw):
+    """RedundantAlns::makeRuns (aligner_result.cpp): the cells of an alignment as the old per-cell walk visits them. Rows run from the first row that is not
+    soft-trimmed on the left for readExtentRows() rows; row i covers columns [left, right), right = left + 1 + the number of read gaps at pos i+1 (none on the
+    last row); the next row's left is right, or right - 1 if the row is a reference gap. Cells of the two strands never compare (a.fw == q.fw)."""
+    ops, lead = [], 0
+    toks = re.findall(r"(\d+)([MIDS])", d["cigar"])
+    for idx, (n, o) in enumerate(toks):
+        if o == "S":
+            if idx == 0: lead = int(n)
+            continue
+        ops += [o] * int(n)
+    row = 0
+    ins_rows, dcount = set(), {}
+    for o in ops:
+        if o == "M": row += 1
+        elif o == "I": ins_rows.add(row); row += 1
+        else: dcount[row] = dcount.get(row, 0) + 1
+    nrows = row
+    left = d["start"]
+    cells = []
+    for i in range(nrows):
+        right = left + 1
+        if i < nrows - 1: right += dcount.get(i + 1, 0)
+        for c in range(left, right): cells.append((fw, lead + i, c))
+        left = right + (0 if i in ins_rows else 1) - 1
+    return cells
+
+
 class Aln:
     def __init__(self, d, fw, minsc_params):
         self.__dict__.update(d)
         self.fw = fw
         self.cellset = set(d["cells"])
+        self.rcells = redundancy_cells(d, fw)
 
 
 def mapq2(best, sec, per, smin, mono=True):
@@ -533,16 +930,18 @@ class Search:
         pen_fw = [p.pen(q) for q in qv]
         pen_rc = pen_fw[::-1]
         minsc = p.min_score(L)
-        perfect = 0
+        perfect = p.perfect(L)
         ns = sum(1 for c in read if c not in "ACGT")
         if L < 2 or ns > p.n_ceil(L):
+            return None
+        if perfect < minsc:                         # Scoring::scoreFilter (rdlen * match(30) >= minsc)
             return None
         seed = gen_rand_seed(name, read, qasc, p.global_seed)
         rnd = RandomSource(); rnd.init(seed)
         interval = p.interval(L)
         nrounds = min(p.rounds, interval)
         st = dict(minsc=minsc, perfect=perfect, rnd=rnd, alns=[], best=None, best2=None, seen=set(),
-                  ex_iters=0, ex_dps=0, L=L, read=read, pen_fw=pen_fw, pen_rc=pen_rc, rc=rc(read),
+                  ex_iters=0, ex_dps=0, ex_ugs=0, L=L, read=read, pen_fw=pen_fw, pen_rc=pen_rc, rc=rc(read),
                   exhausted=False, red_cells=set())
         self.st = st
         done = False
@@ -665,7 +1064,7 @@ class Search:
         return done
 
     def red_overlap(self, aln):
-        return any(c in self.st["red_cells"] for c in aln.cells)
+        return any(c in self.st["red_cells"] for c in aln.rcells)
 
     # ---- end-to-end hits (eeSaTups + the eeMode part of extendSeeds)
     def one_mm_hits(self):
@@ -679,6 +1078,7 @@ class Search:
         read, L = st["read"], st["L"]
         ns = sum(1 for c in read if c not in "ACGT")
         if ns > 1: return out
+        L = st["L"]
         half_fw = L >> 1
         half_bw = L >> 1
         if L & 1: half_bw += 1
@@ -695,7 +1095,10 @@ class Search:
                     isn = rdc not in "ACGT"
                     if isn and p.n_ceil(L) == 0: break
                     if ns == 1 and not isn: continue
-                    sc = -p.np if isn else -pens[pos]
+                    pen = -p.np if isn else -pens[pos]
+                    sc = (L - 1) * p.ma + pen                       # score = (len-1)*match + sc.score(rdc, 1<<j, quc-33)
+                    if p.local and not (pos * p.ma + pen > 0 and (L - 1 - pos) * p.ma + pen > 0):
+                        continue                                    # --local: the end-to-end alignment must stay above 0 on both flanks (locscore_fw / locscore_bw)
                     if sc < st["minsc"]: continue
                     for b in "ACGT":
                         if b == rdc: continue
@@ -705,8 +1108,20 @@ class Search:
                             out.append(dict(fw=fw, lo=lo, hi=hi, score=sc))
         return out
 
+    def entry_tighten(self):
+        """extendSeedsPaired start: with a second-best pair known the anchor's minimum score is raised to the tightened pair score minus the opposite mate's perfect score."""
+        if self.pair is None: return
+        st = self.st
+        sts = self.pair.sts
+        ost = sts[1 - self.pair.m]
+        ps = self.pair.tighten_ps(None, sts[0]["perfect"] + sts[1]["perfect"])
+        if ps is not None:
+            nc = ps - ost["perfect"]
+            if nc > st["minsc"]: st["minsc"] = nc
+
     def extend_ee(self, exact, mm1):
         p, st = self.p, self.st
+        self.entry_tighten()
         rnd = st["rnd"]
         L = st["L"]
         maxelt = p.max_iters
@@ -737,7 +1152,7 @@ class Search:
                     if done or bots[k] <= tops[k]: break
                     w = bots[k] - tops[k]
                     r = Random1toN(); r.init(w, False)
-                    satpos.append(dict(fw=fw, top=tops[k], width=w, score=0, rand=r))
+                    satpos.append(dict(fw=fw, top=tops[k], width=w, score=p.perfect(L), rand=r))
                     nelt += w
                     if nelt >= maxelt: done = True
         if not done and mm1:
@@ -765,7 +1180,9 @@ class Search:
                     nelt += w
                     if nelt >= maxelt: done = True
         # ---- loop of extendSeeds in eeMode (one pass; the second pass has nonz == 0 -> exhausted)
-        for sp in satpos:
+        ee_fail = 0
+        mate_streaks = [0] * len(satpos)
+        for si, sp in enumerate(satpos):
             if sp["score"] < st["minsc"]:
                 return "perfect"
             first = True
@@ -775,8 +1192,16 @@ class Search:
                         return "perfect"
                 elif sp["score"] < st["minsc"]:
                     break
-                if st["ex_dps"] >= p.max_dp or st["ex_iters"] >= p.max_iters:
+                if st["ex_dps"] >= p.max_dp or st["ex_iters"] >= p.max_iters or st["ex_ugs"] >= p.max_ug:
                     return "hard"
+                if self.pair is not None:
+                    if ee_fail >= p.fail_streak:                         # eeMode && prm.nEeFail >= maxEeStreak
+                        STATS["ee_soft"] = STATS.get("ee_soft", 0) + 1
+                        return "soft"
+                    if mate_streaks[si] >= 10:                           # mateStreaks_[i] >= maxMateStreak: this range is done
+                        STATS["ee_mate_skip"] = STATS.get("ee_mate_skip", 0) + 1
+                        sp["rand"].cur = sp["rand"].n
+                        break
                 st["ex_iters"] += 1
                 first = False
                 elt = sp["rand"].next(rnd)
@@ -796,13 +1221,21 @@ class Search:
                     a, b = read[r], refseg[r]
                     if a != b:
                         score -= p.np if (a not in "ACGT" or b not in "ACGT") else pens[r]
+                    else:
+                        score += p.ma
                     cells.append((r, toff + r))
                 aln = Aln(dict(score=score, start=toff, end=toff + L, cigar=f"{L}M", cells=cells, ncols=0), fw, None)
+                if self.pair is not None: ee_fail += 1                   # nEeFail++: failed until proven successful
                 if self.red_overlap(aln):
+                    if self.pair is not None: mate_streaks[si] += 1
                     continue
-                st["red_cells"].update(aln.cells)
+                st["red_cells"].update(aln.rcells)
                 if self.pair is not None:
                     if self.pair.anchor(self, aln) is True: return "policy"
+                    if self.pair.last_concordant:
+                        ee_fail = 0; mate_streaks[si] = 0
+                    else:
+                        mate_streaks[si] += 1
                     continue
                 if self.report(aln):
                     return "policy"
@@ -821,6 +1254,7 @@ class Search:
     # ---- extendSeeds (seed branch)
     def extend_seeds(self, hits):
         p, st = self.p, self.st
+        self.entry_tighten()
         rnd = st["rnd"]
         L = st["L"]
         nsm = p.nsm
@@ -882,6 +1316,7 @@ class Search:
         neltleft = nadded
         # extendSeeds loop
         st_dp_fail = 0
+        st_ug_fail = 0
         mate_streaks = [0] * len(satpos)
         while True:
             if neltleft == 0: break
@@ -891,16 +1326,18 @@ class Search:
                 first = True
                 riter = 0
                 while (not rands[i].done()) and (first or is_small):
-                    if self.pair is not None:
-                        if st_dp_fail >= p.fail_streak: return "soft"
-                        if mate_streaks[i] >= 10:
-                            rands[i].cur = rands[i].n      # setDone
-                            break
                     riter += 1
                     if st["minsc"] == st["perfect"]:
                         return "perfect"
                     if st["ex_dps"] >= p.max_dp: return "hard"
+                    if st["ex_ugs"] >= p.max_ug: return "hard"
                     if st["ex_iters"] >= p.max_iters: return "hard"
+                    if self.pair is not None:               # extendSeedsPaired: perfect, hard limits, then the streak limits, then the per-range mate streak
+                        if st_dp_fail >= p.fail_streak: return "soft"
+                        if st_ug_fail >= p.fail_streak: return "soft"
+                        if mate_streaks[i] >= 10:
+                            rands[i].cur = rands[i].n      # setDone
+                            break
                     st["ex_iters"] += 1
                     first = False
                     elt = rands[i].next(rnd)
@@ -912,8 +1349,29 @@ class Search:
                     if self.diag_seen(fw, refoff):
                         continue
                     minsc = st["minsc"]
-                    gaps = p.max_gaps(minsc)
+                    gaps = p.max_gaps(minsc, L)
                     maxgap = min(gaps, p.maxhalf)
+                    ug_result = None
+                    if p.ungapped and gaps == 0:
+                        # SwDriver::extendSeeds: doUngapped && (maxReadGaps == 0 && maxRefGaps == 0) -> SwAligner::ungappedAlign on the seed diagonal
+                        read_u = st["read"] if fw else st["rc"]
+                        code, ug_res = ungapped_align(read_u, st["pen_fw"] if fw else st["pen_rc"], self.ref, refoff, p, minsc, p.n_ceil(L))
+                        self.add_diag(fw, refoff, refoff)
+                        st["ex_ugs"] += 1
+                        if self.pair is not None:
+                            st_ug_fail += 1                  # failed until proven successful
+                        if code == 0:
+                            if self.pair is None:
+                                st_ug_fail += 1
+                                if st_ug_fail >= p.fail_streak: return "soft"
+                            continue
+                        elif code == -1:
+                            if self.pair is None:
+                                st_ug_fail += 1
+                                if st_ug_fail >= p.fail_streak: return "soft"
+                        else:
+                            if self.pair is None: st_ug_fail = 0
+                            ug_result = ug_res
                     refl = refoff - 2 * maxgap
                     refr = refoff + (L - 1) + 2 * maxgap
                     reflen = len(self.ref)
@@ -921,28 +1379,33 @@ class Search:
                     trimr = max(0, refr - (reflen - 1))
                     rl, rr = refl + triml, refr - trimr
                     self.add_diag(fw, refoff, refoff)
-                    if rr < rl:
-                        continue
-                    # DP over [rl, rr], all alignments in the rectangle in score order
-                    self.add_diag(fw, refoff - maxgap, refoff, 2 * maxgap + 1)
-                    read = st["read"] if fw else st["rc"]
-                    pens = st["pen_fw"] if fw else st["pen_rc"]
-                    forbidden = set()
-                    st["ex_dps"] += 1
-                    if self.pair is not None:
-                        st_dp_fail += 1          # prm.nDpFail++ : failed until proven successful
-                    found = False
-                    gen = dp_alignments(self.ref, rl, rr + 1, read, pens, p, minsc, rnd, p.n_ceil(L), 8 * L + 8, triml, maxgap, 3 * maxgap, lambda: st["minsc"])
-                    first_res = next(gen, None)
-                    if self.pair is None:
-                        if first_res is None:
-                            st_dp_fail += 1
-                            if st_dp_fail >= p.fail_streak:
-                                return "soft"
+                    if ug_result is None:
+                        if rr < rl:
                             continue
-                        st_dp_fail = 0
-                    elif first_res is None:
-                        continue
+                        # DP over [rl, rr], all alignments in the rectangle in score order
+                        self.add_diag(fw, refoff - maxgap, refoff, 2 * maxgap + 1)
+                        read = st["read"] if fw else st["rc"]
+                        pens = st["pen_fw"] if fw else st["pen_rc"]
+                        forbidden = set()
+                        st["ex_dps"] += 1
+                        if self.pair is not None:
+                            st_dp_fail += 1          # prm.nDpFail++ : failed until proven successful
+                        found = False
+                        dpf = dp_alignments_local if p.local else dp_alignments
+                        gen = dpf(self.ref, rl, rr + 1, read, pens, p, minsc, rnd, p.n_ceil(L), 8 * L + 8, triml, maxgap, 3 * maxgap, lambda: st["minsc"])
+                        first_res = next(gen, None)
+                        if self.pair is None:
+                            if first_res is None:
+                                st_dp_fail += 1
+                                if st_dp_fail >= p.fail_streak:
+                                    return "soft"
+                                continue
+                            st_dp_fail = 0
+                        elif first_res is None:
+                            continue
+                    else:
+                        gen = iter(())
+                        first_res = ug_result
                     found_conc = False
 
                     def lazy(first, g):
@@ -952,7 +1415,7 @@ class Search:
                         aln = Aln(res, fw, None)
                         if self.red_overlap(aln):
                             continue
-                        st["red_cells"].update(aln.cells)
+                        st["red_cells"].update(aln.rcells)
                         if self.pair is not None:
                             r = self.pair.anchor(self, aln)
                             found_conc = found_conc or self.pair.last_concordant
@@ -962,7 +1425,9 @@ class Search:
                             return "policy"
                     if self.pair is not None:
                         if found_conc:
-                            st_dp_fail = 0; mate_streaks[i] = 0
+                            if ug_result is not None: st_ug_fail = 0
+                            else: st_dp_fail = 0
+                            mate_streaks[i] = 0
                         else:
                             mate_streaks[i] += 1
             # (no second pass is needed: neltLeft is exhausted or every rands is done)
@@ -1015,7 +1480,7 @@ class Search:
         best = alns[buf[0]]
         second = alns[buf[1]].score if len(buf) > 1 else None
         L = st["L"]
-        mq = mapq2(best.score, second, 0, p.min_score(L))
+        mq = mapq_local(best.score, second, p.scmin_raw(L), p.perfect(L)) if p.local else mapq2(best.score, second, 0, p.min_score(L))
         return dict(pos=best.start, end=best.end, reverse=not best.fw, cigar=best.cigar, score=best.score,
                     second=second, mapq=mq, nalns=len(alns))
 
@@ -1099,6 +1564,60 @@ def gen(out, n_cases, seed=20260705):
     return cases
 
 
+def parse_nceil(arg):
+    """bt2_search.cpp ARG_N_CEIL + aligner_seed_policy.cpp PARSE_FUNC(nCeil) + SimpleFunc::parseType; returns (type, const, coeff)."""
+    args = arg.split(",")
+    if len(args) > 3 or len(args) == 0 or not arg:
+        raise ValueError(arg)
+    if len(args) == 3:
+        pol = args
+    else:
+        pol = (["L"] if not args[0][0].isalpha() else []) + args
+    typ = {"C": "C", "Constant": "C", "L": "L", "Linear": "L", "S": "S", "Sqrt": "S", "G": "G", "Log": "G"}[pol[0]]
+    c, k = 0.0, 0.15          # DEFAULT_N_CEIL_CONST (0.0f), DEFAULT_N_CEIL_LINEAR (0.15f) widened as the defaults of nCeil.init
+    k = float(f32(0.15))
+    if len(pol) >= 2: c = float(pol[1])
+    if len(pol) >= 3: k = float(pol[2])
+    return typ, c, k
+
+
+def gen_nceil(out, n_cases, seed=20261205):
+    """R7-WP3: --n-ceil function forms (C/L/S/G, 1-3 tokens) and --ignore-quals on single reads with 0-9 N columns."""
+    rng = random.Random(seed)
+    forms = ["L,0,0.15", "0,0.15", "L,0,0.05", "C,3", "C,0", "3", "G,0,2", "S,1,0.5", "S,0,1", "Linear,1,0.1", "Sqrt,2", "Log,1,1", "0.5", "L,2,0.2", "C,100", "G,2"]
+    cases = []
+    gi = 0
+    while len(cases) < n_cases:
+        gl = rng.choice([600, 900, 1400])
+        g = make_genome(rng, gl, rng.choice([0, 2, 5]))
+        form = rng.choice(forms)
+        iq = rng.random() < 0.5
+        typ, c, k = parse_nceil(form)
+        search = Search(g, P(n_type=typ, n_c=c, n_l=k, ignore_quals=iq))
+        for _ in range(6):
+            if len(cases) >= n_cases: break
+            L = rng.choice([20, 30, 36, 50, 75, 100])
+            st = rng.randrange(0, gl - L - 10)
+            nmm = rng.choice([0, 0, 1, 2, 3])
+            read = mutate_read(rng, g, st, L, rng.random() < 0.5, nmm, 0, 0)
+            for _i in range(rng.choice([0, 1, 2, 3, 4, 6, 9])):
+                i = rng.randrange(len(read)); read = read[:i] + "N" + read[i + 1:]
+            name = f"nc{gi}_{len(cases)}"
+            qual = "".join(chr(33 + rng.randrange(2, 41)) for _ in read) if rng.random() < 0.7 else None
+            res = search.align(read, name, qual)
+            cases.append(dict(ref=g, read=read, name=name, qual=qual, nceil=form, ignore_quals=iq, expected=res))
+        gi += 1
+    with open(out, "w") as f:
+        for c in cases:
+            f.write(json.dumps(c) + "\n")
+    return cases
+
+
+if __name__ == "__main__" and sys.argv[1] == "gen_nceil":
+    cs = gen_nceil(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 150)
+    print(len(cs), "cases;", sum(1 for c in cs if c["expected"]), "aligned;", sum(1 for c in cs if c["ignore_quals"]), "ignore-quals;", sum(1 for c in cs if c["read"].count("N") > 0), "with N")
+
+
 def selftest():
     r = RandomSource(); r.init(0)
     a = [r.u32() for _ in range(3)]
@@ -1112,7 +1631,7 @@ if __name__ == "__main__":
         cs = gen(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 200)
         al = sum(1 for c in cs if c["expected"])
         print(len(cs), "cases;", al, "aligned")
-    else:
+    elif sys.argv[1] == "selftest":
         selftest()
 
 
@@ -1252,13 +1771,13 @@ class PairCtx:
         fw = aln.fw
         off = aln.start
         ominsc = ost["minsc_orig"]
-        perfect_pair = 0
+        perfect_pair = sts[0]["perfect"] + sts[1]["perfect"]
         ominsc_cur = ominsc
         ps = self.tighten_ps(None, perfect_pair)
         if ps is not None:
             nc = ps - aln.score
             if nc > ominsc_cur: ominsc_cur = nc
-        oreadgaps = p.max_gaps(ominsc_cur)
+        oreadgaps = p.max_gaps(ominsc_cur, ordlen)
         orefgaps = oreadgaps
         mate_found = True
         win = self.pe.other_mate(m == 0, fw, off, ordlen + oreadgaps, len(search.ref), L1, L2)
@@ -1280,14 +1799,15 @@ class PairCtx:
                 oread = ost["read"] if ofw else ost["rc"]
                 opens = ost["pen_fw"] if ofw else ost["pen_rc"]
                 st["ex_dps"] += 0
-                mate_gen = dp_alignments(search.ref, rl, rr + 1, oread, opens, p, ominsc_cur, st["rnd"], p.n_ceil(ordlen), 8 * ordlen + 8, triml, maxgap, (refr - refl + 1) - maxgap - 1)
+                dpf = dp_alignments_local if p.local else dp_alignments
+                mate_gen = dpf(search.ref, rl, rr + 1, oread, opens, p, ominsc_cur, st["rnd"], p.n_ceil(ordlen), 8 * ordlen + 8, triml, maxgap, (refr - refl + 1) - maxgap - 1)
         a_cells = None
 
         def mate_stream(g):
             for res in g:
                 oa = Aln(res, ofw, None)
                 if not search.red_overlap_for(ost, oa):
-                    ost["red_cells"].update(oa.cells)
+                    ost["red_cells"].update(oa.rcells)
                 yield oa
         mates_it = mate_stream(mate_gen) if mate_gen is not None else iter(())
         first_mate = next(mates_it, None)
@@ -1297,7 +1817,7 @@ class PairCtx:
         if first_mate is None:
             # no mate alignment: report the anchor unpaired once
             if not self.red_mate_overlap(m, aln):
-                self.red_mate[m].update(aln.cells)
+                self.red_mate[m].update(aln.rcells)
                 if self.report_unp(m, aln): return True
             return False
         for oa in mates:
@@ -1306,7 +1826,7 @@ class PairCtx:
                 if not did_anchor:
                     did_anchor = True
                     if not self.red_mate_overlap(m, aln):
-                        self.red_mate[m].update(aln.cells)
+                        self.red_mate[m].update(aln.rcells)
                         if self.report_unp(m, aln): return True
                 continue
             a1 = aln if m == 0 else oa
@@ -1316,12 +1836,12 @@ class PairCtx:
             if m != 0 or not did_anchor:
                 if m == 0: did_anchor = True
                 if not self.red_mate_overlap(0, a1):
-                    self.red_mate[0].update(a1.cells)
+                    self.red_mate[0].update(a1.rcells)
                     if self.report_unp(0, a1): done_unp = True
             if m == 0 or not did_anchor:
                 if m != 0: did_anchor = True
                 if not self.red_mate_overlap(1, a2):
-                    self.red_mate[1].update(a2.cells)
+                    self.red_mate[1].update(a2.rcells)
                     if self.report_unp(1, a2): done_unp = True
             done_pair = False
             if pc != DISCORD:
@@ -1330,7 +1850,7 @@ class PairCtx:
                 if not done_pair:
                     ps = self.tighten_ps(None, perfect_pair)
                     if ps is not None:
-                        nc = ps - perfect_pair
+                        nc = ps - ost["perfect"]
                         if nc > st["minsc"]:
                             st["minsc"] = nc
                             if st["minsc"] > aln.score:
@@ -1340,7 +1860,7 @@ class PairCtx:
         return False
 
     def red_mate_overlap(self, m, aln):
-        return any(c in self.red_mate[m] for c in aln.cells)
+        return any(c in self.red_mate[m] for c in aln.rcells)
 
     def report_pair(self, a1, a2):
         self.pairs.append((a1, a2))
@@ -1353,7 +1873,7 @@ class PairCtx:
 
 
 def _red_overlap_for(self, st, aln):
-    return any(c in st["red_cells"] for c in aln.cells)
+    return any(c in st["red_cells"] for c in aln.rcells)
 
 
 Search.red_overlap_for = _red_overlap_for
@@ -1366,8 +1886,8 @@ def init_state(search, read, name, qual, seed_override=None):
     qasc = qual if qual else "I" * L
     pen_fw = [p.pen(q) for q in qv]
     minsc = p.min_score(L)
-    st = dict(minsc=minsc, minsc_orig=minsc, perfect=0, rnd=None, alns=[], best=None, best2=None, seen=set(),
-              ex_iters=0, ex_dps=0, L=L, read=read, pen_fw=pen_fw, pen_rc=pen_fw[::-1], rc=rc(read),
+    st = dict(minsc=minsc, minsc_orig=minsc, perfect=p.perfect(L), rnd=None, alns=[], best=None, best2=None, seen=set(),
+              ex_iters=0, ex_dps=0, ex_ugs=0, L=L, read=read, pen_fw=pen_fw, pen_rc=pen_fw[::-1], rc=rc(read),
               exhausted=False, red_cells=set())
     st["seed"] = gen_rand_seed(name, read, qasc, p.global_seed)
     return st
@@ -1378,7 +1898,7 @@ def align_pair(search, r1, r2, n1, n2, q1, q2, pe):
     p = search.p
     sts = [init_state(search, r1, n1, q1), init_state(search, r2, n2, q2)]
     for st in sts:
-        if st["L"] < 2 or sum(1 for c in st["read"] if c not in "ACGT") > p.n_ceil(st["L"]):
+        if st["L"] < 2 or sum(1 for c in st["read"] if c not in "ACGT") > p.n_ceil(st["L"]) or st["perfect"] < st["minsc"]:
             return None
     rnd = RandomSource(); rnd.init(sts[0]["seed"] ^ sts[1]["seed"])
     for st in sts: st["rnd"] = rnd
@@ -1477,14 +1997,14 @@ def finish_pair(search, ctx, rnd, sts):
         a1, a2 = ctx.pairs[buf[0]]
         best = a1.score + a2.score
         second = ctx.pairs[buf[1]][0].score + ctx.pairs[buf[1]][1].score if len(buf) > 1 else None
-        scmin = p.min_score(sts[0]["L"]) + p.min_score(sts[1]["L"])
-        mq = mapq2(best, second, 0, scmin)
+        scmin = p.scmin_raw(sts[0]["L"]) + p.scmin_raw(sts[1]["L"])
+        mq = mapq_any(p, best, second, scmin, sts[0]["perfect"] + sts[1]["perfect"])
         return pair_record(a1, a2, mq, "CP", ctx, second)
     if pe.discord and len(ctx.unp[0]) == 1 and len(ctx.unp[1]) == 1:
         a1, a2 = ctx.unp[0][0], ctx.unp[1][0]
         best = a1.score + a2.score
-        scmin = p.min_score(sts[0]["L"]) + p.min_score(sts[1]["L"])
-        mq = mapq2(best, None, 0, scmin)
+        scmin = p.scmin_raw(sts[0]["L"]) + p.scmin_raw(sts[1]["L"])
+        mq = mapq_any(p, best, None, scmin, sts[0]["perfect"] + sts[1]["perfect"])
         return pair_record(a1, a2, mq, "DP", ctx, None)
     res = []
     for m in (0, 1):
@@ -1495,32 +2015,43 @@ def finish_pair(search, ctx, rnd, sts):
         shuffle_ties(buf, lambda i: al[i].score, rnd)
         b = al[buf[0]]
         sec = al[buf[1]].score if len(buf) > 1 else None
-        mq = mapq2(b.score, sec, 0, p.min_score(sts[m]["L"]))
+        mq = mapq_any(p, b.score, sec, p.scmin_raw(sts[m]["L"]), sts[m]["perfect"])
         res.append(dict(pos=b.start, end=b.end, reverse=not b.fw, cigar=b.cigar, score=b.score, second=sec, mapq=mq))
     if res[0] is None and res[1] is None:
         return None
     return dict(kind="UP", mate1=res[0], mate2=res[1])
 
 
+def mapq_any(p, best, second, scmin, per):
+    return mapq_local(best, second, scmin, per) if p.local else mapq2(best, second, 0, scmin)
+
+
 def pair_record(a1, a2, mq, kind, ctx, second):
     def one(a):
         return dict(pos=a.start, end=a.end, reverse=not a.fw, cigar=a.cigar, score=a.score)
-    up1 = min(a1.start, a2.start)
-    dn = max(a1.end, a2.end)
+    # AlnRes::getExtendedCoords: soft-trimmed bases count towards the fragment (--soft-clipped-unmapped-tlen is off by default)
+    def ext(a):
+        toks = re.findall(r"(\d+)([MIDS])", a.cigar)
+        lead = int(toks[0][0]) if toks and toks[0][1] == "S" else 0
+        trail = int(toks[-1][0]) if toks and toks[-1][1] == "S" and len(toks) > 1 else 0
+        return a.start - lead, a.end + trail
+    (s1, e1), (s2, e2) = ext(a1), ext(a2)
+    up1 = min(s1, s2)
+    dn = max(e1, e2)
     frag = dn - up1
     # TLEN sign: AlnRes::setFragmentLength
-    if a1.start == a2.start:
+    if s1 == s2:
         up1_is_me = (a1.fw and a2.fw) or (a1.fw and not a2.fw)
     else:
-        up1_is_me = a1.start < a2.start
+        up1_is_me = s1 < s2
     t1 = frag if up1_is_me else -frag
     # mate 2 perspective
-    if a1.start == a2.start:
+    if s1 == s2:
         if a2.fw and a1.fw and False: up2 = True
         elif a2.fw and not a1.fw: up2 = True
         else: up2 = False
     else:
-        up2 = a2.start < a1.start
+        up2 = s2 < s1
     t2 = frag if up2 else -frag
     def xs(m, a):
         best = None
@@ -1670,3 +2201,296 @@ def gen_onemm(out, n_cases, seed=20260708):
 if __name__ == "__main__" and sys.argv[1] == "gen_onemm":
     cs = gen_onemm(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 140)
     print(len(cs), "cases;", sum(1 for c in cs if c["expected"]), "aligned")
+
+
+# ====================================================================== --local (R5-WP1, F660-F669)
+def junk(rng, n):
+    return "".join(rng.choice("ACGT") for _ in range(n))
+
+
+def local_read(rng, g, st, length, rc_, n_mm, n_ins, n_del, lead, trail):
+    """A read = junk(lead) + mutated genome segment + junk(trail): the junk is soft-clipped by a local alignment."""
+    core = mutate_read(rng, g, st, length, False, n_mm, n_ins, n_del)
+    s = junk(rng, lead) + core + junk(rng, trail)
+    return rc(s) if rc_ else s
+
+
+def gen_local(out, n_cases, seed=20261205, lengths=(30, 36, 50, 75, 100), genome_sizes=(600, 900, 1400, 2200), flank=25, tag="loc"):
+    rng = random.Random(seed)
+    cases = []
+    gi = 0
+    while len(cases) < n_cases:
+        gl = rng.choice(genome_sizes)
+        g = make_genome(rng, gl, rng.choice([0, 2, 5, 8]))
+        search = Search(g, P(local=True))
+        for _ in range(8):
+            if len(cases) >= n_cases: break
+            L = rng.choice(lengths)
+            st = rng.randrange(0, gl - L - 10)
+            kind = rng.random()
+            nmm = rng.choice([0, 0, 1, 2, 3, 5]) if kind < 0.75 else 0
+            nins = 1 if 0.75 <= kind < 0.85 else 0
+            ndel = 1 if 0.85 <= kind < 0.95 else 0
+            lead = rng.choice([0, 0, 3, 8, 15, flank]); trail = rng.choice([0, 0, 3, 8, 15, flank])
+            read = local_read(rng, g, st, L, rng.random() < 0.5, nmm, nins, ndel, lead, trail)
+            if rng.random() < 0.12:
+                i = rng.randrange(len(read)); read = read[:i] + "N" + read[i + 1:]
+            if kind >= 0.95:
+                read = "".join(rng.choice("ACGT") for _ in range(len(read)))
+            name = f"{tag}{gi}_{len(cases)}"
+            qual = None
+            if rng.random() < 0.3:
+                qual = "".join(chr(33 + rng.randrange(2, 41)) for _ in read)
+            res = search.align(read, name, qual)
+            cases.append(dict(ref=g, read=read, name=name, qual=qual, expected=res))
+        gi += 1
+    with open(out, "w") as f:
+        for c in cases:
+            f.write(json.dumps(c) + "\n")
+    return cases
+
+
+def gen_local_ties(out, n_cases, seed=20261206):
+    """--local reads across repeats with one gap and soft-clipped flanks (equal-score paths, the start-cell rule, domination, ties of the E/F open/extend rule)."""
+    rng = random.Random(seed)
+    cases = []
+    gi = 0
+    while len(cases) < n_cases:
+        gl = rng.choice([500, 800, 1200])
+        g = make_repeat_genome(rng, gl)
+        search = Search(g, P(local=True))
+        for _ in range(10):
+            if len(cases) >= n_cases: break
+            L = rng.choice([36, 50, 75, 100])
+            st = rng.randrange(0, gl - L - 10)
+            s = list(g[st:st + L + 6])
+            kind = rng.random()
+            pos = rng.randrange(10, L - 10)
+            if kind < 0.35: del s[pos]
+            elif kind < 0.65: s.insert(pos, rng.choice("ACGT"))
+            elif kind < 0.8:
+                del s[pos]; del s[pos]
+            elif kind < 0.9:
+                s.insert(pos, rng.choice("ACGT")); s.insert(pos + 1, rng.choice("ACGT"))
+            if rng.random() < 0.35:
+                i = rng.randrange(len(s)); s[i] = rng.choice([c for c in "ACGT" if c != s[i]])
+            read = junk(rng, rng.choice([0, 4, 10, 20])) + "".join(s[:L]) + junk(rng, rng.choice([0, 4, 10, 20]))
+            if rng.random() < 0.5: read = rc(read)
+            name = f"ltie{gi}_{len(cases)}"
+            qual = None
+            if rng.random() < 0.3:
+                qual = "".join(chr(33 + rng.randrange(2, 41)) for _ in read)
+            res = search.align(read, name, qual)
+            cases.append(dict(ref=g, read=read, name=name, qual=qual, expected=res))
+        gi += 1
+    with open(out, "w") as f:
+        for c in cases:
+            f.write(json.dumps(c) + "\n")
+    return cases
+
+
+def gen_local_onemm(out, n_cases, seed=20261207):
+    """--local 1-mismatch up-front hits: the read unit is planted K times with one substitution at a random position, often within the first / last 4 bases (a
+    mismatch with pos*ma + pen <= 0 is not a legal local end-to-end alignment and must be skipped); some reads carry one N."""
+    rng = random.Random(seed)
+    cases = []
+    gi = 0
+    while len(cases) < n_cases:
+        L = rng.choice([30, 36, 50, 75])
+        unit = [rng.choice("ACGT") for _ in range(L)]
+        k = rng.randrange(3, 13)
+        g = []
+        for c in range(k):
+            g += [rng.choice("ACGT") for _ in range(rng.randrange(20, 80))]
+            u = list(unit)
+            if not (c == 0 and rng.random() < 0.25):
+                i = rng.choice([rng.randrange(L), rng.randrange(0, 5), rng.randrange(L - 5, L)])
+                u[i] = rng.choice([x for x in "ACGT" if x != u[i]])
+            seg = "".join(u)
+            g += list(rc(seg) if rng.random() < 0.5 else seg)
+        g += [rng.choice("ACGT") for _ in range(40)]
+        g = "".join(g)
+        search = Search(g, P(local=True))
+        for _ in range(4):
+            if len(cases) >= n_cases: break
+            read = "".join(unit)
+            if rng.random() < 0.2:
+                i = rng.randrange(L); read = read[:i] + "N" + read[i + 1:]
+            if rng.random() < 0.4: read = rc(read)
+            name = f"lmm{gi}_{len(cases)}"
+            qual = None
+            if rng.random() < 0.25:
+                qual = "".join(chr(33 + rng.randrange(2, 41)) for _ in read)
+            res = search.align(read, name, qual)
+            cases.append(dict(ref=g, read=read, name=name, qual=qual, expected=res))
+        gi += 1
+    with open(out, "w") as f:
+        for c in cases:
+            f.write(json.dumps(c) + "\n")
+    return cases
+
+
+def gen_local_sat(out, n_cases, seed=20261208):
+    """--local reads of 125-170 bases: a perfect 125-base stretch scores 250 and the bias (6) makes 8-bit SSE saturate (score + bias >= 255), so the 16-bit
+    kernel and its rnd.init(reseed) are used; shorter alignments of the same read stay 8-bit."""
+    return gen_local(out, n_cases, seed, lengths=(125, 130, 140, 150, 170), genome_sizes=(700, 1000, 1500), flank=40, tag="lsat")
+
+
+if __name__ == "__main__" and sys.argv[1] in ("gen_local", "gen_local_ties", "gen_local_onemm", "gen_local_sat"):
+    fn = dict(gen_local=gen_local, gen_local_ties=gen_local_ties, gen_local_onemm=gen_local_onemm, gen_local_sat=gen_local_sat)[sys.argv[1]]
+    cs = fn(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 140)
+    from collections import Counter
+    soft = sum(1 for c in cs if c["expected"] and "S" in c["expected"]["cigar"])
+    print(len(cs), "cases;", sum(1 for c in cs if c["expected"]), "aligned;", soft, "soft-clipped;",
+          Counter(c["expected"]["mapq"] for c in cs if c["expected"]).most_common(4))
+    print("local DP statistics:", STATS)
+
+
+def gen_ungapped(out, n_cases, seed=20261209):
+    """SwAligner::ungappedAlign (aligner_sw.cpp) as SwDriver::extendSeeds uses it by default (bt2_search.cpp doUngapped = true): with large gap penalties (--rdg/--rfg
+    100,50) the read cannot afford a gap at any minimum score, so every seed hit is tried ungapped on its diagonal; end-to-end (score may never fall below minsc) and local
+    (floored stretch, soft trimming, -1 = two distinct stretches -> the DP decides); `ungapped: false` = --no-ungapped."""
+    rng = random.Random(seed)
+    cases = []
+    gi = 0
+    while len(cases) < n_cases:
+        gl = rng.choice([600, 900, 1400])
+        g = make_genome(rng, gl, rng.choice([0, 3, 6]))
+        for _ in range(6):
+            if len(cases) >= n_cases: break
+            local = rng.random() < 0.5
+            big = rng.random() < 0.8
+            opts = dict(local=local, ungapped=rng.random() < 0.85)
+            if big: opts["rdg"] = [100, 50]; opts["rfg"] = [100, 50]
+            p = P(**{**opts, **({"rdg": (100, 50), "rfg": (100, 50)} if big else {})})
+            search = Search(g, p)
+            kind = rng.random()
+            L = 100 if (0.35 <= kind < 0.6 and local) else rng.choice([36, 50, 75, 100])
+            st = rng.randrange(0, gl - L - 10)
+            seg = list(g[st:st + L])
+            if kind < 0.35:
+                for _ in range(rng.choice([0, 1, 2, 4])):
+                    i = rng.randrange(L); seg[i] = rng.choice([c for c in "ACGT" if c != seg[i]])
+            elif kind < 0.6:                                   # a block of substitutions: two distinct local stretches
+                k = rng.randrange(11, 14) if (local and L == 100) else rng.randrange(3, 9)
+                i = rng.randrange(34, 40) if (local and L == 100) else rng.randrange(L // 4, L - L // 4 - k)
+                for j in range(i, i + k): seg[j] = rng.choice([c for c in "ACGT" if c != seg[j]])
+            elif kind < 0.75:                                  # an insertion / deletion: only the DP can align it
+                i = rng.randrange(10, L - 10)
+                if rng.random() < 0.5: del seg[i]
+                else: seg.insert(i, rng.choice("ACGT"))
+            read = "".join(seg)
+            if local:
+                read = junk(rng, rng.choice([0, 0, 5, 15])) + read + junk(rng, rng.choice([0, 0, 5, 15]))
+            if rng.random() < 0.1:
+                i = rng.randrange(len(read)); read = read[:i] + "N" + read[i + 1:]
+            if rng.random() < 0.5: read = rc(read)
+            name = f"ug{gi}_{len(cases)}"
+            qual = None
+            if rng.random() < 0.25:
+                qual = "".join(chr(33 + rng.randrange(2, 41)) for _ in read)
+            res = search.align(read, name, qual)
+            cases.append(dict(ref=g, read=read, name=name, qual=qual, opts=opts, expected=res))
+        gi += 1
+    with open(out, "w") as f:
+        for c in cases:
+            f.write(json.dumps(c) + "\n")
+    return cases
+
+
+if __name__ == "__main__" and sys.argv[1] == "gen_ungapped":
+    cs = gen_ungapped(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 140)
+    print(len(cs), "cases;", sum(1 for c in cs if c["expected"]), "aligned;", sum(1 for c in cs if c["opts"]["local"]), "local;", sum(1 for c in cs if not c["opts"]["ungapped"]), "--no-ungapped")
+    print("DP / ungapped statistics:", STATS)
+
+
+def gen_pairs_ee(out, n_cases, seed=20261210):
+    """R5-WP1: extendSeedsPaired end-to-end streaks. The anchor mate has K = 11-20 exact copies spread further apart than -X, so most exact hits find no mate:
+    `eeMode && prm.nEeFail >= maxEeStreak` (soft limit, D halved for pairs) and `mateStreaks_[i] >= maxMateStreak` (a range is abandoned after 10 failed mate
+    searches) decide which copies are tried; the mate-finding order is the shuffled range order, so the chosen concordant pair depends on both."""
+    rng = random.Random(seed)
+    cases = []
+    gi = 0
+    while len(cases) < n_cases:
+        L1 = rng.choice([36, 50]); L2 = rng.choice([36, 50])
+        unit1 = [rng.choice("ACGT") for _ in range(L1)]
+        ins = rng.randrange(max(L1, L2) + 60, 400)
+        mid = "".join(rng.choice("ACGT") for _ in range(ins - L1 - L2))
+        unit2 = "".join(rng.choice("ACGT") for _ in range(L2))      # the mate's sequence (forward strand of the fragment end)
+        k = rng.randrange(11, 21)
+        g = []
+        true_at = rng.randrange(k)
+        for c in range(k):
+            g += [rng.choice("ACGT") for _ in range(rng.randrange(560, 700))]
+            u = list(unit1)
+            if c != true_at and rng.random() < 0.3:
+                i = rng.randrange(L1); u[i] = rng.choice([x for x in "ACGT" if x != u[i]])
+            seg = "".join(u)
+            if c == true_at:
+                seg = "".join(unit1) + mid + unit2
+            g += list(seg)
+        g += [rng.choice("ACGT") for _ in range(100)]
+        g = "".join(g)
+        search = Search(g, P())
+        pe = PE(PE_FR, 0, 500)
+        for _ in range(3):
+            if len(cases) >= n_cases: break
+            f1 = "".join(unit1)
+            f2 = rc(unit2)
+            if rng.random() < 0.3: f1, f2 = f2, f1
+            name = f"pe{gi}_{len(cases)}"
+            res = align_pair(search, f1, f2, name + "/1", name + "/2", None, None, pe)
+            cases.append(dict(ref=g, read1=f1, read2=f2, name=name, minins=0, maxins=500, expected=res))
+        gi += 1
+    with open(out, "w") as f:
+        for c in cases:
+            f.write(json.dumps(c) + "\n")
+    return cases
+
+
+if __name__ == "__main__" and sys.argv[1] == "genpairs_ee":
+    cs = gen_pairs_ee(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 130)
+    from collections import Counter
+    print(Counter((c["expected"] or {}).get("kind", "none") for c in cs), "streak statistics:", {k: v for k, v in STATS.items() if k.startswith("ee_")})
+
+
+def gen_pairs_local(out, n_cases, seed=20261211):
+    """--local paired-end (R5-WP1): mates with soft-clipped flanks (adapters), mate rescue with the local DP in the -I/-X window, concordance on the aligned extents,
+    TLEN over the extended (soft-clipped) coordinates, local pair MAPQ (perfect and minimum scores summed), tightening with the summed perfect score."""
+    rng = random.Random(seed)
+    cases = []
+    gi = 0
+    while len(cases) < n_cases:
+        gl = rng.choice([1500, 2500, 4000])
+        g = make_genome(rng, gl, rng.choice([0, 3, 6, 10]))
+        search = Search(g, P(local=True))
+        pe = PE(PE_FR, 0, 500)
+        for _ in range(8):
+            if len(cases) >= n_cases: break
+            L1 = rng.choice([50, 75, 100]); L2 = rng.choice([50, 75, 100])
+            ins = rng.randrange(max(L1, L2) + 10, 480) if rng.random() < 0.85 else rng.randrange(520, 900)
+            st = rng.randrange(0, gl - ins - 5)
+            frag = g[st:st + ins]
+            kind = rng.random()
+            f1 = mutate_read(rng, frag, 0, L1, False, rng.choice([0, 0, 1, 2, 4]), 1 if 0.8 <= kind < 0.88 else 0, 1 if 0.88 <= kind < 0.95 else 0)
+            f2 = mutate_read(rng, frag, ins - L2, L2, True, rng.choice([0, 0, 1, 2, 4]), 0, 0)
+            f1 = junk(rng, rng.choice([0, 0, 6, 15])) + f1 + junk(rng, rng.choice([0, 0, 6, 15]))
+            f2 = junk(rng, rng.choice([0, 0, 6, 15])) + f2 + junk(rng, rng.choice([0, 0, 6, 15]))
+            if rng.random() < 0.15: f1, f2 = f2, f1
+            if rng.random() < 0.06:
+                f2 = "".join(rng.choice("ACGT") for _ in range(len(f2)))
+            name = f"lpair{gi}_{len(cases)}"
+            res = align_pair(search, f1, f2, name + "/1", name + "/2", None, None, pe)
+            cases.append(dict(ref=g, read1=f1, read2=f2, name=name, minins=0, maxins=500, expected=res))
+        gi += 1
+    with open(out, "w") as f:
+        for c in cases:
+            f.write(json.dumps(c) + "\n")
+    return cases
+
+
+if __name__ == "__main__" and sys.argv[1] == "genpairs_local":
+    cs = gen_pairs_local(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 130)
+    from collections import Counter
+    print(Counter((c["expected"] or {}).get("kind", "none") for c in cs), "soft-clipped mates:",
+          sum(1 for c in cs if c["expected"] and c["expected"]["kind"] != "UP" and ("S" in c["expected"]["mate1"]["cigar"] or "S" in c["expected"]["mate2"]["cigar"])))

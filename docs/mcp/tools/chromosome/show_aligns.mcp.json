@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "show_aligns",
+  "serverName": "Chromosome",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "GenomeAssemblyAnalyzer.ShowAligns",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ShowCoords.cs#L1230",
+  "description": "MUMmer 4.0.1 show-aligns: the pairwise alignments of one (reference id, query id) record of a delta file as text. Each alignment prints '-- BEGIN alignment [ +1 sR - eR | +1 sQ - eQ ]' (frames +1..+3 / -1..-3), then blocks of the reference line, the query line and the mark line under them with a position prefix and position markers every markerWidth columns. Nucmer: '^' marks a mismatch or an indel ('.' is the gap symbol); promer: the amino acid of the frame is repeated where both agree, '+' marks a similar pair (matrix score > 0 in BLOSUM45/62/80 by matrixType), amino-acid sequences are the six-frame translation (esttrans table). Sequences are lower-cased FASTA records (id = header up to the first space or tab). screenWidth defaults to 60 (non-terminal stdout), must exceed 12; sortByReference / sortByQuery order the alignments by the delta start coordinate; colorize emits ANSI colours for nucleotide bases.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "deltaText": {
+        "type": "string",
+        "description": "Delta file text (NUCMER or PROMER). (default: )"
+      },
+      "referenceId": {
+        "type": "string",
+        "description": "Reference sequence id of the delta record. (default: )"
+      },
+      "queryId": {
+        "type": "string",
+        "description": "Query sequence id of the delta record. (default: )"
+      },
+      "reference": {
+        "type": "array",
+        "description": "Reference sequences (id, DNA). (default: )"
+      },
+      "query": {
+        "type": "array",
+        "description": "Query sequences (id, DNA). (default: )"
+      },
+      "sortByQuery": {
+        "type": "boolean",
+        "description": "-q: sort alignments by the query start coordinate. (default: false)"
+      },
+      "sortByReference": {
+        "type": "boolean",
+        "description": "-r: sort alignments by the reference start coordinate. (default: false)"
+      },
+      "screenWidth": {
+        "type": "integer",
+        "description": "-w: screen width (> 12; default 60)."
+      },
+      "markerWidth": {
+        "type": "integer",
+        "description": "-m: space between markers (default 10, 0 disables). (default: 10)"
+      },
+      "colorize": {
+        "type": "boolean",
+        "description": "-c: colour bases with ANSI escape codes. (default: false)"
+      },
+      "matrixType": {
+        "type": "integer",
+        "description": "-x: scoring matrix of the promer similarity marks: 1 BLOSUM45, 2 BLOSUM62 (default), 3 BLOSUM80. (default: 2)"
+      }
+    },
+    "required": []
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "text": {
+        "type": "string"
+      },
+      "warnings": {
+        "type": "array"
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 4001,
+      "message": "Invalid argument (empty or malformed delta text, option out of range, unknown reference / query id, a sequence shorter than the delta walks)"
+    }
+  ],
+  "examples": []
+}
