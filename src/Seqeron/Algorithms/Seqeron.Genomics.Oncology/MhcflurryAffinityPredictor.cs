@@ -1,3 +1,4 @@
+using Seqeron.Genomics.Infrastructure;
 using System.Buffers.Binary;
 
 namespace Seqeron.Genomics.Oncology;
@@ -105,30 +106,29 @@ public static class MhcflurryAffinityPredictor
     // BLOSUM62_MATRIX from mhcflurry/amino_acid.py, re-indexed to AminoAcidOrder. Row i = encoding vector for
     // residue AminoAcidOrder[i]. The X row is all-zero except the X column (=1), and all other rows have 0 in
     // the X column (per the source matrix).
-    private static readonly sbyte[][] Blosum62 =
-    [
-        /* A */ [ 4, 0,-2,-1,-2, 0,-2,-1,-1,-1,-1,-2,-1,-1,-1, 1, 0, 0,-3,-2, 0],
-        /* C */ [ 0, 9,-3,-4,-2,-3,-3,-1,-3,-1,-1,-3,-3,-3,-3,-1,-1,-1,-2,-2, 0],
-        /* D */ [-2,-3, 6, 2,-3,-1,-1,-3,-1,-4,-3, 1,-1, 0,-2, 0,-1,-3,-4,-3, 0],
-        /* E */ [-1,-4, 2, 5,-3,-2, 0,-3, 1,-3,-2, 0,-1, 2, 0, 0,-1,-2,-3,-2, 0],
-        /* F */ [-2,-2,-3,-3, 6,-3,-1, 0,-3, 0, 0,-3,-4,-3,-3,-2,-2,-1, 1, 3, 0],
-        /* G */ [ 0,-3,-1,-2,-3, 6,-2,-4,-2,-4,-3, 0,-2,-2,-2, 0,-2,-3,-2,-3, 0],
-        /* H */ [-2,-3,-1, 0,-1,-2, 8,-3,-1,-3,-2, 1,-2, 0, 0,-1,-2,-3,-2, 2, 0],
-        /* I */ [-1,-1,-3,-3, 0,-4,-3, 4,-3, 2, 1,-3,-3,-3,-3,-2,-1, 3,-3,-1, 0],
-        /* K */ [-1,-3,-1, 1,-3,-2,-1,-3, 5,-2,-1, 0,-1, 1, 2, 0,-1,-2,-3,-2, 0],
-        /* L */ [-1,-1,-4,-3, 0,-4,-3, 2,-2, 4, 2,-3,-3,-2,-2,-2,-1, 1,-2,-1, 0],
-        /* M */ [-1,-1,-3,-2, 0,-3,-2, 1,-1, 2, 5,-2,-2, 0,-1,-1,-1, 1,-1,-1, 0],
-        /* N */ [-2,-3, 1, 0,-3, 0, 1,-3, 0,-3,-2, 6,-2, 0, 0, 1, 0,-3,-4,-2, 0],
-        /* P */ [-1,-3,-1,-1,-4,-2,-2,-3,-1,-3,-2,-2, 7,-1,-2,-1,-1,-2,-4,-3, 0],
-        /* Q */ [-1,-3, 0, 2,-3,-2, 0,-3, 1,-2, 0, 0,-1, 5, 1, 0,-1,-2,-2,-1, 0],
-        /* R */ [-1,-3,-2, 0,-3,-2, 0,-3, 2,-2,-1, 0,-2, 1, 5,-1,-1,-3,-3,-2, 0],
-        /* S */ [ 1,-1, 0, 0,-2, 0,-1,-2, 0,-2,-1, 1,-1, 0,-1, 4, 1,-2,-3,-2, 0],
-        /* T */ [ 0,-1,-1,-1,-2,-2,-2,-1,-1,-1,-1, 0,-1,-1,-1, 1, 5, 0,-2,-2, 0],
-        /* V */ [ 0,-1,-3,-2,-1,-3,-3, 3,-2, 1, 1,-3,-2,-2,-3,-2, 0, 4,-3,-1, 0],
-        /* W */ [-3,-2,-4,-3, 1,-2,-2,-3,-3,-2,-1,-4,-4,-2,-3,-3,-2,-3,11, 2, 0],
-        /* Y */ [-2,-2,-3,-2, 3,-3, 2,-1,-2,-1,-1,-2,-3,-1,-2,-2,-2,-1, 2, 7, 0],
-        /* X */ [ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-    ];
+    private static readonly sbyte[][] Blosum62 = BuildBlosum62();
+
+    // The 20 x 20 block is the canonical SubstitutionMatrix.Blosum62 (cell-for-cell pinned by Blosum62_CopiesInventory_WP97_Tests); the X row / column is
+    // mhcflurry's own one-hot padding, not the NCBI X scores.
+    private static sbyte[][] BuildBlosum62()
+    {
+        var table = new sbyte[AminoAcidOrder.Length][];
+        for (int i = 0; i < table.Length; i++)
+        {
+            table[i] = new sbyte[AminoAcidOrder.Length];
+            for (int j = 0; j < table.Length; j++)
+            {
+                int cell;
+                if (i == table.Length - 1 || j == table.Length - 1)
+                    cell = i == j ? 1 : 0;
+                else
+                    cell = SubstitutionMatrix.Blosum62.GetScore(AminoAcidOrder[i], AminoAcidOrder[j]);
+                table[i][j] = (sbyte)cell;
+            }
+        }
+
+        return table;
+    }
 
     private static readonly int[] AminoAcidIndex = BuildAminoAcidIndex();
 
