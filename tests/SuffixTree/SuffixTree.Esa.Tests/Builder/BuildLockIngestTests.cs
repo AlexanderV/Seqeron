@@ -98,10 +98,10 @@ public sealed class BuildLockIngestTests
         using var scratchDir = new TempDir();
         string scratch = scratchDir.Sub("scratch");
         using var hold = new Hold();
-        var seam = new EsaBuildSeam { Experiment = o => o with { TextBlockSymbols = 64 } };
+        Func<SesaBuildOptions, SesaBuildOptions> tune = o => o with { TextBlockSymbols = 64 };
         EsaBuildOptions options = BuilderSupport.Quick(o => o with { ScratchDirectory = scratch });
         Directory.CreateDirectory(scratch);
-        Task<EsaBuildResult> first = Task.Run(() => EsaIndexBuilder.BuildWith(IIndexInput.FromStream(new BlockingStream(Latin1(s_text), blockAtRead, hold)), c.Target, options, null, seam, CancellationToken.None));
+        Task<EsaBuildResult> first = Task.Run(() => MappedBuild.Run(IIndexInput.FromStream(new BlockingStream(Latin1(s_text), blockAtRead, hold)), c.Target, options, null, CancellationToken.None, tune));
         try
         {
             hold.AwaitReached();
@@ -139,18 +139,15 @@ public sealed class BuildLockIngestTests
         byte[] reference = Solo(IIndexInput.FromFasta(fa), BuilderSupport.Quick());
         using var hold = new Hold();
         int blocks = 0;
-        var seam = new EsaBuildSeam
+        Func<SesaBuildOptions, SesaBuildOptions> tune = o => o with
         {
-            Experiment = o => o with
-            {
-                TextBlockSymbols = 64,
-                BetweenPasses = at == "between the passes" ? hold.Wait : null,
-                Progress = at == "inside pass 1" ? (phase, fraction) => { if (phase == EsaBuildPhase.Scan && fraction > 0 && fraction < 1 && Interlocked.Increment(ref blocks) == 3) hold.Wait(); } : null,
-            },
+            TextBlockSymbols = 64,
+            BetweenPasses = at == "between the passes" ? hold.Wait : null,
+            Progress = at == "inside pass 1" ? (phase, fraction) => { if (phase == EsaBuildPhase.Scan && fraction > 0 && fraction < 1 && Interlocked.Increment(ref blocks) == 3) hold.Wait(); } : null,
         };
         string ingest = Path.Combine(scratch ?? c.OutDir, "x.sesa.tmp.in");
         string[] roots = scratch is null ? [c.OutDir] : [scratch, c.OutDir];
-        Task<EsaBuildResult> first = Task.Run(() => EsaIndexBuilder.BuildWith(IIndexInput.FromFasta(fa), c.Target, options, null, seam, CancellationToken.None));
+        Task<EsaBuildResult> first = Task.Run(() => MappedBuild.Run(IIndexInput.FromFasta(fa), c.Target, options, null, CancellationToken.None, tune));
         try
         {
             hold.AwaitReached();
@@ -186,8 +183,8 @@ public sealed class BuildLockIngestTests
         string targetA = Path.Combine(a, "x.sesa"), targetB = Path.Combine(b, "x.sesa");
         EsaBuildOptions options = BuilderSupport.Quick(o => o with { ScratchDirectory = scratch });
         using var hold = new Hold();
-        var seam = new EsaBuildSeam { Experiment = o => o with { TextBlockSymbols = 64 } };
-        Task<EsaBuildResult> first = Task.Run(() => EsaIndexBuilder.BuildWith(IIndexInput.FromStream(new BlockingStream(Latin1(s_text), 2, hold)), targetA, options, null, seam, CancellationToken.None));
+        Func<SesaBuildOptions, SesaBuildOptions> tune = o => o with { TextBlockSymbols = 64 };
+        Task<EsaBuildResult> first = Task.Run(() => MappedBuild.Run(IIndexInput.FromStream(new BlockingStream(Latin1(s_text), 2, hold)), targetA, options, null, CancellationToken.None, tune));
         try
         {
             hold.AwaitReached();

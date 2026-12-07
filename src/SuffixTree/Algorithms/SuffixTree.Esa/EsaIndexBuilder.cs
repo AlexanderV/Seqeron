@@ -47,10 +47,6 @@ public static class EsaIndexBuilder
     /// <exception cref="InvalidOperationException">The input changed between the two passes over it.</exception>
     /// <exception cref="OperationCanceledException">The token was cancelled (the cleanup is done and nothing is published).</exception>
     public static EsaBuildResult Build(IIndexInput input, string target, EsaBuildOptions? options = null, IProgress<EsaBuildProgress>? progress = null, CancellationToken cancellation = default)
-        => BuildWith(input, target, options, progress, null, cancellation);
-
-    /// <summary>The facade with the experiment knobs of the internal builder (the tests of the facade families and nothing else use it).</summary>
-    internal static EsaBuildResult BuildWith(IIndexInput input, string target, EsaBuildOptions? options, IProgress<EsaBuildProgress>? progress, EsaBuildSeam? seam, CancellationToken cancellation)
     {
         long start = Stopwatch.GetTimestamp();
         ArgumentNullException.ThrowIfNull(input);
@@ -59,24 +55,26 @@ public static class EsaIndexBuilder
         ValidateArguments(input, target, options);
         cancellation.ThrowIfCancellationRequested(); // before anything is created, and before a file is looked at
         ValidateEnvironment(input, target, options);
-
-        SesaBuildOptions mapped = new()
-        {
-            Threads = options.Threads,
-            Resume = options.Resume,
-            Fsync = options.Fsync,
-            WorkDirectory = options.ScratchDirectory,
-            IncludePsi = options.IncludePsi,
-            IncludeRmq = options.IncludeRmq,
-            ChildCodec = options.ChildCodec is { } codec ? (ChildCodec)(int)codec : null,
-            Cancellation = cancellation,
-            Progress = progress is null ? null : new ProgressSink(progress, start, seam?.ProgressInterval ?? ReportInterval).Report,
-        };
-        if (seam?.Experiment is { } experiment) mapped = experiment(mapped);
-        SesaBuildResult built = SesaBuilder.Build(input, target, mapped);
-        seam?.Observe?.Invoke(built);
-        return ToResult(built);
+        return ToResult(SesaBuilder.Build(input, target, ToInternal(options, progress, start, cancellation)));
     }
+
+    /// <summary>The options of the internal builder that a call of <see cref="Build"/> makes of the options of the caller (the part of the call that is the facade's own: the internal builder is the builder, the tests of its families call it with these options and a tuning of their own).</summary>
+    /// <param name="options">The caller's options.</param>
+    /// <param name="progress">The caller's callback, or null: the builder is then given no reporter.</param>
+    /// <param name="start">The timestamp (<see cref="Stopwatch.GetTimestamp"/>) from which the elapsed time of the reports is counted.</param>
+    /// <param name="cancellation">The caller's token.</param>
+    internal static SesaBuildOptions ToInternal(EsaBuildOptions options, IProgress<EsaBuildProgress>? progress, long start, CancellationToken cancellation) => new()
+    {
+        Threads = options.Threads,
+        Resume = options.Resume,
+        Fsync = options.Fsync,
+        WorkDirectory = options.ScratchDirectory,
+        IncludePsi = options.IncludePsi,
+        IncludeRmq = options.IncludeRmq,
+        ChildCodec = options.ChildCodec is { } codec ? (ChildCodec)(int)codec : null,
+        Cancellation = cancellation,
+        Progress = progress is null ? null : new ProgressSink(progress, start, ReportInterval).Report,
+    };
 
     /// <summary>The rules that need no file: the form of the target, the values of the options and what the combination of input and options asks for.</summary>
     private static void ValidateArguments(IIndexInput input, string target, EsaBuildOptions options)
@@ -164,7 +162,8 @@ public static class EsaIndexBuilder
         }
     }
 
-    private static EsaBuildResult ToResult(SesaBuildResult r)
+    /// <summary>The result of the call that <see cref="Build"/> returns, from the result of the internal builder.</summary>
+    internal static EsaBuildResult ToResult(SesaBuildResult r)
     {
         SesaPhaseSeconds s = r.Seconds;
         return new EsaBuildResult(
@@ -218,17 +217,4 @@ public static class EsaIndexBuilder
             _target.Report(new EsaBuildProgress(phase, Math.Clamp(fraction, 0.0, 1.0), Stopwatch.GetElapsedTime(_start, now)));
         }
     }
-}
-
-/// <summary>What the tests of the facade add to a call of <see cref="EsaIndexBuilder.BuildWith"/>: the experiment knobs of the internal builder, the interval of the reports inside a phase, and a look at what the internal builder reports.</summary>
-internal sealed record EsaBuildSeam
-{
-    /// <summary>Changes the options that the facade made for the internal builder (tunings, hooks, guards).</summary>
-    internal Func<SesaBuildOptions, SesaBuildOptions>? Experiment { get; init; }
-
-    /// <summary>The least time between two reports inside a phase; null is the interval of the contract (a quarter of a second).</summary>
-    internal TimeSpan? ProgressInterval { get; init; }
-
-    /// <summary>Receives what the internal builder reports, before the facade makes its result of it (the tests compare the two field by field).</summary>
-    internal Action<SesaBuildResult>? Observe { get; init; }
 }

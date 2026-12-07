@@ -7,8 +7,10 @@ namespace SuffixTree.Esa.Tests.Builder;
 
 /// <summary>
 /// The families of tests of the internal builder, run again through the public builder (work package S2.12, test (h), gate 5): the identity of the container for tiny geometries of every stage, the failure at every hook point, the resume after a kill at every hook point,
-/// the stream spool and the FASTA input, the scratch directory and its ledger. The facade cannot name a hook or a tuning, so these tests use the internal seam <c>EsaIndexBuilder.BuildWith</c> that hands the options that the facade made to a function of the test: everything
-/// else, the validation, the mapping of the options, the lock, the cancellation and the progress plumbing, the cleanup and the result, is the code of the public call. The original tests of the internal builder are unchanged.
+/// the stream spool and the FASTA input, the scratch directory and its ledger. The public call cannot name a hook or a tuning, and production code has no seam for them (work package S2.12b, item 1c: the seam of the first version is gone), so these tests run the internal builder
+/// with the options that <c>EsaIndexBuilder.ToInternal</c> makes of the options of the caller (the function that <c>Build</c> itself calls: the mapping of every option, the token, the progress sink) and the tuning and the hooks of the test, and make the result with
+/// <c>EsaIndexBuilder.ToResult</c> (<see cref="MappedBuild"/>). What these runs do not go through is the validation of the public call and its order, the lock aside (the internal builder takes it): the tests of the validation and the end-to-end tests of <c>Build</c> at the default
+/// tunings (the options, the result, the progress, the cancellation, the lock, the five containers of the vectors) pin those. The original tests of the internal builder are unchanged.
 /// </summary>
 [TestFixture]
 public sealed class FacadeFamiliesTests
@@ -30,7 +32,7 @@ public sealed class FacadeFamiliesTests
     };
 
     private static EsaBuildResult Build(ResumeCase c, EsaBuildOptions options, Func<SesaBuildOptions, SesaBuildOptions> experiment, IIndexInput? input = null, IProgress<EsaBuildProgress>? progress = null)
-        => EsaIndexBuilder.BuildWith(input ?? IIndexInput.FromTextFile(c.Input), c.Target, options, progress, new EsaBuildSeam { Experiment = experiment }, CancellationToken.None);
+        => MappedBuild.Run(input ?? IIndexInput.FromTextFile(c.Input), c.Target, options, progress, CancellationToken.None, experiment);
 
     // ------------------------------------------------------------------ the identity of the container
 
@@ -237,20 +239,31 @@ public sealed class FacadeFamiliesTests
     }
 
     [Test]
-    public void TheBuilderOptionsThatTheFacadeSets_ReachTheInternalBuilder()
+    public void EveryOptionOfTheFacade_ReachesTheInternalOptions_ThroughTheMapping_AndTheDefaultsAreTheDefaultsOfTheBuilder()
     {
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        var options = new EsaBuildOptions { Threads = 3, Resume = false, Fsync = false, ScratchDirectory = "/some/scratch", IncludePsi = false, IncludeRmq = true, ChildCodec = EsaChildCodec.Packed };
+        SesaBuildOptions seen = EsaIndexBuilder.ToInternal(options, null, start, CancellationToken.None);
+        Assert.That((seen.Threads, seen.Resume, seen.Fsync, seen.WorkDirectory, seen.IncludePsi, seen.IncludeRmq, seen.ChildCodec), Is.EqualTo((3, false, false, "/some/scratch", false, true, (ChildCodec?)ChildCodec.Packed)));
+        SesaBuildOptions again = EsaIndexBuilder.ToInternal(new EsaBuildOptions { Resume = true, ChildCodec = EsaChildCodec.Tagged }, null, start, CancellationToken.None);
+        Assert.That((again.Threads, again.Resume, again.Fsync, again.WorkDirectory, again.IncludePsi, again.IncludeRmq, again.ChildCodec), Is.EqualTo((4, true, true, (string?)null, true, false, (ChildCodec?)ChildCodec.Tagged)), "the defaults of the options, and the other values");
+        // one value at a time: a mapping that swapped two of the flags, or dropped one, shows
+        Assert.That(EsaIndexBuilder.ToInternal(new EsaBuildOptions { Threads = 9 }, null, start, CancellationToken.None).Threads, Is.EqualTo(9));
+        Assert.That(EsaIndexBuilder.ToInternal(new EsaBuildOptions { Resume = true }, null, start, CancellationToken.None), Has.Property(nameof(SesaBuildOptions.Resume)).True.And.Property(nameof(SesaBuildOptions.IncludeRmq)).False);
+        Assert.That(EsaIndexBuilder.ToInternal(new EsaBuildOptions { Fsync = false }, null, start, CancellationToken.None).Fsync, Is.False);
+        Assert.That(EsaIndexBuilder.ToInternal(new EsaBuildOptions { IncludePsi = false }, null, start, CancellationToken.None), Has.Property(nameof(SesaBuildOptions.IncludePsi)).False.And.Property(nameof(SesaBuildOptions.IncludeRmq)).False);
+        Assert.That(EsaIndexBuilder.ToInternal(new EsaBuildOptions { IncludeRmq = true }, null, start, CancellationToken.None), Has.Property(nameof(SesaBuildOptions.IncludeRmq)).True.And.Property(nameof(SesaBuildOptions.IncludePsi)).True);
+        Assert.That(EsaIndexBuilder.ToInternal(new EsaBuildOptions { ChildCodec = EsaChildCodec.Tagged }, null, start, CancellationToken.None).ChildCodec, Is.EqualTo(ChildCodec.Tagged));
+        Assert.That(EsaIndexBuilder.ToInternal(new EsaBuildOptions { ChildCodec = EsaChildCodec.Packed }, null, start, CancellationToken.None).ChildCodec, Is.EqualTo(ChildCodec.Packed));
+        Assert.That(EsaIndexBuilder.ToInternal(new EsaBuildOptions(), null, start, CancellationToken.None).ChildCodec, Is.Null, "no codec asked for: the builder chooses by the length");
+        // and end to end: the options that change what the container holds reach the build (the container of the public call at the default tunings)
         using var c = new ResumeCase(s_text);
         string work = Directory.CreateTempSubdirectory("esa-work-").FullName;
         try
         {
-            SesaBuildOptions? seen = null;
-            var options = new EsaBuildOptions { Threads = 3, Resume = false, Fsync = false, ScratchDirectory = work, IncludePsi = false, IncludeRmq = true, ChildCodec = EsaChildCodec.Packed };
-            EsaIndexBuilder.BuildWith(IIndexInput.FromMemory(Encoding.Latin1.GetBytes(s_text)), c.Target, options, null, new EsaBuildSeam { Experiment = o => { seen = o; return o; } }, CancellationToken.None);
-            Assert.That(seen, Is.Not.Null);
-            Assert.That((seen!.Threads, seen.Resume, seen.Fsync, seen.WorkDirectory, seen.IncludePsi, seen.IncludeRmq, seen.ChildCodec), Is.EqualTo((3, false, false, work, false, true, (ChildCodec?)ChildCodec.Packed)));
-            File.Delete(c.Target);
-            EsaIndexBuilder.BuildWith(IIndexInput.FromTextFile(c.Input), c.Target, new EsaBuildOptions { Resume = true, ChildCodec = EsaChildCodec.Tagged }, null, new EsaBuildSeam { Experiment = o => { seen = o; return o; } }, CancellationToken.None);
-            Assert.That((seen.Threads, seen.Resume, seen.Fsync, seen.WorkDirectory, seen.IncludePsi, seen.IncludeRmq, seen.ChildCodec), Is.EqualTo((4, true, true, (string?)null, true, false, (ChildCodec?)ChildCodec.Tagged)), "the defaults of the options, and the other values");
+            EsaBuildResult r = EsaIndexBuilder.Build(IIndexInput.FromMemory(Encoding.Latin1.GetBytes(s_text)), c.Target, new EsaBuildOptions { Threads = 3, Fsync = false, ScratchDirectory = work, IncludePsi = false, IncludeRmq = true, ChildCodec = EsaChildCodec.Packed });
+            Assert.That((r.IncludesPsi, r.IncludesRmq), Is.EqualTo((false, true)));
+            Assert.That(BuilderSupport.ReadAll(c.Target), Is.EqualTo(BuilderSupport.Reference(s_text, psi: false, rmq: true, ChildCodec.Packed)), "the container has what the options asked for, built as the internal builder builds it");
         }
         finally
         {

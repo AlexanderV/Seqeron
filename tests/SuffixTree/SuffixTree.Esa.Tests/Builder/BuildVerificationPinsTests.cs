@@ -36,8 +36,7 @@ public sealed class BuildVerificationPinsTests
                 cts.Cancel();
             }
         });
-        var seam = new EsaBuildSeam { ProgressInterval = TimeSpan.Zero, Experiment = o => o with { TextBlockSymbols = 64 } };
-        OperationCanceledException? e = Assert.Throws<OperationCanceledException>(() => EsaIndexBuilder.BuildWith(IIndexInput.FromMemory(Encoding.Latin1.GetBytes(s_text)), c.Target, BuilderSupport.Quick(), progress, seam, cts.Token));
+        OperationCanceledException? e = Assert.Throws<OperationCanceledException>(() => MappedBuild.Run(IIndexInput.FromMemory(Encoding.Latin1.GetBytes(s_text)), c.Target, BuilderSupport.Quick(), progress, cts.Token, o => o with { TextBlockSymbols = 64 }, progressInterval: TimeSpan.Zero));
         Assert.That(e!.CancellationToken, Is.EqualTo(cts.Token));
         Assert.That(requested, Is.True, $"the request was made inside the pass {pass}");
         Assert.That(afterRequest, Is.Zero, "no block of the pass was begun after the request: the next block looks at the token before it reports");
