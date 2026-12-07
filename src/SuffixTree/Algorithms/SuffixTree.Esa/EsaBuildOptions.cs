@@ -16,10 +16,12 @@ public enum EsaChildCodec
 /// </summary>
 public sealed record EsaBuildOptions
 {
-    /// <summary>The largest value of <see cref="Threads"/>: a thread per core is the useful range, and more than this is taken for a mistake.</summary>
-    public const int MaxThreads = 256;
-
-    /// <summary>The worker threads of the phases that sort and scan in parallel (PH1 to PH4); the calling thread is one of them. From 1 to <see cref="MaxThreads"/>; the default is 4. The memory of the build does not grow with it beyond the bound of the builder (RssAnon at most 320 MB at every length with four threads).</summary>
+    /// <summary>
+    /// The upper bound of the worker threads of the phases that sort and scan in parallel (PH1 to PH4); the calling thread is one of them. At least 1; the default is 4. <b>It is an upper bound, not a promise.</b> The memory of the build is the invariant (RssAnon at most 320 MB at every length)
+    /// and the number of threads is a performance parameter: the builder uses, in every parallel phase, the smaller of this value and the number of workers that the memory bound of the phase allows. A worker of the sort phases holds buffers of 24 bytes per record of a bucket out of an arena of
+    /// 160 MiB per phase, which at the default sizes is 24 MiB, so that six workers is the most that PH1 and PH2 / PH3 run at the default sizes, however large the value (PH4 runs two, whatever the value above 2; the later phases and the checksums run on the calling thread). The value is not capped otherwise
+    /// and no value but one below 1 is refused; a value larger than the machine's cores is no faster. <see cref="EsaBuildResult.ThreadsUsed"/> says how many workers the build used. The container is the same bytes whatever the value.
+    /// </summary>
     public int Threads { get; init; } = 4;
 
     /// <summary>

@@ -778,6 +778,7 @@ internal static class SesaBuilder
                 DocMapRecords = docMapRecords,
                 DocMapBytes = docMapLength,
                 SpoolBytes = ingest.SpoolBytes,
+                ThreadsUsed = Math.Max(1, Math.Max(Math.Max(sa.Ph1Workers, sa.Ph23Workers), lcp.Lcp.Workers)), // a stage that a resumed build found done started no worker
             };
         }
         finally

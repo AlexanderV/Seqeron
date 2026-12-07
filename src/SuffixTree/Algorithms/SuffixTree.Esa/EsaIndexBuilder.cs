@@ -39,7 +39,7 @@ public static class EsaIndexBuilder
     /// <returns>What the build made and cost.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="input"/> or <paramref name="target"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="target"/> is empty, names a directory or a file that is the input, or its directory does not exist; <paramref name="input"/> is not an input that <see cref="IIndexInput"/> made; the options name a scratch directory that does not exist, is a file or cannot be written to, or ask for a combination that the builder does not make (<see cref="EsaBuildOptions.IncludeRmq"/> or a stream input with <see cref="EsaBuildOptions.Resume"/>; a stream input without <see cref="EsaBuildOptions.ScratchDirectory"/>).</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><see cref="EsaBuildOptions.Threads"/> or <see cref="EsaBuildOptions.ChildCodec"/> has a value outside its range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="EsaBuildOptions.Threads"/> is below 1 or <see cref="EsaBuildOptions.ChildCodec"/> is not a member of <see cref="EsaChildCodec"/>.</exception>
     /// <exception cref="FileNotFoundException">The input file does not exist.</exception>
     /// <exception cref="NotSupportedException">The text has more than <see cref="IndexLimits.MaxContainer4"/> letters (the message names the limit), or <see cref="EsaChildCodec.Tagged"/> was asked for a text of 2^30 letters or more.</exception>
     /// <exception cref="IOException">Another build of the target holds its lock (the message names the target and the lock file); the disk has not room for the build; a file cannot be created or written.</exception>
@@ -83,7 +83,7 @@ public static class EsaIndexBuilder
         if (string.IsNullOrWhiteSpace(target)) throw new ArgumentException("the target path is empty", nameof(target));
         if (target.Contains('\0', StringComparison.Ordinal)) throw new ArgumentException("the target path holds a null character", nameof(target));
         if (target[^1] == Path.DirectorySeparatorChar || target[^1] == Path.AltDirectorySeparatorChar) throw new ArgumentException($"the target {target} ends in a directory separator: it must name the container file", nameof(target));
-        if (options.Threads < 1 || options.Threads > EsaBuildOptions.MaxThreads) throw new ArgumentOutOfRangeException(nameof(options), options.Threads, $"EsaBuildOptions.Threads is {options.Threads}: it is from 1 to {EsaBuildOptions.MaxThreads}");
+        if (options.Threads < 1) throw new ArgumentOutOfRangeException(nameof(options), options.Threads, $"EsaBuildOptions.Threads is {options.Threads}: it is the upper bound of the worker threads and must be at least 1 (the builder uses fewer when the memory bound allows fewer: EsaBuildResult.ThreadsUsed)");
         if (options.ChildCodec is { } codec && !Enum.IsDefined(codec)) throw new ArgumentOutOfRangeException(nameof(options), (int)codec, $"EsaBuildOptions.ChildCodec is {(int)codec}: not a member of EsaChildCodec");
         if (options.IncludeRmq && options.Resume) throw new ArgumentException("EsaBuildOptions.IncludeRmq cannot be combined with EsaBuildOptions.Resume: a resumable build does not record the RMQ section", nameof(options));
         if (input is StreamInput)

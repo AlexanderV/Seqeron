@@ -216,6 +216,17 @@ public sealed class BuildThreadsTests
     }
 
     [Test]
+    public void ThePh4Workers_AreBoundedByTheArenaCapAlready_TwoAtTheDefaultSizes_AndNotRaisedByTheThreads()
+    {
+        // PH4 (B2) has had its own bound since S2.14 (77 MB per task at the reference geometry, 160 MiB of arena): this package leaves it as it is, and ThreadsUsed reports what it ran
+        foreach (int threads in new[] { 1, 2, 4, 64, int.MaxValue })
+        {
+            LcpChildParameters p = LcpChildRules.Resolve(100_000_000, new LcpChildOptions { ScratchDir = "x", Threads = threads });
+            Assert.That(p.LcpWorkers, Is.EqualTo(Math.Min(threads, 2)), $"{threads} threads");
+        }
+    }
+
+    [Test]
     public void TheBoundOfTheMemory_IsExactlyTheCapOverTheFootprintOfAWorker_ToTheByte_AndNeverBelowOne()
     {
         const long worker = 24L * (1 << 20);
