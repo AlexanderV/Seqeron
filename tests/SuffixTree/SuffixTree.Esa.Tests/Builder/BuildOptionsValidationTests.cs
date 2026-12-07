@@ -103,13 +103,24 @@ public sealed class BuildOptionsValidationTests
     [TestCase(1)]
     [TestCase(256)]
     [TestCase(257)]
-    [TestCase(int.MaxValue)]
     public void TheLimitsOfThreads_AreAccepted(int threads)
     {
         using var c = new ResumeCase(s_text);
         EsaBuildResult r = EsaIndexBuilder.Build(IIndexInput.FromTextFile(c.Input), c.Target, new EsaBuildOptions { Threads = threads, Fsync = false });
         Assert.That(r.TextLength, Is.EqualTo(s_text.Length));
         Assert.That(BuilderSupport.ReadAll(c.Target), Is.EqualTo(BuilderSupport.Reference(s_text)));
+    }
+
+    [Test]
+    public void AThreadCountOfIntMaxValue_PassesTheValidation_ItIsAnUpperBoundAndNotARange()
+    {
+        // proved without a build (a mutant that does not bound the workers would start two billion threads): the arguments are validated first, then the token is looked at; a token that is cancelled says that the value passed
+        using var c = new ResumeCase(s_text);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        string before = BuilderSupport.Snapshot(c.OutDir);
+        Assert.Throws<OperationCanceledException>(() => EsaIndexBuilder.Build(IIndexInput.FromTextFile(c.Input), c.Target, new EsaBuildOptions { Threads = int.MaxValue }, null, cts.Token));
+        Assert.That(BuilderSupport.Snapshot(c.OutDir), Is.EqualTo(before));
     }
 
     [TestCase(2)]

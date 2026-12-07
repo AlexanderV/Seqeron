@@ -183,7 +183,6 @@ public sealed class BuildThreadsTests
 
     [TestCase(257)]
     [TestCase(1000)]
-    [TestCase(int.MaxValue)]
     public void ANumberOfThreadsAboveTheOldLimitOf256_IsAcceptedAndBounded_TheBuilderStartsNoMoreWorkersThanTheMemoryAllows(int threads)
     {
         // S2.12 refused 257 and more (EsaBuildOptions.MaxThreads); the number of threads is a performance parameter and the memory is the invariant
