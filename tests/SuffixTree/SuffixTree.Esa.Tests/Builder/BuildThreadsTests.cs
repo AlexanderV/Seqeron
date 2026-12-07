@@ -249,6 +249,30 @@ public sealed class BuildThreadsTests
         Assert.That(Resolve(160L << 20, 256, new SaBuildTuning { BucketCapacity = 2 << 20 }).DcsWorkers, Is.EqualTo(6), "and PH1 does not hold them");
     }
 
+    /// <summary>
+    /// The phases have their own bounds: the sample buckets of PH1 and the leaf buckets of PH2 / PH3 are sized by tunings of their own, and PH4 has the number of workers of its own. With an arena cap of 200,000 bytes and eight threads, buckets of 4,096 records (98,304 bytes
+    /// per worker) hold two workers and buckets of 64 records (1,536 bytes) hold the eight; <c>ThreadsUsed</c> is the largest of the three phases, whichever it is (the default sizes give PH1 and PH2 / PH3 the same bound, so a build at those sizes cannot tell which phase was counted).
+    /// </summary>
+    [TestCase(4096, 64, 1, 2, 8, 8)]
+    [TestCase(64, 4096, 1, 8, 2, 8)]
+    [TestCase(4096, 4096, 5, 2, 2, 5)]
+    [HangLimit(60)]
+    public void ThreadsUsed_IsTheLargestNumberOfWorkersOfAnyPhase_WhichDifferWhenTheirBucketsDo(int dcsBucket, int bucket, int lcpWorkers, int expectedPh1, int expectedPh23, int expectedUsed)
+    {
+        using var c = new ResumeCase(BuilderSupport.Text);
+        SesaBuildOptions o = SesaRun.Tiny(3, 8) with
+        {
+            ArenaCapBytes = 200_000,
+            MeasureRss = false,
+            SaTuning = SaTiny.Tuning(3) with { DcsBucketCapacity = dcsBucket, DcsSortCapacity = 64, BucketCapacity = bucket },
+            LcpTuning = LcpChildRun.TinyTuning(3) with { LcpWorkers = lcpWorkers, LcpChunk = 100 },
+        };
+        SesaBuildResult r = SesaBuilder.Build(c.Input, c.Target, o);
+        Assert.That((r.Sa.Ph1Workers, r.Sa.Ph23Workers, r.Lcp.Lcp.Workers), Is.EqualTo((expectedPh1, expectedPh23, lcpWorkers)), "the workers that each phase started: the smaller of the threads and its own bound");
+        Assert.That(r.ThreadsUsed, Is.EqualTo(expectedUsed), "the largest of them");
+        Assert.That(BuilderSupport.ReadAll(c.Target), Is.EqualTo(BuilderSupport.Reference(BuilderSupport.Text)), "and the container is the container of every other thread count");
+    }
+
     [Test]
     public void AResumedBuildThatFindsThePhasesThatAreParallelDone_ReportsOneWorker_TheOthersReportWhatTheyStarted()
     {

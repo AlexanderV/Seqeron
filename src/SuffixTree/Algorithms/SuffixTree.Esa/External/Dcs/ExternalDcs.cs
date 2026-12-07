@@ -76,6 +76,9 @@ internal sealed class ExtDcsLevelStats
     /// <summary>Symbols of the text of this level.</summary>
     internal long TextLength { get; set; }
 
+    /// <summary>Worker threads that the naming of this level started (the calling thread is one of them): the figure that <c>EsaBuildResult.ThreadsUsed</c> is made of.</summary>
+    internal int Workers { get; set; }
+
     /// <summary>Sample positions of this level.</summary>
     internal long SampleSize { get; set; }
 

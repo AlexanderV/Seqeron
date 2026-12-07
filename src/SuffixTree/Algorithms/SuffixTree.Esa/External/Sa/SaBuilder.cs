@@ -544,8 +544,8 @@ internal static class SaBuilder
                 Ph23Io = io2.Since(io1),
                 Ph1Seconds = ph1Seconds,
                 Ph23Seconds = ph23Seconds,
-                Ph1Workers = reused ? 0 : p.DcsWorkers,
-                Ph23Workers = p.SortWorkers,
+                Ph1Workers = reused ? 0 : dcs.Levels.Select(l => l.Workers).DefaultIfEmpty(0).Max(), // what the stages started, not what the rule allowed
+                Ph23Workers = sort.Workers,
                 Ph1ArenaPeakBytes = ph1Budget.PeakBytes,
                 Ph23ArenaPeakBytes = ph3Budget.PeakBytes,
                 RankFileBytes = rankBytes,

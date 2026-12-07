@@ -55,7 +55,10 @@ m('U02', 'ThreadsUsed does not count PH2 / PH3', B, TU, 'ThreadsUsed = Math.Max(
 m('U03', 'ThreadsUsed does not count PH4', B, TU, 'ThreadsUsed = Math.Max(1, Math.Max(sa.Ph1Workers, sa.Ph23Workers)),', F_THREADS)
 m('U04', 'ThreadsUsed is the smallest of the phases, not the largest', B, TU, 'ThreadsUsed = Math.Max(1, Math.Min(Math.Min(sa.Ph1Workers, sa.Ph23Workers), lcp.Lcp.Workers)),', F_THREADS)
 m('U05', 'ThreadsUsed has no floor of 1', B, TU, 'ThreadsUsed = Math.Max(Math.Max(sa.Ph1Workers, sa.Ph23Workers), lcp.Lcp.Workers),', F_THREADS)
-m('U06', 'PH1 is counted when its rank file was reused', SA, 'Ph1Workers = reused ? 0 : p.DcsWorkers,', 'Ph1Workers = p.DcsWorkers,', F_THREADS)
+m('U06', 'PH1 is counted when its rank file was reused', SA, 'Ph1Workers = reused ? 0 : dcs.Levels.Select(l => l.Workers).DefaultIfEmpty(0).Max(),', 'Ph1Workers = dcs.Levels.Select(l => l.Workers).DefaultIfEmpty(0).Max(),', F_THREADS)
+m('U09', 'PH1 reports the workers of PH2 / PH3', SA, 'Ph1Workers = reused ? 0 : dcs.Levels.Select(l => l.Workers).DefaultIfEmpty(0).Max(),', 'Ph1Workers = reused ? 0 : sort.Workers,', F_THREADS)
+m('U10', 'the naming of PH1 does not report the workers that it started', 'External/Dcs/SampleNamer.cs', '        _stats.Workers = threads;\n', '', F_THREADS)
+m('U11', 'the sort does not report the workers that it started', 'External/Sort/BucketSorter.cs', '        _stats.Workers = threads;\n', '', F_THREADS)
 m('U07', 'ThreadsUsed is the threads asked for, not the workers', B, TU, 'ThreadsUsed = options.Threads,', F_THREADS)
 m('U08', 'the public result does not carry ThreadsUsed', FA, '            r.ScratchPeakBytes,\n            r.ThreadsUsed);', '            r.ScratchPeakBytes,\n            0);', F_THREADS)
 
