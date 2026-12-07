@@ -791,6 +791,10 @@ internal static class SesaBuilder
         }
     }
 
+    /// <summary>Stub of the commit of the tests (the pre-flight per volume is in the next commit).</summary>
+    internal static void CheckFreeSpace(IReservationSource source, string containerDirectory, string scratchDirectory, long containerBytes, long scratchBytes, long reclaimableContainerBytes, long reclaimableScratchBytes, bool resumed = false, string? what = null)
+        => throw new NotImplementedException("the pre-flight per volume");
+
     /// <summary>Bytes per character of scratch that the pre-flight reserves: the peak of PH4 in base mode (E4: 12.0 B/char) plus the rank file.</summary>
     internal const int ScratchBytesPerChar = 12;
 
