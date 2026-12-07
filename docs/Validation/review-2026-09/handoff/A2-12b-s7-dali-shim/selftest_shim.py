@@ -301,6 +301,63 @@ with tempfile.TemporaryDirectory() as tmp:
     r = subprocess.run([sys.executable, '-I', HERE + '/merge_deterministic.py', '--health', tmp + '/hA'], capture_output=True, text=True)
     assert 'CANARY set rows: AC|A- | control rows: AC|A- | leak rows: -' in r.stdout and 'HEALTH FAILED' in r.stdout, r.stdout
     print('(4d) CONTROL=1: switches hidden from t_coffee, two more runs (ctl, leak) with the command of the first run in their own HOME; the merge reports a control that differs from the reference and the HEALTH of the DaliLite calls (a run in which every call failed is flagged); --health for the canary')
+# (5) B09 WP101 / F392, `./run.sh lib3`: the cause of the dead lib / lib2 runs and the pre-flight. t_coffee's embedded perl script `extract_from_pdb` starts with `use Env;` (every environment variable becomes a perl global) and tests the global $MODE:
+# MODE=lib / lib2 (what `docker run -e MODE` handed down) made it print a newline instead of the structure = 1-byte pdb1.pdb / pdb2.pdb in every DaliLite / TMalign call.
+GEN = ROOT + '/scripts/alignment/generate_tcoffee_external_oracle.py'
+with tempfile.TemporaryDirectory() as tmp:
+    # (5a) the package never names its own variable MODE, and never hands MODE to the container
+    for sh in ('run.sh', 'in_container.sh'):
+        text = open(HERE + '/' + sh).read()
+        code = '\n'.join(l for l in text.split('\n') if not l.lstrip().startswith('#'))
+        assert not re.search(r'-e\s+MODE\b', code), sh
+        assert not re.search(r'(?<![A-Z_])MODE=|\$\{?MODE\b', code.replace('unset S7_RUN_MODE MODE', '').replace('echo "MODE=${MODE-<unset>}"', '')), sh
+    assert 'unset S7_RUN_MODE MODE' in open(HERE + '/in_container.sh').read() and 'S7_RUN_MODE="$RUN_MODE"' in open(HERE + '/run.sh').read()
+    # (5b) the generator hides MODE from t_coffee in every kind of run (even in the `leak` run and in the default run), against a mock t_coffee that records it
+    mockbin = tmp + '/bin'
+    os.makedirs(mockbin)
+    open(mockbin + '/t_coffee', 'w').write('#!/bin/bash\necho "MODE=[${MODE:-}] OUT_LIB=[${OUT_LIB:-}]" >> %s/calls.txt\nwhile [ $# -gt 0 ]; do case "$1" in -outfile) shift; printf ">q000\\nAC\\n>q001\\nA-\\n" > "$1";; esac; shift; done\n' % tmp)
+    os.chmod(mockbin + '/t_coffee', 0o755)
+    for name, extra_env in (('p1', dict(OUT_LIB='1', CONTROL='1', ONLY='3')), ('p2', dict(ONLY='3'))):
+        if os.path.exists(tmp + '/calls.txt'): os.remove(tmp + '/calls.txt')
+        r = subprocess.run([sys.executable, '-I', GEN, tmp + '/' + name, 'dali_pair'], capture_output=True, text=True, env=dict(os.environ, PATH=mockbin + ':' + os.environ['PATH'], MODE='lib3', WORKERS='1', FULL_BACKBONE='1', **extra_env))
+        assert r.returncode == 0, r.stdout + r.stderr
+        seen = [c for c in open(tmp + '/calls.txt').read().split('\n') if c]
+        assert seen and all(c.startswith('MODE=[]') for c in seen), seen                 # includes the `leak` run (OUT_LIB=[1] there)
+    assert any('OUT_LIB=[1]' in c for c in open(tmp + '/calls.txt').read().split('\n')) is False                  # (p2 has no OUT_LIB at all)
+    # (5c) with the REAL t_coffee (only where it is installed; the Docker image has it): the cause, shown directly, and the generator's structures reaching a DaliLite stand-in with their full size although MODE=lib2 is in the environment
+    if subprocess.run('command -v t_coffee', shell=True, capture_output=True).returncode == 0:
+        pdb = tmp + '/p.pdb'
+        open(pdb, 'w').write('HEADER    SYNTHETIC                               01-JAN-00   0SYN\n' + ''.join('ATOM  %5d  CA  ALA A%4d    %8.3f%8.3f%8.3f  1.00 20.00           C\n' % (i + 1, i + 1, 3.8 * i, 0.0, 0.0) for i in range(30)))
+        def extract(**env): return len(subprocess.run(['t_coffee', '-other_pg', 'extract_from_pdb', '-infile', pdb, '-atom', 'ALL', '-chain', 'FIRST', '-nodiagnostic'], capture_output=True, env=dict({k: v for k, v in os.environ.items() if k != 'MODE'}, HOME=tmp, **env)).stdout)
+        assert extract() > 100 and extract(MODE='lib2') == 1 and extract(MODE='lib') == 1 and extract(MODE='s7') == 1, 'the cause of the dead runs: a MODE variable in the environment'
+        dbin = tmp + '/dbin'                                                                       # only the DaliLite stand-in (the real t_coffee must stay first-found)
+        os.makedirs(dbin)
+        open(dbin + '/DaliLite', 'w').write('#!/bin/bash\necho "$(stat -c %%s pdb1.pdb pdb2.pdb | tr "\\n" " ")" >> %s/sizes.txt\nexit 255\n' % tmp)
+        os.chmod(dbin + '/DaliLite', 0o755)
+        r = subprocess.run([sys.executable, '-I', GEN, tmp + '/real', 'dali_pair'], capture_output=True, text=True, timeout=600,
+                           env=dict(os.environ, PATH=dbin + ':' + os.environ['PATH'], MODE='lib2', ONLY='45', WORKERS='1', FULL_BACKBONE='1', OUT_LIB='1', CONTROL='1'))
+        sizes = [int(x) for x in open(tmp + '/sizes.txt').read().split()]
+        assert r.returncode == 0 and len(sizes) == 8 and min(sizes) > 1000, (r.stdout + r.stderr, sizes)      # full, only, ctl, leak: two extracts each
+        print('(5c) with the real t_coffee: MODE=lib / lib2 / s7 in the environment gives a 1-byte extract (the cause of the dead runs); the generator hides MODE and DaliLite gets %d-%d byte structures in all four runs' % (min(sizes), max(sizes)))
+    else:
+        print('(5c) skipped: t_coffee is not installed here (the Docker image has it)')
+    # (5d) the pre-flight and the health exit status on synthetic runs (the real files of the first run and of the dead lib2 run were checked by hand in WP101)
+    def wrap_log(sz):
+        return 'ARGS: -pairwise pdb1.pdb pdb2.pdb\nRC: 0\n=== LS\ntotal 36\n-rw-r--r-- 1 root root %5d Dec  4 15:15 pdb1.pdb\n-rw-r--r-- 1 root root %5d Dec  4 15:15 pdb2.pdb\n-rw-r--r-- 1 root root     0 Dec  4 15:15 tmp1\n' % (sz, sz)
+    def shimlog2(rc, block): return json.dumps({'args': '-pairwise pdb1.pdb pdb2.pdb', 'rc': rc, 'block': block, 'shim_stdout': ''.join(l + '\n' for l in block)})
+    def prerow(rows, rc, size, ncalls=1, block=('Query AC 2', 'Sbjct A- 2')):
+        e = {'dali': {'call_1_%d.txt.saved' % k: wrap_log(size) for k in range(ncalls)}, 'shim': {'shim_1_%d.json' % (k + 2): shimlog2(rc, [] if rc else list(block)) for k in range(ncalls)}}
+        return '\t'.join(['dali_pair', '-method dali_pair', 'AC|AD', rows, json.dumps(e)])
+    refgz = tmp + '/pre_ref.tsv.gz'
+    with gzip.open(refgz, 'wt') as f: f.write('45\t-method dali_pair\tAC|AD\tAC|A-\t' + json.dumps({'calls': [{'out': 'Query AC 2\nSbjct A- 2\n'}]}) + '\n')
+    for name, row, expect_rc, words in (('okA', prerow('AC|A-', 0, 3793), 0, ['PREFLIGHT OK', 'equals the first run']), ('rc', prerow('FAIL:1', 255, 3793), 1, ['1 of 1 DaliLite calls failed']),
+                                        ('tiny', prerow('AC|A-', 0, 1), 1, ['fewer than 100 bytes']), ('none', prerow('AC|A-', 0, 3793, ncalls=0), 1, ['no DaliLite call']),
+                                        ('other', prerow('AC|AA', 0, 3793), 1, ['final alignment differs'])):
+        os.makedirs(tmp + '/' + name)
+        open(tmp + '/' + name + '/tcoffee_external_oracle.tsv', 'w').write('feature\tflags\tseqs\trows\textra\n' + row + '\n')
+        r = subprocess.run([sys.executable, '-I', HERE + '/merge_deterministic.py', '--preflight', tmp + '/' + name, '--idx', '45', '--reference', refgz], capture_output=True, text=True)
+        assert r.returncode == expect_rc and all(w in r.stdout for w in words), (name, r.returncode, r.stdout)
+    print('(5) B09 WP101 (lib3): no variable MODE in the package, the generator hides MODE from t_coffee in every run, the real t_coffee shows the 1-byte extract of MODE=lib / lib2, the pre-flight passes the first run\'s set and fails on a failing call, a 1-byte extract, no call, another alignment')
 for sh in ('run.sh', 'in_container.sh'):
     assert subprocess.run(['bash', '-n', HERE + '/' + sh]).returncode == 0, sh
 print('(4c) bash -n run.sh in_container.sh')

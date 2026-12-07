@@ -262,7 +262,10 @@ def run_structure(feature, flags, seqs, pdbseqs, coords):
         scrub = bool(os.environ.get('CONTROL'))        # CONTROL=1: the switches of this script (OUT_LIB, CONTROL, ONLY) are not handed on to t_coffee and its helpers (the lib run of WP99 did hand them on)
 
         def child_env(home, hide=scrub):
-            e = {k: v for k, v in os.environ.items() if not (hide and k in ('OUT_LIB', 'CONTROL', 'ONLY'))}
+            # MODE is ALWAYS hidden (B09 WP101 / F392): t_coffee's embedded perl script `extract_from_pdb` starts with `use Env;`, which turns EVERY environment variable into a perl global, and it tests the global `$MODE`
+            # (`if ($MODE eq "") {$MODE = "pdb"}` ... `if ($MODE eq "pdb") {print the structure}`): with `MODE=lib` / `MODE=lib2` in the environment (what the hand-off package's `docker run -e MODE` of WP99 / WP100 handed down) it prints
+            # NO structure, only a newline, so every pdb1.pdb / pdb2.pdb that t_coffee hands to DaliLite and TMalign has 1 byte. Reproduced and fixed in B09 WP101 (F392); see the README of the A2-12b-s7-dali-shim package.
+            e = {k: v for k, v in os.environ.items() if k != 'MODE' and not (hide and k in ('OUT_LIB', 'CONTROL', 'ONLY'))}
             e.update(HOME=home, DALI_LOG_DIR=home + '/dali_log')
             return e
         env = child_env(d)   # one log directory per job: the jobs run in parallel threads (run 3 of A2-12b lost files of a shared /tmp/dali_log)
