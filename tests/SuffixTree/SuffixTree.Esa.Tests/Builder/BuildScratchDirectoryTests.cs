@@ -65,6 +65,9 @@ public sealed class BuildScratchDirectoryTests
 
     private static string[] Entries(string directory) => [.. Directory.GetFileSystemEntries(directory).Select(Path.GetFileName).Order(StringComparer.Ordinal)!];
 
+    /// <summary>The files and the directories under a directory, relative, in order.</summary>
+    private static string[] AllEntries(string directory) => Directory.Exists(directory) ? [.. Directory.GetFileSystemEntries(directory, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(directory, f).Replace('\\', '/')).Order(StringComparer.Ordinal)] : [];
+
     private static string[] AllFiles(string directory) => Directory.Exists(directory) ? [.. Directory.GetFiles(directory, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(directory, f).Replace('\\', '/')).Order(StringComparer.Ordinal)] : [];
 
     // ------------------------------------------------------------------ the layout
@@ -76,7 +79,7 @@ public sealed class BuildScratchDirectoryTests
         using var s = new ScratchCase(s_text);
         ResumeCase c = s.Case;
         var seen = new Dictionary<string, (string[] Out, string[] Sort)>();
-        void Note(string point) => seen.TryAdd(point, (Entries(c.OutDir), AllFiles(s.Sort)));
+        void Note(string point) => seen.TryAdd(point, (Entries(c.OutDir), AllEntries(s.Sort)));
         SesaBuildOptions o = Tiny(s, resume: true) with
         {
             SaTrace = n => { if (n is "naming" or "leaf" or "partition" or "ph23") Note("sa:" + n); },
@@ -84,16 +87,17 @@ public sealed class BuildScratchDirectoryTests
             Hook = Note,
         };
         SesaBuilder.Build(c.Input, c.Target, o);
-        Assert.That(seen.Keys, Does.Contain("sa:naming").And.Contain("sa:leaf").And.Contain("lcp:b1").And.Contain("lcp:b2").And.Contain("lcp:b3").And.Contain(SesaHooks.BwtBuilt), "the points at which each phase has files on the disk were reached");
+        Assert.That(seen.Keys, Does.Contain("sa:naming").And.Contain("sa:ph23").And.Contain("lcp:b1").And.Contain("lcp:b2").And.Contain("lcp:b3").And.Contain(SesaHooks.BwtBuilt), "the points at which each phase has files on the disk were reached");
         foreach ((string point, (string[] outside, string[] sort)) in seen)
         {
-            Assert.That(outside, Is.SubsetOf(new[] { "x.sesa", "x.sesa.lock", "x.sesa.tmp", "x.sesa.tmp.in" }), $"{point}: beside the target there is the container, its lock and nothing of the scratch ({string.Join(", ", outside)})");
+            Assert.That(outside, Is.SubsetOf(new[] { "x.sesa", "x.sesa.lock", "x.sesa.tmp" }), $"{point}: beside the target there is the container, its lock and nothing of the scratch ({string.Join(", ", outside)})");
             Assert.That(outside, Does.Not.Contain("x.sesa.tmp.d"), $"{point}: no scratch directory beside the target");
         }
-        Assert.That(seen["sa:naming"].Sort.Any(f => f.StartsWith("ph1/", StringComparison.Ordinal)), Is.True, "PH1 works in <scratch>/x.sesa.tmp.d/ph1");
-        Assert.That(seen["sa:leaf"].Sort.Any(f => f.StartsWith("ph3/", StringComparison.Ordinal) || f == "ranks.bin"), Is.True, "PH2 / PH3 work in <scratch>/x.sesa.tmp.d/ph3 and read the rank file there");
-        Assert.That(seen["lcp:b2"].Sort.Any(f => f.StartsWith("ph4/", StringComparison.Ordinal)), Is.True, "PH4 works in <scratch>/x.sesa.tmp.d/ph4");
-        Assert.That(seen[SesaHooks.BwtBuilt].Sort.Any(f => f.StartsWith("ph6/", StringComparison.Ordinal)), Is.True, "the BWT of PH6 is a file in <scratch>/x.sesa.tmp.d/ph6");
+        Assert.That(seen["sa:naming"].Sort, Does.Contain("ph1"), "PH1 works in <scratch>/x.sesa.tmp.d/ph1");
+        Assert.That(seen["sa:ph23"].Sort, Does.Contain("ph3").And.Contain("ranks.bin"), "PH2 / PH3 work in <scratch>/x.sesa.tmp.d/ph3 and read the rank file there");
+        Assert.That(seen["lcp:b2"].Sort, Does.Contain("ph4"), "PH4 works in <scratch>/x.sesa.tmp.d/ph4");
+        Assert.That(seen["lcp:b3"].Sort, Does.Contain("ph5"), "and PH5 in <scratch>/x.sesa.tmp.d/ph5");
+        Assert.That(seen[SesaHooks.BwtBuilt].Sort, Does.Contain("ph6").And.Contain("ph6/bwt.bin"), "the BWT of PH6 is a file in <scratch>/x.sesa.tmp.d/ph6");
         Assert.That(seen[SesaHooks.Packed].Sort, Does.Contain("state.json"), "the state of a resumable build is in it too");
         Assert.That(BuilderSupport.ReadAll(c.Target), Is.EqualTo(BuilderSupport.Reference(s_text)));
         Assert.That(Entries(s.Root), Is.EqualTo(ScratchCase.BystandersOnly), "nothing of the build is left in the scratch directory but what was there");
@@ -285,6 +289,65 @@ public sealed class BuildScratchDirectoryTests
         Assert.That(BuilderSupport.ReadAll(c.Target), Is.EqualTo(BuilderSupport.Reference(s_text)), "each volume has exactly what it needs: the build goes through");
     }
 
+    /// <summary>A source that answers each directory with the next of a list of figures (the last one again and again): the room that a build sees at its pre-flight and the room that it sees later, at the placement of the LCP.</summary>
+    private sealed class SequenceSource(Dictionary<string, long[]> answers) : IReservationSource
+    {
+        private readonly Dictionary<string, int> _asked = [];
+
+        public bool CanPreallocate => true;
+
+        public FileStream CreatePreallocated(string path, long length) => SystemReservationSource.Instance.CreatePreallocated(path, length);
+
+        public long AvailableFreeBytes(string directory)
+        {
+            lock (_asked)
+            {
+                string full = Path.GetFullPath(directory);
+                if (!answers.TryGetValue(full, out long[]? list)) return -1;
+                int i = _asked.GetValueOrDefault(full);
+                _asked[full] = i + 1;
+                return list[Math.Min(i, list.Length - 1)];
+            }
+        }
+    }
+
+    [Test]
+    [HangLimit(120)]
+    public void TheGrowthOfTheContainerAndTheSpillOfPh5_AreCheckedOnTheirOwnVolumes_AtThePlacementOfTheLcp()
+    {
+        string text = StringFamilies.RandomDna(30_000, 5) + new string('A', 2_600); // an LCP of two bytes per entry: the container grows behind its reserved length
+        long growth, spill;
+        using (var probe = new ScratchCase(text))
+        {
+            SesaBuildResult r = SesaBuilder.Build(probe.Case.Input, probe.Case.Target, Tiny(probe) with { Threads = 2 });
+            growth = r.GrownBytes;
+            spill = SesaBuilder.SpillBytesPerEntry * (r.MaxLcp + 1);
+        }
+        Assert.That((growth, spill), Is.GreaterThan((0L, 0L)));
+        const long ample = 1L << 40;
+        foreach ((string which, long containerLater, long scratchLater, bool refused) in new[] { ("container short by one byte", growth - 1, ample, true), ("scratch short by one byte", ample, spill - 1, true), ("both exact", growth, spill, false) })
+        {
+            using var s = new ScratchCase(text);
+            ResumeCase c = s.Case;
+            var source = new SequenceSource(new Dictionary<string, long[]>
+            {
+                [Path.GetFullPath(c.OutDir)] = [ample, containerLater],
+                [Path.GetFullPath(s.Root)] = [ample + 1, scratchLater],
+            });
+            SesaBuildOptions o = Tiny(s) with { Files = new MappedFileOptions { Source = source } };
+            if (!refused)
+            {
+                SesaBuilder.Build(c.Input, c.Target, o);
+                Assert.That(File.Exists(c.Target), Is.True, which);
+                continue;
+            }
+            IOException? e = Assert.Throws<IOException>(() => SesaBuilder.Build(c.Input, c.Target, o), which);
+            Assert.That(e!.Message, Does.Contain("LCP sections and the spill").And.Contain(which.StartsWith("container", StringComparison.Ordinal) ? c.OutDir : s.Root), $"{which}: the refusal names the directory of the volume that is short ({e.Message})");
+            Assert.That(Entries(s.Root), Is.EqualTo(ScratchCase.BystandersOnly), which);
+            Assert.That(Entries(c.OutDir), Is.Empty, which);
+        }
+    }
+
     [Test]
     [HangLimit(60)]
     public void WithoutAScratchDirectory_TheContainerAndTheScratchAreOneSum_AsBefore()
@@ -473,7 +536,7 @@ public sealed class BuildScratchDirectoryTests
                     },
                 };
                 Exception? e = BuilderSupport.Run(() => SesaBuilder.Build(input, c.Target, o));
-                Assert.That(during, Does.Contain("x.sesa.tmp.in").And.Contain("x.sesa.tmp.in.lock"), $"{kind}: the ingest is in the scratch directory while the input is scanned");
+                if (point != SesaHooks.Start) Assert.That(during, Does.Contain("x.sesa.tmp.in").And.Contain("x.sesa.tmp.in.lock"), $"{kind}: the ingest is in the scratch directory while the input is scanned");
                 Assert.That(Entries(s.Root), Is.EqualTo(ScratchCase.BystandersOnly), $"{kind} {point}: nothing of the ingest or of the sort scratch is left");
                 Assert.That(Entries(c.OutDir), Is.EqualTo(point == "success" ? new[] { "x.sesa" } : []), $"{kind} {point}");
                 Assert.That(e is null, Is.EqualTo(point == "success"), BuilderSupport.Describe(e));

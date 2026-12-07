@@ -64,7 +64,8 @@ public sealed class IngestResumeTests
             using var c = new Case(s_fasta);
             IIndexInput input = IIndexInput.FromFasta(c.Input, options);
             Assert.Throws<InjectedFailureException>(() => SesaBuilder.Build(input, c.Target, Opts(true, c.Work, FailAt(point))), point);
-            Assert.That(Directory.GetFileSystemEntries(c.Work), Is.Empty, $"{point}: the spool and the table of the ingest are gone, as after any failure");
+            // S2.12b: the scratch of the phases and the state of a resumable build are in the work directory now (<name>.tmp.d), where the first build left them for the next call; what must be gone is the ingest (the spool, the table and the lock of the directory)
+            Assert.That(Directory.GetFileSystemEntries(c.Work).Select(Path.GetFileName).Where(n => n != "x.sesa.tmp.d"), Is.Empty, $"{point}: the spool and the table of the ingest are gone, as after any failure");
             Assert.That(File.Exists(c.Target), Is.False, point);
             SesaBuildResult r = SesaBuilder.Build(IIndexInput.FromFasta(c.Input, options), c.Target, Opts(true, c.Work));
             Assert.That(IngestBuild.ReadAll(c.Target), Is.EqualTo(reference), $"{point}: the resumed container is the container of an uninterrupted build");

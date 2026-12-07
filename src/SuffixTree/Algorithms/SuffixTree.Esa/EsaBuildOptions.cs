@@ -25,10 +25,13 @@ public sealed record EsaBuildOptions
     public int Threads { get; init; } = 4;
 
     /// <summary>
-    /// The default (false): a build that fails or is cancelled removes everything it made. True: the build records what each completed phase wrote (the state file in the scratch directory beside the target, every output forced to storage before its phase is
-    /// marked, which costs a little time), and a build that fails or is cancelled <b>keeps</b> its temporary container and that state, so that the next call with <c>Resume</c> true and the same input and options continues after the last phase that is on the disk
-    /// instead of starting again; a state that does not match (another input, another options value, damage) is discarded and the build starts clean. The container is the same bytes either way. Not combined with <see cref="IncludeRmq"/> nor with
-    /// a stream input (a stream cannot be read again).
+    /// The default (false): a build that fails or is cancelled removes everything it made. True: the build records what each completed phase wrote (the state file in the scratch directory of the target, <c>&lt;target&gt;.tmp.d</c> beside the target or, with <see cref="ScratchDirectory"/>, in it; every output forced
+    /// to storage before its phase is marked, which costs a little time), and a build that fails or is cancelled <b>keeps</b> its temporary container and that state, so that the next call with <c>Resume</c> true and the same input, options and scratch directory continues after the last phase that is on the disk
+    /// instead of starting again; a state that does not match (another input, another options value, damage) is discarded and the build starts clean, and a build with another <see cref="ScratchDirectory"/> finds no state at all. The container is the same bytes either way. Not combined with <see cref="IncludeRmq"/> nor with a stream
+    /// input (a stream cannot be read again).
+    /// <para><b>A cancelled build keeps its state like a failed one</b>: a resumable build that is cancelled at the end of a time slice is a feature, and a process that is killed leaves its state anyway. <b>To discard</b> what a failed or cancelled resumable build left, build the same target (and, with a scratch directory, the same
+    /// one) <b>without</b> <c>Resume</c>: that build removes the temporary container and the scratch of the target before it begins and leaves nothing of the old build behind; or delete <c>&lt;target&gt;.tmp</c> and the scratch directory of the target (<c>&lt;target&gt;.tmp.d</c> or <c>&lt;scratch&gt;/&lt;target file name&gt;.tmp.d</c>) by hand.
+    /// A build with another scratch directory leaves the leftovers of the old one alone: they are the caller's.</para>
     /// </summary>
     public bool Resume { get; init; }
 
@@ -40,9 +43,11 @@ public sealed record EsaBuildOptions
     public bool Fsync { get; init; } = true;
 
     /// <summary>
-    /// The directory of the scratch files of the input (null, the default: beside the target). A stream input is read once into a clean copy there (n bytes, deleted before the next phase begins and on every exit), and the record table of a FASTA input is written there;
-    /// a stream input needs it. The directory must exist and be writable. Two builds that run at the same time may share it when their targets have different file names; the scratch of the phases that sort (about 12 bytes per letter at the peak) is made beside the target
-    /// as before. The directory should be on a file system with room for the input.
+    /// The directory of ALL the scratch of the build (null, the default: beside the target). With it set, the copy of a stream input and the record table of a FASTA input (<c>&lt;scratch&gt;/&lt;target file name&gt;.tmp.in</c>), the scratch of the phases that sort and scan (about 12 bytes per letter at the peak) and, with
+    /// <see cref="Resume"/>, the state of the build (<c>&lt;scratch&gt;/&lt;target file name&gt;.tmp.d</c>) are in it; only the temporary container <c>&lt;target&gt;.tmp</c> stays beside the target, because the rename that publishes the container is atomic inside one file system. A caller with a fast local disk for the scratch and a
+    /// durable or network disk for the container says so with this. A stream input needs it. The directory must exist and be writable; it needs room for the scratch (12 bytes per letter, and for a stream the text itself), and the free space is checked per volume before the long phases begin: the volume of the container for the
+    /// container, the volume of the scratch directory for the scratch, or one sum when they are one volume. It is shared: two builds may use it when their targets have different file names, two targets of one file name in two directories are not built at the same time (the second is refused by the name of the scratch directory),
+    /// and a build removes only the names of its own target from it. The container is the same bytes with and without it. With <see cref="Resume"/> the state is in it: a later build finds it only with the same target and the same scratch directory.
     /// </summary>
     public string? ScratchDirectory { get; init; }
 
