@@ -294,6 +294,9 @@ internal sealed class SesaBuildResult
 
     /// <summary>Bytes of the spool of a stream input (0 for an input that is read in place).</summary>
     internal long SpoolBytes { get; init; }
+
+    /// <summary>The largest number of worker threads that a phase of this build started (the calling thread counts as one; a stage that a resumed build found done is not counted).</summary>
+    internal int ThreadsUsed { get; init; }
 }
 
 /// <summary>Cost of recording one completed stage (<see cref="SesaBuildOptions.Resume"/>): the fsync of its outputs, the CRC pass over them, the write of the state file.</summary>

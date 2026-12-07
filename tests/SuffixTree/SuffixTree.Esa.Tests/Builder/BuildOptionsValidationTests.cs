@@ -31,7 +31,6 @@ public sealed class BuildOptionsValidationTests
     {
         var o = new EsaBuildOptions();
         Assert.That((o.Threads, o.Resume, o.Fsync, o.ScratchDirectory, o.IncludePsi, o.IncludeRmq, o.ChildCodec), Is.EqualTo((4, false, true, (string?)null, true, false, (EsaChildCodec?)null)));
-        Assert.That(EsaBuildOptions.MaxThreads, Is.EqualTo(256));
         Assert.That(new EsaBuildOptions { Threads = 7 } with { Threads = 9 }, Is.EqualTo(new EsaBuildOptions { Threads = 9 }), "an immutable record: with-expressions make the changed copy");
     }
 
@@ -90,18 +89,21 @@ public sealed class BuildOptionsValidationTests
         Assert.That(File.ReadAllBytes(c.Input), Is.EqualTo(before));
     }
 
+    // work package S2.12b, item 2: S2.12 refused 257 and int.MaxValue (EsaBuildOptions.MaxThreads = 256). A thread count is an upper bound under the memory bound of the build and the only value that cannot be used is one below 1: 257 and int.MaxValue are accepted now (BuildThreadsTests)
     [TestCase(0)]
     [TestCase(-1)]
-    [TestCase(257)]
-    [TestCase(int.MaxValue)]
+    [TestCase(int.MinValue)]
     public void ThreadsOutOfRange_IsAnArgumentOutOfRangeException_ByName(int threads)
     {
         using var c = new ResumeCase(s_text);
         AssertRefused<ArgumentOutOfRangeException>(c, () => EsaIndexBuilder.Build(IIndexInput.FromTextFile(c.Input), c.Target, new EsaBuildOptions { Threads = threads }), "options", $"Threads {threads}", "EsaBuildOptions.Threads");
     }
 
+    // S2.12b: 256 was the largest value that S2.12 accepted; there is no largest value now, and the builder uses fewer workers than asked when the memory bound allows fewer (EsaBuildResult.ThreadsUsed)
     [TestCase(1)]
     [TestCase(256)]
+    [TestCase(257)]
+    [TestCase(int.MaxValue)]
     public void TheLimitsOfThreads_AreAccepted(int threads)
     {
         using var c = new ResumeCase(s_text);

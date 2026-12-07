@@ -189,6 +189,12 @@ internal sealed record SaBuildParameters
 
     internal int SpillBytes { get; init; }
 
+    /// <summary>The worker threads of PH1 (the sample buckets and the sort of the reduced strings): the smaller of <see cref="SaBuildOptions.Threads"/> and what the arena cap allows.</summary>
+    internal int DcsWorkers { get; init; }
+
+    /// <summary>The worker threads of PH2 / PH3: the smaller of <see cref="SaBuildOptions.Threads"/> and what the arena cap allows.</summary>
+    internal int SortWorkers { get; init; }
+
     // shared
     internal int WindowBytes { get; init; }
 
@@ -260,6 +266,8 @@ internal static class SaBuildRules
             Oversample = t.Oversample ?? 16,
             SpillBytes = t.SpillBytes ?? 64 * 1024,
             WindowBytes = t.WindowBytes ?? MappedWindowWriter.DefaultWindowBytes,
+            DcsWorkers = options.Threads,
+            SortWorkers = options.Threads,
         };
         ArgumentOutOfRangeException.ThrowIfLessThan(p.DcsBucketCapacity, 2);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(p.DcsBucketCapacity, int.MaxValue / 2);

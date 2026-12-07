@@ -181,7 +181,8 @@ public static class EsaIndexBuilder
             r.Sections.Any(x => x.Kind == SesaFormat.KindRmq),
             new EsaBuildSeconds(s.Scan, s.Create, s.Pack, s.Ph1, s.Ph23, s.Ph45, s.Bwt, s.Psi, s.Rmq, s.Crc, s.Seal, s.Total),
             r.RssAnonPeakMb,
-            r.ScratchPeakBytes);
+            r.ScratchPeakBytes,
+            r.ThreadsUsed);
     }
 
     /// <summary>

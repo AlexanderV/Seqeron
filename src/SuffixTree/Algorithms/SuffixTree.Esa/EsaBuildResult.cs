@@ -62,7 +62,7 @@ public sealed class EsaBuildSeconds
 /// <summary>What a finished <see cref="EsaIndexBuilder.Build"/> reports: the container that it published and what the build cost. Read-only data; it holds nothing that needs to be disposed.</summary>
 public sealed class EsaBuildResult
 {
-    internal EsaBuildResult(string targetPath, long textLength, int alphabetSize, long containerBytes, int formatMinor, bool resumed, IReadOnlyList<string> resumedStages, long recordCount, long nodeCount, long longestRepeatLength, bool includesPsi, bool includesRmq, EsaBuildSeconds seconds, double? rssAnonPeakMb, long scratchPeakBytes)
+    internal EsaBuildResult(string targetPath, long textLength, int alphabetSize, long containerBytes, int formatMinor, bool resumed, IReadOnlyList<string> resumedStages, long recordCount, long nodeCount, long longestRepeatLength, bool includesPsi, bool includesRmq, EsaBuildSeconds seconds, double? rssAnonPeakMb, long scratchPeakBytes, int threadsUsed)
     {
         TargetPath = targetPath;
         TextLength = textLength;
@@ -79,6 +79,7 @@ public sealed class EsaBuildResult
         Seconds = seconds;
         RssAnonPeakMb = rssAnonPeakMb;
         ScratchPeakBytes = scratchPeakBytes;
+        ThreadsUsed = threadsUsed;
     }
 
     /// <summary>The full path of the container that was published.</summary>
@@ -125,4 +126,7 @@ public sealed class EsaBuildResult
 
     /// <summary>The peak of the scratch files that the build had on the disk at one time, in bytes (about 12 per letter for the phases that sort; the spool of a stream input is part of it).</summary>
     public long ScratchPeakBytes { get; }
+
+    /// <summary>The largest number of worker threads that a phase of this build ran at once (the calling thread is one of them): the smaller of <see cref="EsaBuildOptions.Threads"/> and what the memory bound of the build allows (see <see cref="EsaBuildOptions.Threads"/>). 1 for a build whose parallel phases were all found done by a resumed build.</summary>
+    public int ThreadsUsed { get; }
 }
