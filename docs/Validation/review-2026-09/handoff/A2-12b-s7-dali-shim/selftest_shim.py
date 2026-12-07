@@ -154,7 +154,7 @@ with tempfile.TemporaryDirectory() as tmp:
     sets_a = [mkrow('-method dali_pair', 'AC|AD', 'AC-|A-D', [A]), mkrow('-method dali_pair', 'AA|AB', 'FAIL:1', [N], STOP), mkrow('-method dali_pair', 'AE|AF', 'x|y', [A]), mkrow('-method dali_pair', 'AG|AH', 'p|q', [A])]
     changed_rows = mkrow('-method dali_pair', 'AE|AF', 'x|z', [A])
     changed_block = mkrow('-method dali_pair', 'AG|AH', 'p|q', [('-pairwise pdb1.pdb pdb2.pdb', 0, 'system_cmd: x 1234567\n', ['Query ACE    3', 'Sbjct A-E    3'], 'read')])
-    sets_b = [sets_a[0].replace('1234567', '7654321'), sets_a[1], changed_rows, changed_block]       # 5+ digit numbers (process ids) do not make a difference
+    sets_b = [sets_a[0].replace('1234567', '7654321').replace('! CPU 160', '! CPU 0'), sets_a[1], changed_rows, changed_block]       # 5+ digit numbers (process ids) do not make a difference
     for d, sets in (('a', sets_a), ('b', sets_b)):
         os.makedirs(tmp + '/s7' + d)
         open(tmp + '/s7%s/tcoffee_external_oracle.tsv' % d, 'w').write('feature\tflags\tseqs\trows\textra\n' + '\n'.join(sets) + '\n')
@@ -187,10 +187,10 @@ with tempfile.TemporaryDirectory() as tmp:
     NOLIB = {'full': None, 'only': None, 'rc_full': 1, 'rc_only': 1}
     F = '-method dali_pair'
     # positions of the run: 0, 5, 11, 40 (--idx in any order); the reference = the run without -out_lib (idx -> rows, calls[].out)
-    sets_a = [mkrow(F, 'AC|AD', 'AC-|A-D', [A], lib=L), mkrow(F, 'AA|AB', 'FAIL:1', [N], STOP, lib=NOLIB, stderr_only=STOP), mkrow(F, 'AE|AF', 'x|y', [A], lib=L), mkrow('-method TMalign_pair,dali_pair', 'AG|AH', 'p|q', [A], lib=L, tm={'0,1': 'TM text'})]
+    sets_a = [mkrow(F, 'AC|AD', 'AC-|A-D', [A], lib=dict(L, only=LIB + '! CPU 160\n')), mkrow(F, 'AA|AB', 'FAIL:1', [N], STOP, lib=NOLIB, stderr_only=STOP), mkrow(F, 'AE|AF', 'x|y', [A], lib=L), mkrow('-method TMalign_pair,dali_pair', 'AG|AH', 'p|q', [A], lib=L, tm={'0,1': 'TM text'})]
     ref_rows = ['AC-|A-D', 'FAIL:1', 'x|y', 'p|WRONG']                                  # the last set: the final alignment WITH -out_lib differs from the run without it
     lib_b = dict(L, only=LIB.replace('1000 1\n 3', '999 1\n 3'))
-    sets_b = [sets_a[0].replace('1234567', '7654321'), sets_a[1], mkrow(F, 'AE|AF', 'x|y', [A], lib=lib_b), sets_a[3]]       # set 11: the -lib_only library differs between the runs
+    sets_b = [sets_a[0].replace('1234567', '7654321').replace('! CPU 160', '! CPU 0'), sets_a[1], mkrow(F, 'AE|AF', 'x|y', [A], lib=lib_b), sets_a[3]]       # set 11: the -lib_only library differs between the runs
     for d, sets in (('a', sets_a), ('b', sets_b)):
         os.makedirs(tmp + '/lib' + d)
         open(tmp + '/lib%s/tcoffee_external_oracle.tsv' % d, 'w').write('feature\tflags\tseqs\trows\textra\n' + '\n'.join(sets) + '\n')
@@ -224,7 +224,7 @@ with tempfile.TemporaryDirectory() as tmp:
     data = [l.split('\t') for l in text if l and not l.startswith('#')]
     assert [d[0] for d in data] == ['0', '5', '40'] and data[1][3] == 'FAIL:1' and data[0][3] == 'AC-|A-D'
     x0, x1 = json.loads(data[0][4]), json.loads(data[1][4])
-    assert x0['full']['lib'] == LIB and x0['only']['lib'] == LIB and x0['full']['rc'] == 0 and x0['full']['calls'] == [{'args': '-pairwise pdb1.pdb pdb2.pdb', 'rc': 0, 'pdb_bytes': [3794, 1], 'block': ['Query ACD    3', 'Sbjct A-D    3'], 'unmatched': [], 'index_state': 'read'}]
+    assert x0['full']['lib'] == LIB and x0['only']['lib'] == LIB + '! CPU 160\n' and x0['full']['rc'] == 0 and x0['full']['calls'] == [{'args': '-pairwise pdb1.pdb pdb2.pdb', 'rc': 0, 'pdb_bytes': [3794, 1], 'block': ['Query ACD    3', 'Sbjct A-D    3'], 'unmatched': [], 'index_state': 'read'}]
     assert 'tm' not in x0 and json.loads(data[2][4])['tm'] == {'0,1': 'TM text'}
     assert x1['full']['lib'] is None and x1['only']['lib'] is None and x1['full']['rc'] == 1 and x1['full']['stop'].startswith('******************ERROR') and x1['only']['stop'].startswith('******************ERROR') and x1['full']['calls'][0]['block'] == []
     print('(4a) merge --lib --idx --reference and the converter --lib on a synthetic run (libraries kept as written, a stop without a file, a differing library listed, a reference mismatch reported, positions mapped)')

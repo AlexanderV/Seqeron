@@ -41,6 +41,12 @@ def compare_calls(label, ca, cb):
     return None
 
 
+def lib_norm(text):
+    """A library text without what is not its content: process numbers (>= 5 digits) and the footer line `! CPU <n>` (t_coffee writes the CPU time of the run in milliseconds: B09 WP102 / F393 found it as the only difference of the one set that lib3 listed as
+    nondeterministic, `! CPU 160` against `! CPU 0` in two runs of identical inputs whose DaliLite calls and every other line are equal)."""
+    return re.sub(r'(?m)^! CPU \d+\s*$', '! CPU N', re.sub(r'\d{5,}', 'N', text))
+
+
 def difference(a, b, lib=False):
     if a['rows'] != b['rows']: return 'rows differ: %s / %s' % (a['rows'][:80], b['rows'][:80])
     if (a['flags'], a['seqs']) != (b['flags'], b['seqs']): return 'the sets differ'
@@ -51,7 +57,7 @@ def difference(a, b, lib=False):
         if la is None or lb is None: return 'a run has no library record (extra.lib): was OUT_LIB=1 set?'
         for name in ('full', 'only'):
             if None in (la[name], lb[name]) and la[name] != lb[name]: return 'library (%s): written in one run only' % name
-            if la[name] is not None and re.sub(r'\d{5,}', 'N', la[name]) != re.sub(r'\d{5,}', 'N', lb[name]): return 'library (%s) differs' % name
+            if la[name] is not None and lib_norm(la[name]) != lib_norm(lb[name]): return 'library (%s) differs' % name
         if (la['rc_full'], la['rc_only']) != (lb['rc_full'], lb['rc_only']): return 'return codes of t_coffee differ'
         d = compare_calls('lib_only run: ', calls(ea, 'shim_only'), calls(eb, 'shim_only'))
         for key in ('ctl', 'leak'):                                                            # lib2: the control runs (the command of the first run, no -out_lib; WP100 / F391)

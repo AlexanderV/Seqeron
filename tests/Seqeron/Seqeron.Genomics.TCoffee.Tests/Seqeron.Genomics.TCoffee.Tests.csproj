@@ -69,6 +69,8 @@
     <EmbeddedResource Include="TestData\Alignment\tcoffee_dali_shim_oracle.tsv.gz" />
     <!-- B09 WP100 (F391): the library run of the same package (`./run.sh lib`, out_lib): t_coffee with DaliLite / TMalign that received EMPTY structure files (the path of failing structure aligners, 20 sets); convert_tcoffee_dali_shim_returned.py, mode lib. -->
     <EmbeddedResource Include="TestData\Alignment\tcoffee_dali_shim_library_oracle.tsv.gz" />
+    <!-- B09 WP102 (F393): the SUCCESS path of the library (`./run.sh lib3`: the real DaliLite 3.3 behind the shim, -out_lib, -lib_only, control runs; 20 sets); convert_tcoffee_dali_shim_returned.py, mode lib-success. -->
+    <EmbeddedResource Include="TestData\Alignment\tcoffee_dali_shim_library_success_oracle.tsv.gz" />
   </ItemGroup>
 
   <ItemGroup>

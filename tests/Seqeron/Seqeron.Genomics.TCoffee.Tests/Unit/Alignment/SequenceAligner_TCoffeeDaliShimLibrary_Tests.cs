@@ -40,8 +40,8 @@ public class SequenceAligner_TCoffeeDaliShimLibrary_Tests
 
     private static readonly string[] Variants = ["full", "only"];
 
-    /// <summary>The standard output of DaliLite of every call of one t_coffee run of a set, as the glue reads it (the k-th call = the k-th usable pair, one worker): the Query / Sbjct lines the shim appended (here none: every call failed).</summary>
-    private static Dictionary<(int, int), string> ShimOutputs(SequenceAligner_TCoffeeSapDaliRuns_Tests.Row r, JsonElement variant)
+    /// <summary>The standard output of DaliLite of every call of one t_coffee run of a set, as the glue reads it (the k-th call = the k-th usable pair, one worker): the Query / Sbjct lines the shim appended (none in the failure-path run of WP99: every call failed; the success-path run of WP102, <see cref="SequenceAligner_TCoffeeDaliShimLibrarySuccess_Tests"/>, feeds them).</summary>
+    internal static Dictionary<(int, int), string> ShimOutputs(SequenceAligner_TCoffeeSapDaliRuns_Tests.Row r, JsonElement variant)
     {
         var calls = variant.GetProperty("calls").EnumerateArray().Select(c => string.Concat(c.GetProperty("block").EnumerateArray().Select(l => l.GetString() + "\n"))).ToList();
         var pairs = SequenceAligner_TCoffeeSapDaliRuns_Tests.UsablePairList(r);
@@ -60,7 +60,7 @@ public class SequenceAligner_TCoffeeDaliShimLibrary_Tests
         };
 
     /// <summary>The library file t_coffee wrote ("! TC_LIB_FORMAT_01", the number of sequences, one "name length residues" line per sequence, then "# a b" (1-based sequences) and the lines "p q weight count" (1-based residues), "! SEQ_1_TO_N") as "a:p:b:q:weight:count" with 0-based sequences, ordinal order.</summary>
-    private static string[] ParseLibraryFile(string text)
+    internal static string[] ParseLibraryFile(string text)
     {
         var list = new List<string>();
         (int A, int B)? cur = null;

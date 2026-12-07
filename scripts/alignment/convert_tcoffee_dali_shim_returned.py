@@ -22,7 +22,14 @@ sets as above and the same idx as in tcoffee_dali_shim_oracle.tsv.gz):  idx  fla
         "only": the same for the run `t_coffee -seq .. -template_file .. -lib_only -out_lib <file> <flags>` (the primary library, the form of the other library oracles)}
   calls = per DaliLite call, in the order of the pair jobs: {"args", "rc", "pdb_bytes" ([size of pdb1.pdb, size of pdb2.pdb] in the wrapper's listing after the call), "block" (the Query / Sbjct lines the shim appended: the only part of the shim output that the glue reads), "unmatched", "index_state"}; the converter checks that the shim and the
   logging wrapper agree call by call (as above). The merge step already asserted that every final alignment and every shim output equals the run without -out_lib (REFERENCE line of the provenance); the library text holds only residue names /
-  pair scores of the generated test structures, no DaliLite text."""
+  pair scores of the generated test structures, no DaliLite text.
+
+SUCCESS-PATH LIBRARY MODE (B09 WP102, F393; archive of `./run.sh lib3` in which DaliLite really ran): python3 -I convert_tcoffee_dali_shim_returned.py --lib-success OUT.tsv.gz RUN_DIR [SUPPLEMENT_DIR]
+-> tests/.../TestData/Alignment/tcoffee_dali_shim_library_success_oracle.tsv.gz (a SEPARATE file; the failure-path oracle of `--lib` stays as it is). One row per set of out/lib/tcoffee_external_oracle.tsv of RUN_DIR (merge_deterministic.py --lib), plus the rows of
+SUPPLEMENT_DIR/out/lib/tcoffee_external_oracle.tsv if given (WP102: the one set, idx 18, that the merge of the archive had listed as nondeterministic only because of the `! CPU <ms>` footer line of the library text; the merge rule `lib_norm` ignores that line, and the
+supplement archive holds the row the fixed merge keeps), sorted by idx. Same columns as `--lib`; `extra` = {"pdb", "tm" (sets with TMalign_pair: the TM-align texts the generator made of the same files, which equal what t_coffee's own TMalign read: checked by the tests against the first run),
+  "full" / "only": as `--lib` (rc, lib, calls with the real sizes of pdb1.pdb / pdb2.pdb, err, stop), "ctl" / "leak": {"rc", "rows" (their final alignment), "calls"} = the control runs of the first run's command (switches hidden / left in the environment)}.
+The HEALTH numbers of the provenance are recomputed from the rows that are written (not copied from merge.log, which does not know the supplement)."""
 import gzip, json, os, re, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -93,6 +100,54 @@ def main_lib(outfile, run_dir):
     print(len(lines), 'rows;', len(nondet), 'nondeterministic sets not recorded')
 
 
+def run_calls(extra, dali_key, shim_key):
+    """The DaliLite calls of one t_coffee run (compact: arguments, return code, sizes of pdb1.pdb / pdb2.pdb, the Query / Sbjct block, state); shim and wrapper logs are paired call by call (asserted)."""
+    view = {'dali': extra[dali_key], 'shim': extra[shim_key]}
+    saved = [w['saved'] for w in calls_full(view)]
+    return [{'args': c['args'], 'rc': c['rc'], 'pdb_bytes': pdb_bytes(sv), 'block': c['block'], 'unmatched': c['unmatched'], 'index_state': c['index_state']} for c, sv in zip(calls_of(view), saved)]
+
+
+def main_lib_success(outfile, run_dir, supplement_dir=None):
+    rows = load(f'{run_dir}/out/lib/tcoffee_external_oracle.tsv')
+    nondet = load(f'{run_dir}/out/lib/nondeterministic.tsv')
+    if supplement_dir:
+        extra_rows = load(f'{supplement_dir}/out/lib/tcoffee_external_oracle.tsv')
+        assert not ({r['idx'] for r in rows} & {r['idx'] for r in extra_rows}), 'a supplement row repeats a set of the archive'
+        assert {r['idx'] for r in extra_rows} == {n['idx'] for n in nondet}, 'the supplement must hold exactly the sets that the archive listed as nondeterministic'
+        rows = sorted(rows + extra_rows, key=lambda r: int(r['idx']))
+    env = open(f'{run_dir}/out/ENV.txt').read().strip().split('\n')
+    lines = []
+    for r in rows:
+        e = json.loads(r['extra'])
+        failed = r['rows'].startswith('FAIL:')
+        x = {'pdb': e['pdb']}
+        if 'TMalign_pair' in r['flags']: x['tm'] = e['out'].get('TMalign_pair', {})
+        x['full'] = lib_variant(e, 'rc_full', 'full', 'stderr', 'dali', 'shim', failed)
+        x['only'] = lib_variant(e, 'rc_only', 'only', 'stderr_only', 'dali_only', 'shim_only', e['lib']['only'] is None)
+        for key in ('ctl', 'leak'):
+            x[key] = {'rc': e[key]['rc'], 'rows': e[key]['rows'], 'calls': run_calls(e, 'dali_' + key, 'shim_' + key)}
+        lines.append('\t'.join([r['idx'], r['flags'], r['seqs'], r['rows'], json.dumps(x, separators=(',', ':'))]))
+    parsed = [json.loads(l.split('\t')[4]) for l in lines]
+    stops = sum(1 for r in rows if r['rows'].startswith('FAIL:'))
+    health = []
+    for key in ('ctl', 'full', 'leak', 'only'):
+        cs = [c for x in parsed for c in x[key]['calls']]
+        health.append('HEALTH %s run: %d DaliLite calls, %d with a return code != 0, %d with a Query / Sbjct block, smallest extract %d bytes' % (key, len(cs), sum(1 for c in cs if c['rc'] != 0), sum(1 for c in cs if c['block']), min(b for c in cs for b in c['pdb_bytes'])))
+    prov = ['# Seqeron review B09 WP102 / F393: Docker package A2-12b-s7-dali-shim, `./run.sh lib3` (Ubuntu 24.04 linux/amd64 on the user\'s machine; the cause of the dead runs of WP99 / WP100, the package\'s own variable MODE, is fixed): the SUCCESS path of dali_pair. t_coffee 13.41.0.28bdc39 with the shim dali_shim.py',
+            '# as `DaliLite` (the REAL DaliLite 3.3 behind it) on 20 sets of tcoffee_dali_shim_oracle.tsv.gz (the 17 with a Query / Sbjct block plus 3 controls), WITH the library t_coffee writes (`-out_lib`; and `-lib_only -out_lib` in a second run), and two control runs of the first run\'s command',
+            '# (ctl: no library switches; leak: the package\'s switches left in the environment). Every set was run twice; sets equal in both runs are recorded.']
+    prov += ['# ENV: ' + l for l in env if l.startswith(('t_coffee', 'DaliLite tarball', 'shim', 'first DaliLite', 'MODE'))]
+    prov += ['# ' + l for l in health]
+    merge = f'{run_dir}/out/merge.log'
+    if os.path.exists(merge): prov += ['# archive ' + l for l in open(merge).read().split('\n') if l.startswith(('MERGE:', 'LEAK:', 'REFERENCE:'))]
+    if supplement_dir and os.path.exists(f'{supplement_dir}/out/lib/merge.log'): prov += ['# fixed merge (lib_norm) of the raw runs, %s' % l for l in open(f'{supplement_dir}/out/lib/merge.log').read().split('\n') if l.startswith(('MERGE:', 'LEAK:', 'REFERENCE:'))]
+    note = '; the set(s) %s listed as nondeterministic by the archive\'s merge differ only in the `! CPU <ms>` footer of the library text of the -lib_only run (merge rule lib_norm, supplement archive)' % ' '.join(n['idx'] for n in nondet) if supplement_dir else ''
+    prov += ['# recorded: %d sets (%d alignments, %d stops)%s' % (len(rows), len(rows) - stops, stops, note)]
+    prov += ['# columns: idx flags seqs rows extra   (see scripts/alignment/convert_tcoffee_dali_shim_returned.py --lib-success)']
+    write_gz(outfile, '\n'.join(prov) + '\n' + '\n'.join(lines) + '\n')
+    print(len(lines), 'rows;', len(nondet), 'sets of the archive listed as nondeterministic' + (', recorded through the supplement' if supplement_dir else ', not recorded'))
+
+
 def write_gz(outfile, text):
     with open(outfile, 'wb') as raw, gzip.GzipFile(fileobj=raw, mode='wb', compresslevel=9, mtime=0, filename='') as f:
         f.write(text.encode())
@@ -129,4 +184,5 @@ def main(outfile, run_dir):
 
 if __name__ == '__main__':
     if sys.argv[1] == '--lib': main_lib(*sys.argv[2:4])
+    elif sys.argv[1] == '--lib-success': main_lib_success(*sys.argv[2:5])
     else: main(*sys.argv[1:3])
