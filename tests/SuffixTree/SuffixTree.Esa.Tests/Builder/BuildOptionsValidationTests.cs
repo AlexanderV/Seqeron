@@ -178,6 +178,9 @@ public sealed class BuildOptionsValidationTests
             AssertRefused<NotSupportedException>(c, () => EsaIndexBuilder.Build(IIndexInput.FromTextFile(sparse), c.Target), null, "above the limit");
             NotSupportedException? e = Assert.Throws<NotSupportedException>(() => EsaIndexBuilder.Build(IIndexInput.FromTextFile(sparse), c.Target));
             Assert.That(e!.Message, Does.Contain("MaxContainer4 = 4294967292"), "the message names the limit");
+            // the facade judges the size of a text file BEFORE the lock is tried (the internal builder would take the lock first and fail on the file later, with the same exception): a build that another build holds the lock of still gets the refusal of the size
+            using SesaBuildLock held = SesaBuildLock.Acquire(c.Lock, c.Target);
+            Assert.Throws<NotSupportedException>(() => EsaIndexBuilder.Build(IIndexInput.FromTextFile(sparse), c.Target), "refused for its size, not for the lock");
         }
         finally
         {
