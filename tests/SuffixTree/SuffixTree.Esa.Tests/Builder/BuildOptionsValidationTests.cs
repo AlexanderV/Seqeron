@@ -189,8 +189,9 @@ public sealed class BuildOptionsValidationTests
     public void AMissingInputFile_IsAFileNotFoundException_BeforeAnyFileIsMade()
     {
         using var c = new ResumeCase(s_text);
-        AssertRefused<FileNotFoundException>(c, () => EsaIndexBuilder.Build(IIndexInput.FromTextFile(Path.Combine(c.OutDir, "nothing.txt")), c.Target), null, "missing text file");
-        AssertRefused<FileNotFoundException>(c, () => EsaIndexBuilder.Build(IIndexInput.FromFasta(Path.Combine(c.OutDir, "nothing.fa")), c.Target), null, "missing FASTA file");
+        // the message is the facade's ("does not exist"): the internal builder also fails on the file, but only after it has taken the lock, with the message of the operating system
+        AssertRefused<FileNotFoundException>(c, () => EsaIndexBuilder.Build(IIndexInput.FromTextFile(Path.Combine(c.OutDir, "nothing.txt")), c.Target), null, "missing text file", "does not exist");
+        AssertRefused<FileNotFoundException>(c, () => EsaIndexBuilder.Build(IIndexInput.FromFasta(Path.Combine(c.OutDir, "nothing.fa")), c.Target), null, "missing FASTA file", "does not exist");
     }
 
     [Test]

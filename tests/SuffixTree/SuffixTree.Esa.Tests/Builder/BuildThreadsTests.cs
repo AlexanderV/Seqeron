@@ -274,6 +274,19 @@ public sealed class BuildThreadsTests
     }
 
     [Test]
+    [HangLimit(60)]
+    public void AResumedBuildThatReusesTheRankFile_CountsNoWorkerOfPh1_ButTheWorkersOfPh2Ph3()
+    {
+        using var c = new ResumeCase(BuilderSupport.Text);
+        SesaBuildOptions Options(Action<string>? trace = null) => SesaRun.Tiny(3, 3) with { Resume = true, MeasureRss = false, SaTrace = trace };
+        Assert.Throws<InjectedFailureException>(() => SesaBuilder.Build(c.Input, c.Target, Options(name => { if (name == "ph23") throw new InjectedFailureException(name); })));
+        SesaBuildResult r = SesaBuilder.Build(c.Input, c.Target, Options());
+        Assert.That(r.Resume!.Skipped, Is.EqualTo(new[] { "packed", "ranks" }), "PH1 left its rank file and PH2 / PH3 did not finish");
+        Assert.That((r.Sa.Ph1Workers, r.Sa.Ph23Workers), Is.EqualTo((0, 3)), "the rank file was reused: PH1 started no worker; PH2 / PH3 started the three");
+        Assert.That(r.ThreadsUsed, Is.EqualTo(3));
+    }
+
+    [Test]
     public void AResumedBuildThatFindsThePhasesThatAreParallelDone_ReportsOneWorker_TheOthersReportWhatTheyStarted()
     {
         using var c = new ResumeCase(BuilderSupport.Text);

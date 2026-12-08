@@ -262,6 +262,9 @@ public sealed class BuildScratchDirectoryTests
         SesaBuilder.CheckFreeSpace(new PerDirectorySource(("/c", 600), ("/s", 400)), "/c", "/s", 600, 400, 0, 0);
         Assert.Throws<IOException>(() => SesaBuilder.CheckFreeSpace(new PerDirectorySource(("/c", 600), ("/s", 300)), "/c", "/s", 600, 400, 0, 99), "what a resume frees first counts for the scratch volume, and not for the container");
         SesaBuilder.CheckFreeSpace(new PerDirectorySource(("/c", 600), ("/s", 300)), "/c", "/s", 600, 400, 0, 100);
+        Assert.Throws<IOException>(() => SesaBuilder.CheckFreeSpace(new PerDirectorySource(("/c", 599), ("/s", 10_000)), "/c", "/s", 600, 400, 0, 50), "what a resume frees in the scratch directory is not room on the volume of the container");
+        SesaBuilder.CheckFreeSpace(new PerDirectorySource(("/c", 599), ("/s", 10_000)), "/c", "/s", 600, 400, 1, 0);
+        Assert.Throws<IOException>(() => SesaBuilder.CheckFreeSpace(new PerDirectorySource(("/c", 10_000), ("/s", 399)), "/c", "/s", 600, 400, 50, 0), "and what it frees of the container is not room on the volume of the scratch");
         SesaBuilder.CheckFreeSpace(new PerDirectorySource(("/c", -1), ("/s", 400)), "/c", "/s", 600, 400, 0, 0);
         SesaBuilder.CheckFreeSpace(new PerDirectorySource(("/c", 600), ("/s", -1)), "/c", "/s", 600, 400, 0, 0);
         SesaBuilder.CheckFreeSpace(new FixedFreeSource(-1), "/c", "/s", 600, 400, 0, 0);
@@ -476,7 +479,9 @@ public sealed class BuildScratchDirectoryTests
         Assert.That(File.Exists(c.Tmp), Is.True, "the temporary container of a resumable build that did not finish stays beside the target");
         Assert.That(AllFiles(s.Sort), Does.Contain("state.json"), "and its state in the scratch directory");
         // the recipe: a build of the same target without Resume (and, with a scratch directory, the same one) removes both and builds clean
-        SesaBuildResult r = SesaBuilder.Build(c.Input, c.Target, Tiny(s, resume: false));
+        string[] atTheStart = [];
+        SesaBuildResult r = SesaBuilder.Build(c.Input, c.Target, Tiny(s, resume: false) with { Hook = name => { if (name == SesaHooks.Created) atTheStart = AllEntries(s.Sort); } });
+        Assert.That(atTheStart, Is.Empty, "the leftovers were removed before the build made anything of its own (a state of the old build that stayed until the end would be taken for a state of this one by a kill and a later Resume)");
         Assert.That(r.Resume, Is.Null);
         Assert.That(BuilderSupport.ReadAll(c.Target), Is.EqualTo(BuilderSupport.Reference(s_text)));
         Assert.That(Entries(c.OutDir), Is.EqualTo(new[] { "x.sesa" }), "nothing of the resumable build is left beside the target");

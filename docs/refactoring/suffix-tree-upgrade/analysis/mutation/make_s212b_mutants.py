@@ -16,7 +16,7 @@ LP = T + 'Builder.BuildLockProtocolTests'
 F_THREADS = '(' + TH + ')'
 F_SCRATCH = '(' + SC + ')'
 F_LOCK = '(' + LP + '|' + T + 'Builder.BuildLockTests.TheLockClass|' + T + 'Builder.BuildLockTests.TheHolder|' + T + 'Builder.BuildLockTests.AStaleLockFile)'
-F_FACADE = '(' + T + 'Builder.BuildOptionsValidationTests|' + T + 'Builder.BuildResultTests|' + T + 'Builder.BuildProgressTests|' + T + 'Builder.FacadeFamiliesTests.EveryOptionOfTheFacade|' + TH + '.ThreadsBelowOne|' + TH + '.ANumberOfThreadsAboveTheOldLimit)'
+F_FACADE = '(' + T + 'Builder.BuildOptionsValidationTests|' + T + 'Builder.BuildResultTests|' + T + 'Builder.BuildProgressTests|' + 'FullyQualifiedName~EveryOptionOfTheFacade_ReachesTheInternalOptions|' + TH + '.ThreadsBelowOne|' + TH + '.ANumberOfThreadsAboveTheOldLimit)'
 # stage 2: the families of the builder that run with a scratch directory and the classes that own the lock, the resume and the pre-flight
 STAGE2 = '(' + T + 'Builder.|' + T + 'External.SesaResume1b9eTests|' + T + 'External.SesaResume1b9e1Tests|' + T + 'External.SesaFailureTests|' + T + 'Ingest.)&FullyQualifiedName!~Builder.BuildLockChildTests&FullyQualifiedName!~Builder.BuildLockStressChildTests&FullyQualifiedName!~BuildCancellationLatencyTests&FullyQualifiedName!~BuildThreadsTests.NoInternalExceptionEscapes'
 STAGE3 = '(' + T + 'External.SaBuilderTests|' + T + 'External.SesaBuilderTests|' + T + 'External.SesaAuditTests|' + T + 'External.BucketSorterTests|' + T + 'External.ExternalDcsTests)'
@@ -144,7 +144,7 @@ os.unlink(tmp)
 fix = [
     ('Builder.BuildCancellationTests.AfterARequestAtAnyOperation', 'Builder.BuildCancellationLatencyTests'),
     ('Builder.BuildCancellationTests|' + T + 'Builder.BuildProgressTests', 'Builder.BuildCancellationTests|' + T + 'Builder.BuildCancellationLatencyTests|' + T + 'Builder.BuildProgressTests'),
-    ('Builder.FacadeFamiliesTests.TheBuilderOptions', 'Builder.FacadeFamiliesTests.EveryOptionOfTheFacade'),
+    ('Builder.FacadeFamiliesTests.TheBuilderOptions', 'EveryOptionOfTheFacade_ReachesTheInternalOptions'),
     ('Builder.BuildLockTests.TheHolder|', 'Builder.BuildLockProtocolTests|' + T + 'Builder.BuildLockTests.TheHolder|'),
 ]
 skipped = []
