@@ -1,0 +1,22 @@
+ok    prot_1m t4: sha256 e48fc4ce430b7e09... EQUAL; total 0.815670013 s, RssAnon 35.332096 MB, threads_used 4, 1 s wall; left behind: nothing
+ok    prot_1m t1: sha256 e48fc4ce430b7e09... EQUAL; total 0.543094329 s, RssAnon 35.340288 MB, threads_used 1, 1 s wall; left behind: nothing
+ok    prot_1m t4none: sha256 e48fc4ce430b7e09... EQUAL; total 0.627259861 s, RssAnon 35.49184 MB, threads_used 4, 1 s wall; left behind: nothing
+ok    prot_1m t4other: sha256 e48fc4ce430b7e09... EQUAL; total 0.641568754 s, RssAnon 35.520512 MB, threads_used 4, 1 s wall; left behind: nothing
+ok    prot_1m t1other: sha256 e48fc4ce430b7e09... EQUAL; total 0.651544246 s, RssAnon 35.037184 MB, threads_used 1, 1 s wall; left behind: nothing
+ok    dna_10m t4: sha256 21718e29fe670d49... EQUAL; total 17.125497577 s, RssAnon 101.429248 MB, threads_used 4, 17 s wall; left behind: nothing
+ok    dna_10m t1: sha256 21718e29fe670d49... EQUAL; total 3.112235648 s, RssAnon 81.641472 MB, threads_used 1, 3 s wall; left behind: nothing
+ok    dna_10m t4none: sha256 21718e29fe670d49... EQUAL; total 2.651515738 s, RssAnon 99.254272 MB, threads_used 4, 3 s wall; left behind: nothing
+ok    dna_10m t4other: sha256 21718e29fe670d49... EQUAL; total 2.491027575 s, RssAnon 99.139584 MB, threads_used 4, 3 s wall; left behind: nothing
+ok    dna_10m t1other: sha256 21718e29fe670d49... EQUAL; total 2.837473474 s, RssAnon 81.637376 MB, threads_used 1, 3 s wall; left behind: nothing
+ok    rep_10m t4: sha256 924545d61c412898... EQUAL; total 3.872594594 s, RssAnon 100.888576 MB, threads_used 4, 4 s wall; left behind: nothing
+ok    rep_10m t1: sha256 924545d61c412898... EQUAL; total 5.155927595 s, RssAnon 81.690624 MB, threads_used 1, 5 s wall; left behind: nothing
+ok    rep_10m t4none: sha256 924545d61c412898... EQUAL; total 3.805659799 s, RssAnon 99.254272 MB, threads_used 4, 4 s wall; left behind: nothing
+ok    rep_10m t4other: sha256 924545d61c412898... EQUAL; total 3.378202599 s, RssAnon 99.319808 MB, threads_used 4, 4 s wall; left behind: nothing
+ok    rep_10m t1other: sha256 924545d61c412898... EQUAL; total 5.069284993 s, RssAnon 81.555456 MB, threads_used 1, 5 s wall; left behind: nothing
+ok    dna_100m t4: sha256 d6717e642c1b1a1e... EQUAL; total 25.174858775 s, RssAnon 153.55904 MB, threads_used 4, 27 s wall; left behind: nothing
+ok    dna_100m t1: sha256 d6717e642c1b1a1e... EQUAL; total 30.350953571 s, RssAnon 87.068672 MB, threads_used 1, 32 s wall; left behind: nothing
+ok    dna_100m t4none: sha256 d6717e642c1b1a1e... EQUAL; total 21.206976788 s, RssAnon 153.178112 MB, threads_used 4, 23 s wall; left behind: nothing
+ok    dna_100m t4other: sha256 d6717e642c1b1a1e... EQUAL; total 20.566467553 s, RssAnon 155.46368 MB, threads_used 4, 22 s wall; left behind: nothing
+ok    dna_100m t1other: sha256 d6717e642c1b1a1e... EQUAL; total 34.421539796 s, RssAnon 88.559616 MB, threads_used 1, 36 s wall; left behind: nothing
+ok    dna_500m t4: sha256 ab8da4b17cbf7122... EQUAL; total 141.481275065 s, RssAnon 163.49184 MB, threads_used 4, 149 s wall; left behind: nothing
+RESULT: PASS
