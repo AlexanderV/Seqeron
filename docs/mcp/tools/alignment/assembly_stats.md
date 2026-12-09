@@ -18,7 +18,7 @@ Compute assembly statistics (N50, longest contig, total length, read accounting)
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1401](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1401)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1416](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1416)
 
 ## Input Schema
 
@@ -108,5 +108,5 @@ former `total/2 = 4` integer cut-off reported 4). The N50 comes from the single 
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1401](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1401)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1416](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1416)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

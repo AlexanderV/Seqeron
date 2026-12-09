@@ -4,7 +4,7 @@
 
 <!-- BEGIN generated: do not edit by hand -->
 
-## Alignment (71 tools)
+## Alignment (72 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -29,6 +29,7 @@
 | `calculate_coverage` | `SequenceAssembler.CalculateCoverage` | [doc](../../mcp/tools/alignment/calculate_coverage.md) |
 | `clean_string_graph` | `SequenceAssembler.CleanStringGraph` | [doc](../../mcp/tools/alignment/clean_string_graph.md) |
 | `compute_consensus` | `SequenceAssembler.ComputeConsensus` | [doc](../../mcp/tools/alignment/compute_consensus.md) |
+| `correct_reads_bayes_hammer` | `SequenceAssembler.CorrectReadsBayesHammer` | [doc](../../mcp/tools/alignment/correct_reads_bayes_hammer.md) |
 | `count_qmers` | `SequenceAssembler.CountQmers` | [doc](../../mcp/tools/alignment/count_qmers.md) |
 | `damerau_alignment` | `ApproximateMatcher.GetDamerauLevenshteinAlignment` | [doc](../../mcp/tools/alignment/damerau_alignment.md) |
 | `damerau_levenshtein_distance` | `ApproximateMatcher.DamerauLevenshteinDistance` | [doc](../../mcp/tools/alignment/damerau_levenshtein_distance.md) |

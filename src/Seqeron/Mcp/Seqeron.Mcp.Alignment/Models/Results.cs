@@ -110,6 +110,22 @@ public record SpadesCoverageFitDto(
     double SdCoverage,
     long[] Histogram);
 
+/// <summary>BayesHammer read-correction result (SPAdes hammer): corrected pairs, single reads (surviving mates of dropped partners first), pair indices and the counters of the last iteration.</summary>
+public record BayesHammerResultDto(
+    string[] LeftReads,
+    string[] RightReads,
+    string[] SingleReads,
+    int[] PairIndices,
+    int IndexedKmers,
+    int SolidKmers,
+    int NonReadCenters,
+    int ExpansionIterations,
+    long ChangedReads,
+    long ChangedNucleotides,
+    long UncorrectedNucleotides,
+    long TotalNucleotides,
+    int Iterations);
+
 /// <summary>String-graph assembly result: contigs, statistics and the sizes of the pipeline stages.</summary>
 public record StringGraphResultDto(
     string[] Contigs,
@@ -160,11 +176,12 @@ public record SgaOverlapInputDto(
 public record SgaEdgeDto(string To, bool Antisense, bool ReverseComplement, int MatchStart, int MatchEnd, int SeqLength);
 
 /// <summary>A vertex of a processed SGA string graph with its adjacency list.</summary>
-public record SgaVertexDto(string Id, bool Contained, SgaEdgeDto[] Edges);
+public record SgaVertexDto(string Id, bool Contained, SgaEdgeDto[] Edges, string Sequence = "", int Coverage = 1);
 
 /// <summary><c>process_sga_string_graph</c> result.</summary>
 public record SgaGraphResultDto(
-    SgaVertexDto[] Vertices, bool HasContainment, int ContainRounds, int IdenticalRemoved, int ContainedRemoved, int DuplicateEdgesRemoved);
+    SgaVertexDto[] Vertices, bool HasContainment, int ContainRounds, int IdenticalRemoved, int ContainedRemoved, int DuplicateEdgesRemoved,
+    int SimpleBubblesRemoved = 0, int ComplexBubblesRemoved = 0);
 
 /// <summary><c>process_sga_asqg</c> result: the processed graph, its ASQG text (<c>Bigraph::writeASQG</c>) and the loader warnings.</summary>
 public record SgaAsqgRunDto(SgaGraphResultDto Graph, string Asqg, string[] Warnings);

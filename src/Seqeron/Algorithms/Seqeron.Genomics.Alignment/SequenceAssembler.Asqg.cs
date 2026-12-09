@@ -147,12 +147,19 @@ public static partial class SequenceAssembler
     /// <param name="removeIdentical">Run <c>SGIdenticalRemoveVisitor</c> first (opt-in).</param>
     /// <param name="removeContained">Run <c>SGContainRemoveVisitor</c> rounds (default).</param>
     /// <param name="resolveSmallRepeatLength"><c>--resolve-small</c> (default 0 = off).</param>
+    /// <param name="simplify"><c>Bigraph::simplify</c> after the small-repeat step (merge unbranched chains into contigs; default off).</param>
+    /// <param name="smoothingRounds"><c>--bubble</c>: <c>SGSmoothingVisitor</c> rounds after the first simplify (implies <paramref name="simplify"/>; default 0 = off, SGA default 3).</param>
+    /// <param name="maxBubbleDivergence"><c>-d</c> (default 0.05f).</param>
+    /// <param name="maxBubbleGapDivergence"><c>-g</c> (default 0.01f).</param>
+    /// <param name="maxBubbleIndelLength"><c>--max-indel</c> (default 20).</param>
     /// <returns>The graph result, the written ASQG and the warnings.</returns>
     public static SgaAsqgRun ProcessSgaAsqg(
-        string asqg, int minOverlap = 0, int maxEdges = 128, bool exactMode = false, bool removeIdentical = false, bool removeContained = true, int resolveSmallRepeatLength = 0)
+        string asqg, int minOverlap = 0, int maxEdges = 128, bool exactMode = false, bool removeIdentical = false, bool removeContained = true, int resolveSmallRepeatLength = 0, bool simplify = false,
+        int smoothingRounds = 0, double maxBubbleDivergence = 0.05f, double maxBubbleGapDivergence = 0.01f, int maxBubbleIndelLength = 20)
     {
         var file = ParseAsqg(asqg, minOverlap, maxEdges, exactMode);
-        var run = RunSgaGraph(file.Vertices, file.Overlaps, file.Options with { ResolveSmallRepeatLength = resolveSmallRepeatLength }, removeIdentical, removeContained);
+        var run = RunSgaGraph(file.Vertices, file.Overlaps, file.Options with { ResolveSmallRepeatLength = resolveSmallRepeatLength, Simplify = simplify,
+            SmoothingRounds = smoothingRounds, MaxBubbleDivergence = maxBubbleDivergence, MaxBubbleGapDivergence = maxBubbleGapDivergence, MaxBubbleIndelLength = maxBubbleIndelLength }, removeIdentical, removeContained);
         return new SgaAsqgRun(run.G.ToResult(run.Rounds, run.Identical, run.Contained, run.Dups), run.G.WriteAsqg(), file.Warnings);
     }
 

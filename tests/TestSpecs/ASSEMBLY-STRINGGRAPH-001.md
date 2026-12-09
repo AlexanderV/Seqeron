@@ -102,3 +102,9 @@ Assumptions: vertex visit order = ascending id (SGA hash order unspecified); `st
 `ParseAndProcess_MatchOracle_OnAllGraphs` also runs `SGSmallRepeatResolveVisitor` (F729: 85 graphs with `--resolve-small`, 15 changed by it).
 **Exact remainder:** `SGSmoothingVisitor` and `Bigraph::simplify` on the `ProcessSgaStringGraph` graph model (they exist on the compact graph of `CleanStringGraph`).
 
+
+## R8-WP2 tests (2026-12-09): `Bigraph::simplify` on the graph model (F744)
+
+`SequenceAssembler_SgaSimplify_R8WP2_Tests`: `ProcessSgaStringGraph_Simplify_MatchesOracle_140Graphs` (`sga_simplify_oracle.jsonl`: 140 graphs, 447 merges; sequences, coverages, edges), `ProcessSgaStringGraph_Simplify_JoinsALinearChainIntoOneContig`, `ProcessSgaStringGraph_Simplify_KeepsBranchPointsAndRequiresNoContainment`. MCP `AssemblyToolsR8Wp2Tests.ProcessSgaAsqg_Simplify_DelegatesAndMergesTheChain`.
+`ProcessSgaStringGraph_Smoothing_MatchesOracle_140BubbleGraphs` (`sga_smooth_oracle.jsonl`, F745: 140 graphs, 82 with bubbles removed), `BubbleDivergenceDefaults_AreTheDoublesOfSgaFloatLiterals`.
+**Exact remainder:** the variant FASTA output of `SGSmoothingVisitor`; SGA's reversed antisense walk strings.

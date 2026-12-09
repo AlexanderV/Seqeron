@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.BowtieMinScore",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3289",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3304",
   "description": "Bowtie 2 minimum valid alignment score of a read of the given length: the --score-min function evaluated at the read length and truncated toward zero as Bowtie 2's setupMinScores/scoreMin.f<TAlScore> does. Default end-to-end L,-0.6,-0.6 gives (long)(-0.6 + -0.6 * L), e.g. -30 for L = 50; scoreMin 'T,constant,coefficient' with T = C (constant), L (linear), S (sqrt) or G (natural log) selects another function, e.g. 'G,20,8' (the local default).",
   "inputSchema": {
     "type": "object",
