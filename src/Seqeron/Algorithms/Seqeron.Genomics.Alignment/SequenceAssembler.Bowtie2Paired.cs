@@ -208,11 +208,64 @@ public static partial class SequenceAssembler
 
     private enum AnchorResult { None, Policy, Break }
 
+    /// <summary>
+    /// <c>ReportingState</c> of <c>aln_sink.cpp/.h</c> for a paired read in <c>-M</c> mode: <c>doneConcord_</c>, <c>doneDiscord_</c>, <c>doneUnpair1/2_</c>, <c>done_</c>
+    /// (<c>updateDone</c> is called only where the C++ calls it) and <c>doneWithMate</c>.
+    /// </summary>
+    private sealed class ReportingState
+    {
+        private readonly int _mhits;
+        private readonly int[] _nUnp = [0, 0];
+        private int _nConcord;
+        public bool DoneConcord, DoneDiscord, Done;
+        public readonly bool[] DoneUnpair = new bool[2];
+
+        public ReportingState(bool mixed, bool discord, int mhits)
+        {
+            _mhits = mhits;
+            DoneDiscord = !discord;
+            DoneUnpair[0] = DoneUnpair[1] = !mixed;
+            UpdateDone();
+        }
+
+        private void UpdateDone() => Done = DoneUnpair[0] && DoneUnpair[1] && DoneDiscord && DoneConcord;
+
+        public void FoundConcordant()
+        {
+            _nConcord++;
+            if (_nConcord > _mhits) DoneConcord = true; // areDone: -M mode, cnt > mhits (SHORT_CIRCUIT_M keeps the unpaired stage open)
+            DoneDiscord = true;
+            UpdateDone();
+        }
+
+        public bool FoundUnpaired(int m)
+        {
+            _nUnp[m]++;
+            if (!DoneUnpair[m] && _nUnp[m] > _mhits)
+            {
+                DoneUnpair[m] = true;
+                UpdateDone();
+            }
+
+            if (_nUnp[m] > 1) DoneDiscord = true; // no updateDone, as in the C++
+            return Done;
+        }
+
+        public bool DoneWithMate(int m)
+        {
+            if (!DoneUnpair[m] || !DoneConcord) return false;
+            return DoneDiscord || _nUnp[m] != 0;
+        }
+    }
+
     /// <summary>Shared sink and mate-rescue state of one pair (<c>AlnSinkWrap</c> pair lists + the anchor branch of <c>extendSeedsPaired</c>).</summary>
     private sealed class HeuristicPair
     {
         public required Bowtie2PairedEndPolicy Pe;
         public required HeuristicRead[] Sts;
+        public required ReportingState Rep;
+        public bool[] Filt = [true, true];
+        public bool Mixed, Discordant;
         public int M;
         public bool LastConcordant;
         public readonly List<(GappedHit A1, GappedHit A2)> Pairs = [];
@@ -220,21 +273,29 @@ public static partial class SequenceAssembler
         public readonly HashSet<long>[] RedMate = [[], []];
         public int? BestPair, Best2Pair;
 
-        public bool DoneConcordant(Bowtie2SearchOptions h) => Pairs.Count > h.MaxAlignments;
+        public bool DoneConcordant() => Rep.DoneConcord;
 
-        private bool ReportUnpaired(int m, GappedHit aln, Bowtie2SearchOptions h)
+        /// <summary><c>EXTEND_POLICY_FULFILLED</c> handling of the multiseed worker: mates the sink no longer needs are done.</summary>
+        public void ApplyPolicy(int m, bool[] done)
         {
-            Unp[m].Add(aln);
-            return Unp[m].Count > h.MaxAlignments;
+            if (Rep.DoneWithMate(m)) done[m] = true;
+            if (Rep.DoneWithMate(1 - m)) done[1 - m] = true;
         }
 
-        private bool ReportPair(GappedHit a1, GappedHit a2, Bowtie2SearchOptions h)
+        private bool ReportUnpaired(int m, GappedHit aln)
+        {
+            Unp[m].Add(aln);
+            return Rep.FoundUnpaired(m);
+        }
+
+        private bool ReportPair(GappedHit a1, GappedHit a2)
         {
             Pairs.Add((a1, a2));
             int sc = a1.Score + a2.Score;
             if (BestPair is null || sc > BestPair) { Best2Pair = BestPair; BestPair = sc; }
             else if (Best2Pair is null || sc > Best2Pair) Best2Pair = sc;
-            return Pairs.Count > h.MaxAlignments;
+            Rep.FoundConcordant();
+            return Rep.Done;
         }
 
         private int? TightenPairScore(Bowtie2SearchOptions h, int perfectPair)
@@ -260,11 +321,11 @@ public static partial class SequenceAssembler
             return false;
         }
 
-        private bool ReportAnchorUnpaired(int m, GappedHit aln, Bowtie2SearchOptions h)
+        private bool ReportAnchorUnpaired(int m, GappedHit aln)
         {
             if (Overlaps(RedMate[m], aln)) return false;
             foreach (long key in RedundancyKeys(aln)) RedMate[m].Add(key);
-            return ReportUnpaired(m, aln, h);
+            return ReportUnpaired(m, aln);
         }
 
         /// <summary>
@@ -281,12 +342,25 @@ public static partial class SequenceAssembler
             }
         }
 
+        /// <summary>
+        /// The <c>else if(found)</c> / <c>else if((mixed || discord) &amp;&amp; !didAnchor)</c> branches of <c>extendSeedsPaired</c>: the anchor is reported as an unpaired alignment
+        /// (unless <c>doneUnpaired</c> or redundant), then <c>EXTEND_POLICY_FULFILLED</c> when the sink is done with the anchor mate.
+        /// </summary>
+        private AnchorResult AnchorOnly(int m, GappedHit aln)
+        {
+            if (!(Mixed || Discordant)) return AnchorResult.None;
+            if (!Rep.DoneUnpair[m] && ReportAnchorUnpaired(m, aln)) return AnchorResult.Policy;
+            return Rep.DoneWithMate(m) ? AnchorResult.Policy : AnchorResult.None;
+        }
+
         public AnchorResult Anchor(HeuristicRead st, GappedHit aln, ReadPlacementOptions o, Bowtie2SearchOptions h, PlacementContext ctx)
         {
             foreach (long key in RedundancyKeys(aln)) st.RedCells.Add(key);
             int m = M, other = 1 - m;
             var ost = Sts[other];
             LastConcordant = false;
+            // swMateImmediately is cleared when the opposite mate is done but the anchor is not; foundMate = !oppFilt.
+            if (!Filt[other] || (Rep.DoneWithMate(other) && !Rep.DoneWithMate(m))) return AnchorOnly(m, aln);
             long l1 = Sts[0].L, l2 = Sts[1].L, ordlen = ost.L;
             bool fw = !aln.Reverse;
             long off = aln.RefStart;
@@ -332,19 +406,18 @@ public static partial class SequenceAssembler
 
             using var mateEnum = MateStream().GetEnumerator();
             bool hasMate = mateEnum.MoveNext();
-            if (!hasMate)
-                return ReportAnchorUnpaired(m, aln, h) ? AnchorResult.Policy : AnchorResult.None;
+            if (!hasMate) return AnchorOnly(m, aln);
 
             bool didAnchor = false;
             for (bool more = hasMate; more; more = mateEnum.MoveNext())
             {
                 var oa = mateEnum.Current;
-                if (DoneConcordant(h))
+                if (DoneConcordant())
                 {
                     if (!didAnchor)
                     {
                         didAnchor = true;
-                        if (ReportAnchorUnpaired(m, aln, h)) return AnchorResult.Policy;
+                        if (AnchorOnly(m, aln) == AnchorResult.Policy) return AnchorResult.Policy;
                     }
 
                     continue;
@@ -357,32 +430,33 @@ public static partial class SequenceAssembler
                 if (m != 0 || !didAnchor)
                 {
                     if (m == 0) didAnchor = true;
-                    if (ReportAnchorUnpaired(0, a1, h)) doneUnp = true;
+                    if (ReportAnchorUnpaired(0, a1)) doneUnp = true;
                 }
 
                 if (m == 0 || !didAnchor)
                 {
                     if (m != 0) didAnchor = true;
-                    if (ReportAnchorUnpaired(1, a2, h)) doneUnp = true;
+                    if (ReportAnchorUnpaired(1, a2)) doneUnp = true;
                 }
 
                 bool donePair = false;
                 if (pc != Bowtie2PairedEndPolicy.Discord)
                 {
                     LastConcordant = true;
-                    donePair = ReportPair(a1, a2, h);
+                    donePair = ReportPair(a1, a2);
                     if (!donePair && TightenPairScore(h, perfectPair) is { } ps2)
                     {
                         int nc = ps2 - ost.Perfect;
                         if (nc > st.MinSc)
                         {
                             st.MinSc = nc;
-                            if (st.MinSc > aln.Score) return donePair || doneUnp ? AnchorResult.Policy : AnchorResult.Break;
+                            if (st.MinSc > aln.Score) return AnchorResult.Break; // C++ `break` leaves the mate loop before the donePaired / doneUnpaired check
                         }
                     }
                 }
 
                 if (donePair || doneUnp) return AnchorResult.Policy;
+                if (Rep.DoneWithMate(m)) return AnchorResult.Policy;
             }
 
             return AnchorResult.None;
@@ -419,11 +493,12 @@ public static partial class SequenceAssembler
         if (options.Heuristic is null) throw new ArgumentException("options: AlignReadPair requires ReadPlacementOptions.Heuristic (the Bowtie 2 heuristic search).");
         var h = options.Heuristic;
         var ctx = new PlacementContext(reference, useSeedIndex: false);
-        if (read1.Length < 2 || read2.Length < 2 || ctx.Upper.Length == 0) return null;
+        if (read1.Length < 1 || read2.Length < 1 || ctx.Upper.Length == 0) return null;
         var index = HeuristicIndices.GetValue(ctx, c => new Bowtie2Index(c.Upper));
         var sts = new HeuristicRead[2];
         string[] reads = [read1, read2], names = [name1, name2];
         string?[] quals = [quality1, quality2];
+        bool[] filt = [true, true];
         for (int m = 0; m < 2; m++)
         {
             string fwd = SequenceExtensions.ToUpperAscii(reads[m]);
@@ -435,31 +510,37 @@ public static partial class SequenceAssembler
             int minsc = options.MinScore(L);
             int nCeil = options.NCeilFor(L);
             long perfect = options.PerfectScore(L);
-            if (fwd.Count(c => !IsUnambiguousBase(c)) > nCeil || perfect < minsc) return null; // N filter and Scoring::scoreFilter
+            // N filter, Scoring::scoreFilter and the length filter: a failing mate is `done` from the start (its filt[] is false).
+            if (fwd.Count(c => !IsUnambiguousBase(c)) > nCeil || perfect < minsc || L < 2) filt[m] = false;
 
             string q33 = quals[m] ?? new string('I', L);
             sts[m] = new HeuristicRead
             {
                 Read = fwd, Rc = ReverseComplement(fwd), PenFw = pen, PenRc = pen.Reverse().ToArray(), L = L, MinSc = minsc, MinScOrig = minsc,
                 Perfect = (int)perfect, Bonus = options.EffectiveMatchBonus, Local = options.IsLocal,
-                Rnd = null!, FailStreak = (h.FailStreak + 1) / 2, Mate = m, Seed = Bowtie2ReadSeed(names[m], fwd, q33, h.GlobalSeed),
+                Rnd = null!, FailStreak = h.FailStreak, Mate = m, Seed = Bowtie2ReadSeed(names[m], fwd, q33, h.GlobalSeed),
             };
         }
 
-        var rnd = new Bowtie2RandomSource(sts[0].Seed ^ sts[1].Seed);
+        if (!filt[0] && !filt[1]) return null;
+        // Both mates pass: pair parameters (RNG seeded by both reads, interval boost 1.2, -D and -R halved). One mate filtered: single-read parameters, RNG seed of read_a.
+        bool both = filt[0] && filt[1];
+        var rnd = new Bowtie2RandomSource(both ? sts[0].Seed ^ sts[1].Seed : sts[0].Seed);
         foreach (var s in sts) s.Rnd = rnd;
-        var pair = new HeuristicPair { Pe = pe, Sts = sts };
+        if (both) foreach (var s in sts) s.FailStreak = (h.FailStreak + 1) / 2;
+        var pair = new HeuristicPair { Pe = pe, Sts = sts, Rep = new ReportingState(pe.Mixed, pe.Discordant, h.MaxAlignments), Filt = filt, Mixed = pe.Mixed, Discordant = pe.Discordant };
         foreach (var s in sts) s.Pair = pair;
-        int nr = (h.Rounds + 1) / 2;
+        int nr = both ? (h.Rounds + 1) / 2 : h.Rounds;
         bool local = options.IsLocal;
-        int[] intervals = [IntervalFor(h, sts[0].L, local), IntervalFor(h, sts[1].L, local)];
+        int[] intervals = [IntervalFor(h, sts[0].L, local, both), IntervalFor(h, sts[1].L, local, both)];
         int[] nrounds = [Math.Min(nr, intervals[0]), Math.Min(nr, intervals[1])];
-        bool[] done = [false, false];
+        bool[] done = [!filt[0], !filt[1]];
         int[] matemap = [0, 1];
         long[] nelt = [0, 0];
         var exact = new (bool Fw, (int Lo, int Hi) Range)[2][];
         for (int m = 0; m < 2; m++)
         {
+            if (!filt[m] || done[m] || pair.Rep.DoneWithMate(m)) continue;
             bool acgt = AllAcgt(sts[m].Read);
             var fwr = acgt ? index.Range(sts[m].Read) : (0, 0);
             var rcr = acgt ? index.Range(sts[m].Rc) : (0, 0);
@@ -467,13 +548,16 @@ public static partial class SequenceAssembler
             nelt[m] = fwr.Item2 - fwr.Item1 + (rcr.Item2 - rcr.Item1);
         }
 
+
         if (nelt[0] > 0 && nelt[1] > 0 && nelt[0] > nelt[1]) matemap = [1, 0];
         foreach (int m in matemap)
         {
             if (nelt[m] == 0) continue;
+            if (pair.Rep.DoneWithMate(m)) { done[m] = true; continue; }
             pair.M = m;
             var ret = ExtendEndToEnd(index, sts[m], options, h, ctx, exact[m], []);
-            if (ret is ExtendResult.PerfectScore or ExtendResult.HardLimit || (ret == ExtendResult.PolicyFulfilled && pair.DoneConcordant(h))) done[m] = true;
+            if (ret is ExtendResult.PerfectScore or ExtendResult.HardLimit) done[m] = true;
+            else if (ret == ExtendResult.PolicyFulfilled) pair.ApplyPolicy(m, done);
             if (!done[m] && sts[m].MinSc == sts[m].Perfect) done[m] = true;
         }
 
@@ -481,7 +565,7 @@ public static partial class SequenceAssembler
         var mm1s = new List<(bool Fw, int Lo, int Hi, int Score)>?[2];
         for (int m = 0; m < 2; m++)
         {
-            if (done[m]) continue;
+            if (!filt[m] || done[m]) continue;
             mm1s[m] = OneMismatchHits(index, sts[m], true, options.NPenalty);
             foreach (var x in mm1s[m]!) nelt[m] += x.Hi - x.Lo;
         }
@@ -493,7 +577,8 @@ public static partial class SequenceAssembler
             if (nelt[m] == 0 || done[m]) continue;
             pair.M = m;
             var ret = ExtendEndToEnd(index, sts[m], options, h, ctx, [], mm1s[m]!);
-            if (ret is ExtendResult.PerfectScore or ExtendResult.HardLimit || (ret == ExtendResult.PolicyFulfilled && pair.DoneConcordant(h))) done[m] = true;
+            if (ret is ExtendResult.PerfectScore or ExtendResult.HardLimit) done[m] = true;
+            else if (ret == ExtendResult.PolicyFulfilled) pair.ApplyPolicy(m, done);
             if (!done[m] && sts[m].MinSc == sts[m].Perfect) done[m] = true;
         }
 
@@ -502,7 +587,8 @@ public static partial class SequenceAssembler
             var shs = new List<HeuristicSeedHit>?[2];
             foreach (int m in matemap)
             {
-                if (done[m] || roundi >= nrounds[m] || intervals[m] <= roundi) continue;
+                if (done[m] || pair.Rep.DoneWithMate(m)) { done[m] = true; continue; }
+                if (roundi >= nrounds[m] || intervals[m] <= roundi) continue;
                 int offset = intervals[m] * roundi / nrounds[m];
                 if (offset > 0 && h.EffectiveSeedLength(local) + offset > sts[m].L) continue;
                 var hits = SeedHits(index, sts[m], h, offset, intervals[m], true);
@@ -530,7 +616,7 @@ public static partial class SequenceAssembler
                 RankSeedHits(shs[m]!, sts[m]);
                 var ret = ExtendSeeds(index, sts[m], options, h, ctx, shs[m]!);
                 if (ret is ExtendResult.PerfectScore or ExtendResult.HardLimit) done[m] = true;
-                else if (ret == ExtendResult.PolicyFulfilled && pair.DoneConcordant(h)) done[m] = true;
+                else if (ret == ExtendResult.PolicyFulfilled) pair.ApplyPolicy(m, done);
             }
 
             for (int m = 0; m < 2; m++)
@@ -548,10 +634,10 @@ public static partial class SequenceAssembler
         return FinishPair(pair, rnd, options, pe);
     }
 
-    private static int IntervalFor(Bowtie2SearchOptions h, int len, bool local)
+    private static int IntervalFor(Bowtie2SearchOptions h, int len, bool local, bool boost)
     {
         int v = h.Interval(len, local);
-        return Math.Max((int)(v * 1.2 + 0.5), 1);
+        return Math.Max(boost ? (int)(v * 1.2 + 0.5) : v, 1);
     }
 
     private static MateAlignment ToMate(GappedHit a, int? xs, int mapq, int tlen, int flag) =>

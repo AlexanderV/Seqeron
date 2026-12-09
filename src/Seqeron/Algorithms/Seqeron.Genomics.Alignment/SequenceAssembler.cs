@@ -323,6 +323,11 @@ public static partial class SequenceAssembler
     /// runs on Velvet's own graph of the reads (<c>velveth</c> roadmaps, <c>preGraphConstruction.c</c>, <c>concatenatedPreGraph.c</c>,
     /// <c>graphReConstruction.c</c>): node ids and arc-list order are those of the read order, which decide the heap tie order and the starting
     /// strand. false = the unitig graph (node pair j = j-th spelling in ordinal order).</para>
+    /// <para><b>Node contigs.</b> With <paramref name="velvetNodeContigs"/> = true (opt-in; read-order explicit Tour Bus that merged at least one bubble) the assembly
+    /// stays on Velvet's node graph after the Tour Bus - <c>concatenateGraph</c>, <c>clipTipsHard</c>, <c>-cov_cutoff</c> (<c>removeLowCoverageNodesAndDenounceDubiousReads</c>),
+    /// <c>clipTipsHard</c> - and the contigs are its nodes (<c>exportLongNodeSequences</c>, <c>expandNode</c>), so arcs between nodes whose overlaps differ (arcs the Tour Bus
+    /// re-pointed) are kept; false re-enters through the k-mer set (those arcs are lost, and the node spelling is re-derived from k-mers). It is not the default
+    /// because the k-mer route keeps the stretches of k-mers seen once at the end of a read, for which Velvet makes no node (F711).</para>
     /// </summary>
     /// <remarks>Reference: Zerbino &amp; Birney (2008), Genome Res 18:821, "Construction" and "Structure" (twin nodes).</remarks>
     /// <exception cref="ArgumentOutOfRangeException"><see cref="AssemblyParameters.KmerSize"/> &lt; 2.</exception>
@@ -340,7 +345,8 @@ public static partial class SequenceAssembler
         int maxBubbleGaps = 3,
         bool arcsFromReadAdjacencyOnly = true,
         bool explicitTourBus = true,
-        bool readOrderNodeNumbering = true)
+        bool readOrderNodeNumbering = true,
+        bool velvetNodeContigs = false)
     {
         var (k, minContigLength) = (parameters ?? DefaultParameters).ResolveDeBruijn();
         ValidateDeBruijnK(k);
@@ -394,13 +400,22 @@ public static partial class SequenceAssembler
         }
 
         // (1b) Velvet graph cleaning: tip clipping, Tour Bus bubble removal and the coverage cut-off (see CleanDeBruijnKmers).
+        var nodeExport = velvetNodeContigs ? new VelvetNodeExport() : null;
         if (cleaning)
         {
             kmers = CleanDeBruijnKmers(
                 kmers, k, includeReverseComplement, kmerCounts, arcCounts,
                 clipTips, minTipLength > 0 ? minTipLength : 2 * k, coverageCutoff, autoCoverageCutoff,
                 removeBubbles, maxBubbleLength, maxBubbleDivergence, maxBubbleGaps, readArcs, explicitTourBus,
-                readOrderNodeNumbering && readArcs != null && includeReverseComplement ? folded.Where(r => r != null).Select(r => r!).ToList() : null);
+                readOrderNodeNumbering && readArcs != null && includeReverseComplement ? folded.Where(r => r != null).Select(r => r!).ToList() : null,
+                nodeExport);
+        }
+
+        // F732: the Tour Bus merged something on Velvet's read-order graph and the assembly stayed on that graph: its nodes are the contigs.
+        if (nodeExport is { Used: true })
+        {
+            var nodeContigs = nodeExport.Contigs.Where(c => c.Length >= minContigLength).ToList();
+            return CalculateStats(nodeContigs, reads.Count, CountReadsInContigs(folded, nodeContigs, k, includeReverseComplement));
         }
 
         // (2) One edge per distinct k-mer; nodes and edges in ordinal order for determinism.
@@ -424,7 +439,7 @@ public static partial class SequenceAssembler
     /// De Bruijn graph of a <b>k-mer composition</b> (Rosalind BA3K/BA3M; Compeau &amp; Pevzner ch. 3): the reads are
     /// the k-mers of the genome (e.g. reads of length k), and the graph's arcs are all (k-1)-overlaps of the k-mer set,
     /// not only those spanned by one read. Delegates to
-    /// <see cref="AssembleDeBruijn(IReadOnlyList{string}, AssemblyParameters?, bool, bool, int, double, bool, bool, int, double, int, bool, bool, bool)"/>
+    /// <see cref="AssembleDeBruijn(IReadOnlyList{string}, AssemblyParameters?, bool, bool, int, double, bool, bool, int, double, int, bool, bool, bool, bool)"/>
     /// with <c>arcsFromReadAdjacencyOnly: false</c> (the read-assembly default is Velvet's read-consecutive arcs,
     /// where reads of exactly k bases have no arcs). Single strand and no graph cleaning by default (the textbook model).
     /// </summary>

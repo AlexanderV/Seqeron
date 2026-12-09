@@ -1,0 +1,148 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "correct_reads_bayes_hammer",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.CorrectReadsBayesHammer",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.BayesHammer.cs#L113",
+  "description": "SPAdes BayesHammer read error correction (k = 21 quality-aware k-mer statistics, Hamming components, Bayesian subclustering, solid k-mer expansion, best-first read correction); drops reads without a solid k-mer.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "type": "array",
+        "description": "Single reads (a library of unpaired reads); with leftReads/rightReads they are the library's single reads."
+      },
+      "qualities": {
+        "type": "array",
+        "description": "Phred quality strings of reads (one per read; omitted or a null element = constant quality 40)."
+      },
+      "leftReads": {
+        "type": "array",
+        "description": "Left mates of a paired library (same order as rightReads)."
+      },
+      "leftQualities": {
+        "type": "array",
+        "description": "Quality strings of leftReads."
+      },
+      "rightReads": {
+        "type": "array",
+        "description": "Right mates of a paired library."
+      },
+      "rightQualities": {
+        "type": "array",
+        "description": "Quality strings of rightReads."
+      },
+      "qualityOffset": {
+        "type": "integer",
+        "description": "input_qvoffset (33 or 64); omitted = determine_offset (quality character < ';' = 33, > 'K' = 64 within the first 10000 reads, otherwise an error)."
+      },
+      "trimQuality": {
+        "type": "integer",
+        "description": "input_trim_quality (default 4).",
+        "default": 4
+      },
+      "filterSingletons": {
+        "type": "boolean",
+        "description": "count_filter_singletons (default false; spades.py sets it for --meta/--large-genome).",
+        "default": false
+      },
+      "singletonThreshold": {
+        "type": "number",
+        "description": "bayes_singleton_threshold (default 0.995).",
+        "default": 0.995
+      },
+      "nonSingletonThreshold": {
+        "type": "number",
+        "description": "bayes_nonsingleton_threshold (default 0.9).",
+        "default": 0.9
+      },
+      "useHammingDistance": {
+        "type": "boolean",
+        "description": "bayes_use_hamming_dist (default false).",
+        "default": false
+      },
+      "hammerMode": {
+        "type": "boolean",
+        "description": "bayes_hammer_mode (default false): one cluster per Hamming component, every centre solid.",
+        "default": false
+      },
+      "initialRefine": {
+        "type": "boolean",
+        "description": "bayes_initial_refine (default true).",
+        "default": true
+      },
+      "useCorrectThreshold": {
+        "type": "boolean",
+        "description": "correct_use_threshold (default true).",
+        "default": true
+      },
+      "correctThreshold": {
+        "type": "number",
+        "description": "correct_threshold (default 0.98).",
+        "default": 0.98
+      },
+      "expandMaxIterations": {
+        "type": "integer",
+        "description": "expand_max_iterations (default 25).",
+        "default": 25
+      },
+      "maxIterations": {
+        "type": "integer",
+        "description": "general_max_iterations (default 1, as spades.py).",
+        "default": 1
+      },
+      "defaultQuality": {
+        "type": "integer",
+        "description": "Phred value for reads given without quality (default 40; extension, hammer requires FASTQ).",
+        "default": 40
+      }
+    },
+    "required": []
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "leftReads": {
+        "type": "array"
+      },
+      "rightReads": {
+        "type": "array"
+      },
+      "singleReads": {
+        "type": "array"
+      },
+      "pairIndices": {
+        "type": "array"
+      },
+      "indexedKmers": {
+        "type": "integer"
+      },
+      "solidKmers": {
+        "type": "integer"
+      },
+      "nonReadCenters": {
+        "type": "integer"
+      },
+      "expansionIterations": {
+        "type": "integer"
+      },
+      "changedReads": {
+        "type": "integer"
+      },
+      "changedNucleotides": {
+        "type": "integer"
+      },
+      "uncorrectedNucleotides": {
+        "type": "integer"
+      },
+      "totalNucleotides": {
+        "type": "integer"
+      },
+      "iterations": {
+        "type": "integer"
+      }
+    }
+  }
+}

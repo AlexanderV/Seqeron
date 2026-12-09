@@ -30,6 +30,7 @@ import wp4_oracle as w4  # noqa: E402
 import wp5_oracle as w5  # noqa: E402
 import wp14_oracle as w14  # noqa: E402
 import tourbus_oracle as t8  # noqa: E402
+import velvet_readstarts as RS  # noqa: E402  (read-start arrays, F730; active only when a graph carries `reads`)
 
 revc = w4.revc
 COMP = {'A': 'T', 'C': 'G', 'G': 'C', 'T': 'A'}
@@ -62,6 +63,8 @@ class Marker:
 class Graph:
     def __init__(self, n, k):
         self.n = n; self.k = k; self.nodes = [None] * (n + 1); self.input_kmers = set()
+        self.reads = None      # signed node id -> [[read, position, offset], ...]; None = read starts not activated
+        self.lengths = None    # getSequenceLengths: read length - (k - 1)
 
     def node_in_graph(self, i):
         if i == 0:
@@ -175,6 +178,8 @@ class Graph:
             self.destroy_arc(tw.arc)
         while node.marker is not None:
             destroy_marker(node.marker)
+        if self.reads is not None:
+            RS.destroy_node_reads(self, node)
         self.nodes[abs(node.id)] = None
 
     # descriptors
@@ -225,6 +230,8 @@ class Graph:
         cur = node_a
         while cur is not node_b:
             cur = cur.arc.dest
+            if self.reads is not None:
+                RS.concatenate_read_starts(self, node_a, cur)
             self.increment_virtual_coverage(node_a, cur.cov)
             self.append_descriptors(node_a, cur)
         arc = node_b.arc
@@ -1199,6 +1206,32 @@ class Corrected:
             else:
                 set_start_offset(m, 0)
                 m.finish_offset = 0
+        if self.g.reads is not None:
+            for src, dst, twin in ((source, target, False), (source.twin, target.twin, True)):
+                arr = RS.get(self.g, src)
+                for m in (arr or []):
+                    pos = m[1]
+                    if pos > -1:
+                        if real_s > 0 and al_t > 0:
+                            if twin:
+                                pos = real_s - pos
+                            pos *= al_s
+                            pos = tdiv(pos, real_s)
+                            pos += s_start
+                            pos = self.at(self.s2f, pos)
+                            pos -= t_start
+                            pos *= real_t
+                            pos = tdiv(pos, al_t)
+                            if twin:
+                                pos = real_t - pos
+                            if pos < 0:
+                                pos = 0
+                            if pos > real_t:
+                                pos = real_t
+                        else:
+                            pos = 0
+                    m[1] = pos
+                RS.merge_node_reads(self.g, dst, src)
         self.g.increment_virtual_coverage(target, source.cov)
 
     def remap_inward(self, source, target):
@@ -1397,6 +1430,40 @@ class Corrected:
             set_prev_in_seq(nm, m)
             set_next_in_seq(nm, m)
             m = nxt
+        if self.g.reads is not None:
+            s2t = self.s2f if slow_to_fast else self.f2s
+            for which in (0, 1):
+                prev_m = get_prev_in_seq(smarker)
+                prev_node = prev_m.node if prev_m is not None else None
+                if which == 0:
+                    sel, cnt = RS.extract_back(self.g, source, half, smarker, prev_node)
+                else:
+                    sel, cnt = RS.extract_front(self.g, source.twin, half, smarker, prev_node)
+                if slow_to_fast and sel is not None:
+                    for i in range(cnt):
+                        pos = sel[i][1]
+                        if pos > -1:
+                            if real_s > 0 and al_t > 0:
+                                if which == 1:
+                                    pos = real_s - pos
+                                pos *= al_s
+                                pos = tdiv(pos, real_s)
+                                pos += s_start
+                                pos = self.at(s2t, pos)
+                                pos -= t_start
+                                pos *= real_t
+                                pos = tdiv(pos, al_t)
+                                if which == 1:
+                                    pos = real_t - pos
+                                if pos < 0:
+                                    pos = 0
+                                if pos > real_t:
+                                    pos = real_t
+                            else:
+                                pos = 0
+                        sel[i][1] = pos
+                if sel is not None:
+                    RS.inject(self.g, sel, cnt, target if which == 0 else target.twin)
         if al_s != 0:
             cov = source.cov
             cov *= half
@@ -1436,6 +1503,8 @@ class Corrected:
                 set_prev_in_seq(nm, cur)
                 set_next_in_seq(nm, cur)
             transpose_marker(cur, node)
+        if self.g.reads is not None:
+            RS.fold(self.g, node)
         tn, tt = self.get_time(node), self.get_time(twin)
         if tn == -1 and tt == -1:
             pass
@@ -1526,6 +1595,8 @@ class Corrected:
         start = get_prev_in_seq(empty).node
         finish = empty.node
         old = finish.marker
+        inter = RS.common(self.g, start, finish) if self.g.reads is not None else None
+        twin_inter = RS.common(self.g, start.twin, finish.twin) if self.g.reads is not None else None
         set_marker(finish, None)
         while old is not None:
             marker = old
@@ -1550,6 +1621,12 @@ class Corrected:
             set_next_in_seq(new_m, marker)
             set_prev_in_seq(new_m, marker)
             transpose_marker(marker, finish)
+        if self.g.reads is not None:
+            pm = target_path
+            while pm.node is not finish:
+                RS.spread(self.g, inter, len(inter) if inter else 0, pm.node)
+                RS.spread(self.g, twin_inter, len(twin_inter) if twin_inter else 0, pm.node.twin)
+                pm = get_next_in_seq(pm)
 
     @staticmethod
     def marker_follows_path(marker, start, finish):
@@ -1705,6 +1782,8 @@ class Corrected:
             else:
                 disconnect_next_marker(get_prev_in_seq(m))
             m = tmp
+        if self.g.reads is not None:
+            RS.concatenate_read_starts(self.g, node_a, node_b)
         self.g.append_descriptors(node_a, node_b)
         self.g.increment_virtual_coverage(node_a, node_b.cov)
         self.g.destroy_node(node_b)
