@@ -198,29 +198,40 @@ public static partial class AlignmentFormats
     {
         RequireRectangular(a);
         int columns = Columns(a);
-        var types = a.Records.Select(r => r.Annotations.TryGetPropertyValue("molecule_type", out var v) ? v?.GetValue<string>() : null).ToList();
-        string datatype;
-        if (types.All(t => !string.IsNullOrEmpty(t) && t.Contains("DNA", StringComparison.Ordinal)))
-            datatype = "dna";
-        else if (types.All(t => !string.IsNullOrEmpty(t) && t.Contains("RNA", StringComparison.Ordinal)))
-            datatype = "rna";
-        else if (types.All(t => !string.IsNullOrEmpty(t) && t.Contains("protein", StringComparison.Ordinal)))
-            datatype = "protein";
-        else
-            throw new ArgumentException("Need the molecule type to be defined");
+        string datatype = NexusDatatype(a.Records.Select(r => r.Annotations));
         var nexus = new BioNexus("begin data; dimensions ntax=0 nchar=0; format datatype=" + datatype + "; end;");
         foreach (var r in a.Records)
         {
-            string residues = r.Row.Replace("-", "", StringComparison.Ordinal);
-            if (datatype == "dna" && residues.Contains('U', StringComparison.Ordinal))
-                throw new ArgumentException($"{r.Id} contains U, but DNA alignment");
-            if (datatype == "rna" && residues.Contains('T', StringComparison.Ordinal))
-                throw new ArgumentException($"{r.Id} contains T, but RNA alignment");
+            NexusCheckRow(datatype, r.Id, r.Row);
             nexus.AddSequence(r.Id, r.Row);
         }
 
         // Note: MrBayes may choke on large alignments if not interleaved
         return nexus.WriteNexusData(interleave: interleaveOption ?? columns > 1000) ?? "";
+    }
+
+    /// <summary><c>NexusWriter._classify_mol_type_for_nexus</c>: the datatype of the molecule types of the rows.</summary>
+    /// <exception cref="ArgumentException">"Need the molecule type to be defined".</exception>
+    internal static string NexusDatatype(IEnumerable<JsonObject> annotations)
+    {
+        var types = annotations.Select(x => x.TryGetPropertyValue("molecule_type", out var v) ? v?.GetValue<string>() : null).ToList();
+        if (types.All(t => !string.IsNullOrEmpty(t) && t.Contains("DNA", StringComparison.Ordinal)))
+            return "dna";
+        if (types.All(t => !string.IsNullOrEmpty(t) && t.Contains("RNA", StringComparison.Ordinal)))
+            return "rna";
+        if (types.All(t => !string.IsNullOrEmpty(t) && t.Contains("protein", StringComparison.Ordinal)))
+            return "protein";
+        throw new ArgumentException("Need the molecule type to be defined");
+    }
+
+    /// <summary>The per-row check of <c>NexusWriter</c>: a DNA alignment without U, an RNA alignment without T.</summary>
+    internal static void NexusCheckRow(string datatype, string id, string row)
+    {
+        string residues = row.Replace("-", "", StringComparison.Ordinal);
+        if (datatype == "dna" && residues.Contains('U', StringComparison.Ordinal))
+            throw new ArgumentException($"{id} contains U, but DNA alignment");
+        if (datatype == "rna" && residues.Contains('T', StringComparison.Ordinal))
+            throw new ArgumentException($"{id} contains T, but RNA alignment");
     }
 
     // ------------------------------------------------------------- stockholm ----

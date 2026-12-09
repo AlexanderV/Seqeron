@@ -26,7 +26,8 @@ public readonly record struct AlignIoResult(string Text, int Count)
 /// (<c>nib</c>, <c>sff</c>, <c>xdna</c>, <c>seqxml</c>) that raise <see cref="PythonStreamModeErrorException"/> on a text stream) with the exception types of the module listed on <see cref="Write(IEnumerable{MultipleSeqAlignment}, string)"/>.
 /// Lengths, slices and padding are counted in code points like Python (WP108: sequences, identifiers and descriptions outside the Basic Multilingual Plane give the file text of the reference); annotation values of a type the original rejects
 /// (<c>AttributeError</c> of a non-string Stockholm accession, <c>TypeError</c>) are rejected with the same exception type and message. The FASTQ writers (<c>fastq</c>, <c>fastq-sanger</c>, <c>fastq-solexa</c>, <c>fastq-illumina</c>), <c>qual</c> and <c>phd</c> are in <see cref="SeqIoQualityWriters"/> (F403); the Python warnings of a write are in <see cref="AlignIoResult.Warnings"/>.
-/// Not modelled: <c>embl</c>, <c>gb</c> / <c>genbank</c> and <c>imgt</c> refuse with <see cref="NotSupportedException"/> (row R15-7a item 7, open).
+/// The INSDC flat-file writers <c>embl</c>, <c>gb</c> / <c>genbank</c> and <c>imgt</c> are in <see cref="SeqIoInsdcWriter"/> (F404; the JSON convention of the record model for <c>Bio.SeqFeature.Reference</c> objects, <c>datetime.date</c> / <c>datetime.datetime</c> values and
+/// undefined sequences is described there).
 /// </summary>
 public static class AlignIo
 {
@@ -42,10 +43,7 @@ public static class AlignIo
 
     private static readonly HashSet<string> BinaryWriters = new(StringComparer.Ordinal) { "nib", "sff", "xdna", "seqxml" };
 
-    private static readonly HashSet<string> UnsupportedSeqIoWriters = new(StringComparer.Ordinal)
-    {
-        "gb", "genbank", "embl", "imgt",
-    };
+    private static readonly HashSet<string> InsdcWriters = new(StringComparer.Ordinal) { "gb", "genbank", "embl", "imgt" };
 
     private static readonly HashSet<string> QualityWriters = new(StringComparer.Ordinal) { "fastq", "fastq-sanger", "fastq-solexa", "fastq-illumina", "qual", "phd" };
 
@@ -94,7 +92,6 @@ public static class AlignIo
     /// ("Must have at least one sequence" / "Non-empty sequences are required"), repeated or white-space PHYLIP names, dots in PHYLIP sequences, a duplicate Stockholm identifier, two alignments for NEXUS; <see cref="PythonStreamModeErrorException"/> for the binary writers.
     /// </exception>
     /// <exception cref="InvalidOperationException"><c>AssertionError</c> of the Tab / Fasta / PIR writers (a tab, line feed or carriage return in a sequence or an identifier), <see cref="PythonIndexErrorException"/> (<c>IndexError</c>) for a description of white space only in a Fasta header.</exception>
-    /// <exception cref="NotSupportedException">A Bio.SeqIO writer that is not part of this class (see the type description).</exception>
     public static AlignIoResult Write(IEnumerable<MultipleSeqAlignment> alignments, string format)
     {
         ArgumentNullException.ThrowIfNull(alignments);
@@ -112,7 +109,7 @@ public static class AlignIo
         {
             count = WriteAlignIoFormat(sb, list, format);
         }
-        else if (format is "fasta" or "fasta-2line" or "tab" or "pir" || QualityWriters.Contains(format))
+        else if (format is "fasta" or "fasta-2line" or "tab" or "pir" || QualityWriters.Contains(format) || InsdcWriters.Contains(format))
         {
             count = 0;
             foreach (var alignment in list)
@@ -127,10 +124,6 @@ public static class AlignIo
             if (list.Count > 0)
                 throw new PythonStreamModeErrorException("File must be opened in binary mode.");
             count = 0;
-        }
-        else if (UnsupportedSeqIoWriters.Contains(format))
-        {
-            throw new NotSupportedException($"Bio.SeqIO writer '{format}' is not part of AlignIo (see the type description).");
         }
         else if (ReadOnlyFormats.Contains(format))
         {
@@ -153,6 +146,14 @@ public static class AlignIo
                     return 0;
                 if (alignments.Count > 1)
                     throw new ArgumentException("We can only write one Alignment to a Nexus file.");
+                if (alignments[0].Any(r => r.UndefinedLength is not null))
+                {
+                    // the letters are read one row at a time after the molecule type was classified: the first undefined row ends the write
+                    string datatype = AlignmentFormats.NexusDatatype(alignments[0].Select(r => r.Annotations));
+                    foreach (var r in alignments[0])
+                        AlignmentFormats.NexusCheckRow(datatype, r.Id, r.Seq);
+                }
+
                 sb.Append(AlignmentFormats.Format(alignments[0].ToBioAlignment(), AlignmentFileFormat.Nexus));
                 return 1;
             case "maf":
@@ -558,6 +559,9 @@ public static class AlignIo
                     break;
                 case "fastq" or "fastq-sanger" or "fastq-solexa" or "fastq-illumina":
                     SeqIoQualityWriters.WriteFastq(handle, record, format, warnings);
+                    break;
+                case "gb" or "genbank" or "embl" or "imgt":
+                    SeqIoInsdcWriter.Write(handle, record, format, warnings);
                     break;
                 default:
                     WritePirRecord(handle, record);

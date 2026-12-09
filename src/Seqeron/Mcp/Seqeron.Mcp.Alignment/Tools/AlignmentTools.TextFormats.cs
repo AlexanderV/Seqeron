@@ -14,8 +14,8 @@ public partial class AlignmentTools
     {
         ["records"] = new JsonArray([.. a.Records.Select(r => (JsonNode)new JsonObject
         {
-            ["id"] = r.Id, ["description"] = r.Description, ["row"] = r.Row, ["annotations"] = r.Annotations.DeepClone(), ["letter_annotations"] = r.LetterAnnotations.DeepClone(),
-            ["dbxrefs"] = new JsonArray([.. r.DbXrefs.Select(x => (JsonNode)JsonValue.Create(x)!)]),
+            ["id"] = r.Id, ["description"] = r.Description, ["row"] = r.Row, ["seq"] = r.Row, ["annotations"] = r.Annotations.DeepClone(), ["letter_annotations"] = r.LetterAnnotations.DeepClone(),
+            ["dbxrefs"] = new JsonArray([.. r.DbXrefs.Select(x => (JsonNode)JsonValue.Create(x)!)]), ["features"] = new JsonArray(),
         })]),
         ["annotations"] = a.Annotations.DeepClone(), ["column_annotations"] = a.ColumnAnnotations.DeepClone(), ["operations"] = a.Operations,
     };
@@ -45,7 +45,7 @@ public partial class AlignmentTools
     }
 
     [McpServerTool(Name = "parse_alignment_text", Title = "Alignment - Read fasta / a2m / clustal / phylip / nexus / stockholm alignments (Bio.Align, Bio.Nexus)", ReadOnly = true)]
-    [Description("Reads the alignments of a text file as Biopython 1.88 Bio.Align.parse does: fasta, a2m (state column annotation), clustal (clustal_consensus), phylip, nexus and stockholm. Per alignment the records (id, description, printed row with '-' gaps, annotations, letter annotations, dbxrefs), the alignment annotations (Stockholm #=GF: identifier, accession, references ...), the column annotations (Stockholm #=GC) and, for Stockholm, the operations string of alignment.operations (one letter per column: M residues, D a '-' deletion, I a '.' insertion; the Stockholm writer prints a '-' of an I column as '.'). "
+    [Description("Reads the alignments of a text file as Biopython 1.88 Bio.Align.parse does: fasta, a2m (state column annotation), clustal (clustal_consensus), phylip, nexus and stockholm. Per alignment the records (id, description, printed row with '-' gaps - also under the key seq, features (empty: the Bio.Align text formats carry none), annotations, letter annotations, dbxrefs; the records array of an alignment is the recordsJson of multiple_seq_alignment as it stands, so a file read here can be written there with format gb / genbank / embl / imgt / fasta / clustal ... after the annotations that the INSDC writers need (molecule_type, topology, date, references, ...) were added), the alignment annotations (Stockholm #=GF: identifier, accession, references ...), the column annotations (Stockholm #=GC) and, for Stockholm, the operations string of alignment.operations (one letter per column: M residues, D a '-' deletion, I a '.' insertion; the Stockholm writer prints a '-' of an I column as '.'). "
         + "NEXUS files are read by the full Bio.Nexus reader (not only the data block): characters / data / taxa blocks, matchchar, parenthesised ambiguity codes, standard data, charlabels / charstatelabels, charset / taxset / charpartition / taxpartition, translate tables and trees; the result field nexusJson gives ntax, nchar, datatype, taxlabels, charlabels, matrix, charsets, taxsets, the trees (plain: str(tree), newick: with branch lengths and support) and the titles of unknown blocks. The refusals are Biopython's (File does not start with NEXUS header; Not enough taxa in matrix; Unknown command; Aligned sequence X consists of N letters, expected M letters; Inconsistent number of sequences in alignment ...). "
         + "VERIFICATION: 489 NEXUS texts (330 parsed, 159 refused) and 430 Stockholm files (330 parsed with 1 000 writer calls on generated operations, 100 refused) equal to Biopython 1.88 (scripts/alignment/generate_nexus_reader_oracle.py, scripts/alignment/generate_stockholm_operations_oracle.py).")]
     public static TextAlignmentResult ParseAlignmentText(

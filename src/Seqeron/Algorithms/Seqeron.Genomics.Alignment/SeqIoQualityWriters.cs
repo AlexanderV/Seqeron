@@ -354,17 +354,18 @@ internal static class SeqIoQualityWriters
     /// <summary><c>FastqPhredWriter</c> / <c>FastqSolexaWriter</c> / <c>FastqIlluminaWriter</c>: <c>write_record(record)</c>.</summary>
     internal static void WriteFastq(StringBuilder handle, SeqRecord record, string format, ICollection<string> warnings)
     {
+        string seq = record.Seq;   // _get_seq_string(record) comes first: an undefined sequence ends the write before the scores are looked at
         string qualities = format switch
         {
             "fastq-solexa" => SolexaQualityString(record, warnings),
             "fastq-illumina" => IlluminaQualityString(record, warnings),
             _ => SangerQualityString(record, warnings),
         };
-        int seqLength = PythonText.Length(record.Seq);
+        int seqLength = PythonText.Length(seq);
         int qualityLength = PythonText.Length(qualities);
         if (qualityLength != seqLength)
             throw new PythonValueErrorException($"Record {record.Id} has sequence length {seqLength} but {qualityLength} quality scores");
-        handle.Append('@').Append(Title(record)).Append('\n').Append(record.Seq).Append("\n+\n").Append(qualities).Append('\n');
+        handle.Append('@').Append(Title(record)).Append('\n').Append(seq).Append("\n+\n").Append(qualities).Append('\n');
     }
 
     /// <summary><c>QualPhredWriter(handle, wrap=60).write_record(record)</c>.</summary>
@@ -422,12 +423,12 @@ internal static class SeqIoQualityWriters
     /// <summary><c>PhdWriter.write_record(record)</c>.</summary>
     internal static void WritePhd(StringBuilder handle, SeqRecord record, ICollection<string> warnings)
     {
-        if (record.Seq.Length == 0)
+        if (record.LongLength == 0)
             throw new InvalidOperationException("No sequence present in SeqRecord");
         var phred = GetPhred(record, warnings);
         record.LetterAnnotations.TryGetPropertyValue("peak_location", out var peakNode);
         ScoreList? peaks = peakNode is null ? null : ScoreList.FromJson(peakNode);
-        int length = PythonText.Length(record.Seq);
+        int length = record.Length;
         if (length != phred.Count)
             throw new PythonValueErrorException("Number of phd quality scores does not match length of sequence");
         if (peaks is not null && peaks.Count > 0 && length != peaks.Count)

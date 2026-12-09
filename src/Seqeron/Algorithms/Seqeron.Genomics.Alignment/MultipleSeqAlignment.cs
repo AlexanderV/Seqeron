@@ -112,16 +112,16 @@ public sealed class MultipleSeqAlignment : IReadOnlyList<SeqRecord>
     {
         ArgumentNullException.ThrowIfNull(records);
         using var it = records.GetEnumerator();
-        int expected;
+        long expected;
         if (_records.Count > 0)
         {
-            expected = GetAlignmentLength();
+            expected = _records.Max(r => r.LongLength);
         }
         else
         {
             if (!it.MoveNext())
                 return;
-            expected = it.Current.Length;
+            expected = it.Current.LongLength;
             AppendRecord(it.Current, expected);
             SetColumnAnnotations([]);
         }
@@ -135,15 +135,15 @@ public sealed class MultipleSeqAlignment : IReadOnlyList<SeqRecord>
     public void Append(SeqRecord record)
     {
         if (_records.Count > 0)
-            AppendRecord(record, GetAlignmentLength());
+            AppendRecord(record, _records.Max(r => r.LongLength));
         else
             AppendRecord(record, null);
     }
 
-    private void AppendRecord(SeqRecord record, int? expected)
+    private void AppendRecord(SeqRecord record, long? expected)
     {
         ArgumentNullException.ThrowIfNull(record);
-        if (expected is { } e && record.Length != e)
+        if (expected is { } e && record.LongLength != e)
             throw new ArgumentException("Sequences must all be the same length");
         _records.Add(record);
     }

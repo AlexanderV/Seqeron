@@ -125,6 +125,8 @@ public class AlignIo_Oracle_Tests
         Assert.That(AlignIo.Write(alignment, "phylip").Count, Is.EqualTo(1));
         // fastq is implemented (F403): records without quality annotation raise Biopython's ValueError.
         Assert.Throws<PythonValueErrorException>(() => AlignIo.Write(alignment, "fastq"));
-        Assert.Throws<NotSupportedException>(() => AlignIo.Write(alignment, "genbank"));
+        // genbank / embl / imgt are implemented (F404): records without molecule_type raise Biopython's ValueError.
+        var ex = Assert.Throws<PythonValueErrorException>(() => AlignIo.Write(alignment, "genbank"));
+        Assert.That(ex!.Message, Is.EqualTo("missing molecule_type in annotations"));
     }
 }

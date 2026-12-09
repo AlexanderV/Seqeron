@@ -20,6 +20,7 @@ public sealed class SeqRecord
 
     private readonly JsonObject _letterAnnotations = [];
     private readonly List<SeqFeature> _features = [];
+    private readonly string _seq;
 
     /// <summary>Creates a record.</summary>
     /// <param name="seq">The sequence text (<c>record.seq</c>).</param>
@@ -30,10 +31,16 @@ public sealed class SeqRecord
     /// <param name="letterAnnotations"><c>record.letter_annotations</c>: strings or arrays with one entry per letter.</param>
     /// <param name="dbxrefs"><c>record.dbxrefs</c>.</param>
     /// <param name="features"><c>record.features</c>.</param>
+    /// <param name="undefinedLength"><c>Seq(None, length=n)</c>: when given and not zero, the length of the sequence is known and its letters are not (<paramref name="seq"/> must be empty; zero is the empty sequence; <see cref="Seq"/> then throws <see cref="PythonUndefinedSequenceErrorException"/> like <c>str(record.seq)</c>).</param>
     /// <exception cref="ArgumentException">A letter annotation is not a string or an array of the length of the sequence (Biopython's <c>TypeError</c>).</exception>
-    public SeqRecord(string seq, string? id = null, string? name = null, string? description = null, JsonObject? annotations = null, JsonObject? letterAnnotations = null, IEnumerable<string>? dbxrefs = null, IEnumerable<SeqFeature>? features = null)
+    public SeqRecord(string seq, string? id = null, string? name = null, string? description = null, JsonObject? annotations = null, JsonObject? letterAnnotations = null, IEnumerable<string>? dbxrefs = null, IEnumerable<SeqFeature>? features = null, long? undefinedLength = null)
     {
-        Seq = seq ?? throw new ArgumentNullException(nameof(seq));
+        _seq = seq ?? throw new ArgumentNullException(nameof(seq));
+        if (undefinedLength is < 0)
+            throw new ArgumentOutOfRangeException(nameof(undefinedLength), "The length of an undefined sequence is not negative.");
+        if (undefinedLength is not null && seq.Length > 0)
+            throw new ArgumentException("An undefined sequence has no letters.", nameof(seq));
+        UndefinedLength = undefinedLength == 0 ? null : undefinedLength;   // Seq(None, length=0) is the empty sequence (Bio.Seq: "if length == 0: data = b''")
         Id = id ?? UnknownId;
         Name = name ?? UnknownName;
         Description = description ?? UnknownDescription;
@@ -53,10 +60,17 @@ public sealed class SeqRecord
     }
 
     /// <summary>The sequence (<c>str(record.seq)</c>).</summary>
-    public string Seq { get; }
+    /// <exception cref="PythonUndefinedSequenceErrorException">The letters are not defined (<see cref="UndefinedLength"/>).</exception>
+    public string Seq => UndefinedLength is null ? _seq : throw new PythonUndefinedSequenceErrorException("Sequence content is undefined");
 
-    /// <summary><c>len(record)</c>.</summary>
-    public int Length => PythonText.Length(Seq);
+    /// <summary><c>Seq(None, length=n)</c>: the length of a sequence whose letters are not defined (null for an ordinary sequence).</summary>
+    public long? UndefinedLength { get; }
+
+    /// <summary><c>len(record)</c> (an undefined sequence longer than <see cref="int.MaxValue"/> reports <see cref="int.MaxValue"/>; <see cref="LongLength"/> is exact).</summary>
+    public int Length => UndefinedLength is { } n ? (int)Math.Min(n, int.MaxValue) : PythonText.Length(_seq);
+
+    /// <summary><c>len(record)</c> without the limit of <see cref="Length"/>.</summary>
+    public long LongLength => UndefinedLength ?? PythonText.Length(_seq);
 
     /// <summary><c>record.id</c>.</summary>
     public string Id { get; set; }

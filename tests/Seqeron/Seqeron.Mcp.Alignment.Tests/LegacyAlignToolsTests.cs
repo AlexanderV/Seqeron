@@ -196,4 +196,42 @@ public class LegacyAlignToolsTests
         Assert.Throws<FormatException>(() => AlignmentTools.ParseAlignmentText("begin data;\n", "nexus"));
         Assert.Throws<ArgumentException>(() => AlignmentTools.ParseAlignmentText("x", "bogus"));
     }
+    private const string InsdcRecord = "[{\"id\": \"X1.1\", \"name\": \"X1\", \"description\": \"a test\", \"seq\": \"ACGTACGTAC\", \"annotations\": {\"molecule_type\": \"DNA\", \"topology\": \"linear\", \"date\": {\"__type__\": \"date\", \"value\": \"2020-01-31\"}, " +
+        "\"organism\": \"Homo sapiens\", \"taxonomy\": [\"Eukaryota\", \"Metazoa\"], \"references\": [{\"__type__\": \"Reference\", \"location\": [{\"start\": 0, \"end\": 10}], \"authors\": \"Doe J.\", \"title\": \"A title\", \"journal\": \"J 1:2\"}]}, " +
+        "\"features\": [{\"type\": \"CDS\", \"qualifiers\": {\"gene\": [\"abc\"], \"codon_start\": 1, \"bad key!\": \"x\"}, \"location\": {\"start\": 2, \"end\": 8, \"strand\": -1}}]}]";
+
+    [Test]
+    public void MultipleSeqAlignment_Format_InsdcWriters_AreBiopythons_AndReturnTheWarnings()
+    {
+        // Biopython 1.88: AlignIO.write of this record (date as datetime.date, one Reference, one CDS on the minus strand) in genbank and embl, each with the BiopythonWarning for the qualifier key 'bad key!'
+        var genbank = AlignmentTools.MultipleSeqAlignmentOperation("format", InsdcRecord, format: "genbank");
+        var embl = AlignmentTools.MultipleSeqAlignmentOperation("format", InsdcRecord, format: "embl");
+        const string warning = "BiopythonWarning: Feature qualifier key 'bad key!' contains characters not allowed by standard.";
+        Assert.Multiple(() =>
+        {
+            Assert.That(genbank.Text, Is.EqualTo("LOCUS       X1                        10 bp    DNA     linear   UNK 31-JAN-2020\nDEFINITION  a test.\nACCESSION   X1\nVERSION     X1.1\nKEYWORDS    .\nSOURCE      .\n  ORGANISM  Homo sapiens\n            Eukaryota; Metazoa.\n" +
+                "REFERENCE   1  (bases 1 to 10)\n  AUTHORS   Doe J.\n  TITLE     A title\n  JOURNAL   J 1:2\nFEATURES             Location/Qualifiers\n     CDS             complement(3..8)\n                     /gene=\"abc\"\n                     /codon_start=1\n                     /bad key!=\"x\"\nORIGIN\n        1 acgtacgtac\n//\n"));
+            Assert.That(genbank.Warnings, Is.EqualTo(new[] { warning }));
+            Assert.That(embl.Text, Is.EqualTo("ID   X1; SV 1; linear; DNA; ; UNC; 10 BP.\nXX\nAC   X1;\nXX\nDE   a test\nXX\nOS   Homo sapiens\nOC   Eukaryota; Metazoa.\nXX\nRN   [1]\nRP   1-10\nRA   Doe J.;\nRT   \"A title\";\nRL   J 1:2\nXX\n" +
+                "FH   Key             Location/Qualifiers\nFH\nFT   CDS             complement(3..8)\nFT                   /gene=\"abc\"\nFT                   /codon_start=1\nFT                   /bad key!=\"x\"\nXX\nSQ   Sequence 10 BP; 3 A; 3 C; 2 G; 2 T; 0 other;\n     acgtacgtac                                                               10\n//\n"));
+            Assert.That(embl.Warnings, Is.EqualTo(new[] { warning }));
+            Assert.That(AlignmentTools.MultipleSeqAlignmentOperation("format", InsdcRecord, format: "imgt").Text, Does.StartWith("ID   X1; SV 1; linear; DNA; ; UNC; 10 BP.\n"));
+        });
+        // a missing molecule type and an undefined sequence are Biopython's refusals
+        Assert.That(Assert.Catch<ArgumentException>(() => AlignmentTools.MultipleSeqAlignmentOperation("format", "[{\"id\": \"a\", \"seq\": \"ACGT\"}]", format: "genbank"))!.Message, Is.EqualTo("missing molecule_type in annotations"));
+        var undefinedResult = AlignmentTools.MultipleSeqAlignmentOperation("format", "[{\"id\": \"a\", \"seq\": \"\", \"undefined_length\": 1000, \"annotations\": {\"molecule_type\": \"DNA\", \"contig\": \"join(AB1.1:1..500,AB2.1:1..500)\"}}]", format: "embl");
+        Assert.That(undefinedResult.Text, Does.Contain("ID   a; ; ; DNA; ; UNC; 1000 BP.\n").And.Contain("CO   join(AB1.1:1..500,AB2.1:1..500)\n//\n"));
+        Assert.That(Assert.Catch<ArgumentException>(() => AlignmentTools.MultipleSeqAlignmentOperation("format", "[{\"id\": \"a\", \"seq\": \"\", \"undefined_length\": 5}]", format: "fasta"))!.Message, Is.EqualTo("Sequence content is undefined"));
+    }
+
+    [Test]
+    public void ParseAlignmentText_Records_AreTheRecordsJsonOfMultipleSeqAlignment()
+    {
+        var r = AlignmentTools.ParseAlignmentText(">a first\nACGT-ACGT\n>b\nACGTAACGT\n", "fasta");
+        var records = JsonNode.Parse(r.AlignmentsJson)!.AsArray()[0]!["records"]!.AsArray();
+        Assert.That(records[0]!["seq"]!.GetValue<string>(), Is.EqualTo(records[0]!["row"]!.GetValue<string>()));
+        Assert.That(records[0]!["features"]!.AsArray(), Is.Empty);
+        var fasta = AlignmentTools.MultipleSeqAlignmentOperation("format", records.ToJsonString(), format: "fasta");
+        Assert.That(fasta.Text, Is.EqualTo(">a first\nACGT-ACGT\n>b\nACGTAACGT\n"));
+    }
 }
