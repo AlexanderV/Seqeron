@@ -2259,13 +2259,8 @@ public class AnnotationTools
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
 
-        var scoringModel = (model ?? string.Empty).Trim().ToLowerInvariant() switch
-        {
-            "shapiro-senapathy" or "shapirosenapathy" or "ss" => SpliceSitePredictor.DonorScoringModel.ShapiroSenapathy,
-            "maxent" or "maxentscan" => SpliceSitePredictor.DonorScoringModel.MaxEntScan,
-            _ => throw new ArgumentException(
-                $"Unknown model '{model}'; expected 'shapiro-senapathy' or 'maxent'.", nameof(model))
-        };
+        var scoringModel = ParseSpliceScoringModel(model,
+            SpliceSitePredictor.DonorScoringModel.ShapiroSenapathy, SpliceSitePredictor.DonorScoringModel.MaxEntScan);
 
         var table = ParseShapiroSenapathyCategory(category);
 
@@ -2275,6 +2270,16 @@ public class AnnotationTools
             .ToList();
         return new FindDonorSitesResult(sites);
     }
+
+    // 'shapiro-senapathy' (default) / 'maxent' model selector shared by find_donor_sites and find_acceptor_sites (name parsing only).
+    private static TModel ParseSpliceScoringModel<TModel>(string model, TModel shapiroSenapathy, TModel maxEnt) =>
+        (model ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            "shapiro-senapathy" or "shapirosenapathy" or "ss" => shapiroSenapathy,
+            "maxent" or "maxentscan" => maxEnt,
+            _ => throw new ArgumentException(
+                $"Unknown model '{model}'; expected 'shapiro-senapathy' or 'maxent'.", nameof(model))
+        };
 
     private static SpliceSitePredictor.ShapiroSenapathyCategory ParseShapiroSenapathyCategory(string category)
     {
@@ -2299,13 +2304,8 @@ public class AnnotationTools
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
 
-        var scoringModel = (model ?? string.Empty).Trim().ToLowerInvariant() switch
-        {
-            "shapiro-senapathy" or "shapirosenapathy" or "ss" => SpliceSitePredictor.AcceptorScoringModel.ShapiroSenapathy,
-            "maxent" or "maxentscan" => SpliceSitePredictor.AcceptorScoringModel.MaxEntScan,
-            _ => throw new ArgumentException(
-                $"Unknown model '{model}'; expected 'shapiro-senapathy' or 'maxent'.", nameof(model))
-        };
+        var scoringModel = ParseSpliceScoringModel(model,
+            SpliceSitePredictor.AcceptorScoringModel.ShapiroSenapathy, SpliceSitePredictor.AcceptorScoringModel.MaxEntScan);
 
         var table = ParseShapiroSenapathyCategory(category);
 
