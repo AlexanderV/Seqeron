@@ -1,0 +1,1125 @@
+namespace Seqeron.Genomics.Alignment;
+
+/// <summary>
+/// Options of <see cref="SequenceAssembler.CorrectReadsBayesHammer(IReadOnlyList{string}, IReadOnlyList{string?}?, BayesHammerOptions?)"/>;
+/// the defaults are <c>configs/hammer/config.info</c> of SPAdes v3.15.5 as the <c>spades.py</c> pipeline writes it (one iteration:
+/// <c>general_max_iterations = options_storage.ITERATIONS = 1</c>).
+/// </summary>
+public sealed record BayesHammerOptions
+{
+    /// <summary><c>input_qvoffset</c> (33 or 64, any value 0..255 is accepted); <c>null</c> = determined from the first read file as <c>determine_offset</c> does
+    /// (a quality character below ';' means 33, above 'K' means 64, first 10000 reads, otherwise an <see cref="ArgumentException"/>).</summary>
+    public int? QualityOffset { get; init; }
+
+    /// <summary><c>input_trim_quality</c> (4): reads are trimmed from both ends of 'N' and of bases with Phred ≤ this value.</summary>
+    public int TrimQuality { get; init; } = 4;
+
+    /// <summary><c>count_filter_singletons</c> (default 0; <c>spades.py</c> sets it for <c>--meta</c> and <c>--large-genome</c>): k-mers occurring once (both strands together) are not indexed.</summary>
+    public bool FilterSingletons { get; init; }
+
+    /// <summary><c>bayes_singleton_threshold</c> (0.995).</summary>
+    public double SingletonThreshold { get; init; } = 0.995;
+
+    /// <summary><c>bayes_nonsingleton_threshold</c> (0.9).</summary>
+    public double NonSingletonThreshold { get; init; } = 0.9;
+
+    /// <summary><c>bayes_use_hamming_dist</c> (0): assign k-mers to the nearest centre by Hamming distance instead of likelihood (the reference keeps the stale likelihood in this mode; reproduced).</summary>
+    public bool UseHammingDistance { get; init; }
+
+    /// <summary><c>bayes_hammer_mode</c> (0): one cluster per Hamming component, every centre is solid.</summary>
+    public bool HammerMode { get; init; }
+
+    /// <summary><c>bayes_initial_refine</c> (1).</summary>
+    public bool InitialRefine { get; init; } = true;
+
+    /// <summary><c>correct_use_threshold</c> (1): a k-mer whose centre quality exceeds <see cref="CorrectThreshold"/> is solid as well.</summary>
+    public bool UseCorrectThreshold { get; init; } = true;
+
+    /// <summary><c>correct_threshold</c> (0.98).</summary>
+    public double CorrectThreshold { get; init; } = 0.98;
+
+    /// <summary><c>expand_max_iterations</c> (25): solid k-mer expansion stops when fewer than 10 k-mers changed.</summary>
+    public int ExpandMaxIterations { get; init; } = 25;
+
+    /// <summary><c>general_max_iterations</c> (1 in the SPAdes pipeline, 1 in <c>config.info</c>); further iterations run on the corrected reads and stop when no read changed.</summary>
+    public int MaxIterations { get; init; } = 1;
+
+    /// <summary>Phred value used for every base of a read given without quality (BayesHammer requires FASTQ; this value is an extension, default 40).</summary>
+    public int DefaultQuality { get; init; } = 40;
+}
+
+/// <summary>Counters of the last BayesHammer iteration (<c>main.cpp</c>/<c>CorrectAllReads</c> log lines).</summary>
+public sealed record BayesHammerStatistics(
+    int IndexedKmers, int SolidKmers, int NonReadCenters, int ExpansionIterations,
+    long ChangedReads, long ChangedNucleotides, long UncorrectedNucleotides, long TotalNucleotides, int Iterations);
+
+/// <summary>
+/// Corrected dataset of one library: <see cref="LeftReads"/>/<see cref="RightReads"/> are the pairs whose both mates survived, <see cref="SingleReads"/> are
+/// the mates whose partner failed (in pair order) followed by the corrected single reads. Reads are the trimmed, corrected sequences
+/// (the reference writes the trimmed ends back as N, which no k-mer of the next stage uses).
+/// </summary>
+public sealed record BayesHammerResult(
+    IReadOnlyList<string> LeftReads, IReadOnlyList<string> RightReads, IReadOnlyList<string> SingleReads,
+    IReadOnlyList<int> PairIndices, BayesHammerStatistics Statistics)
+{
+    /// <summary>All reads in SPAdes dataset order (left, right, single), the input of the assembly stage.</summary>
+    public IReadOnlyList<string> GetAllReads() => LeftReads.Concat(RightReads).Concat(SingleReads).ToList();
+}
+
+public static partial class SequenceAssembler
+{
+    #region SPAdes BayesHammer read error correction
+
+    /// <summary>
+    /// BayesHammer (Nikolenko, Korobeynikov, Alekseyev 2013, BMC Genomics 14 Suppl 1:S7), ported from SPAdes v3.15.5 <c>assembler/src/projects/hammer</c>
+    /// (text: <c>main.cpp</c>, <c>kmer_data.cpp</c>, <c>valid_kmer_generator.hpp</c>, <c>hamcluster.cpp</c> <c>TauOneKMerHamClusterer</c>,
+    /// <c>kmer_cluster.cpp</c>, <c>expander.cpp</c>, <c>read_corrector.cpp</c>, <c>hammer_tools.cpp</c>, <c>kmer_stat.hpp</c>, <c>config_struct_hammer.cpp</c>,
+    /// <c>configs/hammer/config.info</c>) for a set of single reads. SPAdes runs it by default in <c>spades.py</c> (stage
+    /// <c>error_correction_stage.py</c>, skipped only for <c>--only-assembler</c>, <c>--isolate</c>, <c>--rna</c>); it is opt-in before <see cref="AssembleDeBruijnSpades"/> here
+    /// (<see cref="AssembleDeBruijnSpadesCorrected"/>) because that method models <c>spades-core</c> (= <c>--only-assembler</c>).
+    /// <list type="number">
+    /// <item><description><b>k-mer statistics</b> (k = 21): every k-mer of every read (both strands) after the trimming of 'N' and Phred ≤ 4 ends gets its count, the float product
+    /// of its error probabilities <c>1 − Π P(base correct)</c> (quality-derived: Phred &lt; 3 → 0.75 error) and the saturating 6-bit sum of the Phred values per position.</description></item>
+    /// <item><description><b>Hamming graph</b> (tau 1): components of k-mers at Hamming distance 1, sets of ≥ 2500 k-mers are locked at the end of a 65536-k-mer chunk.</description></item>
+    /// <item><description><b>Bayesian subclustering</b> of every component: l-means with centres by consensus, log-likelihood from the position qualities, BIC
+    /// <c>logL − nparams·ln(N)/2</c> over l = 1..block (stop at the estimated maximum); a centre is solid when its quality exceeds 0.995 and the cluster quality 0.9
+    /// (or the centre quality 0.98); a single k-mer is solid above 0.995.</description></item>
+    /// <item><description><b>Expansion</b>: a read fully covered by solid k-mers makes all its k-mers solid, repeated until fewer than 10 change (≤ 25 rounds).</description></item>
+    /// <item><description><b>Correction</b>: the longest solid stretch is extended to the right and (on the reverse complement) to the left by a best-first search
+    /// (<c>std::priority_queue</c> with libstdc++ heap order, penalties −1/−2 for non-solid k-mers, −5/−1 for a substitution by quality ≥ 20, size cap 100·log2(len)+1,
+    /// penalty floor −0.15·len, at most one substitution per 8 bases per path). Reads without any solid k-mer or shorter than 21 are dropped from the dataset.</description></item>
+    /// </list>
+    /// <para><b>Declared deviations</b> (single thread, no files): the k-mer index order is the ascending 2-bit order (the reference orders by its minimal perfect hash; this only decides ties of
+    /// equal-count k-mers and the order of independent components), reads are processed in dataset order on one thread (reference: OpenMP, racy expansion), the strand of a Hamming
+    /// pair is chosen by 2-bit value, non-ACGT characters are 'N' and lower case is upper-cased, <c>tau &gt; 1</c> (<c>KMerHamClusterer</c>) is not ported (the pipeline never sets it).</para>
+    /// </summary>
+    /// <param name="reads">Reads (one library of single reads).</param>
+    /// <param name="qualities">Phred+33/64 quality strings, one per read (<c>null</c> or a null element = <see cref="BayesHammerOptions.DefaultQuality"/> for every base).</param>
+    /// <param name="options">Options; <c>null</c> = SPAdes defaults.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="reads"/> is null.</exception>
+    /// <exception cref="ArgumentException">Quality count/length mismatch, a quality below the offset or above Phred 93, undeterminable offset, invalid options.</exception>
+    public static BayesHammerResult CorrectReadsBayesHammer(
+        IReadOnlyList<string> reads, IReadOnlyList<string?>? qualities = null, BayesHammerOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(reads);
+        return CorrectReadsBayesHammerLibrary(Array.Empty<string>(), null, Array.Empty<string>(), null, reads, qualities, options);
+    }
+
+    /// <summary>
+    /// BayesHammer on a paired library (left/right mate files in pair order) plus optional single reads; see
+    /// <see cref="CorrectReadsBayesHammer(IReadOnlyList{string}, IReadOnlyList{string?}?, BayesHammerOptions?)"/>. Both mates of a pair that survive stay a pair;
+    /// a surviving mate of a failed partner moves to the single reads (<c>CorrectPairedReadFiles</c>).
+    /// </summary>
+    public static BayesHammerResult CorrectReadsBayesHammer(
+        IReadOnlyList<string> leftReads, IReadOnlyList<string?>? leftQualities,
+        IReadOnlyList<string> rightReads, IReadOnlyList<string?>? rightQualities,
+        IReadOnlyList<string>? singleReads = null, IReadOnlyList<string?>? singleQualities = null, BayesHammerOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(leftReads);
+        ArgumentNullException.ThrowIfNull(rightReads);
+        if (leftReads.Count != rightReads.Count)
+            throw new ArgumentException("Pair of read files contain unequal amount of reads.", nameof(rightReads));
+        return CorrectReadsBayesHammerLibrary(leftReads, leftQualities, rightReads, rightQualities, singleReads ?? Array.Empty<string>(), singleQualities, options);
+    }
+
+    /// <summary>
+    /// <see cref="AssembleDeBruijnSpades"/> after BayesHammer: <c>spades.py</c>'s default order (error correction, then assembly). The corrected reads
+    /// (<see cref="BayesHammerResult.GetAllReads"/>) are the assembly input; without any read both stages return their empty result.
+    /// </summary>
+    public static AssemblyResult AssembleDeBruijnSpadesCorrected(
+        IReadOnlyList<string> reads, IReadOnlyList<string?>? qualities, IReadOnlyList<int> kSizes, BayesHammerOptions? hammerOptions = null,
+        double? coverageBound = null, double? meanCoverage = null, bool careful = false, int minContigLength = 0, SpadesSimplificationOptions? options = null)
+    {
+        var corrected = CorrectReadsBayesHammer(reads, qualities, hammerOptions);
+        return AssembleDeBruijnSpades(corrected.GetAllReads(), kSizes, coverageBound, meanCoverage, careful, minContigLength, options);
+    }
+
+    private const int HammerK = 21;
+    private const ulong HammerMask = (1UL << (2 * HammerK)) - 1;
+    /// <summary><c>main.cpp</c>: <c>quality_rprobs[q] = q &lt; 3 ? 0.75 : 10^(−q/10)</c>, <c>quality_probs = 1 − rprobs</c>, and their logarithms.</summary>
+    private static class HammerTables
+    {
+        public static readonly double[] Prob = new double[256];
+        public static readonly double[] LogProb = new double[256];
+        public static readonly double[] RevLogProb = new double[256];
+        public static readonly double Log3 = Math.Log(3);
+
+        static HammerTables()
+        {
+            for (int q = 0; q < 256; q++)
+            {
+                double rprob = q < 3 ? 0.75 : Math.Pow(10.0, -q / 10.0);
+                double prob = 1 - rprob;
+                Prob[q] = prob;
+                LogProb[q] = Math.Log(prob);
+                RevLogProb[q] = Math.Log(rprob);
+            }
+        }
+    }
+
+    private sealed class HammerRead
+    {
+        public string Seq;
+        public int[] Qual;
+        public HammerRead(string seq, int[] qual) { Seq = seq; Qual = qual; }
+
+        public HammerRead Clone() => new(Seq, Qual);
+
+        /// <summary><c>Read::trimNsAndBadQuality</c>.</summary>
+        public int Trim(int threshold)
+        {
+            int n = Seq.Length, start = 0;
+            while (start < n && !(Seq[start] != 'N' && Qual[start] > threshold)) start++;
+            int end = n - 1;
+            while (end > -1 && !(Seq[end] != 'N' && Qual[end] > threshold)) end--;
+            if (start >= n || end < 0 || end < start)
+            {
+                Seq = string.Empty;
+                Qual = Array.Empty<int>();
+                return 0;
+            }
+
+            Seq = Seq.Substring(start, end - start + 1);
+            Qual = Qual[start..(end + 1)];
+            return Seq.Length;
+        }
+    }
+
+    private sealed class HammerStat
+    {
+        public uint Count;
+        public float TotalQual = 1.0f;
+        public readonly byte[] Qual = new byte[HammerK];
+        public bool Good;
+    }
+
+    private static int HammerDig(char c) => c switch { 'A' => 0, 'C' => 1, 'G' => 2, _ => 3 };
+
+    private static bool HammerIsNucl(char c) => c is 'A' or 'C' or 'G' or 'T';
+
+    private static string HammerRevComp(string s)
+    {
+        var a = new char[s.Length];
+        for (int i = 0; i < s.Length; i++)
+            a[s.Length - 1 - i] = s[i] switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', 'T' => 'A', _ => 'N' };
+        return new string(a);
+    }
+
+    private static ulong HammerEncode(string s, int start)
+    {
+        ulong v = 0;
+        for (int i = 0; i < HammerK; i++)
+            v = (v << 2) | (uint)HammerDig(s[start + i]);
+        return v;
+    }
+
+    private static ulong HammerRc(ulong kmer)
+    {
+        ulong r = 0;
+        for (int i = 0; i < HammerK; i++)
+        {
+            r = (r << 2) | (3 - (kmer & 3));
+            kmer >>= 2;
+        }
+
+        return r;
+    }
+
+    private static int HammerBase(ulong kmer, int i) => (int)((kmer >> (2 * (HammerK - 1 - i))) & 3);
+
+    private static ulong HammerShift(ulong kmer, int c) => ((kmer << 2) | (uint)c) & HammerMask;
+
+    /// <summary><c>ValidKMerGenerator&lt;21&gt;</c> with <c>bad_quality_threshold</c> 2: (k-mer, gen.pos() after Next, correct probability).</summary>
+    private static List<(ulong Kmer, int Pos, double Prob)> HammerKmers(string seq, int[] qual)
+    {
+        var res = new List<(ulong, int, double)>();
+        int n = seq.Length;
+        int Q(int p) => p >= n ? 2 : qual[p];
+        int pos = 0;
+        while (pos < n && Q(pos) < 2) pos++;
+        int end = n;
+        while (end > pos && Q(end - 1) < 2) end--;
+        ulong kmer = 0;
+        double cp = 1.0;
+        bool first = true;
+        while (true)
+        {
+            bool hasMore = true;
+            if (pos + HammerK > end)
+                hasMore = false;
+            else if (first || !HammerIsNucl(seq[pos + HammerK - 1]))
+            {
+                cp = 1.0;
+                int sh = pos, i = pos;
+                for (; i < n; i++)
+                {
+                    if (i == HammerK + sh) break;
+                    cp *= HammerTables.Prob[Q(i)];
+                    if (!HammerIsNucl(seq[i]))
+                    {
+                        sh = i + 1;
+                        cp = 1.0;
+                    }
+                }
+
+                if (i == HammerK + sh)
+                {
+                    kmer = HammerEncode(seq, sh);
+                    pos = sh + 1;
+                }
+                else
+                    hasMore = false;
+            }
+            else
+            {
+                kmer = HammerShift(kmer, HammerDig(seq[pos + HammerK - 1]));
+                cp *= HammerTables.Prob[Q(pos + HammerK - 1)];
+                cp /= HammerTables.Prob[Q(pos - 1)];
+                pos++;
+            }
+
+            first = false;
+            if (!hasMore) return res;
+            res.Add((kmer, pos, cp));
+        }
+    }
+
+    private sealed class HammerData
+    {
+        public readonly ulong[] Kmers;
+        public readonly Dictionary<ulong, int> Index;
+        public readonly HammerStat[] Stats;
+        public readonly List<(ulong Kmer, HammerStat Stat)> Extra = new();
+
+        public HammerData(ulong[] sorted)
+        {
+            Kmers = sorted;
+            Index = new Dictionary<ulong, int>(sorted.Length);
+            Stats = new HammerStat[sorted.Length];
+            for (int i = 0; i < sorted.Length; i++)
+            {
+                Index[sorted[i]] = i;
+                Stats[i] = new HammerStat();
+            }
+        }
+
+        public int Idx(ulong k) => Index.TryGetValue(k, out int i) ? i : -1;
+        public HammerStat Stat(int i) => i < Kmers.Length ? Stats[i] : Extra[i - Kmers.Length].Stat;
+        public ulong Kmer(int i) => i < Kmers.Length ? Kmers[i] : Extra[i - Kmers.Length].Kmer;
+        public int PushBack(ulong k, HammerStat s) { Extra.Add((k, s)); return Kmers.Length + Extra.Count - 1; }
+    }
+
+    private sealed class HammerDsu
+    {
+        private readonly int[] _par, _size, _aux;
+
+        public HammerDsu(int n)
+        {
+            _par = new int[n];
+            _size = new int[n];
+            _aux = new int[n];
+            for (int i = 0; i < n; i++) { _par[i] = i; _size[i] = 1; }
+        }
+
+        public int Find(int x)
+        {
+            int r = x;
+            while (_par[r] != r) r = _par[r];
+            while (x != r) { int nx = _par[x]; _par[x] = r; x = nx; }
+            return r;
+        }
+
+        public void Unite(int x, int y)
+        {
+            x = Find(x);
+            y = Find(y);
+            if (x == y) return;
+            int xs = _size[x], ys = _size[y], xa = _aux[x], ya = _aux[y];
+            if (xs > ys || (xs == ys && x > y))
+            {
+                (x, y) = (y, x);
+                (xs, ys) = (ys, xs);
+                (xa, ya) = (ya, xa);
+            }
+
+            _par[x] = y;
+            _aux[x] = xa;
+            _size[y] = xs + ys;
+            _aux[y] = ya;
+        }
+
+        public int SetSize(int i) => _size[Find(i)];
+        public int RootAux(int i) => _aux[Find(i)];
+        public void SetRootAux(int i, int v) => _aux[Find(i)] = v;
+    }
+
+    private sealed class HammerExpanded
+    {
+        public readonly int[] S = new int[HammerK];
+        public readonly double[] Lp = new double[4 * HammerK];
+        public readonly uint Count;
+
+        public HammerExpanded(ulong kmer, HammerStat st)
+        {
+            for (int i = 0; i < HammerK; i++)
+            {
+                S[i] = HammerBase(kmer, i);
+                int q = st.Qual[i];
+                for (int j = 0; j < 4; j++)
+                    Lp[4 * i + j] = j != S[i] ? HammerTables.RevLogProb[q] - HammerTables.Log3 : HammerTables.LogProb[q];
+            }
+
+            Count = st.Count;
+        }
+
+        public double LogL(int[] center)
+        {
+            double res = 0;
+            for (int i = 0; i < HammerK; i++) res += Lp[4 * i + center[i]];
+            return res;
+        }
+
+        public uint HamDist(int[] k, uint tau = HammerK)
+        {
+            uint d = 0;
+            for (int i = 0; i < HammerK; i++)
+                if (S[i] != k[i] && ++d > tau) return d;
+            return d;
+        }
+    }
+
+    private sealed class HammerCenter
+    {
+        public int[] C = new int[HammerK];
+        public long N;
+        public HammerCenter Copy() => new() { C = (int[])C.Clone(), N = N };
+    }
+
+    private static int[] HammerConsensus(List<HammerExpanded> kmers, int[]? mask, int val)
+    {
+        if (kmers.Count == 1) return (int[])kmers[0].S.Clone();
+        var scores = new ulong[4 * HammerK];
+        for (int j = 0; j < kmers.Count; j++)
+        {
+            if (mask != null && mask[j] != val) continue;
+            for (int i = 0; i < HammerK; i++) scores[4 * i + kmers[j].S[i]] += kmers[j].Count;
+        }
+
+        var res = new int[HammerK];
+        for (int i = 0; i < HammerK; i++)
+        {
+            int best = 0;
+            for (int b = 1; b < 4; b++)
+                if (scores[4 * i + b] > scores[4 * i + best]) best = b;
+            res[i] = best;
+        }
+
+        return res;
+    }
+
+    private static double HammerBic(List<HammerCenter> centers, int[] indices, List<HammerExpanded> kmers)
+    {
+        int bs = indices.Length, cl = centers.Count;
+        if (bs == 0) return double.NegativeInfinity;
+        double loglik = 0;
+        uint total = 0;
+        for (int i = 0; i < bs; i++)
+        {
+            loglik += kmers[i].Count * kmers[i].LogL(centers[indices[i]].C);
+            total = unchecked(total + kmers[i].Count);
+        }
+
+        ulong nparams = (ulong)((cl - 1) + cl * HammerK + 2 * cl * HammerK);
+        return loglik - (double)nparams * Math.Log((double)total) / 2.0;
+    }
+
+    private static double HammerLMeans(int l, List<HammerExpanded> kmers, int[] indices, List<HammerCenter> centers, BayesHammerOptions o)
+    {
+        while (centers.Count < l) centers.Add(new HammerCenter());
+        if (centers.Count > l) centers.RemoveRange(l, centers.Count - l);
+        if (l == 1)
+        {
+            centers[0].C = HammerConsensus(kmers, null, 0);
+            centers[0].N = kmers.Count;
+            Array.Clear(indices);
+            return HammerBic(centers, indices, kmers);
+        }
+
+        double totalLike = 0;
+        if (o.InitialRefine)
+        {
+            centers[l - 1].C = (int[])kmers[l - 1].S.Clone();
+            for (int i = 0; i < kmers.Count; i++)
+            {
+                int cidx = indices[i];
+                uint cdist = kmers[i].HamDist(centers[cidx].C, HammerK);
+                uint mdist = kmers[i].HamDist(centers[l - 1].C, cdist);
+                if (mdist < cdist)
+                {
+                    indices[i] = l - 1;
+                    cidx = l - 1;
+                }
+
+                totalLike += kmers[i].LogL(centers[cidx].C);
+            }
+        }
+        else
+        {
+            for (int j = 0; j < l; j++) centers[j].C = (int[])kmers[j].S.Clone();
+            for (int i = 0; i < kmers.Count; i++)
+            {
+                uint mdist = HammerK;
+                int cidx = 0;
+                for (int j = 0; j < l; j++)
+                {
+                    uint cd = kmers[i].HamDist(centers[j].C, mdist);
+                    if (cd < mdist) { mdist = cd; cidx = j; }
+                }
+
+                indices[i] = cidx;
+                totalLike += kmers[i].LogL(centers[cidx].C);
+            }
+        }
+
+        bool changed = true, improved = true;
+        var loglike = new double[l];
+        var dists = new uint[l];
+        while (changed && improved)
+        {
+            changed = false;
+            var changedCenter = new bool[l];
+            for (int j = 0; j < l; j++) centers[j].N = 0;
+            double curlik = 0;
+            for (int i = 0; i < kmers.Count; i++)
+            {
+                int newInd = 0;
+                if (o.UseHammingDistance)
+                {
+                    for (int j = 0; j < l; j++) dists[j] = kmers[i].HamDist(centers[j].C);
+                    for (int j = 1; j < l; j++) if (dists[j] < dists[newInd]) newInd = j;
+                }
+                else
+                {
+                    for (int j = 0; j < l; j++) loglike[j] = kmers[i].LogL(centers[j].C);
+                    for (int j = 1; j < l; j++) if (loglike[j] > loglike[newInd]) newInd = j;
+                }
+
+                curlik += loglike[newInd];
+                if (indices[i] != newInd)
+                {
+                    changed = true;
+                    changedCenter[indices[i]] = true;
+                    changedCenter[newInd] = true;
+                    indices[i] = newInd;
+                }
+
+                centers[indices[i]].N++;
+            }
+
+            improved = curlik > totalLike;
+            if (improved) totalLike = curlik;
+            for (int j = 0; j < l; j++)
+                if (changedCenter[j]) centers[j].C = HammerConsensus(kmers, indices, j);
+        }
+
+        for (int j = 0; j < l; j++) centers[j].C = HammerConsensus(kmers, indices, j);
+        return HammerBic(centers, indices, kmers);
+    }
+
+    private static void HammerSubclusterSingle(HammerData data, List<int> block, BayesHammerOptions o, List<List<int>> vec, ref int newKmers)
+    {
+        int orig = block.Count;
+        if (orig == 0) return;
+        uint cntthr = Math.Max(10u, data.Stat(block[0]).Count / 10);
+        int maxcls = 0;
+        foreach (int b in block) if (data.Stat(b).Count > cntthr) maxcls++;
+        int maxgcnt = 0;
+        foreach (int b in block)
+        {
+            float cq = 1 - data.Stat(b).TotalQual;
+            if ((double)cq > o.SingletonThreshold || (o.UseCorrectThreshold && (double)cq > o.CorrectThreshold)) maxgcnt++;
+        }
+
+        maxcls = Math.Min(maxcls, maxgcnt) + 1;
+        var kmers = new List<HammerExpanded>(orig);
+        foreach (int b in block) kmers.Add(new HammerExpanded(data.Kmer(b), data.Stat(b)));
+        double bestLike = double.NegativeInfinity;
+        List<HammerCenter> bestCenters = new();
+        var indices = new int[orig];
+        var bestIndices = new int[orig];
+        int maxL = o.HammerMode ? 1 : orig;
+        var centers = new List<HammerCenter>();
+        for (int l = 1; l <= maxL; l++)
+        {
+            double cur = HammerLMeans(l, kmers, indices, centers, o);
+            if (cur > bestLike)
+            {
+                bestLike = cur;
+                bestCenters = centers.Select(c => c.Copy()).ToList();
+                Array.Copy(indices, bestIndices, orig);
+            }
+            else if (l >= maxcls)
+                break;
+        }
+
+        const int NoCenter = -1;
+        var cic = new int[bestCenters.Count];
+        Array.Fill(cic, NoCenter);
+        for (int i = 0; i < orig; i++)
+            if (kmers[i].HamDist(bestCenters[bestIndices[i]].C) == 0) cic[bestIndices[i]] = i;
+
+        bool found = true;
+        while (found)
+        {
+            found = false;
+            for (int k = 0; k < bestCenters.Count; k++)
+            {
+                if (found) break;
+                if (bestCenters[k].N == 0) continue;
+                if (cic[k] != NoCenter) continue;
+                for (int s = 0; s < bestCenters.Count; s++)
+                {
+                    if (s == k || cic[s] == NoCenter) continue;
+                    int dist = 0;
+                    for (int i = 0; i < HammerK; i++) if (bestCenters[k].C[i] != bestCenters[s].C[i]) dist++;
+                    if (dist == 0)
+                    {
+                        for (int i = 0; i < orig; i++)
+                            if (indices[i] == k) { indices[i] = s; bestCenters[s].N++; }
+                        bestCenters[k].N = 0;
+                        found = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        for (int k = 0; k < bestCenters.Count; k++)
+        {
+            if (bestCenters[k].N == 0) continue;
+            var v = new List<int>();
+            if (bestCenters[k].N == 1)
+            {
+                for (int i = 0; i < orig; i++)
+                    if (indices[i] == k) { v.Add(block[i]); break; }
+            }
+            else
+            {
+                for (int i = 0; i < orig; i++)
+                {
+                    if (bestIndices[i] != k) continue;
+                    if (cic[k] == i) v.Insert(0, block[i]);
+                    else v.Add(block[i]);
+                }
+
+                if (cic[k] == NoCenter)
+                {
+                    ulong nk = 0;
+                    foreach (int d in bestCenters[k].C) nk = (nk << 2) | (uint)d;
+                    int ni = data.Idx(nk);
+                    if (ni == -1)
+                    {
+                        ni = data.PushBack(nk, new HammerStat { Good = true });
+                        newKmers++;
+                    }
+
+                    v.Insert(0, ni);
+                }
+            }
+
+            vec.Add(v);
+        }
+    }
+
+    private static void HammerProcessCluster(HammerData data, List<int> cls, BayesHammerOptions o, ref int newKmers)
+    {
+        if (cls.Count == 1)
+        {
+            var s = data.Stat(cls[0]);
+            float q = 1 - s.TotalQual;
+            if ((double)q > o.SingletonThreshold) s.Good = true;
+            else s.Good = o.UseCorrectThreshold && (double)q > o.CorrectThreshold;
+            return;
+        }
+
+        var blocks = new List<List<int>>();
+        HammerSubclusterSingle(data, cls, o, blocks, ref newKmers);
+        foreach (var cb in blocks)
+        {
+            if (cb.Count == 0) continue;
+            var center = data.Stat(cb[0]);
+            double cq = 1 - center.TotalQual;
+            double clq = 1;
+            if (cb.Count > 1)
+            {
+                for (int j = 1; j < cb.Count; j++) clq *= data.Stat(cb[j]).TotalQual;
+                clq = 1 - clq;
+            }
+
+            if ((cq > o.SingletonThreshold && clq > o.NonSingletonThreshold) || o.HammerMode) center.Good = true;
+            else center.Good = o.UseCorrectThreshold && cq > o.CorrectThreshold;
+        }
+    }
+
+    private static List<List<int>> HammerHammingClusters(HammerData data)
+    {
+        int n = data.Kmers.Length;
+        var uf = new HammerDsu(n);
+        for (int start = 0; start < n;)
+        {
+            int end = Math.Min(start + 64 * 1024, n);
+            for (int idx = start; idx < end; idx++)
+            {
+                ulong kmer = data.Kmers[idx], kr = HammerRc(kmer);
+                if (kmer > kr) continue;
+                int rckidx = -1;
+                for (int k = 0; k < HammerK; k++)
+                {
+                    int shift = 2 * (HammerK - 1 - k);
+                    int c = (int)((kmer >> shift) & 3);
+                    for (int nc = 0; nc < 4; nc++)
+                    {
+                        if (nc == c) continue;
+                        ulong cand = (kmer & ~(3UL << shift)) | ((ulong)nc << shift);
+                        int cidx = data.Idx(cand);
+                        if (cidx != -1 && uf.RootAux(idx) != 3 && uf.RootAux(cidx) != 3)
+                        {
+                            uf.Unite(idx, cidx);
+                            int rccidx = data.Idx(HammerRc(cand));
+                            if (rckidx == -1) rckidx = data.Idx(kr);
+                            uf.Unite(rckidx, rccidx);
+                        }
+                    }
+                }
+            }
+
+            for (int idx = start; idx < end; idx++)
+            {
+                if (uf.SetSize(idx) < 2500) continue;
+                if (uf.RootAux(idx) != 3) uf.SetRootAux(idx, 3);
+            }
+
+            start = end;
+        }
+
+        var map = new SortedDictionary<int, List<int>>();
+        for (int x = 0; x < n; x++)
+        {
+            int r = uf.Find(x);
+            if (!map.TryGetValue(r, out var l)) map[r] = l = new List<int>();
+            l.Add(x);
+        }
+
+        return map.Values.ToList();
+    }
+
+    private static int HammerExpand(HammerData data, List<HammerRead> reads, BayesHammerOptions o)
+    {
+        int changed = 0;
+        foreach (var r0 in reads)
+        {
+            var rr = r0.Clone();
+            int sz = rr.Trim(o.TrimQuality);
+            if (sz < HammerK) continue;
+            var covered = new bool[sz];
+            var kidx = new int[sz];
+            Array.Fill(kidx, -1);
+            foreach (var (kmer, pos, _) in HammerKmers(rr.Seq, rr.Qual))
+            {
+                int idx = data.Idx(kmer);
+                if (idx == -1) continue;
+                int rp = pos - 1;
+                kidx[rp] = idx;
+                if (data.Stats[idx].Good)
+                    for (int j = rp; j < rp + HammerK; j++) covered[j] = true;
+            }
+
+            if (covered.Contains(false)) continue;
+            for (int j = 0; j < sz; j++)
+            {
+                if (kidx[j] == -1) continue;
+                var st = data.Stats[kidx[j]];
+                if (!st.Good) { changed++; st.Good = true; }
+            }
+        }
+
+        return changed;
+    }
+
+    private sealed class HammerState
+    {
+        public int Pos;
+        public string S;
+        public double Pen;
+        public ulong Last;
+        public ushort[] CPos;
+        public HammerState(int pos, string s, double pen, ulong last, ushort[] cpos) { Pos = pos; S = s; Pen = pen; Last = last; CPos = cpos; }
+    }
+
+    /// <summary>Penalty of extending by a k-mer that is in the index: 0 if solid, else 1 (quality ≥ 20) or 2.</summary>
+    private static double HammerExtensionPenalty(bool good, int quality)
+    {
+        if (good) return 0.0;
+        return quality >= 20 ? 1.0 : 2.0;
+    }
+
+    private static double HammerSubstitutionPenalty(int quality) => quality >= 20 ? 5.0 : 1.0;
+
+    private static bool HammerStateLess(HammerState a, HammerState b) => a.Pen < b.Pen || (a.Pen == b.Pen && a.Pos < b.Pos);
+
+    private static void HammerPush(List<HammerState> h, HammerState x)
+    {
+        h.Add(x);
+        StlHeap.Push(h, HammerStateLess);
+    }
+
+    private static void HammerPop(List<HammerState> h)
+    {
+        StlHeap.Pop(h, HammerStateLess);
+        h.RemoveAt(h.Count - 1);
+    }
+
+    private static void HammerFlush(List<HammerState> corr, List<HammerState> cand, long sizeLimit)
+    {
+        if (cand.Count == 0) return;
+        if (corr.Count > sizeLimit)
+            HammerPush(corr, cand[0]);
+        else
+            while (cand.Count > 0)
+            {
+                HammerPush(corr, cand[0]);
+                HammerPop(cand);
+            }
+
+        cand.Clear();
+    }
+
+    private static string HammerCorrectRight(HammerData data, string seq, int[] qual, int rightPos, long[] ctr)
+    {
+        int n = seq.Length;
+        var corr = new List<HammerState>();
+        var cand = new List<HammerState>();
+        long sizeThr = (long)(100 * Math.Log2(n - rightPos)) + 1;
+        double penThr = -(double)(n - rightPos) * 15.0 / 100;
+        const int posThr = 8;
+        HammerPush(corr, new HammerState(rightPos, seq, 0.0, HammerEncode(seq, rightPos - HammerK + 1), NewCPos()));
+        while (corr.Count > 0)
+        {
+            var cur = corr[0];
+            HammerPop(corr);
+            int pos = cur.Pos + 1;
+            if (pos == n) return cur.S;
+            char c = cur.S[pos];
+            bool extended = false;
+            if (HammerIsNucl(c))
+            {
+                ulong last = HammerShift(cur.Last, HammerDig(c));
+                int idx = data.Idx(last);
+                if (idx != -1)
+                {
+                    var kd = data.Stats[idx];
+                    HammerPush(cand, new HammerState(pos, cur.S, cur.Pen - HammerExtensionPenalty(kd.Good, qual[pos]), last, NewCPos()));
+                    if (kd.Good && qual[pos] >= 20) extended = true;
+                }
+                else
+                    HammerPush(cand, new HammerState(pos, cur.S, cur.Pen - (qual[pos] >= 20 ? 2.0 : 3.0), last, NewCPos()));
+            }
+
+            if (extended) { HammerFlush(corr, cand, sizeThr); continue; }
+            if (cur.Pen < penThr) { HammerFlush(corr, cand, sizeThr); continue; }
+            if (unchecked((ulong)pos - cur.CPos[0]) < posThr) { HammerFlush(corr, cand, sizeThr); continue; }
+            var cpos = new ushort[4];
+            Array.Copy(cur.CPos, 1, cpos, 0, 3);
+            cpos[3] = unchecked((ushort)pos);
+            for (int cc = 0; cc < 4; cc++)
+            {
+                char ncc = "ACGT"[cc];
+                if (c == ncc) continue;
+                ulong last = HammerShift(cur.Last, cc);
+                int idx = data.Idx(last);
+                if (idx == -1) continue;
+                if (data.Stats[idx].Good)
+                {
+                    var arr = cur.S.ToCharArray();
+                    arr[pos] = ncc;
+                    double pen = cur.Pen - (HammerIsNucl(c) ? HammerSubstitutionPenalty(qual[pos]) : 0.0);
+                    HammerPush(cand, new HammerState(pos, new string(arr), pen, last, (ushort[])cpos.Clone()));
+                }
+            }
+
+            HammerFlush(corr, cand, sizeThr);
+        }
+
+        ctr[0] += n - rightPos;
+        return seq;
+
+        static ushort[] NewCPos() => new ushort[] { 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF };
+    }
+
+    /// <summary>ctr = {uncorrected, total, changedReads, changedNucleotides}.</summary>
+    private static bool HammerCorrectOne(HammerData data, HammerRead rd, long[] ctr)
+    {
+        string seq = rd.Seq;
+        int[] qual = rd.Qual;
+        int n = seq.Length;
+        ulong lleft = ulong.MaxValue, lright = ulong.MaxValue;
+        ulong solid = 0, left = 0, right = 0;
+        foreach (var (kmer, pos, _) in HammerKmers(seq, qual))
+        {
+            ulong rp = (ulong)(pos - 1);
+            int idx = data.Idx(kmer);
+            if (idx != -1 && data.Stats[idx].Good)
+            {
+                if (rp != unchecked(right - HammerK + 2)) { left = rp; right = left + HammerK - 1; }
+                else right++;
+                if (right - left + 1 > solid) { lleft = left; lright = right; solid = right - left + 1; }
+            }
+        }
+
+        ctr[1] += n;
+        if (solid != 0 && solid != (ulong)n)
+        {
+            string newseq = HammerCorrectRight(data, seq, qual, (int)lright, ctr);
+            var rq = (int[])qual.Clone();
+            Array.Reverse(rq);
+            newseq = HammerRevComp(HammerCorrectRight(data, HammerRevComp(newseq), rq, n - 1 - (int)lleft, ctr));
+            int corrected = 0;
+            for (int i = 0; i < n; i++) if (seq[i] != newseq[i]) corrected++;
+            if (corrected > 0) { ctr[2]++; ctr[3] += corrected; }
+            rd.Seq = newseq;
+            return true;
+        }
+
+        return solid == (ulong)n;
+    }
+
+    private static List<HammerRead> HammerMakeReads(IReadOnlyList<string> reads, IReadOnlyList<string?>? quals, int offset, BayesHammerOptions o, string name)
+    {
+        if (quals != null && quals.Count != reads.Count)
+            throw new ArgumentException("The number of quality strings must equal the number of reads.", name);
+        var res = new List<HammerRead>(reads.Count);
+        for (int i = 0; i < reads.Count; i++)
+        {
+            string raw = reads[i] ?? string.Empty;
+            var sb = new char[raw.Length];
+            for (int j = 0; j < raw.Length; j++)
+            {
+                char c = char.ToUpperInvariant(raw[j]);
+                sb[j] = c is 'A' or 'C' or 'G' or 'T' ? c : 'N';
+            }
+
+            var q = new int[raw.Length];
+            string? qs = quals?[i];
+            if (qs == null)
+                Array.Fill(q, o.DefaultQuality);
+            else
+            {
+                if (qs.Length != raw.Length)
+                    throw new ArgumentException($"Quality string {i} has length {qs.Length}, the read has {raw.Length}.", name);
+                for (int j = 0; j < qs.Length; j++)
+                {
+                    int v = qs[j] - offset;
+                    if (v < 0 || v > 93)
+                        throw new ArgumentException($"Quality character {j} of read {i} is outside Phred 0..93 for offset {offset}.", name);
+                    q[j] = v;
+                }
+            }
+
+            res.Add(new HammerRead(new string(sb), q));
+        }
+
+        return res;
+    }
+
+    private static int HammerDetermineOffset(IReadOnlyList<string?>? quals)
+    {
+        if (quals == null || quals.All(q => q == null)) return -2;
+        int count = 0;
+        foreach (string? q in quals)
+        {
+            if (q == null) continue;
+            if (count++ >= 10000) break;
+            foreach (char ch in q)
+            {
+                if (ch < ';') return 33;
+                if (ch > 'K') return 64;
+            }
+        }
+
+        return -1;
+    }
+
+    private static BayesHammerResult CorrectReadsBayesHammerLibrary(
+        IReadOnlyList<string> leftReads, IReadOnlyList<string?>? leftQ, IReadOnlyList<string> rightReads, IReadOnlyList<string?>? rightQ,
+        IReadOnlyList<string> singleReads, IReadOnlyList<string?>? singleQ, BayesHammerOptions? options)
+    {
+        var o = options ?? new BayesHammerOptions();
+        ArgumentOutOfRangeException.ThrowIfNegative(o.TrimQuality);
+        ArgumentOutOfRangeException.ThrowIfLessThan(o.MaxIterations, 1);
+        ArgumentOutOfRangeException.ThrowIfNegative(o.ExpandMaxIterations);
+        if (o.DefaultQuality < 0 || o.DefaultQuality > 93)
+            throw new ArgumentException("DefaultQuality must be within Phred 0..93.", nameof(options));
+        if (double.IsNaN(o.SingletonThreshold) || double.IsNaN(o.NonSingletonThreshold) || double.IsNaN(o.CorrectThreshold))
+            throw new ArgumentException("Thresholds must not be NaN.", nameof(options));
+
+        int offset;
+        if (o.QualityOffset.HasValue)
+        {
+            offset = o.QualityOffset.Value;
+            if (offset < 0 || offset > 255) throw new ArgumentException("QualityOffset must be within 0..255.", nameof(options));
+        }
+        else
+        {
+            var first = leftReads.Count > 0 ? leftQ : singleQ;
+            offset = HammerDetermineOffset(first);
+            if (offset == -1) throw new ArgumentException("Failed to determine the PHRED offset; specify QualityOffset.", nameof(options));
+            if (offset == -2) offset = 33;
+        }
+
+        var left = HammerMakeReads(leftReads, leftQ, offset, o, nameof(leftQ));
+        var right = HammerMakeReads(rightReads, rightQ, offset, o, nameof(rightQ));
+        var single = HammerMakeReads(singleReads, singleQ, offset, o, nameof(singleQ));
+        var leftIdx = Enumerable.Range(0, left.Count).ToList();
+        BayesHammerStatistics stats = new(0, 0, 0, 0, 0, 0, 0, 0, 0);
+        for (int it = 0; it < o.MaxIterations; it++)
+        {
+            var flat = new List<HammerRead>(left.Count + right.Count + single.Count);
+            flat.AddRange(left);
+            flat.AddRange(right);
+            flat.AddRange(single);
+
+            // BuildKMerIndex
+            Dictionary<ulong, int>? counts = null;
+            if (o.FilterSingletons)
+            {
+                counts = new Dictionary<ulong, int>();
+                foreach (var r in flat)
+                {
+                    var rr = r.Clone();
+                    if (rr.Trim(o.TrimQuality) < HammerK) continue;
+                    foreach (var (kmer, _, _) in HammerKmers(rr.Seq, rr.Qual))
+                    {
+                        counts[kmer] = counts.GetValueOrDefault(kmer) + 1;
+                        ulong k2 = HammerRc(kmer);
+                        counts[k2] = counts.GetValueOrDefault(k2) + 1;
+                    }
+                }
+            }
+
+            var set = new HashSet<ulong>();
+            foreach (var r in flat)
+            {
+                var rr = r.Clone();
+                if (rr.Trim(o.TrimQuality) < HammerK) continue;
+                foreach (var (kmer, _, _) in HammerKmers(rr.Seq, rr.Qual))
+                {
+                    if (counts != null && counts[kmer] <= 1) continue;
+                    set.Add(kmer);
+                    set.Add(HammerRc(kmer));
+                }
+            }
+
+            var sorted = set.ToArray();
+            Array.Sort(sorted);
+            var data = new HammerData(sorted);
+
+            // FillKMerData
+            foreach (var r in flat)
+            {
+                var rr = r.Clone();
+                if (rr.Trim(o.TrimQuality) < HammerK) continue;
+                foreach (var (kmer, pos, cp) in HammerKmers(rr.Seq, rr.Qual))
+                {
+                    var kq = new byte[HammerK];
+                    for (int i = 0; i < HammerK; i++) kq[i] = (byte)(rr.Qual[pos - 1 + i] & 63);
+                    float prob = (float)(1 - cp);
+                    int idx = data.Idx(kmer);
+                    if (idx != -1) HammerMerge(data.Stats[idx], kq, prob);
+                    idx = data.Idx(HammerRc(kmer));
+                    if (idx != -1)
+                    {
+                        var rq = (byte[])kq.Clone();
+                        Array.Reverse(rq);
+                        HammerMerge(data.Stats[idx], rq, prob);
+                    }
+                }
+            }
+
+            foreach (var st in data.Stats) st.Good = false;
+
+            // Hamming clusters + Bayesian subclustering
+            int newKmers = 0;
+            foreach (var cls in HammerHammingClusters(data))
+            {
+                IdbaStdSort(cls, (a, b) => data.Stat(a).Count > data.Stat(b).Count);
+                HammerProcessCluster(data, cls, o, ref newKmers);
+            }
+
+            // Expander
+            int expIters = 0;
+            for (int e = 0; e < o.ExpandMaxIterations; e++)
+            {
+                int ch = HammerExpand(data, flat, o);
+                expIters++;
+                if (ch < 10) break;
+            }
+
+            int solidCount = data.Stats.Count(s => s.Good);
+            var ctr = new long[4];
+            List<(bool Ok, HammerRead Read)> Run(List<HammerRead> lst)
+            {
+                var res = new List<(bool, HammerRead)>(lst.Count);
+                foreach (var r in lst)
+                {
+                    var rr = r.Clone();
+                    rr.Trim(o.TrimQuality);
+                    bool ok = rr.Seq.Length >= HammerK && HammerCorrectOne(data, rr, ctr);
+                    res.Add((ok, rr));
+                }
+
+                return res;
+            }
+
+            var lres = Run(left);
+            var rres = Run(right);
+            var newLeft = new List<HammerRead>();
+            var newRight = new List<HammerRead>();
+            var unp = new List<HammerRead>();
+            var newIdx = new List<int>();
+            for (int i = 0; i < lres.Count; i++)
+            {
+                if (lres[i].Ok && rres[i].Ok)
+                {
+                    newLeft.Add(lres[i].Read);
+                    newRight.Add(rres[i].Read);
+                    newIdx.Add(leftIdx[i]);
+                }
+                else
+                {
+                    if (lres[i].Ok) unp.Add(lres[i].Read);
+                    if (rres[i].Ok) unp.Add(rres[i].Read);
+                }
+            }
+
+            var sres = Run(single).Where(x => x.Ok).Select(x => x.Read).ToList();
+            left = newLeft;
+            right = newRight;
+            leftIdx = newIdx;
+            single = unp.Concat(sres).ToList();
+            stats = new BayesHammerStatistics(sorted.Length, solidCount, newKmers, expIters, ctr[2], ctr[3], ctr[0], ctr[1], it + 1);
+            if (ctr[2] < 1) break;
+        }
+
+        return new BayesHammerResult(left.Select(r => r.Seq).ToList(), right.Select(r => r.Seq).ToList(),
+            single.Select(r => r.Seq).ToList(), leftIdx, stats);
+    }
+
+    private static void HammerMerge(HammerStat lhs, byte[] q, float prob)
+    {
+        lhs.Count++;
+        lhs.TotalQual *= prob;
+        for (int i = 0; i < HammerK; i++) lhs.Qual[i] = (byte)Math.Min(63, lhs.Qual[i] + q[i]);
+    }
+
+    #endregion
+}
