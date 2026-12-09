@@ -99,12 +99,13 @@ internal sealed unsafe class ContentionTally : IDisposable
 internal static class ContentionParty
 {
     /// <summary>
-    /// The kind of an <see cref="IOException"/> of a build: "lock" (the refusal of the lock: the message of <c>SesaBuildLock</c>, or the runtime's own message that names the lock file, which is what a builder gets when the holder removes the name between the builder's failed open and its question),
-    /// "samefile" (the refusal of <c>SesaBuilder.CheckSameFile</c> before the rename), or "io" (anything else).
+    /// The kind of an <see cref="IOException"/> of a build: "lock" (the refusal of the lock, the sentence of <c>SesaBuildLock</c> that names the target and the lock: "another build holds the lock ..."), "samefile" (the refusal of <c>SesaBuilder.CheckSameFile</c> before the rename),
+    /// or "io" (anything else, the runtime's own sentence about the lock file included: since S2.12c round 2 a builder that opens the name in the instant in which the holder has removed it takes its next attempt and is never refused with it, so that such a sentence, or a
+    /// refusal after the attempts were used up, is a failure of the test).
     /// </summary>
-    internal static string Classify(IOException e, string lockPath)
+    internal static string Classify(IOException e)
     {
-        if (e.Message.Contains("holds the lock", StringComparison.Ordinal) || e.Message.Contains(lockPath, StringComparison.Ordinal)) return "lock";
+        if (e.Message.Contains("holds the lock", StringComparison.Ordinal)) return e.Message.Contains("attempts", StringComparison.Ordinal) ? "io" : "lock";
         bool temporary = e.Message.Contains("the temporary file", StringComparison.Ordinal);
         return temporary && (e.Message.Contains("is gone", StringComparison.Ordinal) || e.Message.Contains("not the file that this build created", StringComparison.Ordinal)) ? "samefile" : "io";
     }
@@ -128,7 +129,7 @@ internal static class ContentionParty
             }
             catch (IOException e)
             {
-                switch (Classify(e, target + ".lock"))
+                switch (Classify(e))
                 {
                     case "lock":
                         tally.RefuseByLock();
@@ -185,6 +186,8 @@ public sealed class BuildContentionTests
         foreach (string note in tally.NotesWritten) TestContext.Out.WriteLine("BUILD-CONTENTION-NOTE " + note);
         Assert.That(tally.WrongContainers, Is.Zero, "a container that is not the reference was published: " + string.Join(" | ", tally.NotesWritten));
         Assert.That(tally.OtherExceptions, Is.Zero, "a build ended with something that is not an IOException: " + string.Join(" | ", tally.NotesWritten));
+        Assert.That(tally.OtherIoExceptions, Is.Zero, "a build ended with an IOException that is not the refusal of the lock (the runtime's sentence about the lock file is one: the builder takes its next attempt): " + string.Join(" | ", tally.NotesWritten));
+        Assert.That(tally.RefusedByTheCheckOfTheFile, Is.Zero, "the check of the file before the rename refused a build: two builds of one target ran at once");
         Assert.That(tally.PublishedBuilds + tally.RefusedByTheLock + tally.RefusedByTheCheckOfTheFile + tally.OtherIoExceptions, Is.EqualTo(tally.AttemptedBuilds), "every build ended in exactly one way");
         Assert.That(tally.PublishedBuilds, Is.GreaterThanOrEqualTo(minimum), "the parties built (a slow machine builds fewer, never none)");
         Assert.That(BuilderSupport.ReadAll(c.Target), Is.EqualTo(reference), "the target at the end is the reference container");

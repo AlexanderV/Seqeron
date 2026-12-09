@@ -99,8 +99,12 @@ internal static class LockStress
 {
     private static readonly DateTime s_epoch = new(2001, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
-    /// <summary>Takes the lock, spinning while another party holds it (the refusal of a build is an <see cref="IOException"/>).</summary>
-    internal static SesaBuildLock Take(string lockPath, long deadline)
+    /// <summary>
+    /// Takes the lock, spinning while another party holds it (the refusal of a build is an <see cref="IOException"/>). S2.12c, round 2: what a build is refused with is the ordinary refusal that names the lock ("another build holds the lock"); the runtime's own sentence
+    /// ("The process cannot access the file ... because it is being used by another process"), which an open that fails in the instant in which the holder has removed the name used to let through, and a refusal after the attempts were used up ("... attempts ...": nothing
+    /// in a stress removes the name in a loop) are violations: a builder that races the release takes the lock instead.
+    /// </summary>
+    internal static SesaBuildLock Take(string lockPath, long deadline, LockTally? tally = null, string who = "")
     {
         var spin = new SpinWait();
         while (true)
@@ -109,8 +113,10 @@ internal static class LockStress
             {
                 return SesaBuildLock.Acquire(lockPath);
             }
-            catch (IOException)
+            catch (IOException e)
             {
+                bool ordinary = e.Message.Contains("holds the lock", StringComparison.Ordinal) && !e.Message.Contains("attempts", StringComparison.Ordinal);
+                if (!ordinary) tally?.Violation($"{who}: a refusal that is not the ordinary refusal of a lock that is held: {e.Message}");
                 if (Stopwatch.GetTimestamp() > deadline) throw;
                 spin.SpinOnce(-1);
             }
@@ -136,7 +142,7 @@ internal static class LockStress
     internal static void Cycle(string lockPath, SharedCounters shared, string who, long ticket, int holdMicroseconds, LockTally tally, long deadline, bool handOff = true)
     {
         long seq;
-        SesaBuildLock held = Take(lockPath, deadline);
+        SesaBuildLock held = Take(lockPath, deadline, tally, who);
         try
         {
             tally.Cycle();
