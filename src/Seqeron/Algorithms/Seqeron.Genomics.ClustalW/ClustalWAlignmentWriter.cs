@@ -249,7 +249,7 @@ public static class ClustalWAlignmentWriter
             {
                 int i = Index(ii);
                 sb.Append(prefix);
-                sb.Append(_o.SequenceNumberRange ? RangeName(ii) : _a.Names[i]).Append('\n').Append('\n');   // the title of a FASTA entry is empty
+                sb.Append(_o.SequenceNumberRange ? RangeName(ii) : _a.Names[i]).Append('\n').Append(_a.Titles?[i] ?? "").Append('\n');   // only NBRF / PIR input has a title
                 AppendWrapped(sb, RowSlice(i), lineLength);
                 sb.Append("*\n");
             }

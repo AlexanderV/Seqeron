@@ -79,10 +79,11 @@ public record TCoffeeEvaluateResult(int AlignmentScore, int[] SequenceScores, in
 
 public record CoordinateAlignmentResult(string Text, string Format, int Count, string? MetadataJson = null, string? TargetsJson = null, string[]? Warnings = null);
 
-/// <summary>ClustalW 2.1 command: the files the program wrote (name to text) and what it printed to the error stream while reading the command line.</summary>
+/// <summary>ClustalW 2.1 command: the files the program wrote (name to text), what it printed to the error stream (warnings of the command line; for -TREE / -BOOTSTRAP the lines of the run) and what it printed to the output stream (the lines of -TREE / -BOOTSTRAP: tree statistics, bootstrap seed, file names).</summary>
 public record ClustalWCommandResultDto(
     Dictionary<string, string> Files,
-    string[] Messages);
+    string[] Messages,
+    string Stdout = "");
 
 /// <summary>The result of one run of the <c>mafft</c> script: return code, standard output (the alignment in the requested format), standard error (messages of the script and the programs it runs) and the files the run wrote.</summary>
 public record MafftCommandResultDto(

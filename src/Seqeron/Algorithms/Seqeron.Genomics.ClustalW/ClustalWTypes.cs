@@ -560,7 +560,8 @@ public sealed class ClustalWTreeFileException : InvalidOperationException
 /// <summary>A named input sequence of a ClustalW run (names are the first word of the FASTA header: no blanks, at most 150 characters, unique).</summary>
 /// <param name="Name">Sequence name.</param>
 /// <param name="Residues">Residues (gaps '-' only for profiles).</param>
-public sealed record ClustalWSequence(string Name, string Residues);
+/// <param name="Title">The title line of a NBRF / PIR entry (at most 60 characters; every other reader leaves it empty), written back by the PIR output.</param>
+public sealed record ClustalWSequence(string Name, string Residues, string Title = "");
 
 /// <summary>
 /// The command-level parameters of a ClustalW run that are independent of the alignment parameters: the guide-tree files and the row order
@@ -641,6 +642,9 @@ public sealed record ClustalWAlignment(
 
     /// <summary>Profile 1 has this many sequences (profile commands; 0 otherwise).</summary>
     public int Profile1Count { get; init; }
+
+    /// <summary>The title lines of the sequences (<c>Alignment::getTitle</c>; only NBRF / PIR input has any), null = all empty.</summary>
+    public IReadOnlyList<string>? Titles { get; init; }
 
     /// <summary>Names in the order of <see cref="OutputIndex"/>.</summary>
     public IReadOnlyList<string> GetOutputNames() => OutputIndex.Select(i => Names[i]).ToList();

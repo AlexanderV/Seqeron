@@ -87,6 +87,7 @@ public class ReachabilityTests
         ["EmbossPairwisePrograms.Diffseq"] = new(Kind.Alias, "The core of diffseq on two plain sequence strings; the program entry that the tool runs is EmbossDiffseqPrograms.Run (files, qualifiers, output formats), which calls this core.", ["diffseq"]),
         ["EmbossRepeatPrograms.Wordmatch"] = new(Kind.Alias, "The core of wordmatch on pattern and query lists; the program entry that the tool runs is the Run of the wordmatch program (files, qualifiers, output formats), which calls this core.", ["wordmatch"]),
         ["EmbossGetorfProgram.Run"] = new(Kind.Alias, "The typed-request entry of getorf; the getorf tool runs the program through the program-name runner (EmbossOrfProgramRunner.Run('getorf', arguments, files)), which reaches the same program with the command-line parsing of the program.", ["getorf"]),
+        ["ClustalWProgram.Execute"] = new(Kind.Alias, "The program run with the streams of the program (standard output, standard error, exit code) for the tree commands -TREE / -BOOTSTRAP; the tool clustalw_command runs ClustalWProgram.Run, which delegates those commands to Execute and returns the standard output and the error lines (a non-zero exit code is a tool error).", ["clustalw_command"]),
         ["EmbossMotifPrograms.FindKnownMotifs"] = new(Kind.Alias, "The plain-string forward-strand search of a motif set; the tool find_known_motifs runs the richer EmbossMotifPrograms.FindKnownMotifHits (both strands, IUPAC, mismatches) on the same data.", ["find_known_motifs"]),
     };
 

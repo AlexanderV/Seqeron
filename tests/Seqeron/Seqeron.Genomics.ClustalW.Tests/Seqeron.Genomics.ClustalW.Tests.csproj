@@ -107,6 +107,13 @@
     <!-- ALIGN-MULTI-001 (audit A2-14c, B09 F106): ClustalW 2.1 secondary-structure gap-penalty masks of -PROFILE / -SEQUENCES (CLUSTAL and GDE profile files with !SS_ / !GM_ / "SS_ lines), 1 200 sets, output files compared
          byte for byte; scripts/alignment/generate_clustalw_structure_oracle.py. -->
     <EmbeddedResource Include="TestData\Alignment\clustalw_structure_oracle.tsv.gz" />
+    <!-- ALIGN-MULTI-001 (audit A2-14f, B09 WP105 / F396): the tree commands of ClustalW 2.1 (-TREE, -BOOTSTRAP[=n], -OUTPUTTREE, -KIMURA, -TOSSGAPS, -PIM, -STATS, -SEED, -BOOTLABELS), 300 sets per group, stdout / stderr /
+         exit status / every file written compared byte for byte; scripts/alignment/generate_clustalw_tree_oracle.py. -->
+    <EmbeddedResource Include="TestData\Alignment\clustalw_tree_oracle.jsonl.gz" />
+    <!-- ALIGN-MULTI-001 (audit A2-14g, B09 WP105 / F396): the input-format readers of ClustalW 2.1 (Pearson, PIR, MSF, RSF, EMBL, CLUSTAL, GDE; PHYLIP and NEXUS refused), 300 files per reader;
+         scripts/alignment/generate_clustalw_input_formats_oracle.py. -->
+    <EmbeddedResource Include="TestData\Alignment\clustalw_input_formats_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\clustalw_profile_formats_oracle.jsonl.gz" />
   </ItemGroup>
 
   <ItemGroup>

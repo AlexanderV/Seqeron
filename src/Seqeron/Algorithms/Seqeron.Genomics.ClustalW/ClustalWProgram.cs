@@ -10,28 +10,39 @@ using Seqeron.Genomics.Alignment;
 using static Seqeron.Genomics.Alignment.SequenceAligner;
 
 /// <summary>What a ClustalW command wrote: the output files by name, and what the program printed to the error stream while reading its command line.</summary>
-/// <param name="Files">Output file name to its text (alignment file, guide-tree files).</param>
-/// <param name="Messages">Warnings of the command line.</param>
-public sealed record ClustalWProgramResult(IReadOnlyDictionary<string, string> Files, IReadOnlyList<string> Messages);
+/// <param name="Files">Output file name to its text (alignment file, guide-tree files, tree / distance / identity files, statistics file).</param>
+/// <param name="Messages">Warnings of the command line and, for <c>-TREE</c> / <c>-BOOTSTRAP</c>, the lines the program printed to the error stream.</param>
+/// <param name="Stdout">What the program printed to the output stream (filled by the commands <see cref="ClustalWProgram.Execute"/> emulates: <c>-TREE</c>, <c>-BOOTSTRAP</c>; empty for the alignment commands).</param>
+public sealed record ClustalWProgramResult(IReadOnlyDictionary<string, string> Files, IReadOnlyList<string> Messages, string Stdout = "");
 
 /// <summary>
 /// ClustalW 2.1 as a function: a command line (<see cref="ClustalWCommandLine"/>) plus the text of the files it names gives the text of the files the program writes. Covers the alignment commands
 /// (<c>-ALIGN</c>, <c>-NEWTREE</c>, <c>-USETREE</c>, <c>-PROFILE1/2 -PROFILE</c>, <c>-SEQUENCES</c>, <c>-CONVERT</c>) with every alignment, guide-tree, row-order, output-format (<see cref="ClustalWAlignmentWriter"/>) and
-/// secondary-structure option; input files in FASTA, CLUSTAL or GDE format (the formats of the verified oracles).
+/// secondary-structure option and the tree commands (<c>-TREE</c>, <c>-BOOTSTRAP</c>); input files in every format the program reads (<see cref="ClustalWInputReader"/>).
 /// </summary>
-public static class ClustalWProgram
+public static partial class ClustalWProgram
 {
     /// <summary>Runs a ClustalW command line.</summary>
     /// <param name="arguments">The arguments, as on the command line (<c>-INFILE=x.fa -TYPE=DNA -ALIGN -OUTPUT=GCG</c>).</param>
     /// <param name="files">The files named on the command line: name to text.</param>
-    /// <exception cref="NotSupportedException">The verb or the input format is not implemented (<c>-TREE</c>, <c>-BOOTSTRAP</c>, PIR / MSF / RSF / EMBL / PHYLIP / NEXUS input).</exception>
-    public static ClustalWProgramResult Run(IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string> files)
+    /// <exception cref="ClustalWInputException">The program refuses the input file (no sequences in it, an empty or doubled sequence, a bad format).</exception>
+    /// <param name="timeOfRun">The local time the statistics file (<c>-STATS</c>) records for the run; null = now.</param>
+    public static ClustalWProgramResult Run(IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string> files, DateTime? timeOfRun = null)
     {
         ArgumentNullException.ThrowIfNull(arguments);
         ArgumentNullException.ThrowIfNull(files);
         var cmd = ClustalWCommandLine.Parse(arguments, files);
         var output = new Dictionary<string, string>(StringComparer.Ordinal);
+        string stats = "";
         string Read(string name) => ReadInput(files, name);
+
+        if (cmd.Verb is ClustalWVerb.Tree or ClustalWVerb.Bootstrap)
+        {
+            var run = Execute(arguments, files);
+            if (run.ExitCode != 0)
+                throw new ArgumentException(run.Stderr.Trim());
+            return new ClustalWProgramResult(run.Files, [.. run.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)], run.Stdout);
+        }
 
         switch (cmd.Verb)
         {
@@ -43,11 +54,17 @@ public static class ClustalWProgram
                 var seqs = ReadFile(Read(inFile), cmd.Type, out bool dna, out _);
                 var run = cmd.Run;
                 var result = dna ? ClustalWAligner.RunClustalW(seqs, cmd.Dna, run) : ClustalWAligner.RunClustalW(seqs, cmd.Protein, run);
+                if (cmd.StatsFile != null && cmd.Verb == ClustalWVerb.Align)
+                {
+                    // Clustal::align logs the input and the aligned sequences
+                    stats = StatsInput(inFile, dna, seqs, timeOfRun ?? DateTime.Now) + (result.Alignment == null ? "" : StatsAligned(result.Alignment.Rows));
+                }
+
                 string baseName = BaseName(inFile);
                 if (result.GuideTree != null)
                     output[cmd.NewTreeFile ?? baseName + "dnd"] = result.GuideTree;
                 if (result.Alignment != null)
-                    output[cmd.OutFile ?? baseName + ClustalWAlignmentWriter.DefaultExtension(cmd.Run.Output.Format)] = ClustalWAlignmentWriter.Write(result.Alignment, cmd.Run.Output, cmd.Run.Structure);
+                    output[cmd.OutFile ?? baseName + ClustalWAlignmentWriter.DefaultExtension(cmd.Run.Output.Format)] = ClustalWAlignmentWriter.Write(WithTitles(result.Alignment, seqs), cmd.Run.Output, cmd.Run.Structure);
                 break;
             }
 
@@ -56,8 +73,9 @@ public static class ClustalWProgram
             {
                 string p1Name = cmd.Profile1 ?? throw new ArgumentException("No input file(s) specified", nameof(arguments));
                 string p2Name = cmd.Profile2 ?? throw new ArgumentException("Only 1 profile file (profile 2) specified.", nameof(arguments));
-                var p1 = ReadFile(Read(p1Name), cmd.Type, out bool dna, out var s1);
-                var p2 = ReadFile(Read(p2Name), dna ? ClustalWSequenceType.Dna : ClustalWSequenceType.Protein, out _, out var s2);
+                // FileReader::readSeqs sets the one global DNA flag file by file: a type statement of the second file (MSF !!NA_ / !!AA_, GDE # / %, the second sequence without -TYPE) wins for the whole run
+                var p1 = ReadFile(Read(p1Name), cmd.Type, out bool dna1, out var s1, 1);   // the flag starts as -TYPE says
+                var p2 = ReadFile(Read(p2Name), cmd.Type, out bool dna, out var s2, 2, dna1);
                 var run = cmd.Run with { ProfileStructure1 = s1, ProfileStructure2 = s2 };
                 ClustalWRunResult result;
                 if (cmd.Verb == ClustalWVerb.Profile)
@@ -73,7 +91,7 @@ public static class ClustalWProgram
                 if (result.Alignment != null)
                 {
                     string baseName = BaseName(cmd.Verb == ClustalWVerb.Profile ? p1Name : p2Name);
-                    output[cmd.OutFile ?? baseName + ClustalWAlignmentWriter.DefaultExtension(cmd.Run.Output.Format)] = ClustalWAlignmentWriter.Write(result.Alignment, cmd.Run.Output, cmd.Run.Structure);
+                    output[cmd.OutFile ?? baseName + ClustalWAlignmentWriter.DefaultExtension(cmd.Run.Output.Format)] = ClustalWAlignmentWriter.Write(WithTitles(result.Alignment, p1, p2), cmd.Run.Output, cmd.Run.Structure);
                 }
 
                 break;
@@ -85,16 +103,31 @@ public static class ClustalWProgram
                 string inFile = cmd.InFile ?? throw new ArgumentException("No input file(s) specified", nameof(arguments));
                 var seqs = ReadFile(Read(inFile), cmd.Type, out bool dna, out _);
                 int n = seqs.Count;
-                var alignment = new ClustalWAlignment(seqs.Select(s => s.Name).ToList(), seqs.Select(s => s.Residues.ToUpperInvariant()).ToList(), Enumerable.Range(0, n).ToList(), !dna, Enumerable.Repeat(100, n).ToList());
+                var alignment = new ClustalWAlignment(seqs.Select(s => s.Name).ToList(), seqs.Select(s => s.Residues.ToUpperInvariant()).ToList(), Enumerable.Range(0, n).ToList(), !dna, Enumerable.Repeat(100, n).ToList()) { Titles = seqs.Select(x => x.Title).ToList() };
                 output[cmd.OutFile ?? BaseName(inFile) + ClustalWAlignmentWriter.DefaultExtension(cmd.Run.Output.Format)] = ClustalWAlignmentWriter.Write(alignment, cmd.Run.Output, cmd.Run.Structure);
                 break;
             }
 
             default:
-                throw new NotSupportedException($"ClustalW verb {cmd.Verb} is not implemented in this library (the tree commands -TREE and -BOOTSTRAP are unsupported; the alignment commands -ALIGN, -PROFILE / -SEQUENCES and the guide tree of -NEWTREE are available).");
+                throw new NotSupportedException($"ClustalW verb {cmd.Verb} is not implemented in this library (available: -ALIGN, -NEWTREE, -USETREE, -PROFILE / -SEQUENCES, -CONVERT, -TREE, -BOOTSTRAP).");
         }
 
-        return new ClustalWProgramResult(output, cmd.Messages);
+        if (cmd.StatsFile != null)
+            output[cmd.StatsFile] = StatsCommandLine((files.TryGetValue(cmd.StatsFile, out var old) ? old : "") + stats, arguments);
+        return new ClustalWProgramResult(output, [.. cmd.Messages.Select(m => m.Trim('\n'))]);
+    }
+
+    // Alignment::getTitle: the title line of a NBRF / PIR entry travels with its sequence into the aligned file (PIR output)
+    private static ClustalWAlignment WithTitles(ClustalWAlignment alignment, params IReadOnlyList<ClustalWSequence>[] inputs)
+    {
+        var byName = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var input in inputs)
+        {
+            foreach (var s in input)
+                byName.TryAdd(s.Name, s.Title);
+        }
+
+        return alignment with { Titles = alignment.Names.Select(n => byName.TryGetValue(n, out var t) ? t : "").ToList() };
     }
 
     private static string ReadInput(IReadOnlyDictionary<string, string> files, string name)
@@ -105,79 +138,21 @@ public static class ClustalWProgram
     }
 
     // Utility::getPath: the name without its extension, keeping the dot ("x.fa" -> "x."; no extension: the whole name and a dot)
-    private static string BaseName(string name)
+    internal static string BaseName(string name)
     {
         int dot = name.LastIndexOf('.');
         int slash = Math.Max(name.LastIndexOf('/'), name.LastIndexOf('\\'));
         return dot > slash && dot >= 0 ? name[..(dot + 1)] : name + ".";
     }
 
-    // FileReader::checkInfile: the format by its first characters: CLUSTAL, GDE ('#' or '%' lines), else FASTA (Pearson)
-    private static List<ClustalWSequence> ReadFile(string text, ClustalWSequenceType? type, out bool dna, out ClustalWProfileStructure? structure)
+    // FileReader::readSeqs: the input file in whatever format it is (see ClustalWInputReader); the type is -TYPE, else the second sequence decides, else what the format says
+    private static List<ClustalWSequence> ReadFile(string text, ClustalWSequenceType? type, out bool dna, out ClustalWProfileStructure? structure, int profileNumber = 0, bool? previousFlag = null)
     {
-        structure = null;
-        string first = text.TrimStart().Split('\n', 2)[0];
-        List<ClustalWSequence> seqs;
-        if (first.StartsWith("CLUSTAL", StringComparison.Ordinal))
-        {
-            var f = ClustalWProfileFileReader.ParseClustal(text);
-            seqs = [.. f.Sequences];
-            structure = f.Structure;
-        }
-        else if (first.StartsWith('>') && !System.Text.RegularExpressions.Regex.IsMatch(first, @"^>(P1|F1|DL|DC|RL|RC|N3|N1);"))
-        {
-            seqs = ParseFasta(text);
-        }
-        else if (first.Length > 0 && first[0] is '#' or '%')
-        {
-            bool gdeDna = first[0] == '#';
-            var f = ClustalWProfileFileReader.ParseGde(text, gdeDna);
-            seqs = [.. f.Sequences];
-            structure = f.Structure;
-            type ??= gdeDna ? ClustalWSequenceType.Dna : ClustalWSequenceType.Protein;
-        }
-        else
-        {
-            throw new NotSupportedException("Only FASTA, CLUSTAL and GDE input files are implemented (PIR, MSF, RSF, EMBL, PHYLIP and NEXUS input files are not read; convert the input to FASTA or CLUSTAL).");
-        }
+        var input = ClustalWInputReader.Read(text, profileNumber, 0, previousFlag ?? type == ClustalWSequenceType.Dna);
+        structure = input.Structure;
+        dna = IsDna(input, type, previousFlag);
 
-        dna = (type ?? ClustalWAligner.GuessClustalWSequenceType(seqs.Select(s => s.Residues))) == ClustalWSequenceType.Dna;
-        return seqs;
-    }
-
-    // PearsonFileParser: '>' starts an entry, its name is the first word (<= 150 characters, blanks become '_'), the residues are the letters of the lines below
-    private static List<ClustalWSequence> ParseFasta(string text)
-    {
-        var list = new List<ClustalWSequence>();
-        string? name = null;
-        var residues = new System.Text.StringBuilder();
-        foreach (string raw in text.Split('\n'))
-        {
-            string line = raw.TrimEnd('\r');
-            if (line.StartsWith('>'))
-            {
-                if (name != null)
-                    list.Add(new ClustalWSequence(name, residues.ToString()));
-                string header = line[1..].TrimStart(' ');
-                int space = header.IndexOf(' ', StringComparison.Ordinal);
-                name = (space >= 0 ? header[..space] : header).Replace(' ', '_');
-                if (name.Length > 150)
-                    name = name[..150];
-                residues.Clear();
-            }
-            else if (name != null)
-            {
-                foreach (char c in line)
-                {
-                    char u = char.ToUpperInvariant(c);
-                    if (ClustalWUserMatrix.ResidueCodes.Contains(u, StringComparison.Ordinal))
-                        residues.Append(u);
-                }
-            }
-        }
-
-        if (name != null)
-            list.Add(new ClustalWSequence(name, residues.ToString()));
-        return list;
+        // gap characters in the sequences of an alignment run: the program keeps them as input gaps of the alignment (not ported: they are dropped, as before)
+        return profileNumber == 0 ? [.. input.Sequences.Select(s => s with { Residues = s.Residues.Replace("-", "", StringComparison.Ordinal) })] : [.. input.Sequences];
     }
 }

@@ -115,13 +115,21 @@ public static partial class ClustalWAligner
     /// scores, duplicate sequences) need this arithmetic to reproduce ClustalW's topology. Branch lengths smaller than 1e-4 in
     /// magnitude are set to 0 (as ClustalW does before printing).
     /// </summary>
-    internal static PhylogeneticAnalyzer.PhyloNode ClustalWNeighborJoining(int k, double[,] distance, double[,]? finalMatrix = null)
+    internal static PhylogeneticAnalyzer.PhyloNode ClustalWNeighborJoining(int k, double[,] distance, double[,]? finalMatrix = null, ClustalWNjTrace? trace = null)
     {
         if (k < 2)
             throw new ArgumentOutOfRangeException(nameof(k), k, "ClustalW's NJ needs at least two sequences.");
 
+        trace?.Begin(k);
+        if (trace?.Log != null)
+        {
+            // verbose: the header of the log (the stream state of the .nj file is fixed notation, see ClustalWTreeCommands)
+            trace.Log.Append("\n\n\t\t\tNeighbor-joining Method\n\n Saitou, N. and Nei, M. (1987) The Neighbor-joining Method:\n A New Method for Reconstructing Phylogenetic Trees.\n Mol. Biol. Evol., 4(4), 406-425\n\n\n This is an UNROOTED tree\n\n Numbers in parentheses are branch lengths\n\n");
+        }
+
         if (k == 2)
         {
+            trace?.Log?.Append("Cycle   1     =  SEQ:   1 (").Append(ClustalWTreeFormat.Fixed(distance[0, 1], 5, 9)).Append(") joins  SEQ:   2 (").Append(ClustalWTreeFormat.Fixed(distance[0, 1], 5, 9)).Append(')');
             // NJTree::generateTree returns at once for two sequences; the tree file holds (a:d/2,b:d/2)
             var a = new PhylogeneticAnalyzer.PhyloNode("0") { BranchLength = distance[0, 1] / 2.0 };
             var b = new PhylogeneticAnalyzer.PhyloNode("1") { BranchLength = distance[0, 1] / 2.0 };
@@ -211,6 +219,7 @@ public static partial class ClustalWAligner
                 bi = 0.0;
             if (Math.Abs(bj) < 0.0001)
                 bj = 0.0;
+            trace?.Join(nc, mini, minj, bi, bj, av[mini] > 0.0, av[minj] > 0.0);
 
             node[mini].BranchLength = bi;
             node[minj].BranchLength = bj;
@@ -310,6 +319,7 @@ public static partial class ClustalWAligner
                 branch[i] = 0.0;
         }
 
+        trace?.Last(k - 3 + 1, [l1, l2, l3], branch, [av[l1] > 0.0, av[l2] > 0.0, av[l3] > 0.0]);
         node[l1].BranchLength = branch[0];
         node[l2].BranchLength = branch[1];
         node[l3].BranchLength = branch[2];

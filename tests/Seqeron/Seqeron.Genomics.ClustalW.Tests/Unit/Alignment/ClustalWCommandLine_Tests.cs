@@ -154,9 +154,16 @@ public class ClustalWCommandLine_Tests
             Assert.That(r.Files["p1.dnd"], Is.EqualTo("(\na1:0.00000,\na2:0.07000,\na3:0.10000);\n"));
             Assert.That(r.Files["p2.dnd"], Is.EqualTo("(\nb1:0.00000,\nb2:0.07000,\nb3:0.10000);\n"));
             Assert.That(r.Files["o.fa"], Does.StartWith(">a1\nACGTACGTTAGCTAGCTAGG-ATCGATCGAT\n"));
-            Assert.Throws<NotSupportedException>(() => ClustalWProgram.Run(["x.fa", "-TREE"], new Dictionary<string, string> { ["x.fa"] = ">a\nAC\n>b\nAC\n" }));
+            // -TREE (B09 WP105): the distance tree of the program, written next to the input
+            var tree = ClustalWProgram.Run(["x.fa", "-TREE"], new Dictionary<string, string> { ["x.fa"] = ">a\nAC\n>b\nAC\n" });
+            Assert.That(tree.Files["x.ph"], Is.EqualTo("(a:0.00000,b:0.00000);"));
             Assert.Throws<ArgumentException>(() => ClustalWProgram.Run(["x.fa"], new Dictionary<string, string>()));
-            Assert.Throws<NotSupportedException>(() => ClustalWProgram.Run(["x.pir"], new Dictionary<string, string> { ["x.pir"] = ">P1;a\n\nAC*\n" }));
+            // a NBRF / PIR input file is read (B09 WP105)
+            var pir = ClustalWProgram.Run(["x.pir"], new Dictionary<string, string> { ["x.pir"] = ">P1;a\n\nACGTACGTAC*\n>P1;b\n\nACGTACGAAC*\n" });
+            Assert.That(pir.Files["x.aln"], Does.Contain("a               ACGTACGTAC\nb               ACGTACGAAC\n"));
+            // the program has no PHYLIP reader: its refusal
+            var phylip = Assert.Throws<ClustalWInputException>(() => ClustalWProgram.Run(["x.phy"], new Dictionary<string, string> { ["x.phy"] = " 2 4\na   ACGT\nb   ACGT\n" }));
+            Assert.That(phylip!.Problem, Is.EqualTo(ClustalWInputProblem.NoSequencesInFile));
         });
     }
 }

@@ -41,7 +41,8 @@ public static partial class ClustalWAligner
     private const double UpgmaBlankDist = -1;
 
     // UPGMAAlgorithm::generateTree + doUPGMA (distances: the n x n matrix of the pairwise stage, 0-based)
-    internal static UpgmaResult ClustalWUpgmaTree(double[,] dist, int numSeqs)
+    // onJoin: the verbose log of UPGMAAlgorithm::doUPGMA (step number, the two nodes before they are merged, the height of the join)
+    internal static UpgmaResult ClustalWUpgmaTree(double[,] dist, int numSeqs, Action<int, UpgmaNode, UpgmaNode, double>? onJoin = null)
     {
         // DistMatrix::elements: entry (i, j), i > j (0-based) at i(i+1)/2 + j; the diagonal slot i(i+3)/2 and slot 0 stay 0
         var elements = new double[((numSeqs + 1) * (numSeqs + 2)) / 2];
@@ -61,6 +62,7 @@ public static partial class ClustalWAligner
         }
 
         var steps = new List<int[]>();
+        int step = 0;
         int orderNode1 = 0, orderNode2 = 0, orderNew = 0;
         double CalcNewDist(double d1, double d2) => ((d1 * orderNode1) + (d2 * orderNode2)) / orderNew;
         void MovePastUnused(ref int p)
@@ -167,6 +169,8 @@ public static partial class ClustalWAligner
 
             // STEP 5: Node::merge (height = minDist / 2; both children, whatever their own height, get the height of the join)
             double height = node2.MinDist / 2.0;
+            step++;
+            onJoin?.Invoke(step, node1, node2, height);
             var left = node1.Copy();
             left.Row = -1;
             node1.Left = left;

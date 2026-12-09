@@ -50,7 +50,13 @@ public enum ClustalWVerb
 /// <param name="Profile2"><c>-PROFILE2</c>.</param>
 /// <param name="OutFile"><c>-OUTFILE</c>.</param>
 /// <param name="NewTreeFile">The name given to <c>-NEWTREE</c> / <c>-NEWTREE1</c> / <c>-NEWTREE2</c> (<c>-NEWTREE1/2</c>: the program writes <c>&lt;profile&gt;.dnd</c> regardless).</param>
-/// <param name="Messages">What the program prints to the error stream while reading the line (ignored values, warnings).</param>
+/// <param name="Messages">What the program prints to the error stream while reading the line (ignored values, warnings), the exact text of each (leading and trailing line ends included).</param>
+/// <param name="TreeSettings">The options of <c>-TREE</c> / <c>-BOOTSTRAP</c> (<see cref="ClustalWTreeOptions"/>); null = the defaults, see <see cref="Tree"/>.</param>
+/// <param name="StatsFile"><c>-STATS</c>: the file the program appends its statistics to (null = off).</param>
+/// <param name="Quiet"><c>-QUIET</c>: no progress and "file created" messages on the output stream.</param>
+/// <param name="PreReadMessageCount">How many of <paramref name="Messages"/> the program prints before it reads the input file (the rest follow the reading).</param>
+/// <param name="OutputMessages">What the program prints to the output stream while it reads the line after the input file is read (<c>-SEED</c>).</param>
+/// <param name="TypeAnnouncement">The text of <c>-TYPE</c> on the output stream (<c>Sequence type explicitly set to DNA</c>), before the input file is read; null when none.</param>
 public sealed record ClustalWCommand(
     ClustalWVerb Verb,
     ClustalWSequenceType? Type,
@@ -62,7 +68,66 @@ public sealed record ClustalWCommand(
     string? Profile2,
     string? OutFile,
     string? NewTreeFile,
-    IReadOnlyList<string> Messages);
+    IReadOnlyList<string> Messages,
+    ClustalWTreeOptions? TreeSettings = null,
+    string? StatsFile = null,
+    bool Quiet = false,
+    int PreReadMessageCount = 0,
+    IReadOnlyList<string>? OutputMessages = null,
+    string? TypeAnnouncement = null)
+{
+    /// <summary>The options of the tree commands (the defaults when the line sets none).</summary>
+    public ClustalWTreeOptions Tree => TreeSettings ?? new ClustalWTreeOptions();
+}
+
+/// <summary>Which bootstrap values the tree files carry (<c>-BOOTLABELS</c>, <c>BS_NODE_LABELS</c> / <c>BS_BRANCH_LABELS</c>).</summary>
+public enum ClustalWBootstrapLabels
+{
+    /// <summary>Values on the branches (<c>BS_BRANCH_LABELS</c>, the default).</summary>
+    Branch = 1,
+
+    /// <summary>Values on the nodes (<c>BS_NODE_LABELS</c>).</summary>
+    Node = 2,
+}
+
+/// <summary>The options of <c>-TREE</c> and <c>-BOOTSTRAP</c> (UserParameters: <c>kimura</c>, <c>tossGaps</c>, <c>outputPim</c>, <c>bootRanSeed</c>, <c>bootNumTrials</c>, <c>bootstrapFormat</c>, <c>outputTree*</c>).</summary>
+/// <param name="Kimura"><c>-KIMURA</c>: Kimura's correction of the distances.</param>
+/// <param name="TossGaps"><c>-TOSSGAPS</c>: columns with a gap in any sequence are left out of the distances.</param>
+/// <param name="Pim"><c>-PIM</c>: the percent-identity matrix file.</param>
+/// <param name="Seed"><c>-SEED</c> (default 111).</param>
+/// <param name="Trials"><c>-BOOTSTRAP=n</c> (default 1000).</param>
+/// <param name="Labels"><c>-BOOTLABELS</c>.</param>
+/// <param name="OutputClustal"><c>-OUTPUTTREE=NJ</c>: the <c>.nj</c> / <c>.njb</c> file.</param>
+/// <param name="OutputPhylip">The PHYLIP tree (<c>.ph</c> / <c>.phb</c>); on by default and never switched off by the command line.</param>
+/// <param name="OutputDistances"><c>-OUTPUTTREE=DIST</c>: the <c>.dst</c> file.</param>
+/// <param name="OutputNexus"><c>-OUTPUTTREE=NEXUS</c>: the <c>.tre</c> / <c>.treb</c> file.</param>
+/// <param name="Upgma"><c>-CLUSTERING=UPGMA</c>: <c>-TREE</c> builds the rooted UPGMA tree (a bootstrap run always uses neighbour joining).</param>
+public sealed record ClustalWTreeOptions(
+    bool Kimura = false,
+    bool TossGaps = false,
+    bool Pim = false,
+    int Seed = 111,
+    int Trials = 1000,
+    ClustalWBootstrapLabels Labels = ClustalWBootstrapLabels.Branch,
+    bool OutputClustal = false,
+    bool OutputPhylip = true,
+    bool OutputDistances = false,
+    bool OutputNexus = false,
+    bool Upgma = false);
+
+/// <summary>The command line split at the point where the program reads its input file: what is wrong before it, the pieces needed to read the file, and (when nothing is wrong) the command.</summary>
+/// <param name="Command">The command, null when the line has an error.</param>
+/// <param name="ErrorText">What the program prints to the error stream when it stops (exact text), null when there is no error.</param>
+/// <param name="ErrorBeforeRead">The error stops the program before it reads the input file.</param>
+/// <param name="InFile">The input file named, if any.</param>
+/// <param name="Type"><c>-TYPE</c> when given.</param>
+/// <param name="TypeAnnouncement">The output-stream text of <c>-TYPE</c>.</param>
+/// <param name="TypeMessage">The error-stream text of an unknown <c>-TYPE</c>.</param>
+/// <param name="Quiet"><c>-QUIET</c> was given.</param>
+/// <param name="PartialMessages">With an error after the reading: the error-stream messages of the options handled before the error.</param>
+/// <param name="PartialOutput">With an error after the reading: the output-stream messages of the options handled before the error.</param>
+public sealed record ClustalWStagedParse(ClustalWCommand? Command, string? ErrorText, bool ErrorBeforeRead, string? InFile, ClustalWSequenceType? Type, string? TypeAnnouncement, string? TypeMessage, bool Quiet,
+    IReadOnlyList<string>? PartialMessages = null, IReadOnlyList<string>? PartialOutput = null);
 
 /// <summary>
 /// The command line of ClustalW 2.1 (<c>CommandLineParser::checkParam</c> / <c>parseParams</c> / <c>setOptionalParam</c>): option names are case-insensitive, <c>-</c> or <c>/</c> starts an option, values follow <c>=</c>;
@@ -92,8 +157,51 @@ public static class ClustalWCommandLine
     /// <exception cref="ArgumentException">The program's refusal: unknown option, missing or malformed value.</exception>
     public static ClustalWCommand Parse(IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string>? files = null)
     {
+        var staged = ParseStaged(arguments, files);
+        return staged.Command ?? throw new ArgumentException(staged.ErrorText!.StartsWith("ERROR: ", StringComparison.Ordinal) ? staged.ErrorText[7..].TrimEnd('\n') : staged.ErrorText.TrimEnd('\n'), nameof(arguments));
+    }
+
+    /// <summary>
+    /// <see cref="Parse"/> that does not throw: the line is split at the point where the program reads its input file (what the program prints before the reading, the error that stops it before or after the reading).
+    /// </summary>
+    /// <param name="arguments">The arguments.</param>
+    /// <param name="files">Contents of named files.</param>
+    public static ClustalWStagedParse ParseStaged(IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string>? files = null)
+    {
         ArgumentNullException.ThrowIfNull(arguments);
+        var state = new StageState();
+        try
+        {
+            var command = ParseCore(arguments, files, state);
+            return new ClustalWStagedParse(command, null, false, state.InFile, state.Type, state.TypeAnnouncement, state.TypeMessage, state.Quiet);
+        }
+        catch (ArgumentException e) when (e.ParamName != "files" || e.Message.StartsWith("Error:", StringComparison.Ordinal))
+        {
+            string message = string.IsNullOrEmpty(e.ParamName) ? e.Message : e.Message.Replace($" (Parameter '{e.ParamName}')", "", StringComparison.Ordinal);
+            bool before = message.StartsWith("Error: ", StringComparison.Ordinal) || message == "Bad sequence file name";
+            string text = (message.StartsWith("Error: ", StringComparison.Ordinal) ? "" : "ERROR: ") + message + "\n";
+            return new ClustalWStagedParse(null, text, before, state.InFile, state.Type, state.TypeAnnouncement, state.TypeMessage, state.Quiet, state.Post, state.PostOutput);
+        }
+    }
+
+    private sealed class StageState
+    {
+        public string? InFile;
+        public ClustalWSequenceType? Type;
+        public string? TypeAnnouncement;
+        public string? TypeMessage;
+        public bool Quiet;
+        public List<string>? Post;
+        public List<string>? PostOutput;
+    }
+
+    private static ClustalWCommand ParseCore(IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string>? files, StageState state)
+    {
+        var pre = new List<string>();
         var messages = new List<string>();
+        var outputMessages = new List<string>();
+        state.Post = messages;
+        state.PostOutput = outputMessages;
         var flags = new Dictionary<string, string>(StringComparer.Ordinal);
         string? inFile = null;
         for (int i = 0; i < arguments.Count; i++)
@@ -102,6 +210,7 @@ public static class ClustalWCommandLine
             if (i == 0 && a.Length > 0 && a[0] is not ('-' or '/'))
             {
                 inFile = a;
+                state.InFile = a;
                 continue;
             }
 
@@ -126,8 +235,12 @@ public static class ClustalWCommandLine
             flags[name] = value;
         }
 
+        state.Quiet = flags.ContainsKey("quiet");
         if (flags.TryGetValue("infile", out var inf))
+        {
             inFile = inf.Length > 0 ? inf : throw new ArgumentException("Bad sequence file name", nameof(arguments));
+            state.InFile = inFile;
+        }
 
         var dna = new ClustalWOptions();
         var protein = new ClustalWProteinOptions();
@@ -136,15 +249,29 @@ public static class ClustalWCommandLine
         var structure = new ClustalWStructureOptions();
         ClustalWSequenceType? type = null;
 
-        if (flags.TryGetValue("type", out var typeValue))
+        // in the program the messages of -ITERATION and -TYPE come before the input file is read
+        if (flags.TryGetValue("iteration", out var iterationPre) && iterationPre.Length > 0 && FindMatch(iterationPre, ["tree", "alignment", "none"]) is < 0 or > 2)
+            pre.Add("Unknown option for iteration. Setting to NONE\n");
+        if (flags.TryGetValue("type", out var typeValue) && typeValue.Length > 0)
         {
             int t = FindMatch(typeValue, ["protein", "dna"]);
             if (t == 0)
+            {
                 type = ClustalWSequenceType.Protein;
+                state.TypeAnnouncement = "Sequence type explicitly set to Protein\n";
+            }
             else if (t == 1)
+            {
                 type = ClustalWSequenceType.Dna;
+                state.TypeAnnouncement = "Sequence type explicitly set to DNA\n";
+            }
             else
-                messages.Add("Unknown sequence type " + typeValue);
+            {
+                state.TypeMessage = "\nUnknown sequence type " + typeValue + "\n";
+                pre.Add(state.TypeMessage);
+            }
+
+            state.Type = type;
         }
 
         // ---- numbers ----
@@ -161,8 +288,6 @@ public static class ClustalWCommandLine
         {
             int t = FindMatch(iteration, ["tree", "alignment", "none"]);
             var mode = t switch { 0 => ClustalWIteration.Tree, 1 => ClustalWIteration.Alignment, _ => ClustalWIteration.None };
-            if (t < 0 || t > 2)
-                messages.Add("Unknown option for iteration. Setting to NONE");
             dna = dna with { Iteration = mode };
             protein = protein with { Iteration = mode };
         }
@@ -172,7 +297,7 @@ public static class ClustalWCommandLine
             int t = FindMatch(clustering, ["nj", "upgma"]);
             var mode = t == 1 ? ClustalWClustering.Upgma : ClustalWClustering.NeighborJoining;
             if (t is < 0 or > 1)
-                messages.Add("Unknown option for clustering algorithm. Using default");
+                messages.Add("Unknown option for clustering algorithm. Using default\n");
             dna = dna with { Clustering = mode };
             protein = protein with { Clustering = mode };
         }
@@ -187,7 +312,7 @@ public static class ClustalWCommandLine
             }
             else
             {
-                messages.Add("Unknown SCORE type: " + score);
+                messages.Add("\nUnknown SCORE type: " + score + "\n");
             }
         }
 
@@ -227,7 +352,7 @@ public static class ClustalWCommandLine
                 }
                 else
                 {
-                    messages.Add($"WARNING: Ignoring invalid ktuple of {k} (must be <=4)");
+                    messages.Add($"WARNING: Ignoring invalid ktuple of {k} (must be <=4)\n");
                 }
 
                 if (k <= 2)
@@ -237,7 +362,7 @@ public static class ClustalWCommandLine
                 }
                 else
                 {
-                    messages.Add($"WARNING: Ignoring invalid ktuple of {k} (must be <=2)");
+                    messages.Add($"WARNING: Ignoring invalid ktuple of {k} (must be <=2)\n");
                 }
             }
         }
@@ -355,7 +480,7 @@ public static class ClustalWCommandLine
             if (t is 0 or 1)
                 output = output with { Lowercase = t == 0 };
             else
-                messages.Add("Unknown case " + caseValue);
+                messages.Add("\nUnknown case " + caseValue + "\n");
         }
 
         if (flags.TryGetValue("seqnos", out var seqnos) && seqnos.Length > 0)
@@ -364,7 +489,7 @@ public static class ClustalWCommandLine
             if (t is 0 or 1)
                 output = output with { SequenceNumbers = t == 1 };
             else
-                messages.Add("Unknown SEQNO option " + seqnos);
+                messages.Add("\nUnknown SEQNO option " + seqnos + "\n");
         }
 
         if (flags.TryGetValue("seqno_range", out var seqnoRange) && seqnoRange.Length > 0)
@@ -373,7 +498,7 @@ public static class ClustalWCommandLine
             if (t is 0 or 1)
                 output = output with { SequenceNumberRange = t == 1 };
             else
-                messages.Add("Unknown Sequence range  option " + seqnoRange);
+                messages.Add("\nUnknown Sequence range  option " + seqnoRange + "\n");
         }
 
         if (flags.TryGetValue("range", out var range) && range.Length > 0)
@@ -382,7 +507,7 @@ public static class ClustalWCommandLine
             if (m.Success)
                 output = output with { Range = (int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture)) };
             else
-                messages.Add("setRange:  Syntax Error: Cannot set range, should be from:to ");
+                messages.Add("setRange:  Syntax Error: Cannot set range, should be from:to \n");
         }
 
         if (flags.TryGetValue("gapopen", out var gapopen))
@@ -434,7 +559,7 @@ public static class ClustalWCommandLine
             if (t is 0 or 1)
                 run = run with { OutputOrder = t == 0 ? ClustalWOutputOrder.Input : ClustalWOutputOrder.Aligned };
             else
-                messages.Add("Unknown OUTPUT ORDER type " + outorder);
+                messages.Add("\nUnknown OUTPUT ORDER type " + outorder + "\n");
         }
 
         // -ENDGAPS only ever writes false (the program's default is false as well)
@@ -458,7 +583,7 @@ public static class ClustalWCommandLine
             if (t is >= 0 and <= 3)
                 output = output with { Structure = (ClustalWStructureOutput)t };
             else
-                messages.Add("Unknown case " + secstrout);
+                messages.Add("\nUnknown case " + secstrout + "\n");
         }
 
         structure = ApplyStructureNumber(flags, "helixgap", 1, 9, structure, (s, v) => s with { HelixPenalty = v });
@@ -469,6 +594,60 @@ public static class ClustalWCommandLine
         structure = ApplyStructureNumber(flags, "helixendout", 0, 3, structure, (s, v) => s with { HelixEndOutside = v });
         structure = ApplyStructureNumber(flags, "strandendin", 0, 3, structure, (s, v) => s with { StrandEndInside = v });
         structure = ApplyStructureNumber(flags, "strandendout", 0, 3, structure, (s, v) => s with { StrandEndOutside = v });
+
+        // ---- the tree commands: -SEED (prints temp and the seed), -OUTPUTTREE, -KIMURA, -TOSSGAPS, -PIM, -BOOTLABELS ----
+        var tree = new ClustalWTreeOptions();
+        if (flags.TryGetValue("seed", out var seedText))
+        {
+            int temp = ScanInt(seedText, "seed", "integer", 0);
+            if (temp > 0)
+                tree = tree with { Seed = temp };
+            outputMessages.Add($"\ntemp = {temp.ToString(CultureInfo.InvariantCulture)}; seed = {tree.Seed.ToString(CultureInfo.InvariantCulture)};\n");
+        }
+
+        if (flags.TryGetValue("outputtree", out var outputTreeText) && outputTreeText.Length > 0)
+        {
+            switch (FindMatch(outputTreeText, ["nj", "phylip", "dist", "nexus"]))
+            {
+                case 0:
+                    tree = tree with { OutputClustal = true };
+                    break;
+                case 1:
+                    tree = tree with { OutputPhylip = true };
+                    break;
+                case 2:
+                    tree = tree with { OutputDistances = true };
+                    break;
+                case 3:
+                    tree = tree with { OutputNexus = true };
+                    break;
+                default:
+                    messages.Add("\nUnknown OUTPUT TREE type: " + outputTreeText + "\n");
+                    break;
+            }
+        }
+
+        if (flags.ContainsKey("kimura"))
+            tree = tree with { Kimura = true };
+        if (flags.ContainsKey("tossgaps"))
+            tree = tree with { TossGaps = true };
+        if (flags.ContainsKey("pim"))
+            tree = tree with { Pim = true };
+        if (flags.TryGetValue("bootlabels", out var bootLabels) && bootLabels.Length > 0)
+        {
+            switch (FindMatch(bootLabels, ["node", "branch"]))
+            {
+                case 0:
+                    tree = tree with { Labels = ClustalWBootstrapLabels.Node };
+                    break;
+                case 1:
+                    tree = tree with { Labels = ClustalWBootstrapLabels.Branch };
+                    break;
+                default:
+                    messages.Add("\nUnknown bootlabels type " + bootLabels + "\n");
+                    break;
+            }
+        }
 
         // ---- verbs, guide-tree files ----
         string? profile1 = flags.GetValueOrDefault("profile1"), profile2 = flags.GetValueOrDefault("profile2");
@@ -523,6 +702,13 @@ public static class ClustalWCommandLine
             throw new ArgumentException("Cannot draw tree.  No input alignment file", nameof(arguments));
         if (doBootstrap && inFile == null)
             throw new ArgumentException("Cannot bootstrap tree. No input alignment file", nameof(arguments));
+        if (doBootstrap && flags.TryGetValue("bootstrap", out var trialsText))
+        {
+            int temp = ScanInt(trialsText, "bootstrap", "integer", 0);
+            if (temp > 0)
+                tree = tree with { Trials = temp };
+        }
+
         if (doAlign && inFile == null)
             throw new ArgumentException("Cannot align sequences.  No input file", nameof(arguments));
 
@@ -545,7 +731,9 @@ public static class ClustalWCommandLine
         if (verb == ClustalWVerb.GuideTree)
             run = run with { GuideTreeOnly = true };
         run = run with { Output = output, Structure = structure };
-        return new ClustalWCommand(verb, type, dna, protein, run, inFile, profile1, profile2, flags.GetValueOrDefault("outfile"), newTree, messages);
+        int preCount = pre.Count;
+        pre.AddRange(messages);
+        return new ClustalWCommand(verb, type, dna, protein, run, inFile, profile1, profile2, flags.GetValueOrDefault("outfile"), newTree, pre, tree with { Upgma = dna.Clustering == ClustalWClustering.Upgma }, flags.GetValueOrDefault("stats"), state.Quiet, preCount, outputMessages, state.TypeAnnouncement);
     }
 
     private static void RequireInput(string? inFile, string message)
@@ -626,8 +814,11 @@ public static class ClustalWCommandLine
             return fallback;
         var m = Regex.Match(text, @"^\s*([+-]?\d+)");
         if (!m.Success)
-            throw new ArgumentException($"Bad option: -{option} (expected {expected})", nameof(text));
-        return long.TryParse(m.Groups[1].Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long v) ? (int)Math.Clamp(v, int.MinValue, int.MaxValue) : fallback;
+            throw new ArgumentException($"Bad option for -{option}: expected {expected}", nameof(text));
+        // glibc scanf("%d") reads a long (saturating at its limits) and stores its low 32 bits
+        if (!long.TryParse(m.Groups[1].Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long v))
+            v = m.Groups[1].Value[0] == '-' ? long.MinValue : long.MaxValue;
+        return unchecked((int)v);
     }
 
     /// <summary><c>sscanf(text, "%f", &amp;v)</c> (a single-precision value, widened).</summary>
@@ -637,7 +828,7 @@ public static class ClustalWCommandLine
             return 0.0;
         var m = Regex.Match(text, @"^\s*([+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?)");
         if (!m.Success)
-            throw new ArgumentException($"Bad option: -{option} (expected {expected})", nameof(text));
+            throw new ArgumentException($"Bad option for -{option}: expected {expected}", nameof(text));
         return (double)float.Parse(m.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture);
     }
 
