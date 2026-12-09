@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 781 MCP tools across 22 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 785 MCP tools across 22 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 781 | 781 |
-| Schema+Binding tests | 781 | 781 |
-| Docs (.md + .mcp.json) | 781 | 781 |
+| Gold-standard binding | 785 | 785 |
+| Schema+Binding tests | 785 | 785 |
+| Docs (.md + .mcp.json) | 785 | 785 |
 
 ## Per-server summary
 
@@ -20,7 +20,7 @@
 | Core | SuffixTree.Mcp.Core | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 | Sequence | Seqeron.Mcp.Sequence | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
 | Parsers | Seqeron.Mcp.Parsers | 41 | 41/41 | 41/41 | 41/41 | ✅ done |
-| Alignment | Seqeron.Mcp.Alignment | 102 | 102/102 | 102/102 | 102/102 | ✅ done |
+| Alignment | Seqeron.Mcp.Alignment | 103 | 103/103 | 103/103 | 103/103 | ✅ done |
 | Analysis | Seqeron.Mcp.Analysis | 164 | 164/164 | 164/164 | 164/164 | ✅ done |
 | Annotation | Seqeron.Mcp.Annotation | 130 | 130/130 | 130/130 | 130/130 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 66 | 66/66 | 66/66 | 66/66 | ✅ done |
@@ -32,12 +32,12 @@
 | OverrepresentedWords | Seqeron.Mcp.OverrepresentedWords | 3 | 3/3 | 3/3 | 3/3 | ✅ done |
 | EmbossOpenReadingFrames | Seqeron.Mcp.EmbossOpenReadingFrames | 4 | 4/4 | 4/4 | 4/4 | ✅ done |
 | EmbossMotifs | Seqeron.Mcp.EmbossMotifs | 12 | 12/12 | 12/12 | 12/12 | ✅ done |
-| EmbossPairwiseAlignment | Seqeron.Mcp.EmbossPairwiseAlignment | 16 | 16/16 | 16/16 | 16/16 | ✅ done |
+| EmbossPairwiseAlignment | Seqeron.Mcp.EmbossPairwiseAlignment | 17 | 17/17 | 17/17 | 17/17 | ✅ done |
 | EmbossRepeats | Seqeron.Mcp.EmbossRepeats | 3 | 3/3 | 3/3 | 3/3 | ✅ done |
 | EmbossFeatureTools | Seqeron.Mcp.EmbossFeatureTools | 9 | 9/9 | 9/9 | 9/9 | ✅ done |
 | EmbossSequenceFormats | Seqeron.Mcp.EmbossSequenceFormats | 42 | 42/42 | 42/42 | 42/42 | ✅ done |
 | AlignmentConsensus | Seqeron.Mcp.AlignmentConsensus | 1 | 1/1 | 1/1 | 1/1 | ✅ done |
-| Last | Seqeron.Mcp.Last | 1 | 1/1 | 1/1 | 1/1 | ✅ done |
+| Last | Seqeron.Mcp.Last | 3 | 3/3 | 3/3 | 3/3 | ✅ done |
 | MultipleAlignment | Seqeron.Mcp.MultipleAlignment | 25 | 25/25 | 25/25 | 25/25 | ✅ done |
 
 ## Per-tool ledger
@@ -151,7 +151,7 @@
 | 40 | `vcf_variant_length` | ☑ | ☑ | ☑ |
 | 41 | `vcf_write` | ☑ | ☑ | ☑ |
 
-### Alignment (Seqeron.Mcp.Alignment) — 102 tools
+### Alignment (Seqeron.Mcp.Alignment) — 103 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -257,6 +257,7 @@
 | 100 | `trim_adapters` | ☑ | ☑ | ☑ |
 | 101 | `write_big_alignment` | ☑ | ☑ | ☑ |
 | 102 | `write_coordinate_alignment` | ☑ | ☑ | ☑ |
+| 103 | `contrafold_predict` | ☑ | ☑ | ☑ |
 
 ### OligoThermodynamics (Seqeron.Mcp.OligoThermodynamics) — 11 tools
 
@@ -351,7 +352,7 @@
 | 2 | `seqmatchall` | ☑ | ☑ | ☑ |
 | 3 | `wordmatch` | ☑ | ☑ | ☑ |
 
-### EmbossPairwiseAlignment (Seqeron.Mcp.EmbossPairwiseAlignment) — 16 tools
+### EmbossPairwiseAlignment (Seqeron.Mcp.EmbossPairwiseAlignment) — 17 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -360,17 +361,18 @@
 | 3 | `dotmatcher` | ☑ | ☑ | ☑ |
 | 4 | `est2genome` | ☑ | ☑ | ☑ |
 | 5 | `matcher_align` | ☑ | ☑ | ☑ |
-| 6 | `megamerger` | ☑ | ☑ | ☑ |
-| 7 | `merger` | ☑ | ☑ | ☑ |
-| 8 | `multiple_alignment_statistics` | ☑ | ☑ | ☑ |
-| 9 | `needle_align` | ☑ | ☑ | ☑ |
-| 10 | `needleall_align` | ☑ | ☑ | ☑ |
-| 11 | `plotcon` | ☑ | ☑ | ☑ |
-| 12 | `showalign` | ☑ | ☑ | ☑ |
-| 13 | `stretcher_align` | ☑ | ☑ | ☑ |
-| 14 | `supermatcher_align` | ☑ | ☑ | ☑ |
-| 15 | `water_align` | ☑ | ☑ | ☑ |
-| 16 | `wordfinder` | ☑ | ☑ | ☑ |
+| 6 | `matcher_program` | ☑ | ☑ | ☑ |
+| 7 | `megamerger` | ☑ | ☑ | ☑ |
+| 8 | `merger` | ☑ | ☑ | ☑ |
+| 9 | `multiple_alignment_statistics` | ☑ | ☑ | ☑ |
+| 10 | `needle_align` | ☑ | ☑ | ☑ |
+| 11 | `needleall_align` | ☑ | ☑ | ☑ |
+| 12 | `plotcon` | ☑ | ☑ | ☑ |
+| 13 | `showalign` | ☑ | ☑ | ☑ |
+| 14 | `stretcher_align` | ☑ | ☑ | ☑ |
+| 15 | `supermatcher_align` | ☑ | ☑ | ☑ |
+| 16 | `water_align` | ☑ | ☑ | ☑ |
+| 17 | `wordfinder` | ☑ | ☑ | ☑ |
 
 ### EmbossMotifs (Seqeron.Mcp.EmbossMotifs) — 12 tools
 
@@ -404,11 +406,13 @@
 |---:|---|:--:|:--:|:--:|
 | 1 | `generate_decipher_consensus` | ☑ | ☑ | ☑ |
 
-### Last (Seqeron.Mcp.Last) — 1 tools
+### Last (Seqeron.Mcp.Last) — 3 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
 | 1 | `mafft_command_last` | ☑ | ☑ | ☑ |
+| 2 | `lastdb` | ☑ | ☑ | ☑ |
+| 3 | `lastal` | ☑ | ☑ | ☑ |
 
 ### MultipleAlignment (Seqeron.Mcp.MultipleAlignment) — 25 tools
 

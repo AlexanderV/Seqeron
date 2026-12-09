@@ -4,7 +4,7 @@
 
 <!-- BEGIN generated: do not edit by hand -->
 
-## Alignment (102 tools)
+## Alignment (103 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -34,6 +34,7 @@
 | `clean_string_graph` | `SequenceAssembler.CleanStringGraph` | [doc](../../mcp/tools/alignment/clean_string_graph.md) |
 | `codon_aligner` | `CodonAligner.Align` | [doc](../../mcp/tools/alignment/codon_aligner.md) |
 | `compute_consensus` | `SequenceAssembler.ComputeConsensus` | [doc](../../mcp/tools/alignment/compute_consensus.md) |
+| `contrafold_predict` | `Seqeron.Genomics.Alignment.ContrafoldProgram.PredictStructure / PredictPosteriors` | [doc](../../mcp/tools/alignment/contrafold_predict.md) |
 | `count_qmers` | `SequenceAssembler.CountQmers` | [doc](../../mcp/tools/alignment/count_qmers.md) |
 | `damerau_alignment` | `ApproximateMatcher.GetDamerauLevenshteinAlignment` | [doc](../../mcp/tools/alignment/damerau_alignment.md) |
 | `damerau_levenshtein_distance` | `ApproximateMatcher.DamerauLevenshteinDistance` | [doc](../../mcp/tools/alignment/damerau_levenshtein_distance.md) |
@@ -555,7 +556,7 @@
 | `plotorf` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embossopenreadingframes/plotorf.md) |
 | `tcode` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embossopenreadingframes/tcode.md) |
 
-## Analysis (16 tools)
+## Analysis (17 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -564,6 +565,7 @@
 | `dotmatcher` | `DotMatcher.Compute` | [doc](../../mcp/tools/embosspairwisealignment/dotmatcher.md) |
 | `est2genome` | `EmbossEst2genomePrograms.Run` | [doc](../../mcp/tools/embosspairwisealignment/est2genome.md) |
 | `matcher_align` | `SequenceAligner.LocalAlignTopN` | [doc](../../mcp/tools/embosspairwisealignment/matcher_align.md) |
+| `matcher_program` | `Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.MatcherProgram` | [doc](../../mcp/tools/embosspairwisealignment/matcher_program.md) |
 | `megamerger` | `GenomicAnalyzer.MegaMerge` | [doc](../../mcp/tools/embosspairwisealignment/megamerger.md) |
 | `merger` | `SequenceAligner.Merger` | [doc](../../mcp/tools/embosspairwisealignment/merger.md) |
 | `multiple_alignment_statistics` | `MultipleAlignmentStatistics.Calculate` | [doc](../../mcp/tools/embosspairwisealignment/multiple_alignment_statistics.md) |
@@ -631,10 +633,12 @@
 | `write_alignment` | `EmbossAlignmentWriter.Format` | [doc](../../mcp/tools/embosssequenceformats/write_alignment.md) |
 | `yank` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/yank.md) |
 
-## Last (1 tools)
+## Last (3 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
+| `lastal` | `Seqeron.Genomics.Last.LastPrograms.Run` | [doc](../../mcp/tools/last/lastal.md) |
+| `lastdb` | `Seqeron.Genomics.Last.LastPrograms.Run` | [doc](../../mcp/tools/last/lastdb.md) |
 | `mafft_command_last` | `Seqeron.Genomics.Alignment.MafftProgram.Run` | [doc](../../mcp/tools/last/mafft_command_last.md) |
 
 ## Metagenomics (19 tools)

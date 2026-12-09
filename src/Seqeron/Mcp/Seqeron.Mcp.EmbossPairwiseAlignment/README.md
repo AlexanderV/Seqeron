@@ -5,7 +5,7 @@ MCP server — **EMBOSS pairwise alignment programs (needle, water, stretcher, m
 **Licence: see [LICENSE](LICENSE) (copyleft; NOT the MIT licence of the other Seqeron MCP servers).** The tool names and behaviour are the ones the tools had on the MIT `Seqeron.Mcp.Alignment` / `Seqeron.Mcp.Analysis` servers before the ports of GPL / LGPL programs were separated into their own assemblies
 (inventory: [docs/Validation/review-2026-09/LICENSES.md](../../../../docs/Validation/review-2026-09/LICENSES.md)).
 
-Exposes **16 tools** — the same validated algorithms as the C# API of the assemblies this server references, callable over MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
+Exposes **17 tools** — the same validated algorithms as the C# API of the assemblies this server references, callable over MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/embosspairwisealignment/`](../../../../docs/mcp/tools/embosspairwisealignment).
 
 ## Run
@@ -25,6 +25,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `dotmatcher` | EMBOSS dotmatcher: dot plot segments of two sequences. |
 | `est2genome` | EMBOSS 6.6.0 est2genome: the spliced alignment of ESTs to a genomic sequence (exons, introns with donor / acceptor sites, both strands). |
 | `matcher_align` | Waterman–Eggert (1987, J Mol Biol 197:723) declumping: the best local alignment, then the best local alignment that shares no ALIGNED RES... |
+| `matcher_program` | EMBOSS 6.6.0 matcher as the program runs it: the best N non-intersecting local alignments with the integer penalties of the program, sequence qualifiers and the formatted EMBOSS report. |
 | `megamerger` | EMBOSS megamerger: merge two large overlapping DNA sequences by word-match anchors. |
 | `merger` | EMBOSS merger: merge two overlapping nucleotide sequences. |
 | `multiple_alignment_statistics` | Statistics of a gapped multiple alignment: per-sequence comparison with a reference row or the EMBOSS cons consensus (EMBOSS infoalign: s... |

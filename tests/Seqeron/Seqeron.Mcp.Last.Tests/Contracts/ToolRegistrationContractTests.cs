@@ -18,5 +18,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
     protected override string[] ExpectedToolNames { get; } =
     {
         "mafft_command_last",
+        "lastdb",
+        "lastal",
     };
 }

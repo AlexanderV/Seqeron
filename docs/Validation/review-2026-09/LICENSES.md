@@ -38,16 +38,18 @@ I am not a lawyer: this is the technical separation the owner asked for ("varian
 | MCP server | SPDX | Source files | Tool docs | Tests |
 |---|---|---|---|---|
 | `Seqeron.Mcp.AlignmentConsensus` | GPL-3.0-only | 3 | 1 (docs/mcp/tools/alignmentconsensus) | `tests/Seqeron/Seqeron.Mcp.AlignmentConsensus.Tests` |
-| `Seqeron.Mcp.Last` | GPL-3.0-or-later | 3 | 1: mafft_command_last (docs/mcp/tools/last) | `tests/Seqeron/Seqeron.Mcp.Last.Tests` |
+| `Seqeron.Mcp.Last` | GPL-3.0-or-later | 3 | 3: mafft_command_last, lastdb, lastal (docs/mcp/tools/last) | `tests/Seqeron/Seqeron.Mcp.Last.Tests` |
 | `Seqeron.Mcp.MultipleAlignment` | GPL-3.0-or-later | 12 | 25 (docs/mcp/tools/multiplealignment) | `tests/Seqeron/Seqeron.Mcp.MultipleAlignment.Tests` |
 | `Seqeron.Mcp.EmbossSequenceFormats` | GPL-2.0-or-later | 9 | 42 (docs/mcp/tools/embosssequenceformats) | `tests/Seqeron/Seqeron.Mcp.EmbossSequenceFormats.Tests` |
 | `Seqeron.Mcp.EmbossFeatureTools` | GPL-2.0-or-later | 4 | 9 (docs/mcp/tools/embossfeaturetools) | `tests/Seqeron/Seqeron.Mcp.EmbossFeatureTools.Tests` |
 | `Seqeron.Mcp.EmbossRepeats` | GPL-2.0-or-later | 4 | 3 (docs/mcp/tools/embossrepeats) | `tests/Seqeron/Seqeron.Mcp.EmbossRepeats.Tests` |
-| `Seqeron.Mcp.EmbossPairwiseAlignment` | GPL-2.0-or-later | 13 | 16 (docs/mcp/tools/embosspairwisealignment) | `tests/Seqeron/Seqeron.Mcp.EmbossPairwiseAlignment.Tests` |
+| `Seqeron.Mcp.EmbossPairwiseAlignment` | GPL-2.0-or-later | 13 | 17 (docs/mcp/tools/embosspairwisealignment) | `tests/Seqeron/Seqeron.Mcp.EmbossPairwiseAlignment.Tests` |
 | `Seqeron.Mcp.EmbossMotifs` | GPL-2.0-or-later | 9 | 12 (docs/mcp/tools/embossmotifs) | `tests/Seqeron/Seqeron.Mcp.EmbossMotifs.Tests` |
 | `Seqeron.Mcp.EmbossOpenReadingFrames` | GPL-2.0-or-later | 5 | 4 (docs/mcp/tools/embossopenreadingframes) | `tests/Seqeron/Seqeron.Mcp.EmbossOpenReadingFrames.Tests` |
 | `Seqeron.Mcp.OverrepresentedWords` | AGPL-3.0-only | 4 | 3: oligo_analysis, dyad_analysis, shared_motifs_significance (docs/mcp/tools/overrepresentedwords) | `tests/Seqeron/Seqeron.Mcp.OverrepresentedWords.Tests` |
 | `Seqeron.Mcp.OligoThermodynamics` | GPL-2.0-or-later | 4 | 11: design_primers, evaluate_primer, generate_primer_candidates, primer_dimer, design_probes, design_tiling_probes, design_antisense_probes, design_molecular_beacon, design_probes_primer3, validate_probe, analyze_oligo (docs/mcp/tools/oligothermodynamics) | `tests/Seqeron/Seqeron.Mcp.OligoThermodynamics.Tests` |
+
+`tests/Seqeron/Seqeron.Mcp.ProgramReachability.Tests` (B09 WP104) is a copyleft test project too (GPL-3.0-or-later, `LICENSE` in its directory, SPDX header in every file): it references every MCP server (MIT and copyleft) and names the copyleft assemblies, so the MIT separation rule (an MIT project never names a copyleft assembly) forces its own licence to be the copyleft one.
 
 The MIT assemblies are listed in the root `LICENSE` file context: every other project under `src/` and `tests/` is MIT.
 

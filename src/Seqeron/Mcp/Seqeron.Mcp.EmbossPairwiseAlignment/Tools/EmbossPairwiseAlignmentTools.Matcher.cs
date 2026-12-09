@@ -45,4 +45,44 @@ public partial class EmbossPairwiseAlignmentTools
             ? global::Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.LocalAlignAffineTopN(sequence1, sequence2, scoring, maxAlignments, min, order)
             : global::Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.LocalAlignTopN(sequence1, sequence2, scoring, maxAlignments, min, order));
     }
+    [McpServerTool(Name = "matcher_program", Title = "Pairwise — EMBOSS matcher program (qualifiers, penalties, formatted report)", ReadOnly = true)]
+    [Description("EMBOSS 6.6.0 matcher as the PROGRAM runs it (EmbossPairwisePrograms.MatcherProgram): the best 'alternatives' non-intersecting local alignments of two sequences (Huang-Miller SIM, ties in the order of the program), read as EMBOSS reads sequences (only letters and '*' are kept) and with the sequence qualifiers -sbegin / -send / -sreverse / ... of each input (sequenceQualifiers). The penalties are INTEGERS as in matcher.acd (-gapopen default 16 nucleotide / 14 protein, -gapextend default 4, -alternatives default 1, minima 0 / 0 / 1): a non-integer value is refused ('Invalid integer value'), a value below the minimum is reset to it and the program's warning is returned in standardError; a gap of length k costs gapOpen + (k-1)*gapExtend, also when gapOpen is below gapExtend. Fewer than 'alternatives' alignments is a program abort (InvalidOperationException). Default matrix EDNAFULL (both nucleotide) or EBLOSUM62. Unlike matcher_align (the generic Waterman-Eggert top-N list with free scoring) this tool returns the program result: the items with names, rows, offsets and score, the error text, the program's standard error and, with format, all alignments written by the EMBOSS alignment writer of that name (default pair). VERIFICATION: the program core is the one verified against matcher 6.6.0 (see matcher_align and the A6-3 measurements); this tool adds no computation.")]
+    public static EmbossProgramAlignResult MatcherProgram(
+        [Description("First sequence (-asequence), at least one residue.")] string sequence1,
+        [Description("Second sequence (-bsequence), at least one residue.")] string sequence2,
+        [Description("Optional EMBOSS data matrix (-datafile): EBLOSUM62, EPAM250, EDNAFULL, ... or the NCBI name. Omit for EDNAFULL (nucleotide) / EBLOSUM62 (protein).")] string? matrix = null,
+        [Description("Gap opening penalty (-gapopen, INTEGER, minimum 0; below it: reset with a warning): the cost of a gap of length 1. Omit for 16 (nucleotide) / 14 (protein).")] double? gapOpen = null,
+        [Description("Gap extension penalty (-gapextend, INTEGER, minimum 0): the cost of each further gap position.")] double gapExtend = 4,
+        [Description("Number of alignments (-alternatives, INTEGER, minimum 1): the best N non-intersecting local alignments; fewer existing is a program abort.")] int alternatives = 1,
+        [Description(FormatParamDescription)] string? format = null,
+        [Description(NamesParamDescription)] string[]? names = null,
+        CancellationToken cancellationToken = default,
+        [Description(SequenceQualifiersDescription)] string? sequenceQualifiers = null)
+    {
+        using var cancelScope = global::Seqeron.Genomics.Alignment.SequenceAligner.BeginCancellationScope(cancellationToken);
+        var (first, second) = QualifiedPair("matcher", sequence1, sequence2, sequenceQualifiers, names);
+        var sub = ResolveMatrix(matrix);
+        var result = EmbossPairwisePrograms.MatcherProgram(first, second, sub, gapOpen, gapExtend, alternatives);
+        string? formatted = null;
+        if (!string.IsNullOrWhiteSpace(format) && result.Alignments.Count > 0)
+        {
+            string f = format.Trim();
+            if (!EmbossAlignmentWriter.TryParseFormat(f.StartsWith("emboss:", StringComparison.OrdinalIgnoreCase) ? f[7..] : f, out var fmt))
+                throw new ArgumentException($"Unknown EMBOSS alignment format '{format}'.", nameof(format));
+            bool protein = sub is null && result.MatrixName != "EDNAFULL";
+            var options = new EmbossAlignOptions
+            {
+                Program = "matcher",
+                MatrixName = result.MatrixName,
+                Matrix = SubstitutionMatrix.Get(result.MatrixName),
+                Global = false,
+                IntegerScores = true,
+                GapPenalty = Math.Max(0, gapOpen ?? (protein ? 14 : 16)),
+                ExtendPenalty = Math.Max(0, gapExtend),
+            };
+            formatted = EmbossAlignmentWriter.Format(fmt, result.Alignments, options);
+        }
+
+        return ToProgramResult(result, formatted);
+    }
 }

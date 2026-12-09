@@ -621,3 +621,9 @@ public record BlastEvalueResult(double Lambda, double K, double H, double Alpha,
     double BitScore, int LengthAdjustment, double EValue, double? SpougeEValue);
 
 public record KarlinPToEResult(double EValue);
+
+/// <summary>One pair of the posterior file of <c>contrafold_predict</c> (<c>posteriors</c>): the 1-based positions and the posterior probability as the program prints it (six significant digits).</summary>
+public record ContrafoldPairDto(int Left, int Right, double Probability);
+
+/// <summary>The result of <c>contrafold_predict</c>: the mode, the exact text of the program (the standard output for <c>mea</c>, the output file for <c>posteriors</c>), the filtered sequence, the parenthesised structure (<c>mea</c> only) and the pairs (<c>posteriors</c> only).</summary>
+public record ContrafoldPredictResultDto(string Mode, string Output, string Sequence, string? Structure, ContrafoldPairDto[]? Pairs);

@@ -5,7 +5,7 @@ WHY THIS EXISTS
 ---------------
 The skills architecture (docs/skills/STRATEGY.md, esp. sections 5 and 6) is
 "many independent skills". The risk of that architecture is drift: N skills
-whose tool tables slowly diverge from the real set of MCP tools (662 documented;
+whose tool tables slowly diverge from the real set of MCP tools (785 documented;
 see EXPECTED_COUNTS below, which is the number this script enforces). The
 counter-measure is a SINGLE generator (this script) that reads the source of
 truth and emits every tool table, wrapped in machine-owned markers.
@@ -71,14 +71,14 @@ EXPECTED_COUNTS = {
     "core": 18,
     "sequence": 35,
     "parsers": 41,
-    "alignment": 102,
+    "alignment": 103,
     "multiplealignment": 25,
     "alignmentconsensus": 1,
-    "last": 1,
+    "last": 3,
     "embossfeaturetools": 9,
     "embossmotifs": 12,
     "embossopenreadingframes": 4,
-    "embosspairwisealignment": 16,
+    "embosspairwisealignment": 17,
     "embossrepeats": 3,
     "embosssequenceformats": 42,
     "overrepresentedwords": 3,
@@ -91,7 +91,7 @@ EXPECTED_COUNTS = {
     "phylogenetics": 13,
     "population": 18,
 }
-EXPECTED_TOTAL = 781
+EXPECTED_TOTAL = 785
 
 BEGIN_MARK = "<!-- BEGIN generated: do not edit by hand -->"
 END_MARK = "<!-- END generated -->"

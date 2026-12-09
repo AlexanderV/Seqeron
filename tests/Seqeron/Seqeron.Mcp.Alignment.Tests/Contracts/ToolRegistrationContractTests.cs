@@ -70,6 +70,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "local_align_top_n",
         "local_align_zscore",
         "mafft_command",
+        "contrafold_predict",
         "merge_contigs",
         "minimap2_chains",
         "minimap2_map",

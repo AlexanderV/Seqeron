@@ -532,6 +532,7 @@
 | parse_coordinate_alignment | Alignment | AlignmentCoordinateFormats.Parse | Alignment/AlignmentCoordinateFormats.cs | 0/0 | – | – | Build-Ready |
 | dual_affine_align | Alignment | SequenceAligner.GlobalAlignDualAffine | Alignment/SequenceAligner.DualAffine.cs | 0/0 | – | – | Build-Ready |
 | supermatcher_align | Alignment | SequenceAligner.Supermatcher | Alignment/SequenceAligner.Supermatcher.cs | 0/0 | – | – | Build-Ready |
+| matcher_program | Alignment | Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.MatcherProgram | Seqeron.Genomics.Emboss.PairwiseAlignment/EmbossPairwisePrograms.EmbossQualifierPrograms.cs | 0/0 | – | – | Build-Ready |
 | needleall_align | Alignment | SequenceAligner.NeedleAll | Alignment/SequenceAligner.NeedleAll.cs | 0/0 | – | – | Build-Ready |
 | ksw2_extend | Alignment | Ksw2Aligner.ExtendD2 | Alignment/Ksw2Aligner.cs | 0/0 | – | – | Build-Ready |
 | clustalw_pairwise_align | Alignment | Seqeron.Genomics.ClustalW.ClustalWAligner.ClustalWPairwiseAlign | Alignment/SequenceAligner.ClustalW.cs | 0/0 | – | – | Build-Ready |
@@ -555,6 +556,7 @@
 | poa_command | Alignment | PoaProgram.Run | Alignment/PoaProgram.cs | 0/0 | – | – | Build-Ready |
 | spoa_command | Alignment | SpoaProgram.Run | Alignment/SpoaProgram.cs | 0/0 | – | – | Build-Ready |
 | mafft_command | Alignment | MafftProgram.Run | Alignment/MafftProgram.cs | 0/0 | – | – | Build-Ready |
+| contrafold_predict | Alignment | Seqeron.Genomics.Alignment.ContrafoldProgram.PredictStructure / PredictPosteriors | Alignment/ContrafoldProgram.cs | 0/0 | – | – | Build-Ready |
 | write_big_alignment | Alignment | AlignmentCoordinateFormats.WriteBigBed / WriteBigMaf / WriteBigPsl | Alignment/AlignmentCoordinateFormats.BigBed.cs | 0/0 | – | – | Build-Ready |
 | parse_big_alignment | Alignment | AlignmentCoordinateFormats.ParseBigBed / ParseBigMaf / ParseBigPsl | Alignment/AlignmentCoordinateFormats.BigBedRead.cs | 0/0 | – | – | Build-Ready |
 | tcoffee_evaluate | Alignment | Seqeron.Genomics.TCoffee.TCoffeeAligner.TCoffeeEvaluate | Alignment/Seqeron.Genomics.TCoffee.TCoffeeAligner.TCoffeeEvaluate.cs | 0/0 | – | – | Build-Ready |

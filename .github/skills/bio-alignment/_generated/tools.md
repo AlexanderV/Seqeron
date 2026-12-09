@@ -32,6 +32,7 @@
 | `clean_string_graph` | Alignment | `SequenceAssembler.CleanStringGraph` | [doc](../../../../docs/mcp/tools/alignment/clean_string_graph.md) |
 | `codon_aligner` | Alignment | `CodonAligner.Align` | [doc](../../../../docs/mcp/tools/alignment/codon_aligner.md) |
 | `compute_consensus` | Alignment | `SequenceAssembler.ComputeConsensus` | [doc](../../../../docs/mcp/tools/alignment/compute_consensus.md) |
+| `contrafold_predict` | Alignment | `Seqeron.Genomics.Alignment.ContrafoldProgram.PredictStructure / PredictPosteriors` | [doc](../../../../docs/mcp/tools/alignment/contrafold_predict.md) |
 | `count_qmers` | Alignment | `SequenceAssembler.CountQmers` | [doc](../../../../docs/mcp/tools/alignment/count_qmers.md) |
 | `damerau_alignment` | Alignment | `ApproximateMatcher.GetDamerauLevenshteinAlignment` | [doc](../../../../docs/mcp/tools/alignment/damerau_alignment.md) |
 | `damerau_levenshtein_distance` | Alignment | `ApproximateMatcher.DamerauLevenshteinDistance` | [doc](../../../../docs/mcp/tools/alignment/damerau_levenshtein_distance.md) |
@@ -132,6 +133,7 @@
 | `dotmatcher` | Alignment | `DotMatcher.Compute` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/dotmatcher.md) |
 | `est2genome` | Analysis | `EmbossEst2genomePrograms.Run` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/est2genome.md) |
 | `matcher_align` | Alignment | `SequenceAligner.LocalAlignTopN` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/matcher_align.md) |
+| `matcher_program` | Alignment | `Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.MatcherProgram` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/matcher_program.md) |
 | `megamerger` | Analysis | `GenomicAnalyzer.MegaMerge` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/megamerger.md) |
 | `merger` | Alignment | `SequenceAligner.Merger` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/merger.md) |
 | `multiple_alignment_statistics` | Analysis | `MultipleAlignmentStatistics.Calculate` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/multiple_alignment_statistics.md) |
@@ -143,6 +145,8 @@
 | `supermatcher_align` | Alignment | `SequenceAligner.Supermatcher` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/supermatcher_align.md) |
 | `water_align` | Alignment | `SequenceAligner.WaterAlign` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/water_align.md) |
 | `wordfinder` | Analysis | `EmbossProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/wordfinder.md) |
+| `lastal` | Last | `Seqeron.Genomics.Last.LastPrograms.Run` | [doc](../../../../docs/mcp/tools/last/lastal.md) |
+| `lastdb` | Last | `Seqeron.Genomics.Last.LastPrograms.Run` | [doc](../../../../docs/mcp/tools/last/lastdb.md) |
 | `mafft_command_last` | Last | `Seqeron.Genomics.Alignment.MafftProgram.Run` | [doc](../../../../docs/mcp/tools/last/mafft_command_last.md) |
 | `clustalw_command` | MultipleAlignment | `ClustalWProgram.Run` | [doc](../../../../docs/mcp/tools/multiplealignment/clustalw_command.md) |
 | `clustalw_guide_tree` | MultipleAlignment | `Seqeron.Genomics.ClustalW.ClustalWAligner.ClustalWGuideTreeText` | [doc](../../../../docs/mcp/tools/multiplealignment/clustalw_guide_tree.md) |

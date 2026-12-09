@@ -1,7 +1,7 @@
-# bio-alignment tool map (86 tools)
+# bio-alignment tool map (90 tools)
 
 Grouped by sub-task. Each row: **[MCP] tool** · `Method ID` · one-line purpose. Open the linked
-per-tool doc for the full I/O schema — do not guess parameters. Servers: **Alignment** (66), **Core** (18), **Analysis** (2).
+per-tool doc for the full I/O schema — do not guess parameters. Servers: **Alignment** (70), **Core** (18), **Analysis** (2).
 
 ## Pairwise alignment (Alignment server)
 
@@ -42,6 +42,7 @@ per-tool doc for the full I/O schema — do not guess parameters. Servers: **Ali
 | [`write_coordinate_alignment`](../../../../docs/mcp/tools/alignment/write_coordinate_alignment.md) | `AlignmentCoordinateFormats.Write` | Writes pairwise alignments (block coordinates as JSON) as BED / PSL / chain text, byte for byte as Biopython 1.88 `Bio.Align.write` (`bedN`, PSL header / mask / wildcard). |
 | [`parse_coordinate_alignment`](../../../../docs/mcp/tools/alignment/parse_coordinate_alignment.md) | `AlignmentCoordinateFormats.Parse` | Reads BED / PSL / PSLX / chain text as Biopython 1.88 `Bio.Align.parse` does and returns the alignments as JSON (sequences, block coordinates, score / matches / thick / chain id attributes). |
 | [`dual_affine_align`](../../../../docs/mcp/tools/alignment/dual_affine_align.md) | `SequenceAligner.GlobalAlignDualAffine` / `LocalAlignDualAffine` | ksw2 / minimap2-style two-piece affine gaps, global or local, optional band. |
+| [`matcher_program`](../../../../docs/mcp/tools/embosspairwisealignment/matcher_program.md) | `EmbossPairwisePrograms.MatcherProgram` | EMBOSS 6.6.0 matcher as the program runs it: top-N local alignments, integer penalties, sequence qualifiers, formatted report. |
 | [`supermatcher_align`](../../../../docs/mcp/tools/embosspairwisealignment/supermatcher_align.md) | `SequenceAligner.Supermatcher` | EMBOSS 6.6 supermatcher: Rabin-Karp word seeds + banded Smith-Waterman of large sequences. |
 | [`needleall_align`](../../../../docs/mcp/tools/embosspairwisealignment/needleall_align.md) | `SequenceAligner.NeedleAll` | EMBOSS 6.6 needleall: every sequence of one set against every sequence of another (needle). |
 | [`ksw2_extend`](../../../../docs/mcp/tools/alignment/ksw2_extend.md) | `Ksw2Aligner` | ksw2 / minimap2 extension alignment: affine or dual-affine gaps, band, Z-drop, end bonus, N penalty, CIGAR. |
@@ -133,6 +134,9 @@ These live on the Alignment server but belong to the assembly workflow; listed f
 | [`poa_command`](../../../../docs/mcp/tools/multiplealignment/poa_command.md) | `PoaProgram.Run` | POA 2.0 as a command line (`-read_fasta -do_global -do_progressive -read_pairscores -fuse_all -hb -hbmin -best -preserve_seqorder -tolower -toupper -pir -clustal -po -printmatrix -v MATRIX`, files as text); equal to the program on 359 / 359 command lines. |
 | [`spoa_command`](../../../../docs/mcp/tools/alignment/spoa_command.md) | `SpoaProgram.Run` | SPOA 4.0.8 as a command line (`-m -n -g -e -q -c -l -r -d -s --version --help`, FASTA / FASTQ / gzip files; getopt_long loop, bioparser parsers, SIMD engine emulated lane by lane); equal to the program on 441 / 441 command lines. |
 | [`mafft_command`](../../../../docs/mcp/tools/alignment/mafft_command.md) | `MafftProgram.Run` | MAFFT 7.505 as a command line (the script `mafft`: every option parsed and checked as the script does, strategy derivation, FASTA / CLUSTAL / PHYLIP output, `.tree` / `.hat2` files, `--add` / `--keeplength` / `--mapout`, the standard error of the programs) |
+| [`contrafold_predict`](../../../../docs/mcp/tools/alignment/contrafold_predict.md) | `ContrafoldProgram.PredictStructure` / `PredictPosteriors` | CONTRAfold 2.02 RNA secondary structure: MEA structure (`--gamma`) or base-pairing posteriors (`--posteriors`). |
+| [`lastdb`](../../../../docs/mcp/tools/last/lastdb.md) | `LastPrograms.Run` | LAST 1256 `lastdb` as a command line (database files in and out as a dictionary). |
+| [`lastal`](../../../../docs/mcp/tools/last/lastal.md) | `LastPrograms.Run` | LAST 1256 `lastal` as a command line (TAB / MAF output, same refusals as the program). |
 | [`write_big_alignment`](../../../../docs/mcp/tools/alignment/write_big_alignment.md) | `AlignmentCoordinateFormats.WriteBigBed` / `WriteBigMaf` / `WriteBigPsl` | bigBed / bigMaf / bigPsl writers of Biopython `Bio.Align` (base64 bytes); equal to Biopython 1.88 on 775 committed files. |
 | [`parse_big_alignment`](../../../../docs/mcp/tools/alignment/parse_big_alignment.md) | `AlignmentCoordinateFormats.ParseBigBed` / `ParseBigMaf` / `ParseBigPsl` | bigBed / bigMaf / bigPsl readers of Biopython `Bio.Align` (base64 bytes); equal to Biopython 1.88 on 1 710 committed files. |
 | [`tcoffee_evaluate`](../../../../docs/mcp/tools/multiplealignment/tcoffee_evaluate.md) | `SequenceAligner.TCoffeeEvaluate` | T-Coffee 13.41 `score_ascii` evaluation (triplet mode) of an alignment; equal to the installed `t_coffee` on 300 / 300 alignments. |

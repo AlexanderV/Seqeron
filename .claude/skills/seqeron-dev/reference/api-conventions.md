@@ -35,7 +35,7 @@ Each per-tool doc `docs/mcp/tools/<server>/<tool>.md` has a **`Method ID`** row 
 So the C# call is `PrimerDesigner.CalculateMeltingTemperature(primer)` in
 `Seqeron.Genomics.MolTools`. When you don't know the tool name, ask
 [`seqeron-discovery`](../../seqeron-discovery/SKILL.md) (it searches the tool + algorithm docs
-without loading all 781 schemas). Algorithm contracts / invariants / formulas live under
+without loading all 785 schemas). Algorithm contracts / invariants / formulas live under
 [`docs/algorithms/`](../../../../docs/algorithms/) — read the contract before relying on an edge case.
 
 ## Worked pipeline 1 — global align + statistics
@@ -81,7 +81,7 @@ double tm = PrimerDesigner.CalculateMeltingTemperature(primer);            // °
 // Salt-corrected variant. (PrimerDesigner.cs:227)
 double tmSalt = PrimerDesigner.CalculateMeltingTemperatureWithSalt(primer, naConcentration: 50);
 
-// Nearest-neighbour thermodynamic Tm (more accurate). (PrimerDesigner.cs:781)
+// Nearest-neighbour thermodynamic Tm (more accurate). (PrimerDesigner.cs:784)
 double tmNN = PrimerDesigner.CalculateMeltingTemperatureNN(primer);
 Console.WriteLine($"Tm(Wallace/MD)={tm:F1}°C  Tm(+salt)={tmSalt:F1}°C  Tm(NN)={tmNN:F1}°C");
 ```

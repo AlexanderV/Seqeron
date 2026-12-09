@@ -1,0 +1,58 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Cross-cutting guard over the MIT and the copyleft MCP servers (it names the copyleft assemblies), therefore it is a copyleft project itself:
+       GPL-3.0-or-later covers every licence of the assemblies it references. Licence text: LICENSE in this directory. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Seqeron.Mcp.ProgramReachability.Tests</RootNamespace>
+    <AssemblyName>Seqeron.Mcp.ProgramReachability.Tests</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit3TestAdapter" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Seqeron\Mcp\Seqeron.Mcp.Alignment\Seqeron.Mcp.Alignment.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Mcp\Seqeron.Mcp.AlignmentConsensus\Seqeron.Mcp.AlignmentConsensus.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Mcp\Seqeron.Mcp.Analysis\Seqeron.Mcp.Analysis.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Mcp\Seqeron.Mcp.Annotation\Seqeron.Mcp.Annotation.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Mcp\Seqeron.Mcp.Chromosome\Seqeron.Mcp.Chromosome.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Mcp\Seqeron.Mcp.EmbossFeatureTools\Seqeron.Mcp.EmbossFeatureTools.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Mcp\Seqeron.Mcp.EmbossMotifs\Seqeron.Mcp.EmbossMotifs.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Mcp\Seqeron.Mcp.EmbossOpenReadingFrames\Seqeron.Mcp.EmbossOpenReadingFrames.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Mcp\Seqeron.Mcp.EmbossPairwiseAlignment\Seqeron.Mcp.EmbossPairwiseAlignment.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Mcp\Seqeron.Mcp.EmbossRepeats\Seqeron.Mcp.EmbossRepeats.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Mcp\Seqeron.Mcp.EmbossSequenceFormats\Seqeron.Mcp.EmbossSequenceFormats.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Mcp\Seqeron.Mcp.Last\Seqeron.Mcp.Last.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Mcp\Seqeron.Mcp.Metagenomics\Seqeron.Mcp.Metagenomics.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Mcp\Seqeron.Mcp.MolTools\Seqeron.Mcp.MolTools.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Mcp\Seqeron.Mcp.MultipleAlignment\Seqeron.Mcp.MultipleAlignment.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Mcp\Seqeron.Mcp.OligoThermodynamics\Seqeron.Mcp.OligoThermodynamics.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Mcp\Seqeron.Mcp.OverrepresentedWords\Seqeron.Mcp.OverrepresentedWords.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Mcp\Seqeron.Mcp.Parsers\Seqeron.Mcp.Parsers.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Mcp\Seqeron.Mcp.Phylogenetics\Seqeron.Mcp.Phylogenetics.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Mcp\Seqeron.Mcp.Population\Seqeron.Mcp.Population.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Mcp\Seqeron.Mcp.Sequence\Seqeron.Mcp.Sequence.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Algorithms\Seqeron.Genomics.Alignment\Seqeron.Genomics.Alignment.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Algorithms\Seqeron.Genomics.TCoffee\Seqeron.Genomics.TCoffee.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Algorithms\Seqeron.Genomics.Last\Seqeron.Genomics.Last.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Algorithms\Seqeron.Genomics.ClustalW\Seqeron.Genomics.ClustalW.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Algorithms\Seqeron.Genomics.Kalign\Seqeron.Genomics.Kalign.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Algorithms\Seqeron.Genomics.PartialOrderAlignment\Seqeron.Genomics.PartialOrderAlignment.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Algorithms\Seqeron.Genomics.Emboss.SequenceFormats\Seqeron.Genomics.Emboss.SequenceFormats.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Algorithms\Seqeron.Genomics.Emboss.FeatureTools\Seqeron.Genomics.Emboss.FeatureTools.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Algorithms\Seqeron.Genomics.Emboss.Repeats\Seqeron.Genomics.Emboss.Repeats.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Algorithms\Seqeron.Genomics.Emboss.PairwiseAlignment\Seqeron.Genomics.Emboss.PairwiseAlignment.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Algorithms\Seqeron.Genomics.Emboss.Motifs\Seqeron.Genomics.Emboss.Motifs.csproj" />
+    <ProjectReference Include="..\..\..\src\Seqeron\Algorithms\Seqeron.Genomics.Emboss.OpenReadingFrames\Seqeron.Genomics.Emboss.OpenReadingFrames.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -21,6 +21,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "dotmatcher",
         "est2genome",
         "matcher_align",
+        "matcher_program",
         "megamerger",
         "merger",
         "multiple_alignment_statistics",

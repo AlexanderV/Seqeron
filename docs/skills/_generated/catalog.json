@@ -182,6 +182,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3638"
   },
   {
+    "tool": "contrafold_predict",
+    "server": "Alignment",
+    "methodId": "Seqeron.Genomics.Alignment.ContrafoldProgram.PredictStructure / PredictPosteriors",
+    "docPath": "docs/mcp/tools/alignment/contrafold_predict.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ContrafoldProgram.cs"
+  },
+  {
     "tool": "count_qmers",
     "server": "Alignment",
     "methodId": "SequenceAssembler.CountQmers",
@@ -3577,6 +3584,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.TopN.cs"
   },
   {
+    "tool": "matcher_program",
+    "server": "Alignment",
+    "methodId": "Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.MatcherProgram",
+    "docPath": "docs/mcp/tools/embosspairwisealignment/matcher_program.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.PairwiseAlignment/EmbossPairwisePrograms.EmbossQualifierPrograms.cs"
+  },
+  {
     "tool": "megamerger",
     "server": "Analysis",
     "methodId": "GenomicAnalyzer.MegaMerge",
@@ -3967,6 +3981,20 @@
     "methodId": "EmbossProgramRunner.Run",
     "docPath": "docs/mcp/tools/embosssequenceformats/yank.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.SequenceFormats/EmbossSequencePrograms.cs"
+  },
+  {
+    "tool": "lastal",
+    "server": "Last",
+    "methodId": "Seqeron.Genomics.Last.LastPrograms.Run",
+    "docPath": "docs/mcp/tools/last/lastal.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Last/LastPrograms.cs#L21"
+  },
+  {
+    "tool": "lastdb",
+    "server": "Last",
+    "methodId": "Seqeron.Genomics.Last.LastPrograms.Run",
+    "docPath": "docs/mcp/tools/last/lastdb.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Last/LastPrograms.cs#L21"
   },
   {
     "tool": "mafft_command_last",
