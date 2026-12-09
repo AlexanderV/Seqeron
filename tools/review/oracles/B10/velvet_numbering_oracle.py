@@ -16,6 +16,8 @@ User-Agent, nothing compiled or run) of
 
 The Tour Bus itself is tourbus_explicit_oracle.Corrected (F545-F549). Usage:
   python3 -I velvet_numbering_oracle.py corpus OUT.jsonl TOTAL SEED [POOL]
+  python3 -I velvet_numbering_oracle.py nodes OUT.jsonl TOTAL SEED [POOL]   (F732: contigs = the nodes after the Tour Bus, clipTipsHard, -cov_cutoff; 150 cases, seed 20261213)
+  python3 -I velvet_numbering_oracle.py reads OUT.jsonl TOTAL SEED [POOL]   (F730: read-start arrays at four moments of the same run; 150 cases, seed 20261211)
 """
 import json
 import random
@@ -25,6 +27,7 @@ sys.path.insert(0, __file__.rsplit('/', 1)[0])
 import tourbus_explicit_oracle as E  # noqa: E402
 import tourbus_oracle as t8  # noqa: E402
 import wp4_oracle as w4  # noqa: E402
+import velvet_readstarts as RS  # noqa: E402
 
 revc = w4.revc
 
@@ -445,7 +448,7 @@ def build_pregraph(reads, k):
     return pg
 
 
-def build_graph(reads, k, clip, tip_cutoff=None):
+def build_graph(reads, k, clip, tip_cutoff=None, track=False):
     """newPreGraph_pg, concatenatePreGraph_pg, clipTips_pg, importPreGraph (readPreGraphFile + threading) -> (E.Graph, pre-graph node counts)."""
     pg = build_pregraph(reads, k)
     c0 = pg.count
@@ -476,12 +479,16 @@ def build_graph(reads, k, clip, tip_cutoff=None):
             else:
                 table[a] = (-i, length - 1 - j)
     eg.input_kmers = kmers
+    if track:
+        eg.reads = {}
+        eg.lengths = [len(r) - (k - 1) for r in reads]
     for sid, read in enumerate(reads):
         if len(read) < k:
             continue
         node = None
         prev = None
         coord = prev_coord = 0
+        pile = set()            # memorizeNode / isNodeMemorized: one marker per (read, node) (the node, not its twin)
         for i in range(k - 1, len(read)):
             w = read[i - k + 1:i + 1]
             a = revc(w)
@@ -502,6 +509,12 @@ def build_graph(reads, k, clip, tip_cutoff=None):
                 if prev is not None:
                     break
             if node is not None:
+                if track and not (prev is node and prev_coord == coord - 1):
+                    if node.id not in pile:
+                        RS.add_read_start(eg, node, sid + 1, coord, i - k + 1)
+                        pile.add(node.id)
+                    else:
+                        RS.blur_last(eg, node)
                 if prev is node and prev_coord == coord - 1:
                     eg.increment_virtual_coverage(node, 1)
                 else:
@@ -510,6 +523,8 @@ def build_graph(reads, k, clip, tip_cutoff=None):
                         eg.create_arc(prev, node)
                 prev = node
                 prev_coord = coord
+    if track:
+        RS.order_arrays(eg)
     return eg, (c0, c1, c2)
 
 
@@ -545,6 +560,22 @@ def expected(case):
     s3 = eg.snapshot()
     return {'preNodes': list(counts), 'initial': initial, 'merges': tb.merges, 'tourBus': s1, 'concatenated': s2, 'clipped': s3, 'kmers': kmers,
             'stats': tb.stats}
+
+
+def expected_reads(case):
+    """The same run with read starts activated (velvetg read tracking): the read-start arrays of every live node at four moments."""
+    eg, counts = build_graph(case['reads'], case['k'], case['clip'], track=True)
+    if E.has_self_arc(eg):
+        raise E.IsolatedCycle()
+    initial = RS.dump(eg)
+    tb = E.Corrected(eg, case.get('maxLen', 100), case.get('div', 0.2), case.get('gaps', 3))
+    tb.run_tour_bus()
+    s1 = RS.dump(eg)
+    eg.concatenate_graph()
+    s2 = RS.dump(eg)
+    tb.clip_tips_hard()
+    s3 = RS.dump(eg)
+    return {'initialReads': initial, 'tourBusReads': s1, 'concatenatedReads': s2, 'clippedReads': s3}
 
 
 def gen_case(rng):
@@ -608,6 +639,159 @@ def corpus(out, total, seed, pool_size):
           sum(c['oldKmersDiffer'] for c in chosen), 'and the merge count in', sum(c['oldMergesDiffer'] for c in chosen), '; merges>0:',
           sum(c['exp']['merges'] > 0 for c in chosen), file=sys.stderr)
 
+
+def expand_node(eg, node):
+    """graph.c expandNode (what exportLongNodeSequences prints): the first k characters from the twin descriptor, the rest from the descriptor (index 1 on)."""
+    k = eg.k
+    n = len(node.desc)
+    if n < k:
+        return eg.spell(node)
+    chars = [None] * (n + k - 1)
+    for i in range(k):
+        chars[i] = E.COMP[node.twin.desc[n - i - 1]]
+    for i in range(1, n):
+        chars[i + k - 1] = node.desc[i]
+    return ''.join(chars)
+
+
+def estimated_cov(eg):
+    """graphStats.c estimated_cov: nodes (one per pair) by coverage per k-mer, first whose cumulative length reaches half the total length."""
+    nodes = [eg.nodes[i] for i in range(1, eg.n + 1) if eg.nodes[i] is not None and len(eg.nodes[i].desc) > 0]
+    if not nodes:
+        return 0
+    nodes.sort(key=lambda nd: nd.cov / len(nd.desc))
+    half = sum(len(nd.desc) for nd in nodes) // 2
+    total = 0
+    for nd in nodes:
+        total += len(nd.desc)
+        if total >= half:
+            return nd.cov / len(nd.desc)
+    return -1
+
+
+def remove_low_coverage(eg, cutoff):
+    """removeLowCoverageNodesAndDenounceDubiousReads: integer quotient total coverage / length below the cut-off, twice, concatenateGraph after each pass."""
+    for _ in range(2):
+        for i in range(1, eg.n + 1):
+            nd = eg.nodes[i]
+            if nd is None or len(nd.desc) == 0:
+                continue
+            if nd.cov // len(nd.desc) < cutoff:
+                eg.destroy_node(nd)
+        eg.concatenate_graph()
+
+
+def expected_nodes(case):
+    """F732: velvetg after correctGraph's Tour Bus on the same graph (clipTipsHard, -cov_cutoff, clipTipsHard) and the contigs = the nodes."""
+    eg, _ = build_graph(case['reads'], case['k'], case['clip'])
+    if E.has_self_arc(eg):
+        raise E.IsolatedCycle()
+    tb = E.Corrected(eg, case.get('maxLen', 100), case.get('div', 0.2), case.get('gaps', 3))
+    tb.run_tour_bus()
+    eg.concatenate_graph()
+    if case['clip']:
+        tb.clip_tips_hard()
+    cutoff = case['cutoff']
+    if cutoff <= 0 and case['auto']:
+        cutoff = estimated_cov(eg) / 2
+    if cutoff > 0:
+        remove_low_coverage(eg, cutoff)
+        if case['clip']:
+            tb.clip_tips_hard()
+    contigs = []
+    for i in range(1, eg.n + 1):
+        nd = eg.nodes[i]
+        if nd is None:
+            continue
+        text = expand_node(eg, nd)
+        if text is None:
+            continue
+        rc = revc(text)
+        contigs.append(rc if rc < text else text)
+    contigs.sort()
+    return {'contigs': contigs, 'merges': tb.merges}
+
+
+def nodes_corpus(out, total, seed, pool_size):
+    """F732 corpus: cases of `corpus` with a coverage cut-off (0, 1, 2, auto), stratified towards merged cases where the old k-mer re-entry differs."""
+    rng = random.Random(seed)
+    pool = []
+    while len(pool) < pool_size:
+        c = gen_case(rng)
+        c['cutoff'] = rng.choice([0, 0, 1, 2, 3])
+        c['auto'] = rng.random() < 0.3
+        try:
+            c['exp'] = expected_nodes(c)
+        except (RuntimeError, E.IsolatedCycle, AttributeError):
+            continue
+        pool.append(c)
+    chosen = []
+
+    def take(pred, limit):
+        for c in pool:
+            if len(chosen) >= total or limit <= 0:
+                return
+            if c not in chosen and pred(c):
+                chosen.append(c)
+                limit -= 1
+    take(lambda c: c['exp']['merges'] > 0 and c['cutoff'] > 0, 40)
+    take(lambda c: c['exp']['merges'] > 0 and c['auto'], 30)
+    take(lambda c: c['exp']['merges'] > 0, 50)
+    take(lambda c: True, total)
+    with open(out, 'w') as fh:
+        for c in chosen:
+            fh.write(json.dumps(c) + '\n')
+    print(len(chosen), 'cases; merged:', sum(c['exp']['merges'] > 0 for c in chosen), '; with cut-off:', sum(c['cutoff'] > 0 or c['auto'] for c in chosen),
+          file=sys.stderr)
+
+
+if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'nodes':
+    nodes_corpus(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5]) if len(sys.argv) > 5 else 3000)
+
+def reads_corpus(out, total, seed, pool_size):
+    """Read-start corpus (F730): cases of `corpus`, plus the read-start arrays; stratified towards the operations that move read starts."""
+    rng = random.Random(seed)
+    pool = []
+    while len(pool) < pool_size:
+        c = gen_case(rng)
+        try:
+            c['exp'] = expected(c)
+            c['exp'].update(expected_reads(c))
+        except (RuntimeError, E.IsolatedCycle, AttributeError):
+            continue
+        # the Tour Bus run is the one of the plain corpus: tracking must not change anything but the arrays
+        pool.append(c)
+    st = lambda c: c['exp']['stats']
+    chosen = []
+
+    def take(pred, limit):
+        for c in pool:
+            if len(chosen) >= total or limit <= 0:
+                return
+            if c not in chosen and pred(c):
+                chosen.append(c)
+                limit -= 1
+    take(lambda c: 'equal_length_remap' in st(c), 25)
+    take(lambda c: 'back_slow_to_fast' in st(c), 20)
+    take(lambda c: 'back_fast_to_slow' in st(c), 15)
+    take(lambda c: 'fold' in st(c), 15)
+    take(lambda c: 'empty_path_simple' in st(c), 15)
+    take(lambda c: 'empty_path_devious' in st(c), 5)
+    take(lambda c: c['exp']['merges'] > 0, 20)
+    take(lambda c: c['exp']['initialReads'] != c['exp']['clippedReads'], 20)
+    take(lambda c: True, total)
+    with open(out, 'w') as fh:
+        for c in chosen:
+            fh.write(json.dumps(c) + '\n')
+    keys = ('equal_length_remap', 'back_slow_to_fast', 'back_fast_to_slow', 'fold', 'empty_path_simple', 'empty_path_devious')
+    print(len(chosen), 'cases (pool', pool_size, ');', {k2: sum(k2 in st(c) for c in chosen) for k2 in keys}, '; arrays changed by the Tour Bus/clip:',
+          sum(c['exp']['initialReads'] != c['exp']['clippedReads'] for c in chosen), '; markers at the start:',
+          sum(len(l.split()) - 2 for c in chosen for l in c['exp']['initialReads']), '; blurred:',
+          sum(l.count(':-1:') for c in chosen for l in c['exp']['initialReads']), file=sys.stderr)
+
+
+if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'reads':
+    reads_corpus(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5]) if len(sys.argv) > 5 else 3000)
 
 if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] == 'corpus':
     corpus(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5]) if len(sys.argv) > 5 else 3000)
