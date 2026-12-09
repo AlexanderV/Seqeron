@@ -566,7 +566,8 @@ public static partial class SequenceAssembler
         /// The graph Velvet's <c>velvetg</c> hands to <c>correctGraph</c>: <c>newPreGraph_pg</c>, <c>concatenatePreGraph_pg</c>, <c>clipTips_pg</c> (when
         /// <paramref name="clipTips"/>), <c>importPreGraph</c>. <paramref name="kmers"/> = the k-mers of the pre-graph nodes and their reverse complements.
         /// </summary>
-        public static VelvetGraph Build(IReadOnlyList<string> reads, int k, bool clipTips, long tipCutoff, out HashSet<string> kmers, out int[] preNodeCounts)
+        public static VelvetGraph Build(
+            IReadOnlyList<string> reads, int k, bool clipTips, long tipCutoff, out HashSet<string> kmers, out int[] preNodeCounts, bool readTracking = false)
         {
             var pg = BuildPreGraph(reads, k);
             int c0 = pg.Count;
@@ -598,10 +599,17 @@ public static partial class SequenceAssembler
                 }
             }
 
+            // Read tracking (velvetg -read_trkg yes, implied by Pebble / Rock Band): ghost threading counts the nodes of every read, the second pass adds one
+            // marker per (read, node) at the coordinate of the read's first k-mer on the node; the arrays are ordered by read id at the end (fillUpGraph).
+            if (readTracking)
+                graph.ActivateReadStarts(reads.Select(r => r.Length - (k - 1)).ToArray());
+            int readId = 0;
             foreach (string read in reads)
             {
+                readId++;
                 if (read.Length < k)
                     continue;
+                var pile = readTracking ? new HashSet<VelvetGraph.Node>() : null;
                 VelvetGraph.Node? node = null, previous = null;
                 int coord = 0, previousCoord = 0;
                 for (int i = k - 1; i < read.Length; i++)
@@ -631,6 +639,14 @@ public static partial class SequenceAssembler
 
                     if (node != null)
                     {
+                        if (readTracking && !(previous == node && previousCoord == coord - 1))
+                        {
+                            if (pile!.Add(node))
+                                graph.AddReadStart(node, readId, coord, i - k + 1);
+                            else
+                                graph.BlurLastShortReadMarker(node);
+                        }
+
                         VelvetGraph.IncrementCoverage(node, 1);
                         if (!(previous == node && previousCoord == coord - 1) && previous != null)
                             graph.CreateArc(previous, node);
@@ -640,29 +656,37 @@ public static partial class SequenceAssembler
                 }
             }
 
+            if (readTracking)
+                graph.OrderNodeReadStartArrays();
             return graph;
         }
     }
 
     /// <summary>Velvet's graph of a read set (<see cref="VelvetReadGraphBuilder"/>), with the node numbering of <c>preGraphConstruction.c</c>.</summary>
-    internal static VelvetGraph BuildVelvetReadGraph(IReadOnlyList<string> reads, int k, bool clipTips, long tipCutoff, out HashSet<string> kmers)
-        => VelvetReadGraphBuilder.Build(reads, k, clipTips, tipCutoff, out kmers, out _);
+    internal static VelvetGraph BuildVelvetReadGraph(IReadOnlyList<string> reads, int k, bool clipTips, long tipCutoff, out HashSet<string> kmers, bool readTracking = false)
+        => VelvetReadGraphBuilder.Build(reads, k, clipTips, tipCutoff, out kmers, out _, readTracking);
 
     /// <summary>The Tour Bus run of an oracle case on the read-order graph: the ordered initial snapshot, the graph states, the exported k-mers.</summary>
     internal sealed record VelvetReadGraphRun(
         int[] PreNodeCounts, IReadOnlyList<string> Initial, int Merges, IReadOnlyList<string> TourBus, IReadOnlyList<string> Concatenated,
-        IReadOnlyList<string> Clipped, IReadOnlyList<string> Kmers, IReadOnlyDictionary<string, int> Stats);
+        IReadOnlyList<string> Clipped, IReadOnlyList<string> Kmers, IReadOnlyDictionary<string, int> Stats,
+        IReadOnlyList<string>? InitialReads = null, IReadOnlyList<string>? TourBusReads = null, IReadOnlyList<string>? ConcatenatedReads = null,
+        IReadOnlyList<string>? ClippedReads = null);
 
     internal static VelvetReadGraphRun RunVelvetReadGraphTourBus(
-        IReadOnlyList<string> reads, int k, bool clipTips, int maxBubbleLength = 100, double maxBubbleDivergence = 0.2, int maxBubbleGaps = 3)
+        IReadOnlyList<string> reads, int k, bool clipTips, int maxBubbleLength = 100, double maxBubbleDivergence = 0.2, int maxBubbleGaps = 3,
+        bool readTracking = false)
     {
-        var graph = VelvetReadGraphBuilder.Build(reads, k, clipTips, 2L * k, out var inputKmers, out var counts);
+        var graph = VelvetReadGraphBuilder.Build(reads, k, clipTips, 2L * k, out var inputKmers, out var counts, readTracking);
         var initial = graph.SnapshotOrdered();
+        var initialReads = readTracking ? graph.SnapshotReadStarts() : null;
         var tourBus = new VelvetCorrectedGraph(graph, maxBubbleLength, maxBubbleDivergence, maxBubbleGaps);
         tourBus.RunTourBus();
         var afterTourBus = graph.Snapshot();
+        var tourBusReads = readTracking ? graph.SnapshotReadStarts() : null;
         graph.ConcatenateGraph();
         var afterConcatenate = graph.Snapshot();
+        var concatenatedReads = readTracking ? graph.SnapshotReadStarts() : null;
         var exported = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var (_, nodeKmers) in graph.SpellKmers())
         {
@@ -674,6 +698,7 @@ public static partial class SequenceAssembler
         }
 
         tourBus.ClipTipsHard();
-        return new VelvetReadGraphRun(counts, initial, tourBus.Merges, afterTourBus, afterConcatenate, graph.Snapshot(), exported.ToList(), tourBus.Stats);
+        return new VelvetReadGraphRun(counts, initial, tourBus.Merges, afterTourBus, afterConcatenate, graph.Snapshot(), exported.ToList(), tourBus.Stats,
+            initialReads, tourBusReads, concatenatedReads, readTracking ? graph.SnapshotReadStarts() : null);
     }
 }

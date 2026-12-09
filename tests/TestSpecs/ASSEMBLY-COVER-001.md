@@ -286,3 +286,8 @@ Evidence: `docs/Evidence/ASSEMBLY-COVER-001-Evidence.md` (R5-WP1).
 
 `SequenceAssembler_Bowtie2NCeil_R7WP3_Tests`: `NCeilForms_AndIgnoreQuals_MatchOracle` (150 cases of `bowtie2_heuristic_oracle.py gen_nceil`: 16 function forms, 60 `--ignore-quals`), `ParseNCeil_FollowsArgNCeil` (6 forms), `ParseNCeil_RejectsTooManyOrBadTokens`, `NCeilValue_Linear015_IsTruncatedProduct`, `NCeilValue_ClampsAtZero_AndConstantIgnoresLength`, `IgnoreQualities_MakesEveryMismatchCostTheMaximumPenalty` (Q2 mismatch -2 against -6).
 
+
+## R8-WP2 tests (2026-12-09): pair with one filtered mate, `sameRead` (F740-F742)
+
+`SequenceAssembler_Bowtie2FilteredMate_R8WP2_Tests`: `AlignReadPair_FilteredMate_MatchesIndependentTranscription` (140 pairs of `bowtie2_heuristic_oracle.py genpairs_filt`, `bowtie2_pairs_filtered_oracle.jsonl`; 96 end-to-end + 44 `--local`; 104 unpaired, 25 unaligned, 11 concordant controls), `AlignReadPair_OneMateAllN_AlignsTheOtherMateUnpaired_AndFlagsMateUnmapped`. The frozen pair oracles (`bowtie2_pairs_oracle`, `_pairs_ee_`, `_pairs_local_`) are unchanged after the `ReportingState` port. `SequenceAssembler_Bowtie2SameRead_R8WP2_Tests.AlignRead_IgnoreQuals_ResultDoesNotDependOnTheReadsBefore_130Reads` (no result reuse; oracle `bowtie2_samread_oracle.py`). MCP `AssemblyToolsR8Wp2Tests.AlignReadPair_OneMateAllN_ReportsTheOtherMateUnpaired`.
+**Not done (exact):** the checkpointed backtrace for reads of 2000+ bases; the `Heuristic` default flip.

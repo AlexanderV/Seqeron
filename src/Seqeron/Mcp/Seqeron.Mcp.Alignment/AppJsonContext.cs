@@ -41,6 +41,7 @@ namespace Seqeron.Mcp.Alignment;
 // SequenceAssembler outputs
 [JsonSerializable(typeof(AssemblyResultDto))]
 [JsonSerializable(typeof(SpadesCoverageFitDto))]
+[JsonSerializable(typeof(BayesHammerResultDto))]
 [JsonSerializable(typeof(StringGraphResultDto))]
 [JsonSerializable(typeof(OverlapDto))]
 [JsonSerializable(typeof(OverlapDto[]))]

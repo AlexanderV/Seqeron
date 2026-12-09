@@ -235,6 +235,25 @@ separate contract (stem/loop bounds, `StemLoops` output) and documented as not t
 
 ---
 
+## All-window MFE read-out (`CalculateWindowMfe`, 2026-12-09, WP-H for B13)
+
+**Claim.** The pair-closed Zuker tables read only the bases i..j, so one banded fill gives the MFE of every window exactly as if the window were folded as
+an independent sequence. Window-dependent terms (checked by reading `TurnerModel`): (1) exterior-loop d2 terms (`ExteriorStem`, i−1 / j+1 inside the window
+only) — handled per window start / end; (2) `HairpinTerm` special GU closure (s[i]=G, s[j]=U, s[i−1]=s[i−2]=G; ViennaRNA `special_hp`/NNDB hairpin special GU closure)
+reads two bases 5′ of the closing pair — rows start, start+1 re-evaluated with a fragment start (`lo`); (3) interior-loop mismatches, multiloop stem/closing
+mismatches and the GGUC/CUGG stack read only inside [i,j] of cells enclosed by a pair — no window dependence. Mutation check: disabling the window-start patch
+makes `RandomSequences_EveryWindowEqualsIndependentFold` and `SequenceEnds_AndOverlongWindows` fail.
+
+**Oracle numbers.** 300 random sequences (30-250 nt; RNA/DNA/lower; uniform, GC-rich, G/U-rich) × 6 (min,max,step) combos: every sampled window = independent
+`CalculateMfeStructure(window).FreeEnergy` to 1e-9. ViennaRNA 2.7.2 (`RNA.fold`, d2, 37 C, NNDB-precision parameter file `mkpar.py`; 100 windows of 30-130 nt cut from
+100 sequences with no equal neighbouring bases, seed 20261209): max |Δ| = 0.00 kcal/mol (all 100 equal to 2 decimals); GGGAAAACCC = −2.02 `(((....)))`.
+Temperatures 293.15 / 333.15 K: equal to the independent folds.
+
+**Timing** (Debug build, n = 600 random, windows 60-100, step 1 = 21 361 windows): all windows 0.29 s; independent folds sampled at 8.3 ms/fold ⇒ ≈ 176 s
+(ratio 0.002, `Benchmark_AllWindows_n600_L60to100`).
+
+---
+
 ## Recommendations for Test Coverage
 
 1. **MUST Test:** `CalculateMinimumFreeEnergy("CACAAAAAAAUGUG")` = −1.41 (NNDB Example 1 full stem-loop) — Evidence: hairpin-example-1.html.
@@ -265,3 +284,4 @@ separate contract (stem/loop bounds, `StemLoops` output) and documented as not t
 
 - **2026-06-14**: Initial documentation (RNA-MFE-001).
 - **2026-11-25**: B12 review — multiloop assumption withdrawn (sourced 9.3/0/−0.9), INV-03 corrected, hairpin initiation 10–30 from loop.txt, ViennaRNA contract/edge-case cross-check, performance, PredictStructure exterior-DP fix, MCP `rna_mfe_structure`.
+- **2026-12-09**: WP-H (B13 request) — `CalculateWindowMfe` all-window MFE read-out, window-dependence analysis, ViennaRNA cross-check, timing.

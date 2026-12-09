@@ -18,7 +18,7 @@ Bowtie 2 mapping quality of an unpaired end-to-end alignment (BowtieMapq2, uniqu
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3305](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3305)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3320](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3320)
 - Algorithm: [Coverage Calculation](../../../algorithms/Assembly/Coverage_Calculation.md)
 
 ## Input Schema

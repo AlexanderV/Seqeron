@@ -43,7 +43,8 @@ public static partial class SequenceAssembler
         int maxBubbleGaps = 3,
         HashSet<string>? readArcs = null,
         bool explicitTourBus = false,
-        IReadOnlyList<string>? readOrderReads = null)
+        IReadOnlyList<string>? readOrderReads = null,
+        VelvetNodeExport? nodeExport = null)
     {
         var graph = new UnitigGraph(kmers, k, doubleStranded, kmerCounts, arcCounts, readArcs);
         if (clipTips)
@@ -59,7 +60,8 @@ public static partial class SequenceAssembler
                 HashSet<string>? merged;
                 try
                 {
-                    merged = ExplicitTourBusKmers(graph, k, maxBubbleLength, maxBubbleDivergence, maxBubbleGaps, kmerCounts, readOrderReads, clipTips, tipCutoff);
+                    merged = ExplicitTourBusKmers(graph, k, maxBubbleLength, maxBubbleDivergence, maxBubbleGaps, kmerCounts, readOrderReads, clipTips, tipCutoff, nodeExport,
+                        coverageCutoff, autoCoverageCutoff);
                 }
                 catch (InvalidOperationException)
                 {
@@ -67,6 +69,8 @@ public static partial class SequenceAssembler
                     merged = graph.RemoveBubbles(maxBubbleLength, maxBubbleDivergence, maxBubbleGaps) ? graph.RemainingKmers() : null;
                 }
 
+                if (nodeExport is { Used: true })
+                    return merged!;   // the contigs are the nodes of Velvet's graph; the remaining stages ran on it (VelvetNodeContigs)
                 if (merged != null)
                     graph = new UnitigGraph(merged, k, doubleStranded, kmerCounts, arcCounts, readArcs);
             }
