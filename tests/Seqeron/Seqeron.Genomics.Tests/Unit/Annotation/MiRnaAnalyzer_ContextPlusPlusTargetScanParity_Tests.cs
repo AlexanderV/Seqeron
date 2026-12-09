@@ -411,4 +411,107 @@ public class MiRnaAnalyzer_ContextPlusPlusTargetScanParity_Tests
             Assert.That(c.Orf8mContribution, Is.EqualTo(-0.118 * 3).Within(1e-12), "count from the sequence");
         });
     }
+
+    // ── WP-R5-1: the default SA is the real RNAplfold -L 40 -W 80 -u 20 value (no caller plfold) ────
+
+    // Same three perl rows as above, but SA computed by the library (CalculateWindowedUnpairedProbabilities, W 80, L 40, u 14).
+    // Vienna 2.8 stub value vs library l=14 probability: 0.009772 / 0.010588, 0.008715 / 0.008297, 0.000516 / 0.000761
+    // (log10 +0.035, -0.021, +0.169: ViennaRNA's 0.1-rounded Turner parameters). Every other column equals the perl.
+    // Old single-window estimate on this 181-nt UTR: 8mer 31 -0.86 log10 vs RNAplfold -2.01; now -1.975 vs -2.010.
+    [TestCaseSource(nameof(PerlRows))]
+    public void ScoreTargetSiteContextPlusPlus_DefaultSa_IsRnaplfold_AndRestEqualsPerl(
+        TargetSiteType type, int utrStart1, double plfold, double[] perlColumns, double perlScore)
+    {
+        var site = Site(type);
+        var withPlfold = ScoreTargetSiteContextPlusPlus(Utr, Let7a, site, PerlInputs(type, plfold));
+        var c = ScoreTargetSiteContextPlusPlus(Utr, Let7a, site, PerlInputs(type, plfold) with { PlfoldUnpairedProbability = null });
+
+        double[] ours =
+        {
+            c.Intercept, c.ThreePrimePairingContribution, c.LocalAuContribution, c.MinDistContribution,
+            c.SRna1Contribution, c.SRna8Contribution, c.Site8Contribution, c.Len3UtrContribution,
+            c.SaContribution, c.LenOrfContribution, c.Orf8mContribution, c.Off6mContribution,
+            c.TaContribution, c.SpsContribution
+        };
+        Assert.Multiple(() =>
+        {
+            for (int k = 0; k < ours.Length; k++)
+            {
+                if (k == 8) continue; // SA, compared below
+                Assert.That(MiRnaAnalyzer.RoundPerl3(ours[k]), Is.EqualTo(perlColumns[k]).Within(1e-12));
+            }
+            Assert.That(c.SaContribution, Is.EqualTo(perlColumns[8]).Within(0.005), "SA vs perl SA column");
+            Assert.That(c.SaContribution, Is.EqualTo(withPlfold.SaContribution).Within(0.005));
+            Assert.That(c.ContextScore, Is.EqualTo(perlScore).Within(0.01));
+            Assert.That(c.OmittedFeatures, Has.None.StartsWith("SA"));
+        });
+    }
+
+    // 295-nt worked example (5 sites of let-7a; perl-side value = ViennaRNA 2.8 RNA.pfl_fold_up(utr, 20, 80, 40) column 14 at row
+    // utrStart + 7 / utrStart + 6). Old single-window estimate (log10 -0.67 at 8mer 268, -2.43 at 8mer 41, -6.04 at 6mer 85, -1.42 at
+    // 7mer-m8 122, -3.02 at 7mer-A1 176) was up to 2.5 log10 from these; the library RNAplfold is within 0.2.
+    private const string Utr295 =
+        "GGCCCCCCACGAUCAGCAGUUCGGCUUGUGAGGUCUUCGCCUACCUCACGGGUGGUCUCCCGCAUUUAUACCUUGCUGGCGCCGUACCUCGUCAAGGCGCCACCAUAUGAACGAUGGAUGACUACCUCUAGGCUUCCGAUCCGUCGUCGCGUCGUAGUUAAAAGCUUUGAGUCCAUACCUCAAAGCCGGUGAGCAGUUUAGGCAGCCACCCUACCUGAUGAGGCACCUCUAAACGUGCGGAGAACAAGAGUCGAAAGUUUUGCCUGACUACCUCAAGGGCCGUCUUGCUUCUUCA";
+
+    [TestCase(TargetSiteType.Seed8mer, 41, 0.010394872, 0.00702575)]
+    [TestCase(TargetSiteType.Seed6mer, 85, 6.391242e-05, 6.38652e-05)]
+    [TestCase(TargetSiteType.Seed7merM8, 122, 0.004563899, 0.00397829)]
+    [TestCase(TargetSiteType.Seed7merA1, 176, 0.002750550, 0.00212534)]
+    [TestCase(TargetSiteType.Seed8mer, 268, 0.000641680, 0.00061729)]
+    public void SaContribution_Default_IsWithin02Log10OfViennaPflFoldUp_295nt(TargetSiteType type, int utrStart1, double vienna, double library)
+    {
+        int utr1 = type == TargetSiteType.Seed7merA1 ? utrStart1 - 1 : utrStart1;
+        double p = MiRnaAnalyzer.WindowedRegionUnpairedProbability(Utr295, utr1 + 7 - 1, 14);
+        Assert.That(p, Is.EqualTo(library).Within(library * 1e-4), "library value (locked)");
+        Assert.That(Math.Abs(Math.Log10(p) - Math.Log10(vienna)), Is.LessThan(0.2), "vs ViennaRNA 2.8 pfl_fold_up(20, 80, 40)");
+
+        double sa = MiRnaAnalyzer.SaContribution(Utr295, utrStart1 - 1, type, out bool included);
+        double saVienna = MiRnaAnalyzer.SaContribution(Utr295, utrStart1 - 1, type, vienna, out _);
+        Assert.That(included, Is.True);
+        Assert.That(sa, Is.EqualTo(saVienna).Within(0.01));
+    }
+
+    // The sub-sequence cut is exact: the value at y equals the whole-UTR RNAplfold (W 80, L 40, u 14) value
+    // (2-nt margin each side; margin 0 differs by 3e-2, margin 1 by 1e-5). UTRs: shorter than 80, 80, 81, 295, a kit UTR of 635 nt.
+    [Test]
+    public void WindowedRegionUnpairedProbability_SubSequenceFold_EqualsWholeUtrRnaplfold()
+    {
+        var kit = MiRnaContextSaKitData.Utrs.Single(u => u.Key == "NLRP1.9606").Utr;
+        var rnd = new Random(51);
+        string Rand(int n) => new string(Enumerable.Range(0, n).Select(_ => "ACGU"[rnd.Next(4)]).ToArray());
+        Assert.Multiple(() =>
+        {
+            foreach (string utr in new[] { Rand(40), Rand(80), Rand(81), Utr295, kit })
+            {
+                var whole = Seqeron.Genomics.Analysis.RnaSecondaryStructure.CalculateWindowedUnpairedProbabilities(utr, 80, 40, 14);
+                for (int y = 13; y < utr.Length; y += utr.Length < 100 ? 1 : 7)
+                    Assert.That(MiRnaAnalyzer.WindowedRegionUnpairedProbability(utr, y, 14), Is.EqualTo(whole[y][13]).Within(1e-9),
+                        $"UTR length {utr.Length}, row {y + 1}");
+                int last = utr.Length - 1;
+                Assert.That(MiRnaAnalyzer.WindowedRegionUnpairedProbability(utr, last, 14), Is.EqualTo(whole[last][13]).Within(1e-9));
+            }
+        });
+    }
+
+    // Real TargetScan RNAplfold (kit RNAplfold_in_out/*_lunp, ViennaRNA 2.x of 2015, default parameter file) on 18 distinct kit
+    // output rows of 6 kit UTRs (326-2170 nt). (a) With the kit's l=14 value the SA contribution is the kit's printed column.
+    // (b) Library RNAplfold (no supplied value) vs the kit column: all 675 rows of the kit give max |dSA| 0.0276, median
+    // log10 |dp| 0.049, p90 0.21, max 0.94 (old single-window estimate: up to 3 log10); the 18 rows here are locked to <= 0.03.
+    [Test]
+    public void KitRows_SaContribution_SuppliedEqualsKit_DefaultWithinParameterPrecision()
+    {
+        var utrs = MiRnaContextSaKitData.Utrs.ToDictionary(u => u.Key, u => u.Utr);
+        Assert.Multiple(() =>
+        {
+            foreach (var (key, type, utrStart, kitSa, plfold) in MiRnaContextSaKitData.Rows)
+            {
+                string utr = utrs[key];
+                double supplied = MiRnaAnalyzer.SaContribution(utr, utrStart - 1, type, plfold, out _);
+                Assert.That(MiRnaAnalyzer.RoundPerl3(supplied), Is.EqualTo(kitSa).Within(1e-12), $"{key} {type} {utrStart} supplied");
+                double lib = MiRnaAnalyzer.SaContribution(utr, utrStart - 1, type, out bool inc);
+                Assert.That(inc, Is.True);
+                Assert.That(lib, Is.EqualTo(kitSa).Within(0.03), $"{key} {type} {utrStart} default RNAplfold");
+            }
+        });
+    }
 }

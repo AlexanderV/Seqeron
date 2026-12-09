@@ -171,16 +171,8 @@ public static partial class SpliceSitePredictor
         string spliced = GenerateSplicedSequence(tiled);
         int removedBeforeStart = introns.Where(i => i.End < start).Sum(i => i.Length);
         int cdsStartSpliced = start - removedBeforeStart;
-        var code = GeneticCode.Standard;
-        int stopEnd = -1;
-        for (int i = cdsStartSpliced; i + 3 <= spliced.Length; i += 3)
-        {
-            if (code.IsStopCodon(spliced.Substring(i, 3)))
-            {
-                stopEnd = i + 3;
-                break;
-            }
-        }
+        int stopStart = FindFirstStopCodon(spliced, cdsStartSpliced);
+        int stopEnd = stopStart < 0 ? -1 : stopStart + 3;
 
         int codingEndGenomic = SplicedToGenomic(introns.Select(i => (i.Start, i.End)).ToList(), stopEnd - 1);
         var exons = new List<Exon>(tiled.Count);
@@ -194,6 +186,16 @@ public static partial class SpliceSitePredictor
         var structure = new GeneStructure(exons, introns, spliced, solution.Value.Score);
         return new GeneStructureDpResult(structure, start, spliced.Substring(cdsStartSpliced, stopEnd - cdsStartSpliced),
             solution.Value.IntronScore, solution.Value.CodingScore);
+    }
+
+    // Start index of the first in-frame stop codon of the standard code at or after 'from' (codons read from 'from', complete
+    // codons only), or -1 when the frame is open. The single stop scan of the spliced sequence (CDS extraction and UTR bounds).
+    private static int FindFirstStopCodon(string spliced, int from)
+    {
+        var code = GeneticCode.Standard;
+        for (int i = from; i + 3 <= spliced.Length; i += 3)
+            if (code.IsStopCodon(spliced.Substring(i, 3))) return i;
+        return -1;
     }
 
     // Genomic index of the nucleotide at 0-based position 'spliced' of the sequence left after removing the introns.
@@ -239,10 +241,8 @@ public static partial class SpliceSitePredictor
             int pos = 0;
             foreach (var (d, a) in sorted) { sb.Append(upper, pos, d - pos); pos = a + 1; }
             sb.Append(upper, pos, upper.Length - pos);
-            string sp = sb.ToString();
-            var gc = GeneticCode.Standard;
-            for (int i = splicedStart; i + 3 <= sp.Length; i += 3)
-                if (gc.IsStopCodon(sp.Substring(i, 3))) { stopEndSpliced = i + 2; break; }
+            int stopStart = FindFirstStopCodon(sb.ToString(), splicedStart);
+            if (stopStart >= 0) stopEndSpliced = stopStart + 2;
         }
         int stopGenomic = SplicedToGenomic(sorted, stopEndSpliced);
         int terminalExonStart = sorted.Count > 0 ? sorted[^1].Acceptor + 1 : start;

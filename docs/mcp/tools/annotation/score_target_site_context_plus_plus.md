@@ -35,7 +35,7 @@ Port of `targetscan_70_context_scores.pl` with the `Agarwal_2015_parameters.txt`
 | `orfLength` | number | No | Optional ORF length in nt (> 0); overrides the length derived from orfSequence |
 | `orf8mCount` | integer | No | Optional count of cognate 8mer sites in the ORF (≥ 0); overrides the count derived from orfSequence |
 | `orfSequence` | string | No | Optional ORF sequence (RNA/DNA, any case, '-'/'.' gaps accepted) |
-| `plfoldUnpairedProbability` | number | No | Optional exact RNAplfold unpaired probability in [0, 1] of the site's 14-nt window; 0/omitted ⇒ library estimate |
+| `plfoldUnpairedProbability` | number | No | Optional exact RNAplfold unpaired probability in [0, 1] of the site's 14-nt window; 0/omitted ⇒ computed by the library's RNAplfold -W 80 -L 40 -u 14 (windowed McCaskill) |
 | `conservation` | object | No | Optional multi-species conservation: `newick` OR `targetScanBin` (1–10), `speciesWithSite` (leaf names), optional `sigmoidParameters` {b0,b1,b2,b3} |
 
 ## Output Schema
@@ -76,7 +76,7 @@ Port of `targetscan_70_context_scores.pl` with the `Agarwal_2015_parameters.txt`
 
 ## Performance
 
-- **Time Complexity:** O(n + m) plus one 80-nt McCaskill partition function when SA is estimated
+- **Time Complexity:** O(n + m) plus one windowed RNAplfold fold of ~150 nt (≈ 10 ms) when SA is not supplied
 - **Space Complexity:** O(n)
 
 ## See Also
