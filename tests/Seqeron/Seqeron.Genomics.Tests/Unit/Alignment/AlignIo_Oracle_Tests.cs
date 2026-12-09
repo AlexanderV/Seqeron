@@ -123,6 +123,8 @@ public class AlignIo_Oracle_Tests
         Assert.That(AlignIo.Format(alignment, "clustal"), Does.StartWith("CLUSTAL X (1.81) multiple sequence alignment\n\n\na"));
         Assert.That(AlignIo.Format(alignment, "fasta"), Is.EqualTo(">a <unknown description>\nACGT\n>b <unknown description>\nAC-T\n"));
         Assert.That(AlignIo.Write(alignment, "phylip").Count, Is.EqualTo(1));
-        Assert.Throws<NotSupportedException>(() => AlignIo.Write(alignment, "fastq"));
+        // fastq is implemented (F403): records without quality annotation raise Biopython's ValueError.
+        Assert.Throws<PythonValueErrorException>(() => AlignIo.Write(alignment, "fastq"));
+        Assert.Throws<NotSupportedException>(() => AlignIo.Write(alignment, "genbank"));
     }
 }

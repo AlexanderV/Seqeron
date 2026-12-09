@@ -37,6 +37,8 @@ internal static class PythonText
                     return ReprString(s);
                 if (v.TryGetValue<bool>(out var b))
                     return b ? "True" : "False";
+                if (v.GetValueKind() == System.Text.Json.JsonValueKind.Number && value.ToJsonString() is var raw && raw.AsSpan().IndexOfAny(".eE") < 0)
+                    return System.Numerics.BigInteger.Parse(raw, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture);
                 return AlignmentCoordinateFormats.PyStr(value);
             default:
                 return value.ToJsonString();

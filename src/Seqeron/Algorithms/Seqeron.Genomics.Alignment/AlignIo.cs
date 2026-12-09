@@ -10,7 +10,11 @@ public sealed class PythonStreamModeErrorException(string message) : ArgumentExc
 /// <summary>The result of <see cref="AlignIo.Write(IEnumerable{MultipleSeqAlignment}, string)"/>: the file text and the number of alignments written (<c>AlignIO.write</c> returns the count).</summary>
 /// <param name="Text">The file text.</param>
 /// <param name="Count">The number of alignments written.</param>
-public readonly record struct AlignIoResult(string Text, int Count);
+public readonly record struct AlignIoResult(string Text, int Count)
+{
+    /// <summary>The Python warnings the write raised, in order, as <c>"Category: message"</c> (the data-loss warnings of the FASTQ writers are <c>BiopythonWarning</c>s).</summary>
+    public IReadOnlyList<string> Warnings { get; init; } = [];
+}
 
 /// <summary>
 /// <c>Bio.AlignIO.write</c> and <c>format(alignment, fmt)</c> of Biopython 1.88 for the legacy <see cref="MultipleSeqAlignment"/> (B09 WP106, F397, R14-10c). The writers are the ones of <c>Bio/AlignIO</c> and are not the writers of
@@ -21,8 +25,8 @@ public readonly record struct AlignIoResult(string Text, int Count);
 /// list is written by its own call, as the original does. The refusals are the original ones (empty or upper-case format name, a format that Biopython reads but cannot write, an unknown format, the binary writers of Bio.SeqIO
 /// (<c>nib</c>, <c>sff</c>, <c>xdna</c>, <c>seqxml</c>) that raise <see cref="PythonStreamModeErrorException"/> on a text stream) with the exception types of the module listed on <see cref="Write(IEnumerable{MultipleSeqAlignment}, string)"/>.
 /// Lengths, slices and padding are counted in code points like Python (WP108: sequences, identifiers and descriptions outside the Basic Multilingual Plane give the file text of the reference); annotation values of a type the original rejects
-/// (<c>AttributeError</c> of a non-string Stockholm accession, <c>TypeError</c>) are rejected with the same exception type and message. Not modelled: the other writers that <c>Bio.SeqIO</c> offers (<c>fastq*</c>, <c>qual</c>, <c>phd</c>, <c>embl</c>, <c>gb</c>, <c>imgt</c>)
-/// refuse with <see cref="NotSupportedException"/> (row R15-7a item 7, open).
+/// (<c>AttributeError</c> of a non-string Stockholm accession, <c>TypeError</c>) are rejected with the same exception type and message. The FASTQ writers (<c>fastq</c>, <c>fastq-sanger</c>, <c>fastq-solexa</c>, <c>fastq-illumina</c>), <c>qual</c> and <c>phd</c> are in <see cref="SeqIoQualityWriters"/> (F403); the Python warnings of a write are in <see cref="AlignIoResult.Warnings"/>.
+/// Not modelled: <c>embl</c>, <c>gb</c> / <c>genbank</c> and <c>imgt</c> refuse with <see cref="NotSupportedException"/> (row R15-7a item 7, open).
 /// </summary>
 public static class AlignIo
 {
@@ -40,8 +44,10 @@ public static class AlignIo
 
     private static readonly HashSet<string> UnsupportedSeqIoWriters = new(StringComparer.Ordinal)
     {
-        "gb", "genbank", "embl", "imgt", "phd", "fastq", "fastq-sanger", "fastq-solexa", "fastq-illumina", "qual",
+        "gb", "genbank", "embl", "imgt",
     };
+
+    private static readonly HashSet<string> QualityWriters = new(StringComparer.Ordinal) { "fastq", "fastq-sanger", "fastq-solexa", "fastq-illumina", "qual", "phd" };
 
     private static readonly HashSet<string> AlignIoFormats = new(StringComparer.Ordinal)
     {
@@ -100,17 +106,18 @@ public static class AlignIo
 
         var list = alignments as IReadOnlyList<MultipleSeqAlignment> ?? [.. alignments];
         var sb = new StringBuilder();
+        var warnings = new List<string>();
         int count;
         if (AlignIoFormats.Contains(format))
         {
             count = WriteAlignIoFormat(sb, list, format);
         }
-        else if (format is "fasta" or "fasta-2line" or "tab" or "pir")
+        else if (format is "fasta" or "fasta-2line" or "tab" or "pir" || QualityWriters.Contains(format))
         {
             count = 0;
             foreach (var alignment in list)
             {
-                WriteSeqIo(sb, alignment, format);
+                WriteSeqIo(sb, alignment, format, warnings);
                 count++;
             }
         }
@@ -134,7 +141,7 @@ public static class AlignIo
             throw new ArgumentException(UnknownFormatPrefix + format + "'");
         }
 
-        return new AlignIoResult(sb.ToString(), count);
+        return new AlignIoResult(sb.ToString(), count) { Warnings = warnings };
     }
 
     private static int WriteAlignIoFormat(StringBuilder sb, IReadOnlyList<MultipleSeqAlignment> alignments, string format)
@@ -528,7 +535,7 @@ public static class AlignIo
 
     // -------------------------------------------------------- Bio.SeqIO text writers ----
 
-    private static void WriteSeqIo(StringBuilder handle, MultipleSeqAlignment alignment, string format)
+    private static void WriteSeqIo(StringBuilder handle, MultipleSeqAlignment alignment, string format, ICollection<string> warnings)
     {
         foreach (var record in alignment)
         {
@@ -542,6 +549,15 @@ public static class AlignIo
                     break;
                 case "tab":
                     WriteTabRecord(handle, record);
+                    break;
+                case "qual":
+                    SeqIoQualityWriters.WriteQual(handle, record, warnings);
+                    break;
+                case "phd":
+                    SeqIoQualityWriters.WritePhd(handle, record, warnings);
+                    break;
+                case "fastq" or "fastq-sanger" or "fastq-solexa" or "fastq-illumina":
+                    SeqIoQualityWriters.WriteFastq(handle, record, format, warnings);
                     break;
                 default:
                     WritePirRecord(handle, record);
