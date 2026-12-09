@@ -407,7 +407,7 @@ internal static class SesaBuilder
         // what the input needs is asked before the first lock and before anything is made (work package S2.11): a stream without a work directory, or with Resume, is refused here, before any hook point; no I/O
         bool hasWorkDirectory = !string.IsNullOrEmpty(options.WorkDirectory);
         string? workRoot = hasWorkDirectory ? Path.GetFullPath(options.WorkDirectory!) : null;
-        // S2.12b, item 3: with a work directory ALL the scratch is in it, the ingest (`<name>.tmp.in`) and the scratch of PH1 to PH6 with the state of a resumable build (`<name>.tmp.d`), under the lock of the work directory (the lock of the ingest directory, which is now the lock of both);
+        // S2.12b, item 3: with a work directory ALL the scratch is in it, the ingest (`<name>.tmp.in`) and the scratch of PH1 to PH6 with the state of a resumable build (`<name>.tmp.d`), under the lock of the work directory for this target, `<name>.tmp.scratch.lock` (S2.12c: it was called `<name>.tmp.in.lock` when it guarded the ingest only; it guards both directories since S2.12b, so it is named after the scratch);
         // the temporary container stays beside the target (the rename is atomic inside one file system). Without a work directory everything is beside the target, as it was.
         string scratch = workRoot is null ? tmp + ".d" : Path.Combine(workRoot, Path.GetFileName(target) + ".tmp.d");
         string ingestDirectory = Path.Combine(workRoot ?? directory, Path.GetFileName(target) + ".tmp.in");
@@ -418,7 +418,7 @@ internal static class SesaBuilder
         // so two targets of one file name in two directories would use one: the second is refused, by the name of the scratch directory, as the second build of one target is
         using SesaBuildLock gate = SesaBuildLock.Acquire(target + ".lock", target);
         if (workRoot is not null) Directory.CreateDirectory(workRoot); // a work directory that does not exist is made, as the ingest always made it; the lock of the work directory lies in it
-        using SesaBuildLock? ingestGate = workRoot is not null ? SesaBuildLock.Acquire(ingestDirectory + ".lock", target, $"the scratch directory {workRoot} (the scratch files of a target called {Path.GetFileName(target)}: its ingest and its phases)") : null;
+        using SesaBuildLock? scratchGate = workRoot is not null ? SesaBuildLock.Acquire(Path.Combine(workRoot, Path.GetFileName(target) + ScratchLockSuffix), target, $"the scratch directory {workRoot} (the scratch files of a target called {Path.GetFileName(target)}: its ingest and its phases)") : null;
         // the ingest is made AFTER both locks are held and is declared after them, so that it is disposed of BEFORE they are given up (a `using` is disposed in the reverse order): its disposal deletes the spool and the record table in `<target>.tmp.in` (or in the
         // work directory), a path that only the holder of the locks may delete. A build that a lock refuses has not made it, and what it would have cleaned up is the other build's
         using PackedSource ingest = input.Open(new IngestContext(ingestDirectory, hasWorkDirectory, counters)); // removes the spool and the scratch of the record table, whatever way the build ends
@@ -837,6 +837,9 @@ internal static class SesaBuilder
         string? container = source.VolumeOf(containerDirectory);
         return container is not null && string.Equals(container, source.VolumeOf(scratchDirectory), StringComparison.Ordinal);
     }
+
+    /// <summary>The name of the lock of the scratch directory of a target, after the file name of the target: <c>&lt;scratch&gt;/&lt;name&gt;.tmp.scratch.lock</c> guards the whole scratch of the target (<c>&lt;name&gt;.tmp.in</c> and <c>&lt;name&gt;.tmp.d</c>; it was <c>.tmp.in.lock</c> in S2.12, when it guarded the ingest only).</summary>
+    internal const string ScratchLockSuffix = ".tmp.scratch.lock";
 
     /// <summary>Bytes per character of scratch that the pre-flight reserves: the peak of PH4 in base mode (E4: 12.0 B/char) plus the rank file.</summary>
     internal const int ScratchBytesPerChar = 12;
