@@ -78,6 +78,16 @@ m('L10', 'lock: the retry has no end (the last attempt is not accepted)', LK, CH
 m('L11', 'lock: the token is the same for every builder', LK, 'DateTime token = s_tokenBase.AddSeconds(2 * Random.Shared.NextInt64(1, TokenSeconds));', 'DateTime token = s_tokenBase.AddSeconds(2);', F_LOCK)
 m('L12', 'lock: a platform that cannot set the time through a handle is refused, not asked about the name', LK, 'return File.Exists(path); // a platform that cannot set the time through a handle: the name is all that can be asked', 'return false; // a platform that cannot set the time through a handle: the name is all that can be asked', F_LOCK)
 
+# ---------------------------------------------------------------- round 2: the retry of an open that fails in the instant of the release
+F_RETRY = '(' + LP + '|' + CT + '|' + T + 'Builder.BuildLockTests|' + T + 'External.SesaResumeFormatTests)'
+RETRY = 'if (attempt < Attempts) continue;'
+m('R01', 'lock: no retry when the open fails and the name is gone (the refusal at once, as if the attempts were used up)', LK, RETRY, 'if (false) continue;', F_RETRY)
+m('R02', 'lock: the runtime\'s own sentence passes through when the open fails and the name is gone (the head of round 1)', LK, 'catch (IOException e) when (e.GetType() == typeof(IOException))', 'catch (IOException e) when (false)', F_RETRY)
+m('R03', 'lock: the retry of a failed open has no bound', LK, RETRY, 'continue;', F_RETRY)
+m('R04', 'lock: every kind of IOException is retried (a missing directory too)', LK, 'catch (IOException e) when (e.GetType() == typeof(IOException))', 'catch (IOException e) when (true)', F_RETRY)
+m('R05', 'lock: the ordinary refusal of a lock that is held says that the attempts were used up', LK, 'string used = exhausted ?', 'string used = true ?', F_RETRY)
+m('R06', 'lock: a lock that is held is retried too (the question whether the name exists is not asked first)', LK, 'catch (IOException e) when (File.Exists(path))', 'catch (IOException e) when (false)', F_RETRY)
+
 json.dump(M, open(OUT, 'w'), indent=1)
 bad = []
 for x in M:
