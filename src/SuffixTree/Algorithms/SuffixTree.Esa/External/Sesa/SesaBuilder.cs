@@ -795,9 +795,12 @@ internal static class SesaBuilder
     }
 
     /// <summary>
-    /// The pre-flight of the disk space (work package S2.12b, item 3: it asked about the directory of the target only, because the scratch was beside the target): the volume of the container needs <paramref name="containerBytes"/> and the volume of the scratch directory needs
-    /// <paramref name="scratchBytes"/>. When the two directories report the same room they are one volume and the two needs are ONE sum against it (what the check always was); when they report different room they are two volumes and each is checked against its own need, with what a resume frees first
-    /// counted on the volume where it is freed. A directory whose room is unknown (-1) is not checked. The room is what <see cref="IReservationSource.AvailableFreeBytes"/> says, which is also the injection point of the tests: equal readings of two directories are one volume.
+    /// The pre-flight of the disk space (work package S2.12b, item 3: it asked about the directory of the target only, because the scratch was beside the target; work package S2.12c, item 1: what one volume is): the volume of the container needs <paramref name="containerBytes"/> and the volume of
+    /// the scratch directory needs <paramref name="scratchBytes"/>. The two directories are ONE volume, and the two needs are ONE sum against its room, in any of three cases: (1) they are the same directory; (2) <see cref="IReservationSource.VolumeOf"/> knows both and the two are equal (the same
+    /// mount point: another process that writes to the volume between the two readings makes them differ, and two readings of one volume must not be taken for two volumes, or the sum would not be enforced); (3) both readings are known and equal (the old rule, kept on the conservative side: a bind mount or a sub-volume
+    /// shows the room of one pool under two mount points, and two different volumes with equal rooms are then taken for one, which errs towards a refusal of a build that would have fitted, the safe side). Otherwise (different mounts, or a mount that is not known, and different readings) they are two volumes and each is checked
+    /// against its own need, with what a resume frees counted on the volume where it is freed. The room of one volume read twice is the LOWER of the two known readings. A directory whose room is unknown (-1) is not checked; a source that does not say where a directory lies (the default
+    /// of <see cref="IReservationSource.VolumeOf"/>) is judged by the readings alone. The readings and the volumes are what <see cref="IReservationSource"/> says, which is also the injection point of the tests.
     /// </summary>
     /// <exception cref="IOException">A volume has less room than the build needs of it (the message names the directory).</exception>
     internal static void CheckFreeSpace(IReservationSource source, string containerDirectory, string scratchDirectory, long containerBytes, long scratchBytes, long reclaimableContainerBytes, long reclaimableScratchBytes, bool resumed = false, string? what = null)
@@ -806,18 +809,33 @@ internal static class SesaBuilder
         bool sameDirectory = string.Equals(Path.GetFullPath(containerDirectory), Path.GetFullPath(scratchDirectory), StringComparison.Ordinal);
         long freeScratch = sameDirectory ? freeContainer : source.AvailableFreeBytes(scratchDirectory);
         string subject = resumed ? "the resumed build" : "the build";
-        if (sameDirectory || (freeContainer >= 0 && freeContainer == freeScratch))
+        if (sameDirectory || SameMount(source, containerDirectory, scratchDirectory) || (freeContainer >= 0 && freeContainer == freeScratch))
         {
+            long free = LowerKnown(freeContainer, freeScratch); // one volume read twice: the lower reading is the room
             long need = containerBytes + scratchBytes;
             long reclaim = reclaimableContainerBytes + reclaimableScratchBytes;
-            if (freeContainer < 0 || freeContainer + reclaim >= need) return;
+            if (free < 0 || free + reclaim >= need) return;
             string freed = reclaim > 0 ? $" and {reclaim} more are freed first" : "";
-            if (what is not null) throw new IOException($"not enough free space in {containerDirectory} for {what}: {containerBytes} + {scratchBytes} bytes needed, {freeContainer} bytes are available{freed}");
-            if (resumed) throw new IOException($"not enough free space in {containerDirectory}: the resumed build needs about {need} bytes for the stages that are not done ({ScratchBytesPerChar} bytes per character of scratch at most), {freeContainer} bytes are available{freed}");
-            throw new IOException($"not enough free space in {containerDirectory}: the build needs about {need} bytes (the container {containerBytes} and {ScratchBytesPerChar} bytes per character of scratch), {freeContainer} bytes are available");
+            if (what is not null) throw new IOException($"not enough free space in {containerDirectory} for {what}: {containerBytes} + {scratchBytes} bytes needed, {free} bytes are available{freed}");
+            if (resumed) throw new IOException($"not enough free space in {containerDirectory}: the resumed build needs about {need} bytes for the stages that are not done ({ScratchBytesPerChar} bytes per character of scratch at most), {free} bytes are available{freed}");
+            throw new IOException($"not enough free space in {containerDirectory}: the build needs about {need} bytes (the container {containerBytes} and {ScratchBytesPerChar} bytes per character of scratch), {free} bytes are available");
         }
         if (freeContainer >= 0 && containerBytes > 0 && freeContainer + reclaimableContainerBytes < containerBytes) throw new IOException($"not enough free space in {containerDirectory} for the container{(what is null ? "" : " (" + what + ")")}: {subject} needs about {containerBytes} bytes there, {freeContainer} bytes are available{(reclaimableContainerBytes > 0 ? $" and {reclaimableContainerBytes} more are freed first" : "")}");
         if (freeScratch >= 0 && scratchBytes > 0 && freeScratch + reclaimableScratchBytes < scratchBytes) throw new IOException($"not enough free space in {scratchDirectory} for the scratch files{(what is null ? "" : " (" + what + ")")}: {subject} needs about {scratchBytes} bytes there ({ScratchBytesPerChar} bytes per character at most), {freeScratch} bytes are available{(reclaimableScratchBytes > 0 ? $" and {reclaimableScratchBytes} more are freed first" : "")}");
+    }
+
+    /// <summary>The lower of two readings of the room of one volume, an unknown one (-1) not counting; -1 when neither is known.</summary>
+    private static long LowerKnown(long a, long b)
+    {
+        if (a < 0) return b;
+        return b < 0 ? a : Math.Min(a, b);
+    }
+
+    /// <summary>The two directories lie on one mount point: the source knows both volumes (null is not a volume: two directories whose volume is not known are not "the same volume") and they are equal.</summary>
+    private static bool SameMount(IReservationSource source, string containerDirectory, string scratchDirectory)
+    {
+        string? container = source.VolumeOf(containerDirectory);
+        return container is not null && string.Equals(container, source.VolumeOf(scratchDirectory), StringComparison.Ordinal);
     }
 
     /// <summary>Bytes per character of scratch that the pre-flight reserves: the peak of PH4 in base mode (E4: 12.0 B/char) plus the rank file.</summary>
