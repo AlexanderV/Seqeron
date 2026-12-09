@@ -43,7 +43,7 @@ references. It is emitted by `scripts/skills/gen-catalog.py` from `docs/mcp/tool
 hand, between `<!-- BEGIN/END generated -->` markers), and its freshness is enforced in CI by
 `scripts/skills/check-catalog-fresh.sh` so the count and the per-tool bindings below cannot silently
 drift from the actual tool docs. Its per-server totals are authoritative and this page's section
-headings match them exactly: Sequence 35, Parsers 41, Alignment 22, Analysis 91, Annotation 97,
+headings matched them exactly when last curated: Sequence 35, Parsers 41, Alignment 22, Analysis 91 (**now 134** in the generated catalog and README, B12 added the RNA tools; other servers have grown too — Alignment 71, Annotation 130, Chromosome 68, Core 18, MolTools 59 — and this page's totals await a catalog-wide refresh), Annotation 97,
 Phylogenetics 13, Population 18, Metagenomics 19, Chromosome 32, MolTools 47, Core 12 = **427**. Note
 the generated catalog carries the full flat tool→Method-ID table for all 427 tools; the mapped/unmapped
 concept counts below (**216 / 427**, 125 concepts) come from this page's own curated mapping tool
@@ -144,11 +144,10 @@ Unmapped (no confidently-matched concept), grouped by wrapped class:
   - _ApproximateMatcher_: `find_best_match`, `find_with_edits`, `frequent_kmers_with_mismatches`
   - _SequenceAssembler_: `sequence_identity`
 
-### Analysis — 91 tools (62 mapped, 29 unmapped)
+### Analysis — 134 tools in the generated catalog (the per-concept mapping below was last curated at 91 tools; the RNA tools were refreshed 2026-12 for B12 and the rest of the 134 is not re-mapped here)
 
-`Seqeron.Mcp.Analysis` — k-mer, motif, repeat, complexity, comparative & structural genomics.
+`Seqeron.Mcp.Analysis` — k-mer, motif, repeat, complexity, comparative & structural genomics, RNA secondary structure.
 
-- [[algorithm-validation-evidence]] — `parse_dot_bracket`
 - [[average-nucleotide-identity]] — `calculate_ani`
 - [[base-composition]] — `analyze_gc_content`
 - [[both-strand-kmer-counting]] — `count_kmers_both_strands`
@@ -182,10 +181,13 @@ Unmapped (no confidently-matched concept), grouped by wrapped class:
 - [[repetitive-element-detection]] — `find_tandem_repeats`, `tandem_repeat_summary`
 - [[gc-skew]] — `gc_skew`, `windowed_gc_skew`
 - [[replication-origin-cumulative-skew]] — `cumulative_gc_skew`, `predict_replication_origin`
-- [[rna-dot-bracket-notation]] — `validate_dot_bracket`
-- [[rna-free-energy-turner-model]] — `terminal_mismatch_energy`
-- [[rna-minimum-free-energy-folding]] — `minimum_free_energy`
-- [[rna-pseudoknot-detection]] — `detect_pseudoknots`
+- [[rna-dot-bracket-notation]] — `parse_dot_bracket`, `validate_dot_bracket`
+- [[rna-free-energy-turner-model]] — `rna_structure_energy` (energy of a given dot-bracket structure, optional `temperature`), `terminal_mismatch_energy`
+- [[rna-minimum-free-energy-folding]] — `minimum_free_energy`, `rna_mfe_structure` (optimal structure by traceback)
+- [[rna-partition-function-mccaskill]] — `rna_partition_function`
+- [[turner-mccaskill-partition-function]] — `rna_region_accessibility`, `rna_windowed_accessibility` (RNAplfold-style)
+- [[rna-pseudoknot-prediction]] — `rna_pseudoknot_structure` (exact pknotsRG csr-PK; `allowNestedKnots`, `relaxedHelices`)
+- [[rna-pseudoknot-detection]] — `detect_pseudoknots`, `pseudoknot_orders` (orders, exact minimum layers, dot-bracket rendering)
 - [[rna-stem-loop-enumeration]] — `find_stem_loops`, `hairpin_loop_energy`
 - [[shared-motifs]] — `find_shared_motifs`
 - [[synteny-and-rearrangement-detection]] — `find_syntenic_blocks`
@@ -348,7 +350,7 @@ Unmapped (no confidently-matched concept), grouped by wrapped class:
 The unmapped tools cluster around a handful of library classes with no synthesizing concept page yet. The largest clusters — each a candidate for a future concept ingest — are:
 
 - `TranscriptomeAnalyzer` (Annotation) — 13 unmapped tools
-- `RnaSecondaryStructure` (Analysis) — 12 unmapped tools
+- `RnaSecondaryStructure` (Analysis) — 12 unmapped tools (the 7 new B12 tools `rna_structure_energy`, `rna_mfe_structure`, `rna_partition_function`, `rna_region_accessibility`, `rna_windowed_accessibility`, `rna_pseudoknot_structure`, `pseudoknot_orders` are mapped above; the generated catalog lists 26 RNA tools in total)
 - `GenomeAssemblyAnalyzer` (Chromosome) — 12 unmapped tools
 - `VcfParser` (Parsers) — 12 unmapped tools
 - `SequenceStatistics` (Analysis) — 10 unmapped tools

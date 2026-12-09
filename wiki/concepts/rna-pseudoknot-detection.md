@@ -4,12 +4,13 @@ title: "RNA pseudoknot detection (crossing base pairs in a given structure)"
 tags: [rna, algorithm]
 mcp_tools:
   - detect_pseudoknots
+  - pseudoknot_orders
 sources:
   - docs/Evidence/RNA-PSEUDOKNOT-001-Evidence.md
   - docs/algorithms/RnaStructure/Pseudoknot_Detection.md
-source_commit: 00d01bb2b5fb40aab86b050800b710a1ce4382d3
+source_commit: 34cb07b19
 created: 2026-07-10
-updated: 2026-07-16
+updated: 2026-12-09
 graph:
   relationships:
     - predicate: relates_to
@@ -77,12 +78,20 @@ nested (0,5)+(1,4) → `0<1<4<5` → **none**; disjoint (0,2)+(3,5) → ranges d
 
 ## 3. Scope, limitations, and relationships
 
-A [[scientific-rigor|research-grade]] combinatorial detector. One documented boundary (a scope note,
-not an invented parameter): **pseudoknot-order assignment is Not Implemented.** Grouping multiple
-mutually-crossing pairs into a single higher-**order** pseudoknot (Antczak 2018's DBL order layering —
-order 0 `()`, 1 `[]`, 2 `{}`, 3 `<>`, 4–8 letters; Smit et al. 2008 pseudoknot-removal / order
-assignment) is a richer feature this unit does not compute; it reports the crossing *relations*
-themselves.
+A [[scientific-rigor|research-grade]] combinatorial detector plus the layering companions (status
+**Production**). `DetectPseudoknots` reports the pairwise crossing *relations*; grouping them into layers is done by:
+
+- **`AssignPseudoknotOrders`** — pseudoknot **orders** following biotite `structure.pseudoknots` / Smit et al. 2008: each layer is an
+  exact maximum-cardinality nested subset of the remaining pairs (order 0 = optimal pseudoknot removal; one optimal solution, keeping
+  the 5′-most opening pair at the first difference). `ToDotBracketByPseudoknotOrder` writes order *k* with family *k* of
+  `() [] {} <> Aa …` (Antczak 2018 DBL). MCP `pseudoknot_orders`.
+- **`MinimumPseudoknotLayers` / `AssignMinimumPseudoknotLayers`** — the **exact minimum** number of nested layers (chromatic number of the
+  crossing circle graph, NP-complete in general): 0/1/2 layers polynomial, otherwise DSATUR bound + clique lower bound + backtracking
+  k-colouring. The iterated maximum is only an upper bound — pairs (0,4),(1,12),(2,6),(3,10),(8,13),(9,14) need 4 orders but 3 layers.
+- **`ToDotBracket(length, pairs)`** — the single renderer (also used by the MFE traceback, `PredictStructure`, `FindStemLoops` and both
+  pseudoknot predictors), ViennaRNA 2.7.2 `vrna_db_from_ptable` first-fit families `([{<` then `A..Z`; it can differ from the order rendering
+  (`[.(((.].)))` vs `(.[[[.).]]]`) but both parse back to the same pairs. The three layering methods require a valid secondary structure
+  (`ArgumentException` for a self pair, out-of-range or duplicated position; > 30 families throws where ViennaRNA silently drops pairs).
 
 Within the family, detection is the crossing-check primitive behind the
 [[rna-pseudoknot-prediction|predictor]]'s validity invariant (when the predictor returns a knot,
@@ -117,5 +126,6 @@ pins the single entry point in
   positional integer base-pair *set*, not a sequence to search, so no substring/pattern machinery
   applies. No scoring tables or thermodynamic parameters are involved (contrast the nested
   Nussinov/[[rna-minimum-free-energy-folding|MFE]] folders, which take a *sequence* and return a nested
-  base-pair set by construction). For pseudoknot **order/layer** assignment (the Not-Implemented scope
-  in §3), the spec points users to external tools such as biotite's `pseudoknots`.
+  base-pair set by construction). Layer assignment (§3) is a separate entry-point family in the same file
+  (`AssignPseudoknotOrders` O(K·m²) interval DP per layer, m = 2 × pairs; `MinimumPseudoknotLayers` O(m²) bitset crossing graph plus
+  exact colouring, exponential only on dense adversarial chord sets; `ToDotBracket` O(F·L), F ≤ 30).

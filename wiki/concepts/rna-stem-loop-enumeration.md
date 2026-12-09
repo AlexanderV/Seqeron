@@ -8,7 +8,7 @@ mcp_tools:
 sources:
   - docs/algorithms/RnaStructure/RNA_Stemloop.md
   - docs/Evidence/RNA-STEMLOOP-001-Evidence.md
-source_commit: 8945f802f509d383569c666345edbecea758083e
+source_commit: 34cb07b19
 created: 2026-07-10
 updated: 2026-07-17
 graph:
@@ -63,28 +63,33 @@ apart from three sibling units that touch hairpins but do a different job:
 
 | Unit | Job | Input | Cost |
 |------|-----|-------|------|
-| **RNA-STEMLOOP-001** (this) | *enumerate* all stem-loops under size constraints | sequence | O(n² · L) |
+| **RNA-STEMLOOP-001** (this) | *enumerate* one stem-loop per hairpin loop under size constraints, scored as an isolated motif | sequence | O(n·L·s) perfect stems; O(n²·M²) with bulges / internal loops |
 | [[rna-hairpin-001-evidence\|RNA-HAIRPIN-001]] | *score* one given hairpin's ΔG° | one hairpin | — |
 | [[rna-minimum-free-energy-folding\|RNA-MFE-001]] | *find the single optimal fold* (DP) | sequence | O(n³) |
 | [[pre-mirna-hairpin-detection\|MIRNA-PRECURSOR-001]] | *detect miRNA precursor* stem-loops | sequence | — |
 
 It is the **general, sequence-agnostic** hairpin finder — not miRNA-specific, not a single-answer
-optimizer, and not an energy calculator (though it consumes Turner 2004 terms for the tetraloop bonus).
+optimizer, and not a separate energy model (it scores every candidate with the shared Turner 2004 evaluator).
 
 ## 2. The enumeration algorithm
 
-`FindStemLoops(sequence, minStem, minLoop, maxLoop, allowWobble)` (canonical; `FindHairpins` is a
-parameter-struct variant):
+`FindStemLoops(sequence, minStemLength = 3, minLoopSize = 3, maxLoopSize = 10, allowWobble = true, maxInternalLoopSize = 0)`
+yields **one candidate per hairpin loop**: every loop of the allowed size closed by a canonical pair, with the stem that closes it.
 
-1. Scan candidate **loop positions** across the sequence.
-2. For each loop size in `[minLoopSize, maxLoopSize]`, **extend the stem outward** on both sides while
-   the mirrored bases still pair — Watson-Crick always, G-U wobble only if `allowWobble`.
-3. Collect stems meeting `minStemLength`.
+1. Scan loop positions and sizes `[minLoopSize, maxLoopSize]`, the loop closed by a canonical pair `(p,q)` (pair set A·U, G·C, G·U, T ≡ U;
+   N / IUPAC / gaps never pair; wobble only if `allowWobble`).
+2. **Perfect stem (default):** the NNDB *helix* — consecutive stacked pairs grown outward while the next outer pair can form.
+3. **Opt-in (`maxInternalLoopSize = M > 0`):** the **minimum-free-energy unbranched stem** — a chain of pairs whose consecutive pairs enclose only
+   stacks, bulges or internal loops with n1 + n2 ≤ M (Zuker–Stiegler `V` without the multiloop branch), found by one outside DP per call.
+4. Drop stems with fewer than `minStemLength` pairs; emit the local [[rna-dot-bracket-notation|dot-bracket]] — `GGGAAAACCC` → `(((....)))`.
 
-**Complexity: O(n² · L)** (n = length, L = max loop size). The stem grows against the
-[[rna-base-pairing]] `CanPair` predicate; the accepted hairpin is emitted as a balanced
-[[rna-dot-bracket-notation|dot-bracket]] string — `GGGAAAACCC` → `(((....)))` (3 stem pairs, 4-nt
-loop). **Defaults:** wobble allowed, `minLoopSize = 3` (steric), `minStemLength = 3` (stability).
+**Energy.** `TotalFreeEnergy` is the energy of the motif as an **isolated structure** — the shared evaluator
+(`EvaluateStructureEnergy`, ViennaRNA `eval_structure` counterpart): stacks, bulge / internal loops, hairpin loop, and the AU/GU penalty of both helix ends, no
+dangles. For a perfect stem this is the NNDB worked-example sum helix + hairpin loop. Validation: 156 286 perfect-stem candidates and 35 155 unbranched
+optima equal ViennaRNA 2.7.2 on NNDB-precision parameters (plus the sourced NNDB-only terms), 0 mismatches.
+
+**Complexity:** `O(n·L·s)` for perfect stems (`s` = motif span), `O(n²·M²)` time / `O(n²)` space for the unbranched mode. The stem grows against the
+[[rna-base-pairing]] pair lookup. **Defaults:** wobble allowed, `minLoopSize = 3` (steric), `minStemLength = 3`.
 
 ## 3. Loop-size constraints (steric)
 
@@ -106,25 +111,24 @@ are exceptionally stable:
 
 **UUCG + GNRA make up ~70 % of all tetraloops in 16S rRNA** (Woese et al. 1990). A **~3.0 kcal/mol**
 stability bonus applies to GNRA/UNCG loops; the closing GA first mismatch contributes −0.9 kcal/mol
-via the standard [[rna-free-energy-turner-model|Turner 2004]] model. Worked oracle: `GGGCGAAAGCCC` →
+via the standard [[rna-free-energy-turner-model|Turner 2004]] model. **Correction (2026-11):** the earlier "~3.0 kcal/mol stability bonus for GNRA/UNCG" had
+no source — NNDB gives *measured total loop energies* for 18 special tetraloops (with their closing pair, e.g. CUUCGG +3.7, CCUCGG +2.5), 2 triloops and 4
+hexaloops, and GNRA has no special entry. Worked oracle: `GGGCGAAAGCCC` →
 4-bp stem + `GAAA` GNRA tetraloop (no NNDB special-loop entry exists for GNRA with a C-G closing pair,
 so its stability comes from the GA mismatch bonus and tertiary interactions rather than a table
 override — the NNDB special tetraloops are all UNCG-family with C-G closing).
 
 ## 5. Pseudoknot detection (shared primitive)
 
-`FindPseudoknots(sequence)` flags **crossing** base pairs — pairs (i,j) and (k,l) cross when
-`i < k < j < l` — exactly the [[rna-pseudoknot-detection]] (RNA-PSEUDOKNOT-001) crossing condition
-(Antczak 2018; Rivas & Eddy 1999). Oracle: pairs (0,6)+(3,9) give `0<3<6<9` → crossing detected.
-**Prediction of pseudoknots from sequence is out of scope** — NP-complete for the general case; the
-family's energy-based crossing-helix predictor is [[rna-pseudoknot-prediction]].
+Crossing base pairs — pairs (i,j) and (k,l) with `i < k < j < l` — are detected from a given pair set by `DetectPseudoknots`
+(see [[rna-pseudoknot-detection]], RNA-PSEUDOKNOT-001; Antczak 2018, Rivas & Eddy 1999); the Evidence's `FindPseudoknots(sequence)` /
+`FindHairpins` names do **not** exist in code. Oracle: pairs (0,6)+(3,9) give `0<3<6<9` → crossing. **Pseudoknot prediction from sequence is out of
+scope here** — the family's energy-based crossing-helix predictor is [[rna-pseudoknot-prediction]] (`PredictStructurePseudoknot`).
 
 ## 6. Invariants and edge cases
 
-- **INV-01 (non-overlap):** enumerated stem-loops must not overlap (simple structure).
-- **INV-02 (one pair per base):** each base participates in at most one base pair.
-- **INV-03 (contiguous loop):** the loop is a single unbroken single-stranded run.
-- **INV-04 (antiparallel stem):** stem pairs read 5'→3' against 3'→5'.
+- **INV-01:** within one stem-loop each base pairs at most once and pairs are properly nested; candidates may **overlap each other** (all are returned).
+- **INV-03 (contiguous loop):** the loop is a single unbroken single-stranded run; **INV-04 (antiparallel stem):** stem pairs read 5'→3' against 3'→5'.
 - **No structure ⇒ empty:** a homopolymer (`AAAA…`, no complement) or a too-short sequence
   (`GC`, `GCAUC`) yields no stem-loops. Empty `""` → empty result; null → empty or exception.
 - **Case-insensitive:** `gggaaaaccc` ≡ `GGGAAAACCC`. **Wobble-only stems** (all G-U) accepted iff
@@ -132,10 +136,10 @@ family's energy-based crossing-helix predictor is [[rna-pseudoknot-prediction]].
 
 ## 7. Scope, limitations, relationships
 
-A [[scientific-rigor|research-grade]] enumerator. Documented limitations (from the artifact, all
-accepted scope boundaries, not bugs): **no pseudoknot prediction from sequence** (detection only);
-**simplified energy model** (less accurate than ViennaRNA); **no internal loops or bulges** (apical
-hairpin loops only); **single structure** (does not enumerate suboptimal folds). It builds on
+A [[scientific-rigor|research-grade]] enumerator, status **Complete**. Documented scope (design, not simplification): **no pseudoknot prediction from
+sequence** (see §5); energies **identical to ViennaRNA 2.7.2** for the isolated motif plus sourced NNDB-only terms (hairpin loops > 30 nt differ by ≤ 0.01
+kcal/mol, ViennaRNA truncating the Jacobson–Stockmayer term); **bulges / internal loops opt-in** (`maxInternalLoopSize`), multiloops out of scope (not a single
+stem-loop); **isolated-motif energy** (no exterior dangles); a non-overlapping or globally optimal set is the job of the MFE folder. It builds on
 [[rna-base-pairing]], emits [[rna-dot-bracket-notation]], shares its crossing test with
 [[rna-pseudoknot-detection]], and is the general-purpose complement to the single-optimal-fold
 [[rna-minimum-free-energy-folding|MFE folder]], the [[rna-hairpin-001-evidence|hairpin energy unit]],
@@ -147,29 +151,30 @@ Turner 2004 are mutually consistent.
 
 The canonical algorithm spec is `docs/algorithms/RnaStructure/RNA_Stemloop.md`; the code lives in
 `RnaSecondaryStructure` in `src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs`
-(Implementation Status **Simplified** — a local motif detector, *not* a global structure optimizer). The
+(Implementation Status **Complete** — perfect-stem enumeration plus opt-in bulge / internal-loop stems; a local motif detector, *not* a global structure optimizer). The
 spec pins the concrete surface behind the Evidence-level enumeration description:
 
 - **`FindStemLoops(string rnaSequence, int minStemLength = 3, int minLoopSize = 3, int maxLoopSize = 10,
-  bool allowWobble = true)`** — the greedy candidate generator. Enumerates loop-start positions, then loop
+  bool allowWobble = true, int maxInternalLoopSize = 0, double temperature = 310.15)`** — the candidate generator (negative `maxInternalLoopSize` →
+  `ArgumentOutOfRangeException`). Enumerates loop-start positions, then loop
   sizes in `[minLoopSize, maxLoopSize]`, then **extends the stem outward** from the loop boundaries while
   `GetBasePairType` returns a valid pair (Watson-Crick always; G-U wobble only if `allowWobble`, otherwise a
   wobble pair *stops* extension — ASM-02). Accepted pairs are **reversed to 5′→3′ order** before the result
   is built. Candidates below `minStemLength` are discarded.
-- **`DetectPseudoknots(IReadOnlyList<BasePair>)`** — the same post-hoc crossing-pair detector (`i<k<j<l`)
-  described in §5; it consumes an *already-assembled* base-pair set, and does **not** predict pseudoknots
-  from sequence.
+- **`DetectPseudoknots(IReadOnlyList<BasePair>)`** — the crossing-pair detector (`i<k<j<l`) described in §5; it consumes an *already-assembled*
+  base-pair set, and does **not** predict pseudoknots from sequence.
 
 **`StemLoop` output contract** — `Start` / `End` (inclusive 5′/3′ bounds of the detected span), `Stem`
 (coordinates, base pairs, stem free energy), `Loop` (coordinates, `Size`, sequence), `TotalFreeEnergy`, and
 `DotBracketNotation` — a **local** dot-bracket covering *only the detected span* (INV-04 below), not the
 whole input sequence.
 
-**Scoring** — `TotalFreeEnergy = ΔG_stem + ΔG_hairpin`, where `ΔG_stem` comes from `CalculateStemEnergy`
-(stacked base pairs) and `ΔG_hairpin` from `CalculateHairpinLoopEnergy` (including the special `G-U`
-closure-detection path), both drawing on the [[rna-free-energy-turner-model|Turner 2004]] terms.
+**Scoring** — `TotalFreeEnergy = EvaluateStructureEnergy(seq[Start..End], DotBracketNotation)` (INV-05): the shared evaluator over the
+[[rna-free-energy-turner-model|Turner 2004]] loop functions (`HairpinTerm`, `InteriorTerm`, GGUC/CUGG three-stack, AU/GU end penalty). For a perfect stem
+this equals `Stem.FreeEnergy` (`CalculateStemEnergy`) plus the hairpin-loop energy; with `M > 0` the total is the minimum over unbranched stems closing the
+same hairpin loop (INV-06).
 
-**Preconditions** — the sequence is **uppercased internally**; `minLoopSize < 3` is **clamped up to 3**; a
+**Preconditions** — the sequence is **uppercased internally** and `T` is read as `U`; `minLoopSize < 3` is **clamped up to 3**; a
 sequence that is empty or shorter than `minStemLength * 2 + minLoopSize` yields **no candidates**.
 
 **Spec invariants** — **INV-01** `Loop.Size >= 3` (min-loop clamp); **INV-02** `Stem.Length >=
@@ -177,14 +182,9 @@ minStemLength`; **INV-03** the returned loop type is **always `Hairpin`** (this 
 hairpins); **INV-04** `DotBracketNotation.Length == End - Start + 1` (the helper allocates exactly the
 detected span).
 
-**Overlap policy — reconciliation.** `FindStemLoops` performs **no overlap suppression**: it yields **every**
-qualifying candidate, overlapping or not (spec §6.1). The non-overlap property in §6 (INV-01 there) is *not*
-a property of this raw enumerator — it is enforced downstream by
-[[rna-secondary-structure-prediction|`PredictStructure`]]'s greedy position-based selection, which sorts
-candidates by `TotalFreeEnergy` and marks each chosen span's positions used. So `FindStemLoops` is the
-**unfiltered candidate source**; the single non-overlapping *structure* is assembled one layer up. This
-refines — does not contradict — the Evidence view, which described the assembled simple-structure output.
+**Overlap policy.** `FindStemLoops` performs **no overlap suppression** — it yields every qualifying candidate (spec §6.1). Selection among overlapping
+candidates is done one layer up by [[rna-secondary-structure-prediction|`PredictStructure`]], which now runs the **exact exterior recursion** over the candidates
+(disjoint spans, minimum total in-context energy) instead of the former greedy energy-sorted overlap marking.
 
-**Complexity** — `O(n² · L)` time (`n` = length, `L` = scanned loop-size range), `O(k)` space (`k` =
-returned stem-loops), matching §2.
+**Complexity** — perfect stems `O(n·L·s)`, unbranched mode `O(n²·M²)` time / `O(n²)` space; `O(k)` result space (`k` = returned stem-loops), as in §2.
 </content>

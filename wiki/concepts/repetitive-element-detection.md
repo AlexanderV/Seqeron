@@ -208,45 +208,35 @@ Following IUPACpal (Hampson et al. 2021), an IR has the form **W W̄ᴿ** (perfe
 The **RNA** flavour of this exact `W G W̄ᴿ` model — antiparallel complementary arms that form a
 potential **stem-loop** — lives in the RNA secondary-structure family as test unit
 RNA-INVERT-001 ([[rna-invert-001-evidence]]; primary spec
-`docs/algorithms/RnaStructure/Inverted_Repeats.md`, status *Simplified*): same IUPACpal definition,
-but the arm complement is the RNA base-pairing rule {A-U, G-C} of [[rna-base-pairing]] and a
-non-zero loop is required (the object is then a stem-loop, cf. [[pre-mirna-hairpin-detection]] /
-[[rna-dot-bracket-notation]]). That unit reports the **perfect, ungapped `k = 0`** case only.
+`docs/algorithms/RnaStructure/Inverted_Repeats.md`, status *Complete*, B12 F22 2026-09): same IUPACpal definition,
+but the arm pairing is the RNA base-pairing rule of [[rna-base-pairing]] (ViennaRNA `CanPair`: A·U, G·C and the G·U wobble; `T` read as `U`;
+ambiguity codes never pair) and a non-zero loop is the default (the object is then a stem-loop, cf. [[pre-mirna-hairpin-detection]] /
+[[rna-dot-bracket-notation]]). The unit is now the **RNA entry point of the one stem engine** (`RepeatFinder.FindInvertedRepeats`, REP-INV-001,
+EMBOSS `palindrome` model): the former private search was a second, weaker implementation and was **removed**; the optional `maxMismatches`
+(interior mismatches, IUPACpal `k`) and `allowWobble` parameters are exposed, and the gapped / scored einverted model is
+`RepeatFinder.FindInvertedRepeatsScored`.
 
 **Implementation surface (`RnaSecondaryStructure.FindInvertedRepeats`).** The entry point is
-`RnaSecondaryStructure.FindInvertedRepeats(string sequence, int minLength = 4, int minSpacing = 3,
-int maxSpacing = 100)` in `src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs`,
-returning **lazily** as `IEnumerable<(int Start1, int End1, int Start2, int End2, int Length)>` —
-0-based **inclusive** left-arm bounds `[Start1, End1]`, right-arm bounds `[Start2, End2]`, and the
-common arm `Length`. This is the RNA counterpart to the DNA `RepeatFinder.FindInvertedRepeats`
-([[inverted-repeat-detection]], REP-INV-001) but with three distinguishing implementation choices:
+`RnaSecondaryStructure.FindInvertedRepeats(string sequence, int minLength = 4, int minSpacing = 3, int maxSpacing = 100,
+int maxMismatches = 0, bool allowWobble = true)` in `src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs` (MCP
+`find_rna_inverted_repeats`), returning a list-materialised `IEnumerable<(int Start1, int End1, int Start2, int End2, int Length)>` — 0-based
+**inclusive** arm bounds and the common arm `Length`, ordered by `Start1` then `Start2`. It normalises (upper case, `U`→`T`) and delegates to
+`RepeatFinder.FindMaximalStemsUpper` ([[inverted-repeat-detection]]'s engine):
 
-- **Complement rule.** Pairing uses `GetRnaComplementBase` — strict Watson-Crick + IUPAC (A→U,
-  U/T→A, G→C, C→G, degenerate codes mapped, non-IUPAC passed through), **no G-U wobble**. Input is
-  upper-cased internally (case-insensitive) and accepts DNA or RNA. The pairing invariant is
-  `complement(seq[Start2+Length-1-k]) == seq[Start1+k]` for every `k ∈ [0, Length)`.
-- **Outward extension, not a left-arm × arm-length scan.** Rather than the DNA sibling's brute-force
-  substring/reverse-complement comparison, this detector iterates each loop boundary `(p, q)` with
-  loop length `q − p − 1 ∈ [minSpacing, maxSpacing]` and **extends the stem outward** from the
-  innermost pair `(seq[p], seq[q])` while `complement(seq[q+k]) == seq[p−k]`, keeping the longest
-  arm `≥ minLength`. Cost is **O(n² · m)** time / O(1) extra space (loop-boundary pairs are
-  `O(n · maxSpacing)`, each extension `O(m)`).
-- **Greedy non-overlapping reporting.** One maximal stem is kept per loop boundary; candidates are
-  then sorted by arm length descending (ties by left start, then right start) and emitted
-  longest-first, **skipping any repeat overlapping an already-selected arm**. So nested/overlapping
-  shorter sub-arms inside a longer reported stem are not separately listed.
-
-No exceptions are thrown: null/empty input, out-of-range parameters (`minLength < 1`,
-`minSpacing < 0`, `maxSpacing < minSpacing`), a parallel direct repeat (right arm identical rather
-than reverse-complement), or a sequence shorter than `2·minLength + minSpacing` all yield an empty
-enumerable. Worked oracle: `FindInvertedRepeats("UUACGAAAAAACGUAA")` → `(0, 4, 11, 15, 5)` — left
-arm `UUACG`, 6-nt loop, right arm `CGUAA` = reverse complement of `UUACG`. A **corrected defect** is
-recorded in the spec (§5.2/§5.4 Deviation 1): the previous code computed the right-arm offset from
-`minLength` instead of the matched arm length, so it could not locate arms longer than `minLength`;
-the outward-extension rewrite fixes this. The repository `SuffixTree` was evaluated and deliberately
-**not** used — antiparallel reverse-complement extension over a bounded loop window does not map onto
-exact-substring occurrence enumeration; the established scored tool for imperfect/gapped IRs remains
-**EMBOSS `einverted`** (local DP), a Framework/Simplified [[research-grade-limitations|limitation]].
+- **Pairing rule.** ViennaRNA `CanPair` (A·U/T, G·C, G·U; `allowWobble: false` = A·U/T, G·C); N / R / Y / … never pair. The earlier strict
+  Watson-Crick + IUPAC complement (which made N·N, S·S, W·W and any non-IUPAC character self-pair, and had no G·U) was a defect and is gone.
+- **Reported set = every maximal stem.** A stem `(s1, s2, m)` has all pairs pairing, `m ≥ minLength`, loop `∈ [minSpacing, maxSpacing]`; it is
+  dropped only if contained **in both arms** of another stem (EMBOSS `palindrome` nesting filter, exact test `IsContainedInShiftedStem`), so each
+  reported stem is outward- and inward-maximal and alternative pairings sharing bases are all kept. The earlier greedy longest-first
+  non-overlap rule is **removed**: `GGGGAAACCCCAAAGGGG` now gives `(0,3,7,10,4)` and `(7,10,14,17,4)` (the greedy rule kept one);
+  `UUUUAAAAAAAA` gives two stems `(0,3,7,10,4)`, `(0,3,8,11,4)`.
+- **Mismatches.** `maxMismatches = k > 0` allows at most k interior mismatches (outer and inner pairs pair), EMBOSS `palindrome -nummismatches` walk;
+  `GGAGGAAACCACC`, minLength 5: k = 0 → none, k = 1 → `(0,4,8,12,5)`. Negative k → `ArgumentOutOfRangeException`; the legacy no-throw contract
+  for other out-of-range sizes is kept.
+- **Cost / checks.** O(n · maxSpacing · m) time for k = 0, O(#stems) space. Verified against an independent brute-force oracle on 12 000 random
+  cases (0 mismatches) and equal to `RepeatFinder.FindInvertedRepeats` on 600 random strings (test
+  `FindInvertedRepeats_EqualsRepeatFinderCanonicalEngine`). Worked oracle: `FindInvertedRepeats("UUACGAAAAAACGUAA")` → `(0, 4, 11, 15, 5)`.
+  The suffix tree was not used (reverse-complement extension over a bounded loop window is not exact-substring enumeration).
 
 ### 3. Repeat-class assignment
 

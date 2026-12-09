@@ -13,9 +13,9 @@ sources:
   - docs/algorithms/RnaStructure/RNA_Base_Pairing.md
   - docs/algorithms/Sequence_Composition/RNA_Complement.md
   - docs/Validation/reports/MIRNA-PAIR-001.md
-source_commit: 19b199ec6f2ace46231d61652fbd7b01e44caa6d
+source_commit: 34cb07b19
 created: 2026-07-09
-updated: 2026-07-17
+updated: 2026-12-09
 graph:
   relationships:
     - predicate: relates_to
@@ -112,13 +112,17 @@ value `0` = no pair, `1` = WatsonCrick, `2` = Wobble. This makes classification 
 `f(x,y) == f(y,x)`) and `INV-03` (`CanPair(x,y) == (GetBasePairType(x,y) != null)`) **by construction**
 from one symmetrically-seeded table. The bounds check is the source of the "non-pair for junk input"
 behaviour: **any char outside the 0–127 ASCII range returns `false`/`null`** with no exception (the
-index is range-checked before the lookup). Note the RnaStructure surface treats a **DNA `T` in
-`CanPair`/`GetBasePairType` as a non-RNA base that does NOT pair** (returns `false`/`null`) — this is
-the deliberate divergence from the `MiRnaAnalyzer` predicates, which normalise `T`→`U` before pairing
-(see the MIRNA-PAIR-001 fix note below); only `GetComplement` on this surface treats `T` as `U`
-(complement `A`). `GetComplement(char)` is a thin **delegate to
+index is range-checked before the lookup). **DNA `T` is read as `U`** in `CanPair`/`GetBasePairType` too
+(A•T Watson-Crick, G•T wobble; C•T, T•T, T•U do not pair), exactly as ViennaRNA's default model encodes it
+(`vrna_nucleotide_encode`: "make T and U equivalent"; the 40 ordered pairs over `ACGUTacgutNnXxRYI-.` that have `md.pair != 0` were
+confirmed on ViennaRNA 2.7.2, and `RNA.fold` of the T and U spellings is identical). This **supersedes** the earlier "T does not pair"
+contract (revised 2026-09: it had no source and contradicted the reference and the library's own folding engines), so the RnaStructure
+and `MiRnaAnalyzer` surfaces now agree (`MiRnaAnalyzer.CanPair` delegates to `RnaSecondaryStructure.CanPair`). Every other
+character (IUPAC codes, N, inosine, gaps) never pairs. The table is the ViennaRNA default pair set (`BP_ENCODING_DEFAULT`: CG, GC, GU, UG,
+AU, UA) plus the T mirrors, and also backs the folding engines' internal pair classifier — **one pairing rule** in the class.
+`GetComplement(char)` is a thin **delegate to
 `SequenceExtensions.GetRnaComplementBase`** (Core), the IUPAC-complete complement cross-verified
-against Biopython `complement_rna` (the SEQ-RNACOMP-001 copy described above).
+against Biopython `complement_rna` (the SEQ-RNACOMP-001 copy described above; MCP `rna_complement_base`; whole-sequence forms are `RnaSequence.Complement()`/`ReverseComplement()`, and non-ASCII characters pass through unchanged where Biopython raises `UnicodeEncodeError`; re-verified 2026-09-28 on all 127 ASCII codes).
 
 **Not implemented (out of scope by spec).** Only the standard four-letter RNA alphabet is modelled:
 non-canonical pairs beyond G-U wobble — **Hoogsteen pairs, sheared G•A, and the inosine wobble pairs
@@ -165,8 +169,8 @@ consistent.
 RNA alphabet), length-preserving. It turns a miRNA seed — extracted by the sibling unit
 [[seed-sequence-analysis]] (positions 2-8) — into the target motif that pairs with it antiparallel
 (Lewis et al. 2005). Oracle: the **hsa-let-7a-5p** seed (pos 2-8) `GAGGUAG` →
-complement `CUCCAUC` → reversed `CUACCUC`, trivially checkable from A-U/G-C. Unrecognised bases
-complement to `N`; empty/null input → `""`.
+complement `CUCCAUC` → reversed `CUACCUC`, trivially checkable from A-U/G-C. Recognised IUPAC codes complement
+per IUPAC and other symbols pass through; empty/null input → `""`.
 
 ## 3. The antiparallel duplex (`AlignMiRnaToTarget`)
 
@@ -178,12 +182,15 @@ alignment symbol emitted:
 - **Counts invariant:** `Matches + Mismatches + GUWobbles = min(len(m), len(t))`, `Gaps = 0`
   (ungapped — every overlap position is classified into exactly one class).
 
-Duplex folding free energy `FreeEnergy` (ΔG) is a **simplified** Turner 2004 nearest-neighbor estimate:
-`CalculateDuplexEnergy` sums stacking energies **only over runs of consecutive paired positions**
-(mismatches break stacking but carry no explicit penalty; loop/bulge/initiation/terminal-mismatch and
-AU/GU-end terms are omitted). Because Turner 2004 paired-stack energies at 37 °C are all negative, a
-**fully paired duplex has ΔG ≤ 0** and an **all-mismatch duplex has ΔG ≥ 0** (sum of zero stacks) —
-the **sign and relative ordering are reliable, not the absolute kcal/mol** (Assumption 1).
+Duplex `FreeEnergy` (ΔG) is now the **full NNDB Turner 2004 duplex energy** of the structure in which every in-register WC / G·U
+position is paired: intermolecular initiation **+4.09** (+0.43 symmetry for two identical strands) + stacks (incl. the GGUC/CUGG special
+stack) + internal-loop / bulge terms between helices + terminal AU/GU **+0.45** per exterior helix end + dangling-end / terminal-mismatch
+exterior terms, through the canonical `RnaSecondaryStructure` kernels. With no pair, ΔG = 0. NNDB worked examples are reproduced exactly
+(AGCGCU·AGCGCU −7.94; GCACG·CGUGC −6.04), and a short duplex can be destabilising (AAAA·UUUU = 4.09 − 3·0.93 + 2·0.45 = **+2.20**), so the
+earlier "fully paired ⇒ ΔG ≤ 0" invariant no longer holds. Cross-check vs ViennaRNA 2.8.0 `eval_structure` on 51 fixtures: max |Δ| 0.46 kcal/mol
+(0.43 is the NNDB symmetry term Vienna omits; Vienna rounds to 0.1, init 4.10, AU 0.50). `FoldMiRnaDuplex(m, t, maxLoopSize = 30)` returns the **MFE
+gapped duplex** (ViennaRNA `duplexfold` / RNAduplex recursion; `MiRnaDuplexStructure` with RNAduplex-notation structure); `AlignMiRnaToTarget` keeps the fixed
+ungapped register (a bulged site loses register: let-7a with one extra A −11.11 vs −32.10 with the 1-nt bulge).
 
 Worked oracles:
 
@@ -197,11 +204,12 @@ Worked oracles:
 
 - **INV:** `CanPair` true ⇔ {A-U,U-A,G-C,C-G,G-U,U-G}; `IsWobblePair` true ⇔ {G-U,U-G}; wobble ⊆ pairable.
 - **INV:** `GetReverseComplement` reverses + complements, length-preserving; RNA output.
-- **INV:** duplex counts sum to `min(len(m),len(t))`; `Gaps = 0`; fully-WC ΔG ≤ 0, all-mismatch ΔG ≥ 0.
+- **INV:** duplex counts sum to `min(len(m),len(t))`; `Gaps = 0`; no pair ⇒ ΔG = 0, otherwise ΔG = the NNDB Turner 2004 duplex energy;
+  `FoldMiRnaDuplex` ΔG ≤ `AlignMiRnaToTarget` ΔG whenever the fixed-register loops are ≤ 30 nt.
 - Empty/null miRNA or target → empty `MiRnaDuplex` (all counts 0, empty strings); empty/null to
   `GetReverseComplement` → `""`; no exceptions for these.
 - Unequal lengths → align over the shorter overlap. DNA `T` normalised to `U` before pairing.
-- Unknown base → complements to `N`, never pairs.
+- IUPAC codes complement per IUPAC (R↔Y, K↔M, B↔V, D↔H, S/W/N fixed; Biopython `reverse_complement_rna` oracle) and never pair; other symbols pass through.
 
 ## Scope and limitations
 
@@ -211,13 +219,12 @@ prediction:** seed-context efficacy scoring and site-type (8mer / 7mer / 6mer) c
 of scope — those belong to [[mirna-target-site-prediction]] (`MiRnaAnalyzer.FindTargetSites`,
 MIRNA-TARGET-001), which **depends on** this concept's `GetReverseComplement` + `AlignMiRnaToTarget`. The **A-opposite-
 position-1** preference (Agarwal et al. 2015) is an **Argonaute recognition event, not base pairing**,
-so it is deliberately **not** represented here. The **free-energy magnitude is approximate**
-(stacking-only) — do not treat it as a calibrated thermodynamic ΔG; the aligner models no bulges,
-internal loops, or 3' supplementary/compensatory pairing. This is a single positional alignment, not a
+so it is deliberately **not** represented here. `AlignMiRnaToTarget` is a fixed-register ungapped duplex (use `FoldMiRnaDuplex` for bulges /
+asymmetric loops); neither models target intramolecular structure (`CalculateSiteAccessibility`), salt / temperature corrections, or 3' supplementary/compensatory pairing. This is a single positional alignment, not a
 pattern search, so the repository suffix tree is **not** applicable. No source contradictions —
 Bartel 2009, Agarwal 2015, PMC4870184, Crick 1966, Lewis 2005, and Turner 2004 are mutually
-consistent; the pairing classification is exact and only the ΔG magnitude is an intentional
-simplification.
+consistent; the pairing classification is exact and the ΔG is the sourced NNDB duplex energy (the former stacking-only simplification and
+Assumption 1 were retired in 2026-11).
 
 The two-stage validation verdict is recorded in [[mirna-pair-001-report]] — **Stage A PASS,
 Stage B PASS-WITH-NOTES, End-state CLEAN** (full suite 6543/0). The review found and fixed a real
