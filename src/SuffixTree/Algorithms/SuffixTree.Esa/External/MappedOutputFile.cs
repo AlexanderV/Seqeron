@@ -50,6 +50,9 @@ internal interface IReservationSource
     /// <summary>Bytes available to this process on the volume of <paramref name="directory"/>, or -1 when unknown. Never throws.</summary>
     long AvailableFreeBytes(string directory);
 
+    /// <summary>The volume that <paramref name="directory"/> lies on, as a name that is equal for two directories of one volume (the mount point), or null when it is not known. Never throws. The default says that it is not known.</summary>
+    string? VolumeOf(string directory) => null;
+
     /// <summary>
     /// Reserves the blocks of the range <c>[offset, offset + length)</c> of a file that already exists and has been extended over it (<see cref="MappedOutputFile.Grow"/>): the BCL can ask the file system for blocks only when
     /// it creates a file, so the default writes zeros into the range, which is the one way in managed code that works on every platform and every file system. A full disk is an <see cref="IOException"/>; the caller gives the
