@@ -40,7 +40,7 @@ Computes the **multibranch-loop free energy** (kcal/mol) in one of two sourced T
 | `hasStrain` | boolean | No | efn2 strain flag; only with `unpairedBetweenHelices` (default false) |
 | `stackingEnergy` | number | No | Pre-computed optimal stacking/dangling energy (default 0) |
 | `unpairedBetweenHelices` | integer[] | No | efn2 input: unpaired nucleotides between consecutive helices, 5'→3' around the loop starting after the closing pair |
-| `temperature` | number | No | Absolute temperature in Kelvin (default 310.15 = 37 °C); Turner 2004 parameters rescaled with their enthalpies (linear model only; the NNDB efn2 model, i.e. with `unpairedBetweenHelices`, is defined at 37 °C only and rejects another temperature) |
+| `temperature` | number | No | Absolute temperature in Kelvin (default 310.15 = 37 °C); Turner 2004 parameters rescaled with their enthalpies (both models: the linear a, b, c with their ViennaRNA enthalpies, the NNDB efn2 model with `unpairedBetweenHelices` with a 9.25 / 0.91 / −0.63 / strain 3.14 rescaled by the NNDB enthalpies 38.9 / 12.9 / −11.9 / 27.1 kcal/mol) |
 
 ## Output Schema
 

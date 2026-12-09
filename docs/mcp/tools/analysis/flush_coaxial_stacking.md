@@ -32,6 +32,7 @@ though there were no backbone break (NNDB "Coaxial Stacking" §8.2; §8.4 exampl
 | `base3_1` | string | Yes | 3' base of first helix end |
 | `base5_2` | string | Yes | 5' base of second helix end |
 | `base3_2` | string | Yes | 3' base of second helix end |
+| `temperature` | number | No | Absolute temperature in Kelvin (default 310.15 = 37 °C); the helical stack is rescaled with its enthalpy, ΔG(T) = ΔH − (ΔH − ΔG₃₇)·T/310.15 (NNDB: A·U followed by C·G, ΔH −11.40) |
 
 ## Output Schema
 
