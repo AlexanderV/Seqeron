@@ -271,6 +271,50 @@ public sealed class BuildContentionTests
     }
 }
 
+/// <summary>
+/// What is left after the window of the lock is closed (work package S2.12c, item 2): something that is not a build removes the NAME of a lock that is held, and a second build of the target runs while the first one is held at a phase boundary. No lock file survives that (two builds run at
+/// once); this is the measured consequence at the ten phase boundaries of a build, with and without <c>Resume</c> on either side: the second build, which runs to its end during the pause, publishes the reference container; the first one then finishes or ends with an
+/// <see cref="IOException"/> (a file or a directory of its own that the second build has taken away, or the refusal of the check of the file before the rename), never with another exception type and never with a container that is not the reference at the target. Two builds that write the same
+/// files at the same moment are not this case (the contention above on the old protocol ended the process): the pause makes the overlap sequential.
+/// </summary>
+[TestFixture]
+public sealed class BuildLockNameRemovedTests
+{
+    private static readonly string s_text = StringFamilies.RandomDna(1_700, 31) + new string('A', 300);
+
+    [Test]
+    [HangLimit(240)]
+    public void WhenSomethingThatIsNotABuildRemovesTheNameOfTheHeldLock_ASecondBuildThatRunsToItsEndPublishesTheReference_AndTheFirstFinishesOrEndsWithAnIoException([Values] bool resumeFirst, [Values] bool resumeSecond)
+    {
+        byte[] reference = BuilderSupport.Reference(s_text);
+        var outcomes = new List<string>();
+        foreach (EsaBuildPhase phase in Enum.GetValues<EsaBuildPhase>().Where(p => p != EsaBuildPhase.Rmq))
+        {
+            using var c = new ResumeCase(s_text);
+            bool fired = false;
+            Exception? second = null;
+            var pause = new RecordingProgress(report =>
+            {
+                if (fired || report.Phase != phase || report.Fraction != 0) return;
+                fired = true;
+                File.Delete(c.Lock); // the third party: the name of the lock that the first build holds
+                second = Task.Run(() => BuilderSupport.Run(() => EsaIndexBuilder.Build(IIndexInput.FromTextFile(c.Input), c.Target, BuilderSupport.Quick(o => o with { Resume = resumeSecond })))).GetAwaiter().GetResult();
+            });
+            Exception? first = BuilderSupport.Run(() => EsaIndexBuilder.Build(IIndexInput.FromTextFile(c.Input), c.Target, BuilderSupport.Quick(o => o with { Resume = resumeFirst }), pause));
+            string label = $"{phase} (resume {resumeFirst} / {resumeSecond})";
+            Assert.That(fired, Is.True, $"{label}: the first build reported the start of the phase");
+            Assert.That(second, Is.Null, $"{label}: the second build ran to its end: {BuilderSupport.Describe(second)}");
+            Assert.That(first is null || first is IOException, Is.True, $"{label}: the first build finished or ended with an IOException: {BuilderSupport.Describe(first)}");
+            Assert.That(BuilderSupport.ReadAll(c.Target), Is.EqualTo(reference), $"{label}: the target is the reference container");
+            string[] allowed = resumeFirst || resumeSecond ? [Path.GetFileName(c.Target), Path.GetFileName(c.Tmp), Path.GetFileName(c.Scratch)] : [Path.GetFileName(c.Target)];
+            Assert.That(BuilderSupport.Names(c.OutDir), Is.SubsetOf(allowed), $"{label}: nothing is left but the target (and what a resumable build that failed keeps)");
+            Assert.That(File.Exists(c.Lock), Is.False, $"{label}: no lock file is left");
+            outcomes.Add($"{phase}: {(first is null ? "finished" : first.GetType().Name)}");
+        }
+        TestContext.Out.WriteLine($"BUILD-NAME-REMOVED resume {resumeFirst} / {resumeSecond}: " + string.Join("; ", outcomes));
+    }
+}
+
 /// <summary>The other party of the contention across processes: <c>dotnet test</c> on the explicit class <see cref="BuildContentionChildTests"/> of this assembly, which builds the target in a loop through the public builder as the job file says.</summary>
 internal sealed class ContentionChild : IDisposable
 {
