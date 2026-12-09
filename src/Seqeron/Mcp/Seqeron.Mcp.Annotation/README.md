@@ -129,7 +129,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `score_targetscan_conservation` | End-to-end TargetScan 7.0 conservation of a miRNA family's sites in a multi-species 3'UTR alignment: site groups (targetscan_70.pl) → UTR bin 1-10 from the median per-position branch length (targetscan_70_BL_bins.pl) → per-site branch length on the bin tree, PCT with the bundled TargetScan 7.0 sigmoid rows and the 'Conserved' ca |
 | `segment_copy_number` | Segment copy-number probe data into log-ratio plateaus (CBS-like). |
 | `simulate_bisulfite_conversion` | Simulate bisulfite conversion (unmethylated C → T) given a set of methylated positions to protect. |
-| `site_accessibility` | Estimate miRNA target site accessibility from local secondary-structure density (lower structure ⇒ higher accessibility). |
+| `site_accessibility` | miRNA target site accessibility: probability the whole site is unpaired by RNAplfold -W 80 -L 40 -u semantics (windowed Turner-2004 McCaskill). |
 | `titv_ratio` | Compute transition/transversion (Ti/Tv) ratio from a list of variants. |
 | `to_gff3` | Serialize gene annotations to spec-valid GFF3 (header, CDS phase per gene, percent-encoding); rejects invalid strands and empty/inverted intervals. |
 | `variant_statistics` | Compute summary variant statistics between reference and query (totals, Ti/Tv, density). |
