@@ -62,7 +62,7 @@ public sealed partial class BioNexus
                 if (_revAmbiguousValues is null)
                     throw new PythonAttributeErrorException();
                 string seq = ReplaceParenthesizedAmbigs(chars, _revAmbiguousValues);
-                EnsureAscii(seq);
+                PythonText.EnsureAscii(seq);
                 if (taxCount == 1)
                 {
                     refSeq = seq;
@@ -154,21 +154,6 @@ public sealed partial class BioNexus
 
     private static string PyNone(string? s) => s ?? "None";
 
-    // Seq(text) encodes ASCII
-    private static void EnsureAscii(string text)
-    {
-        int position = 0;
-        for (int i = 0; i < text.Length; i++, position++)
-        {
-            char c = text[i];
-            if (c <= 127)
-                continue;
-            int code = char.IsHighSurrogate(c) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]) ? char.ConvertToUtf32(c, text[i + 1]) : c;
-            string shown = PythonText.EscapeCodePoint(code);
-            throw new ArgumentException($"'ascii' codec can't encode character '{shown}' in position {position}: ordinal not in range(128)");
-        }
-    }
-
     // _replace_parenthesized_ambigs
     private static string ReplaceParenthesizedAmbigs(string seq, Dictionary<string, string> rev)
     {
@@ -215,7 +200,7 @@ public sealed partial class BioNexus
             throw new PythonTypeErrorException("argument of type 'NoneType' is not iterable");
         if (_matrix.ContainsKey(unique))
             throw new ArgumentException("ERROR. There is a discrepancy between taxlabels and matrix keys. Report this as a bug.");
-        EnsureAscii(sequence);
+        PythonText.EnsureAscii(sequence);
         _matrix[unique] = sequence;
         Ntax++;
         _taxLabels.Add(unique);

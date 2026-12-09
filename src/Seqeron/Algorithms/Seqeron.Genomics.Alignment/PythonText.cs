@@ -383,4 +383,35 @@ internal static class PythonText
             return (double)Math.Round(exact, 3, MidpointRounding.ToEven);
         return double.Parse(value.ToString("F3", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
     }
+
+    /// <summary><c>text.encode("ASCII")</c> as a check: a <c>UnicodeEncodeError</c> (an <see cref="ArgumentException"/> here) names the first run of non-ASCII code points ("character '\xe9' in position 3" or "characters in position 3-5").</summary>
+    internal static void EnsureAscii(string text)
+    {
+        int position = 0;
+        for (int i = 0; i < text.Length;)
+        {
+            int code = char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]) ? char.ConvertToUtf32(text[i], text[i + 1]) : text[i];
+            if (code <= 127)
+            {
+                i += code > 0xFFFF ? 2 : 1;
+                position++;
+                continue;
+            }
+
+            int first = code;
+            int run = 0;
+            while (i < text.Length)
+            {
+                int c = char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]) ? char.ConvertToUtf32(text[i], text[i + 1]) : text[i];
+                if (c <= 127)
+                    break;
+                i += c > 0xFFFF ? 2 : 1;
+                run++;
+            }
+
+            throw new ArgumentException(run == 1
+                ? $"'ascii' codec can't encode character '{EscapeCodePoint(first)}' in position {position}: ordinal not in range(128)"
+                : $"'ascii' codec can't encode characters in position {position}-{position + run - 1}: ordinal not in range(128)");
+        }
+    }
 }

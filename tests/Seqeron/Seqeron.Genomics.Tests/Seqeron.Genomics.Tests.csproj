@@ -202,6 +202,8 @@
     <EmbeddedResource Include="TestData\Alignment\alignio_extras_oracle.jsonl.gz" />
     <!-- B09 WP108 (F401, R15-7a items 1, 2, 6): Bio.Nexus.Nexus helpers (constant, cstatus, weighted_stepmatrix, crop_matrix, bootstrap, export_*, StepMatrix, combine), helper-named commands, non-terminating cases; scripts/alignment/generate_nexus_helpers_oracle.py. -->
     <EmbeddedResource Include="TestData\Alignment\nexus_helpers_oracle.jsonl.gz" />
+    <!-- B09 WP108 (F402, R15-7a items 3, 4): Location / Position fromstring, extract, big-integer positions; scripts/alignment/generate_seqfeature_text_oracle.py. -->
+    <EmbeddedResource Include="TestData\Alignment\seqfeature_text_oracle.jsonl.gz" />
     <!-- B09 WP106 (F397, R14-10c): Bio.SeqFeature locations / features and SeqRecord slicing / addition 1.88; scripts/alignment/generate_seqfeature_oracle.py. -->
     <EmbeddedResource Include="TestData\Alignment\seqfeature_oracle.jsonl.gz" />
     <!-- B09 WP67 (F308, R14-13): the 64 cases / 6 199 calls the user ran on Bio.Align.AlignInfo.SummaryInfo of Biopython 1.79 (handoff/R14-13-aligninfo-biopython179/returned). -->

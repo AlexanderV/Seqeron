@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 using System.Text;
 using System.Text.Json.Nodes;
 
@@ -31,7 +32,7 @@ public enum PositionKind
 /// </summary>
 public sealed class Position
 {
-    private Position(PositionKind kind, long value, long left = 0, long right = 0, IReadOnlyList<Position>? choices = null)
+    private Position(PositionKind kind, BigInteger value, BigInteger left = default, BigInteger right = default, IReadOnlyList<Position>? choices = null)
     {
         Kind = kind;
         Value = value;
@@ -44,44 +45,44 @@ public sealed class Position
     public PositionKind Kind { get; }
 
     /// <summary><c>int(position)</c> (meaningless for <see cref="PositionKind.Unknown"/>).</summary>
-    public long Value { get; }
+    public BigInteger Value { get; }
 
     /// <summary>Within / between: the left bound.</summary>
-    public long Left { get; }
+    public BigInteger Left { get; }
 
     /// <summary>Within / between: the right bound.</summary>
-    public long Right { get; }
+    public BigInteger Right { get; }
 
     /// <summary>One-of: the possible positions.</summary>
     public IReadOnlyList<Position> Choices { get; }
 
     /// <summary><c>ExactPosition(value)</c>.</summary>
-    public static Position Exact(long value) => new(PositionKind.Exact, value);
+    public static Position Exact(BigInteger value) => new(PositionKind.Exact, value);
 
     /// <summary><c>UncertainPosition(value)</c>.</summary>
-    public static Position Uncertain(long value) => new(PositionKind.Uncertain, value);
+    public static Position Uncertain(BigInteger value) => new(PositionKind.Uncertain, value);
 
     /// <summary><c>UnknownPosition()</c>.</summary>
     public static Position Unknown() => new(PositionKind.Unknown, 0);
 
     /// <summary><c>BeforePosition(value)</c>.</summary>
-    public static Position Before(long value) => new(PositionKind.Before, value);
+    public static Position Before(BigInteger value) => new(PositionKind.Before, value);
 
     /// <summary><c>AfterPosition(value)</c>.</summary>
-    public static Position After(long value) => new(PositionKind.After, value);
+    public static Position After(BigInteger value) => new(PositionKind.After, value);
 
     /// <summary><c>WithinPosition(position, left, right)</c>.</summary>
     /// <exception cref="PythonRuntimeErrorException">Python's <c>RuntimeError</c>: the position is neither left nor right.</exception>
-    public static Position Within(long position, long left, long right)
+    public static Position Within(BigInteger position, BigInteger left, BigInteger right)
     {
         if (position != left && position != right)
-            throw new PythonRuntimeErrorException($"WithinPosition: {position} should match left {left} or right {right}");
+            throw new PythonRuntimeErrorException($"WithinPosition: {PythonInt.Str(position)} should match left {PythonInt.Str(left)} or right {PythonInt.Str(right)}");
         return new(PositionKind.Within, position, left, right);
     }
 
     /// <summary><c>BetweenPosition(position, left, right)</c>.</summary>
     /// <exception cref="InvalidOperationException">Python's <c>AssertionError</c>: the position is neither left nor right.</exception>
-    public static Position Between(long position, long left, long right)
+    public static Position Between(BigInteger position, BigInteger left, BigInteger right)
     {
         if (position != left && position != right)
             throw new InvalidOperationException("");
@@ -90,16 +91,16 @@ public sealed class Position
 
     /// <summary><c>OneOfPosition(position, choices)</c>.</summary>
     /// <exception cref="ArgumentException">The position is not one of the choices.</exception>
-    public static Position OneOf(long position, IEnumerable<Position> choices)
+    public static Position OneOf(BigInteger position, IEnumerable<Position> choices)
     {
         var list = choices.ToList();
         if (!list.Any(c => c.Kind != PositionKind.Unknown && c.Value == position))
-            throw new ArgumentException($"OneOfPosition: {position} should match one of [{string.Join(", ", list.Select(c => c.Repr()))}]");
+            throw new ArgumentException($"OneOfPosition: {PythonInt.Str(position)} should match one of [{string.Join(", ", list.Select(c => c.Repr()))}]");
         return new(PositionKind.OneOf, position, 0, 0, list);
     }
 
     /// <summary>The position shifted by <paramref name="offset"/> (<c>position + offset</c>).</summary>
-    public Position Add(long offset) => Kind switch
+    public Position Add(BigInteger offset) => Kind switch
     {
         PositionKind.Unknown => this,
         PositionKind.Within => Within(Value + offset, Left + offset, Right + offset),
@@ -109,7 +110,7 @@ public sealed class Position
     };
 
     /// <summary><c>position._flip(length)</c>: the position after the parent sequence is reversed.</summary>
-    public Position Flip(long length) => Kind switch
+    public Position Flip(BigInteger length) => Kind switch
     {
         PositionKind.Unknown => this,
         PositionKind.Within => Within(length - Value, length - Right, length - Left),
@@ -124,25 +125,25 @@ public sealed class Position
     public override string ToString() => Kind switch
     {
         PositionKind.Unknown => "UnknownPosition()",
-        PositionKind.Within => $"({Left}.{Right})",
-        PositionKind.Between => $"({Left}^{Right})",
-        PositionKind.Before => $"<{Value}",
-        PositionKind.After => $">{Value}",
+        PositionKind.Within => $"({PythonInt.Str(Left)}.{PythonInt.Str(Right)})",
+        PositionKind.Between => $"({PythonInt.Str(Left)}^{PythonInt.Str(Right)})",
+        PositionKind.Before => $"<{PythonInt.Str(Value)}",
+        PositionKind.After => $">{PythonInt.Str(Value)}",
         PositionKind.OneOf => "one-of(" + string.Join(",", Choices.Select(c => c.ToString())) + ")",
-        _ => Value.ToString(CultureInfo.InvariantCulture),
+        _ => PythonInt.Str(Value),
     };
 
     /// <summary><c>repr(position)</c>.</summary>
     public string Repr() => Kind switch
     {
         PositionKind.Unknown => "UnknownPosition()",
-        PositionKind.Within => $"WithinPosition({Value}, left={Left}, right={Right})",
-        PositionKind.Between => $"BetweenPosition({Value}, left={Left}, right={Right})",
-        PositionKind.Before => $"BeforePosition({Value})",
-        PositionKind.After => $"AfterPosition({Value})",
-        PositionKind.OneOf => $"OneOfPosition({Value}, choices=[{string.Join(", ", Choices.Select(c => c.Repr()))}])",
-        PositionKind.Uncertain => $"UncertainPosition({Value})",
-        _ => $"ExactPosition({Value})",
+        PositionKind.Within => $"WithinPosition({PythonInt.Str(Value)}, left={PythonInt.Str(Left)}, right={PythonInt.Str(Right)})",
+        PositionKind.Between => $"BetweenPosition({PythonInt.Str(Value)}, left={PythonInt.Str(Left)}, right={PythonInt.Str(Right)})",
+        PositionKind.Before => $"BeforePosition({PythonInt.Str(Value)})",
+        PositionKind.After => $"AfterPosition({PythonInt.Str(Value)})",
+        PositionKind.OneOf => $"OneOfPosition({PythonInt.Str(Value)}, choices=[{string.Join(", ", Choices.Select(c => c.Repr()))}])",
+        PositionKind.Uncertain => $"UncertainPosition({PythonInt.Str(Value)})",
+        _ => $"ExactPosition({PythonInt.Str(Value)})",
     };
 
     /// <summary>The Python class name of the position (<c>ExactPosition</c> ...).</summary>
@@ -159,13 +160,13 @@ public sealed class Position
     };
 
     /// <summary>The integer value of the position; the unknown position has none (Python raises <c>TypeError</c> when it is compared).</summary>
-    internal long Number => Kind == PositionKind.Unknown
+    internal BigInteger Number => Kind == PositionKind.Unknown
         ? throw new PythonTypeErrorException("'<' not supported between instances of 'UnknownPosition' and 'int'")
         : Value;
 
     /// <summary><c>int(position)</c>: the integer value; the unknown position is a <c>TypeError</c>.</summary>
     /// <exception cref="PythonTypeErrorException">The position is unknown ("int() argument must be a string, a bytes-like object or a real number, not 'UnknownPosition'").</exception>
-    public long ToInteger() => Kind == PositionKind.Unknown
+    public BigInteger ToInteger() => Kind == PositionKind.Unknown
         ? throw new PythonTypeErrorException("int() argument must be a string, a bytes-like object or a real number, not 'UnknownPosition'")
         : Value;
 
@@ -186,6 +187,12 @@ public sealed class PythonTypeErrorException(string message) : InvalidOperationE
 
 /// <summary>Python's <c>RuntimeError</c> raised by the fuzzy positions of Bio.SeqFeature.</summary>
 public sealed class PythonRuntimeErrorException(string message) : InvalidOperationException(message);
+
+/// <summary>Python's <c>AssertionError</c> of an <c>assert</c> statement.</summary>
+public sealed class PythonAssertionErrorException(string message = "") : InvalidOperationException(message);
+
+/// <summary><c>Bio.SeqFeature.LocationParserError</c> (a <c>ValueError</c>): a feature location text could not be parsed.</summary>
+public sealed class LocationParserException(string message) : ArgumentException(message);
 
 /// <summary>A location of Bio.SeqFeature: a <see cref="SimpleLocation"/> or a <see cref="CompoundLocation"/>.</summary>
 public interface ISeqLocation
@@ -209,22 +216,30 @@ public interface ISeqLocation
     IReadOnlyList<SimpleLocation> Parts { get; }
 
     /// <summary><c>location._shift(offset)</c>.</summary>
-    ISeqLocation Shift(long offset);
+    ISeqLocation Shift(BigInteger offset);
 
     /// <summary><c>location._flip(length)</c>.</summary>
-    ISeqLocation Flip(long length);
+    ISeqLocation Flip(BigInteger length);
 
     /// <summary><c>len(location)</c>: the letters covered (the gaps of a compound location are not counted).</summary>
     long Length { get; }
 
     /// <summary><c>list(location)</c>: the parent positions, strand aware.</summary>
-    IEnumerable<long> Positions();
+    IEnumerable<BigInteger> Positions();
 
     /// <summary><c>value in location</c>.</summary>
-    bool Contains(long value);
+    bool Contains(BigInteger value);
 
     /// <summary><c>repr(location)</c>.</summary>
     string Repr();
+
+    /// <summary><c>location.strand = value</c> on a copy (a compound location sets every part).</summary>
+    /// <exception cref="ArgumentException">The strand is not +1, -1, 0 or null.</exception>
+    ISeqLocation WithStrand(int? strand);
+
+    /// <summary><c>location.extract(parent_sequence, references)</c>.</summary>
+    /// <exception cref="ArgumentException">A reference is needed but missing or unknown (<c>ValueError</c>); a reverse complement of non-ASCII text (<c>UnicodeEncodeError</c>).</exception>
+    PythonSeq Extract(PythonSeq parent, IReadOnlyDictionary<string, PythonSeq>? references = null);
 
     /// <summary><c>location == other</c>.</summary>
     bool SameAs(ISeqLocation? other);
@@ -251,7 +266,7 @@ public sealed class SimpleLocation : ISeqLocation
     }
 
     /// <summary>A location with exact positions.</summary>
-    public SimpleLocation(long start, long end, int? strand = null, string? reference = null, string? referenceDb = null)
+    public SimpleLocation(BigInteger start, BigInteger end, int? strand = null, string? reference = null, string? referenceDb = null)
         : this(Position.Exact(start), Position.Exact(end), strand, reference, referenceDb)
     {
     }
@@ -286,6 +301,27 @@ public sealed class SimpleLocation : ISeqLocation
     }
 
     /// <inheritdoc/>
+    public ISeqLocation WithStrand(int? strand) => new SimpleLocation(Start, End, strand, Ref, RefDb);
+
+    /// <inheritdoc/>
+    public PythonSeq Extract(PythonSeq parent, IReadOnlyDictionary<string, PythonSeq>? references = null)
+    {
+        if (!string.IsNullOrEmpty(Ref) || !string.IsNullOrEmpty(RefDb))
+        {
+            if (references is null || references.Count == 0)
+                throw new ArgumentException($"Feature references another sequence ({Ref ?? "None"}), references mandatory");
+            if (Ref is null || !references.TryGetValue(Ref, out var other))
+                throw new ArgumentException($"Feature references another sequence ({Ref ?? "None"}), not found in references");
+            parent = other;
+        }
+
+        var piece = parent.Slice(Start.ToInteger(), End.ToInteger());
+        if (piece.Kind == PythonSeqKind.MutableSeq)
+            piece = piece with { Kind = PythonSeqKind.Seq };
+        return Strand == -1 ? piece.ReverseComplement() : piece;
+    }
+
+    /// <inheritdoc/>
     public string Repr()
     {
         string optional = "";
@@ -299,10 +335,10 @@ public sealed class SimpleLocation : ISeqLocation
     }
 
     /// <inheritdoc/>
-    public ISeqLocation Shift(long offset) => !string.IsNullOrEmpty(Ref) || !string.IsNullOrEmpty(RefDb) ? this : new SimpleLocation(Start.Add(offset), End.Add(offset), Strand);
+    public ISeqLocation Shift(BigInteger offset) => !string.IsNullOrEmpty(Ref) || !string.IsNullOrEmpty(RefDb) ? this : new SimpleLocation(Start.Add(offset), End.Add(offset), Strand);
 
     /// <inheritdoc/>
-    public ISeqLocation Flip(long length)
+    public ISeqLocation Flip(BigInteger length)
     {
         if (!string.IsNullOrEmpty(Ref) || !string.IsNullOrEmpty(RefDb))
             return this;
@@ -311,31 +347,31 @@ public sealed class SimpleLocation : ISeqLocation
     }
 
     /// <inheritdoc/>
-    public long Length => End.ToInteger() - Start.ToInteger();
+    public long Length => PythonInt.ToLength(End.ToInteger() - Start.ToInteger());
 
     /// <inheritdoc/>
-    public IEnumerable<long> Positions()
+    public IEnumerable<BigInteger> Positions()
     {
         _ = Length;     // list(location) asks len() first
         return PositionsCore();
     }
 
-    private IEnumerable<long> PositionsCore()
+    private IEnumerable<BigInteger> PositionsCore()
     {
         if (Strand == -1)
         {
-            for (long i = End.Value - 1; i >= Start.Value; i--)
+            for (BigInteger i = End.Value - 1; i >= Start.Value; i--)
                 yield return i;
         }
         else
         {
-            for (long i = Start.Value; i < End.Value; i++)
+            for (BigInteger i = Start.Value; i < End.Value; i++)
                 yield return i;
         }
     }
 
     /// <inheritdoc/>
-    public bool Contains(long value)
+    public bool Contains(BigInteger value)
     {
         // value < self.start or value >= self.end (an unknown bound is a TypeError that names the operator)
         if (Start.Kind == PositionKind.Unknown)
@@ -395,30 +431,42 @@ public sealed class CompoundLocation : ISeqLocation
     public override string ToString() => $"{Operator}{{{string.Join(", ", _parts.Select(p => p.ToString()))}}}";
 
     /// <inheritdoc/>
+    public ISeqLocation WithStrand(int? strand) => new CompoundLocation(_parts.Select(p => (SimpleLocation)p.WithStrand(strand)), Operator);
+
+    /// <inheritdoc/>
+    public PythonSeq Extract(PythonSeq parent, IReadOnlyDictionary<string, PythonSeq>? references = null)
+    {
+        var pieces = new List<PythonSeq>();     // every part is extracted before the first addition
+        foreach (var part in _parts)
+            pieces.Add(part.Extract(parent, references));
+        return pieces.Aggregate(PythonSeq.Add);
+    }
+
+    /// <inheritdoc/>
     public string Repr() => $"CompoundLocation([{string.Join(", ", _parts.Select(p => p.Repr()))}], {PythonText.ReprString(Operator)})";
 
     /// <inheritdoc/>
-    public ISeqLocation Shift(long offset) => new CompoundLocation(_parts.Select(p => (SimpleLocation)p.Shift(offset)), Operator);
+    public ISeqLocation Shift(BigInteger offset) => new CompoundLocation(_parts.Select(p => (SimpleLocation)p.Shift(offset)), Operator);
 
     /// <inheritdoc/>
-    public ISeqLocation Flip(long length)
+    public ISeqLocation Flip(BigInteger length)
     {
         var source = _parts.All(p => p.Strand is null) ? Enumerable.Reverse(_parts) : _parts;
         return new CompoundLocation(source.Select(p => (SimpleLocation)p.Flip(length)), Operator);
     }
 
     /// <inheritdoc/>
-    public long Length => _parts.Sum(p => p.Length);
+    public long Length => PythonInt.ToLength(_parts.Aggregate(BigInteger.Zero, (sum, p) => sum + p.Length));
 
     /// <inheritdoc/>
-    public IEnumerable<long> Positions()
+    public IEnumerable<BigInteger> Positions()
     {
         _ = Length;     // list(location) asks len() first
         return _parts.SelectMany(p => p.Positions());
     }
 
     /// <inheritdoc/>
-    public bool Contains(long value) => _parts.Any(p => p.Contains(value));
+    public bool Contains(BigInteger value) => _parts.Any(p => p.Contains(value));
 
     /// <inheritdoc/>
     public bool SameAs(ISeqLocation? other) => other is CompoundLocation o && o._parts.Count == _parts.Count && o.Operator == Operator && _parts.Zip(o._parts).All(t => t.First.SameAs(t.Second));
@@ -438,7 +486,7 @@ public sealed class CompoundLocation : ISeqLocation
 
 /// <summary>
 /// <c>Bio.SeqFeature.SeqFeature</c> of Biopython 1.88 (B09 WP106, R14-10c): a location with type, identifier and qualifiers. <see cref="Shift"/> / <see cref="Flip"/> are <c>_shift</c> / <c>_flip</c> (the qualifiers are copied), <see cref="ToString"/> / <see cref="Repr"/> are
-/// <c>str()</c> / <c>repr()</c>, <see cref="SameAs"/> is <c>==</c>. Features are what <see cref="SeqRecord"/> slicing and addition move; <c>extract</c> and <c>translate</c> (they need the sequence code) are not modelled.
+/// <c>str()</c> / <c>repr()</c>, <see cref="SameAs"/> is <c>==</c>. Features are what <see cref="SeqRecord"/> slicing and addition move; <see cref="Extract"/> is <c>extract</c> (F402); <c>translate</c> (it needs the codon tables) is not modelled.
 /// </summary>
 public sealed class SeqFeature
 {
@@ -470,12 +518,17 @@ public sealed class SeqFeature
     /// <summary><c>feature.qualifiers</c>.</summary>
     public JsonObject Qualifiers { get; }
 
+    /// <summary><c>feature.extract(parent_sequence, references)</c>.</summary>
+    /// <exception cref="ArgumentException">The feature has no location ("The feature's .location is None. Check the sequence file for a valid location.") or the location fails (see <see cref="ISeqLocation.Extract"/>).</exception>
+    public PythonSeq Extract(PythonSeq parent, IReadOnlyDictionary<string, PythonSeq>? references = null)
+        => (Location ?? throw new ArgumentException("The feature's .location is None. Check the sequence file for a valid location.")).Extract(parent, references);
+
     /// <summary><c>feature._shift(offset)</c>: a copy with the location shifted.</summary>
     /// <exception cref="PythonAttributeErrorException">The feature has no location (Python's <c>AttributeError</c>).</exception>
-    public SeqFeature Shift(long offset) => new(Need("_shift").Shift(offset), Type, Id, Qualifiers);
+    public SeqFeature Shift(BigInteger offset) => new(Need("_shift").Shift(offset), Type, Id, Qualifiers);
 
     /// <summary><c>feature._flip(length)</c>: a copy for the reversed parent sequence of that length.</summary>
-    public SeqFeature Flip(long length) => new(Need("_flip").Flip(length), Type, Id, Qualifiers);
+    public SeqFeature Flip(BigInteger length) => new(Need("_flip").Flip(length), Type, Id, Qualifiers);
 
     private ISeqLocation Need(string member) => Location ?? throw new PythonAttributeErrorException($"'NoneType' object has no attribute '{member}'");
 

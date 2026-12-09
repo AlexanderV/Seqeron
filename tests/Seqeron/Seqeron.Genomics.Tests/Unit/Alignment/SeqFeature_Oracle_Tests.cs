@@ -92,7 +92,7 @@ public class SeqFeature_Oracle_Tests
     {
         ["str"] = Guard(() => loc.ToString()), ["repr"] = Guard(() => loc.Repr()), ["strand"] = loc.Strand, ["ref"] = loc.Ref, ["ref_db"] = loc.RefDb, ["parts"] = loc.Parts.Count,
         ["start"] = Guard(() => loc.Start.Repr()), ["end"] = Guard(() => loc.End.Repr()), ["len"] = Guard(() => loc.Length),
-        ["int_start"] = Guard(() => loc.Start.ToInteger()), ["int_end"] = Guard(() => loc.End.ToInteger()),
+        ["int_start"] = Guard(() => (long)loc.Start.ToInteger()), ["int_end"] = Guard(() => (long)loc.End.ToInteger()),
     };
 
     private static JsonNode FeatureSnapshot(SeqFeature f) => new JsonObject
@@ -141,7 +141,7 @@ public class SeqFeature_Oracle_Tests
                         ["shift"] = Guard(() => LocationSnapshot(loc.Shift(shift))),
                         ["flip"] = Guard(() => LocationSnapshot(loc.Flip(flip))),
                         ["contains"] = new JsonArray([.. row.GetProperty("probes").EnumerateArray().Select(p => (JsonNode?)Guard(() => loc.Contains(p.GetInt64())))]),
-                        ["list"] = Guard(() => loc.Length < 200 ? new JsonArray([.. loc.Positions().Select(v => (JsonNode?)JsonValue.Create(v))]) : null),
+                        ["list"] = Guard(() => loc.Length < 200 ? new JsonArray([.. loc.Positions().Select(v => (JsonNode?)JsonValue.Create((long)v))]) : null),
                     };
                 }
 

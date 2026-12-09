@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -16,13 +17,17 @@ public static class SeqFeatureJson
         ArgumentNullException.ThrowIfNull(position);
         return position.Kind switch
         {
-            PositionKind.Exact => JsonValue.Create(position.Value),
+            PositionKind.Exact => Num(position.Value),
             PositionKind.Unknown => new JsonObject { ["kind"] = "unknown" },
-            PositionKind.Within or PositionKind.Between => new JsonObject { ["kind"] = KindName(position.Kind), ["value"] = position.Value, ["left"] = position.Left, ["right"] = position.Right },
-            PositionKind.OneOf => new JsonObject { ["kind"] = "oneof", ["value"] = position.Value, ["choices"] = new JsonArray([.. position.Choices.Select(PositionToJson)]) },
-            _ => new JsonObject { ["kind"] = KindName(position.Kind), ["value"] = position.Value },
+            PositionKind.Within or PositionKind.Between => new JsonObject { ["kind"] = KindName(position.Kind), ["value"] = Num(position.Value), ["left"] = Num(position.Left), ["right"] = Num(position.Right) },
+            PositionKind.OneOf => new JsonObject { ["kind"] = "oneof", ["value"] = Num(position.Value), ["choices"] = new JsonArray([.. position.Choices.Select(PositionToJson)]) },
+            _ => new JsonObject { ["kind"] = KindName(position.Kind), ["value"] = Num(position.Value) },
         };
     }
+
+    private static JsonNode Num(BigInteger value) => value >= long.MinValue && value <= long.MaxValue ? JsonValue.Create((long)value) : JsonNode.Parse(value.ToString(System.Globalization.CultureInfo.InvariantCulture))!;
+
+    private static BigInteger? Big(JsonNode? node) => node is JsonValue && BigInteger.TryParse(node.ToJsonString(), System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : null;
 
     private static string KindName(PositionKind kind) => kind.ToString().ToLowerInvariant();
 
@@ -30,11 +35,11 @@ public static class SeqFeatureJson
     /// <exception cref="ArgumentException">The JSON is not a position.</exception>
     public static Position PositionFromJson(JsonNode? node)
     {
-        if (node is JsonValue v && v.TryGetValue<long>(out var exact))
+        if (Big(node) is { } exact)
             return Position.Exact(exact);
         var o = node as JsonObject ?? throw new ArgumentException("A position is an integer or an object {\"kind\", \"value\", ...}.");
         string kind = o["kind"]?.GetValue<string>() ?? throw new ArgumentException("A position object needs a kind.");
-        long Value() => o["value"]?.GetValue<long>() ?? throw new ArgumentException($"A '{kind}' position needs a value.");
+        BigInteger Value() => Big(o["value"]) ?? throw new ArgumentException($"A '{kind}' position needs a value.");
         switch (kind.ToLowerInvariant())
         {
             case "exact": return Position.Exact(Value());
@@ -42,8 +47,8 @@ public static class SeqFeatureJson
             case "unknown": return Position.Unknown();
             case "before": return Position.Before(Value());
             case "after": return Position.After(Value());
-            case "within": return Position.Within(Value(), o["left"]?.GetValue<long>() ?? throw new ArgumentException("A within position needs left and right."), o["right"]?.GetValue<long>() ?? throw new ArgumentException("A within position needs left and right."));
-            case "between": return Position.Between(Value(), o["left"]?.GetValue<long>() ?? throw new ArgumentException("A between position needs left and right."), o["right"]?.GetValue<long>() ?? throw new ArgumentException("A between position needs left and right."));
+            case "within": return Position.Within(Value(), Big(o["left"]) ?? throw new ArgumentException("A within position needs left and right."), Big(o["right"]) ?? throw new ArgumentException("A within position needs left and right."));
+            case "between": return Position.Between(Value(), Big(o["left"]) ?? throw new ArgumentException("A between position needs left and right."), Big(o["right"]) ?? throw new ArgumentException("A between position needs left and right."));
             case "oneof": return Position.OneOf(Value(), (o["choices"] as JsonArray ?? throw new ArgumentException("A oneof position needs choices.")).Select(PositionFromJson).ToList());
             default: throw new ArgumentException($"Unknown position kind '{kind}'.");
         }
