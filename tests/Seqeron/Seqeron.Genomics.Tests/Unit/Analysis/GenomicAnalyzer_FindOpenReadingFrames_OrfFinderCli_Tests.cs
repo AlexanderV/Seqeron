@@ -215,17 +215,30 @@ public class GenomicAnalyzer_FindOpenReadingFrames_OrfFinderCli_Tests
     {
         var oracle = Data.Value;
         var both = oracle.Configs.Values.Where(c => c.Circular == "01").ToList();
-        Assert.That(both, Has.Count.GreaterThanOrEqualTo(20), "option sets measured with -c true and -c false");
+        // Exact counts of the 260 option sets of the oracle (counted from the TSV with an independent script, WP103 / R15-4):
+        // 230 sets ran with -c false only ("0"), 28 with both -c true and -c false ("01"), 2 with -c true only ("1").
+        Assert.That(both, Has.Count.EqualTo(28), "option sets measured with -c true and -c false");
         var onlyTrue = oracle.Configs.Values.Where(c => c.Circular == "1").ToList();
-        Assert.That(onlyTrue.Count + both.Count, Is.GreaterThan(0));
+        Assert.That(onlyTrue, Has.Count.EqualTo(2), "option sets measured with -c true only");
+        Assert.That(oracle.Configs.Values.Count(c => c.Circular == "0"), Is.EqualTo(230), "option sets measured with -c false only");
         // Wrap-around ORFs (cut by the origin) do not exist in the output: no oracle ORF of a circular genome crosses the origin, i.e. every
         // ORF is a plain forward-coordinate span lo <= hi inside the sequence.
+        int circularRows = 0, circularOrfs = 0;
         foreach (var row in oracle.Rows.Where(r => r.SeqId.StartsWith("circular:", StringComparison.Ordinal) && r.Config.Circular != "0" && r.Orfs != "-"))
         {
             int length = oracle.Sequences[row.SeqId].Length;
+            circularRows++;
             foreach (var x in row.Orfs.Split(';').Select(x => x.Split(',')))
+            {
                 Assert.That(int.Parse(x[1]) <= int.Parse(x[2]) && int.Parse(x[2]) < length, Is.True, row.SeqId);
+                circularOrfs++;
+            }
         }
+
+        // The check above must not pass on an empty set: 2 102 rows with ORFs (122 circular sequences x the -c true option sets) hold 5 867 ORFs.
+        Assert.That(oracle.Sequences.Keys.Count(k => k.StartsWith("circular:", StringComparison.Ordinal)), Is.EqualTo(122), "circular sequences");
+        Assert.That(circularRows, Is.EqualTo(2102), "rows with ORFs of a circular genome measured with -c true");
+        Assert.That(circularOrfs, Is.EqualTo(5867), "ORFs of those rows");
     }
 
     #region Worked examples (values read from the oracle)

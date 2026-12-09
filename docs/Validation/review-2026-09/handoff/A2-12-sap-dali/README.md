@@ -1,8 +1,8 @@
-**STATUS: INTEGRATED (2026-11-23, B09.md F296)** - `returned/A2-12-out.zip`: the 130 `sap_real` rows are in `tcoffee_external_oracle.tsv` and locked by `SequenceAligner_TCoffeeSap_Tests` (glue `sap_pair` ported); the DaliLite v5 probe failed on a missing `dali.conf` and asked the wrong question (the glue calls DaliLite v3's `DaliLite -pairwise`): continued in `handoff/A2-12b-dali-sap-stderr` (AWAITING-USER).
+**STATUS: INTEGRATED (2026-11-23, B09.md F296)** - `returned/A2-12-out.zip`: the 130 `sap_real` rows are in `tcoffee_external_oracle.tsv` and locked by `SequenceAligner_TCoffeeSap_Tests` (glue `sap_pair` ported); the DaliLite v5 probe failed on a missing `dali.conf` and asked the wrong question (the glue calls DaliLite v3's `DaliLite -pairwise`): continued in `handoff/A2-12b-dali-sap-stderr` (INTEGRATED: WP71, F322; success path WP98, F389). Nothing in this package is open; the line below ("AWAITING THE USER'S RUN", 2026-11-19) is the original request, kept as history.
 
 # TEMPORARY hand-off package A2-12 - the real SAP 1.1.3 and DaliLite v5 next to t_coffee 13.41 (Docker, for the user's Mac)
 
-**STATUS: AWAITING THE USER'S RUN (2026-11-19).** Item A2-12 of `B09.md` (`sap_pair`, `fugue_pair`, `dali_pair`).
+**(superseded by the STATUS on line 1 (B09 WP71 F322 / WP98 F389); kept as dated history, NOT the current state)** **STATUS: AWAITING THE USER'S RUN (2026-11-19).** Item A2-12 of `B09.md` (`sap_pair`, `fugue_pair`, `dali_pair`).
 
 **What the audit machine does, and what is already done.** SAP, DaliLite and `fugueali` are not installed there (not in apt, PyPI or the reachable indexes; the sandbox also refuses to run
 a downloaded / compiled binary - this is why SAP and DaliLite need this package). T-Coffee 13.41 reacts to the absence in three different ways; all three are reproduced and tested

@@ -154,6 +154,25 @@ public class SequenceAligner_TopN_Tests
         Assert.That(differing, Is.EqualTo(MatcherTieRows), "the matcher lists that differ are exactly the committed tie rows");
     }
 
+    /// <summary>
+    /// WP103 / R15-4: the monotone check of <c>AssertValid</c> (non-increasing positive scores) says nothing about the values. For four rows of the oracle (the
+    /// 1-based line of <c>topn_oracle.tsv</c>, header = line 1) the whole score list is fixed here. The numbers were not read from this implementation: they are
+    /// the <c>topN</c> column, and the lists were recomputed from the definition with the full-recompute Waterman-Eggert reference of
+    /// <c>scripts/alignment/generate_topn_oracle.py</c> (<c>we</c>, run on each row: equal). Row 128 is all ties (eight alignments of 9: a tie must not end the list),
+    /// row 81 is affine with equal pairs (58, 58 and 52 x 4).
+    /// </summary>
+    [TestCase(26, "linear", "CAAGGCTAAGGC", new[] { 95, 94, 78, 73, 48, 43, 26, 25 })]
+    [TestCase(38, "linear", "CACCCAACA", new[] { 12, 9, 7, 6, 6, 4, 4, 4 })]
+    [TestCase(128, "linear", "AGGGGGGGGGCA", new[] { 9, 9, 9, 9, 9, 9, 9, 9 })]
+    [TestCase(81, "affine", "CAAACCCAAACCC", new[] { 58, 58, 52, 52, 52, 52, 47, 47 })]
+    public void TopN_ScoreListOfNamedOracleRow_IsExact(int line, string model, string seq1Prefix, int[] scores)
+    {
+        var r = Oracle.Value[line - 2];
+        Assert.That((r.Model, r.Seq1.StartsWith(seq1Prefix, StringComparison.Ordinal), r.MaxAlignments), Is.EqualTo((model, true, scores.Length)), Describe(r));
+        Assert.That(Entries(r.TopN).Select(e => Parse(e).Score), Is.EqualTo(scores.Select(x => (double)x)), "the reference column of the oracle");
+        Assert.That(TopN(r, r.MaxAlignments).Select(a => a.Score), Is.EqualTo(scores), Describe(r));
+    }
+
     [Test]
     public void CoOptimal_EqualsBiopythonCoOptimalSet_OnEveryOracleRow()
     {
@@ -351,7 +370,12 @@ public class SequenceAligner_TopN_Tests
         var top = SequenceAligner.LocalAlignTopN(big, big, (ScoringMatrix?)null, 2);
         Assert.That(top, Has.Count.EqualTo(2));
         Assert.That(top[0].Score, Is.EqualTo(5001));
-        Assert.That(top[1].Score, Is.GreaterThan(0).And.LessThan(5001));
+        // Exact: the first alignment takes every pair (i, i); the best alignment without them is the diagonal one off the main diagonal,
+        // 5000 matches (+1 each under SimpleDna; a path that crosses the main diagonal needs two gaps and loses two columns: at most 4997).
+        // Checked (WP103 / R15-4) against the independent full-recompute Waterman-Eggert reference of scripts/alignment/generate_topn_oracle.py
+        // (`we`, run on this very input: [5001, 5000], second alignment start (0, 1), end (4999, 5000)) and for n = 3 .. 200 (second score n - 1).
+        Assert.That(top[1].Score, Is.EqualTo(5000));
+        Assert.That((top[1].StartPosition1, top[1].StartPosition2, top[1].EndPosition1, top[1].EndPosition2), Is.EqualTo((0, 1, 4999, 5000)));
         var ex = Assert.Throws<ArgumentException>(() => SequenceAligner.LocalAlignCoOptimal(big, big));
         Assert.That(ex!.Message, Does.Contain("25,000,000"));
         Assert.Throws<ArgumentException>(() => SequenceAligner.LocalAlignAffineCoOptimal(big, big));
