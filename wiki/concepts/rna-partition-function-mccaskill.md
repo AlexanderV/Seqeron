@@ -6,9 +6,9 @@ sources:
   - docs/algorithms/RnaStructure/RNA_Partition_Function.md
   - docs/Evidence/RNA-PARTITION-001-Evidence.md
   - docs/Validation/reports/RNA-PARTITION-001.md
-source_commit: 18007bb74684cbe34dac3ee21116ec1f15bf37fb
+source_commit: 34cb07b19
 created: 2026-07-10
-updated: 2026-07-17
+updated: 2026-12-09
 graph:
   relationships:
     - predicate: relates_to
@@ -26,7 +26,7 @@ graph:
     - predicate: depends_on
       object: concept:rna-free-energy-turner-model
       source: rna-partition-001-evidence
-      evidence: "Z = Σ_P exp(−E(P)/RT) Boltzmann-weights structure free energies; ViennaRNA's default folding temperature is 37°C = 310.15 K, the Turner/NNDB standard (RT = 0.61626805 kcal/mol). The canonical McCaskill partition function consumes the Turner nearest-neighbour terms — though Seqeron's implementation uses a documented simplified fixed-per-pair E_bp energy model"
+      evidence: "Z = Σ_P exp(−E(P)/RT) Boltzmann-weights structure free energies; ViennaRNA's default folding temperature is 37°C = 310.15 K, the Turner/NNDB standard (RT = 0.61626805 kcal/mol). The canonical McCaskill partition function consumes the Turner nearest-neighbour terms — and Seqeron's implementation now runs on the full Turner 2004 model (fixed-per-pair E_bp model removed)"
       confidence: medium
       status: current
 ---
@@ -52,10 +52,18 @@ nested (pseudoknot-free) structures. The partition function is the Boltzmann-wei
 Z = Σ_P exp(−E(P)/RT)
 ```
 
-over all admissible structures `P`. When the per-pair energy `E_bp = 0`, every weight is 1 and `Z`
-simply **counts** the admissible structures.
+over all admissible structures `P`, with `E(P)` the **Turner 2004 nearest-neighbour loop energy** (d2
+dangles, the same `TurnerModel` evaluator the MFE folder and `CalculateFreeEnergy` use) — **not** a fixed
+energy per pair; the fixed-`E_bp` teaching model was **removed** (it only duplicated the engine). The
+engine is detailed in [[turner-mccaskill-partition-function]]; `temperature` (K) rescales every Turner
+parameter with its enthalpy (ViennaRNA `RESCALE_dG`), and long sequences are kept in range by the
+ViennaRNA `pf_scale` factor derived from the MFE.
 
 ## 2. Inside recursion (`Q` / `Q^b`)
+
+The skeleton below is the *unit-weight* McCaskill decomposition (every pair weight 1, so `Z` counts
+structures); the shipped engine runs the same unambiguous decomposition over the Turner loop grammar
+(`V`, `WM1`, `WM`, `W`) — see [[turner-mccaskill-partition-function]] and the algorithm doc §2.2.
 
 With `Q_ij := Z(P_ij)` the partition function of the sub-ensemble on `[i,j]`, and
 `Q^b_ij := Z(P^b_ij)` the sub-ensemble of structures in which `(i,j)` **is** paired:
@@ -82,7 +90,7 @@ where the **outside partition function** `O_kl` accumulates the ensemble *outsid
 O_kl = Q_{1,k-1}·Q_{l+1,n} + Σ_{i<k, j>l, CanPair(i,j), j−i>m} w·Q_{i+1,k-1}·Q_{l+1,j-1}·O_ij,  w = exp(−βE_bp)
 ```
 
-**Correction (crucial):** the external-only term `p^E_kl = (Q_{1,k-1}·Q^b_kl·Q_{l+1,n})/Z` is **wrong
+**Correction (crucial; shown on the unit-weight skeleton):** the external-only term `p^E_kl = (Q_{1,k-1}·Q^b_kl·Q_{l+1,n})/Z` is **wrong
 for nestable pairs** — a pair that can be enclosed by another gets probability strictly larger than its
 external term. E.g. `GGGAAACCC` P(2,6) = 6/20 = 0.30, not the external 1/20 = 0.05; `GGGGCCCC` P(1,5) =
 3/16, not 1/16. The outside recursion matches Boltzmann-weighted brute-force enumeration to machine
@@ -94,7 +102,14 @@ defect was corrected to the outside recursion, docs corrected, strict nested-pai
 
 ## 4. Worked oracles
 
-**Structure counting (`E_bp = 0`, min-loop m = 3, WC + GU pairing):**
+Current ViennaRNA-checked example (algorithm doc §7.1): `GGGAAAACCC` → MFE structure `(((....)))`, MFE
+−2.02, ensemble free energy −2.1535 (ViennaRNA `pf` −2.1529), `P(MFE)` 0.805, ensemble diversity 1.32.
+`Z`, every `P(i,j)`, MFE and `P(MFE)` are also checked against exhaustive enumeration scored by
+`CalculateFreeEnergy` (sequences ≤ 25 nt, INV-05). The tables below are the **historical flat-model
+(`E_bp`) oracles** that fixed the outside-recursion defect; the structure-count invariants are now
+verified by enumeration on the Turner model.
+
+**Structure counting (flat model, `E_bp = 0`, min-loop m = 3, WC + GU pairing):**
 
 | Sequence | `Z` (= # admissible structures) |
 |----------|--------------------------------|
@@ -121,21 +136,24 @@ kcal/mol): `p = 1` when structure energy = ensemble energy; `E_struct = −5`, `
 - **Every base-pair probability ∈ [0,1]** and symmetric `P[i,j] = P[j,i]` (one orientation stored).
 - **Per-base pairing sum ≤ 1** — `Σ_{(i,j): i=p or j=p} P(i,j) ≤ 1` (a base pairs with ≤ 1 partner);
   verified over 300 random sequences (max single-base sum 0.983).
-- **Monotonicity** — lowering `E_bp` (more favourable pairing) strictly increases `Z`.
+- **Monotonicity (flat model)** — lowering `E_bp` strictly increased `Z`; today the invariants are `G ≤ MFE`, `P(MFE) = exp((G − E_mfe)/RT) ∈ (0,1]` and `P_unpaired(i) + Σ_j P(i,j) = 1`.
 - **Minimum loop** — pairs with `j − k ≤ m` are forbidden (`Q^b = 0`), preventing sterically
   impossible hairpins; only Watson-Crick (A-U, G-C) and GU pairs contribute, all others `Q^b = 0`.
 
 ## 6. Implementation surface (RNA-PARTITION-001 primary spec)
 
 The canonical per-algorithm spec (`docs/algorithms/RnaStructure/RNA_Partition_Function.md`,
-Implementation Status **Simplified**) pins the entry points in
-`Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs`:
+Implementation Status **Production**, Turner 2004 d2, counterpart of ViennaRNA 2.7.2 `pf()`/`bpp()`/
+`mfe()`/`pr_structure()`/`mean_bp_distance()`/`centroid()`) pins the entry points in
+`RnaSecondaryStructure.PartitionFunction.cs` and `TurnerModel.cs`:
 
-- **`CalculatePartitionFunction(string sequence, double basePairEnergy = -1.0, double temperature = 310.15)`** —
-  McCaskill inside+outside DP; returns a record with `PartitionFunction` (`double`, `Z ≥ 1`) and
-  `BasePairProbabilities` (`IReadOnlyDictionary<(int I,int J),double>`, **0-based**, keys satisfy `i < j`,
-  one orientation stored, only pairs that can form). `basePairEnergy` is the fixed per-pair `E_bp`
-  (any real value); `temperature` is absolute K (**must be > 0**), with `R = 1.987 cal/(mol·K)`.
+- **`CalculatePartitionFunction(string sequence, int minLoopSize = 3, double temperature = 310.15)`** —
+  McCaskill inside+outside DP on the Turner model (the `basePairEnergy` argument is gone); returns a
+  `PartitionFunctionResult`: `PartitionFunction` (`Z ≥ 1`, +∞ beyond the double range),
+  `BasePairProbabilities` (**0-based**, `i < j`, only `P > 0`), `EnsembleFreeEnergy` (`−RT·ln Z`),
+  `LogPartitionFunction`, `UnpairedProbabilities`, `MfeStructure`/`MfeFreeEnergy`/`MfeProbability`,
+  `EnsembleDiversity`, `CentroidStructure`. `temperature` is absolute K (**must be > 0**, finite),
+  `RT = 1.98717·10⁻³·T`.
 - **`CalculateStructureProbability(double structureEnergy, double ensembleEnergy, double temperature)`** —
   scalar Boltzmann probability `exp(−βE_S)/exp(−βE_ens)` in **O(1)** (two exponentials).
 - **`GenerateRandomRna(int, double)` / `GenerateRandomRna(int, Random, double)`** — random RNA
@@ -148,22 +166,22 @@ its cell; `Z = Q[0,n-1]` in 0-based indexing. Base-pair probabilities use the **
 2026-06-16** to the outside recursion (see §3, [[rna-partition-001-report]]).
 
 **Preconditions / edge behaviour (no silent failure).** `null sequence` → `ArgumentNullException`;
-`temperature ≤ 0` → `ArgumentOutOfRangeException`; **empty sequence → `Z = 1`** with an empty probability
+`temperature ≤ 0`, NaN or ∞ → `ArgumentOutOfRangeException`; very cold (< ≈ 5 K) → ground state
+(`G = MFE`, `P(MFE) = 1`); **empty sequence → `Z = 1`** with an empty probability
 map (only the empty structure); `"AAAA"` (no admissible pair) → `Z = 1`; `"GC"` (span ≤ m only) → `Z = 1`.
 The sequence is upper-cased internally, `T` is treated as `U`, and only A-U, G-C, and G-U pairs are
-admissible.
+admissible (N / IUPAC / gaps never pair).
 
 **Reuse / non-use decisions.** The implementation deliberately does **not** use the repository suffix
 tree — this is a numerical DP over base-pairing Boltzmann weights, not a substring search, so the suffix
 tree is **N/A**. Not implemented: pseudoknotted ensembles (out of scope, see [[rna-pseudoknot-prediction]])
-and — on *this* concept — a full Turner-parameter partition function. The full-Turner engine **is**
-implemented as the distinct sibling unit [[turner-mccaskill-partition-function]] (same McCaskill
-formalism over the Turner-2004 nearest-neighbour model, adding per-base unpaired probabilities,
-ensemble free energy, and RNAplfold-style region accessibility); users needing production
-thermodynamic ensembles beyond that should rely on ViennaRNA `RNAfold -p`.
+and ViennaRNA's `SMOOTH()` dangle weights (≤ 0.017 kcal/mol per exterior end). The sibling unit
+[[turner-mccaskill-partition-function]] covers the same engine's per-base unpaired probabilities and
+RNAplfold-style region/windowed accessibility.
 
-**Performance baseline (Phase 8).** `CalculatePartitionFunction` on a random length-300 RNA
-(single-threaded, .NET, Release) completes well under 1 second; the O(n³) growth dominates.
+**Performance baseline.** Measured (Release, one thread, MFE + inside + outside): n = 200 0.2 s, 500
+1.3 s, 1000 6.5 s, 2000 52 s (ViennaRNA 2.7.2: 0.9 / 4.6 / 29 s for 500 / 1000 / 2000); memory is nine
+`n×n` double arrays ≈ 290 MB at n = 2000.
 
 ## 7. Scope, relationships, and assumptions
 
@@ -175,12 +193,12 @@ McCaskill/ViennaRNA partition function consumes the Turner nearest-neighbour ter
 37 °C = 310.15 K is the Turner/NNDB standard). It builds on the [[rna-base-pairing]] Watson-Crick + G-U
 wobble pairing rule and shares the pseudoknot-free nesting convention with the whole family.
 
-**One documented assumption — simplified per-pair energy model.** Seqeron computes `Z` with a fixed
-per-base-pair energy `E_bp` (the Freiburg teaching model) rather than the full Turner 2004
-nearest-neighbour loop energies used by ViennaRNA. This is a simplification of the **energy model
-only** — the recurrence (`Q`, `Q^b`, `Z = Q₁ₙ`), the base-pair-probability formula, and all structural
-invariants (Z ≥ 1, probabilities in [0,1], normalisation, symmetry, monotonicity in `E_bp`) are fully
-conformant with McCaskill 1990. Exact Turner-parameter ensemble energies are out of scope.
+**No energy-model simplification remains.** The earlier fixed per-pair `E_bp` (Freiburg teaching model)
+simplification was **removed** in the B12 review: `Z` is computed on the full Turner 2004 nearest-neighbour
+model, so `G ≤ MFE` and `P(MFE)` hold at every temperature. Two documented reference differences remain
+(algorithm doc §5.4): ViennaRNA `pf()` weights exterior dangles with `SMOOTH()` (`G` differs ≤ 0.017 kcal/mol per
+sequence end), and ViennaRNA's default parameter file rounds NNDB tables to 0.1 (`G` differs ≈ 0.1 mean /
+0.5 max from `fc.pf()` with that file). At `T ≠ 37 °C` the MFE is not truncated to 0.01 as ViennaRNA's is.
 
 **No source contradictions** — McCaskill 1990, the MIT 18.417 slides, the Freiburg teaching tool, and
 ViennaRNA agree on the recurrence, the Boltzmann probability form, and the O(n³)/O(n²) complexity. The

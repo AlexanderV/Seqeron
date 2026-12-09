@@ -1,21 +1,21 @@
 ---
 type: source
-title: "Evidence: RNA-PKRECURSIVE-001 (Recursive pknotsRG pseudoknot prediction — nested / multiple / over-arching knots)"
+title: "Evidence: RNA-PKRECURSIVE-001 (Recursive pknotsRG pseudoknot prediction — multiple / nested knots)"
 tags: [validation, rna]
 doc_path: docs/Evidence/RNA-PKRECURSIVE-001-Evidence.md
 sources:
   - docs/Evidence/RNA-PKRECURSIVE-001-Evidence.md
-source_commit: 562cd41454b50a8036d6440d5df044dff35a93c9
+source_commit: 34cb07b19
 ingested: 2026-07-10
 created: 2026-07-10
-updated: 2026-07-10
+updated: 2026-12-09
 ---
 
 # Evidence: RNA-PKRECURSIVE-001
 
 The validation-evidence artifact for test unit **RNA-PKRECURSIVE-001** — the **recursive-grammar
 extension** of the canonical single-knot predictor: predict the energetically optimal RNA structure
-that may contain **nested**, **multiple**, and **over-arching** pseudoknots, not just one. It is an
+that may contain **multiple** and **nested** pseudoknots (knots in the exterior loop, as multiloop branches, and inside knot loops), not just one. It is an
 instance of the templated per-algorithm [[algorithm-validation-evidence|evidence artifact]] pattern;
 the synthesizing concept is [[rna-pseudoknot-prediction]] (which this unit **enriches** — it is the
 `PredictStructurePseudoknot` sibling `RnaSecondaryStructure` method that realizes the recursion the
@@ -37,7 +37,8 @@ different regions and knots nested inside loops. Three realized capabilities:
 
 1. **Recursion into loops** — a loop *u*/*v*/*w* may itself contain a further knot.
 2. **Multiple knots** — the top level chains several knots along the sequence.
-3. **Over-arching (enclosing) helix** — an outer helix may span a knot held in its loop.
+3. **Knot as a multiloop branch** (cost K + **pkml 6.0**) — a closed stem encloses a knot only through a multiloop with ≥ 2 components. *(The earlier "over-arching helix over a knotted interior"
+   production is **not** part of the pknotsRG grammar and was removed.)*
 
 ## Sources (all as in RNA-PKPREDICT-001, re-used unchanged)
 
@@ -56,31 +57,32 @@ different regions and knots nested inside loops. Three realized capabilities:
 
 ## Energy model and excluded classes
 
-Energy is unchanged from the single-knot unit: **Turner NN stacking on both helices** + **9.0** knot
-initiation + **0.3** per unpaired loop nt + **0.0** per pair inside the knot. **Excluded** from this
+Energy is unchanged from the single-knot unit: the shared **Turner 2004** model for every nested term and both helices + **9.0** knot
+initiation + **0.3** per unpaired loop / bridging / bulged nt + **0.0** per pair inside the knot + **6.0** for a knot as a multiloop branch. **Excluded** from this
 canonical simple-recursive class (verbatim): "more complex knotted structures like **triple crossing
-helices or kissing hairpins** are excluded"; also bulged / unequal-length helices (canonization rule 1)
+helices or kissing hairpins** are excluded"; also helices with more than a single 1-nt bulge (the relaxed class admits one per helix)
 and chained / complex helix interactions.
 
-## Oracles and datasets (all fully derivable)
+## Review 2026-11-25 and audit WP-D — what changed
 
-- **Over-arching nested knot** — `AAAAAAAAGGGGAACCCCAACCCCAAGGGGUUUUUUUU` (38 nt): an A×8 5′ clamp +
-  the designed H-type + a U×8 3′ clamp, so an 8-bp outer A·U helix over-arches the inner knot in its
-  loop. Recursive structure `((((((((((((..[[[[..))))..]]]]))))))))`, **ΔG = −14.37 kcal/mol**,
-  `HasPseudoknot == true`, 1 crossing. The single-knot `PredictStructurePseudoknot` and plain MFE both
-  give −13.05 with `HasPseudoknot == false` (they cannot combine the outer helix **and** the inner
-  knot). The over-arching knot is recovered **only** by the recursive method (−14.37 < −13.05).
-- **Two separate knots** — an 80-nt sequence of two A·U-clamped copies of the designed H-type.
-  Recursive structure recovers **two** crossing H-type knots (`DetectPseudoknots` crossing-count 32),
-  **ΔG = −28.74**, `HasPseudoknot == true`; single-knot method and plain MFE both give −27.14 with
-  **no** knot. Both knots recovered only by the recursive method.
-- **No spurious knots** — plain hairpin `GGGGAAAACCCC` → recursive = MFE `((((....))))`, −5.28,
-  `HasPseudoknot == false`, 0 crossings; A·U run `AUAUAUAUAUAUAUAU` → `((((((....))))))`, −0.26, no
-  knot. Random sweep (seed 20260623, 150 seqs, len 12–38): recursive ΔG ≤ MFE ΔG for **all** (0
-  violations), 0 spurious knots.
-- **Single-knot parity** — `GGGGAACCCCAACCCCAAGGGG` (22 nt) → identical to
-  `PredictStructurePseudoknot`: `((((..[[[[..))))..]]]]`, −8.76, same pairs. Recursion does not
-  regress the single-knot case.
+**Stage A.** The previous `RecursivePkFolder` was not the pknotsRG recursion: an anchored interval memo calling `CalculateMfeStructure` per interval (6.9 s at 80 nt), a third "enclosing helix over a knotted interior"
+production that is not in `pknotsRG-mfe.lhs`, no knot as a multiloop branch (`pkml` +600, `Algebras.lhs`), the same energy omissions as RNA-PKPREDICT-001, and a duplicate knot scorer. The old "nested knot under an
+A·U helix" datasets (`AAAAAAAAGGGGAACCCCAACCCCAAGGGGUUUUUUUU` −14.37 / single −13.05; the 80-nt two-clamped-knots −28.74 / −27.14) tested a class that is **not** pknotsRG's and were **replaced**. The recursive
+mode is now the same `KnotLayer` engine with `NestedKnots = true`, on the shared `FillDp` / `TracebackMfe`, verified like the single-knot unit (0 energy differences in the recursive mode over 1 971 comparable
+sequences + 2 multiloop-knot cases of 62–64 nt vs the ViennaRNA-primitive oracle; recursive strictly below single for **98 of 809** designed sequences, 95 comparable and all equal; helix rules re-aligned with the
+compiled pknotsRG-mfe program in WP-D, relaxed 1-nt bulge default).
+
+## Oracles (values from the ViennaRNA-primitive oracle)
+
+| Case | Sequence | single | recursive |
+|---|---|---|---|
+| two knots side by side | `GGGGAACCCCAACCCCAAGGGGAAAGGGGAACCCCAACCCCAAGGGG` | −24.46 | **−27.52** (`((((..[[[[..))))..]]]]...((((..[[[[..))))..]]]]`) |
+| two knots, different size | `CCGCUUGGAGUGCGGAAACUCCUUUCGGAAGCCGUCCGUACGGC` | −18.85 | **−22.38** |
+| knot inside loop v | `GCCAGCGGCCUUACGGGAUAGGCAUACCCGGGCAACGC` | −11.56 | **−12.15** |
+| knot as multiloop branch | `CGCCCGGGCAAGGCGGGAAACCGCCAAGCGGGAGCCCCCCCCCGCCUGGGGGCAAGCCCGGGCG` | −43.46 (= MFE) | **−46.66** |
+| no knot pays off | `GGGGAAAACCCC` | −5.28 | −5.28 |
+
+Plus the 27 rows of `PknotsRgOracleData` and the exhaustive equality "recursive = single-knot optimum for 11–16 nt".
 
 ## Invariants
 
@@ -96,19 +98,8 @@ and chained / complex helix interactions.
 
 ## Deviations and assumptions
 
-1. **PARTIAL coverage of the full pknotsRG recursion (documented, not an invented parameter).** The
-   method realizes the recursive **class** — loops fold by the same recursive folder (a loop may
-   contain a further knot), the top level chains multiple knots, and an enclosing helix may over-arch a
-   knot. To stay tractable the H-type helices are enumerated by explicit start/end scan with maximal
-   extension (rules 1–2) rather than the full 4-boundary ADP yield-parser; a knot is left-anchored
-   within its interval before chaining; the enclosing-helix production is pursued only when the
-   enclosed region is itself knotted (otherwise the pseudoknot-free Zuker MFE already covers it). The
-   result is the faithful recursive class but **not** a guaranteed bit-identical reproduction of every
-   yield the reference O(n⁴) parser would explore.
-2. **Two-simultaneous-knot test cases are engineered, not random.** Two strong (G·C) H-type knots are
-   the genuine MFE **only** when each knot region is isolated (flanking A·U clamps suppress the more
-   stable cross-region nested alternative) — a property of the NN energy model, so the recovery is
-   asserted on the engineered isolated-clamp sequence, not on random input.
+The two earlier assumptions (PARTIAL coverage via an anchored scan + enclosing-helix production; engineered two-knot test cases) are **superseded**: the engine is the exact optimum of the full pknotsRG csr-PK grammar
+(relaxed class by default) over the shared Turner 2004 model, O(n⁴) / O(n²). Out of the grammar: kissing hairpins, chained helices, larger bulges, and a knot directly enclosed by a single helix (interior loop).
 
 **No source contradictions** — Reeder & Giegerich 2004/2007, the pknotsRG `Energy.lhs` source, and
 Antczak 2018 agree on the recursive class, the 9.0 / 0.3 / 0.0 penalties, the same-NN-model helix
