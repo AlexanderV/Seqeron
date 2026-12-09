@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.CalculateFlushCoaxialStacking",
-  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L980",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L893",
   "description": "Coaxial stacking energy (kcal/mol) for two RNA helices with no intervening unpaired bases (flush stack), from the Turner 2004 WC/GU stacking table.",
   "inputSchema": {
     "type": "object",

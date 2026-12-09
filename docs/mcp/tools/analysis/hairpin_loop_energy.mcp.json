@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.CalculateHairpinLoopEnergy",
-  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L664",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L665",
   "description": "Turner 2004 hairpin-loop free energy (kcal/mol): initiation by loop size plus terminal mismatch, with special tri/tetra/hexaloop, all-C and special-GU adjustments.",
   "inputSchema": {
     "type": "object",

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.ValidateDotBracket",
-  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2114",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2072",
   "description": "Validate that all bracket symbols in a dot-bracket string are balanced and family-matched, each bracket family ()/[]/{}/<> and each A-Z/a-z letter pair checked independently. Empty input is rejected at the MCP layer (the library accepts it as valid).",
   "inputSchema": {
     "type": "object",

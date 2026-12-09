@@ -1,5 +1,7 @@
 # Validation Report: RNA-PARTITION-001 — RNA Partition Function (McCaskill) & Boltzmann Structure Probability
 
+> **Superseded (B12 review 2026-12):** this report describes the former fixed-energy-per-pair model (`CalculatePartitionFunction(string, double, double)` with a `basePairEnergy` argument), which was replaced by McCaskill on the Turner 2004 d2 model with temperature rescaling (B12 F23-F27). Current behaviour: `docs/Evidence/RNA-PARTITION-001-Evidence.md` §8-§11, `docs/Validation/review-2026-09/B12.md`.
+
 - **Validated:** 2026-06-16   **Area:** RnaStructure
 - **Canonical method(s):** `RnaSecondaryStructure.CalculatePartitionFunction(string, double, double)`, `CalculateStructureProbability(double, double, double)`, `GenerateRandomRna(int[, Random], double)`
 - **Stage A verdict:** PASS-WITH-NOTES (one description defect found and fixed)

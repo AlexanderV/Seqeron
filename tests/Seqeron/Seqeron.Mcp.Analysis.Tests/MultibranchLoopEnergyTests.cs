@@ -40,4 +40,18 @@ public class MultibranchLoopEnergyTests
                 Is.EqualTo(8.55).Within(1e-9));
         });
     }
+
+    [Test]
+    public void MultibranchLoopEnergy_Efn2_AtTemperature_UsesNndbEnthalpies()
+    {
+        // NNDB efn2 a 9.25/38.9, b 0.91/12.9, c -0.63/-11.9, strain 3.14/27.1 (turner_2004_multi_branch.htm), dG(T) = dH - (dH - dG37)*T/310.15.
+        // Four helices, asymmetry capped at 2.0: dG37 8.55, dH 17.1 (NNDB 9.3 example) -> 9.5700 at 273.15 K, 7.0889 at 363.15 K.
+        Assert.Multiple(() =>
+        {
+            Assert.That(AnalysisTools.MultibranchLoopEnergy(4, 8, unpairedBetweenHelices: new[] { 2, 0, 1, 5 }, temperature: 273.15).Energy, Is.EqualTo(9.5700).Within(1e-4));
+            Assert.That(AnalysisTools.MultibranchLoopEnergy(4, 8, unpairedBetweenHelices: new[] { 2, 0, 1, 5 }, temperature: 363.15).Energy, Is.EqualTo(7.0889).Within(1e-4));
+            // Strained 3-way, gaps (1,0,0): dG37 11.1067, dH 38.9 -> 14.4223 at 273.15 K.
+            Assert.That(AnalysisTools.MultibranchLoopEnergy(3, 1, hasStrain: true, unpairedBetweenHelices: new[] { 1, 0, 0 }, temperature: 273.15).Energy, Is.EqualTo(14.4223).Within(1e-4));
+        });
+    }
 }

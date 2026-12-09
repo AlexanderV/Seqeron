@@ -1781,7 +1781,7 @@ public class AnnotationTools
         [Description("Optional ORF (CDS) length in nt (> 0); overrides the length derived from orfSequence")] double? orfLength = null,
         [Description("Optional count of cognate 8mer sites in the ORF (>= 0); overrides the count derived from orfSequence")] int? orf8mCount = null,
         [Description("Optional ORF sequence (RNA/DNA, any case, '-'/'.' gaps accepted); Len_ORF and ORF8m are derived as targetscan_count_8mers.pl does")] string? orfSequence = null,
-        [Description("Optional exact RNAplfold unpaired probability (0-1) of the site's 14-nt accessibility window; 0 or omitted ⇒ library estimate")] double? plfoldUnpairedProbability = null,
+        [Description("Optional exact RNAplfold unpaired probability (0-1) of the site's 14-nt accessibility window; 0 or omitted ⇒ computed by the library's RNAplfold -W 80 -L 40 -u 14 (windowed McCaskill)")] double? plfoldUnpairedProbability = null,
         [Description("Optional multi-species conservation input: newick OR targetScanBin (1-10), plus speciesWithSite, optional sigmoidParameters {b0,b1,b2,b3}")] ContextConservationInputDto? conservation = null)
     {
         if (string.IsNullOrEmpty(mRnaSequence))
@@ -2161,9 +2161,9 @@ public class AnnotationTools
             ctx.AuContent, ctx.NearStart, ctx.NearEnd, ctx.ContextScore);
     }
 
-    /// <summary>Site accessibility = McCaskill probability that the site is unpaired (Turner 2004).</summary>
+    /// <summary>Site accessibility = RNAplfold -W 80 -L 40 -u probability that the site is unpaired (Turner 2004 McCaskill).</summary>
     [McpServerTool(Name = "site_accessibility", Title = "miRNA — Site Accessibility", ReadOnly = true)]
-    [Description("miRNA target site accessibility: McCaskill partition-function probability that the whole site is unpaired (Turner 2004 parameters), folding a window of max(80, site length) nt centred on the site (RNAplfold -W 80 context). Range 0–1; higher ⇒ more accessible.")]
+    [Description("miRNA target site accessibility: probability that the whole site is unpaired by RNAplfold -W 80 -L 40 -u (site length) semantics (Bernhart 2006; ViennaRNA pfl_fold_up): Turner-2004 McCaskill partition function averaged over every 80-nt window holding the site, base pairs limited to a 40-nt span. A site longer than 80 nt (RNAplfold -u cannot exceed W) uses the canonical whole-sequence McCaskill region probability. Range 0–1; higher ⇒ more accessible.")]
     public static SiteAccessibilityResult SiteAccessibility(
         [Description("mRNA nucleotide sequence")] string mRnaSequence,
         [Description("0-based inclusive site start")] int siteStart,

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.CalculateMismatchCoaxialStacking",
-  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L992",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L909",
   "description": "Mismatch-mediated coaxial stacking energy (kcal/mol, NNDB Turner 2004): terminal mismatch - 2.1, plus -0.4 / -0.2 when the mismatch could form a Watson-Crick / G-U pair.",
   "inputSchema": {
     "type": "object",

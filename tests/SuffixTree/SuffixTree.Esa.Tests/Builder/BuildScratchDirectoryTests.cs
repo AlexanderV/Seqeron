@@ -42,7 +42,8 @@ public sealed class BuildScratchDirectoryTests
 
         internal string Ingest => Path.Combine(Root, "x.sesa.tmp.in");
 
-        internal string IngestLock => Path.Combine(Root, "x.sesa.tmp.in.lock");
+        /// <summary>The lock of the scratch directory of the target (S2.12c: <c>.tmp.scratch.lock</c>; it guards the ingest and the phases, and was called <c>.tmp.in.lock</c> since S2.12).</summary>
+        internal string ScratchLock => Path.Combine(Root, "x.sesa.tmp.scratch.lock");
 
         internal static string[] BystandersOnly => ["bystander-dir", "bystander.txt"];
 
@@ -220,6 +221,44 @@ public sealed class BuildScratchDirectoryTests
         first.GetAwaiter().GetResult();
         Assert.That(BuilderSupport.ReadAll(c.Target), Is.EqualTo(BuilderSupport.Reference(s_text)), "the first build completed with the reference container");
         Assert.That(Entries(s.Root), Is.EqualTo(ScratchCase.BystandersOnly));
+    }
+
+    [Test]
+    [HangLimit(120)]
+    public void TheLockOfTheScratchDirectory_IsCalledAfterTheScratch_AndIsTheFileThatIsHeldWhileTheBuildRuns_InTheDirectoryOfTheScratch()
+    {
+        // S2.12c, item 3: the name that S2.12 gave it (<name>.tmp.in.lock) says "the ingest"; since S2.12b it guards the whole scratch of the target (<name>.tmp.in and <name>.tmp.d)
+        using var s = new ScratchCase(s_text);
+        ResumeCase c = s.Case;
+        var seen = new Dictionary<string, (string[] Names, bool NewNameIsHeld, bool OldNameExists)>();
+        void Look(string point)
+        {
+            bool held;
+            try
+            {
+                using var probe = new FileStream(s.ScratchLock, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1);
+                held = false;
+            }
+            catch (IOException)
+            {
+                held = true; // the file is there and somebody holds it
+            }
+            catch (UnauthorizedAccessException)
+            {
+                held = true;
+            }
+            seen.TryAdd(point, (Entries(s.Root), held, File.Exists(Path.Combine(s.Root, "x.sesa.tmp.in.lock"))));
+        }
+        SesaBuilder.Build(c.Input, c.Target, Tiny(s) with { Hook = Look, LcpTrace = n => { if (n == "b2") Look("lcp:b2"); } });
+        Assert.That(seen.Keys, Does.Contain(SesaHooks.Scanned).And.Contain(SesaHooks.Packed).And.Contain("lcp:b2").And.Contain(SesaHooks.Checksummed));
+        foreach ((string point, (string[] names, bool newNameIsHeld, bool oldNameExists)) in seen)
+        {
+            Assert.That(names, Does.Contain("x.sesa.tmp.scratch.lock"), $"{point}: the lock of the scratch directory is in the scratch directory, beside the scratch that it guards");
+            Assert.That(newNameIsHeld, Is.True, $"{point}: the file x.sesa.tmp.scratch.lock is held by the build (an exclusive open of it is refused)");
+            Assert.That(oldNameExists || names.Contains("x.sesa.tmp.in.lock"), Is.False, $"{point}: no file of the old name x.sesa.tmp.in.lock");
+            Assert.That(names, Does.Contain("x.sesa.tmp.d").Or.Contain("x.sesa.tmp.in").Or.Contain("bystander.txt"), $"{point}: the scratch is in the same directory");
+        }
+        Assert.That(Entries(s.Root), Is.EqualTo(ScratchCase.BystandersOnly), "a build leaves no file of either name");
     }
 
     // ------------------------------------------------------------------ (b) the free space, per volume
@@ -435,7 +474,7 @@ public sealed class BuildScratchDirectoryTests
                 Assert.That(Entries(c.OutDir), Does.Not.Contain("x.sesa.tmp.d"), $"{label}: the state is not beside the target");
                 if (point != SesaHooks.Start && point != SesaHooks.Scanned && point != SesaHooks.Created) Assert.That(AllFiles(s.Sort), Does.Contain("state.json"), $"{label}: the state of the stages is in the scratch directory");
                 Assert.That(File.Exists(c.Lock), Is.False, label);
-                Assert.That(Directory.Exists(s.Ingest) || File.Exists(s.IngestLock), Is.False, $"{label}: the ingest and the lock are gone");
+                Assert.That(Directory.Exists(s.Ingest) || File.Exists(s.ScratchLock), Is.False, $"{label}: the ingest and the lock are gone");
                 SesaBuildResult r = SesaBuilder.Build(c.Input, c.Target, Tiny(s, resume: true));
                 Assert.That(BuilderSupport.ReadAll(c.Target), Is.EqualTo(BuilderSupport.Reference(s_text)), $"{label}: the container of an uninterrupted build");
                 bool expectResumed = point is not (SesaHooks.Start or SesaHooks.Scanned or SesaHooks.Created);
@@ -541,7 +580,7 @@ public sealed class BuildScratchDirectoryTests
                     },
                 };
                 Exception? e = BuilderSupport.Run(() => SesaBuilder.Build(input, c.Target, o));
-                if (point != SesaHooks.Start) Assert.That(during, Does.Contain("x.sesa.tmp.in").And.Contain("x.sesa.tmp.in.lock"), $"{kind}: the ingest is in the scratch directory while the input is scanned");
+                if (point != SesaHooks.Start) Assert.That(during, Does.Contain("x.sesa.tmp.in").And.Contain("x.sesa.tmp.scratch.lock").And.Not.Contain("x.sesa.tmp.in.lock"), $"{kind}: the ingest and the lock of the scratch directory (S2.12c: not the old name) are in the scratch directory while the input is scanned");
                 Assert.That(Entries(s.Root), Is.EqualTo(ScratchCase.BystandersOnly), $"{kind} {point}: nothing of the ingest or of the sort scratch is left");
                 Assert.That(Entries(c.OutDir), Is.EqualTo(point == "success" ? new[] { "x.sesa" } : []), $"{kind} {point}");
                 Assert.That(e is null, Is.EqualTo(point == "success"), BuilderSupport.Describe(e));

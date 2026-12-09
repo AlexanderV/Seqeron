@@ -132,7 +132,8 @@ internal static class LockStress
     /// <param name="holdMicroseconds">How long the holder stays inside.</param>
     /// <param name="tally">Where the cycle and a violation are written.</param>
     /// <param name="deadline">The timestamp after which a refusal is not retried.</param>
-    internal static void Cycle(string lockPath, SharedCounters shared, string who, long ticket, int holdMicroseconds, LockTally tally, long deadline)
+    /// <param name="handOff">Wait after the release until another party has taken the lock (the S2.12b form of the stress, which never let a third party near the file); false: take the next cycle at once, so that every party is at the file all the time (S2.12c).</param>
+    internal static void Cycle(string lockPath, SharedCounters shared, string who, long ticket, int holdMicroseconds, LockTally tally, long deadline, bool handOff = true)
     {
         long seq;
         SesaBuildLock held = Take(lockPath, deadline);
@@ -164,6 +165,7 @@ internal static class LockStress
         {
             held.Dispose();
         }
+        if (!handOff) return;
         // the hand-off: nobody but the straddling builder may touch the name until another party has taken the lock (or no other party runs)
         long limit = Stopwatch.GetTimestamp() + (Stopwatch.Frequency / 20);
         var wait = new SpinWait();
@@ -271,6 +273,46 @@ public sealed class BuildLockProtocolTests
         Assert.That(Task.WaitAll([.. workers], TimeSpan.FromSeconds(150)), Is.True, "the threads ended");
         child.AssertFinished(TimeSpan.FromSeconds(150), cycles);
         Assert.That(tally.Cycles, Is.EqualTo(cycles / threads * threads));
+        Assert.That(tally.Violations, Is.Zero, string.Join("\n", tally.Notes));
+        Assert.That(shared.Inside, Is.Zero);
+        Assert.That(File.Exists(lockPath), Is.False, "the last holder removed the name");
+    }
+
+    [Test]
+    [HangLimit(120)]
+    public void SixThreadsAllAtTheFileAtOnce_TakingAndGivingUpOneLockFileInALoop_NeverHoldItTogether_ThePartyThatCreatesTheNameInTheWindowIsCaught()
+    {
+        // S2.12c: the stress of S2.12b kept two parties at the file because three of them found the residual window of the protocol (a third party creates the name between the holder's removal of it and the next builder's question: about one cycle in 150) and
+        // the consequence of it, two builds of one target at once, is a crash of the process (a build writes through a mapping of a file that another build has truncated). The protocol asks after its open whether the name still names the file that it holds, by a token that it
+        // sets through its handle and reads through the name, so that a name that a third party made is not taken for its own: here every party is at the file all the time, no hand-off, no place to wait for.
+        const int threads = 6, cyclesPerThread = 2500;
+        using var dir = new TempDir();
+        string lockPath = dir.File("x.sesa.lock");
+        using SharedCounters shared = SharedCounters.Create(dir.File("shared.bin"));
+        var tally = new LockTally();
+        long deadline = Stopwatch.GetTimestamp() + (90 * Stopwatch.Frequency);
+        for (int t = 0; t < threads; t++) shared.Begin();
+        using var start = new Barrier(threads);
+        var workers = new List<Task>();
+        for (int t = 0; t < threads; t++)
+        {
+            int id = t;
+            workers.Add(Task.Factory.StartNew(() =>
+            {
+                try
+                {
+                    start.SignalAndWait();
+                    for (int i = 0; i < cyclesPerThread; i++) LockStress.Cycle(lockPath, shared, $"t{id}-{i}", (id * 100_000L) + i, 0, tally, deadline, handOff: false);
+                }
+                finally
+                {
+                    shared.End();
+                }
+            }, TaskCreationOptions.LongRunning));
+        }
+        Assert.That(Task.WaitAll([.. workers], TimeSpan.FromSeconds(110)), Is.True, "the threads ended");
+        TestContext.Out.WriteLine($"LOCK-STRESS-HOT cycles {tally.Cycles}, violations {tally.Violations}");
+        Assert.That(tally.Cycles, Is.EqualTo(threads * cyclesPerThread), "every cycle of every thread took the lock");
         Assert.That(tally.Violations, Is.Zero, string.Join("\n", tally.Notes));
         Assert.That(shared.Inside, Is.Zero);
         Assert.That(File.Exists(lockPath), Is.False, "the last holder removed the name");

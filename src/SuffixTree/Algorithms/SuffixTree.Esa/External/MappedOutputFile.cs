@@ -50,6 +50,9 @@ internal interface IReservationSource
     /// <summary>Bytes available to this process on the volume of <paramref name="directory"/>, or -1 when unknown. Never throws.</summary>
     long AvailableFreeBytes(string directory);
 
+    /// <summary>The volume that <paramref name="directory"/> lies on, as a name that is equal for two directories of one volume (the mount point), or null when it is not known. Never throws. The default says that it is not known.</summary>
+    string? VolumeOf(string directory) => null;
+
     /// <summary>
     /// Reserves the blocks of the range <c>[offset, offset + length)</c> of a file that already exists and has been extended over it (<see cref="MappedOutputFile.Grow"/>): the BCL can ask the file system for blocks only when
     /// it creates a file, so the default writes zeros into the range, which is the one way in managed code that works on every platform and every file system. A full disk is an <see cref="IOException"/>; the caller gives the
@@ -155,7 +158,7 @@ internal static class ZeroFill
 
 /// <summary>
 /// The real source: on Linux the BCL reserves the blocks with <c>fallocate</c> (<see cref="FileStreamOptions.PreallocationSize"/>, no P/Invoke; it raises "the disk was full" as an <see cref="IOException"/> and removes the file);
-/// the free space is <see cref="DriveInfo.AvailableFreeSpace"/> of the directory. Elsewhere <see cref="CanPreallocate"/> is false (the BCL has an equivalent on macOS and Windows that was not run here), so the explicit
+/// the free space is <see cref="DriveInfo.AvailableFreeSpace"/> of the directory and the volume is its mount point (<see cref="VolumeOf"/>). Elsewhere <see cref="CanPreallocate"/> is false (the BCL has an equivalent on macOS and Windows that was not run here), so the explicit
 /// fallback of <see cref="MappedOutputFile"/> applies.
 /// </summary>
 internal sealed class SystemReservationSource : IReservationSource
@@ -177,6 +180,73 @@ internal sealed class SystemReservationSource : IReservationSource
         {
             return -1;
         }
+    }
+
+    /// <summary>
+    /// The mount point of <paramref name="directory"/> (work package S2.12c), in managed code: the longest of the root names of <see cref="DriveInfo.GetDrives"/> that is a prefix of the full path of the directory (compared by path component, ordinally on Linux and
+    /// ignoring case elsewhere), after every symbolic link of the path that exists has been resolved (<see cref="Directory.ResolveLinkTarget"/>, the final target of each). A directory that does not exist yet has the volume of its nearest parent that does: the mount point is a prefix
+    /// of the path whether or not its last directories exist, and only a link that exists can lead elsewhere. Null when it is not known: no root name is a prefix (a platform whose drives list is empty), or anything threw (a path that is empty or has a NUL character, links that name each other,
+    /// a drives list that cannot be read): like <see cref="AvailableFreeBytes"/> it never throws.
+    /// </summary>
+    public string? VolumeOf(string directory)
+    {
+        try
+        {
+            string full = Canonical(Path.GetFullPath(directory));
+            string? best = null;
+            int bestLength = -1;
+            foreach (DriveInfo drive in DriveInfo.GetDrives())
+            {
+                string root = EndWithSeparator(drive.Name);
+                if (root.Length > bestLength && EndWithSeparator(full).StartsWith(root, MountComparison))
+                {
+                    best = drive.Name;
+                    bestLength = root.Length;
+                }
+            }
+            return best;
+        }
+#pragma warning disable CA1031 // an advisory question about the platform: whatever the platform throws (a path that is empty or has a NUL, links that name each other, a drives list that cannot be read) means "not known", and it never throws
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+            return null;
+        }
+    }
+
+    private static StringComparison MountComparison => OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+
+    private static string EndWithSeparator(string path) => path.Length > 0 && (path[^1] == Path.DirectorySeparatorChar || path[^1] == Path.AltDirectorySeparatorChar) ? path : path + Path.DirectorySeparatorChar;
+
+    /// <summary>The path with every link that exists in it resolved (the first one at a time, then the path that it gives is looked at again: a link can lead through another link). More than <see cref="MaxLinks"/> of them is an <see cref="IOException"/>.</summary>
+    private static string Canonical(string full)
+    {
+        string current = full;
+        for (int hops = 0; hops <= MaxLinks; hops++)
+        {
+            string? next = ResolveFirstLink(current);
+            if (next is null) return current;
+            current = next;
+        }
+        throw new IOException($"more than {MaxLinks} symbolic links in {full}");
+    }
+
+    private const int MaxLinks = 40;
+
+    private static string? ResolveFirstLink(string full)
+    {
+        string root = Path.GetPathRoot(full) ?? string.Empty;
+        string walked = root;
+        string[] parts = full[root.Length..].Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
+        for (int i = 0; i < parts.Length; i++)
+        {
+            walked = Path.Combine(walked, parts[i]);
+            var info = new DirectoryInfo(walked);
+            if (info.LinkTarget is null) continue;
+            FileSystemInfo target = info.ResolveLinkTarget(returnFinalTarget: true) ?? throw new IOException($"the link {walked} does not lead anywhere");
+            return Path.GetFullPath(Path.Combine([target.FullName, .. parts[(i + 1)..]]));
+        }
+        return null;
     }
 }
 
