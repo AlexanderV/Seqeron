@@ -107,7 +107,8 @@ public sealed class BuildLockIngestTests
             hold.AwaitReached();
             string spool = Path.Combine(scratch, "x.sesa.tmp.in", "spool.bin");
             Assert.That(File.Exists(spool), Is.True, "the first build is inside pass 1: its spool is on the disk");
-            Assert.That(File.Exists(Path.Combine(scratch, "x.sesa.tmp.in.lock")), Is.True, "and its ingest lock");
+            // S2.12c: the lock that guards the whole scratch of the target (the ingest and the phases) is called after the scratch: `<name>.tmp.scratch.lock` (it was `<name>.tmp.in.lock` since S2.12, a name that told a person who read the directory that it guarded the ingest only)
+            Assert.That(File.Exists(Path.Combine(scratch, "x.sesa.tmp.scratch.lock")), Is.True, "and the lock of its scratch directory");
             AssertRefusedAndNothingTouched([scratch, c.OutDir], () => EsaIndexBuilder.Build(IIndexInput.FromStream(new MemoryStream(Latin1(s_text))), c.Target, options), c.Target, c.Lock);
             Assert.That(File.Exists(spool), Is.True, "the spool of the build that holds the lock is still there");
         }
@@ -247,7 +248,7 @@ public sealed class BuildLockIngestTests
         string? scratch = withScratch ? scratchDir.Sub("scratch") : null;
         if (scratch is not null) Directory.CreateDirectory(scratch);
         var events = new List<string>();
-        var spy = new OrderSpyInput(c.Input, c.Lock, scratch is null ? null : Path.Combine(scratch, "x.sesa.tmp.in.lock"), events);
+        var spy = new OrderSpyInput(c.Input, c.Lock, scratch is null ? null : Path.Combine(scratch, "x.sesa.tmp.scratch.lock"), events); // S2.12c: the lock of the scratch directory was called x.sesa.tmp.in.lock
         SesaBuildOptions options = SesaRun.Tiny(2, 2) with { WorkDirectory = scratch, Hook = name => { if (name == endsAt) throw new InjectedFailureException(name); } };
         Exception? e = BuilderSupport.Run(() => SesaBuilder.Build(spy, c.Target, options));
         Assert.That(e is null, Is.EqualTo(endsAt == "success"), BuilderSupport.Describe(e));
