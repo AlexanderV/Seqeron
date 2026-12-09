@@ -390,6 +390,27 @@ public static partial class Minimap2Chaining
 {
     internal static int SeedIndexMidOcc(SeedIndex ix) => ix.MidOcc;
 
+    // the seed index of a part that was read from a prebuilt index (mm_idx_load): the minimizer table as stored, mid_occ from it
+    internal static SeedIndex CreateSeedIndexFromTable(Dictionary<ulong, List<ulong>> table, MinimapMapOptions o) => new() { Index = table, MidOcc = ResolveMidOcc(table, o.Seed) };
+
+    // mm_idx_stat: distinct minimizers, singletons and the sum of the occurrences of a minimizer table
+    internal static (int Distinct, int Singletons, ulong Occurrences) SeedIndexStat(SeedIndex ix)
+    {
+        int n1 = 0;
+        ulong sum = 0;
+        foreach (var l in ix.Index.Values)
+        {
+            sum += (ulong)l.Count;
+            if (l.Count == 1)
+                n1++;
+        }
+
+        return (ix.Index.Count, n1, sum);
+    }
+
+    // the table of minimizers and positions (for the index writer)
+    internal static Dictionary<ulong, List<ulong>> SeedIndexTable(SeedIndex ix) => ix.Index;
+
     /// <summary>
     /// <c>merge_hits</c> of map.c (<c>--split-prefix</c>): the hits of every index part of one fragment are concatenated (the target ids shifted by the number of targets of the earlier parts), the DP maxima re-estimated (<c>mm_update_dp_max</c>), the hits sorted, the
     /// primary / secondary marking and the mapping quality recomputed from the hits of all parts, and the pairing repeated with the fragment gap of the first part.

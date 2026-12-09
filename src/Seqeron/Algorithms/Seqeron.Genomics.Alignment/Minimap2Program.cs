@@ -7,12 +7,15 @@ namespace Seqeron.Genomics.Alignment;
 
 /// <summary>The outcome of <see cref="Minimap2Program.Run"/>: what the program would write to the standard output and to the standard error, and its exit status.</summary>
 /// <param name="StdOut">The standard output (PAF or SAM).</param>
-/// <param name="StdErr">The error and warning lines the program writes (the progress log <c>[M::...]</c> is not reproduced).</param>
+/// <param name="StdErr">The error and warning lines the program writes and, at the default verbosity (<c>-v 3</c>), its progress log <c>[M::...]</c> with the measured times (<see cref="Minimap2Log.Normalize"/>).</param>
 /// <param name="ExitCode">0, or 1 when the program stops with an error.</param>
 public sealed record Minimap2RunResult(string StdOut, string StdErr, int ExitCode)
 {
     /// <summary>The files the program writes (<c>-o FILE</c>: the output goes to the file, the standard output stays empty).</summary>
     public IReadOnlyDictionary<string, string> Files { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>The binary files the program writes: the index of <c>-d FILE</c> (<c>mm_idx_dump</c>).</summary>
+    public IReadOnlyDictionary<string, byte[]> BinaryFiles { get; init; } = new Dictionary<string, byte[]>();
 }
 
 /// <summary>
@@ -20,13 +23,15 @@ public sealed record Minimap2RunResult(string StdOut, string StdErr, int ExitCod
 /// values), <c>-x</c> applied first and cumulatively, <c>mm_check_opt</c> with the program's error texts and exit status, the reference and the query files (FASTA / FASTQ text as <c>kseq</c> reads it, with its quirks; one or two query files = paired reads, an interleaved
 /// file in fragment mode), <c>--junc-bed</c> / <c>--alt</c> files, the index in parts (<c>-I</c>: the reader takes sequences in mini-batches of <c>min(50 Mbases, -I)</c> and a part ends when the bases read exceed <c>-I</c>; every part is mapped on its own with the
 /// <c>mid_occ</c> of the first part, the SAM header has no <c>@SQ</c> lines), the <c>--split-prefix</c> merge of the hits of all parts (<c>merge_hits</c>), the SAM header (with the permuted command line in <c>@PG</c>), the verbosity of warnings and errors (<c>-v</c>) and the PAF / SAM
-/// output of <see cref="Minimap2Chaining"/>. The options that only select threads (<c>-t</c>), the mini-batch of the query reader (<c>-K</c>: the reads of one fragment are never split below 1 Mbase), the index dump (<c>-d</c>), the debug log on the standard error
+/// output of <see cref="Minimap2Chaining"/>. The options that only select threads (<c>-t</c>), the debug log on the standard error
 /// (<c>--print-qname --print-seeds --print-chains --print-aln-seq --no-kalloc --cap-kalloc</c>), <c>--bucket-bits</c> and <c>-2</c> have no effect on the standard output; <c>-o FILE</c> moves the output to <see cref="Minimap2RunResult.Files"/>. The progress log (<c>[M::...]</c>)
-/// is not reproduced. The program has no <c>--pe-ori</c> option in 2.26: the orientation of a pair is the preset's (<c>-x sr</c>: forward-reverse) or forward-forward.
+/// is written at the default verbosity with the measured times and memory. The index file (<c>-d</c>: <c>mm_idx_dump</c>) and the reading of a prebuilt index (<c>mm_idx_load</c>) are ported. The program has no <c>--pe-ori</c> option in 2.26: the orientation of a pair is the preset's (<c>-x sr</c>: forward-reverse) or forward-forward.
 /// </summary>
-public static class Minimap2Program
+public static partial class Minimap2Program
 {
     private const string Version = "2.26-r1175";
+
+    private static bool IsIndex(byte[] data) => data.Length >= 4 && data[0] == (byte)'M' && data[1] == (byte)'M' && data[2] == (byte)'I' && data[3] == 2;
 
     private static readonly (string Name, int HasArg, int Val)[] LongOptions =
     [
@@ -367,22 +372,21 @@ public static class Minimap2Program
         }
     }
 
-    /// <summary>The records of a FASTA / FASTQ text as <c>kseq</c> reads them (the name is the first word of the header, the comment the rest of the line; multi-line sequences; a <c>+</c> line starts the quality of a FASTQ record; a malformed FASTQ record ends the
-    /// reading as the program's reader does) with <c>U</c> converted to <c>T</c> as <c>mm_bseq</c> does.</summary>
-    public static IReadOnlyList<MinimapQuery> ReadSequences(string text) => ReadSequences(text, out _);
+    /// <summary>The records of a FASTA / FASTQ text as <c>kseq</c> reads them (the name is the first word of the header, the comment the rest of the line; multi-line sequences; a <c>+</c> line starts the quality of a FASTQ record) with <c>U</c> converted to <c>T</c> as
+    /// <c>mm_bseq</c> does. A malformed FASTQ record (quality of another length than the sequence) is an error of the reader that the program reports and goes on after: it gives no record.</summary>
+    public static IReadOnlyList<MinimapQuery> ReadSequences(string text) => [.. ReadEvents(text).Where(r => r is not null).Select(r => r!)];
 
-    internal static IReadOnlyList<MinimapQuery> ReadSequences(string text, out string? failedAfter)
+    // the calls of kseq_read on the text, in order: a record, or null for a call that returned -2 (a malformed FASTQ record; the next call goes on at the next header)
+    internal static List<MinimapQuery?> ReadEvents(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        failedAfter = null;
-        var records = new List<MinimapQuery>();
+        var events = new List<MinimapQuery?>();
         var ks = new KSeq(text);
         int ret;
-        while ((ret = ks.Read()) >= 0)
-            records.Add(new MinimapQuery(ks.Name, ConvertU(ks.Seq), ks.Qual.Length > 0 ? ks.Qual : null, ks.Comment.Length > 0 ? ks.Comment : null));
-        if (ret < -1)
-            failedAfter = records.Count > 0 ? records[^1].Name : "";
-        return records;
+        int guard = text.Length + 2;
+        while ((ret = ks.Read()) != -1 && guard-- > 0)
+            events.Add(ret >= 0 ? new MinimapQuery(ks.Name, ConvertU(ks.Seq), ks.Qual.Length > 0 ? ks.Qual : null, ks.Comment.Length > 0 ? ks.Comment : null) : null);
+        return events;
     }
 
     private static string ConvertU(string s)
@@ -409,7 +413,10 @@ public static class Minimap2Program
         internal string Warnings => WarningText.ToString();
         internal bool SplitPrefix;
         internal string? OutFile;
-        internal bool IdxNoSeq, DumpIndex;
+        internal bool IdxNoSeq;
+        internal string? DumpFile;
+        internal long MiniBatchSize = 500_000_000L;
+        internal int BucketBits = 14;
         internal int Threads = 3;
         internal long BatchSize = 8_000_000_000L;
         internal int Verbose = 3;
@@ -433,17 +440,31 @@ public static class Minimap2Program
     /// <param name="files">The text of the files named on the command line (the reference, the query files, <c>--junc-bed</c> and <c>--alt</c> files).</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The standard output, the error text and the exit status.</returns>
-    public static Minimap2RunResult Run(IReadOnlyList<string> args, IReadOnlyDictionary<string, string> files, CancellationToken cancellationToken = default)
+    public static Minimap2RunResult Run(IReadOnlyList<string> args, IReadOnlyDictionary<string, string> files, CancellationToken cancellationToken = default) =>
+        Run(args, files, new Dictionary<string, byte[]>(), cancellationToken);
+
+    /// <summary>
+    /// Run <c>minimap2</c> with the given command line; the files may also be binary (a prebuilt index <c>*.mmi</c> as the reference: <c>mm_idx_load</c>), and the index the program dumps with <c>-d FILE</c> (<c>mm_idx_dump</c>, one part after the other when the
+    /// reference is split with <c>-I</c>) is returned in <see cref="Minimap2RunResult.BinaryFiles"/>.
+    /// </summary>
+    /// <param name="args">The arguments after the program name: options and file names.</param>
+    /// <param name="files">The text of the text files named on the command line.</param>
+    /// <param name="binaryFiles">The bytes of the binary files named on the command line (looked up before <paramref name="files"/>).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The standard output, the error text (with the <c>[M::...]</c> progress log at the default verbosity; see <see cref="Minimap2Log"/> for its normalisation) and the exit status.</returns>
+    public static Minimap2RunResult Run(IReadOnlyList<string> args, IReadOnlyDictionary<string, string> files, IReadOnlyDictionary<string, byte[]> binaryFiles, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(binaryFiles);
         var p = new Parsed();
-        var r = RunCore(args, files, p, cancellationToken);
+        var r = RunCore(args, files, binaryFiles, p, cancellationToken);
         if (p.OutFile is { } f && f != "-")
             return r with { StdOut = "", Files = new Dictionary<string, string> { [f] = r.StdOut } };
         return r;
     }
 
-    private static Minimap2RunResult RunCore(IReadOnlyList<string> args, IReadOnlyDictionary<string, string> files, Parsed p, CancellationToken cancellationToken)
+    private static Minimap2RunResult RunCore(IReadOnlyList<string> args, IReadOnlyDictionary<string, string> files, IReadOnlyDictionary<string, byte[]> binaryFiles, Parsed p, CancellationToken cancellationToken)
     {
+        var clock = new Clock();
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(files);
         using var scope = AlignmentCancellation.Enter(cancellationToken);
@@ -489,17 +510,18 @@ public static class Minimap2Program
             var m = p.Map;
             switch (c)
             {
-                case 'w': p.Map = m with { Seed = m.Seed with { WindowSize = Atoi(a) } }; break;
-                case 'k': p.Map = m with { Seed = m.Seed with { KmerSize = Atoi(a) } }; break;
+                case 'w': p.Map = m with { Seed = m.Seed with { WindowSize = (short)Atoi(a) } }; break;           // mm_idxopt_t keeps k, w and bucket_bits in a short
+                case 'k': p.Map = m with { Seed = m.Seed with { KmerSize = (short)Atoi(a) } }; break;
                 case 'H': p.Map = m with { Seed = m.Seed with { HomopolymerCompressed = true } }; break;
                 case 'v': p.Verbose = Atoi(a); break;
                 case 'o':
                     if (a != "-")
                         p.OutFile = a;
                     break;
-                case 'd': p.DumpIndex = true; break;
+                case 'd': p.DumpFile = a; break;
                 case 't': p.Threads = Atoi(a); break;
-                case 'K': case '2': case 'x': break;
+                case 'K': p.MiniBatchSize = ParseNum(a); break;
+                case '2': case 'x': break;
                 case 320: p.IdxNoSeq = true; break;
                 case 'I': p.BatchSize = ParseNum(a); break;
                 case 'g': p.Map = m with { MaxGap = (int)ParseNum(a) }; break;
@@ -539,7 +561,8 @@ public static class Minimap2Program
 
                 case 302: p.Map = m with { HashSeed = Atoi(a) }; break;
                 case 306: case 309: p.Threads = 1; break;
-                case 303: case 304: case 300: case 349: case 352: break;
+                case 300: p.BucketBits = (short)Atoi(a); break;
+                case 303: case 304: case 349: case 352: break;
                 case 307: p.Map = m with { MaxChainSkip = Atoi(a) }; break;
                 case 339: p.Map = m with { MaxChainIterations = Atoi(a) }; break;
                 case 308: p.Map = m with { MinKswLength = Atoi(a) }; break;
@@ -715,13 +738,33 @@ public static class Minimap2Program
             return new Minimap2RunResult(p.Help ? Usage(o, p.Threads) : "", p.Help ? p.Warnings : p.Warnings + Usage(o, p.Threads), p.Help ? 0 : 1);
         if (o.ShortRead && positional.Count > 3)
             return new Minimap2RunResult("", p.Warnings + "[ERROR] incorrect input: in the sr mode, please specify no more than two query files.\n", 1);
-        if (!files.TryGetValue(positional[0], out string? refText))
+        // mm_idx_is_idx: a file that starts with the magic number "MMI\2" is a prebuilt index
+        byte[]? indexBytes = null;
+        string refText = "";
+        if (binaryFiles.TryGetValue(positional[0], out byte[]? refBytes))
+        {
+            if (IsIndex(refBytes))
+                indexBytes = refBytes;
+            else
+                refText = Encoding.UTF8.GetString(refBytes);
+        }
+        else if (files.TryGetValue(positional[0], out string? text))
+        {
+            if (text.StartsWith(MinimapIndexPart.Magic, StringComparison.Ordinal))
+                indexBytes = Encoding.UTF8.GetBytes(text);
+            else
+                refText = text;
+        }
+        else
+        {
             return new Minimap2RunResult("", p.Warnings + "[ERROR] failed to open file '" + positional[0] + "': No such file or directory\n", 1);
-        if (positional.Count < 2 && !p.DumpIndex)
+        }
+
+        if (indexBytes is null && positional.Count < 2 && p.DumpFile is null)
             return new Minimap2RunResult("", p.Warnings + "[ERROR] missing input: please specify a query file to map or option -d to keep the index\n", 1);
         _ = err;
         _ = nPos0;
-        return Execute(p, argv, positional, refText, files);
+        return Execute(p, argv, positional, indexBytes, refText, files, clock);
     }
 
     private static string? CheckOptions(Parsed p)
@@ -809,235 +852,5 @@ public static class Minimap2Program
         sb.Append("                 - sr - genomic short-read mapping\n");
         sb.Append("\nSee `man ./minimap2.1' for detailed description of these and other advanced command-line options.\n");
         return sb.ToString();
-    }
-
-    // mm_idx_gen: the index is built in parts; a part ends when the bases read so far exceed -I (default 8G), and the reader takes sequences in mini-batches of min(50 Mbases, -I) (the last sequence of a mini-batch is the one that
-    // reaches the size)
-    private static List<List<MinimapQuery>> SplitReference(IReadOnlyList<MinimapQuery> records, long batchSize)
-    {
-        var parts = new List<List<MinimapQuery>>();
-        long mini = Math.Min(50_000_000L, batchSize);
-        int pos = 0;
-        while (pos < records.Count)
-        {
-            var part = new List<MinimapQuery>();
-            long sumLen = 0;
-            while (sumLen <= batchSize)
-            {
-                long size = 0;
-                int before = part.Count;
-                while (pos < records.Count)
-                {
-                    var r = records[pos++];
-                    part.Add(r);
-                    size += r.Sequence.Length;
-                    if (size >= mini)
-                        break;
-                }
-
-                if (part.Count == before)
-                    break;
-                for (int i = before; i < part.Count; i++)
-                    sumLen += part[i].Sequence.Length;
-            }
-
-            parts.Add(part);
-        }
-
-        return parts;
-    }
-
-    // one entry of the temporary file of --split-prefix: the hits of one read (mm_err_fwrite of n_reg, rep_len, frag_gap, the hits and their extra data)
-    private sealed record SplitEntry(List<Minimap2Chaining.Reg> Regs, int RepLen, int FragGap, int MidOcc);
-
-    private static Minimap2RunResult Execute(Parsed p, string[] argv, List<string> positional, string refText, IReadOnlyDictionary<string, string> files)
-    {
-        var o = p.Map;
-        var oo = p.Out;
-        var sb = new StringBuilder();
-        var reference = ReadSequences(refText, out string? refFailed);
-        string RefWarning(string? after) => after is null ? "" : after.Length > 0 ? "[WARNING]\u001b[1;31m failed to parse the FASTA/FASTQ record next to '" + after + "'. Continue anyway.\u001b[0m\n" : "[WARNING]\u001b[1;31m failed to parse the first FASTA/FASTQ record. Continue anyway.\u001b[0m\n";
-        var parts = SplitReference(reference, p.BatchSize);
-        if (parts.Count == 0)
-            return new Minimap2RunResult("", p.Warnings, 0);
-        if (p.IdxNoSeq && o.Cigar && positional.Count > 1)
-            return new Minimap2RunResult("", p.Warnings + "[ERROR] the prebuilt index doesn't contain sequences.\n", 1);
-        // the program computes the output with every secondary hit present and filters them when printing (--secondary=no)
-        // mm_mapopt_update: the transcript-strand options switch the splice mode on
-        var mapOptions = o with { OutputSecondary = true, SplitPrefix = p.SplitPrefix, Splice = o.Splice || o.SpliceForward || o.SpliceReverse };
-        oo = oo with { NoSecondary = !o.OutputSecondary, ReadGroup = p.Rg };
-        string[] cl = argv.Skip(1).ToArray();
-        string?[] allNames = [.. reference.Select(r => (string?)r.Name)];
-        int[] allLengths = [.. reference.Select(r => r.Sequence.Length)];
-        if (oo.Sam)
-        {
-            var rgCheck = Minimap2Chaining.ParseReadGroupChecked(p.Rg, out string? rgError);
-            if (rgCheck is null)
-            {
-                // the header is printed without the read group line, then the program stops
-                sb.Append(Minimap2Chaining.FormatSamHeader(allNames, allLengths, p.Rg, cl, parts.Count == 1 && !p.SplitPrefix));
-                return new Minimap2RunResult(sb.ToString(), p.Warnings + (p.Verbose >= 1 ? rgError + "\n" : ""), 1);
-            }
-
-            if (parts.Count == 1 && !p.SplitPrefix)
-                sb.Append(Minimap2Chaining.FormatSamHeader(allNames, allLengths, p.Rg, cl));
-            else
-                sb.Append(Minimap2Chaining.FormatSamHeader(allNames, allLengths, p.Rg, cl, false));
-            if (parts.Count > 1 && !p.SplitPrefix && p.Verbose >= 2 && positional.Count > 1)
-                p.WarningText.Append("[WARNING]\u001b[1;31m For a multi-part index, no @SQ lines will be outputted. Please use --split-prefix.\u001b[0m\n");
-        }
-
-        if (positional.Count == 1)
-            return new Minimap2RunResult(sb.ToString(), p.Warnings, 0);
-        string? junc = null, alt = null;
-        if (p.JuncBed is not null)
-            files.TryGetValue(p.JuncBed, out junc);
-        if (p.AltList is not null)
-            files.TryGetValue(p.AltList, out alt);
-        var queryFiles = positional.Skip(1).ToList();
-        // a query file that cannot be opened stops the program after the files before it (fragment mode: before anything is mapped)
-        string? missing = queryFiles.FirstOrDefault(f => !files.ContainsKey(f));
-        if (missing is not null)
-        {
-            int firstBad = queryFiles.IndexOf(missing);
-            queryFiles = o.FragmentMode ? [] : queryFiles.Take(firstBad).ToList();
-        }
-        bool withQual = oo.Sam && !oo.NoQuality;
-        // the fragments of the mapping pass: every query file on its own, or in fragment mode all files together
-        List<List<MinimapQuery>> Group(List<List<MinimapQuery>> perFile, bool fragMode, bool pairFiles)
-        {
-            var result = new List<List<MinimapQuery>>();
-            if (!fragMode)
-            {
-                foreach (var f in perFile)
-                    foreach (var r in f)
-                        result.Add([r]);
-                return result;
-            }
-
-            var flat = new List<MinimapQuery>();
-            if (pairFiles)
-            {
-                int n = perFile.Min(x => x.Count);
-                for (int k = 0; k < n; k++)
-                    foreach (var x in perFile)
-                        flat.Add(x[k]);
-            }
-            else
-            {
-                flat.AddRange(perFile[0]);
-            }
-
-            for (int i = 1, j = 0; i <= flat.Count; ++i)
-            {
-                if (i == flat.Count || !Minimap2Chaining.QnameSame(flat[i - 1].Name, flat[i].Name))
-                {
-                    result.Add(flat.GetRange(j, i - j));
-                    j = i;
-                }
-            }
-
-            return result;
-        }
-
-        List<MinimapQuery> Prepare(IReadOnlyList<MinimapQuery> reads) => [.. reads.Select(q => withQual || q.Quality is null ? q : q with { Quality = null })];
-        var queryFailed = new List<string?>();
-        var perFileReads = queryFiles.Select(f =>
-        {
-            var reads = ReadSequences(files[f], out string? failed);
-            queryFailed.Add(failed);
-            return Prepare(reads);
-        }).ToList();
-        if (perFileReads.Count == 0)
-            perFileReads.Add([]);
-        // map_file_frag: one file at a time unless the fragment mode is on; n files = n segments in the fragment mode
-        var mapFragments = !o.FragmentMode ? Group(perFileReads, false, false) : Group(perFileReads, true, perFileReads.Count > 1);
-        var perPartEntries = new List<List<SplitEntry>>();
-        int midOcc = o.Seed.MidOcc;
-        var ridShift = new List<int>();
-        int shift = 0;
-        foreach (var part in parts)
-        {
-            AlignmentCancellation.ThrowIfRequested();
-            string[] targets = [.. part.Select(r => r.Sequence)];
-            string?[] names = [.. part.Select(r => (string?)r.Name)];
-            if (part == parts[0])
-                p.WarningText.Append(RefWarning(refFailed));
-            if (p.Verbose >= 2)
-                foreach (var r in part)
-                    if (r.Sequence.Length == 0)
-                        p.WarningText.Append("[WARNING] the length database sequence '").Append(r.Name).Append("' is 0\n");
-            foreach (string? failed in queryFailed)
-                p.WarningText.Append(RefWarning(failed));
-            int[] lengths = [.. targets.Select(t => t.Length)];
-            // mm_mapopt_update sets mid_occ from the first part; the later parts use that value
-            var partOptions = mapOptions with { Seed = mapOptions.Seed with { MidOcc = midOcc } };
-            var mi = Minimap2Chaining.CreateIndex(targets, names, partOptions, junc, alt);
-            var seeds = Minimap2Chaining.CreateSeedIndex(targets, partOptions);
-            if (midOcc <= 0)
-                midOcc = Minimap2Chaining.SeedIndexMidOcc(seeds);
-            ridShift.Add(shift);
-            shift += targets.Length;
-            var entries = new List<SplitEntry>();
-            foreach (var frag in mapFragments)
-            {
-                AlignmentCancellation.ThrowIfRequested();
-                var fr = Minimap2Chaining.MapFragmentRegsWithIndex(mi, seeds, [.. frag.Select(q => q.Sequence)], partOptions, names, frag[0].Name, [.. frag.Select(q => q.Name)]);
-                if (p.SplitPrefix)
-                {
-                    for (int i = 0; i < frag.Count; i++)
-                        entries.Add(new SplitEntry(fr.Regs[i], fr.RepLens[i], fr.FragGap, fr.MidOcc));
-                }
-                else
-                {
-                    var result = Minimap2Chaining.ToResultWithIndex(fr, partOptions);
-                    sb.Append(Minimap2Chaining.FormatFragment(frag, result, names, lengths, targets, oo, o.Seed.QueryStrand));
-                }
-            }
-
-            perPartEntries.Add(entries);
-            if (missing is not null)
-                break;
-        }
-
-        if (p.SplitPrefix)
-        {
-            // mm_split_merge: the reads are read again (n_fp = the number of query files: more than one file means fragments of one read of every file) and merged with the stored hits in the order of storage
-            if (oo.Sam)
-                for (int i = 0; i < allNames.Length; i++)
-                    sb.Append("@SQ\tSN:").Append(allNames[i]).Append("\tLN:").Append(allLengths[i].ToString(CultureInfo.InvariantCulture)).Append('\n');
-            var mergeFragments = Group(perFileReads, o.FragmentMode || perFileReads.Count > 1, perFileReads.Count > 1);
-            int k = 0;
-            string[] noTargets = [];
-            foreach (var frag in mergeFragments)
-            {
-                int[] qlens = [.. frag.Select(q => q.Sequence.Length)];
-                var partFr = new List<Minimap2Chaining.FragRegs>();
-                foreach (var entries in perPartEntries)
-                {
-                    var regs = new List<Minimap2Chaining.Reg>[frag.Count];
-                    var reps = new int[frag.Count];
-                    int gap = 0, mid = 0;
-                    for (int i = 0; i < frag.Count; i++)
-                    {
-                        var e = entries[k + i];
-                        regs[i] = e.Regs;
-                        reps[i] = e.RepLen;
-                        gap = e.FragGap;
-                        mid = e.MidOcc;
-                    }
-
-                    partFr.Add(new Minimap2Chaining.FragRegs { Regs = regs, RepLens = reps, FragGap = gap, MidOcc = mid });
-                }
-
-                k += frag.Count;
-                var merged = Minimap2Chaining.MergeParts(partFr, ridShift, qlens, mapOptions);
-                sb.Append(Minimap2Chaining.FormatFragment(frag, Minimap2Chaining.ToResultWithIndex(merged, mapOptions), allNames, allLengths, noTargets, oo, o.Seed.QueryStrand));
-            }
-        }
-
-        if (missing is not null)
-            return new Minimap2RunResult(sb.ToString(), p.Warnings + (p.Verbose >= 1 ? "ERROR: failed to open file '" + missing + "': No such file or directory\n" : "") + "ERROR: failed to map the query file\n", 1);
-        return new Minimap2RunResult(sb.ToString(), p.Warnings, 0);
     }
 }

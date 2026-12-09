@@ -101,7 +101,10 @@ public static partial class Minimap2Chaining
             if (text is null)
                 return;
             int n = 0;
-            foreach (string line in text.Split('\n'))
+            var lines = text.Split('\n');
+            // ks_getuntil gives no line after the last line feed (the end of the file with nothing read)
+            int count = text.EndsWith('\n') || text.Length == 0 ? lines.Length - 1 : lines.Length;
+            foreach (string line in lines.Take(count))
             {
                 string l = line.TrimEnd('\r');
                 int e = 0;

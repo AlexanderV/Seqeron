@@ -106,6 +106,48 @@ public class Minimap2MapToolTests
     }
 
     [Test]
+    public void IndexDump_IsReturnedBase64_AndMappingFromItEqualsMappingFromTheFasta()
+    {
+        var dump = AlignmentTools.Minimap2Map(Reference, [], ["-d", "ref.mmi"]);
+        Assert.That(dump.ExitCode, Is.Zero);
+        Assert.That(dump.Output, Is.Empty);
+        byte[] bytes = Convert.FromBase64String(dump.IndexFiles!["ref.mmi"]);
+        Assert.That(System.Text.Encoding.ASCII.GetString(bytes, 0, 3), Is.EqualTo("MMI"));
+        Assert.That(bytes[3], Is.EqualTo(2));
+        Assert.That(dump.StandardError, Does.Contain("[M::mm_idx_gen::"));
+        Assert.That(dump.StandardError, Does.Contain("[M::main] Real time: "));
+
+        var fromFasta = AlignmentTools.Minimap2Map(Reference, [Query], ["-c"]);
+        var fromIndex = AlignmentTools.Minimap2Map("", [Query], ["-c"], referenceIndex: dump.IndexFiles["ref.mmi"]);
+        Assert.That(fromIndex.ExitCode, Is.Zero);
+        Assert.That(fromIndex.Output, Is.Not.Empty);
+        Assert.That(fromIndex.Output, Is.EqualTo(fromFasta.Output));
+        Assert.That(fromFasta.IndexFiles, Is.Null);
+    }
+
+    [Test]
+    public void IndexWithoutSequences_RefusesBaseLevelAlignment()
+    {
+        var dump = AlignmentTools.Minimap2Map(Reference, [], ["--idx-no-seq", "-d", "ref.mmi"]);
+        var r = AlignmentTools.Minimap2Map("", [Query], ["-c"], referenceIndex: dump.IndexFiles!["ref.mmi"]);
+        Assert.That(r.ExitCode, Is.EqualTo(1));
+        Assert.That(r.StandardError, Does.Contain("the prebuilt index doesn't contain sequences."));
+    }
+
+    [Test]
+    public void ReferenceIndex_NotBase64_Throws() =>
+        Assert.Throws<ArgumentException>(() => AlignmentTools.Minimap2Map("", [Query], referenceIndex: "not base64!"));
+
+    [Test]
+    public void NormalisedLog_HasNoTimes()
+    {
+        var r = AlignmentTools.Minimap2Map(Reference, [Query]);
+        string log = global::Seqeron.Genomics.Alignment.Minimap2Log.Normalize(r.StandardError);
+        Assert.That(log, Does.Contain("[M::worker_pipeline::T*C] mapped 1 sequences"));
+        Assert.That(log, Does.EndWith("Real time: T sec; CPU: T sec; Peak RSS: M GB\n"));
+    }
+
+    [Test]
     public void Arguments_AreValidated()
     {
         Assert.Throws<ArgumentException>(() => AlignmentTools.Minimap2Map("", [Query]));

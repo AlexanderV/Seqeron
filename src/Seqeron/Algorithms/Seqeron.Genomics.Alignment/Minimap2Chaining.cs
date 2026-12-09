@@ -637,6 +637,9 @@ public static partial class Minimap2Chaining
         _ => 4,
     };
 
+    // the 4-bit code of a base in the packed sequences of an index (mm_seq4_set of seq_nt4_table)
+    internal static int Nt4Code(char ch) => Nt4(ch);
+
     private static ulong Hash64(ulong key, ulong mask)
     {
         key = (~key + (key << 21)) & mask;
