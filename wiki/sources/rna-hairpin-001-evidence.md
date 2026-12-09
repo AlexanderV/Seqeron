@@ -5,10 +5,10 @@ tags: [validation, rna]
 doc_path: docs/Evidence/RNA-HAIRPIN-001-Evidence.md
 sources:
   - docs/Evidence/RNA-HAIRPIN-001-Evidence.md
-source_commit: 8346ce2d97d95f5b806caf203fd3d1dc19271cf5
+source_commit: 34cb07b19
 ingested: 2026-07-10
 created: 2026-07-10
-updated: 2026-07-10
+updated: 2026-12-09
 ---
 
 # Evidence: RNA-HAIRPIN-001
@@ -43,7 +43,8 @@ stacks of a [[rna-dot-bracket-notation|dot-bracket]] hairpin.
 ### Parameters worth pinning
 
 - **Hairpin initiation (kcal/mol):** 3→5.4, 4→5.6, 5→5.7, 6→5.4, 7→6.0, 8→5.5, 9→6.4, 10→6.5;
-  n>9 extrapolated `initiation(9) + 1.75·RT·ln(n/9)`.
+  3..30 are the NNDB `loop.txt` table (six entries — n = 15, 20, 22, 24, 27, 29 — are 0.1 below the rounded formula and are used as published); n>30
+  extrapolated `initiation(9) + 1.75·RT·ln(n/9)`.
 - **First-mismatch bonuses:** UU or GA −0.9; GG −0.8. **Special GU closure** −2.2 (applies only to a
   `G-U` closing pair, **not** `U-G`, preceded by two Gs — a documented asymmetry).
 - **All-C loop penalty:** 3-nt flat **+1.5** (C3); >3-nt linear `A·n + B` with A=+0.3/nt, B=+1.6.
@@ -66,10 +67,22 @@ stacks of a [[rna-dot-bracket-notation|dot-bracket]] hairpin.
 
 ## Corner cases
 
-- **Loops < 3 nt are prohibited** (no thermodynamic value defined — prohibitive energy).
+- **Loops < 3 nt are prohibited** (no thermodynamic value defined — the scalar evaluator returns the sentinel 100.0, and `CalculateFreeEnergy` / MCP `rna_structure_energy`
+  now **reject** such a structure with `ArgumentException`, as ViennaRNA `eval_structure` reports INF; before the fix `CalculateFreeEnergy("GGGAACCC","(((..)))")` = 93.48).
 - **3-nt loops** receive no first-mismatch term (only initiation + optional all-C penalty).
 - **Special-loop table overrides** the additive model when the closing pair + loop matches.
 - **Empty / single base-pair stem** contributes **0** stacking energy (P−1 stacks ⇒ 0 for P ≤ 1).
+
+## B12 systematic cross-check (2026-11-25): NNDB Turner 2004 vs ViennaRNA 2.7.2
+
+NNDB hairpin pages and tables were opened directly (formulae §5.1, examples §5.3, extrapolation §5.4, loop / terminal-mismatch / tri- / tetra- / hexaloop tables) together with
+ViennaRNA 2.7.2 `eval_hairpin.c`, `default.c`, `rna_turner2004.par`. Rule comparison: the 22 special loops are identical in NNDB and ViennaRNA (returned as the measured total, no extra AU/GU
+penalty); initiation 3..30 identical 28/28; n > 30 differs ≤ 0.01 (ViennaRNA truncates `⌊lxc37·ln(n/30)⌋`); NNDB's closing-pair AU/GU penalty 0.45 is counted in the **helix** (ViennaRNA folds a
+0.50 TerminalAU into `mismatchH`; one entry UA·A/G −0.5 vs NNDB −0.6); the special GU closure (−2.2: G(5′)-U(3′) closing pair preceded by two Gs, n > 3) and all-C loops are NNDB-only
+and implemented. Oracle: 160 500 hairpins — `CalculateHairpinLoopEnergy` vs an independent NNDB-file model **0 mismatches**; the engine hairpin term vs `eval_hp_loop` (NNDB-precision file)
++ NNDB-only terms **0 mismatches** (default file: 106 913 differ, all explained by TerminalAU 0.50 vs 0.45 and the UA·A/G entry); 17 `eval_structure` hairpin structures equal after NNDB-only
+terms (`CGGGGAAAGUCCG` −2.60 − 2.2 = −4.80 = NNDB §5.3). Gotcha recorded: `RNA.params_load()` followed by `fold_compound(seq)` without an explicit `md` silently reuses the cached
+default parameters — create fold compounds with `RNA.md()`. Stage A corrections: init(n > 9) is the table up to 30, not the formula; T is now read as U.
 
 ## Deviations and assumptions
 

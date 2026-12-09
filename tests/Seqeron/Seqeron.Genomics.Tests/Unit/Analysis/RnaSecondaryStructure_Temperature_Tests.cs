@@ -218,11 +218,12 @@ public class RnaSecondaryStructure_Temperature_Tests
         Assert.That(CalculateStemEnergy(seq, pairs, temperatureK), Is.EqualTo(expected).Within(Tol));
     }
 
-    // The 5'GGUC/3'CUGG three-stack has no published enthalpy: it is held at its NNDB 37 °C value −4.12 at every temperature.
-    [TestCase(273.15)]
-    [TestCase(333.15)]
-    [TestCase(363.15)]
-    public void StemEnergy_SpecialGgucStack_IsHeldAt37C(double temperatureK)
+    // The 5'GGUC/3'CUGG three-stack is rescaled with its NNDB enthalpy (dG37 -4.12, dH -30.80; Lu 2006 / NNDB GU pairs note b):
+    // dG(T) = dH - (dH - dG37)*T/310.15 (A5). Full coverage: RnaSecondaryStructure_NnndbTermsTemperature_Tests.
+    [TestCase(273.15, -7.3028)]
+    [TestCase(333.15, -2.1415)]
+    [TestCase(363.15, 0.4392)]
+    public void StemEnergy_SpecialGgucStack_IsRescaledWithNndbEnthalpy(double temperatureK, double expected)
     {
         const string seq = "GGUCAAAAGGUC";
         var pairs = new List<BasePair>();
@@ -231,7 +232,7 @@ public class RnaSecondaryStructure_Temperature_Tests
             int j = seq.Length - 1 - k;
             pairs.Add(new BasePair(k, j, seq[k], seq[j], GetBasePairType(seq[k], seq[j])!.Value));
         }
-        Assert.That(CalculateStemEnergy(seq, pairs, temperatureK), Is.EqualTo(-4.12).Within(1e-9));
+        Assert.That(CalculateStemEnergy(seq, pairs, temperatureK), Is.EqualTo(expected).Within(1e-4));
     }
 
     [Test]

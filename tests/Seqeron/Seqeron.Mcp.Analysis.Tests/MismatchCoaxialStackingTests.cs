@@ -35,4 +35,13 @@ public class MismatchCoaxialStackingTests
             Assert.That(AnalysisTools.MismatchCoaxialStacking("G", "C", "A", "U").Energy, Is.EqualTo(-4.0).Within(1e-9));
         });
     }
+
+    [Test]
+    public void MismatchCoaxialStacking_AtTemperature_UsesNndbEnthalpies()
+    {
+        // NNDB 8.4: A.U followed by GG: dG37 -0.8 - 2.1, dH -3.5 - 8.46 -> -3.9808 at 273.15 K, -1.3518 at 363.15 K.
+        Assert.That(AnalysisTools.MismatchCoaxialStacking("A", "U", "G", "G", 273.15).Energy, Is.EqualTo(-3.9808).Within(1e-4));
+        Assert.That(AnalysisTools.MismatchCoaxialStacking("A", "U", "G", "G", 363.15).Energy, Is.EqualTo(-1.3518).Within(1e-4));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnalysisTools.MismatchCoaxialStacking("A", "U", "G", "G", -5.0));
+    }
 }

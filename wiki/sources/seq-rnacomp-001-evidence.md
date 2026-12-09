@@ -5,10 +5,10 @@ tags: [validation, rna]
 doc_path: docs/Evidence/SEQ-RNACOMP-001-Evidence.md
 sources:
   - docs/Evidence/SEQ-RNACOMP-001-Evidence.md
-source_commit: 51ed4d23872ce7c6646683d002e13e9388412d53
+source_commit: 34cb07b19
 ingested: 2026-07-10
 created: 2026-07-10
-updated: 2026-07-10
+updated: 2026-12-09
 ---
 
 # Evidence: SEQ-RNACOMP-001
@@ -71,5 +71,7 @@ B(C,G,U)→V, D(A,G,U)→H, H(A,C,U)→D, V(A,C,G)→B, N(any)→N.
 One recorded item — a **non-correctness-affecting normalization**: recognized bases are returned
 **uppercase** (repo convention, per SEQ-COMP-001 MUST-02 and the method's XML remarks), whereas
 Biopython preserves case. Casing only; the complement identity is unchanged. All complement values are
-source-backed. **No source contradictions** — Biopython (`IUPACData.py`, `Seq.py`, docs),
+source-backed. **Re-verified 2026-09-28 (B01 review campaign)** against installed Biopython 1.88: `complement_rna(chr(i))` for i = 1..127 changes exactly the 26 letters `ABCDGHKMRTUVY` / `abcdghkmrtuvy`
+(X and all other ASCII unchanged; non-ASCII raises `UnicodeEncodeError`, whereas the repo passes it through); `complement_rna("ACGTUacgtuXYZxyz")` = `UGCAAugcaaXRZxrz`; the repo output is identical modulo the documented
+uppercase convention (exhaustive ASCII test and `RnaSequence.Complement` / `ReverseComplement` vectors added). **No source contradictions** — Biopython (`IUPACData.py`, `Seq.py`, docs),
 bioinformatics.org SMS, and the NC-IUB 1984 standard (Cornish-Bowden 1985, *NAR* 13(9):3021) agree.

@@ -4,9 +4,10 @@ title: "Turner-2004 McCaskill partition function (ensemble accessibility & Targe
 tags: [rna, algorithm]
 sources:
   - docs/algorithms/RnaStructure/Turner_McCaskill_Partition_Function.md
-source_commit: 18007bb74684cbe34dac3ee21116ec1f15bf37fb
+  - docs/Evidence/RNA-ACCESS-001-Evidence.md
+source_commit: 34cb07b19
 created: 2026-07-17
-updated: 2026-07-17
+updated: 2026-12-09
 ---
 
 # Turner-2004 McCaskill partition function (ensemble accessibility & TargetScan SA)
@@ -24,27 +25,24 @@ implemented in `RnaSecondaryStructure.cs` in `Seqeron.Genomics.Analysis`. See
 [[test-unit-registry]] for how the unit is tracked and [[algorithm-validation-evidence]] for the
 artifact pattern.
 
-## Why this is a distinct unit (not the simplified McCaskill page)
+## Relationship to the RNA-PARTITION-001 page (one engine, accessibility view)
 
-This is the **full-Turner sibling** of the simplified base-pair-counting
-[[rna-partition-function-mccaskill]] (RNA-PARTITION-001, `CalculatePartitionFunction`). That page
-documents the same McCaskill recurrence over a **fixed per-pair energy `E_bp`** (the Freiburg
-teaching model) and explicitly lists a *full Turner-parameter partition function* as **not
-implemented**. This unit is that missing engine — same pseudoknot-free structure space and Boltzmann
-formalism, but a genuinely different implementation:
+This is the **accessibility / ensemble-projection view** of the McCaskill engine documented on
+[[rna-partition-function-mccaskill]] (RNA-PARTITION-001, `CalculatePartitionFunction`). Both pages describe
+the **same** engine: McCaskill's inside + outside recursion over the full **Turner-2004** nearest-neighbour
+model (d2 dangles, shared `TurnerModel` evaluator with the MFE folder). The fixed-energy-per-pair
+(`E_bp`, Freiburg teaching) model that once made the two pages different units was **removed**; this page keeps
+what is specific here — per-base unpaired probabilities, ensemble free energy, **region accessibility**
+(RNAplfold semantics, whole-sequence and windowed) and the miRNA **SA** feature:
 
-| Aspect | Turner-2004 McCaskill (**this**) | Simplified McCaskill ([[rna-partition-function-mccaskill]]) |
+| Aspect | This page | [[rna-partition-function-mccaskill]] |
 |---|---|---|
-| Energy model | full **Turner-2004** NN (stacking, hairpin/internal/bulge init + mismatches, dangles, terminal-AU, multibranch `a/b/c`) | fixed `E_bp` per pair (teaching model) |
-| Entry points | `CalculateUnpairedProbabilities`, `CalculateRegionUnpairedProbability` | `CalculatePartitionFunction`, `CalculateStructureProbability` |
-| Outputs | `Z`, `P(i,j)`, **`p_unpaired`**, **`ΔG_ensemble`**, **region accessibility** | `Z`, `P(i,j)` |
-| Pair-prob method | **constrained re-folds** (`Z_require(i,j)/Z`), no outside recursion | full **outside** recursion `Q^b·O/Z` |
-| Complexity | `O(n⁵)` worst-case bpp, `O(n³)` for `Z`/`p_unpaired`/accessibility | `O(n³)` |
-| Application | miRNA **SA** feature (TargetScan context++) | structure counting / ensemble teaching oracles |
-
-Because it exposes distinct outputs, distinct entry points, a distinct implementation strategy, and
-a distinct application (SA), it is its own page rather than an implementation surface on the
-simplified concept.
+| Entry points | `CalculateUnpairedProbabilities`, `CalculateRegionUnpairedProbability` / `CalculateRegionOpeningEnergy`, `CalculateWindowedPartition` / `CalculateWindowedUnpairedProbabilities` | `CalculatePartitionFunction`, `CalculateStructureProbability` |
+| Outputs | `Z`, `P(i,j)`, **`p_unpaired`**, **`ΔG_ensemble`**, **region / windowed accessibility** | adds MFE structure + `P(MFE)`, ensemble diversity, centroid |
+| Pair-prob method | McCaskill **outside recursion** (`P = V·Ōv/Z`), no per-pair refold | same |
+| Temperature | every Turner parameter rescaled with its enthalpy (ViennaRNA `RESCALE_dG`) | same |
+| Complexity | `O(n³)` for `Z`, `P(i,j)`, `p_unpaired`, accessibility | `O(n³)` |
+| Application | miRNA **SA** feature (TargetScan context++) | ensemble / structure-probability queries |
 
 ## Boltzmann-weighted nearest-neighbour recurrences
 
@@ -56,8 +54,8 @@ The inside recursion mirrors the MFE Zuker recurrence under the substitution `mi
 - `WMexp` — the multibranch (multiloop) region.
 - `Wexp` — the external loop; the total partition function is `Z = Wexp(0, n−1)`.
 
-Constants: `β = 1/(RT)`, `RT = R·T` with `R ≈ 1.987×10⁻³ kcal/(mol·K)`, default `T = 310.15 K`
-(37 °C, the Turner/NNDB standard) so `RT = 0.61626805 kcal/mol`. Definitions:
+Constants: `β = 1/(RT)`, `RT = R·T` with `R = 1.98717×10⁻³ kcal/(mol·K)` (ViennaRNA `GASCONST`), default `T = 310.15 K`
+(37 °C, the Turner/NNDB standard) so `RT = 0.6163207755 kcal/mol`. Definitions:
 
 ```text
 Z            = Σ_{s∈Ω} exp(−β·E(s))          (Ω = pseudoknot-free structures)
@@ -68,33 +66,39 @@ p_unpaired(i)= 1 − Σ_j P(i,j)
 P([a..b] unpaired) = Z_open(a,b) / Z
 ```
 
-## Constrained-refold implementation (no outside recursion)
+## Outside recursion (no constrained refolds)
 
-Rather than a bespoke outside recursion (the route the simplified page uses for `P(i,j)`), this
-unit computes both marginals by **constrained re-folds of the same inside DP**:
-
-- `p_unpaired(i) = Z_forbid(i) / Z` — re-fill the inside matrices while forbidding position `i` from
-  pairing.
-- `P(i,j) = Z_require(i,j) / Z` — re-fill requiring the pair `(i,j)` with proper non-crossing
-  nesting.
-
-This guarantees the normalisation `Σ_j P(i,j) + p_unpaired(i) = 1` to floating-point precision
-(verified to ~1e-15) exactly, at the cost of one `O(n³)` fill per base (for `p_unpaired`) and per
-candidate pair (for `P(i,j)`) — hence the `O(n⁵)` worst case for the full base-pair-probability
-matrix. `Z`, `p_unpaired`, and region accessibility remain `O(n³)`; space is `O(n²)`.
+`P(i,j)` comes from McCaskill's **outside recursion** on the same unambiguous grammar as the inside fill
+(`P(i,j) = V(i,j)·Ōv(i,j)/Z`), and `p_unpaired(i) = 1 − Σ_j P(i,j)`, so `Σ_j P(i,j) + p_unpaired(i) = 1` to
+floating-point precision (exhaustive-enumeration test 1e-9). `Z`, `P(i,j)` and `p_unpaired` are all `O(n³)` time,
+`O(n²)` space — the earlier constrained-refold route (`Z_require/Z`, `O(n⁵)`) is gone. Details of the inside
+matrices (`V`, `WM1`, `WM`, `W`), scaling (`pf_scale`) and temperature rescaling are on
+[[rna-partition-function-mccaskill]].
 
 ## Region accessibility and the miRNA SA feature
 
 `CalculateRegionUnpairedProbability(seq, windowEnd, windowLength, …)` returns the **joint**
-probability that a whole window `[a..b]` is unpaired, `Z_open(a,b)/Z` — RNAplfold's `_lunp` row `i`,
-column `L` reports `P([i−L+1 .. i] unpaired)`. `MiRnaAnalyzer.ScoreTargetSiteContextPlusPlus` wires
-this into the TargetScan context++ **SA** term: for a seed-matched site it reads the accessibility
-of the **14-nt window ending 7 nt 3′ of the seed-match start** (7mer-A1 decrements the start by 1),
-`log10`-transforms it, and min-max scales by the verbatim Agarwal-2015 SA coefficients. The local
-fold uses a single `W = 80` context window (bases pair only within ±`L = 40`) — RNAplfold reference
-parameters `-L 40 -W 80 -u 20`. When the SA window does not fit the UTR, SA contributes 0 and is
-reported in `OmittedFeatures` (matching the perl reference's missing-`_lunp` → 0). This is the SA
-input consumed by [[mirna-target-site-prediction]]'s context++ scorer.
+probability that a whole window `[a..b]` is unpaired, `Z_open(a,b)/Z` (the same inside fill with every window
+base forbidden from pairing) — RNAplfold's `_lunp` row `i`, column `L`, reports `P([i−L+1 .. i] unpaired)`.
+`CalculateRegionOpeningEnergy` returns `−RT·ln P` (Kertesz 2007; MCP `rna_region_accessibility`). It is the
+**whole-sequence** ensemble quantity (RNAplfold `-u` with `W, L ≥ n`), checked against ViennaRNA 2.7.2 (hard-constraint
+ratio and `RNA.pfl_fold_up`: max |Δ| 0.0056 / 1.0e-3, the maximum being ViennaRNA's `SMOOTH()` end-dangle quirk); the
+joint probability is **not** the product of per-base `p_unpaired`.
+
+**Windowed (local) partition function — RNAplfold.** `CalculateWindowedPartition(seq, windowSize, maxBasePairSpan,
+maxUnpairedLength)` / `CalculateWindowedUnpairedProbabilities` (MCP `rna_windowed_accessibility`) implement the Bernhart 2006 local
+ensemble (ViennaRNA `pf_window.c`): per-window ensembles with pairs of span ≤ `L`, probabilities averaged over the windows that
+contain the pair / region, in band storage `O(n·(L+W+u))` (n = 1000, W = 80, L = 40, u = 14 in 0.24 s). Oracle `RNA.pfl_fold_up` /
+`pfl_fold` (240 random sequences, max |Δ| 0.0066); `W = L = n` equals the whole-sequence quantities. Numbers: Evidence RNA-ACCESS-001 §5
+(no wiki source page yet).
+
+`MiRnaAnalyzer.ScoreTargetSiteContextPlusPlus` wires accessibility into the TargetScan context++ **SA** term:
+for a seed-matched site it reads the accessibility of the **14-nt window ending 7 nt 3′ of the seed-match start**
+(7mer-A1 decrements the start by 1), `log10`-transforms it, and min-max scales by the verbatim Agarwal-2015 SA
+coefficients. The SA path still folds a single `W = 80` context window (bases pair only within ±`L = 40`) instead
+of calling the new sliding-window average — an **open B13 caller item** (RNAplfold reference `-L 40 -W 80 -u 20`).
+When the SA window does not fit the UTR, SA contributes 0 and is reported in `OmittedFeatures`. This is the SA input
+consumed by [[mirna-target-site-prediction]]'s context++ scorer.
 
 ## Contract
 
@@ -108,9 +112,10 @@ input consumed by [[mirna-target-site-prediction]]'s context++ scorer.
 | `UnpairedProbabilities` | `IReadOnlyList<double>` | `p_unpaired(i)`, one per position |
 | `EnsembleFreeEnergy` | `double` | `−RT·ln Z` (kcal/mol) |
 
-`CalculateRegionUnpairedProbability(...)` returns a single `double` — `P(window unpaired) ∈ [0,1]`.
+`CalculateRegionUnpairedProbability(...)` returns a single `double` — `P(window unpaired) ∈ [0,1]`
+(`CalculateRegionOpeningEnergy` its `−RT·ln P`; 0 when `P = 1`, +∞ if `P` underflows).
 Coordinates are **0-based inclusive**. Inputs: `minLoopSize` clamped to ≥ 3 (NNDB steric floor);
-`temperature` in absolute K, must be `> 0`; the accessibility window (0-based inclusive end +
+`temperature` in absolute K, must be `> 0` and finite; the accessibility window (0-based inclusive end +
 length > 0) must fit the sequence. DNA is accepted (`T` read as `U`), upper-cased internally.
 
 ## Invariants (test oracles)
@@ -125,12 +130,12 @@ length > 0) must fit the sequence. DNA is accepted (`T` read as `U`), upper-case
 ## Worked example (`GAAAC`)
 
 `GAAAC` can adopt only the open chain or the single hairpin closed by G(0)–C(4) over the 3-nt loop
-`AAA` (Turner hairpin energy 5.4 kcal/mol; G–C ⇒ no terminal-AU penalty), with `RT = 0.61626805`:
+`AAA` (Turner hairpin energy 5.4 kcal/mol; G–C ⇒ no terminal-AU penalty), with `RT = 0.6163207755`:
 
-- `Z = 1 + exp(−5.4/RT) = 1.0001565052764922`
-- `P(0,4) = exp(−5.4/RT)/Z = 0.00015648078642340854`
-- `p_unpaired(0) = p_unpaired(4) = 0.9998435192135765`; `p_unpaired(2) = 1`
-- `ΔG_ensemble ≈ −9.644×10⁻⁵ ≤ MFE = 0`
+- `Z = 1 + exp(−5.4/RT) = 1.0001566226391072` (`RT = 1.98717·310.15/1000 = 0.6163207755`)
+- `P(0,4) = exp(−5.4/RT)/Z = 0.00015659811229750914`
+- `p_unpaired(0) = p_unpaired(4) = 0.9998434018877025`; `p_unpaired(2) = 1`
+- `ΔG_ensemble ≈ −9.652×10⁻⁵ ≤ MFE = 0`
 - `CalculateRegionUnpairedProbability("GAAAC", 4, 5) = 1/Z` (only the open chain leaves the whole
   window unpaired).
 
@@ -145,16 +150,15 @@ SA window off the UTR end → SA = 0, listed in `OmittedFeatures`.
 Nearest-neighbour additivity of the Turner-2004 model (ensemble probabilities inherit any model
 error); **pseudoknot-free** only (crossing pairs are excluded from `Z` and accessibility — no NN
 ensemble model includes them, see [[rna-pseudoknot-detection]]); probabilities are
-**temperature-specific** (a different `T` re-weights the ensemble). The per-pair bpp refold is
-`O(n⁵)`, intended for the short windows SA uses, not genome-scale folding; the SA local fold is a
-single `W = 80` window rather than RNAplfold's full sliding-window average, so values can differ
+**temperature-specific** (a different `T` re-weights the ensemble); memory is `O(n²)`. The SA local fold in `MiRnaAnalyzer` is
+still a single `W = 80` window rather than RNAplfold's sliding-window average (available via the windowed API), so values can differ
 slightly near long-range context. PCT (conservation) is not part of this capability.
 
 ## Relationships
 
 It is the **`alternative_to` / ensemble counterpart** of the single-optimum
 [[rna-minimum-free-energy-folding]] MFE folder over the *same* Turner-2004 model, and the
-**full-thermodynamic sibling** of the simplified [[rna-partition-function-mccaskill]]. It
+**accessibility-side companion** of [[rna-partition-function-mccaskill]] (one engine, two views). It
 Boltzmann-weights the [[rna-free-energy-turner-model]] nearest-neighbour free-energy terms, builds
 on the [[rna-base-pairing]] Watson-Crick + G-U wobble rule, and shares the pseudoknot-free nesting
 convention with the whole RNA secondary-structure family. Its region-accessibility output is the SA

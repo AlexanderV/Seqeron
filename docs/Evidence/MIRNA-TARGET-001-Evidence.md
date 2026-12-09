@@ -276,6 +276,27 @@ Defects & reference numbers:
 | GGGAAACCCAAAGGGUUUCCCAAGCUACCUCAAA | 23..30 | 0.993777 | 0.976954 | 0.975759 (0.972098) | 0 |
 | AUGCUACCUCAAAAAAAAAAAAAAAAA | 3..10 | 0.993008 | 0.970119 | 0.967387 (0.963046) | 0 |
 
+## WP-R5-1 update (2026-12-09): SA and `CalculateSiteAccessibility` are RNAplfold (B12 F28 landed)
+
+Sources opened: `targetscan_70_context_scores.pl` `getSA_contribution` / `runRNAplfold_all_UTRs` (`RNAplfold -L 40 -W 80 -u 20`, row `utrStart + 7`, column 14); the kit's real RNAplfold input/output `TargetScan7_context_scores/RNAplfold_in_out/*.fa` and `*_lunp` (52 files, 2015) with the kit output `targetscan_70_context_scores_output.txt` (675 rows, `SA contribution` column); ViennaRNA 2.8 `RNA.pfl_fold_up(seq, u, W, L)` (python module); B12's `RnaSecondaryStructure.CalculateWindowedUnpairedProbabilities` (`pf_window.c` port, B12 F28).
+
+**Change.** Context++ SA without a supplied value and `CalculateSiteAccessibility` use `CalculateWindowedUnpairedProbabilities(seq, 80, 40, u)[end][u − 1]` (W 80, L 40; u 14 for SA, the site length ≤ 80 for the public method; longer sites fall back to the whole-sequence canonical `CalculateRegionUnpairedProbability` because RNAplfold's `-u` cannot exceed W). Only the sub-sequence `[end − 79 − 2 .. end + 80 − u + 2]` is folded (the windows holding the region start in `[end − 79, end − u + 1]`; a window's partition function reads 2 nt outside a pair): equal to the whole-UTR result to 2e-14 on 1228 (site, UTR) cases (random UTRs 20/30/50/79/80/81/100/150/300/600/1200/1500 nt incl. rows 1..14 and the last rows; margin 0 → 3e-2, margin 1 → 1e-5). Cost: ≈ 10 ms per site (≈ 150 nt) versus 0.47 s for folding a 3-kb UTR whole.
+
+**Numbers.**
+
+| Case | Old (one 80-nt window) | New | ViennaRNA 2.8 `pfl_fold_up` / TargetScan RNAplfold |
+|---|---|---|---|
+| 181-nt UTR 8mer 31, log10 p | −0.86 | −1.975 | −2.010 |
+| 295-nt UTR 8mer 268, log10 p | −0.67 | −3.21 | −3.19 |
+| 295-nt UTR 8mer 41 / 6mer 85 / 7mer-m8 122 / 7mer-A1 176, p | (log10 −2.43 / −6.04 / −1.42 / −3.02) | 7.03e-3 / 6.39e-5 / 3.98e-3 / 2.13e-3 | 1.04e-2 / 6.39e-5 / 4.56e-3 / 2.75e-3 |
+| `GGGGGCUACCUCAGGGGG` 5..12 (u 8) | 1.282e-4 | 1.284e-4 | 1.284e-4 |
+| `GGGAAACCCAAAGGGUUUCCCAAGCUACCUCAAA` 23..30 | 0.975749 | 0.975749 | 0.976954 |
+| `AUGCUACCUCAAAAAAAAAAAAAAAAA` 3..10 | 0.967373 | 0.967373 | 0.970119 |
+| 200-nt random, site 100..107 | 0.098888 | 0.370703 | 0.419271 |
+| `GAAAAUAAAC` 2..7 | — | — | 0.999703 |
+
+**Real TargetScan RNAplfold output, all 675 kit rows** (library `SaContribution` with no supplied value, whole kit UTRs of 278-4587 nt, vs the kit's printed SA column): max |ΔSA| 0.0276, 266 rows equal to the printed 3 decimals; unpaired probability log10 difference |lib − kit|: median 0.049, p90 0.21, max 0.94 (the old estimate was up to 3). With the kit's own `_lunp` value supplied, every printed SA equals the kit (rounding to 3 dp). The residual difference is attributed (B12 F28 reports ≤ 0.0066 absolute against an NNDB-precision ViennaRNA) to ViennaRNA's default 0.1-rounded parameter file and the 2015 ViennaRNA version versus the library's NNDB-precision Turner tables; this attribution was not isolated here.
+
 ## WP-6 update (2026-11-25): fitted Grimson (2007) context score
 
 `TargetSite.Score` / `AnalyzeTargetContext.ContextScore` no longer use the unfitted 1.0/0.52/0.32/0.15/0.10 weights and the 0.5/0.5 combination. Source: Grimson et al. 2007 Mol Cell 27:91 (WebSearch snippets: 3' pairing score = 1 point per contiguous pair at miRNA nt 13-16, 1/2 point elsewhere, -1/2 per nt offset beyond 2) and the TargetScan 5.0 code `targetscan_50_context_scores.pl` (kit `targetscan_50_context_scores.zip`, `www.targetscan.org/vert_50/vert_50_data_download/`, SHA-256 72e95029e7ea547d436619c778256327ceae1d2cb6c8c9ce7c644d5be8990c6c; terms as the other TargetScan kits): constants site type -0.310 / -0.161 / -0.099; local AU slope/intercept -0.64/0.365, -0.5/0.269, -0.42/0.236; position 0.000172/-0.07, 0.000091/-0.037, 0.000072/-0.032 (distance capped 1500); 3' pairing -0.0041/0.011, -0.031/0.067, -0.0211/0.046. The TargetScan 5.3 / 6.0 / 6.1 scripts were also read: 5.3 corrected the 5.0 AU defects (8mer coordinates incl. A1, short upstream window clipped); 6.x replaced the coefficients by Garcia 2011 and, in its own header, calls the 6mer values "probably wrong". Centered sites: Shin et al. 2010 Mol Cell 38:789 (abstract / reprint wording via WebSearch; the full text was not opened): lack perfect seed pairing and 3'-compensatory pairing, 11-12 contiguous WC pairs to the miRNA centre (nt 4-14 / 5-15 / 4-15 in the reprint wording).

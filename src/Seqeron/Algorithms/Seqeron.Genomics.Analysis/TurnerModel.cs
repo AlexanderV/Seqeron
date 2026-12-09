@@ -14,9 +14,13 @@ namespace Seqeron.Genomics.Analysis;
 /// its Turner 2004 enthalpy exactly as ViennaRNA does (<c>params.c</c> <c>RESCALE_dG</c>):
 /// <c>ΔG(T) = ΔH − (ΔH − ΔG₃₇)·T/310.15 K</c>, the ΔH being ViennaRNA 2.7.2's
 /// (<see cref="Turner2004Enthalpies"/>); the logarithmic loop-size extrapolations scale their
-/// 1.75·R·T / 1.08·T/T₃₇ prefactor (<c>lxc = lxc37·T/310.15</c>); the bulge degeneracy term is −RT·ln(states);
-/// NNDB-only terms without a published enthalpy (special G·U closure −2.2, all-C hairpins, special-C bulge −0.9,
-/// 5'GGUC/3'CUGG three-stack −4.12) are held at their 37 °C value. At 37 °C the model is bit-for-bit the NNDB
+/// 1.75·R·T / 1.08·T/T₃₇ prefactor (<c>lxc = lxc37·T/310.15</c>); the bulge degeneracy term is −RT·ln(states).
+/// The NNDB-only terms ViennaRNA lacks are rescaled the same way with the Turner 2004 enthalpies the NNDB publishes
+/// (Lu, Turner &amp; Mathews 2006, NAR 34:4912; NNDB parameter pages and RNAstructure <c>data_tables/rna.*.dh</c>):
+/// special G·U closure −2.2 / ΔH −14.8, all-C hairpins 0.3 / 3.4 (A), 1.6 / 7.6 (B), 1.5 / 18.6 (C3), special-C bulge
+/// −0.9 / 0, 5'GGUC/3'CUGG three-stack −4.12 / −30.80, the efn2 multibranch a 9.25 / 38.9, b 0.91 / 12.9,
+/// c −0.63 / −11.9, strain 3.14 / 27.1, and the discontinuous-backbone coaxial stack −2.1 / −8.46 (the −0.4 / −0.2
+/// pair bonuses have ΔH = ΔG and so do not move). At 37 °C the model is bit-for-bit the NNDB
 /// table model (per-loop results rounded to 0.01 kcal/mol as tabulated); at other temperatures the rescaled
 /// values are used unrounded (ViennaRNA's partition-function convention, <c>pf_smooth</c>).
 /// </para>
@@ -40,12 +44,22 @@ internal sealed class TurnerModel
     // NNDB hairpin first-mismatch bonuses (hairpin-mismatch-parameters), additive on the terminal mismatch.
     private const double UuGaMismatchBonus = -0.9;
     private const double GgMismatchBonus = -0.8;
-    // NNDB-only constants (no ViennaRNA counterpart, no published enthalpy → held at 37 °C).
-    private const double SpecialGuClosureBonus = -2.2;
-    private const double AllCPenaltyPerNt = 0.3;
-    private const double AllCPenaltyConstantGt3 = 1.6;
-    private const double AllCPenalty3Nt = 1.5;
-    private const double BulgeSpecialCBonus = -0.9;
+    // NNDB-only terms (no ViennaRNA counterpart): ΔG37 and the NNDB-published ΔH, both kcal/mol
+    // (rna.urmc.rochester.edu/NNDB/parameter_tables/turner_2004_rnastructure: hairpin_mismatch, bulge_loop,
+    // multi_branch, coax, gu_pair; identical to RNAstructure data_tables rna.miscloop.dh / rna.coaxstack.dh).
+    private const double SpecialGuClosureDG = -2.2, SpecialGuClosureDH = -14.8;
+    private const double AllCPerNtDG = 0.3, AllCPerNtDH = 3.4;
+    private const double AllCConstantGt3DG = 1.6, AllCConstantGt3DH = 7.6;
+    private const double AllC3NtDG = 1.5, AllC3NtDH = 18.6;
+    private const double BulgeSpecialCDG = -0.9, BulgeSpecialCDH = 0.0;
+    private const double GgucCugg3StackDH = -30.80;
+    private const double Efn2ADG = 9.25, Efn2ADH = 38.9;
+    private const double Efn2BDG = 0.91, Efn2BDH = 12.9;
+    private const double Efn2CDG = -0.63, Efn2CDH = -11.9;
+    private const double Efn2StrainDG = 3.14, Efn2StrainDH = 27.1;
+    private const double CoaxialDiscontinuousDG = -2.1, CoaxialDiscontinuousDH = -8.46;
+    private const double CoaxialWatsonCrickBonus = -0.4;   // ΔH = ΔG
+    private const double CoaxialGuBonus = -0.2;            // ΔH = ΔG
 
     /// <summary>Multibranch closing term a (ViennaRNA <c>ML_closing37</c> 930 dcal), kcal/mol at 37 °C.</summary>
     public const double MlClosing37 = 9.3;
@@ -56,7 +70,7 @@ internal sealed class TurnerModel
     /// <summary>Multibranch per-unpaired term b (<c>ML_BASE37</c> 0), kcal/mol at 37 °C.</summary>
     public const double MlBase37 = 0.0;
 
-    /// <summary>Special 5'GGUC/3'CUGG three-stack total (NNDB GU parameters, note b).</summary>
+    /// <summary>Special 5'GGUC/3'CUGG three-stack total at 37 °C (NNDB GU parameters, note b); see <see cref="GgucCugg3Stack"/>.</summary>
     public const double SpecialGgucCugg3Stack = -4.12;
 
     // NNDB internal-loop log extrapolation 1.08·ln(n/6) (n > 30) and hairpin / bulge 1.75·R·T·ln(n/9 | n/6),
@@ -102,6 +116,30 @@ internal sealed class TurnerModel
     /// <summary>Multibranch per-unpaired term b (ML_BASE), 0 in the Turner 2004 set.</summary>
     public double MlBase { get; }
 
+    /// <summary>Special 5'GGUC/3'CUGG three-stack total ΔG(T): −4.12 at 37 °C, ΔH −30.80 (NNDB GU pairs, note b).</summary>
+    public double GgucCugg3Stack { get; }
+
+    /// <summary>NNDB efn2 multibranch initiation term a at T (9.25 at 37 °C, ΔH 38.9).</summary>
+    public double Efn2MultibranchA { get; }
+
+    /// <summary>NNDB efn2 multibranch term b per unit of average asymmetry at T (0.91 at 37 °C, ΔH 12.9).</summary>
+    public double Efn2MultibranchB { get; }
+
+    /// <summary>NNDB efn2 multibranch term c per branching helix at T (−0.63 at 37 °C, ΔH −11.9).</summary>
+    public double Efn2MultibranchC { get; }
+
+    /// <summary>NNDB efn2 three-way strain at T (3.14 at 37 °C, ΔH 27.1).</summary>
+    public double Efn2MultibranchStrain { get; }
+
+    /// <summary>Mismatch-mediated coaxial stack on the second helix (discontinuous backbone) ΔG(T): −2.1 at 37 °C, ΔH −8.46.</summary>
+    public double CoaxialDiscontinuousStack { get; }
+
+    private readonly double specialGuClosureBonus;
+    private readonly double allCPerNt;
+    private readonly double allCConstantGt3;
+    private readonly double allC3Nt;
+    private readonly double bulgeSpecialC;
+
     private readonly double ninio;
     private readonly double lxcHairpinBulge;
     private readonly double lxcInternal;
@@ -112,6 +150,7 @@ internal sealed class TurnerModel
     private readonly double[] hairpinMismatch = new double[8 * 25];   // [type][x=s[i+1]][y=s[j-1]], terminal AU/GU not included
     private readonly double[] hairpinMismatchAu = new double[8 * 25];  // same, terminal AU/GU folded in (ViennaRNA mismatchH)
     private readonly double[] extMismatch = new double[8 * 25];       // [type(i,j)][s[i-1]][s[j+1]]
+    private readonly double[] coaxMismatch = new double[8 * 25];      // terminal mismatch of the continuous-backbone coaxial stack (not clamped at 0)
     private readonly double[] multiMismatch = new double[8 * 25];
     private readonly double[] dangle5 = new double[8 * 5];            // [type(i,j)][s[i-1]]
     private readonly double[] dangle3 = new double[8 * 5];            // [type(i,j)][s[j+1]]
@@ -142,6 +181,20 @@ internal sealed class TurnerModel
         ninio = Rs(0.6, Turner2004Enthalpies.NiniodH);
         lxcHairpinBulge = HairpinBulgeLxc37 * f;
         lxcInternal = InternalLoopLxc37 * f;
+
+        // NNDB-only terms: the same ΔG(T) = ΔH − (ΔH − ΔG37)·T/310.15 with the NNDB-published ΔH (kcal/mol).
+        double RsH(double dG, double dH) => IsReference ? dG : dH - (dH - dG) * f;
+        specialGuClosureBonus = RsH(SpecialGuClosureDG, SpecialGuClosureDH);
+        allCPerNt = RsH(AllCPerNtDG, AllCPerNtDH);
+        allCConstantGt3 = RsH(AllCConstantGt3DG, AllCConstantGt3DH);
+        allC3Nt = RsH(AllC3NtDG, AllC3NtDH);
+        bulgeSpecialC = RsH(BulgeSpecialCDG, BulgeSpecialCDH);
+        GgucCugg3Stack = RsH(SpecialGgucCugg3Stack, GgucCugg3StackDH);
+        Efn2MultibranchA = RsH(Efn2ADG, Efn2ADH);
+        Efn2MultibranchB = RsH(Efn2BDG, Efn2BDH);
+        Efn2MultibranchC = RsH(Efn2CDG, Efn2CDH);
+        Efn2MultibranchStrain = RsH(Efn2StrainDG, Efn2StrainDH);
+        CoaxialDiscontinuousStack = RsH(CoaxialDiscontinuousDG, CoaxialDiscontinuousDH);
 
         // Stack: ours keyed "xy/zw" = 5'-x y-3' / 3'-z w-5' (outer pair x·z, inner pair y·w); ViennaRNA stack[type][rtype(type2)].
         var stackdH = Turner2004Enthalpies.StackdH;
@@ -262,7 +315,8 @@ internal sealed class TurnerModel
                 double auPart = IsAuGu(t) ? TerminalAu : 0.0;
                 hairpinMismatch[t * 25 + k] = IsReference ? hp[k] : hairpinMismatchAu[t * 25 + k] - auPart;
                 // Exterior / multibranch terminal mismatches never destabilise (ViennaRNA params.c: (mm > 0) ? 0 : mm).
-                extMismatch[t * 25 + k] = Math.Min(0.0, Rs(ext[k], edH[t * 25 + k]));
+                coaxMismatch[t * 25 + k] = Rs(ext[k], edH[t * 25 + k]);
+                extMismatch[t * 25 + k] = Math.Min(0.0, coaxMismatch[t * 25 + k]);
                 multiMismatch[t * 25 + k] = Math.Min(0.0, Rs(ext[k], mdH[t * 25 + k]));
             }
         }
@@ -424,12 +478,12 @@ internal sealed class TurnerModel
         {
             int type = PairType(c5, c3);
             e += (includeTerminalAu ? hairpinMismatchAu : hairpinMismatch)[type * 25 + hairpin[1] * 5 + hairpin[^2]];
-            if (specialGuClosure && c5 == 3 && c3 == 4) e += SpecialGuClosureBonus;
+            if (specialGuClosure && c5 == 3 && c3 == 4) e += specialGuClosureBonus;
         }
 
         bool allC = true;
         for (int k = 1; k <= size; k++) if (hairpin[k] != 2) { allC = false; break; }
-        if (allC) e += size == 3 ? AllCPenalty3Nt : AllCPenaltyPerNt * size + AllCPenaltyConstantGt3;
+        if (allC) e += size == 3 ? allC3Nt : allCPerNt * size + allCConstantGt3;
 
         if (includeTerminalAu && size == 3 && IsAuGu(PairType(c5, c3))) e += TerminalAu;
         return Round(e);
@@ -454,7 +508,7 @@ internal sealed class TurnerModel
             bool on5 = outer5 == 2 || inner5 == 2;
             bool on3 = outer3 == 2 || inner3 == 2;
             bool adjacentC = bulgeOn5PrimeStrand switch { true => on5, false => on3, null => on5 && on3 };
-            if (bulged == 2 && adjacentC) e += BulgeSpecialCBonus;
+            if (bulged == 2 && adjacentC) e += bulgeSpecialC;
             if (numStates > 1) e -= RT * Math.Log(numStates);
         }
         else
@@ -576,6 +630,35 @@ internal sealed class TurnerModel
         if (type == 7) return 0.0;
         // table of pair (i,j) = (closing3, closing5) at [s[i-1] = mismatch3][s[j+1] = mismatch5]
         return multiMismatch[type * 25 + CodeOf(mismatch3) * 5 + CodeOf(mismatch5)];
+    }
+
+    /// <summary>
+    /// Flush coaxial stack of two helices with a continuous strand through <c>5'1 5'2</c>: the helical stack of pair
+    /// (<paramref name="five1"/>,<paramref name="three1"/>) followed by (<paramref name="five2"/>,<paramref name="three2"/>)
+    /// (NNDB coaxial: "use helical stack parameter" for ΔG and ΔH); 0 when either pair is not canonical.
+    /// </summary>
+    public double FlushCoaxialStack(char five1, char three1, char five2, char three2)
+    {
+        int t1 = PairType(CodeOf(five1), CodeOf(three1)), t2 = PairType(CodeOf(five2), CodeOf(three2));
+        return t1 == 7 || t2 == 7 ? 0.0 : Stack(t1, t2);
+    }
+
+    /// <summary>
+    /// Mismatch-mediated coaxial stack for a definite (A/C/G/U) mismatch: terminal mismatch of the helix end with the
+    /// continuous backbone (not clamped at 0, NNDB "use terminal mismatch parameter" for ΔG and ΔH) + discontinuous-backbone
+    /// stack + the Watson–Crick / G·U "potential pair" bonus of the mismatch.
+    /// </summary>
+    public double MismatchCoaxialStack(char closing5, char closing3, char mismatch5, char mismatch3)
+    {
+        int type = PairType(CodeOf(closing3), CodeOf(closing5));
+        int x = CodeOf(mismatch5), y = CodeOf(mismatch3);
+        double bonus = PairType(x, y) switch
+        {
+            1 or 2 or 5 or 6 => CoaxialWatsonCrickBonus,
+            3 or 4 => CoaxialGuBonus,
+            _ => 0.0,
+        };
+        return coaxMismatch[type * 25 + y * 5 + x] + CoaxialDiscontinuousStack + bonus;
     }
 
     /// <summary>Single dangling base on the helix end <c>closing5 / closing3</c>.</summary>

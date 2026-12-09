@@ -1562,7 +1562,7 @@ public static partial class GenomeAnnotator
                 + OrfLengthCoefficient * orfLength
                 + FickettCoefficient * fickettScore
                 + HexamerCoefficient * hexamerScore;
-            return 1.0 / (1.0 + Math.Exp(-eta));
+            return StatisticsHelper.Sigmoid(eta);
         }
 
         /// <summary>
@@ -1733,8 +1733,8 @@ public static partial class GenomeAnnotator
             ArgumentNullException.ThrowIfNull(options.StopCodons);
             ArgumentOutOfRangeException.ThrowIfNegative(options.MinOrfLength);
 
-            var starts = new HashSet<string>(options.StartCodons.Select(c => SequenceCase.ToUpperAscii(c)), StringComparer.Ordinal);
-            var stops = new HashSet<string>(options.StopCodons.Select(c => SequenceCase.ToUpperAscii(c)), StringComparer.Ordinal);
+            var starts = CpatCodonSet(options.StartCodons);
+            var stops = CpatCodonSet(options.StopCodons);
 
             var rows = new List<(double Mrna, double Orf, double Fickett, double Hexamer, double Label)>();
             int codingCount = AddFeatureRows(codingTranscripts, 1.0, nameof(codingTranscripts));
@@ -1938,8 +1938,8 @@ public static partial class GenomeAnnotator
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.TopOrfCount);
 
         string seq = SequenceCase.ToUpperAscii(transcript);
-        var starts = new HashSet<string>(options.StartCodons.Select(c => SequenceCase.ToUpperAscii(c)), StringComparer.Ordinal);
-        var stops = new HashSet<string>(options.StopCodons.Select(c => SequenceCase.ToUpperAscii(c)), StringComparer.Ordinal);
+        var starts = CpatCodonSet(options.StartCodons);
+        var stops = CpatCodonSet(options.StopCodons);
 
         var candidates = new List<(char Strand, int Frame, int Start, int End, string Sequence)>();
         for (int frame = 0; frame < 3; frame++)
@@ -2020,6 +2020,10 @@ public static partial class GenomeAnnotator
 
         return best;
     }
+
+    // Upper-cased codon set of a CPAT start/stop option list (the single construction for training and prediction).
+    private static HashSet<string> CpatCodonSet(IEnumerable<string> codons) =>
+        new(codons.Select(c => SequenceCase.ToUpperAscii(c)), StringComparer.Ordinal);
 
     // CPAT find_orfs.ORFFinder.run_one for one frame of one strand.
     private static void FindCpatOrfsInFrame(

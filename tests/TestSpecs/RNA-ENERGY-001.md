@@ -107,6 +107,7 @@ Note: `CalculateStackingEnergy(bp1, bp2)` does not exist as a public method; sin
 | EN-4 | Mismatch coaxial bonus by the MISMATCH pairability; flush = helical stack | A·U + GG −2.9 (NNDB §8.4); A·U→C·G −2.24 |
 | EN-5 | `Turner2004Parameters`: table sizes, `IsTerminalPenaltyPair` case/T | 36 / 3..30 / 96 / 0.45 |
 | EN-6 | `CalculateFreeEnergy` = ViennaRNA `eval_structure` (d2, NNDB-precision file); energy of the MFE structure = MFE; invalid structure throws | GGGAAACCC −1.12; 3-way multiloop −1.54; NNDB example GGGAUAAAUCCC −3.42 |
+| EN-7 | NNDB-only terms at T ≠ 37 °C (audit A5): special GU closure, all-C (A/B/C3), special-C bulge, GGUC/CUGG three-stack, efn2 multibranch a/b/c/strain, flush + mismatch coaxial stack are rescaled with the NNDB ΔH; at 310.15 K unchanged; T → 0 gives the NNDB ΔH worked examples | GU closure −2.2/−14.8; all-C 0.3/3.4, 1.6/7.6, 1.5/18.6; GGUC −4.12/−30.80; efn2 ΔH init 17.1; flush −11.40; AU+GG −11.96 (`RnaSecondaryStructure_NnndbTermsTemperature_Tests`) |
 
 ---
 
