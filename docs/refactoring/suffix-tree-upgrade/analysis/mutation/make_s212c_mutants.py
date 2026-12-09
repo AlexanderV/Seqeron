@@ -64,29 +64,33 @@ m('N03', 'the lock of the scratch directory has no name of the target (two targe
 m('N04', 'the lock of the scratch directory is the lock of the target', B, 'SesaBuildLock.Acquire(Path.Combine(workRoot, Path.GetFileName(target) + ScratchLockSuffix), target,', 'SesaBuildLock.Acquire(target + ".lock", target,', F_LOCKNAME)
 
 # ---------------------------------------------------------------- the lock protocol (the hot stress and the contention of whole builds)
-CHECK = 'if (NamesThisFile(stream, path) || attempt == Attempts) return new SesaBuildLock(stream, path);'
+CHECK = 'if (NamesThisFile(stream, path)) return new SesaBuildLock(stream, path);'
+KEEP = 'if (++notOurs == Attempts) return new SesaBuildLock(stream, path);'
 m('L01', 'lock: the name is removed after the lock is given up', LK, '        try\n        {\n            File.Delete(Path); // while it is still held: a file that is deleted after the lock is given up could be one that the next holder has just created\n        }\n        catch (Exception e) when (e is IOException or UnauthorizedAccessException)\n        {\n            // a platform that does not delete an open file: the name stays, the next build locks it again\n        }\n        stream.Dispose();', '        stream.Dispose();\n        try\n        {\n            File.Delete(Path);\n        }\n        catch (Exception e) when (e is IOException or UnauthorizedAccessException)\n        {\n        }', F_LOCK)
-m('L02', 'lock: the name is not asked after the open (no retry)', LK, CHECK, 'if (attempt >= 1) return new SesaBuildLock(stream, path);', F_LOCK)
-m('L03', 'lock: the name is asked as in S2.12b (it exists), not proved by the token', LK, CHECK, 'if (File.Exists(path) || attempt == Attempts) return new SesaBuildLock(stream, path);', F_LOCK)
+m('L02', 'lock: the name is not asked after the open (no retry)', LK, CHECK, 'if (true) return new SesaBuildLock(stream, path);', F_LOCK)
+m('L03', 'lock: the name is asked as in S2.12b (it exists), not proved by the token', LK, CHECK, 'if (File.Exists(path)) return new SesaBuildLock(stream, path);', F_LOCK)
 m('L04', 'lock: the token is set through the name, not through the handle', LK, 'File.SetLastWriteTimeUtc(stream.SafeFileHandle, token);', 'File.SetLastWriteTimeUtc(path, token);', F_LOCK)
 m('L05', 'lock: the token is not compared (any name that exists is taken for the file)', LK, 'return File.GetLastWriteTimeUtc(path) == token;', 'return File.GetLastWriteTimeUtc(path) != default;', F_LOCK)
 m('L06', 'lock: a builder that finds the name not its own is refused, not retried', LK, '        stream.Dispose(); // the holder before us removed the name between our open and our lock, or a third party made the name again', '        stream.Dispose(); throw new IOException("another build holds the lock " + path); // the holder before us removed the name between our open and our lock, or a third party made the name again', F_LOCK)
 m('L07', 'lock: the file is opened shared (no exclusion)', LK, 'new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1)', 'new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite, 1)', F_LOCK)
 m('L08', 'lock: the name is never removed', LK, '            File.Delete(Path); // while it is still held', '            // File.Delete(Path); // while it is still held', F_LOCK)
 m('L09', 'lock: one attempt only (the retry is not repeated)', LK, 'private const int Attempts = 50;', 'private const int Attempts = 1;', F_LOCK)
-m('L10', 'lock: the retry has no end (the last attempt is not accepted)', LK, CHECK, 'if (NamesThisFile(stream, path)) return new SesaBuildLock(stream, path);', F_LOCK)
+m('L10', 'lock: the retry has no end (the last attempt is not accepted)', LK, KEEP, '++notOurs;', F_LOCK)
 m('L11', 'lock: the token is the same for every builder', LK, 'DateTime token = s_tokenBase.AddSeconds(2 * Random.Shared.NextInt64(1, TokenSeconds));', 'DateTime token = s_tokenBase.AddSeconds(2);', F_LOCK)
 m('L12', 'lock: a platform that cannot set the time through a handle is refused, not asked about the name', LK, 'return File.Exists(path); // a platform that cannot set the time through a handle: the name is all that can be asked', 'return false; // a platform that cannot set the time through a handle: the name is all that can be asked', F_LOCK)
 
-# ---------------------------------------------------------------- round 2: the retry of an open that fails in the instant of the release
+# ---------------------------------------------------------------- rounds 2 and 3: the retry of an open that fails in the instant of the release, with a counter and a bound of its own
 F_RETRY = '(' + LP + '|' + CT + '|' + T + 'Builder.BuildLockTests|' + T + 'External.SesaResumeFormatTests)'
-RETRY = 'if (attempt < Attempts) continue;'
-m('R01', 'lock: no retry when the open fails and the name is gone (the refusal at once, as if the attempts were used up)', LK, RETRY, 'if (false) continue;', F_RETRY)
+BOUND = 'if (++failedOpens >= OpenRetries) throw OpenFailed(path, target, subject, e, failedOpens);'
+m('R01', 'lock: no retry when the open fails and the name is gone (the honest refusal at once)', LK, BOUND, 'throw OpenFailed(path, target, subject, e, failedOpens);', F_RETRY)
 m('R02', 'lock: the runtime\'s own sentence passes through when the open fails and the name is gone (the head of round 1)', LK, 'catch (IOException e) when (e.GetType() == typeof(IOException))', 'catch (IOException e) when (false)', F_RETRY)
-m('R03', 'lock: the retry of a failed open has no bound', LK, RETRY, 'continue;', F_RETRY)
+m('R03', 'lock: the retry of a failed open has no bound', LK, BOUND, '++failedOpens;', F_RETRY)
 m('R04', 'lock: every kind of IOException is retried (a missing directory too)', LK, 'catch (IOException e) when (e.GetType() == typeof(IOException))', 'catch (IOException e) when (true)', F_RETRY)
-m('R05', 'lock: the ordinary refusal of a lock that is held says that the attempts were used up', LK, 'string used = exhausted ?', 'string used = true ?', F_RETRY)
+m('R05', 'lock: the bound of the retry of a failed open is the 50 of the keep rule', LK, 'private const int OpenRetries = 1000;', 'private const int OpenRetries = 50;', F_RETRY)
 m('R06', 'lock: a lock that is held is retried too (the question whether the name exists is not asked first)', LK, 'catch (IOException e) when (File.Exists(path))', 'catch (IOException e) when (false)', F_RETRY)
+m('R07', 'lock: the failed opens count towards the keep rule again (round 3 defect: a chain of them, then one unnamed answer, keeps a file that is already unlinked)', LK, '                notOurs = 0;\n                continue;', '                notOurs++;\n                continue;', F_RETRY)
+m('R08', 'lock: the refusal after the failed opens does not keep the exception of the open', LK, 'the name was gone after each of {attempts} attempts ({inner.Message})", inner);', 'the name was gone after each of {attempts} attempts ({inner.Message})");', F_RETRY)
+m('R09', 'lock: the answers "not ours" do not have to be consecutive (a failed open does not reset them)', LK, '                notOurs = 0;\n                continue;', '                continue;', F_RETRY)
 
 json.dump(M, open(OUT, 'w'), indent=1)
 bad = []
