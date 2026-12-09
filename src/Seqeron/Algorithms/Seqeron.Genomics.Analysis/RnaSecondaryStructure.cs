@@ -1007,107 +1007,141 @@ public static partial class RnaSecondaryStructure
     private static void FillDp(TurnerModel m, byte[] s, int n, int minLoopSize, double[] vBuf, double[] wmBuf, double[] w,
         KnotLayer? knots = null)
     {
-        const double INF = Dp_INF;
-        const int MAXLOOP = Dp_MAXLOOP;
-        double mlBase = m.MlBase;
-
-        Array.Fill(vBuf, INF, 0, n * n);
-        Array.Fill(wmBuf, INF, 0, n * n);
         Array.Fill(w, 0.0, 0, n);
+        FillPairTables(m, s, n, minLoopSize, vBuf, wmBuf, n, knots);
+        FillExterior(m, s, n, minLoopSize, vBuf, w, 0, n - 1, n - 1, knots);
+    }
 
-        for (int span = minLoopSize + 2; span <= n; span++)
+    /// <summary>
+    /// The pair-closed tables V and WM of <see cref="FillDp"/> for every span up to <paramref name="maxSpan"/>
+    /// (<c>n</c> = the whole sequence). A cell (i,j) reads only the bases i..j (the special GU-closure hairpin rule
+    /// excepted, see <see cref="FillVCell"/>), so a banded fill serves every window of at most that length
+    /// (<see cref="CalculateWindowMfe"/>).
+    /// </summary>
+    private static void FillPairTables(TurnerModel m, byte[] s, int n, int minLoopSize, double[] vBuf, double[] wmBuf,
+        int maxSpan, KnotLayer? knots)
+    {
+        Array.Fill(vBuf, Dp_INF, 0, n * n);
+        Array.Fill(wmBuf, Dp_INF, 0, n * n);
+
+        int lastSpan = Math.Min(n, maxSpan);
+        for (int span = minLoopSize + 2; span <= lastSpan; span++)
         {
             for (int i = 0; i <= n - span; i++)
             {
                 int j = i + span - 1;
-                int ij = i * n + j;
-
-                // ===== V(i,j): i and j pair =====
-                if (TurnerModel.CanPair(s[i], s[j]))
-                {
-                    double vBest = m.HairpinTerm(s, i, j);
-
-                    // Stack, bulge and interior loops with inner pair (ip,jp), n1+n2 ≤ MAXLOOP.
-                    for (int ip = i + 1; ip < j - 1 && ip - i - 1 <= MAXLOOP; ip++)
-                    {
-                        int jpMin = Math.Max(ip + 1, j - (MAXLOOP - (ip - i - 1)) - 1);
-                        for (int jp = j - 1; jp >= jpMin; jp--)
-                        {
-                            if (!TurnerModel.CanPair(s[ip], s[jp])) continue;
-                            double vInner = vBuf[ip * n + jp];
-                            if (vInner >= INF) continue;
-                            double total = m.InteriorTerm(s, i, j, ip, jp) + vInner;
-                            if (total < vBest) vBest = total;
-                        }
-                    }
-
-                    // Special GGUC/CUGG 3-stack (NNDB GU pairs, note b).
-                    if (TurnerModel.IsSpecialGgucCuggStack(s, i, j))
-                    {
-                        double vInner3 = vBuf[(i + 3) * n + (j - 3)];
-                        if (vInner3 < INF && m.GgucCugg3Stack + vInner3 < vBest)
-                            vBest = m.GgucCugg3Stack + vInner3;
-                    }
-
-                    // Multiloop closed by (i,j): at least two branches inside.
-                    double split = INF;
-                    for (int k = i + 1; k < j - 1; k++)
-                    {
-                        double left = wmBuf[(i + 1) * n + k];
-                        if (left >= INF) continue;
-                        double right = wmBuf[(k + 1) * n + (j - 1)];
-                        if (right >= INF) continue;
-                        if (left + right < split) split = left + right;
-                    }
-                    if (split < INF)
-                    {
-                        double mEnergy = m.MultiloopClosing(s, i, j) + split;
-                        if (mEnergy < vBest) vBest = mEnergy;
-                    }
-
-                    vBuf[ij] = vBest;
-                }
+                FillVCell(m, s, n, vBuf, wmBuf, i, j, 0);
 
                 // Pseudoknot layer (pknotsRG grammar): K(i,j) and the knot-loop segment C(i,j) of this cell.
                 knots?.FillCell(i, j, vBuf);
 
-                // ===== WM(i,j): part of a multiloop with ≥ 1 branch (only meaningful for 0 < i, j < n−1) =====
-                if (i > 0 && j < n - 1)
-                {
-                    double wmBest = INF;
-                    if (vBuf[ij] < INF)
-                        wmBest = vBuf[ij] + m.MultiloopStem(s, i, j);
-                    if (knots is { NestedKnots: true } && knots.K[ij] < INF && knots.K[ij] + Pseudoknot_ComponentPenalty < wmBest)
-                        wmBest = knots.K[ij] + Pseudoknot_ComponentPenalty; // pknotsRG pkml: a knot as a multiloop branch
+                FillWmCell(m, s, n, vBuf, wmBuf, i, j, knots);
+            }
+        }
+    }
 
-                    double e = wmBuf[(i + 1) * n + j];
-                    if (e < INF && e + mlBase < wmBest) wmBest = e + mlBase;
-                    e = wmBuf[i * n + (j - 1)];
-                    if (e < INF && e + mlBase < wmBest) wmBest = e + mlBase;
+    /// <summary>
+    /// V(i,j): i and j pair. <paramref name="lo"/> is the first index of the fragment being folded (0 = the whole
+    /// array): it only gates the special GU-closure rule of <see cref="TurnerModel.HairpinTerm(byte[], int, int, int)"/>,
+    /// the single term of V that reads bases 5′ of i.
+    /// </summary>
+    private static void FillVCell(TurnerModel m, byte[] s, int n, double[] vBuf, double[] wmBuf, int i, int j, int lo)
+    {
+        const double INF = Dp_INF;
+        const int MAXLOOP = Dp_MAXLOOP;
+        if (!TurnerModel.CanPair(s[i], s[j])) return;
 
-                    for (int k = i; k < j; k++)
-                    {
-                        double left = wmBuf[i * n + k];
-                        if (left >= INF) continue;
-                        double right = wmBuf[(k + 1) * n + j];
-                        if (right >= INF) continue;
-                        if (left + right < wmBest) wmBest = left + right;
-                    }
+        double vBest = m.HairpinTerm(s, i, j, lo);
 
-                    wmBuf[ij] = wmBest;
-                }
+        // Stack, bulge and interior loops with inner pair (ip,jp), n1+n2 ≤ MAXLOOP.
+        for (int ip = i + 1; ip < j - 1 && ip - i - 1 <= MAXLOOP; ip++)
+        {
+            int jpMin = Math.Max(ip + 1, j - (MAXLOOP - (ip - i - 1)) - 1);
+            for (int jp = j - 1; jp >= jpMin; jp--)
+            {
+                if (!TurnerModel.CanPair(s[ip], s[jp])) continue;
+                double vInner = vBuf[ip * n + jp];
+                if (vInner >= INF) continue;
+                double total = m.InteriorTerm(s, i, j, ip, jp) + vInner;
+                if (total < vBest) vBest = total;
             }
         }
 
-        // ===== W(j): exterior loop of the prefix [0..j] =====
-        for (int j = 0; j < n; j++)
+        // Special GGUC/CUGG 3-stack (NNDB GU pairs, note b).
+        if (TurnerModel.IsSpecialGgucCuggStack(s, i, j))
         {
-            double wBest = j > 0 ? w[j - 1] : 0.0;
-            for (int i = 0; i + minLoopSize + 1 <= j; i++)
+            double vInner3 = vBuf[(i + 3) * n + (j - 3)];
+            if (vInner3 < INF && m.GgucCugg3Stack + vInner3 < vBest)
+                vBest = m.GgucCugg3Stack + vInner3;
+        }
+
+        // Multiloop closed by (i,j): at least two branches inside.
+        double split = INF;
+        for (int k = i + 1; k < j - 1; k++)
+        {
+            double left = wmBuf[(i + 1) * n + k];
+            if (left >= INF) continue;
+            double right = wmBuf[(k + 1) * n + (j - 1)];
+            if (right >= INF) continue;
+            if (left + right < split) split = left + right;
+        }
+        if (split < INF)
+        {
+            double mEnergy = m.MultiloopClosing(s, i, j) + split;
+            if (mEnergy < vBest) vBest = mEnergy;
+        }
+
+        vBuf[i * n + j] = vBest;
+    }
+
+    // WM(i,j): part of a multiloop with ≥ 1 branch (only meaningful for 0 < i, j < n−1).
+    private static void FillWmCell(TurnerModel m, byte[] s, int n, double[] vBuf, double[] wmBuf, int i, int j,
+        KnotLayer? knots)
+    {
+        const double INF = Dp_INF;
+        if (!(i > 0 && j < n - 1)) return;
+
+        int ij = i * n + j;
+        double mlBase = m.MlBase;
+        double wmBest = INF;
+        if (vBuf[ij] < INF)
+            wmBest = vBuf[ij] + m.MultiloopStem(s, i, j);
+        if (knots is { NestedKnots: true } && knots.K[ij] < INF && knots.K[ij] + Pseudoknot_ComponentPenalty < wmBest)
+            wmBest = knots.K[ij] + Pseudoknot_ComponentPenalty; // pknotsRG pkml: a knot as a multiloop branch
+
+        double e = wmBuf[(i + 1) * n + j];
+        if (e < INF && e + mlBase < wmBest) wmBest = e + mlBase;
+        e = wmBuf[i * n + (j - 1)];
+        if (e < INF && e + mlBase < wmBest) wmBest = e + mlBase;
+
+        for (int k = i; k < j; k++)
+        {
+            double left = wmBuf[i * n + k];
+            if (left >= INF) continue;
+            double right = wmBuf[(k + 1) * n + j];
+            if (right >= INF) continue;
+            if (left + right < wmBest) wmBest = left + right;
+        }
+
+        wmBuf[ij] = wmBest;
+    }
+
+    /// <summary>
+    /// W(j) = min{ W(j−1), min_i W(i−1) + V(i,j) + Ext(i,j) } for j = lo..last of the fragment [lo, hi] (the whole
+    /// sequence: lo = 0, hi = n−1), W(lo−1) = 0. Ext reads the neighbours i−1 / j+1 only inside the fragment.
+    /// </summary>
+    private static void FillExterior(TurnerModel m, byte[] s, int n, int minLoopSize, double[] vBuf, double[] w,
+        int lo, int hi, int last, KnotLayer? knots)
+    {
+        const double INF = Dp_INF;
+        for (int j = lo; j <= last; j++)
+        {
+            double wBest = j > lo ? w[j - 1] : 0.0;
+            for (int i = lo; i + minLoopSize + 1 <= j; i++)
             {
                 double vij = vBuf[i * n + j];
                 if (vij >= INF) continue;
-                double total = (i > 0 ? w[i - 1] : 0.0) + vij + m.ExteriorStem(s, i, j);
+                double total = (i > lo ? w[i - 1] : 0.0) + vij + m.ExteriorStem(s, i, j, lo, hi);
                 if (total < wBest) wBest = total;
             }
             if (knots is { NestedKnots: true })

@@ -490,9 +490,16 @@ internal sealed class TurnerModel
     }
 
     /// <summary>Hairpin loop closed by (i,j) inside the sequence <paramref name="s"/>, incl. the closing pair's terminal AU/GU penalty.</summary>
-    public double HairpinTerm(byte[] s, int i, int j)
+    public double HairpinTerm(byte[] s, int i, int j) => HairpinTerm(s, i, j, 0);
+
+    /// <summary>
+    /// <see cref="HairpinTerm(byte[], int, int)"/> for a loop of the fragment that starts at index <paramref name="lo"/> of
+    /// <paramref name="s"/>: the special GU-closure rule (G·U closing pair preceded by GG) reads two bases 5′ of the
+    /// closing pair and applies only when both lie inside the fragment (<c>i − lo ≥ 2</c>).
+    /// </summary>
+    public double HairpinTerm(byte[] s, int i, int j, int lo)
     {
-        bool specialGu = s[i] == 3 && s[j] == 4 && i >= 2 && s[i - 1] == 3 && s[i - 2] == 3;
+        bool specialGu = s[i] == 3 && s[j] == 4 && i - lo >= 2 && s[i - 1] == 3 && s[i - 2] == 3;
         return HairpinLoop(s.AsSpan(i, j - i + 1), specialGu, out _, includeTerminalAu: true);
     }
 
@@ -585,11 +592,17 @@ internal sealed class TurnerModel
            && s[i + 2] == 4 && s[j - 2] == 3 && s[i + 3] == 2 && s[j - 3] == 3;
 
     /// <summary>Helix end (i,j) facing the exterior loop, d2 dangles (ViennaRNA <c>vrna_E_exterior_stem</c>).</summary>
-    public double ExteriorStem(byte[] s, int i, int j)
+    public double ExteriorStem(byte[] s, int i, int j) => ExteriorStem(s, i, j, 0, s.Length - 1);
+
+    /// <summary>
+    /// Helix end (i,j) facing the exterior loop of the fragment [<paramref name="lo"/>, <paramref name="hi"/>] of
+    /// <paramref name="s"/>: the 5′/3′ neighbours i−1 / j+1 count only when they lie inside the fragment.
+    /// </summary>
+    public double ExteriorStem(byte[] s, int i, int j, int lo, int hi)
     {
         int type = PairType(s[i], s[j]);
         double e = IsAuGu(type) ? TerminalAu : 0.0;
-        bool has5 = i > 0, has3 = j < s.Length - 1;
+        bool has5 = i > lo, has3 = j < hi;
         if (has5 && has3) e += extMismatch[type * 25 + s[i - 1] * 5 + s[j + 1]];
         else if (has5) e += dangle5[type * 5 + s[i - 1]];
         else if (has3) e += dangle3[type * 5 + s[j + 1]];

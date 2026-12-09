@@ -114,6 +114,27 @@
 
 ---
 
+### 4.5 All-window MFE read-out `CalculateWindowMfe` (2026-12, WP-H for B13)
+
+File: `RnaSecondaryStructure_WindowMfe_Tests.cs`. Oracles: the independent fold `CalculateMfeStructure(window).FreeEnergy` (1e-9) and ViennaRNA 2.7.2 `RNA.fold` (NNDB-precision file, d2, 37 C).
+
+| ID | Test Case | Expected Outcome | Evidence |
+|----|-----------|------------------|----------|
+| WM-001 | `RandomSequences_EveryWindowEqualsIndependentFold` | 300 random RNA/DNA/lower-case sequences, 30-250 nt (uniform, GC-rich, G/U-rich), 6 (min,max,step) combos: window set/order exact, every sampled window energy = independent fold (1e-9) | independent fold |
+| WM-002 | `Structure_IsTheWindowFold_AndReEvaluatesToItsEnergy` | `Structure` = `CalculateMfeStructure(window)`; `CalculateFreeEnergy(window, DotBracket)` = window energy | Turner loop sum |
+| WM-003/004 | `GuClosureHairpinRule_*` | windows starting inside a GG run / GU-closed hairpins equal the independent fold (the window-start patch of the GU-closure rule; without the patch WM-001 and WM-008 fail) | NNDB hairpin special GU closure |
+| WM-005 | `ViennaRna_WindowEnergies_100Windows` | 100 windows (sequences without equal neighbours, 30-130 nt) = ViennaRNA RNA.fold energy | RNA.fold |
+| WM-006 | `Sanity_GGGAAAACCC_Minus202` | -2.02, `(((....)))` | RNA.fold / NNDB |
+| WM-007 | `Temperature_IsAppliedToEveryWindow` (293.15, 333.15 K) | = independent fold at 20 / 60 C | ΔG(T) rescaling |
+| WM-008 | `SequenceEnds_AndOverlongWindows` | first/last windows present, windows longer than the sequence skipped, whole-sequence window = global MFE | contract |
+| WM-009 | `ShortWindows_AndMinLoopClamp` | length < minLoop+2 → 0; minLoopSize 0 = 3; minLoopSize 5 = independent fold | NNDB min hairpin 3 |
+| WM-010 | `UnknownBases_DnaAndCase` | N handled as in the global fold; DNA/lower = RNA/upper | contract |
+| WM-011 | `Contracts` | null/empty/short/max<min → empty; min<1, step<1, temperature ≤ 0/NaN/∞ → ArgumentOutOfRange at call time | contract |
+| WM-012 | `LongSequence_ChunkBoundary` | 1500 nt (two chunks): window count exact; windows around the chunk boundary and the ends = independent fold | contract |
+| WM-013 | `Benchmark_AllWindows_n600_L60to100` (Explicit) | all windows far below the sum of independent folds (ratio < 0.5 asserted; measured 0.002) | timing |
+
+---
+
 ## 5. Audit of Existing Tests
 
 ### 5.1 Discovery Summary
