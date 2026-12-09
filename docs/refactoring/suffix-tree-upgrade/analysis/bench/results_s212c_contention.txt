@@ -1,0 +1,33 @@
+# S2.12c item 2: the contention of whole builds and the hot stress of the lock, on the head 328b6908 (items 1 to 4) (three runs, an idle machine, `dotnet test --filter "FullyQualifiedName~BuildContentionTests|FullyQualifiedName~BuildLockProtocolTests.SixThreads"`, detailed console logger).
+# Columns of a BUILD-CONTENTION line: builds = calls of Build (a refusal is a call), published = builds that returned and whose target equalled the reference container byte for byte when read at once,
+# refused by the lock = IOException that names the lock (the builder's own message, or the runtime's sharing violation on the lock file when the holder removed the name between the failed open and the question),
+# refused by the check of the file = the IOException of CheckSameFile, other IOException = any other, anything else = an exception that is not an IOException, wrong container = a published file that is not the reference.
+# The three lines of a run are, in this order: the public builder with five threads (goal 120 published), the internal builder at the tiny geometry with four threads (goal 25), the public builder with four threads and a child process of two threads of its own (goal 200). Resume alternates from build to build in every party.
+# On the head of S2.12b (the lock without the token) the same tests ended the test host with an AccessViolationException in 3 of 4 runs of the five-thread test (see PROGRESS-S2.md, the hand-off of S2.12c).
+== run 1
+BUILD-CONTENTION builds 185295, published 121, refused by the lock 185174, refused by the check of the file 0, other IOException 0, anything else 0, wrong container 0
+BUILD-CONTENTION builds 1178303, published 26, refused by the lock 1178277, refused by the check of the file 0, other IOException 0, anything else 0, wrong container 0
+BUILD-CONTENTION builds 732819, published 201, refused by the lock 732618, refused by the check of the file 0, other IOException 0, anything else 0, wrong container 0
+LOCK-STRESS-HOT cycles 15000, violations 0
+Passed FiveThreads_BuildingOneTargetInALoopThroughThePublicBuilder_PublishOnlyTheReferenceContainer_AndFailOnlyWithAnIoException [6 s]
+Passed FourThreads_BuildingOneTargetInALoopThroughTheInternalBuilderAtTheTinyGeometry_PublishOnlyTheReferenceContainer_AndFailOnlyWithAnIoException [23 s]
+Passed FourThreadsAndAChildProcess_BuildingOneTargetInALoop_PublishOnlyTheReferenceContainer_AndFailOnlyWithAnIoException [10 s]
+Passed SixThreadsAllAtTheFileAtOnce_TakingAndGivingUpOneLockFileInALoop_NeverHoldItTogether_ThePartyThatCreatesTheNameInTheWindowIsCaught [327 ms]
+== run 2
+BUILD-CONTENTION builds 171032, published 121, refused by the lock 170911, refused by the check of the file 0, other IOException 0, anything else 0, wrong container 0
+BUILD-CONTENTION builds 751251, published 26, refused by the lock 751225, refused by the check of the file 0, other IOException 0, anything else 0, wrong container 0
+BUILD-CONTENTION builds 764095, published 201, refused by the lock 763894, refused by the check of the file 0, other IOException 0, anything else 0, wrong container 0
+LOCK-STRESS-HOT cycles 15000, violations 0
+Passed FiveThreads_BuildingOneTargetInALoopThroughThePublicBuilder_PublishOnlyTheReferenceContainer_AndFailOnlyWithAnIoException [6 s]
+Passed FourThreads_BuildingOneTargetInALoopThroughTheInternalBuilderAtTheTinyGeometry_PublishOnlyTheReferenceContainer_AndFailOnlyWithAnIoException [17 s]
+Passed FourThreadsAndAChildProcess_BuildingOneTargetInALoop_PublishOnlyTheReferenceContainer_AndFailOnlyWithAnIoException [11 s]
+Passed SixThreadsAllAtTheFileAtOnce_TakingAndGivingUpOneLockFileInALoop_NeverHoldItTogether_ThePartyThatCreatesTheNameInTheWindowIsCaught [321 ms]
+== run 3
+BUILD-CONTENTION builds 168427, published 121, refused by the lock 168306, refused by the check of the file 0, other IOException 0, anything else 0, wrong container 0
+BUILD-CONTENTION builds 674497, published 26, refused by the lock 674471, refused by the check of the file 0, other IOException 0, anything else 0, wrong container 0
+BUILD-CONTENTION builds 777927, published 201, refused by the lock 777726, refused by the check of the file 0, other IOException 0, anything else 0, wrong container 0
+LOCK-STRESS-HOT cycles 15000, violations 0
+Passed FiveThreads_BuildingOneTargetInALoopThroughThePublicBuilder_PublishOnlyTheReferenceContainer_AndFailOnlyWithAnIoException [5 s]
+Passed FourThreads_BuildingOneTargetInALoopThroughTheInternalBuilderAtTheTinyGeometry_PublishOnlyTheReferenceContainer_AndFailOnlyWithAnIoException [16 s]
+Passed FourThreadsAndAChildProcess_BuildingOneTargetInALoop_PublishOnlyTheReferenceContainer_AndFailOnlyWithAnIoException [11 s]
+Passed SixThreadsAllAtTheFileAtOnce_TakingAndGivingUpOneLockFileInALoop_NeverHoldItTogether_ThePartyThatCreatesTheNameInTheWindowIsCaught [323 ms]
