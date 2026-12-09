@@ -82,19 +82,7 @@ namespace Seqeron.Genomics.Alignment
                 return FindWithMismatchesCore(sequence, pattern, maxMismatches, false, cancellationToken);
 
             if (!string.IsNullOrEmpty(pattern))
-            {
-                string upper = SequenceCase.ToUpperAscii(pattern);
-                for (int i = 0; i < upper.Length; i++)
-                {
-                    if (!IupacHelper.IsNucleotideCode(upper[i]))
-                    {
-                        throw new ArgumentException(
-                            $"Invalid IUPAC code '{upper[i]}' at position {i} in pattern. " +
-                            "Valid codes: A, C, G, T, N, R, Y, S, W, K, M, B, D, H, V.",
-                            nameof(pattern));
-                    }
-                }
-            }
+                IupacHelper.ValidatePattern(SequenceCase.ToUpperAscii(pattern), "pattern", nameof(pattern));
 
             return FindWithMismatchesCore(sequence, pattern, maxMismatches, true, cancellationToken);
         }

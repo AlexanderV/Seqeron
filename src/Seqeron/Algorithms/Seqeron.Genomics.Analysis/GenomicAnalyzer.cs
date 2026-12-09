@@ -712,11 +712,14 @@ public static partial class GenomicAnalyzer
     {
         if (allowIupac)
         {
-            // MotifFinder scans left to right: ascending, overlapping.
-            var matches = indexed is not null
-                ? MotifFinder.FindDegenerateMotif(indexed, motif) // validates the motif even for an empty sequence
-                : MotifFinder.FindDegenerateMotif(text, motif, cancellationToken);
-            return matches.Select(m => m.Position).ToList();
+            // B09 WP108 (R14-18b): the IUPAC exact route is the zero-mismatch packed scan of the canonical Hamming matcher (one nibble per motif position, one word operation per window for
+            // m <= 16; ascending, overlapping, the windows of MotifFinder.FindDegenerateMotif), with the validation of MotifFinder: a plain string yields nothing for an empty text
+            // before the motif is looked at, a DnaSequence validates the motif even for an empty sequence.
+            if (indexed is null && text.Length == 0)
+                return new List<int>();
+            string motifUpper = motif.ToUpperInvariant();
+            MotifFinder.ValidateIupacPattern(motifUpper);
+            return ApproximateMatcher.FindExactPositions(text, motifUpper, iupacPattern: true, cancellationToken).ToList();
         }
 
         if (useIndex)

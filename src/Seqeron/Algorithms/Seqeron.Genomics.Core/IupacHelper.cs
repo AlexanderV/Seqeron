@@ -16,6 +16,29 @@ namespace Seqeron.Genomics.Core
             'A' or 'C' or 'G' or 'T' or 'N' or 'R' or 'Y' or 'S' or 'W' or 'K' or 'M' or 'B' or 'D' or 'H' or 'V';
 
         /// <summary>
+        /// The one validation of an IUPAC DNA pattern shared by the degenerate motif search (<c>MotifFinder.FindDegenerateMotif</c>) and the
+        /// Hamming matcher (<c>ApproximateMatcher.FindWithMismatches</c> with <c>iupacPattern</c>): every symbol of the (already upper-cased)
+        /// pattern must be one of the 15 codes of <see cref="IsNucleotideCode"/>.
+        /// </summary>
+        /// <param name="upperPattern">The pattern, upper-cased by the caller.</param>
+        /// <param name="subject">How the message names the pattern (<c>"motif pattern"</c> or <c>"pattern"</c>).</param>
+        /// <param name="paramName">The parameter name of the <see cref="ArgumentException"/>.</param>
+        /// <exception cref="ArgumentException">A symbol is not an IUPAC DNA code.</exception>
+        public static void ValidatePattern(string upperPattern, string subject, string paramName)
+        {
+            for (int i = 0; i < upperPattern.Length; i++)
+            {
+                if (!IsNucleotideCode(upperPattern[i]))
+                {
+                    throw new ArgumentException(
+                        $"Invalid IUPAC code '{upperPattern[i]}' at position {i} in {subject}. " +
+                        "Valid codes: A, C, G, T, N, R, Y, S, W, K, M, B, D, H, V.",
+                        paramName);
+                }
+            }
+        }
+
+        /// <summary>
         /// Determines if a nucleotide matches an IUPAC ambiguity code.
         /// </summary>
         /// <param name="nucleotide">The nucleotide to check (A, C, G, T).</param>

@@ -695,7 +695,7 @@ public static partial class ProbConsAligner
                         for (int b = a + 1; b < n; b++)
                         {
                             Verbose("Computing posterior matrix: (" + Pos(seqs, a) + " vs. (" + Pos(seqs, b) + " -- ");
-                            sparse[a, b] = new PcSparse(seqs[a].Len, seqs[b].Len, Posterior(model, seqs[a], seqs[b], out _, out _));
+                            sparse[a, b] = new PcSparse(seqs[a].Len, seqs[b].Len, Posterior(model, seqs[a], seqs[b]));
                             Verbose("done.\n");
                         }
                     }
@@ -706,7 +706,7 @@ public static partial class ProbConsAligner
                     for (int a = 0; a < n - 1; a++)
                         for (int b = a + 1; b < n; b++)
                             pairs.Add((a, b));
-                    ParallelFor(0, pairs.Count, index => sparse[pairs[index].A, pairs[index].B] = new PcSparse(seqs[pairs[index].A].Len, seqs[pairs[index].B].Len, Posterior(model, seqs[pairs[index].A], seqs[pairs[index].B], out _, out _)));
+                    ParallelFor(0, pairs.Count, index => sparse[pairs[index].A, pairs[index].B] = new PcSparse(seqs[pairs[index].A].Len, seqs[pairs[index].B].Len, Posterior(model, seqs[pairs[index].A], seqs[pairs[index].B])));
                 }
 
                 for (int r = 0; r < _o.ConsistencyReps; r++)
@@ -786,15 +786,15 @@ public static partial class ProbConsAligner
 
         // ----- pair-HMM -----
 
-        /// <summary>Forward / backward matrices and the match posterior of a pair (<c>ComputeForwardMatrix</c>, <c>ComputeBackwardMatrix</c>, <c>ComputePosteriorMatrix</c>).</summary>
-        private static float[] Posterior(TcProbaModel m, PcSeq s1, PcSeq s2, out float[] forward, out float[] backward)
+        /// <summary>The match posterior of a pair (<c>ComputeForwardMatrix</c>, <c>ComputeBackwardMatrix</c>, <c>ComputePosteriorMatrix</c>): it reads the match state of both matrices and the total probability only.</summary>
+        private static float[] Posterior(TcProbaModel m, PcSeq s1, PcSeq s2)
         {
-            float total = ForwardBackward(m, s1, s2, out forward, out backward);
+            var (tMatch, tIns) = PairEmissions(m, s1, s2);
+            float total = TcProbaMatchPlanes(s1.Len, s2.Len, NumMatrixTypes, NumInsertStates, m, tMatch, tIns, endMatch: false, out float[] forward, out float[] backward);
             var posterior = new float[(s1.Len + 1) * (s2.Len + 1)];
-            int ij = 0;
-            for (int p = 0; p < posterior.Length; p++, ij += NumMatrixTypes)
+            for (int p = 0; p < posterior.Length; p++)
             {
-                float arg = forward[ij] + backward[ij] - total;
+                float arg = forward[p] + backward[p] - total;
                 posterior[p] = (float)TcExp(Math.Min(0f, arg));
             }
 
@@ -802,8 +802,8 @@ public static partial class ProbConsAligner
             return posterior;
         }
 
-        /// <summary><c>ComputeForwardMatrix</c> + <c>ComputeBackwardMatrix</c> + <c>ComputeTotalProbability</c>.</summary>
-        private static float ForwardBackward(TcProbaModel m, PcSeq s1, PcSeq s2, out float[] forward, out float[] backward)
+        /// <summary>The emission tables of a pair: the match emission of every cell and the insert emissions of the residues of both sequences.</summary>
+        private static (float[] Match, float[][,] Insert) PairEmissions(TcProbaModel m, PcSeq s1, PcSeq s2)
         {
             int I = s1.Len, J = s2.Len;
             RequireTcProbaFits(I, J, NumMatrixTypes, "ProbCons");
@@ -820,9 +820,16 @@ public static partial class ProbConsAligner
             for (int i = 1; i <= I; i++)
                 for (int j = 1; j <= J; j++)
                     tMatch[i * (J + 1) + j] = m.MatchProb[s1.D[i] & 0xFF, s2.D[j] & 0xFF];
+            return (tMatch, tIns);
+        }
+
+        /// <summary><c>ComputeForwardMatrix</c> + <c>ComputeBackwardMatrix</c>: every state of every cell (the training reads them all and computes the total probability itself).</summary>
+        private static void ForwardBackward(TcProbaModel m, PcSeq s1, PcSeq s2, out float[] forward, out float[] backward)
+        {
+            int I = s1.Len, J = s2.Len;
+            var (tMatch, tIns) = PairEmissions(m, s1, s2);
             forward = TcProbaForward(I, J, NumMatrixTypes, NumInsertStates, m, tMatch, tIns);
             backward = TcProbaBackward(I, J, NumMatrixTypes, NumInsertStates, m, tMatch, tIns, endMatch: false);
-            return TcProbaTotal(I, J, NumMatrixTypes, NumInsertStates, forward, backward);
         }
 
         /// <summary><c>ComputeAlignment</c>: the maximum expected accuracy alignment of a posterior matrix (three-way choice D, L, U with the program's tie order).</summary>
@@ -1013,7 +1020,7 @@ public static partial class ProbConsAligner
             var sparse = new PcSparse?[n, n];
             void PosteriorOfPair(int a, int b)
             {
-                float[] posterior = Posterior(model, seqs[a], seqs[b], out _, out _);
+                float[] posterior = Posterior(model, seqs[a], seqs[b]);
                 sparse[a, b] = new PcSparse(seqs[a].Len, seqs[b].Len, posterior);
                 var al = ComputeAlignment(seqs[a].Len, seqs[b].Len, posterior);
                 float distance = al.Total / Math.Min(seqs[a].Len, seqs[b].Len);
@@ -1468,6 +1475,9 @@ public static partial class ProbConsAligner
             RequireCells(((long)l1 + 1) * ((long)l2 + 1), ProbConsProfileMaxCells, nameof(ProbConsProfileMaxCells), "ProbCons", "keeps a posterior matrix of (columns1 + 1) x (columns2 + 1) floats and the profile-alignment dynamic program",
                 string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{l1:N0} x {l2:N0} alignment columns = {((long)l1 + 1) * ((long)l2 + 1):N0} cells"), "The program computes the product in a 32-bit int and dies with an out-of-memory failure", "use MultipleAlignKalign or MultipleAlignMafft for sequences of this length");
             var posterior = new float[(l1 + 1) * (l2 + 1)];
+            // B09 WP108 (R14-16b): x - (+0.0f) is x for every float (-0.0 and NaN included), so the program's O(L2) "subtract the cutoff" loop of every row is skipped for the default cutoff +0.0:
+            // the 100 refinement rounds spend nearly all their time in it (12 x 600: 36 sequence pairs x 600 rows x 600 columns per round); a cutoff that is not +0.0 keeps the loop
+            bool subtractCutoff = BitConverter.SingleToInt32Bits(cutoff) != 0;
             foreach (var s1 in a1)
             {
                 int first = s1.Label;
@@ -1486,8 +1496,9 @@ public static partial class ProbConsAligner
                             int rowSize = matrix.RowSize[ii];
                             for (int jj = 0; jj < rowSize; jj++)
                                 posterior[baseIdx + mapping2[matrix.Cols[rs + jj]]] += matrix.Vals[rs + jj];
-                            for (int jj = 0; jj < matrix.L2; jj++)
-                                posterior[baseIdx + mapping2[jj]] -= cutoff;
+                            if (subtractCutoff)
+                                for (int jj = 0; jj < matrix.L2; jj++)
+                                    posterior[baseIdx + mapping2[jj]] -= cutoff;
                         }
                     }
                     else
@@ -1500,8 +1511,9 @@ public static partial class ProbConsAligner
                             int rowSize = matrix.RowSize[jj];
                             for (int ii = 0; ii < rowSize; ii++)
                                 posterior[baseIdx + mapping1[matrix.Cols[rs + ii]] * (l2 + 1)] += matrix.Vals[rs + ii];
-                            for (int ii = 0; ii < matrix.L2; ii++)
-                                posterior[baseIdx + mapping1[ii] * (l2 + 1)] -= cutoff;
+                            if (subtractCutoff)
+                                for (int ii = 0; ii < matrix.L2; ii++)
+                                    posterior[baseIdx + mapping1[ii] * (l2 + 1)] -= cutoff;
                         }
                     }
                 }

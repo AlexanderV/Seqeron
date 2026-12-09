@@ -238,3 +238,7 @@
 `GenomicAnalyzer_FindMotifIndex_Tests`: `FindMotif` / `MotifFinder.FindExactMotif` equal a brute-force scan (ascending, overlapping, case-insensitive; empty / longer / IUPAC-literal motifs) with and without a built tree; one query does not build the tree (`HasSuffixTree` stays false) and allocates < 30 MB on 1 Mbp (the tree: about 170 MB per Mbp); `ReleaseSuffixTree` frees a built tree and the next read rebuilds it.
 
 R14-18 (F360, WP78): `ApproximateMatcher_PackedHamming_Tests` (the bit-parallel scan equals the character loop on 4 100 random cases; boundary lengths; cancellation).
+
+## Audit R14-18b (B09 WP108, F400): IUPAC 0-mismatch scan on the packed engine, one motif validation
+
+`ApproximateMatcher_PackedHamming_Tests` (4 new): `FindExactPositions_EqualsTheCharacterLoop_ForEveryPatternLength_AndAlphabet` (3 000 random cases, IUPAC `m > 16`, literal `m > 32`, non-ACGT text), `FindExactPositions_ValidatesTheIupacPattern_AndHandlesEmptyInput`, `FindExactPositions_ObservesCancellation_InEveryRoute`, `GenomicAnalyzer_IupacExactHits_EqualTheCharacterLoop_BothStrands` (300 cases). The `fuzznuc` oracle (`Seqeron.Genomics.Emboss.Motifs.Tests`, 87), `GenomicAnalyzer_KnownMotifs_Oracle_Tests` and the `MotifFinder` tests stay green without change of an expected value.

@@ -1,3 +1,4 @@
+using Seqeron.Genomics.Alignment;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -59,19 +60,7 @@ public static partial class MotifFinder
     /// </summary>
     /// <param name="motif">The motif pattern to validate (expected already uppercased).</param>
     /// <exception cref="ArgumentException">Thrown when the pattern contains non-IUPAC characters.</exception>
-    private static void ValidateIupacPattern(string motif)
-    {
-        for (int i = 0; i < motif.Length; i++)
-        {
-            if (!IupacHelper.IsNucleotideCode(motif[i]))
-            {
-                throw new ArgumentException(
-                    $"Invalid IUPAC code '{motif[i]}' at position {i} in motif pattern. " +
-                    "Valid codes: A, C, G, T, N, R, Y, S, W, K, M, B, D, H, V.",
-                    nameof(motif));
-            }
-        }
-    }
+    internal static void ValidateIupacPattern(string motif) => IupacHelper.ValidatePattern(motif, "motif pattern", nameof(motif));
 
     /// <summary>
     /// Finds all occurrences of a degenerate motif using IUPAC codes.
@@ -149,33 +138,23 @@ public static partial class MotifFinder
     }
 
     /// <summary>
-    /// Single O(n·m) window scan shared by all <c>FindDegenerateMotif</c> overloads; per-position
-    /// membership is the canonical <see cref="IupacHelper.MatchesIupac"/> (no private code table).
+    /// The window scan shared by all <c>FindDegenerateMotif</c> overloads: the zero-mismatch packed scan of the canonical Hamming matcher
+    /// (<see cref="ApproximateMatcher.FindExactPositions"/>: one nibble per motif position, one word operation per window for m ≤ 16, a per-position
+    /// base-set table above; B09 WP108, R14-18b); per-position membership is the canonical <see cref="IupacHelper.MatchesIupac"/> (no private code table).
+    /// Same windows, positions (ascending, overlapping) and matches as the former character loop.
     /// </summary>
     private static IEnumerable<MotifMatch> ScanDegenerate(
         string seq,
         string motifUpper,
         CancellationToken cancellationToken)
     {
-        const int checkInterval = 1000;
-
-        for (int i = 0; i <= seq.Length - motifUpper.Length; i++)
+        foreach (int i in ApproximateMatcher.FindExactPositions(seq, motifUpper, iupacPattern: true, cancellationToken))
         {
-            if (i % checkInterval == 0)
-                cancellationToken.ThrowIfCancellationRequested();
-
-            bool matches = true;
-            for (int j = 0; j < motifUpper.Length && matches; j++)
-                matches = IupacHelper.MatchesIupac(seq[i + j], motifUpper[j]);
-
-            if (matches)
-            {
-                yield return new MotifMatch(
-                    Position: i,
-                    MatchedSequence: seq.Substring(i, motifUpper.Length),
-                    Pattern: motifUpper,
-                    Score: 1.0);
-            }
+            yield return new MotifMatch(
+                Position: i,
+                MatchedSequence: seq.Substring(i, motifUpper.Length),
+                Pattern: motifUpper,
+                Score: 1.0);
         }
     }
 

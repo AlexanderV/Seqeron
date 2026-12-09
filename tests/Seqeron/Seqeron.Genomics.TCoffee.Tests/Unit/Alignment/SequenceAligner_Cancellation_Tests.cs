@@ -150,7 +150,7 @@ public class SequenceAligner_Cancellation_Tests
     public void CancelledWhileRunning_TCoffeeProbaPair_StopsPromptly()
     {
         var seqs = Pair(s => s, 400, "ACDEFGHIKLMNPQRSTVWY");
-        AssertCancelsPromptly(ct => Seqeron.Genomics.TCoffee.TCoffeeAligner.MultipleAlignTCoffeeProgram(seqs, new TCoffeeProgramOptions { CancellationToken = ct }), pollInside: "TcProbaForward");
+        AssertCancelsPromptly(ct => Seqeron.Genomics.TCoffee.TCoffeeAligner.MultipleAlignTCoffeeProgram(seqs, new TCoffeeProgramOptions { CancellationToken = ct }), pollInside: "TcPairHmm.Forward");
     }
 
     [Test]

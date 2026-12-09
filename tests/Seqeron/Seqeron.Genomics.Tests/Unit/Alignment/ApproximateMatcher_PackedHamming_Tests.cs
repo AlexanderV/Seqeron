@@ -130,6 +130,72 @@ public class ApproximateMatcher_PackedHamming_Tests
         Assert.Throws<OperationCanceledException>(() => ApproximateMatcher.FindWithMismatches(seq, "AANA", 1, true, cts.Token).ToList());
     }
 
+    // B09 WP108 R14-18b (F400): FindExactPositions is the zero-mismatch positions-only form of FindWithMismatches; the reference is the character loop of the previous MotifFinder.ScanDegenerate
+    private static List<int> ReferencePositions(string sequence, string pattern, bool iupac)
+        => Reference(sequence, pattern, 0, iupac).Select(h => h.Position).ToList();
+
+    [Test]
+    public void FindExactPositions_EqualsTheCharacterLoop_ForEveryPatternLength_AndAlphabet()
+    {
+        var rng = new Random(7810);
+        for (int round = 0; round < 3000; round++)
+        {
+            string seq = Random(rng, rng.Next(3) == 0 ? "ACGT" : rng.Next(2) == 0 ? "ACGTacgtN" : "ACGTRYU-nacgt", rng.Next(0, 400));
+            bool iupac = rng.Next(3) != 0;
+            string pat = iupac
+                ? Random(rng, rng.Next(2) == 0 ? "ACGTNRYSWKMBDHV" : "ACGTNRYW", rng.Next(1, 40))        // 1 ... 16 nibble word, 17 ... 39 base-set table
+                : Random(rng, rng.Next(2) == 0 ? "ACGT" : "ACGTN", rng.Next(1, 40));                  // <= 32 packed bases, N or > 32 ordinal compare
+            if (rng.Next(3) == 0 && seq.Length >= pat.Length)
+                pat = seq.Substring(rng.Next(0, seq.Length - pat.Length + 1), pat.Length).ToUpperInvariant();
+            if (iupac && pat.Any(c => !IupacHelper.IsNucleotideCode(c)))
+                pat = Random(rng, "ACGTNRYSWKMBDHV", pat.Length);
+            Assert.That(ApproximateMatcher.FindExactPositions(seq, pat, iupac).ToList(), Is.EqualTo(ReferencePositions(seq, pat, iupac)), $"seq={seq} pat={pat} iupac={iupac}");
+        }
+    }
+
+    [Test]
+    public void FindExactPositions_ValidatesTheIupacPattern_AndHandlesEmptyInput()
+    {
+        Assert.Throws<ArgumentException>(() => ApproximateMatcher.FindExactPositions("ACGT", "AXG", iupacPattern: true));
+        Assert.That(ApproximateMatcher.FindExactPositions("ACGT", "AXG", iupacPattern: false), Is.Empty);
+        Assert.That(ApproximateMatcher.FindExactPositions("", "A", true), Is.Empty);
+        Assert.That(ApproximateMatcher.FindExactPositions("ACGT", "", true), Is.Empty);
+        Assert.That(ApproximateMatcher.FindExactPositions("AC", "ACGT", true), Is.Empty);
+        Assert.That(ApproximateMatcher.FindExactPositions("aaNaa", "RRR", true), Is.Empty, "N on the sequence side matches no code");
+        Assert.That(ApproximateMatcher.FindExactPositions("acgtacgt", "RYRY", true).ToList(), Is.EqualTo(new[] { 0, 2, 4 }));
+    }
+
+    [Test]
+    public void FindExactPositions_ObservesCancellation_InEveryRoute()
+    {
+        string seq = new string('A', 5000);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        Assert.Throws<OperationCanceledException>(() => ApproximateMatcher.FindExactPositions(seq, "AANA", true, cts.Token).ToList());
+        Assert.Throws<OperationCanceledException>(() => ApproximateMatcher.FindExactPositions(seq, new string('N', 20), true, cts.Token).ToList());
+        Assert.Throws<OperationCanceledException>(() => ApproximateMatcher.FindExactPositions(seq, new string('N', 40), false, cts.Token).ToList());
+    }
+
+    [Test]
+    public void GenomicAnalyzer_IupacExactHits_EqualTheCharacterLoop_BothStrands()
+    {
+        var rng = new Random(7811);
+        for (int round = 0; round < 300; round++)
+        {
+            var dna = new DnaSequence(Random(rng, "ACGT", rng.Next(0, 600)));
+            var motifs = Enumerable.Range(0, rng.Next(1, 6)).Select(_ => Random(rng, "ACGTNRYSWKMBDHV", rng.Next(1, 24))).ToList();
+            var hits = Seqeron.Genomics.Analysis.GenomicAnalyzer.FindKnownMotifHits(dna, motifs, bothStrands: true, allowIupac: true, maxMismatches: 0);
+            foreach (string motif in motifs.Distinct())
+            {
+                var expectedForward = ReferencePositions(dna.Sequence, motif, true);
+                var expectedReverse = ReferencePositions(dna.Sequence, DnaSequence.GetReverseComplementString(motif), true);
+                var actual = hits.TryGetValue(motif, out var list) ? list : Array.Empty<Seqeron.Genomics.Analysis.KnownMotifHit>();
+                Assert.That(actual.Where(h => !h.IsReverseStrand).Select(h => h.Position).ToList(), Is.EqualTo(expectedForward), $"motif={motif}");
+                Assert.That(actual.Where(h => h.IsReverseStrand).Select(h => h.Position).ToList(), Is.EqualTo(expectedReverse), $"motif={motif} reverse");
+            }
+        }
+    }
+
     [Test]
     public void KnownWindow_IsReportedWithItsMismatchPositions()
     {

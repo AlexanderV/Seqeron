@@ -10,6 +10,11 @@ using static Seqeron.Genomics.ClustalW.ClustalWAligner;
 using Seqeron.Genomics.Alignment;
 using static Seqeron.Genomics.Alignment.SequenceAligner;
 
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.X86;
+
 // =====================================================================================================================
 // proba_pair: the DEFAULT primary-library method of T-Coffee 13.41 (audit A1-13b, F66; t_coffee.c L4375 `Mproba_pair //new default`).
 //
@@ -34,29 +39,55 @@ public static partial class TCoffeeAligner
     internal const float TcLogZero = -200000004008175468544.0f;
     private const float TcLogUnderflowThreshold = 7.50f;
 
+    // B09 WP108 (R14-16b): the four polynomials of LOOKUP as a coefficient table indexed by the segment of x (a, b, c, d of ((a x + b) x + c) x + d per row), so that the segment is a count of comparisons and not a
+    // chain of branches (the segment of the argument is unpredictable). The float operations are the program's, in the program's order (no fused multiply-add), so the value is bit-identical; an argument that
+    // is NaN fails every `x <= bound` test and takes the last segment, as the `if` chain did.
+    private static readonly float[] TcLookupCoefficients =
+    {
+        -0.009350833524763f, 0.130659527668286f, 0.498799810682272f, 0.693203116424741f,      // x <= 1.00
+        -0.014532321752540f, 0.139942324101744f, 0.495635523139337f, 0.692140569840976f,      // x <= 2.50
+        -0.004605031767994f, 0.063427417320019f, 0.695956496475118f, 0.514272634594009f,      // x <= 4.50
+        -0.000458661602210f, 0.009695946122598f, 0.930734667215156f, 0.168037164329057f,      // above
+    };
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static float TcLookup(float x)
     {
-        if (x <= 1.00f) return ((-0.009350833524763f * x + 0.130659527668286f) * x + 0.498799810682272f) * x + 0.693203116424741f;
-        if (x <= 2.50f) return ((-0.014532321752540f * x + 0.139942324101744f) * x + 0.495635523139337f) * x + 0.692140569840976f;
-        if (x <= 4.50f) return ((-0.004605031767994f * x + 0.063427417320019f) * x + 0.695956496475118f) * x + 0.514272634594009f;
-        return ((-0.000458661602210f * x + 0.009695946122598f) * x + 0.930734667215156f) * x + 0.168037164329057f;
+        int segment = (x <= 1.00f ? 0 : 1) + (x <= 2.50f ? 0 : 1) + (x <= 4.50f ? 0 : 1);
+        ref float c = ref MemoryMarshal.GetArrayDataReference(TcLookupCoefficients);
+        c = ref Unsafe.Add(ref c, segment * 4);
+        return ((c * x + Unsafe.Add(ref c, 1)) * x + Unsafe.Add(ref c, 2)) * x + Unsafe.Add(ref c, 3);
     }
 
-    /// <summary><c>LOG_PLUS_EQUALS</c> (util.c).</summary>
-    internal static void TcLogPlusEquals(ref float x, float y)
-    {
-        if (x < y)
-            x = (x == TcLogZero || y - x >= TcLogUnderflowThreshold) ? y : TcLookup(y - x) + x;
-        else
-            x = (y == TcLogZero || x - y >= TcLogUnderflowThreshold) ? x : TcLookup(x - y) + y;
-    }
-
-    /// <summary><c>LOG_ADD</c> (util.c).</summary>
+    /// <summary>
+    /// The sum of the program's <c>LOG_ADD</c> / <c>LOG_PLUS_EQUALS</c> (util.c): with <c>lo</c> = x &lt; y ? x : y and <c>hi</c> = y &gt; x ? y : x (the smaller and the larger operand, the second operand of an unordered
+    /// pair as the `if (x &lt; y)` of the source picks it) both are <c>(lo == LOG_ZERO || hi - lo &gt;= 7.5) ? hi : LOOKUP(hi - lo) + lo</c>; the minimum and maximum are one instruction each where the CPU has them.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static float TcLogAdd(float x, float y)
     {
-        if (x < y) return (x == TcLogZero || y - x >= TcLogUnderflowThreshold) ? y : TcLookup(y - x) + x;
-        return (y == TcLogZero || x - y >= TcLogUnderflowThreshold) ? x : TcLookup(x - y) + y;
+        float lo, hi;
+        if (Sse.IsSupported)
+        {
+            var vx = Vector128.CreateScalarUnsafe(x);
+            var vy = Vector128.CreateScalarUnsafe(y);
+            lo = Sse.MinScalar(vx, vy).ToScalar();      // x < y ? x : y
+            hi = Sse.MaxScalar(vy, vx).ToScalar();      // y > x ? y : x
+        }
+        else
+        {
+            bool less = x < y;
+            lo = less ? x : y;
+            hi = less ? y : x;
+        }
+
+        float d = hi - lo;
+        return (lo == TcLogZero || d >= TcLogUnderflowThreshold) ? hi : TcLookup(d) + lo;
     }
+
+    /// <summary><c>LOG_PLUS_EQUALS</c> (util.c): <c>x = LOG_ADD(x, y)</c>.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static void TcLogPlusEquals(ref float x, float y) => x = TcLogAdd(x, y);
 
     /// <summary><c>EXP</c> (util.c): the piecewise polynomial approximation of exp(x) for x &lt;= 0 (double arithmetic).</summary>
     internal static double TcExp(double x)
@@ -302,15 +333,12 @@ public static partial class TCoffeeAligner
                     tMatch[i * (J + 1) + j] = d1[i - 1] >= 0 && d2[j - 1] >= 0 ? m.MatchProb[TcDirichletLetters[d1[i - 1]], TcDirichletLetters[d2[j - 1]]] : 0f;
         }
 
-        float[] fwd = TcProbaForward(I, J, nmt, nis, m, tMatch, tIns);
-        float[] bwd = TcProbaBackward(I, J, nmt, nis, m, tMatch, tIns);
-
-        float totalProb = TcProbaTotal(I, J, nmt, nis, fwd, bwd);
+        float totalProb = TcProbaMatchPlanes(I, J, nmt, nis, m, tMatch, tIns, endMatch: true, out float[] fwd, out float[] bwd);
         const float thr = 0.01f;
         var list = new List<(int I, int J, int W)>();
         int ij = 0;
         for (int i = 0; i <= I; i++)
-            for (int j = 0; j <= J; j++, ij += nmt)
+            for (int j = 0; j <= J; j++, ij++)
             {
                 if (j == 0) AlignmentCancellation.ThrowIfRequested();
                 float arg = fwd[ij] + bwd[ij] - totalProb;
@@ -328,22 +356,33 @@ public static partial class TCoffeeAligner
     internal static float TcProbaTotalProbability(int I, int J, int nmt, int nis, float[] forward, float[] backward) => TcProbaTotal(I, J, nmt, nis, forward, backward);
 
     internal static float TcProbaTotal(int I, int J, int nmt, int nis, float[] forward, float[] backward)
+        => TcProbaTotal(I, J, nmt, nis, (i, j, s) => forward[nmt * (i * (J + 1) + j) + s] + backward[nmt * (i * (J + 1) + j) + s]);
+
+    /// <summary>The cells and states <see cref="TcProbaTotal(int, int, int, int, Func{int, int, int, float})"/> reads: the last cell (every state), the start cell (1, 1) of the match state, the cells (1, 0) and (0, 1) of the insert states.</summary>
+    internal static IEnumerable<(int I, int J, int State)> TcProbaTotalCells(int I, int J, int nmt, int nis)
+    {
+        for (int k = 0; k < nmt; k++)
+            yield return (I, J, k);
+        yield return (1, 1, 0);
+        for (int k = 0; k < nis; k++)
+        {
+            yield return (1, 0, 2 * k + 1);
+            yield return (0, 1, 2 * k + 2);
+        }
+    }
+
+    /// <summary><c>ComputeTotalProbability</c> from the sum of the forward and the backward value of a state of a cell (<paramref name="sum"/>(i, j, state)).</summary>
+    internal static float TcProbaTotal(int I, int J, int nmt, int nis, Func<int, int, int, float> sum)
     {
         float totalForward = TcLogZero;
         for (int k = 0; k < nmt; k++)
-        {
-            int idx = k + nmt * ((I + 1) * (J + 1) - 1);
-            TcLogPlusEquals(ref totalForward, forward[idx] + backward[idx]);
-        }
+            TcLogPlusEquals(ref totalForward, sum(I, J, k));
 
-        int b0 = 0 + nmt * (1 * (J + 1) + 1);
-        float totalBackward = forward[b0] + backward[b0];
+        float totalBackward = sum(1, 1, 0);
         for (int k = 0; k < nis; k++)
         {
-            int i1 = 2 * k + 1 + nmt * (1 * (J + 1) + 0);
-            TcLogPlusEquals(ref totalBackward, forward[i1] + backward[i1]);
-            int i2 = 2 * k + 2 + nmt * (0 * (J + 1) + 1);
-            TcLogPlusEquals(ref totalBackward, forward[i2] + backward[i2]);
+            TcLogPlusEquals(ref totalBackward, sum(1, 0, 2 * k + 1));
+            TcLogPlusEquals(ref totalBackward, sum(0, 1, 2 * k + 2));
         }
 
         return (totalForward + totalBackward) / 2;
@@ -361,119 +400,4 @@ public static partial class TCoffeeAligner
     }
 
     private static float[] FlattenIns(float[,] table, out int stride) => FlattenTrans(table, out stride);
-
-    internal static float[] TcProbaForward(int I, int J, int nmt, int nis, TcProbaModel m, float[] matchProb, float[][,] insProb)
-    {
-        int l = checked((int)(((long)I + 1) * (J + 1) * nmt));
-        var forward = new float[l];
-        Array.Fill(forward, TcLogZero);
-        var init = m.InitialDistribution;
-        // B09 WP78 (R14-16): flat copies of the two-dimensional tables, so the inner loop has no multi-dimensional index arithmetic; the float operations are the same, in the same order
-        var tp = FlattenTrans(m.TransProb, out int tpStride);
-        var ins0 = FlattenIns(insProb[0], out int ins0Stride);
-        var ins1 = FlattenIns(insProb[1], out int ins1Stride);
-
-        forward[0 + nmt * (1 * (J + 1) + 1)] = init[0] + matchProb[J + 2];
-        for (int k = 0; k < nis; k++)
-        {
-            forward[2 * k + 1 + nmt * (1 * (J + 1) + 0)] = init[2 * k + 1] + ins0[k * ins0Stride + 1];
-            forward[2 * k + 2 + nmt * (0 * (J + 1) + 1)] = init[2 * k + 2] + ins1[k * ins1Stride + 1];
-        }
-
-        int ij = 0, i1j = -J - 1, ij1 = -1, i1j1 = -J - 2;
-        ij *= nmt;
-        i1j *= nmt;
-        ij1 *= nmt;
-        i1j1 *= nmt;
-        int mIdx = 0;
-        for (int i = 0; i <= I; i++)
-            for (int j = 0; j <= J; j++, mIdx++)
-            {
-                if (j == 0) AlignmentCancellation.ThrowIfRequested();
-                if (i > 1 || j > 1)
-                {
-                    if (i > 0 && j > 0)
-                    {
-                        forward[0 + ij] = forward[0 + i1j1] + tp[0];
-                        for (int k = 1; k < nmt; k++)
-                            TcLogPlusEquals(ref forward[0 + ij], forward[k + i1j1] + tp[k * tpStride]);
-                        forward[0 + ij] += matchProb[mIdx];
-                    }
-
-                    if (i > 0)
-                        for (int k = 0; k < nis; k++)
-                            forward[2 * k + 1 + ij] = ins0[k * ins0Stride + i] + TcLogAdd(forward[0 + i1j] + tp[2 * k + 1], forward[2 * k + 1 + i1j] + tp[(2 * k + 1) * tpStride + 2 * k + 1]);
-
-                    if (j > 0)
-                        for (int k = 0; k < nis; k++)
-                            forward[2 * k + 2 + ij] = ins1[k * ins1Stride + j] + TcLogAdd(forward[0 + ij1] + tp[2 * k + 2], forward[2 * k + 2 + ij1] + tp[(2 * k + 2) * tpStride + 2 * k + 2]);
-                }
-
-                ij += nmt;
-                i1j += nmt;
-                ij1 += nmt;
-                i1j1 += nmt;
-            }
-
-        return forward;
-    }
-
-    internal static float[] TcProbaBackward(int I, int J, int nmt, int nis, TcProbaModel m, float[] matchProb, float[][,] insProb, bool endMatch = true)
-    {
-        int l = checked((int)(((long)I + 1) * (J + 1) * nmt));
-        var backward = new float[l];
-        Array.Fill(backward, TcLogZero);
-        var init = m.InitialDistribution;
-        var tp = FlattenTrans(m.TransProb, out int tpStride);
-        var ins0 = FlattenIns(insProb[0], out int ins0Stride);
-        var ins1 = FlattenIns(insProb[1], out int ins1Stride);
-
-        for (int k = 0; k < nmt; k++)
-            backward[nmt * ((I + 1) * (J + 1) - 1) + k] = init[k];
-        // T-Coffee's copy of the pair-HMM adds the emission of the last cell to the match state's start value; ProbCons 1.12 does not (endMatch = false)
-        if (endMatch) backward[nmt * ((I + 1) * (J + 1) - 1) + 0] += matchProb[(I + 1) * (J + 1) - 1];
-
-        int ij = (I + 1) * (J + 1) - 1;
-        int i1j = ij + J + 1;
-        int ij1 = ij + 1;
-        int i1j1 = ij + J + 2;
-        ij *= nmt;
-        i1j *= nmt;
-        ij1 *= nmt;
-        i1j1 *= nmt;
-
-        for (int i = I; i >= 0; i--)
-            for (int j = J; j >= 0; j--)
-            {
-                if (j == J) AlignmentCancellation.ThrowIfRequested();
-                if (i < I && j < J)
-                {
-                    int mm = ((i + 1) * (J + 1)) + j + 1;
-                    float probXY = backward[0 + i1j1] + matchProb[mm];
-                    for (int k = 0; k < nmt; k++)
-                        TcLogPlusEquals(ref backward[k + ij], probXY + tp[k * tpStride]);
-                }
-
-                if (i < I)
-                    for (int k = 0; k < nis; k++)
-                    {
-                        TcLogPlusEquals(ref backward[0 + ij], backward[2 * k + 1 + i1j] + ins0[k * ins0Stride + i + 1] + tp[2 * k + 1]);
-                        TcLogPlusEquals(ref backward[2 * k + 1 + ij], backward[2 * k + 1 + i1j] + ins0[k * ins0Stride + i + 1] + tp[(2 * k + 1) * tpStride + 2 * k + 1]);
-                    }
-
-                if (j < J)
-                    for (int k = 0; k < nis; k++)
-                    {
-                        TcLogPlusEquals(ref backward[0 + ij], backward[2 * k + 2 + ij1] + ins1[k * ins1Stride + j + 1] + tp[2 * k + 2]);
-                        TcLogPlusEquals(ref backward[2 * k + 2 + ij], backward[2 * k + 2 + ij1] + ins1[k * ins1Stride + j + 1] + tp[(2 * k + 2) * tpStride + 2 * k + 2]);
-                    }
-
-                ij -= nmt;
-                i1j -= nmt;
-                ij1 -= nmt;
-                i1j1 -= nmt;
-            }
-
-        return backward;
-    }
 }
