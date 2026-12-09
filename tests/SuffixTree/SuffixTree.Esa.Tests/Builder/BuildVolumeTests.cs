@@ -86,7 +86,7 @@ public sealed class BuildVolumeTests
     }
 
     [Test]
-    public void OnTwoMounts_TwoDifferentReadings_AreTwoChecks()
+    public void OnTwoMounts_TwoDifferentReadings_AreTwoChecks_AndTwoNamesThatDifferByCaseAreTwoMounts()
     {
         var source = new MountSource(("/c", "A", 600), ("/s", "B", 400));
         SesaBuilder.CheckFreeSpace(source, "/c", "/s", 600, 400, 0, 0);
@@ -96,6 +96,7 @@ public sealed class BuildVolumeTests
         Assert.That(s!.Message, Does.Contain("/s").And.Contain("scratch"));
         Assert.Throws<IOException>(() => SesaBuilder.CheckFreeSpace(new MountSource(("/c", "A", 600), ("/s", "B", 300)), "/c", "/s", 600, 400, 0, 99), "what a resume frees in the scratch counts on the volume of the scratch");
         SesaBuilder.CheckFreeSpace(new MountSource(("/c", "A", 600), ("/s", "B", 300)), "/c", "/s", 600, 400, 0, 100);
+        SesaBuilder.CheckFreeSpace(new MountSource(("/c", "Data", 600), ("/s", "data", 400)), "/c", "/s", 600, 400, 0, 0);
     }
 
     [Test]
@@ -243,7 +244,19 @@ public sealed class BuildVolumeTests
         string[] roots = [.. DriveInfo.GetDrives().Select(d => d.Name).Where(n => IsPrefix(n, full))];
         string? expected = roots.OrderByDescending(r => r.Length).FirstOrDefault();
         Assert.That(Real.VolumeOf(dir.Path), Is.EqualTo(expected), $"the mount points that hold {full}: {string.Join(", ", roots)}");
-        Assert.That(Real.VolumeOf("/dev/shm/no/such/directory"), OperatingSystem.IsLinux() && DriveInfo.GetDrives().Any(d => d.Name == "/dev/shm") ? Is.EqualTo("/dev/shm") : Is.EqualTo(Real.VolumeOf("/dev/shm/no/such/directory")), "a directory below a sub-mount has the sub-mount (the longest prefix), not the root");
+    }
+
+    [Test]
+    public void ADirectoryBelowASubMount_HasTheSubMountAndNotTheRoot_ReturnsWithoutAssertingWhenDevShmIsNotAMountPoint()
+    {
+        if (!OperatingSystem.IsLinux() || !DriveInfo.GetDrives().Any(d => d.Name == "/dev/shm"))
+        {
+            Assert.That(Real.VolumeOf("/dev/shm/no/such/directory"), Is.EqualTo(Real.VolumeOf("/dev/shm/no/other")), "/dev/shm is not a mount point on this machine: nothing to compare");
+            return;
+        }
+        Assert.That(Real.VolumeOf("/dev/shm/no/such/directory"), Is.EqualTo("/dev/shm"), "a directory below a sub-mount has the sub-mount (the longest prefix), not the root");
+        Assert.That(Real.VolumeOf("/dev/shm"), Is.EqualTo("/dev/shm"), "and the sub-mount itself");
+        Assert.That(Real.VolumeOf("/DEV/SHM/x"), Is.Not.EqualTo("/dev/shm"), "the paths of Linux are case-sensitive: /DEV/SHM is not /dev/shm");
     }
 
     private static bool IsPrefix(string root, string full)
@@ -254,7 +267,7 @@ public sealed class BuildVolumeTests
     }
 
     [Test]
-    public void ASiblingWhoseNameBeginsLikeAMountPoint_IsNotBelowIt()
+    public void ASiblingWhoseNameBeginsLikeAMountPoint_IsNotBelowIt_ReturnsWithoutAssertingWhenDevShmIsNotAMountPoint()
     {
         if (!OperatingSystem.IsLinux() || !DriveInfo.GetDrives().Any(d => d.Name == "/dev/shm"))
         {
