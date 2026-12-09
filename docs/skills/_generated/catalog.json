@@ -1600,7 +1600,7 @@
     "server": "Annotation",
     "methodId": "GenomeAnnotator.ClassifyRepeat",
     "docPath": "docs/mcp/tools/annotation/classify_repeat.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2173"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2177"
   },
   {
     "tool": "classify_variant",
@@ -1642,7 +1642,7 @@
     "server": "Annotation",
     "methodId": "GenomeAnnotator.GetCodonUsage",
     "docPath": "docs/mcp/tools/annotation/codon_usage.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2291"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2295"
   },
   {
     "tool": "compare_seed_regions",
@@ -1943,7 +1943,7 @@
     "server": "Annotation",
     "methodId": "GenomeAnnotator.FindRepetitiveElements",
     "docPath": "docs/mcp/tools/annotation/find_repetitive_elements.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2111"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2115"
   },
   {
     "tool": "find_retained_intron_candidates",
@@ -2181,7 +2181,7 @@
     "server": "Annotation",
     "methodId": "GenomeAnnotator.GetCodonUsage",
     "docPath": "docs/mcp/tools/annotation/pooled_rscu.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2344"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2348"
   },
   {
     "tool": "predict_chromatin_state",

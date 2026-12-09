@@ -55,11 +55,11 @@
 | fickett_score | Annotation | GenomeAnnotator.CalculateFickettScore | Annotation/GenomeAnnotator.cs#L1377 | 0/0 | – | – | Build-Ready |
 | fickett_scan | Annotation | GenomeAnnotator.ScanFickettScore | Annotation/GenomeAnnotator.cs#L1410 | 0/0 | – | – | Build-Ready |
 | cpat_coding_probability | Annotation | GenomeAnnotator.PredictCodingProbability | Annotation/GenomeAnnotator.cs#L1927 | 0/0 | – | – | Build-Ready |
-| find_repetitive_elements | Annotation | GenomeAnnotator.FindRepetitiveElements | Annotation/GenomeAnnotator.cs#L2111 | 0/0 | – | – | Build-Ready |
-| classify_repeat | Annotation | GenomeAnnotator.ClassifyRepeat | Annotation/GenomeAnnotator.cs#L2173 | 0/0 | – | – | Build-Ready |
+| find_repetitive_elements | Annotation | GenomeAnnotator.FindRepetitiveElements | Annotation/GenomeAnnotator.cs#L2115 | 0/0 | – | – | Build-Ready |
+| classify_repeat | Annotation | GenomeAnnotator.ClassifyRepeat | Annotation/GenomeAnnotator.cs#L2177 | 0/0 | – | – | Build-Ready |
 | cpat_train | Annotation | GenomeAnnotator.CpatModel.Train | Annotation/GenomeAnnotator.cs#L1720 | 0/0 | – | – | Build-Ready |
-| codon_usage | Annotation | GenomeAnnotator.GetCodonUsage | Annotation/GenomeAnnotator.cs#L2291 | 0/0 | – | – | Build-Ready |
-| pooled_rscu | Annotation | GenomeAnnotator.GetCodonUsage | Annotation/GenomeAnnotator.cs#L2344 | 0/0 | – | – | Build-Ready |
+| codon_usage | Annotation | GenomeAnnotator.GetCodonUsage | Annotation/GenomeAnnotator.cs#L2295 | 0/0 | – | – | Build-Ready |
+| pooled_rscu | Annotation | GenomeAnnotator.GetCodonUsage | Annotation/GenomeAnnotator.cs#L2348 | 0/0 | – | – | Build-Ready |
 | call_variants | Annotation | VariantCaller.CallVariants | Annotation/VariantCaller.cs#L21 | 0/0 | – | – | Build-Ready |
 | call_variants_from_alignment | Annotation | VariantCaller.CallVariantsFromAlignment | Annotation/VariantCaller.cs#L35 | 0/0 | – | – | Build-Ready |
 | find_snps | Annotation | VariantCaller.FindSnps | Annotation/VariantCaller.cs#L111 | 0/0 | – | – | Build-Ready |

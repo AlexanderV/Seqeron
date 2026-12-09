@@ -22,7 +22,7 @@ partial trailing codon is ignored. Returns a map from each observed codon to its
 
 ## Core Documentation Reference
 
-- Source: [GenomeAnnotator.cs#L2291](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2291)
+- Source: [GenomeAnnotator.cs#L2295](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/GenomeAnnotator.cs#L2295)
 
 ## Input Schema
 
