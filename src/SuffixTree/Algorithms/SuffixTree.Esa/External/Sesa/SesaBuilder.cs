@@ -109,7 +109,7 @@ internal sealed record SesaBuildOptions
     internal bool VerifyRanks { get; init; }
 
     /// <summary>
-    /// Work package 1b.9e, ADR-004 section 4.3: record the build in <c>&lt;target&gt;.tmp.d/state.json</c> (the fingerprint of the input and what each completed stage wrote, every output forced to storage before its stage is
+    /// Work package 1b.9e, ADR-004 section 4.3: record the build in <c>state.json</c> in the scratch directory of the target (<c>&lt;target&gt;.tmp.d</c>, or <c>&lt;name&gt;.tmp.d</c> in <see cref="WorkDirectory"/>) (the fingerprint of the input and what each completed stage wrote, every output forced to storage before its stage is
     /// marked) and, when a valid state of the same input is found, skip the completed stages whose outputs still verify (length and CRC-32C). A build that fails (an exception) keeps its temporary file and state for the next call;
     /// a state that is missing, cut, damaged, of another format, of another input or of another layout is discarded and the build starts clean. False (the default): no state file and no extra fsync, and a failure removes everything.
     /// The output is the same either way. The lock <c>&lt;target&gt;.lock</c> is taken by every build, with Resume and without (work package S2.12, review row R02), so that two builds of one target cannot run at once.
@@ -136,8 +136,9 @@ internal sealed record SesaBuildOptions
     internal Action? BetweenPasses { get; init; }
 
     /// <summary>
-    /// The directory of the scratch of the ingest (work package S2.11): the spool of a stream input and the record table of a FASTA input go to a subdirectory of it, which is removed when the build ends, also when it fails. Null: no work directory was
-    /// named; a stream input is then refused (by name), and the record table of a FASTA file goes next to the target.
+    /// The directory of ALL the scratch of the build (work packages S2.11 and S2.12b): the spool of a stream input and the record table of a FASTA input go to <c>&lt;name&gt;.tmp.in</c> in it, the scratch of PH1 to PH6 and the state of a resumable build to <c>&lt;name&gt;.tmp.d</c> in it (<c>&lt;name&gt;</c> is the file name of the target); both are removed when the
+    /// build ends, also when it fails (with <see cref="Resume"/> the second is kept for the next call, as before), and nothing else in the directory is touched. The temporary container stays beside the target. Null: no work directory was named; a stream input is then refused (by name), the record table of a FASTA file goes next to the target, and
+    /// so does the scratch of the phases (<c>&lt;target&gt;.tmp.d</c>), as it always did.
     /// </summary>
     internal string? WorkDirectory { get; init; }
 
@@ -294,6 +295,9 @@ internal sealed class SesaBuildResult
 
     /// <summary>Bytes of the spool of a stream input (0 for an input that is read in place).</summary>
     internal long SpoolBytes { get; init; }
+
+    /// <summary>The largest number of worker threads that a phase of this build started (the calling thread counts as one; a stage that a resumed build found done is not counted).</summary>
+    internal int ThreadsUsed { get; init; }
 }
 
 /// <summary>Cost of recording one completed stage (<see cref="SesaBuildOptions.Resume"/>): the fsync of its outputs, the CRC pass over them, the write of the state file.</summary>
@@ -338,7 +342,7 @@ internal sealed class SesaResumeReport
 /// <summary>
 /// The end-to-end builder of the SESA container (work package 1b.7e, ADR-004 sections 3-4, ADR-003 as amended on 2026-11-18): PH0 (the packed text, the alphabet, the symbol counts and the SHA-256) -> PH1-PH3 (the suffix
 /// array) -> PH4-PH5 (LCP, child table) -> PH6 (BWT and PSI, optional) -> PH7 (the section checksums, the header, the atomic publication). Every big output is built directly into its section of
-/// <c>&lt;target&gt;.tmp</c>, created through <see cref="MappedOutputFile.Create"/>; scratch lives under <c>&lt;target&gt;.tmp.d</c>. The target appears only by the rename at the end; a failure removes the temporary file and
+/// <c>&lt;target&gt;.tmp</c>, created through <see cref="MappedOutputFile.Create"/>; scratch lives under <c>&lt;target&gt;.tmp.d</c> (beside the target, or in <see cref="SesaBuildOptions.WorkDirectory"/> when one is named). The target appears only by the rename at the end; a failure removes the temporary file and
 /// the scratch and leaves no target (an existing target stays as it was). The output depends on the input and on <see cref="SesaBuildOptions.IncludePsi"/> only.
 /// </summary>
 internal static class SesaBuilder
@@ -399,19 +403,22 @@ internal static class SesaBuilder
         string directory = Path.GetDirectoryName(target) ?? ".";
         if (!Directory.Exists(directory)) throw new DirectoryNotFoundException($"the directory of {targetPath} does not exist");
         string tmp = target + ".tmp";
-        string scratch = tmp + ".d";
         IoCounters counters = options.Counters ?? new IoCounters();
         // what the input needs is asked before the first lock and before anything is made (work package S2.11): a stream without a work directory, or with Resume, is refused here, before any hook point; no I/O
         bool hasWorkDirectory = !string.IsNullOrEmpty(options.WorkDirectory);
-        string ingestDirectory = Path.Combine(hasWorkDirectory ? Path.GetFullPath(options.WorkDirectory!) : directory, Path.GetFileName(target) + ".tmp.in");
+        string? workRoot = hasWorkDirectory ? Path.GetFullPath(options.WorkDirectory!) : null;
+        // S2.12b, item 3: with a work directory ALL the scratch is in it, the ingest (`<name>.tmp.in`) and the scratch of PH1 to PH6 with the state of a resumable build (`<name>.tmp.d`), under the lock of the work directory for this target, `<name>.tmp.scratch.lock` (S2.12c: it was called `<name>.tmp.in.lock` when it guarded the ingest only; it guards both directories since S2.12b, so it is named after the scratch);
+        // the temporary container stays beside the target (the rename is atomic inside one file system). Without a work directory everything is beside the target, as it was.
+        string scratch = workRoot is null ? tmp + ".d" : Path.Combine(workRoot, Path.GetFileName(target) + ".tmp.d");
+        string ingestDirectory = Path.Combine(workRoot ?? directory, Path.GetFileName(target) + ".tmp.in");
         input.CheckBuildable(hasWorkDirectory);
         if (options.Resume && !input.Rereadable) throw new ArgumentException($"{input.Description} cannot be built with Resume: a stream cannot be read again after a failure, so there is nothing to resume from (build from a file)", nameof(options));
         // R02 (work package S2.12): the lock of the target is taken by EVERY build, before anything is created, deleted or written, and held until the build has removed what it made and, on success, renamed the container over the target. A build that finds it held is refused
         // here, with an IOException that names the target and the lock, having touched nothing of the other build. A scratch directory that the caller names is shared between builds of different targets; the name of the directory of the ingest in it is the file name of the target,
         // so two targets of one file name in two directories would use one: the second is refused, by the name of the scratch directory, as the second build of one target is
         using SesaBuildLock gate = SesaBuildLock.Acquire(target + ".lock", target);
-        if (hasWorkDirectory) Directory.CreateDirectory(Path.GetFullPath(options.WorkDirectory!)); // a work directory that does not exist is made, as the ingest always made it; the lock of the ingest directory lies in it
-        using SesaBuildLock? ingestGate = hasWorkDirectory ? SesaBuildLock.Acquire(ingestDirectory + ".lock", target, $"the scratch directory {Path.GetFullPath(options.WorkDirectory!)} (the files of the ingest of a target called {Path.GetFileName(target)})") : null;
+        if (workRoot is not null) Directory.CreateDirectory(workRoot); // a work directory that does not exist is made, as the ingest always made it; the lock of the work directory lies in it
+        using SesaBuildLock? scratchGate = workRoot is not null ? SesaBuildLock.Acquire(Path.Combine(workRoot, Path.GetFileName(target) + ScratchLockSuffix), target, $"the scratch directory {workRoot} (the scratch files of a target called {Path.GetFileName(target)}: its ingest and its phases)") : null;
         // the ingest is made AFTER both locks are held and is declared after them, so that it is disposed of BEFORE they are given up (a `using` is disposed in the reverse order): its disposal deletes the spool and the record table in `<target>.tmp.in` (or in the
         // work directory), a path that only the holder of the locks may delete. A build that a lock refuses has not made it, and what it would have cleaned up is the other build's
         using PackedSource ingest = input.Open(new IngestContext(ingestDirectory, hasWorkDirectory, counters)); // removes the spool and the scratch of the record table, whatever way the build ends
@@ -467,16 +474,16 @@ internal static class SesaBuilder
         SesaPlan plan = SesaLayout.Plan(info, options.IncludePsi, options.IncludeRmq, docMapLength);
         SesaResumeRun? run = options.Resume ? SesaResumeRun.Load(options, tmp, scratch, info, plan, childCodec, counters, docMapCrc) : null;
         bool resumed = run?.Accepted == true;
-        long need = plan.ReservedLength + (ScratchBytesPerChar * n);
-        if (resumed) need = ResumeNeedBytes(n, options.IncludePsi, run!.Skipped, run.ExistingScratchBytes);
-        long free = source.AvailableFreeBytes(directory);
+        string scratchVolume = workRoot ?? directory;
         if (resumed)
         {
-            if (free >= 0 && free + run!.ReclaimableBytes < need) throw new IOException($"not enough free space in {directory}: the resumed build needs about {need} bytes for the stages that are not done ({ScratchBytesPerChar} bytes per character of scratch at most), {free} bytes are available and {run.ReclaimableBytes} more are freed first");
+            // the container exists: what is still to come is the scratch of the stages that are not done, less what already exists, and what the resume frees first
+            long need = ResumeNeedBytes(n, options.IncludePsi, run!.Skipped, run.ExistingScratchBytes);
+            CheckFreeSpace(source, directory, scratchVolume, 0, need, run.ReclaimableContainerBytes, run.ReclaimableScratchBytes, resumed: true);
         }
-        else if (free >= 0 && free < need)
+        else
         {
-            throw new IOException($"not enough free space in {directory}: the build needs about {need} bytes (the container {plan.ReservedLength} and {ScratchBytesPerChar} bytes per character of scratch), {free} bytes are available");
+            CheckFreeSpace(source, directory, scratchVolume, plan.ReservedLength, ScratchBytesPerChar * n, 0, 0, resumed: false);
         }
 
         if (resumed) run!.Prepare();
@@ -579,8 +586,7 @@ internal static class SesaBuilder
                 tail = SesaLayout.PlaceTail(plan, request.Kind, request.OverflowCount);
                 long growthBytes = tail.FinalLength - container.Length;
                 long spillBound = SpillBytesPerEntry * (request.MaxLcp + 1);
-                long available = source.AvailableFreeBytes(directory);
-                if (available >= 0 && available < growthBytes + spillBound) throw new IOException($"not enough free space in {directory} for the LCP sections and the spill of the scan stack: {growthBytes} + {spillBound} bytes needed, {available} bytes are available");
+                CheckFreeSpace(source, directory, scratchVolume, growthBytes, spillBound, 0, 0, resumed: false, what: "the LCP sections and the spill of the scan stack");
                 if (growthBytes > 0)
                 {
                     growth = container.Grow(tail.FinalLength, options.Files, counters);
@@ -775,6 +781,7 @@ internal static class SesaBuilder
                 DocMapRecords = docMapRecords,
                 DocMapBytes = docMapLength,
                 SpoolBytes = ingest.SpoolBytes,
+                ThreadsUsed = Math.Max(1, Math.Max(Math.Max(sa.Ph1Workers, sa.Ph23Workers), lcp.Lcp.Workers)), // a stage that a resumed build found done started no worker
             };
         }
         finally
@@ -786,6 +793,53 @@ internal static class SesaBuilder
             if (!keep) DeleteDirectoryQuietly(scratch);
         }
     }
+
+    /// <summary>
+    /// The pre-flight of the disk space (work package S2.12b, item 3: it asked about the directory of the target only, because the scratch was beside the target; work package S2.12c, item 1: what one volume is): the volume of the container needs <paramref name="containerBytes"/> and the volume of
+    /// the scratch directory needs <paramref name="scratchBytes"/>. The two directories are ONE volume, and the two needs are ONE sum against its room, in any of three cases: (1) they are the same directory; (2) <see cref="IReservationSource.VolumeOf"/> knows both and the two are equal (the same
+    /// mount point: another process that writes to the volume between the two readings makes them differ, and two readings of one volume must not be taken for two volumes, or the sum would not be enforced); (3) both readings are known and equal (the old rule, kept on the conservative side: a bind mount or a sub-volume
+    /// shows the room of one pool under two mount points, and two different volumes with equal rooms are then taken for one, which errs towards a refusal of a build that would have fitted, the safe side). Otherwise (different mounts, or a mount that is not known, and different readings) they are two volumes and each is checked
+    /// against its own need, with what a resume frees counted on the volume where it is freed. The room of one volume read twice is the LOWER of the two known readings. A directory whose room is unknown (-1) is not checked; a source that does not say where a directory lies (the default
+    /// of <see cref="IReservationSource.VolumeOf"/>) is judged by the readings alone. The readings and the volumes are what <see cref="IReservationSource"/> says, which is also the injection point of the tests.
+    /// </summary>
+    /// <exception cref="IOException">A volume has less room than the build needs of it (the message names the directory).</exception>
+    internal static void CheckFreeSpace(IReservationSource source, string containerDirectory, string scratchDirectory, long containerBytes, long scratchBytes, long reclaimableContainerBytes, long reclaimableScratchBytes, bool resumed = false, string? what = null)
+    {
+        long freeContainer = source.AvailableFreeBytes(containerDirectory);
+        bool sameDirectory = string.Equals(Path.GetFullPath(containerDirectory), Path.GetFullPath(scratchDirectory), StringComparison.Ordinal);
+        long freeScratch = sameDirectory ? freeContainer : source.AvailableFreeBytes(scratchDirectory);
+        string subject = resumed ? "the resumed build" : "the build";
+        if (sameDirectory || SameMount(source, containerDirectory, scratchDirectory) || (freeContainer >= 0 && freeContainer == freeScratch))
+        {
+            long free = LowerKnown(freeContainer, freeScratch); // one volume read twice: the lower reading is the room
+            long need = containerBytes + scratchBytes;
+            long reclaim = reclaimableContainerBytes + reclaimableScratchBytes;
+            if (free < 0 || free + reclaim >= need) return;
+            string freed = reclaim > 0 ? $" and {reclaim} more are freed first" : "";
+            if (what is not null) throw new IOException($"not enough free space in {containerDirectory} for {what}: {containerBytes} + {scratchBytes} bytes needed, {free} bytes are available{freed}");
+            if (resumed) throw new IOException($"not enough free space in {containerDirectory}: the resumed build needs about {need} bytes for the stages that are not done ({ScratchBytesPerChar} bytes per character of scratch at most), {free} bytes are available{freed}");
+            throw new IOException($"not enough free space in {containerDirectory}: the build needs about {need} bytes (the container {containerBytes} and {ScratchBytesPerChar} bytes per character of scratch), {free} bytes are available");
+        }
+        if (freeContainer >= 0 && containerBytes > 0 && freeContainer + reclaimableContainerBytes < containerBytes) throw new IOException($"not enough free space in {containerDirectory} for the container{(what is null ? "" : " (" + what + ")")}: {subject} needs about {containerBytes} bytes there, {freeContainer} bytes are available{(reclaimableContainerBytes > 0 ? $" and {reclaimableContainerBytes} more are freed first" : "")}");
+        if (freeScratch >= 0 && scratchBytes > 0 && freeScratch + reclaimableScratchBytes < scratchBytes) throw new IOException($"not enough free space in {scratchDirectory} for the scratch files{(what is null ? "" : " (" + what + ")")}: {subject} needs about {scratchBytes} bytes there ({ScratchBytesPerChar} bytes per character at most), {freeScratch} bytes are available{(reclaimableScratchBytes > 0 ? $" and {reclaimableScratchBytes} more are freed first" : "")}");
+    }
+
+    /// <summary>The lower of two readings of the room of one volume, an unknown one (-1) not counting; -1 when neither is known.</summary>
+    private static long LowerKnown(long a, long b)
+    {
+        if (a < 0) return b;
+        return b < 0 ? a : Math.Min(a, b);
+    }
+
+    /// <summary>The two directories lie on one mount point: the source knows both volumes (null is not a volume: two directories whose volume is not known are not "the same volume") and they are equal.</summary>
+    private static bool SameMount(IReservationSource source, string containerDirectory, string scratchDirectory)
+    {
+        string? container = source.VolumeOf(containerDirectory);
+        return container is not null && string.Equals(container, source.VolumeOf(scratchDirectory), StringComparison.Ordinal);
+    }
+
+    /// <summary>The name of the lock of the scratch directory of a target, after the file name of the target: <c>&lt;scratch&gt;/&lt;name&gt;.tmp.scratch.lock</c> guards the whole scratch of the target (<c>&lt;name&gt;.tmp.in</c> and <c>&lt;name&gt;.tmp.d</c>; it was <c>.tmp.in.lock</c> in S2.12, when it guarded the ingest only).</summary>
+    internal const string ScratchLockSuffix = ".tmp.scratch.lock";
 
     /// <summary>Bytes per character of scratch that the pre-flight reserves: the peak of PH4 in base mode (E4: 12.0 B/char) plus the rank file.</summary>
     internal const int ScratchBytesPerChar = 12;

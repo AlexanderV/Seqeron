@@ -64,7 +64,7 @@
       },
       "plfoldUnpairedProbability": {
         "type": "number",
-        "description": "Optional exact RNAplfold unpaired probability in [0, 1] of the site's 14-nt window; 0/omitted ⇒ library estimate"
+        "description": "Optional exact RNAplfold unpaired probability in [0, 1] of the site's 14-nt window; 0/omitted ⇒ computed by the library's RNAplfold -W 80 -L 40 -u 14 (windowed McCaskill)"
       },
       "conservation": {
         "type": "object",

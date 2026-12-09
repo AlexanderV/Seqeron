@@ -83,7 +83,13 @@ internal sealed class SesaResumeRun
     internal IReadOnlyList<string> Skipped => [.. _skipped.Select(s => s.Name)];
 
     /// <summary>Bytes that <see cref="Prepare"/> frees (partial files of the stages that were not completed, the part of the container behind its reserved length): they count towards the free space of the pre-flight.</summary>
-    internal long ReclaimableBytes { get; private set; }
+    internal long ReclaimableBytes => ReclaimableContainerBytes + ReclaimableScratchBytes;
+
+    /// <summary>Of those, the part of the container behind its reserved length (freed on the volume of the container).</summary>
+    internal long ReclaimableContainerBytes { get; private set; }
+
+    /// <summary>Of those, the partial files of the stages that were not completed (freed on the volume of the scratch directory).</summary>
+    internal long ReclaimableScratchBytes { get; private set; }
 
     /// <summary>Bytes of the scratch files that the kept stages vouch for (they exist already and count against the scratch that the rest of the build needs).</summary>
     internal long ExistingScratchBytes { get; private set; }
@@ -226,9 +232,9 @@ internal sealed class SesaResumeRun
             _onDiskStages = 0;
             return;
         }
-        ReclaimableBytes = Has(SesaStages.Lcp) ? 0 : Math.Max(0, length - _plan.ReservedLength);
+        ReclaimableContainerBytes = Has(SesaStages.Lcp) ? 0 : Math.Max(0, length - _plan.ReservedLength);
         foreach (SesaFileCheck f in _skipped.SelectMany(s => s.Checks).Where(c => !c.InContainer)) ExistingScratchBytes += f.Length;
-        ReclaimableBytes += PartialScratchBytes();
+        ReclaimableScratchBytes = PartialScratchBytes();
     }
 
     private string? HeaderMismatch(SesaResumeState s)

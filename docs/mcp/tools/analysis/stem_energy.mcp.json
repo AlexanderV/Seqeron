@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.CalculateStemEnergy",
-  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L570",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L519",
   "description": "Free energy (kcal/mol) of an RNA stem: Turner 2004 nearest-neighbor stacking over consecutive base pairs plus AU/GU terminal penalties. A single pair has no stacking (0).",
   "inputSchema": {
     "type": "object",

@@ -48,12 +48,6 @@ internal sealed class IoCounters
     private long _flushes;
     private long _reserved;
 
-    /// <summary>
-    /// Test hook (work package S2.12), called after every counted read, write, flush and window, on the thread that made it: the tests that count how much work a build does after a cancel is requested cancel from here, so that the request falls at an exact
-    /// operation of the build and not at a moment of the clock. Null (the default) costs one comparison per operation, which is a call of at least a few KB.
-    /// </summary>
-    internal Action? Tick { get; init; }
-
     internal long ReadBytes => Interlocked.Read(ref _readBytes);
 
     internal long WriteBytes => Interlocked.Read(ref _writeBytes);
@@ -83,20 +77,17 @@ internal sealed class IoCounters
     {
         Interlocked.Add(ref _readBytes, bytes);
         Interlocked.Increment(ref _readCalls);
-        Tick?.Invoke();
     }
 
     internal void AddWrite(long bytes)
     {
         Interlocked.Add(ref _writeBytes, bytes);
         Interlocked.Increment(ref _writeCalls);
-        Tick?.Invoke();
     }
 
     internal void AddFlush()
     {
         Interlocked.Increment(ref _flushes);
-        Tick?.Invoke();
     }
 
     /// <summary>Bytes of zeros written to reserve the blocks of a range that was added to an existing file (<see cref="MappedOutputFile.Grow"/>): reported on their own, not part of <see cref="WriteBytes"/>, <see cref="IoSnapshot.TotalBytes"/> or the snapshot (the process's <c>wchar</c> has them).</summary>
@@ -110,7 +101,6 @@ internal sealed class IoCounters
     {
         Interlocked.Increment(ref _mappedWindows);
         Atomic.RaiseTo(ref _mappedMaxWindow, bytes);
-        Tick?.Invoke();
     }
 
     internal void AddScratch(long bytes) => Atomic.RaiseTo(ref _scratchPeak, Interlocked.Add(ref _scratchLive, bytes));

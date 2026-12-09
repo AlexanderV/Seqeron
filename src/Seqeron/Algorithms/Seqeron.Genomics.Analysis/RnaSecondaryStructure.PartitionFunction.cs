@@ -398,7 +398,7 @@ public static partial class RnaSecondaryStructure
         var v = new double[n * stride];
         var wm = new double[n * stride];
         var wm1 = new double[n * stride];
-        double ggucWeight = Math.Exp(-SpecialGGUC_CUGG_3Stack / rt);
+        double ggucWeight = Math.Exp(-m.GgucCugg3Stack / rt);
 
         for (int span = minLoopSize + 2; span <= stride; span++)
         {
@@ -560,7 +560,7 @@ public static partial class RnaSecondaryStructure
         double us = f.Us;
         int stride = f.Stride;
         double[] usp = f.Usp, v = f.V, wm = f.Wm, wm1 = f.Wm1;
-        double ggucWeight = Math.Exp(-SpecialGGUC_CUGG_3Stack / rt);
+        double ggucWeight = Math.Exp(-m.GgucCugg3Stack / rt);
         int ix(int a, int b) => a * stride + (b - a);
 
         var vo = new double[n * stride];     // Ōv

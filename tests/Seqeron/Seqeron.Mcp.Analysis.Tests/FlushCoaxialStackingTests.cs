@@ -26,4 +26,13 @@ public class FlushCoaxialStackingTests
         var e = AnalysisTools.FlushCoaxialStacking("G", "C", "C", "G").Energy;
         Assert.That(e, Is.EqualTo(-3.42).Within(0.01));
     }
+
+    [Test]
+    public void FlushCoaxialStacking_AtTemperature_UsesHelicalStackEnthalpy()
+    {
+        // NNDB 8.4: A.U followed by C.G, dG37 -2.24, dH -11.40 -> dH - (dH - dG37)*T/310.15 = -3.3328 at 273.15 K, -0.6747 at 363.15 K.
+        Assert.That(AnalysisTools.FlushCoaxialStacking("A", "U", "C", "G", 273.15).Energy, Is.EqualTo(-3.3328).Within(1e-4));
+        Assert.That(AnalysisTools.FlushCoaxialStacking("A", "U", "C", "G", 363.15).Energy, Is.EqualTo(-0.6747).Within(1e-4));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnalysisTools.FlushCoaxialStacking("A", "U", "C", "G", 0.0));
+    }
 }

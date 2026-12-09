@@ -189,6 +189,12 @@ internal sealed record SaBuildParameters
 
     internal int SpillBytes { get; init; }
 
+    /// <summary>The worker threads of PH1 (the sample buckets and the sort of the reduced strings): the smaller of <see cref="SaBuildOptions.Threads"/> and what the arena cap allows.</summary>
+    internal int DcsWorkers { get; init; }
+
+    /// <summary>The worker threads of PH2 / PH3: the smaller of <see cref="SaBuildOptions.Threads"/> and what the arena cap allows.</summary>
+    internal int SortWorkers { get; init; }
+
     // shared
     internal int WindowBytes { get; init; }
 
@@ -221,6 +227,16 @@ internal static class SaBuildRules
     /// <summary>The reference R of PH1.</summary>
     internal const long DcsChunkReference = 4 << 20;
 
+    /// <summary>
+    /// Bytes of native buffers that one worker of the bucket stages holds per record of a bucket (work package S2.12b, item 2): the sample buckets of PH1 (<c>bucket.keys</c>, <c>bucket.keys2</c>, <c>bucket.pos</c>, <c>bucket.pos2</c>), the sort of the reduced strings of PH1 and the leaf sorts of PH2 / PH3 (<c>leaf.keys</c>,
+    /// <c>leaf.keys2</c>, <c>leaf.pos</c>, <c>leaf.pos2</c>) all hold two arrays of 8-byte keys and two of 4-byte positions of the capacity of a bucket: 8 + 8 + 4 + 4 = 24. At the default sizes (2^20 records) that is 24 MiB per worker, so that the arena cap of 160 MiB holds six workers and not seven.
+    /// </summary>
+    internal const int BucketBytesPerRecord = 24;
+
+    /// <summary>The workers that a phase runs: the threads that the caller asked for, or fewer when the arena cap does not hold the buffers of that many (<paramref name="bytesPerWorker"/> each); never fewer than one (the calling thread).</summary>
+    internal static int WorkersWithin(long capBytes, long bytesPerWorker, int threads)
+        => (int)Math.Clamp(capBytes / Math.Max(1, bytesPerWorker), 1, Math.Max(1, threads));
+
     /// <summary>The reference K of the suffix sort of a reduced string.</summary>
     internal const long DcsSortReference = 1 << 20;
 
@@ -241,25 +257,31 @@ internal static class SaBuildRules
         long ruleN = options.RuleN > 0 ? options.RuleN : n;
         double f = scaled ? ruleN / (double)options.ScaleN : 1.0;
         long Scale(long reference, long floor) => scaled ? Math.Max(floor, (long)Math.Round(reference * f)) : reference;
+        long dcsBucket = t.DcsBucketCapacity ?? Math.Max(3, Scale(DcsBucketReference, 3));
+        long dcsSort = t.DcsSortCapacity ?? Math.Max(3, Scale(DcsSortReference, 3));
+        long bucket = t.BucketCapacity ?? Math.Max(2, scaled ? (long)((decimal)ruleN * BucketReference / options.ScaleN) : BucketUnscaled);
         var p = new SaBuildParameters
         {
             N = n,
             Factor = f,
             Scaled = scaled,
-            DcsBucketCapacity = t.DcsBucketCapacity ?? Math.Max(3, Scale(DcsBucketReference, 3)),
+            DcsBucketCapacity = dcsBucket,
             DcsBaseCase = t.DcsBaseCase ?? Math.Max(4, Scale(DcsBaseReference, 4)),
             DcsChunkSlots = t.DcsChunkSlots ?? Math.Max(16, Scale(DcsChunkReference, 16)),
-            DcsSortCapacity = t.DcsSortCapacity ?? Math.Max(3, Scale(DcsSortReference, 3)),
+            DcsSortCapacity = dcsSort,
             DcsRunSpillBytes = t.DcsRunSpillBytes ?? (int)Scale(RunSpillReference, 0),
             DcsFanOut = t.DcsFanOut ?? 1024,
             DcsReservoir = t.DcsReservoir ?? 16384,
             DcsIoBytes = t.DcsIoBytes ?? 64 * 1024,
             DcsMergeBudget = t.DcsMergeBudget ?? 16L << 20,
-            BucketCapacity = t.BucketCapacity ?? Math.Max(2, scaled ? (long)((decimal)ruleN * BucketReference / options.ScaleN) : BucketUnscaled),
+            BucketCapacity = bucket,
             FanOut = t.FanOut ?? 64,
             Oversample = t.Oversample ?? 16,
             SpillBytes = t.SpillBytes ?? 64 * 1024,
             WindowBytes = t.WindowBytes ?? MappedWindowWriter.DefaultWindowBytes,
+            // S2.12b: a thread count is an upper bound; the memory bound of the arena decides how many workers a phase runs. PH1 holds two kinds of bucket buffers one after the other (the sample buckets, K_s records, and the sort of the reduced strings, K_sort records): the larger decides
+            DcsWorkers = WorkersWithin(options.ArenaCapBytes, BucketBytesPerRecord * Math.Max(dcsBucket, dcsSort), options.Threads),
+            SortWorkers = WorkersWithin(options.ArenaCapBytes, BucketBytesPerRecord * bucket, options.Threads),
         };
         ArgumentOutOfRangeException.ThrowIfLessThan(p.DcsBucketCapacity, 2);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(p.DcsBucketCapacity, int.MaxValue / 2);
@@ -343,6 +365,11 @@ internal sealed class SaBuildResult
 
     /// <summary>Levels of the recursion below the text (0 = the names were unique or the first reduced string fitted the base case).</summary>
     internal int RecursionLevels => Dcs.MaxLevel;
+
+    /// <summary>Worker threads that PH1 started (0 when the rank file of an earlier run was reused and PH1 did not run) and that PH2 / PH3 started (0 when a resumed build found the suffix array done).</summary>
+    internal int Ph1Workers { get; init; }
+
+    internal int Ph23Workers { get; init; }
 }
 
 /// <summary>
@@ -424,7 +451,7 @@ internal static class SaBuilder
                 BaseCase = p.DcsBaseCase,
                 ChunkSlots = p.DcsChunkSlots,
                 SortLeafCapacity = p.DcsSortCapacity,
-                Threads = options.Threads,
+                Threads = p.DcsWorkers,
                 Seed = options.Seed,
                 FanOut = p.DcsFanOut,
                 ReservoirSize = p.DcsReservoir,
@@ -474,7 +501,7 @@ internal static class SaBuilder
                     LeafCapacity = p.BucketCapacity,
                     FanOut = p.FanOut,
                     Oversample = p.Oversample,
-                    Threads = options.Threads,
+                    Threads = p.SortWorkers,
                     Seed = options.Seed,
                     ScratchDir = ph3,
                     SpillBytes = p.SpillBytes,
@@ -517,6 +544,8 @@ internal static class SaBuilder
                 Ph23Io = io2.Since(io1),
                 Ph1Seconds = ph1Seconds,
                 Ph23Seconds = ph23Seconds,
+                Ph1Workers = reused ? 0 : dcs.Levels.Select(l => l.Workers).DefaultIfEmpty(0).Max(), // what the stages started, not what the rule allowed
+                Ph23Workers = sort.Workers,
                 Ph1ArenaPeakBytes = ph1Budget.PeakBytes,
                 Ph23ArenaPeakBytes = ph3Budget.PeakBytes,
                 RankFileBytes = rankBytes,

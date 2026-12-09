@@ -25,7 +25,7 @@ multiloops, bulges and interior loops.
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs) (`PredictStructureMfe`, `CalculateMfeStructure`)
+- Source: [RnaSecondaryStructure.cs#L1199](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1199) (`PredictStructureMfe`, `CalculateMfeStructure`)
 - Algorithm: [Minimum_Free_Energy.md](../../../algorithms/RnaStructure/Minimum_Free_Energy.md)
 
 ## Input Schema

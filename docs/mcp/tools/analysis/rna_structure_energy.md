@@ -23,7 +23,7 @@ the MFE structure equals the MFE.
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs) (`CalculateFreeEnergy`)
+- Source: [RnaSecondaryStructure.cs#L1412](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1412) (`CalculateFreeEnergy`)
 - Algorithm: [RNA_Free_Energy.md](../../../algorithms/RnaStructure/RNA_Free_Energy.md)
 
 ## Input Schema

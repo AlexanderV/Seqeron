@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.FindInvertedRepeats",
-  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2193",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2122",
   "description": "Find maximal antiparallel stems (potential RNA hairpin stems; A-U, G-C and G-U wobble by default, optional interior mismatches) across a loop. Same stem engine as the DNA find_inverted_repeats.",
   "inputSchema": {
     "type": "object",

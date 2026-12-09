@@ -1,0 +1,4 @@
+threads	sha256	total_s	rssanon_peak_mb	threads_used	path	ok
+4	d6717e642c1b1a1e51118b1d3c91154f0f1a61fcac89eb150b728c52b719b916	21.6868708	152.51456	4	facade	True
+1	d6717e642c1b1a1e51118b1d3c91154f0f1a61fcac89eb150b728c52b719b916	28.558894118	87.044096	1	facade	True
+# RESULT: PASS (2 builds, 1 distinct container hashes)

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.CalculateFreeEnergy",
-  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1412",
   "description": "Turner 2004 free energy (kcal/mol) of a given pseudoknot-free dot-bracket structure, with the same model as minimum_free_energy (ViennaRNA RNAeval -d2 counterpart).",
   "inputSchema": {
     "type": "object",

@@ -8,7 +8,7 @@ Probability that a contiguous RNA region is entirely unpaired in the equilibrium
 |----------|-------|
 | **Server** | Analysis |
 | **Tool Name** | `rna_region_accessibility` |
-| **Method ID** | `RnaSecondaryStructure.CalculateRegionUnpairedProbability` (+ `CalculateRegionOpeningEnergy`) |
+| **Method ID** | `RnaSecondaryStructure.CalculateRegionUnpairedProbability` |
 | **Version** | 1.0.0 |
 | **Stability** | Stable |
 
@@ -16,14 +16,14 @@ Probability that a contiguous RNA region is entirely unpaired in the equilibrium
 
 Returns `P(region unpaired) = Z_open / Z` of the McCaskill partition function on the Turner 2004 model (the engine of
 `rna_partition_function`), where `Z_open` sums the Boltzmann weights of the structures in which no base of the region
-pairs, and the opening energy `-RT ln P` (kcal/mol; Kertesz et al. 2007). The ensemble is the whole sequence: the value
+pairs, and the opening energy `-RT ln P` (kcal/mol; Kertesz et al. 2007; `RnaSecondaryStructure.CalculateRegionOpeningEnergy`). The ensemble is the whole sequence: the value
 equals ViennaRNA `RNAplfold -u` for window `W >= n` and span `L >= n` (`RNA.pfl_fold_up(seq, u, n, n)`) and the exact
 hard-constraint ratio `exp(-(G_constrained - G_ensemble)/RT)`. It is not the sliding-window local average of RNAplfold with
 `W < n` (use [rna_windowed_accessibility](rna_windowed_accessibility.md)), and it is not the product of the per-base unpaired probabilities returned by `rna_partition_function`.
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.PartitionFunction.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.PartitionFunction.cs)
+- Source: [RnaSecondaryStructure.PartitionFunction.cs#L303](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.PartitionFunction.cs#L303)
 - Algorithm: [Turner_McCaskill_Partition_Function.md](../../../algorithms/RnaStructure/Turner_McCaskill_Partition_Function.md)
 - Evidence: [RNA-ACCESS-001-Evidence.md](../../../Evidence/RNA-ACCESS-001-Evidence.md)
 

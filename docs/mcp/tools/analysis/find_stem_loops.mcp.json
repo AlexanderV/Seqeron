@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.FindStemLoops",
-  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L458",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L267",
   "description": "Enumerate hairpin stem-loop candidates in an RNA sequence with stem, loop, dot-bracket notation and Turner 2004 free energy.",
   "inputSchema": {
     "type": "object",

@@ -235,7 +235,7 @@ public static partial class RnaSecondaryStructure
             {
                 double best = _g[off + t - 2] + _m.InteriorTerm(_s, p + t - 2, q - t + 2, p + t - 1, q - t + 1);
                 if (t >= 4 && TurnerModel.IsSpecialGgucCuggStack(_s, p + t - 4, q - t + 4))
-                    best = Math.Min(best, _g[off + t - 4] + SpecialGGUC_CUGG_3Stack);
+                    best = Math.Min(best, _g[off + t - 4] + _m.GgucCugg3Stack);
                 _g[off + t - 1] = best;
             }
         }

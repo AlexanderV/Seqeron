@@ -4,10 +4,11 @@ title: "RNA dot-bracket (extended WUSS) notation — parsing and validation"
 tags: [rna, algorithm]
 mcp_tools:
   - validate_dot_bracket
+  - parse_dot_bracket
 sources:
   - docs/algorithms/RnaStructure/Dot_Bracket_Notation.md
   - docs/Evidence/RNA-DOTBRACKET-001-Evidence.md
-source_commit: d768aaa30ef74e3ca367d16dc25124f5fd1a1d56
+source_commit: 34cb07b19
 created: 2026-07-10
 updated: 2026-07-16
 graph:
@@ -110,9 +111,13 @@ space** (the stacks hold at most `n` open positions).
   bracket family and each uppercase letter gets its own LIFO stack, which is exactly what realizes
   the "one independent pairing system per family" model above. A closer only ever pops its own
   family's stack.
-- **Letter recognition** uses `char.IsLetter` / case under the **invariant culture**; uppercase is
-  the 5' opener, lowercase the 3' closer. Any character that is neither a recognized bracket nor a
-  letter (`.`, `-`, `,`, `:`, and anything else) is treated as unpaired and skipped — never an error.
+- **Shared scanner:** `ParseDotBracket` and `ValidateDotBracket` share one private scanner (`ScanDotBracket`) mirroring ViennaRNA
+  `extract_pairs` run once per bracket type; validation equals `vrna_ptable_from_string(s, VRNA_BRACKETS_ANY) != NULL` for non-empty input.
+  The reverse direction (pairs → string, cf. `vrna_db_from_ptable`) is the single renderer behind `ToDotBracket` (see [[rna-pseudoknot-detection]]).
+- **Letter families are ASCII only** (`A`–`Z` open, matching `a`–`z` close; ViennaRNA `VRNA_BRACKETS_ALPHA` loops over codes 65–90). Any
+  other character (`.`, `-`, `,`, `:`, non-ASCII letters such as `É`/`é`, anything else) is unpaired and skipped — never an error.
+  Cross-check vs `RNA.ptable(s, RNA.BRACKETS_ANY)` on 6 713 strings: validity and pair sets 100 % identical (before the 2026-09 fix: 46 non-ASCII
+  mismatches, e.g. `É.é` paired (0,2)).
 - **`())` best-effort oracle:** `ParseDotBracket("())")` yields `{(0,1)}` only — the stray `)` finds
   an empty `(` stack and is silently dropped (Assumption 1); `ValidateDotBracket("())")` is `false`.
 - **Not a search task:** the repository suffix tree does **not** apply — this is a linear stack scan,
@@ -128,6 +133,5 @@ Infernal `vrna_db_from_WUSS()` flattening convention. **No source contradictions
 (readthedocs + tbi.univie.ac.at), the WUSS/`vrna_db_from_WUSS()` docs, Infernal (Nawrocki & Eddy
 2013), and the Rfam glossary agree on the four bracket families, letter-pair pseudoknots, and the
 single-stranded non-bracket symbols; the only recorded items are the two API-contract assumptions
-(malformed best-effort parse; empty/null valid). One implementation-level caveat: because letters are
-recognized by `char.IsLetter`, a **non-ASCII** letter would be treated as a pairing symbol, outside
-the WUSS A–Z convention — inputs should stay within ASCII bracket/letter alphabets.
+(malformed best-effort parse; empty/null valid). The earlier non-ASCII caveat (letters recognized by `char.IsLetter`) was **closed** in the
+2026-09 B12 review: only ASCII `A`–`Z`/`a`–`z` are letter families, as in ViennaRNA 2.7.2 `vrna_ptable_from_string`.
