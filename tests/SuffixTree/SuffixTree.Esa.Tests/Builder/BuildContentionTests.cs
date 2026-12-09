@@ -100,12 +100,12 @@ internal static class ContentionParty
 {
     /// <summary>
     /// The kind of an <see cref="IOException"/> of a build: "lock" (the refusal of the lock, the sentence of <c>SesaBuildLock</c> that names the target and the lock: "another build holds the lock ..."), "samefile" (the refusal of <c>SesaBuilder.CheckSameFile</c> before the rename),
-    /// or "io" (anything else, the runtime's own sentence about the lock file included: since S2.12c round 2 a builder that opens the name in the instant in which the holder has removed it takes its next attempt and is never refused with it, so that such a sentence, or a
-    /// refusal after the attempts were used up, is a failure of the test).
+    /// or "io" (anything else, the runtime's own sentence about the lock file included: since S2.12c round 2 a builder that opens the name in the instant in which the holder has removed it takes its next attempt and is never refused with it, so that such a sentence, or the refusal
+    /// of round 3 for an open that failed again and again while the name was gone, is a failure of the test).
     /// </summary>
     internal static string Classify(IOException e)
     {
-        if (e.Message.Contains("holds the lock", StringComparison.Ordinal)) return e.Message.Contains("attempts", StringComparison.Ordinal) ? "io" : "lock";
+        if (e.Message.Contains("holds the lock", StringComparison.Ordinal)) return "lock";
         bool temporary = e.Message.Contains("the temporary file", StringComparison.Ordinal);
         return temporary && (e.Message.Contains("is gone", StringComparison.Ordinal) || e.Message.Contains("not the file that this build created", StringComparison.Ordinal)) ? "samefile" : "io";
     }

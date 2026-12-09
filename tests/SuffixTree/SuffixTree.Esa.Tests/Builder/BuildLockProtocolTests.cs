@@ -101,8 +101,8 @@ internal static class LockStress
 
     /// <summary>
     /// Takes the lock, spinning while another party holds it (the refusal of a build is an <see cref="IOException"/>). S2.12c, round 2: what a build is refused with is the ordinary refusal that names the lock ("another build holds the lock"); the runtime's own sentence
-    /// ("The process cannot access the file ... because it is being used by another process"), which an open that fails in the instant in which the holder has removed the name used to let through, and a refusal after the attempts were used up ("... attempts ...": nothing
-    /// in a stress removes the name in a loop) are violations: a builder that races the release takes the lock instead.
+    /// ("The process cannot access the file ... because it is being used by another process"), which an open that fails in the instant in which the holder has removed the name used to let through, and any refusal that does not say that the lock is held (the one for an open that failed again and again while the name was gone, round 3: nothing
+    /// in a stress does that) are violations: a builder that races the release takes the lock instead.
     /// </summary>
     internal static SesaBuildLock Take(string lockPath, long deadline, LockTally? tally = null, string who = "")
     {
@@ -115,7 +115,7 @@ internal static class LockStress
             }
             catch (IOException e)
             {
-                bool ordinary = e.Message.Contains("holds the lock", StringComparison.Ordinal) && !e.Message.Contains("attempts", StringComparison.Ordinal);
+                bool ordinary = e.Message.Contains("holds the lock", StringComparison.Ordinal);
                 if (!ordinary) tally?.Violation($"{who}: a refusal that is not the ordinary refusal of a lock that is held: {e.Message}");
                 if (Stopwatch.GetTimestamp() > deadline) throw;
                 spin.SpinOnce(-1);
@@ -322,6 +322,50 @@ public sealed class BuildLockProtocolTests
         Assert.That(tally.Violations, Is.Zero, string.Join("\n", tally.Notes));
         Assert.That(shared.Inside, Is.Zero);
         Assert.That(File.Exists(lockPath), Is.False, "the last holder removed the name");
+    }
+
+    [Test]
+    [HangLimit(60)]
+    public void OnLinux_AnOpenThatFailsAgainAndAgainWhileTheNameIsGone_IsRefusedHonestly_NotAsALockThatSomeoneHolds_ReturnsWithoutAssertingElsewhere()
+    {
+        // S2.12c, round 3: a lock path that runs through two symbolic links that name each other: the open fails with a plain IOException ("Too many levels of symbolic links") and File.Exists is false, every time. That is
+        // the one real case, on this machine, of an open that fails with the name gone again and again (a file that cannot be made at all looks the same: no room, no free descriptors). The retry of an open that failed with
+        // the name gone has a bound of its own, 1,000 attempts (the longest chain that six threads in a hot loop made in 3.6 million takes was 74), and ends with a refusal that is honest about what happened: it names the target
+        // and the lock file, says that the open failed and the name was gone after each of the attempts, keeps the original exception, and does NOT say that another build holds the lock (nobody does).
+        using var dir = new TempDir();
+        string a = dir.Sub("a"), b = dir.Sub("b");
+        if (!OperatingSystem.IsLinux())
+        {
+            Assert.That(Directory.Exists(dir.Path), Is.True, "the loop of links is a Linux case: nothing to compare here");
+            return;
+        }
+        Directory.CreateSymbolicLink(a, b);
+        Directory.CreateSymbolicLink(b, a);
+        string lockPath = Path.Combine(a, "x.sesa.lock");
+        Assert.That(File.Exists(lockPath), Is.False, "the name is gone for every question");
+        var watch = Stopwatch.StartNew();
+        IOException? e = Assert.Throws<IOException>(() => SesaBuildLock.Acquire(lockPath, "/some/where/x.sesa"));
+        Assert.That(watch.Elapsed, Is.LessThan(TimeSpan.FromSeconds(30)), "the retry ends: it has a bound");
+        Assert.That(e!.GetType(), Is.EqualTo(typeof(IOException)), "an IOException of its own, not the DirectoryNotFoundException of a directory that is not there");
+        Assert.That(e.Message, Does.Contain(lockPath).And.Contain("/some/where/x.sesa").And.Contain("after each of 1000 attempts"), "it names the lock file and the target and says how many attempts were made");
+        Assert.That(e.Message, Does.Not.Contain("holds the lock"), "and it does not say that another build holds the lock: nobody does");
+        Assert.That(e.InnerException, Is.InstanceOf<IOException>(), "the exception of the open is kept");
+    }
+
+    [Test]
+    [HangLimit(60)]
+    public void AFileThatCannotBeMadeBecauseItsParentIsAFileOrIsGone_IsNotRetriedAndNotReportedAsALockThatSomeoneHolds()
+    {
+        using var dir = new TempDir();
+        string plain = dir.File("plain.txt");
+        File.WriteAllText(plain, "x");
+        foreach (string lockPath in new[] { Path.Combine(plain, "x.sesa.lock"), Path.Combine(dir.Sub("missing"), "x.sesa.lock") })
+        {
+            var watch = Stopwatch.StartNew();
+            IOException? e = Assert.Throws<DirectoryNotFoundException>(() => SesaBuildLock.Acquire(lockPath, "/some/where/x.sesa"), lockPath);
+            Assert.That(watch.Elapsed, Is.LessThan(TimeSpan.FromSeconds(5)), "not retried: it ends at once");
+            Assert.That(e!.Message, Does.Not.Contain("holds the lock"), lockPath);
+        }
     }
 
     [Test]
