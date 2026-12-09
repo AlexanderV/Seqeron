@@ -2,14 +2,26 @@ namespace SuffixTree.Esa.External;
 
 /// <summary>
 /// The lock that keeps two builds of one target from running at once (work package 1b.9e for the resumable builds; work package S2.12, review row R02, for every build): the file <c>&lt;target&gt;.lock</c> opened with <see cref="FileShare.None"/> (managed
-/// code: the runtime takes an advisory <c>flock</c> on Unix and a sharing mode on Windows, and the operating system gives it up when the process dies, so a killed build never leaves the target locked). The holder removes the file when it is done; a file left
-/// by a killed process is only a name, and the next build locks it again. A build takes the lock before it creates, deletes or writes anything, and keeps it until it has removed everything it made and, on success, renamed the container over the target; a build that finds
-/// the lock held is refused (<see cref="IOException"/>) without having touched a file of the other build: the ingest of its input (the spool of a stream, the record table of a FASTA file) is made after the locks are held and disposed of before they are given up, so a refused build has made nothing that its cleanup could delete. The window in which the lock is given up (the holder deletes the file while it still holds it, then closes it) is closed for a builder that opens the file in that
-/// instant: it finds the name gone after it took the lock and takes the lock again on the file that it creates. What remains is a third process that creates the name in the microseconds between the other two, documented in ADR-004 section 5a "1b.9e".
+/// code: the runtime takes an advisory <c>flock</c> on Unix and a sharing mode on Windows, and the operating system gives it up when the process dies, so a killed build never leaves the target locked). The holder removes the file when it is done (while it still
+/// holds it, so that the name is never one that a later holder has made; a persistent file would make the next user of a shared directory fail with <see cref="UnauthorizedAccessException"/> on a file of another user); a file left by a killed process is only a name,
+/// and the next build locks it again. A build takes the lock before it creates, deletes or writes anything, and keeps it until it has removed everything it made and, on success, renamed the container over the target; a build that finds the lock held is refused
+/// (<see cref="IOException"/>) without having touched a file of the other build: the ingest of its input (the spool of a stream, the record table of a FASTA file) is made after the locks are held and disposed of before they are given up, so a refused build has made nothing that its cleanup could delete.
+/// <para><b>The window of the removal, and how it is closed (work package S2.12c).</b> A builder that opens the name in the instant before the holder removes it gets the lock on a file that the holder has already made nameless, and a THIRD party that creates the name
+/// in that instant gives the next builder a lock on a file of its own: two builds of one target then hold "the" lock at once. S2.12b asked after the open whether the name was still there, which a third party's new file answers as well as the old one; under hot contention
+/// of six parties that failed in many cycles (more than 1,000 violations in 15,000 cycles of six threads: <c>BuildLockProtocolTests</c>) and, in whole builds, two builds of one target ran at once and one of them wrote through a mapping of a file that the other had truncated: the process died of a bus error
+/// (<c>BuildContentionTests</c>), neither a clean failure nor a wrong container but worse. Managed code has no identity of an open file against a name, but it can prove one with a token: after its open the builder sets the last-write time of the file THROUGH ITS HANDLE to
+/// a random value and reads it back THROUGH THE NAME, and the name is its own only if the two are equal (a name that is gone reads as 1601, a name that a third party made has its own time). Only then is the lock held; otherwise the builder gives the file up and opens
+/// the name again, up to <see cref="Attempts"/> times (a name that is removed in a loop by something that is not a build is not a reason to wait for ever: the last attempt keeps what it has). On a platform that cannot set the time through a handle the question is whether the name exists, as before.
+/// What no protocol of this kind can survive is a party that removes or replaces the name of a lock that is held (a person, a tool that cleans temporary directories): two builds can then run at once, and the target and its scratch are not safe from them.</para>
 /// </summary>
 internal sealed class SesaBuildLock : IDisposable
 {
-    private const int Attempts = 4;
+    private const int Attempts = 50;
+
+    /// <summary>The time that the tokens count from, and the number of even seconds that they range over (about eight years: far from the times that a file system, a stress test or a person would give a lock file).</summary>
+    private static readonly DateTime s_tokenBase = new(2005, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+    private const long TokenSeconds = 1L << 27;
 
     private FileStream? _stream;
 
@@ -44,8 +56,26 @@ internal sealed class SesaBuildLock : IDisposable
                 string what = subject ?? (target is null ? "this target" : $"the target {target}");
                 throw new IOException($"another build holds the lock {path} of {what}: two builds of one container cannot run at once", e);
             }
-            if (File.Exists(path) || attempt == Attempts) return new SesaBuildLock(stream, path);
-            stream.Dispose(); // the holder before us removed the name between our open and our lock: what we hold is a file that no other build can find, so lock the one that a new open creates
+            if (NamesThisFile(stream, path) || attempt == Attempts) return new SesaBuildLock(stream, path);
+            stream.Dispose(); // the holder before us removed the name between our open and our lock, or a third party made the name again: what we hold is a file that no other build can find, so lock the one that a new open creates
+        }
+    }
+
+    /// <summary>
+    /// The name at <paramref name="path"/> names the file that <paramref name="stream"/> holds: a random last-write time (whole even seconds, so that a file system of coarse time keeps it exactly) is set through the handle and read back through the name. A name that is gone,
+    /// or that a third party has made since, does not give it back.
+    /// </summary>
+    private static bool NamesThisFile(FileStream stream, string path)
+    {
+        try
+        {
+            DateTime token = s_tokenBase.AddSeconds(2 * Random.Shared.NextInt64(1, TokenSeconds));
+            File.SetLastWriteTimeUtc(stream.SafeFileHandle, token);
+            return File.GetLastWriteTimeUtc(path) == token;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+        {
+            return File.Exists(path); // a platform that cannot set the time through a handle: the name is all that can be asked
         }
     }
 

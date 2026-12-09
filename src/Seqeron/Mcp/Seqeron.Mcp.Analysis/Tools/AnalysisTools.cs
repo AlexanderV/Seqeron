@@ -3189,14 +3189,12 @@ public class AnalysisTools
         [Description("Strain flag of the NNDB efn2 model; only valid with unpairedBetweenHelices, where it must match the derived strain (3-way loop with < 2 unpaired). Default false.")] bool hasStrain = false,
         [Description("Pre-computed optimal stacking/dangling end energy (default 0).")] double stackingEnergy = 0.0,
         [Description("Optional NNDB efn2 input: unpaired nucleotides between consecutive helices, read 5'->3' around the loop starting after the closing pair (length = numHelices, sum = numUnpaired).")] int[]? unpairedBetweenHelices = null,
-        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C); applies to the linear model (a, b, c rescaled with their enthalpies). The NNDB efn2 model (unpairedBetweenHelices) has no published enthalpies and is defined at 37 °C only: any other temperature is rejected there.")] double temperature = 310.15)
+        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C); a, b, c rescaled with their enthalpies; the NNDB efn2 model (unpairedBetweenHelices) rescales its 9.25 / 0.91 / -0.63 / 3.14 terms with the NNDB enthalpies 38.9 / 12.9 / -11.9 / 27.1 kcal/mol.")] double temperature = 310.15)
     {
         if (unpairedBetweenHelices is null)
             return new MultibranchLoopEnergyResult(RnaSecondaryStructure.CalculateMultibranchLoopEnergy(
                 numHelices, numUnpaired, hasStrain, stackingEnergy, temperature));
 
-        if (temperature != 310.15)
-            throw new ArgumentException("The NNDB efn2 multibranch model (unpairedBetweenHelices) is defined at 37 °C (310.15 K) only.", nameof(temperature));
         if (unpairedBetweenHelices.Length != numHelices)
             throw new ArgumentException("unpairedBetweenHelices must have one entry per helix (numHelices).", nameof(unpairedBetweenHelices));
         if (unpairedBetweenHelices.Sum() != numUnpaired)
@@ -3204,7 +3202,7 @@ public class AnalysisTools
         if (hasStrain != (numHelices == 3 && numUnpaired < 2))
             throw new ArgumentException("hasStrain must equal the NNDB strain condition (3-way loop with fewer than 2 unpaired nucleotides).", nameof(hasStrain));
         return new MultibranchLoopEnergyResult(RnaSecondaryStructure.CalculateMultibranchLoopEnergy(
-            unpairedBetweenHelices, stackingEnergy));
+            unpairedBetweenHelices, stackingEnergy, temperature));
     }
 
     [McpServerTool(Name = "flush_coaxial_stacking", Title = "RNA — Flush Coaxial Stacking", ReadOnly = true)]
@@ -3213,13 +3211,15 @@ public class AnalysisTools
         [Description("5' base of first helix end.")] string base5_1,
         [Description("3' base of first helix end.")] string base3_1,
         [Description("5' base of second helix end.")] string base5_2,
-        [Description("3' base of second helix end.")] string base3_2)
+        [Description("3' base of second helix end.")] string base3_2,
+        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C); the helical stack is rescaled with its enthalpy.")] double temperature = 310.15)
     {
         return new FlushCoaxialStackingResult(RnaSecondaryStructure.CalculateFlushCoaxialStacking(
             RequireChar(base5_1, nameof(base5_1)),
             RequireChar(base3_1, nameof(base3_1)),
             RequireChar(base5_2, nameof(base5_2)),
-            RequireChar(base3_2, nameof(base3_2))));
+            RequireChar(base3_2, nameof(base3_2)),
+            temperature));
     }
 
     [McpServerTool(Name = "mismatch_coaxial_stacking", Title = "RNA — Mismatch Coaxial Stacking", ReadOnly = true)]
@@ -3228,13 +3228,15 @@ public class AnalysisTools
         [Description("Closing pair 5' base.")] string closingBase5,
         [Description("Closing pair 3' base.")] string closingBase3,
         [Description("5' mismatch base.")] string mismatch5,
-        [Description("3' mismatch base.")] string mismatch3)
+        [Description("3' mismatch base.")] string mismatch3,
+        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C); terminal mismatch (NNDB dH), the -2.1 stack (dH -8.46 kcal/mol) rescaled, the -0.4 / -0.2 bonuses (dH = dG) fixed.")] double temperature = 310.15)
     {
         return new MismatchCoaxialStackingResult(RnaSecondaryStructure.CalculateMismatchCoaxialStacking(
             RequireChar(closingBase5, nameof(closingBase5)),
             RequireChar(closingBase3, nameof(closingBase3)),
             RequireChar(mismatch5, nameof(mismatch5)),
-            RequireChar(mismatch3, nameof(mismatch3))));
+            RequireChar(mismatch3, nameof(mismatch3)),
+            temperature));
     }
 
     [McpServerTool(Name = "minimum_free_energy", Title = "RNA — Minimum Free Energy (Zuker)", ReadOnly = true)]

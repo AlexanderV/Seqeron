@@ -127,6 +127,9 @@ public sealed class EsaBuildResult
     /// <summary>The peak of the scratch files that the build had on the disk at one time, in bytes (about 12 per letter for the phases that sort; the spool of a stream input is part of it).</summary>
     public long ScratchPeakBytes { get; }
 
-    /// <summary>The largest number of worker threads that a phase of this build ran at once (the calling thread is one of them): the smaller of <see cref="EsaBuildOptions.Threads"/> and what the memory bound of the build allows (see <see cref="EsaBuildOptions.Threads"/>). 1 for a build whose parallel phases were all found done by a resumed build.</summary>
+    /// <summary>
+    /// The largest number of workers that ran in parallel in any phase of THIS build (the calling thread is one of them): what the stages started, not what the rule allowed and not the value that <see cref="EsaBuildOptions.Threads"/> asked for (the builder uses the smaller of that value
+    /// and what the memory bound of a phase allows, and a phase with few buckets starts fewer still). A stage that a resumed build finds done starts none, so a build whose parallel phases were all found done reports 1, the calling thread.
+    /// </summary>
     public int ThreadsUsed { get; }
 }

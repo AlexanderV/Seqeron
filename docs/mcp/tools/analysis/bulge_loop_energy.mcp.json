@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.CalculateBulgeLoopEnergy",
-  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L894",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L775",
   "description": "Free energy (kcal/mol) of an RNA bulge loop using Turner 2004 parameters: n=1 uses stacking + special-C bonus + degeneracy; n>1 uses initiation + terminal AU/GU penalties.",
   "inputSchema": {
     "type": "object",

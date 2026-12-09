@@ -20,7 +20,7 @@ single base pair has no stacking interaction and returns 0.
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L570](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L570)
+- Source: [RnaSecondaryStructure.cs#L519](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L519)
 
 ## Input Schema
 

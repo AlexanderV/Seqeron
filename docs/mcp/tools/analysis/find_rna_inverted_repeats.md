@@ -24,7 +24,7 @@ repeats: `find_inverted_repeats_scored`.
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs) (`FindInvertedRepeats`), delegating to `RepeatFinder` ([Inverted_Repeats.md](../../../algorithms/RnaStructure/Inverted_Repeats.md))
+- Source: [RnaSecondaryStructure.cs#L2122](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L2122) (`FindInvertedRepeats`), delegating to `RepeatFinder` ([Inverted_Repeats.md](../../../algorithms/RnaStructure/Inverted_Repeats.md))
 
 ## Input Schema
 
