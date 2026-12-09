@@ -29,7 +29,7 @@ Computes the **multibranch-loop free energy** (kcal/mol) in one of two sourced T
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs) (`CalculateMultibranchLoopEnergy`, both overloads)
+- Source: [RnaSecondaryStructure.cs#L815](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L815) (`CalculateMultibranchLoopEnergy`, both overloads)
 
 ## Input Schema
 

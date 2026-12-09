@@ -23,7 +23,7 @@ unknown mismatch base takes the maximum over A/C/G/U, and a non-canonical closin
 
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.cs#L992](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L992)
+- Source: [RnaSecondaryStructure.cs#L909](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L909)
 
 ## Input Schema
 

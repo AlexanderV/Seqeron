@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.CalculateMultibranchLoopEnergy",
-  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L815",
   "description": "Multibranch-loop free energy (kcal/mol). Default: linear Turner 2004 DP model 9.3 + 0*unpaired - 0.9*helices (+ stacking), the MFE engine's model. With unpairedBetweenHelices: NNDB efn2 model 9.25 + 0.91*min(2, average asymmetry) - 0.63*helices + 3.14 strain (3-way, <2 unpaired) (+ stacking).",
   "inputSchema": {
     "type": "object",
