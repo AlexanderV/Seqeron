@@ -87,6 +87,7 @@
 | `nextseq_trim_index` | Alignment | `SequenceAssembler.NextSeqTrimIndex` | [doc](../../../../docs/mcp/tools/alignment/nextseq_trim_index.md) |
 | `pairwise_aligner` | Alignment | `PairwiseAligner.Align` | [doc](../../../../docs/mcp/tools/alignment/pairwise_aligner.md) |
 | `parasail_score` | Alignment | `ParasailAligner.Run` | [doc](../../../../docs/mcp/tools/alignment/parasail_score.md) |
+| `parse_alignment_text` | Alignment | `AlignmentFormats.Parse` | [doc](../../../../docs/mcp/tools/alignment/parse_alignment_text.md) |
 | `parse_big_alignment` | Alignment | `AlignmentCoordinateFormats.ParseBigBed / ParseBigMaf / ParseBigPsl` | [doc](../../../../docs/mcp/tools/alignment/parse_big_alignment.md) |
 | `parse_coordinate_alignment` | Alignment | `AlignmentCoordinateFormats.Parse` | [doc](../../../../docs/mcp/tools/alignment/parse_coordinate_alignment.md) |
 | `place_read_pairs` | Alignment | `SequenceAssembler.PlaceReadPairs` | [doc](../../../../docs/mcp/tools/alignment/place_read_pairs.md) |

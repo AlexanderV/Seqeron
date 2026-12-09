@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "parse_alignment_text",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "AlignmentFormats.Parse",
+  "docRef": "Seqeron.Genomics.Alignment/AlignmentFormats.Read.cs",
+  "description": "Reads the alignments of a text file as Biopython 1.88 Bio.Align.parse does: fasta, a2m (state column annotation), clustal (clustal_consensus), phylip, nexus and stockholm. Per alignment the records (id, description, printed row with '-' gaps, annotations, letter annotations, dbxrefs), the alignment annotations (Stockholm #=GF: identifier, accession, references ...), the column annotations (Stockholm #=GC) and, for Stockholm, the operations string of alignment.operations (one letter per column: M residues, D a '-' deletion, I a '.' insertion; the Stockholm writer prints a '-' of an I column as '.'). NEXUS files are read by the full Bio.Nexus reader (not only the data block): characters / data / taxa blocks, matchchar, parenthesised ambiguity codes, standard data, charlabels / charstatelabels, charset / taxset / charpartition / taxpartition, translate tables and trees; the result field nexusJson gives ntax, nchar, datatype, taxlabels, charlabels, matrix, charsets, taxsets, the trees (plain: str(tree), newick: with branch lengths and support) and the titles of unknown blocks. The refusals are Biopython's (File does not start with NEXUS header; Not enough taxa in matrix; Unknown command; Aligned sequence X consists of N letters, expected M letters; Inconsistent number of sequences in alignment ...). VERIFICATION: 489 NEXUS texts (330 parsed, 159 refused) and 430 Stockholm files (330 parsed with 1 000 writer calls on generated operations, 100 refused) equal to Biopython 1.88 (scripts/alignment/generate_nexus_reader_oracle.py, scripts/alignment/generate_stockholm_operations_oracle.py).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "text": {
+        "type": "string",
+        "description": "The text of the file."
+      },
+      "format": {
+        "type": "string",
+        "description": "Format: fasta, a2m, clustal, phylip, nexus or stockholm.",
+        "default": "stockholm"
+      }
+    },
+    "required": [
+      "text"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "format": {
+        "type": "string",
+        "description": "The format name"
+      },
+      "count": {
+        "type": "integer",
+        "description": "The number of alignments"
+      },
+      "alignmentsJson": {
+        "type": "string",
+        "description": "JSON array of {records: [{id, description, row, annotations, letter_annotations, dbxrefs}], annotations, column_annotations, operations}"
+      },
+      "nexusJson": {
+        "type": "string",
+        "description": "NEXUS only: {ntax, nchar, datatype, taxlabels, charlabels, matrix, charsets, taxsets, trees: [{name, plain, newick}], unknown_blocks}"
+      }
+    },
+    "required": [
+      "format",
+      "count",
+      "alignmentsJson",
+      "nexusJson"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "File does not start with NEXUS header."
+    },
+    {
+      "code": 1002,
+      "message": "Aligned sequence X consists of N letters, expected M letters)"
+    },
+    {
+      "code": 1003,
+      "message": "Inconsistent number of sequences in alignment"
+    },
+    {
+      "code": 1004,
+      "message": "Not enough taxa in matrix. (and the other messages of Bio.Nexus)"
+    },
+    {
+      "code": 1005,
+      "message": "Unknown alignment format 'X'"
+    }
+  ],
+  "examples": [
+    {
+      "name": "A Stockholm file with insertion and deletion columns",
+      "input": {
+        "text": "# STOCKHOLM 1.0\n#=GF ID fam\nA  AC-.G-T\nB  AC-.GAT\nC  A.CAG-T\n//\n",
+        "format": "stockholm"
+      },
+      "output": {
+        "format": "stockholm",
+        "count": 1
+      }
+    }
+  ]
+}

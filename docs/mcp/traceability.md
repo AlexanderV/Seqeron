@@ -509,6 +509,7 @@
 | alignment_operation | Alignment | AlignmentOperations | Alignment/AlignmentOperations.cs | 0/0 | – | – | Build-Ready |
 | codon_aligner | Alignment | CodonAligner.Align | Alignment/CodonAligner.cs | 0/0 | – | – | Build-Ready |
 | multiple_seq_alignment | Alignment | MultipleSeqAlignment | Alignment/MultipleSeqAlignment.cs | 0/0 | – | – | Build-Ready |
+| parse_alignment_text | Alignment | AlignmentFormats.Parse | Alignment/AlignmentFormats.Read.cs | 0/0 | – | – | Build-Ready |
 | parasail_score | Alignment | ParasailAligner.Run | Alignment/ParasailAligner.cs | 0/0 | – | – | Build-Ready |
 | banded_align | Alignment | SequenceAligner.BandedAlign | Alignment/SequenceAligner.Banded.cs | 0/0 | – | – | Build-Ready |
 | merge_contigs | Alignment | SequenceAssembler.MergeContigs | Alignment/SequenceAssembler.cs#L1544 | 0/0 | – | – | Build-Ready |

@@ -17,13 +17,15 @@ public partial class AlignmentTools
         var o = node as JsonObject ?? throw new ArgumentException("A record is a JSON object {\"id\", \"seq\", ...}.", parameter);
         string seq = o["seq"]?.GetValue<string>() ?? throw new ArgumentException("A record needs a seq.", parameter);
         return new SeqRecord(seq, o["id"]?.GetValue<string>(), o["name"]?.GetValue<string>(), o["description"]?.GetValue<string>(),
-            o["annotations"] as JsonObject, o["letter_annotations"] as JsonObject, (o["dbxrefs"] as JsonArray)?.Select(x => x!.GetValue<string>()));
+            o["annotations"] as JsonObject, o["letter_annotations"] as JsonObject, (o["dbxrefs"] as JsonArray)?.Select(x => x!.GetValue<string>()),
+            (o["features"] as JsonArray)?.Select(SeqFeatureJson.FromJson));
     }
 
     private static JsonObject RecordToJson(SeqRecord r) => new()
     {
         ["id"] = r.Id, ["name"] = r.Name, ["description"] = r.Description, ["seq"] = r.Seq, ["annotations"] = r.Annotations.DeepClone(),
         ["letter_annotations"] = r.LetterAnnotations.DeepClone(), ["dbxrefs"] = new JsonArray([.. r.DbXrefs.Select(x => (JsonNode)JsonValue.Create(x)!)]),
+        ["features"] = new JsonArray([.. r.Features.Select(f => (JsonNode)SeqFeatureJson.ToJson(f))]),
     };
 
     private static JsonObject MsaToJson(MultipleSeqAlignment m) => new()
@@ -84,9 +86,9 @@ public partial class AlignmentTools
     }
 
     [McpServerTool(Name = "multiple_seq_alignment", Title = "Alignment — legacy Biopython MultipleSeqAlignment (rows, columns, slices, add, sort, substitutions)", ReadOnly = true)]
-    [Description("One operation of the legacy Bio.Align.MultipleSeqAlignment of Biopython 1.88 on an alignment of records (rows of one length with identifier, name, description, annotations, per-letter annotations, cross-references; alignment annotations and per-column annotations): summary (str(alignment): at most 20 rows, 50 letters), length (the number of rows), alignment_length, row (alignment[i], negative from the end), rows (alignment[a:b:c]: a sub-alignment; the column annotations are kept when all rows are), row_columns (alignment[i, a:b:c]: the part of a row), cell (alignment[i, j]), column (alignment[a:b:c, j]: the letters of a column), slice (alignment[rows, columns]: a sub-alignment with sliced column annotations), add (alignment + otherJson: columns appended pairwise, common annotations kept, per-column annotations concatenated), sort (by id, length, sequence, description or gaps; reverse), substitutions (the weighted letter-pair counts: the 'weight' annotations multiply, gaps are skipped, the matrix is symmetric with the counts shared between both sides), alignment (the modern Alignment object: gap-free sequences and block coordinates; Biopython 1.88 empties the letter annotations of the source rows in this call, so the returned rows keep theirs and the source is not returned), append / extend (a record / records of the alignment length), delete_row / delete_rows, column_annotations (the restricted dictionary: set_column_annotation adds one entry of the length the dictionary was created with). Slices are Python slices ('1:3', ':', '::-1', '-2:'). Errors are Biopython's (Sequences must all be the same length; list index out of range; index out of range; the per-column and per-letter annotation messages). Feature objects of records and file output through AlignIO are not part of the tool (use write_alignment for the text formats). VERIFICATION: results and error messages equal to Biopython 1.88 on 7 030 operations of 1 200 recorded alignments (scripts/alignment/generate_multiple_seq_alignment_oracle.py).")]
+    [Description("One operation of the legacy Bio.Align.MultipleSeqAlignment of Biopython 1.88 on an alignment of records (rows of one length with identifier, name, description, annotations, per-letter annotations, cross-references; alignment annotations and per-column annotations): summary (str(alignment): at most 20 rows, 50 letters), length (the number of rows), alignment_length, row (alignment[i], negative from the end), rows (alignment[a:b:c]: a sub-alignment; the column annotations are kept when all rows are), row_columns (alignment[i, a:b:c]: the part of a row), cell (alignment[i, j]), column (alignment[a:b:c, j]: the letters of a column), slice (alignment[rows, columns]: a sub-alignment with sliced column annotations), add (alignment + otherJson: columns appended pairwise, common annotations kept, per-column annotations concatenated), sort (by id, length, sequence, description or gaps; reverse), substitutions (the weighted letter-pair counts: the 'weight' annotations multiply, gaps are skipped, the matrix is symmetric with the counts shared between both sides), alignment (the modern Alignment object: gap-free sequences and block coordinates; Biopython 1.88 empties the letter annotations of the source rows in this call, so the returned rows keep theirs and the source is not returned), append / extend (a record / records of the alignment length), delete_row / delete_rows, column_annotations (the restricted dictionary: set_column_annotation adds one entry of the length the dictionary was created with), format (the file text of the AlignIO writers). Slices are Python slices ('1:3', ':', '::-1', '-2:'). Errors are Biopython's (Sequences must all be the same length; list index out of range; index out of range; the per-column and per-letter annotation messages). Records may carry features (SeqFeature objects: \"features\": [{\"type\": \"CDS\", \"id\": ..., \"qualifiers\": {...}, \"location\": {\"start\": 5, \"end\": 20, \"strand\": 1}}]; a position is an integer or {\"kind\": \"before\" | \"after\" | \"uncertain\" | \"unknown\" | \"within\" | \"between\" | \"oneof\", \"value\": n, \"left\": n, \"right\": n, \"choices\": [...]}; a compound location is {\"operator\": \"join\", \"parts\": [...]}): slicing a row keeps the features that lie inside the slice (shifted), adding two alignments shifts the features of the right rows. The operation format is format(alignment, fmt) = Bio.AlignIO.write([alignment], handle, fmt): the file text in the AlignIO writers (parameter format: clustal, phylip, phylip-sequential, phylip-relaxed, stockholm, nexus, maf, mauve, fasta, fasta-2line, tab, pir; these are the AlignIO conventions - CLUSTAL X (1.81) header, descriptions in the FASTA header, PHYLIP name rules - not the Bio.Align writers of the format parameter of the alignment tools; parameters clustalVersion, starInfo and mafAnnotationsJson set the private attributes the Clustal and MAF writers read); the refusals are Biopython's (Format string 'X' should be lower case; Reading format 'emboss' is supported, but not writing; Unknown format; Repeated name; Must have at least one sequence). VERIFICATION: results and error messages equal to Biopython 1.88 on 7 030 operations of 1 200 recorded alignments (scripts/alignment/generate_multiple_seq_alignment_oracle.py), the AlignIO writers on 4 520 generated writer calls (at least 300 per format, scripts/alignment/generate_alignio_writer_oracle.py) and the features on 1 406 location / feature / slice / add operations (scripts/alignment/generate_seqfeature_oracle.py).")]
     public static MultipleSeqAlignmentResult MultipleSeqAlignmentOperation(
-        [Description("The operation: summary, length, alignment_length, row, rows, row_columns, cell, column, slice, add, sort, substitutions, alignment, append, extend, delete_row, delete_rows, column_annotations, set_column_annotation.")] string operation,
+        [Description("The operation: summary, length, alignment_length, row, rows, row_columns, cell, column, slice, add, sort, substitutions, alignment, append, extend, delete_row, delete_rows, column_annotations, set_column_annotation, format.")] string operation,
         [Description(MsaRecordsDescription)] string recordsJson,
         [Description("Annotations of the whole alignment (JSON object).")] string? annotationsJson = null,
         [Description("Per-column annotations (JSON object: key -> string or array with one entry per column).")] string? columnAnnotationsJson = null,
@@ -99,7 +101,11 @@ public partial class AlignmentTools
         [Description("sort key: id (default), length, sequence, description or gaps.")] string sortKey = "id",
         [Description("sort: descending.")] bool reverse = false,
         [Description("set_column_annotation: the key.")] string? annotationKey = null,
-        [Description("set_column_annotation: the value (JSON: a string or an array).")] string? annotationValueJson = null)
+        [Description("set_column_annotation: the value (JSON: a string or an array).")] string? annotationValueJson = null,
+        [Description("format: the lower-case Bio.AlignIO format name (clustal, phylip, phylip-sequential, phylip-relaxed, stockholm, nexus, maf, mauve, fasta, fasta-2line, tab, pir); an empty name gives str(alignment).")] string? format = null,
+        [Description("format clustal: the private alignment._version the header prints (1.83 gives 'CLUSTAL X (1.83)', 2.0.5 gives 'CLUSTAL 2.0.5'; default 1.81).")] string? clustalVersion = null,
+        [Description("format clustal: the private alignment._star_info conservation line (used when column_annotations has no clustal_consensus).")] string? starInfo = null,
+        [Description("format maf: the private alignment._annotations (JSON object; score and pass are written, default score=0.00).")] string? mafAnnotationsJson = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(operation);
         string op = operation.Trim().ToLowerInvariant();
@@ -163,6 +169,15 @@ public partial class AlignmentTools
                 return Alignment(m);
             case "column_annotations":
                 return new(op, m.ColumnAnnotations.ToJsonString());
+            case "format":
+            {
+                m.ClustalVersion = clustalVersion;
+                m.StarInfo = starInfo;
+                m.MafAnnotations = string.IsNullOrWhiteSpace(mafAnnotationsJson) ? null : JsonNode.Parse(mafAnnotationsJson) as JsonObject ?? throw new ArgumentException("mafAnnotationsJson must be a JSON object.", nameof(mafAnnotationsJson));
+                string text = AlignIo.Format(m, format ?? "");
+                return new(op, JStr(text), text);
+            }
+
             case "set_column_annotation":
                 m.SetColumnAnnotation(Need(annotationKey, nameof(annotationKey)), JsonNode.Parse(Need(annotationValueJson, nameof(annotationValueJson))));
                 return Alignment(m);

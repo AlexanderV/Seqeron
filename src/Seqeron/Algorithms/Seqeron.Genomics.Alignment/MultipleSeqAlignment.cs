@@ -10,7 +10,7 @@ namespace Seqeron.Genomics.Alignment;
 /// errors: construction / <see cref="Append"/> / <see cref="Extend"/> (rows of equal length), <c>get_alignment_length</c>, <c>align[i]</c>, <c>align[a:b:c]</c>, <c>align[i, j]</c>, <c>align[:, j]</c>, <c>align[r, c]</c> (<see cref="Row(int)"/>, <see cref="Rows"/>,
 /// <see cref="Row(int, PySlice)"/>, <see cref="Cell"/>, <see cref="Column"/>, <see cref="Slice"/>), <c>del</c>, <c>+</c>, <c>sort</c>, <c>substitutions</c>, <c>alignment</c> (the modern <see cref="BioCoordAlignment"/>) and <c>str()</c>.
 /// The per-column annotations are Biopython's restricted dictionary (a string or an array with one entry per column; the length is the alignment length at the time the dictionary was created, as in the original). File output through
-/// <c>Bio.AlignIO</c> is not part of the class: <see cref="ToBioAlignment"/> gives the object <see cref="AlignmentFormats.Write"/> takes.
+/// <c>Bio.AlignIO</c> is <see cref="AlignIo"/> (<c>format(alignment, "clustal")</c> = <see cref="AlignIo.Format"/>); <see cref="ToBioAlignment"/> gives the object of the <c>Bio.Align</c> writers <see cref="AlignmentFormats.Write"/> takes.
 /// </summary>
 public sealed class MultipleSeqAlignment : IReadOnlyList<SeqRecord>
 {
@@ -33,6 +33,18 @@ public sealed class MultipleSeqAlignment : IReadOnlyList<SeqRecord>
 
     /// <summary><c>alignment.annotations</c>.</summary>
     public JsonObject Annotations { get; }
+
+    /// <summary>
+    /// <c>alignment._version</c>: the program version the Clustal writer of <see cref="AlignIo"/> prints (<c>CLUSTAL X (1.83)</c>, <c>CLUSTAL 2.0.5</c>); <see langword="null"/> or empty gives <c>1.81</c>.
+    /// The Clustal reader of Biopython sets it from the header; here it is set by the caller.
+    /// </summary>
+    public string? ClustalVersion { get; set; }
+
+    /// <summary><c>alignment._star_info</c>: the conservation line of the Clustal writer when <c>column_annotations["clustal_consensus"]</c> is absent.</summary>
+    public string? StarInfo { get; set; }
+
+    /// <summary><c>alignment._annotations</c>: the MAF block annotations (<c>score</c>, <c>pass</c>) of the MAF writer of <see cref="AlignIo"/> (absent: <c>score=0.00</c>).</summary>
+    public JsonObject? MafAnnotations { get; set; }
 
     /// <summary><c>len(alignment)</c>: the number of rows.</summary>
     public int Count => _records.Count;

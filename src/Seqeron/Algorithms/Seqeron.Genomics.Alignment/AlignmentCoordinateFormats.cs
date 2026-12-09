@@ -154,7 +154,7 @@ public static partial class AlignmentCoordinateFormats
     private static long Int(JsonNode n) => n.GetValueKind() == System.Text.Json.JsonValueKind.Number && n.AsValue().TryGetValue<long>(out var l) ? l : (long)n.AsValue().GetValue<double>();
 
     /// <summary>Python's <c>str(value)</c> of an attribute (numbers as Python prints them: integers plain, floats with <c>repr</c>).</summary>
-    private static string PyStr(JsonNode n)
+    internal static string PyStr(JsonNode n)
     {
         var v = n.AsValue();
         if (v.TryGetValue<string>(out var s))

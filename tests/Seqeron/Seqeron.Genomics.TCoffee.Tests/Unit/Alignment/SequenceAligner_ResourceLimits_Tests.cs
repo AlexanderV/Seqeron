@@ -101,7 +101,9 @@ public class SequenceAligner_ResourceLimits_Tests
         Assert.That(allocated, Is.LessThan(MaxAllocatedBytes));
         Assert.That(phylip!.Message, Does.Contain("999999999 sequences").And.Contain("only 1 lines"));
         Assert.Throws<FormatException>(() => AlignmentFormats.Parse("-3 4\nA ACGT\n", AlignmentFileFormat.Phylip));
-        Assert.Throws<FormatException>(() => AlignmentFormats.Parse("#NEXUS\nbegin data;\ndimensions ntax=99999999999 nchar=4;\nformat datatype=dna;\nmatrix\nA ACGT\n;\nend;\n", AlignmentFileFormat.Nexus));
+        // B09 WP106 (F398): the NEXUS reader is Bio.Nexus.Nexus; a huge count is a Python int that allocates nothing and ends in its own NexusError
+        var nexus = Assert.Throws<NexusException>(() => AlignmentFormats.Parse("#NEXUS\nbegin data;\ndimensions ntax=99999999999 nchar=4;\nformat datatype=dna;\nmatrix\nA ACGT\n;\nend;\n", AlignmentFileFormat.Nexus));
+        Assert.That(nexus!.Message, Is.EqualTo("Not enough taxa in matrix."));
         Assert.Throws<FormatException>(() => AlignmentFormats.Parse("# STOCKHOLM 1.0\n#=GF RN [99999999999999999999999]\nA ACGT\n//\n", AlignmentFileFormat.Stockholm));
         Assert.Throws<FormatException>(() => AlignmentFormats.Parse("# STOCKHOLM 1.0\n#=GF SQ 99999999999999999999999\nA ACGT\n//\n", AlignmentFileFormat.Stockholm));
         Assert.Throws<FormatException>(() => AlignmentFormats.Parse("# STOCKHOLM 1.0\n#=GF SQ 99999999999\nA ACGT\n//\n", AlignmentFileFormat.Stockholm), "Biopython: Inconsistent number of sequences in alignment");

@@ -193,39 +193,7 @@ public static partial class AlignmentFormats
 
     // ----------------------------------------------------------------- nexus ----
 
-    private const string NexusPunctuation = "()[]{}\\,;:=*\\'\"`+-<>";
-    private const string NexusWhitespace = " \t\n";
-
-    private static string NexusSafeName(string name)
-    {
-        string safe = name.Replace("'", "''", StringComparison.Ordinal);
-        if (safe.Any(c => NexusPunctuation.Contains(c, StringComparison.Ordinal) || NexusWhitespace.Contains(c, StringComparison.Ordinal)))
-            safe = "'" + safe + "'";
-        return safe;
-    }
-
-    private static string NexusUniqueLabel(ICollection<string> previous, string label)
-    {
-        while (previous.Contains(label))
-        {
-            var split = label.Split('.');
-            string last = split[^1];
-            if (last.StartsWith("copy", StringComparison.Ordinal))
-            {
-                int copyNum = 1;
-                if (last != "copy")
-                    copyNum = int.Parse(last[4..], CultureInfo.InvariantCulture) + 1;
-                label = $"{string.Join('.', split[..^1])}.copy{copyNum.ToString(CultureInfo.InvariantCulture)}";
-            }
-            else
-            {
-                label = string.Concat(label, ".copy");
-            }
-        }
-
-        return label;
-    }
-
+    // Bio.Align.nexus / Bio.AlignIO.NexusIO: an empty Nexus object, add_sequence per row, write_nexus_data (BioNexus is that class)
     private static string FormatNexus(BioAlignment a, bool? interleaveOption)
     {
         RequireRectangular(a);
@@ -240,7 +208,7 @@ public static partial class AlignmentFormats
             datatype = "protein";
         else
             throw new ArgumentException("Need the molecule type to be defined");
-        var labels = new List<string>();
+        var nexus = new BioNexus("begin data; dimensions ntax=0 nchar=0; format datatype=" + datatype + "; end;");
         foreach (var r in a.Records)
         {
             string residues = r.Row.Replace("-", "", StringComparison.Ordinal);
@@ -248,45 +216,11 @@ public static partial class AlignmentFormats
                 throw new ArgumentException($"{r.Id} contains U, but DNA alignment");
             if (datatype == "rna" && residues.Contains('T', StringComparison.Ordinal))
                 throw new ArgumentException($"{r.Id} contains T, but RNA alignment");
-            if (r.Id.Length == 0)
-                throw new ArgumentException("New sequence must have a name");
-            labels.Add(NexusUniqueLabel(labels, r.Id));
+            nexus.AddSequence(r.Id, r.Row);
         }
 
-        bool interleave = interleaveOption ?? columns > 1000;
-        int blocksize = interleave ? 70 : columns;
-        var sb = new StringBuilder();
-        sb.Append("#NEXUS\nbegin data;\n");
-        sb.Append(CultureInfo.InvariantCulture, $"dimensions ntax={a.Records.Count} nchar={columns};\n");
-        sb.Append("format datatype=").Append(datatype).Append(" missing=? gap=-");
-        if (interleave)
-            sb.Append(" interleave");
-        sb.Append(";\nmatrix\n");
-        int nameLength = labels.Max(l => NexusSafeName(l).Length);
-        if (interleave)
-        {
-            for (int seek = 0; seek < columns; seek += blocksize)
-            {
-                for (int i = 0; i < labels.Count; i++)
-                    sb.Append(NexusSafeName(labels[i]).PadRight(nameLength + 1)).Append(a.Records[i].Row, seek, Math.Min(blocksize, columns - seek)).Append('\n');
-                sb.Append('\n');
-            }
-        }
-        else
-        {
-            for (int i = 0; i < labels.Count; i++)
-            {
-                if (blocksize < columns)
-                    sb.Append(NexusSafeName(labels[i])).Append('\n');
-                else
-                    sb.Append(NexusSafeName(labels[i]).PadRight(nameLength + 1));
-                for (int seek = 0; seek < columns; seek += blocksize)
-                    sb.Append(a.Records[i].Row, seek, Math.Min(blocksize, columns - seek)).Append('\n');
-            }
-        }
-
-        sb.Append(";\nend;\n");
-        return sb.ToString();
+        // Note: MrBayes may choke on large alignments if not interleaved
+        return nexus.WriteNexusData(interleave: interleaveOption ?? columns > 1000) ?? "";
     }
 
     // ------------------------------------------------------------- stockholm ----
@@ -428,9 +362,12 @@ public static partial class AlignmentFormats
                 lines.Add($"#=GS {name}  DR {value}\n");
         }
 
+        string operations = a.Operations ?? new string('M', columns);
+        if (a.Operations is not null && a.Operations.Length != columns)
+            throw new InvalidOperationException("");
         foreach (var r in a.Records)
         {
-            string aligned = r.Row;
+            string aligned = new([.. r.Row.Select((letter, i) => letter == '-' && operations[i] == 'I' ? '.' : letter)]);
             lines.Add(r.Id.PadRight(start) + aligned + "\n");
             string grName = r.Id.PadRight(width);
             foreach (var kv in r.LetterAnnotations)
@@ -457,7 +394,6 @@ public static partial class AlignmentFormats
         }
 
         lines.Add("//\n");
-        _ = columns;
         return string.Concat(lines);
     }
 

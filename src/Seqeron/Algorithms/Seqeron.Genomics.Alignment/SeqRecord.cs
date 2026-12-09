@@ -4,8 +4,8 @@ namespace Seqeron.Genomics.Alignment;
 
 /// <summary>
 /// <c>Bio.SeqRecord.SeqRecord</c> of Biopython 1.88 as the rows of a <see cref="MultipleSeqAlignment"/> use it (B09 WP67, F307, R14-10b): the sequence text with identifier, name, description, annotations, per-letter annotations (a string or an
-/// array of one entry per letter; the restricted dictionary of Biopython: any other value or a length that differs from the sequence is refused) and database cross-references. Slicing keeps id / name / description and <c>molecule_type</c> and slices the
-/// letter annotations; adding two records merges them as <c>SeqRecord.__add__</c> does. Sequence features (<c>SeqFeature</c>) are not modelled.
+/// array of one entry per letter; the restricted dictionary of Biopython: any other value or a length that differs from the sequence is refused) and database cross-references. Slicing keeps id / name / description and <c>molecule_type</c>, slices the
+/// letter annotations and keeps the <see cref="SeqFeature"/>s that lie fully inside the slice (shifted; none with a step other than 1); adding two records merges them as <c>SeqRecord.__add__</c> does (the features of the right record are shifted by the length of the left).
 /// </summary>
 public sealed class SeqRecord
 {
@@ -19,6 +19,7 @@ public sealed class SeqRecord
     public const string UnknownDescription = "<unknown description>";
 
     private readonly JsonObject _letterAnnotations = [];
+    private readonly List<SeqFeature> _features = [];
 
     /// <summary>Creates a record.</summary>
     /// <param name="seq">The sequence text (<c>record.seq</c>).</param>
@@ -28,8 +29,9 @@ public sealed class SeqRecord
     /// <param name="annotations"><c>record.annotations</c>.</param>
     /// <param name="letterAnnotations"><c>record.letter_annotations</c>: strings or arrays with one entry per letter.</param>
     /// <param name="dbxrefs"><c>record.dbxrefs</c>.</param>
+    /// <param name="features"><c>record.features</c>.</param>
     /// <exception cref="ArgumentException">A letter annotation is not a string or an array of the length of the sequence (Biopython's <c>TypeError</c>).</exception>
-    public SeqRecord(string seq, string? id = null, string? name = null, string? description = null, JsonObject? annotations = null, JsonObject? letterAnnotations = null, IEnumerable<string>? dbxrefs = null)
+    public SeqRecord(string seq, string? id = null, string? name = null, string? description = null, JsonObject? annotations = null, JsonObject? letterAnnotations = null, IEnumerable<string>? dbxrefs = null, IEnumerable<SeqFeature>? features = null)
     {
         Seq = seq ?? throw new ArgumentNullException(nameof(seq));
         Id = id ?? UnknownId;
@@ -37,42 +39,17 @@ public sealed class SeqRecord
         Description = description ?? UnknownDescription;
         Annotations = annotations is null ? [] : (JsonObject)annotations.DeepClone();
         DbXrefs = dbxrefs is null ? [] : [.. dbxrefs];
+        if (features is not null)
+            _features.AddRange(features);
         if (letterAnnotations is not null)
         {
             // the property setter of Biopython: every entry must have the length of the sequence, the message lists the entries that do not
             var wrong = letterAnnotations.Where(kv => !IsSequenceOfLength(kv.Value, Length)).ToList();
             if (wrong.Count > 0)
-                throw new ArgumentException("The per-letter-annotations have the same length as the sequence, but found: \n " + string.Join(",", wrong.Select(kv => $"{kv.Key}={PyStr(kv.Value)}")));
+                throw new ArgumentException("The per-letter-annotations have the same length as the sequence, but found: \n " + string.Join(",", wrong.Select(kv => $"{kv.Key}={PythonText.Str(kv.Value)}")));
             foreach (var kv in letterAnnotations)
                 _letterAnnotations[kv.Key] = kv.Value?.DeepClone();
         }
-    }
-
-    // Python's str(value) of a string, a list of numbers / strings or a number
-    private static string PyStr(JsonNode? v) => v switch
-    {
-        JsonArray a => "[" + string.Join(", ", a.Select(PyRepr)) + "]",
-        JsonValue x when x.TryGetValue<string>(out var s) => s,
-        _ => PyRepr(v),
-    };
-
-    private static string PyRepr(JsonNode? v)
-    {
-        if (v is JsonValue x)
-        {
-            if (x.TryGetValue<string>(out var s))
-                return "'" + s.Replace("\\", "\\\\").Replace("'", "\\'") + "'";
-            if (x.TryGetValue<bool>(out var b))
-                return b ? "True" : "False";
-            string text = x.ToJsonString();
-            if (!text.Contains('.') && !text.Contains('E') && !text.Contains('e'))
-                return text;
-            double d = x.GetValue<double>();
-            string r = d.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
-            return d == Math.Floor(d) && !r.Contains('E') ? r + ".0" : r;
-        }
-
-        return v is null ? "None" : v.ToJsonString();
     }
 
     /// <summary>The sequence (<c>str(record.seq)</c>).</summary>
@@ -95,6 +72,9 @@ public sealed class SeqRecord
 
     /// <summary><c>record.dbxrefs</c>.</summary>
     public List<string> DbXrefs { get; }
+
+    /// <summary><c>record.features</c> (a list: append, remove, insert as in Python).</summary>
+    public List<SeqFeature> Features => _features;
 
     /// <summary><c>record.letter_annotations</c> (read; set entries with <see cref="SetLetterAnnotation"/>).</summary>
     public JsonObject LetterAnnotations => _letterAnnotations;
@@ -128,13 +108,35 @@ public sealed class SeqRecord
         }
     }
 
-    /// <summary><c>record[start:stop:step]</c>: the sliced letters with id, name, description, <c>molecule_type</c> and the sliced letter annotations.</summary>
+    /// <summary><c>record[start:stop:step]</c>: the sliced letters with id, name, description, <c>molecule_type</c>, the sliced letter annotations and (step 1) the features that lie fully inside the slice, shifted by <c>-start</c>. A feature that references another sequence (its
+    /// location has a <c>ref</c> / <c>ref_db</c>) is skipped (Biopython warns), a feature whose positions cannot be compared (an unknown position) is skipped.</summary>
+    /// <exception cref="PythonAttributeErrorException">A feature without a location (Python's <c>AttributeError</c>).</exception>
     public SeqRecord Slice(PySlice slice)
     {
+        var (start, stop, step) = slice.Indices(Length);
         var indices = slice.Range(Length);
         var answer = new SeqRecord(new string([.. indices.Select(i => Seq[i])]), Id, Name, Description);
         if (Annotations.TryGetPropertyValue("molecule_type", out var molecule))
             answer.Annotations["molecule_type"] = molecule?.DeepClone();
+        if (step == 1)
+        {
+            foreach (var f in _features)
+            {
+                var location = f.Location ?? throw new PythonAttributeErrorException("'NoneType' object has no attribute 'ref'");
+                if (!string.IsNullOrEmpty(location.Ref) || !string.IsNullOrEmpty(location.RefDb))
+                    continue;
+                try
+                {
+                    if (start <= location.Start.Number && location.End.Number <= stop)
+                        answer._features.Add(f.Shift(-start));
+                }
+                catch (PythonTypeErrorException)
+                {
+                    // Python: except TypeError: pass (an unknown position cannot be compared)
+                }
+            }
+        }
+
         foreach (var kv in _letterAnnotations)
             answer._letterAnnotations[kv.Key] = Pick(kv.Value!, indices);
         return answer;
@@ -150,11 +152,13 @@ public sealed class SeqRecord
 
     /// <summary><c>record + other</c> (<c>SeqRecord.__add__</c> of two records): the sequences are joined; id, name, description and every annotation the two have in common are kept, the cross-references are united,
     /// letter annotations present in both are concatenated.</summary>
-    /// <exception cref="InvalidOperationException">A letter annotation is a string in one record and an array in the other (Python's <c>TypeError</c>).</exception>
+    /// <exception cref="PythonTypeErrorException">A letter annotation is a string in one record and an array in the other (Python's <c>TypeError</c>).</exception>
     public SeqRecord Add(SeqRecord other)
     {
         ArgumentNullException.ThrowIfNull(other);
-        var answer = new SeqRecord(Seq + other.Seq, dbxrefs: DbXrefs);
+        var answer = new SeqRecord(Seq + other.Seq, dbxrefs: DbXrefs, features: _features);
+        foreach (var f in other._features)
+            answer._features.Add(f.Shift(Length));
         foreach (var r in other.DbXrefs)
             if (!answer.DbXrefs.Contains(r))
                 answer.DbXrefs.Add(r);
@@ -173,6 +177,20 @@ public sealed class SeqRecord
         return answer;
     }
 
+    /// <summary><c>record + text</c> (a plain string or Seq on the right): the letters are appended; id, name, description, annotations, cross-references and features are copied, the letter annotations are lost.</summary>
+    public SeqRecord Add(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return new SeqRecord(Seq + text, Id, Name, Description, Annotations, null, DbXrefs, _features);
+    }
+
+    /// <summary><c>text + record</c> (<c>SeqRecord.__radd__</c>): the letters are put in front and the features shifted by the length of the text; the letter annotations are lost.</summary>
+    public SeqRecord AddLeft(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return new SeqRecord(text + Seq, Id, Name, Description, Annotations, null, DbXrefs, _features.Select(f => f.Shift(text.Length)));
+    }
+
     // Python's v + w of two strings or two lists
     internal static JsonNode Concatenate(JsonNode a, JsonNode b)
     {
@@ -180,7 +198,7 @@ public sealed class SeqRecord
             return new JsonArray([.. x.Select(n => n?.DeepClone()), .. y.Select(n => n?.DeepClone())]);
         if (a is JsonValue && b is JsonValue && a.GetValueKind() == System.Text.Json.JsonValueKind.String && b.GetValueKind() == System.Text.Json.JsonValueKind.String)
             return JsonValue.Create(a.GetValue<string>() + b.GetValue<string>())!;
-        throw new InvalidOperationException(a is JsonArray ? "can only concatenate list (not \"str\") to list" : "can only concatenate str (not \"list\") to str");
+        throw new PythonTypeErrorException(a is JsonArray ? "can only concatenate list (not \"str\") to list" : "can only concatenate str (not \"list\") to str");
     }
 
     /// <summary>The record as text of one line (<c>"&lt;seq&gt; &lt;id&gt;"</c>, the sequence cut to 44 letters, <c>...</c> and the last 3 above 50).</summary>

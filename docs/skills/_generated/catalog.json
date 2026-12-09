@@ -567,6 +567,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/ParasailAligner.cs"
   },
   {
+    "tool": "parse_alignment_text",
+    "server": "Alignment",
+    "methodId": "AlignmentFormats.Parse",
+    "docPath": "docs/mcp/tools/alignment/parse_alignment_text.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/AlignmentFormats.Read.cs"
+  },
+  {
     "tool": "parse_big_alignment",
     "server": "Alignment",
     "methodId": "AlignmentCoordinateFormats.ParseBigBed / ParseBigMaf / ParseBigPsl",

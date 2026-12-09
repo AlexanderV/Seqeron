@@ -81,6 +81,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "multiple_align_mafft",
         "multiple_align_muscle",
         "multiple_seq_alignment",
+        "parse_alignment_text",
         "muscle_msa_command",
         "pairwise_aligner",
         "parasail_score",

@@ -278,14 +278,6 @@ public static partial class AlignmentFormats
             throw new FormatException($"Could not parse line, incorrect sequence count:\n{line}");
     }
 
-    // a NEXUS count that is not a 32-bit integer is a FormatException (int.Parse threw OverflowException)
-    private static int NexusCount(string digits, string name)
-    {
-        if (!int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out int value))
-            throw new FormatException($"NEXUS {name} = {digits} is not a valid count (at most {int.MaxValue}).");
-        return value;
-    }
-
     // ---------------------------------------------------------------- phylip ----
 
     private static List<BioAlignment> ParsePhylip(IReadOnlyList<string> fileLines)
@@ -389,228 +381,40 @@ public static partial class AlignmentFormats
 
     // ----------------------------------------------------------------- nexus ----
 
-    private const string NexusPunct = "()[]{}\\,;:=*\\'\"`+-<>";
-
-    // Bio.Nexus.CharBuffer.next_word on one line: returns the word (quotes kept, doubled quotes collapsed) and the rest of the line
-    private static (string? Word, string Remainder) NexusNextWord(string line)
+    // Bio.Align.nexus.AlignmentIterator: the header line, then Bio.Nexus.Nexus (BioNexus) reads the rest of the file
+    /// <summary>Reads a NEXUS file as <c>Bio.Nexus.Nexus.Nexus(handle)</c> after the <c>#NEXUS</c> header line of <c>Bio.Align.parse</c>: the whole object (blocks beyond the data block: sets, trees, codons ...), not only the alignment.</summary>
+    /// <param name="text">The text of the file.</param>
+    /// <returns>The parsed object.</returns>
+    /// <exception cref="FormatException">The file is empty or does not start with the NEXUS header.</exception>
+    /// <exception cref="NexusException">The file is refused by the Bio.Nexus reader (with Biopython's message).</exception>
+    public static BioNexus ParseNexusObject(string text)
     {
-        int i = 0;
-        while (i < line.Length && NexusWhitespace.Contains(line[i], StringComparison.Ordinal))
-            i++;
-        if (i >= line.Length)
-            return (null, "");
-        var word = new StringBuilder();
-        char first = line[i++];
-        word.Append(first);
-        char quoted = '\0';
-        if (first is '\'' or '"')
-            quoted = first;
-        else if (NexusPunct.Contains(first, StringComparison.Ordinal))
-            return (first.ToString(), line[i..]);
-        while (true)
-        {
-            char c = i < line.Length ? line[i] : '\0';
-            if (c == quoted && quoted != '\0')
-            {
-                word.Append(c);
-                i++;
-                if (i < line.Length && line[i] == quoted)
-                    i++;
-                else
-                    break;
-            }
-            else if (quoted != '\0')
-            {
-                if (i >= line.Length)
-                    break;
-                word.Append(line[i++]);
-            }
-            else if (c == '\0' || NexusPunct.Contains(c, StringComparison.Ordinal) || NexusWhitespace.Contains(c, StringComparison.Ordinal))
-            {
-                break;
-            }
-            else
-            {
-                word.Append(line[i++]);
-            }
-        }
-
-        return (word.ToString(), line[i..]);
+        ArgumentNullException.ThrowIfNull(text);
+        var lines = SplitLines(text);
+        if (lines.Count == 0)
+            throw new FormatException("Empty file.");
+        return ReadNexus(lines);
     }
 
-    private static string? NexusQuoteStrip(string? word)
+    private static BioNexus ReadNexus(IReadOnlyList<string> fileLines)
     {
-        if (string.IsNullOrEmpty(word))
-            return null;
-        while ((word.StartsWith('\'') && word.EndsWith('\'') && word.Length >= 2) || (word.StartsWith('"') && word.EndsWith('"') && word.Length >= 2))
-            word = word[1..^1];
-        return word;
-    }
-
-    // the commands of a NEXUS file: text up to ';' outside quotes and [comments]
-    private static List<string> NexusCommands(string text)
-    {
-        var commands = new List<string>();
-        var cur = new StringBuilder();
-        char quote = '\0';
-        int comment = 0;
-        foreach (char c in text)
-        {
-            if (comment > 0)
-            {
-                if (c == '[')
-                    comment++;
-                else if (c == ']')
-                    comment--;
-                continue;
-            }
-
-            if (quote != '\0')
-            {
-                cur.Append(c);
-                if (c == quote)
-                    quote = '\0';
-                continue;
-            }
-
-            if (c == '[')
-            {
-                comment = 1;
-            }
-            else if (c is '\'' or '"')
-            {
-                quote = c;
-                cur.Append(c);
-            }
-            else if (c == ';')
-            {
-                commands.Add(cur.ToString());
-                cur.Clear();
-            }
-            else
-            {
-                cur.Append(c);
-            }
-        }
-
-        if (cur.ToString().Trim().Length > 0)
-            commands.Add(cur.ToString());
-        return commands;
+        if (fileLines[0].Trim() != "#NEXUS")
+            throw new FormatException("File does not start with NEXUS header.");
+        return new BioNexus(string.Concat(fileLines.Skip(1)), fromHandle: true);
     }
 
     private static List<BioAlignment> ParseNexus(IReadOnlyList<string> fileLines)
     {
-        if (fileLines[0].Trim() != "#NEXUS")
-            throw new FormatException("File does not start with NEXUS header.");
-        var commands = NexusCommands(string.Concat(fileLines.Skip(1)));
-        bool inData = false;
-        int ntax = 0;
-        int nchar = 0;
-        string datatype = "dna";
-        bool interleave = false;
-        string? matrixText = null;
-        foreach (string raw in commands)
-        {
-            string cmd = raw.Trim();
-            string lower = cmd.ToLowerInvariant();
-            if (lower.StartsWith("begin", StringComparison.Ordinal))
-            {
-                inData = Regex.IsMatch(lower, @"^begin\s+(data|characters)\b");
-            }
-            else if (lower.StartsWith("end", StringComparison.Ordinal) || lower.StartsWith("endblock", StringComparison.Ordinal))
-            {
-                inData = false;
-            }
-            else if (inData && lower.StartsWith("dimensions", StringComparison.Ordinal))
-            {
-                var m1 = Regex.Match(cmd, @"ntax\s*=\s*(\d+)", RegexOptions.IgnoreCase);
-                var m2 = Regex.Match(cmd, @"nchar\s*=\s*(\d+)", RegexOptions.IgnoreCase);
-                ntax = m1.Success ? NexusCount(m1.Groups[1].Value, "ntax") : ntax;
-                nchar = m2.Success ? NexusCount(m2.Groups[1].Value, "nchar") : nchar;
-            }
-            else if (inData && lower.StartsWith("format", StringComparison.Ordinal))
-            {
-                var m = Regex.Match(cmd, @"datatype\s*=\s*(\S+)", RegexOptions.IgnoreCase);
-                if (m.Success)
-                    datatype = m.Groups[1].Value.ToLowerInvariant();
-                interleave = Regex.IsMatch(cmd, @"\binterleave\b", RegexOptions.IgnoreCase);
-            }
-            else if (inData && lower.StartsWith("matrix", StringComparison.Ordinal))
-            {
-                matrixText = cmd[6..];
-            }
-        }
-
-        if (matrixText is null)
+        var nexus = ReadNexus(fileLines);
+        var matrix = nexus.GetMatrix();
+        if (matrix is null || matrix.Count == 0)
             return [];
-        if (ntax == 0 || nchar == 0)
-            throw new FormatException("Dimensions must be specified before matrix!");
-        var lines = matrixText.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
-        var labels = new List<string>();
-        var matrix = new List<string>();
-        int taxcount = 0;
-        int li = 0;
-        bool firstBlock = true;
-        while (true)
-        {
-            if (li >= lines.Count)
-            {
-                if (taxcount < ntax)
-                    throw new FormatException("Not enough taxa in matrix.");
-                if (taxcount > ntax)
-                    throw new FormatException("Too many taxa in matrix.");
-                break;
-            }
-
-            string line = lines[li++];
-            taxcount++;
-            if (taxcount > ntax)
-            {
-                if (!interleave)
-                    throw new FormatException("Too many taxa in matrix - should matrix be interleaved?");
-                taxcount = 1;
-                firstBlock = false;
-            }
-
-            var (word, remainder) = NexusNextWord(line);
-            string id = NexusQuoteStrip(word) ?? "";
-            line = remainder.Trim();
-            var charsBuilder = new StringBuilder(string.Concat(SplitWhitespace(line, int.MaxValue)));
-            if (interleave)
-            {
-                if (line.Length == 0)
-                {
-                    if (li >= lines.Count)
-                        throw new FormatException("Not enough lines in matrix.");
-                    charsBuilder.Append(string.Concat(SplitWhitespace(lines[li++], int.MaxValue)));
-                }
-            }
-            else
-            {
-                while (charsBuilder.Length < nchar)
-                {
-                    if (li >= lines.Count)
-                        throw new FormatException("Not enough taxa in matrix.");
-                    charsBuilder.Append(string.Concat(SplitWhitespace(lines[li++], int.MaxValue)));
-                }
-            }
-
-            string chars = charsBuilder.ToString();
-
-            if (firstBlock)
-            {
-                labels.Add(id);
-                matrix.Add(chars);
-            }
-            else
-            {
-                matrix[taxcount - 1] += chars;
-            }
-        }
-
-        string? molecule = datatype switch { "dna" or "nucleotide" => "DNA", "rna" => "RNA", "protein" => "protein", _ => null };
-        var rows = PrintedRows(matrix);
+        // bytes(n.matrix[name]) of a StandardData row iterates its codings (dicts)
+        if (nexus.DataType == "standard")
+            throw new PythonTypeErrorException("'dict' object cannot be interpreted as an integer");
+        var rows = PrintedRows([.. nexus.TaxLabels.Select(t => matrix.First(kv => kv.Key == t).Value)]);
+        string? molecule = nexus.DataType switch { "dna" or "nucleotide" => "DNA", "rna" => "RNA", "protein" => "protein", _ => null };
         // the NEXUS reader builds SeqRecord(seq, id=name, annotations=...) without a description: Biopython's default text
-        return [MakeAlignment(labels, labels.Select(_ => "<unknown description>").ToList(), rows, recordAnnotations: _ => molecule is null ? [] : new JsonObject { ["molecule_type"] = molecule })];
+        return [MakeAlignment(nexus.UnalteredTaxLabels, nexus.UnalteredTaxLabels.Select(_ => "<unknown description>").ToList(), rows, recordAnnotations: _ => molecule is null ? [] : new JsonObject { ["molecule_type"] = molecule })];
     }
 }

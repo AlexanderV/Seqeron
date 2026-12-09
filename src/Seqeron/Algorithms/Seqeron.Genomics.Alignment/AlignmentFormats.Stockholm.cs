@@ -42,6 +42,7 @@ public static partial class AlignmentFormats
         List<KeyValuePair<string, Dictionary<string, List<string>>>> gs = [];
         List<KeyValuePair<string, List<KeyValuePair<string, string>>>> gr = [];
         int length = -1;
+        char[] operations = [];
         string seqname = "";
         bool started = false;
         foreach (string raw in fileLines)
@@ -70,7 +71,7 @@ public static partial class AlignmentFormats
             }
             else if (line == "//")
             {
-                result.Add(FinishStockholm(ids, aligned, references, databaseReferences, nestedDomains, gf, gc, gs, gr));
+                result.Add(FinishStockholm(operations, ids, aligned, references, databaseReferences, nestedDomains, gf, gc, gs, gr));
                 started = false;
             }
             else if (!line.StartsWith('#'))
@@ -81,9 +82,32 @@ public static partial class AlignmentFormats
                 seqname = parts[0];
                 string row = parts[1];
                 if (length < 0)
+                {
                     length = row.Length;
+                    operations = [.. new string('M', length)];
+                }
                 else if (length != row.Length)
+                {
                     throw new FormatException($"Aligned sequence {seqname} consists of {row.Length} letters, expected {length} letters)");
+                }
+
+                // alignment.operations: M match, D deletion ('-'), I insertion ('.'); a column cannot be both (the assertions of Bio.Align.stockholm)
+                for (int i = 0; i < row.Length; i++)
+                {
+                    if (row[i] == '-')
+                    {
+                        if (operations[i] == 'I')
+                            throw new InvalidOperationException("");
+                        operations[i] = 'D';
+                    }
+                    else if (row[i] == '.')
+                    {
+                        if (operations[i] == 'D')
+                            throw new InvalidOperationException("");
+                        operations[i] = 'I';
+                    }
+                }
+
                 aligned.Add(row.Replace('.', '-'));
                 ids.Add(seqname);
             }
@@ -169,7 +193,7 @@ public static partial class AlignmentFormats
                 else
                 {
                     if (dict.ContainsKey(feature))
-                        throw new FormatException($"Duplicate #=GS feature {feature} for {name}.");
+                        throw new InvalidOperationException(""); // assert feature not in gs[seqname] of Bio.Align.stockholm
                     dict[feature] = [text];
                 }
             }
@@ -177,7 +201,7 @@ public static partial class AlignmentFormats
             {
                 var terms = SplitWhitespace(line[5..], 2);
                 if (terms[0] != seqname)
-                    throw new FormatException("#=GR line does not follow its sequence.");
+                    throw new InvalidOperationException(""); // assert terms[0] == seqname of Bio.Align.stockholm
                 int k = gr.FindIndex(x => x.Key == seqname);
                 if (k < 0)
                 {
@@ -192,7 +216,7 @@ public static partial class AlignmentFormats
         return result;
     }
 
-    private static BioAlignment FinishStockholm(List<string> ids, List<string> aligned, List<StockholmReference> references, List<JsonObject> databaseReferences, List<JsonObject> nestedDomains,
+    private static BioAlignment FinishStockholm(char[] operationsRead, List<string> ids, List<string> aligned, List<StockholmReference> references, List<JsonObject> databaseReferences, List<JsonObject> nestedDomains,
         List<KeyValuePair<string, List<string>>> gf, List<KeyValuePair<string, string>> gc, List<KeyValuePair<string, Dictionary<string, List<string>>>> gs, List<KeyValuePair<string, List<KeyValuePair<string, string>>>> gr)
     {
         int length = aligned.Count > 0 ? aligned[0].Length : 0;
@@ -204,6 +228,7 @@ public static partial class AlignmentFormats
         }
 
         var rows = aligned.Select(r => new string([.. r.Where((_, i) => !skipped.Contains(i))])).ToList();
+        string operations = aligned.Count > 0 ? new string([.. operationsRead.Where((_, i) => !skipped.Contains(i))]) : "";
         int columns = rows.Count > 0 ? rows[0].Length : 0;
         var annotations = new JsonObject();
         if (references.Count > 0)
@@ -333,6 +358,6 @@ public static partial class AlignmentFormats
             });
         }
 
-        return new BioAlignment { Records = records, Annotations = annotations, ColumnAnnotations = column };
+        return new BioAlignment { Records = records, Annotations = annotations, ColumnAnnotations = column, Operations = operations };
     }
 }

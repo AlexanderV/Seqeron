@@ -58,6 +58,12 @@ public sealed class BioAlignment
     /// <summary><c>alignment.column_annotations</c>: one character per column.</summary>
     public JsonObject ColumnAnnotations { get; init; } = [];
 
+    /// <summary>
+    /// <c>alignment.operations</c> of Bio.Align.stockholm: one letter per column, <c>M</c> residues, <c>D</c> a <c>-</c> deletion, <c>I</c> a <c>.</c> insertion (the Stockholm reader sets it; the writer prints a <c>-</c> of an <c>I</c> column as <c>.</c>).
+    /// <see langword="null"/> when the alignment has none (the writer then takes <c>M</c> for every column).
+    /// </summary>
+    public string? Operations { get; init; }
+
     /// <summary>The printed rows.</summary>
     public IReadOnlyList<string> Rows => [.. Records.Select(r => r.Row)];
 }

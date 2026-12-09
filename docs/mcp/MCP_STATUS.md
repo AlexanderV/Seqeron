@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 785 MCP tools across 22 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 786 MCP tools across 22 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 785 | 785 |
-| Schema+Binding tests | 785 | 785 |
-| Docs (.md + .mcp.json) | 785 | 785 |
+| Gold-standard binding | 786 | 786 |
+| Schema+Binding tests | 786 | 786 |
+| Docs (.md + .mcp.json) | 786 | 786 |
 
 ## Per-server summary
 
@@ -20,7 +20,7 @@
 | Core | SuffixTree.Mcp.Core | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 | Sequence | Seqeron.Mcp.Sequence | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
 | Parsers | Seqeron.Mcp.Parsers | 41 | 41/41 | 41/41 | 41/41 | ✅ done |
-| Alignment | Seqeron.Mcp.Alignment | 103 | 103/103 | 103/103 | 103/103 | ✅ done |
+| Alignment | Seqeron.Mcp.Alignment | 104 | 104/104 | 104/104 | 104/104 | ✅ done |
 | Analysis | Seqeron.Mcp.Analysis | 164 | 164/164 | 164/164 | 164/164 | ✅ done |
 | Annotation | Seqeron.Mcp.Annotation | 130 | 130/130 | 130/130 | 130/130 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 66 | 66/66 | 66/66 | 66/66 | ✅ done |
@@ -151,7 +151,7 @@
 | 40 | `vcf_variant_length` | ☑ | ☑ | ☑ |
 | 41 | `vcf_write` | ☑ | ☑ | ☑ |
 
-### Alignment (Seqeron.Mcp.Alignment) — 103 tools
+### Alignment (Seqeron.Mcp.Alignment) — 104 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -443,6 +443,7 @@
 | 23 | `tcoffee_blast_msa_library` | ☑ | ☑ | ☑ |
 | 24 | `tcoffee_tblastx_library` | ☑ | ☑ | ☑ |
 | 25 | `tcoffee_evaluate` | ☑ | ☑ | ☑ |
+| 26 | `parse_alignment_text` | ☑ | ☑ | ☑ |
 
 ### Analysis (Seqeron.Mcp.Analysis) — 164 tools
 

@@ -602,6 +602,9 @@ public record CodonAlignerResult(double Score, int Count, CodonAlignmentDto[] Al
 /// <summary>The result of <c>multiple_seq_alignment</c> (the legacy Bio.Align.MultipleSeqAlignment): the operation, its value as JSON (an alignment as {records, annotations, column_annotations}, a record, a string, a number, a matrix) and the text of <c>str(alignment)</c> when the value is an alignment.</summary>
 public record MultipleSeqAlignmentResult(string Operation, string ResultJson, string? Text = null);
 
+/// <summary>The result of <c>parse_alignment_text</c>: the format, the number of alignments, the alignments as JSON ({records, annotations, column_annotations, operations}) and, for NEXUS, the Bio.Nexus object (ntax, nchar, datatype, taxlabels, charlabels, matrix, charsets, taxsets, trees, unknown_blocks).</summary>
+public record TextAlignmentResult(string Format, int Count, string AlignmentsJson, string? NexusJson = null);
+
 /// <summary>One result of <c>parasail_score</c> (parasail 1.3.4 score API): score, the end coordinates and, when asked, the statistics, the tables and the last row / column.</summary>
 public record ParasailScoreItem(
     int Score, int EndQuery, int EndReference, int? Matches, int? Similar, int? Length,
