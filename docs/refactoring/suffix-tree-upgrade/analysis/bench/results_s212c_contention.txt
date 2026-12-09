@@ -49,3 +49,22 @@ BUILD-CONTENTION builds 977765, published 26, refused by the lock 977739, refuse
 BUILD-CONTENTION builds 679404, published 201, refused by the lock 679203, refused by the check of the file 0, other IOException 0, anything else 0, wrong container 0
 LOCK-STRESS-HOT cycles 15000, violations 0
 # On the head e0ee1372 (round 1) the same tests had: the hot stress 4,827 and 5,649 violations of 15,000 (a refusal that is the runtime's sentence), the five-thread contention 63 and 66 "other IOException" among its 121 builds.
+
+# ROUND 3 (head 5a05cf6b: the retry of a failed open has a counter and a bound of its own; the keep rule counts consecutive answers "not ours" only): three runs of BuildContentionTests and BuildLockProtocolTests, an idle machine; other IOException 0, check of the file 0 asserted.
+== round 3, run 1
+BUILD-CONTENTION builds 166897, published 121, refused by the lock 166776, refused by the check of the file 0, other IOException 0, anything else 0, wrong container 0
+BUILD-CONTENTION builds 772775, published 26, refused by the lock 772749, refused by the check of the file 0, other IOException 0, anything else 0, wrong container 0
+BUILD-CONTENTION builds 679946, published 201, refused by the lock 679745, refused by the check of the file 0, other IOException 0, anything else 0, wrong container 0
+LOCK-STRESS-HOT cycles 15000, violations 0
+== round 3, run 2
+BUILD-CONTENTION builds 173403, published 121, refused by the lock 173282, refused by the check of the file 0, other IOException 0, anything else 0, wrong container 0
+BUILD-CONTENTION builds 1035981, published 26, refused by the lock 1035955, refused by the check of the file 0, other IOException 0, anything else 0, wrong container 0
+BUILD-CONTENTION builds 711423, published 201, refused by the lock 711222, refused by the check of the file 0, other IOException 0, anything else 0, wrong container 0
+LOCK-STRESS-HOT cycles 15000, violations 0
+== round 3, run 3
+BUILD-CONTENTION builds 172983, published 121, refused by the lock 172862, refused by the check of the file 0, other IOException 0, anything else 0, wrong container 0
+BUILD-CONTENTION builds 739412, published 26, refused by the lock 739386, refused by the check of the file 0, other IOException 0, anything else 0, wrong container 0
+BUILD-CONTENTION builds 699083, published 201, refused by the lock 698882, refused by the check of the file 0, other IOException 0, anything else 0, wrong container 0
+LOCK-STRESS-HOT cycles 15000, violations 0
+# The hot stress class (BuildLockProtocolTests, 6 tests) 30 runs with --no-build: 0 failed runs, LOCK-STRESS-HOT 0 violations of 15,000 each time; 3 runs straight after a dotnet build (the source of the lock touched): 0 failed runs, 0 violations.
+# Chains of failed opens (a copy of the logic with counters, six threads, hot loop, hold 0): 3.6 million takes without a yield: longest chain 74 (55 in the 2.7 million of the second series), with Thread.Yield() between the retries: 58 in 2.7 million takes; consecutive answers "the name is not ours": longest 39 (no yield), 37 (yield), the keep rule (50) reached 0 times.
