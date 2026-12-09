@@ -31,3 +31,21 @@ Passed FiveThreads_BuildingOneTargetInALoopThroughThePublicBuilder_PublishOnlyTh
 Passed FourThreads_BuildingOneTargetInALoopThroughTheInternalBuilderAtTheTinyGeometry_PublishOnlyTheReferenceContainer_AndFailOnlyWithAnIoException [16 s]
 Passed FourThreadsAndAChildProcess_BuildingOneTargetInALoop_PublishOnlyTheReferenceContainer_AndFailOnlyWithAnIoException [11 s]
 Passed SixThreadsAllAtTheFileAtOnce_TakingAndGivingUpOneLockFileInALoop_NeverHoldItTogether_ThePartyThatCreatesTheNameInTheWindowIsCaught [323 ms]
+
+# ROUND 2 (head 70f0d23b: an open of the lock file that fails while the name is gone takes the next attempt; every IOException that is not the lock's refusal is a failure of the test: other IOException 0, check of the file 0): three runs of BuildContentionTests and BuildLockProtocolTests, an idle machine.
+== round 2, run 1
+BUILD-CONTENTION builds 147367, published 121, refused by the lock 147246, refused by the check of the file 0, other IOException 0, anything else 0, wrong container 0
+BUILD-CONTENTION builds 872097, published 26, refused by the lock 872071, refused by the check of the file 0, other IOException 0, anything else 0, wrong container 0
+BUILD-CONTENTION builds 703068, published 201, refused by the lock 702867, refused by the check of the file 0, other IOException 0, anything else 0, wrong container 0
+LOCK-STRESS-HOT cycles 15000, violations 0
+== round 2, run 2
+BUILD-CONTENTION builds 160808, published 121, refused by the lock 160687, refused by the check of the file 0, other IOException 0, anything else 0, wrong container 0
+BUILD-CONTENTION builds 1365310, published 26, refused by the lock 1365284, refused by the check of the file 0, other IOException 0, anything else 0, wrong container 0
+BUILD-CONTENTION builds 687992, published 201, refused by the lock 687791, refused by the check of the file 0, other IOException 0, anything else 0, wrong container 0
+LOCK-STRESS-HOT cycles 15000, violations 0
+== round 2, run 3
+BUILD-CONTENTION builds 161570, published 121, refused by the lock 161449, refused by the check of the file 0, other IOException 0, anything else 0, wrong container 0
+BUILD-CONTENTION builds 977765, published 26, refused by the lock 977739, refused by the check of the file 0, other IOException 0, anything else 0, wrong container 0
+BUILD-CONTENTION builds 679404, published 201, refused by the lock 679203, refused by the check of the file 0, other IOException 0, anything else 0, wrong container 0
+LOCK-STRESS-HOT cycles 15000, violations 0
+# On the head e0ee1372 (round 1) the same tests had: the hot stress 4,827 and 5,649 violations of 15,000 (a refusal that is the runtime's sentence), the five-thread contention 63 and 66 "other IOException" among its 121 builds.
