@@ -16,9 +16,9 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class BioNexus_Oracle_Tests
 {
-    private static List<JsonElement> Rows()
+    internal static List<JsonElement> Rows(string file = "nexus_reader_oracle.jsonl.gz")
     {
-        const string resource = "Seqeron.Genomics.Tests.TestData.Alignment.nexus_reader_oracle.jsonl.gz";
+        string resource = "Seqeron.Genomics.Tests.TestData.Alignment." + file;
         using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resource) ?? throw new InvalidOperationException($"Embedded oracle '{resource}' not found.");
         using var gz = new GZipStream(stream, CompressionMode.Decompress);
         using var reader = new StreamReader(gz);
@@ -29,9 +29,9 @@ public class BioNexus_Oracle_Tests
         return rows;
     }
 
-    private static JsonNode? Str(string? s) => s is null ? null : JsonValue.Create(s);
+    internal static JsonNode? Str(string? s) => s is null ? null : JsonValue.Create(s);
 
-    private static JsonArray List(IEnumerable<JsonNode?> items) => new([.. items]);
+    internal static JsonArray List(IEnumerable<JsonNode?> items) => new([.. items]);
 
     private static JsonNode? Pairs<TV>(IEnumerable<KeyValuePair<string, TV>>? kv, Func<TV, JsonNode?> conv) => kv is null ? null : List(kv.Select(p => (JsonNode?)List([Str(p.Key), conv(p.Value)])));
 
@@ -58,7 +58,7 @@ public class BioNexus_Oracle_Tests
         };
     }
 
-    private static JsonNode Snapshot(BioNexus n)
+    internal static JsonNode Snapshot(BioNexus n)
     {
         JsonNode? Opts(NexusCommandLine c) => c.Text is not null ? JsonValue.Create(c.Text) : Pairs(c.Options, v => Str(v));
         JsonNode? Symbols() => n.Symbols switch { null => null, string s => JsonValue.Create(s), List<string> l => List(l.Select(x => (JsonNode?)JsonValue.Create(x))), _ => null };
@@ -82,7 +82,7 @@ public class BioNexus_Oracle_Tests
         };
     }
 
-    private static JsonNode? Normalize(JsonNode? node)
+    internal static JsonNode? Normalize(JsonNode? node)
     {
         switch (node)
         {
@@ -102,7 +102,7 @@ public class BioNexus_Oracle_Tests
         }
     }
 
-    private static string WriteVariant(BioNexus n, int variant) => (variant switch
+    internal static string WriteVariant(BioNexus n, int variant) => (variant switch
     {
         0 => n.WriteNexusData(),
         1 => n.WriteNexusData(interleave: true),
@@ -115,14 +115,17 @@ public class BioNexus_Oracle_Tests
     }) ?? "";
 
     // UnicodeEncodeError is a ValueError of Python (the .NET side raises ArgumentException for both)
-    private static string Canonical(string type) => type == "UnicodeEncodeError" ? "ValueError" : type;
+    internal static string Canonical(string type) => type == "UnicodeEncodeError" ? "ValueError" : type;
 
-    private static string PythonType(Exception e) => e switch
+    internal static string PythonType(Exception e) => e switch
     {
         PythonStopIterationException => "StopIteration",
         PythonTypeErrorException => "TypeError",
         PythonIndexErrorException => "IndexError",
         PythonAttributeErrorException => "AttributeError",
+        PythonKeyErrorException => "KeyError",
+        PythonRuntimeErrorException => "RuntimeError",
+        DirectoryNotFoundException => "FileNotFoundError",
         KeyNotFoundException => "KeyError",
         NexusException => "NexusError",
         NexusTreeException => "TreeError",
@@ -258,7 +261,7 @@ public class BioNexus_Oracle_Tests
             failures.Add($"row {id}: Align.parse rows differ");
     }
 
-    private static string FirstDifference(JsonNode? a, JsonNode? b, string path)
+    internal static string FirstDifference(JsonNode? a, JsonNode? b, string path)
     {
         if (a is JsonObject oa && b is JsonObject ob)
         {

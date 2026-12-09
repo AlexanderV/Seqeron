@@ -16,9 +16,9 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class AlignIo_Oracle_Tests
 {
-    private static List<JsonElement> Rows()
+    internal static List<JsonElement> Rows(string file = "alignio_writer_oracle.jsonl.gz")
     {
-        const string resource = "Seqeron.Genomics.Tests.TestData.Alignment.alignio_writer_oracle.jsonl.gz";
+        string resource = "Seqeron.Genomics.Tests.TestData.Alignment." + file;
         using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resource) ?? throw new InvalidOperationException($"Embedded oracle '{resource}' not found.");
         using var gz = new GZipStream(stream, CompressionMode.Decompress);
         using var reader = new StreamReader(gz);
@@ -31,7 +31,7 @@ public class AlignIo_Oracle_Tests
 
     private static JsonObject Obj(JsonElement e) => (JsonObject)JsonNode.Parse(e.GetRawText())!;
 
-    private static MultipleSeqAlignment Build(JsonElement spec)
+    internal static MultipleSeqAlignment Build(JsonElement spec)
     {
         var records = new List<SeqRecord>();
         foreach (var r in spec.GetProperty("records").EnumerateArray())
@@ -57,8 +57,9 @@ public class AlignIo_Oracle_Tests
         return alignment;
     }
 
-    private static string PythonType(Exception e) => e switch
+    internal static string PythonType(Exception e) => e switch
     {
+        PythonAttributeErrorException => "AttributeError",
         PythonStreamModeErrorException => "StreamModeError",
         PythonIndexErrorException => "IndexError",
         PythonTypeErrorException => "TypeError",

@@ -20,8 +20,9 @@ public readonly record struct AlignIoResult(string Text, int Count);
 /// of <c>Bio.SeqIO</c> that <c>AlignIO.write</c> reaches for the rest of the formats: <c>fasta</c> (60 columns, descriptions that start with the identifier are not repeated), <c>fasta-2line</c>, <c>tab</c> and <c>pir</c>; every alignment of the
 /// list is written by its own call, as the original does. The refusals are the original ones (empty or upper-case format name, a format that Biopython reads but cannot write, an unknown format, the binary writers of Bio.SeqIO
 /// (<c>nib</c>, <c>sff</c>, <c>xdna</c>, <c>seqxml</c>) that raise <see cref="PythonStreamModeErrorException"/> on a text stream) with the exception types of the module listed on <see cref="Write(IEnumerable{MultipleSeqAlignment}, string)"/>.
-/// Not modelled: the other writers that <c>Bio.SeqIO</c> offers (<c>fastq*</c>, <c>qual</c>, <c>phd</c>, <c>embl</c>, <c>gb</c>, <c>imgt</c>) refuse with <see cref="NotSupportedException"/>; sequences and identifiers outside the Basic Multilingual Plane are measured in UTF-16 units, not Python code points;
-/// annotation values of a type the original rejects with an <c>AttributeError</c> / <c>TypeError</c> are rejected with the same exception type.
+/// Lengths, slices and padding are counted in code points like Python (WP108: sequences, identifiers and descriptions outside the Basic Multilingual Plane give the file text of the reference); annotation values of a type the original rejects
+/// (<c>AttributeError</c> of a non-string Stockholm accession, <c>TypeError</c>) are rejected with the same exception type and message. Not modelled: the other writers that <c>Bio.SeqIO</c> offers (<c>fastq*</c>, <c>qual</c>, <c>phd</c>, <c>embl</c>, <c>gb</c>, <c>imgt</c>)
+/// refuse with <see cref="NotSupportedException"/> (row R15-7a item 7, open).
 /// </summary>
 public static class AlignIo
 {
@@ -211,8 +212,8 @@ public static class AlignIo
             int show = current + 50 > maxLength ? maxLength - current : 50;
             foreach (var record in alignment)
             {
-                string id = record.Id.Length > 30 ? record.Id[..30] : record.Id;
-                output.Append(id.Replace(' ', '_').PadRight(36)).Append(record.Seq, current, show).Append('\n');
+                string id = PythonText.Truncate(record.Id, 30);
+                output.Append(PythonText.PadRight(id.Replace(' ', '_'), 36)).Append(Slice(record.Seq, current, current + show)).Append('\n');
             }
 
             if (!string.IsNullOrEmpty(stars))
@@ -225,7 +226,7 @@ public static class AlignIo
     }
 
     // Python text[start:stop] (no error beyond the end)
-    private static string Slice(string text, int start, int stop) => start >= text.Length ? "" : text.Substring(start, Math.Min(stop, text.Length) - start);
+    private static string Slice(string text, int start, int stop) => PythonText.Slice(text, start, stop);
 
     private static void RequireRows(MultipleSeqAlignment alignment, string message)
     {
@@ -243,7 +244,7 @@ public static class AlignIo
             result = result.Replace(c.ToString(), "", StringComparison.Ordinal);
         foreach (char c in ":;")
             result = result.Replace(c, '|');
-        return result.Length > width ? result[..width] : result;
+        return PythonText.Truncate(result, width);
     }
 
     private static List<string> PhylipNames(MultipleSeqAlignment alignment, int idWidth, bool checkDots)
@@ -284,7 +285,7 @@ public static class AlignIo
             for (int r = 0; r < names.Count; r++)
             {
                 string sequence = alignment[r].Seq;
-                handle.Append(block == 0 ? names[r].PadRight(idWidth) : new string(' ', idWidth));
+                handle.Append(block == 0 ? PythonText.PadRight(names[r], idWidth) : new string(' ', idWidth));
                 for (int chunk = 0; chunk < 5; chunk++)
                 {
                     int i = block * 50 + chunk * 10;
@@ -313,7 +314,7 @@ public static class AlignIo
             string sequence = alignment[r].Seq;
             if (sequence.Contains('.', StringComparison.Ordinal))
                 throw new ArgumentException(PhylipNoDots);
-            handle.Append(names[r].PadRight(idWidth)).Append(sequence).Append('\n');
+            handle.Append(PythonText.PadRight(names[r], idWidth)).Append(sequence).Append('\n');
         }
     }
 
@@ -326,7 +327,7 @@ public static class AlignIo
                 throw new ArgumentException($"Whitespace not allowed in identifier: {name}");
         }
 
-        int idWidth = alignment.Count == 0 ? 1 : alignment.Max(r => PythonText.Strip(r.Id).Length) + 1;
+        int idWidth = alignment.Count == 0 ? 1 : alignment.Max(r => PythonText.Length(PythonText.Strip(r.Id))) + 1;
         WritePhylip(handle, alignment, idWidth);
     }
 
@@ -335,7 +336,7 @@ public static class AlignIo
     private static string Clean(string text) => text.Replace('\n', ' ').Replace('\r', ' ');
 
     // text-valued annotation of a record: the original calls str.replace on it (AttributeError for anything else)
-    private static string CleanText(JsonNode? value) => value is JsonValue v && v.TryGetValue<string>(out var s) ? Clean(s) : throw new PythonAttributeErrorException();
+    private static string CleanText(JsonNode? value) => value is JsonValue v && v.TryGetValue<string>(out var s) ? Clean(s) : throw new PythonAttributeErrorException($"'{PythonText.TypeName(value)}' object has no attribute 'replace'");
 
     private static void WriteStockholm(StringBuilder handle, MultipleSeqAlignment alignment)
     {
@@ -385,7 +386,7 @@ public static class AlignIo
 
             foreach (var kv in record.LetterAnnotations)
             {
-                if (!StockholmGr.TryGetValue(kv.Key, out var code) || PythonText.Str(kv.Value).Length != record.Length)
+                if (!StockholmGr.TryGetValue(kv.Key, out var code) || PythonText.Length(PythonText.Str(kv.Value)) != record.Length)
                     continue;
                 string data = Clean(PythonText.Str(kv.Value));
                 if (data.Length > 0)
@@ -408,7 +409,7 @@ public static class AlignIo
 
     private static bool IsNumber(JsonNode? node, double value) => node is JsonValue v && ((v.TryGetValue<bool>(out var b) && (b ? 1.0 : 0.0) == value) || (!v.TryGetValue<string>(out _) && double.TryParse(v.ToJsonString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var d) && d == value));
 
-    private static string PadLeft(string text, int width) => text.PadLeft(width);
+    private static string PadLeft(string text, int width) => PythonText.PadLeft(text, width);
 
     private static void WriteMaf(StringBuilder handle, MultipleSeqAlignment alignment)
     {
@@ -421,9 +422,9 @@ public static class AlignIo
             var ann = record.Annotations;
             string strand = ann.TryGetPropertyValue("strand", out var s) && IsNumber(s, -1) ? "-" : "+";
             string start = ann.TryGetPropertyValue("start", out var st) ? PythonText.Str(st) : "0";
-            string size = ann.TryGetPropertyValue("size", out var sz) ? PythonText.Str(sz) : record.Seq.Replace("-", "", StringComparison.Ordinal).Length.ToString(CultureInfo.InvariantCulture);
+            string size = ann.TryGetPropertyValue("size", out var sz) ? PythonText.Str(sz) : PythonText.Length(record.Seq.Replace("-", "", StringComparison.Ordinal)).ToString(CultureInfo.InvariantCulture);
             string srcSize = ann.TryGetPropertyValue("srcSize", out var ss) ? PythonText.Str(ss) : "0";
-            handle.Append("s ").Append(record.Id.Replace(' ', '_').PadRight(40)).Append(' ').Append(PadLeft(start, 15)).Append(' ').Append(PadLeft(size, 5)).Append(' ').Append(strand).Append(' ')
+            handle.Append("s ").Append(PythonText.PadRight(record.Id.Replace(' ', '_'), 40)).Append(' ').Append(PadLeft(start, 15)).Append(' ').Append(PadLeft(size, 5)).Append(' ').Append(strand).Append(' ')
                 .Append(PadLeft(srcSize, 15)).Append(' ').Append(record.Seq).Append('\n');
         }
 
@@ -451,17 +452,8 @@ public static class AlignIo
 
         if (value is JsonValue sv && sv.TryGetValue<string>(out _))
             throw new PythonTypeErrorException("can only concatenate str (not \"int\") to str");
-        throw new PythonTypeErrorException($"unsupported operand type(s) for +: '{PythonTypeName(value)}' and 'int'");
+        throw new PythonTypeErrorException($"unsupported operand type(s) for +: '{PythonText.TypeName(value)}' and 'int'");
     }
-
-    private static string PythonTypeName(JsonNode? value) => value switch
-    {
-        null => "NoneType",
-        JsonArray => "list",
-        JsonObject => "dict",
-        JsonValue v when v.TryGetValue<bool>(out _) => "bool",
-        _ => "float",
-    };
 
     private static string MauveIdLine(string seqName, string start, string end, string strand, string name, string id) => $"> {seqName}:{start}-{end} {strand} {name}.fa # {id}";
 
@@ -524,7 +516,7 @@ public static class AlignIo
             else
             {
                 handle.Append(Clean(idLine)).Append('\n');
-                for (int i = 0; i < record.Seq.Length; i += 80)
+                for (int i = 0, n = PythonText.Length(record.Seq); i < n; i += 80)
                     handle.Append(Slice(record.Seq, i, i + 80)).Append('\n');
             }
 
@@ -586,7 +578,7 @@ public static class AlignIo
         AssertNoLineBreak(data);
         if (wrap > 0)
         {
-            for (int i = 0; i < data.Length; i += wrap)
+            for (int i = 0, n = PythonText.Length(data); i < n; i += wrap)
                 handle.Append(Slice(data, i, i + wrap)).Append('\n');
         }
         else
@@ -610,7 +602,7 @@ public static class AlignIo
         JsonValue v when v.TryGetValue<string>(out var s) => s.Contains(needle, StringComparison.Ordinal),
         JsonArray a => a.Any(x => x is JsonValue xv && xv.TryGetValue<string>(out var xs) && xs == needle),
         JsonObject o => o.ContainsKey(needle),
-        _ => throw new PythonTypeErrorException($"argument of type '{PythonTypeName(value)}' is not iterable"),
+        _ => throw new PythonTypeErrorException($"argument of type '{PythonText.TypeName(value)}' is not iterable"),
     };
 
     private static void WritePirRecord(StringBuilder handle, SeqRecord record)
@@ -638,7 +630,7 @@ public static class AlignIo
         string data = record.Seq;
         AssertNoLineBreak(data);
         var line = new StringBuilder();
-        for (int i = 0; i < data.Length; i += 60)
+        for (int i = 0, n = PythonText.Length(data); i < n; i += 60)
             line.Append(Slice(data, i, i + 60)).Append('\n');
         if (line.Length > 0)
             line.Length--;

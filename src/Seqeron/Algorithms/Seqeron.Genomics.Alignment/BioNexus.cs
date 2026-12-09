@@ -21,7 +21,7 @@ public sealed record NexusBlock(string Title, IReadOnlyList<NexusCommandLine> Co
 /// <c>characters</c> / <c>taxa</c> / <c>sets</c> / <c>trees</c> / <c>codons</c> blocks is handled as <c>Nexus._&lt;command&gt;</c> does: dimensions, format (datatype, symbols, missing, gap, matchchar, interleave, equate, labels), matrix (interleaved, matchchar,
 /// parenthesised ambiguity codes, <c>standard</c> multistate / uncertain codings), charlabels, charstatelabels, taxset, charset, taxpartition, charpartition, codonposset, translate and tree. Every refusal is the exception Python raises with its message
 /// (<see cref="NexusException"/> for <c>NexusError</c>, <see cref="ArgumentException"/> for <c>ValueError</c>, <see cref="PythonTypeErrorException"/>, <see cref="IndexOutOfRangeException"/>, <see cref="KeyNotFoundException"/>, <see cref="PythonStopIterationException"/>).
-/// The matrix writer (<see cref="AddSequence"/>, <see cref="WriteNexusData"/>) is the one <c>Bio.AlignIO.NexusIO</c> and <c>Bio.Align.nexus</c> use. The analysis helpers of the original class (<c>combine</c>, <c>constant</c>, <c>bootstrap</c>, <c>StepMatrix</c>, the PHYLIP / FASTA exports) are not part of it.
+/// The matrix writer (<see cref="AddSequence"/>, <see cref="WriteNexusData"/>) is the one <c>Bio.AlignIO.NexusIO</c> and <c>Bio.Align.nexus</c> use. The analysis helpers of the original class are in <c>BioNexus.Analysis.cs</c> (WP108, F401: <c>combine</c>, <c>constant</c>, <c>cstatus</c>, <c>weighted_stepmatrix</c>, <c>crop_matrix</c>, <c>bootstrap</c>, the PHYLIP / FASTA exports, <see cref="NexusStepMatrix"/>), the commands named like an internal helper in <c>BioNexus.Helpers.cs</c>; a text for which the reference never returns raises <see cref="PythonNonTerminationException"/>.
 /// </summary>
 public sealed partial class BioNexus
 {
@@ -37,19 +37,19 @@ public sealed partial class BioNexus
     private const string TaxSet = "taxa";
     private const string DefaultNexus = "#NEXUS\nbegin data; dimensions ntax=0 nchar=0; format datatype=dna; end; ";
 
-    private readonly List<string> _unalteredTaxLabels = [];
-    private readonly List<string> _taxLabels = [];
+    private List<string> _unalteredTaxLabels = [];
+    private List<string> _taxLabels = [];
     private PyDict<long, string?>? _charLabels;
     private PyDict<long, List<string?>>? _stateLabels;
     private PyDict<string, object>? _matrix; // the rows: string or NexusStandardData
-    private readonly List<NexusBlock> _unknownBlocks = [];
-    private readonly PyDict<string, List<string>> _taxSets = new();
-    private readonly PyDict<string, List<long>> _charSets = new();
-    private readonly PyDict<string, PyDict<string, List<long>>> _charPartitions = new();
-    private readonly PyDict<string, PyDict<string, List<string>>> _taxPartitions = new();
-    private readonly List<NexusTree> _trees = [];
+    private List<NexusBlock> _unknownBlocks = [];
+    private PyDict<string, List<string>> _taxSets = new();
+    private PyDict<string, List<long>> _charSets = new();
+    private PyDict<string, PyDict<string, List<long>>> _charPartitions = new();
+    private PyDict<string, PyDict<string, List<string>>> _taxPartitions = new();
+    private List<NexusTree> _trees = [];
     private PyDict<long, string?>? _translate;
-    private readonly List<NexusBlock> _structured = [];
+    private List<NexusBlock> _structured = [];
     private PyDict<string, string?> _set = new();
     private PyDict<string, string?> _options = new();
     private PyDict<string, string?>? _eliminate;
@@ -161,7 +161,7 @@ public sealed partial class BioNexus
     public string? CodonPosSet { get; private set; }
 
     /// <summary><c>nexus.filename</c>.</summary>
-    public string Filename { get; private set; } = "input_string";
+    public string Filename { get; set; } = "input_string";
 
     // ------------------------------------------------------------- reading ----
 
@@ -427,7 +427,9 @@ public sealed partial class BioNexus
                 CodonPosSetCommand(text!);
                 break;
             default:
-                throw new PythonAttributeErrorException();
+                if (!HelperCommand(line.Command, options))
+                    throw new PythonAttributeErrorException();
+                break;
         }
     }
 
@@ -872,10 +874,10 @@ public sealed partial class BioNexus
     }
 
     // returns null where Python's generic except returns None
-    private List<object>? ParseList(NexusCharBuffer buffer, string setType)
+    private List<object>? ParseList(INexusWordSource buffer, string setType)
     {
         var plain = new List<object>();
-        if (buffer.PeekNonWhitespace() is not null)
+        if (buffer.PeekNonWhitespaceItem() is not null)
         {
             try
             {
@@ -885,16 +887,16 @@ public sealed partial class BioNexus
                     if (string.IsNullOrEmpty(identifier))
                         break;
                     object start = Resolve(identifier, setType);
-                    if (buffer.PeekNonWhitespace() == '-')
+                    if (buffer.PeekNonWhitespaceItem() == "-")
                     {
                         long step = 1;
-                        buffer.NextNonWhitespace();
+                        buffer.NextNonWhitespaceItem();
                         object end = Resolve(buffer.NextWord(), setType);
                         if (setType == CharSet)
                         {
-                            if (buffer.PeekNonWhitespace() == '\\')
+                            if (buffer.PeekNonWhitespaceItem() == "\\")
                             {
-                                buffer.NextNonWhitespace();
+                                buffer.NextNonWhitespaceItem();
                                 string? stepWord = buffer.NextWord();
                                 if (stepWord is null || !PythonText.TryParseInt(stepWord, out var stepValue))
                                     throw new ArgumentException("step");

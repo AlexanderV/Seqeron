@@ -77,7 +77,7 @@ public sealed partial class BioNexus
                         if (p >= refSeq.Length)
                             throw new PythonIndexErrorException("index out of range");
                         if (refSeq[p] == MatchChar[0])
-                            throw new InvalidOperationException("The match character stands in the first sequence at the same position: the loop of Biopython 1.88 never terminates.");
+                            throw new PythonNonTerminationException("The match character stands in the first sequence at the same position: the loop of Biopython 1.88 never terminates.");
                         seq = seq[..p] + refSeq[p] + seq[(p + 1)..];
                     }
                 }
@@ -157,14 +157,15 @@ public sealed partial class BioNexus
     // Seq(text) encodes ASCII
     private static void EnsureAscii(string text)
     {
-        for (int i = 0; i < text.Length; i++)
+        int position = 0;
+        for (int i = 0; i < text.Length; i++, position++)
         {
             char c = text[i];
-            if (c > 127)
-            {
-                string shown = c < 0x100 ? "\\x" + ((int)c).ToString("x2", CultureInfo.InvariantCulture) : "\\u" + ((int)c).ToString("x4", CultureInfo.InvariantCulture);
-                throw new ArgumentException($"'ascii' codec can't encode character '{shown}' in position {i}: ordinal not in range(128)");
-            }
+            if (c <= 127)
+                continue;
+            int code = char.IsHighSurrogate(c) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]) ? char.ConvertToUtf32(c, text[i + 1]) : c;
+            string shown = PythonText.EscapeCodePoint(code);
+            throw new ArgumentException($"'ascii' codec can't encode character '{shown}' in position {position}: ordinal not in range(128)");
         }
     }
 
@@ -204,7 +205,7 @@ public sealed partial class BioNexus
         ArgumentNullException.ThrowIfNull(sequence);
         if (name.Length == 0)
             throw new NexusException("New sequence must have a name");
-        BigInteger diff = Nchar - sequence.Length;
+        BigInteger diff = Nchar - PythonText.Length(sequence);
         if (diff < 0)
             InsertGap((long)Nchar, (long)-diff);
         else if (diff > 0)
@@ -407,7 +408,7 @@ public sealed partial class BioNexus
         BigInteger block = blockSize ?? 0;
         if (block.IsZero)
             block = interleave ? 70 : Nchar;
-        int nameLength = undelete.Max(t => SafeName(t, mrBayes).Length);
+        int nameLength = undelete.Max(t => PythonText.Length(SafeName(t, mrBayes)));
         if (names is not null)
         {
             int seek = 0;
@@ -418,7 +419,7 @@ public sealed partial class BioNexus
                 if (count > 0)
                 {
                     foreach (string taxon in undelete)
-                        fh.Append(SafeName(taxon, mrBayes).PadRight(nameLength + 1)).Append(Slice(cropped[taxon], seek, seek + count)).Append('\n');
+                        fh.Append(PythonText.PadRight(SafeName(taxon, mrBayes), nameLength + 1)).Append(Slice(cropped[taxon], seek, seek + count)).Append('\n');
                     fh.Append('\n');
                 }
                 else
@@ -434,7 +435,7 @@ public sealed partial class BioNexus
             for (int seek = 0; seek < ncharAdjusted; seek += (int)block)
             {
                 foreach (string taxon in undelete)
-                    fh.Append(SafeName(taxon, mrBayes).PadRight(nameLength + 1)).Append(Slice(cropped[taxon], seek, seek + (int)block)).Append('\n');
+                    fh.Append(PythonText.PadRight(SafeName(taxon, mrBayes), nameLength + 1)).Append(Slice(cropped[taxon], seek, seek + (int)block)).Append('\n');
                 fh.Append('\n');
             }
         }
@@ -445,7 +446,7 @@ public sealed partial class BioNexus
                 if (block < ncharAdjusted)
                     fh.Append(SafeName(taxon, mrBayes)).Append('\n');
                 else
-                    fh.Append(SafeName(taxon, mrBayes).PadRight(nameLength + 1));
+                    fh.Append(PythonText.PadRight(SafeName(taxon, mrBayes), nameLength + 1));
                 string seq = cropped[taxon];
                 for (long seek = 0; seek < ncharAdjusted; seek += (long)block)
                     fh.Append(Slice(seq, (int)seek, (int)Math.Min(seek + (long)block, int.MaxValue))).Append('\n');

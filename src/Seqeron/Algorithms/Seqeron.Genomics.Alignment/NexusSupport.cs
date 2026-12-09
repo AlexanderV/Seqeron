@@ -5,6 +5,9 @@ namespace Seqeron.Genomics.Alignment;
 /// <summary>Python's <c>StopIteration</c> escaping from a <c>next()</c> that has no handler (the NEXUS matrix parser of Biopython 1.88 runs out of lines inside a row).</summary>
 public sealed class PythonStopIterationException() : InvalidOperationException("");
 
+/// <summary>A call of the reference that never returns (it loops for ever or until the memory is gone); the exception stands for the bounded-resource form of the oracle (a run is cut off after 0.6 s or 3 GiB).</summary>
+public sealed class PythonNonTerminationException(string message) : InvalidOperationException(message);
+
 /// <summary>Python's <c>IndexError</c> of a list, string or sequence index outside its range.</summary>
 public sealed class PythonIndexErrorException(string message) : InvalidOperationException(message);
 
@@ -34,6 +37,15 @@ internal sealed class PyDict<TKey, TValue> where TKey : notnull
         }
     }
 
+    /// <summary><c>copy.deepcopy(d)</c> of a dictionary: a new dictionary with the same insertion order; <paramref name="copyValue"/> copies a mutable value.</summary>
+    internal PyDict<TKey, TValue> Clone(Func<TValue, TValue>? copyValue = null)
+    {
+        var copy = new PyDict<TKey, TValue>();
+        foreach (var kv in Items)
+            copy[kv.Key] = copyValue is null ? kv.Value : copyValue(kv.Value);
+        return copy;
+    }
+
     internal bool ContainsKey(TKey key) => _map.ContainsKey(key);
 
     internal bool TryGetValue(TKey key, out TValue value) => _map.TryGetValue(key, out value!);
@@ -41,9 +53,108 @@ internal sealed class PyDict<TKey, TValue> where TKey : notnull
     internal IEnumerable<TValue> Values => _keys.Select(k => _map[k]);
 }
 
-/// <summary><c>Bio.Nexus.Nexus.CharBuffer</c>: reads NEXUS words and characters from a string.</summary>
-internal sealed class NexusCharBuffer(string? text)
+/// <summary>What <c>Nexus._parse_list</c> asks of a <c>CharBuffer</c>: the next word and a look at the next non-white-space item.</summary>
+internal interface INexusWordSource
 {
+    string? PeekNonWhitespaceItem();
+
+    string? NextNonWhitespaceItem();
+
+    string? NextWord();
+}
+
+/// <summary><c>CharBuffer(items)</c> of a list of strings (<c>list(dict)</c>: the keys of an option dictionary): the items are the "characters", a multi-character item takes part in the tests <c>c in PUNCTUATION</c> / <c>c in WHITESPACE</c> as a substring.</summary>
+internal sealed class NexusItemBuffer(IEnumerable<string> items) : INexusWordSource
+{
+    private const string Punctuation = "()[]{}\\,;:=*\\'\"`+-<>";
+    private const string Whitespace = " \t\n";
+    private readonly List<string> _items = [.. items];
+
+    private string? Peek() => _items.Count > 0 ? _items[0] : null;
+
+    private string? Next()
+    {
+        if (_items.Count == 0)
+            return null;
+        string item = _items[0];
+        _items.RemoveAt(0);
+        return item;
+    }
+
+    /// <summary><c>peek_nonwhitespace()</c>: the first character of the joined, stripped buffer.</summary>
+    public string? PeekNonWhitespaceItem()
+    {
+        string b = PythonText.Strip(string.Concat(_items));
+        return b.Length > 0 ? PythonText.Slice(b, 0, 1) : null;
+    }
+
+    /// <summary><c>next_nonwhitespace()</c>.</summary>
+    public string? NextNonWhitespaceItem()
+    {
+        while (true)
+        {
+            string? p = Next();
+            if (p is null)
+                return null;
+            if (!Whitespace.Contains(p, StringComparison.Ordinal))
+                return p;
+        }
+    }
+
+    /// <summary><c>next_word()</c>.</summary>
+    public string? NextWord()
+    {
+        var word = new StringBuilder();
+        string? quoted = null;
+        string? first = NextNonWhitespaceItem();
+        if (string.IsNullOrEmpty(first))
+            return null;
+        word.Append(first);
+        if (first is "'" or "\"")
+            quoted = first;
+        else if (Punctuation.Contains(first, StringComparison.Ordinal))
+            return first;
+        while (true)
+        {
+            string? c = Peek();
+            if (quoted is not null && c == quoted)
+            {
+                word.Append(Next());
+                if (Peek() == quoted)
+                    Next();
+                else
+                    break;
+            }
+            else if (quoted is not null)
+            {
+                if (c is null)
+                    throw new PythonNonTerminationException("Unterminated quote in a NEXUS word: Biopython 1.88 never returns from this input.");
+                word.Append(Next());
+            }
+            else if (string.IsNullOrEmpty(c) || Punctuation.Contains(c, StringComparison.Ordinal) || Whitespace.Contains(c, StringComparison.Ordinal))
+            {
+                break;
+            }
+            else
+            {
+                word.Append(Next());
+            }
+        }
+
+        return word.ToString();
+    }
+
+    /// <summary><c>rest()</c>: the items joined.</summary>
+    public string Rest() => string.Concat(_items);
+}
+
+/// <summary><c>Bio.Nexus.Nexus.CharBuffer</c>: reads NEXUS words and characters from a string.</summary>
+internal sealed class NexusCharBuffer(string? text) : INexusWordSource
+{
+    string? INexusWordSource.PeekNonWhitespaceItem() => PeekNonWhitespace()?.ToString();
+
+    string? INexusWordSource.NextNonWhitespaceItem() => NextNonWhitespace()?.ToString();
+
     private const string Punctuation = "()[]{}\\,;:=*\\'\"`+-<>";
     private const string Whitespace = " \t\n";
     private string _buffer = text ?? "";
@@ -100,7 +211,7 @@ internal sealed class NexusCharBuffer(string? text)
 
     /// <summary>The next NEXUS word (quotes kept, a doubled quote collapsed), a single punctuation character, or null at the end.</summary>
     /// <exception cref="InvalidOperationException">An unterminated quote: the reference loops for ever appending <c>None</c>.</exception>
-    internal string? NextWord()
+    public string? NextWord()
     {
         var word = new StringBuilder();
         char? quoted = null;
@@ -126,7 +237,7 @@ internal sealed class NexusCharBuffer(string? text)
             else if (quoted is not null)
             {
                 if (c is null)
-                    throw new InvalidOperationException("Unterminated quote in a NEXUS word: Biopython 1.88 never returns from this input.");
+                    throw new PythonNonTerminationException("Unterminated quote in a NEXUS word: Biopython 1.88 never returns from this input.");
                 word.Append(Next()!.Value);
             }
             else if (c is null || IsPunctuation(c.Value) || IsWhitespace(c.Value))

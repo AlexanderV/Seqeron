@@ -56,7 +56,7 @@ public sealed class SeqRecord
     public string Seq { get; }
 
     /// <summary><c>len(record)</c>.</summary>
-    public int Length => Seq.Length;
+    public int Length => PythonText.Length(Seq);
 
     /// <summary><c>record.id</c>.</summary>
     public string Id { get; set; }
@@ -91,7 +91,7 @@ public sealed class SeqRecord
     internal static bool IsSequenceOfLength(JsonNode? value, int length) => value switch
     {
         JsonArray a => a.Count == length,
-        JsonValue v when v.TryGetValue<string>(out var s) => s.Length == length,
+        JsonValue v when v.TryGetValue<string>(out var s) => PythonText.Length(s) == length,
         _ => false,
     };
 
@@ -104,7 +104,7 @@ public sealed class SeqRecord
             int i = index < 0 ? index + Length : index;
             if (i < 0 || i >= Length)
                 throw new ArgumentOutOfRangeException(nameof(index), "index out of range");
-            return Seq[i].ToString();
+            return PythonText.Slice(Seq, i, i + 1);
         }
     }
 
@@ -115,7 +115,8 @@ public sealed class SeqRecord
     {
         var (start, stop, step) = slice.Indices(Length);
         var indices = slice.Range(Length);
-        var answer = new SeqRecord(new string([.. indices.Select(i => Seq[i])]), Id, Name, Description);
+        var letters = PythonText.Characters(Seq).ToArray();
+        var answer = new SeqRecord(string.Concat(indices.Select(i => letters[i])), Id, Name, Description);
         if (Annotations.TryGetPropertyValue("molecule_type", out var molecule))
             answer.Annotations["molecule_type"] = molecule?.DeepClone();
         if (step == 1)
@@ -146,8 +147,8 @@ public sealed class SeqRecord
     {
         if (value is JsonArray array)
             return new JsonArray([.. indices.Select(i => array[i]?.DeepClone())]);
-        string s = value.GetValue<string>();
-        return JsonValue.Create(new string([.. indices.Select(i => s[i])]))!;
+        var chars = PythonText.Characters(value.GetValue<string>()).ToArray();
+        return JsonValue.Create(string.Concat(indices.Select(i => chars[i])))!;
     }
 
     /// <summary><c>record + other</c> (<c>SeqRecord.__add__</c> of two records): the sequences are joined; id, name, description and every annotation the two have in common are kept, the cross-references are united,
@@ -202,5 +203,9 @@ public sealed class SeqRecord
     }
 
     /// <summary>The record as text of one line (<c>"&lt;seq&gt; &lt;id&gt;"</c>, the sequence cut to 44 letters, <c>...</c> and the last 3 above 50).</summary>
-    internal string ToRowText(int length = 50) => Seq.Length <= length ? $"{Seq} {Id}" : $"{Seq[..(length - 6)]}...{Seq[^3..]} {Id}";
+    internal string ToRowText(int length = 50)
+    {
+        int n = Length;
+        return n <= length ? $"{Seq} {Id}" : $"{PythonText.Truncate(Seq, length - 6)}...{PythonText.Slice(Seq, n - 3, n)} {Id}";
+    }
 }

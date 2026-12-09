@@ -213,7 +213,7 @@ public sealed class MultipleSeqAlignment : IReadOnlyList<SeqRecord>
         {
             foreach (var kv in mine)
             {
-                var indices = columns.Range(kv.Value is JsonArray a ? a.Count : kv.Value!.GetValue<string>().Length);
+                var indices = columns.Range(kv.Value is JsonArray a ? a.Count : PythonText.Length(kv.Value!.GetValue<string>()));
                 result.SetColumnAnnotation(kv.Key, SeqRecord.Pick(kv.Value!, indices));
             }
         }
@@ -297,7 +297,8 @@ public sealed class MultipleSeqAlignment : IReadOnlyList<SeqRecord>
         {
             var record = _records[k];
             var letters = new JsonObject();
-            var kept = Enumerable.Range(0, record.Length).Where(i => record.Seq[i] != '-').ToList();
+            var letterOf = PythonText.Characters(record.Seq).ToArray();
+            var kept = Enumerable.Range(0, letterOf.Length).Where(i => letterOf[i] != "-").ToList();
             foreach (var kv in record.LetterAnnotations)
                 letters[kv.Key] = SeqRecord.Pick(kv.Value!, kept);
             if (!keepSourceLetterAnnotations)

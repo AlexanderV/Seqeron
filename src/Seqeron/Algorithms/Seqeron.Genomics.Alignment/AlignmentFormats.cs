@@ -74,14 +74,14 @@ public static partial class AlignmentFormats
         };
     }
 
-    private static int Columns(BioAlignment a) => a.Records.Count == 0 ? 0 : a.Records[0].Row.Length;
+    private static int Columns(BioAlignment a) => a.Records.Count == 0 ? 0 : PythonText.Length(a.Records[0].Row);
 
     private static void RequireRectangular(BioAlignment a)
     {
         if (a.Records.Count == 0)
             throw new ArgumentException("Must have at least one sequence");
-        int cols = a.Records[0].Row.Length;
-        if (a.Records.Any(r => r.Row.Length != cols))
+        int cols = PythonText.Length(a.Records[0].Row);
+        if (a.Records.Any(r => PythonText.Length(r.Row) != cols))
             throw new ArgumentException("All rows of an alignment must have the same number of columns.");
         if (cols == 0)
             throw new ArgumentException("Non-empty sequences are required");
