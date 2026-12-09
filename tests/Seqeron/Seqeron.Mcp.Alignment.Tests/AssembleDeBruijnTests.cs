@@ -75,6 +75,16 @@ public class AssembleDeBruijnTests
     }
 
     [Test]
+    public void AssembleDeBruijn_VelvetNodeContigs_DelegatesAndWithoutAMergeChangesNothing()
+    {
+        // R8-WP1 (F732): velvetNodeContigs (default false) keeps the assembly on Velvet's node graph after a merging Tour Bus; a lone read has no merge.
+        const string read = "CCGTAATGCCTTTCCCTAACAGAG";
+        var off = AlignmentTools.AssembleDeBruijn(new[] { read }, 7, 1, clipTips: false);
+        var on = AlignmentTools.AssembleDeBruijn(new[] { read }, 7, 1, clipTips: false, velvetNodeContigs: true);
+        Assert.That(on.Contigs, Is.EqualTo(off.Contigs));
+    }
+
+    [Test]
     public void AssembleDeBruijn_Binding_InvokesSuccessfully()
     {
         // Overlapping reads share the 4-mers GGCG/GCGT, counted once: one non-branching path (single-strand model).

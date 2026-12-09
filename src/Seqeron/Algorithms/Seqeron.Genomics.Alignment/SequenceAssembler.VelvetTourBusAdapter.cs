@@ -65,7 +65,8 @@ public static partial class SequenceAssembler
     /// </summary>
     private static HashSet<string>? ExplicitTourBusKmers(
         UnitigGraph graph, int k, int maxBubbleLength, double maxBubbleDivergence, int maxBubbleGaps, Dictionary<string, int> kmerCounts,
-        IReadOnlyList<string>? readOrderReads = null, bool clipTips = true, long tipCutoff = 0)
+        IReadOnlyList<string>? readOrderReads = null, bool clipTips = true, long tipCutoff = 0, VelvetNodeExport? export = null,
+        double coverageCutoff = 0, bool autoCoverageCutoff = false)
     {
         // The graph before the Tour Bus: Velvet's own graph of the reads (node ids in read order, F710) when the reads are given, else the unitig graph
         // (node pair j = j-th spelling in ordinal order, a numbering Velvet does not have).
@@ -88,6 +89,16 @@ public static partial class SequenceAssembler
         if (tourBus.Merges == 0)
             return null;
         velvet.ConcatenateGraph();
+
+        // F732: the rest of velvetg on the same graph (clipTipsHard, -cov_cutoff, clipTipsHard) and the contigs = the nodes. Re-entering through the k-mer set would
+        // lose every arc that joins nodes whose overlaps differ (a re-pointed arc of the Tour Bus has no (k+1)-mer) and re-derive the nodes from k-mers.
+        if (export != null && velvetKmers != null)
+        {
+            var kmers = velvetKmers;
+            export.Contigs.AddRange(VelvetNodeContigs(velvet, tourBus, clipTips, tipCutoff, coverageCutoff, autoCoverageCutoff, k));
+            export.Used = true;
+            return kmers;
+        }
 
         // The spelling of a node is read from two descriptors (first and last nucleotides); where a re-pointed arc joined nodes whose overlap
         // differs the two disagree, so only k-mers of the graph before the Tour Bus are kept (a merge never creates a k-mer).
@@ -130,6 +141,60 @@ public static partial class SequenceAssembler
         }
 
         return result;
+    }
+
+    /// <summary>Contigs of an assembly that stayed on Velvet's node graph after the Tour Bus (<see cref="ExplicitTourBusKmers"/>).</summary>
+    private sealed class VelvetNodeExport
+    {
+        public bool Used;
+        public List<string> Contigs { get; } = new();
+    }
+
+    /// <summary>
+    /// What <c>run2.c</c> does to the graph after <c>correctGraph</c>'s Tour Bus and <c>concatenateGraph</c>: <c>clipTipsHard</c>, then (<c>-cov_cutoff</c>, auto =
+    /// <c>estimated_cov / 2</c> of that graph) <c>removeLowCoverageNodesAndDenounceDubiousReads</c> and <c>clipTipsHard</c>; the contigs are the nodes
+    /// (<c>exportLongNodeSequences</c>: <c>expandNode</c>), one per twin pair as the ordinally smaller strand, ordinal order.
+    /// </summary>
+    internal static List<string> VelvetNodeContigs(
+        VelvetGraph velvet, VelvetCorrectedGraph tourBus, bool clipTips, long tipCutoff, double coverageCutoff, bool autoCoverageCutoff, int k)
+    {
+        if (clipTips)
+            tourBus.ClipTipsHard(tipCutoff);
+        double cutoff = coverageCutoff;
+        if (cutoff <= 0 && autoCoverageCutoff)
+            cutoff = velvet.EstimatedCoverage() / 2;
+        if (cutoff > 0)
+        {
+            velvet.RemoveLowCoverageNodes(cutoff);
+            if (clipTips)
+                tourBus.ClipTipsHard(tipCutoff);
+        }
+
+        var contigs = new List<string>();
+        foreach (var node in velvet.LiveNodes())
+        {
+            string? text = node.Length >= k ? velvet.ExpandNode(node) : velvet.SpellNode(node);
+            if (text == null)
+                continue;
+            string reverse = ReverseComplement(text);
+            contigs.Add(StringComparer.Ordinal.Compare(reverse, text) < 0 ? reverse : text);
+        }
+
+        contigs.Sort(StringComparer.Ordinal);
+        return contigs;
+    }
+
+    /// <summary>The Tour Bus run of an oracle case continued as <c>run2.c</c> does, with the node contigs (F732).</summary>
+    internal static IReadOnlyList<string> RunVelvetReadGraphNodeContigs(
+        IReadOnlyList<string> reads, int k, bool clipTips, double coverageCutoff, bool autoCoverageCutoff, out int merges,
+        int maxBubbleLength = 100, double maxBubbleDivergence = 0.2, int maxBubbleGaps = 3)
+    {
+        var graph = VelvetReadGraphBuilder.Build(reads, k, clipTips, 2L * k, out _, out _);
+        var tourBus = new VelvetCorrectedGraph(graph, maxBubbleLength, maxBubbleDivergence, maxBubbleGaps);
+        tourBus.RunTourBus();
+        merges = tourBus.Merges;
+        graph.ConcatenateGraph();
+        return VelvetNodeContigs(graph, tourBus, clipTips, 2L * k, coverageCutoff, autoCoverageCutoff, k);
     }
 
     /// <summary>The graph states of <see cref="RunExplicitTourBus"/>: after the Tour Bus loop, after <c>concatenateGraph</c>, after <c>clipTipsHard</c>, and the exported k-mers.</summary>

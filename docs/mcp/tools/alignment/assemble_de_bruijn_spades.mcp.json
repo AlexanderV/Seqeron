@@ -334,6 +334,19 @@
         "type": "integer",
         "description": "cbr.max_length_difference (default 5): maximal spread of the path lengths to an exit.",
         "default": 5
+      },
+      "bayesHammer": {
+        "type": "boolean",
+        "description": "Run BayesHammer (correct_reads_bayes_hammer) before the assembly (default false = spades-core).",
+        "default": false
+      },
+      "qualities": {
+        "type": "array",
+        "description": "Phred quality strings, one per read (bayesHammer only; omitted = constant 40)."
+      },
+      "qualityOffset": {
+        "type": "integer",
+        "description": "Phred offset of qualities (33 or 64; omitted = determined as hammer does)."
       }
     },
     "required": [
