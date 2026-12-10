@@ -11,3 +11,4 @@ AB build  A 0.9436 s  B 0.9717 s  A/B median-of-blocks 1.0021  p25 0.9236 p75 1.
 A = the S1 head, B = the head, again:
 AB build  A 0.9646 s  B 0.9599 s  A/B median-of-blocks 1.0129  p25 0.9589 p75 1.0474  min 0.9010 max 1.1434  ratio-of-medians 1.0048  blocks 30  text 10000000
 load 1.00 1.00 1.06 at 07:25:20Z
+2026-12-10T07:26:17Z	g4_1c_end	libsais_dna_10m_build_s	0.4271	0.4036	0.4748	1.302	drift
