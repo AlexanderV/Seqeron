@@ -23,8 +23,8 @@ public sealed record Minimap2RunResult(string StdOut, string StdErr, int ExitCod
 /// values), <c>-x</c> applied first and cumulatively, <c>mm_check_opt</c> with the program's error texts and exit status, the reference and the query files (FASTA / FASTQ text as <c>kseq</c> reads it, with its quirks; one or two query files = paired reads, an interleaved
 /// file in fragment mode), <c>--junc-bed</c> / <c>--alt</c> files, the index in parts (<c>-I</c>: the reader takes sequences in mini-batches of <c>min(50 Mbases, -I)</c> and a part ends when the bases read exceed <c>-I</c>; every part is mapped on its own with the
 /// <c>mid_occ</c> of the first part, the SAM header has no <c>@SQ</c> lines), the <c>--split-prefix</c> merge of the hits of all parts (<c>merge_hits</c>), the SAM header (with the permuted command line in <c>@PG</c>), the verbosity of warnings and errors (<c>-v</c>) and the PAF / SAM
-/// output of <see cref="Minimap2Chaining"/>. The options that only select threads (<c>-t</c>), the debug log on the standard error
-/// (<c>--print-qname --print-seeds --print-chains --print-aln-seq --no-kalloc --cap-kalloc</c>), <c>--bucket-bits</c> and <c>-2</c> have no effect on the standard output; <c>-o FILE</c> moves the output to <see cref="Minimap2RunResult.Files"/>. The progress log (<c>[M::...]</c>)
+/// output of <see cref="Minimap2Chaining"/>. The options that only select threads (<c>-t</c>), <c>--bucket-bits</c> and <c>-2</c> and the debug log
+/// (<c>--print-qname --print-seeds --print-chains --print-aln-seq --no-kalloc --cap-kalloc</c>, written to the standard error as the program does; see <see cref="MmDebug"/>) have no effect on the standard output; <c>-o FILE</c> moves the output to <see cref="Minimap2RunResult.Files"/>. The progress log (<c>[M::...]</c>)
 /// is written at the default verbosity with the measured times and memory. The index file (<c>-d</c>: <c>mm_idx_dump</c>) and the reading of a prebuilt index (<c>mm_idx_load</c>) are ported. The program has no <c>--pe-ori</c> option in 2.26: the orientation of a pair is the preset's (<c>-x sr</c>: forward-reverse) or forward-forward.
 /// </summary>
 public static partial class Minimap2Program
@@ -420,6 +420,8 @@ public static partial class Minimap2Program
         internal int Threads = 3;
         internal long BatchSize = 8_000_000_000L;
         internal int Verbose = 3;
+        internal int DbgFlag;
+        internal long CapKalloc = 1_000_000_000L;
     }
 
     private static void YesNo(Parsed p, string arg, string option, Func<bool, MinimapMapOptions> apply)
@@ -560,9 +562,13 @@ public static partial class Minimap2Program
                     }
 
                 case 302: p.Map = m with { HashSeed = Atoi(a) }; break;
-                case 306: case 309: p.Threads = 1; break;
+                case 306: p.DbgFlag |= MmDebug.PrintQname | MmDebug.PrintSeed; p.Threads = 1; break;
+                case 309: p.DbgFlag |= MmDebug.PrintQname | MmDebug.PrintAlnSeq; p.Threads = 1; break;
                 case 300: p.BucketBits = (short)Atoi(a); break;
-                case 303: case 304: case 349: case 352: break;
+                case 303: p.DbgFlag |= MmDebug.NoKalloc; break;
+                case 304: p.DbgFlag |= MmDebug.PrintQname; break;
+                case 349: p.CapKalloc = ParseNum(a); break;
+                case 352: p.DbgFlag |= MmDebug.PrintChain; break;
                 case 307: p.Map = m with { MaxChainSkip = Atoi(a) }; break;
                 case 339: p.Map = m with { MaxChainIterations = Atoi(a) }; break;
                 case 308: p.Map = m with { MinKswLength = Atoi(a) }; break;
@@ -718,9 +724,7 @@ public static partial class Minimap2Program
         var o = p.Map;
         if (o.Splice && o.FragmentMode)
             return new Minimap2RunResult("", "[ERROR]\u001b[1;31m --splice and --frag should not be specified at the same time.\u001b[0m\n", 1);
-        // mm_check_opt
-        if (o.BestN == 0 && p.Verbose >= 2 && CheckOptions(p) is null)
-            p.WarningText.Append("[WARNING]\u001b[1;31m '-N 0' reduces mapping accuracy. Please use '--secondary=no' instead.\u001b[0m\n");
+        // mm_check_opt (it writes the '-N 0' warning between its checks)
         string? checkError = CheckOptions(p);
         if (checkError is not null)
             return new Minimap2RunResult("", p.Warnings + checkError, 1);
@@ -782,6 +786,8 @@ public static partial class Minimap2Program
             return Red("-k and -w must be positive");
         if (o.BestN < 0)
             return Red("-N must be no less than 0");
+        if (o.BestN == 0 && p.Verbose >= 2)
+            p.WarningText.Append("[WARNING]\u001b[1;31m '-N 0' reduces mapping accuracy. Please use '--secondary=no' instead.\u001b[0m\n");
         if (o.PrimaryRatio < 0.0f || o.PrimaryRatio > 1.0f)
             return Red("-p must be within 0 and 1 (including 0 and 1)");
         if (o.Seed.ForwardOnly && o.Seed.ReverseOnly)

@@ -404,6 +404,7 @@ public static partial class Minimap2Chaining
                 zList.Add(new Mm128((ulong)f[i], (ulong)i));
         if (zList.Count == 0)
             return [];
+        KmTrace.ChainEnds = zList.Count;
         var z = zList.ToArray();
         RadixSort(z);
 

@@ -21,8 +21,12 @@ public static partial class Minimap2Log
     [GeneratedRegex(@"Real time: \d+\.\d{3} sec; CPU: \d+\.\d{3} sec; Peak RSS: \d+\.\d{3} GB")]
     private static partial Regex FooterRegex();
 
+    // the QT line of --print-qname: "QT<TAB>name<TAB>thread<TAB>seconds"
+    [GeneratedRegex(@"^QT\t([^\t\n]*)\t(\d+)\t\d+\.\d{6}$", RegexOptions.Multiline)]
+    private static partial Regex QtRegex();
+
     /// <summary>
-    /// The log with the volatile numbers replaced: <c>[M::stage::T*C]</c> for every <c>[M::stage::&lt;seconds&gt;*&lt;cpu/real&gt;]</c> stamp, <c>Real time: T sec; CPU: T sec; Peak RSS: M GB</c> for the last line, and <c>mid_occ = H</c> for every <c>mid_occ</c> line of a run whose
+    /// The log with the volatile numbers replaced: <c>[M::stage::T*C]</c> for every <c>[M::stage::&lt;seconds&gt;*&lt;cpu/real&gt;]</c> stamp, <c>Real time: T sec; CPU: T sec; Peak RSS: M GB</c> for the last line, <c>QT\tname\tthread\tT</c> for every <c>QT</c> line of <c>--print-qname</c> (the seconds of the query), and <c>mid_occ = H</c> for every <c>mid_occ</c> line of a run whose
     /// first index part has no minimizer (<c>distinct minimizers: 0</c>): <c>mm_idx_cal_max_occ</c> then reads the first element of an empty, never written array (valgrind: "Conditional jump or move depends on uninitialised value(s)"), and the value is 10 or 1000000 depending on the
     /// state of the allocator (the same command line gives either one on different runs); it has no effect on the output because the index holds no minimizer.
     /// </summary>
@@ -30,7 +34,7 @@ public static partial class Minimap2Log
     public static string Normalize(string stderr)
     {
         ArgumentNullException.ThrowIfNull(stderr);
-        string text = FooterRegex().Replace(StampRegex().Replace(stderr, "[M::$1::T*C]"), "Real time: T sec; CPU: T sec; Peak RSS: M GB");
+        string text = QtRegex().Replace(FooterRegex().Replace(StampRegex().Replace(stderr, "[M::$1::T*C]"), "Real time: T sec; CPU: T sec; Peak RSS: M GB"), "QT\t$1\t$2\tT");
         var lines = text.Split('\n');
         int firstMidOcc = Array.FindIndex(lines, l => l.StartsWith("[M::mm_mapopt_update::T*C] mid_occ = ", StringComparison.Ordinal));
         if (firstMidOcc < 0)
@@ -266,7 +270,8 @@ public static partial class Minimap2Program
 
         // the program computes the output with every secondary hit present and filters them when printing (--secondary=no)
         // mm_mapopt_update: the transcript-strand options switch the splice mode on
-        var mapOptions = o with { OutputSecondary = true, SplitPrefix = p.SplitPrefix, Splice = o.Splice || o.SpliceForward || o.SpliceReverse };
+        var debug = new MmDebug(err, p.DbgFlag, p.CapKalloc);
+        var mapOptions = o with { OutputSecondary = true, SplitPrefix = p.SplitPrefix, Splice = o.Splice || o.SpliceForward || o.SpliceReverse, Debug = debug.Active ? debug : null };
         oo = oo with { NoSecondary = !o.OutputSecondary, ReadGroup = p.Rg };
         string[] cl = argv.Skip(1).ToArray();
         // the flag word of an index built from sequences (main.c: -H, --idx-no-seq, and no sequences when nothing needs them)
@@ -465,6 +470,8 @@ public static partial class Minimap2Program
                     {
                         AlignmentCancellation.ThrowIfRequested();
                         err.Append(batch.Warnings);
+                        if (batch.Records.Count > 0)
+                            debug.BeginBatch();
                         foreach (var frag in batch.Fragments)
                         {
                             AlignmentCancellation.ThrowIfRequested();
@@ -481,6 +488,7 @@ public static partial class Minimap2Program
                             }
                         }
 
+                        debug.EndBatch();
                         if (v3 && batch.Records.Count > 0)
                             err.Append(Log(clock, "worker_pipeline", "mapped " + batch.Records.Count.ToString(CultureInfo.InvariantCulture) + " sequences"));
                     }

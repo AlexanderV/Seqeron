@@ -6,6 +6,9 @@ namespace Seqeron.Genomics.Alignment;
 /// </summary>
 public sealed record MinimapMapOptions
 {
+    /// <summary>The debug options of the program (<c>mm_dbg_flag</c>): lines written to the standard error while mapping; null for the library.</summary>
+    internal MmDebug? Debug { get; init; }
+
     /// <summary>The seeding options (<c>-k -w -H -T -f -U -X</c>, <c>--q-occ-frac</c>, <c>--for-only</c> / <c>--rev-only</c>).</summary>
     public MinimapSeedOptions Seed { get; init; } = new();
 
@@ -353,6 +356,7 @@ public static partial class Minimap2Chaining
         int nU = u.Count;
         if (nU == 0)
             return [];
+        KmTrace.Temp(16L * nU);
         var z = new Mm128[nU];
         int k = 0;
         for (int i = 0; i < nU; ++i)
@@ -394,6 +398,7 @@ public static partial class Minimap2Chaining
             return;
         for (int i = 0; i < n; ++i)
             r[i].Id = i;
+        KmTrace.Temp(8L * n, 4L * n);
         var cov = new ulong[n];
         var w = new int[n];
         w[0] = 0;
@@ -529,6 +534,7 @@ public static partial class Minimap2Chaining
         int maxId = -1;
         foreach (var r in regs)
             maxId = Math.Max(maxId, r.Id);
+        KmTrace.Temp(4L * (maxId + 1));
         var tmp = new int[maxId + 1];
         Array.Fill(tmp, -1);
         for (int i = 0; i < regs.Count; ++i)
@@ -662,6 +668,7 @@ public static partial class Minimap2Chaining
             return;
         if (!regs.Any(x => x.Inv))
             return;
+        KmTrace.Temp(16L * regs.Count);
         var aux = new List<Mm128>();
         for (int i = 0; i < regs.Count; ++i)
             if (regs[i].Parent == i || regs[i].Parent < 0)
@@ -751,6 +758,7 @@ public static partial class Minimap2Chaining
         int n = r.Count;
         if (n <= 1)
             return;
+        KmTrace.Temp(16L * n, 80L * n);
         var aux = new List<Mm128>(n);
         for (int i = 0; i < n; ++i)
         {

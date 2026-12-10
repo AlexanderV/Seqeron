@@ -463,6 +463,7 @@ public static partial class Minimap2Chaining
     private static IReadOnlyList<MinimapChain> RmqChain(Mm128[] a, int maxDist, int maxDistInner, int bw, int maxChnSkip, int capRmqSize, int minCnt, int minSc, float chnPenGap, float chnPenSkip)
     {
         int n = a.Length;
+        KmTrace.ChainBegin(n, true);
         if (n == 0)
             return [];
         int maxDrop = bw;
@@ -473,6 +474,7 @@ public static partial class Minimap2Chaining
         var f = new int[n];
         var t = new int[n];
         var p = new long[n];
+        var pool = new KmPool();
         LcElem? root = null, rootInner = null;
         long st = 0, stInner = 0, i0 = 0;
         for (long i = 0; i < n; ++i)
@@ -486,10 +488,14 @@ public static partial class Minimap2Chaining
             {
                 for (long j = i0; j < i; ++j)
                 {
+                    pool.Alloc();
                     var q = new LcElem { Y = (int)a[j].Y, I = j, Pri = -(f[j] + 0.5 * chnPenGap * ((int)a[j].X + (int)a[j].Y)) };
                     Insert(ref root, q);
                     if (maxDistInner > 0)
+                    {
+                        pool.Alloc();
                         Insert(ref rootInner, new LcElem { Y = q.Y, I = q.I, Pri = q.Pri });
+                    }
                 }
 
                 i0 = i;
@@ -501,7 +507,11 @@ public static partial class Minimap2Chaining
                 var s = new LcElem { Y = (int)a[st].Y, I = st };
                 var found = Find(root, s);
                 if (found is not null)
+                {
                     Erase(ref root, found);
+                    pool.Free();
+                }
+
                 ++st;
             }
 
@@ -512,7 +522,11 @@ public static partial class Minimap2Chaining
                     var s = new LcElem { Y = (int)a[stInner].Y, I = stInner };
                     var found = Find(rootInner, s);
                     if (found is not null)
+                    {
                         Erase(ref rootInner, found);
+                        pool.Free();
+                    }
+
                     ++stInner;
                 }
             }
@@ -575,6 +589,7 @@ public static partial class Minimap2Chaining
             p[i] = maxJ;
         }
 
+        pool.Destroy();
         return Backtrack(n, f, p, t, minCnt, minSc, maxDrop, a.Select(m => m.X).ToArray());
     }
 }

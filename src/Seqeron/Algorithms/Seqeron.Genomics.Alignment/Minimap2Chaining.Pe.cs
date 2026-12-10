@@ -94,6 +94,7 @@ public static partial class Minimap2Chaining
     // mm_pair: pair the hits of the two reads (runs under -c only, it needs the DP maxima); sets proper_frag, lifts the paired hits to primary and raises the mapping qualities
     private static void Pair(int maxGapRef, int peBonus, int subDiff, int matchSc, int[] qlens, List<Reg>[] regs)
     {
+        long kmPairs = KmTrace.M(24L * (regs[0].Count + regs[1].Count));
         var items = new List<(int S, bool Rev, Reg R)>();
         int dpThres = 0, segs = 0;
         var keys = new List<Mm128>();
@@ -113,7 +114,11 @@ public static partial class Minimap2Chaining
         }
 
         if (segs != 3)
+        {
+            KmTrace.F(kmPairs);
             return;
+        }
+
         dpThres -= peBonus;
         if (dpThres < 0)
             dpThres = 0;
@@ -127,6 +132,8 @@ public static partial class Minimap2Chaining
         }
 
         int n = a.Count;
+        var kmScores = new KmVec(8);
+        kmScores.Resize(n);
         long max2 = -1;
         var maxIdx = new[] { -1, -1 };
         var last = new[] { -1, -1 };
@@ -159,6 +166,7 @@ public static partial class Minimap2Chaining
                         maxIdx[a[i].S] = i;
                     }
 
+                    kmScores.Push();
                     sc.Add((ulong)score);
                 }
             }
@@ -225,6 +233,8 @@ public static partial class Minimap2Chaining
             }
         }
 
+        KmTrace.F(kmPairs);
+        kmScores.Free();
         SetPeThru(qlens, regs);
     }
 
@@ -238,8 +248,10 @@ public static partial class Minimap2Chaining
         int n0 = regs0.Count;
         var u = new ulong[nSegs][];
         var nA = new int[nSegs];
+        KmTrace.SegBegin(nSegs);
         for (int s = 0; s < nSegs; ++s)
         {
+            KmTrace.SegU(s, n0);
             u[s] = new ulong[n0];
             for (int i = 0; i < n0; ++i)
                 u[s][i] = (ulong)(uint)regs0[i].Score << 32;
@@ -263,6 +275,7 @@ public static partial class Minimap2Chaining
             for (int i = 0; i < n0; ++i)
                 if ((int)u[s][i] != 0)
                     u[s][nU[s]++] = u[s][i];
+            KmTrace.SegA(s, nA[s]);
             sa[s] = new Mm128[nA[s]];
             nA[s] = 0;
         }

@@ -220,6 +220,10 @@
     <EmbeddedResource Include="TestData\Alignment\minimap2_preset_oracle.jsonl.gz" />
     <!-- ALIGN-MULTI-001 (B09 WP107, F399): minimap2 2.26 as a program, the index file (-d, mm_idx_dump / mm_idx_load) and the [M::...] log lines: 990 command lines (330 per group: idx_dump, idx_load, log_lines); scripts/alignment/generate_minimap2_index_oracle.py. -->
     <EmbeddedResource Include="TestData\Alignment\minimap2_index_oracle.jsonl.gz" />
+    <!-- ALIGN-MULTI-001 (B09 WP108b, F405): the debug lines of minimap2 2.26 on the standard error (print-seeds, print-chains, print-aln-seq, print-qname, no-kalloc and cap-kalloc options): 1 980 command lines (330 per group); scripts/alignment/generate_minimap2_debug_oracle.py. -->
+    <EmbeddedResource Include="TestData\Alignment\minimap2_debug_oracle.jsonl.gz" />
+    <!-- ALIGN-MULTI-001 (B09 WP108b, F405): the QM lines of print-qname on inputs with several allocator cores and the cap-kalloc reset: 8 command lines; scripts/alignment/generate_minimap2_kalloc_stress_oracle.py. -->
+    <EmbeddedResource Include="TestData\Alignment\minimap2_kalloc_stress_oracle.jsonl.gz" />
     <!-- A3-9c2 / A5-9b / A5-9c (B09 WP45): minimap2 2.26 as a program (-c / -a base-level alignment, the paired-read mode, the other options): the whole standard output of 7 201 command lines;
          scripts/alignment/generate_minimap2_{align,pair,options}_oracle.py. -->
     <!-- A3-9c2 (B09 WP45): the C ksw_ll_i16, ksw_exts2_sse, ksw_extz2_sse and ksw_extd2_sse of minimap2 v2.26 (compiled with -msse4.1) on 500 + 500 + 500 + 500 random inputs; scripts/alignment/ksw2/generate_ksw2_oracle.py. -->

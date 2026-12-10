@@ -63,15 +63,20 @@ public static partial class Minimap2Chaining
         hash ^= WangHash((uint)qlenSum) + WangHash((uint)o.HashSeed);
         hash = WangHash(hash);
 
+        using var kmScope = KmTrace.Bind(o.Debug);
         var ctx = PrepareQuerySeeds(ix, segs, o.Seed);
         var seeds = CollectSeedArray(ctx, o.Seed, ctx.MidOcc, targetNames, targetLengths, qname);
         var a = seeds.A;
+        PrintSeeds(o.Debug, mi, seeds.RepeatLength, a);
         int maxChainGapRef = chainOptions.MaxTargetGap;
         float penGap = (float)(o.ChainGapScale * 0.01 * o.Seed.KmerSize), penSkip = (float)(o.ChainSkipScale * 0.01 * o.Seed.KmerSize);
         var chains = o.UseRmq
             ? RmqChain(a, o.MaxGap, o.RmqInnerDistance, o.Bandwidth, o.MaxChainSkip, o.RmqSizeCap, o.MinCount, o.MinChainScore, penGap, penSkip)
             : ChainCore(a.Select(m => m.X).ToArray(), a.Select(m => m.Y).ToArray(), chainOptions);
+        if (!o.UseRmq)
+            KmTrace.ChainBegin(a.Length, false);
         var compact = Compact(a, chains);
+        KmTrace.ChainEnd(compact.U.Count, compact.Anchors.Length);
 
         int bwLong = Math.Max(o.BandwidthLong, o.Bandwidth); // mm_mapopt_update
         if (bwLong > o.Bandwidth && !o.NoLongJoin && !o.ShortRead && !o.Splice && nSegs == 1 && compact.U.Count > 1)
@@ -85,8 +90,11 @@ public static partial class Minimap2Chaining
                     nA += (int)(uint)u;
                 var b = new Mm128[nA];
                 Array.Copy(compact.Anchors, b, nA);
+                KmTrace.F(KmTrace.U);
+                KmTrace.U = 0;
                 RadixSort(b);
                 compact = Compact(b, RmqChain(b, o.MaxGap, o.RmqInnerDistance, bwLong, o.MaxChainSkip, o.RmqSizeCap, o.MinCount, o.MinChainScore, penGap, penSkip));
+                KmTrace.ChainEnd(compact.U.Count, compact.Anchors.Length);
             }
         }
         else if (o.Seed.MaxOcc > ctx.MidOcc && seeds.RepeatLength > 0 && !o.UseRmq)
@@ -121,10 +129,17 @@ public static partial class Minimap2Chaining
 
             if (rechain)
             {
+                KmTrace.F(KmTrace.A);
+                KmTrace.F(KmTrace.U);
+                KmTrace.F(KmTrace.MiniPos);
+                KmTrace.A = KmTrace.U = KmTrace.MiniPos = 0;
                 var again = CollectSeedArray(ctx, o.Seed, o.Seed.MaxOcc, targetNames, targetLengths, qname);
                 a = again.A;
                 seeds = again;
-                compact = Compact(a, ChainCore(a.Select(m => m.X).ToArray(), a.Select(m => m.Y).ToArray(), chainOptions));
+                var rechained = ChainCore(a.Select(m => m.X).ToArray(), a.Select(m => m.Y).ToArray(), chainOptions);
+                KmTrace.ChainBegin(a.Length, false);
+                compact = Compact(a, rechained);
+                KmTrace.ChainEnd(compact.U.Count, compact.Anchors.Length);
             }
         }
 
@@ -137,6 +152,7 @@ public static partial class Minimap2Chaining
             HitSort(regs0, o.AltDrop);
         }
 
+        PrintChains(o.Debug, mi, regs0, compact.Anchors);
         if (!o.AllChains)
         {
             SetParent(o.MaskLevel, o.MaskLength, regs0, (o.Scoring.Match * 2) + o.Scoring.Mismatch, o.HardMaskLevel, o.AltDrop);
@@ -179,6 +195,7 @@ public static partial class Minimap2Chaining
                 SetMapq(sregs[i], o.MinChainScore, o.Scoring.Match, seeds.RepeatLength, o.ShortRead);
             }
 
+            KmTrace.SegFree();
             result.Regs = sregs;
             result.Anchors = sa;
             if (nSegs == 2 && o.PairOrientation >= 0 && o.Cigar)
@@ -188,6 +205,11 @@ public static partial class Minimap2Chaining
         for (int i = 0; i < nSegs; ++i)
             foreach (var r in result.Regs[i])
                 r.A = result.Anchors[i];
+        KmTrace.Mv!.Free();
+        KmTrace.F(KmTrace.A);
+        KmTrace.F(KmTrace.U);
+        KmTrace.F(KmTrace.MiniPos);
+        o.Debug?.AfterFragment(qname ?? "", qlenSum);
         return result;
     }
 
@@ -307,6 +329,7 @@ public static partial class Minimap2Chaining
     internal static FragRegs MapFragmentRegs(MmIndex mi, SeedIndex ix, IReadOnlyList<string> segments, MinimapMapOptions o, IReadOnlyList<string>? targetNames, string? queryName, IReadOnlyList<string>? segmentNames = null)
     {
         int n = segments.Count;
+        o.Debug?.QueryStart(queryName ?? "", n > 0 ? segments[0].Length : 0);
         var flipped = new string[n];
         for (int j = 0; j < n; j++)
             flipped[j] = FlipsSegment(o, n, j) ? ReverseComplement(segments[j]) : segments[j];
@@ -341,6 +364,7 @@ public static partial class Minimap2Chaining
         for (int j = 0; j < n; j++)
             if (FlipsSegment(o, n, j))
                 FlipBack(regs[j], segments[j].Length);
+        o.Debug?.QueryEnd(queryName ?? "");
         return new FragRegs { Regs = regs, RepLens = reps, FragGap = gap, MidOcc = mid };
     }
 
@@ -457,7 +481,8 @@ public static partial class Minimap2Chaining
 
         if (n == 2 && o.PairOrientation >= 0 && o.Cigar)
             Pair(parts[0].FragGap, o.PairBonus, (o.Scoring.Match * 2) + o.Scoring.Mismatch, o.Scoring.Match, qlens, regs);
-        return new FragRegs { Regs = regs, RepLens = reps, FragGap = parts[0].FragGap, MidOcc = parts[0].MidOcc };
+        // the printed repeat length (the "rl" tag) is s->rep_len, which merge_hits never sets: the merged hits print 0 although the mapping quality used the largest repeat length of the parts
+        return new FragRegs { Regs = regs, RepLens = new int[n], FragGap = parts[0].FragGap, MidOcc = parts[0].MidOcc };
     }
 
     internal static FragRegs MapFragmentRegsWithIndex(MmIndex mi, SeedIndex ix, IReadOnlyList<string> segments, MinimapMapOptions o, IReadOnlyList<string?> names, string queryName, IReadOnlyList<string> segmentNames) =>

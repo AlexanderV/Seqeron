@@ -18,6 +18,10 @@ public static partial class Minimap2Chaining
         internal bool ZDropped, ReachEnd;
         internal List<uint> Cigar = [];
 
+        // the buffer of the CIGAR (ez->cigar) on the allocator of the program: its address and capacity, which persist from one call of a kernel to the next
+        internal long KmCigar;
+        internal int KmM;
+
         // ksw_reset_extz
         internal void Reset()
         {
@@ -149,6 +153,9 @@ public static partial class Minimap2Chaining
         int qLen = pos[1, 1] - pos[1, 0], tLen = pos[0, 1] - pos[0, 0];
         if (!(o.Splice || o.ShortRead || o.Seed.ForwardOnly || o.Seed.ReverseOnly) && maxZdrop > sc.ZDropInverted && qLen < o.MaxGap && tLen < o.MaxGap)
         {
+            long kmQseq2 = KmTrace.M(qLen), kmQp = KmTrace.LlQinit(qLen);
+            KmTrace.F(kmQseq2);
+            KmTrace.F(kmQp);
             var qseq2 = new byte[qLen];
             for (i = 0; i < qLen; ++i)
             {
@@ -438,6 +445,7 @@ public static partial class Minimap2Chaining
     private static void AlignPair(MinimapMapOptions o, byte[] qseq, byte[] tseq, byte[] junc, sbyte[] mat, int w, int endBonus, int zdrop, Ksw2Option flag, AlnEz ez)
     {
         var sc = o.Scoring;
+        PrintAlnSeqBefore(o.Debug, o, qseq, tseq, w, flag);
         if (sc.MaxSmithWatermanMatrix > 0 && (long)tseq.Length * qseq.Length > sc.MaxSmithWatermanMatrix)
         {
             ez.Reset();
@@ -449,15 +457,20 @@ public static partial class Minimap2Chaining
             if (!o.SpliceOld)
                 flagTmp |= Ksw2Option.SpliceComplex;
             ez.Load(Ksw2Aligner.ExtendS2(qseq, tseq, 5, mat, sc.GapOpen, sc.GapExtend, sc.GapOpen2, sc.NonCanonical, zdrop, sc.JunctionBonus, flagTmp, junc));
+            KmTrace.Kernel(KswKind.S2, qseq.Length, tseq.Length, mat, sc.GapOpen, sc.GapExtend, sc.GapOpen2, sc.GapExtend2, w, flagTmp, ez.Cigar.Count, ref ez.KmCigar, ref ez.KmM);
         }
         else if (sc.GapOpen == sc.GapOpen2 && sc.GapExtend == sc.GapExtend2)
         {
             ez.Load(Ksw2Aligner.ExtendZ2(qseq, tseq, 5, mat, sc.GapOpen, sc.GapExtend, w, zdrop, endBonus, flag));
+            KmTrace.Kernel(KswKind.Z2, qseq.Length, tseq.Length, mat, sc.GapOpen, sc.GapExtend, sc.GapOpen2, sc.GapExtend2, w, flag, ez.Cigar.Count, ref ez.KmCigar, ref ez.KmM);
         }
         else
         {
             ez.Load(Ksw2Aligner.ExtendD2(qseq, tseq, 5, mat, sc.GapOpen, sc.GapExtend, sc.GapOpen2, sc.GapExtend2, w, zdrop, endBonus, flag));
+            KmTrace.Kernel(KswKind.D2, qseq.Length, tseq.Length, mat, sc.GapOpen, sc.GapExtend, sc.GapOpen2, sc.GapExtend2, w, flag, ez.Cigar.Count, ref ez.KmCigar, ref ez.KmM);
         }
+
+        PrintAlnSeqAfter(o.Debug, ez);
     }
 
     private static int GetHpLenBack(MmIndex mi, int rid, int x)
@@ -506,6 +519,7 @@ public static partial class Minimap2Chaining
 
         if (n <= 1)
             return null;
+        KmTrace.Temp(4L * n);
         var k = new int[n];
         n = 0;
         for (int i = 1; i < cnt1; ++i)
@@ -720,6 +734,9 @@ public static partial class Minimap2Chaining
         qs = qs - extLen > 0 ? qs - extLen : 0;
         re = re + extLen < mi.Length[rid] ? re + extLen : mi.Length[rid];
         qe = qe + extLen < qlen ? qe + extLen : qlen;
+        long kmTseq = KmTrace.M(re - rs), kmQp = KmTrace.LlQinit(qe - qs);
+        KmTrace.F(kmTseq);
+        KmTrace.F(kmQp);
         byte[] qseq, tseq;
         if (o.Seed.QueryStrand)
         {
@@ -953,6 +970,7 @@ public static partial class Minimap2Chaining
         }
 
         Reg? r2 = null;
+        long kmTseq = KmTrace.M(re0 - rs0), kmJunc = KmTrace.M(re0 - rs0);
         if (qs > 0 && rs > 0)
         {
             byte[] qseq, tseq, junc;
@@ -1037,6 +1055,7 @@ public static partial class Minimap2Chaining
                     }
 
                     ez.Cigar = [((uint)(qe - qs) << 4) | CigarM];
+                    KmTrace.PushCigarOps(ref ez.KmCigar, ref ez.KmM, 0, 1);
                 }
                 else
                 {
@@ -1124,6 +1143,8 @@ public static partial class Minimap2Chaining
                 r.P.TransStrand ^= 3;
         }
 
+        KmTrace.F(kmTseq);
+        KmTrace.F(kmJunc);
         return r2;
     }
 
@@ -1146,6 +1167,8 @@ public static partial class Minimap2Chaining
         if (tl < o.MinChainScore || tl > o.MaxGap)
             return null;
         var mat = GenSimpleMat(sc.Match, sc.Mismatch, sc.Ambiguous);
+        long kmTseq = KmTrace.M(tl), kmQp = KmTrace.LlQinit(ql);
+        KmTrace.F(kmQp);
         var tseq0 = mi.GetSeq(r1.Rid, r1.Re, r2.Rs) ?? [];
         // the program points into the whole query array: the end coordinate of the striped SW can lie in the zero-scored padding past the query (q_off < 0), then the alignment starts before the region
         var qarr = r1.Rev ? qseq0[0] : qseq0[1];
@@ -1154,13 +1177,21 @@ public static partial class Minimap2Chaining
         var trev = Rev(tseq0, 0, tl);
         var ll = Ksw2Aligner.LocalScore(qrev, trev, 5, mat, sc.GapOpen, sc.GapExtend);
         if (ll.Score < minDpMax)
+        {
+            KmTrace.F(kmTseq);
             return null;
+        }
+
         int qOff = ql - (ll.QueryEnd + 1), tOff = tl - (ll.TargetEnd + 1);
         var qa = SliceZero(qarr, qbase + qOff, ql - qOff);
         var ta = Slice(tseq0, tOff, tl - tOff);
         AlignPair(o, qa, ta, [], mat, (int)(o.Bandwidth * 1.5), -1, sc.ZDrop, Ksw2Option.ExtensionOnly, ez);
         if (ez.Cigar.Count == 0)
+        {
+            KmTrace.F(kmTseq);
             return null;
+        }
+
         var rInv = new Reg();
         AppendCigar(rInv, ez.Cigar);
         rInv.P!.DpScore = ez.Max;
@@ -1184,6 +1215,7 @@ public static partial class Minimap2Chaining
         rInv.Rs = r1.Re + tOff;
         rInv.Re = rInv.Rs + ez.MaxT + 1;
         UpdateExtra(rInv, qarr, qbase + qOff, tseq0, tOff, mat, sc.GapOpen, sc.GapExtend, o.Eqx, !o.ShortRead);
+        KmTrace.F(kmTseq);
         return rInv;
     }
 
@@ -1283,6 +1315,7 @@ public static partial class Minimap2Chaining
     private static int SqueezeA(List<Reg> regs, Mm128[] a)
     {
         int asPos = 0;
+        KmTrace.Temp(8L * regs.Count);
         foreach (var r in regs.OrderBy(x => x.As))
         {
             if (r.As != asPos)
@@ -1330,6 +1363,7 @@ public static partial class Minimap2Chaining
     private static List<Reg> AlignSkeleton(MinimapMapOptions o, MmIndex mi, int qlen, string qstr, List<Reg> regs, Mm128[] a)
     {
         int minDpMax = MinDpMaxOf(o);
+        long kmQseq0 = KmTrace.M(2L * qlen);
         var qseq0 = new byte[2][];
         qseq0[0] = new byte[qlen];
         qseq0[1] = new byte[qlen];
@@ -1402,6 +1436,8 @@ public static partial class Minimap2Chaining
             }
         }
 
+        KmTrace.F(kmQseq0);
+        KmTrace.F(ez.KmCigar);
         FilterRegs(o, minDpMax, qlen, regs);
         if (!o.ShortRead && !o.SplitPrefix && qlen >= o.RankMinLength)
         {

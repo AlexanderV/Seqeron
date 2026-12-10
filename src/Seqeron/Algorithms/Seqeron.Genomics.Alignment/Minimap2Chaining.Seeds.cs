@@ -172,11 +172,13 @@ public static partial class Minimap2Chaining
         for (int s = 0; s < segments.Count; s++)
         {
             var part = Sketch(segments[s], o.WindowSize, o.KmerSize, (uint)s, o.HomopolymerCompressed);
+            KmTrace.Sketched(segments[s].Length, o.WindowSize, part.Count);
             for (int j = 0; j < part.Count; j++)
                 part[j] = (part[j].X, part[j].Y + ((ulong)sum << 1));
             if (o.SdustThreshold > 0)
                 part = DustMinimizers(part, segments[s], o.SdustThreshold);
             mv.AddRange(part);
+            KmTrace.SetMinimizerCount(mv.Count);
             sum += segments[s].Length;
         }
 
@@ -184,6 +186,7 @@ public static partial class Minimap2Chaining
         if (mv.Count > midOcc && o.QueryOccurrenceFraction > 0f && midOcc > 0)
         {
             // mm_seed_mz_flt
+            KmTrace.Temp(16L * mv.Count);
             var drop = new HashSet<ulong>();
             foreach (var grp in mv.GroupBy(m => m.X))
             {
@@ -220,7 +223,9 @@ public static partial class Minimap2Chaining
     /// <summary><c>mm_dust_minier</c>: squeeze out the minimizers of which more than half overlaps a low-complexity region (<c>sdust_core</c>, window 64).</summary>
     private static List<(ulong X, ulong Y)> DustMinimizers(List<(ulong X, ulong Y)> a, string seq, int threshold)
     {
+        KmTrace.SdustBegin();
         var dreg = SdustCore(seq, threshold, 64);
+        KmTrace.SdustEnd();
         var kept = new List<(ulong X, ulong Y)>(a.Count);
         int u = 0, nDreg = dreg.Count;
         foreach (var m in a)
@@ -339,7 +344,10 @@ public static partial class Minimap2Chaining
         }
 
         if (!saved)
+        {
+            KmTrace.SdustResult(res.Count);
             res.Add((ulong)(uint)last.Start << 32 | (uint)last.Finish);
+        }
         int keep = p.Count;
         while (keep > 0 && p[keep - 1].Start < start) // remove the perfect intervals that have fallen out of the window
             --keep;
@@ -372,6 +380,7 @@ public static partial class Minimap2Chaining
                 {
                     maxR = newR;
                     maxL = newL;
+                    KmTrace.SdustPerfect(pList.Count);
                     pList.Insert(j, new PerfectInterval { Start = i + start, Finish = w.Count + (SdWlen - 1) + start, R = newR, L = newL });
                 }
             }
@@ -537,6 +546,14 @@ public static partial class Minimap2Chaining
             throw SequenceAligner.ResourceLimit("minimap2 seeding", "stores one anchor (20 bytes) for every occurrence of every query minimizer and four arrays of them for the chaining",
                 string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{nA} anchors (the occurrences of {kept.Count} query minimizers in the targets)"), SequenceAligner.MinimapMaxAnchors, nameof(SequenceAligner) + "." + nameof(SequenceAligner.MinimapMaxAnchors),
                 "The program has no such limit: it dies at the allocation, and drops the minimizers that occur more than mid_occ times (mm_seed_select)", "use a longer k-mer or window, mask the repeat, or map a shorter query", "query");
+
+        // mm_collect_matches and collect_seed_hits: the minimizer positions, the seeds, the anchor array (and, in the heap variant, the heap)
+        KmTrace.MiniPos = KmTrace.M(8L * mv.Count);
+        long kmSeeds = KmTrace.M(24L * mv.Count);
+        long kmHeap = o.HeapSort ? KmTrace.M(16L * kept.Count) : 0;
+        KmTrace.A = KmTrace.M(16 * nA);
+        KmTrace.F(kmSeeds);
+        KmTrace.F(kmHeap);
 
         bool filterNames = (o.SkipSelf || o.SkipDual) && queryName is not null && targetNames is not null;
         // skip_seed: false = keep; isSelf is the MM_SEED_SELF flag
