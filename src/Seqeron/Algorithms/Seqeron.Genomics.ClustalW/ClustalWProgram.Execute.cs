@@ -14,7 +14,11 @@ using Seqeron.Genomics.Alignment;
 /// <param name="Stderr">Standard error.</param>
 /// <param name="ExitCode">The exit status (0, 1 for a refused command line, 255 for a refused input file).</param>
 /// <param name="Files">The files the run wrote, by name (a statistics file is the given text with the new lines appended).</param>
-public sealed record ClustalWExecution(string Stdout, string Stderr, int ExitCode, IReadOnlyDictionary<string, string> Files);
+public sealed record ClustalWExecution(string Stdout, string Stderr, int ExitCode, IReadOnlyDictionary<string, string> Files)
+{
+    /// <summary>The exception that stands for a refusal of the program (see <see cref="ClustalWProgram.Run"/>); null when the run was not refused.</summary>
+    internal Exception? Refusal { get; init; }
+}
 
 public static partial class ClustalWProgram
 {
@@ -23,7 +27,7 @@ public static partial class ClustalWProgram
     /// <summary>
     /// Runs a ClustalW command line as the program runs it and returns everything the process produces (<see cref="ClustalWExecution"/>): the banner, the messages of the input reader, the messages of
     /// <c>-TYPE</c> / <c>-SEED</c>, the warnings and the "file created" lines, the exit status and the files. Implemented for the commands <c>-TREE</c>, <c>-BOOTSTRAP</c> (with <c>-OUTPUTTREE</c>, <c>-KIMURA</c>, <c>-TOSSGAPS</c>,
-    /// <c>-PIM</c>, <c>-SEED</c>, <c>-BOOTLABELS</c>, <c>-STATS</c>, <c>-QUIET</c>) <c>-CONVERT</c>, and the alignment commands (<c>-ALIGN</c>, <c>-NEWTREE</c>, <c>-USETREE</c>, <c>-QUICKTREE</c>, <c>-ITERATION</c>, <c>-PROFILE</c>, <c>-SEQUENCES</c>) with the progress text of the program (sequence list, pairwise scores, guide tree and group lines, "Alignment Score", "file created"); <see cref="Run"/> gives the files and the lines of the tree commands only.
+    /// <c>-PIM</c>, <c>-SEED</c>, <c>-BOOTLABELS</c>, <c>-STATS</c>, <c>-QUIET</c>) <c>-CONVERT</c>, and the alignment commands (<c>-ALIGN</c>, <c>-NEWTREE</c>, <c>-USETREE</c>, <c>-QUICKTREE</c>, <c>-ITERATION</c>, <c>-PROFILE</c>, <c>-SEQUENCES</c>) with the progress text of the program (sequence list, pairwise scores, guide tree and group lines, "Alignment Score", "file created"); <see cref="Run"/> is the same run with the refusals of the program as exceptions.
     /// </summary>
     /// <param name="arguments">The arguments, as on the command line.</param>
     /// <param name="files">The files the line names (and any file the program would append to): name to text.</param>
@@ -37,7 +41,7 @@ public static partial class ClustalWProgram
         var process = new ClustalWProcess(files, staged.InFile ?? "", staged.Quiet);
         process.Out.Append(Banner);
         int code = ExecuteCore(staged, process, arguments, files, timeOfRun ?? DateTime.Now);
-        return new ClustalWExecution(process.Out.ToString(), process.Err.ToString(), code, process.Written);
+        return new ClustalWExecution(process.Out.ToString(), process.Err.ToString(), code, process.Written) { Refusal = process.Refusal };
     }
 
     private static int ExecuteCore(ClustalWStagedParse staged, ClustalWProcess p, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string> files, DateTime time)
@@ -81,6 +85,7 @@ public static partial class ClustalWProgram
         {
             if (!files.TryGetValue(staged.InFile, out var text))
             {
+                p.Refusal = new ArgumentException($"Cannot open sequence file [{staged.InFile}]: its text is not among the files given.", "files");
                 p.Err.Append("\n\nERROR: Cannot open input file. No alignment!\n\n\n");
                 return 255;
             }
@@ -92,6 +97,7 @@ public static partial class ClustalWProgram
             }
             catch (ClustalWInputException e)
             {
+                p.Refusal = e;
                 if (e.Format.Length > 0 && !p.Quiet)
                     p.Out.Append("Sequence format is ").Append(e.Format).Append('\n');
                 p.Err.Append(e.StderrText);
@@ -114,6 +120,7 @@ public static partial class ClustalWProgram
 
         if (cmd == null)
         {
+            WriteSideFiles(staged, p);
             // setOptionalParam, then the profile files, then the verbs: an error of the verbs follows the transcript of the profiles
             foreach (string m in staged.PartialMessages ?? [])
                 p.Err.Append(m);
@@ -125,6 +132,7 @@ public static partial class ClustalWProgram
             return 1;
         }
 
+        WriteSideFiles(staged, p);
         // setOptionalParam runs after the input file is read: the k-tuple is checked against the limit of the type in force then
         bool optionDna = inputFile != null ? IsDna(inputFile, staged.Type) : staged.Type == ClustalWSequenceType.Dna;
         foreach (string m in cmd.MessagesFor(optionDna).Skip(cmd.PreReadMessageCount))
@@ -160,6 +168,16 @@ public static partial class ClustalWProgram
         if (cmd.StatsFile != null)
             AppendStatsLines(p, cmd.StatsFile, arguments, files, stats.ToString());
         return 0;
+    }
+
+    // setOptionalParam reads a matrix series: SubMatrix::printInFormat leaves matrix.out and temp.out in the working directory
+    private static void WriteSideFiles(ClustalWStagedParse staged, ClustalWProcess p)
+    {
+        foreach (var file in staged.SideFiles ?? new Dictionary<string, string>())
+        {
+            p.Files[file.Key] = file.Value;
+            p.Written[file.Key] = file.Value;
+        }
     }
 
     // the type the program ends up with (FileReader::checkInfile / readSeqs): the format's own statement (MSF !!NA_ / !!AA_, GDE # / %) overwrites the flag even of an explicit -TYPE;

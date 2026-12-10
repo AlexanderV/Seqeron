@@ -36,4 +36,66 @@ public class SequenceAligner_ClustalWAlignRun_Tests
         var failures = rows.Select(ClustalWProgramOracle.Compare).Where(m => m != null).ToList();
         Assert.That(failures, Is.Empty, $"{failures.Count} of {rows.Count} runs differ; first:\n{string.Join("\n\n", failures.Take(3))}");
     }
+
+    /// <summary>
+    /// B09 WP110b (F421): <see cref="ClustalWProgram.Run"/> (the MCP tool <c>clustalw_command</c>) is the same run as <see cref="ClustalWProgram.Execute"/> and returns the standard output of the alignment commands: every third run of the oracle
+    /// (the same nine groups) gives the program's standard output, its error stream as messages and its files; a run the program refuses (exit status other than 0, or a tree file it rejects) is an exception.
+    /// </summary>
+    [Test]
+    public void Run_ReturnsTheStandardOutputOfTheAlignmentCommands()
+    {
+        var time = new DateTime(2026, 12, 9, 15, 8, 28, DateTimeKind.Local);
+        var tempTree = new System.Text.RegularExpressions.Regex(@"/tmp/file[A-Za-z0-9]{6}\.dnd");
+        var failures = new List<string>();
+        int compared = 0, refused = 0;
+        foreach (var group in new[] { "align", "newtree", "usetree", "quick", "iteration", "gaps", "profile", "sequences", "proftype" })
+        {
+            foreach (var row in Oracle.Value.Where(r => r.Group == group).Where((_, i) => i % 3 == 0))
+            {
+                ClustalWProgramResult run;
+                try
+                {
+                    run = ClustalWProgram.Run(row.Args, row.Files, time);
+                }
+                catch (Exception e) when (e is ArgumentException or ClustalWTreeFileException or ClustalWAbortedException)
+                {
+                    refused++;
+                    if (row.ExitCode == 0 && row.Stderr.Length == 0)
+                        failures.Add($"{row.Id}: refused, but the program ran without an error");
+                    continue;
+                }
+
+                compared++;
+                if (row.ExitCode != 0)
+                    failures.Add($"{row.Id}: exit status {row.ExitCode} but Run returned");
+                else if (tempTree.Replace(run.Stdout, "/tmp/file<TMP>.dnd") != row.Stdout)
+                    failures.Add($"{row.Id} [{string.Join(' ', row.Args)}]: stdout differs");
+                else if (string.Join('\n', run.Messages) != string.Join('\n', row.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)))
+                    failures.Add($"{row.Id}: messages differ");
+                else
+                    foreach (var kv in row.Out)
+                        if (!run.Files.TryGetValue(kv.Key, out var text) || System.Text.RegularExpressions.Regex.Replace(text, @"( on )\w{3} \w{3} [ \d]\d \d\d:\d\d:\d\d \d{4}", "$1<TIME>") != kv.Value)
+                            failures.Add($"{row.Id}: file {kv.Key} differs");
+            }
+        }
+
+        Assert.That(failures, Is.Empty, $"{failures.Count} differ; first:\n{string.Join("\n", failures.Take(5))}");
+        Assert.That(compared, Is.GreaterThan(600), "most runs of the program succeed");
+        Assert.That(refused, Is.GreaterThan(0), "some runs are refused by the program");
+    }
+
+    [Test]
+    public void Run_AlignmentCommand_StdoutHasTheProgressText()
+    {
+        const string fasta = ">a\nACGTACGTTTGACCAGTAGG\n>b\nACGTACGATTGACCAGTAGC\n>c\nACGTAGGATTGACCGTAGCC\n";
+        var r = ClustalWProgram.Run(["-INFILE=x.fa", "-TYPE=DNA", "-ALIGN"], new Dictionary<string, string> { ["x.fa"] = fasta });
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.Stdout, Does.Contain("CLUSTAL 2.1 Multiple Sequence Alignments"));
+            Assert.That(r.Stdout, Does.Contain("Start of Pairwise alignments"));
+            Assert.That(r.Stdout, Does.Contain("Start of Multiple Alignment"));
+            Assert.That(r.Stdout, Does.Contain("CLUSTAL-Alignment file created  [x.aln]"));
+            Assert.That(r.Files.Keys, Is.EquivalentTo(new[] { "x.aln", "x.dnd" }));
+        });
+    }
 }

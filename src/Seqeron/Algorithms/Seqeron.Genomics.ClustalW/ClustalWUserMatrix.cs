@@ -65,7 +65,8 @@ public sealed class ClustalWUserMatrix
     public IEnumerable<(int Row, int Column, short Value)> Cells()
     {
         int ix = 0;
-        for (int i = 0; i < _cross.Length; i++)
+        // SubMatrix::getMatrix reads the rows 0 .. maxAA only: a header longer than the 25 residue codes (26 - 32 letters are read, the rest of them repeat or are unknown) is not looked at beyond the 25th letter
+        for (int i = 0; i < Math.Min(_cross.Length, MaxResidues); i++)
         {
             if (_cross[i] < 0)
                 continue;
@@ -133,10 +134,34 @@ public sealed class ClustalWUserMatrix
     /// <param name="text">The content of the matrix file.</param>
     /// <param name="name">Name of the matrix (default "USER").</param>
     /// <exception cref="FormatException">ClustalW reports "wrong format in matrix" / "in ... - single matrix expected" / "too many entries" (or would crash).</exception>
-    public static ClustalWUserMatrix Parse(string text, string name = "USER")
+    public static ClustalWUserMatrix Parse(string text, string name = "USER") => Read(text, name, null);
+
+    /// <summary>ClustalW's <c>NUMRES</c>: the most letters of a matrix header (a 33rd letter is "too many entries").</summary>
+    internal const int HeaderLetterLimit = 32;
+
+    /// <summary><c>Utility::error</c> / <c>Utility::warning</c>: what the program prints to the error stream for the message.</summary>
+    internal static string ErrorText(string message) => "\n\nERROR: " + message + "\n\n";
+
+    internal static string WarningText(string message) => "\n\nWARNING: " + message + "\n\n";
+
+    /// <summary>
+    /// <see cref="Parse"/> that also reports what the program prints while it reads the file: the warning of every header letter it does not know and, when the file is refused, the error text (both in order, as
+    /// <see cref="ErrorText"/> / <see cref="WarningText"/>); a failure that is not a refusal of the program (it would crash or read garbage) has no error text.
+    /// </summary>
+    /// <param name="text">The content of the matrix file.</param>
+    /// <param name="name">Name of the matrix (the name the program prints).</param>
+    /// <param name="stderr">Receives the lines of the error stream; null = not wanted.</param>
+    /// <param name="stored">The values as the program has stored them so far (<c>userMat[ix1++]</c>): filled while the rows are read, so a refusal leaves the part that was stored; null = not wanted.</param>
+    internal static ClustalWUserMatrix Read(string text, string name, List<string>? stderr, List<short>? stored = null)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(name);
+        FormatException Refused(string programMessage, string message)
+        {
+            stderr?.Add(ErrorText(programMessage));
+            return new FormatException(message);
+        }
+
         var lines = SplitLines(text, name);
         int pos = 0;
         string? header = null;
@@ -146,16 +171,16 @@ public sealed class ClustalWUserMatrix
             if (IsCommentLine(line))
                 continue;
             if (line.StartsWith("CLUSTAL_SERIES", StringComparison.Ordinal))
-                throw new FormatException($"In {name} - single matrix expected.");
+                throw Refused($"in {name} - single matrix expected.", $"In {name} - single matrix expected.");
             header = line;
             break;
         }
 
         int k = header is null ? 0 : header.Count(IsAsciiAlpha);
         if (k == 0)
-            throw new FormatException($"Wrong format in matrix {name}.");
-        if (k > MaxResidues)
-            throw new FormatException($"Matrix {name} has {k} residues; ClustalW's amino-acid codes allow {MaxResidues}.");
+            throw Refused($"wrong format in matrix {name}", $"Wrong format in matrix {name}.");
+        if (k > HeaderLetterLimit)
+            throw Refused($"too many entries in matrix {name}", $"Matrix {name} has {k} residues; ClustalW's header allows {HeaderLetterLimit}.");
 
         var residues = new string(header!.Where(IsAsciiAlpha).ToArray());
         var cross = new int[k];
@@ -166,8 +191,10 @@ public sealed class ClustalWUserMatrix
             cross[i] = j;
             if (j >= 0)
                 recognised++;
+            else
+                stderr?.Add(WarningText($"residue {residues[i]} in matrix {name} not recognised"));
         }
-        var values = new List<short>();
+        var values = stored ?? new List<short>();
         int ix = 0;
         while (pos < lines.Count)
         {
@@ -179,7 +206,7 @@ public sealed class ClustalWUserMatrix
 
             var args = Tokenise(line, k + 2);
             if (args.Count < recognised)
-                throw new FormatException($"Wrong format in matrix {name}.");
+                throw Refused($"wrong format in matrix {name}", $"Wrong format in matrix {name}.");
 
             int farg = args[0].Length > 0 && IsAsciiAlpha(args[0][0]) ? 1 : 0;
             double scale = args[farg].Contains('.') ? 10.0 : 1.0;
@@ -197,7 +224,7 @@ public sealed class ClustalWUserMatrix
         }
 
         if (ix != k + 1)
-            throw new FormatException($"Wrong format in matrix {name}: {ix} rows for {k} residues (ClustalW needs one row more than letters, the '*' row of the NCBI / EMBOSS files).");
+            throw Refused($"wrong format in matrix {name}", $"Wrong format in matrix {name}: {ix} rows for {k} residues (ClustalW needs one row more than letters, the '*' row of the NCBI / EMBOSS files).");
 
         return new ClustalWUserMatrix(name, residues, cross, values.ToArray());
     }
@@ -330,8 +357,26 @@ public sealed record ClustalWMatrixFile(ClustalWUserMatrix? Matrix, IReadOnlyLis
     /// <param name="name">Name of the file (for messages and the single matrix).</param>
     /// <exception cref="FormatException">The file is malformed in a way ClustalW rejects.</exception>
     public static ClustalWMatrixFile Parse(string text, Func<string, string>? readMatrixFile = null, string name = "USER")
+        => Read(text, readMatrixFile is null ? null : n => readMatrixFile(n), name, null);
+
+    /// <summary>
+    /// <see cref="Parse"/> that also reports the error stream of <c>SubMatrix::readMatrixSeries</c> (see <see cref="ClustalWUserMatrix.Read"/>): the messages of the series file, of every member matrix (a member file that is not
+    /// there is "cannot open", then "Bad format in matrix file") and the note that more than ten entries are not read.
+    /// </summary>
+    /// <param name="text">Content of the file given to <c>-MATRIX</c>.</param>
+    /// <param name="readMatrixFile">Returns the content of a member file, null when the program cannot open it.</param>
+    /// <param name="name">The file name the program prints.</param>
+    /// <param name="stderr">Receives the lines of the error stream; null = not wanted.</param>
+    /// <param name="sideFiles">Receives the two files <c>SubMatrix::printInFormat</c> writes after every member matrix (<c>matrix.out</c>, <c>temp.out</c>: the last member read, as the program leaves them); null = not wanted.</param>
+    internal static ClustalWMatrixFile Read(string text, Func<string, string?>? readMatrixFile, string name, List<string>? stderr, Dictionary<string, string>? sideFiles = null)
     {
         ArgumentNullException.ThrowIfNull(text);
+        FormatException Refused(string programMessage, string message)
+        {
+            stderr?.Add(ClustalWUserMatrix.ErrorText(programMessage));
+            return new FormatException(message);
+        }
+
         var lines = ClustalWUserMatrix.SplitLines(text, name);
         int pos = 0;
         bool series = false;
@@ -345,7 +390,7 @@ public sealed record ClustalWMatrixFile(ClustalWUserMatrix? Matrix, IReadOnlyLis
         }
 
         if (!series)
-            return new ClustalWMatrixFile(ClustalWUserMatrix.Parse(text, name), null);
+            return new ClustalWMatrixFile(ClustalWUserMatrix.Read(text, name, stderr), null);
 
         if (readMatrixFile is null)
             throw new ArgumentException("A matrix series names matrix files; a reader for them is required.", nameof(readMatrixFile));
@@ -357,21 +402,79 @@ public sealed record ClustalWMatrixFile(ClustalWUserMatrix? Matrix, IReadOnlyLis
             if (ClustalWUserMatrix.IsCommentLine(line) || !line.StartsWith("MATRIX", StringComparison.Ordinal))
                 continue;
 
-            if (!TryScan(line.Substring(6), out int lower, out int upper, out string file))
-                throw new FormatException($"Bad format in file {name}.");
-            if (lower < 0 || lower > 100 || upper < 0 || upper > 100)
-                throw new FormatException($"Bad format in file {name}.");
+            if (!TryScan(line.Substring(6), out int lower, out int upper, out string file) || lower < 0 || lower > 100 || upper < 0 || upper > 100)
+                throw Refused($"Bad format in file {name}\n", $"Bad format in file {name}.");
             if (upper <= lower)
-                throw new FormatException($"In file {name}: lower limit is greater than upper ({lower}-{upper}).");
+                throw Refused($"in file {name}: lower limit is greater than upper ({lower}-{upper})\n", $"In file {name}: lower limit is greater than upper ({lower}-{upper}).");
 
-            entries.Add(new ClustalWMatrixSeriesEntry(lower, upper, ClustalWUserMatrix.Parse(readMatrixFile(file), file)));
+            string? memberText = readMatrixFile(file);
+            if (memberText is null)
+            {
+                stderr?.Add(ClustalWUserMatrix.ErrorText($"cannot open {file}"));
+                PrintInFormat(sideFiles, []);   // the vector of the member is still the 32 x 32 zeros it was created with
+                throw Refused($"Bad format in matrix file {file}\n", $"Cannot open the matrix file {file} of the series {name}.");
+            }
+
+            ClustalWUserMatrix member;
+            var stored = new List<short>();
+            try
+            {
+                member = ClustalWUserMatrix.Read(memberText, file, stderr, stored);
+            }
+            catch (FormatException e) when (stderr is not null && stderr.Count > 0 && stderr[^1].StartsWith("\n\nERROR: ", StringComparison.Ordinal))
+            {
+                PrintInFormat(sideFiles, stored);
+                stderr.Add(ClustalWUserMatrix.ErrorText($"Bad format in matrix file {file}\n"));
+                throw new FormatException(e.Message, e);
+            }
+
+            stored.Add(0);   // userMat.resize(ix1 + 1)
+            PrintInFormat(sideFiles, stored, true);
+
+            entries.Add(new ClustalWMatrixSeriesEntry(lower, upper, member));
             if (entries.Count >= MaxSeriesMatrices)
-                break;   // "The first 10 have been read in and will be used."
+            {
+                stderr?.Add($"The matrix series file has more entries than allowed in \na user defined series. The most that are allowed is {MaxSeriesMatrices}.\nThe first {MaxSeriesMatrices} have been read in and will be used.\n");
+                break;
+            }
         }
 
         if (entries.Count == 0)
-            throw new FormatException($"The series file {name} names no matrix (ClustalW would then use an uninitialised matrix).");
+            throw new FormatException($"The series file {name} names no matrix: ClustalW would read the uninitialised variable n there (the real program then exits with 1, ends with 0 or crashes, depending on the call), so there is no behaviour to reproduce.");
         return new ClustalWMatrixFile(null, entries);
+    }
+
+    /// <summary>The vector a member matrix has when <c>printInFormat</c> shows it: <c>NUMRES * NUMRES</c> zeros with the stored values in front, or (after <c>userMat.resize(ix1 + 1)</c>) only the stored values and a zero.</summary>
+    private static void PrintInFormat(Dictionary<string, string>? sideFiles, List<short> stored, bool resized = false)
+    {
+        if (sideFiles is null)
+            return;
+        var vector = new List<short>(stored);
+        while (!resized && vector.Count < ClustalWUserMatrix.HeaderLetterLimit * ClustalWUserMatrix.HeaderLetterLimit)
+            vector.Add(0);
+        var triangle = new StringBuilder("short matrix[]{\n");
+        int onLine = 1, soFar = 0;
+        string Cell(short v) => (v > 9 || v < 0 ? " " : "  ") + v.ToString(CultureInfo.InvariantCulture);
+        for (int i = 0; i < vector.Count; i++)
+        {
+            if (soFar == onLine)
+            {
+                triangle.Append('\n');
+                soFar = 0;
+                onLine++;
+            }
+
+            triangle.Append(Cell(vector[i])).Append(',');
+            soFar++;
+            if (i + 1 == vector.Count - 1)
+            {
+                triangle.Append(Cell(vector[i + 1])).Append("};\n");
+                break;
+            }
+        }
+
+        sideFiles["matrix.out"] = triangle.ToString();
+        sideFiles["temp.out"] = string.Concat(vector.Select(v => v.ToString(CultureInfo.InvariantCulture) + " "));
     }
 
     /// <summary>Reads the file given to <c>-MATRIX</c>; the matrix files of a series are opened relative to the working directory, as ClustalW does.</summary>

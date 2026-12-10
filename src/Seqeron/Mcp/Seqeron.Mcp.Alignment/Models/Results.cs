@@ -79,7 +79,7 @@ public record TCoffeeEvaluateResult(int AlignmentScore, int[] SequenceScores, in
 
 public record CoordinateAlignmentResult(string Text, string Format, int Count, string? MetadataJson = null, string? TargetsJson = null, string[]? Warnings = null);
 
-/// <summary>ClustalW 2.1 command: the files the program wrote (name to text), what it printed to the error stream (warnings of the command line; for -TREE / -BOOTSTRAP the lines of the run) and what it printed to the output stream (the lines of -TREE / -BOOTSTRAP: tree statistics, bootstrap seed, file names).</summary>
+/// <summary>ClustalW 2.1 command: the files the program wrote (name to text), what it printed to the error stream (warnings of the command line and of the run, one text each) and what it printed to the output stream (every command, the alignment commands included: banner, sequence list, progress text, tree statistics, bootstrap seed, names of the files created).</summary>
 public record ClustalWCommandResultDto(
     Dictionary<string, string> Files,
     string[] Messages,

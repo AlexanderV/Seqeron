@@ -79,7 +79,7 @@ public static partial class EmbossProgressiveAlignmentPrograms
         var env = EmbossRunEnvironment.Current;
         var ctx = EmbossProgramBase.Context("emma");
         ctx.InputType ??= "gapany";
-        if (env.MissingPrograms is { } missing && missing.Contains("clustalw", StringComparer.Ordinal))
+        if (!env.FindsProgram("clustalw"))
         {
             return EmbossProgramBase.Died(ctx, new EmbossAcdDieException(["Died: emma uses external program 'clustalw' which is not in the PATH or defined as EMBOSS_CLUSTALW\n     "]));
         }

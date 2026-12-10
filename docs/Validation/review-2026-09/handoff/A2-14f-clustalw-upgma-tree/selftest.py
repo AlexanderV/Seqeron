@@ -9,8 +9,13 @@ import sys, os
 infile = [a for a in sys.argv[1:] if a.upper().startswith('-INFILE=')]
 name = infile[0].split('=', 1)[1] if infile else sys.argv[1]
 base = name.rsplit('.', 1)[0] + '.' if '.' in name else name + '.'
-open(base + 'ph', 'w').write('(a:0.1,b:0.1);\\n')
-print('Phylogenetic tree file created:   [' + base + 'ph]')
+if any(a.upper() == '-ALIGN' for a in sys.argv[1:]):
+    open(base + 'aln', 'w').write('CLUSTAL 2.1 multiple sequence alignment\\n')
+    open(base + 'dnd', 'w').write('(a:0.1,b:0.1);\\n')
+    print('CLUSTAL-Alignment file created  [' + base + 'aln]')
+else:
+    open(base + 'ph', 'w').write('(a:0.1,b:0.1);\\n')
+    print('Phylogenetic tree file created:   [' + base + 'ph]')
 '''
 CRASH = '#!/usr/bin/env python3\nimport os, signal\nos.kill(os.getpid(), signal.SIGSEGV)\n'
 RANDOM = OK + 'import random\nprint(random.random())\n'
@@ -37,13 +42,15 @@ def main():
         rows = [json.loads(l) for l in gzip.open(os.path.join(o1, 'clustalw_upgma_tree_oracle.jsonl.gz'), 'rt')]
         assert len(rows) == 6 and all(x['rc'] == 0 and 'ph' in ''.join(x['out']) for x in rows), rows[:1]
         assert {'id', 'group', 'mode', 'args', 'files', 'stdout', 'stderr', 'rc', 'out'} <= set(rows[0])
-        assert open(os.path.join(o1, 'SUMMARY.txt')).read().startswith('6 oracle rows of 6 sets')
+        arows = [json.loads(l) for l in gzip.open(os.path.join(o1, 'clustalw_upgma_align_oracle.jsonl.gz'), 'rt')]
+        assert len(arows) == 6 and all(x['rc'] == 0 for x in arows) and all(x['group'].startswith('upgma') for x in arows), arows[:1]
+        assert open(os.path.join(o1, 'SUMMARY.txt')).read().startswith('12 oracle rows of 12 sets')
         o2 = os.path.join(d, 'o2')
         r = run(crash, o2)
         assert 'PREFLIGHT FAILED' in r.stdout and not os.path.exists(os.path.join(o2, 'clustalw_upgma_tree_oracle.jsonl.gz')), r.stdout
         o3 = os.path.join(d, 'o3')
         r = run(rnd, o3)
-        assert 'preflight ok' not in r.stdout or open(os.path.join(o3, 'nondeterministic.txt')).read().count('nondeterministic') == 6, r.stdout
+        assert 'preflight ok' not in r.stdout or open(os.path.join(o3, 'nondeterministic.txt')).read().count('nondeterministic') == 12, r.stdout
         o4 = os.path.join(d, 'o4')
         r = run(os.path.join(d, 'missing'), o4)
         assert 'PREFLIGHT FAILED' in r.stdout
@@ -53,7 +60,15 @@ def main():
         groups[c['group']] = groups.get(c['group'], 0) + 1
         assert any(a.upper() == '-TREE' for a in c['args']) and any(a.upper() == '-CLUSTERING=UPGMA' for a in c['args']), c['id']
     assert len(groups) == 6 and all(n == 300 for n in groups.values()), groups
-    print('selftest ok:', groups)
+    align = [json.loads(l) for l in gzip.open(os.path.join(HERE, 'inputs', 'cases_align.jsonl.gz'), 'rt')]
+    agroups, ids = {}, set()
+    for c in align:
+        agroups[c['group']] = agroups.get(c['group'], 0) + 1
+        ids.add(c['id'])
+        assert sum(a.upper() == '-CLUSTERING=UPGMA' for a in c['args']) == 1 and not any(a.upper().startswith('-CLUSTERING=') and a.upper() != '-CLUSTERING=UPGMA' for a in c['args']), c['id']
+        assert not any(a.upper() in ('-TREE', '-BOOTSTRAP') or a.upper().startswith('-BOOTSTRAP=') for a in c['args']), c['id']
+    assert len(agroups) == 7 and all(n == 300 for n in agroups.values()) and len(ids) == 2100, agroups
+    print('selftest ok:', groups, agroups)
 
 
 if __name__ == '__main__':

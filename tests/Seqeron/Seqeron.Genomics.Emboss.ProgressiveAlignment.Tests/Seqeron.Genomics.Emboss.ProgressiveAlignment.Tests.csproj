@@ -38,6 +38,8 @@
     <!-- ALIGN-MULTI-001 (B09 WP110, F417): the EMBOSS 6.6.0 program emma (the wrapper of clustalw) on real runs, stdout / stderr / exit status / files, every run twice and byte-compared;
          scripts/alignment/generate_emboss_prog_wp110_oracle.py (faked clock and process id: scripts/alignment/faketime.c). -->
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_emma_oracle.jsonl.gz" />
+    <!-- B09 WP110b (F423): the same program with the environment variable EMBOSS_CLUSTALW set (EMMA_CLUSTALW_ENV=1 scripts/alignment/generate_emboss_prog_wp110_oracle.py). -->
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_emma_clustalw_env_oracle.jsonl.gz" />
   </ItemGroup>
 
   <ItemGroup>

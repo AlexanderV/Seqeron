@@ -137,8 +137,10 @@ public sealed record ClustalWTreeOptions(
 /// <param name="PartialPreRead">With an error: the messages the program printed before it read the input file.</param>
 /// <param name="ProfilesBeforeError">With an error the program meets after it has read the profile files: their names.</param>
 /// <param name="PartialOutput">With an error after the reading: the output-stream messages of the options handled before the error.</param>
+/// <param name="SideFiles">The files the program writes while it sets the options (<c>matrix.out</c>, <c>temp.out</c> of a matrix series), with or without an error after them.</param>
 public sealed record ClustalWStagedParse(ClustalWCommand? Command, string? ErrorText, bool ErrorBeforeRead, string? InFile, ClustalWSequenceType? Type, string? TypeAnnouncement, string? TypeMessage, bool Quiet,
-    IReadOnlyList<string>? PartialMessages = null, IReadOnlyList<string>? PartialOutput = null, IReadOnlyList<string>? PartialPreRead = null, (string? Profile1, string? Profile2)? ProfilesBeforeError = null);
+    IReadOnlyList<string>? PartialMessages = null, IReadOnlyList<string>? PartialOutput = null, IReadOnlyList<string>? PartialPreRead = null, (string? Profile1, string? Profile2)? ProfilesBeforeError = null,
+    IReadOnlyDictionary<string, string>? SideFiles = null);
 
 /// <summary>
 /// The command line of ClustalW 2.1 (<c>CommandLineParser::checkParam</c> / <c>parseParams</c> / <c>setOptionalParam</c>): option names are case-insensitive, <c>-</c> or <c>/</c> starts an option, values follow <c>=</c>;
@@ -172,7 +174,7 @@ public static class ClustalWCommandLine
         foreach (string? name in new[] { staged.Command?.Run.UseTreeName, staged.Command?.Run.UseTree1Name, staged.Command?.Run.UseTree2Name })
         {
             if (name != null)
-                ReadFile(files, name);   // the strict reading: a guide-tree file that is not among the files is refused (Execute lets the program print its own messages for it)
+                EnsureFileGiven(files, name);   // the strict reading: a guide-tree file that is not among the files is refused (Execute lets the program print its own messages for it)
         }
 
         if (staged.Command != null)
@@ -193,18 +195,20 @@ public static class ClustalWCommandLine
         try
         {
             var command = ParseCore(arguments, files, state);
-            return new ClustalWStagedParse(command, null, false, state.InFile, state.Type, state.TypeAnnouncement, state.TypeMessage, state.Quiet);
+            return new ClustalWStagedParse(command, null, false, state.InFile, state.Type, state.TypeAnnouncement, state.TypeMessage, state.Quiet, SideFiles: state.SideFiles);
         }
-        catch (ArgumentException e) when (e.ParamName != "files" || e.Message.StartsWith("Error:", StringComparison.Ordinal) || e.Message.StartsWith(MatrixNotFoundMarker, StringComparison.Ordinal))
+        catch (ArgumentException e) when (e.ParamName != "files" || e.Message.StartsWith("Error:", StringComparison.Ordinal) || e.Message.StartsWith(MatrixNotFoundMarker, StringComparison.Ordinal) || e.Message.StartsWith(MatrixRefusalMark, StringComparison.Ordinal))
         {
             string message = string.IsNullOrEmpty(e.ParamName) ? e.Message : e.Message.Replace($" (Parameter '{e.ParamName}')", "", StringComparison.Ordinal);
             bool before = message.StartsWith("Error: ", StringComparison.Ordinal) || message == "Bad sequence file name";
             string text;
-            if (message.StartsWith(MatrixNotFoundMarker, StringComparison.Ordinal))
+            if (message.StartsWith(MatrixRefusalMark, StringComparison.Ordinal))
+                text = message[MatrixRefusalMark.Length..];
+            else if (message.StartsWith(MatrixNotFoundMarker, StringComparison.Ordinal))
                 text = message + "\n\n";
             else
                 text = (message.StartsWith("Error: ", StringComparison.Ordinal) ? "" : "ERROR: ") + message + "\n";
-            return new ClustalWStagedParse(null, text, before, state.InFile, state.Type, state.TypeAnnouncement, state.TypeMessage, state.Quiet, state.Post, state.PostOutput, state.Pre, state.AfterProfiles ? (state.Profile1, state.Profile2) : null);
+            return new ClustalWStagedParse(null, text, before, state.InFile, state.Type, state.TypeAnnouncement, state.TypeMessage, state.Quiet, state.Post, state.PostOutput, state.Pre, state.AfterProfiles ? (state.Profile1, state.Profile2) : null, state.SideFiles);
         }
     }
 
@@ -221,6 +225,7 @@ public static class ClustalWCommandLine
         public string? Profile2;
         public List<string>? Post;
         public List<string>? PostOutput;
+        public readonly Dictionary<string, string> SideFiles = new(StringComparer.Ordinal);
     }
 
     internal const string DnaMessageMark = "\u0001D";
@@ -454,7 +459,7 @@ public static class ClustalWCommandLine
             if (TryProteinPairwiseMatrix(lower, out var pm))
                 protein = protein with { Pairwise = protein.Pairwise with { Matrix = pm } };
             else
-                protein = protein with { Pairwise = protein.Pairwise with { UserMatrix = ParseMatrixFile(files, pwm) } };
+                protein = protein with { Pairwise = protein.Pairwise with { UserMatrix = ParseMatrixFile(files, pwm, messages) } };
         }
 
         if (flags.TryGetValue("matrix", out var mat) && mat.Length > 0)
@@ -466,7 +471,7 @@ public static class ClustalWCommandLine
             }
             else
             {
-                var parsed = ParseMatrixSeries(files, mat);
+                var parsed = ParseMatrixSeries(files, mat, messages, state.SideFiles);
                 protein = protein with { UserMatrix = parsed.Matrix, UserMatrixSeries = parsed.Series };
             }
         }
@@ -477,7 +482,7 @@ public static class ClustalWCommandLine
             if (lower is "iub" or "clustalw")
                 dna = dna with { PairwiseDnaMatrix = lower == "iub" ? ClustalWDnaMatrix.Iub : ClustalWDnaMatrix.Clustalw };
             else
-                dna = dna with { PairwiseUserDnaMatrix = ParseMatrixFile(files, pwd), UserDnaMatrixUse = ClustalWUserDnaMatrixUse.CommandLine };
+                dna = dna with { PairwiseUserDnaMatrix = ParseMatrixFile(files, pwd, messages), UserDnaMatrixUse = ClustalWUserDnaMatrixUse.CommandLine };
         }
 
         if (flags.TryGetValue("dnamatrix", out var dm) && dm.Length > 0)
@@ -486,7 +491,7 @@ public static class ClustalWCommandLine
             if (lower is "iub" or "clustalw")
                 dna = dna with { DnaMatrix = lower == "iub" ? ClustalWDnaMatrix.Iub : ClustalWDnaMatrix.Clustalw };
             else
-                dna = dna with { UserDnaMatrix = ParseMatrixFile(files, dm), UserDnaMatrixUse = ClustalWUserDnaMatrixUse.CommandLine };
+                dna = dna with { UserDnaMatrix = ParseMatrixFile(files, dm, messages), UserDnaMatrixUse = ClustalWUserDnaMatrixUse.CommandLine };
         }
 
         if (flags.TryGetValue("maxdiv", out var maxdiv))
@@ -782,11 +787,10 @@ public static class ClustalWCommandLine
     private static string ReadTreeFile(IReadOnlyDictionary<string, string>? files, string name)
         => files != null && files.TryGetValue(name, out var text) ? text : "";
 
-    private static string ReadFile(IReadOnlyDictionary<string, string>? files, string name)
+    private static void EnsureFileGiven(IReadOnlyDictionary<string, string>? files, string name)
     {
-        if (files != null && files.TryGetValue(name, out var text))
-            return text;
-        throw new ArgumentException($"Cannot open file [{name}]: its text is not among the files given.", nameof(files));
+        if (files == null || !files.ContainsKey(name))
+            throw new ArgumentException($"Cannot open file [{name}]: its text is not among the files given.", nameof(files));
     }
 
     // a matrix name that is no built-in matrix is the name of a file; the program looks for it when it sets the options (after the input file is read, before the profiles) and stops at once when it is not there
@@ -799,28 +803,47 @@ public static class ClustalWCommandLine
 
     private const string MatrixNotFoundMarker = "\n\nERROR: ";
 
-    private static ClustalWUserMatrix ParseMatrixFile(IReadOnlyDictionary<string, string>? files, string name)
+    // what the program prints to the error stream when it refuses a matrix file (SubMatrix::readUserMatrix / readMatrixSeries: the whole text, after the warnings that came before it)
+    private const string MatrixRefusalMark = "\u0002";
+
+    private static ClustalWUserMatrix ParseMatrixFile(IReadOnlyDictionary<string, string>? files, string name, List<string> messages)
     {
+        var stderr = new List<string>();
         try
         {
-            return ClustalWUserMatrix.Parse(ReadMatrixText(files, name), name);
+            var matrix = ClustalWUserMatrix.Read(ReadMatrixText(files, name), name, stderr);
+            messages.AddRange(stderr);
+            return matrix;
         }
         catch (FormatException e)
         {
-            throw new ArgumentException(e.Message, nameof(files), e);
+            throw MatrixRefusal(e, stderr, messages, files);
         }
     }
 
-    private static ClustalWMatrixFile ParseMatrixSeries(IReadOnlyDictionary<string, string>? files, string name)
+    private static ClustalWMatrixFile ParseMatrixSeries(IReadOnlyDictionary<string, string>? files, string name, List<string> messages, Dictionary<string, string> sideFiles)
     {
+        var stderr = new List<string>();
         try
         {
-            return ClustalWMatrixFile.Parse(ReadMatrixText(files, name), n => ReadFile(files, n), name);
+            var matrix = ClustalWMatrixFile.Read(ReadMatrixText(files, name), n => files != null && files.TryGetValue(n, out var text) ? text : null, name, stderr, sideFiles);
+            messages.AddRange(stderr);
+            return matrix;
         }
         catch (FormatException e)
         {
-            throw new ArgumentException(e.Message, nameof(files), e);
+            throw MatrixRefusal(e, stderr, messages, files);
         }
+    }
+
+    // the warnings before the refusal are messages of the run; the error text (one or two errors at the end) stops it: the command line is refused with exactly that text. A failure the program does not report (it would crash) stays a plain refusal of the port.
+    private static ArgumentException MatrixRefusal(FormatException e, List<string> stderr, List<string> messages, IReadOnlyDictionary<string, string>? files)
+    {
+        int firstError = stderr.FindIndex(m => m.StartsWith("\n\nERROR: ", StringComparison.Ordinal));
+        if (firstError < 0)
+            return new ArgumentException(e.Message, nameof(files), e);
+        messages.AddRange(stderr.Take(firstError));
+        return new ArgumentException(MatrixRefusalMark + string.Concat(stderr.Skip(firstError)), nameof(files), e);
     }
 
     private static bool TryProteinPairwiseMatrix(string name, out ClustalWPairwiseMatrix matrix)

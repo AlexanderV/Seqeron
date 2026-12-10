@@ -19,12 +19,13 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 public class EmbossEmma_Oracle_Tests
 {
     private const string Resource = "Seqeron.Genomics.Tests.TestData.Alignment.emboss_prog_emma_oracle.jsonl.gz";
+    private const string EnvResource = "Seqeron.Genomics.Tests.TestData.Alignment.emboss_prog_emma_clustalw_env_oracle.jsonl.gz";
 
     private sealed record Row(JsonElement Json, int Id, List<string> Args, Dictionary<string, string> Files, int Rc, bool Refusal, EmbossRunEnvironment Environment);
 
-    private static IEnumerable<Row> Rows()
+    private static IEnumerable<Row> Rows(string resource = Resource)
     {
-        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(Resource) ?? throw new InvalidOperationException($"Embedded oracle '{Resource}' not found.");
+        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resource) ?? throw new InvalidOperationException($"Embedded oracle '{resource}' not found.");
         using var gz = new GZipStream(stream, CompressionMode.Decompress);
         using var reader = new StreamReader(gz);
         string? line;
@@ -39,6 +40,8 @@ public class EmbossEmma_Oracle_Tests
             {
                 ProcessId = j.TryGetProperty("pid", out var pid) ? pid.GetInt32() : null,
                 MissingPrograms = j.TryGetProperty("without", out var without) && without.ValueKind == JsonValueKind.String ? [without.GetString()!] : null,
+                ProgramCommands = j.TryGetProperty("emboss_clustalw", out var command) ? new Dictionary<string, string> { ["clustalw"] = command.GetString()! } : null,
+                ExecutablePrograms = j.TryGetProperty("executable", out var executable) ? executable.EnumerateArray().Select(x => x.GetString()!).ToList() : null,
             };
             yield return new Row(j, j.GetProperty("id").GetInt32(), j.GetProperty("args").EnumerateArray().Select(x => x.GetString()!).ToList(), files, rc, j.GetProperty("hang").GetBoolean() || rc < 0, env);
         }
@@ -64,9 +67,37 @@ public class EmbossEmma_Oracle_Tests
     [Test]
     public void Emma_EqualsTheInstalledProgram_AllRows()
     {
+        var (rows, aligned, died, withoutClustalw) = Compare(Resource);
+        Assert.That(rows, Is.GreaterThanOrEqualTo(200), "at least 200 real runs");
+        Assert.That(aligned, Is.GreaterThan(rows / 2), "runs that aligned");
+        Assert.That(died, Is.GreaterThan(5), "runs the program refuses (bad values, one sequence, no clustalw)");
+        Assert.That(withoutClustalw, Is.GreaterThan(0), "runs without clustalw in the PATH");
+    }
+
+    /// <summary>
+    /// B09 WP110b (F423): the variable <c>EMBOSS_CLUSTALW</c> names the command <c>emma</c> runs instead of <c>clustalw</c> (ajNamGetValueS in <c>ajSysFileWhich</c>, called by <c>acdSetAppl</c> for the <c>external:</c> program):
+    /// a second name of the program in the PATH, its absolute path, its own name, or a name that does not exist (the program dies although <c>clustalw</c> is in the PATH); with and without <c>clustalw</c> in the PATH. The rows of
+    /// TestData/Alignment/emboss_prog_emma_clustalw_env_oracle.jsonl.gz (EMMA_CLUSTALW_ENV=1 scripts/alignment/generate_emboss_prog_wp110_oracle.py), each run twice by the installed program, are reproduced byte for byte.
+    /// </summary>
+    [Test]
+    public void Emma_WithTheVariableEmbossClustalw_EqualsTheInstalledProgram()
+    {
+        var (rows, aligned, died, withoutClustalw) = Compare(EnvResource);
+        var all = Rows(EnvResource).ToList();
+        Assert.That(rows, Is.GreaterThanOrEqualTo(200), "at least 200 real runs");
+        Assert.That(all.Count(r => r.Environment.ProgramCommands is not null), Is.EqualTo(rows), "every row sets EMBOSS_CLUSTALW");
+        Assert.That(all.Count(r => r.Environment.ExecutablePrograms is { Count: > 0 } && r.Rc == 0), Is.GreaterThan(30), "runs that use a second name or the path of clustalw");
+        Assert.That(all.Count(r => r.Environment.ExecutablePrograms is { Count: 0 } && r.Rc == 1 && r.Json.GetProperty("err").GetString()!.Contains("defined as EMBOSS_CLUSTALW")), Is.GreaterThan(30), "runs on a command that does not exist");
+        Assert.That(withoutClustalw, Is.GreaterThan(10), "runs without clustalw in the PATH");
+        Assert.That(aligned, Is.GreaterThan(30));
+        Assert.That(died, Is.GreaterThan(30));
+    }
+
+    private static (int Rows, int Aligned, int Died, int WithoutClustalw) Compare(string resource)
+    {
         var failures = new List<string>();
         int rows = 0, aligned = 0, died = 0, refused = 0, withoutClustalw = 0;
-        foreach (var row in Rows())
+        foreach (var row in Rows(resource))
         {
             rows++;
             string id = $"row {row.Id} [{string.Join(' ', row.Args)}]";
@@ -115,10 +146,7 @@ public class EmbossEmma_Oracle_Tests
         }
 
         Assert.That(failures, Is.Empty, $"{failures.Count} of {rows}:\n" + string.Join("\n", failures.Take(12)));
-        Assert.That(rows, Is.GreaterThanOrEqualTo(200), "at least 200 real runs");
-        Assert.That(aligned, Is.GreaterThan(rows / 2), "runs that aligned");
-        Assert.That(died, Is.GreaterThan(5), "runs the program refuses (bad values, one sequence, no clustalw)");
-        Assert.That(withoutClustalw, Is.GreaterThan(0), "runs without clustalw in the PATH");
         _ = refused;
+        return (rows, aligned, died, withoutClustalw);
     }
 }

@@ -267,6 +267,9 @@ internal sealed class ClustalWProcess
     /// <summary>Only the files the run wrote.</summary>
     public Dictionary<string, string> Written { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>The exception of the port that stands for what the program printed when it refused the run (an input file it cannot read, a guide-tree file it rejects, an abort of the alignment): <see cref="ClustalWProgram.Run"/> throws it, <see cref="ClustalWProgram.Execute"/> only shows the text.</summary>
+    public Exception? Refusal { get; set; }
+
     /// <summary><c>UserParameters::getSeqName</c>: the input file read last (the output file of the program must not have its name).</summary>
     public string SeqName { get; set; }
 

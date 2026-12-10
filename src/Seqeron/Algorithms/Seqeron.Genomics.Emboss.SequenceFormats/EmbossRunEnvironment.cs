@@ -27,6 +27,27 @@ public sealed record EmbossRunEnvironment(DateTime? Now = null, int? Microsecond
     /// <summary>The external programs a run starts that are not in the <c>PATH</c> of the run (<c>emma</c> needs <c>clustalw</c>: without it the program dies at the start); null = all are found.</summary>
     public IReadOnlyCollection<string>? MissingPrograms { get; init; }
 
+    /// <summary>
+    /// The variables <c>EMBOSS_&lt;PROGRAM&gt;</c> of the run that name the command of an external program (<c>EMBOSS_CLUSTALW=cwalt</c>: <c>emma</c> runs <c>cwalt</c> instead of <c>clustalw</c>), by the name of the program (<c>clustalw</c>);
+    /// null = none is set. The program is found when the command is found: a command that is not <c>MissingPrograms</c> and is the program itself or is in <see cref="ExecutablePrograms"/>.
+    /// </summary>
+    public IReadOnlyDictionary<string, string>? ProgramCommands { get; init; }
+
+    /// <summary>The commands (a name in the <c>PATH</c> or a path) other than the external programs themselves that exist and are executable in the run (the value of <c>EMBOSS_CLUSTALW</c> names one of them); null = none.</summary>
+    public IReadOnlyCollection<string>? ExecutablePrograms { get; init; }
+
+    /// <summary>
+    /// <c>ajSysFileWhich</c> as <c>acdSetAppl</c> uses it for the <c>external:</c> programs of an application: the command is the value of <c>EMBOSS_&lt;PROGRAM&gt;</c> when it is set (<see cref="ProgramCommands"/>), else the program; it is found
+    /// when it is not in <see cref="MissingPrograms"/> and is the program itself or an <see cref="ExecutablePrograms"/> entry.
+    /// </summary>
+    public bool FindsProgram(string program)
+    {
+        string command = ProgramCommands is not null && ProgramCommands.TryGetValue(program, out string? named) ? named : program;
+        if (MissingPrograms is not null && MissingPrograms.Contains(command, StringComparer.Ordinal))
+            return false;
+        return command == program || (ExecutablePrograms is not null && ExecutablePrograms.Contains(command, StringComparer.Ordinal));
+    }
+
     /// <summary>The data directory of the Debian / Ubuntu package <c>emboss-data</c> 6.6.0.</summary>
     public const string DefaultDataDirectory = "/usr/share/EMBOSS/data/";
 

@@ -5,8 +5,10 @@
 The clock of the run is fixed (time() = the epoch of the row) and so is the process id (emma names its temporary files by it: FAKE_PID, scripts/alignment/faketime.c; the id of a row is in the row as `pid`);
 a row with `without` = clustalw is run with a PATH that holds only emma (clustalw is not found); every run is done twice and a row whose two runs differ is dropped.
 Most rows are real alignments (valid options, 2 to 8 related sequences); about a quarter carry the bad values the ACD library or clustalw refuses.
+With the environment variable EMMA_CLUSTALW_ENV=1 every row sets EMBOSS_CLUSTALW (B09 WP110b, F423): a second name of clustalw found in the PATH (`clustalw_link`), the absolute path of clustalw, the name `clustalw` itself, or the name of
+a program that does not exist (emma dies with the message about the missing program even though clustalw is in the PATH); some rows also have no clustalw in the PATH (`without`). The names that exist and are executable are in the row (`executable`).
 Usage: python3 scripts/alignment/generate_emboss_prog_wp110_oracle.py OUT.jsonl.gz [n=300] [seed]      (needs EMBOSS 6.6.0 and clustalw 2.1)"""
-import os, sys
+import os, shutil, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import emboss_prog_oracle_lib as L  # noqa: E402
 import generate_emboss_prog_seq_oracle as G  # noqa: E402
@@ -104,10 +106,30 @@ def gen_emma(rnd, i, d):
     return args, files, extra
 
 
+def gen_emma_env(rnd, i, d):
+    args, files, extra = gen_emma(rnd, i, d)
+    kind = rnd.choice(['link', 'link', 'abs', 'same', 'nosuch', 'nosuch'])
+    extra.pop('without', None)
+    if rnd.random() < 0.35:
+        extra['without'] = 'clustalw'
+    if kind == 'link':
+        extra.update(emboss_clustalw='cwalt', clustalw_link='cwalt', executable=['cwalt'])
+    elif kind == 'abs':
+        extra.update(emboss_clustalw=shutil.which('clustalw'), executable=[shutil.which('clustalw')])
+    elif kind == 'same':
+        extra.update(emboss_clustalw='clustalw', executable=[])
+    else:
+        extra.update(emboss_clustalw=rnd.choice(['nosuchprogram', '/nonexistent/clustalw', 'clustalw2', 'cwalt']), executable=[])
+    return args, files, extra
+
+
 def random_state(rnd):
     import random
     return random.Random(rnd.getrandbits(64))
 
 
 if __name__ == '__main__':
-    L.main('emma', gen_emma, 300, default_seed=20261710)
+    if os.environ.get('EMMA_CLUSTALW_ENV'):
+        L.main('emma', gen_emma_env, 240, default_seed=20261711)
+    else:
+        L.main('emma', gen_emma, 300, default_seed=20261710)

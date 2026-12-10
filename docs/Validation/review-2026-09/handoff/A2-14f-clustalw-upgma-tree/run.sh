@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One command: build the image (compiles ClustalW 2.1 from the Debian source), run the 1 800 sets of inputs/cases.jsonl.gz, zip ./out into ./returned/. Apple Silicon: the image is linux/amd64 (emulated).
+# One command: build the image (compiles ClustalW 2.1 from the Debian source), run the 1 800 + 2 100 sets of inputs/cases.jsonl.gz and inputs/cases_align.jsonl.gz, zip ./out into ./returned/. Apple Silicon: the image is linux/amd64 (emulated).
 set -euo pipefail
 cd "$(dirname "$0")"
 IMAGE=seqeron-clustalw-upgma-tree:2.1

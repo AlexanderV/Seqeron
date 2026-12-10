@@ -188,6 +188,14 @@ def main(prog, gen, default_n=300, default_seed=20261701, binary=None):
                 if not os.path.exists(os.path.join(nobin, binary or prog)):
                     os.symlink(shutil.which(binary or prog), os.path.join(nobin, binary or prog))
                 env['PATH'] = nobin
+            if 'emboss_clustalw' in extra:                             # EMBOSS_CLUSTALW: the command emma runs instead of `clustalw` (a name found in the PATH, a path, or something that does not exist)
+                env['EMBOSS_CLUSTALW'] = extra['emboss_clustalw']
+                if extra.get('clustalw_link'):                         # a second name of the program, in a PATH directory of its own
+                    alias = os.path.join(d, 'alias')
+                    os.makedirs(alias, exist_ok=True)
+                    if not os.path.exists(os.path.join(alias, extra['clustalw_link'])):
+                        os.symlink(shutil.which('clustalw'), os.path.join(alias, extra['clustalw_link']))
+                    env['PATH'] = alias + os.pathsep + env['PATH']
             rc, o, e, outfiles, hang = run(binary or prog, args, files, work, env=env, timetoday=extra.get('timetoday'), edata=extra.get('edata', False))
             rc2, o2, e2, outfiles2, hang2 = run(binary or prog, args, files, work, env=env, timetoday=extra.get('timetoday'), edata=extra.get('edata', False))
             if hang and rc == -9:

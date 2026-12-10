@@ -169,19 +169,25 @@ public static partial class ClustalWAligner
     /// <c>0.5 + (pcid - llimit) / ((ulimit - llimit) * 2.0)</c> (stored in a float: 0.5 at the lower, 1.0 at the upper limit).
     /// </summary>
     private static (IEnumerable<(int Row, int Column, short Value)> Cells, IReadOnlyList<int> Cross, int IntScale, float Scale) ClustalWChooseProfileMatrix(
-        ClustalWProfileMatrix matrix, bool negative, ClustalWUserMatrix? userMatrix, IReadOnlyList<ClustalWMatrixSeriesEntry>? userSeries, double pcid, int minLen, bool distanceTree = true)
+        ClustalWProfileMatrix matrix, bool negative, ClustalWUserMatrix? userMatrix, IReadOnlyList<ClustalWMatrixSeriesEntry>? userSeries, double pcid, int minLen, bool distanceTree = true, ClustalWProcess? process = null)
     {
         if (userSeries is { Count: > 0 })
         {
             int j = 0;
+            bool found = false;
             for (int i = 0; i < userSeries.Count; i++)
             {
                 if (pcid >= userSeries[i].LowerLimit && pcid <= userSeries[i].UpperLimit)
                 {
                     j = i;
+                    found = true;
                     break;
                 }
             }
+
+            // SubMatrix::getProfileAlignMatrix: no member covers the percent identity -> a warning (once per call) and the first matrix
+            if (!found)
+                process?.Warning($"\nSeries matrix not found for sequence percent identity = {(int)pcid}.\n(Using first matrix in series as a default.)\nThis alignment may not be optimal!\nSUGGESTION: Check your matrix series input file and try again.");
 
             var entry = userSeries[j];
             float scale = (float)(0.5 + (pcid - entry.LowerLimit) / ((entry.UpperLimit - entry.LowerLimit) * 2.0));

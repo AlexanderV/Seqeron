@@ -81,11 +81,13 @@ public static partial class ClustalWProgram
         }
         catch (ClustalWTreeFileException e)
         {
+            p.Refusal = e;
             PrintTreeProblem(p, e, TreeNameOf(cmd, e), files);
             return 0;
         }
-        catch (ClustalWAbortedException)
+        catch (ClustalWAbortedException e)
         {
+            p.Refusal = e;
             return 0;   // MSA::multiSeqAlign returned -1: Clustal::align leaves without output
         }
 
@@ -207,11 +209,13 @@ public static partial class ClustalWProgram
         }
         catch (ClustalWTreeFileException e)
         {
+            p.Refusal = e;
             PrintTreeProblem(p, e, TreeNameOf(cmd, e), files);
             return 0;
         }
-        catch (ClustalWAbortedException)
+        catch (ClustalWAbortedException e)
         {
+            p.Refusal = e;
             return 0;
         }
 
@@ -265,6 +269,7 @@ public static partial class ClustalWProgram
             }
             catch (ClustalWInputException e)
             {
+                p.Refusal = e;
                 if (e.Format.Length > 0 && !p.Quiet)
                     p.Out.Append("Sequence format is ").Append(e.Format).Append('\n');
                 p.Err.Append(e.ParserStderr);

@@ -120,6 +120,8 @@
     <EmbeddedResource Include="TestData\Alignment\clustalw_profile_formats_oracle.jsonl.gz" />
     <!-- B09 WP110 (R15-9b / R15-6b): the alignment commands as a process (progress text, files created, refusals), 300 runs per group; scripts/alignment/generate_clustalw_align_run_oracle.py. -->
     <EmbeddedResource Include="TestData\Alignment\clustalw_align_run_oracle.jsonl.gz" />
+    <!-- B09 WP110b (F420): damaged comparison-matrix files (warnings of unknown residues, "wrong format", series errors), 300 runs per group; scripts/alignment/generate_clustalw_matrix_files_oracle.py. -->
+    <EmbeddedResource Include="TestData\Alignment\clustalw_matrix_files_oracle.jsonl.gz" />
   </ItemGroup>
 
   <ItemGroup>

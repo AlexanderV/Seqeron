@@ -1201,7 +1201,7 @@ public static partial class ClustalWAligner
             len2 = (int)(len2 / (float)nseqs2);
 
             int minLen = Math.Min(len1, len2);
-            var (cells, cross, intScale, scale) = ClustalWChooseProfileMatrix(_o.Matrix, _o.NegativeMatrix, _o.UserMatrix, _o.UserMatrixSeries, pcid, minLen, _distanceTree);
+            var (cells, cross, intScale, scale) = ClustalWChooseProfileMatrix(_o.Matrix, _o.NegativeMatrix, _o.UserMatrix, _o.UserMatrixSeries, pcid, minLen, _distanceTree, Process);
             var (matrix, matAvgScore) = BuildClustalWProfileMatrix(cells, cross, intScale, _o.NegativeMatrix);
             _matrix = matrix;
 

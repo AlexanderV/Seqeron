@@ -91,5 +91,41 @@ public class ClustalWCommandToolTests
         Assert.Throws<ArgumentException>(() => MultipleAlignmentTools.ClustalWCommand(["-INFILE=missing.fa", "-TREE"], new Dictionary<string, string> { ["ex.fa"] = Fasta2 }));
     }
 
+    [Test]
+    public void Align_ReturnsTheStandardOutputOfTheProgram()
+    {
+        // B09 WP110b (F421): the progress text of the alignment commands is the standard output of the program (clustalw_align_run_oracle: 2 700 runs byte for byte)
+        var r = MultipleAlignmentTools.ClustalWCommand(["-INFILE=ex.fa", "-TYPE=DNA", "-ALIGN"], new Dictionary<string, string> { ["ex.fa"] = Fasta2 });
+        Assert.Multiple(() =>
+        {
+            Assert.That(r.Stdout, Does.StartWith("\n\n\n CLUSTAL 2.1 Multiple Sequence Alignments\n\n\nSequence type explicitly set to DNA\nSequence format is Pearson\nSequence 1: human"));
+            Assert.That(r.Stdout, Does.Contain("Start of Pairwise alignments\nAligning...\n\nSequences (1:2) Aligned. Score:  "));
+            Assert.That(r.Stdout, Does.Contain("Guide tree file created:   [ex.dnd]").And.Contain("Start of Multiple Alignment").And.Contain("Alignment Score "));
+            Assert.That(r.Stdout, Does.EndWith("CLUSTAL-Alignment file created  [ex.aln]\n\n"));
+            Assert.That(r.Messages, Is.Empty);
+        });
+    }
+
+    [Test]
+    public void MatrixFiles_WarningsAreMessages_AndErrorsAreToolErrors()
+    {
+        // B09 WP110b (F420): damaged comparison-matrix files as the installed clustalw 2.1 reads them (clustalw_matrix_files_oracle: 900 runs)
+        const string proteins = ">a\nMKVLAAGIVGLLLAQPSFA\n>b\nMKVLAAGIVGLLLAQPSFC\n>c\nMKVLTAGIVGLLLAQPSAA\n";
+        var files = new Dictionary<string, string>
+        {
+            ["p.fa"] = proteins,
+            ["warn.mat"] = "A R J N\nA 1 0 0 0 0\nR 0 1 0 0 0\nJ 0 0 1 0 0\nN 0 0 0 1 0\n* 0 0 0 0 0\n",
+            ["bad.mat"] = "# nothing\n",
+            ["series.mat"] = "CLUSTAL_SERIES\nMATRIX 0 50 missing.mat\n",
+        };
+        var warned = MultipleAlignmentTools.ClustalWCommand(["-INFILE=p.fa", "-TYPE=PROTEIN", "-ALIGN", "-MATRIX=warn.mat"], files);
+        Assert.That(warned.Messages, Does.Contain("WARNING: residue J in matrix warn.mat not recognised"));
+        Assert.That(warned.Stdout, Does.Contain("CLUSTAL-Alignment file created  [p.aln]"));
+        var wrong = Assert.Throws<ArgumentException>(() => MultipleAlignmentTools.ClustalWCommand(["-INFILE=p.fa", "-TYPE=PROTEIN", "-ALIGN", "-MATRIX=bad.mat"], files));
+        Assert.That(wrong!.Message, Does.Contain("ERROR: wrong format in matrix bad.mat"));
+        var series = Assert.Throws<ArgumentException>(() => MultipleAlignmentTools.ClustalWCommand(["-INFILE=p.fa", "-TYPE=PROTEIN", "-ALIGN", "-MATRIX=series.mat"], files));
+        Assert.That(series!.Message, Does.Contain("ERROR: cannot open missing.mat").And.Contain("Bad format in matrix file missing.mat"));
+    }
+
     private const string Fasta2 = ">human\nACGTACGTTTGACCAGTAGGCATCGATGGATTACA\n>chimp\nACGTACGATTGACCAGTAGCCATCGATGGATTACA\n>mouse\nACGTAGGATTGACCGTAGCCATCGATGGTTACAC\n>rat\nACGTAGGATTGACCGTAGCCATCGAAGGTTACAC\n";
 }
