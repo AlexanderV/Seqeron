@@ -1,0 +1,4 @@
+S2.15 G4 figure open10m (head fd797920 against the S1 head 56456a72, 9 rounds, arms S / Sn (null) / H, rotated by one place per round)
+G4.8 first_open_s (report): medians S 0.0166884 [0.013947 - 0.0217516], Sn 0.0161339, H 0.0162943 [0.0149877 - 0.0233189]; speed ratio S1 head vs head 1.0242 (per-round median 1.0242 [0.6430 - 1.3902]); null 1.0344 (per-round median 1.0789 [0.6995 - 1.4240])
+G4.8 first_query_s (report): medians S 0.00581079 [0.00471139 - 0.0072304], Sn 0.00541976, H 0.00530397 [0.00459987 - 0.00675353]; speed ratio S1 head vs head 1.0956 (per-round median 1.1411 [0.6976 - 1.3632]); null 1.0721 (per-round median 1.0037 [0.7020 - 1.4496])
+G4.8 warm_open_median_s (report): medians S 1.3405e-05 [1.257e-05 - 1.9302e-05], Sn 1.3787e-05, H 1.4592e-05 [1.3019e-05 - 1.7529e-05]; speed ratio S1 head vs head 0.9187 (per-round median 0.9341 [0.7528 - 1.3165]); null 0.9723 (per-round median 0.9586 [0.7876 - 1.5400])

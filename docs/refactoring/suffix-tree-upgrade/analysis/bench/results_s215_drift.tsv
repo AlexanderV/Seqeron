@@ -3,3 +3,13 @@
 2026-12-10T06:13:02Z	g1_end	libsais_dna_10m_build_s	0.3907	0.3210	0.3986	1.191	drift
 2026-12-10T06:20:57Z	g2_start	libsais_dna_10m_build_s	0.3925	0.3490	0.4151	1.197	drift
 2026-12-10T06:36:11Z	g2_end	libsais_dna_10m_build_s	0.4056	0.3812	0.4296	1.237	drift
+2026-12-10T06:40:24Z	g4_open10m_start	libsais_dna_10m_build_s	0.3626	0.3361	0.4033	1.105	drift
+2026-12-10T06:41:27Z	g4_open10m_end	libsais_dna_10m_build_s	0.3996	0.3693	0.4171	1.218	drift
+2026-12-10T06:43:51Z	g4_build10m_start	libsais_dna_10m_build_s	0.4035	0.3799	0.4179	1.230	drift
+2026-12-10T06:45:46Z	g4_build10m_end	libsais_dna_10m_build_s	0.3950	0.3764	0.4353	1.204	drift
+2026-12-10T06:48:11Z	g4_query10m_start	libsais_dna_10m_build_s	0.3901	0.3666	0.4711	1.189	drift
+2026-12-10T06:53:55Z	g4_query10m_end	libsais_dna_10m_build_s	0.4074	0.3478	0.4561	1.242	drift
+2026-12-10T06:56:09Z	g4_container100m_start	libsais_dna_10m_build_s	0.3686	0.3393	0.3846	1.124	drift
+2026-12-10T07:09:48Z	g4_container100m_end	libsais_dna_10m_build_s	0.4123	0.3707	0.4374	1.257	drift
+2026-12-10T07:12:15Z	g4_open10m_start	libsais_dna_10m_build_s	0.4368	0.4173	0.6074	1.332	drift
+2026-12-10T07:14:32Z	g4_open10m_end	libsais_dna_10m_build_s	0.4353	0.4270	0.4609	1.327	drift

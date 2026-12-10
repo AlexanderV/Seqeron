@@ -1,0 +1,5 @@
+S2.15 G4 figure build10m (head fd797920 against the S1 head 56456a72, 9 rounds, arms S / Sn (null) / H, rotated by one place per round)
+G4.1 build_total_s (time): medians S 0.971272 [0.897084 - 1.20427], Sn 1.08478, H 1.07554 [0.892688 - 1.1809]; speed ratio S1 head vs head 0.9031 (per-round median 1.0015 [0.7692 - 1.1591]); null 0.8954 (per-round median 1.0067 [0.7942 - 1.2321]) -> NOT MET (the null is below 0.97 too: flagged, not rescued)
+G4.4 index_bytes_core_per_char (size): medians S 10 [10 - 10], Sn 10, H 10 [10 - 10]; speed ratio S1 head vs head 1.0000 (per-round median 1.0000 [1.0000 - 1.0000]); null 1.0000 (per-round median 1.0000 [1.0000 - 1.0000]) -> MET
+G4.5 peak_rss_bytes_per_char (size): medians S 15.4141 [15.4087 - 15.4259], Sn 15.4169, H 15.4366 [15.4239 - 15.4481]; speed ratio S1 head vs head 0.9985 (per-round median 0.9987 [0.9977 - 0.9993]); null 0.9998 (per-round median 0.9998 [0.9992 - 1.0005]) -> MET
+check vector_match (check): medians S 1 [1 - 1], Sn 1, H 1 [1 - 1]; speed ratio S1 head vs head 1.0000 (per-round median 1.0000 [1.0000 - 1.0000]); null 1.0000 (per-round median 1.0000 [1.0000 - 1.0000])
