@@ -20,6 +20,7 @@ public class EmbossEmma_Oracle_Tests
 {
     private const string Resource = "Seqeron.Genomics.Tests.TestData.Alignment.emboss_prog_emma_oracle.jsonl.gz";
     private const string EnvResource = "Seqeron.Genomics.Tests.TestData.Alignment.emboss_prog_emma_clustalw_env_oracle.jsonl.gz";
+    private const string RcResource = "Seqeron.Genomics.Tests.TestData.Alignment.emboss_prog_emma_clustalw_rc_oracle.jsonl.gz";
 
     private sealed record Row(JsonElement Json, int Id, List<string> Args, Dictionary<string, string> Files, int Rc, bool Refusal, EmbossRunEnvironment Environment);
 
@@ -42,6 +43,8 @@ public class EmbossEmma_Oracle_Tests
                 MissingPrograms = j.TryGetProperty("without", out var without) && without.ValueKind == JsonValueKind.String ? [without.GetString()!] : null,
                 ProgramCommands = j.TryGetProperty("emboss_clustalw", out var command) ? new Dictionary<string, string> { ["clustalw"] = command.GetString()! } : null,
                 ExecutablePrograms = j.TryGetProperty("executable", out var executable) ? executable.EnumerateArray().Select(x => x.GetString()!).ToList() : null,
+                RcDirectory = j.TryGetProperty("rc_dir", out var rcDir) ? rcDir.GetString() : null,
+                RcHome = j.TryGetProperty("rchome_env", out var rcHome) ? rcHome.GetString() : null,
             };
             yield return new Row(j, j.GetProperty("id").GetInt32(), j.GetProperty("args").EnumerateArray().Select(x => x.GetString()!).ToList(), files, rc, j.GetProperty("hang").GetBoolean() || rc < 0, env);
         }
@@ -91,6 +94,29 @@ public class EmbossEmma_Oracle_Tests
         Assert.That(withoutClustalw, Is.GreaterThan(10), "runs without clustalw in the PATH");
         Assert.That(aligned, Is.GreaterThan(30));
         Assert.That(died, Is.GreaterThan(30));
+    }
+
+    /// <summary>
+    /// B09 WP110d (F434): the command of <c>clustalw</c> given by the configuration files the library reads (<c>ajNamInit</c>): <c>SET emboss_clustalw cwalt</c> (also <c>ENV</c> / <c>SETENV</c>, the variable without the prefix, quotes, <c>$name</c> values, comments,
+    /// <c>IF</c> / <c>IFDEF</c> blocks, wrong definitions that stop the program with <c>Died: Error(s) in configuration files</c>) in <c>$HOME/.embossrc</c> (the work directory), in <c>$EMBOSSRC/.embossrc</c> or in both, with <c>EMBOSS_RCHOME</c> switching the home
+    /// file off and with the environment variable <c>EMBOSS_CLUSTALW</c> set as well (it wins). Rows of TestData/Alignment/emboss_prog_emma_clustalw_rc_oracle.jsonl.gz (EMMA_CLUSTALW_RC=1 scripts/alignment/generate_emboss_prog_wp110_oracle.py), every run
+    /// twice with valgrind, reproduced byte for byte (the work directory is <c>&lt;WORK&gt;</c> in the messages).
+    /// </summary>
+    [Test]
+    public void Emma_WithTheCommandInTheConfigurationFiles_EqualsTheInstalledProgram()
+    {
+        var (rows, aligned, died, withoutClustalw) = Compare(RcResource);
+        var all = Rows(RcResource).ToList();
+        Assert.That(rows, Is.GreaterThanOrEqualTo(100), "at least 100 real runs");
+        Assert.That(all.Count(r => r.Files.ContainsKey(".embossrc") || r.Files.ContainsKey("rcdir/.embossrc")), Is.EqualTo(rows), "every row has a configuration file");
+        Assert.That(all.Count(r => r.Environment.RcDirectory is not null), Is.GreaterThan(20), "runs with EMBOSSRC");
+        Assert.That(all.Count(r => r.Environment.RcHome is not null), Is.GreaterThan(10), "runs with EMBOSS_RCHOME");
+        Assert.That(all.Count(r => r.Environment.ExecutablePrograms is { Count: > 0 } && r.Rc == 0), Is.GreaterThan(20), "runs that use the command of the file");
+        Assert.That(all.Count(r => r.Json.GetProperty("err").GetString()!.Contains("Error(s) in configuration files")), Is.GreaterThan(3), "runs the configuration files stop");
+        Assert.That(all.Count(r => r.Json.GetProperty("err").GetString()!.Contains("defined as EMBOSS_CLUSTALW")), Is.GreaterThan(20), "runs on a command that does not exist");
+        Assert.That(withoutClustalw, Is.GreaterThan(5), "runs without clustalw in the PATH");
+        Assert.That(aligned, Is.GreaterThan(20));
+        Assert.That(died, Is.GreaterThan(20));
     }
 
     private static (int Rows, int Aligned, int Died, int WithoutClustalw) Compare(string resource)

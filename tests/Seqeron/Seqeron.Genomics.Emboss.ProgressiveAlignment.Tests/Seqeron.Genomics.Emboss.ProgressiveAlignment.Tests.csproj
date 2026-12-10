@@ -40,6 +40,8 @@
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_emma_oracle.jsonl.gz" />
     <!-- B09 WP110b (F423): the same program with the environment variable EMBOSS_CLUSTALW set (EMMA_CLUSTALW_ENV=1 scripts/alignment/generate_emboss_prog_wp110_oracle.py). -->
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_emma_clustalw_env_oracle.jsonl.gz" />
+    <!-- B09 WP110d (F434): the command of clustalw in the configuration files (.embossrc of the home directory and of EMBOSSRC; EMMA_CLUSTALW_RC=1 scripts/alignment/generate_emboss_prog_wp110_oracle.py). -->
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_emma_clustalw_rc_oracle.jsonl.gz" />
   </ItemGroup>
 
   <ItemGroup>

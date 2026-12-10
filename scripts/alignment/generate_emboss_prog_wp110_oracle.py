@@ -7,6 +7,9 @@ a row with `without` = clustalw is run with a PATH that holds only emma (clustal
 Most rows are real alignments (valid options, 2 to 8 related sequences); about a quarter carry the bad values the ACD library or clustalw refuses.
 With the environment variable EMMA_CLUSTALW_ENV=1 every row sets EMBOSS_CLUSTALW (B09 WP110b, F423): a second name of clustalw found in the PATH (`clustalw_link`), the absolute path of clustalw, the name `clustalw` itself, or the name of
 a program that does not exist (emma dies with the message about the missing program even though clustalw is in the PATH); some rows also have no clustalw in the PATH (`without`). The names that exist and are executable are in the row (`executable`).
+With EMMA_CLUSTALW_RC=1 (B09 WP110d, F434) the command is given the other way, by the configuration files the library reads (ajNamInit / ajNamGetValueS): `SET emboss_clustalw cwalt` (also ENV / SETENV, the variable
+as `clustalw` without the prefix, quotes, `$name` values, comments, IF / IFDEF / ELSE / ENDIF blocks, wrong definitions that stop the program) in `$HOME/.embossrc` (HOME = the work directory), in `$EMBOSSRC/.embossrc` (a subdirectory) or
+both (the home file replaces the definitions of the other), with EMBOSS_RCHOME switching the home file off, and with the environment variable EMBOSS_CLUSTALW set as well (it wins). The work directory is `<WORK>` in the messages.
 Usage: python3 scripts/alignment/generate_emboss_prog_wp110_oracle.py OUT.jsonl.gz [n=300] [seed]      (needs EMBOSS 6.6.0 and clustalw 2.1)"""
 import os, shutil, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -123,13 +126,86 @@ def gen_emma_env(rnd, i, d):
     return args, files, extra
 
 
+RC_NAMES = ['emboss_clustalw', 'EMBOSS_CLUSTALW', 'Emboss_ClustalW', 'clustalw', 'CLUSTALW']
+
+
+def rc_definition(rnd, command, variant):
+    """the lines of a configuration file that define the command of clustalw (variant: how)"""
+    name = rnd.choice(RC_NAMES)
+    quote = rnd.choice(['', '', '"', "'"])
+    value = f'{quote}{command}{quote}'
+    word = rnd.choice(['SET', 'set', 'Set', 'ENV', 'env', 'SETENV'])
+    if variant == 'indirect':
+        return [f'{word} cwcommand {value}', f'{word} {name} $cwcommand']
+    if variant == 'if':
+        return [f'IF emboss_clustalw', f'{word} {name} {value}', 'ENDIF'] if rnd.random() < 0.5 else [f'IFDEF {rnd.choice(["emboss_standard", "nosuchvariable"])}', f'{word} {name} {value}', 'ELSE', f'{word} emboss_clustalw nosuchprogram', 'ENDIF']
+    if variant == 'twice':
+        return [f'{word} {name} nosuchprogram', f'{word} {rnd.choice(RC_NAMES)} {value}']
+    return [f'{word} {name} {value}']
+
+
+def gen_emma_rc(rnd, i, d):
+    args, files, extra = gen_emma(rnd, i, d)
+    extra.pop('without', None)
+    if rnd.random() < 0.3:
+        extra['without'] = 'clustalw'
+    extra['rc_home'] = True
+    kind = rnd.choice(['link', 'link', 'abs', 'same', 'nosuch', 'nosuch'])
+    if kind == 'link':
+        command = 'cwalt'
+        extra.update(clustalw_link='cwalt', executable=['cwalt'])
+    elif kind == 'abs':
+        command = shutil.which('clustalw')
+        extra.update(executable=[command])
+    elif kind == 'same':
+        command = 'clustalw'
+        extra.update(executable=[])
+    else:
+        command = rnd.choice(['nosuchprogram', '/nonexistent/clustalw', 'clustalw2', 'cwalt'])
+        extra.update(executable=[])
+    if rnd.random() < 0.3:                                              # the link exists in the PATH even if the file names another command
+        extra.setdefault('clustalw_link', 'cwalt')
+        extra['executable'] = sorted(set(extra['executable']) | {'cwalt'})
+    variant = rnd.choice(['plain'] * 5 + ['indirect', 'if', 'twice'])
+    where = rnd.choice(['home'] * 5 + ['dir', 'both', 'both-other'])
+    lines = rnd.choice([[], ['# the command of clustalw'], ['', '# comment', '']]) + rc_definition(rnd, command, variant)
+    if rnd.random() < 0.08:
+        lines.append(rnd.choice(['FOO bar', 'SET', 'SET onlyname', 'DBNAME', 'INCLUDE nosuchfile', 'ENDIF', 'ELSE']))      # a wrong definition: the library stops the program (or ignores the line)
+    text = '\n'.join(lines) + '\n'
+    other = '\n'.join(rc_definition(rnd, rnd.choice(['nosuchprogram', 'clustalw']), 'plain')) + '\n'
+    if where == 'home':
+        files['.embossrc'] = text
+    elif where == 'dir':
+        files['rcdir/.embossrc'] = text
+        extra['rc_dir'] = 'rcdir'
+    elif where == 'both':                                               # the home file is read last: it replaces the definition of the other file
+        files['rcdir/.embossrc'] = other
+        files['.embossrc'] = text
+        extra['rc_dir'] = 'rcdir'
+    else:                                                               # the directory file replaces nothing: the home file is read after it, so the definition of the directory file is the one that stays only if the home file does not set the variable
+        files['rcdir/.embossrc'] = text
+        files['.embossrc'] = '# nothing\n' if rnd.random() < 0.5 else 'SET unrelated 1\n'
+        extra['rc_dir'] = 'rcdir'
+    if rnd.random() < 0.15:
+        extra['rchome_env'] = rnd.choice(['N', 'Y', 'no', 'yes', '0', '1', 'false', 'true', '', 'x', 'F', '5'])
+    if rnd.random() < 0.12:                                             # the environment variable wins over the files
+        other_cmd = rnd.choice(['clustalw', 'nosuchprogram', 'cwalt'])
+        extra['emboss_clustalw'] = other_cmd
+        if other_cmd == 'cwalt':
+            extra.setdefault('clustalw_link', 'cwalt')
+            extra['executable'] = sorted(set(extra['executable']) | {'cwalt'})
+    return args, files, extra
+
+
 def random_state(rnd):
     import random
     return random.Random(rnd.getrandbits(64))
 
 
 if __name__ == '__main__':
-    if os.environ.get('EMMA_CLUSTALW_ENV'):
+    if os.environ.get('EMMA_CLUSTALW_RC'):
+        L.main('emma', gen_emma_rc, 240, default_seed=20261712)
+    elif os.environ.get('EMMA_CLUSTALW_ENV'):
         L.main('emma', gen_emma_env, 240, default_seed=20261711)
     else:
         L.main('emma', gen_emma, 300, default_seed=20261710)

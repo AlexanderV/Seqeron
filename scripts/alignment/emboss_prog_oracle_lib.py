@@ -84,8 +84,9 @@ def launcher(prog, edata):
     return NO_PROSITE + [prog] if edata else [prog]
 
 
-def run(prog, args, files, work, timeout=8, env=None, timetoday=None, edata=False):
+def run(prog, args, files, work, timeout=8, env=None, timetoday=None, edata=False, maskwork=False):
     """runs the program; returns (rc, stdout, stderr, outfiles, hang). timetoday: the value of the EMBOSS variable of that name (HOME = the work directory with a .embossrc that holds `SET timetoday "VALUE"`): the date of the run and seed 0.
+    maskwork: the work directory is replaced by <WORK> in the output (a configuration file the program names in a message: HOME = the work directory and, with EMBOSSRC, one of its subdirectories)
     edata: the run has the data directory WORK/edata/ (EMBOSS_DATA; its subdirectory PROSITE exists) and no PROSITE data of the installation; the work directory is cut from the paths of the output"""
     for nme in os.listdir(work):
         path = os.path.join(work, nme)
@@ -129,6 +130,9 @@ def run(prog, args, files, work, timeout=8, env=None, timetoday=None, edata=Fals
     out, err = outb.decode('latin-1'), errb.decode('latin-1')
     if edata:
         cut = lambda t: t.replace(work + '/', '')
+        out, err, outfiles = cut(out), cut(err), {k: cut(v) for k, v in outfiles.items()}
+    if maskwork:
+        cut = lambda t: t.replace(work, '<WORK>')
         out, err, outfiles = cut(out), cut(err), {k: cut(v) for k, v in outfiles.items()}
     return rc, out, err, outfiles, hang
 
@@ -190,14 +194,21 @@ def main(prog, gen, default_n=300, default_seed=20261701, binary=None):
                 env['PATH'] = nobin
             if 'emboss_clustalw' in extra:                             # EMBOSS_CLUSTALW: the command emma runs instead of `clustalw` (a name found in the PATH, a path, or something that does not exist)
                 env['EMBOSS_CLUSTALW'] = extra['emboss_clustalw']
-                if extra.get('clustalw_link'):                         # a second name of the program, in a PATH directory of its own
-                    alias = os.path.join(d, 'alias')
-                    os.makedirs(alias, exist_ok=True)
-                    if not os.path.exists(os.path.join(alias, extra['clustalw_link'])):
-                        os.symlink(shutil.which('clustalw'), os.path.join(alias, extra['clustalw_link']))
-                    env['PATH'] = alias + os.pathsep + env['PATH']
-            rc, o, e, outfiles, hang = run(binary or prog, args, files, work, env=env, timetoday=extra.get('timetoday'), edata=extra.get('edata', False))
-            rc2, o2, e2, outfiles2, hang2 = run(binary or prog, args, files, work, env=env, timetoday=extra.get('timetoday'), edata=extra.get('edata', False))
+            if extra.get('clustalw_link'):                             # a second name of the program, in a PATH directory of its own
+                alias = os.path.join(d, 'alias')
+                os.makedirs(alias, exist_ok=True)
+                if not os.path.exists(os.path.join(alias, extra['clustalw_link'])):
+                    os.symlink(shutil.which('clustalw'), os.path.join(alias, extra['clustalw_link']))
+                env['PATH'] = alias + os.pathsep + env['PATH']
+            maskwork = bool(extra.get('rc_home'))                      # the configuration files of the run: $HOME/.embossrc (HOME = the work directory), $EMBOSSRC/.embossrc (a subdirectory of it), EMBOSS_RCHOME
+            if maskwork:
+                env['HOME'] = work
+                if extra.get('rc_dir'):
+                    env['EMBOSSRC'] = os.path.join(work, extra['rc_dir'])
+                if 'rchome_env' in extra:
+                    env['EMBOSS_RCHOME'] = extra['rchome_env']
+            rc, o, e, outfiles, hang = run(binary or prog, args, files, work, env=env, timetoday=extra.get('timetoday'), edata=extra.get('edata', False), maskwork=maskwork)
+            rc2, o2, e2, outfiles2, hang2 = run(binary or prog, args, files, work, env=env, timetoday=extra.get('timetoday'), edata=extra.get('edata', False), maskwork=maskwork)
             if hang and rc == -9:
                 print('row', len(rows), 'timed out: dropped', args, file=sys.stderr)       # slow rather than defined (e.g. the 28 s of an NCBI header with two barred tokens): no row
                 continue

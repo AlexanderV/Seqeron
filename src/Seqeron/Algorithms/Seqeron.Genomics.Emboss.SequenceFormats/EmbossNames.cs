@@ -122,6 +122,27 @@ public sealed class EmbossNames
         return names;
     }
 
+    /// <summary>
+    /// The configuration of a run (<c>ajNamInit</c>): <c>emboss.standard</c> of the installation, then the user's files in the order the library reads them, each with its own name in the messages and its short name (<c>special</c> for the file
+    /// of the directory <c>EMBOSSRC</c>, <c>user</c> for <c>$HOME/.embossrc</c>); a later definition of a variable replaces an earlier one (B09 WP110d, F434).
+    /// </summary>
+    public static EmbossNames ParseFilesWithStandard(Func<string, string?>? files, IEnumerable<(string FileName, string ShortName, string Text)> texts)
+    {
+        var names = new EmbossNames { _files = files ?? (_ => null) };
+        names._vars["emboss_standard"] = "/usr/share/EMBOSS";
+        names._fileName = "emboss.standard";
+        names._shortName = "standard";
+        names.ProcessFile(EmbossDrcat.ReadResource("emboss.standard.gz"));
+        foreach (var (fileName, shortName, text) in texts)
+        {
+            names._fileName = fileName;
+            names._shortName = shortName;
+            names.ProcessFile(text);
+        }
+
+        return names;
+    }
+
     /// <summary>The names of the defined databases as defined (<c>ajNamListListDatabases</c>; the caller sorts them).</summary>
     public List<string> DatabaseNames() => [.. _databases.Values.Select(d => d.Name)];
 
@@ -839,7 +860,10 @@ public sealed class EmbossNames
                 }
 
                 _name = null;
-                _value = null;
+                // namListParse of a definition skipped by IF / IFDEF / ELSE frees the name and the attribute tables but not the value: the next SET / ALIAS finds the old value
+                // with its name, so it is saved with it (the first word after the name is taken as the next definition's value: dropped)
+                if (_ifNow || _parseType is not (ParseType.Env or ParseType.Alias))
+                    _value = null;
                 db = null;
                 svAttrs = null;
                 rsAttrs = null;

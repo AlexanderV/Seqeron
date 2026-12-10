@@ -37,12 +37,23 @@ public sealed record EmbossRunEnvironment(DateTime? Now = null, int? Microsecond
     public IReadOnlyCollection<string>? ExecutablePrograms { get; init; }
 
     /// <summary>
-    /// <c>ajSysFileWhich</c> as <c>acdSetAppl</c> uses it for the <c>external:</c> programs of an application: the command is the value of <c>EMBOSS_&lt;PROGRAM&gt;</c> when it is set (<see cref="ProgramCommands"/>), else the program; it is found
-    /// when it is not in <see cref="MissingPrograms"/> and is the program itself or an <see cref="ExecutablePrograms"/> entry.
+    /// The variable <c>EMBOSSRC</c> of the run: a directory of the files of the run (relative to the work directory, for example <c>rcdir</c>) whose <c>.embossrc</c> the library reads before the one of the home directory; null = the variable is not set.
     /// </summary>
-    public bool FindsProgram(string program)
+    public string? RcDirectory { get; init; }
+
+    /// <summary>The variable <c>EMBOSS_RCHOME</c>: whether the library reads <c>$HOME/.embossrc</c> (<c>ajStrToBool</c> of the value: anything but a true value switches the file off); null = the variable is not set (the file is read).</summary>
+    public string? RcHome { get; init; }
+
+    /// <summary>
+    /// <c>ajSysFileWhich</c> as <c>acdSetAppl</c> uses it for the <c>external:</c> programs of an application: the command is the value of <c>EMBOSS_&lt;PROGRAM&gt;</c> when it is set in the environment (<see cref="ProgramCommands"/>), else the variable of that name
+    /// (or, without the prefix, of the program's name) in the definitions of the configuration files (<paramref name="names"/>, <see cref="EmbossConfigurationFiles.Read"/>: <c>SET emboss_clustalw cwalt</c> in <c>.embossrc</c>; <c>ajNamGetValueS</c>), else the program;
+    /// it is found when it is not in <see cref="MissingPrograms"/> and is the program itself or an <see cref="ExecutablePrograms"/> entry.
+    /// </summary>
+    public bool FindsProgram(string program, EmbossNames? names = null)
     {
-        string command = ProgramCommands is not null && ProgramCommands.TryGetValue(program, out string? named) ? named : program;
+        string command = ProgramCommands is not null && ProgramCommands.TryGetValue(program, out string? named)
+            ? named
+            : names?.Variable("EMBOSS_" + program.ToUpperInvariant()) ?? names?.Variable(program) ?? program;
         if (MissingPrograms is not null && MissingPrograms.Contains(command, StringComparer.Ordinal))
             return false;
         return command == program || (ExecutablePrograms is not null && ExecutablePrograms.Contains(command, StringComparer.Ordinal));
