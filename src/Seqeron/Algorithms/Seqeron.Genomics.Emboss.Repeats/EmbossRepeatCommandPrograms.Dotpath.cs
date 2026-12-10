@@ -109,7 +109,7 @@ internal static partial class EmbossRepeatCommandPrograms
             float onefifth = xmargin * 0.2f;
             graph.TextAtmid(flen1 * 0.5f, 0.0f - (onefifth * 3.0f), graph.Yaxis ?? "");
             if (len1 == 0)
-                throw new InvalidOperationException("dotpath divides by the length of the first sequence (0): the reference program dies with SIGFPE.");
+                throw new InvalidOperationException("dotpath got a first sequence of length 0: the program's reader rejects zero-length sequences ('has zero length, ignored'), so this input cannot reach the dot plot.");
             if (len2 / len1 > 10)
             {
                 graph.Line(0.0f, 0.0f, 0.0f, 0.0f - ticklen);
@@ -132,7 +132,7 @@ internal static partial class EmbossRepeatCommandPrograms
             onefifth = ymargin * 0.2f;
             graph.TextAtlineJustify(0.0f - (onefifth * 4.0f), flen2 * 0.5f, 0.0f - (onefifth * 4.0f), flen2, graph.Xaxis ?? "");
             if (len2 == 0)
-                throw new InvalidOperationException("dotpath divides by the length of the second sequence (0): the reference program dies with SIGFPE.");
+                throw new InvalidOperationException("dotpath got a second sequence of length 0: the program's reader rejects zero-length sequences ('has zero length, ignored'), so this input cannot reach the dot plot.");
             if (len1 / len2 > 10)
             {
                 graph.Line(0.0f, 0.0f, 0.0f - ticklen, 0.0f);

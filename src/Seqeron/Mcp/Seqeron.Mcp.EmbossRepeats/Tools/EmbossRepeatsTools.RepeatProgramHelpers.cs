@@ -29,6 +29,9 @@ public partial class EmbossRepeatsTools
             args.AddRange(["-sformat", format]);
     }
 
+    // the main output of a graph program: its data file
+    private const string GraphDataFile = "*.dat";
+
     // a program with several outputs: the text of the main output (a file, or the standard output when it is "stdout") and the other files the program wrote
     private static EmbossProgramToolResult RunEmbossRepeatProgram(string program, List<string> args, IReadOnlyDictionary<string, string> files, string parameter, string main)
     {
@@ -38,6 +41,9 @@ public partial class EmbossRepeatsTools
             var messages = r.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries);
             if (r.ExitCode != 0)
                 throw new ArgumentException(string.Join("; ", messages), parameter);
+            // the data file of a graph program (dottup1.dat, or the name -goutfile / -gdirectory give it)
+            if (main == GraphDataFile)
+                main = r.Files.Keys.FirstOrDefault(k => k.EndsWith(".dat", StringComparison.Ordinal)) ?? main;
             var others = r.Files.Where(f => f.Key != main).ToDictionary(f => f.Key, f => f.Value);
             string text = r.Stdout;
             if (main != "stdout")

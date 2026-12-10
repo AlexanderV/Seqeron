@@ -14,7 +14,7 @@ EMBOSS 6.6.0 polydot: the all-against-all dot plots of a sequence set in one pic
 
 ## Description
 
-EMBOSS 6.6.0 polydot: the dot plots of every sequence of a set against every sequence (itself included) in one picture, each plot of the exact word matches of wordSize residues or more in a box (boxit), gap residues apart, with the names of the sequences and the table of the number of lines and points of every sequence; dumpFeatures also writes the matches of every pair as the feature tables of the two sequences (the file features.gff, or in the featureFormat). The picture is the data file of -graph data; the text of the tool result is that file polydot1.dat. The devices that draw with plplot are not ported. The ported program is refused (ArgumentException) with the message the program prints when it dies. VERIFICATION: standard output, error stream, exit status and files equal to the installed polydot 6.6.0 on the recorded runs of every option (see B09 F429). B09 WP110c, F429.
+EMBOSS 6.6.0 polydot: the dot plots of every sequence of a set against every sequence (itself included) in one picture, each plot of the exact word matches of wordSize residues or more in a box (boxit), gap residues apart, with the names of the sequences and the table of the number of lines and points of every sequence; dumpFeatures also writes the matches of every pair as the feature tables of the two sequences (the file features.gff, or in the featureFormat). The picture is the data file of -graph data; the text of the tool result is that file polydot1.dat. The devices that draw with plplot are not ported. The ported program is refused (ArgumentException) with the message the program prints when it dies. VERIFICATION: standard output, error stream, exit status and files equal to the installed polydot 6.6.0 on 340 recorded runs (200 with exit status 0, 140 refused by the program itself) of every option: sets of 1 - 6 nucleotide or protein sequences, word sizes, gap, -boxit, -dumpfeat with every feature output format and file name form, graph qualifiers (B09 F429). B09 WP110c, F429.
 
 ## Core Documentation Reference
 
@@ -33,7 +33,7 @@ EMBOSS 6.6.0 polydot: the dot plots of every sequence of a set against every seq
 | `featureFormat` | string | No | The feature output format (-offormat) of dumpFeatures: gff (default), gff3, embl, genbank, swiss, pir, ... |
 | `sequenceFormat` | string | No | The input format (-sformat); default: the program finds the format. |
 | `qualifiers` | string | No | Sequence input qualifiers as typed after the sequence on the command line: -sbegin -send -sreverse, -slower -supper -snucleotide -sprotein -scircular, -sid name, -sdbname db, -squick, -iquery query, -ioffset bytes. |
-| `graphQualifiers` | string | No | Graph qualifiers as typed on the command line: -gtitle T -gsubtitle T -gxtitle T -gytitle T -gdesc T -gdirectory DIR (the picture is written as the data file of -graph data; -goutfile is not available). |
+| `graphQualifiers` | string | No | Graph qualifiers as typed on the command line: -gtitle T -gsubtitle T -gxtitle T -gytitle T -gdesc T -gdirectory DIR (the picture is written as the data file of -graph data; -goutfile NAME names it NAME1.dat). |
 | `files` | object | No | More files by name (file name -> text) that the program may read (a file named by a USA, @file). |
 
 ## Output Schema

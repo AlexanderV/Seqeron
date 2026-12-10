@@ -14,7 +14,7 @@ EMBOSS 6.6.0 dottup: the word-match dot plot of two sequences, as the data file 
 
 ## Description
 
-EMBOSS 6.6.0 dottup: the exact word matches of two sequences (wordSize residues or more) drawn as the diagonal lines of a dot plot, in a box with ticks and the names of the sequences (boxit); stretch draws them on the non-proportional axes of the XY graph instead. The picture is the data file of -graph data (the first line gives the title, the window, then one line per drawing call: Line, Rectangle, Text1 / Text2 / Text3 / Textline with their coordinates, colour and size); the text of the tool result is that file dottup1.dat. The devices that draw with plplot (ps, png, svg, x11, ...) are not ported and the tool uses the data device. The ported program is refused (ArgumentException) with the message the program prints when it dies, and on the inputs on which the installed program ends in a signal (a first sequence with no word table is accepted; an empty range is refused). VERIFICATION: standard output, error stream, exit status and files equal to the installed dottup 6.6.0 on the recorded runs of every option (see B09 F427). B09 WP110c, F427.
+EMBOSS 6.6.0 dottup: the exact word matches of two sequences (wordSize residues or more) drawn as the diagonal lines of a dot plot, in a box with ticks and the names of the sequences (boxit); stretch draws them on the non-proportional axes of the XY graph instead. The picture is the data file of -graph data (the first line gives the title, the window, then one line per drawing call: Line, Rectangle, Text1 / Text2 / Text3 / Textline with their coordinates, colour and size); the text of the tool result is that file dottup1.dat. The devices that draw with plplot (ps, png, svg, x11, ...) are not ported and the tool uses the data device. The ported program is refused (ArgumentException) with the message the program prints when it dies. VERIFICATION: standard output, error stream, exit status and the data file equal to the installed dottup 6.6.0 on 340 recorded runs (195 with exit status 0, 145 refused by the program itself) of every option: word sizes, -stretch, -boxit, sequence ranges and reversal, the graph qualifiers, nucleotide and protein inputs of every format of seqret, sequences up to 10 times longer than the other (B09 F427). B09 WP110c, F427.
 
 ## Core Documentation Reference
 
@@ -33,7 +33,7 @@ EMBOSS 6.6.0 dottup: the exact word matches of two sequences (wordSize residues 
 | `formatA` | string | No | The input format of the first sequence (-sformat1); default: the program finds the format. |
 | `formatB` | string | No | The input format of the second sequence (-sformat2). |
 | `qualifiers` | string | No | Sequence input qualifiers with the number of the sequence (-sbegin1 -send1 -sreverse1 -slower1 ... for the first sequence, -sbegin2 ... for the second). |
-| `graphQualifiers` | string | No | Graph qualifiers as typed on the command line: -gtitle T -gsubtitle T -gxtitle T -gytitle T -gdesc T -gdirectory DIR (the picture is written as the data file of -graph data; -goutfile is not available). |
+| `graphQualifiers` | string | No | Graph qualifiers as typed on the command line: -gtitle T -gsubtitle T -gxtitle T -gytitle T -gdesc T -gdirectory DIR (the picture is written as the data file of -graph data; -goutfile NAME names it NAME1.dat). |
 | `files` | object | No | More files by name (file name -> text) that the program may read (a file named by a USA, @file). |
 
 ## Output Schema

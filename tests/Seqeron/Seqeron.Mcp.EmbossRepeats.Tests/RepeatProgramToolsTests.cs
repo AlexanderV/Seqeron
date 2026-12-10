@@ -91,6 +91,17 @@ public class RepeatProgramToolsTests
     }
 
     [Test]
+    public void Dottup_GoutfileNamesTheDataFile_WritesWhatTheInstalledProgramWrites()
+    {
+        var r = EmbossRepeatsTools.Dottup(">a first\nACGTAGGCTAGCTAGGATCGATCGGATCGATTTAGCCATCGAT\n", ">b second\nTTTACGTAGGCTAGCTAGGATCGATCGGATCGATTTAGCGGCC\n", wordSize: 6, graphQualifiers: "-goutfile pic");
+        Assert.Multiple(() =>
+        {
+            Assert.That(Norm(r.Text), Is.EqualTo("##Maintitle Dottup: fasta::asequence.dat:a vs fasta::bsequence.dat:b\n##Subtitle X\n##Graphic\n##Screen x1 -5.450000 y1 -5.450000 x2 49.450001 y2 49.450001\nLine x1 4.000000 y1 1.000000 x2 39.000000 y2 36.000000 colour 0\nLine x1 18.000000 y1 24.000000 x2 25.000000 y2 31.000000 colour 0\nLine x1 27.000000 y1 15.000000 x2 34.000000 y2 22.000000 colour 0\nLine x1 20.000000 y1 38.000000 x2 25.000000 y2 43.000000 colour 0\nLine x1 29.000000 y1 38.000000 x2 34.000000 y2 43.000000 colour 0\nRectangle x1 1.000000 y1 1.000000 x2 43.000000 y2 43.000000 colour 0\nText2 x1 22.500000 y1 -2.870000 colour 0 size 0.500000 b\nLine x1 1.000000 y1 1.000000 x2 1.000000 y2 0.355000 colour 0\nText2 x1 1.000000 y1 -0.290000 colour 0 size 0.500000 1\nLine x1 11.000000 y1 1.000000 x2 11.000000 y2 0.355000 colour 0\nText2 x1 11.000000 y1 -0.290000 colour 0 size 0.500000 11\nLine x1 21.000000 y1 1.000000 x2 21.000000 y2 0.355000 colour 0\nText2 x1 21.000000 y1 -0.290000 colour 0 size 0.500000 21\nLine x1 31.000000 y1 1.000000 x2 31.000000 y2 0.355000 colour 0\nText2 x1 31.000000 y1 -0.290000 colour 0 size 0.500000 31\nLine x1 41.000000 y1 1.000000 x2 41.000000 y2 0.355000 colour 0\nText2 x1 41.000000 y1 -0.290000 colour 0 size 0.500000 41\nTextline x1 -4.160000 y1 22.500000 x2 -4.160000 y2 44.000000 colour 0 size 0.500000 a\nLine x1 1.000000 y1 1.000000 x2 0.355000 y2 1.000000 colour 0\nText3 x1 -0.290000 y1 1.000000 colour 0 size 0.500000 1\nLine x1 1.000000 y1 11.000000 x2 0.355000 y2 11.000000 colour 0\nText3 x1 -0.290000 y1 11.000000 colour 0 size 0.500000 11\nLine x1 1.000000 y1 21.000000 x2 0.355000 y2 21.000000 colour 0\nText3 x1 -0.290000 y1 21.000000 colour 0 size 0.500000 21\nLine x1 1.000000 y1 31.000000 x2 0.355000 y2 31.000000 colour 0\nText3 x1 -0.290000 y1 31.000000 colour 0 size 0.500000 31\nLine x1 1.000000 y1 41.000000 x2 0.355000 y2 41.000000 colour 0\nText3 x1 -0.290000 y1 41.000000 colour 0 size 0.500000 41\n"));
+            Assert.That(r.Files, Is.Empty);
+        });
+    }
+
+    [Test]
     public void Dotpath_Defaults_WritesWhatTheInstalledProgramWrites()
     {
         var r = EmbossRepeatsTools.Dotpath(">a first\nACGTAGGCTAGCTAGGATCGATCGGATCGATTTAGCCATCGAT\n", ">b second\nTTTACGTAGGCTAGCTAGGATCGATCGGATCGATTTAGCGGCC\n", wordSize: 4);

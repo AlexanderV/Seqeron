@@ -14,7 +14,7 @@ EMBOSS 6.6.0 dotpath: the non-overlapping word-match dot plot of two sequences, 
 
 ## Description
 
-EMBOSS 6.6.0 dotpath: the exact word matches of two sequences (wordSize residues or more) reduced to the minimal set of non-overlapping matches (the longest match first, the parts of the others that lie in its dead zone cut away) and drawn as the lines of a dot plot, with the whole set in red first when overlaps is true; a box with ticks and the names of the sequences unless boxit is false. The picture is the data file of -graph data; the text of the tool result is that file dotpath1.dat. The devices that draw with plplot are not ported. The ported program is refused (ArgumentException) with the message the program prints when it dies, and on the inputs on which the installed program ends in a signal (a first sequence with no word table: the program reduces a list it never built). VERIFICATION: standard output, error stream, exit status and files equal to the installed dotpath 6.6.0 on the recorded runs of every option (see B09 F428). B09 WP110c, F428.
+EMBOSS 6.6.0 dotpath: the exact word matches of two sequences (wordSize residues or more) reduced to the minimal set of non-overlapping matches (the longest match first, the parts of the others that lie in its dead zone cut away) and drawn as the lines of a dot plot, with the whole set in red first when overlaps is true; a box with ticks and the names of the sequences unless boxit is false. The picture is the data file of -graph data; the text of the tool result is that file dotpath1.dat. The devices that draw with plplot are not ported. The ported program is refused (ArgumentException) with the message the program prints when it dies, and on the 20 recorded inputs on which the installed program ends in a segmentation fault (a first sequence shorter than the word size: the program reduces a list it never built). VERIFICATION: standard output, error stream, exit status and the data file equal to the installed dotpath 6.6.0 on 340 recorded runs (198 with exit status 0, 122 refused by the program itself, 20 refused for the signal) of every option (B09 F428). B09 WP110c, F428.
 
 ## Core Documentation Reference
 
@@ -33,7 +33,7 @@ EMBOSS 6.6.0 dotpath: the exact word matches of two sequences (wordSize residues
 | `formatA` | string | No | The input format of the first sequence (-sformat1); default: the program finds the format. |
 | `formatB` | string | No | The input format of the second sequence (-sformat2). |
 | `qualifiers` | string | No | Sequence input qualifiers with the number of the sequence (-sbegin1 -send1 -sreverse1 -slower1 ... for the first sequence, -sbegin2 ... for the second). |
-| `graphQualifiers` | string | No | Graph qualifiers as typed on the command line: -gtitle T -gsubtitle T -gxtitle T -gytitle T -gdesc T -gdirectory DIR (the picture is written as the data file of -graph data; -goutfile is not available). |
+| `graphQualifiers` | string | No | Graph qualifiers as typed on the command line: -gtitle T -gsubtitle T -gxtitle T -gytitle T -gdesc T -gdirectory DIR (the picture is written as the data file of -graph data; -goutfile NAME names it NAME1.dat). |
 | `files` | object | No | More files by name (file name -> text) that the program may read (a file named by a USA, @file). |
 
 ## Output Schema

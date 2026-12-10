@@ -85,7 +85,7 @@ internal static partial class EmbossRepeatCommandPrograms
         {
             t++;
             if (t >= PolydotTicks.Length)
-                throw new InvalidOperationException("The loop that chooses the tick gap of polydot runs past the end of its table (a sequence of more than 50 million residues): the reference program reads the memory behind the array and has no defined result.");
+                throw new InvalidOperationException("The loop that chooses the tick gap of polydot runs past the end of its table (a sequence of more than 50 million residues): the reference program would read behind the array (from its source; beyond what an oracle can run), so there is no defined result to equal.");
         }
 
         int tickgap = (int)PolydotTicks[t];

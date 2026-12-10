@@ -39,7 +39,7 @@ internal static partial class EmbossRepeatCommandPrograms
         {
             i++;
             if (i >= table.Length)
-                throw new InvalidOperationException("The loop that chooses the tick gap of the dot plot runs past the end of its table (a sequence of more than 50 million residues): the reference program reads the memory behind the array and has no defined result.");
+                throw new InvalidOperationException("The loop that chooses the tick gap of the dot plot runs past the end of its table (a sequence of more than 50 million residues): the reference program would read behind the array (from its source; beyond what an oracle can run), so there is no defined result to equal.");
         }
 
         return i;
@@ -157,7 +157,7 @@ internal static partial class EmbossRepeatCommandPrograms
             float onefifth = xmargin * 0.2f;
             graph.TextAtmid(fbegin1 + flen1 * 0.5f, fbegin1 - (onefifth * 3.0f), graph.Yaxis ?? "");
             if (len1 == 0)
-                throw new InvalidOperationException("dottup divides by the length of the first sequence (0): the reference program dies with SIGFPE.");
+                throw new InvalidOperationException("dottup got a first sequence of length 0: the program's reader rejects zero-length sequences ('has zero length, ignored'), so this input cannot reach the dot plot.");
             if (len2 / len1 > 10)
             {
                 graph.Line(fbegin1, fbegin2, fbegin1, fbegin2 - ticklen);
@@ -181,7 +181,7 @@ internal static partial class EmbossRepeatCommandPrograms
             // the second x of the label line is fbegin2 - ... in the program (not fbegin1)
             graph.TextAtlineJustify(fbegin1 - (onefifth * 4.0f), fbegin2 + flen2 * 0.5f, fbegin2 - (onefifth * 4.0f), fbegin2 + flen2, graph.Xaxis ?? "");
             if (len2 == 0)
-                throw new InvalidOperationException("dottup divides by the length of the second sequence (0): the reference program dies with SIGFPE.");
+                throw new InvalidOperationException("dottup got a second sequence of length 0: the program's reader rejects zero-length sequences ('has zero length, ignored'), so this input cannot reach the dot plot.");
             if (len1 / len2 > 10)
             {
                 graph.Line(fbegin1, fbegin2, fbegin1 - ticklen, fbegin2);
