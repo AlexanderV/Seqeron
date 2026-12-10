@@ -1,0 +1,54 @@
+06:18:36 G2 chain head fa5fe5c8 text /tmp/stbench/o39/dna_500m.txt base used 31883788288
+06:18:36 step 1 text
+06:18:37 text bytes 500000000 sha256 ee75f883b4ea8ba0753215047c4af62fc57be65790262e94024d83cd69e64691
+06:18:37 step 1 done; used 31883800576 bytes (base 31883788288)
+06:18:37 step 2 full build
+load 0.28 0.72 0.90 at 06:20:02Z
+load 0.28 0.72 0.90 at 06:20:02Z
+2026-12-10T06:20:57Z	g2_start	libsais_dna_10m_build_s	0.3925	0.3490	0.4151	1.197	drift
+06:23:00 full build rc=0: path=facade total_s=123.478311656 wall_s=123.492422781 file_size=6625019137 scratch_peak=6000000000 threads_used=4 rssanon_peak_mb=165.146624 
+06:23:00 leftovers in the work directory (deleted): 
+06:23:00 step 2 done; used 38508859392 bytes (base 31883788288)
+06:23:00 step 3 hash
+06:23:05 G2.3 container sha256 ab8da4b17cbf71226784d6214cd1707a03073fdbc33531c4f33e5c8358c6cfed length 6625019137 (reference ab8da4b17cbf71226784d6214cd1707a03073fdbc33531c4f33e5c8358c6cfed length 6625019137): MET
+06:23:05 step 3 done; used 38508859392 bytes (base 31883788288)
+06:23:05 step 4 sections
+06:23:25 G2.6 sections rc=0, crc ok 8, mismatches 0: MET
+06:23:25 step 4 done; used 38508863488 bytes (base 31883788288)
+06:23:25 step 5 sacheck
+06:24:31 G2.4 / G2.5 g2_sa_check rc=0: G2.4 sa_entries 500000000 differing 0 first_difference_index -1 container 0 libsais 0|G2.5 lcp_entries 500000000 differing 0 first_difference_index -1 container 0 libsais 0 max_lcp 28 (a value of 255 or more would need the overflow section)|RESULT NO DIFFERENCE|
+06:24:31 step 5 done; used 38508871680 bytes (base 31883788288)
+06:24:31 step 6 queries
+queries 1500 seed 20261210 sha256 30ab70ff4bd18e3e4a93cef97f2f0e90237b9d829b46fd083fbbc7b94adc5a50
+06:24:47 engine rc=0 answered, 0 errors
+oracle a: libsais SA of 500000000 symbols in 34.1 s
+oracle a: 1500 queries in 50.9 s
+oracle b: 1500 queries in 198.2 s
+queries 1500 (lengths 1 .. 1000), hits 1083, misses 417, sum of the counts 6315920071
+engine_vs_A mismatches 0
+engine_vs_B mismatches 0
+A_vs_B mismatches 0
+engine_paths mismatches 0
+RESULT NO MISMATCH
+06:28:57 step 6 done; used 38509264896 bytes (base 31883788288)
+06:28:57 step 7 structure
+open_n	500000000	symbols	dna_500m
+open_structure_s	169.206261609	s	dna_500m bitmap 62500008 bytes, buffers 59834972 bytes
+open_structure_scratch_peak_bytes	5998781880	bytes	dna_500m 2 scans of the suffix array; scratch in /tmp/stbench/s215/g2/structure_work
+open_seconds	170.730971897	s	dna_500m wall time of the open at the level, including the mapping
+open_rssanon_before_mb	3.95264	MB	dna_500m
+open_rssanon_peak_mb	139.829248	MB	dna_500m 8538 samples at 20 ms; NOT the gate of the build (320 MB), the structure pass holds a bitmap of n / 8 bytes
+open_result	ok		dna_500m
+structure rc=0 head fa5fe5c8
+06:31:47 step 7 done; used 38509277184 bytes (base 31883788288)
+06:31:47 step 8 delete the Full container
+06:31:51 step 8 done; used 31884247040 bytes (base 31883788288)
+06:31:51 step 9 core build
+load 0.27 1.42 1.42 at 06:33:27Z
+06:35:02 core build rc=0: path=facade total_s=95.435316935 wall_s=95.449973972 file_size=4625016065 scratch_peak=6000000000 rssanon_peak_mb=166.731776 
+06:35:16 Core: 7 sections crc ok, 0 mismatches; SA section sha256 core 63a3fa7f2ecf16aaf78dd841e07a86ab2f4db294333c3855156e06e2a5012973 full 63a3fa7f2ecf16aaf78dd841e07a86ab2f4db294333c3855156e06e2a5012973: EQUAL
+06:35:18 step 9 done; used 31884259328 bytes (base 31883788288)
+load 1.70 1.74 1.54 at 06:35:18Z
+2026-12-10T06:36:11Z	g2_end	libsais_dna_10m_build_s	0.4056	0.3812	0.4296	1.237	drift
+06:36:11 G2.8 disk: base 31883788288 bytes, peak 44508884992 bytes (+12625096704 = 12.63 GB), end 31884259328
+06:36:11 CHAIN rc_all=0

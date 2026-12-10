@@ -1,3 +1,5 @@
 2026-12-10T06:05:58Z	g1_start_launch_failed_before_the_first_build	libsais_dna_10m_build_s	0.4172	0.3374	0.4385	1.272	drift
 2026-12-10T06:08:24Z	g1_start	libsais_dna_10m_build_s	0.3561	0.3234	0.3972	1.086	ok
 2026-12-10T06:13:02Z	g1_end	libsais_dna_10m_build_s	0.3907	0.3210	0.3986	1.191	drift
+2026-12-10T06:20:57Z	g2_start	libsais_dna_10m_build_s	0.3925	0.3490	0.4151	1.197	drift
+2026-12-10T06:36:11Z	g2_end	libsais_dna_10m_build_s	0.4056	0.3812	0.4296	1.237	drift
