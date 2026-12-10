@@ -2,7 +2,7 @@
 
 **Units:** ALIGN-GLOBAL-001, ALIGN-LOCAL-001, ALIGN-MULTI-001 (audit A2-27 / A2-28 / A2-29, B09 F120 - F126).
 **Code:** `EmbossAlignmentWriter`, `EmbossAlignFormat`, `EmbossAlignOptions`, `EmbossPairAlignment`, `EmbossAlignedSequence` (`EmbossAlignmentTypes.cs`), `SequenceAligner.StretcherAlign`, `SequenceAligner.NeedleAlign`, `SequenceAligner.WaterAlign`.
-**MCP:** `write_alignment`, `needle_align`, `water_align`, `stretcher_align`, `matcher_program` (WP104, F395: `EmbossPairwisePrograms.MatcherProgram` with the program's integer penalties, `-alternatives`, sequence qualifiers and the formatted report; it had no tool before the reachability test of `Seqeron.Mcp.ProgramReachability.Tests` found it), `supermatcher_align`, `needleall_align`, `ksw2_extend`, and the `format` / `names` parameters of the pairwise and multiple-alignment tools.
+**MCP:** `write_alignment`, `needle_align`, `water_align`, `stretcher_align`, `aligncopy`, `aligncopypair`, `infoalign`, `cons`, `tranalign`, `extractalign`, `consambig_program` (WP109, F409 - F415: the programs `aligncopy` / `aligncopypair` / `extractalign` / `infoalign` / `cons` / `consambig` / `tranalign` of EMBOSS 6.6.0, 300 oracle rows each; `-aformat debug` only for the two copy programs), `matcher_program` (WP104, F395: `EmbossPairwisePrograms.MatcherProgram` with the program's integer penalties, `-alternatives`, sequence qualifiers and the formatted report; it had no tool before the reachability test of `Seqeron.Mcp.ProgramReachability.Tests` found it), `supermatcher_align`, `needleall_align`, `ksw2_extend`, and the `format` / `names` parameters of the pairwise and multiple-alignment tools.
 
 ## 1. EMBOSS `-aformat` writers (F120)
 
