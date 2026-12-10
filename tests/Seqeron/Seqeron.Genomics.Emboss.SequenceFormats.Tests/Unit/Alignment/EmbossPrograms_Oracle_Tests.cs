@@ -39,7 +39,7 @@ public class EmbossPrograms_Oracle_Tests
         int k = 0;
         while (k < actual.Length && k < expected.Length && actual[k] == expected[k])
             k++;
-        string Around(string t) => t.Substring(Math.Max(0, k - 20), Math.Min(t.Length, k + 30) - Math.Max(0, k - 20)).Replace("\n", "|");
+        string Around(string t) => t.Substring(Math.Max(0, k - 90), Math.Min(t.Length, k + 60) - Math.Max(0, k - 90)).Replace("\n", "|");
         return $"{k}: '{Around(actual)}' expected '{Around(expected)}'";
     }
 

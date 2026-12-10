@@ -73,7 +73,7 @@ public sealed class EmbossGraphData
 public sealed class EmbossGraphXy
 {
     // the table graphType[] of ajgraph.c of this build (X11 and the png / pdf drivers present): name, device, shows in the list of the devices (it has an open function)
-    private static readonly (string Name, string Device, bool Alias, bool Listed)[] Types =
+    internal static readonly (string Name, string Device, bool Alias, bool Listed)[] Types =
     [
         ("ps", "ps", false, true), ("postscript", "ps", true, true), ("hpgl", "lj_hpgl", false, true), ("hp7470", "hp7470", false, true), ("hp7580", "hp7580", false, true), ("meta", "plmeta", false, true),
         ("cps", "psc", false, true), ("colourps", "psc", true, true), ("x11", "xwin", false, true), ("xwindows", "xwin", true, true), ("tek", "tek4107t", false, true), ("tek4107t", "tek4107t", true, true),
@@ -98,6 +98,12 @@ public sealed class EmbossGraphXy
     /// <summary>The graphs of the object (<c>ajGraphDataReplace</c> / <c>ajGraphDataReplaceI</c>).</summary>
     public readonly List<EmbossGraphData> Graphs = [];
 
+    /// <summary>The objects of the graph itself (<c>Mainobj</c>: <c>ajGraphAddLine</c> ...), listed after the points as <c>GraphObjects</c>.</summary>
+    public readonly List<EmbossGraphObject> MainObjects = [];
+
+    /// <summary><c>ajGraphAddLine</c>.</summary>
+    public void AddLine(float x, float y, float x2, float y2, int colour) => MainObjects.Add(new EmbossGraphObject("Line", x, y, x2, y2, colour));
+
     private readonly List<string> _created = [];
     private readonly Dictionary<string, string> _files = [];
 
@@ -120,9 +126,32 @@ public sealed class EmbossGraphXy
     /// <returns>The graph; null when the value is refused (the messages are in <paramref name="context"/>).</returns>
     public static EmbossGraphXy? Create(string program, string value, int multi, EmbossFeatureReadContext context)
     {
+        int j = FindDevice(value, false, context);
+        if (j < 0)
+        {
+            DumpDevices(context);
+            context.Error($"Invalid XY graph value '{value}'");
+            return null;
+        }
+
+        return new EmbossGraphXy(program, Math.Max(1, multi)) { _kind = KindOf(j) };
+    }
+
+    /// <summary>The kind of the device number <paramref name="j"/> of the table: <c>data</c>, <c>bedgraph</c>, <c>none</c> (the null device) or the name of the plplot device.</summary>
+    internal static string KindOf(int j) => Types[j].Device is "null" ? "none" : Types[j].Name is "data" or "bedgraph" ? Types[j].Name : Types[j].Device;
+
+    /// <summary>
+    /// <c>ajGraphxySetDevicetype</c> / <c>ajGraphSetDevicetype</c>: the device of a name, an exact one or else the only one the name is a prefix of (the match ignores the case); a prefix of two is an error of the library (<c>Ambiguous graph device name</c>).
+    /// The XY graph takes every device of the table, the graph of <c>acdSetGraph</c> only the ones with an open function (<paramref name="openOnly"/>: not <c>das</c>, <c>wig</c> and <c>bedgraph</c>).
+    /// </summary>
+    /// <returns>The index in the table; -1 when there is none, -2 when the name is ambiguous.</returns>
+    internal static int FindDevice(string value, bool openOnly, EmbossFeatureReadContext context)
+    {
         int j = -1;
         for (int i = 0; i < Types.Length; i++)
         {
+            if (openOnly && !Types[i].Listed)
+                continue;
             string name = Types[i].Name;
             if (string.Equals(value, name, StringComparison.OrdinalIgnoreCase))
             {
@@ -140,24 +169,16 @@ public sealed class EmbossGraphXy
                 {
                     var aliases = Types.Where(t => value.Length <= t.Name.Length && t.Name.StartsWith(value, StringComparison.OrdinalIgnoreCase)).Select(t => t.Name);
                     context.Error($"Ambiguous graph device name '{value}' ({string.Join(", ", aliases)})");
-                    j = -2;
-                    break;
+                    return -2;
                 }
             }
         }
 
-        if (j < 0)
-        {
-            DumpDevices(context);
-            context.Error($"Invalid XY graph value '{value}'");
-            return null;
-        }
-
-        return new EmbossGraphXy(program, Math.Max(1, multi)) { _kind = Types[j].Device is "null" ? "none" : Types[j].Name is "data" or "bedgraph" ? Types[j].Name : Types[j].Device };
+        return j;
     }
 
     // ajGraphicsDumpDevices: ajUserDumpC / ajUser print on the error stream without a prefix
-    private static void DumpDevices(EmbossFeatureReadContext context)
+    internal static void DumpDevices(EmbossFeatureReadContext context)
     {
         context.Messages.Add("Devices allowed (with alternative names) are:-");
         foreach (var t in Types)
@@ -172,10 +193,12 @@ public sealed class EmbossGraphXy
     /// <summary><c>ajGraphSetOutdirS</c>: the directory is put in front of the output file name.</summary>
     public void SetOutdir(string dir)
     {
-        if (dir.Length == 0)
-            return;
-        OutputFile = (dir.EndsWith('/') ? dir : dir + "/") + OutputFile;
+        OutputFile = WithOutdir(OutputFile, dir);
     }
+
+    /// <summary><c>ajGraphSetOutdirS</c>: the directory (with its closing slash) in front of the name of the output file.</summary>
+    internal static string WithOutdir(string outputFile, string dir)
+        => dir.Length == 0 ? outputFile : (dir.EndsWith('/') ? dir : dir + "/") + outputFile;
 
     /// <summary><c>ajGraphSetOutfileS</c>.</summary>
     public void SetOutfile(string name)
@@ -257,13 +280,18 @@ public sealed class EmbossGraphXy
 
     private bool Open(string name, EmbossFeatureReadContext context, out StringBuilder? sb)
     {
-        sb = new StringBuilder();
+        sb = OpenOutput(name, ExistingDirectories, context) ? new StringBuilder() : null;
+        return sb is not null;
+    }
+
+    /// <summary><c>ajFileNewOutNameS</c> of the file of a graph: a name in a directory that does not exist is a warning of the library and the error of the graph (the file is not opened).</summary>
+    internal static bool OpenOutput(string name, IReadOnlyCollection<string>? existingDirectories, EmbossFeatureReadContext context)
+    {
         string? slash = name.Contains('/', StringComparison.Ordinal) ? name[..name.LastIndexOf('/')] : null;
-        if (slash is not null && !(ExistingDirectories?.Contains(slash) ?? true))
+        if (slash is not null && !(existingDirectories?.Contains(slash) ?? true))
         {
             context.Warn($"Failed to open output file '{name}' error:2 'No such file or directory'");
             context.Error($"Could not open graph file {name}\n");
-            sb = null;
             return false;
         }
 
@@ -320,7 +348,9 @@ public sealed class EmbossGraphXy
             o.Append("##DataObjects\n##Number ").Append(g.Objects.Count).Append('\n');
             foreach (var obj in g.Objects)
                 Obj(o, obj);
-            o.Append("##GraphObjects\n##Number 0\n");
+            o.Append("##GraphObjects\n##Number ").Append(MainObjects.Count).Append('\n');
+            foreach (var obj in MainObjects)
+                Obj(o, obj);
             _files[temp] = o.ToString();
         }
 

@@ -90,6 +90,8 @@
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_cutseq_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_dbtell_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_degapseq_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_dotpath_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_dottup_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_drfinddata_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_einverted_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_extractalign_oracle.jsonl.gz" />
@@ -118,6 +120,7 @@
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_patmatmotifs_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_plotcon_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_plotorf_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_polydot_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_prettyseq_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_prosextract_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_revseq_oracle.jsonl.gz" />

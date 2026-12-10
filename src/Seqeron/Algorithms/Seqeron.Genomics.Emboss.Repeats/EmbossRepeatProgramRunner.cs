@@ -13,6 +13,9 @@ public static class EmbossRepeatProgramRunner
     {
         ["palindrome"] = EmbossRepeatCommandPrograms.Palindrome,
         ["einverted"] = EmbossRepeatCommandPrograms.Einverted,
+        ["dottup"] = EmbossRepeatCommandPrograms.Dottup,
+        ["dotpath"] = EmbossRepeatCommandPrograms.Dotpath,
+        ["polydot"] = EmbossRepeatCommandPrograms.Polydot,
     };
 
     /// <summary>The programs of this assembly that can be run.</summary>

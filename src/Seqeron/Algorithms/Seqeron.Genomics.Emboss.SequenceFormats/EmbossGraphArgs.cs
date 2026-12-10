@@ -15,7 +15,8 @@ public static class EmbossGraphArgs
     /// The graph of the item <paramref name="item"/>: the value is the device (default <c>x11</c>: the variable <c>EMBOSS_GRAPHICS</c> is not defined), then the title, description, subtitle, labels, the output file and its directory as <c>acdSetGraphxy</c> sets them.
     /// </summary>
     /// <returns>The graph; null when the program dies on the value (the messages are in <paramref name="context"/>).</returns>
-    public static EmbossGraphXy? Open(EmbossAcdArgs a, EmbossFeatureReadContext context, string program, string item, string defaultDescription, int multi, string firstName, IReadOnlyDictionary<string, string> files)
+    public static EmbossGraphXy? Open(EmbossAcdArgs a, EmbossFeatureReadContext context, string program, string item, string defaultDescription, int multi, string firstName, IReadOnlyDictionary<string, string> files,
+        string? defaultTitle = null, string? defaultYtitle = null)
     {
         string value = a.Raw(item) ?? "x11";
         if (value.Length == 0)
@@ -28,25 +29,65 @@ public static class EmbossGraphArgs
         if (graph is null)
             return null;
         graph.Dataname = firstName;
-        graph.Desc = a.RawAssoc(item, "gdesc") ?? defaultDescription;
-        string? title = a.RawAssoc(item, "gtitle");
-        if (title is not null)
-            graph.Title = title;
+        var l = Resolve(a, item, defaultDescription, defaultTitle, firstName, defaultYtitle);
+        graph.Desc = l.Desc;
+        if (l.Title is not null)
+            graph.Title = l.Title;
         graph.InitialTitle = graph.Title;
-        string? subtitle = a.RawAssoc(item, "gsubtitle");
-        if (subtitle is not null)
-            graph.Subtitle = subtitle;
-        graph.Xaxis = a.RawAssoc(item, "gxtitle") ?? firstName;
-        string? ytitle = a.RawAssoc(item, "gytitle");
-        if (ytitle is not null)
-            graph.Yaxis = ytitle;
-        string? outfile = a.RawAssoc(item, "goutfile");
-        if (outfile is not null)
-            graph.SetOutfile(outfile);
-        string? dir = a.RawAssoc(item, "gdirectory");
-        if (dir is not null)
-            graph.SetOutdir(dir);
+        if (l.Subtitle is not null)
+            graph.Subtitle = l.Subtitle;
+        graph.Xaxis = l.Xtitle;
+        if (l.Ytitle is not null)
+            graph.Yaxis = l.Ytitle;
+        if (l.Outfile is not null)
+            graph.SetOutfile(l.Outfile);
+        if (l.Outdir is not null)
+            graph.SetOutdir(l.Outdir);
         graph.ExistingDirectories = EmbossReportArgs.ExistingDirectories(files);
         return graph;
     }
+
+    /// <summary>
+    /// <c>acdSetGraph</c> for the ACD item <c>graph</c> of a program (the drawn graph of <c>ajGraphOpenWin</c>): the value is the device (default <c>x11</c>), then the description, title, subtitle, labels, output file and directory as the function sets them.
+    /// </summary>
+    /// <param name="defaultTitle">The <c>gtitle</c> attribute of the ACD item (the expression is expanded by the program); null when it has none.</param>
+    /// <param name="defaultXtitle">The <c>gxtitle</c> attribute of the item, or the name of the input file when the item has <c>sequence: Y</c> and no such attribute; null for neither.</param>
+    /// <param name="defaultYtitle">The <c>gytitle</c> attribute of the item; null when it has none.</param>
+    /// <returns>The graph; null when the program dies on the value (the messages are in <paramref name="context"/>).</returns>
+    /// <exception cref="InvalidOperationException">The device draws with plplot.</exception>
+    public static EmbossGraphDraw? OpenDraw(EmbossAcdArgs a, EmbossFeatureReadContext context, string program, string item, string defaultDescription, string? defaultTitle, string? defaultXtitle, string? defaultYtitle,
+        IReadOnlyDictionary<string, string> files)
+    {
+        string value = a.Raw(item) ?? "x11";
+        if (value.Length == 0)
+        {
+            context.Error("Graph is required");
+            return null;
+        }
+
+        var graph = EmbossGraphDraw.Create(program, value, context);
+        if (graph is null)
+            return null;
+        var l = Resolve(a, item, defaultDescription, defaultTitle, defaultXtitle, defaultYtitle);
+        graph.Desc = l.Desc;
+        if (l.Title is not null)
+            graph.Title = l.Title;
+        if (l.Subtitle is not null)
+            graph.Subtitle = l.Subtitle;
+        graph.Xaxis = l.Xtitle;
+        graph.Yaxis = l.Ytitle;
+        if (l.Outfile is not null)
+            graph.SetOutfile(l.Outfile);
+        if (l.Outdir is not null)
+            graph.SetOutdir(l.Outdir);
+        graph.ExistingDirectories = EmbossReportArgs.ExistingDirectories(files);
+        return graph;
+    }
+
+    // the values of the associated qualifiers of the item (the value of the command line, else the attribute of the ACD item)
+    private sealed record Labels(string Desc, string? Title, string? Subtitle, string? Xtitle, string? Ytitle, string? Outfile, string? Outdir);
+
+    private static Labels Resolve(EmbossAcdArgs a, string item, string defaultDescription, string? defaultTitle, string? defaultXtitle, string? defaultYtitle)
+        => new(a.RawAssoc(item, "gdesc") ?? defaultDescription, a.RawAssoc(item, "gtitle") ?? defaultTitle, a.RawAssoc(item, "gsubtitle"), a.RawAssoc(item, "gxtitle") ?? defaultXtitle, a.RawAssoc(item, "gytitle") ?? defaultYtitle,
+            a.RawAssoc(item, "goutfile"), a.RawAssoc(item, "gdirectory"));
 }

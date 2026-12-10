@@ -152,7 +152,7 @@ public sealed class AcdCommandLine
         while (iparam < _profile.ParamCount && _paramSet.Contains(iparam + 1))
             iparam++;
         if (iparam >= _profile.ParamCount)
-            throw Die($"Argument '{cp}' : Too many parameters {iparam}/{_profile.ParamCount}");
+            throw Die($"Argument '{cp}' : Too many parameters {iparam + 1}/{_profile.ParamCount}");
         iparam++;
         var acd = _profile.List.First(x => x.IsParam && x.PNum == iparam);
         if (cp.Length > 0)

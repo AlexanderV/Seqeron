@@ -25,7 +25,9 @@ public sealed class EmbossFeatout
     private readonly StringBuilder _text = new();
     private int _count;
 
-    private EmbossFeatout(EmbossFeatureReadContext context, string program, int index, string formatStr, string file, DateTime date)
+    private readonly string _name;
+
+    private EmbossFeatout(EmbossFeatureReadContext context, string program, int index, string formatStr, string file, DateTime date, string name)
     {
         _context = context;
         _program = program;
@@ -33,6 +35,7 @@ public sealed class EmbossFeatout
         FormatStr = formatStr;
         File = file;
         _date = date;
+        _name = name;
     }
 
     /// <summary>The path of the file the features are written to.</summary>
@@ -49,13 +52,13 @@ public sealed class EmbossFeatout
 
     /// <summary>The program stops: the messages are in <paramref name="context"/>, the death line is the caller's.</summary>
     /// <returns>The output; null when the program dies.</returns>
-    public static EmbossFeatout? Open(EmbossAcdArgs a, EmbossFeatureReadContext context, string master, string program, string baseName, IReadOnlyDictionary<string, string> files, DateTime date)
+    public static EmbossFeatout? Open(EmbossAcdArgs a, EmbossFeatureReadContext context, string master, string program, string baseName, IReadOnlyDictionary<string, string> files, DateTime date, bool emptyMeansDefault = false)
     {
         string fmt = a.RawAssoc(master, "offormat") ?? "";
         string? openFile = a.RawAssoc(master, "ofopenfile");
         string name = a.RawAssoc(master, "ofname") is { } ofname ? EmbossOutPath.FmtWord(ofname) : baseName;
         string ext = fmt.Length > 0 ? fmt : "gff";                                        // ajFeatOutFormatDefault
-        string ufo = a.Raw(master) ?? (name + "." + ext);
+        string ufo = a.Raw(master) is { } given && !(emptyMeansDefault && given.Length == 0) ? given : name + "." + ext;
         string dir = EmbossOutPath.FixDirectory(a.RawAssoc(master, "ofdirectory"));
         if (ufo.Length == 0)
         {
@@ -102,7 +105,7 @@ public sealed class EmbossFeatout
             return null;
         }
 
-        return new EmbossFeatout(context, program, index, formatstr, path, date);
+        return new EmbossFeatout(context, program, index, formatstr, path, date, file);
     }
 
     /// <summary><c>ajFeattableWrite</c> of a table.</summary>
@@ -123,6 +126,6 @@ public sealed class EmbossFeatout
     public void Close()
     {
         if (_count == 0)
-            _context.Warn($"No features written to output file '{File}'");
+            _context.Warn($"No features written to output file '{_name}'");
     }
 }
