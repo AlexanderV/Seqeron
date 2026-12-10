@@ -43,6 +43,18 @@ public sealed class ClustalWUserMatrix
         _values = values;
     }
 
+    /// <summary>
+    /// The protein matrix ClustalW 2.1 holds when no file was ever read into it: <c>SubMatrix</c> constructs <c>userMat</c> / <c>pwUserMat</c> as 1 024 zero shorts and
+    /// <c>AAXref</c> / <c>pwAAXref</c> as 33 zero ints (every residue position cross-references residue code 0, not -1), so <c>getMatrix</c> scatters 325 zero cells onto the cell
+    /// (0, 0): the whole matrix is zero, <c>matrixAvgScore</c> is 0. The command line reaches it when <c>-DNAMATRIX=file</c> / <c>-PWDNAMATRIX=file</c> registers the file name
+    /// as the PROTEIN matrix (<c>CommandLineParser::interpretParameters</c> passes <c>Protein</c> to <c>setCurrentNameAndNum</c>) while no protein matrix file was read.
+    /// </summary>
+    internal static ClustalWUserMatrix Unread(string name)
+    {
+        int cells = MaxResidues * (MaxResidues + 1) / 2;
+        return new ClustalWUserMatrix(name, new string('A', MaxResidues), new int[MaxResidues], new short[cells]);
+    }
+
     /// <summary>Name of the matrix (the file name, or a label chosen by the caller).</summary>
     public string Name { get; }
 

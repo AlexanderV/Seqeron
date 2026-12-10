@@ -482,7 +482,16 @@ public static class ClustalWCommandLine
             if (lower is "iub" or "clustalw")
                 dna = dna with { PairwiseDnaMatrix = lower == "iub" ? ClustalWDnaMatrix.Iub : ClustalWDnaMatrix.Clustalw };
             else
+            {
                 dna = dna with { PairwiseUserDnaMatrix = ParseMatrixFile(files, pwd, messages), UserDnaMatrixUse = ClustalWUserDnaMatrixUse.CommandLine };
+
+                // the defect of CommandLineParser: the file name is registered as the PROTEIN pairwise matrix (setCurrentNameAndNum(file, 3, Protein, Pairwise)); a protein run then uses
+                // the built-in matrix of that name if the name is exactly blosum / pam / gonnet / id, else the user matrix as it is: the one -PWMATRIX=file read, or the never-read zero matrix
+                if (TryProteinPairwiseMatrix(pwd, out var named))
+                    protein = protein with { Pairwise = protein.Pairwise with { Matrix = named, UserMatrix = null } };
+                else if (protein.Pairwise.UserMatrix is null)
+                    protein = protein with { Pairwise = protein.Pairwise with { UserMatrix = ClustalWUserMatrix.Unread(pwd) } };
+            }
         }
 
         if (flags.TryGetValue("dnamatrix", out var dm) && dm.Length > 0)
@@ -491,7 +500,15 @@ public static class ClustalWCommandLine
             if (lower is "iub" or "clustalw")
                 dna = dna with { DnaMatrix = lower == "iub" ? ClustalWDnaMatrix.Iub : ClustalWDnaMatrix.Clustalw };
             else
+            {
                 dna = dna with { UserDnaMatrix = ParseMatrixFile(files, dm, messages), UserDnaMatrixUse = ClustalWUserDnaMatrixUse.CommandLine };
+
+                // the same defect for the profile stage (setCurrentNameAndNum(file, 3, Protein, MultipleAlign)); a series file read by -MATRIX=file is still used after the built-in names
+                if (TryProfileMatrix(dm, out var named))
+                    protein = protein with { Matrix = named, UserMatrix = null, UserMatrixSeries = null };
+                else if (protein.UserMatrix is null && protein.UserMatrixSeries is null)
+                    protein = protein with { UserMatrix = ClustalWUserMatrix.Unread(dm) };
+            }
         }
 
         if (flags.TryGetValue("maxdiv", out var maxdiv))

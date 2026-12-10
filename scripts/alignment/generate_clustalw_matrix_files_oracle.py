@@ -14,6 +14,9 @@ Groups (>= 300 sets each):
   warn     matrices whose header letters ClustalW does not know (J, O, U, lower case, repeated letters): the warning per letter, then the run goes on with the shifted values
   error    matrices the program refuses: empty / comment-only / digit-only header, missing or surplus rows, rows with too few values, a header of more than 32 letters, a series in a single-matrix option, damage after a warning
   series   `-MATRIX=series-file` (CLUSTAL_SERIES): bad MATRIX lines, limits out of range or inverted, member files missing / damaged / with unknown letters, more than 10 entries
+  crossed  (B09 WP110d, F433 / R15-6c) the combinations the groups above leave out: an alignment of a PROTEIN set with `-DNAMATRIX=file` / `-PWDNAMATRIX=file` (CommandLineParser.cpp passes `Protein` to
+           setCurrentNameAndNum, so the file name becomes the PROTEIN matrix name: the run uses the never-read zero matrix, the matrix of -MATRIX / -PWMATRIX file / series that was read, or a built-in matrix when the
+           file is called exactly blosum / pam / gonnet / id), together with every protein matrix option, damaged files, -QUICKTREE / -TREE / -BOOTSTRAP / -CONVERT; DNA sets with all four options
 
 Output: JSON lines (gzip) {"id","group","mode":"full","args":[...],"files":{name:text},"stdout","stderr","rc","out":{name:text}}.
 Usage: python3 scripts/alignment/generate_clustalw_matrix_files_oracle.py OUTFILE.jsonl.gz [setsPerGroup=300] [seed=21]      (needs `clustalw` on PATH)
@@ -27,7 +30,7 @@ sys.path.insert(0, HERE)
 import generate_clustalw_tree_oracle as T  # noqa: E402
 
 TMP_RE = re.compile(r'/tmp/file[A-Za-z0-9]{6}\.dnd')
-GROUPS = ['warn', 'error', 'series']
+GROUPS = ['warn', 'error', 'series', 'crossed']
 AA = 'ARNDCQEGHILKMFPSTWYVBZX'
 NT = 'ACGTUNRYKMSWBDHV'
 UNKNOWN = 'JOUjouacgtxb'          # letters the program's amino-acid code list does not hold (U is in it only for some builds: the oracle decides), and lower case
@@ -220,7 +223,7 @@ def command(rnd, kind, names, seqs, opts, verb=None):
 
 def choose_options(rnd, kind, verb):
     """the matrix options of a command. ClustalW sets the PROTEIN matrix name from -DNAMATRIX / -PWDNAMATRIX files as well (CommandLineParser.cpp passes `Protein` to setCurrentNameAndNum), so an alignment of a protein
-    set with such an option runs on an uninitialised protein matrix: that case is not part of this oracle (see the Leftovers of WP110b); the commands that do not align (-CONVERT, -TREE, -BOOTSTRAP) take every option."""
+    set with such an option runs on a never-read protein matrix: the groups warn / error / series keep to the options of the sequence type (their rows are those of WP110b); the group `crossed` (WP110d) holds the combinations."""
     pool = OPTS['protein'] + OPTS['dna'] if verb in ('-CONVERT', '-TREE', '-BOOTSTRAP=5') else OPTS[kind]
     return rnd.sample(pool, min(len(pool), rnd.choice([1, 1, 2, 2])))
 
@@ -300,7 +303,73 @@ def g_series(rnd, i):
     return args, files
 
 
-GEN = {'warn': g_warn, 'error': g_error, 'series': g_series}
+BUILTIN_NAMES = ['blosum', 'pam', 'gonnet', 'id']
+
+
+def dna_option_file(rnd, fname, kind_of_letters):
+    letters = letters_for(rnd, kind_of_letters)
+    if kind_of_letters == 'dna' and rnd.random() < 0.6:
+        letters = rnd.choice(['ABCDGHKMNRSTUVWXY', 'ATGCSWRYKMBVHDNU', 'ACGTRYKMSWBDHVN'])    # the layouts a nucleotide matrix really has (13 letters or more: the transition weights index it)
+    if rnd.random() < 0.15:
+        letters = with_unknown(rnd, letters)
+    lines = matrix_text(rnd, letters)
+    if rnd.random() < 0.08:
+        lines = rnd.choice(DAMAGE)(rnd, lines)                                                # the file is read and refused whatever the sequence type
+    return join(lines)
+
+
+def g_crossed(rnd, i):
+    """protein sets (mostly) with DNA-matrix files and every protein matrix option; DNA sets with all of them"""
+    kind, names, seqs = sequences(rnd, rnd.choice(['protein'] * 8 + ['dna'] * 2))
+    files, opts = {}, []
+    # protein matrix options: built-in, one file, a series, none
+    pw = rnd.choice(['none', 'none', 'builtin', 'file'])
+    pr = rnd.choice(['none', 'builtin', 'file', 'series'])
+    if pw == 'builtin':
+        opts.append('-PWMATRIX=' + rnd.choice(BUILTIN_NAMES))
+    elif pw == 'file':
+        files['pw.mat'] = join(matrix_text(rnd, letters_for(rnd, 'protein')))
+        opts.append('-PWMATRIX=pw.mat')
+    if pr == 'builtin':
+        opts.append('-MATRIX=' + rnd.choice(BUILTIN_NAMES))
+    elif pr == 'file':
+        files['pr.mat'] = join(matrix_text(rnd, letters_for(rnd, 'protein')))
+        opts.append('-MATRIX=pr.mat')
+    elif pr == 'series':
+        members = []
+        for n, (lo, hi) in enumerate(rnd.choice([[(0, 40), (40, 100)], [(0, 100)], [(0, 30), (30, 60), (60, 100)]])):
+            files[f's{n}.mat'] = join(matrix_text(rnd, letters_for(rnd, 'protein')))
+            members.append((lo, hi, f's{n}.mat'))
+        files['series.mat'] = join(series_file(rnd, files, members))
+        opts.append('-MATRIX=series.mat')
+    # nucleotide matrix options: files (the point of the group), now and then built-in names
+    which = rnd.choice(['both', 'both', 'dna', 'pwdna', 'dna', 'pwdna'])
+    for opt, tag in (('-DNAMATRIX', 'd'), ('-PWDNAMATRIX', 'p')):
+        if which not in ('both', 'dna' if tag == 'd' else 'pwdna'):
+            continue
+        r = rnd.random()
+        if r < 0.07:
+            opts.append(f'{opt}=' + rnd.choice(['IUB', 'CLUSTALW', 'iub', 'clustalw']))
+        elif r < 0.2:
+            name = rnd.choice(BUILTIN_NAMES + ['PAM', 'Gonnet'])                          # a file whose NAME is a built-in protein matrix: the name decides (exact, lower case)
+            files[name] = dna_option_file(rnd, name, rnd.choice(['dna', 'protein']))
+            opts.append(f'{opt}={name}')
+        else:
+            files[f'{tag}.mat'] = dna_option_file(rnd, f'{tag}.mat', rnd.choice(['dna', 'dna', 'protein']))
+            opts.append(f'{opt}={tag}.mat')
+    rnd.shuffle(opts)
+    verb = rnd.choice(['-ALIGN'] * 12 + ['-QUICKTREE'] * 2 + ['-TREE', '-BOOTSTRAP=5', '-CONVERT', '-ALIGN -NEGATIVE', '-ALIGN -NOWEIGHTS', '-ALIGN -MAXDIV=40', '-ALIGN -GAPOPEN=5 -PWGAPOPEN=5'])
+    args, f2 = command(rnd, kind, names, seqs, opts, '')
+    args[2:2] = verb.split()                                                              # command() adds the options after the verb: the verb goes right after -TYPE
+    if verb == '-CONVERT':
+        args.append('-OUTPUT=FASTA')
+    elif rnd.random() < 0.4:
+        args.append('-OUTPUT=' + rnd.choice(['FASTA', 'CLUSTAL', 'GCG', 'PHYLIP']))
+    files.update(f2)
+    return args, files
+
+
+GEN = {'warn': g_warn, 'error': g_error, 'series': g_series, 'crossed': g_crossed}
 
 
 def make_cases(group, count, seed):
