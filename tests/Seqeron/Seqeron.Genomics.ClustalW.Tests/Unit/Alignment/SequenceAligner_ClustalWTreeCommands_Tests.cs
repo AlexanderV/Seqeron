@@ -83,8 +83,60 @@ public class SequenceAligner_ClustalWTreeCommands_Tests
         }
     }
 
-    // -TREE -CLUSTERING=UPGMA: the installed program crashes on it, so the file output is checked against the hand calculation of the algorithm (UPGMAAlgorithm / RootedTreeOutput read from the source) here and against the
-    // -O0 build in the hand-off package A2-14f-clustalw-upgma-tree (awaiting the user's run, see B09 WP105 Leftovers)
+    private static readonly Lazy<List<ClustalWProgramOracleRow>> UpgmaOracle = new(() => ClustalWProgramOracle.Load("clustalw_upgma_tree_oracle.jsonl"));
+
+    // -TREE -CLUSTERING=UPGMA: the installed (-O2) program segfaults on every UPGMA run, so the oracle is the -O0 build of the same Debian source (hand-off package A2-14f-clustalw-upgma-tree, run by the user, every set
+    // twice, identical): 6 groups x 300 sets, stdout / stderr / exit status / every file written compared byte for byte (B09 WP108c / F406)
+    [TestCase("upgmatree")]
+    [TestCase("upgmaoutputtree")]
+    [TestCase("upgmakimura")]
+    [TestCase("upgmatossgaps")]
+    [TestCase("upgmapim")]
+    [TestCase("upgmastats")]
+    public void UpgmaGroup_ReproducesTheO0BuildOfTheProgram_ByteForByte(string group)
+    {
+        var rows = UpgmaOracle.Value.Where(r => r.Group == group).ToList();
+        Assert.That(rows, Has.Count.EqualTo(300), "300 sets per option group");
+        var failures = rows.Select(ClustalWProgramOracle.Compare).Where(m => m != null).ToList();
+        Assert.That(failures, Is.Empty, $"{failures.Count} of {rows.Count} sets differ; first:\n{string.Join("\n\n", failures.Take(3))}");
+    }
+
+    [Test]
+    public void UpgmaOracle_ExercisesTheFeatures_ItClaims()
+    {
+        var rows = UpgmaOracle.Value;
+        var written = rows.SelectMany(r => r.Out.Keys).Select(n => n.Contains('.') ? n[(n.LastIndexOf('.') + 1)..] : n).ToList();
+        Assert.Multiple(() =>
+        {
+            Assert.That(rows, Has.Count.EqualTo(1800));
+            Assert.That(rows.Select(r => r.Group).Distinct().Count(), Is.EqualTo(6));
+            Assert.That(rows.All(r => r.Mode == "full" && r.Args.Any(a => a.Equals("-CLUSTERING=UPGMA", StringComparison.OrdinalIgnoreCase))), Is.True);
+            foreach (string ext in new[] { "ph", "dst", "nj", "tre", "pim" })
+                Assert.That(written, Does.Contain(ext), $"no set writes a .{ext} file");
+            Assert.That(rows.Count(r => r.Out.Keys.Any(k => k.EndsWith(".ph", StringComparison.Ordinal))), Is.GreaterThan(1500), "rooted Phylip trees");
+            Assert.That(rows.Count(r => r.Out.Values.Any(v => v.Contains("UPGMA Method", StringComparison.Ordinal))), Is.GreaterThan(30), "the .nj log of the UPGMA algorithm");
+            Assert.That(rows.Count(r => r.ExitCode == 0 && r.Stdout.Contains("Sequence 2:", StringComparison.Ordinal) && !r.Stdout.Contains("Sequence 3:", StringComparison.Ordinal) && r.Out.Keys.Any(k => k.EndsWith(".ph", StringComparison.Ordinal))), Is.GreaterThan(0), "two-sequence sets (printPhylipTree special case)");
+        });
+    }
+
+    // The 22 rows with exit status 255 are ordinary refusals of the program, not crashes (the harness counted every status above 128 as a "crash" row): exit(-1) after "ERROR: Empty sequences found" (all 22 rows; one of them also
+    // prints "Unknown sequence type bad" for -TYPE=BAD first); the 49 rows with exit status 1 are "-OUTPUTTREE" without a parameter. The -O0 build never died from a signal; only the -O2 build did (probe of 20 sets: all exit status -11)
+    [Test]
+    public void UpgmaOracle_RowsWithAnExitStatusAbove128_AreRefusalsNotCrashes()
+    {
+        var failed = UpgmaOracle.Value.Where(r => r.ExitCode != 0).ToList();
+        var status255 = failed.Where(r => r.ExitCode == 255).ToList();
+        Assert.Multiple(() =>
+        {
+            Assert.That(failed.Count(r => r.ExitCode == 1), Is.EqualTo(49));
+            Assert.That(status255, Has.Count.EqualTo(22));
+            Assert.That(status255.Count(r => r.Stderr.Contains("ERROR: Empty sequences found", StringComparison.Ordinal)), Is.EqualTo(22));
+            Assert.That(status255.Count(r => r.Stderr.StartsWith("\nUnknown sequence type bad\n", StringComparison.Ordinal)), Is.EqualTo(1));
+            Assert.That(failed.All(r => r.Out.Count == 0), Is.True, "a refused run writes no file");
+            Assert.That(failed.All(r => r.ExitCode is 1 or 255), Is.True, "no row of the -O0 build died from a signal (exit status 139 / -11)");
+        });
+    }
+
     [Test]
     public void UpgmaTree_FourSequences_IsTheRootedAverageLinkageTree()
     {

@@ -185,7 +185,8 @@ internal sealed class ClustalWTreeCommands
 
     // ---------------------------------------------------------------------------------------------------- -TREE -CLUSTERING=UPGMA
     // RootedClusterTree::treeFromAlignment: the same files and distances as the neighbour-joining tree, the rooted UPGMA tree (UPGMAAlgorithm, RootedTreeOutput) instead.
-    // The installed -O2 program crashes on every UPGMA run (undefined behaviour of the source): the output of this branch is checked by the -O0 build of the hand-off package A2-14f-clustalw-upgma-tree.
+    // The installed -O2 program segfaults on every UPGMA run (the -O2 probe of the user's run: 20 of 20 sets exit with -11); the output of this branch equals the -O0 build of the same Debian source on 1 800 / 1 800 sets (package
+    // A2-14f-clustalw-upgma-tree, F406): the port reproduces what the program computes where it runs to the end and never crashes.
     private void RootedTreeFromAlignment()
     {
         if (!ConditionsMet(2))
