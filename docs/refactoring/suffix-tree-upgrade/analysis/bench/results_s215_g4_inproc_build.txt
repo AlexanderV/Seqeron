@@ -1,0 +1,13 @@
+G4.1c head 558ec070 S1 head 56456a72 blocks 30 2026-12-10T07:15:35Z
+load 0.29 0.88 1.13 at 07:16:21Z
+load 0.29 0.88 1.13 at 07:16:21Z
+2026-12-10T07:17:15Z	g4_1c_start	libsais_dna_10m_build_s	0.4318	0.3976	0.5974	1.316	drift
+null (A = B = the S1 head):
+AB build  A 0.9971 s  B 0.9637 s  A/B median-of-blocks 1.0152  p25 0.9552 p75 1.0546  min 0.8512 max 1.1741  ratio-of-medians 1.0346  blocks 30  text 10000000
+A = the S1 head, B = the head:
+AB build  A 0.9921 s  B 1.0004 s  A/B median-of-blocks 0.9958  p25 0.9372 p75 1.0413  min 0.8465 max 1.1867  ratio-of-medians 0.9917  blocks 30  text 10000000
+null again (A = B = the S1 head):
+AB build  A 0.9436 s  B 0.9717 s  A/B median-of-blocks 1.0021  p25 0.9236 p75 1.0490  min 0.7519 max 1.2019  ratio-of-medians 0.9711  blocks 30  text 10000000
+A = the S1 head, B = the head, again:
+AB build  A 0.9646 s  B 0.9599 s  A/B median-of-blocks 1.0129  p25 0.9589 p75 1.0474  min 0.9010 max 1.1434  ratio-of-medians 1.0048  blocks 30  text 10000000
+load 1.00 1.00 1.06 at 07:25:20Z
