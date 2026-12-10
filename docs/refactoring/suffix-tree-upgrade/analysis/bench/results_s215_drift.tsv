@@ -21,3 +21,7 @@
 2026-12-10T08:06:44Z	g5_a1_ab_start	libsais_dna_10m_build_s	0.4040	0.3619	0.5297	1.232	drift
 2026-12-10T08:24:42Z	g5_a1_ab_mid4	libsais_dna_10m_build_s	0.4280	0.3776	0.5909	1.305	drift
 2026-12-10T08:41:37Z	g5_a1_ab_end	libsais_dna_10m_build_s	0.3918	0.3687	0.4328	1.195	drift
+2026-12-10T08:44:41Z	g5_a2_ab_start	libsais_dna_10m_build_s	0.3548	0.3500	0.3798	1.082	ok
+2026-12-10T08:53:12Z	g5_a2_ab_end	libsais_dna_10m_build_s	0.4024	0.3854	0.4429	1.227	drift
+2026-12-10T08:56:20Z	g5_a2_null_start	libsais_dna_10m_build_s	0.4671	0.4133	0.5630	1.424	drift
+2026-12-10T09:04:53Z	g5_a2_null_end	libsais_dna_10m_build_s	0.4506	0.3961	0.5125	1.374	drift
