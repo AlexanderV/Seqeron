@@ -1,0 +1,25 @@
+dna_100m:idx:4 count_present B/A 0.9956 [0.9812 - 1.0119] n=5  MET null median 0.9756 [0.9736 - 1.0445] n=5
+dna_100m:idx:4 locate        B/A 1.1651 [1.1259 - 1.2248] n=5  MET null median 0.9893 [0.9762 - 1.0467] n=5
+dna_100m:idx:4 count_absent  B/A 0.9752 [0.9593 - 1.0371] n=5  MET (below the null's range) null median 0.9914 [0.9764 - 1.0141] n=5
+dna_10m:file:1 count_present B/A 0.9902 [0.9618 - 1.0060] n=5  MET null median 0.9992 [0.9878 - 1.0470] n=5
+dna_10m:file:1 locate        B/A 1.0532 [1.0343 - 1.1183] n=5  MET null median 0.9857 [0.9488 - 1.0082] n=5
+dna_10m:file:1 count_absent  B/A 1.0159 [1.0010 - 1.0504] n=5  MET null median 0.9982 [0.9773 - 1.0381] n=5
+dna_10m:file:4 count_present B/A 0.9893 [0.9647 - 1.0385] n=5  MET null median 0.9962 [0.9691 - 1.0097] n=5
+dna_10m:file:4 locate        B/A 1.0431 [0.9853 - 1.0766] n=5  MET null median 1.0239 [0.9594 - 1.0329] n=5
+dna_10m:file:4 count_absent  B/A 1.0105 [0.9679 - 1.1164] n=5  MET null median 0.9922 [0.9384 - 1.0179] n=5
+dna_10m:idx:4 count_present B/A 0.9990 [0.9676 - 1.0576] n=5  MET null median 0.9846 [0.9227 - 1.0995] n=5
+dna_10m:idx:4 locate        B/A 1.0302 [0.9930 - 1.0714] n=5  MET null median 1.0342 [1.0130 - 1.0391] n=5
+dna_10m:idx:4 count_absent  B/A 0.9996 [0.9765 - 1.0298] n=5  MET null median 0.9859 [0.9650 - 1.0136] n=5
+dna_10m:mem:1 count_present B/A 0.9993 [0.9286 - 1.0290] n=5  MET null median 1.0178 [0.9642 - 1.0402] n=5
+dna_10m:mem:1 locate        B/A 0.9997 [0.9634 - 1.0629] n=5  MET null median 1.0030 [0.9409 - 1.0829] n=5
+dna_10m:mem:1 count_absent  B/A 1.0200 [0.9784 - 1.0514] n=5  MET null median 1.0437 [1.0075 - 1.0648] n=5
+dna_10m:mem:4 count_present B/A 1.0068 [0.9676 - 1.0336] n=5  MET null median 1.0161 [1.0013 - 1.0359] n=5
+dna_10m:mem:4 locate        B/A 0.9854 [0.9452 - 1.0098] n=5  MET null median 0.9899 [0.9618 - 1.0100] n=5
+dna_10m:mem:4 count_absent  B/A 0.9990 [0.9819 - 1.0222] n=5  MET null median 1.0110 [0.9814 - 1.0330] n=5
+prot_1m:idx:4 count_present B/A 1.0184 [0.9919 - 1.0401] n=5  MET null median 0.9971 [0.9797 - 1.0262] n=5
+prot_1m:idx:4 locate        B/A 0.9831 [0.9417 - 1.0328] n=5  MET null median 1.0138 [0.9575 - 1.0323] n=5
+prot_1m:idx:4 count_absent  B/A 0.9987 [0.9523 - 1.0408] n=5  MET null median 0.9971 [0.9364 - 1.0113] n=5
+prot_1m:mem:4 count_present B/A 1.0113 [0.9870 - 1.0202] n=5  MET null median 0.9876 [0.9739 - 1.0369] n=5
+prot_1m:mem:4 locate        B/A 0.9671 [0.9498 - 1.0955] n=5  NOT MET (below the null's range) null median 1.0087 [0.9832 - 1.0508] n=5
+prot_1m:mem:4 count_absent  B/A 0.9877 [0.9779 - 1.0193] n=5  MET null median 0.9812 [0.9358 - 1.0316] n=5
+G5.1: 23 figures MET, 1 NOT MET (of 24)
