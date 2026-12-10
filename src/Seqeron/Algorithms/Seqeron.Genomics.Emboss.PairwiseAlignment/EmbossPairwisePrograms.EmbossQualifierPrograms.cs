@@ -48,15 +48,18 @@ public static partial class EmbossPairwisePrograms
         return new EmbossProgramResult([pair], "", MatrixFileName(matrix));
     }
 
-    /// <summary>EMBOSS <c>water</c> on two sequences read with their qualifiers (see <see cref="NeedleProgram"/>); no alignment above score 0 gives no alignment, as the program prints none.</summary>
-    public static EmbossProgramResult WaterProgram(EmbossSequence first, EmbossSequence second, SubstitutionMatrix? matrix = null, double gapOpen = 10, double gapExtend = 0.5)
+    /// <summary>EMBOSS <c>water</c> on two sequences read with their qualifiers (see <see cref="NeedleProgram"/>; <paramref name="brief"/> = <c>-brief</c>, false adds the <c>Longest_Identity</c> ... sub-header lines); no alignment above score 0 gives no alignment, as the program prints none.</summary>
+    public static EmbossProgramResult WaterProgram(EmbossSequence first, EmbossSequence second, SubstitutionMatrix? matrix = null, double gapOpen = 10, double gapExtend = 0.5, bool brief = true)
     {
         var (v1, v2, protein) = EmbossPairInput.Read(first, second);
         matrix ??= protein ? SubstitutionMatrix.Blosum62 : SubstitutionMatrix.EdnaFull;
         var r = WaterAlign(v1.Residues, v2.Residues, matrix, gapOpen, gapExtend);
         if (r.AlignedSequence1.Length == 0)
             return new EmbossProgramResult([], "", MatrixFileName(matrix));
-        return new EmbossProgramResult([ProgramPair(r, first, v1, second, v2)], "", MatrixFileName(matrix));
+        var pair = ProgramPair(r, first, v1, second, v2);
+        if (!brief)
+            pair = pair with { ExtraSubHeader = SimilaritySubHeader(r.AlignedSequence1, r.AlignedSequence2, v1.Residues.Length, v2.Residues.Length, matrix) };       // water.c: embAlignCalcSimilarity as in needle.c (-nobrief)
+        return new EmbossProgramResult([pair], "", MatrixFileName(matrix));
     }
 
     /// <summary>EMBOSS <c>stretcher</c> on two sequences read with their qualifiers (see <see cref="NeedleProgram"/>); the default penalties are 16 / 4 for nucleotide and 12 / 2 for protein, chosen by the first sequence.</summary>
@@ -87,8 +90,11 @@ public static partial class EmbossPairwisePrograms
         alternatives = EmbossInteger(alternatives, 1, nameof(alternatives), "-alternatives", warnings);              // the order of matcher.acd: alternatives, gapopen, gapextend
         int open = EmbossInteger(gapOpen ?? (protein ? 14 : 16), 0, nameof(gapOpen), "-gapopen", warnings);      // 16 for nucleotide, 14 for protein
         int extend = EmbossInteger(gapExtend, 0, nameof(gapExtend), "-gapextend", warnings);
-        var scoring = new MatrixScoring(matrix, -((double)open - extend), -(double)extend);
-        var list = LocalAlignAffineTopN(v1.Residues, v2.Residues, scoring, alternatives, 0, TopNTieOrder.Sim);
+        // a residue the matrix does not hold has the code 0 of ajSeqcvt, whose row and column score 0 (EmbossScoreTable.UnknownCode): it is scored through a symbol of that kind and put back into the rows
+        var (scored, s1, s2) = WithUnknownSymbol(matrix, v1.Residues, v2.Residues);
+        var scoring = new MatrixScoring(scored, -((double)open - extend), -(double)extend);
+        var list = LocalAlignAffineTopN(s1, s2, scoring, alternatives, 0, TopNTieOrder.Sim)
+            .Select(r => ReferenceEquals(s1, v1.Residues) && ReferenceEquals(s2, v2.Residues) ? r : RestoreResidues(r, v1.Residues, v2.Residues)).ToList();
         if (list.Count < alternatives)
             throw new InvalidOperationException($"EMBOSS matcher aborts: only {list.Count} alignment(s) exist for -alternatives {alternatives}.");
         return new EmbossProgramResult([.. list.Select(r => ProgramPair(r, first, v1, second, v2))], "", MatrixFileName(matrix), warnings.ToString());
@@ -103,5 +109,39 @@ public static partial class EmbossPairwisePrograms
     {
         var (v1, v2, protein) = EmbossPairInput.Read(first, second);
         return Merger(v1.Full, v2.Full, matrix ?? (protein ? SubstitutionMatrix.Blosum62 : SubstitutionMatrix.EdnaFull), gapOpen, gapExtend, cancellationToken);
+    }
+
+    private const char UnknownSymbol = '$';
+
+    // the matrix plus a symbol that scores 0 against every symbol and itself; the residues the matrix does not hold become that symbol (the same strings come back when there are none)
+    private static (SubstitutionMatrix Matrix, string First, string Second) WithUnknownSymbol(SubstitutionMatrix matrix, string first, string second)
+    {
+        bool Known(char c) => matrix.Alphabet.Contains(char.ToUpperInvariant(c), StringComparison.Ordinal);
+        if (first.All(Known) && second.All(Known))
+            return (matrix, first, second);
+        string alphabet = matrix.Alphabet + UnknownSymbol;
+        var scores = new int[alphabet.Length, alphabet.Length];
+        for (int i = 0; i < matrix.Alphabet.Length; i++)
+            for (int j = 0; j < matrix.Alphabet.Length; j++)
+                scores[i, j] = matrix.TryGetScore(matrix.Alphabet[i], matrix.Alphabet[j], out int sc) ? sc : 0;
+        string Map(string t) => string.Concat(t.Select(c => Known(c) ? c : UnknownSymbol));
+        return (new SubstitutionMatrix(matrix.Name, alphabet, scores), Map(first), Map(second));
+    }
+
+    // the rows of an alignment of the mapped strings, with the residues of the original strings at the placeholders
+    private static AlignmentResult RestoreResidues(AlignmentResult r, string first, string second)
+    {
+        static string Restore(string row, string original, int start)
+        {
+            var sb = new System.Text.StringBuilder(row.Length);
+            int k = start;
+            foreach (char c in row)
+                sb.Append(c is '-' or '.' ? c : original[k++]);
+            return sb.ToString();
+        }
+
+        if (r.AlignedSequence1.Length == 0)
+            return r;
+        return r with { AlignedSequence1 = Restore(r.AlignedSequence1, first, r.StartPosition1), AlignedSequence2 = Restore(r.AlignedSequence2, second, r.StartPosition2) };
     }
 }

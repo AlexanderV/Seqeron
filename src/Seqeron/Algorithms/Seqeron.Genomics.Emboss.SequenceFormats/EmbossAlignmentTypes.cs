@@ -253,6 +253,9 @@ public sealed record EmbossAlignOptions
     /// <summary>The matrix name printed (<c>Matrix: EBLOSUM62</c>); null = the EMBOSS file name of <see cref="Matrix"/> (<c>E</c> + name), empty = no line.</summary>
     public string? MatrixName { get; init; }
 
+    /// <summary>The program gave the alignment an integer matrix (<c>ajAlignSetMatrixInt</c>: stretcher, matcher) and not a float matrix (<c>ajAlignSetMatrixFloat</c>, the default); only the <c>debug</c> trace tells them apart.</summary>
+    public bool IntegerMatrix { get; init; }
+
     /// <summary>The program works with integer scores (stretcher: <c>ajAlignSetGapI</c> / <c>ajAlignSetScoreI</c>): gap penalties and the score are printed as integers (<c>Score: 140</c>) instead of with at least one decimal (<c>Score: 146.0</c>).</summary>
     public bool IntegerScores { get; init; }
 

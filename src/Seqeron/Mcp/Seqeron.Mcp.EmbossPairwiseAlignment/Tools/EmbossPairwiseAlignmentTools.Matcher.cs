@@ -70,15 +70,10 @@ public partial class EmbossPairwiseAlignmentTools
             if (!EmbossAlignmentWriter.TryParseFormat(f.StartsWith("emboss:", StringComparison.OrdinalIgnoreCase) ? f[7..] : f, out var fmt))
                 throw new ArgumentException($"Unknown EMBOSS alignment format '{format}'.", nameof(format));
             bool protein = sub is null && result.MatrixName != "EDNAFULL";
-            var options = new EmbossAlignOptions
+            var options = global::Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.AlignOptions("matcher", SubstitutionMatrix.Get(result.MatrixName), Math.Max(0, gapOpen ?? (protein ? 14 : 16)), Math.Max(0, gapExtend)) with
             {
-                Program = "matcher",
                 MatrixName = result.MatrixName,
-                Matrix = SubstitutionMatrix.Get(result.MatrixName),
                 Global = false,
-                IntegerScores = true,
-                GapPenalty = Math.Max(0, gapOpen ?? (protein ? 14 : 16)),
-                ExtendPenalty = Math.Max(0, gapExtend),
             };
             formatted = EmbossAlignmentWriter.Format(fmt, result.Alignments, options);
         }

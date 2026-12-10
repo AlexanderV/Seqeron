@@ -235,6 +235,12 @@ public sealed class EmbossAlignmentWriter
 
     private int _taken, _unnamed;
 
+    // thys->Count of ajalign.c: the number of alignment headers worked out so far (the debug trace works one out per alignment, with the output switched off)
+    private int _headerCount;
+
+    // thys->Type of ajalign.c
+    private string _alignType = "";
+
     /// <summary>The text written since the last call (a program that writes the alignments and another output to one stream needs the order in which they were written).</summary>
     public string Take()
     {
@@ -590,27 +596,41 @@ public sealed class EmbossAlignmentWriter
     {
         var o = _out;
         string Str(string? v) => v is null ? "<null>" : v;
-        string type = data.Count == 0 ? "" : data[0].Seq.Select(x => x.Type).FirstOrDefault(t => t.Length > 0) ?? "";             // ajAlignSetType: the first sequence that has a type, else ajSeqIsNuc of the first (none: nothing aligned)
-        if (type.Length == 0 && data.Count > 0)
-            type = IsNucSeq(data[0].Seq[0], data[0].Row[0]) ? "N" : "P";
+        // ajAlignSetType: the first sequence that has a type, else ajSeqIsNuc of the first (nothing aligned: none); it is decided by the first write and kept
+        if (_alignType.Length == 0 && data.Count > 0)
+        {
+            _alignType = data[0].Seq.Select(x => x.Type).FirstOrDefault(t => t.Length > 0) ?? "";
+            if (_alignType.Length == 0)
+                _alignType = IsNucSeq(data[0].Seq[0], data[0].Row[0]) ? "N" : "P";
+        }
+
+        string type = _alignType;
         o.Append("Trace output\n============\n");
         o.Append("a: Type:'").Append(type).Append("' Formatstr:'").Append(_o.FormatString.Length > 0 ? _o.FormatString : FormatName(_format)).Append("' Format:").Append((int)_format).Append('\n');
         o.Append("b: File:").Append(_o.ReportFile).Append('\n');
         o.Append("Show:     ShowAcc:").Append(Yn(_o.ShowAccession)).Append("  ShowDes:").Append(Yn(_o.ShowDescription)).Append("  ShowUsa:").Append(Yn(_o.ShowUsa)).Append('\n');
         o.Append("Booleans: Multi:No  Global:").Append(Yn(_o.Global)).Append("  SeqOnly:No  SeqExternal:No\n");
-        o.Append("Numbers:  NMin:").Append(_o.MinSequences).Append("  NMax:").Append(_o.MaxSequences).Append("  Nseqs:").Append(data.Count == 0 ? 0 : data[0].Seq.Length).Append("  Count:0  Width:").Append(_o.Width != 0 ? _o.Width : 50).Append('\n');
-        o.Append("Matrices: IMatrix:''(0)  FMatrix:''(0)\n");
+        o.Append("Numbers:  NMin:").Append(_o.MinSequences).Append("  NMax:").Append(_o.MaxSequences).Append("  Nseqs:").Append(data.Count == 0 ? 0 : data[0].Seq.Length).Append("  Count:").Append(_headerCount).Append("  Width:").Append(_o.Width != 0 ? _o.Width : 50).Append('\n');
+        // ajMatrixGetName / ajMatrixGetSize: the name of the matrix file and its number of lines (the header line and one line per symbol); the program set it as an integer or as a float matrix
+        string matrixFile = _o.Matrix is { } tm ? MatrixFileName(tm) : "";
+        string sizeText = _o.Matrix is { } sm ? (sm.Alphabet.Length + 1).ToString(CultureInfo.InvariantCulture) : "0";
+        string noMatrix = "''(0)";
+        string matrixText = $"'{matrixFile}'({sizeText})";
+        o.Append("Matrices: IMatrix:").Append(_o.IntegerMatrix ? matrixText : noMatrix).Append("  FMatrix:").Append(_o.IntegerMatrix ? noMatrix : matrixText).Append('\n');
         string matrixName = PrintedMatrixName();
         o.Append("Strings:  Matrix:'").Append(matrixName.Length > 0 ? matrixName : "<null>").Append("'  GapPen:'").Append(_o.GapPenalty is { } gp ? ScoreString(gp, _o.IntegerScores) : "<null>")
             .Append("'  ExtPen:'").Append(_o.ExtendPenalty is { } ep ? ScoreString(ep, _o.IntegerScores) : "<null>").Append("'\n");
         o.Append("Header: '").Append(Str(_o.HeaderIsSet ? _o.Header : null)).Append("'\n");
-        o.Append("SubHeader: '<null>'\nTail: '<null>'\nSubTail: '<null>'\n");
+        string subHeader = data.Count > 0 && data[0].ExtraSubHeader.Length > 0 ? data[0].ExtraSubHeader : "<null>";
+        o.Append("SubHeader: '").Append(subHeader).Append("'\nTail: '<null>'\nSubTail: '<null>'\n");
         o.Append("Key: seqlen/len offset> start..end <offend (suboffset) rev Begin..End GapBegin..End\n");
         for (int iali = 0; iali < data.Count; iali++)
         {
             var d = data[iali];
             string score = d.ScoreText.Length > 0 ? d.ScoreText : "<null>";
-            o.Append("\nalign").Append(iali).Append(": Nseqs:").Append(d.Seq.Length).Append("  LenAli:").Append(d.LenAli).Append("  NumId:0  NumSim:0  NumGap:0  Score:'<null>'\n");
+            // the statistics the program set (ajAlignSetStats(align, -1, length, identities, -1, -1): the similarity and the gaps stay unknown) or none; the score is that of ajAlignSetScore* (no score: '<null>')
+            string stats = _o.StatisticsSetByProgram ? $"NumId:{d.NumId}  NumSim:-1  NumGap:-1" : "NumId:0  NumSim:0  NumGap:0";
+            o.Append("\nalign").Append(iali).Append(": Nseqs:").Append(d.Seq.Length).Append("  LenAli:").Append(d.LenAli).Append("  ").Append(stats).Append("  Score:'").Append(score).Append("'\n");
             o.Append("fixed").Append(iali).Append(": Nseqs:").Append(d.Seq.Length).Append("  LenAli:").Append(d.LenAli).Append("  NumId:").Append(d.NumId).Append("  NumSim:").Append(d.NumSim).Append("  NumGap:").Append(d.NumGap)
                 .Append("  Score:'").Append(score).Append("'\n");
             for (int iseq = 0; iseq < d.Seq.Length; iseq++)
@@ -626,6 +646,8 @@ public sealed class EmbossAlignmentWriter
                     o.Append(row[..20]).Append("...").Append(row[^20..]);
                 o.Append("'\n");
             }
+
+            _headerCount++;
         }
     }
 

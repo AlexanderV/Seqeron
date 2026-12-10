@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+"""B09 WP110b (R15-9a, F418) oracle of `-aformat debug` (the alignWriteTrace trace of the internal data of an alignment, ajalign.c) of the alignment programs of EMBOSS 6.6.0:
+    needle water stretcher matcher supermatcher needleall wordfinder wordmatch seqmatchall merger
+    <program> -auto ARGS -aformat debug ...      every row: arguments, input files, standard output, error stream, exit status, written files (see emboss_prog_oracle_lib.py)
+The clock is fixed (faketime.c), every row is run twice and a row whose two runs differ is dropped.
+Usage: python3 scripts/alignment/generate_emboss_aformat_debug_oracle.py PROGRAM OUT.jsonl.gz [n=240] [seed]      (needs EMBOSS 6.6.0)"""
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import emboss_prog_oracle_lib as L  # noqa: E402
+
+DNA_MAT = ['EDNAFULL', 'EDNAMAT', 'EDNASIMPLE']
+PROT_MAT = ['EBLOSUM62', 'EBLOSUM30', 'EBLOSUM90', 'EPAM250', 'EBLOSUM45']
+
+
+def mutate(rnd, s, alpha, rate):
+    out = []
+    for c in s:
+        r = rnd.random()
+        if r < rate:
+            out.append(rnd.choice(alpha))
+        elif r < rate * 1.3:
+            continue
+        elif r < rate * 1.6:
+            out.append(c)
+            out.append(rnd.choice(alpha))
+        else:
+            out.append(c)
+    return ''.join(out) or s[:1]
+
+
+def related(rnd, kind, n_b=1, lens=(6, 130), words=False):
+    """one sequence and n_b relatives (mutated copies, sometimes trimmed): FASTA texts"""
+    alpha = 'ACGT' if kind == 'n' else 'ACDEFGHIKLMNPQRSTVWY'
+    ext = alpha + ('RYSWKMBDHVN' if kind == 'n' and rnd.random() < 0.25 else ('BZX' if kind == 'p' and rnd.random() < 0.25 else ''))
+    n = rnd.choice([rnd.randint(*lens), rnd.randint(lens[0], 45), rnd.randint(lens[0], 15)])
+    base = ''.join(rnd.choice(ext) for _ in range(n))
+    a = base if rnd.random() < 0.5 else mutate(rnd, base, alpha, 0.05)
+    if rnd.random() < 0.1:
+        a = a.lower()
+    bs = []
+    for _ in range(n_b):
+        s = mutate(rnd, base, alpha, rnd.choice([0.02, 0.1, 0.25, 0.4]))
+        if rnd.random() < 0.3:
+            s = s[rnd.randint(0, 5):]
+        if rnd.random() < 0.3:
+            s = s[:max(1, len(s) - rnd.randint(0, 5))]
+        if rnd.random() < 0.1:
+            s = s.lower()
+        bs.append(s)
+    return a, bs
+
+
+def fasta(name, s, desc=''):
+    return '>' + name + (' ' + desc if desc else '') + '\n' + '\n'.join(s[i:i + 60] for i in range(0, len(s), 60)) + '\n'
+
+
+def aln_out(rnd, args):
+    """-aformat debug and the other alignment qualifiers"""
+    args += ['-aformat', 'debug']
+    if rnd.random() < 0.2:
+        args += ['-awidth', str(rnd.choice([10, 20, 30, 40, 60, 100]))]
+    for o in ['-aaccshow', '-adesshow', '-ausashow']:
+        if rnd.random() < 0.12:
+            args.append(o)
+    if rnd.random() < 0.2:
+        args.append(rnd.choice(['-aglobal', '-noaglobal']))
+    r = rnd.random()
+    args += ['-outfile', 'stdout'] if r < 0.6 else (['-outfile', 'out.aln'] if r < 0.85 else [])
+
+
+def seq_quals(rnd, sfx, p=0.12):
+    a = []
+    if rnd.random() < p:
+        a += ['-sbegin' + sfx, str(rnd.randint(-15, 30))]
+    if rnd.random() < p:
+        a += ['-send' + sfx, str(rnd.randint(-30, 100))]
+    if rnd.random() < p / 2:
+        a += ['-sreverse' + sfx]
+    return a
+
+
+def matrix_opt(rnd, kind, args, p=0.3):
+    if rnd.random() < p:
+        args += ['-datafile', rnd.choice(DNA_MAT if kind == 'n' else PROT_MAT)]
+
+
+def gap_opts(rnd, args, integer=False, p=0.35):
+    if rnd.random() < p:
+        args += ['-gapopen', str(rnd.choice([1, 6, 8, 10, 12, 16, 20]) if integer else rnd.choice([1, 6, 8, 10, 12.5, 15, 20, 50]))]
+    if rnd.random() < p:
+        args += ['-gapextend', str(rnd.choice([0, 1, 2, 3, 4]) if integer else rnd.choice([0, 0.25, 0.5, 1, 1.5, 3]))]
+
+
+def endgap_opts(rnd, args):
+    if rnd.random() < 0.3:
+        args.append('-endweight')
+        if rnd.random() < 0.5:
+            args += ['-endopen', str(rnd.choice([1, 5, 10, 20]))]
+        if rnd.random() < 0.5:
+            args += ['-endextend', str(rnd.choice([0, 0.5, 1, 2]))]
+    if rnd.random() < 0.35:
+        args.append('-nobrief')
+
+
+def pair_files(rnd, kind, n_b=1, n_a=1):
+    a, bs = related(rnd, kind, n_b)
+    fa = fasta('qa', a, 'first sequence')
+    for i in range(1, n_a):
+        fa += fasta('qa%d' % i, mutate(rnd, a, 'ACGT' if kind == 'n' else 'ACDEFGHIKLMNPQRSTVWY', 0.1))
+    return fa, ''.join(fasta('tb%d' % i, b) for i, b in enumerate(bs))
+
+
+def gen_needle(rnd, i, d):
+    kind = rnd.choice('nnpp')
+    fa, fb = pair_files(rnd, kind, rnd.choice([1, 1, 1, 2, 3]))
+    args = ['-asequence', 'a.fa', '-bsequence', 'b.fa'] + seq_quals(rnd, '1') + seq_quals(rnd, '2')
+    matrix_opt(rnd, kind, args)
+    gap_opts(rnd, args)
+    endgap_opts(rnd, args)
+    aln_out(rnd, args)
+    return args, {'a.fa': fa, 'b.fa': fb}
+
+
+def gen_water(rnd, i, d):
+    kind = rnd.choice('nnpp')
+    fa, fb = pair_files(rnd, kind, rnd.choice([1, 1, 1, 2, 3]))
+    args = ['-asequence', 'a.fa', '-bsequence', 'b.fa'] + seq_quals(rnd, '1') + seq_quals(rnd, '2')
+    matrix_opt(rnd, kind, args)
+    gap_opts(rnd, args)
+    if rnd.random() < 0.35:
+        args.append('-nobrief')
+    aln_out(rnd, args)
+    return args, {'a.fa': fa, 'b.fa': fb}
+
+
+def gen_stretcher(rnd, i, d):
+    kind = rnd.choice('nnpp')
+    fa, fb = pair_files(rnd, kind)
+    args = ['-asequence', 'a.fa', '-bsequence', 'b.fa'] + seq_quals(rnd, '1') + seq_quals(rnd, '2')
+    matrix_opt(rnd, kind, args)
+    gap_opts(rnd, args, integer=True)
+    aln_out(rnd, args)
+    return args, {'a.fa': fa, 'b.fa': fb}
+
+
+def gen_matcher(rnd, i, d):
+    kind = rnd.choice('nnpp')
+    fa, fb = pair_files(rnd, kind)
+    args = ['-asequence', 'a.fa', '-bsequence', 'b.fa'] + seq_quals(rnd, '1') + seq_quals(rnd, '2')
+    matrix_opt(rnd, kind, args)
+    gap_opts(rnd, args, integer=True)
+    if rnd.random() < 0.5:
+        args += ['-alternatives', str(rnd.choice([1, 2, 3, 5]))]
+    aln_out(rnd, args)
+    return args, {'a.fa': fa, 'b.fa': fb}
+
+
+def gen_supermatcher(rnd, i, d):
+    kind = rnd.choice('nnpp')
+    fa, fb = pair_files(rnd, kind, rnd.choice([1, 1, 2, 3]), rnd.choice([1, 1, 2, 3]))
+    args = ['-asequence', 'a.fa', '-bsequence', 'b.fa'] + seq_quals(rnd, '1', 0.06) + seq_quals(rnd, '2', 0.06)
+    matrix_opt(rnd, kind, args)
+    gap_opts(rnd, args)
+    if rnd.random() < 0.5:
+        args += ['-wordlen', str(rnd.choice([3, 4, 5, 6, 8]))]
+    if rnd.random() < 0.4:
+        args += ['-width', str(rnd.choice([1, 8, 16, 32, 60]))]
+    if rnd.random() < 0.3:
+        args += ['-minscore', str(rnd.choice([0, 5, 20, 60, 120]))]
+    aln_out(rnd, args)
+    return args, {'a.fa': fa, 'b.fa': fb}
+
+
+def gen_needleall(rnd, i, d):
+    kind = rnd.choice('nnpp')
+    fa, fb = pair_files(rnd, kind, rnd.choice([1, 2, 3]), rnd.choice([1, 2, 3]))
+    args = ['-asequence', 'a.fa', '-bsequence', 'b.fa'] + seq_quals(rnd, '1', 0.06) + seq_quals(rnd, '2', 0.06)
+    matrix_opt(rnd, kind, args)
+    gap_opts(rnd, args)
+    endgap_opts(rnd, args)
+    if rnd.random() < 0.25:
+        args += ['-minscore', str(rnd.choice([0, 10, 40, 100]))]
+    aln_out(rnd, args)
+    return args, {'a.fa': fa, 'b.fa': fb}
+
+
+def gen_wordfinder(rnd, i, d):
+    kind = rnd.choice('nnpp')
+    fa, fb = pair_files(rnd, kind, rnd.choice([1, 1, 2, 3]), rnd.choice([1, 1, 2]))
+    args = ['-asequence', 'a.fa', '-bsequence', 'b.fa'] + seq_quals(rnd, '1', 0.06) + seq_quals(rnd, '2', 0.06)
+    matrix_opt(rnd, kind, args)
+    gap_opts(rnd, args)
+    if rnd.random() < 0.5:
+        args += ['-wordlen', str(rnd.choice([3, 4, 5, 6, 8]))]
+    if rnd.random() < 0.3:
+        args += ['-width', str(rnd.choice([8, 16, 32, 60]))]
+    if rnd.random() < 0.3:
+        args += [rnd.choice(['-limitmatch', '-limitalign', '-lowmatch', '-lowalign']), str(rnd.choice([1, 2, 5, 20, 100]))]
+    args += ['-errfile', rnd.choice(['stdout', 'err.txt'])] if rnd.random() < 0.3 else []
+    aln_out(rnd, args)
+    return args, {'a.fa': fa, 'b.fa': fb}
+
+
+def gen_wordmatch(rnd, i, d):
+    kind = rnd.choice('nnpp')
+    fa, fb = pair_files(rnd, kind, rnd.choice([1, 1, 2, 3]), rnd.choice([1, 1, 2]))
+    args = ['-asequence', 'a.fa', '-bsequence', 'b.fa', '-wordsize', str(rnd.choice([2, 3, 4, 5, 6, 8]))]
+    args += ['-logfile', rnd.choice(['stdout', 'log.txt'])] if rnd.random() < 0.3 else []
+    aln_out(rnd, args)
+    return args, {'a.fa': fa, 'b.fa': fb}
+
+
+def gen_seqmatchall(rnd, i, d):
+    kind = rnd.choice('nnpp')
+    a, bs = related(rnd, kind, rnd.choice([1, 2, 3]))
+    fa = fasta('s0', a) + ''.join(fasta('s%d' % (k + 1), b) for k, b in enumerate(bs))
+    args = ['-sequence', 'a.fa', '-wordsize', str(rnd.choice([2, 3, 4, 5, 6, 8]))] + seq_quals(rnd, '', 0.1)
+    aln_out(rnd, args)
+    return args, {'a.fa': fa}
+
+
+def gen_merger(rnd, i, d):
+    kind = rnd.choice('nnnp')
+    fa, fb = pair_files(rnd, kind)
+    args = ['-asequence', 'a.fa', '-bsequence', 'b.fa'] + seq_quals(rnd, '1') + seq_quals(rnd, '2')
+    matrix_opt(rnd, kind, args)
+    if rnd.random() < 0.35:
+        args += ['-gapopen', str(rnd.choice([10, 25, 50, 60]))]
+    if rnd.random() < 0.35:
+        args += ['-gapextend', str(rnd.choice([1, 2.5, 5, 7]))]
+    args += ['-outseq', rnd.choice(['m.fa', 'stdout', '/dev/null'])]
+    aln_out(rnd, args)
+    return args, {'a.fa': fa, 'b.fa': fb}
+
+
+GENS = {p: globals()['gen_' + p] for p in ['needle', 'water', 'stretcher', 'matcher', 'supermatcher', 'needleall', 'wordfinder', 'wordmatch', 'seqmatchall', 'merger']}
+
+if __name__ == '__main__':
+    prog = sys.argv.pop(1)
+    L.main(prog, GENS[prog], 240)

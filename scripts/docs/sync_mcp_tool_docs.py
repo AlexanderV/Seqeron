@@ -36,6 +36,8 @@ B09_CLASSES = ('EmbossReportPrograms.', 'SequenceAligner.', 'GenomicAnalyzer.', 
 SERVER_NAMES = {'alignment': 'Alignment', 'analysis': 'Analysis', 'multiplealignment': 'MultipleAlignment', 'alignmentconsensus': 'AlignmentConsensus', 'last': 'Last', 'embossfeaturetools': 'EmbossFeatureTools', 'embossmotifs': 'EmbossMotifs', 'embossopenreadingframes': 'EmbossOpenReadingFrames', 'embosspairwisealignment': 'EmbossPairwiseAlignment', 'embossrepeats': 'EmbossRepeats', 'overrepresentedwords': 'OverrepresentedWords', 'oligothermodynamics': 'OligoThermodynamics', 'embosssequenceformats': 'EmbossSequenceFormats'}
 # servers whose every tool is owned by B09 (the Analysis server is shared with other batches)
 OWNED_SERVERS = ('alignment', 'multiplealignment', 'alignmentconsensus', 'last', 'embossfeaturetools', 'embossmotifs', 'embossopenreadingframes', 'embosspairwisealignment', 'embossrepeats', 'embosssequenceformats', 'overrepresentedwords')
+# the servers read without --server: every owned server plus the shared Analysis server (a server of OWNED_SERVERS missing here would never be checked: R15-9c)
+DEFAULT_SERVERS = ('alignment', 'analysis') + tuple(s for s in OWNED_SERVERS if s != 'alignment')
 
 
 def run_dump(servers):
@@ -43,7 +45,30 @@ def run_dump(servers):
     out = tempfile.mkdtemp(prefix='mcp-tool-dump-')
     subprocess.run(['dotnet', 'build', DUMPER, '-c', 'Release', '-o', out, '-v', 'q', '-nologo'], check=True, stdout=subprocess.DEVNULL)
     r = subprocess.run(['dotnet', os.path.join(out, 'McpToolDump.dll'), bins] + ['Seqeron.Mcp.' + s for s in servers], check=True, capture_output=True, text=True, encoding='utf-8')
+    if r.stderr.strip():
+        sys.stderr.write(r.stderr)  # "cannot load Seqeron.Mcp.X: ..." must never be swallowed (R15-9c: a server that was not built printed "0 stale")
     return json.loads(r.stdout)
+
+
+def dump_problems(tools, servers, tools_dir=TOOLS, owned=OWNED_SERVERS):
+    """Coverage of the dump itself (R15-9c): a selected server without a single tool in the dump (assembly not built / not loadable) and a document of an owned server whose tool the code no longer has
+    are differences, so that "0 stale" can only be printed when every selected server really was read."""
+    problems = []
+    names = {}
+    for t in tools:
+        names.setdefault(t['server'].lower(), set()).add(t['name'])
+    for s in servers:
+        if not names.get(s):
+            problems.append('server %s: no tool in the dump (build src/Seqeron/Mcp/Seqeron.Mcp.%s in Debug; "cannot load" is printed above)' % (s, SERVER_NAMES.get(s, s)))
+            continue
+        if s not in owned:
+            continue
+        d = os.path.join(tools_dir, s)
+        for f in sorted(glob.glob(os.path.join(d, '*.mcp.json'))):
+            n = os.path.basename(f)[:-len('.mcp.json')]
+            if n not in names[s]:
+                problems.append('document %s/%s.mcp.json: the code has no tool of this name' % (s, n))
+    return problems
 
 
 def style_of(raw, data):
@@ -170,6 +195,8 @@ def update_md(path, doc, tool, old_json_description):
             new = table[:2] if len(table) >= 2 and table[0].startswith('| Parameter') else ['| Parameter | Type | Required | Description |', '|-----------|------|----------|-------------|']
             new = new + md_rows(doc, tool, old_rows)
             text = text[:m.start(2)] + '\n'.join(new) + text[m.end(2):]
+    elif tool['parameters']:
+        raise ValueError('%s: the .md has no "## Input Schema" table for %d parameter(s)' % (os.path.basename(path), len(tool['parameters'])))
     return orig, text
 
 
@@ -182,9 +209,10 @@ def main():
     ap.add_argument('--all-owned', action='store_true', help='(default) every Alignment tool + the Analysis tools of the B09 classes')
     ap.add_argument('--all', action='store_true', help='every tool of the selected servers, whatever its owner')
     a = ap.parse_args()
-    servers = a.server or ['alignment', 'analysis', 'multiplealignment', 'alignmentconsensus', 'last', 'embossfeaturetools', 'embossmotifs', 'embossopenreadingframes', 'embosspairwisealignment', 'embossrepeats', 'embosssequenceformats', 'overrepresentedwords']
+    servers = a.server or list(DEFAULT_SERVERS)
     tools = json.load(open(a.dump, encoding='utf-8')) if a.dump else run_dump([SERVER_NAMES[s] for s in servers])
     changed, stale = 0, []
+    problems = dump_problems(tools, servers) if not a.tool else []
     for tool in sorted(tools, key=lambda t: (t['server'], t['name'])):
         server = tool['server'].lower()
         if server not in servers or (a.tool and tool['name'] not in a.tool):
@@ -203,9 +231,14 @@ def main():
         diffs = update_json(doc, tool)
         md_old = md_new = None
         if os.path.exists(mpath):
-            md_old, md_new = update_md(mpath, doc, tool, old_description)
-            if md_old != md_new:
-                diffs.append('md')
+            try:
+                md_old, md_new = update_md(mpath, doc, tool, old_description)
+                if md_old != md_new:
+                    diffs.append('md')
+            except ValueError as e:
+                diffs.append(str(e))
+        else:
+            diffs.append('no document ' + os.path.relpath(mpath, ROOT))
         if diffs:
             stale.append((tool['name'], diffs))
             if not a.check:
@@ -218,8 +251,15 @@ def main():
                 changed += 1
     for name, diffs in stale:
         print('%s %s: %s' % ('STALE' if a.check else 'updated', name, ', '.join(diffs)))
+    for p in problems:
+        print('PROBLEM ' + p)
+    if problems:
+        stale = stale + [(p, []) for p in problems]
+        if not a.check:
+            print('%d problem(s) of the dump: nothing is claimed about the documents of those servers' % len(problems))
+            return 1
     if a.check:
-        print('%d stale tool document(s)' % len(stale))
+        print('%d stale tool document(s) (%d tools of %d servers read)' % (len(stale), len(tools), len({t['server'] for t in tools})))
         return 1 if stale else 0
     print('%d tool document(s) regenerated' % changed)
     return 0

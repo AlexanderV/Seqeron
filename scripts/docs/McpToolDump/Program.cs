@@ -23,7 +23,19 @@ var tools = new JsonArray();
 foreach (var an in assemblyNames.OrderBy(x => x, StringComparer.Ordinal))
 {
     Assembly asm;
-    try { asm = AssemblyLoadContext.Default.LoadFromAssemblyName(new AssemblyName(an)); }
+    try
+    {
+        // R15-9c: a requested server is loaded from ITS OWN bin directory (<...>/<assembly name>/bin/...), never from a copy that another server's bin directory carries as a dependency
+        // (that copy may be stale or missing); only a directory-less call falls back to the resolver.
+        string? own = binDirs.FirstOrDefault(d => d.Contains(Path.DirectorySeparatorChar + an + Path.DirectorySeparatorChar, StringComparison.Ordinal));
+        if (own is null) asm = AssemblyLoadContext.Default.LoadFromAssemblyName(new AssemblyName(an));
+        else
+        {
+            string file = Path.Combine(own, an + ".dll");
+            if (!File.Exists(file)) throw new FileNotFoundException("not built: " + file);
+            asm = AssemblyLoadContext.Default.LoadFromAssemblyPath(file);
+        }
+    }
     catch (Exception e) { Console.Error.WriteLine($"cannot load {an}: {e.Message}"); continue; }
     string server = an.Substring("Seqeron.Mcp.".Length);
     foreach (var type in asm.GetExportedTypes().OrderBy(t => t.FullName, StringComparer.Ordinal))

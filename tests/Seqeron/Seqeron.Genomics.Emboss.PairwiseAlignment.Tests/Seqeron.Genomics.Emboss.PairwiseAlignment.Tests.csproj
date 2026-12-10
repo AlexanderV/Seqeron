@@ -73,6 +73,8 @@
     <!-- ALIGN-MULTI-001 (audit A2-27, B09 F120): EMBOSS 6.6.0 -aformat output formats (needle / water) and the sequence-set formats (seqret), byte for byte;
          scripts/alignment/generate_emboss_aformat_oracle.py, scripts/alignment/generate_emboss_seqout_oracle.py (faked run dates: scripts/alignment/faketime.c). -->
     <EmbeddedResource Include="TestData\Alignment\emboss_aformat_oracle.tsv.gz" />
+    <!-- ALIGN-MULTI-001 (B09 WP110b, F418): -aformat debug of the alignment programs, real runs (scripts/alignment/generate_emboss_aformat_debug_oracle.py) -->
+    <EmbeddedResource Include="TestData\Alignment\emboss_aformat_debug_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_seqout_oracle.tsv.gz" />
     <!-- ALIGN-GLOBAL-001 (audit A2-28, B09 F122): EMBOSS 6.6.0 needle with -endweight / -endopen / -endextend; scripts/alignment/generate_needle_oracle.py. -->
     <EmbeddedResource Include="TestData\Alignment\needle_oracle.tsv" />

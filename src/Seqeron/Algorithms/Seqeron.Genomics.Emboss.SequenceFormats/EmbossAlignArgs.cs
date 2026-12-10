@@ -21,9 +21,6 @@ public static class EmbossAlignArgs
     /// </summary>
     public sealed record AlignAdmission
     {
-        /// <summary>Admit <c>-aformat debug</c> (the trace is ported for the programs that verified it).</summary>
-        public bool Debug { get; init; }
-
         public int MinSequences { get; init; } = 1;
 
         public int MaxSequences { get; init; } = int.MaxValue;
@@ -91,8 +88,6 @@ public static class EmbossAlignArgs
             return null;
         }
 
-        if (format == EmbossAlignFormat.Debug && !admission.Debug)
-            throw new InvalidOperationException($"The alignment format 'debug' (the trace of the internal data of the alignment) is ported for aligncopy and aligncopypair only (B09 R15-9a); {program} -aformat debug is refused.");
         var (formatMin, formatMax) = FormatLimits(format);
         if (formatMin > 0 && admission.MinSequences < formatMin)
         {

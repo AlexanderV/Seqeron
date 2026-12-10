@@ -29,12 +29,14 @@ public abstract class ToolDocsContractTestsBase
         string dir = Path.Combine(FindRepoRoot(), "docs", "mcp", "tools", DocsServer);
         var problems = new List<string>();
         int checkedTools = 0;
+        var codeTools = new HashSet<string>(StringComparer.Ordinal);
         foreach (var method in ToolsType.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly))
         {
             var attribute = method.GetCustomAttributes(inherit: false).FirstOrDefault(a => a.GetType().Name == "McpServerToolAttribute");
             if (attribute is null) continue;
             string? name = attribute.GetType().GetProperty("Name")?.GetValue(attribute) as string;
             if (string.IsNullOrWhiteSpace(name)) continue;
+            codeTools.Add(name);
             string jsonPath = Path.Combine(dir, name + ".mcp.json");
             if (!File.Exists(jsonPath))
             {
@@ -50,6 +52,17 @@ public abstract class ToolDocsContractTestsBase
             checkedTools++;
             CompareJson(name, method, root, problems);
             CompareMarkdown(name, method, Path.Combine(dir, name + ".md"), problems);
+        }
+
+        // the other direction (R15-9c, the same rule as `sync_mcp_tool_docs.py --check`): a document of the server (of an owned tool) whose tool the code no longer has
+        foreach (var jsonPath in Directory.GetFiles(dir, "*.mcp.json"))
+        {
+            string docName = Path.GetFileName(jsonPath)[..^".mcp.json".Length];
+            if (codeTools.Contains(docName)) continue;
+            using var orphan = JsonDocument.Parse(File.ReadAllText(jsonPath));
+            string methodId = orphan.RootElement.TryGetProperty("methodId", out var mid) ? mid.GetString() ?? "" : "";
+            if (OwnedMethodIdPrefixes.Length == 0 || OwnedMethodIdPrefixes.Any(p => methodId.StartsWith(p, StringComparison.Ordinal)))
+                problems.Add($"{docName}: the document {docName}.mcp.json has no tool of this name in the code");
         }
 
         Assert.That(checkedTools, Is.GreaterThan(0), "no tool of the server was checked");

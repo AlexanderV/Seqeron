@@ -41,7 +41,6 @@ public static partial class EmbossPairwisePrograms
             string baseName = EmbossOutPath.DefaultBaseName("", a.Raw("sequences") ?? "");
             var admission = new EmbossAlignArgs.AlignAdmission
             {
-                Debug = true,
                 MinSequences = pairs ? 2 : set.Seqs.Count,
                 MaxSequences = pairs ? 2 : set.Seqs.Count,
                 Header = AlignCopyHeader(name, comment),

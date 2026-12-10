@@ -65,16 +65,13 @@ public partial class EmbossPairwiseAlignmentTools
         if (result.Alignments.Count == 0)
             return new AlignmentResultDto("", "", 0, global ? "Global" : "Local", 0, 0, 0, 0);
         var pair = result.Alignments[0];
-        var options = new EmbossAlignOptions
+        var options = global::Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.AlignOptions(program, SubstitutionMatrix.Get(result.MatrixName), gapOpen, gapExtend) with
         {
-            Program = program,
             MatrixName = result.MatrixName,
-            Matrix = SubstitutionMatrix.Get(result.MatrixName),
             Global = global,
             IntegerScores = integerScores,
+            IntegerMatrix = integerScores,
             StatisticsSetByProgram = integerScores,
-            GapPenalty = gapOpen,
-            ExtendPenalty = gapExtend,
         };
         string f = string.IsNullOrWhiteSpace(format) ? "pair" : format.Trim();
         if (!EmbossAlignmentWriter.TryParseFormat(f.StartsWith("emboss:", StringComparison.OrdinalIgnoreCase) ? f[7..] : f, out var fmt))
