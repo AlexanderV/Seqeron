@@ -317,7 +317,12 @@
 | `getorf` | Analysis | `EmbossProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embossopenreadingframes/getorf.md) |
 | `plotorf` | Analysis | `EmbossProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embossopenreadingframes/plotorf.md) |
 | `tcode` | Analysis | `EmbossProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embossopenreadingframes/tcode.md) |
+| `dotpath` | EmbossRepeats | `Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run("dotpath")` | [doc](../../../../docs/mcp/tools/embossrepeats/dotpath.md) |
+| `dottup` | EmbossRepeats | `Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run("dottup")` | [doc](../../../../docs/mcp/tools/embossrepeats/dottup.md) |
+| `einverted` | EmbossRepeats | `Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run("einverted")` | [doc](../../../../docs/mcp/tools/embossrepeats/einverted.md) |
 | `find_tandem_repeats_emboss` | Analysis | `GenomicAnalyzer.FindTandemRepeatsEtandem` | [doc](../../../../docs/mcp/tools/embossrepeats/find_tandem_repeats_emboss.md) |
+| `palindrome` | EmbossRepeats | `Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run("palindrome")` | [doc](../../../../docs/mcp/tools/embossrepeats/palindrome.md) |
+| `polydot` | EmbossRepeats | `Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run("polydot")` | [doc](../../../../docs/mcp/tools/embossrepeats/polydot.md) |
 | `seqmatchall` | Analysis | `GenomicAnalyzer.SeqMatchAll` | [doc](../../../../docs/mcp/tools/embossrepeats/seqmatchall.md) |
 | `wordmatch` | Analysis | `GenomicAnalyzer.Wordmatch` | [doc](../../../../docs/mcp/tools/embossrepeats/wordmatch.md) |
 | `dyad_analysis` | Analysis | `OverrepresentedWordAnalyzer.AnalyzeDyads` | [doc](../../../../docs/mcp/tools/overrepresentedwords/dyad_analysis.md) |

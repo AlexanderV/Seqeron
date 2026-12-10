@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 794 MCP tools across 22 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 799 MCP tools across 22 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 794 | 794 |
-| Schema+Binding tests | 794 | 794 |
-| Docs (.md + .mcp.json) | 794 | 794 |
+| Gold-standard binding | 799 | 799 |
+| Schema+Binding tests | 799 | 799 |
+| Docs (.md + .mcp.json) | 799 | 799 |
 
 ## Per-server summary
 
@@ -33,7 +33,7 @@
 | EmbossOpenReadingFrames | Seqeron.Mcp.EmbossOpenReadingFrames | 4 | 4/4 | 4/4 | 4/4 | ✅ done |
 | EmbossMotifs | Seqeron.Mcp.EmbossMotifs | 13 | 13/13 | 13/13 | 13/13 | ✅ done |
 | EmbossPairwiseAlignment | Seqeron.Mcp.EmbossPairwiseAlignment | 22 | 22/22 | 22/22 | 22/22 | ✅ done |
-| EmbossRepeats | Seqeron.Mcp.EmbossRepeats | 3 | 3/3 | 3/3 | 3/3 | ✅ done |
+| EmbossRepeats | Seqeron.Mcp.EmbossRepeats | 8 | 8/8 | 8/8 | 8/8 | ✅ done |
 | EmbossFeatureTools | Seqeron.Mcp.EmbossFeatureTools | 9 | 9/9 | 9/9 | 9/9 | ✅ done |
 | EmbossSequenceFormats | Seqeron.Mcp.EmbossSequenceFormats | 43 | 43/43 | 43/43 | 43/43 | ✅ done |
 | AlignmentConsensus | Seqeron.Mcp.AlignmentConsensus | 1 | 1/1 | 1/1 | 1/1 | ✅ done |
@@ -345,13 +345,18 @@
 | 8 | `showfeat` | ☑ | ☑ | ☑ |
 | 9 | `twofeat` | ☑ | ☑ | ☑ |
 
-### EmbossRepeats (Seqeron.Mcp.EmbossRepeats) — 3 tools
+### EmbossRepeats (Seqeron.Mcp.EmbossRepeats) — 8 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
-| 1 | `find_tandem_repeats_emboss` | ☑ | ☑ | ☑ |
-| 2 | `seqmatchall` | ☑ | ☑ | ☑ |
-| 3 | `wordmatch` | ☑ | ☑ | ☑ |
+| 1 | `dotpath` | ☑ | ☑ | ☑ |
+| 2 | `dottup` | ☑ | ☑ | ☑ |
+| 3 | `einverted` | ☑ | ☑ | ☑ |
+| 4 | `find_tandem_repeats_emboss` | ☑ | ☑ | ☑ |
+| 5 | `palindrome` | ☑ | ☑ | ☑ |
+| 6 | `polydot` | ☑ | ☑ | ☑ |
+| 7 | `seqmatchall` | ☑ | ☑ | ☑ |
+| 8 | `wordmatch` | ☑ | ☑ | ☑ |
 
 ### EmbossPairwiseAlignment (Seqeron.Mcp.EmbossPairwiseAlignment) — 22 tools
 

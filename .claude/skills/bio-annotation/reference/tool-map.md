@@ -91,6 +91,11 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `find_pattern_hits` | X | EMBOSS fuzznuc pattern language (classes, exclusions, repeats, ranges, anchors; mismatches; both strands) | `GenomicAnalyzer.FindPatternHits` |
 | `fuzztran` | X | EMBOSS fuzztran (protein pattern search after six-frame translation) | `GenomicAnalyzer.FindTranslatedPatternHits` |
 | `seqmatchall` | X | EMBOSS seqmatchall (all-against-all maximal exact word matches) | `GenomicAnalyzer.SeqMatchAll` |
+| `palindrome` | X | EMBOSS palindrome: inverted repeats (stems with a gap, mismatches allowed) of nucleotide sequences, listed with the arms and the pairing bars. | `EmbossRepeatProgramRunner.Run("palindrome")` |
+| `einverted` | X | EMBOSS einverted: inverted repeats found by a dynamic-programming score along the diagonal of the sequence and its reverse complement. | `EmbossRepeatProgramRunner.Run("einverted")` |
+| `dottup` | X | EMBOSS dottup: the word-match dot plot of two sequences, as the data file of -graph data. | `EmbossRepeatProgramRunner.Run("dottup")` |
+| `dotpath` | X | EMBOSS dotpath: the non-overlapping word-match dot plot of two sequences, as the data file of -graph data. | `EmbossRepeatProgramRunner.Run("dotpath")` |
+| `polydot` | X | EMBOSS polydot: the all-against-all dot plots of a sequence set in one picture, as the data file of -graph data. | `EmbossRepeatProgramRunner.Run("polydot")` |
 | `megamerger` | X | EMBOSS megamerger (merge of two large overlapping DNA sequences by minimal word-match anchors; merged sequence + report) | `GenomicAnalyzer.MegaMerge` |
 | `nucmer_clusters` | X | MUMmer nucmer anchor clustering (mummer MUM / MAM / MEM matches clustered by mgaps: diagonal difference, separation, maximum-score chains) | `GenomicAnalyzer.FindNucmerClusters` |
 | `nucmer` | X | MUMmer 3.23 nucmer: the whole pipeline (anchors, mgaps clusters, postnuc banded Smith-Waterman extension), the .delta file byte for byte (434 runs, all option families). | `GenomicAnalyzer.Nucmer` |

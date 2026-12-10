@@ -9,7 +9,9 @@ using System.Text.Json.Nodes;
 var binDirs = args[0].Split(':', StringSplitOptions.RemoveEmptyEntries);
 AssemblyLoadContext.Default.Resolving += (ctx, name) =>
 {
-    foreach (var d in binDirs)
+    // a server assembly that another server references (Seqeron.Mcp.X as a dependency of Seqeron.Mcp.Y) is resolved from ITS OWN bin directory first: loaded from the copy in the bin directory of
+    // Y it would be "already loaded" when X itself is dumped (B09 WP110c: Seqeron.Mcp.MultipleAlignment references Seqeron.Mcp.EmbossSequenceFormats)
+    foreach (var d in binDirs.OrderBy(d => d.Contains(Path.DirectorySeparatorChar + name.Name + Path.DirectorySeparatorChar, StringComparison.Ordinal) ? 0 : 1))
     {
         var p = Path.Combine(d, name.Name + ".dll");
         if (File.Exists(p)) return ctx.LoadFromAssemblyPath(p);

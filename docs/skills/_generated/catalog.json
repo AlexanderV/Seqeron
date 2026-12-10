@@ -3717,11 +3717,46 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.PairwiseAlignment/EmbossPairwisePrograms.Wordfinder.cs"
   },
   {
+    "tool": "dotpath",
+    "server": "EmbossRepeats",
+    "methodId": "Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run(\"dotpath\")",
+    "docPath": "docs/mcp/tools/embossrepeats/dotpath.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.Repeats/EmbossRepeatCommandPrograms.Dotpath.cs"
+  },
+  {
+    "tool": "dottup",
+    "server": "EmbossRepeats",
+    "methodId": "Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run(\"dottup\")",
+    "docPath": "docs/mcp/tools/embossrepeats/dottup.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.Repeats/EmbossRepeatCommandPrograms.Dottup.cs"
+  },
+  {
+    "tool": "einverted",
+    "server": "EmbossRepeats",
+    "methodId": "Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run(\"einverted\")",
+    "docPath": "docs/mcp/tools/embossrepeats/einverted.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.Repeats/EmbossRepeatCommandPrograms.Einverted.cs"
+  },
+  {
     "tool": "find_tandem_repeats_emboss",
     "server": "Analysis",
     "methodId": "GenomicAnalyzer.FindTandemRepeatsEtandem",
     "docPath": "docs/mcp/tools/embossrepeats/find_tandem_repeats_emboss.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.Repeats/EmbossRepeatPrograms.EmbossTandem.cs"
+  },
+  {
+    "tool": "palindrome",
+    "server": "EmbossRepeats",
+    "methodId": "Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run(\"palindrome\")",
+    "docPath": "docs/mcp/tools/embossrepeats/palindrome.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.Repeats/EmbossRepeatCommandPrograms.Palindrome.cs"
+  },
+  {
+    "tool": "polydot",
+    "server": "EmbossRepeats",
+    "methodId": "Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run(\"polydot\")",
+    "docPath": "docs/mcp/tools/embossrepeats/polydot.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.Repeats/EmbossRepeatCommandPrograms.Polydot.cs"
   },
   {
     "tool": "seqmatchall",

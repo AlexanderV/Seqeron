@@ -422,6 +422,11 @@
 | find_repeat_pairs | Analysis | GenomicAnalyzer.FindRepeatPairs | AnalysisTools.cs | 0/0 | – | – | Build-Ready |
 | plotorf | Analysis | EmbossProgramRunner.Run | AnalysisTools.EmbossSequencePrograms3.cs | 0/0 | – | – | Build-Ready |
 | wordfinder | Analysis | EmbossProgramRunner.Run | AnalysisTools.EmbossSequencePrograms3.cs | 0/0 | – | – | Build-Ready |
+| palindrome | EmbossRepeats | Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run("palindrome") | Seqeron.Genomics.Emboss.Repeats/EmbossRepeatCommandPrograms.Palindrome.cs | 0/0 | – | – | Build-Ready |
+| einverted | EmbossRepeats | Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run("einverted") | Seqeron.Genomics.Emboss.Repeats/EmbossRepeatCommandPrograms.Einverted.cs | 0/0 | – | – | Build-Ready |
+| dottup | EmbossRepeats | Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run("dottup") | Seqeron.Genomics.Emboss.Repeats/EmbossRepeatCommandPrograms.Dottup.cs | 0/0 | – | – | Build-Ready |
+| dotpath | EmbossRepeats | Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run("dotpath") | Seqeron.Genomics.Emboss.Repeats/EmbossRepeatCommandPrograms.Dotpath.cs | 0/0 | – | – | Build-Ready |
+| polydot | EmbossRepeats | Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run("polydot") | Seqeron.Genomics.Emboss.Repeats/EmbossRepeatCommandPrograms.Polydot.cs | 0/0 | – | – | Build-Ready |
 | aligncopy | EmbossPairwiseAlignment | Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Aligncopy | Seqeron.Genomics.Emboss.PairwiseAlignment/EmbossPairwisePrograms.AlignCopy.cs | 0/0 | – | – | Build-Ready |
 | aligncopypair | EmbossPairwiseAlignment | Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Aligncopypair | Seqeron.Genomics.Emboss.PairwiseAlignment/EmbossPairwisePrograms.AlignCopy.cs | 0/0 | – | – | Build-Ready |
 | cons | EmbossPairwiseAlignment | Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Cons | Seqeron.Genomics.Emboss.PairwiseAlignment/EmbossPairwisePrograms.Cons.cs | 0/0 | – | – | Build-Ready |

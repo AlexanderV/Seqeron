@@ -585,11 +585,16 @@
 | `water_align` | `SequenceAligner.WaterAlign` | [doc](../../mcp/tools/embosspairwisealignment/water_align.md) |
 | `wordfinder` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosspairwisealignment/wordfinder.md) |
 
-## Analysis (3 tools)
+## EmbossRepeats (8 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
+| `dotpath` | `Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run("dotpath")` | [doc](../../mcp/tools/embossrepeats/dotpath.md) |
+| `dottup` | `Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run("dottup")` | [doc](../../mcp/tools/embossrepeats/dottup.md) |
+| `einverted` | `Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run("einverted")` | [doc](../../mcp/tools/embossrepeats/einverted.md) |
 | `find_tandem_repeats_emboss` | `GenomicAnalyzer.FindTandemRepeatsEtandem` | [doc](../../mcp/tools/embossrepeats/find_tandem_repeats_emboss.md) |
+| `palindrome` | `Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run("palindrome")` | [doc](../../mcp/tools/embossrepeats/palindrome.md) |
+| `polydot` | `Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run("polydot")` | [doc](../../mcp/tools/embossrepeats/polydot.md) |
 | `seqmatchall` | `GenomicAnalyzer.SeqMatchAll` | [doc](../../mcp/tools/embossrepeats/seqmatchall.md) |
 | `wordmatch` | `GenomicAnalyzer.Wordmatch` | [doc](../../mcp/tools/embossrepeats/wordmatch.md) |
 
