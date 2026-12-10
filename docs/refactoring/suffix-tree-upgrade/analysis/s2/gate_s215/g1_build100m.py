@@ -8,6 +8,10 @@ usage: g1_build100m.py [<out prefix>] [<runs per profile, default 5>]       defa
 environment: S215_DIR, SEQERON_BENCH_DIR, RESULTS_DIR as in common.sh"""
 import os, shutil, statistics, subprocess, sys, time
 
+os.environ['PATH'] = os.environ.get('PATH', '') + ':/root/.dotnet'          # the settings of common.sh for the processes that this script starts directly
+os.environ.update(DOTNET_ROOT='/root/.dotnet', DOTNET_CLI_TELEMETRY_OPTOUT='1', DOTNET_NOLOGO='1', DOTNET_gcServer='0')
+os.environ.pop('DOTNET_GCHeapHardLimit', None)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 S = os.environ.get('S215_DIR', '/tmp/stbench/s215')
 D = os.environ.get('SEQERON_BENCH_DIR', '/tmp/stbench')
