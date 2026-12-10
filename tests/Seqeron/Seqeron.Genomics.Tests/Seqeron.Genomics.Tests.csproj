@@ -210,6 +210,8 @@
     <EmbeddedResource Include="TestData\Alignment\seqio_insdc_oracle.jsonl.gz" />
     <!-- B09 WP106 (F397, R14-10c): Bio.SeqFeature locations / features and SeqRecord slicing / addition 1.88; scripts/alignment/generate_seqfeature_oracle.py. -->
     <EmbeddedResource Include="TestData\Alignment\seqfeature_oracle.jsonl.gz" />
+    <!-- B09 WP108c (F408): slicing / addition of SeqRecords with undefined or partially defined sequences, Biopython 1.88; scripts/alignment/generate_seqrecord_undefined_oracle.py. -->
+    <EmbeddedResource Include="TestData\Alignment\seqrecord_undefined_oracle.jsonl.gz" />
     <!-- B09 WP67 (F308, R14-13): the 64 cases / 6 199 calls the user ran on Bio.Align.AlignInfo.SummaryInfo of Biopython 1.79 (handoff/R14-13-aligninfo-biopython179/returned). -->
     <EmbeddedResource Include="TestData\Alignment\r14_13_aligninfo_cases.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\r14_13_aligninfo_results.jsonl.gz" />
@@ -224,6 +226,8 @@
     <EmbeddedResource Include="TestData\Alignment\minimap2_debug_oracle.jsonl.gz" />
     <!-- ALIGN-MULTI-001 (B09 WP108b, F405): the QM lines of print-qname on inputs with several allocator cores and the cap-kalloc reset: 8 command lines; scripts/alignment/generate_minimap2_kalloc_stress_oracle.py. -->
     <EmbeddedResource Include="TestData\Alignment\minimap2_kalloc_stress_oracle.jsonl.gz" />
+    <!-- ALIGN-MULTI-001 (B09 WP108c, F407): 2 command lines (windows of a 62 kb read against a 372 kb reference) whose base-level alignment is dominated by the ksw2 gap filling (scripts/alignment/generate_minimap2_gapfill_stress_oracle.py) -->
+    <EmbeddedResource Include="TestData\Alignment\minimap2_gapfill_stress_oracle.jsonl.gz" />
     <!-- A3-9c2 / A5-9b / A5-9c (B09 WP45): minimap2 2.26 as a program (-c / -a base-level alignment, the paired-read mode, the other options): the whole standard output of 7 201 command lines;
          scripts/alignment/generate_minimap2_{align,pair,options}_oracle.py. -->
     <!-- A3-9c2 (B09 WP45): the C ksw_ll_i16, ksw_exts2_sse, ksw_extz2_sse and ksw_extd2_sse of minimap2 v2.26 (compiled with -msse4.1) on 500 + 500 + 500 + 500 random inputs; scripts/alignment/ksw2/generate_ksw2_oracle.py. -->

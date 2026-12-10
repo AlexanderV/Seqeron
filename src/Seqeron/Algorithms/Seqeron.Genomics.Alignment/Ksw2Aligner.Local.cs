@@ -1,3 +1,7 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+
 namespace Seqeron.Genomics.Alignment;
 
 // ksw_ll_qinit / ksw_ll_i16 of minimap2 (ksw2_ll_sse.c): Farrar's striped Smith-Waterman with 16-bit lanes, lane by lane (the signed saturating adds, the unsigned saturating subtractions, the signed maxima, the lazy-F loop with its early
@@ -32,12 +36,6 @@ public static partial class Ksw2Aligner
         return q;
     }
 
-    private static ushort AddsEpi16(ushort a, ushort b) => unchecked((ushort)Math.Clamp((short)a + (short)b, short.MinValue, short.MaxValue));
-
-    private static ushort SubsEpu16(ushort a, ushort b) => a > b ? (ushort)(a - b) : (ushort)0;
-
-    private static ushort MaxEpi16(ushort a, ushort b) => (short)a >= (short)b ? a : b;
-
     /// <summary>
     /// <c>ksw_ll_i16</c>: the local alignment score (affine gap cost <c>gapo + k * gape</c>) of the query against the target and the coordinates of its end, exactly as the 16-bit striped SSE2 function of ksw2 reports them
     /// (<c>ksw_ll_qinit</c> with size 2). The maximum is taken before the lazy-F correction as in the C code, the row of the best score is the LAST row that reaches it, and the query coordinate is the last cell of the
@@ -49,71 +47,72 @@ public static partial class Ksw2Aligner
     /// <param name="mat">The <c>m * m</c> score matrix, indexed <c>mat[target * m + query]</c>.</param>
     /// <param name="gapOpen">Gap open penalty (a gap of length k costs <c>gapOpen + k * gapExtend</c>).</param>
     /// <param name="gapExtend">Gap extension penalty.</param>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static LocalScoreResult LocalScore(byte[] query, byte[] target, int m, sbyte[] mat, int gapOpen, int gapExtend)
     {
         CheckInputs(query, target, m, mat);
         var q = LocalQueryInit(query.Length, query, m, mat);
         int slen = q.SLen;
         int tlen = target.Length;
-        var h0 = new ushort[slen * 8];
-        var h1 = new ushort[slen * 8];
-        var e = new ushort[slen * 8];
-        var hmax = new ushort[slen * 8];
-        ushort gapoe = unchecked((ushort)(gapOpen + gapExtend)), gape = unchecked((ushort)gapExtend);
+        if (slen == 0 && tlen > 0)
+            throw new ArgumentException("ksw_ll_i16 needs a non-empty query for a non-empty target (the C function reads H0[-1]).", nameof(query));
+        // three rows of H: the previous row (read), the row being written, and the row of the best score so far (C: memcpy(Hmax, H1) at every improvement, which is O(slen) per row; here the buffer of that row is simply
+        // kept and the next row is written into the third one)
+        short[][] rows = [new short[slen * 8], new short[slen * 8], new short[slen * 8]];
+        int ih0 = 0, imx = 2;
+        short[] hmax = rows[imx];
+        var e = new short[slen * 8];
+        var qp = q.Qp;
+        var gapoe = Vector128.Create(unchecked((ushort)(gapOpen + gapExtend)));
+        var gape = Vector128.Create(unchecked((ushort)gapExtend));
         int gmax = 0, qe = -1, te = -1;
-        var h = new ushort[8];
-        var f = new ushort[8];
-        var max = new ushort[8];
+        ref short qpRef = ref MemoryMarshal.GetArrayDataReference(qp);
+        ref short eRef = ref MemoryMarshal.GetArrayDataReference(e);
+        var shiftOneLane = Vector128.Create((byte)255, 255, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13);
         for (int i = 0; i < tlen; ++i)
         {
-            Array.Clear(f);
-            Array.Clear(max);
+            var f = Vector128<ushort>.Zero;
+            var max = Vector128<short>.Zero;
             int sBase = target[i] * slen * 8;
+            if (sBase + (slen * 8) > qp.Length)
+                throw new InvalidOperationException("ksw2: the query profile row of the target symbol lies outside the profile.");
+            int ih1 = 0;
+            while (ih1 == ih0 || ih1 == imx)
+                ih1++;
+            short[] h1 = rows[ih1];
+            ref short h0r = ref MemoryMarshal.GetArrayDataReference(rows[ih0]);
+            ref short h1r = ref MemoryMarshal.GetArrayDataReference(h1);
             // h = _mm_slli_si128(H0[slen - 1], 2)
-            for (int l = 1; l < 8; l++)
-                h[l] = h0[((slen - 1) * 8) + l - 1];
-            h[0] = 0;
+            var h = Vector128.Shuffle(Vector128.LoadUnsafe(ref h0r, (nuint)((slen - 1) * 8)).AsByte(), shiftOneLane).AsInt16();
             for (int j = 0; j < slen; ++j)
             {
-                int vo = j * 8;
-                for (int l = 0; l < 8; l++)
-                {
-                    ushort hv = AddsEpi16(h[l], unchecked((ushort)q.Qp[sBase + vo + l]));
-                    ushort ee = e[vo + l];
-                    hv = MaxEpi16(hv, ee);
-                    hv = MaxEpi16(hv, f[l]);
-                    max[l] = MaxEpi16(max[l], hv);
-                    h1[vo + l] = hv;
-                    hv = SubsEpu16(hv, gapoe);
-                    ee = SubsEpu16(ee, gape);
-                    ee = MaxEpi16(ee, hv);
-                    e[vo + l] = ee;
-                    f[l] = MaxEpi16(SubsEpu16(f[l], gape), hv);
-                    h[l] = h0[vo + l];            // h = H0[j] for the next vector (read after the stores, as in C)
-                }
+                nuint vo = (nuint)(j * 8);
+                var hv = Vector128.AddSaturate(h, Vector128.LoadUnsafe(ref qpRef, (nuint)sBase + vo));
+                var ee = Vector128.LoadUnsafe(ref eRef, vo);
+                hv = Vector128.Max(hv, ee);
+                hv = Vector128.Max(hv, f.AsInt16());
+                max = Vector128.Max(max, hv);
+                hv.StoreUnsafe(ref h1r, vo);
+                var hu = Vector128.SubtractSaturate(hv.AsUInt16(), gapoe);
+                var eu = Vector128.SubtractSaturate(ee.AsUInt16(), gape);
+                eu = Vector128.Max(eu.AsInt16(), hu.AsInt16()).AsUInt16();
+                eu.AsInt16().StoreUnsafe(ref eRef, vo);
+                f = Vector128.Max(Vector128.SubtractSaturate(f, gape).AsInt16(), hu.AsInt16()).AsUInt16();
+                h = Vector128.LoadUnsafe(ref h0r, vo);            // h = H0[j] for the next vector (read after the stores, as in C)
             }
 
             bool done = false;
             for (int k = 0; k < 8 && !done; ++k)
             {
-                for (int l = 7; l >= 1; l--)
-                    f[l] = f[l - 1];
-                f[0] = 0;
+                f = Vector128.Shuffle(f.AsByte(), shiftOneLane).AsUInt16();
                 for (int j = 0; j < slen; ++j)
                 {
-                    int vo = j * 8;
-                    bool any = false;
-                    for (int l = 0; l < 8; l++)
-                    {
-                        ushort hv = MaxEpi16(h1[vo + l], f[l]);
-                        h1[vo + l] = hv;
-                        hv = SubsEpu16(hv, gapoe);
-                        f[l] = SubsEpu16(f[l], gape);
-                        if ((short)f[l] > (short)hv)
-                            any = true;
-                    }
-
-                    if (!any)
+                    nuint vo = (nuint)(j * 8);
+                    var hv = Vector128.Max(Vector128.LoadUnsafe(ref h1r, vo), f.AsInt16());
+                    hv.StoreUnsafe(ref h1r, vo);
+                    var hu = Vector128.SubtractSaturate(hv.AsUInt16(), gapoe);
+                    f = Vector128.SubtractSaturate(f, gape);
+                    if (!Vector128.GreaterThanAny(f.AsInt16(), hu.AsInt16()))
                     {
                         done = true;
                         break;
@@ -122,23 +121,24 @@ public static partial class Ksw2Aligner
             }
 
             // __max_8: horizontal signed maximum, then the lane 0 as an unsigned 16-bit value
-            ushort mx = max[0];
+            short mx = max.GetElement(0);
             for (int l = 1; l < 8; l++)
-                mx = MaxEpi16(mx, max[l]);
-            int imax = mx;
+                mx = Math.Max(mx, max.GetElement(l));
+            int imax = (ushort)mx;
             if (imax >= gmax)
             {
                 gmax = imax;
                 te = i;
-                Array.Copy(h1, hmax, hmax.Length);
+                imx = ih1;
+                hmax = h1;
             }
 
-            (h0, h1) = (h1, h0);
+            ih0 = ih1;
         }
 
         for (int i = 0; i < slen * 8; ++i)
         {
-            if (hmax[i] == gmax)
+            if ((ushort)hmax[i] == gmax)
                 qe = (i / 8) + (i % 8 * slen);
         }
 

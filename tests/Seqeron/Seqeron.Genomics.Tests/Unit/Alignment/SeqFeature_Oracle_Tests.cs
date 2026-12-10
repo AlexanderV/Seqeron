@@ -29,7 +29,7 @@ public class SeqFeature_Oracle_Tests
         return rows;
     }
 
-    private static JsonObject Obj(JsonElement e) => (JsonObject)JsonNode.Parse(e.GetRawText())!;
+    internal static JsonObject Obj(JsonElement e) => (JsonObject)JsonNode.Parse(e.GetRawText())!;
 
     private static long Long(JsonElement e, string name) => e.GetProperty(name).GetInt64();
 
@@ -60,15 +60,17 @@ public class SeqFeature_Oracle_Tests
         ? null
         : s.GetProperty("t").GetString() == "simple" ? BuildSimple(s) : new CompoundLocation(s.GetProperty("parts").EnumerateArray().Select(BuildSimple).ToList(), s.GetProperty("op").GetString()!);
 
-    private static SeqFeature BuildFeature(JsonElement f) => new(BuildLocation(f.GetProperty("location")), f.GetProperty("type").GetString()!, f.GetProperty("id").GetString()!, Obj(f.GetProperty("qualifiers")));
+    internal static SeqFeature BuildFeature(JsonElement f) => new(BuildLocation(f.GetProperty("location")), f.GetProperty("type").GetString()!, f.GetProperty("id").GetString()!, Obj(f.GetProperty("qualifiers")));
 
     private static SeqRecord BuildRecord(JsonElement r) => new(
         r.GetProperty("seq").GetString()!, r.GetProperty("id").GetString(), r.GetProperty("name").GetString(), r.GetProperty("description").GetString(), Obj(r.GetProperty("annotations")), Obj(r.GetProperty("letter_annotations")),
         r.GetProperty("dbxrefs").EnumerateArray().Select(x => x.GetString()!), r.GetProperty("features").EnumerateArray().Select(BuildFeature));
 
-    private static string PythonType(Exception e) => e switch
+    internal static string PythonType(Exception e) => e switch
     {
         PythonTypeErrorException => "TypeError",
+        PythonUndefinedSequenceErrorException => "UndefinedSequenceError",
+        PythonIndexErrorException => "IndexError",
         PythonAttributeErrorException => "AttributeError",
         PythonRuntimeErrorException => "RuntimeError",
         InvalidOperationException => "AssertionError",
@@ -76,7 +78,7 @@ public class SeqFeature_Oracle_Tests
         _ => e.GetType().Name,
     };
 
-    private static JsonObject Guard(Func<JsonNode?> work)
+    internal static JsonObject Guard(Func<JsonNode?> work)
     {
         try
         {
@@ -95,7 +97,7 @@ public class SeqFeature_Oracle_Tests
         ["int_start"] = Guard(() => (long)loc.Start.ToInteger()), ["int_end"] = Guard(() => (long)loc.End.ToInteger()),
     };
 
-    private static JsonNode FeatureSnapshot(SeqFeature f) => new JsonObject
+    internal static JsonNode FeatureSnapshot(SeqFeature f) => new JsonObject
     {
         ["type"] = f.Type, ["id"] = f.Id, ["qualifiers"] = f.Qualifiers.DeepClone(), ["location"] = LocationSnapshot(f.Location), ["str"] = Guard(() => f.ToString()), ["repr"] = Guard(() => f.Repr()),
     };
@@ -106,7 +108,7 @@ public class SeqFeature_Oracle_Tests
         ["dbxrefs"] = new JsonArray([.. r.DbXrefs.Select(x => (JsonNode?)JsonValue.Create(x))]), ["features"] = new JsonArray([.. r.Features.Select(f => (JsonNode?)FeatureSnapshot(f))]),
     };
 
-    private static JsonNode? Normalize(JsonNode? node)
+    internal static JsonNode? Normalize(JsonNode? node)
     {
         switch (node)
         {

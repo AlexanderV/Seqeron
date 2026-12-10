@@ -20,7 +20,7 @@ public sealed class SeqRecord
 
     private readonly JsonObject _letterAnnotations = [];
     private readonly List<SeqFeature> _features = [];
-    private readonly string _seq;
+    private readonly SeqContent _content;
 
     /// <summary>Creates a record.</summary>
     /// <param name="seq">The sequence text (<c>record.seq</c>).</param>
@@ -34,13 +34,23 @@ public sealed class SeqRecord
     /// <param name="undefinedLength"><c>Seq(None, length=n)</c>: when given and not zero, the length of the sequence is known and its letters are not (<paramref name="seq"/> must be empty; zero is the empty sequence; <see cref="Seq"/> then throws <see cref="PythonUndefinedSequenceErrorException"/> like <c>str(record.seq)</c>).</param>
     /// <exception cref="ArgumentException">A letter annotation is not a string or an array of the length of the sequence (Biopython's <c>TypeError</c>).</exception>
     public SeqRecord(string seq, string? id = null, string? name = null, string? description = null, JsonObject? annotations = null, JsonObject? letterAnnotations = null, IEnumerable<string>? dbxrefs = null, IEnumerable<SeqFeature>? features = null, long? undefinedLength = null)
+        : this(ContentOf(seq, undefinedLength), id, name, description, annotations, letterAnnotations, dbxrefs, features)
     {
-        _seq = seq ?? throw new ArgumentNullException(nameof(seq));
-        if (undefinedLength is < 0)
-            throw new ArgumentOutOfRangeException(nameof(undefinedLength), "The length of an undefined sequence is not negative.");
-        if (undefinedLength is not null && seq.Length > 0)
-            throw new ArgumentException("An undefined sequence has no letters.", nameof(seq));
-        UndefinedLength = undefinedLength == 0 ? null : undefinedLength;   // Seq(None, length=0) is the empty sequence (Bio.Seq: "if length == 0: data = b''")
+    }
+
+    /// <summary>Creates a record whose sequence is a <see cref="SeqContent"/> (defined, <c>Seq(None, length=n)</c> or partially defined).</summary>
+    /// <param name="content">The sequence (<c>record.seq</c>).</param>
+    /// <param name="id">The identifier (default <c>&lt;unknown id&gt;</c>).</param>
+    /// <param name="name">The name (default <c>&lt;unknown name&gt;</c>).</param>
+    /// <param name="description">The description (default <c>&lt;unknown description&gt;</c>).</param>
+    /// <param name="annotations"><c>record.annotations</c>.</param>
+    /// <param name="letterAnnotations"><c>record.letter_annotations</c>.</param>
+    /// <param name="dbxrefs"><c>record.dbxrefs</c>.</param>
+    /// <param name="features"><c>record.features</c>.</param>
+    /// <exception cref="ArgumentException">A letter annotation is not a string or an array of the length of the sequence (Biopython's <c>TypeError</c>).</exception>
+    public SeqRecord(SeqContent content, string? id = null, string? name = null, string? description = null, JsonObject? annotations = null, JsonObject? letterAnnotations = null, IEnumerable<string>? dbxrefs = null, IEnumerable<SeqFeature>? features = null)
+    {
+        _content = content ?? throw new ArgumentNullException(nameof(content));
         Id = id ?? UnknownId;
         Name = name ?? UnknownName;
         Description = description ?? UnknownDescription;
@@ -59,18 +69,31 @@ public sealed class SeqRecord
         }
     }
 
+    private static SeqContent ContentOf(string seq, long? undefinedLength)
+    {
+        ArgumentNullException.ThrowIfNull(seq);
+        if (undefinedLength is < 0)
+            throw new ArgumentOutOfRangeException(nameof(undefinedLength), "The length of an undefined sequence is not negative.");
+        if (undefinedLength is not null && seq.Length > 0)
+            throw new ArgumentException("An undefined sequence has no letters.", nameof(seq));
+        return undefinedLength is { } n ? SeqContent.Undefined(n) : SeqContent.Defined(seq);     // Seq(None, length=0) is the empty sequence (Bio.Seq: "if length == 0: data = b''")
+    }
+
+    /// <summary>The sequence with its three states (<c>record.seq</c>): defined, <c>Seq(None, length=n)</c> or partially defined.</summary>
+    public SeqContent Content => _content;
+
     /// <summary>The sequence (<c>str(record.seq)</c>).</summary>
-    /// <exception cref="PythonUndefinedSequenceErrorException">The letters are not defined (<see cref="UndefinedLength"/>).</exception>
-    public string Seq => UndefinedLength is null ? _seq : throw new PythonUndefinedSequenceErrorException("Sequence content is undefined");
+    /// <exception cref="PythonUndefinedSequenceErrorException">The letters are not (all) defined (<see cref="Content"/>).</exception>
+    public string Seq => _content.Text;
 
-    /// <summary><c>Seq(None, length=n)</c>: the length of a sequence whose letters are not defined (null for an ordinary sequence).</summary>
-    public long? UndefinedLength { get; }
+    /// <summary><c>Seq(None, length=n)</c>: the length of a sequence whose letters are all undefined (null for a defined or partially defined sequence).</summary>
+    public long? UndefinedLength => _content.Kind == SeqContentKind.Undefined ? _content.Length : null;
 
-    /// <summary><c>len(record)</c> (an undefined sequence longer than <see cref="int.MaxValue"/> reports <see cref="int.MaxValue"/>; <see cref="LongLength"/> is exact).</summary>
-    public int Length => UndefinedLength is { } n ? (int)Math.Min(n, int.MaxValue) : PythonText.Length(_seq);
+    /// <summary><c>len(record)</c> (a sequence longer than <see cref="int.MaxValue"/> reports <see cref="int.MaxValue"/>; <see cref="LongLength"/> is exact).</summary>
+    public int Length => (int)Math.Min(_content.Length, int.MaxValue);
 
     /// <summary><c>len(record)</c> without the limit of <see cref="Length"/>.</summary>
-    public long LongLength => UndefinedLength ?? PythonText.Length(_seq);
+    public long LongLength => _content.Length;
 
     /// <summary><c>record.id</c>.</summary>
     public string Id { get; set; }
@@ -110,15 +133,13 @@ public sealed class SeqRecord
     };
 
     /// <summary><c>record[i]</c>: one letter (negative indices count from the end).</summary>
-    /// <exception cref="ArgumentOutOfRangeException">Python's <c>IndexError: index out of range</c>.</exception>
+    /// <exception cref="PythonIndexErrorException">Python's <c>IndexError: index out of range</c>.</exception>
+    /// <exception cref="PythonUndefinedSequenceErrorException">The letter is not defined.</exception>
     public string this[int index]
     {
         get
         {
-            int i = index < 0 ? index + Length : index;
-            if (i < 0 || i >= Length)
-                throw new ArgumentOutOfRangeException(nameof(index), "index out of range");
-            return PythonText.Slice(Seq, i, i + 1);
+            return _content.At(index);
         }
     }
 
@@ -128,9 +149,7 @@ public sealed class SeqRecord
     public SeqRecord Slice(PySlice slice)
     {
         var (start, stop, step) = slice.Indices(Length);
-        var indices = slice.Range(Length);
-        var letters = PythonText.Characters(Seq).ToArray();
-        var answer = new SeqRecord(string.Concat(indices.Select(i => letters[i])), Id, Name, Description);
+        var answer = new SeqRecord(_content.Slice(slice), Id, Name, Description);
         if (Annotations.TryGetPropertyValue("molecule_type", out var molecule))
             answer.Annotations["molecule_type"] = molecule?.DeepClone();
         if (step == 1)
@@ -152,8 +171,13 @@ public sealed class SeqRecord
             }
         }
 
-        foreach (var kv in _letterAnnotations)
-            answer._letterAnnotations[kv.Key] = Pick(kv.Value!, indices);
+        if (_letterAnnotations.Count > 0)
+        {
+            var indices = slice.Range(Length);
+            foreach (var kv in _letterAnnotations)
+                answer._letterAnnotations[kv.Key] = Pick(kv.Value!, indices);
+        }
+
         return answer;
     }
 
@@ -171,7 +195,7 @@ public sealed class SeqRecord
     public SeqRecord Add(SeqRecord other)
     {
         ArgumentNullException.ThrowIfNull(other);
-        var answer = new SeqRecord(Seq + other.Seq, dbxrefs: DbXrefs, features: _features);
+        var answer = new SeqRecord(_content.Add(other._content), dbxrefs: DbXrefs, features: _features);
         foreach (var f in other._features)
             answer._features.Add(f.Shift(Length));
         foreach (var r in other.DbXrefs)
@@ -196,14 +220,28 @@ public sealed class SeqRecord
     public SeqRecord Add(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return new SeqRecord(Seq + text, Id, Name, Description, Annotations, null, DbXrefs, _features);
+        return Add(SeqContent.Defined(text));
+    }
+
+    /// <summary><c>record + seq</c> (a <c>Seq</c> on the right, which may be undefined or partially defined): see <see cref="Add(string)"/>.</summary>
+    public SeqRecord Add(SeqContent seq)
+    {
+        ArgumentNullException.ThrowIfNull(seq);
+        return new SeqRecord(_content.Add(seq), Id, Name, Description, Annotations, null, DbXrefs, _features);
     }
 
     /// <summary><c>text + record</c> (<c>SeqRecord.__radd__</c>): the letters are put in front and the features shifted by the length of the text; the letter annotations are lost.</summary>
     public SeqRecord AddLeft(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return new SeqRecord(text + Seq, Id, Name, Description, Annotations, null, DbXrefs, _features.Select(f => f.Shift(text.Length)));
+        return AddLeft(SeqContent.Defined(text));
+    }
+
+    /// <summary><c>seq + record</c> (a <c>Seq</c> on the left, which may be undefined or partially defined): see <see cref="AddLeft(string)"/>.</summary>
+    public SeqRecord AddLeft(SeqContent seq)
+    {
+        ArgumentNullException.ThrowIfNull(seq);
+        return new SeqRecord(seq.Add(_content), Id, Name, Description, Annotations, null, DbXrefs, _features.Select(f => f.Shift(seq.Length)));
     }
 
     // Python's v + w of two strings or two lists

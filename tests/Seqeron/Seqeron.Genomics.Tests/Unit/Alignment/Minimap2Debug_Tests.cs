@@ -14,6 +14,7 @@ public class Minimap2Debug_Tests
 {
     private static readonly Lazy<List<JsonElement>> Rows = new(() => Load("minimap2_debug_oracle"));
     private static readonly Lazy<List<JsonElement>> StressRows = new(() => Load("minimap2_kalloc_stress_oracle"));
+    private static readonly Lazy<List<JsonElement>> GapFillRows = new(() => Load("minimap2_gapfill_stress_oracle"));
 
     private static List<JsonElement> Load(string file)
     {
@@ -97,4 +98,11 @@ public class Minimap2Debug_Tests
     /// scripts/alignment/generate_minimap2_kalloc_stress_oracle.py: 8 command lines with reads of tens of kilobases, run twice by the generator).
     /// </summary>
     [Test] public void KallocMultiCore_Lines_EqualMinimap2() => Check("kalloc_multicore", 8, StressRows);
+
+    /// <summary>
+    /// R15-8b (B09 WP108c, F407): output and standard error of two command lines (<c>-x asm5 -c</c>, windows of 10 kb of a 62 kb read against a 372 kb reference of three contigs with tandem repeats) whose base-level
+    /// alignment is dominated by the gap filling of ksw2 (TestData/Alignment/minimap2_gapfill_stress_oracle.jsonl.gz, scripts/alignment/generate_minimap2_gapfill_stress_oracle.py, run twice by the generator).
+    /// The Debug build of the port needed 380 s and 232 s for the two windows before the SSE-lane rewrite of the ksw2 kernels (Release 93 s and 56 s) and needs 24 s and 16 s now (Release 4.9 s and 3.3 s).
+    /// </summary>
+    [Test] public void GapFillStress_Lines_EqualMinimap2() => Check("gapfill_stress", 2, GapFillRows);
 }

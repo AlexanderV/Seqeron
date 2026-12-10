@@ -1,30 +1,130 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+
 namespace Seqeron.Genomics.Alignment;
 
-// ksw_extz2_sse and ksw_extd2_sse of minimap2 (ksw2_extz2_sse.c, ksw2_extd2_sse.c, SSE4.1 code path), lane by lane. The buffers are one byte array laid out exactly like the C `mem` (u, v, x, y, [x2, y2,] s, sf = target, qr = reversed
-// query) so that the 16-lane blocks that run past the band read and write the same neighbouring bytes as the C code does.
+// ksw_extz2_sse and ksw_extd2_sse of minimap2 (ksw2_extz2_sse.c, ksw2_extd2_sse.c, SSE4.1 code path). The buffers are one byte array laid out exactly like the C `mem` (u, v, x, y, [x2, y2,] s, sf = target, qr = reversed
+// query) so that the 16-lane blocks that run past the band read and write the same neighbouring bytes as the C code does. The 16 byte lanes of an __m128i are a Vector128<sbyte> / Vector128<byte> (B09 WP108c, R15-8b:
+// the lanes were scalar loops before; the operations are the same, wrap-around adds / subtracts, signed / unsigned maxima, compare masks), the 4 x int32 lanes of the H update a Vector128<int>.
 public static partial class Ksw2Aligner
 {
-    // 16-lane helpers over a byte buffer: the lane arrays are plain byte[16]
     private static byte Sat(int v) => unchecked((byte)v);
 
     private static sbyte S(byte b) => unchecked((sbyte)b);
 
-    // slli_si128(x, 1) | carry: lane 0 = carry byte, lane k = x[k - 1]
-    private static void ShiftIn(byte[] mem, int off, byte[] dst, uint carry)
+    // _mm_loadu_si128 / _mm_storeu_si128 of 16 bytes of the shared buffer (bounds checked: the C code reads and writes the neighbouring bytes of `mem`, never beyond it)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<sbyte> LoadS(byte[] mem, int index) => Vector128.Create(new ReadOnlySpan<byte>(mem, index, 16)).AsSByte();
+
+    // the vectors of the block loops are read and written with Vector128.LoadUnsafe / StoreUnsafe directly (a Debug build does not inline helper methods, which made the kernel 6 times slower there);
+    // slli_si128(x, 1) | carry is Vector128.Shuffle(x, {255, 0 .. 14}) | Vector128.CreateScalar(carry): lane 0 = carry byte, lane k = x[k - 1], the carry is the low 32 bits of
+    // _mm_cvtsi32_si128: lanes 1..3 are 0 for a byte value, 0xff for the sign extension of a negative int8 (OR-ed over the shifted lanes 1..3)
+
+    // the blocks st_ .. en_ of one anti-diagonal must lie inside the arrays of `tlen_` blocks and the traceback matrix (the C code never leaves them either; a violation is a defect of the port, not a result)
+    private static void RowRange(int st_, int en_, int tlen_, byte[]? p, int prBase)
     {
-        dst[0] = (byte)(carry & 0xff);
-        dst[1] = (byte)((carry >> 8) & 0xff);
-        dst[2] = (byte)((carry >> 16) & 0xff);
-        dst[3] = (byte)((carry >> 24) & 0xff);
-        // lanes 1..3 of the carry are 0 for a byte value, 0xff for the sign extension of a negative int8 (_mm_cvtsi32_si128(int8)); they are OR-ed over the shifted lanes 1..3
-        for (int k = 1; k < 16; k++)
-            dst[k] = (byte)(mem[off + k - 1] | (k < 4 ? dst[k] : 0));
+        if (st_ < 0 || en_ >= tlen_ || (p is not null && (prBase + st_ < 0 || ((long)(prBase + en_) + 1) * 16 > p.Length)))
+            throw new InvalidOperationException("ksw2: a block of the anti-diagonal lies outside the working arrays.");
+    }
+
+    // the scores of one anti-diagonal (the "loop fission" of the C code): s[t..t+15] for t = st0, st0 + 16, ... <= en0 (unaligned, so the last store may run past en0 into the neighbouring bytes, as in C)
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static void FillScores(byte[] mem, int sO, int sfO, int qrr, int st0, int en0, byte m1, byte scMch, byte scMis, byte scN)
+    {
+        var vm1 = Vector128.Create(m1);
+        var vMch = Vector128.Create(scMch);
+        var vMis = Vector128.Create(scMis);
+        var vN = Vector128.Create(scN);
+        for (int t = st0; t <= en0; t += 16)
+        {
+            var sq = Vector128.Create(new ReadOnlySpan<byte>(mem, sfO + t, 16));
+            var stt = Vector128.Create(new ReadOnlySpan<byte>(mem, qrr + t, 16));
+            var mask = Vector128.Equals(sq, vm1) | Vector128.Equals(stt, vm1);
+            var tmp = Vector128.ConditionalSelect(Vector128.Equals(sq, stt), vMch, vMis);
+            Vector128.ConditionalSelect(mask, vN, tmp).CopyTo(new Span<byte>(mem, sO + t, 16));
+        }
+    }
+
+    // one group of four int32 lanes of the H update (_mm_add_epi32, _mm_cmpgt_epi32, _mm_blendv_epi8)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void HStep(int[] h, int t, Vector128<int> vv, ref Vector128<int> maxHv, ref Vector128<int> maxTv)
+    {
+        var h1 = Vector128.Create(new ReadOnlySpan<int>(h, t, 4)) + vv;
+        h1.CopyTo(new Span<int>(h, t, 4));
+        var gt = Vector128.GreaterThan(h1, maxHv);
+        maxHv = Vector128.ConditionalSelect(gt, h1, maxHv);
+        maxTv = Vector128.ConditionalSelect(gt, Vector128.Create(t), maxTv);
+    }
+
+    // the H update of one anti-diagonal (not ApproxMax): H[t] += v[t] (signed bytes for the dual-affine function, unsigned for the single-affine one, minus qe) for t in [st0, en0), the maximum and its position in 4 lanes
+    // (lane k keeps the first group start t where its maximum was reached; the lanes are merged in the order of the C code)
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static void HUpdate(int[] hArr, byte[] mem, int vO, int st0, int en0, bool signedV, int sub, ref int maxH, ref int maxT)
+    {
+        int en1 = st0 + ((en0 - st0) / 4 * 4);
+        var maxHv = Vector128.Create(maxH);
+        var maxTv = Vector128.Create(maxT);
+        var subV = Vector128.Create(sub);
+        int t = st0;
+        for (; t + 16 <= en1; t += 16)
+        {
+            if (signedV)
+            {
+                var v16 = LoadS(mem, vO + t);
+                var lo = Vector128.WidenLower(v16);
+                var hi = Vector128.WidenUpper(v16);
+                HStep(hArr, t, Vector128.WidenLower(lo) - subV, ref maxHv, ref maxTv);
+                HStep(hArr, t + 4, Vector128.WidenUpper(lo) - subV, ref maxHv, ref maxTv);
+                HStep(hArr, t + 8, Vector128.WidenLower(hi) - subV, ref maxHv, ref maxTv);
+                HStep(hArr, t + 12, Vector128.WidenUpper(hi) - subV, ref maxHv, ref maxTv);
+            }
+            else
+            {
+                var v16 = Vector128.Create(new ReadOnlySpan<byte>(mem, vO + t, 16));
+                var lo = Vector128.WidenLower(v16);
+                var hi = Vector128.WidenUpper(v16);
+                HStep(hArr, t, Vector128.WidenLower(lo).AsInt32() - subV, ref maxHv, ref maxTv);
+                HStep(hArr, t + 4, Vector128.WidenUpper(lo).AsInt32() - subV, ref maxHv, ref maxTv);
+                HStep(hArr, t + 8, Vector128.WidenLower(hi).AsInt32() - subV, ref maxHv, ref maxTv);
+                HStep(hArr, t + 12, Vector128.WidenUpper(hi).AsInt32() - subV, ref maxHv, ref maxTv);
+            }
+        }
+
+        for (; t < en1; t += 4)
+        {
+            int b0 = vO + t;
+            var vv = signedV
+                ? Vector128.Create((int)S(mem[b0]), S(mem[b0 + 1]), S(mem[b0 + 2]), S(mem[b0 + 3]))
+                : Vector128.Create((int)mem[b0], mem[b0 + 1], mem[b0 + 2], mem[b0 + 3]);
+            HStep(hArr, t, vv - subV, ref maxHv, ref maxTv);
+        }
+
+        for (int i = 0; i < 4; ++i)
+        {
+            if (maxH < maxHv.GetElement(i))
+            {
+                maxH = maxHv.GetElement(i);
+                maxT = maxTv.GetElement(i) + i;
+            }
+        }
+
+        for (; t < en0; ++t)
+        {
+            hArr[t] += (signedV ? S(mem[vO + t]) : mem[vO + t]) - sub;
+            if (hArr[t] > maxH)
+            {
+                maxH = hArr[t];
+                maxT = t;
+            }
+        }
     }
 
     /// <summary>
     /// <c>ksw_extz2_sse</c>: extension / global alignment with affine gap cost <c>q + k e</c> by the anti-diagonal 8-bit difference recurrence, band <paramref name="w"/>, Z-drop, end bonus, ambiguous-base scoring
     /// (without <see cref="Ksw2Option.GenericScore"/>: <c>mat[0]</c> match, <c>mat[1]</c> mismatch, <c>mat[m*m-1]</c> wildcard for the last symbol <c>m - 1</c>, which is <c>-e</c> when 0) and CIGAR.
     /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static Ksw2Result ExtendZ2(byte[] query, byte[] target, int m, sbyte[] mat, int q, int e, int w, int zdrop, int endBonus, Ksw2Option flag = Ksw2Option.None)
     {
         CheckInputs(query, target, m, mat);
@@ -99,8 +199,18 @@ public static partial class Ksw2Aligner
         int lastH0t = 0;
         int lastSt = -1;
         int lastEn = -1;
-        var xt1 = new byte[16];
-        var vt1 = new byte[16];
+        bool right = (flag & Ksw2Option.Right) != 0;
+        var qe2V = Vector128.Create(unchecked((sbyte)qe2v));
+        var maxScV = Vector128.Create(unchecked((sbyte)maxSc));
+        var qvV = Vector128.Create(unchecked((sbyte)qv));
+        var vZero = Vector128<sbyte>.Zero;
+        var vOne = Vector128.Create((sbyte)1);
+        var vTwo = Vector128.Create((sbyte)2);
+        var v8 = Vector128.Create((sbyte)0x08);
+        var v16 = Vector128.Create((sbyte)0x10);
+        var shiftIdx = Vector128.Create((byte)255, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14);
+        ref byte m0 = ref MemoryMarshal.GetArrayDataReference(mem);
+        ref byte pRef = ref (p is null ? ref m0 : ref MemoryMarshal.GetArrayDataReference(p));
         for (int r = 0; r < qlen + tlen - 1; ++r)
         {
             AlignmentCancellation.ThrowIfRequested();       // A3-5: one poll per anti-diagonal
@@ -154,17 +264,7 @@ public static partial class Ksw2Aligner
             // loop fission: the scores first
             if ((flag & Ksw2Option.GenericScore) == 0)
             {
-                for (int t = st0; t <= en0; t += 16)
-                {
-                    for (int k = 0; k < 16; k++)
-                    {
-                        byte sq = mem[sfO + t + k];
-                        byte stt = mem[qrr + t + k];
-                        bool mask = sq == m1 || stt == m1;
-                        byte tmp = sq == stt ? scMch : scMis;
-                        mem[sO + t + k] = mask ? scN : tmp;
-                    }
-                }
+                FillScores(mem, sO, sfO, qrr, st0, en0, m1, scMch, scMis, scN);
             }
             else
             {
@@ -183,78 +283,68 @@ public static partial class Ksw2Aligner
                 offEnd![r] = en;
             }
 
+            RowRange(st_, en_, tlen_, withCigar ? p : null, prBase);
             for (int t = st_; t <= en_; ++t)
             {
                 int bo = t * 16;
                 // block1
-                ShiftIn(mem, xO + bo, xt1, x1c);
-                x1c = mem[xO + bo + 15];
-                ShiftIn(mem, vO + bo, vt1, v1c);
-                v1c = mem[vO + bo + 15];
-                for (int k = 0; k < 16; k++)
+                var xT = Vector128.LoadUnsafe(ref m0, (nuint)(xO + bo)).AsSByte();
+                var vT = Vector128.LoadUnsafe(ref m0, (nuint)(vO + bo)).AsSByte();
+                var xt1 = (Vector128.Shuffle(xT.AsByte(), shiftIdx).AsSByte() | Vector128.CreateScalar(x1c).AsSByte());
+                x1c = (byte)xT.GetElement(15);
+                var vt1 = (Vector128.Shuffle(vT.AsByte(), shiftIdx).AsSByte() | Vector128.CreateScalar(v1c).AsSByte());
+                v1c = (byte)vT.GetElement(15);
+                var z = Vector128.LoadUnsafe(ref m0, (nuint)(sO + bo)).AsSByte() + qe2V;
+                var a = xt1 + vt1;
+                var ut = Vector128.LoadUnsafe(ref m0, (nuint)(uO + bo)).AsSByte();
+                var b = Vector128.LoadUnsafe(ref m0, (nuint)(yO + bo)).AsSByte() + ut;
+                var d = Vector128<sbyte>.Zero;
+                if (!withCigar)
                 {
-                    byte z = Sat(mem[sO + bo + k] + qe2v);
-                    byte a = Sat(xt1[k] + vt1[k]);
-                    byte ut = mem[uO + bo + k];
-                    byte b = Sat(mem[yO + bo + k] + ut);
-                    int d = 0;
-                    if (!withCigar)
-                    {
-                        z = (byte)Math.Max(S(z), S(a));
-                    }
-                    else if ((flag & Ksw2Option.Right) == 0)
-                    {
-                        d = S(a) > S(z) ? 1 : 0;
-                        z = (byte)Math.Max(S(z), S(a));
-                        d = S(b) > S(z) ? 2 : d;
-                    }
-                    else
-                    {
-                        d = S(z) > S(a) ? 0 : 1;
-                        z = (byte)Math.Max(S(z), S(a));
-                        d = S(z) > S(b) ? d : 2;
-                    }
-
-                    // block2
-                    z = Math.Max(z, b);                       // _mm_max_epu8
-                    z = Math.Min(z, maxSc);                   // _mm_min_epu8
-                    mem[uO + bo + k] = Sat(z - vt1[k]);
-                    mem[vO + bo + k] = Sat(z - ut);
-                    z = Sat(z - qv);
-                    a = Sat(a - z);
-                    b = Sat(b - z);
-                    if (!withCigar)
-                    {
-                        mem[xO + bo + k] = (byte)Math.Max((int)S(a), 0);
-                        mem[yO + bo + k] = (byte)Math.Max((int)S(b), 0);
-                        continue;
-                    }
-
-                    if ((flag & Ksw2Option.Right) == 0)
-                    {
-                        bool pa = S(a) > 0;
-                        mem[xO + bo + k] = pa ? a : (byte)0;
-                        if (pa)
-                            d |= 0x08;
-                        bool pb = S(b) > 0;
-                        mem[yO + bo + k] = pb ? b : (byte)0;
-                        if (pb)
-                            d |= 0x10;
-                    }
-                    else
-                    {
-                        bool na = 0 > S(a);
-                        mem[xO + bo + k] = na ? (byte)0 : a;
-                        if (!na)
-                            d |= 0x08;
-                        bool nb = 0 > S(b);
-                        mem[yO + bo + k] = nb ? (byte)0 : b;
-                        if (!nb)
-                            d |= 0x10;
-                    }
-
-                    p![((long)(prBase + t) * 16) + k] = (byte)d;
+                    z = Vector128.Max(z, a);
                 }
+                else if (!right)
+                {
+                    d = Vector128.ConditionalSelect(Vector128.GreaterThan(a, z), vOne, d);
+                    z = Vector128.Max(z, a);
+                    d = Vector128.ConditionalSelect(Vector128.GreaterThan(b, z), vTwo, d);
+                }
+                else
+                {
+                    d = Vector128.ConditionalSelect(Vector128.GreaterThan(z, a), vZero, vOne);
+                    z = Vector128.Max(z, a);
+                    d = Vector128.ConditionalSelect(Vector128.GreaterThan(z, b), d, vTwo);
+                }
+
+                // block2
+                z = Vector128.Max(z.AsByte(), b.AsByte()).AsSByte();                       // _mm_max_epu8
+                z = Vector128.Min(z.AsByte(), maxScV.AsByte()).AsSByte();                  // _mm_min_epu8
+                (z - vt1).AsByte().StoreUnsafe(ref m0, (nuint)(uO + bo));
+                (z - ut).AsByte().StoreUnsafe(ref m0, (nuint)(vO + bo));
+                z -= qvV;
+                a -= z;
+                b -= z;
+                if (!withCigar)
+                {
+                    (Vector128.Max(a, vZero)).AsByte().StoreUnsafe(ref m0, (nuint)(xO + bo));
+                    (Vector128.Max(b, vZero)).AsByte().StoreUnsafe(ref m0, (nuint)(yO + bo));
+                    continue;
+                }
+
+                (Vector128.Max(a, vZero)).AsByte().StoreUnsafe(ref m0, (nuint)(xO + bo));
+                (Vector128.Max(b, vZero)).AsByte().StoreUnsafe(ref m0, (nuint)(yO + bo));
+                if (!right)
+                {
+                    d |= Vector128.GreaterThan(a, vZero) & v8;
+                    d |= Vector128.GreaterThan(b, vZero) & v16;
+                }
+                else
+                {
+                    d |= Vector128.GreaterThanOrEqual(a, vZero) & v8;
+                    d |= Vector128.GreaterThanOrEqual(b, vZero) & v16;
+                }
+
+                d.AsByte().StoreUnsafe(ref pRef, (nuint)((prBase + t) * 16));
             }
 
             if (!approxMax)
@@ -265,42 +355,7 @@ public static partial class Ksw2Aligner
                 {
                     maxH = H![en0] = en0 > 0 ? H[en0 - 1] + mem[uO + en0] - qe : H[en0] + mem[vO + en0] - qe;
                     maxT = en0;
-                    int en1 = st0 + ((en0 - st0) / 4 * 4);
-                    var maxHv = new int[4] { maxH, maxH, maxH, maxH };
-                    var maxTv = new int[4] { maxT, maxT, maxT, maxT };
-                    int t;
-                    for (t = st0; t < en1; t += 4)
-                    {
-                        for (int k = 0; k < 4; k++)
-                        {
-                            int h1 = H[t + k] + mem[vO + t + k] - qe;
-                            H[t + k] = h1;
-                            if (h1 > maxHv[k])
-                            {
-                                maxHv[k] = h1;
-                                maxTv[k] = t;
-                            }
-                        }
-                    }
-
-                    for (int i = 0; i < 4; ++i)
-                    {
-                        if (maxH < maxHv[i])
-                        {
-                            maxH = maxHv[i];
-                            maxT = maxTv[i] + i;
-                        }
-                    }
-
-                    for (; t < en0; ++t)
-                    {
-                        H[t] += mem[vO + t] - qe;
-                        if (H[t] > maxH)
-                        {
-                            maxH = H[t];
-                            maxT = t;
-                        }
-                    }
+                    HUpdate(H, mem, vO, st0, en0, false, qe, ref maxH, ref maxT);
                 }
                 else
                 {
@@ -395,6 +450,7 @@ public static partial class Ksw2Aligner
     /// <summary>
     /// <c>ksw_extd2_sse</c>: the dual-affine gap cost <c>min(q + k e, q2 + k e2)</c> (the two pieces are swapped when <c>q2 + e2 &lt; q + e</c>), otherwise as <see cref="ExtendZ2"/>.
     /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static Ksw2Result ExtendD2(byte[] query, byte[] target, int m, sbyte[] mat, int q, int e, int q2, int e2, int w, int zdrop, int endBonus, Ksw2Option flag = Ksw2Option.None)
     {
         CheckInputs(query, target, m, mat);
@@ -486,9 +542,24 @@ public static partial class Ksw2Aligner
         int lastH0t = 0;
         int lastSt = -1;
         int lastEn = -1;
-        var xt1 = new byte[16];
-        var x2t1 = new byte[16];
-        var vt1 = new byte[16];
+        bool right = (flag & Ksw2Option.Right) != 0;
+        var scMchV = Vector128.Create(unchecked((sbyte)scMch));
+        var qvV = Vector128.Create(unchecked((sbyte)qv));
+        var q2V = Vector128.Create(unchecked((sbyte)q2v));
+        var qeV = Vector128.Create(unchecked((sbyte)qev));
+        var qe2V = Vector128.Create(unchecked((sbyte)qe2v));
+        var vZero = Vector128<sbyte>.Zero;
+        var vOne = Vector128.Create((sbyte)1);
+        var vTwo = Vector128.Create((sbyte)2);
+        var vThree = Vector128.Create((sbyte)3);
+        var vFour = Vector128.Create((sbyte)4);
+        var v8 = Vector128.Create((sbyte)0x08);
+        var v16 = Vector128.Create((sbyte)0x10);
+        var v32 = Vector128.Create((sbyte)0x20);
+        var v64 = Vector128.Create((sbyte)0x40);
+        var shiftIdx = Vector128.Create((byte)255, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14);
+        ref byte m0 = ref MemoryMarshal.GetArrayDataReference(mem);
+        ref byte pRef = ref (p is null ? ref m0 : ref MemoryMarshal.GetArrayDataReference(p));
         for (int r = 0; r < qlen + tlen - 1; ++r)
         {
             AlignmentCancellation.ThrowIfRequested();       // A3-5: one poll per anti-diagonal
@@ -554,17 +625,7 @@ public static partial class Ksw2Aligner
 
             if ((flag & Ksw2Option.GenericScore) == 0)
             {
-                for (int t = st0; t <= en0; t += 16)
-                {
-                    for (int k = 0; k < 16; k++)
-                    {
-                        byte sq = mem[sfO + t + k];
-                        byte stt = mem[qrr + t + k];
-                        bool mask = sq == m1 || stt == m1;
-                        byte tmp = sq == stt ? scMch : scMis;
-                        mem[sO + t + k] = mask ? scN : tmp;
-                    }
-                }
+                FillScores(mem, sO, sfO, qrr, st0, en0, m1, scMch, scMis, scN);
             }
             else
             {
@@ -584,109 +645,90 @@ public static partial class Ksw2Aligner
                 offEnd![r] = en;
             }
 
+            RowRange(st_, en_, tlen_, withCigar ? p : null, prBase);
             for (int t = st_; t <= en_; ++t)
             {
                 int bo = t * 16;
-                ShiftIn(mem, xO + bo, xt1, x1c);
-                x1c = mem[xO + bo + 15];
-                ShiftIn(mem, vO + bo, vt1, v1c);
-                v1c = mem[vO + bo + 15];
-                ShiftIn(mem, x2O + bo, x2t1, x21c);
-                x21c = mem[x2O + bo + 15];
-                for (int k = 0; k < 16; k++)
+                var xT = Vector128.LoadUnsafe(ref m0, (nuint)(xO + bo)).AsSByte();
+                var vT = Vector128.LoadUnsafe(ref m0, (nuint)(vO + bo)).AsSByte();
+                var x2T = Vector128.LoadUnsafe(ref m0, (nuint)(x2O + bo)).AsSByte();
+                var xt1 = (Vector128.Shuffle(xT.AsByte(), shiftIdx).AsSByte() | Vector128.CreateScalar(x1c).AsSByte());
+                x1c = (byte)xT.GetElement(15);
+                var vt1 = (Vector128.Shuffle(vT.AsByte(), shiftIdx).AsSByte() | Vector128.CreateScalar(v1c).AsSByte());
+                v1c = (byte)vT.GetElement(15);
+                var x2t1 = (Vector128.Shuffle(x2T.AsByte(), shiftIdx).AsSByte() | Vector128.CreateScalar(x21c).AsSByte());
+                x21c = (byte)x2T.GetElement(15);
+                var z = Vector128.LoadUnsafe(ref m0, (nuint)(sO + bo)).AsSByte();
+                var a = xt1 + vt1;
+                var ut = Vector128.LoadUnsafe(ref m0, (nuint)(uO + bo)).AsSByte();
+                var b = Vector128.LoadUnsafe(ref m0, (nuint)(yO + bo)).AsSByte() + ut;
+                var a2 = x2t1 + vt1;
+                var b2 = Vector128.LoadUnsafe(ref m0, (nuint)(y2O + bo)).AsSByte() + ut;
+                var d = Vector128<sbyte>.Zero;
+                if (!withCigar)
                 {
-                    int z = S(mem[sO + bo + k]);
-                    int a = S(Sat(xt1[k] + vt1[k]));
-                    byte ut = mem[uO + bo + k];
-                    int b = S(Sat(mem[yO + bo + k] + ut));
-                    int a2 = S(Sat(x2t1[k] + vt1[k]));
-                    int b2 = S(Sat(mem[y2O + bo + k] + ut));
-                    int d = 0;
-                    if (!withCigar)
-                    {
-                        z = Math.Max(z, a);
-                        z = Math.Max(z, b);
-                        z = Math.Max(z, a2);
-                        z = Math.Max(z, b2);
-                        z = Math.Min(z, S(scMch));
-                    }
-                    else if ((flag & Ksw2Option.Right) == 0)
-                    {
-                        d = a > z ? 1 : 0;
-                        z = Math.Max(z, a);
-                        d = b > z ? 2 : d;
-                        z = Math.Max(z, b);
-                        d = a2 > z ? 3 : d;
-                        z = Math.Max(z, a2);
-                        d = b2 > z ? 4 : d;
-                        z = Math.Max(z, b2);
-                        z = Math.Min(z, S(scMch));
-                    }
-                    else
-                    {
-                        d = z > a ? 0 : 1;
-                        z = Math.Max(z, a);
-                        d = z > b ? d : 2;
-                        z = Math.Max(z, b);
-                        d = z > a2 ? d : 3;
-                        z = Math.Max(z, a2);
-                        d = z > b2 ? d : 4;
-                        z = Math.Max(z, b2);
-                        z = Math.Min(z, S(scMch));
-                    }
-
-                    // block2
-                    byte zb = Sat(z);
-                    mem[uO + bo + k] = Sat(zb - vt1[k]);
-                    mem[vO + bo + k] = Sat(zb - ut);
-                    byte tmp = Sat(zb - qv);
-                    a = S(Sat(a - tmp));
-                    b = S(Sat(b - tmp));
-                    tmp = Sat(zb - q2v);
-                    a2 = S(Sat(a2 - tmp));
-                    b2 = S(Sat(b2 - tmp));
-                    if (!withCigar)
-                    {
-                        mem[xO + bo + k] = Sat(Math.Max(a, 0) - qev);
-                        mem[yO + bo + k] = Sat(Math.Max(b, 0) - qev);
-                        mem[x2O + bo + k] = Sat(Math.Max(a2, 0) - qe2v);
-                        mem[y2O + bo + k] = Sat(Math.Max(b2, 0) - qe2v);
-                        continue;
-                    }
-
-                    if ((flag & Ksw2Option.Right) == 0)
-                    {
-                        mem[xO + bo + k] = Sat((a > 0 ? a : 0) - qev);
-                        if (a > 0)
-                            d |= 0x08;
-                        mem[yO + bo + k] = Sat((b > 0 ? b : 0) - qev);
-                        if (b > 0)
-                            d |= 0x10;
-                        mem[x2O + bo + k] = Sat((a2 > 0 ? a2 : 0) - qe2v);
-                        if (a2 > 0)
-                            d |= 0x20;
-                        mem[y2O + bo + k] = Sat((b2 > 0 ? b2 : 0) - qe2v);
-                        if (b2 > 0)
-                            d |= 0x40;
-                    }
-                    else
-                    {
-                        mem[xO + bo + k] = Sat(Math.Max(a, 0) - qev);
-                        if (a >= 0)
-                            d |= 0x08;
-                        mem[yO + bo + k] = Sat(Math.Max(b, 0) - qev);
-                        if (b >= 0)
-                            d |= 0x10;
-                        mem[x2O + bo + k] = Sat(Math.Max(a2, 0) - qe2v);
-                        if (a2 >= 0)
-                            d |= 0x20;
-                        mem[y2O + bo + k] = Sat(Math.Max(b2, 0) - qe2v);
-                        if (b2 >= 0)
-                            d |= 0x40;
-                    }
-
-                    p![((long)(prBase + t) * 16) + k] = (byte)d;
+                    z = Vector128.Max(z, a);
+                    z = Vector128.Max(z, b);
+                    z = Vector128.Max(z, a2);
+                    z = Vector128.Max(z, b2);
+                    z = Vector128.Min(z, scMchV);
                 }
+                else if (!right)
+                {
+                    d = Vector128.ConditionalSelect(Vector128.GreaterThan(a, z), vOne, d);
+                    z = Vector128.Max(z, a);
+                    d = Vector128.ConditionalSelect(Vector128.GreaterThan(b, z), vTwo, d);
+                    z = Vector128.Max(z, b);
+                    d = Vector128.ConditionalSelect(Vector128.GreaterThan(a2, z), vThree, d);
+                    z = Vector128.Max(z, a2);
+                    d = Vector128.ConditionalSelect(Vector128.GreaterThan(b2, z), vFour, d);
+                    z = Vector128.Max(z, b2);
+                    z = Vector128.Min(z, scMchV);
+                }
+                else
+                {
+                    d = Vector128.ConditionalSelect(Vector128.GreaterThan(z, a), vZero, vOne);
+                    z = Vector128.Max(z, a);
+                    d = Vector128.ConditionalSelect(Vector128.GreaterThan(z, b), d, vTwo);
+                    z = Vector128.Max(z, b);
+                    d = Vector128.ConditionalSelect(Vector128.GreaterThan(z, a2), d, vThree);
+                    z = Vector128.Max(z, a2);
+                    d = Vector128.ConditionalSelect(Vector128.GreaterThan(z, b2), d, vFour);
+                    z = Vector128.Max(z, b2);
+                    z = Vector128.Min(z, scMchV);
+                }
+
+                // block2
+                (z - vt1).AsByte().StoreUnsafe(ref m0, (nuint)(uO + bo));
+                (z - ut).AsByte().StoreUnsafe(ref m0, (nuint)(vO + bo));
+                var tmp = z - qvV;
+                a -= tmp;
+                b -= tmp;
+                tmp = z - q2V;
+                a2 -= tmp;
+                b2 -= tmp;
+                (Vector128.Max(a, vZero) - qeV).AsByte().StoreUnsafe(ref m0, (nuint)(xO + bo));
+                (Vector128.Max(b, vZero) - qeV).AsByte().StoreUnsafe(ref m0, (nuint)(yO + bo));
+                (Vector128.Max(a2, vZero) - qe2V).AsByte().StoreUnsafe(ref m0, (nuint)(x2O + bo));
+                (Vector128.Max(b2, vZero) - qe2V).AsByte().StoreUnsafe(ref m0, (nuint)(y2O + bo));
+                if (!withCigar)
+                    continue;
+                if (!right)
+                {
+                    d |= Vector128.GreaterThan(a, vZero) & v8;
+                    d |= Vector128.GreaterThan(b, vZero) & v16;
+                    d |= Vector128.GreaterThan(a2, vZero) & v32;
+                    d |= Vector128.GreaterThan(b2, vZero) & v64;
+                }
+                else
+                {
+                    d |= Vector128.GreaterThanOrEqual(a, vZero) & v8;
+                    d |= Vector128.GreaterThanOrEqual(b, vZero) & v16;
+                    d |= Vector128.GreaterThanOrEqual(a2, vZero) & v32;
+                    d |= Vector128.GreaterThanOrEqual(b2, vZero) & v64;
+                }
+
+                d.AsByte().StoreUnsafe(ref pRef, (nuint)((prBase + t) * 16));
             }
 
             if (!approxMax)
@@ -697,42 +739,7 @@ public static partial class Ksw2Aligner
                 {
                     maxH = H![en0] = en0 > 0 ? H[en0 - 1] + S(mem[uO + en0]) : H[en0] + S(mem[vO + en0]);
                     maxT = en0;
-                    int en1 = st0 + ((en0 - st0) / 4 * 4);
-                    var maxHv = new int[4] { maxH, maxH, maxH, maxH };
-                    var maxTv = new int[4] { maxT, maxT, maxT, maxT };
-                    int t;
-                    for (t = st0; t < en1; t += 4)
-                    {
-                        for (int k = 0; k < 4; k++)
-                        {
-                            int h1 = H[t + k] + S(mem[vO + t + k]);
-                            H[t + k] = h1;
-                            if (h1 > maxHv[k])
-                            {
-                                maxHv[k] = h1;
-                                maxTv[k] = t;
-                            }
-                        }
-                    }
-
-                    for (int i = 0; i < 4; ++i)
-                    {
-                        if (maxH < maxHv[i])
-                        {
-                            maxH = maxHv[i];
-                            maxT = maxTv[i] + i;
-                        }
-                    }
-
-                    for (; t < en0; ++t)
-                    {
-                        H[t] += S(mem[vO + t]);
-                        if (H[t] > maxH)
-                        {
-                            maxH = H[t];
-                            maxT = t;
-                        }
-                    }
+                    HUpdate(H, mem, vO, st0, en0, true, 0, ref maxH, ref maxT);
                 }
                 else
                 {
