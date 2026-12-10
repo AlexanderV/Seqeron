@@ -6,7 +6,7 @@ namespace Seqeron.Genomics.Emboss.Repeats;
 
 using Seqeron.Genomics.Analysis;
 
-/// <summary>The EMBOSS 6.6.0 repeat and dot-plot programs of this assembly run from their command line (see <see cref="EmbossProgramRunner"/>): <c>palindrome</c>, <c>einverted</c>, <c>dottup</c>, <c>dotpath</c>, <c>polydot</c> (B09 WP110c).</summary>
+/// <summary>The EMBOSS 6.6.0 repeat and dot-plot programs of this assembly run from their command line (see <see cref="EmbossProgramRunner"/>): <c>palindrome</c>, <c>einverted</c>, <c>dottup</c>, <c>dotpath</c>, <c>polydot</c> (B09 WP110c), <c>wordmatch</c>, <c>seqmatchall</c> (B09 WP110d).</summary>
 public static class EmbossRepeatProgramRunner
 {
     private static readonly Dictionary<string, Func<EmbossAcdArgs, IReadOnlyDictionary<string, string>, EmbossRunResult>> Programs = new(StringComparer.Ordinal)
@@ -16,6 +16,8 @@ public static class EmbossRepeatProgramRunner
         ["dottup"] = EmbossRepeatCommandPrograms.Dottup,
         ["dotpath"] = EmbossRepeatCommandPrograms.Dotpath,
         ["polydot"] = EmbossRepeatCommandPrograms.Polydot,
+        ["wordmatch"] = EmbossRepeatCommandPrograms.Wordmatch,
+        ["seqmatchall"] = EmbossRepeatCommandPrograms.SeqMatchAll,
     };
 
     /// <summary>The programs of this assembly that can be run.</summary>

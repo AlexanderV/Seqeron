@@ -20,6 +20,10 @@ public static class EmbossRunResults
         {
             stdout = o.SequenceText;
         }
+        else if (o.SequenceFileName == "/dev/null")
+        {
+            // the output goes to the null device: no file is left behind
+        }
         else if (o.SequenceText.Length > 0 || !o.Died)
         {
             files[o.SequenceFileName] = o.SequenceText;

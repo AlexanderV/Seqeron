@@ -29,4 +29,24 @@ public class MergerTests
         Assert.Throws<ArgumentException>(() => EmbossPairwiseAlignmentTools.Merger("", "ACGT"));
         Assert.Throws<ArgumentOutOfRangeException>(() => EmbossPairwiseAlignmentTools.Merger("ACGT", "ACGT", gapOpen: 200));
     }
+
+    /// <summary>B09 WP110d (F432): alignFormat / alignQualifiers run the program itself; -aformat debug is the trace of the alignment library (the 620-row oracle of EmbossPrograms_Oracle_Tests holds the byte comparison).</summary>
+    [Test]
+    public void Merger_WithAlignFormat_ReturnsTheTextOfTheProgram()
+    {
+        const string a = "GATTACAGATTACACCGGTTAACGTACGTTAGC";
+        const string b = "CCGGTTCACGTACGTTAGCAAATTTGGGCCCAAA";
+        var plain = EmbossPairwiseAlignmentTools.Merger(a, b);
+        Assert.That(plain.Alignment, Is.Null, "without alignFormat the result is the one of the library function");
+        var simple = EmbossPairwiseAlignmentTools.Merger(a, b, alignQualifiers: "-aglobal");
+        var debug = EmbossPairwiseAlignmentTools.Merger(a, b, alignFormat: "debug");
+        Assert.Multiple(() =>
+        {
+            Assert.That(simple.Alignment, Does.Contain("Conflicts:"), "the tail of the program: the conflict table");
+            Assert.That(simple.MergedSequence, Is.EqualTo(plain.MergedSequence));
+            Assert.That(debug.Alignment, Does.Contain("Trace").IgnoreCase.Or.Contain("Data"), "the trace of the alignment object");
+            Assert.That(debug.Alignment, Does.Contain("Conflicts:"));
+        });
+        Assert.Throws<ArgumentException>(() => EmbossPairwiseAlignmentTools.Merger(a, b, alignFormat: "nosuchformat"));
+    }
 }

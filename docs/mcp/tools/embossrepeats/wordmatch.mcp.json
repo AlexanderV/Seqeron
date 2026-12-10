@@ -49,6 +49,10 @@
    "featureFile2": {
     "type": "string",
     "description": "The value of -boutfeat (default unknown.gff)."
+   },
+   "alignQualifiers": {
+    "type": "string",
+    "description": "The other alignment qualifiers as typed on the command line (-a*: -ausashow, -aextension, -aglobal ...): with them the alignments text comes from the command-line program of the port (the same text as the installed program writes, any -aformat including debug) instead of the library function."
    }
   },
   "required": [

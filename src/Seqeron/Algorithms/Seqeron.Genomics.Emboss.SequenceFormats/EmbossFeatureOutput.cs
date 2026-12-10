@@ -17,7 +17,7 @@ public static class EmbossFeatureOutput
 {
 
     // acdSetFeatout + ajFeattabOutOpen + featoutUfoProcess: the format and the file name of one feature output from its value on the command line (the default is name.diffgff) and -offormat / -ofopenfile
-    public static (int Format, string File) OpenFeatureOutput(string ufo, EmbossFeatureOutQualifiers? q, string defaultFormat = "")
+    public static (int Format, string File, string FormatName) OpenFeatureOutput(string ufo, EmbossFeatureOutQualifiers? q, string defaultFormat = "")
     {
         string fmt = q?.Format ?? "";
         string formatstr, file;
@@ -43,6 +43,6 @@ public static class EmbossFeatureOutput
         int index = EmbossReportWriter.FeatureFormatIndex(formatstr);
         if (index < 0)
             index = formatstr.Length == 0 ? 0 : 1;               // featFindOutFormatC: a name that is not a format is written as gff3, an empty one stays "unknown"
-        return (index, file);
+        return (index, file, formatstr);
     }
 }

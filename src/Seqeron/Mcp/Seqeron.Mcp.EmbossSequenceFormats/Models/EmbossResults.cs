@@ -25,7 +25,8 @@ public record WordMatchItem(int Sequence1, int Sequence2, int Position1, int Pos
 /// <summary>Result of <c>seqmatchall</c>: every maximal exact word match of every pair.</summary>
 public record SeqMatchAllResult(
     WordMatchItem[] Matches,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ReportedWordMatchItem[]? ReportedMatches = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ReportedWordMatchItem[]? ReportedMatches = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Alignment = null);
 
 /// <summary>A seqmatchall match as the program's report prints it with <c>sequenceQualifiers</c>: 1-based positions in the original sequences, start &gt; end on a reversed one (A5-7).</summary>
 public record ReportedWordMatchItem(int Sequence1, int Sequence2, int Start1, int End1, int Start2, int End2, int Length, bool Reversed);

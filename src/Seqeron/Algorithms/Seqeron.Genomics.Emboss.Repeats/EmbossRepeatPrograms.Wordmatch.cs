@@ -237,9 +237,13 @@ public static partial class EmbossRepeatPrograms
 /// <param name="FeatureQualifiers">The feature output qualifiers as typed (<c>-offormat4 embl -offormat5 genbank -ofopenfile4 x</c>, A5-8c3d, F225); null = none.</param>
 /// <param name="FeatureFile1">The value of <c>-aoutfeat</c> (default <c>unknown.gff</c>; a <c>format::</c> prefix selects the output format).</param>
 /// <param name="FeatureFile2">The value of <c>-boutfeat</c> (default <c>unknown.gff</c>).</param>
+/// <param name="SetUsas">The USA of every pattern sequence (<c>fasta::a.fa:qa</c>, shown by <c>-ausashow</c>); null = none.</param>
+/// <param name="StreamUsas">The USA of every scanned sequence; null = none.</param>
+/// <param name="AlignQualifiers">The qualifiers of the alignment output as the command line gave them (<c>-awidth -aaccshow -adesshow -ausashow -aglobal</c>, the <c>-aformat</c> as typed): the <see cref="EmbossAlignOptions.Width"/>, <see cref="EmbossAlignOptions.ShowAccession"/>, <see cref="EmbossAlignOptions.ShowDescription"/>, <see cref="EmbossAlignOptions.ShowUsa"/>, <see cref="EmbossAlignOptions.Global"/> and <see cref="EmbossAlignOptions.FormatString"/> of this object are used; null = none.</param>
 public sealed record EmbossWordmatchRequest(string Fasta1, string Fasta2, int WordSize = 4, bool DumpAlign = true, bool DumpFeature = true, IReadOnlyList<string>? CommandLine = null, DateTime? RunDate = null,
     string Usa1 = "a.fa", string Usa2 = "b.fa", string AlignFile = "stdout", string AlignFormat = "match", CancellationToken CancellationToken = default,
-    string? FeatureQualifiers = null, string? FeatureFile1 = null, string? FeatureFile2 = null);
+    string? FeatureQualifiers = null, string? FeatureFile1 = null, string? FeatureFile2 = null, EmbossAlignOptions? AlignQualifiers = null,
+    IReadOnlyList<string>? SetUsas = null, IReadOnlyList<string>? StreamUsas = null);
 
 /// <summary>The files <c>wordmatch</c> writes.</summary>
 /// <param name="Alignments">The <c>-outfile</c> alignment text (empty without <c>-dumpalign</c>).</param>
@@ -256,29 +260,31 @@ public sealed record EmbossWordmatchOutput(string Alignments, string Log, string
 
     /// <summary>The matches the program found (with the sequence qualifiers of the inputs applied).</summary>
     public WordmatchResult? Result { get; init; }
+
+    /// <summary>What the program wrote to its alignment output and to its log, in the order it wrote it (the two can be one stream: <c>-logfile stdout -outfile stdout</c>); the concatenation of the alignment parts is <see cref="Alignments"/>, that of the log parts <see cref="Log"/>.</summary>
+    public IReadOnlyList<(bool IsLog, string Text)> Segments { get; init; } = [];
+
+    /// <summary>The lines the program prints to its error stream (the warnings and errors of the feature outputs), without the trailing newline of the last.</summary>
+    public IReadOnlyList<string> Messages { get; init; } = [];
 }
 
 /// <summary>The files of the EMBOSS 6.6.0 program <c>wordmatch</c> (<c>wordmatch.c</c>; B09 A2-28d, F198): <see cref="EmbossRepeatPrograms.Wordmatch"/> + the alignment writer + the log + the GFF3 feature files.</summary>
 public static class EmbossWordmatchPrograms
 {
-    // the alignments are ungapped exact matches: every identical pair counts as similar (a matrix with a positive diagonal; the program's own matrix would give N / X / * pairs a score of 0 or less)
-    private static readonly SubstitutionMatrix IdentityMatrix = BuildIdentityMatrix();
-
-    private static SubstitutionMatrix BuildIdentityMatrix()
-    {
-        const string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ*";
-        var scores = new int[alphabet.Length, alphabet.Length];
-        for (int i = 0; i < alphabet.Length; i++)
-            for (int j = 0; j < alphabet.Length; j++)
-                scores[i, j] = i == j ? 1 : -1;
-        return new SubstitutionMatrix("IDENTITY", alphabet, scores);
-    }
-
     private static string Int(long v) => v.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>Runs <c>wordmatch</c>.</summary>
     /// <exception cref="ArgumentException">An input has no FASTA record or the alignment format is unknown.</exception>
     public static EmbossWordmatchOutput Run(EmbossWordmatchRequest r)
+    {
+        ArgumentNullException.ThrowIfNull(r);
+        var (inputs, rq) = EmbossSequenceQualifiers.ParseInputsAndReport("wordmatch", r.FeatureQualifiers, true);
+        return Run(r, inputs, rq);
+    }
+
+    /// <summary>Runs <c>wordmatch</c> with the qualifiers of the inputs and of the feature outputs already resolved (the command-line runner reads them from its ACD arguments).</summary>
+    /// <exception cref="ArgumentException">An input has no FASTA record or the alignment format is unknown.</exception>
+    public static EmbossWordmatchOutput Run(EmbossWordmatchRequest r, IReadOnlyList<EmbossSequenceQualifiers> inputs, EmbossReportQualifiers rq)
     {
         ArgumentNullException.ThrowIfNull(r);
         ArgumentNullException.ThrowIfNull(r.Fasta1);
@@ -289,7 +295,6 @@ public static class EmbossWordmatchPrograms
             throw new ArgumentException("An input has no FASTA record.", nameof(r));
         if (!EmbossAlignmentWriter.TryParseFormat(r.AlignFormat, out var format))
             throw new ArgumentException($"Unknown alignment format '{r.AlignFormat}'.", nameof(r));
-        var (inputs, rq) = EmbossSequenceQualifiers.ParseInputsAndReport("wordmatch", r.FeatureQualifiers, true);
         bool qualified = inputs.Any(i => i != EmbossSequenceQualifiers.None);
         // the files are created (empty) whether or not -dumpfeat is on
         var out1 = EmbossFeatureOutput.OpenFeatureOutput(r.FeatureFile1 ?? "unknown.gff", rq.FeatureOutputs?[0], "gff");
@@ -321,43 +326,61 @@ public static class EmbossWordmatchPrograms
         DateTime date = r.RunDate ?? DateTime.Now;
 
         var log = new StringBuilder();
+        var segments = new List<(bool IsLog, string Text)>();
+        int logTaken = 0;
+        void FlushLog()
+        {
+            if (log.Length > logTaken)
+            {
+                segments.Add((true, log.ToString(logTaken, log.Length - logTaken)));
+                logTaken = log.Length;
+            }
+        }
+
         log.Append("Small sequence/file for constructing target patterns: ").Append(r.Usa1).Append('\n');
         log.Append("Large sequence/file to be scanned for patterns: ").Append(r.Usa2).Append('\n');
         log.Append("Number of sequences in the patterns file: ").Append(Int(set.Count)).Append('\n');
         log.Append("Pattern/word length: ").Append(Int(r.WordSize)).Append('\n');
-        string matrixName = "";          // no Matrix line in the match format
-        if (format != EmbossAlignFormat.Match)
-            matrixName = nuc ? "EDNAFULL" : "EBLOSUM62";
-        var alignOptions = new EmbossAlignOptions { Program = "wordmatch", CommandLine = r.CommandLine ?? [], RunDate = date, ReportFile = r.AlignFile, IntegerScores = true, MatrixName = matrixName, Matrix = IdentityMatrix };         // ajAlignSetScoreI; the header names the matrix (not in the match format)
+        // the program sets no matrix (ajAlignSetScoreI only): alignConsStats names the one of the type of the first sequence when it needs it (the pair format, not match or score)
+        var q = r.AlignQualifiers;
+        var alignOptions = new EmbossAlignOptions
+        {
+            Program = "wordmatch", CommandLine = r.CommandLine ?? [], RunDate = date, ReportFile = r.AlignFile, IntegerScores = true, SeqExternal = true, UnsetStrings = true, TemporaryUsa = true, MinSequences = 2,
+            Width = q?.Width ?? 0, Global = q?.Global ?? false, ShowAccession = q?.ShowAccession ?? false, ShowDescription = q?.ShowDescription ?? false, ShowUsa = q?.ShowUsa ?? false, FormatString = q?.FormatString ?? "",
+        };
         var writer = new EmbossAlignmentWriter(format, alignOptions);
         var tables1 = new List<EmbossFeature>?[set.Count];
         var features2 = new StringBuilder();
+        var messages = new List<string>();
         var featureState = new EmbossFeatureWriteState();
         int written1 = 0, written2 = 0;
         bool featureOutput = r.DumpFeature;
         string featureType = nuc ? "SO:0000110" : "polypeptide_region";            // ajFeatNew("misc_feature") on a protein table is a polypeptide_region without strand
         char featureStrand = nuc ? '+' : '\0';
+        string typeLetter = nuc ? "N" : "P";
         if (result.PatternCount > 0)
         {
             log.Append("Number of patterns/words found: ").Append(Int(result.PatternCount)).Append('\n');
-            for (int q = 0; q < queries.Count; q++)
+            for (int qi = 0; qi < queries.Count; qi++)
             {
                 if (!r.DumpAlign && !r.DumpFeature)
                     break;                                              // check mode: statistics only
                 for (int i = 0; i < set.Count; i++)
                 {
-                    var hits = result.Matches[q][i];
+                    var hits = result.Matches[qi][i];
                     if (hits.Count == 0)
                         continue;
                     if (r.DumpAlign)
                     {
                         var pairs = hits.Select(h =>
                         {
-                            var a = new EmbossAlignedSequence(set[i].Name, set[i].Text.Substring(h.PatternStart, h.Length), h.PatternStart, set[i].Text.Length - h.PatternStart - h.Length, Description: records1[i].Description);
-                            var b = new EmbossAlignedSequence(queries[q].Name, queries[q].Text.Substring(h.QueryStart, h.Length), h.QueryStart, queries[q].Text.Length - h.QueryStart - h.Length, Description: records2[q].Description);
-                            return new EmbossPairAlignment(views1 is null ? a : a with { Reversed = views1[i].Reversed }, views2 is null ? b : b with { Reversed = views2[q].Reversed }, h.Length);
+                            var a = new EmbossAlignedSequence(set[i].Name, set[i].Text.Substring(h.PatternStart, h.Length), h.PatternStart, set[i].Text.Length - h.PatternStart - h.Length, Description: records1[i].Description, Usa: r.SetUsas?[i] ?? "", Type: typeLetter, SubOffset: h.PatternStart, Full: set[i].Text);
+                            var b = new EmbossAlignedSequence(queries[qi].Name, queries[qi].Text.Substring(h.QueryStart, h.Length), h.QueryStart, queries[qi].Text.Length - h.QueryStart - h.Length, Description: records2[qi].Description, Usa: r.StreamUsas?[qi] ?? "", Type: typeLetter, SubOffset: h.QueryStart, Full: queries[qi].Text);
+                            return new EmbossPairAlignment(views1 is null ? a : a with { Reversed = views1[i].Reversed }, views2 is null ? b : b with { Reversed = views2[qi].Reversed }, h.Length);
                         }).ToList();
+                        FlushLog();
                         writer.Write(pairs);
+                        segments.Add((false, writer.Take()));
                     }
 
                     if (r.DumpFeature)
@@ -366,11 +389,11 @@ public static class EmbossWordmatchPrograms
                         var list2 = new List<EmbossFeature>();
                         foreach (var h in hits)
                         {
-                            list1.Add(new EmbossFeature(featureType, "wordmatch", h.PatternStart + 1, h.PatternStart + h.Length, 1.0, featureStrand, 0, [new("note", queries[q].Name)]));
+                            list1.Add(new EmbossFeature(featureType, "wordmatch", h.PatternStart + 1, h.PatternStart + h.Length, 1.0, featureStrand, 0, [new("note", queries[qi].Name)]));
                             list2.Add(new EmbossFeature(featureType, "wordmatch", h.QueryStart + 1, h.QueryStart + h.Length, 1.0, featureStrand, 0, [new("note", set[i].Name)]));
                         }
 
-                        features2.Append(FeatureText(queries[q].Name, queries[q].Text, nuc, list2, date, out2.Format, featureState, ref written2));
+                        features2.Append(FeatureText(queries[qi].Name, queries[qi].Text, nuc, list2, date, out2.Format, featureState, ref written2, messages, out2.FormatName, nuc));
                     }
                 }
             }
@@ -389,7 +412,7 @@ public static class EmbossWordmatchPrograms
                     if (result.MatchesPerSequence[i] > 0)
                         log.Append(set[i].Name.PadRight(42)).Append(": ").Append(Int(result.MatchesPerSequence[i]).PadLeft(8)).Append('\n');
                     if (tables1[i] is { } t)
-                        features1.Append(FeatureText(set[i].Name, set[i].Text, nuc, t, date, out1.Format, featureState, ref written1));
+                        features1.Append(FeatureText(set[i].Name, set[i].Text, nuc, t, date, out1.Format, featureState, ref written1, messages, out1.FormatName, nuc));
                 }
 
                 log.Append("\nPattern statistics:\n");
@@ -400,20 +423,47 @@ public static class EmbossWordmatchPrograms
                         log.Append(w.Word.PadRight(7)).Append(": ").Append(Int(w.Sequences).PadLeft(12)).Append("  ").Append(Int(w.Matches).PadLeft(12)).Append(' ').Append(CFormat.Fixed(w.TotalLength * 1.0 / w.Matches, 2).PadLeft(17)).Append('\n');
             }
 
-            return new EmbossWordmatchOutput(r.DumpAlign ? writer.Close() : "", log.ToString(), featureOutput ? features1.ToString() : "", featureOutput ? features2.ToString() : "") { FeatureFileName1 = out1.File, FeatureFileName2 = out2.File, Result = result };
+            FlushLog();
+            string alignments = Close(r, writer, segments);
+            CloseFeatures(messages, out1.File, written1, out2.File, written2);
+            return new EmbossWordmatchOutput(alignments, log.ToString(), featureOutput ? features1.ToString() : "", featureOutput ? features2.ToString() : "") { FeatureFileName1 = out1.File, FeatureFileName2 = out2.File, Result = result, Segments = segments, Messages = messages };
         }
 
-        return new EmbossWordmatchOutput(r.DumpAlign ? writer.Close() : "", log.ToString(), "", "") { FeatureFileName1 = out1.File, FeatureFileName2 = out2.File, Result = result };
+        FlushLog();
+        string alignmentText = Close(r, writer, segments);
+        CloseFeatures(messages, out1.File, written1, out2.File, written2);
+        return new EmbossWordmatchOutput(alignmentText, log.ToString(), "", "") { FeatureFileName1 = out1.File, FeatureFileName2 = out2.File, Result = result, Segments = segments, Messages = messages };
+    }
+
+    // ajAlignClose (the tail) when the alignments are dumped; the whole alignment text
+    private static string Close(EmbossWordmatchRequest r, EmbossAlignmentWriter writer, List<(bool IsLog, string Text)> segments)
+    {
+        if (!r.DumpAlign)
+            return "";
+        string text = writer.Close();
+        segments.Add((false, writer.Take()));
+        return text;
+    }
+
+    // ajFeattabOutDel of the two feature outputs (the pattern set first): a file that got no table is a warning
+    private static void CloseFeatures(List<string> messages, string file1, int written1, string file2, int written2)
+    {
+        if (written1 == 0)
+            messages.Add($"Warning: No features written to output file '{file1}'");
+        if (written2 == 0)
+            messages.Add($"Warning: No features written to output file '{file2}'");
     }
 
     // the text of one feature table in the output format (ajFeattableWrite): the table of a sequence with its matches; the writers share one static string (state)
-    private static string FeatureText(string name, string residues, bool nuc, List<EmbossFeature> features, DateTime date, int format, EmbossFeatureWriteState state, ref int written, EmbossSequenceView? view = null)
+    private static string FeatureText(string name, string residues, bool nuc, List<EmbossFeature> features, DateTime date, int format, EmbossFeatureWriteState state, ref int written, List<string> messages, string formatName, bool nucleotide, EmbossSequenceView? view = null)
     {
         var seq = new EmbossReportSequence(name, name, "", "", residues, 1, residues.Length, view?.Offset ?? 0, view?.Reversed ?? false, nuc);
         var table = new EmbossReport(seq, features, !nuc, nuc ? "N" : "P", TableLength: residues.Length, WriteWhenEmpty: true);
         string? text = EmbossReportWriter.WriteFeatureTable(table, format, date, "wordmatch", state, written);
         if (text is not null)
             written++;
+        else
+            messages.Add($"Error: Feature format '{formatName}' not supported for {(nucleotide ? "nucleotide" : "protein")} sequence features");
         return text ?? "";
     }
 }

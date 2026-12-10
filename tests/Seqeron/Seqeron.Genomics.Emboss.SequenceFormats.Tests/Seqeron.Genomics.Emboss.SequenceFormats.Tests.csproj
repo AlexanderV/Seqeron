@@ -106,6 +106,7 @@
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_maskambignuc_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_maskambigprot_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_maskseq_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_merger_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_msbar_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_newseq_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_noreturn_oracle.jsonl.gz" />
@@ -125,6 +126,7 @@
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_prosextract_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_revseq_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_seqcount_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_seqmatchall_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_seqxref_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_showdb_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_showorf_oracle.jsonl.gz" />
@@ -139,6 +141,7 @@
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_trimspace_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_wordcount_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_wordfinder_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_wordmatch_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_yank_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\seqmerge_oracle_seqretsplit.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\seqmerge_oracle_union.jsonl.gz" />

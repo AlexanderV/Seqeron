@@ -41,6 +41,9 @@ public sealed class EmbossFeatout
     /// <summary>The path of the file the features are written to.</summary>
     public string File { get; }
 
+    /// <summary>The value of the output item (what the command line gave, else <c>NAME.EXTENSION</c>), before the directory and the <c>format::</c> prefix are taken off.</summary>
+    public string Ufo { get; private init; } = "";
+
     /// <summary>The index of the format in the table of the output formats.</summary>
     public int Index { get; }
 
@@ -105,7 +108,7 @@ public sealed class EmbossFeatout
             return null;
         }
 
-        return new EmbossFeatout(context, program, index, formatstr, path, date, file);
+        return new EmbossFeatout(context, program, index, formatstr, path, date, file) { Ufo = ufo };
     }
 
     /// <summary><c>ajFeattableWrite</c> of a table.</summary>

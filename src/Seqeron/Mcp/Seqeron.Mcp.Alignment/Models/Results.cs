@@ -550,7 +550,8 @@ public record MergerConflictDto(int PositionA, string BaseA, int PositionB, stri
 
 /// <summary>Result of <c>merger</c>: the merged sequence, the score, the unaligned head lengths, the aligned region and the conflicts.</summary>
 public record MergerResultDto(
-    string MergedSequence, double Score, int StartA, int StartB, string AlignedA, string AlignedB, MergerConflictDto[] Conflicts, string[] Warnings);
+    string MergedSequence, double Score, int StartA, int StartB, string AlignedA, string AlignedB, MergerConflictDto[] Conflicts, string[] Warnings,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Alignment = null);
 
 /// <summary>An anchor of <c>minimap2_chains</c>: the target, the strand, the 0-based positions of the last base of the seed on the target and on the query (reverse strand: on the reverse-complemented query) and the seed length.</summary>
 public record Minimap2AnchorDto(int Target, string Strand, int TargetEnd, int QueryEnd, int Span);

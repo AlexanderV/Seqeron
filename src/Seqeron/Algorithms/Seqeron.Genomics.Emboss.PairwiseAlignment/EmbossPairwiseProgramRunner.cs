@@ -16,6 +16,7 @@ public static class EmbossPairwiseProgramRunner
         ["infoalign"] = EmbossPairwisePrograms.Infoalign,
         ["cons"] = EmbossPairwisePrograms.Cons,
         ["tranalign"] = EmbossPairwisePrograms.Tranalign,
+        ["merger"] = EmbossPairwisePrograms.MergerCommand,
     };
 
     /// <summary>The programs of this assembly that can be run.</summary>

@@ -36,7 +36,7 @@ public static class EmbossOutPath
         if (existing is null || slash < 0)
             return true;
         string dir = slash == 0 ? "/" : path[..slash];
-        return dir is "." or "/" || existing.Contains(dir);
+        return dir is "." or "/" or "/dev" || existing.Contains(dir);        // /dev exists where the programs run (-outseq /dev/null)
     }
 
     /// <summary>The messages the library prints when <c>ajSeqoutOpen</c> cannot open the output file of a non-single output (<c>acdSetSeqout</c> then dies: "Bad value for '-qualifier'").</summary>

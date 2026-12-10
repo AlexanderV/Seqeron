@@ -3,6 +3,8 @@
     needle water stretcher matcher supermatcher needleall wordfinder wordmatch seqmatchall merger
     <program> -auto ARGS -aformat debug ...      every row: arguments, input files, standard output, error stream, exit status, written files (see emboss_prog_oracle_lib.py)
 The clock is fixed (faketime.c), every row is run twice and a row whose two runs differ is dropped.
+B09 WP110d (R15-9d, F430): `merger`, `wordmatch`, `seqmatchall` have their own generators (`gen_merger` ...: -aformat debug in 85 % of the rows, the other formats, the -a* qualifiers, the sequence qualifiers, the feature outputs and the
+refusals in the rest) and every row is also run under valgrind (a row on which the program reads or writes invalid memory is stored with status -11 and refused by the port).
 Usage: python3 scripts/alignment/generate_emboss_aformat_debug_oracle.py PROGRAM OUT.jsonl.gz [n=240] [seed]      (needs EMBOSS 6.6.0)"""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -201,36 +203,109 @@ def gen_wordfinder(rnd, i, d):
     return args, {'a.fa': fa, 'b.fa': fb}
 
 
+OTHER_FORMATS = ['pair', 'simple', 'fasta', 'srspair', 'markx0', 'markx1', 'markx2', 'markx3', 'markx10', 'score', 'srs', 'match', 'sam', 'tcoffee', 'clustal', 'msf', 'a2m', 'phylip', 'mega', 'nexus', 'selex', 'treecon', 'multiple', 'unknown']
+
+
+def aln_out3(rnd, args, outname, debug_p=None, extra_p=1.0):
+    """the alignment qualifiers of wordmatch / seqmatchall / merger: -aformat debug in debug_p of the rows (default 0.85, the environment variable EMBOSS_ALIGN_DEBUG_P changes it), another format (or none) otherwise"""
+    if debug_p is None:
+        debug_p = float(os.environ.get('EMBOSS_ALIGN_DEBUG_P', '0.85'))
+    usa_forced = False
+    if rnd.random() < debug_p:
+        args += ['-aformat', 'debug']
+    elif rnd.random() < 0.85:
+        fmt = rnd.choice(OTHER_FORMATS)
+        args += ['-aformat', fmt]
+        # the formats that print the USA / the names of both sequences of the pair in one statement (sam, tcoffee, pair, markx*): -ausashow shows what each program holds as the USA of its sequences
+        usa_forced = fmt in ('sam', 'tcoffee', 'pair', 'srspair', 'markx0', 'markx2', 'markx10', 'simple', 'fasta') and rnd.random() < 0.5
+        if usa_forced:
+            args.append('-ausashow')
+    if rnd.random() < 0.2 * extra_p:
+        args += ['-awidth', str(rnd.choice([3, 9, 10, 20, 30, 40, 60, 100]))]
+    for o in ['-aaccshow', '-adesshow', '-ausashow']:
+        if o == '-ausashow' and usa_forced:
+            continue
+        if rnd.random() < 0.12 * extra_p:
+            args.append(o)
+    if rnd.random() < 0.2 * extra_p:
+        args.append(rnd.choice(['-aglobal', '-noaglobal']))
+    if rnd.random() < 0.04:
+        args += ['-aname', 'nm']
+    if rnd.random() < 0.04:
+        args += ['-aextension', 'xt']
+    r = rnd.random()
+    args += [outname, 'stdout'] if r < 0.55 else ([outname, 'out.aln'] if r < 0.85 else ([outname, 'sub/out.aln'] if r < 0.87 else []))
+
+
+def feat_opts(rnd, args):
+    if rnd.random() < 0.1:
+        args += ['-aoutfeat', rnd.choice(['fa.gff', 'embl::fa.embl', 'genbank::fa.gb', 'fa.x'])]
+    if rnd.random() < 0.1:
+        args += ['-boutfeat', rnd.choice(['fb.gff', 'gff3::fb.gff3', 'swiss::fb.sw', 'fb.x'])]
+    if rnd.random() < 0.08:
+        args += [rnd.choice(['-offormat4', '-offormat5']), rnd.choice(['gff', 'embl', 'genbank', 'pir', 'swiss', 'bogus', 'bed', 'refseq', 'dasgff', 'debug'])]
+
+
 def gen_wordmatch(rnd, i, d):
     kind = rnd.choice('nnpp')
     fa, fb = pair_files(rnd, kind, rnd.choice([1, 1, 2, 3]), rnd.choice([1, 1, 2]))
-    args = ['-asequence', 'a.fa', '-bsequence', 'b.fa', '-wordsize', str(rnd.choice([2, 3, 4, 5, 6, 8]))]
+    args = ['-asequence', 'a.fa', '-bsequence', 'b.fa', '-wordsize', str(rnd.choice([1, 2, 2, 3, 3, 4, 5, 6, 8] if rnd.random() < 0.97 else [0, 1]))]
+    args += seq_quals(rnd, '1', 0.1)
+    if rnd.random() < 0.08:
+        args += ['-sbegin2', str(rnd.randint(-5, 10))]
     args += ['-logfile', rnd.choice(['stdout', 'log.txt'])] if rnd.random() < 0.3 else []
-    aln_out(rnd, args)
-    return args, {'a.fa': fa, 'b.fa': fb}
+    if rnd.random() < 0.06:
+        args.append('-nodumpalign')
+    if rnd.random() < 0.08:
+        args.append('-nodumpfeat')
+    feat_opts(rnd, args)
+    aln_out3(rnd, args, '-outfile')
+    return args, {'a.fa': fa, 'b.fa': fb}, {'vg': True}
 
 
 def gen_seqmatchall(rnd, i, d):
     kind = rnd.choice('nnpp')
     a, bs = related(rnd, kind, rnd.choice([1, 2, 3]))
     fa = fasta('s0', a) + ''.join(fasta('s%d' % (k + 1), b) for k, b in enumerate(bs))
-    args = ['-sequence', 'a.fa', '-wordsize', str(rnd.choice([2, 3, 4, 5, 6, 8]))] + seq_quals(rnd, '', 0.1)
-    aln_out(rnd, args)
-    return args, {'a.fa': fa}
+    args = ['-sequence', 'a.fa', '-wordsize', str(rnd.choice([1, 2, 2, 3, 3, 4, 5, 6, 8] if rnd.random() < 0.97 else [0, 1]))] + seq_quals(rnd, '', 0.1)
+    aln_out3(rnd, args, '-outfile')
+    return args, {'a.fa': fa}, {'vg': True}
+
+
+def overlap_files(rnd, kind):
+    """two reads of one sequence that overlap (merger): unaligned heads and tails on either side, sometimes equal, sometimes none"""
+    alpha = 'ACGT' if kind == 'n' else 'ACDEFGHIKLMNPQRSTVWY'
+    ext = alpha + ('RYSWKMBDHVN' if kind == 'n' and rnd.random() < 0.3 else ('BZX' if kind == 'p' and rnd.random() < 0.3 else ''))
+    n = rnd.randint(14, 60)
+    base = ''.join(rnd.choice(ext) for _ in range(n))
+    h1, h2 = rnd.choice([0, 0, rnd.randint(0, 8), rnd.randint(0, 8)]), rnd.choice([0, rnd.randint(0, 8), rnd.randint(0, 8)])
+    t1, t2 = rnd.choice([0, rnd.randint(0, 8), rnd.randint(0, 8)]), rnd.choice([0, rnd.randint(0, 8)])
+    if rnd.random() < 0.15:
+        h2 = h1 + 0
+        t2 = t1 + 0
+    a = base[h1:n - t1] or base[:3]
+    b = mutate(rnd, base[h2:n - t2] or base[:3], alpha, rnd.choice([0.0, 0.03, 0.1]))
+    if rnd.random() < 0.15:
+        a, b = b, a
+    if rnd.random() < 0.1:
+        a = a.lower()
+    return fasta('qa', a, 'first sequence'), fasta('tb0', b)
 
 
 def gen_merger(rnd, i, d):
     kind = rnd.choice('nnnp')
-    fa, fb = pair_files(rnd, kind)
+    fa, fb = overlap_files(rnd, kind) if rnd.random() < 0.7 else pair_files(rnd, kind)
     args = ['-asequence', 'a.fa', '-bsequence', 'b.fa'] + seq_quals(rnd, '1') + seq_quals(rnd, '2')
     matrix_opt(rnd, kind, args)
     if rnd.random() < 0.35:
-        args += ['-gapopen', str(rnd.choice([10, 25, 50, 60]))]
+        args += ['-gapopen', str(rnd.choice([10, 25, 50, 60, 0, 100]))]
     if rnd.random() < 0.35:
-        args += ['-gapextend', str(rnd.choice([1, 2.5, 5, 7]))]
-    args += ['-outseq', rnd.choice(['m.fa', 'stdout', '/dev/null'])]
-    aln_out(rnd, args)
-    return args, {'a.fa': fa, 'b.fa': fb}
+        args += ['-gapextend', str(rnd.choice([1, 2.5, 5, 7, 0, 10]))]
+    args += ['-outseq', rnd.choice(['m.fa', 'stdout', '/dev/null', 'm.fa'])]
+    if rnd.random() < 0.1:
+        args += ['-osformat', rnd.choice(['genbank', 'embl', 'fastq', 'pir', 'swiss', 'gff'])]
+    aln_out3(rnd, args, '-outfile')
+    return args, {'a.fa': fa, 'b.fa': fb}, {'vg': True}
 
 
 GENS = {p: globals()['gen_' + p] for p in ['needle', 'water', 'stretcher', 'matcher', 'supermatcher', 'needleall', 'wordfinder', 'wordmatch', 'seqmatchall', 'merger']}

@@ -28,9 +28,10 @@ public readonly record struct MergerConflict(int PositionA, char BaseA, int Posi
 /// <param name="AlignedB">The aligned region of sequence B.</param>
 /// <param name="Conflicts">The conflict lines of the report, in order.</param>
 /// <param name="Warnings">The warning lines of the report ("The region of alignment ...", "There is an equal amount of unaligned sequence ...").</param>
+/// <param name="Tail">The tail of the alignment object as the program builds it with <c>ajAlignSetTailApp</c> (the warnings, the <c>Conflicts:</c> table; written behind the alignment by the formats with a header), with the names of the two sequences (A and B for <see cref="EmbossPairwisePrograms.Merger"/>).</param>
 public sealed record MergerResult(
     string MergedSequence, float Score, int StartA, int StartB, string AlignedA, string AlignedB,
-    IReadOnlyList<MergerConflict> Conflicts, IReadOnlyList<string> Warnings);
+    IReadOnlyList<MergerConflict> Conflicts, IReadOnlyList<string> Warnings, string Tail = "");
 
 public static partial class EmbossPairwisePrograms
 {
@@ -65,6 +66,10 @@ public static partial class EmbossPairwisePrograms
     /// <exception cref="ArgumentException">A sequence is empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A penalty is outside the program's range.</exception>
     public static MergerResult Merger(string sequenceA, string sequenceB, SubstitutionMatrix? matrix = null, double gapOpen = 50, double gapExtend = 5, CancellationToken cancellationToken = default)
+        => MergerCore(sequenceA, sequenceB, "A", "B", matrix, gapOpen, gapExtend, cancellationToken);
+
+    /// <summary><see cref="Merger"/> with the names of the two sequences (the command-line program prints them in the warnings and the <c>Conflicts:</c> table of the tail, <see cref="MergerResult.Tail"/>).</summary>
+    internal static MergerResult MergerCore(string sequenceA, string sequenceB, string nameA, string nameB, SubstitutionMatrix? matrix, double gapOpen, double gapExtend, CancellationToken cancellationToken)
     {
         using var scope = AlignmentCancellation.Enter(cancellationToken);
         ArgumentNullException.ThrowIfNull(sequenceA);
@@ -84,7 +89,7 @@ public static partial class EmbossPairwisePrograms
         float go = RoundFloat((float)gapOpen, 8), ge = RoundFloat((float)gapExtend, 8);
         var (path, compass, score) = MergerPathCalc(a, b, go, ge, matrix);
         var (m, n, start1, start2) = MergerWalk(path, compass, a, b, go, ge);
-        return MergerMerge(a, b, m, n, start1, start2, score);
+        return MergerMerge(a, b, m, n, start1, start2, score, nameA, nameB);
     }
 
     // embAlignPathCalc: path(i, j) = best score of an alignment ending at a[i] / b[j]; maxa[i] / maxb = best open gap along the row / column (double), path (float).
@@ -241,12 +246,24 @@ public static partial class EmbossPairwisePrograms
         return (new string(ma), new string(na), ypos + 1, xpos + 1);
     }
 
-    // merger_Merge + merger_bestquality + merger_quality.
-    private static MergerResult MergerMerge(string a, string b, string m, string n, int start1, int start2, float score)
+    // merger_Merge + merger_bestquality + merger_quality. The tail is built as the program builds it: ajAlignSetTailApp appends to the tail of the alignment (a newline first when the tail does not end with one) the string
+    // tmpstr, which the program only clears (ajStrDel) after the warnings: a conflict line is replaced (ajFmtPrintS) by the next one, but the warnings of the right-hand side are APPENDED to the last conflict line (or to the
+    // header when there was none), so that line is written to the tail a second time (reproduced).
+    private static MergerResult MergerMerge(string a, string b, string m, string n, int start1, int start2, float score, string namea, string nameb)
     {
         var ms = new StringBuilder();
         var conflicts = new List<MergerConflict>();
         var warnings = new List<string>();
+        var tail = new StringBuilder();
+        string? tmp = null;
+        void TailApp()
+        {
+            if (tail.Length > 0 && tail[^1] != '\n')
+                tail.Append('\n');
+            tail.Append(tmp);
+        }
+
+        string stars = new('*', 33);
         var p = m.ToCharArray();
         var q = n.ToCharArray();
         int olen = p.Length;
@@ -256,8 +273,11 @@ public static partial class EmbossPairwisePrograms
             ms.Append(a, 0, start1);
             if (start2 != 0)
             {
-                warnings.Add($"The region of alignment only starts at position {start2 + 1} of sequence B");
-                warnings.Add("Only the sequence of A is being used before this point");
+                warnings.Add($"The region of alignment only starts at position {start2 + 1} of sequence {nameb}");
+                warnings.Add($"Only the sequence of {namea} is being used before this point");
+                tmp = $"WARNING: {stars}\nThe region of alignment only starts at position {start2 + 1} of sequence {nameb}\nOnly the sequence of {namea} is being used before this point\n\n";
+                TailApp();
+                tmp = null;
             }
         }
         else if (start2 > start1)
@@ -265,15 +285,33 @@ public static partial class EmbossPairwisePrograms
             ms.Append(b, 0, start2);
             if (start1 != 0)
             {
-                warnings.Add($"The region of alignment only starts at position {start1 + 1} of sequence A");
-                warnings.Add("Only the sequence of B is being used before this point");
+                warnings.Add($"The region of alignment only starts at position {start1 + 1} of sequence {namea}");
+                warnings.Add($"Only the sequence of {nameb} is being used before this point");
+                tmp = $"WARNING: {stars}\nThe region of alignment only starts at position {start1 + 1} of sequence {namea}\nOnly the sequence of {nameb} is being used before this point\n\n";
+                TailApp();
+                tmp = null;
             }
         }
         else if (start1 != 0 && start2 != 0)
         {
             warnings.Add($"There is an equal amount of unaligned sequence ({start1}) at the start of the sequences.");
-            warnings.Add("Sequence A is being arbitrarily chosen for the merged sequence");
+            warnings.Add($"Sequence {namea} is being arbitrarily chosen for the merged sequence");
+            tmp = $"WARNING: {stars}\nThere is an equal amount of unaligned sequence ({start1}) at the start of the sequences.\nSequence {namea} is being arbitrarily chosen for the merged sequence\n\n";
+            TailApp();
+            tmp = null;
             ms.Append(a, 0, start1);
+        }
+
+        // "Conflicts: %15.15s %15.15s\n             position base   position base Using\n"
+        static string Name15(string s) => (s.Length > 15 ? s[..15] : s).PadLeft(15);
+        tmp = $"Conflicts: {Name15(namea)} {Name15(nameb)}\n             position base   position base Using\n";
+        TailApp();
+
+        void Conflict(int apos, char pc, int bpos, char qc, char used)
+        {
+            conflicts.Add(new MergerConflict(apos + 1, pc, bpos + 1, qc, used));
+            tmp = $"             {(apos + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),8}  '{pc}'   {(bpos + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),8}  '{qc}'   '{used}'\n";
+            TailApp();
         }
 
         static bool IsGap(char c) => c is '.' or ' ' or '-';
@@ -286,13 +324,13 @@ public static partial class EmbossPairwisePrograms
                 {
                     p[i] = char.ToUpperInvariant(p[i]);
                     if (!IsGap(p[i])) ms.Append(p[i]);
-                    conflicts.Add(new MergerConflict(apos + 1, p[i], bpos + 1, q[i], p[i]));
+                    Conflict(apos, p[i], bpos, q[i], p[i]);
                 }
                 else
                 {
                     q[i] = char.ToUpperInvariant(q[i]);
                     if (!IsGap(q[i])) ms.Append(q[i]);
-                    conflicts.Add(new MergerConflict(apos + 1, p[i], bpos + 1, q[i], q[i]));
+                    Conflict(apos, p[i], bpos, q[i], q[i]);
                 }
             }
             else if (p[i] is 'n' or 'N')
@@ -311,13 +349,13 @@ public static partial class EmbossPairwisePrograms
                 {
                     p[i] = char.ToUpperInvariant(p[i]);
                     ms.Append(p[i]);
-                    conflicts.Add(new MergerConflict(apos + 1, p[i], bpos + 1, q[i], p[i]));
+                    Conflict(apos, p[i], bpos, q[i], p[i]);
                 }
                 else
                 {
                     q[i] = char.ToUpperInvariant(q[i]);
                     ms.Append(q[i]);
-                    conflicts.Add(new MergerConflict(apos + 1, p[i], bpos + 1, q[i], q[i]));
+                    Conflict(apos, p[i], bpos, q[i], q[i]);
                 }
             }
             else
@@ -335,8 +373,11 @@ public static partial class EmbossPairwisePrograms
             ms.Append(a, apos, alen);
             if (blen != 0)
             {
-                warnings.Add($"The region of alignment ends at position {bpos + 1} of sequence B");
-                warnings.Add("Only the sequence of A is being used after this point");
+                warnings.Add($"The region of alignment ends at position {bpos + 1} of sequence {nameb}");
+                warnings.Add($"Only the sequence of {namea} is being used after this point");
+                tmp += $"WARNING: {stars}\nThe region of alignment ends at position {bpos + 1} of sequence {nameb}\nOnly the sequence of {namea} is being used after this point\n\n";
+                TailApp();
+                tmp = null;
             }
         }
 
@@ -345,19 +386,25 @@ public static partial class EmbossPairwisePrograms
             ms.Append(b, bpos, blen);
             if (alen != 0)
             {
-                warnings.Add($"The region of alignment ends at position {apos + 1} of sequence A");
-                warnings.Add("Only the sequence of B is being used after this point");
+                warnings.Add($"The region of alignment ends at position {apos + 1} of sequence {namea}");
+                warnings.Add($"Only the sequence of {nameb} is being used after this point");
+                tmp += $"WARNING: {stars}\nThe region of alignment ends at position {apos + 1} of sequence {namea}\nOnly the sequence of {nameb} is being used after this point\n\n";
+                TailApp();
+                tmp = null;
             }
         }
         else if (alen != 0 && blen != 0)
         {
             // merger.c: `if(blen > alen) {...} else if(alen && blen) {...}` - this branch also runs after the alen > blen block, so such a tail is appended twice (a program quirk, reproduced)
             warnings.Add($"There is an equal amount of unaligned sequence ({alen}) at the end of the sequences.");
-            warnings.Add("Sequence A is being arbitrarily chosen for the merged sequence");
+            warnings.Add($"Sequence {namea} is being arbitrarily chosen for the merged sequence");
+            tmp += $"WARNING: {stars}\nThere is an equal amount of unaligned sequence ({alen}) at the end of the sequences.\nSequence {namea} is being arbitrarily chosen for the merged sequence\n\n";
             ms.Append(a, apos, alen);
+            TailApp();
+            tmp = null;
         }
 
-        return new MergerResult(ms.ToString(), score, start1, start2, m, n, conflicts, warnings);
+        return new MergerResult(ms.ToString(), score, start1, start2, m, n, conflicts, warnings, tail.ToString());
     }
 
     private static bool MergerBestQuality(string a, string b, int apos, int bpos)

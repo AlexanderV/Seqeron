@@ -68,12 +68,34 @@ public partial class EmbossRepeatsTools
         [Description("The sequences (at least one; nucleotide or protein letters).")] string[] sequences,
         [Description("Word size (seqmatchall -wordsize, default 4, >= 1).")] int wordSize = 4,
         CancellationToken cancellationToken = default,
-        [Description("EMBOSS sequence-input qualifiers as on the command line: -sbegin 3 -send -2 -sreverse -slower -supper -scircular -snucleotide -sprotein (begin / end 1-based, negative = from the end; -sreverse reverse-complements a nucleotide sequence, the range then refers to the original). Measured on EMBOSS 6.6.0 per program: " + "seqmatchall ignores -sbegin / -send; -sreverse (taken by the whole set when its first sequence is nucleotide) only labels the sequences reversed: the words are matched on the sequences as given and numbered from the end. The result then lists the program's start / end positions (reversed: start > end) in 'reportedMatches'." + " " + EmbossSequenceQualifiers.CommandLineRules)] string? sequenceQualifiers = null)
+        [Description("EMBOSS sequence-input qualifiers as on the command line: -sbegin 3 -send -2 -sreverse -slower -supper -scircular -snucleotide -sprotein (begin / end 1-based, negative = from the end; -sreverse reverse-complements a nucleotide sequence, the range then refers to the original). Measured on EMBOSS 6.6.0 per program: " + "seqmatchall ignores -sbegin / -send; -sreverse (taken by the whole set when its first sequence is nucleotide) only labels the sequences reversed: the words are matched on the sequences as given and numbered from the end. The result then lists the program's start / end positions (reversed: start > end) in 'reportedMatches'." + " " + EmbossSequenceQualifiers.CommandLineRules)] string? sequenceQualifiers = null,
+        [Description("The alignment format of the program's output (-aformat: every format of EMBOSS, for example match (the program's default), pair, simple, markx0 .. markx10, sam, tcoffee, fasta, srspair, debug): with it (or with alignQualifiers) the tool also returns the text the installed program writes (-outfile) in 'alignment', one alignment per pair with word matches, the sequences named seq1, seq2, ...; the program is run on the sequences with sequenceQualifiers.")] string? alignFormat = null,
+        [Description("Alignment qualifiers as typed on the command line: -aaccshow -adesshow -ausashow -aglobal -awidth 60 -aname x -ausashow ...; returns 'alignment' like alignFormat.")] string? alignQualifiers = null)
     {
         if (sequences is null || sequences.Length == 0)
             throw new ArgumentException("At least one sequence is required", nameof(sequences));
         if (sequences.Any(string.IsNullOrEmpty))
             throw new ArgumentException("Sequences cannot be null or empty", nameof(sequences));
+        if (alignFormat is not null || alignQualifiers is not null)
+        {
+            var plain = sequenceQualifiers is null
+                ? EmbossRepeatPrograms.SeqMatchAll(sequences, wordSize, cancellationToken).Select(m => new WordMatchItem(m.Sequence1, m.Sequence2, m.Position1, m.Position2, m.Length)).ToArray()
+                : [];
+            var reported = sequenceQualifiers is null
+                ? null
+                : EmbossRepeatPrograms.SeqMatchAll(sequences, EmbossSequenceQualifiers.ParseInputs("seqmatchall", sequenceQualifiers)[0], wordSize, cancellationToken)
+                    .Select(m => new ReportedWordMatchItem(m.Sequence1, m.Sequence2, m.Start1, m.End1, m.Start2, m.End2, m.Length, m.Reversed)).ToArray();
+            var args = new List<string> { "-sequence", "in.fasta", "-wordsize", wordSize.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+            if (!string.IsNullOrWhiteSpace(sequenceQualifiers))
+                args.AddRange(sequenceQualifiers.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+            if (!string.IsNullOrEmpty(alignFormat))
+                args.AddRange(["-aformat", alignFormat]);
+            if (!string.IsNullOrWhiteSpace(alignQualifiers))
+                args.AddRange(alignQualifiers.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+            args.AddRange(["-outfile", "stdout"]);
+            string fasta = string.Concat(sequences.Select((x, i) => $">seq{i + 1}\n{x}\n"));
+            return new SeqMatchAllResult(plain, reported, RunAlignmentProgram("seqmatchall", args, new Dictionary<string, string> { ["in.fasta"] = fasta }, nameof(alignFormat)));
+        }
         if (sequenceQualifiers is not null)
         {
             var reported = EmbossRepeatPrograms.SeqMatchAll(sequences, EmbossSequenceQualifiers.ParseInputs("seqmatchall", sequenceQualifiers)[0], wordSize, cancellationToken)
@@ -97,7 +119,8 @@ public partial class EmbossRepeatsTools
         CancellationToken cancellationToken = default,
         [Description("The feature output qualifiers as typed on the command line: -offormat4 / -offormat5 (the format of -aoutfeat / -boutfeat: gff, gff2, gff3, bed, embl, em, genbank, gb, ddbj, refseq, refseqp, pir, nbrf, swiss, sw, swissprot, uniprot, dasgff, draw, debug), -ofopenfile4 / -ofopenfile5, -ofname, -ofextension, -ofdirectory, -ofsingle. Default: GFF3 files. The sequence qualifiers of the inputs can be given here too: -sbegin1 3 -send1 -2 -sreverse1 -slower1 -supper1 -snucleotide1 -sprotein1 -scircular1 and -sbegin2 ... for the scanned sequences.")] string? featureQualifiers = null,
         [Description("The value of -aoutfeat (the file name, optionally with a 'format::' prefix; default unknown.gff).")] string? featureFile1 = null,
-        [Description("The value of -boutfeat (default unknown.gff).")] string? featureFile2 = null)
+        [Description("The value of -boutfeat (default unknown.gff).")] string? featureFile2 = null,
+        [Description("The other alignment qualifiers as typed on the command line (-a*: -ausashow, -aextension, -aglobal ...): with them the alignments text comes from the command-line program of the port (the same text as the installed program writes, any -aformat including debug) instead of the library function.")] string? alignQualifiers = null)
     {
         if (string.IsNullOrWhiteSpace(patternFasta))
             throw new ArgumentException("The pattern set cannot be empty", nameof(patternFasta));
@@ -114,6 +137,33 @@ public partial class EmbossRepeatsTools
         for (int q = 0; q < result.Matches.Count; q++)
             foreach (var perPattern in result.Matches[q])
                 matches.AddRange(perPattern.Select(h => new WordmatchHitItem(set[h.Pattern].Name, h.PatternStart, scanned[q].Name, h.QueryStart, h.Length)));
-        return new WordmatchToolResult([.. matches], result.PatternCount, result.AllMatches, result.SumLength, files.Alignments, files.Log, files.FeatureFile1, files.FeatureFile2, files.FeatureFileName1, files.FeatureFileName2);
+        string alignments = files.Alignments;
+        if (!string.IsNullOrWhiteSpace(alignQualifiers))
+        {
+            var args = new List<string> { "-asequence", "a.fasta", "-bsequence", "b.fasta", "-wordsize", wordSize.ToString(System.Globalization.CultureInfo.InvariantCulture), "-aformat", alignFormat };
+            args.AddRange(alignQualifiers.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+            if (!string.IsNullOrWhiteSpace(featureQualifiers))
+                args.AddRange(featureQualifiers.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+            args.AddRange(["-outfile", "stdout", "-logfile", "log.txt", dumpAlign ? "-dumpalign" : "-nodumpalign", dumpFeatures ? "-dumpfeat" : "-nodumpfeat"]);
+            alignments = RunAlignmentProgram("wordmatch", args, new Dictionary<string, string> { ["a.fasta"] = patternFasta, ["b.fasta"] = sequenceFasta }, nameof(alignQualifiers));
+        }
+
+        return new WordmatchToolResult([.. matches], result.PatternCount, result.AllMatches, result.SumLength, alignments, files.Log, files.FeatureFile1, files.FeatureFile2, files.FeatureFileName1, files.FeatureFileName2);
+    }
+
+    // the text a program writes to the standard output: the program runner of the port (the refusals of the program are tool errors)
+    private static string RunAlignmentProgram(string program, List<string> args, IReadOnlyDictionary<string, string> files, string parameter)
+    {
+        try
+        {
+            var r = EmbossRepeatProgramRunner.Run(program, args, files);
+            if (r.ExitCode != 0)
+                throw new ArgumentException(string.Join("; ", r.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries)), parameter);
+            return r.Stdout;
+        }
+        catch (Exception e) when (e is NotSupportedException or InvalidOperationException)
+        {
+            throw new ArgumentException(e.Message, parameter);
+        }
     }
 }

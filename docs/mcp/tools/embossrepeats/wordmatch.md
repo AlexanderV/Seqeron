@@ -33,6 +33,7 @@ EMBOSS 6.6.0 wordmatch: every exact match of at least wordSize symbols between a
 | `featureQualifiers` | string | No | The feature output qualifiers as typed on the command line: -offormat4 / -offormat5 (the format of -aoutfeat / -boutfeat: gff, gff2, gff3, bed, embl, em, genbank, gb, ddbj, refseq, refseqp, pir, nbrf, swiss, sw, swissprot, uniprot, dasgff, draw, debug), -ofopenfile4 / -ofopenfile5, -ofname, -ofextension, -ofdirectory, -ofsingle. Default: GFF3 files. The sequence qualifiers of the inputs can be given here too: -sbegin1 3 -send1 -2 -sreverse1 -slower1 -supper1 -snucleotide1 -sprotein1 -scircular1 and -sbegin2 ... for the scanned sequences. |
 | `featureFile1` | string | No | The value of -aoutfeat (the file name, optionally with a 'format::' prefix; default unknown.gff). |
 | `featureFile2` | string | No | The value of -boutfeat (default unknown.gff). |
+| `alignQualifiers` | string | No | The other alignment qualifiers as typed on the command line (-a*: -ausashow, -aextension, -aglobal ...): with them the alignments text comes from the command-line program of the port (the same text as the installed program writes, any -aformat including debug) instead of the library function. |
 
 ## Output Schema
 

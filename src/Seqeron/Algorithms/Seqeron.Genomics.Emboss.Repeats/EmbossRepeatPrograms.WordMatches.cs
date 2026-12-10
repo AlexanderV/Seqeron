@@ -58,9 +58,9 @@ public static partial class EmbossRepeatPrograms
     /// <exception cref="ArgumentNullException"><paramref name="sequences"/> or an element is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="wordSize"/> &lt; 1.</exception>
     public static IReadOnlyList<WordMatch> SeqMatchAll(IReadOnlyList<string> sequences, int wordSize = 4, CancellationToken cancellationToken = default)
-        => SeqMatchAllCore(sequences, wordSize, null, cancellationToken);
+        => SeqMatchAllCore(sequences, wordSize, _ => null, cancellationToken);
 
-    private static List<WordMatch> SeqMatchAllCore(IReadOnlyList<string> sequences, int wordSize, bool? nucleotide, CancellationToken cancellationToken)
+    private static List<WordMatch> SeqMatchAllCore(IReadOnlyList<string> sequences, int wordSize, Func<int, bool?> nucleotide, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(sequences);
         if (wordSize < 1)
@@ -74,7 +74,7 @@ public static partial class EmbossRepeatPrograms
             AlignmentCancellation.Poll(cancellationToken);
             if (sequences[i].Length <= wordSize)
                 continue; // seqmatchall: length(seq1) must exceed the word size
-            var pair = new PairWordMatcher(sequences[i], wordSize, nucleotide);
+            var pair = new PairWordMatcher(sequences[i], wordSize, nucleotide(i));
             for (int j = i + 1; j < sequences.Count; j++)
             {
                 if (sequences[j].Length < wordSize)
@@ -109,7 +109,7 @@ public static partial class EmbossRepeatPrograms
             forced = false;
         else if (qualifiers is { Nucleotide: true })
             forced = true;
-        var matches = SeqMatchAllCore([.. texts.Select(t => t.Residues)], wordSize, forced, cancellationToken);
+        var matches = SeqMatchAllCore([.. texts.Select(t => t.Residues)], wordSize, _ => forced, cancellationToken);
         var result = new List<SeqMatchAllHit>(matches.Count);
         foreach (var m in matches)
         {
@@ -123,6 +123,13 @@ public static partial class EmbossRepeatPrograms
 
         return result;
     }
+
+    /// <summary>
+    /// The matches of <c>seqmatchall</c> for the members of a sequence set as the program holds them (the command-line runner: <c>-sreverse</c> already applied, a member typed by its own residues, a nucleotide member's <c>X</c> already <c>N</c>):
+    /// as <see cref="SeqMatchAll(IReadOnlyList{string}, int, CancellationToken)"/>, the word table of every member decided by its own type (<paramref name="nucleotide"/>); 0-based positions in the texts.
+    /// </summary>
+    internal static IReadOnlyList<WordMatch> SeqMatchAllMembers(IReadOnlyList<string> texts, IReadOnlyList<bool> nucleotide, int wordSize, CancellationToken cancellationToken)
+        => SeqMatchAllCore(texts, wordSize, i => nucleotide[i], cancellationToken);
 
     /// <summary>
     /// The matches of the words of one sequence (the indexed one, <c>embWordGetTable</c>) against the other sequences (<c>embWordBuildMatchTable</c>): shared by <see cref="SeqMatchAll"/> and

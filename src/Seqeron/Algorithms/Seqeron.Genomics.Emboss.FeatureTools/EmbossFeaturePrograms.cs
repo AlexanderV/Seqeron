@@ -66,7 +66,7 @@ public static class EmbossFeaturePrograms
         ArgumentNullException.ThrowIfNull(r.Features);
         ArgumentNullException.ThrowIfNull(r.Files);
         var context = new EmbossFeatureReadContext { Program = "featcopy" };
-        var (index, file) = EmbossFeatureOutput.OpenFeatureOutput(r.OutFeat, new EmbossFeatureOutQualifiers(r.OutFormat, r.OutOpenFile));
+        var (index, file, _) = EmbossFeatureOutput.OpenFeatureOutput(r.OutFeat, new EmbossFeatureOutQualifiers(r.OutFormat, r.OutOpenFile));
         var input = new EmbossFeatureInput(r.Features, name => r.Files.TryGetValue(name, out string? t) ? t : null, r.FeatureBegin, r.FeatureEnd, context);
         string format = EmbossReportWriter.FeatureFormatName(index);
         var state = new EmbossFeatureWriteState();
@@ -124,7 +124,7 @@ public static class EmbossFeaturePrograms
         ArgumentNullException.ThrowIfNull(r.Files);
         var context = new EmbossFeatureReadContext { Program = "featmerge" };
         Func<string, string?> open = name => r.Files.TryGetValue(name, out string? t) ? t : null;
-        var (index, file) = EmbossFeatureOutput.OpenFeatureOutput(r.OutFeat, new EmbossFeatureOutQualifiers(r.OutFormat, r.OutOpenFile));
+        var (index, file, _) = EmbossFeatureOutput.OpenFeatureOutput(r.OutFeat, new EmbossFeatureOutQualifiers(r.OutFormat, r.OutOpenFile));
         var a = new EmbossFeatureInput(r.AFeatures, open, r.AFeatureBegin, r.AFeatureEnd, context, "afeatures", 1).Next()!;
         var b = new EmbossFeatureInput(r.BFeatures, open, r.BFeatureBegin, r.BFeatureEnd, context, "bfeatures", 1).Next()!;
         a.Merge(b);

@@ -94,6 +94,56 @@ public class EmbossProgramToolsTests
         Assert.Throws<ArgumentOutOfRangeException>(() => EmbossRepeatsTools.SeqMatchAll(["ACGT", "ACGT"], 0));
     }
 
+    /// <summary>B09 WP110d (F430): -aformat debug of wordmatch (the trace of the alignment library with the whole sequences and their sub-offsets) through alignFormat.</summary>
+    [Test]
+    public void Wordmatch_WithAlignFormatDebug_ReturnsTheTrace()
+    {
+        var match = EmbossRepeatsTools.Wordmatch(">p\nACGTACGTAC\n", ">g\nTTACGTACGTACTT\n", 6);
+        var debug = EmbossRepeatsTools.Wordmatch(">p\nACGTACGTAC\n", ">g\nTTACGTACGTACTT\n", 6, alignFormat: "debug");
+        Assert.Multiple(() =>
+        {
+            Assert.That(debug.Matches, Is.EqualTo(match.Matches));
+            Assert.That(debug.Alignments, Is.Not.EqualTo(match.Alignments));
+            Assert.That(debug.Alignments, Does.Contain("ACGTACGTAC").And.Contain("TTACGTACGTACTT"), "the whole sequences, not only the matches");
+        });
+    }
+
+    /// <summary>B09 WP110d (F430): alignQualifiers hand the alignments text to the command-line program of the port (the -a* qualifiers the library function has no parameters for).</summary>
+    [Test]
+    public void Wordmatch_WithAlignQualifiers_ReturnsTheTextOfTheProgram()
+    {
+        var plain = EmbossRepeatsTools.Wordmatch(">p\nACGTACGTAC\n", ">g\nTTACGTACGTACTT\n", 6, alignFormat: "debug");
+        var shown = EmbossRepeatsTools.Wordmatch(">p\nACGTACGTAC\n", ">g\nTTACGTACGTACTT\n", 6, alignFormat: "debug", alignQualifiers: "-ausashow");
+        var run = Seqeron.Genomics.Emboss.Repeats.EmbossRepeatProgramRunner.Run("wordmatch", ["-asequence", "a.fasta", "-bsequence", "b.fasta", "-wordsize", "6", "-aformat", "debug", "-ausashow", "-outfile", "stdout", "-logfile", "log.txt", "-dumpalign", "-dumpfeat"],
+            new Dictionary<string, string> { ["a.fasta"] = ">p\nACGTACGTAC\n", ["b.fasta"] = ">g\nTTACGTACGTACTT\n" });
+        Assert.Multiple(() =>
+        {
+            Assert.That(shown.Matches, Is.EqualTo(plain.Matches));
+            Assert.That(shown.Alignments, Is.EqualTo(run.Stdout));
+            Assert.That(shown.Alignments, Is.Not.Empty);
+        });
+    }
+
+    /// <summary>B09 WP110d (F431): alignFormat / alignQualifiers return the text of the program (-outfile): one alignment per pair, -aformat debug = the trace of the alignment library.</summary>
+    [Test]
+    public void SeqMatchAll_WithAlignFormat_ReturnsTheTextOfTheProgram()
+    {
+        string[] sequences = ["ACGTACGTAC", "GGACGTACGTACTT", "TTTT"];
+        var plain = EmbossRepeatsTools.SeqMatchAll(sequences, 6);
+        Assert.That(plain.Alignment, Is.Null);
+        var match = EmbossRepeatsTools.SeqMatchAll(sequences, 6, alignQualifiers: "-aformat match");
+        var debug = EmbossRepeatsTools.SeqMatchAll(sequences, 6, alignFormat: "debug", alignQualifiers: "-ausashow");
+        Assert.Multiple(() =>
+        {
+            Assert.That(match.Matches, Is.EqualTo(plain.Matches));
+            Assert.That(match.Alignment, Does.Contain("seq1").And.Contain("seq2"));
+            Assert.That(match.Alignment, Does.Contain("10").And.Contain("1..10"));
+            Assert.That(debug.Alignment, Is.Not.Null.And.Not.Empty);
+            Assert.That(debug.Alignment, Is.Not.EqualTo(match.Alignment));
+        });
+        Assert.Throws<ArgumentException>(() => EmbossRepeatsTools.SeqMatchAll(sequences, 6, alignFormat: "nosuchformat"));
+    }
+
     /// <summary>A4-3 (B09 F153): the EMBOSS tools read the sequence like the programs (gap characters and other non-letters dropped first; positions count the cleaned sequence).</summary>
     [Test]
     public void EmbossTools_DropGapCharactersFromThePlainSequence_LikeThePrograms()

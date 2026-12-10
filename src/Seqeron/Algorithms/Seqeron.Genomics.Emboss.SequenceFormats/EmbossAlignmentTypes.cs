@@ -93,6 +93,8 @@ public enum EmbossAlignFormat
 /// <param name="Raw">The memory of the row as <c>alignConsStats</c> reads it, <c>LenAli</c> characters (the row, then what the cut left behind its terminating NUL); null = the row.</param>
 /// <param name="Sv">The sequence version (<c>seq-&gt;Sv</c>): the FASTA writer prints it in place of the accession when there is one.</param>
 /// <param name="Type">The type the reader gave the sequence (<c>N</c> / <c>P</c>; <c>ajSeqIsNuc</c> trusts it before the residues); empty = decided by the residues.</param>
+/// <param name="SubOffset">Where the aligned part starts in the sequence the alignment points to (<c>data-&gt;SubOffset</c> of <c>ajAlignSetSubRange</c>: the programs that set <see cref="EmbossAlignOptions.SeqExternal"/>); only the <c>debug</c> trace prints it.</param>
+/// <param name="Full">The whole sequence the alignment points to when it is external (<c>ajAlignSetExternal</c>: <c>wordmatch</c>, <c>seqmatchall</c> keep one pointer to the original instead of a copy of the aligned part); <see cref="Row"/> is then the aligned part. Only the <c>debug</c> trace prints the whole sequence; null = the row is the sequence.</param>
 public sealed record EmbossAlignedSequence(
     string Name,
     string Row,
@@ -108,7 +110,9 @@ public sealed record EmbossAlignedSequence(
     string Type = "",
     string Sv = "",
     int Len = -1,
-    string? Raw = null)
+    string? Raw = null,
+    int SubOffset = 0,
+    string? Full = null)
 {
     /// <summary>
     /// The residues of a sequence of <paramref name="length"/> residues before and after the residues of its aligned <paramref name="row"/> (R14-1). A row that carries every residue of the sequence (global, fitting and ends-free
@@ -252,6 +256,9 @@ public sealed record EmbossAlignOptions
 
     /// <summary>The matrix name printed (<c>Matrix: EBLOSUM62</c>); null = the EMBOSS file name of <see cref="Matrix"/> (<c>E</c> + name), empty = no line.</summary>
     public string? MatrixName { get; init; }
+
+    /// <summary>The program called <c>ajAlignSetExternal</c> (<c>wordmatch</c>, <c>seqmatchall</c>): the alignment keeps pointers to the original sequences (<c>SeqExternal:Yes</c> of the <c>debug</c> trace).</summary>
+    public bool SeqExternal { get; init; }
 
     /// <summary>The program gave the alignment an integer matrix (<c>ajAlignSetMatrixInt</c>: stretcher, matcher) and not a float matrix (<c>ajAlignSetMatrixFloat</c>, the default); only the <c>debug</c> trace tells them apart.</summary>
     public bool IntegerMatrix { get; init; }

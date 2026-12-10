@@ -44,7 +44,11 @@ public static class EmbossAlignArgs
     };
 
     /// <summary>The alignment output of an open ACD item.</summary>
-    public sealed record Opened(EmbossAlignmentWriter Writer, string File, EmbossAlignFormat Format);
+    /// <param name="Writer">The writer of the file.</param>
+    /// <param name="File">The file name (with the directory).</param>
+    /// <param name="Format">The format.</param>
+    /// <param name="Options">What the command line decided (the qualifiers <c>-awidth -aaccshow -adesshow -ausashow -aglobal</c>, the format as typed): a program that builds its own writer takes them from here.</param>
+    public sealed record Opened(EmbossAlignmentWriter Writer, string File, EmbossAlignFormat Format, EmbossAlignOptions Options);
 
     /// <summary>
     /// <c>acdSetAlign</c>: the associated qualifiers are read (a bad value dies), the format must exist ("Unknown alignment format"), the file is opened (<c>-outfile</c> as given, else <c>BASE.EXT</c> of <c>-aname</c> / the name of the first sequence and
@@ -150,6 +154,6 @@ public static class EmbossAlignArgs
             MinSequences = admission.MinSequences,
             MaxSequences = admission.MaxSequences,
         };
-        return new Opened(new EmbossAlignmentWriter(format, options), file, format);
+        return new Opened(new EmbossAlignmentWriter(format, options), file, format, options);
     }
 }
