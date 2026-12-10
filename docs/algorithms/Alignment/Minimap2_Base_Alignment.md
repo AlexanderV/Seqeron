@@ -28,7 +28,7 @@ flags 0x1 0x2 0x4 0x8 0x10 0x20 0x40 0x80 0x100 0x800, clipping `S` / `H` (`-Y`,
 ### 1.2 Kernels
 
 `Ksw2Aligner.ExtendS2` (`ksw_exts2_sse`, new), `LocalScore` (`ksw_ll_qinit` + `ksw_ll_i16`, new; the zero-scored padding lanes of the striped layout can hold the maximum, so the end coordinate can lie beyond the query, which `mm_align1_inv` then reads as bytes before the region), and the F125 ports `ExtendZ2` / `ExtendD2`
-are run lane by lane on the byte layout of the C code. `ExtendD2` / `ExtendD` accept a second extension penalty 0 (`-E 2,0`; the earlier check refused it).
+run on the byte layout of the C code with `Vector128` operations (B09 WP108c, F407, R15-8b: `Vector128<sbyte>` / `<byte>` / `<short>` / `<ushort>` / `<int>` with the wrap and saturate semantics of `_mm_add_epi8`, `_mm_sub_epi8`, `_mm_adds_epi16`, `_mm_subs_epu16`, `_mm_max_epi16`, `_mm_slli_si128`; the buffer layout, the unaligned 16-byte spill stores and the traceback matrix `p` are those of the C code; the previous lane-by-lane scalar emulation needed 57 minutes in the Debug build for the 62 kb read of F405 and needs 83 s now, 305.8 s -> 17 s in Release, the C program 7.27 s; the committed stress oracle `minimap2_gapfill_stress_oracle.jsonl.gz` (group `gapfill_stress`, 2 command lines) takes 16 and 24 s in Debug). `ExtendD2` / `ExtendD` accept a second extension penalty 0 (`-E 2,0`; the earlier check refused it).
 
 ### 1.3 Paired reads (`map.c`, `hit.c`, `pe.c`)
 
