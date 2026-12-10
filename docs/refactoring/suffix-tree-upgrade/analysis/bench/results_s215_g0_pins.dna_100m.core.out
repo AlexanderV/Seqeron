@@ -1,0 +1,29 @@
+R	sesa	path	facade	text	dna_100m_core EsaIndexBuilder.Build with a progress callback and a token (17 reports)
+R	sesa	total_s	15.586504312	s	dna_100m_core EsaIndexBuilder.Build, inside the build (from the lock to the publication)
+R	sesa	wall_s	15.600910304	s	dna_100m_core around the call (the validation and the facade included)
+R	sesa	scan_s	0.153285888	s	dna_100m_core
+R	sesa	create_s	0.002047091	s	dna_100m_core
+R	sesa	pack_s	0.332641285	s	dna_100m_core
+R	sesa	ph1_s	0.284635971	s	dna_100m_core
+R	sesa	ph23_s	6.057908941	s	dna_100m_core
+R	sesa	ph45_s	8.497230111	s	dna_100m_core
+R	sesa	bwt_s	0	s	dna_100m_core
+R	sesa	psi_s	0	s	dna_100m_core
+R	sesa	rmq_s	0	s	dna_100m_core
+R	sesa	crc_s	0.228046787	s	dna_100m_core
+R	sesa	seal_s	0.009056246	s	dna_100m_core
+R	sesa	ph0_fraction	0.03117614849828041	scan + pack / total	dna_100m_core the gate of S2.11: PH0 is at most 5 % of the build
+R	sesa	progress_reports	17	reports	dna_100m_core made to the callback
+R	sesa	docmap_records	0	records	dna_100m_core the record table (DOCMAP)
+R	sesa	n	100000000	symbols	dna_100m_core sigma 4, format minor 0
+R	sesa	file_size	925016321	bytes	dna_100m_core PSI False, RMQ False, resumed False
+R	sesa	scratch_peak	1200000000	bytes	dna_100m_core
+R	sesa	threads_used	4	threads	dna_100m_core the largest number of workers that a phase ran (asked for 4; S2.12b)
+R	sesa	proc_rchar	3419955351	bytes	dna_100m_core /proc/self/io over the call
+R	sesa	proc_wchar	2814719644	bytes	dna_100m_core
+R	sesa	proc_read_bytes	45056	bytes	dna_100m_core block-layer reads charged to the process
+R	sesa	proc_write_bytes	3809234944	bytes	dna_100m_core pages dirtied (a page that is written again counts again)
+R	sesa	dev_sectors_read	88	sectors	dna_100m_core /sys/block/vda/stat over the call (512 B)
+R	sesa	dev_sectors_written	3549680	sectors	dna_100m_core over the call
+R	sesa	dev_sectors_written_synced	3549800	sectors	dna_100m_core until the end of a sync after the call
+R	sesa	rssanon_peak_mb	154.476544	MB	dna_100m_core verdict Within
