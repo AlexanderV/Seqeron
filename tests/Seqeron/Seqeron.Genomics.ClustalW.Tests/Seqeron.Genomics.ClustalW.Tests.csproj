@@ -118,6 +118,8 @@
          scripts/alignment/generate_clustalw_input_formats_oracle.py. -->
     <EmbeddedResource Include="TestData\Alignment\clustalw_input_formats_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\clustalw_profile_formats_oracle.jsonl.gz" />
+    <!-- B09 WP110 (R15-9b / R15-6b): the alignment commands as a process (progress text, files created, refusals), 300 runs per group; scripts/alignment/generate_clustalw_align_run_oracle.py. -->
+    <EmbeddedResource Include="TestData\Alignment\clustalw_align_run_oracle.jsonl.gz" />
   </ItemGroup>
 
   <ItemGroup>

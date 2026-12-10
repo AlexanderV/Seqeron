@@ -5,7 +5,7 @@ MCP server — **Multiple sequence alignment programs (Kalign, POA, ClustalW, T-
 **Licence: see [LICENSE](LICENSE) (copyleft; NOT the MIT licence of the other Seqeron MCP servers).** The tool names and behaviour are the ones the tools had on the MIT `Seqeron.Mcp.Alignment` / `Seqeron.Mcp.Analysis` servers before the ports of GPL / LGPL programs were separated into their own assemblies
 (inventory: [docs/Validation/review-2026-09/LICENSES.md](../../../../docs/Validation/review-2026-09/LICENSES.md)).
 
-Exposes **25 tools** — the same validated algorithms as the C# API of the assemblies this server references, callable over MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
+Exposes **26 tools** — the same validated algorithms as the C# API of the assemblies this server references, callable over MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/multiplealignment/`](../../../../docs/mcp/tools/multiplealignment).
 
 ## Run
@@ -26,6 +26,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `clustalw_profile_align` | ClustalW 2.1 profile-profile alignment of two existing alignments (clustalw -PROFILE). |
 | `clustalw_quick_pairwise_align` | ClustalW 2.1 fast k-tuple pairwise stage (-QUICKTREE). |
 | `clustalw_sequences_to_profile` | ClustalW 2.1 alignment of sequences to an existing profile (clustalw -SEQUENCES). |
+| `emma` | EMBOSS 6.6.0 emma: the progressive multiple alignment of ClustalW 2.1 through the EMBOSS interface (alignment, dendrogram, the transcript of ClustalW). |
 | `kalign_command` | Kalign 3.3.5 as a function of its command line and the text of the files it names. |
 | `multiple_align_clustalw` | ClustalW 2.1's multiple alignment of DNA (clustalw -TYPE=DNA -ALIGN) or PROTEIN (type='protein', clustalw -TYPE=PROTEIN -ALIGN), ported s... |
 | `multiple_align_consistency` | Consistency-based MSA (T-Coffee; Notredame, Higgins & Heringa 2000): a primary library of global (Needleman–Wunsch) and local (Smith–Wate... |

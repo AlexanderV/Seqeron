@@ -726,7 +726,7 @@
 | `sticky_cutters` | `RestrictionAnalyzer.GetStickyCutters` | [doc](../../mcp/tools/moltools/sticky_cutters.md) |
 | `three_prime_stability` | `PrimerDesigner.Calculate3PrimeStability` | [doc](../../mcp/tools/moltools/three_prime_stability.md) |
 
-## MultipleAlignment (25 tools)
+## MultipleAlignment (26 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -736,6 +736,7 @@
 | `clustalw_profile_align` | `Seqeron.Genomics.ClustalW.ClustalWAligner.AlignClustalWProfiles` | [doc](../../mcp/tools/multiplealignment/clustalw_profile_align.md) |
 | `clustalw_quick_pairwise_align` | `Seqeron.Genomics.ClustalW.ClustalWAligner.ClustalWQuickPairwiseAlign` | [doc](../../mcp/tools/multiplealignment/clustalw_quick_pairwise_align.md) |
 | `clustalw_sequences_to_profile` | `Seqeron.Genomics.ClustalW.ClustalWAligner.AlignClustalWSequencesToProfile` | [doc](../../mcp/tools/multiplealignment/clustalw_sequences_to_profile.md) |
+| `emma` | `Seqeron.Genomics.Emboss.ProgressiveAlignment.EmbossProgressiveAlignmentPrograms.Emma` | [doc](../../mcp/tools/multiplealignment/emma.md) |
 | `kalign_command` | `KalignProgram.Run` | [doc](../../mcp/tools/multiplealignment/kalign_command.md) |
 | `multiple_align_clustalw` | `Seqeron.Genomics.ClustalW.ClustalWAligner.MultipleAlignClustalW` | [doc](../../mcp/tools/multiplealignment/multiple_align_clustalw.md) |
 | `multiple_align_consistency` | `Seqeron.Genomics.TCoffee.TCoffeeAligner.MultipleAlignConsistency` | [doc](../../mcp/tools/multiplealignment/multiple_align_consistency.md) |

@@ -22,6 +22,8 @@ public sealed record ClustalWProgramOracleRow(string Id, string Group, string Mo
 /// <summary>Loads the oracle rows and runs one row through the port.</summary>
 public static class ClustalWProgramOracle
 {
+    private static readonly Regex TempTree = new(@"/tmp/file[A-Za-z0-9]{6}\.dnd", RegexOptions.Compiled);
+
     private static readonly Regex Time = new(@"( on )\w{3} \w{3} [ \d]\d \d\d:\d\d:\d\d \d{4}", RegexOptions.Compiled);
 
     /// <summary>The rows of one embedded oracle (JSON lines, gzip).</summary>
@@ -52,44 +54,25 @@ public static class ClustalWProgramOracle
     /// <summary>Runs the row through the port; null = the port reproduces the program byte for byte, else what differs.</summary>
     public static string? Compare(ClustalWProgramOracleRow row)
     {
-        Dictionary<string, string> written;
-        if (row.Mode == "full")
+        // the files and the process are compared whatever the mode says: the rows recorded before the alignment commands were emulated carry stdout, stderr and the exit status as well
+        ClustalWExecution run;
+        try
         {
-            var run = ClustalWProgram.Execute(row.Args, row.Files);
-            if (run.Stdout != row.Stdout)
-                return $"{row.Id} [{string.Join(' ', row.Args)}]: stdout\nwant: {Show(row.Stdout)}\ngot:  {Show(run.Stdout)}";
-            if (run.Stderr != row.Stderr)
-                return $"{row.Id} [{string.Join(' ', row.Args)}]: stderr\nwant: {Show(row.Stderr)}\ngot:  {Show(run.Stderr)}";
-            if (run.ExitCode != row.ExitCode)
-                return $"{row.Id} [{string.Join(' ', row.Args)}]: exit status want {row.ExitCode} got {run.ExitCode}";
-            written = run.Files.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
+            run = ClustalWProgram.Execute(row.Args, row.Files, new DateTime(2026, 12, 9, 15, 8, 28, DateTimeKind.Local));
         }
-        else
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or InvalidOperationException)
         {
-            // the alignment commands: their files only (the progress text of the alignment is not emulated); the statistics file carries the clock
-            if (row.ExitCode != 0)
-            {
-                try
-                {
-                    ClustalWProgram.Run(row.Args, row.Files);
-                }
-                catch (ArgumentException)
-                {
-                    return null;
-                }
-
-                return $"{row.Id} [{string.Join(' ', row.Args)}]: the program fails (exit status {row.ExitCode}), the port does not";
-            }
-
-            try
-            {
-                written = ClustalWProgram.Run(row.Args, row.Files, new DateTime(2026, 12, 9, 15, 8, 28, DateTimeKind.Local)).Files.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
-            }
-            catch (Exception e) when (e is ArgumentException or NotSupportedException or InvalidOperationException)
-            {
-                return $"{row.Id} [{string.Join(' ', row.Args)}]: the program writes files, the port fails: {e.GetType().Name}: {e.Message}";
-            }
+            return $"{row.Id} [{string.Join(' ', row.Args)}]: the port fails: {e.GetType().Name}: {e.Message}";
         }
+
+        string stdout = TempTree.Replace(run.Stdout, "/tmp/file<TMP>.dnd");
+        if (stdout != row.Stdout)
+            return $"{row.Id} [{string.Join(' ', row.Args)}]: stdout\nwant: {Show(row.Stdout)}\ngot:  {Show(stdout)}";
+        if (run.Stderr != row.Stderr)
+            return $"{row.Id} [{string.Join(' ', row.Args)}]: stderr\nwant: {Show(row.Stderr)}\ngot:  {Show(run.Stderr)}";
+        if (run.ExitCode != row.ExitCode)
+            return $"{row.Id} [{string.Join(' ', row.Args)}]: exit status want {row.ExitCode} got {run.ExitCode}";
+        var written = run.Files.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
 
         var changed = written.Where(p => !row.Files.TryGetValue(p.Key, out var before) || before != p.Value)
             .ToDictionary(p => p.Key, p => Time.Replace(p.Value, "$1<TIME>"), StringComparer.Ordinal);

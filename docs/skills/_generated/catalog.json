@@ -4571,6 +4571,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.ClustalW/ClustalWAligner.Profile.cs"
   },
   {
+    "tool": "emma",
+    "server": "MultipleAlignment",
+    "methodId": "Seqeron.Genomics.Emboss.ProgressiveAlignment.EmbossProgressiveAlignmentPrograms.Emma",
+    "docPath": "docs/mcp/tools/multiplealignment/emma.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.ProgressiveAlignment/EmbossProgressiveAlignmentPrograms.Emma.cs"
+  },
+  {
     "tool": "kalign_command",
     "server": "MultipleAlignment",
     "methodId": "KalignProgram.Run",

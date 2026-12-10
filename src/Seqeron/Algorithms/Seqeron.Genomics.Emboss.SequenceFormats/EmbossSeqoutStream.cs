@@ -154,6 +154,32 @@ public sealed class EmbossSeqoutStream
 
         foreach (var seq in members)
             WriteMember(seq, format);
+        Flush(format);
+    }
+
+    // ajSeqoutFlush (the end of ajSeqoutWriteSet): a format that saves its sequences writes them now, then the clean-up of the format runs (the footer of a DAS file) without being reset: ajSeqoutClose runs it again
+    private void Flush(EmbossSeqOutFormat format)
+    {
+        if (format is { Save: true } && _run.Saved.Count > 0 && !_o.Single)
+        {
+            _run.Count = _count;
+            EmbossSeqWrite.WriteSaved(_seqOut, format, _run);
+            _run.Saved.Clear();                                       // seqWriteListClear
+        }
+
+        AppendFooter(format);
+    }
+
+    // the clean-up of a DAS file: its footer is written to the file that is open (with -ossingle only the last file has it)
+    private void AppendFooter(EmbossSeqOutFormat? format)
+    {
+        if (_written > 0 && format is not null && EmbossSeqWrite.Footer(format) is { Length: > 0 } footer)
+        {
+            if (_lastSingle is not null)
+                _singles[_lastSingle] += footer;
+            else if (!_o.Single)
+                _seqOut.Append(footer);
+        }
     }
 
     private void WriteMember(EmbossSeq seq, EmbossSeqOutFormat format)
@@ -245,13 +271,7 @@ public sealed class EmbossSeqoutStream
         }
 
         // seqCleanDasdna / seqCleanDasseq: the footer of a DAS file is written when the file that is open at the end of the run is closed (with -ossingle only the last file has it)
-        if (_written > 0 && _format is not null && EmbossSeqWrite.Footer(_format) is { Length: > 0 } footer)
-        {
-            if (_lastSingle is not null)
-                _singles[_lastSingle] += footer;
-            else if (!outSingle)
-                _seqOut.Append(footer);
-        }
+        AppendFooter(_format);
 
         if (_context.Fatal)
             return new EmbossSeqretOutput(_seqOut.ToString(), "", _written, [.. _context.Messages]) { Died = true, SingleFiles = _singles, SequenceFileName = _mainPath };

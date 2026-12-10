@@ -52,7 +52,12 @@ public static partial class ClustalWAligner
 
             // Clustal::sequencesAlignToProfile: "ignoring secondary structure for a list of sequences"
             if (sequencesMode && _structPenalties2 != 0 && _useSS2 && _n - profile1NumSeqs > 1)
+            {
+                Process?.Warning(_structPenalties2 == 1
+                    ? "\n\nWARNING: ignoring secondary structure for a list of sequences\n\n"
+                    : "\n\nWARNING: ignoring gap penalty mask for a list of sequences\n\n");
                 _useSS2 = false;
+            }
 
             if (_structPenalties1 == 1)
                 CalcGapPenaltyMask(_seq[0].Length, _secStruct1, _gapMask1);

@@ -683,16 +683,22 @@ public static partial class ClustalWAligner
     internal static double ClustalWSinglePrecisionDistance(
         string a, string b, double gapOpen = ClustalWDnaPairwiseGapOpen, double gapExtend = ClustalWDnaPairwiseGapExtend, float transitionWeight = 0.5f,
         (int[,] Matrix, float GapOpenScale, float GapExtendScale)? setup = null)
+        => ClustalWSinglePrecisionPair(a, b, gapOpen, gapExtend, transitionWeight, setup).Distance;
+
+    /// <summary><see cref="ClustalWSinglePrecisionDistance"/> with the percent identity <c>mmScore</c> the program prints as <c>(int)mmScore</c> (null for an empty sequence: the program prints nothing for the pair).</summary>
+    internal static (double Distance, float? Identity) ClustalWSinglePrecisionPair(
+        string a, string b, double gapOpen = ClustalWDnaPairwiseGapOpen, double gapExtend = ClustalWDnaPairwiseGapExtend, float transitionWeight = 0.5f,
+        (int[,] Matrix, float GapOpenScale, float GapExtendScale)? setup = null)
     {
         if (a.Length == 0 || b.Length == 0)
-            return 1.0;
+            return (1.0, null);
 
         var r = setup is { } resolved
             ? ClustalWPairwiseAlignResolved(a, b, gapOpen, gapExtend, resolved)
             : ClustalWPairwiseAlignCore(a, b, gapOpen, gapExtend, transitionWeight);
         float mm = 100.0f * r.Identities;
         mm /= Math.Min(a.Length, b.Length);
-        return (100.0f - mm) / 100.0f;
+        return ((100.0f - mm) / 100.0f, mm);
     }
 
     /// <summary>
@@ -700,9 +706,13 @@ public static partial class ClustalWAligner
     /// normalised by the number of residues of the shorter row, <c>d = (100f - 100f * count / MIN(len1, len2)) / 100f</c> in single precision (1 when a row is empty).
     /// </summary>
     internal static double ClustalWGappedPairwiseDistance(int[] a, int[] b, int[,] matrix, int gapOpenInt, int gapExtendInt)
+        => ClustalWGappedPairwisePair(a, b, matrix, gapOpenInt, gapExtendInt).Distance;
+
+    /// <summary><see cref="ClustalWGappedPairwiseDistance"/> with the percent identity the program prints (null: a row of no columns, the program prints nothing).</summary>
+    internal static (double Distance, float? Identity) ClustalWGappedPairwisePair(int[] a, int[] b, int[,] matrix, int gapOpenInt, int gapExtendInt)
     {
         if (a.Length == 0 || b.Length == 0)
-            return 1.0;
+            return (1.0, null);
         int len1 = a.Count(c => c != CwGapPos1 && c != CwGapPos2);
         int len2 = b.Count(c => c != CwGapPos1 && c != CwGapPos2);
         var state = new ClustalWPairState(a, b, matrix, gapOpenInt, gapExtendInt);
@@ -716,7 +726,7 @@ public static partial class ClustalWAligner
             mm = 0f;
         else
             mm /= (float)Math.Min(len1, len2);
-        return (100.0f - mm) / 100.0f;
+        return ((100.0f - mm) / 100.0f, mm);
     }
 
     #endregion

@@ -267,7 +267,8 @@ internal sealed class ClustalWProcess
     /// <summary>Only the files the run wrote.</summary>
     public Dictionary<string, string> Written { get; } = new(StringComparer.Ordinal);
 
-    public string SeqName { get; }
+    /// <summary><c>UserParameters::getSeqName</c>: the input file read last (the output file of the program must not have its name).</summary>
+    public string SeqName { get; set; }
 
     /// <summary><c>-QUIET</c>: <c>Utility::info</c> prints nothing.</summary>
     public bool Quiet { get; }
@@ -277,6 +278,28 @@ internal sealed class ClustalWProcess
     {
         if (!Quiet)
             Out.Append('\n').Append(text);
+    }
+
+    private int _temporaryNames;
+
+    /// <summary>The name <c>tmpnam</c> gives the temporary guide-tree file of one realignment of the iteration (the program's names are random: <c>/tmp/file</c> and six characters).</summary>
+#pragma warning disable S5443 // the text only reports the name the program printed: no file is opened here
+    public string NextTempTreeName() => $"/tmp/file{++_temporaryNames:D6}.dnd";
+#pragma warning restore S5443
+
+    /// <summary><c>FullPairwiseAlign::pairwiseAlign</c>: the line of an aligned pair of the full stage (nothing for a pair with an empty sequence).</summary>
+    public void ReportFullPair(int i, int j, float? identity)
+    {
+        if (identity is { } mm)
+            Info($"Sequences ({i}:{j}) Aligned. Score:  {(int)mm}");
+    }
+
+    /// <summary><c>FastPairwiseAlign::pairwiseAlign</c>: the line of a pair of the fast stage (<c>%lg</c> of the score; "Not Aligned" up to 0.1), after the "(Partial alignment)" of a pair whose fragment list overflowed.</summary>
+    public void ReportQuickPair(int i, int j, ClustalWQuickPairwiseResult result)
+    {
+        if (result.PartialAlignment)
+            Info("(Partial alignment)");
+        Info(result.Aligned ? $"Sequences ({i}:{j}) Aligned. Score: {CFormat.General(result.Score, 6)}" : $"Sequences ({i}:{j}) Not Aligned");
     }
 
     /// <summary><c>Utility::error</c>.</summary>

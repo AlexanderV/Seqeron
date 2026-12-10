@@ -31,10 +31,11 @@ public static partial class ClustalWAligner
         var names = ValidateClustalWSequences(sequences, minimum: 2, nameof(sequences));
         using var cancelScope = AlignmentCancellation.Enter(options.CancellationToken);
         var raw = sequences.Select(s => s.Residues).ToArray();
-        var codes = raw.Select(r => EncodeClustalWDna(r, "sequences")).ToArray();
+        bool gapped = raw.Any(r => r.Contains('-', StringComparison.Ordinal));   // gaps of an aligned input file stay (gapPos2) and take part in the pairwise stage like the rows of a profile
+        var codes = raw.Select(r => EncodeClustalWDna(r, "sequences", allowGaps: gapped)).ToArray();
         RequireNonEmpty(codes);
-        var state = new ClustalWMsaState(codes, CwConfig.FromDna(options)) { Names = names, UserTree = run.UseTree, GuideTreesOnly = run.GuideTreeOnly && run.UseTree == null };
-        return FinishMain(state, names, run, () => ClustalWPairwiseDistanceMatrix(raw, options), protein: false);
+        var state = new ClustalWMsaState(codes, CwConfig.FromDna(options)) { Names = names, Process = run.Process, TreeFileName = run.TreeFileName, Tree1FileName = run.Tree1FileName, Tree2FileName = run.Tree2FileName, TreeFileExplicit = run.TreeFileExplicit, UserTree = run.UseTree, GuideTreesOnly = run.GuideTreeOnly && run.UseTree == null };
+        return FinishMain(state, names, run, () => gapped ? ClustalWGappedDistanceMatrix(codes, ClustalWSequencesPairwise(options, codes), options.PairwiseMode == ClustalWPairwiseMode.Quick, run.Process) : ClustalWPairwiseDistanceMatrix(raw, options, run.Process), protein: false);
     }
 
     /// <summary>The PROTEIN counterpart of <see cref="RunClustalW(IReadOnlyList{ClustalWSequence}, ClustalWOptions?, ClustalWRunOptions?)"/> (<c>clustalw -TYPE=PROTEIN</c>).</summary>
@@ -46,10 +47,11 @@ public static partial class ClustalWAligner
         var names = ValidateClustalWSequences(sequences, minimum: 2, nameof(sequences));
         using var cancelScope = AlignmentCancellation.Enter(options.CancellationToken);
         var raw = sequences.Select(s => s.Residues).ToArray();
-        var codes = raw.Select(r => EncodeClustalWProtein(r, "sequences")).ToArray();
+        bool gapped = raw.Any(r => r.Contains('-', StringComparison.Ordinal));
+        var codes = raw.Select(r => EncodeClustalWProtein(r, "sequences", allowGaps: gapped)).ToArray();
         RequireNonEmpty(codes);
-        var state = new ClustalWMsaState(codes, ProteinConfig(options)) { Names = names, UserTree = run.UseTree, GuideTreesOnly = run.GuideTreeOnly && run.UseTree == null };
-        return FinishMain(state, names, run, () => ClustalWProteinDistanceMatrix(raw.Select(r => r.ToUpperInvariant()).ToArray(), options), protein: true);
+        var state = new ClustalWMsaState(codes, ProteinConfig(options)) { Names = names, Process = run.Process, TreeFileName = run.TreeFileName, Tree1FileName = run.Tree1FileName, Tree2FileName = run.Tree2FileName, TreeFileExplicit = run.TreeFileExplicit, UserTree = run.UseTree, GuideTreesOnly = run.GuideTreeOnly && run.UseTree == null };
+        return FinishMain(state, names, run, () => gapped ? ClustalWGappedDistanceMatrix(codes, ClustalWSequencesPairwise(options, codes), options.PairwiseMode == ClustalWPairwiseMode.Quick, run.Process) : ClustalWProteinDistanceMatrix(raw.Select(r => r.ToUpperInvariant()).ToArray(), options, run.Process), protein: true);
     }
 
     /// <summary>
@@ -66,7 +68,7 @@ public static partial class ClustalWAligner
         var (names, all) = ValidateClustalWProfiles(profile1, profile2);
         using var cancelScope = AlignmentCancellation.Enter(options.CancellationToken);
         var codes = all.Select(s => EncodeClustalWDna(s.Residues, "profiles", allowGaps: true)).ToArray();
-        var state = new ClustalWMsaState(codes, CwConfig.FromDna(options)) { Names = names, UserTree1 = run.UseTree1, UserTree2 = run.UseTree2, GuideTreesOnly = run.GuideTreeOnly, StructureOptions = run.Structure, Structure1Input = run.ProfileStructure1, Structure2Input = run.ProfileStructure2 };
+        var state = new ClustalWMsaState(codes, CwConfig.FromDna(options)) { Names = names, Process = run.Process, TreeFileName = run.TreeFileName, Tree1FileName = run.Tree1FileName, Tree2FileName = run.Tree2FileName, TreeFileExplicit = run.TreeFileExplicit, UserTree1 = run.UseTree1, UserTree2 = run.UseTree2, GuideTreesOnly = run.GuideTreeOnly, StructureOptions = run.Structure, Structure1Input = run.ProfileStructure1, Structure2Input = run.ProfileStructure2 };
         return FinishProfile(state, names, run, profile1.Count, protein: false);
     }
 
@@ -80,7 +82,7 @@ public static partial class ClustalWAligner
         var (names, all) = ValidateClustalWProfiles(profile1, profile2);
         using var cancelScope = AlignmentCancellation.Enter(options.CancellationToken);
         var codes = all.Select(s => EncodeClustalWProtein(s.Residues, "profiles", allowGaps: true)).ToArray();
-        var state = new ClustalWMsaState(codes, ProteinConfig(options)) { Names = names, UserTree1 = run.UseTree1, UserTree2 = run.UseTree2, GuideTreesOnly = run.GuideTreeOnly, StructureOptions = run.Structure, Structure1Input = run.ProfileStructure1, Structure2Input = run.ProfileStructure2 };
+        var state = new ClustalWMsaState(codes, ProteinConfig(options)) { Names = names, Process = run.Process, TreeFileName = run.TreeFileName, Tree1FileName = run.Tree1FileName, Tree2FileName = run.Tree2FileName, TreeFileExplicit = run.TreeFileExplicit, UserTree1 = run.UseTree1, UserTree2 = run.UseTree2, GuideTreesOnly = run.GuideTreeOnly, StructureOptions = run.Structure, Structure1Input = run.ProfileStructure1, Structure2Input = run.ProfileStructure2 };
         return FinishProfile(state, names, run, profile1.Count, protein: true);
     }
 
@@ -98,7 +100,7 @@ public static partial class ClustalWAligner
         var (names, all) = ValidateClustalWProfiles(profile, sequences);
         using var cancelScope = AlignmentCancellation.Enter(options.CancellationToken);
         var codes = all.Select(s => EncodeClustalWDna(s.Residues, "profiles", allowGaps: true)).ToArray();
-        var state = new ClustalWMsaState(codes, CwConfig.FromDna(options)) { Names = names, UserTree = run.UseTree, GuideTreesOnly = run.GuideTreeOnly, StructureOptions = run.Structure, Structure1Input = run.ProfileStructure1, Structure2Input = run.ProfileStructure2 };
+        var state = new ClustalWMsaState(codes, CwConfig.FromDna(options)) { Names = names, Process = run.Process, TreeFileName = run.TreeFileName, Tree1FileName = run.Tree1FileName, Tree2FileName = run.Tree2FileName, TreeFileExplicit = run.TreeFileExplicit, QuickPairwise = options.PairwiseMode == ClustalWPairwiseMode.Quick, UserTree = run.UseTree, GuideTreesOnly = run.GuideTreeOnly, StructureOptions = run.Structure, Structure1Input = run.ProfileStructure1, Structure2Input = run.ProfileStructure2 };
         return FinishSequences(state, names, run, profile.Count, ClustalWSequencesPairwise(options, codes), protein: false);
     }
 
@@ -112,8 +114,29 @@ public static partial class ClustalWAligner
         var (names, all) = ValidateClustalWProfiles(profile, sequences);
         using var cancelScope = AlignmentCancellation.Enter(options.CancellationToken);
         var codes = all.Select(s => EncodeClustalWProtein(s.Residues, "profiles", allowGaps: true)).ToArray();
-        var state = new ClustalWMsaState(codes, ProteinConfig(options)) { Names = names, UserTree = run.UseTree, GuideTreesOnly = run.GuideTreeOnly, StructureOptions = run.Structure, Structure1Input = run.ProfileStructure1, Structure2Input = run.ProfileStructure2 };
+        var state = new ClustalWMsaState(codes, ProteinConfig(options)) { Names = names, Process = run.Process, TreeFileName = run.TreeFileName, Tree1FileName = run.Tree1FileName, Tree2FileName = run.Tree2FileName, TreeFileExplicit = run.TreeFileExplicit, QuickPairwise = options.PairwiseMode == ClustalWPairwiseMode.Quick, UserTree = run.UseTree, GuideTreesOnly = run.GuideTreeOnly, StructureOptions = run.Structure, Structure1Input = run.ProfileStructure1, Structure2Input = run.ProfileStructure2 };
         return FinishSequences(state, names, run, profile.Count, ClustalWSequencesPairwise(options, codes), protein: true);
+    }
+
+    // the pairwise stage of an alignment whose rows carry gaps (Clustal::align on an aligned file): FullPairwiseAlign / FastPairwiseAlign on the rows as they are
+    private static double[,] ClustalWGappedDistanceMatrix(int[][] codes, Func<int[], int[], ClustalWPairOutcome> pairwise, bool quick, ClustalWProcess? process)
+    {
+        int n = codes.Length;
+        var d = new double[n, n];
+        if (quick)
+            process?.Out.Append("\n\n");   // FastPairwiseAlign::pairwiseAlign
+        for (int i = 0; i < n; i++)
+        {
+            for (int j = i + 1; j < n; j++)
+            {
+                AlignmentCancellation.ThrowIfRequested();
+                var outcome = pairwise(codes[i], codes[j]);
+                d[i, j] = d[j, i] = outcome.Distance;
+                outcome.Report(process, i + 1, j + 1);
+            }
+        }
+
+        return d;
     }
 
     private static CwConfig ProteinConfig(ClustalWProteinOptions options)
@@ -161,7 +184,7 @@ public static partial class ClustalWAligner
             throw new ArgumentException("A profile alignment needs at least one sequence in each profile (ClustalW: 'No sequences in memory').", profile1.Count == 0 ? nameof(profile1) : nameof(profile2));
         var all = profile1.Concat(profile2).ToList();
         var names = ValidateClustalWSequences(all, minimum: 2, "profiles");
-        if (all.Any(s => s.Residues.Replace("-", "").Length == 0))
+        if (all.Any(s => s.Residues.Length == 0))   // a profile row of gaps only is a sequence of the program (the reader counts the gaps)
             throw new ArgumentException("Empty sequences found.", nameof(profile1));
         return (names, all);
     }
@@ -187,7 +210,7 @@ public static partial class ClustalWAligner
         return new ClustalWRunResult(BuildAlignment(state, names, rows, run, protein, profile1Count), null, state.GuideTree1Text, state.GuideTree2Text);
     }
 
-    private static ClustalWRunResult FinishSequences(ClustalWMsaState state, List<string> names, ClustalWRunOptions run, int profile1Count, Func<int[], int[], double> pairwise, bool protein)
+    private static ClustalWRunResult FinishSequences(ClustalWMsaState state, List<string> names, ClustalWRunOptions run, int profile1Count, Func<int[], int[], ClustalWPairOutcome> pairwise, bool protein)
     {
         string[] rows = state.RunSequencesToProfile(profile1Count, pairwise);
         if (state.StoppedAfterTrees)

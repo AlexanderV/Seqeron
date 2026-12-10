@@ -23,24 +23,26 @@ public static partial class ClustalWProgram
     /// <summary>
     /// Runs a ClustalW command line as the program runs it and returns everything the process produces (<see cref="ClustalWExecution"/>): the banner, the messages of the input reader, the messages of
     /// <c>-TYPE</c> / <c>-SEED</c>, the warnings and the "file created" lines, the exit status and the files. Implemented for the commands <c>-TREE</c>, <c>-BOOTSTRAP</c> (with <c>-OUTPUTTREE</c>, <c>-KIMURA</c>, <c>-TOSSGAPS</c>,
-    /// <c>-PIM</c>, <c>-SEED</c>, <c>-BOOTLABELS</c>, <c>-STATS</c>, <c>-QUIET</c>) and <c>-CONVERT</c>; the alignment commands report their files through <see cref="Run"/> only.
+    /// <c>-PIM</c>, <c>-SEED</c>, <c>-BOOTLABELS</c>, <c>-STATS</c>, <c>-QUIET</c>) <c>-CONVERT</c>, and the alignment commands (<c>-ALIGN</c>, <c>-NEWTREE</c>, <c>-USETREE</c>, <c>-QUICKTREE</c>, <c>-ITERATION</c>, <c>-PROFILE</c>, <c>-SEQUENCES</c>) with the progress text of the program (sequence list, pairwise scores, guide tree and group lines, "Alignment Score", "file created"); <see cref="Run"/> gives the files and the lines of the tree commands only.
     /// </summary>
     /// <param name="arguments">The arguments, as on the command line.</param>
     /// <param name="files">The files the line names (and any file the program would append to): name to text.</param>
-    /// <exception cref="NotSupportedException">The command is an alignment command (its progress text is not emulated) or the input is not in <paramref name="files"/> in a form the command needs.</exception>
-    public static ClustalWExecution Execute(IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string> files)
+    /// <param name="timeOfRun">The local time the statistics file (<c>-STATS</c>) records for the run; null = now.</param>
+    /// <exception cref="NotSupportedException">The input is not in <paramref name="files"/> in a form the command needs, or the program's behaviour is undefined on it.</exception>
+    public static ClustalWExecution Execute(IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string> files, DateTime? timeOfRun = null)
     {
         ArgumentNullException.ThrowIfNull(arguments);
         ArgumentNullException.ThrowIfNull(files);
         var staged = ClustalWCommandLine.ParseStaged(arguments, files);
         var process = new ClustalWProcess(files, staged.InFile ?? "", staged.Quiet);
         process.Out.Append(Banner);
-        int code = ExecuteCore(staged, process, arguments, files);
+        int code = ExecuteCore(staged, process, arguments, files, timeOfRun ?? DateTime.Now);
         return new ClustalWExecution(process.Out.ToString(), process.Err.ToString(), code, process.Written);
     }
 
-    private static int ExecuteCore(ClustalWStagedParse staged, ClustalWProcess p, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string> files)
+    private static int ExecuteCore(ClustalWStagedParse staged, ClustalWProcess p, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string> files, DateTime time)
     {
+        var stats = new StringBuilder();
         // checkParam: the syntax of the line comes before everything
         if (staged.ErrorText != null && staged.ErrorText.StartsWith("Error: ", StringComparison.Ordinal))
         {
@@ -55,6 +57,11 @@ public static partial class ClustalWProgram
         {
             for (int i = 0; i < cmd.PreReadMessageCount; i++)
                 p.Err.Append(cmd.Messages[i]);
+        }
+        else if (staged.PartialPreRead is { Count: > 0 })
+        {
+            foreach (string m in staged.PartialPreRead)
+                p.Err.Append(m);
         }
         else if (staged.TypeMessage != null)
         {
@@ -107,16 +114,21 @@ public static partial class ClustalWProgram
 
         if (cmd == null)
         {
+            // setOptionalParam, then the profile files, then the verbs: an error of the verbs follows the transcript of the profiles
             foreach (string m in staged.PartialMessages ?? [])
                 p.Err.Append(m);
+            if (staged.ProfilesBeforeError is { } profiles && ReadProfiles(p, files, staged.Type, profiles.Profile1, profiles.Profile2, out _, out _) != 0)
+                return 2;
             foreach (string m in staged.PartialOutput ?? [])
                 p.Out.Append(m);
             p.Err.Append(staged.ErrorText);
             return 1;
         }
 
-        for (int i = cmd.PreReadMessageCount; i < cmd.Messages.Count; i++)
-            p.Err.Append(cmd.Messages[i]);
+        // setOptionalParam runs after the input file is read: the k-tuple is checked against the limit of the type in force then
+        bool optionDna = inputFile != null ? IsDna(inputFile, staged.Type) : staged.Type == ClustalWSequenceType.Dna;
+        foreach (string m in cmd.MessagesFor(optionDna).Skip(cmd.PreReadMessageCount))
+            p.Err.Append(m);
         foreach (string m in cmd.OutputMessages ?? [])
             p.Out.Append(m);
 
@@ -136,12 +148,17 @@ public static partial class ClustalWProgram
                 ConvertToOutput(cmd, p, inputFile ?? throw new NotSupportedException("-CONVERT needs an input file."), staged.InFile!, staged.Type);
                 break;
             default:
-                throw new NotSupportedException($"Execute emulates the output streams of -TREE, -BOOTSTRAP and -CONVERT; the files of {cmd.Verb} are given by Run.");
+            {
+                int code = ExecuteAlignment(cmd, staged, p, inputFile, files, time, stats, out bool exited);
+                if (exited || code != 0)
+                    return code;
+                break;
+            }
         }
 
         p.Out.Append('\n');
         if (cmd.StatsFile != null)
-            AppendStatsLines(p, cmd.StatsFile, arguments, files);
+            AppendStatsLines(p, cmd.StatsFile, arguments, files, stats.ToString());
         return 0;
     }
 
@@ -158,9 +175,9 @@ public static partial class ClustalWProgram
     }
 
     // Stats::logCmdLine: the arguments that do not contain -infile=, -outfile=, -stats= or -align (substring, case sensitive), appended to the file
-    private static void AppendStatsLines(ClustalWProcess p, string statsFile, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string> files)
+    private static void AppendStatsLines(ClustalWProcess p, string statsFile, IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string> files, string logged = "")
     {
-        string text = StatsCommandLine(files.TryGetValue(statsFile, out var old) ? old : "", arguments);
+        string text = StatsCommandLine((files.TryGetValue(statsFile, out var old) ? old : "") + logged, arguments);
         p.Files[statsFile] = text;
         p.Written[statsFile] = text;
     }
@@ -285,9 +302,12 @@ public static partial class ClustalWProgram
         string name = cmd.OutFile ?? BaseName(inFile) + ClustalWAlignmentWriter.DefaultExtension(cmd.Run.Output.Format);
         if (cmd.OutFile == null && name == inFile)
             p.Out.Append("Output file name is the same as input file.\n");
+        WriteAlignmentFile(cmd, p, alignment, seqs.Max(s => s.Residues.Length), name);
+    }
 
-        // AlignmentOutput::createAlignmentOutput: the residue range
-        int length = seqs.Max(s => s.Residues.Length);
+    // AlignmentOutput::createAlignmentOutput: the residue range, the warning of the PHYLIP names, the file and its message
+    private static void WriteAlignmentFile(ClustalWCommand cmd, ClustalWProcess p, ClustalWAlignment alignment, int length, string name)
+    {
         int first = 1, last = length;
         bool rangeOk = false;
         if (cmd.Run.Output.Range is { } range)

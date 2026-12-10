@@ -49,8 +49,8 @@ public static partial class EmbossPairwisePrograms
 
             matrix = read;
             refseq = a.String("refseq", "0");
-            plurality = FloatClamped(a, "plurality", 50.0f, 0.0f, 100.0f, ctx);
-            identity = FloatClamped(a, "identity", 0.0f, 0.0f, 100.0f, ctx);
+            plurality = a.FloatClamped("plurality", 50.0f, 0.0f, 100.0f, ctx);
+            identity = a.FloatClamped("identity", 0.0f, 0.0f, 100.0f, ctx);
             outfile = a.Raw("outfile") ?? EmbossOutPath.DefaultBaseName("", a.Raw("sequence") ?? "") + ".infoalign";
             if (outfile.Length == 0)
                 throw a.Die("outfile", "Error: Output file is required");

@@ -356,14 +356,17 @@ public static partial class ClustalWAligner
     /// mmScore /= MIN(len1, len2); d = (100f − mmScore) / 100f</c> (an empty sequence: 1).
     /// </summary>
     private static double ClustalWProteinSinglePrecisionDistance(string a, string b, ClustalWProteinPairwiseOptions options)
+        => ClustalWProteinSinglePrecisionPair(a, b, options).Distance;
+
+    private static (double Distance, float? Identity) ClustalWProteinSinglePrecisionPair(string a, string b, ClustalWProteinPairwiseOptions options)
     {
         if (a.Length == 0 || b.Length == 0)
-            return 1.0;
+            return (1.0, null);
 
         var r = ClustalWPairwiseAlign(a, b, options);
         float mm = 100.0f * r.Identities;
         mm /= Math.Min(a.Length, b.Length);
-        return (100.0f - mm) / 100.0f;
+        return ((100.0f - mm) / 100.0f, mm);
     }
 
     #endregion

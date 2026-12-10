@@ -31,14 +31,18 @@ public enum ClustalWInputProblem
 public sealed class ClustalWInputException : ArgumentException
 {
     /// <summary>Creates the refusal.</summary>
-    public ClustalWInputException(ClustalWInputProblem problem, string offending, string stderrText, string format = "")
+    public ClustalWInputException(ClustalWInputProblem problem, string offending, string stderrText, string format = "", string parserStderr = "")
         : base(stderrText.Trim())
     {
         Problem = problem;
         Offending = offending;
         StderrText = stderrText;
         Format = format;
+        ParserStderr = parserStderr;
     }
+
+    /// <summary>What the parser itself printed to the error stream before the refusal (the part of <see cref="StderrText"/> the profile commands keep: they print their own message instead of the one of <c>commandLineReadSeq</c>).</summary>
+    public string ParserStderr { get; }
 
     /// <summary>The format the program announced before it refused the file ("" when it did not recognise one).</summary>
     public string Format { get; }
@@ -85,7 +89,7 @@ public static class ClustalWInputReader
         string format = CheckInfile(text, explicitDna, out bool? dnaFromFormat, out int count, out string stderr);
         bool gdeDna = dnaFromFormat ?? explicitDna;
         if (count == 0)
-            throw new ClustalWInputException(ClustalWInputProblem.NoSequencesInFile, "", stderr + "\n\nERROR: No sequences in file. No alignment!\n\n\n", format);
+            throw new ClustalWInputException(ClustalWInputProblem.NoSequencesInFile, "", stderr + "\n\nERROR: No sequences in file. No alignment!\n\n\n", format, stderr);
 
         List<ClustalWSequence> sequences;
         try
@@ -103,17 +107,17 @@ public static class ClustalWInputReader
         }
         catch (ClustalWInputException e) when (e.Format.Length == 0)
         {
-            throw new ClustalWInputException(e.Problem, e.Offending, stderr + e.StderrText, format);
+            throw new ClustalWInputException(e.Problem, e.Offending, stderr + e.StderrText, format, stderr);
         }
         catch (BadPearsonException)
         {
-            throw new ClustalWInputException(ClustalWInputProblem.BadFormat, "", stderr + "\n\nERROR: Sequences are badly formatted!\n\n\n", format);
+            throw new ClustalWInputException(ClustalWInputProblem.BadFormat, "", stderr + "\n\nERROR: Sequences are badly formatted!\n\n\n", format, stderr);
         }
 
         foreach (var s in sequences)
         {
             if (s.Residues.Length == 0)
-                throw new ClustalWInputException(ClustalWInputProblem.EmptySequence, s.Name, stderr + $"\n\nERROR: Empty sequences found: {s.Name}\n\n\n", format);
+                throw new ClustalWInputException(ClustalWInputProblem.EmptySequence, s.Name, stderr + $"\n\nERROR: Empty sequences found: {s.Name}\n\n\n", format, stderr);
         }
 
         for (int i = 0; i < sequences.Count; i++)
@@ -121,7 +125,7 @@ public static class ClustalWInputReader
             for (int j = i + 1; j < sequences.Count; j++)
             {
                 if (sequences[i].Name == sequences[j].Name)
-                    throw new ClustalWInputException(ClustalWInputProblem.NamesNotDifferent, sequences[i].Name, stderr + $"\n\nERROR: Multiple sequences found with same name (found {sequences[i].Name} at least twice)!\n\n", format);
+                    throw new ClustalWInputException(ClustalWInputProblem.NamesNotDifferent, sequences[i].Name, stderr + $"\n\nERROR: Multiple sequences found with same name (found {sequences[i].Name} at least twice)!\n\n", format, stderr);
             }
         }
 

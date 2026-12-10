@@ -97,7 +97,7 @@ public static partial class ClustalWAligner
             }
 
             if (found == null)
-                throw new ClustalWTreeFileException(ClustalWTreeFileProblem.NameNotFound, $"tree not compatible with alignment: {name2} not found.");
+                throw new ClustalWTreeFileException(ClustalWTreeFileProblem.NameNotFound, $"tree not compatible with alignment: {name2} not found.", name2.ToString());
             olptr[i] = found;
         }
 

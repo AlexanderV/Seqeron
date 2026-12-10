@@ -78,6 +78,15 @@ public sealed record ClustalWCommand(
 {
     /// <summary>The options of the tree commands (the defaults when the line sets none).</summary>
     public ClustalWTreeOptions Tree => TreeSettings ?? new ClustalWTreeOptions();
+
+    /// <summary>
+    /// The messages of the line for the sequence type in force when the program reads the options (<c>setOptionalParam</c> runs after the input file is read and before the profiles are): the program checks the
+    /// k-tuple against the limit of that type only.
+    /// </summary>
+    /// <param name="dna">The DNA flag at that point.</param>
+    public IReadOnlyList<string> MessagesFor(bool dna)
+        => [.. Messages.Where(m => !(m.StartsWith(ClustalWCommandLine.DnaMessageMark, StringComparison.Ordinal) && !dna) && !(m.StartsWith(ClustalWCommandLine.ProteinMessageMark, StringComparison.Ordinal) && dna))
+            .Select(m => m.StartsWith(ClustalWCommandLine.DnaMessageMark, StringComparison.Ordinal) || m.StartsWith(ClustalWCommandLine.ProteinMessageMark, StringComparison.Ordinal) ? m[2..] : m)];
 }
 
 /// <summary>Which bootstrap values the tree files carry (<c>-BOOTLABELS</c>, <c>BS_NODE_LABELS</c> / <c>BS_BRANCH_LABELS</c>).</summary>
@@ -125,9 +134,11 @@ public sealed record ClustalWTreeOptions(
 /// <param name="TypeMessage">The error-stream text of an unknown <c>-TYPE</c>.</param>
 /// <param name="Quiet"><c>-QUIET</c> was given.</param>
 /// <param name="PartialMessages">With an error after the reading: the error-stream messages of the options handled before the error.</param>
+/// <param name="PartialPreRead">With an error: the messages the program printed before it read the input file.</param>
+/// <param name="ProfilesBeforeError">With an error the program meets after it has read the profile files: their names.</param>
 /// <param name="PartialOutput">With an error after the reading: the output-stream messages of the options handled before the error.</param>
 public sealed record ClustalWStagedParse(ClustalWCommand? Command, string? ErrorText, bool ErrorBeforeRead, string? InFile, ClustalWSequenceType? Type, string? TypeAnnouncement, string? TypeMessage, bool Quiet,
-    IReadOnlyList<string>? PartialMessages = null, IReadOnlyList<string>? PartialOutput = null);
+    IReadOnlyList<string>? PartialMessages = null, IReadOnlyList<string>? PartialOutput = null, IReadOnlyList<string>? PartialPreRead = null, (string? Profile1, string? Profile2)? ProfilesBeforeError = null);
 
 /// <summary>
 /// The command line of ClustalW 2.1 (<c>CommandLineParser::checkParam</c> / <c>parseParams</c> / <c>setOptionalParam</c>): option names are case-insensitive, <c>-</c> or <c>/</c> starts an option, values follow <c>=</c>;
@@ -158,7 +169,16 @@ public static class ClustalWCommandLine
     public static ClustalWCommand Parse(IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string>? files = null)
     {
         var staged = ParseStaged(arguments, files);
-        return staged.Command ?? throw new ArgumentException(staged.ErrorText!.StartsWith("ERROR: ", StringComparison.Ordinal) ? staged.ErrorText[7..].TrimEnd('\n') : staged.ErrorText.TrimEnd('\n'), nameof(arguments));
+        foreach (string? name in new[] { staged.Command?.Run.UseTreeName, staged.Command?.Run.UseTree1Name, staged.Command?.Run.UseTree2Name })
+        {
+            if (name != null)
+                ReadFile(files, name);   // the strict reading: a guide-tree file that is not among the files is refused (Execute lets the program print its own messages for it)
+        }
+
+        if (staged.Command != null)
+            return staged.Command;
+        string error = staged.ErrorText!.Trim('\n');
+        throw new ArgumentException(error.StartsWith("ERROR: ", StringComparison.Ordinal) ? error[7..] : error, nameof(arguments));
     }
 
     /// <summary>
@@ -175,12 +195,16 @@ public static class ClustalWCommandLine
             var command = ParseCore(arguments, files, state);
             return new ClustalWStagedParse(command, null, false, state.InFile, state.Type, state.TypeAnnouncement, state.TypeMessage, state.Quiet);
         }
-        catch (ArgumentException e) when (e.ParamName != "files" || e.Message.StartsWith("Error:", StringComparison.Ordinal))
+        catch (ArgumentException e) when (e.ParamName != "files" || e.Message.StartsWith("Error:", StringComparison.Ordinal) || e.Message.StartsWith(MatrixNotFoundMarker, StringComparison.Ordinal))
         {
             string message = string.IsNullOrEmpty(e.ParamName) ? e.Message : e.Message.Replace($" (Parameter '{e.ParamName}')", "", StringComparison.Ordinal);
             bool before = message.StartsWith("Error: ", StringComparison.Ordinal) || message == "Bad sequence file name";
-            string text = (message.StartsWith("Error: ", StringComparison.Ordinal) ? "" : "ERROR: ") + message + "\n";
-            return new ClustalWStagedParse(null, text, before, state.InFile, state.Type, state.TypeAnnouncement, state.TypeMessage, state.Quiet, state.Post, state.PostOutput);
+            string text;
+            if (message.StartsWith(MatrixNotFoundMarker, StringComparison.Ordinal))
+                text = message + "\n\n";
+            else
+                text = (message.StartsWith("Error: ", StringComparison.Ordinal) ? "" : "ERROR: ") + message + "\n";
+            return new ClustalWStagedParse(null, text, before, state.InFile, state.Type, state.TypeAnnouncement, state.TypeMessage, state.Quiet, state.Post, state.PostOutput, state.Pre, state.AfterProfiles ? (state.Profile1, state.Profile2) : null);
         }
     }
 
@@ -191,15 +215,23 @@ public static class ClustalWCommandLine
         public string? TypeAnnouncement;
         public string? TypeMessage;
         public bool Quiet;
+        public List<string>? Pre;
+        public bool AfterProfiles;
+        public string? Profile1;
+        public string? Profile2;
         public List<string>? Post;
         public List<string>? PostOutput;
     }
+
+    internal const string DnaMessageMark = "\u0001D";
+    internal const string ProteinMessageMark = "\u0001P";
 
     private static ClustalWCommand ParseCore(IReadOnlyList<string> arguments, IReadOnlyDictionary<string, string>? files, StageState state)
     {
         var pre = new List<string>();
         var messages = new List<string>();
         var outputMessages = new List<string>();
+        state.Pre = pre;
         state.Post = messages;
         state.PostOutput = outputMessages;
         var flags = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -230,7 +262,7 @@ public static class ClustalWCommandLine
             if (ValueFlags.Contains(name) && value.Length == 0)
                 throw new ArgumentException($"Error: parameter required for -{name}", nameof(arguments));
             // a value that is not a file name is lower-cased
-            if (value.Length > 0 && !(name is "infile" or "profile1" or "profile2" or "newtree" or "usetree" or "newtree1" or "usetree1" or "newtree2" or "usetree2" or "matrix" or "dnamatrix" or "pwmatrix" or "pwdnamatrix" or "outfile" or "stats"))
+            if (value.Length > 0 && !(name is "infile" or "profile1" or "profile2" or "newtree" or "usetree" or "newtree1" or "usetree1" or "newtree2" or "usetree2" or "matrix" or "dnamatrix" or "pwmatrix" or "pwdnamatrix" or "outfile" or "stats" or "iteration"))   // -ITERATION is a verb: the parser lowercases the values of the parameters only
                 value = value.ToLowerInvariant();
             flags[name] = value;
         }
@@ -352,7 +384,7 @@ public static class ClustalWCommandLine
                 }
                 else
                 {
-                    messages.Add($"WARNING: Ignoring invalid ktuple of {k} (must be <=4)\n");
+                    messages.Add(DnaMessageMark + $"WARNING: Ignoring invalid ktuple of {k} (must be <=4)\n");
                 }
 
                 if (k <= 2)
@@ -362,7 +394,7 @@ public static class ClustalWCommandLine
                 }
                 else
                 {
-                    messages.Add($"WARNING: Ignoring invalid ktuple of {k} (must be <=2)\n");
+                    messages.Add(ProteinMessageMark + $"WARNING: Ignoring invalid ktuple of {k} (must be <=2)\n");
                 }
             }
         }
@@ -653,6 +685,10 @@ public static class ClustalWCommandLine
         string? profile1 = flags.GetValueOrDefault("profile1"), profile2 = flags.GetValueOrDefault("profile2");
         if (profile2 != null && profile1 == null)
             throw new ArgumentException("Only 1 profile file (profile 2) specified.", nameof(arguments));
+        state.AfterProfiles = true;   // the profile files are read here: from now on an error comes after their transcript
+        state.Profile1 = profile1;
+        state.Profile2 = profile2;
+        bool inputEmpty = inFile == null && profile1 == null;   // UserParameters::getEmpty(): false once the input file or the first profile is read
         bool sequencesMode = flags.ContainsKey("sequences");   // -PROFILE and -SEQUENCES both set profileType in this order: -SEQUENCES wins
         bool profileCommand = profile2 != null;
 
@@ -660,16 +696,16 @@ public static class ClustalWCommandLine
         bool doUseTree = false, doGuideTreeOnly = false;
         if (flags.TryGetValue("usetree", out var useTree))
         {
-            RequireInput(inFile, "Cannot align sequences.  No input file");
+            RequireInput(inFile ?? profile1, "Cannot align sequences.  No input file");
             if (useTree.Length == 0)
                 throw new ArgumentException("Cannot align sequences.  No tree file specified", nameof(arguments));
-            run = run with { UseTree = ReadFile(files, useTree) };
+            run = run with { UseTree = ReadTreeFile(files, useTree), UseTreeName = useTree };
             doUseTree = true;
         }
 
         if (flags.TryGetValue("newtree", out var nt))
         {
-            RequireInput(inFile, "Cannot align sequences.  No input file");
+            RequireInput(inFile ?? profile1, "Cannot align sequences.  No input file");
             if (nt.Length == 0)
                 throw new ArgumentException("Cannot align sequences.  No tree file specified", nameof(arguments));
             newTree = nt;
@@ -678,29 +714,29 @@ public static class ClustalWCommandLine
 
         foreach (var (flag, set) in new (string, Action<string>)[]
         {
-            ("usetree1", v => { run = run with { UseTree1 = ReadFile(files, v) }; doUseTree = true; }),
-            ("usetree2", v => { run = run with { UseTree2 = ReadFile(files, v) }; doUseTree = true; }),
+            ("usetree1", v => { run = run with { UseTree1 = ReadTreeFile(files, v), UseTree1Name = v }; doUseTree = true; }),
             ("newtree1", v => { newTree = v; run = run with { GuideTreeOnly = true }; }),
+            ("usetree2", v => { run = run with { UseTree2 = ReadTreeFile(files, v), UseTree2Name = v }; doUseTree = true; }),
             ("newtree2", v => { newTree = v; run = run with { GuideTreeOnly = true }; }),
         })
         {
             if (!flags.TryGetValue(flag, out var v))
                 continue;
-            if (profile1 == null)
+            if ((flag.EndsWith('2') ? profile2 : profile1) == null)
                 throw new ArgumentException("Cannot align profiles.  No input file", nameof(arguments));
-            if (profileCommand && sequencesMode)
-                throw new ArgumentException($"Error: invalid option -{flag}", nameof(arguments));
+            if (sequencesMode)
+                throw new ArgumentException($"Invalid option -{flag}", nameof(arguments));
             if (v.Length == 0 && flag.StartsWith("use", StringComparison.Ordinal))
                 throw new ArgumentException("Cannot align profiles.  No tree file specified", nameof(arguments));
             set(v);
         }
 
         bool doTree = flags.ContainsKey("tree"), doBootstrap = flags.ContainsKey("bootstrap"), doConvert = flags.ContainsKey("convert"), doAlign = flags.ContainsKey("align");
-        if (!doTree && !doBootstrap && inFile != null && !profileCommand && !doUseTree && !doGuideTreeOnly && !doConvert)
+        if (!doTree && !doBootstrap && !inputEmpty && !profileCommand && !doUseTree && !doGuideTreeOnly && !doConvert)
             doAlign = true;
-        if (doTree && inFile == null)
+        if (doTree && inputEmpty)
             throw new ArgumentException("Cannot draw tree.  No input alignment file", nameof(arguments));
-        if (doBootstrap && inFile == null)
+        if (doBootstrap && inputEmpty)
             throw new ArgumentException("Cannot bootstrap tree. No input alignment file", nameof(arguments));
         if (doBootstrap && flags.TryGetValue("bootstrap", out var trialsText))
         {
@@ -709,7 +745,7 @@ public static class ClustalWCommandLine
                 tree = tree with { Trials = temp };
         }
 
-        if (doAlign && inFile == null)
+        if (doAlign && inputEmpty)
             throw new ArgumentException("Cannot align sequences.  No input file", nameof(arguments));
 
         // the else-if chain of CommandLineParser::parseParams
@@ -742,6 +778,10 @@ public static class ClustalWCommandLine
             throw new ArgumentException(message, nameof(inFile));
     }
 
+    // a guide-tree file that does not exist reads as no text: the program opens it, prints its message and finds the first character wrong
+    private static string ReadTreeFile(IReadOnlyDictionary<string, string>? files, string name)
+        => files != null && files.TryGetValue(name, out var text) ? text : "";
+
     private static string ReadFile(IReadOnlyDictionary<string, string>? files, string name)
     {
         if (files != null && files.TryGetValue(name, out var text))
@@ -749,11 +789,21 @@ public static class ClustalWCommandLine
         throw new ArgumentException($"Cannot open file [{name}]: its text is not among the files given.", nameof(files));
     }
 
+    // a matrix name that is no built-in matrix is the name of a file; the program looks for it when it sets the options (after the input file is read, before the profiles) and stops at once when it is not there
+    private static string ReadMatrixText(IReadOnlyDictionary<string, string>? files, string name)
+    {
+        if (files != null && files.TryGetValue(name, out var text))
+            return text;
+        throw new ArgumentException(MatrixNotFoundMarker + $"Cannot find matrix file [{name}]", nameof(files));
+    }
+
+    private const string MatrixNotFoundMarker = "\n\nERROR: ";
+
     private static ClustalWUserMatrix ParseMatrixFile(IReadOnlyDictionary<string, string>? files, string name)
     {
         try
         {
-            return ClustalWUserMatrix.Parse(ReadFile(files, name), name);
+            return ClustalWUserMatrix.Parse(ReadMatrixText(files, name), name);
         }
         catch (FormatException e)
         {
@@ -765,7 +815,7 @@ public static class ClustalWCommandLine
     {
         try
         {
-            return ClustalWMatrixFile.Parse(ReadFile(files, name), n => ReadFile(files, n), name);
+            return ClustalWMatrixFile.Parse(ReadMatrixText(files, name), n => ReadFile(files, n), name);
         }
         catch (FormatException e)
         {

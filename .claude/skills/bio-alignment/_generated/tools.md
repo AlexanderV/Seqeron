@@ -160,6 +160,7 @@
 | `clustalw_profile_align` | MultipleAlignment | `Seqeron.Genomics.ClustalW.ClustalWAligner.AlignClustalWProfiles` | [doc](../../../../docs/mcp/tools/multiplealignment/clustalw_profile_align.md) |
 | `clustalw_quick_pairwise_align` | MultipleAlignment | `Seqeron.Genomics.ClustalW.ClustalWAligner.ClustalWQuickPairwiseAlign` | [doc](../../../../docs/mcp/tools/multiplealignment/clustalw_quick_pairwise_align.md) |
 | `clustalw_sequences_to_profile` | MultipleAlignment | `Seqeron.Genomics.ClustalW.ClustalWAligner.AlignClustalWSequencesToProfile` | [doc](../../../../docs/mcp/tools/multiplealignment/clustalw_sequences_to_profile.md) |
+| `emma` | MultipleAlignment | `Seqeron.Genomics.Emboss.ProgressiveAlignment.EmbossProgressiveAlignmentPrograms.Emma` | [doc](../../../../docs/mcp/tools/multiplealignment/emma.md) |
 | `kalign_command` | MultipleAlignment | `KalignProgram.Run` | [doc](../../../../docs/mcp/tools/multiplealignment/kalign_command.md) |
 | `multiple_align_clustalw` | MultipleAlignment | `Seqeron.Genomics.ClustalW.ClustalWAligner.MultipleAlignClustalW` | [doc](../../../../docs/mcp/tools/multiplealignment/multiple_align_clustalw.md) |
 | `multiple_align_consistency` | MultipleAlignment | `Seqeron.Genomics.TCoffee.TCoffeeAligner.MultipleAlignConsistency` | [doc](../../../../docs/mcp/tools/multiplealignment/multiple_align_consistency.md) |

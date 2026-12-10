@@ -1,7 +1,7 @@
-# bio-alignment tool map (95 tools)
+# bio-alignment tool map (96 tools)
 
 Grouped by sub-task. Each row: **[MCP] tool** · `Method ID` · one-line purpose. Open the linked
-per-tool doc for the full I/O schema — do not guess parameters. Servers: **Alignment** (75), **Core** (18), **Analysis** (2).
+per-tool doc for the full I/O schema — do not guess parameters. Servers: **Alignment** (76), **Core** (18), **Analysis** (2).
 
 ## Pairwise alignment (Alignment server)
 
@@ -54,6 +54,7 @@ per-tool doc for the full I/O schema — do not guess parameters. Servers: **Ali
 | [`clustalw_pairwise_align`](../../../../docs/mcp/tools/multiplealignment/clustalw_pairwise_align.md) | `SequenceAligner.ClustalWPairwiseAlign` | ClustalW 2.1 full pairwise stage (DNA / protein): local alignment, percent identity, guide-tree distance. |
 | [`clustalw_quick_pairwise_align`](../../../../docs/mcp/tools/multiplealignment/clustalw_quick_pairwise_align.md) | `SequenceAligner.ClustalWQuickPairwiseAlign` | ClustalW 2.1 fast k-tuple pairwise score / distance (-QUICKTREE). |
 | [`clustalw_command`](../../../../docs/mcp/tools/multiplealignment/clustalw_command.md) | `ClustalWProgram.Run` | ClustalW 2.1 as a command line: alignment, profiles, guide-tree files, -OUTORDER, seven output formats, structure masks. |
+| [`emma`](../../../../docs/mcp/tools/multiplealignment/emma.md) | `EmbossProgressiveAlignmentPrograms.Emma` | EMBOSS 6.6.0 emma: the progressive multiple alignment of ClustalW 2.1 through the EMBOSS interface (alignment, dendrogram, the transcript of ClustalW). |
 | [`clustalw_guide_tree`](../../../../docs/mcp/tools/multiplealignment/clustalw_guide_tree.md) | `SequenceAligner.ClustalWGuideTreeText` | ClustalW 2.1 neighbour-joining guide-tree file (`.dnd`) from pairwise distances. |
 | [`clustalw_profile_align`](../../../../docs/mcp/tools/multiplealignment/clustalw_profile_align.md) | `SequenceAligner.AlignClustalWProfiles` | ClustalW 2.1 profile-profile alignment of two existing alignments (-PROFILE). |
 | [`clustalw_sequences_to_profile`](../../../../docs/mcp/tools/multiplealignment/clustalw_sequences_to_profile.md) | `SequenceAligner.AlignClustalWSequencesToProfile` | ClustalW 2.1 alignment of sequences to an existing profile (-SEQUENCES). |

@@ -12,7 +12,7 @@ using static Seqeron.Genomics.Alignment.SequenceAligner;
 /// <summary>What a ClustalW command wrote: the output files by name, and what the program printed to the error stream while reading its command line.</summary>
 /// <param name="Files">Output file name to its text (alignment file, guide-tree files, tree / distance / identity files, statistics file).</param>
 /// <param name="Messages">Warnings of the command line and, for <c>-TREE</c> / <c>-BOOTSTRAP</c>, the lines the program printed to the error stream.</param>
-/// <param name="Stdout">What the program printed to the output stream (filled by the commands <see cref="ClustalWProgram.Execute"/> emulates: <c>-TREE</c>, <c>-BOOTSTRAP</c>; empty for the alignment commands).</param>
+/// <param name="Stdout">What the program printed to the output stream (filled by the commands <see cref="ClustalWProgram.Execute"/> emulates: <c>-TREE</c>, <c>-BOOTSTRAP</c>; empty for the alignment commands, whose progress text only <see cref="ClustalWProgram.Execute"/> returns).</param>
 public sealed record ClustalWProgramResult(IReadOnlyDictionary<string, string> Files, IReadOnlyList<string> Messages, string Stdout = "");
 
 /// <summary>
@@ -34,6 +34,7 @@ public static partial class ClustalWProgram
         var cmd = ClustalWCommandLine.Parse(arguments, files);
         var output = new Dictionary<string, string>(StringComparer.Ordinal);
         string stats = "";
+        bool messageDna = cmd.Type == ClustalWSequenceType.Dna;   // the type in force when the program reads the options (after the input file)
         string Read(string name) => ReadInput(files, name);
 
         if (cmd.Verb is ClustalWVerb.Tree or ClustalWVerb.Bootstrap)
@@ -52,7 +53,8 @@ public static partial class ClustalWProgram
             {
                 string inFile = cmd.InFile ?? throw new ArgumentException("No input file(s) specified", nameof(arguments));
                 var seqs = ReadFile(Read(inFile), cmd.Type, out bool dna, out _);
-                var run = cmd.Run;
+                messageDna = dna;
+                var run = cmd.Verb == ClustalWVerb.Align ? cmd.Run with { UseTree = null } : cmd.Run;   // -ALIGN -USETREE=x computes a tree and writes it to x
                 var result = dna ? ClustalWAligner.RunClustalW(seqs, cmd.Dna, run) : ClustalWAligner.RunClustalW(seqs, cmd.Protein, run);
                 if (cmd.StatsFile != null && cmd.Verb == ClustalWVerb.Align)
                 {
@@ -62,7 +64,7 @@ public static partial class ClustalWProgram
 
                 string baseName = BaseName(inFile);
                 if (result.GuideTree != null)
-                    output[cmd.NewTreeFile ?? baseName + "dnd"] = result.GuideTree;
+                    output[cmd.NewTreeFile ?? (cmd.Verb == ClustalWVerb.Align ? cmd.Run.UseTreeName : null) ?? baseName + "dnd"] = result.GuideTree;
                 if (result.Alignment != null)
                     output[cmd.OutFile ?? baseName + ClustalWAlignmentWriter.DefaultExtension(cmd.Run.Output.Format)] = ClustalWAlignmentWriter.Write(WithTitles(result.Alignment, seqs), cmd.Run.Output, cmd.Run.Structure);
                 break;
@@ -114,7 +116,7 @@ public static partial class ClustalWProgram
 
         if (cmd.StatsFile != null)
             output[cmd.StatsFile] = StatsCommandLine((files.TryGetValue(cmd.StatsFile, out var old) ? old : "") + stats, arguments);
-        return new ClustalWProgramResult(output, [.. cmd.Messages.Select(m => m.Trim('\n'))]);
+        return new ClustalWProgramResult(output, [.. cmd.MessagesFor(messageDna).Select(m => m.Trim('\n'))]);
     }
 
     // Alignment::getTitle: the title line of a NBRF / PIR entry travels with its sequence into the aligned file (PIR output)
@@ -152,7 +154,7 @@ public static partial class ClustalWProgram
         structure = input.Structure;
         dna = IsDna(input, type, previousFlag);
 
-        // gap characters in the sequences of an alignment run: the program keeps them as input gaps of the alignment (not ported: they are dropped, as before)
-        return profileNumber == 0 ? [.. input.Sequences.Select(s => s with { Residues = s.Residues.Replace("-", "", StringComparison.Ordinal) })] : [.. input.Sequences];
+        // gap characters in the sequences of an alignment run stay: the program keeps them as input gaps of the alignment (gapPos2)
+        return [.. input.Sequences];
     }
 }

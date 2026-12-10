@@ -104,13 +104,13 @@ public static partial class ClustalWAligner
     }
 
     // the pairwise stage of -SEQUENCES between rows with gaps (FullPairwiseAlign / FastPairwiseAlign on the gapped rows)
-    private static Func<int[], int[], double> ClustalWSequencesPairwise(ClustalWOptions options, int[][] codes)
+    private static Func<int[], int[], ClustalWPairOutcome> ClustalWSequencesPairwise(ClustalWOptions options, int[][] codes)
     {
         int longest = codes.Max(c => c.Length);
         if (options.PairwiseMode == ClustalWPairwiseMode.Quick)
         {
             var quick = options.Quick ?? new ClustalWQuickOptions();
-            return (a, b) => ClustalWQuickPairwiseAlignCore(a, b, protein: false, quick, longest).Distance;
+            return (a, b) => ClustalWPairOutcome.Of(ClustalWQuickPairwiseAlignCore(a, b, protein: false, quick, longest));
         }
 
         var setup = ClustalWDnaPairwiseSetup(new ClustalWDnaPairwiseOptions
@@ -123,14 +123,14 @@ public static partial class ClustalWAligner
         float go = (float)options.PairwiseGapOpen, ge = (float)options.PairwiseGapExtend;
         int gapOpenInt = (int)(2f * go * (float)ClustalWIntScale * setup.GapOpenScale);
         int gapExtendInt = (int)(ge * (float)ClustalWIntScale * setup.GapExtendScale);
-        return (a, b) => ClustalWGappedPairwiseDistance(a, b, setup.Matrix, gapOpenInt, gapExtendInt);
+        return (a, b) => ClustalWPairOutcome.Of(ClustalWGappedPairwisePair(a, b, setup.Matrix, gapOpenInt, gapExtendInt));
     }
 
-    private static Func<int[], int[], double> ClustalWSequencesPairwise(ClustalWProteinOptions options, int[][] codes)
+    private static Func<int[], int[], ClustalWPairOutcome> ClustalWSequencesPairwise(ClustalWProteinOptions options, int[][] codes)
     {
         int longest = codes.Max(c => c.Length);
         if (options.PairwiseMode == ClustalWPairwiseMode.Quick)
-            return (a, b) => ClustalWQuickPairwiseAlignCore(a, b, protein: true, options.Pairwise.Quick, longest).Distance;
+            return (a, b) => ClustalWPairOutcome.Of(ClustalWQuickPairwiseAlignCore(a, b, protein: true, options.Pairwise.Quick, longest));
 
         var (matrix, intScale, matAvg) = options.Pairwise.UserMatrix is { } user
             ? BuildClustalWUserPairwiseMatrix(user)
@@ -145,7 +145,7 @@ public static partial class ClustalWAligner
             int gapOpenInt = matAvg <= 0
                 ? 2 * (int)(((double)pwGapOpen + logMin) * intScale)
                 : (int)(2 * matAvg * ((double)pwGapOpen + logMin) * 1.0);
-            return ClustalWGappedPairwiseDistance(a, b, matrix, gapOpenInt, gapExtendInt);
+            return ClustalWPairOutcome.Of(ClustalWGappedPairwisePair(a, b, matrix, gapOpenInt, gapExtendInt));
         };
     }
 
@@ -221,7 +221,7 @@ public static partial class ClustalWAligner
         }
 
         // Clustal::sequencesAlignToProfile + MSA::seqsAlignToProfile (no guide tree from a file, no structure masks)
-        public string[] RunSequencesToProfile(int profile1NumSeqs, Func<int[], int[], double> pairwise)
+        public string[] RunSequencesToProfile(int profile1NumSeqs, Func<int[], int[], ClustalWPairOutcome> pairwise)
         {
             int n = _n;
             int p1 = profile1NumSeqs;
@@ -239,14 +239,21 @@ public static partial class ClustalWAligner
             }
 
             // pairwiseAlign(.., 0, numSeqs, newSeq - 2, numSeqs): every pair (si, sj) with sj in the new sequences (not run with a guide tree from a file: useExistingGuideTree)
+            if (UserTree == null && QuickPairwise)
+                Process?.Out.Append("\n\n");   // FastPairwiseAlign::pairwiseAlign
             for (int si = 0; si < n && UserTree == null; si++)
             {
                 for (int sj = Math.Max(si + 1, p1); sj < n; sj++)
                 {
                     AlignmentCancellation.ThrowIfRequested();
-                    dist[si + 1, sj + 1] = dist[sj + 1, si + 1] = pairwise(_seq[si], _seq[sj]);
+                    var outcome = pairwise(_seq[si], _seq[sj]);
+                    dist[si + 1, sj + 1] = dist[sj + 1, si + 1] = outcome.Distance;
+                    outcome.Report(Process, si + 1, sj + 1);
                 }
             }
+
+            if (UserTree == null && Process is { Quiet: false })
+                Process.Out.Append("\n\n");
 
             // getWeightsFromDistMat: the NJ (or UPGMA) tree of all rows, tree weights, similarities from the tree
             var dist0 = new double[n, n];
@@ -265,6 +272,8 @@ public static partial class ClustalWAligner
 
             var seqWeight = new int[n + 1];
             BuildWeightsAndSteps(dist0, sim, seqWeight);
+            if (UserTree == null)
+                TreeFileCreated(TreeFileName, GuideTreeText);
             if (GuideTreesOnly)
             {
                 StoppedAfterTrees = true;
@@ -274,6 +283,7 @@ public static partial class ClustalWAligner
             _alnWeight = Enumerable.Repeat(100, n + 1).ToArray();
             _distMat = sim;
             SeqsAlignToProfile(sim, p1 - 1);
+            Process?.Info($"Alignment Score {ClustalWAlignScore(_seq, (float)_o.GapOpen)}\n");
             RestoreStructureFlags();
             return _seq.Select(CodesToRow).ToArray();
         }
@@ -282,6 +292,7 @@ public static partial class ClustalWAligner
         private void SeqsAlignToProfile(double[,] distMat, int iStart)
         {
             int n = _n;
+            Process?.Info("Start of Multiple Alignment\n");
             var treeWeight = new int[n];
             for (int i = 0; i < n; i++)
                 treeWeight[i] = _seqWeight[i];
@@ -369,7 +380,8 @@ public static partial class ClustalWAligner
                 }
 
                 Array.Copy(_seqWeight, _alnWeight, n + 1);
-                ProfileAlign(group, aligned);
+                int score = ProfileAlign(group, aligned);
+                Process?.Info($"Sequence:{iseq}     Score:{score}");
                 ix++;
                 AlignedOrder.Add(iseq - 1);
             }

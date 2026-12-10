@@ -547,11 +547,18 @@ public enum ClustalWTreeFileProblem
 public sealed class ClustalWTreeFileException : InvalidOperationException
 {
     /// <summary>Creates the exception.</summary>
-    public ClustalWTreeFileException(ClustalWTreeFileProblem problem, string message)
+    public ClustalWTreeFileException(ClustalWTreeFileProblem problem, string message, string? detail = null)
         : base(message)
     {
         Problem = problem;
+        Detail = detail;
     }
+
+    /// <summary>Which guide tree of a profile command was refused (1 or 2; 0 = the tree of the whole run).</summary>
+    public int Profile { get; internal set; }
+
+    /// <summary>The name the program names in its message (<see cref="ClustalWTreeFileProblem.NameNotFound"/>: the leaf of the tree that no sequence has).</summary>
+    public string? Detail { get; }
 
     /// <summary>The program's reason for the refusal.</summary>
     public ClustalWTreeFileProblem Problem { get; }
@@ -602,6 +609,30 @@ public sealed record ClustalWRunOptions
     /// the program writes both profile trees and stops). When false the guide tree text of an alignment run is returned as well (<c>-ALIGN -NEWTREE=file</c>).
     /// </summary>
     public bool GuideTreeOnly { get; init; }
+
+    /// <summary>The process whose output the run reports its progress text to (<see cref="ClustalWProgram.Execute"/>); null = the run is silent.</summary>
+    internal ClustalWProcess? Process { get; init; }
+
+    /// <summary>The names of the guide-tree files given with <c>-USETREE</c>, <c>-USETREE1</c> and <c>-USETREE2</c> (the texts are in <see cref="UseTree"/>, <see cref="UseTree1"/>, <see cref="UseTree2"/>; a file that does not exist reads as no text).</summary>
+    internal string? UseTreeName { get; init; }
+
+    /// <summary>See <see cref="UseTreeName"/>.</summary>
+    internal string? UseTree1Name { get; init; }
+
+    /// <summary>See <see cref="UseTreeName"/>.</summary>
+    internal string? UseTree2Name { get; init; }
+
+    /// <summary>The name of the guide-tree file of the run (<c>-NEWTREE</c> or the default), printed in the "Guide tree file created" message; for the profile commands the names of the files of profile 1 and 2.</summary>
+    internal string? TreeFileName { get; init; }
+
+    /// <summary>The guide-tree file name of profile 1 (see <see cref="TreeFileName"/>).</summary>
+    internal string? Tree1FileName { get; init; }
+
+    /// <summary>The guide-tree file names were given (<c>-NEWTREE</c>, <c>-NEWTREE1/2</c>), not made from the input name: only a made name draws the "same as input file" warning.</summary>
+    internal bool TreeFileExplicit { get; init; }
+
+    /// <summary>The guide-tree file name of profile 2 (see <see cref="TreeFileName"/>).</summary>
+    internal string? Tree2FileName { get; init; }
 }
 
 /// <summary>

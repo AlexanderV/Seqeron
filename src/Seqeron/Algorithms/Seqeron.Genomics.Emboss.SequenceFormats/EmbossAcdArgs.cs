@@ -159,6 +159,27 @@ public sealed class EmbossAcdArgs
         return v;
     }
 
+    /// <summary>
+    /// <c>acdSetFloat</c> with the attributes <c>minimum</c> / <c>maximum</c>: a value outside the limits is reset to the limit with the warning "floating point value out of range V less than (reset to) L" (B09 WP63, F282; moved here by WP110, F417).
+    /// </summary>
+    public float FloatClamped(string name, float dflt, float min, float max, EmbossFeatureReadContext context)
+    {
+        float v = Float(name, dflt);
+        if (v < min)
+        {
+            context.Warn($"floating point value out of range {CFormat.Fixed(v, 3)} less than (reset to) {CFormat.Fixed(min, 3)}");
+            v = min;
+        }
+
+        if (v > max)
+        {
+            context.Warn($"floating point value out of range {CFormat.Fixed(v, 3)} more than (reset to) {CFormat.Fixed(max, 3)}");
+            v = max;
+        }
+
+        return v;
+    }
+
     /// <summary><c>acdSetBool</c>.</summary>
     public bool Bool(string name, bool dflt)
     {

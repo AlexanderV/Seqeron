@@ -212,20 +212,34 @@ public static partial class ClustalWAligner
         ValidateClustalWQuickOptions(o.Pairwise.Quick, protein: true);
     }
 
-    /// <summary>Distances of the PROTEIN pairwise stage as ClustalW stores them (full stage in single precision, fast stage in double precision).</summary>
-    private static double[,] ClustalWProteinDistanceMatrix(string[] upper, ClustalWProteinOptions options)
+    /// <summary>Distances of the PROTEIN pairwise stage as ClustalW stores them (full stage in single precision, fast stage in double precision); with a process the stage prints its progress text.</summary>
+    private static double[,] ClustalWProteinDistanceMatrix(string[] upper, ClustalWProteinOptions options, ClustalWProcess? process = null)
     {
         int n = upper.Length;
         var d = new double[n, n];
         int longest = upper.Max(s => s.Length);
+        bool quick = options.PairwiseMode == ClustalWPairwiseMode.Quick;
+        if (quick)
+            process?.Out.Append("\n\n");   // FastPairwiseAlign::pairwiseAlign
         for (int i = 0; i < n; i++)
         {
             for (int j = i + 1; j < n; j++)
             {
                 AlignmentCancellation.ThrowIfRequested();
-                double v = options.PairwiseMode == ClustalWPairwiseMode.Quick
-                    ? ClustalWQuickPairwiseAlign(upper[i], upper[j], ClustalWSequenceType.Protein, options.Pairwise.Quick, longest).Distance
-                    : ClustalWProteinSinglePrecisionDistance(upper[i], upper[j], options.Pairwise);
+                double v;
+                if (quick)
+                {
+                    var r = ClustalWQuickPairwiseAlign(upper[i], upper[j], ClustalWSequenceType.Protein, options.Pairwise.Quick, longest);
+                    v = r.Distance;
+                    process?.ReportQuickPair(i + 1, j + 1, r);
+                }
+                else
+                {
+                    var (dist, mm) = ClustalWProteinSinglePrecisionPair(upper[i], upper[j], options.Pairwise);
+                    v = dist;
+                    process?.ReportFullPair(i + 1, j + 1, mm);
+                }
+
                 d[i, j] = v;
                 d[j, i] = v;
             }
@@ -330,13 +344,14 @@ public static partial class ClustalWAligner
         ValidateClustalWQuickOptions(o.Quick ?? new ClustalWQuickOptions());
     }
 
-    /// <summary>Distances of the pairwise stage as ClustalW stores them (n x n matrix in a double array).</summary>
-    private static double[,] ClustalWPairwiseDistanceMatrix(string[] raw, ClustalWOptions options)
+    /// <summary>Distances of the pairwise stage as ClustalW stores them (n x n matrix in a double array); with a process the stage prints its progress text.</summary>
+    private static double[,] ClustalWPairwiseDistanceMatrix(string[] raw, ClustalWOptions options, ClustalWProcess? process = null)
     {
         int n = raw.Length;
         var d = new double[n, n];
         int longest = raw.Max(s => s.Length);
         var quick = options.Quick ?? new ClustalWQuickOptions();
+        bool isQuick = options.PairwiseMode == ClustalWPairwiseMode.Quick;
         var pairwiseMatrix = ClustalWDnaPairwiseSetup(new ClustalWDnaPairwiseOptions
         {
             Matrix = options.PairwiseDnaMatrix,
@@ -344,14 +359,27 @@ public static partial class ClustalWAligner
             UserMatrixUse = options.UserDnaMatrixUse,
             TransitionWeight = options.TransitionWeight,
         });
+        if (isQuick)
+            process?.Out.Append("\n\n");   // FastPairwiseAlign::pairwiseAlign
         for (int i = 0; i < n; i++)
         {
             for (int j = i + 1; j < n; j++)
             {
                 AlignmentCancellation.ThrowIfRequested();
-                double v = options.PairwiseMode == ClustalWPairwiseMode.Quick
-                    ? ClustalWQuickPairwiseDistance(raw[i], raw[j], quick, longest)
-                    : ClustalWSinglePrecisionDistance(raw[i], raw[j], options.PairwiseGapOpen, options.PairwiseGapExtend, options.TransitionWeight, pairwiseMatrix);
+                double v;
+                if (isQuick)
+                {
+                    var r = ClustalWQuickPairwiseAlign(raw[i], raw[j], quick, longest);
+                    v = r.Distance;
+                    process?.ReportQuickPair(i + 1, j + 1, r);
+                }
+                else
+                {
+                    var (dist, mm) = ClustalWSinglePrecisionPair(raw[i], raw[j], options.PairwiseGapOpen, options.PairwiseGapExtend, options.TransitionWeight, pairwiseMatrix);
+                    v = dist;
+                    process?.ReportFullPair(i + 1, j + 1, mm);
+                }
+
                 d[i, j] = v;
                 d[j, i] = v;
             }
@@ -432,6 +460,36 @@ public static partial class ClustalWAligner
         /// <summary><see cref="UserTree1"/> for profile 2.</summary>
         public string? UserTree2 { get; init; }
 
+        /// <summary>The process the run reports its progress text to (<see cref="ClustalWProgram.Execute"/>), null = silent.</summary>
+        public ClustalWProcess? Process { get; init; }
+
+        /// <summary>The names of the guide-tree files the program writes (see <see cref="ClustalWRunOptions.TreeFileName"/>).</summary>
+        public string? TreeFileName { get; init; }
+
+        /// <summary>See <see cref="ClustalWRunOptions.Tree1FileName"/>.</summary>
+        public string? Tree1FileName { get; init; }
+
+        /// <summary>See <see cref="ClustalWRunOptions.Tree2FileName"/>.</summary>
+        public string? Tree2FileName { get; init; }
+
+        /// <summary>See <see cref="ClustalWRunOptions.TreeFileExplicit"/>.</summary>
+        public bool TreeFileExplicit { get; init; }
+
+        /// <summary><c>-QUICKTREE</c>: the fast pairwise stage (it prints two blank lines before its first pair).</summary>
+        public bool QuickPairwise { get; init; }
+
+        // OutputFile: the file is opened (truncated) when the tree is written and its "Guide tree file created" message comes with the close
+        private void TreeFileCreated(string? name, string? text)
+        {
+            if (Process == null || name == null || text == null)
+                return;
+            if (!TreeFileExplicit && name == Process.SeqName)
+                Process.Err.Append("WARNING: Output file name is the same as input file.\n");
+            Process.Written[name] = text;
+            Process.Files[name] = text;
+            Process.Info($"Guide tree file created:   [{name}]\n");
+        }
+
         /// <summary><see cref="GuideTreesOnly"/> took effect: the run ended after the guide trees and no alignment was made.</summary>
         public bool StoppedAfterTrees { get; private set; }
 
@@ -502,19 +560,27 @@ public static partial class ClustalWAligner
 
             var seqWeight = new int[n + 1];
             var steps = BuildWeightsAndSteps(dist, sim, seqWeight);   // fills seqWeight (0-based, n entries) and converts sim to similarities
+            if (UserTree == null)
+                TreeFileCreated(TreeFileName, GuideTreeText);
             if (GuideTreesOnly)
             {
                 StoppedAfterTrees = true;
                 return [];
             }
+            Process?.Info($"There are {steps.Count} groups");
             _seqWeight = seqWeight;
             _alnWeight = new int[n + 1];
 
             // ---- STEP 3: MSA::multiSeqAlign
             _distMat = sim;
             MultiSeqAlign(sim, steps);
+            Process?.Info($"Alignment Score {ClustalWAlignScore(_seq, (float)_o.GapOpen)}\n");
             if (_o.Iteration == ClustalWIteration.Alignment)
+            {
                 RunAlignmentIteration();
+                if (Process is { Quiet: false })
+                    Process.Out.Append("Finished iteration\n");
+            }
 
             var rows = new string[n];
             for (int i = 0; i < n; i++)
@@ -763,6 +829,8 @@ public static partial class ClustalWAligner
         {
             int n = _n;
             Array.Copy(_seqWeight, _alnWeight, n + 1);   // alnPtr->addSeqWeight(seqWeight)
+            Process?.Info("Start of Multiple Alignment\n");
+            Process?.Info("Aligning...");
 
             var maxid = new int[n + 1];
             for (int i = 1; i <= n; i++)
@@ -806,6 +874,7 @@ public static partial class ClustalWAligner
                 if (score < 0)
                     throw new ClustalWAbortedException(groupNumber, score);
                 _firstPassGroups.Add((groupNumber, entries, entries > 0 && score > 0 ? score : null));
+                Process?.Info(entries > 0 && score > 0 ? $"Group {groupNumber}: Sequences:{entries,4}      Score:{score}" : $"Group {groupNumber}:                     Delayed");
             }
 
             // second pass: align the remaining (delayed, more divergent) sequences, closest to the aligned ones first

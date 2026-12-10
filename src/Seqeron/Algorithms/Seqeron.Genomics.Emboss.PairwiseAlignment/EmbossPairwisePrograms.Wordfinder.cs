@@ -16,25 +16,6 @@ using static Seqeron.Genomics.Emboss.SequenceFormats.EmbossSequencePrograms;
 /// <summary><c>wordfinder</c> of EMBOSS 6.6.0 (<c>emboss/wordfinder.c</c>): the local alignment of large sequences found by their word matches (B09 WP63, F282).</summary>
 public static partial class EmbossPairwisePrograms
 {
-    // acdSetFloat with the attributes minimum / maximum: a value outside the limits is reset to the limit with the warning "floating point value out of range V less than (reset to) L"
-    private static float FloatClamped(EmbossAcdArgs a, string name, float dflt, float min, float max, EmbossFeatureReadContext ctx)
-    {
-        float v = a.Float(name, dflt);
-        if (v < min)
-        {
-            ctx.Warn($"floating point value out of range {CFormat.Fixed(v, 3)} less than (reset to) {CFormat.Fixed(min, 3)}");
-            v = min;
-        }
-
-        if (v > max)
-        {
-            ctx.Warn($"floating point value out of range {CFormat.Fixed(v, 3)} more than (reset to) {CFormat.Fixed(max, 3)}");
-            v = max;
-        }
-
-        return v;
-    }
-
     // the matrix of -datafile: an EMBOSS data matrix (E...), or the text of a matrix file of the work directory
     private static SubstitutionMatrix? ReadMatrix(string name, IReadOnlyDictionary<string, string> files)
     {
@@ -109,8 +90,8 @@ public static partial class EmbossPairwisePrograms
             }
 
             matrix = read;
-            gapopen = FloatClamped(a, "gapopen", 30.0f, 0.0f, 1000.0f, ctx);
-            gapextend = FloatClamped(a, "gapextend", 1.5f, 0.0f, 10.0f, ctx);
+            gapopen = a.FloatClamped("gapopen", 30.0f, 0.0f, 1000.0f, ctx);
+            gapextend = a.FloatClamped("gapextend", 1.5f, 0.0f, 10.0f, ctx);
             width = a.IntClamped("width", 16, 1, int.MaxValue, ctx);
             wordlen = a.IntClamped("wordlen", 6, 3, int.MaxValue, ctx);
             limitmatch = a.IntClamped("limitmatch", 0, 0, int.MaxValue, ctx);

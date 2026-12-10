@@ -237,6 +237,7 @@ public static partial class ClustalWAligner
                 return;
             var aln = new CwAlignment { Weights = new int[numSeqsInProfiles + 1] };
             Array.Fill(aln.Weights, 100);
+            Process?.Out.Append("\nThere are ").Append(numSeqsInProfiles).Append(" in the alignment obj\n");   // Alignment::addSequences(SeqArray*)
             for (int j = 0; j < numSeqsInProfiles && j < seqArray.Length; j++)
             {
                 aln.Rows.Add((int[])seqArray[j].Clone());
@@ -270,13 +271,14 @@ public static partial class ClustalWAligner
             bool savedIterating = _iterating;
             _iterating = true;
             float gapOpen = (float)_o.GapOpen, gapExtend = (float)_o.GapExtend;
-            long bestScore = ClustalWObjectiveScore(aln.Rows, aln.Weights, gapOpen, gapExtend);
+            long bestScore = ObjectiveScore(aln, gapOpen, gapExtend);
             bool scoreImprovedAnyIteration = false;
             CwAlignment? bestAlignSoFar = null;
 
             for (int iteration = 1; iteration <= _o.NumIterations; iteration++)
             {
                 bool scoreImproved = false;
+                Process?.Out.Append("ITERATION ").Append(iteration).Append(" OF ").Append(_o.NumIterations).Append('\n');
                 for (int i = 1; i <= nSeqs; i++)
                 {
                     AlignmentCancellation.ThrowIfRequested();
@@ -301,7 +303,7 @@ public static partial class ClustalWAligner
 
                     var (prof1Weight, prof2Weight) = GetWeightsForProfileAlign(iterateAlign, distMat, duplicateNames);
                     DoProfileAlign(iterateAlign, distMat, prof1Weight, prof2Weight);
-                    long score = ClustalWObjectiveScore(iterateAlign.Rows, iterateAlign.Weights, gapOpen, gapExtend);
+                    long score = ObjectiveScore(iterateAlign, gapOpen, gapExtend);
                     iterateAlign.Profile1NumSeqs = 0;
                     if (score < bestScore)
                     {
@@ -313,11 +315,15 @@ public static partial class ClustalWAligner
                 }
 
                 if (!scoreImproved)
+                {
+                    Process?.Out.Append("Score was not improved in last iteration. Exiting...\n");
                     break;
+                }
             }
 
             if (scoreImprovedAnyIteration)
             {
+                Process?.Out.Append("Iteration improved Align score: ").Append(Seqeron.Genomics.Infrastructure.CFormat.General((double)bestScore, 6)).Append('\n');
                 for (int i = 1; i <= nSeqs; i++)
                 {
                     int at = bestAlignSoFar!.Ids.IndexOf(aln.Ids[i - 1]);
@@ -325,13 +331,22 @@ public static partial class ClustalWAligner
                 }
             }
 
+            Process?.Out.Append("FINAL score: ").Append(Seqeron.Genomics.Infrastructure.CFormat.General((double)bestScore, 6)).Append('\n');
             IterationFinalScores.Add(bestScore);
             _iterating = savedIterating;
             return true;
         }
 
+        // ObjectiveScore::getScore prints "Alignment Score %d" (the long score read as an int) every time
+        private long ObjectiveScore(CwAlignment aln, float gapOpen, float gapExtend)
+        {
+            long score = ClustalWObjectiveScore(aln.Rows, aln.Weights, gapOpen, gapExtend);
+            Process?.Info($"Alignment Score {(int)score}\n");
+            return score;
+        }
+
         // profileAlign on the rows of an Alignment object (the state's members swapped for the call)
-        private void RunProfileAlign(CwAlignment aln, double[,] distMat, int[] group, int[] aligned)
+        private int RunProfileAlign(CwAlignment aln, double[,] distMat, int[] group, int[] aligned)
         {
             var (n, seq, alnWeight, dist) = (_n, _seq, _alnWeight, _distMat);
             try
@@ -340,13 +355,39 @@ public static partial class ClustalWAligner
                 _seq = aln.Rows.ToArray();
                 _alnWeight = (int[])aln.Weights.Clone();
                 _distMat = distMat;
-                ProfileAlign(group, aligned);
+                int score = ProfileAlign(group, aligned);
                 aln.Rows = [.. _seq];
+                return score;
             }
             finally
             {
                 (_n, _seq, _alnWeight, _distMat) = (n, seq, alnWeight, dist);
             }
+        }
+
+        // Tree::readTree of -USETREE1 / -USETREE2: a refusal says which tree it was
+        private CwRootedTree ReadProfileTreeOfProfile(int profile, string text, int first, int count)
+        {
+            try
+            {
+                return ReadUserProfileTree(text, first, count);
+            }
+            catch (ClustalWTreeFileException e)
+            {
+                e.Profile = profile;
+                throw;
+            }
+        }
+
+        // the guide tree of a profile: its file (a temporary file while the iteration realigns, removed after the call) and its message
+        private void ProfileTreeCreated(int profile, string text)
+        {
+            if (Process == null)
+                return;
+            if (_iterating)
+                Process.Info($"Guide tree file created:   [{Process.NextTempTreeName()}]\n");
+            else
+                TreeFileCreated(profile == 1 ? Tree1FileName : Tree2FileName, text);
         }
 
         // TreeInterface::getWeightsForProfileAlignNJ (-CLUSTERING=NJ): profile trees from the identities, the initial profile alignment of MSA::calcPairwiseForProfileAlign (equal weights that never reach the
@@ -368,12 +409,14 @@ public static partial class ClustalWAligner
             {
                 tree1 = ProfileTree(distMat, 1, p1, out string text1);
                 GuideTree1Text = text1;
+                ProfileTreeCreated(1, text1);
             }
 
             if (!useTree2 && numSeqs - p1 >= 2)
             {
                 tree2 = ProfileTree(distMat, p1 + 1, numSeqs - p1, out string text2);
                 GuideTree2Text = text2;
+                ProfileTreeCreated(2, text2);
             }
 
             if (GuideTreesOnly)
@@ -383,6 +426,7 @@ public static partial class ClustalWAligner
             }
 
             // MSA::calcPairwiseForProfileAlign
+            Process?.Info("Start of Initial Alignment");
             _distanceTree = false;
             var group = new int[numSeqs + 1];
             for (int i = 1; i <= p1; i++)
@@ -391,7 +435,8 @@ public static partial class ClustalWAligner
                 group[i] = 2;
             var aligned = new int[numSeqs + 1];
             Array.Fill(aligned, 1, 1, numSeqs);
-            RunProfileAlign(aln, distMat, group, aligned);
+            int initialScore = RunProfileAlign(aln, distMat, group, aligned);
+            Process?.Info($"Sequences:{numSeqs}      Score:{initialScore}");
             for (int i = 1; i <= numSeqs; i++)
             {
                 for (int j = i + 1; j <= numSeqs; j++)
@@ -408,7 +453,7 @@ public static partial class ClustalWAligner
             {
                 _distanceTree = true;   // Tree::readTree
                 if (useTree1)
-                    tree1 = ReadUserProfileTree(UserTree1!, 0, p1);
+                    tree1 = ReadProfileTreeOfProfile(1, UserTree1!, 0, p1);
             }
 
             var w1 = TreeSeqWeights(tree1, p1, p1, duplicateNames);
@@ -417,7 +462,7 @@ public static partial class ClustalWAligner
             {
                 _distanceTree = true;
                 if (useTree2)
-                    tree2 = ReadUserProfileTree(UserTree2!, p1, numSeqs - p1);
+                    tree2 = ReadProfileTreeOfProfile(2, UserTree2!, p1, numSeqs - p1);
             }
 
             var w2 = TreeSeqWeights(tree2, numSeqs - p1, numSeqs, duplicateNames);
@@ -450,24 +495,26 @@ public static partial class ClustalWAligner
             if (useTree1)
             {
                 // the guide-tree file is read with the NJ reader: Tree::readTree, Tree::calcSeqWeights
-                var tree = ReadUserProfileTree(UserTree1!, 0, p1);
+                var tree = ReadProfileTreeOfProfile(1, UserTree1!, 0, p1);
                 Array.Copy(TreeSeqWeights(tree, p1, p1, false), prof1, p1);
             }
             else if (p1 >= 2)
             {
                 Array.Copy(UpgmaProfileWeights(distMat, 1, p1, p1, out string text1), prof1, p1);
                 GuideTree1Text = text1;
+                ProfileTreeCreated(1, text1);
             }
 
             if (useTree2)
             {
-                var tree = ReadUserProfileTree(UserTree2!, p1, numSeqs - p1);
+                var tree = ReadProfileTreeOfProfile(2, UserTree2!, p1, numSeqs - p1);
                 Array.Copy(TreeSeqWeights(tree, numSeqs - p1, numSeqs, false), 0, prof2, p1, numSeqs - p1);
             }
             else if (numSeqs - p1 >= 2)
             {
                 Array.Copy(UpgmaProfileWeights(distMat, p1 + 1, numSeqs - p1, numSeqs, out string text2), 0, prof2, p1, numSeqs - p1);
                 GuideTree2Text = text2;
+                ProfileTreeCreated(2, text2);
             }
 
             if (GuideTreesOnly)
@@ -476,6 +523,7 @@ public static partial class ClustalWAligner
                 return ([], []);
             }
 
+            Process?.Info("Start of Initial Alignment");
             _distanceTree = false;
             var group = new int[numSeqs + 1];
             for (int i = 1; i <= p1; i++)
@@ -484,7 +532,8 @@ public static partial class ClustalWAligner
                 group[i] = 2;
             var aligned = new int[numSeqs + 1];
             Array.Fill(aligned, 1, 1, numSeqs);
-            RunProfileAlign(aln, distMat, group, aligned);
+            int initialScore = RunProfileAlign(aln, distMat, group, aligned);
+            Process?.Info($"Sequences:{numSeqs}      Score:{initialScore}");
             for (int i = 1; i <= numSeqs; i++)
             {
                 for (int j = i + 1; j <= numSeqs; j++)
@@ -699,6 +748,7 @@ public static partial class ClustalWAligner
         private void DoProfileAlign(CwAlignment aln, double[,] distMat, int[] prof1Weight, int[] prof2Weight)
         {
             int numSeqs = aln.NumSeqs;
+            Process?.Info("Start of Multiple Alignment\n");
             int p1 = aln.Profile1NumSeqs;
             var seqWeight = new int[numSeqs + 1];
             for (int i = 0; i < p1; i++)
@@ -742,6 +792,7 @@ public static partial class ClustalWAligner
                     seqWeight[j] = 1;
             }
             aln.Weights = seqWeight;   // Alignment::addSeqWeight: the sizes agree (numSeqs + 1)
+            Process?.Info("Aligning...");
             var group = new int[numSeqs + 1];
             for (int i = 1; i <= p1; i++)
                 group[i] = 1;
@@ -749,7 +800,8 @@ public static partial class ClustalWAligner
                 group[i] = 2;
             var aligned = new int[numSeqs + 1];
             Array.Fill(aligned, 1, 1, numSeqs);
-            RunProfileAlign(aln, distMat, group, aligned);
+            int score = RunProfileAlign(aln, distMat, group, aligned);
+            Process?.Info($"Sequences:{numSeqs}      Score:{score}");
         }
     }
 }

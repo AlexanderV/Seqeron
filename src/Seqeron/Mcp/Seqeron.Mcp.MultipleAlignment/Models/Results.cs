@@ -28,3 +28,11 @@ public record PoaResultDto(
     string Pir,
     string Clustal,
     string Stdout);
+
+/// <summary>EMBOSS emma: the alignment written by the program (the format of -outseq), the dendrogram of the guide tree, the text the program printed to the standard output (the transcript of ClustalW), the messages of the error stream and every other file the program wrote.</summary>
+public record EmmaResultDto(
+    string Alignment,
+    string Dendrogram,
+    string Stdout,
+    string[] Messages,
+    Dictionary<string, string> Files);

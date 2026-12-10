@@ -72,7 +72,7 @@ EXPECTED_COUNTS = {
     "sequence": 35,
     "parsers": 41,
     "alignment": 104,
-    "multiplealignment": 25,
+    "multiplealignment": 26,
     "alignmentconsensus": 1,
     "last": 3,
     "embossfeaturetools": 9,
@@ -91,7 +91,7 @@ EXPECTED_COUNTS = {
     "phylogenetics": 13,
     "population": 18,
 }
-EXPECTED_TOTAL = 793
+EXPECTED_TOTAL = 794
 
 BEGIN_MARK = "<!-- BEGIN generated: do not edit by hand -->"
 END_MARK = "<!-- END generated -->"

@@ -21,6 +21,12 @@ public sealed record EmbossRunEnvironment(DateTime? Now = null, int? Microsecond
     /// <summary>The data directory of the run (<c>EMBOSS_DATA</c>: where <c>ajDatafileNewInNameS</c> looks after the work directory and where <c>ajDatafileNewOutNameS</c> writes; a file by its path in the files of the run); null = the installation of EMBOSS 6.6.0 (<see cref="DefaultDataDirectory"/>).</summary>
     public string? DataDirectory { get; init; }
 
+    /// <summary>The process id of the run (<c>getpid</c>: <c>emma</c> names its temporary files by it, eight digits and a letter); null = the process id of this process.</summary>
+    public int? ProcessId { get; init; }
+
+    /// <summary>The external programs a run starts that are not in the <c>PATH</c> of the run (<c>emma</c> needs <c>clustalw</c>: without it the program dies at the start); null = all are found.</summary>
+    public IReadOnlyCollection<string>? MissingPrograms { get; init; }
+
     /// <summary>The data directory of the Debian / Ubuntu package <c>emboss-data</c> 6.6.0.</summary>
     public const string DefaultDataDirectory = "/usr/share/EMBOSS/data/";
 

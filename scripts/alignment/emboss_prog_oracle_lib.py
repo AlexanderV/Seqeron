@@ -135,7 +135,8 @@ def run(prog, args, files, work, timeout=8, env=None, timetoday=None, edata=Fals
 
 def valgrind_bad(prog, args, files, work, env=None, tolerate_underflow=False):
     """True when the run reads or writes invalid memory (valgrind -q reports an error): such a run has no defined result and is refused by the port"""
-    if not shutil.which('valgrind'):
+    valgrind = shutil.which('valgrind')
+    if not valgrind:
         return False
     for nme in os.listdir(work):
         path = os.path.join(work, nme)
@@ -145,7 +146,7 @@ def valgrind_bad(prog, args, files, work, env=None, tolerate_underflow=False):
             os.makedirs(os.path.join(work, os.path.dirname(k)), exist_ok=True)
         open(os.path.join(work, k), 'w', newline='\n', encoding='latin-1').write(v)
     try:
-        vg = subprocess.run(['valgrind', '-q', '--error-exitcode=99', prog, '-auto'] + args, cwd=work, capture_output=True, timeout=120, env=env, stdin=subprocess.DEVNULL)
+        vg = subprocess.run([valgrind, '-q', '--error-exitcode=99', prog, '-auto'] + args, cwd=work, capture_output=True, timeout=120, env=env, stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
         raise TimeoutError('valgrind did not finish: the row is dropped (a slow machine must not make a refusal)')
     if tolerate_underflow:

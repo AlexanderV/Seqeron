@@ -1,0 +1,193 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "emma",
+  "serverName": "MultipleAlignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "Seqeron.Genomics.Emboss.ProgressiveAlignment.EmbossProgressiveAlignmentPrograms.Emma",
+  "docRef": "Seqeron.Genomics.Emboss.ProgressiveAlignment/EmbossProgressiveAlignmentPrograms.Emma.cs",
+  "description": "EMBOSS 6.6.0 emma: the progressive multiple alignment of ClustalW 2.1 run through the EMBOSS interface. The sequences are written to a temporary FASTA file named by the process id (08d plus A), clustalw is run on it with the options of emma (guide tree in the file ...C, alignment as GCG MSF in ...B), the MSF alignment is read back and written in the format of the output (outputFormat, default the program's own: the extension aln of -outseq), the dendrogram is copied to dendoutfile (out.dnd), and the temporary files are removed (the alignment file stays when it cannot be read back). The standard output holds the whole transcript of ClustalW (Sequence format is Pearson, Sequence 1: name length, Start of Pairwise alignments, Aligning..., Sequences (i:j) Aligned. Score: n, Guide tree file created: [...], Start of Multiple Alignment, Aligning..., Group n: Sequences: n Score:n, Alignment Score n, CLUSTAL-Alignment file created [...]) followed by the alignment when the output is the standard output. Options: onlyDendrogram (-onlydend: only the guide tree), dendrogram = the text of a dendrogram to reuse (-dendreuse -dendfile; names as in the sequences), slowAlign (-slowalign, default true: full dynamic programming for the pairwise alignments; false = fast approximation with ktup, gapw, topdiags, window, noPercent), pairwise matrices pwMatrix (blosum, pam, gonnet, id, own with pairwiseDataFile text) and pwDnaMatrix (iub, clustalw, own), the multiple alignment matrices matrix (blosum, pam, gonnet, id, own with matrixFile text) and dnaMatrix (iub, clustalw, own), gap penalties pwGapOpen / pwGapExtend (pairwise) and gapOpen / gapExtend, endGaps, gapDist, noRGap, hgapRes, noHGap, maxDiv; values outside the minimum and maximum of the program are changed with the program's warning (in messages); the defaults ktup 1 / 2, gapw 3 / 5, topdiags 5 / 4, window 5 / 4 depend on the first sequence being protein or nucleotide. Fewer than two sequences end with the message of the program (error). Returns the alignment, the dendrogram, the standard output, the messages and the other files. VERIFICATION: standard output, error stream, exit status and every written file equal to the installed emma 6.6.0 (with clustalw 2.1) on 330 recorded runs (each run twice; 140 protein, 114 nucleotide, 152 fast pairwise, 41 only-dendrogram, 28 dendrogram reuse, every sequence format of seqret, the messages of the missing program and of fewer than two sequences); 2 of the runs end in invalid memory access of the program and are refused. B09 WP110, F417.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequences": {
+        "type": "string",
+        "description": "The sequences as text (any input format of seqret, e.g. FASTA); at least two sequences, or asis::TEXT."
+      },
+      "sequenceFormat": {
+        "type": "string",
+        "description": "The input format (-sformat); default: the program finds the format."
+      },
+      "qualifiers": {
+        "type": "string",
+        "description": "Sequence input qualifiers as typed after the sequence on the command line: -sbegin -send -sreverse, -slower -supper, -snucleotide -sprotein, -sid name, -sdbname db, -squick, -iquery query, -ioffset bytes."
+      },
+      "outputFormat": {
+        "type": "string",
+        "description": "Output format of the alignment (-osformat: fasta, msf, clustal, aln, phylip, ...); default: the format of the program (the extension aln)."
+      },
+      "outputQualifiers": {
+        "type": "string",
+        "description": "More output qualifiers as typed on the command line (-osextension, -osname, -osdirectory, -ossingle ...)."
+      },
+      "onlyDendrogram": {
+        "type": "boolean",
+        "description": "Only the guide tree: the alignment is not made for output (-onlydend)."
+      },
+      "dendrogram": {
+        "type": "string",
+        "description": "The text of a dendrogram (guide tree file, names as in the sequences) to reuse instead of the one ClustalW computes (-dendreuse -dendfile)."
+      },
+      "slowAlign": {
+        "type": "boolean",
+        "description": "Full dynamic-programming pairwise alignment (-slowalign, default true); false = the fast approximation (ktup, gapw, topdiags, window)."
+      },
+      "pwMatrix": {
+        "type": "string",
+        "description": "Pairwise protein matrix (-pwmatrix): blosum (default), pam, gonnet, id, own (then pairwiseDataFile)."
+      },
+      "pwDnaMatrix": {
+        "type": "string",
+        "description": "Pairwise nucleotide matrix (-pwdnamatrix): iub (default), clustalw, own (then pairwiseDataFile)."
+      },
+      "pairwiseDataFile": {
+        "type": "string",
+        "description": "The text of the matrix file for pwMatrix / pwDnaMatrix = own (-pairwisedatafile)."
+      },
+      "matrix": {
+        "type": "string",
+        "description": "Protein matrix of the multiple alignment (-matrix): blosum (default), pam, gonnet, id, own (then matrixFile)."
+      },
+      "dnaMatrix": {
+        "type": "string",
+        "description": "Nucleotide matrix of the multiple alignment (-dnamatrix): iub (default), clustalw, own (then matrixFile)."
+      },
+      "matrixFile": {
+        "type": "string",
+        "description": "The text of the matrix file for matrix / dnaMatrix = own (-mamatrixfile)."
+      },
+      "pwGapOpen": {
+        "type": "number",
+        "description": "Gap opening penalty of the pairwise alignments (-pwgapopen, default 10.0, minimum 0)."
+      },
+      "pwGapExtend": {
+        "type": "number",
+        "description": "Gap extension penalty of the pairwise alignments (-pwgapextend, default 0.1, minimum 0)."
+      },
+      "ktup": {
+        "type": "integer",
+        "description": "Word size of the fast pairwise alignment (-ktup, 0 to 4; default 1 protein, 2 nucleotide)."
+      },
+      "gapw": {
+        "type": "integer",
+        "description": "Gap penalty of the fast pairwise alignment (-gapw; default 3 protein, 5 nucleotide)."
+      },
+      "topDiags": {
+        "type": "integer",
+        "description": "Number of the best diagonals of the fast pairwise alignment (-topdiags; default 5 protein, 4 nucleotide)."
+      },
+      "window": {
+        "type": "integer",
+        "description": "Window size of the fast pairwise alignment (-window; default 5 protein, 4 nucleotide)."
+      },
+      "noPercent": {
+        "type": "boolean",
+        "description": "Scores of the fast pairwise alignment as absolute values instead of percentages (-nopercent)."
+      },
+      "gapOpen": {
+        "type": "number",
+        "description": "Gap opening penalty of the multiple alignment (-gapopen, default 10.0, minimum 0)."
+      },
+      "gapExtend": {
+        "type": "number",
+        "description": "Gap extension penalty of the multiple alignment (-gapextend, default 5.0, minimum 0)."
+      },
+      "endGaps": {
+        "type": "boolean",
+        "description": "Apply the gap penalties to end gaps (-endgaps, default true)."
+      },
+      "gapDist": {
+        "type": "integer",
+        "description": "Gap separation distance (-gapdist, default 8)."
+      },
+      "noRGap": {
+        "type": "boolean",
+        "description": "No residue-specific gap penalties (-norgap)."
+      },
+      "hgapRes": {
+        "type": "string",
+        "description": "Residues that get hydrophilic gap penalties (-hgapres, default GPSNDQEKR)."
+      },
+      "noHGap": {
+        "type": "boolean",
+        "description": "No hydrophilic gap penalties (-nohgap)."
+      },
+      "maxDiv": {
+        "type": "integer",
+        "description": "Percent identity of the sequences below which the sequences are delayed (-maxdiv, 0 to 100, default 30)."
+      },
+      "files": {
+        "type": "object",
+        "description": "More files by name (file name -> text) that the program may read (a matrix file named by a USA, @file)."
+      }
+    },
+    "required": [
+      "sequences"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "alignment": {
+        "type": "string"
+      },
+      "dendrogram": {
+        "type": "string"
+      },
+      "stdout": {
+        "type": "string"
+      },
+      "messages": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "files": {
+        "type": "object"
+      }
+    },
+    "required": [
+      "alignment",
+      "dendrogram",
+      "stdout",
+      "messages",
+      "files"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "The sequences cannot be empty"
+    },
+    {
+      "code": 1002,
+      "message": "The program died (fewer than two sequences, unknown matrix or format, missing matrix file) or the reference program ends in invalid memory access (refused)"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Four proteins aligned with the defaults",
+      "input": {
+        "sequences": ">a first\nMKVLAAGIVGLLLAA\n>b second\nMKVALAAGIVGLLAA\n>c third\nMRVLSAGILGLLLSA\n>d fourth\nMKVLAAGVVGLLLAA\n"
+      },
+      "output": {
+        "alignment": ">a\n-MKVLAAGIVGLLLAA\n>d\n-MKVLAAGVVGLLLAA\n>c\n-MRVLSAGILGLLLSA\n>b\nMKVALAAGIVGLLAA-\n",
+        "dendrogram": "(\na:0.00000,\n(\nb:0.30000,\nc:0.23333)\n:0.03333,\nd:0.06667);\n",
+        "stdout": "\n\n\n CLUSTAL 2.1 Multiple Sequence Alignments\n\n\nSequence type explicitly set to Protein\nSequence format is Pearson\nSequence 1: a             15 aa\nSequence 2: b             15 aa\nSequence 3: c             15 aa\nSequence 4: d             15 aa\nStart of Pairwise alignments\nAligning...\n\nSequences (1:2) Aligned. Score:  66\nSequences (1:3) Aligned. Score:  73\nSequences (1:4) Aligned. Score:  93\nSequences (2:3) Aligned. Score:  46\nSequences (2:4) Aligned. Score:  60\nSequences (3:4) Aligned. Score:  66\nGuide tree file created:   [XC]\n\nThere are 3 groups\nStart of Multiple Alignment\n\nAligning...\nGroup 1: Sequences:   2      Score:225\nGroup 2: Sequences:   3      Score:226\nGroup 3: Sequences:   4      Score:111\nAlignment Score 299\n\nGCG-Alignment file created      [XB]\n\n",
+        "messages": [],
+        "files": {}
+      }
+    }
+  ]
+}

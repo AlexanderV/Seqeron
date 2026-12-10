@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 793 MCP tools across 22 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 794 MCP tools across 22 servers. Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 793 | 793 |
-| Schema+Binding tests | 793 | 793 |
-| Docs (.md + .mcp.json) | 793 | 793 |
+| Gold-standard binding | 794 | 794 |
+| Schema+Binding tests | 794 | 794 |
+| Docs (.md + .mcp.json) | 794 | 794 |
 
 ## Per-server summary
 
@@ -38,7 +38,7 @@
 | EmbossSequenceFormats | Seqeron.Mcp.EmbossSequenceFormats | 43 | 43/43 | 43/43 | 43/43 | ✅ done |
 | AlignmentConsensus | Seqeron.Mcp.AlignmentConsensus | 1 | 1/1 | 1/1 | 1/1 | ✅ done |
 | Last | Seqeron.Mcp.Last | 3 | 3/3 | 3/3 | 3/3 | ✅ done |
-| MultipleAlignment | Seqeron.Mcp.MultipleAlignment | 25 | 25/25 | 25/25 | 25/25 | ✅ done |
+| MultipleAlignment | Seqeron.Mcp.MultipleAlignment | 26 | 26/26 | 26/26 | 26/26 | ✅ done |
 
 ## Per-tool ledger
 
@@ -421,36 +421,37 @@
 | 2 | `lastdb` | ☑ | ☑ | ☑ |
 | 3 | `lastal` | ☑ | ☑ | ☑ |
 
-### MultipleAlignment (Seqeron.Mcp.MultipleAlignment) — 25 tools
+### MultipleAlignment (Seqeron.Mcp.MultipleAlignment) — 26 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
-| 1 | `multiple_align_clustalw` | ☑ | ☑ | ☑ |
-| 2 | `multiple_align_consistency` | ☑ | ☑ | ☑ |
-| 3 | `multiple_align_iterative` | ☑ | ☑ | ☑ |
-| 4 | `multiple_align_progressive` | ☑ | ☑ | ☑ |
-| 5 | `multiple_align_tcoffee` | ☑ | ☑ | ☑ |
-| 6 | `clustalw_pairwise_align` | ☑ | ☑ | ☑ |
-| 7 | `clustalw_quick_pairwise_align` | ☑ | ☑ | ☑ |
-| 8 | `tcoffee_slow_pair_align` | ☑ | ☑ | ☑ |
-| 9 | `tcoffee_lalign_top_alignments` | ☑ | ☑ | ☑ |
-| 10 | `tcoffee_primary_library` | ☑ | ☑ | ☑ |
-| 11 | `tcoffee_guide_tree` | ☑ | ☑ | ☑ |
-| 12 | `tcoffee_ktup_similarity` | ☑ | ☑ | ☑ |
-| 13 | `clustalw_profile_align` | ☑ | ☑ | ☑ |
-| 14 | `clustalw_sequences_to_profile` | ☑ | ☑ | ☑ |
-| 15 | `clustalw_command` | ☑ | ☑ | ☑ |
-| 16 | `multiple_align_kalign` | ☑ | ☑ | ☑ |
-| 17 | `kalign_command` | ☑ | ☑ | ☑ |
-| 18 | `multiple_align_probcons` | ☑ | ☑ | ☑ |
+| 1 | `clustalw_command` | ☑ | ☑ | ☑ |
+| 2 | `clustalw_guide_tree` | ☑ | ☑ | ☑ |
+| 3 | `clustalw_pairwise_align` | ☑ | ☑ | ☑ |
+| 4 | `clustalw_profile_align` | ☑ | ☑ | ☑ |
+| 5 | `clustalw_quick_pairwise_align` | ☑ | ☑ | ☑ |
+| 6 | `clustalw_sequences_to_profile` | ☑ | ☑ | ☑ |
+| 7 | `emma` | ☑ | ☑ | ☑ |
+| 8 | `kalign_command` | ☑ | ☑ | ☑ |
+| 9 | `multiple_align_clustalw` | ☑ | ☑ | ☑ |
+| 10 | `multiple_align_consistency` | ☑ | ☑ | ☑ |
+| 11 | `multiple_align_iterative` | ☑ | ☑ | ☑ |
+| 12 | `multiple_align_kalign` | ☑ | ☑ | ☑ |
+| 13 | `multiple_align_poa` | ☑ | ☑ | ☑ |
+| 14 | `multiple_align_probcons` | ☑ | ☑ | ☑ |
+| 15 | `multiple_align_progressive` | ☑ | ☑ | ☑ |
+| 16 | `multiple_align_tcoffee` | ☑ | ☑ | ☑ |
+| 17 | `parse_alignment_text` | ☑ | ☑ | ☑ |
+| 18 | `poa_command` | ☑ | ☑ | ☑ |
 | 19 | `probcons_command` | ☑ | ☑ | ☑ |
-| 20 | `multiple_align_poa` | ☑ | ☑ | ☑ |
-| 21 | `poa_command` | ☑ | ☑ | ☑ |
-| 22 | `clustalw_guide_tree` | ☑ | ☑ | ☑ |
-| 23 | `tcoffee_blast_msa_library` | ☑ | ☑ | ☑ |
-| 24 | `tcoffee_tblastx_library` | ☑ | ☑ | ☑ |
-| 25 | `tcoffee_evaluate` | ☑ | ☑ | ☑ |
-| 26 | `parse_alignment_text` | ☑ | ☑ | ☑ |
+| 20 | `tcoffee_blast_msa_library` | ☑ | ☑ | ☑ |
+| 21 | `tcoffee_evaluate` | ☑ | ☑ | ☑ |
+| 22 | `tcoffee_guide_tree` | ☑ | ☑ | ☑ |
+| 23 | `tcoffee_ktup_similarity` | ☑ | ☑ | ☑ |
+| 24 | `tcoffee_lalign_top_alignments` | ☑ | ☑ | ☑ |
+| 25 | `tcoffee_primary_library` | ☑ | ☑ | ☑ |
+| 26 | `tcoffee_slow_pair_align` | ☑ | ☑ | ☑ |
+| 27 | `tcoffee_tblastx_library` | ☑ | ☑ | ☑ |
 
 ### Analysis (Seqeron.Mcp.Analysis) — 164 tools
 

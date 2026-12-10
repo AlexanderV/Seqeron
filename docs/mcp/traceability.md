@@ -531,6 +531,7 @@
 | multiple_align_tcoffee | Alignment | Seqeron.Genomics.TCoffee.TCoffeeAligner.MultipleAlignTCoffeeProgram | Alignment/Seqeron.Genomics.TCoffee.TCoffeeAligner.TCoffeeLibrary.cs#L446 | 0/0 | – | – | Build-Ready |
 | muscle_msa_command | Alignment | SequenceAligner.MuscleProfileAlign | Alignment/SequenceAligner.MuscleProgram.cs | 0/0 | – | – | Build-Ready |
 | clustalw_command | Alignment | ClustalWProgram.Run | Alignment/ClustalWProgram.cs | 0/0 | – | – | Build-Ready |
+| emma | Alignment | Seqeron.Genomics.Emboss.ProgressiveAlignment.EmbossProgressiveAlignmentPrograms.Emma | Seqeron.Genomics.Emboss.ProgressiveAlignment/EmbossProgressiveAlignmentPrograms.Emma.cs | 0/0 | – | – | Build-Ready |
 | multiple_align_kalign | Alignment | Seqeron.Genomics.Kalign.KalignAligner.KalignRun | Alignment/SequenceAligner.Kalign.cs | 0/0 | – | – | Build-Ready |
 | kalign_command | Alignment | KalignProgram.Run | Alignment/KalignProgram.cs | 0/0 | – | – | Build-Ready |
 | multiple_align_mafft | Alignment | SequenceAligner.RunMafft | Alignment/SequenceAligner.Mafft.cs | 0/0 | – | – | Build-Ready |

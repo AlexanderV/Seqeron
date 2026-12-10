@@ -22,6 +22,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "clustalw_profile_align",
         "clustalw_quick_pairwise_align",
         "clustalw_sequences_to_profile",
+        "emma",
         "kalign_command",
         "multiple_align_clustalw",
         "multiple_align_consistency",
