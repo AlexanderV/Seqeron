@@ -118,6 +118,24 @@ public static class EmbossOutPath
         return colon >= 0 ? t[(colon + 1)..] : t;
     }
 
+    /// <summary>
+    /// <c>acdSetOutfile</c> of the item <paramref name="item"/> (a text output file): the value, else <paramref name="defaultName"/>; an empty name is refused ("Output file is required"), <c>-odirectory</c> is put in front of a name without a directory,
+    /// and a file in a directory that does not exist cannot be opened (the program dies on the item).
+    /// </summary>
+    /// <exception cref="EmbossAcdDieException">The file cannot be used.</exception>
+    public static string OpenOutfile(EmbossAcdArgs a, string item, string defaultName, IReadOnlyDictionary<string, string> files)
+    {
+        string outfile = a.Raw(item) ?? defaultName;
+        if (outfile.Length == 0)
+            throw a.Die(item, "Error: Output file is required");
+        string odir = FixDirectory(a.RawAssoc(item, "odirectory"));
+        if (odir.Length > 0 && !outfile.Contains('/', StringComparison.Ordinal))
+            outfile = odir + outfile;
+        if (!DirectoryExists(EmbossReportArgs.ExistingDirectories(files), outfile))
+            throw a.Die(item, $"Warning: Failed to open output file '{outfile}' error:2 'No such file or directory'", $"Error: Unable to open file '{outfile}' for output");
+        return outfile;
+    }
+
     // acdInFileSave (the name of the first sequence, else the USA) + ajFilenameTrimAll + ajStrFmtLower, then ajStrFmtWord of acdOutFilename
     public static string DefaultBaseName(string seqName, string usa)
     {

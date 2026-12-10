@@ -51,14 +51,7 @@ public static partial class EmbossPairwisePrograms
             refseq = a.String("refseq", "0");
             plurality = a.FloatClamped("plurality", 50.0f, 0.0f, 100.0f, ctx);
             identity = a.FloatClamped("identity", 0.0f, 0.0f, 100.0f, ctx);
-            outfile = a.Raw("outfile") ?? EmbossOutPath.DefaultBaseName("", a.Raw("sequence") ?? "") + ".infoalign";
-            if (outfile.Length == 0)
-                throw a.Die("outfile", "Error: Output file is required");
-            string odir = EmbossOutPath.FixDirectory(a.RawAssoc("outfile", "odirectory"));
-            if (odir.Length > 0 && !outfile.Contains('/', StringComparison.Ordinal))
-                outfile = odir + outfile;
-            if (!EmbossOutPath.DirectoryExists(EmbossReportArgs.ExistingDirectories(files), outfile))
-                throw a.Die("outfile", $"Warning: Failed to open output file '{outfile}' error:2 'No such file or directory'", $"Error: Unable to open file '{outfile}' for output");
+            outfile = EmbossOutPath.OpenOutfile(a, "outfile", EmbossOutPath.DefaultBaseName("", a.Raw("sequence") ?? "") + ".infoalign", files);
             html = a.Bool("html", false);
             only = a.Bool("only", false);
             heading = a.Bool("heading", !only);

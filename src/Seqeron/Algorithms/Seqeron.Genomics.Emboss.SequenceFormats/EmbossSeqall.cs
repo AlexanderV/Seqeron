@@ -192,18 +192,20 @@ public sealed class EmbossSeqall
     /// <summary><c>ajSeqallGetseqBegin</c>: the start position of the stream in <paramref name="seq"/> (the sequence read last), 1 when none was set.</summary>
     public int GetSeqBegin(EmbossSeq seq)
     {
-        if (_begin == 0)
+        int begin = _begin != 0 ? _begin : seq.Begin;                     // the range of the stream, else the one of the sequence (after -sreverse it holds the reversed range)
+        if (begin == 0)
             return 1;
-        int jbegin = _begin > 0 ? _begin - 1 : _begin;
+        int jbegin = begin > 0 ? begin - 1 : begin;
         return 1 + EmbossInputSequence.PositionStart(seq.Seq.Length, 0, jbegin);
     }
 
     /// <summary><c>ajSeqallGetseqEnd</c>: the end position of the stream in <paramref name="seq"/>, its length when none was set.</summary>
     public int GetSeqEnd(EmbossSeq seq)
     {
-        if (_end == 0)
+        int end = _end != 0 ? _end : seq.End;
+        if (end == 0)
             return seq.Seq.Length;
-        int jend = _end > 0 ? _end - 1 : _end;
+        int jend = end > 0 ? end - 1 : end;
         return 1 + EmbossInputSequence.PositionStart(seq.Seq.Length, GetSeqBegin(seq) - 1, jend);
     }
 

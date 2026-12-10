@@ -33,6 +33,24 @@ public class EmbossPrograms_Oracle_Tests
         }
     }
 
+    // where two texts first differ (the index and a few characters of each)
+    private static string FirstDifference(string actual, string expected)
+    {
+        int k = 0;
+        while (k < actual.Length && k < expected.Length && actual[k] == expected[k])
+            k++;
+        string Around(string t) => t.Substring(Math.Max(0, k - 20), Math.Min(t.Length, k + 30) - Math.Max(0, k - 20)).Replace("\n", "|");
+        return $"{k}: '{Around(actual)}' expected '{Around(expected)}'";
+    }
+
+    private static string FilesDifference(IReadOnlyDictionary<string, string> actual, IReadOnlyDictionary<string, string> expected)
+    {
+        foreach (var (name, text) in expected)
+            if (actual.TryGetValue(name, out string? got) && got != text)
+                return $": {name} differs at {FirstDifference(got, text)}";
+        return "";
+    }
+
     [TestCaseSource(nameof(Programs))]
     public void Program_EqualsTheInstalledProgram_AllRows(string program)
     {
@@ -79,11 +97,11 @@ public class EmbossPrograms_Oracle_Tests
                 if (r.ExitCode != rc)
                     why = $"exit status {r.ExitCode} expected {rc}";
                 else if (r.Stdout != j.GetProperty("out").GetString())
-                    why = "standard output differs";
+                    why = "standard output differs at " + FirstDifference(r.Stdout, j.GetProperty("out").GetString()!);
                 else if (r.Stderr != j.GetProperty("err").GetString())
                     why = $"error stream '{r.Stderr.Replace("\n", "|")}' expected '{j.GetProperty("err").GetString()!.Replace("\n", "|")}'";
                 else if (!expectedFiles.SequenceEqual(new SortedDictionary<string, string>(r.Files.ToDictionary(k => k.Key, k => k.Value), StringComparer.Ordinal)))
-                    why = $"files {string.Join(",", r.Files.Keys)} expected {string.Join(",", expectedFiles.Keys)} (or their text differs)";
+                    why = $"files {string.Join(",", r.Files.Keys)} expected {string.Join(",", expectedFiles.Keys)} (or their text differs{FilesDifference(r.Files, expectedFiles)})";
                 if (why.Length > 0)
                     failures.Add($"{id}: {why}");
                 else
@@ -100,7 +118,7 @@ public class EmbossPrograms_Oracle_Tests
             }
             catch (Exception e)
             {
-                failures.Add($"{id}: {e.GetType().Name}: {e.Message}");
+                failures.Add($"{id}: {e.GetType().Name}: {e.Message}{(e is InvalidOperationException ? "" : e.StackTrace?.Split('\n')[0])}");
             }
         }
 

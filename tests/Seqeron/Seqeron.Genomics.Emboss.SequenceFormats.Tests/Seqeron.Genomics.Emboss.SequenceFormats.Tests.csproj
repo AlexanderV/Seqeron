@@ -91,6 +91,7 @@
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_dbtell_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_degapseq_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_drfinddata_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_einverted_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_extractalign_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_extractseq_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_getorf_oracle.jsonl.gz" />
@@ -111,6 +112,7 @@
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_notseq_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_nthseq_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_nthseqset_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_palindrome_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_pasteseq_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_patmatdb_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_patmatmotifs_oracle.jsonl.gz" />

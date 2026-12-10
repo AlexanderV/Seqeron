@@ -33,6 +33,7 @@ public sealed class AcdCommandLine
     private AcdItem? _masterQual;
     private readonly Dictionary<AcdItem, string> _values = new(ReferenceEqualityComparer.Instance);
     private readonly List<string> _warnings = [];
+    private readonly HashSet<int> _paramSet = [];     // acdParamSet: the parameters (1-based) a qualifier or a positional token set
 
     /// <summary>Starts a resolution after the sequence parameters of <paramref name="profile"/> were given positionally (the last one is the master of the qualifiers that follow).</summary>
     public AcdCommandLine(AcdProfile profile)
@@ -117,7 +118,15 @@ public sealed class AcdCommandLine
             string? cq = i + 1 < tokens.Count ? tokens[i + 1] : null;
             int j = IsQual(cp, cq, out int jparam, out string qual, out string noqual, out string value, out int number, out string master, out AcdItem? acd);
             if (j == 0)
-                throw Die($"Unexpected argument '{cp}': the text takes qualifiers of the sequence inputs only (for example -sbegin1 3 -sreverse2).");
+            {
+                // not a qualifier: a parameter (the first one that no qualifier set yet; a text with no such parameter left is refused: "Too many parameters")
+                ParseParameter(cp);
+                i++;
+                continue;
+            }
+
+            if (jparam > 0)
+                _paramSet.Add(jparam);
             // acdFindQualDetail dies (Unknown qualifier) if acd is not set, so acd is set here
             _values[acd!] = value;
             Save(acd!, qual, noqual, value, number, master);
@@ -134,6 +143,32 @@ public sealed class AcdCommandLine
 
             i += j;
         }
+    }
+
+    // acdArgsParse for a token that is no qualifier: acdNextParam(0) (the first parameter no qualifier set yet) and acdIsParam; a missing value (an empty token) is ignored, as the library does: the parameter is set to the empty value
+    private void ParseParameter(string cp)
+    {
+        int iparam = 0;
+        while (iparam < _profile.ParamCount && _paramSet.Contains(iparam + 1))
+            iparam++;
+        if (iparam >= _profile.ParamCount)
+            throw Die($"Argument '{cp}' : Too many parameters {iparam}/{_profile.ParamCount}");
+        iparam++;
+        var acd = _profile.List.First(x => x.IsParam && x.PNum == iparam);
+        if (cp.Length > 0)
+            _masterQual = acd.Assoc.Count > 0 ? acd : null;
+        _values[acd] = cp;
+        _paramSet.Add(iparam);
+        int before = _saved.Length;
+        _saved.Append(" [-").Append(acd.Name).Append("] ");
+        bool isWord = cp.Length > 0 && !cp.Any(char.IsWhiteSpace) && cp.IndexOfAny(['*', '?', '[', ']', '{', '}', '|', '!', '&', '^']) < 0;
+        if (cp.Length == 0)
+            _saved.Append("\"\"");
+        else if (isWord)
+            _saved.Append(cp);
+        else
+            _saved.Append('"').Append(cp).Append('"');
+        _entries.Add(_saved.ToString(before + 1, _saved.Length - before - 1));
     }
 
     // ---- name parsing ---------------------------------------------------------------------------------------------------------

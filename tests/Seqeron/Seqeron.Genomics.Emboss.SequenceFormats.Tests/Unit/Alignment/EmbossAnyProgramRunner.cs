@@ -5,6 +5,7 @@
 using Seqeron.Genomics.Emboss.Motifs;
 using Seqeron.Genomics.Emboss.OpenReadingFrames;
 using Seqeron.Genomics.Emboss.PairwiseAlignment;
+using Seqeron.Genomics.Emboss.Repeats;
 
 namespace Seqeron.Genomics.Tests.Unit.Alignment;
 
@@ -19,6 +20,8 @@ internal static class EmbossAnyProgramRunner
             return EmbossOrfProgramRunner.Run(program, args, files, environment);
         if (EmbossPairwiseProgramRunner.ProgramNames.Contains(program))
             return EmbossPairwiseProgramRunner.Run(program, args, files, environment);
+        if (EmbossRepeatProgramRunner.ProgramNames.Contains(program))
+            return EmbossRepeatProgramRunner.Run(program, args, files, environment);
         return EmbossProgramRunner.Run(program, args, files, environment);
     }
 }

@@ -62,6 +62,10 @@
     <EmbeddedResource Include="TestData\Analysis\seqmatchall_oracle.tsv.gz" />
     <EmbeddedResource Include="TestData\Analysis\palindrome_gap0_oracle.tsv" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Analysis\tandem_oracle.tsv" Link="TestData\Analysis\tandem_oracle.tsv" />
+    <!-- B09 WP110c (F425): palindrome on A/C/G/T sequences, the options of the exact-stem model (360 rows, scripts/alignment/generate_emboss_prog_wp110c_oracle.py palindrome_acgt). -->
+    <EmbeddedResource Include="TestData\Alignment\palindrome_acgt_oracle.jsonl.gz" />
+    <!-- B09 WP110c (F425): the palindrome program oracle (all options) of the SequenceFormats tests, linked, not copied. -->
+    <EmbeddedResource Include="..\Seqeron.Genomics.Emboss.SequenceFormats.Tests\TestData\Alignment\emboss_prog_palindrome_oracle.jsonl.gz" Link="TestData\Alignment\emboss_prog_palindrome_oracle.jsonl.gz" />
   </ItemGroup>
 
   <ItemGroup>
