@@ -91,7 +91,13 @@ public static partial class EmbossMotifPrograms
         // measured on consambig 6.6.0: -snucleotide forces a nucleotide set, but -sprotein does not make a nucleotide-looking set protein: the set type is the type of the first sequence
         bool nucleotide = residueType == ConsensusResidueType.Nucleotide || EmbossSequenceReader.IsNucleotide(rows[0]);
         var chars = NormalizedAlignmentChars(rows, residueType, residueType == ConsensusResidueType.Nucleotide, nameof(alignedSequences));
-        int mlen = rows[0].Length;
+        return AmbiguousColumns(chars, nucleotide);
+    }
+
+    /// <summary>The column loop of <c>ajAlignConsAmbigNuc</c> / <c>ajAlignConsAmbigProt</c> followed by <c>ajSeqSetNuc</c> of the consensus, on rows in the state of the sequence set (upper case, one character per column).</summary>
+    internal static string AmbiguousColumns(IReadOnlyList<IReadOnlyList<char>> chars, bool nucleotide)
+    {
+        int mlen = chars.Count == 0 ? 0 : chars[0].Count;
         var consensus = new StringBuilder(mlen);
         for (int k = 0; k < mlen; k++)
         {
@@ -99,10 +105,10 @@ public static partial class EmbossMotifPrograms
                 AlignmentCancellation.ThrowIfRequested();
             int union = 0;
             bool gap = false;
-            for (int s = 0; s < chars.Length; s++)
+            for (int s = 0; s < chars.Count; s++)
             {
                 char c = chars[s][k];
-                gap |= c == '-';
+                gap |= c is '-' or ' ';
                 union |= nucleotide ? NucleotideBits(c) : AminoBits(c);
             }
 
@@ -116,6 +122,61 @@ public static partial class EmbossMotifPrograms
 
         return consensus.ToString();
     }
+
+    /// <summary>
+    /// <c>consambig</c> of EMBOSS 6.6.0 as a command-line program (<c>emboss/consambig.c</c>; B09 WP109, F413): the aligned set is read (padded to the longest), at least two sequences are needed
+    /// (<c>ajFatal</c> "Insufficient sequences"), the members are put in upper case and the ambiguity consensus (<see cref="AmbiguousColumns"/>) is written as one sequence named <c>-name</c>,
+    /// or, when <c>-name</c> is not given, as the name of the set.
+    /// </summary>
+    internal static EmbossRunResult Consambig(EmbossAcdArgs a, IReadOnlyDictionary<string, string> files)
+    {
+        var ctx = EmbossProgramBase.Context("consambig");
+        ctx.InputType ??= "gapany";
+        EmbossSeqset? set;
+        EmbossOutseqOptions outOptions;
+        string? name;
+        try
+        {
+            set = EmbossSeqset.Read("consambig", a.Raw("sequence") ?? "", files, a.Sequence("sequence"), ctx, "gapany", aligned: true);
+            if (set is null)
+                return EmbossProgramBase.Died(ctx, "sequence");
+            outOptions = a.Seqout("outseq", a.Raw("sequence") ?? "") with { ExistingDirectories = EmbossReportArgs.ExistingDirectories(files) };
+            name = a.String("name", "");
+        }
+        catch (EmbossAcdDieException e)
+        {
+            return EmbossProgramBase.Died(ctx, e);
+        }
+
+        var stream = new EmbossSeqoutStream("consambig", ctx, outOptions, null);
+        if (stream.OpenFailed)
+            return EmbossRunResults.From(stream.DiedOutput());
+        int nseqs = set.Seqs.Count;
+        if (nseqs < 2)
+        {
+            var fatal = EmbossProgramBase.Fatal(ctx, $"\n   EMBOSS An error in consambig.c at line 65:\nInsufficient sequences ({nseqs}) to create a matrix");
+            return outOptions.Single || StdoutName(outOptions.OutSeq) ? fatal : fatal with { Files = new Dictionary<string, string> { [EmbossOutPath.Combine(EmbossOutPath.FixDirectory(outOptions.Directory), OutName(outOptions.OutSeq))] = "" } };
+        }
+
+        bool nucleotide = set.IsNuc;
+        var rows = set.Seqs.Select(s => (IReadOnlyList<char>)s.SeqText.ToUpperInvariant().ToCharArray()).ToList();
+        string cons = AmbiguousColumns(rows, nucleotide);
+        var seqo = EmbossProgramBase.NewSeq(name ?? "", "", cons, "");
+        if (nucleotide)
+            seqo.SetNuc();
+        else
+            seqo.SetProt();
+        stream.Write(seqo);
+        return EmbossRunResults.From(stream.Close());
+    }
+
+    private static string OutName(string usa)
+    {
+        int c = usa.IndexOf("::", StringComparison.Ordinal);
+        return c >= 0 ? usa[(c + 2)..] : usa;
+    }
+
+    private static bool StdoutName(string usa) => OutName(usa) == "stdout";
 
     private static char NucleotideLetter(int union) => "XACMGRSVTWYHKDBN"[union]; // iubbases of ajbase.c, indexed by the OR-ed code 0..15
 

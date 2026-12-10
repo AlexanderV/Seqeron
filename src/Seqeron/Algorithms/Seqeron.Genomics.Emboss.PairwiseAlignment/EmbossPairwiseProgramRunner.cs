@@ -11,6 +11,11 @@ public static class EmbossPairwiseProgramRunner
     {
         ["wordfinder"] = EmbossPairwisePrograms.Wordfinder,
         ["plotcon"] = EmbossPairwisePrograms.Plotcon,
+        ["aligncopy"] = EmbossPairwisePrograms.Aligncopy,
+        ["aligncopypair"] = EmbossPairwisePrograms.Aligncopypair,
+        ["infoalign"] = EmbossPairwisePrograms.Infoalign,
+        ["cons"] = EmbossPairwisePrograms.Cons,
+        ["tranalign"] = EmbossPairwisePrograms.Tranalign,
     };
 
     /// <summary>The programs of this assembly that can be run.</summary>

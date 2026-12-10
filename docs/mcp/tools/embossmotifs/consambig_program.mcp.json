@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "consambig_program",
+  "serverName": "EmbossMotifs",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "Seqeron.Genomics.Emboss.Motifs.EmbossMotifPrograms.Consambig",
+  "docRef": "Seqeron.Genomics.Emboss.Motifs/EmbossMotifPrograms.AmbiguousConsensus.cs",
+  "description": "EMBOSS 6.6.0 consambig as the PROGRAM runs it: reads an alignment in any input format of seqret (so -sbegin / -send, -snucleotide / -sprotein, names and the sequence output format are those of the program) and writes the ambiguity-code consensus (per column the residue codes OR-ed: nucleotides R = A|G ... N = any, amino acids B = D|N, Z = E|Q, J = I|L, X = all; a column of gaps only gives a gap) as one sequence named name (default the name of the input) in outputFormat. Fewer than two sequences end with the program's 'Insufficient sequences (N) to create a matrix'. The tool consambig is the same computation on bare sequences. VERIFICATION: standard output, error stream, exit status and written files equal to the installed consambig 6.6.0 on 298 of 300 recorded runs (2 end in a signal of the program: refused), every input format of seqret, ranges, output formats. B09 WP109, F413.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequences": {
+        "type": "string",
+        "description": "The text of the alignment (any input format of seqret), or sequences as text; at least two sequences."
+      },
+      "name": {
+        "type": "string",
+        "description": "The name of the consensus sequence (-name)."
+      },
+      "sequenceFormat": {
+        "type": "string",
+        "description": "The input format (-sformat); default: the program finds the format."
+      },
+      "qualifiers": {
+        "type": "string",
+        "description": "Sequence input qualifiers as typed after the sequence on the command line: -sbegin -send -sreverse, -slower -supper -snucleotide -sprotein -scircular, -sid name, -sdbname db, -squick, -iquery query, -ioffset bytes."
+      },
+      "outputFormat": {
+        "type": "string",
+        "description": "The sequence output format (-osformat): fasta (default), embl, genbank, gcg, nbrf, ig, raw, msf, clustal, phylip, nexus, ... every format of seqret.",
+        "default": "fasta"
+      },
+      "files": {
+        "type": "object",
+        "description": "More files by name (file name -> text) that the program may read (a file named by a USA, @file)."
+      }
+    },
+    "required": [
+      "sequences"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "text": {
+        "type": "string",
+        "description": "The text of the main output of the program."
+      },
+      "files": {
+        "type": "object",
+        "description": "The other files the program wrote, by name."
+      },
+      "messages": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "What the library printed on the error stream (warnings and errors)."
+      }
+    },
+    "required": [
+      "text",
+      "files",
+      "messages"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "The sequences cannot be empty"
+    },
+    {
+      "code": 1002,
+      "message": "The program died: the messages of the library, or an input on which the reference program ends in a signal (refused)"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Ambiguity consensus of three aligned nucleotide sequences",
+      "input": {
+        "sequences": ">x\nACGT-ACGTAGG\n>y\nACGTTACGTAGG\n>z\nACCT-ACGTAGC\n"
+      },
+      "output": {
+        "text": ">EMBOSS_001\nACSTtACGTAGS\n",
+        "files": {},
+        "messages": []
+      }
+    }
+  ]
+}

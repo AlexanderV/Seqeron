@@ -5,6 +5,15 @@
 #include <time.h>
 #include <sys/time.h>
 #include <dlfcn.h>
+#include <unistd.h>
+/* getpid() returns $FAKE_PID when it is set (emma names its temporary files by the process id); without it the real process id. */
+pid_t getpid(void)
+{
+    const char *p = getenv("FAKE_PID");
+    if (p) return (pid_t) atol(p);
+    pid_t (*real)(void) = (pid_t (*)(void)) dlsym(RTLD_NEXT, "getpid");
+    return real();
+}
 time_t time(time_t *t)
 {
     const char *e = getenv("FAKE_EPOCH");

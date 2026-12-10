@@ -9,6 +9,7 @@ public static class EmbossMotifProgramRunner
 {
     private static readonly Dictionary<string, Func<EmbossAcdArgs, IReadOnlyDictionary<string, string>, EmbossRunResult>> Programs = new(StringComparer.Ordinal)
     {
+        ["consambig"] = EmbossMotifPrograms.Consambig,
         ["marscan"] = EmbossMotifPrograms.Marscan,
         ["patmatdb"] = EmbossMotifPrograms.Patmatdb,
         ["patmatmotifs"] = EmbossMotifPrograms.Patmatmotifs,

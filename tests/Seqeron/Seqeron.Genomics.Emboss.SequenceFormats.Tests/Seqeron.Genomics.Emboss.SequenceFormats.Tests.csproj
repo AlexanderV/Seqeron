@@ -82,13 +82,19 @@
 
   <ItemGroup>
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Alignment\msa_stats_oracle.tsv" Link="TestData\Alignment\msa_stats_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_aligncopy_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_aligncopypair_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_checktrans_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_cons_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_consambig_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_cutseq_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_dbtell_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_degapseq_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_drfinddata_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_extractalign_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_extractseq_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_getorf_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_infoalign_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_infoseq_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_listor_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_makenucseq_oracle.jsonl.gz" />
@@ -121,6 +127,7 @@
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_skipseq_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_splitter_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_tcode_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Alignment\emboss_prog_tranalign_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_transeq_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_trimest_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Alignment\emboss_prog_trimseq_oracle.jsonl.gz" />

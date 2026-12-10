@@ -65,6 +65,7 @@ public sealed class EmbossAlignmentWriter
             case "phylipnon": format = EmbossAlignFormat.Phylipnon; return true;
             case "selex": format = EmbossAlignFormat.Selex; return true;
             case "treecon": format = EmbossAlignFormat.Treecon; return true;
+            case "debug": format = EmbossAlignFormat.Debug; return true;
             case "markx0": format = EmbossAlignFormat.Markx0; return true;
             case "markx1": format = EmbossAlignFormat.Markx1; return true;
             case "markx2": format = EmbossAlignFormat.Markx2; return true;
@@ -116,7 +117,12 @@ public sealed class EmbossAlignmentWriter
         ThrowIfClosed();
         if (alignments.Count == 0)
             return this;
-        var data = alignments.Select(a => new Pair(a, _o)).ToList();
+        WriteData(alignments.Select(a => new Pair(a, _o)).ToList());
+        return this;
+    }
+
+    private void WriteData(List<Pair> data)
+    {
         switch (_format)
         {
             case EmbossAlignFormat.Unknown:
@@ -140,14 +146,13 @@ public sealed class EmbossAlignmentWriter
             case EmbossAlignFormat.Score: WriteScore(data); break;
             case EmbossAlignFormat.Sam: WriteSam(data); break;
             case EmbossAlignFormat.TCoffee: WriteTCoffee(data); break;
+            case EmbossAlignFormat.Debug: WriteTrace(data); break;
             default:
                 // the sequence-style formats write the rows of the first alignment (alignWriteSeqformat(thys, 0, ...))
                 _seqOnly = true;
                 WriteSeqFormat(data[0].Rows);
                 break;
         }
-
-        return this;
     }
 
     /// <summary>
@@ -155,34 +160,55 @@ public sealed class EmbossAlignmentWriter
     /// The pair-markup formats take at most two rows: the program refuses them with the message of the exception.
     /// </summary>
     /// <exception cref="ArgumentException">A pair-markup format of more than two rows.</exception>
-    public EmbossAlignmentWriter Write(EmbossMultiAlignment alignment)
+    public EmbossAlignmentWriter Write(EmbossMultiAlignment alignment) => Write([alignment]);
+
+    /// <summary>
+    /// One <c>ajAlignWrite</c> of several alignments of any number of rows (<c>aligncopypair</c>: one per pair of sequences): the sequence-style formats write the first alignment only, the matrix of the statistics is chosen once, by the first sequence of the first alignment.
+    /// </summary>
+    public EmbossAlignmentWriter Write(IReadOnlyList<EmbossMultiAlignment> alignments)
     {
-        ArgumentNullException.ThrowIfNull(alignment);
+        ArgumentNullException.ThrowIfNull(alignments);
         ThrowIfClosed();
-        int n = alignment.Rows.Count;
-        if (n < 2)
-            throw new ArgumentException("An alignment has at least two rows.", nameof(alignment));
-        if (n > 2 && IsPairFormat(_format))
-            throw new ArgumentException($"Alignment format {FormatName(_format)} specifies at most 2 sequences, alignment has {n}", nameof(alignment));
-        var d = new Pair(alignment, _o);
+        if (alignments.Count == 0)
+            return this;
+        var data = new List<Pair>();
+        foreach (var alignment in alignments)
+        {
+            int n = alignment.Rows.Count;
+            if (n < 1)
+                throw new ArgumentException("An alignment has at least one row.", nameof(alignments));
+            if (n > 2 && IsPairFormat(_format))
+                throw new ArgumentException($"Alignment format {FormatName(_format)} specifies at most 2 sequences, alignment has {n}", nameof(alignments));
+            data.Add(new Pair(alignment, _o, data.Count > 0 ? data[0].Matrix : null));
+        }
+
+        WriteData(data);
+        return this;
+    }
+
+    /// <summary>
+    /// One <c>ajAlignWrite</c> of an alignment that holds no data (<c>aligncopypair</c> of fewer than two sequences: <c>Nseqs</c> is 0): the formats that write something before they look at the data (the header of <c>match</c>, <c>srs</c> and <c>srspair</c>,
+    /// the <c>@HD</c> and <c>@PG</c> lines of SAM, the count of T-Coffee, the head of the <c>debug</c> trace) write it, the others nothing. The sequence-style formats dereference NULL in the reference and are refused by the caller.
+    /// </summary>
+    public EmbossAlignmentWriter WriteNone()
+    {
+        ThrowIfClosed();
         switch (_format)
         {
-            case EmbossAlignFormat.Unknown:
-            case EmbossAlignFormat.Multiple:
-            case EmbossAlignFormat.Simple:
-                WriteSimple([d]);
-                break;
             case EmbossAlignFormat.Srs:
-                WriteSrs([d], false);
+            case EmbossAlignFormat.SrsPair:
+            case EmbossAlignFormat.Match:
+                WriteHeader(null);
+                break;
+            case EmbossAlignFormat.Sam:
+                WriteSam([]);
                 break;
             case EmbossAlignFormat.TCoffee:
-                WriteTCoffee([d]);
-                break;
-            default:
-                if (IsPairFormat(_format))
-                    throw new NotSupportedException($"The format '{FormatName(_format)}' of {n} rows is not ported.");
                 _seqOnly = true;
-                WriteSeqFormat(d.Rows);
+                _out.Append("0\n! SEQ_1_TO_N\n");
+                break;
+            case EmbossAlignFormat.Debug:
+                WriteTrace([]);
                 break;
         }
 
@@ -223,7 +249,7 @@ public sealed class EmbossAlignmentWriter
         if (!_closed)
         {
             _closed = true;
-            if (!_seqOnly && HasHeader(_format))
+            if (!_seqOnly && (HasHeader(_format) || _format == EmbossAlignFormat.Debug))
                 WriteTail();
         }
 
@@ -258,13 +284,15 @@ public sealed class EmbossAlignmentWriter
         public readonly string Marks;     // | : . and blank, the pair-markup of the simple format
 
         /// <summary>An alignment of three or more rows (<c>aligncopy</c>): the statistics and the markup come from <c>alignConsStats</c>.</summary>
-        public Pair(EmbossMultiAlignment m, EmbossAlignOptions o)
+        /// <summary>The matrix the statistics used (the one <c>alignConsStats</c> chose for the first alignment stays for the following).</summary>
+        public SubstitutionMatrix? Matrix;
+
+        public Pair(EmbossMultiAlignment m, EmbossAlignOptions o, SubstitutionMatrix? decided = null)
         {
             Seq = [.. m.Rows.Select(Standardize)];
             int n = Seq.Length;
             Row = new string[n];
             Start = new int[n];
-            Array.Fill(Start, 1);
             End = new int[n];
             Len = new int[n];
             Offset = new int[n];
@@ -273,22 +301,24 @@ public sealed class EmbossAlignmentWriter
             for (int i = 0; i < n; i++)
             {
                 Row[i] = Seq[i].Row;
-                End[i] = Row[i].Length;
+                Start[i] = Seq[i].Start > 0 ? Seq[i].Start : 1;
+                End[i] = Seq[i].End > 0 ? Seq[i].End : Row[i].Length;
                 Offset[i] = Seq[i].Offset;
                 Offend[i] = Seq[i].Offend;
                 Rev[i] = Seq[i].Reversed;
-                Len[i] = Row[i].Length + Offset[i] + Offend[i] - Row[i].Count(c => GapChars.Contains(c));
+                Len[i] = Seq[i].Len >= 0 ? Seq[i].Len : Row[i].Length + Offset[i] + Offend[i] - Row[i].Count(c => GapChars.Contains(c));
             }
 
-            if (Row.Any(r => r.Length != Row[0].Length))
+            if (Row.Any(r => r.Length != (m.LenAli > 0 ? m.LenAli : Row[0].Length)) && Seq.Any(x => x.Raw is null))
                 throw new ArgumentException("The aligned rows must have equal length.", nameof(m));
             ScoreText = "";
             ExtraSubHeader = "";
-            bool nucleotide = IsNuc(Row[0]);
-            var matrix = o.Matrix ?? SubstitutionMatrix.Get(nucleotide ? "EDNAFULL" : "EBLOSUM62");
+            bool nucleotide = IsNucSeq(Seq[0], Row[0]);
+            var matrix = o.Matrix ?? decided ?? SubstitutionMatrix.Get(nucleotide ? "EDNAFULL" : "EBLOSUM62");
+            Matrix = matrix;
             DefaultMatrix = o.Matrix is null ? MatrixFileName(matrix) : "";
-            var st = EmbossAlignmentConsensus.Calculate(Row, [.. Seq.Select(x => (float)x.Weight)], matrix);
-            LenAli = Row[0].Length;
+            var st = EmbossAlignmentConsensus.Calculate([.. Seq.Select(x => x.Raw ?? x.Row)], [.. Seq.Select(x => (float)x.Weight)], matrix);
+            LenAli = m.LenAli > 0 ? m.LenAli : Row[0].Length;
             NumId = st.Identical;
             NumSim = st.Similar;
             NumGap = st.Gaps;
@@ -299,7 +329,7 @@ public sealed class EmbossAlignmentWriter
         {
             Seq = [Standardize(a.First), Standardize(a.Second)];
             Row = new string[2];
-            Start = [1, 1];
+            Start = new int[2];
             End = new int[2];
             Len = new int[2];
             Offset = new int[2];
@@ -308,11 +338,12 @@ public sealed class EmbossAlignmentWriter
             for (int i = 0; i < 2; i++)
             {
                 Row[i] = Seq[i].Row;
-                End[i] = Row[i].Length;
+                Start[i] = Seq[i].Start > 0 ? Seq[i].Start : 1;
+                End[i] = Seq[i].End > 0 ? Seq[i].End : Row[i].Length;
                 Offset[i] = Seq[i].Offset;
                 Offend[i] = Seq[i].Offend;
                 Rev[i] = Seq[i].Reversed;
-                Len[i] = Row[i].Length + Offset[i] + Offend[i] - Row[i].Count(c => GapChars.Contains(c));
+                Len[i] = Seq[i].Len >= 0 ? Seq[i].Len : Row[i].Length + Offset[i] + Offend[i] - Row[i].Count(c => GapChars.Contains(c));
             }
 
             if (Row[0].Length != Row[1].Length)
@@ -369,6 +400,12 @@ public sealed class EmbossAlignmentWriter
         }
     }
 
+    /// <summary><c>ajSeqGapStandard</c> of a residue string: every gap character becomes <c>-</c>.</summary>
+    public static string StandardizeGaps(string text) => string.Concat(text.Select(c => GapChars.Contains(c) ? '-' : c));
+
+    /// <summary><c>ajSeqCountGaps</c>.</summary>
+    public static int CountGaps(string text) => text.Count(c => GapChars.Contains(c));
+
     private static EmbossAlignedSequence Standardize(EmbossAlignedSequence s)
     {
         var sb = new StringBuilder(s.Row.Length);
@@ -384,6 +421,9 @@ public sealed class EmbossAlignmentWriter
                 return false;
         return true;
     }
+
+    // ajSeqIsNuc: the type of the sequence when it has one, else its residues
+    private static bool IsNucSeq(EmbossAlignedSequence s, string row) => s.Type.Length > 0 ? s.Type[0] == 'N' : IsNuc(row);
 
     private static bool IsNuc(string row) => EmbossSequenceReader.IsNucleotide(row);
 
@@ -431,7 +471,10 @@ public sealed class EmbossAlignmentWriter
 
     private string SeqName(EmbossAlignedSequence s) => _o.ShowUsa ? s.Usa : s.Name;
 
-    private void WriteHeader(Pair d)
+    // the names of the two sequences of one printf: ajSeqGetUsaS returns the one static string of seqMakeUsa when the sequence has no USA of its own, the arguments are evaluated right to left, so both show the first
+    private string SecondName(EmbossAlignedSequence first, EmbossAlignedSequence second) => _o.ShowUsa && _o.TemporaryUsa ? first.Usa : SeqName(second);
+
+    private void WriteHeader(Pair? d)
     {
         if (!HasHeader(_format))
             return;
@@ -443,15 +486,15 @@ public sealed class EmbossAlignmentWriter
             o.Append("# Rundate: ").Append(ReportDate()).Append('\n');
             o.Append("# Commandline: ").Append(_o.Program).Append('\n');
             if (_o.CommandLine.Count > 0)
-                o.Append("#    ").Append(string.Join("\n#    ", _o.CommandLine)).Append('\n');
-            o.Append("# Align_format: ").Append(FormatName(_format)).Append('\n');
+                o.Append("#    ").Append(string.Join("\n", _o.CommandLine).Replace("\n", "\n#    ")).Append('\n');
+            o.Append("# Align_format: ").Append(_o.FormatString.Length > 0 ? _o.FormatString : FormatName(_format)).Append('\n');
             o.Append("# Report_file: ").Append(_o.ReportFile).Append('\n');
             o.Append("########################################\n");
         }
 
         o.Append("\n#=======================================\n#\n");
-        o.Append("# Aligned_sequences: ").Append(d.Seq.Length).Append('\n');
-        for (int i = 0; i < d.Seq.Length; i++)
+        o.Append("# Aligned_sequences: ").Append(d?.Seq.Length ?? 0).Append('\n');
+        for (int i = 0; d is not null && i < d.Seq.Length; i++)
         {
             var s = d.Seq[i];
             string extra = "";
@@ -463,15 +506,21 @@ public sealed class EmbossAlignmentWriter
         }
 
         string matrixName = PrintedMatrixName();
-        if (matrixName.Length == 0)
-            matrixName = d.DefaultMatrix;
+        if (matrixName.Length == 0 && d is not null && _format is not (EmbossAlignFormat.Match or EmbossAlignFormat.Score))
+            matrixName = d.DefaultMatrix;                                      // alignConsStats names the matrix it uses; match and score never call it
         if (matrixName.Length > 0)
             o.Append("# Matrix: ").Append(matrixName).Append('\n');
         if (_o.GapPenalty is { } gp)
             o.Append("# Gap_penalty: ").Append(ScoreString(gp, _o.IntegerScores)).Append('\n');
         if (_o.ExtendPenalty is { } ep)
             o.Append("# Extend_penalty: ").Append(ScoreString(ep, _o.IntegerScores)).Append('\n');
-        if (_format is not (EmbossAlignFormat.Match or EmbossAlignFormat.Score))
+        if (_o.Header.Length > 0)
+            o.Append("#\n# ").Append(_o.Header.Replace("\n", "\n# ")).Append("\n#\n");
+        if (d is null)
+        {
+            // nothing aligned: no standard sub-header
+        }
+        else if (_format is not (EmbossAlignFormat.Match or EmbossAlignFormat.Score))
         {
             string sub = SubHeader(d);
             o.Append("#\n# ").Append(sub.Replace("\n", "\n# ")).Append("\n#\n");
@@ -532,6 +581,54 @@ public sealed class EmbossAlignmentWriter
         _out.Append('\n').Append("#---------------------------------------\n").Append("#---------------------------------------\n");
     }
 
+    // ------------------------------------------------------------- debug ----
+
+    private static string Yn(bool b) => b ? "Yes" : "No";
+
+    // alignWriteTrace: the internal data of the alignment ("-aformat debug")
+    private void WriteTrace(List<Pair> data)
+    {
+        var o = _out;
+        string Str(string? v) => v is null ? "<null>" : v;
+        string type = data.Count == 0 ? "" : data[0].Seq.Select(x => x.Type).FirstOrDefault(t => t.Length > 0) ?? "";             // ajAlignSetType: the first sequence that has a type, else ajSeqIsNuc of the first (none: nothing aligned)
+        if (type.Length == 0 && data.Count > 0)
+            type = IsNucSeq(data[0].Seq[0], data[0].Row[0]) ? "N" : "P";
+        o.Append("Trace output\n============\n");
+        o.Append("a: Type:'").Append(type).Append("' Formatstr:'").Append(_o.FormatString.Length > 0 ? _o.FormatString : FormatName(_format)).Append("' Format:").Append((int)_format).Append('\n');
+        o.Append("b: File:").Append(_o.ReportFile).Append('\n');
+        o.Append("Show:     ShowAcc:").Append(Yn(_o.ShowAccession)).Append("  ShowDes:").Append(Yn(_o.ShowDescription)).Append("  ShowUsa:").Append(Yn(_o.ShowUsa)).Append('\n');
+        o.Append("Booleans: Multi:No  Global:").Append(Yn(_o.Global)).Append("  SeqOnly:No  SeqExternal:No\n");
+        o.Append("Numbers:  NMin:").Append(_o.MinSequences).Append("  NMax:").Append(_o.MaxSequences).Append("  Nseqs:").Append(data.Count == 0 ? 0 : data[0].Seq.Length).Append("  Count:0  Width:").Append(_o.Width != 0 ? _o.Width : 50).Append('\n');
+        o.Append("Matrices: IMatrix:''(0)  FMatrix:''(0)\n");
+        string matrixName = PrintedMatrixName();
+        o.Append("Strings:  Matrix:'").Append(matrixName.Length > 0 ? matrixName : "<null>").Append("'  GapPen:'").Append(_o.GapPenalty is { } gp ? ScoreString(gp, _o.IntegerScores) : "<null>")
+            .Append("'  ExtPen:'").Append(_o.ExtendPenalty is { } ep ? ScoreString(ep, _o.IntegerScores) : "<null>").Append("'\n");
+        o.Append("Header: '").Append(Str(_o.HeaderIsSet ? _o.Header : null)).Append("'\n");
+        o.Append("SubHeader: '<null>'\nTail: '<null>'\nSubTail: '<null>'\n");
+        o.Append("Key: seqlen/len offset> start..end <offend (suboffset) rev Begin..End GapBegin..End\n");
+        for (int iali = 0; iali < data.Count; iali++)
+        {
+            var d = data[iali];
+            string score = d.ScoreText.Length > 0 ? d.ScoreText : "<null>";
+            o.Append("\nalign").Append(iali).Append(": Nseqs:").Append(d.Seq.Length).Append("  LenAli:").Append(d.LenAli).Append("  NumId:0  NumSim:0  NumGap:0  Score:'<null>'\n");
+            o.Append("fixed").Append(iali).Append(": Nseqs:").Append(d.Seq.Length).Append("  LenAli:").Append(d.LenAli).Append("  NumId:").Append(d.NumId).Append("  NumSim:").Append(d.NumSim).Append("  NumGap:").Append(d.NumGap)
+                .Append("  Score:'").Append(score).Append("'\n");
+            for (int iseq = 0; iseq < d.Seq.Length; iseq++)
+            {
+                string row = d.Row[iseq];
+                int residues = row.Count(c => !GapChars.Contains(c));
+                o.Append("Num").Append(iali).Append('.').Append(iseq).Append(": ").Append(residues).Append('/').Append(d.Len[iseq]).Append(' ').Append(d.Offset[iseq]).Append("> ").Append(d.Start[iseq]).Append("..").Append(d.End[iseq])
+                    .Append(" <").Append(d.Offend[iseq]).Append(" (0) Rev:").Append(Yn(d.Rev[iseq])).Append(' ').Append(d.SeqBegin(iseq)).Append("..").Append(d.SeqEnd(iseq)).Append(' ').Append(d.GapBegin(iseq)).Append("..").Append(d.GapEnd(iseq)).Append('\n');
+                o.Append("Seq").Append(iali).Append('.').Append(iseq).Append(": ").Append(row.Length).Append(" '");
+                if (row.Length <= 40)
+                    o.Append(row);
+                else
+                    o.Append(row[..20]).Append("...").Append(row[^20..]);
+                o.Append("'\n");
+            }
+        }
+    }
+
     // ------------------------------------------------------ simple / srs ----
 
     private void WriteSimple(List<Pair> data)
@@ -552,7 +649,7 @@ public sealed class EmbossAlignmentWriter
                 {
                     int istart = i;
                     int iend = Math.Min(ilen - 1, istart + iwidth - 1);
-                    string tmp = d.Row[iseq].Substring(istart, iend - istart + 1).Replace('.', '-');
+                    string tmp = Slice(d.Row[iseq], istart, iend).Replace('.', '-');
                     mrk = cons.Substring(istart, iend - istart + 1);
                     int icnt = incs[iseq] * (tmp.Length - tmp.Count(c => c == '-') - tmp.Count(c => c == ' '));
                     if (nseq == 2 && iseq == 1)
@@ -588,7 +685,7 @@ public sealed class EmbossAlignmentWriter
                 {
                     int istart = i;
                     int iend = Math.Min(ilen - 1, istart + iwidth - 1);
-                    string tmp = d.Row[iseq].Substring(istart, iend - istart + 1).Replace('.', '-');
+                    string tmp = Slice(d.Row[iseq], istart, iend).Replace('.', '-');
                     string mrk = cons.Substring(istart, iend - istart + 1);
                     int icnt = incs[iseq] * (tmp.Length - tmp.Count(c => c == '-') - tmp.Count(c => c == ' '));
                     if (pairMode && iseq == 1)
@@ -668,10 +765,12 @@ public sealed class EmbossAlignmentWriter
             o.Append("; mp_ver: ").Append(_o.ProgramVersion).Append('\n');
             o.Append("; pg_name: ").Append(_o.Program).Append('\n');
             o.Append("; pg_ver: ").Append(_o.ProgramVersion).Append('\n');
-            o.Append("; pg_matrix: ").Append(PrintedMatrixName()).Append('\n');
-            o.Append("; pg_gap-pen: -").Append(ScoreString(_o.GapPenalty ?? 0, _o.IntegerScores)).Append(" -").Append(ScoreString(_o.ExtendPenalty ?? 0, _o.IntegerScores)).Append('\n');
+            string pgMatrix = PrintedMatrixName();
+            o.Append("; pg_matrix: ").Append(pgMatrix.Length > 0 ? pgMatrix : d.DefaultMatrix).Append('\n');
+            o.Append("; pg_gap-pen: -").Append(_o.GapPenalty is null && _o.UnsetStrings ? "<null>" : ScoreString(_o.GapPenalty ?? 0, _o.IntegerScores)).Append(" -")
+                .Append(_o.ExtendPenalty is null && _o.UnsetStrings ? "<null>" : ScoreString(_o.ExtendPenalty ?? 0, _o.IntegerScores)).Append('\n');
             o.Append(">>#").Append(_markCount).Append('\n');
-            o.Append("; sw_score: ").Append(d.ScoreText).Append('\n');
+            o.Append("; sw_score: ").Append(d.ScoreText.Length == 0 && _o.UnsetStrings ? "<null>" : d.ScoreText).Append('\n');
             o.Append("; sw_ident: ").Append(Float(ident, 3)).Append('\n');
             o.Append("; sw_overlap: ").Append(d.LenAli).Append('\n');
         }
@@ -691,7 +790,7 @@ public sealed class EmbossAlignmentWriter
                         lastline = true;
                     }
 
-                    string tmp = d.Row[iseq].Substring(istart, iend - istart + 1).Replace('.', '-');
+                    string tmp = Slice(d.Row[iseq], istart, iend).Replace('.', '-');
                     string mrkcons = cons.Substring(istart, iend - istart + 1);
                     int icnt = tmp.Length - tmp.Count(c => c == '-') - tmp.Count(c => c == ' ');
                     int increment = incs[iseq];
@@ -825,7 +924,7 @@ public sealed class EmbossAlignmentWriter
             int endgaps = d.GapEnd(0) + d.GapEnd(1);
             int begingaps = d.GapBegin(0) + d.GapBegin(1);
             string n1 = Left(SeqName(d.Seq[0]), 15);
-            string n2 = Left(SeqName(d.Seq[1]), 15);
+            string n2 = Left(SecondName(d.Seq[0], d.Seq[1]), 15);
             if (_o.Global)
             {
                 len0 = len0 - endgaps - begingaps;
@@ -849,7 +948,7 @@ public sealed class EmbossAlignmentWriter
         foreach (var d in data)
         {
             string n1 = SeqName(d.Seq[0]);
-            string n2 = SeqName(d.Seq[1]);
+            string n2 = SecondName(d.Seq[0], d.Seq[1]);
             if (d.ScoreText.Length > 0)
                 _out.Append(n1).Append(' ').Append(n2).Append(' ').Append(d.LenAli).Append(" (").Append(d.ScoreText).Append(")\n");
             else
@@ -864,7 +963,7 @@ public sealed class EmbossAlignmentWriter
         if (_count++ == 0)
         {
             _out.Append("@HD\tVN:1.3\n");
-            _out.Append("@PG\tID:").Append(_o.Program).Append("\tVN:").Append(_o.ProgramVersion).Append("\tCL:").Append(string.Join(' ', _o.CommandLine)).Append('\n');
+            _out.Append("@PG\tID:").Append(_o.Program).Append("\tVN:").Append(_o.ProgramVersion).Append("\tCL:").Append(string.Join(' ', _o.CommandLine).Replace('\n', ' ')).Append('\n');
         }
 
         foreach (var d in data)
@@ -890,8 +989,8 @@ public sealed class EmbossAlignmentWriter
             var mseq = new StringBuilder();
             var cigar = new StringBuilder();
             int mism = Cigar(d, iseq, 0, qrystart, qryend, refstart, mseq, cigar);
-            _out.Append(SeqName(d.Seq[iseq])).Append('\t').Append(_samFlag).Append('\t').Append(SeqName(d.Seq[0])).Append('\t').Append(refpos).Append('\t').Append(255).Append('\t')
-                .Append(cigar).Append("\t*\t0\t0\t").Append(mseq).Append("\t*\tAS:i:").Append(d.ScoreText).Append("\tNM:i:").Append(mism).Append('\n');
+            _out.Append(SeqName(d.Seq[iseq])).Append('\t').Append(_samFlag).Append('\t').Append(SecondName(d.Seq[iseq], d.Seq[0])).Append('\t').Append(refpos).Append('\t').Append(255).Append('\t')
+                .Append(cigar).Append("\t*\t0\t0\t").Append(mseq).Append("\t*\tAS:i:").Append(d.ScoreText.Length == 0 && _o.UnsetStrings ? "<null>" : d.ScoreText).Append("\tNM:i:").Append(mism).Append('\n');
         }
     }
 
@@ -995,22 +1094,24 @@ public sealed class EmbossAlignmentWriter
             int pidentity = _o.StatisticsSetByProgram ? (int)(0.5 + (100.0 * ((float)d.NumId / d.LenAli))) : 0;
             // the program prints %S of a string it never set (aligncopy: no score, matrix or gap penalties) as <null>
             string matrix = PrintedMatrixName();
-            _out.Append("! score=").Append(d.ScoreText.Length == 0 && nseq > 2 ? "<null>" : d.ScoreText).Append('\n');
-            _out.Append("! matrix=").Append(matrix.Length == 0 && nseq > 2 ? "<null>" : matrix).Append('\n');
-            _out.Append("! gapopen=").Append(_o.GapPenalty is null && nseq > 2 ? "<null>" : ScoreString(_o.GapPenalty ?? 0, _o.IntegerScores)).Append(" gapext=").Append(_o.ExtendPenalty is null && nseq > 2 ? "<null>" : ScoreString(_o.ExtendPenalty ?? 0, _o.IntegerScores)).Append('\n');
+            bool unset = nseq > 2 || _o.UnsetStrings;
+            _out.Append("! score=").Append(d.ScoreText.Length == 0 && unset ? "<null>" : d.ScoreText).Append('\n');
+            _out.Append("! matrix=").Append(matrix.Length == 0 && unset ? "<null>" : matrix).Append('\n');
+            _out.Append("! gapopen=").Append(_o.GapPenalty is null && unset ? "<null>" : ScoreString(_o.GapPenalty ?? 0, _o.IntegerScores)).Append(" gapext=").Append(_o.ExtendPenalty is null && unset ? "<null>" : ScoreString(_o.ExtendPenalty ?? 0, _o.IntegerScores)).Append('\n');
             for (int s1 = 0; s1 < nseq - 1; s1++)
             {
                 for (int s2 = s1 + 1; s2 < nseq; s2++)
                 {
                     _out.Append('#').Append(s1 + 1).Append(' ').Append(s2 + 1).Append('\n');
                     int n1 = 1, n2 = 1;
+                    string r1 = first.Seq[s1].Raw ?? first.Row[s1], r2 = first.Seq[s2].Raw ?? first.Row[s2];
                     for (int i = 0; i < d.LenAli; i++)
                     {
-                        if (first.Row[s1][i] >= 'A' && first.Row[s2][i] >= 'A')
+                        if (r1[i] >= 'A' && r2[i] >= 'A')
                             _out.Append(n1).Append(' ').Append(n2).Append(' ').Append(pidentity).Append(" 1 0\n");
-                        if (first.Row[s1][i] >= 'A')
+                        if (r1[i] >= 'A')
                             n1++;
-                        if (first.Row[s2][i] >= 'A')
+                        if (r2[i] >= 'A')
                             n2++;
                     }
                 }
@@ -1061,8 +1162,9 @@ public sealed class EmbossAlignmentWriter
                 foreach (var r in rows)
                 {
                     _out.Append('>').Append(r.Name);
-                    if (r.Accession.Length > 0)
-                        _out.Append(' ').Append(r.Accession);
+                    string acc = r.Sv.Length > 0 ? r.Sv : r.Accession;                       // seqWriteFasta: the version, else the accession
+                    if (acc.Length > 0)
+                        _out.Append(' ').Append(acc);
                     if (r.Description.Length > 0)
                         _out.Append(' ').Append(r.Description);
                     _out.Append('\n');
@@ -1121,6 +1223,9 @@ public sealed class EmbossAlignmentWriter
         return r.Length < ilen ? r + new string('~', ilen - r.Length) : r;
     }
 
+    // the type of the output sequences (outseq->Type): the one the program declared, else the type of the last sequence written (each write sets it; the MSF and NEXUS writers read it)
+    private char? SeqoutType(IReadOnlyList<EmbossAlignedSequence> rows) => _o.SeqoutType ?? (rows.Count > 0 && rows[^1].Type.Length > 0 ? rows[^1].Type[0] : null);
+
     private void WriteMsf(IReadOnlyList<EmbossAlignedSequence> rows)
     {
         int ilen = rows.Max(r => r.Row.Length);
@@ -1133,7 +1238,7 @@ public sealed class EmbossAlignmentWriter
             checktot %= 10000;
         }
 
-        bool prot = _o.SeqoutType is { } t ? t == 'P' : !IsNuc(seqs[0]) && IsProt(seqs[0]);
+        bool prot = SeqoutType(rows) is { } t ? t == 'P' : !IsNuc(seqs[0]) && IsProt(seqs[0]);
         var o = _out;
         if (prot)
         {
@@ -1239,7 +1344,11 @@ public sealed class EmbossAlignmentWriter
         }
 
         // ajSeqIsProt(first sequence): a typed sequence (seqret types every sequence by its own residues) is protein unless it is a nucleotide sequence; an untyped one only needs protein-compatible symbols
-        bool prot = _o.SeqoutType.HasValue ? !IsNuc(rows[0].Row) && IsProt(rows[0].Row) : IsProt(rows[0].Row);
+        bool prot;
+        if (rows[0].Type.Length > 0)
+            prot = rows[0].Type[0] == 'P';                                       // ajSeqIsProt: the type of the sequence when it has one
+        else
+            prot = SeqoutType(rows).HasValue ? !IsNuc(rows[0].Row) && IsProt(rows[0].Row) : IsProt(rows[0].Row);
         var o = _out;
         o.Append("#mega\n");
         o.Append(onedesc ? "!Title: " + rows[0].Description + ";\n" : "!Title: Written by EMBOSS " + ShortDate() + ";\n");
@@ -1302,7 +1411,7 @@ public sealed class EmbossAlignmentWriter
         o.Append("[TITLE: Written by EMBOSS ").Append(ShortDate()).Append("]\n\n");
         o.Append("begin data;\n");
         o.Append("dimensions ntax=").Append(isize).Append(" nchar=").Append(ilen).Append(";\n");
-        string datatype = _o.SeqoutType == 'P' ? "datatype=protein missing=X" : "datatype=DNA missing=N";
+        string datatype = SeqoutType(rows) == 'P' ? "datatype=protein missing=X" : "datatype=DNA missing=N";
         o.Append(interleaved ? "format interleave " : "format ").Append(datatype).Append(" gap=-;\n");
         o.Append('\n');
         o.Append("matrix\n");

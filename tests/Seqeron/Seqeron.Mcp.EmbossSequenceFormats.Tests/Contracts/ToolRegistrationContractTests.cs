@@ -22,6 +22,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "descseq",
         "drfinddata",
         "entret",
+        "extractalign",
         "extractseq",
         "infoseq",
         "listor",

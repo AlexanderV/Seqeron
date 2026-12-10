@@ -21,6 +21,7 @@
 | `descseq` | Analysis | `EmbossDescseqPrograms.Descseq` | [doc](../../../../docs/mcp/tools/embosssequenceformats/descseq.md) |
 | `drfinddata` | Analysis | `EmbossProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embosssequenceformats/drfinddata.md) |
 | `entret` | Analysis | `EmbossEntretProgram.Entret` | [doc](../../../../docs/mcp/tools/embosssequenceformats/entret.md) |
+| `extractalign` | EmbossSequenceFormats | `Seqeron.Genomics.Emboss.SequenceFormats.EmbossSequencePrograms.Extractalign` | [doc](../../../../docs/mcp/tools/embosssequenceformats/extractalign.md) |
 | `extractseq` | Analysis | `EmbossProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embosssequenceformats/extractseq.md) |
 | `infoseq` | Analysis | `EmbossProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embosssequenceformats/infoseq.md) |
 | `listor` | Analysis | `EmbossProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embosssequenceformats/listor.md) |

@@ -131,7 +131,9 @@ public static partial class EmbossSeqWrite
 
                 l = 0;
                 l1 = 0;
-                o.Append(s);
+                // fprintf(outf, "%s", s): the output line is a C string and ends at a NUL character of the sequence
+                for (int k = 0; k < s.Length && s[k] != '\0'; k++)
+                    o.Append(s[k]);
                 s.Clear();
                 if (sf.NumRight)
                 {
@@ -809,7 +811,7 @@ public static partial class EmbossSeqWrite
             }
 
             case "Mase":
-                if (count == 0)
+                if (count == 0 && !run.StdoutPipe)
                     o.Append(";;Written by EMBOSS on ").Append(runDate.ToString("ddd ", CultureInfo.InvariantCulture)).Append(runDate.Day.ToString(CultureInfo.InvariantCulture).PadLeft(2)).Append(runDate.ToString(" MMM yyyy HH:mm:ss", CultureInfo.InvariantCulture)).Append('\n');
                 o.Append(';').Append(desc).Append('\n').Append(name).Append('\n');
                 WriteLines60(o, seq);

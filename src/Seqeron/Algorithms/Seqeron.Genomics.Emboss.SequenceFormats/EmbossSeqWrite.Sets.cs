@@ -97,18 +97,19 @@ public static partial class EmbossSeqWrite
         if (padc != 0)
         {
             endc = padc;
-            if (cp.Length > 0 && test.Contains(cp[0], StringComparison.Ordinal))
+            // strchr(seqCharGapTest, c) is also true for the NUL character (the terminator of the test string): a NUL at an end is padded like a gap, one inside the sequence is not exchanged
+            if (cp.Length > 0 && IsGapOrNul(test, cp[0]))
             {
                 int k = 0;
-                while (k < cp.Length && test.Contains(cp[k], StringComparison.Ordinal))
+                while (k < cp.Length && IsGapOrNul(test, cp[k]))
                     cp[k++] = padc;
                 if (k >= cp.Length)
                     throw new InvalidOperationException("The sequence has only gaps: the library pads past the end of the string (the reference program overwrites memory it does not own).");
             }
 
-            if (cp.Length > 0 && test.Contains(cp[^1], StringComparison.Ordinal))
+            if (cp.Length > 0 && IsGapOrNul(test, cp[^1]))
             {
-                for (int i = cp.Length - 1; i > 0 && test.Contains(cp[i], StringComparison.Ordinal); i--)
+                for (int i = cp.Length - 1; i > 0 && IsGapOrNul(test, cp[i]); i--)
                     cp[i] = padc;
             }
         }
@@ -118,6 +119,8 @@ public static partial class EmbossSeqWrite
             r.Append(endc);
         return r.ToString();
     }
+
+    private static bool IsGapOrNul(string test, char c) => c == '\0' || test.Contains(c, StringComparison.Ordinal);
 
     private static string GapStr(string seq, char gapc) => GapSL(seq, gapc, '\0', 0);
 
@@ -470,7 +473,15 @@ public static partial class EmbossSeqWrite
     {
         var seqs = run.Saved;
         int ilen = MaxLen(seqs);
-        string Padded(EmbossSeqSaved s) => s.Seq.Length < ilen ? s.Seq + new string('-', ilen - s.Seq.Length) : s.Seq;
+        // ajStrAssignC(&tstr, ajStrGetPtr(seq->Seq)): the sequence is copied as a C string (up to a NUL character), then padded with gaps to the longest
+        string Padded(EmbossSeqSaved s)
+        {
+            string text = s.Seq;
+            int nul = text.IndexOf('\0', StringComparison.Ordinal);
+            if (nul >= 0)
+                text = text[..nul];
+            return text.Length < ilen ? text + new string('-', ilen - text.Length) : text;
+        }
         if (interleaved)
         {
             o.Append(CultureInfo.InvariantCulture, $" {seqs.Count} {ilen}\n");

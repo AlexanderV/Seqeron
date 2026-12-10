@@ -422,6 +422,13 @@
 | find_repeat_pairs | Analysis | GenomicAnalyzer.FindRepeatPairs | AnalysisTools.cs | 0/0 | – | – | Build-Ready |
 | plotorf | Analysis | EmbossProgramRunner.Run | AnalysisTools.EmbossSequencePrograms3.cs | 0/0 | – | – | Build-Ready |
 | wordfinder | Analysis | EmbossProgramRunner.Run | AnalysisTools.EmbossSequencePrograms3.cs | 0/0 | – | – | Build-Ready |
+| aligncopy | EmbossPairwiseAlignment | Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Aligncopy | Seqeron.Genomics.Emboss.PairwiseAlignment/EmbossPairwisePrograms.AlignCopy.cs | 0/0 | – | – | Build-Ready |
+| aligncopypair | EmbossPairwiseAlignment | Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Aligncopypair | Seqeron.Genomics.Emboss.PairwiseAlignment/EmbossPairwisePrograms.AlignCopy.cs | 0/0 | – | – | Build-Ready |
+| cons | EmbossPairwiseAlignment | Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Cons | Seqeron.Genomics.Emboss.PairwiseAlignment/EmbossPairwisePrograms.Cons.cs | 0/0 | – | – | Build-Ready |
+| infoalign | EmbossPairwiseAlignment | Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Infoalign | Seqeron.Genomics.Emboss.PairwiseAlignment/EmbossPairwisePrograms.Infoalign.cs | 0/0 | – | – | Build-Ready |
+| tranalign | EmbossPairwiseAlignment | Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Tranalign | Seqeron.Genomics.Emboss.PairwiseAlignment/EmbossPairwisePrograms.Tranalign.cs | 0/0 | – | – | Build-Ready |
+| extractalign | EmbossSequenceFormats | Seqeron.Genomics.Emboss.SequenceFormats.EmbossSequencePrograms.Extractalign | Seqeron.Genomics.Emboss.SequenceFormats/EmbossSequencePrograms.Extractalign.cs | 0/0 | – | – | Build-Ready |
+| consambig_program | EmbossMotifs | Seqeron.Genomics.Emboss.Motifs.EmbossMotifPrograms.Consambig | Seqeron.Genomics.Emboss.Motifs/EmbossMotifPrograms.AmbiguousConsensus.cs | 0/0 | – | – | Build-Ready |
 | prettyseq | Analysis | EmbossProgramRunner.Run | AnalysisTools.EmbossSequencePrograms2.cs | 0/0 | – | – | Build-Ready |
 | makenucseq | Analysis | EmbossProgramRunner.Run | AnalysisTools.EmbossSequencePrograms2.cs | 0/0 | – | – | Build-Ready |
 | makeprotseq | Analysis | EmbossProgramRunner.Run | AnalysisTools.EmbossSequencePrograms2.cs | 0/0 | – | – | Build-Ready |

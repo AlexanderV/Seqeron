@@ -85,7 +85,7 @@ public sealed class EmbossSeqoutStream
             return;
         }
 
-        _run = new EmbossSeqWriteRun { RunDate = options.RunDate ?? DateTime.Now, RefToday = options.RefToday, Program = program, CommandLine = options.CommandLine, Setoutdb = options.DbName ?? "", FileName = _outName };
+        _run = new EmbossSeqWriteRun { RunDate = options.RunDate ?? DateTime.Now, RefToday = options.RefToday, Program = program, CommandLine = options.CommandLine, Setoutdb = options.DbName ?? "", FileName = _outName, StdoutPipe = !options.Single && _outName == "stdout" };
         // ajSeqoutOpen (at the start of the run, by acdSetSeqout): -osdirectory is the directory of the output file, too (not only of the files of -ossingle)
         _outDir = EmbossOutPath.FixDirectory(options.Directory);
         _mainPath = options.Single ? _outName : EmbossOutPath.Combine(_outDir, _outName);
@@ -257,6 +257,7 @@ public sealed class EmbossSeqoutStream
             return new EmbossSeqretOutput(_seqOut.ToString(), "", _written, [.. _context.Messages]) { Died = true, SingleFiles = _singles, SequenceFileName = _mainPath };
         if (_count == 0 && !outSingle)                                 // with -ossingle there is no output file that stays empty: the files are opened for the sequences
             _context.Warn($"No sequences written to output file '{_outName}'");
-        return new EmbossSeqretOutput(_seqOut.ToString(), "", _written, [.. _context.Messages]) { SingleFiles = _singles, SequenceFileName = _mainPath };
+        // with -ossingle the main output file is never opened: no sequence written, no file
+        return new EmbossSeqretOutput(_seqOut.ToString(), "", _written, [.. _context.Messages]) { SingleFiles = _singles, SequenceFileName = outSingle && _singles.Count == 0 ? "" : _mainPath };
     }
 }

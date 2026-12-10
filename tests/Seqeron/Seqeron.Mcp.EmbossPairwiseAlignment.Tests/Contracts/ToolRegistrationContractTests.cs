@@ -16,10 +16,14 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
 
     protected override string[] ExpectedToolNames { get; } =
     {
+        "aligncopy",
+        "aligncopypair",
         "alignment_distance_matrix",
+        "cons",
         "diffseq",
         "dotmatcher",
         "est2genome",
+        "infoalign",
         "matcher_align",
         "matcher_program",
         "megamerger",
@@ -31,6 +35,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "showalign",
         "stretcher_align",
         "supermatcher_align",
+        "tranalign",
         "water_align",
         "wordfinder",
     };

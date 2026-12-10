@@ -531,11 +531,12 @@
 | `showfeat` | `EmbossShowfeatProgram.Showfeat` | [doc](../../mcp/tools/embossfeaturetools/showfeat.md) |
 | `twofeat` | `EmbossTwofeatProgram.Twofeat` | [doc](../../mcp/tools/embossfeaturetools/twofeat.md) |
 
-## Analysis (12 tools)
+## Analysis (13 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
 | `consambig` | `MotifFinder.GenerateEmbossAmbiguousConsensus` | [doc](../../mcp/tools/embossmotifs/consambig.md) |
+| `consambig_program` | `Seqeron.Genomics.Emboss.Motifs.EmbossMotifPrograms.Consambig` | [doc](../../mcp/tools/embossmotifs/consambig_program.md) |
 | `emboss_report_file` | `EmbossReportPrograms.Fuzznuc` | [doc](../../mcp/tools/embossmotifs/emboss_report_file.md) |
 | `find_known_motifs` | `GenomicAnalyzer.FindKnownMotifs` | [doc](../../mcp/tools/embossmotifs/find_known_motifs.md) |
 | `find_motif` | `GenomicAnalyzer.FindMotif` | [doc](../../mcp/tools/embossmotifs/find_motif.md) |
@@ -557,14 +558,18 @@
 | `plotorf` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embossopenreadingframes/plotorf.md) |
 | `tcode` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embossopenreadingframes/tcode.md) |
 
-## Analysis (17 tools)
+## EmbossPairwiseAlignment (22 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
+| `aligncopy` | `Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Aligncopy` | [doc](../../mcp/tools/embosspairwisealignment/aligncopy.md) |
+| `aligncopypair` | `Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Aligncopypair` | [doc](../../mcp/tools/embosspairwisealignment/aligncopypair.md) |
 | `alignment_distance_matrix` | `MultipleAlignmentStatistics.CalculateDistanceMatrix` | [doc](../../mcp/tools/embosspairwisealignment/alignment_distance_matrix.md) |
+| `cons` | `Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Cons` | [doc](../../mcp/tools/embosspairwisealignment/cons.md) |
 | `diffseq` | `GenomicAnalyzer.Diffseq` | [doc](../../mcp/tools/embosspairwisealignment/diffseq.md) |
 | `dotmatcher` | `DotMatcher.Compute` | [doc](../../mcp/tools/embosspairwisealignment/dotmatcher.md) |
 | `est2genome` | `EmbossEst2genomePrograms.Run` | [doc](../../mcp/tools/embosspairwisealignment/est2genome.md) |
+| `infoalign` | `Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Infoalign` | [doc](../../mcp/tools/embosspairwisealignment/infoalign.md) |
 | `matcher_align` | `SequenceAligner.LocalAlignTopN` | [doc](../../mcp/tools/embosspairwisealignment/matcher_align.md) |
 | `matcher_program` | `Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.MatcherProgram` | [doc](../../mcp/tools/embosspairwisealignment/matcher_program.md) |
 | `megamerger` | `GenomicAnalyzer.MegaMerge` | [doc](../../mcp/tools/embosspairwisealignment/megamerger.md) |
@@ -576,6 +581,7 @@
 | `showalign` | `MultipleAlignmentDisplay.ShowAlign` | [doc](../../mcp/tools/embosspairwisealignment/showalign.md) |
 | `stretcher_align` | `SequenceAligner.StretcherAlign` | [doc](../../mcp/tools/embosspairwisealignment/stretcher_align.md) |
 | `supermatcher_align` | `SequenceAligner.Supermatcher` | [doc](../../mcp/tools/embosspairwisealignment/supermatcher_align.md) |
+| `tranalign` | `Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Tranalign` | [doc](../../mcp/tools/embosspairwisealignment/tranalign.md) |
 | `water_align` | `SequenceAligner.WaterAlign` | [doc](../../mcp/tools/embosspairwisealignment/water_align.md) |
 | `wordfinder` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosspairwisealignment/wordfinder.md) |
 
@@ -587,7 +593,7 @@
 | `seqmatchall` | `GenomicAnalyzer.SeqMatchAll` | [doc](../../mcp/tools/embossrepeats/seqmatchall.md) |
 | `wordmatch` | `GenomicAnalyzer.Wordmatch` | [doc](../../mcp/tools/embossrepeats/wordmatch.md) |
 
-## Analysis (42 tools)
+## Analysis (43 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -597,6 +603,7 @@
 | `descseq` | `EmbossDescseqPrograms.Descseq` | [doc](../../mcp/tools/embosssequenceformats/descseq.md) |
 | `drfinddata` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/drfinddata.md) |
 | `entret` | `EmbossEntretProgram.Entret` | [doc](../../mcp/tools/embosssequenceformats/entret.md) |
+| `extractalign` | `Seqeron.Genomics.Emboss.SequenceFormats.EmbossSequencePrograms.Extractalign` | [doc](../../mcp/tools/embosssequenceformats/extractalign.md) |
 | `extractseq` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/extractseq.md) |
 | `infoseq` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/infoseq.md) |
 | `listor` | `EmbossProgramRunner.Run` | [doc](../../mcp/tools/embosssequenceformats/listor.md) |

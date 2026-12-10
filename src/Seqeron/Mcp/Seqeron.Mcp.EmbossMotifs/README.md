@@ -5,7 +5,7 @@ MCP server — **EMBOSS pattern and motif programs (fuzzpro, fuzztran, patmatmot
 **Licence: see [LICENSE](LICENSE) (copyleft; NOT the MIT licence of the other Seqeron MCP servers).** The tool names and behaviour are the ones the tools had on the MIT `Seqeron.Mcp.Alignment` / `Seqeron.Mcp.Analysis` servers before the ports of GPL / LGPL programs were separated into their own assemblies
 (inventory: [docs/Validation/review-2026-09/LICENSES.md](../../../../docs/Validation/review-2026-09/LICENSES.md)).
 
-Exposes **12 tools** — the same validated algorithms as the C# API of the assemblies this server references, callable over MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
+Exposes **13 tools** — the same validated algorithms as the C# API of the assemblies this server references, callable over MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/embossmotifs/`](../../../../docs/mcp/tools/embossmotifs).
 
 ## Run
@@ -21,6 +21,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | Tool | Description |
 |------|-------------|
 | `consambig` | EMBOSS consambig: ambiguity-code consensus of an alignment. |
+| `consambig_program` | EMBOSS 6.6.0 consambig as the program runs it: the ambiguity-code consensus of an alignment file. |
 | `emboss_report_file` | The whole report FILE of the EMBOSS 6.6.0 programs fuzznuc, fuzzpro, fuzztran, etandem and equicktandem on a FASTA text of one or several... |
 | `find_known_motifs` | Search a DNA sequence for a set of known motifs simultaneously (exact, or IUPAC / both strands / up to k mismatches). |
 | `find_motif` | Exact motif occurrences in a DNA sequence (ascending, forward strand). |

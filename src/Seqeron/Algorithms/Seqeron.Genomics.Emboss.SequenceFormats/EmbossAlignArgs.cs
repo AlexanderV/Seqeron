@@ -15,6 +15,37 @@ using Seqeron.Genomics.Analysis;
 /// </summary>
 public static class EmbossAlignArgs
 {
+    /// <summary>
+    /// What the program knows when the output is opened (<c>minseqs</c> / <c>maxseqs</c> of the ACD item, <c>Nmin</c> / <c>Nmax</c> of <c>ajAlignValid</c>) and when it writes (the header, the type of the sequences): the programs that give none keep the plain behaviour.
+    /// The limits of 1 and <see cref="int.MaxValue"/> are the defaults of the ACD item.
+    /// </summary>
+    public sealed record AlignAdmission
+    {
+        /// <summary>Admit <c>-aformat debug</c> (the trace is ported for the programs that verified it).</summary>
+        public bool Debug { get; init; }
+
+        public int MinSequences { get; init; } = 1;
+
+        public int MaxSequences { get; init; } = int.MaxValue;
+
+        /// <summary>The header (<c>ajAlignSetHeader</c>); null = never set.</summary>
+        public string? Header { get; init; }
+
+        /// <summary>The sequences are those of a set (they have no USA of their own).</summary>
+        public bool TemporaryUsa { get; init; }
+
+        /// <summary>The program sets no score, matrix or gap penalties.</summary>
+        public bool UnsetStrings { get; init; }
+    }
+
+    // the minimum and maximum number of sequences of the format table of ajalign.c (0 = no limit)
+    private static (int Min, int Max) FormatLimits(EmbossAlignFormat f) => f switch
+    {
+        EmbossAlignFormat.Markx0 or EmbossAlignFormat.Markx1 or EmbossAlignFormat.Markx2 or EmbossAlignFormat.Markx3 or EmbossAlignFormat.Markx10
+            or EmbossAlignFormat.Match or EmbossAlignFormat.Pair or EmbossAlignFormat.Sam or EmbossAlignFormat.Score or EmbossAlignFormat.SrsPair => (2, 2),
+        _ => (0, 0),
+    };
+
     /// <summary>The alignment output of an open ACD item.</summary>
     public sealed record Opened(EmbossAlignmentWriter Writer, string File, EmbossAlignFormat Format);
 
@@ -24,19 +55,15 @@ public static class EmbossAlignArgs
     /// </summary>
     /// <returns>The output; null when the program dies (the messages are in <paramref name="context"/>).</returns>
     public static Opened? Open(EmbossAcdArgs a, EmbossFeatureReadContext context, string master, string program, string defaultFormat, string baseName, DateTime runDate, IReadOnlyDictionary<string, string> files,
-        SubstitutionMatrix? matrix, double? gapOpen, double? gapExtend)
+        SubstitutionMatrix? matrix, double? gapOpen, double? gapExtend, AlignAdmission? admission = null)
     {
+        admission ??= new AlignAdmission { MinSequences = 2, MaxSequences = 2 };      // the other programs state minseqs 2 / maxseqs 2 in their ACD: the limits of the formats hold
         string formatText = a.RawAssoc(master, "aformat") ?? defaultFormat;
+        string typedFormat = formatText;
+        if (formatText.Length == 0)
+            formatText = "simple";                                                     // ajAlignValid: no format given: alignDefformat
         int? width = a.IntAssoc(master, "awidth");
         bool? accshow = a.BoolAssoc(master, "aaccshow"), desshow = a.BoolAssoc(master, "adesshow"), usashow = a.BoolAssoc(master, "ausashow"), global = a.BoolAssoc(master, "aglobal");
-        if (!EmbossAlignmentWriter.TryParseFormat(formatText, out var format))
-        {
-            context.Error($"Unknown alignment format '{formatText}'");
-            context.Messages.Add($"Died: Alignment option -{master}: Validation failed");
-            context.Fatal = true;
-            return null;
-        }
-
         string? given = a.Raw(master);
         string file;
         if (given is null)
@@ -52,17 +79,34 @@ public static class EmbossAlignArgs
 
         if (file.Length == 0)
         {
-            context.Error("Output file is required");
+            context.Error("Alignment file is required");
             return null;
         }
 
-        string dir = EmbossOutPath.FixDirectory(a.RawAssoc(master, "adirectory"));
-        if (dir.Length > 0 && !file.Contains('/', StringComparison.Ordinal))
-            file = dir + file;
-        if (!EmbossOutPath.DirectoryExists(EmbossReportArgs.ExistingDirectories(files), file))
+        if (!EmbossAlignmentWriter.TryParseFormat(formatText, out var format))
         {
-            context.Warn($"Failed to open output file '{file}' error:2 'No such file or directory'");
-            context.Error($"Unable to open file '{file}' for output");
+            context.Error($"Unknown alignment format '{formatText}'");
+            context.Messages.Add($"Died: Alignment option -{master}: Validation failed");
+            context.Fatal = true;
+            return null;
+        }
+
+        if (format == EmbossAlignFormat.Debug && !admission.Debug)
+            throw new InvalidOperationException($"The alignment format 'debug' (the trace of the internal data of the alignment) is ported for aligncopy and aligncopypair only (B09 R15-9a); {program} -aformat debug is refused.");
+        var (formatMin, formatMax) = FormatLimits(format);
+        if (formatMin > 0 && admission.MinSequences < formatMin)
+        {
+            context.Error($"Alignment format {EmbossAlignmentWriter.FormatName(format)} specifies at least {formatMin} sequences, alignment has only {admission.MinSequences}");
+            context.Messages.Add($"Died: Alignment option -{master}: Validation failed");
+            context.Fatal = true;
+            return null;
+        }
+
+        if (formatMax > 0 && admission.MaxSequences > formatMax)
+        {
+            context.Error($"Alignment format {EmbossAlignmentWriter.FormatName(format)} specifies at most {formatMax} sequences, alignment has {admission.MaxSequences}");
+            context.Messages.Add($"Died: Alignment option -{master}: Validation failed");
+            context.Fatal = true;
             return null;
         }
 
@@ -79,6 +123,16 @@ public static class EmbossAlignArgs
             effectiveWidth = w;
         }
 
+        string dir = EmbossOutPath.FixDirectory(a.RawAssoc(master, "adirectory"));
+        if (dir.Length > 0 && !file.Contains('/', StringComparison.Ordinal))
+            file = dir + file;
+        if (!EmbossOutPath.DirectoryExists(EmbossReportArgs.ExistingDirectories(files), file))
+        {
+            context.Warn($"Failed to open output file '{file}' error:2 'No such file or directory'");
+            context.Error($"Unable to open alignment file '{file}'");
+            return null;
+        }
+
         var options = new EmbossAlignOptions
         {
             Program = program,
@@ -93,6 +147,13 @@ public static class EmbossAlignArgs
             Matrix = matrix,
             GapPenalty = gapOpen,
             ExtendPenalty = gapExtend,
+            Header = admission.Header ?? "",
+            HeaderIsSet = admission.Header is not null,
+            FormatString = typedFormat.Length > 0 ? typedFormat : "simple",
+            UnsetStrings = admission.UnsetStrings,
+            TemporaryUsa = admission.TemporaryUsa,
+            MinSequences = admission.MinSequences,
+            MaxSequences = admission.MaxSequences,
         };
         return new Opened(new EmbossAlignmentWriter(format, options), file, format);
     }

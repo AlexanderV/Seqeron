@@ -33,7 +33,6 @@ public sealed record EmbossGetorfRequest(string Sequence, IReadOnlyDictionary<st
 /// </summary>
 public static class EmbossGetorfProgram
 {
-    private static readonly string[] TableCodes = ["0", "1", "2", "3", "4", "5", "6", "9", "10", "11", "12", "13", "14", "15", "16", "21", "22", "23"];
     private static readonly string[] FindCodes = ["0", "1", "2", "3", "4", "5", "6"];
 
     /// <summary>Runs <c>getorf</c>.</summary>
@@ -60,7 +59,7 @@ public static class EmbossGetorfProgram
         try
         {
             r = new EmbossGetorfRequest("", files, null,
-                int.Parse(a.Menu("table", "0", TableCodes), CultureInfo.InvariantCulture), a.Int("minsize", 30), a.Int("maxsize", 1000000), int.Parse(a.Menu("find", "0", FindCodes), CultureInfo.InvariantCulture),
+                int.Parse(a.Menu("table", "0", EmbossTrn.TableCodes()), CultureInfo.InvariantCulture), a.Int("minsize", 30), a.Int("maxsize", 1000000), int.Parse(a.Menu("find", "0", FindCodes), CultureInfo.InvariantCulture),
                 a.Bool("methionine", true), a.Bool("circular", false), a.Bool("reverse", true), a.Int("flanking", 100), a.Seqout("outseq"));
         }
         catch (EmbossAcdDieException e)

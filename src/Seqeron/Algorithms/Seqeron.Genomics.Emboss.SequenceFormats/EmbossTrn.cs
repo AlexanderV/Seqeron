@@ -54,6 +54,9 @@ public sealed partial class EmbossTrn
 
     private static readonly Dictionary<int, EmbossTrn> Cache = [];
 
+    /// <summary>The codes of the ACD list <c>table</c> of the translation programs (<c>transeq</c>, <c>getorf</c>, <c>tranalign</c>): the genetic codes whose file <c>EGC.n</c> is installed.</summary>
+    public static string[] TableCodes() => ["0", "1", "2", "3", "4", "5", "6", "9", "10", "11", "12", "13", "14", "15", "16", "21", "22", "23"];
+
     /// <summary><c>ajTrnNewI</c>: the table of the file <c>EGC.n</c> (a table is read once and not changed afterwards).</summary>
     /// <exception cref="EmbossFatalException">There is no file <c>EGC.n</c> (<c>ajFatal</c>).</exception>
     public static EmbossTrn New(int table)

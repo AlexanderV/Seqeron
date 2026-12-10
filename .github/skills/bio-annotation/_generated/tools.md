@@ -301,6 +301,7 @@
 | `variant_statistics` | Annotation | `VariantCaller.CalculateStatistics` | [doc](../../../../docs/mcp/tools/annotation/variant_statistics.md) |
 | `variants_to_vcf` | Annotation | `VariantCaller.ToVcfLines` | [doc](../../../../docs/mcp/tools/annotation/variants_to_vcf.md) |
 | `consambig` | Analysis | `MotifFinder.GenerateEmbossAmbiguousConsensus` | [doc](../../../../docs/mcp/tools/embossmotifs/consambig.md) |
+| `consambig_program` | EmbossMotifs | `Seqeron.Genomics.Emboss.Motifs.EmbossMotifPrograms.Consambig` | [doc](../../../../docs/mcp/tools/embossmotifs/consambig_program.md) |
 | `emboss_report_file` | Analysis | `EmbossReportPrograms.Fuzznuc` | [doc](../../../../docs/mcp/tools/embossmotifs/emboss_report_file.md) |
 | `find_known_motifs` | Analysis | `GenomicAnalyzer.FindKnownMotifs` | [doc](../../../../docs/mcp/tools/embossmotifs/find_known_motifs.md) |
 | `find_motif` | Analysis | `GenomicAnalyzer.FindMotif` | [doc](../../../../docs/mcp/tools/embossmotifs/find_motif.md) |

@@ -5,7 +5,7 @@ MCP server — **EMBOSS sequence, format-conversion and sequence-database progra
 **Licence: see [LICENSE](LICENSE) (copyleft; NOT the MIT licence of the other Seqeron MCP servers).** The tool names and behaviour are the ones the tools had on the MIT `Seqeron.Mcp.Alignment` / `Seqeron.Mcp.Analysis` servers before the ports of GPL / LGPL programs were separated into their own assemblies
 (inventory: [docs/Validation/review-2026-09/LICENSES.md](../../../../docs/Validation/review-2026-09/LICENSES.md)).
 
-Exposes **42 tools** — the same validated algorithms as the C# API of the assemblies this server references, callable over MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
+Exposes **43 tools** — the same validated algorithms as the C# API of the assemblies this server references, callable over MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/embosssequenceformats/`](../../../../docs/mcp/tools/embosssequenceformats).
 
 ## Run
@@ -26,6 +26,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `descseq` | EMBOSS 6.6.0 descseq: the name and / or the description of the FIRST sequence of a file (any input format of seqret) is replaced by name ... |
 | `drfinddata` | EMBOSS 6.6.0 drfinddata: finds the data resources of the DRCAT catalogue by the EDAM data term of their output. |
 | `entret` | EMBOSS 6.6.0 'entret': the full text of the entries of a sequence file (or of the entries a query selects) exactly as the sequence reader... |
+| `extractalign` | EMBOSS 6.6.0 extractalign: extracts the same regions from every sequence of a multiple alignment. |
 | `extractseq` | EMBOSS 6.6.0 extractseq: Extracts regions of a sequence, as extractseq of EMBOSS 6.6.0. |
 | `infoseq` | EMBOSS 6.6.0 infoseq: Displays basic information about sequences, as infoseq of EMBOSS 6.6.0. |
 | `listor` | EMBOSS 6.6.0 listor: Writes a list file of the logical OR / AND / XOR / NOT of two sets of sequences, as listor of EMBOSS 6.6.0. |

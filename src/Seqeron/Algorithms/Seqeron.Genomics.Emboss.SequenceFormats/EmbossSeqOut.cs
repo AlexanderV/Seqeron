@@ -56,6 +56,9 @@ public sealed class EmbossSeqWriteRun
     /// <summary>The number of sequences written to the file that is open (<c>outseq-&gt;Count</c>), and to all the files of the run: the DAS writers write their header when it is 0.</summary>
     public int Count, HeaderCount;
 
+    /// <summary>The output is the standard output of the run and it is not a file that can report its position (<c>ajFileResetPos</c> = <c>ftell</c> fails on a pipe): the mase writer then writes no header line. The oracle runs of the programs capture the output through a pipe.</summary>
+    public bool StdoutPipe;
+
     /// <summary>The date of the run (the header of mase).</summary>
     public DateTime RunDate = DateTime.Now;
 

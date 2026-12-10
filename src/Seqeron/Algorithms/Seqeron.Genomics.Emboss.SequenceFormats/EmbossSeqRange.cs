@@ -67,7 +67,11 @@ public static class EmbossSeqRange
     /// <summary>
     /// <c>ajSeqTrim</c>: the sequence is cut to its range (a program that works on the residues of the range: union ...); the offsets and the range of the feature table follow. Nothing is cut when the end is before the begin.
     /// </summary>
-    public static void Trim(EmbossSeq seq)
+    public static void Trim(EmbossSeq seq) => Trim(seq, null);
+
+    /// <summary><c>ajSeqTrim</c>. With <paramref name="buffer"/> (the characters of the sequence followed by the terminating NUL) the memory of the C string is followed too: <c>ajStrCutEnd</c> writes a NUL at the new end,
+    /// <c>ajStrCutStart</c> moves the rest down and writes a NUL, the bytes behind it stay as they were (<c>alignConsStats</c> of a shorter row reads them).</summary>
+    public static void Trim(EmbossSeq seq, char[]? buffer)
     {
         int jbegin = seq.Begin > 0 ? seq.Begin - 1 : seq.Begin;
         int jend = seq.End > 0 ? seq.End - 1 : seq.End;
@@ -79,12 +83,24 @@ public static class EmbossSeqRange
             if (end < begin)
                 return;
             seq.Offend = len - end;
+            if (buffer is not null && len - end != 0)
+                buffer[end] = '\0';
             seq.Seq.Length = end;
             seq.End = 0;
         }
 
         if (seq.Begin != 0)
         {
+            if (buffer is not null && begin - 1 != 0)
+            {
+                int cur = seq.Seq.Length;
+                if (begin - 1 <= cur)
+                {
+                    Array.Copy(buffer, begin - 1, buffer, 0, cur - (begin - 1));
+                    buffer[cur - (begin - 1)] = '\0';
+                }
+            }
+
             seq.Seq.Remove(0, begin - 1);
             seq.Offset = begin - 1;
             seq.Begin = 0;

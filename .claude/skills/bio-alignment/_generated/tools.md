@@ -129,10 +129,14 @@
 | `suffix_tree_lrs` | Core | `SuffixTree.LongestRepeatedSubstring` | [doc](../../../../docs/mcp/tools/core/suffix_tree_lrs.md) |
 | `suffix_tree_maximal_repeats` | Core | `SuffixTree.FindMaximalRepeatedPairs` | [doc](../../../../docs/mcp/tools/core/suffix_tree_maximal_repeats.md) |
 | `suffix_tree_stats` | Core | `SuffixTree.Properties` | [doc](../../../../docs/mcp/tools/core/suffix_tree_stats.md) |
+| `aligncopy` | EmbossPairwiseAlignment | `Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Aligncopy` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/aligncopy.md) |
+| `aligncopypair` | EmbossPairwiseAlignment | `Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Aligncopypair` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/aligncopypair.md) |
 | `alignment_distance_matrix` | Analysis | `MultipleAlignmentStatistics.CalculateDistanceMatrix` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/alignment_distance_matrix.md) |
+| `cons` | EmbossPairwiseAlignment | `Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Cons` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/cons.md) |
 | `diffseq` | Analysis | `GenomicAnalyzer.Diffseq` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/diffseq.md) |
 | `dotmatcher` | Alignment | `DotMatcher.Compute` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/dotmatcher.md) |
 | `est2genome` | Analysis | `EmbossEst2genomePrograms.Run` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/est2genome.md) |
+| `infoalign` | EmbossPairwiseAlignment | `Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Infoalign` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/infoalign.md) |
 | `matcher_align` | Alignment | `SequenceAligner.LocalAlignTopN` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/matcher_align.md) |
 | `matcher_program` | Alignment | `Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.MatcherProgram` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/matcher_program.md) |
 | `megamerger` | Analysis | `GenomicAnalyzer.MegaMerge` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/megamerger.md) |
@@ -144,6 +148,7 @@
 | `showalign` | Analysis | `MultipleAlignmentDisplay.ShowAlign` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/showalign.md) |
 | `stretcher_align` | Alignment | `SequenceAligner.StretcherAlign` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/stretcher_align.md) |
 | `supermatcher_align` | Alignment | `SequenceAligner.Supermatcher` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/supermatcher_align.md) |
+| `tranalign` | EmbossPairwiseAlignment | `Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Tranalign` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/tranalign.md) |
 | `water_align` | Alignment | `SequenceAligner.WaterAlign` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/water_align.md) |
 | `wordfinder` | Analysis | `EmbossProgramRunner.Run` | [doc](../../../../docs/mcp/tools/embosspairwisealignment/wordfinder.md) |
 | `lastal` | Last | `Seqeron.Genomics.Last.LastPrograms.Run` | [doc](../../../../docs/mcp/tools/last/lastal.md) |

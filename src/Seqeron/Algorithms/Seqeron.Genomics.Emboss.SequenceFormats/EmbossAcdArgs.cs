@@ -155,7 +155,7 @@ public sealed class EmbossAcdArgs
         if (raw is null)
             return dflt;
         if (!float.TryParse(raw, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v))
-            throw Die(name, $"Error: Invalid floating point value '{raw}'");
+            throw Die(name, $"Error: Invalid decimal value '{raw}', please try again");
         return v;
     }
 
@@ -179,6 +179,8 @@ public sealed class EmbossAcdArgs
         string? raw = Raw(name);
         if (raw is null)
             return dflt;
+        if (raw.Length == 0)
+            throw Die(name, "Error: Menu needs 1 value", "Error: Bad menu option ''");   // acdListValue: no value matched, the minimum is one
         foreach (string c in codes)
         {
             if (string.Equals(c, raw, StringComparison.OrdinalIgnoreCase))
@@ -323,6 +325,29 @@ public sealed class EmbossAcdArgs
         {
             throw Die(master, "Error: " + e.Message);
         }
+    }
+
+    /// <summary>As <see cref="Seqout(string)"/>; an output given no value is the file NAME.EXTENSION (<c>acdOutFilename</c>: the name of the first input, <c>-osname</c> first; the extension <c>-osextension</c>, else the format, else <c>fasta</c>).</summary>
+    public EmbossOutseqOptions Seqout(string master, string inputSpec) => Seqout(master, "", inputSpec);
+
+    /// <summary>As <see cref="Seqout(string, string)"/> for a program whose first input is a sequence stream (<c>seqall</c>): the file is named after the first sequence (<paramref name="firstSequenceName"/>), the USA only when it has no name.</summary>
+    public EmbossOutseqOptions Seqout(string master, string firstSequenceName, string inputSpec)
+    {
+        var o = Seqout(master);
+        if (Raw(master) is not null)
+            return o;
+        string name = o.Name is { Length: > 0 } n ? n : EmbossOutPath.DefaultBaseName(firstSequenceName, inputSpec);
+        int blank = name.IndexOfAny([' ', '\t', '\n', '\r']);
+        if (blank >= 0)
+            name = name[..blank];
+        if (name.Length == 0)
+            name = "outfile";
+        string ext = "fasta";
+        if (o.Extension is { Length: > 0 } e)
+            ext = e;
+        else if (o.Format is { Length: > 0 } f)
+            ext = f;
+        return o with { OutSeq = name + "." + ext };
     }
 
     /// <summary>The output qualifiers of the sequence output <paramref name="master"/> (<c>-osformat -ossingle -osextension -osdirectory -osdbname -osname</c>) and its value.</summary>

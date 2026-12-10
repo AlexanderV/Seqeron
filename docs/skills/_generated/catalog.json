@@ -3451,6 +3451,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.Motifs/EmbossMotifPrograms.AmbiguousConsensus.cs"
   },
   {
+    "tool": "consambig_program",
+    "server": "EmbossMotifs",
+    "methodId": "Seqeron.Genomics.Emboss.Motifs.EmbossMotifPrograms.Consambig",
+    "docPath": "docs/mcp/tools/embossmotifs/consambig_program.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.Motifs/EmbossMotifPrograms.AmbiguousConsensus.cs"
+  },
+  {
     "tool": "emboss_report_file",
     "server": "Analysis",
     "methodId": "EmbossReportPrograms.Fuzznuc",
@@ -3556,11 +3563,32 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.OpenReadingFrames/EmbossOrfPrograms.Tcode.cs"
   },
   {
+    "tool": "aligncopy",
+    "server": "EmbossPairwiseAlignment",
+    "methodId": "Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Aligncopy",
+    "docPath": "docs/mcp/tools/embosspairwisealignment/aligncopy.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.PairwiseAlignment/EmbossPairwisePrograms.AlignCopy.cs"
+  },
+  {
+    "tool": "aligncopypair",
+    "server": "EmbossPairwiseAlignment",
+    "methodId": "Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Aligncopypair",
+    "docPath": "docs/mcp/tools/embosspairwisealignment/aligncopypair.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.PairwiseAlignment/EmbossPairwisePrograms.AlignCopy.cs"
+  },
+  {
     "tool": "alignment_distance_matrix",
     "server": "Analysis",
     "methodId": "MultipleAlignmentStatistics.CalculateDistanceMatrix",
     "docPath": "docs/mcp/tools/embosspairwisealignment/alignment_distance_matrix.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/MultipleAlignmentStatistics.cs#L220"
+  },
+  {
+    "tool": "cons",
+    "server": "EmbossPairwiseAlignment",
+    "methodId": "Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Cons",
+    "docPath": "docs/mcp/tools/embosspairwisealignment/cons.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.PairwiseAlignment/EmbossPairwisePrograms.Cons.cs"
   },
   {
     "tool": "diffseq",
@@ -3582,6 +3610,13 @@
     "methodId": "EmbossEst2genomePrograms.Run",
     "docPath": "docs/mcp/tools/embosspairwisealignment/est2genome.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.PairwiseAlignment/EmbossEst2genomePrograms.cs"
+  },
+  {
+    "tool": "infoalign",
+    "server": "EmbossPairwiseAlignment",
+    "methodId": "Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Infoalign",
+    "docPath": "docs/mcp/tools/embosspairwisealignment/infoalign.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.PairwiseAlignment/EmbossPairwisePrograms.Infoalign.cs"
   },
   {
     "tool": "matcher_align",
@@ -3661,6 +3696,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.PairwiseAlignment/EmbossPairwisePrograms.Supermatcher.cs"
   },
   {
+    "tool": "tranalign",
+    "server": "EmbossPairwiseAlignment",
+    "methodId": "Seqeron.Genomics.Emboss.PairwiseAlignment.EmbossPairwisePrograms.Tranalign",
+    "docPath": "docs/mcp/tools/embosspairwisealignment/tranalign.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.PairwiseAlignment/EmbossPairwisePrograms.Tranalign.cs"
+  },
+  {
     "tool": "water_align",
     "server": "Alignment",
     "methodId": "SequenceAligner.WaterAlign",
@@ -3736,6 +3778,13 @@
     "methodId": "EmbossEntretProgram.Entret",
     "docPath": "docs/mcp/tools/embosssequenceformats/entret.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.SequenceFormats/EmbossEntretProgram.cs"
+  },
+  {
+    "tool": "extractalign",
+    "server": "EmbossSequenceFormats",
+    "methodId": "Seqeron.Genomics.Emboss.SequenceFormats.EmbossSequencePrograms.Extractalign",
+    "docPath": "docs/mcp/tools/embosssequenceformats/extractalign.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Emboss.SequenceFormats/EmbossSequencePrograms.Extractalign.cs"
   },
   {
     "tool": "extractseq",

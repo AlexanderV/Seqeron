@@ -36,6 +36,7 @@ public static class EmbossProgramRunner
         ["revseq"] = EmbossSequencePrograms.Revseq,
         ["transeq"] = EmbossSequencePrograms.Transeq,
         ["extractseq"] = EmbossSequencePrograms.Extractseq,
+        ["extractalign"] = EmbossSequencePrograms.Extractalign,
         ["cutseq"] = EmbossSequencePrograms.Cutseq,
         ["degapseq"] = EmbossSequencePrograms.Degapseq,
         ["trimseq"] = EmbossSequencePrograms.Trimseq,

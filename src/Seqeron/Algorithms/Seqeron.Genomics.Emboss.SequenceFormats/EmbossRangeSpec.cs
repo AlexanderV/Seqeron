@@ -64,7 +64,8 @@ public static class EmbossRangeSpec
                     throw new ArgumentException($"Bad range value [{p}]", nameof(spec));
             }
 
-            Check(f, t, min, max);
+            // ajRangeNewStringLimits compares the minimum and the maximum for the first pair only; the later pairs are only checked for from > to
+            Check(f, t, i == 0 ? min : long.MinValue, i == 0 ? max : long.MaxValue);
             starts[i] = f;
             ends[i] = t;
         }
@@ -124,7 +125,7 @@ public static class EmbossRangeSpec
         return line[start..i];
     }
 
-    private static void Check(long f, long t, int min, int max)
+    private static void Check(long f, long t, long min, long max)
     {
         if (f > t)
             throw new ArgumentException($"From range [{f}] greater than To range [{t}]");

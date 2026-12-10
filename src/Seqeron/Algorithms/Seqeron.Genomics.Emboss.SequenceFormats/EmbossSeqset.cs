@@ -26,7 +26,7 @@ public sealed class EmbossSeqset
     /// <summary>
     /// <c>acdSetSeqset</c>: reads the set; null when it cannot be read (the program dies with "Unable to read sequence", the messages of the library are in <paramref name="context"/>).
     /// </summary>
-    public static EmbossSeqset? Read(string program, string spec, IReadOnlyDictionary<string, string> files, EmbossSequenceQualifiers q, EmbossFeatureReadContext context, string type)
+    public static EmbossSeqset? Read(string program, string spec, IReadOnlyDictionary<string, string> files, EmbossSequenceQualifiers q, EmbossFeatureReadContext context, string type, bool aligned = false)
     {
         var all = EmbossSeqall.Open(program, spec, files, q with { Reverse = false }, false, context, type, false);
         if (all is null)
@@ -35,6 +35,8 @@ public sealed class EmbossSeqset
         EmbossSeq? seq;
         while ((seq = EmbossSeqretPrograms.TryNextMember(all, context)) is not null)
             set.Seqs.Add(seq);
+        if (aligned)
+            set.Fill();
         if (q.Reverse && set.Seqs.Count > 0 && set.IsNuc)
         {
             foreach (var m in set.Seqs)
@@ -45,6 +47,26 @@ public sealed class EmbossSeqset
         }
 
         return set;
+    }
+
+    /// <summary>The length of the longest member (<c>seqset-&gt;Len</c>).</summary>
+    public int Length => Seqs.Count == 0 ? 0 : Seqs.Max(s => s.Seq.Length);
+
+    /// <summary><c>ajSeqsetFill</c> (the ACD attribute <c>aligned: Y</c>): every member shorter than the longest is padded with gaps.</summary>
+    /// <returns>The largest number of gaps added to a member.</returns>
+    public int Fill()
+    {
+        int len = Length, added = 0;
+        foreach (var m in Seqs)
+        {
+            int n = len - m.Seq.Length;
+            if (n <= 0)
+                continue;
+            m.Seq.Append('-', n);
+            added = Math.Max(added, n);
+        }
+
+        return added;
     }
 
     /// <summary>

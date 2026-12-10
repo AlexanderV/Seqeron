@@ -43,6 +43,8 @@ public enum EmbossAlignFormat
     Selex,
     /// <summary>Treecon (<c>treecon</c>).</summary>
     Treecon,
+    /// <summary>The debugging trace of the whole alignment object (<c>debug</c>, <c>alignWriteTrace</c>; the values of this enumeration up to <see cref="TCoffee"/> are the indices of the format table <c>alignFormat[]</c> of <c>ajalign.c</c>).</summary>
+    Debug,
     /// <summary>Pearson MARKX0 (<c>markx0</c>).</summary>
     Markx0,
     /// <summary>Pearson MARKX1.</summary>
@@ -85,6 +87,12 @@ public enum EmbossAlignFormat
 /// <param name="Description">Description (the rest of the FASTA header; shown by <c>-adesshow</c>).</param>
 /// <param name="Usa">The full USA (<c>fasta::file:name</c>, shown instead of the name by <c>-ausashow</c>).</param>
 /// <param name="Weight">Sequence weight (MSF <c>Weight:</c>, SELEX <c>#=SQ</c>), 1.0 for EMBOSS alignments.</param>
+/// <param name="Start">The 1-based first residue of the printed range of the row (<c>data-&gt;Start</c> of <c>alignDataSetSequence</c>: <c>ajSeqGetBegin</c>); 0 = 1 (the whole row).</param>
+/// <param name="End">The 1-based last residue of the printed range (<c>data-&gt;End</c>: <c>ajSeqGetEnd</c>); 0 = the length of the row.</param>
+/// <param name="Len"><c>data-&gt;Len</c> of the sequence as the alignment holds it (the length before any cut plus the offsets less the gaps); -1 = worked out from the row.</param>
+/// <param name="Raw">The memory of the row as <c>alignConsStats</c> reads it, <c>LenAli</c> characters (the row, then what the cut left behind its terminating NUL); null = the row.</param>
+/// <param name="Sv">The sequence version (<c>seq-&gt;Sv</c>): the FASTA writer prints it in place of the accession when there is one.</param>
+/// <param name="Type">The type the reader gave the sequence (<c>N</c> / <c>P</c>; <c>ajSeqIsNuc</c> trusts it before the residues); empty = decided by the residues.</param>
 public sealed record EmbossAlignedSequence(
     string Name,
     string Row,
@@ -94,7 +102,13 @@ public sealed record EmbossAlignedSequence(
     string Accession = "",
     string Description = "",
     string Usa = "",
-    double Weight = 1.0)
+    double Weight = 1.0,
+    int Start = 0,
+    int End = 0,
+    string Type = "",
+    string Sv = "",
+    int Len = -1,
+    string? Raw = null)
 {
     /// <summary>
     /// The residues of a sequence of <paramref name="length"/> residues before and after the residues of its aligned <paramref name="row"/> (R14-1). A row that carries every residue of the sequence (global, fitting and ends-free
@@ -134,7 +148,8 @@ public sealed record EmbossAlignedSequence(
 
 /// <summary>An alignment of any number of rows (the input of <c>aligncopy</c>): equal-length aligned rows; <see cref="EmbossAlignedSequence.Weight"/> is the sequence weight of the consensus.</summary>
 /// <param name="Rows">The aligned rows.</param>
-public sealed record EmbossMultiAlignment(IReadOnlyList<EmbossAlignedSequence> Rows);
+/// <param name="LenAli">The length of the alignment (<c>data-&gt;LenAli</c>) when it is not the length of the rows (<c>ajAlignDefineSS</c>: the shorter of the sequences before they are trimmed); 0 = the length of the rows.</param>
+public sealed record EmbossMultiAlignment(IReadOnlyList<EmbossAlignedSequence> Rows, int LenAli = 0);
 
 /// <summary>One pairwise alignment as reported by needle / water / stretcher / matcher / supermatcher.</summary>
 /// <param name="First">The first sequence (<c>-asequence</c>).</param>
@@ -198,6 +213,27 @@ public sealed record EmbossAlignOptions
 
     /// <summary><c>-awidth</c>: residues per line; 0 = 50.</summary>
     public int Width { get; init; }
+
+    /// <summary>The header text of the alignment (<c>ajAlignSetHeader</c>; <c>aligncopy -name -comment</c>), printed between the penalties and the standard sub-header; empty = none.</summary>
+    public string Header { get; init; } = "";
+
+    /// <summary>The program called <c>ajAlignSetHeader</c> (the header is then an empty string, not NULL: only the <c>debug</c> trace tells them apart).</summary>
+    public bool HeaderIsSet { get; init; }
+
+    /// <summary>The sequences have no USA of their own, so their names with <c>-ausashow</c> come from the one static string of <c>ajSeqGetUsaS</c> (a printf that shows two of them shows the same twice).</summary>
+    public bool TemporaryUsa { get; init; }
+
+    /// <summary>The program set no score, matrix or gap penalty (<c>aligncopy</c>): the formats that print them show the <c>%S</c> of a string that was never set, <c>&lt;null&gt;</c>.</summary>
+    public bool UnsetStrings { get; init; }
+
+    /// <summary>The <c>-aformat</c> as typed (<c>Formatstr</c>; only the <c>debug</c> trace prints it); empty = the name of the format.</summary>
+    public string FormatString { get; init; } = "";
+
+    /// <summary>The number of sequences the output item admits (<c>minseqs</c> / <c>maxseqs</c> of the ACD item: <c>Nmin</c> / <c>Nmax</c>, 0 = no limit); only the <c>debug</c> trace prints them.</summary>
+    public int MinSequences { get; init; }
+
+    /// <summary>See <see cref="MinSequences"/>.</summary>
+    public int MaxSequences { get; init; }
 
     /// <summary><c>-aglobal</c>: "show the full sequence in the alignment" (needle and stretcher default Y, water N). Changes the <c>match</c> and <c>sam</c> output.</summary>
     public bool Global { get; init; }

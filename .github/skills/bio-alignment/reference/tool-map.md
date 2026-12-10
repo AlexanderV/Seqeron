@@ -1,7 +1,7 @@
-# bio-alignment tool map (90 tools)
+# bio-alignment tool map (95 tools)
 
 Grouped by sub-task. Each row: **[MCP] tool** · `Method ID` · one-line purpose. Open the linked
-per-tool doc for the full I/O schema — do not guess parameters. Servers: **Alignment** (70), **Core** (18), **Analysis** (2).
+per-tool doc for the full I/O schema — do not guess parameters. Servers: **Alignment** (75), **Core** (18), **Analysis** (2).
 
 ## Pairwise alignment (Alignment server)
 
@@ -43,6 +43,11 @@ per-tool doc for the full I/O schema — do not guess parameters. Servers: **Ali
 | [`parse_coordinate_alignment`](../../../../docs/mcp/tools/alignment/parse_coordinate_alignment.md) | `AlignmentCoordinateFormats.Parse` | Reads BED / PSL / PSLX / chain text as Biopython 1.88 `Bio.Align.parse` does and returns the alignments as JSON (sequences, block coordinates, score / matches / thick / chain id attributes). |
 | [`dual_affine_align`](../../../../docs/mcp/tools/alignment/dual_affine_align.md) | `SequenceAligner.GlobalAlignDualAffine` / `LocalAlignDualAffine` | ksw2 / minimap2-style two-piece affine gaps, global or local, optional band. |
 | [`matcher_program`](../../../../docs/mcp/tools/embosspairwisealignment/matcher_program.md) | `EmbossPairwisePrograms.MatcherProgram` | EMBOSS 6.6.0 matcher as the program runs it: top-N local alignments, integer penalties, sequence qualifiers, formatted report. |
+| [`aligncopy`](../../../../docs/mcp/tools/embosspairwisealignment/aligncopy.md) | `EmbossPairwisePrograms.Aligncopy` | EMBOSS 6.6.0 aligncopy: reads an alignment (any input format of seqret) and writes it in an alignment format. |
+| [`aligncopypair`](../../../../docs/mcp/tools/embosspairwisealignment/aligncopypair.md) | `EmbossPairwisePrograms.Aligncopypair` | EMBOSS 6.6.0 aligncopypair: reads an alignment of two sequences and writes it as a pairwise alignment. |
+| [`cons`](../../../../docs/mcp/tools/embosspairwisealignment/cons.md) | `EmbossPairwisePrograms.Cons` | EMBOSS 6.6.0 cons: the consensus sequence of a multiple alignment (plurality, identity, case, matrix). |
+| [`infoalign`](../../../../docs/mcp/tools/embosspairwisealignment/infoalign.md) | `EmbossPairwisePrograms.Infoalign` | EMBOSS 6.6.0 infoalign: one line of information (lengths, gaps, identical / similar / different residues, change, weight) for each sequence of an alignment. |
+| [`tranalign`](../../../../docs/mcp/tools/embosspairwisealignment/tranalign.md) | `EmbossPairwisePrograms.Tranalign` | EMBOSS 6.6.0 tranalign: puts the gaps of an aligned protein set into the nucleotide sequences that code for it. |
 | [`supermatcher_align`](../../../../docs/mcp/tools/embosspairwisealignment/supermatcher_align.md) | `SequenceAligner.Supermatcher` | EMBOSS 6.6 supermatcher: Rabin-Karp word seeds + banded Smith-Waterman of large sequences. |
 | [`needleall_align`](../../../../docs/mcp/tools/embosspairwisealignment/needleall_align.md) | `SequenceAligner.NeedleAll` | EMBOSS 6.6 needleall: every sequence of one set against every sequence of another (needle). |
 | [`ksw2_extend`](../../../../docs/mcp/tools/alignment/ksw2_extend.md) | `Ksw2Aligner` | ksw2 / minimap2 extension alignment: affine or dual-affine gaps, band, Z-drop, end bonus, N penalty, CIGAR. |

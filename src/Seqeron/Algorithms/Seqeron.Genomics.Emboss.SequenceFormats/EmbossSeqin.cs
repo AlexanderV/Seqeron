@@ -87,6 +87,27 @@ public sealed class EmbossSeq
     }
 
     public string SeqText => Seq.ToString();
+
+    /// <summary><c>ajSeqNewSeq</c>: a copy of the sequence with its text, range, offsets, lists and annotation (the feature table is shared: the programs that copy sequences never change it).</summary>
+    public EmbossSeq Copy()
+    {
+        var c = (EmbossSeq)MemberwiseClone();
+        c.Seq = new StringBuilder(Seq.ToString());
+        c.Acclist = [.. Acclist];
+        c.Taxlist = [.. Taxlist];
+        c.Cmtlist = [.. Cmtlist];
+        c.Keylist = [.. Keylist];
+        c.Reflist = [.. Reflist.Select(r => r.Clone())];
+        c.Xreflist = [.. Xreflist.Select(x => x.Clone())];
+        c.Genelist = [.. Genelist.Select(g => g.Clone())];
+        c.TextPtr = TextPtr is null ? null : new StringBuilder(TextPtr.ToString());
+        c.Accuracy = (float[]?)Accuracy?.Clone();
+        c.FullDescMulti = FullDescMulti is null ? null : [.. FullDescMulti];
+        c.Date = null;                                                 // ajSeqNewSeq does not copy the dates, the molecule, the class, the division or the evidence of the entry
+        c.Molecule = c.Class = c.Division = c.Evidence = "";
+        c.Circular = false;
+        return c;
+    }
 }
 
 /// <summary>The sequence input of one program run: the options of the ACD sequence input that the readers consult (<c>AjPSeqin</c>).</summary>

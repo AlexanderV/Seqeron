@@ -86,8 +86,6 @@ public static partial class EmbossSequencePrograms
 
     // ---------------------------------------------------------------------------------------------------------------- transeq
 
-    private static readonly string[] TableCodes = ["0", "1", "2", "3", "4", "5", "6", "9", "10", "11", "12", "13", "14", "15", "16", "21", "22", "23"];
-
     /// <summary>The ranges of an ACD <c>range</c> item (<c>ajRangeNewString</c>): the warning and the error of the library when the text is bad.</summary>
     internal static IReadOnlyList<EmbossRangeElement> Ranges(EmbossAcdArgs a, string name, EmbossFeatureReadContext ctx)
     {
@@ -134,7 +132,7 @@ public static partial class EmbossSequencePrograms
                 }
             }
 
-            table = int.Parse(a.Menu("table", "0", TableCodes), CultureInfo.InvariantCulture);
+            table = int.Parse(a.Menu("table", "0", EmbossTrn.TableCodes()), CultureInfo.InvariantCulture);
             regions = Ranges(a, "regions", ctx);
             trim = a.Bool("trim", false);
             clean = a.Bool("clean", false);

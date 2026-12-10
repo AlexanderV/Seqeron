@@ -156,8 +156,9 @@ def valgrind_bad(prog, args, files, work, env=None, tolerate_underflow=False):
     return vg.returncode == 99 or re.search(rb'^==\d+== (Invalid|Conditional|Use of|Syscall|Mismatched|Source and destination|Process terminating)', vg.stderr, re.M) is not None
 
 
-def main(prog, gen, default_n=300, default_seed=20261701):
+def main(prog, gen, default_n=300, default_seed=20261701, binary=None):
     """gen(rnd, i, dir) -> (args, files) or (args, files, extra): extra = {'usec': N} (the microseconds gettimeofday returns when the random number generator is seeded) or {'timetoday': 'yyyy-mm-dd hh:mm:ss'} (the value of the variable).
+    binary: the name of the installed executable when it differs from the program (Debian installs `cons` as `em_cons`).
     Every row also holds 'epoch': the date of the run (time() of the run; the writers of genbank / embl / ... print it), drawn from a generator of its own so that the rows do not depend on it."""
     out = sys.argv[1]
     n = int(sys.argv[2]) if len(sys.argv) > 2 else default_n
@@ -178,8 +179,16 @@ def main(prog, gen, default_n=300, default_seed=20261701):
             env = dict(os.environ, LD_PRELOAD=shim, FAKE_EPOCH=str(epoch), TZ='UTC')
             if 'usec' in extra:
                 env['FAKE_USEC'] = str(extra['usec'])
-            rc, o, e, outfiles, hang = run(prog, args, files, work, env=env, timetoday=extra.get('timetoday'), edata=extra.get('edata', False))
-            rc2, o2, e2, outfiles2, hang2 = run(prog, args, files, work, env=env, timetoday=extra.get('timetoday'), edata=extra.get('edata', False))
+            if 'pid' in extra:
+                env['FAKE_PID'] = str(extra['pid'])                    # getpid() of the run (emma names its temporary files by the process id)
+            if extra.get('without'):                                   # the program that `without` names is not in the PATH (a directory that holds only the program under test)
+                nobin = os.path.join(d, 'nobin')
+                os.makedirs(nobin, exist_ok=True)
+                if not os.path.exists(os.path.join(nobin, binary or prog)):
+                    os.symlink(shutil.which(binary or prog), os.path.join(nobin, binary or prog))
+                env['PATH'] = nobin
+            rc, o, e, outfiles, hang = run(binary or prog, args, files, work, env=env, timetoday=extra.get('timetoday'), edata=extra.get('edata', False))
+            rc2, o2, e2, outfiles2, hang2 = run(binary or prog, args, files, work, env=env, timetoday=extra.get('timetoday'), edata=extra.get('edata', False))
             if hang and rc == -9:
                 print('row', len(rows), 'timed out: dropped', args, file=sys.stderr)       # slow rather than defined (e.g. the 28 s of an NCBI header with two barred tokens): no row
                 continue
@@ -187,7 +196,7 @@ def main(prog, gen, default_n=300, default_seed=20261701):
                 print('row', len(rows), 'not deterministic: dropped', args, file=sys.stderr)
                 continue
             try:
-                vgbad = extra.get('vg') and rc >= 0 and not hang and valgrind_bad(prog, args, dict(files, **({'.embossrc': 'SET timetoday "%s"\n' % extra['timetoday']} if extra.get('timetoday') is not None else {})), work, dict(env, **({'HOME': work} if extra.get('timetoday') is not None else {})), tolerate_underflow=extra['vg'] == 'underflow')
+                vgbad = extra.get('vg') and rc >= 0 and not hang and valgrind_bad(binary or prog, args, dict(files, **({'.embossrc': 'SET timetoday "%s"\n' % extra['timetoday']} if extra.get('timetoday') is not None else {})), work, dict(env, **({'HOME': work} if extra.get('timetoday') is not None else {})), tolerate_underflow=extra['vg'] == 'underflow')
             except TimeoutError as ex:
                 print('row', len(rows), ex, args, file=sys.stderr)
                 continue

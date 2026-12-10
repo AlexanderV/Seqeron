@@ -26,7 +26,8 @@ public class AlignmentConsensusFuzzTests
             float[]? weights = rng.Next(3) == 0 ? rows.Select(_ => (float)(rng.NextDouble() * 1e6)).ToArray() : null;
             float? plurality = rng.Next(4) switch { 0 => null, 1 => float.PositiveInfinity, 2 => -1e30f, _ => (float)rng.NextDouble() * 10 };
 
-            Check(() => EmbossConsensus.GenerateEmbossConsensus(rows, (ConsensusResidueType)rng.Next(0, 2), plurality, rng.Next(0, 10), null, weights), length);
+            Check(() => EmbossConsensus.GenerateEmbossConsensus(rows, (ConsensusResidueType)rng.Next(0, 2), plurality, rng.Next(0, 10), null, weights),
+                n == 0 ? 0 : rows.Max(r => EmbossSequenceReader.CleanGapped(r).Length)); // the rows are read as EMBOSS reads an alignment row (B09 F153): digits, blanks and other characters are dropped before the padding
             Check(() => MotifFinder.GenerateDumbConsensus(rows, rng.NextDouble() * 1.5 - 0.25, '#', rng.Next(2) == 0), n == 0 ? 0 : length);
             Check(() => MotifFinder.GenerateConsensus(rows, rng.NextDouble()), n == 0 ? 0 : length);
         }

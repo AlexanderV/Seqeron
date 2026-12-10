@@ -17,6 +17,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
     protected override string[] ExpectedToolNames { get; } =
     {
         "consambig",
+        "consambig_program",
         "emboss_report_file",
         "find_known_motifs",
         "find_motif",
