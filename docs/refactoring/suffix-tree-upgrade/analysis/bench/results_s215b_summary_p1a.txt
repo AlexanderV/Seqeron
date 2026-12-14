@@ -1,0 +1,6 @@
+fin     prot_1m:mem:4 count_present B/A 1.0094 [q25-q75 0.9951 - 1.0219, min-max 0.9557 - 1.0340] n=15   null 1.0031 [0.9741 - 1.0447] n=15  
+fin     prot_1m:mem:4 locate        B/A 1.0045 [q25-q75 0.9715 - 1.0233, min-max 0.9503 - 1.0571] n=15   null 0.9921 [0.9459 - 1.0514] n=15  
+fin     prot_1m:mem:4 count_absent  B/A 1.0051 [q25-q75 0.9902 - 1.0154, min-max 0.9713 - 1.0179] n=15   null 0.9951 [0.9661 - 1.0482] n=15  
+s23     prot_1m:mem:4 count_present B/A 1.0023 [q25-q75 0.9958 - 1.0150, min-max 0.9848 - 1.0319] n=15   null 1.0033 [0.9895 - 1.0210] n=15  
+s23     prot_1m:mem:4 locate        B/A 0.9891 [q25-q75 0.9604 - 1.0166, min-max 0.9401 - 1.0609] n=15   null 0.9924 [0.9375 - 1.0694] n=15  
+s23     prot_1m:mem:4 count_absent  B/A 0.9902 [q25-q75 0.9867 - 1.0061, min-max 0.9675 - 1.0323] n=15   null 0.9885 [0.9673 - 1.0166] n=15  
