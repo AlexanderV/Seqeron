@@ -1,0 +1,2 @@
+label	op	threads	processes	median	p25	p75	min	max	null_n	null_median	null_p25	null_p75	null_min	null_max	bytes_call_A	bytes_call_B	gen0_per_s_A	gen0_per_s_B	flags
+fin	locate	4	60	1.0009	0.9813	1.0277	0.9195	1.0688	60	0.9927	0.9734	1.0181	0.9170	1.0882	51.07	51.07	2.50	2.50	

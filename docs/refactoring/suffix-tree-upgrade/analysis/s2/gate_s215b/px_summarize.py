@@ -22,6 +22,10 @@ def q(s, f): return s[min(len(s) - 1, int(f * len(s)))]
 lines = []; rows = ['label\top\tthreads\tprocesses\tmedian\tp25\tp75\tmin\tmax\tnull_n\tnull_median\tnull_p25\tnull_p75\tnull_min\tnull_max\tbytes_call_A\tbytes_call_B\tgen0_per_s_A\tgen0_per_s_B\tflags']
 for (label, op, th) in sorted(data):
     ab = data[(label, op, th)].get('ab'); nu = data[(label, op, th)].get('null')
+    if (not ab or not ab['r']) and nu and nu['r']:                      # a block of the null alone (the survey: labels null_start, null_end)
+        ns = sorted(nu['r']); lines.append('%-10s %s t%s null block (A = B = the S1 head) median %.4f [q25-q75 %.4f - %.4f, min-max %.4f - %.4f] n=%d' % (label, op, th, statistics.median(ns), q(ns, .25), q(ns, .75), ns[0], ns[-1], len(ns)))
+        rows.append('%s\t%s\t%s\t0\t\t\t\t\t\t%d\t%.4f\t%.4f\t%.4f\t%.4f\t%.4f\t\t\t\t\tnull block' % (label, op, th, len(ns), statistics.median(ns), q(ns, .25), q(ns, .75), ns[0], ns[-1]))
+        continue
     if not ab or not ab['r']: continue
     s = sorted(ab['r']); med = statistics.median(s); fl = []
     if med < 0.97: fl.append('LOW')
@@ -33,5 +37,10 @@ for (label, op, th) in sorted(data):
         '%.4f' % statistics.median(ns) if ns else '', '%.4f' % q(ns, .25) if ns else '', '%.4f' % q(ns, .75) if ns else '', '%.4f' % ns[0] if ns else '', '%.4f' % ns[-1] if ns else '', f(ab['bA']), f(ab['bB']), f(ab['gA']), f(ab['gB']), ','.join(fl)))
     lines.append('%-8s %s t%s B/A %.4f [q25-q75 %.4f - %.4f, min-max %.4f - %.4f] n=%d   null %s [q25-q75 %s - %s] n=%d   bytes/call A %.2f B %.2f  gen0/s A %.2f B %.2f  %s' % (label, op, th, med, q(s, .25), q(s, .75), s[0], s[-1], len(s),
         '%.4f' % statistics.median(ns) if ns else '-', '%.4f' % q(ns, .25) if ns else '-', '%.4f' % q(ns, .75) if ns else '-', len(ns), f(ab['bA']), f(ab['bB']), f(ab['gA']), f(ab['gB']), ' '.join(fl)))
+pool = {}
+for (label, op, th), v in data.items():
+    if label.startswith('null_') and v.get('null'): pool.setdefault((op, th), []).extend(v['null']['r'])
+for (op, th), v in sorted(pool.items()):
+    sv = sorted(v); lines.append('pooled null blocks %s t%s median %.4f [q25-q75 %.4f - %.4f, min-max %.4f - %.4f] n=%d' % (op, th, statistics.median(sv), q(sv, .25), q(sv, .75), sv[0], sv[-1], len(sv)))
 txt = '\n'.join(lines); print(txt)
 if out: open(out + '.tsv', 'w').write('\n'.join(rows) + '\n'); open(out + '.txt', 'w').write(txt + '\n')
