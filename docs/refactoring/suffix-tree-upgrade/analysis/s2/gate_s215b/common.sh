@@ -30,6 +30,10 @@ quiet() {
   echo "load $(cut -d' ' -f1-3 /proc/loadavg) at $(date -u +%H:%M:%SZ)"
 }
 # one row of the machine drift control (analysis/bench/drift_s25b.sh: libsais of dna_10m, 5 processes, S1 reference 0.328 s)
-drift() { DRIFT_OUT="$RESULTS_DIR/results_s215b_drift.tsv" LIBSAIS_BIN="$LIBSAIS_BIN" D="$D" "$ANALYSIS/bench/drift_s25b.sh" "$1"; }
+drift() {
+  # the cumulative steal time of all CPUs (the 8th value of the cpu line of /proc/stat, in 1/100 s; the hypervisor took that much from the container) is written at every control: its difference over a session is the steal of the session
+  printf '%s\t%s\tsteal_jiffies\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$(awk '/^cpu /{print $9}' /proc/stat)" >> "$RESULTS_DIR/results_s215b_steal.tsv"
+  DRIFT_OUT="$RESULTS_DIR/results_s215b_drift.tsv" LIBSAIS_BIN="$LIBSAIS_BIN" D="$D" "$ANALYSIS/bench/drift_s25b.sh" "$1"
+}
 # the host that a session ran on (the CPU model number differs between the machines that the container gets: the model, the stepping, the L3 and the clock are written beside every session)
 host_line() { echo "host $(lscpu | awk -F: '/Model:/{m=$2} /Stepping/{s=$2} /L3 cache/{c=$2} /Model name/{n=$2} END{gsub(/^ +/,"",m); gsub(/^ +/,"",s); gsub(/^ +/,"",c); gsub(/^ +/,"",n); printf "model %s stepping %s L3 %s name %s", m, s, c, n}') kernel $(uname -r) runtime $(ls /root/.dotnet/shared/Microsoft.NETCore.App) $(date -u +%Y-%m-%dT%H:%M:%SZ)"; }

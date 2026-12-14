@@ -1,0 +1,2 @@
+fin      locate t1 B/A 1.0031 [q25-q75 0.9584 - 1.0427, min-max 0.8460 - 1.1141] n=30   null 0.9977 [q25-q75 0.9482 - 1.0250] n=30   bytes/call A 51.07 B 51.07  gen0/s A 0.00 B 0.00  
+fin      locate t2 B/A 0.9887 [q25-q75 0.9574 - 1.0221, min-max 0.9039 - 1.0608] n=30   null 0.9820 [q25-q75 0.9385 - 0.9967] n=30   bytes/call A 51.07 B 51.07  gen0/s A 2.50 B 2.50  
