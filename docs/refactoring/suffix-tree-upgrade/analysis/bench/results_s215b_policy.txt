@@ -1,0 +1,45 @@
+S2.15b A4: the package-end policy, stages python workflow build default checked (run_package_end_policy.sh), head d5c791bc plus records; no production code changed (git diff fd797920 HEAD --stat -- src apps is empty), so the default set and the checked set are what the row asks for.
+
+19:15:30 chain start head d5c791bc stages python workflow build default checked
+19:15:30 S python
+19:15:32 python rc=0
+19:15:32 S workflow
+19:15:32 workflow rc=0
+19:15:32 S build
+19:16:23 build rc=0
+19:16:23 S default
+19:49:26 default rc=0
+19:49:27 skips default rc=0
+19:49:27 S checked
+19:50:42 build checked rc=0
+20:22:40 checked rc=0
+20:22:41 skips checked rc=0
+20:22:41 ALLDONE
+
+build (Release) :
+    0 Warning(s)
+    0 Error(s)
+checked build :
+    0 Warning(s)
+    0 Error(s)
+
+default:
+Passed!  - Failed:     0, Passed: 14901, Skipped:    39, Total: 14940, Duration: 32 m 54 s - SuffixTree.Esa.Tests.dll (net10.0)
+skip accounting default:
+- unlisted skips: 0
+
+the skips of the run are exactly the skips of the list: holds (39 skipped, 1253 explicit not selected)
+
+checked:
+Passed!  - Failed:     0, Passed: 14920, Skipped:    20, Total: 14940, Duration: 31 m 50 s - SuffixTree.Esa.Tests.dll (net10.0)
+skip accounting checked:
+- unlisted skips: 0
+
+the skips of the run are exactly the skips of the list: holds (20 skipped, 1253 explicit not selected)
+
+python tests:
+Ran 63 tests in 1.286s
+
+OK
+workflow check:
+all checks hold
