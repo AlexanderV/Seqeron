@@ -1,0 +1,9 @@
+label	op	threads	processes	median	p25	p75	min	max	null_n	null_median	null_p25	null_p75	null_min	null_max	bytes_call_A	bytes_call_B	gen0_per_s_A	gen0_per_s_B	flags
+null_end	locate	4	0						30	0.9974	0.9772	1.0220	0.9161	1.0527					null block
+null_start	locate	4	0						30	0.9951	0.9744	1.0259	0.9233	1.1163					null block
+s211	locate	4	30	1.0005	0.9623	1.0184	0.9224	1.0582	0						51.07	51.07	2.50	2.50	no null
+s212	locate	4	30	1.0207	0.9833	1.0379	0.9476	1.0676	0						51.07	51.07	2.50	2.50	no null
+s212b	locate	4	30	1.0061	0.9805	1.0326	0.9439	1.0746	0						51.07	51.07	2.50	2.50	no null
+s214	locate	4	30	1.0005	0.9858	1.0265	0.9396	1.0521	0						51.07	51.07	2.50	2.50	no null
+s214b	locate	4	30	0.9952	0.9572	1.0083	0.9120	1.0626	0						51.07	51.07	2.50	2.50	no null
+s29	locate	4	30	0.9994	0.9670	1.0244	0.9201	1.0803	0						51.07	51.07	2.50	2.50	no null
