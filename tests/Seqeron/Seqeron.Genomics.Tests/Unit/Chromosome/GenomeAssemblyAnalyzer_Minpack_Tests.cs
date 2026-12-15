@@ -329,9 +329,11 @@ public class GenomeAssemblyAnalyzer_Minpack_Tests
     [Test]
     public void FitGenomeScopeModel_LowCoverageSpectra_DefaultFollowsNlsLm_WhereTheScipyBoundedFitDiffers()
     {
-        // R10-WP2: 4 of the 13 (of 30 random simulated spectra, low coverage 5-8, error-dominated) where the former default's optimum (scipy bounded trust-region oracle and the
-        // C# bounded Levenberg-Marquardt) is not the one nlsLM reaches (relative differences in kmercov 2e-3 .. 0.66 over the 13 spectra, genome size up to 3.8x; the 4 rows kept here are those on which the C# driver and the numpy driver reach the same optimum, the other 9 are an open item, see the Evidence). GenomeScope runs nlsLM, so the default
-        // must reproduce the nlsLM transcription (genomescope_optimizer_diff_search.py: expected = lmdif + clamping driver; scipy = reference of the old default).
+        // R10-WP2: 4 of 30 random simulated low-coverage (5-8), error-dominated spectra on which the former default's optimum (scipy bounded trust-region oracle and the
+        // C# bounded Levenberg-Marquardt) is not the one nlsLM reaches. GenomeScope runs nlsLM, so the default must reproduce the nlsLM transcription
+        // (genomescope_optimizer_diff_search.py: expected = lmdif + clamping driver; scipy = reference of the old default). F813: the numpy driver's model density is now R's
+        // dnbinom_mu (it was NaN at bias = 0, which changed the lowcov-22 row from kmercov 11.815 to the value real nlsLM reaches, 12.060; the C# default agrees).
+        // The other 9 spectra of the search are not checkable end to end: real R nlsLM itself is chaotic on them (see FitGenomeScopeMinpack_LowCoverageStart_ReachesRealNlsLmOptimum).
         var rows = Rows("genomescope_optimizer_diff_oracle.jsonl");
         Assert.That(rows, Has.Count.EqualTo(4));
         int boundedDiffers = 0, matched = 0;
@@ -358,5 +360,68 @@ public class GenomeAssemblyAnalyzer_Minpack_Tests
 
         Assert.That(mismatch, Is.Empty, string.Join("; ", mismatch));
         Assert.That(boundedDiffers, Is.GreaterThanOrEqualTo(3), "the explicit bounded optimiser reaches a different optimum on most of these spectra");
+    }
+    // ---------------------------------------------------------------- F813: GenomeScope model density and nlsLM trajectories vs REAL R
+    [Test]
+    public void NegativeBinomialMuPmf_MatchesRDnbinomMu_IncludingPoissonLimitAndHugeSize()
+    {
+        // tools/review/oracles/B10/genomescope_dnbinom_mu_R_oracle.R: R 4.3.3 dnbinom(x, size = kmercov*j/bias, mu = kmercov*j) on x in {0..400}, kmercov in {0.5..40},
+        // bias in {0 (size = Inf: Poisson limit), 1e-14 .. 20}, j in {1, 3}. The lnGamma-difference NB(size, prob) formula is off by up to 1e-5 relative at size 1e10 and NaN at 0.
+        var rows = Rows("genomescope_dnbinom_mu_R_oracle.jsonl");
+        Assert.That(rows, Has.Count.EqualTo(576));
+        int huge = 0, poisson = 0;
+        foreach (var r in rows)
+        {
+            double x = r.GetProperty("x").GetDouble(), kc = r.GetProperty("kc").GetDouble(), j = r.GetProperty("j").GetDouble(), bias = r.GetProperty("bias").GetDouble();
+            double expected = r.GetProperty("p").GetDouble();
+            double mu = kc * j, size = mu / bias;
+            if (double.IsPositiveInfinity(size)) poisson++; else if (size > 1e9) huge++;
+            double got = Seqeron.Genomics.Infrastructure.StatisticsHelper.NegativeBinomialMuPmf(x, size, mu);
+            Assert.That(got, Is.EqualTo(expected).Within(Math.Abs(expected) * 1e-11 + 1e-300), $"x={x} kc={kc} j={j} bias={bias}");
+        }
+
+        Assert.That(poisson, Is.EqualTo(64));
+        Assert.That(huge, Is.GreaterThan(150));
+    }
+
+    [Test]
+    public void GenomeScopeCurve_BiasAtItsLowerBound_IsThePoissonMixture_NotNaN()
+    {
+        // nls_peak.R bias_min = 0 and the clamped nlsLM iterates reach bias = 0 exactly (lowcov spectra); R's dnbinom(size = Inf) is the Poisson limit.
+        var x = Enumerable.Range(1, 40).Select(i => (double)i).ToArray();
+        double[] par = { 0.1, 0.002, 12.0, 0.0, 1000.0 }; // d, r1, kmercov, bias, length
+        var curve = GenomeScopeCurve(2, 0, par, 21, x, unique: false);
+        var alphas = GenomeScopeMixtureCoefficients(2, 0, new[] { 0.002 }, 21, 0.1)!;
+        for (int i = 0; i < x.Length; i++)
+        {
+            double expected = 0;
+            for (int j = 1; j <= alphas.Count; j++)
+                expected += alphas[j - 1] * Math.Exp(x[i] * Math.Log(12.0 * j) - 12.0 * j - Seqeron.Genomics.Infrastructure.StatisticsHelper.LogGamma(x[i] + 1));
+            expected *= x[i] * 1000.0;
+            Assert.That(double.IsFinite(curve[i]), Is.True, $"x={x[i]}");
+            Assert.That(curve[i], Is.EqualTo(expected).Within(Math.Abs(expected) * 1e-9 + 1e-12), $"x={x[i]}");
+        }
+    }
+
+    public static IEnumerable<string> LowCoverageRNames() => Rows("genomescope_lowcov_nlslm_R_oracle.jsonl").Select(r => r.GetProperty("name").GetString()!);
+
+    [TestCaseSource(nameof(LowCoverageRNames))]
+    public void FitGenomeScopeMinpack_LowCoverageStart_ReachesRealNlsLmOptimum(string name)
+    {
+        // F813: the 5 low-coverage spectra (genomescope_optimizer_diff_open_cases.jsonl) drive nlsLM through bias = 0 / near-Poisson densities. Each row is one nls_peak.R
+        // start vector of the diploid driver, run through REAL R nlsLM (minpack.lm 1.2-4) and re-run from starts perturbed by 1e-13 relative; only starts that R itself
+        // reproduces (deviance spread < 1e-6) are kept (the others stop by xtol at a point fixed by rounding noise: not checkable by any implementation).
+        // genomescope_lowcov_nlslm_R_oracle.py; C# must reach the same optimum.
+        var r = Rows("genomescope_lowcov_nlslm_R_oracle.jsonl").Single(v => v.GetProperty("name").GetString() == name);
+        double[] x = Doubles(r, "x"), y = Doubles(r, "y"), start = Doubles(r, "start"), rpar = Doubles(r, "par");
+        int k = r.GetProperty("k").GetInt32();
+        var target = x.Select((v, i) => v * y[i]).ToArray();
+        double[] lo = { 0, 1e-5, 0, 0, 0 }, hi = { 1, 1, double.PositiveInfinity, double.PositiveInfinity, double.PositiveInfinity };
+        var fit = FitGenomeScopeMinpackStart(2, 0, x, target, k, start, lo, hi, 1, 1);
+        Assert.That(fit, Is.Not.Null, name);
+        double dev = r.GetProperty("deviance").GetDouble();
+        Assert.That(fit!.Value.Deviance, Is.EqualTo(dev).Within(dev * 1e-6), name + " deviance");
+        for (int i = 0; i < rpar.Length; i++)
+            Assert.That(fit.Value.Par[i], Is.EqualTo(rpar[i]).Within(Math.Abs(rpar[i]) * 1e-3 + 1e-9), $"{name} par[{i}]");
     }
 }

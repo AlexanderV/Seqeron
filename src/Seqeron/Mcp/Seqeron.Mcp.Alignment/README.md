@@ -2,7 +2,7 @@
 
 MCP server — **Pairwise and multiple sequence alignment, overlap/assembly and approximate matching.**
 
-Exposes **48 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **73 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/alignment/`](../../../../docs/mcp/tools/alignment). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Alignment
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Alignment"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (51)
+## Tools (72)
 
 | Tool | Description |
 |------|-------------|
@@ -90,3 +90,5 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_overlaps_fm_index` | SGA `sga overlap` on a read set: FM-index (BWT + backward search) overlap blocks, exact or seeded mismatch search, irreducible filter, containment flags. |
 | `string_graph_stats` | SGA `SGGraphStatsVisitor`: vertices, edges, islands, tips, branching and simple vertices of a string graph. |
 | `process_sga_string_graph` | SGA ASQG load + `SGIdenticalRemoveVisitor` / `SGContainRemoveVisitor` with remodelling (`remodelVertexForExcision`, `computeRequiredOverlaps`). |
+| `process_sga_asqg` | Reads ASQG text as SGUtil::loadASQG does (jts/sga master SGUtil.cpp, SQG/ASQG.cpp, SQG.h): |
+| `sga_filter_reads` | `sga filter`: duplicate / substring removal, rare k-mer filter (k 27, x 3), optional homopolymer and low-complexity checks over the read set's FM-index; pass and discard FASTA. |

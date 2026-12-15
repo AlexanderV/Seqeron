@@ -41,6 +41,8 @@
     <EmbeddedResource Include="TestData\Coverage\gapped_cover_oracle.jsonl" />
     <!-- ASSEMBLY-CORRECT-001 (B10 R1-WP21b, A9-6): Quake q-mer corrector oracle rows (tools/review/oracles/B10/quake_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\quake_correct_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\genomescope_dnbinom_mu_R_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\genomescope_lowcov_nlslm_R_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\quake_model_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_heuristic_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_nceil_oracle.jsonl" />
@@ -61,6 +63,8 @@
     <EmbeddedResource Include="TestData\Assembly\bowtie2_local_onemm_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_local_sat_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_ungapped_oracle.jsonl" />
+    <!-- ASSEMBLY-COVER-001 (B10 R10-WP7, F860-F869): real bowtie2 2.5.2 results (tools/review/oracles/B10/bowtie2_real_oracle.py). -->
+    <EmbeddedResource Include="TestData\Assembly\bowtie2_real_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_ckpt_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_ckpt_local_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_ckpt_tri_oracle.jsonl" />
@@ -96,6 +100,9 @@
     <EmbeddedResource Include="TestData\Assembly\quake_int_correct.jsonl" />
     <!-- ASSEMBLY-TRIM-001 (B10 R3-WP5): cutadapt adapter-trimming oracle rows (tools/review/oracles/B10/adapter_trim_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\cbs_matrix_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\blast_helpers_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\adapters_fasta_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\blast_prelim_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\seg_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\windowmasker_counts_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\tblastn_cbs_oracle_unbiased.jsonl" />
@@ -118,6 +125,10 @@
     <EmbeddedResource Include="TestData\Assembly\sga_simplify_oracle.jsonl" />
     <!-- ASSEMBLY-STRINGGRAPH-001 (B10 R8-WP2, F745): SGA SGSmoothingVisitor on the graph model (tools/review/oracles/B10/sga_smooth_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\sga_smooth_oracle.jsonl" />
+    <!-- ASSEMBLY-STRINGGRAPH-001 (B10 R10, F816/F817): aln_stdaln, -variants.fa of SGSmoothingVisitor, sga filter (tools/review/oracles/B10/sga_stdaln_oracle.py, sga_variants_oracle.py, sga_filter_oracle.py). -->
+    <EmbeddedResource Include="TestData\Assembly\sga_stdaln_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\sga_variants_oracle.jsonl" />
+    <EmbeddedResource Include="TestData\Assembly\sga_filter_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\sga_asqg_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\pebble_oracle.jsonl" />
     <EmbeddedResource Include="TestData\Assembly\pebble_single_oracle.jsonl" />
